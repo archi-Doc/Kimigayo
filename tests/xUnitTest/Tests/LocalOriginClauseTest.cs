@@ -10,13 +10,11 @@ using Xunit;
 
 namespace XunitTest;
 
-// SPEC 15.3.3, 15.4.4, 15.6.1, 23.1: a local's written Type binds its slots by its attached clauses, and its initializer fits that
-// Type. Each slot of the fit is an Origin relation by the slot's variance, `==` at an invariant position, reported with facts at the
-// initializer; it was a fact-less UnprovenConstraint_Kd at the declaration (q34), hidden whenever Binding failed elsewhere (q30). A
-// slot inside a Type argument follows the generic slot's variance, also at a value call's argument. A clause of a local, Field or Case
-// that does not hold is a declared relation, never InvalidOriginBinding_Kd (q31 f2): it is located at the initializer when the
-// initializer supplies one of its ends and relates the clause with the role `relation`. A local annotation also proves its Type's own
-// clauses, each a declared relation at the Type occurrence.
+// SPEC 15.3.3, 15.4.4, 15.6.1, 23.1: a local's written Type binds its slots by its braces, and its initializer fits that Type. Each
+// slot of the fit is an Origin relation by the slot's variance, `==` at an invariant position, reported with facts at the initializer;
+// it was a fact-less UnprovenConstraint_Kd at the declaration (q34), hidden whenever Binding failed elsewhere (q30). A slot inside a
+// Type argument follows the generic slot's variance, also at a value call's argument. A local annotation also proves the own clauses of
+// its Types, each a declared relation at the Type occurrence, relating the clause with the role `relation`.
 public partial class LocalOriginClauseTest
 {
     // PLAN G1369's rows (also ClosureEnvironmentOriginTest's, OriginPremiseCatalogTest's and TypedBorrowConversionTest's): a Type with
@@ -165,19 +163,6 @@ public partial class LocalOriginClauseTest
     // Type promises `one`'s Origin. Only `f`'s relation is reported; it was accepted and failed at generation. A5's record is at the
     // initializer `w0@move` (H11b D5, R7-O1 H; R6-check H5 had it at the declaration) and names the failing direction, `b outlives a`
     // (H3b T47: it was `b == a`).
-    // SPEC 15.4.4, 15.3.7 (PLAN G778): a local's Origin clause resolves Origins only at uses inside that local, so a call beside it in the
-    // same block has the premise environment of its own anchor. With the function's `origin a outlives b` the local's fit of `a` to
-    // `x == b` is valid; without it that relation is unproven.
-    [Theory]
-    [InlineData("    origin a outlives b\n", true)]
-    [InlineData("", false)]
-    public void ACallBesideALocalWithAnOriginClauseHasItsOwnPremises(string clause, bool valid)
-    {
-        var source = Holder + $"func g(a: ref/i32, b: ref/i32) -> ref{{b}}/i32\n{clause}    let h0 = H.init(a)\n    let h: H{{origin x}} = h0@move\n" +
-            "        origin x == b\n    let k = H.init(b)\n    return h.item\n" + Main;
-        Assert.Equal(valid ? [] : [nameof(DiagnosticCode.UnprovenOriginRelation_Kd)], DiagnosticCorpus.Check(source).Diagnostics.Select(static x => x.Code));
-    }
-
     [Fact]
     public void AWriteThroughAnInvariantTypeArgumentIsNotAccepted()
     {
@@ -206,31 +191,15 @@ public partial class LocalOriginClauseTest
             errors.Select(x => (x.Code, Text(source, x.Span), x.Label)));
     }
 
-    [Theory]
-    // q31 f2: the inferred slot is the initializer's `a`, which a Type beside it requires to outlive `b`.
-    [InlineData(Over + Holder + "func f(a: ref/i32, b: ref/i32) -> i32\n    let h0 = H.init(a)\n    let h: (H{origin x}, Option<Over{a: x, b: b}>) = (h0@move, .None)\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "(H{origin x}, Option<Over{a: x, b: b}>)", "requires a outlives b, which is not proven", null, "origin a outlives b")]
-    // A Field's clause has no initializer: it is located at the clause, which names the Type's slots as written there.
-    [InlineData("struct V<T> {origin source}\n    public let value: ref{source}/T\n\nstruct Wrong {origin a, origin b}\n    let item: V<i32>{a}\n        origin a outlives b\n\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "origin a outlives b", "requires a outlives b, which is not proven", null, "origin a outlives b")]
-    // So is a Case's clause, which binds its payload's set like a Field's (it was MissingOriginBinding_Kd at the payload).
-    [InlineData("struct V<T> {origin source}\n    public let value: ref{source}/T\n\nenum E {origin a, origin b}\n    One(V<i32>{a})\n        origin a outlives b\n    Two(ref{b}/i32)\n\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "origin a outlives b", "requires a outlives b, which is not proven", null, "origin a outlives b")]
-    // A method's local clause names the receiver's slots through `self`, which the method's own clauses can relate.
-    [InlineData(Holder + "struct S {origin a, origin b}\n    public let first: ref{a}/i32\n    public let second: ref{b}/i32\n    public func view(self: ref/Self) -> i32\n        let h0 = H.init(self.second)\n        let h: H{origin x} = h0@move\n            origin x outlives self.a\n        return h.item@follow\n\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "h0@move", "requires self.b outlives self.a, which is not proven", null, "origin x outlives self.a")]
-    // C7: I, SPEC 15.4.4 ("A local's declaration fixes its Type and inference variables") with D5 (R7-O2 A4-L, the Middle's Q-D;
-    // m-ruling-a4l-p2r 1): a clause end that resolves to a region slot of the local that the initializer never matched and no equality
-    // fixes is the initializer's to supply. inv_low_bad's dropped `l` (LocalRegionInferenceTest's inference pair): `l outlives q`
-    // needs `p outlives q` (SPEC 15.3.6), and the record moves from the clause to the initializer `(1, 2, 3)`, D5's one move. Its twin,
-    // a clause on written Origins, stays at the clause.
-    [InlineData(LocalRegionInferenceTest.InvLow + LocalRegionInferenceTest.InvLowBody, nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "(1, 2, 3)", "requires p outlives q, which is not proven", null, "origin l outlives q")]
-    [InlineData(Dropped + "func f(p: ref/i32, q: ref/i32) -> i32\n    let w: S{origin x}.Item = 5\n        origin x == p\n        origin p outlives q\n    return w\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "origin p outlives q", "requires p outlives q, which is not proven", null, "origin p outlives q")]
-    // eq_bad: I, SPEC 15.3.6 ("Unless fixed by equality") with 15.4.4 (R7-O2 A4-L, cause 4): a slot its written equality fixes is not the
-    // local's inferred region, so the initializer supplies neither end of `x outlives q` and the record stays at the clause; so does
-    // the projection-dropped slot that `x == p` fixes, another form under the same rule (m-ruling-a4l-p2r 1). eq_mix: I, the omitted
-    // sB beside the fixed sA is the initializer's `q` (15.3.6), so `q outlives p` is the initializer's (D5).
-    [InlineData(Holder + "func f(p: ref/i32, q: ref/i32) -> i32\n    let h0 = H.init(p)\n    let h: H{origin x} = h0@move\n        origin x == p\n        origin x outlives q\n    return h.item@follow\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "origin x outlives q", "requires p outlives q, which is not proven", null, "origin x outlives q")]
-    [InlineData(Dropped + "func f(p: ref/i32, q: ref/i32) -> i32\n    let w: S{origin x}.Item = 5\n        origin x == p\n        origin x outlives q\n    return w\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "origin x outlives q", "requires p outlives q, which is not proven", null, "origin x outlives q")]
-    [InlineData(TwoType + "func f(p: ref/i32, q: ref/i32) -> i32\n    let t0 = Two.init(p, q)\n    let t: Two{a: origin sA, b: origin sB} = t0@move\n        origin sA == p\n        origin sB outlives p\n    return t.x@follow\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "t0@move", "requires q outlives p, which is not proven", null, "origin sB outlives p")]
-    public void AClauseThatDoesNotHoldIsADeclaredRelation(string body, string code, string at, string label, string? borrow, string clause)
-        => AssertDeclared(body + Main, code, at, label, borrow, clause);
+    // q31 f2: the inferred slot is the initializer's `a`, which a Type beside it requires to outlive `b`: a declared relation at the
+    // annotation, whose longer end the initializer supplies.
+    [Fact]
+    public void AClauseThatDoesNotHoldIsADeclaredRelation()
+        => AssertDeclared(
+            Over + Holder + "func f(a: ref/i32, b: ref/i32) -> i32\n    let h0 = H.init(a)\n    let h: (H{origin x}, Option<Over{a: x, b: b}>) = (h0@move, .None)\n    return 0\n" + Main,
+            "(H{origin x}, Option<Over{a: x, b: b}>)",
+            "requires a outlives b, which is not proven",
+            "origin a outlives b");
 
     // cl_var (R7-O2 A4-L, the Middle's answer 2): a later Type that names an earlier `var` local's slot, `v.s` (SPEC 15.2.1), and a
     // parameter's bounds v's region and is judged once after the body (SPEC 15.3.3). V: v's candidate is its fit's x.s (15.3.6), so x.s
@@ -270,15 +239,13 @@ public partial class LocalOriginClauseTest
 
     // SPEC 15.3.6 ("Unless fixed by equality"), DECISIONS R8-M56 (PLAN G1369): the Origin that a local's annotation gives its slot
     // is the value the slot publishes, `let` or `var`; the initializer's candidate fits it there, one record at the initializer, and the body reads the fixed value (t4_body_bad: the returned c.item reads p, no second record); a later assignment
-    // fits the same value (15.4.4; t4_assign_var_bad, t4_assign_var_ok). An equality of two slots fixes neither until one is fixed, then
-    // the other through it (rv_chain_in: sB is p, sA is sB). A Container alias's clause equating its declared Origin fixes that slot of
+    // fits the same value (15.4.4; t4_assign_var_bad, t4_assign_var_ok). A Container alias's clause equating its declared Origin fixes that slot of
     // the alias's Type (SPEC 15.3.3's alias row), read so at each use (alias_eq, alias_eq_ok).
     [Theory]
     [InlineData(CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    let c: Cursor{p} = Cursor.init(p)\n    return c.item\n" + Main, null)] // t4_body
     [InlineData(CursorType + "func f(p: ref/i32, q: ref/i32) -> ref{p}/i32\n    let c: Cursor{p} = Cursor.init(q)\n    return c.item\n" + Main, "Cursor.init(q)")] // t4_body_bad
     [InlineData(CursorType + "func f(p: ref/i32, q: ref/i32) -> ref{p}/i32\n    var c: Cursor{p} = Cursor.init(p)\n    c = Cursor.init(q)\n    return c.item\n" + Main, "Cursor.init(q)")] // t4_assign_var_bad
     [InlineData(CursorType + "func f(p: ref/i32, q: ref/i32) -> ref{p}/i32\n    var c: Cursor{p} = Cursor.init(p)\n    c = Cursor.init(p)\n    return c.item\n" + Main, null)] // t4_assign_var_ok
-    [InlineData(TwoType + "func f(p: ref/i32) -> ref{p}/i32\n    let t: Two{a: origin sA, b: origin sB} = Two.init(p, p)\n        origin sA == sB\n        origin sB == p\n    return t.x\n" + Main, null)] // rv_chain_in
     [InlineData(AliasOuter + "func f(p: ref{static}/i32) -> ref{static}/i32 => H.keep(p)\n" + Main, null)] // alias_eq_ok
     [InlineData(AliasOuter + "func f(p: ref/i32) -> ref{static}/i32 => H.keep(p)\n" + Main, "p)")] // alias_eq
     public void AnEqualityFixesTheSlotItsDeclarationPublishes(string source, string? at)
@@ -299,17 +266,16 @@ public partial class LocalOriginClauseTest
     [InlineData(Ordered + "func outer(p: ref/i32, q: ref/i32) -> i32\n    let g = func [p, q] () -> i32\n        let s: Option<S{a: p, b: q}> = .None\n        return 0\n    return g()\n" + Main, "Option<S{a: p, b: q}>", "requires p outlives q, which is not proven")]
     public void AClauseInAnAnonymousFunctionIsADeclaredRelation(string source, string at, string label)
     {
-        AssertDeclared(source, nameof(DiagnosticCode.UnprovenOriginRelation_Kd), at, label, null, "origin a outlives b");
+        AssertDeclared(source, at, label, "origin a outlives b");
     }
 
     // An `==` clause with neither direction proven is an `==` declared relation, at a local and in an anonymous function.
     [Theory]
-    [InlineData(Eql + "func f(a: ref/i32, b: ref/i32) -> i32\n    let x: Option<Eql{a: a, b: b}> = .None\n    return 0\n" + Main, "Option<Eql{a: a, b: b}>")]
-    [InlineData("struct V<T> {origin source}\n    public let value: ref{source}/T\n\nstruct Wrong<T> {origin a, origin b}\n    let item: V<T>{a}\n        origin a == b\n\n" + Main, "origin a == b")]
-    [InlineData(Eql + "public func main()\n    let one = 1\n    let g = func (a: ref/i32, b: ref/i32) -> i32\n        let x: Option<Eql{a: a, b: b}> = .None\n        return 0\n    Console.writeLine(\"\\(g(one@ref, one@ref))\")\n", "Option<Eql{a: a, b: b}>")]
-    public void ADeclaredEqualityRequiresAnEqualityPremise(string source, string at)
+    [InlineData(Eql + "func f(a: ref/i32, b: ref/i32) -> i32\n    let x: Option<Eql{a: a, b: b}> = .None\n    return 0\n" + Main)]
+    [InlineData(Eql + "public func main()\n    let one = 1\n    let g = func (a: ref/i32, b: ref/i32) -> i32\n        let x: Option<Eql{a: a, b: b}> = .None\n        return 0\n    Console.writeLine(\"\\(g(one@ref, one@ref))\")\n")]
+    public void ADeclaredEqualityRequiresAnEqualityPremise(string source)
     {
-        AssertDeclared(source, nameof(DiagnosticCode.UnprovenOriginRelation_Kd), at, "requires a == b, which is not proven", null, "origin a == b");
+        AssertDeclared(source, "Option<Eql{a: a, b: b}>", "requires a == b, which is not proven", "origin a == b");
     }
 
     // SPEC 15.3.6, 15.4.4: the Milestone 13 and 29 shapes, a slot written equal to its initializer's or proven by a premise, a covariant
@@ -344,18 +310,13 @@ public partial class LocalOriginClauseTest
         Assert.True(output.Accepted, string.Join("\n", output.Diagnostics.Select(static x => $"{x.Code}: {x.Label}")));
     }
 
-    // SPEC 15.3.3: a Field's or Case's clause is proven where the Type states the premise in its Constraint region. A Type's
-    // own clause was a fallback PrerequisiteUnavailable_Kd in every program without another Error, since control flow read it as an
-    // untyped expression; a Phantom slot's clause is accepted too.
+    // SPEC 15.3.3: a Type's own clause is accepted, a Phantom slot's too. It was a fallback PrerequisiteUnavailable_Kd in every program
+    // without another Error, since control flow read it as an untyped expression.
     [Theory]
-    [InlineData("struct V<T> {origin source}\n    public let value: ref{source}/T\n\nstruct Right {origin a, origin b}\n    origin a outlives b\n    let item: V<i32>{a}\n        origin a outlives b\n    let other: ref{b}/i32\n\n")]
-    [InlineData("struct V<T> {origin source}\n    public let value: ref{source}/T\n\nenum E {origin a, origin b}\n    origin a outlives b\n    One(V<i32>{a})\n        origin a outlives b\n    Two(ref{b}/i32)\n\n")]
-    [InlineData("struct V<T> {origin source}\n    public let value: ref{source}/T\n\nstruct Wrong {origin a, origin b}\n    origin a outlives b\n    let item: V<i32>{a}\n        origin a outlives b\n\n")]
-    [InlineData("struct V<T> {origin source}\n    public let value: ref{source}/T\n\nstruct Wrong<T> {origin a, origin b}\n    origin a == b\n    let item: V<T>{a}\n        origin a == b\n\n")]
     [InlineData(Exclusive)]
     [InlineData("struct S {origin a, origin b}\n    origin a outlives b\n    public let first: ref{a}/i32\n\n")]
     [InlineData("enum E {origin a, origin b}\n    origin a outlives b\n    One(ref{a}/i32)\n    Two\n\n")]
-    // A Case's set bound by its clauses, with one and with two payloads.
+    // A Case's payloads over its Enum's Origins, with one and with two payloads.
     [InlineData(Payload + "enum E {origin a}\n    One(V<i32>{a})\n    Two\n\n")]
     [InlineData(Payload + "enum E {origin a, origin b}\n    Both(V<i32>{a}, V<i32>{b})\n    Neither\n\n")]
     public void ATypeLevelClauseIsAccepted(string body)
@@ -391,35 +352,35 @@ public partial class LocalOriginClauseTest
     public void ATypesClauseIsADeclaredRelationWhereALocalNamesIt(string body, string at, string label)
     {
         var source = Ordered + body + Main;
-        var error = AssertDeclared(source, nameof(DiagnosticCode.UnprovenOriginRelation_Kd), at, label, null, "origin a outlives b");
+        var error = AssertDeclared(source, at, label, "origin a outlives b");
         Assert.Equal(source.IndexOf("let s2: " + at, StringComparison.Ordinal) + 8, error.Span!.Value.Start);
         Assert.Equal(source.IndexOf("origin a outlives b", StringComparison.Ordinal), error.Related![0].Span!.Value.Start);
     }
 
     // An `==` clause of the Type is judged at the occurrence; with its forward direction proven, A5's record is the failing direction's
-    // `outlives` relation, relating the `==` clause (R6-check H5, DECISIONS R5-M185; H3b T47: it was `q == p`). Also where the equality
-    // that the published clause and `wB == b` make fixes wA to b's region, `var` or `let` (SPEC 15.6.5, the owner's O-1042 (A)): the
-    // local's own relations alone do not conflict, so the published clause fails at its use, whatever value wA takes (the Middle's rule
-    // 12-21; pub/rr inf-var-i, inf-let-i: they were at the clause `origin wA == p` and at the initializer `.None`). Where the written
-    // relations alone conflict (`wA == p`, `wA == q`), the written clause records alone, relating itself, in either clause order (pub/rr
-    // two-inf-i, two-inf-rev-i: 79a8fa30b put them at the use). Origins that the premises prove equal in every case are one (SPEC 15.2.2,
-    // 15.6.1; PLAN G2857: by two clauses, as a `let` region's value, as a meet's operand): the written relations hold and the published clause
-    // fails once at its use (they were a record at each clause); equal in one case only (the last row), they are two.
+    // `outlives` relation, relating the `==` clause (R6-check H5, DECISIONS R5-M185; H3b T47: it was `q == p`). Also where a slot is the
+    // region b, `var` or `let` (SPEC 15.6.5, the owner's O-1042 (A)): the published clause fails at its use, whatever value b takes (the
+    // Middle's rule 12-21; pub/rr inf-var-i, inf-let-i). Where the relations of two later Types (Eql) alone give the slot wA two values, p
+    // and q, the one that names p records alone, relating its own clause, in either order, and S's adds none (pub/rr two-inf-i,
+    // two-inf-rev-i). Origins that the premises prove equal in every case are one (SPEC 15.2.2, 15.6.1; PLAN G2857: as a meet's operands, as
+    // a `let` region's value): the published clause fails once at its use; equal in one case only (the last row), they are two.
     [Theory]
-    [InlineData("func f(p: ref/i32, q: ref/i32, s: S{a: p, b: p}) -> i32\n    origin p outlives q\n    let s2: S{a: p, b: q} = s@move\n    return 0\n", "S{a: p, b: q}", "p", "origin a == b")]
-    [InlineData("func f(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    var b = q\n    let s2: Option<S{a: p, b: b}> = .None\n    return 0\n", "Option<S{a: p, b: b}>", "p", "origin a == b")]
-    [InlineData("func f(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    let b = q\n    let s2: Option<S{a: p, b: b}> = .None\n    return 0\n", "Option<S{a: p, b: b}>", "p", "origin a == b")]
-    [InlineData(Eql + "func f(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    var b = q\n    let s2: Option<S{a: origin wA, b: b}> = .None\n    let e: Option<Eql{a: wA, b: p}> = .None\n    let k: Option<Eql{a: wA, b: q}> = .None\n    return 0\n", "Option<Eql{a: wA, b: p}>", "p", "origin a == b")]
-    [InlineData(Eql + "func f(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    var b = q\n    let s2: Option<S{a: origin wA, b: b}> = .None\n    let e: Option<Eql{a: wA, b: q}> = .None\n    let k: Option<Eql{a: wA, b: p}> = .None\n    return 0\n", "Option<Eql{a: wA, b: p}>", "p", "origin a == b")]
-    [InlineData("func f(p: ref/i32, q: ref/i32, t: ref/i32) -> i32\n    origin p outlives q\n    origin p outlives t\n    origin t outlives p\n    var b = q\n    let s2: Option<S{a: p and t, b: b}> = .None\n    return 0\n", "Option<S{a: p and t, b: b}>", "(p and t)", "origin a == b")]
-    [InlineData("func f(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    var b = q\n    let t = p\n    let s2: Option<S{a: t, b: b}> = .None\n    return 0\n", "Option<S{a: t, b: b}>", "p", "origin a == b")]
-    [InlineData("func f(p: ref/i32, q: ref/i32, t: ref/i32) -> i32\n    origin p outlives q\n    origin t outlives p\n    var b = q\n    let s2: Option<S{a: p and t, b: b}> = .None\n    return 0\n", "Option<S{a: p and t, b: b}>", "(p and t)", "origin a == b")]
-    [InlineData(Eql + "func f<s/T>(p: ref/i32, q: ref/i32, m: Option<s{p}/ref{q}/i32>) -> i32\n    s is owner or ref\n    origin p outlives q\n    var b = q\n    let s2: Option<S{a: origin wA, b: b}> = .None\n    let e: Option<Eql{a: wA, b: p}> = .None\n    let k: Option<Eql{a: wA, b: q}> = .None\n    return 0\n", "Option<Eql{a: wA, b: p}>", "p", "origin a == b")]
-    public void ATypesEqualityClauseIsJudgedAtTheOccurrence(string body, string at, string shorter, string related)
+    [InlineData("func f(p: ref/i32, q: ref/i32, s: S{a: p, b: p}) -> i32\n    origin p outlives q\n    let s2: S{a: p, b: q} = s@move\n    return 0\n", "S{a: p, b: q}", "p")]
+    [InlineData("func f(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    var b = q\n    let s2: Option<S{a: p, b: b}> = .None\n    return 0\n", "Option<S{a: p, b: b}>", "p")]
+    [InlineData("func f(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    let b = q\n    let s2: Option<S{a: p, b: b}> = .None\n    return 0\n", "Option<S{a: p, b: b}>", "p")]
+    [InlineData(Eql + "func f(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    var b = q\n    let s2: Option<S{a: origin wA, b: b}> = .None\n    let e: Option<Eql{a: wA, b: p}> = .None\n    let k: Option<Eql{a: wA, b: q}> = .None\n    return 0\n", "Option<Eql{a: wA, b: p}>", "p")]
+    [InlineData(Eql + "func f(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    var b = q\n    let s2: Option<S{a: origin wA, b: b}> = .None\n    let e: Option<Eql{a: wA, b: q}> = .None\n    let k: Option<Eql{a: wA, b: p}> = .None\n    return 0\n", "Option<Eql{a: wA, b: p}>", "p")]
+    [InlineData("func f(p: ref/i32, q: ref/i32, t: ref/i32) -> i32\n    origin p outlives q\n    origin p outlives t\n    origin t outlives p\n    var b = q\n    let s2: Option<S{a: p and t, b: b}> = .None\n    return 0\n", "Option<S{a: p and t, b: b}>", "(p and t)")]
+    [InlineData("func f(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    var b = q\n    let t = p\n    let s2: Option<S{a: t, b: b}> = .None\n    return 0\n", "Option<S{a: t, b: b}>", "p")]
+    [InlineData("func f(p: ref/i32, q: ref/i32, t: ref/i32) -> i32\n    origin p outlives q\n    origin t outlives p\n    var b = q\n    let s2: Option<S{a: p and t, b: b}> = .None\n    return 0\n", "Option<S{a: p and t, b: b}>", "(p and t)")]
+    [InlineData(Eql + "func f<s/T>(p: ref/i32, q: ref/i32, m: Option<s{p}/ref{q}/i32>) -> i32\n    s is owner or ref\n    origin p outlives q\n    var b = q\n    let s2: Option<S{a: origin wA, b: b}> = .None\n    let e: Option<Eql{a: wA, b: p}> = .None\n    let k: Option<Eql{a: wA, b: q}> = .None\n    return 0\n", "Option<Eql{a: wA, b: p}>", "p")]
+    public void ATypesEqualityClauseIsJudgedAtTheOccurrence(string body, string at, string shorter)
     {
         var source = Ordered.Replace("origin a outlives b", "origin a == b", StringComparison.Ordinal) + body + Main;
-        var error = AssertDeclared(source, nameof(DiagnosticCode.UnprovenOriginRelation_Kd), at, $"requires q outlives {shorter}, which is not proven", null, related);
+        var error = AssertDeclared(source, at, $"requires q outlives {shorter}, which is not proven", "origin a == b");
         Assert.Equal(source.IndexOf(at, StringComparison.Ordinal), error.Span!.Value.Start);
+        var owner = source.IndexOf(at.Contains("Eql", StringComparison.Ordinal) ? "struct Eql" : "struct S", StringComparison.Ordinal);
+        Assert.Equal(source.IndexOf("origin a == b", owner, StringComparison.Ordinal), error.Related![0].Span!.Value.Start);
     }
 
     // tcsf: SPEC 15.3.6 with 15.3.3 and 15.6.1 (R7-O2 A4-L, the Middle's Q-A): the local's Type's own clause is a bound of its omitted
@@ -577,15 +538,6 @@ public partial class LocalOriginClauseTest
         Assert.Equal((nameof(DiagnosticCode.Unsupported_Kd), "p"), (error.Code, Text(source, error.Span)));
     }
 
-    // p31: a call initializer whose result slot the clause binds is still rejected; its relation is never dropped.
-    [Fact]
-    public void ACallInitializerBoundByAClauseIsNotAccepted()
-    {
-        var output = DiagnosticCorpus.Check(Holder + "func f(a: ref/i32, b: ref/i32) -> i32\n    let h: H{origin x} = H.init(a)\n        origin x == b\n    return 0\n" + Main);
-        Assert.False(output.Accepted);
-        Assert.NotEmpty(output.Diagnostics);
-    }
-
     // SPEC 23.3: the console, the language server and JSON carry the declared source and the related location of the Type's own clause.
     [Fact]
     public void EveryOutputCarriesTheDeclaredClause()
@@ -659,22 +611,6 @@ public partial class LocalOriginClauseTest
         Assert.Empty(DiagnosticCorpus.Check(source).Diagnostics);
     }
 
-    // A warm rebind of locals whose clauses read inferred slots, with an upper-bound meet, allocates nothing.
-    [Trait("Purpose", "Allocation")]
-    [Fact]
-    public void WarmLocalClauseBindingAllocatesNothing()
-    {
-        var c = MinimalEmissionTest.Analyze(Holder + "func f(a: ref/i32, b: ref/i32) -> i32\n    let h0 = H.init(a)\n    let h: H{origin x} = h0@move\n        origin b outlives x\n    let k: H{origin y} = H.init(a)\n        origin y outlives a\n    return h.item@follow + k.item@follow\n" + Main);
-        Assert.True(c.Bind().IsComplete);
-        Assert.Equal(0, AllocationMeasurement.Measure(() =>
-        {
-            if (!c.Bind().IsComplete)
-            {
-                throw new InvalidOperationException("Local clause binding failed.");
-            }
-        }));
-    }
-
     // SPEC 15.3.6, 15.2.3: a condition that a local's Type publishes puts its slot above another local's region: the slot is `static` where that region's
     // value is, in every Semantics case (StaticEnd), so a nested signature reads it, a raw Place's Borrow that fills it is Owned, and nothing shorter fits it.
     [Theory]
@@ -703,20 +639,16 @@ public partial class LocalOriginClauseTest
         }));
     }
 
-    private static CheckDiagnostic AssertDeclared(string source, string code, string at, string label, string? borrow, string clause)
-        => AssertDeclared(source, Assert.Single(DiagnosticCorpus.Check(source).Diagnostics), code, at, label, borrow, clause);
-
-    private static CheckDiagnostic AssertDeclared(string source, CheckDiagnostic error, string code, string at, string label, string? borrow, string clause)
+    private static CheckDiagnostic AssertDeclared(string source, string at, string label, string clause)
     {
-        Assert.Equal(code, error.Code);
-        Assert.Equal(code == nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd) ? DiagnosticCategory.Language : DiagnosticCategory.Proof, error.Category);
+        var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
+        Assert.Equal((nameof(DiagnosticCode.UnprovenOriginRelation_Kd), DiagnosticCategory.Proof), (error.Code, error.Category));
         Assert.Equal((at, label), (Text(source, error.Span), error.Label));
         var reason = error.Reason!;
         // SPEC 23.1: a declared relation names no destination; it relates its clause instead.
         Assert.Equal(["relation", "longer", "shorter", "source"], reason.Select(static x => x.Name));
         Assert.Equal((label.Contains(" == ", StringComparison.Ordinal) ? "==" : "outlives", "declared"), (reason[0].Value, reason[3].Value));
-        var related = error.Related!.Select(x => (x.Role, Text(source, x.Span))).ToArray();
-        Assert.Equal(borrow is null ? [("relation", clause)] : [("origin", borrow), ("relation", clause)], related);
+        Assert.Equal([("relation", clause)], error.Related!.Select(x => (x.Role, Text(source, x.Span))));
         return error;
     }
 
