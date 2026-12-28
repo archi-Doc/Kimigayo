@@ -536,6 +536,8 @@ public sealed partial class Binding
                 {
                     return this.Unsolved(heldMark, inference.Failure); // SPEC 15.3.6: no solution rests on a held pair it read.
                 }
+
+                this.OpenComparedOrigins(use, origins.AsSpan(0, function.Origins.Count), inputs.AsSpan(0, inputCount), required);
             }
             finally
             {
