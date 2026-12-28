@@ -356,7 +356,7 @@ public partial class LocalOriginClauseTest
         // invalid: the local stands in an anonymous function's body.
         { "pcb", TakeOne + Escapes + "func m(p: ref/i32) -> i32\n    let w = func [] (q: ref/i32) -> i32\n        let h = take<Option<ref/i32>>(f)\n        return 0\n    return w(p)\n", "UnprovenOriginContract_Kd@7:39 the result requires the omitted Origin of ref/i32 outlives the omitted Origin of ref/i32, which is not proven" },
         // valid: there the body's own per-call input is a fixed Origin, which bounds h's.
-        { "pcbv", TakeOne + "func m(p: ref/i32) -> i32\n    let w = func [] (q: ref/i32) -> i32\n        func fx(x: ref/i32) -> Option<ref{q}/i32> => .None\n        let h = take<Option<ref/i32>>(fx)\n        let i: Option<ref/i32> = .Some(q)\n        return 0\n    return w(p)\n", string.Empty },
+        { "pcbv", TakeOne + "func m(p: ref/i32) -> i32\n    let w = func [] (q: ref/i32) -> i32\n        let fx = func [] (x: ref/i32) -> Option<ref{q}/i32> => .None\n        let h = take<Option<ref/i32>>(fx)\n        let i: Option<ref/i32> = .Some(q)\n        return 0\n    return w(p)\n", string.Empty },
     };
 
     [Theory]

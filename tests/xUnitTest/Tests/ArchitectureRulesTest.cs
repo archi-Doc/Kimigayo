@@ -676,7 +676,7 @@ public class ArchitectureRulesTest
     // and no reader outside the component (R7-D2 d4 took the last, BindVariableCore's guard). PLAN G949 S1-1 (B4): the
     // freeze's verify half reads the library's states in the component (LibraryQueryFault, three reads); CompleteQuery and FailQuery
     // read the prior state, QueryRecord the failed answer, QueryOpen the open state after a demand (StateClauses),
-    // QueryNotStarted the not-started state a lookup that demands nothing reads (EnvironmentPending, PLAN G2497).
+    // QueryNotStarted the not-started state that what demands nothing reads (Stated, AwaitsNames).
     [InlineData("Writes of a declaration query's state", "src/Kimi/Compiler", @"\.SetQueryState\(", "Binding/Binding.DeclQuery.cs=4")]
     [InlineData("Reads of a declaration query's state", "src/Kimi/Compiler", @"\.QueryState\(", "Binding/Binding.DeclQuery.cs=11")]
     // R7-V1 (PLAN G375): a declared signature's walk is the row's, computed at the row alone; the walk's declaration is the second count. Both

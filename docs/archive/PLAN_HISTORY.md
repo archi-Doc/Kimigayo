@@ -1465,3 +1465,13 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3669** (Front; class 1 by O-808 (a), dev's own) by Q-1700 (W-700, OB-N4): an accessor's body introduces no Origin name, and a Property's header does not read its getter's.
   - **G3673** (Middle; class 1 by O-808 (a), dev's own) by Q-1700 (W-700): an `origin` line under a conditional conformance is `MisplacedSyntax_Kd`.
   - **G3674** (Front; class 1 by O-808 (a), dev's own) by Q-1700 (W-700, OB-N12): an `origin` line under a specialization is `MisplacedSyntax_Kd`.
+  - **G3838** (Middle; compile time, a regression of W-700) by Q-1707 (W-703, `fa83559c5c`): a header rank without a function leaves its steps out. The window's slot reads Hello's warm Bind at 0.954 of the dev before it; against 45fcd3e96, before Origin braces, the mean over 12 placements of the code reads 1.013 (dev before it 1.046) and one RP8-style run 1.041 and 1.038, where one placement alone moves a run by up to 6 %. What is left has no known cause; each window goes on reading it.
+  - **G230-H (rest)** (Front; class 3) by Q-1705 (W-704, DECISIONS R7-M758): a named function names no `for` or Pattern binding and nothing of a Closure around it, so no header waits for its evaluating construct, and `BindFunction` binds none a second time.
+  - **G230-H (annotated cycle)** (Front; records of a rejected program) by Q-1705 (W-704): `pick`'s header may not name the local `r` that its call initializes; `InvalidOriginBinding_Kd` at the name.
+  - **G2139** (Front; class 4) by Q-1705 (W-704): `inner`'s header may not name the local `y`, so the premise that hid the second record is gone.
+  - **G2582** (Front; class 3) by Q-1705 (W-704): `rv-chain-none-v` names a top-level local in a root function's Constraint and is INVALID now.
+  - **G2629** (Front; class 4) by Q-1705 (W-704): no Constraint or header of a function names a local, so none rests on a local whose Type failed; the name has the rule's own record.
+  - **G2885** (Back; class 2) by Q-1705 (W-704): no `domain` of a nested function names a local, so none is demanded before its Pattern binds; the programs are refused at the name.
+  - **G3169** (Front; class 3) by Q-1705 (W-704): its four programs state a relation to a `var` of the body around and are INVALID now.
+  - **G3223** and **G3259** (Front; a dependent record): the one case of G2183, which keeps it.
+  - **G3814** (Front; class 4) into G3687, which keeps the length's case of it.

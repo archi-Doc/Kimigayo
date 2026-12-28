@@ -23,12 +23,9 @@ public sealed partial class Binding
     private readonly List<BoundConstraint> conjuncts = new();
 
     // PLAN G2497: how far each document-local function's Constraints are in their step this pass: 1 once its pass 0 began, 2 once its
-    // pass 2 began, 3 once its clauses are bound (BindBodyFunctionConstraints writes it, BindConstraints clears it, UnreachedClause reads
-    // it); and the step's functions whose Constraints enter a body, by their index in laterHeaders (EntersBody, the step's second half).
+    // pass 2 began, 3 once its clauses are bound (BindBodyFunctionConstraints writes it, BindConstraints clears it, UnreachedClause reads it).
     private readonly Dictionary<BindingSymbol, int> constraintPasses = new();
-    private readonly List<int> enteringConstraints = new();
     private ConstraintSyntaxVisitor? constraintSyntaxVisitor;
-    private OriginNameWalk? originNameWalk;
     private OriginUseWalk? originUseWalk;
 
     // A clause's pre-binding decisions (DeferredConstraint; the DeferredConstraints column's rows): its binding order, the first pass
@@ -514,48 +511,27 @@ public sealed partial class Binding
         this.ValidateConstraintProjectionAccess(0);
     }
 
-    // SPEC 15.3.4, 9.3 (PLAN G2426): a body's functions' Constraints bind with their rank, after the formations are published and before
-    // their headers, since a Type in them may name a body local whose declaration then binds in its body (DECISIONS BU-264): BindConstraints'
-    // per-function work for those functions, in its own state (bindingConstraintTypes: a clause keeps its projections as written, and the
-    // scope's Contract premises are expanded before any use supplies one, ConstraintEnvironment.Declares; PLAN G2437): passes 0 and 2, their
-    // scopes' Contract premises that no demand expanded (SupplyOwnPremises), the Types that the clauses name (PublishStatedTypes), what
-    // waited for the clauses (ClausesOpen: layer rows, object forms and 9.7.3's judgments, VerifyEarlyProjections; G2588 r2.4) and their
+    // SPEC 9.3 (PLAN G2426): a body's functions' Constraints bind with their rank (HeaderRank), after the formations are published and before their
+    // headers: BindConstraints' per-function work for those functions, in its own state (bindingConstraintTypes: a clause keeps its projections as
+    // written, and the scope's Contract premises are expanded before any use supplies one, ConstraintEnvironment.Declares; PLAN G2437): passes 0
+    // and 2, their scopes' Contract premises that no demand expanded (SupplyOwnPremises), the Types that the clauses name (PublishStatedTypes),
+    // what waited for the clauses (ClausesOpen: layer rows, object forms and 9.7.3's judgments, VerifyEarlyProjections; G2588 r2.4) and their
     // projections' access (ValidateConstraintProjectionAccess').
     // The functions of laterHeaders are exactly those that BindConstraints leaves out (BodyFunction).
-    // SPEC 8.3.3 Finality, 10.1 (PLAN G2497): a demanded body may read any function's Constraints, so the functions whose Constraints enter
-    // a body (EntersBody, read before any clause of the step binds) bind after the others: the first half, then the second, each in
-    // declaration order with its passes 0 and 2. A first-half Constraint reads no body, so every Constraint a demanded body reads is bound
-    // but a second-half one whose pass has not begun (UnreachedClause: the read is a located limit). Then the scopes' premises, and then
-    // the rank's headers (BindLaterHeaders).
+    // SPEC 9.6, 8.3.3 Finality (PLAN G2497): a length in a Constraint whose path begins with the Name of a group and of an outer local reads that
+    // local's Type, which binds the local now. A clause that its body reads and whose pass has not begun is a located limit (UnreachedClause).
     private void BindBodyFunctionConstraints(int rank)
     {
         var uses = this.projectionUses.Count;
         (this.bindingConstraintTypes, this.bindingLaterClauses) = (true, true);
-        var entering = this.enteringConstraints;
-        entering.Clear();
-        for (var i = 0; i < this.laterHeaders.Count; i++)
+        for (var pass = 0; pass < 3; pass += 2)
         {
-            if (this.laterHeaders[i].Declaration is FunctionKoto { TypeConstraints.Count: not 0 } function && HeaderRank(this.laterHeaders[i]) == rank &&
-                this.EntersBody(function))
+            for (var i = 0; i < this.laterHeaders.Count; i++)
             {
-                entering.Add(i);
-            }
-        }
-
-        for (var half = 0; half < 2; half++)
-        {
-            for (var pass = 0; pass < 3; pass += 2)
-            {
-                var next = 0;
-                for (var i = 0; i < this.laterHeaders.Count; i++)
+                if (this.laterHeaders[i].Declaration is FunctionKoto function && HeaderRank(this.laterHeaders[i]) == rank)
                 {
-                    var second = next < entering.Count && entering[next] == i;
-                    next += second ? 1 : 0;
-                    if (second == (half == 1) && this.laterHeaders[i].Declaration is FunctionKoto function && HeaderRank(this.laterHeaders[i]) == rank)
-                    {
-                        this.constraintPasses[this.laterHeaders[i]] = pass == 0 ? 1 : 2;
-                        this.BindFunctionConstraints(function, pass);
-                    }
+                    this.constraintPasses[this.laterHeaders[i]] = pass == 0 ? 1 : 2;
+                    this.BindFunctionConstraints(function, pass);
                 }
             }
         }
@@ -586,77 +562,12 @@ public sealed partial class Binding
         this.ValidateConstraintProjectionAccess(uses);
     }
 
-    // PLAN G2497 (SPEC 15.3.4, 9.3; review-f C1): whether binding a function's Constraints demands an executable body, by
-    // FindOriginCandidate's demand edges over OriginTargetOf's answers: an Origin name of a clause finds a body local, a local's set or a
-    // literal's environment still to be formed, or an input or set whose Type is not bound yet (its own function's or one around it) and
-    // whose written Type's Origin names do so in turn. It demands and writes nothing.
-    private bool EntersBody(FunctionKoto function)
-    {
-        for (var j = 0; j < function.TypeConstraints.Count; j++)
-        {
-            if (this.NamesEnterBody(function.TypeConstraints[j], this.scopes[function]))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    // Whether an Origin name written in `syntax` (OriginNameWalk) enters a body when its Type binds in `scope`. A Type whose walk is
-    // already open enters none here: that walk decides it.
-    private bool NamesEnterBody(Koto syntax, BindingScope scope)
-    {
-        var walk = this.originNameWalk ??= new(this);
-        if (walk.Open.Contains(syntax))
-        {
-            return false;
-        }
-
-        walk.Open.Add(syntax);
-        var (outerScope, outerEnters) = (walk.Scope, walk.Enters);
-        (walk.Scope, walk.Enters) = (scope, false);
-        walk.Visit(syntax);
-        var enters = walk.Enters;
-        (walk.Scope, walk.Enters) = (outerScope, outerEnters);
-        walk.Open.RemoveAt(walk.Open.Count - 1);
-        return enters;
-    }
-
-    // A written Origin expression's names, by BindOrigin's decomposition (OriginParts): the name an atom reads, at the atom.
-    private bool OriginAtomsEnter(Koto expression, BindingScope scope)
-        => OriginParts(expression, out var first, out var second, out _) is { } read ? this.OriginNameEnters(read, expression, scope)
-            : (first is not null && this.OriginAtomsEnter(first, scope)) || (second is not null && this.OriginAtomsEnter(second, scope));
-
-    // FindOriginCandidate's demand for the name's answer: the environment's formation, the local a local's name demands, an
-    // input's Type bound now (each written Type's names in turn), a value's declaration (QueryValueType): a local's, and a parameter's
-    // header while its Type is unbound, as an input's. A capture is no demand: it exists once its environment formed, which fixed its
-    // Type (SPEC 7.7.2, C-1).
-    private bool OriginNameEnters(string name, Koto use, BindingScope scope)
-    {
-        var target = this.OriginTargetOf(name, use, scope);
-        return target.Forms is not null || target.Kind switch
-        {
-            OriginTargetKind.Environment => true,
-            OriginTargetKind.Declared => this.RefusalOf(target.Declared!) is null && target.Symbol is not null,
-            OriginTargetKind.Input => this.InputEnters(target.Scope!, target.Input),
-            OriginTargetKind.Value => target.Symbol is { } value && (value.Kind == BindingSymbolKind.Local
-                ? !ReferenceEquals(value.Declaration, OriginOwner(use))
-                : value.Kind == BindingSymbolKind.Parameter && this.InputEnters(value.Scope, value.Slot)),
-            _ => false,
-        };
-    }
-
-    // Whether input `index` of a scope's owner binds its written Type now (its Type unbound) and that Type's Origin names enter a body.
-    private bool InputEnters(BindingScope scope, int index)
-        => (uint)index < (uint)InputCount(scope.Owner) && this.BoundInputType(scope.Owner, index) is null && InputType(scope.Owner, index) is { } input &&
-            this.NamesEnterBody(input, scope);
-
-    // PLAN G2497's residue (review-f R1 to R3): whether a read of a document-local function's unbound clause comes before the clause's pass
-    // (BindsConstraint's: 2 for a clause after the conformances, its DeferredConstraint row) began for its function in its step
-    // (constraintPasses). Only a body that a second-half Constraint demands reads such a clause, a second-half function's: the read is its
-    // reader's located limit (UnboundClause). A clause whose pass began is in binding (a cycle keeps its path). Once its function's
-    // clauses are bound, only a recovery clause or one that failed with its own record is unbound: any other is a broken contract.
+    // PLAN G2497's residue: whether a read of a document-local function's unbound clause comes before the clause's pass (BindsConstraint's: 2 for
+    // a clause after the conformances, its DeferredConstraint row) began for its function in its step (constraintPasses). Only a body that a
+    // length demands ahead reads such a clause (SPEC 9.6): one in a Constraint of the step (BindBodyFunctionConstraints), or any in a root function's
+    // header, an input's too, whose local's initializer holds a body with a function of the next rank. The read is its reader's located limit
+    // (UnboundClause). A clause whose pass began is in binding (a cycle keeps its path). Once its function's clauses are bound, only a recovery
+    // clause or one that failed with its own record is unbound: any other is a broken contract.
     private bool UnreachedClause(FunctionKoto function, IsKoto clause)
     {
         if (!BodyFunction(function) || IsRecovery(clause, out _) || this.RecordedFailure(clause) != BindingRequirement.None)
@@ -1193,36 +1104,6 @@ public sealed partial class Binding
             this.Missing |= HirTables.State(node) == BindingState.Unresolved && binding.RecordedFailure(node) is BindingRequirement.MissingType or BindingRequirement.MissingName;
             this.Invalid |= HirTables.State(node) == BindingState.Invalid;
             node.VisitChildren(this);
-        }
-    }
-
-    // PLAN G2497: the written Origins of a syntax tree, at the positions BindType binds them (EntriesOf, never a declaration's name). Their names
-    // are read by BindOrigin's decomposition (OriginAtomsEnter, OriginParts). Enters once one of them enters a body in Scope; Open holds the Types
-    // whose walk is in progress (NamesEnterBody).
-    private sealed class OriginNameWalk(Binding binding) : KotoVisitor
-    {
-        internal List<Koto> Open { get; } = new();
-
-        internal BindingScope? Scope { get; set; }
-
-        internal bool Enters { get; set; }
-
-        public override void Visit(Koto node)
-        {
-            if (this.Enters)
-            {
-                return;
-            }
-
-            foreach (ref readonly var entry in EntriesOf(node))
-            {
-                this.Enters |= entry.Kind == OriginEntryKind.Reference && binding.OriginAtomsEnter(entry.Value, this.Scope!);
-            }
-
-            if (!this.Enters)
-            {
-                node.VisitChildren(this);
-            }
         }
     }
 
