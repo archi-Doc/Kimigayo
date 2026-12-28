@@ -572,7 +572,7 @@ public sealed partial class Binding
             }
         }
 
-        // A conformance is no use of its implementation, so a list still being formed is no limit of it: it is Unknown (CompareCallableContracts).
+        // A conformance is no use of its implementation, so a list still being formed is no limit of it: it is Unknown or needs none (CompareCallableContracts).
         if ((comparison.Requirement.Conformance is null ? this.OwedClauses(function, use) : this.StatedClauses(function)) is { } stated &&
             Decides(this.OweClauses(implementation, stated.Relations, use, comparison), comparison, ref limit) is { } clause)
         {

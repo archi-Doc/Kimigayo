@@ -16,7 +16,7 @@ namespace Kimi.Compiler;
 //   (PublishEvidence), and a use before it owes each path's (EvidenceUse.Every).
 // - Invariants: no reader has a clause list that is not complete. Where the signature is still being formed (a Constraint not bound yet, its
 //   header Running or waiting for an associated Type that is not inferred), its solve reads none, and what the use owes, asked after the
-//   solve, is its located limit (OwedClauses). A retention assumes none there, and a conformance, which is no use, is Unknown there without
+//   solve, is its located limit (OwedClauses). A retention assumes none there, and a conformance, which is no use, is Unknown there or needs none, without
 //   a limit (CompareCallableContracts). A signature states its own clauses once per pass; an override and a specialization then take their
 //   original's in place of them (CompleteImplementationOrigins).
 // - Must not: judge a relation; record but that limit; be asked by the signature's own formation.
