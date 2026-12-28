@@ -40,7 +40,7 @@ public partial class TypeDagScalingTest
             var source = shape == "shared"
                 ? "func f(a: ref/i32, c: ref/i32) -> i32\n    let t0 = (a, a)\n    let w0 = (c, c)\n" + string.Concat(Enumerable.Range(0, n).Select(static i => $"    let t{i + 1} = (t{i}, t{i})\n    let w{i + 1} = (w{i}, w{i})\n")) +
                     $"    let b = Bx.init(t{n})\n    return {(method ? $"b.see((w{n}, 2))" : $"seeF(b@ref, (w{n}, 2))")}\n"
-                : "func f(b: ref/Bx<ref/i32 during z>, u: ref/i32 during c) -> i32\n    var s: i32 = 0\n" +
+                : "func f(b: ref/Bx<ref{origin z}/i32>, u: ref{origin c}/i32) -> i32\n    var s: i32 = 0\n" +
                     string.Concat(Enumerable.Range(0, n).Select(_ => $"    s = {(method ? "b.see((u, 2))" : "seeF(b, (u, 2))")}\n")) + "    return s\n";
             var c = MinimalEmissionTest.Analyze(Types + source + "public func main() => ()\n");
             Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
@@ -62,9 +62,9 @@ public partial class TypeDagScalingTest
         {
             string Each(Func<int, string> part) => string.Concat(Enumerable.Range(0, n).Select(part));
             var program =
-                "contract Eats<E>\n    func eat(self: ref/Self, e: E) -> i32\nstruct It {s}\n    Self is Eats<ref/i32 during s>\n    public let y: ref/i32 during s\n    public func eat(self: ref/Self, e: ref/i32 during s) -> i32 => 1\n" +
+                "contract Eats<E>\n    func eat(self: ref/Self, e: E) -> i32\nstruct It {origin s}\n    Self is Eats<ref{s}/i32>\n    public let y: ref{s}/i32\n    public func eat(self: ref/Self, e: ref{s}/i32) -> i32 => 1\n" +
                 $"struct V<{Each(static i => $"I{i}, T{i}, ")}X>\n{Each(static i => $"    I{i} is Eats<T{i}>\n")}    X is Copy\n{Each(static i => $"    public let i{i}: I{i}\n    public let t{i}: T{i}\n")}    public let x: X\n    public func m(self: ref/Self, x: X) -> i32 => 1\n" +
-                $"func f(v: ref/(V<{Each(static _ => "It during a, ref/i32 during a, ")}ref/i32 during a>), x: ref/i32 during c) -> i32\n    return {(calls ? "v.m(x)" : "1")}\npublic func main() => ()\n";
+                $"func f(v: ref/(V<{Each(static i => $"It{(i == 0 ? "{origin a}" : "{a}")}, ref{{a}}/i32, ")}ref{{a}}/i32>), x: ref{{origin c}}/i32) -> i32\n    return {(calls ? "v.m(x)" : "1")}\npublic func main() => ()\n";
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var c = MinimalEmissionTest.Analyze(program);
             var time = clock.Elapsed.TotalMilliseconds;
@@ -90,11 +90,11 @@ public partial class TypeDagScalingTest
         int Work(int n, bool calls)
         {
             var c = MinimalEmissionTest.Analyze(
-                "contract Mark\ncontract Gives\ncontract Eats<E>\nstruct It {s}\n    Self is Mark\n    Self is Eats<ref/i32 during s>\n    public let y: ref/i32 during s\n    public init(y: ref/i32 during s) => self.y = y\n" +
+                "contract Mark\ncontract Gives\ncontract Eats<E>\nstruct It {origin s}\n    Self is Mark\n    Self is Eats<ref{s}/i32>\n    public let y: ref{s}/i32\n    public init(y: ref{s}/i32) => self.y = y\n" +
                 $"struct Wh<F, T>\n    Self is Gives when {last}\n    public let f: F\n    public let t: Option<T>\n    public init(f: F)\n        self.f = f@move\n        self.t = .None\n" +
                 "struct Wr<F>\n    Self is Gives when F is Gives\n    public let f: F\n    public init(f: F) => self.f = f@move\n" +
                 "struct V<K, X>\n    K is Gives\n    X is Copy\n    public let k: K\n    public let x: X\n    public init(k: K, x: X)\n        self.k = k@move\n        self.x = x\n    public func m(self: ref/Self, x: X) -> i32 => 1\n" +
-                $"func f(v: ref/(V<{string.Concat(Enumerable.Repeat("Wr<", n))}Wh<It during a, ref/i32 during a>{new string('>', n)}, ref/i32 during a>), x: ref/i32 during a) -> i32\n    return {(calls ? "v.m(x)" : "1")}\npublic func main() => ()\n");
+                $"func f(v: ref/(V<{string.Concat(Enumerable.Repeat("Wr<", n))}Wh<It{{origin a}}, ref{{a}}/i32>{new string('>', n)}, ref{{a}}/i32>), x: ref{{a}}/i32) -> i32\n    return {(calls ? "v.m(x)" : "1")}\npublic func main() => ()\n");
             Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
             return c.Binding.ReferenceWork;
         }
