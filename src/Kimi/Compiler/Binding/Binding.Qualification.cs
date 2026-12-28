@@ -412,9 +412,9 @@ public sealed partial class Binding
             return null;
         }
 
-        if (IsWithin(use, clause) || InBaseHead(use))
+        if (InBaseClause(use))
         {
-            return null; // SPEC 6.2.2, 9.5: no struct's clause searches its own base layers, its arguments included, and no base's first name any.
+            return null; // A base clause never searches its own base layers, including its arguments.
         }
 
         return this.InheritedDeclaration(structure, name, scope, role) is { } member
