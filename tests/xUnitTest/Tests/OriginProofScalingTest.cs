@@ -568,7 +568,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
 
     // PLAN G2483 (SPEC 15.3.6: "determined without own relations"): whether a region has a candidate is asked once per region, side and case and kept while
     // the rows stand (HasCandidateBy), so n regions, each over its own relation and the next one alone, cost steps linear in n: `lets`, n slots of one `let`
-    // in a chain of relations; `plain`, the same with no own relation, whose publication searched every earlier slot (quadratic); `lowers`, n contravariant
+    // in a chain of relations, each below q; `plain`, the chain alone, whose publication searched every earlier slot (quadratic); `lowers`, n contravariant
     // `var` regions, each read by a Closure; `ring`, n slots of one `var` that outlive each other in a ring. Nothing is reached, so each is followed to
     // its end. Each size is valid; the time is printed.
     [Theory]
