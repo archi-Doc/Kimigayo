@@ -424,14 +424,17 @@ public sealed partial class Binding
         var call = evaluation.Call;
         var symbol = evaluation.Evaluated[winner].Symbol!;
         var selected = (FunctionKoto)symbol.Declaration;
-        LeaveView(ref evaluation.Evaluated[winner], ref evaluation.Frames[winner], evaluation.Scope);
-        var again = this.SolutionAgain(evaluation, winner);
-        if (!this.CheckDefaulted(ref evaluation, winner, again, evaluation.OperationsOf(winner)))
+        if (LeaveView(ref evaluation.Evaluated[winner], ref evaluation.Frames[winner], evaluation.Scope))
         {
-            return false;
+            var again = this.TrialSolution(evaluation, winner);
+            if (!this.CheckDefaulted(ref evaluation, winner, again, evaluation.OperationsOf(winner)))
+            {
+                return false;
+            }
+
+            _ = this.WriteDeclaringType(ref evaluation.Evaluated[winner], selected, again.DeclaringType, evaluation.Frames[winner], evaluation.OperationsOf(winner));
         }
 
-        _ = this.WriteDeclaringType(ref evaluation.Evaluated[winner], selected, again.DeclaringType, evaluation.Frames[winner], evaluation.OperationsOf(winner));
         var selectedType = evaluation.Evaluated[winner].DeclaringType;
         var limited = this.RestedPart(in evaluation, winner); // SPEC 8.3.3, 23.1.2: asked first; a candidate that rests is not solved further.
         if (limited is null && !this.SolveSelected(ref evaluation, winner, selectedType))

@@ -424,8 +424,8 @@ public class InferenceSlotScalingTest
     }
 
     // PLAN G2000 (SPEC 10.8, 15.3.6): n covariant bindings `(p and r and q_i)` that hold one region r another call opened give one slot
-    // variable, whatever n is, and the slot's walks and the relations' steps grow linearly in n, as over the fixed `(p and q_i)`. The selected
-    // candidate is judged twice, in the selection, which reads no Origin, and at the Origins of its use (SPEC 10.1, the owner's O-1228 (A)): one in each.
+    // variable, whatever n is, and the slot's walks and the relations' steps grow linearly in n, as over the fixed `(p and q_i)`. A candidate that
+    // stands alone is judged once, at the Origins of its use (SPEC 10.1).
     [Fact]
     public void ASlotsBindingsOverAnotherCallsRegionTakeOneVariable()
     {
@@ -434,7 +434,7 @@ public class InferenceSlotScalingTest
             var (w8, v8, r8) = Work(8, t);
             var (w16, v16, r16) = Work(16, t);
             var (w32, v32, r32) = Work(32, t);
-            Assert.Equal((2, 2, 2), (v8, v16, v32));
+            Assert.Equal((1, 1, 1), (v8, v16, v32));
             Assert.True(w8 > 0 && w32 - w16 == 2 * (w16 - w8), $"{t}: walks {w8} {w16} {w32}");
             Assert.True(r8 > 0 && r32 - r16 == 2 * (r16 - r8), $"{t}: relation {r8} {r16} {r32}");
         }
@@ -450,17 +450,16 @@ public class InferenceSlotScalingTest
     }
 
     // SPEC 4.3.1 Places, 10.8 (PLAN G1421): the n parts of a place in an argument that differ in an Origin at a contravariant position meet
-    // at one variable of the call, as n arguments of one slot do, and the slot's walks and the relations' steps grow linearly in n. Arguments meet in each
-    // of the selected candidate's two judgments (SPEC 10.1, the owner's O-1228 (A): in the selection and at the Origins of its use); a place's parts take one as before.
+    // at one variable of the call, as n arguments of one slot do, and the slot's walks and the relations' steps grow linearly in n.
     [Theory]
-    [InlineData("place", 1)]
-    [InlineData("arguments", 2)]
-    public void APlacesContravariantPartsTakeOneVariableOfTheirCall(string form, int variables)
+    [InlineData("place")]
+    [InlineData("arguments")]
+    public void APlacesContravariantPartsTakeOneVariableOfTheirCall(string form)
     {
         var (w8, v8, r8) = Work(8, form);
         var (w16, v16, r16) = Work(16, form);
         var (w32, v32, r32) = Work(32, form);
-        Assert.Equal((variables, variables, variables), (v8, v16, v32));
+        Assert.Equal((1, 1, 1), (v8, v16, v32));
         Assert.True(w8 > 0 && w32 - w16 == 2 * (w16 - w8), $"{form}: walks {w8} {w16} {w32}");
         Assert.True(r8 > 0 && r32 - r16 == 2 * (r16 - r8), $"{form}: relation {r8} {r16} {r32}");
 

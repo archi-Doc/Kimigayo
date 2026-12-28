@@ -57,6 +57,36 @@ public partial class TypeIdentityTest
     public void ALetRegionIsReadAsItsValueInTypeIdentity(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [G2790]", program, records);
 
+    // SPEC 15.2.2, 15.6.5 ("a fixed Origin contains every point of the body"; PLAN G3924): beside an end that is finite in the body, an Origin fixed around the body leaves a meet, so
+    // `(e and s)` is s for a Borrow s of a local, whoever forms the meet: a written Type, a `let` local's value or a call's solve, in either order. The value still ends with the local.
+    [Theory]
+    [InlineData("    let m: ref{e and s}/i32 = s\n", "one<One{s}>(One{s}.init()@ref, m)")]
+    [InlineData("    let m = if c => e else => s\n", "one<One{s}>(One{s}.init()@ref, m)")]
+    [InlineData("", "clause<Pair{c: e, d: s}>(Pair{c: e, d: s}.init()@ref, e, s)")]
+    [InlineData("", "clause<Pair{c: s, d: s}>(Pair{c: s, d: s}.init()@ref, s, e)")]
+    [InlineData("", "part<Pair{c: e, d: s}>(Pair{c: e, d: s}.init()@ref, e, s, .None)")]
+    public void AFixedOriginLeavesAMeetBesideABorrowOfALocal(string meet, string call)
+    {
+        foreach (var local in new[] { "let", "var" })
+        {
+            AssertIdentityInBody($"    let n: i32 = 1\n    {local} s = n@ref\n{meet}    let r = {call}\n    return r@follow\n", "i32", string.Empty);
+            AssertIdentityInBody($"    let n: i32 = 1\n    {local} s = n@ref\n{meet}    let r = {call}\n    return r\n", "ref{e}/i32", "UnsatisfiedOriginRelation_Kd: return r");
+        }
+    }
+
+    // Its counterparts: two fixed Origins, two locals, a region that the body around a nested one fixes there, and the fixed operand itself.
+    [Theory]
+    [InlineData("    let m: ref{e and f}/i32 = e\n    let r = one<One{e}>(One{e}.init()@ref, m)\n    return r@follow\n", "UnprovenConstraint_Kd: let r = one<One{e}>(One{e}.init()@ref, m)")]
+    [InlineData("    let x: i32 = 1\n    let y: i32 = 2\n    let s = x@ref\n    let t = y@ref\n    let m: ref{s and t}/i32 = s\n    let r = one<One{s}>(One{s}.init()@ref, m)\n    return r@follow\n", "UnprovenConstraint_Kd: let r = one<One{s}>(One{s}.init()@ref, m)")]
+    [InlineData("    let x: i32 = 1\n    let s = x@ref\n    let m: ref{e and s}/i32 = s\n    let g = func [m] () -> i32\n        let r = one<One{s}>(One{s}.init()@ref, m)\n        return r@follow\n    return g()\n", "UnprovenConstraint_Kd: let r = one<One{s}>(One{s}.init()@ref, m)")]
+    [InlineData("    let x: i32 = 1\n    let s = x@ref\n    let g = func [s] () -> i32\n        let y: i32 = 2\n        let t = y@ref\n        let m: ref{s and t}/i32 = t\n        let r = one<One{t}>(One{t}.init()@ref, m)\n        return r@follow\n    return g()\n", "")]
+    [InlineData("    let x: i32 = 1\n    let s = x@ref\n    let m: ref{e and s}/i32 = s\n    let r = one<One{e}>(One{e}.init()@ref, m)\n    return r@follow\n", "UnprovenConstraint_Kd: let r = one<One{e}>(One{e}.init()@ref, m)")]
+    // A borrow of a captured value ends with the Closure's own receiver, whose Origin is resolved before the meet is judged: it is fixed around the body, no finite end (q1720/meet/a1-i, a1var-i).
+    [InlineData("    let k: i32 = 1\n    let g = func [k] (x: ref/i32)\n        let s = k@ref\n        let m: ref{x and s}/i32 = x\n        return one<One{s}>(One{s}.init()@ref, m)\n    let n: i32 = 2\n    let r = g(n@ref)\n    return r@follow\n", "UnprovenConstraint_Kd: return one<One{s}>(One{s}.init()@ref, m)")]
+    [InlineData("    let k: i32 = 1\n    let g = func [k] (x: ref/i32)\n        var s = k@ref\n        let m: ref{x and s}/i32 = x\n        return one<One{s}>(One{s}.init()@ref, m)\n    let n: i32 = 2\n    let r = g(n@ref)\n    return r@follow\n", "UnprovenConstraint_Kd: return one<One{s}>(One{s}.init()@ref, m)")]
+    public void AnyOtherOperandKeepsItsPlaceInAMeet(string body, string records)
+        => AssertIdentityInBody(body, "i32", records);
+
     // PLAN G2790 A (the memo rule, F3): a table whose judgments read a `let` value of a body still being bound is not kept, so a1-v's
     // identity tables are rebuilt at each request while f binds; a warm rebind of the two calls allocates nothing beyond the same body
     // without them. The written local Type `Option<ref/P.(K).X{r}>` allocates on its own (1,632 B on 9a16d99d6, 1,152 B with `b` for
@@ -76,5 +106,18 @@ public partial class TypeIdentityTest
         Assert.Equal(
             AllocationMeasurement.Measure(() => types.Binding.Bind(BindingMode.Final)),
             AllocationMeasurement.Measure(() => calls.Binding.Bind(BindingMode.Final)));
+    }
+
+    // The body of `at` over callees whose Constraint identifies an associated Type with one at their own Origins.
+    private static void AssertIdentityInBody(string body, string result, string records)
+    {
+        var program =
+            "struct Two {origin a, origin b}\n    a outlives b\n    public let v: ref{a}/i32\n    public init(v: ref{a}/i32) => self.v = v\ncontract Has\n    associate Item\n" +
+            "struct One {origin d}\n    Self is Has\n    associate Item is ref{d}/i32\n    public init() => ()\nstruct Pair {origin c, origin d}\n    Self is Has\n    associate Item is (ref{c}/i32, ref{d}/i32)\n    public init() => ()\n" +
+            "func one<J>(h: ref/J, y: ref{origin b}/i32) -> ref{b}/i32\n    J is Has\n    J.(Has).Item is ref{b}/i32\n    return y\n" +
+            "func clause<J>(h: ref/J, x: ref{origin p}/i32, y: ref{origin b}/i32) -> ref{b}/i32\n    J is Has\n    J.(Has).Item is (ref{p}/i32, ref{b}/i32)\n    p outlives b\n    return y\n" +
+            "func part<J>(h: ref/J, x: ref{origin p}/i32, y: ref{origin b}/i32, w: Option<Two{a: p, b: b}>) -> ref{b}/i32\n    J is Has\n    J.(Has).Item is (ref{p}/i32, ref{b}/i32)\n    return y\n" +
+            $"func at(e: ref/i32, f: ref/i32, c: bool) -> {result}\n{body}public func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines($"{body} [G3924]", program, records);
     }
 }
