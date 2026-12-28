@@ -14,12 +14,12 @@ public sealed class HoverImprovementsTest
     [Fact]
     public void ParameterAndReferencesKeepCompleteTypesCoreDocumentationAndParameterItem()
     {
-        const string source = "/// The counter.\nstruct Counter\n/// Borrows a counter.\n/// - counter: The supplied counter.\n/// - other: Not this parameter.\nfunc borrowCounter(counter: ref/Counter, other: i32) -> ref/Counter during counter\n    return counter\n";
+        const string source = "/// The counter.\nstruct Counter\n/// Borrows a counter.\n/// - counter: The supplied counter.\n/// - other: Not this parameter.\nfunc borrowCounter(counter: ref/Counter, other: i32) -> ref{counter}/Counter\n    return counter\n";
         var document = Project(source);
         var declared = At(document, source.IndexOf("counter: ref", StringComparison.Ordinal));
         var used = At(document, source.LastIndexOf("counter", StringComparison.Ordinal));
         Assert.Equal(declared.Info.Variable, used.Info.Variable);
-        Assert.StartsWith("counter: ref/Counter during ", used.Info.Variable!.Declaration.Header);
+        Assert.StartsWith("counter: ref{counter}/Counter", used.Info.Variable!.Declaration.Header);
         Assert.EndsWith("borrowCounter", used.Info.Variable.Declaration.Owner);
         Assert.StartsWith("ref — Shared, non-owning", used.Info.Variable.Semantics);
         Assert.Equal("Core: Counter", used.Info.Variable.Target);
@@ -52,7 +52,7 @@ public sealed class HoverImprovementsTest
         var nested = At(document, source.LastIndexOf("counter", StringComparison.Ordinal));
         Assert.Equal("obj/Counter", nested.Info.Variable!.Referent);
         Assert.Equal("Core: Counter", nested.Info.Variable.Target);
-        Assert.Contains("ref/obj/Counter during ", nested.Info.CopyType);
+        Assert.Contains("ref{counter}/obj/Counter", nested.Info.CopyType);
     }
 
     [Fact]
@@ -102,7 +102,7 @@ public sealed class HoverImprovementsTest
         Assert.Contains(entry.Info.Declarations, static d => d.Header == "() -> i32");
         Assert.Contains("Available bound: confined", entry.Info.Effects);
         Assert.Contains("Premise:", entry.Info.Effects);
-        Assert.StartsWith("ref/F during ", entry.Info.CopyType);
+        Assert.StartsWith("ref{callback}/F", entry.Info.CopyType);
         Assert.Same(entry.Info, At(document, entry.Span.End).Info);
     }
 
@@ -400,12 +400,12 @@ public sealed class HoverImprovementsTest
     // Hover prints the complete Type, so a local holding the literal (h3v over a `let` r, f4v over a `var` r) names `static` in its
     // signature's result, never the slot's provisional atom; a local bound from its call (f7v's b) names its own region.
     [Theory]
-    [InlineData("    let r = p\n    let c = func (k: Option<ref/i32 during r>) -> Box => Box.init(r)\n    return 0\n", "c = func", ") -> Box{a = static}")]
-    [InlineData("    var r = p\n    let c = func (k: Option<ref/i32 during r>) -> Box => Box.init(r)\n    r = p\n    return 0\n", "c = func", ") -> Box{a = static}")]
-    [InlineData("    var r = p\n    let c = func (k: Option<ref/i32 during r>) -> Box => Box.init(r)\n    r = p\n    let b = c(.None)\n    return 0\n", "b = c", "b: Box{a = <inference origin at 10:5>}")]
+    [InlineData("    let r = p\n    let c = func (k: Option<ref{r}/i32>) -> Box => Box.init(r)\n    return 0\n", "c = func", ") -> Box{static}")]
+    [InlineData("    var r = p\n    let c = func (k: Option<ref{r}/i32>) -> Box => Box.init(r)\n    r = p\n    return 0\n", "c = func", ") -> Box{static}")]
+    [InlineData("    var r = p\n    let c = func (k: Option<ref{r}/i32>) -> Box => Box.init(r)\n    r = p\n    let b = c(.None)\n    return 0\n", "b = c", "b: Box{<inference origin at 10:5>}")]
     public void AClosuresDeferredHeaderDefaultIsHoveredAsItsCompletion(string body, string local, string ending)
     {
-        var source = "struct Box {a}\n    public let v: ref/i32 during a\n    public init(v: ref/i32 during a) => self.v = v\npublic func main() => ()\nfunc f(p: ref/i32 during static) -> i32\n    let n: i32 = 1\n" + body;
+        var source = "struct Box {origin a}\n    public let v: ref{a}/i32\n    public init(v: ref{a}/i32) => self.v = v\npublic func main() => ()\nfunc f(p: ref{static}/i32) -> i32\n    let n: i32 = 1\n" + body;
         var header = At(Project(source), source.IndexOf(local, StringComparison.Ordinal)).Info.Variable!.Declaration.Header;
         Assert.DoesNotContain("unbound origin", header);
         Assert.EndsWith(ending, header);

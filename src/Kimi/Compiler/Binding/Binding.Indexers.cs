@@ -155,8 +155,8 @@ public sealed partial class Binding
         var element = this.LentElement(shared);
         if (element is not null && conformance is not null)
         {
-            // SPEC 4.7.1: the element's stored Type is Element. The implementation's own result may be finer, and what index lends as `during
-            // static` indexUniq may lend as `during a`, so no use reads it: the calls agree on Element alone (PLAN G3032).
+            // SPEC 4.7.1: the element's stored Type is Element. The implementation's own result may be finer, and what index lends as
+            // `ref{static}/..` indexUniq may lend as `uniq{a}/..`, so no use reads it: the calls agree on Element alone (PLAN G3032).
             element = this.ConformanceBinding(conformance, core, scope, source, out var path) ?? this.CompleteDependent(source, path.Use);
             this.OweStatement(shared!, element, scope); // For indexUniq too: it is of the same conformance (step 3).
         }
@@ -270,7 +270,7 @@ public sealed partial class Binding
         }
         else
         {
-            var (member, declaringType, basePath, _, _, _) = this.ConformanceMember(conformance, requirement, core, scope, source, out var path);
+            var (member, declaringType, basePath, _, _, _, _) = this.ConformanceMember(conformance, requirement, core, scope, source, out var path);
             if (member is null)
             {
                 this.CompleteDependent(source, path.Use); // The conformance's own record (SPEC 23.1.2).
@@ -299,7 +299,7 @@ public sealed partial class Binding
     }
 
     // SPEC 4.7.1 step 1, 8.6.1, 15.6.1 (PLAN G3032): the comparison of 8.6.3 proves the element that a conformance states for a call of its
-    // requirement, `index(self: ref/Self, key: ref/Key) -> ref/Element during self`, and the call here is the member's, whose own signature
+    // requirement, `index(self: ref/Self, key: ref/Key) -> ref{self}/Element`, and the call here is the member's, whose own signature
     // may ask less. So the index owes what the requirement's signature at this Self asks of these arguments: the key's fit into `ref/Key`,
     // whatever the form of its operation, and Key and Element well formed. The receiver is the member's own `ref/Self`, and the premises
     // are owed with the call (OweEvidence). An abstract Self's call is the requirement's own.

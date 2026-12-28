@@ -72,14 +72,14 @@ public class NamedAliasTest
     [InlineData("D.Mid.G", "UnresolvedBinding_Kd D.Mid", "Base.Mid.G")]
     [InlineData("Heir.In.G", "UnresolvedBinding_Kd Heir.In", "Box<i32>.In.G")]
     [InlineData("Box<D.N>.G", "UnresolvedBinding_Kd D.N", "Box<Base.N>.G")]
-    [InlineData("Box<(i32, [2 of ref/D.N during static])>.G", "UnresolvedBinding_Kd D.N", "Box<(i32, [2 of ref/Base.N during static])>.G")]
+    [InlineData("Box<(i32, [2 of ref{static}/D.N])>.G", "UnresolvedBinding_Kd D.N", "Box<(i32, [2 of ref{static}/Base.N])>.G")]
     [InlineData("S.(C).Item.G", "UnresolvedBinding_Kd S.(C).Item", "Base.G")]
     [InlineData("S.Item.G", "UnresolvedBinding_Kd S.Item", "Base.G")]
     [InlineData("Box<S.(C).Item>.G", "UnresolvedBinding_Kd S.(C).Item", "Box<Base>.G")]
     [InlineData("Box<S.Item>.G", "UnresolvedBinding_Kd S.Item", "Box<Base>.G")]
-    [InlineData("Box<Kimi.Array<i32>.(Kimi.Iterable).IteratorType(static)>.G", "InvalidAssociatedType_Kd Kimi.Array<i32>.(Kimi.Iterable).IteratorType(static)", "Box<Kimi.ArrayIterator<i32> during static>.G")]
-    [InlineData("Box<(Kimi.Array<i32>.(Kimi.Iterable).IteratorType(static)) -> i32>.G", "InvalidAssociatedType_Kd Kimi.Array<i32>.(Kimi.Iterable).IteratorType(static)", "Box<(Kimi.ArrayIterator<i32> during static) -> i32>.G")]
-    [InlineData("Box<(Kimi.Array<i32>.(Kimi.Iterable).IteratorType(static), i32)>.G", "InvalidAssociatedType_Kd Kimi.Array<i32>.(Kimi.Iterable).IteratorType(static)", "Box<(Kimi.ArrayIterator<i32> during static, i32)>.G")]
+    [InlineData("Box<Kimi.Array<i32>.(Kimi.Iterable).IteratorType{static}>.G", "UnresolvedBinding_Kd Kimi.Array<i32>.(Kimi.Iterable).IteratorType", "Box<Kimi.ArrayIterator<i32>{static}>.G")]
+    [InlineData("Box<(Kimi.Array<i32>.(Kimi.Iterable).IteratorType{static}) -> i32>.G", "UnresolvedBinding_Kd Kimi.Array<i32>.(Kimi.Iterable).IteratorType", "Box<(Kimi.ArrayIterator<i32>{static}) -> i32>.G")]
+    [InlineData("Box<(Kimi.Array<i32>.(Kimi.Iterable).IteratorType{static}, i32)>.G", "UnresolvedBinding_Kd Kimi.Array<i32>.(Kimi.Iterable).IteratorType", "Box<(Kimi.ArrayIterator<i32>{static}, i32)>.G")]
     [InlineData("Shown.G", "UnresolvedBinding_Kd Shown", "Names.Shown.G")]
     [InlineData("Box<Shown>.G", "UnresolvedBinding_Kd Shown", "Box<Names.Shown>.G")]
     public void ATargetNamesDirectMembersAlone(string target, string record, string declared)
@@ -123,7 +123,8 @@ public class NamedAliasTest
     }
 
     // SPEC 18.2.1's example (O-1292), its aliases in both orders: Button inherits the Sizes that Control declares, and Board.rim, which a
-    // length of the last target names, is a member that this same alias opens; Board.side is read where it is declared.
+    // length of the last target names, is a member that this same alias opens: the length has no value, and `width` closes the circle.
+    // Board.side is read where it is declared.
     [Theory]
     [InlineData("alias Control.Sizes\nalias Button.Sizes\nalias Grid<[Board.side of u8]>.Tools\nalias Grid<[Board.rim of u8]>.Cells\n")]
     [InlineData("alias Grid<[Board.rim of u8]>.Cells\nalias Grid<[Board.side of u8]>.Tools\nalias Button.Sizes\nalias Control.Sizes\n")]
@@ -132,7 +133,7 @@ public class NamedAliasTest
         var c = Parse(aliases + "\npublic open struct Control\n    public group Sizes\n\npublic struct Button : Control\n\ngroup Board\n    public let side: isize = 8\n    public let rim: isize = width\n\n" +
             "struct Grid<T>\n    public group Tools\n    public group Cells\n        public let width: isize = 8\n");
         Assert.False(c.Bind().IsComplete);
-        Assert.Equal(["InvalidTypeFormation_Kd Board.rim", "UnresolvedBinding_Kd Button.Sizes"], c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}").Order(StringComparer.Ordinal));
+        Assert.Equal(["CyclicBinding_Kd width", "InvalidTypeFormation_Kd Board.rim", "UnresolvedBinding_Kd Button.Sizes"], c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}").Order(StringComparer.Ordinal));
     }
 
     [Theory]

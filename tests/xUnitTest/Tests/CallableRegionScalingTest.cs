@@ -11,7 +11,7 @@ namespace XunitTest;
 public class CallableRegionScalingTest(ITestOutputHelper output)
 {
     // AMeetsValuelessPartsAreReadWithinTheirCases' two premises that make `b == d` (i3-na2-inv-v's w1 and w2).
-    private const string Premises = "w1: ref/(ref/i32 during b) during d, w2: ref/(ref/i32 during d) during b";
+    private const string Premises = "w1: ref{origin d}/ref{origin b}/i32, w2: ref{b}/ref{d}/i32";
 
     public static TheoryData<string, int> Workloads => new()
     {
@@ -168,7 +168,7 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
         {
             var inputs = string.Join(", ", Enumerable.Repeat("ref/U", n));
             var named = string.Join(", ", Enumerable.Range(1, n).Select(static i => $"y{i}: ref/U"));
-            var metrics = Metrics("struct U {a}\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\n\nfunc k(p: ref/i32) -> i32\n" +
+            var metrics = Metrics("struct U {origin a}\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\n\nfunc k(p: ref/i32) -> i32\n" +
                 $"    let c: ({inputs}) -> i32 = func [] ({named}) -> i32 => 0\n    return 0\npublic func main() => ()\n");
             return (Work: metrics.WrittenEdges + metrics.Insertions + metrics.Activations, metrics.Environments);
         }).ToArray();
@@ -183,15 +183,15 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
     // the premise work grows linearly at n = 8, 16, 32 (within 2.25x per doubling) with the environments built constant, where each
     // nested comparison rebuilt the enclosing signature's n/2 premises.
     [Theory]
-    [InlineData("(ref/(ref/i64 during p) during z) -> i32")]
-    [InlineData("((ref/(ref/i64 during p) during z) -> i32) -> i32")]
+    [InlineData("(ref{z}/ref{p}/i64) -> i32")]
+    [InlineData("((ref{z}/ref{p}/i64) -> i32) -> i32")]
     public void NestedComparisonsOverManyInputsScale(string function)
     {
         var measured = new[] { 8, 16, 32 }.Select(n =>
         {
             var inputs = string.Join(", ", Enumerable.Repeat($"ref/U, {function}", n / 2));
             var named = string.Join(", ", Enumerable.Range(1, n / 2).Select(i => $"y{i}: ref/U, f{i}: {function}"));
-            var metrics = Metrics("struct U {a}\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\n\n" +
+            var metrics = Metrics("struct U {origin a}\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\n\n" +
                 $"func k(p: ref/i64) -> i32\n    let x = p\n    let z = x@ref\n    let c: ({inputs}) -> i32 = func [] ({named}) -> i32 => 0\n    return 0\npublic func main() => ()\n");
             return (Work: metrics.WrittenEdges + metrics.Insertions + metrics.Activations, metrics.Environments);
         }).ToArray();
@@ -201,19 +201,19 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
     }
 
     // PLAN G1801 (DECISIONS R7-M249, R7-M251): a pair-binder Closure's omitted result is a Tuple of m Closures, each naming the body's
-    // `var` region r at its input in a distinct part (`ref/[k of i32] during r`, or invariantly `uniq/(ref/[k of i32] during r)`), at m =
-    // 16, 32, 64 (V: under `origin o outlives static` r is `static` in every case, its value at its weakest case, so the published input
+    // `var` region r at its input in a distinct part (`ref{r}/[k of i32]`, or invariantly `uniq/(ref{r}/[k of i32])`), at m =
+    // 16, 32, 64 (V: under `o outlives static` r is `static` in every case, its value at its weakest case, so the published input
     // Origin is `static`; g is unused; without the premise r is `static` or `o` by case, the located limit since R7-M251). Resolve reads
     // r's position once per root (PositionOf's memo: one OccurrenceOf walk of the root), so OccurrenceWork grows linearly in m, where a
     // walk per part is quadratic. PositionValue's memo of the weakest values and OneValueAbove's proofs has no counter, so this row does
     // not guard it. With `(r and o)` at every input, the m occurrences join one meet's group (MeetPosition.Join; R7-M254). A body with no
     // pair binder (`pair` false) is read the same way: its one case can have two ends (PLAN G1961).
     [Theory]
-    [InlineData("ref/[{0} of i32] during r", true)]
-    [InlineData("uniq/(ref/[{0} of i32] during r)", true)]
-    [InlineData("ref/[{0} of i32] during (r and o)", true)]
-    [InlineData("ref/[{0} of i32] during r", false)]
-    [InlineData("uniq/(ref/[{0} of i32] during r)", false)]
+    [InlineData("ref{{r}}/[{0} of i32]", true)]
+    [InlineData("uniq/ref{{r}}/[{0} of i32]", true)]
+    [InlineData("ref{{r and o}}/[{0} of i32]", true)]
+    [InlineData("ref{{r}}/[{0} of i32]", false)]
+    [InlineData("uniq/ref{{r}}/[{0} of i32]", false)]
     public void APublishedRegionsPositionIsWalkedOncePerRoot(string slot, bool pair)
     {
         var work = new[] { 16, 32, 64 }.Select(Work).ToArray();
@@ -225,9 +225,9 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
         {
             var closures = string.Join(", ", Enumerable.Range(1, m).Select(k => $"func [] (z: {string.Format(slot, k)}) -> i32 => 0"));
             var c = MirBuildTest.Compile(!pair
-                ? $"func k(p: ref/i32 during static) -> i32\n    let f = func [p] ()\n        var r = p\n        return ({closures})\n    let g = f()\n    return 0\n\npublic func main() => ()\n"
-                : "func k<s/T>(p: ref/i32 during static, x: s/T during o) -> i32\n    s is owner or ref\n    origin o outlives static\n" +
-                "    let f = func [p] (x2: s/T during o)\n        var r = p\n        let c = func [r] (y: s/T during r) -> i32 => 0\n" +
+                ? $"func k(p: ref{{static}}/i32) -> i32\n    let f = func [p] ()\n        var r = p\n        return ({closures})\n    let g = f()\n    return 0\n\npublic func main() => ()\n"
+                : "func k<s/T>(p: ref{static}/i32, x: s{origin o}/T) -> i32\n    s is owner or ref\n    o outlives static\n" +
+                "    let f = func [p] (x2: s{o}/T)\n        var r = p\n        let c = func [r] (y: s{r}/T) -> i32 => 0\n" +
                 $"        r = p\n        let e = c(x2@move)\n        return ({closures})\n    let g = f(x@move)\n    return 0\n\npublic func main() => ()\n");
             Assert.True(c.Binding.Result.IsComplete && c.Binding.Issues.Count == 0, MinimalEmissionTest.Describe(c));
             return c.Binding.OccurrenceWork;
@@ -235,7 +235,7 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
     }
 
     // PLAN G1801 (14) (DECISIONS R7-M254): one callback input whose Origin is the meet of n `var` regions, at n = 16, 32, 64 (V: under
-    // `origin o outlives static` each region is `static` in every case, so the meet is one Origin; g is unused). Each region's position is
+    // `o outlives static` each region is `static` in every case, so the meet is one Origin; g is unused). Each region's position is
     // one walk of the root, its Closure argument through the signature (one meet group), so OccurrenceWork grows linearly in n. Resolve's
     // n reads of the meet share one memoized PositionValue (positionValues: the meet and its weakest cases), but each first checks the n
     // regions for an answer (NoAnswer, before the memo): O(n^2), which has no counter, so this row does not guard it.
@@ -251,17 +251,17 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
         {
             var regions = string.Concat(Enumerable.Range(1, n).Select(k => $"        var r{k} = p\n        r{k} = p\n"));
             var meet = string.Join(" and ", Enumerable.Range(1, n).Select(k => $"r{k}"));
-            var c = MirBuildTest.Compile("func k<s/T>(p: ref/i32 during static, x: s/T during o) -> i32\n    s is owner or ref\n    origin o outlives static\n" +
-                $"    let f = func [p] (x2: s/T during o)\n{regions}        let c = func [r1] (y: s/T during r1) -> i32 => 0\n        let e = c(x2@move)\n" +
-                $"        return func [] (z: ref/i32 during ({meet})) -> i32 => 0\n    let g = f(x@move)\n" +
+            var c = MirBuildTest.Compile("func k<s/T>(p: ref{static}/i32, x: s{origin o}/T) -> i32\n    s is owner or ref\n    o outlives static\n" +
+                $"    let f = func [p] (x2: s{{o}}/T)\n{regions}        let c = func [r1] (y: s{{r1}}/T) -> i32 => 0\n        let e = c(x2@move)\n" +
+                $"        return func [] (z: ref{{{meet}}}/i32) -> i32 => 0\n    let g = f(x@move)\n" +
                 "    return 0\n\npublic func main() => ()\n");
             Assert.True(c.Binding.Result.IsComplete && c.Binding.Issues.Count == 0, MinimalEmissionTest.Describe(c));
             return c.Binding.OccurrenceWork;
         }
     }
 
-    // PLAN G1801 (3) (DECISIONS R7-M280): a callback input naming a call's open region r of n sources, half under the binder s, during
-    // b1..bh, and half under t, during d1..dh, at n = 8, 16, 32, 64 (V: each is `b1` by the clauses, so r is one Origin in every case that
+    // PLAN G1801 (3) (DECISIONS R7-M280): a callback input naming a call's open region r of n sources, half under the binder s, at
+    // b1..bh, and half under t, at d1..dh, at n = 8, 16, 32, 64 (V: each is `b1` by the clauses, so r is one Origin in every case that
     // gives it a value; g is unused). r has no value in its weakest case, where neither borrows, and one above it, so its `let` is the located
     // limit (PLAN G2601); O-757 C1's owned atom made it one before (F-C's kind: a named loss, owner O-877 (4), regained by
     // RegionSolution's per-case value). The proof requests, read beside it, grow linearly in n.
@@ -276,19 +276,19 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
         static string Sources(int h)
         {
             string Each(Func<int, string> s, Func<int, string> t) => string.Join(", ", Enumerable.Range(1, h).Select(s).Concat(Enumerable.Range(1, h).Select(t)));
-            return $"func mk<s2/U, t2/V>({Each(static i => $"x{i}: Option<s2/U during q>", static i => $"y{i}: Option<t2/V during q>")}) -> ref/i32 during q\n" +
+            return $"func mk<s2/U, t2/V>({Each(static i => $"x{i}: Option<s2{{{(i == 1 ? "origin " : string.Empty)}q}}/U>", static i => $"y{i}: Option<t2{{q}}/V>")}) -> ref{{q}}/i32\n" +
                 "    s2 is owner or ref\n    t2 is owner or ref\n    return $abort(\"no\")\n" +
-                $"func k<s/T, t/U>({Each(static i => $"x{i}: s/T during b{i}", static i => $"y{i}: t/U during d{i}")}) -> i32\n    s is owner or ref\n" +
-                $"    t is owner or ref\n{string.Concat(Enumerable.Range(1, h).Select(static i => (i > 1 ? $"    origin b{i} == b1\n" : string.Empty) + $"    origin d{i} == b1\n"))}" +
-                $"    let c = func ({Each(static i => $"a{i}: s/T during b{i}", static i => $"c{i}: t/U during d{i}")})\n" +
+                $"func k<s/T, t/U>({Each(static k => $"x{k}: s{{origin b{k}}}/T", static k => $"y{k}: t{{origin d{k}}}/U")}) -> i32\n    s is owner or ref\n" +
+                $"    t is owner or ref\n{string.Concat(Enumerable.Range(1, h).Select(static i => (i > 1 ? $"    b{i} outlives b1\n    b1 outlives b{i}\n" : string.Empty) + $"    d{i} outlives b1\n    b1 outlives d{i}\n"))}" +
+                $"    let c = func ({Each(static k => $"a{k}: s{{b{k}}}/T", static k => $"c{k}: t{{d{k}}}/U")})\n" +
                 $"        let r = mk<s/T, t/U>({Each(static i => $".Some(a{i}@move)", static i => $".Some(c{i}@move)")})\n" +
-                $"        return func [] (z: ref/i32 during r) -> i32 => 0\n    let g = c({Each(static i => $"x{i}@move", static i => $"y{i}@move")})\n" +
+                $"        return func [] (z: ref{{r}}/i32) -> i32 => 0\n    let g = c({Each(static i => $"x{i}@move", static i => $"y{i}@move")})\n" +
                 "    return 0\n\npublic func main() => ()\n";
         }
     }
 
     // PLAN G1801 (3) (DECISIONS R7-M280; design C1's meet axis): a callback input naming `(r1 and r2)`, two call regions whose sources lie
-    // under disjoint binders, r1's under s1..sm during b and r2's under t1..tm during d, at m = 1, 2, 3 (2m binders, within CaseBound; V:
+    // under disjoint binders, r1's under s1..sm at `{b}` and r2's under t1..tm at `{d}`, at m = 1, 2, 3 (2m binders, within CaseBound; V:
     // w1 and w2 make `b == d`). Each has a value in some cases alone, so its `let` is the located limit (PLAN G2601; from m = 2 on O-757
     // C1's owned atom made it one before, F-C's kind: a named loss, owner O-877 (4), regained by RegionSolution's per-case value). The proof
     // requests, read beside it, grow within (16 / 9)^2 from m = 2 to 3.
@@ -305,13 +305,13 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
             string Each(Func<int, string> s) => string.Join(", ", Enumerable.Range(1, m).Select(s));
             var binders = $"{Each(static i => $"s{i}/T{i}")}, {Each(static i => $"t{i}/U{i}")}";
             var clauses = string.Concat(Enumerable.Range(1, m).Select(static i => $"    s{i} is owner or ref\n    t{i} is owner or ref\n"));
-            return $"func mk<{Each(static i => $"s{i}/V{i}")}>({Each(static i => $"x{i}: Option<s{i}/V{i} during q>")}) -> ref/i32 during q\n" +
+            return $"func mk<{Each(static i => $"s{i}/V{i}")}>({Each(static i => $"x{i}: Option<s{i}{(i == 1 ? "{origin q}" : "{q}")}/V{i}>")}) -> ref{{q}}/i32\n" +
                 string.Concat(Enumerable.Range(1, m).Select(static i => $"    s{i} is owner or ref\n")) + "    return $abort(\"no\")\n" +
-                $"func k<{binders}>({Premises}, {Each(static i => $"x{i}: s{i}/T{i} during b")}, {Each(static i => $"y{i}: t{i}/U{i} during d")}) -> i32\n{clauses}" +
-                $"    let c = func ({Each(static i => $"a{i}: s{i}/T{i} during b")}, {Each(static i => $"c{i}: t{i}/U{i} during d")})\n" +
+                $"func k<{binders}>({Premises}, {Each(static i => $"x{i}: s{i}{{b}}/T{i}")}, {Each(static i => $"y{i}: t{i}{{d}}/U{i}")}) -> i32\n{clauses}" +
+                $"    let c = func ({Each(static i => $"a{i}: s{i}{{b}}/T{i}")}, {Each(static i => $"c{i}: t{i}{{d}}/U{i}")})\n" +
                 $"        let r1 = mk<{Each(static i => $"s{i}/T{i}")}>({Each(static i => $".Some(a{i}@move)")})\n" +
                 $"        let r2 = mk<{Each(static i => $"t{i}/U{i}")}>({Each(static i => $".Some(c{i}@move)")})\n" +
-                $"        return func [] (z: ref/i32 during (r1 and r2)) -> i32 => 0\n" +
+                $"        return func [] (z: ref{{r1 and r2}}/i32) -> i32 => 0\n" +
                 $"    let g = c({Each(static i => $"x{i}@move")}, {Each(static i => $"y{i}@move")})\n    return 0\n\npublic func main() => ()\n";
         }
     }
@@ -344,12 +344,12 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
         return allocated;
     }
 
-    // The valid workload: `var x1 = p`, `x1 = q`, `var x2 = x1`, `x2 = q`, ..., then m comparisons `(ref/i64 during xk) -> ref/i64 during p`
-    // of a Function Item, each the body's rows (SPEC 15.6.1, 15.6.5), under `origin q outlives p`.
+    // The valid workload: `var x1 = p`, `x1 = q`, `var x2 = x1`, `x2 = q`, ..., then m comparisons `(ref{xk}/i64) -> ref{p}/i64`
+    // of a Function Item, each the body's rows (SPEC 15.6.1, 15.6.5), under `q outlives p`.
     internal static string ChainedComparisons(int k, int m)
-        => "func idf(w: ref/i64 during a) -> ref/i64 during a => w\nfunc outer(p: ref/i64, q: ref/i64) -> i32\n    origin q outlives p\n    var x1 = p\n    x1 = q\n" +
+        => "func idf(w: ref{origin a}/i64) -> ref{a}/i64 => w\nfunc outer(p: ref/i64, q: ref/i64) -> i32\n    q outlives p\n    var x1 = p\n    x1 = q\n" +
             string.Concat(Enumerable.Range(2, k - 1).Select(static i => $"    var x{i} = x{i - 1}\n    x{i} = q\n")) +
-            string.Concat(Enumerable.Range(1, m).Select(i => $"    let f{i}: (ref/i64 during x{k}) -> ref/i64 during p = idf\n")) + "    return 0\npublic func main() => ()\n";
+            string.Concat(Enumerable.Range(1, m).Select(i => $"    let f{i}: (ref{{x{k}}}/i64) -> ref{{p}}/i64 = idf\n")) + "    return 0\npublic func main() => ()\n";
 
     private static string[] Sizes(string axis) => [.. new[] { 16, 32, 64 }.Select(n => VerificationWorkloads.CallableRegions(axis, n))];
 

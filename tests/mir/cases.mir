@@ -423,157 +423,157 @@ fn caller @176
       StorageDead(_1) @186
       unreachable @189
 fn exclusive @194
-  _0: () return @206
+  _0: () return @205
   _1: s/uniq/i32 arg value @201
-  _2: s/uniq/i32 var local @208 s1
-  _3: s/uniq/i32 temp @212 s1
-  s1: lexical in s0 @207
+  _2: s/uniq/i32 var local @207 s1
+  _3: s/uniq/i32 temp @211 s1
+  s1: lexical in s0 @206
   b0: T Value, Uniq
   bb0:
-      StorageLive(_2) @208 s1
-    * _2 = acquire b0 _1 @210 s1
-      StorageLive(_3) @212 s1
-    * _3 = acquire b0 _2 @212 s1
-      drop _3 -> bb1 [elide] @212 s1
+      StorageLive(_2) @207 s1
+    * _2 = acquire b0 _1 @209 s1
+      StorageLive(_3) @211 s1
+    * _3 = acquire b0 _2 @211 s1
+      drop _3 -> bb1 [elide] @211 s1
   bb1:
-      StorageDead(_3) @212 s1
-      _0 = const () @207 s1
-      drop _2 -> bb2 [elide] @208 s1
+      StorageDead(_3) @211 s1
+      _0 = const () @206 s1
+      drop _2 -> bb2 [elide] @207 s1
   bb2:
-      StorageDead(_2) @208 s1
+      StorageDead(_2) @207 s1
       drop _1 -> bb3 [elide] @201
   bb3:
       StorageDead(_1) @201
-      return @207
-fn nested @213
-  _0: () return @232
-  _1: s/t/U arg value @229
-  _2: s/t/U var local @234 s1
-  _3: s/t/U temp @238 s1
-  s1: lexical in s0 @233
+      return @206
+fn nested @212
+  _0: () return @231
+  _1: s/t/U arg value @228
+  _2: s/t/U var local @233 s1
+  _3: s/t/U temp @237 s1
+  s1: lexical in s0 @232
   b0: U Value, Uniq
   b1: T Value, Uniq
   bb0:
-      StorageLive(_2) @234 s1
-    * _2 = acquire b1 _1 @236 s1
-      StorageLive(_3) @238 s1
-    * _3 = acquire b1 _2 @238 s1
-      drop _3 -> bb1 [keep in v0; elide in v1, v2, v3] @238 s1
+      StorageLive(_2) @233 s1
+    * _2 = acquire b1 _1 @235 s1
+      StorageLive(_3) @237 s1
+    * _3 = acquire b1 _2 @237 s1
+      drop _3 -> bb1 [keep in v0; elide in v1, v2, v3] @237 s1
   bb1:
-      StorageDead(_3) @238 s1
-      _0 = const () @233 s1
-      drop _2 -> bb2 [keep in v0; elide in v1, v2, v3] @234 s1
+      StorageDead(_3) @237 s1
+      _0 = const () @232 s1
+      drop _2 -> bb2 [keep in v0; elide in v1, v2, v3] @233 s1
   bb2:
-      StorageDead(_2) @234 s1
-      drop _1 -> bb3 [keep in v0; elide in v1, v2, v3] @229
+      StorageDead(_2) @233 s1
+      drop _1 -> bb3 [keep in v0; elide in v1, v2, v3] @228
   bb3:
-      StorageDead(_1) @229
-      return @233
-fn plainEnd @239
-  _0: () return @239
-  _1: T arg z @246
-  _2: s/T arg w @247
-  _3: Plain<s/T> var plain @250 s1
-  _4: T temp @259 s1
-  s1: lexical in s0 @249
+      StorageDead(_1) @228
+      return @232
+fn plainEnd @238
+  _0: () return @238
+  _1: T arg z @245
+  _2: s/T arg w @246
+  _3: Plain<s/T> var plain @249 s1
+  _4: T temp @258 s1
+  s1: lexical in s0 @248
   b0: T Value, Uniq
   bb0:
-      StorageLive(_3) @250 s1
-      StorageLive(_4) @259 s1
-    * _4 = move _1 @260 s1
-      _3 = init(move _4) -> bb1 @252 s1
+      StorageLive(_3) @249 s1
+      StorageLive(_4) @258 s1
+    * _4 = move _1 @259 s1
+      _3 = init(move _4) -> bb1 @251 s1
   bb1:
-      drop _4 -> bb2 [elide] @259 s1
+      drop _4 -> bb2 [elide] @258 s1
   bb2:
-      StorageDead(_4) @259 s1
-      _0 = const () @249 s1
-      drop _3 -> bb3 [keep] @250 s1
+      StorageDead(_4) @258 s1
+      _0 = const () @248 s1
+      drop _3 -> bb3 [keep] @249 s1
   bb3:
-      StorageDead(_3) @250 s1
-      drop _2 -> bb4 [keep in v0; elide in v1] @247
+      StorageDead(_3) @249 s1
+      drop _2 -> bb4 [keep in v0; elide in v1] @246
   bb4:
-      StorageDead(_2) @247
-      drop _1 -> bb5 [elide] @246
+      StorageDead(_2) @246
+      drop _1 -> bb5 [elide] @245
   bb5:
-      StorageDead(_1) @246
-      return @249
-fn wPartial @262
-  _0: T return @275
-  _1: T arg z @272
-  _2: s/T arg w @273
-  _3: W<s/T> var v @277 s1
-  _4: s/T temp @292 s1
-  _5: Res temp @293 s1
-  _6: Res var m @298 s1
-  _7: T temp @306 s1
-  _8: T temp (Result) @262
-  _9: T temp @306 s1
-  s1: lexical in s0 @276
+      StorageDead(_1) @245
+      return @248
+fn wPartial @261
+  _0: T return @274
+  _1: T arg z @271
+  _2: s/T arg w @272
+  _3: W<s/T> var v @276 s1
+  _4: s/T temp @291 s1
+  _5: Res temp @292 s1
+  _6: Res var m @297 s1
+  _7: T temp @305 s1
+  _8: T temp (Result) @261
+  _9: T temp @305 s1
+  s1: lexical in s0 @275
   b0: T Value, Uniq
   bb0:
-      StorageLive(_3) @277 s1
-      StorageLive(_4) @292 s1
-    * _4 = acquire b0 _2 two-phase @292 s1
-      StorageLive(_5) @293 s1
-      _5 = init(const 3_i32) -> bb1 @293 s1
+      StorageLive(_3) @276 s1
+      StorageLive(_4) @291 s1
+    * _4 = acquire b0 _2 two-phase @291 s1
+      StorageLive(_5) @292 s1
+      _5 = init(const 3_i32) -> bb1 @292 s1
   bb1:
-      _3 = init(move _4, move _5) -> bb2 @285 s1
+      _3 = init(move _4, move _5) -> bb2 @284 s1
   bb2:
-      drop _5 -> bb3 [elide] @293 s1
+      drop _5 -> bb3 [elide] @292 s1
   bb3:
-      StorageDead(_5) @293 s1
-      drop _4 -> bb4 [elide] @292 s1
+      StorageDead(_5) @292 s1
+      drop _4 -> bb4 [elide] @291 s1
   bb4:
-      StorageDead(_4) @292 s1
-      StorageLive(_6) @298 s1
-    * _6 = move _3.1 @301 s1
-      StorageLive(_7) @306 s1
-    * _7 = copy _1 @306 s1
-      goto bb15 check bb16 @305 s1
+      StorageDead(_4) @291 s1
+      StorageLive(_6) @297 s1
+    * _6 = move _3.1 @300 s1
+      StorageLive(_7) @305 s1
+    * _7 = copy _1 @305 s1
+      goto bb15 check bb16 @304 s1
   bb5:
-      return @262
+      return @261
   bb6:
-      _0 = move _8 @262
-      goto bb5 @262
+      _0 = move _8 @261
+      goto bb5 @261
   bb7:
-      drop _2 -> bb8 [keep in v0; elide in v1] @273
+      drop _2 -> bb8 [keep in v0; elide in v1] @272
   bb8:
-      StorageDead(_2) @273
-      drop _1 -> bb9 [keep] @272
+      StorageDead(_2) @272
+      drop _1 -> bb9 [keep] @271
   bb9:
-      StorageDead(_1) @272
-      goto bb6 @262
+      StorageDead(_1) @271
+      goto bb6 @261
   bb10:
-      drop _6 -> bb11 [keep] @298 s1
+      drop _6 -> bb11 [keep] @297 s1
   bb11:
-      StorageDead(_6) @298 s1
-      drop _3 -> bb12 [open (.1 elide)] @277 s1
+      StorageDead(_6) @297 s1
+      drop _3 -> bb12 [open (.1 elide)] @276 s1
   bb12:
-      StorageDead(_3) @277 s1
-      goto bb7 @262
+      StorageDead(_3) @276 s1
+      goto bb7 @261
   bb13:
-      drop _7 -> bb14 [elide] @306 s1
+      drop _7 -> bb14 [elide] @305 s1
   bb14:
-      StorageDead(_7) @306 s1
-      goto bb10 @262
+      StorageDead(_7) @305 s1
+      goto bb10 @261
   bb15:
-      _8 = move _7 @305 s1
-      goto bb13 @305 s1
+      _8 = move _7 @304 s1
+      goto bb13 @304 s1
   bb16:
-      _9 = move _7 @305 s1
-      drop _7 -> bb17 [elide] @306 s1
+      _9 = move _7 @304 s1
+      drop _7 -> bb17 [elide] @305 s1
   bb17:
-      StorageDead(_7) @306 s1
-      drop _6 -> bb18 [keep] @298 s1
+      StorageDead(_7) @305 s1
+      drop _6 -> bb18 [keep] @297 s1
   bb18:
-      StorageDead(_6) @298 s1
-      drop _3 -> bb19 [open (.1 elide)] @277 s1
+      StorageDead(_6) @297 s1
+      drop _3 -> bb19 [open (.1 elide)] @276 s1
   bb19:
-      StorageDead(_3) @277 s1
-      drop _2 -> bb20 [keep in v0; elide in v1] @273
+      StorageDead(_3) @276 s1
+      drop _2 -> bb20 [keep in v0; elide in v1] @272
   bb20:
-      StorageDead(_2) @273
-      drop _1 -> bb21 [keep] @272
+      StorageDead(_2) @272
+      drop _1 -> bb21 [keep] @271
   bb21:
-      StorageDead(_1) @272
-      unreachable @276
+      StorageDead(_1) @271
+      unreachable @275

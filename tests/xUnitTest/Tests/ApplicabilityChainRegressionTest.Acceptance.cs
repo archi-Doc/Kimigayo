@@ -52,7 +52,7 @@ public partial class ApplicabilityChainRegressionTest
         "func apply<G>(action: G, extra: i32 = 0) -> i32\n    G is Callable<owner, (i32) -> i32>\n    return 0\n";
 
     // A pair layer t whose owner case Reborrows its target beside an invariant case, which Binding.Captures' interim row refuses at a written entry (PLAN G1355).
-    private const string Keep = "func keep<U>(u: U) -> i32 => 0\nfunc f<s/T>(m: s/T, t: s/(uniq/i32 during b) during a, w: ref/i32 during a, z: ref/i32 during b) -> ()\n    s is owner or uniq\n";
+    private const string Keep = "func keep<U>(u: U) -> i32 => 0\nfunc f<s/T>(m: s/T, t: s{origin a}/uniq{origin b}/i32, w: ref{a}/i32, z: ref{b}/i32) -> ()\n    s is owner or uniq\n";
 
     private const string Sink = "func sink<s/T>(q: s/T) -> i32 => 0\n";
 
@@ -79,12 +79,12 @@ public partial class ApplicabilityChainRegressionTest
     // Two Indexable conformances whose keys a literal fits alike (SPEC 4.7.1's own example: "pair[1] is ambiguous; write pair[1@i64]").
     private const string IndexPair =
         "struct Pair\n    Self is Indexable<i32>\n    Self is Indexable<i64>\n    associate Indexable<i32>.Element is i32\n    associate Indexable<i64>.Element is i32\n" +
-        "    var a: i32 = 1\n    public init() => ()\n    public func index(self, key: ref/i32) -> ref/i32 during self => self.a@ref\n" +
-        "    public func index(self, key: ref/i64) -> ref/i32 during self => self.a@ref\nfunc k(pair: ref/Pair) -> i32\n";
+        "    var a: i32 = 1\n    public init() => ()\n    public func index(self, key: ref/i32) -> ref{self}/i32 => self.a@ref\n" +
+        "    public func index(self, key: ref/i64) -> ref{self}/i32 => self.a@ref\nfunc k(pair: ref/Pair) -> i32\n";
 
     private const string IndexOne =
         "struct One\n    Self is Indexable<i64>\n    associate Element is i32\n    var a: i32 = 1\n    public init() => ()\n" +
-        "    public func index(self, key: ref/i64) -> ref/i32 during self => self.a@ref\nfunc k(one: ref/One) -> i32\n";
+        "    public func index(self, key: ref/i64) -> ref{self}/i32 => self.a@ref\nfunc k(one: ref/One) -> i32\n";
 
     // Two Addable conformances whose counterparts a literal fits alike (SPEC 13.3.4: candidates are never ranked).
     private const string AddPair =
@@ -220,7 +220,7 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("guard", "rc-p-con", PairQs + "    let c: i64 = 2\n    let v: (i64, i32) = g(1, x, make(), c@move, 0)\n", "")]
     [InlineData("G2553", "rc-p-oref", "func h<s/Q, q/R, T, V>(m: s/Q, n: q/R, value: T, code: i32) -> (q/V, s/T)\n" + PairBody + PairCall + "    let v: (ref/i64, i32) = h(1, x, make(), 0)\n", "")]
     [InlineData("G2553", "rc-p-ref", PairQs + "    let v: (U, ref/i32) = g(1, x, make(), w@move, 0)\n", "NoApplicableOverload_Kd: let v: (U, ref/i32) = g(1, x, make(), w@move, 0)")]
-    [InlineData("guard", "rc-p-drop", PairSig + "name: string) -> (q/V, s/T)\n" + PairBody + "func g<Q, q/R, T, V>(m: Q, n: q/R, value: T, other: V, id: i64) -> (q/V, ref/i32 during static)\n    q is owner\n    return $abort(\"no\")\n" + PairOne + "    let v: (U, ref/i32) = g(1, x, x, w@move, 0)\n", "")]
+    [InlineData("guard", "rc-p-drop", PairSig + "name: string) -> (q/V, s/T)\n" + PairBody + "func g<Q, q/R, T, V>(m: Q, n: q/R, value: T, other: V, id: i64) -> (q/V, ref{static}/i32)\n    q is owner\n    return $abort(\"no\")\n" + PairOne + "    let v: (U, ref/i32) = g(1, x, x, w@move, 0)\n", "")]
     [InlineData("guard", "rc-p-noexp", PairQs + "    let v = g(1, x, make(), w@move, 0)\n", "UnprovenAcquisitionCorrelation_Kd: let v = g(1, x, make(), w@move, 0)")]
     [InlineData("guard", "rc-p-hf", PairQs + "    let v: (U, i32) = g(x, u@move, make(), w@move, 0)\n", "NoApplicableOverload_Kd: let v: (U, i32) = g(x, u@move, make(), w@move, 0)")]
     public void ArgumentsBindSlotsBeforeTheExpectedResultFillsTheRest(string unit, string form, string program, string records)

@@ -8,9 +8,9 @@ struct Payload
             2 => Console.writeLine("Payload 2 destroyed.")
             _ => $abort("Unexpected payload")
 
-struct Counter {source}
-    public let value: ref/i32 during source
-    public init(value: ref/i32 during source) => self.value = value
+struct Counter {origin source}
+    public let value: ref{source}/i32
+    public init(value: ref{source}/i32) => self.value = value
 
 func release(handle: rc/Payload)
     // The consumed handle releases one strong at scope exit; another handle keeps the payload alive.

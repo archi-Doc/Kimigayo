@@ -24,7 +24,7 @@ public class SliceOperationsTest
         "match s.trySlice((2..5).resolve(5))\n    .Some(_) => $abort(\"beyond resolved\")\n    .None => Console.writeLine(\"None for resolved.\")\n" +
         "let text: [2 of string] = [\"First text.\", \"Last text.\"]\nlet words = text[..]\n" +
         "match words.tryGet(1)\n    .Some(let word) => Console.writeLine(word)\n    .None => $abort(\"word\")\n" +
-        "func tryTail<T>(items: Slice<T>) -> Option<Slice<T> during items.source>\n    return items.trySlice(1..)\n" +
+        "func tryTail<T>(items: Slice<T>) -> Option<Slice<T>{items.source}>\n    return items.trySlice(1..)\n" +
         "match tryTail(words)\n    .Some(let rest) => Console.writeLine(rest[0])\n    .None => $abort(\"generic tail\")\n" +
         "match tryTail(words[1..])\n    .Some(let rest)\n        require rest.isEmpty else => $abort(\"tail of one\")\n    .None => $abort(\"tail of one none\")\n" +
         "match tryTail(words[2..])\n    .Some(_) => $abort(\"empty tail\")\n    .None => Console.writeLine(\"None for an empty tail.\")\n" +

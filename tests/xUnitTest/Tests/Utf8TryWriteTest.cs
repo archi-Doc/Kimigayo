@@ -223,8 +223,7 @@ public class Utf8TryWriteTest
     public void BorrowedWriterExpressionEvaluatesOnce()
     {
         const string Prefix = """
-            func acquire(writer: uniq/Utf8Writer) -> uniq/Utf8Writer{r} during writer
-                origin r.target == writer.target
+            func acquire(writer: uniq/Utf8Writer) -> uniq{writer}/Utf8Writer{writer.target}
                 Console.writeLine("acquire")
                 return writer
             """;

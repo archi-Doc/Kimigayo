@@ -22,7 +22,7 @@ public class ObjectRuntimeTest
                 drop => Console.writeLine("leaf")
             func inspect(view: objref/Base)
                 require view.value == 10 and view is Leaf else => $abort("base view")
-            func widen(view: objref/Leaf) -> objref/Base during view => view@objref/Base
+            func widen(view: objref/Leaf) -> objref{view}/Base => view@objref/Base
             func inspectExclusive(view: objuniq/Base)
                 require view.value == 10 and view is Leaf else => $abort("exclusive base view")
             func make() -> obj/Leaf => Kimi.Intrinsics.makeObj(Leaf.init())
@@ -49,7 +49,7 @@ public class ObjectRuntimeTest
     [InlineData("func bad(value: objref/Base) => value@objref/Leaf")]
     [InlineData("func bad(value: objref/Leaf) => value@objuniq/Base")]
     [InlineData("func bad(value: objref/Leaf) => value@obj/Base")]
-    [InlineData("func bad(value: objref/Leaf) -> objref/Base during value => value")]
+    [InlineData("func bad(value: objref/Leaf) -> objref{value}/Base => value")]
     public void BaseViewsDoNotGrantDowncastsOwnershipOrImplicitAdaptations(string operation)
     {
         const string Declarations = """
@@ -72,7 +72,7 @@ public class ObjectRuntimeTest
                 protected init() => ()
             struct Leaf<T>: Base
                 public init(): base() => ()
-            func bad(source: ref/i32, owner: objref/Leaf<ref/i32 during source>)
+            func bad(source: ref/i32, owner: objref/Leaf<ref{source}/i32>)
                 _ = owner@objref/Base
             """;
         var c = MinimalEmissionTest.Analyze(Source);
@@ -156,7 +156,7 @@ public class ObjectRuntimeTest
             func make() -> obj/Item
                 Console.writeLine("created")
                 return Kimi.Intrinsics.makeObj(Item.init())
-            func observe(view: objref/Item) -> objref/Item during view
+            func observe(view: objref/Item) -> objref{view}/Item
                 Console.writeLine("observed")
                 return view
             require make() is Item else => $abort("temporary")

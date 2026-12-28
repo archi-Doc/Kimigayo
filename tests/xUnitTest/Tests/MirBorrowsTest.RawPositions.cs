@@ -182,7 +182,7 @@ public sealed partial class MirBorrowsTest
     // token of the body's open R, which each instance decides (fail-before: without Form's branch the call stays a Call, which the MIR
     // validator records as an Operation finding, and no keyed Storage line appears). Its view start is `state.storage + start` (SPEC
     // 5.3), an address among the elements the remainder's pointer reaches in what `source` covers, never the by-value parameter state's
-    // own storage, so the view is `during source` as the signature states: the library check (A1-A5 over every library body) and the
+    // own storage, so the view is `{source}` as the signature states: the library check (A1-A5 over every library body) and the
     // MIR validator report nothing, with and without MirSteps.Index's raw row (it writes nothing through its view), so it pins no
     // difference between the readings.
     [Fact]

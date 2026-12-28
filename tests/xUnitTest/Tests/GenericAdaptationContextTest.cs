@@ -30,7 +30,7 @@ public class GenericAdaptationContextTest
             "    _ = value@s\n    exit to work 9\n) -> i32\n    s is obj or ref\n    return number\n" +
             "func outer<s/T>(number: i32 = inspect<s/T>()) -> i32\n    s is obj or ref\n    return number\n" +
             "require outer<obj/i32>() == 9 else => $abort(\"object\")\n" +
-            "require outer<ref/i32 during static>() == 9 else => $abort(\"reference\")";
+            "require outer<ref{static}/i32>() == 9 else => $abort(\"reference\")";
         NativeAllocationAudit.WriteFixture("GenericAdaptationDefaultSlot", Source, 1, 1, 20);
     }
 

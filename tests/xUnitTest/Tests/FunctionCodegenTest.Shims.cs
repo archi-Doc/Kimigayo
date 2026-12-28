@@ -58,7 +58,7 @@ public sealed partial class FunctionCodegenTest
         "    public var item: Resource\n    public var unit: () = ()\n    public init() => self.item = Resource.init(1)\n" +
         "func bump<T>(x: uniq/T) -> i32\n    T is Counted\n    x.count += 1\n    return x.count\n" +
         "func flag<T>(x: ref/T) -> bool\n    T is Flagged\n    return x.flag\nfunc pair<T>(x: ref/T) -> (i64, bool)\n    T is Paired\n    return x.pair\n" +
-        "func name<T>(x: ref/T during s) -> ref/string during s\n    T is Named\n    return x.name\n" +
+        "func name<T>(x: ref{origin s}/T) -> ref{s}/string\n    T is Named\n    return x.name\n" +
         "func hold<T>(x: uniq/T, value: Resource)\n    T is Held\n    x.item = value@move\nfunc clear<T>(x: uniq/T)\n    T is Empty\n    x.unit = ()\n" +
         "func use(s: uniq/S) -> i32\n    hold(s, Resource.init(2))\n    clear(s)\n    let p = pair(s)\n    let n = name(s)\n" +
         "    return if flag(s) => bump(s) else => 0\n";
@@ -73,7 +73,7 @@ public sealed partial class FunctionCodegenTest
         "public open struct Middle<V> : Root<V>\n    public init(item: V) : base(item@move) => ()\n" +
         "public struct Tip<U> : Middle<U>\n    Self is Holds\n    associate Holds.E is U\n    public init(item: U) : base(item@move) => ()\n" +
         "func read<T>(x: ref/T) -> i32\n    T is Counted\n    return x.count\n" +
-        "func view<X>(x: ref/X during s) -> ref/X.E during s\n    X is Holds\n    return x.item\n" +
+        "func view<X>(x: ref{origin s}/X) -> ref{s}/X.E\n    X is Holds\n    return x.item\n" +
         "func use(l: ref/Leaf, t: ref/Tip<string>) -> i32\n    let v = view(t)\n    return read(l)\n";
 
     // PD3, K package 4.3 (DECISIONS R5-M126): one function per Builtin item, keyed by its function and erased Self, under its requirement's

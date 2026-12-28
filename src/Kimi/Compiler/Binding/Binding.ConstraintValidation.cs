@@ -118,9 +118,12 @@ public sealed partial class Binding
 
     private static Koto? ProjectionDeclarationOwner(Koto use)
     {
-        if (((Koto?)FunctionSignatureOwner(use) ?? PropertySignatureOwner(use)) is { } signature)
+        if ((FunctionSignatureOwner(use) ?? SpecializedBy(use) ?? PropertySignatureOwner(use)) is { } signature)
         {
-            return signature;
+            // SPEC 8.13.2, 15.6.1: a header that restates its original's contract is judged in every scope: what it writes, a specialization's Type
+            // arguments included, is proven from the original's contract (CheckProjectionInputs). No other function of a document's scope or a body is
+            // (PLAN G3020).
+            return signature is FunctionKoto { InheritsContract: false } function && !HasApiSignature(function) ? null : signature;
         }
 
         var node = use;
@@ -181,9 +184,9 @@ public sealed partial class Binding
         _ => BindingRequirement.Internal,
     };
 
-    // Whether a node is written Type syntax: a Type-syntax node, an Origin application, or a Type application or a rooted name (a form that
+    // Whether a node is written Type syntax: a Type-syntax node, or a Type application or a rooted name (a form that
     // publishes a Type component) bound to a Type's declaration; one bound to a function is a reference or a callee.
-    private static bool IsWrittenType(Koto node) => node is TypeKoto or OriginApplicationKoto || (node is GenericsKoto or SyntaxFormKoto { TypeComponentCount: > 0 } && HirTables.Symbol(node) is { Kind: BindingSymbolKind.Type });
+    private static bool IsWrittenType(Koto node) => node is TypeKoto || (node is GenericsKoto or SyntaxFormKoto { TypeComponentCount: > 0 } && HirTables.Symbol(node) is { Kind: BindingSymbolKind.Type });
 
     // SPEC 8.1.2: the evidence of a pair occurrence failed with a Language cause, decoded from FailTypeRole's Reason (the admitted
     // set); no scope is read. FailTypeRole records only where TypeRoleCauses read the occurrence's pair, so a node
@@ -228,17 +231,21 @@ public sealed partial class Binding
     // An unproven input fails no premise: it is its declaration's own requirement, recorded after the bodies with its uses' records
     // (ValidateDeclarationProjectionInputs, which names it). The scopes of the declarations of the ranks lowest to highest (InRanks): their
     // first walk judges each whatever the change signal, which the latest walk, of other ranks, may have set. The document-local ranks'
-    // fixpoint follows the bodies they demand (BindDocumentLocalDeclarations, PLAN G2588): a demanded body's read of such a premise before
-    // it is the remaining exception to "before the bodies", as before.
-    private void SettlePremiseFailures(BindingMode mode, int lowest, int highest)
+    // fixpoint follows the bodies that a length in their headers demands (BindDocumentLocalDeclarations, PLAN G2588): such a body's read of
+    // such a premise before it is the remaining exception to "before the bodies". True when a round failed something.
+    private bool SettlePremiseFailures(BindingMode mode, int lowest, int highest)
     {
         this.environmentsJudged = -1;
+        var any = false;
         var failed = this.ValidateConstraintEnvironments(mode, lowest, highest);
         while (mode == BindingMode.Final && (this.FailPremiseInputs() | failed))
         {
+            any = true;
             this.ClearCapabilityResults();
             failed = this.ValidateConstraintEnvironments(mode, lowest, highest);
         }
+
+        return any;
     }
 
     // The running pass's environments, its own modules' scopes (In, PLAN G949 S1-r2), judged before the bodies and again after them only
@@ -388,7 +395,12 @@ public sealed partial class Binding
                 this.failedCause = null; // the input's own check (InputRestsOnLimit)
                 var frame = this.BeginSite(declaration); // The proof's reads of other nodes (RequireConstraintInFrame).
                 var proof = this.CheckProjectionInputs(use, declaration);
-                if (!this.InputRestsOnLimit(proof, frame))
+                if (proof == ConstraintProof.Unknown && this.AwaitingHeader(this.ConstraintScope(use.Use)) is not null)
+                {
+                    _ = this.TakeUnknownFact(); // SPEC 23.1.2: a header that found no original rests on that record; an API signature is proven alone (ValidateApiAccess).
+                    this.EndSite(frame);
+                }
+                else if (!this.InputRestsOnLimit(proof, frame))
                 {
                     this.RecordDeclarationInput(use, declaration, proof, mode, frame);
                 }
@@ -492,7 +504,7 @@ public sealed partial class Binding
 
         if (proof == ConstraintProof.Unknown)
         {
-            environment.NameUnprovenInput(use.Type, use.Contract, declaration);
+            environment.NameUnprovenInput(this.CompletedSubject(use.Use, use.Type), this.CompletedContract(use.Use, use.Contract), declaration);
             this.premiseFailures++; // The Failed state's census (ConstraintEnvironment's contract).
             return false;
         }
@@ -557,7 +569,10 @@ public sealed partial class Binding
         var scope = this.ConstraintScope(use.Use);
         var published = OutsideRoot(use.Use) is { } root && FormationEnd(root).Parent is IsKoto { IsAssociatedConstraint: true } clause &&
             HirTables.Constraint(clause)?.Kind == ConstraintKind.TypeIdentity;
-        return CombineProof(published ? ConstraintProof.Proven : this.CheckTypeConstraints(use.Type, scope, site), this.ProveConformance(use.Type, use.Contract, scope, site), true);
+
+        // SPEC 8.13.2, 15.6.1: a header that restates its original's contract is proven from that contract.
+        var subject = this.CompletedSubject(use.Use, use.Type);
+        return CombineProof(published ? ConstraintProof.Proven : this.CheckTypeConstraints(subject, scope, site, this.RestatedBy(ProjectionDeclarationOwner(use.Use))), this.ProveConformance(subject, this.CompletedContract(use.Use, use.Contract), scope, site), true);
     }
 
     private void ValidateClosedTypeConstraints(BindingMode mode)
@@ -767,8 +782,8 @@ public sealed partial class Binding
         => this.ConstrainedType(node) is { } type && !(node.Parent is { } layer && ReferenceEquals(this.SameTypeOperand(layer), node) && this.ConstrainedType(layer) is not null) ? type : null;
 
     // R7-V1c (F's V1c ruling 4): the operand of a layer of Type syntax whose formed Type is its one Type component's, by the identity
-    // judge (SameCompleteType: a transparent wrapper, parentheses, an explicit `owner/`, a root, any such layer alike), else null; a layer
-    // forming another Type (`ref/`, `uniq/`, a pair layer, `T?`) has none.
+    // judge (SameCompleteType: a transparent wrapper, parentheses, an explicit `owner/`, a root, any such layer alike),
+    // else null; a layer forming another Type (`ref/`, `uniq/`, a pair layer, `T?`) has none.
     private Koto? SameTypeOperand(Koto node)
     {
         var formed = node is TypeKoto or SyntaxFormKoto && node.TypeComponentCount == 1 ? HirTables.TypeOf(node) : null;
@@ -811,7 +826,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < origins.Count; i++)
         {
-            if (i < type.OriginArguments.Count && type.OriginArguments[i].Kind != OriginKind.Inference)
+            if (i < type.OriginArguments.Count && type.OriginArguments[i] is { Kind: not OriginKind.Inference })
             {
                 continue;
             }
@@ -1235,7 +1250,7 @@ public sealed partial class Binding
         }
 
         var causes = TypeRoleCause.None;
-        if (application.OriginExpression is not null || application.OriginName is not null || (applied.Kind == BoundTypeKind.SemanticsApplication && applied.Origin is not null))
+        if (application.OriginExpression is not null || (applied.Kind == BoundTypeKind.SemanticsApplication && applied.Origin is not null))
         {
             // SPEC 8.1.2: an outer-Origin slot, written or recorded for a direct input, is active only for the admitted borrow
             // bindings and contributes nothing for the others.

@@ -7,8 +7,8 @@ using Xunit;
 namespace XunitTest;
 
 // The boundary (R7-O1 H, superseding 2a0-D §5.1's and R4-M108's): Binding judges no relation of a body, so every position of a non-call
-// fit the premises do not prove, a fixed-fixed one included, and a local's clause are rows of the body, each A5's one record at its row's
-// Site (the value; a local annotation's fit or a clause the initializer supplies at the initializer, H11b D5), and Binding is complete
+// fit the premises do not prove, a fixed-fixed one included, and a relation of a local's Type are rows of the body, each A5's one record at
+// its row's Site (the value; a local annotation's fit at the initializer, H11b D5; a relation of its Type at the Type), and Binding is complete
 // (the twin Binding recorded beside A5's row, R4-M108's, is gone).
 public sealed partial class OriginRowsTest
 {
@@ -18,23 +18,23 @@ public sealed partial class OriginRowsTest
 
     private const string Contract = nameof(DiagnosticCode.UnprovenOriginContract_Kd);
 
-    private const string Holder = "struct H {s}\n    public let item: ref/i32 during s\n    public init(item: ref/i32 during s) => self.item = item\n";
+    private const string Holder = "struct H {origin s}\n    public let item: ref{s}/i32\n    public init(item: ref{s}/i32) => self.item = item\n";
 
-    private const string Bad = "func bad(x: ref/i32) -> ref/i32 during x\n    let local: i32 = 1\n    return local@ref\n";
+    private const string Bad = "func bad(x: ref/i32) -> ref{x}/i32\n    let local: i32 = 1\n    return local@ref\n";
 
-    private const string LocalClause = Holder + "func f(a: ref/i32) -> i32\n    let local = 3\n    let h: H{x} = H.init(local@ref)\n        origin x.s outlives a\n" +
-        "    return h.item@follow\n";
+    private const string LocalRelation = Holder + LocalOriginClauseTest.OverType + "func f(a: ref/i32) -> i32\n    let local = 3\n    let h: (H{origin x}, Option<Over{a: x, b: a}>) = (H.init(local@ref), .None)\n" +
+        "    return h.0.item@follow\n";
 
     // SPEC 15.6.5's `bad`: the return's fit is Refuted at the Borrow, and its position is a row of bad, finite to fixed.
     [Fact]
     public void ARecordedFitsPositionIsARowOfItsBody()
         => Assert.Equal(["Fn:bad Fit Finite Fixed"], Recorded(Bad, [$"{Unsatisfied} local@ref"], "local@ref"));
 
-    // SPEC 15.3.3, 15.6.5: a local's clause over a slot its initializer supplies with a Borrow of a local is Refuted at the initializer, and
-    // the clause is a row of the function, finite to fixed.
+    // SPEC 15.6.1, 15.6.5: a relation of a local's Type over a slot its initializer supplies with a Borrow of a local is Refuted at the Type, and
+    // is a row of the function, finite to fixed.
     [Fact]
-    public void ARecordedClauseIsARowOfItsBody()
-        => Assert.Equal(["Fn:f Declared Finite Fixed"], Recorded(LocalClause, [$"{Unsatisfied} H.init(local@ref)"], "H.init(local@ref)"));
+    public void ARelationOfALocalsTypeIsARowOfItsBody()
+        => Assert.Equal(["Fn:f Declared Finite Fixed"], Recorded(LocalRelation, [$"{Unsatisfied} (H{{origin x}}, Option<Over{{a: x, b: a}}>)"], "(H{origin x}, Option<Over{a: x, b: a}>)"));
 
     // A fit with a body chain and a fixed-fixed chain (BU's `mixed`): every position of the fit is a row, the fixed-fixed one included, and
     // A5 records both chains at the value; the relation that fails passes no Loan (SPEC 15.6.5; DECISIONS Q34), so `local`'s end has no record.
@@ -42,13 +42,13 @@ public sealed partial class OriginRowsTest
     public void AMixedFitsPositionsAreAllRows()
         => Assert.Equal(
             ["Fn:f Fit Finite Fixed", "Fn:f Fit Fixed Fixed"],
-            Recorded("func f(x: ref/i32, y: ref/i32) -> (ref/i32 during x, ref/i32 during x)\n    let local = 1\n    let t = (local@ref, y)\n    return t\n", [$"{Unsatisfied} t", $"{Unproven} t"], "t"));
+            Recorded("func f(x: ref/i32, y: ref/i32) -> (ref{x}/i32, ref{x}/i32)\n    let local = 1\n    let t = (local@ref, y)\n    return t\n", [$"{Unsatisfied} t", $"{Unproven} t"], "t"));
 
     // A fixed-fixed relation the premises do not prove is a row like any other (R7-O1 H; it was Binding's to judge, A3 §7 until R7, with
-    // no row), at a fit and at a clause, the clause's at the initializer that supplies its end (H11b D5).
+    // no row), at a fit and at a relation of a local's Type, that one's at the Type.
     [Theory]
-    [InlineData("func f(x: ref/i32, y: ref/i32) -> ref/i32 during y => x\n", "x", "Fn:f Fit Fixed Fixed")]
-    [InlineData(Holder + "func f(a: ref/i32, b: ref/i32) -> i32\n    let h0 = H.init(a)\n    let h: H{x} = h0@move\n        origin x.s outlives b\n    return 0\n", "h0@move", "Fn:f Declared Fixed Fixed")]
+    [InlineData("func f(x: ref/i32, y: ref/i32) -> ref{y}/i32 => x\n", "x", "Fn:f Fit Fixed Fixed")]
+    [InlineData(Holder + LocalOriginClauseTest.OverType + "func f(a: ref/i32, b: ref/i32) -> i32\n    let h0 = H.init(a)\n    let h: (H{origin x}, Option<Over{a: x, b: b}>) = (h0@move, .None)\n    return 0\n", "(H{origin x}, Option<Over{a: x, b: b}>)", "Fn:f Declared Fixed Fixed")]
     public void AFixedRelationIsARow(string source, string at, string row)
         => Assert.Equal([row], Recorded(source, [$"{Unproven} {at}"], at));
 
@@ -61,18 +61,18 @@ public sealed partial class OriginRowsTest
     [Theory]
     // The Function component's relation is Binding's contract record (OJ4), so it forms no row (G820, H11b D2: a pure FitsTypeAt forms
     // none; its Fixed-Fixed row judged it a second time).
-    [InlineData("(g, local@ref)", "(ref/((ref/i32 during x) -> i32), ref/i32 during x)", "Fn:f Fit Finite Fixed", "UnsatisfiedOriginRelation_Kd t|UnprovenOriginContract_Kd t")]
-    [InlineData("(local@ref, g)", "(ref/i32 during x, ref/((ref/i32 during x) -> i32))", "Fn:f Fit Finite Fixed", "UnsatisfiedOriginRelation_Kd t|UnprovenOriginContract_Kd t")]
+    [InlineData("(g, local@ref)", "(ref/((ref{x}/i32) -> i32), ref{x}/i32)", "Fn:f Fit Finite Fixed", "UnsatisfiedOriginRelation_Kd t|UnprovenOriginContract_Kd t")]
+    [InlineData("(local@ref, g)", "(ref{x}/i32, ref/((ref{x}/i32) -> i32))", "Fn:f Fit Finite Fixed", "UnsatisfiedOriginRelation_Kd t|UnprovenOriginContract_Kd t")]
     public void APositionBesideADifferingFunctionComponentHasItsRow(string value, string result, string rows, string records)
     {
-        var source = $"func f(x: ref/i32, y: ref/i32, g: ref/((ref/i32 during y) -> i32)) -> {result}\n    let local = 1\n    let t = {value}\n    return t\n";
+        var source = $"func f(x: ref/i32, y: ref/i32, g: ref/((ref{{y}}/i32) -> i32)) -> {result}\n    let local = 1\n    let t = {value}\n    return t\n";
         Assert.Equal(rows.Split('|'), Recorded(source, records.Split('|'), "t"));
     }
 
-    // SPEC 5.7 (S1-h44: a raw layer states no Origin but the owning mark, so no raw fit has rows): a write into a holder's `during self`
+    // SPEC 5.7 (S1-h44: a raw layer states no Origin but the owning mark, so no raw fit has rows): a write into a holder's `{own}`
     // layer (`b.data = fresh`) is no fit since SPEC 5.7 h31 (raw-c C1a): UnsafeBlockRequired_Kd outside an unsafe context, and no row.
     [Theory]
-    [InlineData("struct B\n    internal var data: raw/u8 during self\n    public init() => self.data = null\nfunc f(fresh: raw/u8)\n    var b = B.init()\n    b.data = fresh\n", "UnsafeBlockRequired_Kd b.data = fresh", "")]
+    [InlineData("struct B\n    internal var data: raw{own}/u8\n    public init() => self.data = null\nfunc f(fresh: raw/u8)\n    var b = B.init()\n    b.data = fresh\n", "UnsafeBlockRequired_Kd b.data = fresh", "")]
     public void AWriteIntoAnOwningLayerHasNoRow(string source, string records, string rows)
     {
         Assert.Empty(Recorded(source, records.Split('|'), string.Empty));
@@ -99,7 +99,7 @@ public sealed partial class OriginRowsTest
     [Fact]
     public void RecordedChainsRowsRebindWithoutAllocating()
     {
-        var c = MirBuildTest.Compile(Bad + LocalClause + Main);
+        var c = MirBuildTest.Compile(Bad + LocalRelation + Main);
         var bodies = Rows(c, false).Select(static x => x.Body).Distinct().ToArray();
         var count = Read();
         Assert.NotEqual(0, count);

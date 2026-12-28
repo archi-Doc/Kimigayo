@@ -13,7 +13,7 @@ public class AccessorReceiverBindingTest
 {
     [Theory]
     [InlineData("struct Hidden\npublic struct Api\n    public computed item: i32\n        get(self: ref/Hidden) -> i32 => 1")]
-    [InlineData("struct Api\n    computed item: i32\n        get(self: ref/(ref/Self during static)) -> i32 => 1")]
+    [InlineData("struct Api\n    computed item: i32\n        get(self: ref/ref{static}/Self) -> i32 => 1")]
     [InlineData("struct Api\n    computed item: i32\n        get(self: raw/Self) -> i32 => 1")]
     [InlineData("struct Hidden\npublic contract Api\n    property item: i32\n        get(self: ref/Hidden) -> i32")]
     [InlineData("group Api\n    computed item: i32\n        get(self: i32) -> i32 => 1")]
@@ -34,11 +34,11 @@ public class AccessorReceiverBindingTest
     }
 
     // SPEC 11.3, 15.4.3, 15.6.5 (R7-O3 O3-A): an accessor's expression-body result is fitted at its value, inside the accessor's body, as
-    // a function's is: a borrow through `self` fits the elided result (acc_ok); a result `during static` does not (acc_bad, the relation's
+    // a function's is: a borrow through `self` fits the elided result (acc_ok); a result `{static}` does not (acc_bad, the relation's
     // record at the value). Both as on dev: the fit's use moved from the accessor syntax to its value, where no enclosing body reads.
     [Theory]
     [InlineData("struct Box\n    let item: i32 = 1\n    public computed first: ref/i32\n        get() -> ref/i32 => self.item@ref\n", null)]
-    [InlineData("struct Box\n    let item: i32 = 1\n    public computed first: ref/i32 during static\n        get() -> ref/i32 during static => self.item@ref\n", "self.item@ref")]
+    [InlineData("struct Box\n    let item: i32 = 1\n    public computed first: ref{static}/i32\n        get() -> ref{static}/i32 => self.item@ref\n", "self.item@ref")]
     public void AnAccessorsExpressionResultIsFittedAtItsValue(string source, string? at)
     {
         source += "public func main() => ()\n";
@@ -79,7 +79,7 @@ public class AccessorReceiverBindingTest
     [InlineData("public contract Api\n    property item: i32\n        get(self: ref/Self) -> i32\n        set(self: uniq/Self, value: i32) -> ()")]
     [InlineData("public group Api\n    public computed item: i32\n        get() -> i32 => 1\n        set(value: i32) -> () => ()")]
     [InlineData("public group Api\n    public var item: i32 = 0\n        get() -> i32 => storage\n        set(value: i32) -> () => storage = value")]
-    [InlineData("struct Api<T> {source}\n    public computed item: i32\n        get(self: ref/Self during static) -> i32 => 1")]
+    [InlineData("struct Api<T> {origin source}\n    public computed item: i32\n        get(self: ref{static}/Self) -> i32 => 1")]
     public void ValidShorthandStaticAndRequirementReceiversRemainSupported(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);

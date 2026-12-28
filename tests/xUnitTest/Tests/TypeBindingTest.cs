@@ -10,13 +10,13 @@ namespace XunitTest;
 public partial class TypeBindingTest
 {
     [Theory]
-    [InlineData("func f(x: ref/i32 during a)")]
-    [InlineData("func f(x: ref/(uniq/i32 during b) during a)")]
-    [InlineData("func f(x: owner/(ref/i32 during a))")]
-    [InlineData("struct View<T> {source}\n    let value: ref/T during source\nfunc f(x: View<i32>{a})")]
-    [InlineData("struct View<T> {source}\n    let value: ref/T during source\n    func f(self: ref/Self) -> ref/T during self.source => self.value")]
+    [InlineData("func f(x: ref{origin a}/i32)")]
+    [InlineData("func f(x: ref{origin a}/uniq{origin b}/i32)")]
+    [InlineData("func f(x: owner/ref{origin a}/i32)")]
+    [InlineData("struct View<T> {origin source}\n    let value: ref{source}/T\nfunc f(x: View<i32>)")]
+    [InlineData("struct View<T> {origin source}\n    let value: ref{source}/T\n    func f(self: ref/Self) -> ref{self.source}/T => self.value")]
     [InlineData("func identity<s/T>(x: s/T) -> s/T => x@move\nlet x = identity(1)")]
-    [InlineData("struct Box<T>\n    let value: T\nfunc f(x: Box<ref/i32 during a>)")]
+    [InlineData("struct Box<T>\n    let value: T\nfunc f(x: Box<ref{origin a}/i32>)")]
     [InlineData("func f(x: raw/obj/Thing)\nstruct Thing")]
     public void SupportedCompleteTypesBind(string source)
     {
@@ -28,17 +28,17 @@ public partial class TypeBindingTest
     [InlineData("func f(x: ref/ref/i32)", DiagnosticCode.MissingOriginBinding_Kd)]
     [InlineData("struct S\n    let value: ref/i32", DiagnosticCode.MissingOriginBinding_Kd)]
     [InlineData("func f()\n    var value: ref/i32", DiagnosticCode.MissingOriginBinding_Kd)]
-    [InlineData("struct S {a, a}", DiagnosticCode.DuplicateBinding_Kd)]
+    [InlineData("struct S {origin a, origin a}", DiagnosticCode.DuplicateBinding_Kd)]
     [InlineData("func f<s/s>(x: s/s)", DiagnosticCode.DuplicateBinding_Kd)]
     [InlineData("func f<T>(x: T)\nfunc f<s/U>(x: s/U)", DiagnosticCode.DuplicateBinding_Kd)]
-    [InlineData("func f(x: ref/i32 during a)\nfunc f(x: ref/i32 during b)", DiagnosticCode.DuplicateBinding_Kd)]
-    [InlineData("struct S\n    let x: ref/i32 during absent", DiagnosticCode.MissingOriginBinding_Kd)]
-    [InlineData("func f(x: i32, y: ref/i32 during x)", DiagnosticCode.InvalidOriginBinding_Kd)]
-    [InlineData("func f(x: obj/(ref/i32 during static))", DiagnosticCode.InvalidTypeFormation_Kd)]
+    [InlineData("func f(x: ref{origin a}/i32)\nfunc f(x: ref{origin b}/i32)", DiagnosticCode.DuplicateBinding_Kd)]
+    [InlineData("struct S\n    let x: ref{absent}/i32", DiagnosticCode.MissingOriginBinding_Kd)]
+    [InlineData("func f(x: i32, y: ref{x}/i32)", DiagnosticCode.InvalidOriginBinding_Kd)]
+    [InlineData("func f(x: obj/ref{static}/i32)", DiagnosticCode.InvalidTypeFormation_Kd)]
     [InlineData("func f(x: i32{slots})", DiagnosticCode.InvalidOriginBinding_Kd)]
-    [InlineData("struct View {source}\n    let value: ref/i32 during source\nstruct Stored\n    let value: View", DiagnosticCode.MissingOriginBinding_Kd)]
-    [InlineData("struct View {source}\n    let value: ref/i32 during source\nfunc f(x: View{v})\n    origin v.wrong == static", DiagnosticCode.InvalidOriginBinding_Kd)]
-    [InlineData("struct View {source}\n    let value: ref/i32 during source\nfunc f(x: View{v}, y: View{v})", DiagnosticCode.DuplicateBinding_Kd)]
+    [InlineData("struct View {origin source}\n    let value: ref{source}/i32\nstruct Stored\n    let value: View", DiagnosticCode.MissingOriginBinding_Kd)]
+    [InlineData("struct View {origin source}\n    let value: ref{source}/i32\nfunc f(x: View)\n    x.wrong outlives static", DiagnosticCode.InvalidOriginBinding_Kd)]
+    [InlineData("struct View {origin source}\n    let value: ref{source}/i32\nfunc f(x: View{origin v}, y: View{origin v})", DiagnosticCode.DuplicateBinding_Kd)]
     public void InvalidTypeAndOriginFormsAreDiagnosed(string source, DiagnosticCode code)
     {
         var c = Parse(source);
@@ -49,11 +49,11 @@ public partial class TypeBindingTest
     [Fact]
     public void AppendedStorageChangesInvalidateSlotProperties()
     {
-        var c = Parse("struct View {source}\n    let count: i32");
+        var c = Parse("struct View {origin source}\n    let count: i32");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var view = c.Kotonoha.RootKoto.NestedContainers.Single();
         Assert.Equal((OriginVariance.Invariant, default), (Slot().Variance, Slot().Stored)); // Phantom.
-        c.Kotonoha.CreateCodeContext().Parse(view, "let shared: ref/i32 during source");
+        c.Kotonoha.CreateCodeContext().Parse(view, "let shared: ref{source}/i32");
         Assert.True(c.Bind().IsComplete, Describe(c));
         Assert.Equal((OriginVariance.Covariant, new SlotCases(true, default)), (Slot().Variance, Slot().Stored));
 
@@ -63,21 +63,21 @@ public partial class TypeBindingTest
     [Fact]
     public void OriginDeclarationSpansAndExpressionBindingsAreRetained()
     {
-        var c = Parse("func f(x: ref/i32 during (first and second)) => ()");
+        var c = Parse("func f(x: ref{origin first}/i32, y: ref{origin second}/i32, z: ref{first and second}/i32) => ()");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var f = Nodes(c).OfType<FunctionKoto>().Single(x => x.Name == "f");
         var schema = f.SymbolOf()!.Schema!;
         var document = f.CodeContext.SourceDocument!;
         Assert.Equal("second", document.AsSpan().Slice(schema.Origins[1].Span.Start, schema.Origins[1].Span.Length).ToString());
         var origins = Nodes(c).OfType<IdentifierNameKoto>().Where(x => x.OriginOf() is not null).ToArray();
-        Assert.Equal(2, origins.Length);
-        Assert.Same(schema.Origins[0].Origin, origins[0].OriginOf());
+        Assert.Equal(4, origins.Length);
+        Assert.Same(schema.Origins[0].Origin, origins[2].OriginOf());
     }
 
     [Fact]
     public void ExclusiveReferentsRemainInvariantWhileSharedOriginsMayShorten()
     {
-        var c = Parse("func f(x: ref/i32 during a, y: ref/i32 during (a and b), u: uniq/(ref/i32 during a) during a, v: uniq/(ref/i32 during (a and b)) during a) => ()");
+        var c = Parse("func f(x: ref{origin a}/i32, y: ref{a and b}/i32, u: uniq{a}/ref{a}/i32, v: uniq{a}/ref{a and b}/i32, pb: ref{origin b}/i32) => ()");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var f = Nodes(c).OfType<FunctionKoto>().Single(x => x.Name == "f");
         Assert.True(c.Binding.FitsType(f.Parameters[0].Type.TypeOf()!, f.Parameters[1].Type.TypeOf()!));
@@ -131,7 +131,7 @@ public partial class TypeBindingTest
     }
 
     [Theory]
-    [InlineData("struct A {a}\nstruct A {b}")]
+    [InlineData("struct A {origin a}\nstruct A {origin b}")]
     [InlineData("struct A<T>\nstruct A<U>")]
     public void FragmentSchemasMustAgree(string source)
     {
@@ -144,10 +144,10 @@ public partial class TypeBindingTest
     [Fact]
     public void RebindingOriginRichHeadersReusesAllScratchStorage()
     {
-        var text = new System.Text.StringBuilder("struct View<T> {a, b}\n    let x: ref/T during a\n    let y: ref/T during b\n");
+        var text = new System.Text.StringBuilder("struct View<T> {origin a, origin b}\n    let x: ref{a}/T\n    let y: ref{b}/T\n");
         for (var i = 0; i < 128; i++)
         {
-            text.Append($"func function{i}(x: View<i32>{{v}}, y: ref/(ref/i32 during a) during b)\n    origin v.a == a\n    origin v.b == b\n    ()\n");
+            text.Append($"func function{i}(x: View<i32>{{a: a, b: b}}, y: ref{{origin b}}/ref{{origin a}}/i32)\n    ()\n");
         }
 
         var c = Parse(text.ToString());
@@ -159,7 +159,7 @@ public partial class TypeBindingTest
     [Fact]
     public void OriginRelationsUseSchemaIdentityAndInternTypes()
     {
-        var c = Parse("struct Pair {left, right}\n    let x: ref/i32 during left\n    let y: ref/i32 during right\nfunc f(x: Pair, y: Pair)\n    origin y.right == x.right\n    origin x.left == y.left");
+        var c = Parse("struct Pair {origin left, origin right}\n    let x: ref{left}/i32\n    let y: ref{right}/i32\nfunc f(x: Pair, y: Pair)\n    y.right outlives x.right\n    x.right outlives y.right\n    x.left outlives y.left\n    y.left outlives x.left");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var f = Nodes(c).OfType<FunctionKoto>().Single(x => x.Name == "f");
         Assert.Same(f.Parameters[0].Type.TypeOf(), f.Parameters[1].Type.TypeOf());
@@ -174,7 +174,7 @@ public partial class TypeBindingTest
     [Fact]
     public void ResultElisionUsesOnlyDirectInputsAndPreservesExplicitRelations()
     {
-        var c = Parse("struct Pair {left, right}\n    let x: ref/i32 during left\n    let y: ref/i32 during right\nfunc f(x: ref/i32, y: ref/i32, value: Pair) -> Pair{result}\n    origin value.left == x\n    origin value.right == x and y\n    origin result.left == x\n    return value@move");
+        var c = Parse("struct Pair {origin left, origin right}\n    let x: ref{left}/i32\n    let y: ref{right}/i32\nfunc f(x: ref/i32, y: ref/i32, value: Pair) -> Pair{left: x}\n    value.left outlives x\n    x outlives value.left\n    value.right outlives x and y\n    x and y outlives value.right\n    return value@move");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var f = Nodes(c).OfType<FunctionKoto>().Single(x => x.Name == "f");
         var result = f.ReturnType!.TypeOf()!;
@@ -186,7 +186,7 @@ public partial class TypeBindingTest
     [Fact]
     public void IntersectionsNormalizeWithoutLosingNestedOrigins()
     {
-        var c = Parse("func f(x: ref/(ref/i32 during a) during (a and b), y: ref/(ref/i32 during a) during (b and a and a))");
+        var c = Parse("func f(x: ref{a and b}/ref{origin a}/i32, y: ref{b and a and a}/ref{a}/i32, pb: ref{origin b}/i32)");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var f = Nodes(c).OfType<FunctionKoto>().Single(x => x.Name == "f");
         Assert.Same(f.Parameters[0].Type.TypeOf(), f.Parameters[1].Type.TypeOf());
@@ -196,27 +196,27 @@ public partial class TypeBindingTest
     [Fact]
     public void RequirementsPropagateThroughForwardAndRecursiveDeclarations()
     {
-        var c = Parse("struct A {a}\n    let b: B{bb}\n        origin bb.b == a\nstruct B {b}\n    let a: raw/(A{aa})\n        origin aa.a == b\n    let value: uniq/i32 during b");
+        var c = Parse("struct A {origin a}\n    let b: B{a}\nstruct B {origin b}\n    let a: raw/A{b}\n    let value: uniq{b}/i32");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var a = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "A");
         Assert.Equal(new SlotCases(true, default), a.SymbolOf()!.Schema!.Origins[0].Stored);
     }
 
     // PLAN G1553 (SPEC 15.3.5, 15.8.1, 3.8): `obj` is invariant in its target, as `uniq`, `objuniq` and `raw` are, at a value fit and in
-    // declaration variance, so `obj/Rh<ref/i32 during x>` fits `obj/Rh<ref/i32 during w>` only where `x == w`: an invalid row has A5's
+    // declaration variance, so `obj/Rh<ref{x}/i32>` fits `obj/Rh<ref{w}/i32>` only where `x == w`: an invalid row has A5's
     // record at the fitted value; a valid one proves the equality or creates the handle at `w`. SPEC 13.6.2 (G1553-8): a creation keeps
-    // its operand's Origins, so `Rh.init(x)@obj` is `obj/Rh<ref/i32 during x>`, while an unannotated `var r = Rh.init(x)` can shorten.
+    // its operand's Origins, so `Rh.init(x)@obj` is `obj/Rh<ref{x}/i32>`, while an unannotated `var r = Rh.init(x)` can shorten.
     public static TheoryData<string, string, string> ObjectTargetRows => new()
     {
         { "objLetBad2", ObjectTargetRh + ObjectTargetLet.Replace("{premise}", "x outlives w", StringComparison.Ordinal), "UnprovenOriginRelation_Kd h@move" },
-        { "objLetEqOk", ObjectTargetRh + ObjectTargetLet.Replace("{premise}", "x == w", StringComparison.Ordinal), string.Empty },
+        { "objLetEqOk", ObjectTargetRh + ObjectTargetLet.Replace("{premise}", "x outlives w\n    w outlives x", StringComparison.Ordinal), string.Empty },
         { "objLetSwapBad", ObjectTargetLet.Replace("{premise}", "x outlives w", StringComparison.Ordinal) + ObjectTargetRh, "UnprovenOriginRelation_Kd h@move" },
         {
             "objRetBad",
             ObjectTargetRh + """
-            func view(x: ref/i32, w: ref/i32) -> obj/Rh<ref/i32 during w>
-                origin x outlives w
-                var h: obj/Rh<ref/i32 during x> = Rh<ref/i32 during x>.init(x)@obj
+            func view(x: ref/i32, w: ref/i32) -> obj/Rh<ref{w}/i32>
+                x outlives w
+                var h: obj/Rh<ref{x}/i32> = Rh<ref{x}/i32>.init(x)@obj
                 return h@move
 
             """,
@@ -227,17 +227,17 @@ public partial class TypeBindingTest
             "objLocalAnn",
             ObjectTargetRh + """
             func view(x: ref/i32, w: ref/i32) -> ()
-                origin x outlives w
-                var h: obj/Rh<ref/i32 during w> = Rh.init(x)@obj
+                x outlives w
+                var h: obj/Rh<ref{w}/i32> = Rh.init(x)@obj
                 _ = h@move
 
             """,
             "UnprovenOriginRelation_Kd Rh.init(x)@obj"
         },
         { "objViaVar", ObjectTargetRh + ObjectTargetLocal.Replace("{local}", "var r = Rh.init(x)\n    var h = r@move@obj", StringComparison.Ordinal), string.Empty },
-        { "objPreShort", ObjectTargetRh + ObjectTargetLocal.Replace("{local}", "let s: ref/i32 during w = x\n    var h = Rh.init(s)@obj", StringComparison.Ordinal), string.Empty },
-        { "declObjVarBad", ObjectTargetRh + ObjectTargetDeclared.Replace("{premise}", "origin x outlives w", StringComparison.Ordinal), "UnprovenOriginRelation_Kd hx@move" },
-        { "declObjVarOk", ObjectTargetRh + ObjectTargetDeclared.Replace("{premise}", "origin x outlives w\n    origin w outlives x", StringComparison.Ordinal), string.Empty },
+        { "objPreShort", ObjectTargetRh + ObjectTargetLocal.Replace("{local}", "let s: ref{w}/i32 = x\n    var h = Rh.init(s)@obj", StringComparison.Ordinal), string.Empty },
+        { "declObjVarBad", ObjectTargetRh + ObjectTargetDeclared.Replace("{premise}", "x outlives w", StringComparison.Ordinal), "UnprovenOriginRelation_Kd hx@move" },
+        { "declObjVarOk", ObjectTargetRh + ObjectTargetDeclared.Replace("{premise}", "x outlives w\n    w outlives x", StringComparison.Ordinal), string.Empty },
     };
 
     [Theory]
@@ -259,30 +259,30 @@ public partial class TypeBindingTest
 
     private const string ObjectTargetLet = """
         func view(x: ref/i32, w: ref/i32) -> ()
-            origin {premise}
-            var h: obj/Rh<ref/i32 during x> = Rh<ref/i32 during x>.init(x)@obj
-            let a: obj/Rh<ref/i32 during w> = h@move
+            {premise}
+            var h: obj/Rh<ref{x}/i32> = Rh<ref{x}/i32>.init(x)@obj
+            let a: obj/Rh<ref{w}/i32> = h@move
             _ = a@move
 
         """;
 
     private const string ObjectTargetLocal = """
         func view(x: ref/i32, w: ref/i32) -> ()
-            origin x outlives w
+            x outlives w
             {local}
-            let a: obj/Rh<ref/i32 during w> = h@move
+            let a: obj/Rh<ref{w}/i32> = h@move
             _ = a@move
 
         """;
 
     private const string ObjectTargetDeclared = """
-        struct H {a}
-            public let o: obj/Rh<ref/i32 during a>
-            public init(o: obj/Rh<ref/i32 during a>) => self.o = o@move
+        struct H {origin a}
+            public let o: obj/Rh<ref{a}/i32>
+            public init(o: obj/Rh<ref{a}/i32>) => self.o = o@move
         func view(x: ref/i32, w: ref/i32) -> ()
             {premise}
-            let hx: H during x = H.init(Rh<ref/i32 during x>.init(x)@obj)
-            let a: H during w = hx@move
+            let hx: H{x} = H.init(Rh<ref{x}/i32>.init(x)@obj)
+            let a: H{w} = hx@move
             _ = a@move
 
         """;

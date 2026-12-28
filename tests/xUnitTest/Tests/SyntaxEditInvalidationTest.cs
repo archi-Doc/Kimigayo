@@ -49,8 +49,8 @@ public class SyntaxEditInvalidationTest
     public void AnEditedRoleLeavesNoStaleSynthesizedCall()
     {
         const string Indexed = "struct Box\n    Self is UniqIndexable<isize>\n    associate Element is i32\n    var value: i32 = 0\n    public init() => ()\n" +
-            "    public func index(self, key: ref/isize) -> ref/i32 during self => self.value@ref\n" +
-            "    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq/i32 during self => self.value@uniq\n" +
+            "    public func index(self, key: ref/isize) -> ref{self}/i32 => self.value@ref\n" +
+            "    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq{self}/i32 => self.value@uniq\n" +
             "var box = Box.init()\nlet n = box[0]\n";
         var c = MinimalEmissionTest.Analyze(Indexed);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
@@ -72,8 +72,8 @@ public class SyntaxEditInvalidationTest
     public void AnEditedReceiverLeavesNoViewCallForTheIndexer()
     {
         const string Viewed = "struct Box\n    Self is UniqIndexable<isize>\n    associate Element is i32\n    var value: i32 = 0\n    public init() => ()\n" +
-            "    public func index(self, key: ref/isize) -> ref/i32 during self => self.value@ref\n" +
-            "    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq/i32 during self => self.value@uniq\n" +
+            "    public func index(self, key: ref/isize) -> ref{self}/i32 => self.value@ref\n" +
+            "    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq{self}/i32 => self.value@uniq\n" +
             "func f(values: uniq/[2 of i32]) -> i32\n    var box = values.sliceUniq()\n    let n = box[0]\n    return n\n";
         var c = MinimalEmissionTest.Analyze(Viewed);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));

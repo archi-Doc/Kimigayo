@@ -7,17 +7,31 @@ namespace Kimi.Compiler.Parsing;
 /// <summary>Preserves Origin declaration locations without allocating storage on Origin-free nodes.</summary>
 internal sealed class OriginNameList : List<string>
 {
-    internal List<SourceSpan> Spans { get; } = new();
+    /// <summary>Gets each name's place: its span, and the written Name that declares it (<c>origin a</c>), whose parent is the Type it stands in; no Name for a header's slot.</summary>
+    internal List<(SourceSpan Span, Koto? Name)> Places { get; } = new();
 
     /// <summary>Gets or sets the written header, braces included, of a struct or enum Origin header.</summary>
     internal SourceSpan HeaderSpan { get; set; }
 
-    /// <summary>Compares names and order, which fragments must repeat (SPEC 6.1.2, 15.3).</summary>
+    /// <summary>Gets or sets the syntax Error of a header with a refused entry, whose slots are not all known: a check that counts them rests on it.</summary>
+    internal DiagnosticKey? Cause { get; set; }
+
+    /// <summary>Compares names and order, which fragments must repeat (SPEC 6.1.2, 15.3); a header with a refused entry agrees with one that has every name it writes, and with another such header.</summary>
     /// <param name="a">The first parameter list.</param>
     /// <param name="b">The second parameter list.</param>
     /// <returns>Whether both lists declare the same binders.</returns>
     internal static bool SameParameters(IReadOnlyList<string> a, IReadOnlyList<string> b)
     {
+        if (a is OriginNameList { Cause: not null })
+        {
+            return b is OriginNameList { Cause: not null } || a.All(b.Contains);
+        }
+
+        if (b is OriginNameList { Cause: not null })
+        {
+            return b.All(a.Contains);
+        }
+
         if (a.Count != b.Count)
         {
             return false;
@@ -34,7 +48,7 @@ internal sealed class OriginNameList : List<string>
         return true;
     }
 
-    /// <summary>Writes <c> {a, b}</c>; nothing when no slot is declared, since a Type without own slots omits the header (SPEC 15.3.2).</summary>
+    /// <summary>Writes <c> {origin a, origin b}</c>; nothing when no slot is declared, since a Type without own slots omits the header (SPEC 15.3.2).</summary>
     /// <param name="origins">Declared Origin parameters.</param>
     /// <param name="builder">The destination builder.</param>
     internal static void WriteTo(IReadOnlyList<string> origins, ref IndentedStringBuilder builder)
@@ -52,16 +66,23 @@ internal sealed class OriginNameList : List<string>
                 builder.AppendCommaAndSpace();
             }
 
+            builder.Append("origin ");
             builder.Append(origins[i]);
         }
 
         builder.Append('}');
     }
 
-    internal void Add(string name, SourceSpan span)
+    /// <summary>Tells whether a written Name is the one that declares its Origin here, neither a repeated nor a refused one.</summary>
+    /// <param name="name">The Name of an entry <c>origin a</c>.</param>
+    /// <returns>Whether the list holds that Name.</returns>
+    internal bool DeclaredBy(IdentifierNameKoto name)
+        => this.IndexOf(name.IdentifierName) is var at and >= 0 && ReferenceEquals(this.Places[at].Name, name);
+
+    internal void Add(string name, SourceSpan span, Koto? declared = null)
     {
         this.Add(name);
-        this.Spans.Add(span);
+        this.Places.Add((span, declared));
     }
 
     /// <summary>Appends parsed parameters into this exposed list, keeping spans.</summary>
@@ -70,12 +91,12 @@ internal sealed class OriginNameList : List<string>
     {
         if (source is OriginNameList header)
         {
-            this.HeaderSpan = header.HeaderSpan;
+            (this.HeaderSpan, this.Cause) = (header.HeaderSpan, header.Cause);
         }
 
         for (var i = 0; i < source.Count; i++)
         {
-            this.Add(source[i], source is OriginNameList located && i < located.Spans.Count ? located.Spans[i] : default);
+            this.Add(source[i], source is OriginNameList located && i < located.Places.Count ? located.Places[i].Span : default);
         }
     }
 }

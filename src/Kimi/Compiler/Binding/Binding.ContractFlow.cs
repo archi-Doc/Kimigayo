@@ -217,7 +217,7 @@ public sealed partial class Binding
                 // them is placed there with it. One that has a form stores what the form does (AddFormPremises; PLAN G3355), so its reference adds nothing,
                 // but where no one sees the body that runs: that may choose a Type for it with an Origin of its own, which this law alone relates to those
                 // of the reference. A conformance fixes the reference; the projection's own Origin arguments it binds for every choice, so a callable may choose
-                // them at each call (`t: uniq/Self.View(o), v: ref/i32 during o`), and what comes at one of them may stand in the form.
+                // them at each call (`t: uniq/Self.View{o}, v: ref{origin o}/i32`), and what comes at one of them may stand in the form.
                 var (longer, shorter, _, _) = environment.Closure.Edge(edge);
                 if (environment.Closure.Origin(shorter) is { Kind: OriginKind.Static })
                 {

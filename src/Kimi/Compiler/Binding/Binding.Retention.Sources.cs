@@ -557,7 +557,7 @@ public sealed partial class Binding
     // walk forms what lies past a shared or raw layer unless a reader's question needs it. It goes past every other entry but an
     // own-authority lender and an erased environment (a common Function Type's: Owned, its results depending on no receiver, SPEC 7.7.4,
     // 15.6.4), which hold nothing that lends; past a Type argument too (HoldStep.Loan): it has no Places and grants no access (SPEC
-    // 15.3.5), but a `Loan<… during s>` part holds its Loan and keeps its source in use, so a read kept through it is kept where the
+    // 15.3.5), but a `Loan<ref{s}/…>` part holds its Loan and keeps its source in use, so a read kept through it is kept where the
     // Loan's Type lends (an iterator's `next`, G2375's revision 1).
     private void Lent(int input, BoundType type, bool written, BoundType? life, bool loan, bool raw)
     {

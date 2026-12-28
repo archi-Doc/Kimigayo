@@ -135,8 +135,7 @@ public sealed partial class Binding
 
             if (symbol is not null)
             {
-                _ = this.HeaderTyped(function, symbol);
-                _ = this.StateClauses(function); // The body assumes them, also where only the binding above gave the header its last Type.
+                _ = this.StateClauses(function); // The body assumes them.
             }
 
             this.CheckCaseBound(function);
@@ -155,32 +154,6 @@ public sealed partial class Binding
         }
 
         return (function.IsGenerated ? BoundType.Unit : symbol?.Type) is { } result ? Complete(function, result) : this.CompleteUntyped(function, function.ReturnType);
-    }
-
-    // Whether a function's inputs and its result all have their Types; each that has none is bound again first.
-    // Temporary (PLAN G230-H's Q-B row): a `let` or `var` local that a header names is demanded there (OriginCandidate). So a parameter or
-    // result that the header failed is bound again only for a local that the demand cannot form before its evaluating construct binds: a
-    // Pattern or `for` binding, which has no declaration to demand, or a local of a Closure body whose literal's environment is not ready
-    // (FormEnvironment: an omitted parameter Type, SPEC 7.7.1, or a pending entry source such as a `for` binding). The function's statement
-    // (BindFunction) and each demand of its clauses (StateInOrder), which for a body's function are not stated while a Type is missing, ask
-    // it. It goes when the demand can form both: the Pattern or `for` head bound on demand, and the literal's expected input formed on demand.
-    private bool HeaderTyped(FunctionKoto function, BindingSymbol symbol)
-    {
-        var scope = this.scopes[function];
-        var typed = true;
-        for (var i = 0; i < function.Parameters.Count; i++)
-        {
-            var input = this.ParameterSymbol(function, i);
-            input.Type = this.BindType(function.Parameters[i].Type, scope);
-            typed &= input.Type is not null;
-        }
-
-        if (function.ReturnType is { } result)
-        {
-            symbol.Type ??= this.BindType(result, scope);
-        }
-
-        return typed && symbol.Type is not null;
     }
 
     // A function's parts (SPEC 7.2.3, 15.6): each default as its own template (f, i), then the base initializer and the body as f's body.
@@ -239,7 +212,7 @@ public sealed partial class Binding
         // formed there is refused at the function.
         var frame = this.BeginSite(function);
         // The indexing pass only had the nominal shell. A constructor's or destructor's header, whose inputs may name a slot through it
-        // (`during self.t`), and its body see the complete Self, including its Type parameters and Origins, just as an explicit receiver does.
+        // (`ref{self.t}/..`), and its body see the complete Self, including its Type parameters and Origins, just as an explicit receiver does.
         if (this.SpecialReceiver(function) is { } special && HirTables.Symbol(symbol.Scope.Owner) is { Schema: not null } owner)
         {
             special.Type = this.DeclarationSelf(owner);
@@ -247,7 +220,11 @@ public sealed partial class Binding
 
         var header = this.PrepareVirtualHeaderPremises(function, scope); // An override's inputs and result bind under its header layer.
         this.EndSite(frame);
-        var originDeclaration = this.BeginOriginDeclaration(function, scope);
+        if (this.originDeclarations.GetValueOrDefault(function) is { Filed: false })
+        {
+            this.BeginOriginDeclaration(function, scope);
+        }
+
         for (var i = 0; i < function.Parameters.Count; i++)
         {
             this.ParameterSymbol(function, i).Type = this.BindType(function.Parameters[i].Type, header);
@@ -267,15 +244,25 @@ public sealed partial class Binding
             pendingInputs |= Withheld(function.Parameters[i].Type, this.ParameterSymbol(function, i).Type);
         }
 
-        // A pending input leaves the Origin declaration open; a pending result alone completes it once its clauses are ready, and the
+        // A pending input leaves the Origin declaration open; a pending result alone completes it, and the
         // parameter symbols then take the completed Types, as on the header's completion (DECISIONS R7-M132).
         var pendingResult = !pendingInputs && Withheld(function.ReturnType, symbol.Type);
-        if (pendingInputs || (pendingResult && !this.PartialOriginContractReady(function)))
+        if (pendingInputs)
         {
             return false;
         }
 
-        this.CompleteOriginDeclaration(originDeclaration ?? this.originDeclarations.GetValueOrDefault(function));
+        // SPEC 15.3.4: a function's declaration closes here alone, one that a projection of this header has made too (OriginDeclaration.Filed).
+        this.BeginOriginDeclaration(function, scope);
+        if (this.originDeclarations.GetValueOrDefault(function) is { } stated)
+        {
+            this.CompleteOriginDeclaration(stated);
+        }
+        else
+        {
+            this.RewriteDeclaredTypes(function); // Its clauses may name an Origin that a declaration around it has replaced.
+        }
+
         for (var i = 0; i < function.Parameters.Count; i++)
         {
             this.ParameterSymbol(function, i).Type = HirTables.TypeOf(function.Parameters[i].Type);
@@ -302,12 +289,12 @@ public sealed partial class Binding
     }
 
     // The first failed node inside a parameter Type whose outer layer resolved.
-    private Koto? FailedSignaturePart(FunctionKoto function)
+    private Koto? FailedSignaturePart(FunctionKoto function, Func<Binding, Koto, bool>? failed = null)
     {
         var visitor = this.failedSignaturePartVisitor ??= new(this);
         for (var i = 0; i < function.Parameters.Count; i++)
         {
-            if (visitor.Find(function.Parameters[i].Type, static (_, node) => IsInvalid(node)) is { } part)
+            if (visitor.Find(function.Parameters[i].Type, failed ?? (static (_, node) => IsInvalid(node))) is { } part)
             {
                 return part;
             }

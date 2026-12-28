@@ -9,7 +9,7 @@ namespace XunitTest;
 
 public class ObjectCallableOriginTest
 {
-    // SPEC 15.6.4, 15.8.2: `apply`'s result is `during value`, so it carries the Loan of `n` alone.
+    // SPEC 15.6.4, 15.8.2: `apply`'s result is `{value}`, so it carries the Loan of `n` alone.
     [Theory]
     [InlineData("ref")]
     [InlineData("uniq")]
@@ -17,7 +17,7 @@ public class ObjectCallableOriginTest
     [InlineData("objuniq")]
     public void BorrowSignaturesSharePerCallOriginInstantiation(string mode)
     {
-        var source = Program(mode, " during value");
+        var source = Program(mode, "{value}");
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete && c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
         ScalarEmissionTest.EmitFixture("ObjectCallableOrigin" + mode, source, string.Empty);
@@ -84,12 +84,12 @@ public class ObjectCallableOriginTest
     [InlineData("objuniq")]
     public void WarmContractAndCallChecksReuseStorage(string mode)
     {
-        var c = MinimalEmissionTest.Analyze(Program(mode, " during value"));
+        var c = MinimalEmissionTest.Analyze(Program(mode, "{value}"));
         Assert.True(c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
         Assert.Equal(0, AllocationMeasurement.Measure(() => c.Bind()));
     }
 
     // `result` states the Origin of apply's result, or nothing where it is omitted.
     private static string Program(string mode, string result)
-        => "func identity(value: " + mode + "/i32) -> " + mode + "/i32 => value\nfunc apply<F>(f: ref/F, value: " + mode + "/i32) -> " + mode + "/i32" + result + "\n    F is Callable<(" + mode + "/i32) -> " + mode + "/i32>\n    return f(value)\nvar n = 3" + (mode.StartsWith("obj", StringComparison.Ordinal) ? "@obj" : string.Empty) + "\nlet direct = apply(identity, n@" + mode + ")\nrequire direct@follow == 3 else => $abort(\"item\")\nlet erased: (" + mode + "/i32) -> " + mode + "/i32 = identity\nlet indirect = erased(n@" + mode + ")\nrequire indirect@follow == 3 else => $abort(\"erased\")";
+        => "func identity(value: " + mode + "/i32) -> " + mode + "/i32 => value\nfunc apply<F>(f: ref/F, value: " + mode + "/i32) -> " + mode + result + "/i32\n    F is Callable<(" + mode + "/i32) -> " + mode + "/i32>\n    return f(value)\nvar n = 3" + (mode.StartsWith("obj", StringComparison.Ordinal) ? "@obj" : string.Empty) + "\nlet direct = apply(identity, n@" + mode + ")\nrequire direct@follow == 3 else => $abort(\"item\")\nlet erased: (" + mode + "/i32) -> " + mode + "/i32 = identity\nlet indirect = erased(n@" + mode + ")\nrequire indirect@follow == 3 else => $abort(\"erased\")";
 }

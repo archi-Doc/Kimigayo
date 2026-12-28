@@ -360,8 +360,8 @@ public sealed partial class Binding
 
     // SPEC 15.3.7, 15.6.1: a whole-contract comparison owes the implementation's declared `clauses`, the conditions it states of
     // its Types' evidence included (StateEvidence), under its solution, each left to the body's rows (LeavesBodyRows, asked first: DECISIONS
-    // R7-M516) or proven from the premises at `use`: the comparison's failure for the first that is neither, substituted, that is no limit,
-    // else the first limit (Decides), none where each holds.
+    // R7-M516), proven from the premises at `use`, or held by an end that rests (HoldsResting, as in ComparedFit): the comparison's failure for
+    // the first that is none of them, substituted, that is no limit, else the first limit (Decides), none where each holds.
     private ComparisonFailure OweClauses(in ComparedContract implementation, ReadOnlySpan<OriginRelation> clauses, Koto use, in CallableInstance comparison)
     {
         var limit = default(ComparisonFailure);
@@ -381,7 +381,8 @@ public sealed partial class Binding
             this.PublishSupply(row.Longer, row.Shorter, row.Equality, use, comparison, condition);
 
             bool Holds(BoundOrigin longer, BoundOrigin shorter, in CallableInstance comparison)
-                => this.LeavesBodyRows(longer, shorter, use, comparison, condition, row.Syntax) || this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, new(condition));
+                => this.LeavesBodyRows(longer, shorter, use, comparison, condition, row.Syntax) || this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, new(condition)) ||
+                    this.HoldsResting(longer, shorter, condition, new ProofLeaf(this, use, this.formingBody, comparison));
         }
 
         return limit;
@@ -463,7 +464,7 @@ public sealed partial class Binding
     //   it but with no row (CallableInstance.MeetOperand), or whole, by a premise that names the meet (ProvesOriginOutlives);
     // - SPEC 15.3.7: a required per-call Origin at either end relates to another only through the comparison's row (LeavesBodyRows) or the
     //   required signatures' own well-formedness (ProvesOriginOutlives), so no fit bounds an open initializer with it (FitOrigin's
-    //   BoundedInitializer).
+    //   BoundedInitializer); an end that rests on a failed part holds there as in the fit (HoldsResting).
     // - SPEC 15.6.1 (DECISIONS R7-M516, PLAN G2819): each asks LeavesBodyRows first, as FitOrigin does, and the premises decide only a
     //   conjunct that leaves no row.
     // - the ends are read first (ComparedEnd): a region read as a meet is that meet, one end for the steps below (15.3.6).
@@ -489,7 +490,8 @@ public sealed partial class Binding
         if (shorter.Kind != OriginKind.Intersection && longer.Kind != OriginKind.Intersection)
         {
             return comparison.IsRequiredSlot(longer) || comparison.IsRequiredSlot(shorter)
-                ? this.LeavesBodyRows(longer, shorter, use, comparison, condition, clause) || this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, new(condition))
+                ? this.LeavesBodyRows(longer, shorter, use, comparison, condition, clause) || this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, new(condition)) ||
+                    this.HoldsResting(longer, shorter, condition, new ProofLeaf(this, use, this.formingBody, comparison))
                 : this.FitOrigin(longer, shorter, use, comparison, condition);
         }
 

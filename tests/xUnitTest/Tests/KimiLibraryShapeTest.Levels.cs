@@ -11,12 +11,12 @@ namespace XunitTest;
 // compilations that read one frozen library. U3's r3a row went with the hop chains it tested (R7-C6 c c-4, DECISIONS R8-M55).
 public partial class KimiLibraryShapeTest
 {
-    /// <summary>A program whose `step` resolves `I.(LendingIterator).LentItem(s)` for OwningIterator&lt;Counter&gt; and
+    /// <summary>A program whose `step` resolves `I.(LendingIterator).LentItem{s}` for OwningIterator&lt;Counter&gt; and
     /// BorrowingIterator&lt;Counter&gt; (U3's census finding 4; valid, SPEC 8.9.2): a reading compilation resolves projections through the
     /// library's frozen conformance paths, where it formed hop chains until R7-C6 c c-4 (s11, KimiLibraryConcurrencyTest).</summary>
     internal const string HopChainProgram = "struct Counter\n    Self is Iterator\n    associate Iterator.Item is i32\n    public init() => ()\n" +
         "    public func next(self: uniq/Self) -> Option<i32> => .None\n" +
-        "func step<I>(it: uniq/I during s) -> Option<I.(LendingIterator).LentItem(s)>\n    I is LendingIterator\n    return it.next()\n" +
+        "func step<I>(it: uniq{origin s}/I) -> Option<I.(LendingIterator).LentItem{s}>\n    I is LendingIterator\n    return it.next()\n" +
         "var i1 = Kimi.Iteration.owning(Counter.init())\nlet x1 = step(i1@uniq)\nvar counter = Counter.init()\n" +
         "var i2 = Kimi.Iteration.borrowing(counter@uniq)\nlet x2 = step(i2@uniq)\n";
 

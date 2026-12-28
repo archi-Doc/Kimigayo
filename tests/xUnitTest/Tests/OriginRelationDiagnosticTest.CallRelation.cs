@@ -107,7 +107,7 @@ public partial class OriginRelationDiagnosticTest
 
     private const string ProjectionH = "contract H\n    associate Y\n    func pick(v: Self.Y) -> Self.Y\n";
 
-    private const string CarryH = "func carry<C>(t: ref/C, o: ref/i32 during b, w: ref/i32) -> ref/i32 during b\n    C is H\n    C.(H).Y is ref/i32 during b\n";
+    private const string CarryH = "func carry<C>(t: ref/C, o: ref{origin b}/i32, w: ref/i32) -> ref{b}/i32\n    C is H\n    C.(H).Y is ref{b}/i32\n";
 
     // PLAN G2258's sweep (SPEC 8.2.3, 15.6.4 step 3): a parameter spelled through a projection that an identity premise makes an
     // Origin-carrying Type is that Type at the call's fit, so the argument's Origin is related to the premise's Origin: at a requirement

@@ -16,7 +16,7 @@ public class TypedBorrowConversionTest
     [Theory]
     [InlineData("Shared", Counter + "func read(c: ref/Counter) -> i32 => c.value\nlet c = Counter.init()\nrequire read(c@ref/Counter) == 0 else => $abort(\"value\")")]
     [InlineData("Exclusive", Counter + "func write(c: uniq/Counter) => c.value = 42\nvar c = Counter.init()\nwrite(c@uniq/Counter)\nrequire c.value == 42 else => $abort(\"value\")")]
-    [InlineData("Returned", Counter + "func view(c: ref/Counter) -> ref/Counter during c => c@follow@ref/Counter\nlet c = Counter.init()\nrequire view(c).value == 0 else => $abort(\"value\")")]
+    [InlineData("Returned", Counter + "func view(c: ref/Counter) -> ref{c}/Counter => c@follow@ref/Counter\nlet c = Counter.init()\nrequire view(c).value == 0 else => $abort(\"value\")")]
     public void Executes(string name, string source)
         => ScalarEmissionTest.EmitFixture("TypedBorrow" + name, source, string.Empty);
 
@@ -52,19 +52,19 @@ public class TypedBorrowConversionTest
         => Assert.Equal(records, TypeIdentityTest.PremiseRecords(source));
 
     // SPEC 13.5.6 with 15.3.6 (DECISIONS R8-M56; PLAN G1369): the written and the stored Type are read at the borrow, where a region of
-    // its own body with a value is that value: `during r` in the Core's argument names r's value p (tb_let; a borrow layer of the target
-    // takes no Origin, SPEC 13.5.1, F.5), and where r's value is q the written Type is not the stored one (rv_tb_bad). A slot c's
-    // equality fixes is its value there too (rvi_tb_eq; rvi_tb_eq_bad, k.at being q). A set slot the local's clause equates with
-    // x.source names it (OriginRedesignTest's CompletesDeclarationOriginContracts). An omitted slot is inferred (SPEC 15.4.4), so x1c_inf
+    // its own body with a value is that value: `{r}` in the Core's argument names r's value p (tb_let; a borrow layer of the target
+    // takes no Origin, SPEC 13.5.1, F.5), and where r's value is q the written Type is not the stored one (rv_tb_bad). A slot of c
+    // that a Type beside it fixes to p is p there too (rvi_tb_eq; rvi_tb_eq_bad, k being q). A slot written `{x.source}` names
+    // that Origin (OriginRedesignTest's CompletesDeclarationOriginContracts). An omitted slot is inferred (SPEC 15.4.4), so x1c_inf
     // is valid: its slot is taken from the operand (NamesOperand). A V naming the stored Type only through a region's value names that
     // Type, which replaces V where the borrow adapts its operand (13.5.6: tb_tmp, a temporary).
     [Theory]
-    [InlineData(Box + "func f(p: ref/i32, x: ref/Box<ref/i32 during p>) -> i32\n    let r = p\n    let y = x@follow@ref/Box<ref/i32 during r>\n    return 0\n", "")] // tb_let
-    [InlineData(Box + "func f(p: ref/i32, q: ref/i32, x: ref/Box<ref/i32 during p>) -> i32\n    let r = q\n    let y = x@follow@ref/Box<ref/i32 during r>\n    return 0\n", "TypeMismatch_Kd@6")] // rv_tb_bad
-    [InlineData(LocalOriginClauseTest.CursorType + Box + "func f(p: ref/i32, x: ref/Box<ref/i32 during p>) -> i32\n    let c: Cursor{k} = Cursor.init(p)\n        origin k.at == p\n    let y = x@follow@ref/Box<ref/i32 during k.at>\n    return 0\n", "")] // rvi_tb_eq
-    [InlineData(LocalOriginClauseTest.CursorType + Box + "func f(p: ref/i32, q: ref/i32, x: ref/Box<ref/i32 during p>) -> i32\n    let c: Cursor{k} = Cursor.init(q)\n        origin k.at == q\n    let y = x@follow@ref/Box<ref/i32 during k.at>\n    return 0\n", "TypeMismatch_Kd@10")] // rvi_tb_eq_bad
-    [InlineData("struct V<T> {source}\n    public let value: ref/T during source\nfunc f(x: ref/V<i32>) -> i32\n    let y = x@follow@ref/V<i32>{v}\n    return 0\n", "")] // x1c_inf
-    [InlineData(Box + "func mk(p: ref/i32) -> Box<ref/i32 during p> => Box.init(p)\nfunc f(p: ref/i32) -> i32\n    let r = p\n    let y = mk(p)@ref/Box<ref/i32 during r>\n    return 0\n", "")] // tb_tmp
+    [InlineData(Box + "func f(p: ref/i32, x: ref/Box<ref{p}/i32>) -> i32\n    let r = p\n    let y = x@follow@ref/Box<ref{r}/i32>\n    return 0\n", "")] // tb_let
+    [InlineData(Box + "func f(p: ref/i32, q: ref/i32, x: ref/Box<ref{p}/i32>) -> i32\n    let r = q\n    let y = x@follow@ref/Box<ref{r}/i32>\n    return 0\n", "TypeMismatch_Kd@6")] // rv_tb_bad
+    [InlineData(LocalOriginClauseTest.EqlType + LocalOriginClauseTest.CursorType + Box + "func f(p: ref/i32, l: ref/i32, x: ref/Box<ref{p}/i32>) -> i32\n    l outlives p\n    let c: (Cursor{origin k}, Option<Eql{a: k, b: p}>) = (Cursor.init(l), .None)\n    let y = x@follow@ref/Box<ref{k}/i32>\n    return 0\n", "")] // rvi_tb_eq; Cursor.init(l) alone would give k = l
+    [InlineData(LocalOriginClauseTest.EqlType + LocalOriginClauseTest.CursorType + Box + "func f(p: ref/i32, q: ref/i32, x: ref/Box<ref{p}/i32>) -> i32\n    p outlives q\n    let c: (Cursor{origin k}, Option<Eql{a: k, b: q}>) = (Cursor.init(p), .None)\n    let y = x@follow@ref/Box<ref{k}/i32>\n    return 0\n", "TypeMismatch_Kd@13")] // rvi_tb_eq_bad; Cursor.init(p) alone would give k = p
+    [InlineData("struct V<T> {origin source}\n    public let value: ref{source}/T\nfunc f(x: ref/V<i32>) -> i32\n    let y = x@follow@ref/V<i32>\n    return 0\n", "")] // x1c_inf
+    [InlineData(Box + "func mk(p: ref/i32) -> Box<ref{p}/i32> => Box.init(p)\nfunc f(p: ref/i32) -> i32\n    let r = p\n    let y = mk(p)@ref/Box<ref{r}/i32>\n    return 0\n", "")] // tb_tmp
     public void ATypedBorrowReadsARegionAsItsValue(string source, string records)
         => Assert.Equal(records, TypeIdentityTest.PremiseRecords(source));
 
@@ -79,27 +79,27 @@ public class TypedBorrowConversionTest
     // formation with literal sources does, and the borrow is value-read (14.9.2 step 2, 3.5.3; DECISIONS R7-M212): t1n, and t1n_k at a
     // generic call's argument.
     [Theory]
-    [InlineData("func take2(b: ref/i32, q: ref/(ref/i32 during b)) => ()\nfunc f(b: ref/i32, r: ref/i32 during b)\n    take2(b, r@ref/(ref/i32))", null)] // n7
-    [InlineData("func take2(b: ref/i32, q: ref/(ref/i32 during b)) => ()\nfunc f(b: ref/i32, r: ref/i32 during b)\n    let r2 = r\n    take2(b, r2@ref/(ref/i32))", null)] // n7r
-    [InlineData("func sink<T>(x: T) => ()\nfunc f(b: ref/i32, r: ref/(ref/i32 during b))\n    let s: ref/(ref/i32) = r\n    sink(s@ref/(ref/(ref/i32)))", null)] // rev2s
-    [InlineData("func take3(b: ref/i32, q: ref/(ref/Option<ref/i32 during b> during b)) => ()\nfunc f(b: ref/i32, r: ref/Option<ref/i32 during b> during b)\n    let r2 = r\n    take3(b, r2@ref/(ref/Option<ref/i32 during b>))", null)] // l2
-    [InlineData("func take2(b: ref/i32, q: ref/(ref/i32 during b)) => ()\nfunc f(b: ref/i32, r: ref/i32 during b)\n    var r2 = r\n    take2(b, r2@ref/(ref/i32))", null)] // nv1
-    [InlineData("func take2(c: ref/i32, q: ref/(ref/i32 during c)) => ()\nfunc f(b: ref/i32, c: ref/i32, r: ref/i32 during b)\n    take2(c, r@ref/(ref/i32))", null)] // x7
-    [InlineData("func take2(c: ref/i32, q: ref/(ref/i32 during c)) => ()\nfunc f(b: ref/i32, c: ref/i32, r: ref/i32 during b)\n    var r2 = r\n    take2(c, r2@ref/(ref/i32))", null)] // nv1i
-    [InlineData("func take3(b: ref/i32, q: ref/(ref/Option<ref/i32 during b> during b)) => ()\nfunc f(b: ref/i32, c: ref/i32, r: ref/Option<ref/i32 during b> during b)\n    take3(b, r@ref/(ref/Option<ref/i32 during c>))", "TypeMismatch_Kd: r@ref/(ref/Option<ref/i32 during c>)")] // nt1
-    [InlineData("func take3(b: ref/i32, q: ref/(ref/Option<ref/i32 during b> during b)) => ()\nfunc f(b: ref/i32, r: ref/Option<ref/i32 during b> during b)\n    var r2 = r\n    take3(b, r2@ref/(ref/Option<ref/i32 during b>))", "Unsupported_Kd: ref/(ref/Option<ref/i32 during b>)")] // r3-vl2
-    [InlineData("func take2(b: ref/i32, q: ref/(ref/i32 during b)) => ()\nfunc f(b: ref/i32, r: ref/i32 during b)\n    let s = r@ref/(ref/i32)\n    take2(b, s)", null)] // n7l
-    [InlineData("func sink<T>(x: T) => ()\nfunc f(b: ref/i32, r: ref/(ref/i32 during b))\n    let s: ref/(ref/i32) = r\n    let t = s@ref/(ref/(ref/i32))\n    sink(t)", null)] // rev2i (d3-q2 D)
-    [InlineData("func take3(b: ref/i32, q: ref/(ref/Option<ref/i32 during b> during b)) => ()\nfunc f(b: ref/i32, r: ref/Option<ref/i32 during b> during b)\n    let r2 = r\n    let s = r2@ref/(ref/Option<ref/i32 during b>)\n    take3(b, s)", null)] // r3-l2l
-    [InlineData("func take2(b: ref/i32, q: ref/(ref/i32 during b)) => ()\nfunc f(b: ref/i32, r: ref/i32 during b)\n    var r2 = r\n    let s = r2@ref/(ref/i32)\n    take2(b, s)", null)] // nv1l
-    [InlineData("func take2(b: ref/i32, q: ref/(ref/i32 during b)) -> i32\n    let v: i32 = b@follow\n    return v\nfunc f(b: ref/i32, r: ref/i32 during b) -> i32\n    let n = take2(b, r@ref/(ref/i32))\n    let m: i32 = r@follow\n    return n + m", null)] // abu
+    [InlineData("func take2(b: ref/i32, q: ref/ref{b}/i32) => ()\nfunc f(b: ref/i32, r: ref{b}/i32)\n    take2(b, r@ref/(ref/i32))", null)] // n7
+    [InlineData("func take2(b: ref/i32, q: ref/ref{b}/i32) => ()\nfunc f(b: ref/i32, r: ref{b}/i32)\n    let r2 = r\n    take2(b, r2@ref/(ref/i32))", null)] // n7r
+    [InlineData("func sink<T>(x: T) => ()\nfunc f(b: ref/i32, r: ref/ref{b}/i32)\n    let s: ref/(ref/i32) = r\n    sink(s@ref/(ref/(ref/i32)))", null)] // rev2s
+    [InlineData("func take3(b: ref/i32, q: ref/ref{b}/Option<ref{b}/i32>) => ()\nfunc f(b: ref/i32, r: ref{b}/Option<ref{b}/i32>)\n    let r2 = r\n    take3(b, r2@ref/(ref/Option<ref{b}/i32>))", null)] // l2
+    [InlineData("func take2(b: ref/i32, q: ref/ref{b}/i32) => ()\nfunc f(b: ref/i32, r: ref{b}/i32)\n    var r2 = r\n    take2(b, r2@ref/(ref/i32))", null)] // nv1
+    [InlineData("func take2(c: ref/i32, q: ref/ref{c}/i32) => ()\nfunc f(b: ref/i32, c: ref/i32, r: ref{b}/i32)\n    take2(c, r@ref/(ref/i32))", null)] // x7
+    [InlineData("func take2(c: ref/i32, q: ref/ref{c}/i32) => ()\nfunc f(b: ref/i32, c: ref/i32, r: ref{b}/i32)\n    var r2 = r\n    take2(c, r2@ref/(ref/i32))", null)] // nv1i
+    [InlineData("func take3(b: ref/i32, q: ref/ref{b}/Option<ref{b}/i32>) => ()\nfunc f(b: ref/i32, c: ref/i32, r: ref{b}/Option<ref{b}/i32>)\n    take3(b, r@ref/(ref/Option<ref{c}/i32>))", "TypeMismatch_Kd: r@ref/(ref/Option<ref{c}/i32>)")] // nt1
+    [InlineData("func take3(b: ref/i32, q: ref/ref{b}/Option<ref{b}/i32>) => ()\nfunc f(b: ref/i32, r: ref{b}/Option<ref{b}/i32>)\n    var r2 = r\n    take3(b, r2@ref/(ref/Option<ref{b}/i32>))", "Unsupported_Kd: ref/(ref/Option<ref{b}/i32>)")] // r3-vl2
+    [InlineData("func take2(b: ref/i32, q: ref/ref{b}/i32) => ()\nfunc f(b: ref/i32, r: ref{b}/i32)\n    let s = r@ref/(ref/i32)\n    take2(b, s)", null)] // n7l
+    [InlineData("func sink<T>(x: T) => ()\nfunc f(b: ref/i32, r: ref/ref{b}/i32)\n    let s: ref/(ref/i32) = r\n    let t = s@ref/(ref/(ref/i32))\n    sink(t)", null)] // rev2i (d3-q2 D)
+    [InlineData("func take3(b: ref/i32, q: ref/ref{b}/Option<ref{b}/i32>) => ()\nfunc f(b: ref/i32, r: ref{b}/Option<ref{b}/i32>)\n    let r2 = r\n    let s = r2@ref/(ref/Option<ref{b}/i32>)\n    take3(b, s)", null)] // r3-l2l
+    [InlineData("func take2(b: ref/i32, q: ref/ref{b}/i32) => ()\nfunc f(b: ref/i32, r: ref{b}/i32)\n    var r2 = r\n    let s = r2@ref/(ref/i32)\n    take2(b, s)", null)] // nv1l
+    [InlineData("func take2(b: ref/i32, q: ref/ref{b}/i32) -> i32\n    let v: i32 = b@follow\n    return v\nfunc f(b: ref/i32, r: ref{b}/i32) -> i32\n    let n = take2(b, r@ref/(ref/i32))\n    let m: i32 = r@follow\n    return n + m", null)] // abu
     [InlineData("struct S\n    public var f: i64\n    public init(f: i64) => self.f = f\nfunc g(c: bool, s: ref/S) -> i64\n    let n = if c => 7 else => s.f@ref/i64\n    return n", null)] // t1
-    [InlineData("func take3(b: ref/i32, q: ref/(ref/Option<ref/i32 during b> during b)) => ()\nfunc f(b: ref/i32, c: ref/i32, r: ref/Option<ref/i32 during b> during b)\n    let s = r@ref/(ref/Option<ref/i32 during c>)\n    take3(b, s)", "TypeMismatch_Kd: r@ref/(ref/Option<ref/i32 during c>)")] // nt1l
-    [InlineData("func take3(b: ref/i32, q: ref/(ref/Option<ref/i32 during b> during b)) => ()\nfunc f(b: ref/i32, r: ref/Option<ref/i32 during b> during b)\n    var r2 = r\n    let s = r2@ref/(ref/Option<ref/i32 during b>)\n    take3(b, s)", "Unsupported_Kd: ref/(ref/Option<ref/i32 during b>)")] // r3-vl2l
-    [InlineData("func take(b: ref/i32, q: ref/Option<ref/i32 during b>) => ()\nfunc f(b: ref/i32, x: Option<ref/i32 during b>)\n    var o = x\n    let s = o@ref/Option<ref/i32 during b>\n    take(b, s)", "Unsupported_Kd: ref/Option<ref/i32 during b>")] // r3-vo2
-    [InlineData("func f(b: ref/i32, c: ref/i32, x: Option<ref/i32 during b>)\n    var o = x\n    let s = o@ref/Option<ref/i32 during c>", "Unsupported_Kd: ref/Option<ref/i32 during c>")] // t2
-    [InlineData("func g(b: ref/i64, c: bool, r: ref/(ref/i64 during b)) -> i64\n    let n = if c => 7 else => (r@follow)@ref/(ref/i64)\n    return n", null)] // t1n
-    [InlineData("func keep<T>(v: T) -> T => v@move\nfunc g(b: ref/i64, c: bool, r: ref/(ref/i64 during b)) -> i64\n    return keep(if c => 7 else => (r@follow)@ref/(ref/i64))", null)] // t1n_k
+    [InlineData("func take3(b: ref/i32, q: ref/ref{b}/Option<ref{b}/i32>) => ()\nfunc f(b: ref/i32, c: ref/i32, r: ref{b}/Option<ref{b}/i32>)\n    let s = r@ref/(ref/Option<ref{c}/i32>)\n    take3(b, s)", "TypeMismatch_Kd: r@ref/(ref/Option<ref{c}/i32>)")] // nt1l
+    [InlineData("func take3(b: ref/i32, q: ref/ref{b}/Option<ref{b}/i32>) => ()\nfunc f(b: ref/i32, r: ref{b}/Option<ref{b}/i32>)\n    var r2 = r\n    let s = r2@ref/(ref/Option<ref{b}/i32>)\n    take3(b, s)", "Unsupported_Kd: ref/(ref/Option<ref{b}/i32>)")] // r3-vl2l
+    [InlineData("func take(b: ref/i32, q: ref/Option<ref{b}/i32>) => ()\nfunc f(b: ref/i32, x: Option<ref{b}/i32>)\n    var o = x\n    let s = o@ref/Option<ref{b}/i32>\n    take(b, s)", "Unsupported_Kd: ref/Option<ref{b}/i32>")] // r3-vo2
+    [InlineData("func f(b: ref/i32, c: ref/i32, x: Option<ref{b}/i32>)\n    var o = x\n    let s = o@ref/Option<ref{c}/i32>", "Unsupported_Kd: ref/Option<ref{c}/i32>")] // t2
+    [InlineData("func g(b: ref/i64, c: bool, r: ref/ref{b}/i64) -> i64\n    let n = if c => 7 else => (r@follow)@ref/(ref/i64)\n    return n", null)] // t1n
+    [InlineData("func keep<T>(v: T) -> T => v@move\nfunc g(b: ref/i64, c: bool, r: ref/ref{b}/i64) -> i64\n    return keep(if c => 7 else => (r@follow)@ref/(ref/i64))", null)] // t1n_k
     public void ATypedBorrowTargetTakesTheStoredOrigins(string declarations, string? record)
         => Assert.Equal(record is null ? [] : [record], RawPointerSyntaxTest.Records(declarations));
 
@@ -114,7 +114,7 @@ public class TypedBorrowConversionTest
     [Fact]
     public void GenericFieldOriginComesFromReceiver()
     {
-        var c = MinimalEmissionTest.Analyze("struct Box<T>\n    let value: T\n    public init(value: T) => self.value = value@move\n    public func view(self: ref/Self) -> ref/T during self => self.value@ref/T");
+        var c = MinimalEmissionTest.Analyze("struct Box<T>\n    let value: T\n    public init(value: T) => self.value = value@move\n    public func view(self: ref/Self) -> ref{self}/T => self.value@ref/T");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
 }

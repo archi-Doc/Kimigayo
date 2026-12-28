@@ -534,7 +534,7 @@ public sealed partial class Binding
             unifies = this.UnifyTypes(new(asked, CollisionSide.None), new(stated, CollisionSide.None));
             if (exact && unifies && !this.collisionExact)
             {
-                this.collisionExact = read.Classes.Same(asked, stated, out var provisional);
+                this.collisionExact = read.Classes.Same(asked, stated, out var provisional, out _);
                 pending |= provisional; // The relation's declaration is not complete: the reader's table is Provisional (W7).
             }
         }
@@ -685,8 +685,9 @@ public sealed partial class Binding
     // - each Semantics atom: kept where the view admits only Semantics within the atom's set (AdmittedSemantics, fixed per scope, 8.3.4;
     //   a closed subject admits its own Semantics alone, as ProveProposition's closed arm reads it), Excluded where they share none, else
     //   Open;
-    // - each `origin` relation of the member's declaration under the member's Origins (OccurrenceOrigins): kept where the view's Owner entails it
-    //   (OriginOutlivesAt, both ways for `==`), Excluded at a final "no", Open with `pending` at a provisional one (W7).
+    // - each Origin clause of the member's declaration under the member's Origins (OccurrenceOrigins): kept where the view's Owner entails it
+    //   (OriginOutlivesAt, both ways for `==`), Excluded at a final "no", Open with `pending` at a provisional one (W7). None in the header of a
+    //   specialization or an override, whose Origins are the original's only later: CheckProjectionInputs judges them then (SPEC 8.13.2).
     private HeadMatchKind HeadConditions(BindingScope head, BoundType member, IdentityClasses classes, HeadMatchKind kind, ref bool pending)
     {
         var view = classes.Scope!;
@@ -713,7 +714,7 @@ public sealed partial class Binding
         }
 
         var declaration = member.Symbol!.Declaration;
-        if (!this.originDeclarations.TryGetValue(declaration, out var origins))
+        if (!this.originDeclarations.TryGetValue(declaration, out var origins) || (!this.formingBody.IsBody && view.Owner is FunctionKoto { InheritsContract: true }))
         {
             return kind;
         }
@@ -1126,7 +1127,7 @@ public sealed partial class Binding
     //   inherited path's substituted conditions on its own scope; a block's on the block scope) and the Type's Constraints with its
     //   enclosing declarations' (D: 8.2.3's nominal row); no other scope of the chain holds a Constraint. Never a derived supply
     //   (DerivedFacts), and never a Contract, capability or Callable atom, which are judgments.
-    // - Origin relations: D's `origin` relations are no fact; they reach the head through its Owner, where the classes decide the Origin
+    // - Origin relations: D's Origin clauses are no fact; they reach the head through its Owner, where the classes decide the Origin
     //   attribute (OriginsAgree at the table's Owner).
     // - Its Types are compared by HeadIdentityProven alone; its projection nodes ground through SelectedBindings, each path's bindings as
     //   stored (written).

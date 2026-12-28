@@ -249,7 +249,7 @@ public class ArrayMembersTest
     [InlineData("func f<T>(p: ref/Array<T>) -> Option<ref/T> => p.last")]
     [InlineData("func f(p: objref/Array<i32>) -> Option<ref/i32> => p.first")]
     [InlineData(
-        "func some<T>(x: Option<ref/T during a>) -> bool\n    match x\n        .Some(_) => return true\n        .None => return false\n\n" +
+        "func some<T>(x: Option<ref{origin a}/T>) -> bool\n    match x\n        .Some(_) => return true\n        .None => return false\n\n" +
             "func f(h: obj/Array<i32>) -> bool\n    let t = h.first\n    return some(t)")]
     public void EndsLendAnElementDuringTheArray(string source)
     {
@@ -265,7 +265,7 @@ public class ArrayMembersTest
     [InlineData("var values: Array<i32> = [1]\nlet head = values.first\nvalues[0] = 2\nlet n = head", "ComparisonLoanConflict_Kd")]
     [InlineData("var values: Array<i32> = [1]\nlet tail = values.last\nlet moved = values@move\nlet n = tail", "ComparisonLoanConflict_Kd")]
     [InlineData(
-        "func some<T>(x: Option<ref/T during a>) -> bool\n    match x\n        .Some(_) => return true\n        .None => return false\n\n" +
+        "func some<T>(x: Option<ref{origin a}/T>) -> bool\n    match x\n        .Some(_) => return true\n        .None => return false\n\n" +
             "func f(h: obj/Array<i32>) -> bool\n    let t = h.first\n    let g = h@move\n    return some(t)\nlet done = 0",
         "ComparisonLoanConflict_Kd")]
     public void EndsHeldAcrossAWriteReportTheLoanConflict(string source, string code)

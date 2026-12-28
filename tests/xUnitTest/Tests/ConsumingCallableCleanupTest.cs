@@ -55,7 +55,7 @@ public class ConsumingCallableCleanupTest
     [Fact]
     public void ExternalLoansRemainAvailableToTheDestructionObservation()
     {
-        const string Source = "struct View {source}\n    public let value: ref/i32 during source\n    public init(value: ref/i32 during source) => self.value = value\n    drop => Console.writeLine(\"drop \\(self.value)\")\n" +
+        const string Source = "struct View {origin source}\n    public let value: ref{source}/i32\n    public init(value: ref{source}/i32) => self.value = value\n    drop => Console.writeLine(\"drop \\(self.value)\")\n" +
             "func invoke<F>(action: F) -> i32\n    F is Callable<owner, () -> i32>\n    return action@move()\nvar number = 7\nlet view = View.init(number@ref)\nlet action = func [view@move] () -> i32 => view.value\n" +
             "require invoke(action@move) == 7 else => $abort(\"value\")\nnumber = 9\nConsole.writeLine(\"done\")";
         NativeAllocationAudit.WriteFixture("ConsumingCallableExternalLoan", Source, 0, 0, 0, "drop 7\ndone\n");

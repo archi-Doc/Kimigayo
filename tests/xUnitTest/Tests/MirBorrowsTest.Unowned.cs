@@ -26,10 +26,10 @@ public sealed partial class MirBorrowsTest
                 self.p = null
                 self.q = q
             public func flush(self: uniq/Self) => unsafe => *self.p = self.q
-        struct Lf {a}
+        struct Lf {origin a}
             public var value: i32 = 0
-            public var peer: Option<ref/i32 during a>
-            public init(p: ref/i32 during a) => self.peer = .Some(p)
+            public var peer: Option<ref{a}/i32>
+            public init(p: ref{a}/i32) => self.peer = .Some(p)
 
         """;
 
@@ -152,7 +152,7 @@ public sealed partial class MirBorrowsTest
         const string First = "    let wf = y0@follow@ref\n    var xf = WriterF.init(q: wf@raw@raw/u8)\n    xf.p = slot@raw\n    xf.flush()\n" +
             "    xf = WriterF.init(q: null)\n" + Call;
         const string WriteY = "    y@follow = 5\n";
-        const string Sneak = "func sneak(slot: uniq/((«N:uniq/(Option<ref/i32 during q>) during q, »i32)), y: uniq/(Lf during q) during q) -> () => ()\n";
+        const string Sneak = "func sneak(slot: uniq/((«N:uniq{{q}}/Option<ref{{q}}/i32>, »i32)), y: uniq{origin q}/Lf{q}) -> () => ()\n";
         const string Holders = "    var z = 0\n    var leaf = Lf.init(p: z@ref)\n«N:    var h{0} = Option<ref/i32>.Some(z@ref)\n»" +
             "    var pair = («N:h{0}@uniq, »0)\n";
         const string Called = Holders + "    sneak(pair@uniq, leaf@uniq)\n";

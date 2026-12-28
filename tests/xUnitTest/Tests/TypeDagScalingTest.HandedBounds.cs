@@ -10,16 +10,16 @@ namespace XunitTest;
 public partial class TypeDagScalingTest
 {
     [Theory]
-    [InlineData("contract Vs<Z>\n    func see(self: ref/Self, v: ref/i32 during u)\n        Z is @U\n", "<S, E>", "s: ref/S, ", "    S is Vs<E>\n", "s.see(e)")]
-    [InlineData("func low<Z>(v: ref/i32 during u)\n    Z is @U\n    ()\nfunc see<Z>(v: ref/i32 during u)\n    Z is @U\n    low<Z>(v)\n", "<E>", "", "", "see<E>(e)")]
+    [InlineData("contract Vs<Z>\n    func see(self: ref/Self, v: ref{origin u}/i32)\n        Z is @U\n", "<S, E>", "s: ref/S, ", "    S is Vs<E>\n", "s.see(e)")]
+    [InlineData("func low<Z>(v: ref{origin u}/i32)\n    Z is @U\n    ()\nfunc see<Z>(v: ref{origin u}/i32)\n    Z is @U\n    low<Z>(v)\n", "<E>", "", "", "see<E>(e)")]
     public Task ABoundIsReadOncePerAssociatedDeclaration(string callee, string own, string input, string premise, string call)
     {
         const int Size = 40;
         return Ends(
             string.Concat(Enumerable.Range(1, Size).Select(static i => $"contract G{i}<X>\n    associate L is G{i - 1}<X>\n    associate R is G{i - 1}<X>\n")) +
-            callee.Replace("@U", $"G{Size}<ref/i32 during u>", StringComparison.Ordinal) +
-            $"func mid{own}(m: uniq/Array<i32> during a, {input}t: ref/i32 during c)\n    origin a outlives c\n{premise}    E is G{Size}<ref/i32 during c>\n" +
-            $"    let e: ref/i32 during c = m@follow[0]@ref\n    {call}\n    m@follow = [1, 2, 3, 4]\npublic func main() => ()\n",
+            callee.Replace("@U", $"G{Size}<ref{{u}}/i32>", StringComparison.Ordinal) +
+            $"func mid{own}(m: uniq{{origin a}}/Array<i32>, {input}t: ref{{origin c}}/i32)\n    a outlives c\n{premise}    E is G{Size}<ref{{c}}/i32>\n" +
+            $"    let e: ref{{c}}/i32 = m@follow[0]@ref\n    {call}\n    m@follow = [1, 2, 3, 4]\npublic func main() => ()\n",
             string.Empty);
     }
 
@@ -31,10 +31,10 @@ public partial class TypeDagScalingTest
     public Task ABoundWhoseReferencesDoubleIsReadToALimit(int size, string records)
         => Ends(
             string.Concat(Enumerable.Range(1, size).Select(static i => $"contract G{i}<X>\n    associate L is G{i - 1}<Option<X>>\n    associate R is G{i - 1}<Array<X>>\n")) +
-            $"func low<Z>(v: ref/i32 during u) -> ref/i32 during u\n    Z is G{size}<ref/i32 during u>\n    return v\n" +
-            $"func see<Z>(v: ref/i32 during u) -> ref/i32 during u\n    Z is G{size}<ref/i32 during u>\n    return low<Z>(v)\n" +
-            $"func mid<E>(m: uniq/Array<i32> during a, t: ref/i32 during c)\n    origin a outlives c\n    E is G{size}<ref/i32 during c>\n" +
-            "    let e: ref/i32 during c = m@follow[0]@ref\n    see<E>(e)\n    m@follow = [1, 2, 3, 4]\npublic func main() => ()\n",
+            $"func low<Z>(v: ref{{origin u}}/i32) -> ref{{u}}/i32\n    Z is G{size}<ref{{u}}/i32>\n    return v\n" +
+            $"func see<Z>(v: ref{{origin u}}/i32) -> ref{{u}}/i32\n    Z is G{size}<ref{{u}}/i32>\n    return low<Z>(v)\n" +
+            $"func mid<E>(m: uniq{{origin a}}/Array<i32>, t: ref{{origin c}}/i32)\n    a outlives c\n    E is G{size}<ref{{c}}/i32>\n" +
+            "    let e: ref{c}/i32 = m@follow[0]@ref\n    see<E>(e)\n    m@follow = [1, 2, 3, 4]\npublic func main() => ()\n",
             records);
 
     // A clause that forms a cycle of Contracts has its record at the declaration (SPEC 8.3.3) and supplies nothing to the walk, which follows `T.Next.Next...` no further: it ends at once, by no
@@ -59,8 +59,8 @@ public partial class TypeDagScalingTest
         var (contracts, inputs) = (Each(static i => $"W{i}"), Each(static i => $"s{i}: uniq/S{i}"));
         return Ends(
             $"contract Src\n    associate Item\ncontract Take<V>\n    func take(self: uniq/Self, x: V)\ncontract Give<E, {contracts}>\n    func run<{Each(static i => $"S{i}")}>(self: ref/Self, e: E, {inputs})\n{Clauses("        ")}" +
-            $"func mid<X, {contracts}, {Each(static i => $"S{i}")}>(x: ref/X, m: uniq/Array<i32> during a, {inputs})\n{Clauses("    ")}    X is Give<ref/Array<i32> during a, {contracts}>\n" +
-            $"    let e: ref/Array<i32> during a = m@follow@ref\n    x.run<{Each(static i => $"S{i}")}>(e, {Each(static i => $"s{i}")})\n    m@follow = [1, 2, 3, 4]\npublic func main() => ()\n",
+            $"func mid<X, {contracts}, {Each(static i => $"S{i}")}>(x: ref/X, m: uniq{{origin a}}/Array<i32>, {inputs})\n{Clauses("    ")}    X is Give<ref{{a}}/Array<i32>, {contracts}>\n" +
+            $"    let e: ref{{a}}/Array<i32> = m@follow@ref\n    x.run<{Each(static i => $"S{i}")}>(e, {Each(static i => $"s{i}")})\n    m@follow = [1, 2, 3, 4]\npublic func main() => ()\n",
             "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]");
     }
 

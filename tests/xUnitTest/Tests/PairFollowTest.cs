@@ -17,15 +17,15 @@ public class PairFollowTest
         "struct Box<E>\n    public var item: E\n    public init(item: E) => self.item = item@move\n";
 
     private const string Explicit = Box +
-        "func view<s/T>(box: ref/Box<s/T>) -> ref/T during box\n    s is value or valueborrow\n    return box.item@follow@ref\n" +
-        "func viewUniq<s/T>(box: uniq/Box<s/T>) -> uniq/T during box\n    s is owner or uniq\n    return box.item@follow@uniq\n" +
+        "func view<s/T>(box: ref/Box<s/T>) -> ref{box}/T\n    s is value or valueborrow\n    return box.item@follow@ref\n" +
+        "func viewUniq<s/T>(box: uniq/Box<s/T>) -> uniq{box}/T\n    s is owner or uniq\n    return box.item@follow@uniq\n" +
         "func read<s/T>(box: ref/Box<s/T>) -> T\n    s is value or valueborrow\n    T is Copy\n    return box.item@follow\n" +
         "func shared(number: ref/i32)\n" +
-        "    let box = Box<ref/i32 during number>.init(item: number)\n" +
+        "    let box = Box<ref{number}/i32>.init(item: number)\n" +
         "    let b = view(box)\n    require b == 11 and read(box) == 11 else => $abort(\"shared\")\n" +
         "    Console.writeLine(\"Shared followed.\")\n" +
         "func exclusive(target: uniq/i32)\n" +
-        "    var box = Box<uniq/i32 during target>.init(item: target@move)\n" +
+        "    var box = Box<uniq{target}/i32>.init(item: target@move)\n" +
         "    let inner = viewUniq(box@uniq)\n    inner@follow = 9\n" +
         "    let c = view(box)\n    require c == 9 and read(box) == 9 else => $abort(\"exclusive\")\n" +
         "public func main()\n" +
@@ -40,8 +40,8 @@ public class PairFollowTest
         "    Console.writeLine(\"Exclusive followed.\")\n";
 
     private const string Collected = Collection +
-        "func view<s/T>(c: ref/Collection<s/T>, i: isize) -> ref/T during c\n    s is value or valueborrow\n    return c[i]@follow@ref\n" +
-        "func viewUniq<s/T>(c: uniq/Collection<s/T>, i: isize) -> uniq/T during c\n    s is owner or uniq\n    return c[i]@follow@uniq\n" +
+        "func view<s/T>(c: ref/Collection<s/T>, i: isize) -> ref{c}/T\n    s is value or valueborrow\n    return c[i]@follow@ref\n" +
+        "func viewUniq<s/T>(c: uniq/Collection<s/T>, i: isize) -> uniq{c}/T\n    s is owner or uniq\n    return c[i]@follow@uniq\n" +
         "func total<s/T>(c: ref/Collection<s/T>) -> i32\n    s is value or valueborrow\n    T is Loaded\n    var sum: i32 = 0\n    for i in c.indices\n        sum += c[i].load()\n    return sum\n" +
         "public func main()\n" +
         "    var owned = Collection<Node>.init([Node.init(1), Node.init(2)])\n" +
@@ -75,7 +75,7 @@ public class PairFollowTest
         "struct Point\n    Self is Equatable\n    public var x: i32\n    public init(x: i32) => self.x = x\n" +
         "    public func equals(self: ref/Self, other: ref/Self) -> bool => self.x == other.x\n" +
         "func equal<s/T>(a: s/T, b: s/T) -> bool\n    s is value or valueborrow\n    T is Equatable\n    return a == b\n" +
-        "func peek<s/T>(c: ref/Collection<s/T>, i: isize) -> ref/T during c\n    s is value or valueborrow\n    return c[i]\n" +
+        "func peek<s/T>(c: ref/Collection<s/T>, i: isize) -> ref{c}/T\n    s is value or valueborrow\n    return c[i]\n" +
         "func twice(n: ref/i32) -> i32 => n * 2\n" +
         "func show<s/T>(item: s/T, factor: s/i32) -> i32\n    s is value or valueborrow\n    return twice(factor)\n" +
         "public func main()\n" +
@@ -125,11 +125,11 @@ public class PairFollowTest
         "    var d = Coin.init(5)\n    var n: i32 = 0\n    require spend(d@uniq, n@uniq) == 5 and d.n == 5 else => $abort(\"uniq\")\n" +
         "    Console.writeLine(\"Spent.\")\n";
 
-    // SPEC 13.5.5, 10.2: adapting s/(ref/V during a) to ref/V Copies the inner ref, so the result depends only on a and the
+    // SPEC 13.5.5, 10.2: adapting s/ref{a}/V to ref/V Copies the inner ref, so the result depends only on a and the
     // slot holding the reference may change while the result is live.
     private const string Inner =
         "struct Node\n    public var weight: i32\n    public init(weight: i32) => self.weight = weight\n" +
-        "func inner<s/T>(x: s/(ref/Node during a), marker: s/T) -> ref/Node during a\n    s is value or valueborrow\n    return x\n" +
+        "func inner<s/T>(x: s/ref{origin a}/Node, marker: s/T) -> ref{a}/Node\n    s is value or valueborrow\n    return x\n" +
         "public func main()\n" +
         "    let node = Node.init(9)\n    let z: i32 = 0\n    var holder = node@ref\n" +
         "    require inner(holder, z).weight == 9 else => $abort(\"owner\")\n" +
@@ -140,7 +140,7 @@ public class PairFollowTest
     // SPEC 13.5.5, 3.5.3: a Scalar read through two pair layers; an s/U argument is matched once s is inferred, whatever
     // the argument order, so each instance has exactly the layers its bindings form.
     private const string Nested =
-        "func twice<s/T, t/U>(x: s/(t/i32 during b), m: s/T, n: t/U) -> i32\n    s is value or valueborrow\n    t is valueborrow\n    return x * 2\n" +
+        "func twice<s/T, t/U>(x: s/t{origin b}/i32, m: s/T, n: t/U) -> i32\n    s is value or valueborrow\n    t is valueborrow\n    return x * 2\n" +
         "public func main()\n" +
         "    var v: i32 = 4\n    let z: i32 = 0\n    var w: i32 = 0\n" +
         "    require twice(v@ref, z, z@ref) == 8 and twice(v@uniq, z, w@uniq) == 8 else => $abort(\"owner\")\n" +
@@ -150,7 +150,7 @@ public class PairFollowTest
 
     // SPEC 13.5.5: s/(t/U) needs two follows; an owner binding of the outer layer is no layer, even above a reference.
     private const string Followed =
-        "func twice<s/T, t/U>(x: s/(t/i32 during b), m: s/T, n: t/U) -> i32\n    s is value or valueborrow\n    t is valueborrow\n    return x@follow@follow * 2\n" +
+        "func twice<s/T, t/U>(x: s/t{origin b}/i32, m: s/T, n: t/U) -> i32\n    s is value or valueborrow\n    t is valueborrow\n    return x@follow@follow * 2\n" +
         "func once<s/T>(x: s/i32, m: s/T) -> i32\n    s is value or valueborrow\n    return x@follow * 3\n" +
         "public func main()\n" +
         "    var v: i32 = 4\n    let z: i32 = 0\n    var w: i32 = 0\n" +
@@ -162,7 +162,7 @@ public class PairFollowTest
     // SPEC 3.4.3, 7.3: a shared receiver below two pair layers; each instance reads through the layers it has.
     private const string NestedReceiver =
         "struct Node\n    public var weight: i32\n    public init(weight: i32) => self.weight = weight\n    public func load(self: ref/Self) -> i32 => self.weight\n" +
-        "func weigh<s/T, t/U>(x: s/(t/Node during b), m: s/T, n: t/U) -> i32\n    s is value or valueborrow\n    t is valueborrow\n    return x.load()\n" +
+        "func weigh<s/T, t/U>(x: s/t{origin b}/Node, m: s/T, n: t/U) -> i32\n    s is value or valueborrow\n    t is valueborrow\n    return x.load()\n" +
         "public func main()\n" +
         "    let node = Node.init(6)\n    let z: i32 = 0\n    var w: i32 = 0\n    let r = node@ref\n" +
         "    require weigh(node@ref, z, z@ref) == 6 and weigh(r@ref, z@ref, z@ref) == 6 else => $abort(\"ref\")\n" +
@@ -208,12 +208,12 @@ public class PairFollowTest
     // every layer an instance has, each in the weakest capability over the admitted cases of every layer.
     private const string NestedLayers =
         "struct Node\n    public var weight: i32\n    public init(weight: i32) => self.weight = weight\n    public func grow(self: uniq/Self) => self.weight += 1\n" +
-        "func bump<s/T, t/U>(x: s/(t/Node during b), m: s/T, n: t/U)\n    s is uniq\n    t is uniq\n    x.grow()\n" +
+        "func bump<s/T, t/U>(x: s/t{origin b}/Node, m: s/T, n: t/U)\n    s is uniq\n    t is uniq\n    x.grow()\n" +
         "func bumpOne<s/T>(x: s/Node, m: s/T)\n    s is uniq\n    x.grow()\n" +
-        "func first<s/T, t/U>(o: s/(t/Option<i32> during b), m: s/T, n: t/U) -> i32\n    s is value or valueborrow\n    t is valueborrow\n    match o\n        .Some(let v) => return v\n        .None => return 0\n" +
-        "func sum<s/T, t/U>(items: s/(t/Array<i32> during b), m: s/T, n: t/U) -> i32\n    s is value or valueborrow\n    t is valueborrow\n    var total: i32 = 0\n    for x in items\n        total += x\n    return total\n" +
-        "func view<s/T, t/U>(x: s/(t/Node during b), m: s/T, n: t/U) -> i32\n    s is value or valueborrow\n    t is valueborrow\n    let r: ref/Node = x\n    return r.weight\n" +
-        "func raise<s/T, t/U>(items: s/(t/Array<i32> during b), m: s/T, n: t/U)\n    s is uniq\n    t is uniq\n    for x in items\n        x@follow += 1\n" +
+        "func first<s/T, t/U>(o: s/t{origin b}/Option<i32>, m: s/T, n: t/U) -> i32\n    s is value or valueborrow\n    t is valueborrow\n    match o\n        .Some(let v) => return v\n        .None => return 0\n" +
+        "func sum<s/T, t/U>(items: s/t{origin b}/Array<i32>, m: s/T, n: t/U) -> i32\n    s is value or valueborrow\n    t is valueborrow\n    var total: i32 = 0\n    for x in items\n        total += x\n    return total\n" +
+        "func view<s/T, t/U>(x: s/t{origin b}/Node, m: s/T, n: t/U) -> i32\n    s is value or valueborrow\n    t is valueborrow\n    let r: ref/Node = x\n    return r.weight\n" +
+        "func raise<s/T, t/U>(items: s/t{origin b}/Array<i32>, m: s/T, n: t/U)\n    s is uniq\n    t is uniq\n    for x in items\n        x@follow += 1\n" +
         "public func main()\n" +
         "    var node = Node.init(1)\n    var w: i32 = 0\n    var z: i32 = 0\n    let k: i32 = 0\n" +
         "    bumpOne(node@uniq, w@uniq)\n    require node.weight == 2 else => $abort(\"bumpOne\")\n" +
@@ -229,13 +229,13 @@ public class PairFollowTest
     // SPEC 13.5.5, 15.5: in a uniq instance of a borrow-only binder, a follow keeps its slot met with the borrows that reach it, and
     // an instance binds `o` wherever the body names it: in a forwarded call's Origins, a meet and a local's Origin argument.
     private const string UniqInstance = Box +
-        "struct View<T> {source}\n    public var value: uniq/T during source\n    public init(value: uniq/T during source) => self.value = value@move\n" +
-        "struct Holder<s/T> {a}\n    s is uniq\n    public var value: s/T during a\n    public init(value: s/T during a) => self.value = value@move\n" +
+        "struct View<T> {origin source}\n    public var value: uniq{source}/T\n    public init(value: uniq{source}/T) => self.value = value@move\n" +
+        "struct Holder<s/T> {origin a}\n    s is uniq\n    public var value: s{a}/T\n    public init(value: s{a}/T) => self.value = value@move\n" +
         "    public func get(self: uniq/Self) -> uniq/T\n        return self.value@follow@uniq\n" +
         "func put<T>(target: uniq/T, value: T)\n    T is Copy\n    target@follow = value\n" +
-        "func slot<s/T>(b: uniq/Box<s/T during a> during c) -> uniq/T during c\n    s is uniq\n    return b.item@follow@uniq\n" +
-        "func peek<s/T>(b: uniq/Box<s/T during a> during c) -> ref/T during c\n    s is ref or uniq\n    return b.item@follow@ref\n" +
-        "func write<s/T>(b: uniq/Box<s/T> during c, first: T, second: T)\n    s is uniq\n    T is Copy\n" +
+        "func slot<s/T>(b: uniq{origin c}/Box<s{origin a}/T>) -> uniq{c}/T\n    s is uniq\n    return b.item@follow@uniq\n" +
+        "func peek<s/T>(b: uniq{origin c}/Box<s{origin a}/T>) -> ref{c}/T\n    s is ref or uniq\n    return b.item@follow@ref\n" +
+        "func write<s/T>(b: uniq{origin c}/Box<s/T>, first: T, second: T)\n    s is uniq\n    T is Copy\n" +
         "    put(b.item@follow@uniq, first)\n    var view = View.init(b.item@follow@uniq)\n    view.value@follow = second\n" +
         "public func main()\n" +
         "    var n: i32 = 3\n    var b = Box<uniq/i32>.init(n@uniq)\n    let r = slot(b@uniq)\n    r@follow = 5\n" +
@@ -254,9 +254,9 @@ public class PairFollowTest
         "func peek<s/T>(b: ref/Box<s/T>) -> ref/T\n    s is ref or uniq\n    return b.item@follow@ref\n" +
         "func forward<t/U>(b: ref/Box<t/U>) -> ref/U\n    t is ref or uniq\n    return peek(b)\n" +
         "func first<s/T>(b: ref/(s/T, i32)) -> ref/T\n    s is ref or uniq\n    return b.0@follow@ref\n" +
-        "func pick<s/T>(x: s/T, y: ref/Box<s/T> during c) -> ref/T during c\n    s is ref\n    return x@follow@ref\n" +
-        "func erased<s/T>(p: ref/i32, x: s/T) -> (Option<ref/Box<s/T> during p>, ref/i32 during p)\n    s is owner or ref\n    return (.None, p)\n" +
-        "func call(p: ref/i32) -> i32\n    let h: (ref/i32 during p, i32) -> (Option<ref/Box<i32> during p>, ref/i32 during p) = erased\n    let pair = h(p, 7)\n    return pair.1\n" +
+        "func pick<s/T>(x: s/T, y: ref{origin c}/Box<s/T>) -> ref{c}/T\n    s is ref\n    return x@follow@ref\n" +
+        "func erased<s/T>(p: ref/i32, x: s/T) -> (Option<ref{p}/Box<s/T>>, ref{p}/i32)\n    s is owner or ref\n    return (.None, p)\n" +
+        "func call(p: ref/i32) -> i32\n    let h: (ref{p}/i32, i32) -> (Option<ref{p}/Box<i32>>, ref{p}/i32) = erased\n    let pair = h(p, 7)\n    return pair.1\n" +
         "public func main()\n" +
         "    let n: i32 = 3\n    var m: i32 = 4\n    let h = Holder<ref/i32>.init(n@ref)\n    let k = Holder<uniq/i32>.init(m@uniq)\n" +
         "    require h.get() == 3 and k.get() == 4 else => $abort(\"holder\")\n" +
@@ -305,7 +305,7 @@ public class PairFollowTest
         "func wide<s/T>(x: s/i32, m: s/T) -> i64\n" +
         "    s is value or valueborrow\n" +
         "    return x@i64\n" +
-        "func deep<s/T>(x: ref/(s/i32 during a), m: s/T) -> i32\n" +
+        "func deep<s/T>(x: ref/s{origin a}/i32, m: s/T) -> i32\n" +
         "    s is owner or ref\n" +
         "    let v: i32 = x\n" +
         "    return v + x\n" +
@@ -313,7 +313,7 @@ public class PairFollowTest
         "    s is owner or ref\n" +
         "    T is PrimitiveInteger\n" +
         "    return a * b + 1\n" +
-        "func two<s/T, t/U>(x: s/(t/i32 during a), m: s/T, n: t/U) -> i32\n" +
+        "func two<s/T, t/U>(x: s/t{origin a}/i32, m: s/T, n: t/U) -> i32\n" +
         "    s is owner or ref\n" +
         "    t is owner or ref\n" +
         "    let v: i32 = x\n" +
@@ -363,16 +363,16 @@ public class PairFollowTest
     private const string TwoKeys =
         "struct M\n    Self is Indexable<i32>\n    Self is Indexable<bool>\n    associate Indexable<i32>.Element is i32\n    associate Indexable<bool>.Element is i64\n" +
         "    var small: i32\n    var large: i64\n    public init(small: i32, large: i64)\n        self.small = small\n        self.large = large\n" +
-        "    public func index(self, key: ref/i32) -> ref/i32 during self => self.small@ref\n    public func index(self, key: ref/bool) -> ref/i64 during self => self.large@ref\n";
+        "    public func index(self, key: ref/i32) -> ref{self}/i32 => self.small@ref\n    public func index(self, key: ref/bool) -> ref{self}/i64 => self.large@ref\n";
 
     // PLAN G794 (SPEC 10.2, 3.4.3, 7.3, 14.6.2): the shared-reference row at a let, an argument and a result, a ref/Self receiver and a
     // borrowing `for` through a qualifying pair layer below a ref layer, in an owner instance and a ref instance of each.
     private const string LayeredRow = Layered +
-        "func share<s/T>(x: ref/(s/i32 during m0), m: s/T) -> i32\n    s is owner or ref\n    let r: ref/i32 = x\n    return r + g(x)\n" +
-        "func recv<s/T>(x: ref/(s/Node during m0), m: s/T) -> i32\n    s is value or valueborrow\n    return x.load()\n" +
-        "func total<s/T>(items: ref/(s/Array<i32> during m0), m: s/T) -> i32\n    s is value or valueborrow\n    var sum: i32 = 0\n" +
+        "func share<s/T>(x: ref/s{origin m0}/i32, m: s/T) -> i32\n    s is owner or ref\n    let r: ref/i32 = x\n    return r + g(x)\n" +
+        "func recv<s/T>(x: ref/s{origin m0}/Node, m: s/T) -> i32\n    s is value or valueborrow\n    return x.load()\n" +
+        "func total<s/T>(items: ref/s{origin m0}/Array<i32>, m: s/T) -> i32\n    s is value or valueborrow\n    var sum: i32 = 0\n" +
         "    for e in items\n        sum += e\n    return sum\n" +
-        "func back<s/T>(x: ref/(s/i32 during m0), m: s/T) -> ref/i32 during x\n    s is owner or ref\n    return x\n" +
+        "func back<s/T>(x: ref/s{origin m0}/i32, m: s/T) -> ref{x}/i32\n    s is owner or ref\n    return x\n" +
         "public func main()\n    let n: i32 = 20\n    let one: i32 = 1\n    let rn = n@ref\n" +
         "    let a = share(n@ref, one)\n    let b = share(rn@ref, one@ref)\n" +
         "    let node = Node.init(7)\n    let rnode = node@ref\n    let c = recv(node@ref, one)\n    let d = recv(rnode@ref, one@ref)\n" +
@@ -446,11 +446,11 @@ public class PairFollowTest
     }
 
     [Theory]
-    [InlineData("func f<s/T>(box: ref/Box<s/T>) -> ref/T during box\n    return box.item@follow@ref", DiagnosticCode.UnprovenConstraint_Kd)]
-    [InlineData("func f<s/T>(box: ref/Box<s/T>) -> ref/T during box\n    s is owner or obj\n    return box.item@follow@ref", DiagnosticCode.UnprovenConstraint_Kd)]
-    [InlineData("func f<s/T>(box: uniq/Box<s/T>) -> uniq/T during box\n    s is value or valueborrow\n    return box.item@follow@uniq", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData("func f<s/T>(box: ref/Box<s/T>) -> ref{box}/T\n    return box.item@follow@ref", DiagnosticCode.UnprovenConstraint_Kd)]
+    [InlineData("func f<s/T>(box: ref/Box<s/T>) -> ref{box}/T\n    s is owner or obj\n    return box.item@follow@ref", DiagnosticCode.UnprovenConstraint_Kd)]
+    [InlineData("func f<s/T>(box: uniq/Box<s/T>) -> uniq{box}/T\n    s is value or valueborrow\n    return box.item@follow@uniq", DiagnosticCode.SharedPathAccess_Kd)]
     [InlineData("func f<s/T>(box: Box<s/T>) -> T\n    s is value\n    return box.item@follow@move", DiagnosticCode.ExclusivePathTake_Kd)]
-    [InlineData("func f<s/T>(box: ref/Box<s/T>) -> ref/T during box\n    s is owner or uniq\n    return box.item@follow@uniq", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData("func f<s/T>(box: ref/Box<s/T>) -> ref{box}/T\n    s is owner or uniq\n    return box.item@follow@uniq", DiagnosticCode.SharedPathAccess_Kd)]
     public void Rejects(string function, DiagnosticCode code)
     {
         var c = MinimalEmissionTest.Analyze(Box + function);
@@ -459,12 +459,12 @@ public class PairFollowTest
     }
 
     [Theory]
-    [InlineData("func g<s/T>(box: ref/Box<s/T>) -> ref/(s/T) during box\n    s is value or valueborrow\n    return box.item@ref")]
-    [InlineData("func g<s/T>(box: ref/Box<s/T>) -> ref/T during box\n    s is value or valueborrow\n    return box.item@follow@ref")]
+    [InlineData("func g<s/T>(box: ref/Box<s/T>) -> ref{box}/(s/T)\n    s is value or valueborrow\n    return box.item@ref")]
+    [InlineData("func g<s/T>(box: ref/Box<s/T>) -> ref{box}/T\n    s is value or valueborrow\n    return box.item@follow@ref")]
     [InlineData("func g<s/T>(box: ref/Box<s/T>)\n    s is value or valueborrow\n    let r = box.item@ref")]
-    [InlineData("func g<s/T>(b: uniq/Box<s/T during a> during c) -> uniq/T during c\n    s is uniq\n    return b.item@follow@uniq")]
-    [InlineData("func g<s/T>(b: uniq/Box<s/T during a> during c) -> ref/T during c\n    s is ref or uniq\n    return b.item@follow@ref")]
-    [InlineData("struct Holder<s/T> {a}\n    s is uniq\n    public var value: s/T during a\n    public init(value: s/T during a) => self.value = value@move\n    public func get(self: uniq/Self) -> uniq/T\n        return self.value@follow@uniq")]
+    [InlineData("func g<s/T>(b: uniq{origin c}/Box<s{origin a}/T>) -> uniq{c}/T\n    s is uniq\n    return b.item@follow@uniq")]
+    [InlineData("func g<s/T>(b: uniq{origin c}/Box<s{origin a}/T>) -> ref{c}/T\n    s is ref or uniq\n    return b.item@follow@ref")]
+    [InlineData("struct Holder<s/T> {origin a}\n    s is uniq\n    public var value: s{a}/T\n    public init(value: s{a}/T) => self.value = value@move\n    public func get(self: uniq/Self) -> uniq/T\n        return self.value@follow@uniq")]
     public void SlotBorrowsAndFollowsVerify(string source)
     {
         var c = MinimalEmissionTest.Analyze(Box + source);
@@ -478,24 +478,24 @@ public class PairFollowTest
     [Theory]
     // A.10
     [InlineData(
-        "func bad<s/T>(b: uniq/Box<s/T during a> during c) -> uniq/T during a\n    s is uniq\n    return b.item@follow@uniq",
-        "func bad(b: uniq/Box<uniq/i32 during a> during c) -> uniq/i32 during a\n    return b.item@follow@uniq")]
+        "func bad<s/T>(b: uniq{origin c}/Box<s{origin a}/T>) -> uniq{a}/T\n    s is uniq\n    return b.item@follow@uniq",
+        "func bad(b: uniq{origin c}/Box<uniq{origin a}/i32>) -> uniq{a}/i32\n    return b.item@follow@uniq")]
     // A.10b: a shared follow, also bounded in the uniq case
     [InlineData(
-        "func bad<s/T>(b: uniq/Box<s/T during a> during c) -> ref/T during a\n    s is ref or uniq\n    return b.item@follow@ref",
-        "func bad<T>(b: uniq/Box<uniq/T during a> during c) -> ref/T during a\n    return b.item@follow@ref")]
+        "func bad<s/T>(b: uniq{origin c}/Box<s{origin a}/T>) -> ref{a}/T\n    s is ref or uniq\n    return b.item@follow@ref",
+        "func bad<T>(b: uniq{origin c}/Box<uniq{origin a}/T>) -> ref{a}/T\n    return b.item@follow@ref")]
     // g34/holder-detach2
     [InlineData(
-        "struct Holder<s/T> {a}\n    s is uniq\n    public var value: s/T during a\n    public init(value: s/T during a) => self.value = value@move\n    public func bad(self: uniq/Self) -> uniq/T during a\n        return self.value@follow@uniq",
-        "struct Holder<T> {a}\n    public var value: uniq/T during a\n    public init(value: uniq/T during a) => self.value = value@move\n    public func bad(self: uniq/Self) -> uniq/T during a\n        return self.value@follow@uniq")]
+        "struct Holder<s/T> {origin a}\n    s is uniq\n    public var value: s{a}/T\n    public init(value: s{a}/T) => self.value = value@move\n    public func bad(self: uniq/Self) -> uniq{a}/T\n        return self.value@follow@uniq",
+        "struct Holder<T> {origin a}\n    public var value: uniq{a}/T\n    public init(value: uniq{a}/T) => self.value = value@move\n    public func bad(self: uniq/Self) -> uniq{a}/T\n        return self.value@follow@uniq")]
     // An outer pair layer on the path
     [InlineData(
-        "func bad<s/T, t/U>(x: uniq/Box<s/Box<t/U during b> during a> during c, m: s/T, k: t/U) -> uniq/U during a\n    s is uniq\n    t is uniq\n    return x.item@follow.item@follow@uniq",
-        "func bad<U>(x: uniq/Box<uniq/Box<uniq/U during b> during a> during c) -> uniq/U during a\n    return x.item@follow.item@follow@uniq")]
+        "func bad<s/T, t/U>(x: uniq{origin c}/Box<s{origin a}/Box<t{origin b}/U>>, m: s/T, k: t/U) -> uniq{a}/U\n    s is uniq\n    t is uniq\n    return x.item@follow.item@follow@uniq",
+        "func bad<U>(x: uniq{origin c}/Box<uniq{origin a}/Box<uniq{origin b}/U>>) -> uniq{a}/U\n    return x.item@follow.item@follow@uniq")]
     // R3: a result premise over the slot never proves the borrows that reach it
     [InlineData(
-        "func bad<s/T>(b: uniq/Box<s/T> during c, p: ref/i32) -> (Option<ref/Box<s/T> during p>, uniq/T during p)\n    s is uniq\n    return (.None, b.item@follow@uniq)",
-        "func bad(b: uniq/Box<uniq/i32 during a> during c, p: ref/i32) -> (Option<ref/Box<uniq/i32 during a> during p>, uniq/i32 during p)\n    return (.None, b.item@follow@uniq)")]
+        "func bad<s/T>(b: uniq{origin c}/Box<s/T>, p: ref/i32) -> (Option<ref{p}/Box<s/T>>, uniq{p}/T)\n    s is uniq\n    return (.None, b.item@follow@uniq)",
+        "func bad(b: uniq{origin c}/Box<uniq{origin a}/i32>, p: ref/i32) -> (Option<ref{p}/Box<uniq{a}/i32>>, uniq{p}/i32)\n    return (.None, b.item@follow@uniq)")]
     public void DetachingFollowsAreRejectedLikeTheirConcreteTwins(string pair, string concrete)
     {
         foreach (var c in new[] { MinimalEmissionTest.Analyze(Box + pair), MinimalEmissionTest.Analyze(Box + concrete) })
@@ -532,13 +532,13 @@ public class PairFollowTest
         "struct Collection<E>\n    Self is UniqIndexable<isize>\n    associate Element is E\n    var items: Array<E>\n" +
         "    public computed indices: ResolvedRange\n        get() -> ResolvedRange => self.items.indices\n" +
         "    public init(items: Array<E>) => self.items = items@move\n" +
-        "    public func index(self, key: ref/isize) -> ref/E during self => self.items[key]@ref\n" +
-        "    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq/E during self => self.items[key]@uniq\n";
+        "    public func index(self, key: ref/isize) -> ref{self}/E => self.items[key]@ref\n" +
+        "    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq{self}/E => self.items[key]@uniq\n";
 
     [Theory]
     [InlineData("func n(c: ref/Collection<Node>) -> isize\n    return c.indices.length")]
     [InlineData("func n<T>(c: ref/Collection<T>) -> isize\n    return c.indices.length")]
-    [InlineData("func n<s/T>(c: ref/Collection<s/T>, i: isize) -> ref/T during c\n    s is value or valueborrow\n    return c[i]@follow@ref")]
+    [InlineData("func n<s/T>(c: ref/Collection<s/T>, i: isize) -> ref{c}/T\n    s is value or valueborrow\n    return c[i]@follow@ref")]
     [InlineData("func n<s/T>(c: ref/Collection<s/T>, i: isize) -> i32\n    s is value or valueborrow\n    T is Loaded\n    return c[i]@follow.load()")]
     [InlineData("func n<s/T>(c: ref/Collection<s/T>, i: isize) -> i32\n    s is value or valueborrow\n    T is Loaded\n    return c[i].load()")]
     public void CollectionAccessVerifies(string source)
@@ -568,14 +568,14 @@ public class PairFollowTest
     [Theory]
     [InlineData("func same<s/T>(item: s/T, left: s/i32, right: s/i32) -> bool\n    s is value or valueborrow\n    return left == right")]
     [InlineData("func equal<s/T>(a: s/T, b: s/T) -> bool\n    s is value or valueborrow\n    T is Equatable\n    return a == b")]
-    [InlineData("func peek<s/T>(c: ref/Collection<s/T>, i: isize) -> ref/T during c\n    s is value or valueborrow\n    return c[i]")]
+    [InlineData("func peek<s/T>(c: ref/Collection<s/T>, i: isize) -> ref{c}/T\n    s is value or valueborrow\n    return c[i]")]
     [InlineData("func twice(n: ref/i32) -> i32 => n * 2\nfunc show<s/T>(item: s/T, factor: s/i32) -> i32\n    s is value or valueborrow\n    return twice(factor)")]
     [InlineData("func sum<s/T>(items: s/Array<i32>, marker: s/T) -> i32\n    s is value or valueborrow\n    var total: i32 = 0\n    for x in items\n        total += x\n    return total")]
     [InlineData("contract Bump\n    func bump(self: uniq/Self)\nstruct Cell\n    Self is Bump\n    public var n: i32\n    public init(n: i32) => self.n = n\n    public func bump(self: uniq/Self) => self.n += 1\nfunc bumpAll<s/T>(c: uniq/Collection<s/T>)\n    s is owner or uniq\n    T is Bump\n    for i in c.indices\n        c[i].bump()")]
     [InlineData("contract Bump\n    func bump(self: uniq/Self)\nfunc bumpOne<s/T>(item: s/T)\n    s is uniq\n    T is Bump\n    item.bump()")]
     [InlineData("func sumAll<s/T>(c: ref/Collection<s/T>) -> i32\n    s is value or valueborrow\n    T is Loaded\n    var total: i32 = 0\n    for i in c.indices\n        match c[i].load()\n            let w => total += w\n    return total")]
     [InlineData("func bump<s/T>(items: s/Array<i32>, marker: s/T)\n    s is uniq\n    for x in items\n        x@follow += 1")]
-    [InlineData("func keep<s/T, t/U>(x: s/(t/i32 during b), m: s/T, n: t/U)\n    s is value or valueborrow\n    t is valueborrow\n    let r = x@follow@ref\n    let q = x@ref")]
+    [InlineData("func keep<s/T, t/U>(x: s/t{origin b}/i32, m: s/T, n: t/U)\n    s is value or valueborrow\n    t is valueborrow\n    let r = x@follow@ref\n    let q = x@ref")]
     [InlineData("func keep<s/T>(x: s/i32, m: s/T)\n    s is value or valueborrow\n    let r = x@ref")]
     [InlineData("func same<s/T>(c: ref/Collection<s/T>) -> bool\n    s is value or valueborrow\n    T is Equatable\n    return c[0] == c[1]")]
     [InlineData("func eq<s/T>(a: s/T, b: s/T) -> bool\n    s is value or valueborrow\n    T is Equatable\n    return a@follow == b@follow")]
@@ -584,7 +584,7 @@ public class PairFollowTest
     [InlineData("func sum<s/T>(items: s/Array<i32>, marker: s/T) -> i32\n    s is value or valueborrow\n    var total: i32 = 0\n    for x in items@follow\n        total += x\n    return total")]
     [InlineData("func g<s/T>(value: s/T, x: s/Collection<i32>) -> i32\n    s is owner or uniq\n    let y = x[0]\n    return y")]
     [InlineData("func g<s/T>(value: s/T, x: s/Collection<i32>)\n    s is uniq\n    x[0] = 5")]
-    [InlineData("func g<s/T>(value: s/T, x: uniq/(s/Collection<i32> during b))\n    s is uniq\n    x[0] = 5")]
+    [InlineData("func g<s/T>(value: s/T, x: uniq/s{origin b}/Collection<i32>)\n    s is uniq\n    x[0] = 5")]
     [InlineData("func g<s/T, U>(value: s/T, x: s/U)\n    s is owner or uniq\n    U is Indexable<isize>\n    U.(Indexable<isize>).Element is Copy\n    let y = x[0]")]
     public void PairPositionsVerify(string source)
     {
@@ -639,10 +639,10 @@ public class PairFollowTest
     private const string Mode = "enum Mode\n    A\n    B\n    public func code(self) -> i32 => 1\n";
 
     private const string Reader = "struct Reader\n    Self is Indexable<isize>\n    associate Element is i32\n    var value: i32\n" +
-        "    public init(value: i32) => self.value = value\n    public func index(self, key: ref/isize) -> ref/i32 during self => self.value@ref\n";
+        "    public init(value: i32) => self.value = value\n    public func index(self, key: ref/isize) -> ref{self}/i32 => self.value@ref\n";
 
     private const string Bag = "enum Bag\n    Self is Indexable<isize>\n    associate Element is i32\n    One(i32)\n" +
-        "    public func index(self, key: ref/isize) -> ref/i32 during self\n        return match self\n            .One(let v) => v\n";
+        "    public func index(self, key: ref/isize) -> ref{self}/i32\n        return match self\n            .One(let v) => v\n";
 
     // SPEC 13.5.5, 3.4.3: a member selected through a pair layer follows it as @follow does: with owner admitted, a Field inline
     // in the operand needs it exclusively writable (a let binding or an owned parameter is not), no case offers Take, and a uniq
@@ -675,15 +675,15 @@ public class PairFollowTest
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is uniq\n    p@move@follow = P.init(1)", null)]
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner or uniq\n    p.v = 5", DiagnosticCode.InvalidAssignment_Kd)]
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner or uniq\n    p.v += 1", DiagnosticCode.InvalidAssignment_Kd)]
-    [InlineData("func g<s/T>(value: s/T, x: Box<s/P during b>)\n    s is owner or uniq\n    x.item.v = 5", DiagnosticCode.InvalidAssignment_Kd)]
-    [InlineData("func g<s/T, t/U>(value: s/T, n: t/U, x: s/(t/P during b))\n    s is owner or uniq\n    t is owner or uniq\n    x.v = 5", DiagnosticCode.InvalidAssignment_Kd)]
-    [InlineData("func g<s/T, t/U>(value: s/T, n: t/U, x: s/(t/P during b))\n    s is owner or uniq\n    t is owner or uniq\n    let y = x.inner@move", DiagnosticCode.ExclusivePathTake_Kd)]
+    [InlineData("func g<s/T>(value: s/T, x: Box<s{origin b}/P>)\n    s is owner or uniq\n    x.item.v = 5", DiagnosticCode.InvalidAssignment_Kd)]
+    [InlineData("func g<s/T, t/U>(value: s/T, n: t/U, x: s/t{origin b}/P)\n    s is owner or uniq\n    t is owner or uniq\n    x.v = 5", DiagnosticCode.InvalidAssignment_Kd)]
+    [InlineData("func g<s/T, t/U>(value: s/T, n: t/U, x: s/t{origin b}/P)\n    s is owner or uniq\n    t is owner or uniq\n    let y = x.inner@move", DiagnosticCode.ExclusivePathTake_Kd)]
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner or uniq\n    p.inner.w = 5", DiagnosticCode.InvalidAssignment_Kd)]
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner\n    p.v = 5", DiagnosticCode.InvalidAssignment_Kd)]
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner or uniq\n    let q = p@move\n    q.v = 5", DiagnosticCode.InvalidAssignment_Kd)]
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner or uniq\n    p@follow.v = 5", DiagnosticCode.InvalidAssignment_Kd)]
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner or uniq\n    let q = p@move\n    q@follow.v = 5", DiagnosticCode.InvalidAssignment_Kd)]
-    [InlineData("func g<s/T>(value: s/T, x: s/Box<uniq/i32 during b>, y: uniq/i32 during b)\n    s is owner or uniq\n    x.item = y@move", DiagnosticCode.InvalidAssignment_Kd)]
+    [InlineData("func g<s/T>(value: s/T, x: s/Box<uniq{origin b}/i32>, y: uniq{b}/i32)\n    s is owner or uniq\n    x.item = y@move", DiagnosticCode.InvalidAssignment_Kd)]
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner or uniq\n    let y = p.inner@move", DiagnosticCode.ExclusivePathTake_Kd)]
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner\n    let y = p.inner@move", DiagnosticCode.ExclusivePathTake_Kd)]
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner or uniq\n    var q = p@move\n    let y = q.inner@move", DiagnosticCode.ExclusivePathTake_Kd)]
@@ -707,36 +707,36 @@ public class PairFollowTest
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is uniq\n    p.inner.bumpW()", null)]
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is uniq\n    p.items.append(3)", null)]
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is uniq\n    p.coll[0] = 5", null)]
-    [InlineData("func g<s/T>(value: s/T, x: s/(uniq/P during b))\n    s is owner or uniq\n    let r = x.v@uniq", null)]
+    [InlineData("func g<s/T>(value: s/T, x: s/uniq{origin b}/P)\n    s is owner or uniq\n    let r = x.v@uniq", null)]
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner or uniq\n    var q = p@move\n    q.v = 5", null)]
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner or uniq\n    var q = p@move\n    q.inner.w = 5", null)]
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner or uniq\n    var q = p@move\n    let r = q.v@uniq\n    r@follow = 3", null)]
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner or uniq\n    var q = p@move\n    q@follow.v = 5", null)]
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner\n    var q = p@move\n    q.v = 5", null)]
-    [InlineData("func g<s/T>(value: s/T, x: s/Box<uniq/i32 during b>)\n    s is owner or uniq\n    x.item@follow = 5", null)]
-    [InlineData("func g<s/T, t/U>(value: s/T, n: t/U, x: s/Box<t/i32 during b>)\n    s is owner or uniq\n    t is uniq\n    x.item@follow = 5", null)]
-    [InlineData("func g<s/T, t/U>(value: s/T, n: t/U, x: s/Box<t/P during b>)\n    s is owner or uniq\n    t is uniq\n    x.item.bump()", null)]
-    [InlineData("func g<s/T, t/U>(value: s/T, n: t/U, x: s/Box<t/Array<i32> during b>)\n    s is owner or uniq\n    t is uniq\n    for v in x.item\n        v@follow += 1", null)]
-    [InlineData("func g<s/T>(value: s/T, x: s/Box<uniq/(uniq/P during b) during c>)\n    s is owner or uniq\n    x.item.v = 5", null)]
-    [InlineData("func g<s/T>(value: s/T, x: s/Box<uniq/Collection<Node> during b>)\n    s is owner or uniq\n    x.item[0].weight = 5", null)]
+    [InlineData("func g<s/T>(value: s/T, x: s/Box<uniq{origin b}/i32>)\n    s is owner or uniq\n    x.item@follow = 5", null)]
+    [InlineData("func g<s/T, t/U>(value: s/T, n: t/U, x: s/Box<t{origin b}/i32>)\n    s is owner or uniq\n    t is uniq\n    x.item@follow = 5", null)]
+    [InlineData("func g<s/T, t/U>(value: s/T, n: t/U, x: s/Box<t{origin b}/P>)\n    s is owner or uniq\n    t is uniq\n    x.item.bump()", null)]
+    [InlineData("func g<s/T, t/U>(value: s/T, n: t/U, x: s/Box<t{origin b}/Array<i32>>)\n    s is owner or uniq\n    t is uniq\n    for v in x.item\n        v@follow += 1", null)]
+    [InlineData("func g<s/T>(value: s/T, x: s/Box<uniq{origin c}/uniq{origin b}/P>)\n    s is owner or uniq\n    x.item.v = 5", null)]
+    [InlineData("func g<s/T>(value: s/T, x: s/Box<uniq{origin b}/Collection<Node>>)\n    s is owner or uniq\n    x.item[0].weight = 5", null)]
     [InlineData("func g<s/T>(value: s/T, x: s/Collection<i32>)\n    s is owner or uniq\n    x[0] = 5", DiagnosticCode.InvalidAssignment_Kd)]
     [InlineData("func g<s/T>(value: s/T, x: s/Collection<i32>)\n    s is uniq\n    let y = x[0]", null)]
     [InlineData("func g<s/T>(value: s/T, x: s/Collection<i32>)\n    s is owner or uniq\n    let y = x[0]", null)]
-    [InlineData("func g<s/T>(value: s/T, x: uniq/(s/Collection<i32> during b))\n    s is uniq\n    x[0] = 5", null)]
-    [InlineData("func g<s/T>(value: s/T, x: ref/(s/Collection<i32> during b))\n    s is uniq\n    x[0] = 5", DiagnosticCode.SharedPathAccess_Kd)]
-    [InlineData("func g<s/T, t/U>(value: s/T, other: t/U, x: s/(t/Collection<i32> during b))\n    s is owner or uniq\n    t is uniq\n    let y = x[0]", null)]
-    [InlineData("func g<s/T, t/U>(value: s/T, other: t/U, x: s/(t/Collection<i32> during b))\n    s is uniq\n    t is ref or uniq\n    x[0] = 5", DiagnosticCode.SharedPathAccess_Kd)]
-    [InlineData("func g<s/T>(value: s/T, x: uniq/(s/(uniq/Collection<i32> during b) during c))\n    s is uniq\n    x[0] = 5", null)]
-    [InlineData("func g<s/T>(value: s/T, x: ref/(s/(uniq/Collection<i32> during b) during c))\n    s is uniq\n    x[0] = 5", DiagnosticCode.SharedPathAccess_Kd)]
-    [InlineData("func g<s/T>(value: s/T, x: s/(uniq/Collection<i32> during b))\n    s is uniq\n    x[0] = 5", null)] // R7-M207, Q13: was Unsupported_Kd
-    [InlineData("func g<s/T>(value: s/T, x: s/(ref/Collection<i32> during b))\n    s is uniq\n    x[0] = 5", DiagnosticCode.SharedPathAccess_Kd)]
-    [InlineData("func g<s/T>(value: s/T, x: s/(ref/Collection<i32> during b))\n    s is owner or uniq\n    let y = x[0]", null)]
-    [InlineData("func g<s/T>(value: s/T, x: s/(uniq/Collection<Q> during b))\n    s is uniq\n    x[0].bumpW()", null)]
-    [InlineData("func g<s/T>(value: s/T, x: s/(uniq/Collection<Q> during b))\n    s is ref or uniq\n    x[0].bumpW()", DiagnosticCode.SharedPathAccess_Kd)]
-    [InlineData("func g<s/T>(value: s/T, d: s/(uniq/Dictionary<isize, i32> during b))\n    s is uniq\n    d[1] = 5", null)]
-    [InlineData("func g<s/T>(value: s/T, d: s/(ref/Dictionary<isize, i32> during b))\n    s is uniq\n    d[1] = 5", DiagnosticCode.SharedPathAccess_Kd)]
-    [InlineData("func g<s/T>(value: s/T, v: s/(uniq/UniqSlice<i32> during b))\n    s is uniq\n    v[0] = 5", null)]
-    [InlineData("func g<s/T>(value: s/T, v: s/(ref/UniqSlice<i32> during b))\n    s is uniq\n    v[0] = 5", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData("func g<s/T>(value: s/T, x: uniq/s{origin b}/Collection<i32>)\n    s is uniq\n    x[0] = 5", null)]
+    [InlineData("func g<s/T>(value: s/T, x: ref/s{origin b}/Collection<i32>)\n    s is uniq\n    x[0] = 5", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData("func g<s/T, t/U>(value: s/T, other: t/U, x: s/t{origin b}/Collection<i32>)\n    s is owner or uniq\n    t is uniq\n    let y = x[0]", null)]
+    [InlineData("func g<s/T, t/U>(value: s/T, other: t/U, x: s/t{origin b}/Collection<i32>)\n    s is uniq\n    t is ref or uniq\n    x[0] = 5", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData("func g<s/T>(value: s/T, x: uniq/s{origin c}/uniq{origin b}/Collection<i32>)\n    s is uniq\n    x[0] = 5", null)]
+    [InlineData("func g<s/T>(value: s/T, x: ref/s{origin c}/uniq{origin b}/Collection<i32>)\n    s is uniq\n    x[0] = 5", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData("func g<s/T>(value: s/T, x: s/uniq{origin b}/Collection<i32>)\n    s is uniq\n    x[0] = 5", null)] // R7-M207, Q13: was Unsupported_Kd
+    [InlineData("func g<s/T>(value: s/T, x: s/ref{origin b}/Collection<i32>)\n    s is uniq\n    x[0] = 5", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData("func g<s/T>(value: s/T, x: s/ref{origin b}/Collection<i32>)\n    s is owner or uniq\n    let y = x[0]", null)]
+    [InlineData("func g<s/T>(value: s/T, x: s/uniq{origin b}/Collection<Q>)\n    s is uniq\n    x[0].bumpW()", null)]
+    [InlineData("func g<s/T>(value: s/T, x: s/uniq{origin b}/Collection<Q>)\n    s is ref or uniq\n    x[0].bumpW()", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData("func g<s/T>(value: s/T, d: s/uniq{origin b}/Dictionary<isize, i32>)\n    s is uniq\n    d[1] = 5", null)]
+    [InlineData("func g<s/T>(value: s/T, d: s/ref{origin b}/Dictionary<isize, i32>)\n    s is uniq\n    d[1] = 5", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData("func g<s/T>(value: s/T, v: s/uniq{origin b}/UniqSlice<i32>)\n    s is uniq\n    v[0] = 5", null)]
+    [InlineData("func g<s/T>(value: s/T, v: s/ref{origin b}/UniqSlice<i32>)\n    s is uniq\n    v[0] = 5", DiagnosticCode.SharedPathAccess_Kd)]
     [InlineData("func g<s/T>(value: s/T, d: s/Dictionary<isize, i32>)\n    s is owner or uniq\n    let y = d[1]", null)]
     [InlineData("func g<s/T>(value: s/T, d: s/Dictionary<isize, i32>)\n    s is owner or uniq\n    let y = d[true]", DiagnosticCode.TypeMismatch_Kd)]
     [InlineData("func g<s/T>(value: s/T, v: s/UniqSlice<i32>)\n    s is uniq\n    v[0] = 5", null)]
@@ -748,46 +748,46 @@ public class PairFollowTest
     [InlineData("func g(x: uniq/Collection<i32>)\n    x[0] = 5", null)]
     [InlineData("func g(x: ref/Collection<i32>)\n    let y = x[0]", null)]
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is uniq\n    let y = p[0]", DiagnosticCode.NotIndexable_Kd)]
-    [InlineData("func g<s/T>(value: s/T, p: uniq/(s/P during b))\n    s is uniq\n    p.level += 1", null)]
-    [InlineData("func g<s/T>(value: s/T, p: uniq/(s/P during b))\n    s is uniq\n    p.level = 1", null)]
-    [InlineData("func g<s/T>(value: s/T, p: uniq/(s/P during b))\n    s is uniq\n    p.bump()", null)]
-    [InlineData("func g<s/T>(value: s/T, p: uniq/(s/P during b))\n    s is owner or uniq\n    p.level += 1", null)]
-    [InlineData("func g<s/T>(value: s/T, p: uniq/(s/P during b))\n    s is ref or uniq\n    p.level += 1", DiagnosticCode.SharedPathAccess_Kd)] // R7-M171, Q13 (recode): was InvalidAssignment_Kd
-    [InlineData("func g<s/T>(value: s/T, p: uniq/(s/P during b))\n    s is ref or uniq\n    p.bump()", DiagnosticCode.SharedPathAccess_Kd)]
-    [InlineData("func g<s/T>(value: s/T, p: s/(uniq/P during b))\n    s is uniq\n    p.level += 1", null)]
-    [InlineData("func g<s/T>(value: s/T, p: s/(uniq/P during b))\n    s is uniq\n    p.bump()", null)]
-    [InlineData("func g<s/T>(value: s/T, p: s/(uniq/P during b))\n    s is ref or uniq\n    let n = p.level", null)]
-    [InlineData("func g<s/T>(value: s/T, p: s/(uniq/P during b))\n    s is ref or uniq\n    p.level += 1", DiagnosticCode.SharedPathAccess_Kd)] // R7-M151, Q13 (recode): was InvalidAssignment_Kd
-    [InlineData("func g<s/T>(value: s/T, t: uniq/(s/(i32, i32) during b))\n    s is uniq\n    t.0 += 1", null)]
+    [InlineData("func g<s/T>(value: s/T, p: uniq/s{origin b}/P)\n    s is uniq\n    p.level += 1", null)]
+    [InlineData("func g<s/T>(value: s/T, p: uniq/s{origin b}/P)\n    s is uniq\n    p.level = 1", null)]
+    [InlineData("func g<s/T>(value: s/T, p: uniq/s{origin b}/P)\n    s is uniq\n    p.bump()", null)]
+    [InlineData("func g<s/T>(value: s/T, p: uniq/s{origin b}/P)\n    s is owner or uniq\n    p.level += 1", null)]
+    [InlineData("func g<s/T>(value: s/T, p: uniq/s{origin b}/P)\n    s is ref or uniq\n    p.level += 1", DiagnosticCode.SharedPathAccess_Kd)] // R7-M171, Q13 (recode): was InvalidAssignment_Kd
+    [InlineData("func g<s/T>(value: s/T, p: uniq/s{origin b}/P)\n    s is ref or uniq\n    p.bump()", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData("func g<s/T>(value: s/T, p: s/uniq{origin b}/P)\n    s is uniq\n    p.level += 1", null)]
+    [InlineData("func g<s/T>(value: s/T, p: s/uniq{origin b}/P)\n    s is uniq\n    p.bump()", null)]
+    [InlineData("func g<s/T>(value: s/T, p: s/uniq{origin b}/P)\n    s is ref or uniq\n    let n = p.level", null)]
+    [InlineData("func g<s/T>(value: s/T, p: s/uniq{origin b}/P)\n    s is ref or uniq\n    p.level += 1", DiagnosticCode.SharedPathAccess_Kd)] // R7-M151, Q13 (recode): was InvalidAssignment_Kd
+    [InlineData("func g<s/T>(value: s/T, t: uniq/s{origin b}/(i32, i32))\n    s is uniq\n    t.0 += 1", null)]
     [InlineData("func g<s/T>(value: s/T, d: s/D)\n    s is uniq\n    let n = d.bonus", null)]
     [InlineData("func g<s/T>(value: s/T, d: s/D)\n    s is ref or uniq\n    let n = d.peekB()", null)]
-    [InlineData("func g<s/T>(value: s/T, d: s/(uniq/D during b))\n    s is uniq\n    let n = d.bonus", null)]
+    [InlineData("func g<s/T>(value: s/T, d: s/uniq{origin b}/D)\n    s is uniq\n    let n = d.bonus", null)]
     [InlineData("func g<s/T>(value: s/T, d: s/D)\n    s is uniq\n    d.bonus += 1", DiagnosticCode.Unsupported_Kd)]
     [InlineData("func g<s/T>(value: s/T, d: s/D)\n    s is uniq\n    d.bonus = 1", DiagnosticCode.Unsupported_Kd)]
     [InlineData("func g(d: uniq/D)\n    d.bonus += 1", DiagnosticCode.Unsupported_Kd)]
     [InlineData("func g<s/T>(value: s/T, d: s/D)\n    s is ref or uniq\n    d.bonus += 1", DiagnosticCode.SharedPathAccess_Kd)] // R7-M151, Q13 (recode): was InvalidAssignment_Kd
-    [InlineData("func g<s/T>(value: s/T, d: uniq/(s/D during b))\n    s is ref or uniq\n    d.bumpB()", DiagnosticCode.SharedPathAccess_Kd)] // R7-M171, Q13 (recode): was NoApplicableOverload_Kd
-    [InlineData("func g<s/T>(value: s/T, t: uniq/(s/(i32, i32) during b))\n    s is uniq\n    let r = t.0@ref\n    t.1 = 4\n    let k = r@follow", null)]
-    [InlineData("func g<s/T>(value: s/T, t: s/(uniq/(i32, i32) during b))\n    s is uniq\n    let r = t.0@ref\n    let k = r@follow", null)]
-    [InlineData("func g<s/T, u/U>(value: s/T, n: u/U, t: s/(u/(i32, i32) during b))\n    s is uniq\n    u is uniq\n    let r = t.0@ref\n    let k = r@follow", null)]
-    [InlineData("func g<s/T>(value: s/T, t: uniq/(s/(i32, i32) during b))\n    s is uniq\n    let r = t.0@uniq\n    r@follow = 3", null)]
-    [InlineData("func g(t: uniq/(uniq/(i32, i32) during b))\n    let r = t.0@ref\n    t.1 = 4\n    let k = r@follow", null)]
-    [InlineData("func g(t: uniq/(uniq/(i32, i32) during b))\n    let r = t.0@uniq\n    r@follow = 3", null)]
-    [InlineData("func g<s/T>(value: s/T, t: uniq/(s/(i32, i32) during b))\n    s is ref or uniq\n    let r = t.0@uniq", DiagnosticCode.SharedPathAccess_Kd)]
-    [InlineData("func g(t: ref/(uniq/(i32, i32) during b))\n    let r = t.0@uniq", DiagnosticCode.SharedPathAccess_Kd)]
-    [InlineData("func g<s/T, u/U>(value: s/T, n: u/U, t: s/(u/(i32, i32) during b))\n    s is owner\n    u is owner\n    let r = t.0@uniq", DiagnosticCode.InvalidAssignment_Kd)]
-    [InlineData(Bump + "func f<U>(g: uniq/(uniq/U during b)) -> ()\n    U is Bump\n    g.bump()", null)]
-    [InlineData(Bump + "func f<U>(g: uniq/(ref/U during b)) -> ()\n    U is Bump\n    g.bump()", DiagnosticCode.SharedPathAccess_Kd)]
-    [InlineData(Bump + "func f<s/T, U>(g: uniq/(s/U during b), m: s/T) -> ()\n    s is uniq\n    U is Bump\n    g.bump()", null)]
-    [InlineData(Bump + "func f<s/T, U>(g: uniq/(s/U during b), m: s/T) -> ()\n    s is ref or uniq\n    U is Bump\n    g.bump()", DiagnosticCode.SharedPathAccess_Kd)]
-    [InlineData(Bump + "func f<U>(values: uniq/Array<uniq/(uniq/U during a) during b>) -> ()\n    U is Bump\n    values[0].bump()", null)]
-    [InlineData(Bump + "func f<U>(values: uniq/Array<uniq/(ref/U during a) during b>) -> ()\n    U is Bump\n    values[0].bump()", DiagnosticCode.SharedPathAccess_Kd)]
-    [InlineData(Bump + "func f<s/T, U>(g: s/(uniq/U during b), m: s/T) -> ()\n    s is uniq\n    U is Bump\n    g.bump()", null)]
-    [InlineData(Bump + "func f<s/T, U>(g: s/(uniq/U during b), m: s/T) -> ()\n    s is owner or uniq\n    U is Bump\n    g.bump()", null)]
-    [InlineData(Bump + "func f<s/T, U>(g: s/(uniq/U during b), m: s/T) -> ()\n    s is ref or uniq\n    U is Bump\n    g.bump()", DiagnosticCode.SharedPathAccess_Kd)]
-    [InlineData(Bump + "func f<s/T, t/V, U>(g: s/(t/U during b), m: s/T, n: t/V) -> ()\n    s is owner\n    t is owner\n    U is Bump\n    g.bump()", DiagnosticCode.InvalidAssignment_Kd)]
-    [InlineData("func f<s/T, U>(g: s/(uniq/U during b), m: s/T) -> i32\n    s is ref or uniq\n    U is Loaded\n    return g.load()", null)]
-    [InlineData(Mode + "func f<s/T>(g: s/(uniq/Mode during b), m: s/T) -> i32\n    s is uniq\n    return g.code()", null)]
+    [InlineData("func g<s/T>(value: s/T, d: uniq/s{origin b}/D)\n    s is ref or uniq\n    d.bumpB()", DiagnosticCode.SharedPathAccess_Kd)] // R7-M171, Q13 (recode): was NoApplicableOverload_Kd
+    [InlineData("func g<s/T>(value: s/T, t: uniq/s{origin b}/(i32, i32))\n    s is uniq\n    let r = t.0@ref\n    t.1 = 4\n    let k = r@follow", null)]
+    [InlineData("func g<s/T>(value: s/T, t: s/uniq{origin b}/(i32, i32))\n    s is uniq\n    let r = t.0@ref\n    let k = r@follow", null)]
+    [InlineData("func g<s/T, u/U>(value: s/T, n: u/U, t: s/u{origin b}/(i32, i32))\n    s is uniq\n    u is uniq\n    let r = t.0@ref\n    let k = r@follow", null)]
+    [InlineData("func g<s/T>(value: s/T, t: uniq/s{origin b}/(i32, i32))\n    s is uniq\n    let r = t.0@uniq\n    r@follow = 3", null)]
+    [InlineData("func g(t: uniq/uniq{origin b}/(i32, i32))\n    let r = t.0@ref\n    t.1 = 4\n    let k = r@follow", null)]
+    [InlineData("func g(t: uniq/uniq{origin b}/(i32, i32))\n    let r = t.0@uniq\n    r@follow = 3", null)]
+    [InlineData("func g<s/T>(value: s/T, t: uniq/s{origin b}/(i32, i32))\n    s is ref or uniq\n    let r = t.0@uniq", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData("func g(t: ref/uniq{origin b}/(i32, i32))\n    let r = t.0@uniq", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData("func g<s/T, u/U>(value: s/T, n: u/U, t: s/u{origin b}/(i32, i32))\n    s is owner\n    u is owner\n    let r = t.0@uniq", DiagnosticCode.InvalidAssignment_Kd)]
+    [InlineData(Bump + "func f<U>(g: uniq/uniq{origin b}/U) -> ()\n    U is Bump\n    g.bump()", null)]
+    [InlineData(Bump + "func f<U>(g: uniq/ref{origin b}/U) -> ()\n    U is Bump\n    g.bump()", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData(Bump + "func f<s/T, U>(g: uniq/s{origin b}/U, m: s/T) -> ()\n    s is uniq\n    U is Bump\n    g.bump()", null)]
+    [InlineData(Bump + "func f<s/T, U>(g: uniq/s{origin b}/U, m: s/T) -> ()\n    s is ref or uniq\n    U is Bump\n    g.bump()", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData(Bump + "func f<U>(values: uniq/Array<uniq{origin b}/uniq{origin a}/U>) -> ()\n    U is Bump\n    values[0].bump()", null)]
+    [InlineData(Bump + "func f<U>(values: uniq/Array<uniq{origin b}/ref{origin a}/U>) -> ()\n    U is Bump\n    values[0].bump()", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData(Bump + "func f<s/T, U>(g: s/uniq{origin b}/U, m: s/T) -> ()\n    s is uniq\n    U is Bump\n    g.bump()", null)]
+    [InlineData(Bump + "func f<s/T, U>(g: s/uniq{origin b}/U, m: s/T) -> ()\n    s is owner or uniq\n    U is Bump\n    g.bump()", null)]
+    [InlineData(Bump + "func f<s/T, U>(g: s/uniq{origin b}/U, m: s/T) -> ()\n    s is ref or uniq\n    U is Bump\n    g.bump()", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData(Bump + "func f<s/T, t/V, U>(g: s/t{origin b}/U, m: s/T, n: t/V) -> ()\n    s is owner\n    t is owner\n    U is Bump\n    g.bump()", DiagnosticCode.InvalidAssignment_Kd)]
+    [InlineData("func f<s/T, U>(g: s/uniq{origin b}/U, m: s/T) -> i32\n    s is ref or uniq\n    U is Loaded\n    return g.load()", null)]
+    [InlineData(Mode + "func f<s/T>(g: s/uniq{origin b}/Mode, m: s/T) -> i32\n    s is uniq\n    return g.code()", null)]
     public void SelectionsFollowPairLayers(string function, DiagnosticCode? code)
     {
         var c = MinimalEmissionTest.Analyze(Selected + function);
@@ -843,9 +843,9 @@ public class PairFollowTest
     [InlineData("y: s/Node", "s is objref or objuniq", "    let g = func [y] () -> i32 => y.n\n    let v = g()\n", "")]
     [InlineData("y: s/Node", "s is objref or objuniq", "    let g = func [y] () -> i32\n        y.n = 1\n        return 0\n    let v = g()\n", nameof(DiagnosticCode.InvalidAssignment_Kd) + "," + nameof(DiagnosticCode.SharedPathAccess_Kd))]
     [InlineData("y: s/Node", "s is obj or rc", "    let g = func [y] () -> i32 => y.n\n    let v = g()\n", nameof(DiagnosticCode.TransferRequired_Kd))]
-    [InlineData("r: uniq/(s/Node during k) during b", "s is objref or objuniq", "    let v = r.get()\n", "")]
-    [InlineData("r: uniq/(s/Node during k) during b", "s is objref or objuniq", "    let v = r.peek()\n", nameof(DiagnosticCode.Unsupported_Kd))]
-    [InlineData("r: uniq/(s/Node during k) during b", "s is objref or objuniq", "    let v = r.claim()\n", nameof(DiagnosticCode.SharedPathAccess_Kd))] // R7-M209, Q13 (recode): was NoApplicableOverload_Kd
+    [InlineData("r: uniq{origin b}/s{origin k}/Node", "s is objref or objuniq", "    let v = r.get()\n", "")]
+    [InlineData("r: uniq{origin b}/s{origin k}/Node", "s is objref or objuniq", "    let v = r.peek()\n", nameof(DiagnosticCode.Unsupported_Kd))]
+    [InlineData("r: uniq{origin b}/s{origin k}/Node", "s is objref or objuniq", "    let v = r.claim()\n", nameof(DiagnosticCode.SharedPathAccess_Kd))] // R7-M209, Q13 (recode): was NoApplicableOverload_Kd
     [InlineData("y: s/Node", "s is objref or objuniq", "    let v = y.claim()\n", nameof(DiagnosticCode.SharedPathAccess_Kd))] // R7-M209, Q13 (recode): was NoApplicableOverload_Kd
     public void AnObjectPairLayerHasItsViewTargetsMembers(string parameter, string premise, string body, string code)
     {
@@ -959,7 +959,7 @@ public class PairFollowTest
     [InlineData("func h(v: i32) -> i32 => v\nfunc f<s/T>(x: s/i32, m: s/T) -> i32\n    s is owner or ref\n    var v: i32 = 0\n    v = x\n    return v")]
     [InlineData("func h(v: i32) -> i32 => v\nfunc f<s/T>(c: s/bool, m: s/T) -> i32\n    s is owner or ref\n    if c\n        return 1\n    return 0")]
     [InlineData("func h(v: i32) -> i32 => v\nfunc f<s/T>(a: s/T) -> T\n    s is owner or ref\n    T is PrimitiveInteger\n    let v: T = a\n    return v")]
-    [InlineData("func h(v: i32) -> i32 => v\nfunc f<s/T>(x: ref/(s/i32 during a), m: s/T) -> i32\n    s is owner or ref\n    let v: i32 = x\n    return v + x")]
+    [InlineData("func h(v: i32) -> i32 => v\nfunc f<s/T>(x: ref/s{origin a}/i32, m: s/T) -> i32\n    s is owner or ref\n    let v: i32 = x\n    return v + x")]
     [InlineData("func h(v: i32) -> i32 => v\nfunc f<s/T>(x: s/i32, m: s/T) -> i64\n    s is owner or ref\n    return x@i64")]
     [InlineData("func h(v: i32) -> i32 => v\nfunc f<s/T>(a: s/T) -> i64\n    s is owner or ref\n    T is PrimitiveInteger\n    return a@i64")]
     [InlineData("func h(v: i32) -> i32 => v\nfunc f<s/T>(x: s/i32, m: s/T) -> i32\n    s is owner or ref\n    let w = x@Wrapping<i32>\n    return w@i32 + x@i32")]
@@ -1023,7 +1023,7 @@ public class PairFollowTest
     // PLAN G794 (SPEC 10.2, 3.4.3, 13.5.5, 15.6.1): the shared-reference row, a ref/Self receiver, a borrowing `for` and a member Borrow
     // through a qualifying pair layer below ref or uniq layers, and an index key through one (SPEC 4.7.1: a Dictionary's and a user
     // Type's ref/Key), as a Non-Copy key through two concrete layers is. Below a met layer the slot of an owner- or uniq-admitting pair is
-    // implied by well-formedness, so `during x` holds in every case and `during m0` only where ref alone is admitted. PLAN G1122 (labels
+    // implied by well-formedness, so `{x}` holds in every case and `{m0}` only where ref alone is admitted. PLAN G1122 (labels
     // from SPEC 13.5.5, 10.2, 15.6.3): a receiver through several layers depends on the Place itself where every layer admits only owner,
     // and on the path it is reached through (a shared `x` or a ref case), as its concrete `ref/Box<uniq/(uniq/Meter)>` twin does. A
     // `for` below such a pair, Shared or Exclusive, calls its entry on the Subject as the written call does, over an Array and over a
@@ -1033,47 +1033,47 @@ public class PairFollowTest
     // adds none. Its object half (SPEC 7.3.3, 13.5.5): an object receiver below a pair top layer over an owning handle, or below a uniq
     // layer over an object pair layer, takes the object-kind row at that terminal.
     [Theory]
-    [InlineData("func f<s/T>(x: ref/(s/i32 during m0), m: s/T) -> i32\n    s is owner or ref\n    let r: ref/i32 = x\n    return 0")]
-    [InlineData("func f<s/T>(x: ref/(s/i32 during m0), m: s/T) -> i32\n    s is owner or uniq\n    let r: ref/i32 = x\n    return 0")]
-    [InlineData("func f<s/T>(x: ref/(s/i32 during m0), m: s/T) -> i32\n    s is owner or ref\n    return g(x)")]
-    [InlineData("func f<s/T>(x: ref/(s/i32 during m0), m: s/T) -> ref/i32 during x\n    s is owner or ref\n    return x")]
-    [InlineData("func f<s/T>(x: ref/(s/i32 during m0), m: s/T) -> ref/i32 during m0\n    s is ref\n    return x")]
-    [InlineData("func f<s/T>(x: uniq/(s/i32 during m0), m: s/T) -> i32\n    s is owner or ref\n    let r: ref/i32 = x\n    return 0")]
-    [InlineData("func f<s/T, t/U>(x: ref/(s/(t/i32 during m1) during m0), m: s/T, n: t/U) -> i32\n    s is owner or ref\n    t is ref or uniq\n    let r: ref/i32 = x\n    return 0")]
-    [InlineData("func f<s/T>(x: ref/(ref/(s/i32 during m0) during m1), m: s/T) -> i32\n    s is owner or ref\n    let r: ref/i32 = x\n    return 0")]
-    [InlineData("func f<s/T>(x: ref/(s/Node during m0), m: s/T) -> i32\n    s is value or valueborrow\n    return x.load()")]
-    [InlineData("func f<s/T, t/U>(x: s/(ref/(t/Node during m2) during m1), m: s/T, n: t/U) -> i32\n    s is owner or ref\n    t is owner or ref\n    return x.load()")]
-    [InlineData("func f<s/T>(items: ref/(s/Array<i32> during m0), m: s/T) -> i32\n    s is value or valueborrow\n    var total: i32 = 0\n    for x in items\n        total += x\n    return total")]
-    [InlineData("func f<s/T>(items: uniq/(s/Array<i32> during m0), m: s/T) -> i32\n    s is owner or ref\n    var total: i32 = 0\n    for e in items\n        total += e\n    return total")]
-    [InlineData("func f<s/T>(x: uniq/(s/Node during m0), m: s/T) -> ref/i32 during x\n    s is owner or uniq\n    return x.weight@ref")]
-    [InlineData("func f<s/T>(x: uniq/(s/i32 during m0), m: s/T) -> i32\n    s is owner or uniq\n    let r: ref/i32 = x\n    let v = r + 0\n    x@follow@follow = 2\n    return v")]
-    [InlineData("func f<s/T>(d: ref/Dictionary<i32, i32>, k: ref/(s/i32 during m0), m: s/T) -> i32\n    s is owner or ref\n    let v = d[k]\n    return v")]
-    [InlineData("func f<s/T>(d: ref/Dictionary<i32, i32>, k: ref/(s/i32 during m0), m: s/T) -> i32\n    s is ref\n    let v = d[k]\n    return v")]
-    [InlineData("func f<s/T>(d: ref/Dictionary<i32, i32>, k: uniq/(s/i32 during m0), m: s/T) -> i32\n    s is owner or ref\n    let v = d[k]\n    return v")]
-    [InlineData("func f<s/T>(d: uniq/Dictionary<i32, i32>, k: ref/(s/i32 during m0), m: s/T) -> i32\n    s is owner or ref\n    d[k] = 5\n    return 0")]
-    [InlineData(TwoKeys + "func f<s/T>(m: ref/M, k: ref/(s/i32 during m0), n: s/T) -> i32\n    s is owner or ref\n    return m[k] + 0")]
-    [InlineData("func f(d: ref/Dictionary<string, i32>, k: ref/(ref/string during m0)) -> i32\n    return d[k] + 0")]
-    [InlineData(Meter + "func f<s/T, t/U>(p: s/(t/Meter during b), m: s/T, k: t/U) -> i32\n    s is owner\n    t is owner\n    return p.show()")]
-    [InlineData(Meter + "func f<s/T, t/U>(p: s/(t/Meter during b), m: s/T, k: t/U) -> i32\n    s is owner\n    t is owner\n    var h = p@move\n    h.add(1)\n    return h.n")]
-    [InlineData(Meter + "func f<s/T, t/U>(p: s/(t/Meter during b), m: s/T, k: t/U) -> i32\n    s is owner\n    t is owner\n    let r = p.view()\n    return r.n")]
-    [InlineData(Box + Meter + "func f<t/U>(x: ref/Box<uniq/(t/Meter during b) during c>, k: t/U) -> i32\n    t is uniq\n    return x.item.level")]
-    [InlineData(Box + Meter + "func f<t/U>(x: uniq/Box<uniq/(t/Meter during b) during c>, k: t/U) -> i32\n    t is ref or uniq\n    return x.item.show()")]
-    [InlineData(Box + Meter + "func f<s/T, t/U>(x: s/Box<uniq/(t/Meter during b) during c>, m: s/T, k: t/U) -> i32\n    s is ref or uniq\n    t is uniq\n    return x.item.level")]
-    [InlineData(Box + Meter + "func f(x: ref/Box<uniq/(uniq/Meter during b) during c>) -> i32\n    return x.item.level")]
-    [InlineData("struct Numbers {source}\n    Self is Iterator\n    associate Iterator.Item is i32\n    let value: ref/i32 during source\n    public init(value: ref/i32 during source) => self.value = value\n    public func next(self: uniq/Self) -> Option<i32> => .None\nstruct Cell\n    Self is Iterable\n    associate Iterable.IteratorType(source) is Numbers during source\n    var value: i32 = 7\n    public init() => ()\n    public func iterate(self: ref/Self during source) -> Numbers during source => Numbers.init(self.value@ref)\nfunc f<s/T>(m: s/T, uu: ref/(s/Cell during c)) -> i32\n    s is owner or ref\n    var n = 0\n    for x in uu\n        n += x\n    return n")]
-    [InlineData("func f<s/T>(items: uniq/(s/Array<i32> during m0), m: s/T) -> i32\n    s is owner or uniq\n    for e in items\n        e@follow = 0\n    return 0")]
-    [InlineData(StorageBoundaryTest.OnceCell + "func f<s/T>(m: s/T, uu: uniq/(s/Cell during c)) -> i32\n    s is uniq\n    for v in uu => v@follow += 1\n    return 0")]
-    [InlineData("contract Bump\n    func bump(self: uniq/Self)\nstruct Cnt\n    Self is Bump\n    var n: i32 = 0\n    public init() => ()\n    public func bump(self: uniq/Self) => self.n += 1\nfunc f<s/T, U>(g: s/(uniq/U during b), m: s/T) -> ()\n    s is uniq\n    U is Bump\n    g.bump()\npublic func main()\n    var c = Cnt.init()\n    var r = c@uniq\n    var k: i32 = 0\n    f(r@uniq, k@uniq)")]
-    [InlineData("enum Mode\n    A\n    B\n    public func code(self) -> i32 => 1\nfunc f<s/T>(g: s/(uniq/Mode during b), m: s/T) -> i32\n    s is uniq\n    return g.code()\npublic func main()\n    var mode = Mode.A\n    var r = mode@uniq\n    var k: i32 = 0\n    require f(r@uniq, k@uniq) == 1 else => $abort(\"code\")")]
-    [InlineData(Mode + "func look(v: ref/Mode) -> i32 => 1\nfunc f<s/T>(g: s/(uniq/Mode during b), m: s/T) -> i32\n    s is uniq\n    return look(g)")]
-    [InlineData(Mode + "func look(v: ref/Mode) -> i32 => 1\nfunc f(g: uniq/(uniq/Mode during b) during a) -> i32\n    return look(g)")]
-    [InlineData("func f<s/T, t/V>(m: s/T, n: t/V, x: s/(t/Dictionary<i32, i32> during c) during b) -> ref/i32 during c\n    s is ref\n    t is ref\n    return x.index(1)")]
-    [InlineData("func f(x: ref/(ref/Dictionary<i32, i32> during c) during b) -> ref/i32 during c\n    return x.index(1)")]
-    [InlineData("func f<s/T>(m: s/T, x: s/(uniq/Dictionary<i32, i32> during c)) -> ref/i32 during c\n    s is owner\n    return x.index(1)")]
-    [InlineData("func f(x: uniq/Dictionary<i32, i32> during c) -> ref/i32 during c\n    return x.index(1)")]
+    [InlineData("func f<s/T>(x: ref/s{origin m0}/i32, m: s/T) -> i32\n    s is owner or ref\n    let r: ref/i32 = x\n    return 0")]
+    [InlineData("func f<s/T>(x: ref/s{origin m0}/i32, m: s/T) -> i32\n    s is owner or uniq\n    let r: ref/i32 = x\n    return 0")]
+    [InlineData("func f<s/T>(x: ref/s{origin m0}/i32, m: s/T) -> i32\n    s is owner or ref\n    return g(x)")]
+    [InlineData("func f<s/T>(x: ref/s{origin m0}/i32, m: s/T) -> ref{x}/i32\n    s is owner or ref\n    return x")]
+    [InlineData("func f<s/T>(x: ref/s{origin m0}/i32, m: s/T) -> ref{m0}/i32\n    s is ref\n    return x")]
+    [InlineData("func f<s/T>(x: uniq/s{origin m0}/i32, m: s/T) -> i32\n    s is owner or ref\n    let r: ref/i32 = x\n    return 0")]
+    [InlineData("func f<s/T, t/U>(x: ref/s{origin m0}/t{origin m1}/i32, m: s/T, n: t/U) -> i32\n    s is owner or ref\n    t is ref or uniq\n    let r: ref/i32 = x\n    return 0")]
+    [InlineData("func f<s/T>(x: ref/ref{origin m1}/s{origin m0}/i32, m: s/T) -> i32\n    s is owner or ref\n    let r: ref/i32 = x\n    return 0")]
+    [InlineData("func f<s/T>(x: ref/s{origin m0}/Node, m: s/T) -> i32\n    s is value or valueborrow\n    return x.load()")]
+    [InlineData("func f<s/T, t/U>(x: s/ref{origin m1}/t{origin m2}/Node, m: s/T, n: t/U) -> i32\n    s is owner or ref\n    t is owner or ref\n    return x.load()")]
+    [InlineData("func f<s/T>(items: ref/s{origin m0}/Array<i32>, m: s/T) -> i32\n    s is value or valueborrow\n    var total: i32 = 0\n    for x in items\n        total += x\n    return total")]
+    [InlineData("func f<s/T>(items: uniq/s{origin m0}/Array<i32>, m: s/T) -> i32\n    s is owner or ref\n    var total: i32 = 0\n    for e in items\n        total += e\n    return total")]
+    [InlineData("func f<s/T>(x: uniq/s{origin m0}/Node, m: s/T) -> ref{x}/i32\n    s is owner or uniq\n    return x.weight@ref")]
+    [InlineData("func f<s/T>(x: uniq/s{origin m0}/i32, m: s/T) -> i32\n    s is owner or uniq\n    let r: ref/i32 = x\n    let v = r + 0\n    x@follow@follow = 2\n    return v")]
+    [InlineData("func f<s/T>(d: ref/Dictionary<i32, i32>, k: ref/s{origin m0}/i32, m: s/T) -> i32\n    s is owner or ref\n    let v = d[k]\n    return v")]
+    [InlineData("func f<s/T>(d: ref/Dictionary<i32, i32>, k: ref/s{origin m0}/i32, m: s/T) -> i32\n    s is ref\n    let v = d[k]\n    return v")]
+    [InlineData("func f<s/T>(d: ref/Dictionary<i32, i32>, k: uniq/s{origin m0}/i32, m: s/T) -> i32\n    s is owner or ref\n    let v = d[k]\n    return v")]
+    [InlineData("func f<s/T>(d: uniq/Dictionary<i32, i32>, k: ref/s{origin m0}/i32, m: s/T) -> i32\n    s is owner or ref\n    d[k] = 5\n    return 0")]
+    [InlineData(TwoKeys + "func f<s/T>(m: ref/M, k: ref/s{origin m0}/i32, n: s/T) -> i32\n    s is owner or ref\n    return m[k] + 0")]
+    [InlineData("func f(d: ref/Dictionary<string, i32>, k: ref/ref{origin m0}/string) -> i32\n    return d[k] + 0")]
+    [InlineData(Meter + "func f<s/T, t/U>(p: s/t{origin b}/Meter, m: s/T, k: t/U) -> i32\n    s is owner\n    t is owner\n    return p.show()")]
+    [InlineData(Meter + "func f<s/T, t/U>(p: s/t{origin b}/Meter, m: s/T, k: t/U) -> i32\n    s is owner\n    t is owner\n    var h = p@move\n    h.add(1)\n    return h.n")]
+    [InlineData(Meter + "func f<s/T, t/U>(p: s/t{origin b}/Meter, m: s/T, k: t/U) -> i32\n    s is owner\n    t is owner\n    let r = p.view()\n    return r.n")]
+    [InlineData(Box + Meter + "func f<t/U>(x: ref/Box<uniq{origin c}/t{origin b}/Meter>, k: t/U) -> i32\n    t is uniq\n    return x.item.level")]
+    [InlineData(Box + Meter + "func f<t/U>(x: uniq/Box<uniq{origin c}/t{origin b}/Meter>, k: t/U) -> i32\n    t is ref or uniq\n    return x.item.show()")]
+    [InlineData(Box + Meter + "func f<s/T, t/U>(x: s/Box<uniq{origin c}/t{origin b}/Meter>, m: s/T, k: t/U) -> i32\n    s is ref or uniq\n    t is uniq\n    return x.item.level")]
+    [InlineData(Box + Meter + "func f(x: ref/Box<uniq{origin c}/uniq{origin b}/Meter>) -> i32\n    return x.item.level")]
+    [InlineData("struct Numbers {origin source}\n    Self is Iterator\n    associate Iterator.Item is i32\n    let value: ref{source}/i32\n    public init(value: ref{source}/i32) => self.value = value\n    public func next(self: uniq/Self) -> Option<i32> => .None\nstruct Cell\n    Self is Iterable\n    associate Iterable.IteratorType{origin source} is Numbers{source}\n    var value: i32 = 7\n    public init() => ()\n    public func iterate(self: ref{origin source}/Self) -> Numbers{source} => Numbers.init(self.value@ref)\nfunc f<s/T>(m: s/T, uu: ref/s{origin c}/Cell) -> i32\n    s is owner or ref\n    var n = 0\n    for x in uu\n        n += x\n    return n")]
+    [InlineData("func f<s/T>(items: uniq/s{origin m0}/Array<i32>, m: s/T) -> i32\n    s is owner or uniq\n    for e in items\n        e@follow = 0\n    return 0")]
+    [InlineData(StorageBoundaryTest.OnceCell + "func f<s/T>(m: s/T, uu: uniq/s{origin c}/Cell) -> i32\n    s is uniq\n    for v in uu => v@follow += 1\n    return 0")]
+    [InlineData("contract Bump\n    func bump(self: uniq/Self)\nstruct Cnt\n    Self is Bump\n    var n: i32 = 0\n    public init() => ()\n    public func bump(self: uniq/Self) => self.n += 1\nfunc f<s/T, U>(g: s/uniq{origin b}/U, m: s/T) -> ()\n    s is uniq\n    U is Bump\n    g.bump()\npublic func main()\n    var c = Cnt.init()\n    var r = c@uniq\n    var k: i32 = 0\n    f(r@uniq, k@uniq)")]
+    [InlineData("enum Mode\n    A\n    B\n    public func code(self) -> i32 => 1\nfunc f<s/T>(g: s/uniq{origin b}/Mode, m: s/T) -> i32\n    s is uniq\n    return g.code()\npublic func main()\n    var mode = Mode.A\n    var r = mode@uniq\n    var k: i32 = 0\n    require f(r@uniq, k@uniq) == 1 else => $abort(\"code\")")]
+    [InlineData(Mode + "func look(v: ref/Mode) -> i32 => 1\nfunc f<s/T>(g: s/uniq{origin b}/Mode, m: s/T) -> i32\n    s is uniq\n    return look(g)")]
+    [InlineData(Mode + "func look(v: ref/Mode) -> i32 => 1\nfunc f(g: uniq{origin a}/uniq{origin b}/Mode) -> i32\n    return look(g)")]
+    [InlineData("func f<s/T, t/V>(m: s/T, n: t/V, x: s{origin b}/t{origin c}/Dictionary<i32, i32>) -> ref{c}/i32\n    s is ref\n    t is ref\n    return x.index(1)")]
+    [InlineData("func f(x: ref{origin b}/ref{origin c}/Dictionary<i32, i32>) -> ref{c}/i32\n    return x.index(1)")]
+    [InlineData("func f<s/T>(m: s/T, x: s/uniq{origin c}/Dictionary<i32, i32>) -> ref{c}/i32\n    s is owner\n    return x.index(1)")]
+    [InlineData("func f(x: uniq{origin c}/Dictionary<i32, i32>) -> ref{c}/i32\n    return x.index(1)")]
     [InlineData(Dial + "func f<s/T>(p: s/(obj/Dial), m: s/T)\n    s is uniq\n    p.poke()")]
     [InlineData(Dial + "func f<s/T>(p: s/(obj/Dial), m: s/T) -> i32\n    s is ref or uniq\n    return p.view()@follow")]
-    [InlineData("func f<t/T>(r: uniq/(t/Node during k) during b, m: t/T) -> i32\n    t is objref or objuniq\n    return r.load()")]
+    [InlineData("func f<t/T>(r: uniq{origin b}/t{origin k}/Node, m: t/T) -> i32\n    t is objref or objuniq\n    return r.load()")]
     public void LayeredPairReadsVerify(string source)
     {
         var c = MinimalEmissionTest.Analyze(Layered + source);
@@ -1085,21 +1085,21 @@ public class PairFollowTest
     // live). PLAN G1137: a result read through two uniq layers below a pair top layer depends on the outer layer too, and an
     // `objuniq/Self` receiver below a pair top layer admitting ref is invalid (SPEC 15.6.2).
     [Theory]
-    [InlineData("func f<s/T>(x: ref/(s/i32 during m0), m: s/T) -> ref/i32 during m0\n    s is owner or ref\n    return x", DiagnosticCode.UnprovenOriginRelation_Kd)]
-    [InlineData("func f<s/T>(x: ref/(s/i32 during m0), m: s/T) -> i32\n    s is owner or raw\n    let r: ref/i32 = x\n    return 0", DiagnosticCode.TypeMismatch_Kd)]
-    [InlineData("func f<s/T>(x: ref/(s/i32 during m0), m: s/T) -> i32\n    s is owner or uniq\n    let r: uniq/i32 = x\n    return 0", DiagnosticCode.TypeMismatch_Kd)]
-    [InlineData("func f<s/T>(x: uniq/(s/Node during m0), m: s/T) -> ref/i32 during m0\n    s is owner or uniq\n    return x.weight@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
-    [InlineData("func f<s/T>(x: uniq/(s/i32 during m0), m: s/T) -> i32\n    s is owner or uniq\n    let r: ref/i32 = x\n    x@follow@follow = 2\n    return r + 0", DiagnosticCode.ComparisonLoanConflict_Kd)]
-    [InlineData("func f<s/T>(x: uniq/(s/i32 during m0), m: s/T) -> i32\n    s is owner or uniq\n    return both(x, x@follow@follow@uniq)", DiagnosticCode.CallActivationConflict_Kd)]
-    [InlineData("func f<s/T>(items: uniq/(s/Array<i32> during m0), m: s/T) -> i32\n    s is owner or ref\n    for e in items\n        e@follow = 0\n    return 0", DiagnosticCode.SharedPathAccess_Kd)]
-    [InlineData("func f<s/T>(items: ref/(s/Array<i32> during m0), m: s/T) -> i32\n    s is owner or raw\n    var total: i32 = 0\n    for x in items\n        total += x\n    return total", DiagnosticCode.UnprovenConstraint_Kd)]
-    [InlineData("func f<s/T>(d: ref/Dictionary<i32, i32>, k: ref/(s/i32 during m0), m: s/T) -> i32\n    s is owner or raw\n    let v = d[k]\n    return v", DiagnosticCode.TypeMismatch_Kd)]
-    [InlineData("func f<s/T>(d: ref/Dictionary<i32, i32>, k: ref/(s/i64 during m0), m: s/T) -> i32\n    s is owner or ref\n    let v = d[k]\n    return v", DiagnosticCode.TypeMismatch_Kd)]
-    [InlineData("func f(d: ref/Dictionary<string, i32>, k: ref/(ref/i32 during m0)) -> i32\n    return d[k] + 0", DiagnosticCode.TypeMismatch_Kd)]
-    [InlineData(Meter + "func f<s/T, t/U>(p: s/(t/Meter during b), m: s/T, k: t/U) -> i32\n    s is owner\n    t is owner\n    var h = p@move\n    let r = h.view()\n    h = Meter.init()\n    return r.n", DiagnosticCode.ComparisonLoanConflict_Kd)]
-    [InlineData(Meter + "func f<s/T, t/U>(p: s/(t/Meter during b), m: s/T, k: t/U) -> i32\n    s is owner\n    t is owner\n    var h = p@move\n    let r = h.view()\n    h.add(1)\n    return r.n", DiagnosticCode.CallActivationConflict_Kd)]
-    [InlineData(Meter + "func f<s/T, t/U>(p: s/(t/Meter during b), m: s/T, k: t/U) -> i32\n    s is owner\n    t is owner\n    let r = p.view()\n    let z = p@move\n    return r.n", DiagnosticCode.ComparisonLoanConflict_Kd)]
-    [InlineData("func f<s/T>(m: s/T, x: s/(uniq/Dictionary<i32, i32> during b) during a) -> ref/i32 during b\n    s is uniq\n    return x.index(1)", DiagnosticCode.UnprovenOriginRelation_Kd)]
+    [InlineData("func f<s/T>(x: ref/s{origin m0}/i32, m: s/T) -> ref{m0}/i32\n    s is owner or ref\n    return x", DiagnosticCode.UnprovenOriginRelation_Kd)]
+    [InlineData("func f<s/T>(x: ref/s{origin m0}/i32, m: s/T) -> i32\n    s is owner or raw\n    let r: ref/i32 = x\n    return 0", DiagnosticCode.TypeMismatch_Kd)]
+    [InlineData("func f<s/T>(x: ref/s{origin m0}/i32, m: s/T) -> i32\n    s is owner or uniq\n    let r: uniq/i32 = x\n    return 0", DiagnosticCode.TypeMismatch_Kd)]
+    [InlineData("func f<s/T>(x: uniq/s{origin m0}/Node, m: s/T) -> ref{m0}/i32\n    s is owner or uniq\n    return x.weight@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
+    [InlineData("func f<s/T>(x: uniq/s{origin m0}/i32, m: s/T) -> i32\n    s is owner or uniq\n    let r: ref/i32 = x\n    x@follow@follow = 2\n    return r + 0", DiagnosticCode.ComparisonLoanConflict_Kd)]
+    [InlineData("func f<s/T>(x: uniq/s{origin m0}/i32, m: s/T) -> i32\n    s is owner or uniq\n    return both(x, x@follow@follow@uniq)", DiagnosticCode.CallActivationConflict_Kd)]
+    [InlineData("func f<s/T>(items: uniq/s{origin m0}/Array<i32>, m: s/T) -> i32\n    s is owner or ref\n    for e in items\n        e@follow = 0\n    return 0", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData("func f<s/T>(items: ref/s{origin m0}/Array<i32>, m: s/T) -> i32\n    s is owner or raw\n    var total: i32 = 0\n    for x in items\n        total += x\n    return total", DiagnosticCode.UnprovenConstraint_Kd)]
+    [InlineData("func f<s/T>(d: ref/Dictionary<i32, i32>, k: ref/s{origin m0}/i32, m: s/T) -> i32\n    s is owner or raw\n    let v = d[k]\n    return v", DiagnosticCode.TypeMismatch_Kd)]
+    [InlineData("func f<s/T>(d: ref/Dictionary<i32, i32>, k: ref/s{origin m0}/i64, m: s/T) -> i32\n    s is owner or ref\n    let v = d[k]\n    return v", DiagnosticCode.TypeMismatch_Kd)]
+    [InlineData("func f(d: ref/Dictionary<string, i32>, k: ref/ref{origin m0}/i32) -> i32\n    return d[k] + 0", DiagnosticCode.TypeMismatch_Kd)]
+    [InlineData(Meter + "func f<s/T, t/U>(p: s/t{origin b}/Meter, m: s/T, k: t/U) -> i32\n    s is owner\n    t is owner\n    var h = p@move\n    let r = h.view()\n    h = Meter.init()\n    return r.n", DiagnosticCode.ComparisonLoanConflict_Kd)]
+    [InlineData(Meter + "func f<s/T, t/U>(p: s/t{origin b}/Meter, m: s/T, k: t/U) -> i32\n    s is owner\n    t is owner\n    var h = p@move\n    let r = h.view()\n    h.add(1)\n    return r.n", DiagnosticCode.CallActivationConflict_Kd)]
+    [InlineData(Meter + "func f<s/T, t/U>(p: s/t{origin b}/Meter, m: s/T, k: t/U) -> i32\n    s is owner\n    t is owner\n    let r = p.view()\n    let z = p@move\n    return r.n", DiagnosticCode.ComparisonLoanConflict_Kd)]
+    [InlineData("func f<s/T>(m: s/T, x: s{origin a}/uniq{origin b}/Dictionary<i32, i32>) -> ref{b}/i32\n    s is uniq\n    return x.index(1)", DiagnosticCode.UnprovenOriginRelation_Kd)]
     [InlineData(Dial + "func f<s/T>(p: s/(obj/Dial), m: s/T)\n    s is ref or uniq\n    p.poke()", DiagnosticCode.SharedPathAccess_Kd)] // R7-M209, Q13 (recode): was NoApplicableOverload_Kd
     public void LayeredPairReadsReject(string source, DiagnosticCode code)
     {
@@ -1112,40 +1112,40 @@ public class PairFollowTest
     // or without `@follow`, through nested Fields, two outer layers, a root pair or a pair layer stored in a Field, derives from its last
     // shared dereference and the layers after it in each admitted case: the owner case from the operand Place, the ref case from the
     // slot, the uniq case from the layers outside it and the slot. Below a met layer a slot that does not restart is implied by
-    // well-formedness in its borrow cases (`during b` holds where owner is admitted too); an outer pair layer admitting owner bounds the
+    // well-formedness in its borrow cases (`{b}` holds where owner is admitted too); an outer pair layer admitting owner bounds the
     // inner slot only in its borrow cases, so the inner slot alone bounds the owner case's Borrow: used locally it needs no relation
-    // (the Middle's C-291 rows), returned it needs the inner slot to outlive the result (`origin m1 outlives m0`).
+    // (the Middle's C-291 rows), returned it needs the inner slot to outlive the result (`m1 outlives m0`).
     [Theory]
-    [InlineData("func f<s/T>(x: ref/(s/Node during m0), m: s/T) -> ref/i32 during x\n    s is owner or uniq\n    return x@follow@follow.weight@ref")]
-    [InlineData("func f<s/T>(x: ref/(s/Node during m0), m: s/T) -> ref/i32 during x\n    s is uniq\n    return x@follow@follow.weight@ref")]
-    [InlineData("func f<s/T>(x: ref/(s/Node during m0), m: s/T) -> ref/i32 during m0\n    s is ref\n    return x.weight@ref")]
-    [InlineData("func f<s/T>(x: ref/(s/Node during m0), m: s/T) -> ref/i32 during m0\n    s is ref\n    return x@follow@follow.weight@ref")]
-    [InlineData("func f<s/T>(x: ref/(s/Outer during m0), m: s/T) -> ref/i32 during m0\n    s is ref\n    return x.inner.weight@ref")]
-    [InlineData("func f<s/T>(x: ref/(ref/(s/Node during m0) during m1), m: s/T) -> ref/i32 during m0\n    s is ref\n    return x.weight@ref")]
-    [InlineData("func f<s/T, U>(x: ref/(s/Box<U> during m0), m: s/T) -> ref/U during m0\n    s is ref\n    return x.item@ref")]
-    [InlineData("func f<s/T>(x: s/Node during m0, m: s/T) -> ref/i32 during m0\n    s is ref\n    return x.weight@ref")]
-    [InlineData("func f<s/T>(b: ref/Box<s/Node during m0>, m: s/T) -> ref/i32 during b\n    s is owner or ref\n    return b.item.weight@ref")]
-    [InlineData("func f<s/T>(b: ref/Box<s/Node during m0>, m: s/T) -> ref/i32 during b\n    s is owner or ref\n    return b.item@follow.weight@ref")]
-    [InlineData("func f<s/T>(b: uniq/Box<s/Node during m0>, m: s/T) -> ref/i32 during b\n    s is owner or uniq\n    return b.item.weight@ref")]
-    [InlineData("func f<s/T>(b: ref/Box<s/Outer during m0>, m: s/T) -> ref/i32 during b\n    s is owner or ref\n    return b.item.inner.weight@ref")]
-    [InlineData("func f<s/T>(b: ref/Box<s/Outer during m0>, m: s/T) -> ref/i32 during b\n    s is owner or ref\n    return b@follow.item.inner.weight@ref")]
-    [InlineData("func f<s/T>(b: uniq/Box<ref/Box<s/Node during m0> during m1>, m: s/T) -> ref/i32 during m1\n    s is owner or ref\n    return b.item.item.weight@ref")]
-    [InlineData("func f<s/T, t/U>(x: s/(t/Node during m1) during m0, m: s/T, n: t/U) -> ref/i32 during m0\n    s is owner or uniq\n    t is ref or uniq\n    origin m1 outlives m0\n    return x.weight@ref")]
-    [InlineData("func f<s/T, t/U>(x: s/(t/Node during m1) during m0, m: s/T, n: t/U) -> ref/i32 during m1\n    s is owner or ref\n    t is ref\n    return x.weight@ref")]
-    [InlineData("func f<s/T, t/U>(x: ref/(s/(t/Node during m1) during m0), m: s/T, n: t/U) -> ref/i32 during x\n    s is owner or uniq\n    t is ref or uniq\n    return x.weight@ref")]
-    [InlineData("func f<s/T, r/U>(x: s/(r/Node during a2) during a1, m: s/T, n: r/U) -> i32\n    s is owner or ref\n    r is uniq\n    look(x.weight@ref)\n    return 0")]
-    [InlineData("func f<s/T, r/U>(x: s/(r/Node during a2) during a1, m: s/T, n: r/U) -> i32\n    s is owner or ref\n    r is ref or uniq\n    look(x.weight@ref)\n    return 0")]
-    [InlineData("func f<s/T, r/U>(x: s/(r/Node during a2) during a1, m: s/T, n: r/U) -> i32\n    s is owner or uniq\n    r is uniq\n    look(x.weight@ref)\n    return 0")]
-    [InlineData("func f<s/T, r/U>(x: s/(r/Node during a2) during a1, m: s/T, n: r/U) -> i32\n    s is owner or ref\n    r is uniq\n    let y = x.weight@ref\n    look(y)\n    return 0")]
-    [InlineData("func f<s/T, r/U>(x: s/(r/Node during a2) during a1, m: s/T, n: r/U) -> i32\n    s is owner or ref\n    r is uniq\n    look(x@follow@follow.weight@ref)\n    return 0")]
-    [InlineData("func f<s/T, r/U>(b: Box<s/(r/Node during a2) during a1>, m: s/T, n: r/U) -> i32\n    s is owner or ref\n    r is uniq\n    look(b.item.weight@ref)\n    return 0")]
-    [InlineData("func f<s/T, r/U>(b: Box<s/(r/Node during a2) during a1>, m: s/T, n: r/U) -> i32\n    s is owner or uniq\n    r is uniq\n    look(b.item.weight@ref)\n    return 0")]
-    [InlineData("func f<s/T, r/U>(x: s/Box<r/Node during a2> during a1, m: s/T, n: r/U) -> i32\n    s is owner or ref\n    r is uniq\n    look(x.item.weight@ref)\n    return 0")]
-    [InlineData("func f<s/T, r/U>(x: s/(r/Node during a2) during a1, m: s/T, n: r/U) -> ref/i32 during a1\n    s is owner or ref\n    r is uniq\n    origin a2 outlives a1\n    return x.weight@ref")]
-    [InlineData("func f<s/T, r/U>(x: s/(r/Node during a2) during a1, m: s/T, n: r/U) -> i32\n    s is owner or ref\n    r is owner or uniq\n    look(x.weight@ref)\n    return 0")]
-    [InlineData("func f<s/T>(x: s/(s/Node during a2) during a1, m: s/T) -> i32\n    s is owner or uniq\n    look(x.weight@ref)\n    return 0")]
-    [InlineData("func f<s/T, r/U>(b: uniq/(s/(r/Node during a2) during a1) during c, m: s/T, n: r/U) -> i32\n    s is owner or ref\n    r is uniq\n    look(b.weight@ref)\n    return 0")]
-    [InlineData("func f<s/T, r/U>(x: s/(r/Node during a2) during a1, m: s/T, n: r/U) -> i32\n    s is owner or ref\n    r is uniq\n    let v: ref/Node = x\n    look(v)\n    return 0")]
+    [InlineData("func f<s/T>(x: ref/s{origin m0}/Node, m: s/T) -> ref{x}/i32\n    s is owner or uniq\n    return x@follow@follow.weight@ref")]
+    [InlineData("func f<s/T>(x: ref/s{origin m0}/Node, m: s/T) -> ref{x}/i32\n    s is uniq\n    return x@follow@follow.weight@ref")]
+    [InlineData("func f<s/T>(x: ref/s{origin m0}/Node, m: s/T) -> ref{m0}/i32\n    s is ref\n    return x.weight@ref")]
+    [InlineData("func f<s/T>(x: ref/s{origin m0}/Node, m: s/T) -> ref{m0}/i32\n    s is ref\n    return x@follow@follow.weight@ref")]
+    [InlineData("func f<s/T>(x: ref/s{origin m0}/Outer, m: s/T) -> ref{m0}/i32\n    s is ref\n    return x.inner.weight@ref")]
+    [InlineData("func f<s/T>(x: ref/ref{origin m1}/s{origin m0}/Node, m: s/T) -> ref{m0}/i32\n    s is ref\n    return x.weight@ref")]
+    [InlineData("func f<s/T, U>(x: ref/s{origin m0}/Box<U>, m: s/T) -> ref{m0}/U\n    s is ref\n    return x.item@ref")]
+    [InlineData("func f<s/T>(x: s{origin m0}/Node, m: s/T) -> ref{m0}/i32\n    s is ref\n    return x.weight@ref")]
+    [InlineData("func f<s/T>(b: ref/Box<s{origin m0}/Node>, m: s/T) -> ref{b}/i32\n    s is owner or ref\n    return b.item.weight@ref")]
+    [InlineData("func f<s/T>(b: ref/Box<s{origin m0}/Node>, m: s/T) -> ref{b}/i32\n    s is owner or ref\n    return b.item@follow.weight@ref")]
+    [InlineData("func f<s/T>(b: uniq/Box<s{origin m0}/Node>, m: s/T) -> ref{b}/i32\n    s is owner or uniq\n    return b.item.weight@ref")]
+    [InlineData("func f<s/T>(b: ref/Box<s{origin m0}/Outer>, m: s/T) -> ref{b}/i32\n    s is owner or ref\n    return b.item.inner.weight@ref")]
+    [InlineData("func f<s/T>(b: ref/Box<s{origin m0}/Outer>, m: s/T) -> ref{b}/i32\n    s is owner or ref\n    return b@follow.item.inner.weight@ref")]
+    [InlineData("func f<s/T>(b: uniq/Box<ref{origin m1}/Box<s{origin m0}/Node>>, m: s/T) -> ref{m1}/i32\n    s is owner or ref\n    return b.item.item.weight@ref")]
+    [InlineData("func f<s/T, t/U>(x: s{origin m0}/t{origin m1}/Node, m: s/T, n: t/U) -> ref{m0}/i32\n    s is owner or uniq\n    t is ref or uniq\n    m1 outlives m0\n    return x.weight@ref")]
+    [InlineData("func f<s/T, t/U>(x: s{origin m0}/t{origin m1}/Node, m: s/T, n: t/U) -> ref{m1}/i32\n    s is owner or ref\n    t is ref\n    return x.weight@ref")]
+    [InlineData("func f<s/T, t/U>(x: ref/s{origin m0}/t{origin m1}/Node, m: s/T, n: t/U) -> ref{x}/i32\n    s is owner or uniq\n    t is ref or uniq\n    return x.weight@ref")]
+    [InlineData("func f<s/T, r/U>(x: s{origin a1}/r{origin a2}/Node, m: s/T, n: r/U) -> i32\n    s is owner or ref\n    r is uniq\n    look(x.weight@ref)\n    return 0")]
+    [InlineData("func f<s/T, r/U>(x: s{origin a1}/r{origin a2}/Node, m: s/T, n: r/U) -> i32\n    s is owner or ref\n    r is ref or uniq\n    look(x.weight@ref)\n    return 0")]
+    [InlineData("func f<s/T, r/U>(x: s{origin a1}/r{origin a2}/Node, m: s/T, n: r/U) -> i32\n    s is owner or uniq\n    r is uniq\n    look(x.weight@ref)\n    return 0")]
+    [InlineData("func f<s/T, r/U>(x: s{origin a1}/r{origin a2}/Node, m: s/T, n: r/U) -> i32\n    s is owner or ref\n    r is uniq\n    let y = x.weight@ref\n    look(y)\n    return 0")]
+    [InlineData("func f<s/T, r/U>(x: s{origin a1}/r{origin a2}/Node, m: s/T, n: r/U) -> i32\n    s is owner or ref\n    r is uniq\n    look(x@follow@follow.weight@ref)\n    return 0")]
+    [InlineData("func f<s/T, r/U>(b: Box<s{origin a1}/r{origin a2}/Node>, m: s/T, n: r/U) -> i32\n    s is owner or ref\n    r is uniq\n    look(b.item.weight@ref)\n    return 0")]
+    [InlineData("func f<s/T, r/U>(b: Box<s{origin a1}/r{origin a2}/Node>, m: s/T, n: r/U) -> i32\n    s is owner or uniq\n    r is uniq\n    look(b.item.weight@ref)\n    return 0")]
+    [InlineData("func f<s/T, r/U>(x: s{origin a1}/Box<r{origin a2}/Node>, m: s/T, n: r/U) -> i32\n    s is owner or ref\n    r is uniq\n    look(x.item.weight@ref)\n    return 0")]
+    [InlineData("func f<s/T, r/U>(x: s{origin a1}/r{origin a2}/Node, m: s/T, n: r/U) -> ref{a1}/i32\n    s is owner or ref\n    r is uniq\n    a2 outlives a1\n    return x.weight@ref")]
+    [InlineData("func f<s/T, r/U>(x: s{origin a1}/r{origin a2}/Node, m: s/T, n: r/U) -> i32\n    s is owner or ref\n    r is owner or uniq\n    look(x.weight@ref)\n    return 0")]
+    [InlineData("func f<s/T>(x: s{origin a1}/s{origin a2}/Node, m: s/T) -> i32\n    s is owner or uniq\n    look(x.weight@ref)\n    return 0")]
+    [InlineData("func f<s/T, r/U>(b: uniq{origin c}/s{origin a1}/r{origin a2}/Node, m: s/T, n: r/U) -> i32\n    s is owner or ref\n    r is uniq\n    look(b.weight@ref)\n    return 0")]
+    [InlineData("func f<s/T, r/U>(x: s{origin a1}/r{origin a2}/Node, m: s/T, n: r/U) -> i32\n    s is owner or ref\n    r is uniq\n    let v: ref/Node = x\n    look(v)\n    return 0")]
     public void ReachedThroughPairMembersVerify(string source)
     {
         var c = MinimalEmissionTest.Analyze(Reached + source);
@@ -1156,29 +1156,29 @@ public class PairFollowTest
     // inner slot the per-case judge cannot bound), and a root pair's owner case its body-local Borrow of the parameter (the in-place root:
     // without it, the record would move to A5's Loan conflict at the parameter).
     [Theory]
-    [InlineData("func f<s/T>(x: ref/(s/Node during m0), m: s/T) -> ref/i32 during m0\n    s is owner or uniq\n    return x@follow@follow.weight@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
-    [InlineData("func f<s/T>(x: ref/(s/Node during m0), m: s/T) -> ref/i32 during m0\n    s is owner or ref\n    return x.weight@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
-    [InlineData("func f<s/T>(x: ref/(s/Node during m0), m: s/T) -> ref/i32 during m0\n    s is ref or uniq\n    return x.weight@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
-    [InlineData("func f<s/T>(x: ref/(s/Outer during m0), m: s/T) -> ref/i32 during m0\n    s is owner or ref\n    return x.inner.weight@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
-    [InlineData("func f<s/T>(x: s/Node during m0, m: s/T) -> ref/i32 during m0\n    s is owner or ref\n    return x.weight@ref", DiagnosticCode.UnsatisfiedOriginRelation_Kd)]
-    [InlineData("func f<s/T>(x: s/Node during m0, m: s/T) -> ref/i32 during m0\n    s is owner or ref\n    return x@follow.weight@ref", DiagnosticCode.UnsatisfiedOriginRelation_Kd)]
-    [InlineData("func f<s/T>(x: s/(ref/Node during m1) during m0, m: s/T) -> ref/i32 during m0\n    s is owner or ref\n    return x.weight@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
-    [InlineData("func f<s/T>(b: ref/Box<s/Node during m0>, m: s/T) -> ref/i32 during m0\n    s is owner or ref\n    return b.item.weight@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
-    [InlineData("func f<s/T>(b: uniq/Box<s/Node during m0>, m: s/T) -> ref/i32 during m0\n    s is ref or uniq\n    return b.item.weight@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
-    [InlineData("func f<s/T>(b: uniq/Box<ref/Box<s/Node during m0> during m1>, m: s/T) -> ref/i32 during m0\n    s is owner or ref\n    return b.item.item.weight@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
-    [InlineData("func f<s/T, t/U>(x: s/(t/Node during m1) during m0, m: s/T, n: t/U) -> ref/i32 during m0\n    s is owner or uniq\n    t is ref or uniq\n    return x.weight@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
-    [InlineData("func f<s/T, t/U>(x: s/(t/Node during m1) during m0, m: s/T, n: t/U) -> ref/i32 during m0\n    s is owner or uniq\n    t is ref or uniq\n    return x@follow@follow.weight@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
-    [InlineData("func f<s/T, t/U>(x: s/(t/Node during m1) during m0, m: s/T, n: t/U) -> ref/i32 during m0\n    s is owner or ref\n    t is owner or ref\n    return x.weight@ref", DiagnosticCode.UnsatisfiedOriginRelation_Kd)]
-    [InlineData("func f<s/T, t/U>(x: s/(t/Node during m1) during m0, m: s/T, n: t/U) -> ref/i32 during m0\n    s is owner or ref\n    t is ref\n    return x.weight@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
-    [InlineData("func f<s/T, t/U>(b: s/Box<t/Node during m1> during m0, m: s/T, n: t/U) -> ref/i32 during m0\n    s is owner or uniq\n    t is ref or uniq\n    return b.item.weight@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
-    [InlineData("func f<s/T, r/U>(x: s/(r/Node during a2) during a1, m: s/T, n: r/U) -> ref/i32 during a1\n    s is owner or ref\n    r is uniq\n    return x.weight@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
-    [InlineData("func f<s/T, r/U>(x: s/(r/Node during a2) during a1, m: s/T, n: r/U) -> ref/i32 during a1\n    s is owner or ref\n    r is ref\n    return x.weight@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
-    [InlineData("func f<s/T, r/U>(x: s/(r/Node during a2) during a1, m: s/T, n: r/U) -> ref/i32 during a1\n    s is owner or ref\n    r is ref or uniq\n    return x.weight@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
-    [InlineData("func f<s/T, r/U>(x: s/(r/Node during a2) during a1, m: s/T, n: r/U) -> ref/i32 during a1\n    s is owner or uniq\n    r is uniq\n    return x.weight@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
-    [InlineData("func f<s/T, r/U>(b: Box<s/(r/Node during a2) during a1>, m: s/T, n: r/U) -> ref/i32 during a1\n    s is owner or ref\n    r is uniq\n    return b.item.weight@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
-    [InlineData("func f<s/T, r/U>(b: Box<s/(r/Node during a2) during a1>, m: s/T, n: r/U) -> ref/i32 during a1\n    s is owner or uniq\n    r is uniq\n    return b.item.weight@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
-    [InlineData("func f<s/T, r/U>(b: Box<s/(r/Node during a2) during a1>, m: s/T, n: r/U) -> ref/i32 during a1\n    s is owner or ref\n    r is uniq\n    return b.item@follow@follow.weight@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
-    [InlineData("func f<s/T, r/U>(x: s/(r/Node during a2) during a1, m: s/T, n: r/U) -> ref/i32 during a2\n    s is owner or ref\n    r is uniq\n    return x.weight@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
+    [InlineData("func f<s/T>(x: ref/s{origin m0}/Node, m: s/T) -> ref{m0}/i32\n    s is owner or uniq\n    return x@follow@follow.weight@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
+    [InlineData("func f<s/T>(x: ref/s{origin m0}/Node, m: s/T) -> ref{m0}/i32\n    s is owner or ref\n    return x.weight@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
+    [InlineData("func f<s/T>(x: ref/s{origin m0}/Node, m: s/T) -> ref{m0}/i32\n    s is ref or uniq\n    return x.weight@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
+    [InlineData("func f<s/T>(x: ref/s{origin m0}/Outer, m: s/T) -> ref{m0}/i32\n    s is owner or ref\n    return x.inner.weight@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
+    [InlineData("func f<s/T>(x: s{origin m0}/Node, m: s/T) -> ref{m0}/i32\n    s is owner or ref\n    return x.weight@ref", DiagnosticCode.UnsatisfiedOriginRelation_Kd)]
+    [InlineData("func f<s/T>(x: s{origin m0}/Node, m: s/T) -> ref{m0}/i32\n    s is owner or ref\n    return x@follow.weight@ref", DiagnosticCode.UnsatisfiedOriginRelation_Kd)]
+    [InlineData("func f<s/T>(x: s{origin m0}/ref{origin m1}/Node, m: s/T) -> ref{m0}/i32\n    s is owner or ref\n    return x.weight@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
+    [InlineData("func f<s/T>(b: ref/Box<s{origin m0}/Node>, m: s/T) -> ref{m0}/i32\n    s is owner or ref\n    return b.item.weight@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
+    [InlineData("func f<s/T>(b: uniq/Box<s{origin m0}/Node>, m: s/T) -> ref{m0}/i32\n    s is ref or uniq\n    return b.item.weight@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
+    [InlineData("func f<s/T>(b: uniq/Box<ref{origin m1}/Box<s{origin m0}/Node>>, m: s/T) -> ref{m0}/i32\n    s is owner or ref\n    return b.item.item.weight@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
+    [InlineData("func f<s/T, t/U>(x: s{origin m0}/t{origin m1}/Node, m: s/T, n: t/U) -> ref{m0}/i32\n    s is owner or uniq\n    t is ref or uniq\n    return x.weight@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
+    [InlineData("func f<s/T, t/U>(x: s{origin m0}/t{origin m1}/Node, m: s/T, n: t/U) -> ref{m0}/i32\n    s is owner or uniq\n    t is ref or uniq\n    return x@follow@follow.weight@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
+    [InlineData("func f<s/T, t/U>(x: s{origin m0}/t{origin m1}/Node, m: s/T, n: t/U) -> ref{m0}/i32\n    s is owner or ref\n    t is owner or ref\n    return x.weight@ref", DiagnosticCode.UnsatisfiedOriginRelation_Kd)]
+    [InlineData("func f<s/T, t/U>(x: s{origin m0}/t{origin m1}/Node, m: s/T, n: t/U) -> ref{m0}/i32\n    s is owner or ref\n    t is ref\n    return x.weight@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
+    [InlineData("func f<s/T, t/U>(b: s{origin m0}/Box<t{origin m1}/Node>, m: s/T, n: t/U) -> ref{m0}/i32\n    s is owner or uniq\n    t is ref or uniq\n    return b.item.weight@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
+    [InlineData("func f<s/T, r/U>(x: s{origin a1}/r{origin a2}/Node, m: s/T, n: r/U) -> ref{a1}/i32\n    s is owner or ref\n    r is uniq\n    return x.weight@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
+    [InlineData("func f<s/T, r/U>(x: s{origin a1}/r{origin a2}/Node, m: s/T, n: r/U) -> ref{a1}/i32\n    s is owner or ref\n    r is ref\n    return x.weight@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
+    [InlineData("func f<s/T, r/U>(x: s{origin a1}/r{origin a2}/Node, m: s/T, n: r/U) -> ref{a1}/i32\n    s is owner or ref\n    r is ref or uniq\n    return x.weight@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
+    [InlineData("func f<s/T, r/U>(x: s{origin a1}/r{origin a2}/Node, m: s/T, n: r/U) -> ref{a1}/i32\n    s is owner or uniq\n    r is uniq\n    return x.weight@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
+    [InlineData("func f<s/T, r/U>(b: Box<s{origin a1}/r{origin a2}/Node>, m: s/T, n: r/U) -> ref{a1}/i32\n    s is owner or ref\n    r is uniq\n    return b.item.weight@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
+    [InlineData("func f<s/T, r/U>(b: Box<s{origin a1}/r{origin a2}/Node>, m: s/T, n: r/U) -> ref{a1}/i32\n    s is owner or uniq\n    r is uniq\n    return b.item.weight@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
+    [InlineData("func f<s/T, r/U>(b: Box<s{origin a1}/r{origin a2}/Node>, m: s/T, n: r/U) -> ref{a1}/i32\n    s is owner or ref\n    r is uniq\n    return b.item@follow@follow.weight@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
+    [InlineData("func f<s/T, r/U>(x: s{origin a1}/r{origin a2}/Node, m: s/T, n: r/U) -> ref{a2}/i32\n    s is owner or ref\n    r is uniq\n    return x.weight@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
     public void ReachedThroughPairMembersReject(string source, DiagnosticCode code)
     {
         var c = MinimalEmissionTest.Analyze(Reached + source);

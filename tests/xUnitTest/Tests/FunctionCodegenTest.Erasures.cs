@@ -138,7 +138,7 @@ public sealed partial class FunctionCodegenTest
     [Fact]
     public void AFunctionTypesErasedSignatureIsItsSettledTypes()
     {
-        var c = Analyze("func apply(f: (ref/i32) -> ref/i32 during x, x: ref/i32) -> ref/i32 during x => f(x)\n", OutputKind.Library);
+        var c = Analyze("func apply(f: (ref/i32) -> ref{x}/i32, x: ref/i32) -> ref{x}/i32 => f(x)\n", OutputKind.Library);
         var (program, _, module, _) = WrittenModule(c);
         var function = program.Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "apply").Locals[1].Type!;
         Assert.NotSame(c.Types.Settled(function), function);

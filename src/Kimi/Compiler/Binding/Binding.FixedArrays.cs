@@ -8,7 +8,7 @@ namespace Kimi.Compiler;
 // witness's result in the library witness table (Binding.LibraryWitnesses) of its entry conformance.
 public sealed partial class Binding
 {
-    // `T.(Iterable).IteratorType(a)` with `T = [N of E]`: the binding the Type's built-in Library row of the projection's Contract gives
+    // `T.(Iterable).IteratorType{a}` with `T = [N of E]`: the binding the Type's built-in Library row of the projection's Contract gives
     // (ImplTable.Builtin, BuiltinBinding). Null for any other projection. No closure: this runs on every associated-projection
     // normalization. W5 (ContractSolver's Completion): Complete at the static gate (no Library row, or no binding the row gives),
     // Provisional past it (the witness is read and substituted, or not read yet: `pending`).
@@ -23,8 +23,10 @@ public sealed partial class Binding
     }
 
     // SPEC 22.1, 22.2.1: a Library row's `associated` (its IteratorType) at `self`: the group's witness's result Type at the row's
-    // arguments (`E` and `N`), its one Origin parameter replaced by the projection's argument (`origins`). Null with `pending` where the
-    // witness, its result or its substitution is not read yet. Read only by BuiltinBinding.
+    // arguments (`E` and `N`) and at the projection's (`origins`), which is its receiver's Origin (`iterate(self: ref/Self) ->
+    // Self.IteratorType{self}`): the image of the slot that the receiver's Type holds there, one the witness declares or its input's own, as
+    // the one matcher of a callee's Origins gives it (MatchInputOrigin). Null with `pending` where the witness, its result or its
+    // substitution is not read yet. Read only by BuiltinBinding.
     private BoundType? WitnessResult(in LibraryWitnessGroup group, BindingSymbol associated, BoundType self, IReadOnlyList<BoundOrigin> origins, out bool pending)
     {
         pending = true;
@@ -43,14 +45,23 @@ public sealed partial class Binding
             return null;
         }
 
+        var declared = this.originScratch.Rent(CallOriginCount(witness));
+        var inputs = this.originScratch.Rent(InputOriginCount(witness));
         try
         {
-            var binding = this.SubstituteType(result, witness, types.AsSpan(0, count), lengths.AsSpan(0, count), (BoundOrigin[])origins);
+            if (origins.Count != 0 && HirTables.TypeOf(witness.Parameters[target.ReceiverIndex].Type)?.Origin is { } receiver)
+            {
+                this.MatchInputOrigin(receiver, origins[0], witness, declared, inputs);
+            }
+
+            var binding = this.SubstituteType(result, witness, types.AsSpan(0, count), lengths.AsSpan(0, count), declared, inputs);
             pending = binding is null;
             return binding;
         }
         finally
         {
+            this.originScratch.Return(inputs, clearArray: true);
+            this.originScratch.Return(declared, clearArray: true);
             this.ReturnWitnessArguments(types, lengths);
         }
     }

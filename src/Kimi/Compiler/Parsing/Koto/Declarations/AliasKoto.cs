@@ -48,7 +48,6 @@ public sealed class AliasKoto : DeclarationKoto
         }
 
         this.TargetSyntax.WriteTo(ref builder);
-        OriginClauses.Write(this, ref builder);
     }
 
     protected override void ForEachChildSlot(ref ChildSlots slots)

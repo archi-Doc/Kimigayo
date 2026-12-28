@@ -57,18 +57,18 @@ internal static class VerificationWorkloads
 
     internal const string GenericFunctionReference = "func identity<T>(value: T) -> T => value@move\nfunc apply<T, F>(value: T, action: ref/F) -> T\n    F is Callable<(T) -> T>\n    return action(value@move)\nlet erased: (i32) -> i32 = identity\nlet result = apply(41, identity) + erased(1)";
 
-    internal const string NestedInferenceAndUniversalErasure = "func constant() -> ref/i32 during s => $abort(\"never\")\nfunc make<T>(f: () -> T, other: T) -> T => other@move\n" +
+    internal const string NestedInferenceAndUniversalErasure = "func constant() -> ref{origin s}/i32 => $abort(\"never\")\nfunc make<T>(f: () -> T, other: T) -> T => other@move\n" +
         "func none<T>() -> Option<T> => .None\nfunc keep(o: Option<i64>) -> i32 => 1\nlet x: i32 = 3\nlet c = constant\n" +
         "require make(c, x@ref)@follow + keep(none()) == 4 else => $abort(\"warm\")";
 
     internal const string EnvironmentBorrows = "var n = 7\nlet view = n@uniq\nlet m = 4\nvar f = func [view, var m] () -> i32\n    let r = m@ref\n" +
         "    let c = view@follow@uniq\n    c@follow = r@follow\n    m = 1\n    view@follow += m\n    return view@follow\nlet v = f()";
 
-    internal const string FixedInputValueCall = "func use(x: ref/i32) -> i32\n    let c = func (pair: (ref/i32 during x, i32)) => pair.0@follow + pair.1\n" +
-        "    let d = func (o: Option<ref/i32 during x>) -> i32\n        match o\n            .Some(let r) => return r@follow\n            .None => return 0\n" +
-        "    let e = func (n: ref/i32 during x) => n@follow\n    return c((x, 1)) + d(.Some(x)) + e(x)\nlet n: i32 = 2\nlet v = use(n@ref)";
+    internal const string FixedInputValueCall = "func use(x: ref/i32) -> i32\n    let c = func (pair: (ref{x}/i32, i32)) => pair.0@follow + pair.1\n" +
+        "    let d = func (o: Option<ref{x}/i32>) -> i32\n        match o\n            .Some(let r) => return r@follow\n            .None => return 0\n" +
+        "    let e = func (n: ref{x}/i32) => n@follow\n    return c((x, 1)) + d(.Some(x)) + e(x)\nlet n: i32 = 2\nlet v = use(n@ref)";
 
-    internal const string InputDependentValueCall = "struct Box<T>\n    var item: T\n\n    public init(item: T)\n        self.item = item@move\n\n    public func get(self) -> ref/T during self => self.item@ref\nfunc bump(value: uniq/i32) -> uniq/i32 => value\nlet box = Box<i32>.init(item: 5)\nlet get: (ref/Box<i32>) -> ref/i32 = Box<i32>.get\nlet r = get(box@ref)\nvar k: i32 = 1\nlet b = bump\nlet d = b(k@uniq)\nlet e = b(d)\ne@follow = r@follow\nd@follow += 1";
+    internal const string InputDependentValueCall = "struct Box<T>\n    var item: T\n\n    public init(item: T)\n        self.item = item@move\n\n    public func get(self) -> ref{self}/T => self.item@ref\nfunc bump(value: uniq/i32) -> uniq/i32 => value\nlet box = Box<i32>.init(item: 5)\nlet get: (ref/Box<i32>) -> ref/i32 = Box<i32>.get\nlet r = get(box@ref)\nvar k: i32 = 1\nlet b = bump\nlet d = b(k@uniq)\nlet e = b(d)\ne@follow = r@follow\nd@follow += 1";
 
     // Fixed scaling axes shared by functional/allocation checks and opt-in measurements.
     internal static string CallableRegions(string axis, int count)
@@ -229,10 +229,10 @@ internal static class VerificationWorkloads
             source.AppendLine(") -> i32");
             for (var i = 0; i < count; i++)
             {
-                source.AppendLine($"    origin z{i} outlives x");
+                source.AppendLine($"    z{i} outlives x");
             }
 
-            source.AppendLine("    let pass = func (value: ref/i32 during x) -> ref/i32 during x => value");
+            source.AppendLine("    let pass = func (value: ref{x}/i32) -> ref{x}/i32 => value");
             for (var i = 0; i < count; i++)
             {
                 source.AppendLine($"    let r{i} = pass(z{i}@follow@ref)");
@@ -260,13 +260,13 @@ internal static class VerificationWorkloads
         }
         else if (axis == "fixed-inputs")
         {
-            source.Append("func pick(first: ref/i32 during s");
+            source.Append("func pick(first: ref{origin s}/i32");
             for (var i = 1; i < count; i++)
             {
-                source.Append($", a{i}: ref/i32 during s");
+                source.Append($", a{i}: ref{{s}}/i32");
             }
 
-            source.AppendLine(") -> ref/i32 during s => first");
+            source.AppendLine(") -> ref{s}/i32 => first");
             for (var i = 0; i < count; i++)
             {
                 source.AppendLine($"let v{i}: i32 = {i}");
@@ -282,7 +282,7 @@ internal static class VerificationWorkloads
         }
         else if (axis is "fixed-calls" or "fixed-joins")
         {
-            source.AppendLine("func check(z: uniq/i32, x: ref/i32, flag: bool) -> i32\n    origin z outlives x\n    let pass = func (value: uniq/i32 during x) -> uniq/i32 during x => value");
+            source.AppendLine("func check(z: uniq/i32, x: ref/i32, flag: bool) -> i32\n    z outlives x\n    let pass = func (value: uniq{x}/i32) -> uniq{x}/i32 => value");
             for (var i = 0; i < count; i++)
             {
                 var call = axis == "fixed-joins" ? "if flag => pass(z) else => pass(z)" : "pass(z)";
@@ -411,7 +411,7 @@ internal static class VerificationWorkloads
 
     internal static string LivePartLoans(int count)
     {
-        var source = new StringBuilder("struct Counter\n    public var value: i32 = 1\nfunc relay(p: uniq/Counter) -> uniq/Counter during p => p\nfunc check()\n");
+        var source = new StringBuilder("struct Counter\n    public var value: i32 = 1\nfunc relay(p: uniq/Counter) -> uniq{p}/Counter => p\nfunc check()\n");
         for (var i = 0; i < count; i++)
         {
             source.Append("    var p").Append(i).Append(" = (Counter.init(), Counter.init())\n    let a").Append(i).Append(" = relay(p").Append(i).Append(".0@uniq)\n    let m").Append(i).Append(" = p").Append(i).Append(".1@move\n");

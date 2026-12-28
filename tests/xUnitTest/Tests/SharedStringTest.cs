@@ -32,7 +32,7 @@ public class SharedStringTest
     public void LocalsAndResultsRetainTheOriginalOwner()
     {
         const string Source = """
-            func identity(value: ref/string) -> ref/string during value => value
+            func identity(value: ref/string) -> ref{value}/string => value
             let text = "hello"
             let saved = text@ref
             let copied = identity(saved)

@@ -64,17 +64,17 @@ public sealed partial class MirBorrowsTest
                 keepP(cell@raw, (0, w@raw@raw/u8))
                 y@follow = 5
             """,
-        ["tripleDuringShownBad"] = """
-            func keepQ<T>(slot: raw/(raw/T), value: (T, ref/i32 during a, raw/u8)) => ()
-            func tripleDuringShown(y: uniq/i32)
+        ["tripleNamedShownBad"] = """
+            func keepQ<T>(slot: raw/(raw/T), value: (T, ref{origin a}/i32, raw/u8)) => ()
+            func tripleNamedShown(y: uniq/i32)
                 let w = y@follow@ref
                 var cell: raw/i32 = null
                 keepQ(cell@raw, (0, w, w@raw@raw/u8))
                 y@follow = 5
             """,
-        ["tripleDuringCtlOk"] = """
-            func keepQ1(slot: raw/(raw/i32), value: (i32, ref/i32 during a, raw/u8)) => ()
-            func tripleDuringShownCtl(y: uniq/i32)
+        ["tripleNamedCtlOk"] = """
+            func keepQ1(slot: raw/(raw/i32), value: (i32, ref{origin a}/i32, raw/u8)) => ()
+            func tripleNamedShownCtl(y: uniq/i32)
                 let w = y@follow@ref
                 var cell: raw/i32 = null
                 keepQ1(cell@raw, (0, w, w@raw@raw/u8))
@@ -117,9 +117,9 @@ public sealed partial class MirBorrowsTest
                 y@follow = 5
             """,
         ["structShownBad"] = """
-            struct RefBox {a}
-                public let r: ref/i32 during a
-                public init(r: ref/i32 during a)
+            struct RefBox {origin a}
+                public let r: ref{a}/i32
+                public init(r: ref{a}/i32)
                     self.r = r
             func keepS1<T>(slot: raw/(raw/T), value: raw/T) => ()
             func structShown(y: uniq/i32)
@@ -130,9 +130,9 @@ public sealed partial class MirBorrowsTest
                 y@follow = 5
             """,
         ["deepStructShownBad"] = """
-            struct RefBox {a}
-                public let r: ref/i32 during a
-                public init(r: ref/i32 during a)
+            struct RefBox {origin a}
+                public let r: ref{a}/i32
+                public init(r: ref{a}/i32)
                     self.r = r
             func keepS1<T>(slot: raw/(raw/T), value: raw/T) => ()
             func deepStructShown(y: uniq/i32)
@@ -155,9 +155,9 @@ public sealed partial class MirBorrowsTest
                 y@follow = 5
             """,
         ["enumShownBad"] = """
-            enum EB {a}
+            enum EB {origin a}
                 Num(i32)
-                Ref(ref/i32 during a)
+                Ref(ref{a}/i32)
             func keepS1<T>(slot: raw/(raw/T), value: raw/T) => ()
             func enumShown(y: uniq/i32)
                 let w = y@follow@ref
@@ -360,7 +360,7 @@ public sealed partial class MirBorrowsTest
                 y@follow = 5
             """,
         ["fillRefShownBad"] = """
-            func keepFR<T>(slot: raw/(raw/T), value: (ref/T during a, u8), make: (u8) -> T) => ()
+            func keepFR<T>(slot: raw/(raw/T), value: (ref{origin a}/T, u8), make: (u8) -> T) => ()
             func toI(n: u8) -> i32 => 0
             func fillRefShown(y: uniq/i32)
                 let w = y@follow@ref
@@ -369,7 +369,7 @@ public sealed partial class MirBorrowsTest
                 y@follow = 5
             """,
         ["fillRefCtlOk"] = """
-            func keepFR1(slot: raw/(raw/i32), value: (ref/i32 during a, u8), make: (u8) -> i32) => ()
+            func keepFR1(slot: raw/(raw/i32), value: (ref{origin a}/i32, u8), make: (u8) -> i32) => ()
             func toI(n: u8) -> i32 => 0
             func fillRefShownCtl(y: uniq/i32)
                 let w = y@follow@ref
@@ -409,8 +409,8 @@ public sealed partial class MirBorrowsTest
     [InlineData("keepHalfTBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
     [InlineData("abstractBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
     [InlineData("keepPairTBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
-    [InlineData("tripleDuringShownBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
-    [InlineData("tripleDuringCtlOk", "")] // V, its non-generic control: the i32 storage is Origin-free as a whole, so it keeps none of an input whose Type states an Origin (O-435 (a))
+    [InlineData("tripleNamedShownBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
+    [InlineData("tripleNamedCtlOk", "")] // V, its non-generic control: the i32 storage is Origin-free as a whole, so it keeps none of an input whose Type states an Origin (O-435 (a))
     [InlineData("keepRefTOk", "")] // V, a borrowed input: i32 storage retains no read through value (15.6.4: no Origin inside i32); a move
     [InlineData("keepValueTBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
     [InlineData("tupShownBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.

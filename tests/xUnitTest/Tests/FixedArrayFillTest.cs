@@ -125,7 +125,7 @@ public class FixedArrayFillTest
     [InlineData("n", "")]
     [InlineData("a@ref", "UnsatisfiedOriginRelation_Kd: let x = v + [2 of a@ref]")]
     public void AFillsValueReachesTheExpectedElementTypesOrigins(string value, string records)
-        => CompilationTestHelper.AssertRecordsAtLines(value, $"func f<V>(v: ref/V, n: ref/i32 during z) -> ()\n    V is Addable<[2 of ref/i32 during z]>\n    let a = 1\n    let x = v + [2 of {value}]\npublic func main() => ()\n", records);
+        => CompilationTestHelper.AssertRecordsAtLines(value, $"func f<V>(v: ref/V, n: ref{{origin z}}/i32) -> ()\n    V is Addable<[2 of ref{{z}}/i32]>\n    let a = 1\n    let x = v + [2 of {value}]\npublic func main() => ()\n", records);
 
     [Fact]
     public void FillCodeSizeDoesNotDependOnTheLength()

@@ -153,14 +153,14 @@ internal static class AssociatedInferenceWorkloads
             $"contract K{n}\n    associate V is Copy\nstruct B{n}\n    Self is K{n}\n    associate K{n}.V is M\nstruct M\n    Self is Copy\n()";
 
     // O-639 (e) A1e C2 (twin c2-form; valid by SPEC 8.5.4, 8.6.2, 8.9.2, 8.5.5: X is Option<bool>, E's Tag bool): D's two paths to C
-    // (its explicit one and B's inherited one), whose closure names E's hole only in C's `associate V(a) is K for ref/E during a`, so D's
+    // (its explicit one and B's inherited one), whose closure names E's hole only in C's `associate V{origin a} is K for ref{a}/E`, so D's
     // paths are entries only when discovery walks an is-form associated declaration's formation Type.
     internal static string HeirThroughFormationType()
         => "contract Kind\n    associate Tag\n    func tag(self: ref/Self) -> Option<Self.Tag>\ncontract K\ncontract C\n    associate X\n" +
-            "    associate V(a) is K for ref/E during a\n    func get(self: ref/Self) -> Self.X\n    func view(self: ref/Self during a) -> Self.V(a)\n" +
-            "struct W\n    Self is K\nopen struct B\n    Self is C\n    associate C.X is Option<bool>\n    associate C.V(a) is W\n" +
-            "    public func get(self: ref/Self) -> Option<bool> => $abort(\"get\")\n    public func view(self: ref/Self during a) -> W => $abort(\"view\")\n" +
-            "struct D : B\n    Self is C\n    associate C.X is Option<bool>\n    associate C.V(a) is W\n" +
+            "    associate V{origin a} is K for ref{a}/E\n    func get(self: ref/Self) -> Self.X\n    func view(self: ref{origin a}/Self) -> Self.V{a}\n" +
+            "struct W\n    Self is K\nopen struct B\n    Self is C\n    associate C.X is Option<bool>\n    associate C.V{_} is W\n" +
+            "    public func get(self: ref/Self) -> Option<bool> => $abort(\"get\")\n    public func view(self: ref{origin a}/Self) -> W => $abort(\"view\")\n" +
+            "struct D : B\n    Self is C\n    associate C.X is Option<bool>\n    associate C.V{_} is W\n" +
             "struct E\n    Self is Kind\n    public func tag(self: ref/Self) -> D.(C).X => $abort(\"tag\")\n()";
 
     // O-639 (e) A1e C3 (twin c3-group-pub; valid by SPEC 6.1.5, 9.4.1, 8.4.1, 8.6.2, 8.5.5: X is Option<bool>, E's Tag bool): the heir D

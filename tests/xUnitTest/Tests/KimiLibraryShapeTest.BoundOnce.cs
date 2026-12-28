@@ -226,18 +226,6 @@ public partial class KimiLibraryShapeTest
     public void TheLibraryDeclaresNoBoundedCallableClause()
         => Assert.Empty(KotoTree.Walk(Bound(string.Empty).Library.Kotonoha.RootKoto).OfType<IsKoto>().Where(static x => x.EffectBounds.Count != 0).Select(static x => Line(x)));
 
-    // PLAN G949 S1-r1b (v7; s1r1-design M6): the library binds in one run. The empty program's Final Bind leaves no known base, so no
-    // second run: a restart's second run of the library pass repeats the library's one run (v2's r1b clause:
-    // TheLibraryLayerAfterARestartIsTheEmptyPrograms). A precondition, true today; a library base clause that names a projection fails
-    // here first.
-    [Fact]
-    public void TheLibraryBindsInOneRun()
-    {
-        var c = Bound(string.Empty);
-        Assert.False(HirTables.In(c.Library.Kotonoha.Syntax).Families.KnownBases.Enumerate().MoveNext()); // R7-N5 B5a: the kept family's rows.
-        Assert.False(HirTables.In(c.Kotonoha.Syntax).Families.KnownBases.Enumerate().MoveNext());
-    }
-
     // PLAN G949 S1-r1b (r1b plan section 1, step 0; s1r1-design 8.10's first branch): the library declares no shape contract and no
     // library pair is a parameter-shape conflict, so the shape lists hold no library row a program pass's reset drops, and they stay per
     // pass (ResetParameterShapes). A tripwire, true today: the unit that gives a library function its first shape contract fails here

@@ -100,8 +100,12 @@ public sealed class GroupKoto : DeclarationContainerKoto
                 return;
             }
 
-            // The line ends after the target; an attached Origin block may follow.
-            reader.ExpectLineEnd(bodyMayFollow: true);
+            // The line ends after the target; an indented block under it is one record, skipped whole.
+            reader.ExpectLineEnd();
+            if (reader.TrySkipSeparatorsTo(TokenKind.StartBlock))
+            {
+                reader.ExpectLineEnd();
+            }
 
             if (state.HasNonAliasDeclaration)
             {
@@ -109,9 +113,7 @@ public sealed class GroupKoto : DeclarationContainerKoto
             }
             else
             {
-                var alias = new AliasKoto(ref reader, targetSyntax, aliasName, token.Span);
-                Parser.ParseAttachedOriginBlock(ref reader, alias);
-                this.AddLast(alias);
+                this.AddLast(new AliasKoto(ref reader, targetSyntax, aliasName, token.Span));
             }
 
             return;

@@ -359,29 +359,26 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.2.3 (PLAN G3020): the projection that a path writes, as a Type of its own (BindNamedType), a member's or a Case's qualifier
-    // (Member) or a constructor's (ConstructorMember).
+    // SPEC 8.2.3, 15.6.1 (PLAN G3020): the projection that a path writes, as a Type of its own (BindNamedType), a member's or a Case's
+    // qualifier (Member) or a constructor's (ConstructorMember). In a body's expression its use owes every clause of the whole Type it
+    // resolves to: no node writes that Type's parts, and a Case without a payload has no call that would ask them. The use is the path, or for
+    // a family the node that writes its list, which completes the Type. One that stands in a projection (Projected) is not held by the Type
+    // that this one resolves to. What a family asks of its own application is FormApplicationRows'.
     private BoundType? BindAssociatedProjection(MemberAccessKoto syntax, BindingScope scope, in TypeBindingContext context, out Koto? recorded)
-        => this.OweResolved(this.FormAssociatedProjection(syntax, scope, out recorded), syntax, context);
-
-    // SPEC 15.6.1 (PLAN G3020): the Type that `use` names through an associated Type, a projection (BindAssociatedProjection) or a family's
-    // application (BindTypeStructure). In a body's expression `use` owes every clause of the whole Type it resolves to: no node writes that
-    // Type's parts, and a Case without a payload has no call that would ask them. One that stands in a projection (Projected) is not held by
-    // the Type that this one resolves to. What a family asks of its own application is FormApplicationRows'.
-    private BoundType? OweResolved(BoundType? resolved, Koto use, in TypeBindingContext context)
     {
-        if (resolved is not null && this.formingBody.IsBody && !context.Projected && StandsInExpression(use, context))
+        var resolved = this.FormAssociatedProjection(syntax, scope, out recorded);
+        if (resolved is not null && this.formingBody.IsBody && !context.Projected && StandsInExpression(syntax, context))
         {
-            this.AddTypeClauseObligations(resolved, use);
+            this.AddTypeClauseObligations(resolved, ListOf(syntax, out var writer) is null ? syntax : writer);
         }
 
         return resolved;
     }
 
     // The projection's former. Where it forms nothing, `recorded` says where its failure is recorded, which a miss through it reads
-    // (FailUnselected): the projection itself (a cycle, an unapplied family, a hidden member, an ambiguity, the limit's refusal), another
-    // node it rests on (the Contract reference or `.(C)`, the receiver's lookup or Type), or none (null: the miss records).
-    private BoundType? FormAssociatedProjection(MemberAccessKoto syntax, BindingScope scope, out Koto? recorded, bool applyingOrigins = false)
+    // (FailUnselected): the projection itself (a cycle, a family without Origins that fit it, a hidden member, an ambiguity, the limit's
+    // refusal), another node it rests on (the Contract reference or `.(C)`, the receiver's lookup or Type), or none (null: the miss records).
+    private BoundType? FormAssociatedProjection(MemberAccessKoto syntax, BindingScope scope, out Koto? recorded)
     {
         recorded = null;
         if (TypeSpelling(syntax.Right) is not { } name)
@@ -431,7 +428,7 @@ public sealed partial class Binding
         var type = this.SubjectType(receiver, receiverSymbol, scope, this.TypeContext(receiver, scope) with { Projected = true });
         if (InAliasTarget(syntax, scope))
         {
-            // SPEC 18.2.1 (O-1292): a target names no projection, a family's application (BindAssociatedApplication) included. Its Contract and
+            // SPEC 18.2.1 (O-1292): a target names no projection, a family's application (ApplyFamily) included. Its Contract and
             // its receiver are bound as every Type argument there, for the failures written in them, and no associated Type is searched. The miss
             // rests on a failed receiver only where no path selected one, as a missing member does (ResolveMember; SPEC 23.1.2).
             recorded = type is null && receiverSymbol is null ? receiver : null;
@@ -483,7 +480,7 @@ public sealed partial class Binding
             return this.BindContainerReference(syntax, nested, scope, this.TypeContext(syntax, scope), []) is { } nestedType ? Complete(syntax.Right, nestedType) : null;
         }
 
-        if (this.UnappliedFamily(associated.Declaration, applyingOrigins))
+        if (this.UnappliedFamily(syntax, associated.Declaration))
         {
             recorded = syntax;
             return this.Record(syntax, BindingRequirement.InvalidAssociatedType, []);
@@ -495,6 +492,10 @@ public sealed partial class Binding
             // SPEC 8.5.5 (C4 rulings 8-9; O-639 (e) Reach r2.2): a withheld receiver (Withheld) is published by no Type (PublishType), so
             // no use either: the binding after the requests forms the projection again and registers it.
             this.projectionUses.Add((syntax, type, evidence));
+            if (FunctionSignatureOwner(syntax) is { InheritsContract: false, IsAnonymous: false } original && OutsideRoot(syntax) is not null)
+            {
+                this.OriginDeclarationFor(original).AddProjection(type, evidence); // It closes with its header (BindFunctionHeader).
+            }
         }
 
         this.SupplyUse(type, evidence, scope, syntax);
@@ -509,15 +510,20 @@ public sealed partial class Binding
             this.FormAtSite(type, receiver, (binding, subject, _) => binding.OweEvidence(subject, contract, premises, use)); // SPEC 8.6.1: a projection uses the conformance.
         }
 
-        var projection = this.ProjectionIdentity(type, associated, search.Reference!);
         this.PublishProjectionMember(syntax, associated);
-        Complete(syntax.Right, projection);
         if (!ReferenceEquals(receiver, syntax.Left))
         {
             this.PublishType(syntax.Left, type);
         }
 
-        return this.NormalizedProjection(projection, scope, applyingOrigins);
+        if (this.ApplyFamily(syntax, this.ProjectionIdentity(type, associated, search.Reference!), scope) is not { } projection)
+        {
+            recorded = syntax;
+            return null;
+        }
+
+        Complete(syntax.Right, projection);
+        return this.NormalizedProjection(projection, scope);
     }
 
     // SPEC 8.6.1: a projection's Type, an associated Type identified by its receiver and its declaring Contract reference at that receiver (a
@@ -569,14 +575,14 @@ public sealed partial class Binding
     private bool AwaitsSupply(BindingScope scope)
         => scope.Owner is FunctionKoto { TypeConstraints.Count: not 0 } function && scope.Constraints is not { Supplied: true } && BodyFunction(function);
 
-    // SPEC 8.5: a family with Origin parameters names a Type only once its Origin arguments are applied.
-    private bool UnappliedFamily(Koto declaration, bool applyingOrigins) => !applyingOrigins && this.AssociatedParameters(declaration).Length != 0;
+    // SPEC 8.5.4: whether `name` names a family with Origin parameters, `declaration`, for which no list is written: it names no Type.
+    private bool UnappliedFamily(Koto name, Koto declaration) => this.AssociatedParameters(declaration).Length != 0 && ListOf(name, out _) is null;
 
-    // A projection is normalized through the available Constraints, except while Constraint Types are bound or before the
-    // Origin arguments that the caller applies. The written Type it publishes holds no rested projection (TyCtxt.Unrested; the owner's
-    // O-690 (a)): a declaration keeps the projection as written, and each reader forms it again in its own query.
-    private BoundType NormalizedProjection(BoundType projection, BindingScope scope, bool applyingOrigins)
-        => this.bindingConstraintTypes || applyingOrigins ? projection : this.StatedType(projection, scope);
+    // A projection is normalized through the available Constraints, except while Constraint Types are bound. The written Type it
+    // publishes holds no rested projection (TyCtxt.Unrested; the owner's O-690 (a)): a declaration keeps the projection as written, and
+    // each reader forms it again in its own query.
+    private BoundType NormalizedProjection(BoundType projection, BindingScope scope)
+        => this.bindingConstraintTypes ? projection : this.StatedType(projection, scope);
 
     // One associated search (SearchAssociatedUse): the match, its declaring reference at the receiver, a second distinct match, the match's
     // conformance, the classes its premise rows were read in and the failed input a miss read; a struct's or an enum's clause reads the
@@ -648,6 +654,18 @@ public sealed partial class Binding
         {
             this.Record(clause, BindingRequirement.InvalidConstraint, []); // SPEC 8.5: a specification fixes its Type; only a requirement may end with a formation Type.
             return null;
+        }
+        else if (AssociatedHead(clause) is OriginApplicationKoto { OriginEntries.Items: var entries })
+        {
+            // SPEC 8.5.4: a named Origin parameter that the specification does not use is an Error at the name, unless the name is refused already.
+            foreach (ref readonly var entry in entries.AsSpan())
+            {
+                if (entry is { Kind: OriginEntryKind.Declaration, Value: IdentifierNameKoto name } && this.RecordedFailure(name) == BindingRequirement.None &&
+                    !(this.originUseWalk ??= new()).Uses(clause, name.IdentifierName))
+                {
+                    this.Record(name, BindingRequirement.InvalidOrigin, []);
+                }
+            }
         }
 
         var pending = false;
@@ -786,7 +804,7 @@ public sealed partial class Binding
         }
 
         var parameters = this.AssociatedParameters(associated.Declaration);
-        if (parameters.Length != (applied?.ArgumentNodes.Count ?? 0))
+        if (parameters.Length != (applied?.OriginEntries.Items.Length ?? 0))
         {
             return this.Record(clause, BindingRequirement.InvalidAssociatedType, []);
         }

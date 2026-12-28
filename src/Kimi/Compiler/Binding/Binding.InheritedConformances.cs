@@ -15,9 +15,8 @@ namespace Kimi.Compiler;
 // - Inputs: the struct's base clause read through BaseType, the base's paths in ImplTable. Outputs: the paths in ImplTable.
 // - Invariants: once clauses are bindable every by-type read demands the query first; a Done query has filled the table, and a read
 //   after an abandoned demand sees it without the struct's inherited paths, which no final reading has given yet. Before, a read sees
-//   what pass 0's sweep registered. A run whose base reads were not final is no standing run (LearnBases).
-//   The accessors' clausesBindable condition and the pass-0 sweep stay (DECISIONS R7-M640): before the clauses are bound a demand by Type
-//   would bind a projected clause too early.
+//   what pass 0's sweep registered. The accessors' clausesBindable condition and the pass-0 sweep stay (DECISIONS R7-M640): before the
+//   clauses are bound a demand by Type would bind a clause with a projection in an argument too early.
 // - Prohibitions: no record (ValidateBaseDeclaration and the verifications' callers own them); no read of a query state.
 public sealed partial class Binding
 {

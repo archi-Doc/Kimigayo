@@ -15,7 +15,7 @@ public class CaptureDiagnosticTest
 {
     private const string Inspect = "func inspect(text: ref/string) -> i32 => 3\n";
 
-    private const string Holder = "struct Holder {a}\n    public let item: ref/i32 during a\n\n    public init(item: ref/i32 during a) => self.item = item\n\n    public func twice(value: ref/i32 during a) -> i32 => value@follow * 2\n";
+    private const string Holder = "struct Holder {origin a}\n    public let item: ref{a}/i32\n\n    public init(item: ref{a}/i32) => self.item = item\n\n    public func twice(value: ref{a}/i32) -> i32 => value@follow * 2\n";
 
     private const string Apply = "func apply<F>(f: uniq/F) -> string\n    F is Callable<uniq, () -> string>\n    return f()\n";
 
@@ -44,7 +44,7 @@ public class CaptureDiagnosticTest
 
     // A function whose parameter x, a pair layer whose owner case Reborrows its target beside an invariant case, a capture entry holds only as a
     // located limit (SPEC 23.1.1; Captures' interim row, PLAN G1355).
-    private const string LimitedLayer = "func f<s/T>(m: s/T, x: s/(uniq/i32 during b) during a, w: ref/i32 during a, z: ref/i32 during b) -> i32\n    s is owner or uniq\n";
+    private const string LimitedLayer = "func f<s/T>(m: s/T, x: s{origin a}/uniq{origin b}/i32, w: ref{a}/i32, z: ref{b}/i32) -> i32\n    s is owner or uniq\n";
 
     // SPEC 7.7.2: a capture name that a later entry, or a parameter, repeats is one DuplicateBinding_Kd at the later name, with the
     // entry it repeats related; it was located at the whole closure. A later call of the closure rests on it.
@@ -300,11 +300,11 @@ public class CaptureDiagnosticTest
     // gives `a outlives static` proves nothing of its captures, and proves the Copies of its own body (body) and of the entries that
     // body evaluates (inner entry). Each row is valid with `premise` at the mark. The first two were InternalInvariant_Kd.
     [Theory]
-    [InlineData("entry", "func k(x: ref/i32 during a) -> i32\n§    let c = C<ref/i32 during a>.init(x)\n    let f = func [c] (p: Option<ref/(ref/i32 during a) during static>) -> i32 => 0\n    return 0", "    origin a outlives static\n", "TransferRequired_Kd c")]
-    [InlineData("omitted", "func k(x: ref/i32 during a) -> i32\n§    let c = C<ref/i32 during a>.init(x)\n    let f = func (p: Option<ref/(ref/i32 during a) during static>) -> i32 => peek(c@ref)\n    return 0", "    origin a outlives static\n", "TransferRequired_Kd func (p: Option<ref/(ref/i32 during a) during static>) -> i32 => peek(c@ref)")]
-    [InlineData("inner entry", "func k(x: ref/i32 during a) -> i32\n    let c = C<ref/i32 during a>.init(x)\n    let f = func [c@move] (n: i32§) -> i32\n        let g = func [c] () -> i32 => 0\n        let h = func [c] () -> i32 => 0\n        return 0\n    return 0", ", p: Option<ref/(ref/i32 during a) during static>", "TransferRequired_Kd c | TransferRequired_Kd c")]
-    [InlineData("body", "func k(x: ref/i32 during a) -> i32\n    let c = C<ref/i32 during a>.init(x)\n    let f = func [c@move] (n: i32§) -> i32\n        let g = c\n        let h = c\n        return 0\n    return 0", ", p: Option<ref/(ref/i32 during a) during static>", "TransferRequired_Kd c | TransferRequired_Kd c")]
-    [InlineData("value", "func k(x: ref/i32 during a) -> i32\n§    let c = C<ref/i32 during a>.init(x)\n    let f = func [c@move] (p: Option<ref/(ref/i32 during a) during static>) -> i32 => 0\n    let g = f\n    let h = f\n    return 0", "    origin a outlives static\n", "TransferRequired_Kd f | TransferRequired_Kd f")]
+    [InlineData("entry", "func k(x: ref{origin a}/i32) -> i32\n§    let c = C<ref{a}/i32>.init(x)\n    let f = func [c] (p: Option<ref{static}/ref{a}/i32>) -> i32 => 0\n    return 0", "    a outlives static\n", "TransferRequired_Kd c")]
+    [InlineData("omitted", "func k(x: ref{origin a}/i32) -> i32\n§    let c = C<ref{a}/i32>.init(x)\n    let f = func (p: Option<ref{static}/ref{a}/i32>) -> i32 => peek(c@ref)\n    return 0", "    a outlives static\n", "TransferRequired_Kd func (p: Option<ref{static}/ref{a}/i32>) -> i32 => peek(c@ref)")]
+    [InlineData("inner entry", "func k(x: ref{origin a}/i32) -> i32\n    let c = C<ref{a}/i32>.init(x)\n    let f = func [c@move] (n: i32§) -> i32\n        let g = func [c] () -> i32 => 0\n        let h = func [c] () -> i32 => 0\n        return 0\n    return 0", ", p: Option<ref{static}/ref{a}/i32>", "TransferRequired_Kd c | TransferRequired_Kd c")]
+    [InlineData("body", "func k(x: ref{origin a}/i32) -> i32\n    let c = C<ref{a}/i32>.init(x)\n    let f = func [c@move] (n: i32§) -> i32\n        let g = c\n        let h = c\n        return 0\n    return 0", ", p: Option<ref{static}/ref{a}/i32>", "TransferRequired_Kd c | TransferRequired_Kd c")]
+    [InlineData("value", "func k(x: ref{origin a}/i32) -> i32\n§    let c = C<ref{a}/i32>.init(x)\n    let f = func [c@move] (p: Option<ref{static}/ref{a}/i32>) -> i32 => 0\n    let g = f\n    let h = f\n    return 0", "    a outlives static\n", "TransferRequired_Kd f | TransferRequired_Kd f")]
     public void ACapturesCopyReadsThePremisesOfTheBodyThatEvaluatesTheLiteral(string form, string program, string premise, string records)
     {
         const string C = "struct C<T>\n    Self is Copy when T is Owned\n    public let n: i32\n    public init(v: T) => self.n = 0\nfunc peek<T>(c: ref/C<T>) -> i32 => 0\n";
@@ -327,7 +327,7 @@ public class CaptureDiagnosticTest
     public void ACapturesCopyIsJudgedAgainOnceItsBodyIsBound(string form, string closure, string records)
     {
         const string Head = "struct C<T>\n    Self is Copy when T is Owned\n    public let n: i32\n    public init(v: T) => self.n = 0\nfunc peek<T>(c: ref/C<T>) -> i32 => 0\n" +
-            "func take(f: () -> i32) -> i32 => f()\nfunc id2(x: Option<ref/i32 during q>) -> ref/i32 during q => $abort(\"no\")\nfunc k(p: ref/i32 during static) -> i32\n    let n: i32 = 1\n    var b = p\n    let t = id2(.Some(b))\n    let c = C<ref/i32 during t>.init(t)\n";
+            "func take(f: () -> i32) -> i32 => f()\nfunc id2(x: Option<ref{origin q}/i32>) -> ref{q}/i32 => $abort(\"no\")\nfunc k(p: ref{static}/i32) -> i32\n    let n: i32 = 1\n    var b = p\n    let t = id2(.Some(b))\n    let c = C<ref{t}/i32>.init(t)\n";
         Assert.Equal((form, records), (form, Records(Head + closure + "    b = n@ref\n    return 0" + Main)));
         Assert.Equal((form, string.Empty), (form, Records(Head + closure + "    b = p\n    return 0" + Main)));
     }
@@ -340,8 +340,8 @@ public class CaptureDiagnosticTest
     public void ACapturesCopyRestsOnTheRegionAHeldClosuresSignatureNames(string form, string captures)
     {
         const string Head = "struct C<T>\n    Self is Copy when T is Owned\n    public let n: i32\n    public init(v: T) => self.n = 0\n" +
-            "func id2(x: Option<ref/i32 during q>) -> ref/i32 during q => $abort(\"no\")\nfunc k(p: ref/i32 during static) -> i32\n    let n: i32 = 1\n    var b = p\n    let t = id2(.Some(b))\n    let g = func ";
-        const string Capture = " (x: ref/i32 during t) -> i32 => 0\n    let c = C.init(g)\n    let f = func [c] () -> i32 => 0\n    b = ";
+            "func id2(x: Option<ref{origin q}/i32>) -> ref{q}/i32 => $abort(\"no\")\nfunc k(p: ref{static}/i32) -> i32\n    let n: i32 = 1\n    var b = p\n    let t = id2(.Some(b))\n    let g = func ";
+        const string Capture = " (x: ref{t}/i32) -> i32 => 0\n    let c = C.init(g)\n    let f = func [c] () -> i32 => 0\n    b = ";
         Assert.Equal((form, "TransferRequired_Kd c"), (form, Records(Head + captures + Capture + "n@ref\n    return 0" + Main)));
     }
 
@@ -358,15 +358,12 @@ public class CaptureDiagnosticTest
     // SPEC 7.7.2, 9.3, 23.1.2 (DECISIONS R7-M150, BU-265): every entry of a written list is judged at its own node and the body is bound
     // whatever an entry's verdict: a failed entry's record beside a body local's own (t13); an entry over a failed source rests on it,
     // and so do the body's value uses of it (n1); an inner literal under an enclosing literal whose entry failed judges its own entries
-    // and binds its body (n2-i, n2-ii). A source pending at an early demand (a nested header naming the entry, over a `for` or a
-    // Pattern binding) leaves the list unformed with nothing recorded, and the literal's own binding forms it (t12h, p-pending-pattern-h).
+    // and binds its body (n2-i, n2-ii).
     [Theory]
     [InlineData("func f() -> i32\n    let g = func [nope] () -> i32\n        let y = missing3\n        return 1\n    return g()\n", "InvalidCaptureBinding_Kd nope | UnresolvedBinding_Kd missing3")]
     [InlineData("func f() -> i32\n    let a = missing\n    let g = func [a] () -> i32\n        let y = a + 1\n        return y\n    return g()\n", "UnresolvedBinding_Kd missing")]
     [InlineData("func f() -> i32\n    let b: i32 = 2\n    let g = func [nope, b] () -> i32\n        let h = func [nope2, b] () -> i32 => b + missing5\n        return h()\n    return g()\n", "InvalidCaptureBinding_Kd nope | InvalidCaptureBinding_Kd nope2 | UnresolvedBinding_Kd missing5")]
     [InlineData("func f() -> i32\n    let b: i32 = 2\n    let g = func [nope, b] () -> i32\n        let h = func [b] () -> i32 => b + missing6\n        return h()\n    return g()\n", "InvalidCaptureBinding_Kd nope | UnresolvedBinding_Kd missing6")]
-    [InlineData("func f() -> i32\n    let xs: Array<i32> = [1, 2]\n    var total: i32 = 0\n    for item in xs\n        let k = item\n        let c = func [k] () -> i32\n            func h(v: ref/i32 during k) -> i32 => v@follow\n            return h(k)\n        total = total + c()\n    return total\n", "")]
-    [InlineData("func f() -> i32\n    let t = (1, 2)\n    match t\n        (let a, _)\n            let k = a\n            let c = func [k] () -> i32\n                func h(v: ref/i32 during k) -> i32 => v@follow\n                return h(k)\n            return c()\n    return 0\n", "")]
     public void EveryEntryIsJudgedAndTheBodyIsBound(string source, string records)
         => Assert.Equal(records, Records(source + Main));
 

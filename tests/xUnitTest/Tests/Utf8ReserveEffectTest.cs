@@ -112,8 +112,8 @@ public class Utf8ReserveEffectTest
     // SPEC 8.6: synthesized calls are part of the summary: indexers, iteration steps, and key comparisons through a
     // borrowed Dictionary.
     [Theory]
-    [InlineData("struct Table\n    Self is Indexable<isize>\n    associate Element is i32\n    var value: i32 = 0\n    public init() => ()\n    public func index(self, key: ref/isize) -> ref/i32 during self\n        _ = State.value\n        return self.value@ref\n", "let table = Table.init()\n        _ = table[0]")]
-    [InlineData("struct Numbers {source}\n    Self is Iterator\n    associate Iterator.Item is i32\n    let value: ref/i32 during source\n    public init(value: ref/i32 during source) => self.value = value\n    public func next(self: uniq/Self) -> Option<i32>\n        _ = State.value\n        return .None\nstruct Values\n    Self is Iterable\n    associate Iterable.IteratorType(source) is Numbers during source\n    var value: i32 = 7\n    public init() => ()\n    public func iterate(self: ref/Self during source) -> Numbers during source => Numbers.init(self.value@ref)\n", "let values = Values.init()\n        for n in values\n            _ = n")]
+    [InlineData("struct Table\n    Self is Indexable<isize>\n    associate Element is i32\n    var value: i32 = 0\n    public init() => ()\n    public func index(self, key: ref/isize) -> ref{self}/i32\n        _ = State.value\n        return self.value@ref\n", "let table = Table.init()\n        _ = table[0]")]
+    [InlineData("struct Numbers {origin source}\n    Self is Iterator\n    associate Iterator.Item is i32\n    let value: ref{source}/i32\n    public init(value: ref{source}/i32) => self.value = value\n    public func next(self: uniq/Self) -> Option<i32>\n        _ = State.value\n        return .None\nstruct Values\n    Self is Iterable\n    associate Iterable.IteratorType{origin source} is Numbers{source}\n    var value: i32 = 7\n    public init() => ()\n    public func iterate(self: ref{origin source}/Self) -> Numbers{source} => Numbers.init(self.value@ref)\n", "let values = Values.init()\n        for n in values\n            _ = n")]
     [InlineData("struct Key\n    Self is Equatable\n    public init() => ()\n    public func equals(self: ref/Self, other: ref/Self) -> bool\n        _ = State.value\n        return true\n", "var values: Dictionary<Key, i32> = [:]\n        let borrowed = values@ref\n        _ = borrowed[Key.init()]")]
     public void SynthesizedCallEffectsAreChecked(string declarations, string operation)
         => AssertRefused(Analyze(State + declarations, operation));
@@ -144,7 +144,7 @@ public class Utf8ReserveEffectTest
     public void ClearingBorrowedArraysChecksElementDestruction(string helper, string operation)
     {
         var source = State + "struct Noisy\n    drop => State.value += 1\n" + helper +
-            "struct Writer {source}\n    Self is BufferWriter\n    let items: uniq/Array<Noisy> during source\n    public func reserve(self: uniq/Self, minimum: isize) -> Result<WriteWindow, BufferFull>\n        " + operation + "\n        return .Err(BufferFull.init())";
+            "struct Writer {origin source}\n    Self is BufferWriter\n    let items: uniq{source}/Array<Noisy>\n    public func reserve(self: uniq/Self, minimum: isize) -> Result<WriteWindow, BufferFull>\n        " + operation + "\n        return .Err(BufferFull.init())";
         var c = MinimalEmissionTest.Analyze(source);
         MinimalEmissionTest.AssertEffectBoundRejected(c);
     }
@@ -158,7 +158,7 @@ public class Utf8ReserveEffectTest
     {
         // The static is declared only where a noisy key or value reads it (DECISIONS R5-M145).
         var prefix = (noisy ? State : string.Empty) + "struct Item\n    Self is Equatable\n    public func equals(self: ref/Self, other: ref/Self) -> bool => true\n    drop => " + (noisy ? "State.value += 1\n" : "()\n");
-        var source = prefix + "struct Writer {source}\n    Self is BufferWriter\n    let items: uniq/Dictionary<" + (key ? "Item, i32" : "i32, Item") + "> during source\n    public func reserve(self: uniq/Self, minimum: isize) -> Result<WriteWindow, BufferFull>\n        self.items.clear()\n        return .Err(BufferFull.init())";
+        var source = prefix + "struct Writer {origin source}\n    Self is BufferWriter\n    let items: uniq{source}/Dictionary<" + (key ? "Item, i32" : "i32, Item") + ">\n    public func reserve(self: uniq/Self, minimum: isize) -> Result<WriteWindow, BufferFull>\n        self.items.clear()\n        return .Err(BufferFull.init())";
         var c = MinimalEmissionTest.Analyze(source);
         if (noisy)
         {

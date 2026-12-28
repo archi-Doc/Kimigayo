@@ -240,11 +240,11 @@ public sealed partial class FunctionCodegenTest
     // unused one, a call signature's and what a declaration that it names stores (S) too; a pair layer's slot (D) where the instance's binder is a
     // borrow alone.
     [Theory]
-    [InlineData("ref/i32 during static", true)]
+    [InlineData("ref{static}/i32", true)]
     [InlineData("S", true)]
-    [InlineData("(ref/i32 during static) -> ()", true)]
+    [InlineData("(ref{static}/i32) -> ()", true)]
     [InlineData("P<Option<S>>", true)]
-    [InlineData("D<ref/i32 during static>", true)]
+    [InlineData("D<ref{static}/i32>", true)]
     [InlineData("i32", false)]
     [InlineData("P<string>", false)]
     [InlineData("(i32) -> ()", false)]
@@ -255,8 +255,8 @@ public sealed partial class FunctionCodegenTest
     public void ShutdownAsksOwnedOriginsOfASlotsType(string argument, bool registered)
     {
         var c = Analyze(
-            "struct P<T>\n    public init() => ()\nstruct S\n    public let r: ref/i32 during static\n    public init(r: ref/i32 during static) => self.r = r\n" +
-            "struct D<s/T>\n    s is owner or ref\n    public let x: s/T during static\n    public init(x: s/T during static) => self.x = x@move\n" +
+            "struct P<T>\n    public init() => ()\nstruct S\n    public let r: ref{static}/i32\n    public init(r: ref{static}/i32) => self.r = r\n" +
+            "struct D<s/T>\n    s is owner or ref\n    public let x: s{static}/T\n    public init(x: s{static}/T) => self.x = x@move\n" +
             "struct E<s/T>\n    s is owner or ref\n    public let d: D<s/T>\n    public init(d: D<s/T>) => self.d = d@move\n" +
             $"group G\n    public let h: P<{argument}> = P<{argument}>.init()\n",
             OutputKind.Library);
@@ -271,8 +271,8 @@ public sealed partial class FunctionCodegenTest
     [InlineData("G.look", true)]
     [InlineData("G.result", true)]
     [InlineData("G.field", true)]
-    [InlineData("G.same<ref/i32 during static>", true)]
-    [InlineData("func (x: ref/i32 during static) -> i32 => 7", true)]
+    [InlineData("G.same<ref{static}/i32>", true)]
+    [InlineData("func (x: ref{static}/i32) -> i32 => 7", true)]
     [InlineData("(1, G.look)", true)]
     [InlineData("G.lent", true)]
     [InlineData("G.deep", true)]
@@ -280,21 +280,21 @@ public sealed partial class FunctionCodegenTest
     [InlineData("G.view", false)]
     [InlineData("G.higher", false)]
     [InlineData("G.owned", false)]
-    [InlineData("G.size<ref/i32 during static>", false)]
+    [InlineData("G.size<ref{static}/i32>", false)]
     [InlineData("G.same<i32>", false)]
     [InlineData("func (x: ref/i32) -> i32 => 7", false)]
     public void ShutdownAsksACallablesSignature(string callable, bool registered)
     {
         var c = Analyze(
             "struct P<T>\n    public let n: i32 = 1\n    public init() => ()\nstruct Slot<T>\n    T is Owned\n    public group G\n" +
-            "        public let p: P<T> = P<T>.init()\nstruct S\n    public let r: ref/i32 during static\n    public init(r: ref/i32 during static) => self.r = r\n" +
-            "struct D<s/T>\n    s is owner or ref\n    public let x: s/T during static\n    public init(x: s/T during static) => self.x = x@move\n" +
+            "        public let p: P<T> = P<T>.init()\nstruct S\n    public let r: ref{static}/i32\n    public init(r: ref{static}/i32) => self.r = r\n" +
+            "struct D<s/T>\n    s is owner or ref\n    public let x: s{static}/T\n    public init(x: s{static}/T) => self.x = x@move\n" +
             "struct E<s/T>\n    s is owner or ref\n    public let d: D<s/T>\n    public init(d: D<s/T>) => self.d = d@move\n" +
-            "struct V {a}\n    public let r: ref/i32 during a\n    public init(r: ref/i32 during a) => self.r = r\n" +
-            "group G\n    public func look(x: ref/i32 during static) -> i32 => 7\n    public func result() -> Option<ref/i32 during static> => .None\n" +
+            "struct V {origin a}\n    public let r: ref{a}/i32\n    public init(r: ref{a}/i32) => self.r = r\n" +
+            "group G\n    public func look(x: ref{static}/i32) -> i32 => 7\n    public func result() -> Option<ref{static}/i32> => .None\n" +
             "    public func field(x: S) -> i32 => 7\n    public func same<T>(x: T) -> i32 => 7\n    public func call(x: ref/i32) -> i32 => 7\n" +
-            "    public func view(x: V{a}) -> i32 => 7\n    public func higher(f: (ref/i32) -> i32) -> i32 => 7\n    public func size<T>() -> i32 => 7\n" +
-            "    public func lent(x: D<ref/i32 during a>) -> i32 => 7\n    public func deep(x: E<ref/i32 during a>) -> i32 => 7\n    public func owned(x: E<i32>) -> i32 => 7\n" +
+            "    public func view(x: V) -> i32 => 7\n    public func higher(f: (ref/i32) -> i32) -> i32 => 7\n    public func size<T>() -> i32 => 7\n" +
+            "    public func lent(x: D<ref{origin a}/i32>) -> i32 => 7\n    public func deep(x: E<ref{origin a}/i32>) -> i32 => 7\n    public func owned(x: E<i32>) -> i32 => 7\n" +
             "func probe<T>(value: T) -> i32\n    T is Owned\n    return Slot<T>.G.p.n\n" +
             $"func use() -> i32\n    let f = {callable}\n    return probe(f)\n",
             OutputKind.Library);

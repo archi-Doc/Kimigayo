@@ -10,14 +10,14 @@ namespace XunitTest;
 // receiver or parameter stays within that borrow.
 public class StoredReferenceResultBoundTest
 {
-    private const string View = "struct E {a}\n    public var view: uniq/i32 during a\n\n    public init(view: uniq/i32 during a) => self.view = view\n\n" +
+    private const string View = "struct E {origin a}\n    public var view: uniq{a}/i32\n\n    public init(view: uniq{a}/i32) => self.view = view\n\n" +
         "    public func bump(self: uniq/Self) -> () => self.view@follow += 1\n";
 
     [Theory]
-    [InlineData(View + "    public func get(self: ref/Self) -> ref/i32 during self.a => self.view@follow@ref\n")]
-    [InlineData(View + "    public func step(self: uniq/Self) -> ref/i32 during self.a\n        self.view@follow += 1\n        return self.view@follow@ref\n")]
-    [InlineData(View + "    public func bad(self: uniq/Self) -> uniq/i32 during self.a => self.view\n")]
-    [InlineData("func get(h: ref/(uniq/i32 during a)) -> ref/i32 during a => h@follow@follow@ref\n")]
+    [InlineData(View + "    public func get(self: ref/Self) -> ref{self.a}/i32 => self.view@follow@ref\n")]
+    [InlineData(View + "    public func step(self: uniq/Self) -> ref{self.a}/i32\n        self.view@follow += 1\n        return self.view@follow@ref\n")]
+    [InlineData(View + "    public func bad(self: uniq/Self) -> uniq{self.a}/i32 => self.view\n")]
+    [InlineData("func get(h: ref/uniq{origin a}/i32) -> ref{a}/i32 => h@follow@follow@ref\n")]
     public void AResultDetachedFromTheReachingBorrowIsRejected(string declarations)
     {
         var c = MinimalEmissionTest.Analyze(declarations);
@@ -25,8 +25,8 @@ public class StoredReferenceResultBoundTest
     }
 
     [Theory]
-    [InlineData("Shared", View + "    public func get(self: ref/Self) -> ref/i32 during self => self.view@follow@ref\nvar n = 7\nvar e = E.init(view: n@uniq)\nlet r = e.get()\nrequire r == 7 else => $abort(\"r\")\ne.bump()")]
-    [InlineData("Exclusive", View + "    public func take(self: uniq/Self) -> uniq/i32 during self => self.view\nvar n = 7\nvar e = E.init(view: n@uniq)\nlet r = e.take()\nr@follow += 1\ne.bump()\nrequire n == 9 else => $abort(\"n\")")]
+    [InlineData("Shared", View + "    public func get(self: ref/Self) -> ref{self}/i32 => self.view@follow@ref\nvar n = 7\nvar e = E.init(view: n@uniq)\nlet r = e.get()\nrequire r == 7 else => $abort(\"r\")\ne.bump()")]
+    [InlineData("Exclusive", View + "    public func take(self: uniq/Self) -> uniq{self}/i32 => self.view\nvar n = 7\nvar e = E.init(view: n@uniq)\nlet r = e.take()\nr@follow += 1\ne.bump()\nrequire n == 9 else => $abort(\"n\")")]
     public void AResultBoundedByItsReceiverRuns(string name, string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -37,7 +37,7 @@ public class StoredReferenceResultBoundTest
     [Fact]
     public void TheReceiverStaysLentWhileTheResultLives()
     {
-        var c = MinimalEmissionTest.Analyze(View + "    public func get(self: ref/Self) -> ref/i32 during self => self.view@follow@ref\nvar n = 7\nvar e = E.init(view: n@uniq)\nlet r = e.get()\ne.bump()\nrequire r == 7 else => $abort(\"aliased\")");
+        var c = MinimalEmissionTest.Analyze(View + "    public func get(self: ref/Self) -> ref{self}/i32 => self.view@follow@ref\nvar n = 7\nvar e = E.init(view: n@uniq)\nlet r = e.get()\ne.bump()\nrequire r == 7 else => $abort(\"aliased\")");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.Contains(c.Problems, x => x.Code.IsLoanConflict());
         Assert.False(c.Generate(TextWriter.Null));

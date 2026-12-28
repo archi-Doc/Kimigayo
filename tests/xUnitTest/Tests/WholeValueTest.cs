@@ -34,7 +34,7 @@ public class WholeValueTest
         Assert.Equal(expected ? ConstraintProof.Proven : ConstraintProof.Refuted, c.Binding.ProveSealed(f.Parameters[0].Type.TypeOf()!, f));
     }
 
-    // A body-local projection isolates the capability: rc/arc have no outer Origin for a `during x` result.
+    // A body-local projection isolates the capability: rc/arc have no outer Origin for a `{x}` result.
     [Theory]
     [InlineData("objref", "ref", true)]
     [InlineData("objuniq", "ref", true)]
@@ -55,8 +55,8 @@ public class WholeValueTest
     }
 
     [Theory]
-    [InlineData("func f<T>(x: objref/T) -> ref/T during x => x@follow@ref")]
-    [InlineData("open struct S\nfunc f(x: objref/S) -> ref/S during x => x@follow@ref")]
+    [InlineData("func f<T>(x: objref/T) -> ref{x}/T => x@follow@ref")]
+    [InlineData("open struct S\nfunc f(x: objref/S) -> ref{x}/S => x@follow@ref")]
     [InlineData("struct S\nfunc read(x: ref/S) => ()\nfunc f(x: objref/S) => read(x)")]
     [InlineData("struct S\n    Self is Sealed")]
     [InlineData("contract C: Sealed\nopen struct S\n    Self is C")]
@@ -120,14 +120,14 @@ public class WholeValueTest
     [InlineData("(i32, string)")]
     public void ObjectsMayHaveNonStructPayloads(string type)
     {
-        var c = CompilationTestHelper.Parse($"func f(x: objref/{type}) -> ref/{type} during x => x@follow@ref");
+        var c = CompilationTestHelper.Parse($"func f(x: objref/{type}) -> ref{{x}}/{type} => x@follow@ref");
         Assert.True(c.Bind().IsComplete, Describe(c));
     }
 
     [Fact]
     public void SealedBorrowedPayloadHasCheckedRuntimeSupport()
     {
-        var c = MinimalEmissionTest.Analyze("struct S\nfunc f(x: objref/S) -> ref/S during x => x@follow@ref\n()");
+        var c = MinimalEmissionTest.Analyze("struct S\nfunc f(x: objref/S) -> ref{x}/S => x@follow@ref\n()");
         Assert.True(c.Binding.Result.IsComplete, Describe(c));
         Assert.True(c.Analysis.IsVerified);
         Assert.True(c.Generate(TextWriter.Null), MinimalEmissionTest.Describe(c));
@@ -164,7 +164,7 @@ public class WholeValueTest
     [InlineData("not (Sealed and ObjectPayload)", false)]
     public void ProjectionUsesDeclaredProofRules(string constraint, bool expected)
     {
-        var c = CompilationTestHelper.Parse($"func f<T>(x: objref/T) -> ref/T during x\n    T is {constraint}\n    return x@follow@ref");
+        var c = CompilationTestHelper.Parse($"func f<T>(x: objref/T) -> ref{{x}}/T\n    T is {constraint}\n    return x@follow@ref");
         Assert.Equal(expected, c.Bind().IsComplete);
     }
 
@@ -224,8 +224,8 @@ public class WholeValueTest
     }
 
     [Theory]
-    [InlineData("func f(x: objref/Cell<i32>) -> ref/Cell<i64> during x => x@follow@ref/Cell<i64>")]
-    [InlineData("func f(x: objref/Cell<i32>) -> ref/Cell<i32> during x => x@follow@(ref/Cell<i32> during x)")]
+    [InlineData("func f(x: objref/Cell<i32>) -> ref{x}/Cell<i64> => x@follow@ref/Cell<i64>")]
+    [InlineData("func f(x: objref/Cell<i32>) -> ref{x}/Cell<i32> => x@follow@ref{x}/Cell<i32>")]
     public void PayloadProjectionDoesNotConvertInternalTypesOrAcceptTargetOrigin(string function)
     {
         var c = CompilationTestHelper.Parse("struct Cell<T>\n    let item: T\n" + function);

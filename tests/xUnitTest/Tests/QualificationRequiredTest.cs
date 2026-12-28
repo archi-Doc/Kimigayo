@@ -11,13 +11,23 @@ namespace XunitTest;
 
 public class QualificationRequiredTest
 {
+    private const string ReceiverV = "struct V\n    public init() => ()\n    public func x(self: ref/Self) -> i32 => 2\n";
+
+    private const string OpenedToken = "struct Family<T>\n    public group H\n        public group Token\n            public func x() -> i32 => 1\n";
+
+    private const string OpenedValue = "struct Family<T>\n    public group H\n        public let Token: V = V.init()\n";
+
+    private const string LocalToken = "func f() -> i32\n    let Token = V.init()\n    return Token.x()\n";
+
+    private const string LocalSub = "struct W\n    public let Sub: V = V.init()\n    public init() => ()\nfunc f() -> i32\n    let Token = W.init()\n    return Token.Sub.x()\n";
+
     [Theory]
     [InlineData("group Outer\n    func marker() -> i32 => 1\n    open struct Base\n        public func marker() -> i32 => 25\n    struct Derived: Base\n        func read() -> i32 => marker()", "marker", "Self.")]
     [InlineData("open struct Base\n    protected var count: i32 = 1\nstruct Derived: Base\n    func read(self: ref/Self) -> i32 => count", "count", "self.")]
     [InlineData("struct Node\nopen struct Base\n    public struct Node\nstruct Derived: Base\n    func read(value: Node) => ()", "Node", "Self.")]
     [InlineData("struct Item\n    var count: i32 = 1\n    func read(self: ref/Self) -> i32 => count", "count", "self.")]
     [InlineData("struct Item\n    let id: i32 = 1\n    drop\n        if id == 1 => Console.writeLine(\"first\")", "id", "self.")]
-    [InlineData("struct View<T> {source}\n    let value: ref/T during source\n    func f(self: ref/Self) -> ref/T during self.source => value", "value", "self.")]
+    [InlineData("struct View<T> {origin source}\n    let value: ref{source}/T\n    func f(self: ref/Self) -> ref{self.source}/T => value", "value", "self.")]
     public void AContainerStopsUnqualifiedLookup(string declarations, string name, string qualifier)
     {
         var source = declarations + "\npublic func main() => ()";
@@ -164,20 +174,6 @@ public class QualificationRequiredTest
             Assert.True(expected);
             Assert.Equal(valid, CompilationTestHelper.Reload(c).Bind().IsComplete);
         }
-    }
-
-    // SPEC 9.5 (R7-N2d): a projected base stops a name as a nominal one does, also before the clause can be bound, in a clause, a
-    // Constraint and behind an opening alias; each was accepted before.
-    [Theory]
-    [InlineData("contract HasBase\n    associate Parent\nstruct Source\n    Self is HasBase\n    associate HasBase.Parent is Q\nopen struct Q\n    public open struct N\n        public init() => ()\n    public init() => ()\npublic open struct N\n    public func far(self) -> i32 => 2\n    public init() => ()\nstruct T: Source.(HasBase).Parent\n    public init(): base() => ()\n    struct U: N\n        public init() => ()")]
-    [InlineData("alias G1\ncontract HasBase\n    associate Parent\nstruct Source\n    Self is HasBase\n    associate HasBase.Parent is Q\ngroup G1\n    public open struct N\n        public init() => ()\nopen struct Q\n    public open struct N\n        public init() => ()\n    public init() => ()\nstruct T: Source.(HasBase).Parent\n    public init(): base() => ()\n    struct U: N\n        public init() => ()")]
-    [InlineData("contract K<T>\ncontract HasBase\n    associate Parent\nstruct Source\n    Self is HasBase\n    associate HasBase.Parent is Q\nopen struct Q\n    public struct N\n    public init() => ()\nstruct N\nstruct T: Source.(HasBase).Parent\n    Self is K<N>\n    public init(): base() => ()")]
-    [InlineData("contract K<T>\ncontract K2<T>\ncontract HasItem\n    associate Item\ncontract HasBase\n    associate Parent\nstruct Source\n    Self is HasBase\n    associate HasBase.Parent is Q\nopen struct Q: R\n    Self is HasItem\n    associate HasItem.Item is i32\n    protected open struct N\n        public init() => ()\n    public init() => ()\nopen struct R\n    private open struct N\n        public init() => ()\n    public init() => ()\n    struct T: Source.(HasBase).Parent\n        Self is K<Q.N>\n        Self is K2<T.(HasItem).Item>\n        public init(): base() => ()")]
-    public void AProjectedBaseStopsANameAsANominalOneDoes(string source)
-    {
-        var c = CompilationTestHelper.Parse(source);
-        Assert.False(c.Bind().IsComplete);
-        Assert.Contains(c.Binding.Issues, static x => x.Code == DiagnosticCode.QualificationRequired_Kd);
     }
 
     // SPEC 9.5, 18.2.1 (PLAN G632; R7-N1 c2): an unqualified Name never selects an enum Case or a member that needs a receiver, at the
@@ -335,6 +331,31 @@ public class QualificationRequiredTest
         var c = CompilationTestHelper.Parse(source);
         Assert.Equal(records.Length == 0, c.Bind().IsComplete);
         Assert.Equal(records, string.Join('|', c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}").Order(StringComparer.Ordinal)));
+    }
+
+    // SPEC 9.6, 9.5.1, 18.2.2 (DECISIONS R7-M159, R7-M759): a Name that two opening aliases give with different arguments is ambiguous in its
+    // namespace, which fails that path alone: the other namespace's path is taken, whichever it is, also where the Name opens a longer left.
+    // One alias leaves both paths standing; no path left keeps the record of the failed one (a value from two such aliases is PLAN G3520's limit).
+    [Theory]
+    [InlineData("i32 string", OpenedToken + LocalToken, "")]
+    [InlineData("i32", OpenedToken + LocalToken, "AmbiguousBinding_Kd Token.x")]
+    [InlineData("i32 string", OpenedToken + "func f() -> i32 => Token.x()\n", "AmbiguousBinding_Kd Token")]
+    [InlineData("i32 string i32", OpenedToken + LocalToken, "")]
+    [InlineData("i32 string", OpenedValue + "group Token\n    public func x() -> i32 => 1\nfunc f() -> i32 => Token.x()\n", "")]
+    [InlineData("i32", OpenedValue + "group Token\n    public func x() -> i32 => 1\nfunc f() -> i32 => Token.x()\n", "AmbiguousBinding_Kd Token.x")]
+    [InlineData("i32 string", OpenedValue + "group Token\n    public func y() -> i32 => 1\nfunc f() -> i32 => Token.x()\n", "Unsupported_Kd Token")]
+    [InlineData("i32 string", OpenedValue + "        public group Token\n            public func x() -> i32 => 1\nfunc f() -> i32 => Token.x()\n", "AmbiguousBinding_Kd Token")]
+    [InlineData("i32 string", OpenedToken + "            public group Sub\n                public func x() -> i32 => 1\n" + LocalSub, "")]
+    [InlineData("i32", OpenedToken + "            public group Sub\n                public func x() -> i32 => 1\n" + LocalSub, "Unsupported_Kd Token.Sub")]
+    public void AnAmbiguityInsideOneNamespaceFailsThatPathAlone(string arguments, string declarations, string records)
+    {
+        string[] aliases = [.. arguments.Split(' ').Select(static x => $"alias Family<{x}>.H\n")];
+        foreach (var opened in new[] { string.Concat(aliases), string.Concat(aliases.Reverse()) })
+        {
+            var c = CompilationTestHelper.Parse(opened + ReceiverV + declarations);
+            Assert.Equal(records.Length == 0, c.Bind().IsComplete);
+            Assert.Equal(records, string.Join('|', c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}").Order(StringComparer.Ordinal)));
+        }
     }
 
     // T5 (PLAN G1557; fail-before: NoApplicableOverload_Kd T.k()): H's `k` is a Type function, so the value path `T: ref/H` fails at it

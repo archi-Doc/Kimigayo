@@ -12,8 +12,7 @@ namespace Kimi.Compiler;
 //   room for sixteen kinds; a seventeenth fails BindingSymbol.QueryRoom at compile time. The output stays where the kind's owner publishes
 //   it (Signature, owned by BindHeader: the symbol's and its parameters' Types). Error is a failed query's answer: its kind's rule
 //   recorded the failure at the declaration (SPEC 23.1.2), and each reader of the failed answer its row names rests on that record
-//   (QueryRecord), never on what the computation consulted (R7-D2 d2; G812 ruling 167). DirectBase's alone is no failure and has no
-//   record: the base was read too early (its row).
+//   (QueryRecord), never on what the computation consulted (R7-D2 d2; G812 ruling 167).
 // - Invariants: a state set in an earlier pass reads NotStarted (no per-symbol reset), up to the stamp's uint copy: a state not written
 //   in any of the 2^32 - 1 passes before a read aliases one 2^32 passes old (about 4.3 * 10^9 Binds of one Binding). NotStarted
 //   becomes Running only through BeginQuery, which answers the prior state (the caller computes only on NotStarted); Running becomes
@@ -40,17 +39,15 @@ namespace Kimi.Compiler;
 //   verification, so the answer is the declaration's own. A Proven stays read after a later failure. Frozen, not Done: formed at each
 //   use in the user's scope, writing nothing: the per-use path reads a frozen verdict and never completes it (PLAN G375's per-use
 //   form, never a kept "nothing"; G949 ruling 187). DirectBase
-//   (Binding.BaseLayers): output AdtDef.DirectBase, the struct the clause names by itself; a bound or known clause's Type answers
-//   first. Re-entry: from the clause's own names the chain ends (SPEC 9.5); from another declaration's, Error. Error's writer: DirectBase,
-//   also for a clause that names no struct by itself; its reader: LearnBases, which learns the clause's Type and runs the declarations
-//   again, or leaves the clause's own record. Frozen: never asked (no library struct has a base clause, so DirectBase returns before its query).
+//   (Binding.BaseLayers): output AdtDef.DirectBase, the struct that the clause's names alone select, or null, which records nothing: the
+//   clause's binding does. Re-entry: none, since a path of names asks no base (SPEC 6.2.2). Error none; Not ready none. Frozen: never asked (no library struct has a base clause, so DirectBase returns before its query).
 //   InheritedConformances (Binding.InheritedConformances, SPEC 8.6.2): output the struct's inherited paths in ImplTable, its answer
 //   whether it is Done; demanded by every by-type read of ImplTable once clauses are bindable. Re-entry: not Done, so the heir is
 //   abandoned; on a base cycle every member stays NotStarted for the pass, and the records are the base walk's and formation's, none
 //   here. Not ready: its clause in progress or read too early (BaseLayers' BaseType), or its base not Done. Frozen: Done (the freeze verifies every library struct's Done).
 //   Environment (Binding.Closures' FormEnvironment; PLAN G230-H (i)): output a Closure literal's written parameter Types on their
 //   symbols and its written entries in its plan and scope, demanded by its binding after its header and by a local of its body bound
-//   before it (BindVariable). Error: an entry's record or Invalid source, or the evaluating body's Error, on which the literal rests;
+//   before it (BindVariable; the length of a named function's header reads one ahead, SPEC 9.6). Error: an entry's record or Invalid source, or the evaluating body's Error, on which the literal rests;
 //   its binding and a body local still bind (R7-M150). Not ready: an omitted parameter Type its binding has not bound (SPEC 7.7.1:
 //   its expected Function Type gives it), its evaluating body's environment not ready, or an entry's source pending, unbound in the
 //   pass or a retry with no recorded failure (G230H-10 C1; the literal rests on it). It is abandoned, with nothing recorded, and the
@@ -64,9 +61,9 @@ namespace Kimi.Compiler;
 //   Clauses (Binding.OriginDeclarations.Stated's StateClauses; PLAN G2869): output a named function's or an accessor's
 //   OriginDeclaration.Relations, complete (its conformances' conditions once the pass publishes them: StateConditions, PublishEvidence),
 //   demanded by every read of a callee's clauses, by a local that a declaration demands early (of the signatures around it), at its
-//   statement and in declaration order. Re-entry, and Not ready (a Constraint not bound yet, the header Running, in a body an input or the
-//   result without a Type, which each demand binds again: HeaderTyped): not Done, which gives a reader none (StatedClauses) and a use that
-//   owes them its located limit (OwedClauses). Error none. Frozen: never asked (complete with the library pass).
+//   statement and in declaration order. Re-entry, and Not ready (a Constraint not bound yet, the header Running): not Done, which gives a
+//   reader none (StatedClauses) and a use that owes them its located limit (OwedClauses). Error none. Frozen: never asked (complete with
+//   the library pass).
 //   Variable (Binding.Variables' BindVariableCore; R7-D2 d4): output a variable's binding: its Type on its symbol, with its initializer and its
 //   parts. Demanded by its statement or its container's walk (BindNodeCore), by a length that names it (EvaluateLength) and, for a local that
 //   the pass has not bound yet, by a use or an Origin name (QueryValueType) or a capture (Capture). Re-entry: CyclicBinding_Kd at the
@@ -82,6 +79,10 @@ namespace Kimi.Compiler;
 //   (a missing parent in Provisional mode is HasUnresolvedParents, and the shape completes). Frozen: Done (the library pass builds every
 //   library Contract; LibraryQueryFault). A bound Contract reference's shape is no query: a derived instance, current by its pass stamp
 //   (BoundContract.Version).
+//   InheritedContract (Binding.OriginInheritance's CompleteImplementationOrigins; SPEC 8.13.2): output the original's Origin names in the
+//   header's scope of a specialization or an override, begun and completed where they enter. Read by a lookup, which demands nothing
+//   (AwaitsNames): before it a name of the header is a mark, and a name of the body rests on the header (UnboundOrigin). Error none; a header
+//   that never inherits stays NotStarted for the pass and has its record. Frozen: never asked (no program pass binds a library header).
 // - Interims (removal stages): SignatureVerdict's not-ready path and its exclusion of a requirement's call go at PLAN G375, where a failed
 //   answer is final.
 // - Prohibitions: no output, record or message here; no per-symbol reset; no second pass stamp; no mode or bool parameter; no
@@ -117,6 +118,9 @@ internal enum DeclQueryKind : byte
 
     /// <summary>A Contract declaration's shape with what its parents give it (Binding.BuildContract); a bound reference's is a stamped instance.</summary>
     Refinement,
+
+    /// <summary>The Origin names that a specialization or an override inherits, in its scope (Binding.CompleteImplementationOrigins).</summary>
+    InheritedContract,
 
     /// <summary>The number of kinds; BindingSymbol packs two bits per kind, so a seventeenth kind fails its compile-time check.</summary>
     Count,
@@ -173,8 +177,7 @@ public sealed partial class Binding
         }
     }
 
-    // Running to Error: the kind's rule has recorded the failure at the declaration (a re-entry or a failed computation, as its row names); DirectBase's
-    // means read too early and records nothing (its row).
+    // Running to Error: the kind's rule has recorded the failure at the declaration (a re-entry or a failed computation, as its row names).
     private void FailQuery(BindingSymbol symbol, DeclQueryKind kind)
     {
         Debug.Assert(this.QueryState(symbol, kind) == DeclState.Running, "Only a running query fails.");
@@ -188,7 +191,7 @@ public sealed partial class Binding
     // Whether a query has no answer in the pass yet, not started or still being computed, read after a demand of it (StateClauses).
     private bool QueryOpen(BindingSymbol symbol, DeclQueryKind kind) => this.QueryState(symbol, kind) is DeclState.NotStarted or DeclState.Running;
 
-    // Whether a query has not started this pass, read by a lookup that demands nothing (EnvironmentPending: OriginTargetOf's, PLAN G2497).
+    // Whether a query has not started this pass, read by what demands nothing.
     private bool QueryNotStarted(BindingSymbol symbol, DeclQueryKind kind) => this.QueryState(symbol, kind) == DeclState.NotStarted;
 
     // The library's symbols whose query states the freeze keeps (FreezeLibrary, in the library pass): every library symbol the layer

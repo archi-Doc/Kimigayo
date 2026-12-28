@@ -83,14 +83,52 @@ public sealed partial class Binding
         return false;
     }
 
-    // SPEC 3.3.2, 15.3.1, 8.5.1: whether a slot binding has a target in the denoted Type: an unbound Slice, or an owner Type whose schema has
-    // one Origin, not yet bound. No other Type (a borrow, raw, pair or object layer, a Type parameter, a Tuple, a Function) has one.
-    private static bool HasOpenSlot(BoundType type) => type.Kind == BoundTypeKind.Slice ? type.Origin is null
-        : type is { Semantics: SemanticsKind.Owner, Symbol.Schema.Origins.Count: 1 } && (type.OriginArguments.Count == 0 || type.OriginArguments[0] is null);
+    // SPEC 15.3.1 Path segments: the slots that the braces on a Type name can fill, those of the header of the declaration that the name denotes,
+    // never of the Type that it results in; none for an associated Type, a Type parameter, a primitive, a Contract and its Self.
+    private static IReadOnlyList<string> OwnOrigins(TypeSemanticsKoto annotation)
+        => HirTables.Symbol(UnwrapTypeSyntax(annotation))?.Declaration is DeclarationContainerKoto { OriginNames: var own } ? own : [];
+
+    // SPEC 15.3.1: the slot of a header `own` that entry `index` fills, or -1: a header with one slot takes one unnamed entry, one with several takes
+    // each slot by its name, once.
+    private static int SlotOf(IReadOnlyList<string> own, OriginEntry[] entries, int index)
+    {
+        var name = entries[index].Slot;
+        for (var i = 0; i < index; i++)
+        {
+            if (entries[i].Slot == name)
+            {
+                return -1; // The slot is written twice, or a second entry names none.
+            }
+        }
+
+        for (var i = 0; i < own.Count; i++)
+        {
+            if (name is null ? own.Count == 1 : own.Count > 1 && own[i] == name)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    // SPEC 15.3.1: the written Type below the transparent wrappers of `use` whose name has braces, or null where it has none.
+    private static TypeSemanticsKoto? BracedName(Koto use)
+    {
+        for (Koto? node = use; node is not null; node = TypeKoto.TransparentInner(node))
+        {
+            if (node is TypeSemanticsKoto { HasOrigin: true } name)
+            {
+                return name;
+            }
+        }
+
+        return null;
+    }
 
     // Whether a written Origin atom is the spelling `static`, parentheses aside (SPEC 15.2.3), never a name whose Origin is `static`.
     private static bool SpellsStatic(TypeSemanticsKoto annotation)
-        => (annotation.OriginExpression is { } expression ? (KotoHelper.UnwrapParentheses(expression) as IdentifierNameKoto)?.IdentifierName : annotation.OriginName) == "static";
+        => annotation.OriginExpression is { } expression && KotoHelper.UnwrapParentheses(expression) is IdentifierNameKoto { IdentifierName: "static" };
 
     // Whether the written Type `use`, through its parentheses, qualifies a longer path.
     private static bool QualifiesPath(Koto use)
@@ -111,6 +149,23 @@ public sealed partial class Binding
     // The local whose annotation, not its initializer, holds the written Type `use`, a nested signature's included.
     private static VariableKoto? AnnotatedLocal(Koto use)
         => OriginOwner(use) is VariableKoto { TypeKoto: { } annotation } local and not PropertyKoto && IsWithin(use, annotation) ? local : null;
+
+    // The kind of the entry of a written list that a node stands in, or null outside every list.
+    private static OriginEntryKind? EntryKindOf(Koto node)
+    {
+        for (; node.Parent is { } parent && parent is not DeclarationKoto; node = parent)
+        {
+            foreach (ref readonly var entry in EntriesOf(parent))
+            {
+                if (ReferenceEquals(entry.Value, node))
+                {
+                    return entry.Kind;
+                }
+            }
+        }
+
+        return null;
+    }
 
     // SPEC 15.3.5, Phantom Origins' last sentence (PLAN G2278): a virtual slot is no storage and does not by itself remove a Phantom slot's
     // invariance, so a join at Virtual into a Phantom slot (OriginParameter.Phantom, GenericSlot.Phantom) is none, its variance and its
@@ -149,39 +204,82 @@ public sealed partial class Binding
         => type.Kind == BoundTypeKind.SemanticsAdaptation ? this.TransformFamily(type, FamilyTransform.Origin, origin)!
             : this.types.Rebuild(type, (BoundType[])type.Components, origin, arguments);
 
-    private BoundType? CompleteOrigins(BoundType type, TypeSemanticsKoto? annotation, Koto use, BindingScope scope, TypeBindingContext context)
+    // SPEC 15.3.1, 9.7.2: the Type that a name denotes with the Origins that its braces write, the one owner of the question which slot an entry
+    // fills (SlotOf). Every other slot keeps what it has: `Self`'s binding, the environment's, or null, which is omitted like a slot of a Type
+    // written without braces (CompleteOrigins). Each entry is bound, its failure its own (SPEC 23.1.2); a list that does not fit the slots is one
+    // InvalidOriginBinding_Kd at the Type. An associated Type's name has applied its own list (ApplyFamily).
+    private BoundType? FillSlots(BoundType type, TypeSemanticsKoto annotation, Koto use, BindingScope scope)
     {
-        var bindingSet = annotation?.BindingSetName is not null;
-        var written = annotation is { HasOrigin: true } && !bindingSet;
-        if (bindingSet)
+        if (UseNode(annotation) is var name && HirTables.Symbol(name) is { Kind: BindingSymbolKind.AssociatedType } && ListOf(name, out var writer) is not null &&
+            ReferenceEquals(writer, annotation))
         {
-            if (type.Symbol?.Schema is not { Origins.Count: > 0 })
-            {
-                return this.Record(use, BindingRequirement.InvalidOrigin, []);
-            }
-
-            HirTables.WriteState(annotation!.OriginExpression!, BindingState.Resolved);
-            context = context with { SuppressOuter = false };
+            return type;
         }
 
-        // SPEC 3.3.2, 15.3.1, 8.5.1: a slot binding targets the one open schema slot of the Type its name denotes; any other Type gives it no
-        // target. Its written atom is bound first, its failure being its own (SPEC 23.1.2).
-        if (written && annotation!.IsSlotBinding && !HasOpenSlot(type))
+        var entries = annotation.OriginEntries!.Items;
+        var own = OwnOrigins(annotation);
+        var arguments = (BoundOrigin[])type.OriginArguments;
+        var count = Math.Max(arguments.Length, type.Symbol?.Schema?.Origins.Count ?? 0);
+        var length = Math.Max(count, own.Count); // A Slice's slot is its own Origin, not an argument.
+        var slots = this.originScratch.Rent(length);
+        Array.Clear(slots, 0, length);
+        try
         {
-            _ = this.WrittenOrigin(annotation, use, scope);
-            return this.Record(use, BindingRequirement.InvalidOrigin, []);
+            arguments.CopyTo(slots, 0);
+            var (fits, bound) = (true, true);
+            for (var i = 0; i < entries.Length; i++)
+            {
+                var slot = SlotOf(own, entries, i);
+                var origin = this.WrittenOrigin(entries[i], scope);
+                fits &= slot >= 0;
+                bound &= origin is not null;
+                if (slot >= 0)
+                {
+                    slots[slot] = origin!;
+                }
+            }
+
+            return !fits ? this.Record(use, BindingRequirement.InvalidOrigin, [])
+                : !bound ? null
+                : type.Kind == BoundTypeKind.Slice ? this.WithOrigins(type, slots[0], []) : this.WithOrigins(type, type.Origin, slots.AsSpan(0, count));
+        }
+        finally
+        {
+            this.originScratch.Return(slots, clearArray: true);
+        }
+    }
+
+    private BoundType? CompleteOrigins(BoundType type, TypeSemanticsKoto? annotation, Koto use, BindingScope scope, TypeBindingContext context)
+    {
+        if (HirTables.Symbol(UseNode(use)) is { Kind: BindingSymbolKind.AssociatedType } && ListOf(use, out var writer) is not null &&
+            !ReferenceEquals(writer, use))
+        {
+            return type; // SPEC 8.5.4: the name of a family, applied (ApplyFamily): the node that writes its list completes the Type, once.
+        }
+
+        if (annotation is not null && Unread(annotation))
+        {
+            return null; // The record of a declaration that Binding cannot read yet stands (PrepareOriginDeclarations).
+        }
+
+        // SPEC 15.3.1: the Origins on a Type name fill slots of the Type it denotes, first; those on a layer (`written`) are the layer's own.
+        var named = annotation is { HasOrigin: true } && (annotation.Type is null || annotation.IsTransparentWrapper);
+        if (named)
+        {
+            if (this.FillSlots(type, annotation!, use, scope) is not { } filled)
+            {
+                return null;
+            }
+
+            type = filled;
         }
 
         // SPEC 15.3.1: a layer that takes an outer Origin: a borrow, a Slice or an application `s/U`, and a written Type parameter, which here is
-        // a pair binder's layer or carries Origin arguments: a slot binding's target is decided above.
+        // a pair binder's layer or carries Origin arguments.
+        var written = !named && annotation is { HasOrigin: true };
         if (IsBorrow(type.Semantics) || type.Kind is BoundTypeKind.Slice or BoundTypeKind.SemanticsApplication || (type.Kind == BoundTypeKind.Parameter && written))
         {
-            if (annotation?.OriginArguments is not null)
-            {
-                return this.Record(use, BindingRequirement.InvalidOrigin, []);
-            }
-
-            var origin = written ? this.WrittenOrigin(annotation!, use, scope) : type.Origin;
+            var origin = written ? this.WrittenOrigin(annotation!.OriginEntries!.Items[0], scope) : type.Origin;
             if (written && type.Kind == BoundTypeKind.Parameter)
             {
                 this.AddObligation(new(BindingObligationKind.TypeFormation, use, BindingDeadline.Definition, type));
@@ -212,7 +310,7 @@ public sealed partial class Binding
                 return null;
             }
 
-            // SPEC 15.2.3: the one check on an Origin `static` in a Type: an exclusive layer whose own annotation spells `during static`, at
+            // SPEC 15.2.3: the one check on an Origin `static` in a Type: an exclusive layer whose own annotation spells `static`, at
             // its own node. A pair layer, and a layer whose Origin is `static` by a name, a rule or a substitution, is valid: no value of
             // it exists.
             if (written && IsExclusive(type.Semantics) && SpellsStatic(annotation!))
@@ -220,10 +318,11 @@ public sealed partial class Binding
                 return this.Record(use, BindingRequirement.InvalidOrigin, []);
             }
 
-            var supplied = !ReferenceEquals(origin, type.Origin);
-            if (supplied)
+            var supplied = named; // A Slice's, which FillSlots supplied.
+            if (!ReferenceEquals(origin, type.Origin))
             {
                 type = this.WithOrigins(type, origin, (BoundOrigin[])type.OriginArguments);
+                supplied = true;
             }
 
             // A conditional pair slot exists only in admitted borrow cases. Its payload keeps its own Origins
@@ -251,7 +350,7 @@ public sealed partial class Binding
         }
         else if (type is { IsPointer: true })
         {
-            // SPEC 5.7: a raw layer states the Origin its `during` writes (WrittenRawOrigin) or none, and forms no borrow Origin.
+            // SPEC 5.7: a raw layer states the Origin it writes (WrittenRawOrigin) or none, and forms no borrow Origin.
             if (written)
             {
                 if (this.WrittenRawOrigin(annotation!, use) is not { } raw)
@@ -274,15 +373,10 @@ public sealed partial class Binding
             var schema = target.Symbol?.Schema;
             var count = schema?.Origins.Count ?? 0;
 
-            // SPEC 15.3.1: braces never apply Origins. A trailing during binds the only slot of a one-slot schema (the target decided
-            // above); it adds no borrow layer.
-            if (written && annotation!.OriginArguments is not null)
-            {
-                return this.Record(use, BindingRequirement.InvalidOrigin, []);
-            }
-
-            var completes = count != 0 && (written || (!context.SuppressOuter && (target.OriginArguments.Count != count || target.OriginArguments.Contains(null!))));
-            if (completes)
+            // The node that fills the last slot, written or omitted, forms the Type: a name whose slots a wrapper completes (SuppressOuter) does not.
+            var open = count != 0 && (target.OriginArguments.Count != count || target.OriginArguments.Contains(null!));
+            var completes = open ? !context.SuppressOuter : named;
+            if (open && completes)
             {
                 var arguments = this.originScratch.Rent(count);
                 Array.Clear(arguments, 0, count);
@@ -291,17 +385,6 @@ public sealed partial class Binding
                     for (var i = 0; i < target.OriginArguments.Count; i++)
                     {
                         arguments[i] = target.OriginArguments[i];
-                    }
-
-                    if (written)
-                    {
-                        var slot = this.WrittenOrigin(annotation!, use, scope);
-                        if (slot is null)
-                        {
-                            return null;
-                        }
-
-                        arguments[0] = slot;
                     }
 
                     for (var i = 0; i < count; i++)
@@ -333,9 +416,9 @@ public sealed partial class Binding
             // formed here, once: by the node that binds its Origins, else, where a qualifier gave them, by the path's node, not by its
             // transparent wrapper or object layer. A path's qualifier is a part of what the path forms, which its use states (a path's
             // Type, above; a construction, FormCallClauses; a member's, TypeSideMember; a projection's subject). A projection or a family's
-            // application owes at its own node, wherever it stands, what it resolves to (OweResolved). A local's annotation and a nested
-            // signature's result are formed whole by their own entries (AddTypeClauseObligations), over the resolved Type, which holds no
-            // argument of a subject that a projection drops, and a signature's input is its premise.
+            // application owes at its own node, wherever it stands, what it resolves to (BindAssociatedProjection). A local's annotation and
+            // a nested signature's result are formed whole by their own entries (AddTypeClauseObligations), over the resolved Type, which
+            // holds no argument of a subject that a projection drops, and a signature's input is its premise.
             if ((completes || (!objectLayer && TypeKoto.TransparentInner(use) is null)) && !QualifiesPath(use) &&
                 StandsInExpression(use, context))
             {
@@ -350,7 +433,25 @@ public sealed partial class Binding
             }
         }
 
-        // Transparent syntax must expose the same completed type as its normalized owner.
+        this.CompleteLevels(use, type);
+        return type;
+    }
+
+    // The Type of an occurrence that is formed outside BindType, with its levels.
+    private BoundType? PublishLevels(Koto use, BoundType? type)
+    {
+        var published = this.PublishType(use, type);
+        if (published is not null && !Withheld(use, published))
+        {
+            this.CompleteLevels(use, published);
+        }
+
+        return published;
+    }
+
+    // The levels of a written Type below its occurrence `use`: transparent syntax exposes the same completed Type as its normalized owner.
+    private void CompleteLevels(Koto use, BoundType type)
+    {
         var node = use;
         for (; TypeKoto.TransparentInner(node) is { } inner; node = inner)
         {
@@ -358,7 +459,6 @@ public sealed partial class Binding
         }
 
         this.CompleteRootedLevels(node, type);
-        return type;
     }
 
     // SPEC 9.6: the levels between a root-name form and its application are the form, as an application without the root is: each forms the
@@ -387,7 +487,7 @@ public sealed partial class Binding
         }
 
         // A written Type's own layer at its use, in no comparison (default), as its retention below: WellFormedLayer's, so an annotated original
-        // `s/T during b` too (SPEC 8.1.2). An original without an annotation has the Origin of its argument, which formed the relation.
+        // `s{b}/T` too (SPEC 8.1.2). An original without an annotation has the Origin of its argument, which formed the relation.
         var formation = new UseScope(use);
         if (type.Origin is not null && this.WellFormedLayer(type, ref formation, default) is { } layer)
         {
@@ -456,9 +556,53 @@ public sealed partial class Binding
         this.localSites.RemoveRange(kept, this.localSites.Count - kept);
     }
 
-    // The one binding of a written Origin atom: its expression, or the name it was written as. Null when the atom failed (its own record).
-    private BoundOrigin? WrittenOrigin(TypeSemanticsKoto annotation, Koto use, BindingScope scope)
-        => annotation.OriginExpression is { } expression ? this.BindOrigin(expression, scope) : this.BindOriginName(annotation.OriginName!, use, scope, out _);
+    // The one binding of an entry of a written list. A declared Name binds as a use of itself where its signature's list holds it; one that was
+    // refused keeps its record, which a binding would clear, and is what each use of it is (UnknownOrigin); `own` and `_` name none. Null when the atom
+    // failed otherwise (its own record), but where the Type forms with an Origin that rests on that record too (FormsOverFailure).
+    private BoundOrigin? WrittenOrigin(in OriginEntry entry, BindingScope scope)
+        => (entry.Kind is OriginEntryKind.Own or OriginEntryKind.Unused ? null :
+                entry.Kind == OriginEntryKind.Declaration && !this.Declares(entry.Value) ? this.UnknownOrigin(entry.Value as IdentifierNameKoto) : this.BindOrigin(entry.Value, scope)) ??
+            (this.FormsOverFailure(entry.Value, scope) && this.ReportedRecord(entry.Value) is { } record ? this.OriginAtom(record, OriginKind.Unbound, 0) : null);
+
+    // SPEC 23.1.2: whether a Type forms over an entry of it that failed, so that what does not read the entry is still judged: where it is bound once and not
+    // compared whole. That is a stored Type (a Field's, a payload's, a base), a specification's right-hand side, an alias's target and a literal's header; and
+    // a header that is bound first to find its original, whose search reads no Origin (SPEC 8.13.1, 6.4.2). Elsewhere a local that is demanded ahead of
+    // its statement is bound again there only where its Type did not form (BindVariable), and a named header, an accessor, an effect selector and a
+    // conformance compare the whole Type.
+    private bool FormsOverFailure(Koto entry, BindingScope scope) => OriginOwner(entry) switch
+    {
+        FunctionKoto { IsAnonymous: false } => this.AwaitingHeader(scope) is { } header && InInheritedContract(entry, (FunctionKoto)header.Owner),
+        PropertyKoto { Parent: StructKoto } field => IsStoredVariable(field),
+        FunctionKoto or AliasKoto or { Akind: KotoKind.EnumCase } => true,
+        StructKoto { BaseClause: { } clause } => IsWithin(entry, clause),
+        IsKoto { IsAssociatedConstraint: true } specification => IsWithin(entry, specification.Right),
+        _ => false,
+    };
+
+    // SPEC 23.1.2: the Origins written on `syntax`, which formed no Type: none depends on that failure, so each that this binding of the node left
+    // unbound binds here, its failure its own; a raw layer's is judged with its layer (WrittenRawOrigin). A list that the gate refused (Unread) is
+    // not read.
+    private void BindLeftOrigins(Koto syntax, BindingScope scope)
+    {
+        if (syntax is TypeSemanticsKoto { HasOrigin: true } annotation && Unread(annotation))
+        {
+            return;
+        }
+
+        if (syntax is TypeSemanticsKoto { HasOrigin: true, SemanticsKind: SemanticsKind.Raw } raw)
+        {
+            this.WrittenRawOrigin(raw, raw);
+            return;
+        }
+
+        foreach (ref readonly var entry in EntriesOf(syntax))
+        {
+            if (HirTables.State(entry.Value) != BindingState.Resolved)
+            {
+                this.WrittenOrigin(entry, scope);
+            }
+        }
+    }
 
     // SPEC 15.6.1: each relation is the well-formedness of the Type occurrence `use` (WellFormed), never a fit of a value: every Origin
     // of OwnedOrigins(inner) (SPEC 15.2.3; StoredOrigins, a held Function Type's fixed Origins included) outlives `outer`, its own
@@ -941,11 +1085,17 @@ public sealed partial class Binding
                 continue;
             }
 
-            // SPEC 15.3.2 (DECISIONS BU-100): storage holds only public Origins; a written Origin there that is a Constraint set's
-            // unrelated slot is a hidden Origin, judged once every declaration completed.
-            if (node is TypeSemanticsKoto { OriginExpression: { } expression } semantics && HirTables.TypeOf(semantics) is { Origin.Kind: OriginKind.ConstraintSet } && StorageType(node) is not null)
+            // SPEC 15.3.2, 15.3.4: a written Origin that a conformance clause declares and no relation fixed is hidden where only public ones stand, judged
+            // once every declaration completed.
+            if (node is TypeSemanticsKoto { OriginEntries: { } entries } && NamesPublicOrigins(node))
             {
-                this.Record(expression, BindingRequirement.InvalidOrigin, []);
+                foreach (var entry in entries.Items)
+                {
+                    if (HirTables.Meaning(entry.Value) is BoundOrigin origin && Hidden(origin))
+                    {
+                        this.Record(entry.Value, BindingRequirement.InvalidOrigin, []);
+                    }
+                }
             }
 
             if (node is PropertyKoto property && IsStoredVariable(property) && this.symbols[property].Scope.Owner is GroupKoto)
@@ -960,6 +1110,17 @@ public sealed partial class Binding
                 // borrow is Owned, so a static that stores one is well formed (SPEC 11.8, 15.4.2; PLAN G1765).
                 this.RequireConstraint(property, this.ProveOwned(type, property), this.capabilityMode);
             }
+        }
+
+        static bool Hidden(BoundOrigin origin)
+        {
+            var hidden = origin.Kind == OriginKind.ConstraintSet;
+            for (var i = 0; i < origin.Operands.Count && !hidden; i++)
+            {
+                hidden = Hidden(origin.Operands[i]);
+            }
+
+            return hidden;
         }
     }
 

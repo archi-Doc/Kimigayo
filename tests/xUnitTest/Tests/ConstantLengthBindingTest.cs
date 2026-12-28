@@ -10,6 +10,23 @@ namespace XunitTest;
 
 public class ConstantLengthBindingTest
 {
+    private const string LengthDeclarations = """
+        struct Box<T>
+            public let t: T
+            public group Helpers
+                public let N: isize = 1
+        struct Outer {origin o}
+            public let r: ref{o}/i32
+            public init(r: ref{o}/i32) => self.r = r
+            public group Helpers
+                public let N: isize = 1
+        group GG
+            public let N: isize = 2
+        func g<length N>() -> i32 => 0
+        public func main() => ()
+
+        """;
+
     private const string LimitsN = "group Limits\n    public let n: isize = ";
     private const string InheritedK = "open struct Base\n    public group G\n        public let k: isize = 3\nstruct D: Base\n";
     private const string FamilyH = "struct Family<T>\n    public group H\n        public func f() -> i32 => 1\n";
@@ -83,12 +100,12 @@ public class ConstantLengthBindingTest
     }
 
     // SPEC 4.2, 9.6 (R7-N1 c-b): a length named through a member path is published by the path's one writer, so an inaccessible
-    // member reports its access once with the formation that rests on it (rb40i, rb41i; through a nested group, rb87i), and the public
+    // member reports its access once and the length rests on it (SPEC 23.1.2; rb40i, rb41i; through a nested group, rb87i), and the public
     // twins form the length (rb40v, rb88v).
     [Theory]
     [InlineData("group Dimensions\n    public let Width: isize = 4\nfunc f<length N>() -> i32 => 0\nfunc g() -> i32 => f<Dimensions.Width>()\n", "")]
-    [InlineData("group Dimensions\n    let Width: isize = 4\nfunc f<length N>() -> i32 => 0\nfunc g() -> i32 => f<Dimensions.Width>()\n", "InaccessibleBinding_Kd Dimensions.Width|InvalidTypeFormation_Kd Dimensions.Width|NoApplicableOverload_Kd f<Dimensions.Width>()")]
-    [InlineData("group Dimensions\n    let Width: isize = 4\nfunc f<length N>() -> i32 => 0\nfunc g() -> i32\n    let h = f<Dimensions.Width>\n    return 0\n", "InaccessibleBinding_Kd Dimensions.Width|InvalidTypeFormation_Kd Dimensions.Width")]
+    [InlineData("group Dimensions\n    let Width: isize = 4\nfunc f<length N>() -> i32 => 0\nfunc g() -> i32 => f<Dimensions.Width>()\n", "InaccessibleBinding_Kd Dimensions.Width|NoApplicableOverload_Kd f<Dimensions.Width>()")]
+    [InlineData("group Dimensions\n    let Width: isize = 4\nfunc f<length N>() -> i32 => 0\nfunc g() -> i32\n    let h = f<Dimensions.Width>\n    return 0\n", "InaccessibleBinding_Kd Dimensions.Width")]
     [InlineData("group Outer\n    public group Inner\n        let Width: isize = 4\nfunc f(row: [Outer.Inner.Width of u8]) => ()\n", "InaccessibleBinding_Kd Outer.Inner.Width")]
     [InlineData("group Outer\n    public group Inner\n        public let Width: isize = 4\nfunc f(row: [Outer.Inner.Width of u8]) => ()\n", "")]
     public void ALengthThroughAMemberPathIsPublishedOnce(string source, string records)
@@ -98,31 +115,83 @@ public class ConstantLengthBindingTest
         Assert.Equal(records, string.Join('|', c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}").Order(StringComparer.Ordinal)));
     }
 
+    // SPEC F.5 (ConstantName): a length names its constant by Names alone, in all three positions: with Type arguments, an Origin list, a group or `Self`
+    // on its path it is no length, one record at the length beside those that the path's own parts have. A group and an operator stand around a name.
+    [Theory]
+    [InlineData("func f() -> ()\n    let N: isize = 3\n    let a = [N of 0]\n", "")]
+    [InlineData("func f() -> ()\n    let N: isize = 3\n    let a = [(((N))) of 0]\n", "")]
+    [InlineData("func f() -> ()\n    let N: isize = 3\n    let a = [(GG.N + 1) of 0]\n    let b: [(-GG.N + N) of i32] = [1]\n", "")]
+    [InlineData("func f() -> ()\n    let a = [::GG.N of 0]\n    let b: [::GG.N of i32] = [1, 2]\n", "")]
+    [InlineData("func f() -> i32 => g<Outer.Helpers.N>()\n", "")]
+    [InlineData("func f<length M>() -> i32 => g<M>()\n", "")]
+    [InlineData("func f() -> ()\n    let a = [Box<i32>.Helpers.N of 0]\n", "InvalidTypeFormation_Kd 2:14 Box<i32>.Helpers.N")]
+    [InlineData("func f() -> ()\n    let a = [Outer{static}.Helpers.N of 0]\n", "InvalidTypeFormation_Kd 2:14 Outer{static}.Helpers.N")]
+    [InlineData("func f() -> ()\n    let a = [(Outer{static}.Helpers.N) of 0]\n", "InvalidTypeFormation_Kd 2:14 (Outer{static}.Helpers.N)")]
+    [InlineData("func f() -> ()\n    let a = [(Box<i32>.Helpers.N + 1) of 0]\n", "InvalidTypeFormation_Kd 2:14 (Box<i32>.Helpers.N + 1)")]
+    [InlineData("struct S\n    public group Helpers\n        public let N: isize = 1\n    public func f() -> ()\n        let a = [Self.Helpers.N of 0]\n", "InvalidTypeFormation_Kd 5:18 Self.Helpers.N")]
+    [InlineData("struct S<T>\n    public let t: T\n    public group Helpers\n        public let N: isize = 1\n    public func f() -> ()\n        let a = [Self.Helpers.N of 0]\n", "InvalidTypeFormation_Kd 6:18 Self.Helpers.N")]
+    [InlineData("contract C\n    associate Item\nstruct S\n    Self is C\n    associate Item is Box<i32>\nfunc f() -> ()\n    let a = [S.(C).Item.Helpers.N of 0]\n", "InvalidTypeFormation_Kd 7:14 S.(C).Item.Helpers.N")]
+    [InlineData("struct S\n    public group Helpers\n        public let N: isize = 1\n    public func f() -> i32 => Q.g<Self.Helpers.N>()\ngroup Q\n    public func g<length M>() -> i32 => 0\n", "NoApplicableOverload_Kd 4:31 Q.g<Self.Helpers.N>(), g | InvalidTypeFormation_Kd 4:35 Self.Helpers.N")]
+    [InlineData("func f() -> i32 => g<Box<i32>.Helpers.N>()\n", "NoApplicableOverload_Kd 1:20 g<Box<i32>.Helpers.N>(), g | InvalidTypeFormation_Kd 1:22 Box<i32>.Helpers.N")]
+    [InlineData("func f() -> i32\n    let h = g<Outer{static}.Helpers.N>\n    return h()\n", "InvalidTypeFormation_Kd 2:15 Outer{static}.Helpers.N")]
+    [InlineData("func f<length M>() -> i32\n    let h = g<M{static}>\n    return h()\n", "InvalidTypeFormation_Kd 2:15 M{static}")]
+    [InlineData("func f<length M>() -> i32\n    let h = g<M{static}>()\n    return true\n", "NoApplicableOverload_Kd 2:13 g<M{static}>(), g | InvalidTypeFormation_Kd 2:15 M{static} | TypeMismatch_Kd 3:12 true")]
+    [InlineData("func f() -> ()\n    let a = [Box<Nosuch>.Helpers.N of 0]\n", "InvalidTypeFormation_Kd 2:14 Box<Nosuch>.Helpers.N | UnresolvedBinding_Kd 2:18 Nosuch")]
+    [InlineData("func f() -> ()\n    let a = [h(nosuch).N of 0]\nfunc h(a: i32) -> i32 => 0\n", "InvalidTypeFormation_Kd 2:14 h(nosuch).N | UnresolvedBinding_Kd 2:16 nosuch")]
+    [InlineData("func f() -> ()\n    let a = [(1, 2).0 of 0]\n", "InvalidTypeFormation_Kd 2:14 (1, 2).0")]
+    [InlineData("func f() -> ()\n    let a = [(GG).N of 0]\n", "InvalidTypeFormation_Kd 2:14 (GG).N | UnresolvedBinding_Kd 2:15 GG")]
+    [InlineData("func f() -> ()\n    let a: [Box<i32>.Helpers.N of i32] = [1]\n", "ExpectedSyntax_Kd 2:16 <")]
+    [InlineData("func f() -> ()\n    let a: [Outer{static}.Helpers.N of i32] = [1]\n", "ExpectedSyntax_Kd 2:18 {")]
+    [InlineData("func f() -> ()\n    let a: [(Box<i32>.Helpers.N + 1) of i32] = [1]\n", "ExpectedSyntax_Kd 2:17 <")]
+    public void ALengthTakesOnlyNames(string source, string records) => AssertLengthRecords(source, records);
+
+    // SPEC 23.1.2: a length whose name failed rests on that name's record, in a group too, and under an operator whose other operand stands or rests on a
+    // name of its own; an operand or a name that is by itself no length leaves the verdict to the length.
+    [Theory]
+    [InlineData("func f() -> ()\n    let a = [(nosuch) of 0]\n", "UnresolvedBinding_Kd 2:15 nosuch")]
+    [InlineData("func f() -> ()\n    let a = [(nosuch + 1) of 0]\n", "UnresolvedBinding_Kd 2:15 nosuch")]
+    [InlineData("func f() -> ()\n    let a = [(nosuch + nope) of 0]\n", "UnresolvedBinding_Kd 2:15 nosuch | UnresolvedBinding_Kd 2:24 nope")]
+    [InlineData("func f() -> ()\n    let a = [(Box<i32>.Helpers.N + nosuch) of 0]\n", "InvalidTypeFormation_Kd 2:14 (Box<i32>.Helpers.N + nosuch) | UnresolvedBinding_Kd 2:36 nosuch")]
+    [InlineData("func f() -> ()\n    let a = [(nosuch + 4 / 0) of 0]\n", "InvalidTypeFormation_Kd 2:14 (nosuch + 4 / 0) | UnresolvedBinding_Kd 2:15 nosuch")]
+    [InlineData("func f(p: isize) -> ()\n    let a = [(p + nosuch) of 0]\n", "InvalidTypeFormation_Kd 2:14 (p + nosuch) | UnresolvedBinding_Kd 2:19 nosuch")]
+    [InlineData("func f() -> ()\n    let a: [(1 - (-nosuch)) of i32] = [1]\n", "UnresolvedBinding_Kd 2:20 nosuch")]
+    [InlineData("func f() -> ()\n    let a = take([(nosuch + 1) of 0])\nfunc take(a: [2 of i32]) -> i32 => 0\n", "UnresolvedBinding_Kd 2:20 nosuch")]
+    [InlineData("func f() -> ()\n    let a = take([(PP.P + 1) of 0])\nfunc take(a: [2 of i32]) -> i32 => 0\ngroup PP\n    private let P: isize = 2\n", "InaccessibleBinding_Kd 2:20 PP.P, inaccessible declaration 'P'")]
+    [InlineData("func f() -> ()\n    let a = [Outer.Helpers.N of 0]\n", "Unsupported_Kd 2:14 Outer.Helpers")]
+    [InlineData("func f() -> ()\n    let a = [(Outer.Helpers.N + 1) of 0]\n", "Unsupported_Kd 2:15 Outer.Helpers")]
+    [InlineData("func f() -> ()\n    let a: [Outer.Helpers.N of i32] = [1]\n", "Unsupported_Kd 2:13 Outer.Helpers")]
+    [InlineData("struct W\n    public let b: [Outer.Helpers.N of i32]\n    public init() => $abort(\"\")\n", "Unsupported_Kd 2:20 Outer.Helpers")]
+    [InlineData("func f() -> ()\n    let m: Nosuch = 3\n    let a = [m of 0]\n", "UnresolvedBinding_Kd 2:12 Nosuch")]
+    [InlineData("func f() -> i32\n    let m: Nosuch = 3\n    return g<m>()\n", "UnresolvedBinding_Kd 2:12 Nosuch | NoApplicableOverload_Kd 3:12 g<m>(), g")]
+    [InlineData("func f() -> i32 => g<HH.N>()\ngroup HH\n    public let N: Nosuch = 3\n", "NoApplicableOverload_Kd 1:20 g<HH.N>(), g | UnresolvedBinding_Kd 3:19 Nosuch")]
+    [InlineData("func f() -> ()\n    let a = [HH.N of 0]\ngroup HH\n    public let N: isize = nosuch\n", "InvalidTypeFormation_Kd 2:14 HH.N | UnresolvedBinding_Kd 4:27 nosuch")]
+    [InlineData("func f() -> ()\n    let N: isize = 3\n    let a = [(N + HH.N) of 0]\ngroup HH\n    public let N: i32 = 3\n", "InvalidTypeFormation_Kd 3:14 (N + HH.N)")]
+    public void ALengthRestsOnItsFailedName(string source, string records) => AssertLengthRecords(source, records);
+
     // SPEC 4.2, 18.2.1 (the owner's O-1292): a length in an alias's target names direct members alone, but a constant that it names is read
-    // where it is declared, by the ordinary rules: through a member that D inherits, whose base another alias opens or a projection gives.
-    // A constant that needs the alias itself, directly, through another alias or through a base clause, forms no length. No order of the
-    // aliases or the declarations changes an answer.
+    // where it is declared, by the ordinary rules: through a member that D inherits, whose base another alias opens.
+    // A constant that needs the alias itself, directly, through another alias or through a base clause, forms no length, and the use that closes
+    // the circle has its record. No order of the aliases or the declarations changes an answer; in a circle of two aliases the closing use is the
+    // one that needs the alias formed first (`turned`: the records with the aliases turned, where they differ).
     [Theory]
     [InlineData("alias Family<[Limits.n of i32]>.H\n" + LimitsN + "D.G.k\n" + InheritedK + FamilyH + UseF, "")]
     [InlineData("alias Family<[Limits.n of i32]>.H\n" + LimitsN + "D.G.k\n" + InheritedK + FamilyH + UseF + "    let y = D.G.k\n", "")]
     [InlineData("alias Family<[Limits.n of i32]>\n" + LimitsN + "D.G.k\n" + InheritedK + "struct Family<T>\n    public func f() -> i32 => 1\n" + UseF, "")]
     [InlineData("alias Family<[Limits.n of i32]>.H\nalias Names\n" + LimitsN + "D.G.k\ngroup Names\n    public open struct Q\n        public group G\n            public let k: isize = 3\nstruct D: Q\n" + FamilyH + UseF, "")]
-    [InlineData("alias Family<[Limits.n of i32]>.H\n" + LimitsN + "D.G.k\ncontract C\n    associate Y\nstruct Outer\n    Self is C\n    associate Y is B1\nopen struct B1\n    public group G\n        public let k: isize = 3\nstruct D: Outer.(C).Y\n" + FamilyH + UseF, "")]
     [InlineData("alias Family<[D.G.k of i32]>.H\n" + InheritedK + FamilyH + UseF, "UnresolvedBinding_Kd D.G.k")]
     [InlineData("alias Family<[Base.G.k of i32]>.H\n" + InheritedK + FamilyH + UseF, "")]
-    [InlineData("alias Family<[Limits.n of i32]>.H\n" + LimitsN + "k\n" + FamilyH + "        public let k: isize = 3\n" + UseF, "InvalidTypeFormation_Kd Limits.n")]
-    [InlineData("alias Family<[Limits.n of i32]>.H\nalias Other<[Limits.p of i32]>.J\n" + LimitsN + "j\n    public let p: isize = k\nstruct Other<T>\n    public group J\n        public let j: isize = 3\n" + FamilyH + "        public let k: isize = 3\n" + UseF, "InvalidTypeFormation_Kd Limits.n|InvalidTypeFormation_Kd Limits.p")]
-    [InlineData("alias Family<[Limits.n of i32]>.H\n" + LimitsN + "D.G.k\n" + FamilyH + "        public open struct Q\n            public group G\n                public let k: isize = 3\nstruct D: Q\n" + UseF, "InvalidTypeFormation_Kd Limits.n|UnresolvedBinding_Kd D.G.k")]
-    [InlineData("alias Family<[Limits.n of i32]>.H\n" + LimitsN + "D.G.k\ncontract C\n    associate Y\nopen struct B1\n    public group G\n        public let k: isize = 3\n" + FamilyH + "        public struct Outer\n            Self is C\n            associate Y is B1\nstruct D: Outer.(C).Y\n" + UseF, "InvalidTypeFormation_Kd Limits.n|UnresolvedBinding_Kd D.G.k")]
-    public void ATargetsLengthReadsItsConstantWhereItIsDeclared(string source, string records)
+    [InlineData("alias Family<[Limits.n of i32]>.H\n" + LimitsN + "k\n" + FamilyH + "        public let k: isize = 3\n" + UseF, "CyclicBinding_Kd k|InvalidTypeFormation_Kd Limits.n")]
+    [InlineData("alias Family<[Limits.n of i32]>.H\nalias Other<[Limits.p of i32]>.J\n" + LimitsN + "j\n    public let p: isize = k\nstruct Other<T>\n    public group J\n        public let j: isize = 3\n" + FamilyH + "        public let k: isize = 3\n" + UseF, "CyclicBinding_Kd k|InvalidTypeFormation_Kd Limits.n|InvalidTypeFormation_Kd Limits.p", "CyclicBinding_Kd j|InvalidTypeFormation_Kd Limits.n|InvalidTypeFormation_Kd Limits.p")]
+    [InlineData("alias Family<[Limits.n of i32]>.H\n" + LimitsN + "D.G.k\n" + FamilyH + "        public open struct Q\n            public group G\n                public let k: isize = 3\nstruct D: Q\n" + UseF, "CyclicBinding_Kd Q|InvalidTypeFormation_Kd Limits.n")]
+    public void ATargetsLengthReadsItsConstantWhereItIsDeclared(string source, string records, string? turned = null)
     {
         var parts = Regex.Split(source.TrimEnd('\n'), "\n(?! )");
         string[] reversed = [.. parts.Where(IsAlias).Reverse(), .. parts.Where(static x => !IsAlias(x)).Reverse()];
-        foreach (var program in new[] { source, string.Join('\n', reversed) })
+        foreach (var (program, expected) in new[] { (source, records), (string.Join('\n', reversed), turned ?? records) })
         {
             var c = CompilationTestHelper.Parse(program);
-            Assert.Equal(records.Length == 0, c.Bind().IsComplete);
-            Assert.Equal(records, string.Join('|', c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}").Order(StringComparer.Ordinal)));
+            Assert.Equal(expected.Length == 0, c.Bind().IsComplete);
+            Assert.Equal(expected, string.Join('|', c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}").Order(StringComparer.Ordinal)));
         }
 
         static bool IsAlias(string part) => part.StartsWith("alias ", StringComparison.Ordinal);
@@ -241,4 +310,7 @@ public class ConstantLengthBindingTest
         string[] expected = valid ? [] : [nameof(Kimi.DiagnosticCode.InvalidTypeFormation_Kd)];
         Assert.Equal(expected, CompilationTestHelper.BindInEveryTargetMode(source));
     }
+
+    private static void AssertLengthRecords(string source, string records)
+        => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(source + LengthDeclarations)));
 }

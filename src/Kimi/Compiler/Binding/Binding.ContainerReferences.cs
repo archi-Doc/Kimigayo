@@ -47,11 +47,11 @@ public sealed partial class Binding
         return callee.Parent is InvocationKoto call && ReferenceEquals(call.Method, callee);
     }
 
-    // The written part of an expression qualifier that failed although its Type completed, such as a binding set that reuses a
-    // visible name (SPEC 15.3.1).
+    // The written part of an expression qualifier that failed although its Type completed: the qualifier itself or a name that
+    // its braces stand on (SPEC 15.3.1).
     private static Koto? FailedQualifierPart(Koto qualifier)
     {
-        for (Koto? node = qualifier; node is not null; node = node switch { ParenthesizedTypeKoto grouped => grouped.Type, TypeSemanticsKoto { Type: { } inner } => inner, _ => null })
+        for (Koto? node = qualifier; node is not null; node = (node as TypeSemanticsKoto)?.Type)
         {
             if (HirTables.State(node) == BindingState.Invalid)
             {
@@ -78,37 +78,6 @@ public sealed partial class Binding
             if (InferenceAtom(origin.Operands[i]) is { } atom)
             {
                 return atom;
-            }
-        }
-
-        return null;
-    }
-
-    private static BoundOrigin? InferenceAtom(BoundType type)
-    {
-        if (!type.CarriesOrigin)
-        {
-            return null;
-        }
-
-        if (type.Origin is { } own && InferenceAtom(own) is { } atom)
-        {
-            return atom;
-        }
-
-        for (var i = 0; i < type.OriginArguments.Count; i++)
-        {
-            if (InferenceAtom(type.OriginArguments[i]) is { } argument)
-            {
-                return argument;
-            }
-        }
-
-        for (var i = 0; i < type.Components.Count; i++)
-        {
-            if (InferenceAtom(type.Components[i]) is { } component)
-            {
-                return component;
             }
         }
 
@@ -142,10 +111,30 @@ public sealed partial class Binding
         return path is GenericsKoto generic ? UnwrapTypeSyntax(generic.Identifier) : path;
     }
 
-    // SPEC 15.4.4, 9.7.2: an Origin slot that a called member's expression qualifier omits, or names by a binding set that no clause
-    // of its declaration relates, is inferred from the call. Binding has no inference variables in bodies yet, so such a call is one
-    // Unsupported at the qualifier, never a failed selection or a missing Origin. A written part of the qualifier that failed
-    // explains the member instead (SPEC 23.1.2).
+    // SPEC 15.3.1 "Path segments": whether a segment of a path, or of the Contract that a projection on it names, writes Origins; those in a Type
+    // argument are not the path's.
+    private static bool HasBracedSegment(Koto path)
+    {
+        for (Koto? segment = path; segment is not null;)
+        {
+            var member = ContainerPath(UseNode(segment)) as MemberAccessKoto;
+            if (BracedName(segment) is not null || (member?.Right is ParenthesizedTypeKoto contract && HasBracedSegment(contract)))
+            {
+                return true;
+            }
+
+            segment = member?.Left;
+        }
+
+        return false;
+    }
+
+    // Whether a part of a Type has an Origin that is left to inference and has no value yet (InferenceAtom), read from the Type's kept summary.
+    private bool HoldsInferenceAtom(BoundType type) => Array.Exists(this.SummaryOf(type).Nodes, static origin => InferenceAtom(origin) is not null);
+
+    // SPEC 15.4.4, 9.7.2: an Origin slot that a called member's expression qualifier omits is inferred from the call. Binding has
+    // no inference variables in bodies yet, so such a call is one Unsupported at the qualifier, never a failed selection or a
+    // missing Origin. A written part of the qualifier that failed explains the member instead (SPEC 23.1.2).
     private bool RejectedOriginQualifier(MemberAccessKoto member, BoundType qualified, BindingSymbol? called)
     {
         if (FailedQualifierPart(member.Left) is { } failed)
@@ -171,22 +160,22 @@ public sealed partial class Binding
         return false;
     }
 
-    // SPEC 15.3.1: a binding set introduces a new set name and never applies an existing Origin or set. The later set is the location
-    // and the binding its check hit is related, as its record names it (RecordReusedName): role 2, an Origin slot; role 1, the first
-    // declaration of the name in the declaration or scope where the check found it; at its part where the record has a Span fact.
-    private void ReportDuplicateBindingSet(TypeSemanticsKoto annotation, DiagnosticCollection? store, int index, in BindingProblem problem, ProblemFact named)
+    // SPEC 15.3.4: a declared Origin repeats no name of its scope and hides no visible one. Its Name is the location and the binding that its
+    // check hit is related, as its record names it (RecordReusedName): role 2, an Origin slot; role 1, any other declaration of the name; at its
+    // part where the record has a Span fact.
+    private void ReportReusedOrigin(IdentifierNameKoto declared, DiagnosticCollection? store, int index, in BindingProblem problem, ProblemFact named)
     {
-        var name = annotation.BindingSetName!;
-        var note = $"A binding set introduces a new set name and never applies an existing Origin or set (SPEC 15.3.1); {name} is already declared in this scope";
+        var name = declared.IdentifierName;
+        const string note = "An Origin is declared once in its scope and hides no visible Origin, parameter or local (SPEC 15.3.4)";
         var at = this.compilation.SyntaxOf(named.Site);
         var label = named.Value == 2 ? "Origin slot" : "first declaration";
         if (this.FactOf(index, ProblemFactKind.Span) is { } part)
         {
-            annotation.ReportIn(store, problem.Requirement, problem.Code, note: note, evidence: [name], condition: problem.Condition, relatedSpans: [("declaration", at, LocatedPart(part), label)]);
+            declared.ReportIn(store, problem.Requirement, problem.Code, note: note, evidence: [name], condition: problem.Condition, relatedSpans: [("declaration", at, LocatedPart(part), label)]);
         }
         else
         {
-            annotation.ReportIn(store, problem.Requirement, problem.Code, note: note, evidence: [name], condition: problem.Condition, related: [("declaration", at, label)]);
+            declared.ReportIn(store, problem.Requirement, problem.Code, note: note, evidence: [name], condition: problem.Condition, related: [("declaration", at, label)]);
         }
     }
 
@@ -199,6 +188,11 @@ public sealed partial class Binding
         var own = ((DeclarationContainerKoto)symbol.Declaration).GenericParameterNodes.Count;
         var arguments = own == 0 ? default : ((BoundType[])(supplied ?? this.SelfType(symbol)).Components).AsSpan(0, own);
         var type = this.BindContainerReference(syntax, symbol, scope, this.TypeContext(syntax, scope), arguments);
+        if (type is not null && BracedName(syntax) is { } written)
+        {
+            type = this.FillSlots(type, written, syntax, scope); // SPEC 15.3.1: `Gen{r}.init(r)`; a slot that the list leaves is inferred.
+        }
+
         if (type is not null && own == 0)
         {
             FormedTypeRows.Add(syntax, this.formingBody);
@@ -221,7 +215,12 @@ public sealed partial class Binding
             return this.RecordArity(syntax, symbol, declaration.GenericParameterNodes.Count, own.Length);
         }
 
-        BoundType? environment = this.ImportedContainer(syntax).Environment;
+        BoundType? environment = null;
+        if (this.ImportedContainer(syntax) is { Declaration: not null } import && (environment = this.ImportEnvironment(syntax, import, BindingRequirement.Ambiguous)) is null)
+        {
+            return null;
+        }
+
         if (ReferenceEquals(environment?.Symbol, symbol) && own.IsEmpty)
         {
             return environment;
@@ -230,7 +229,7 @@ public sealed partial class Binding
         if (ContainerPath(syntax) is MemberAccessKoto member)
         {
             var qualifier = this.TypeName(member.Left, scope);
-            if (qualifier?.Declaration is DeclarationContainerKoto container && !container.IsRoot)
+            if (qualifier?.Declaration is DeclarationContainerKoto container && (!container.IsRoot || BracedName(member.Left) is not null))
             {
                 environment = this.BindContainerQualifier(member.Left, qualifier, scope, context);
                 if (environment is null)
@@ -243,7 +242,11 @@ public sealed partial class Binding
                     return this.RecordPending(member, BindingRequirement.Ambiguous, []); // SPEC 9.7.3: it resolves both ways (a flag).
                 }
 
-                environment = this.QualifierEnvironment(environment, symbol, container, parent, scope, syntax);
+                environment = this.QualifierEnvironment(environment, symbol, container, parent, scope, syntax, out var ended);
+                if (ended is not null)
+                {
+                    return this.CompleteDependent(syntax, ended); // SPEC 23.1.2 (rule W): a layer's own clause gave no Type.
+                }
             }
             else if (qualifier is null && HirTables.LookupOf(UseNode(member.Left)) == PathEnd.Projection && HirTables.TypeOf(UseNode(member.Left)) is { Symbol: { } formed } projected)
             {
@@ -311,15 +314,17 @@ public sealed partial class Binding
 
     // SPEC 6.1.3, 9.6: a qualified nested Type's environment from its qualifier's Type: the qualifier when it declares the nested Type, else
     // the declaring Type (a base layer's, substituted) of the member the qualifier's lookup selects in the row the use's path selected it in,
-    // or none.
-    private BoundType? QualifierEnvironment(BoundType qualifier, BindingSymbol symbol, DeclarationContainerKoto container, DeclarationContainerKoto? parent, BindingScope scope, Koto use)
+    // or none, with the base clause at which that lookup `ended` (EndingClause).
+    private BoundType? QualifierEnvironment(BoundType qualifier, BindingSymbol symbol, DeclarationContainerKoto container, DeclarationContainerKoto? parent, BindingScope scope, Koto use, out Koto? ended)
     {
+        ended = null;
         if (ReferenceEquals(container, parent))
         {
             return qualifier;
         }
 
         var selected = this.LookupMember(qualifier, symbol.Name, scope, UseRow(UseNode(use)));
+        ended = EndingClause(selected);
         return ReferenceEquals(selected.Member, symbol) ? selected.DeclaringType : null;
     }
 

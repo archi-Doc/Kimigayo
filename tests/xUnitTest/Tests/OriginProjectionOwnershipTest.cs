@@ -10,12 +10,12 @@ namespace XunitTest;
 // parameter itself may be moved into the result, while the caller still keeps the Loan the slot carries.
 public class OriginProjectionOwnershipTest
 {
-    private const string View = "public struct View<T> {source}\n    public let data: ref/T during source\n    public init(data: ref/T during source) => self.data = data\n";
+    private const string View = "public struct View<T> {origin source}\n    public let data: ref{source}/T\n    public init(data: ref{source}/T) => self.data = data\n";
 
     [Theory]
-    [InlineData("func forward<T>(value: View<T>) -> View<T>{result}\n    origin result.source == value.source\n    return value@move\n")]
-    [InlineData("func single<T>(value: View<T>) -> View<T> during value.source\n    return value@move\n")]
-    [InlineData("func pair<T>(value: View<T>, other: View<T>) -> (View<T>{a}, View<T>{b})\n    origin a.source == value.source\n    origin b.source == other.source\n    return (value@move, other@move)\n")]
+    [InlineData("func forward<T>(value: View<T>) -> View<T>{origin result}\n    result outlives value.source\n    value.source outlives result\n    return value@move\n")]
+    [InlineData("func single<T>(value: View<T>) -> View<T>{value.source}\n    return value@move\n")]
+    [InlineData("func pair<T>(value: View<T>, other: View<T>) -> (View<T>{origin a}, View<T>{origin b})\n    a outlives value.source\n    value.source outlives a\n    b outlives other.source\n    other.source outlives b\n    return (value@move, other@move)\n")]
     public void AResultBoundToAnOwnedInputSlotMayMoveTheInput(string function)
     {
         var c = MinimalEmissionTest.Analyze(View + function + "public func main() => ()\n");
@@ -27,7 +27,7 @@ public class OriginProjectionOwnershipTest
     [Fact]
     public void TheCallerKeepsTheSlotLoan()
     {
-        const string Main = "func single<T>(value: View<T>) -> View<T> during value.source\n    return value@move\n" +
+        const string Main = "func single<T>(value: View<T>) -> View<T>{value.source}\n    return value@move\n" +
             "public func main()\n    var number = 1\n    let view = View<i32>.init(number@ref)\n    let moved = single(view@move)\n    number = 2\n    let n = moved.data@follow\n";
         var c = MinimalEmissionTest.Analyze(View + Main);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
@@ -39,7 +39,7 @@ public class OriginProjectionOwnershipTest
     [Fact]
     public void AMovedInputKeepsItsReferentAtRunTime()
     {
-        const string Source = "func single<T>(value: View<T>) -> View<T> during value.source\n    return value@move\n" +
+        const string Source = "func single<T>(value: View<T>) -> View<T>{value.source}\n    return value@move\n" +
             "var number = 41\nlet view = View<i32>.init(number@ref)\nlet moved = single(view@move)\nrequire moved.data@follow == 41 else => $abort(\"projection\")\nConsole.writeLine(\"projected\")";
         ScalarEmissionTest.EmitFixture("OriginProjectionMovedInput", View + Source, "projected\n");
     }
@@ -47,7 +47,7 @@ public class OriginProjectionOwnershipTest
     [Fact]
     public void TheCallerMayWriteAfterTheResultEnds()
     {
-        const string Main = "func single<T>(value: View<T>) -> View<T> during value.source\n    return value@move\n" +
+        const string Main = "func single<T>(value: View<T>) -> View<T>{value.source}\n    return value@move\n" +
             "public func main()\n    var number = 1\n    let view = View<i32>.init(number@ref)\n    let moved = single(view@move)\n    let n = moved.data@follow\n    number = 2\n";
         var c = MinimalEmissionTest.Analyze(View + Main);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));

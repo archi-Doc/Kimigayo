@@ -31,7 +31,7 @@ public class HeapClosureErasureTest
     [InlineData("let text = \"owned\"\nlet concrete = func [text@move] () => text == \"owned\"\nlet erased: () -> bool = concrete")]
     [InlineData("let n = 7\nlet concrete = func [n@ref] () => n + 1\nlet erased: () -> i32 = concrete")]
     [InlineData("let n = 7\nlet concrete = func [var n] () -> i32\n    n += 1\n    return n\nlet erased: () -> i32 = concrete")]
-    [InlineData("let text = \"owned\"\nlet concrete = func [text@move] () => text@ref\nlet erased: () -> ref/string during static = concrete@move")]
+    [InlineData("let text = \"owned\"\nlet concrete = func [text@move] () => text@ref\nlet erased: () -> ref{static}/string = concrete@move")]
     public void ErasurePreservesAcquisitionOwnershipAndReceiverRules(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);

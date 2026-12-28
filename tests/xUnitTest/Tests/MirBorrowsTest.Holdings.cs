@@ -8,10 +8,10 @@ namespace XunitTest;
 public sealed partial class MirBorrowsTest
 {
     private const string HoldingShapes = """
-        struct Window {a}
-            internal let loan: Loan<uniq/(ref/i32 during a) during a>
-            public init(target: uniq/(ref/i32 during a) during a) => self.loan = Loan<uniq/(ref/i32 during a) during a>.init(target)
-        func grow(h: uniq/(uniq/(Window during a) during b), extra: ref/i32 during a) => ()
+        struct Window {origin a}
+            internal let loan: Loan<uniq{a}/ref{a}/i32>
+            public init(target: uniq{a}/ref{a}/i32) => self.loan = Loan<uniq{a}/ref{a}/i32>.init(target)
+        func grow(h: uniq/uniq{origin b}/Window{origin a}, extra: ref{a}/i32) => ()
 
         """;
 
@@ -80,15 +80,15 @@ public sealed partial class MirBorrowsTest
     // nest under an exclusive reference and by value (valid, MirBorrowsTest.DepthLimit's GuardForm).
     private static void AssertNest(Func<string, string> nest, string shapes)
     {
-        const string Target = "uniq/(ref/i32 during a) during a";
+        const string Target = "uniq{a}/ref{a}/i32";
         var (held, loanFree) = (nest(Target), nest("i32"));
-        Assert.Equal(["y = 5 ComparisonLoanConflict_Kd"], Records($"func make(target: {Target}) -> {held} => $abort(\"x\")\nfunc grow(h: uniq/({held}) during c, extra: ref/i32 during a) => ()\n" +
+        Assert.Equal(["y = 5 ComparisonLoanConflict_Kd"], Records($"func make(target: uniq{{origin a}}/ref{{a}}/i32) -> {held} => $abort(\"x\")\nfunc grow(h: uniq{{origin c}}/({held}), extra: ref{{origin a}}/i32) => ()\n" +
             "func inspect<T>(value: ref/T) => ()\nfunc f()\n    var z = 1\n    var y = 2\n    var slot = z@ref\n    var w = make(slot@uniq)\n    grow(w@uniq, y@ref)\n    y = 5\n    inspect(slot@ref)\n"));
-        Assert.Empty(Records(Guard($"uniq/{loanFree} during e", $"uniq/{loanFree}", "z")));
+        Assert.Empty(Records(Guard($"uniq{{origin e}}/{loanFree}", $"uniq/{loanFree}", "z")));
         Assert.Empty(Records(Guard(loanFree, loanFree, "z@move")));
 
         static string Guard(string part, string parameter, string read) => "func inspect<T>(value: ref/T) => ()\n" +
-            $"func store(t: uniq/((ref/i32 during a, ref/(ref/i32 during b) during c, {part})), v: ref/i32 during a) => ()\n" +
+            $"func store(t: uniq/((ref{{origin a}}/i32, ref{{origin c}}/ref{{origin b}}/i32, {part})), v: ref{{a}}/i32) => ()\n" +
             $"func f(z: {parameter}) -> ()\n    var value = 42\n    var x = 1\n    var r = x@ref\n    var d = (x@ref, r@ref, {read})\n" +
             "    store(d@uniq, value@ref)\n    value = 99\n    inspect(r@ref)\n    return\n";
 

@@ -9,11 +9,11 @@
 // pointer to it, read from `ArrayRepr.data` or from a remainder's `storage`, has IMPL 21.1.3's `Array<T>` guarantee.
 internal group Storage
     /// The shared Loan of its `source` slot and the untaken contiguous elements; it does not own them.
-    internal struct RefRemainder<E> {source}
+    internal struct RefRemainder<E> {origin source}
         internal let storage: raw/E
         internal var position: isize = 0
         internal var count: isize
-        internal let loan: Loan<ref/E during source>
+        internal let loan: Loan<ref{source}/E>
 
         /// Starts at the first of `count` elements.
         ///
@@ -22,14 +22,14 @@ internal group Storage
         internal init(storage: raw/E, count: isize)
             self.storage = storage
             self.count = count
-            self.loan = Loan<ref/E during source>.init()
+            self.loan = Loan<ref{source}/E>.init()
 
     /// The parent Loan of its `source` slot and exclusive access to the untaken contiguous elements: `storage` addresses
     /// the first of them and `count` counts them.
-    internal struct UniqRemainder<E> {source}
+    internal struct UniqRemainder<E> {origin source}
         internal var storage: raw/E
         internal var count: isize
-        internal let loan: Loan<uniq/E during source>
+        internal let loan: Loan<uniq{source}/E>
 
         /// Transfers an exclusive borrow to `count` elements.
         ///
@@ -38,37 +38,37 @@ internal group Storage
         internal init(storage: raw/E, count: isize)
             self.storage = storage
             self.count = count
-            self.loan = Loan<uniq/E during source>.init()
+            self.loan = Loan<uniq{source}/E>.init()
 
     /// Lends an Array's elements (IMPL 21.1.3): `ArrayRepr.data`, read past `value`'s shared layer, has no write
     /// authority (SPEC 5.2.1).
-    internal func borrowStorage<E>(value: ref/Array<E> during a) -> RefRemainder<E> during a
+    internal func borrowStorage<E>(value: ref/Array<E>) -> RefRemainder<E>{value}
         let handle = value@follow@raw@raw/ArrayRepr<E>
         unsafe => return RefRemainder<E>.init((*handle).data, (*handle).length)
 
     /// Lends a fixed array's elements: `@raw` of the referent addresses all of them, with the read-only capability of a
     /// `ref` referent (SPEC 5.2.1).
-    internal func borrowStorage<E, length N>(value: ref/[N of E] during a) -> RefRemainder<E> during a
+    internal func borrowStorage<E, length N>(value: ref/[N of E]) -> RefRemainder<E>{value}
         return RefRemainder<E>.init(value@follow@raw@raw/E, value.length)
 
     /// Transfers an exclusive borrow of an Array to its untaken elements; `ArrayRepr.data`, read past no shared layer,
     /// has write authority (SPEC 5.2.1).
-    internal func borrowStorageUniq<E>(value: uniq/Array<E> during a) -> UniqRemainder<E> during a
+    internal func borrowStorageUniq<E>(value: uniq/Array<E>) -> UniqRemainder<E>{value}
         let handle = value@follow@raw@raw/ArrayRepr<E>
         unsafe => return UniqRemainder<E>.init((*handle).data, (*handle).length)
 
     /// Transfers an exclusive borrow of a fixed array to its untaken elements; `@raw` of the `uniq` referent has write
     /// authority while that Loan is live (SPEC 5.2.1).
-    internal func borrowStorageUniq<E, length N>(value: uniq/[N of E] during a) -> UniqRemainder<E> during a
+    internal func borrowStorageUniq<E, length N>(value: uniq/[N of E]) -> UniqRemainder<E>{value}
         return UniqRemainder<E>.init(value@follow@raw@raw/E, value.length)
 
     /// Reborrows an exclusive view: the remainder's pointer and count are the view's own.
-    internal func borrowStorageUniq<E>(value: uniq/(UniqSlice<E> during source) during a) -> UniqRemainder<E> during a
+    internal func borrowStorageUniq<E>(value: uniq/UniqSlice<E>) -> UniqRemainder<E>{value}
         return UniqRemainder<E>.init(value.storage, value.length)
 
     /// Selects a range from an exclusive capability without copying elements or weakening its Loan.
     #CallerLocation
-    internal func sliceUniq<E, R>(state: UniqRemainder<E> during source, range: R) -> UniqSlice<E> during source
+    internal func sliceUniq<E, R>(state: UniqRemainder<E>, range: R) -> UniqSlice<E>{state.source}
         R is PositionRange
         let selected = match range.tryResolve(state.count)
             .Some(let resolved) => resolved
@@ -83,11 +83,11 @@ internal group Storage
 
     /// The shared Loan of its `source` Dictionary slot and the untaken live entries, followed in insertion order through
     /// the slot links; it does not own them.
-    internal struct DictionaryRefRemainder<K, V> {source}
+    internal struct DictionaryRefRemainder<K, V> {origin source}
         internal let storage: raw/u8
         internal var link: isize
         internal var count: isize
-        internal let loan: Loan<ref/(K, V) during source>
+        internal let loan: Loan<ref{source}/(K, V)>
 
         /// Starts at the first of `count` live entries, at `link`.
         ///
@@ -98,15 +98,15 @@ internal group Storage
             self.storage = storage
             self.link = link
             self.count = count
-            self.loan = Loan<ref/(K, V) during source>.init()
+            self.loan = Loan<ref{source}/(K, V)>.init()
 
     /// The parent Loan of its `source` Dictionary slot, shared access to the untaken keys and exclusive access to their
     /// values; keys never become exclusive references.
-    internal struct DictionaryUniqRemainder<K, V> {source}
+    internal struct DictionaryUniqRemainder<K, V> {origin source}
         internal let storage: raw/u8
         internal var link: isize
         internal var count: isize
-        internal let loan: Loan<uniq/(K, V) during source>
+        internal let loan: Loan<uniq{source}/(K, V)>
 
         /// Starts at the first of `count` live entries, at `link`.
         ///
@@ -117,18 +117,18 @@ internal group Storage
             self.storage = storage
             self.link = link
             self.count = count
-            self.loan = Loan<uniq/(K, V) during source>.init()
+            self.loan = Loan<uniq{source}/(K, V)>.init()
 
     /// Lends a Dictionary's live entries: `Handle.buffer`, read past `value`'s shared layer, has no write authority
     /// (SPEC 5.2.1).
-    internal func borrowStorage<K, V>(value: ref/Dictionary<K, V> during a) -> DictionaryRefRemainder<K, V> during a
+    internal func borrowStorage<K, V>(value: ref/Dictionary<K, V>) -> DictionaryRefRemainder<K, V>{value}
         K is Equatable
         let handle = value@follow@raw@raw/DictionaryStorage.Handle
         unsafe => return DictionaryRefRemainder<K, V>.init((*handle).buffer, (*handle).head, (*handle).length)
 
     /// Transfers an exclusive borrow of a Dictionary to its live entries; `Handle.buffer`, read past no shared layer,
     /// has write authority (SPEC 5.2.1).
-    internal func borrowStorageUniq<K, V>(value: uniq/Dictionary<K, V> during a) -> DictionaryUniqRemainder<K, V> during a
+    internal func borrowStorageUniq<K, V>(value: uniq/Dictionary<K, V>) -> DictionaryUniqRemainder<K, V>{value}
         K is Equatable
         let handle = value@follow@raw@raw/DictionaryStorage.Handle
         unsafe => return DictionaryUniqRemainder<K, V>.init((*handle).buffer, (*handle).head, (*handle).length)
@@ -140,7 +140,7 @@ internal group Storage
     /// releases the storage (SPEC 5.7).
     #Layout("C")
     internal struct DictionaryOwnedRemainder<K, V>
-        internal var buffer: raw/(K, V) during self
+        internal var buffer: raw{own}/(K, V)
         internal var used: isize
         internal var capacity: isize
         internal var length: isize
@@ -220,7 +220,7 @@ internal group Storage
                 .None => return 0
 
     /// Lends the first untaken element and advances the shared remainder without allocating or invoking user code.
-    internal func splitFirst<E>(state: uniq/RefRemainder<E>) -> Option<ref/E during state.source>
+    internal func splitFirst<E>(state: uniq/RefRemainder<E>) -> Option<ref{state.source}/E>
         require state.count > 0 else => return .None
         let position = state.position
         // `count > 0` bounds both steps: the remainder's storage holds `position + count` elements.
@@ -229,7 +229,7 @@ internal group Storage
         unsafe => return .Some(state.storage[position]@ref)
 
     /// Splits the first untaken element off as a child Loan and advances the exclusive remainder.
-    internal func splitFirst<E>(state: uniq/UniqRemainder<E>) -> Option<uniq/E during state.source>
+    internal func splitFirst<E>(state: uniq/UniqRemainder<E>) -> Option<uniq{state.source}/E>
         require state.count > 0 else => return .None
         let first = state.storage
         // `count > 0` bounds both steps: `storage` addresses `count` elements.
@@ -238,7 +238,7 @@ internal group Storage
         unsafe => return .Some((*first)@uniq)
 
     /// Lends the key and value of the first untaken entry for shared access and advances along the insertion order.
-    internal func splitFirst<K, V>(state: uniq/DictionaryRefRemainder<K, V>) -> Option<(ref/K during state.source, ref/V during state.source)>
+    internal func splitFirst<K, V>(state: uniq/DictionaryRefRemainder<K, V>) -> Option<(ref{state.source}/K, ref{state.source}/V)>
         require state.count > 0 else => return .None
         // `count > 0` bounds the step.
         state.count = (state.count@Wrapping<isize> - 1@Wrapping<isize>)@isize
@@ -249,7 +249,7 @@ internal group Storage
             return .Some(((*DictionaryStorage.keyAt<K, V>(slot))@ref, (*DictionaryStorage.valueAt<K, V>(slot))@ref))
 
     /// Lends the first untaken key for shared access, splits its value off as a child Loan and advances.
-    internal func splitFirst<K, V>(state: uniq/DictionaryUniqRemainder<K, V>) -> Option<(ref/K during state.source, uniq/V during state.source)>
+    internal func splitFirst<K, V>(state: uniq/DictionaryUniqRemainder<K, V>) -> Option<(ref{state.source}/K, uniq{state.source}/V)>
         require state.count > 0 else => return .None
         // `count > 0` bounds the step.
         state.count = (state.count@Wrapping<isize> - 1@Wrapping<isize>)@isize
@@ -308,8 +308,8 @@ internal group Storage
 
     /// Consumes a contiguous exclusive remainder and splits two distinct positions, preserving argument order.
     internal func tryGetPairUniq<E, P, Q>(
-        source: UniqRemainder<E> during a ! first: P, second: Q
-    ) -> Option<(uniq/E during a, uniq/E during a)>
+        source: UniqRemainder<E> ! first: P, second: Q
+    ) -> Option<(uniq{source.source}/E, uniq{source.source}/E)>
         P is Position
         Q is Position
         let count = source.count
@@ -339,25 +339,25 @@ internal group Storage
     #Lang("FixedArray")
     internal group FixedArray
         /// Borrows the complete contiguous storage without copying elements.
-        public func slice<E, length N>(self: ref/[N of E] during source) -> Slice<E> during source
+        public func slice<E, length N>(self: ref/[N of E]) -> Slice<E>{self}
             return self[..]
 
         #CallerLocation
-        public func slice<E, length N, R>(self: ref/[N of E] during source, range: R) -> Slice<E> during source
+        public func slice<E, length N, R>(self: ref/[N of E], range: R) -> Slice<E>{self}
             R is PositionRange
             return self[range]
 
         /// Borrows the complete contiguous storage exclusively, including an empty array.
-        public func sliceUniq<E, length N>(self: uniq/[N of E] during source) -> UniqSlice<E> during source
+        public func sliceUniq<E, length N>(self: uniq/[N of E]) -> UniqSlice<E>{self}
             return UniqSlice<E>.init(Storage.borrowStorageUniq(self))
 
         #CallerLocation
-        public func sliceUniq<E, length N, R>(self: uniq/[N of E] during source, range: R) -> UniqSlice<E> during source
+        public func sliceUniq<E, length N, R>(self: uniq/[N of E], range: R) -> UniqSlice<E>{self}
             R is PositionRange
             return Storage.sliceUniq(Storage.borrowStorageUniq(self), range)
 
         /// Returns a shared reference to the element `index` resolves to, or `None` when it resolves to no element.
-        public func tryGet<E, length N, P>(self: ref/[N of E] during source, index: P) -> Option<ref/E during source>
+        public func tryGet<E, length N, P>(self: ref/[N of E], index: P) -> Option<ref{self}/E>
             P is Position
             match index.tryResolve(self.length)
                 .Some(let position)
@@ -366,7 +366,7 @@ internal group Storage
                 .None => return .None
 
         /// Returns the Slice `range` selects, or `None` when `range` does not resolve against the length.
-        public func trySlice<E, length N, R>(self: ref/[N of E] during source, range: R) -> Option<Slice<E> during source>
+        public func trySlice<E, length N, R>(self: ref/[N of E], range: R) -> Option<Slice<E>{self}>
             R is PositionRange
             match range.tryResolve(self.length)
                 .Some(let resolved) => return .Some(self[resolved])
@@ -376,13 +376,13 @@ internal group Storage
         ///
         /// - abort: `index` does not resolve against the length.
         #CallerLocation
-        public func splitAt<E, length N, P>(self: ref/[N of E] during source, index: P) -> (Slice<E> during source, Slice<E> during source)
+        public func splitAt<E, length N, P>(self: ref/[N of E], index: P) -> (Slice<E>{self}, Slice<E>{self})
             P is Position
             let position = PositionSyntax.resolved(index, self.length)
             return (self[..position], self[position..])
 
         /// Splits the elements at the boundary `index` resolves to, returning `None` when it does not resolve.
-        public func trySplitAt<E, length N, P>(self: ref/[N of E] during source, index: P) -> Option<(Slice<E> during source, Slice<E> during source)>
+        public func trySplitAt<E, length N, P>(self: ref/[N of E], index: P) -> Option<(Slice<E>{self}, Slice<E>{self})>
             P is Position
             match index.tryResolve(self.length)
                 .Some(let position) => return .Some((self[..position], self[position..]))
@@ -390,8 +390,8 @@ internal group Storage
 
         /// Returns two disjoint exclusive element references in argument order, or `None` for invalid/equal positions.
         public func tryGetPairUniq<E, length N, P, Q>(
-            self: uniq/[N of E] during source ! first: P, second: Q
-        ) -> Option<(uniq/E during source, uniq/E during source)>
+            self: uniq/[N of E] ! first: P, second: Q
+        ) -> Option<(uniq{self}/E, uniq{self}/E)>
             P is Position
             Q is Position
             return Storage.tryGetPairUniq(borrowStorageUniq(self), first: first, second: second)
@@ -401,11 +401,11 @@ internal group Storage
     #Lang("FixedArrayEntries")
     internal group FixedArrayEntries
         /// Starts a shared enumeration of the elements in index order.
-        public func iterate<E, length N>(self: ref/[N of E] during source) -> ArrayIterator<E> during source
+        public func iterate<E, length N>(self: ref/[N of E]) -> ArrayIterator<E>{self}
             return ArrayIterator<E>.init(borrowStorage(self))
 
         /// Starts an exclusive enumeration of the elements in index order; each element is lent exclusively once.
-        public func iterateUniq<E, length N>(self: uniq/[N of E] during source) -> ArrayUniqIterator<E> during source
+        public func iterateUniq<E, length N>(self: uniq/[N of E]) -> ArrayUniqIterator<E>{self}
             return ArrayUniqIterator<E>.init(borrowStorageUniq(self))
 
         /// Starts an owning enumeration: each element is transferred out once, and the unreturned elements are destroyed
@@ -419,7 +419,7 @@ internal group Storage
     #Lang("ArrayRepr")
     #Layout("C")
     internal struct ArrayRepr<T>
-        internal var data: raw/T during self
+        internal var data: raw{own}/T
         internal var length: isize
         internal var capacity: isize
 
@@ -547,7 +547,7 @@ internal group Storage
 
     /// Reads an Array's `capacity` (SPEC 4.9.5).
     #Lang("StorageArrayCapacity")
-    internal func arrayCapacity<E>(value: ref/Array<E> during a) -> isize
+    internal func arrayCapacity<E>(value: ref/Array<E>) -> isize
         unsafe => return (*(value@follow@raw@raw/ArrayRepr<E>)).capacity
 
     // The operations the compiler implements (#Intrinsic); their comments state their operation contracts (SPEC 5.2).
@@ -593,7 +593,7 @@ internal group Storage
     /// - safety: `writer` is a user Writer's adapter, and its caller commits or drops the window before the next
     ///   reservation.
     #Intrinsic("ErasedReserve")
-    internal func erasedReserve(writer: uniq/Utf8Writer, minimum: isize) -> Result<WriteWindow during writer.target, BufferFull>
+    internal func erasedReserve(writer: uniq/Utf8Writer, minimum: isize) -> Result<WriteWindow{writer.target}, BufferFull>
     /// The code of `W`'s `reserve` implementation (the ReserveDispatch intrinsic): the word a user Writer's adapter holds
     /// as its `dispatch`, which `erasedReserve` calls through. Nothing reads or writes through it, and it is no function
     /// value, which is a pair of words (IMPL 21.1.3).
