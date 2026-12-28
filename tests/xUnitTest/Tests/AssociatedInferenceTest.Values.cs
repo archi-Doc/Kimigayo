@@ -639,6 +639,28 @@ public partial class AssociatedInferenceTest
     public void ADefaultIsTheOneThatTheValueOfAnInputGivesInEveryOrder(string form, string required, string written, string more, string records)
         => CompilationTestHelper.AssertRecordsInEveryOrder(form, DefaultFrame.Replace("REQUIRED", required).Replace("WRITTEN", written) + more + CircleMain, records);
 
+    // PLAN G3554 (SPEC 15.4.3, 8.5.5, 23.1.2): an input whose value failed lends nothing, as any other failed input, so the default beside it is given and the
+    // value's record is the only one: no source, a missing implementation, two that differ (a record at each conformance); a function's, a caller's and a local's Function
+    // Type. A clause that names such an input is not formed, so its call has no record of its own (the clause's is dev's, asserted under rule W (2)). A value
+    // that an heir reads is no failed one: its default is the input's. An input that holds a value at a limit beside the failed one still waits (beside-limit): a
+    // result that is wrong whatever the value is keeps its record (-i), and what lends nothing whatever the value is has none (-owned).
+    [Theory]
+    [InlineData("none", "struct D\n    Self is C\n", "func h(n: ref/i32, v: D.(C).X) -> ref/i32 => n\n", "AssociatedTypeInferenceFailed_Kd: Self is C")]
+    [InlineData("missing", "struct D\n    Self is C2\n", "func h(n: ref/i32, v: D.(C).X) -> ref/i32 => n\n", "MissingContractImplementation_Kd: Self is C2")]
+    [InlineData("conflict", "struct D\n    Self is C2\n    Self is C3\n    public func b(self: ref/Self) -> i32 => 0\n    public func c(self: ref/Self) -> i64 => 0\n", "func h(n: ref/i32, v: D.(C).X) -> ref/i32 => n\n", "AssociatedTypeInferenceFailed_Kd: Self is C2 | AssociatedTypeInferenceFailed_Kd: Self is C3")]
+    [InlineData("loan", "struct D\n    Self is C\n", "func h(n: ref/i32, v: ref/D.(C).X) -> ref/i32 => n\n", "AssociatedTypeInferenceFailed_Kd: Self is C")]
+    [InlineData("caller", "struct D\n    Self is C\n", "func h(n: ref/i32, v: ref/D.(C).X) -> ref/i32 => $abort(\"x\")\nfunc r(n: ref/i32, v: ref/D.(C).X) -> ref/i32\n    let z: ref/i32 = h(n, v)\n    return n\n", "AssociatedTypeInferenceFailed_Kd: Self is C")]
+    [InlineData("local", "struct D\n    Self is C\n", "func r() -> i32\n    let f: (Option<D.(C).X>) -> ref/i32 = func (v) -> ref/i32 => $abort(\"x\")\n    return 0\n", "AssociatedTypeInferenceFailed_Kd: Self is C")]
+    [InlineData("clause", "struct D\n    Self is C\n", "func h<F, U>(f: F, v: ref/D.(C).X) -> U\n    F is Callable<(ref{v}/D.(C).X) -> U>\n    return f(v)\n", "AssociatedTypeInferenceFailed_Kd: Self is C | InvalidOriginBinding_Kd: F is Callable<(ref{v}/D.(C).X) -> U>")]
+    [InlineData("heir", "open struct D\n    Self is C2\n    public func b(self: ref/Self) -> i32 => 0\nstruct E: D\n", "func h(v: ref/E.(C).X) -> ref/i32 => v\nfunc r(n: ref/i32) -> ref{n}/i32 => h(n)\n", "")]
+    [InlineData("heir-i", "open struct D\n    Self is C2\n    public func b(self: ref/Self) -> i32 => 0\nstruct E: D\n", "func h(v: ref/E.(C).X) -> ref/i32 => v\nfunc r(n: ref/i32) -> ref{static}/i32 => h(n)\n", "UnprovenOriginRelation_Kd: func r(n: ref/i32) -> ref{static}/i32 => h(n)")]
+    [InlineData("beside-limit", "struct D\n    Self is C\nstruct E<T>\n    T is B\n    Self is C\n    Self is C2 when T is Copy\n        public func b(self: ref/Self) -> i32 => $abort(\"x\")\nstruct B\n    Self is Copy\n", "contract K\n    func k(v: ref/(D.(C).X, E<B>.(C).X)) -> ref/i32\nstruct V\n    Self is K\n    public func k(v: ref/(D.(C).X, E<B>.(C).X)) -> ref/i32 => $abort(\"x\")\n", "AssociatedTypeInferenceFailed_Kd: Self is C | Unsupported_Kd: Self is C")]
+    [InlineData("beside-limit-i", "struct D\n    Self is C\nstruct E<T>\n    T is B\n    Self is C\n    Self is C2 when T is Copy\n        public func b(self: ref/Self) -> i32 => $abort(\"x\")\nstruct B\n    Self is Copy\n", "contract K\n    func k(v: ref/(D.(C).X, E<B>.(C).X)) -> ref{static}/i32\nstruct V\n    Self is K\n    public func k(v: ref/(D.(C).X, E<B>.(C).X)) -> ref/i32 => $abort(\"x\")\n", "AssociatedTypeInferenceFailed_Kd: Self is C | UnprovenConstraint_Kd: Self is K | Unsupported_Kd: Self is C")]
+    [InlineData("beside-limit-owned", "struct D\n    Self is C\nstruct E<T>\n    T is B\n    Self is C\n    Self is C2 when T is Copy\n        public func b(self: ref/Self) -> i32 => $abort(\"x\")\nstruct B\n    Self is Copy\n", "contract K\n    func k(f: (Option<(D.(C).X, E<B>.(C).X)>) -> ref{static}/i32) -> i32\nstruct V\n    Self is K\n    public func k(f: (Option<(D.(C).X, E<B>.(C).X)>) -> ref/i32) -> i32 => $abort(\"x\")\n", "AssociatedTypeInferenceFailed_Kd: Self is C | Unsupported_Kd: Self is C")]
+    [InlineData("beside-given", "struct D\n    Self is C\nstruct E\n    Self is C\n    associate C.X is i32\n", "contract K\n    func k(v: ref/(D.(C).X, E.(C).X)) -> ref{static}/i32\nstruct V\n    Self is K\n    public func k(v: ref/(D.(C).X, E.(C).X)) -> ref/i32 => $abort(\"x\")\n", "AssociatedTypeInferenceFailed_Kd: Self is C")]
+    public void AnInputWhoseValueFailedLendsNothingInEveryOrder(string form, string value, string reader, string records)
+        => CompilationTestHelper.AssertRecordsInEveryOrder(form, UnjudgedHead + value + reader + CircleMain, records);
+
     // PLAN G3554 (SPEC 15.4.3, 8.5.5): a default hangs on the value that an input holds only where that input may lend: `Option<Self.Y>` lends nothing, whatever
     // Y is, so `ref/i32` is `ref{static}/i32` and X's evidence at once. `v: Self.Y` may be a borrow, so its result is no evidence yet, and X has no other
     // (due is AssociatedTypeInferenceFailed_Kd, asserted under rule W (2)).
