@@ -321,6 +321,7 @@ public sealed partial class Binding
         this.PrepareEffectBounds();
         this.capabilitiesReady = true;
         this.contractHeadersReady = true; // The proofs answer from here on.
+        this.JudgeHeaderDefaults();
         this.VerifyConformances();
         this.VerifyEarlyProjections();
         this.SettleVirtualOverridePremises(); // R7-C2c2 c2-4: a refuted inherited condition fails the override (SPEC 6.4.3).
