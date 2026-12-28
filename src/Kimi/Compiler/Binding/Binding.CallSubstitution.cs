@@ -75,8 +75,6 @@ public sealed partial class Binding
     private static CallSubstitution ReferenceSubstitution(FunctionKoto function, BoundType? declaring, ReadOnlySpan<BoundType?> types, ReadOnlySpan<BoundLength?> lengths)
         => SubstitutionOf(function, declaring, types, lengths) with { OpensCallOrigins = true };
 
-    private CallSubstitution ReferenceSubstitution(Subst item) => this.SubstitutionOf(item) with { OpensCallOrigins = true };
-
     // A selected call's substitution, from its plan's columns (a requirement call's conforming Type its Self).
     private static CallSubstitution SubstitutionOf(FunctionKoto function, CallPlan call)
         => SubstitutionOf(function, call.DeclaringType, call.TypeArguments, call.LengthArguments, call.Origins, call.InputOrigins) with { Self = call.ConformingType };
@@ -108,6 +106,9 @@ public sealed partial class Binding
             Chain = this.types.Chain(subst.Target),
         };
     }
+
+    // SPEC 10.5, 15.3.7: the same for the reference that formed the Function Item bound by `item` (the static one above).
+    private CallSubstitution ReferenceSubstitution(Subst item) => this.SubstitutionOf(item) with { OpensCallOrigins = true };
 
     // SPEC 7.3, 10.5: the binding of the Function Item that `callee`, a callable value's Type, designates (TyCtxt.SubstOfItem); none for any other callable.
     private CallSubstitution ItemSubstitution(BoundType? callee)
