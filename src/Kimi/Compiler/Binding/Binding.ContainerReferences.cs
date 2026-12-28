@@ -242,7 +242,11 @@ public sealed partial class Binding
                     return this.RecordPending(member, BindingRequirement.Ambiguous, []); // SPEC 9.7.3: it resolves both ways (a flag).
                 }
 
-                environment = this.QualifierEnvironment(environment, symbol, container, parent, scope, syntax);
+                environment = this.QualifierEnvironment(environment, symbol, container, parent, scope, syntax, out var ended);
+                if (ended is not null)
+                {
+                    return this.CompleteDependent(syntax, ended); // SPEC 23.1.2 (rule W): a layer's own clause gave no Type.
+                }
             }
             else if (qualifier is null && HirTables.LookupOf(UseNode(member.Left)) == PathEnd.Projection && HirTables.TypeOf(UseNode(member.Left)) is { Symbol: { } formed } projected)
             {
@@ -310,15 +314,17 @@ public sealed partial class Binding
 
     // SPEC 6.1.3, 9.6: a qualified nested Type's environment from its qualifier's Type: the qualifier when it declares the nested Type, else
     // the declaring Type (a base layer's, substituted) of the member the qualifier's lookup selects in the row the use's path selected it in,
-    // or none.
-    private BoundType? QualifierEnvironment(BoundType qualifier, BindingSymbol symbol, DeclarationContainerKoto container, DeclarationContainerKoto? parent, BindingScope scope, Koto use)
+    // or none, with the base clause at which that lookup `ended` (EndingClause).
+    private BoundType? QualifierEnvironment(BoundType qualifier, BindingSymbol symbol, DeclarationContainerKoto container, DeclarationContainerKoto? parent, BindingScope scope, Koto use, out Koto? ended)
     {
+        ended = null;
         if (ReferenceEquals(container, parent))
         {
             return qualifier;
         }
 
         var selected = this.LookupMember(qualifier, symbol.Name, scope, UseRow(UseNode(use)));
+        ended = EndingClause(selected);
         return ReferenceEquals(selected.Member, symbol) ? selected.DeclaringType : null;
     }
 

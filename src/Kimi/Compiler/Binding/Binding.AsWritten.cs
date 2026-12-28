@@ -204,7 +204,7 @@ public sealed partial class Binding
 
         var parent = declaration.Parent as DeclarationContainerKoto;
         return ReferenceEquals(container, parent) ? qualifier
-            : this.QualifierEnvironment(this.SelfType(HirTables.Symbol(container)!), bound.Symbol, container, parent, scope, syntax) is { } declared
+            : this.QualifierEnvironment(this.SelfType(HirTables.Symbol(container)!), bound.Symbol, container, parent, scope, syntax, out _) is { } declared
                 ? this.StoredType(declared, qualifier) : throw new InvalidOperationException($"`{qualifier}` selects no `{bound.Symbol.Name}` (InternalInvariant; SPEC 9.6).");
     }
 }
