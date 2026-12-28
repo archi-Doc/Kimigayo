@@ -192,9 +192,13 @@ public sealed partial class Binding
     // selected row outside it (LeaveView). Whether that row fits there.
     private bool FixesOutsideView(ref CallEvaluation query, int selected)
     {
-        LeaveView(ref query.Evaluated[selected], ref query.Frames[selected], query.Scope);
+        var again = LeaveView(ref query.Evaluated[selected], ref query.Frames[selected], query.Scope);
         var row = query.Evaluated[selected]; // A local copy, as every trial after the first (CheckDefaulted).
-        this.TryCandidate(this.SolutionAgain(query, selected), query.Expected, query.OperationsOf(selected), ref row);
+        if (again)
+        {
+            this.TryCandidate(this.TrialSolution(query, selected), query.Expected, query.OperationsOf(selected), ref row);
+        }
+
         return AsSelected(row.State, row.ConstraintFailure, CandidateApplicability.Applicable) == CandidateApplicability.Applicable;
     }
 

@@ -148,7 +148,7 @@ public sealed partial class Binding
             var fault = count == 1 ? 0 : -1; // The one candidate, or the selected one that misfits outside the view.
             if (winner >= 0)
             {
-                LeaveView(ref evaluated[winner], ref frames[winner], scope);
+                _ = LeaveView(ref evaluated[winner], ref frames[winner], scope);
                 this.TryReferenceRow(use, ref evaluated[winner], required, scope, QuerySite.Owing(use, use), operations.AsSpan(winner * stride, stride - 1), frames[winner]);
                 (fault, winner) = evaluated[winner] is { State: CandidateApplicability.Inapplicable or CandidateApplicability.Pending, ConstraintFailure: null } ? (winner, -1) : (fault, winner);
             }

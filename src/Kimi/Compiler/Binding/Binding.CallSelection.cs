@@ -430,6 +430,17 @@ public sealed partial class Binding
             {
                 this.EvaluateCallCandidate(ref evaluation, candidate);
             }
+
+            // SPEC 10.1: rows are compared in the view, so beside another one that does not fall, the one tried in the scope of its use is tried there.
+            for (var i = 0; evaluation.Applicable + evaluation.PendingCount > 1 && i < evaluation.Count; i++)
+            {
+                if (!evaluation.Evaluated[i].Scope!.ReadsNoOrigin)
+                {
+                    evaluation.Applicable--;
+                    this.TryRow(ref evaluation, i, evaluation.Scope.SelectionView);
+                    this.CountRow(ref evaluation, i);
+                }
+            }
         }
         finally
         {
@@ -447,12 +458,6 @@ public sealed partial class Binding
 
         var call = evaluation.Call;
         var index = evaluation.Count++;
-        var operations = evaluation.OperationsOf(index);
-        operations.Clear();
-        evaluation.RowsOf(index).Clear(); // F1: each candidate writes its own root rows.
-        evaluation.ChildSliceOf(index)[1] = -1; // R3: composed at the candidate's first solve.
-        var declaringType = this.CallDeclaringType(evaluation, candidate, index);
-        (this.premiseReadsSplit, this.refusedOnSplit) = (false, false);
         if (this.MeasureCallInference)
         {
             this.inferenceMappings++;
@@ -465,14 +470,43 @@ public sealed partial class Binding
         var mapping = evaluation.MappingOf(index); // Written here only; every later pass reads it.
         row.ArgumentMap = MapCallArguments(call, function, evaluation.Target.Receiver is not null, mapping, evaluation.Used);
         row.DefaultsUsed = row.ArgumentMap.DefaultsUsed;
+        row.DeclaringType = this.CallDeclaringType(evaluation, candidate, index);
+
+        // SPEC 10.1 "Selection reads no Origin": an Origin could only choose between two rows. While no other row stands, this one is tried in the scope
+        // of its use: what is proven to stand there stands in the view too, so it is selected as it is, or compared in the view (EvaluateCallCandidates).
+        // A row that does not stand there, or by a premise that is still Unknown, is asked in the view.
+        var cause = this.failedCause;
+        if (row is { Accessible: true, ArgumentMap: { Valid: true, InputsValid: true } } && evaluation is { Applicable: 0, PendingCount: 0, Scope.ReadsNoOrigin: false })
+        {
+            this.TryRow(ref evaluation, index, evaluation.Scope);
+        }
+
+        if (row is not { State: CandidateApplicability.Applicable or CandidateApplicability.Waiting, PremiseUnknown: false })
+        {
+            this.failedCause = cause;
+            this.TryRow(ref evaluation, index, evaluation.Scope.SelectionView);
+        }
+
+        this.CountRow(ref evaluation, index);
+    }
+
+    // SPEC 10.1: a row's trial in `view`, the scope of its use or that scope's view, with the facts that the trial hands to the row. It starts afresh.
+    private void TryRow(ref CallEvaluation evaluation, int index, BindingScope view)
+    {
+        var call = evaluation.Call;
+        ref var row = ref evaluation.Evaluated[index];
+        (row.Scope, evaluation.Frames[index]) = (view, evaluation.Frames[index] with { View = view });
+        var (function, declaringType) = ((FunctionKoto)row.Symbol!.Declaration, row.DeclaringType);
+        var operations = evaluation.OperationsOf(index);
+        operations.Clear();
+        evaluation.RowsOf(index).Clear(); // F1: each candidate writes its own root rows.
+        evaluation.ChildSliceOf(index)[1] = -1; // R3: composed at the candidate's first solve.
+        (this.premiseReadsSplit, this.refusedOnSplit) = (false, false);
         if (row.Accessible)
         {
-            if (function.IsConstructor)
-            {
-                declaringType = !row.ArgumentMap.Valid ? null : evaluation.Construction ?? this.ConstructorType(evaluation, index, function, default);
-            }
-
-            this.TryCandidate(this.Solution(evaluation, index, function, declaringType), evaluation.Expected, operations, ref row);
+            var solution = this.TrialSolution(evaluation, index);
+            declaringType = solution.DeclaringType;
+            this.TryCandidate(solution, evaluation.Expected, operations, ref row);
         }
 
         // The refusal the trial held (the owner's O-335 (a)): settled only if this candidate is selected (Binding.Calls).
@@ -486,6 +520,14 @@ public sealed partial class Binding
         {
             row.HeadFits = !this.FailsAsWritten(in evaluation, index, function, declaringType);
         }
+    }
+
+    // What a row's last trial (TryRow) gives the selection.
+    private void CountRow(ref CallEvaluation evaluation, int index)
+    {
+        var call = evaluation.Call;
+        ref readonly var row = ref evaluation.Evaluated[index];
+        var (function, state) = ((FunctionKoto)row.Symbol!.Declaration, row.State);
 
         // The trial's judgment is taken once, in the selection's frame (DECISIONS BU-86); an unformed split (BU-240) only of a candidate that
         // rests on it (Pending; TryCandidate's verdict), as an environment result.
@@ -504,7 +546,7 @@ public sealed partial class Binding
             evaluation.PendingCount++;
             evaluation.PremisesOnly &= row.PremiseUnknown;
             var limit = false;
-            evaluation.CallableFailure ??= function.TypeConstraints.Count != 0 ? this.CallableOriginFailure(call, row.Signature, function, mapping, row.ConstraintFailure, out limit) : null;
+            evaluation.CallableFailure ??= function.TypeConstraints.Count != 0 ? this.CallableOriginFailure(call, row.Signature, function, evaluation.MappingOf(index), row.ConstraintFailure, out limit) : null;
             evaluation.CallableLimits += limit ? 1 : 0;
             evaluation.ConstraintFailure ??= row.ConstraintFailure;
             evaluation.PendingJudgment ??= judgment is { Kind: PendingJudgmentKind.EnvironmentResult } judged ? judged : null;

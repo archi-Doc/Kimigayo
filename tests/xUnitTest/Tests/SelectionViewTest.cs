@@ -247,6 +247,40 @@ public class SelectionViewTest
         OriginRelationDiagnosticTest.AssertRecords($"s: {paths}", source.Replace("$", "s"), string.Empty, null);
     }
 
+    // SPEC 10.1: an Origin could only choose between two candidates, so one that no other stands beside is tried at the Origins of its use alone. Two that stand are compared in the
+    // view, and the selected one is tried once more. The group lists the function declared last first, so one that falls after it is tried once too.
+    [Theory]
+    [InlineData("alone", "@", 1)]
+    [InlineData("listed after one that falls", "@func see(v: ref/string) -> i32 => 2\n", 3)]
+    [InlineData("listed before one that falls", "func see(v: ref/string) -> i32 => 2\n@", 2)]
+    [InlineData("beside one that stands", "@func see(v: ref/i32, k: i32 = 0) -> i32 => 2\n", 4)]
+    public void ACandidateThatStandsAloneIsTriedOnce(string form, string functions, int trials)
+    {
+        var c = CompilationTestHelper.BindSuccess(functions.Replace("@", "func see(v: ref/i32) -> i32 => 1\n") + "func f(v: ref/i32) -> i32 => see(v)\n");
+        c.Binding.MeasureCallInference = true;
+        Assert.True(c.Bind().IsComplete);
+        Assert.True(c.Binding.InferenceMetrics.CandidateChecks == trials, $"{form}: {c.Binding.InferenceMetrics.CandidateChecks}");
+    }
+
+    // SPEC 10.1: whether a candidate is tried at the Origins of its use or in the view, and in whatever order the two are declared, the call has one record: a candidate that an Origin alone
+    // fails (static) or whose clause the view refutes (region: `ref{e}/i32` and `ref{b}/i32` are one Type there, and no Type is known to be another at the use) falls as it does in the view,
+    // and one that opens its receiver's Origins (opened) is compared as if it had been tried nowhere else.
+    [Theory]
+    [InlineData("static", "func see<T>(v: ref/Sh{origin b}, x: T) -> i32\n    T is not Owned\n    return 1\n", "func see<T>(v: ref/Sh{origin b}, x: T, k: i32 = 0) -> i32 => 2\n", "see(v, s)", "UnsatisfiedConstraint_Kd 9:13")]
+    [InlineData("region", "func see<T>(v: ref/Sh{origin b}, x: T) -> i32\n    T is not ref{b}/i32\n    return 1\n", "func see<F>(v: ref/Sh{origin b}, x: F, k: i32 = 0) -> i32\n    F is Callable<(ref/i32) -> i32>\n    return 2\n", "see(v, x)", "NoApplicableOverload_Kd 11:13")]
+    [InlineData("opened", "", "", "v.see(x)", "")]
+    public void TheOrderOfTwoCandidatesMovesNoRecord(string form, string first, string second, string call, string records)
+    {
+        const string Opens = "    public func see(self: ref/Self, x: ref{b}/i32) -> ref{b}/i32 => x\n", Stands = "    public func see<T>(self: ref/Self, x: ref/T) -> i32 => 2\n";
+        foreach (var (one, other) in new[] { (0, 1), (1, 0) })
+        {
+            string[] members = form == "opened" ? [Opens, Stands] : [string.Empty, string.Empty], functions = [first, second];
+            var program = "struct Sh {origin b}\n    public let y: ref{b}/i32\n    public init(y: ref{b}/i32) => self.y = y\n" + members[one] + members[other] + functions[one] + functions[other] +
+                $"func f(v: ref/Sh{{origin h}}, x: ref{{origin e}}/i32, s: ref{{static}}/i32) -> ()\n    let r = {call}\npublic func main() => ()";
+            Assert.True(Records(program) == records, $"{form}, {one}: {Records(program)}");
+        }
+    }
+
     private static string Records(string program)
         => string.Join(" | ", DiagnosticCorpus.LocatedRecords(program).Select(static x => string.Join(' ', x.Split(' ').Take(2))));
 }
