@@ -55,6 +55,7 @@ public partial class OriginRedesignTest
     [InlineData("d06", Path + "func f<T>(t: ref/T, y: ref/i32) -> i32\n    T is Outer{y}.K\n    T.(Outer{y}.K).Item is Copy\n    return 0\n()")]
     [InlineData("d09", "struct Two {origin a, origin b}\n    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n    public init(x: ref{a}/i32, y: ref{b}/i32)\n        self.x = x\n        self.y = y\n    public contract K\n        associate Item\n    public group Helpers\n        public func n() -> i32 => 0\n    public enum E\n        None\n        Some(ref{a}/i32)\n    public struct Bare\n        public init() => ()\nfunc f<T>(t: ref/T, y: ref/i32) -> i32\n    T is Two{a: y, b: static}.K\n    return 0\n()")]
     [InlineData("d10", Path + "contract Q: Outer{static}.K\n()")]
+    [InlineData("d13", Path + "struct C\n    Self is Outer{origin k}.K\n    associate Item is i32\n    public init() => ()\n()")]
     [InlineData("e01", "alias Outer{static}\n" + Path + "func f() -> i32\n    return Helpers.n()\n()")]
     [InlineData("e02", "alias H => Outer{static}.Helpers\n" + Path + "func f() -> i32\n    return H.n()\n()")]
     [InlineData("e08", "alias Outer{static}.Own{static}\n" + Path + "()")]

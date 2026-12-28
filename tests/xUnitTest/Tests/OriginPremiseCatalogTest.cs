@@ -327,13 +327,13 @@ public partial class OriginPremiseCatalogTest
         Assert.Equal(Enumerable.Repeat(nameof(DiagnosticCode.UnprovenOriginRelation_Kd), unproven), Check(body + Main).Codes);
     }
 
-    // SPEC 15.3.3, 15.6.1: a local's clause is an obligation, never a premise: it does not prove itself, and the enclosing clause
-    // that would prove it does.
+    // SPEC 15.3.4, 15.6.1: a condition that a local's Type publishes is an obligation, never a premise: it does not prove itself, and the
+    // enclosing function's clause that would prove it does.
     [Fact]
     public void ALocalClauseDoesNotProveItself()
     {
         const string Box = "struct H {origin s}\n    public let item: ref{s}/i32\n    public init(item: ref{s}/i32) => self.item = item\n";
-        var local = Box + "func f(a: ref/i32, b: ref/i32) -> ref{b}/i32\n    let h0 = H.init(a)\n    let h: H{origin x} = h0@move\n        origin x == b\n    return h.item\n" + Main;
+        var local = Box + "func f(a: ref/i32, b: ref/i32) -> ref{b}/i32\n    let h0 = H.init(a)\n    let h: (H{origin x}, Option<Same{a: x, b: b}>) = (h0@move, .None)\n    return h.0.item\n" + Main + LocalOriginClauseTest.SameType;
         Assert.Contains(nameof(DiagnosticCode.UnprovenOriginRelation_Kd), Check(local).Codes);
         Assert.Empty(Check(local.Replace("    let h0", "    origin a outlives b\n    let h0", StringComparison.Ordinal)).Codes);
     }

@@ -313,7 +313,7 @@ public sealed class FailedDeclarationUseTest
     // G612's form through a derived struct (vo2b / vo2bn).
     [InlineData("open struct Base {origin a}\n    origin a = a\n    public init() => ()\n    public virtual func score(self: objref/Self) -> i32 => 1\nstruct Leaf {origin b}: Base{b}\n    public init() => ()\n    override func score(self: objref/Self) -> bool => true\n", "    origin a = a\n", "")]
     // a member's unsatisfied constraint (q7 / q7r).
-    [InlineData("contract Marked\nstruct V<T> {origin source}\n    T is Marked\n    public let item: ref{source}/T\nstruct S {origin a}\n    public let item: V<i32>{a}\n        origin a = a\n\npublic func main() => ()\n", "        origin a = a\n", "        origin a == a\n")]
+    [InlineData("contract Marked\nstruct V<T> {origin source}\n    T is Marked\n    public let item: ref{source}/T\nstruct S {origin a}\n    origin a = a\n    public let item: V<i32>{a}\n\npublic func main() => ()\n", "    origin a = a\n", "    origin a outlives a\n")]
     // a callee's effect bound (e1_caller_clause / e1n_caller_noclause).
     [InlineData("group State\n    public var count: i32 = 0\nfunc apply<F>(f: ref/F) -> i32\n    F is Callable<() -> i32>\n        effect confined\n    return f()\nfunc touch(x: ref{origin a}/i32, y: ref{origin b}/i32) -> i32\n    origin a = b\n    State.count = 3\n    return 0\npublic func main() => ()\nfunc entry() -> i32\n    let f = func [] () -> i32\n        let one = 1\n        return touch(one@ref, one@ref)\n    return apply(f@ref)\n", "    origin a = b\n", "")]
     // a call's Type constraint (cc1 / cc1n).

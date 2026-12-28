@@ -7,8 +7,8 @@ using Xunit;
 namespace XunitTest;
 
 // The boundary (R7-O1 H, superseding 2a0-D §5.1's and R4-M108's): Binding judges no relation of a body, so every position of a non-call
-// fit the premises do not prove, a fixed-fixed one included, and a local's clause are rows of the body, each A5's one record at its row's
-// Site (the value; a local annotation's fit or a clause the initializer supplies at the initializer, H11b D5), and Binding is complete
+// fit the premises do not prove, a fixed-fixed one included, and a relation of a local's Type are rows of the body, each A5's one record at
+// its row's Site (the value; a local annotation's fit at the initializer, H11b D5; a relation of its Type at the Type), and Binding is complete
 // (the twin Binding recorded beside A5's row, R4-M108's, is gone).
 public sealed partial class OriginRowsTest
 {
@@ -22,9 +22,7 @@ public sealed partial class OriginRowsTest
 
     private const string Bad = "func bad(x: ref/i32) -> ref{x}/i32\n    let local: i32 = 1\n    return local@ref\n";
 
-    private const string LocalSlot = "(H{origin x}, Option<Over{a: x, b: a}>)";
-
-    private const string LocalClause = Holder + MirOriginsTest.Over + "func f(a: ref/i32) -> i32\n    let local = 3\n    let h: " + LocalSlot + " = (H.init(local@ref), .None)\n" +
+    private const string LocalRelation = Holder + MirOriginsTest.Over + "func f(a: ref/i32) -> i32\n    let local = 3\n    let h: (H{origin x}, Option<Over{a: x, b: a}>) = (H.init(local@ref), .None)\n" +
         "    return h.0.item@follow\n";
 
     // SPEC 15.6.5's `bad`: the return's fit is Refuted at the Borrow, and its position is a row of bad, finite to fixed.
@@ -32,11 +30,11 @@ public sealed partial class OriginRowsTest
     public void ARecordedFitsPositionIsARowOfItsBody()
         => Assert.Equal(["Fn:bad Fit Finite Fixed"], Recorded(Bad, [$"{Unsatisfied} local@ref"], "local@ref"));
 
-    // SPEC 15.3.3, 15.6.5: a relation that a Type of a local's annotation declares over a slot its initializer supplies with a Borrow of a
-    // local is Refuted at the annotation, and the relation is a row of the function, finite to fixed.
+    // SPEC 15.6.1, 15.6.5: a relation of a local's Type over a slot its initializer supplies with a Borrow of a local is Refuted at the Type, and
+    // is a row of the function, finite to fixed.
     [Fact]
-    public void ARecordedClauseIsARowOfItsBody()
-        => Assert.Equal(["Fn:f Declared Finite Fixed"], Recorded(LocalClause, [$"{Unsatisfied} {LocalSlot}"], LocalSlot));
+    public void ARelationOfALocalsTypeIsARowOfItsBody()
+        => Assert.Equal(["Fn:f Declared Finite Fixed"], Recorded(LocalRelation, [$"{Unsatisfied} (H{{origin x}}, Option<Over{{a: x, b: a}}>)"], "(H{origin x}, Option<Over{a: x, b: a}>)"));
 
     // A fit with a body chain and a fixed-fixed chain (BU's `mixed`): every position of the fit is a row, the fixed-fixed one included, and
     // A5 records both chains at the value; the relation that fails passes no Loan (SPEC 15.6.5; DECISIONS Q34), so `local`'s end has no record.
@@ -47,7 +45,7 @@ public sealed partial class OriginRowsTest
             Recorded("func f(x: ref/i32, y: ref/i32) -> (ref{x}/i32, ref{x}/i32)\n    let local = 1\n    let t = (local@ref, y)\n    return t\n", [$"{Unsatisfied} t", $"{Unproven} t"], "t"));
 
     // A fixed-fixed relation the premises do not prove is a row like any other (R7-O1 H; it was Binding's to judge, A3 §7 until R7, with
-    // no row), at a fit and at a relation that a Type of the annotation declares.
+    // no row), at a fit and at a relation of a local's Type, that one's at the Type.
     [Theory]
     [InlineData("func f(x: ref/i32, y: ref/i32) -> ref{y}/i32 => x\n", "x", "Fn:f Fit Fixed Fixed")]
     [InlineData(Holder + MirOriginsTest.Over + "func f(a: ref/i32, b: ref/i32) -> i32\n    let h0 = H.init(a)\n    let h: (H{origin x}, Option<Over{a: x, b: b}>) = (h0@move, .None)\n    return 0\n", "(H{origin x}, Option<Over{a: x, b: b}>)", "Fn:f Declared Fixed Fixed")]
@@ -101,7 +99,7 @@ public sealed partial class OriginRowsTest
     [Fact]
     public void RecordedChainsRowsRebindWithoutAllocating()
     {
-        var c = MirBuildTest.Compile(Bad + LocalClause + Main);
+        var c = MirBuildTest.Compile(Bad + LocalRelation + Main);
         var bodies = Rows(c, false).Select(static x => x.Body).Distinct().ToArray();
         var count = Read();
         Assert.NotEqual(0, count);

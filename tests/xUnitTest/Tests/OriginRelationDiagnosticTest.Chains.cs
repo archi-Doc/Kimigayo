@@ -9,7 +9,7 @@ using Xunit;
 namespace XunitTest;
 
 // SPEC 15.6.5, 23.1.2 (DECISIONS R4-M118, BU-62): a declaration's rows through an Origin its declaration's failure left unbound (a
-// failed clause over an Origin that a function's header or a Constraint of the Type declares; a slot of the Type's own header is declared whatever its
+// failed clause over an Origin that a function's header or a conformance clause of the Type declares; a slot of the Type's own header is declared whatever its
 // clause's failure, SPEC 15.3.4: its relation is published and proven at the use) are judged by R4-M118's rule. Such a row is never judged itself; a
 // chain through it is judged between its Fixed ends at its last edge, once per source and last edge; and one that starts or ends at it
 // records nothing. A row the published premises at its use entail forms no edge.
@@ -18,6 +18,9 @@ namespace XunitTest;
 public partial class OriginRelationDiagnosticTest
 {
     private const string Cell = "struct C {origin s}\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\n";
+
+    // A conformance clause of a Type declares the Origins that its Contract reference introduces (SPEC 15.3.4).
+    private const string Conformed = "contract K<X>\n" + Cell;
 
     private const string OpenBase = "open struct B<T>\n    public init() => ()\n";
 
@@ -69,10 +72,10 @@ public partial class OriginRelationDiagnosticTest
             "    origin b outlives a\n    origin x == zz\n    return .None\n", [], "x == zz", "x == a", []
         },
 
-        // A failed clause over an Origin that a Constraint of D declares: b >= a holds whatever x is, so it is reported at its last edge. A failed Field Type
+        // A failed clause over an Origin that a conformance clause of D declares: b >= a holds whatever x is, so it is reported at its last edge. A failed Field Type
         // leaves none unbound: x is D's slot there.
         {
-            Cell + "struct D<F> {origin a, origin b}\n    F is Callable<(ref{origin x}/i32) -> i32>\n    origin x == zz\n    public let c: (" + Chain + ")\n", [Unproven + "ref{a}/C{x}"],
+            Conformed + "struct D {origin a, origin b}\n    Self is K<C{origin x}>\n    origin x == zz\n    public let c: (" + Chain + ")\n", [Unproven + "ref{a}/C{x}"],
             "x == zz", "x == a", []
         },
         {
@@ -81,8 +84,8 @@ public partial class OriginRelationDiagnosticTest
         },
 
         // A row that only ends at the unbound Origin records nothing: a Field Type, a Case payload and an alias Type argument that failed.
-        { Cell + "struct D<F> {origin a}\n    F is Callable<(ref{origin x}/i32) -> i32>\n    origin x == zz\n    public let c: ref{a}/C{x}\n", [], "x == zz", "x == a", [] },
-        { Cell + "enum E<F> {origin a}\n    F is Callable<(ref{origin x}/i32) -> i32>\n    origin x == zz\n    One(ref{a}/C{x})\n    Two\n", [], "x == zz", "x == a", [] },
+        { Conformed + "struct D {origin a}\n    Self is K<C{origin x}>\n    origin x == zz\n    public let c: ref{a}/C{x}\n", [], "x == zz", "x == a", [] },
+        { Conformed + "enum E {origin a}\n    Self is K<C{origin x}>\n    origin x == zz\n    One(ref{a}/C{x})\n    Two\n", [], "x == zz", "x == a", [] },
         {
             "alias H => (Outer<(ref{static}/C{static}, Missing)>{static}.Helpers)\n" + Cell +
             "struct Outer<T> {origin source}\n    public group Helpers\n        public func identity(value: T) -> T => value@move\n", [], "Missing", "i32", []
@@ -91,27 +94,27 @@ public partial class OriginRelationDiagnosticTest
         // Any number of hops, and a meet by MeetNode's rule: its fixed operand's edge is judged at once. The bound `y == a` of a failed
         // clause's declaration substitutes (H11b-0 B1), so a chain's last edge is the one into `y`.
         {
-            Cell + "struct D<F> {origin a, origin c}\n    F is Callable<(ref{origin x}/i32, ref{origin y}/i32) -> i32>\n    origin x == zz\n    origin y == a\n    public let f: (" + Hops + ")\n", [Unproven + "ref{y}/ref{x}/i32"],
+            Conformed + "struct D {origin a, origin c}\n    Self is K<(C{origin x}, C{origin y})>\n    origin x == zz\n    origin y == a\n    public let f: (" + Hops + ")\n", [Unproven + "ref{y}/ref{x}/i32"],
             "x == zz", "x == a", []
         },
         {
-            Cell + "struct D<F> {origin a, origin c}\n    F is Callable<(ref{origin x}/i32, ref{origin y}/i32) -> i32>\n    origin x == zz\n    origin y == zz\n    public let f: (" + Hops + ")\n", [Unproven + "ref{a}/ref{y}/i32"],
+            Conformed + "struct D {origin a, origin c}\n    Self is K<(C{origin x}, C{origin y})>\n    origin x == zz\n    origin y == zz\n    public let f: (" + Hops + ")\n", [Unproven + "ref{a}/ref{y}/i32"],
             "== zz", "== a", []
         },
         {
-            Cell + "struct D<F> {origin a, origin b, origin c}\n    F is Callable<(ref{origin x}/i32) -> i32>\n    origin b outlives a\n    origin x == zz\n    public let f: (C{x}, ref{x}/ref{c}/i32, ref{a}/ref{x and b}/i32)\n", [Unproven + "ref{a}/ref{x and b}/i32"],
+            Conformed + "struct D {origin a, origin b, origin c}\n    Self is K<C{origin x}>\n    origin b outlives a\n    origin x == zz\n    public let f: (C{x}, ref{x}/ref{c}/i32, ref{a}/ref{x and b}/i32)\n", [Unproven + "ref{a}/ref{x and b}/i32"],
             "x == zz", "x == a", []
         },
         {
-            Cell + "struct D<F> {origin a, origin b}\n    F is Callable<(ref{origin x}/i32) -> i32>\n    origin x == zz\n    public let f: (C{x}, ref{a}/ref{x and b}/i32)\n", [Unproven + "ref{a}/ref{x and b}/i32"],
+            Conformed + "struct D {origin a, origin b}\n    Self is K<C{origin x}>\n    origin x == zz\n    public let f: (C{x}, ref{a}/ref{x and b}/i32)\n", [Unproven + "ref{a}/ref{x and b}/i32"],
             "x == zz", "x == static", []
         },
         {
-            Cell + "struct D<F> {origin a, origin c, origin k}\n    F is Callable<(ref{origin x}/i32) -> i32>\n    origin k outlives a\n    origin x == zz\n    public let f: (" + Shared + ")\n", [Unproven + "ref{a}/ref{x and k}/i32"],
+            Conformed + "struct D {origin a, origin c, origin k}\n    Self is K<C{origin x}>\n    origin k outlives a\n    origin x == zz\n    public let f: (" + Shared + ")\n", [Unproven + "ref{a}/ref{x and k}/i32"],
             "x == zz", "x == a", []
         },
         {
-            Cell + "struct D<F> {origin a, origin k}\n    F is Callable<(ref{origin x}/i32) -> i32>\n    origin x == zz\n    public let c: ref{a}/ref{a and k}/C{x}\n", [],
+            Conformed + "struct D {origin a, origin k}\n    Self is K<C{origin x}>\n    origin x == zz\n    public let c: ref{a}/ref{a and k}/C{x}\n", [],
             "x == zz", "x == a", []
         },
 
@@ -119,56 +122,56 @@ public partial class OriginRelationDiagnosticTest
         // paths under nested Semantics conditions (a chain's condition is the OR of its rows').
         // A row of D's published formation (O-757 (A)) is judged at D's use, so a failed declaration keeps only the chains its rule judges.
         {
-            Cell + "struct D<F> {origin a, origin b, origin k}\n    F is Callable<(ref{origin x}/i32) -> i32>\n    origin x == zz\n    public let c: (" + Chain + ", ref{x}/ref{k}/i32)\n", [Unproven + "ref{a}/C{x}", Unproven + "ref{a}/C{x}"],
+            Conformed + "struct D {origin a, origin b, origin k}\n    Self is K<C{origin x}>\n    origin x == zz\n    public let c: (" + Chain + ", ref{x}/ref{k}/i32)\n", [Unproven + "ref{a}/C{x}", Unproven + "ref{a}/C{x}"],
             "x == zz", "x == a", []
         },
         {
-            Cell + "struct D<F> {origin a, origin b}\n    F is Callable<(ref{origin x}/i32, ref{origin y}/i32) -> i32>\n    origin b outlives a\n    origin x == zz\n    origin y == a\n    public let f: (" + Cycle + ")\n", [],
+            Conformed + "struct D {origin a, origin b}\n    Self is K<(C{origin x}, C{origin y})>\n    origin b outlives a\n    origin x == zz\n    origin y == a\n    public let f: (" + Cycle + ")\n", [],
             "x == zz", "x == a", []
         },
         {
-            Cell + "struct D<F> {origin a, origin b}\n    F is Callable<(ref{origin x}/i32, ref{origin y}/i32) -> i32>\n    origin x == zz\n    origin y == a\n    public let f: (" + Cycle + ")\n", [Unproven + "ref{a}/ref{x}/i32"],
+            Conformed + "struct D {origin a, origin b}\n    Self is K<(C{origin x}, C{origin y})>\n    origin x == zz\n    origin y == a\n    public let f: (" + Cycle + ")\n", [Unproven + "ref{a}/ref{x}/i32"],
             "x == zz", "x == a", []
         },
         {
-            Cell + "struct D<F> {origin a, origin b}\n    F is Callable<(ref{origin x}/i32, ref{origin y}/i32) -> i32>\n    origin x == zz\n    origin y == a\n    public let f: (" + Paths + ")\n", [],
+            Conformed + "struct D {origin a, origin b}\n    Self is K<(C{origin x}, C{origin y})>\n    origin x == zz\n    origin y == a\n    public let f: (" + Paths + ")\n", [],
             "x == zz", "x == a", []
         },
         {
-            Cell + "struct D<F, s/T> {origin a, origin b}\n    F is Callable<(ref{origin x}/i32, ref{origin y}/i32) -> i32>\n    s is owner or ref\n    T is Copy\n    origin x == zz\n    origin y == a\n    public let f: (" + Nested + ")\n", [Unproven + "ref{a}/ref{x}/i32"],
+            Conformed + "struct D<s/T> {origin a, origin b}\n    Self is K<(C{origin x}, C{origin y})>\n    s is owner or ref\n    T is Copy\n    origin x == zz\n    origin y == a\n    public let f: (" + Nested + ")\n", [Unproven + "ref{a}/ref{x}/i32"],
             "x == zz", "x == a", []
         },
         // dup-ap (o757 ruling 29 F2: a counted Q13 move with an open issue, R4-M118's chain judge): the chain through the Unbound x, whose
         // cause failed, is judged from b and, since the owned atom is stored (G2134), from OwnedOrigins(T) too: two records at its last edge.
         {
-            Cell + "struct D<F, s/T> {origin a, origin b}\n    F is Callable<(ref{origin x}/i32) -> i32>\n    s is owner or ref\n    T is Copy\n    origin x == zz\n    public let c: (ref{a}/C{x}, ref{x}/s{b}/T)\n", [Unproven + "ref{a}/C{x}", Unproven + "ref{a}/C{x}"],
+            Conformed + "struct D<s/T> {origin a, origin b}\n    Self is K<C{origin x}>\n    s is owner or ref\n    T is Copy\n    origin x == zz\n    public let c: (ref{a}/C{x}, ref{x}/s{b}/T)\n", [Unproven + "ref{a}/C{x}", Unproven + "ref{a}/C{x}"],
             "x == zz", "x == a", []
         },
 
         // A failed clause's declaration keeps its bound clauses (H11b-0 B1): `b outlives a` proves the first; in the second the bound
         // `x == a` substitutes, so it publishes its twin's relation, as a base's chain does (O-819 (B)).
         {
-            Cell + OpenBase + "struct D<F> {origin a, origin b} : B<(" + Chain + ")>\n    F is Callable<(ref{origin x}/i32) -> i32>\n    origin b outlives a\n    origin x == zz\n    public init() : base() => ()\n", [],
+            Conformed + OpenBase + "struct D {origin a, origin b} : B<(" + Chain + ")>\n    Self is K<C{origin x}>\n    origin b outlives a\n    origin x == zz\n    public init() : base() => ()\n", [],
             "x == zz", "x == a", []
         },
         {
-            Cell + OpenBase + "struct D<F> {origin a, origin b, origin c} : B<(" + Chain + ")>\n    F is Callable<(ref{origin x}/i32) -> i32>\n    origin x == a\n    origin c outlives zz\n    public init() : base() => ()\n", [],
+            Conformed + OpenBase + "struct D {origin a, origin b, origin c} : B<(" + Chain + ")>\n    Self is K<C{origin x}>\n    origin x == a\n    origin c outlives zz\n    public init() : base() => ()\n", [],
             "c outlives zz", "c outlives a", []
         },
 
         // A chain through two Origins whose clauses failed, by a base's row and a Field's, and a signature's well-formed input, a premise at its use, which forms no edge.
         {
-            Cell + OpenBase + "struct D<F> {origin a, origin b} : B<(C{x}, ref{x}/ref{b}/i32)>\n    F is Callable<(ref{origin x}/i32, ref{origin y}/i32) -> i32>\n    origin x == zz\n    origin y == zz\n    public init() : base() => ()\n    public let d: (C{y}, ref{y}/ref{x}/i32, ref{a}/ref{y}/i32)\n", [Unproven + "ref{a}/ref{y}/i32"],
+            Conformed + OpenBase + "struct D {origin a, origin b} : B<(C{x}, ref{x}/ref{b}/i32)>\n    Self is K<(C{origin x}, C{origin y})>\n    origin x == zz\n    origin y == zz\n    public init() : base() => ()\n    public let d: (C{y}, ref{y}/ref{x}/i32, ref{a}/ref{y}/i32)\n", [Unproven + "ref{a}/ref{y}/i32"],
             "== zz", "== a", []
         },
         {
-            Cell + OpenBase + "struct D<F> {origin a, origin b} : B<ref{a}/C{x}>\n    F is Callable<(ref{origin x}/i32) -> i32>\n    origin x == zz\n    public init() : base() => ()\n    public func m(self: ref/Self, p: ref{x}/ref{b}/i32) => ()\n", [],
+            Conformed + OpenBase + "struct D {origin a, origin b} : B<ref{a}/C{x}>\n    Self is K<C{origin x}>\n    origin x == zz\n    public init() : base() => ()\n    public func m(self: ref/Self, p: ref{x}/ref{b}/i32) => ()\n", [],
             "x == zz", "x == a", []
         },
 
         // An independent declaration row beside the failed one is D's published formation, proven at D's use (O-757 (A)).
         {
-            Cell + "struct D<F> {origin a, origin b}\n    F is Callable<(ref{origin x}/i32) -> i32>\n    origin x == zz\n    public let c: ref{a}/C{x}\n    public let d: ref{a}/ref{b}/i32\n",
+            Conformed + "struct D {origin a, origin b}\n    Self is K<C{origin x}>\n    origin x == zz\n    public let c: ref{a}/C{x}\n    public let d: ref{a}/ref{b}/i32\n",
             [], "x == zz", "x == a", []
         },
     };
@@ -212,10 +215,10 @@ public partial class OriginRelationDiagnosticTest
     // conditions, and a node with several records (two sources at one last edge; a meet's two failing operands at one Type occurrence).
     [Theory]
     [Trait("Purpose", "Allocation")]
-    [InlineData(Cell + "struct D<F> {origin a, origin b}\n    F is Callable<(ref{origin x}/i32, ref{origin y}/i32) -> i32>\n    origin x == zz\n    origin y == a\n    public let f: (" + Cycle + ")\n")]
-    [InlineData(Cell + "struct D<F, s/T> {origin a, origin b}\n    F is Callable<(ref{origin x}/i32, ref{origin y}/i32) -> i32>\n    s is owner or ref\n    T is Copy\n" +
+    [InlineData(Conformed + "struct D {origin a, origin b}\n    Self is K<(C{origin x}, C{origin y})>\n    origin x == zz\n    origin y == a\n    public let f: (" + Cycle + ")\n")]
+    [InlineData(Conformed + "struct D<s/T> {origin a, origin b}\n    Self is K<(C{origin x}, C{origin y})>\n    s is owner or ref\n    T is Copy\n" +
         "    origin x == zz\n    origin y == a\n    public let f: (" + Nested + ")\n")]
-    [InlineData(Cell + "struct D<F> {origin a, origin b, origin k}\n    F is Callable<(ref{origin x}/i32) -> i32>\n    origin x == zz\n    public let c: (" + Chain + ", ref{x}/ref{k}/i32)\n")]
+    [InlineData(Conformed + "struct D {origin a, origin b, origin k}\n    Self is K<C{origin x}>\n    origin x == zz\n    public let c: (" + Chain + ", ref{x}/ref{k}/i32)\n")]
     // Pair's meet is its published formation (O-757 (A); o757 ruling 9.1), so the row gains Pair's use: a signature's nested result,
     // which no premise covers and Binding judges (R4-M162), its two failing operands at one occurrence (a local's use, wr-use-i, is A5's).
     [InlineData("struct Pair {origin a, origin b, origin c}\n    public let x: ref{a}/ref{b and c}/i32\n" +
