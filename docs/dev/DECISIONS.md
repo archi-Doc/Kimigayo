@@ -988,6 +988,14 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - **When:** the last unit of the simplification has landed (Q-1703 and Q-1713). Nothing of it begins before; until then Q49 stands.
   - **Then** Q42 holds again: the plans first, in the order of their page; in each session one line, a design seat and an implementer's seat, for class 1 and leaks, the parked units first.
   - **Not begun:** the `@` operations (Q53), the plan Published Copy Verdicts, and the open proposals. Their order is the owner's to give.
+- **Q57 All open plans of `docs/proposals` are built after the three of `docs/implementing`, in four steps** (2026-12-28, the owner in K's dialog, 17:21, to K's proposal, verbatim 「docs/proposals の 8 本 推奨の順番で進めてください」).
+  - **Not before** the three plans of Q56 are complete. Then the plans of a step move to `docs/implementing`, and the instruction to change SPEC for them is given.
+  - **Step 1:** Unlabeled Exit, then As Naming (Front); Published Copy Verdicts (Middle); AT1 of At Operations and U3 of the Copy plan (Back). **Step 2:** Accessor Result Contracts (Front), then AT2 to AT5 (Back), one right after the other.
+    **Step 3:** Named Alias, landings A and B (Front); Named Conditions (Middle), before the unit NB6 of Named Alias. **Step 4:** Introduction-Site Requirements, alone.
+  - **Reasons:** As Naming gives Named Alias its separator, and it edits by a list of spans, so it goes before every rewriting by a tool. Exit and At Operations change the functions, SPEC chapters and milestones that Named Conditions changes too.
+    The Copy plan follows Q-1666, which changes the same proof, and precedes Named Conditions, whose new forms its internal check then covers. The rewriting of the tests is gathered in steps 2 and 4, so that a long branch is converted once; the largest, about 12,000 clauses, is last, when few branches are open.
+  - The questions still open in the plans go to the owner one by one before their units: Copy (§4.4), Accessor (§9), Introduction-Site (§9).
+  - Amends Q53 and Q56 where they leave the place of these plans open.
 
 ## Code rules (2026-10-12)
 
