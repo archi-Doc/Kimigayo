@@ -483,6 +483,18 @@ public partial class ApplicabilityChainRegressionTest
         }
     }
 
+    // SPEC 10.2 Temporaries, 3.6: the temporary that such a literal lends ends with its statement, so a result that keeps the layer is
+    // refused where it is used later; the place of a reference goes on.
+    [Theory]
+    [InlineData("literal", "let z = keep(5, k, j)", true)]
+    [InlineData("reference", "let z = keep(r, k, j)", false)]
+    public void TheTemporaryOfALiteralAtAnOriginalEndsWithItsStatement(string form, string statement, bool ended)
+    {
+        const string Declarations = "func keep<s/T, V>(a: s/T, b: T, c: s/V) -> s/T\n    s is owner or ref\n    return a@move\nfunc look(v: ref/i32) -> i32 => 1\n";
+        var typed = OnePlace.Replace("d: bool,", "d: bool, k: i32, r: ref/i32, j: ref/u8,");
+        CompilationTestHelper.AssertRecordsAtLines(form, Declarations + typed + $"    {statement}\n    return look(z)\n()", ended ? $"ComparisonLoanConflict_Kd: {statement}" : string.Empty);
+    }
+
     // SPEC 10.8 (O-1326): a typed argument at a layer that other evidence forms, `y: s/U` over another pair's target, is evidence for
     // `U` like any other, so a `ref/i64` there and an `i64` at `U` disagree in every order of the declaration, whatever `s` admits. A literal is
     // none: it fits the target that stands, a reference too where the layer is `s/V` over a slot of its own.
