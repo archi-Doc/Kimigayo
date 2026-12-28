@@ -433,6 +433,29 @@ public partial class ApplicabilityChainRegressionTest
         }
     }
 
+    // SPEC 10.8 (O-1326): a typed argument at a layer that other evidence forms, `y: s/U` over another pair's target, is evidence for
+    // `U` like any other, so a `ref/i64` there and an `i64` at `U` disagree in every order of the declaration, whatever `s` admits. A literal is
+    // none: it fits the target that stands, a reference too where the layer is `s/V` over a slot of its own.
+    [Theory]
+    [InlineData("reference", "s/W, t/U", "a: s/W", "b: s/U", "c: t/U", "k, q, l", "owner or ref", false)]
+    [InlineData("reference-owner", "s/W, t/U", "a: s/W", "b: s/U", "c: t/U", "k, q, l", "owner", false)]
+    [InlineData("reference-followed", "s/W, t/U", "a: s/W", "b: s/U", "c: t/U", "k, q@follow, l", "owner or ref", true)]
+    [InlineData("value", "s/W, t/U", "a: s/W", "b: s/U", "c: t/U", "k, l, l", "owner or ref", true)]
+    [InlineData("literal", "s/W, t/U", "a: s/W", "b: s/U", "c: t/U", "k, 5, l", "owner or ref", true)]
+    [InlineData("literal-reference", "s/T, V", "a: s/T", "b: s/V", "c: V", "k, 5, r", "owner or ref", true)]
+    public void ATypedArgumentAtAFormedLayerIsEvidenceInEveryOrder(string form, string slots, string first, string second, string third, string arguments, string semantics, bool valid)
+    {
+        string[] parameters = [first, second, third];
+        var parts = arguments.Split(", ");
+        foreach (var (a, b, c) in new[] { (0, 1, 2), (0, 2, 1), (1, 0, 2), (1, 2, 0), (2, 0, 1), (2, 1, 0) })
+        {
+            var statement = $"let z = total({parts[a]}, {parts[b]}, {parts[c]})";
+            var program = $"func total<{slots}>({parameters[a]}, {parameters[b]}, {parameters[c]}) -> i32\n    s is {semantics}\n" + (slots.Contains("t/", StringComparison.Ordinal) ? "    t is owner\n" : string.Empty) +
+                $"    return 1\nfunc use(k: i32, l: i64, r: ref/i32, q: ref/i64) -> i32\n    {statement}\n    return 0\n()";
+            CompilationTestHelper.AssertRecordsAtLines(form, program, valid ? string.Empty : $"NoApplicableOverload_Kd: {statement}");
+        }
+    }
+
     // The Type that such a call takes alone, which its neighbour `make()` needs, is told by the same evidence: a literal, a call, and an
     // array literal, which is evidence at the original and is checked at the bare target.
     [Theory]
