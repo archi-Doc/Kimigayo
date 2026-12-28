@@ -346,8 +346,9 @@ public sealed partial class Binding
     // statement reads. The root functions are complete before any nested one, as every other declaration is: a local that a nested one
     // demands may read a parameter of a function around it or call a root function, in any order of declaration (PLAN G2437), and its
     // header reads the names that a root specialization around it inherits (SPEC 8.13.2). So each rank takes every step before the next;
-    // ValidateLibraryImports' walk meets a root function's attribute. The steps behind a rank's headers judge the rank's own functions, which are
-    // laterHeaders', so a rank without one has nothing for them.
+    // ValidateLibraryImports' walk meets a root function's attribute. The steps up to the callable effects judge the rank's own functions, which are
+    // laterHeaders', so a rank without one takes none of them. The settle is every rank's: it also fails the premises, of whatever rank, over a
+    // conformance that PublishConformanceConditions refused.
     // A header's supply writes its own scope, and so does an effect selector's (PrepareCallableEffects), so the identity filings made
     // under an earlier serial are cut where these writers end, before SettlePremiseFailures reads them, as the capability phase's first
     // publication cuts the Container ranks' (E27-BOUND (P), G2588).
@@ -356,14 +357,13 @@ public sealed partial class Binding
         for (var rank = RootRank; rank <= BodyRank; rank++)
         {
             this.BindBodyFunctionConstraints(rank);
-            if (!this.BindLaterHeaders(rank))
+            if (this.BindLaterHeaders(rank))
             {
-                continue;
+                this.ValidateSignatures(rank, rank);
+                this.ValidateContractDeclarations(rank, rank);
+                this.PrepareCallableEffects(rank, rank);
             }
 
-            this.ValidateSignatures(rank, rank);
-            this.ValidateContractDeclarations(rank, rank);
-            this.PrepareCallableEffects(rank, rank);
             this.ForgetUnkeptClosures(); // E27-BOUND (P): the writers above moved their scopes' views (G2588)
             this.SettlePremiseFailures(mode, rank, rank);
             this.PrepareSpecializations(rank, rank);
