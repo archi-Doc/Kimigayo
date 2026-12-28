@@ -436,12 +436,12 @@ func written<T>(f: (ref{origin q}/T) -> i32) -> Inv<ref{q}/T> => Inv<ref{q}/T>.i
 func take(w: ref/Inv<ref{origin z}/ref{origin c}/i32>, y: uniq/ref{z}/i32) -> i32 => 0
 
 func slotInResult(x: ref{origin b}/i32, y: uniq/ref{origin e}/i32) -> i32
-    origin b outlives e
+    b outlives e
     let w = inSlot(func [] (p: ref/ref{b}/i32) -> i32 => 0)    // T's outer Origin has only the input position: the call leaves it open.
     return take(w@ref, y)                                      // Valid: this use makes it e.
 
 func originInResult(x: ref{origin b}/i32, y: uniq/ref{origin e}/i32) -> i32
-    origin b outlives e
+    b outlives e
     let w = written(func [] (p: ref/ref{b}/i32) -> i32 => 0)   // q also has the written invariant position: the call fixes it at b.
     return take(w@ref, y)                                      // Error: b and e are not proven equal.
 ```
@@ -457,7 +457,7 @@ func two<T>(t: ref/T, u: ref/T) -> i32
     return 0
 
 func checkedAfter(p: ref/i32, q: ref/i32, r: ref/i32, s: ref/Two{a: p, b: q}, z: ref/Two{a: p, b: r}) -> i32
-    origin p outlives r
+    p outlives r
     let i = two(s, z)    // Valid: T is Two over p and (q and r), and p outlives r.
     return one(s)        // Error: T is Two over p and q; q is not shortened to prove the condition.
 ```

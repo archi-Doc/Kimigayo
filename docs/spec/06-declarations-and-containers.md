@@ -55,7 +55,7 @@ Group and struct declarations may be split into fragments, even within one file.
 
 Fragments must agree on generic parameter count, kinds, order and names, on modifiers (`open` included) and on access after defaults; conflicting access is an error. Either every struct fragment writes the same Origin header or none does, which declares no own slots ([§15.3.2](15-ownership-and-lifetime-analysis.md#1532-type-schemas-and-storage)). Members generated into an existing Container use the header of the Type they join.
 
-At most one fragment supplies the shared Constraint region (Type Constraints and `origin` relations), even if the clauses would be identical, and at most one supplies the base clause; each clause resolves in its own SourceDocument. A base clause's braces only reference visible Origins ([§15.3.1](15-ownership-and-lifetime-analysis.md#1531-origin-braces)).
+At most one fragment supplies the shared Constraint region (Type Constraints and Origin clauses), even if the clauses would be identical, and at most one supplies the base clause; each clause resolves in its own SourceDocument. A base clause's braces only reference visible Origins ([§15.3.1](15-ownership-and-lifetime-analysis.md#1531-origin-braces)).
 
 After directive selection and merging, duplicate Field and computed-member Names, duplicate function or constructor Signatures and namespace conflicts are errors, and a struct has at most one selected `drop`. No primary fragment is required. C layout keeps storage in one fragment ([§6.7.1](#671-layout)).
 
@@ -155,7 +155,7 @@ Layout is implementation-defined unless `#Layout("C")` applies ([§6.7.1](#671-l
 
 A structure is **sealed** unless `open` precedes `struct`; a sealed structure cannot be a base. Openness is independent of access and is not inherited; an ObjectPayload opt-out ([§8.7.3](08-generics-constraints-and-contracts.md#873-objectpayload)) is inherited.
 
-A structure names at most one direct base with `: BaseType` after its Name, generic parameters and Origin header. Like a named Type, a base or Contract parent ([§8.4.3](08-generics-constraints-and-contracts.md#843-refinement)) may carry Origin braces of references on each segment that declares slots, as in `: Base{b}` and `: Outer{static}.K`, under the rules of [§15.3.1](15-ownership-and-lifetime-analysis.md#1531-origin-braces). It declares no Origin. The base must be an accessible `open struct` Core; a generic parameter, a Semantics-applied Type, a group, an enum or a contract is not a base. The names of the clause's path, with each segment's arity, alone find the base: its first name is found without any base layer, hence without access that a derivation gives ([§9.4.1](09-names-signatures-and-access.md#941-access-levels-and-domains)), and each later one is a direct member of the one before it; an associated-Type projection or an inherited member is an error there, though not in a Type argument. Everything else, such as an argument, a Constraint and access that a derivation gives to a later name, is checked afterwards and never changes which declaration the base is. Inheritance cycles, including through different constructions of one generic declaration, are errors. The base's Constraints must hold, and its access must cover the derived Type's effective access domain ([§9.4.4](09-names-signatures-and-access.md#944-api-signature-accessibility)). Its remaining Origin well-formedness conditions, its declared `origin` relations included, are published as the structure's own ([§15.3.2](15-ownership-and-lifetime-analysis.md#1532-type-schemas-and-storage)).
+A structure names at most one direct base with `: BaseType` after its Name, generic parameters and Origin header. Like a named Type, a base or Contract parent ([§8.4.3](08-generics-constraints-and-contracts.md#843-refinement)) may carry Origin braces of references on each segment that declares slots, as in `: Base{b}` and `: Outer{static}.K`, under the rules of [§15.3.1](15-ownership-and-lifetime-analysis.md#1531-origin-braces). It declares no Origin. The base must be an accessible `open struct` Core; a generic parameter, a Semantics-applied Type, a group, an enum or a contract is not a base. The names of the clause's path, with each segment's arity, alone find the base: its first name is found without any base layer, hence without access that a derivation gives ([§9.4.1](09-names-signatures-and-access.md#941-access-levels-and-domains)), and each later one is a direct member of the one before it; an associated-Type projection or an inherited member is an error there, though not in a Type argument. Everything else, such as an argument, a Constraint and access that a derivation gives to a later name, is checked afterwards and never changes which declaration the base is. Inheritance cycles, including through different constructions of one generic declaration, are errors. The base's Constraints must hold, and its access must cover the derived Type's effective access domain ([§9.4.4](09-names-signatures-and-access.md#944-api-signature-accessibility)). Its remaining Origin well-formedness conditions, its Origin clauses included, are published as the structure's own ([§15.3.2](15-ownership-and-lifetime-analysis.md#1532-type-schemas-and-storage)).
 
 ```kimi
 public open struct Base
@@ -194,7 +194,7 @@ Inheritance grants no private access. Nonvirtual calls use the implementation se
 
 ### 6.3.1. Declaration
 
-A constructor is an optional access specification, `init`, a parameter list, an optional `: base(arguments)` clause and a Body ([§14.2](14-control-flow.md#142-bodies-and-evaluation-contexts)); a Kimi constructor whose definition the implementation supplies may omit the Body ([§22.1](22-core-execution-and-foreign-functions.md#221-required-kimi-declarations)). It has no Name, explicit receiver, task slot, own generic parameters or result annotation; modifiers follow [§F.3](appendices/F-syntax-summary.md#f3-keywords). It uses the structure's Type parameters, Origins and Constraints. The parameters may declare per-call Origins with `origin` ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)), input omission follows [§15.4](15-ownership-and-lifetime-analysis.md#154-origin-completion-and-elision), parameter labels, defaults and Type checking follow ordinary function parameters, and Origin relations precede the executable items. Access defaults to `private`. Only the structure's own fragments declare its constructors.
+A constructor is an optional access specification, `init`, a parameter list, an optional `: base(arguments)` clause and a Body ([§14.2](14-control-flow.md#142-bodies-and-evaluation-contexts)); a Kimi constructor whose definition the implementation supplies may omit the Body ([§22.1](22-core-execution-and-foreign-functions.md#221-required-kimi-declarations)). It has no Name, explicit receiver, task slot, own generic parameters or result annotation; modifiers follow [§F.3](appendices/F-syntax-summary.md#f3-keywords). It uses the structure's Type parameters, Origins and Constraints. The parameters may declare per-call Origins with `origin` ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)), input omission follows [§15.4](15-ownership-and-lifetime-analysis.md#154-origin-completion-and-elision), parameter labels, defaults and Type checking follow ordinary function parameters, and Origin clauses precede the executable items. Access defaults to `private`. Only the structure's own fragments declare its constructors.
 
 ```kimi
 public open struct Named
@@ -293,7 +293,7 @@ The original alone owns the public contract; an override inherits it as an expli
 | Task slot | As the original ([§24.2.1](24-suspension-and-asynchronous-tasks.md#2421-form)) |
 | Result | Same kind and normalized Type; no covariance |
 | Parameter names | Same external names; internal names may change |
-| Origins | Inherited, and written as in a specialization's header ([§8.13.2](08-generics-constraints-and-contracts.md#8132-inherited-contract)); written relations must state the same contract ([§15.3.7](15-ownership-and-lifetime-analysis.md#1537-contract-comparison)) |
+| Origins | Inherited, and written as in a specialization's header ([§8.13.2](08-generics-constraints-and-contracts.md#8132-inherited-contract)); a written Origin clause must follow from the inherited contract |
 | Access, `!`, defaults, Constraints, effects | Inherited with the original's access domain (`protected internal` is not reinterpreted relative to the derived Kotonoha); never redeclared |
 | Attributes, other modifiers | None |
 
@@ -446,7 +446,7 @@ let n = match a
     .None => 0
 
 func keep(x: ref/i32, y: ref/i32) -> Option<ref{y}/i32>
-    origin x outlives y
+    x outlives y
     return Option<ref{x}/i32>.Some(x)   // OK: only Origins differ; the clause proves the result's fit.
 
 enum Held {origin a}
