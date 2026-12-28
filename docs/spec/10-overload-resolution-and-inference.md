@@ -333,6 +333,8 @@ After selection, the unsafe and `drop` prohibitions and the erasure conditions (
 
 A requirement referenced through a constrained Type, such as `T.compare` under `T is Comparable`, is the requirement's Function Item with `Self` and associated Types substituted; its calls reach the implementation ([§8.6](08-generics-constraints-and-contracts.md#86-conformance)). It stays the requirement's Function Item after instantiation. `Comparable.compare` is invalid.
 
+A Constraint that names an Origin which the signature quantifies ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)) is judged, with the Types that it names, where that Origin is solved: in each contract comparison of the value, that with `S` included ([§15.3.7](15-ownership-and-lifetime-analysis.md#1537-contract-comparison)), and at each call of the value ([§15.6.4](15-ownership-and-lifetime-analysis.md#1564-calls)). The reference itself is an error only where the Constraint is Refuted for every such Origin.
+
 ```kimi
 func show(value: i32) -> () => ()
 func show<T>(value: T) -> () => ()
