@@ -691,9 +691,8 @@ public sealed partial class Binding
 
     // SPEC 15.6.1, 15.3.7, 8.15.1, 10.5.3 (owner O-789 (P), O-873 (B)): the Types the callee's where clause names (WhereType) are premises
     // of its body, which each use proves under its substitution, as a default's Type (no argument writes them): a selected call under its
-    // solve (JudgeSelectedCall), a Function Item where it is formed (CompleteFunctionItem). An Item's substitution has no per-call image,
-    // so a per-call Origin a where Type names stays the callee's own and is proven for every choice of it (SPEC 15.3.4), as the Item's
-    // Constraints are (ReferenceArgumentProof). A requirement's Self is the substitution's column (PLAN G2798; SPEC 15.6.1, 8.6.1: Self's
+    // solve (JudgeSelectedCall), a Function Item where it is formed (CompleteFunctionItem) but for one that names a call Origin, which is open there
+    // (CallSubstitution.OpensCallOrigins): each fit (Owe) and each call of the value (BindValueCall) proves it, as such a Constraint. A requirement's Self is the substitution's column (PLAN G2798; SPEC 15.6.1, 8.6.1: Self's
     // image is in the caller's terms), as CheckConstraints and OweEvidence read the same clause.
     private void RequireWhereTypes(Koto use, FunctionKoto callee, in CallSubstitution substitution, BindingScope scope, OriginInference? solved)
     {
@@ -704,7 +703,7 @@ public sealed partial class Binding
 
         foreach (var fact in clauses.DirectFacts)
         {
-            if (WhereType(fact) is { } named && clauses.Stated(named) is var type && this.DeclaredImage(type, substitution, scope) is { } instance)
+            if (WhereType(fact) is { } named && clauses.Stated(named) is var type && !(substitution.OpensCallOrigins && this.LacksImage(type, callee, [])) && this.DeclaredImage(type, substitution, scope) is { } instance)
             {
                 this.RequireInputPremises(use, type, substitution, instance, null, Contribution.Signature, callee, solved);
             }

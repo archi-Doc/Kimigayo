@@ -539,6 +539,18 @@ public sealed partial class Binding
         }
 
         var (inputs, required, limit) = (actual.Components[0], comparison.Expected!.Components[0], default(ComparisonFailure));
+        var solved = SubstitutionOf(function, implementation.Declaring, implementation.Pairs.Types, implementation.Pairs.Lengths, implementation.Origins, implementation.Inputs!) with { Self = implementation.Pairs.Self };
+
+        // SPEC 15.3.7, 10.5: a function value's clauses that name a call Origin are conditions of its contract, which the premises at the use prove for the solution.
+        if (comparison.Requirement.Conformance is null && function is FunctionKoto named && this.ProveCallOriginClauses(named, solved, this.ConstraintScope(use), use) is { } refused)
+        {
+            // SPEC 8.3.3 Finality: one over a region of the body with no value yet is the erasure's obligation (ErasesToFunction).
+            if (refused.Proof != ConstraintProof.Unknown || !this.readsUnboundedRegion || comparison.Rows is null || !this.formingBody.IsBody)
+            {
+                return new(ComparisonFailureKind.Constraint, null, null, false, comparison) { Constraint = new(refused) };
+            }
+        }
+
         for (var i = 0; i < inputs.Components.Count; i++)
         {
             if (Decides(this.OweInput(function, inputs.Components[i], required.Components[i], i, use, comparison), comparison, ref limit) is { } owed)
@@ -570,14 +582,14 @@ public sealed partial class Binding
 
         // SPEC 8.6.3 (Constraints), 15.3.7, 15.6.1 (PLAN G2485): a conformance's premises prove the Types that its implementation's own where clause
         // names (WhereType) well formed, which its body assumes (AddWherePremises); a call and a Function Item prove them where they are made
-        // (RequireWhereTypes).
-        if (comparison.Requirement.Conformance is not null && this.scopes.GetValueOrDefault(function)?.Constraints is { } clauses)
+        // (RequireWhereTypes), a function value's fit those that name a call Origin.
+        if (this.scopes.GetValueOrDefault(function)?.Constraints is { } clauses)
         {
-            var substitution = SubstitutionOf(function, implementation.Declaring, implementation.Pairs.Types, implementation.Pairs.Lengths, implementation.Origins, implementation.Inputs!);
             foreach (var fact in clauses.DirectFacts)
             {
-                if (WhereType(fact) is { } type && this.Substitute(clauses.Stated(type), substitution) is { } named &&
-                    Decides(this.FirstUnproven(ComparisonFailureKind.WhereType, new(this, named, default, named, null, WellFormedSubject.Input, function, use, comparison), use, comparison), comparison, ref limit) is { } unproven)
+                if (WhereType(fact) is { } type && (comparison.Requirement.Conformance is not null || this.LacksImage(clauses.Stated(type), function, [])) &&
+                    this.Substitute(clauses.Stated(type), solved) is { } image &&
+                    Decides(this.FirstUnproven(ComparisonFailureKind.WhereType, new(this, image, default, image, null, WellFormedSubject.Input, function, use, comparison), use, comparison), comparison, ref limit) is { } unproven)
                 {
                     return unproven;
                 }

@@ -402,28 +402,7 @@ public sealed class CallPlan
         }
 
         defaults.CopyTo(this.defaultArguments);
-        if (this.origins.Length < origins.Length)
-        {
-            this.origins = new BoundOrigin[origins.Length];
-        }
-        else if (this.originCount > origins.Length)
-        {
-            Array.Clear(this.origins, origins.Length, this.originCount - origins.Length);
-        }
-
-        if (this.inputOrigins.Length < inputOrigins.Length)
-        {
-            this.inputOrigins = new BoundOrigin[inputOrigins.Length];
-        }
-        else if (this.inputOriginCount > inputOrigins.Length)
-        {
-            Array.Clear(this.inputOrigins, inputOrigins.Length, this.inputOriginCount - inputOrigins.Length);
-        }
-
-        this.originCount = origins.Length;
-        this.inputOriginCount = inputOrigins.Length;
-        origins.CopyTo(this.origins);
-        inputOrigins.CopyTo(this.inputOrigins);
+        this.SetCallOrigins(origins, inputOrigins);
         if (this.mapping.Length != mapping.Length)
         {
             this.mapping = new int[mapping.Length];
@@ -460,6 +439,33 @@ public sealed class CallPlan
         this.ReceiverKind = receiverKind;
         this.SetCaseReceiver(null, default);
         this.SetOperations(arguments);
+    }
+
+    // The call's solution of its callee's call Origins (SPEC 15.6.4), a value call's of a Function Item too: its clauses that name one read it at Final.
+    internal void SetCallOrigins(ReadOnlySpan<BoundOrigin> origins, ReadOnlySpan<BoundOrigin> inputOrigins)
+    {
+        if (this.origins.Length < origins.Length)
+        {
+            this.origins = new BoundOrigin[origins.Length];
+        }
+        else if (this.originCount > origins.Length)
+        {
+            Array.Clear(this.origins, origins.Length, this.originCount - origins.Length);
+        }
+
+        if (this.inputOrigins.Length < inputOrigins.Length)
+        {
+            this.inputOrigins = new BoundOrigin[inputOrigins.Length];
+        }
+        else if (this.inputOriginCount > inputOrigins.Length)
+        {
+            Array.Clear(this.inputOrigins, inputOrigins.Length, this.inputOriginCount - inputOrigins.Length);
+        }
+
+        this.originCount = origins.Length;
+        this.inputOriginCount = inputOrigins.Length;
+        origins.CopyTo(this.origins);
+        inputOrigins.CopyTo(this.inputOrigins);
     }
 
     // A value call's by-case receiver (CaseDecider, SharedReceiver), written together by BindValueCall after SetValue, which resets them as

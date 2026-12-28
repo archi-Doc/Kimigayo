@@ -564,7 +564,9 @@ public sealed partial class Binding
                 }
 
                 var parameter = ownBinder is null ? declared :
-                    this.SubstituteStoredOrigins(declared, ownBinder, origins.AsSpan(0, originCount), new(argumentOrigins.AsSpan(0, inputCount), null, null, call: call));
+                    this.WrittenItemPart(ownBinder, pairs, i) is { } itemPart && ownBinder is FunctionKoto { IsRequirement: false, IsAnonymous: false } itself
+                    ? this.DeclaredImage(this.ParameterOf(new FnSig(itself), i)!, SubstitutionOf(OriginBinder(itself), pairs.Declaring, pairs.Types, pairs.Lengths, origins.AsSpan(0, originCount), argumentOrigins.AsSpan(0, inputCount), call), scope) ?? itemPart
+                    : this.SubstituteStoredOrigins(declared, ownBinder, origins.AsSpan(0, originCount), new(argumentOrigins.AsSpan(0, inputCount), null, null, call: call));
                 if (operations[i].AdaptedType is null)
                 {
                     this.AcquireValueCallPart(call, i, parameter, scope, operations, instantiated, ref formed);
@@ -637,6 +639,7 @@ public sealed partial class Binding
 
             if (ownBinder is FunctionKoto definition)
             {
+                this.RequireWhereTypes(call, definition, SubstitutionOf(OriginBinder(definition), pairs.Declaring, pairs.Types, pairs.Lengths, origins.AsSpan(0, originCount), argumentOrigins.AsSpan(0, inputCount), call), scope, solved);
                 this.FormCallClauses(call, definition, new(definition), operations.AsSpan(0, count + 1), SubstitutionOf(OriginBinder(definition), pairs.Declaring, pairs.Types, pairs.Lengths, origins, argumentOrigins, call), solved);
             }
 
@@ -678,6 +681,7 @@ public sealed partial class Binding
 
             plan.SetValue(call.Method!, signature, operations.AsSpan(0, count), declaredSignature, receiverOperation, receiver);
             plan.SetCaseReceiver(decider, sharedReceiver);
+            plan.SetCallOrigins(origins.AsSpan(0, originCount), argumentOrigins.AsSpan(0, inputCount));
             return Complete(call, result);
         }
         finally

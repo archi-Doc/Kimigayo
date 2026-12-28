@@ -91,6 +91,15 @@ public sealed partial class Binding
             return this.Record(use, BindingRequirement.DirectCallFunctionValue, []);
         }
 
+        // SPEC 10.5, 8.4: the requirement's own Constraints, as any referenced function's (FormFunctionItem).
+        var requirement = (FunctionKoto)selected.Symbol.Declaration;
+        var stated = this.CheckConstraints(requirement.TypeConstraints, ReferenceOf(requirement, selected.Components[1], default, default) with { Self = selected.Components[0] }, scope, use);
+        if (stated != ConstraintProof.Proven)
+        {
+            this.RequireClauses(use, stated, this.capabilityMode);
+            return null;
+        }
+
         if (this.CompleteFunctionItem(use, selected) is null)
         {
             return null; // A requirement member is never `#Unsupported` (KimiLibraryShapeTest L11).

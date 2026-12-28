@@ -124,6 +124,7 @@ public sealed partial class Binding
             }
             else if (node is InvocationKoto value && this.ValueCallOf(value) is { } itemCall && CallableCore(itemCall.CalleeType) is { Kind: BoundTypeKind.FunctionItem, Symbol: { } item })
             {
+                this.RequireCallOriginClauses(node, itemCall, mode, item);
                 this.RequireCallTypes(node, itemCall, mode, item); // SPEC 7.7.4, 15.6.4 step 3 (PLAN G2226): its result Type, as a named call's.
             }
             else if (node is IsKoto test && HirTables.RuntimeTest(test) is { } runtimeTest)
@@ -212,6 +213,22 @@ public sealed partial class Binding
         var target = this.Library.PresentedTarget(call.Target);
         this.RequireClauses(use, this.CheckCallObligation(node, call, this.ConstraintScope(node), use), mode, target);
         this.RequireCallTypes(node, call, mode, call.Target);
+    }
+
+    // SPEC 15.3.7, 15.6.4 step 3: a Function Item's value call: the Constraints that name a call Origin, which its reference left open, for this call's solution.
+    private void RequireCallOriginClauses(Koto node, CallPlan call, BindingMode mode, BindingSymbol target)
+    {
+        if (target.Declaration is not FunctionKoto function)
+        {
+            return;
+        }
+
+        var item = this.ItemSubstitution(call.CalleeType);
+        if (this.ProveCallOriginClauses(function, SubstitutionOf(function, item.Declaring, item.Types, item.Lengths, call.Origins, call.InputOrigins) with { Self = function.IsRequirement ? CallableCore(call.CalleeType)!.Components[0] : null }, this.ConstraintScope(node), node) is { } unproven &&
+            (unproven.Proof == ConstraintProof.Refuted || mode == BindingMode.Final))
+        {
+            this.FailClauseRecord(node, unproven with { Declaration = target }, BindingState.Invalid);
+        }
     }
 
     // The second verdict, a call's own Types at its use, which a value call of a Function Item has too: its callee's result clauses between

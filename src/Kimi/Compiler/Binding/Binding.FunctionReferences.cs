@@ -606,7 +606,7 @@ public sealed partial class Binding
         return proof;
 
         ConstraintProof Judge(int condition, ReadOnlySpan<BoundType?> types, BoundType? declaring)
-            => condition < clauses.Count ? this.CheckConstraints(clauses, SubstitutionOf(function, declaring, types[..count], frame.Lengths[..count]), scope, site, only: condition)
+            => condition < clauses.Count ? this.CheckConstraints(clauses, ReferenceOf(function, declaring, types[..count], frame.Lengths[..count]), scope, site, only: condition)
                 : this.CheckTypeConstraints(types[condition - clauses.Count]!, scope, site);
     }
 
@@ -1007,7 +1007,7 @@ public sealed partial class Binding
     {
         var count = function.GenericArguments.Count;
         var proof = !apart.IsEmpty ? ConstraintProof.Proven
-            : this.CheckConstraints(function.TypeConstraints, SubstitutionOf(function, container, arguments[..count], lengths.IsEmpty ? default : lengths[..count]), scope, site);
+            : this.CheckConstraints(function.TypeConstraints, ReferenceOf(function, container, arguments[..count], lengths.IsEmpty ? default : lengths[..count]), scope, site);
         var clauses = this.TakeUnknownFact(); // The clause list's U fact, for the reference's record.
         var held = this.HoldClause(null); // Each clause list's clause fact (G351a), for the reference's record and its trial's (G352).
         proof = CombineProof(proof, this.ProveMemberConditions(HirTables.Symbol(function)!, container, scope, site), true);

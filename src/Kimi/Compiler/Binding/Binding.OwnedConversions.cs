@@ -187,6 +187,14 @@ public sealed partial class Binding
             return;
         }
 
+        // SPEC 15.3.7, 8.3.3 Finality: the contract's Constraints, once every region has its value.
+        if (actual.Kind == BoundTypeKind.FunctionItem && erased is { } signature && ReferenceEquals(subject, actual) &&
+            this.ErasureFits(actual, signature, node, null).Failure is { Kind: ComparisonFailureKind.Constraint } unproven)
+        {
+            this.RecordCondition(node, unproven);
+            return;
+        }
+
         if (erased is { } expected && ReferenceEquals(subject, actual) &&
             this.ProveErasedOwned(actual, node, body, out var owned) != ConstraintProof.Proven)
         {
