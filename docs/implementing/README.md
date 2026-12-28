@@ -1,14 +1,13 @@
 # Plans being implemented
 
-The plans in this folder are implemented before the items of [PLAN](../dev/PLAN.md). Their progress is recorded on this page only. [Origin Brace Notation](<../archive/Changes/2026-11-29 Origin Brace Notation.md>) landed with W-700 and is closed. The simplification of SPEC (DECISIONS Q48, Q49, Q51) is complete with W-708, so the three plans go on (DECISIONS Q56), with two lines of repair beside them in each session until the three have landed, then one (DECISIONS Q62); until then their runs go first on the machine (DECISIONS Q63). Their branches (Q-1666, Q-1694c, Q-1695), and those of Q-1585, Q-1589, Q-1631 and Q-1633, are written in the old notation; the tool on the branch `tool/b-rel` converts each when its work goes on.
+The plans in this folder are implemented before the items of [PLAN](../dev/PLAN.md). Their progress is recorded on this page only. [Origin Brace Notation](<../archive/Changes/2026-11-29 Origin Brace Notation.md>) landed with W-700 and is closed; so is [Expected Types and Argument Temporaries](<../archive/Changes/2026-11-15 Expected Types and Argument Temporaries.md>), with W-712. The simplification of SPEC (DECISIONS Q48, Q49, Q51) is complete with W-708, so the plans go on (DECISIONS Q56), with two lines of repair beside them in each session until these two have landed too, then one (DECISIONS Q62); until then their runs go first on the machine (DECISIONS Q63). Their branches (Q-1666, Q-1694c, Q-1695), and those of Q-1585, Q-1589, Q-1631 and Q-1633, are written in the old notation; the tool on the branch `tool/b-rel` converts each when its work goes on.
 
-Updated: 2026-12-29 (W-712). None of the three plans is complete.
+Updated: 2026-12-29 (W-712). Neither of the two plans is complete.
 
 | Order | Plan | Session | What is left |
 | --- | --- | --- | --- |
 | 1 | [G170 PlanB](<2026-10-20 G170 Premise Dependencies and Inference PlanB.md>) | Front | Q-1666 (held, the owner is asked), then the last check and measurement |
 | 2 | [G172](<2026-10-20 G172 Associated Value Inference Plan.md>) | Front, Middle | Q-1724, then the plan can close |
-| 3 | [Expected Types and Argument Temporaries](<2026-11-15 Expected Types and Argument Temporaries.md>) | Back | A small check of Q-1722 (W-712), then the plan can close |
 
 ## 1. G170 PlanB
 
@@ -37,19 +36,6 @@ The last check (2026-12-29, `artifacts/units/k-owner/w709/g172-last/check.md`) f
 - Q-1670 (W-690, W-693, DECISIONS R7-M725, R7-M739); its remaining limits are PLAN G3554.
 - Q-1694a (W-697), Q-1694b (W-699, DECISIONS R7-M752) and Q-1694c (W-710, DECISIONS R7-M769, R7-M770).
 - Q-1717 (W-710, DECISIONS R7-M771, R7-M772), by the owner's order (DECISIONS Q61): a comparison needs no value that both sides name; its limits are PLAN G3554 and G3939 to G3946.
-
-## 3. Expected Types and Argument Temporaries
-
-**Left**
-
-- A small check of Q-1722, then the plan can close.
-
-**Done**
-
-- Principles A and B and the SPEC text (DECISIONS BU-224, BU-244, BU-252 to BU-254).
-- Q-1602, Q-1603 and Q-1604 (W-687); ranges such as `w..10` through a branch (O-1256 (A), W-689); Q-1673 (W-690, DECISIONS R7-M733 to R7-M735); Q-1684 (W-693, DECISIONS R7-M737); Q-1693 (W-695, DECISIONS R7-M746).
-- The check of every item; what it found last was Q-1695 (W-709, DECISIONS R7-M748). Its limits are PLAN G3926, G3927 and G3952 to G3955; Q-1721 (W-711) closed two.
-- **Q-1722** (W-712, DECISIONS R7-M748, BU-104), found by the check of 2026-12-29 (`artifacts/units/k-owner/w709/et-last/check.md`): a selection with a waiting call at a Type that the call infers from a reference. Left, both "later" by the owner's rules of that night: whole literals alone at a slot (PLAN G3958) and one closure beside a borrow in a Tuple payload (G3961).
 
 ## Rules
 
