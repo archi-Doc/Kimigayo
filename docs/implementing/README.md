@@ -2,19 +2,19 @@
 
 The plans in this folder are implemented before the items of [PLAN](../dev/PLAN.md). Their progress is recorded on this page only. [Origin Brace Notation](<../archive/Changes/2026-11-29 Origin Brace Notation.md>) landed with W-700 and is closed. The simplification of SPEC (DECISIONS Q48, Q49, Q51) is complete with W-708, so the three plans go on (DECISIONS Q56), with two lines of repair beside them in each session until the three have landed, then one (DECISIONS Q62); until then their runs go first on the machine (DECISIONS Q63). Their branches (Q-1666, Q-1694c, Q-1695), and those of Q-1585, Q-1589, Q-1631 and Q-1633, are written in the old notation; the tool on the branch `tool/b-rel` converts each when its work goes on.
 
-Updated: 2026-12-28 (W-708). None of the three plans is complete.
+Updated: 2026-12-29 (W-710). None of the three plans is complete.
 
 | Order | Plan | Session | What is left |
 | --- | --- | --- | --- |
-| 1 | [G170 PlanB](<2026-10-20 G170 Premise Dependencies and Inference PlanB.md>) | Front | Q-1666, then the last check and measurement |
-| 2 | [G172](<2026-10-20 G172 Associated Value Inference Plan.md>) | Front, Middle | Q-1694c, one item that is met only in part, and Q-1717 |
+| 1 | [G170 PlanB](<2026-10-20 G170 Premise Dependencies and Inference PlanB.md>) | Front | Q-1666 (held, the owner is asked), then the last check and measurement |
+| 2 | [G172](<2026-10-20 G172 Associated Value Inference Plan.md>) | Front, Middle | the check of the last items |
 | 3 | [Expected Types and Argument Temporaries](<2026-11-15 Expected Types and Argument Temporaries.md>) | Back | Q-1722, then the plan can close |
 
 ## 1. G170 PlanB
 
 **Left**
 
-- **PLAN G3285, Q-1666:** its second commit, together with the third and the fourth. It is built. Its third review refused it on 2026-12-28 for one cause: a premise read through a projection is filed under one of its two names, so VALID programs that dev accepts were refused. The owner lets the repair go on (O-1319, 2026-12-28, verbatim 「O-1319 進めて」); then the same reader, the join with dev, the whole suite.
+- **PLAN G3285, Q-1666:** its second commit, together with the third and the fourth. It is built and joined with W-708. The fault of its third refusal (a premise read through a projection was filed under one of its two names) is mended, by the owner's O-1319. Its fourth review refused it on 2026-12-29: a declaration under a premise that no Type can meet, because a Contract's own statements make `Self` a Type without that Contract, is accepted (`artifacts/units/f-repairs/g170c2/rv7.md`; no leak). It is held; the owner is asked (`morning.md` beside it).
 - **The end:** the last check of every item, and the last measurement.
 
 **Done**
