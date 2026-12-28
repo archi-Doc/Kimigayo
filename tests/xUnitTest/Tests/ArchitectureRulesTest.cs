@@ -255,7 +255,6 @@ public class ArchitectureRulesTest
         "Binding.ArgumentKinds.Evidence.cs:InferComposite=1 unchanged",
         "Binding.ArgumentKinds.Evidence.cs:InferPosition=1 kind",
         "Binding.ArgumentKinds.Positions.cs:LiteralInputType=1 unchanged",
-        "Binding.ArgumentKinds.Solution.cs:AskAlone=1 key", // PLAN G2467: a pattern of the callee asked before, no verdict
         "Binding.ArgumentKinds.Solution.cs:RestoreSlotValues=1 unchanged",
         "Binding.ArgumentKinds.Wholes.cs:BindWholes=1 key",
         "Binding.ArgumentKinds.Wholes.cs:HoldsNeverPart=1 kind",
@@ -267,7 +266,6 @@ public class ArchitectureRulesTest
         "Binding.ArgumentOperations.cs:AdaptedAt=1 unchanged",
         "Binding.ArgumentOperations.cs:ReachesReferent=3 sufficient", // SameExceptOrigins, and beside it the two without their Origins.
         "Binding.ArithmeticContracts.cs:NotString=1 kind",
-        "Binding.ArithmeticOperators.cs:FitsArithmeticCounterpart=1 read", // PLAN G2467: the compared counterpart beside a row's (the site list of r6)
         "Binding.ArrayInference.cs:ArrayElementEvidence=1 kind",
         "Binding.ArrayInference.cs:BindContextualArrayLiteral=1 kind",
         "Binding.AsWritten.cs:Composed=3 unchanged",
@@ -417,7 +415,6 @@ public class ArchitectureRulesTest
         "Binding.FunctionReferences.cs:BindFunctionReference=1 read", // PLAN G2467: InOneForm
         "Binding.FunctionReferences.cs:ExplicitReferenceAgrees=1 read", // PLAN G2467: InOneForm
         "Binding.FunctionReferences.cs:PerCallReferenceSlot=1 read", // PLAN G2467: InOneForm
-        "Binding.FunctionReferences.cs:ReferenceSignatureFits=1 read", // PLAN G2467: at a use, whose walk reads its pair (RelationWalk.Form)
         "Binding.FunctionReferences.cs:SolveOmittedOrigins=1 sufficient",
         "Binding.FunctionTypes.cs:ConvertFunctionValue=1 sufficient",
         "Binding.FunctionTypes.cs:ConvertFunctionValue=1 sufficient", // PLAN G2467: StorageMatches forms the conversion, else the fit decides, which reads
@@ -484,7 +481,6 @@ public class ArchitectureRulesTest
         "Binding.OriginPremises.cs:Environment=2 key", // PLAN G1082: a premise session environment's key, a comparison's required signature and each enclosing one.
         "Binding.OriginPremises.cs:EqualOrigins=1 sufficient", // PLAN G2414: one Type as written has equal Origins; any other pair asks the premise closure for each Origin.
         "Binding.OriginPremises.cs:PublishStatedTypes=1 unchanged", // PLAN G2863: a clause's Type as its projections denote it against the Type as written; kept only where it differs.
-        "Binding.PairLayers.cs:ReceiverTarget=1 sufficient", // PLAN G2467: IsSubtype, else IdentityProven
         "Binding.Patterns.cs:BindMatch=1 kind", // PLAN G2467: a guard at bool
         "Binding.ResultPropagation.cs:LateAdaptation=1 sufficient", // PLAN G2467: FitsType, else the adaptation
         "Binding.ResultPropagation.cs:ThroughSources=1 read", // PLAN G2467: InOneForm
