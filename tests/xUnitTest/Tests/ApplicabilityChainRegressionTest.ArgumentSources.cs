@@ -81,6 +81,9 @@ public partial class ApplicabilityChainRegressionTest
 
     private const string PickGenericFirst = "func pick<T>(value: T) -> i32 => 1\nfunc pick(values: Array<i32>) -> i32 => 0\nfunc w() -> i32\n    var y: i32 = 1\n";
 
+    private const string WaitingBeside = "func mkz<T>() -> T => $abort(\"mkz\")\nfunc look(x: ref/i32) -> i32 => x\nfunc keep<T>(x: ref{origin e}/T) -> ref{e}/T => x\n" +
+        "func keep2<T>(x: ref{origin e}/T, y: ref{e}/T) -> ref{e}/T => y\nfunc f(c: bool, d: bool, r: ref/i32) -> i32\n";
+
     private const string ReferenceCases = "func identity<T>(value: T) -> T => value@move\nfunc kr1(x: ref/Option<i64>) -> i32 => 0\nfunc kb1(x: ref/i64) -> i32 => 0\nfunc w(n: ref/i64, m: i64) -> i32\n";
 
     private const string ExpectedReferents = "struct Box<T>\n    public let value: T\n    public init(value: T) => self.value = value@move\nfunc wrap<T>(value: T) -> Box<T> => Box.init(value@move)\nfunc inspectBox(box: ref/Box<i64>) -> () => ()\nfunc w() -> i32\n";
@@ -1442,4 +1445,21 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("G814-N", "n-output-i", OpenPayloads + "    let q = fa(.Some(b), 1)\n    return 0\n", "NoApplicableOverload_Kd: let q = fa(.Some(b), 1)")]
     public void AnOpenLiteralArgumentIsFittedAndRankedAtItsOpenType(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
+
+    // SPEC 14.9.2 step 3, 10.2.2 item 1, 3.6 (PLAN G3918, G3925): a source that waits for its Type gives no evidence and leaves the evidence of the
+    // others as it is, so a reference beside it binds the referent, as it does beside a waiting argument. The selection is one owner value then,
+    // whose temporary lives for the call and ends with its statement; one of references alone lends no temporary.
+    [Theory]
+    [InlineData("waiting-last", "keep(if c => r else => mkz())", true)]
+    [InlineData("waiting-first", "keep(if c => mkz() else => r)", true)]
+    [InlineData("nested", "keep(if c => r else => (if d => mkz() else => r))", true)]
+    [InlineData("through-do", "keep(do => if c => r else => mkz())", true)]
+    [InlineData("beside-a-reference", "keep2(r, if c => r else => mkz())", true)]
+    [InlineData("before-a-reference", "keep2(if c => r else => mkz(), r)", true)]
+    [InlineData("references", "keep(if c => r else => r)", false)]
+    public void AWaitingSourceLeavesTheEvidenceOfTheOthers(string form, string call, bool temporary)
+    {
+        CompilationTestHelper.AssertRecordsAtLines(form, WaitingBeside + $"    return look({call})\n()", string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines(form, WaitingBeside + $"    let z = {call}\n    return look(z)\n()", temporary ? $"ComparisonLoanConflict_Kd: let z = {call}" : string.Empty);
+    }
 }
