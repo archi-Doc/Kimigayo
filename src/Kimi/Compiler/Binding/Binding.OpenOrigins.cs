@@ -9,7 +9,7 @@ using Kimi.Diagnostics;
 namespace Kimi.Compiler;
 
 // The open regions of a solve's node and a call's evidence variables (SPEC 10.8, 15.3.6; PLAN G2342).
-// - Responsibility: one open region per (node, key) (openOrigins: a call's own regions, its slot regions and slot variables, a value
+// - Responsibility: one open region per (node, key) (openOrigins: the own regions of a call and of a fit, its slot regions and slot variables, a value
 //   call's result region, an annotated outer region, a waited part's regions); a call's evidence variables, one per evidence occurrence and per-call Origin, the
 //   call's first slot variables (EvidenceVariable, EvidenceOf, EvidenceVariablesOf: the Work family NodeColumns.EvidenceVariables over the
 //   pooled lists), and the instantiation of a known call signature with them (OpenKnownOrigins, with inferPairs and ownQuantifiers).
@@ -296,16 +296,43 @@ public sealed partial class Binding
     // It needs no annotation and is never replaced by static. It is the call's open region (CallRegion); the input Origins are opened
     // too (an elided parameter Origin a Never argument leaves without one, SPEC 10.8; PLAN G410). `origins` and `inputs` are the callee
     // binder's slots, a Function Type's none and its per-call inputs.
-    private void OpenUnsolvedOrigins(Koto call, Span<BoundOrigin> origins, Span<BoundOrigin> inputs)
+    private void OpenUnsolvedOrigins(Koto call, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, int first = 0)
     {
         for (var i = 0; i < origins.Length; i++)
         {
-            origins[i] ??= this.CallRegion(call, i);
+            origins[i] ??= this.CallRegion(call, first + i);
         }
 
         for (var i = 0; i < inputs.Length; i++)
         {
-            inputs[i] ??= this.CallRegion(call, -1 - i);
+            inputs[i] ??= this.CallRegion(call, -1 - first - i);
+        }
+    }
+
+    // SPEC 15.3.6 (Contract comparison): each Origin of a function that the solve of its value's fit to `required` at `use` leaves without a value is a region of
+    // the body, one for every call of the value. Its key is that of a call's one (CallRegion) a level on (BoundOrigin.InputSlot): level 0 is that of `use`
+    // where it is a call, and a fit that a Constraint of another asks at the same node, whose `required` names the other's regions, takes the next.
+    private void OpenComparedOrigins(Koto use, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, BoundType required)
+    {
+        var level = 1;
+        while (Names(this.NamedOrigins(required), use, level))
+        {
+            level++;
+        }
+
+        this.OpenUnsolvedOrigins(use, origins, inputs, BoundOrigin.InputSlot(level, 0));
+
+        static bool Names(ReadOnlySpan<BoundOrigin> named, Koto use, int level)
+        {
+            foreach (var origin in named)
+            {
+                if (ReferenceEquals(origin.Binder, use) && IsCallRegion(origin) && BoundOrigin.InputLevel(Math.Abs(origin.Slot - UnsolvedKey)) == level)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
     }
 
@@ -1139,11 +1166,11 @@ public sealed partial class Binding
 
     /// <summary>The `openOrigins` family's one accessor (DECISIONS BU-220): a kept interner, a source's open regions (Inference atoms whose
     /// slot is the key) in its module's NodeColumns at its SyntaxId, one KeyedRow of them, never reset; a renumbering moves the row with
-    /// its source. Its members keep the names and the tuple key its readers use.</summary>
+    /// its source. A proof at the library's root (DefinitionUse) opens the program's own (programAtoms). Its members keep the names and the tuple key its readers use.</summary>
     private readonly struct OpenOriginRows(Binding binding)
     {
         internal bool TryGetValue((Koto Source, int Key) key, [NotNullWhen(true)] out BoundOrigin? origin)
-            => (origin = key.Source.SyntaxOwner is { } table ? KeyedRow.Find(HirTables.In(table).Families.OpenOrigins.Get(key.Source.SyntaxId), new(OriginKind.Inference, key.Key, false, key.Source), AtomKey, ref binding.originRowProbes) : null) is not null;
+            => (origin = key.Source.SyntaxOwner is { } table ? binding.FindAtom(HirTables.In(table).Families.OpenOrigins, key.Source, new(OriginKind.Inference, key.Key, false, key.Source)) : null) is not null;
 
         internal void Add((Koto Source, int Key) key, BoundOrigin origin)
         {
@@ -1152,7 +1179,11 @@ public sealed partial class Binding
                 throw new ArgumentException($"An open region is already interned at {key}.", nameof(key));
             }
 
-            KeyedRow.Put(ref HirTables.Of(key.Source).Families.OpenOrigins.Ref(key.Source.SyntaxId), Interned(origin, key.Source, new(OriginKind.Inference, key.Key, false, key.Source)), AtomKey, ref binding.originRowProbes);
+            var atom = Interned(origin, key.Source, new(OriginKind.Inference, key.Key, false, key.Source));
+            if (!binding.PutProgramAtom(key.Source, atom))
+            {
+                KeyedRow.Put(ref HirTables.Of(key.Source).Families.OpenOrigins.Ref(key.Source.SyntaxId), atom, AtomKey, ref binding.originRowProbes);
+            }
         }
     }
 }
