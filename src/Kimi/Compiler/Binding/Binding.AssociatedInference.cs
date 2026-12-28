@@ -162,6 +162,8 @@ public sealed partial class Binding
     {
         this.associatedInferenceReady = false;
         this.inferredBindingsStored = false;
+        this.undecidedValues.Clear();
+        this.undecidedSettled = false;
         this.completeTypeIdentities.Clear();
         this.inferenceInvalidation.Clear();
         foreach (var source in this.inferenceSources)

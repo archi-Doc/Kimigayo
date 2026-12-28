@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Diagnostics;
 using Kimi.Compiler.Parsing;
 using Kimi.Diagnostics;
 
@@ -42,6 +43,10 @@ public sealed partial class Binding
     private readonly Dictionary<AssociatedBinding, int> inferenceBindingIndex = new(ReferenceEqualityComparer.Instance);
 
     private readonly List<InferenceEntry> inferenceBindings = new();
+
+    // The pass's inferred bindings whose evidence no phase could judge when they were published (Undecided, MissingReads), in that order:
+    // SettleUndecidedValues' list. None is added once the pass's bindings are stored; ResetAssociatedInference clears it.
+    private readonly List<AssociatedBinding> undecidedValues = new();
 
     // The request's holds (HoldAdd): each its parent and its newest member's order number; interned by both, so a set is one id.
     private readonly List<(int Parent, int Top)> inferenceHolds = new();
@@ -100,6 +105,9 @@ public sealed partial class Binding
     private int inferenceRequest = -1;
 
     private int inferenceEmptyHold;
+
+    // Whether SettleUndecidedValues has begun: no check decides one of its values before it (SettleUndecided). ResetAssociatedInference clears it.
+    private bool undecidedSettled;
 
     // The innermost open evaluation (O-639 (e) A1c): the hold its reads answer under, its node (the run's definition, or the held fact),
     // its entry in the hold space (-1: a definition's run) and the innermost open run (a held fact's is the run that reads it), null where
@@ -389,6 +397,11 @@ public sealed partial class Binding
                     for (var i = batch.FirstEntry; i < batch.EntryEnd; i++)
                     {
                         this.PublishInferred(this.inferenceBindings[i], definition, empty);
+                        if (this.inferenceBindings[i].Binding is { } inferred && (inferred.Undecided.Count != 0 || inferred.MissingReads.Count != 0))
+                        {
+                            Debug.Assert(!this.inferredBindingsStored, "A value is published before the pass's bindings are stored, so none joins the list that SettleUndecidedValues walks.");
+                            this.undecidedValues.Add(inferred);
+                        }
                     }
 
                     batch.ReturnRun(definition);
@@ -1087,6 +1100,28 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 8.5.5, 8.3.3 Finality (PLAN G3725): every value that the inference left undecided is settled here, once, at its own conformance: the
+    // headers, the premises and the conformances' conditions stand, and nothing has read it for a table, a constructor's selection or a
+    // body. No other check is open, so no answer waits for one (SettleUndecided's Ask), and its readers find a value or a record whatever
+    // the order of the declarations. True where one failed for a Language reason: a premise over it fails with it, while a limit fails
+    // none (InputRestsOnLimit).
+    private bool SettleUndecidedValues()
+    {
+        Debug.Assert(this.openObligations.Count == 0 && this.sourceReader is null, "A value is settled with no other check open.");
+        this.undecidedSettled = true;
+        var failed = false;
+        foreach (var binding in this.undecidedValues)
+        {
+            this.failedCause = null;
+            var frame = this.BeginSite(binding.Destination!.Use);
+            _ = this.VerifyConformance(binding.Destination);
+            this.EndSite(frame);
+            failed |= !binding.AtLimit;
+        }
+
+        return failed;
+    }
+
     // SPEC 8.5.5 Completion, 23.1.1 (PLAN G3554): whether `binding`, which has no Type, rests on evidence that no phase could judge, for the
     // check of `path`: Refuted, none is left and the binding stands as inferred; Proven, it is the implementation's limit
     // (InferenceProblem.Undecided), at `path` where a condition of its own sources (Undecided) holds, now that the proofs answer, or is still
@@ -1099,7 +1134,7 @@ public sealed partial class Binding
             return ConstraintProof.Refuted;
         }
 
-        if (!this.contractHeadersReady)
+        if (!this.undecidedSettled)
         {
             return ConstraintProof.Unknown;
         }
@@ -1159,7 +1194,7 @@ public sealed partial class Binding
             var mark = this.BeginAnswer();
             var unready = this.unreadyReads;
             var proof = source is null ? this.VerifyConformance(asked) : this.ProveConformanceConditions(source, this.SelfType(asked.Type), asked.Scope, QuerySite.Nested);
-            var waits = proof == ConstraintProof.Unknown && (this.readsBodyBinding || this.dependence < own || this.sourceReader is not null);
+            var waits = proof == ConstraintProof.Unknown && (this.dependence < own || this.sourceReader is not null);
             var undecided = source is not null && proof != ConstraintProof.Refuted &&
                 (proof == ConstraintProof.Proven || this.ScopeReads.Limit is not null ||
                 (proof == ConstraintProof.Unknown && (this.readsBodyBinding || this.dependence != int.MaxValue || this.unreadyReads != unready)) ||
