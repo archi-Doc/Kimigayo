@@ -29,13 +29,14 @@ All 86 items are met; the last, that a chain does not grow the stack (4.4), by Q
 
 **Left**
 
-- **Q-1717**, begun on 2026-12-28 by the owner's order (DECISIONS Q61): a comparison with itself needs no value, so 138 VALID programs that end in a limit today are accepted (PLAN G3554 (b) and (d)). It stands on Q-1694c.
+- Rule 4: the check of the last items by somebody who did not work on the plan.
 
 **Done**
 
 - Q-1611 (W-682), Q-1655 (W-681, W-684), Q-1662 (W-687) and Q-1668 (W-688).
 - Q-1670 (W-690, W-693, DECISIONS R7-M725, R7-M739); its remaining limits are PLAN G3554.
 - Q-1694a (W-697), Q-1694b (W-699, DECISIONS R7-M752) and Q-1694c (W-710, DECISIONS R7-M769, R7-M770).
+- Q-1717 (W-710, DECISIONS R7-M771, R7-M772), by the owner's order (DECISIONS Q61): a comparison needs no value that both sides name; its limits are PLAN G3554 and G3939 to G3946.
 
 ## 3. Expected Types and Argument Temporaries
 
