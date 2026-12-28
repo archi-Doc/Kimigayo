@@ -965,13 +965,17 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - (c) a nested function's body that names an outer local's Origin, as its signature may not (Q49 (d)); instead: leave the entry out.
   - Any other VALID form that is accepted today and would fall goes to the owner by name first.
 - **Q51 A relation of Origins is written `a outlives b`; the word `origin` only declares** (2026-12-28, the owner in K's dialog, 09:20, O-1309, verbatim: 「O-1309 / それで進めてください」; unit Q-1713). Today the same word begins a declaration (`{origin a}`) and a relation (`origin a outlives b`), and the owner found the two hard to tell apart (09:10). The relation takes the form of a Constraint: subject, word, object; its meaning, places and order do not change. The rule that takes `origin(b) == a` in a leading region away from a call of a function named `origin` (F.3.2) goes with the word. It is built after Q-1701 to Q-1706 have landed, which remove many of these lines, and before the parked branches are converted from the old notation. Until it lands, SPEC and the compiler keep `origin a outlives b`. Rejected: another word at the declaration (`{let a}` reads as a variable, R7-M754); `where a outlives b` (a Constraint has no such word).
-- **Q52 Two more VALID forms may fall with the simplification; a specialization's header includes its Type arguments** (2026-12-28, the owner in K's dialog, 12:03; verbatim 「O-1311 / OK」 and
+- **Q52 One more VALID form may fall with the simplification; a specialization's header includes its Type arguments** (2026-12-28, the owner in K's dialog, 12:03; verbatim 「O-1311 / OK」 and
   「O-1310 / 進めてください」). Extends Q48 to Q50.
   - (a) O-1311, Q-1701: a conformance clause's Origin that `origin n outlives static` then fixes (PLAN G3841); instead: `static` in its place.
-  - (b) O-1311, Q-1704: two aliases open a Type of one Name and a local has that Name too. SPEC 9.6 says that an ambiguity inside one namespace is an error of the use; with one alias the
-    use was an error already. Instead: another Name for the local.
+  - (b) O-1311, Q-1704: the owner allowed that a local whose Name two aliases also open as a Type falls. **Not used** (K, the same day): R7-M159 had decided the opposite, an ambiguity inside one namespace
+    fails that path only, and SPEC 9.6 now says so; the program stays accepted, and no program of the family falls.
   - (c) O-1310, Q-1706: SPEC 8.13.2's header is its inputs, its result and its Type arguments alike; the compiler binds them again together, after all of them have forgotten their first Types.
   - Any other VALID form that is accepted today and would fall goes to the owner by name first.
+- **Q53 `Kimi.Intrinsics` goes; its operations take the `@` form** (2026-12-28, the owner in K's dialog, 12:03 and 12:21; verbatim 「Kimi.Intrinsics自体をなくし、@に統一する方向で進めてください。」).
+  `P@exchange(v)`, `a@swap(b@uniq)`, `h@clone`, `h@downgrade`, `w@upgrade`; the factories go for `@obj`, `@rc`, `@arc`, and `replace` for `=` (O-978 (A)). Cyclic construction calls the user's
+  function, so it becomes `Weak<s/T>.cyclic(build)` (agreed 12:23). The build begins after the simplification and the three plans; design and work plan: `docs/proposals/2026-12-28 At Operations and
+  Implementation Plan.md`. Until it lands, SPEC and the compiler keep the functions.
 
 ## Code rules (2026-10-12)
 
