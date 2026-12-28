@@ -82,6 +82,9 @@ public sealed partial class Binding
     // The values that one walk over MissingReads has met, in its order (UndecidedRead; problemStates tells one met before).
     private readonly List<AssociatedBinding> missingWay = new();
 
+    // The values that a withheld Type holds, a kept scratch (AwaitsValue).
+    private readonly List<AssociatedBinding> heldValues = new();
+
     // The open request's held entries in hold-space order, after its bindings (HeldEntry.RequestIndex), and their states (HeldFact; O-639
     // (e) A1c): request-local, as the binding states.
     private readonly List<HeldEntry> inferenceHeld = new();
@@ -1149,7 +1152,7 @@ public sealed partial class Binding
         }
 
         binding.Undecided.Clear();
-        while (this.UndecidedRead(binding) is { } value)
+        while (this.UndecidedRead(binding.MissingReads) is { } value)
         {
             if (!value.AtLimit && Ask(null, value.Destination!) == ConstraintProof.Unknown)
             {
@@ -1210,31 +1213,36 @@ public sealed partial class Binding
     private bool Unjudged(Koto node)
         => this.RecordedFailure(node) is BindingRequirement.Unsupported or BindingRequirement.UnprovenConstraint || this.HoldsLimit(node);
 
-    // The first value that `binding` rests on by way of the values with no Type that sources read (MissingReads), whose own evidence is
-    // undecided or a limit already; null where every way ends at values decided to have no Type.
-    private AssociatedBinding? UndecidedRead(AssociatedBinding binding)
+    // The first of `values`, or of those that they rest on by way of the values with no Type that sources read (MissingReads), whose own
+    // evidence is undecided or a limit already; null where every way ends at values decided to have no Type.
+    private AssociatedBinding? UndecidedRead(List<AssociatedBinding> values)
     {
         var (way, met) = (this.missingWay, this.problemStates);
         way.Clear();
         met.Clear();
-        way.Add(binding);
+        Add(values);
         for (var i = 0; i < way.Count; i++)
         {
-            foreach (var value in way[i].MissingReads)
+            if (way[i].Undecided.Count != 0 || way[i].AtLimit)
             {
-                if (value.Undecided.Count != 0 || value.AtLimit)
-                {
-                    return value;
-                }
+                return way[i];
+            }
 
+            Add(way[i].MissingReads);
+        }
+
+        return null;
+
+        void Add(List<AssociatedBinding> read)
+        {
+            foreach (var value in read)
+            {
                 if (met.Add((value, 0)))
                 {
                     way.Add(value);
                 }
             }
         }
-
-        return null;
     }
 
     // SPEC 8.3.3 Limits ("the Proven and Error results it gave stand"; design §3.4; the owner's O-484 (2 x)): past OQ2's items the

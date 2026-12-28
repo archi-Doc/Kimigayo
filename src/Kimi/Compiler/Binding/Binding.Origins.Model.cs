@@ -802,7 +802,8 @@ internal readonly struct CallableInstance
 // CallQualifier: the Type expression qualifies a called member in an expression (SPEC 15.4.4), whose omitted Origin slots the call
 // infers; Member judges them once the member is known.
 // Projected: the Type stands in a projection's subject or Contract reference, which the projection's Type does not hold (SPEC 8.2.3).
-internal readonly record struct TypeBindingContext(TypePosition Position, Koto Owner, int Slot = 0, bool Direct = false, bool SuppressOuter = false, bool CallQualifier = false, bool Projected = false)
+// Inputs: the inputs of the Function Type whose result the Type is, as formed so far, since no node keeps a withheld one's (InputLoan).
+internal readonly record struct TypeBindingContext(TypePosition Position, Koto Owner, int Slot = 0, bool Direct = false, bool SuppressOuter = false, bool CallQualifier = false, bool Projected = false, BoundType? Inputs = null)
 {
     internal TypeBindingContext Nested => this with { Direct = false, SuppressOuter = false };
 }

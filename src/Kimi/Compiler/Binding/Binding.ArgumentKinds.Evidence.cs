@@ -142,7 +142,7 @@ public sealed partial class Binding
         // SPEC 10.8: one argument part's evidence for the slots of the pattern at its position (Pattern), in the early or the late pass.
         internal bool InferArgument(BoundType pattern, in ArgumentPart part, bool late)
         {
-            var start = this.Binding.OpenPosition(part);
+            var start = this.Binding.OpenPlace(part);
             var inferred = this.InferPosition(pattern, start, late);
             this.Binding.ClosePosition(start);
             return inferred;
@@ -595,7 +595,7 @@ public sealed partial class Binding
 
             switch (kind)
             {
-                case PartKind.Aggregate or PartKind.Join:
+                case PartKind.Aggregate:
                     return this.InferComposite(pattern, start, end, late);
                 case PartKind.Literal:
                     return this.InferLiteral(pattern, core.Node!, late);
@@ -936,15 +936,12 @@ public sealed partial class Binding
 
             if (layer is { Kind: BoundTypeKind.Parameter })
             {
-                // SPEC 10.8: a literal at the original whose target is fixed fits that target and binds the binder to owner: the pair is the target.
-                if (!binding.Infer(layer, target!, this.Solve, this.Frame, lengths: true, relateLater: true))
-                {
-                    return false;
-                }
-
-                fixedType = this.FrameType(pattern);
+                // SPEC 10.8: a literal at the original whose target is fixed has that target there as an open one has its default (InferOwnType):
+                // the pair is the layer that the binder's sources form, an owner one where none has fixed it.
+                return this.InferAdapted(pattern, target!, literal);
             }
-            else if (layer is { Kind: BoundTypeKind.SemanticsApplication, Symbol: { } selector } && IsExactSource(layer, this.SlotOwner, this.Frame) &&
+
+            if (layer is { Kind: BoundTypeKind.SemanticsApplication, Symbol: { } selector } && IsExactSource(layer, this.SlotOwner, this.Frame) &&
                 FrameSlot(this.SlotOwner, selector.Root) is >= 0 and var slot && Selector(this.Frame, slot) is null)
             {
                 _ = binding.IsSource(this.Frame, slot, target!, layer.Components[0]); // No source to compare with: it fixes the binder.
@@ -1001,14 +998,14 @@ public sealed partial class Binding
 
         // SPEC 10.8, 4.3.1, 4.6.2: a Tuple or array literal or a mixed range, part by part at their places (EvidencePlaces: an array's
         // one element place; PLAN G1841, G978); at a bare slot the whole, recorded for WholeEvidence (BindWholes). A composite at
-        // `ref/T` borrows its temporary, whose Origin binds the input's.
-        // A join its call classifies, and a join position of aggregates, go by their child positions likewise (SPEC 10.5.1, 14.9.2). A
-        // position of several parts holds a join's sources: its temporary is the join's (PositionValue).
+        // `ref/T` borrows its temporary, whose Origin binds the input's: it gives no evidence at the borrow, and it is an owner value at
+        // any T. A join position of aggregates goes by their child positions likewise (SPEC 10.5.1, 14.9.2), and its temporary is the
+        // join's (PositionValue).
         private bool InferComposite(BoundType pattern, int start, int end, bool late)
         {
             var binding = this.Binding;
             var part = binding.positionParts[start].Node!;
-            var owner = end - start != 1 ? PositionValue(part) : part;
+            var owner = PositionValue(part);
             pattern = this.MaterializeAt(pattern, pattern, owner);
 
             var source = KotoHelper.UnwrapParentheses(part);
@@ -1027,10 +1024,9 @@ public sealed partial class Binding
                 // expected Type, as a fixed binding does.
                 var fixedType = FixedPattern.Of(binding, pattern, this.Fixed, default).Type;
                 var solved = ReferenceEquals(fixedType, pattern) ? this.FrameType(pattern) : fixedType;
-                // A join goes to its own place (InferParts), and is the whole there where that holds a literal (AddWhole).
                 var open = OwnSlot(pattern, this.SlotOwner) is >= 0 and var slot && !this.FixedSlot(slot) &&
                     (solved is null || (!this.Filled.Contains(slot) && (!late || this.Left.Contains(slot))));
-                if (open && binding.ComposedJoin(part) is null)
+                if (open)
                 {
                     for (var i = start; i < end; i++)
                     {
@@ -1044,7 +1040,7 @@ public sealed partial class Binding
                     return true;
                 }
 
-                pattern = open ? pattern : this.MaterializeAt(pattern, solved!, owner); // G2789: at the slot's solved Type, as at a pattern (SPEC 10.2 row 2).
+                pattern = this.MaterializeAt(pattern, solved!, owner); // G2789: at the slot's solved Type, as at a pattern (SPEC 10.2 row 2).
             }
 
             var fits = true;

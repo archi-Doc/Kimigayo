@@ -2430,3 +2430,22 @@ All three stay 一部取り込み (open).
   list, directive) stays in the region; `<length>` stays a slot; the repair kind is dropped; the owner's open decisions are three (its §9). Planned mapping (its §5.2): F.2.1,
   F.3.2, F.4.3, F.5, 6.1.2, 7.5, 8.2.1, 8.4.1, 8.4.2, 8.5.2, 8.11.4, 9.4.4, 15.3.2, 15.3.4, 19.1, 19.4, 22.1, 22.3.6, Appendix E; 8.5.1 only with its decision 2.
 - Found beside the plans and left as rows of PLAN: G3894 to G3902 and a line in G3412.
+
+## 2026-12-29 — Expected Types and Argument Temporaries closed
+
+Carried out by the owner's direction of 2026-11-15 (O-331) and the orders of 2026-12-26 and 2026-12-28 (DECISIONS Q56), last with Q-1722 (W-712). Checkers who
+worked on none of it went through the whole file: 63 items on 2026-12-27 (`artifacts/units/k-owner/w693/et-final.md`), then what was left on dev 726985681
+(W-709, `artifacts/units/k-owner/w709/et-last/check.md`) and Q-1722's head (`artifacts/units/k-owner/w712/et/check2.md`: 2,061 programs, none lost beside dev).
+
+- `Changes/2026-11-15 Expected Types and Argument Temporaries.md`: 取り込み済み (closed 2026-12-29), moved from `implementing/` with a status line added. The whole file is now
+  frozen. Its §1 and §6 are in SPEC as the entry of 2026-11-15 lists them; what came after that entry:
+  - O-1254 (A), the operand of `^` (SPEC 4.6.1, 10.2, 10.5.1, 12.3.1; DECISIONS R7-M720); O-1256 (A), a range with one literal boundary (SPEC 4.6.2, 7.4.4, 10.4, 10.5.1,
+    10.8; R7-M727); O-1272 (A), a source at `objref/U` (SPEC 12.3.1, 14.9.2); joins at declared Types, of Places and of borrow values (SPEC 3.4.1, 3.6, 10.2, 10.2.2,
+    10.5.1, 14.9.2; R7-M733 to R7-M735, R7-M737); a waiting source where the join binds it (R7-M746); the parts of one place, a selection's sources among
+    them (SPEC 4.3.1, 10.2.1, 10.3, 10.5.1, 10.8, 14.9.2; R7-M748).
+  - The ranges, fills and depths that the entry of 2026-11-15 calls open are done: PLAN G3385 to G3387 by Q-1602 to Q-1604, G3555 by Q-1673, G954 and G1967 by Q-1684.
+  - Changed, each by a named answer of the owner: O-451, O-492, O-679, O-733, O-741 (a), O-948, O-1144 and O-1254 changed sentences of the plan.
+- Outside the plan by the Coordinator's decision of 2026-12-29 (the owner's rules of that night), and shown to the owner: whole array and Tuple literals alone at a
+  slot whose Type the call infers, `byv([kr, same(1)])` (PLAN G3958).
+- Found beside the plan and left as rows of PLAN: G3561, G3583, G3608, G3610, G3618, G3648, G3695, G3910, G3926, G3927, G3952 to G3955, G3961. Closure implies no
+  support beyond STATUS.

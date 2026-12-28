@@ -587,7 +587,13 @@ public sealed partial class Binding
                 HirTables.WriteSymbol(nameNode, parameter);
             }
 
-            carrier = this.BoundInputType(current.Owner, target.Input) ?? (InputType(current.Owner, target.Input) is { } syntax ? this.BindType(syntax, current) : null);
+            var (syntax, waiting) = (InputType(current.Owner, target.Input), this.withheldTypes);
+            carrier = this.BoundInputType(current.Owner, target.Input) ?? (syntax is null ? null : this.BindType(syntax, current));
+            if (Withheld(syntax, carrier) && !this.AwaitsValue(carrier!))
+            {
+                this.withheldTypes = waiting; // The input's value has failed, so the node that names it does not wait (BindType).
+            }
+
             return true;
         }
 
@@ -748,10 +754,12 @@ public sealed partial class Binding
 
     // SPEC 15.4.3: a borrowed receiver's outer Origin alone, whatever the other inputs borrow (rule 1), else the direct borrowed inputs' (rule 2), each input
     // read as formed so far. A withheld one whose outer layer is known and no borrow lends nothing, whatever the value is; any other is waited for. A
-    // slot (`slot`) that no input lends to in every case needs each input Owned (rule 4), which only its whole Type says. A failed input lends nothing, and
-    // the Type of one that an anonymous function omits is its expected signature's and on no syntax (BoundInputType).
-    private Loan InputLoan(Koto owner, Koto use, bool slot, BindingSymbol? borrowCondition)
+    // slot (`slot`) that no input lends to in every case needs each input Owned (rule 4), which only its whole Type says. A failed input lends nothing, one
+    // whose value failed (AwaitsValue) included (SPEC 23.1.2). The Type of one that an anonymous function omits is its expected signature's and on no syntax
+    // (BoundInputType).
+    private Loan InputLoan(TypeBindingContext context, Koto use, bool slot, BindingSymbol? borrowCondition)
     {
+        var owner = context.Owner;
         if (HirTables.Symbol(owner) is { ReceiverIndex: >= 0 and var receiver } && this.BoundInputType(owner, receiver) is { Origin: { } lent } self && IsBorrow(self.Semantics))
         {
             return new(lent, true);
@@ -762,14 +770,16 @@ public sealed partial class Binding
         for (var i = 0; i < InputCount(owner); i++)
         {
             var syntax = InputType(owner, i);
-            if ((this.BoundInputType(owner, i) ?? (owner is FunctionKoto function ? this.ParameterSymbol(function, i).Type : null)) is not { } type)
+            if ((this.BoundInputType(owner, i) ?? (owner is FunctionKoto function ? this.ParameterSymbol(function, i).Type : context.Inputs?.Components[i])) is not { } type)
             {
-                waits |= owner is FunctionTypeKoto; // It keeps no withheld input's Type, and forms its result only where no input failed (BindFunctionType).
+                continue;
             }
-            else if (Withheld(syntax, type) && syntax is not SyntaxFormKoto { Akind: KotoKind.InferredType })
+
+            if (Withheld(syntax, type) && syntax is not SyntaxFormKoto { Akind: KotoKind.InferredType })
             {
-                open = true;
-                waits |= type.Kind == BoundTypeKind.AssociatedProjection || IsBorrow(type.Semantics) || TryPairLayer(type, out _, out _);
+                var awaited = this.AwaitsValue(type);
+                open |= awaited;
+                waits |= awaited && (type.Kind == BoundTypeKind.AssociatedProjection || IsBorrow(type.Semantics) || TryPairLayer(type, out _, out _));
             }
             else if (this.DirectBorrowSlot(type, use, out var cases) is { } input)
             {
@@ -797,7 +807,7 @@ public sealed partial class Binding
 
     private BoundOrigin? OmittedOrigin(Koto use, BindingScope scope, TypeBindingContext context, bool exclusive, int aggregateSlot, BindingSymbol? borrowCondition = null)
     {
-        var loan = context.Position == TypePosition.Result ? this.InputLoan(context.Owner, use, aggregateSlot >= 0, borrowCondition) : default;
+        var loan = context.Position == TypePosition.Result ? this.InputLoan(context, use, aggregateSlot >= 0, borrowCondition) : default;
         if (loan.Waits)
         {
             this.withheldTypes++; // The node waits with the input (BindType).
