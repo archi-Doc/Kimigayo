@@ -37,7 +37,9 @@ public class NormalizedConstraintProofBindingTest
     // (`V is i32`), each in both orders of the declarations.
     // The declaration's own formation (own), a Contract's clause in a header and in a body (con, body), a pair application (pair), a question
     // inside another (in); a premise that its Type refutes (contra, flag), or that another premise does (both, sum: SPEC 13.3.4). self: what
-    // a premise states of the whole struct is no evidence for its Field's Copy (SPEC 3.5.2).
+    // a premise states of the whole struct is no evidence for its Field's Copy (SPEC 3.5.2). argument, whole: a premise as it is written, so that
+    // only what stands beside it differs, asked where no Supply is: of the Type argument of a question (SPEC 15.2.3) and of the declaration's own
+    // checked `Self is Owned`, which holds for every binding that its Constraints admit (SPEC 8.7.1).
     public static TheoryData<string, string, string, string> PremisesAreReadInTheirView()
     {
         const string Common = "contract Mk\ncontract Flag\ncontract Q\n    associate Z\nstruct W<U>\n    public var u: U\n    public init(u: U) => self.u = u@move\n" +
@@ -64,6 +66,12 @@ public class NormalizedConstraintProofBindingTest
             Struct("sum", "U", "U, T", "S<U>.(Q).Z is Addable<T>|S<T>.(Q).Z is LeftAddable<U>", Field, "ArithmeticDirection_Kd: struct D<");
             Struct("self", "U", "T, U", $"S<U>.(Q).Z is Owned|T is Copies<D<T, U{parameter}>>", "    Self is Copy\n    public var t: T\n", Unproven + "Self is Copy | ...");
             Struct("self-copy", "U", "T, U", $"S<U>.(Q).Z is Owned|T is Copies<D<T, U{parameter}>>|T is Copy", "    Self is Copy\n    public var t: T\n");
+            Struct("argument", "U", "U, T", "T is Owns<W<U>>", "    public var n: NeedOwned<W<W<U>>>\n");
+            Struct("argument-projection", "U", "P, U, T", "S<P>.(Q).Z is Mk|T is Owns<W<U>>", "    public var n: NeedOwned<W<W<U>>>\n");
+            Struct("argument-none", "U", "P, U, T", "T is Owns<W<P>>", "    public var n: NeedOwned<W<W<U>>>\n", Unproven + "public var n: NeedOwned<W<W<U>>>");
+            Struct("whole", "U", "T", $"T is Owns<D<T{parameter}>>", "    Self is Owned\n    public var t: T\n");
+            Struct("whole-none", "U", "T, U", "T is Owns<U>", "    Self is Owned\n    public var t: T\n", Unproven + "Self is Owned");
+            Struct("whole-copy", "U", "T", $"T is Copies<D<T{parameter}>>", "    Self is Copy\n    public var t: T\n", Unproven + "Self is Copy | ...");
             Add("con", "Option<U>", $"{Clause}func g<T{parameter}>(x: ref/Need<Option<T.(K).Y>>) -> ()\n    T is K\n{premise}    ()\n");
             Add("body", "Option<U>", $"{Clause}func two<T{parameter}>(t: ref/T, v: Option<T.(K).Y>) -> (Option<T.(K).Y>, Option<T.(K).Y>)\n    T is K\n{premise}    return (v, v)\n");
 

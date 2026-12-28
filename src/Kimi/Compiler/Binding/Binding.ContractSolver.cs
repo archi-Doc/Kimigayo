@@ -383,8 +383,8 @@ public sealed partial class Binding
     }
 
     // `proposition` is normalized by its caller (NormalizeProofConstraint); a fact that files no row (UnfiledFacts) is normalized only where the
-    // view's facts can read otherwise (ReadingCanDiffer). There a Contract fact is left to the judge of its Contract, who asks the rows in this
-    // view under this condition (ProveConformance in every view, WithPremises); a Callable one and a negation are ExactAssumption's below.
+    // view's facts can read otherwise (ReadingCanDiffer). There a Contract fact is left to the judge of its Contract, who asks the rows in
+    // every view (ProveConformance, WithPremises); a Callable one and a negation are ExactAssumption's below.
     private Evidence Supply(BoundConstraint proposition, EvidenceView view)
     {
         var negation = this.NegateConstraint(proposition);

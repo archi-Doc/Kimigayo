@@ -171,8 +171,8 @@ public sealed partial class Binding
     // J1's one test (R7-C2c2 c2-5c, CC-36 C4): a reading can differ from what is written only through a part that a scope interprets, an
     // associated projection or a pair application (HasInterpretedPart), or an identity premise in the view (HasTypeIdentity). Asked of one
     // constraint, by NormalizeProofConstraint's early return and IndexNormalized, and of a view, whether one of its facts can: by Supply, which
-    // leaves a Contract fact to the judge of its Contract, and by the two that read what it leaves, IndexNormalized (the rows) and WithPremises
-    // (the capability judge; ProveConformance asks the rows in every view).
+    // leaves a Contract fact to the judge of its Contract, and by IndexNormalized, which files the rows of what it leaves. The judges themselves
+    // (ProveConformance, WithPremises) ask the rows in every view.
     private static bool ReadingCanDiffer(BoundConstraint constraint, BindingScope view) => constraint.HasInterpretedPart || HasTypeIdentity(view);
 
     private static bool ReadingCanDiffer(BindingScope view)

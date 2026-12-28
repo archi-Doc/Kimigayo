@@ -692,14 +692,14 @@ public sealed partial class Binding
     private ConstraintProof ComputeCapability(CapabilityWork work)
         => this.WithPremises(this.CapabilityByStructure(work), work.Type, work.Intrinsic, work.Scope, work.Derivation);
 
-    // SPEC 8.2.3, 8.3.2 (R7-C2c2 c2-4; PLAN G3285): the one place where the capability judge asks the premises' rows, for Supply leaves it every
-    // fact of its Contracts: `proof`, what the structure of `type` gives, joined with what the rows of its identity class (ClassKey) state. Each
-    // answer passes here once: one that needs no work (RequestCapability) and each work's (ComputeCapability), whose answer its readers in the
-    // judgment graph take from the work. An abstract Type or a pair layer has no other evidence of its own, so it asks in every view; a constructed
-    // one in a view whose facts can read otherwise than they are written (ReadingCanDiffer), the condition under which Supply left them. A derivation
-    // asks none: it proves what the storage gives (SPEC 3.5.2, 15.3.5), and a premise about the whole Type says nothing of its parts.
+    // SPEC 8.2.3, 8.3.2 (R7-C2c2 c2-4; PLAN G3285): the one place where the capability judge asks the premises' rows: `proof`, what the structure
+    // of `type` gives, joined with what the rows of its identity class (ClassKey) state. Each answer passes here once: one that needs no work
+    // (RequestCapability) and each work's (ComputeCapability), whose answer its readers in the judgment graph take from the work. It asks in every
+    // view, as ProveConformance does: not every request has passed Supply (a component summary's argument has not), and no verdict changes with
+    // what stands beside the premise. A derivation asks none: it proves what the storage gives (SPEC 3.5.2, 15.3.5), and a premise about the
+    // whole Type says nothing of its parts.
     private ConstraintProof WithPremises(ConstraintProof proof, BoundType type, BindingSymbol intrinsic, BindingScope scope, bool derivation = false)
-        => PremiseJoin(!derivation && proof != ConstraintProof.Error && (type.IsAbstract || ReadingCanDiffer(scope)) && this.PremiseRefines(type, intrinsic, scope), proof);
+        => PremiseJoin(!derivation && proof != ConstraintProof.Error && this.PremiseRefines(type, intrinsic, scope), proof);
 
     private ConstraintProof CapabilityByStructure(CapabilityWork work)
     {
