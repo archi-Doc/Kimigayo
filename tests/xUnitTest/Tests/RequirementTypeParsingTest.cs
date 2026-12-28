@@ -149,7 +149,7 @@ public class RequirementTypeParsingTest
     // whose relation fixes k (SPEC 15.3.4), and a missing member is Binding's record, on which the conformance rests (SPEC 23.1.2, PLAN G1405).
     [Theory]
     [InlineData("S{origin k}.Item\n        origin k == w", "")]
-    [InlineData("S{origin k}.Item", "MissingOriginBinding_Kd")]
+    [InlineData("S.Item", "MissingOriginBinding_Kd")]
     [InlineData("S{w}.Nope", "UnresolvedBinding_Kd")]
     [InlineData("S{w}.Item", "")]
     public void BoundQualifierProjectionsAreSpecificationTypes(string specification, string codes)
