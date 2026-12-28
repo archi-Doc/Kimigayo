@@ -7,7 +7,7 @@ Updated: 2026-12-29 (W-710). None of the three plans is complete.
 | Order | Plan | Session | What is left |
 | --- | --- | --- | --- |
 | 1 | [G170 PlanB](<2026-10-20 G170 Premise Dependencies and Inference PlanB.md>) | Front | Q-1666 (held, the owner is asked), then the last check and measurement |
-| 2 | [G172](<2026-10-20 G172 Associated Value Inference Plan.md>) | Front, Middle | the check of the last items |
+| 2 | [G172](<2026-10-20 G172 Associated Value Inference Plan.md>) | Front, Middle | Q-1724, then the plan can close |
 | 3 | [Expected Types and Argument Temporaries](<2026-11-15 Expected Types and Argument Temporaries.md>) | Back | Q-1722, then the plan can close |
 
 ## 1. G170 PlanB
@@ -25,11 +25,11 @@ Updated: 2026-12-29 (W-710). None of the three plans is complete.
 
 ## 2. G172 Associated Value Inference
 
-All 86 items are met; the last, that a chain does not grow the stack (4.4), by Q-1694c.
+The last check (2026-12-29, `artifacts/units/k-owner/w709/g172-last/check.md`) finds rows 30, 53 and 74 met, the chains of 4.4 with them, and three left.
 
 **Left**
 
-- Rule 4: the check of the last items by somebody who did not work on the plan.
+- **Q-1724** (Middle): a ring of about 8,000 definitions overflows the compiler's stack (row 58); some VALID programs whose value stays undecided get a Language record or an internal error beside the limit or in its place (row 78; PLAN G3554 (d), G3939, G3940, G3946); one record does not name the value that failed (row 81; PLAN G3941). Then its check, and the plan can close.
 
 **Done**
 
