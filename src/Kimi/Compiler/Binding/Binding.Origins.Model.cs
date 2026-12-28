@@ -880,6 +880,10 @@ public sealed partial class Binding
         // Whether its completion ended: its clauses are bound (each failed one aside) and its substitutions made.
         internal bool Completed => this.state == 3;
 
+        // Whether it stands for a function that writes no line, made by a projection of its header or kept from the last pass: the header reads as one with
+        // no declaration until its end (BindFunctionHeader).
+        internal bool Filed => this.state == 0 && this.Owner is FunctionKoto && OriginClauses.Get(this.Owner).Count == 0;
+
         // The number of substitutions, ResolveOrigin's bound on a chain.
         internal int Substitutions => this.replacements.Count;
 

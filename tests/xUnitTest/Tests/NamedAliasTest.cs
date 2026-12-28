@@ -123,7 +123,8 @@ public class NamedAliasTest
     }
 
     // SPEC 18.2.1's example (O-1292), its aliases in both orders: Button inherits the Sizes that Control declares, and Board.rim, which a
-    // length of the last target names, is a member that this same alias opens; Board.side is read where it is declared.
+    // length of the last target names, is a member that this same alias opens: the length has no value, and `width` closes the circle.
+    // Board.side is read where it is declared.
     [Theory]
     [InlineData("alias Control.Sizes\nalias Button.Sizes\nalias Grid<[Board.side of u8]>.Tools\nalias Grid<[Board.rim of u8]>.Cells\n")]
     [InlineData("alias Grid<[Board.rim of u8]>.Cells\nalias Grid<[Board.side of u8]>.Tools\nalias Button.Sizes\nalias Control.Sizes\n")]
@@ -132,7 +133,7 @@ public class NamedAliasTest
         var c = Parse(aliases + "\npublic open struct Control\n    public group Sizes\n\npublic struct Button : Control\n\ngroup Board\n    public let side: isize = 8\n    public let rim: isize = width\n\n" +
             "struct Grid<T>\n    public group Tools\n    public group Cells\n        public let width: isize = 8\n");
         Assert.False(c.Bind().IsComplete);
-        Assert.Equal(["InvalidTypeFormation_Kd Board.rim", "UnresolvedBinding_Kd Button.Sizes"], c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}").Order(StringComparer.Ordinal));
+        Assert.Equal(["CyclicBinding_Kd width", "InvalidTypeFormation_Kd Board.rim", "UnresolvedBinding_Kd Button.Sizes"], c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}").Order(StringComparer.Ordinal));
     }
 
     [Theory]

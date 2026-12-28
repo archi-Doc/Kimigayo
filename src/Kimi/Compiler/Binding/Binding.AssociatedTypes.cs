@@ -494,7 +494,7 @@ public sealed partial class Binding
             this.projectionUses.Add((syntax, type, evidence));
             if (FunctionSignatureOwner(syntax) is { InheritsContract: false, IsAnonymous: false } original && OutsideRoot(syntax) is not null)
             {
-                (this.originDeclarations.GetValueOrDefault(original) ?? this.FormationDeclaration(original)).AddProjection(type, evidence);
+                this.OriginDeclarationFor(original).AddProjection(type, evidence); // It closes with its header (BindFunctionHeader).
             }
         }
 

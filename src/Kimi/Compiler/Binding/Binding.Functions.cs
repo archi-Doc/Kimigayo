@@ -220,7 +220,11 @@ public sealed partial class Binding
 
         var header = this.PrepareVirtualHeaderPremises(function, scope); // An override's inputs and result bind under its header layer.
         this.EndSite(frame);
-        var originDeclaration = this.BeginOriginDeclaration(function, scope);
+        if (this.originDeclarations.GetValueOrDefault(function) is { Filed: false })
+        {
+            this.BeginOriginDeclaration(function, scope);
+        }
+
         for (var i = 0; i < function.Parameters.Count; i++)
         {
             this.ParameterSymbol(function, i).Type = this.BindType(function.Parameters[i].Type, header);
@@ -248,7 +252,17 @@ public sealed partial class Binding
             return false;
         }
 
-        this.CompleteOriginDeclaration(originDeclaration ?? this.originDeclarations.GetValueOrDefault(function));
+        // SPEC 15.3.4: a function's declaration closes here alone, one that a projection of this header has made too (OriginDeclaration.Filed).
+        this.BeginOriginDeclaration(function, scope);
+        if (this.originDeclarations.GetValueOrDefault(function) is { } stated)
+        {
+            this.CompleteOriginDeclaration(stated);
+        }
+        else
+        {
+            this.RewriteDeclaredTypes(function); // Its clauses may name an Origin that a declaration around it has replaced.
+        }
+
         for (var i = 0; i < function.Parameters.Count; i++)
         {
             this.ParameterSymbol(function, i).Type = HirTables.TypeOf(function.Parameters[i].Type);

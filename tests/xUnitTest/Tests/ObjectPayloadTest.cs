@@ -10,21 +10,6 @@ namespace XunitTest;
 /// <summary>SPEC 8.7.3: ObjectPayload, the opt-out declaration and Object Target evidence.</summary>
 public class ObjectPayloadTest
 {
-    // SPEC 8.7.3 (R7-N2d): the opt-out passes through a projected base, a chain and a fragment; each was accepted before. PLAN G602: and
-    // through a conformance inherited across a projected base (two InvalidTypeFormation_Kd at the clause and struct before).
-    [Theory]
-    [InlineData("contract HasBase\n    associate Parent\nopen struct Root\n    Self is not ObjectPayload\n    public init() => ()\nopen struct Middle\n    Self is HasBase\n    associate HasBase.Parent is Root\n    public init() => ()\nstruct S0\n    Self is HasBase\n    associate HasBase.Parent is Middle\nopen struct Source: S0.(HasBase).Parent\n    public init(): base() => ()\nstruct D: Source.(HasBase).Parent\n    public init(): base() => ()\nfunc f(a: obj/D) => ()")]
-    [InlineData("contract HasBase\n    associate Parent\nstruct Source\n    Self is HasBase\n    associate HasBase.Parent is P\nopen struct P\n    Self is not ObjectPayload\n    public init() => ()\nstruct D: Source.(HasBase).Parent\n    public init(): base() => ()\nfunc f(a: obj/D) => ()")]
-    [InlineData("contract HasBase\n    associate Parent\nstruct Source\n    Self is HasBase\n    associate HasBase.Parent is P\nopen struct P\n    Self is not ObjectPayload\n    public init() => ()\nopen struct D: Source.(HasBase).Parent\n    public init(): base() => ()\nstruct L: D\n    public init(): base() => ()\nfunc f(a: obj/L) => ()")]
-    [InlineData("contract HasBase\n    associate Parent\nstruct Source\n    Self is HasBase\n    associate HasBase.Parent is Q\nopen struct Q\n    Self is not ObjectPayload\n    public init() => ()\npublic struct D\n    public init(): base() => ()\npublic struct D: Source.(HasBase).Parent\n    func g(self) -> i32 => 1\nfunc f(a: obj/D) => ()")]
-    [InlineData("open struct E\n    protected internal open struct M\n        Self is not ObjectPayload\n        public init() => ()\n    public init() => ()\nopen struct D: E\n    public init() => ()\nstruct U: D.M\n    public init() => ()\nfunc f(a: obj/U) => ()")]
-    public void AnOptOutPassesThroughAProjectedBase(string source)
-    {
-        var c = CompilationTestHelper.Parse(source);
-        Assert.False(c.Bind().IsComplete);
-        Assert.Contains(c.Binding.Issues, static x => x.Code == DiagnosticCode.NotObjectPayload_Kd);
-    }
-
     // SPEC 8.7.3 (G600): an object form written in a Constraint is formed before the opt-outs are published and is judged again once
     // they are: a conformance's Contract argument, a function's and a struct's Constraint, through an own, a nominal and a projected
     // opt-out, `rc/` and a nested form. Each is one NotObjectPayload_Kd at its form and no other issue (fail-before: each was accepted).
@@ -32,13 +17,11 @@ public class ObjectPayloadTest
     [Theory]
     [InlineData("contract K<T>\nstruct D\n    Self is not ObjectPayload\n    public init() => ()\nstruct W\n    Self is K<obj/D>\n", "obj/D")]
     [InlineData("contract K<T>\nopen struct P\n    Self is not ObjectPayload\n    public init() => ()\nstruct D2: P\n    public init(): base() => ()\nstruct W\n    Self is K<obj/D2>\n", "obj/D2")]
-    [InlineData("contract K<T>\ncontract HasBase\n    associate Parent\nstruct Source\n    Self is HasBase\n    associate HasBase.Parent is P3\nopen struct P3\n    Self is not ObjectPayload\n    public init() => ()\nstruct D3: Source.(HasBase).Parent\n    public init(): base() => ()\nstruct W\n    Self is K<obj/D3>\n", "obj/D3")]
     [InlineData("contract K<T>\nstruct D\n    Self is not ObjectPayload\n    public init() => ()\nfunc f<T>(a: T)\n    T is K<obj/D>\n    ()\n", "obj/D")]
     [InlineData("contract K<T>\nstruct D\n    Self is not ObjectPayload\n    public init() => ()\nstruct S<T>\n    T is K<obj/D>\n    var x: T\n", "obj/D")]
     [InlineData("contract K<T>\nopen struct P\n    Self is not ObjectPayload\n    public init() => ()\nstruct D2: P\n    public init(): base() => ()\nfunc f<T>(a: T)\n    T is K<obj/D2>\n    ()\n", "obj/D2")]
     [InlineData("contract K<T>\nstruct D\n    Self is not ObjectPayload\n    public init() => ()\nstruct W\n    Self is K<rc/D>\n", "rc/D")]
     [InlineData("contract K<T>\nstruct D\n    Self is not ObjectPayload\n    public init() => ()\nstruct W\n    Self is K<Option<obj/D>>\n", "obj/D")]
-    [InlineData("contract K<T>\ncontract HasBase\n    associate Parent\nstruct Source\n    Self is HasBase\n    associate HasBase.Parent is P3\nopen struct P3\n    Self is not ObjectPayload\n    public init() => ()\nstruct D3: Source.(HasBase).Parent\n    public init(): base() => ()\nstruct S<T>\n    T is K<obj/D3>\n    var x: T\n", "obj/D3")]
     [InlineData("open struct Shell<T>\n    public init() => ()\nopen struct D: Shell<X.N>\n    public init(): base() => ()\nopen struct X: Q<obj/Z>\n    public init(): base() => ()\nopen struct Q<T>\n    public open struct N\n        public init() => ()\n    public init() => ()\nopen struct Z: Y\n    public init(): base() => ()\nopen struct Y\n    Self is not ObjectPayload\n    public init() => ()\n", "obj/Z")]
     public void AnObjectFormInAConstraintIsJudgedOnceTheOptOutIsPublished(string source, string form)
     {

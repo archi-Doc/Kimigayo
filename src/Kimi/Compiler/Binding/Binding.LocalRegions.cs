@@ -87,8 +87,8 @@ namespace Kimi.Compiler;
 // ValueIn reads RegionValue's result, completed in RegionValue's returns
 // (ResolveReceiver(CompletedOrigin(x))), and a deferred result slot's atom (R7-O2 O2-F) that Final has not proven as a reading with no
 // answer yet (the deferral fact). A `let` region that merges a stored part met on several of the local's paths is marked so
-// (LocalRegion.Merged, LocalBorrowType), read by a name outside its body alone, which reads its path region where the name has a root
-// (PathRegion, PLAN G922 U2), else is the located limit (U1). A call's region that a published value names,
+// (LocalRegion.Merged, LocalBorrowType), read by a name in a Closure outside its body alone, the located
+// limit (UnmergedSelection). A call's region that a published value names,
 // itself or a meet's operand, is marked fixed by that declaration (LocalRegion.FixedBy, Declaration; SPEC 15.3.6, 15.4.4), read by
 // OriginClasses' FormingCallRegion, once no body is being bound; a call's open region (IsOpenStandIn) with an upper bound recorded at its
 // call in every case, or valued there by its evidence (Valued), is fixed at its call once the call's last relation is formed
@@ -6034,7 +6034,6 @@ public sealed partial class Binding
         this.suppliedBodies.Clear();
         this.carriers.Clear();
         this.carrierChain.Clear();
-        this.pathSlots?.Clear();
         (this.reachOpen, this.casesOpen) = (0, 0);
         this.taken.Clear();
         this.regionWork.Clear();
@@ -7129,8 +7128,7 @@ public sealed partial class Binding
         internal bool FixedByEquality => this.Equality && !this.published.Lower;
 
         // A `let` local's region that merges a stored part met on several of its paths (DECISIONS R8-M56; LocalBorrowType's MarkMerged), read
-        // by a name outside its body alone (UnmergedSelection: its path region, PLAN G922 U2, or the owner's O-534 (a) interim limit). Written
-        // with the value (PublishRegionValue resets it).
+        // by a name outside its body alone (UnmergedSelection: the owner's O-534 (a) interim limit). Written with the value (PublishRegionValue resets it).
         internal bool Merged { get; set; }
 
         // SPEC 15.3.4, 15.4.4: whether a Name that the local's annotation declares stands for the region. Written where the declaration forms the

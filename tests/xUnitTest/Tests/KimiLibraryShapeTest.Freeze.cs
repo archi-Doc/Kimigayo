@@ -504,12 +504,11 @@ public partial class KimiLibraryShapeTest
 
     // R7-N5 B2a-2 (B's rulings 1 and 6 on C-403, the Front's R1 and R4; DECISIONS BU-220 as amended): a working-state family has no
     // library base. The library pass writes its rows in the freeze compilation's Binding (whose pool keeps the result contexts it
-    // rented; with either Release row skipped, NoLaterStepWritesTheLibraryLayer and TheLibraryLayerAfterARestartIsTheEmptyPrograms
-    // find the library pass's 125 receiver operations and 204 result contexts) and the freeze releases the library's ResultContexts,
+    // rented; with either Release row skipped, NoLaterStepWritesTheLibraryLayer finds the library pass's 125 receiver operations and 204 result contexts) and the freeze releases the library's ResultContexts,
     // ReceiverOperations, RequirementGroups (B3-2: its 30 groups at library member accesses), ResolvedSlices (B2b-2: its range-value
     // slices), ResolvingTypes (B1b-1: BindType's guard, whose pages hold no row) and SynthesizedCalls (B1b-1: its synthesized calls)
     // columns: stamp 0, no row and no arena. Counters are per Binding (R8-M53): a reading compilation's first run has the
-    // library pass's counter value, 1 (FreezeLibrary refuses a rerun), so a column the freeze left at that stamp would answer the
+    // library pass's counter value, 1, so a column the freeze left at that stamp would answer the
     // library pass's rows (and the freeze Binding's pooled contexts) there; released, no library node's row answers, a library slice's
     // included, while the program's own `if` keeps its row.
     // R7-N5 B1b-2's MemberSelections, InferredConstructionTargets and QualificationStops (the library pass's member accesses' sides

@@ -626,6 +626,16 @@ public partial class OriginRedesignTest
     [InlineData("struct S {origin h}\n    Self is Src\n    associate Item is Cur{origin n}\n        origin n == h\n    public let r: ref{h}/i32", "InvalidOriginBinding_Kd 3:34")]
     public void AConstraintDeclaresNoOrigin(string source, string records) => Assert.Equal(records, Placed(source));
 
+    // SPEC 23.1.2, 15.3.7: where a function is a value, a relation of its header that names a refused Origin is owed by nobody, as at a call; another operand's
+    // conjunct of the same relation is, at the value.
+    [Theory]
+    [InlineData("origin a outlives k", "InvalidOriginBinding_Kd 2:23 | UnprovenConstraint_Kd 6:60")]
+    [InlineData("origin k outlives b\n    origin a outlives k", "InvalidOriginBinding_Kd 2:23 | UnprovenConstraint_Kd 7:60")]
+    [InlineData("origin (a and k) outlives b", "InvalidOriginBinding_Kd 2:23 | UnprovenConstraint_Kd 6:60 | UnprovenOriginContract_Kd 6:60")]
+    public void ARelationOfARefusedNameRestsWhereAFunctionIsAValue(string relations, string records) => Assert.Equal(records, Placed(
+        "func low<T>(t: ref/T, x: ref{origin a}/i32, y: ref{origin b}/i32) -> ref{b}/i32\n    T is K<Cur{origin k}>\n    " + relations +
+        "\n    return y\nfunc f<T>(t: ref/T, p: ref/i32, q: ref/i32) -> ref{q}/i32\n    let h: (ref/T, ref{p}/i32, ref{q}/i32) -> ref{q}/i32 = low\n    return h(t, p, q)"));
+
     // SPEC 15.4.2: a Type in a Constraint is complete from what is written: a slot that its braces leave out is missing as one of a Type without braces, in a conformance
     // clause too. `Self{..}` keeps the binding that `Self` has (SPEC 15.3.1), and a nested signature its own omissions.
     [Theory]
