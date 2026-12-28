@@ -124,18 +124,18 @@ public sealed partial class Binding
         return false;
     }
 
-    // Whether a node lies in a `specialize func` header's Type argument (the nearest enclosing function's).
-    private static bool InSpecializationArgument(Koto node)
+    // The `specialize func` in whose header's Type arguments a node lies (the nearest enclosing function), or null.
+    private static FunctionKoto? SpecializedBy(Koto node)
     {
         for (var current = node; current.Parent is { } parent; current = parent)
         {
             if (parent is FunctionKoto function)
             {
-                return IsSpecializationArgument(function, current);
+                return IsSpecializationArgument(function, current) ? function : null;
             }
         }
 
-        return false;
+        return null;
     }
 
     // The conversion whose target holds `syntax`: Type syntax holds no conversion, so it is the first conversion above, reached from its Right.
@@ -440,6 +440,12 @@ public sealed partial class Binding
             throw new InvalidOperationException("A written Origin has none of SPEC 15.3.1's forms (InternalInvariant).");
         }
 
+        if (result is not null && this.StillInferred(result, syntax))
+        {
+            this.RecordLocated(syntax, syntax.Span);
+            return null;
+        }
+
         if (result is not null)
         {
             result = this.SlotAtUse(this.InitializerSlot(result), syntax);
@@ -470,6 +476,24 @@ public sealed partial class Binding
         Koto? FailedOperand(Koto operand) => this.IsUnresolvedPrerequisite(operand) ? operand : null;
     }
 
+    // SPEC 15.3.6, 15.4.4: whether `origin`, or an operand of it, is a variable that a local's declaration still infers while `use` stands outside that
+    // local: in another local, which its initializer demanded by a use of a function whose header has a length that reads that one ahead (SPEC 9.6).
+    // Only the inferring local's Type gets its solution (InferLocalOrigins), so the name has no Origin yet: a located limit. A slot that rests on a
+    // failed part names no Origin at all.
+    private bool StillInferred(BoundOrigin origin, Koto use)
+    {
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            if (this.StillInferred(origin.Operands[i], use))
+            {
+                return true;
+            }
+        }
+
+        return (origin.Kind == OriginKind.Inference || (origin.Kind == OriginKind.Unbound && this.UnboundCause(origin) is null)) && !IsLocalRegion(origin) &&
+            origin.Binder is { } binder && AnnotatedLocal(binder) is { } local && !IsWithin(use, local);
+    }
+
     // SPEC 23.1.2 (PLAN G2165): a written Origin's name or projection that reads a value is a use of it. Where the value has no Type
     // (`carrier`, OriginCandidate's), the Origin reads the part that gives it one, TypeSource (a parameter's written Type, a capture's
     // written entry, a local's declaration), and rests (BindOrigin's CompleteDependent) on the record that part's failure is, its own or
@@ -484,9 +508,10 @@ public sealed partial class Binding
     // nested function may not use (Barred), its InvalidOriginBinding_Kd (SPEC 15.3.4).
     // A declared Name without an Origin yields one that is not known (UnknownOrigin), or the node that failed as `refused` (RestOnRefusedOrigins), which binds nothing.
     // SPEC 15.3.4, 15.4.4: a name of a local, its value or its set, outside that local's own declaration reads the local's declared Type, so it demands
-    // the declaration as a value use does (QueryValueType), formed in its declaring body (FormingBodyOf). A local's own declaration (its Type and
-    // clauses) reads its declared Type as it forms and is never demanded from inside it (SPEC 9.3). A written entry selects its environment binding,
-    // whose Type its entry fixes (SPEC 7.7.2): a literal's body binds behind its environment (BindConcreteClosure).
+    // the declaration as a value use does (QueryValueType). It is the first to ask only in a local that the length of a named function's header reads
+    // ahead of its statement (SPEC 9.6; PLAN G3688). A local's own declaration reads its declared Type as it forms and is
+    // never demanded from inside it (SPEC 9.3). A written entry selects its environment binding, whose Type its entry fixes (SPEC 7.7.2): a
+    // literal's body binds behind its environment (BindConcreteClosure).
     private bool? OriginCandidate(string name, Koto use, BindingScope scope, out BoundOrigin? scalar, out BoundType? carrier, out Koto? refused)
     {
         // What a name in a body's function's clause demands (a set, a parameter) is its own declaration's, no clause's Type, so it binds outside the
@@ -569,7 +594,7 @@ public sealed partial class Binding
         {
             var symbol = target.Symbol!;
             HirTables.WriteSymbol(nameNode, symbol);
-            if (!ReferenceEquals(symbol.Declaration, OriginOwner(use)))
+            if (!ReferenceEquals(symbol.Declaration, OriginOwner(use)) && !this.WrittenLocal(symbol))
             {
                 this.QueryValueType(symbol);
             }
@@ -581,10 +606,41 @@ public sealed partial class Binding
         return false;
     }
 
+    // SPEC 15.3.4, 15.4.4 (PLAN G2869): whether a local's written Type states each of its Origins: it is no array annotation
+    // (InferArrayAnnotation) and it omits and declares none, so the initializer gives it nothing and a name of the local reads the Type alone.
+    // Such a name is asked before the local has its Type only behind a length of a named function's header, which reads a later local ahead (SPEC 9.6),
+    // also while the local's own initializer calls that function. This binds the written Type, since only its binding tells an omitted Origin
+    // (OmittedOrigin's atom at a part of the annotation: the local's row in originDeclarations is kept across passes, so it tells none).
+    private bool WrittenLocal(BindingSymbol local)
+    {
+        if (local is not { Kind: BindingSymbolKind.Local, Type: null, Declaration: FieldKoto { TypeKoto: { } annotation } variable } ||
+            ArrayShapeSyntax(annotation) is FixedArrayTypeKoto)
+        {
+            return false;
+        }
+
+        this.StateAround(variable); // As BindVariable's demand.
+        return this.WrittenLocalType(annotation, local.Scope) is { } written && this.SummaryOf(written) is var origins &&
+            !Omits(origins.Nodes, annotation) && !Omits(origins.RawNodes, annotation);
+
+        static bool Omits(BoundOrigin[] origins, Koto annotation)
+        {
+            foreach (var origin in origins)
+            {
+                if (origin is { Kind: OriginKind.Inference, Open: false, Binder: { } use } && IsWithin(use, annotation))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
     // FindOriginCandidate's lookup, which demands and writes nothing: the candidate a name finds and the scope it finds it in, by OriginCandidate's
-    // rule. A name that the use's own Origin owner declares; else, from the innermost scope out: a same-scope conflict (Duplicate), a candidate that a
-    // named function between it and the use may not name (Barred), a scalar Origin, a declared name (Symbol: the local that a local's one demands), an
-    // input of the scope's owner (Symbol: the scope's binding of the name), or a visible local, parameter or capture; else none. While a root
+    // rule. A name that the use's own Origin owner declares; else, from the innermost scope out: a candidate that a named function between it and
+    // the use may not name (Barred), a same-scope conflict (Duplicate), a scalar Origin, a declared name (Symbol: the local that a local's one
+    // demands), an input of the scope's owner (Symbol: the scope's binding of the name), or a visible local, parameter or capture; else none. While a root
     // specialization awaits its inherited names, the lookup ends at its scope: they are nearer than a local around it (SPEC 8.13.2). Around a member's
     // header stand no locals, and a slot of the Type around, which an inherited name may hide in the second binding, is read in the first one as well.
     private OriginTarget OriginTargetOf(string name, Koto use, BindingScope scope)
@@ -624,28 +680,26 @@ public sealed partial class Binding
             // SPEC 15.3.4: a named nested function names no Origin of a local around it (role 2: the local, or a name that its annotation declares) and
             // none of a Closure around it (role 3: a written entry, a parameter, a name of the header). The candidate ends the lookup and demands
             // nothing, so an entry is read from the list, formed or not; what an omitted list captures is none (visibleValue).
-            (Koto At, SourceSpan? Part, int Role)? barred = null;
             if (outside)
             {
                 var literal = current.Owner is FunctionKoto { IsAnonymous: true } closure ? closure : null;
-                barred = literal is not null && CaptureEntryOf(literal, name) is { } entry ? (entry, null, 3)
+                (Koto At, SourceSpan? Part, int Role)? barred = literal is not null && CaptureEntryOf(literal, name) is { } entry ? (entry, null, 3)
                     : demanded is not null ? (declared!, null, 2)
                     : visibleValue && competing!.Kind == BindingSymbolKind.Local ? (competing.Declaration, null, 2)
                     : literal is null ? null
                     : declared is not null ? (declared, null, 3)
                     : visibleValue ? (literal, literal.Parameters[competing!.Slot].InternalNameSpan, 3) : null;
+                if (barred is not null)
+                {
+                    return new(OriginTargetKind.Barred, current, Barred: barred);
+                }
             }
 
             // A refused name rests on its record alone, whatever value of the scope it would clash with.
             var declaring = demanded is null ? null : HirTables.Symbol(demanded);
             if (visibleValue && (origin is not null || (declared is not null && this.RefusalOf(declared) is null)))
             {
-                return barred is null ? new(OriginTargetKind.Duplicate, current, declared, declaring) : new(OriginTargetKind.Duplicate, current);
-            }
-
-            if (barred is not null)
-            {
-                return new(OriginTargetKind.Barred, current, Barred: barred);
+                return new(OriginTargetKind.Duplicate, current, declared, declaring);
             }
 
             if (origin is not null)
@@ -809,12 +863,12 @@ public sealed partial class Binding
                     ? this.MissingOrigin(use, unowned) : Provisional(meet);
             }
 
-            if (InSpecializationArgument(context.Owner))
+            if (SpecializedBy(context.Owner) is not null)
             {
                 // SPEC 8.13.2, 15.4.2 (PLAN G863): a Function Type result in a specialization's Type argument that no input of its own
                 // gives is the call's T-Origin, not a default (the key excludes Origins): the borrow layer's located limit above. Removed
                 // with it when the Type argument has a TypePosition of its own (PLAN G863's remainder), which TypeContext decides once
-                // instead of this syntax walk (InSpecializationArgument).
+                // instead of this syntax walk (SpecializedBy).
                 this.Record(use, BindingRequirement.Unsupported, []);
                 return null;
             }

@@ -438,7 +438,7 @@ internal static class Singles
                      let f1 = func [q, y] ()
                          var g: Option<D{origin k}> = .Some(D.init(q))
                          let b0: Option<ref{q}/ref{k}/i32> = .None
-                         func inner(w: Option<ref{k}/i32>) -> i32 => 0
+                         let inner = func [] (w: Option<ref{k}/i32>) -> i32 => 0
                          let zz = func [] (w: ref{k}/i32) -> ref{k}/i32 => w
                          let p3: (ref{k}/i32) -> ref{y}/i32 = zz@move
                          return func [p3@move] (w: ref{k}/i32) -> ref{y}/i32 => p3(w)
@@ -519,7 +519,7 @@ internal static class Singles
                      let f1 = func [q, y] ()
                          var g: Option<D{origin k}> = .Some(D.init(q))
                          let b0: Option<ref{q}/ref{k}/i32> = .None
-                         func inner(w: Option<ref{k}/i32>) -> i32 => 0
+                         let inner = func [] (w: Option<ref{k}/i32>) -> i32 => 0
                          let h: Option<D{origin u}> = g@move
                          let p3: (ref{u}/i32) -> ref{y}/i32 = func [] (w: ref{u}/i32) -> ref{u}/i32 => w
                          return func [p3@move] (w: ref{u}/i32) -> ref{y}/i32 => p3(w)
@@ -777,7 +777,7 @@ internal static class Singles
                  func carry(q: ref/i32, r: ref/i32) -> ref{r}/i32
                 +    origin q outlives r
                      var h: ref/i32 = r
-                     func u(p: Option<ref{h}/ref{q}/i32>) => ()
+                     func u(p: Option<ref{r}/ref{q}/i32>) => ()
                      func m(x: ref{q}/i32) -> ref{q}/i32 => x
                      let f: (ref{q}/i32) -> ref{h}/i32 = m
                      h = f(q)
@@ -793,13 +793,13 @@ internal static class Singles
                      return d1@follow
                 """,
         },
-        new("signature-premise-carried", "as signature-premise-compared; a Closure that carries the local needs it, read through the candidate of the local's region (15.6.5; PLAN G2309)")
+        new("signature-premise-carried", "the relation is the premise of a Closure over the region of a local of the body (15.3.4, 15.6.1), the Closure never called; another Closure, which carries the local, needs it, read through the candidate of that region (15.6.5; PLAN G2309)")
         {
             Text = """
                  func carry(q: ref/i32, r: ref/i32) -> ref{r}/i32
                 +    origin q outlives r
                      var h: ref/i32 = r
-                     func u(p: Option<ref{h}/ref{q}/i32>) => ()
+                     let u = func [] (p: Option<ref{h}/ref{q}/i32>) => ()
                      let g = func [h] (x: ref{q}/i32) -> ref{h}/i32 => x
                      h = g(q)
                      return h

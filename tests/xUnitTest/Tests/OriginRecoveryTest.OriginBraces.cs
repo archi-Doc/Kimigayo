@@ -87,11 +87,10 @@ public partial class OriginRecoveryTest
     public void AnAccessorsTypeIsComparedButForAnOriginThatRests(string property, string records)
         => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords("struct V {origin s}\n    Self is Copy\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct S {origin q, origin p}\n    public let a: ref{q}/i32\n    public let b: ref{p}/i32\n    public " + property + "\npublic func main() => ()\n").Select(static x => string.Join(' ', x.Split(' ').Take(2)))));
 
-    // SPEC 15.3.4, 23.1.2: an entry in a nested header, or in a local that such a header names, is bound before the value that it reads has a Type; its
-    // failure there is no record, and the binding at the statement decides.
+    // SPEC 15.3.4: a Closure's header names the Origin of a `for` binding around it, or of a local whose annotation names that binding.
     [Theory]
-    [InlineData("func f() -> i32\n    let xs: Array<i32> = [1, 2]\n    var total: i32 = 0\n    for item in xs\n        func h(v: ref{item}/i32) -> i32 => v@follow\n        total = total + h(item)\n    return total")]
-    [InlineData("func f() -> i32\n    let xs: Array<i32> = [1, 2]\n    var total: i32 = 0\n    for item in xs\n        let r: ref{item}/i32 = item\n        func h(v: ref{r}/i32) -> i32 => v@follow\n        total = total + h(r)\n    return total")]
-    public void AnEntryBoundBeforeItsValueIsDecidedAtTheStatement(string program)
+    [InlineData("func f() -> i32\n    let xs: Array<i32> = [1, 2]\n    var total: i32 = 0\n    for item in xs\n        let h = func [] (v: ref{item}/i32) -> i32 => v@follow\n        total = total + h(item)\n    return total")]
+    [InlineData("func f() -> i32\n    let xs: Array<i32> = [1, 2]\n    var total: i32 = 0\n    for item in xs\n        let r: ref{item}/i32 = item\n        let h = func [] (v: ref{r}/i32) -> i32 => v@follow\n        total = total + h(r)\n    return total")]
+    public void AClosuresHeaderNamesAForBinding(string program)
         => Assert.Empty(DiagnosticCorpus.LocatedRecords(program + "\npublic func main() => ()\n"));
 }

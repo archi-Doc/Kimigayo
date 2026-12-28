@@ -22,6 +22,9 @@ public sealed partial class Binding
     // The runs of AddConjuncts' readers (AddConstraintFact, AddSupplyRows), each removed by its reader.
     private readonly List<BoundConstraint> conjuncts = new();
 
+    // PLAN G2497: how far each document-local function's Constraints are in their step this pass: 1 once its pass 0 began, 2 once its
+    // pass 2 began, 3 once its clauses are bound (BindBodyFunctionConstraints writes it, BindConstraints clears it, UnreachedClause reads it).
+    private readonly Dictionary<BindingSymbol, int> constraintPasses = new();
     private ConstraintSyntaxVisitor? constraintSyntaxVisitor;
     private OriginUseWalk? originUseWalk;
 
@@ -431,6 +434,7 @@ public sealed partial class Binding
     private void BindConstraints()
     {
         this.ResetSourceStates();
+        this.constraintPasses.Clear();
         this.bindingConstraintTypes = true;
         this.BindSemanticsPremises();
         // Collect ordinary facts, then complete outer Type/Contract constraints, then P.
@@ -513,8 +517,9 @@ public sealed partial class Binding
     // and 2, their scopes' Contract premises that no demand expanded (SupplyOwnPremises), the Types that the clauses name (PublishStatedTypes),
     // what waited for the clauses (ClausesOpen: layer rows, object forms and 9.7.3's judgments, VerifyEarlyProjections; G2588 r2.4) and their
     // projections' access (ValidateConstraintProjectionAccess').
-    // The functions of laterHeaders are exactly those that BindConstraints leaves out (BodyFunction). None of their Constraints waits for
-    // a statement: a named function names no Origin of a local around it (SPEC 15.3.4).
+    // The functions of laterHeaders are exactly those that BindConstraints leaves out (BodyFunction).
+    // SPEC 9.6, 8.3.3 Finality (PLAN G2497): a length in a Constraint whose path begins with the Name of a group and of an outer local reads that
+    // local's Type, which binds the local now. A clause that its body reads and whose pass has not begun is a located limit (UnreachedClause).
     private void BindBodyFunctionConstraints(int rank)
     {
         var uses = this.projectionUses.Count;
@@ -525,6 +530,7 @@ public sealed partial class Binding
             {
                 if (this.laterHeaders[i].Declaration is FunctionKoto function && HeaderRank(this.laterHeaders[i]) == rank)
                 {
+                    this.constraintPasses[this.laterHeaders[i]] = pass == 0 ? 1 : 2;
                     this.BindFunctionConstraints(function, pass);
                 }
             }
@@ -535,6 +541,7 @@ public sealed partial class Binding
         {
             if (this.laterHeaders[i].Declaration is FunctionKoto { TypeConstraints.Count: not 0 } function && HeaderRank(this.laterHeaders[i]) == rank)
             {
+                this.constraintPasses[this.laterHeaders[i]] = 3;
                 _ = this.SupplyOwnPremises(function);
             }
         }
@@ -553,6 +560,28 @@ public sealed partial class Binding
         this.VerifyEarlyObjectForms();
         this.VerifyEarlyProjections();
         this.ValidateConstraintProjectionAccess(uses);
+    }
+
+    // PLAN G2497's residue: whether a read of a document-local function's unbound clause comes before the clause's pass (BindsConstraint's: 2 for
+    // a clause after the conformances, its DeferredConstraint row) began for its function in its step (constraintPasses). Only a body that a
+    // length demands ahead reads such a clause (SPEC 9.6): one in a Constraint of the step (BindBodyFunctionConstraints), or any in a root function's
+    // header, an input's too, whose local's initializer holds a body with a function of the next rank. The read is its reader's located limit
+    // (UnboundClause). A clause whose pass began is in binding (a cycle keeps its path). Once its function's clauses are bound, only a recovery
+    // clause or one that failed with its own record is unbound: any other is a broken contract.
+    private bool UnreachedClause(FunctionKoto function, IsKoto clause)
+    {
+        if (!BodyFunction(function) || IsRecovery(clause, out _) || this.RecordedFailure(clause) != BindingRequirement.None)
+        {
+            return false;
+        }
+
+        return this.constraintPasses.GetValueOrDefault(HirTables.Symbol(function)!) switch
+        {
+            0 => true,
+            1 => this.deferredConstraints.TryGetValue(clause, out var order) && (order & ClauseOrder.AfterConformances) != 0,
+            2 => false,
+            _ => throw new InvalidOperationException($"A Constraint of `{function.Name}` is unbound after its step bound its clauses (InternalInvariant; PLAN G2497)."),
+        };
     }
 
     // A function's Constraint clauses of BindConstraints' pass `pass` (0 or 2).
