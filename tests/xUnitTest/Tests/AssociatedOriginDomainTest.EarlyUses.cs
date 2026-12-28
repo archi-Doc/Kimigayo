@@ -19,6 +19,17 @@ public partial class AssociatedOriginDomainTest
         Assert.Equal(string.Empty, MirBorrowsTest.Records(Viewed + program.Replace("USE", good)));
     }
 
+    // The use stands before the statement of the function that it calls. Without `k`'s clause the call takes an r that a outlives, so w does not outlive b.
+    [Fact]
+    public void AUseBeforeItsCalleesStatementOwesTheDomain()
+        => AssertOwed(Viewed + "func k(a: ref/i32, b: ref/i32) -> ref{b}/i32\nREL    let w = g(a, b, S0.init(), .None)\n    func g<X>(x: ref{origin q}/i32, y: ref{origin r}/i32, o: X, m: Option<X.(KV).View{q, r}>) -> ref{r}/i32\n        X is KV\n        return x\n    return w\n", "w");
+
+    // SPEC 8.2.3: a local written at a Type that a premise identifies has that Type, also where its name stands for an Origin.
+    [Theory]
+    [InlineData("func k<T>(a: ref/i32, b: ref/i32, t: T) -> ref{b}/i32\nREL    T is (ref{b}/i32)\n    let w: T = t\n    let r: ref{w}/i32 = a\n    return r\n")]
+    [InlineData("contract Src\n    associate Item\nfunc k<Z>(a: ref/i32, b: ref/i32, z: Z, t: Z.(Src).Item) -> ref{b}/i32\nREL    Z is Src\n    Z.(Src).Item is (ref{b}/i32)\n    let w: Z.(Src).Item = t\n    let r: ref{w}/i32 = a\n    return r\n")]
+    public void AWrittenLocalHasTheTypeItsPremisesGive(string program) => AssertOwed(program, "a");
+
     // SPEC 23.1.2 (PLAN G2869): an implementing member whose input or result names no Type has failed there, for good: the comparison reads that
     // failure and records no limit at the Contract's requirement; a failed input's match is an Error on which the clause rests. Fail-before on this unit's 5e284341a: one Unsupported_Kd there in the first two.
     [Theory]
@@ -31,8 +42,8 @@ public partial class AssociatedOriginDomainTest
         Assert.Equal(expected, records);
     }
 
-    // A signature's clauses are stated once and every later read takes them: over n functions, each called by the local
-    // after it, the relations' steps and the signatures' walks grow linearly in n, and a second Bind allocates nothing.
+    // Reading the stated clauses of n functions, each called by the local after it, is linear work: the relations' steps and the signatures'
+    // walks grow linearly in n, and a second Bind allocates nothing.
     [Fact]
     public void ReadsOfStatedClausesTakeWorkLinearInTheUses()
     {
@@ -50,6 +61,13 @@ public partial class AssociatedOriginDomainTest
         var valid = true;
         Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete));
         Assert.True(valid);
+    }
+
+    // The program is refused at `place` alone without the clause at REL, and accepted with it.
+    private static void AssertOwed(string program, string place)
+    {
+        Assert.Equal($"UnprovenOriginRelation_Kd {place}", MirBorrowsTest.Records($"{program.Replace("REL", string.Empty)}public func main() => ()\n"));
+        Assert.Equal(string.Empty, MirBorrowsTest.Records($"{program.Replace("REL", "    origin a outlives b\n")}public func main() => ()\n"));
     }
 
     private static string Chain(int count)

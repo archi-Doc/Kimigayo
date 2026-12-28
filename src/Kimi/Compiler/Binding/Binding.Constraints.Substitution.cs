@@ -114,10 +114,7 @@ public sealed partial class Binding
     {
         if (written is null || substituted is null)
         {
-            // A clause that is not bound. A condition of a conditional declaration is not bound yet, since that declaration's failure is read
-            // before its list (ReadFailedDeclaration): Unknown. One of any other declaration failed, or is in binding (a cycle keeps its path,
-            // DECISIONS R7-M456): Error.
-            return new(clause, null, clause.Parent is SyntaxFormKoto ? ConstraintProof.Unknown : ConstraintProof.Error, Limit: false);
+            return new(clause, null, this.UnboundClause(clause), Limit: false);
         }
 
         var unknown = this.ScopeReads.Unknown;
@@ -144,6 +141,26 @@ public sealed partial class Binding
         var outcome = written.HasUnresolved && proof == ConstraintProof.Proven ? ConstraintProof.Unknown : proof;
         var onLimit = outcome == ConstraintProof.Unknown && this.ScopeReads.Limit is { } read && !ReferenceEquals(read, limit);
         return new(clause, substituted, outcome, onLimit) { Compared = own is { OnLimit: true }, Conformance = conformance, SoFar = soFar };
+    }
+
+    // What a clause list says of a clause that is not bound. A condition of a conditional declaration is not bound yet, since that
+    // declaration's failure is read before its list (ReadFailedDeclaration): Unknown. A clause of any other declaration is Error: it
+    // failed, or is in binding (a cycle keeps its path, DECISIONS R7-M456). It has no cause but where its function's pass has not begun
+    // (UnreachedClause; PLAN G2497's residue): a located limit decided at this read, so every reader rests on the clause, whose one
+    // Unsupported_Kd Binding.Check's Final prologue publishes once a failing check rested on it (ComponentSite).
+    private ConstraintProof UnboundClause(IsKoto clause)
+    {
+        if (clause.Parent is SyntaxFormKoto)
+        {
+            return ConstraintProof.Unknown;
+        }
+
+        if (clause.Parent is FunctionKoto callee && this.UnreachedClause(callee, clause))
+        {
+            _ = this.ReadVerdict(ConstraintProof.Error, new ComponentSite(this.neededSites) { Use = clause }, null);
+        }
+
+        return ConstraintProof.Error;
     }
 
     // SPEC 10.5, 8.3: whether a clause that no unbound slot leaves unresolved is Unknown. Such a proof waits on no argument, so it proves

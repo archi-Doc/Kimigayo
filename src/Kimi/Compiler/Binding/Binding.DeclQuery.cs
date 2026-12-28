@@ -50,7 +50,7 @@ namespace Kimi.Compiler;
 //   here. Not ready: its clause in progress or read too early (BaseLayers' BaseType), or its base not Done. Frozen: Done (the freeze verifies every library struct's Done).
 //   Environment (Binding.Closures' FormEnvironment; PLAN G230-H (i)): output a Closure literal's written parameter Types on their
 //   symbols and its written entries in its plan and scope, demanded by its binding after its header and by a local of its body bound
-//   before it (BindVariable). Error: an entry's record or Invalid source, or the evaluating body's Error, on which the literal rests;
+//   before it (BindVariable; the length of a named function's header reads one ahead, SPEC 9.6). Error: an entry's record or Invalid source, or the evaluating body's Error, on which the literal rests;
 //   its binding and a body local still bind (R7-M150). Not ready: an omitted parameter Type its binding has not bound (SPEC 7.7.1:
 //   its expected Function Type gives it), its evaluating body's environment not ready, or an entry's source pending, unbound in the
 //   pass or a retry with no recorded failure (G230H-10 C1; the literal rests on it). It is abandoned, with nothing recorded, and the
