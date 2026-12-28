@@ -409,6 +409,8 @@ public partial class ResultPremiseTest
         // SPEC 8.6.1: the conformance publishes the condition of its reference; the second row is the section's example over a projection.
         { "conformance-reference", "struct Cf {origin b, origin c}\n    Self is Keep<ref{c}/(Sx{b}.(Sr).Item)>\n    public func size(self: ref/Self) -> i32 => 0\n", string.Empty, string.Empty },
         { "conformance-example", "struct S {origin a, origin b}\n    Self is Keep<ref{b}/(Sx{a}.(Sr).Item)>\n    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n    public func size(self: ref/Self) -> i32 => 0\n    public func plain(self: ref/Self) -> i32 => 1\nfunc member(p: ref/i32, q: ref/i32, s: ref/S{a: p, b: q}) -> i32\n    return s.plain()\n", string.Empty, string.Empty },
+        // A nested callee's clause reads the premises of the function around it.
+        { "nested-callee", "func top(p: ref/i32) -> i32\n    func f<W, U>(k: Ph<W>, o: ref/U, e: ref/i32#) -> ref{e}/i32\n        W is Sr\n        W is Sq<Sq<U>.(Sr).Item>\n        W.(Sr).Item is U\n        let one: i32 = 1\n        let s = one@ref\n        let loc = g<H<W.(Sr).Item>{s}>(H<W.(Sr).Item>.init()@ref, s)\n        func g<K>(kk: ref/K, y: ref/i32) -> ref{y}/i32\n            K is Keep<ref{y}/(W.(Sr).Item)>\n            return y\n        return g<H<U>{e}>(H<U>.init()@ref, e)\n    return 0\n", ", w8: Option<ref{e}/U>|", "return g<H<U>{e}>(H<U>.init()@ref, e)" },
         { "owed", NeedKeep + "func carry<U>(k: Ph<U>, p: ref{origin e}/i32#) -> ref{e}/i32\n    let h: H<U>{e} = H<U>.init()\n    return need<Sq<U>, H<U>{e}>(h@ref, p)\n", ", w8: Option<ref{e}/U>|", "return need<Sq<U>, H<U>{e}>(h@ref, p)" },
     };
 
