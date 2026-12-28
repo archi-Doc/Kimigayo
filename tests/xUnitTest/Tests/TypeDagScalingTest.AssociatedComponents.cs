@@ -192,6 +192,44 @@ public partial class TypeDagScalingTest
     [Fact]
     public void ARingPastTheBoundIsOneResourceRecordAtItsLeastDefinition() => AssertOneLimitRecord(9);
 
+    // PLAN Q-1724 (SPEC 8.3.3 Limits, 23.1.2; IMPL A.4): a ring is one component whatever its size: accepted, or one record a definition that
+    // has no Type, or past the bound the one limit at the least definition, never a stack overflow. In the rings of 8,000 every header names a
+    // value that has none, so each binds inside its conformance's check: one that asked there for the conformance that it names, for a proof
+    // that no header needs, checked the 8,000 conformances one inside the other. A ring of written values (SPEC 8.5.1) is one record, at the
+    // conformance that is checked first, the first declared.
+    [Theory]
+    [InlineData("open", 3, 3, "AssociatedTypeInferenceFailed_Kd")]
+    [InlineData("open", 100, 100, "AssociatedTypeInferenceFailed_Kd")]
+    [InlineData("open", 8000, 1, "AnalysisLimit_Kd")]
+    [InlineData("source", 3, 0, "")]
+    [InlineData("source", 100, 0, "")]
+    [InlineData("premise", 3, 0, "")]
+    [InlineData("premise", 100, 0, "")]
+    [InlineData("premise", 8000, 1, "AnalysisLimit_Kd")]
+    [InlineData("generic", 3, 0, "")]
+    [InlineData("generic", 100, 0, "")]
+    [InlineData("condition", 3, 0, "")]
+    [InlineData("condition", 100, 1, "AnalysisLimit_Kd")]
+    [InlineData("written", 3, 1, "InvalidAssociatedType_Kd")]
+    [InlineData("written", 100, 1, "InvalidAssociatedType_Kd")]
+    [InlineData("parameter", 3, 0, "")]
+    [InlineData("parameter", 100, 0, "")]
+    public void ARingIsAcceptedOrRecordedAtEverySize(string shape, int size, int records, string code)
+    {
+        var program = Verification.AssociatedInferenceWorkloads.Ring(shape, size);
+        var c = MinimalEmissionTest.Analyze(program);
+        var errors = CompilationTestHelper.BindingErrors(c);
+        Assert.Equal((shape, size, records, code), (shape, size, errors.Length, string.Join(" | ", errors.Select(static x => x.Code).Distinct())));
+        if (records == 0)
+        {
+            Assert.True(c.Generate(TextWriter.Null), $"{shape} {size}: {MinimalEmissionTest.Describe(c)}");
+        }
+        else
+        {
+            Assert.Equal(program.IndexOf("Self is ", program.IndexOf("struct C0", StringComparison.Ordinal), StringComparison.Ordinal), errors.Min(static x => x.Span.Start));
+        }
+    }
+
     // O-639 (e) A1b (design-a1b-align §4, §6, B2, recheck C-b; SPEC 8.3.3 Limits; OE-197 item 7): the ring past the bound with held clauses
     // on two of its Types (R0, the least, unqualified; R4 qualified, its `Qv<u8>` apart from the qualifier) keeps one Resource record, at
     // R0's `Self is RC`, and no Unsupported_Kd. Each clause's pair reads R1's or R5's X, a Limit binding (DecideAtLimit) the Type head leaves
