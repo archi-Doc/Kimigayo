@@ -419,7 +419,7 @@ public sealed partial class Binding
     {
         var signature = PremiseSignature(EvaluatedAt(use));
         var key = SourceRef.Written(signature);
-        if (key == default || ReferenceEquals(signature, this.closureHeader) || this.originDeclarations.GetValueOrDefault(signature!) is { Completed: false })
+        if (key == default || ReferenceEquals(signature, this.closureHeader) || this.originDeclarations.GetValueOrDefault(signature!) is { Completed: false, Filed: false })
         {
             return false;
         }

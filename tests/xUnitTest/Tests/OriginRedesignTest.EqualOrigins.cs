@@ -82,6 +82,41 @@ public partial class OriginRedesignTest
         }
     }
 
+    // SPEC 15.3.4, 8.5.5: a header closes once, at its end, whatever projections it writes and in whichever order: its Types and its Constraints name one
+    // Origin, though it declares none itself. A projection's Contract may name either of the two; with one line they are two Origins.
+    [Theory]
+    [InlineData("x: F.Item", "F.Item is Option<i32>", "Option<i32>", "")]
+    [InlineData("x: F.Item, y: F.(Keep<ref{d}/i32>).Item", "F.Item is Option<i32>", "Option<i32>", "")]
+    [InlineData("y: F.(Keep<ref{d}/i32>).Item, x: F.Item", "F.Item is Option<i32>", "Option<i32>", "")]
+    [InlineData("y: F.Item, x: F.(Keep<ref{c}/i32>).Item", "F.Item is Option<i32>", "Option<i32>", "TypeMismatch_Kd UnprovenConstraint_Kd")]
+    [InlineData("x: F.Item.Item", "F.Item is Keep<ref{d}/i32>\n                F.Item.Item is Option<i32>", "Option<i32>", "")]
+    [InlineData("x: Option<i32>", "F.Item is Option<i32>", "F.Item", "")]
+    public void AHeaderClosesOnceWhateverProjectionsItWrites(string inputs, string constraints, string result, string unequal)
+    {
+        foreach (var lines in new[] { "        origin c outlives d\n        origin d outlives c\n", "        origin d outlives c\n        origin c outlives d\n", "        origin c == d\n" })
+        {
+            Assert.Equal(string.Empty, Codes(Program(lines)));
+        }
+
+        Assert.Equal(unequal, Codes(Program("        origin c outlives d\n")));
+
+        string Program(string lines) => "contract Keep<X>\n    associate Item\nfunc outer() -> i32\n    func middle(z: ref{origin c}/i32, w: ref{origin d}/i32) -> i32\n" + lines +
+            "        func low<F>(" + inputs + ") -> " + result + "\n            F is Keep<ref{d}/i32>\n            " + constraints.Replace("                F", "            F", StringComparison.Ordinal) +
+            "\n            return x@move\n        return 0\n    return 0";
+    }
+
+    // SPEC 15.3.4: a second bind keeps the rows of the first one, and a header reads them as the first bind did: a function that writes no line has none until
+    // its end, also a specialization, whose row the first bind makes after its header.
+    [Theory]
+    [InlineData("contract Keep<X>\n    associate Item\nfunc outer() -> i32\n    func middle(z: ref{origin c}/i32, w: ref{origin d}/i32) -> i32\n        origin c outlives d\n        origin d outlives c\n        func low<F>(x: F.Item) -> Option<i32>\n            F is Keep<ref{d}/i32>\n            F.Item is Option<i32>\n            return x@move\n        return 0\n    return 0")]
+    [InlineData(Slotted + "contract Source\n    associate Item\nstruct Held {origin c}\n    origin c outlives static\n    origin static outlives c\n    Self is Source\n    associate Source.Item is V{c}\n    public let q: ref{c}/i32\nfunc g<T>(t: T, x: V{origin p}) -> Held{p}.(Source).Item\n    origin p outlives static\n    origin static outlives p\n    return x\nspecialize func g<i32>(t: i32, x: V) -> Held.(Source).Item => x")]
+    public void ASecondBindReadsAHeaderAsTheFirstDid(string source)
+    {
+        var c = MinimalEmissionTest.Analyze(source + "\npublic func main() => ()\n");
+        Assert.True(c.Binding.Result.IsComplete, string.Join("\n", c.Binding.Issues));
+        Assert.True(c.Bind().IsComplete, string.Join("\n", c.Binding.Issues));
+    }
+
     // SPEC 11.3.1, 15.3.3: a receiver that an accessor omits is the one that it could write, also where its lines make it equal to another Origin: a use
     // proves what they state, a requirement and its witness are compared by it, and the body lends it.
     [Theory]

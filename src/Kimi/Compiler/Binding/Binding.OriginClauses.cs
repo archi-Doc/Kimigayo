@@ -314,6 +314,9 @@ public sealed partial class Binding
     // (PrepareOriginDeclarations), so it is made and completed empty by the formation's own steps, as BindTypeOriginContracts does.
     private OriginDeclaration FormationDeclaration(Koto owner)
     {
+        Debug.Assert(
+            owner is not FunctionKoto { IsAnonymous: false } || HirTables.Symbol(owner) is not { } function || !this.QueryOpen(function, DeclQueryKind.Signature),
+            "A function's declaration closes at the end of its header alone (BindFunctionHeader; InternalInvariant).");
         var declaration = this.OriginDeclarationFor(owner);
         if (!declaration.Completed)
         {

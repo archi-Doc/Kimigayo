@@ -1522,7 +1522,7 @@ public sealed partial class Binding
     {
         for (Koto? current = node; current is not null; current = current.Parent)
         {
-            if (this.originDeclarations.TryGetValue(current, out var declaration) && !declaration.Completed)
+            if (this.originDeclarations.TryGetValue(current, out var declaration) && declaration is { Completed: false, Filed: false })
             {
                 return true;
             }
