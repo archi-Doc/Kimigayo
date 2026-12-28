@@ -70,7 +70,7 @@ public class StaticOriginElisionTest(ITestOutputHelper output)
     }
 
     // SPEC 15.2.3 (the owner's O-724): no value of an exclusive layer at `static` exists, and its Type is an error only where the layer
-    // itself spells `during static`, parentheses aside, at whatever place the Type is written; not where a name, a substitution or SPEC
+    // itself spells `{static}`, parentheses aside, at whatever place the Type is written; not where a name, a substitution or SPEC
     // 15.4.3 rule 2 gives it `static`: there a value's fit is the guard (an exclusive borrow of a parameter or a local named at `static`).
     [Theory]
     [InlineData("func f(x: uniq{static}/i32) => ()", "InvalidOriginBinding_Kd: uniq{static}/i32")]

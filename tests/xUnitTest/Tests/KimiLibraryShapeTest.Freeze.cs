@@ -699,7 +699,7 @@ public partial class KimiLibraryShapeTest
     }
 
     // e5 (s11-design annex m6, K; s10): a program reaching a library slot reads the frozen layer. SPEC 22.2.1's example, valid by it and
-    // by SPEC 15.3.5 (a Type's UniqIterable entry returns Kimi.Iteration.BorrowingIterator<Self> during its source, whose `source` slot
+    // by SPEC 15.3.5 (a Type's UniqIterable entry returns Kimi.Iteration.BorrowingIterator<Self>{source}, whose `source` slot
     // is the library's): its records and MIR are the same after the first and a second Bind and Analyze.
     [Fact]
     public void AProgramOverTheFrozenLayerKeepsItsMirAndRecords()
@@ -728,8 +728,8 @@ public partial class KimiLibraryShapeTest
     // e6 (s11-design R and 6.3; contract C): from the freeze the layer's regions hold their sources for every pass (FrozenRegion), while a
     // program region row is the program pass's: one created by a Bind, and one the next Bind's run resets, reads its sources for the run
     // (its Version the run's region version after the read, never FrozenRegion), and a read of a library region writes nothing. SPEC
-    // 15.3.6, 15.4.4: a mutable local's region is bounded by the values fitted to it, so the result is valid during (a and b) and its
-    // twin during a is UnprovenOriginRelation_Kd, its record kept by the second Bind.
+    // 15.3.6, 15.4.4: a mutable local's region is bounded by the values fitted to it, so the result is valid as `{a and b}` and its
+    // twin as `{a}` is UnprovenOriginRelation_Kd, its record kept by the second Bind.
     [Theory]
     [InlineData("a and b", null)]
     [InlineData("a", "UnprovenOriginRelation_Kd")]

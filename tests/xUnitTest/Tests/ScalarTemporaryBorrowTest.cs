@@ -479,7 +479,7 @@ public class ScalarTemporaryBorrowTest
 
     // SPEC 14.9.2 steps 1 and 3, 15.6.3 (PLAN G2058): a join argument whose sources are all Places or borrow values is no one value: at
     // `ref/i64` each source is borrowed or passed, so a cleanup's write meets the live borrow of `n`, a returned borrow keeps `n`'s Loan
-    // and returned `during sr` cannot (kept-escape, as `n@ref` would: SPEC 15.6.1). A join with an owner value source (`mk()`) is one
+    // and returned `{sr}` cannot (kept-escape, as `n@ref` would: SPEC 15.6.1). A join with an owner value source (`mk()`) is one
     // value, read before the cleanup. A stored `uniq` source takes the shared-reference row at `ref/i32` beside a borrow value or another
     // `uniq` (pu-ref, pu-ref2, pu-uu: SPEC 10.2; PLAN G814-L's twins), also in parentheses, which keep a Place expression's classification
     // (pu-uu-paren, pu-uu-paren2, pu-uu-fail-paren, value-pu-uu-paren: SPEC 3.4.1; PLAN G2109). A function value's call takes the verdict

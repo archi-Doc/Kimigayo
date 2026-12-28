@@ -20,7 +20,7 @@ namespace XunitTest;
 public partial class LocalOriginClauseTest
 {
     // PLAN G1369's rows (also ClosureEnvironmentOriginTest's, OriginPremiseCatalogTest's and TypedBorrowConversionTest's): a Type with
-    // one slot its Field reads, a Type with two, and a Container alias whose clause equates its set's slot with `static`.
+    // one slot its Field reads, a Type with two, and a Container alias whose clause equates its declared Origin with `static`.
     internal const string CursorType = "struct Cursor {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\n";
 
     internal const string TwoType = "struct Two {origin a, origin b}\n    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n" +
@@ -93,7 +93,7 @@ public partial class LocalOriginClauseTest
     // A5 judges the fit and locates its record at the local's initializer `h0@move`, the value that supplies the longer end (H11b D5,
     // R7-O1 H; R6-check H5 had left it at the row's use, the whole declaration).
     [Theory]
-    // q30 f: `x.s == b` binds the slot, so the initializer's `a` must outlive it.
+    // q30 f: `x == b` binds the slot, so the initializer's `a` must outlive it.
     [InlineData(Holder + "func f(a: ref/i32, b: ref/i32) -> i32\n    let h0 = H.init(a)\n    let h: H{origin x} = h0@move\n        origin x == b\n    return 0\n", "h0@move", "outlives", "requires a outlives b, which is not proven")]
     // q34: the same with a use; it was a fact-less UnprovenConstraint_Kd at the whole declaration.
     [InlineData(Holder + "func f(a: ref/i32, b: ref/i32) -> ref{b}/i32\n    let h0 = H.init(a)\n    let h: H{origin x} = h0@move\n        origin x == b\n    return h.item\n", "h0@move", "outlives", "requires a outlives b, which is not proven")]
@@ -112,8 +112,8 @@ public partial class LocalOriginClauseTest
     // With `a outlives b` proven, only the reverse direction fails, and A5's record shows that direction as its `outlives` relation
     // (H3b T47: it was `b == a`).
     [InlineData(Exclusive + "func f(a: ref/i32, b: ref/i32, slot: uniq/ref{a}/i32) -> i32\n    origin a outlives b\n    origin b outlives slot\n    let h0 = U.init(slot)\n    let h: U{s: origin xS, t: origin xT} = h0@move\n        origin xS == b\n    return 0\n", "h0@move", "outlives", "requires b outlives a, which is not proven")]
-    // inv_up: I, SPEC 15.3.6's invariant row (R7-O2 A4-L, Q-B): the clause `b outlives x.s` is an upper bound of the invariant slot, so
-    // its candidate satisfies the clause and the fit `x.s == a` fails in its `b outlives a` direction (it was the clause's declared
+    // inv_up: I, SPEC 15.3.6's invariant row (R7-O2 A4-L, Q-B): the clause `b outlives xS` is an upper bound of the invariant slot, so
+    // its candidate satisfies the clause and the fit `xS == a` fails in its `b outlives a` direction (it was the clause's declared
     // relation, AClauseThatDoesNotHoldIsADeclaredRelation's row).
     [InlineData(Exclusive + "func f(a: ref/i32, b: ref/i32, slot: uniq/ref{a}/i32) -> i32\n    let h0 = U.init(slot)\n    let h: U{s: origin xS, t: origin xT} = h0@move\n        origin b outlives xS\n    return 0\n", "h0@move", "outlives", "requires b outlives a, which is not proven")]
     public void ASlotFitIsARelationAtItsDeclaration(string body, string at, string relation, string label)
@@ -163,7 +163,7 @@ public partial class LocalOriginClauseTest
     // (H3b T47: it was `b == a`).
     // SPEC 15.4.4, 15.3.7 (PLAN G778): a local's Origin clause resolves Origins only at uses inside that local, so a call beside it in the
     // same block has the premise environment of its own anchor. With the function's `origin a outlives b` the local's fit of `a` to
-    // `x.s == b` is valid; without it that relation is unproven.
+    // `x == b` is valid; without it that relation is unproven.
     [Theory]
     [InlineData("    origin a outlives b\n", true)]
     [InlineData("", false)]
@@ -213,15 +213,15 @@ public partial class LocalOriginClauseTest
     [InlineData(Holder + "struct S {origin a, origin b}\n    public let first: ref{a}/i32\n    public let second: ref{b}/i32\n    public func view(self: ref/Self) -> i32\n        let h0 = H.init(self.second)\n        let h: H{origin x} = h0@move\n            origin x outlives self.a\n        return h.item@follow\n\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "h0@move", "requires self.b outlives self.a, which is not proven", null, "origin x outlives self.a")]
     // C7: I, SPEC 15.4.4 ("A local's declaration fixes its Type and inference variables") with D5 (R7-O2 A4-L, the Middle's Q-D;
     // m-ruling-a4l-p2r 1): a clause end that resolves to a region slot of the local that the initializer never matched and no equality
-    // fixes is the initializer's to supply. inv_low_bad's dropped `l.s` (LocalRegionInferenceTest's inference pair): `l.s outlives q`
+    // fixes is the initializer's to supply. inv_low_bad's dropped `l` (LocalRegionInferenceTest's inference pair): `l outlives q`
     // needs `p outlives q` (SPEC 15.3.6), and the record moves from the clause to the initializer `(1, 2, 3)`, D5's one move. Its twin,
     // a clause on written Origins, stays at the clause.
     [InlineData(LocalRegionInferenceTest.InvLow + LocalRegionInferenceTest.InvLowBody, nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "(1, 2, 3)", "requires p outlives q, which is not proven", null, "origin l outlives q")]
     [InlineData(Dropped + "func f(p: ref/i32, q: ref/i32) -> i32\n    let w: S{origin x}.Item = 5\n        origin x == p\n        origin p outlives q\n    return w\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "origin p outlives q", "requires p outlives q, which is not proven", null, "origin p outlives q")]
     // eq_bad: I, SPEC 15.3.6 ("Unless fixed by equality") with 15.4.4 (R7-O2 A4-L, cause 4): a slot its written equality fixes is not the
-    // local's inferred region, so the initializer supplies neither end of `x.s outlives q` and the record stays at the clause; so does
-    // the projection-dropped slot that `x.s == p` fixes, another form under the same rule (m-ruling-a4l-p2r 1). eq_mix: I, the omitted
-    // s.b beside the fixed s.a is the initializer's `q` (15.3.6), so `q outlives p` is the initializer's (D5).
+    // local's inferred region, so the initializer supplies neither end of `x outlives q` and the record stays at the clause; so does
+    // the projection-dropped slot that `x == p` fixes, another form under the same rule (m-ruling-a4l-p2r 1). eq_mix: I, the omitted
+    // sB beside the fixed sA is the initializer's `q` (15.3.6), so `q outlives p` is the initializer's (D5).
     [InlineData(Holder + "func f(p: ref/i32, q: ref/i32) -> i32\n    let h0 = H.init(p)\n    let h: H{origin x} = h0@move\n        origin x == p\n        origin x outlives q\n    return h.item@follow\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "origin x outlives q", "requires p outlives q, which is not proven", null, "origin x outlives q")]
     [InlineData(Dropped + "func f(p: ref/i32, q: ref/i32) -> i32\n    let w: S{origin x}.Item = 5\n        origin x == p\n        origin x outlives q\n    return w\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "origin x outlives q", "requires p outlives q, which is not proven", null, "origin x outlives q")]
     [InlineData(TwoType + "func f(p: ref/i32, q: ref/i32) -> i32\n    let t0 = Two.init(p, q)\n    let t: Two{a: origin sA, b: origin sB} = t0@move\n        origin sA == p\n        origin sB outlives p\n    return t.x@follow\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "t0@move", "requires q outlives p, which is not proven", null, "origin sB outlives p")]
@@ -269,7 +269,7 @@ public partial class LocalOriginClauseTest
     // fixes the value the slot's region publishes, `let` or `var`; the initializer's candidate fits it there, one record at the
     // initializer, and the body reads the fixed value (t4_body_bad: the returned c.item reads p, no second record); a later assignment
     // fits the same value (15.4.4; t4_assign_var_bad, t4_assign_var_ok). An equality of two slots fixes neither until one is fixed, then
-    // the other through it (rv_chain_in: s.b is p, s.a is s.b). A Container alias's clause equating its set's slot fixes that slot of
+    // the other through it (rv_chain_in: sB is p, sA is sB). A Container alias's clause equating its declared Origin fixes that slot of
     // the alias's Type (SPEC 15.3.3's alias row), read so at each use (alias_eq, alias_eq_ok).
     [Theory]
     [InlineData(CursorType + "func f(p: ref/i32) -> ref{p}/i32\n    let c: Cursor{origin k} = Cursor.init(p)\n        origin k == p\n    return c.item\n" + Main, null)] // t4_body
@@ -330,7 +330,7 @@ public partial class LocalOriginClauseTest
     // An exclusive target under a contravariant slot with equal target slots and the reversed outer premise (p2e's counterpart).
     [InlineData(Holder + Reader + "func f(a: ref/i32, b: ref/i32, p: ref/i32, q: ref/i32, r0: R<uniq{p}/H{a}>) -> i32\n    origin a == b\n    origin q outlives p\n    origin b outlives q\n    let r: R<uniq{q}/H{origin x}> = r0@move\n        origin x == b\n    return 0\n")]
     // An anonymous function's clause proven: the input states `static`, which outlives every Origin, or the enclosing function states
-    // the premise. An input that names a sibling's per-call Origin, `(a: ref/i32 during b, b: ref/i32)`, is invalid (SPEC 15.3.4, 8.10;
+    // the premise. An input that names a sibling's per-call Origin, `(a: ref{b}/i32, b: ref/i32)`, is invalid (SPEC 15.3.4, 8.10;
     // PLAN G972, the owner's O-403 (b)): OriginRelationDiagnosticTest's loc row.
     [InlineData(Holder + "func f() -> i32\n    let g = func (a: ref{static}/i32, b: ref/i32) -> i32\n        let h0 = H.init(a)\n        let h: H{origin x} = h0@move\n            origin x outlives b\n        return h.item@follow\n    return 0\n")]
     [InlineData(Holder + "func outer(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    let g = func [p, q] () -> i32\n        let h0 = H.init(p)\n        let h: H{origin x} = h0@move\n            origin x outlives q\n        return h.item@follow\n    return g()\n")]
@@ -396,10 +396,10 @@ public partial class LocalOriginClauseTest
 
     // An `==` clause of the Type is judged at the occurrence; with its forward direction proven, A5's record is the failing direction's
     // `outlives` relation, relating the `==` clause (R6-check H5, DECISIONS R5-M185; H3b T47: it was `q == p`). Also where the equality
-    // that the published clause and `w.b == b` make fixes w.a to b's region, `var` or `let` (SPEC 15.6.5, the owner's O-1042 (A)): the
-    // local's own relations alone do not conflict, so the published clause fails at its use, whatever value w.a takes (the Middle's rule
-    // 12-21; pub/rr inf-var-i, inf-let-i: they were at the clause `origin w.a == p` and at the initializer `.None`). Where the written
-    // relations alone conflict (`w.a == p`, `w.a == q`), the written clause records alone, relating itself, in either clause order (pub/rr
+    // that the published clause and `wB == b` make fixes wA to b's region, `var` or `let` (SPEC 15.6.5, the owner's O-1042 (A)): the
+    // local's own relations alone do not conflict, so the published clause fails at its use, whatever value wA takes (the Middle's rule
+    // 12-21; pub/rr inf-var-i, inf-let-i: they were at the clause `origin wA == p` and at the initializer `.None`). Where the written
+    // relations alone conflict (`wA == p`, `wA == q`), the written clause records alone, relating itself, in either clause order (pub/rr
     // two-inf-i, two-inf-rev-i: 79a8fa30b put them at the use). Origins that the premises prove equal in every case are one (SPEC 15.2.2,
     // 15.6.1; PLAN G2857: by two clauses, as a `let` region's value, as a meet's operand): the written relations hold and the published clause
     // fails once at its use (they were a record at each clause); equal in one case only (the last row), they are two.
@@ -421,10 +421,10 @@ public partial class LocalOriginClauseTest
     }
 
     // tcsf: SPEC 15.3.6 with 15.3.3 and 15.6.1 (R7-O2 A4-L, the Middle's Q-A): the local's Type's own clause is a bound of its omitted
-    // slot, so U's `origin s outlives t` bounds x.t by x.s == b and x.t's candidate satisfies it; only the invariant slot's fit `a == b`
+    // slot, so U's `origin s outlives t` bounds xT by xS == b and xT's candidate satisfies it; only the invariant slot's fit `a == b`
     // fails, located at the initializer `h0@move` (H11b D5, R7-O1 H; its text is ASlotFitIsARelationAtItsDeclaration's `==` row). It
-    // was two records, the clause's also at the Type `U{x}`.
-    // inv_two: I, SPEC 15.3.6's invariant row (R7-M113): x.s's two clause upper bounds are met with the fit's, so its candidate
+    // was two records, the clause's also at the Type `U{s: origin xS, t: origin xT}`.
+    // inv_two: I, SPEC 15.3.6's invariant row (R7-M113): xS's two clause upper bounds are met with the fit's, so its candidate
     // `a and b and c` satisfies both clauses and only the fit fails, one record per failing part of the meet (SPEC 23.1.2, R7-M66), at
     // `h0@move` (they were the clauses' declared relations).
     [Theory]
@@ -466,9 +466,9 @@ public partial class LocalOriginClauseTest
     // moves; it was the text of the whole function that binds the borrowed parameter's Place. At an `outlives` position every failing
     // operand of a meet at the longer end is its own record (DIAGNOSTICS; A5's MeetNode): the Refuted Borrow and the Unknown `a`, each at
     // `at` (SPEC 15.3.6, 15.6.1, 15.6.5), for a fit and for a local clause through the slot's region alike (R7-O1 H: the clause is A5's
-    // row, recorded at the initializer that supplies `x.s`, D5; b1's whole-meet record was Binding's, its code kept by the Borrow's;
+    // row, recorded at the initializer that supplies `x`, D5; b1's whole-meet record was Binding's, its code kept by the Borrow's;
     // the Middle's Phase 5 ruling). No other site has a record: the relation that fails passes no Loan (15.6.5; DECISIONS Q34). The owner's O-835 (A): the
-    // local clause `x.s outlives static` fixes x.s to `static`, so the first row's record is the initializer's fit to it; an annotation's
+    // local clause `x outlives static` fixes x to `static`, so the first row's record is the initializer's fit to it; an annotation's
     // fit relates no clause yet (class 4, PLAN row pending).
     [Theory]
     [InlineData("func f(a: uniq/i32) -> i32\n    let h0 = H.init(a@ref)\n    let h: H{origin x} = h0@move\n        origin x outlives static\n    return 0\n", "h0@move", "a@ref", "outlives|a|static|fit|H")]

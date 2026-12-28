@@ -23,7 +23,7 @@ public partial class ResultPremiseTest
     private const string Box = "struct Box<T>\n    public var value: T\n    public func pin(self: ref/Self, y: uniq/ref{self}/i32) -> i32 => 0\n\n";
 
     // SPEC 15.6.1, 15.6.4 step 3, 15.2.3 (PLAN G269 (C)): a definition assumes its inputs well formed, a held Function Type's fixed Origins
-    // outliving the layer above it included, so `leakc` returns v (during c) as `during x`. Each call proves that for its instantiated
+    // outliving the layer above it included, so `leakc` returns v (`{c}`) as `{x}`. Each call proves that for its instantiated
     // inputs, whatever the argument's form, the callee's kind and the part's position below the layer: k's call needs b outlives e. A valid
     // twin's clause gives it, or the call's own Origins are shortened for it (ref-in-s, ctorown-pc-v). Every invalid row but recv-d-i, the
     // receiver's control without a Function Type, was accepted before. A whole-contract comparison does not prove that part yet

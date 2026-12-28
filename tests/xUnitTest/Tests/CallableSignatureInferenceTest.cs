@@ -441,7 +441,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
         => ScalarEmissionTest.EmitFixture("OriginSignatureEvidence" + name, Len + body, string.Empty);
 
     // SPEC 10.7, 15.3.6: a universal Origin of an Item that none of its inputs mentions, such as the result-only `s` of `constant() ->
-    // ref/i32 during s`, is a call-time Origin that each call instantiates, so it is instantiated to the slot's open region and the
+    // ref{s}/i32`, is a call-time Origin that each call instantiates, so it is instantiated to the slot's open region and the
     // erasure and the Callable proof hold. `make(constant)` was accepted before the Item's Origins became open regions, and then was
     // NoApplicableOverload_Kd.
     [Theory]
@@ -636,7 +636,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
         ScalarEmissionTest.EmitFixture("OriginSignatureEvidencePerCallValid", Len + "func pick(n: ref/i32) -> ref/i32 => n\nfunc same<T>(action: (T) -> T) -> i32 => 7\nfunc make<T>(action: (ref/i32) -> T) -> i32 => 7\nrequire same(pick) + make(len) == 14 else => $abort(\"valid\")", string.Empty);
     }
 
-    // SPEC 10.7, 10.8: a required input over a fixed Origin, such as the callee's `x` of `(ref/i32 during x) -> T`, instantiates the
+    // SPEC 10.7, 10.8: a required input over a fixed Origin, such as the callee's `x` of `(ref{x}/i32) -> T`, instantiates the
     // argument's per-call input to that Origin, which then solves the slot. It is no per-call Origin, so nothing is reported, in either
     // argument order and for a Function Item, a Function Item value, a Closure value and a Callable proof alike (these were a Language
     // MissingOriginBinding_Kd claiming that only a per-call Origin of pick would satisfy T).

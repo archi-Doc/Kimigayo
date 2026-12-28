@@ -159,9 +159,9 @@ public class FrontEndSyntaxTest
     }
 
     // SPEC F.6.1 BaseClause := ":" InheritanceReference and F.6.2 ContractParentList := ":" InheritanceReference
-    // ("," InheritanceReference)*, with InheritanceReference := NamedReference | ContainerPath BorrowOrigin and F.5 NamedReference :=
-    // ContainerPath OriginBindingSet?: a base or a Contract parent written as any other Type is one grammar record over it, the same in
-    // selected and excluded syntax (SPEC 19.4), and nothing of it is left to the header.
+    // ("," InheritanceReference)*, with InheritanceReference := ContainerPath, whose segments take F.5's OriginBraces: a base or a Contract
+    // parent written as any other Type is one grammar record over it, the same in selected and excluded syntax (SPEC 19.4), and nothing of
+    // it is left to the header.
     [Theory]
     [InlineData("ref/N")]
     [InlineData("ref/::N")]
@@ -190,8 +190,8 @@ public class FrontEndSyntaxTest
         }
     }
 
-    // The valid twins: a path, a root name, Type arguments, a binding set or a BorrowOrigin, and a PathQualifier with its PathSuffixes
-    // (what the reference names, and the slot count a BorrowOrigin binds, are Binding's).
+    // The valid twins: a path, a root name, Type arguments, Origin braces, and a PathQualifier with its PathSuffixes (what the reference
+    // names, and the slot count the braces bind, are Binding's).
     [Theory]
     [InlineData("N")]
     [InlineData("::N")]
@@ -392,7 +392,7 @@ public class FrontEndSyntaxTest
     }
 
     // SPEC F.6.2 ConditionalConformance := "Self" "is" ContractReference "when" ConformanceConditions, with ContractReference :=
-    // ContainerReference := NamedReference (F.5: ContainerPath OriginBindingSet?) and ConformanceCondition := ConstraintSubject "is"
+    // ContainerReference := ContainerPath (F.5, with its OriginBraces) and ConformanceCondition := ConstraintSubject "is"
     // ConformanceRequirement (atoms joined by "and"; no "not", no "or", also 8.8.1): a head or condition outside it is one grammar
     // record at the part, the same in selected and excluded syntax (SPEC 19.4); the "when" decides the production (PLAN G873).
     [Theory]
@@ -442,7 +442,7 @@ public class FrontEndSyntaxTest
         }
     }
 
-    // The valid twins: a ContractReference (a path, a root name, a binding set, a primitive or Self TypeName; F.3.2's Semantics,
+    // The valid twins: a ContractReference (a path, a root name, Origin braces, a primitive or Self TypeName; F.3.2's Semantics,
     // SemanticsCategory and Callable words are Names there, no requirement), conditions joined by "and", a list, a block; and every
     // plain ConstraintClause, whose RequirementAtom is Binding's to judge.
     [Theory]
@@ -470,8 +470,8 @@ public class FrontEndSyntaxTest
         ParseSuccess("contract X\ncontract Y\nstruct T<U>\n    #if false\n        " + item.Replace("\n    ", "\n        ", StringComparison.Ordinal) + "\n    var value: U\n");
     }
 
-    // SPEC F.6.2 ContractReference := NamedReference in every position that writes one: F.5's PathSuffix "." "(" ContractReference ")"
-    // "." Name in a Type, a ConstraintSubject and a requirement, F.9.1's PostfixSuffix and BoundContainerExpression, and a
+    // SPEC F.6.2 ContractReference := ContainerPath in every position that writes one: F.5's PathSuffix "." "(" ContractReference ")"
+    // "." Name in a Type, a ConstraintSubject and a requirement, F.9.1's PostfixSuffix, with OriginBraces too, and a
     // ContractSelector's group (an AssociatedTypeName, an EffectSpecification): one reader, one record over the reference.
     [Theory]
     [InlineData("ref/Y")]
@@ -625,7 +625,7 @@ public class FrontEndSyntaxTest
 
     // SPEC F.5 PathSuffix := "." TypeSegment | "." "(" ContractReference ")" "." Name (F.9.1's PostfixSuffix the same): a grouped Contract
     // after "." is one suffix with its ". Name", in every reader of it (a Type, a subject, a requirement, a selector head, a runtime type
-    // test's target, an expression's PostfixSuffix and BoundContainerExpression): a lone grouped Contract is one record at the group; a
+    // test's target, an expression's PostfixSuffix, with OriginBraces too): a lone grouped Contract is one record at the group; a
     // selector split before the PathSuffix's own Name is none.
     [Theory]
     [InlineData("func f(v: K.(Y)) -> i32 => 0", "(Y)", "grouped Contract followed by its member Name")]

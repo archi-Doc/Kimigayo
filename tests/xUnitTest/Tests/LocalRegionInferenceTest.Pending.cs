@@ -59,8 +59,8 @@ public partial class LocalRegionInferenceTest
         => CompilationTestHelper.AssertRecordsAtLines(form, SlotOwners + "struct I {origin s}\n    public let call: (ref{s}/i32) -> ref{s}/i32\n    public init(call: (ref{s}/i32) -> ref{s}/i32) => self.call = call@move\n" + program + "public func main() => ()\n", records);
 
     // SPEC 15.3.6, 15.6.5 (RS-4b c3b; the owner's O-799 (P)): a close reads the candidate of an own `var` region on a reading cycle of its
-    // own, r.s over (z.s and t2) and z.s over (r.s and t), through the region table (InTurn), whose rows are the close's at each of its steps. z.s
-    // also outlives (p and q), so r.s is t2, w.s and v.s too: valid at t2, invalid at p, which t2 does not outlive; also with the cycle's last
+    // own, r over (z and t2) and z over (r and t), through the region table (InTurn), whose rows are the close's at each of its steps. z
+    // also outlives (p and q), so r is t2, w and v too: valid at t2, invalid at p, which t2 does not outlive; also with the cycle's last
     // edge recorded after the slot (lclate). Where a pair layer alone closes the cycle (lcpc), it is valid and still refused (PLAN G2573).
     [Theory]
     [InlineData("lc-ring-v", "func f(hz: C, hr: C, hv: C, hw: C, t: ref/i32, t2: ref/i32, p: ref/i32, q: ref/i32) -> i32\n    origin p outlives hz.s\n    origin q outlives hz.s\n    origin hz.s outlives hr.s\n    origin hz.s outlives t2\n    origin t2 outlives hr.s\n    origin t outlives t2\n    origin p outlives t2\n    origin q outlives t2\n    origin hr.s outlives hw.s\n    origin t2 outlives hw.s\n    origin hw.s outlives hv.s\n    origin t outlives hv.s\n    var zk: C{origin z} = hz@move\n    var rk: C{origin r} = hr@move\n    let e: Option<ref{z and t2}/ref{r}/i32> = .None\n    let e5: Option<ref{p and q}/ref{z}/i32> = .None\n    let e6: Option<ref{r and t}/ref{z}/i32> = .None\n    let b: (C{origin v}, C{origin w}) = (hv@move, hw@move)\n        origin v outlives (w and t)\n        origin w outlives r\n    let d = func [b@move] (a: ref{v}/i32) -> ref{t2}/i32 => a\n    return 0\n", "")]
@@ -149,7 +149,7 @@ public partial class LocalRegionInferenceTest
     // body's waiting region as itself, as it reads one with a value, also where that region takes its value from a waiting slot that the
     // nested body does not carry: as a `var` region's bound (nest-var), as a slot's (nest-mintlet, nest-mint) and beside the nested body's
     // own such region in one meet (nest-own); two Closures deep (nest2-d: the waiting regions are the outer Closure's). In the last two (-two-i)
-    // u.s, which has no bound but x.s, is beside c1 a lower bound of x.s that nothing orders, so x.s's row forms nothing. Labels:
+    // u, which has no bound but x, is beside c1 a lower bound of x that nothing orders, so x's row forms nothing. Labels:
     // `pending/review-17/labels.tsv`, `pending/labels.md`; the last two: two blind readers, `artifacts/units/region-solution/land1/reader2/`.
     [Theory]
     [InlineData("nest-var-v", "func f(p: ref/i32, y: ref/i32, w: ref/i32, n: ref/i32) -> i32\n    origin p outlives y\n    origin y outlives p\n    origin y outlives w\n    origin n outlives p\n    var c1 = y\n    let g: (Option<C{origin x}>, Option<D{origin u}>) = (.None, .None)\n        origin x outlives c1\n        origin x outlives u\n    let h: Option<D{origin v}> = .None\n        origin v == x\n    c1 = n\n    let d = func [h@move] (zz: ref{v}/i32)\n        var m = zz\n        return m\n    let q9: ref{w}/i32 = d(y)\n    return 0\n", "")]
@@ -165,7 +165,7 @@ public partial class LocalRegionInferenceTest
         => CompilationTestHelper.AssertRecordsAtLines(form, SlotOwners + program + "public func main() => ()\n", records);
 
     // SPEC 15.6.1, 15.3.7 (O-799 (P), the owner's O-400 (b); PLAN G2188): a comparison's condition over a waiting slot is decided at the
-    // slot's close, on its value, by the comparison's own rule: proven (-v), or the relation's record, v.s being its strongest lower bound p
+    // slot's close, on its value, by the comparison's own rule: proven (-v), or the relation's record, v being its strongest lower bound p
     // (cmp-pend2-i; cmp-eq-i, where each direction fails). Labels:
     // `pending/review-u1/labels.tsv`.
     [Theory]
@@ -231,7 +231,7 @@ public partial class LocalRegionInferenceTest
         static string Indented(string lines) => string.Concat(lines.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(static x => $"    {x}\n"));
     }
 
-    // SPEC 15.3.6, 15.4.4, 8.15.2 (O-799 (P)): y.s waits for the body's end, where it is the `var` b in the case that s is no borrow, so t's value waits there too: t leaves for e where m and
+    // SPEC 15.3.6, 15.4.4, 8.15.2 (O-799 (P)): y waits for the body's end, where it is the `var` b in the case that s is no borrow, so t's value waits there too: t leaves for e where m and
     // p outlive it, and not where p does not. The refusal stands at the return, where the value leaves, and the call itself relates nothing.
     [Theory]
     [InlineData("lowjudge-v", "    origin p outlives e\n", "")]

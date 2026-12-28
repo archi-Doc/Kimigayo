@@ -405,7 +405,7 @@ public sealed partial class MirBorrowsTest
 
             """));
 
-    // SPEC 15.6.4 (PLAN G3332): a hidden part that names an Origin which the signature chooses (`Self.View(a)`, `F.Pl(e)`) stands above the chosen Origin at some
+    // SPEC 15.6.4 (PLAN G3332): a hidden part that names an Origin which the signature chooses (`Self.View{a}`, `F.Pl{e}`) stands above the chosen Origin at some
     // choice. Where the contract relates none like it to its result, nothing comes there: a view by a key keeps nothing of the key, nor has one that nobody made.
     // Where it does, the result has all that the callable was given. The last row hands `vw` over where its contract is known.
     [Theory]
@@ -417,7 +417,7 @@ public sealed partial class MirBorrowsTest
         => Assert.Equal(records, Records(program + "public func main() => ()\n"));
 
     // The same where the callable gives its result or may write at such a part or below one, beside each program the same one that reads what nothing came to. The
-    // last three: a part that names one chosen Origin twice (`F.Pr(e, e)`) is no part that has two different ones there; one that names two may be each.
+    // last three: a part that names one chosen Origin twice (`F.Pr{e, e}`) is no part that has two different ones there; one that names two may be each.
     [Theory]
     [InlineData("func vw(self: ref/Self, i: ref{origin e}/i32, p: Option<ref{origin d}/F.Pl{e}>, u: U) -> ref{d}/i32", "f: ref/F, i: ref{origin e}/i32, p: Option<ref{origin q}/F.Pl{e}>, u: U", "ref{q}/i32", "return c.vw(i, p, u@move)", "let r = app(c, f, i, p, k)", "r@follow", "ComparisonLoanConflict_Kd y@follow = []")]
     [InlineData("func vw(self: ref/Self, i: ref{origin e}/i32, p: Option<ref{origin d}/F.Pl{e}>, u: U) -> ref{d}/i32", "f: ref/F, i: ref{origin e}/i32, p: Option<ref{origin q}/F.Pl{e}>, u: U", "ref{q}/i32", "return c.vw(i, p, u@move)", "let r = app(c, f, i, p, k)", "h@follow", "")]

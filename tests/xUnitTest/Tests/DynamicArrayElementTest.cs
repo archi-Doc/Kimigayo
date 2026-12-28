@@ -69,7 +69,7 @@ public class DynamicArrayElementTest
     }
 
     // D-941 (SPEC 3.4.3, 13.5.5, 15.6.2): a write and an exclusive borrow through k exclusive references each stored in a Tuple below
-    // the one before (`r: uniq/(uniq/(...) during a, i32)`, `r.0..0`): each prefix's rules are decided once on every Place query, the
+    // the one before (`r: uniq/(uniq{a}/(...), i32)`, `r.0..0`): each prefix's rules are decided once on every Place query, the
     // receivers' exclusive access included, so binding them takes path steps linear in k (a read of the chain asks no Place query).
     [Theory]
     [InlineData("write")]
@@ -81,7 +81,7 @@ public class DynamicArrayElementTest
     }
 
     // D-941 (SPEC 3.4.3, 4.7.1, 15.1.5; the Front's B1): a write and an exclusive borrow through k exclusive references each stored in
-    // an Array element of a Tuple below the one before (`r: uniq/T_k`, T_j = (Array<uniq/T_(j-1) during a>, i32), `r.0[0]...[0].0`),
+    // an Array element of a Tuple below the one before (`r: uniq/T_k`, T_j = (Array<uniq{a}/T_(j-1)>, i32), `r.0[0]...[0].0`),
     // and with an inline Tuple level below each element (T_j = ((Array<...>, i32), i32), `r.0.0[0]...[0].0.0`). Each element is read
     // in place through a synthesized shared borrow, whose exclusive reading (ExclusiveAccessType) takes the receiver's ReferentAuthority
     // from the fold, so binding them takes path steps linear in k; folding each such receiver again took 2^k fold steps.
@@ -97,7 +97,7 @@ public class DynamicArrayElementTest
     }
 
     // D-932 (SPEC 3.4.3, 4.7, 15.6.3, IMPL A.4; the Front's fu-32/33/34 on Q-596): ElementChain's exclusive borrow with fixed arrays,
-    // `r.0[0]...[0].0` through k exclusive references each stored in a fixed array (T_j = ([2 of uniq/T_(j-1) during a], i32)), 2k - 1
+    // `r.0[0]...[0].0` through k exclusive references each stored in a fixed array (T_j = ([2 of uniq{a}/T_(j-1)], i32)), 2k - 1
     // path steps. ContainedOrigin meets every layer up to r's own at every depth (it has no bound of its own: SyntaxNesting's); a
     // 64-step bound left r's layer unmet at k = 33 (65 steps), a false UnprovenOriginRelation_Kd "requires r outlives a".
     [Theory]
@@ -218,7 +218,7 @@ public class DynamicArrayElementTest
         return $"public func main()\n    let x: {type} = {literal}\n    let u = x{string.Concat(Enumerable.Repeat(".0", k))}@ref\n";
     }
 
-    // `r.0..0` (k selections) written or borrowed exclusively, r: uniq/T_k with T_1 = (i32, i32) and T_j = (uniq/T_(j-1) during a, i32).
+    // `r.0..0` (k selections) written or borrowed exclusively, r: uniq/T_k with T_1 = (i32, i32) and T_j = (uniq{a}/T_(j-1), i32).
     private static string ReferenceChain(string use, int k)
     {
         var type = "(i32, i32)";
@@ -246,8 +246,8 @@ public class DynamicArrayElementTest
         };
     }
 
-    // `r.0[0]...[0].0` written or borrowed exclusively, r: uniq/T_k with T_1 = (i32, i32) and T_j = (Array<uniq/T_(j-1) during a>, i32);
-    // inline: T_1 = ((i32, i32), i32), T_j = ((Array<uniq/T_(j-1) during a>, i32), i32) and `r.0.0[0]...[0].0.0`.
+    // `r.0[0]...[0].0` written or borrowed exclusively, r: uniq/T_k with T_1 = (i32, i32) and T_j = (Array<uniq{a}/T_(j-1)>, i32);
+    // inline: T_1 = ((i32, i32), i32), T_j = ((Array<uniq{a}/T_(j-1)>, i32), i32) and `r.0.0[0]...[0].0.0`.
     private static string ElementChain(string use, bool inline, int k)
     {
         var type = inline ? "((i32, i32), i32)" : "(i32, i32)";

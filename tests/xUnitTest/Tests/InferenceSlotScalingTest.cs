@@ -141,8 +141,8 @@ public class InferenceSlotScalingTest
     }
 
     // DECISIONS BU-240 (G812 ruling 139): a named call's selection on the split is judged in each combination of split cases, each run one
-    // query over the group (SelectionOnSplit): with n split parameters (`b: s0/Box during c`) and a candidate `k: Tag` beside one at
-    // `k: s0/Box during c`, the canonical run selects and the search ends there, so the split runs grow linearly in n (n = 10, 20, 40),
+    // query over the group (SelectionOnSplit): with n split parameters (`b: s0{c}/Box`) and a candidate `k: Tag` beside one at
+    // `k: s0{c}/Box`, the canonical run selects and the search ends there, so the split runs grow linearly in n (n = 10, 20, 40),
     // and the Closure is completed at the selected candidate's `(s0/Box) -> i32` with its body's record; with the second candidate at
     // `n: (s0/Box) -> i64` the call is ambiguous wherever a candidate applies and keeps its AmbiguousBinding_Kd (e5ed671be:
     // Unsupported_Kd alone in both). The selected call rests on the unformed split, its Unsupported_Kd (as above).
@@ -198,7 +198,7 @@ public class InferenceSlotScalingTest
     }
 
     // SPEC 10.8 (G812 ruling 147): the arguments and the wholes that slots take settle each other (SettleSources): a Tuple literal at
-    // `y: s/T` fixes `s` through its whole's meet, and the n arguments at `x: s/(ref/X during b)`, open until then, are read once more
+    // `y: s/T` fixes `s` through its whole's meet, and the n arguments at `x: s/ref{b}/X`, open until then, are read once more
     // whatever n is, so the settle's walks (TermWalkWork: each Type HasOpenApplication and FormedApplication enter) grow linearly in n
     // (n = 30, 60, 120) and the call binds.
     [Fact]
