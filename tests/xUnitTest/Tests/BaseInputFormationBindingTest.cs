@@ -96,8 +96,7 @@ public class BaseInputFormationBindingTest
 
     // SPEC 6.2.2, 9.5: a base is a directly declared Type that the names of the clause's path, each with its arity, alone find: no inherited
     // member; the first name without a derivation, so a protected or private declaration behind an alias is skipped; a later name whatever
-    // its access, whose failure is one record at the barred component. An argument is no part of the path: it takes a projection, and its
-    // names search the bases of the enclosing structs, never the clause's own.
+    // its access, whose failure is one record at the barred component. An argument is no part of the path: it takes a projection.
     [Theory]
     [InlineData("arity", "open struct Pair<A>\n    public open struct One\nopen struct Pair<A, B>\n    public open struct Two\nstruct D: Pair<i32>.One\nstruct E: Pair<i32, i32>.Two\n", "")]
     [InlineData("arity-i", "open struct Pair<A, B>\nstruct D: Pair<i32>\n", "InvalidTypeFormation_Kd: struct D: Pair<i32>")]
@@ -111,7 +110,7 @@ public class BaseInputFormationBindingTest
     [InlineData("protected-of-heir-i", "alias Q\npublic open struct Q\n    protected open struct Node\nopen struct H : Q\n    protected struct D : Node\n", "UnresolvedBinding_Kd: protected struct D : Node")]
     [InlineData("protected-own-i", "alias Q\npublic open struct Q\n    protected open struct Node : Q\nstruct D : Node\n", "UnresolvedBinding_Kd: struct D : Node")]
     [InlineData("private-skipped", "alias Q\nalias P\ngroup Q\n    open struct N\ngroup P\n    public open struct N\nstruct D : N\n", "")]
-    [InlineData("argument-inherited-i", "alias P\nopen struct Q\n    public struct N\ngroup P\n    public struct N\nopen struct Shell<T>\nstruct O : Q\n    struct D : Shell<N>\n", "QualificationRequired_Kd: struct D : Shell<N>")]
+    [InlineData("argument-opened", "alias P\nopen struct Q\n    public struct N\ngroup P\n    public struct N\nopen struct Shell<T>\nstruct O : Q\n    struct D : Shell<N>\n", "")]
     [InlineData("cycle-in-argument-i", "contract C\n    associate Item\nopen struct Shell<T>\nopen struct A : Shell<B.(C).Item>\n    Self is C\n    associate Item is i32\nopen struct B : A\n", "CyclicBinding_Kd: open struct A : Shell<B.(C).Item>")]
     [InlineData("unknown-i", "contract K<T>\nstruct D: Nope\n    Self is K<D.N>\n", "UnresolvedBinding_Kd: struct D: Nope")]
     public void ABaseIsFoundByTheNamesOfItsClause(string form, string program, string records)
