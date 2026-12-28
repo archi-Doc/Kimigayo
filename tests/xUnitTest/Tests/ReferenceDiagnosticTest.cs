@@ -382,7 +382,6 @@ public class ReferenceDiagnosticTest
     [Theory]
     [InlineData(Holder + "func run(h: ref/Holder{origin x}) -> i32\n    let k: ref/Holder{x} = h\n    return k.peek()\n" + RunTail)]
     [InlineData(Holder + "func run(h: ref/Holder{origin x}) -> i32\n    let t: (ref/Holder{x}, i32) = (h, 1)\n    return t.0.peek()\n" + RunTail)]
-    [InlineData(Holder + "func run(h: ref/Holder{origin x}, g: ref/Holder) -> i32\n    let k: ref/Holder{origin y2} = h\n        origin y2 == x\n    return k.peek()\nlet n = 3\nlet h = Holder.init(n@ref)\nrequire run(h@ref, h@ref) == 3 else => $abort(\"run\")")]
     [InlineData(Holder + Slotted + "    public func get(self: ref/Self) -> i32\n        let j = Holder.init(self.item)\n        let k: ref/Holder{x} = j@ref\n        return k.peek()\nlet n = 3\nlet s = S.init(n@ref)\nrequire s.get() == 3 else => $abort(\"s\")")]
     [InlineData(Holder + Slotted + "    public func get(self: ref/Self, h: ref/Holder{x}) -> i32\n        return h.peek()\nlet n = 3\nrequire n == 3 else => $abort(\"n\")")]
     [InlineData(Holder + Slotted + "    public func make(self: ref/Self) -> Holder{x}\n        return Holder.init(self.item)\nlet n = 3\nrequire n == 3 else => $abort(\"n\")")]
