@@ -251,8 +251,8 @@ public partial class ClosureResultOriginTest
     // SPEC 15.8.2 ("may supply"), 15.6.4: a contract that names no place to store in and gives no Borrow back supplies nothing, though it relates b and t, whether it is called,
     // converted or handed on (Binding.MayStore), and whether its argument is a literal or a local (called-*). handed-struct, handed-pointer, handed-result and literal-* above are the
     // twins of a contract that does; handed-option that of handed-number, whose slot no Borrow fits (PLAN G3106). A literal's layer has the meet of
-    // the Origins that its call signature stores, and one of them is no supply at the others there (Binding.RecordSupply). A named nested function's signature alone names b and t as they
-    // are (15.3.4), so its call needs the same question (nested-function). An assignment asks it too (stored-number), and a holder into which no callable is put supplies nothing (stored-none; PLAN G3445).
+    // the Origins that its call signature stores, and one of them is no supply at the others there (Binding.RecordSupply). A Closure's signature names b and t as they
+    // are (15.6.5), so its call needs the same question (nested-header). An assignment asks it too (stored-number), and a holder into which no callable is put supplies nothing (stored-none; PLAN G3445).
     // A struct or enum is no place by itself: its slots are covariant here (view, union, record and stored-view; their twins are holder-* above; PLAN G3106).
     [Theory]
     [InlineData("handed", "let h5 = none\n            _ = test(h5@ref, g@ref)")]
@@ -263,7 +263,7 @@ public partial class ClosureResultOriginTest
     [InlineData("parts", "let h5 = [(g, 1), (g, 2)]\n            _ = test(func (x) => true, h5@ref)")]
     [InlineData("called-tuple", "let h5: ((Option<ref{t}/ref{b}/i32>, i32)) -> bool = none2\n            _ = h5((g, 1))")]
     [InlineData("called-array", "let h5: ([2 of Option<ref{t}/ref{b}/i32>]) -> bool = none3\n            _ = h5([g, g])")]
-    [InlineData("nested-function", "func inner(w: Option<ref{t}/ref{b}/i32>) -> bool => true\n            _ = inner(g)")]
+    [InlineData("nested-header", "let inner = func [] (w: Option<ref{t}/ref{b}/i32>) -> bool => true\n            _ = inner(g)")]
     [InlineData("handed-number", "let h5 = count\n            var n = 0\n            _ = has(h5@ref, z, g@ref, n@uniq)")]
     [InlineData("converted-number", "let h5: (ref{b}/i32, ref/Option<ref{t}/ref{b}/i32>, uniq/i32) -> bool = count\n            var n = 0\n            _ = h5(z, g@ref, n@uniq)")]
     [InlineData("literal-array", "var n: Array<i32> = [1]\n            _ = has(func (x, w, s) => true, z, g@ref, n@uniq)")]

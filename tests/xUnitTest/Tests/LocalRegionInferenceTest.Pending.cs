@@ -186,14 +186,12 @@ public partial class LocalRegionInferenceTest
         => CompilationTestHelper.AssertRecordsAtLines(form, VariantOwners + program + "public func main() => ()\n", records);
 
     // SPEC 15.3.6, 15.4.4, 11.8, 7.2.3 (O-799 (P)): each executable body closes its waiting slot at its own end, valid and invalid: a
-    // static Property's or a Field's initializer, a parameter's default, a Closure in an initializer that has a waiting slot too, and a function
-    // whose slot a nested function's header names, so that it waits before any body is bound, beside another such function's.
+    // static Property's or a Field's initializer, a parameter's default, and a Closure in an initializer that has a waiting slot too.
     [Theory]
     [InlineData("property", "group G\n    public let n: i32 = label m: do\n", 2, "        exit to m 0\n")]
     [InlineData("field", "struct H\n    public let n: i32 = label m: do\n", 2, "        exit to m 0\n    public init() => ()\n")]
     [InlineData("default", "func h(\n    k: i32 = label m: do\n", 2, "        exit to m 0\n) -> i32 => k\n")]
     [InlineData("closure", "group G\n    public let n: i32 = label m: do\n        let b: i32 = 1\n        var ee = b@ref\n        let gg: Option<C{origin y}> = .None\n            origin y outlives ee\n        let k = func [] () -> i32\n", 3, "            return 0\n        let r = k()\n        exit to m 0\n")]
-    [InlineData("header", "func t() -> i32\n", 1, "    func h(r: ref{x}/i32) -> i32 => 0\n    return 0\nfunc u() -> i32\n    let b: i32 = 1\n    var ee = b@ref\n    let gg: Option<C{origin y}> = .None\n        origin y outlives ee\n    func h(r: ref{y}/i32) -> i32 => 0\n    return 0\n")]
     public void EachBodyClosesItsWaitingSlotAtItsEnd(string form, string before, int depth, string after)
     {
         var line = new string(' ', 4 * depth);
@@ -201,34 +199,6 @@ public partial class LocalRegionInferenceTest
         const string Escape = "let d = func [g@move] (zz: ref{x}/i32) -> ref{static}/i32 => zz";
         CompilationTestHelper.AssertRecordsAtLines(form + "-v", slot + after + "public func main() => ()\n", string.Empty);
         CompilationTestHelper.AssertRecordsAtLines(form + "-i", slot + line + Escape + "\n" + after + "public func main() => ()\n", "UnprovenOriginRelation_Kd: " + Escape);
-    }
-
-    // SPEC 10.5.4, 23.1.2 (O-799 (P); PLAN G2918): no binding enters the body of a Closure whose expression fails first, yet the header of h, bound before every body, has
-    // formed the Type of c, whose nested signature's row, call or `let` close waits for that body's end: it ends with the pass, and the expression's record stands alone.
-    // -named: c is a local of a function in such a body. ub-in: one such body in another.
-    [Theory]
-    [InlineData("unresolved", "", "let q = nowhere(", "UnresolvedBinding_Kd")]
-    [InlineData("arity", "func ap(f: (i32) -> i32) -> i32 => 0\n", "return ap(", "NoApplicableOverload_Kd")]
-    [InlineData("mismatch", "", "let q: i32 = (", "TypeMismatch_Kd")]
-    public void ABodyThatNoBindingEntersEndsWithThePass(string form, string callee, string before, string code)
-    {
-        const string Row = "let c: Option<P<(ref{z}/T) -> Option<ref{r}/T>>{origin x}> = .None", Var = "var e: Option<C{origin y}> = .None\n";
-        foreach (var (kind, waits) in new[] { ("row", Row), ("close", Var + "let c: Option<C{origin x}> = e@move"), ("call", Var + "let c: Option<C{origin x}> = again(e@ref)") })
-        {
-            var body = "var r = z\n" + waits + "\nfunc h(q: ref{x}/i32) -> i32 => 0\nreturn 0\n";
-            Check(kind, body);
-            Check(kind + "-named", "func n(z: ref/i32) -> i32\n" + Indented(body) + "return 0\n");
-            Check(kind + "-in", "let k = func [z] () -> i32\n" + Indented(body) + "return 0\n");
-        }
-
-        void Check(string kind, string body)
-        {
-            var declared = Callback + "struct P<F> {origin s}\n    public let f: Option<F>\n    public let v: Option<ref{s}/i32>\nfunc again(x: ref/Option<C{origin q0}>) -> Option<C{q0}> => .None\n" + callee;
-            var t = "func t<T>(z: ref/i32) -> i32\n    " + before + "func [z] () -> i32\n" + Indented(Indented(body)) + "    )\n    return 0\npublic func main() => ()\n";
-            CompilationTestHelper.AssertRecordsAtLines($"{form}-{kind}", declared + t, $"{code}: {before}func [z] () -> i32");
-        }
-
-        static string Indented(string lines) => string.Concat(lines.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(static x => $"    {x}\n"));
     }
 
     // SPEC 15.3.6, 15.4.4, 8.15.2 (O-799 (P)): y waits for the body's end, where it is the `var` b in the case that s is no borrow, so t's value waits there too: t leaves for e where m and

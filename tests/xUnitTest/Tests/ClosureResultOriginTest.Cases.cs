@@ -793,8 +793,7 @@ public partial class ClosureResultOriginTest
     // was the comparison's, and with q itself at the longer end (fixed-longer) the valid program was rejected too. A required input's own
     // premise `q outlives u` proves the implementation's, so `premise` owes nothing. An anonymous function's written result that names the
     // slot is a Type of the body around it (SPEC 15.3.4), whose relation bounds the value as well: a region's (written) and a fixed value's
-    // (written-fixed). A named function's is its own premise (SPEC 15.6.1; PLAN G2309): declared alone it bounds nothing (written-named), and
-    // a call owes it, so it bounds the value there (called-named).
+    // (written-fixed).
     [Theory]
     [InlineData("var", "", "var e: Option<D{origin u}> = .None", "k", "        let p: (ref{n}/i32) -> i32 = func [] (w: ref{$}/i32) -> i32 => 0\n", "UnprovenOriginRelation_Kd: let o: Option<ref{r}/i32> = c()")]
     [InlineData("let", "", "let e: Option<D{origin u}> = .None", "k", "        let p: (ref{n}/i32) -> i32 = func [] (w: ref{$}/i32) -> i32 => 0\n", "UnprovenOriginRelation_Kd: let o: Option<ref{r}/i32> = c()")]
@@ -810,8 +809,6 @@ public partial class ClosureResultOriginTest
     [InlineData("premise", "", "var e: Option<D{origin u}> = .None", "r", "        let p: (ref{$}/ref{q}/i32) -> i32 = func [] (w: ref{$}/ref{q}/i32) -> i32 => 0\n", "")]
     [InlineData("written", "", "var e: Option<D{origin u}> = .None", "k", "        let m = func [] () -> Option<ref{$}/ref{n}/i32> => .None\n", "UnprovenOriginRelation_Kd: let o: Option<ref{r}/i32> = c()")]
     [InlineData("written-fixed", "", "var e: Option<D{origin u}> = .None", "r", "        let m = func [] () -> Option<ref{$}/ref{n}/i32> => .None\n", "UnprovenOriginRelation_Kd: let m = func [] () -> Option<ref{$}/ref{n}/i32> => .None")]
-    [InlineData("written-named", "", "var e: Option<D{origin u}> = .None", "k", "        func m() -> Option<ref{$}/ref{q}/i32> => .None\n", "")]
-    [InlineData("called-named", "", "var e: Option<D{origin u}> = .None", "k", "        func m() -> Option<ref{$}/ref{q}/i32> => .None\n        let x = m()\n", "UnprovenOriginRelation_Kd: let o: Option<ref{r}/i32> = c()")]
     public void AComparisonReadsASlotEqualToItsValueAsTheValue(string form, string before, string slot, string value, string lines, string records)
     {
         const string Pick = "func pick(a: ref{origin c}/i32, b: ref{c}/i32) -> ref{c}/i32 => a\n";
@@ -846,22 +843,18 @@ public partial class ClosureResultOriginTest
 
     // A written result over a slot equal to a meet that a premise shortens (`t outlives static`, so t leaves; PLAN G2080, G2255): the bound `q outlives
     // u` is one on k, as where the meet stands in the slot's place, so o's Origin (q and r) needs no relation between q and r, and r alone does.
-    // A named function's result gives that bound at a call alone (SPEC 15.6.1; PLAN G2309).
     [Theory]
-    [InlineData("let m = func [] ", "u", "", "q and r", "")]
-    [InlineData("let m = func [] ", "k and t", "", "q and r", "")]
-    [InlineData("func m", "u", "        let x = m()\n", "q and r", "")]
-    [InlineData("func m", "u", "", "r", "")]
-    [InlineData("func m", "k and t", "", "r", "")]
-    [InlineData("func m", "u", "        let x = m()\n", "r", "UnprovenOriginRelation_Kd: let o: Option<ref{r}/i32> = c()")]
-    [InlineData("func m", "k and t", "        let x = m()\n", "r", "UnprovenOriginRelation_Kd: let o: Option<ref{r}/i32> = c()")]
-    public void AWrittenResultReadsItsSlotBeforeAPremiseShortensTheMeet(string form, string slot, string call, string read, string records)
+    [InlineData("u", "q and r", "")]
+    [InlineData("k and t", "q and r", "")]
+    [InlineData("u", "r", "UnprovenOriginRelation_Kd: let o: Option<ref{r}/i32> = c()")]
+    [InlineData("k and t", "r", "UnprovenOriginRelation_Kd: let o: Option<ref{r}/i32> = c()")]
+    public void AWrittenResultReadsItsSlotBeforeAPremiseShortensTheMeet(string slot, string read, string records)
     {
         var program = RegionSlots + "func f(q: ref/i32, r: ref/i32, t: ref/i32) -> i32\n    origin t outlives static\n" +
             "    let f1 = func [q, r, t] ()\n        var g: Option<D{origin k}> = .None\n        var h: Option<ref{k}/i32> = .None\n        h = .Some(r)\n" +
-            $"        var h2: Option<D{{origin u}}> = .None\n            origin u == (k and t)\n        {form}() -> Option<ref{{{slot}}}/ref{{q}}/i32> => .None\n{call}" +
+            $"        var h2: Option<D{{origin u}}> = .None\n            origin u == (k and t)\n        let m = func [] () -> Option<ref{{{slot}}}/ref{{q}}/i32> => .None\n" +
             $"        return func [h] () => h\n    let c = f1()\n    let o: Option<ref{{{read}}}/i32> = c()\n    return 0\npublic func main() => ()\n";
-        CompilationTestHelper.AssertRecordsAtLines($"{form} {slot} {call} {read}", program, records);
+        CompilationTestHelper.AssertRecordsAtLines($"{slot} {read}", program, records);
     }
 
     // SPEC 15.8.2 ("outlived by every source of the returned values"), 15.6.5 (PLAN G1996; DECISIONS R7-M311): each Origin that a returned

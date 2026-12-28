@@ -1166,9 +1166,9 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     // SPEC 15.6, 15.6.1, 15.2.3 (PLAN G405): a Loan is live while a value that carries it may be used, and the carriers are the borrow,
     // its Copies, references derived from it and the aggregates, Closures or storage holding one of these; Origin regions and `outlives`
     // relations never keep a Loan live (15.6), so 15.6.1's Liveness puts a later use of a value whose Type names `y` only in y's Origin's
-    // region, and a signature's or Type's Origins are dependencies that imply no Loan (15.2.3). `x = 7` is therefore valid while a Closure,
-    // a Function value, an empty Option, a Tuple holding the Closure or a nested function names `y` but holds nothing of it (each also
-    // called before the write), and while a Function value whose result names `y` returns what its argument carries; a value holding `y`
+    // region, and a signature's or Type's Origins are dependencies that imply no Loan (15.2.3). `x = 7` is therefore valid while a
+    // Closure, a Function value, an empty Option or a Tuple holding the Closure names `y` but holds nothing of it (each also called
+    // before the write), and while a Function value whose result names `y` returns what its argument carries; a value holding `y`
     // (`.Some(y)`, a `[y]` capture) carries its Loan, so the write conflicts.
     [Fact]
     public void ATypeThatNamesALocalOriginKeepsNoLoanLive()
@@ -1240,15 +1240,6 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     let t = (h@move, 1)
                     x = 7
                     return t.0(w@ref)
-                func nestedFunctionNamingY() -> i32
-                    var x = 5
-                    let y = x@ref
-                    var z = 1
-                    let w = z@ref
-                    func g(p: ref/ref{y}/i32) -> i32 => p@follow@follow
-                    let h = g
-                    x = 7
-                    return h(w@ref)
                 func closureCapturingY() -> i32
                     var x = 5
                     let y = x@ref
