@@ -727,7 +727,7 @@ public class ArchitectureRulesTest
     // instead, which this row does not count. A removed or a further row step fails here until its row is reviewed.
     [InlineData("Moves of the region table's steps", "src/Kimi/Compiler/Binding", @"\bregionSteps\+\+", "Binding.Expressions.cs=1;Binding.LocalRegions.cs=7;Binding.OriginClauses.cs=2;Binding.OriginInference.Calls.cs=3")]
     [InlineData("Writes of a closed outlives variable's visit", "src/Kimi/Compiler/Binding", @"\bwith \{ Visit = ", "Binding.LocalRegions.cs=1")]
-    [InlineData("Counts of a view's state", "src/Kimi/Compiler/Binding", @"\b(?:Version|LinkVersion)\+\+", "Binding.Constraints.Model.cs=4;BindingModel.cs=1")] // R7-C3: FailPremise's change replaces Fail(Koto)'s (rulings 272-273); O-639 (e) A1a r1.5 (R7-M272): AddHeadType's, a head scope's Types (F's OE-114 item 1, OE-115 item 2)
+    [InlineData("Counts of a view's state", "src/Kimi/Compiler/Binding", @"\b(?:Version|LinkVersion)\+\+", "Binding.Constraints.Model.cs=5;BindingModel.cs=1")] // Q-1703: Rewrite's, a header's completion that gives its facts their Origins; R7-C3: FailPremise's change replaces Fail(Koto)'s (rulings 272-273); O-639 (e) A1a r1.5 (R7-M272): AddHeadType's, a head scope's Types (F's OE-114 item 1, OE-115 item 2)
     // R7-C3 cost (F's C2 ruling 318, C1): only the census's writers write the Failed state. ConstraintEnvironment.FailPremise is called
     // by Binding.FailPremise only, and NameUnprovenInput by FailInput only (Binding.premiseFailures). A direct call anywhere else would
     // leave the census at 0, and the per-proof readers would answer "nothing failed".
@@ -813,8 +813,9 @@ public class ArchitectureRulesTest
     // formation once (29 -> 28). OB-N4: BeginOriginDeclaration lost its walk over the declared names (28 -> 27).
     // OB-N8: the binding sets' own reader and binder went (27 -> 25); a Constraint's names are declared, formed and
     // checked against what they would hide (25 -> 29). OB-N18: `Binding.OriginInheritance.cs` names each header's formation once (6 -> 2) and
-    // CompletePendingOrigins its own (29 -> 28). Q-1702: a declaration keeps no body, which only a local's own clauses read (28 -> 27).
-    [InlineData("Formation of an Origin declaration", "src/Kimi/Compiler", @"\bForming\b", "Binding/Binding.ConformanceConditions.cs=1;Binding/Binding.LocalOrigins.cs=9;Binding/Binding.OriginClauses.cs=2;Binding/Binding.OriginDeclarations.Failures.cs=3;Binding/Binding.OriginDeclarations.cs=27;Binding/Binding.OriginInheritance.cs=2;Binding/Binding.Origins.Model.cs=4")]
+    // CompletePendingOrigins its own (29 -> 28). Q-1702: a declaration keeps no body, which only a local's own clauses read (28 -> 27). Q-1703: a signature's
+    // equalities and a local's are one loop (27 -> 26).
+    [InlineData("Formation of an Origin declaration", "src/Kimi/Compiler", @"\bForming\b", "Binding/Binding.ConformanceConditions.cs=1;Binding/Binding.LocalOrigins.cs=9;Binding/Binding.OriginClauses.cs=2;Binding/Binding.OriginDeclarations.Failures.cs=3;Binding/Binding.OriginDeclarations.cs=26;Binding/Binding.OriginInheritance.cs=2;Binding/Binding.Origins.Model.cs=4")]
     // RR-1 c2 design 1.2: a root comparison's verdict (OwedContract) is made by ContractRelations alone: its constructor, the named values
     // Rests, Refused and Proven, and the makers CompareContracts (the walk's refusal), Unsolved (the solve's) and RestsOnSplit (DECISIONS BU-240's
     // split, temporary); every publisher reads its Proof and Failure. Each construction spells the type's name (no target-typed `new`).

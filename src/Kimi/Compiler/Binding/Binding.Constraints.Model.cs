@@ -152,7 +152,7 @@ internal readonly struct ConstraintKey(ConstraintKind kind, BoundType? subject =
 }
 
 // A scope's premises. Its state (the three fact sets, the two flags they set, Failed and the head Types) is written only by its own
-// members (Add, AddHeadType, Fail, Reset; ArchitectureRulesTest), each counting a change in Version, which the view's serial reads (ContractSolver.ViewOf); a head
+// members (Add, AddHeadType, Fail, Rewrite, Reset; ArchitectureRulesTest), each counting a change in Version, which the view's serial reads (ContractSolver.ViewOf); a head
 // scope's premise error (HeadError) only by FailHead and Reset, with no Version change; the mark of
 // the declaration's own supply (Declared) only by MarkDeclared and Reset, and the declared identity facts (DeclaredIdentityFacts) only by Add,
 // MarkDeclared and Reset; the recorded Statements only by AddStatement and Reset, with
@@ -325,7 +325,10 @@ internal sealed class ConstraintEnvironment
             if (other)
             {
                 set.Clear();
-                set.UnionWith(facts);
+                foreach (var fact in facts)
+                {
+                    _ = set.Add(fact); // UnionWith would allocate the list's enumerator.
+                }
             }
 
             facts.Clear();

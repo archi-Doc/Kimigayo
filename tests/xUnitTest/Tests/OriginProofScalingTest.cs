@@ -3790,6 +3790,29 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             Assert.Equal(0, AllocationMeasurement.Measure(() => compilations[0].Binding.Bind(BindingMode.Final)));
         }
 
+        // SPEC 15.2.2, 15.3.4 (DECISIONS Q49 (b)): a function with n Constraints that name an Origin which its lines make another (two Origins, or a cycle of n
+        // that names each once): the one step that gives the declaration's Types and Constraints the value (RewriteDeclaredTypes). A first Bind's allocation
+        // grows linearly in n, and a warm rebind allocates nothing.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void TheConstraintsOfEqualOriginsGrowLinearly(bool cycle)
+        {
+            int[] sizes = [50, 100, 200];
+            var compilations = new Compilation[sizes.Length];
+            var bytes = AllocationMeasurement.MeasureSeries(sizes.Length, i =>
+            {
+                string Each(Func<int, string> text) => string.Concat(Enumerable.Range(0, sizes[i]).Select(text));
+                var c = compilations[i] = CompilationTestHelper.Parse(cycle
+                    ? $"func f<T{Each(static x => $", T{x}")}>(t: T{Each(static x => $", y{x}: ref{{origin a{x}}}/i32")}) -> i32\n{Each(x => $"    T{x} is ref{{a{x}}}/i32\n    origin a{x} outlives a{(x + 1) % sizes[i]}\n")}    return 0\n"
+                    : $"func f<T{Each(static x => $", T{x}")}>(t: T, y: ref{{origin a}}/i32, z: ref{{origin b}}/i32) -> i32\n    origin a outlives b\n    origin b outlives a\n{Each(static x => $"    T{x} is ref{{b}}/i32\n")}    return 0\n");
+                return () => c.Bind();
+            });
+            Assert.All(compilations, static c => Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c)));
+            Assert.True(MirBorrowsTest.Grows(bytes, 2.5), string.Join(", ", bytes));
+            Assert.Equal(0, AllocationMeasurement.Measure(() => compilations[0].Binding.Bind(BindingMode.Final)));
+        }
+
         // SPEC 15.3.6, 8.15.2: jb's call is solved in each of the eight Semantics cases of its three binders (OwnRegionBinders; valid); a warm rebind solves it again and allocates nothing.
         [Fact]
         public void AWarmRebindOfACallSolvedByCaseAllocatesNothing()

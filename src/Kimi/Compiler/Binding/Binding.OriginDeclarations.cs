@@ -1401,7 +1401,7 @@ public sealed partial class Binding
 
     // The one step that puts the declaration's replacements into what was bound before them, once, so that every reader reads it as it is: the Types, the
     // Origins and the Constraints that the owner's nodes outside its body hold, a computed Property's Type, which binds as its getter's result (SPEC 11.4),
-    // and the facts of the owner's Constraints, which bind before a header (15.3.4). A name bound after them gives its replacement (OriginCandidate).
+    // and the facts of the owner's Constraints, which bind before a header (15.3.4). A name bound after them gives its replacement (FindOriginCandidate).
     private void RewriteDeclaredTypes(OriginDeclaration declaration)
     {
         var visitor = this.originRewriteVisitor ??= new(this);

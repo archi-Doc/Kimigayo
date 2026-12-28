@@ -17,13 +17,15 @@ public partial class SpecializationBindingTest
 
     private const string Pick = "func pick<T>(a: ref{origin x}/T, b: ref{x}/T) -> ref{x}/T => a\n";
     private const string Two = "func two<T>(a: ref{origin x}/T, b: ref{origin y}/T) -> ref{x}/T => a\n";
+    private const string EqualNames = "func eq<T>(k: T, a: ref{origin x}/i32, b: ref{origin y}/i32, c: ref{origin z}/i32) -> ref{x}/i32\n    origin x outlives y\n    origin y outlives x\n    return a\n";
     private const string Slots = "struct Pair {origin a, origin b}\n    public let u: ref{a}/i32\n    public let v: ref{b}/i32\nfunc pr<T>(k: T, p: Pair{a: origin x, b: origin y}) -> ref{x}/i32 => p.u\n";
     private const string Equal = "func eq<T>(k: T, a: ref{origin x}/i32, b: ref{origin y}/i32) -> ref{x}/i32\n    origin x == y\n    return a\n";
     private const string Meet = "func me<T>(a: ref{origin x}/T, b: ref{origin y}/T) -> ref{x and y}/T => a\n";
 
     // SPEC 8.13.2: the original's Origin names are in scope in the header and the body, nearer than every name around them. The header names all, some
     // or none of them, in any place: an input, the result, a Slot, a Slice, a nested Type, a Function Type; the Origin of a value beside them; an
-    // intersection in any order; `static`; the Slot of the Type around; under an overload's other names; beside a local with the inherited name.
+    // intersection in any order; `static`; the Slot of the Type around; under an overload's other names; beside a local with the inherited name; for one
+    // that the original's own lines make equal to it.
     [Theory]
     [InlineData(Pick + "specialize func pick<i32>(a: ref{x}/i32, b: ref{x}/i32) -> ref{x}/i32 => b", "ref{x}/i32, ref{x}/i32, ref{x}/i32")]
     [InlineData(Pick + "specialize func pick<i32>(a: ref/i32, b: ref{x}/i32) -> ref/i32 => b", "ref{x}/i32, ref{x}/i32, ref{x}/i32")]
@@ -54,6 +56,7 @@ public partial class SpecializationBindingTest
     [InlineData(View + "func g<T>(t: T, x: V{origin v}?, k: ref{v}/i32) -> ref{v}/i32 => k\nspecialize func g<i32>(t: i32, x: V?, k: ref/i32) -> ref/i32 => k", "i32, Kimi.Option<V{v}>, ref{v}/i32, ref{v}/i32")]
     [InlineData(Projected + "func g<T>(t: T, x: ref{origin k}/V{origin v}) -> ref{v}/i32 => x.r\nspecialize func g<i32>(t: i32, x: ref/Q.(C).Item) -> ref/i32 => x.r", "i32, ref{k}/V{v}, ref{v}/i32")]
     [InlineData(Projected + "func g<T>(t: T, x: V{origin v}, y: V) -> V{v} => x@move\nspecialize func g<i32>(t: i32, x: V, y: V) -> Q.(C).Item => x@move", "i32, V{v}, V{y.s}, V{v}")]
+    [InlineData(EqualNames + "specialize func eq<i32>(k: i32, a: ref{y}/i32, b: ref{x}/i32, c: ref{z}/i32) -> ref{y}/i32 => b", "i32, ref{x}/i32, ref{x}/i32, ref{z}/i32, ref{x}/i32")]
     public void AHeaderReferencesTheInheritedNames(string program, string header) => Assert.Equal(header, InheritedHeader(program));
 
     // SPEC 8.13.2, 23.1.2: a name that the original lacks is one record at the name; the header declares no name; another contract is one record at the
@@ -71,6 +74,7 @@ public partial class SpecializationBindingTest
     [InlineData(Pick + "specialize func pick<i32>(a: ref{origin z}/i32, b: ref{z}/i32) -> ref{z}/i32 => b", "InvalidOriginBinding_Kd 2:41 z")]
     [InlineData(Slots + "specialize func pr<i32>(k: i32, p: Pair{a: origin x}) -> ref/i32 => p.u", "InvalidOriginBinding_Kd 5:51 x")]
     [InlineData(Two + "specialize func two<i32>(a: ref{y}/i32, b: ref{x}/i32) -> ref{y}/i32 => a", "UnprovenOriginContract_Kd 2:29 ref{y}/i32, the original implementation contract")]
+    [InlineData(EqualNames + "specialize func eq<i32>(k: i32, a: ref/i32, b: ref/i32, c: ref/i32) -> ref{z}/i32 => c", "UnprovenOriginContract_Kd 5:72 ref{z}/i32, the original implementation contract")]
     [InlineData(Two + "specialize func two<i32>(a => p: ref/i32, b: ref{p}/i32) -> ref/i32 => p", "UnprovenOriginContract_Kd 2:46 ref{p}/i32, the original implementation contract")]
     [InlineData(Pick + "specialize func pick<i32>(a => x: ref/i32, b: ref{x}/i32) -> ref/i32 => b", "DuplicateBinding_Kd 2:51 x")]
     [InlineData(Pick + "specialize func pick<i32>(a: ref{static}/i32, b: ref/i32) -> ref/i32 => b", "UnprovenOriginContract_Kd 2:30 ref{static}/i32, the original implementation contract")]
