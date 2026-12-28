@@ -18,8 +18,8 @@ public partial class OriginRedesignTest
     private const string ItemOfSlots = "contract Src\n    associate Item\nstruct Cu {origin c}\n    public let v: ref{c}/i32\n    public init(v: ref{c}/i32) => self.v = v\nstruct M {origin w}\n    Self is Src\n    associate Item is Cu{w}\n    public let u: ref{w}/i32\n";
     private const string Box = "struct Box\n    let v: i32\n    public init(v: i32) => self.v = v\n";
     private const string Constrained = "contract Src\n    associate Item\ncontract Marker\ncontract Shown\ncontract K<X>\nstruct Cur {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nstruct Pair {origin a, origin b}\n    public let left: ref{a}/i32\n    public let right: ref{b}/i32\n    public init(left: ref{a}/i32, right: ref{b}/i32)\n        self.left = left\n        self.right = right\nstruct Box<X>\n    public let n: i32\n    public init(n: i32) => self.n = n\n";
-    private const string Copied = "struct Cur {origin at}\n    Self is Copy\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nstruct Pair {origin a, origin b}\n    Self is Copy\n    public let left: ref{a}/i32\n    public let right: ref{b}/i32\n    public init(left: ref{a}/i32, right: ref{b}/i32)\n        self.left = left\n        self.right = right\nstruct Kept {origin s}\n    Self is Copy\n    origin s outlives static\n    public let p: Option<ref{s}/i32>\n    public init(p: Option<ref{s}/i32>) => self.p = p\nfunc need<T>(t: T) -> ()\n    T is Owned\nfunc size(c: Cur, v: ref/i32) -> i32 => v@follow\n";
-    private const string Lowered = "struct Cur {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nstruct Con {origin at}\n    public let put: (ref{at}/i32) -> i32\n    public init(put: (ref{at}/i32) -> i32) => self.put = put@move\nstruct Inv {origin at}\n    public let both: (ref{at}/i32) -> ref{at}/i32\n    public init(both: (ref{at}/i32) -> ref{at}/i32) => self.both = both@move\nfunc invS() -> Inv{static} => Inv.init(func [] (z: ref{static}/i32) -> ref{static}/i32 => z)\nfunc invOf(q: ref/i32) -> Inv{q} => Inv.init(func [] (z) => z)\nfunc putS(c: Cur{static}) -> i32 => 0\nfunc bothS(c: Inv{static}) -> i32 => 0\nfunc pass<T>(t: T) -> T => t@move\n" +
+    private const string Copied = "struct Cur {origin at}\n    Self is Copy\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nstruct Pair {origin a, origin b}\n    Self is Copy\n    public let left: ref{a}/i32\n    public let right: ref{b}/i32\n    public init(left: ref{a}/i32, right: ref{b}/i32)\n        self.left = left\n        self.right = right\nstruct Kept {origin s}\n    Self is Copy\n    origin s outlives static\n    public let p: Option<ref{s}/i32>\n    public init(p: Option<ref{s}/i32>) => self.p = p\nfunc need<T>(t: T) -> ()\n    T is Owned\nfunc size(c: Cur, v: ref/i32) -> i32 => v@follow\nstruct Over {origin a, origin b}\n    origin a outlives b\nstruct Eql {origin a, origin b}\n    origin a == b\n";
+    private const string Lowered = "struct Cur {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nstruct Con {origin at}\n    public let put: (ref{at}/i32) -> i32\n    public init(put: (ref{at}/i32) -> i32) => self.put = put@move\nstruct Inv {origin at}\n    public let both: (ref{at}/i32) -> ref{at}/i32\n    public init(both: (ref{at}/i32) -> ref{at}/i32) => self.both = both@move\nfunc invS() -> Inv{static} => Inv.init(func [] (z: ref{static}/i32) -> ref{static}/i32 => z)\nfunc invOf(q: ref/i32) -> Inv{q} => Inv.init(func [] (z) => z)\nfunc putS(c: Cur{static}) -> i32 => 0\nfunc bothS(c: Inv{static}) -> i32 => 0\nfunc pass<T>(t: T) -> T => t@move\nstruct Over {origin a, origin b}\n    origin a outlives b\nstruct Eql {origin a, origin b}\n    origin a == b\n" +
         "contract Src\n    associate Item\n    func read(self: ref/Self) -> Self.Item\nstruct S {origin s}\n    Self is Src\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n    public func read(self: ref/Self) -> i32 => 1\n";
 
     private const string Asked = "func owns<T>(t: T) -> i32\n    T is Owned\n    return 0\nfunc same<T>(t: T) -> i32\n    T is Option<(ref{static}/i32, ref{static}/i32)>\n    return 0\n" +
@@ -177,7 +177,7 @@ public partial class OriginRedesignTest
     [InlineData("func f(k: i32, c: Cur{origin k}, d: ref/i32) -> i32\n    origin c.nosuch outlives d\n    origin c.at outlives d\n    return 0", "DuplicateBinding_Kd 1:30 | InvalidOriginBinding_Kd 2:14")]
     [InlineData("func f<F, G>(k: i32, c: Cur{origin k}, g: F, h: G) -> i32\n    F is Callable<(i32) -> ref{c.at}/i32>\n    G is Callable<(i32) -> ref{c.nosuch}/i32>\n    return 0", "DuplicateBinding_Kd 1:36 | InvalidOriginBinding_Kd 3:34")]
     [InlineData("func f(k: i32, c: Cur{origin k}) -> i32\n    let d: Option<ref{c.nosuch}/i32> = .None\n    let e: Option<ref{c.at}/i32> = .None\n    let g = func [] (x: ref{c.nosuch}/i32) -> i32 => 0\n    return 0", "DuplicateBinding_Kd 1:30 | InvalidOriginBinding_Kd 2:25 | InvalidOriginBinding_Kd 4:31")]
-    [InlineData("func f(r: ref/i32, k: i32) -> i32\n    let t: Cur{origin k} = Cur.init(r)\n        origin t.nosuch outlives r\n        origin t.at outlives r\n    let d: Option<ref{t.nosuch}/i32> = .None\n    let e: Option<ref{t.at}/i32> = .None\n    return 0", "DuplicateBinding_Kd 2:23 | InvalidOriginBinding_Kd 3:18 | InvalidOriginBinding_Kd 5:25")]
+    [InlineData("func f(r: ref/i32, k: i32) -> i32\n    let t: Cur{origin k} = Cur.init(r)\n    let b0: Option<ref{r}/ref{t.nosuch}/i32> = .None\n    let b1: Option<ref{r}/ref{t.at}/i32> = .None\n    let d: Option<ref{t.nosuch}/i32> = .None\n    let e: Option<ref{t.at}/i32> = .None\n    return 0\n", "DuplicateBinding_Kd 2:23 | InvalidOriginBinding_Kd 3:33 | InvalidOriginBinding_Kd 5:25")]
     public void ARefusedNameLeavesItsSlot(string source, string records) => Assert.Equal(records, Placed(source, Copied));
 
     // A use of the refused Name is the same Origin: a relation at it rests, and another failure of the Type that names it keeps its record.
@@ -243,8 +243,8 @@ public partial class OriginRedesignTest
     [InlineData("func f(q: ref/i32) -> i32\n    let d: (Cur{origin k}, Missing) = (Cur.init(q), 1)\n    let r: Option<ref{k}/i32> = .None\n    return owns(r)", "UnresolvedBinding_Kd 2:28")]
     [InlineData("func f(q: ref/i32) -> i32\n    let d: (Cur{origin k}, i32) = (Cur.init(q), 1)\n    let r: Option<ref{k}/i32> = .None\n    return owns(r)", "UnprovenConstraint_Kd 4:12")]
     [InlineData("func f(q: ref{static}/i32) -> i32\n    let d: (Cur{origin k}, i32) = (Cur.init(q), 1)\n    let r: Option<ref{k}/i32> = .None\n    return owns(r)", "")]
-    [InlineData("func f(q: ref/i32) -> i32\n    let d: Option<(Cur{origin k}, Weak<rc/i32>)> = .None\n        origin k == static\n    let r: Option<(ref{k}/i32, ref{static}/i32)> = .None\n    return owns(r) + same(r) + fit(r)", "Unsupported_Kd 2:35")]
-    [InlineData("func f(q: ref/i32) -> i32\n    let d: Option<(Cur{origin k}, Weak<rc/i32>)> = .None\n        origin k == static\n    let r: Option<(ref{k}/i32, ref{q}/i32)> = .None\n    return owns(r) + same(r) + fit(r)", "Unsupported_Kd 2:35 | UnprovenConstraint_Kd 5:12 | UnprovenConstraint_Kd 5:22 | UnprovenOriginRelation_Kd 5:36")]
+    [InlineData("func f(q: ref/i32) -> i32\n    let d: Option<(Cur{origin k}, Weak<rc/i32>)> = .None\n    let b0: Option<Eql{a: k, b: static}> = .None\n    let r: Option<(ref{k}/i32, ref{static}/i32)> = .None\n    return owns(r) + same(r) + fit(r)", "Unsupported_Kd 2:35")]
+    [InlineData("func f(q: ref/i32) -> i32\n    let d: Option<(Cur{origin k}, Weak<rc/i32>)> = .None\n    let b0: Option<Eql{a: k, b: static}> = .None\n    let r: Option<(ref{k}/i32, ref{q}/i32)> = .None\n    return owns(r) + same(r) + fit(r)", "Unsupported_Kd 2:35 | UnprovenConstraint_Kd 5:12 | UnprovenConstraint_Kd 5:22 | UnprovenOriginRelation_Kd 5:36")]
     public void ALocalsOriginBesideAFailedTypeRests(string source, string records) => Assert.Equal(records, Placed(source, Copied + Asked));
 
     // Two independent failures of one declaration are both told, in either order.
@@ -305,38 +305,38 @@ public partial class OriginRedesignTest
     public void ADeclarationOutsideASignatureIsOneRecord(string source, string records) => Assert.Equal(records, Unplaced(source));
 
     // SPEC 15.3.4, 15.4.4: an Origin that a local's annotation declares is one of the Origins that the local's declaration infers, with a Name: an
-    // equality fixes it, its initializer bounds it, and the relations and the conditions of the declared Types beside it are checked.
+    // equality of its Type fixes it, its initializer bounds it, and the relations and the conditions of the declared Types beside it are checked.
     [Theory]
     [InlineData("func g(r: ref/i32, y: ref/i32) -> ref{r}/i32\n    let c: Cur{origin k} = Cur.init(r)\n    let z: ref{k}/i32 = c.item\n    return z", "")]
-    [InlineData("func g(r: ref/i32, y: ref/i32) -> ref{r}/i32\n    let c: Cur{origin k} = Cur.init(r)\n        origin k == r\n    let z: ref{k}/i32 = c.item\n    return z", "")]
-    [InlineData("func g(r: ref/i32, y: ref/i32) -> ref{r}/i32\n    let c: Cur{origin k} = Cur.init(r)\n        origin k == y\n    return r", "UnprovenOriginRelation_Kd 2:28")]
-    [InlineData("func g(r: ref/i32, y: ref/i32) -> ref{r}/i32\n    let c: Cur{origin k} = Cur.init(r)\n        origin k outlives y\n    let z: ref{k}/i32 = c.item\n    return z", "UnprovenOriginRelation_Kd 2:28")]
+    [InlineData("func g(r: ref/i32, y: ref/i32) -> ref{r}/i32\n    let c: (Cur{origin k}, Option<Eql{a: k, b: r}>) = (Cur.init(r), .None)\n    let z: ref{k}/i32 = c.0.item\n    return z", "")]
+    [InlineData("func g(r: ref/i32, y: ref/i32) -> ref{r}/i32\n    let c: (Cur{origin k}, Option<Eql{a: k, b: y}>) = (Cur.init(r), .None)\n    return r", "UnprovenOriginRelation_Kd 2:55")]
+    [InlineData("func g(r: ref/i32, y: ref/i32) -> ref{r}/i32\n    let c: (Cur{origin k}, Option<Over{a: k, b: y}>) = (Cur.init(r), .None)\n    let z: ref{k}/i32 = c.0.item\n    return z", "UnprovenOriginRelation_Kd 2:12")]
     [InlineData("func g(r: ref/i32, y: ref/i32) -> ref{r}/i32\n    let c: ref{origin k}/i32 = r\n    let z: ref{k}/i32 = c\n    return z", "")]
     [InlineData("func g(r: ref/i32, y: ref/i32) -> ref{r}/i32\n    let c: ref{origin k}/i32 = r\n    let z: ref{k}/i32 = y\n    return z", "UnprovenOriginRelation_Kd 3:25")]
     [InlineData("func g(r: ref/i32, y: ref/i32) -> (ref{r}/i32, ref{y}/i32)\n    let c: Pair{b: origin k, a: origin j} = Pair.init(r, y)\n    let z: ref{j}/i32 = c.right\n    let w: ref{k}/i32 = c.right\n    return (z, w)", "UnprovenOriginRelation_Kd 3:25")]
     [InlineData("func g(r: ref/i32, y: ref/i32) -> (ref{r}/i32, ref{y}/i32)\n    let c: Pair{a: origin j} = Pair.init(r, y)\n    let z: ref{j}/i32 = c.left\n    return (z, c.right)", "")]
     [InlineData("func g(r: ref/i32, y: ref/i32) -> ref{r}/i32\n    let c: (Cur{origin k}, ref{k}/i32) = (Cur.init(r), y)\n    return c.0.item", "UnprovenOriginRelation_Kd 3:12")]
     [InlineData("func g(r: ref/i32) -> i32\n    let c: Option<ref{origin j}/ref{origin k}/i32> = .None\n    let z: Option<ref{k}/i32> = .Some(r)\n    return 0", "")]
-    [InlineData("unsafe func g(p: raw/i32, r: ref/i32)\n    unsafe\n        let c: Cur{origin k} = Cur.init((*p)@ref)\n            origin k outlives static\n        need(c)", "")]
+    [InlineData("unsafe func g(p: raw/i32, r: ref/i32)\n    unsafe\n        let c: (Cur{origin k}, Option<Over{a: k, b: static}>) = (Cur.init((*p)@ref), .None)\n        need(c.0)", "")]
     [InlineData("unsafe func g(p: raw/i32, r: ref/i32)\n    unsafe\n        let c: Kept{origin k} = Kept.init(.Some((*p)@ref))\n        need(c)", "")]
     [InlineData("unsafe func g(p: raw/i32, r: ref/i32)\n    unsafe\n        let c: (Option<Cur{origin k}>, Option<Kept{k}>) = (.Some(Cur.init((*p)@ref)), .None)\n        need(c)", "")]
     [InlineData("unsafe func g(p: raw/i32, r: ref/i32)\n    unsafe\n        let c: (Option<Cur{k}>, Option<Kept{origin k}>) = (.Some(Cur.init((*p)@ref)), .None)\n        need(c)", "")]
-    [InlineData("func g(r: ref/i32, y: ref/i32) -> ref{r}/i32\n    let c: Pair{a: origin j, b: origin k} = Pair.init(r, r)\n        origin j == k\n    let z: ref{j}/i32 = c.right\n    return z", "")]
+    [InlineData("func g(r: ref/i32, y: ref/i32) -> ref{r}/i32\n    let c: (Pair{a: origin j, b: origin k}, Option<Eql{a: j, b: k}>) = (Pair.init(r, y), .None)\n    let z: ref{j}/i32 = c.0.right\n    return r", "")]
     [InlineData("func g<s/T>(x: s{origin q}/T) -> i32\n    s is owner or ref\n    let c: s{origin k}/T = x@move\n    let z: Option<ref{k}/i32> = .None\n    return 0", "")]
     [InlineData("func g(r: ref/i32) -> i32\n    let b: Pair{a: origin k, b: k} = Pair.init(r, r)\n    let z: ref{k}/i32 = b.right\n    return z@follow", "")]
     [InlineData("func g(r: ref/i32) -> i32\n    var n: i32 = 1\n    let b: Pair{a: origin k, b: k} = Pair.init(r, n@ref)\n    n = 2\n    return b.left@follow", "ComparisonLoanConflict_Kd 4:5")] // PLAN G3750, a limit: k only bounds b's Origin (SPEC 15.6), so this is VALID
     [InlineData("func g(r: ref/i32) -> ref{r}/i32\n    let s: ref{origin j}/i32\n    s = r\n    let z: ref{j}/i32 = s\n    return z", "Unsupported_Kd 2:23")] // PLAN G2976
-    [InlineData("func g(r: ref/i32, y: ref/i32) -> ref{r}/i32\n    let c: Cur{origin k}\n        origin k == r\n    c = Cur.init(r)\n    return c.item", "")]
-    [InlineData("func g(r: ref/i32, y: ref/i32) -> ref{r}/i32\n    let c: Cur{origin k}\n        origin k == r\n    c = Cur.init(y)\n    return c.item", "UnprovenOriginRelation_Kd 4:9")]
-    [InlineData("func g(r: ref{static}/i32) -> i32\n    var c: Cur{origin k}\n        origin k == static\n    c = Cur.init(r)\n    return 0", "")]
-    [InlineData("func g(r: ref/i32) -> i32\n    var c: Cur{origin k}\n        origin k == static\n    c = Cur.init(r)\n    return 0", "UnprovenOriginRelation_Kd 4:9")]
+    [InlineData("func g(r: ref/i32, y: ref/i32) -> ref{r}/i32\n    let c: (Cur{origin k}, Option<Eql{a: k, b: r}>)\n    c = (Cur.init(r), .None)\n    return c.0.item", "")]
+    [InlineData("func g(r: ref/i32, y: ref/i32) -> ref{r}/i32\n    let c: (Cur{origin k}, Option<Eql{a: k, b: r}>)\n    c = (Cur.init(y), .None)\n    return c.0.item", "UnprovenOriginRelation_Kd 3:9")]
+    [InlineData("func g(r: ref{static}/i32) -> i32\n    var c: (Cur{origin k}, Option<Eql{a: k, b: static}>)\n    c = (Cur.init(r), .None)\n    return 0", "")]
+    [InlineData("func g(r: ref/i32) -> i32\n    var c: (Cur{origin k}, Option<Eql{a: k, b: static}>)\n    c = (Cur.init(r), .None)\n    return 0", "UnprovenOriginRelation_Kd 3:9")]
     [InlineData("func g(r: ref/i32) -> i32\n    var c: Option<Cur{origin k}> = .None\n    c = .Some(Cur.init(r))\n    let z: Option<ref{k}/i32> = .Some(r)\n    return 0", "")]
-    [InlineData("func g(r: ref/i32, y: ref/i32) -> ref{r}/i32\n    let c: [_ of Cur{origin k}] = [Cur.init(r)]\n        origin k == r\n    let z: ref{k}/i32 = c[0].item\n    return z", "")]
-    [InlineData("func g(r: ref/i32, y: ref/i32) -> ref{r}/i32\n    let c: [_ of Cur{origin k}] = [Cur.init(r)]\n        origin k == y\n    let z: ref{k}/i32 = c[0].item\n    return z", "UnprovenOriginRelation_Kd 2:36 | UnprovenOriginRelation_Kd 5:12")]
+    [InlineData("func g(r: ref/i32, y: ref/i32) -> ref{r}/i32\n    let c: [_ of (Cur{origin k}, Option<Eql{a: k, b: r}>)] = [(Cur.init(r), .None)]\n    let z: ref{k}/i32 = c[0].0.item\n    return z", "")]
+    [InlineData("func g(r: ref/i32, y: ref/i32) -> ref{r}/i32\n    let c: [_ of (Cur{origin k}, Option<Eql{a: k, b: y}>)] = [(Cur.init(r), .None)]\n    let z: ref{k}/i32 = c[0].0.item\n    return z", "UnprovenOriginRelation_Kd 2:63 | UnprovenOriginRelation_Kd 4:12")]
     [InlineData("func g(r: ref/i32, y: ref/i32) -> i32\n    let c: [_ of Cur{origin k}] = [Cur.init(r), Cur.init(pick(r))]\n        origin k == y\n    func h1(v: ref{k}/i32) -> i32 => 0\n    func pick(v: ref/i32) -> ref{v}/i32 => v\n    func pick(v: ref{k}/i32, n: i32) -> ref{k}/i32 => v\n    return 0", "UnprovenOriginRelation_Kd 2:36 | UnprovenOriginRelation_Kd 2:49")]
     [InlineData("func g(r: ref/i32) -> i32\n    let c: [_ of [_ of (Cur{origin k}, Option<Kept{k}>)]] = [[(Cur.init(Fixed.nine@ref), .None)]]\n    need(c)\n    return 0\ngroup Fixed\n    public let nine: i32 = 9", "")]
-    [InlineData("func g(r: ref/i32, x: ref/i32) -> i32\n    let c: (Cur{origin k}, Option<Kept{x}>) = (Cur.init(r), .None)\n        origin k outlives x\n    return 0", "UnprovenOriginRelation_Kd 2:12 | UnprovenOriginRelation_Kd 2:47")]
-    [InlineData("func g(r: ref{static}/i32, x: ref/i32) -> i32\n    origin x outlives static\n    let c: (Cur{origin k}, Option<Kept{x}>) = (Cur.init(r), .None)\n        origin k outlives x\n    let z: ref{static}/i32 = c.0.item\n    return 0", "")]
+    [InlineData("func g(r: ref/i32, x: ref/i32) -> i32\n    let c: (Cur{origin k}, Option<Kept{x}>, Option<Over{a: k, b: x}>) = (Cur.init(r), .None, .None)\n    return 0", "UnprovenOriginRelation_Kd 2:12 | UnprovenOriginRelation_Kd 2:73")]
+    [InlineData("func g(r: ref{static}/i32, x: ref/i32) -> i32\n    origin x outlives static\n    let c: (Cur{origin k}, Option<Kept{x}>, Option<Over{a: k, b: x}>) = (Cur.init(r), .None, .None)\n    let z: ref{static}/i32 = c.0.item\n    return 0", "")]
     public void ALocalDeclaresItsOrigin(string source, string records) => Assert.Equal(records, Placed(source, Copied));
 
     // SPEC 15.3.4: declared inside a Function Type of the annotation it is one Origin, fixed for every call, and a declared Type in the nested result
@@ -345,12 +345,12 @@ public partial class OriginRedesignTest
     [Theory]
     [InlineData("func g(r: ref/i32) -> i32\n    var y: i32 = 1\n    let f: (Cur{origin k}, ref{k}/i32) -> ref{k}/i32 = func [] (c, v) => v\n    let c = Cur.init(r)\n    let z = f(c, y@ref)\n    let w = y\n    return z@follow", "")]
     [InlineData("func g(r: ref/i32) -> i32\n    var y: i32 = 1\n    let f: (Cur{origin k}, ref{k}/i32) -> ref{k}/i32 = func [] (c, v) => v\n    let c = Cur.init(r)\n    let z = f(c, y@ref)\n    y = 2\n    return z@follow", "ComparisonLoanConflict_Kd 6:5")]
-    [InlineData("func g(r: ref/i32) -> i32\n    var y: i32 = 1\n    let f: (Cur{origin k}, ref{k}/i32) -> ref{k}/i32 = func [] (c, v) => v\n        origin k == r\n    let c = Cur.init(r)\n    let z = f(c, y@ref)\n    let w = y\n    return z@follow", "UnsatisfiedOriginRelation_Kd 6:18")]
-    [InlineData("func g(r: ref/i32) -> ref{r}/i32\n    let f: (Cur{origin k}, ref{k}/i32) -> ref{k}/i32 = func [] (c, v) => v\n        origin k == r\n    return f(Cur.init(r), r)", "")]
+    [InlineData("func g(r: ref/i32) -> i32\n    var y: i32 = 1\n    let f: ((Cur{origin k}, ref{k}/i32) -> ref{k}/i32, Option<Eql{a: k, b: r}>) = (func [] (c, v) => v, .None)\n    let c = Cur.init(r)\n    let z = f.0(c, y@ref)\n    let w = y\n    return z@follow", "UnsatisfiedOriginRelation_Kd 5:20")]
+    [InlineData("func g(r: ref/i32) -> ref{r}/i32\n    let f: ((Cur{origin k}, ref{k}/i32) -> ref{k}/i32, Option<Eql{a: k, b: r}>) = (func [] (c, v) => v, .None)\n    return f.0(Cur.init(r), r)", "")]
     [InlineData("func g(x: ref/i32, ps: ref/i32, h: (Cur{ps}) -> i32, t: ref/i32) -> i32\n    origin t outlives ps\n    origin x outlives t\n    let f: (Cur{origin v}) -> i32 = h@move\n    let r: ref{v}/i32 = x\n    let u: ref{t}/i32 = r\n    return 0", "")] // 15.4.4: a region of the body, read as a `var` local's
     [InlineData("func g(x: ref/i32, ps: ref/i32, h: (Cur{ps}) -> i32, t: ref/i32) -> i32\n    origin t outlives ps\n    origin x outlives t\n    var f: (Cur{origin v}) -> i32 = h@move\n    let r: ref{v}/i32 = x\n    let u: ref{t}/i32 = r\n    return 0", "")]
-    [InlineData("func g(r: ref{static}/i32) -> i32\n    let f: (Cur{origin k}) -> i32 = func [] (c) => 0\n        origin k == static\n    return f(Cur.init(r))", "")]
-    [InlineData("func g(r: ref/i32) -> i32\n    let f: (Cur{origin k}) -> i32 = func [] (c) => 0\n        origin k == static\n    return f(Cur.init(r))", "UnprovenOriginRelation_Kd 4:14")]
+    [InlineData("func g(r: ref{static}/i32) -> i32\n    let f: ((Cur{origin k}) -> i32, Option<Eql{a: k, b: static}>) = (func [] (c) => 0, .None)\n    return f.0(Cur.init(r))", "")]
+    [InlineData("func g(r: ref/i32) -> i32\n    let f: ((Cur{origin k}) -> i32, Option<Eql{a: k, b: static}>) = (func [] (c) => 0, .None)\n    return f.0(Cur.init(r))", "UnprovenOriginRelation_Kd 3:16")]
     [InlineData("func g(r: ref/i32, y: ref/i32) -> i32\n    let f: (Cur{origin k}, ref{k}/i32) -> i32 = size\n    return f(Cur.init(r), y) + f(Cur.init(y), r)", "")]
     [InlineData("func g(r: ref/i32) -> i32\n    let f: (Pair{a: origin j}) -> i32 = func [] (c: Pair) -> i32 => 0\n    let i = f(Pair.init(r, r))\n    let z: Option<ref{j}/i32> = .None\n    return i", "")]
     [InlineData("func g(r: ref/i32) -> ref{r}/i32\n    let n: i32 = 3\n    let f: (ref{origin k}/i32) -> ref{k}/i32 = func [] (v) => v\n    let z = f(n@ref)\n    return z", "UnsatisfiedOriginRelation_Kd 5:12")]
@@ -371,8 +371,8 @@ public partial class OriginRedesignTest
     [InlineData("func g(s: uniq/Option<i32>) -> i32\n    let f: (i32) -> Option<Cur{origin k}> = func [s] (c)\n        s@follow = .None\n        return .None\n    return 0", "TypeMismatch_Kd 2:45")]
     [InlineData("func g() -> i32\n    let v = func [] (c: Cur) => true\n    let f: (Cur{origin k}) -> i32 = v@move\n    return 0", "TypeMismatch_Kd 3:37")]
     [InlineData("func g() -> i32\n    let v = func [] (n: i32) => true\n    var f: (i32) -> Cur{origin k} = v@move\n    return 0", "TypeMismatch_Kd 3:37")]
-    [InlineData("func g(r: ref/i32) -> i32\n    let v = func [] (p: Pair) => true\n    let f: (Pair{a: origin j, b: origin k}) -> i32 = (v@move)\n        origin r outlives j\n        origin k outlives j\n    return 0", "TypeMismatch_Kd 3:54")]
-    [InlineData("func g(r: ref/i32) -> i32\n    let v = func [] (c: Cur) => true\n    let f: (Cur{origin k}) -> i32 = v@move\n        origin k == r\n    return 0", "TypeMismatch_Kd 3:37")]
+    [InlineData("func g(r: ref/i32) -> i32\n    let v = func [] (p: Pair) => true\n    let f: (Pair{a: origin j, b: origin k}) -> i32 = (v@move)\n    let b0: Option<ref{j}/ref{r}/i32> = .None\n    let b1: Option<ref{j}/ref{k}/i32> = .None\n    return 0\n", "TypeMismatch_Kd 3:54")]
+    [InlineData("func g(r: ref/i32) -> i32\n    let v = func [] (c: Cur) => true\n    let f: ((Cur{origin k}) -> i32, Option<Eql{a: k, b: r}>) = (v@move, .None)\n    return 0", "TypeMismatch_Kd 3:64")]
     [InlineData("func g(r: ref/i32) -> i32\n    let f: (Cur{origin k}) -> i32 = func [r] (c) => r@follow\n    return 0", "UnprovenConstraint_Kd 2:37")]
     [InlineData("func g(r: ref/i32) -> i32\n    var f: (i32) -> Option<Cur{origin k}> = func [r] (n)\n        let m = r@follow\n        return .None\n    return 0", "UnprovenConstraint_Kd 2:45")]
     [InlineData("func g() -> i32\n    let h = func [] () -> i32\n        let v = func [] (c: Cur) => true\n        let f: (Cur{origin k}) -> i32 = v@move\n        return 0\n    return h()", "TypeMismatch_Kd 4:41")]
@@ -396,10 +396,10 @@ public partial class OriginRedesignTest
     [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    let f: (Cur{origin k}) -> i32 = func [] (c: Cur{static}) => 0\n    let i = f(Cur.init(q))\n    return 0", "UnprovenOriginRelation_Kd 2:37")]
     [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    let f: (Cur{origin k}) -> i32 = pass(putS)\n    let i = f(Cur.init(s))\n    return 0", "")]
     [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    let f: (Cur{origin k}) -> i32 = pass(putS)\n    let i = f(Cur.init(q))\n    return 0", "UnprovenOriginRelation_Kd 2:37")]
-    [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    let f: Option<(Cur{origin k}) -> i32> = .Some(putS)\n        origin k outlives static\n    return 0", "")]
-    [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    let f: Option<(Cur{origin k}) -> i32> = .Some(putS)\n        origin q outlives k\n    return 0", "UnprovenOriginRelation_Kd 2:51")]
+    [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    let f: Option<(Cur{origin k}) -> i32> = .Some(putS)\n    let b0: Option<ref{static}/ref{k}/i32> = .None\n    return 0\n", "")]
+    [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    let f: Option<(Cur{origin k}) -> i32> = .Some(putS)\n    let b0: Option<ref{k}/ref{q}/i32> = .None\n    return 0\n", "UnprovenOriginRelation_Kd 2:51")]
     [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    func h(c: Inv{q and t}) -> i32 => 0\n    let f: (Inv{origin k}) -> i32 = h\n    return 0", "")]
-    [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    func h(c: Inv{q and t}) -> i32 => 0\n    let f: (Inv{origin k}) -> i32 = h\n        origin k == q\n    return 0", "UnprovenOriginContract_Kd 3:37")]
+    [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    func h(c: Inv{q and t}) -> i32 => 0\n    let f: ((Inv{origin k}) -> i32, Option<Eql{a: k, b: q}>) = (h, .None)\n    return 0", "UnprovenOriginContract_Kd 3:65")]
     [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    let f: (Cur{origin k}) -> i32 = func [] (c) => putS(c@move)\n    return 0", "UnprovenOriginRelation_Kd 2:57")]
     [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    func h(c: Con{q}) -> i32 => 0\n    let f: (Con{origin k}) -> i32 = func [] (c) => h(c@move)\n    return 0", "UnprovenOriginRelation_Kd 3:54")]
     [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    var f: (Cur{origin k}) -> i32 = putS\n    let i = f(Cur.init(s))\n    return 0", "")]
@@ -414,21 +414,21 @@ public partial class OriginRedesignTest
     [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    var f: (Cur{origin k}) -> i32 = func [] (c: Cur{static}) => 0\n    let i = f(Cur.init(q))\n    return 0", "UnprovenOriginRelation_Kd 2:37")]
     [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    var f: (Cur{origin k}) -> i32 = pass(putS)\n    let i = f(Cur.init(s))\n    return 0", "")]
     [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    var f: (Cur{origin k}) -> i32 = pass(putS)\n    let i = f(Cur.init(q))\n    return 0", "UnprovenOriginRelation_Kd 2:37")]
-    [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    var f: Option<(Cur{origin k}) -> i32> = .Some(putS)\n        origin k outlives static\n    return 0", "")]
-    [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    var f: Option<(Cur{origin k}) -> i32> = .Some(putS)\n        origin q outlives k\n    return 0", "UnprovenOriginRelation_Kd 2:51")]
+    [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    var f: Option<(Cur{origin k}) -> i32> = .Some(putS)\n    let b0: Option<ref{static}/ref{k}/i32> = .None\n    return 0\n", "")]
+    [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    var f: Option<(Cur{origin k}) -> i32> = .Some(putS)\n    let b0: Option<ref{k}/ref{q}/i32> = .None\n    return 0\n", "UnprovenOriginRelation_Kd 2:51")]
     [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    func h(c: Inv{q and t}) -> i32 => 0\n    var f: (Inv{origin k}) -> i32 = h\n    return 0", "")]
-    [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    func h(c: Inv{q and t}) -> i32 => 0\n    var f: (Inv{origin k}) -> i32 = h\n        origin k == q\n    return 0", "UnprovenOriginContract_Kd 3:37")]
+    [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    func h(c: Inv{q and t}) -> i32 => 0\n    var f: ((Inv{origin k}) -> i32, Option<Eql{a: k, b: q}>) = (h, .None)\n    return 0", "UnprovenOriginContract_Kd 3:65")]
     [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    var f: (Cur{origin k}) -> i32 = func [] (c) => putS(c@move)\n    return 0", "UnprovenOriginRelation_Kd 2:57")]
     [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    func h(c: Con{q}) -> i32 => 0\n    var f: (Con{origin k}) -> i32 = func [] (c) => h(c@move)\n    return 0", "UnprovenOriginRelation_Kd 3:54")]
-    [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    let f: (Cur{origin k}) -> i32 = putS\n        origin k == static\n    return 0", "")]
-    [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    let f: (Cur{origin k}) -> i32 = putS\n        origin k == q\n    return 0", "UnprovenOriginContract_Kd 2:37")]
+    [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    let f: ((Cur{origin k}) -> i32, Option<Eql{a: k, b: static}>) = (putS, .None)\n    return 0", "")]
+    [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    let f: ((Cur{origin k}) -> i32, Option<Eql{a: k, b: q}>) = (putS, .None)\n    return 0", "UnprovenOriginContract_Kd 2:65")]
     [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    let f: (Cur{origin k}, ref{k}/i32) -> ref{k}/i32 = func [] (c, v) => v\n    let r: ref{q}/i32 = f(Cur.init(q), q)\n    return 0", "")]
     [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    let f: (Cur{origin k}, ref{k}/i32) -> ref{k}/i32 = func [] (c, v) => v\n    let r: ref{q}/i32 = f(Cur.init(q), t)\n    return 0", "UnprovenOriginRelation_Kd 3:25")]
     [InlineData("func f(x: ref/i32, t: ref/i32) -> i32\n    let g: Option<(S{origin k}.Item) -> i32> = .None\n    var v: Option<ref{k}/i32> = .None\n    let e = func [v] () -> Option<ref{k}/i32> => v\n    return 0", "")]
     [InlineData("func f(x: ref/i32, t: ref/i32) -> i32\n    var g: Option<(S{origin k}.Item) -> i32> = .None\n    var v: Option<ref{k}/i32> = .None\n    let e = func [v] () -> Option<ref{k}/i32> => v\n    return 0", "")]
     [InlineData("func f(x: ref/i32, t: ref/i32) -> i32\n    origin x outlives t\n    var g: Option<(S{origin k}.Item) -> i32> = .None\n    let r: ref{k}/i32 = x\n    let e = func [r] () -> ref{t}/i32 => r\n    return 0", "")]
     [InlineData("func f(x: ref/i32, t: ref/i32) -> i32\n    var g: Option<(S{origin k}.Item) -> i32> = .None\n    let r: ref{k}/i32 = x\n    let e = func [r] () -> ref{t}/i32 => r\n    return 0", "UnprovenOriginRelation_Kd 4:42")]
-    [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f() -> i32\n    let g: Option<(S{origin k}.Item) -> i32> = .None\n        origin k outlives static\n    var v: Option<ref{k}/i32> = .None\n    need(v)\n    return 0", "")]
+    [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f() -> i32\n    let g: Option<(S{origin k}.Item) -> i32> = .None\n    let b0: Option<ref{static}/ref{k}/i32> = .None\n    var v: Option<ref{k}/i32> = .None\n    need(v)\n    return 0\n", "")]
     // One Function Type inside another: the Name is declared in an input inside a result, where the innermost Function Type decides, in an input inside an
     // input, and in an input beside one whose result names it. In a result inside an input (the last five) it is the
     // local's own: a `let` fixes it, which no later line moves, and a `var` takes a later bound. The spelling before the braces refused the valid ones of the five.
@@ -444,22 +444,22 @@ public partial class OriginRedesignTest
     [InlineData("func g(q: ref/i32, t: ref/i32, h: (() -> Cur{q}) -> i32, x: ref/i32) -> i32\n    origin x outlives q\n    var f: (() -> Cur{origin k}) -> i32 = h@move\n    let r: ref{k}/i32 = x\n    let z: ref{t}/i32 = r\n    return 0", "UnprovenOriginRelation_Kd 5:25")]
     public void AnOriginDeclaredInAFunctionTypesInputIsItsPlaces(string source, string records) => Assert.Equal(records, Placed(source, Lowered));
 
-    // SPEC 15.2.3, 15.3.6: a local's Origin that a clause of it, or a condition its Type publishes, puts above `static` is `static`, wherever the Name stands and
+    // SPEC 15.2.3, 15.3.6: a local's Origin that a condition its Type publishes puts above `static` is `static`, wherever the Name stands and
     // whatever position the formed Type keeps of it. A nested signature's input publishes nothing to the local (15.3.4), and an Origin omitted in a nested
     // result is completed by its defaults (15.4.3), whatever Name stands beside it: no published condition, `outlives static` or an equality, fixes it.
     [Theory]
-    [InlineData("func f(q: ref/i32) -> i32\n    let g: Option<((R{origin k}.Item) -> i32) -> i32> = .None\n        origin k outlives static\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "")]
-    [InlineData("func f(q: ref/i32) -> i32\n    let g: Option<(S{origin k}.Item) -> ref{k}/i32> = .None\n        origin k outlives static\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "")]
-    [InlineData("func f(q: ref/i32) -> i32\n    let g: Option<(H<(S{origin k}) -> i32>.Item) -> i32> = .None\n        origin k outlives static\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "")]
-    [InlineData("func f(q: ref/i32) -> i32\n    let g: Option<((S{origin k}) -> i32) -> i32> = .None\n        origin k outlives static\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "")]
+    [InlineData("func f(q: ref/i32) -> i32\n    let g: (Option<((R{origin k}.Item) -> i32) -> i32>, Option<Over{a: k, b: static}>) = (.None, .None)\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "")]
+    [InlineData("func f(q: ref/i32) -> i32\n    let g: (Option<(S{origin k}.Item) -> ref{k}/i32>, Option<Over{a: k, b: static}>) = (.None, .None)\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "")]
+    [InlineData("func f(q: ref/i32) -> i32\n    let g: (Option<(H<(S{origin k}) -> i32>.Item) -> i32>, Option<Over{a: k, b: static}>) = (.None, .None)\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "")]
+    [InlineData("func f(q: ref/i32) -> i32\n    let g: (Option<((S{origin k}) -> i32) -> i32>, Option<Over{a: k, b: static}>) = (.None, .None)\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "")]
     [InlineData("func f(q: ref/i32) -> i32\n    let g: Option<((R{origin k}.Item) -> i32) -> i32> = .None\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "UnprovenConstraint_Kd 4:13")]
     [InlineData("func f(q: ref/i32) -> i32\n    let g: Option<(S{origin k}.Item) -> ref{k}/i32> = .None\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "UnprovenConstraint_Kd 4:13")]
     [InlineData("func f(q: ref/i32) -> i32\n    let g: Option<(H<(S{origin k}) -> i32>.Item) -> i32> = .None\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "UnprovenConstraint_Kd 4:13")]
     [InlineData("func f(q: ref/i32) -> i32\n    let g: Option<((S{origin k}) -> i32) -> i32> = .None\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "UnprovenConstraint_Kd 4:13")]
-    [InlineData("func f(q: ref/i32) -> i32\n    let g: Option<((R{origin k}.Item) -> i32) -> i32> = .None\n        origin k outlives q\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "UnprovenConstraint_Kd 5:13")]
-    [InlineData("func f(q: ref/i32) -> i32\n    let g: Option<(S{origin k}.Item) -> ref{k}/i32> = .None\n        origin k outlives q\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "UnprovenConstraint_Kd 5:13")]
-    [InlineData("func f(q: ref/i32) -> i32\n    let g: Option<(H<(S{origin k}) -> i32>.Item) -> i32> = .None\n        origin k outlives q\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "UnprovenConstraint_Kd 5:13")]
-    [InlineData("func f(q: ref/i32) -> i32\n    let g: Option<((S{origin k}) -> i32) -> i32> = .None\n        origin k outlives q\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "UnprovenConstraint_Kd 5:13")]
+    [InlineData("func f(q: ref/i32) -> i32\n    let g: (Option<((R{origin k}.Item) -> i32) -> i32>, Option<Over{a: k, b: q}>) = (.None, .None)\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "UnprovenConstraint_Kd 4:13")]
+    [InlineData("func f(q: ref/i32) -> i32\n    let g: (Option<(S{origin k}.Item) -> ref{k}/i32>, Option<Over{a: k, b: q}>) = (.None, .None)\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "UnprovenConstraint_Kd 4:13")]
+    [InlineData("func f(q: ref/i32) -> i32\n    let g: (Option<(H<(S{origin k}) -> i32>.Item) -> i32>, Option<Over{a: k, b: q}>) = (.None, .None)\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "UnprovenConstraint_Kd 4:13")]
+    [InlineData("func f(q: ref/i32) -> i32\n    let g: (Option<((S{origin k}) -> i32) -> i32>, Option<Over{a: k, b: q}>) = (.None, .None)\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "UnprovenConstraint_Kd 4:13")]
     [InlineData("func f(q: ref/i32) -> i32\n    let g: Option<() -> Q{origin k}> = .None\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "")]
     [InlineData("func f(q: ref/i32) -> i32\n    let g: Option<(Q{origin k}) -> i32> = .None\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "UnprovenConstraint_Kd 4:13")]
     [InlineData("func f(q: ref/i32) -> i32\n    let g: Option<(ref/i32, Cur{origin k}) -> Q> = .None\n    return 0", "UnprovenOriginRelation_Kd 2:47")]
@@ -518,24 +518,24 @@ public partial class OriginRedesignTest
     [InlineData("func g(r: ref/i32) -> i32\n    let b: Pair{a: origin k, b: origin k} = Pair.init(r, r)\n    let z: ref{k}/i32 = b.right\n    return 0", "DuplicateBinding_Kd 2:40")]
     public void ALocalsOriginHidesNothing(string source, string records) => Assert.Equal(records, Placed(source, Copied));
 
-    // SPEC 23.1.2: its uses and its clauses rest on an annotation or an initializer that failed; another failure in a clause keeps its record, and so do a
-    // chain through its Origin and a Loan, which fail whatever it is.
+    // SPEC 23.1.2: its uses, a relation of its Type or of a later local's among them, rest on an annotation or an initializer that failed; another failure in
+    // such a relation keeps its record, and so do a chain through its Origin and a Loan, which fail whatever it is.
     [Theory]
     [InlineData("func g(r: ref/i32) -> i32\n    let c: Cur{origin k} = nosuch\n    let z: ref{k}/i32 = r\n    return 0", "UnresolvedBinding_Kd 2:28")]
     [InlineData("func g(r: ref/i32) -> i32\n    let c: Nosuch<Cur{origin k}> = .None\n    let z: ref{k}/i32 = r\n    return 0", "UnresolvedBinding_Kd 2:12")]
-    [InlineData("func g(r: ref/i32) -> i32\n    let c: Nosuch{origin k} = .None\n        origin k == r\n    let z: ref{k}/i32 = r\n    return 0", "UnresolvedBinding_Kd 2:12")]
+    [InlineData("func g(r: ref/i32) -> i32\n    let c: Nosuch{origin k} = .None\n    let b0: Option<Eql{a: k, b: r}> = .None\n    let z: ref{k}/i32 = r\n    return 0", "UnresolvedBinding_Kd 2:12")]
     [InlineData("func g(r: ref/i32) -> i32\n    let c: Option<Cur{origin k}, i32> = .None\n    let z: ref{k}/i32 = r\n    return 0", "InvalidTypeFormation_Kd 2:12")]
     [InlineData("func g(r: ref/i32) -> i32\n    let c: (Nosuch, Cur{origin k}) = (1, Cur.init(r))\n    let z: ref{k}/i32 = r\n    return 0", "UnresolvedBinding_Kd 2:13")]
-    [InlineData("func g(r: ref/i32) -> i32\n    let c: Nosuch{origin k} = .None\n        origin k outlives r\n    let z: ref{k}/i32 = r\n    return 0", "UnresolvedBinding_Kd 2:12")]
-    [InlineData("func g(r: ref/i32) -> i32\n    let c: Nosuch{origin k} = .None\n        origin k == zz\n    return 0", "UnresolvedBinding_Kd 2:12 | MissingOriginBinding_Kd 3:21")]
+    [InlineData("func g(r: ref/i32) -> i32\n    let c: Nosuch{origin k} = .None\n    let b0: Option<Over{a: k, b: r}> = .None\n    let z: ref{k}/i32 = r\n    return 0", "UnresolvedBinding_Kd 2:12")]
+    [InlineData("func g(r: ref/i32) -> i32\n    let c: (Nosuch{origin k}, Option<Eql{a: k, b: zz}>)\n    return 0", "UnresolvedBinding_Kd 2:13 | MissingOriginBinding_Kd 2:51")]
     [InlineData("func g(r: ref/i32) -> i32\n    let a: [_ of Cur{origin k}] = [nosuch]\n    func h(v: ref{k}/i32) -> i32 => v@follow\n    return h(r)", "UnresolvedBinding_Kd 2:36")]
     [InlineData("func g(r: ref/i32) -> i32\n    let a: [_ of Cur{origin k}] = 5\n    func h(v: ref{k}/i32) -> i32 => v@follow\n    return h(r)", "TypeMismatch_Kd 2:35")]
     [InlineData("struct OwnBox<T>\n    T is Owned\n    public let v: Option<T>\n    public init(v: Option<T>) => self.v = v@move\nfunc g(r: ref/i32, y: ref/i32) -> i32\n    let c: OwnBox<Cur{origin k}> = OwnBox.init(.Some(Cur.init(r)))\n    let z: ref{k}/i32 = y\n    return 0", "UnprovenConstraint_Kd 6:12 | UnprovenConstraint_Kd 6:36 | UnprovenOriginRelation_Kd 7:25")]
     [InlineData("func g(r: ref/i32) -> i32\n    let c: (Nosuch, Cur{origin k}) = (0, Cur.init(r))\n        origin k == r\n    let z: ref{k}/i32 = r\n    func h(v: ref{k}/i32) -> i32 => 0\n    return h(r)", "UnresolvedBinding_Kd 2:13")]
     [InlineData("func g(r: ref/i32) -> i32\n    let c: (Nosuch, Cur{origin k}) = (0, Cur.init(r))\n    func h(v: ref{k}/i32) -> ref{static}/i32 => v\n    return h(r)@follow", "UnresolvedBinding_Kd 2:13")]
-    [InlineData("func g(r: ref/i32) -> i32\n    let c: (Nosuch, Cur{origin k}) = (0, Cur.init(r))\n        origin k == static\n    var n: i32 = 1\n    let z: ref{k}/i32 = n@ref\n    n = 5\n    return z@follow", "UnresolvedBinding_Kd 2:13 | UnsatisfiedOriginRelation_Kd 3:9 | ComparisonLoanConflict_Kd 6:5")]
+    [InlineData("func g(r: ref/i32) -> i32\n    let c: (Nosuch, Cur{origin k}) = (0, Cur.init(r))\n    let b0: Option<Eql{a: k, b: static}> = .None\n    var n: i32 = 1\n    let z: ref{k}/i32 = n@ref\n    n = 5\n    return z@follow", "UnresolvedBinding_Kd 2:13 | UnsatisfiedOriginRelation_Kd 3:13 | ComparisonLoanConflict_Kd 6:5")]
     [InlineData("func g(r: ref/i32) -> i32\n    let c: (Nosuch, Cur{origin k}) = (0, Cur.init(r))\n    let z: Option<ref{k}/i32> = .Some(r)\n    need(z)\n    return 0", "UnresolvedBinding_Kd 2:13")]
-    [InlineData("func g(r: ref/i32) -> i32\n    let c: (Nosuch, Cur{origin k}) = (0, Cur.init(r))\n        origin k == static\n    let z: Option<Cur{k}> = .None\n        origin k == r\n    return 0", "UnresolvedBinding_Kd 2:13")]
+    [InlineData("func g(r: ref/i32) -> i32\n    let c: (Nosuch, Cur{origin k}, Option<Eql{a: k, b: static}>)\n    let z: Option<(Cur{k}, Eql{a: k, b: r})> = .None\n    return 0", "UnresolvedBinding_Kd 2:13")]
     [InlineData("func g(r: ref/i32) -> ref{static}/i32\n    let c: (Nosuch, Cur{origin k}) = (0, Cur.init(r))\n    let z: ref{k}/i32 = r\n    return z", "UnresolvedBinding_Kd 2:13 | UnprovenOriginRelation_Kd 4:12")]
     [InlineData("func g(r: ref/i32) -> ref{r}/i32\n    let c: (Nosuch, Cur{origin k})\n    let z: ref{k}/i32 = r\n    return z", "UnresolvedBinding_Kd 2:13")]
     [InlineData("func g(r: ref/i32) -> i32\n    let c: Option<Cur{origin k}, i32> = .None\n    var n: i32 = 1\n    let z: ref{k}/i32 = n@ref\n    n = 5\n    return z@follow", "InvalidTypeFormation_Kd 2:12 | ComparisonLoanConflict_Kd 5:5")]
@@ -992,7 +992,7 @@ public partial class OriginRedesignTest
     [InlineData("let f: Two<bool>{a: o}", "MissingOriginBinding_Kd Two<bool>{a: o}")]
     [InlineData("func g<Z>(z: ref/Z) -> i32\n        Z is Holds<In<bool>{nosuch}>\n        return 0", "MissingOriginBinding_Kd nosuch")]
     [InlineData("func g(x: ref/i32, w: In<bool>{x}, v: Two<bool>{b: x}) -> i32 => 0", "")]
-    [InlineData("func g<Z>(z: ref/Z) -> i32\n        Z is Holds<In<bool>{origin k}>\n        return 0", "")]
+    [InlineData("func g<Z>(z: ref/Z, x: ref/i32) -> i32\n        Z is Holds<In<bool>{x}>\n        return 0", "")]
     [InlineData("func g(x: ref/i32, w: Mid<bool>.Leaf<i32>) -> i32 => 0", "")]
     [InlineData("func g(x: ref/i32) -> Mid<bool>.Leaf<i32> => $abort(\"no\")", "")]
     [InlineData("func g(w: Mid<bool>.Leaf<i32>) -> i32\n        let z: Mid<bool>.Leaf<i32> = w@move\n        return 0", "")]
