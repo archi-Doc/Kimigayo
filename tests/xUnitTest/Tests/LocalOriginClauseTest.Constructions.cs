@@ -12,9 +12,9 @@ public partial class LocalOriginClauseTest
 {
     // The Types that hold no value and only relate their Origins (SPEC 15.3.3, 15.6.1), for the rows of every class: `Option<Over{a: x, b: y}>` states
     // `x outlives y`, `Option<Eql{a: x, b: y}>` that both are equal, by two relations. In a local's own Tuple Over is an own relation: it joins the candidate
-    // that the slot's other bounds give, and gives none itself; Eql fixes the slot that it names (15.3.6). A later local bounds a `var` region alone and
-    // fixes nothing (15.4.4). Without a Field their Origins are Phantom, so invariant (15.3.5): a slot's region that one of them names in the slot's own
-    // Tuple is at an invariant position too.
+    // that the slot's other bounds give, and gives none itself, but over `static` the slot is `static`; Eql fixes the slot that it names (15.3.6). A later
+    // local bounds a `var` region alone and fixes nothing (15.4.4). Without a Field their Origins are Phantom, so invariant (15.3.5): a slot's region that
+    // one of them names in the slot's own Tuple is at an invariant position too.
     internal const string OverType = "struct Over {origin a, origin b}\n    origin a outlives b\n";
 
     internal const string EqlType = "struct Eql {origin a, origin b}\n    origin a outlives b\n    origin b outlives a\n";

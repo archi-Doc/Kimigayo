@@ -173,11 +173,12 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             "struct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc f(z: ref{origin c}/i32) -> i32\n    let h: Option<D{origin y}> = .None\n    let b = (Option<D>.Some(D.init(z))" +
             string.Concat(Enumerable.Repeat(", Option<ref{y}/i32>.None", n - 1)) + ")\n    return 0\npublic func main() => ()\n");
 
-    // SPEC 15.3.6 (PLAN G2813): n slots of a `let`'s annotation, each outliving the next by its initializer (ChainSlots), bounded at the far end alone (from
-    // above by q, or from below): whether a region has a candidate is one kept answer per region (HasUpperCandidate), so no region walks the chain again to
-    // ask whether a bound takes part (CandidateSteps at most 4n; without the kept answers and their walk 12,480 and 8,382 at n = 128). Both rows
-    // ask the upper side; the lower one is `lowers`' (RegionsOverOwnRelationsAreAskedOncePerRegion). Each size is valid. AssertLinearChain asserts it at
-    // n = 16 to 128.
+    // SPEC 15.3.6 (PLAN G2813): n slots of a `let`'s annotation, each outliving the next by its initializer (ChainSlots), bounded at the far end alone.
+    // `above`: q bounds y0 from above, and every slot is q. Below: a value bounds the last slot from below, which gives no slot a candidate, for each reads
+    // its upper side up to y0, and y0 reads y1 back; so every question runs to the chain's end and finds nothing. Whether a region has a candidate is one
+    // kept answer per region (HasUpperCandidate), so no region walks the chain again to ask whether a bound takes part (CandidateSteps at most 4n; without
+    // the kept answers and their walk 12,480 and 8,382 at n = 128). Both rows ask the upper side; the lower one is `lowers`'
+    // (RegionsOverOwnRelationsAreAskedOncePerRegion). Each size is valid. AssertLinearChain asserts it at n = 16 to 128.
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
