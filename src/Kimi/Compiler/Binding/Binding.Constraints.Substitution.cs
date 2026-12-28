@@ -7,6 +7,21 @@ namespace Kimi.Compiler;
 // SPEC 8.3, 10.5.5, 10.8: a declaration's Constraint clauses under a substitution of its slots, and their judgment.
 public sealed partial class Binding
 {
+    // A Constraint as RewriteOrigins gives its Types.
+    internal BoundConstraint RewriteConstraint(BoundConstraint constraint, OriginDeclaration declaration) => constraint.Kind switch
+    {
+        ConstraintKind.Not => this.NegateConstraint(this.RewriteConstraint(constraint.Left!, declaration)),
+        ConstraintKind.And or ConstraintKind.Or => this.InternConstraint(new(constraint.Kind, left: this.RewriteConstraint(constraint.Left!, declaration), right: this.RewriteConstraint(constraint.Right!, declaration))),
+        ConstraintKind.Error => constraint,
+        _ when constraint.Subject is null => constraint,
+        _ => this.InternConstraint(new(
+            constraint.Kind,
+            this.RewriteOrigins(constraint.Subject!, declaration),
+            constraint.RequiredType is { } required ? this.RewriteOrigins(required, declaration) : null,
+            constraint.Contract?.Type is { CarriesAnyOrigin: true } reference ? this.BoundContractReference(this.RewriteOrigins(reference, declaration)) : constraint.Contract,
+            constraint.Mask)),
+    };
+
     // SPEC 6.2.2, 15.3.1, 9.7.2 (PLAN G425): a declaration's clause at an occurrence of its Type, under the occurrence's Type and Origin
     // arguments in one pass, as StoredType substitutes a Field's Type.
     private BoundConstraint StoredConstraint(BoundConstraint constraint, BoundType owner)

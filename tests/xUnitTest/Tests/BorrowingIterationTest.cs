@@ -141,9 +141,9 @@ public class BorrowingIterationTest
     }
 
     [Theory]
-    [InlineData("origin a outlives b", true)]
+    [InlineData("a outlives b", true)]
     [InlineData("", false)]
-    [InlineData("origin b outlives a", false)]
+    [InlineData("b outlives a", false)]
     public void EnumPayloadShorteningNeedsProof(string relation, bool valid)
     {
         var c = MinimalEmissionTest.Analyze("func f(value: ref{origin a}/i32, other: ref{origin b}/i32) -> Option<ref{b}/i32>\n    " + relation + "\n    return .Some(value)");

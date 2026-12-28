@@ -312,6 +312,7 @@ public static partial class Parser
         }
 
         var oldPosition = reader.Position;
+        var broken = false;
         Koto? item;
         if (!body)
         {
@@ -321,6 +322,7 @@ public static partial class Parser
         {
             var start = reader.CurrentTokenRange;
             var lastError = reader.Diagnostic.LastError;
+            var originEnd = state.SeenExecutableItem ? 0 : SkipOriginExpression(ref reader);
             var operand = ParseExpression(ref reader, ComparisonBindingPower + 1);
             if (KindAfterOrigins(ref reader, 0) == TokenKind.Is && (!state.SeenExecutableItem || rooted) && IsAssociatedTypeReference(operand))
             {
@@ -331,9 +333,22 @@ public static partial class Parser
             }
 
             item = ContinueExpression(ref reader, operand, 0);
+            broken = originEnd != 0 && reader.Position == oldPosition + originEnd && reader.CurrentTokenKind.IsIdentifierOrContextualKeyword();
+            if (broken)
+            {
+                // SPEC F.10.1: no item has a Name behind its expression. In the leading region (7.5) an OriginExpression alone before that
+                // Name is a broken clause: what the line was is not known, so an Error stands for it, its Names are not judged and the region
+                // goes on. Any other item is a statement, which keeps its tree. Excluded syntax registers no recovery (SPEC 19.4).
+                reader.ExpectLineEnd();
+                item = reader.NewErrorKoto();
+                if (!reader.InExcludedSyntax)
+                {
+                    reader.CodeContext.RecordRecovery(item, reader.Diagnostic.LastError!.Value);
+                }
+            }
         }
 
-        state.SeenExecutableItem = true;
+        state.SeenExecutableItem |= !broken;
         if (item is not null)
         {
             if (reader.ExcludingMarker is { } marker)

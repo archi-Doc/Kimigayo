@@ -21,7 +21,7 @@ public partial class ClosureResultOriginTest
 
     private const string HpQi32 = "func h(p: ref/i32, q: ref/i32) -> i32\n";
 
-    private const string PoutlivesQ = "    origin p outlives q\n";
+    private const string PoutlivesQ = "    p outlives q\n";
 
     private const string Pick = "func pick<T>(a: T, b: T) -> T => a@move\n";
 
@@ -105,7 +105,7 @@ public partial class ClosureResultOriginTest
     // SPEC 15.3.5 "Function parameters reverse polarity" (BU's re-review 1, finding 6): an argument that only the inner parameter names is
     // contravariant, so a holder of a longer image takes a value of a shorter one (c1, reassigned; c3, created) and the call may pass what
     // outlives the image, but not what the image outlives (c2, Unproven at the call). An argument named by both the parameter and the result
-    // is invariant (c4): `var c` holds images `p` and `q`, which must be equal, and `origin p outlives q` does not prove it. Dev accepted c4
+    // is invariant (c4): `var c` holds images `p` and `q`, which must be equal, and `p outlives q` does not prove it. Dev accepted c4
     // on both sides because its Type carried no Origin argument; UnprovenOriginRelation_Kd is SPEC 15.3.5's verdict for the invariant
     // argument, a new rejection of a form dev accepted, at the line of its flat twin's record on dev (a Phantom slot, invariant).
     [Theory]

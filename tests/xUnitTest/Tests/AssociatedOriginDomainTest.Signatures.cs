@@ -10,7 +10,7 @@ public partial class AssociatedOriginDomainTest
 {
     // `S0` binds the family to a Type that names neither Origin.
     private const string Viewed = "contract Mark<E>\nstruct Mk<E>\n    Self is Copy\n    Self is Mark<E>\n    public init() => ()\n" +
-        "contract KV\n    associate View{origin a, origin b}\n        origin a outlives b\nstruct S0\n    Self is Copy\n    Self is KV\n    associate View{_, _} is i32\n    public init() => ()\n";
+        "contract KV\n    associate View{origin a, origin b}\n        a outlives b\nstruct S0\n    Self is Copy\n    Self is KV\n    associate View{_, _} is i32\n    public init() => ()\n";
 
     private const string Inputs = "x: ref{origin q}/i32, dw: ref{origin w}/bool";
     private const string Family = "X.(KV).View{q, w}";
@@ -75,7 +75,7 @@ public partial class AssociatedOriginDomainTest
         {
             const string Write = "    c@follow = [1, 2, 3, 4]\n";
             Assert.Equal(live ? "ComparisonLoanConflict_Kd c@follow = [1, 2, 3, 4]" : string.Empty, MirBorrowsTest.Records(
-                $"{Viewed}{declarations}func u(c: uniq{{origin q}}/Array<i32>, dw: ref{{origin w}}/bool) -> i32\n    origin q outlives w\n{before}{(live ? string.Empty : Write)}" +
+                $"{Viewed}{declarations}func u(c: uniq{{origin q}}/Array<i32>, dw: ref{{origin w}}/bool) -> i32\n    q outlives w\n{before}{(live ? string.Empty : Write)}" +
                 $"    let r = {use.Replace("EX", "c@follow[0]@ref")}\n{(live ? Write : string.Empty)}    return r@follow\npublic func main() => ()\n"));
         }
     }
@@ -121,9 +121,9 @@ public partial class AssociatedOriginDomainTest
         "func rc<X>(a: uniq/ref{origin q}/i32, b: uniq/ref{origin w}/i32, o: X, m: Option<X.(KV).View{w, q}>) -> i32\n    X is KV\nREL    return rc(b, a, S0.init(), .None)\n",
         "    return $abort(\"x\")\n")]
     [InlineData(
-        "contract KT\n    associate Vs{origin a}\n        origin a outlives static\nstruct T0\n    Self is KT\n    associate Vs{_} is i32\n    public init() => ()\n" +
+        "contract KT\n    associate Vs{origin a}\n        a outlives static\nstruct T0\n    Self is KT\n    associate Vs{_} is i32\n    public init() => ()\n" +
         "func g<X>(x: ref{origin q}/i32, o: X, m: Option<X.(KT).Vs{q}>) -> ref{static}/i32\n    X is KT\n    return x\n",
-        "    origin w outlives static\n    return g(x, T0.init(), .None)\n")]
+        "    w outlives static\n    return g(x, T0.init(), .None)\n")]
     public void AUseInsideABodyOwesTheDomain(string declarations, string body) => OwesTheClause(declarations, body);
 
     // SPEC 15.6.4 (PLAN G2583): a callee may store `x` where `s` is, since its domain relates them, so the call's record keeps the borrow of `c` that `t`
@@ -142,7 +142,7 @@ public partial class AssociatedOriginDomainTest
         foreach (var live in new[] { true, false })
         {
             Assert.Equal(live ? "ComparisonLoanConflict_Kd c@follow = [1, 2, 3, 4]" : string.Empty, MirBorrowsTest.Records(
-                $"{Viewed}{Stored}{callee}func u(c: uniq{{origin q}}/Array<i32>, dw: ref{{origin w}}/bool, t0: ref{{w}}/i32) -> i32\n    origin q outlives w\n    var t = t0\n" +
+                $"{Viewed}{Stored}{callee}func u(c: uniq{{origin q}}/Array<i32>, dw: ref{{origin w}}/bool, t0: ref{{w}}/i32) -> i32\n    q outlives w\n    var t = t0\n" +
                 $"    {call.Replace("EX", live ? "c@follow[0]@ref" : "t0")}\n    c@follow = [1, 2, 3, 4]\n    return t@follow\npublic func main() => ()\n"));
         }
     }
@@ -168,7 +168,7 @@ public partial class AssociatedOriginDomainTest
     {
         var source = $"{Viewed}func u<X>({Inputs}, o: X) -> i32\n    X is KV\n    X is Owned\nREL    {line}\n    return 0\npublic func main() => ()\n";
         Assert.Equal(expected, MirBorrowsTest.Records(source.Replace("REL", string.Empty)));
-        Assert.Equal(line.Contains("{y, w}") ? expected : string.Empty, MirBorrowsTest.Records(source.Replace("REL", "    origin q outlives w\n")));
+        Assert.Equal(line.Contains("{y, w}") ? expected : string.Empty, MirBorrowsTest.Records(source.Replace("REL", "    q outlives w\n")));
     }
 
     // SPEC 15.3.6, 15.6.4 step 3: the relation bounds a call's solution, so an ordinary call over local borrows proves what it owes, and a
@@ -182,7 +182,7 @@ public partial class AssociatedOriginDomainTest
     [InlineData(
         "struct S2\n    Self is Copy\n    Self is KV\n    associate View{origin a, origin b} is ref{b}/ref{a}/bool\n    public init() => ()\n" +
         $"func g<X, T>({Inputs}, o: X, m: T) -> ref{{w}}/i32\n    X is KV\n    T is Mark<{Family}>\n    return x\n" +
-        $"func u({Inputs}) -> ref{{w}}/i32\n    origin q outlives w\n    return g(x, dw, S2.init(), Mk<ref{{w}}/ref{{q}}/bool>.init())\n")]
+        $"func u({Inputs}) -> ref{{w}}/i32\n    q outlives w\n    return g(x, dw, S2.init(), Mk<ref{{w}}/ref{{q}}/bool>.init())\n")]
     public void ACallsSolutionTakesTheDomainsItOwes(string declarations)
         => Assert.Equal(string.Empty, MirBorrowsTest.Records($"{Viewed}{declarations}public func main() => ()\n"));
 
@@ -191,6 +191,6 @@ public partial class AssociatedOriginDomainTest
     {
         var source = $"{Viewed}{declarations}func u({Inputs}) -> ref{{w}}/i32\nREL{body}public func main() => ()\n";
         Assert.StartsWith("Unproven", MirBorrowsTest.Records(source.Replace("REL", string.Empty)));
-        Assert.Equal(string.Empty, MirBorrowsTest.Records(source.Replace("REL", "    origin q outlives w\n")));
+        Assert.Equal(string.Empty, MirBorrowsTest.Records(source.Replace("REL", "    q outlives w\n")));
     }
 }

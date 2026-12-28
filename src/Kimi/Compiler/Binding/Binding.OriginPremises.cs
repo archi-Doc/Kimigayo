@@ -27,7 +27,8 @@ public sealed partial class Binding
     // PremisesProveStatic's published fact per signature (SourceRef.Written) and BindDeclarations run: the signature's entry with
     // `static` marks it formed, each other entry is a declaration Origin its premises prove `static`.
     private readonly HashSet<(SourceRef Signature, BoundOrigin Origin)> staticPremises = new();
-    private readonly List<(BoundType Written, BoundType Form)> statedForms = new(); // PublishStatedTypes' scratch.
+    private readonly List<(BoundType Written, BoundType Form)> statedForms = new(); // PublishStatedTypes' and RewriteDeclaredTypes' scratch.
+    private readonly List<BoundConstraint> rewrittenFacts = new(); // RewriteDeclaredTypes' scratch.
 
     // AddRegionPairs' per-case values of a region being interned (R-7), one range per interning, read by index and removed, as internings nest; reused.
     private readonly List<BoundOrigin> regionPairValues = new();
@@ -404,7 +405,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.2.2, 15.2.3 (PLAN G2080; DECISIONS R7-M312): whether the premises of the signature `use` is in prove the declaration Origin
-    // `origin` `static` in every Semantics case (`origin t outlives static`, and what their closure derives). A fact of those premises,
+    // `origin` `static` in every Semantics case (`t outlives static`, and what their closure derives). A fact of those premises,
     // published once per signature and BindDeclarations run where they are formed: one environment rented at the signature, the premises
     // a request there has (its frames outward, ExtractOriginPremises; the result premise never set aside), closed once from `static`, each
     // declaration Origin it reaches kept; where no premise of every case ends at `static` (OriginPremiseClosure.Bounded), none can be
@@ -418,7 +419,7 @@ public sealed partial class Binding
     {
         var signature = PremiseSignature(EvaluatedAt(use));
         var key = SourceRef.Written(signature);
-        if (key == default || ReferenceEquals(signature, this.closureHeader) || this.originDeclarations.GetValueOrDefault(signature!) is { Completed: false })
+        if (key == default || ReferenceEquals(signature, this.closureHeader) || this.originDeclarations.GetValueOrDefault(signature!) is { Completed: false, Filed: false })
         {
             return false;
         }
@@ -745,7 +746,7 @@ public sealed partial class Binding
         }
     }
 
-    // An Origin resolved at the environment's use: I5 resolves `==` substitutions before proof (CollectOriginResolvers' declarations). It
+    // An Origin resolved at the environment's use: I5 resolves the substitutions of equal Origins before proof (CollectOriginResolvers' declarations). It
     // is a premise endpoint's first step (PremiseNode) and the whole reading of a row's stored end, which the row's producer read
     // (AddBodyRelations).
     private BoundOrigin ResolvedAtUse(OriginPremiseEnvironment environment, BoundOrigin origin)
@@ -959,7 +960,7 @@ public sealed partial class Binding
     // binders mix in the constraint scope of `from` (StoredMeet), so a layer, a Field and a function's own node need no rule of their own.
     // Where j has more patterns than PairBinder.CaseBound, one every-case edge meets every slot in, which only shortens the right end. Back:
     // each Origin `other` stores outlives `atom(side)`, a pair slot only in its binder's borrow cases. The edges are of rule Identity, which
-    // identity's own Origin judgment (a class's compared attributes, a path head's `origin` relation; OriginOutlivesAt) excludes, "never
+    // identity's own Origin judgment (a class's compared attributes, a path head's Origin clause; OriginOutlivesAt) excludes, "never
     // through that identity or what depends on it" (SPEC 8.2.3; the owner's O-792, O-793); every other judgment follows them.
     // Under a call's substitution (`types`) both sides are instantiated (OwnedAtomNode, Instantiated).
     private void IdentityPremises(OriginPremiseEnvironment environment, BoundType side, BoundType other, Koto from, Subst? types)

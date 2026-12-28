@@ -11,11 +11,11 @@ public partial class CallOriginRelationTest
     private const string FreshSlot = "struct Inv {origin s}\n    public let f: (ref{s}/i32) -> ref{s}/i32\n    public init(f: (ref{s}/i32) -> ref{s}/i32) => self.f = f@move\n" +
         "func put(t: ref/Inv{origin k}, v: ref{k}/i32) -> () => ()\nfunc idr<T>(v: T) -> T => v@move\n";
 
-    private const string FreshClauses = "    s2 is owner or ref\n    origin p0 outlives r\n    origin a0 outlives r\n";
+    private const string FreshClauses = "    s2 is owner or ref\n    p0 outlives r\n    a0 outlives r\n";
 
     private const string FreshMaker = "func mk<s2/U>(wp: ref{origin p0}/i32, wa: s2{origin a0}/U) -> Inv{origin r}\n" + FreshClauses + "    return $abort(\"no\")\n";
 
-    private const string HeldTypes = "struct S {origin a}\n    origin static outlives a\n    public let v: Option<ref{a}/i32>\nstruct R<T> {origin b}\n    public let d: ref{b}/T\n";
+    private const string HeldTypes = "struct S {origin a}\n    static outlives a\n    public let v: Option<ref{a}/i32>\nstruct R<T> {origin b}\n    public let d: ref{b}/T\n";
 
     // SPEC 8.1.2, 15.3.6, 15.6.4 (PLAN G2905): where the call binds a pair to an owner, its occurrence has no outer Origin, so an argument that waits
     // names none there, as its typed twin gives none: the callee's other bounds alone fix the call's region. `*`: the argument.
@@ -27,14 +27,14 @@ public partial class CallOriginRelationTest
     [InlineData("value-call", FreshMaker, "    let g = mk<i32>\n", "g(wp, *)", "1", "n@move")]
     [InlineData("option", "func mk<s2/U>(wp: ref{origin p0}/i32, wa: Option<s2{origin a0}/U>) -> Inv{origin r}\n" + FreshClauses + "    return $abort(\"no\")\n", "", "mk<i32>(wp, *)", ".None", "o@move")]
     [InlineData("meet", "func mk<s2/U>(wp: ref{origin p0}/i32, wa: s2{a0 and b0}/U, pa: Option<ref{origin a0}/i32> = .None, pb: Option<ref{origin b0}/i32> = .None) -> Inv{origin r}\n" + FreshClauses + "    return $abort(\"no\")\n", "", "mk<i32>(wp, *)", "1", "n@move")]
-    [InlineData("before", "func mk<s2/U>(wa: s2{origin a0}/U, wp: ref{origin p0}/i32, wb: s2{origin b0}/U) -> Inv{origin r}\n" + FreshClauses + "    origin b0 outlives r\n    return $abort(\"no\")\n", "", "mk(*, wp, m@move)", "1", "n@move")]
+    [InlineData("before", "func mk<s2/U>(wa: s2{origin a0}/U, wp: ref{origin p0}/i32, wb: s2{origin b0}/U) -> Inv{origin r}\n" + FreshClauses + "    b0 outlives r\n    return $abort(\"no\")\n", "", "mk(*, wp, m@move)", "1", "n@move")]
     [InlineData("default", "func mk<s2/U>(wp: ref{origin p0}/i32, wa: s2{origin a0}/U, wb: Option<ref{a0}/i32> = .None) -> Inv{origin r}\n" + FreshClauses + "    return $abort(\"no\")\n", "", "mk<i32>(wp, *)", "1", "n@move")]
     public void AWaitingArgumentNamesNoOriginThatItsPositionHasNot(string form, string callee, string before, string call, string waiting, string typed)
     {
         foreach (var argument in (string[])[waiting, typed])
         {
             var program = FreshSlot + callee + "func f(wp: ref{origin p}/i32, x: ref{origin c}/i32, n: i32, m: i32, o: Option<i32>) -> i32\n#" + before + $"    var t = {call.Replace("*", argument)}\n    put(t@ref, x)\n    return 0\n" + Main;
-            CompilationTestHelper.AssertRecordsAtLines($"{form}: {argument}", program.Replace("#", "    origin c outlives p\n"), string.Empty);
+            CompilationTestHelper.AssertRecordsAtLines($"{form}: {argument}", program.Replace("#", "    c outlives p\n"), string.Empty);
             CompilationTestHelper.AssertRecordsAtLines($"{form}-i: {argument}", program.Replace("#", string.Empty), $"UnprovenOriginRelation_Kd: var t = {call.Replace("*", argument)}");
         }
     }
@@ -46,7 +46,7 @@ public partial class CallOriginRelationTest
     public void AWaitingArgumentOfARecursiveCallNamesNoOriginThatItsTypeArgumentHolds(string type, string argument)
     {
         var program = FreshSlot + "func mk<s2/U>(wp: ref{origin p0}/i32, wa: s2{origin a0}/U, x: ref{origin c}/i32) -> Inv{origin r}\n" + FreshClauses + $"#    var t = mk<{type}>(wp, {argument}, x)\n    put(t@ref, x)\n    return $abort(\"no\")\n" + Main;
-        CompilationTestHelper.AssertRecordsAtLines(type, program.Replace("#", "    origin c outlives p0\n"), string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines(type, program.Replace("#", "    c outlives p0\n"), string.Empty);
         CompilationTestHelper.AssertRecordsAtLines(type + "-i", program.Replace("#", string.Empty), $"UnprovenOriginRelation_Kd: var t = mk<{type}>(wp, {argument}, x)");
     }
 
@@ -64,7 +64,7 @@ public partial class CallOriginRelationTest
     public void AWaitingArgumentLeavesAConstraintTheCallsOrigin(string argument)
     {
         var program = "contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\nfunc pick<V, s2/U>(u: V, wp: ref{origin p0}/i32, wa: s2{origin a0}/U) -> ref{origin q}/i32\n    V is Eats<ref{q}/i32>\n    s2 is owner or ref\n" +
-            $"    origin p0 outlives q\n    origin a0 outlives q\n    return $abort(\"no\")\nfunc f<T>(u: T, wp: ref{{origin p}}/i32, n: i32) -> i32\n    T is Eats<ref{{p}}/i32>\n    var t = pick<T, i32>(u@move, wp, {argument})\n    return 0\n" + Main;
+            $"    p0 outlives q\n    a0 outlives q\n    return $abort(\"no\")\nfunc f<T>(u: T, wp: ref{{origin p}}/i32, n: i32) -> i32\n    T is Eats<ref{{p}}/i32>\n    var t = pick<T, i32>(u@move, wp, {argument})\n    return 0\n" + Main;
         CompilationTestHelper.AssertRecordsAtLines(argument, program, string.Empty);
     }
 
@@ -78,7 +78,7 @@ public partial class CallOriginRelationTest
     {
         var program = FreshSlot + "func mk<V, s2/U>(v: V, u: s2/U, wp: ref{origin p0}/i32, wa: Option<ref{origin a0}/i32>) -> Inv{origin r}\n" + FreshClauses + $"    V is {required}\n    return $abort(\"no\")\n" +
             $"func f(wp: ref{{origin p}}/i32, x: ref{{origin c}}/i32, n: i32, o: Option<i32>, a: [2 of i32]) -> i32\n#    var t = {call}\n    put(t@ref, x)\n    return 0\n" + Main;
-        CompilationTestHelper.AssertRecordsAtLines(form, program.Replace("#", "    origin c outlives p\n"), string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines(form, program.Replace("#", "    c outlives p\n"), string.Empty);
         CompilationTestHelper.AssertRecordsAtLines(form + "-i", program.Replace("#", string.Empty), $"UnprovenOriginRelation_Kd: var t = {call}");
     }
 
@@ -87,12 +87,12 @@ public partial class CallOriginRelationTest
     // (t and r) outlives r is no premise. A relation that only the call makes one over `static` stays q's bound (PLAN G1944).
     [Theory]
     [InlineData("none", "", "", "", false)]
-    [InlineData("clause", "", "    origin static outlives q\n", "", false)]
+    [InlineData("clause", "", "    static outlives q\n", "", false)]
     [InlineData("published", ", p: Option<S{q}>", "", ", .None", false)]
     [InlineData("layer", ", p: Option<ref{q}/ref{static}/i32>", "", ", .None", false)]
     [InlineData("formation", ", p: Option<R<ref{static}/i32>{q}>", "", ", .None", false)]
-    [InlineData("equality", "", "    origin q == static\n", "", true)]
-    [InlineData("clause-at-call", ", p: ref{origin m0}/i32", "    origin static outlives q\n    origin m0 outlives q\n", ", o", true)]
+    [InlineData("equality", "", "    q outlives static\n    static outlives q\n", "", true)]
+    [InlineData("clause-at-call", ", p: ref{origin m0}/i32", "    static outlives q\n    m0 outlives q\n", ", o", true)]
     [InlineData("layer-at-call", ", p: ref{origin m0}/i32, u: Option<ref{q}/ref{m0}/i32>", "", ", o, .None", true)]
     [InlineData("formation-at-call", ", p: ref{origin m0}/i32, u: Option<R<ref{m0}/i32>{q}>", "", ", o, .None", true)]
     public void ARelationThatHoldsAsDeclaredGivesNoCandidate(string form, string parameter, string clause, string argument, bool bounds)
@@ -101,7 +101,7 @@ public partial class CallOriginRelationTest
         foreach (var call in (string[])["    let t = g5<s/i32>(", "    let g = g5<s/i32>\n    let t = g("])
         {
             var program = HeldTypes + $"func g5<s/U>(x: Option<ref{{origin q}}/i32>, y: {layer}{parameter}) -> ref{{q}}/i32\n    s is owner or ref\n{clause}    return $abort(\"no\")\n" +
-                "func k<s/T>(z: s{origin m}/i32, r: ref/i32, n: ref{m}/i32, o: ref{static}/i32) -> ref{r}/i32\n    s is owner or ref\n    origin m outlives r\n" +
+                "func k<s/T>(z: s{origin m}/i32, r: ref/i32, n: ref{m}/i32, o: ref{static}/i32) -> ref{r}/i32\n    s is owner or ref\n    m outlives r\n" +
                 call + $".None, z@move{argument})\n    let d = func [t] (w: ref{{t and r}}/i32) -> ref{{r}}/i32 => w\n    return d(n)\n" + Main;
             CompilationTestHelper.AssertRecordsAtLines(form, program, bounds ? string.Empty : "UnprovenOriginRelation_Kd: let d = func [t] (w: ref{t and r}/i32) -> ref{r}/i32 => w");
         }
@@ -110,8 +110,8 @@ public partial class CallOriginRelationTest
     // The other way round: read as `static`, a would leave d alone in (a and d), which r does not outlive.
     [Theory]
     [InlineData("none", "", "", "")]
-    [InlineData("clause", "", "    origin static outlives a\n", "")]
-    [InlineData("meet", "", "    origin a outlives (a and d)\n", "")]
+    [InlineData("clause", "", "    static outlives a\n", "")]
+    [InlineData("meet", "", "    a outlives (a and d)\n", "")]
     [InlineData("published", ", q: Option<S{a}>", "", ", .None")]
     [InlineData("layer", ", q: Option<ref{a}/ref{static}/i32>", "", ", .None")]
     [InlineData("formation", ", q: Option<R<ref{static}/i32>{a}>", "", ", .None")]
@@ -164,7 +164,7 @@ public partial class CallOriginRelationTest
     [Fact]
     public void AKnownSignaturesOriginIsFixedByTheClausesOfTheSlotThatHoldsIt()
     {
-        var program = "func needOwned<T>(value: T) -> ()\n    T is Owned\nstruct D {origin a, origin b}\n    origin a outlives b\n    origin b outlives static\n    public let v: Option<ref{a}/i32>\n    public let w: Option<ref{b}/i32>\n" +
+        var program = "func needOwned<T>(value: T) -> ()\n    T is Owned\nstruct D {origin a, origin b}\n    a outlives b\n    b outlives static\n    public let v: Option<ref{a}/i32>\n    public let w: Option<ref{b}/i32>\n" +
             "func g(u: (D{a: q, b: s}) -> (), w: Option<ref{origin s}/i32>) -> Option<ref{origin q}/i32>\n    return .None\n" +
             "func ap<A>(f: ((A) -> (), Option<ref{z}/i32>) -> Option<ref{r}/i32>, x: Option<ref{origin r}/i32>, y: Option<ref{origin z}/i32>) -> Option<A> => .None\nfunc k() -> ()\n    let t = ap(g, .None, .None)\n    needOwned(t@move)\n" + Main;
         CompilationTestHelper.AssertRecordsAtLines("clauses", program, string.Empty);
@@ -181,9 +181,9 @@ public partial class CallOriginRelationTest
 
     // SPEC 10.8 (`checkedAfter`), 15.6.4: the solution of A owes the condition that Pair's conformance publishes, c outlives d; the condition shortens no Origin of it, whether one binding gives A or two (PLAN G3408). In `h`, Pair's b is x, so the ordinary meet of g and h gives Pair over c and (c and d), which owes nothing more.
     [Theory]
-    [InlineData("ae(g", "    origin c outlives d\n", "")]
+    [InlineData("ae(g", "    c outlives d\n", "")]
     [InlineData("ae(g", "", "UnprovenOriginRelation_Kd: let t = ae(g, p@move, q@move, .None)")]
-    [InlineData("a2(g, g", "    origin c outlives d\n", "")]
+    [InlineData("a2(g, g", "    c outlives d\n", "")]
     [InlineData("a2(g, g", "", "UnprovenOriginRelation_Kd: let t = a2(g, g, p@move, q@move, .None)")]
     [InlineData("a2(g, h", "", "")]
     public void AConformancesConditionBoundsNoSlotOfAKnownSignature(string call, string clause, string records)

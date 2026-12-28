@@ -63,7 +63,7 @@ public sealed partial class Binding
     private void AddProjectionParts(in (Koto Use, BoundType Subject, BindingSymbol Contract, Koto? Signature) projection, BoundConformancePath? path, Koto owner, Koto use)
     {
         var subject = this.CompletedSubject(projection.Use, projection.Subject);
-        this.evidenceParts.Add((path, owner, use, subject, this.Proposition(subject, projection.Contract), null, null));
+        this.evidenceParts.Add((path, owner, use, subject, this.Proposition(subject, this.CompletedContract(projection.Use, projection.Contract)), null, null));
         this.AddEvidenceParts(path, owner, use, subject);
     }
 

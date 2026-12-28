@@ -31,7 +31,7 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
     private const string FirstPath = "    Self is P1<ref{static}/i32> when V is i32\n";
     private const string SecondPath = "    Self is P2<ref{static}/i32> when V is i64\n";
     private const string PathsStorage = "    public let v: Option<V>\n    public init() => self.v = .None\n";
-    private const string BothWays = "    origin a outlives b\n    origin b outlives a\n";
+    private const string BothWays = "    a outlives b\n    b outlives a\n";
 
     private const string ConditionalInit = "struct HC<S>\n    S is Addable<S>\n    public var x: S.Output\n    public var y: S\n    public init(a: S)\n        S is PrimitiveInteger\n";
 
@@ -514,20 +514,20 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
     [Theory]
     [InlineData("equal", PathAtOrigin, "func f(x: ref{origin a}/i32, y: ref{origin b}/i32)", BothWays, "E{a}.(Sel<ref{b}/i32>).Item", "i64", "")]
     [InlineData("equal-item", PathAtOrigin, "func f(x: ref{origin a}/i32, y: ref{origin b}/i32)", BothWays, "E{a}.(Sel<ref{b}/i32>).Item", "i32", "TypeMismatch_Kd")]
-    [InlineData("one-way", PathAtOrigin, "func f(x: ref{origin a}/i32, y: ref{origin b}/i32)", "    origin a outlives b\n", "E{a}.(Sel<ref{b}/i32>).Item", "i64", "UnprovenConstraint_Kd TypeMismatch_Kd")]
+    [InlineData("one-way", PathAtOrigin, "func f(x: ref{origin a}/i32, y: ref{origin b}/i32)", "    a outlives b\n", "E{a}.(Sel<ref{b}/i32>).Item", "i64", "UnprovenConstraint_Kd TypeMismatch_Kd")]
     [InlineData("identity", PathAtOrigin, "func f<T>(x: ref{origin a}/i32, y: ref{origin b}/i32)", BothWays + "    T is E{a}.(Sel<ref{b}/i32>).Item\n", "T", "i64", "")]
-    [InlineData("quantified", PathAtOrigin, "func f(x: ref{origin a}/i32)", "    origin a outlives static\n", "Dq.(Sel<((ref/i32) -> i32, ref{a}/i32)>).Item", "i64", "")]
-    [InlineData("quantified-fixed", PathAtOrigin, "func f(x: ref{origin a}/i32)", "    origin a outlives static\n", "Dq.(Sel<((ref{static}/i32) -> i32, ref{a}/i32)>).Item", "i64", "UnsatisfiedConstraint_Kd TypeMismatch_Kd")]
+    [InlineData("quantified", PathAtOrigin, "func f(x: ref{origin a}/i32)", "    a outlives static\n", "Dq.(Sel<((ref/i32) -> i32, ref{a}/i32)>).Item", "i64", "")]
+    [InlineData("quantified-fixed", PathAtOrigin, "func f(x: ref{origin a}/i32)", "    a outlives static\n", "Dq.(Sel<((ref{static}/i32) -> i32, ref{a}/i32)>).Item", "i64", "UnsatisfiedConstraint_Kd TypeMismatch_Kd")]
     [InlineData("region", PathAtOrigin, "func f(x: ref{origin a}/i32, y: ref{origin b}/i32)", "    let e: E{origin r} = E.init(x)\n", "E{a}.(Sel<ref{r}/i32>).Item", "i64", "")]
     [InlineData("region-other", PathAtOrigin, "func f(x: ref{origin a}/i32, y: ref{origin b}/i32)", "    let e: E{origin r} = E.init(y)\n", "E{a}.(Sel<ref{r}/i32>).Item", "i64", "UnprovenConstraint_Kd TypeMismatch_Kd")]
-    [InlineData("case", PathAtOrigin, "func f<s/T>(x: ref{origin b}/Box<s{origin a}/T>)", "    s is ref\n    origin b outlives a\n", "E{a}.(Sel<ref{b}/i32>).Item", "i64", "")]
-    [InlineData("one-case", PathAtOrigin, "func f<s/T>(x: ref{origin b}/Box<s{origin a}/T>)", "    s is owner or ref\n    origin b outlives a\n", "E{a}.(Sel<ref{b}/i32>).Item", "i64", "UnprovenConstraint_Kd TypeMismatch_Kd")]
-    [InlineData("paths-1", PathsByCondition + FirstPath + SecondPath + PathsStorage, "func f<W>(x: ref{origin a}/i32)", "    origin a outlives static\n    W is i64\n", "Dg<W>.(Sel<ref{a}/i32>).Item", "i64", "")]
-    [InlineData("paths-2", PathsByCondition + SecondPath + FirstPath + PathsStorage, "func f<W>(x: ref{origin a}/i32)", "    origin a outlives static\n    W is i64\n", "Dg<W>.(Sel<ref{a}/i32>).Item", "i64", "")]
-    [InlineData("paths-item-1", PathsByCondition + FirstPath + SecondPath + PathsStorage, "func f<W>(x: ref{origin a}/i32)", "    origin a outlives static\n    W is i64\n", "Dg<W>.(Sel<ref{a}/i32>).Item", "i32", "TypeMismatch_Kd")]
-    [InlineData("paths-item-2", PathsByCondition + SecondPath + FirstPath + PathsStorage, "func f<W>(x: ref{origin a}/i32)", "    origin a outlives static\n    W is i64\n", "Dg<W>.(Sel<ref{a}/i32>).Item", "i32", "TypeMismatch_Kd")]
-    [InlineData("paths-open-1", PathsByCondition + FirstPath + SecondPath + PathsStorage, "func f<W>(x: ref{origin a}/i32)", "    origin a outlives static\n", "Dg<W>.(Sel<ref{a}/i32>).Item", "i64", "UnprovenConstraint_Kd TypeMismatch_Kd")]
-    [InlineData("paths-open-2", PathsByCondition + SecondPath + FirstPath + PathsStorage, "func f<W>(x: ref{origin a}/i32)", "    origin a outlives static\n", "Dg<W>.(Sel<ref{a}/i32>).Item", "i64", "UnprovenConstraint_Kd TypeMismatch_Kd")]
+    [InlineData("case", PathAtOrigin, "func f<s/T>(x: ref{origin b}/Box<s{origin a}/T>)", "    s is ref\n    b outlives a\n", "E{a}.(Sel<ref{b}/i32>).Item", "i64", "")]
+    [InlineData("one-case", PathAtOrigin, "func f<s/T>(x: ref{origin b}/Box<s{origin a}/T>)", "    s is owner or ref\n    b outlives a\n", "E{a}.(Sel<ref{b}/i32>).Item", "i64", "UnprovenConstraint_Kd TypeMismatch_Kd")]
+    [InlineData("paths-1", PathsByCondition + FirstPath + SecondPath + PathsStorage, "func f<W>(x: ref{origin a}/i32)", "    a outlives static\n    W is i64\n", "Dg<W>.(Sel<ref{a}/i32>).Item", "i64", "")]
+    [InlineData("paths-2", PathsByCondition + SecondPath + FirstPath + PathsStorage, "func f<W>(x: ref{origin a}/i32)", "    a outlives static\n    W is i64\n", "Dg<W>.(Sel<ref{a}/i32>).Item", "i64", "")]
+    [InlineData("paths-item-1", PathsByCondition + FirstPath + SecondPath + PathsStorage, "func f<W>(x: ref{origin a}/i32)", "    a outlives static\n    W is i64\n", "Dg<W>.(Sel<ref{a}/i32>).Item", "i32", "TypeMismatch_Kd")]
+    [InlineData("paths-item-2", PathsByCondition + SecondPath + FirstPath + PathsStorage, "func f<W>(x: ref{origin a}/i32)", "    a outlives static\n    W is i64\n", "Dg<W>.(Sel<ref{a}/i32>).Item", "i32", "TypeMismatch_Kd")]
+    [InlineData("paths-open-1", PathsByCondition + FirstPath + SecondPath + PathsStorage, "func f<W>(x: ref{origin a}/i32)", "    a outlives static\n", "Dg<W>.(Sel<ref{a}/i32>).Item", "i64", "UnprovenConstraint_Kd TypeMismatch_Kd")]
+    [InlineData("paths-open-2", PathsByCondition + SecondPath + FirstPath + PathsStorage, "func f<W>(x: ref{origin a}/i32)", "    a outlives static\n", "Dg<W>.(Sel<ref{a}/i32>).Item", "i64", "UnprovenConstraint_Kd TypeMismatch_Kd")]
     public void AProjectionSelectsByProvenIdentity(string form, string declarations, string signature, string premises, string type, string item, string codes)
     {
         var local = $"let t: Option<{type}> = .None";

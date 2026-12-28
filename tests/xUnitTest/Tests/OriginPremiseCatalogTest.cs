@@ -15,7 +15,7 @@ public partial class OriginPremiseCatalogTest
 
     private const string Holder = "struct Holder {origin a}\n    public let item: ref{a}/i32\n    public init(item: ref{a}/i32) => self.item = item\n";
 
-    private const string Viewed = "contract KV\n    associate View{origin a, origin b}\n        origin a outlives b\n";
+    private const string Viewed = "contract KV\n    associate View{origin a, origin b}\n        a outlives b\n";
 
     private const string Nested = "contract C\n    associate Item{origin a, origin b} is ref{b}/ref{a}/i32\nstruct S\n    Self is C\n";
 
@@ -43,17 +43,17 @@ public partial class OriginPremiseCatalogTest
 
     private const string Annotated = "func outer(p: ref/i64, q: ref/i64) -> i32\n    let x: ref{p}/i64 = p\n    let z = x@ref\n";
 
-    private const string Converted = "func g(w: ref{origin b}/ref{origin a}/i64, v: ref{origin c}/i64) -> ref{b}/i64\n    origin c outlives b\n    return v\n";
+    private const string Converted = "func g(w: ref{origin b}/ref{origin a}/i64, v: ref{origin c}/i64) -> ref{b}/i64\n    c outlives b\n    return v\n";
 
-    private const string Compared = "func h(w: ref{origin a}/i64, v: ref{origin c}/i64) -> ref{c}/i64\n    origin a outlives c\n    return w\n";
+    private const string Compared = "func h(w: ref{origin a}/i64, v: ref{origin c}/i64) -> ref{c}/i64\n    a outlives c\n    return w\n";
 
     // PLAN G491 (C-80's x1): a condition on its own inputs; `Lent` borrows a second local, `y`, in Outer.
     private const string Ranked = "func g3(s: ref{origin b}/ref{origin a}/i64, v: ref{origin c}/i64, u: ref{origin d}/i64) -> ref{d}/i64\n" +
-        "    origin c outlives d\n    return u\n";
+        "    c outlives d\n    return u\n";
 
     private const string Lent = "    let y = q\n    let w = y@ref\n";
 
-    private const string Two = "struct Two {origin a, origin b}\n    origin b outlives a\n    public let both: ref{a}/ref{b}/i64\n" +
+    private const string Two = "struct Two {origin a, origin b}\n    b outlives a\n    public let both: ref{a}/ref{b}/i64\n" +
         "    public init(both: ref{a}/ref{b}/i64) => self.both = both\n";
 
     // Box2<S{a: a, b: b}> is well formed where S{a: a, b: b} is K, whose binding needs `a outlives b`.
@@ -67,7 +67,7 @@ public partial class OriginPremiseCatalogTest
         // R1, SPEC 15.3.3: an enclosing function's clause.
         {
             nameof(OriginPremiseRule.Declaration),
-            "func g(a: ref/i32, x: ref/i32) -> i32\n    origin a outlives x\n    let k: ref{x}/i32 = a\n    return k@follow\n" + Main,
+            "func g(a: ref/i32, x: ref/i32) -> i32\n    a outlives x\n    let k: ref{x}/i32 = a\n    return k@follow\n" + Main,
             "func g(a: ref/i32, x: ref/i32) -> i32\n    let k: ref{x}/i32 = a\n    return k@follow\n" + Main
         },
 
@@ -160,10 +160,10 @@ public partial class OriginPremiseCatalogTest
     [Theory]
     [InlineData(Ranked + Outer + Lent + "    let f: (ref{q}/ref{z}/i64, ref{p}/i64, ref{w}/i64) -> ref{w}/i64 = g3\n    return 0\n", nameof(DiagnosticCode.Unsupported_Kd))]
     [InlineData(Ranked + Outer + Lent + "    let f: (ref{q}/ref{z}/i64, ref{p}/i64, ref{q and w}/i64) -> ref{q and w}/i64 = g3\n    return 0\n", nameof(DiagnosticCode.Unsupported_Kd))]
-    [InlineData("func g5(w: ref{origin b}/ref{origin a}/i64, v: ref{origin c}/i64) -> ref{b}/i64\n    origin c outlives a\n    return w@follow\n" + Outer + "    let f: (ref{q}/ref{z}/i64, ref{p}/i64) -> ref{q}/i64 = g5\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginContract_Kd))]
+    [InlineData("func g5(w: ref{origin b}/ref{origin a}/i64, v: ref{origin c}/i64) -> ref{b}/i64\n    c outlives a\n    return w@follow\n" + Outer + "    let f: (ref{q}/ref{z}/i64, ref{p}/i64) -> ref{q}/i64 = g5\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginContract_Kd))]
     [InlineData(Converted + Outer + "    let f: (ref{q}/ref{z}/i64, ref{p and z}/i64) -> ref{q}/i64 = g\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginContract_Kd))]
     [InlineData(Converted + "func outer(p: ref/i64, q: ref/i64) -> i32\n    let y: i64 = 1\n    let x = y@ref\n    let z = x@ref\n    let f: (ref{q}/ref{z}/i64, ref{x and z}/i64) -> ref{q}/i64 = g\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginContract_Kd))]
-    [InlineData("func h2(w: ref{origin b}/ref{origin a}/i64, v: ref{origin c}/i64) -> ref{c}/i64\n    origin a outlives c\n    return w@follow\n" + Outer + "    let f: (ref{z}/ref{x}/i64, ref{z}/i64) -> ref{z}/i64 = h2\n    return 0\n", null)]
+    [InlineData("func h2(w: ref{origin b}/ref{origin a}/i64, v: ref{origin c}/i64) -> ref{c}/i64\n    a outlives c\n    return w@follow\n" + Outer + "    let f: (ref{z}/ref{x}/i64, ref{z}/i64) -> ref{z}/i64 = h2\n    return 0\n", null)]
     [InlineData(Outer + "    let f = func() -> i32\n        let w: ref{z}/i64 = x\n        return 0\n    return f()\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
     [InlineData(Outer + "    let f = func() -> ref{z}/i64 => x\n    let k = f()\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
     [InlineData(Annotated + "    let inner = func [] (w: ref{q}/ref{z}/i64, v: ref{p}/i64) -> ref{q}/i64\n        return v\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
@@ -171,7 +171,7 @@ public partial class OriginPremiseCatalogTest
     [InlineData(Converted + Outer + "    let f: (ref{q}/ref{z}/i64, ref{p}/i64) -> ref{q}/i64 = g\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginContract_Kd))]
     [InlineData(Outer + "    let inner = func [] (w: ref{q}/ref{z}/i64, v: ref{q}/i64) -> ref{p}/i64\n        return v\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
     [InlineData(Converted + Outer + "    let f: (ref{q}/ref{p}/i64, ref{p}/i64) -> ref{q}/i64 = g\n    return 0\n", null)]
-    [InlineData("func g7(u: ref{origin d}/i64, w: ref{origin b}/ref{origin a}/i64, v: ref{origin c}/i64) -> ref{b}/i64\n    origin c outlives d\n    origin c outlives b\n    return w@follow\n" + Outer + "    let f: (ref{z}/i64, ref{q}/ref{z}/i64, ref{p}/i64) -> ref{q}/i64 = g7\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginContract_Kd))]
+    [InlineData("func g7(u: ref{origin d}/i64, w: ref{origin b}/ref{origin a}/i64, v: ref{origin c}/i64) -> ref{b}/i64\n    c outlives d\n    c outlives b\n    return w@follow\n" + Outer + "    let f: (ref{z}/i64, ref{q}/ref{z}/i64, ref{p}/i64) -> ref{q}/i64 = g7\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginContract_Kd))]
     public void LocalPlaceIsNoPremiseOfANestedSignatureOrBody(string body, string? code)
         => Assert.Equal(code is null ? [] : [code], Check(body + Main).Codes);
 
@@ -254,8 +254,8 @@ public partial class OriginPremiseCatalogTest
     [InlineData("owner or ref", "(ref{c}/ref{j}/i32) -> i32", "(ref{j}/ref{j}/i32) -> i32", "1*UnprovenOriginContract_Kd", "x: t{c}/ref{j}/i32, ")]
     public void AFunctionTypesPairLayerIsProvenWellFormedInItsBorrowCases(string admitted, string written, string required, string records, string premise = "")
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
-            $"func g<t/U>(j: ref/i32, k: ref/i32, c: ref/i32, d: ref/i32, {premise}f: {written}) -> i32\n    t is {admitted}\n    origin k outlives j\n" +
-            $"    origin j outlives d\n    let h: {required} = f@move\n    return 0\n"));
+            $"func g<t/U>(j: ref/i32, k: ref/i32, c: ref/i32, d: ref/i32, {premise}f: {written}) -> i32\n    t is {admitted}\n    k outlives j\n" +
+            $"    j outlives d\n    let h: {required} = f@move\n    return 0\n"));
 
     // SPEC 8.1.1, 15.3.7, 15.6.5: the implicit outer Origin `o` of an original pair layer below a borrow layer is stored there in its
     // binder's borrow cases, so its relation to that layer is a premise of the definition (F14, A.9) and an obligation of each use, both
@@ -295,7 +295,7 @@ public partial class OriginPremiseCatalogTest
     [InlineData(Box + "struct View<s/T> {origin a}\n    s is owner or ref\n    public let b: ref{a}/Box<s/T>\n", null)]
     [InlineData(Box + "struct View<s/T> {origin a}\n    s is ref\n    public let b: ref{a}/Box<s/T>\n" + UseView, nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
     [InlineData(Box + "struct View<s/T> {origin a}\n    s is owner or ref\n    public let b: ref{a}/Box<s/T>\n" + UseView, nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
-    [InlineData(Box + "struct View<s/T> {origin a, origin q}\n    s is ref\n    origin q outlives a\n    public let b: ref{a}/Box<s{q}/T>\n", null)]
+    [InlineData(Box + "struct View<s/T> {origin a, origin q}\n    s is ref\n    q outlives a\n    public let b: ref{a}/Box<s{q}/T>\n", null)]
     public void TheImplicitOuterOriginIsAPremiseBelowABorrowLayer(string body, string? code, string? analysis = null)
     {
         var source = body + Main;
@@ -335,7 +335,7 @@ public partial class OriginPremiseCatalogTest
         const string Box = "struct H {origin s}\n    public let item: ref{s}/i32\n    public init(item: ref{s}/i32) => self.item = item\n";
         var local = Box + "func f(a: ref/i32, b: ref/i32) -> ref{b}/i32\n    let h0 = H.init(a)\n    let h: (H{origin x}, Option<Eql{a: x, b: b}>) = (h0@move, .None)\n    return h.0.item\n" + Main + LocalOriginClauseTest.EqlType;
         Assert.Contains(nameof(DiagnosticCode.UnprovenOriginRelation_Kd), Check(local).Codes);
-        Assert.Empty(Check(local.Replace("    let h0", "    origin a outlives b\n    let h0", StringComparison.Ordinal)).Codes);
+        Assert.Empty(Check(local.Replace("    let h0", "    a outlives b\n    let h0", StringComparison.Ordinal)).Codes);
     }
 
     // SPEC 15.6.1, 15.8.2 (DECISIONS R4-M152, PLAN G270): R2 holds a Closure body's receiver input `R{ρ}/Env` well formed, so

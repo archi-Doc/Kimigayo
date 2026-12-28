@@ -37,7 +37,7 @@ public sealed partial class OriginRowsTest
     private const string FailedLine = FailedHead + "x outlives zz" + FailedTail;
 
     private const string FailedHead = "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n" +
-        "    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\ncontract K<X>\nstruct D\n    Self is K<C{origin x}>\n    origin ";
+        "    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\ncontract K<X>\nstruct D\n    Self is K<C{origin x}>\n    ";
 
     private const string FailedTail = "\n    public func f(a: ref/i32, h: C{x}) -> i32\n        let local: i32 = 5\n        return h.call(local@ref)\n";
 
@@ -113,7 +113,7 @@ public sealed partial class OriginRowsTest
     [InlineData(MeetTrans, "mt", "t@uniq", "Inferred")]
     [InlineData("func needsStatic(x: ref{static}/i32) -> i32 => x@follow\nfunc caller() -> i32\n    let local = 3\n    return needsStatic(local@ref)\n", "caller", "local@ref", "Fixed")]
     [InlineData(FailedLine, "f", "local@ref", "Dependent")]
-    [InlineData(FailedHead + "w == zz" + FailedTail, "f", "local@ref", "Fixed")]
+    [InlineData(FailedHead + "w outlives zz" + FailedTail, "f", "local@ref", "Fixed")]
     [InlineData(LocalOmission, "f", "x", "Inferred")]
     public void TheShorterEndOfARowTakesItsClass(string source, string body, string site, string kind)
     {

@@ -27,7 +27,7 @@ public partial class TypeBindingTest
             func g(q: ref/i32, r: R<uniq{q}/((ref/i32) -> i32)>) -> i32 => 0
 
             func f(b: ref/i32, p: ref/i32, q: ref/i32, r0: R<uniq{p}/((ref{b}/i32) -> i32)>) -> i32
-                origin q outlives p
+                q outlives p
                 return g(q, r0@move)
 
             public func main() => ()
@@ -45,8 +45,8 @@ public partial class TypeBindingTest
             func g(c: ref/i32, q: ref/i32, r: R<uniq{q}/((ref{c}/i32) -> i32)>) -> i32 => 0
 
             func f(b: ref/i32, p: ref/i32, q: ref/i32, r0: R<uniq{p}/((ref{b}/i32) -> i32)>) -> i32
-                origin q outlives p
-                origin b outlives q
+                q outlives p
+                b outlives q
                 return g(b, q, r0@move)
 
             public func main() => ()
@@ -64,8 +64,8 @@ public partial class TypeBindingTest
             func g(c: ref/i32, q: ref/i32, r: R<uniq{q}/((ref{c}/i32) -> i32)>) -> i32 => 0
 
             func f(b: ref/i32, p: ref/i32, q: ref/i32, r0: R<uniq{p}/((ref/i32) -> i32)>) -> i32
-                origin q outlives p
-                origin b outlives q
+                q outlives p
+                b outlives q
                 return g(b, q, r0@move)
 
             public func main() => ()
@@ -81,8 +81,8 @@ public partial class TypeBindingTest
                 public init(call: (T) -> i32) => self.call = call@move
 
             func f(b: ref/i32, p: ref/i32, q: ref/i32, r0: R<uniq{p}/((ref/i32) -> i32)>) -> i32
-                origin q outlives p
-                origin b outlives q
+                q outlives p
+                b outlives q
                 let r: R<uniq{q}/((ref{b}/i32) -> i32)> = r0@move
                 return 0
 
@@ -99,7 +99,7 @@ public partial class TypeBindingTest
                 public init(call: (T) -> i32) => self.call = call@move
 
             func f(b: ref/i32, p: ref/i32, q: ref/i32, r0: R<uniq{p}/((ref{b}/i32) -> i32)>) -> i32
-                origin q outlives p
+                q outlives p
                 let r: R<uniq{q}/((ref/i32) -> i32)> = r0@move
                 return 0
 
@@ -116,8 +116,8 @@ public partial class TypeBindingTest
                 public init(call: (T) -> i32) => self.call = call@move
 
             func f(b: ref/i32, p: ref/i32, q: ref/i32, r0: R<uniq{p}/((ref{b}/i32) -> i32)>) -> i32
-                origin q outlives p
-                origin b outlives q
+                q outlives p
+                b outlives q
                 let r: R<uniq{q}/((ref{b}/i32) -> i32)> = r0@move
                 return 0
 
@@ -134,7 +134,7 @@ public partial class TypeBindingTest
                 public init(call: (T) -> i32) => self.call = call@move
 
             func f(b: ref/i32, p: ref/i32, q: ref/i32, r0: R<uniq{p}/((ref{b}/i32) -> i32)>) -> R<uniq{q}/((ref/i32) -> i32)>
-                origin q outlives p
+                q outlives p
                 return r0@move
 
             public func main() => ()
@@ -150,8 +150,8 @@ public partial class TypeBindingTest
                 public init(call: (T) -> i32) => self.call = call@move
 
             func f(b: ref/i32, p: ref/i32, q: ref/i32, r0: R<uniq{p}/((ref/i32) -> i32)>) -> R<uniq{q}/((ref{b}/i32) -> i32)>
-                origin q outlives p
-                origin b outlives q
+                q outlives p
+                b outlives q
                 return r0@move
 
             public func main() => ()
@@ -167,8 +167,8 @@ public partial class TypeBindingTest
                 public init(call: (T) -> i32) => self.call = call@move
 
             func f(b: ref/i32, p: ref/i32, q: ref/i32, r0: R<uniq{p}/((ref{b}/i32) -> i32)>) -> R<uniq{q}/((ref{b}/i32) -> i32)>
-                origin q outlives p
-                origin b outlives q
+                q outlives p
+                b outlives q
                 return r0@move
 
             public func main() => ()
@@ -184,8 +184,8 @@ public partial class TypeBindingTest
                 public init(call: (T) -> i32) => self.call = call@move
 
             func f(b: ref/i32, p: ref/i32, q: ref/i32, r0: R<uniq{p}/((ref/i32) -> i32)>, r1: R<uniq{q}/((ref{b}/i32) -> i32)>) -> i32
-                origin q outlives p
-                origin b outlives q
+                q outlives p
+                b outlives q
                 var r: R<uniq{q}/((ref{b}/i32) -> i32)> = r1@move
                 r = r0@move
                 return 0
@@ -205,8 +205,8 @@ public partial class TypeBindingTest
             func g(c: ref/i32, q: ref/i32, r: C<uniq{q}/((ref{c}/i32) -> i32)>) -> i32 => 0
 
             func f(b: ref/i32, p: ref/i32, q: ref/i32, r0: C<uniq{p}/((ref/i32) -> i32)>) -> i32
-                origin p outlives q
-                origin b outlives q
+                p outlives q
+                b outlives q
                 return g(b, q, r0@move)
 
             public func main() => ()
@@ -224,7 +224,7 @@ public partial class TypeBindingTest
             func g(c: ref/i32, q: ref/i32, r: C<uniq{q}/((ref{c}/i32) -> i32)>) -> i32 => 0
 
             func f(b: ref/i32, p: ref/i32, q: ref/i32, r0: C<uniq{p}/((ref{b}/i32) -> i32)>) -> i32
-                origin p outlives q
+                p outlives q
                 return g(b, q, r0@move)
 
             public func main() => ()
@@ -242,7 +242,7 @@ public partial class TypeBindingTest
             func g(q: ref/i32, r: C<uniq{q}/((ref/i32) -> i32)>) -> i32 => 0
 
             func f(b: ref/i32, p: ref/i32, q: ref/i32, r0: C<uniq{p}/((ref{b}/i32) -> i32)>) -> i32
-                origin p outlives q
+                p outlives q
                 return g(q, r0@move)
 
             public func main() => ()
@@ -308,7 +308,7 @@ public partial class TypeBindingTest
             func g(c: ref/i32, q: ref/i32, t: (uniq{q}/((ref{c}/i32) -> i32), i32)) -> i32 => 0
 
             func f(b: ref/i32, q: ref/i32, t0: (uniq{q}/((ref/i32) -> i32), i32)) -> i32
-                origin b outlives q
+                b outlives q
                 return g(b, q, t0@move)
 
             public func main() => ()
@@ -385,8 +385,8 @@ public partial class TypeBindingTest
             "d4v",
             """
             func f(a: ref/i32, b: ref/i32, u0: uniq/((ref{a}/i32) -> i32)) -> i32
-                origin a outlives b
-                origin b outlives a
+                a outlives b
+                b outlives a
                 let u: uniq/((ref{b}/i32) -> i32) = u0@move
                 return 0
 
@@ -401,7 +401,7 @@ public partial class TypeBindingTest
             "d4i",
             """
             func f(a: ref/i32, b: ref/i32, u0: uniq/((ref{a}/i32) -> i32)) -> i32
-                origin a outlives b
+                a outlives b
                 let u: uniq/((ref{b}/i32) -> i32) = u0@move
                 return 0
 
@@ -414,7 +414,7 @@ public partial class TypeBindingTest
             "d4j",
             """
             func f(a: ref/i32, b: ref/i32, u0: uniq/((ref{a}/i32) -> i32)) -> i32
-                origin b outlives a
+                b outlives a
                 let u: uniq/((ref{b}/i32) -> i32) = u0@move
                 return 0
 
@@ -520,7 +520,7 @@ public partial class TypeBindingTest
             func g(c: ref/i32, p: ref/i32, h: (uniq{p}/((ref{c}/i32) -> i32)) -> i32) -> i32 => 0
 
             func f(b: ref/i32, p: ref/i32, h0: (uniq{p}/((ref/i32) -> i32)) -> i32) -> i32
-                origin b outlives p
+                b outlives p
                 return g(b, p, h0@move)
 
             public func main() => ()
@@ -745,8 +745,8 @@ public partial class TypeBindingTest
                 public init(call: (T) -> i32) => self.call = call@move
 
             func f(b: ref/i32, p: ref/i32, q: ref/i32, r0: R<uniq{p}/R<(ref/i32) -> i32>>) -> i32
-                origin q outlives p
-                origin b outlives q
+                q outlives p
+                b outlives q
                 let r: R<uniq{q}/R<(ref{b}/i32) -> i32>> = r0@move
                 return 0
 
@@ -763,8 +763,8 @@ public partial class TypeBindingTest
                 public init(call: (T) -> i32) => self.call = call@move
 
             func f(b: ref/i32, p: ref/i32, q: ref/i32, r0: R<uniq{p}/R<(ref{b}/i32) -> i32>>) -> i32
-                origin q outlives p
-                origin b outlives q
+                q outlives p
+                b outlives q
                 let r: R<uniq{q}/R<(ref{b}/i32) -> i32>> = r0@move
                 return 0
 
@@ -795,9 +795,9 @@ public partial class TypeBindingTest
                 public init(call: (T, U) -> i32) => self.call = call@move
 
             func f(b: ref/i32, c: ref/i32, d: ref/i32, p: ref/i32, q: ref/i32, r0: R2<uniq{p}/((ref/i32) -> i32), uniq{p}/ref{c}/i32>) -> i32
-                origin q outlives p
-                origin b outlives q
-                origin d outlives q
+                q outlives p
+                b outlives q
+                d outlives q
                 let r: R2<uniq{q}/((ref{b}/i32) -> i32), uniq{q}/ref{d}/i32> = r0@move
                 return 0
 
@@ -814,9 +814,9 @@ public partial class TypeBindingTest
                 public init(call: (T, U) -> i32) => self.call = call@move
 
             func f(b: ref/i32, c: ref/i32, d: ref/i32, p: ref/i32, q: ref/i32, r0: R2<uniq{p}/ref{c}/i32, uniq{p}/((ref/i32) -> i32)>) -> i32
-                origin q outlives p
-                origin b outlives q
-                origin d outlives q
+                q outlives p
+                b outlives q
+                d outlives q
                 let r: R2<uniq{q}/ref{d}/i32, uniq{q}/((ref{b}/i32) -> i32)> = r0@move
                 return 0
 
@@ -836,9 +836,9 @@ public partial class TypeBindingTest
                     self.b = b@move
 
             func f(b: ref/i32, c: ref/i32, d: ref/i32, p: ref/i32, q: ref/i32, r0: C2<uniq{p}/((ref/i32) -> i32), uniq{p}/ref{c}/i32>) -> i32
-                origin p outlives q
-                origin b outlives q
-                origin d outlives q
+                p outlives q
+                b outlives q
+                d outlives q
                 let r: C2<uniq{q}/((ref{b}/i32) -> i32), uniq{q}/ref{d}/i32> = r0@move
                 return 0
 
@@ -856,8 +856,8 @@ public partial class TypeBindingTest
 
             // label: invalid (first slot: Function Types under uniq/ differ, per-call vs fixed; second slot: c == d not proven).
             func f(b: ref/i32, c: ref/i32, d: ref/i32, p: ref/i32, q: ref/i32, r0: R2<uniq{p}/((ref/i32) -> i32), uniq{p}/ref{c}/i32>) -> i32
-                origin q outlives p
-                origin b outlives q
+                q outlives p
+                b outlives q
                 let r: R2<uniq{q}/((ref{b}/i32) -> i32), uniq{q}/ref{d}/i32> = r0@move
                 return 0
             public func main() => ()
@@ -877,8 +877,8 @@ public partial class TypeBindingTest
                     self.b = b@move
 
             func f(b: ref/i32, c: ref/i32, d: ref/i32, p: ref/i32, q: ref/i32, r0: C2<uniq{p}/((ref{b}/i32) -> i32), uniq{p}/ref{c}/i32>) -> i32
-                origin p outlives q
-                origin d outlives q
+                p outlives q
+                d outlives q
                 let r: C2<uniq{q}/((ref/i32) -> i32), uniq{q}/ref{d}/i32> = r0@move
                 return 0
 
@@ -898,9 +898,9 @@ public partial class TypeBindingTest
             func g(e: ref/i32, d: ref/i32, q: ref/i32, r: R2<uniq{q}/((ref{e}/i32) -> i32), uniq{q}/ref{d}/i32>) -> i32 => 0
 
             func f(b: ref/i32, c: ref/i32, d: ref/i32, p: ref/i32, q: ref/i32, r0: R2<uniq{p}/((ref/i32) -> i32), uniq{p}/ref{c}/i32>) -> i32
-                origin q outlives p
-                origin b outlives q
-                origin d outlives q
+                q outlives p
+                b outlives q
+                d outlives q
                 return g(b, d, q, r0@move)
 
             public func main() => ()
@@ -916,9 +916,9 @@ public partial class TypeBindingTest
                 public init(call: (T, U) -> i32) => self.call = call@move
 
             func f(b: ref/i32, c: ref/i32, d: ref/i32, p: ref/i32, q: ref/i32, r0: R2<uniq{p}/((ref/i32) -> i32), uniq{p}/ref{c}/i32>, r1: R2<uniq{q}/((ref{b}/i32) -> i32), uniq{q}/ref{d}/i32>) -> i32
-                origin q outlives p
-                origin b outlives q
-                origin d outlives q
+                q outlives p
+                b outlives q
+                d outlives q
                 var r: R2<uniq{q}/((ref{b}/i32) -> i32), uniq{q}/ref{d}/i32> = r1@move
                 r = r0@move
                 return 0
@@ -934,8 +934,8 @@ public partial class TypeBindingTest
             func g(c: ref/i32, q: ref/i32, r: Option<uniq{q}/((ref{c}/i32) -> i32)>) -> i32 => 0
 
             func f(b: ref/i32, p: ref/i32, q: ref/i32, r0: Option<uniq{p}/((ref/i32) -> i32)>) -> i32
-                origin p outlives q
-                origin b outlives q
+                p outlives q
+                b outlives q
                 return g(b, q, r0@move)
 
             public func main() => ()
@@ -949,7 +949,7 @@ public partial class TypeBindingTest
             func g(c: ref/i32, q: ref/i32, r: Option<uniq{q}/((ref{c}/i32) -> i32)>) -> i32 => 0
 
             func f(b: ref/i32, p: ref/i32, q: ref/i32, r0: Option<uniq{p}/((ref{b}/i32) -> i32)>) -> i32
-                origin p outlives q
+                p outlives q
                 return g(b, q, r0@move)
 
             public func main() => ()
@@ -967,8 +967,8 @@ public partial class TypeBindingTest
             func g(c: ref/i32, q: ref/i32, r: E<uniq{q}/((ref{c}/i32) -> i32)>) -> i32 => 0
 
             func f(b: ref/i32, p: ref/i32, q: ref/i32, r0: E<uniq{p}/((ref/i32) -> i32)>) -> i32
-                origin p outlives q
-                origin b outlives q
+                p outlives q
+                b outlives q
                 return g(b, q, r0@move)
 
             public func main() => ()
@@ -986,7 +986,7 @@ public partial class TypeBindingTest
             func g(c: ref/i32, q: ref/i32, r: E<uniq{q}/((ref{c}/i32) -> i32)>) -> i32 => 0
 
             func f(b: ref/i32, p: ref/i32, q: ref/i32, r0: E<uniq{p}/((ref{b}/i32) -> i32)>) -> i32
-                origin p outlives q
+                p outlives q
                 return g(b, q, r0@move)
 
             public func main() => ()
@@ -1000,8 +1000,8 @@ public partial class TypeBindingTest
             func g(c: ref/i32, q: ref/i32, r: Array<uniq{q}/((ref{c}/i32) -> i32)>) -> i32 => 0
 
             func f(b: ref/i32, p: ref/i32, q: ref/i32, r0: Array<uniq{p}/((ref/i32) -> i32)>) -> i32
-                origin p outlives q
-                origin b outlives q
+                p outlives q
+                b outlives q
                 return g(b, q, r0@move)
 
             public func main() => ()
@@ -1015,7 +1015,7 @@ public partial class TypeBindingTest
             func g(c: ref/i32, q: ref/i32, r: Array<uniq{q}/((ref{c}/i32) -> i32)>) -> i32 => 0
 
             func f(b: ref/i32, p: ref/i32, q: ref/i32, r0: Array<uniq{p}/((ref{b}/i32) -> i32)>) -> i32
-                origin p outlives q
+                p outlives q
                 return g(b, q, r0@move)
 
             public func main() => ()
@@ -1033,8 +1033,8 @@ public partial class TypeBindingTest
             func g(c: ref/i32, q: ref/i32, r: W<uniq{q}/((ref{c}/i32) -> i32)>) -> i32 => 0
 
             func f(b: ref/i32, p: ref/i32, q: ref/i32, r0: W<uniq{p}/((ref/i32) -> i32)>) -> i32
-                origin p outlives q
-                origin b outlives q
+                p outlives q
+                b outlives q
                 return g(b, q, r0@move)
 
             public func main() => ()
@@ -1052,7 +1052,7 @@ public partial class TypeBindingTest
             func g(c: ref/i32, q: ref/i32, r: W<uniq{q}/((ref{c}/i32) -> i32)>) -> i32 => 0
 
             func f(b: ref/i32, p: ref/i32, q: ref/i32, r0: W<uniq{p}/((ref{b}/i32) -> i32)>) -> i32
-                origin p outlives q
+                p outlives q
                 return g(b, q, r0@move)
 
             public func main() => ()
@@ -1150,7 +1150,7 @@ public partial class TypeBindingTest
             func g<T>(x: T, y: T) -> i32 => 0
 
             func f(b: ref/i32, q: ref/i32, x0: uniq{q}/((ref/i32) -> i32), y0: uniq{q}/((ref{b}/i32) -> i32)) -> i32
-                origin b outlives q
+                b outlives q
                 return g(x0@move, y0@move)
 
             public func main() => ()
@@ -1164,7 +1164,7 @@ public partial class TypeBindingTest
             func g<T>(x: T, y: T) -> i32 => 0
 
             func f(b: ref/i32, q: ref/i32, x0: uniq{q}/((ref{b}/i32) -> i32), y0: uniq{q}/((ref/i32) -> i32)) -> i32
-                origin b outlives q
+                b outlives q
                 return g(x0@move, y0@move)
 
             public func main() => ()
@@ -1219,8 +1219,8 @@ public partial class TypeBindingTest
                 public init(call: (T) -> i32) => self.call = call@move
 
             func f(b: ref/i32, p: ref/i32, q: ref/i32, r0: R<uniq{p}/((ref{b}/i32) -> i32)>, r1: R<uniq{q}/((ref{b}/i32) -> i32)>) -> i32
-                origin q outlives p
-                origin b outlives q
+                q outlives p
+                b outlives q
                 var r: R<uniq{q}/((ref{b}/i32) -> i32)> = r1@move
                 r = r0@move
                 return 0
@@ -1240,7 +1240,7 @@ public partial class TypeBindingTest
             func g(q: ref/i32, r: R<uniq{q}/((ref/i32) -> i32)>) -> i32 => 0
 
             func f(p: ref/i32, q: ref/i32, r0: R<uniq{p}/((ref/i32) -> i32)>) -> i32
-                origin q outlives p
+                q outlives p
                 return g(q, r0@move)
 
             public func main() => ()
@@ -1292,7 +1292,7 @@ public partial class TypeBindingTest
             "rp1i",
             """
             func f(a: ref/i32, b: ref/i32, u0: uniq/((uniq/ref{a}/i32) -> i32)) -> i32
-                origin a outlives b
+                a outlives b
                 let u: uniq/((uniq/ref{b}/i32) -> i32) = u0@move
                 return 0
 
@@ -1330,7 +1330,8 @@ public partial class TypeBindingTest
             "rp2v",
             """
             func f(a: ref/i32, b: ref/i32, u0: uniq/((uniq/ref{a}/i32) -> i32)) -> i32
-                origin a == b
+                a outlives b
+                b outlives a
                 let u: uniq/((uniq/ref{b}/i32) -> i32) = u0@move
                 return 0
 
@@ -1384,9 +1385,9 @@ public partial class TypeBindingTest
             "s1",
             """
             func f(c: ref/i32, d: ref/i32, p: ref/i32, q: ref/i32, r0: (uniq{p}/i32, uniq{p}/ref{c}/i32)) -> i32
-                origin p outlives q
-                origin c outlives q
-                origin d outlives q
+                p outlives q
+                c outlives q
+                d outlives q
                 let r: (uniq{q}/i64, uniq{q}/ref{d}/i32) = r0@move
                 return 0
 
@@ -1399,9 +1400,9 @@ public partial class TypeBindingTest
             "s2",
             """
             func f(c: ref/i32, d: ref/i32, p: ref/i32, q: ref/i32, r0: (uniq{p}/ref{c}/i32, uniq{p}/i32)) -> i32
-                origin p outlives q
-                origin c outlives q
-                origin d outlives q
+                p outlives q
+                c outlives q
+                d outlives q
                 let r: (uniq{q}/ref{d}/i32, uniq{q}/i64) = r0@move
                 return 0
 
@@ -1414,10 +1415,10 @@ public partial class TypeBindingTest
             "s3",
             """
             func f(b: ref/i32, c: ref/i32, d: ref/i32, p: ref/i32, q: ref/i32, r0: (uniq{p}/((ref/i32) -> i32), uniq{p}/i32, uniq{p}/ref{c}/i32)) -> i32
-                origin p outlives q
-                origin b outlives q
-                origin c outlives q
-                origin d outlives q
+                p outlives q
+                b outlives q
+                c outlives q
+                d outlives q
                 let r: (uniq{q}/((ref{b}/i32) -> i32), uniq{q}/i64, uniq{q}/ref{d}/i32) = r0@move
                 return 0
 
@@ -1501,7 +1502,7 @@ public partial class TypeBindingTest
 
             func g(q: ref/i32, r: R<uniq{q}/((ref/i32) -> i32)>) -> i32 => 0
             func f(b: ref/i32, p: ref/i32, q: ref/i32, r0: R<uniq{p}/((ref{b}/i32) -> i32)>) -> i32
-                origin q outlives p
+                q outlives p
                 var r1 = r0@move
                 return g(q, r1@move)
             public func main() => ()

@@ -48,7 +48,8 @@ struct Cursor<T> {origin source}
     let values: Slice<T>{source}
     var position: isize = 0
     public init(values: Slice<T>)
-        origin values.source == source
+        values.source outlives source
+        source outlives values.source
         self.values = values
     public func next(self: uniq/Self) -> Option<ref{source}/T>
         require self.position < self.values.length else => return .None
@@ -61,7 +62,8 @@ struct View<T> {origin source}
     associate IntoIterable.IteratorType is Cursor<T>{source}
     let values: Slice<T>{source}
     public init(values: Slice<T>)
-        origin values.source == source
+        values.source outlives source
+        source outlives values.source
         self.values = values
     public func intoIterator(self: Self) -> Cursor<T>{source}
         Console.writeLine("Borrowed iterator acquired.")

@@ -495,7 +495,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.2.2, 15.2.3 (PLAN G2080): a meet read at `use` is normalized under the premises of the declaration being checked: an
-    // operand they prove equal to `static` (`origin t outlives static`; their published fact, PremisesProveStatic) outlives every other
+    // operand they prove equal to `static` (`t outlives static`; their published fact, PremisesProveStatic) outlives every other
     // operand, so it leaves while another remains, as a written `static` leaves in Meet, which forms one Origin for every declaration and
     // reads no premise. So `x outlives (u and t)` records x as u's source, which every reader of u then reads. `origin` is a meet
     // (SuppliedAtUse's one call).

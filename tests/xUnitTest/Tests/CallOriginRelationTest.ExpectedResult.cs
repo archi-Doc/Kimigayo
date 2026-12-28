@@ -34,7 +34,7 @@ public partial class CallOriginRelationTest
             "func oko<T, U>(a: T) -> Result<Option<T>, U> => .Ok(.Some(a@move))\nfunc keep<V>(x: Result<ref{origin k}/i32, V>, z: V) -> ref{k}/i32 => $abort(\"no\")\n" +
             "func use(p: ref{static}/i32, q: ref{origin q1}/i32, b: ref{origin b1}/i32, u: ref{origin u1}/i32, f: (ref{b1}/i32) -> i32, g: (ref{u1}/i32) -> i32, " +
             "r: Reg<ref{b1}/i32>, t: (ref{static}/i32, i32), w: (ref{u1}/i32, i32)) -> ";
-        var program = Head + result + "\n    origin q1 outlives b1\n    let m: i32 = 3\n    return ";
+        var program = Head + result + "\n    q1 outlives b1\n    let m: i32 = 3\n    return ";
         CompilationTestHelper.AssertRecordsAtLines(form, program + value + "\n" + Main, string.Empty);
         CompilationTestHelper.AssertRecordsAtLines(form + "-i", program + longer + "\n" + Main, $"{code}: return {longer}");
     }
@@ -74,7 +74,7 @@ public partial class CallOriginRelationTest
     {
         const string Head = "contract K<T>\n    associate Item\nstruct M<T>\n    Self is K<T>\n    associate Item is i32\n    public init() => ()\nstruct L<T>\n    Self is K<T>\n    associate Item is T\n    public init() => ()\n" +
             "struct V\n    public let v: i32\n    public init() => self.v = 1\nstruct F<T>\n    Self is K<T>\n    associate Item is V\n    public init() => ()\n";
-        const string Clauses = "    C is K<ref{b}/i32>\n    origin b outlives q\n    return $abort(\"no\")\n";
+        const string Clauses = "    C is K<ref{b}/i32>\n    b outlives q\n    return $abort(\"no\")\n";
         const string Inputs = "func put<C>(o: uniq/ref{origin b}/i32, w: Option<(ref{q}/i32) -> i32>, t: ref/C, n: ref{origin q}/i32";
         var program = Head + $"{Inputs}{input}) -> {result}\n{Clauses}" + (form == "overload" ? $"{Inputs}, x: ref/bool) -> i32\n{Clauses}" : string.Empty) +
             $"func at(o: uniq/ref{{origin b}}/i32, d: ref{{origin c}}/i32) -> i32\n    let n = o@follow\n    {use}\n    return 0\n";

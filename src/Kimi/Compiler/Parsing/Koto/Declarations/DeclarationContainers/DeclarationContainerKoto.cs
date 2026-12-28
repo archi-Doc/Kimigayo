@@ -1048,31 +1048,31 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
             Parser.ReportPendingAttributes(ref reader);
         }
 
-        // SPEC 8.11.1: an effect specification is a Contract item; elsewhere it declares no bound, judged from the list's container.
-        // Like the Constraints and relations below, it takes no attributes (SPEC 6.7).
-        if (Parser.IsEffectStart(ref reader, specification: true))
-        {
-            Parser.ReportPendingAttributes(ref reader);
-            Parser.RejectAccessWord(ref reader);
-            this.AddLast(Parser.ParseEffectItem(ref reader, list));
-            return;
-        }
-
         // Count and uniqueness rules are judged after selection, so excluded syntax skips them (SPEC 19.4).
         var acceptsTypeConstraints = state.AcceptsTypeConstraints || reader.InExcludedSyntax;
         if (Parser.IsOriginRelationStart(ref reader))
         {
             Parser.ReportPendingAttributes(ref reader);
             Parser.RejectAccessWord(ref reader);
-            var keyword = reader.CurrentTokenRange;
+            var start = reader.CurrentTokenRange;
             var relation = Parser.ParseOriginRelation(ref reader);
             if (!acceptsTypeConstraints)
             {
                 relation.AddDiagnostic(DiagnosticCode.DuplicateTypeConstraintDefinition_Kd);
             }
 
-            CheckDeclarationOrder(ref reader, ref state.DeclarationOrder, DeclarationOrder.TypeConstraint, keyword);
+            CheckDeclarationOrder(ref reader, ref state.DeclarationOrder, DeclarationOrder.TypeConstraint, start);
             OriginClauses.Add(this, relation);
+            return;
+        }
+
+        // SPEC 8.11.1: an effect specification is a Contract item; elsewhere it declares no bound, judged from the list's container.
+        // Like the relations above and the Constraints below, it takes no attributes (SPEC 6.7).
+        if (Parser.IsEffectStart(ref reader, specification: true))
+        {
+            Parser.ReportPendingAttributes(ref reader);
+            Parser.RejectAccessWord(ref reader);
+            this.AddLast(Parser.ParseEffectItem(ref reader, list));
             return;
         }
 

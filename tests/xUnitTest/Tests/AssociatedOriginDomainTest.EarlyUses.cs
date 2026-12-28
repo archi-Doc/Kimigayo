@@ -67,11 +67,11 @@ public partial class AssociatedOriginDomainTest
     private static void AssertOwed(string program, string place)
     {
         Assert.Equal($"UnprovenOriginRelation_Kd {place}", MirBorrowsTest.Records($"{program.Replace("REL", string.Empty)}public func main() => ()\n"));
-        Assert.Equal(string.Empty, MirBorrowsTest.Records($"{program.Replace("REL", "    origin a outlives b\n")}public func main() => ()\n"));
+        Assert.Equal(string.Empty, MirBorrowsTest.Records($"{program.Replace("REL", "    a outlives b\n")}public func main() => ()\n"));
     }
 
     private static string Chain(int count)
-        => $"{Viewed}func k(a: ref/i32, b: ref/i32) -> ref{{b}}/i32\n    origin a outlives b\n    let w0 = b\n" + string.Concat(Enumerable.Range(1, count).Select(static i =>
+        => $"{Viewed}func k(a: ref/i32, b: ref/i32) -> ref{{b}}/i32\n    a outlives b\n    let w0 = b\n" + string.Concat(Enumerable.Range(1, count).Select(static i =>
             $"    func g{i}<X>(x: ref{{origin q}}/i32, y: ref{{origin r}}/i32, o: X, m: Option<X.(KV).View{{q, r}}>) -> ref{{r}}/i32\n        X is KV\n        return x\n" +
             $"    let w{i} = g{i}(a, b, S0.init(), .None)\n")) + $"    return w{count}\npublic func main() => ()\n";
 }

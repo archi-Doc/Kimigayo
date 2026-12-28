@@ -29,7 +29,7 @@ public class ScalarResultUnificationTest
     // UnprovenOriginRelation_Kd per unproven direction, j5's two (before: FailJoin's located Unsupported_Kd, DECISIONS BU-156 as amended
     // by R7-P7b-2 commit 2). owj's sources are all `{static}`, one Type, so it is accepted (before: its waiting inner join's
     // Unsupported_Kd). A source whose structure differs is a Type mismatch in any source order (15.6.1,
-    // JoinFailure's rank): o3a-o3c. A join a premise proves is one Type (b1-selfjoin, `origin a == source`). Each row's records by code.
+    // JoinFailure's rank): o3a-o3c. A join a premise proves is one Type (b1-selfjoin, two lines that make a and source equal). Each row's records by code.
     [Theory]
     [InlineData("func f(p: Option<ref{origin a}/i32>, q: Option<ref{origin b}/i32>, c: bool) -> i32\n    let z = if c => p else => q\n    _ = z\n    return 0\n", "clean")] // j1-option-join
     [InlineData("func f(p: Option<ref{origin a}/i32>, q: Option<ref{origin b}/i32>, c: bool) -> Option<ref{a}/i32>\n    return if c => p else => q\n", "1*UnprovenOriginRelation_Kd")] // j1e-option-join-escape

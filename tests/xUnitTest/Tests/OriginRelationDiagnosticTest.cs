@@ -82,12 +82,12 @@ public partial class OriginRelationDiagnosticTest
     private const string WrittenClosure = "func [] (p: ref{lr}/ref{sq}/i32, s: ref{sq}/i32) -> ref{lr}/i32 => s";
 
     private const string WrittenParameter = "func k(q: ref/i32, r: ref/i32, t: ref{origin b}/ref{origin a}/i32, " +
-        "f: (ref{r}/ref{q}/i32) -> ref{r}/i32) -> ref{r}/i32\n    origin a outlives q\n    origin b outlives r\n";
+        "f: (ref{r}/ref{q}/i32) -> ref{r}/i32) -> ref{r}/i32\n    a outlives q\n    b outlives r\n";
 
     // The same parameter with WrittenClosure's two inputs, passed the Closure by a body that keeps k's result past the block of `short`.
     private const string WrittenParameterCalled = "func k(q: ref/i32, r: ref/i32, t: ref{origin b}/ref{origin a}/i32, " +
         "f: (ref{r}/ref{q}/i32, ref{q}/i32) -> ref{r}/i32) -> ref{r}/i32\n" +
-        "    origin a outlives q\n    origin b outlives r\n    return f(t, q)\n" + KeepHead +
+        "    a outlives q\n    b outlives r\n    return f(t, q)\n" + KeepHead +
         "    if true\n        let short = 2\n        let sq = short@ref\n" +
         "        let f = " + WrittenClosure + "\n        keep = k(sq, lr, lr2@ref, f)\n    return keep@follow\n";
 
@@ -102,7 +102,7 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("func f(a: ref/i32, b: ref/i32) -> i32\n    let r: ref{a}/i32 = b\n    return r@follow\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "b", "requires b outlives a, which is not proven", null)]
     [InlineData("func pick<length N, T>(values: ref{origin source}/[N of T]) -> ref{origin sorce}/T\n    return values[0]@ref/T\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "values[0]@ref/T", "requires source outlives sorce, which is not proven", null)]
     // SPEC 15.3.6, 15.6.5 (PLAN G1975): a bound that is a meet with an inferred region asks for the region's candidate, at the argument.
-    [InlineData(MirOriginsTest.Slot + "func f(p: ref/i32, q: ref/i32, a: ref/i32) -> ref{q}/i32\n    origin p outlives q\n    var c: D{origin x} = D.init(v: p)\n" + MirOriginsTest.Carried + "    return d(a)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "a", "requires a outlives (p and q), which is not proven", null)]
+    [InlineData(MirOriginsTest.Slot + "func f(p: ref/i32, q: ref/i32, a: ref/i32) -> ref{q}/i32\n    p outlives q\n    var c: D{origin x} = D.init(v: p)\n" + MirOriginsTest.Carried + "    return d(a)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "a", "requires a outlives (p and q), which is not proven", null)]
     // SPEC 15.6.3, 22.2.3: an Iterator's item Reborrowed through `self` from an exclusive Field is contained in the receiver's Origin;
     // no effect bound exempts it (the adopted proposal Abstract Calls Reach by Paths removed `preserves results`' exemption, PLAN G193).
     [InlineData(Cursor + "    public func next(self: uniq/Self) -> Option<ref{source}/i32> => .Some(self.value)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "self.value", "requires self outlives self.source, which is not proven", null)]
@@ -183,10 +183,10 @@ public partial class OriginRelationDiagnosticTest
     [Theory]
     [InlineData(Apply + Constant + "func use()\n    let v = constant()\n    let k = func [v] () -> i32 => v@follow\n    let r = apply(k)\n" + Main, "UnprovenConstraint_Kd k: omitted constant(); Common Function conversion requires an Owned environment (SPEC 7.7.4, 15.2.3); the capture v depends on the omitted Origin of constant(), which is not static / origin 4:13 constant(), origin 5:19 v")] // SPEC 15.3.6: v's region has no candidate and is read as what constant() gives (blind .94, 1225ef)
     [InlineData(Apply + "func use(p: raw/i32)\n    let outer = func (q: raw/i32)\n        unsafe\n            let r = (*q)@ref\n            return func [r] () -> i32 => r@follow\n    let r = apply(outer(p))\n" + Main, "UnprovenConstraint_Kd outer(p): omitted outer(p); Common Function conversion requires an Owned environment (SPEC 7.7.4, 15.2.3); the capture r depends on the omitted Origin of outer(p), which is not static / origin 6:26 r")]
-    [InlineData("func bounded(n: ref/i32) -> ref{origin s}/i32\n    origin n outlives s\n    return n\nfunc makeOf<T>(f: (ref/i32) -> T) -> T => $abort(\"never\")\npublic func main() -> ()\n    let r = makeOf(bounded)\n    Console.writeLine(\"\\(r@follow)\")\n", "UnprovenOriginContract_Kd bounded: omitted ref/i32, omitted bounded; the result requires the omitted Origin of ref/i32 outlives the omitted Origin of bounded, which is not proven / origin 4:20 ref/i32, origin 6:20 bounded")]
-    [InlineData("func bounded(n: ref/i32) -> ref{origin s}/i32\n    origin n outlives s\n    return n\nfunc makeOf2<T>(f: (ref/i32) -> T, k: i32) -> T => $abort(\"never\")\npublic func main() -> ()\n    let r = makeOf2(bounded, 1)\n    Console.writeLine(\"\\(r@follow)\")\n", "UnprovenOriginContract_Kd bounded: omitted ref/i32, omitted bounded; the result requires the omitted Origin of ref/i32 outlives the omitted Origin of bounded, which is not proven / origin 4:21 ref/i32, origin 6:21 bounded")]
-    [InlineData("func bounded(n: ref/i32) -> ref{origin s}/i32\n    origin n outlives s\n    return n\nfunc makeOf2<T>(k: i32, f: (ref/i32) -> T) -> T => $abort(\"never\")\npublic func main() -> ()\n    let r = makeOf2(1, bounded)\n    Console.writeLine(\"\\(r@follow)\")\n", "UnprovenOriginContract_Kd bounded: omitted ref/i32, omitted bounded; the result requires the omitted Origin of ref/i32 outlives the omitted Origin of bounded, which is not proven / origin 4:29 ref/i32, origin 6:24 bounded")]
-    [InlineData("func bounded(n: ref/i32) -> ref{origin s}/i32\n    origin n outlives s\n    return n\nfunc makeOf<T>(f: (ref/i32) -> T) -> T => $abort(\"never\")\npublic func main() -> ()\n    let f = bounded\n    let r = makeOf(f)\n    Console.writeLine(\"\\(r@follow)\")\n", "UnprovenOriginContract_Kd f: omitted ref/i32, omitted f; the result requires the omitted Origin of ref/i32 outlives the omitted Origin of f, which is not proven / origin 4:20 ref/i32, origin 7:20 f")]
+    [InlineData("func bounded(n: ref/i32) -> ref{origin s}/i32\n    n outlives s\n    return n\nfunc makeOf<T>(f: (ref/i32) -> T) -> T => $abort(\"never\")\npublic func main() -> ()\n    let r = makeOf(bounded)\n    Console.writeLine(\"\\(r@follow)\")\n", "UnprovenOriginContract_Kd bounded: omitted ref/i32, omitted bounded; the result requires the omitted Origin of ref/i32 outlives the omitted Origin of bounded, which is not proven / origin 4:20 ref/i32, origin 6:20 bounded")]
+    [InlineData("func bounded(n: ref/i32) -> ref{origin s}/i32\n    n outlives s\n    return n\nfunc makeOf2<T>(f: (ref/i32) -> T, k: i32) -> T => $abort(\"never\")\npublic func main() -> ()\n    let r = makeOf2(bounded, 1)\n    Console.writeLine(\"\\(r@follow)\")\n", "UnprovenOriginContract_Kd bounded: omitted ref/i32, omitted bounded; the result requires the omitted Origin of ref/i32 outlives the omitted Origin of bounded, which is not proven / origin 4:21 ref/i32, origin 6:21 bounded")]
+    [InlineData("func bounded(n: ref/i32) -> ref{origin s}/i32\n    n outlives s\n    return n\nfunc makeOf2<T>(k: i32, f: (ref/i32) -> T) -> T => $abort(\"never\")\npublic func main() -> ()\n    let r = makeOf2(1, bounded)\n    Console.writeLine(\"\\(r@follow)\")\n", "UnprovenOriginContract_Kd bounded: omitted ref/i32, omitted bounded; the result requires the omitted Origin of ref/i32 outlives the omitted Origin of bounded, which is not proven / origin 4:29 ref/i32, origin 6:24 bounded")]
+    [InlineData("func bounded(n: ref/i32) -> ref{origin s}/i32\n    n outlives s\n    return n\nfunc makeOf<T>(f: (ref/i32) -> T) -> T => $abort(\"never\")\npublic func main() -> ()\n    let f = bounded\n    let r = makeOf(f)\n    Console.writeLine(\"\\(r@follow)\")\n", "UnprovenOriginContract_Kd f: omitted ref/i32, omitted f; the result requires the omitted Origin of ref/i32 outlives the omitted Origin of f, which is not proven / origin 4:20 ref/i32, origin 7:20 f")]
     [InlineData("func make<T>(action: (ref/i32) -> T) -> i32 => 7\nfunc run()\n    let m = make(func (k: ref/i32) -> ref/i32 => k)\n" + Main, "UnprovenOriginContract_Kd func (k: ref/i32) -> ref/i32 => k: omitted ref/i32, omitted func (k: ref/i32) -> ref/i32 => k; the result requires the omitted Origin of ref/i32 outlives the omitted Origin of func (k: ref/i32) -> ref/i32 => k, which is not proven / origin 1:23 ref/i32, origin 3:18 func (k: ref/i32) -> ref/i32 => k")]
     [InlineData(Constant + "func keep(x: ref{static}/i32) -> i32 => 0\nfunc f() -> i32\n    return keep(constant())\n" + Main, "")]
     [InlineData(Constant + "func f() -> i32\n    let g = func () -> ref{static}/i32 => constant()\n    return 0\n" + Main, "")]
@@ -224,7 +224,7 @@ public partial class OriginRelationDiagnosticTest
     [InlineData(KeepHead + "    if true\n        let short = 2\n        let sq = short@ref\n        let f: " + WrittenInputs + " = " + WrittenClosure + "\n        keep = f(lr2@ref, sq)\n    return keep@follow\n", "ComparisonLoanConflict_Kd let short = 2")]
     [InlineData(KeepHead + "    if true\n        let short = 2\n        let sq = short@ref\n        let f: " + WrittenInputs + " = func [] (p, s) => s\n        keep = f(lr2@ref, sq)\n    return keep@follow\n", "ComparisonLoanConflict_Kd let short = 2")]
     [InlineData(KeepHead + "    if true\n        let short = 2\n        let sq = short@ref\n        let f: " + WrittenInputs + " = " + WrittenClosure + "\n        keep = f(lr2@ref, sq)\n    let b: bool = 3\n    return keep@follow\n", "ComparisonLoanConflict_Kd let short = 2; TypeMismatch_Kd 3")]
-    [InlineData(WrittenParameter + "    origin q outlives r\n    return f(t)\n", "")]
+    [InlineData(WrittenParameter + "    q outlives r\n    return f(t)\n", "")]
     [InlineData(WrittenParameter + "    return f(t)\n", "UnprovenOriginRelation_Kd t")]
     [InlineData(WrittenParameter + "    return f(t)\nfunc m() -> i32\n    let b: bool = 3\n    return 0\n", "UnprovenOriginRelation_Kd t; TypeMismatch_Kd 3")]
     // WrittenParameterCalled (SPEC 15.6.1, 23.1.2; PLAN G492-a (ii) with G379's Closure half, design-ii.md §13.18.8 item 4): `f`, a
@@ -308,7 +308,7 @@ public partial class OriginRelationDiagnosticTest
     // g11 a dependent PrerequisiteUnavailable_Kd beside its two). A stated Origin of the expected element Type stays fixed (B's ruling 1):
     // g5's one record is b's, as its assignment twin g5t's, and a stated Dictionary value Type's alike (l_dict_stated: b's one record, the
     // literal's dependent one gone; B's ruling 10). Valid twins: equal inner Origins (g3, g3u), a covariant inner `ref` (g4), a
-    // premise (g7) or a cycle (k1, k1u; dev: InternalInvariant_Kd) proving `p == q`, and equal Types (c1s, p1s); the cycle at a join is
+    // cycle of premises (k1, k1u; dev: InternalInvariant_Kd) proving `p == q`, and equal Types (c1s, p1s); the cycle at a join is
     // PLAN G394's (its root IsSubtype reads no premise). A contravariant position whose Origins differ (c1, c1c, and c1v) takes a region
     // of the place, which both bound from below (SPEC 15.3.6: with no candidate it is a local region; APlacesRegionHasItsVerdict); a stated one stays (c_stated).
     // An unformed pair layer (p1) is its formation record alone, as the fit's FitOuterOrigins decides (dev: InternalInvariant_Kd beside).
@@ -328,20 +328,19 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("g4", "func f(a: ref{origin r}/ref{origin p}/i32, b: ref{r}/ref{origin q}/i32) -> i32\n    let arr: Array<ref/ref/i32> = [a, b]\n    return 0\n", "")]
     [InlineData("g5", G1379Pq + "    let arr: Array<uniq{r}/ref{p}/i32> = [a@move, b@move]\n    return 0\n", "UnprovenOriginRelation@2:51")]
     [InlineData("g5t", G1379Pq + "    var w: uniq{r}/ref{p}/i32 = a@move\n    w = b@move\n    return 0\n", "UnprovenOriginRelation@3:9")]
-    [InlineData("g7", G1379Pq + "    origin p == q\n    let arr: Array<uniq/ref/i32> = [a@move, b@move]\n    return 0\n", "")]
     [InlineData("g10", G1379Pq + "    let arr: [_ of _] = [a@move, b@move]\n    return 0\n", "UnprovenOriginRelation@2:26 UnprovenOriginRelation@2:34")]
     [InlineData("g11", G1379Pq + "    let d: Dictionary<i32, uniq/ref/i32> = [1: a@move, 2: b@move]\n    return 0\n", "UnprovenOriginRelation@2:48 UnprovenOriginRelation@2:59")]
     [InlineData("l_dict_stated", G1379Pq + "    let d: Dictionary<i32, uniq{r}/ref{p}/i32> = [1: a@move, 2: b@move]\n    return 0\n", "UnprovenOriginRelation@2:65")]
     [InlineData("g12", G1379Pq + "    let d = [1: a@move, 2: b@move]\n    return 0\n", "UnprovenOriginRelation@2:17 UnprovenOriginRelation@2:28")]
     [InlineData("g13", G1379Ps + "    let arr: Array<uniq/ref/i32> = [a@move, b@move]\n    return 0\n", "UnprovenOriginRelation@2:37 UnprovenOriginRelation@2:45")]
     [InlineData("g13u", G1379Ps + "    let arr = [a@move, b@move]\n    return 0\n", "UnprovenOriginRelation@2:16 UnprovenOriginRelation@2:24")]
-    [InlineData("k1", G1379Pq + "    origin p outlives q\n    origin q outlives p\n    let arr: Array<uniq/ref/i32> = [a@move, b@move]\n    return 0\n", "")]
-    [InlineData("k1u", G1379Pq + "    origin p outlives q\n    origin q outlives p\n    let arr = [a@move, b@move]\n    return 0\n", "")]
+    [InlineData("k1", G1379Pq + "    p outlives q\n    q outlives p\n    let arr: Array<uniq/ref/i32> = [a@move, b@move]\n    return 0\n", "")]
+    [InlineData("k1u", G1379Pq + "    p outlives q\n    q outlives p\n    let arr = [a@move, b@move]\n    return 0\n", "")]
     [InlineData("c1", G1379Sink + "func g(a: Sink<ref{origin p}/i32>, b: Sink<ref{origin q}/i32>) -> i32\n    let arr = [a@move, b@move]\n    return 0\n", "")]
     [InlineData("c1c", G1379Sink + "func g(a: Sink<ref{origin p}/i32>, b: Sink<ref{origin q}/i32>) -> i32\n    let arr: Array<Sink<ref/i32>> = [a@move, b@move]\n    return 0\n", "")]
-    [InlineData("c1v", G1379Sink + "func g(a: Sink<ref{origin p}/i32>, b: Sink<ref{origin q}/i32>) -> i32\n    origin q outlives p\n    let arr = [a@move, b@move]\n    return 0\n", "")]
+    [InlineData("c1v", G1379Sink + "func g(a: Sink<ref{origin p}/i32>, b: Sink<ref{origin q}/i32>) -> i32\n    q outlives p\n    let arr = [a@move, b@move]\n    return 0\n", "")]
     [InlineData("c_stated", G1379Sink + "func g(a: Sink<ref{origin p}/i32>, b: Sink<ref{origin q}/i32>) -> i32\n    let arr: Array<Sink<ref{p}/i32>> = [a@move, b@move]\n    return 0\n", "UnprovenOriginRelation@5:49")]
-    [InlineData("c_stated_v", G1379Sink + "func g(a: Sink<ref{origin p}/i32>, b: Sink<ref{origin q}/i32>) -> i32\n    origin p outlives q\n    let arr: Array<Sink<ref{p}/i32>> = [a@move, b@move]\n    return 0\n", "")]
+    [InlineData("c_stated_v", G1379Sink + "func g(a: Sink<ref{origin p}/i32>, b: Sink<ref{origin q}/i32>) -> i32\n    p outlives q\n    let arr: Array<Sink<ref{p}/i32>> = [a@move, b@move]\n    return 0\n", "")]
     [InlineData("c1s", G1379Sink + "func g(a: Sink<ref{origin p}/i32>, b: Sink<ref{p}/i32>) -> i32\n    let arr = [a@move, b@move]\n    return 0\n", "")]
     [InlineData("p1", "func g<s/T>(w: s/T, a: Option<s/i32>, b: Option<s{origin r}/i32>) -> i32\n    s is ref or uniq\n    let arr = [a@move, b@move]\n    return 0\n", "MissingOriginBinding@1:31")]
     [InlineData("p1s", "func g<s/T>(w: s/T, a: Option<s{origin r}/i32>, b: Option<s{r}/i32>) -> i32\n    s is ref or uniq\n    let arr = [a@move, b@move]\n    return 0\n", "")]
@@ -366,8 +365,8 @@ public partial class OriginRelationDiagnosticTest
 
     // SPEC 15.6.1: a relation that a premise proves is no failure.
     [Theory]
-    [InlineData("func f(x: ref/i32, y: ref/i32, c: bool) -> ref{x}/i32\n    origin y outlives x\n    return if c => x else => y\n")]
-    [InlineData("func g(x: ref/i32, y: ref/i32) -> ref{x}/i32\n    origin y outlives x\n    return y\n")]
+    [InlineData("func f(x: ref/i32, y: ref/i32, c: bool) -> ref{x}/i32\n    y outlives x\n    return if c => x else => y\n")]
+    [InlineData("func g(x: ref/i32, y: ref/i32) -> ref{x}/i32\n    y outlives x\n    return y\n")]
     [InlineData(Holder + "func pick(p: ref/Holder) -> ref{p}/ref{p}/i32 => p.item@ref\n")]
     [InlineData("func ok(x: ref/i32, y: ref/i32) -> ref{x and y}/i32 => x\n")]
     [InlineData("func viaLocal(x: ref/i32) -> ref{x}/i32\n    let r = x\n    return r\n")]
@@ -468,7 +467,7 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("struct Holder3 {origin a}\n    public var t: (uniq{a}/i32, i32)\nfunc f(h: uniq{origin s}/Holder3{origin a}) -> ()\n    h.t.0\n    _ = h.t.0\n", "")]
     [InlineData("func f(p: uniq{origin s}/(Array<uniq{origin a}/i32>), q: uniq{s}/([2 of uniq{a}/i32])) -> ()\n    p[0]\n    _ = p[0]\n    (p[0])\n    q[0]\n    (q[0])\n", "")]
     [InlineData("func f(d: uniq{origin s}/(Dictionary<i32, uniq{origin a}/i32>)) -> ()\n    _ = d[1]\n", "")]
-    [InlineData(Discarding + "    origin s outlives a\n    _ = h.link\n    h.link\n", "")]
+    [InlineData(Discarding + "    s outlives a\n    _ = h.link\n    h.link\n", "")]
     [InlineData(Discarding + "    let x = h.link\n    _ = x\n", "")]
     [InlineData(Holder2 + "func id(x: uniq{origin b}/i32) -> uniq{b}/i32 => x\nfunc f(h: uniq{origin s}/Holder2{origin a}) -> ()\n    id(h.link)\n    _ = id(h.link)\n", "")]
     [InlineData("func f<s/T>(p: uniq{origin b}/s{origin a}/T) -> ()\n    s is uniq\n    p@follow\n    _ = p@follow\n    (p@follow)\n", "")]
@@ -544,14 +543,14 @@ public partial class OriginRelationDiagnosticTest
     [Fact]
     public void ADeclarationsNestedResultRecordsItsTypesClause()
     {
-        var source = "struct Hold {origin s}\n    origin s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\n" +
+        var source = "struct Hold {origin s}\n    s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\n" +
             "struct Host {origin a}\n    public let make: () -> Hold{a}\n    public init(make: () -> Hold{a}) => self.make = make@move\n" + Main;
         var errors = DiagnosticCorpus.Check(source).Diagnostics;
         Assert.All(errors, static x => Assert.Equal((nameof(DiagnosticCode.UnprovenOriginRelation_Kd), DiagnosticCategory.Proof), (x.Code, x.Category)));
         Assert.Equal(
             [
-                "Hold{a}: requires a outlives static, which is not proven; outlives a static declared; relation origin s outlives static",
-                "Hold{a}: requires self.a outlives static, which is not proven; outlives self.a static declared; relation origin s outlives static",
+                "Hold{a}: requires a outlives static, which is not proven; outlives a static declared; relation s outlives static",
+                "Hold{a}: requires self.a outlives static, which is not proven; outlives self.a static declared; relation s outlives static",
             ],
             errors.Select(x => $"{Text(source, x.Span)}: {x.Label}; {string.Join(' ', x.Reason!.Select(static y => y.Value))}; " +
                 (x.Related is null ? "none" : string.Join(", ", x.Related.Select(y => $"{y.Role} {Text(source, y.Span)}")))));
@@ -569,54 +568,54 @@ public partial class OriginRelationDiagnosticTest
     // H13: a conformance argument's own row is its conformance's column (O-833 (A), O-820 (B'); SPEC 8.6.1), owed at each use and judged at
     // no root: nothing here uses the conformance (ConformanceConditionTest.ABoundReferencesConditionsAreOwedAtEachUse; formerly one record
     // at the root).
-    [InlineData("contract Keep<T>\n    func size(self: ref/Self) -> i32\nstruct Hold {origin s}\n    origin s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    Self is Keep<Hold{a}>\n    public init() => ()\n    public func size(self: ref/Self) -> i32 => 0\n", "")]
+    [InlineData("contract Keep<T>\n    func size(self: ref/Self) -> i32\nstruct Hold {origin s}\n    s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    Self is Keep<Hold{a}>\n    public init() => ()\n    public func size(self: ref/Self) -> i32 => 0\n", "")]
     // X1: a nested result in a conformance argument is its conformance's column as H13's row is (the owner's O-1128 (A); formerly one record at the root).
-    [InlineData("contract Keep<T>\n    func size(self: ref/Self) -> i32\nstruct Hold {origin s}\n    origin s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    Self is Keep<() -> Hold{a}>\n    public init() => ()\n    public func size(self: ref/Self) -> i32 => 0\n", "")]
+    [InlineData("contract Keep<T>\n    func size(self: ref/Self) -> i32\nstruct Hold {origin s}\n    s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    Self is Keep<() -> Hold{a}>\n    public init() => ()\n    public func size(self: ref/Self) -> i32 => 0\n", "")]
     // X5b: a signature's nested result.
-    [InlineData("struct Hold {origin s}\n    origin s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nfunc take(r: ref{origin a}/i32, make: () -> Hold{a}) -> () => ()\n", "UnprovenOriginRelation_Kd Hold{a} / relation origin s outlives static")]
+    [InlineData("struct Hold {origin s}\n    s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nfunc take(r: ref{origin a}/i32, make: () -> Hold{a}) -> () => ()\n", "UnprovenOriginRelation_Kd Hold{a} / relation s outlives static")]
     // H22: one Type formed as a Field and as a local: the Field's clause is Host's published formation (O-757 (A)), the local's is its own;
     // the owner's O-835 (A) (SPEC 15.3.6): Hold's clause makes the construction's slot `static`, so its one failure is the argument's
     // record, relating that clause (UnprovenConstraint_Kd at Hold.init(r) before; H24 and H24b's at E.One(r) relate none yet).
-    [InlineData("struct Hold {origin s}\n    origin s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    public var item: Hold{a}\n        get\n        set\n    public init(item: Hold{a}) => self.item = item@move\nfunc f(r: ref{origin a}/i32) -> ()\n    let h: Hold{a} = Hold.init(r)\n", "UnprovenOriginRelation_Kd Hold{a} / relation origin s outlives static | UnprovenOriginRelation_Kd r / relation origin s outlives static")]
+    [InlineData("struct Hold {origin s}\n    s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    public var item: Hold{a}\n        get\n        set\n    public init(item: Hold{a}) => self.item = item@move\nfunc f(r: ref{origin a}/i32) -> ()\n    let h: Hold{a} = Hold.init(r)\n", "UnprovenOriginRelation_Kd Hold{a} / relation s outlives static | UnprovenOriginRelation_Kd r / relation s outlives static")]
     // H23: a Closure's nested result, its body's (A5).
-    [InlineData("struct T {origin a}\n    origin a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc k(q: ref/i32) -> i32\n    let c = func [] (g: () -> T{q}) -> i32 => 0\n    return 0\n", "UnprovenOriginRelation_Kd T{q} / relation origin a outlives static")]
+    [InlineData("struct T {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc k(q: ref/i32) -> i32\n    let c = func [] (g: () -> T{q}) -> i32 => 0\n    return 0\n", "UnprovenOriginRelation_Kd T{q} / relation a outlives static")]
     // H24: a body use: the argument's fit since the owner's O-835 (A) (G491 D1's UnprovenConstraint_Kd at E.One(r) before); a Case
     // payload's fit relates no clause yet (class 4, PLAN row pending).
-    [InlineData("enum E {origin a}\n    origin a outlives static\n    One(ref{a}/i32)\nfunc take(e: E{origin b}) -> () => ()\nfunc bad(r: ref/i32) -> () => take(E.One(r))\n", "UnprovenOriginRelation_Kd r")]
+    [InlineData("enum E {origin a}\n    a outlives static\n    One(ref{a}/i32)\nfunc take(e: E{origin b}) -> () => ()\nfunc bad(r: ref/i32) -> () => take(E.One(r))\n", "UnprovenOriginRelation_Kd r")]
     // H24b: a body use in a local's initializer: the same.
-    [InlineData("enum E {origin a}\n    origin a outlives static\n    One(ref{a}/i32)\nfunc take(e: E{origin b}) -> () => ()\nfunc bad(r: ref/i32) -> ()\n    let e = E.One(r)\n", "UnprovenOriginRelation_Kd r")]
+    [InlineData("enum E {origin a}\n    a outlives static\n    One(ref{a}/i32)\nfunc take(e: E{origin b}) -> () => ()\nfunc bad(r: ref/i32) -> ()\n    let e = E.One(r)\n", "UnprovenOriginRelation_Kd r")]
     // O-757 C1 (o757 rulings 27, 29 F1; DECISIONS R7-M422 L1; PLAN G2182): a formation root held back before PublishFormations (the
     // projection normalizes only under Host's published formation) is the located limit at the root, and its declaration rests on it.
     // A1: an enum Case's projection.
-    [InlineData("contract Source\n    associate Item\nstruct Hold {origin s}\n    origin s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    origin a outlives static\n    Self is Source\n    associate Item is Hold{a}\n    public init() => ()\nenum E {origin b}\n    One(Host{b}.Item)\n", "Unsupported_Kd Host{b}.Item")]
+    [InlineData("contract Source\n    associate Item\nstruct Hold {origin s}\n    s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    a outlives static\n    Self is Source\n    associate Item is Hold{a}\n    public init() => ()\nenum E {origin b}\n    One(Host{b}.Item)\n", "Unsupported_Kd Host{b}.Item")]
     // O-757 C1 (o757 rulings 27, 29 F1; DECISIONS R7-M422 L1; PLAN G2182): a formation root held back before PublishFormations (the
     // projection normalizes only under Host's published formation) is the located limit at the root, and its declaration rests on it.
     // A4: a Property Type's projection.
-    [InlineData("contract Source\n    associate Item\nstruct Hold {origin s}\n    origin s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    origin a outlives static\n    Self is Source\n    associate Item is Hold{a}\n    public init() => ()\nstruct Other {origin b}\n    public let x: Host{b}.Item\n    public init(x: Host{b}.Item) => self.x = x@move\n", "Unsupported_Kd Host{b}.Item")]
+    [InlineData("contract Source\n    associate Item\nstruct Hold {origin s}\n    s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    a outlives static\n    Self is Source\n    associate Item is Hold{a}\n    public init() => ()\nstruct Other {origin b}\n    public let x: Host{b}.Item\n    public init(x: Host{b}.Item) => self.x = x@move\n", "Unsupported_Kd Host{b}.Item")]
     // rf-fi-v (PLAN G2426): such a root is formed once, by its header; formed again after PublishFormations, its inner layer would give the
     // row `e outlives c`, which the publication no longer reads. The limit stays its one record, and an invalid use of S rests on it.
-    [InlineData("contract Source\n    associate Item\nstruct Host<T> {origin a}\n    origin a outlives static\n    Self is Source\n    associate Item is T\n    public init() => ()\nstruct S {origin b, origin e, origin c}\n    public let x: Option<ref{c}/(Host<ref{e}/i32>{b}.Item)> = .None\n", "Unsupported_Kd Option<ref{c}/(Host<ref{e}/i32>{b}.Item)>")]
-    [InlineData("contract Source\n    associate Item\nstruct Host<T> {origin a}\n    origin a outlives static\n    Self is Source\n    associate Item is T\n    public init() => ()\nstruct S {origin b, origin e, origin c}\n    public let x: Option<ref{c}/(Host<ref{e}/i32>{b}.Item)> = .None\nfunc g(p: ref{origin e0}/i32, r: ref{origin c0}/i32) -> i32\n    let w: Option<S{b: static, e: e0, c: c0}> = .None\n    return 0\n", "Unsupported_Kd Option<ref{c}/(Host<ref{e}/i32>{b}.Item)>")]
+    [InlineData("contract Source\n    associate Item\nstruct Host<T> {origin a}\n    a outlives static\n    Self is Source\n    associate Item is T\n    public init() => ()\nstruct S {origin b, origin e, origin c}\n    public let x: Option<ref{c}/(Host<ref{e}/i32>{b}.Item)> = .None\n", "Unsupported_Kd Option<ref{c}/(Host<ref{e}/i32>{b}.Item)>")]
+    [InlineData("contract Source\n    associate Item\nstruct Host<T> {origin a}\n    a outlives static\n    Self is Source\n    associate Item is T\n    public init() => ()\nstruct S {origin b, origin e, origin c}\n    public let x: Option<ref{c}/(Host<ref{e}/i32>{b}.Item)> = .None\nfunc g(p: ref{origin e0}/i32, r: ref{origin c0}/i32) -> i32\n    let w: Option<S{b: static, e: e0, c: c0}> = .None\n    return 0\n", "Unsupported_Kd Option<ref{c}/(Host<ref{e}/i32>{b}.Item)>")]
     // rf-fam-v (PLAN G2426): the root's limit rests on its part that failed, as its header read it (SPEC 23.1.2).
-    [InlineData("contract Lend\n    associate LentItem{origin step} for uniq{step}/Self\nstruct Host<T> {origin a}\n    origin a outlives static\n    Self is Lend\n    associate Lend.LentItem{_} is T\n    public init() => ()\nstruct S {origin b, origin e, origin c}\n    public let x: Option<Host<ref{e}/i32>{b}.LentItem{c}>\n", "InvalidOriginBinding_Kd Host<ref{e}/i32>{b}.LentItem{c}")]
+    [InlineData("contract Lend\n    associate LentItem{origin step} for uniq{step}/Self\nstruct Host<T> {origin a}\n    a outlives static\n    Self is Lend\n    associate Lend.LentItem{_} is T\n    public init() => ()\nstruct S {origin b, origin e, origin c}\n    public let x: Option<Host<ref{e}/i32>{b}.LentItem{c}>\n", "InvalidOriginBinding_Kd Host<ref{e}/i32>{b}.LentItem{c}")]
     // A3: a Closure's nested result one level deeper, its body's (A5).
-    [InlineData("struct T {origin a}\n    origin a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc k(q: ref/i32) -> i32\n    let c = func [] (g: (() -> T{q}) -> ()) -> i32 => 0\n    return 0\n", "UnprovenOriginRelation_Kd T{q} / relation origin a outlives static")]
+    [InlineData("struct T {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc k(q: ref/i32) -> i32\n    let c = func [] (g: (() -> T{q}) -> ()) -> i32 => 0\n    return 0\n", "UnprovenOriginRelation_Kd T{q} / relation a outlives static")]
     // A3b: a named nested function's header: Declaration rows, a root of the second kind.
-    [InlineData("struct T {origin a}\n    origin a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc k(q: ref/i32) -> i32\n    func inner(g: () -> T{q}) -> i32 => 0\n    return 0\n", "UnprovenOriginRelation_Kd T{q} / relation origin a outlives static")]
+    [InlineData("struct T {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc k(q: ref/i32) -> i32\n    func inner(g: () -> T{q}) -> i32 => 0\n    return 0\n", "UnprovenOriginRelation_Kd T{q} / relation a outlives static")]
     // G1485 clfd: a function's Constraint clause Type, accepted before G1485; owner O-789 (P): a where clause's Type is a premise of the definition.
-    [InlineData("struct S {origin a}\n    origin a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc g<T>(p: ref/i32, t: T) -> i32\n    T is S{p}\n    return 0\n", "")]
+    [InlineData("struct S {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc g<T>(p: ref/i32, t: T) -> i32\n    T is S{p}\n    return 0\n", "")]
     // G1485 clfo: a generic argument of it, at its root; owner O-789 (P): a where clause's Type is a premise of the definition.
-    [InlineData("struct S {origin a}\n    origin a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc g<T>(p: ref/i32, t: T) -> i32\n    T is Option<S{p}>\n    return 0\n", "")]
+    [InlineData("struct S {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc g<T>(p: ref/i32, t: T) -> i32\n    T is Option<S{p}>\n    return 0\n", "")]
     // G1485 clfk: a Contract reference's argument, at its root; owner O-789 (P): a where clause's Type is a premise of the definition.
-    [InlineData("struct S {origin a}\n    origin a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\ncontract K<U>\nfunc g<T>(p: ref/i32, t: T) -> i32\n    T is K<S{p}>\n    return 0\n", "")]
+    [InlineData("struct S {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\ncontract K<U>\nfunc g<T>(p: ref/i32, t: T) -> i32\n    T is K<S{p}>\n    return 0\n", "")]
     // G1485 clfi: the clause's record beside a body local's over T (the local's own, no dependent record); owner O-789 (P): a where clause's Type is a premise of the definition.
-    [InlineData("struct S {origin a}\n    origin a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc g<T>(p: ref/i32, t: T) -> i32\n    T is S{p}\n    let x: Option<T> = .None\n    return 0\n", "")]
+    [InlineData("struct S {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc g<T>(p: ref/i32, t: T) -> i32\n    T is S{p}\n    let x: Option<T> = .None\n    return 0\n", "")]
     // G1485 rvreq: a function requirement's Constraint region (SPEC 8.2.1); owner O-789 (P): a where clause's Type is a premise of the definition.
-    [InlineData("struct S {origin a}\n    origin a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\ncontract C\n    func f<T>(self: ref/Self, p: ref/i32, t: T) -> i32\n        T is S{p}\n", "")]
+    [InlineData("struct S {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\ncontract C\n    func f<T>(self: ref/Self, p: ref/i32, t: T) -> i32\n        T is S{p}\n", "")]
     // G1485 rvnf: a named nested function's clause over the enclosing parameter's Origin; owner O-789 (P): a where clause's Type is a premise of the definition.
-    [InlineData("struct S {origin a}\n    origin a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc outer(p: ref/i32) -> i32\n    func inner<T>(t: T) -> i32\n        T is S{p}\n        return 0\n    return 0\n", "")]
+    [InlineData("struct S {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc outer(p: ref/i32) -> i32\n    func inner<T>(t: T) -> i32\n        T is S{p}\n        return 0\n    return 0\n", "")]
     // G1485 rvmsi: a member's clause over its Type's slot, which the Type's premises leave unbounded; owner O-789 (P): a where clause's Type is a premise of the definition.
-    [InlineData("struct S {origin a}\n    origin a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nstruct H {origin h}\n    public let r: ref{h}/i32\n    public init(r: ref{h}/i32) => self.r = r\n    public func m<T>(self: ref/Self, t: T) -> i32\n        T is S{h}\n        return 0\n", "")]
+    [InlineData("struct S {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nstruct H {origin h}\n    public let r: ref{h}/i32\n    public init(r: ref{h}/i32) => self.r = r\n    public func m<T>(self: ref/Self, t: T) -> i32\n        T is S{h}\n        return 0\n", "")]
     public void ADeclarationsWrittenTypeRecordsItsTypesClauseAtItsRoot(string body, string records)
     {
         var source = body + Main;
@@ -643,13 +642,13 @@ public partial class OriginRelationDiagnosticTest
     // `static` (self). The callee's Origin parameter and its declaring Type's slot of one index are two Origins of the call: a clause over
     // the one is no cause of a fit at the other, a method's (meth), a constructor's (own) and an enclosing Type's slot (enc).
     [Theory]
-    [InlineData("self", "struct S {origin r}\n    origin r outlives static\n    public let v: ref{r}/i32\n    public init(v: ref{r}/i32) => self.v = v\nfunc f(k: ref/i32) -> i32\n    let s = S.init(k)\n    return 0\n", "k: relation origin r outlives static")]
-    [InlineData("meth", "struct CC {origin s}\n    Self is Copy\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n    public func pick(self: Self, o: ref{s}/i32, w: ref{origin t}/i32) -> i32\n        origin t outlives static\n        return 0\nfunc f(d: CC{origin b}, x: ref{origin a}/i32, w: ref{static}/i32) -> i32\n    return d.pick(x, w)\n", "x: ")]
-    [InlineData("own", "struct Echo {origin c}\n    public let f: (ref{c}/i32) -> ref{c}/i32\nstruct S {origin r}\n    origin r outlives static\n    public let v: ref{r}/i32\n    public init(v: ref{r}/i32, x: Echo{origin t}, y: Echo{t}) => self.v = v\nfunc f(k: ref{static}/i32, x: Echo{origin a}, y: Echo{origin b}) -> i32\n    let s = S.init(k, x@move, y@move)\n    return 0\n", "y@move: relation x@move")]
-    [InlineData("enc", "struct Echo {origin c}\n    public let f: (ref{c}/i32) -> ref{c}/i32\nstruct Ct {origin a}\n    public struct In {origin b}\n        origin b outlives static\n        public let v: ref{b}/i32\n        public init(v: ref{b}/i32, p: Echo{a}, q: Echo{a}) => self.v = v\nfunc f(k: ref{static}/i32, x: Echo{origin d}, y: Echo{origin e}) -> i32\n    let s = Ct.In.init(k, x@move, y@move)\n    return 0\n", "x@move:  | y@move: ")]
+    [InlineData("self", "struct S {origin r}\n    r outlives static\n    public let v: ref{r}/i32\n    public init(v: ref{r}/i32) => self.v = v\nfunc f(k: ref/i32) -> i32\n    let s = S.init(k)\n    return 0\n", "k: relation r outlives static")]
+    [InlineData("meth", "struct CC {origin s}\n    Self is Copy\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n    public func pick(self: Self, o: ref{s}/i32, w: ref{origin t}/i32) -> i32\n        t outlives static\n        return 0\nfunc f(d: CC{origin b}, x: ref{origin a}/i32, w: ref{static}/i32) -> i32\n    return d.pick(x, w)\n", "x: ")]
+    [InlineData("own", "struct Echo {origin c}\n    public let f: (ref{c}/i32) -> ref{c}/i32\nstruct S {origin r}\n    r outlives static\n    public let v: ref{r}/i32\n    public init(v: ref{r}/i32, x: Echo{origin t}, y: Echo{t}) => self.v = v\nfunc f(k: ref{static}/i32, x: Echo{origin a}, y: Echo{origin b}) -> i32\n    let s = S.init(k, x@move, y@move)\n    return 0\n", "y@move: relation x@move")]
+    [InlineData("enc", "struct Echo {origin c}\n    public let f: (ref{c}/i32) -> ref{c}/i32\nstruct Ct {origin a}\n    public struct In {origin b}\n        b outlives static\n        public let v: ref{b}/i32\n        public init(v: ref{b}/i32, p: Echo{a}, q: Echo{a}) => self.v = v\nfunc f(k: ref{static}/i32, x: Echo{origin d}, y: Echo{origin e}) -> i32\n    let s = Ct.In.init(k, x@move, y@move)\n    return 0\n", "x@move:  | y@move: ")]
     // nest, nestn: an enclosing function's Origin that a nested function's parameter names is a fixed Origin of it (SPEC 15.3.4), no
     // Origin of the call: the clause over the nested function's own Origin of its index is no cause; without that clause, the same record.
-    [InlineData("nest", "func f(x: ref{origin a}/i32, one: ref{origin b}/i32, w: ref{static}/i32) -> i32\n    func g(p: ref{a}/i32, q: ref{origin t}/i32) -> i32\n        origin t outlives static\n        return 0\n    return g(one, w)\n", "one: ")]
+    [InlineData("nest", "func f(x: ref{origin a}/i32, one: ref{origin b}/i32, w: ref{static}/i32) -> i32\n    func g(p: ref{a}/i32, q: ref{origin t}/i32) -> i32\n        t outlives static\n        return 0\n    return g(one, w)\n", "one: ")]
     [InlineData("nestn", "func f(x: ref{origin a}/i32, one: ref{origin b}/i32, w: ref{static}/i32) -> i32\n    func g(p: ref{a}/i32, q: ref{origin t}/i32) -> i32\n        return 0\n    return g(one, w)\n", "one: ")]
     public void AFitRelatesOnlyTheClauseOfItsOwnOrigin(string form, string body, string records)
     {
@@ -662,30 +661,30 @@ public partial class OriginRelationDiagnosticTest
     public static TheoryData<string, string, string> PublishedConditions => new()
     {
         // H01: a Field.
-        { "struct Hold {origin s}\n    origin s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    public var item: Hold{a}\n        get\n        set\n    public init(item: Hold{a}) => self.item = item@move\n", UseAtQ("Host"), Unproven + "Option<Host{q}>: requires q outlives static, which is not proven / relation origin s outlives static" },
+        { "struct Hold {origin s}\n    s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    public var item: Hold{a}\n        get\n        set\n    public init(item: Hold{a}) => self.item = item@move\n", UseAtQ("Host"), Unproven + "Option<Host{q}>: requires q outlives static, which is not proven / relation s outlives static" },
         // H08: a payload.
-        { "struct Hold {origin s}\n    origin s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nenum Carry {origin a}\n    One(Hold{a})\n", UseAtQ("Carry"), Unproven + "Option<Carry{q}>: requires q outlives static, which is not proven / relation origin s outlives static" },
+        { "struct Hold {origin s}\n    s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nenum Carry {origin a}\n    One(Hold{a})\n", UseAtQ("Carry"), Unproven + "Option<Carry{q}>: requires q outlives static, which is not proven / relation s outlives static" },
         // X2: a second payload.
-        { "struct Hold {origin s}\n    origin s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nenum Carry {origin a}\n    One(Hold{static}, Hold{a})\n", UseAtQ("Carry"), Unproven + "Option<Carry{q}>: requires q outlives static, which is not proven / relation origin s outlives static" },
+        { "struct Hold {origin s}\n    s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nenum Carry {origin a}\n    One(Hold{static}, Hold{a})\n", UseAtQ("Carry"), Unproven + "Option<Carry{q}>: requires q outlives static, which is not proven / relation s outlives static" },
         // H10: an associated specification's condition is its conformance's, never Host's (O-820 (B'); SPEC 8.6.1), so forming Host owes
         // nothing; a use of the conformance owes it (ConformanceConditionTest, "a written specification").
-        { "contract Source\n    associate Item\nstruct Hold {origin s}\n    origin s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    Self is Source\n    associate Item is Hold{a}\n    public init() => ()\n", UseAtQ("Host"), string.Empty },
+        { "contract Source\n    associate Item\nstruct Hold {origin s}\n    s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    Self is Source\n    associate Item is Hold{a}\n    public init() => ()\n", UseAtQ("Host"), string.Empty },
         // H12: a base (formerly one record at its clause and one at `base(r)`).
-        { "open struct Hold {origin s}\n    origin s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a} : Hold{a}\n    public init(r: ref{a}/i32) : base(r) => ()\n", UseAtQ("Host"), Unproven + "Option<Host{q}>: requires q outlives static, which is not proven / relation origin s outlives static" },
+        { "open struct Hold {origin s}\n    s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a} : Hold{a}\n    public init(r: ref{a}/i32) : base(r) => ()\n", UseAtQ("Host"), Unproven + "Option<Host{q}>: requires q outlives static, which is not proven / relation s outlives static" },
         // H06: a generic argument.
-        { "struct Hold {origin s}\n    origin s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    public var item: Option<Hold{a}>\n        get\n        set\n    public init(item: Option<Hold{a}>) => self.item = item@move\n", UseAtQ("Host"), Unproven + "Option<Host{q}>: requires q outlives static, which is not proven / relation origin s outlives static" },
+        { "struct Hold {origin s}\n    s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    public var item: Option<Hold{a}>\n        get\n        set\n    public init(item: Option<Hold{a}>) => self.item = item@move\n", UseAtQ("Host"), Unproven + "Option<Host{q}>: requires q outlives static, which is not proven / relation s outlives static" },
         // H07: a layer and the clause at one node.
-        { "struct Hold {origin s}\n    origin s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    public var item: ref{a}/Hold{a}\n        get\n        set\n    public init(item: ref{a}/Hold{a}) => self.item = item\n", UseAtQ("Host"), Unproven + "Option<Host{q}>: requires q outlives static, which is not proven / relation origin s outlives static" },
+        { "struct Hold {origin s}\n    s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    public var item: ref{a}/Hold{a}\n        get\n        set\n    public init(item: ref{a}/Hold{a}) => self.item = item\n", UseAtQ("Host"), Unproven + "Option<Host{q}>: requires q outlives static, which is not proven / relation s outlives static" },
         // X3: an inherited slot, formed by a member of Host (Inner is not public).
-        { "struct Hold {origin s}\n    origin s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    public init() => ()\n    struct Inner\n        public var item: Hold{a}\n            get\n            set\n        public init(item: Hold{a}) => self.item = item@move\n", "    public func use(q: ref/i32) -> i32\n        let u: Option<Host{q}.Inner> = .None\n        return 0\n", Unproven + "Option<Host{q}.Inner>: requires q outlives static, which is not proven / relation origin s outlives static" },
+        { "struct Hold {origin s}\n    s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    public init() => ()\n    struct Inner\n        public var item: Hold{a}\n            get\n            set\n        public init(item: Hold{a}) => self.item = item@move\n", "    public func use(q: ref/i32) -> i32\n        let u: Option<Host{q}.Inner> = .None\n        return 0\n", Unproven + "Option<Host{q}.Inner>: requires q outlives static, which is not proven / relation s outlives static" },
         // X4: a premise of another slot, which the use proves.
-        { "struct Hold {origin s}\n    origin s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a, origin b}\n    origin b outlives static\n    public var item: Hold{a}\n        get\n        set\n    public init(item: Hold{a}) => self.item = item@move\n", "func use(q: ref/i32) -> i32\n    let u: Option<Host{a: q, b: static}> = .None\n    return 0\n", Unproven + "Option<Host{a: q, b: static}>: requires q outlives static, which is not proven / relation origin s outlives static" },
+        { "struct Hold {origin s}\n    s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a, origin b}\n    b outlives static\n    public var item: Hold{a}\n        get\n        set\n    public init(item: Hold{a}) => self.item = item@move\n", "func use(q: ref/i32) -> i32\n    let u: Option<Host{a: q, b: static}> = .None\n    return 0\n", Unproven + "Option<Host{a: q, b: static}>: requires q outlives static, which is not proven / relation s outlives static" },
         // H20: Hold declared after Host.
-        { "struct Host {origin a}\n    public var item: Hold{a}\n        get\n        set\n    public init(item: Hold{a}) => self.item = item@move\nstruct Hold {origin s}\n    origin s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\n", UseAtQ("Host"), Unproven + "Option<Host{q}>: requires q outlives static, which is not proven / relation origin s outlives static" },
+        { "struct Host {origin a}\n    public var item: Hold{a}\n        get\n        set\n    public init(item: Hold{a}) => self.item = item@move\nstruct Hold {origin s}\n    s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\n", UseAtQ("Host"), Unproven + "Option<Host{q}>: requires q outlives static, which is not proven / relation s outlives static" },
         // A1b: an enum Case's projection with no premise.
-        { "contract Source\n    associate Item\nstruct Hold {origin s}\n    origin s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    Self is Source\n    associate Item is Hold{a}\n    public init() => ()\nenum E {origin b}\n    One(Host{b}.Item)\n", UseAtQ("E"), Unproven + "Option<E{q}>: requires q outlives static, which is not proven / relation origin s outlives static" },
+        { "contract Source\n    associate Item\nstruct Hold {origin s}\n    s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    Self is Source\n    associate Item is Hold{a}\n    public init() => ()\nenum E {origin b}\n    One(Host{b}.Item)\n", UseAtQ("E"), Unproven + "Option<E{q}>: requires q outlives static, which is not proven / relation s outlives static" },
         // A2e: a Field's initializer (formerly its Body rows' records).
-        { "struct Hold {origin s}\n    origin s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nfunc count<T>(o: Option<T>) -> i32 => 0\nstruct Host {origin a}\n    public let n: Option<Hold{a}> = Option<Hold{a}>.None\n    public init() => ()\n", UseAtQ("Host"), Unproven + "Option<Host{q}>: requires q outlives static, which is not proven / relation origin s outlives static" },
+        { "struct Hold {origin s}\n    s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nfunc count<T>(o: Option<T>) -> i32 => 0\nstruct Host {origin a}\n    public let n: Option<Hold{a}> = Option<Hold{a}>.None\n    public init() => ()\n", UseAtQ("Host"), Unproven + "Option<Host{q}>: requires q outlives static, which is not proven / relation s outlives static" },
         // A Field (BU-26's former row).
         {
             "struct Pair {origin a, origin b}\n    public let x: ref{a}/ref{b}/i32\n    public init(x: ref{a}/ref{b}/i32) => self.x = x\n",
@@ -732,84 +731,84 @@ public partial class OriginRelationDiagnosticTest
         // AChainThroughAnUnboundOriginIsJudgedBetweenItsFixedEnds' valid twins (each failed form's repair), in its order: the relations
         // their declarations no longer judge.
         {
-            Cell + "struct D {origin a, origin b, origin x}\n    origin x == a\n    public let c: (" + Chain + ")\n",
+            Cell + "struct D {origin a, origin b, origin x}\n    x outlives a\n    a outlives x\n    public let c: (" + Chain + ")\n",
             UseOf("D", "ab", string.Empty, ", x: a0"),
             Unproven + "Option<D{a: a0, b: b0, x: a0}>: requires b0 outlives a0, which is not proven / relation ref{x}/ref{b}/i32"
         },
         {
-            Cell + "struct D {origin a, origin b, origin x}\n    origin x == a\n    public let c: (" + Chain + ", i32)\n",
+            Cell + "struct D {origin a, origin b, origin x}\n    x outlives a\n    a outlives x\n    public let c: (" + Chain + ", i32)\n",
             UseOf("D", "ab", string.Empty, ", x: a0"),
             Unproven + "Option<D{a: a0, b: b0, x: a0}>: requires b0 outlives a0, which is not proven / relation ref{x}/ref{b}/i32"
         },
         {
-            Cell + "struct D {origin a, origin c, origin x, origin y}\n    origin x == a\n    origin y == a\n    public let f: (" + Hops + ")\n",
+            Cell + "struct D {origin a, origin c, origin x, origin y}\n    x outlives a\n    a outlives x\n    y outlives a\n    a outlives y\n    public let f: (" + Hops + ")\n",
             UseOf("D", "ac", string.Empty, ", x: a0, y: a0"),
             Unproven + "Option<D{a: a0, c: c0, x: a0, y: a0}>: requires c0 outlives a0, which is not proven / relation ref{x}/ref{c}/i32"
         },
         {
-            Cell + "struct D {origin a, origin c, origin x, origin y}\n    origin x == a\n    origin y == a\n    public let f: (" + Hops + ", i32)\n",
+            Cell + "struct D {origin a, origin c, origin x, origin y}\n    x outlives a\n    a outlives x\n    y outlives a\n    a outlives y\n    public let f: (" + Hops + ", i32)\n",
             UseOf("D", "ac", string.Empty, ", x: a0, y: a0"),
             Unproven + "Option<D{a: a0, c: c0, x: a0, y: a0}>: requires c0 outlives a0, which is not proven / relation ref{x}/ref{c}/i32"
         },
         {
-            Cell + "struct D {origin a, origin b, origin c, origin x}\n    origin b outlives a\n    origin x == a\n    public let f: (C{x}, ref{x}/ref{c}/i32, ref{a}/ref{x and b}/i32)\n",
-            UseOf("D", "abc", "    origin b0 outlives a0\n", ", x: a0"),
+            Cell + "struct D {origin a, origin b, origin c, origin x}\n    b outlives a\n    x outlives a\n    a outlives x\n    public let f: (C{x}, ref{x}/ref{c}/i32, ref{a}/ref{x and b}/i32)\n",
+            UseOf("D", "abc", "    b0 outlives a0\n", ", x: a0"),
             Unproven + "Option<D{a: a0, b: b0, c: c0, x: a0}>: requires c0 outlives a0, which is not proven / relation ref{x}/ref{c}/i32"
         },
         {
-            Cell + "struct D {origin a, origin b, origin x}\n    origin x == static\n    public let f: (C{x}, ref{a}/ref{x and b}/i32, i32)\n",
+            Cell + "struct D {origin a, origin b, origin x}\n    x outlives static\n    static outlives x\n    public let f: (C{x}, ref{a}/ref{x and b}/i32, i32)\n",
             UseOf("D", "ab", string.Empty),
             Unproven + "Option<D{a: a0, b: b0}>: requires b0 outlives a0, which is not proven / relation ref{a}/ref{x and b}/i32"
         },
         {
-            Cell + "struct D {origin a, origin c, origin k, origin x}\n    origin k outlives a\n    origin x == a\n    public let f: (" + Shared + ")\n",
-            UseOf("D", "ack", "    origin k0 outlives a0\n"),
+            Cell + "struct D {origin a, origin c, origin k, origin x}\n    k outlives a\n    x outlives a\n    a outlives x\n    public let f: (" + Shared + ")\n",
+            UseOf("D", "ack", "    k0 outlives a0\n"),
             Unproven + "Option<D{a: a0, c: c0, k: k0}>: requires c0 outlives (a0 and k0), which is not proven / relation ref{x and k}/ref{c}/i32"
         },
         {
-            Cell + "struct D {origin a, origin c, origin k, origin x}\n    origin k outlives a\n    origin x == a\n    public let f: (" + Shared + ", i32)\n",
-            UseOf("D", "ack", "    origin k0 outlives a0\n"),
+            Cell + "struct D {origin a, origin c, origin k, origin x}\n    k outlives a\n    x outlives a\n    a outlives x\n    public let f: (" + Shared + ", i32)\n",
+            UseOf("D", "ack", "    k0 outlives a0\n"),
             Unproven + "Option<D{a: a0, c: c0, k: k0}>: requires c0 outlives (a0 and k0), which is not proven / relation ref{x and k}/ref{c}/i32"
         },
         {
-            Cell + "struct D {origin a, origin k, origin x}\n    origin x == a\n    public let c: (ref{a}/ref{a and k}/C{x}, i32)\n",
+            Cell + "struct D {origin a, origin k, origin x}\n    x outlives a\n    a outlives x\n    public let c: (ref{a}/ref{a and k}/C{x}, i32)\n",
             UseOf("D", "ak", string.Empty),
             Unproven + "Option<D{a: a0, k: k0}>: requires k0 outlives a0, which is not proven / relation ref{a}/ref{a and k}/C{x}"
         },
         {
-            Cell + "struct D {origin a, origin b, origin k, origin x}\n    origin x == a\n    public let c: (" + Chain + ", ref{x}/ref{k}/i32, i32)\n",
+            Cell + "struct D {origin a, origin b, origin k, origin x}\n    x outlives a\n    a outlives x\n    public let c: (" + Chain + ", ref{x}/ref{k}/i32, i32)\n",
             UseOf("D", "abk", string.Empty, ", x: a0"),
             Unproven + "Option<D{a: a0, b: b0, k: k0, x: a0}>: requires b0 outlives a0, which is not proven / relation ref{x}/ref{b}/i32" + " | " +
             Unproven + "Option<D{a: a0, b: b0, k: k0, x: a0}>: requires k0 outlives a0, which is not proven / relation ref{x}/ref{k}/i32"
         },
         {
-            Cell + "struct D {origin a, origin b, origin x, origin y}\n    origin b outlives a\n    origin x == a\n    origin y == a\n    public let f: (" + Cycle + ")\n",
-            UseOf("D", "ab", "    origin b0 outlives a0\n"),
+            Cell + "struct D {origin a, origin b, origin x, origin y}\n    b outlives a\n    x outlives a\n    a outlives x\n    y outlives a\n    a outlives y\n    public let f: (" + Cycle + ")\n",
+            UseOf("D", "ab", "    b0 outlives a0\n"),
             Unproven + "Option<D{a: a0, b: b0}>: requires a0 outlives b0, which is not proven / relation ref{b}/ref{y}/i32"
         },
         {
-            Cell + "struct D {origin a, origin b, origin x, origin y}\n    origin x == a\n    origin y == a\n    public let f: (" + Cycle + ")\n",
+            Cell + "struct D {origin a, origin b, origin x, origin y}\n    x outlives a\n    a outlives x\n    y outlives a\n    a outlives y\n    public let f: (" + Cycle + ")\n",
             UseOf("D", "ab", string.Empty, ", x: a0, y: a0"),
             Unproven + "Option<D{a: a0, b: b0, x: a0, y: a0}>: requires b0 outlives a0, which is not proven / relation ref{x}/ref{b}/i32" + " | " +
             Unproven + "Option<D{a: a0, b: b0, x: a0, y: a0}>: requires a0 outlives b0, which is not proven / relation ref{b}/ref{y}/i32"
         },
         {
-            Cell + "struct D {origin a, origin b, origin x, origin y}\n    origin x == a\n    origin y == a\n    public let f: (" + Paths + ")\n",
+            Cell + "struct D {origin a, origin b, origin x, origin y}\n    x outlives a\n    a outlives x\n    y outlives a\n    a outlives y\n    public let f: (" + Paths + ")\n",
             UseOf("D", "ab", string.Empty, ", x: a0, y: a0"),
             Unproven + "Option<D{a: a0, b: b0, x: a0, y: a0}>: requires b0 outlives a0, which is not proven / relation ref{x}/ref{b}/i32"
         },
         {
-            Cell + "struct D<s/T> {origin a, origin b, origin x, origin y}\n    s is owner or ref\n    T is Copy\n    origin x == a\n    origin y == a\n    public let f: (" + Nested + ")\n",
+            Cell + "struct D<s/T> {origin a, origin b, origin x, origin y}\n    s is owner or ref\n    T is Copy\n    x outlives a\n    a outlives x\n    y outlives a\n    a outlives y\n    public let f: (" + Nested + ")\n",
             UseOf("D<i32>", "ab", string.Empty, ", x: a0, y: a0"),
             Unproven + "Option<D<i32>{a: a0, b: b0, x: a0, y: a0}>: requires b0 outlives a0, which is not proven / relation ref{x}/ref{b}/i32"
         },
         {
-            Cell + "struct D<s/T> {origin a, origin b, origin x}\n    s is owner or ref\n    T is Copy\n    origin x == a\n    public let c: (ref{a}/C{x}, ref{x}/s{b}/T, i32)\n",
+            Cell + "struct D<s/T> {origin a, origin b, origin x}\n    s is owner or ref\n    T is Copy\n    x outlives a\n    a outlives x\n    public let c: (ref{a}/C{x}, ref{x}/s{b}/T, i32)\n",
             UseOf("D<ref/i32>", "ab", string.Empty, ", x: a0"),
             Unproven + "Option<D<ref/i32>{a: a0, b: b0, x: a0}>: requires b0 outlives a0, which is not proven / relation ref{x}/s{b}/T"
         },
         {
-            Cell + "struct D {origin a, origin b, origin x}\n    origin x == a\n    public let c: (ref{a}/C{x}, i32)\n    public let d: ref{a}/ref{b}/i32\n",
+            Cell + "struct D {origin a, origin b, origin x}\n    x outlives a\n    a outlives x\n    public let c: (ref{a}/C{x}, i32)\n    public let d: ref{a}/ref{b}/i32\n",
             UseOf("D", "ab", string.Empty),
             Unproven + "Option<D{a: a0, b: b0}>: requires b0 outlives a0, which is not proven / relation ref{a}/ref{b}/i32"
         },
@@ -820,21 +819,21 @@ public partial class OriginRelationDiagnosticTest
     // getter's result. A function's Constraint clause Type (G1485) is entailed by the function's own relation, a parameter's or the
     // result's Type (R1, R2, R3), and forms no row for a Type declaring no relation.
     [Theory]
-    [InlineData("struct Hold {origin s}\n    origin s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    origin a outlives static\n    public var item: Hold{a}\n        get\n        set\n    public init(item: Hold{a}) => self.item = item@move\n")] // H02
-    [InlineData("struct Hold {origin s}\n    origin s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a, origin b}\n    origin a outlives b\n    origin b outlives static\n    public var item: Hold{a}\n        get\n        set\n    public init(item: Hold{a}) => self.item = item@move\n")] // V2
-    [InlineData("struct Hold {origin s}\n    origin s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nenum Carry {origin a}\n    origin a outlives static\n    One(Hold{a})\n")] // H09
-    [InlineData("open struct Hold {origin s}\n    origin s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a} : Hold{a}\n    origin a outlives static\n    public init(r: ref{a}/i32) : base(r) => ()\n")] // H12v
-    [InlineData("contract Keep<T>\n    func size(self: ref/Self) -> i32\nstruct Hold {origin s}\n    origin s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    origin a outlives static\n    Self is Keep<Hold{a}>\n    public init() => ()\n    public func size(self: ref/Self) -> i32 => 0\n")] // H13v
-    [InlineData("contract Source\n    associate Item\nstruct Hold {origin s}\n    origin s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    origin a outlives static\n    Self is Source\n    associate Item is Hold{a}\n    public init() => ()\n")] // H10v
-    [InlineData("struct Hold {origin s}\n    origin s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    public let take: (Hold{a}) -> ()\n    public init(take: (Hold{a}) -> ()) => self.take = take@move\n")] // V1
-    [InlineData("struct Hold {origin s}\n    origin s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    public let r: ref{a}/i32\n    public computed item: Hold{a}\n        get() -> Hold{a} => Hold.init(self.r)\n    public init(r: ref{a}/i32) => self.r = r\n")] // V3
-    [InlineData("struct T {origin a}\n    origin a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc k(q: ref/i32) -> i32\n    origin q outlives static\n    let c = func [] (g: () -> T{q}) -> i32 => 0\n    return 0\n")] // V4
-    [InlineData("struct T {origin a}\n    origin a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc k(q: ref/i32) -> i32\n    origin q outlives static\n    func inner(g: () -> T{q}) -> i32 => 0\n    return 0\n")] // V5
-    [InlineData("enum E {origin a}\n    origin a outlives static\n    One(ref{a}/i32)\nfunc take(e: E{origin b}) -> () => ()\nfunc bad(r: ref/i32) -> ()\n    origin r outlives static\n    take(E.One(r))\n")] // H24p
-    [InlineData("struct S {origin a}\n    origin a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc g<T>(p: ref/i32, t: T) -> i32\n    T is S{p}\n    origin p outlives static\n    return 0\n")] // G1485 clfdv
+    [InlineData("struct Hold {origin s}\n    s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    a outlives static\n    public var item: Hold{a}\n        get\n        set\n    public init(item: Hold{a}) => self.item = item@move\n")] // H02
+    [InlineData("struct Hold {origin s}\n    s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a, origin b}\n    a outlives b\n    b outlives static\n    public var item: Hold{a}\n        get\n        set\n    public init(item: Hold{a}) => self.item = item@move\n")] // V2
+    [InlineData("struct Hold {origin s}\n    s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nenum Carry {origin a}\n    a outlives static\n    One(Hold{a})\n")] // H09
+    [InlineData("open struct Hold {origin s}\n    s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a} : Hold{a}\n    a outlives static\n    public init(r: ref{a}/i32) : base(r) => ()\n")] // H12v
+    [InlineData("contract Keep<T>\n    func size(self: ref/Self) -> i32\nstruct Hold {origin s}\n    s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    a outlives static\n    Self is Keep<Hold{a}>\n    public init() => ()\n    public func size(self: ref/Self) -> i32 => 0\n")] // H13v
+    [InlineData("contract Source\n    associate Item\nstruct Hold {origin s}\n    s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    a outlives static\n    Self is Source\n    associate Item is Hold{a}\n    public init() => ()\n")] // H10v
+    [InlineData("struct Hold {origin s}\n    s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    public let take: (Hold{a}) -> ()\n    public init(take: (Hold{a}) -> ()) => self.take = take@move\n")] // V1
+    [InlineData("struct Hold {origin s}\n    s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    public let r: ref{a}/i32\n    public computed item: Hold{a}\n        get() -> Hold{a} => Hold.init(self.r)\n    public init(r: ref{a}/i32) => self.r = r\n")] // V3
+    [InlineData("struct T {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc k(q: ref/i32) -> i32\n    q outlives static\n    let c = func [] (g: () -> T{q}) -> i32 => 0\n    return 0\n")] // V4
+    [InlineData("struct T {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc k(q: ref/i32) -> i32\n    q outlives static\n    func inner(g: () -> T{q}) -> i32 => 0\n    return 0\n")] // V5
+    [InlineData("enum E {origin a}\n    a outlives static\n    One(ref{a}/i32)\nfunc take(e: E{origin b}) -> () => ()\nfunc bad(r: ref/i32) -> ()\n    r outlives static\n    take(E.One(r))\n")] // H24p
+    [InlineData("struct S {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc g<T>(p: ref/i32, t: T) -> i32\n    T is S{p}\n    p outlives static\n    return 0\n")] // G1485 clfdv
     [InlineData("struct R {origin a}\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc g<T>(p: ref/i32, t: T) -> i32\n    T is R{p}\n    return 0\n")] // G1485 clfdr
-    [InlineData("struct S {origin a}\n    origin a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc g<T>(p: ref/i32, s: S{p}, t: T) -> i32\n    T is S{p}\n    return 0\n")] // G1485 rvpv
-    [InlineData("struct S {origin a}\n    origin a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc g<T>(p: ref/i32, t: T) -> S{p}\n    T is S{p}\n    return S.init(x: p)\n")] // G1485 rvrv
+    [InlineData("struct S {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc g<T>(p: ref/i32, s: S{p}, t: T) -> i32\n    T is S{p}\n    return 0\n")] // G1485 rvpv
+    [InlineData("struct S {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc g<T>(p: ref/i32, t: T) -> S{p}\n    T is S{p}\n    return S.init(x: p)\n")] // G1485 rvrv
     public void ADeclarationsWrittenTypeItsPremisesEntailIsValid(string body) => Assert.Empty(DiagnosticCorpus.Check(body + Main).Diagnostics);
 
     // SPEC 23.1.2 (DECISIONS BU-26): a declaration's failed relation is an independent record beside a body's failed fit, and a declared
@@ -865,8 +864,8 @@ public partial class OriginRelationDiagnosticTest
     [Theory]
     [InlineData("struct Host {origin a, origin b}\n    public var item: (Missing, ref{b}/ref{a}/i32)\n        get\n        set => storage = value\n    public init() => ()\n" + UseHostAB, "MissingSyntax_Kd UninitializedPlace_Kd UnprovenOriginRelation_Kd UnresolvedBinding_Kd", "Option<Host{a: a0, b: b0}>")]
     [InlineData("contract Keep : Missing\n    func size(self: ref/Self) -> i32\nstruct Host {origin a, origin b}\n    Self is Keep\n    public let item: ref{b}/ref{a}/i32\n    public init(item: ref{b}/ref{a}/i32) => self.item = item\n" + UseHostAB, "UnprovenOriginRelation_Kd UnresolvedBinding_Kd", "Option<Host{a: a0, b: b0}>")]
-    [InlineData("open struct B {origin a, origin b}\n    origin a outlives b\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nstruct D {origin c, origin d} : B{a: c, b: d}\n    public init(x: ref{c}/i32) : base(x) => ()\nfunc use(p: ref/i32, q: ref/i32) -> i32\n    let h: Option<D{c: p, d: q}> = .None\n    return 0\n", "UnprovenOriginRelation_Kd", "Option<D{c: p, d: q}>")]
-    [InlineData("contract Keep<T>\n    func get(self: ref/Self) -> Missing\nstruct Hold {origin s}\n    origin s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    Self is Keep<Hold{a}>\n    public init() => ()\n", "MissingContractImplementation_Kd UnresolvedBinding_Kd", "")]
+    [InlineData("open struct B {origin a, origin b}\n    a outlives b\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nstruct D {origin c, origin d} : B{a: c, b: d}\n    public init(x: ref{c}/i32) : base(x) => ()\nfunc use(p: ref/i32, q: ref/i32) -> i32\n    let h: Option<D{c: p, d: q}> = .None\n    return 0\n", "UnprovenOriginRelation_Kd", "Option<D{c: p, d: q}>")]
+    [InlineData("contract Keep<T>\n    func get(self: ref/Self) -> Missing\nstruct Hold {origin s}\n    s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    Self is Keep<Hold{a}>\n    public init() => ()\n", "MissingContractImplementation_Kd UnresolvedBinding_Kd", "")]
     public void ADeclarationsRelationIsOneRecordBesideACopiedFailure(string body, string codes, string occurrence)
     {
         var source = body + Main;

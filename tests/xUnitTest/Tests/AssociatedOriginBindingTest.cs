@@ -176,12 +176,12 @@ public partial class AssociatedOriginBindingTest
     [Theory]
     [InlineData("contract L<E>\n    associate View{origin a, _} is ref{a}/E\nstruct S\n    Self is L<i32>\n", "ExpectedSyntax_Kd")]
     [InlineData("contract L<E>\n    associate View{origin a} is ref{a}/E\nstruct S\n    Self is L<i32>\n", "")]
-    [InlineData("contract L<E>\n    associate View{origin a, _} is ref{a}/E\n        origin a == static\n", "ExpectedSyntax_Kd")]
-    [InlineData("contract L<E>\n    associate View{origin a, static} is ref{a}/E\n        origin a == static\n", "ExpectedSyntax_Kd")]
-    [InlineData("contract L<E>\n    associate View{origin a, b.c} is ref{a}/E\n        origin a == static\n", "ExpectedSyntax_Kd")]
-    [InlineData("contract L<E>\n    associate View{origin a, origin b, _} is ref{a}/E\n        origin b outlives a\n", "ExpectedSyntax_Kd")]
-    [InlineData("contract L<E>\n    associate View{origin a, _} is ref{a}/E\n        origin a == static\nfunc use<T>(v: T.(L<i32>).View{static, static}) -> i32\n    T is L<i32>\n    return 0\n", "ExpectedSyntax_Kd")]
-    [InlineData("contract L<E>\n    associate View{origin a, origin b} is ref{a}/E\n        origin a == static\nfunc use<T>(v: T.(L<i32>).View{static, static}) -> i32\n    T is L<i32>\n    return 0\n", "")]
+    [InlineData("contract L<E>\n    associate View{origin a, _} is ref{a}/E\n        a outlives static\n        static outlives a\n", "ExpectedSyntax_Kd")]
+    [InlineData("contract L<E>\n    associate View{origin a, static} is ref{a}/E\n        a outlives static\n        static outlives a\n", "ExpectedSyntax_Kd")]
+    [InlineData("contract L<E>\n    associate View{origin a, b.c} is ref{a}/E\n        a outlives static\n        static outlives a\n", "ExpectedSyntax_Kd")]
+    [InlineData("contract L<E>\n    associate View{origin a, origin b, _} is ref{a}/E\n        b outlives a\n", "ExpectedSyntax_Kd")]
+    [InlineData("contract L<E>\n    associate View{origin a, _} is ref{a}/E\n        a outlives static\n        static outlives a\nfunc use<T>(v: T.(L<i32>).View{static, static}) -> i32\n    T is L<i32>\n    return 0\n", "ExpectedSyntax_Kd")]
+    [InlineData("contract L<E>\n    associate View{origin a, origin b} is ref{a}/E\n        a outlives static\n        static outlives a\nfunc use<T>(v: T.(L<i32>).View{static, static}) -> i32\n    T is L<i32>\n    return 0\n", "")]
     [InlineData("contract L<E>\n    associate View{origin a, _} is ref{a}/E\nfunc use<T>(v: T) -> i32\n    T is L<i32>\n    return 0\n", "ExpectedSyntax_Kd")]
     [InlineData("func use<T>(v: T) -> i32\n    T is L<i32>\n    return 0\ncontract L<E>\n    associate View{origin a, _} is ref{a}/E\n", "ExpectedSyntax_Kd")]
     [InlineData("contract A\n    associate View{origin a, _} is ref{a}/i32\ncontract L : A\nstruct S\n    Self is L\n", "ExpectedSyntax_Kd")]
@@ -278,7 +278,7 @@ public partial class AssociatedOriginBindingTest
 
     [Theory]
     [InlineData("")]
-    [InlineData("\n    origin a outlives b")]
+    [InlineData("\n    a outlives b")]
     [InlineData("\n    T.Item{a} is i32")]
     public void UnknownFamilyDoesNotAssumeCovarianceOrUniversalIdentity(string condition)
     {

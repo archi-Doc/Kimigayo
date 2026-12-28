@@ -55,11 +55,11 @@ public partial class OriginRelationDiagnosticTest
 
     private const string LongBody = "func bad(p: uniq/ref{origin q}/i32, v: ref{q}/i32) -> i32\n";
 
-    private const string ClauseStruct = "struct T {origin a}\n    origin a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\n\n";
+    private const string ClauseStruct = "struct T {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\n\n";
 
     private const string H4Head = "struct E<T>\n    public init() => ()\nfunc h4(q: ref/i32, r: ref/i32, x: E<Option<ref{r}/ref{q}/i32>>) -> ref{r}/i32\n    return q\n";
 
-    private const string PickHead = "func pick(q: ref/i32, r: ref/i32) -> ref{r}/i32\n    origin q outlives r\n    return q\n";
+    private const string PickHead = "func pick(q: ref/i32, r: ref/i32) -> ref{r}/i32\n    q outlives r\n    return q\n";
 
     // ClauseStruct without its clause.
     private const string FreeStruct = "struct U {origin a}\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\n\n";
@@ -80,11 +80,11 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("g1ok", GenericLayer + "func g(v: ref{origin s}/i32, q: ref{origin t}/ref{s}/i32, w: uniq/ref{t}/i32) -> ()\n    f(v, q, w)\n", "", null)]
     [InlineData("nn1", NestedHead + NestedInner + "    return inner(Option.None, q)\n", "UnprovenOriginRelation_Kd Option.None", null)]
     [InlineData("nn1b", NestedHead + NestedInner + "    return inner(.None, q)\n", "UnprovenOriginRelation_Kd .None", null)]
-    [InlineData("nn1ok", NestedHead + "    origin q outlives r\n" + NestedInner + "    return inner(Option.None, q)\n", "", null)]
+    [InlineData("nn1ok", NestedHead + "    q outlives r\n" + NestedInner + "    return inner(Option.None, q)\n", "", null)]
     [InlineData("h2", Container + StoreHead + "    let h = H.init(x: q, y: r)\n    h.m(Option.None, s)\n" + Dangling, "UnprovenOriginRelation_Kd Option.None", null)]
-    [InlineData("h2c", Container + StoreHead + "    origin q outlives r\n    let h = H.init(x: q, y: r)\n    h.m(Option.None, s)\n", "", null)]
+    [InlineData("h2c", Container + StoreHead + "    q outlives r\n    let h = H.init(x: q, y: r)\n    h.m(Option.None, s)\n", "", null)]
     [InlineData("nn1x", StoreHead + StoreInner + Dangling, "UnprovenOriginRelation_Kd Option.None", null)]
-    [InlineData("nn1x_c", StoreHead + "    origin q outlives r\n" + StoreInner + Dangling, "ComparisonLoanConflict_Kd let short = 2", null)]
+    [InlineData("nn1x_c", StoreHead + "    q outlives r\n" + StoreInner + Dangling, "ComparisonLoanConflict_Kd let short = 2", null)]
     public void EachCallProvesItsCalleesNestedInputs(string form, string body, string records, string? label)
         => AssertRecords(form, body, records, label);
 
@@ -93,10 +93,10 @@ public partial class OriginRelationDiagnosticTest
     // Type is judged at its occurrence, so n7h2's call adds no second record for it; a contextually typed `.None` is judged at the call.
     // Each twin states the relation and keeps the independent records.
     [Theory]
-    [InlineData("n7g2_c", FixedHead + "    origin q outlives r\n" + FixedClosure + IndependentConflict + "    return c(Option.None)\n", "ComparisonLoanConflict_Kd x = 2")]
+    [InlineData("n7g2_c", FixedHead + "    q outlives r\n" + FixedClosure + IndependentConflict + "    return c(Option.None)\n", "ComparisonLoanConflict_Kd x = 2")]
     [InlineData("n7h2", FixedHead + FixedClosure + FixedNone + IndependentConflict + "    return c(none)\n", "ComparisonLoanConflict_Kd x = 2; UnprovenOriginRelation_Kd ref{r}/ref{q}/i32")]
-    [InlineData("n7h2_c", FixedHead + "    origin q outlives r\n" + FixedClosure + FixedNone + IndependentConflict + "    return c(none)\n", "ComparisonLoanConflict_Kd x = 2")]
-    [InlineData("p1b_c", TypedOwn + "    origin a outlives b\n    let none: Option<ref{b}/ref{a}/i32> = Option.None\n    return h(a, b, none)\n", "")]
+    [InlineData("n7h2_c", FixedHead + "    q outlives r\n" + FixedClosure + FixedNone + IndependentConflict + "    return c(none)\n", "ComparisonLoanConflict_Kd x = 2")]
+    [InlineData("p1b_c", TypedOwn + "    a outlives b\n    let none: Option<ref{b}/ref{a}/i32> = Option.None\n    return h(a, b, none)\n", "")]
     public void ALocatedRecordThatDoesNotFailBindingIsReported(string form, string body, string records)
         => AssertRecords(form, body, records, null);
 
@@ -120,7 +120,7 @@ public partial class OriginRelationDiagnosticTest
     // when the result is read while `long` lives (dev no longer reports G277 (4)'s Loan conflict). Its twin h4_n reads the result after
     // `short` ends: the call proves q outlives r for its instantiated Origins (SPEC 15.6.1, 15.6.4), so `short`'s Borrow must reach the
     // `return` through `keep`, which no choice of regions allows: the Loan conflict at `short` (SPEC 15.6.6; rejected since R6-check H5,
-    // when the MIR decides acceptance). h6 declares the relation with `origin q outlives r`, and h9 assigns the result to another local.
+    // when the MIR decides acceptance). h6 declares the relation with `q outlives r`, and h9 assigns the result to another local.
     [Theory]
     [InlineData("U2.1", "s4u", ClauseStruct + "func k(q: ref/i32) -> i32\n    let c = func [] () -> Option<T{q}> => .None\n    return 0\n", "UnprovenOriginRelation_Kd Option<T{q}>")]
     [InlineData("U2.3", "s4c", ClauseStruct + "func k(q: ref/i32) -> i32\n    let c = func [] () -> Option<T{q}> => .None\n    let o = c()\n    return 0\n", "UnprovenOriginRelation_Kd Option<T{q}>")]

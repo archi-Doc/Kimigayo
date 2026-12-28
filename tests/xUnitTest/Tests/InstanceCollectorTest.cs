@@ -1792,7 +1792,7 @@ public sealed partial class InstanceCollectorTest
             "open struct Bs<T>\n    Self is Negatable when T is Owned\n        associate Negatable.Output is i32\n        public func negated(self: ref/Self) -> i32 => 7\n    public let v: T\n    public init(v: T) => self.v = v@move\n" +
             "struct Dv<T> : Bs<T>\n    public init(v: T): base(v@move) => ()\n" +
             "func via<X>(x: X) -> i32\n    X is Shh\n    return x.mk()\nfunc item<X>(x: X) -> i32\n    X is Shh\n    let f = X.mk\n    return f(x@ref)\nfunc count<X>(x: X) -> i32\n    X is Num\n    return x.count\n" +
-            "func premised(a: ref{origin q}/i32) -> i32\n    origin q outlives static\n    return via(Bc<ref{q}/i32>.init(a))\n" +
+            "func premised(a: ref{origin q}/i32) -> i32\n    q outlives static\n    return via(Bc<ref{q}/i32>.init(a))\n" +
             "func pick(x: ref{origin q}/i32, y: Option<ref{q}/i32>) -> ref{q}/i32 => x\n" +
             $"func k(p: ref{{static}}/i32)\n    {use}\nfunc run(q: ref{{static}}/i32) => k(q)\n");
         Assert.Empty(program.Records(MirRecordClass.Collection));

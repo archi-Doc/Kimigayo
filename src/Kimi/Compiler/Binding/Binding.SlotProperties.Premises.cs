@@ -11,7 +11,7 @@ namespace Kimi.Compiler;
 // polarity, never at F's; a result supplies none. Two premises contribute none (the owner's O-797): one that a Type argument of the
 // declaration guarantees at its instance's formation (OwnLayer), and one that the solver rules prove from no premises (OriginOutlives,
 // SPEC 15.3.6). A struct's virtual original counts as such an F at +1 (SPEC 15.3.5, Virtual slots; PLAN G2278): its inputs but the
-// receiver, and also its result's well-formedness, its `origin` clauses and what its Constraints name (JoinVirtualPremises):
+// receiver, and also its result's well-formedness, its Origin clauses and what its Constraints name (JoinVirtualPremises):
 // invariant, or only to keep its quantification (GenericSlot.KeepsQuantification).
 // Inputs: the Type and its polarity; the use whose constraint scope gives a pair layer's cases (the declaration, or a Closure's literal).
 // Outputs: joins through IPremiseJoin: the slot fixed point's (SchemaPremises: OriginParameter.Variance, GenericSlot.OriginVariance;
@@ -92,7 +92,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.5, Virtual slots (the owner's O-839 (A); PLAN G2278): the premises a virtual original's body is given, joined at +1 and
     // Virtual as a stored Function Type's (SchemaPremises): its inputs' but the receiver's and its result's well-formedness (InputPremises;
-    // SPEC 15.6.1: a definition assumes its result well formed) and its `origin` clauses (JoinRelation, an equality both ways); and what its
+    // SPEC 15.6.1: a definition assumes its result well formed) and its Origin clauses (JoinRelation, an equality both ways); and what its
     // Constraints and its conditional Block's name (JoinNamed). Each input and the result as the original's scope reads it (StoredForm), each
     // Type entered once (premiseScanTypes, emptied once per original as PremisePart empties it per Function Type). Whether a join changed
     // the schema.

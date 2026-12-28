@@ -772,7 +772,7 @@ public class UserArithmeticOperatorTest
     [InlineData("lp-id-run-v", LeftValue + "func f<T, U, V>(t: ref/T, v: ref/V) -> V.(LeftAddable<U>).Output\n    T is U\n    V is LeftAddable<U>\n    return t + v\nfunc g(v: ref/Value, n: i32) -> i32 => f<i32, i32, Value>(n, v)\n" + MainLine, "")]
     [InlineData("lp-id-w-i", "func f<T, U, V, W>(t: ref/T, v: ref/V) -> ()\n    T is U\n    V is LeftAddable<W>\n    let x = t + v\n" + MainLine, "UnprovenConstraint_Kd: let x = t + v")]
     [InlineData("lp-id-two-v", "func f<T, U, V>(t: ref/T, v: ref/V) -> ()\n    T is U\n    V is LeftAddable<U> and LeftAddable<T>\n    let x = t + v\n" + MainLine, "")]
-    [InlineData("o1-v", "func f<V>(u: ref/(ref{origin y}/i32, i32), v: ref/V, n: ref{origin z}/i32) -> ()\n    origin y outlives z\n    V is LeftAddable<(ref{z}/i32, i32)>\n    let x = u + v\n" + MainLine, "")]
+    [InlineData("o1-v", "func f<V>(u: ref/(ref{origin y}/i32, i32), v: ref/V, n: ref{origin z}/i32) -> ()\n    y outlives z\n    V is LeftAddable<(ref{z}/i32, i32)>\n    let x = u + v\n" + MainLine, "")]
     [InlineData("o1-i", "func f<V>(u: ref/(ref{origin y}/i32, i32), v: ref/V, n: ref{origin z}/i32) -> ()\n    V is LeftAddable<(ref{z}/i32, i32)>\n    let x = u + v\n" + MainLine, "UnprovenOriginRelation_Kd: let x = u + v")]
     [InlineData("compound-v", "func f<T, U, V>(t: T, v: ref/V) -> T\n    T is Copy\n    T is U\n    V is LeftAddable<U>\n    V.(LeftAddable<U>).Output is T\n    var a = t\n    a += v\n    return a\n" + MainLine, "")]
     [InlineData("inline-let-i", "func f<V>(v: ref/V, n: ref{origin z}/i32) -> ()\n    V is LeftAddable<(ref{z}/i32, i32)>\n    let a = 1\n    let t = (a@ref, 2)\n    let x = t + v\n" + MainLine, "UnsatisfiedOriginRelation_Kd: let x = t + v")]

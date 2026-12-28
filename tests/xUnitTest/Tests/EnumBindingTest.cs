@@ -176,16 +176,16 @@ public class EnumBindingTest
     [InlineData("s is owner", "let", "", 'L')]
     [InlineData("s is owner", "var", "", 'L')]
     [InlineData(OwnerNotRef, "var", "", 'F')]
-    [InlineData(OwnerNotRef, "let", "origin c outlives a", 'F')]
-    [InlineData(OwnerNotRef, "var", "origin c outlives a", 'F')]
-    [InlineData(OwnerNotRef, "let", "origin a outlives c", 'L')]
-    [InlineData(OwnerNotRef, "var", "origin a outlives c", 'L')]
+    [InlineData(OwnerNotRef, "let", "c outlives a", 'F')]
+    [InlineData(OwnerNotRef, "var", "c outlives a", 'F')]
+    [InlineData(OwnerNotRef, "let", "a outlives c", 'L')]
+    [InlineData(OwnerNotRef, "var", "a outlives c", 'L')]
     [InlineData("s is owner", "var", "", 'F')]
-    [InlineData("s is owner", "let", "origin c outlives a", 'F')]
-    [InlineData("s is owner", "var", "origin c outlives a", 'F')]
-    [InlineData("s is owner", "let", "origin a outlives c", 'L')]
-    [InlineData("s is owner", "var", "origin a outlives c", 'L')]
-    [InlineData("s is owner or ref", "let", "origin c outlives a", 'F')]
+    [InlineData("s is owner", "let", "c outlives a", 'F')]
+    [InlineData("s is owner", "var", "c outlives a", 'F')]
+    [InlineData("s is owner", "let", "a outlives c", 'L')]
+    [InlineData("s is owner", "var", "a outlives c", 'L')]
+    [InlineData("s is owner or ref", "let", "c outlives a", 'F')]
     public void AnUnsolvedCaseOriginIsALocalRegionInEachSemanticsCase(string constraints, string declaration, string clause, char tail)
     {
         var check = DiagnosticCorpus.Check(PerCase(constraints, clause, declaration, tail == 'F' ? Fit : Read));
@@ -198,13 +198,13 @@ public class EnumBindingTest
     // two per-case twins).
     [Theory]
     [InlineData(Case + Need + "func f() -> i32\n    let e = E.B\n    need(e@move)\n    return 0\n", nameof(DiagnosticCode.UnprovenConstraint_Kd))]
-    [InlineData(Both + Need + Signature + "    " + OwnerNotRef + "\n    origin a outlives static\n    let t = Both<s/i32>.Pair(wa@move)\n    let m: Option<ref{t.r}/i32> = .None\n    need(m)\n    return 0\n", nameof(DiagnosticCode.UnprovenConstraint_Kd))]
-    [InlineData(Both + Signature + "    s is owner\n    origin c outlives a\n    var t = Both<s/i32>.Pair(wa@move)\n    let h = func [t@move] (z: ref{c}/i32) -> ref{t.r}/i32 => z\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
+    [InlineData(Both + Need + Signature + "    " + OwnerNotRef + "\n    a outlives static\n    let t = Both<s/i32>.Pair(wa@move)\n    let m: Option<ref{t.r}/i32> = .None\n    need(m)\n    return 0\n", nameof(DiagnosticCode.UnprovenConstraint_Kd))]
+    [InlineData(Both + Signature + "    s is owner\n    c outlives a\n    var t = Both<s/i32>.Pair(wa@move)\n    let h = func [t@move] (z: ref{c}/i32) -> ref{t.r}/i32 => z\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
     public void TheInvalidTwinsOfAnUnsolvedCaseOriginFailAtTheirReader(string body, string code)
         => Assert.Equal([code], DiagnosticCorpus.Check(body + Main).Diagnostics.Select(static x => x.Code));
 
     // SPEC 15.3.6 Equalities, 15.2.3 (O-1054 (L), O-1048 (D′)): as a callee's and a constructor's owner's, the enum's declared relations are
-    // its construction's solve's bounds with no evidence too, so `origin a outlives static` makes the payload-free Case's `a` `static`
+    // its construction's solve's bounds with no evidence too, so `a outlives static` makes the payload-free Case's `a` `static`
     // and Owned holds, directly and through a `let` (UnprovenConstraint_Kd at `need` on the first revision of commit L; MissingOriginBinding_Kd
     // before, both V). The relation stays an obligation: a payload from `c` does not outlive `static` (UnprovenOriginRelation_Kd, I).
     [Theory]
@@ -213,7 +213,7 @@ public class EnumBindingTest
     [InlineData("func f(x: ref{origin c}/i32) -> i32\n    let e = K.A(x)\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
     public void TheEnumsOwnClauseFixesACaseOriginNoEvidenceGives(string body, string code)
     {
-        const string Static = "enum K {origin a}\n    origin a outlives static\n    A(ref{a}/i32)\n    B\n";
+        const string Static = "enum K {origin a}\n    a outlives static\n    A(ref{a}/i32)\n    B\n";
         Assert.Equal(code.Length == 0 ? Array.Empty<string>() : new[] { code }, DiagnosticCorpus.Check(Static + Need + body + Main).Diagnostics.Select(static x => x.Code));
     }
 
@@ -224,7 +224,7 @@ public class EnumBindingTest
     [InlineData("func f(x: ref/i32, y: ref/i32) -> ref{y}/i32\n    let e = §\n    let k = func [e] (z: ref{e.a}/i32) -> ref{e.b}/i32 => z\n    return k(x)\n", "UnprovenOriginRelation_Kd 11:12")]
     public void ACaseWithoutPayloadSolvesItsOriginsAsOneWithAPayload(string body, string record)
     {
-        const string Related = "enum E {origin a, origin b}\n    Self is Copy\n    origin a outlives b\n    A(ref{a}/i32)\n    D(ref{b}/i32)\n    B\n    C(i32)\n";
+        const string Related = "enum E {origin a, origin b}\n    Self is Copy\n    a outlives b\n    A(ref{a}/i32)\n    D(ref{b}/i32)\n    B\n    C(i32)\n";
         foreach (var construction in (string[])["E.B", "E.C(1)"])
         {
             var records = DiagnosticCorpus.LocatedRecords(Related + body.Replace("§", construction, StringComparison.Ordinal) + Main);
@@ -409,15 +409,15 @@ public class EnumBindingTest
     // SPEC 6.5.2 item 2, 10.8, 15.6.1 (owner O-27 (a)): an explicit Type argument that differs from the expected Type's only in its
     // Origins is kept, and the result's fit judges the Origin relation: under the clause, through `let`, nested and in a user enum.
     [Theory]
-    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin c}/i32) -> Option<ref{c}/i32>\n    origin a outlives c\n    return Option<ref{a}/i32>.Some(x)\n")]
-    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin c}/i32) -> Option<ref{c}/i32>\n    origin a outlives c\n    return Option<ref{a}/i32>.None\n")]
-    [InlineData("func f<s/T>(x: s{origin a}/T, y: ref{origin c}/i32) -> Option<s{c}/T>\n    s is ref\n    origin a outlives c\n    return Option<s{a}/T>.Some(x)\n")]
-    [InlineData("func f<s/T>(x: s{origin a}/T, y: ref{origin c}/i32) -> Option<s{c}/T>\n    s is ref\n    origin a outlives c\n    return Option<s{a}/T>.None\n")]
-    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin c}/i32) -> ()\n    origin a outlives c\n    let o: Option<ref{c}/i32> = Option<ref{a}/i32>.Some(x)\n    _ = o\n")]
-    [InlineData("enum E<T>\n    A(T, i32)\n    N\nfunc f(x: ref{origin a}/i32, y: ref{origin c}/i32) -> E<ref{c}/i32>\n    origin a outlives c\n    return E<ref{a}/i32>.A(x, 1)\n")]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin c}/i32) -> Option<ref{c}/i32>\n    a outlives c\n    return Option<ref{a}/i32>.Some(x)\n")]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin c}/i32) -> Option<ref{c}/i32>\n    a outlives c\n    return Option<ref{a}/i32>.None\n")]
+    [InlineData("func f<s/T>(x: s{origin a}/T, y: ref{origin c}/i32) -> Option<s{c}/T>\n    s is ref\n    a outlives c\n    return Option<s{a}/T>.Some(x)\n")]
+    [InlineData("func f<s/T>(x: s{origin a}/T, y: ref{origin c}/i32) -> Option<s{c}/T>\n    s is ref\n    a outlives c\n    return Option<s{a}/T>.None\n")]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin c}/i32) -> ()\n    a outlives c\n    let o: Option<ref{c}/i32> = Option<ref{a}/i32>.Some(x)\n    _ = o\n")]
+    [InlineData("enum E<T>\n    A(T, i32)\n    N\nfunc f(x: ref{origin a}/i32, y: ref{origin c}/i32) -> E<ref{c}/i32>\n    a outlives c\n    return E<ref{a}/i32>.A(x, 1)\n")]
     [InlineData("func f(x: ref{static}/i32, y: ref{origin c}/i32) -> Option<ref{c}/i32>\n    return Option<ref{static}/i32>.Some(x)\n")]
-    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin c}/i32) -> Option<Option<ref{c}/i32>>\n    origin a outlives c\n    return .Some(Option<ref{a}/i32>.Some(x))\n")]
-    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin c}/i32) -> Option<Option<ref{c}/i32>>\n    origin a outlives c\n    return Option<Option<ref{a}/i32>>.Some(.Some(x))\n")]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin c}/i32) -> Option<Option<ref{c}/i32>>\n    a outlives c\n    return .Some(Option<ref{a}/i32>.Some(x))\n")]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin c}/i32) -> Option<Option<ref{c}/i32>>\n    a outlives c\n    return Option<Option<ref{a}/i32>>.Some(.Some(x))\n")]
     public void AnExplicitCaseArgumentKeepsItsOriginsAgainstTheExpectedType(string source)
         => Assert.Empty(DiagnosticCorpus.Check(source + "public func main() -> () => ()\n").Diagnostics);
 
@@ -442,14 +442,14 @@ public class EnumBindingTest
     [InlineData("func f(x: ref{origin a}/i32, y: ref{origin c}/i32) -> Option<ref{c}/i32>\n    return Option<ref{a}/i32>.Some(x)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "Option<ref{a}/i32>.Some(x)")]
     [InlineData("func f(x: ref{origin a}/i32, y: ref{origin c}/i32) -> Option<ref{c}/i32>\n    return Option<ref{a}/i32>.None\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "Option<ref{a}/i32>.None")]
     [InlineData("func f<s/T>(x: s{origin a}/T, y: ref{origin c}/i32) -> Option<s{c}/T>\n    s is ref\n    return Option<s{a}/T>.Some(x)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "Option<s{a}/T>.Some(x)")]
-    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin c}/i32) -> Option<ref{c}/i32>\n    origin c outlives a\n    return Option<ref{a}/i32>.Some(x)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "Option<ref{a}/i32>.Some(x)")]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin c}/i32) -> Option<ref{c}/i32>\n    c outlives a\n    return Option<ref{a}/i32>.Some(x)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "Option<ref{a}/i32>.Some(x)")]
     [InlineData("func f(x: ref{origin a}/i32) -> Option<ref{static}/i32>\n    return Option<ref{a}/i32>.Some(x)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "Option<ref{a}/i32>.Some(x)")]
-    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin c}/i32) -> Option<ref{c}/i32>\n    origin a outlives c\n    return Option<ref{a}/i32>.Some(y)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "y")]
-    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin c}/i32) -> Option<ref{c}/i32>\n    origin a outlives c\n    return Option<ref{a}/i64>.None\n", nameof(DiagnosticCode.TypeMismatch_Kd), "Option<ref{a}/i64>.None")]
-    [InlineData("func f(x: uniq{origin a}/i32, y: ref{origin c}/i32) -> Option<ref{c}/i32>\n    origin a outlives c\n    return Option<uniq{a}/i32>.Some(x)\n", nameof(DiagnosticCode.TypeMismatch_Kd), "Option<uniq{a}/i32>.Some(x)")]
-    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin c}/i32) -> Option<ref{c}/i32>\n    origin a outlives c\n    return Option<uniq{a}/i32>.None\n", nameof(DiagnosticCode.TypeMismatch_Kd), "Option<uniq{a}/i32>.None")]
-    [InlineData("func f(x: uniq{origin u}/ref{origin a}/i32, y: ref{origin c}/i32) -> Option<uniq{u}/ref{c}/i32>\n    origin a outlives c\n    return Option<uniq{u}/ref{a}/i32>.Some(x)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "Option<uniq{u}/ref{a}/i32>.Some(x)")]
-    [InlineData("struct Slot<T> {origin w}\n    public let value: uniq{w}/T\n\nfunc f(x: Slot<ref{origin a}/i32>{origin u}, y: ref{origin c}/i32) -> Option<Slot<ref{c}/i32>{u}>\n    origin a outlives c\n    return Option<Slot<ref{a}/i32>{u}>.Some(x@move)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "Option<Slot<ref{a}/i32>{u}>.Some(x@move)")]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin c}/i32) -> Option<ref{c}/i32>\n    a outlives c\n    return Option<ref{a}/i32>.Some(y)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "y")]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin c}/i32) -> Option<ref{c}/i32>\n    a outlives c\n    return Option<ref{a}/i64>.None\n", nameof(DiagnosticCode.TypeMismatch_Kd), "Option<ref{a}/i64>.None")]
+    [InlineData("func f(x: uniq{origin a}/i32, y: ref{origin c}/i32) -> Option<ref{c}/i32>\n    a outlives c\n    return Option<uniq{a}/i32>.Some(x)\n", nameof(DiagnosticCode.TypeMismatch_Kd), "Option<uniq{a}/i32>.Some(x)")]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin c}/i32) -> Option<ref{c}/i32>\n    a outlives c\n    return Option<uniq{a}/i32>.None\n", nameof(DiagnosticCode.TypeMismatch_Kd), "Option<uniq{a}/i32>.None")]
+    [InlineData("func f(x: uniq{origin u}/ref{origin a}/i32, y: ref{origin c}/i32) -> Option<uniq{u}/ref{c}/i32>\n    a outlives c\n    return Option<uniq{u}/ref{a}/i32>.Some(x)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "Option<uniq{u}/ref{a}/i32>.Some(x)")]
+    [InlineData("struct Slot<T> {origin w}\n    public let value: uniq{w}/T\n\nfunc f(x: Slot<ref{origin a}/i32>{origin u}, y: ref{origin c}/i32) -> Option<Slot<ref{c}/i32>{u}>\n    a outlives c\n    return Option<Slot<ref{a}/i32>{u}>.Some(x@move)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "Option<Slot<ref{a}/i32>{u}>.Some(x@move)")]
     [InlineData("enum W<T>\n    Make(T, T)\n    Empty\n\nfunc mk<U>(u: U) -> Option<U>\n    return Option.Some(u@move)\n\nfunc f<T>(w: W<T>) -> i32\n    return 0\n\nfunc g() -> i32\n    return f(W.Make(.Some(1), mk(true)))\n\n", nameof(DiagnosticCode.TypeMismatch_Kd), "1")]
     [InlineData("enum W<T>\n    Make(T, T)\n    Empty\n\nfunc mk<U>(u: U) -> Option<U>\n    return Option.Some(u@move)\n\nfunc f<T>(w: W<T>) -> i32\n    return 0\n\nfunc g() -> i32\n    return f(W.Make(.Some(nope), mk(2)))\n\n", nameof(DiagnosticCode.UnresolvedBinding_Kd), "nope")]
     public void ACaseConstructionReportsItsOwnFailure(string source, string code, string at)
@@ -477,7 +477,7 @@ public class EnumBindingTest
     [InlineData("    let n = 1\n    return Option<ref{a}/i32>.Some(n)\n", "n")]
     public void ABorrowedPayloadThatDoesNotOutliveItsCaseIsOneRecord(string body, string at)
     {
-        var source = "func f(x: ref{origin a}/i32, y: ref{origin c}/i32) -> Option<ref{c}/i32>\n    origin a outlives c\n" + body + "public func main() -> () => ()\n";
+        var source = "func f(x: ref{origin a}/i32, y: ref{origin c}/i32) -> Option<ref{c}/i32>\n    a outlives c\n" + body + "public func main() -> () => ()\n";
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), at), (error.Code, source.Substring(error.Span!.Value.Start, error.Span.Value.Length)));
     }

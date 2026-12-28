@@ -12,9 +12,9 @@ public class AssociatedFormationTest
     // SPEC 15.3.7: the published condition `a outlives b` of the result S.Item{a, b} is a premise of f and an obligation of its calls,
     // so f is valid with or without a clause (it was a definition obligation, and f was rejected without `a outlives b`).
     [Theory]
-    [InlineData("origin a outlives b")]
+    [InlineData("a outlives b")]
     [InlineData("")]
-    [InlineData("origin b outlives a")]
+    [InlineData("b outlives a")]
     public void FixedTypePublishesNestedFormationConditions(string relation)
     {
         var source = Nested + "func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> S.Item{a, b}\n    " + relation + "\n    $abort(\"unused\")";
@@ -32,7 +32,7 @@ public class AssociatedFormationTest
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "requires c outlives d, which is not proven", "wellFormed"), (error.Code, error.Label, error.Reason![3].Value));
         Assert.Equal("f(x, y, keep)", source.Substring(error.Span!.Value.Start, error.Span.Value.Length));
-        Assert.True(DiagnosticCorpus.Check(source.Replace("    let r = f(x, y, keep)", "    origin c outlives d\n    let r = f(x, y, keep)", StringComparison.Ordinal)).Accepted);
+        Assert.True(DiagnosticCorpus.Check(source.Replace("    let r = f(x, y, keep)", "    c outlives d\n    let r = f(x, y, keep)", StringComparison.Ordinal)).Accepted);
         Assert.True(DiagnosticCorpus.Check(Nested + "func h(x: ref{origin a}/i32, y: ref{origin b}/i32) -> S.Item{a, b}\n    $abort(\"unused\")\nfunc k(x: ref{origin c}/i32, y: ref{origin d}/i32) -> i32\n    let r = h(x, y)\n    return 0\npublic func main() => ()\n").Accepted);
     }
 
@@ -89,7 +89,7 @@ public class AssociatedFormationTest
     [InlineData("R-dir-i", "contract Fm<E>\n    associate View{origin a} for ref{a}/E\nstruct FS<T>\n    Self is Fm<T>\n    associate View{_} is i32\n    var t: T\nfunc u(x: ref{origin z}/i32, y: ref{origin b}/i32, v: Option<FS<(ref{b}/i32) -> i32>.View{z}>) -> i32\n    return 0\n", "InvalidOriginBinding_Kd: func u(x: ref{origin z}/i32, y: ref{origin b}/i32, v: Option<FS<(ref{b}/i32) -> i32>.View{z}>) -> i32")]
     [InlineData("R-mix-v", "contract Fm<E>\n    associate View{origin a} for ref{a}/E\nstruct FS<T>\n    Self is Fm<T>\n    associate View{_} is i32\n    var t: T\nfunc u(x: ref{origin z}/i32, y: ref{origin b}/i32, v: Option<FS<(ref/i32, ref{z}/i32) -> i32>.View{z}>) -> i32\n    return 0\n", "")]
     [InlineData("R-mix-i", "contract Fm<E>\n    associate View{origin a} for ref{a}/E\nstruct FS<T>\n    Self is Fm<T>\n    associate View{_} is i32\n    var t: T\nfunc u(x: ref{origin z}/i32, y: ref{origin b}/i32, v: Option<FS<(ref/i32, ref{b}/i32) -> i32>.View{z}>) -> i32\n    return 0\n", "InvalidOriginBinding_Kd: func u(x: ref{origin z}/i32, y: ref{origin b}/i32, v: Option<FS<(ref/i32, ref{b}/i32) -> i32>.View{z}>) -> i32")]
-    [InlineData("R-mix-o-v", "contract Fm<E>\n    associate View{origin a} for ref{a}/E\nstruct FS<T>\n    Self is Fm<T>\n    associate View{_} is i32\n    var t: T\nfunc u(x: ref{origin z}/i32, y: ref{origin b}/i32, v: Option<FS<(ref/i32, ref{b}/i32) -> i32>.View{z}>) -> i32\n    origin b outlives z\n    return 0\n", "")]
+    [InlineData("R-mix-o-v", "contract Fm<E>\n    associate View{origin a} for ref{a}/E\nstruct FS<T>\n    Self is Fm<T>\n    associate View{_} is i32\n    var t: T\nfunc u(x: ref{origin z}/i32, y: ref{origin b}/i32, v: Option<FS<(ref/i32, ref{b}/i32) -> i32>.View{z}>) -> i32\n    b outlives z\n    return 0\n", "")]
     [InlineData("R-psl-v", "contract Fm<E>\n    associate View{origin a} for ref{a}/E\nstruct FS<T>\n    Self is Fm<T>\n    associate View{_} is i32\n    var t: T\nfunc u<s/T>(t: s/T, x: ref{origin z}/i32, y: ref{origin b}/i32, v: Option<FS<(s/i32) -> i32>.View{z}>) -> i32\n    s is owner or ref\n    return 0\n", "")]
     [InlineData("R-psl-i", "contract Fm<E>\n    associate View{origin a} for ref{a}/E\nstruct FS<T>\n    Self is Fm<T>\n    associate View{_} is i32\n    var t: T\nfunc u<s/T>(t: s/T, x: ref{origin z}/i32, y: ref{origin b}/i32, v: Option<FS<(s{b}/i32) -> i32>.View{z}>) -> i32\n    s is owner or ref\n    return 0\n", "InvalidOriginBinding_Kd: func u<s/T>(t: s/T, x: ref{origin z}/i32, y: ref{origin b}/i32, v: Option<FS<(s{b}/i32) -> i32>.View{z}>) -> i32")]
     [InlineData("R-fld-v", "contract Fm<E>\n    associate View{origin a} for ref{a}/E\nstruct FS<T>\n    Self is Fm<T>\n    associate View{_} is i32\n    var t: T\nstruct Box<U>\n    public let v: U\nfunc u(x: ref{origin z}/i32, y: ref{origin b}/i32, v: Option<FS<Box<(ref/i32) -> i32>>.View{z}>) -> i32\n    return 0\n", "")]
@@ -97,7 +97,7 @@ public class AssociatedFormationTest
     [InlineData("X-dir-v", "contract Fx<E>\n    associate View{origin a} is ref{a}/E\nstruct FS<T>\n    Self is Fx<T>\n    var t: T\nfunc u(x: ref{origin z}/i32, y: ref{origin b}/i32, v: Option<FS<(ref/i32) -> i32>.View{z}>) -> i32\n    return 0\n", "")]
     [InlineData("R-prj-v", "contract K\n    associate X{origin a}\ncontract Fm<E>\n    associate View{origin a} for ref{a}/E\nstruct FS<T>\n    Self is Fm<T>\n    associate View{_} is i32\n    var t: T\nfunc u<T>(p: ref{origin z}/T.(K).X{b}, y: ref{origin b}/i32, v: Option<FS<T.(K).X{b}>.View{z}>) -> i32\n    T is K\n    return 0\n", "")]
     [InlineData("R-prj-i", "contract K\n    associate X{origin a}\ncontract Fm<E>\n    associate View{origin a} for ref{a}/E\nstruct FS<T>\n    Self is Fm<T>\n    associate View{_} is i32\n    var t: T\nfunc u<T>(x: ref{origin z}/i32, y: ref{origin b}/i32, v: Option<FS<T.(K).X{b}>.View{z}>) -> i32\n    T is K\n    return 0\n", "InvalidOriginBinding_Kd: func u<T>(x: ref{origin z}/i32, y: ref{origin b}/i32, v: Option<FS<T.(K).X{b}>.View{z}>) -> i32")]
-    [InlineData("R-prjs-v", "contract K\n    associate X{origin a}\ncontract Fm<E>\n    associate View{origin a} for ref{a}/E\nstruct FS<T>\n    Self is Fm<T>\n    associate View{_} is i32\n    var t: T\nfunc u<T>(p: ref{origin z}/T, y: ref{origin b}/i32, v: Option<FS<T.(K).X{b}>.View{z}>) -> i32\n    T is K\n    origin b outlives z\n    return 0\n", "")]
+    [InlineData("R-prjs-v", "contract K\n    associate X{origin a}\ncontract Fm<E>\n    associate View{origin a} for ref{a}/E\nstruct FS<T>\n    Self is Fm<T>\n    associate View{_} is i32\n    var t: T\nfunc u<T>(p: ref{origin z}/T, y: ref{origin b}/i32, v: Option<FS<T.(K).X{b}>.View{z}>) -> i32\n    T is K\n    b outlives z\n    return 0\n", "")]
     public void AHeadersFormationAsksWhatItsTypeStores(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "public func main() => ()\n", records);
 
@@ -111,7 +111,7 @@ public class AssociatedFormationTest
         => CompilationTestHelper.AssertRecordsAtLines(premise, "struct G<T>\n    public contract L\n        associate View{origin a} is ref{a}/T\n    public func lent<X>(t: ref{origin o}/X) -> i32\n        " + premise + "\n        let v: Option<ref{o}/T> = .None\n        return 0\npublic func main() => ()\n", records);
 
     [Theory]
-    [InlineData("origin a outlives b", true)]
+    [InlineData("a outlives b", true)]
     [InlineData("", false)]
     public void FormationTypePublishesNestedConditions(string relation, bool valid)
     {

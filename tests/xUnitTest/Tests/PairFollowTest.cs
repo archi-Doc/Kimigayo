@@ -1114,7 +1114,7 @@ public class PairFollowTest
     // slot, the uniq case from the layers outside it and the slot. Below a met layer a slot that does not restart is implied by
     // well-formedness in its borrow cases (`{b}` holds where owner is admitted too); an outer pair layer admitting owner bounds the
     // inner slot only in its borrow cases, so the inner slot alone bounds the owner case's Borrow: used locally it needs no relation
-    // (the Middle's C-291 rows), returned it needs the inner slot to outlive the result (`origin m1 outlives m0`).
+    // (the Middle's C-291 rows), returned it needs the inner slot to outlive the result (`m1 outlives m0`).
     [Theory]
     [InlineData("func f<s/T>(x: ref/s{origin m0}/Node, m: s/T) -> ref{x}/i32\n    s is owner or uniq\n    return x@follow@follow.weight@ref")]
     [InlineData("func f<s/T>(x: ref/s{origin m0}/Node, m: s/T) -> ref{x}/i32\n    s is uniq\n    return x@follow@follow.weight@ref")]
@@ -1130,7 +1130,7 @@ public class PairFollowTest
     [InlineData("func f<s/T>(b: ref/Box<s{origin m0}/Outer>, m: s/T) -> ref{b}/i32\n    s is owner or ref\n    return b.item.inner.weight@ref")]
     [InlineData("func f<s/T>(b: ref/Box<s{origin m0}/Outer>, m: s/T) -> ref{b}/i32\n    s is owner or ref\n    return b@follow.item.inner.weight@ref")]
     [InlineData("func f<s/T>(b: uniq/Box<ref{origin m1}/Box<s{origin m0}/Node>>, m: s/T) -> ref{m1}/i32\n    s is owner or ref\n    return b.item.item.weight@ref")]
-    [InlineData("func f<s/T, t/U>(x: s{origin m0}/t{origin m1}/Node, m: s/T, n: t/U) -> ref{m0}/i32\n    s is owner or uniq\n    t is ref or uniq\n    origin m1 outlives m0\n    return x.weight@ref")]
+    [InlineData("func f<s/T, t/U>(x: s{origin m0}/t{origin m1}/Node, m: s/T, n: t/U) -> ref{m0}/i32\n    s is owner or uniq\n    t is ref or uniq\n    m1 outlives m0\n    return x.weight@ref")]
     [InlineData("func f<s/T, t/U>(x: s{origin m0}/t{origin m1}/Node, m: s/T, n: t/U) -> ref{m1}/i32\n    s is owner or ref\n    t is ref\n    return x.weight@ref")]
     [InlineData("func f<s/T, t/U>(x: ref/s{origin m0}/t{origin m1}/Node, m: s/T, n: t/U) -> ref{x}/i32\n    s is owner or uniq\n    t is ref or uniq\n    return x.weight@ref")]
     [InlineData("func f<s/T, r/U>(x: s{origin a1}/r{origin a2}/Node, m: s/T, n: r/U) -> i32\n    s is owner or ref\n    r is uniq\n    look(x.weight@ref)\n    return 0")]
@@ -1141,7 +1141,7 @@ public class PairFollowTest
     [InlineData("func f<s/T, r/U>(b: Box<s{origin a1}/r{origin a2}/Node>, m: s/T, n: r/U) -> i32\n    s is owner or ref\n    r is uniq\n    look(b.item.weight@ref)\n    return 0")]
     [InlineData("func f<s/T, r/U>(b: Box<s{origin a1}/r{origin a2}/Node>, m: s/T, n: r/U) -> i32\n    s is owner or uniq\n    r is uniq\n    look(b.item.weight@ref)\n    return 0")]
     [InlineData("func f<s/T, r/U>(x: s{origin a1}/Box<r{origin a2}/Node>, m: s/T, n: r/U) -> i32\n    s is owner or ref\n    r is uniq\n    look(x.item.weight@ref)\n    return 0")]
-    [InlineData("func f<s/T, r/U>(x: s{origin a1}/r{origin a2}/Node, m: s/T, n: r/U) -> ref{a1}/i32\n    s is owner or ref\n    r is uniq\n    origin a2 outlives a1\n    return x.weight@ref")]
+    [InlineData("func f<s/T, r/U>(x: s{origin a1}/r{origin a2}/Node, m: s/T, n: r/U) -> ref{a1}/i32\n    s is owner or ref\n    r is uniq\n    a2 outlives a1\n    return x.weight@ref")]
     [InlineData("func f<s/T, r/U>(x: s{origin a1}/r{origin a2}/Node, m: s/T, n: r/U) -> i32\n    s is owner or ref\n    r is owner or uniq\n    look(x.weight@ref)\n    return 0")]
     [InlineData("func f<s/T>(x: s{origin a1}/s{origin a2}/Node, m: s/T) -> i32\n    s is owner or uniq\n    look(x.weight@ref)\n    return 0")]
     [InlineData("func f<s/T, r/U>(b: uniq{origin c}/s{origin a1}/r{origin a2}/Node, m: s/T, n: r/U) -> i32\n    s is owner or ref\n    r is uniq\n    look(b.weight@ref)\n    return 0")]

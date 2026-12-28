@@ -140,19 +140,75 @@ public sealed partial class OriginSyntaxDiagnosticTest
 
     // SPEC F.6.1: an alias takes no body, whatever its lines are: one record for the block.
     [Theory]
-    [InlineData("alias Outer§\n    origin a outlives b\n    origin b outlives a§\nfunc f() => ()", "MisplacedSyntax_Kd")]
+    [InlineData("alias Outer§\n    a outlives b\n    b outlives a§\nfunc f() => ()", "MisplacedSyntax_Kd")]
     public void AnAliasTakesNoBody(string marked, string code)
         => Assert.Equal(code, Assert.Single(Parse(marked.Replace("§", string.Empty, StringComparison.Ordinal)).Diagnostics.Finalize(rejected: true).Diagnostics).Code);
 
     // SPEC 15.3.4, F.8: `own` and `origin` name no Origin in a relation either, also in parentheses.
     [Theory]
-    [InlineData("origin a outlives §own§")]
-    [InlineData("origin §own§ outlives a")]
-    [InlineData("origin (§own§) outlives a")]
-    [InlineData("origin a outlives (§own§ and a)")]
-    [InlineData("origin a == a.§own§")]
-    [InlineData("origin §origin§ outlives a")]
+    [InlineData("a outlives §own§")]
+    [InlineData("§own§ outlives a")]
+    [InlineData("(§own§) outlives a")]
+    [InlineData("a outlives (§own§ and a)")]
+    [InlineData("a outlives a.§own§")]
+    [InlineData("§origin§ outlives a")]
     public void ARelationNamesNoOriginOwn(string clause) => OneRecord("func f(x: ref{origin a}/i32)\n    " + clause + "\n    return", "ExpectedSyntax_Kd", "Expected Name");
+
+    // SPEC 15.3.3, 23.1.2, F.3.2: `outlives` alone makes a line an Origin clause. A line with another operator is what it is anywhere: a statement in a body, and
+    // no item of a struct, a requirement or an associated Type. No Name of it is an Origin there, and an independent failure is reported beside it.
+    [Theory]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> i32\n    a == b\n    return 0\nfunc g(z: ref/i32) -> i32 => f(z, z)", "UnresolvedBinding_Kd 2:5 a | UnresolvedBinding_Kd 2:10 b")]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32, z: ref{origin c}/i32) -> i32\n    (a and b) == c\n    return 0", "UnresolvedBinding_Kd 2:6 a | UnresolvedBinding_Kd 2:12 b | UnresolvedBinding_Kd 2:18 c")]
+    [InlineData("func f(x: ref{origin a}/i32) -> i32\n    a == static\n    return 0", "UnresolvedBinding_Kd 2:5 a | UnresolvedBinding_Kd 2:10 static")]
+    [InlineData("struct S {origin a, origin b}\n    a == b\n    public let v: ref{a}/i32\n    public let w: ref{b}/i32", "ExpectedSyntax_Kd 2:5 a")]
+    [InlineData("contract K<X>\nstruct S {origin a}\n    Self is K<ref{origin r}/i32>\n    r == a\n    public let v: ref{a}/i32", "ExpectedSyntax_Kd 4:5 r")]
+    [InlineData("contract C\n    func f(self: ref/Self, x: ref{origin a}/i32, y: ref{origin b}/i32) -> i32\n        a == b", "ExpectedSyntax_Kd 3:9 a")]
+    [InlineData("contract C\n    associate Item{origin a, origin b}\n        a == b", "AttachedOriginRelation_Kd 3:9 a")]
+    [InlineData("struct S\n    let v: i32\n    public computed p: i32\n        get(self: ref{origin a}/Self) -> i32\n            a == static\n            return self.v", "UnresolvedBinding_Kd 5:13 a | UnresolvedBinding_Kd 5:18 static")]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> i32\n    a == b\n    b == a\n    return 0", "UnresolvedBinding_Kd 2:5 a | UnresolvedBinding_Kd 2:10 b | UnresolvedBinding_Kd 3:5 b | UnresolvedBinding_Kd 3:10 a")]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> i32\n    a == b\n    let n: i32 = true\n    return n", "UnresolvedBinding_Kd 2:5 a | UnresolvedBinding_Kd 2:10 b | TypeMismatch_Kd 3:18 true")]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32)\n    a > b\n    ()", "UnresolvedBinding_Kd 2:5 a | UnresolvedBinding_Kd 2:9 b")]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32)\n    a = b\n    ()", "UnresolvedBinding_Kd 2:5 a | UnresolvedBinding_Kd 2:9 b")]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32)\n    a != b\n    ()", "UnresolvedBinding_Kd 2:5 a | UnresolvedBinding_Kd 2:10 b")]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32)\n    a < b\n    ()", "UnresolvedBinding_Kd 2:5 a | UnresolvedBinding_Kd 2:9 b")]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32)\n    a <= b\n    ()", "UnresolvedBinding_Kd 2:5 a | UnresolvedBinding_Kd 2:10 b")]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32)\n    a >= b\n    ()", "UnresolvedBinding_Kd 2:5 a | UnresolvedBinding_Kd 2:10 b")]
+    public void ALineWithoutOutlivesIsNoRelation(string program, string records)
+        => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program + "\npublic func main() => ()\n")));
+
+    // SPEC F.10.1, 7.5, 23.1.2: where a clause may stand, a line that begins as one and has another Name in place of `outlives` is one record, no Name of it is judged and
+    // the region goes on: a Constraint and a clause behind it keep their places, and what needs the relation is reported.
+    // The line alone is no body that falls through. A clause with `origin` in front of it, the spelling before Q-1713, is such a line.
+    [Theory]
+    [InlineData("func pick<T>(a: ref/T, b: ref/T, c: ref/T) -> ref{a}/T\n    b outlive a\n    T is Copy\n    c outlives b\n    return c", "ExpectedSyntax_Kd 2:7 outlive | UnprovenOriginRelation_Kd 5:12 c")]
+    [InlineData("func pick<T>(a: ref/T, b: ref/T) -> ref{a}/T\n    T iss Copy\n    b outlives a\n    return b", "ExpectedSyntax_Kd 2:7 iss")]
+    [InlineData("func f(a: i32) -> i32\n    retrun a", "ExpectedSyntax_Kd 2:12 a")]
+    [InlineData("func pick(a: ref/i32, b: ref/i32) -> ref{a}/i32\n    origin b outlives a\n    return b", "ExpectedSyntax_Kd 2:12 b | UnprovenOriginRelation_Kd 3:12 b")]
+    [InlineData("struct S {origin a, origin b}\n    origin a outlives b\n    public let v: ref{a}/i32\n    public let w: ref{b}/i32", "ExpectedSyntax_Kd 2:5 origin")]
+    [InlineData("struct Ends {origin a, origin b}\n    a outlive b\n    public let first: ref{a}/i32\n    public let last: ref{b}/i32\n    public init(first: ref{a}/i32, last: ref{b}/i32)\n        self.first = first\n        self.last = last\n    public func both(self: ref/Self) -> ref{b}/i32 => self.first", "ExpectedSyntax_Kd 2:5 a | UnprovenOriginRelation_Kd 8:55 self.first")]
+    [InlineData("contract Picks\n    func pick(self: ref/Self, a: ref/i32, b: ref/i32) -> ref{a}/i32\n        b outlive a", "ExpectedSyntax_Kd 3:9 b")]
+    [InlineData("struct Cell {origin x, origin y}\n    x outlives y\n    let v: ref{x}/i32\n    computed w: ref{y}/i32\n        x outlive y\n        x outlives y\n        get(self: ref/Self) -> ref{y}/i32 => self.v", "ExpectedSyntax_Kd 5:9 x")]
+    public void ABrokenClauseIsOneRecord(string program, string records) => this.ALineWithoutOutlivesIsNoRelation(program, records);
+
+    // SPEC 11.1, 15.3.3: an accessor ends the region of a Property's clauses, one with an unavailable modifier too; a line that is no accessor does not open it again.
+    [Theory]
+    [InlineData("        abstract get => 1\n        a outlives b", "UnavailableFeature_Kd 6:9 abstract | MisplacedSyntax_Kd 7:9 a outlives b")]
+    [InlineData("        get(self: ref/Self) -> ref{b}/i32 => self.x\n        a outlive b\n        a outlives b", "ExpectedSyntax_Kd 7:9 a | MisplacedSyntax_Kd 8:9 a outlives b")]
+    public void AnAccessorEndsTheClausesOfItsProperty(string accessors, string records)
+        => this.ALineWithoutOutlivesIsNoRelation("struct S {origin a, origin b}\n    a outlives b\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\n    public computed y: ref{b}/i32\n" + accessors, records);
+
+    // SPEC F.10.1, 23.1.2: a line that is no Origin expression is a statement: its tree stays and is judged, and the Name behind it is one record.
+    [Theory]
+    [InlineData("struct D\n    public let v: i32\n    public init(v: i32) => self.v = v\n    drop => ()\nfunc take(d: D) -> () => ()\nfunc go(x: i32) -> () => ()\nfunc f(c: bool)\n    if c\n        missing(1)\n    else => go(1) bar", "UnresolvedBinding_Kd 9:9 missing | ExpectedSyntax_Kd 10:19 bar")]
+    [InlineData("struct P\n    public let v: i32\n    public init(v: i32)\n        self.v = v foo", "ExpectedSyntax_Kd 4:20 foo")]
+    public void AStatementKeepsItsRecordsBeforeAName(string program, string records) => this.ALineWithoutOutlivesIsNoRelation(program, records);
+
+    // SPEC F.4.6, 15.3.3: a deeper line that begins with "." goes on with either side of a clause.
+    [Theory]
+    [InlineData("    b\n        .source outlives a\n", "")]
+    [InlineData("    a outlives b\n        .source\n", "UnprovenOriginRelation_Kd 7:12 b.value")]
+    public void AClauseGoesOnInADeeperLine(string clause, string records)
+        => this.ALineWithoutOutlivesIsNoRelation("struct V {origin source}\n    public let value: ref{source}/i32\n    public func run(self: ref/Self) -> () => ()\nfunc pick(a: ref/i32, b: V) -> ref{a}/i32\n" + clause + "    return b.value", records);
 
     // SPEC 8.5.4, F.6.2: an associated Type's declaration is a header too; its specification also holds `_`.
     [Theory]

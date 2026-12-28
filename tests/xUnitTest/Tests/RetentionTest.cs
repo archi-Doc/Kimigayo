@@ -98,7 +98,7 @@ public sealed partial class RetentionTest
         "    public var y: " + Box64 + "\nfunc ft(t: uniq/T, p: raw/i32) => ()\nfunc fx(x: uniq/X, p: raw/i32) => ()\n";
 
     // HandedItem's caller with a T whose Item holds an exclusive reference.
-    private const string HandedItemCaller = "struct W {origin k, origin u}\n    origin k outlives u\n    Self is Put<ref{k}/i32>\n    let p: uniq{u}/ref{k}/i32\n" +
+    private const string HandedItemCaller = "struct W {origin k, origin u}\n    k outlives u\n    Self is Put<ref{k}/i32>\n    let p: uniq{u}/ref{k}/i32\n" +
         "    public init(p: uniq{u}/ref{k}/i32) => self.p = p@move\n    public func put(self: Self, v: ref{k}/i32) => self.p@follow = v\n" +
         "struct C<X>\n    Self is I\n    associate Item is X\n    public init() => ()\nfunc go<X>(x: X, b: uniq{origin c}/i32)\n    X is Put<ref{c}/i32>\n" +
         "    let o = S<C<X>>.init()\n    o.bad(x@move, b)\nfunc m2(b: uniq{origin c}/i32, cell: uniq{origin u}/ref{c}/i32) => go(W.init(cell), b)\n";
@@ -144,12 +144,12 @@ public sealed partial class RetentionTest
 
     // PLAN G2484's forms: a Contract whose writers take a projection Pl{a, q} by value, in Hd's Field and behind a shared borrow (put and px may
     // keep e in it; po's e has an Origin that it does not name, and ps reaches it for reads only), and the struct Hd that holds one.
-    private const string Places = "contract Ln\n    associate Pl{origin a, origin q}\n        origin a outlives q\n" +
-        "    func put(self: ref{origin q}/Self, p: Self.Pl{a, q}, e: ref{origin a}/i32) -> ()\n        origin a outlives q\n" +
-        "    func px(self: ref{origin q}/Self, h: Hd<Self>{w: a, u: q}, e: ref{origin a}/i32) -> ()\n        origin a outlives q\n" +
-        "    func po(self: ref{origin q}/Self, p: Self.Pl{a, q}, e: ref{origin r}/i32, x: ref{origin a}/i32) -> ()\n        origin a outlives q\n" +
-        "    func ps(self: ref{origin q}/Self, p: ref{origin r}/Self.Pl{a, q}, e: ref{origin a}/i32) -> ()\n        origin a outlives q\n        origin q outlives r\n" +
-        "struct Hd<F> {origin w, origin u}\n    F is Ln\n    origin w outlives u\n    public var p: F.Pl{w, u}\n    public init(p: F.Pl{w, u}) => self.p = p@move\n";
+    private const string Places = "contract Ln\n    associate Pl{origin a, origin q}\n        a outlives q\n" +
+        "    func put(self: ref{origin q}/Self, p: Self.Pl{a, q}, e: ref{origin a}/i32) -> ()\n        a outlives q\n" +
+        "    func px(self: ref{origin q}/Self, h: Hd<Self>{w: a, u: q}, e: ref{origin a}/i32) -> ()\n        a outlives q\n" +
+        "    func po(self: ref{origin q}/Self, p: Self.Pl{a, q}, e: ref{origin r}/i32, x: ref{origin a}/i32) -> ()\n        a outlives q\n" +
+        "    func ps(self: ref{origin q}/Self, p: ref{origin r}/Self.Pl{a, q}, e: ref{origin a}/i32) -> ()\n        a outlives q\n        q outlives r\n" +
+        "struct Hd<F> {origin w, origin u}\n    F is Ln\n    w outlives u\n    public var p: F.Pl{w, u}\n    public init(p: F.Pl{w, u}) => self.p = p@move\n";
 
     // A visible forwarder that writes e through the projection in its Hd's Field.
     private const string PlaceHop = "func hop<F>(f: ref{origin u}/F, h: Hd<F>{w: w, u: u}, e: ref{origin w}/i32) -> ()\n    F is Ln\n" +
@@ -297,10 +297,10 @@ public sealed partial class RetentionTest
     private const string Write = "    let x = q@follow@ref\n";
 
     // Review B2's setup: Function Type fields with fixed Origins, converted under a premise relating them, and a function applying one.
-    private const string Erased = "func second2(y: ref/i32, z: ref{origin p}/i32) -> ref{origin q}/i32\n    origin p outlives q\n    return z\n" +
-        "func first2(z: ref{origin p}/i32) -> ref{origin q}/i32\n    origin p outlives q\n    return z\n" +
+    private const string Erased = "func second2(y: ref/i32, z: ref{origin p}/i32) -> ref{origin q}/i32\n    p outlives q\n    return z\n" +
+        "func first2(z: ref{origin p}/i32) -> ref{origin q}/i32\n    p outlives q\n    return z\n" +
         "struct H {origin a, origin b}\n    public var g: (ref/i32, ref{a}/i32) -> ref{b}/i32\n    public var k: (ref{a}/i32) -> ref{b}/i32\n" +
-        "func make(h: uniq/H{a: origin sA, b: origin sB})\n    origin sA outlives sB\n    h.g = second2\n    h.k = first2\n" +
+        "func make(h: uniq/H{a: origin sA, b: origin sB})\n    sA outlives sB\n    h.g = second2\n    h.k = first2\n" +
         "func apply(f: ref/((ref{a}/i32) -> ref{b}/i32), x: ref{origin a}/i32) -> ref{origin b}/i32 => f(x)\n";
 
     // G810's shapes: S is not punnable (SPEC 5.2), so a `ref/S` formed through b needs an S Place in `*b`; Dim's lengths read as Constants.
@@ -328,7 +328,7 @@ public sealed partial class RetentionTest
     [InlineData("func f<T>(x: ref/T, y: ref/T) -> ref{x}/T => x", "result {0 Value, 1 Content}")]
     [InlineData("func f(x: ref/i32, y: ref/i32) -> ref/i32 => y", "result {0 Value, 1 Value}")]
     [InlineData("func f(x: ref/i32, y: ref/i32) -> ref{x}/i32 => x", "result {0 Value}")]
-    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> ref{b}/i32\n    origin a outlives b\n    return x", "result {0 Value, 1 Value}")]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> ref{b}/i32\n    a outlives b\n    return x", "result {0 Value, 1 Value}")]
     [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> ref{b}/i32 => y", "result {1 Value}")]
     [InlineData("func f(b: ref{origin o}/ref{origin c}/i32) -> ref{o}/i32 => b@follow", "result {0 Content}")]
     [InlineData("func f(b: ref{origin o}/ref{origin c}/i32, x: ref{c}/i32) -> ref{o}/i32 => x", "result {0 Content, 1 Value}")]
@@ -1207,7 +1207,7 @@ public sealed partial class RetentionTest
     [InlineData("t38g", "func g()\n    var a = 1\n    let v = make<Two<Hold<uniq/i32>>>()\n", "")]
     [InlineData("t38j", "func g()\n    var a = 1\n    let v = make<(Two<uniq/i32>, i32)>()\n", "")]
     [InlineData("bound-i", "func h(p: ref/i32, q: ref/i32)\n    let v = make<Two<ref{p}/i32>{q}>()\n", "UnprovenConstraint_Kd: let v = make<Two<ref{p}/i32>{q}>() | UnprovenOriginRelation_Kd: let v = make<Two<ref{p}/i32>{q}>()")]
-    [InlineData("bound-v", "func h(p: ref/i32, q: ref/i32)\n    origin p outlives q\n    let v = make<Two<ref{p}/i32>{q}>()\n", "")]
+    [InlineData("bound-v", "func h(p: ref/i32, q: ref/i32)\n    p outlives q\n    let v = make<Two<ref{p}/i32>{q}>()\n", "")]
     public void AnOmittedOriginSlotOwesItsClausesWhereItIsBound(string form, string function, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, Unties + function + "public func main() => ()\n", records);
 
@@ -1235,7 +1235,7 @@ public sealed partial class RetentionTest
     [Fact]
     public void AClosuresCallReceiverIsInputZero()
     {
-        var c = Bind("func use(z: uniq/i32, x: ref/i32, w: uniq/i32) -> i32\n    origin z outlives x\n" +
+        var c = Bind("func use(z: uniq/i32, x: ref/i32, w: uniq/i32) -> i32\n    z outlives x\n" +
             "    var state: ref{x}/i32 = x\n" +
             "    var exchange = func [var state] (value: ref{x}/i32) -> ref{x}/i32\n        let old = state\n        state = value\n        return old\n" +
             "    _ = exchange(z@follow@ref)\n" +
@@ -1320,7 +1320,7 @@ public sealed partial class RetentionTest
     // through a field's signature (its own per-call input aside), with no clause in the calling definition, and through `apply`'s
     // callable input, whose body maps `a` to `b`.
     [Theory]
-    [InlineData("func use(h: ref/H{a: origin sA2, b: origin sB2}, q: uniq{sA2}/i32, w: ref/i32) -> i32\n    origin sA2 outlives sB2\n    let x = q@follow@ref\n    let r = h.g(w, x)\n    q@follow = 5\n    return r@follow\n", "result {0 Value} | result {1 Value}")]
+    [InlineData("func use(h: ref/H{a: origin sA2, b: origin sB2}, q: uniq{sA2}/i32, w: ref/i32) -> i32\n    sA2 outlives sB2\n    let x = q@follow@ref\n    let r = h.g(w, x)\n    q@follow = 5\n    return r@follow\n", "result {0 Value} | result {1 Value}")]
     [InlineData("func use(h: ref/H{a: origin s}, q: uniq{s}/i32) -> i32\n    let x = q@follow@ref\n    let r = h.k(x)\n    q@follow = 5\n    return r@follow\n", "result {0 Value} | result {0 Value}")]
     [InlineData("func use(h: ref/H{a: origin s}, q: uniq{s}/i32) -> i32\n    let x = q@follow@ref\n    let r = apply(h.k@ref, x)\n    q@follow = 5\n    return r@follow\n", "result {0 Value} | apply result {0 Content, 1 Value}")]
     public void ErasedCallablesRelateTheirFixedOrigins(string use, string expected)
@@ -1470,26 +1470,26 @@ public sealed partial class RetentionTest
     // Fail-before on db06c1c12: each row that a clause adds lacked it. The last row needs no clause: its conforming Type's formation may
     // relate `w` and `z` (ALendingErasedCallableKeepsEachFixedInput's rule), so `e`, input 0, is kept.
     [Theory]
-    [InlineData("contract K\n    func pick(self: ref/Self, e: uniq{origin b}/i32, o: ref{origin q}/i32) -> ref{q}/i32\n        origin b outlives q\n" + PickK, "result {1 Value, 2 Value}")]
+    [InlineData("contract K\n    func pick(self: ref/Self, e: uniq{origin b}/i32, o: ref{origin q}/i32) -> ref{q}/i32\n        b outlives q\n" + PickK, "result {1 Value, 2 Value}")]
     [InlineData("contract K\n    func pick(self: ref/Self, e: uniq{origin b}/i32, o: ref{origin q}/i32) -> ref{q}/i32\n" + PickK, "result {2 Value}")]
-    [InlineData("contract K\n    func pick(self: ref/Self, e: uniq{origin b}/i32, o: ref{origin q}/i32) -> ref{q}/i32\n        origin q outlives b\n" + PickK, "result {2 Value}")]
-    [InlineData("contract K\n    func pick(self: ref/Self, e: uniq{origin b}/i32, o: ref{origin q}/i32) -> ref{q}/i32\n        origin b == q\n" + PickK, "result {1 Value, 2 Value}")]
-    [InlineData("contract P<E>\n    func pick(self: ref/Self, e: uniq{origin b}/E, o: ref{origin q}/E) -> ref{q}/E\n        origin b outlives q\ncontract Kid<E>: P<E>\n    func other(self: ref/Self) -> i32\nfunc g<V>(h: ref/V, o: ref/i32, y: uniq/i32)\n    V is Kid<i32>\n    _ = h.pick(y@follow@uniq, o)", "result {1 Value, 2 Value}")]
-    [InlineData("contract K\n    func pick(e: uniq{origin b}/i32, o: ref{origin p}/i32, x: ref{origin q}/i32) -> ref{p and q}/i32\n        origin b outlives (p and q)\n" + PickK3, "result {0 Value, 1 Value, 2 Value}")]
-    [InlineData("contract K\n    func pick(e: uniq{origin b}/i32, o: ref{origin p}/i32, x: ref{origin q}/i32) -> ref{p}/i32\n        origin b outlives (p and q)\n" + PickK3, "result {1 Value}")]
-    [InlineData("contract K\n    func pick(e: uniq{origin b}/i32, o: ref{origin p}/i32, x: ref{origin q}/i32) -> ref{q}/i32\n        origin (b and p) outlives q\n" + PickK3, "result {0 Value, 1 Value, 2 Value}")]
-    [InlineData("contract K\n    func pick(e: uniq{origin b}/i32, o: ref{origin p}/i32, x: ref{origin q}/i32) -> ref{q}/i32\n        origin b outlives p\n        origin p outlives q\n" + PickK3, "result {0 Value, 1 Value, 2 Value}")]
-    [InlineData("contract K\n    func pick(self: ref/Self, e: ref{origin b}/i32, o: uniq/ref{origin q}/i32) -> ()\n        origin b outlives q\nfunc g<V>(h: ref/V, o: uniq/ref{origin c}/i32, y: ref/i32)\n    V is K\n    h.pick(y, o)", "store 2: own {1 Value, 2 Content}, reached {}")]
-    [InlineData("open struct Base<T> {origin a}\n    public let t: T\n    public let k: ref{a}/i32\n    public virtual func pick(self: objref/Self, e: uniq{origin b}/i32) -> ref{a}/i32\n        origin b outlives a\n        return e@follow@ref\nfunc g<V>(h: objref/Base<V>{w}, y: uniq{origin w}/i32)\n    _ = h.pick(y@follow@uniq)", "result {0 Content, 1 Value}")]
-    [InlineData("contract K<E, F, G>\n    func pick(e: E, f: ref{origin q}/F) -> ref{q}/i32\nfunc g<V>(o: ref/ref{origin z}/i32, y: uniq{origin w}/i32)\n    origin w outlives z\n    V is K<uniq{w}/i32, ref{z}/i32, ref{z}/ref{w}/i32>\n    _ = V.pick(y@follow@uniq, o)", "result {0 Value, 1 Content}")]
+    [InlineData("contract K\n    func pick(self: ref/Self, e: uniq{origin b}/i32, o: ref{origin q}/i32) -> ref{q}/i32\n        q outlives b\n" + PickK, "result {2 Value}")]
+    [InlineData("contract K\n    func pick(self: ref/Self, e: uniq{origin b}/i32, o: ref{origin q}/i32) -> ref{q}/i32\n        b outlives q\n        q outlives b\n" + PickK, "result {1 Value, 2 Value}")]
+    [InlineData("contract P<E>\n    func pick(self: ref/Self, e: uniq{origin b}/E, o: ref{origin q}/E) -> ref{q}/E\n        b outlives q\ncontract Kid<E>: P<E>\n    func other(self: ref/Self) -> i32\nfunc g<V>(h: ref/V, o: ref/i32, y: uniq/i32)\n    V is Kid<i32>\n    _ = h.pick(y@follow@uniq, o)", "result {1 Value, 2 Value}")]
+    [InlineData("contract K\n    func pick(e: uniq{origin b}/i32, o: ref{origin p}/i32, x: ref{origin q}/i32) -> ref{p and q}/i32\n        b outlives (p and q)\n" + PickK3, "result {0 Value, 1 Value, 2 Value}")]
+    [InlineData("contract K\n    func pick(e: uniq{origin b}/i32, o: ref{origin p}/i32, x: ref{origin q}/i32) -> ref{p}/i32\n        b outlives (p and q)\n" + PickK3, "result {1 Value}")]
+    [InlineData("contract K\n    func pick(e: uniq{origin b}/i32, o: ref{origin p}/i32, x: ref{origin q}/i32) -> ref{q}/i32\n        (b and p) outlives q\n" + PickK3, "result {0 Value, 1 Value, 2 Value}")]
+    [InlineData("contract K\n    func pick(e: uniq{origin b}/i32, o: ref{origin p}/i32, x: ref{origin q}/i32) -> ref{q}/i32\n        b outlives p\n        p outlives q\n" + PickK3, "result {0 Value, 1 Value, 2 Value}")]
+    [InlineData("contract K\n    func pick(self: ref/Self, e: ref{origin b}/i32, o: uniq/ref{origin q}/i32) -> ()\n        b outlives q\nfunc g<V>(h: ref/V, o: uniq/ref{origin c}/i32, y: ref/i32)\n    V is K\n    h.pick(y, o)", "store 2: own {1 Value, 2 Content}, reached {}")]
+    [InlineData("open struct Base<T> {origin a}\n    public let t: T\n    public let k: ref{a}/i32\n    public virtual func pick(self: objref/Self, e: uniq{origin b}/i32) -> ref{a}/i32\n        b outlives a\n        return e@follow@ref\nfunc g<V>(h: objref/Base<V>{w}, y: uniq{origin w}/i32)\n    _ = h.pick(y@follow@uniq)", "result {0 Content, 1 Value}")]
+    [InlineData("contract K<E, F, G>\n    func pick(e: E, f: ref{origin q}/F) -> ref{q}/i32\nfunc g<V>(o: ref/ref{origin z}/i32, y: uniq{origin w}/i32)\n    w outlives z\n    V is K<uniq{w}/i32, ref{z}/i32, ref{z}/ref{w}/i32>\n    _ = V.pick(y@follow@uniq, o)", "result {0 Value, 1 Content}")]
     public void AnErasedCalleesOwnClausesRelateItsOrigins(string source, string expected)
         => Assert.Equal([expected], Calls(Bind(source + "\n"), "pick"));
 
     // SPEC 15.6.1, 15.6.4, 8.15.1 (PLAN G2479): the Types that a contract's own where clause names are well formed, so they relate its Origins
-    // as `origin q outlives w`, the first row, does: a Contract's argument and a projection's identity. The relation the other way round, and
+    // as `q outlives w`, the first row, does: a Contract's argument and a projection's identity. The relation the other way round, and
     // one within a nested signature (its own premise, SPEC 15.3.4), leave `c` out. Fail-before on b4641cfdf: the second and third rows did.
     [Theory]
-    [InlineData("", "origin q outlives w", "result {0 Value, 2 Content}")]
+    [InlineData("", "q outlives w", "result {0 Value, 2 Content}")]
     [InlineData("contract Mark<E>\n", "T is Mark<ref{w}/ref{q}/bool>", "result {0 Value, 2 Content}")]
     [InlineData("contract Src\n    associate Item\n", "T is Src\n    T.(Src).Item is ref{w}/ref{q}/bool", "result {0 Value, 2 Content}")]
     [InlineData("contract Mark<E>\n", "T is Mark<ref{q}/ref{w}/bool>", "result {2 Content}")]
@@ -1501,10 +1501,10 @@ public sealed partial class RetentionTest
     // requirement on an abstract Self; then a Type identity and a Type whose declaration states the relation, whose input, as the call
     // instantiates it, relates the caller's Origins alone. Fail-before on b4641cfdf: the borrow (`b`, `c`) was not kept.
     [Theory]
-    [InlineData("func g<T, K>(k: K, b: ref/T, d: ref{origin w}/bool) -> ref{w}/i32\n    K is Mark<ref{w}/T>\n    return $abort(\"x\")\nfunc u(b: ref/ref{origin q}/i32, k: Mk<ref{q}/i32>{origin w}, d: ref{w}/bool)\n    origin q outlives w\n    _ = g(k, b, d)", "result {0 Content, 1 Content, 2 Content}")]
-    [InlineData("contract R\n    func g<T, K>(self: ref/Self, k: K, b: ref/T, d: ref{origin w}/bool) -> ref{w}/i32\n        K is Mark<ref{w}/T>\nfunc u<V>(h: ref/V, b: ref/ref{origin q}/i32, k: Mk<ref{q}/i32>{origin w}, d: ref{w}/bool)\n    V is R\n    origin q outlives w\n    _ = h.g(k, b, d)", "result {0 Content, 1 Content, 2 Content, 3 Content}")]
-    [InlineData("func g<T>(c: uniq{origin q}/i32, m: Option<T>, d: ref{origin w}/bool) -> ref{w}/i32\n    T is ref{w}/ref{q}/bool\n    return $abort(\"x\")\nfunc u(c: uniq{origin q}/i32, m: Option<ref{origin w}/ref{q}/bool>, d: ref{w}/bool)\n    origin q outlives w\n    _ = g(c, m@move, d)", "result {0 Value, 1 Content, 2 Content}")]
-    [InlineData("struct Rel {origin x, origin y}\n    origin x outlives y\n    public var p: Option<(ref{x}/bool, ref{y}/bool)>\nfunc g<T>(c: uniq{origin q}/i32, m: Option<T>, d: ref{origin w}/bool) -> ref{w}/i32\n    T is Rel{x: q, y: w}\n    return $abort(\"x\")\nfunc u(c: uniq{origin q}/i32, m: Option<Rel{x: q, y: w}>, d: ref{origin w}/bool)\n    _ = g(c, m@move, d)", "result {0 Value, 1 Content, 2 Content}")]
+    [InlineData("func g<T, K>(k: K, b: ref/T, d: ref{origin w}/bool) -> ref{w}/i32\n    K is Mark<ref{w}/T>\n    return $abort(\"x\")\nfunc u(b: ref/ref{origin q}/i32, k: Mk<ref{q}/i32>{origin w}, d: ref{w}/bool)\n    q outlives w\n    _ = g(k, b, d)", "result {0 Content, 1 Content, 2 Content}")]
+    [InlineData("contract R\n    func g<T, K>(self: ref/Self, k: K, b: ref/T, d: ref{origin w}/bool) -> ref{w}/i32\n        K is Mark<ref{w}/T>\nfunc u<V>(h: ref/V, b: ref/ref{origin q}/i32, k: Mk<ref{q}/i32>{origin w}, d: ref{w}/bool)\n    V is R\n    q outlives w\n    _ = h.g(k, b, d)", "result {0 Content, 1 Content, 2 Content, 3 Content}")]
+    [InlineData("func g<T>(c: uniq{origin q}/i32, m: Option<T>, d: ref{origin w}/bool) -> ref{w}/i32\n    T is ref{w}/ref{q}/bool\n    return $abort(\"x\")\nfunc u(c: uniq{origin q}/i32, m: Option<ref{origin w}/ref{q}/bool>, d: ref{w}/bool)\n    q outlives w\n    _ = g(c, m@move, d)", "result {0 Value, 1 Content, 2 Content}")]
+    [InlineData("struct Rel {origin x, origin y}\n    x outlives y\n    public var p: Option<(ref{x}/bool, ref{y}/bool)>\nfunc g<T>(c: uniq{origin q}/i32, m: Option<T>, d: ref{origin w}/bool) -> ref{w}/i32\n    T is Rel{x: q, y: w}\n    return $abort(\"x\")\nfunc u(c: uniq{origin q}/i32, m: Option<Rel{x: q, y: w}>, d: ref{origin w}/bool)\n    _ = g(c, m@move, d)", "result {0 Value, 1 Content, 2 Content}")]
     public void AWhereClausesTypesRelateACallsOrigins(string source, string expected)
     {
         var c = Bind("contract Mark<E>\nstruct Mk<Y> {origin c}\n    Self is Copy\n    Self is Mark<ref{c}/Y>\n    public init() => ()\n" + source + "\n");
@@ -1531,8 +1531,8 @@ public sealed partial class RetentionTest
     [InlineData("b: rc/N<U>{origin l}", "", "result {1 Value}")]
     [InlineData("b: rc/N<U>{origin l}", "U is Owned", "result {0 Content, 1 Value}")]
     [InlineData("b: ref/U, w: Option<R<U>{origin s}>", "", "result {2 Value}")]
-    [InlineData("b: ref/U, w: Option<R<U>{origin s}>", "origin s outlives q", "result {0 Content, 1 Value, 2 Value}")]
-    [InlineData("b: U, w: Option<R<U>{origin s}>", "origin s outlives q", "result {0 Value, 1 Value, 2 Value}")]
+    [InlineData("b: ref/U, w: Option<R<U>{origin s}>", "s outlives q", "result {0 Content, 1 Value, 2 Value}")]
+    [InlineData("b: U, w: Option<R<U>{origin s}>", "s outlives q", "result {0 Value, 1 Value, 2 Value}")]
     [InlineData("b: U", "U is Owned", "result {1 Value}")]
     [InlineData("b: ref/U", "U is PrimitiveInteger", "result {1 Value}")]
     [InlineData("b: ref/U", "U is Position", "result {1 Value}")]
@@ -1563,7 +1563,7 @@ public sealed partial class RetentionTest
     [InlineData("func g<V>(z: V, x: ref{origin p}/i32)\n    V is Owned\n    let c = func [z@ref] (y: ref{p}/i32) -> ref{p}/i32 => y\n    _ = c(x)", "result {0 Content, 1 Value}")]
     [InlineData("func g<V>(z: V, x: ref{origin p}/i32)\n    let c = func [z@ref] (y: ref{p}/i32) -> ref{p}/i32 => y\n    _ = c(x)", "result {1 Value}")]
     [InlineData("func g<V, W>(z: V, x: ref{origin p}/i32)\n    V is (W, i32)\n    W is PrimitiveInteger\n    V is Owned\n    let c = func [z@ref] (y: ref{p}/i32) -> ref{p}/i32 => y\n    _ = c(x)", "result {1 Value}")]
-    [InlineData("func g<V>(z: V, x: ref{origin p}/i32, t: ref{origin b}/i32, s: ref{origin a}/i32)\n    V is (ref{a}/i32, ref{b}/i32)\n    origin a outlives p\n    let c = func [z@ref] (y: ref{p}/i32) -> ref{p}/i32 => y\n    _ = c(x)", "result {0 Content, 1 Value}")]
+    [InlineData("func g<V>(z: V, x: ref{origin p}/i32, t: ref{origin b}/i32, s: ref{origin a}/i32)\n    V is (ref{a}/i32, ref{b}/i32)\n    a outlives p\n    let c = func [z@ref] (y: ref{p}/i32) -> ref{p}/i32 => y\n    _ = c(x)", "result {0 Content, 1 Value}")]
     public void ACallsAbstractPartIsWhatItsWriterStates(string source, string expected, string callee = "rd")
     {
         var c = Bind($"contract Rq\n    func rq<U>(self: ref/Self, b: ref/U, x: ref{{origin q}}/i32) -> ref{{q}}/i32\nfunc rd<U>(b: ref/U, x: ref{{origin q}}/i32) -> ref{{q}}/i32 => x\n{source}\n");
@@ -1573,7 +1573,7 @@ public sealed partial class RetentionTest
     // The same for SPEC 15.5's fact (TyCtxt.SharedLending, the rows below): the clause makes `self`, past its shared layer, the input that the
     // result's exclusive position may borrow from. Fail-before on b4641cfdf: the where Type gave no row.
     [Theory]
-    [InlineData("origin self outlives w", "result: 0 ref/i32")]
+    [InlineData("self outlives w", "result: 0 ref/i32")]
     [InlineData("T is Mark<ref{w}/ref{self}/bool>", "result: 0 ref/i32")]
     [InlineData("T is Mark<ref{self}/ref{w}/bool>", "")]
     public void AWhereClausesTypesRelateALendersOrigins(string clause, string expected)
@@ -1587,12 +1587,12 @@ public sealed partial class RetentionTest
     [Theory]
     [InlineData("T is Mark<ref{w}/ref{q}/bool>", true, "ComparisonLoanConflict_Kd c@follow = 5")]
     [InlineData("T is Mark<ref{w}/ref{q}/bool>", false, "")]
-    [InlineData("origin q outlives w", true, "ComparisonLoanConflict_Kd c@follow = 5")]
-    [InlineData("origin q outlives w", false, "")]
+    [InlineData("q outlives w", true, "ComparisonLoanConflict_Kd c@follow = 5")]
+    [InlineData("q outlives w", false, "")]
     public void AWhereClausesTypesKeepTheResultsLoan(string clause, bool live, string records)
         => Assert.Equal(records, MirBorrowsTest.Records("contract Mark<E>\nstruct Mk<Y> {origin c}\n    Self is Copy\n    Self is Mark<ref{c}/Y>\n    public init() => ()\n" +
             $"func g<T>(c: uniq{{origin q}}/i32, m: T, a: ref{{q}}/bool, d: ref{{origin w}}/bool) -> ref{{w}}/i32\n    {clause}\n    return c@follow@ref\n" +
-            "func u(c: uniq{origin q}/i32, m: Mk<ref{q}/bool>{origin w}, a: ref{q}/bool, d: ref{w}/bool) -> i32\n    origin q outlives w\n" +
+            "func u(c: uniq{origin q}/i32, m: Mk<ref{q}/bool>{origin w}, a: ref{q}/bool, d: ref{w}/bool) -> i32\n    q outlives w\n" +
             (live ? string.Empty : "    c@follow = 5\n") + "    let r = g(c, m, a, d)\n" + (live ? "    c@follow = 5\n" : string.Empty) + "    return r@follow\npublic func main() => ()\n"));
 
     // A call through a Function Item reads its function's clauses and the Types that its where clause names under the Item's substitution, and
@@ -1606,7 +1606,7 @@ public sealed partial class RetentionTest
     public void AnItemsWhereTypesRelateItsCallsOrigins(string callee, bool live)
         => Assert.Equal(live ? "ComparisonLoanConflict_Kd c@follow = 5" : string.Empty, MirBorrowsTest.Records("contract Mark<E>\nstruct Mk<Y> {origin c}\n    Self is Copy\n    Self is Mark<ref{c}/Y>\n    public init() => ()\n" +
             "func g<T, K>(k: K, t: ref/T) -> ref{static}/i32\n    K is Mark<ref{static}/T>\n    return $abort(\"x\")\n" +
-            "func u(c: uniq{origin q}/i32, k: Mk<ref{q}/i32>{static}) -> i32\n    origin q outlives static\n" + (live ? string.Empty : "    c@follow = 5\n") +
+            "func u(c: uniq{origin q}/i32, k: Mk<ref{q}/i32>{static}) -> i32\n    q outlives static\n" + (live ? string.Empty : "    c@follow = 5\n") +
             $"    let b: ref{{q}}/i32 = c@follow@ref\n    let f = {callee}\n    let r = {(callee == "g" ? "g" : "f")}(k, b@ref)\n".Replace("    let f = g\n", string.Empty) +
             (live ? "    c@follow = 5\n" : string.Empty) + "    return r@follow\npublic func main() => ()\n"));
 
@@ -1820,7 +1820,7 @@ public sealed partial class RetentionTest
     // (`b-mark-pj`, G2479's relation: neither unit refuses it alone). Each is accepted without its write.
     [Theory]
     [InlineData("func eat<T>(t: T) => ()\ncontract Src\n    associate Item\ncontract Get<T>\n    T is Src\n    func get(self: ref/Self) -> T.(Src).Item\nfunc g<T, H>(m: H, d: ref{origin w}/bool) -> ref{w}/i32\n    T is Src\n    T.(Src).Item is ref{w}/i32\n    H is Get<T>\n    return m.get()\nfunc use<T, H>(y: uniq{origin c}/i32, d: ref{c}/bool, mk: (ref{c}/i32) -> H)\n    T is Src\n    T.(Src).Item is ref{c}/i32\n    H is Get<T>\n    let v = mk(y@follow@ref)\n    let r = g<T, H>(v@move, d)\n    y@follow = 91\n    eat(r)\npublic func main() => ()\n", "    y@follow = 91\n")] // rs-oth-req
-    [InlineData("contract Mark<E>\nstruct Mk<Y> {origin c}\n    Self is Copy\n    Self is Mark<ref{c}/Y>\n    public init() => ()\nfunc idr(x: ref{origin p}/i32) -> ref{p}/i32 => x\ncontract HasItem\n    associate Item\nstruct Ri {origin a}\n    Self is HasItem\n    associate HasItem.Item is ref{a}/i32\n    public let z: ref{a}/i32\n    public init(z: ref{a}/i32) => self.z = z\nfunc g<T, D>(c: uniq{origin q}/Array<i32>, m: T, dq: ref{q}/bool, dw: ref{origin w}/bool, d: ref/D) -> D.(HasItem).Item\n    T is Mark<ref{w}/ref{q}/bool>\n    D is HasItem\n    D.(HasItem).Item is ref{w}/i32\n    return c@follow[0]@ref\nfunc use<E>(c: uniq{origin q}/Array<i32>, dq: ref{q}/bool, dw: ref{origin w}/bool, d: ref/E) -> E.(HasItem).Item\n    origin q outlives w\n    E is HasItem\n    E.(HasItem).Item is ref{w}/i32\n    let m: Mk<ref{q}/bool>{w} = Mk<ref{q}/bool>.init()\n    let r = g(c, m, dq, dw, d)\n    c@follow = [1, 2, 3, 4]\n    return r@move\npublic func main() => ()\n", "    c@follow = [1, 2, 3, 4]\n")] // b-mark-pj
+    [InlineData("contract Mark<E>\nstruct Mk<Y> {origin c}\n    Self is Copy\n    Self is Mark<ref{c}/Y>\n    public init() => ()\nfunc idr(x: ref{origin p}/i32) -> ref{p}/i32 => x\ncontract HasItem\n    associate Item\nstruct Ri {origin a}\n    Self is HasItem\n    associate HasItem.Item is ref{a}/i32\n    public let z: ref{a}/i32\n    public init(z: ref{a}/i32) => self.z = z\nfunc g<T, D>(c: uniq{origin q}/Array<i32>, m: T, dq: ref{q}/bool, dw: ref{origin w}/bool, d: ref/D) -> D.(HasItem).Item\n    T is Mark<ref{w}/ref{q}/bool>\n    D is HasItem\n    D.(HasItem).Item is ref{w}/i32\n    return c@follow[0]@ref\nfunc use<E>(c: uniq{origin q}/Array<i32>, dq: ref{q}/bool, dw: ref{origin w}/bool, d: ref/E) -> E.(HasItem).Item\n    q outlives w\n    E is HasItem\n    E.(HasItem).Item is ref{w}/i32\n    let m: Mk<ref{q}/bool>{w} = Mk<ref{q}/bool>.init()\n    let r = g(c, m, dq, dw, d)\n    c@follow = [1, 2, 3, 4]\n    return r@move\npublic func main() => ()\n", "    c@follow = [1, 2, 3, 4]\n")] // b-mark-pj
     public void ACalleesIdentityMeetsTheRelationsItsContractHands(string source, string write)
     {
         Assert.Equal($"ComparisonLoanConflict_Kd {write.Trim()}", MirBorrowsTest.Records(source));
@@ -2051,7 +2051,7 @@ public sealed partial class RetentionTest
     // The same rule where the family is an exclusive reference handed by value (`byv`), and its bound: h states no identity for its own
     // `T.(Fam).View{o1}`, so it stores nothing there (`nid`, O-360 (a), DECISIONS BU-231: accepted before and after).
     [Theory]
-    [InlineData("contract Ln\n    associate Pl{origin a, origin q}\n        origin a outlives q\nfunc h<T>(k: T.(Ln).Pl{a, o2}, u: ref{origin a}/i32, v: ref{a}/i32, m: ref{origin o2}/i32)\n    T is Ln\n    T.(Ln).Pl{a, o2} is uniq{o2}/ref{a}/i32\n    k@follow = v\nfunc g<W>(p: W.(Ln).Pl{c, d}, s: ref{origin c}/i32, b: uniq{c}/i32, e: ref{origin d}/i32)\n    W is Ln\n    W.(Ln).Pl{c, d} is uniq{d}/ref{c}/i32\n    origin c outlives d\n    h<W>(p@move, s, b@follow@ref, e)\n    b@follow = 2\n", "ComparisonLoanConflict_Kd b@follow = 2")] // byv-i
+    [InlineData("contract Ln\n    associate Pl{origin a, origin q}\n        a outlives q\nfunc h<T>(k: T.(Ln).Pl{a, o2}, u: ref{origin a}/i32, v: ref{a}/i32, m: ref{origin o2}/i32)\n    T is Ln\n    T.(Ln).Pl{a, o2} is uniq{o2}/ref{a}/i32\n    k@follow = v\nfunc g<W>(p: W.(Ln).Pl{c, d}, s: ref{origin c}/i32, b: uniq{c}/i32, e: ref{origin d}/i32)\n    W is Ln\n    W.(Ln).Pl{c, d} is uniq{d}/ref{c}/i32\n    c outlives d\n    h<W>(p@move, s, b@follow@ref, e)\n    b@follow = 2\n", "ComparisonLoanConflict_Kd b@follow = 2")] // byv-i
     [InlineData("contract Fam\n    associate View{origin o}\nfunc h<T>(k: uniq{origin q}/T.(Fam).View{o1}, u: ref{origin o1}/i32, v: ref{o1}/i32)\n    T is Fam\n    ()\nfunc g<W>(s: ref{origin c}/i32, b: uniq{c}/i32) -> i32\n    W is Fam\n    W.(Fam).View{c} is ref{c}/i32\n    var k: W.(Fam).View{c} = s\n    h<W>(k@uniq, s, b@follow@ref)\n    b@follow = 2\n    return k@follow\n", "ComparisonLoanConflict_Kd b@follow = 2")] // nid-i, I by rule R (SPEC 15.6.4): v enters at o1, an Origin argument of k's own Type
     public void AFamilysFormIsTheCalleesOwn(string source, string records) => Assert.Equal(records, MirBorrowsTest.Records(source + "public func main() => ()\n"));
 
@@ -2209,12 +2209,12 @@ public sealed partial class RetentionTest
     // PLAN G1976 (class 1; R7-E5 `same`): `X.(K<V>).Y` and `X.(K<i32>).Y` are one Type under `V is i32`, though no premise names either, so
     // slot and the result keep y (t5, t6; fail-before: neither did).
     // PLAN G1985 (class 1; DECISIONS R7-M306): the same where a Contract argument names an Origin (the KeyedY rows): `X.(K<V>).Y` and
-    // `X.(K<ref{o}/i32>).Y` under `V is ref{o}/i32`, also inside a Tuple, beside `origin o == p`, through a premise that names
+    // `X.(K<ref{o}/i32>).Y` under `V is ref{o}/i32`, also inside a Tuple, beside two lines that make o and p equal, through a premise that names
     // another spelling (`X.(J).W`), under a pair layer and through a supplied Constraint; y's part, its content, the result, and a handed
     // callable's result and write. Fail-before: none kept y. The last row is the kept cost: with nothing relating o and p the two Types
     // are apart by their Origins alone, which both spellings count as one ("decided per argument, never per Origin").
-    // PLAN G1985's groups (DECISIONS R7-M306; artifacts/units/g1985/attack.md), one row each past the first above: 2, the Origins one by
-    // `outlives` both ways (l1p); 3, an identity supplied two steps down beside them (r1i); 4, the same with no Origin anywhere (x1i);
+    // PLAN G1985's groups (DECISIONS R7-M306; artifacts/units/g1985/attack.md), one row each past the first above: 2 is the
+    // row above whose two lines make o and p equal; 3, an identity supplied two steps down beside them (r1i); 4, the same with no Origin anywhere (x1i);
     // 5, a constructed form two steps down that holds slot's Type (p5i, commit B). Fail-before on dev d18f230c8: none kept y.
     // A handed Function value's own entry (2) is of a common Function Type, Owned (design-t 14.1 F2), so neither spelling keeps it.
     [Theory]
@@ -2233,8 +2233,8 @@ public sealed partial class RetentionTest
     [InlineData("contract K1<B>\n    associate A is B\ncontract W<B>\n    associate C is K1<B>\nfunc f<L, V>(slot: uniq/L.(W<V>).C.(K1<V>).A, y: V) -> ()\n    L is W<V>\n    return", "contract K1<B>\n    associate A is B\ncontract W<B>\n    associate C is K1<B>\nfunc f<L, V>(slot: uniq/V, y: V) -> ()\n    L is W<V>\n    return", "1 Value")]
     [InlineData(KeyedY + "func f<X, V>(slot: uniq/X.(K<V>).Y, y: X.(K<ref{origin o}/i32>).Y, u: ref{o}/i32) -> ()\n    X is K<V>\n    X is K<ref{o}/i32>\n    V is ref{o}/i32\n    return", KeyedY + "func f<X, V>(slot: uniq/X.(K<ref{origin o}/i32>).Y, y: X.(K<ref{o}/i32>).Y, u: ref{o}/i32) -> ()\n    X is K<V>\n    X is K<ref{o}/i32>\n    V is ref{o}/i32\n    return", "1 Value")]
     [InlineData(KeyedY + "func f<X, V>(slot: uniq/X.(K<(V, ref{origin p}/i32)>).Y, y: X.(K<(ref{origin o}/i32, ref{p}/i32)>).Y, u: ref{o}/i32, t: ref{p}/i32) -> ()\n    X is K<(V, ref{p}/i32)>\n    X is K<(ref{o}/i32, ref{p}/i32)>\n    V is ref{o}/i32\n    return", KeyedY + "func f<X, V>(slot: uniq/X.(K<(ref{origin o}/i32, ref{origin p}/i32)>).Y, y: X.(K<(ref{o}/i32, ref{p}/i32)>).Y, u: ref{o}/i32, t: ref{p}/i32) -> ()\n    X is K<(V, ref{p}/i32)>\n    X is K<(ref{o}/i32, ref{p}/i32)>\n    V is ref{o}/i32\n    return", "1 Value")]
-    [InlineData(KeyedY + "func f<X, V>(slot: uniq/X.(K<V>).Y, y: X.(K<ref{origin p}/i32>).Y, u: ref{origin o}/i32, t: ref{p}/i32) -> ()\n    X is K<V>\n    X is K<ref{o}/i32>\n    X is K<ref{p}/i32>\n    V is ref{o}/i32\n    origin o == p\n    return", KeyedY + "func f<X, V>(slot: uniq/X.(K<ref{origin p}/i32>).Y, y: X.(K<ref{p}/i32>).Y, u: ref{origin o}/i32, t: ref{p}/i32) -> ()\n    X is K<V>\n    X is K<ref{o}/i32>\n    X is K<ref{p}/i32>\n    V is ref{o}/i32\n    origin o == p\n    return", "1 Value")]
-    [InlineData(KeyedY + "contract J\n    associate W\nfunc f<X>(slot: uniq/X.(J).W, y: X.(K<ref{origin p}/i32>).Y, u: ref{origin o}/i32, t: ref{p}/i32) -> ()\n    X is K<ref{o}/i32>\n    X is K<ref{p}/i32>\n    X is J\n    origin o == p\n    X.(K<ref{o}/i32>).Y is X.(J).W\n    return", KeyedY + "contract J\n    associate W\nfunc f<X>(slot: uniq/X.(K<ref{origin p}/i32>).Y, y: X.(K<ref{p}/i32>).Y, u: ref{origin o}/i32, t: ref{p}/i32) -> ()\n    X is K<ref{o}/i32>\n    X is K<ref{p}/i32>\n    X is J\n    origin o == p\n    X.(K<ref{o}/i32>).Y is X.(J).W\n    return", "1 Value")]
+    [InlineData(KeyedY + "func f<X, V>(slot: uniq/X.(K<V>).Y, y: X.(K<ref{origin p}/i32>).Y, u: ref{origin o}/i32, t: ref{p}/i32) -> ()\n    X is K<V>\n    X is K<ref{o}/i32>\n    X is K<ref{p}/i32>\n    V is ref{o}/i32\n    o outlives p\n    p outlives o\n    return", KeyedY + "func f<X, V>(slot: uniq/X.(K<ref{origin p}/i32>).Y, y: X.(K<ref{p}/i32>).Y, u: ref{origin o}/i32, t: ref{p}/i32) -> ()\n    X is K<V>\n    X is K<ref{o}/i32>\n    X is K<ref{p}/i32>\n    V is ref{o}/i32\n    o outlives p\n    p outlives o\n    return", "1 Value")]
+    [InlineData(KeyedY + "contract J\n    associate W\nfunc f<X>(slot: uniq/X.(J).W, y: X.(K<ref{origin p}/i32>).Y, u: ref{origin o}/i32, t: ref{p}/i32) -> ()\n    X is K<ref{o}/i32>\n    X is K<ref{p}/i32>\n    X is J\n    o outlives p\n    p outlives o\n    X.(K<ref{o}/i32>).Y is X.(J).W\n    return", KeyedY + "contract J\n    associate W\nfunc f<X>(slot: uniq/X.(K<ref{origin p}/i32>).Y, y: X.(K<ref{p}/i32>).Y, u: ref{origin o}/i32, t: ref{p}/i32) -> ()\n    X is K<ref{o}/i32>\n    X is K<ref{p}/i32>\n    X is J\n    o outlives p\n    p outlives o\n    X.(K<ref{o}/i32>).Y is X.(J).W\n    return", "1 Value")]
     [InlineData(KeyedY + "func f<X, s/U, V>(slot: uniq/X.(K<s{origin o}/V>).Y, y: X.(K<s{o}/ref{o}/i32>).Y, c: s/U, u: ref{o}/i32) -> ()\n    s is owner or ref\n    X is K<s{o}/V>\n    X is K<s{o}/ref{o}/i32>\n    V is ref{o}/i32\n    return", KeyedY + "func f<X, s/U, V>(slot: uniq/X.(K<s{origin o}/ref{o}/i32>).Y, y: X.(K<s{o}/ref{o}/i32>).Y, c: s/U, u: ref{o}/i32) -> ()\n    s is owner or ref\n    X is K<s{o}/V>\n    X is K<s{o}/ref{o}/i32>\n    V is ref{o}/i32\n    return", "1 Value")]
     [InlineData(KeyedY + "contract HoldsV<B>\n    associate Item is B\nfunc f<X, I>(slot: uniq/X.(K<I.(HoldsV<ref{origin o}/i32>).Item>).Y, y: X.(K<ref{o}/i32>).Y, u: ref{o}/i32) -> ()\n    I is HoldsV<ref{o}/i32>\n    X is K<I.(HoldsV<ref{o}/i32>).Item>\n    X is K<ref{o}/i32>\n    return", KeyedY + "contract HoldsV<B>\n    associate Item is B\nfunc f<X, I>(slot: uniq/X.(K<ref{origin o}/i32>).Y, y: X.(K<ref{o}/i32>).Y, u: ref{o}/i32) -> ()\n    I is HoldsV<ref{o}/i32>\n    X is K<I.(HoldsV<ref{o}/i32>).Item>\n    X is K<ref{o}/i32>\n    return", "1 Value")]
     [InlineData(KeyedY + "func f<X, V>(slot: uniq/X.(K<V>).Y, y: (X.(K<ref{origin o}/i32>).Y, i32), u: ref{o}/i32) -> ()\n    X is K<V>\n    X is K<ref{o}/i32>\n    V is ref{o}/i32\n    return", KeyedY + "func f<X, V>(slot: uniq/X.(K<ref{origin o}/i32>).Y, y: (X.(K<ref{o}/i32>).Y, i32), u: ref{o}/i32) -> ()\n    X is K<V>\n    X is K<ref{o}/i32>\n    V is ref{o}/i32\n    return", "1 Value")]
@@ -2243,8 +2243,7 @@ public sealed partial class RetentionTest
     [InlineData(KeyedY + "func f<X, V, E>(slot: uniq/X.(K<V>).Y, y: E, mk: (E) -> X.(K<ref{o}/i32>).Y, u: ref{origin o}/i32) -> ()\n    X is K<V>\n    X is K<ref{o}/i32>\n    V is ref{o}/i32\n    return", KeyedY + "func f<X, V, E>(slot: uniq/X.(K<V>).Y, y: E, mk: (E) -> X.(K<V>).Y, u: ref{origin o}/i32) -> ()\n    X is K<V>\n    X is K<ref{o}/i32>\n    V is ref{o}/i32\n    return", "1 Value")]
     [InlineData(KeyedY + "func f<X, V, E>(slot: uniq/X.(K<V>).Y, y: E, set: (uniq/X.(K<ref{o}/i32>).Y, E) -> (), u: ref{origin o}/i32) -> ()\n    X is K<V>\n    X is K<ref{o}/i32>\n    V is ref{o}/i32\n    return", KeyedY + "func f<X, V, E>(slot: uniq/X.(K<V>).Y, y: E, set: (uniq/X.(K<V>).Y, E) -> (), u: ref{origin o}/i32) -> ()\n    X is K<V>\n    X is K<ref{o}/i32>\n    V is ref{o}/i32\n    return", "1 Value")]
     [InlineData(KeyedY + "func f<X, V>(slot: uniq/X.(K<V>).Y, y: X.(K<ref{origin p}/i32>).Y, u: ref{origin o}/i32, t: ref{p}/i32) -> ()\n    X is K<V>\n    X is K<ref{o}/i32>\n    X is K<ref{p}/i32>\n    V is ref{o}/i32\n    return", KeyedY + "func f<X, V>(slot: uniq/X.(K<ref{origin o}/i32>).Y, y: X.(K<ref{origin p}/i32>).Y, u: ref{o}/i32, t: ref{p}/i32) -> ()\n    X is K<V>\n    X is K<ref{o}/i32>\n    X is K<ref{p}/i32>\n    V is ref{o}/i32\n    return", "1 Value")]
-    [InlineData(KeyedY + "func f<X, V>(slot: uniq/X.(K<V>).Y, y: X.(K<ref{origin p}/i32>).Y, u: ref{origin o}/i32, t: ref{p}/i32) -> ()\n    X is K<V>\n    X is K<ref{o}/i32>\n    X is K<ref{p}/i32>\n    V is ref{o}/i32\n    origin o outlives p\n    origin p outlives o\n    return", KeyedY + "func f<X, V>(slot: uniq/X.(K<ref{origin p}/i32>).Y, y: X.(K<ref{p}/i32>).Y, u: ref{origin o}/i32, t: ref{p}/i32) -> ()\n    X is K<V>\n    X is K<ref{o}/i32>\n    X is K<ref{p}/i32>\n    V is ref{o}/i32\n    origin o outlives p\n    origin p outlives o\n    return", "1 Value")]
-    [InlineData(SuppliedTwoDeep + KeyedY + "func f<X>(slot: uniq/" + SL + ", w: ref/X, u: ref{origin o}/i32, t: ref{origin p}/i32, y: X.(K<ref{o}/i32>).Y.(Q1).N.(Q0).W) -> ()\n    X is J3\n    X is K<ref{o}/i32>\n    X is K<ref{p}/i32>\n    X.(K<ref{o}/i32>).Y is Q1\n    X.(K<ref{p}/i32>).Y is R1<" + SL + ">\n    origin o outlives p\n    origin p outlives o\n    return", SuppliedTwoDeep + KeyedY + "func f<X>(slot: uniq/X.(K<ref{origin o}/i32>).Y.(Q1).N.(Q0).W, w: ref/X, u: ref{o}/i32, t: ref{origin p}/i32, y: X.(K<ref{o}/i32>).Y.(Q1).N.(Q0).W) -> ()\n    X is J3\n    X is K<ref{o}/i32>\n    X is K<ref{p}/i32>\n    X.(K<ref{o}/i32>).Y is Q1\n    X.(K<ref{p}/i32>).Y is R1<" + SL + ">\n    origin o outlives p\n    origin p outlives o\n    return", "4 Value")]
+    [InlineData(SuppliedTwoDeep + KeyedY + "func f<X>(slot: uniq/" + SL + ", w: ref/X, u: ref{origin o}/i32, t: ref{origin p}/i32, y: X.(K<ref{o}/i32>).Y.(Q1).N.(Q0).W) -> ()\n    X is J3\n    X is K<ref{o}/i32>\n    X is K<ref{p}/i32>\n    X.(K<ref{o}/i32>).Y is Q1\n    X.(K<ref{p}/i32>).Y is R1<" + SL + ">\n    o outlives p\n    p outlives o\n    return", SuppliedTwoDeep + KeyedY + "func f<X>(slot: uniq/X.(K<ref{origin o}/i32>).Y.(Q1).N.(Q0).W, w: ref/X, u: ref{o}/i32, t: ref{origin p}/i32, y: X.(K<ref{o}/i32>).Y.(Q1).N.(Q0).W) -> ()\n    X is J3\n    X is K<ref{o}/i32>\n    X is K<ref{p}/i32>\n    X.(K<ref{o}/i32>).Y is Q1\n    X.(K<ref{p}/i32>).Y is R1<" + SL + ">\n    o outlives p\n    p outlives o\n    return", "4 Value")]
     [InlineData(SuppliedTwoDeep + "func f<X>(slot: uniq/" + SL + ", w: ref/X, y: " + SM + ") -> ()\n    X is J3 and M3 and Q2\n    X.(Q2).Y is R1<" + SL + ">\n    X.(Q2).Y is R1<" + SM + ">\n    return", SuppliedTwoDeep + "func f<X>(slot: uniq/" + SM + ", w: ref/X, y: " + SM + ") -> ()\n    X is J3 and M3 and Q2\n    X.(Q2).Y is R1<" + SL + ">\n    X.(Q2).Y is R1<" + SM + ">\n    return", "2 Value")]
     [InlineData(SuppliedTwoDeep + "contract JS\n    associate V\nfunc f<X>(slot: uniq/X.(JS).V, w: ref/X, y: " + SM + ") -> ()\n    X is J3 and M3 and Q2 and JS\n    " + SL + " is (X.(JS).V, i32)\n    X.(Q2).Y is R1<" + SL + ">\n    X.(Q2).Y is R1<" + SM + ">\n    return", SuppliedTwoDeep + "contract JS\n    associate V\nfunc f<X>(slot: uniq/X.(JS).V, w: ref/X, y: (X.(JS).V, i32)) -> ()\n    X is J3 and M3 and Q2 and JS\n    " + SL + " is (X.(JS).V, i32)\n    X.(Q2).Y is R1<" + SL + ">\n    X.(Q2).Y is R1<" + SM + ">\n    return", "2 Value")]
     public void AFunctionsDeclaredRecordReadsItsOwnTypesUnderItsPremises(string premised, string spelled, string kept)
@@ -2552,7 +2551,7 @@ public sealed partial class RetentionTest
     [InlineData("uniq", "store 2: own {1 Value, 2 Value}")]
     [InlineData("ref", "store 2: own {2 Content}")]
     public void ALentLayersReferentIsTheLendingInputsStorage(string layer, string expected)
-        => Assert.Contains(expected, Declared(Bind($"func rc<S>(at: ({layer}{{u}}/S) -> uniq{{u}}/ref{{a}}/i32, v: ref{{origin a}}/i32, s: uniq{{origin u}}/S) -> ()\n    origin a outlives u\n    return\n"), "rc"), StringComparison.Ordinal);
+        => Assert.Contains(expected, Declared(Bind($"func rc<S>(at: ({layer}{{u}}/S) -> uniq{{u}}/ref{{a}}/i32, v: ref{{origin a}}/i32, s: uniq{{origin u}}/S) -> ()\n    a outlives u\n    return\n"), "rc"), StringComparison.Ordinal);
 
     // SPEC 15.6.4 ("These rules compose through any number of such calls"; G2401 design section 3, s-chain and s-caps): Rule E adds no
     // record, walk or round. s-chain-n hands f on through n generic callees (k -> g -> h1 ... hn -> put), each its `uniq/F`; s-caps-n hands
@@ -2855,7 +2854,7 @@ public sealed partial class RetentionTest
     // and q whose referent names `a` their Content, a `T` the abstract part admits its Value; not v of an unrelated Origin and Type, even
     // two layers deep, nor q whose chain of reads gives a `ref{c}/i32`, nor v past a second layer stating no Origin (the control).
     // Before B1a each kept rule A's rows (Holding's Chained). The
-    // re-check's C9 twins: q's chain admitted by `origin c outlives a`, a chain through a Field (`Hd{a}` admitted, `{c}` not),
+    // re-check's C9 twins: q's chain admitted by `c outlives a`, a chain through a Field (`Hd{a}` admitted, `{c}` not),
     // and an Option payload position (v of another Origin and Type not admitted, v fitting `a` kept by its Value).
     // S2-h4 (raw-c B1b): a raw layer stating no Origin or `static`, in a result or in storage a call writes, unties nothing.
     [Theory]
@@ -2866,7 +2865,7 @@ public sealed partial class RetentionTest
     [InlineData("func f(t: uniq/(raw/ref{origin a}/i32), q: ref{origin b}/ref{origin c}/i32) => ()", "")]
     [InlineData("func f<T>(t: uniq/(raw/((T, u64))), v: T) => ()", "store 0: own {1 Value}, reached {}")]
     [InlineData("func f(t: uniq/(raw/(raw/i32)), v: ref{origin b}/i64) => ()", "")]
-    [InlineData("func f(t: uniq/(raw/ref{origin a}/i32), q: ref{origin b}/ref{origin c}/i32)\n    origin c outlives a\n    return", "store 0: own {1 Content}, reached {}")]
+    [InlineData("func f(t: uniq/(raw/ref{origin a}/i32), q: ref{origin b}/ref{origin c}/i32)\n    c outlives a\n    return", "store 0: own {1 Content}, reached {}")]
     [InlineData(ChainHolder + "func f(t: uniq/(raw/ref{origin a}/i32), h: ref{origin b}/Hd{a}) => ()", "store 0: own {1 Content}, reached {}")]
     [InlineData(ChainHolder + "func f(t: uniq/(raw/ref{origin a}/i32), h: ref{origin b}/Hd{origin c}) => ()", "")]
     [InlineData("func f(t: uniq/(raw/(Option<ref{origin a}/i32>)), v: ref{origin b}/i64) => ()", "")]
@@ -3891,8 +3890,8 @@ public sealed partial class RetentionTest
     // An edit revokes the retentions with the whole source analysis (Binding.Invalidate), also after a pass that did not finish (review
     // 1a2 B1: a Bind that throws leaves no result): replacing a callee's clause between passes changes its call's row.
     [Theory]
-    [InlineData("origin a outlives b", "origin b outlives a", "result {0 Value, 1 Value}", "result {1 Value}", false)]
-    [InlineData("origin b outlives a", "origin a outlives b", "result {1 Value}", "result {0 Value, 1 Value}", true)]
+    [InlineData("a outlives b", "b outlives a", "result {0 Value, 1 Value}", "result {1 Value}", false)]
+    [InlineData("b outlives a", "a outlives b", "result {1 Value}", "result {0 Value, 1 Value}", true)]
     public void AnEditRecomputesRetentions(string clause, string edited, string before, string after, bool unfinished)
     {
         var source = $"func f(x: ref{{origin a}}/i32, y: ref{{origin b}}/i32) -> ref{{b}}/i32\n    {clause}\n    return y\nvar m = 1\nvar n = 2\nlet r = f(m@ref, n@ref)\n";
@@ -3911,8 +3910,7 @@ public sealed partial class RetentionTest
             ref reader,
             default,
             new CodeBlockKoto(replacement.CodeContext),
-            new CodeBlockKoto(replacement.CodeContext),
-            equality: true);
+            new CodeBlockKoto(replacement.CodeContext));
         ParseTestHelper.Detach(replacement, placeholder);
         Assert.True(KotoHelper.Replace(relation.Parent!, relation, replacement));
         Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
@@ -3939,9 +3937,9 @@ public sealed partial class RetentionTest
             "func recLook<M>(m: ref{origin s}/M, k: ref{s}/i32) -> ref{s}/i32\n    M is Rec0\n    return m.rec(k)\n" +
             "func recUse(t: ref{origin s}/RecTab, k: ref{s}/i32) -> ref{s}/i32 => recLook(t, k)\n" +
             Places + PlaceHop + "func lentHop<F>(f: ref{origin u}/F, s: uniq{origin r}/i32, at: (uniq{r}/i32) -> Hd<F>{w: w, u: u}, e: ref{origin w}/i32) -> ()\n    F is Ln\n" +
-            "    origin w outlives u\n    origin r outlives u\n    hop(f, at(s@move), e)\n" +
+            "    w outlives u\n    r outlives u\n    hop(f, at(s@move), e)\n" +
             "func lentUse<F>(f: ref{origin u}/F, s: uniq{u}/i32, at: (uniq{u}/i32) -> Hd<F>{w: w, u: u}, e: ref{origin w}/i32) -> ()\n    F is Ln\n" +
-            "    origin w outlives u\n    lentHop(f, s@move, at@move, e)\n");
+            "    w outlives u\n    lentHop(f, s@move, at@move, e)\n");
         Assert.Equal("store 0: own {0 Content, 1 Value}, reached {}", Declared(c, "kept"));
         var kept = Function(c, "kept").SymbolOf()!;
         var calls = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>().Select(x => (Node: x, Definition: Definition(c.Binding, x))).ToArray();
@@ -3992,7 +3990,7 @@ public sealed partial class RetentionTest
         foreach (var size in new[] { 8, 32 })
         {
             var inputs = string.Join(", ", Enumerable.Range(0, size).Select(static i => $"x{i}: uniq/ref{{origin a{i}}}/i32"));
-            var clauses = string.Concat(Enumerable.Range(0, size - 1).Select(static i => $"    origin a{i} outlives a{i + 1}\n"));
+            var clauses = string.Concat(Enumerable.Range(0, size - 1).Select(static i => $"    a{i} outlives a{i + 1}\n"));
             var c = Bind($"func f({inputs}) -> i32\n{clauses}    return 0\n");
             var metrics = new OriginProofMetrics();
             c.Binding.OriginProofMetrics = metrics;
@@ -4010,10 +4008,10 @@ public sealed partial class RetentionTest
     [InlineData("u1-put-v", "contract R\n    func get(self: ref/Self) -> i32\ncontract K\n    associate X{origin a} is R\n    func lend(self: ref/Self, u: ref{origin a}/i32) -> Self.(K).X{a}\nfunc put<T>(slot: uniq{origin b}/T.(K).X{s}, v: T.(K).X{s}, z: ref{origin s}/i32) -> ()\n    T is K\n    slot@follow = v@move\nfunc g<V>(t: ref/V) -> i32\n    V is K\n    let n: i32 = 1\n    var m: i32 = 7\n    var k: i32 = 0\n    if n == 1\n        var x = t.lend(n@ref)\n        put<V>(x@uniq, t.lend(m@ref), n@ref)\n        k = x.get()\n    m = 5\n    return k\n", "")]
     [InlineData("uo-put-i", "contract R\n    func get(self: ref/Self) -> i32\ncontract K\n    associate X{origin a} is R\n    func lend(self: ref/Self, u: ref{origin a}/i32) -> Self.(K).X{a}\nfunc put<T>(slot: uniq{origin b}/Option<T.(K).X{s}>, v: T.(K).X{s}, z: ref{origin s}/i32) -> ()\n    T is K\n    slot@follow = .Some(v@move)\nfunc g<V>(t: ref/V) -> i32\n    V is K\n    let n: i32 = 1\n    var m: i32 = 7\n    var k: i32 = 0\n    if n == 1\n        var x = t.lend(n@ref)\n        var o = Option.Some(x@move)\n        put<V>(o@uniq, t.lend(m@ref), n@ref)\n        m = 5\n        k = 1\n    return k\n", "ComparisonLoanConflict_Kd: m = 5")]
     [InlineData("uo-put-v", "contract R\n    func get(self: ref/Self) -> i32\ncontract K\n    associate X{origin a} is R\n    func lend(self: ref/Self, u: ref{origin a}/i32) -> Self.(K).X{a}\nfunc put<T>(slot: uniq{origin b}/Option<T.(K).X{s}>, v: T.(K).X{s}, z: ref{origin s}/i32) -> ()\n    T is K\n    slot@follow = .Some(v@move)\nfunc g<V>(t: ref/V) -> i32\n    V is K\n    let n: i32 = 1\n    var m: i32 = 7\n    var k: i32 = 0\n    if n == 1\n        var x = t.lend(n@ref)\n        var o = Option.Some(x@move)\n        put<V>(o@uniq, t.lend(m@ref), n@ref)\n        k = 1\n    m = 5\n    return k\n", "")]
-    [InlineData("u1-pick-i", "contract R\n    func get(self: ref/Self) -> i32\ncontract K\n    associate X{origin a} is R\n    func lend(self: ref/Self, u: ref{origin a}/i32) -> Self.(K).X{a}\nfunc pick<T>(slot: uniq{origin b}/T.(K).X{s}, u: ref{origin s}/i32) -> ref{b}/i32\n    T is K\n    origin s outlives b\n    return u\nfunc g<V>(t: ref/V) -> i32\n    V is K\n    let n: i32 = 1\n    var m: i32 = 7\n    var k: i32 = 0\n    if n == 1\n        var x = t.lend(n@ref)\n        let r = pick<V>(x@uniq, m@ref)\n        m = 5\n        k = r@follow\n    return k\n", "ComparisonLoanConflict_Kd: m = 5")]
-    [InlineData("u1-pick-v", "contract R\n    func get(self: ref/Self) -> i32\ncontract K\n    associate X{origin a} is R\n    func lend(self: ref/Self, u: ref{origin a}/i32) -> Self.(K).X{a}\nfunc pick<T>(slot: uniq{origin b}/T.(K).X{s}, u: ref{origin s}/i32) -> ref{b}/i32\n    T is K\n    origin s outlives b\n    return u\nfunc g<V>(t: ref/V) -> i32\n    V is K\n    let n: i32 = 1\n    var m: i32 = 7\n    var k: i32 = 0\n    if n == 1\n        var x = t.lend(n@ref)\n        let r = pick<V>(x@uniq, m@ref)\n        k = r@follow\n    m = 5\n    return k\n", "")]
-    [InlineData("nestp-pick-i", "contract R\n    func get(self: ref/Self) -> i32\ncontract K\n    associate X{origin a} is R\n    func lend(self: ref/Self, u: ref{origin a}/i32) -> Self.(K).X{a}\ncontract C\n    associate N is K\n    func sub(self: ref/Self) -> Self.(C).N\nfunc pick<T>(v: ref{origin q}/T.(C).N.(K).X{s}, u: ref{origin s}/i32) -> ref{q}/i32\n    T is C\n    origin s outlives q\n    return u\nfunc g<V>(t: ref/V) -> i32\n    V is C\n    let n: i32 = 1\n    var m: i32 = 7\n    let w = t.sub()\n    let x = w.lend(n@ref)\n    let r = pick<V>(x@ref, m@ref)\n    m = 5\n    return r@follow\n", "ComparisonLoanConflict_Kd: m = 5")]
-    [InlineData("nestp-pick-v", "contract R\n    func get(self: ref/Self) -> i32\ncontract K\n    associate X{origin a} is R\n    func lend(self: ref/Self, u: ref{origin a}/i32) -> Self.(K).X{a}\ncontract C\n    associate N is K\n    func sub(self: ref/Self) -> Self.(C).N\nfunc pick<T>(v: ref{origin q}/T.(C).N.(K).X{s}, u: ref{origin s}/i32) -> ref{q}/i32\n    T is C\n    origin s outlives q\n    return u\nfunc g<V>(t: ref/V) -> i32\n    V is C\n    let n: i32 = 1\n    var m: i32 = 7\n    let w = t.sub()\n    let x = w.lend(n@ref)\n    let r = pick<V>(x@ref, m@ref)\n    let k = r@follow\n    m = 5\n    return k\n", "")]
+    [InlineData("u1-pick-i", "contract R\n    func get(self: ref/Self) -> i32\ncontract K\n    associate X{origin a} is R\n    func lend(self: ref/Self, u: ref{origin a}/i32) -> Self.(K).X{a}\nfunc pick<T>(slot: uniq{origin b}/T.(K).X{s}, u: ref{origin s}/i32) -> ref{b}/i32\n    T is K\n    s outlives b\n    return u\nfunc g<V>(t: ref/V) -> i32\n    V is K\n    let n: i32 = 1\n    var m: i32 = 7\n    var k: i32 = 0\n    if n == 1\n        var x = t.lend(n@ref)\n        let r = pick<V>(x@uniq, m@ref)\n        m = 5\n        k = r@follow\n    return k\n", "ComparisonLoanConflict_Kd: m = 5")]
+    [InlineData("u1-pick-v", "contract R\n    func get(self: ref/Self) -> i32\ncontract K\n    associate X{origin a} is R\n    func lend(self: ref/Self, u: ref{origin a}/i32) -> Self.(K).X{a}\nfunc pick<T>(slot: uniq{origin b}/T.(K).X{s}, u: ref{origin s}/i32) -> ref{b}/i32\n    T is K\n    s outlives b\n    return u\nfunc g<V>(t: ref/V) -> i32\n    V is K\n    let n: i32 = 1\n    var m: i32 = 7\n    var k: i32 = 0\n    if n == 1\n        var x = t.lend(n@ref)\n        let r = pick<V>(x@uniq, m@ref)\n        k = r@follow\n    m = 5\n    return k\n", "")]
+    [InlineData("nestp-pick-i", "contract R\n    func get(self: ref/Self) -> i32\ncontract K\n    associate X{origin a} is R\n    func lend(self: ref/Self, u: ref{origin a}/i32) -> Self.(K).X{a}\ncontract C\n    associate N is K\n    func sub(self: ref/Self) -> Self.(C).N\nfunc pick<T>(v: ref{origin q}/T.(C).N.(K).X{s}, u: ref{origin s}/i32) -> ref{q}/i32\n    T is C\n    s outlives q\n    return u\nfunc g<V>(t: ref/V) -> i32\n    V is C\n    let n: i32 = 1\n    var m: i32 = 7\n    let w = t.sub()\n    let x = w.lend(n@ref)\n    let r = pick<V>(x@ref, m@ref)\n    m = 5\n    return r@follow\n", "ComparisonLoanConflict_Kd: m = 5")]
+    [InlineData("nestp-pick-v", "contract R\n    func get(self: ref/Self) -> i32\ncontract K\n    associate X{origin a} is R\n    func lend(self: ref/Self, u: ref{origin a}/i32) -> Self.(K).X{a}\ncontract C\n    associate N is K\n    func sub(self: ref/Self) -> Self.(C).N\nfunc pick<T>(v: ref{origin q}/T.(C).N.(K).X{s}, u: ref{origin s}/i32) -> ref{q}/i32\n    T is C\n    s outlives q\n    return u\nfunc g<V>(t: ref/V) -> i32\n    V is C\n    let n: i32 = 1\n    var m: i32 = 7\n    let w = t.sub()\n    let x = w.lend(n@ref)\n    let r = pick<V>(x@ref, m@ref)\n    let k = r@follow\n    m = 5\n    return k\n", "")]
     [InlineData("u2p-put-i", "contract R\n    func get(self: ref/Self) -> i32\ncontract K\n    associate X{origin a} is R\n    func lend(self: ref/Self, u: ref{origin a}/i32) -> Self.(K).X{a}\nfunc put<T>(slot: uniq{origin b}/uniq{origin c}/T.(K).X{s}, v: T.(K).X{s}, z: ref{origin s}/i32) -> ()\n    T is K\n    slot@follow@follow = v@move\nfunc g<V>(t: ref/V, h: uniq{origin d}/uniq{origin c}/V.(K).X{w}, m: uniq{origin w}/i32) -> i32\n    V is K\n    put<V>(h, t.lend(m@follow@ref), m@follow@ref)\n    m@follow = 5\n    return h@follow@follow.get()\n", "ComparisonLoanConflict_Kd: m@follow = 5")]
     [InlineData("u2p-put-v", "contract R\n    func get(self: ref/Self) -> i32\ncontract K\n    associate X{origin a} is R\n    func lend(self: ref/Self, u: ref{origin a}/i32) -> Self.(K).X{a}\nfunc put<T>(slot: uniq{origin b}/uniq{origin c}/T.(K).X{s}, v: T.(K).X{s}, z: ref{origin s}/i32) -> ()\n    T is K\n    slot@follow@follow = v@move\nfunc g<V>(t: ref/V, h: uniq{origin d}/uniq{origin c}/V.(K).X{w}, m: uniq{origin w}/i32) -> i32\n    V is K\n    put<V>(h, t.lend(m@follow@ref), m@follow@ref)\n    return h@follow@follow.get()\n", "")]
     [InlineData("u2p-out-i", "contract R\n    func get(self: ref/Self) -> i32\ncontract K\n    associate X{origin a} is R\n    func lend(self: ref/Self, u: ref{origin a}/i32) -> Self.(K).X{a}\nfunc out<T>(slot: uniq{origin b}/uniq{origin c}/T.(K).X{s}, z: ref{origin s}/i32) -> uniq{b}/T.(K).X{s}\n    T is K\n    return slot@follow@follow@uniq\nfunc g<V>(t: ref/V, h: uniq{origin d}/uniq{origin c}/V.(K).X{w}, m: uniq{origin w}/i32) -> i32\n    V is K\n    let z: i32 = 1\n    let r = out<V>(h, m@follow@ref)\n    h@follow@follow = t.lend(m@follow@ref)\n    return r@follow.get()\n", "ComparisonLoanConflict_Kd: h@follow@follow = t.lend(m@follow@ref)")]
@@ -4048,13 +4046,13 @@ public sealed partial class RetentionTest
     [InlineData("era-pos", "", "<F>(f: ref{origin u}/F, p: F.Pl{w, u}", "F is Ln", "f.put(p@move, ELEMENT)")]
     [InlineData("vis-pos", "func hop<F>(f: ref{origin u}/F, p: F.Pl{w, u}, e: ref{origin w}/i32) -> ()\n    F is Ln\n    f.put(p@move, e)\n", "<F>(f: ref{origin u}/F, p: F.Pl{w, u}", "F is Ln", "hop(f, p@move, ELEMENT)")]
     [InlineData("era-fld", "", "<F>(f: ref{origin u}/F, p: F.Pl{w, u}", "F is Ln", "f.px(Hd<F>.init(p@move), ELEMENT)")]
-    [InlineData("vis-enm", "enum He<F> {origin w, origin u}\n    F is Ln\n    origin w outlives u\n    Pa(F.Pl{w, u})\n    No\nfunc hop<F>(f: ref{origin u}/F, h: He<F>{w: w, u: u}, e: ref{origin w}/i32) -> ()\n    F is Ln\n    match h@move\n        .Pa(let r) => f.put(r@move, e)\n        .No => ()\n", "<F>(f: ref{origin u}/F, p: F.Pl{w, u}", "F is Ln", "hop(f, He<F>.Pa(p@move), ELEMENT)")]
-    [InlineData("vis-nst", "struct Hn<F> {origin w, origin u}\n    F is Ln\n    origin w outlives u\n    public var i: Hd<F>{w: w, u: u}\n    public init(i: Hd<F>{w: w, u: u})\n        self.i = i@move\nfunc hop<F>(f: ref{origin u}/F, h: Hn<F>{w: w, u: u}, e: ref{origin w}/i32) -> ()\n    F is Ln\n    var hh = h@move\n    f.put(hh.i.p@move, e)\n", "<F>(f: ref{origin u}/F, p: F.Pl{w, u}", "F is Ln", "hop(f, Hn<F>.init(Hd<F>.init(p@move)), ELEMENT)")]
+    [InlineData("vis-enm", "enum He<F> {origin w, origin u}\n    F is Ln\n    w outlives u\n    Pa(F.Pl{w, u})\n    No\nfunc hop<F>(f: ref{origin u}/F, h: He<F>{w: w, u: u}, e: ref{origin w}/i32) -> ()\n    F is Ln\n    match h@move\n        .Pa(let r) => f.put(r@move, e)\n        .No => ()\n", "<F>(f: ref{origin u}/F, p: F.Pl{w, u}", "F is Ln", "hop(f, He<F>.Pa(p@move), ELEMENT)")]
+    [InlineData("vis-nst", "struct Hn<F> {origin w, origin u}\n    F is Ln\n    w outlives u\n    public var i: Hd<F>{w: w, u: u}\n    public init(i: Hd<F>{w: w, u: u})\n        self.i = i@move\nfunc hop<F>(f: ref{origin u}/F, h: Hn<F>{w: w, u: u}, e: ref{origin w}/i32) -> ()\n    F is Ln\n    var hh = h@move\n    f.put(hh.i.p@move, e)\n", "<F>(f: ref{origin u}/F, p: F.Pl{w, u}", "F is Ln", "hop(f, Hn<F>.init(Hd<F>.init(p@move)), ELEMENT)")]
     [InlineData("cap-hnd", "func hop<C, E>(c: C, e: E) -> ()\n    C is Callable<owner, (E) -> ()>\n    c@move(e@move)\n", "<F>(f: ref{origin u}/F, p: F.Pl{w, u}", "F is Ln", "let c = func [f, p@move] (e: ref{w}/i32) -> () => f.put(p@move, e)\n    hop(c@move, ELEMENT)")]
     [InlineData("vir-pos", "open struct Bv<F>\n    F is Ln\n    F is Owned\n    public init() => ()\n    public virtual func vp(self: objref/Self, p: F.Pl{a, q}, e: ref{origin a}/i32, x: ref{origin q}/i32) -> () => ()\n", "<F>(b: objref/Bv<F>, p: F.Pl{w, u}, x: ref{origin u}/i32", "F is Ln\n    F is Owned", "b.vp(p@move, ELEMENT, x)")]
     [InlineData("vnb-pos", "contract Nb\n    associate It is Ln\nfunc hop<F>(i: ref{origin u}/F.It, p: F.It.Pl{w, u}, e: ref{origin w}/i32) -> ()\n    F is Nb\n    i.put(p@move, e)\n", "<F>(i: ref{origin u}/F.It, p: F.It.Pl{w, u}", "F is Nb", "hop<F>(i, p@move, ELEMENT)")]
-    [InlineData("lr-pos-E-hop", "func hop<F, E>(f: ref{origin u}/F, s: uniq{origin r}/E, at: (uniq{r}/E) -> F.Pl{w, u}, e: ref{origin w}/i32) -> ()\n    F is Ln\n    origin w outlives u\n    origin r outlives u\n    f.put(at(s@move), e)\n", "<F, E>(f: ref{origin u}/F, s: uniq{origin r}/E, at: (uniq{r}/E) -> F.Pl{w, u}", "F is Ln\n    origin w outlives u\n    origin r outlives u", "hop(f, s@move, at@move, ELEMENT)")]
-    [InlineData("lr-fld-x-hop", "func hop<F>(f: ref{origin u}/F, s: uniq{origin r}/ref{origin x}/i32, at: (uniq{r}/ref{x}/i32) -> Hd<F>{w: w, u: u}, e: ref{origin w}/i32) -> ()\n    F is Ln\n    origin w outlives u\n    origin r outlives u\n    var hh = at(s@move)\n    f.put(hh.p@move, e)\n", "<F>(f: ref{origin u}/F, s: uniq{origin r}/ref{origin x}/i32, at: (uniq{r}/ref{x}/i32) -> Hd<F>{w: w, u: u}", "F is Ln\n    origin w outlives u\n    origin r outlives u", "hop(f, s@move, at@move, ELEMENT)")]
+    [InlineData("lr-pos-E-hop", "func hop<F, E>(f: ref{origin u}/F, s: uniq{origin r}/E, at: (uniq{r}/E) -> F.Pl{w, u}, e: ref{origin w}/i32) -> ()\n    F is Ln\n    w outlives u\n    r outlives u\n    f.put(at(s@move), e)\n", "<F, E>(f: ref{origin u}/F, s: uniq{origin r}/E, at: (uniq{r}/E) -> F.Pl{w, u}", "F is Ln\n    w outlives u\n    r outlives u", "hop(f, s@move, at@move, ELEMENT)")]
+    [InlineData("lr-fld-x-hop", "func hop<F>(f: ref{origin u}/F, s: uniq{origin r}/ref{origin x}/i32, at: (uniq{r}/ref{x}/i32) -> Hd<F>{w: w, u: u}, e: ref{origin w}/i32) -> ()\n    F is Ln\n    w outlives u\n    r outlives u\n    var hh = at(s@move)\n    f.put(hh.p@move, e)\n", "<F>(f: ref{origin u}/F, s: uniq{origin r}/ref{origin x}/i32, at: (uniq{r}/ref{x}/i32) -> Hd<F>{w: w, u: u}", "F is Ln\n    w outlives u\n    r outlives u", "hop(f, s@move, at@move, ELEMENT)")]
     public void WhatAProjectionHidesKeepsWhatAWriterPutsThere(string form, string declarations, string signature, string premises, string call)
     {
         var program = $"{Places}{declarations}func g{signature}, z: ref{{origin w}}/i32, y: uniq{{w}}/Array<i32>) -> ()\n    {premises}\n    {call}\n    y@follow = [5, 6]\npublic func main() => ()\n";
@@ -4067,10 +4065,10 @@ public sealed partial class RetentionTest
     // that F itself hides gains no value of a projection's per-call Origin (ab3, ca3's Contract argument, pb).
     [Theory]
     [InlineData("era-pos-oth", Places + "func g<F>(f: ref{origin u}/F, p: F.Pl{w, u}, z: ref{origin w}/i32, y: uniq{origin r}/Array<i32>) -> ()\n    F is Ln\n    f.po(p@move, y@follow[0]@ref, z)\n    y@follow = [5, 6]\n")]
-    [InlineData("esh-vis", Places + "func hop<F>(f: ref{origin u}/F, p: ref{origin r}/F.Pl{w, u}, e: ref{origin w}/i32) -> ()\n    F is Ln\n    origin u outlives r\n    f.ps(p, e)\nfunc g<F>(f: ref{origin u}/F, p: F.Pl{w, u}, y: uniq{origin w}/Array<i32>) -> ()\n    F is Ln\n    hop(f, p@ref, y@follow[0]@ref)\n    y@follow = [5, 6]\n")]
-    [InlineData("ab3", "contract Ln\n    associate Pl{origin a, origin q}\n        origin a outlives q\n    func ab(self: uniq/Self, p: Option<Self.Pl{a, q}>, e: ref{origin a}/i32, x: ref{origin q}/i32) -> ()\n        origin a outlives q\nfunc g<F>(f: uniq/F, y: uniq{origin w}/Array<i32>, x: ref{origin u}/i32) -> ()\n    F is Ln\n    origin w outlives u\n    f.ab(.None, y@follow[0]@ref, x)\n    y@follow = [5, 6]\n")]
-    [InlineData("mx3", "contract Ln\n    associate Pl{origin a, origin q}\n        origin a outlives q\n    func mix(self: ref/Self, p: Option<Self.Pl{a, q}>, h: Self.Pl{b, r}, e: ref{origin a}/i32, x: ref{origin q}/i32, t: ref{origin b}/i32, o: ref{origin r}/i32) -> ()\n        origin a outlives q\n        origin b outlives r\nfunc g<F>(f: ref/F, h: F.Pl{v, u}, y: uniq{origin w}/Array<i32>, x: ref{origin u}/i32, t: ref{origin v}/i32) -> ()\n    F is Ln\n    origin w outlives u\n    f.mix(.None, h@move, y@follow[0]@ref, x, t, x)\n    y@follow = [5, 6]\n")]
-    [InlineData("ca3", "contract Ku<U>\n    associate Pl{origin a, origin q}\n        origin a outlives q\n    func cu(self: ref/Self, p: Option<Self.Pl{a, q}>, u: U, e: ref{origin a}/i32, x: ref{origin q}/i32) -> ()\n        origin a outlives q\nfunc g<F, U>(f: ref/F, h: U, y: uniq{origin w}/Array<i32>, x: ref{origin u}/i32) -> ()\n    F is Ku<U>\n    origin w outlives u\n    f.cu(.None, h@move, y@follow[0]@ref, x)\n    y@follow = [5, 6]\n")]
+    [InlineData("esh-vis", Places + "func hop<F>(f: ref{origin u}/F, p: ref{origin r}/F.Pl{w, u}, e: ref{origin w}/i32) -> ()\n    F is Ln\n    u outlives r\n    f.ps(p, e)\nfunc g<F>(f: ref{origin u}/F, p: F.Pl{w, u}, y: uniq{origin w}/Array<i32>) -> ()\n    F is Ln\n    hop(f, p@ref, y@follow[0]@ref)\n    y@follow = [5, 6]\n")]
+    [InlineData("ab3", "contract Ln\n    associate Pl{origin a, origin q}\n        a outlives q\n    func ab(self: uniq/Self, p: Option<Self.Pl{a, q}>, e: ref{origin a}/i32, x: ref{origin q}/i32) -> ()\n        a outlives q\nfunc g<F>(f: uniq/F, y: uniq{origin w}/Array<i32>, x: ref{origin u}/i32) -> ()\n    F is Ln\n    w outlives u\n    f.ab(.None, y@follow[0]@ref, x)\n    y@follow = [5, 6]\n")]
+    [InlineData("mx3", "contract Ln\n    associate Pl{origin a, origin q}\n        a outlives q\n    func mix(self: ref/Self, p: Option<Self.Pl{a, q}>, h: Self.Pl{b, r}, e: ref{origin a}/i32, x: ref{origin q}/i32, t: ref{origin b}/i32, o: ref{origin r}/i32) -> ()\n        a outlives q\n        b outlives r\nfunc g<F>(f: ref/F, h: F.Pl{v, u}, y: uniq{origin w}/Array<i32>, x: ref{origin u}/i32, t: ref{origin v}/i32) -> ()\n    F is Ln\n    w outlives u\n    f.mix(.None, h@move, y@follow[0]@ref, x, t, x)\n    y@follow = [5, 6]\n")]
+    [InlineData("ca3", "contract Ku<U>\n    associate Pl{origin a, origin q}\n        a outlives q\n    func cu(self: ref/Self, p: Option<Self.Pl{a, q}>, u: U, e: ref{origin a}/i32, x: ref{origin q}/i32) -> ()\n        a outlives q\nfunc g<F, U>(f: ref/F, h: U, y: uniq{origin w}/Array<i32>, x: ref{origin u}/i32) -> ()\n    F is Ku<U>\n    w outlives u\n    f.cu(.None, h@move, y@follow[0]@ref, x)\n    y@follow = [5, 6]\n")]
     [InlineData("pb", "contract Parser\n    associate Cursor{origin source} for ref{source}/string\n    func feed(self: uniq/Self, c: Option<Self.Cursor{source}>, d: ref{origin source}/string) -> ()\n    func done(self: ref/Self) -> i32\nfunc parse<P>(p: uniq/P) -> i32\n    P is Parser\n    var text = \"abc\"\n    p.feed(.None, text@ref)\n    text = \"x\"\n    return p.done()\n")]
     public void WhatAProjectionHidesIsItsOwnStorageAlone(string form, string program)
         => CompilationTestHelper.AssertRecordsAtLines(form + "-v", program + "public func main() => ()\n", string.Empty);
@@ -4082,9 +4080,9 @@ public sealed partial class RetentionTest
     {
         const string Rest = "struct Li\n    Self is Ln\n    associate Pl{origin a, origin q} is uniq{q}/ref{a}/i32\n    public init() => ()\n" +
             "    public func put(self: ref{origin q}/Self, p: uniq{q}/ref{origin a}/i32, e: ref{a}/i32) -> () => p@follow = e\n" +
-            "    public func px(self: ref{origin q}/Self, h: Hd<Li>{w: a, u: q}, e: ref{origin a}/i32) -> ()\n        origin a outlives q\n        ()\n" +
+            "    public func px(self: ref{origin q}/Self, h: Hd<Li>{w: a, u: q}, e: ref{origin a}/i32) -> ()\n        a outlives q\n        ()\n" +
             "    public func po(self: ref{origin q}/Self, p: uniq{q}/ref{origin a}/i32, e: ref{origin r}/i32, x: ref{a}/i32) -> () => ()\n" +
-            "    public func ps(self: ref{origin q}/Self, p: ref{origin r}/uniq{q}/ref{origin a}/i32, e: ref{a}/i32) -> ()\n        origin q outlives r\n        ()\n" +
+            "    public func ps(self: ref{origin q}/Self, p: ref{origin r}/uniq{q}/ref{origin a}/i32, e: ref{a}/i32) -> ()\n        q outlives r\n        ()\n" +
             "func g<F>(f: ref{origin u}/F, p: F.Pl{w, u}, z: ref{origin w}/i32, y: uniq{w}/Array<i32>) -> ()\n    F is Ln\n    hop(f, Hd<F>.init(p@move), ELEMENT)\n    y@follow = [5, 6]\n" +
             "func k(o: ref{origin w}/i32, z: ref{w}/i32, y: uniq{w}/Array<i32>) -> i32\n    var t = o\n    let f = Li.init()\n    g(f@ref, t@uniq, z, y)\n    let b: Array<i32> = [91, 92]\n    return t@follow\n" +
             "public func main()\n    let two: i32 = 2\n    let three: i32 = 3\n    var n: Array<i32> = [7, 8]\n    Console.writeLine(\"\\(k(two@ref, three@ref, n@uniq))\")\n";
@@ -4123,7 +4121,7 @@ public sealed partial class RetentionTest
 
     // KV's family, whose domain is `a outlives b`; S0 binds it to i32; Hf's Field and Ef's payload apply it among a nested signature's inputs
     // (PLAN G2498, G2485).
-    private const string Domains = "contract Mark<E>\ncontract KV\n    associate View{origin a, origin b}\n        origin a outlives b\nstruct S0\n    Self is Copy\n    Self is KV\n" +
+    private const string Domains = "contract Mark<E>\ncontract KV\n    associate View{origin a, origin b}\n        a outlives b\nstruct S0\n    Self is Copy\n    Self is KV\n" +
         "    associate View{_, _} is i32\n    public init() => ()\nstruct Hf<X> {origin q, origin w}\n    X is KV\n    X is Owned\n    public let x: Option<ref{q}/i32>\n" +
         "    public let y: Option<ref{w}/i32>\n    public let f: (Option<X.(KV).View{q, w}>) -> i32\nenum Ef<X> {origin q, origin w}\n    X is KV\n    X is Owned\n" +
         "    Val(Option<ref{q}/i32>, Option<ref{w}/i32>, (Option<X.(KV).View{q, w}>) -> i32)\n";

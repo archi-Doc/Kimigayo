@@ -30,7 +30,7 @@ public class ConditionalConformanceBindingTest
     private const string HandOut = "let g = func [r0] (u: ref{q}/i32) -> ref{r}/i32 => u|return g(p)"; // q's value at the slot
     private const string NestedStatedRow = "let mk = func [n] ()|    var r0: Option<S{origin r}> = .Some(S.init(.Some(n)))|    let b = func [r0] ()|        let c0: Option<Wc<s{m}/Q<P<ref{q}/i32>{r}>>> = .None|    return ";
 
-    private const string ResOfCases = ResultPremiseTest.Convs + ResultPremiseTest.ConvSink + "    origin h == a0\n" + ResultPremiseTest.ConvEnds + "    return idc()\n" +
+    private const string ResOfCases = ResultPremiseTest.Convs + ResultPremiseTest.ConvSink + "    h outlives a0\n    a0 outlives h\n" + ResultPremiseTest.ConvEnds + "    return idc()\n" +
         ResultPremiseTest.ConvCaller + ResultPremiseTest.ConvCall + ResultPremiseTest.ConvRead;
 
     // g's result needs `q outlives x` for its layer in every case and for the Copy of `Q<P<..>>` where s2 is an owner; `#` is f's relations.
@@ -115,7 +115,7 @@ public class ConditionalConformanceBindingTest
             func put<t/U, s/W>(self: uniq/Self, j: ref/i32, k: ref/i32, q2: ref/i32, r2: ref/i32, x: t{r2}/s{q2}/ref{j}/i32, y2: s{«y»}/i32) -> s{q2}/i32
                 t is owner or ref
                 s is owner or ref
-                origin k outlives r2
+                k outlives r2
         struct H
             Self is M
             public func put<t/U, s/W>(self: uniq/Self, j: ref/i32, k: ref/i32, q2: ref/i32, r2: ref/i32, x: t{origin r}/s{origin q}/ref{origin p}/i32, y2: s{p}/i32) -> s{q}/i32
@@ -313,7 +313,7 @@ public class ConditionalConformanceBindingTest
     [InlineData("x: t{q2}/ref{j}/i32, y: t{k}/i32) -> t{q2}/i32", "x: t{origin q}/ref{origin p}/i32, y: t{p}/i32) -> t{q}/i32", "owner or ref", "return y@move", "1*IncompatibleContractImplementation_Kd")]
     [InlineData("x: t{q2}/ref{j}/i32, y: t{k}/i32) -> t{q2}/i32", "x: t{origin q}/ref{origin p}/i32, y: t{p}/i32) -> t{q}/i32", "ref", "return y@move", "1*IncompatibleContractImplementation_Kd")]
     [InlineData("x: t{q2}/ref{j}/i32, y: ref{k}/i32) -> ref{q2}/i32", "x: t{origin q}/ref{origin p}/i32, y: ref{p}/i32) -> ref{q}/i32", "ref", "return y", "1*IncompatibleContractImplementation_Kd")]
-    [InlineData("x: ref{r2}/t{q2}/ref{j}/i32, y: t{k}/i32) -> t{q2}/i32\n        origin k outlives r2", "x: ref{origin r}/t{origin q}/ref{origin p}/i32, y: t{p}/i32) -> t{q}/i32", "owner or ref", "return y@move", "1*IncompatibleContractImplementation_Kd")]
+    [InlineData("x: ref{r2}/t{q2}/ref{j}/i32, y: t{k}/i32) -> t{q2}/i32\n        k outlives r2", "x: ref{origin r}/t{origin q}/ref{origin p}/i32, y: t{p}/i32) -> t{q}/i32", "owner or ref", "return y@move", "1*IncompatibleContractImplementation_Kd")]
     [InlineData("x: t{q2}/Option<ref{j}/i32>, y: t{k}/i32) -> t{q2}/i32", "x: t{origin q}/Option<ref{origin p}/i32>, y: t{p}/i32) -> t{q}/i32", "owner or ref", "return y@move", "1*IncompatibleContractImplementation_Kd")]
     [InlineData("x: t{q2}/ref{j}/i32, y: t{j}/i32) -> t{q2}/i32", "x: t{origin q}/ref{origin p}/i32, y: t{p}/i32) -> t{q}/i32", "owner or ref", "return y@move", "clean")]
     [InlineData("x: ref{r2}/t{q2}/ref{j}/i32, y: t{j}/i32) -> t{q2}/i32", "x: ref{origin r}/t{origin q}/ref{origin p}/i32, y: t{p}/i32) -> t{q}/i32", "owner or ref", "return y@move", "clean")]
@@ -570,12 +570,12 @@ public class ConditionalConformanceBindingTest
             $"    public var item: s{{a}}/ref{{{field}}}/i32\n"));
 
     // SPEC 11.9.1, 11.9.2, 8.8.2, 15.2 (PLAN G801, the Middle's C2): the `set` bridge's fit is proven from the conformance scope's
-    // premises: the Type's own `origin b outlives a` lets the required input `{b}` fit the Field `{a}` (rejected before:
+    // premises: the Type's own `b outlives a` lets the required input `{b}` fit the Field `{a}` (rejected before:
     // the bridge compared without premises); without it, or with the reverse relation, the fit is unproven.
     [Theory]
-    [InlineData("    origin b outlives a\n", "b", "clean")]
+    [InlineData("    b outlives a\n", "b", "clean")]
     [InlineData("", "b", "1*IncompatibleContractImplementation_Kd")]
-    [InlineData("    origin a outlives b\n", "b", "1*IncompatibleContractImplementation_Kd")]
+    [InlineData("    a outlives b\n", "b", "1*IncompatibleContractImplementation_Kd")]
     [InlineData("", "static", "clean")]
     [InlineData("", "a", "clean")]
     public void AStoredFieldsSetBridgeIsProvenFromItsConformanceScopesPremises(string premise, string input, string records)
@@ -588,9 +588,9 @@ public class ConditionalConformanceBindingTest
     // result in the same conformance scope: its premises prove the fit (rejected before), and its admitted set decides the pair
     // layer's variance and Copy; the reverse fit, and a layer whose binder still admits `uniq`, stay rejected.
     [Theory]
-    [InlineData("struct H {origin a, origin b}\n    origin b outlives a\n", "", "ref{a}/i32", "ref{b}/i32", "clean")]
+    [InlineData("struct H {origin a, origin b}\n    b outlives a\n", "", "ref{a}/i32", "ref{b}/i32", "clean")]
     [InlineData("struct H {origin a, origin b}\n", "", "ref{a}/i32", "ref{b}/i32", "1*IncompatibleContractImplementation_Kd")]
-    [InlineData("struct H {origin a, origin b}\n    origin a outlives b\n", "", "ref{a}/i32", "ref{b}/i32", "1*IncompatibleContractImplementation_Kd")]
+    [InlineData("struct H {origin a, origin b}\n    a outlives b\n", "", "ref{a}/i32", "ref{b}/i32", "1*IncompatibleContractImplementation_Kd")]
     [InlineData("struct H<s/T> {origin a}\n    s is ref\n", "", "s{a}/ref{a}/i32", "s{a}/ref{static}/i32", "clean")]
     [InlineData("struct H<s/T> {origin a}\n    s is ref or uniq\n", " when s is ref", "s{a}/ref{a}/i32", "s{a}/ref{static}/i32", "clean")]
     [InlineData("struct H<s/T> {origin a}\n    s is ref\n", "", "s{a}/ref{static}/i32", "s{a}/ref{a}/i32", "1*IncompatibleContractImplementation_Kd")]
@@ -664,7 +664,7 @@ public class ConditionalConformanceBindingTest
             $"struct H<s/T> {{origin a}}\n    s is {admitted}\n    Self is R<s{{a}}/ref{{a}}/i32>{condition}\n" +
             "    public var item: s{a}/ref{static}/i32\n"));
 
-    // SPEC 11.9.2, 8.8.2, 15.2 (PLAN G801; the Middle's MR5: k-eq-when, k-eq-nowhen): where the conformance scope's `origin a == b`
+    // SPEC 11.9.2, 8.8.2, 15.2 (PLAN G801; the Middle's MR5: k-eq-when, k-eq-nowhen): where the conformance scope's equality of a and b
     // proves the fit in any variance (rejected before C2: the bridge compared without premises), the Copy proof decides: `when s is
     // ref` proves it; without the `when` Copy is unproven, so the conformance's one record is `UnprovenConstraint_Kd` at the same
     // location (the move opposite to the invariant rows', whose fit now fails first).
@@ -674,7 +674,7 @@ public class ConditionalConformanceBindingTest
     public void ACopyBridgeWhoseFitHoldsIsDecidedByItsCopyProof(string condition, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
             "contract R<G>\n    property item: G has get\n" +
-            "struct H<s/T> {origin a, origin b}\n    s is ref or uniq\n    origin a == b\n" +
+            "struct H<s/T> {origin a, origin b}\n    s is ref or uniq\n    a outlives b\n    b outlives a\n" +
             $"    Self is R<s{{a}}/ref{{a}}/i32>{condition}\n" +
             "    public var item: s{a}/ref{b}/i32\n    var other: ref{b}/i32\n"));
 
@@ -703,7 +703,7 @@ public class ConditionalConformanceBindingTest
             "struct H {origin a, origin b}\n    Self is L<ref{a}/ref{a}/i32, ref{a}/ref{b}/i32>\n" + members +
             "func take<T>(t: ref/T, x: ref/i32, y: ref/i32) -> ()\n    T is L<ref{x}/ref{x}/i32, ref{x}/ref{y}/i32>\n    return ()\n";
         Assert.Equal("clean", DiagnosticCorpus.RecordProfile(source));
-        foreach (var (given, records) in new[] { (string.Empty, "1*UnprovenOriginRelation_Kd"), ("    origin y outlives x\n", "clean") })
+        foreach (var (given, records) in new[] { (string.Empty, "1*UnprovenOriginRelation_Kd"), ("    y outlives x\n", "clean") })
         {
             Assert.Equal(records, DiagnosticCorpus.RecordProfile(
                 source + "func use(h: ref/H{a: x, b: y}, x: ref/i32, y: ref/i32) -> ()\n" + given + "    take(h, x, y)\n"));
@@ -711,15 +711,15 @@ public class ConditionalConformanceBindingTest
     }
 
     // SPEC 6.2.2, 11.9.2, 8.8.2, 15.3.2 (PLAN G801; the Middle's MR7: inh-v, inh-base-i; O-819 (B)): an inherited conformance's bridge is
-    // compared under the derived Type's premises: `origin y outlives x` proves the base's fit through the path, and without it the base's
+    // compared under the derived Type's premises: `y outlives x` proves the base's fit through the path, and without it the base's
     // clause is D's published condition, which D assumes. Either way D records nothing and its use owes the relation once.
     [Theory]
-    [InlineData("    origin y outlives x\n")]
+    [InlineData("    y outlives x\n")]
     [InlineData("")]
     public void AnInheritedConformancesBridgeIsComparedUnderTheDerivedTypesPremises(string premise)
     {
         var source = "contract L<G, P>\n    property item: ref/G\n        get() -> ref/G\n        set(value: P) -> ()\n" +
-            "open struct Base {origin a, origin b}\n    origin b outlives a\n    Self is L<ref{a}/i32, ref{b}/i32>\n" +
+            "open struct Base {origin a, origin b}\n    b outlives a\n    Self is L<ref{a}/i32, ref{b}/i32>\n" +
             "    public var item: ref{a}/i32\n    public var other: ref{b}/i32\n" +
             "struct D {origin x, origin y} : Base{a: x, b: y}\n" + premise;
         Assert.Equal("clean", DiagnosticCorpus.RecordProfile(source));
@@ -1019,7 +1019,7 @@ public class ConditionalConformanceBindingTest
             EvidenceTypes +
             $"contract Sh<t/W>\n    func sh(self: ref/Self, d: ref{{origin q}}/i32, e: ref{{origin x}}/i32) -> Option<Wk<P<t{{q}}/i32>{{x}}>>\n        t is {admitted}\n" +
             $"struct Cx<u/V>\n    u is {admitted}\n    Self is Sh<u/V>\n" +
-            "    public func sh(self: ref/Self, d: ref{origin q}/i32, e: ref{origin x}/i32) -> Option<Wk<P<u{q}/i32>{x}>>\n        origin q outlives x\n        return .None\n"));
+            "    public func sh(self: ref/Self, d: ref{origin q}/i32, e: ref{origin x}/i32) -> Option<Wk<P<u{q}/i32>{x}>>\n        q outlives x\n        return .None\n"));
 
     // SPEC 8.6.1, 15.3.7, 15.6.5 (PLAN G2957, G2242): the comparisons of a conformance assume its own published conditions: the binding of `Item` needs
     // `a outlives z` in `u`'s borrow cases. The comparison numbers the conforming Type's binders as they are numbered where it is declared, then the
@@ -1104,7 +1104,7 @@ public class ConditionalConformanceBindingTest
         Assert.Equal(records, DiagnosticCorpus.RecordProfile(
             CopyTypes + $"struct S<s/T> {{origin a, origin z, origin m}}\n    s is owner or ref or raw\n    public let w: Option<Wc<s{{m}}/Q<P<ref{{a}}/i32>{{z}}>>>\n    public let n: Option<s/T>\n" +
             $"func f<t/W>(y: Option<S<t/W>{{a: q, z: x, m: m}}>, d: ref{{origin q}}/i32, e: ref{{origin x}}/i32, j: ref{{origin m}}/i32) -> ref{{x}}/i32\n    t is {admitted}\n" +
-            "    origin q outlives m\n    origin x outlives m\n    return d\n"));
+            "    q outlives m\n    x outlives m\n    return d\n"));
         Assert.Equal(records, DiagnosticCorpus.RecordProfile(
             CopyTypes + $"struct S<s/T>\n    public let n: Option<s/T>\n    public func mt(self: ref/Self, y: Option<Wc<s{CopyInput}>>, d: ref{{q}}/i32, e: ref{{x}}/i32) -> ref{{x}}/i32\n" +
             $"        s is {admitted}\n        return d\n"));
@@ -1157,7 +1157,7 @@ public class ConditionalConformanceBindingTest
     // which reads the same `x`, repeats nothing, and no result need name it. Labels: their author's.
     [Theory]
     [InlineData("", "UnprovenOriginRelation_Kd 23:19")]
-    [InlineData("    origin q outlives x\n", "")]
+    [InlineData("    q outlives x\n", "")]
     public void AnOwnerCasesCopyThatFailsAtItsArgumentAloneIsRecordedThere(string given, string records)
     {
         const string Inputs = "d: uniq/ref{origin q}/i32, e: uniq/ref{origin x}/i32, j: ref{origin m}/i32";
@@ -1194,7 +1194,7 @@ public class ConditionalConformanceBindingTest
     [InlineData(33, "owner or ref or raw", "raw/i32", "1*UnprovenOriginRelation_Kd")]
     public void ALaterBindersOwnerCaseIsGivenInThatCaseAlone(int last, string stated, string argument, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
-            CopyTypes + $"struct Big<{PairBinders(last - 1)}s/T> {{origin q, origin x, origin m}}\n{PairClauses(last - 1, stated)}    s is {stated}\n    origin q outlives m\n    origin x outlives m\n" +
+            CopyTypes + $"struct Big<{PairBinders(last - 1)}s/T> {{origin q, origin x, origin m}}\n{PairClauses(last - 1, stated)}    s is {stated}\n    q outlives m\n    x outlives m\n" +
             $"    public let y: Option<Wc<s{CopyPart}>>\n    public let n: Option<s/T>\n    public let z: ref{{m}}/i32\n" +
             $"func k(p: ref{{origin q}}/i32, n: ref{{origin x}}/i32, v: Option<Big<{string.Concat(Enumerable.Repeat("i32, ", last - 1))}{argument}>{{q: q, x: x}}>) -> ref{{x}}/i32\n" +
             "    return p\n"));
@@ -1205,14 +1205,14 @@ public class ConditionalConformanceBindingTest
     // every case, and for x's own value, the region is read as ever. What a Type in a nested body only states "is no source" of the region (refused before).
     [Theory]
     [InlineData("owner or ref", "", StatedRow + HandOut, "1*UnprovenOriginRelation_Kd")]
-    [InlineData("owner or ref", "origin q outlives x|", StatedRow + HandOut, "clean")]
+    [InlineData("owner or ref", "q outlives x|", StatedRow + HandOut, "clean")]
     [InlineData("owner or raw", "", StatedRow + HandOut, "1*UnprovenOriginRelation_Kd")]
-    [InlineData("owner or raw", "origin q outlives x|", StatedRow + HandOut, "clean")]
+    [InlineData("owner or raw", "q outlives x|", StatedRow + HandOut, "clean")]
     [InlineData("owner or ref or raw", "", StatedRow + HandOut, "1*UnprovenOriginRelation_Kd")]
     [InlineData("owner or ref", "", StatedRow + "let c1: Option<Wc<t{m}/Q<P<ref{q}/i32>{r}>>> = .None|" + HandOut, "1*UnprovenOriginRelation_Kd")]
-    [InlineData("owner or ref", "origin x outlives m|origin q outlives m|", StatedBelow + "let g = func [r0@move] (u: ref{r}/i32) -> ref{x}/i32 => u|return g(p)", "1*UnprovenOriginRelation_Kd")]
-    [InlineData("owner or raw", "origin x outlives m|origin q outlives m|", StatedBelow + "let g = func [r0@move] (u: ref{r}/i32) -> ref{x}/i32 => u|return g(p)", "1*UnprovenOriginRelation_Kd")]
-    [InlineData("owner or ref", "origin x outlives m|origin q outlives m|origin q outlives x|", StatedBelow + "let e2: Option<ref{x}/ref{r}/i32> = .None|let g = func [r0@move] (u: ref{r}/i32) -> ref{x}/i32 => u|return g(p)", "clean")]
+    [InlineData("owner or ref", "x outlives m|q outlives m|", StatedBelow + "let g = func [r0@move] (u: ref{r}/i32) -> ref{x}/i32 => u|return g(p)", "1*UnprovenOriginRelation_Kd")]
+    [InlineData("owner or raw", "x outlives m|q outlives m|", StatedBelow + "let g = func [r0@move] (u: ref{r}/i32) -> ref{x}/i32 => u|return g(p)", "1*UnprovenOriginRelation_Kd")]
+    [InlineData("owner or ref", "x outlives m|q outlives m|q outlives x|", StatedBelow + "let e2: Option<ref{x}/ref{r}/i32> = .None|let g = func [r0@move] (u: ref{r}/i32) -> ref{x}/i32 => u|return g(p)", "clean")]
     [InlineData("owner or ref", "", StatedRow + "let g = func [r0] (u: ref{r}/i32) -> ref{x}/i32 => u|return g(n)", "clean")]
     [InlineData("owner or raw", "", StatedRow + "let g = func [r0] (u: ref{r}/i32) -> ref{x}/i32 => u|return g(n)", "clean")]
     [InlineData("owner or ref", "", NestedStatedRow + "r0|let f = mk()|let e: Option<S{x}> = f|return n", "clean")]
@@ -1223,7 +1223,7 @@ public class ConditionalConformanceBindingTest
             CopyTypes + "struct S {origin s}\n    Self is Copy\n    public let v: Option<ref{s}/i32>\n    public init(v: Option<ref{s}/i32>) => self.v = v\n" +
             "struct C {origin s}\n    public let call: Option<(ref{s}/i32) -> i32>\n    public init(call: Option<(ref{s}/i32) -> i32>) => self.call = call@move\n" +
             $"func k<s/T, t/U>(p: ref{{origin q}}/i32, n: ref{{origin x}}/i32, o: Option<s/T>, w: Option<t/U>, y: Option<Wc<s{CopyPart}>>, z: Option<Wc<t{CopyPart}>>, j: ref{{origin m}}/i32) -> ref{{x}}/i32\n" +
-            $"    s is {admitted}\n    t is {admitted}\n{clauses.Replace("origin", "    origin").Replace("|", "\n")}    {body.Replace("|", "\n    ")}\n"));
+            $"    s is {admitted}\n    t is {admitted}\n{string.Concat(clauses.Split('|', StringSplitOptions.RemoveEmptyEntries).Select(static x => $"    {x}\n"))}    {body.Replace("|", "\n    ")}\n"));
 
     // SPEC 15.3.6 ("bounds that lead ... to a fixed or finite Origin", in one Semantics case), 15.6.4 step 3: x's one bound is q in the callee's owner case, q's is w0 in its borrow case, so x has a candidate in no
     // case, and a call that states `x outlives b` owes nothing of w0. Where q has a bound in every case, x is that in the owner case, and b's reader at y needs it.
@@ -1235,7 +1235,7 @@ public class ConditionalConformanceBindingTest
     public void APremiseOfOneCaseAndABoundOfAnotherGiveNoCandidate(string inputs, string arguments, string result, string read, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
             CopyTypes + $"func g<s2/U>({inputs}, y: ref{{origin b}}/i32, e: Option<ref{{origin x}}/i32> = .None) -> (ref{{b}}/i32, Option<Wc<s2{{origin m}}/Q<P<ref{{q}}/i32>{{x}}>>>)\n" +
-            "    s2 is owner or ref\n    origin x outlives b\n    return (y, .None)\n" +
+            "    s2 is owner or ref\n    x outlives b\n    return (y, .None)\n" +
             $"func f<s/T>(v: s{{origin w0}}/i32, w: ref{{origin w1}}/i32, y: ref/i32) -> {result}\n    s is owner or ref\n    let t = g<s/i32>({arguments}, y)\n    {read}\n"));
 
     // SPEC 15.3.6 ("Each case keeps its own bounds and the premises of its proofs"), 8.15.2, 15.6.4 step 3: what a case has serves no other, whatever the number of cases.
@@ -1244,16 +1244,16 @@ public class ConditionalConformanceBindingTest
     // p leads by gc's region down to a0 and x0: a and b, each where its own binder is a borrow. Label, blind: .83 (1225ds).
     [InlineData("chain-raw-v", "owner or ref or raw", CallOriginRelationTest.ChainOfCases, "", "")]
     // y outlives a alone: refused at the reading, not at the call. Labels, blind: .87, .87 (1225ds), .92, .89 (1225-m-qj, -qk), .88 (-qn).
-    [InlineData("res-i", "owner or ref", ResOfCases, "    origin y outlives a\n", "UnprovenOriginRelation_Kd: return g@follow(wy)")]
-    [InlineData("res-raw-i", "owner or ref or raw", ResOfCases, "    origin y outlives a\n", "UnprovenOriginRelation_Kd: return g@follow(wy)")]
-    [InlineData("equal-i", "owner or ref", ResultPremiseTest.Convs + "func sink<s2/U>(wz: ref{origin a0}/V, wp: ref{origin p0}/V, wa: s2{a0}/U, wb: Conv{i: origin h, o: a0}, wd: C{origin m}) -> ref{m}/V\n    s2 is owner or ref\n    origin p0 outlives h\n    origin a0 outlives m\n    let g = wb.call@ref\n    return g@follow(wp)\n" + ResultPremiseTest.ConvCaller + "    let gc = idc()\n    return sink(wz, wy, wa@move, gc@move, wd@move)\n", "    origin y outlives a\n", "UnprovenOriginRelation_Kd: return sink(wz, wy, wa@move, gc@move, wd@move)")]
-    [InlineData("copy-i", "owner or ref", ResultPremiseTest.Convs + ResultPremiseTest.CopyRes + "func sink<s2/U>(wz: ref{origin q0}/V, wa: s2{origin a0}/U, wb: Conv{o: a0}, wd: C{origin m}) -> " + ResultPremiseTest.CopySink + "" + ResultPremiseTest.ConvEnds + ResultPremiseTest.ConvResult + ResultPremiseTest.ConvCaller + ResultPremiseTest.ConvCall + ResultPremiseTest.ConvRead, "    origin y outlives a\n", "UnprovenOriginRelation_Kd: return g@follow(wy)")]
+    [InlineData("res-i", "owner or ref", ResOfCases, "    y outlives a\n", "UnprovenOriginRelation_Kd: return g@follow(wy)")]
+    [InlineData("res-raw-i", "owner or ref or raw", ResOfCases, "    y outlives a\n", "UnprovenOriginRelation_Kd: return g@follow(wy)")]
+    [InlineData("equal-i", "owner or ref", ResultPremiseTest.Convs + "func sink<s2/U>(wz: ref{origin a0}/V, wp: ref{origin p0}/V, wa: s2{a0}/U, wb: Conv{i: origin h, o: a0}, wd: C{origin m}) -> ref{m}/V\n    s2 is owner or ref\n    p0 outlives h\n    a0 outlives m\n    let g = wb.call@ref\n    return g@follow(wp)\n" + ResultPremiseTest.ConvCaller + "    let gc = idc()\n    return sink(wz, wy, wa@move, gc@move, wd@move)\n", "    y outlives a\n", "UnprovenOriginRelation_Kd: return sink(wz, wy, wa@move, gc@move, wd@move)")]
+    [InlineData("copy-i", "owner or ref", ResultPremiseTest.Convs + ResultPremiseTest.CopyRes + "func sink<s2/U>(wz: ref{origin q0}/V, wa: s2{origin a0}/U, wb: Conv{o: a0}, wd: C{origin m}) -> " + ResultPremiseTest.CopySink + "" + ResultPremiseTest.ConvEnds + ResultPremiseTest.ConvResult + ResultPremiseTest.ConvCaller + ResultPremiseTest.ConvCall + ResultPremiseTest.ConvRead, "    y outlives a\n", "UnprovenOriginRelation_Kd: return g@follow(wy)")]
     // Both parts of a bound: x is b in every case, by the layer. Labels, blind: .83, .83 / .93 (f-1225dp).
-    [InlineData("both-first-v", "owner or ref", LayerAndCopy, "    origin b outlives z0\n", "")]
-    [InlineData("both-last-v", "owner or ref", CopyTypes + "func g<s2/U>(p1: s2/U, p0: ref{origin q}/i32) -> (Option<ref{origin x}/ref{q}/i32>, Option<Wc<s2/Q<P<ref{q}/i32>{x}>>>)\n    s2 is owner or ref\n    return (.None, .None)\nfunc f<s/T>(v: s/i32, y: ref{origin b}/i32, z: ref{origin z0}/i32) -> i32\n    s is owner or ref\n#    let t = g<s/i32>(v@move, y)\n    let u = t.0\n    let w: Option<ref{z0}/ref{b}/i32> = u\n    return 0\n", "    origin b outlives z0\n", "")]
+    [InlineData("both-first-v", "owner or ref", LayerAndCopy, "    b outlives z0\n", "")]
+    [InlineData("both-last-v", "owner or ref", CopyTypes + "func g<s2/U>(p1: s2/U, p0: ref{origin q}/i32) -> (Option<ref{origin x}/ref{q}/i32>, Option<Wc<s2/Q<P<ref{q}/i32>{x}>>>)\n    s2 is owner or ref\n    return (.None, .None)\nfunc f<s/T>(v: s/i32, y: ref{origin b}/i32, z: ref{origin z0}/i32) -> i32\n    s is owner or ref\n#    let t = g<s/i32>(v@move, y)\n    let u = t.0\n    let w: Option<ref{z0}/ref{b}/i32> = u\n    return 0\n", "    b outlives z0\n", "")]
     [InlineData("both-first-i", "owner or ref", LayerAndCopy, "", "UnprovenOriginRelation_Kd: let w: Option<ref{z0}/ref{b}/i32> = u")]
     // t.b is y in every case, so where s is a borrow m needs `w0 outlives y`. Label, blind: .81 (1225ds).
-    [InlineData("stated-i", "owner or ref", CopyTypes + "struct S5<A> {origin b}\n    public let v: ref{b}/i32\n    public let w: Option<A>\n    public init(v: ref{b}/i32)\n        self.v = v\n        self.w = .None\nfunc g<s2/U>(p0: s2{origin q}/U, y: ref{origin b}/i32, e: Option<ref{origin x}/i32> = .None) -> S5<Wc<s2{origin m}/Q<P<ref{q}/i32>{x}>>>{b}\n    s2 is owner or ref\n    origin x outlives b\n    return S5<Wc<s2{m}/Q<P<ref{q}/i32>{x}>>>.init(y)\nfunc f<s/T>(v: s{origin w0}/i32, v2: s{w0}/i32, y: ref/i32) -> i32\n    s is owner or ref\n    let t = g<s/i32>(v@move, y)\n    let m: s{t.b}/i32 = v2@move\n    return 0\n", "", "UnprovenOriginRelation_Kd: let m: s{t.b}/i32 = v2@move")]
+    [InlineData("stated-i", "owner or ref", CopyTypes + "struct S5<A> {origin b}\n    public let v: ref{b}/i32\n    public let w: Option<A>\n    public init(v: ref{b}/i32)\n        self.v = v\n        self.w = .None\nfunc g<s2/U>(p0: s2{origin q}/U, y: ref{origin b}/i32, e: Option<ref{origin x}/i32> = .None) -> S5<Wc<s2{origin m}/Q<P<ref{q}/i32>{x}>>>{b}\n    s2 is owner or ref\n    x outlives b\n    return S5<Wc<s2{m}/Q<P<ref{q}/i32>{x}>>>.init(y)\nfunc f<s/T>(v: s{origin w0}/i32, v2: s{w0}/i32, y: ref/i32) -> i32\n    s is owner or ref\n    let t = g<s/i32>(v@move, y)\n    let m: s{t.b}/i32 = v2@move\n    return 0\n", "", "UnprovenOriginRelation_Kd: let m: s{t.b}/i32 = v2@move")]
     public void ACallsRegionKeepsEachCasesOwnBounds(string form, string admitted, string program, string given, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program.Replace("#", given, StringComparison.Ordinal).Replace("owner or ref", admitted, StringComparison.Ordinal) + "public func main() => ()\n", records);
 
@@ -1261,7 +1261,7 @@ public class ConditionalConformanceBindingTest
     // caller owes it: one at `i32` or in the owner case of its own binder has to give it, one at a borrow nothing.
     [Theory]
     [InlineData("", "ref{static}/i32", "", "clean")]
-    [InlineData("", "i32", "    origin q outlives x\n", "clean")]
+    [InlineData("", "i32", "    q outlives x\n", "clean")]
     [InlineData("", "i32", "", "2*UnprovenOriginRelation_Kd")]
     [InlineData("<t/W>", "t/W", "    t is owner or ref\n", "2*UnprovenOriginRelation_Kd")]
     public void AResultsOwnerCaseCopyIsOwedByItsCallers(string parameters, string argument, string clause, string records)
@@ -1270,9 +1270,9 @@ public class ConditionalConformanceBindingTest
             CopyTypes + "struct S<u/V> {origin a, origin z, origin h}\n    u is owner or ref\n    public let y: Option<Wc<u{h}/Q<P<ref{a}/i32>{z}>>>\n    public let w: Option<u/V>\n" +
             "    public let ra: ref{a}/i32\n    public let rz: ref{z}/i32\n    public let rh: ref{h}/i32\n" +
             "    public init(ra: ref{a}/i32, rz: ref{z}/i32, rh: ref{h}/i32)\n        self.y = .None\n        self.w = .None\n        self.ra = ra\n        self.rz = rz\n        self.rh = rh\n" +
-            "func f<t/W>(d: ref{origin q}/i32, e: ref{origin x}/i32, s: ref{origin m}/i32) -> S<t/W>{a: q, z: x, h: m}\n    t is owner or ref\n    origin q outlives m\n    origin x outlives m\n" +
+            "func f<t/W>(d: ref{origin q}/i32, e: ref{origin x}/i32, s: ref{origin m}/i32) -> S<t/W>{a: q, z: x, h: m}\n    t is owner or ref\n    q outlives m\n    x outlives m\n" +
             "    return S<t/W>.init(d, e, s)\n" +
-            $"func go{parameters}(d: ref{{origin q}}/i32, e: ref{{origin x}}/i32, s: ref{{origin m}}/i32) -> i32\n{clause}    origin q outlives m\n    origin x outlives m\n" +
+            $"func go{parameters}(d: ref{{origin q}}/i32, e: ref{{origin x}}/i32, s: ref{{origin m}}/i32) -> i32\n{clause}    q outlives m\n    x outlives m\n" +
             $"    let k: S<{argument}>{{a: q, z: x, h: m}} = f<{argument}>(d, e, s)\n    return 1\n"));
     }
 

@@ -8,10 +8,10 @@ namespace XunitTest;
 // signature's result is judged where it is written, never a premise of a body or an obligation of a call.
 public partial class ResultPremiseTest
 {
-    private const string StaticClause = "struct T {origin a}\n    origin a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\n\n";
+    private const string StaticClause = "struct T {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\n\n";
 
     // A clause every Origin satisfies (SPEC 15.2.3: static outlives every Origin).
-    private const string AllClause = "struct Q {origin a}\n    origin static outlives a\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\n\n";
+    private const string AllClause = "struct Q {origin a}\n    static outlives a\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\n\n";
 
     private const string NestedResult = "func k(q: ref/i32, r: ref/i32, f: () -> Option<ref{r}/ref{q}/i32>) -> ";
 
@@ -71,7 +71,7 @@ public partial class ResultPremiseTest
         "    public init() => self.u = .None\n" +
         "contract Vw\n" +
         "    associate V{origin a, origin b}\n" +
-        "        origin a outlives b\n" +
+        "        a outlives b\n" +
         "struct Zv\n" +
         "    Self is Vw\n" +
         "    associate Vw.V{_, _} is i32\n" +
@@ -86,16 +86,16 @@ public partial class ResultPremiseTest
     // call's UnprovenConstraint_Kd restated it (-1, DECISIONS Q13; the argument's fit relates the clause, CallFitRow).
     [Theory]
     [InlineData("t7", StaticClause + ResultCall + "    let o = f()\n    return 0\n", "UnprovenOriginRelation_Kd Option<T{q}>")]
-    [InlineData("t7_c", StaticClause + ResultCall + "    origin q outlives static\n    let o = f()\n    return 0\n", "")]
-    [InlineData("t7n", StaticClause + "func h(x: ref/i32) -> Option<T{x}>\n    origin x outlives static\n    return .None\nfunc k(q: ref/i32) -> i32\n    let o = h(q)\n    return 0\n", "UnprovenOriginRelation_Kd q")]
+    [InlineData("t7_c", StaticClause + ResultCall + "    q outlives static\n    let o = f()\n    return 0\n", "")]
+    [InlineData("t7n", StaticClause + "func h(x: ref/i32) -> Option<T{x}>\n    x outlives static\n    return .None\nfunc k(q: ref/i32) -> i32\n    let o = h(q)\n    return 0\n", "UnprovenOriginRelation_Kd q")]
     [InlineData("t7l", StaticClause + "func k(q: ref/i32) -> i32\n    let o: Option<T{q}> = .None\n    return 0\n", "UnprovenOriginRelation_Kd Option<T{q}>")] // the MIR's record, published directly (R5-M184, H3b T51); `.None` carries the annotated Type, so its restating UnprovenConstraint_Kd goes (G1278-A, Q13; F's G1278-3)
     [InlineData("z1", NestedResult + "ref{r}/i32\n    return q\nfunc bad() -> i32\n    let long = 1\n    let lr = long@ref\n    var keep = lr\n    if true\n        let short = 2\n        let sq = short@ref\n        keep = k(sq, lr, func [] () => Option.None)\n    return keep@follow\n", "UnprovenOriginRelation_Kd q; UnprovenOriginRelation_Kd ref{r}/ref{q}/i32")]
-    [InlineData("z1_c", NestedResult + "ref{r}/i32\n    origin q outlives r\n    return q\nfunc good() -> i32\n    let long = 1\n    let lr = long@ref\n    let short = 2\n    let sr = short@ref\n    let keep = k(lr, sr, func [] () => Option.None)\n    return keep@follow\n", "")]
+    [InlineData("z1_c", NestedResult + "ref{r}/i32\n    q outlives r\n    return q\nfunc good() -> i32\n    let long = 1\n    let lr = long@ref\n    let short = 2\n    let sr = short@ref\n    let keep = k(lr, sr, func [] () => Option.None)\n    return keep@follow\n", "")]
     [InlineData("r3", "func g(q: ref/i32, cb: (ref/i32) -> Option<ref/ref{q}/i32>) -> i32 => 0\n", "UnprovenOriginRelation_Kd ref/ref{q}/i32")]
     [InlineData("r3_call", "func g(q: ref/i32, x: ref/i32, cb: (ref/i32) -> Option<ref/ref{q}/i32>) -> i32\n    let o = cb(x)\n    return 0\n", "UnprovenOriginRelation_Kd ref/ref{q}/i32")]
     [InlineData("v2", NestedResult + "i32 => 0\n", "UnprovenOriginRelation_Kd ref{r}/ref{q}/i32")]
     [InlineData("v3", NestedResult + "i32\n    let o = f()\n    return 0\n", "UnprovenOriginRelation_Kd ref{r}/ref{q}/i32")]
-    [InlineData("v3_c", NestedResult + "i32\n    origin q outlives r\n    let o = f()\n    return 0\n", "")]
+    [InlineData("v3_c", NestedResult + "i32\n    q outlives r\n    let o = f()\n    return 0\n", "")]
     [InlineData("r3loc", "func leak(a: ref/i32) -> i32\n    func k(cb: (ref/i32) -> Option<ref/ref{a}/i32>) -> i32 => 0\n    return 0\n", "UnprovenOriginRelation_Kd ref/ref{a}/i32")]
     [InlineData("encloc", "func leak(a: ref/i32, b: ref/i32) -> i32\n    func k(cb: () -> Option<ref{a}/ref{b}/i32>) -> i32 => 0\n    return 0\n", "UnprovenOriginRelation_Kd ref{a}/ref{b}/i32")]
     // PLAN G962 (the owner's O-397 (A); SPEC 15.3.4, 15.6.1, 15.3.3): an anonymous function's written result is formed where it is
@@ -112,7 +112,7 @@ public partial class ResultPremiseTest
     [InlineData("cl2n", StaticClause + "func k(p: ref/i32) -> i32\n    let c = func [] (x: ref/i32) -> T{x} => $abort(\"no\")\n    return 0\n", "UnprovenOriginRelation_Kd T{x}")]
     [InlineData("cl2o", StaticClause + "func k(p: ref/i32) -> i32\n    let c = func [] (x: ref/i32) -> Option<T{x}> => $abort(\"no\")\n    let t = c(p)\n    return 0\n", "UnprovenOriginRelation_Kd Option<T{x}>")]
     [InlineData("cl2e", StaticClause + "func k(p: ref/i32) -> i32\n    let c = func [] () -> T{p} => $abort(\"no\")\n    let t = c()\n    return 0\n", "UnprovenOriginRelation_Kd T{p}")]
-    [InlineData("cl2e_c", StaticClause + "func k(p: ref/i32) -> i32\n    origin p outlives static\n    let c = func [] () -> T{p} => $abort(\"no\")\n    let t = c()\n    return 0\n", "")]
+    [InlineData("cl2e_c", StaticClause + "func k(p: ref/i32) -> i32\n    p outlives static\n    let c = func [] () -> T{p} => $abort(\"no\")\n    let t = c()\n    return 0\n", "")]
     [InlineData("cl2s", StaticClause + "func k(p: ref/i32) -> i32\n    let c = func [] (x: ref/i32) -> T{static} => $abort(\"no\")\n    let t = c(p)\n    return 0\n", "")]
     [InlineData("cl2q", AllClause + "func k(p: ref/i32) -> i32\n    let c = func [] (x: ref/i32) -> Q{x} => $abort(\"no\")\n    return 0\n", "")]
     [InlineData("cl2y", StaticClause + "func k(p: ref/i32) -> i32\n    let c = func [] (x: ref/i32, y: ref{static}/ref{x}/i32) -> T{x} => $abort(\"no\")\n    return 0\n", "InvalidOriginBinding_Kd x")]
@@ -121,7 +121,7 @@ public partial class ResultPremiseTest
     [InlineData("cl2g", StaticClause + "func mk2<U>(u: ref/U) -> i32\n    let c = func [] (x: ref/U) -> T{x} => $abort(\"no\")\n    return 0\n" + "func k(p: ref/i32) -> i32\n    let a = mk2(p)\n    let bv: bool = true\n    let b = mk2(bv@ref)\n    return 0\n", "UnprovenOriginRelation_Kd T{x}")]
     [InlineData("cl2m", StaticClause + "func k(p: ref/i32) -> i32\n    let g: (ref/i32) -> i32 = func [] (x: ref/i32) -> T{x} => $abort(\"no\")\n    return 0\n", "TypeMismatch_Kd func [] (x: ref/i32) -> T{x} => $abort(\"no\"); UnprovenOriginRelation_Kd T{x}")]
     [InlineData("cl2v", StaticClause + "func k() -> i32\n    let v: i32 = 5\n    let c = func [] (x: ref/i32, y: Option<ref/i32>) -> T{x} => $abort(\"no\")\n    let t = c($abort(\"n\"), .Some(v@ref))\n    return 0\n", "UnprovenOriginRelation_Kd T{x}")]
-    [InlineData("pc1", StaticClause + "func k(p: ref/i32) -> i32\n    origin p outlives static\n    let c = func [] (x: ref/i32) -> T{x} => $abort(\"no\")\n    let t = c(p)\n    return 0\n", "UnprovenOriginRelation_Kd T{x}")]
+    [InlineData("pc1", StaticClause + "func k(p: ref/i32) -> i32\n    p outlives static\n    let c = func [] (x: ref/i32) -> T{x} => $abort(\"no\")\n    let t = c(p)\n    return 0\n", "UnprovenOriginRelation_Kd T{x}")]
     [InlineData("esc1", StaticClause + "func k(p: ref/i32) -> i32\n    let v: i32 = 1\n    let r = v@ref\n    let c = func [] () -> T{r} => $abort(\"no\")\n    return 0\n", "UnsatisfiedOriginRelation_Kd T{r}")]
     [InlineData("r10l", AllClause + "func k(p: ref/i32) -> i32\n    let g: Option<(ref/i32) -> Q> = .None\n    return 0\n", "")]
     // PLAN G962 C1 (SPEC 15.6.1, 15.3.3): a definition assumes its result Type well formed, its Types' own clauses included (each call
@@ -149,7 +149,7 @@ public partial class ResultPremiseTest
     [InlineData("o6r", StaticClause + FunctionBothResult + "    let f = r(s)\n    return 0\n", "")]
     [InlineData("o6i", StaticClause + FunctionResult + "    let f = r(s)\n    return f(.None)\n", "UnprovenOriginRelation_Kd .None")]
     [InlineData("o6ri", StaticClause + FunctionBothResult + "    let f = r(s)\n    let o = f(.None)\n    return 0\n", "UnprovenOriginRelation_Kd .None")]
-    [InlineData("o6s", StaticClause + FunctionResult + "    origin s outlives static\n    let f = r(s)\n    return f(.None)\n", "")]
+    [InlineData("o6s", StaticClause + FunctionResult + "    s outlives static\n    let f = r(s)\n    return f(.None)\n", "")]
     [InlineData("kr1i", StaticClause + "func k(p: ref/i32) -> T{p}\n    let c = func [] () -> T{p} => $abort(\"no\")\n    return $abort(\"no\")\nfunc m(q: ref/i32) -> i32\n    let t = k(q)\n    return 0\n", "UnprovenOriginRelation_Kd q")]
     // PLAN G216 (b), R7-O3 U-O3 (SPEC 15.3.4: a nested signature's result is well formed under the declaration's premises and its own
     // well-formed inputs for every choice of its per-call Origins; a per-call relation must follow from those inputs): a relation with a
@@ -164,8 +164,8 @@ public partial class ResultPremiseTest
     [InlineData("u2_n", "func k(q: ref/i32) -> i32\n    let n = 1\n    var f: (ref/i32) -> Option<ref/ref{q}/i32> = func (p) => Option.None\n    let o = f(n@ref)\n    return 0\n", "UnprovenOriginRelation_Kd ref/ref{q}/i32")]
     [InlineData("u1loc", "func k() -> i32\n    let x = 5\n    let q = x@ref\n    let h = func [q] (p: ref/ref{q}/i32) -> Option<ref/ref{q}/i32> => Option.Some(p)\n    let o = h(q@ref)\n    return 0\n", "")]
     [InlineData("u1loc_n", "func k() -> i32\n    let x = 5\n    let q = x@ref\n    let n = 1\n    let h = func [q] (p: ref/i32) -> Option<ref/ref{q}/i32> => Option.None\n    let o = h(n@ref)\n    return 0\n", "UnprovenOriginRelation_Kd ref/ref{q}/i32")]
-    [InlineData("u4", "func k(q: ref/i32, r: ref/i32) -> i32\n    origin q outlives r\n    let h = func [] (p: ref/ref{r}/i32) -> Option<ref/ref{q}/i32> => Option.None\n    let o = h(r@ref)\n    return 0\n", "")]
-    [InlineData("u4_n", "func k(q: ref/i32, r: ref/i32) -> i32\n    origin r outlives q\n    let h = func [] (p: ref/ref{r}/i32) -> Option<ref/ref{q}/i32> => Option.None\n    let o = h(r@ref)\n    return 0\n", "UnprovenOriginRelation_Kd ref/ref{q}/i32")]
+    [InlineData("u4", "func k(q: ref/i32, r: ref/i32) -> i32\n    q outlives r\n    let h = func [] (p: ref/ref{r}/i32) -> Option<ref/ref{q}/i32> => Option.None\n    let o = h(r@ref)\n    return 0\n", "")]
+    [InlineData("u4_n", "func k(q: ref/i32, r: ref/i32) -> i32\n    r outlives q\n    let h = func [] (p: ref/ref{r}/i32) -> Option<ref/ref{q}/i32> => Option.None\n    let o = h(r@ref)\n    return 0\n", "UnprovenOriginRelation_Kd ref/ref{q}/i32")]
     [InlineData("umeet", "func k(q: ref/i32) -> i32\n    let h = func [] (p: ref/ref{q}/i32, s: ref/ref{q}/i32) -> Option<ref/ref{q}/i32> => Option.None\n    return 0\n", "")]
     [InlineData("umeet_n", "func k(q: ref/i32) -> i32\n    let h = func [] (p: ref/i32, s: ref/i32) -> Option<ref/ref{q}/i32> => Option.None\n    return 0\n", "UnprovenOriginRelation_Kd ref/ref{q}/i32")]
     [InlineData("usl_n", "func k() -> i32\n    let x = 5\n    let q = x@ref\n    let h = func [] (p: ref/i32) -> Option<ref{q}/ref{p}/i32> => Option.None\n    return 0\n", "UnprovenOriginRelation_Kd ref{q}/ref{p}/i32")]
@@ -251,7 +251,7 @@ public partial class ResultPremiseTest
     // cl1 was A5's located Unsupported_Kd at the target's written relation (F-a, H5's (e) list) until R7-O3's U-O3 moved the Language
     // record back to Binding at the same site.
     [Theory]
-    [InlineData("cl1", "func pin1(q: ref/i32) -> Option<ref{static}/ref{q}/i32>\n    origin q outlives static\n    return .None\nfunc mk() -> i32\n    let g: (ref/i32) -> Option<ref{static}/(ref/i32)> = pin1\n    return 0\n", "UnprovenOriginRelation_Kd ref{static}/(ref/i32)")]
+    [InlineData("cl1", "func pin1(q: ref/i32) -> Option<ref{static}/ref{q}/i32>\n    q outlives static\n    return .None\nfunc mk() -> i32\n    let g: (ref/i32) -> Option<ref{static}/(ref/i32)> = pin1\n    return 0\n", "UnprovenOriginRelation_Kd ref{static}/(ref/i32)")]
     [InlineData("rk4", "func leak(p: ref/i32, q: ref/i32) -> (Option<ref{p}/ref{q}/i32>, ref{p}/i32)\n    return (.None, q)\nfunc use(x: ref/i32) -> i32\n    let local: i32 = 5\n    let g: (ref/i32, ref/i32) -> (Option<ref/(ref/i32)>, ref/i32) = leak\n    return g(x, local@ref).1@follow\n", "")]
     public void AnItemsClauseHoldsByItsTargetClausesTheTargetGives(string form, string body, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, body, records, null);

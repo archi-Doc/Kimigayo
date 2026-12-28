@@ -205,7 +205,7 @@ internal static partial class FrameP
             "group=clause slots",
             Declarations: """
                 struct Dc {origin a, origin z}
-                    origin a outlives z
+                    a outlives z
                     public let x: ref{a}/i32
                     public let y: ref{z}/i32
                 """,
@@ -216,7 +216,7 @@ internal static partial class FrameP
             "group=clause slots",
             Declarations: """
                 struct Dn {origin a, origin z}
-                    origin a outlives z
+                    a outlives z
                     public struct In
                         public let x: ref{a}/i32
                         public let y: ref{z}/i32

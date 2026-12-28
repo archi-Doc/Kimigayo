@@ -10,7 +10,7 @@ namespace XunitTest;
 public partial class OriginRelationDiagnosticTest
 {
     private const string RawHead = "func f(x: ref/i32, t: ref/i32, p: raw/i32) -> ref{t}/i32\n";
-    private const string RawMeetHead = "func f(x: ref/i32, a: ref/i32, t: ref/i32, p: raw/i32) -> ref{t}/i32\n    origin a outlives t\n";
+    private const string RawMeetHead = "func f(x: ref/i32, a: ref/i32, t: ref/i32, p: raw/i32) -> ref{t}/i32\n    a outlives t\n";
     private const string RawHeld = "    unsafe\n        let u = (*p)@ref\n        let m: ref{u}/i32 = x\n";
     private const string RawMeet = "    unsafe\n        let u = (*p)@ref\n        let m: ref{u and a}/i32 = x\n";
     private const string RawPair = "    unsafe\n        let a1 = (*p)@ref\n        let a2 = (*p)@ref\n        var r1: ref{a1}/i32 = a1@follow@ref\n        var r2: ref{a2}/i32 = a2@follow@ref\n";
@@ -73,7 +73,7 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("cinfm", RawHead + "    let g = func [x, t, p] ()\n        unsafe\n            let u = (*p)@ref\n            let m: ref{u and t}/i32 = x\n            return m\n    return g()\n", "x outlives t", "UnprovenOriginRelation@5:39 UnprovenOriginRelation@6:20")]
     [InlineData("cinfmr", "func f(x: ref/i32, t: ref/i32, p: raw/i32) -> i32\n    let g = func [x, t, p] ()\n        unsafe\n            let u = (*p)@ref\n            let m: ref{u and t}/i32 = x\n            return m\n    let r = g()\n    return r@follow\n", "x outlives t", "UnprovenOriginRelation@5:39 UnprovenOriginRelation@6:20")]
     [InlineData("cinfopt2", RawHead + "    let g = func [x, p] ()\n        unsafe\n            let u = (*p)@ref\n            let m: ref{u}/i32 = x\n            return Option.Some(m)\n    match g()\n        .Some(let v) => return v\n        .None => return t\n", "x outlives t", "UnprovenOriginRelation@8:32")]
-    [InlineData("cpub", "func f(x: ref/i32, z: ref/i32, t: ref/i32, p: raw/i32, k: bool) -> ref{t}/i32\n    origin x outlives t\n    let g = func [x, z, p, k] ()\n        unsafe\n            let u = (*p)@ref\n            var m: ref{u}/i32 = x\n            if k => m = z\n            return m\n    return g()\n", "z outlives t", "UnprovenOriginRelation@9:12")]
+    [InlineData("cpub", "func f(x: ref/i32, z: ref/i32, t: ref/i32, p: raw/i32, k: bool) -> ref{t}/i32\n    x outlives t\n    let g = func [x, z, p, k] ()\n        unsafe\n            let u = (*p)@ref\n            var m: ref{u}/i32 = x\n            if k => m = z\n            return m\n    return g()\n", "z outlives t", "UnprovenOriginRelation@9:12")]
     [InlineData("cc2", RawHead + "    let g = func [x, p] ()\n        let h = func [x, p] ()\n            unsafe\n                let u = (*p)@ref\n                let m: ref{u}/i32 = x\n                return m\n        return h()\n    return g()\n", "x outlives t", "UnprovenOriginRelation@9:12")]
     [InlineData("cc3", RawHead + "    let g = func [x, p] ()\n        unsafe\n            let u = (*p)@ref\n            let m: ref{u}/i32 = x\n            let h = func [m] () => m\n            return h()\n    return g()\n", "x outlives t", "UnprovenOriginRelation@8:12")]
     [InlineData("cc4", RawHead + "    unsafe\n        let u = (*p)@ref\n        let m: ref{u}/i32 = x\n        let g = func [m] () => m\n        let h = func [g@move] () => g()\n        return h()\n", "x outlives t", "UnprovenOriginRelation@7:16")]
@@ -89,7 +89,7 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("return", "func f(x: ref/i32, p: raw/i32) -> () -> i32\n" + RawHeld + "        return func [m] () => m@follow\n", "UnprovenConstraint@5:16")]
     [InlineData("argument", "func take<T>(t: T, g: (T) -> i32) -> i32 => 0\nfunc f(x: ref/i32, p: raw/i32) -> i32\n" + RawHeld + "        return take(1, func [m] (n) => m@follow)\n", "UnprovenConstraint@6:24")]
     [InlineData("later", "func f(x: ref/i32, p: raw/i32) -> () -> i32\n    unsafe\n        let u = (*p)@ref\n        var m: ref{u}/i32 = u@follow@ref\n        let h: () -> i32 = func [m] () => m@follow\n        m = x\n        return h@move\n", "UnprovenConstraint@5:28")]
-    [InlineData("static", "func f(x: ref/i32, p: raw/i32) -> () -> i32\n    origin x outlives static\n" + RawHeld + "        let h: () -> i32 = func [m] () => m@follow\n        return h@move\n", "UnprovenConstraint@6:28")]
+    [InlineData("static", "func f(x: ref/i32, p: raw/i32) -> () -> i32\n    x outlives static\n" + RawHeld + "        let h: () -> i32 = func [m] () => m@follow\n        return h@move\n", "UnprovenConstraint@6:28")]
     [InlineData("borrow", "func f(x: ref/i32, p: raw/i32) -> () -> i32\n" + RawHeld + "        let h: () -> i32 = func [u] () => u@follow\n        return h@move\n", "UnprovenConstraint@5:28")]
     [InlineData("borrow and value", "func f(x: ref/i32, p: raw/i32) -> () -> i32\n" + RawHeld + "        let h: () -> i32 = func [u, m] () => u@follow + m@follow\n        return h@move\n", "UnprovenConstraint@5:28")]
     [InlineData("no source", "func f(p: raw/i32) -> () -> i32\n    unsafe\n        let u = (*p)@ref\n        let h: () -> i32 = func [u] () => u@follow\n        return h@move\n", "UnprovenConstraint@4:28")]
@@ -107,7 +107,7 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("locn", RawMeetHead + "    unsafe\n        let u = (*p)@ref\n        let own: i32 = 7\n        let m: ref{u and a}/i32 = own@ref\n        return t\n", "")]
     [InlineData("loc", RawMeetHead + "    unsafe\n        let u = (*p)@ref\n        let own: i32 = 7\n        let m: ref{u and a}/i32 = own@ref\n        return m\n", "UnsatisfiedOriginRelation@6:35 UnsatisfiedOriginRelation@7:16")]
     [InlineData("st1-i", "func f(x: ref/i32, p: raw/i32) -> ref{static}/i32\n    unsafe\n        let u = (*p)@uniq\n        let m: ref{u}/i32 = x\n        return m\n", "UnprovenOriginRelation@5:16 UnsatisfiedOriginRelation@5:16")]
-    [InlineData("st1-v", "func f(x: ref/i32, p: raw/i32) -> ref{static}/i32\n    origin x outlives static\n    unsafe\n        let u = (*p)@uniq\n        let m: ref{u}/i32 = x\n        return m\n", "UnsatisfiedOriginRelation@6:16")]
+    [InlineData("st1-v", "func f(x: ref/i32, p: raw/i32) -> ref{static}/i32\n    x outlives static\n    unsafe\n        let u = (*p)@uniq\n        let m: ref{u}/i32 = x\n        return m\n", "UnsatisfiedOriginRelation@6:16")]
     [InlineData("jloc", "func f(t: ref/i32) -> ref{t}/i32\n    var a: i32 = 1\n    var b: i32 = 2\n    var r1 = a@ref\n    var r2 = b@ref\n    let j = if t@follow > 0 => r1@uniq else => r2@uniq\n    j@follow = t\n    return r2\n", "UnsatisfiedOriginRelation@8:12 UnsatisfiedOriginRelation@8:12")]
     [InlineData("cown", "func f(t: ref/i32, p: raw/i32) -> ref{t}/i32\n    let g = func [p] ()\n        let own: i32 = 7\n        unsafe\n            let u = (*p)@ref\n            let m: ref{u}/i32 = own@ref\n            return m\n    return g()\n", "UnsatisfiedOriginRelation@7:20")]
     public void ARawBorrowsChainEndsOnlyWhereItLeads(string form, string program, string records)
@@ -119,6 +119,6 @@ public partial class OriginRelationDiagnosticTest
     {
         AssertPositions(form, program, records);
         var body = program.IndexOf('\n', program.IndexOf("func f", StringComparison.Ordinal)) + 1;
-        AssertPositions($"{form} with {premise}", program.Insert(body, $"    origin {premise}\n"), twinRecords);
+        AssertPositions($"{form} with {premise}", program.Insert(body, $"    {premise}\n"), twinRecords);
     }
 }

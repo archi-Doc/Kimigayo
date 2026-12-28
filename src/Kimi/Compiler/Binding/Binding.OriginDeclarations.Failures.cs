@@ -7,7 +7,7 @@ namespace Kimi.Compiler;
 
 // The failure scope of an Origin declaration (SPEC 15.3.3, 23.1.2; DECISIONS BU-62, BU-68, R4-M118; H11b-0 B1): a failed clause fails
 // itself, not its owner, and the part each dependent rests on.
-// - Responsibility: a clause that does not bind (FailOriginClause: a guessed operator or an unavailable operand) and each one's bound
+// - Responsibility: a clause that does not bind (FailOriginClause: an unavailable operand) and each one's bound
 //   Origins (FailedClauses); the slots its bound Origins name (RestsOnFailedClause); `PendingFailure`'s one writer (RestPendingOn:
 //   path a here, path c at the Type and alias target sites and a local's initializer) and its reader (UnboundCause); the
 //   part an end rests on (RestingPart, and Rests: whether there is one; a `let` region through its published value) and rule W's one
@@ -15,7 +15,7 @@ namespace Kimi.Compiler;
 //   body row A5 judges (R7-O1 H; BU-159's counted dependent until H11b-0 U3).
 // - Inputs: the declaration CompleteOriginDeclaration completes and its clauses' bound operands; the part that failed before completion
 //   (path c); a pending slot's atom; an Unbound atom.
-// - Outputs: the clause's InvalidOrigin failure or its dependence on the unavailable operand; the named slots left Unbound; the part an
+// - Outputs: the clause's dependence on the unavailable operand; the named slots left Unbound; the part an
 //   Unbound atom or an end rests on, or none; whether a conjunct holds by a resting end. Its owner's state, slot and other clauses are
 //   untouched: the declaration completes as one without the failed clause.
 // - Invariants: `PendingFailure` holds the first failed clause or part, and it and `FailedClauses` are reset each pass;
@@ -146,21 +146,13 @@ public sealed partial class Binding
         return true;
     }
 
-    // A clause with a guessed operator or an unavailable operand (`left`, `right`: its operands' Origins, null when unavailable) fails
+    // A clause with an unavailable operand (`left`, `right`: its operands' Origins, null when unavailable) fails
     // itself, not its owner (SPEC 15.3.3, 23.1.2): it supplies no equality, outlives edge, elision evidence or obligation, the Origins it
     // does name are kept (FailedClauses), and the pending slots they name rest on it (RestPendingOn, RestsOnFailedClause).
     private void FailOriginClause(OriginDeclaration declaration, OriginRelationKoto clause, BoundOrigin? left, BoundOrigin? right)
     {
         (declaration.Forming.FailedClauses ??= new(1)).Add((left, right));
-        if (IsRecovery(clause, out _))
-        {
-            this.Record(clause, BindingRequirement.InvalidOrigin, []);
-        }
-        else
-        {
-            this.CompleteDependent(clause, left is null ? clause.Left : clause.Right);
-        }
-
+        this.CompleteDependent(clause, left is null ? clause.Left : clause.Right);
         RestPendingOn(declaration, clause);
     }
 
@@ -178,7 +170,7 @@ public sealed partial class Binding
 
         foreach (var relation in rests ? declaration.Relations : default)
         {
-            rests = rests && !(relation.Equality && (Fixes(relation.Longer) || Fixes(relation.Shorter)));
+            rests = rests && !(Fixes(relation.Longer) || Fixes(relation.Shorter));
         }
 
         return rests;

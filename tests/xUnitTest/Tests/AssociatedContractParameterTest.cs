@@ -29,9 +29,9 @@ public class AssociatedContractParameterTest
     }
 
     [Theory]
-    [InlineData("origin b outlives a", true)]
+    [InlineData("b outlives a", true)]
     [InlineData("", false)]
-    [InlineData("origin a outlives b", false)]
+    [InlineData("a outlives b", false)]
     public void BorrowedTypeArgumentKeepsItsFormationConditions(string relation, bool valid)
     {
         var c = MinimalEmissionTest.Analyze("contract C<E>\n    associate Item{origin step} for ref{step}/E\nfunc f<U>(x: ref{origin a}/i32, y: ref{origin b}/i32) -> U.(C<ref{b}/i32>).Item{a}\n    U is C<ref{b}/i32>\n    " + relation + "\n    $abort(\"unused\")");

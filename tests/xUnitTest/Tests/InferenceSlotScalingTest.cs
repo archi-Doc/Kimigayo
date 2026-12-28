@@ -417,7 +417,7 @@ public class InferenceSlotScalingTest
         {
             string Doubled(string leaf) => string.Concat(Enumerable.Repeat("dup(", depth)) + leaf + "@move" + new string(')', depth);
             var c = CompilationTestHelper.BindSuccess($"struct E {{origin s}}\n{members}func dup<T>(x: T) -> (T, T) => $abort(\"no\")\nfunc whole<T>(t: T) -> T => t@move\n" +
-                "func f(a: E{origin p}, b: E{p}, x: ref/i32) -> i32\n    origin x outlives p\n    origin x outlives p\n" +
+                "func f(a: E{origin p}, b: E{p}, x: ref/i32) -> i32\n    x outlives p\n    x outlives p\n" +
                 $"    let t = {Doubled("a")}\n    let u = {Doubled("b")}\n    let r = whole([t@move, u@move])\n    return 0\n");
             return (c.Binding.SlotWalkWork, c.Binding.SlotVariableWork);
         }
@@ -468,7 +468,7 @@ public class InferenceSlotScalingTest
             var parts = List(static i => $"a{i}@move");
             var c = CompilationTestHelper.BindSuccess("struct E {origin s}\n    public let call: Option<(ref{s}/i32) -> i32>\n    public init(call: Option<(ref{s}/i32) -> i32>) => self.call = call@move\n" +
                 $"func whole<T>(t: T) -> T => t@move\nfunc many<T>({List(static i => $"t{i}: T")}) -> T => t0@move\n" +
-                $"func f({List(static i => $"a{i}: E{{origin p{i}}}")}, x: ref/i32) -> i32\n{List(static i => $"    origin x outlives p{i}\n", string.Empty)}" +
+                $"func f({List(static i => $"a{i}: E{{origin p{i}}}")}, x: ref/i32) -> i32\n{List(static i => $"    x outlives p{i}\n", string.Empty)}" +
                 $"    let r = {(form == "place" ? $"whole([{parts}])" : $"many({parts})")}\n    return 0\n");
             return (c.Binding.SlotWalkWork, c.Binding.SlotVariableWork, c.Binding.RelationVisitWork);
         }

@@ -31,11 +31,11 @@ public sealed partial class MirBorrowsTest
                 self.y = y
                 self.r = x
         struct Link {origin s, origin c}
-            origin c outlives s
+            c outlives s
             public var p: uniq{s}/ref{c}/i32
             public init(p: uniq{s}/ref{c}/i32) => self.p = p
         struct Fin {origin e, origin g}
-            origin g outlives e
+            g outlives e
             public var p: uniq{e}/ref{e}/i32
             public var q: ref{g}/i32
             public init(p: uniq{e}/ref{e}/i32, q: ref{g}/i32)
@@ -43,7 +43,7 @@ public sealed partial class MirBorrowsTest
                 self.q = q
             drop => self.p@follow = self.q
         struct Late {origin x, origin y, origin l}
-            origin y outlives x
+            y outlives x
             public var p: uniq{l}/ref{x}/i32
             public var r: ref{y}/i32
             public init(p: uniq{l}/ref{x}/i32, r: ref{y}/i32)
@@ -51,8 +51,8 @@ public sealed partial class MirBorrowsTest
                 self.r = r
             drop => self.p@follow = self.r
         open struct Both {origin e, origin f}
-            origin e outlives f
-            origin f outlives e
+            e outlives f
+            f outlives e
             public var p: uniq{e}/ref{e}/i32
             public var q: uniq{f}/ref{f}/i32
             public init(p: uniq{e}/ref{e}/i32, q: uniq{f}/ref{f}/i32)
@@ -60,8 +60,8 @@ public sealed partial class MirBorrowsTest
                 self.q = q
             drop => Kimi.Intrinsics.swap(self.p@follow@uniq, self.q@follow@uniq)
         struct Over {origin e, origin f}: Both{e: e, f: f}
-            origin e outlives f
-            origin f outlives e
+            e outlives f
+            f outlives e
             public init(p: uniq{e}/ref{e}/i32, q: uniq{f}/ref{f}/i32): base(p, q) => ()
         struct Deep {origin x, origin m, origin l}
             public var a: uniq{l}/uniq{m}/ref{x}/i32
@@ -93,7 +93,7 @@ public sealed partial class MirBorrowsTest
         => Assert.Equal(
             expected,
             Records(
-                "struct Row {origin w, origin v}\n    origin w outlives v\n    public var s: ref{w}/i32\n    public var n: Option<uniq{v}/ref{w}/i32>\n" +
+                "struct Row {origin w, origin v}\n    w outlives v\n    public var s: ref{w}/i32\n    public var n: Option<uniq{v}/ref{w}/i32>\n" +
                 "    public init(s: ref{w}/i32)\n        self.s = s\n        self.n = .None\n" +
                 "func knot(r: uniq{origin w}/ref{w}/i32, t: ref{w}/i32) => r@follow = t\nfunc see<T>(t: ref/T) -> i32 => 1\n" +
                 "public func main()\n    let one: i32 = 1\n    let two: i32 = 2\n    var x = Row.init(one@ref)\n    knot(x.s@uniq, two@ref)\n" + uses));
@@ -261,9 +261,9 @@ public sealed partial class MirBorrowsTest
                 "    public init(p: ref{a}/i32, q: ref{b}/i32)\n        self.p = p\n        self.q = q\n" +
                 "struct Guard {origin s}\n    let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\n    drop\n        Console.writeLine(\"\\(self.r@follow)\")\n" +
                 "func put(h: uniq/ref{origin b}/i32, x: (ref{origin a}/i32, ref{b}/i32), z: ref{b}/i32) => h@follow = z\n" +
-                "func tie(h: uniq/ref{origin b}/i32, x: (ref{origin a}/i32, ref{b}/i32), z: ref{b}/i32)\n    origin a outlives b\n    h@follow = z\n" +
+                "func tie(h: uniq/ref{origin b}/i32, x: (ref{origin a}/i32, ref{b}/i32), z: ref{b}/i32)\n    a outlives b\n    h@follow = z\n" +
                 "func pick(x: ref{origin s}/i32, y: ref{origin t}/i32) -> Result<ref{s}/i32, ref{t}/i32> => .Err(y)\nfunc same<T>(x: T) -> T => x@move\n" +
-                "func both(x: ref{origin a}/i32, y: ref{origin b}/i32) -> (ref{a}/i32, ref{b}/i32)\n    origin a outlives b\n    return (x, x)\n" +
+                "func both(x: ref{origin a}/i32, y: ref{origin b}/i32) -> (ref{a}/i32, ref{b}/i32)\n    a outlives b\n    return (x, x)\n" +
                 "func f(flag: bool) -> i32\n    let q: i32 = 3\n    var y: i32 = 7\n    " + body + "\n    y = 5\n    return " + read + "\npublic func main() => ()\n"));
 
     // The storage behind a call's result ends with the last holder that leads to it, not with the temporary of a later call: k's Loan is in it while

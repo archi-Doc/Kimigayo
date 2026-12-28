@@ -19,25 +19,25 @@ public partial class ResultPremiseTest
     private const string Holder = "struct Holder {origin a}\n    public let item: ref{a}/i32\n\n    public init(item: ref{a}/i32) => self.item = item\n\n";
 
     // The SPEC 15.6.5 example: q outlives p is the result's well-formedness, so only the clause for the returned value is written.
-    private const string PickRelated = "func pickRelated(p: ref/Holder, q: ref/i32) -> ref{p}/ref{q}/i32\n    origin p.a outlives q\n    return p.item@ref\n\n";
+    private const string PickRelated = "func pickRelated(p: ref/Holder, q: ref/i32) -> ref{p}/ref{q}/i32\n    p.a outlives q\n    return p.item@ref\n\n";
 
-    private const string Leak = "func leak(p: ref/Holder, q: ref/i32) -> (ref{p}/ref{q}/i32, ref{p}/i32)\n    origin p.a outlives q\n    return (p.item@ref, q)\n\n";
+    private const string Leak = "func leak(p: ref/Holder, q: ref/i32) -> (ref{p}/ref{q}/i32, ref{p}/i32)\n    p.a outlives q\n    return (p.item@ref, q)\n\n";
 
-    private const string PickInto = "func pickInto(p: ref/Holder, q: ref/i32, keep: uniq/ref{p}/i32) -> ref{p}/ref{q}/i32\n    origin p.a outlives q\n    return p.item@ref\n\n";
+    private const string PickInto = "func pickInto(p: ref/Holder, q: ref/i32, keep: uniq/ref{p}/i32) -> ref{p}/ref{q}/i32\n    p.a outlives q\n    return p.item@ref\n\n";
 
-    private const string Pinned = "func caller(h: ref{origin s}/Holder, x: ref/i32, keep: uniq/ref{s}/i32) -> i32\n    origin h.a outlives x\n    let r = pickInto(p: h, q: x, keep: keep)\n    return r@follow@follow\n";
+    private const string Pinned = "func caller(h: ref{origin s}/Holder, x: ref/i32, keep: uniq/ref{s}/i32) -> i32\n    h.a outlives x\n    let r = pickInto(p: h, q: x, keep: keep)\n    return r@follow@follow\n";
 
     // The body returns q at `{p}` under the premise q outlives p; every use of the Function Item must prove it.
     private const string LeakItem = "func leak(p: ref/i32, q: ref/i32) -> (Option<ref{p}/ref{q}/i32>, ref{p}/i32)\n    return (.None, q)\n\n";
 
     private const string LeakEscape = "func escape(x: ref/i32) -> ref{x}/i32\n    let local: i32 = 99\n    let fr = leak\n    let pair = fr(x, local@ref)\n    return pair.1\n";
 
-    private const string Pin = "func pin(p: ref/i32) -> ref{static}/i32\n    origin p outlives static\n    return p\n\n";
+    private const string Pin = "func pin(p: ref/i32) -> ref{static}/i32\n    p outlives static\n    return p\n\n";
 
     // Every Item use path that is valid under the premise or the clause: value calls through the Item and a reference to it, both
     // conversions to a common Function Type, and a Callable argument. The top-level result part keeps the Loan on `other`.
     private const string ItemUses = LeakItem +
-        "func leakWritten(p: ref/i32, q: ref/i32) -> (Option<ref{p}/ref{q}/i32>, ref{p}/i32)\n    origin q outlives p\n    return (.None, q)\n\n" +
+        "func leakWritten(p: ref/i32, q: ref/i32) -> (Option<ref{p}/ref{q}/i32>, ref{p}/i32)\n    q outlives p\n    return (.None, q)\n\n" +
         "func apply<F>(f: ref/F, x: ref/i32, y: ref/i32) -> i32\n    F is Callable<(ref/i32, ref/i32) -> (Option<ref/(ref/i32)>, ref/i32)>\n    return f(x, y).1@follow\n\n" +
         "func run(x: ref/i32) -> i32\n    let local: i32 = 5\n    let fr = leak\n    let g = fr@ref\n    let written = leakWritten\n" +
         "    let erased: (ref/i32, ref/i32) -> (Option<ref/(ref/i32)>, ref/i32) = fr\n    let referenced: (ref/i32, ref/i32) -> (Option<ref/(ref/i32)>, ref/i32) = leak\n" +
@@ -56,7 +56,7 @@ public partial class ResultPremiseTest
         "func pairOf<T>(p: ref/T, q: ref/T) -> Pair<ref{p}/T>\n    return Pair<ref{p}/T>.init(first: p, second: .Some(p))\n\n" +
         "func idg<T>(p: ref/T, q: ref/T) -> (Option<ref{p}/T>, ref{p}/T)\n    return (.None, p)\n\n" +
         "func leakg<T>(p: ref/T, q: ref/T) -> (Option<ref{p}/ref{q}/T>, ref{p}/T)\n    return (.None, q)\n\n" +
-        "func leakw<T>(p: ref/T, q: ref/T) -> (Option<ref{p}/ref{q}/T>, ref{p}/T)\n    origin q outlives p\n    return (.None, q)\n\n" +
+        "func leakw<T>(p: ref/T, q: ref/T) -> (Option<ref{p}/ref{q}/T>, ref{p}/T)\n    q outlives p\n    return (.None, q)\n\n" +
         "func run(x: ref/i32) -> i32\n    let local: i32 = 5\n    let plain = idg<i32>\n    let premise = leakg<i32>\n    let written = leakw<i32>\n" +
         "    let erased: (ref/i32, ref/i32) -> (Option<ref/(ref/i32)>, ref/i32) = premise\n    let make = pairOf<i32>\n    let made = make(x, local@ref)\n" +
         "    let extra = match made.second\n        .Some(let r) => r@follow\n        .None => 0\n" +
@@ -82,7 +82,7 @@ public partial class ResultPremiseTest
 
     private const string TypeMeet = "func g(a: ref/i32, b: ref/i32, x: ref/i32) -> i32\n    let k: Option<ref{x}/ref{a and b}/i32> = .None\n    return 0\n";
 
-    private const string ClauseCallee = "func f(p: ref/i32, q: ref/i32, r: ref/i32) -> (ref{q}/i32, i32)\n    origin p outlives q\n    origin r outlives q\n    return (q, 0)\n\n";
+    private const string ClauseCallee = "func f(p: ref/i32, q: ref/i32, r: ref/i32) -> (ref{q}/i32, i32)\n    p outlives q\n    r outlives q\n    return (q, 0)\n\n";
 
     private const string ClauseMeet = ClauseCallee + "func g(a: ref/i32, x: ref/i32, b: ref/i32) -> i32\n    let t = f(a, x, b)\n    let k: ref{x}/i32 = t.0\n    return k@follow\n";
 
@@ -107,11 +107,11 @@ public partial class ResultPremiseTest
     private const string NestedLong = "func caller() -> i32\n    let long = 1\n    let lq = long@ref\n    if true\n        let short = 2\n        let sr = short@ref\n" +
         "        let got = k(lq, sr, func [] () => Option.None)\n        let v = got@follow\n    return lq@follow\n\n";
 
-    private const string Clause = "    origin q outlives r\n";
+    private const string Clause = "    q outlives r\n";
 
-    private const string PairClause = "struct D {origin a, origin b}\n    origin a outlives b\n    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n";
+    private const string PairClause = "struct D {origin a, origin b}\n    a outlives b\n    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n";
 
-    private const string EqualClause = "struct D {origin a, origin b}\n    origin a == b\n    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n";
+    private const string EqualClause = "struct D {origin a, origin b}\n    a outlives b\n    b outlives a\n    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n";
 
     private const string Stores = "func mk(p: ref/i32, q: ref/i32, slot: uniq/ref{q}/i32) -> Option<D{a: p, b: q}>\n    slot@follow = p\n    return .None\n";
 
@@ -124,7 +124,7 @@ public partial class ResultPremiseTest
 
     private const string Give = "contract K\n    associate Item\n    func give(self: ref/Self) -> Self.Item\n";
 
-    private const string Slots = "struct S {origin a, origin b, origin d}\n    origin a outlives d\n    origin b outlives d\n";
+    private const string Slots = "struct S {origin a, origin b, origin d}\n    a outlives d\n    b outlives d\n";
 
     private const string SlotFields = "    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n    public let z: ref{d}/i32\n";
 
@@ -136,14 +136,14 @@ public partial class ResultPremiseTest
 
     private const string PairFields = "    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n";
 
-    private const string ClauseType = "struct T {origin a}\n    origin a outlives static\n    public let x: ref{a}/i32\n\n    public init(x: ref{a}/i32) => self.x = x\n\n";
+    private const string ClauseType = "struct T {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n\n    public init(x: ref{a}/i32) => self.x = x\n\n";
 
     // A Type whose argument must be Copy: `Box<Array<i32>>` fails a closed clause wherever it is written.
     private const string BoxType = "struct Box<T>\n    T is Copy\n    public let x: T\n\n    public init(x: T) => self.x = x\n\n";
 
     private const string ClauseResult = "func k(q: ref/i32, f: () -> Option<T{q}>) -> i32\n    return 0\n\n";
 
-    private const string SelfReturning = ClauseType + "struct R {origin a}\n    origin a outlives static\n    public let next: () -> Option<R{a}>\n\n" +
+    private const string SelfReturning = ClauseType + "struct R {origin a}\n    a outlives static\n    public let next: () -> Option<R{a}>\n\n" +
         "    public init(next: () -> Option<R{a}>) => self.next = next@move\n\nfunc walk(q: ref/i32, r: () -> Option<R{q}>) -> i32\n    return 0\n\n";
 
     // lpfix: the per-call input fixed at `static`, which the outlives-outer direction needs; the named `mk` still converts.
@@ -192,7 +192,7 @@ public partial class ResultPremiseTest
 
     private const string NeedsSlot = "struct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc need<T>(t: T) -> ()\n    T is Owned\n";
 
-    private const string SlotBounds = "    s is owner or ref\n    origin r outlives static\n    var h: Option<D{origin x}> = .None\n    let k: Option<s{x}/ref{q}/i32> = .None\n    let k2: Option<ref{x}/ref{r}/i32> = .None\n    need(h@move)\n    return .None\n";
+    private const string SlotBounds = "    s is owner or ref\n    r outlives static\n    var h: Option<D{origin x}> = .None\n    let k: Option<s{x}/ref{q}/i32> = .None\n    let k2: Option<ref{x}/ref{r}/i32> = .None\n    need(h@move)\n    return .None\n";
 
     private const string Keeps = PairResult + "func use1<T>(t: T) -> () => ()\n";
 
@@ -227,7 +227,7 @@ public partial class ResultPremiseTest
         Assert.Contains(invalid.Problems, static issue => issue.Code.IsLoanConflict());
 
         // A fixed caller cannot pass that part off as bounded by the outer input alone: its return is the fit failure.
-        var escape = Holder + Leak + "func escape(h: ref/Holder, x: ref/i32) -> ref{h}/i32\n    origin h.a outlives x\n    return leak(p: h, q: x).1\n" + Main;
+        var escape = Holder + Leak + "func escape(h: ref/Holder, x: ref/i32) -> ref{h}/i32\n    h.a outlives x\n    return leak(p: h, q: x).1\n" + Main;
         var error = Assert.Single(DiagnosticCorpus.Check(escape).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "leak(p: h, q: x).1", "fit"), (error.Code, Text(escape, error.Span), error.Reason![3].Value));
         Assert.Equal("requires x outlives h, which is not proven", error.Label); // The failing operand of the meet (h and x and h.a).
@@ -241,7 +241,7 @@ public partial class ResultPremiseTest
     public void AMethodPremiseUsesTheReceiverTypesSlots()
     {
         const string methods = "struct Holder {origin a}\n    public let item: ref{a}/i32\n\n    public init(item: ref{a}/i32) => self.item = item\n\n" +
-            "    public func pickWith(self: ref/Self, q: ref/i32) -> ref{self}/ref{q}/i32\n        origin a outlives q\n        return self.item@ref\n\n" +
+            "    public func pickWith(self: ref/Self, q: ref/i32) -> ref{self}/ref{q}/i32\n        a outlives q\n        return self.item@ref\n\n" +
             "    public func viaSlot(self: ref/Self, q: ref/i32) -> ref{q}/ref{a}/i32\n        $abort(\"unused\")\n\n";
         var source = methods + "func run(flag: bool) -> ()\n    let value: i32 = 7\n    let h = Holder.init(item: value@ref)\n    var other: i32 = 3\n    let r = h.pickWith(other@ref)\n" +
             "    require r@follow@follow == 7 else => $abort(\"r\")\n    Console.writeLine(\"\\(r@follow@follow)\")\n    if flag\n        let z = h.viaSlot(other@ref)\n        Console.writeLine(\"\\(z@follow@follow)\")\nrun(false)\n";
@@ -257,7 +257,7 @@ public partial class ResultPremiseTest
     [Fact]
     public void ACallProvesItsCalleesResultPremise()
     {
-        Assert.True(DiagnosticCorpus.Check(Holder + PickRelated + "func caller(h: ref/Holder, x: ref/i32) -> i32\n    origin h.a outlives x\n    let r = pickRelated(p: h, q: x)\n    return r@follow@follow\n" + Main).Accepted);
+        Assert.True(DiagnosticCorpus.Check(Holder + PickRelated + "func caller(h: ref/Holder, x: ref/i32) -> i32\n    h.a outlives x\n    let r = pickRelated(p: h, q: x)\n    return r@follow@follow\n" + Main).Accepted);
 
         var source = Holder + PickInto + Pinned + Main;
         var output = DiagnosticCorpus.Check(source);
@@ -280,7 +280,7 @@ public partial class ResultPremiseTest
         var independent = DiagnosticCorpus.Check(source.Replace("    let r = pickInto", "    var n: i32 = 1\n    let m = n@ref\n    n = 2\n    Console.writeLine(\"\\(m@follow)\")\n    let r = pickInto", StringComparison.Ordinal)).Diagnostics;
         Assert.Equal([nameof(DiagnosticCode.ComparisonLoanConflict_Kd), nameof(DiagnosticCode.UnprovenOriginRelation_Kd)], independent.Select(static x => x.Code));
 
-        Assert.True(DiagnosticCorpus.Check(source.Replace("    origin h.a outlives x\n", "    origin h.a outlives x\n    origin x outlives s\n", StringComparison.Ordinal)).Accepted);
+        Assert.True(DiagnosticCorpus.Check(source.Replace("    h.a outlives x\n", "    h.a outlives x\n    x outlives s\n", StringComparison.Ordinal)).Accepted);
     }
 
     // SPEC 15.3.7 (PLAN G778): a recursive call's result premises are proven without the definition's own (DefinitionProves: without the rule Result), each
@@ -311,7 +311,7 @@ public partial class ResultPremiseTest
 
         var direct = LeakItem + LeakEscape + Main;
         var throughReference = direct.Replace("    let pair = fr(x, local@ref)", "    let g = fr@ref\n    let pair = g(x, local@ref)", StringComparison.Ordinal);
-        var written = direct.Replace("    return (.None, q)", "    origin q outlives p\n    return (.None, q)", StringComparison.Ordinal);
+        var written = direct.Replace("    return (.None, q)", "    q outlives p\n    return (.None, q)", StringComparison.Ordinal);
         foreach (var source in new[] { direct, throughReference, written })
         {
             // R7-O1 H: A5's one record at the value (H5's twin at the return statement went with Binding's record, R4-M108).
@@ -360,8 +360,8 @@ public partial class ResultPremiseTest
             var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
             Assert.Equal((nameof(DiagnosticCode.UnprovenOriginContract_Kd), DiagnosticCategory.Proof), (error.Code, error.Category));
             Assert.Equal(at, Text(source, error.Span));
-            Assert.Equal("the clause 'origin p outlives static' requires the omitted Origin of ref/i32 outlives static, which is not proven", error.Label);
-            Assert.Equal(["conversion", "the clause 'origin p outlives static'", "outlives", "ref/i32", "static"], error.Reason!.Select(static x => x.Value));
+            Assert.Equal("the clause 'p outlives static' requires the omitted Origin of ref/i32 outlives static, which is not proven", error.Label);
+            Assert.Equal(["conversion", "the clause 'p outlives static'", "outlives", "ref/i32", "static"], error.Reason!.Select(static x => x.Value));
             var related = Assert.Single(error.Related!);
             Assert.Equal(("origin", "ref/i32"), (related.Role, Text(source, related.Span)));
             Assert.True(DiagnosticCorpus.Check(source.Replace("let g: (ref/i32) ->", "let g: (ref{static}/i32) ->", StringComparison.Ordinal)).Accepted);
@@ -385,7 +385,7 @@ public partial class ResultPremiseTest
             "func run() -> i32\n    let local: i32 = 5\n    return apply(pin@ref, local@ref)\n" + Main;
         var argument = Assert.Single(DiagnosticCorpus.Check(callable).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.UnprovenConstraint_Kd), DiagnosticCategory.Proof, "pin@ref"), (argument.Code, argument.Category, Text(callable, argument.Span)));
-        Assert.Equal(["F is Callable<(ref/i32) -> ref/i32>", "the clause 'origin p outlives static'", "outlives", "ref/i32", "static"], argument.Reason!.Skip(1).Select(static x => x.Value));
+        Assert.Equal(["F is Callable<(ref/i32) -> ref/i32>", "the clause 'p outlives static'", "outlives", "ref/i32", "static"], argument.Reason!.Skip(1).Select(static x => x.Value));
  // SPEC 8.10: a Callable signature writes no Origin braces.
         Assert.Equal([("constraint", "F is Callable<(ref/i32) -> ref/i32>"), ("origin", "ref/i32")], argument.Related!.Select(x => (x.Role, Text(callable, x.Span))));
         Assert.True(DiagnosticCorpus.Check(callable.Replace(Pin, "func pin(p: ref/i32) -> ref{p}/i32 => p\n\n", StringComparison.Ordinal)).Accepted);
@@ -421,20 +421,20 @@ public partial class ResultPremiseTest
     public static TheoryData<string, string, string> ComparedResultRows => new()
     {
         { "reference-i", PairClause + Stores + Reference(string.Empty), "UnprovenOriginContract_Kd: " + Converted },
-        { "reference-v", PairClause + Stores + Reference("    origin e outlives c\n"), string.Empty },
-        { "equality-v", EqualClause + Stores + Reference("    origin e outlives c\n"), string.Empty },
-        { "equality-stated-v", EqualClause.Replace("    origin a == b\n", string.Empty, StringComparison.Ordinal) + Stores.Replace("    slot@follow", "    origin p == q\n    slot@follow", StringComparison.Ordinal) + Reference("    origin e outlives c\n"), string.Empty },
+        { "reference-v", PairClause + Stores + Reference("    e outlives c\n"), string.Empty },
+        { "equality-v", EqualClause + Stores + Reference("    e outlives c\n"), string.Empty },
+        { "equality-stated-v", EqualClause.Replace("    a outlives b\n    b outlives a\n", string.Empty, StringComparison.Ordinal) + Stores.Replace("    slot@follow", "    p outlives q\n    q outlives p\n    slot@follow", StringComparison.Ordinal) + Reference("    e outlives c\n"), string.Empty },
         { "equality-i", EqualClause + Stores + Reference(string.Empty), "UnprovenOriginContract_Kd: " + Converted },
-        { "equality-both-v", EqualClause + StoresHeld + Reference("    origin e == c\n").Replace(Converted, ConvertedHeld, StringComparison.Ordinal), string.Empty },
-        { "equality-both-i", EqualClause + StoresHeld + Reference("    origin e outlives c\n").Replace(Converted, ConvertedHeld, StringComparison.Ordinal), "UnprovenOriginContract_Kd: " + ConvertedHeld },
+        { "equality-both-v", EqualClause + StoresHeld + Reference("    e outlives c\n    c outlives e\n").Replace(Converted, ConvertedHeld, StringComparison.Ordinal), string.Empty },
+        { "equality-both-i", EqualClause + StoresHeld + Reference("    e outlives c\n").Replace(Converted, ConvertedHeld, StringComparison.Ordinal), "UnprovenOriginContract_Kd: " + ConvertedHeld },
         { "method-i", ClauseConformance(string.Empty, "Option<D{a: a, b: d}>"), "IncompatibleContractImplementation_Kd: Self is K" },
-        { "method-v", ClauseConformance("    origin a outlives b\n", "Option<D{a: a, b: d}>"), string.Empty },
-        { "set-aside-v", ClauseConformance("    origin a outlives b\n", "Option<D{a: a, b: b}>"), string.Empty },
-        { "inherited-v", Inheriting(Give, Gives, "    origin a outlives b\n", PairItem), string.Empty },
-        { "conforming-v", Inheriting(GiveSelf, Gives, "    origin a outlives b\n", string.Empty), string.Empty },
+        { "method-v", ClauseConformance("    a outlives b\n", "Option<D{a: a, b: d}>"), string.Empty },
+        { "set-aside-v", ClauseConformance("    a outlives b\n", "Option<D{a: a, b: b}>"), string.Empty },
+        { "inherited-v", Inheriting(Give, Gives, "    a outlives b\n", PairItem), string.Empty },
+        { "conforming-v", Inheriting(GiveSelf, Gives, "    a outlives b\n", string.Empty), string.Empty },
         { "conforming-i", Inheriting(GiveSelf, Gives, string.Empty, string.Empty), "IncompatibleContractImplementation_Kd: Self is K" },
-        { "reverse-i", Inheriting(GiveSelf, Gives, "    origin b outlives a\n", string.Empty), "IncompatibleContractImplementation_Kd: Self is K" },
-        { "mixed-v", Mixed("    origin a outlives b\n"), string.Empty },
+        { "reverse-i", Inheriting(GiveSelf, Gives, "    b outlives a\n", string.Empty), "IncompatibleContractImplementation_Kd: Self is K" },
+        { "mixed-v", Mixed("    a outlives b\n"), string.Empty },
         { "mixed-i", Mixed(string.Empty), "IncompatibleContractImplementation_Kd: Self is K" },
         { "inferred-v", PairClause + Give + Publishing("    Self is K\n") + Gives, string.Empty },
         { "published-v", PairClause + Give + Other(GiveSelf).Replace("contract L\n", string.Empty, StringComparison.Ordinal) + Publishing("    Self is K\n") + Gives + Other(Gives), string.Empty },
@@ -443,22 +443,22 @@ public partial class ResultPremiseTest
         { "parent-v", PairClause + Give + Other(GiveSelf).Replace("contract L\n", "contract L: K\n", StringComparison.Ordinal) + Publishing("    Self is L\n") + Gives + Other(Gives), string.Empty },
         { "parent-own-v", PairClause + Give + Other(GiveSelf).Replace("contract L\n", string.Empty, StringComparison.Ordinal) + "contract L: K\n" + Publishing("    Self is L\n") + Gives + Other(Gives), string.Empty },
         { "child-i", PairClause + GiveSelf + Other(Give).Replace("contract L\n", "contract L: K\n", StringComparison.Ordinal) + Publishing("    Self is L\n") + Gives + Other(Gives), "IncompatibleContractImplementation_Kd: Self is L" },
-        { "child-v", PairClause + GiveSelf + Other(Give).Replace("contract L\n", "contract L: K\n", StringComparison.Ordinal) + Publishing("    origin a outlives b\n    Self is L\n") + Gives + Other(Gives), string.Empty },
+        { "child-v", PairClause + GiveSelf + Other(Give).Replace("contract L\n", "contract L: K\n", StringComparison.Ordinal) + Publishing("    a outlives b\n    Self is L\n") + Gives + Other(Gives), string.Empty },
         { "published-later-i", PairClause + Give + Other(GiveSelf) + Publishing("    Self is L\n    Self is K\n") + Gives + Other(Gives), "IncompatibleContractImplementation_Kd: Self is L" },
         { "conditional-i", PairClause + Give + Other(GiveSelf) + Publishing("    Self is K when T is Copy\n    Self is L\n    public let t: T\n").Replace("struct S ", "struct S<T> ", StringComparison.Ordinal) + Gives + Other(Gives), "IncompatibleContractImplementation_Kd: Self is L" },
         { "unpublished-i", PairClause + GiveSelf + Publishing("    Self is K\n") + Gives, "IncompatibleContractImplementation_Kd: Self is K" },
         { "getter-i", GetterConformance(string.Empty), "IncompatibleContractImplementation_Kd: Self is Src" },
-        { "getter-v", GetterConformance("    origin a outlives b\n"), string.Empty },
-        { "inherited-getter-v", InheritedGetter("    origin a outlives b\n"), string.Empty },
+        { "getter-v", GetterConformance("    a outlives b\n"), string.Empty },
+        { "inherited-getter-v", InheritedGetter("    a outlives b\n"), string.Empty },
         { "inherited-getter-i", InheritedGetter(string.Empty), "IncompatibleContractImplementation_Kd: Self is K" },
         { "pair-i", PairReference("Option<s0{z}/ref{a}/i32>", "Option<ref{q}/ref{b}/i32>", string.Empty), "UnprovenOriginContract_Kd: *" },
-        { "pair-v", PairReference("Option<s0{z}/ref{a}/i32>", "Option<ref{q}/ref{b}/i32>", "    origin b outlives e\n"), string.Empty },
+        { "pair-v", PairReference("Option<s0{z}/ref{a}/i32>", "Option<ref{q}/ref{b}/i32>", "    b outlives e\n"), string.Empty },
         { "pair-below-i", PairReference("Option<ref{origin y}/s0{z}/ref{a}/i32>", "Option<ref{q}/ref{q}/ref{b}/i32>", string.Empty), "UnprovenOriginContract_Kd: *" },
-        { "pair-below-v", PairReference("Option<ref{origin y}/s0{z}/ref{a}/i32>", "Option<ref{q}/ref{q}/ref{b}/i32>", "    origin b outlives e\n"), string.Empty },
+        { "pair-below-v", PairReference("Option<ref{origin y}/s0{z}/ref{a}/i32>", "Option<ref{q}/ref{q}/ref{b}/i32>", "    b outlives e\n"), string.Empty },
         { "pair-inherited-i", PairInherited("Option<s{b}/ref{a}/i32>", string.Empty), "IncompatibleContractImplementation_Kd: Self is K" },
-        { "pair-inherited-v", PairInherited("Option<s{b}/ref{a}/i32>", "    origin a outlives b\n"), string.Empty },
+        { "pair-inherited-v", PairInherited("Option<s{b}/ref{a}/i32>", "    a outlives b\n"), string.Empty },
         { "pair-stored-inherited-i", PairInherited("Option<ref{b}/s{a}/i32>", string.Empty), "IncompatibleContractImplementation_Kd: Self is K" },
-        { "pair-stored-inherited-v", PairInherited("Option<ref{b}/s{a}/i32>", "    origin a outlives b\n"), string.Empty },
+        { "pair-stored-inherited-v", PairInherited("Option<ref{b}/s{a}/i32>", "    a outlives b\n"), string.Empty },
     };
 
     [Theory]
@@ -507,7 +507,7 @@ public partial class ResultPremiseTest
         Assert.Equal(Records(Bound, Written, $"ref{{self}}/{Stored}, {Stored}"), Records(Written, Bound, $"{Stored}, ref{{self}}/{Stored}"));
 
         static string[] Records(string first, string second, string required)
-            => CompilationTestHelper.RecordsAtLines(PairInherited($"Option<({first}, {second})>", "    origin a outlives b\n").Replace($"Option<{Stored}>", $"Option<({required})>", StringComparison.Ordinal) + Main);
+            => CompilationTestHelper.RecordsAtLines(PairInherited($"Option<({first}, {second})>", "    a outlives b\n").Replace($"Option<{Stored}>", $"Option<({required})>", StringComparison.Ordinal) + Main);
     }
 
     // The record names the clause's relation, an equality's failing direction (DIAGNOSTICS; PLAN G1084's result half): with `a == b`, p is solved as c
@@ -527,7 +527,7 @@ public partial class ResultPremiseTest
     [Fact]
     public void AnInputClausesFailureIsTheComparisonsRecord()
     {
-        const string Source = "struct Two {origin m, origin n}\n    origin m outlives n\n    public let x: ref{m}/i32\n    public let y: ref{n}/i32\n" +
+        const string Source = "struct Two {origin m, origin n}\n    m outlives n\n    public let x: ref{m}/i32\n    public let y: ref{n}/i32\n" +
             "func pickt(r: Two{m: origin sM, n: origin sN}, v: ref{sM}/i32) -> ref{sN}/i32\n    return v\n" +
             "func k(t: Two, o: ref{origin b}/i32) -> i32\n    let f: (Two{m: t.m, n: t.n}, ref{b}/i32) -> ref{t.n}/i32 = pickt\n    return 0\n" + Main;
         var error = Assert.Single(DiagnosticCorpus.Check(Source).Diagnostics);
@@ -545,20 +545,20 @@ public partial class ResultPremiseTest
         Assert.Equal((nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "pair.1"), (error.Code, Text(source, error.Span)));
         Assert.Equal("requires h.a outlives x, which is not proven", error.Label);
         Assert.Equal(["outlives", "h.a", "x", "fit", "ref{x}/i32"], error.Reason!.Select(static x => x.Value));
-        Assert.True(DiagnosticCorpus.Check(source.Replace("    let pair = f(h, x)", "    origin h.a outlives x\n    let pair = f(h, x)", StringComparison.Ordinal)).Accepted);
+        Assert.True(DiagnosticCorpus.Check(source.Replace("    let pair = f(h, x)", "    h.a outlives x\n    let pair = f(h, x)", StringComparison.Ordinal)).Accepted);
         Assert.True(DiagnosticCorpus.Check(source.Replace("-> ref{x}/i32\n    let pair", "-> ref{x and h.a}/i32\n    let pair", StringComparison.Ordinal)).Accepted);
 
         // A local annotation's fit, which ownership analysis judges, decomposes the meet too, under the premise or the written clause;
         // it is no result value, so only the premise applies, and it makes the program valid.
         var local = source.Replace("-> ref{x}/i32\n    let pair = f(h, x)\n    return pair.1\n", "-> i32\n    let pair = f(h, x)\n    let k: ref{x}/i32 = pair.1\n    return k@follow\n", StringComparison.Ordinal);
-        var written = local.Replace("    return (.None, p.item)", "    origin p.a outlives q\n    return (.None, p.item)", StringComparison.Ordinal);
+        var written = local.Replace("    return (.None, p.item)", "    p.a outlives q\n    return (.None, p.item)", StringComparison.Ordinal);
         foreach (var program in new[] { local, written })
         {
             var record = Assert.Single(DiagnosticCorpus.Check(program).Diagnostics); // At the initializer (H11b D5, R7-O1 H; H5 had the declaration).
             Assert.Equal((nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "pair.1"), (record.Code, Text(program, record.Span)));
             Assert.Equal("requires h.a outlives x, which is not proven", record.Label);
             Assert.Equal(["outlives", "h.a", "x", "fit", "ref{x}/i32"], record.Reason!.Select(static x => x.Value));
-            Assert.True(DiagnosticCorpus.Check(program.Replace("    let pair = f(h, x)", "    origin h.a outlives x\n    let pair = f(h, x)", StringComparison.Ordinal)).Accepted);
+            Assert.True(DiagnosticCorpus.Check(program.Replace("    let pair = f(h, x)", "    h.a outlives x\n    let pair = f(h, x)", StringComparison.Ordinal)).Accepted);
         }
     }
 
@@ -598,7 +598,7 @@ public partial class ResultPremiseTest
         var published = WorkspaceCheck.Place(output, [identity], identity, true)[identity];
         Assert.Equal(relations.Length, published.Count(x => x.Code == nameof(DiagnosticCode.UnprovenOriginRelation_Kd) && x.Range == output.Diagnostics[0].Display!.Range));
         var header = text.IndexOf('\n', text.LastIndexOf("\nfunc ", StringComparison.Ordinal) + 1);
-        var repaired = text.Insert(header + 1, string.Concat(relations.Select(static x => $"    origin {x}\n")));
+        var repaired = text.Insert(header + 1, string.Concat(relations.Select(static x => $"    {x}\n")));
         Assert.True(DiagnosticCorpus.Check(repaired).Accepted, string.Join("\n", DiagnosticCorpus.Check(repaired).Diagnostics.Select(static x => $"{x.Code}: {x.Label}")));
     }
 
@@ -625,7 +625,7 @@ public partial class ResultPremiseTest
     [Theory]
     [InlineData("    let local: i32 = 3\n    let t = f(b, x, local@ref)\n    return t.0\n", "t.0")]
     [InlineData("    let local: i32 = 3\n    let t = f(local@ref, x, b)\n    return t.0\n", "t.0")]
-    [InlineData("    origin b outlives x\n    let local: i32 = 3\n    let t = f(b, x, local@ref)\n    return t.0\n", "t.0")]
+    [InlineData("    b outlives x\n    let local: i32 = 3\n    let t = f(b, x, local@ref)\n    return t.0\n", "t.0")]
     [InlineData("    let local: i32 = 3\n    let t = w(b, x, local@ref)\n    return t.2\n", "t.2")]
     public void TheNamedOperandFollowsTheJudgment(string body, string at)
     {
@@ -646,7 +646,7 @@ public partial class ResultPremiseTest
         Assert.DoesNotContain(errors, x => x.Span!.Value.Start == statement);
 
         // SPEC 15.6.1: every failed chain is reported, so an Unknown `b` that no premise proves is its own record at that value (U3-B).
-        if (body.Contains("    origin ", StringComparison.Ordinal))
+        if (body.Contains(" outlives ", StringComparison.Ordinal))
         {
             Assert.Equal([error], errors);
         }
@@ -659,12 +659,12 @@ public partial class ResultPremiseTest
         }
 
         var valid = source.Replace("local@ref", "x", StringComparison.Ordinal);
-        if (!body.Contains("    origin ", StringComparison.Ordinal))
+        if (!body.Contains(" outlives ", StringComparison.Ordinal))
         {
             var unknown = Assert.Single(DiagnosticCorpus.Check(valid).Diagnostics);
             Assert.Equal((nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "requires b outlives x, which is not proven"), (unknown.Code, unknown.Label));
             Assert.True(DiagnosticCorpus.Check(valid.Replace("-> ref{x}/i32\n", "-> ref{x and b}/i32\n", StringComparison.Ordinal)).Accepted);
-            valid = valid.Replace("    let local: i32 = 3\n", "    origin b outlives x\n    let local: i32 = 3\n", StringComparison.Ordinal);
+            valid = valid.Replace("    let local: i32 = 3\n", "    b outlives x\n    let local: i32 = 3\n", StringComparison.Ordinal);
         }
 
         Assert.True(DiagnosticCorpus.Check(valid).Accepted);
@@ -712,7 +712,7 @@ public partial class ResultPremiseTest
     // SPEC 15.3.4, 15.6.1 (DECISIONS R4-M162): a nested signature's result is a written Type of the declaration that contains it, judged
     // where it is written under that declaration's premises and the nested signature's own inputs, and never a premise of the body. Its
     // borrow layers and its Types' own clauses (SPEC 15.3.3) are judged in a parameter, a Type argument, a Closure parameter, a local
-    // annotation and a Field, whatever the declaration order. A relation among the enclosing Origins is an `origin` clause, which each
+    // annotation and a Field, whatever the declaration order. A relation among the enclosing Origins is an Origin clause, which each
     // call proves; a per-call Origin's relation must follow from the inputs, so r3's form is unwritable and lpfix fixes the input.
     [Theory]
     [InlineData(Nested + "    return q\n\n" + NestedCaller, Unproven + "ref{r}/ref{q}/i32|requires q outlives r, which is not proven", Unproven + "q|requires q outlives r, which is not proven")] // z1
@@ -731,7 +731,7 @@ public partial class ResultPremiseTest
     [InlineData(BoxType + "func k(f: (Box<Array<i32>>) -> i32) -> i32\n    return 0\n\nfunc host() -> i32\n    return k(func [] (b) => 0)\n\n", Unsatisfied + "Box<Array<i32>>|")] // nin: a closed failing input keeps its declaration records; the call's re-proof (dev: NoApplicableOverload_Kd) goes (DECISIONS R4-M163, Q13); the Closure's parameter `b` carries the expected input's Type, so its restating record goes (G1278-A, Q13; F's G1278-3); the selected call no longer forms its instantiated input, whose record restated the declaration's (PLAN G464, SPEC 15.6.4 step 3; Q13, dependent); the parenthesized input `(Box<Array<i32>>)` is the written Type it holds, one occurrence and one record (R7-V1c, SPEC 8.3.1, Q13)
     [InlineData(ClauseType + "func k(q: ref/i32, f: (T{q}) -> i32) -> i32\n    return 0\n\nfunc host(s: ref{static}/i32) -> i32\n    return k(s, func [] (t) => 0)\n\n")] // b2valid: b2in's valid twin is accepted at the call (dev: UnprovenConstraint_Kd at the call; an acceptance move, DECISIONS R4-M163)
     [InlineData(ClauseType + "func k(q: ref/i32, f: (T{q}) -> i32) -> i32\n    return 0\n\nfunc host() -> i32\n    let g = k\n    _ = g\n    return 0\n\n")] // refvalid: and at a function reference (dev: UnprovenConstraint_Kd at `k`; an acceptance move, R4-M163)
-    [InlineData("public struct T {origin a}\n    origin a outlives static\n    public let x: ref{a}/i32\n\n    public init(x: ref{a}/i32) => self.x = x\n\npublic contract C\n    func m(self: ref/Self, q: ref/i32, f: (T{q}) -> i32) -> i32\n\npublic struct S\n    Self is C\n    public func m(self: ref/Self, q: ref/i32, f: (T{q}) -> i32) -> i32 => 0\n\n")] // ctrvalid: and in contract matching (dev: UnprovenConstraint_Kd at the conformance; an acceptance move, R4-M163)
+    [InlineData("public struct T {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n\n    public init(x: ref{a}/i32) => self.x = x\n\npublic contract C\n    func m(self: ref/Self, q: ref/i32, f: (T{q}) -> i32) -> i32\n\npublic struct S\n    Self is C\n    public func m(self: ref/Self, q: ref/i32, f: (T{q}) -> i32) -> i32 => 0\n\n")] // ctrvalid: and in contract matching (dev: UnprovenConstraint_Kd at the conformance; an acceptance move, R4-M163)
     [InlineData(ClauseType + "func k(q: ref/i32) -> i32\n    let c = func [] (f: () -> Option<T{q}>) -> i32 => 0\n    return 0\n\n", Unproven + "Option<T{q}>|requires q outlives static, which is not proven")] // t7 in a Closure parameter
     [InlineData(ClauseType + "func k(q: ref/i32, h: () -> Option<T{static}>) -> i32\n    let g: () -> Option<T{q}> = h@move\n    return 0\n\n", Unproven + "Option<T{q}>|requires q outlives static, which is not proven")] // t7 in a local annotation
     [InlineData(SelfReturning, Unproven + "Option<R{q}>|requires q outlives static, which is not proven")] // a Type whose Field returns itself
@@ -740,12 +740,12 @@ public partial class ResultPremiseTest
     [InlineData(Nested + Clause + "    let c = func [f@move] () -> i32 => 0\n    return q\n\n")] // cap
     [InlineData("func g(q: ref/i32, cb: (ref/ref{q}/i32) -> ref/ref{q}/i32) -> i32 => 0\n\n")] // inwf
     [InlineData(FixedInput)] // lpfix
-    [InlineData(ClauseType + "func k(q: ref/i32, f: () -> Option<T{q}>) -> i32\n    origin q outlives static\n    return 0\n\n")] // t7 with the clause
-    [InlineData(ClauseType + "struct H {origin q}\n    origin q outlives static\n    public let f: () -> Option<T{q}>\n\n")] // a Field with the clause
+    [InlineData(ClauseType + "func k(q: ref/i32, f: () -> Option<T{q}>) -> i32\n    q outlives static\n    return 0\n\n")] // t7 with the clause
+    [InlineData(ClauseType + "struct H {origin q}\n    q outlives static\n    public let f: () -> Option<T{q}>\n\n")] // a Field with the clause
     [InlineData(ClauseType + "struct H {origin q}\n    public let f: (Option<T{q}>) -> i32\n    public init(f: (Option<T{q}>) -> i32) => self.f = f@move\n\n")] // c1f: a Field's nested input is that signature's premise (SPEC 15.3.2, 15.6.1; PLAN G464: dev's UnprovenConstraint_Kd at the Field, an acceptance move)
     [InlineData(ClauseType + "struct H {origin q}\n    public let g: (Option<T{q}>) -> Option<T{q}>\n    public init(g: (Option<T{q}>) -> Option<T{q}>) => self.g = g@move\n\n")] // c1fr: and its nested result is judged under it (SPEC 15.3.4; PLAN G464, an acceptance move)
     [InlineData(ClauseType + "struct H {origin q}\n    public let g: () -> Option<T{q}>\n    public init(g: () -> Option<T{q}>) => self.g = g@move\n\n", Unproven + "Option<T{q}>|requires q outlives static, which is not proven", Unproven + "Option<T{q}>|requires self.q outlives static, which is not proven")] // c1fi: each written nested result keeps its record, the Field's and the init parameter's; the Field's UnprovenConstraint_Kd, which restated the first, goes (PLAN G464; DECISIONS Q13, rule W); the Field's names H's Origin as written there (the Hold, H19; Q13 Text)
-    [InlineData("struct S {origin q}\n    origin q outlives static\n    public let f: () -> Option<S{q}>\n\n    public init(f: () -> Option<S{q}>) => self.f = f@move\n\n")] // a Field returning its own Type
+    [InlineData("struct S {origin q}\n    q outlives static\n    public let f: () -> Option<S{q}>\n\n    public init(f: () -> Option<S{q}>) => self.f = f@move\n\n")] // a Field returning its own Type
     [InlineData("func f(u0: ref/((ref/i32) -> i32)) -> ref{u0}/((ref/i32) -> i32)\n    return u0\n\n")] // f_sig_res_ok: a borrow layer holding a Function Type relates only its fixed Origins (SPEC 15.2.3, 15.6.1; none here)
     [InlineData("struct S {origin a}\n    public let call: ref{a}/((ref/i32) -> i32)\n\n")] // f_fld_ok: as f_sig_res_ok in a Field
     public void ANestedSignaturesResultIsJudgedWhereItIsWritten(string program, params string[] records)
@@ -786,8 +786,8 @@ public partial class ResultPremiseTest
     [InlineData(HeldPair)] // ret_mk: the premise decides the return
     [InlineData(HeldPair + PairUse, nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd) + "|t.1|requires the borrow local@ref outlives x, which is false")] // ret_use: and ret_use_ctl's
     [InlineData(StoredPair + PairUse, nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd) + "|t.1|requires the borrow local@ref outlives x, which is false")] // ret_use_ctl
-    [InlineData("func mk(v: ref{origin b}/i32, q: ref/i32) -> (Option<ref{q}/((ref{b}/i32) -> i32)>, ref{q}/i32) => (.None, v)\n\nfunc k(o: ref/i32, e: ref/i32, g: ref/i32) -> i32\n    origin g outlives o\n    origin g outlives e\n    let f: (ref{o}/i32, ref{e}/i32) -> (Option<ref{e}/((ref{g}/i32) -> i32)>, ref{e}/i32) = mk\n    return 0\n\n", nameof(DiagnosticCode.UnprovenOriginContract_Kd) + "|mk|the result requires (o and e and g) outlives e, which is not proven")] // rp_conv: the conversion's record
-    [InlineData("contract M\n    func mk(self: ref/Self, v: ref{origin b}/i32, q: ref{origin e}/i32, y: ref{origin g}/i32) -> (Option<ref{e}/((ref{g}/i32) -> i32)>, ref{e}/i32)\n        origin g outlives b\n\nstruct H\n    Self is M\n    public init() => ()\n    public func mk(self: ref/Self, v: ref{origin c}/i32, q: ref{origin d}/i32, y: ref/i32) -> (Option<ref{d}/((ref{c}/i32) -> i32)>, ref{d}/i32) => (.None, v)\n\n", nameof(DiagnosticCode.IncompatibleContractImplementation_Kd) + "|Self is M|")] // rp_con: the conformance's record
+    [InlineData("func mk(v: ref{origin b}/i32, q: ref/i32) -> (Option<ref{q}/((ref{b}/i32) -> i32)>, ref{q}/i32) => (.None, v)\n\nfunc k(o: ref/i32, e: ref/i32, g: ref/i32) -> i32\n    g outlives o\n    g outlives e\n    let f: (ref{o}/i32, ref{e}/i32) -> (Option<ref{e}/((ref{g}/i32) -> i32)>, ref{e}/i32) = mk\n    return 0\n\n", nameof(DiagnosticCode.UnprovenOriginContract_Kd) + "|mk|the result requires (o and e and g) outlives e, which is not proven")] // rp_conv: the conversion's record
+    [InlineData("contract M\n    func mk(self: ref/Self, v: ref{origin b}/i32, q: ref{origin e}/i32, y: ref{origin g}/i32) -> (Option<ref{e}/((ref{g}/i32) -> i32)>, ref{e}/i32)\n        g outlives b\n\nstruct H\n    Self is M\n    public init() => ()\n    public func mk(self: ref/Self, v: ref{origin c}/i32, q: ref{origin d}/i32, y: ref/i32) -> (Option<ref{d}/((ref{c}/i32) -> i32)>, ref{d}/i32) => (.None, v)\n\n", nameof(DiagnosticCode.IncompatibleContractImplementation_Kd) + "|Self is M|")] // rp_con: the conformance's record
     public void AHeldFunctionTypeInADefinitionsResultIsAPremiseEachUseProves(string program, params string[] records)
     {
         var text = program + Main;
@@ -876,7 +876,7 @@ public partial class ResultPremiseTest
         { "every-i", "func f<s/T>(q: ref/i32) -> Option<s{static}/ref{q}/i32>\n    s is owner or ref\n    let e: Option<ref{static}/ref{q}/i32> = .None\n    return .None\n", "UnprovenOriginRelation_Kd: let e: Option<ref{static}/ref{q}/i32> = .None" },
         { "method", "struct M\n    public init() => ()\n    public func m<s/T>(self: ref/Self, q: ref/i32) -> Option<s{static}/ref{q}/i32>\n        s is owner or ref\n        return .None\n", string.Empty },
         { "nested", "func f() -> i32\n    func g<s/T>(q: ref/i32) -> Option<s{static}/ref{q}/i32>\n        s is owner or ref\n        return .None\n    return 0\n", string.Empty },
-        { "pair-target", "func run<m/T>(value: m{origin c}/ref{origin b}/i32) -> m{c}/ref{origin a}/i32\n    m is owner or ref\n    origin b outlives a\n    return value@move\n", string.Empty },
+        { "pair-target", "func run<m/T>(value: m{origin c}/ref{origin b}/i32) -> m{c}/ref{origin a}/i32\n    m is owner or ref\n    b outlives a\n    return value@move\n", string.Empty },
         { "pair-target-i", "func run<m/T>(value: m{origin c}/ref{origin b}/i32) -> m{c}/ref{origin a}/i32\n    m is owner or ref\n    return value@move\n", "UnprovenOriginRelation_Kd: return value@move" },
         { "keep-owner", Keeps + "func k() -> i32\n    var x: i32 = 1\n    let r = f<owner/i32>(x@ref)\n    let y = x\n    use1(r)\n    return y\n", string.Empty },
         { "keep-owner-i", Keeps + "func k() -> i32\n    var x: i32 = 1\n    let r = f<owner/i32>(x@ref)\n    x = 2\n    use1(r)\n    return 0\n", "ComparisonLoanConflict_Kd: x = 2" },
@@ -905,7 +905,7 @@ public partial class ResultPremiseTest
         {
             1 => ItemUses,
             2 => ResultOnly + "func forward(x: ref/i32) -> ref{x}/i32\n    return f(x).1\n\n" + FunctionPart,
-            _ => Holder + PickRelated + PickInto + Pinned.Replace("    origin h.a outlives x\n", "    origin h.a outlives x\n    origin x outlives s\n", StringComparison.Ordinal) +
+            _ => Holder + PickRelated + PickInto + Pinned.Replace("    h.a outlives x\n", "    h.a outlives x\n    x outlives s\n", StringComparison.Ordinal) +
                 "let value: i32 = 7\nlet h = Holder.init(item: value@ref)\nlet other: i32 = 3\nlet r = pickRelated(p: h@ref, q: other@ref)\nrequire r@follow@follow == 7 else => $abort(\"r\")\n",
         });
         Assert.True(c.Bind().IsComplete);
@@ -939,7 +939,7 @@ public partial class ResultPremiseTest
 
     private static string Mixed(string clause)
         => Inheriting(
-            "contract K\n    associate Item\n    func give(self: ref/Self, s: uniq/ref{origin q}/i32, p: ref{q}/Self.Item) -> Option<D{a: origin t, b: t}>\n        origin self outlives t\n        origin q outlives t\n",
+            "contract K\n    associate Item\n    func give(self: ref/Self, s: uniq/ref{origin q}/i32, p: ref{q}/Self.Item) -> Option<D{a: origin t, b: t}>\n        self outlives t\n        q outlives t\n",
             "    public func give(self: ref/Self, s: uniq/ref{origin q}/i32, p: ref{q}/ref{b}/i32) -> Option<D{a: a, b: q}>\n        return .None\n",
             clause,
             "    associate K.Item is ref{b}/i32\n");
@@ -953,7 +953,7 @@ public partial class ResultPremiseTest
 
     private static string PairReference(string result, string required, string clause)
         => "func pick<s0/S0>(v: ref{origin a}/i32, p: uniq/ref{origin z}/i32) -> " + result + "\n    s0 is ref or uniq\n    p@follow = v\n    return .None\n" +
-            "func k(o: ref{origin b}/i32, p: uniq/ref{origin e}/i32, m: ref{origin q}/i32)\n    origin b outlives q\n    origin e outlives q\n" + clause +
+            "func k(o: ref{origin b}/i32, p: uniq/ref{origin e}/i32, m: ref{origin q}/i32)\n    b outlives q\n    e outlives q\n" + clause +
             $"    let g: (ref{{b}}/i32, uniq/ref{{e}}/i32) -> {required} = pick<ref{{static}}/i32>\n";
 
     private static string PairInherited(string result, string clause)

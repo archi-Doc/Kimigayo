@@ -691,7 +691,7 @@ public class ConstraintBindingTest
     [InlineData("func f(b: Box<() -> Box<string>>) -> i32 => 0\n", "2*UnsatisfiedConstraint_Kd")] // t1f
     [InlineData("struct H {origin q}\n    public let g: ref{static}/(Box<string>, ref{q}/i32)\n", "2*UnsatisfiedConstraint_Kd")] // t2: the Field's `q outlives static` is H's published formation, proven at each use (O-757 (A), ruling 9.1; SPEC 15.6.1 Published conditions), so the declaration's record goes (owner O-877 (4))
     [InlineData("struct H {origin q}\n    public let g: ref{static}/(Box<string>, ref{q}/i32)\nfunc use(p: ref/i32) -> i32\n    let u: Option<H{p}> = .None\n    return 0\n", "1*UnprovenOriginRelation_Kd 2*UnsatisfiedConstraint_Kd")] // t2-use: the use owes `p outlives static`, its own record beside the Field's two
-    [InlineData("struct T {origin a}\n    origin a outlives static\n    public let x: ref{a}/i32\n\n    public init(x: ref{a}/i32) => self.x = x\nstruct H {origin q}\n    public let g: () -> (Box<string>, Option<T{q}>)\n", "1*UnprovenOriginRelation_Kd 1*UnsatisfiedConstraint_Kd")] // t3
+    [InlineData("struct T {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n\n    public init(x: ref{a}/i32) => self.x = x\nstruct H {origin q}\n    public let g: () -> (Box<string>, Option<T{q}>)\n", "1*UnprovenOriginRelation_Kd 1*UnsatisfiedConstraint_Kd")] // t3
     public void ALayerOverAFailedOccurrenceKeepsTheIndependentRecords(string declaration, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile("struct Box<T>\n    T is i32\n" + declaration));
 

@@ -372,7 +372,7 @@ public class IntrinsicCapabilityTest
     [Fact]
     public void AnOriginEqualToStaticIsOwned()
     {
-        var c = CompilationTestHelper.ParseSuccess("struct View {origin source}\n    let value: ref{source}/i32\nfunc inspect(x: View)\n    origin x.source == static\n    ()\ngroup Globals\n    var value: View{static} = make()\n    func make() -> View{static} => $abort(\"unused\")");
+        var c = CompilationTestHelper.ParseSuccess("struct View {origin source}\n    let value: ref{source}/i32\nfunc inspect(x: View)\n    x.source outlives static\n    static outlives x.source\n    ()\ngroup Globals\n    var value: View{static} = make()\n    func make() -> View{static} => $abort(\"unused\")");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var f = Function(c, "inspect");
         Assert.Equal(ConstraintProof.Proven, c.Binding.ProveOwned(f.Parameters[0].Type.TypeOf()!, f));
@@ -513,7 +513,7 @@ public class IntrinsicCapabilityTest
     [Fact]
     public void OwnedSubstitutesStoredGenericTypesAndNamedOrigins()
     {
-        var c = CompilationTestHelper.ParseSuccess("struct View<T> {origin source}\n    let value: ref{source}/T\nfunc inspect(x: View<i32>, y: View<i32>)\n    origin x.source == static\n    ()");
+        var c = CompilationTestHelper.ParseSuccess("struct View<T> {origin source}\n    let value: ref{source}/T\nfunc inspect(x: View<i32>, y: View<i32>)\n    x.source outlives static\n    static outlives x.source\n    ()");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var f = Function(c, "inspect");
         Assert.Equal(ConstraintProof.Proven, c.Binding.ProveOwned(f.Parameters[0].Type.TypeOf()!, f));

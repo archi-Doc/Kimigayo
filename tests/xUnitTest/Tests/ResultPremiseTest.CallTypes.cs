@@ -16,14 +16,14 @@ public partial class ResultPremiseTest
     // A Conv whose two regions idc leaves open.
     internal const string Convs = MarkedV + "struct C {origin s}\n    public let call: Option<(ref{s}/V) -> i32>\n    public init() => self.call = .None\n" +
         "struct Conv {origin i, origin o}\n    public let call: (ref{i}/V) -> ref{o}/V\n    public init(call: (ref{i}/V) -> ref{o}/V) => self.call = call@move\n" +
-        "func idc() -> Conv{i: origin kI, o: origin kO}\n    origin kI outlives kO\n    return Conv.init(func [] (y: ref/V) -> ref{y}/V => y)\n";
+        "func idc() -> Conv{i: origin kI, o: origin kO}\n    kI outlives kO\n    return Conv.init(func [] (y: ref/V) -> ref{y}/V => y)\n";
 
     // A Conv from a0, which wz bounds in every case and wa where s2 is a borrow, down to m; its caller f reads the Conv at wy, and `#` is f's relations.
     internal const string ConvSink = "func sink<s2/U>(wz: ref{origin a0}/V, wa: s2{a0}/U, wb: Conv{o: origin h}, wd: C{origin m}) -> Conv{i: a0, o: m}\n    s2 is owner or ref\n";
 
-    internal const string ConvEnds = "    origin a0 outlives m\n";
+    internal const string ConvEnds = "    a0 outlives m\n";
 
-    internal const string ConvCaller = "func f<s/T>(wz: ref{origin z}/V, wy: ref{origin y}/V, wa: s{origin a}/i32, wm: Option<s{c}/ref{a}/i32>, wd: C{origin c}) -> ref{c}/V\n    s is owner or ref\n    origin z outlives c\n#";
+    internal const string ConvCaller = "func f<s/T>(wz: ref{origin z}/V, wy: ref{origin y}/V, wa: s{origin a}/i32, wm: Option<s{c}/ref{a}/i32>, wd: C{origin c}) -> ref{c}/V\n    s is owner or ref\n    z outlives c\n#";
 
     internal const string ConvCall = "    let gc = idc()\n    let k = sink(wz, wa@move, gc@move, wd@move)\n";
 
@@ -36,7 +36,7 @@ public partial class ResultPremiseTest
 
     internal const string ConvResult = "    let c = idc()\n    return Res.init(c.call@move)\n";
 
-    private const string Ends = "struct D {origin m, origin n}\n    origin m outlives n\n    public let x: ref{m}/i32\n    public let y: ref{n}/i32\n";
+    private const string Ends = "struct D {origin m, origin n}\n    m outlives n\n    public let x: ref{m}/i32\n    public let y: ref{n}/i32\n";
 
     private const string MakeEnds = "func mk(x: uniq/ref{origin p}/i32, y: uniq/ref{origin q}/i32) -> Option<D{m: p, n: q}>\n    return .None\n";
 
@@ -48,7 +48,7 @@ public partial class ResultPremiseTest
 
     private const string Chain = nameof(DiagnosticCode.UnprovenOriginRelation_Kd) + ": ";
 
-    private const string SinkTw = Convs + "struct Tw {origin q, origin x}\n    origin q outlives x\n    public let a: Option<ref{q}/V>\n    public let b: Option<ref{x}/V>\n" +
+    private const string SinkTw = Convs + "struct Tw {origin q, origin x}\n    q outlives x\n    public let a: Option<ref{q}/V>\n    public let b: Option<ref{x}/V>\n" +
         "func sink(wz: ref{origin q0}/V, wa: ref{origin a0}/i32, wb: Conv{o: a0}) -> Option<Tw{q: q0, x: a0}>\n    return .None\n";
 
     private const string TakeTw = SinkTw + "func f(wz: ref{origin z}/V, wa: ref{origin a}/i32) -> Option<ref{a}/V>\n#    let gc = idc()\n    let k = sink(wz, wa, gc@move)\n    match k\n        .Some(let t) => return t.b\n        .None => return .None\n";
@@ -58,8 +58,8 @@ public partial class ResultPremiseTest
     private const string ResRest = "    public let t: Option<T>\n    public let call: (ref{i}/V) -> ref{o}/V\n    public init(call: (ref{i}/V) -> ref{o}/V)\n        self.t = .None\n        self.call = call@move\n";
 
     private const string SinkRes = Convs + ResOpen + ResRest +
-        "func sink(wz: ref{origin q0}/V, wb: Conv{o: a0}, wd: C{origin m}) -> Res<ref{origin a0}/ref{q0}/V>{i: a0, o: m}\n    origin a0 outlives m\n    let c = idc()\n    return Res.init(c.call@move)\n" +
-        "func f(wz: ref{origin z}/V, wy: ref{origin y}/V, wd: C{origin c}) -> ref{c}/V\n    origin z outlives c\n#    let gc = idc()\n    let k = sink(wz, gc@move, wd@move)\n    let g = k.call@ref\n    return g@follow(wy)\n";
+        "func sink(wz: ref{origin q0}/V, wb: Conv{o: a0}, wd: C{origin m}) -> Res<ref{origin a0}/ref{q0}/V>{i: a0, o: m}\n    a0 outlives m\n    let c = idc()\n    return Res.init(c.call@move)\n" +
+        "func f(wz: ref{origin z}/V, wy: ref{origin y}/V, wd: C{origin c}) -> ref{c}/V\n    z outlives c\n#    let gc = idc()\n    let k = sink(wz, gc@move, wd@move)\n    let g = k.call@ref\n    return g@follow(wy)\n";
 
     private const string SourceItem = "contract Source\n    associate Item\n";
 
@@ -88,7 +88,7 @@ public partial class ResultPremiseTest
 
     private const string UAtE = ", w8: Option<ref{e}/U>";
 
-    private const string COutlivesE = "    origin c outlives e\n";
+    private const string COutlivesE = "    c outlives e\n";
 
     private const string NeedOne = "func one<T>(w: Ph<ref{origin z}/T>, p: ref{z}/i32) -> ref{z}/i32 => p\n";
 
@@ -148,17 +148,17 @@ public partial class ResultPremiseTest
     // must outlive v, which no premise gives.
     public static TheoryData<string, string, string> ComparedBoundRows => new()
     {
-        { "bound-v", Projected + "func pick<T>(t: ref/T, y: ref{origin z}/i32) -> Option<ref{z}/T.(Source).Item>\n    T is Source\n    return .None\nfunc app<F, A, B, R>(f: ref/F, a: ref/A, y: B, r: Option<R>) -> i32\n    F is Callable<(ref/A, B) -> R>\n    return 0\nfunc k(s: ref/S{origin b}, y: ref{origin e}/i32, v: ref/i32) -> i32\n    origin b outlives v\n    origin e outlives v\n    let g = pick<S{b}>\n    let w: Option<Option<ref{v}/ref{v}/i32>> = .None\n    return app(g@ref, s, y, w)\n", string.Empty },
-        { "bound-bare-v", Projected + "func pick<T>(t: ref/T, y: ref{origin z}/i32) -> Option<ref{z}/T.(Source).Item>\n    T is Source\n    return .None\nfunc app<F, A, B, R>(f: ref/F, a: ref/A, y: B, r: Option<R>) -> i32\n    F is Callable<(ref/A, B) -> R>\n    return 0\nfunc k(s: ref/S{origin b}, y: ref{origin e}/i32, v: ref/i32) -> i32\n    origin b outlives v\n    let g = pick<S{b}>\n    let w: Option<Option<ref{v}/ref{v}/i32>> = .None\n    return app(g@ref, s, y, w)\n", string.Empty },
-        { "fixed-v", Projected + "func pick<T>(t: ref/T, y: uniq/ref{origin z}/i32) -> Option<ref{z}/T.(Source).Item>\n    T is Source\n    return .None\nfunc app<F, A, B, R>(f: ref/F, a: ref/A, y: B, r: Option<R>) -> i32\n    F is Callable<(ref/A, B) -> R>\n    return 0\nfunc k(s: ref/S{origin b}, y: uniq/ref{origin e}/i32, v: ref/i32) -> i32\n    origin b outlives v\n    origin e outlives v\n    origin b outlives e\n    let g = pick<S{b}>\n    let w: Option<Option<ref{v}/ref{v}/i32>> = .None\n    return app(g@ref, s, y, w)\n", string.Empty },
-        { "fixed-i", Projected + "func pick<T>(t: ref/T, y: uniq/ref{origin z}/i32) -> Option<ref{z}/T.(Source).Item>\n    T is Source\n    return .None\nfunc app<F, A, B, R>(f: ref/F, a: ref/A, y: B, r: Option<R>) -> i32\n    F is Callable<(ref/A, B) -> R>\n    return 0\nfunc k(s: ref/S{origin b}, y: uniq/ref{origin e}/i32, v: ref/i32) -> i32\n    origin b outlives v\n    origin e outlives v\n    let g = pick<S{b}>\n    let w: Option<Option<ref{v}/ref{v}/i32>> = .None\n    return app(g@ref, s, y, w)\n", nameof(DiagnosticCode.UnprovenConstraint_Kd) + ": return app(g@ref, s, y, w)" },
-        { "inherited-v", Projected + "contract Maker\n    func mk(self: ref/Self, y: uniq/ref{origin z}/i32) -> Option<ref{self}/ref{self}/i32>\n        origin z outlives self\nopen struct Base<T>\n    T is Source\n    public let t: T\n    public init(t: T) => self.t = t@move\n    public func mk(self: ref/Self, y: uniq/ref{origin z}/i32) -> Option<ref{z}/T.(Source).Item>\n        return .None\nstruct Derived: Base<S{static}>\n    Self is Maker\n    public init(t: S{static}) : base(t@move) => ()\n", string.Empty },
-        { "inherited-i", Projected + "contract Maker\n    func mk(self: ref/Self, y: uniq/ref{origin z}/i32) -> Option<ref{self}/ref{self}/i32>\n        origin z outlives self\nopen struct Base<T>\n    T is Source\n    public let t: T\n    public init(t: T) => self.t = t@move\n    public func mk(self: ref/Self, y: uniq/ref{origin z}/i32) -> Option<ref{z}/T.(Source).Item>\n        return .None\nstruct Derived {origin b}: Base<S{b}>\n    Self is Maker\n    public init(t: S{b}) : base(t@move) => ()\n", nameof(DiagnosticCode.IncompatibleContractImplementation_Kd) + ": Self is Maker" },
-        { "conforming-v", Projected + "contract Maker\n    func mk(self: ref/Self) -> Option<ref{self}/ref{self}/i32>\nopen struct Base<T> {origin d}\n    T is Source\n    public let t: T\n    public let w: ref{d}/i32\n    public init(t: T, w: ref{d}/i32)\n        self.t = t@move\n        self.w = w\n    public func mk(self: ref/Self) -> Option<ref{d}/T.(Source).Item>\n        return .None\nstruct Derived {origin b, origin d}: Base<S{b}>{d}\n    origin b outlives d\n    Self is Maker\n    public init(t: S{b}, w: ref{d}/i32) : base(t@move, w) => ()\n", string.Empty },
+        { "bound-v", Projected + "func pick<T>(t: ref/T, y: ref{origin z}/i32) -> Option<ref{z}/T.(Source).Item>\n    T is Source\n    return .None\nfunc app<F, A, B, R>(f: ref/F, a: ref/A, y: B, r: Option<R>) -> i32\n    F is Callable<(ref/A, B) -> R>\n    return 0\nfunc k(s: ref/S{origin b}, y: ref{origin e}/i32, v: ref/i32) -> i32\n    b outlives v\n    e outlives v\n    let g = pick<S{b}>\n    let w: Option<Option<ref{v}/ref{v}/i32>> = .None\n    return app(g@ref, s, y, w)\n", string.Empty },
+        { "bound-bare-v", Projected + "func pick<T>(t: ref/T, y: ref{origin z}/i32) -> Option<ref{z}/T.(Source).Item>\n    T is Source\n    return .None\nfunc app<F, A, B, R>(f: ref/F, a: ref/A, y: B, r: Option<R>) -> i32\n    F is Callable<(ref/A, B) -> R>\n    return 0\nfunc k(s: ref/S{origin b}, y: ref{origin e}/i32, v: ref/i32) -> i32\n    b outlives v\n    let g = pick<S{b}>\n    let w: Option<Option<ref{v}/ref{v}/i32>> = .None\n    return app(g@ref, s, y, w)\n", string.Empty },
+        { "fixed-v", Projected + "func pick<T>(t: ref/T, y: uniq/ref{origin z}/i32) -> Option<ref{z}/T.(Source).Item>\n    T is Source\n    return .None\nfunc app<F, A, B, R>(f: ref/F, a: ref/A, y: B, r: Option<R>) -> i32\n    F is Callable<(ref/A, B) -> R>\n    return 0\nfunc k(s: ref/S{origin b}, y: uniq/ref{origin e}/i32, v: ref/i32) -> i32\n    b outlives v\n    e outlives v\n    b outlives e\n    let g = pick<S{b}>\n    let w: Option<Option<ref{v}/ref{v}/i32>> = .None\n    return app(g@ref, s, y, w)\n", string.Empty },
+        { "fixed-i", Projected + "func pick<T>(t: ref/T, y: uniq/ref{origin z}/i32) -> Option<ref{z}/T.(Source).Item>\n    T is Source\n    return .None\nfunc app<F, A, B, R>(f: ref/F, a: ref/A, y: B, r: Option<R>) -> i32\n    F is Callable<(ref/A, B) -> R>\n    return 0\nfunc k(s: ref/S{origin b}, y: uniq/ref{origin e}/i32, v: ref/i32) -> i32\n    b outlives v\n    e outlives v\n    let g = pick<S{b}>\n    let w: Option<Option<ref{v}/ref{v}/i32>> = .None\n    return app(g@ref, s, y, w)\n", nameof(DiagnosticCode.UnprovenConstraint_Kd) + ": return app(g@ref, s, y, w)" },
+        { "inherited-v", Projected + "contract Maker\n    func mk(self: ref/Self, y: uniq/ref{origin z}/i32) -> Option<ref{self}/ref{self}/i32>\n        z outlives self\nopen struct Base<T>\n    T is Source\n    public let t: T\n    public init(t: T) => self.t = t@move\n    public func mk(self: ref/Self, y: uniq/ref{origin z}/i32) -> Option<ref{z}/T.(Source).Item>\n        return .None\nstruct Derived: Base<S{static}>\n    Self is Maker\n    public init(t: S{static}) : base(t@move) => ()\n", string.Empty },
+        { "inherited-i", Projected + "contract Maker\n    func mk(self: ref/Self, y: uniq/ref{origin z}/i32) -> Option<ref{self}/ref{self}/i32>\n        z outlives self\nopen struct Base<T>\n    T is Source\n    public let t: T\n    public init(t: T) => self.t = t@move\n    public func mk(self: ref/Self, y: uniq/ref{origin z}/i32) -> Option<ref{z}/T.(Source).Item>\n        return .None\nstruct Derived {origin b}: Base<S{b}>\n    Self is Maker\n    public init(t: S{b}) : base(t@move) => ()\n", nameof(DiagnosticCode.IncompatibleContractImplementation_Kd) + ": Self is Maker" },
+        { "conforming-v", Projected + "contract Maker\n    func mk(self: ref/Self) -> Option<ref{self}/ref{self}/i32>\nopen struct Base<T> {origin d}\n    T is Source\n    public let t: T\n    public let w: ref{d}/i32\n    public init(t: T, w: ref{d}/i32)\n        self.t = t@move\n        self.w = w\n    public func mk(self: ref/Self) -> Option<ref{d}/T.(Source).Item>\n        return .None\nstruct Derived {origin b, origin d}: Base<S{b}>{d}\n    b outlives d\n    Self is Maker\n    public init(t: S{b}, w: ref{d}/i32) : base(t@move, w) => ()\n", string.Empty },
         { "conforming-i", Projected + "contract Maker\n    func mk(self: ref/Self) -> Option<ref{self}/ref{self}/i32>\nopen struct Base<T> {origin d}\n    T is Source\n    public let t: T\n    public let w: ref{d}/i32\n    public init(t: T, w: ref{d}/i32)\n        self.t = t@move\n        self.w = w\n    public func mk(self: ref/Self) -> Option<ref{d}/T.(Source).Item>\n        return .None\nstruct Derived {origin b, origin d}: Base<S{b}>{d}\n    Self is Maker\n    public init(t: S{b}, w: ref{d}/i32) : base(t@move, w) => ()\n", nameof(DiagnosticCode.IncompatibleContractImplementation_Kd) + ": Self is Maker" },
-        { "slot-v", "func pick<T>(t: ref/T, y: ref{origin z}/i32) -> Option<ref{z}/T> => .None\nfunc app<F, A, B, R>(f: ref/F, a: ref/A, y: B, r: Option<R>) -> i32\n    F is Callable<(ref/A, B) -> R>\n    return 0\nfunc k(s: ref/ref{origin b}/i32, y: ref{origin e}/i32, v: ref/i32) -> i32\n    origin b outlives v\n    origin e outlives v\n    let g = pick<ref{b}/i32>\n    let w: Option<Option<ref{v}/ref{v}/i32>> = .None\n    return app(g@ref, s, y, w)\n", string.Empty },
-        { "slot-bare-v", "func pick<T>(t: ref/T, y: ref{origin z}/i32) -> Option<ref{z}/T> => .None\nfunc app<F, A, B, R>(f: ref/F, a: ref/A, y: B, r: Option<R>) -> i32\n    F is Callable<(ref/A, B) -> R>\n    return 0\nfunc k(s: ref/ref{origin b}/i32, y: ref{origin e}/i32, v: ref/i32) -> i32\n    origin b outlives v\n    let g = pick<ref{b}/i32>\n    let w: Option<Option<ref{v}/ref{v}/i32>> = .None\n    return app(g@ref, s, y, w)\n", string.Empty },
-        { "slot-use-i", "func pick<T>(t: ref/T, y: ref{origin z}/i32) -> Option<ref{z}/T> => .None\nfunc app<F, A, B, R>(f: ref/F, a: ref/A, y: B, r: Option<R>) -> Option<R>\n    F is Callable<(ref/A, B) -> R>\n    return .None\nfunc k(s: ref/ref{origin b}/i32, y: ref{origin e}/i32, v: ref/i32) -> Option<Option<ref{v}/ref{v}/i32>>\n    origin b outlives v\n    let g = pick<ref{b}/i32>\n    let w: Option<Option<ref{v}/ref{v}/i32>> = .None\n    return app(g@ref, s, y, w)\n", Chain + "return app(g@ref, s, y, w)" },
+        { "slot-v", "func pick<T>(t: ref/T, y: ref{origin z}/i32) -> Option<ref{z}/T> => .None\nfunc app<F, A, B, R>(f: ref/F, a: ref/A, y: B, r: Option<R>) -> i32\n    F is Callable<(ref/A, B) -> R>\n    return 0\nfunc k(s: ref/ref{origin b}/i32, y: ref{origin e}/i32, v: ref/i32) -> i32\n    b outlives v\n    e outlives v\n    let g = pick<ref{b}/i32>\n    let w: Option<Option<ref{v}/ref{v}/i32>> = .None\n    return app(g@ref, s, y, w)\n", string.Empty },
+        { "slot-bare-v", "func pick<T>(t: ref/T, y: ref{origin z}/i32) -> Option<ref{z}/T> => .None\nfunc app<F, A, B, R>(f: ref/F, a: ref/A, y: B, r: Option<R>) -> i32\n    F is Callable<(ref/A, B) -> R>\n    return 0\nfunc k(s: ref/ref{origin b}/i32, y: ref{origin e}/i32, v: ref/i32) -> i32\n    b outlives v\n    let g = pick<ref{b}/i32>\n    let w: Option<Option<ref{v}/ref{v}/i32>> = .None\n    return app(g@ref, s, y, w)\n", string.Empty },
+        { "slot-use-i", "func pick<T>(t: ref/T, y: ref{origin z}/i32) -> Option<ref{z}/T> => .None\nfunc app<F, A, B, R>(f: ref/F, a: ref/A, y: B, r: Option<R>) -> Option<R>\n    F is Callable<(ref/A, B) -> R>\n    return .None\nfunc k(s: ref/ref{origin b}/i32, y: ref{origin e}/i32, v: ref/i32) -> Option<Option<ref{v}/ref{v}/i32>>\n    b outlives v\n    let g = pick<ref{b}/i32>\n    let w: Option<Option<ref{v}/ref{v}/i32>> = .None\n    return app(g@ref, s, y, w)\n", Chain + "return app(g@ref, s, y, w)" },
 
         // PLAN G3121: the join keeps the input that gives its result `b outlives e`, so the call owes nothing (inferred-function owes it).
         { "inferred-v", Joining + "func ij(o: Option<ref{origin n}/ref{origin m}/i32>, k: ref/i32) -> Option<ref{n}/ref{m}/i32> => o\nfunc outer(x: ref{origin b}/i32, y: ref{origin e}/i32)\n    let f: (Option<ref{e}/ref{b}/i32>, ref{b}/i32) -> Option<ref{e}/ref{b}/i32> = ij\n    let g: (Option<ref{e}/ref{b}/i32>, ref{static}/i32) -> Option<ref{e}/ref{b}/i32> = ij\n    let h = tw(f@move, g@move)\n", string.Empty },
@@ -171,14 +171,14 @@ public partial class ResultPremiseTest
     private const string Joining = "func tw<F>(a: F, b: F) -> F => a@move\ngroup Fs\n    public func io(o: Option<ref{origin n}/ref{origin m}/i32>) -> Option<ref{n}/ref{m}/i32> => o\n";
 
     // The same with a declared clause in place of the layer: `n` stands in an input, so the join takes it from `g`, and `m` from `f`.
-    private const string JoinedClause = "struct D {origin m, origin n}\n    origin m outlives n\n    public let x: ref{m}/i32\n    public let y: (ref{n}/i32) -> i32\nstruct Two<F>\n    public let f: F\n    public init(a: F, b: F) => self.f = a@move\n" +
-        "func tw<F>(a: F, b: F) -> F => a@move\nfunc outer(x: ref{origin b}/i32, y: ref{origin e}/i32, f: () -> Option<D{m: b, n: b}>, g: () -> Option<D{m: e, n: e}>)\n#\n    origin e == static\n";
+    private const string JoinedClause = "struct D {origin m, origin n}\n    m outlives n\n    public let x: ref{m}/i32\n    public let y: (ref{n}/i32) -> i32\nstruct Two<F>\n    public let f: F\n    public init(a: F, b: F) => self.f = a@move\n" +
+        "func tw<F>(a: F, b: F) -> F => a@move\nfunc outer(x: ref{origin b}/i32, y: ref{origin e}/i32, f: () -> Option<D{m: b, n: b}>, g: () -> Option<D{m: e, n: e}>)\n#\n    e outlives static\n    static outlives e\n";
 
     private const string JoinedF = "func outer(x: ref{origin b}/i32, y: ref{origin e}/i32)\n#\n    let f: (Option<ref{e}/ref{b}/i32>) -> Option<ref{e}/ref{b}/i32> = Fs.io\n";
 
     private const string JoinedG = "    let g: (Option<ref{static}/ref{static}/i32>) -> Option<ref{static}/ref{static}/i32> = Fs.io\n";
 
-    // Each row is invalid with its one record, and valid with `origin b outlives e` at its clause line `#`.
+    // Each row is invalid with its one record, and valid with `b outlives e` at its clause line `#`.
     public static TheoryData<string, string, string> CallTypeRows => new()
     {
         // A value call of a Function Item owes its result Type as the named call does (PLAN G2226), with the same record, wherever the Item is
@@ -193,7 +193,7 @@ public partial class ResultPremiseTest
         // A projection whose subject the call binds to a constructed Type is its binding (PLAN G2227), at a result, a waiting and a typed input and a method.
         { "projection-result", Projected + "func pick<T>(t: ref/T, y: uniq/ref{origin z}/i32) -> Option<ref{z}/T.(Source).Item>\n    T is Source\n    return .None\n" + OuterS + "    let w = pick(s, y)\n", Chain + "let w = pick(s, y)" },
         { "projection-waiting", Projected + "func pick<T>(t: ref/T, o: Option<ref{origin z}/T.(Source).Item>, y: uniq/ref{z}/i32) -> i32\n    T is Source\n    return 0\n" + OuterS + "    let n = pick(s, .None, y)\n", Chain + "let n = pick(s, .None, y)" },
-        { "projection-typed", Projected + "func pick<T>(t: ref/T, v: ref{origin z}/T.(Source).Item, y: uniq/ref{z}/i32) -> i32\n    T is Source\n    return 0\nfunc outer(s: ref/S{origin b}, v: ref{origin m}/ref{origin b2}/i32, x: ref{b}/i32, y: uniq/ref{origin e}/i32)\n    origin b2 outlives b\n    origin m outlives e\n#\n    let n = pick(s, v, y)\n", Chain + "let n = pick(s, v, y)" },
+        { "projection-typed", Projected + "func pick<T>(t: ref/T, v: ref{origin z}/T.(Source).Item, y: uniq/ref{z}/i32) -> i32\n    T is Source\n    return 0\nfunc outer(s: ref/S{origin b}, v: ref{origin m}/ref{origin b2}/i32, x: ref{b}/i32, y: uniq/ref{origin e}/i32)\n    b2 outlives b\n    m outlives e\n#\n    let n = pick(s, v, y)\n", Chain + "let n = pick(s, v, y)" },
         { "projection-inferred", "contract Source\n    associate Item\n    func mk(self: ref/Self) -> Self.Item\nstruct S {origin a}\n    Self is Source\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\n    public func mk(self: ref/Self) -> ref{a}/i32 => self.x\nfunc pick<T>(t: ref/T, y: uniq/ref{origin z}/i32) -> Option<ref{z}/T.(Source).Item>\n    T is Source\n    return .None\nfunc outer(x: ref{origin b}/i32, y: uniq/ref{origin e}/i32)\n#\n    let s: S{b} = S.init(x)\n    let w = pick(s@ref, y)\n", Chain + "let w = pick(s@ref, y)" },
         { "projection-argument", "contract Source\n    associate Item{origin step} is ref{step}/i32\nstruct S\n    Self is Source\n    associate Item{origin step} is ref{step}/i32\n    public init() => ()\nfunc pick<T>(w: Option<ref{origin z}/T.(Source).Item{y}>, a: ref{z}/i32, y: ref/i32) -> ref{z}/i32\n    T is Source\n    return a\nfunc outer(p: ref{origin e}/i32, o: ref{origin b}/i32) -> ref{e}/i32\n#\n    return pick<S>(.None, p, o)\n", Chain + "return pick<S>(.None, p, o)" },
         // The caller's Origin has the callee's name; the two are two Origins.
@@ -240,8 +240,8 @@ public partial class ResultPremiseTest
         { "meet-in", Family + "func f<P>(t: Option<ref{origin b}/P.(K).X{y}>, a: ref{b}/i32, y: ref/i32) -> i32\n    P is K\n    return 0\nfunc k(p: ref{origin e}/i32, o: ref{origin g}/i32, r: ref{origin h}/i32) -> i32\n    return f<S{h}>(.None, p, o)\n", string.Empty },
         { "meet-two", "contract K\n    associate X{origin a, origin b}\nstruct S\n    Self is K\n    associate X{origin a, origin b} is ref{a and b}/i32\n    public init() => ()\nfunc f<P>(t: Option<ref{origin w}/P.(K).X{y, z}>, v: ref{w}/i32, y: ref/i32, z: ref/i32) -> i32\n    P is K\n    return 0\nfunc k(p: ref{origin e}/i32, o: ref{origin g}/i32, r: ref{origin h}/i32) -> i32\n    return f<S>(.None, p, o, r)\n", string.Empty },
         { "meet-res", Family + "func f<P>(a: ref{origin b}/i32, y: ref/i32) -> Option<ref{b}/P.(K).X{y}>\n    P is K\n    return .None\nfunc k(p: ref{origin e}/i32, o: ref{origin g}/i32, r: ref{origin h}/i32) -> i32\n    let w = f<S{h}>(p, o)\n    return 0\n", string.Empty },
-        { "meet-use", Family + "func f<P>(t: Option<ref{origin b}/P.(K).X{y}>, a: ref{b}/i32, y: ref/i32) -> ref{b}/i32\n    P is K\n    return a\nfunc k(p: ref{origin e}/i32, o: ref{origin g}/i32, r: ref{origin h}/i32) -> ref{e}/i32\n    origin g outlives e\n    origin h outlives e\n    return f<S{h}>(.None, p, o)\n", string.Empty },
-        { "meet-use-i", Family + "func f<P>(t: Option<ref{origin b}/P.(K).X{y}>, a: ref{b}/i32, y: ref/i32) -> ref{b}/i32\n    P is K\n    return a\nfunc k(p: ref{origin e}/i32, o: ref{origin g}/i32, r: ref{origin h}/i32) -> ref{e}/i32\n    origin h outlives e\n    return f<S{h}>(.None, p, o)\n", Chain + "return f<S{h}>(.None, p, o)" },
+        { "meet-use", Family + "func f<P>(t: Option<ref{origin b}/P.(K).X{y}>, a: ref{b}/i32, y: ref/i32) -> ref{b}/i32\n    P is K\n    return a\nfunc k(p: ref{origin e}/i32, o: ref{origin g}/i32, r: ref{origin h}/i32) -> ref{e}/i32\n    g outlives e\n    h outlives e\n    return f<S{h}>(.None, p, o)\n", string.Empty },
+        { "meet-use-i", Family + "func f<P>(t: Option<ref{origin b}/P.(K).X{y}>, a: ref{b}/i32, y: ref/i32) -> ref{b}/i32\n    P is K\n    return a\nfunc k(p: ref{origin e}/i32, o: ref{origin g}/i32, r: ref{origin h}/i32) -> ref{e}/i32\n    h outlives e\n    return f<S{h}>(.None, p, o)\n", Chain + "return f<S{h}>(.None, p, o)" },
 
         // PLAN G2306, a known loss: this call is valid and is to have no record. In a recursive call the caller's Origin y, which the subject
         // brings, is the object that the projection names, so it is read as the callee's and the caller's bound is missing.
@@ -255,7 +255,7 @@ public partial class ResultPremiseTest
         var invalid = program.Replace("#\n", string.Empty, StringComparison.Ordinal) + Main;
         CompilationTestHelper.AssertRecordsAtLines(form, invalid, records);
         Assert.Single(DiagnosticCorpus.Check(invalid).Diagnostics);
-        CompilationTestHelper.AssertRecordsAtLines(form + "-v", program.Replace("#\n", "    origin b outlives e\n", StringComparison.Ordinal) + Main, string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines(form + "-v", program.Replace("#\n", "    b outlives e\n", StringComparison.Ordinal) + Main, string.Empty);
     }
 
     [Theory]
@@ -285,7 +285,7 @@ public partial class ResultPremiseTest
     [Theory]
     [InlineData("item-locals", Ends + MakeEnds + "func outer()\n    let one: i32 = 1\n    var sx: ref/i32 = one@ref\n    var sy: ref/i32 = one@ref\n    let g = mk\n    let w = g(sx@uniq, sy@uniq)\n")]
     [InlineData("projection-abstract", "contract Source\n    associate Item\n    func peek(self: ref/Self) -> ref/Self.Item\nfunc take(w: ref{origin z}/ref{origin c}/i32, x: ref{c}/i32, y: uniq/ref{z}/i32)\n    y@follow = x\nfunc g<T>(t: ref{origin o}/T, x: ref{origin b}/i32, y: uniq/ref{o}/i32)\n    T is Source\n    T.(Source).Item is ref{b}/i32\n    take(t.peek(), x, y)\n")]
-    [InlineData("abstract-forward", SourceItem + PickItem + TakeAt + OuterU + "    origin o outlives e\n" + ItemIdentity + "    let w = pick(s, y)\n    take(w@move, x, y)\n")]
+    [InlineData("abstract-forward", SourceItem + PickItem + TakeAt + OuterU + "    o outlives e\n" + ItemIdentity + "    let w = pick(s, y)\n    take(w@move, x, y)\n")]
     public void ACallOwesNoMoreOfItsTypes(string form, string program)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, string.Empty);
 
@@ -295,14 +295,14 @@ public partial class ResultPremiseTest
     [Theory]
     [InlineData("clause-v", SinkTw + "func f(wz: ref{origin z}/V, wa: ref{origin a}/i32) -> i32\n    let gc = idc()\n    let k = sink(wz, wa, gc@move)\n    return 7\n", "", "")]
     [InlineData("clause-i", TakeTw, "", Chain + ".Some(let t) => return t.b")]
-    [InlineData("clause-w", TakeTw, "    origin z outlives a\n", "")]
-    [InlineData("layer-i", SinkRes, "    origin y outlives c\n", Chain + "return g@follow(wy)")]
-    [InlineData("layer-v", SinkRes, "    origin y outlives z\n", "")]
+    [InlineData("clause-w", TakeTw, "    z outlives a\n", "")]
+    [InlineData("layer-i", SinkRes, "    y outlives c\n", Chain + "return g@follow(wy)")]
+    [InlineData("layer-v", SinkRes, "    y outlives z\n", "")]
     public void ARelationWithAnOpenEndDropsNoResultPremise(string form, string program, string relation, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program.Replace("#", relation, StringComparison.Ordinal) + Main, records);
 
     // PLAN G2422: a read over an abstract subject owes OwnedOrigins(U.(Source).Item) outlives e at the receiver's region, whose published value
-    // the judge reads, each with its record, and is valid with `origin o outlives e` at `#` (SPEC 15.2.3's forward implication). Fail first
+    // the judge reads, each with its record, and is valid with `o outlives e` at `#` (SPEC 15.2.3's forward implication). Fail first
     // on G2227b's first commit: both accepted (the native `g2227b/p/gt2-absid-n` read a dead frame).
     public static TheoryData<string, string, string> AtomRows => new()
     {
@@ -317,14 +317,14 @@ public partial class ResultPremiseTest
         var invalid = program.Replace("#\n", string.Empty, StringComparison.Ordinal) + Main;
         CompilationTestHelper.AssertRecordsAtLines(form, invalid, records);
         Assert.Single(DiagnosticCorpus.Check(invalid).Diagnostics);
-        CompilationTestHelper.AssertRecordsAtLines(form + "-v", program.Replace("#\n", "    origin o outlives e\n", StringComparison.Ordinal) + Main, string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines(form + "-v", program.Replace("#\n", "    o outlives e\n", StringComparison.Ordinal) + Main, string.Empty);
     }
 
     // PLAN G2422 (a projection's atom at a region): a warm rebind publishes the cold records, for the getter's record and for letom-o-v
     // (AssociatedCapabilityOriginTest), whose annotated region has no value.
     [Theory]
     [InlineData("getter-no-identity", GetterNoIdentity, 1)]
-    [InlineData("letom-o-v", "contract K\n    associate X{origin step}\nfunc f<P>(t: ref{origin b}/P.(K).X{y}, y: ref/i32) -> ref{b}/P.(K).X{y}\n    P is K\n    origin y outlives b\n    let r: ref/P.(K).X{y} = t\n    return r\n", 0)]
+    [InlineData("letom-o-v", "contract K\n    associate X{origin step}\nfunc f<P>(t: ref{origin b}/P.(K).X{y}, y: ref/i32) -> ref{b}/P.(K).X{y}\n    P is K\n    y outlives b\n    let r: ref/P.(K).X{y} = t\n    return r\n", 0)]
     public void AWarmRebindReadsTheColdRegionValues(string form, string program, int count)
     {
         var c = MinimalEmissionTest.Analyze(program.Replace("#\n", string.Empty, StringComparison.Ordinal) + Main);
@@ -340,7 +340,7 @@ public partial class ResultPremiseTest
     // (abstract-reverse). The other rows owe OwnedOrigins(U.(Source).Item) outlives e, unproven, by SPEC 15.6.1: an annotated local, `let` or
     // `var`, and a method or a named call over a `var` receiver's region (PLAN G2422; fail first).
     [Theory]
-    [InlineData("abstract-reverse", SourceItem + PickItem + TakeAt + "func pickT<T>(t: ref/T, y: uniq/ref{origin z}/i32) -> Option<ref{z}/T>\n    return .None\n" + OuterU + "    origin b outlives e\n" + ItemIdentity + "    let w = pickT(s, y)\n", Chain + "let w = pickT(s, y)")]
+    [InlineData("abstract-reverse", SourceItem + PickItem + TakeAt + "func pickT<T>(t: ref/T, y: uniq/ref{origin z}/i32) -> Option<ref{z}/T>\n    return .None\n" + OuterU + "    b outlives e\n" + ItemIdentity + "    let w = pickT(s, y)\n", Chain + "let w = pickT(s, y)")]
     [InlineData("local-let", ItemLocals + "    U is Source\n    let w: Option<ref/U.(Source).Item> = .None\n    sink(w@move, y)\n", Chain + "sink(w@move, y)")]
     [InlineData("local-var", ItemLocals + "    U is Source\n    var w: Option<ref/U.(Source).Item> = .None\n    sink(w@move, y)\n", Chain + "sink(w@move, y)")]
     [InlineData("method-var-receiver", ItemReceivers + "    U is Source\n    var k = G.init(s, y)\n    let w = k.it()\n    sink(w@move, y)\n", Chain + "var k = G.init(s, y) | " + Chain + "sink(w@move, y)")]
@@ -402,10 +402,10 @@ public partial class ResultPremiseTest
         { "nested-function", NeedItem + "func outer(p: ref{origin a}/i32) -> i32\n    func carry<U, K>(k: ref/K, p: ref{origin e}/i32) -> ref{e}/i32\n        K is Keep<ref{e}/(Sq<U>.(Sr).Item)>\n        return need<Sq<U>>(Ph.init(), p)\n    return 0\n", string.Empty, string.Empty },
         { "subject-named-alone", NeedItem + "func carry<U, V, K>(k: ref/K, p: ref{origin e}/i32) -> ref{e}/i32\n    K is Keep<ref{e}/(S2<#>.(Sr).Item)>\n    return need<Sq<U>>(Ph.init(), p)\n", "U, V|V, U", "return need<Sq<U>>(Ph.init(), p)" },
         { "subject-identity", NeedItem + "func carry<W, U, V, K>(k: ref/K, p: ref{origin e}/i32) -> ref{e}/i32\n    W is Sq<#>\n    K is Keep<ref{e}/(W.(Sr).Item)>\n    return need<Sq<U>>(Ph.init(), p)\n", "U|V", "return need<Sq<U>>(Ph.init(), p)" },
-        { "where-fixed", "func owe<K>(k: ref/K, q: ref{origin c}/i32, p: ref{origin e}/i32) -> ref{e}/i32\n    K is Keep<ref{e}/(Sx{c}.(Sr).Item)>\n    return q\nfunc mid(q: ref{origin c}/i32, p: ref{origin e}/i32) -> ref{e}/i32\n#    return owe<H<ref{c}/i32>{e}>(H<ref{c}/i32>.init()@ref, q, p)\n", "    origin c outlives e\n|", "return owe<H<ref{c}/i32>{e}>(H<ref{c}/i32>.init()@ref, q, p)" },
-        { "identity-fixed", "func owe<W, K>(w: Ph<W>, k: ref/K, q: ref{origin c}/i32, p: ref{origin e}/i32) -> ref{e}/i32\n    W is Sx{c}\n    K is Keep<ref{e}/(W.(Sr).Item)>\n    return q\nfunc mid(q: ref{origin c}/i32, p: ref{origin e}/i32) -> ref{e}/i32\n#    return owe<Sx{c}, H<ref{c}/i32>{e}>(Ph.init(), H<ref{c}/i32>.init()@ref, q, p)\n", "    origin c outlives e\n|", "return owe<Sx{c}, H<ref{c}/i32>{e}>(Ph.init(), H<ref{c}/i32>.init()@ref, q, p)" },
+        { "where-fixed", "func owe<K>(k: ref/K, q: ref{origin c}/i32, p: ref{origin e}/i32) -> ref{e}/i32\n    K is Keep<ref{e}/(Sx{c}.(Sr).Item)>\n    return q\nfunc mid(q: ref{origin c}/i32, p: ref{origin e}/i32) -> ref{e}/i32\n#    return owe<H<ref{c}/i32>{e}>(H<ref{c}/i32>.init()@ref, q, p)\n", "    c outlives e\n|", "return owe<H<ref{c}/i32>{e}>(H<ref{c}/i32>.init()@ref, q, p)" },
+        { "identity-fixed", "func owe<W, K>(w: Ph<W>, k: ref/K, q: ref{origin c}/i32, p: ref{origin e}/i32) -> ref{e}/i32\n    W is Sx{c}\n    K is Keep<ref{e}/(W.(Sr).Item)>\n    return q\nfunc mid(q: ref{origin c}/i32, p: ref{origin e}/i32) -> ref{e}/i32\n#    return owe<Sx{c}, H<ref{c}/i32>{e}>(Ph.init(), H<ref{c}/i32>.init()@ref, q, p)\n", "    c outlives e\n|", "return owe<Sx{c}, H<ref{c}/i32>{e}>(Ph.init(), H<ref{c}/i32>.init()@ref, q, p)" },
         { "requirement", "contract Rq\n    func run<U, K>(self: ref/Self, k: ref/K, p: ref{origin e}/i32) -> ref{e}/i32\n        K is Keep<ref{e}/(Sq<U>.(Sr).Item)>\nstruct Im\n    Self is Rq\n    public func run<U, K>(self: ref/Self, k: ref/K, p: ref{origin e}/i32) -> ref{e}/i32\n        K is Keep<ref{e}/U>\n        return p\n", string.Empty, string.Empty },
-        { "requirement-fixed", "contract Rq\n    func run<K>(self: ref/Self, k: ref/K, q: ref{origin c}/i32, p: ref{origin e}/i32) -> ref{e}/i32\n        K is Keep<ref{e}/(Sx{c}.(Sr).Item)>\nstruct Im\n    Self is Rq\n    public func run<K>(self: ref/Self, k: ref/K, q: ref{origin c}/i32, p: ref{origin e}/i32) -> ref{e}/i32\n        K is Keep<ref{e}/(Sx{c}.(Sr).Item)>\n        return q\nfunc mid<R>(r: ref/R, q: ref{origin c}/i32, p: ref{origin e}/i32) -> ref{e}/i32\n#    R is Rq\n    return r.run<H<ref{c}/i32>{e}>(H<ref{c}/i32>.init()@ref, q, p)\n", "    origin c outlives e\n|", "return r.run<H<ref{c}/i32>{e}>(H<ref{c}/i32>.init()@ref, q, p)" },
+        { "requirement-fixed", "contract Rq\n    func run<K>(self: ref/Self, k: ref/K, q: ref{origin c}/i32, p: ref{origin e}/i32) -> ref{e}/i32\n        K is Keep<ref{e}/(Sx{c}.(Sr).Item)>\nstruct Im\n    Self is Rq\n    public func run<K>(self: ref/Self, k: ref/K, q: ref{origin c}/i32, p: ref{origin e}/i32) -> ref{e}/i32\n        K is Keep<ref{e}/(Sx{c}.(Sr).Item)>\n        return q\nfunc mid<R>(r: ref/R, q: ref{origin c}/i32, p: ref{origin e}/i32) -> ref{e}/i32\n#    R is Rq\n    return r.run<H<ref{c}/i32>{e}>(H<ref{c}/i32>.init()@ref, q, p)\n", "    c outlives e\n|", "return r.run<H<ref{c}/i32>{e}>(H<ref{c}/i32>.init()@ref, q, p)" },
         // SPEC 8.6.1: the conformance publishes the condition of its reference; the second row is the section's example over a projection.
         { "conformance-reference", "struct Cf {origin b, origin c}\n    Self is Keep<ref{c}/(Sx{b}.(Sr).Item)>\n    public func size(self: ref/Self) -> i32 => 0\n", string.Empty, string.Empty },
         { "conformance-example", "struct S {origin a, origin b}\n    Self is Keep<ref{b}/(Sx{a}.(Sr).Item)>\n    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n    public func size(self: ref/Self) -> i32 => 0\n    public func plain(self: ref/Self) -> i32 => 1\nfunc member(p: ref/i32, q: ref/i32, s: ref/S{a: p, b: q}) -> i32\n    return s.plain()\n", string.Empty, string.Empty },
@@ -486,10 +486,10 @@ public partial class ResultPremiseTest
     // on dev 396dfce4e: accepted.
     [Theory]
     [InlineData("cp-fix-i", "", nameof(DiagnosticCode.UnprovenConstraint_Kd) + ": return app(g@ref, s, y, w)")]
-    [InlineData("cp-fix-v", "    origin b outlives e\n", "")]
+    [InlineData("cp-fix-v", "    b outlives e\n", "")]
     public void AComparisonOwesTheBindingOfItsProjectionOverAnIdenticalSubject(string form, string relation, string records)
         => CompilationTestHelper.AssertRecordsAtLines(
-            form, "contract Source\n    associate Item\n" + PickItem + "func app<F, A, B, R>(f: ref/F, a: ref/A, y: B, r: Option<R>) -> i32\n    F is Callable<(ref/A, B) -> R>\n    return 0\nfunc k<T>(s: ref{origin b2}/T, y: uniq/ref{origin e}/i32, x: ref{origin b}/i32, v: ref/i32) -> i32\n" + relation + "    origin b outlives v\n    origin e outlives v\n    T is Source\n    T.(Source).Item is ref{b}/i32\n    let g = pick<T>\n    let w: Option<Option<ref{v}/ref{v}/i32>> = .None\n    return app(g@ref, s, y, w)\n" + Main, records);
+            form, "contract Source\n    associate Item\n" + PickItem + "func app<F, A, B, R>(f: ref/F, a: ref/A, y: B, r: Option<R>) -> i32\n    F is Callable<(ref/A, B) -> R>\n    return 0\nfunc k<T>(s: ref{origin b2}/T, y: uniq/ref{origin e}/i32, x: ref{origin b}/i32, v: ref/i32) -> i32\n" + relation + "    b outlives v\n    e outlives v\n    T is Source\n    T.(Source).Item is ref{b}/i32\n    let g = pick<T>\n    let w: Option<Option<ref{v}/ref{v}/i32>> = .None\n    return app(g@ref, s, y, w)\n" + Main, records);
 
     // SPEC 15.6.1, 23.1.2 (PLAN G2863): a projection that the call binds to the caller's pair reports what the same Type reports as a slot's
     // solution, record for record: the atom's relation in every case and the slot's in a borrow case. Fail first on dev d19ea490d: `owner`
@@ -516,12 +516,12 @@ public partial class ResultPremiseTest
     // (copy). So where s is an owner a0 is z, and wy needs `y outlives z`; `y outlives c` does not serve. Labels, blind: input .88, .89 / .87, .91 (1225-m-rv, -qx, -qz), copy .78 / .80 (-rc), result-i .94, .91 (-qp, -qx).
     // result-v: VALID by Middle's ruling of 12-24 05:20; its one INVALID word (.75, -qp) takes a layer's premise for no bound, against K's ruling of 12-23 on O-761 (a), and the program spelled out has VALID .83 to .93.
     [Theory]
-    [InlineData("input-v", Convs + "func sink<s2/U>(wz: ref{origin w0}/V, wo: Option<ref{origin a0}/ref{w0}/V>, wa: s2{a0}/U, wd: C{origin m}) -> Conv{i: a0, o: m}\n    s2 is owner or ref\n" + ConvEnds + "    return idc()\n" + ConvCaller + "    let k = sink(wz, .None, wa@move, wd@move)\n" + ConvRead, "    origin y outlives a\n    origin y outlives c\n    origin y outlives z\n", "")]
-    [InlineData("input-i", Convs + "func sink<s2/U>(wz: ref{origin w0}/V, wo: Option<ref{origin a0}/ref{w0}/V>, wa: s2{a0}/U, wd: C{origin m}) -> Conv{i: a0, o: m}\n    s2 is owner or ref\n" + ConvEnds + "    return idc()\n" + ConvCaller + "    let k = sink(wz, .None, wa@move, wd@move)\n" + ConvRead, "    origin y outlives a\n    origin y outlives c\n", "UnprovenOriginRelation_Kd: return g@follow(wy)")]
-    [InlineData("result-v", Convs + ResOpen + ResRest + "func sink<s2/U>(wz: ref{origin q0}/V, wa: s2{origin a0}/U, wb: Conv{o: a0}, wd: C{origin m}) -> Res<ref{a0}/ref{q0}/V>{i: a0, o: m}\n    s2 is owner or ref\n" + ConvEnds + ConvResult + ConvCaller + ConvCall + ConvRead, "    origin y outlives z\n", "")]
-    [InlineData("result-i", Convs + ResOpen + ResRest + "func sink<s2/U>(wz: ref{origin q0}/V, wa: s2{origin a0}/U, wb: Conv{o: a0}, wd: C{origin m}) -> Res<ref{a0}/ref{q0}/V>{i: a0, o: m}\n    s2 is owner or ref\n" + ConvEnds + ConvResult + ConvCaller + ConvCall + ConvRead, "    origin y outlives c\n    origin y outlives a\n", "UnprovenOriginRelation_Kd: return g@follow(wy)")]
-    [InlineData("copy-v", Convs + CopyRes + "func sink<s2/U>(wz: ref{origin q0}/V, wa: s2{origin a0}/U, wd: C{origin m}) -> " + CopySink + ConvEnds + ConvResult + ConvCaller + "    let k = sink(wz, wa@move, wd@move)\n" + ConvRead, "    origin y outlives a\n    origin y outlives z\n", "")]
-    [InlineData("copy-i", Convs + CopyRes + "func sink<s2/U>(wz: ref{origin q0}/V, wa: s2{origin a0}/U, wd: C{origin m}) -> " + CopySink + ConvEnds + ConvResult + ConvCaller + "    let k = sink(wz, wa@move, wd@move)\n" + ConvRead, "    origin y outlives a\n    origin y outlives c\n", "UnprovenOriginRelation_Kd: return g@follow(wy)")]
+    [InlineData("input-v", Convs + "func sink<s2/U>(wz: ref{origin w0}/V, wo: Option<ref{origin a0}/ref{w0}/V>, wa: s2{a0}/U, wd: C{origin m}) -> Conv{i: a0, o: m}\n    s2 is owner or ref\n" + ConvEnds + "    return idc()\n" + ConvCaller + "    let k = sink(wz, .None, wa@move, wd@move)\n" + ConvRead, "    y outlives a\n    y outlives c\n    y outlives z\n", "")]
+    [InlineData("input-i", Convs + "func sink<s2/U>(wz: ref{origin w0}/V, wo: Option<ref{origin a0}/ref{w0}/V>, wa: s2{a0}/U, wd: C{origin m}) -> Conv{i: a0, o: m}\n    s2 is owner or ref\n" + ConvEnds + "    return idc()\n" + ConvCaller + "    let k = sink(wz, .None, wa@move, wd@move)\n" + ConvRead, "    y outlives a\n    y outlives c\n", "UnprovenOriginRelation_Kd: return g@follow(wy)")]
+    [InlineData("result-v", Convs + ResOpen + ResRest + "func sink<s2/U>(wz: ref{origin q0}/V, wa: s2{origin a0}/U, wb: Conv{o: a0}, wd: C{origin m}) -> Res<ref{a0}/ref{q0}/V>{i: a0, o: m}\n    s2 is owner or ref\n" + ConvEnds + ConvResult + ConvCaller + ConvCall + ConvRead, "    y outlives z\n", "")]
+    [InlineData("result-i", Convs + ResOpen + ResRest + "func sink<s2/U>(wz: ref{origin q0}/V, wa: s2{origin a0}/U, wb: Conv{o: a0}, wd: C{origin m}) -> Res<ref{a0}/ref{q0}/V>{i: a0, o: m}\n    s2 is owner or ref\n" + ConvEnds + ConvResult + ConvCaller + ConvCall + ConvRead, "    y outlives c\n    y outlives a\n", "UnprovenOriginRelation_Kd: return g@follow(wy)")]
+    [InlineData("copy-v", Convs + CopyRes + "func sink<s2/U>(wz: ref{origin q0}/V, wa: s2{origin a0}/U, wd: C{origin m}) -> " + CopySink + ConvEnds + ConvResult + ConvCaller + "    let k = sink(wz, wa@move, wd@move)\n" + ConvRead, "    y outlives a\n    y outlives z\n", "")]
+    [InlineData("copy-i", Convs + CopyRes + "func sink<s2/U>(wz: ref{origin q0}/V, wa: s2{origin a0}/U, wd: C{origin m}) -> " + CopySink + ConvEnds + ConvResult + ConvCaller + "    let k = sink(wz, wa@move, wd@move)\n" + ConvRead, "    y outlives a\n    y outlives c\n", "UnprovenOriginRelation_Kd: return g@follow(wy)")]
     public void APremiseOfACallsTypesBoundsARegionInEachCase(string form, string program, string given, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program.Replace("#", given, StringComparison.Ordinal) + Main, records);
 

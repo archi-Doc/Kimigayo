@@ -27,7 +27,7 @@ public sealed partial class MirBorrowsTest
 
     private const string RelatingDrops = """
         struct Both {origin x, origin y, origin o, origin p}
-            origin y outlives x
+            y outlives x
             let a: uniq{o}/ref{x}/i32
             let b: uniq{p}/ref{y}/i32
             public init(a: uniq{o}/ref{x}/i32, b: uniq{p}/ref{y}/i32)
@@ -69,7 +69,7 @@ public sealed partial class MirBorrowsTest
             func made(a: uniq{origin o}/ref{origin k}/i32, b: uniq{origin p}/ref{origin l}/i32) -> Both{x: k, y: l, o: o, p: p}
                 return Both.init(a@move, b@move)
             func f(a: uniq{origin o}/ref{origin k}/i32, b: uniq{origin p}/ref{origin l}/i32)
-                origin l outlives k
+                l outlives k
 
             """;
         var graph = CallGraph($"{RelatingDrops}{made}    let d = {call}\n", x => x.Symbol?.Name == callee);
@@ -391,7 +391,7 @@ public sealed partial class MirBorrowsTest
                 F is Callable<uniq, (X) -> ()>
                 f(x@move)
             func use<T>(b: uniq{origin w}/Array<i32>, h: uniq{origin y}/T, lend: (uniq{y}/T) -> uniq{y}/ref{w}/i32, e: ref{w}/i32)
-                origin w outlives y
+                w outlives y
                 var o: Option<uniq{y}/ref{w}/i32> = .None
                 let s = o@uniq
                 var c = func [s@move, lend@move] (x: uniq{y}/T) => s@follow = .Some(lend(x))
@@ -412,7 +412,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("contract Store<K>\n    associate View{origin a}\n    func find(self: ref{origin a}/Self, key: ref/K) -> Option<Self.View{a}>\nfunc has<S, K, U>(s: ref/S, key: ref/K, other: U) -> U\n    S is Store<K>\n    match s.find(key)\n        .Some(let v) => return other@move\n        .None => return other@move\nfunc run<S>(s: ref/S, y: uniq{origin v}/Array<i32>) -> i32\n    S is Store<ref{v}/i32>\n    let z = 2\n    let k: ref{v}/i32 = y@follow[0]@ref\n    let r = has(s, k@ref, z@ref)\n    y@follow = []\n    return r@follow\n", "")]
     [InlineData("contract Gp\n    associate Pl{origin a}\n    func give(self: ref{origin a}/Self) -> Self.Pl{a}\ncontract Vw<F, U>\n    F is Gp\n    func vw(self: ref/Self, i: ref{origin e}/i32, p: ref{origin d}/F.Pl{e}, u: U) -> ref{d}/i32\nfunc app<C, F, U>(c: ref/C, g: ref/F, t: ref{origin z}/i32, u: U) -> ref{z}/i32\n    F is Gp\n    C is Vw<F, U>\n    return t\nfunc run<C, F>(c: ref/C, g: ref/F, y: uniq{origin v}/Array<i32>) -> i32\n    F is Gp\n    C is Vw<F, ref{v}/i32>\n    let z = 2\n    let k: ref{v}/i32 = y@follow[0]@ref\n    let r = app(c, g, z@ref, k)\n    y@follow = []\n    return r@follow\n", "")]
     [InlineData("contract Gp\n    associate Pl{origin a}\n    func give(self: ref{origin a}/Self) -> Self.Pl{a}\ncontract Vw<F, U>\n    F is Gp\n    func vw(self: ref/Self, i: ref{origin e}/i32, p: ref{origin d}/F.Pl{e}, u: U) -> ref{d}/i32\nfunc app<C, F, U>(c: ref{origin q}/C, f: ref/F, i: ref{origin e}/i32, p: ref{q}/F.Pl{e}, u: U) -> ref{q}/i32\n    F is Gp\n    C is Vw<F, U>\n    return c.vw(i, p, u@move)\nfunc run<C, F>(c: ref{origin q}/C, f: ref/F, i: ref{origin e}/i32, p: ref{q}/F.Pl{e}, y: uniq{origin v}/Array<i32>) -> i32\n    F is Gp\n    C is Vw<F, ref{v}/i32>\n    let k: ref{v}/i32 = y@follow[0]@ref\n    let r = app(c, f, i, p, k)\n    y@follow = []\n    return r@follow\n", "ComparisonLoanConflict_Kd y@follow = []")]
-    [InlineData("contract Gp\n    associate Pl{origin a}\n    func give(self: ref{origin a}/Self) -> Self.Pl{a}\ncontract Vw<F, T>\n    F is Gp\n    func vw(self: ref/Self, i: ref{origin e}/i32, p: ref{origin d}/F.Pl{e}, t: ref{origin f}/T) -> ref{d}/i32\n        origin f outlives d\nstruct Cc<F> {origin b}\n    F is Gp\n    Self is Vw<F, ref{b}/i32>\n    let l: ref{b}/i32\n    public init(l: ref{b}/i32) => self.l = l\n    public func vw(self: ref/Self, i: ref{origin e}/i32, p: ref{origin d}/F.Pl{e}, t: ref{origin f}/ref{b}/i32) -> ref{d}/i32\n        origin f outlives d\n        return t@follow\nfunc app<C, F, T, W>(c: ref/C, f: ref/F, t: ref/T, w: W) -> W\n    F is Gp\n    C is Vw<F, T>\n    return w@move\nfunc run<F>(c: ref/Cc<F>{origin v}, f: ref/F, y: uniq{v}/Array<i32>) -> i32\n    F is Gp\n    let z = 2\n    let k: ref{v}/i32 = y@follow[0]@ref\n    let r = app(c, f, k@ref, z@ref)\n    y@follow = []\n    return r@follow\n", "")]
+    [InlineData("contract Gp\n    associate Pl{origin a}\n    func give(self: ref{origin a}/Self) -> Self.Pl{a}\ncontract Vw<F, T>\n    F is Gp\n    func vw(self: ref/Self, i: ref{origin e}/i32, p: ref{origin d}/F.Pl{e}, t: ref{origin f}/T) -> ref{d}/i32\n        f outlives d\nstruct Cc<F> {origin b}\n    F is Gp\n    Self is Vw<F, ref{b}/i32>\n    let l: ref{b}/i32\n    public init(l: ref{b}/i32) => self.l = l\n    public func vw(self: ref/Self, i: ref{origin e}/i32, p: ref{origin d}/F.Pl{e}, t: ref{origin f}/ref{b}/i32) -> ref{d}/i32\n        f outlives d\n        return t@follow\nfunc app<C, F, T, W>(c: ref/C, f: ref/F, t: ref/T, w: W) -> W\n    F is Gp\n    C is Vw<F, T>\n    return w@move\nfunc run<F>(c: ref/Cc<F>{origin v}, f: ref/F, y: uniq{v}/Array<i32>) -> i32\n    F is Gp\n    let z = 2\n    let k: ref{v}/i32 = y@follow[0]@ref\n    let r = app(c, f, k@ref, z@ref)\n    y@follow = []\n    return r@follow\n", "")]
     public void AHiddenPartThatTheSignatureChoosesLetsItsGroupTake(string program, string records)
         => Assert.Equal(records, Records(program + "public func main() => ()\n"));
 
@@ -460,9 +460,9 @@ public sealed partial class MirBorrowsTest
     // SPEC 15.6, 15.6.4: a part that a Type stores at a meet takes only where a slot of the meet does: Two's stand past `ref` alone, whatever stands beside it. Out
     // stores Two at two meets, so those of Out's own slots are what the meet inside Two has for slots.
     [Theory]
-    [InlineData("struct Two {origin a, origin b}\n    public var p: ref{a}/i32\n    public var q: ref{b}/i32\n    public var r: ref{a and b}/i32\n    public init(p: ref{a}/i32, q: ref{b}/i32)\n        self.p = p\n        self.q = q\n        self.r = p\nfunc app<T, V, U>(t: T, v: uniq{origin z}/V, u: U, f: ((T, uniq{z}/V), U) -> ()) -> T\n    T is Copy\n    let r = t\n    f((t, v), u@move)\n    return r\nfunc putt(o: (ref{origin c}/Two{a: origin qA, b: origin qB}, uniq{origin m}/ref{origin k}/i32), u: ref{qA and qB}/i32) => ()\nfunc g(two: ref{origin v}/Two{a: origin oA, b: origin oB}, y: uniq{origin w}/Array<i32>) -> i32\n    origin w outlives (oA and oB)\n    var h = two@follow.p\n    let k: ref{oA and oB}/i32 = y@follow[0]@ref\n    let r = app(two, h@uniq, k, putt)\n    y@follow = []\n    return r@follow.p@follow\npublic func main() => ()\n", "")]
+    [InlineData("struct Two {origin a, origin b}\n    public var p: ref{a}/i32\n    public var q: ref{b}/i32\n    public var r: ref{a and b}/i32\n    public init(p: ref{a}/i32, q: ref{b}/i32)\n        self.p = p\n        self.q = q\n        self.r = p\nfunc app<T, V, U>(t: T, v: uniq{origin z}/V, u: U, f: ((T, uniq{z}/V), U) -> ()) -> T\n    T is Copy\n    let r = t\n    f((t, v), u@move)\n    return r\nfunc putt(o: (ref{origin c}/Two{a: origin qA, b: origin qB}, uniq{origin m}/ref{origin k}/i32), u: ref{qA and qB}/i32) => ()\nfunc g(two: ref{origin v}/Two{a: origin oA, b: origin oB}, y: uniq{origin w}/Array<i32>) -> i32\n    w outlives (oA and oB)\n    var h = two@follow.p\n    let k: ref{oA and oB}/i32 = y@follow[0]@ref\n    let r = app(two, h@uniq, k, putt)\n    y@follow = []\n    return r@follow.p@follow\npublic func main() => ()\n", "")]
     [InlineData("struct Two {origin a, origin b}\n    public var p: ref{a}/i32\n    public var q: ref{b}/i32\n    public var r: ref{a and b}/i32\n    public init(p: ref{a}/i32, q: ref{b}/i32)\n        self.p = p\n        self.q = q\n        self.r = p\nstruct Out {origin a, origin b, origin c, origin d}\n    public var t: Two{a: a and b, b: c and d}\n    public init(t: Two{a: a and b, b: c and d})\n        self.t = t@move\nfunc put(o: uniq{origin z}/Out{a: origin qA, b: origin qB, c: origin qC, d: origin qD}, v: ref{qA and qB and qC and qD}/i32) => o@follow.t.r = v\nfunc on<T, E>(x: uniq/T, y: E, set: (uniq/T, E) -> ()) => set(x, y@move)\npublic func main()\n    var x: Array<i32> = [41, 42, 43]\n    let y = 2\n    let z = 3\n    var s = Out.init(Two.init(y@ref, z@ref))\n    on(s@uniq, x[0]@ref, put)\n    x = []\n    let r = s.t.r@follow\n", "ComparisonLoanConflict_Kd x = []")]
-    [InlineData("struct Two {origin a, origin b}\n    public var p: ref{a}/i32\n    public var q: ref{b}/i32\n    public var r: ref{a and b}/i32\n    public init(p: ref{a}/i32, q: ref{b}/i32)\n        self.p = p\n        self.q = q\n        self.r = p\nstruct Out {origin a, origin b, origin c, origin d}\n    public var t: Two{a: a and b, b: c and d}\n    public init(t: Two{a: a and b, b: c and d})\n        self.t = t@move\nfunc app<T, V, U>(t: T, v: uniq{origin z}/V, u: U, f: ((T, uniq{z}/V), U) -> ()) -> T\n    T is Copy\n    let r = t\n    f((t, v), u@move)\n    return r\nfunc putt(o: (ref{origin c}/Out{a: origin qA, b: origin qB, c: origin qC, d: origin qD}, uniq{origin m}/ref{origin k}/i32), u: ref{qA and qB and qC and qD}/i32) => ()\nfunc g(two: ref{origin v}/Out{a: origin oA, b: origin oB, c: origin oC, d: origin oD}, y: uniq{origin w}/Array<i32>) -> i32\n    origin w outlives (oA and oB and oC and oD)\n    var h = two@follow.t.p\n    let k: ref{oA and oB and oC and oD}/i32 = y@follow[0]@ref\n    let r = app(two, h@uniq, k, putt)\n    y@follow = []\n    return r@follow.t.p@follow\npublic func main() => ()\n", "")]
+    [InlineData("struct Two {origin a, origin b}\n    public var p: ref{a}/i32\n    public var q: ref{b}/i32\n    public var r: ref{a and b}/i32\n    public init(p: ref{a}/i32, q: ref{b}/i32)\n        self.p = p\n        self.q = q\n        self.r = p\nstruct Out {origin a, origin b, origin c, origin d}\n    public var t: Two{a: a and b, b: c and d}\n    public init(t: Two{a: a and b, b: c and d})\n        self.t = t@move\nfunc app<T, V, U>(t: T, v: uniq{origin z}/V, u: U, f: ((T, uniq{z}/V), U) -> ()) -> T\n    T is Copy\n    let r = t\n    f((t, v), u@move)\n    return r\nfunc putt(o: (ref{origin c}/Out{a: origin qA, b: origin qB, c: origin qC, d: origin qD}, uniq{origin m}/ref{origin k}/i32), u: ref{qA and qB and qC and qD}/i32) => ()\nfunc g(two: ref{origin v}/Out{a: origin oA, b: origin oB, c: origin oC, d: origin oD}, y: uniq{origin w}/Array<i32>) -> i32\n    w outlives (oA and oB and oC and oD)\n    var h = two@follow.t.p\n    let k: ref{oA and oB and oC and oD}/i32 = y@follow[0]@ref\n    let r = app(two, h@uniq, k, putt)\n    y@follow = []\n    return r@follow.t.p@follow\npublic func main() => ()\n", "")]
     public void AStoredMeetTakesWhereASlotOfItDoes(string program, string records)
         => Assert.Equal(records, Records(program));
 
@@ -475,16 +475,16 @@ public sealed partial class MirBorrowsTest
         => Assert.Equal(records, Records($$"""
             contract Pm<T, U, K>
                 func pm(self: ref/Self, p: ref{origin d}/i32, t: ref{origin f}/T, u: ref{origin e}/U, k: K) -> ref{d}/i32
-                    origin e outlives d
-                    origin f outlives d
+                    e outlives d
+                    f outlives d
             func at<T, U, K, C>(c: ref/C, p: ref{origin q}/i32, t: ref{origin f}/T, u: ref{origin e}/U, k: K) -> ref{q}/i32
                 C is Pm<T, U, K>
-                origin e outlives q
-                origin f outlives q
+                e outlives q
+                f outlives q
                 return c.pm(p, t, u, k@move)
             func g<C>(c: ref/C, p: ref{origin v}/i32, a: ref{v}/ref{origin s}/i32, b: ref{v}/ref{origin t}/i32, y: uniq{origin w}/Array<i32>) -> i32
                 C is Pm<ref{s}/i32, ref{t}/i32, ref{s and t}/i32>
-                origin w outlives (s and t)
+                w outlives (s and t)
                 let k: ref{s and t}/i32 = y@follow[0]@ref
                 let r = at(c, p, a, b, k)
                 {{before}}
@@ -500,7 +500,7 @@ public sealed partial class MirBorrowsTest
         => Assert.Empty(Records("""
             contract Later
                 func later(self: ref/Self, a: ref{origin g}/i32, b: ref{origin d}/i32) -> ref{d}/i32
-                    origin g outlives d
+                    g outlives d
             func pick<C>(c: ref/C, k: ref/i32, x: ref{origin q}/i32) -> ref{q}/i32
                 C is Later
                 return c.later(x, x)
@@ -636,7 +636,7 @@ public sealed partial class MirBorrowsTest
             func keep(x: uniq/Cell{origin c}, y: ref{c}/i32) => x@follow.r = y
             func look(x: ref/Cell{origin c}, y: ref{c}/i32) => ()
             func g(y: uniq{origin w}/i32, z: ref{origin c}/i32) -> i32
-                origin w outlives c
+                w outlives c
                 var cell: Cell{c} = Cell.init(z)
                 call<ref{c}/i32>(cell@{{layer}}, y@follow@ref, {{given}})
                 y@follow = 5

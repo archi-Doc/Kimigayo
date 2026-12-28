@@ -23,8 +23,8 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
 
     // sib_call: inv_low's relations in a callee's header, whose result gives three slots their values. Its premise follows.
     private const string SibCall = Callback +
-        "struct N {origin s}\nfunc mk(p: ref/i32, q: C) -> (Option<N{origin w}>, Option<N{origin k}>, Option<N{origin l}>)\n    origin k outlives w\n    origin w outlives l\n" +
-        "    origin p outlives l\n    origin l outlives q.s\n    return $abort(\"no\")\nfunc f(p: ref/i32, q: C) -> i32\n";
+        "struct N {origin s}\nfunc mk(p: ref/i32, q: C) -> (Option<N{origin w}>, Option<N{origin k}>, Option<N{origin l}>)\n    k outlives w\n    w outlives l\n" +
+        "    p outlives l\n    l outlives q.s\n    return $abort(\"no\")\nfunc f(p: ref/i32, q: C) -> i32\n";
 
     private const string SibCallBody = "    let t: (Option<N{origin w}>, Option<N{origin k}>, Option<N{origin l}>) = mk(p, q@move)\n    return 0\n";
 
@@ -33,12 +33,12 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
 
     // A local's contravariant slot with two lower bounds proven in neither direction, the two initializers' `a` and `b`, which the call's
     // argument `c` outlives.
-    private const string NoPrincipal = Callback + "func f(a: ref/i32, b: ref/i32, c: ref/i32, g: (ref{a}/i32) -> i32, h: (ref{b}/i32) -> i32) -> i32\n    origin c outlives a\n" +
-        "    origin c outlives b\n    let k: (C{origin x}, C{x}) = (C.init(g@move), C.init(h@move))\n    return k.0.call(c)\npublic func main() => ()\n";
+    private const string NoPrincipal = Callback + "func f(a: ref/i32, b: ref/i32, c: ref/i32, g: (ref{a}/i32) -> i32, h: (ref{b}/i32) -> i32) -> i32\n    c outlives a\n" +
+        "    c outlives b\n    let k: (C{origin x}, C{x}) = (C.init(g@move), C.init(h@move))\n    return k.0.call(c)\npublic func main() => ()\n";
 
     // The principal candidate `c` of a contravariant slot comes from a relation of the local's Type; `local@ref` does not outlive it.
-    private const string Principal = Callback + OverType + "func f(a: ref/i32, b: ref/i32, c: ref/i32, g: (ref{a}/i32) -> i32) -> i32\n    origin c outlives a\n" +
-        "    origin c outlives b\n    let h0 = C.init(g@move)\n    let h: (C{origin x}, BOUNDS) = (h0@move, .None, .None)\n    let local: i32 = 5\n    return h.0.call(local@ref)\n" +
+    private const string Principal = Callback + OverType + "func f(a: ref/i32, b: ref/i32, c: ref/i32, g: (ref{a}/i32) -> i32) -> i32\n    c outlives a\n" +
+        "    c outlives b\n    let h0 = C.init(g@move)\n    let h: (C{origin x}, BOUNDS) = (h0@move, .None, .None)\n    let local: i32 = 5\n    return h.0.call(local@ref)\n" +
         "public func main() => ()\n";
 
     // A list node, two nodes that each omit their argument's Origin, y's Borrow in the inner one.
@@ -79,20 +79,20 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
     private const string S3ViewInit = S3View + "    public init(data: ref{source}/T) => self.data = data\n";
 
     private const string S3Signature = S3View +
-        "func demo<T>(x: View<T>, anchor: ref{origin s}/i32, sink: (View<T>{s}) -> ()) -> View<T>{x.source}\n    origin x.source outlives s\n";
+        "func demo<T>(x: View<T>, anchor: ref{origin s}/i32, sink: (View<T>{s}) -> ()) -> View<T>{x.source}\n    x.source outlives s\n";
 
     // s3_sib: the S3 demo with a third sibling m that bounds k, which w reads; the result's Origin follows.
     private const string S3Sib = S3View + "func demo<T>(x: View<T>, y: View<T>, anchor: ref{origin s}/i32, sink: (View<T>{s}) -> ()) -> View<T>{";
 
-    private const string S3SibBody = "\n    origin x.source outlives s\n    origin y.source outlives s\n" +
+    private const string S3SibBody = "\n    x.source outlives s\n    y.source outlives s\n" +
         "    let pair: (View<T>{origin w}, (View<T>{origin k}) -> (), View<T>{origin m}, Option<Over{a: k, b: w}>, Option<Over{a: m, b: k}>) = " +
         "(x@move, sink@move, y@move, .None, .None)\n    return pair.0@move\n";
 
     // sib_rev: a Type whose second slot outlives its first, so a local's xS reads its sibling xT; the result's Origin follows.
-    private const string SibRev = "struct V2 {origin s, origin t}\n    origin t outlives s\n    public let a: ref{s}/i32\n    public let b: ref{t}/i32\n" +
+    private const string SibRev = "struct V2 {origin s, origin t}\n    t outlives s\n    public let a: ref{s}/i32\n    public let b: ref{t}/i32\n" +
         "    public init(a: ref{s}/i32, b: ref{t}/i32)\n        self.a = a\n        self.b = b\nfunc f(p: ref/i32, q: ref/i32) -> ref{";
 
-    private const string SibRevBody = "\n    origin q outlives p\n    let h: V2{s: origin xS, t: origin xT} = V2.init(p, q)\n    return h.a\n";
+    private const string SibRevBody = "\n    q outlives p\n    let h: V2{s: origin xS, t: origin xT} = V2.init(p, q)\n    return h.a\n";
 
     // rb_let: an annotated `let` in a Closure body, which Bind binds again once the generic call classifies the Closure; its premise
     // follows.
@@ -204,7 +204,7 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
     [InlineData("func f(p: ref/i32) -> ref{p}/i32\n    var local: i32 = 1\n    var r = local@uniq\n    let rr = r@uniq\n    return rr@follow@follow@ref\n", "rr@follow@follow@ref", "the borrow rr@follow@follow@ref outlives p", "rr@follow@follow@ref")]
     [InlineData("func f(x: ref/i32) -> ref{x}/i32\n    let values = [1, 2, 3]\n    let s = values[0..2]\n    var view = x\n    view = s[0]@ref\n    return view\n", "view", "the borrow s[0]@ref outlives x", "s[0]@ref")]
     [InlineData("func bad() -> ref{static}/i32\n    let n = 7\n    let values: [1 of ref/i32] = [n@ref]\n    let f = func [values] () => values[0]\n    return f()\n", "f()", "the borrow n outlives static", "f()")]
-    [InlineData("func h(w: ref{origin a}/i64, v: ref{origin c}/i64) -> ref{c}/i64\n    origin a outlives c\n    return w\nfunc outer(p: ref/i64) -> ref{p}/i64\n    let n: i64 = 1\n    let z = n@ref\n    var x = p\n    let f: (ref{z}/i64, ref{x}/i64) -> ref{x}/i64 = h\n    return f(z, x)\n", "f(z, x)", "the borrow n@ref outlives p", "n@ref")]
+    [InlineData("func h(w: ref{origin a}/i64, v: ref{origin c}/i64) -> ref{c}/i64\n    a outlives c\n    return w\nfunc outer(p: ref/i64) -> ref{p}/i64\n    let n: i64 = 1\n    let z = n@ref\n    var x = p\n    let f: (ref{z}/i64, ref{x}/i64) -> ref{x}/i64 = h\n    return f(z, x)\n", "f(z, x)", "the borrow n@ref outlives p", "n@ref")]
     public void ARecordShowsTheOperandsBorrowThroughALetRegion(string function, string at, string relation, string related)
     {
         var source = function + "public func main() => ()\n";
@@ -347,7 +347,7 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
     [Fact]
     public void ARegionsSourceMustOutliveEachBound()
     {
-        var source = NoPrincipal.Replace("    origin c outlives b\n", string.Empty, StringComparison.Ordinal);
+        var source = NoPrincipal.Replace("    c outlives b\n", string.Empty, StringComparison.Ordinal);
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "(C.init(g@move), C.init(h@move))"), (error.Code, source.Substring(error.Span!.Value.Start, error.Span.Value.Length)));
     }
@@ -381,7 +381,7 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
     [InlineData("var")]
     public void TheS3DemoWithoutItsPremiseIsInvalid(string keyword)
     {
-        var source = S3Demo.Replace("    origin x.source outlives s\n", string.Empty, StringComparison.Ordinal).Replace("let pair", keyword + " pair", StringComparison.Ordinal);
+        var source = S3Demo.Replace("    x.source outlives s\n", string.Empty, StringComparison.Ordinal).Replace("let pair", keyword + " pair", StringComparison.Ordinal);
         var record = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal(nameof(DiagnosticCode.UnprovenOriginContract_Kd), record.Code);
         Assert.Equal("the 1st parameter's well-formedness requires the omitted Origin of T outlives s, which is not proven", record.Label);
@@ -417,15 +417,15 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
     // rb_let: V, 15.4.4 with 15.3.6: h's slot candidate is r's `var` region of the Closure body, an atom (F's B1) whose source is the
     // captured a, and the premise proves a outlives b at k's fit; the classified Closure's body, bound again, reads the published value
     // (the Middle's answer 1). I: without the premise, 15.6.5 Unknown: one record, at `h.item`.
-    [InlineData(RbLet + "    origin a outlives b\n" + RbLetBody, "clean")]
+    [InlineData(RbLet + "    a outlives b\n" + RbLetBody, "clean")]
     [InlineData(RbLet + RbLetBody, "1*UnprovenOriginRelation_Kd")]
     // inv_low: V, 15.3.6: the slots are at no position, and their relations are own relations of the local, which give no candidate: w, k
     // and l are local regions, and `p over l over q` asks p outlives q, the premise. I: without it, 15.6.5 Unknown: one record.
-    [InlineData(InvLow + "    origin p outlives q\n" + InvLowBody, "clean")]
+    [InlineData(InvLow + "    p outlives q\n" + InvLowBody, "clean")]
     [InlineData(InvLow + InvLowBody, "1*UnprovenOriginRelation_Kd")]
     // sib_call: V, 15.3.6: each slot has the candidate that mk's result gives it: w, k and l are all p, though mk declares only `k over w over l`
     // and `p over l`. `l over q.s` asks p outlives q.s, the premise. I: without it, 15.6.5 Unknown: one record, at the call.
-    [InlineData(SibCall + "    origin p outlives q.s\n" + SibCallBody, "clean")]
+    [InlineData(SibCall + "    p outlives q.s\n" + SibCallBody, "clean")]
     [InlineData(SibCall + SibCallBody, "1*UnprovenOriginRelation_Kd")]
     public void ALetDeclarationsSiblingRegionsAreEachTheirOwnVariable(string source, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source + "public func main() => ()\n", "Application"));
@@ -511,7 +511,7 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
     // SPEC 15.3.6 ("a bound that is another variable stays that variable, whose own candidate is read in turn"), 15.4.4: mk's p has h below it, so z is k. Where s is an owner, x0 has e, a copy of the `var`
     // b0 whose region has no bound, and hc: e gives nothing, and x0 is c, which best keeps. Labels, blind: .92 (1225-m-xw) / .78 (-rc).
     [Theory]
-    [InlineData("name-v", "struct Hook {origin input}\n    let call: (ref{input}/i32) -> i32\nfunc mk(b: Hook{origin h}) -> ref{origin p}/i32\n    origin p outlives h\n    return $abort(\"no\")\nfunc f(g: Hook{origin k}, o: ref/i32) -> ref{o}/i32\n    origin k outlives o\n    let z = mk(g@move)\n    return z\n", "", "")]
+    [InlineData("name-v", "struct Hook {origin input}\n    let call: (ref{input}/i32) -> i32\nfunc mk(b: Hook{origin h}) -> ref{origin p}/i32\n    p outlives h\n    return $abort(\"no\")\nfunc f(g: Hook{origin k}, o: ref/i32) -> ref{o}/i32\n    k outlives o\n    let z = mk(g@move)\n    return z\n", "", "")]
     [InlineData("name-i", CallOriginRelationTest.PickNewest + "    var b0: Option<ref/i32> = .None\n    let e = b0\n    let t = pick(wa@move, e, hc@move)\n" + CallOriginRelationTest.ReadNewest, "", "UnprovenOriginRelation_Kd: let u: Option<ref{r}/i32> = .Some(best)")]
     public void ACallReadsALocalsRegionByItsName(string form, string program, string given, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program.Replace("#", given, StringComparison.Ordinal) + MainDeclaration, records);

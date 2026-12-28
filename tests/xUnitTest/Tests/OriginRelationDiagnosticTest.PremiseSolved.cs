@@ -50,13 +50,13 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("z2qd", SolvedZ2 + "func bad(p: ref/i32, q: ref/i32) -> ref{p}/i32\n    return z2(q)\n", "UnprovenOriginRelation_Kd z2(q)")]
     [InlineData("z2qw", SolvedZ2 + "func bad(p: ref/i32, q: ref/i32) -> ref{p}/i32\n    return z2(q, .None)\n", "UnprovenOriginRelation_Kd z2(q, .None)")]
     [InlineData("annot", SolvedId + "func k(q: ref/i32, r: ref/i32) -> i32\n    let y: Option<ref{r}/ref{q}/i32> = id(.None)\n    return 0\n", "UnprovenOriginRelation_Kd ref{r}/ref{q}/i32")]
-    [InlineData("annotok", SolvedId + "func k(q: ref/i32, r: ref/i32) -> i32\n    origin q outlives r\n    let y: Option<ref{r}/ref{q}/i32> = id(.None)\n    return 0\n", "")]
+    [InlineData("annotok", SolvedId + "func k(q: ref/i32, r: ref/i32) -> i32\n    q outlives r\n    let y: Option<ref{r}/ref{q}/i32> = id(.None)\n    return 0\n", "")]
     [InlineData("idnest", SolvedId + SolvedUse + "func k(a: ref/i32, b: ref/i32) -> i32\n    return use(id(.None), a, b)\n", "")]
     [InlineData("idnestok", SolvedId + SolvedUse + "func k(a: ref/i32) -> i32\n    return use(id(.None), a, a)\n", "")]
     [InlineData("meth", SolvedBox + SolvedNested, "")]
     [InlineData("methst", SolvedStaticBox + SolvedNested, "UnprovenOriginRelation_Kd .None; UnprovenOriginRelation_Kd .None")]
     [InlineData("s3pexpl", SolvedMk2 + "func k(q: ref/i32) -> i32\n    return mk2<ref{q}/i32>(.None)\n", "UnprovenOriginRelation_Kd .None")]
-    [InlineData("s3pexplok", SolvedMk2 + "func k(q: ref/i32) -> i32\n    origin q outlives static\n    return mk2<ref{q}/i32>(.None)\n", "")]
+    [InlineData("s3pexplok", SolvedMk2 + "func k(q: ref/i32) -> i32\n    q outlives static\n    return mk2<ref{q}/i32>(.None)\n", "")]
     public void APremiseSolvedOriginTakesTheMeetOfItsBounds(string form, string body, string records)
         => AssertRecords(form, body, records, null);
 }

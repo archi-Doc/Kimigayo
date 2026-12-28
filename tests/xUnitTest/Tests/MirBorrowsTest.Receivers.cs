@@ -8,11 +8,12 @@ namespace XunitTest;
 /// captured (SPEC 15.6.4, 15.8.2, 15.6.1; PLAN G2022, G2021; DECISIONS R7-M324).</summary>
 public sealed partial class MirBorrowsTest
 {
-    // Holders of two related Origins (`==`, outlives, converse) and one without a clause, whose methods return at the receiver's Origin.
+    // Holders of two related Origins (equal, outlives, converse) and one without a clause, whose methods return at the receiver's Origin.
     private const string Receivers = """
         struct Same {origin a, origin b}
             Self is Copy
-            origin a == b
+            a outlives b
+            b outlives a
             public let p: Option<ref{a}/i32>
             public let q: Option<ref{b}/i32>
             public init(p: Option<ref{a}/i32>, q: Option<ref{b}/i32>)
@@ -20,7 +21,7 @@ public sealed partial class MirBorrowsTest
                 self.q = q
         struct Down {origin a, origin b}
             Self is Copy
-            origin a outlives b
+            a outlives b
             public let p: Option<ref{a}/i32>
             public let q: ref{b}/i32
             public init(p: Option<ref{a}/i32>, q: ref{b}/i32)
@@ -28,7 +29,7 @@ public sealed partial class MirBorrowsTest
                 self.q = q
         struct Up {origin a, origin b}
             Self is Copy
-            origin b outlives a
+            b outlives a
             public let p: Option<ref{a}/i32>
             public let q: Option<ref{b}/i32>
             public init(p: Option<ref{a}/i32>, q: Option<ref{b}/i32>)
@@ -46,7 +47,8 @@ public sealed partial class MirBorrowsTest
             public func get(self: ref{origin s}/Self) -> ref{s}/i32 => self.v@ref
         struct Made {origin a, origin b}
             Self is Copy
-            origin a == b
+            a outlives b
+            b outlives a
             public let p: Option<ref{a}/i32>
             public let q: Option<ref{b}/i32>
             public func f(self: ref/Self, z: ref{a}/i32) -> ref{b}/i32 => z
@@ -54,7 +56,8 @@ public sealed partial class MirBorrowsTest
                 self.p = p
                 self.q = q
         struct Outer {origin a, origin b}
-            origin a == b
+            a outlives b
+            b outlives a
             public let p0: Option<ref{a}/i32>
             public let q0: Option<ref{b}/i32>
             public init()

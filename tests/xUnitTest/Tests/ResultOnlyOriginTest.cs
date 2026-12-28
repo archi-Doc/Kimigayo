@@ -56,7 +56,7 @@ public class ResultOnlyOriginTest
             "var k = none()\nk = none()\nlet w = keep(none())\nlet a: i32 = 4\nlet f = fixedResult(a@ref)\nlet s = staticResult()\nmatch k\n    .Some(let v) => $abort(\"k\")\n    .None => ()\nmatch w\n    .Some(let v) => $abort(\"w\")\n    .None => ()\nmatch f\n    .Some(let v) => $abort(\"f\")\n    .None => ()\nmatch s\n    .Some(let v) => $abort(\"s\")\n    .None => ()";
         ScalarEmissionTest.EmitFixture("ResultOnlyOriginLocalRegion", program, string.Empty);
 
-        var source = "func bounded(a: ref/i32) -> ref{origin s}/i32\n    origin a outlives s\n    return a\nfunc caller(p: ref/i32) -> ref{static}/i32 => bounded(p)\nfunc local(p: ref/i32) -> i32\n    let k = bounded(p)\n    return k@follow\n" + Main;
+        var source = "func bounded(a: ref/i32) -> ref{origin s}/i32\n    a outlives s\n    return a\nfunc caller(p: ref/i32) -> ref{static}/i32 => bounded(p)\nfunc local(p: ref/i32) -> i32\n    let k = bounded(p)\n    return k@follow\n" + Main;
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "bounded(p)", "requires p outlives static, which is not proven"), (error.Code, Text(source, error.Span), error.Label));
         Assert.Equal("fit", error.Reason![3].Value);

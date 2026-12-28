@@ -472,7 +472,7 @@ public partial class AssociatedInferenceTest
     [Fact]
     public void KnownResultPortionsRetainOrdinaryOriginCompatibility()
     {
-        Bound("struct S {origin longer, origin shorter}\n    origin longer outlives shorter\n    contract C\n        associate Item\n        func read() -> (Self.Item, ref{shorter}/i32)\n    Self is C\n    public func read() -> (i32, ref{longer}/i32) => $abort(\"unused\")");
+        Bound("struct S {origin longer, origin shorter}\n    longer outlives shorter\n    contract C\n        associate Item\n        func read() -> (Self.Item, ref{shorter}/i32)\n    Self is C\n    public func read() -> (i32, ref{longer}/i32) => $abort(\"unused\")");
     }
 
     [Theory]
@@ -480,7 +480,7 @@ public partial class AssociatedInferenceTest
     [InlineData(true, true)]
     public void ConflictingOriginsNeedAnExplicitCompatiblePublicType(bool explicitBinding, bool valid)
     {
-        var c = CompilationTestHelper.ParseSuccess("struct S {origin longer, origin shorter}\n    origin longer outlives shorter\n    contract C\n        associate Item\n        func read() -> Self.Item\n        func other() -> Self.Item\n    Self is C\n" +
+        var c = CompilationTestHelper.ParseSuccess("struct S {origin longer, origin shorter}\n    longer outlives shorter\n    contract C\n        associate Item\n        func read() -> Self.Item\n        func other() -> Self.Item\n    Self is C\n" +
             (explicitBinding ? "    associate C.Item is ref{shorter}/i32\n" : string.Empty) +
             "    public func read() -> ref{longer}/i32 => $abort(\"unused\")\n    public func other() -> ref{shorter}/i32 => $abort(\"unused\")");
         Assert.True(c.Bind().IsComplete == valid, Describe(c));
@@ -494,7 +494,7 @@ public partial class AssociatedInferenceTest
 
     [Theory]
     [InlineData("ref/i32", "")]
-    [InlineData("ref{origin a}/i32", "        origin a == static\n")]
+    [InlineData("ref{origin a}/i32", "        a outlives static\n        static outlives a\n")]
     public void PartialResultsCompleteIndependentOriginsWithTheOrdinaryHeader(string result, string clause)
     {
         var c = Bound("contract C\n    associate Item\n    associate Other\n    func read() -> (Self.Item, Self.Other)\n    func other() -> Self.Other\nstruct S\n    Self is C\n    public func read() -> (" + result + ", Self.Other)\n" + clause + "        $abort(\"unused\")\n    public func other() -> i32 => 1");

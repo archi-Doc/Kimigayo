@@ -26,7 +26,7 @@ public partial class LocalRegionInferenceTest
     private const string ToldTypes = "struct Hook {origin input}\n    public let call: Option<(ref{input}/i32) -> i32>\n    public init() => self.call = .None\n" +
         "struct Conv {origin i, origin o}\n    public let call: (ref{i}/i32) -> ref{o}/i32\n    public init(call: (ref{i}/i32) -> ref{o}/i32) => self.call = call@move\n" +
         "struct Box {origin b}\n    public var v: ref{b}/i32\n    public init(v: ref{b}/i32) => self.v = v\n" +
-        "func idc() -> Conv{i: origin kI, o: origin kO}\n    origin kI outlives kO\n    return Conv.init(func [] (y: ref/i32) -> ref{y}/i32 => y)\n";
+        "func idc() -> Conv{i: origin kI, o: origin kO}\n    kI outlives kO\n    return Conv.init(func [] (y: ref/i32) -> ref{y}/i32 => y)\n";
 
     // Without a premise the program has `records`; with `y outlives x` it has none. free-*: no reader takes t's candidate. leaves: t is given out at r, which y
     // does not outlive. The takers: a Closure, also one made before the store (15.6.5: "Statements after the nested body count"), and a
@@ -36,18 +36,18 @@ public partial class LocalRegionInferenceTest
     [Theory]
     [InlineData("free-put", "i32", "", TakenPut + "    return t@follow\n", "")]
     [InlineData("free-slot", "i32", "", TakenSlot + "    return t@follow\n", "")]
-    [InlineData("leaves", "ref{r}/i32", "    origin x outlives r\n", TakenSlot + "    return t\n", "UnprovenOriginRelation_Kd: return t")]
+    [InlineData("leaves", "ref{r}/i32", "    x outlives r\n", TakenSlot + "    return t\n", "UnprovenOriginRelation_Kd: return t")]
     [InlineData("closure", "ref{x}/i32", "", TakenSlot + "    let d = func [t] () -> ref{x}/i32 => t\n    return d()\n", "UnprovenOriginRelation_Kd: t = z")]
     [InlineData("closure-before", "ref{x}/i32", "", "    var t = x\n    let d = func [t] () -> ref{x}/i32 => t\n    put(t@uniq, y)\n    return d()\n", "UnprovenOriginRelation_Kd: put(t@uniq, y)")]
-    [InlineData("proof", "i32", "    origin x outlives static\n", TakenSlot + "    return owned(t)\n", "UnprovenOriginRelation_Kd: t = z")]
-    [InlineData("cycle", "i32", "    origin x outlives static\n", TakenEnd + "    var q = t\n    t = z\n    q = t\n    t = q\n    return owned(q)\n", "UnprovenOriginRelation_Kd: t = z")]
-    [InlineData("equal", "i32", "    origin x outlives static\n", TakenEnd + "    var q = t\n    same(t@uniq, q@uniq)\n    t = z\n    return owned(q)\n", "UnprovenOriginRelation_Kd: t = z")]
-    [InlineData("chosen", "i32", "    origin x outlives static\n", TakenPut + "    return pick(t, true)\n", "UnprovenOriginRelation_Kd: put(t@uniq, y)")]
-    [InlineData("not-chosen", "i32", "    origin x outlives static\n", TakenPut + "    return pick(t, 1)\n", "")]
+    [InlineData("proof", "i32", "    x outlives static\n", TakenSlot + "    return owned(t)\n", "UnprovenOriginRelation_Kd: t = z")]
+    [InlineData("cycle", "i32", "    x outlives static\n", TakenEnd + "    var q = t\n    t = z\n    q = t\n    t = q\n    return owned(q)\n", "UnprovenOriginRelation_Kd: t = z")]
+    [InlineData("equal", "i32", "    x outlives static\n", TakenEnd + "    var q = t\n    same(t@uniq, q@uniq)\n    t = z\n    return owned(q)\n", "UnprovenOriginRelation_Kd: t = z")]
+    [InlineData("chosen", "i32", "    x outlives static\n", TakenPut + "    return pick(t, true)\n", "UnprovenOriginRelation_Kd: put(t@uniq, y)")]
+    [InlineData("not-chosen", "i32", "    x outlives static\n", TakenPut + "    return pick(t, 1)\n", "")]
     public void ARegionOutlivesItsCandidateWhereItIsTaken(string form, string result, string premise, string body, string records)
     {
         CompilationTestHelper.AssertRecordsAtLines($"{form}-i", Program(string.Empty), records);
-        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program("    origin y outlives x\n"), string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program("    y outlives x\n"), string.Empty);
 
         string Program(string more) => $"{TakenTypes}func mt(x: ref/i32, y: ref/i32, r: ref/i32) -> {result}\n{premise}{more}{body}public func main() => ()\n";
     }
@@ -65,7 +65,7 @@ public partial class LocalRegionInferenceTest
         CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program(string.Empty, "ref", string.Empty), string.Empty);
 
         string Program(string layer, string spelled, string clause)
-            => $"{ToldTypes}func mkh<{layer}U>(wa: {spelled}{{origin a0}}/U, {parameter}) -> Hook{{origin k}}\n{clause}    origin {end} outlives a0\n    origin k outlives a0\n    return Hook.init()\n" +
+            => $"{ToldTypes}func mkh<{layer}U>(wa: {spelled}{{origin a0}}/U, {parameter}) -> Hook{{origin k}}\n{clause}    {end} outlives a0\n    k outlives a0\n    return Hook.init()\n" +
                 $"func f<{layer}T>(p: ref/i32, wm: Option<{spelled}{{origin a}}/ref{{p}}/i32>, wa: {spelled}{{a}}/i32) -> ref{{a}}/i32\n{clause}{locals}" +
                 $"    var h: Hook{{origin y}} = mkh(wa@move, {argument})\n{use}public func main() => ()\n";
     }
@@ -78,12 +78,12 @@ public partial class LocalRegionInferenceTest
     public void ALimitOfOneCaseLeavesTheBoundOfEveryCase(string form, string use)
     {
         CompilationTestHelper.AssertRecordsAtLines($"{form}-i", Program(string.Empty), "UnprovenOriginRelation_Kd: let t = join(p, wa@move, g@move, r)");
-        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program("    origin p outlives r\n"), string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program("    p outlives r\n"), string.Empty);
 
         string Program(string more)
             => $"{ToldTypes}func join<s2/U>(w: ref{{origin p0}}/i32, wa: s2{{origin a0}}/U, wb: Conv{{i: origin h, o: a0}}, z: ref{{origin z0}}/i32) -> ref{{origin q}}/i32\n    s2 is owner or ref\n" +
-                "    origin p0 outlives h\n    origin a0 outlives q\n    origin z0 outlives q\n    let c = wb.call@move\n    return c(w)\n" +
-                $"func f<s/T>(p: ref/i32, wm: Option<s{{origin a}}/ref{{p}}/i32>, wa: s{{a}}/i32, r: ref/i32) -> ref{{r}}/i32\n    s is owner or ref\n    origin a outlives r\n{more}" +
+                "    p0 outlives h\n    a0 outlives q\n    z0 outlives q\n    let c = wb.call@move\n    return c(w)\n" +
+                $"func f<s/T>(p: ref/i32, wm: Option<s{{origin a}}/ref{{p}}/i32>, wa: s{{a}}/i32, r: ref/i32) -> ref{{r}}/i32\n    s is owner or ref\n    a outlives r\n{more}" +
                 $"    let g = idc()\n    let t = join(p, wa@move, g@move, r)\n{use}public func main() => ()\n";
     }
 
@@ -97,10 +97,10 @@ public partial class LocalRegionInferenceTest
     public void ABoundOfEveryCaseThatGivesNothingOutlivesTheLimitOfOneCase(string limit, string parameter, string second, string argument)
     {
         CompilationTestHelper.AssertRecordsAtLines($"{limit}{second}-i", Program(string.Empty), $"UnprovenOriginRelation_Kd: return sink(p, wa@move{argument}, g@move)");
-        CompilationTestHelper.AssertRecordsAtLines($"{limit}{second}-v", Program($"    origin p outlives {limit}\n"), string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines($"{limit}{second}-v", Program($"    p outlives {limit}\n"), string.Empty);
 
         string Program(string more)
-            => $"{ToldTypes}func sink<s2/U>(w: ref{{origin p0}}/i32, wa: s2{{origin a0}}/U{parameter}, wb: Conv{{i: origin h, o: a0}}) -> i32\n    s2 is owner or ref\n    origin p0 outlives h\n    return 7\n" +
+            => $"{ToldTypes}func sink<s2/U>(w: ref{{origin p0}}/i32, wa: s2{{origin a0}}/U{parameter}, wb: Conv{{i: origin h, o: a0}}) -> i32\n    s2 is owner or ref\n    p0 outlives h\n    return 7\n" +
                 $"func f<s/T>(p: ref/i32, wa: s{{{(limit == "static" ? limit : "origin " + limit)}}}/i32{second}) -> i32\n    s is owner or ref\n{more}    let g = idc()\n    return sink(p, wa@move{argument}, g@move)\npublic func main() => ()\n";
     }
 
@@ -110,8 +110,8 @@ public partial class LocalRegionInferenceTest
     [Theory]
     [InlineData("wf", "wy: ref{w0}/i32", "ref{m}/i32", "", "return sink(z, y, wa@move, g@move, wd@move)")]
     [InlineData("value", "wy: ref{w0}/i32", "ref{m}/i32", "", "let k = sink<s/i32>\n    return k(z, y, wa@move, g@move, wd@move)")]
-    [InlineData("equal", "wp: ref{origin p0}/i32", "ref{m}/i32", "    origin p0 outlives h\n", "return sink(z, y, wa@move, g@move, wd@move)")]
-    [InlineData("turn", "wl: u2{origin x0}/X, wq: v2{x0}/W", "u2{m}/X", "    origin a0 outlives x0\n    origin x0 outlives m\n", "return sink(z, wl@move, wq@move, wa@move, g@move, wd@move)")]
+    [InlineData("equal", "wp: ref{origin p0}/i32", "ref{m}/i32", "    p0 outlives h\n", "return sink(z, y, wa@move, g@move, wd@move)")]
+    [InlineData("turn", "wl: u2{origin x0}/X, wq: v2{x0}/W", "u2{m}/X", "    a0 outlives x0\n    x0 outlives m\n", "return sink(z, wl@move, wq@move, wa@move, g@move, wd@move)")]
     [InlineData("result", "wq: ref/i32", "Conv{i: a0, o: m}", "", "let k = sink(z, z@follow, wa@move, g@move, wd@move)\n    let c = k.call@ref\n    return c@follow(y)", "return c@follow(y)")] // SPEC 15.3.6: the result's i is a0, wa's a where s is a borrow, and z's own bound where not, so the call holds and y fails where it is given to c (blind .88, 1225dz)
     public void ARelationIsAskedOfAFoldedVariablesWholeValue(string name, string input, string result, string relations, string body, string at = "(z, ")
         => CompilationTestHelper.AssertRecordsAtLines(name, FoldedVariable(name == "turn", input, result, relations, string.Empty, body), $"UnprovenOriginRelation_Kd: {body.Split('\n').First(x => x.Contains(at, StringComparison.Ordinal)).Trim()}");
@@ -121,11 +121,11 @@ public partial class LocalRegionInferenceTest
     // premise that y outlives c proves it (-v); without the premise the read through d is not proven where s is an owner (-i). Labels, blind (b1225eg): late VALID .85,
     // uniq VALID .86, the twins INVALID .93.
     [Theory]
-    [InlineData("late", "wk: uniq/Cell{origin t}", "    origin t outlives a0\n", "var e = Cell.init()\n    let n = sink(z, e@uniq, wa@move, g@move, wd@move)\n    let n0 = tie(d@uniq, e@uniq)\n    let c = d.call@ref\n    return c@follow(y)")]
-    [InlineData("uniq", "wk: uniq/Conv{i: origin j}", "    origin j outlives a0\n", "let n = sink(z, d@uniq, wa@move, g@move, wd@move)\n    let c = d.call@ref\n    return c@follow(y)")]
+    [InlineData("late", "wk: uniq/Cell{origin t}", "    t outlives a0\n", "var e = Cell.init()\n    let n = sink(z, e@uniq, wa@move, g@move, wd@move)\n    let n0 = tie(d@uniq, e@uniq)\n    let c = d.call@ref\n    return c@follow(y)")]
+    [InlineData("uniq", "wk: uniq/Conv{i: origin j}", "    j outlives a0\n", "let n = sink(z, d@uniq, wa@move, g@move, wd@move)\n    let c = d.call@ref\n    return c@follow(y)")]
     public void AFoldedVariablesValueReadsAVarRegionsCandidateInTurn(string name, string input, string relations, string body)
     {
-        CompilationTestHelper.AssertRecordsAtLines($"{name}-v", FoldedVariable(false, input, "i32", relations, "    origin y outlives c\n", body), string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines($"{name}-v", FoldedVariable(false, input, "i32", relations, "    y outlives c\n", body), string.Empty);
         CompilationTestHelper.AssertRecordsAtLines($"{name}-i", FoldedVariable(false, input, "i32", relations, string.Empty, body), "UnprovenOriginRelation_Kd: return c@follow(y) | ...");
     }
 
@@ -144,13 +144,13 @@ public partial class LocalRegionInferenceTest
     public void ABoundOfAMeetIsTheOneOperandsThatGives(string form, string meet, string use, string closure, string early, string end)
     {
         CompilationTestHelper.AssertRecordsAtLines($"{form}-i", Program(string.Empty), $"UnprovenOriginRelation_Kd: {closure}");
-        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program("    origin n outlives e\n"), string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program("    n outlives e\n"), string.Empty);
 
         string Program(string premise)
         {
             var generic = meet == OwnerMeet;
             return $"{CopyD}func leak{(generic ? "<s/T>" : string.Empty)}(p: ref/i32, {(generic ? "m0: s/T, " : string.Empty)}n: ref/i32, e0: ref{{origin e}}/i32) -> ref{{e}}/i32\n{(generic ? "    s is owner or ref\n" : string.Empty)}" +
-                $"    origin p outlives e\n{premise}    var d = p\n{meet}{early}{use}    {closure}\n{end}public func main() => ()\n";
+                $"    p outlives e\n{premise}    var d = p\n{meet}{early}{use}    {closure}\n{end}public func main() => ()\n";
         }
     }
 
@@ -166,11 +166,11 @@ public partial class LocalRegionInferenceTest
     {
         const string Closure = "let c = func [b] () -> ref{e}/i32 => b";
         CompilationTestHelper.AssertRecordsAtLines($"{form}-i", Program(string.Empty), $"UnprovenOriginRelation_Kd: {Closure}");
-        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program("    origin n outlives e\n"), string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program("    n outlives e\n"), string.Empty);
 
         string Program(string premise)
             => "func g<s2/U>(x: Option<ref{origin q}/i32>, y: s2{q}/U) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\n" +
-                $"func k<s/T>(p: ref/i32, z: s{{origin m}}/i32, n: ref/i32) -> ref{{origin e}}/i32\n    s is {cases}\n    origin p outlives e\n    origin n outlives m\n{premise}    var b = p\n    var x = n\n" +
+                $"func k<s/T>(p: ref/i32, z: s{{origin m}}/i32, n: ref/i32) -> ref{{origin e}}/i32\n    s is {cases}\n    p outlives e\n    n outlives m\n{premise}    var b = p\n    var x = n\n" +
                 $"{(late ? $"    {Closure}\n" : string.Empty)}    let t = g<s/i32>(.Some(b), z@move)\n    let u = t\n    let h: (ref{{{meet}}}/i32) -> i32 = use1\n    let r = h({argument})\n" +
                 $"{(late ? string.Empty : $"    {Closure}\n")}    return c()\npublic func main() => ()\n";
     }
@@ -184,7 +184,7 @@ public partial class LocalRegionInferenceTest
     [InlineData("late2-v", "    w = .Some(D.init(q))\n    return e0\n", "")]
     public void ABoundOfAMeetOfWhichTwoOperandsGiveIsNoneOfEither(string form, string use, string records)
     {
-        var program = $"{CopyD}func leak(p: ref/i32, n: ref/i32, q: ref/i32, e0: ref{{origin e}}/i32) -> ref{{e}}/i32\n    origin p outlives e\n    origin n outlives q\n    var d = p\n{Meet}" +
+        var program = $"{CopyD}func leak(p: ref/i32, n: ref/i32, q: ref/i32, e0: ref{{origin e}}/i32) -> ref{{e}}/i32\n    p outlives e\n    n outlives q\n    var d = p\n{Meet}" +
             $"    let y: Option<ref{{xx}}/i32> = .Some(n)\n{use}public func main() => ()\n";
         CompilationTestHelper.AssertRecordsAtLines(form, program, records);
     }
@@ -200,7 +200,7 @@ public partial class LocalRegionInferenceTest
         var program = "struct C {origin s}\n    public let f: (ref{s}/i32) -> i32\n    public init(f: (ref{s}/i32) -> i32) => self.f = f@move\nstruct S {origin s}\n    Self is Copy\n    public let f: ref{s}/i32\n" +
             "    public init(f: ref{s}/i32) => self.f = f\nstruct D {origin s}\n    public let f: (ref{s}/i32) -> ref{s}/i32\n    public init(f: (ref{s}/i32) -> ref{s}/i32) => self.f = f@move\n" +
             $"func leak{(form == "s" ? "<s/T>(m0: s/T, " : "(")}na: ref{{origin a}}/i32, nb: ref{{origin b}}/i32, nc: ref{{origin c}}/i32, nm: ref{{origin m}}/i32) -> i32\n{(form == "s" ? "    s is owner or ref\n" : string.Empty)}" +
-            $"    origin a outlives m\n    origin m outlives b\n    origin c outlives b\n    let j0: Option<{first}> = .None\n    let t0: (Option<S{{origin x0}}>, Option<{firstSlot}>) = (.None, j0@move)\n    let i1: Option<S{{c}}> = .None\n" +
+            $"    a outlives m\n    m outlives b\n    c outlives b\n    let j0: Option<{first}> = .None\n    let t0: (Option<S{{origin x0}}>, Option<{firstSlot}>) = (.None, j0@move)\n    let i1: Option<S{{c}}> = .None\n" +
             "    let j1: Option<D{b}> = .None\n    var t1: (Option<S{origin x1}>, Option<D{x1}>) = (i1@move, j1@move)\n    let i: Option<S{x0 and x1}> = .None\n    let v: Option<S{origin y}> = i\n" +
             $"    let i2: Option<C{{y}}> = .None\n    let j2: Option<{both}> = .None\n    let t2: (Option<C{{origin x2}}>, Option<{bothSlot}>) = (i2@move, j2@move)\n    let e0: Option<ref{{a}}/ref{{x2}}/i32> = .None\n    return 1\npublic func main() => ()\n";
         CompilationTestHelper.AssertRecordsAtLines(form, program, records);
@@ -231,7 +231,7 @@ public partial class LocalRegionInferenceTest
     public void WhatARegionReadFromBelowLeadsToIsOutlivedByItsValue(string form, string evidence, string body, string line)
     {
         CompilationTestHelper.AssertRecordsAtLines(form, Program(string.Empty), $"UnprovenOriginRelation_Kd: {line}");
-        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program("    origin b outlives o\n"), string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program("    b outlives o\n"), string.Empty);
 
         string Program(string premise) => FromBelow($"{EqlType}func k(b: ref/i32, o: ref/i32) -> ref{{o}}/i32\n{premise}", $"    {evidence}\n    {body}\n");
     }
@@ -239,7 +239,7 @@ public partial class LocalRegionInferenceTest
     // The callable's own input names the region: its call asks it of b, and e7's Type of h, whose end is o. Label: blind INVALID .94, set 1225-m-uh.
     [Theory]
     [InlineData("", "UnprovenOriginRelation_Kd: let e7: Option<ref{r}/ref{h}/i32> = .None | UnprovenOriginRelation_Kd: let w = func [e4, e7] (z: ref{c}/i32) -> ref{o}/i32 => z")]
-    [InlineData("    origin b outlives o\n", "")]
+    [InlineData("    b outlives o\n", "")]
     public void ACalledClosureThatNamesTheRegionProvesNoMore(string premise, string records)
     {
         var body = "    let e0: Option<ref{b}/ref{c}/i32> = .None\n    let e4: Option<ref{h}/ref{c}/i32> = .None\n    var rr: Option<D{origin r}> = .Some(D.init(o))\n    let e7: Option<ref{r}/ref{h}/i32> = .None\n" +
@@ -256,7 +256,7 @@ public partial class LocalRegionInferenceTest
         var body = string.Format(order, "let e0: Option<ref{b}/ref{c}/i32> = .None\n", "let dd: Option<C{origin d}> = idc(cc@move)\n") +
             "    let e4: Option<ref{h}/ref{d}/i32> = .None\n    let w = func [e4] (z: ref{b}/i32) -> ref{h}/i32 => z\n    let q = w(b)\n    var r = pk(o, .Some(q))\n    let get = func [r] () -> ref{o}/i32 => r\n    return get()\n";
         CompilationTestHelper.AssertRecordsAtLines(form, Program(string.Empty), "UnprovenOriginRelation_Kd: var r = pk(o, .Some(q))");
-        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program("    origin b outlives o\n"), string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program("    b outlives o\n"), string.Empty);
 
         string Program(string premise) => FromBelow($"func idc(c: Option<C{{origin x}}>) -> Option<C{{x}}> => c@move\nfunc k(b: ref/i32, o: ref/i32) -> ref{{o}}/i32\n{premise}", body);
     }
@@ -264,7 +264,7 @@ public partial class LocalRegionInferenceTest
     // Two such regions in a row: d has p and o, c has b and p. Labels: blind INVALID .95, set 1225-m-tt; the twin on the author's.
     [Theory]
     [InlineData("two-steps", "", "UnprovenOriginRelation_Kd: let w = func [e4, e7, f4] (z: ref{b}/i32) -> ref{g}/i32 => z")]
-    [InlineData("two-steps-v", "    origin b outlives p\n    origin p outlives o\n", "")]
+    [InlineData("two-steps-v", "    b outlives p\n    p outlives o\n", "")]
     public void TwoRegionsReadFromBelowInARowEachHaveACandidate(string form, string premises, string records)
     {
         var body = "    var h2: Option<C{origin g}> = .None\n    var c2: Option<C{origin d}> = .None\n    let e0: Option<ref{b}/ref{c}/i32> = .None\n    let e4: Option<ref{h}/ref{c}/i32> = .None\n    var rr: Option<D{origin r}> = .Some(D.init(p))\n" +
@@ -276,7 +276,7 @@ public partial class LocalRegionInferenceTest
     // A body further out: f reads d of k as b only where k shows it, and without that f does not show `b outlives g` for its own c, so w's relation in f falls too. Labels: the author's.
     [Theory]
     [InlineData("", "UnprovenOriginRelation_Kd: let w = func [e4] (z: ref{b}/i32) -> ref{h}/i32 => z")]
-    [InlineData("    origin b outlives o\n", "")]
+    [InlineData("    b outlives o\n", "")]
     public void ABodyShowsARegionsCandidateByWhatTheBodiesAroundItShow(string premise, string records)
     {
         var body = "    var gg: Option<C{origin g}> = .None\n    var dd: Option<C{origin d}> = .None\n    let u0: Option<ref{b}/ref{d}/i32> = .None\n    let u4: Option<ref{g}/ref{d}/i32> = .None\n    let m: ref{g}/i32 = o\n" +
@@ -295,20 +295,20 @@ public partial class LocalRegionInferenceTest
             "        let e0: Option<ref{b}/ref{c}/i32> = .None\n        let e4: Option<ref{t}/ref{c}/i32> = .None\n        let w = func [e4] (z: ref{b}/i32) -> ref{t}/i32 => z\n        let r = w(b)\n" +
             "        let r2: ref{h and o}/i32 = r\n        return func [r2] (s: uniq/ref{h and o}/i32, u: uniq/ref{h and p}/i32) => s@follow = r2\n" +
             "    let g = f@move()\n    var x: ref/i32 = o\n    var y: ref/i32 = p\n    g(x@uniq, y@uniq)\n    return x\n";
-        CompilationTestHelper.AssertRecordsAtLines("choices", FromBelow("func k(b: ref/i32, o: ref/i32, p: ref/i32) -> ref{o}/i32\n    origin b outlives o\n    origin b outlives p\n", body, string.Empty), string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines("choices", FromBelow("func k(b: ref/i32, o: ref/i32, p: ref/i32) -> ref{o}/i32\n    b outlives o\n    b outlives p\n", body, string.Empty), string.Empty);
     }
 
     [Fact]
     public void WhatANestedBodyOnlyCapturesFormsNoRelation()
     {
         var body = "    let e0: Option<ref{b}/ref{c}/i32> = .None\n    let e4: Option<ref{h}/ref{c}/i32> = .None\n    let w = func [e4] () -> i32 => 1\n    let g: ref{h}/i32 = q\n    var r = pk(o, .Some(g))\n    let get = func [r] () -> ref{o}/i32 => r\n    return get()\n";
-        CompilationTestHelper.AssertRecordsAtLines("captured-only", FromBelow("func k(b: ref/i32, o: ref/i32, q: ref/i32) -> ref{o}/i32\n    origin q outlives o\n", body), string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines("captured-only", FromBelow("func k(b: ref/i32, o: ref/i32, q: ref/i32) -> ref{o}/i32\n    q outlives o\n", body), string.Empty);
     }
 
     // As above for a Constraint proof (15.2.3): the erased Closure is Owned, so r is read as `static`, and h leads there.
     [Theory]
     [InlineData("", "UnprovenOriginRelation_Kd: let w = func [e4] (z: ref{b}/i32) -> ref{h}/i32 => z")]
-    [InlineData("    origin b outlives static\n", "")]
+    [InlineData("    b outlives static\n", "")]
     public void WhatARegionReadFromBelowLeadsToByAProofIsOutlivedByItsValue(string premise, string records)
     {
         var body = "    let e0: Option<ref{b}/ref{c}/i32> = .None\n    let e4: Option<ref{h}/ref{c}/i32> = .None\n    let w = func [e4] (z: ref{b}/i32) -> ref{h}/i32 => z\n    let q = w(b)\n    var r = o\n    r = .Some(q)\n" +
@@ -335,10 +335,10 @@ public partial class LocalRegionInferenceTest
 
     // A generic f that calls sink, whose a0 bounds its w0 and is outlived by its m, with y's borrow, which outlives a alone.
     private static string FoldedVariable(bool turn, string input, string result, string relations, string premise, string body)
-        => $"{ToldTypes}struct Cell {{origin r}}\n    public var v: Option<ref{{r}}/i32>\n    public init() => self.v = .None\nfunc tie(wk: uniq/Conv{{i: origin j}}, wt: uniq/Cell{{origin t}}) -> i32\n    origin j outlives t\n    return 1\n" +
+        => $"{ToldTypes}struct Cell {{origin r}}\n    public var v: Option<ref{{r}}/i32>\n    public init() => self.v = .None\nfunc tie(wk: uniq/Conv{{i: origin j}}, wt: uniq/Cell{{origin t}}) -> i32\n    j outlives t\n    return 1\n" +
             $"func sink<s2/U{(turn ? ", u2/X, v2/W" : string.Empty)}>(wz: ref{{origin a0}}/ref{{origin w0}}/i32, {input}, wa: s2{{a0}}/U, wb: Conv{{i: origin h, o: a0}}, wd: Hook{{origin m}}) -> {result}\n    s2 is owner or ref\n{(turn ? "    u2 is owner or ref\n    v2 is owner or ref\n" : string.Empty)}" +
-            $"    origin a0 outlives m\n{relations}    return $abort(\"no\")\n" +
+            $"    a0 outlives m\n{relations}    return $abort(\"no\")\n" +
             $"func f<s/T{(turn ? ", u/X, v/W" : string.Empty)}>(z: ref/ref{{origin w}}/i32, y: ref/i32, wa: s{{origin a}}/i32, wm: Option<s{{c}}/ref{{a}}/i32>, wd: Hook{{origin c}}{(turn ? ", wl: u{origin l}/i32, wq: v{static}/i32" : string.Empty)}) -> " +
-            $"{(turn ? "u{c}/i32" : "ref{c}/i32")}\n    s is owner or ref\n{(turn ? "    u is owner or ref\n    v is owner or ref\n    origin l outlives a\n" : string.Empty)}    origin z outlives c\n    origin y outlives a\n{premise}" +
+            $"{(turn ? "u{c}/i32" : "ref{c}/i32")}\n    s is owner or ref\n{(turn ? "    u is owner or ref\n    v is owner or ref\n    l outlives a\n" : string.Empty)}    z outlives c\n    y outlives a\n{premise}" +
             $"    let g = idc()\n    var d = idc()\n    {body}\npublic func main() => ()\n";
 }

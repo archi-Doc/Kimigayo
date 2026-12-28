@@ -49,23 +49,16 @@ public partial class SourceDocumentAndDiagnosticTest
     public void MovingAContextRecordedRecoveryKeepsTheKnownPrerequisite()
     {
         const string Header = "func f(x: ref{origin a}/i32, y: ref{origin b}/i32)\n";
-        var donor = CompilationTestHelper.Parse(Header + "    origin a = b\n    ()\nlet unrelated = 2 +", "donor.kimi");
-        var recipient = CompilationTestHelper.ParseSuccess(Header + "    origin a outlives b\n    ()", "recipient.kimi");
+        var donor = CompilationTestHelper.Parse(Header + "    a b\n    ()\nlet unrelated = 2 +", "donor.kimi");
+        var recipient = CompilationTestHelper.ParseSuccess(Header + "    ()", "recipient.kimi");
         var from = Assert.Single(KotoTree.Walk(donor.Kotonoha.RootKoto).OfType<FunctionKoto>(), node => node.Name == "f");
         var to = Assert.Single(KotoTree.Walk(recipient.Kotonoha.RootKoto).OfType<FunctionKoto>(), node => node.Name == "f");
-        var moved = Assert.Single(OriginClauses.Get(from));
-        var old = Assert.Single(OriginClauses.Get(to));
+        var moved = Assert.IsType<ErrorKoto>(from.Body!.Items[0]);
+        var old = Assert.Single(to.Body!.Items);
         Assert.NotNull(moved.CodeContext.RecoveryCause(moved));
-        var expected = Assert.Single(TestDiagnostics.Of(donor), diagnostic => diagnostic.Code == "OriginRelationOperator_Kd");
-        var reader = new TokenReader(moved.CodeContext, string.Empty, []);
-        var placeholder = new OriginRelationKoto(
-            ref reader,
-            moved.Span,
-            new IdentifierNameKoto(moved, "a"),
-            new IdentifierNameKoto(moved, "b"),
-            false);
-        ParseTestHelper.Detach(moved, placeholder);
-        Assert.True(KotoHelper.Replace(to, old, moved));
+        var expected = Assert.Single(TestDiagnostics.Of(donor), diagnostic => diagnostic.Code == "ExpectedSyntax_Kd");
+        ParseTestHelper.Detach(moved, new CodeBlockKoto(moved.CodeContext));
+        Assert.True(KotoHelper.Replace(to.Body, old, moved));
         Assert.NotNull(moved.CodeContext.RecoveryCause(moved));
         Assert.False(recipient.Bind().IsComplete);
         recipient.Binding.ReportDiagnostics();

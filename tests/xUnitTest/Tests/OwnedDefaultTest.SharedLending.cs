@@ -30,9 +30,9 @@ public partial class OwnedDefaultTest
     private const string MeetP = "func p(k: ref{origin c}/Qm{x: origin k1X, y: origin k1Y}, z: ref{origin u}/ref{origin a}/i32) -> uniq{u}/ref{a}/i32\n";
     private const string MeetThree = "func p(k: ref{origin c}/Qm{x: origin k1X, y: origin k1Y, z: origin k1Z}, z: ref{origin u}/ref{origin a}/i32) -> uniq{u}/ref{a}/i32\n";
     private const string MeetTwo = "func p(k: ref{origin c}/Qm{x: origin k1X, y: origin k1Y}, z: ref{origin u}/ref{origin a}/i32, o: uniq{origin v}/Option<uniq{origin w}/ref{a}/i32>) -> uniq{u}/ref{a}/i32\n";
-    private const string MeetClosure = "func outer(k: ref{origin c}/Qm{x: origin k1X, y: origin k1Y}, z: ref{origin u}/ref{origin a}/i32) -> i32\n    origin k1X outlives u\n";
+    private const string MeetClosure = "func outer(k: ref{origin c}/Qm{x: origin k1X, y: origin k1Y}, z: ref{origin u}/ref{origin a}/i32) -> i32\n    k1X outlives u\n";
     private const string MeetClosureBody = "    let f = func [k] (z2: ref{u}/ref{a}/i32) -> uniq{u}/ref{a}/i32 => $abort(\"x\")\n";
-    private const string MeetPMeet = "func p(k: ref{origin c}/Qm{x: origin k1X, y: origin k1Y}, z: ref{u and w}/ref{origin a}/i32, pu: ref{origin u}/i32, pw: ref{origin w}/i32) -> uniq{u and w}/ref{a}/i32\n    origin k1X outlives u\n";
+    private const string MeetPMeet = "func p(k: ref{origin c}/Qm{x: origin k1X, y: origin k1Y}, z: ref{u and w}/ref{origin a}/i32, pu: ref{origin u}/i32, pw: ref{origin w}/i32) -> uniq{u and w}/ref{a}/i32\n    k1X outlives u\n";
     private const string MeetRecord = "UnprovenConstraint_Kd uniq{u}/ref{a}/i32 <- ref{origin c}/Qm{x: origin k1X, y: origin k1Y}";
 
     // Types past Binding's height limit H (IMPL A.4, 21.3.2): D12<T>.Item doubles its Type at each level, so Box<(D12<i32>.Item, i32)>'s
@@ -73,8 +73,8 @@ public partial class OwnedDefaultTest
     [InlineData("property-owned", "contract SlotsP\n    property slot: uniq/i64 has get\n", "")]
     [InlineData("closure", "func g()\n    let z: i32 = 1\n    var o = Cells.init(z@ref)\n    let k = o@ref\n    let f = func [k] () -> uniq{k}/ref{k}/i32 => $abort(\"x\")\n", "UnprovenConstraint_Kd uniq{k}/ref{k}/i32 <- func [k] () -> uniq{k}/ref{k}/i32 => $abort(\"x\")")] // 2.2: its receiver, input 0
     [InlineData("closure-owned", "func g()\n    let z: i32 = 1\n    var o = Cells.init(z@ref)\n    let k = o@ref\n    let f = func [k] () -> uniq{k}/i64 => $abort(\"x\")\n", "")]
-    [InlineData("closure-identity", "func g<Y>(a: ref{origin k}/i32, r: ref{origin c}/i32)\n    Y is ref{k}/Cells{c}\n    origin c outlives k\n    let f = func [] (t: Y) -> uniq{k}/ref{c}/i32 => $abort(\"x\")\n", "UnprovenConstraint_Kd uniq{k}/ref{c}/i32 <- Y")] // t-arr-c-i (PLAN G2643): the shared layer that the premise shows, as the nested function's
-    [InlineData("function-identity", "func g<Y>(a: ref{origin k}/i32, r: ref{origin c}/i32)\n    Y is ref{k}/Cells{c}\n    origin c outlives k\n    func f(t: Y) -> uniq{k}/ref{c}/i32 => $abort(\"x\")\n", "UnprovenConstraint_Kd uniq{k}/ref{c}/i32 <- Y")] // its twin
+    [InlineData("closure-identity", "func g<Y>(a: ref{origin k}/i32, r: ref{origin c}/i32)\n    Y is ref{k}/Cells{c}\n    c outlives k\n    let f = func [] (t: Y) -> uniq{k}/ref{c}/i32 => $abort(\"x\")\n", "UnprovenConstraint_Kd uniq{k}/ref{c}/i32 <- Y")] // t-arr-c-i (PLAN G2643): the shared layer that the premise shows, as the nested function's
+    [InlineData("function-identity", "func g<Y>(a: ref{origin k}/i32, r: ref{origin c}/i32)\n    Y is ref{k}/Cells{c}\n    c outlives k\n    func f(t: Y) -> uniq{k}/ref{c}/i32 => $abort(\"x\")\n", "UnprovenConstraint_Kd uniq{k}/ref{c}/i32 <- Y")] // its twin
     [InlineData("shared-field", "struct PS {origin a}\n    let peer: ref{a}/Cells{a}\n    func s(self: uniq/Self) -> uniq{self}/ref{self.a}/i32 => $abort(\"x\")\n", "UnprovenConstraint_Kd uniq{self}/ref{self.a}/i32 <- uniq/Self")] // 2.3: behind a shared Field of an exclusive input
     [InlineData("shared-field-mixed", "struct PS {origin a}\n    var mine: ref{a}/i32\n    let peer: ref{a}/Cells{a}\n    func s(self: uniq/Self) -> uniq{self}/ref{self.a}/i32 => $abort(\"x\")\n", "")] // its twin: an own Field lends exclusively
     [InlineData("byval-rc", "func lend(k: rc/Cells{origin a}) -> uniq{a}/ref{a}/i32 => $abort(\"x\")\n", "UnprovenConstraint_Kd uniq{a}/ref{a}/i32 <- rc/Cells{origin a}")] // M's F1: a handle is a shared layer, by value too
@@ -242,24 +242,24 @@ public partial class OwnedDefaultTest
     // Accepted before at each `-i` row but sigcl-i, whose clause names the meet first (two spellings, one verdict); m-two-i and m-two-rev-i
     // are one meet asked at two positions in either order, and their `-v` twins state one part only (15.5 ¶4).
     [Theory]
-    [InlineData("fld-i", MeetQm + MeetP + "    origin k1X outlives u\n    origin k1Y outlives u\n", MeetRecord)]
-    [InlineData("sigcl-i", MeetQm + MeetP + "    origin (k1X and k1Y) outlives u\n", MeetRecord)]
-    [InlineData("fld-v", MeetQm + MeetP + "    origin k1X outlives u\n", "")]
-    [InlineData("nest-i", "struct R0 {origin m}\n    internal let h: ref{m}/Q0\nstruct Qm {origin x, origin y}\n    internal let r: R0{x and y}\n" + MeetP + "    origin k1X outlives u\n    origin k1Y outlives u\n", MeetRecord)]
-    [InlineData("raw-i", "struct Q1 {origin b}\n    internal let cellar: raw{own}/ref{b}/i32\n    internal let f: ref{b}/i32\nstruct Qm {origin x, origin y}\n    internal let h: raw/Q1{x and y}\n" + MeetP + "    origin k1X outlives u\n    origin k1Y outlives u\n", MeetRecord)]
-    [InlineData("wr-i", MeetQm + "func p(k: ref{origin c}/Qm{x: origin k1X, y: origin k1Y}, z: ref{origin u}/ref{origin a}/i32, o: uniq{origin v}/Option<uniq{u}/ref{a}/i32>) -> ()\n    origin k1X outlives u\n    origin k1Y outlives u\n", "UnprovenConstraint_Kd uniq{origin v}/Option<uniq{u}/ref{a}/i32> <- ref{origin c}/Qm{x: origin k1X, y: origin k1Y}")]
-    [InlineData("ofld-i", "struct Sl {origin a, origin s}\n    internal var p: uniq{s}/ref{a}/i32\n" + MeetQm + "func p(k: ref{origin c}/Qm{x: origin k1X, y: origin k1Y}, o: uniq{origin v}/Sl{s: origin s1}) -> ()\n    origin k1X outlives s1\n    origin k1Y outlives s1\n", "UnprovenConstraint_Kd uniq{origin v}/Sl{s: origin s1} <- ref{origin c}/Qm{x: origin k1X, y: origin k1Y}")]
-    [InlineData("three-i", "struct Qm {origin x, origin y, origin z}\n    internal let h: ref{x and y and z}/Q0\n" + MeetThree + "    origin k1X outlives u\n    origin k1Y outlives u\n    origin k1Z outlives u\n", "UnprovenConstraint_Kd uniq{u}/ref{a}/i32 <- ref{origin c}/Qm{x: origin k1X, y: origin k1Y, z: origin k1Z}")]
-    [InlineData("three-v", "struct Qm {origin x, origin y, origin z}\n    internal let h: ref{x and y and z}/Q0\n" + MeetThree + "    origin k1X outlives u\n    origin k1Y outlives u\n", "")]
-    [InlineData("relf-i", MeetQm + MeetP + "    origin k1X outlives k1Y\n    origin k1Y outlives u\n", MeetRecord)]
-    [InlineData("relf-v", MeetQm + MeetP + "    origin k1X outlives k1Y\n    origin k1X outlives u\n", "")]
-    [InlineData("rels-v", "struct Qm {origin x, origin y}\n    internal let h: ref{x and y}/Q0\n    origin x outlives y\n" + MeetP + "    origin k1X outlives u\n", "")]
-    [InlineData("m-two-i", MeetQm + MeetTwo + "    origin k1X outlives u\n    origin k1Y outlives u\n    origin k1X outlives w\n", MeetRecord)]
-    [InlineData("m-two-rev-i", MeetQm + MeetTwo + "    origin k1X outlives u\n    origin k1X outlives w\n    origin k1Y outlives w\n", "UnprovenConstraint_Kd uniq{origin v}/Option<uniq{origin w}/ref{a}/i32> <- ref{origin c}/Qm{x: origin k1X, y: origin k1Y}")]
-    [InlineData("m-two-v", MeetQm + MeetTwo + "    origin k1X outlives u\n    origin k1X outlives w\n", "")]
-    [InlineData("m-clo-i", MeetQm + MeetClosure + "    origin k1Y outlives u\n" + MeetClosureBody, "UnprovenConstraint_Kd uniq{u}/ref{a}/i32 <- func [k] (z2: ref{u}/ref{a}/i32) -> uniq{u}/ref{a}/i32 => $abort(\"x\")")]
+    [InlineData("fld-i", MeetQm + MeetP + "    k1X outlives u\n    k1Y outlives u\n", MeetRecord)]
+    [InlineData("sigcl-i", MeetQm + MeetP + "    (k1X and k1Y) outlives u\n", MeetRecord)]
+    [InlineData("fld-v", MeetQm + MeetP + "    k1X outlives u\n", "")]
+    [InlineData("nest-i", "struct R0 {origin m}\n    internal let h: ref{m}/Q0\nstruct Qm {origin x, origin y}\n    internal let r: R0{x and y}\n" + MeetP + "    k1X outlives u\n    k1Y outlives u\n", MeetRecord)]
+    [InlineData("raw-i", "struct Q1 {origin b}\n    internal let cellar: raw{own}/ref{b}/i32\n    internal let f: ref{b}/i32\nstruct Qm {origin x, origin y}\n    internal let h: raw/Q1{x and y}\n" + MeetP + "    k1X outlives u\n    k1Y outlives u\n", MeetRecord)]
+    [InlineData("wr-i", MeetQm + "func p(k: ref{origin c}/Qm{x: origin k1X, y: origin k1Y}, z: ref{origin u}/ref{origin a}/i32, o: uniq{origin v}/Option<uniq{u}/ref{a}/i32>) -> ()\n    k1X outlives u\n    k1Y outlives u\n", "UnprovenConstraint_Kd uniq{origin v}/Option<uniq{u}/ref{a}/i32> <- ref{origin c}/Qm{x: origin k1X, y: origin k1Y}")]
+    [InlineData("ofld-i", "struct Sl {origin a, origin s}\n    internal var p: uniq{s}/ref{a}/i32\n" + MeetQm + "func p(k: ref{origin c}/Qm{x: origin k1X, y: origin k1Y}, o: uniq{origin v}/Sl{s: origin s1}) -> ()\n    k1X outlives s1\n    k1Y outlives s1\n", "UnprovenConstraint_Kd uniq{origin v}/Sl{s: origin s1} <- ref{origin c}/Qm{x: origin k1X, y: origin k1Y}")]
+    [InlineData("three-i", "struct Qm {origin x, origin y, origin z}\n    internal let h: ref{x and y and z}/Q0\n" + MeetThree + "    k1X outlives u\n    k1Y outlives u\n    k1Z outlives u\n", "UnprovenConstraint_Kd uniq{u}/ref{a}/i32 <- ref{origin c}/Qm{x: origin k1X, y: origin k1Y, z: origin k1Z}")]
+    [InlineData("three-v", "struct Qm {origin x, origin y, origin z}\n    internal let h: ref{x and y and z}/Q0\n" + MeetThree + "    k1X outlives u\n    k1Y outlives u\n", "")]
+    [InlineData("relf-i", MeetQm + MeetP + "    k1X outlives k1Y\n    k1Y outlives u\n", MeetRecord)]
+    [InlineData("relf-v", MeetQm + MeetP + "    k1X outlives k1Y\n    k1X outlives u\n", "")]
+    [InlineData("rels-v", "struct Qm {origin x, origin y}\n    internal let h: ref{x and y}/Q0\n    x outlives y\n" + MeetP + "    k1X outlives u\n", "")]
+    [InlineData("m-two-i", MeetQm + MeetTwo + "    k1X outlives u\n    k1Y outlives u\n    k1X outlives w\n", MeetRecord)]
+    [InlineData("m-two-rev-i", MeetQm + MeetTwo + "    k1X outlives u\n    k1X outlives w\n    k1Y outlives w\n", "UnprovenConstraint_Kd uniq{origin v}/Option<uniq{origin w}/ref{a}/i32> <- ref{origin c}/Qm{x: origin k1X, y: origin k1Y}")]
+    [InlineData("m-two-v", MeetQm + MeetTwo + "    k1X outlives u\n    k1X outlives w\n", "")]
+    [InlineData("m-clo-i", MeetQm + MeetClosure + "    k1Y outlives u\n" + MeetClosureBody, "UnprovenConstraint_Kd uniq{u}/ref{a}/i32 <- func [k] (z2: ref{u}/ref{a}/i32) -> uniq{u}/ref{a}/i32 => $abort(\"x\")")]
     [InlineData("m-clo-v", MeetQm + MeetClosure + MeetClosureBody, "")]
-    [InlineData("m-pmeet2-i", MeetQm + MeetPMeet + "    origin k1Y outlives w\n", "UnprovenConstraint_Kd uniq{u and w}/ref{a}/i32 <- ref{origin c}/Qm{x: origin k1X, y: origin k1Y}")]
+    [InlineData("m-pmeet2-i", MeetQm + MeetPMeet + "    k1Y outlives w\n", "UnprovenConstraint_Kd uniq{u and w}/ref{a}/i32 <- ref{origin c}/Qm{x: origin k1X, y: origin k1Y}")]
     [InlineData("m-pmeet2-v", MeetQm + MeetPMeet, "")]
     public void AMeetBoundingALendingPathLastsAPositionWhereEachPartDoes(string form, string declaration, string record)
         => Assert.Equal((form, record), (form, SharedLendingRecords("struct Q0\n    internal let cellar: raw{own}/ref{static}/i32\n" + declaration + "    return $abort(\"x\")\n")));

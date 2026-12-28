@@ -25,15 +25,10 @@
     Message="Only one Origin annotation is permitted in the same Type"
     Label="another Origin annotation is already present"
 
-  + Name="OriginRelationOperator_Kd"
-    Category="Language"
-    Message="An Origin relation requires '==' or 'outlives' between its operands"
-    Label="expected an Origin relation operator here"
-
   + Name="AttachedOriginRelation_Kd"
     Category="Language"
     Message="This declaration-attached block admits only Origin relation clauses"
-    Label="expected 'origin' followed by a relation"
+    Label="expected an Origin relation here"
 
   + Name="CallableOriginList_Kd"
     Category="Language"

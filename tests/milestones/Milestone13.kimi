@@ -10,7 +10,8 @@ struct Cursor<T> {origin source}
     var position: isize = 0
 
     public init(values: Slice<T>)
-        origin values.source == source
+        values.source outlives source
+        source outlives values.source
         self.values = values
 
     public func next(self: uniq/Self) -> Option<ref{source}/T>

@@ -84,10 +84,10 @@ public class OriginFragmentBindingTest
     public void OriginRelationsHaveOneSharedDefiningRegion(bool reverse)
     {
         var c = Create();
-        AddFragments(c, "struct S {origin a, origin b}\n    origin a outlives b", "struct S {origin a, origin b}", reverse);
+        AddFragments(c, "struct S {origin a, origin b}\n    a outlives b", "struct S {origin a, origin b}", reverse);
         Assert.True(c.Bind().IsComplete, string.Join("\n", c.Binding.Issues));
         Assert.True(CompilationTestHelper.Reload(c).Bind().IsComplete);
-        c.Kotonoha.AddSource(new SourceDocument("third.kimi", "struct S {origin a, origin b}\n    origin a outlives b"));
+        c.Kotonoha.AddSource(new SourceDocument("third.kimi", "struct S {origin a, origin b}\n    a outlives b"));
         Assert.True(c.Diagnostics.HasSyntaxErrors(c.Kotonoha));
     }
 
@@ -107,7 +107,7 @@ public class OriginFragmentBindingTest
     public void WarmFragmentBindingAllocatesNothing()
     {
         var c = Create();
-        AddFragments(c, "struct S {origin a, origin b}\n    origin a outlives b", "struct S {origin a, origin b}", false);
+        AddFragments(c, "struct S {origin a, origin b}\n    a outlives b", "struct S {origin a, origin b}", false);
         Assert.True(c.Bind().IsComplete);
         Assert.Equal(0, AllocationMeasurement.Measure(() =>
         {
