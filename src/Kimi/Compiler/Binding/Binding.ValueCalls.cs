@@ -639,7 +639,7 @@ public sealed partial class Binding
 
             if (ownBinder is FunctionKoto definition)
             {
-                this.RequireWhereTypes(call, definition, SubstitutionOf(OriginBinder(definition), pairs.Declaring, pairs.Types, pairs.Lengths, origins.AsSpan(0, originCount), argumentOrigins.AsSpan(0, inputCount), call), scope, solved);
+                this.RequireCallOriginWhereTypes(call, definition, SubstitutionOf(OriginBinder(definition), pairs.Declaring, pairs.Types, pairs.Lengths, origins.AsSpan(0, originCount), argumentOrigins.AsSpan(0, inputCount), call), scope, solved);
                 this.FormCallClauses(call, definition, new(definition), operations.AsSpan(0, count + 1), SubstitutionOf(OriginBinder(definition), pairs.Declaring, pairs.Types, pairs.Lengths, origins, argumentOrigins, call), solved);
             }
 

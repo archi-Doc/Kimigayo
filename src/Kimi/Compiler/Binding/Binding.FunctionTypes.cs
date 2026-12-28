@@ -643,15 +643,13 @@ public sealed partial class Binding
             // or a premise of the use names is never read as the definition's; a Closure's, and a requirement Item's (ItemType), from what the solve read.
             BoundType? Image(BoundType? declared, in CallSubstitution pairs)
             {
-                if (declared is null || closure is not null || function.IsRequirement)
+                if (Read(declared) is not { } read || Substitute(read) is not { } image)
                 {
-                    return Read(declared) is { } read ? Substitute(read) : null;
+                    return null; // Also where an atom has none: a pair layer's Origin is one in its borrow cases alone, so its slot is read first.
                 }
 
-                ReadOnlySpan<BoundOrigin> given = origins.AsSpan(0, function.Origins.Count);
-                ReadOnlySpan<BoundOrigin> taken = inputs.AsSpan(0, inputCount);
-                return this.LacksImage(declared, function, given, taken) ? null
-                    : this.DeclaredImage(declared, SubstitutionOf(function, pairs.Declaring, pairs.Types, pairs.Lengths, given, taken) with { Chain = pairs.Chain }, this.ConstraintScope(use));
+                return closure is not null || function.IsRequirement ? image
+                    : this.DeclaredImage(declared!, SubstitutionOf(function, pairs.Declaring, pairs.Types, pairs.Lengths, origins.AsSpan(0, function.Origins.Count), inputs.AsSpan(0, inputCount)) with { Chain = pairs.Chain }, this.ConstraintScope(use));
             }
 
             // The solution's images; null where an atom of the function has none (LacksImage).
