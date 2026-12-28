@@ -104,8 +104,8 @@ public class ArchitectureRulesTest
     // R7-N1e2-1R (LookupEntriesStayAtTheirSites): the evaluation entries and their sites, the use entries and theirs (the census).
     private const string NameEvaluations = "ResolvePath|ResolveName|ResolveValue|ResolveMember|ResolveRootPath|ResolveAdaptationTarget|ProbePath|PublishPath|EvaluateUse|EvaluateName";
 
-    private const string NameEvaluationSites = "Binding.BaseLayers.cs=1;Binding.Calls.cs=1;Binding.Lengths.cs=2;Binding.Qualification.cs=2;Binding.ResolvePath.cs=25;" +
-        "Binding.Types.cs=2";
+    private const string NameEvaluationSites = "Binding.Aliases.cs=1;Binding.BaseLayers.cs=1;Binding.Calls.cs=1;Binding.Lengths.cs=2;Binding.Qualification.cs=2;Binding.ResolvePath.cs=26;" +
+        "Binding.Types.cs=4";
 
     private const string UseLookups = "NamePath|TypeName|LookupAdaptationTarget|PublishLookup|ReadLeft";
 
@@ -236,7 +236,8 @@ public class ArchitectureRulesTest
     private static readonly string[] TypeComparisonSites =
     [
         "Binding.Access.cs:IsReceiverType=1 declared",
-        "Binding.Aliases.cs:PrepareAliases=1 declared",
+        "Binding.Aliases.cs:CommonEnvironment=1 declared",
+        "Binding.Aliases.cs:FormAliases=1 declared",
         "Binding.ArgumentKinds.Evidence.cs:InferBoundary=1 kind",
         "Binding.ArgumentKinds.Evidence.cs:InferClosureHeader=1 kind",
         "Binding.ArgumentKinds.Evidence.cs:InferComposite=1 unchanged",
@@ -280,7 +281,6 @@ public class ArchitectureRulesTest
         "Binding.Attributes.cs:HasNoCCounterpart=1 kind",
         "Binding.Attributes.cs:ImportAbi=1 kind",
         "Binding.BareAcquisition.cs:ReborrowedType=1 unchanged",
-        "Binding.BaseLayers.cs:Moved=1 unchanged", // DECISIONS Q38: one clause's or alias target's Type of this run against the kept Type, the run before's (interned): "unchanged" is the run's input here; the same Type written otherwise counts as a move, a false limit at worst, no acceptance
         "Binding.BoundContracts.cs:BoundContractReference=1 declared",
         "Binding.BoundContracts.cs:SubstituteRequirementContract=1 unchanged",
         "Binding.CallSelection.Candidates.cs:ExpectedResultRead=1 unchanged", // PLAN G1862 commit 1: the trial's `ref/U` read, moved
@@ -383,7 +383,6 @@ public class ArchitectureRulesTest
         "Binding.Hir.Adjust.cs:DecidesAlike=2 key",
         "Binding.Hir.Patterns.cs:Subject=1 unchanged",
         "Binding.Hir.cs:Layers=1 unchanged",
-        "Binding.Imports.cs:AddImport=1 declared",
         "Binding.InPlaceReads.cs:ElementRead=1 unchanged",
         "Binding.InPlaceReads.cs:StringThroughLayers=2 kind",
         "Binding.InferCtxt.cs:BindsDistinctTypes=1 formed",
@@ -402,7 +401,6 @@ public class ArchitectureRulesTest
         "Binding.LocalOrigins.cs:InferLocalOrigins=1 key", // PLAN G2842: an assertion that the kept rows are those of the declared Type, no verdict
         "Binding.LocalOrigins.cs:ResolveInitializerOrigins=1 key", // PLAN G2842: the same for the local's own Type
         "Binding.Materialization.cs:TemporaryAt=1 unchanged", // PLAN G2095: Materialization's position test, moved with its comparison.
-        "Binding.MemberLookup.cs:LookupMember=1 unchanged",
         "Binding.MemberLookup.cs:SuppliesIdentity=1 declared",
         "Binding.NumericConversions.cs:BindBitConversion=3 kind",
         "Binding.NumericConversions.cs:BindWrapConversion=1 kind",
@@ -509,7 +507,6 @@ public class ArchitectureRulesTest
         "Binding.Storage.cs:StoredOriginParts=1 unchanged",
         "Binding.Structs.cs:PrepareTypeStorage=1 key",
         "Binding.Try.cs:ReportTry=1 record",
-        "Binding.TypeArities.cs:AddTypeCandidates=1 declared",
         "Binding.TypeHeight.cs:Mark=1 key",
         "Binding.TypeRelations.Origins.cs:OwnPlaceType=1 sufficient",
         "Binding.TypeRelations.Origins.cs:PlaceCommonType=1 sufficient",
@@ -701,8 +698,9 @@ public class ArchitectureRulesTest
     [InlineData("A container's base clauses", "src/Kimi/Compiler/Binding", @"\.Bases\b|\{ Bases\b", "Binding.Contracts.cs=2;Binding.Expressions.cs=2;Binding.OriginProof.cs=2;Binding.Storage.cs=3")]
     // R7-N1a (RP6): ResolvePath reads the Type namespace; the others are the alias and module walks (R7-N1 e) and their own tables. PublishPath
     // alone writes a use's imported environment. R7-N1 f: a scope's formal parameters (BindingScope.Parameters.Types) are Type-namespace
-    // reads too: TypeStage's (the root path reads its root through it) and the library witness rows' own slots.
-    [InlineData("Type-namespace reads", "src/Kimi/Compiler/Binding", @"\.Types\.(?:GetValueOrDefault|TryGetValue)\(", "Binding.Aliases.cs=1;Binding.LibraryWitnesses.cs=1;Binding.Modules.cs=2;Binding.ResolvePath.cs=2;Binding.Types.cs=1")]
+    // reads too: TypeStage's (the root path reads its root through it) and the library witness rows' own slots. Types' second is the
+    // associated Type that a refused base clause's projection names, for its record alone (IndirectBase, R7-M759).
+    [InlineData("Type-namespace reads", "src/Kimi/Compiler/Binding", @"\.Types\.(?:GetValueOrDefault|TryGetValue)\(", "Binding.Aliases.cs=1;Binding.LibraryWitnesses.cs=1;Binding.Modules.cs=2;Binding.ResolvePath.cs=2;Binding.Types.cs=2")]
     [InlineData("Writes of a use's imported environment", "src/Kimi/Compiler/Binding", @"\.importedContainers\[", "Binding.ResolvePath.cs=1")]
     // R9-X1b: one loop reads every item list (Parser.ParseItems over an IItemList: a container's members, a document's root items or a
     // body's), and one entry every Type (Parser.ParseType, whose TypeContext is the Type's position).
@@ -1018,7 +1016,8 @@ public class ArchitectureRulesTest
     }
 
     // R7-N1e2-1R (the owner's O-111 (a)): a written Type name is evaluated only by name resolution's own file (ResolvePath) and named
-    // exceptions, each publishing nothing: BaseLayers' DirectBase read of a clause not yet bound,
+    // exceptions, each publishing nothing: BaseLayers' DirectBase and Aliases' AliasTarget, each found by its names (R7-M759), Types'
+    // IndirectBase (what a refused base clause's component names, for its record alone: its Contract and its left),
     // Qualification's repair probe of a Container's own name, Constraints' Container question and Calls' question whether a length
     // argument's spelling also names a Type (questions about another reading, not the use's lookup), Lengths' question whether a static's
     // initializer is written in a constant's forms (MayBeConstant, SPEC 4.2: before the initializer is bound; its own binding looks the names

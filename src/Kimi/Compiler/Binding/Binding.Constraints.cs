@@ -649,8 +649,8 @@ public sealed partial class Binding
     // a Semantics premise when its subject's one lookup (BindConstraintClause's) selects a Semantics parameter;
     // else it names a non-intrinsic Contract when a requirement leaf does (NamesContract), never a conformance declaration, which is no
     // premise. Neither is asked of an associate item (a Contract's, whose scope W refuses) or a recovery clause, whose subject
-    // BindConstraintClause never looks up. The query's TypeName lookups publish import and qualifier facts as every lookup does; the
-    // run that stands read every base as it is (LearnBases), so the decision cannot disagree with the final names.
+    // BindConstraintClause never looks up. The query's TypeName lookups publish import and qualifier facts as every lookup does,
+    // and a base is found by its names alone (DirectBase), so the decision cannot disagree with the final names.
     private ClauseOrder DeferredConstraint(IsKoto clause, BindingScope scope)
     {
         if (!this.deferredConstraints.TryGetValue(clause, out var order))

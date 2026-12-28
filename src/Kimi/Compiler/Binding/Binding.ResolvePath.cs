@@ -57,7 +57,7 @@ internal enum LookupRole : byte
 // How a lookup ended; None is a use no lookup has published. Projection: the path names an associated Type of its left's Type (SPEC
 // 8.5.2): the suffix `.(C)`, a Name its Core left may have an associated Type of and declares no member Type of, or any Name after a
 // projection; the reader forms it through BindAssociatedProjection. Refused: no selection, and the walk recorded its failure at its
-// failing step (an Unsupported step: Supported, ImportLimit; an AmbiguousRole step: ResolveAdaptationTarget), published like Unresolved;
+// failing step (an Unsupported step: Supported; an AmbiguousRole step: ResolveAdaptationTarget), published like Unresolved;
 // Ambiguous is recorded from the end itself, Unresolved recorded nothing (DECISIONS R7-M231).
 internal enum PathEnd : byte
 {
@@ -176,6 +176,40 @@ public sealed partial class Binding
             if (node is AliasKoto)
             {
                 return true;
+            }
+        }
+
+        return false;
+    }
+
+    // SPEC 6.2.2: whether `use` is a component of the path that a base clause names, its Type arguments not included.
+    private static bool InBaseHead(Koto? use)
+    {
+        for (var node = use; node?.Parent is { } parent; node = parent)
+        {
+            if (parent is StructKoto structure)
+            {
+                return ReferenceEquals(structure.BaseClause, node);
+            }
+
+            if (parent is not (MemberAccessKoto or TypeSemanticsKoto { IsTransparentWrapper: true } or ParenthesizedTypeKoto or SyntaxFormKoto { Akind: KotoKind.RootName }) &&
+                !(parent is GenericsKoto generic && ReferenceEquals(generic.Identifier, node)))
+            {
+                return false;
+            }
+        }
+
+        return false;
+    }
+
+    // SPEC 9.5: whether `use` stands in a base clause, whose names resolve without any base layer.
+    private static bool InBaseClause(Koto use)
+    {
+        for (var node = use; node.Parent is { } parent; node = parent)
+        {
+            if (parent is StructKoto structure)
+            {
+                return ReferenceEquals(structure.BaseClause, node);
             }
         }
 
@@ -365,9 +399,10 @@ public sealed partial class Binding
                 case NameStepKind.Head:
                     GatheredGroupRows.GetValueOrDefault(step.Use)?.Clear();
                     this.qualificationStops.Remove((step.Use, !InValueNamespace(step.Role)));
-                    if (step.Import.Environment is not null)
+                    if (this.Binds(step.Import))
                     {
                         this.importedContainers[step.Use] = step.Import;
+                        targetFailed |= InValueNamespace(step.Role) && path.Symbol is not null && this.ImportEnvironment(step.Use, step.Import, BindingRequirement.Unsupported) is null;
                     }
 
                     break;
@@ -438,7 +473,7 @@ public sealed partial class Binding
                     break;
                 case NameStepKind.AdaptationTarget:
                     // A target that already failed selects nothing (SPEC 13.5.1: fitting never reopens the search).
-                    targetFailed = HirTables.State(step.Use) == BindingState.Invalid;
+                    targetFailed |= HirTables.State(step.Use) == BindingState.Invalid;
                     if (!targetFailed)
                     {
                         HirTables.WriteSymbol(step.Use, step.Symbol);
@@ -550,6 +585,11 @@ public sealed partial class Binding
                     : value == LeftValueKind.StageFailure ? LeftReading.ValueFailure : LeftReading.Value
             : typed ? (value == LeftValueKind.Possible ? LeftReading.Unsupported : this.PickReading(member, qualifierPath, valuePath, name, scope))
             : LeftReading.Value;
+        if (reading is LeftReading.Ambiguous or LeftReading.Unsupported)
+        {
+            reading = this.SolePath(member.Left, scope, reading);
+        }
+
         if (reading == LeftReading.ValueFailure)
         {
             this.nameSteps.RemoveRange(mark, this.nameSteps.Count - mark);
@@ -574,6 +614,29 @@ public sealed partial class Binding
 
         qualifierPath = this.PublishLookup(member.Left, qualifierPath, mark);
         return reading;
+    }
+
+    // SPEC 9.6, 9.5.1: the reading where both paths of a left succeed by their names (`both`): the imports of its first Name that give environments
+    // that differ are an ambiguity inside their namespace, which fails that path alone. Where both paths fail so, the Type path's record stands.
+    private LeftReading SolePath(Koto left, BindingScope scope, LeftReading both)
+    {
+        while ((left is GenericsKoto applied ? applied.Identifier : UseNode(left)) is MemberAccessKoto member)
+        {
+            left = member.Left;
+        }
+
+        return this.ImportsDiffer(left, scope, LookupRole.Value) ? LeftReading.Type
+            : this.ImportsDiffer(left, scope, LookupRole.Qualifier) ? LeftReading.Value : both;
+    }
+
+    // Whether the imports that give a Name in a role's namespace give environments that differ. It publishes and records nothing of the use.
+    private bool ImportsDiffer(Koto name, BindingScope scope, LookupRole role)
+    {
+        var mark = this.nameSteps.Count;
+        _ = this.ResolvePath(name, scope, role, OmittedBeforeMember);
+        var import = this.nameSteps.Count == mark ? default : this.nameSteps[mark].Import;
+        this.nameSteps.RemoveRange(mark, this.nameSteps.Count - mark);
+        return import.Others is not null && this.CommonEnvironment(import, out var failed) is null && failed is null;
     }
 
     // Whether a Type walk the value reading replaces publishes its outcome (SPEC 9.6: a failed path's failure is no error): only an
@@ -683,7 +746,7 @@ public sealed partial class Binding
     // PickReading and by LeftValue (a step naming a static value of its prefix's Type).
     private BindingSymbol? TypePathMember(MemberAccessKoto step, BindingSymbol? qualifier, BoundType? type, string name, BindingScope scope)
     {
-        var side = this.QualifierSelection(step, qualifier, name, scope, type);
+        var side = this.QualifierFinding(step, qualifier, name, scope, type);
         return this.TypePathFailure(side, scope, out _) == BindingRequirement.None ? side.Member : null;
     }
 
@@ -846,7 +909,7 @@ public sealed partial class Binding
             return this.ClassForm(this.NormalizedProjection(this.ProjectionIdentity(type, associated, search.Reference!), environment), environment, out _);
         }
 
-        return end == PathEnd.Projection && contract is null && this.LookupMember(type, name, scope, LookupRole.Qualifier).Member is { } nested ? this.OwnType(nested) : null;
+        return end == PathEnd.Projection && contract is null && this.FindMember(type, name, scope, LookupRole.Qualifier).Member is { } nested ? this.OwnType(nested) : null;
     }
 
     // How the Type walk above `mark` ended for a path's left `prefix` and what it selected (its Qualifier step), searched below `step`,
@@ -966,7 +1029,7 @@ public sealed partial class Binding
             return new(PathEnd.Selected, reference, use, null);
         }
 
-        if (this.aliasResolutionDepth != 0)
+        if (InAliasTarget(use, scope))
         {
             return new(PathEnd.Unresolved, null, use, null);
         }
@@ -1032,7 +1095,7 @@ public sealed partial class Binding
         // Selected(First) is PLAN G1576, removed when a populated stage without a Match ends as a ¶1 mismatch instead. A populated nearer
         // stage must never fall through to an outer or default stage.
         var symbol = candidates.Match ?? candidates.First;
-        if (candidates.Import.Environment is not null)
+        if (candidates.Import.Declaration is not null)
         {
             this.nameSteps[step] = this.nameSteps[step] with { Import = candidates.Import };
         }
@@ -1054,6 +1117,7 @@ public sealed partial class Binding
         {
             return qualifier.End switch
             {
+                _ when InBaseHead(member) => new(PathEnd.Unresolved, null, member, null), // SPEC 6.2.2: a projection names no base.
                 PathEnd.Projection or PathEnd.Unresolved or PathEnd.Refused => new(PathEnd.Projection, null, member, null),
                 PathEnd.Selected => new(IsCore(qualifier.Symbol!) ? PathEnd.Projection : PathEnd.Unresolved, null, member, null),
                 _ => qualifier,
@@ -1092,13 +1156,13 @@ public sealed partial class Binding
             }
         }
 
-        if (InAliasTarget(member, scope))
+        if (InAliasTarget(member, scope) || InBaseHead(member))
         {
             // The miss read `left`'s own declarations, never its base clause, so of its failures it rests on a recovery's alone (SPEC 23.1.2).
             return new(PathEnd.Unresolved, null, member, IsRecovery(left.Declaration, out _) ? left : null);
         }
 
-        if (left.Declaration is StructKoto && this.LookupMember(this.SelfType(left), name, scope, role) is { Member: { } inherited })
+        if (left.Declaration is StructKoto && this.FindMember(this.SelfType(left), name, scope, role) is { Member: { } inherited })
         {
             this.nameSteps.Add(new(NameStepKind.InheritedMember, member, inherited, left, default, default, default, null, null, null));
             candidates = default;

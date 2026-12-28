@@ -134,7 +134,7 @@ public partial class SyntaxIdTest
     // at its node's id, which a synthesized node's renumbering may change (Symbols: a declaration's symbol; Receivers: Point's implicit
     // constructor's `self`; EnumConstructions: `.Some(1)`'s plan; CopyDeclarations: a `Self is Copy` clause's declaration; CopyByType:
     // its container's list; OverrideEntries: a Type's implementations by original; SpecializationStorage: Milestone11's specialization
-    // entries, reused by every Bind; KnownBases: j4's known base, which the Binds after its first start from; Refusals: the refusal a
+    // entries, reused by every Bind; Refusals: the refusal a
     // losing candidate's request past the round bound holds, unsettled, in a valid program, G881b's xovm; GatheredGroups: a call's
     // group gathered from two aliases' groups, the same list refilled at each Bind, R7-N5 B1b-1). The column is read by
     // reflection, since the families' rows differ. FormationCauses (R7-N5 B3-2) has no row: its rows are a failing program's and each
@@ -152,7 +152,6 @@ public partial class SyntaxIdTest
     [InlineData("OverrideEntries", "open struct Base<T>\n    public func ordinary(self: objref/Self) -> i32 => 1\n    public virtual func read(self: objref/Self, other: objref/Leaf<T>) -> i32 => 1\nstruct Leaf<T> : Base<T>\n    override func read(self: objref/Self, other: objref/Leaf<T>) -> i32\n        return self.ordinary()\n()")]
     [InlineData("SpecializationsByOriginal", "milestone:Milestone11")]
     [InlineData("SpecializationStorage", "milestone:Milestone11")]
-    [InlineData("KnownBases", BaseInputFormationBindingTest.J4)]
     [InlineData("OriginDeclarations", "milestone:Milestone13")]
     [InlineData("DiscoveredOrigins", "func keep(x: ref{origin a}/i32) -> ref{a}/i32 => x\nlet n = 7\nlet kept = keep(n@ref)\n")]
     [InlineData("SlotPropertyNodes", "milestone:Milestone10")]
@@ -185,9 +184,8 @@ public partial class SyntaxIdTest
         Assert.Same(before, Read<Array>(Column(), "arena"));
         var kept = Column().GetType().GetMethod("Get", Members)!.Invoke(Column(), [node.SyntaxId]);
         Assert.Equal(row, kept);
-        Assert.Same(Kept(row), Kept(kept));
+        Assert.Same(row, kept);
 
-        static object? Kept(object? row) => row is ITuple known ? known[0] : row; // KnownBases' row holds its Type beside its state.
         object Column() => field.GetValue(HirTables.In(c.Kotonoha.Syntax).Families)!;
     }
 
