@@ -1216,12 +1216,12 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     }
 
     // SPEC 10.3, 15.6.1: an expected result never filters by Origins; the result's relation is one record at its destination, and a
-    // meet at its longer end names the failing operand (SPEC 15.3.6). A constructor call whose local's clause fixes its slot is that
+    // meet at its longer end names the failing operand (SPEC 15.3.6). A constructor call whose local's annotation fixes its slot is that
     // record at the call (it was NoApplicableOverload_Kd at the call, and a fact-less UnprovenConstraint_Kd before local slots were
     // judged by variance). A local annotation's fit is A5's at its initializer (H11b D5, R7-O1 H), and a returned call's record is A5's
     // one at the call (its twin at the return statement, H0b §5.4, R4-M108, H3b T50, went with Binding's record there).
     [Theory]
-    [InlineData("struct H {origin s}\n    public let item: ref{s}/i32\n    public init(item: ref{s}/i32) => self.item = item\n\nfunc f(a: ref/i32, b: ref/i32) -> i32\n    let h: H{origin x} = H.init(a)\n        origin x == b\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "H.init(a)", "requires a outlives b, which is not proven", null)]
+    [InlineData("struct H {origin s}\n    public let item: ref{s}/i32\n    public init(item: ref{s}/i32) => self.item = item\n\nfunc f(a: ref/i32, b: ref/i32) -> i32\n    let h: H{b} = H.init(a)\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "H.init(a)", "requires a outlives b, which is not proven", null)]
     [InlineData("func take(x: ref/i32) -> ref{x}/i32 => x\nfunc f(x: ref/i32) -> ref{x}/i32\n    let local: i32 = 5\n    return take(local)\n", nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), "take(local)", "requires the borrow local outlives x, which is false", "local")]
     [InlineData("func two(a: ref/i32, b: ref/i32) -> ref{b}/i32\n    origin a outlives b\n    return a\nfunc caller(p: ref/i32, q: ref/i32) -> ref{q}/i32 => two(p, q)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "two(p, q)", "requires p outlives q, which is not proven", null)]
     [InlineData("func first<T>(a: T, b: T) -> T => a@move\nfunc caller(p: ref/i32, q: ref/i32) -> ref{p}/i32 => first(p, q)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "first(p, q)", "requires q outlives p, which is not proven", null)]

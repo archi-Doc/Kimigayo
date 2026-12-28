@@ -457,7 +457,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("func f(p: raw/i32) -> () -> i32\n    unsafe\n        let v: ref{static}/i32 = (*p)@ref\n        let h: () -> i32 = func [v] () -> i32 => v@follow\n        return h@move\n" + Main, null)] // g-erase-v
     [InlineData(Open + "    let g = g5<s/i32>\n    let t = g(.Some(sv), z@move)\n    return keep(t, rd)\n" + Main, null)] // v-static-v
     [InlineData(Keep + "func f(x: ref/i32, p: raw/i32) -> () -> i32\n    unsafe\n        let u = (*p)@ref\n        let m: ref{u}/i32 = x\n        let v: ref{static}/i32 = m\n        return keep(v, rd)\n" + Main, "{static}/i32 = m")] // g-hop-x-i
-    public void ARawBorrowWrittenDuringStaticIsOwned(string source, string? unproven)
+    public void ARawBorrowWrittenStaticIsOwned(string source, string? unproven)
         => MirTargetSide.Check(source, unproven is null ? [] : [(DiagnosticCode.UnprovenOriginRelation_Kd, MirTargetSide.At(unproven, "m"))]);
 
     // SPEC 15.6.5 (the owner's O-744 (A); PLAN G2080): a region whose candidate a Closure body or a Constraint proof takes as its value

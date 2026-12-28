@@ -2384,3 +2384,21 @@ the checker's own show no wrong answer that comes from the plan (`artifacts/unit
   - §5.4: PLAN G1451, G1772 and G1773 closed with this entry; the checker found them untouched.
   - **Left out, as decided** (decision 4, §10.2): the repair candidate "move to the parent list". It has no row of PLAN; DIAGNOSTIC_WORKFLOW may take it up.
 - Found beside the plan and left as a row of PLAN: G3685. Closure implies no support beyond STATUS.
+
+## 2026-12-28 — Origin Brace Notation closed
+
+Carried out by the owner's orders of 2026-12-26 (DECISIONS Q45) and landed whole in W-700 (Q-1700, DECISIONS R7-M754), with its last comments and tests in
+W-701 (Q-1708) and W-702 (Q-1711). A checker who worked on none of it checked all 320 items of the file on dev 2ea38d9d6: 288 are met, 27 depart from it by a
+decision that the check names, and 5 were left; about 230 programs of the checker's own show no wrong answer of the compiler
+(`artifacts/units/ob/d3/check.md`). The leak generator finds nothing on the landed compiler (`artifacts/units/ob/d3/sound`).
+
+- `Changes/2026-11-29 Origin Brace Notation.md`: 取り込み済み (closed 2026-12-28), moved from `implementing/` with a status line added. The whole file is now
+  frozen. Its mapping is its own §6 (SPEC 1.2, 3.3, 4 to 11, 13 to 15, 22, Appendices E and F) and §7 (the other documents); it replaces "Nothing of it is in SPEC
+  yet" in the entry of 2026-12-26.
+  - **Where SPEC departs from the file's text:** `artifacts/units/ob/departures.md`; the points of SPEC settled on the way: `artifacts/units/ob/spec-points.md`.
+  - **Rows 38a, 46 and 58 of its §11** end at the located limit: PLAN G3690 (the owner's O-1301), G2974 and G2976 (O-1106).
+  - **The five that were left:** the comments (W-702), eleven rows of PLAN (closed in W-702), the three numbers of OB-D2
+    (`artifacts/benchmarks/2026-12-28-origin-braces-sizes.md`), the two Benchmark series of OB-C5
+    (`artifacts/benchmarks/2026-12-28-origin-braces-series`), and the branches that wait in the old notation (`docs/implementing/README.md`).
+  - GUIDE and SPECJ keep the old notation until the owner orders their revision (AGENTS).
+- Found beside the plan and left as rows of PLAN: G3836, G3837, G3838 and G3840. Closure implies no support beyond STATUS.

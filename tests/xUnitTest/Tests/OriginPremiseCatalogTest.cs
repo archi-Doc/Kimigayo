@@ -60,7 +60,7 @@ public partial class OriginPremiseCatalogTest
     private const string Evident = "contract K\n    associate Item\nstruct S {origin a, origin b}\n    Self is K\n    associate K.Item is Option<ref{b}/ref{a}/i32>\n    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n" +
         "struct Box2<T>\n    T is K\n    public let v: Option<T>\n";
 
-    private const string Formed = "    let t: Option<Box2<S{a: origin uA, b: origin uB}>> = .None\n        origin uA == p\n        origin uB == q\n    return 0\n";
+    private const string Formed = "    let t: Option<Box2<S{a: p, b: q}>> = .None\n    return 0\n";
 
     public static TheoryData<string, string, string> Rows => new()
     {

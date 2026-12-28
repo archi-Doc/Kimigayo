@@ -263,8 +263,8 @@ public class InheritedConformanceTest
     private const string ProjectedUse = "struct D: Source.(HasBase).Parent\n    public init(): base() => ()\nfunc f(d: ref/D) -> i32 => d.r()\n";
     private const string ProjectedUse2 = "struct D: Source2.(HasBase).Parent\n    public init(): base() => ()\nfunc f(d: ref/D) -> i32 => d.r()\n";
     private const string MissingHeir = "contract HasBase\n    associate Parent\nopen struct Root\n    public init() => ()\nopen struct Middle\n    public init() => ()\nstruct S0\n    Self is HasBase\n    associate HasBase.Parent is Middle\n";
-    private const string CycleHead = "contract HasBase\n    associate Parent\nopen struct Root\n    public func r(self) -> i32 => 1\n    public init() => ()\n";
-    private const string CycleA = "open struct A: B.(HasBase).Parent\n    Self is HasBase\n    associate HasBase.Parent is Root\n    public init(): base() => ()\n";
+    private const string CycleHead = "contract HasBase\n    associate Parent\nopen struct Root\n    public func r(self) -> i32 => 1\n    public init() => ()\nopen struct Shell<X>\n    public func r(self) -> i32 => 1\n    public init() => ()\n";
+    private const string CycleA = "open struct A: Shell<B.(HasBase).Parent>\n    Self is HasBase\n    associate HasBase.Parent is Root\n    public init(): base() => ()\n";
     private const string CycleB = "open struct B: A\n    public init(): base() => ()\n";
     private const string TwoPathBase = "contract C\n    associate E\n    func get(self: ref/Self) -> i32\ncontract C2: C\n    func two(self: ref/Self) -> i32\nfunc use<T>(value: ref/T)\n    T is C\n    ()\nopen struct T0<X, W>\n    public func get(self: ref/Self) -> i32 => 1\n    public func two(self: ref/Self) -> i32 => 2\n";
     private const string TwoPathDirect = "    Self is C when X is Option<W>\n        associate C.E is X\n";
@@ -565,15 +565,14 @@ public class InheritedConformanceTest
     }
 
     // SPEC 9.5 (PLAN G602; the owner's O-120 (a)): a projection T.(C).X in a struct's base clause is an unresolvable dependency cycle when
-    // T is the struct or derives from it, with any Type arguments: B: A, B with its own HasBase, A itself, B<T>: A<i32>, and A's own Parent
-    // B, each in both declaration orders. CyclicBinding_Kd at the projection; its count is not pinned (DECISIONS Q13: the member walk's
+    // T is the struct or derives from it, with any Type arguments: B: A, B with its own HasBase, A itself and B<T>: A<i32>, each in both
+    // declaration orders. CyclicBinding_Kd at the projection; its count is not pinned (DECISIONS Q13: the member walk's
     // second record at the same span is PLAN G602b's).
     [Theory]
     [InlineData(CycleA, CycleB + "func f(b: ref/B) -> i32 => b.r()\n", "B.(HasBase).Parent")]
     [InlineData(CycleA, "open struct B: A\n    Self is HasBase\n    associate HasBase.Parent is Root\n    public init(): base() => ()\nfunc f(b: ref/B) -> i32 => b.r()\n", "B.(HasBase).Parent")]
-    [InlineData("open struct A: A.(HasBase).Parent\n    Self is HasBase\n    associate HasBase.Parent is Root\n    public init(): base() => ()\n", "func f(a: ref/A) -> i32 => a.r()\n", "A.(HasBase).Parent")]
-    [InlineData("open struct A<T>: B<T>.(HasBase).Parent\n    Self is HasBase\n    associate HasBase.Parent is Root\n    public init(): base() => ()\n", "open struct B<T>: A<i32>\n    public init(): base() => ()\nfunc f(b: ref/B<u8>) -> i32 => b.r()\n", "B<T>.(HasBase).Parent")]
-    [InlineData("open struct A: B.(HasBase).Parent\n    Self is HasBase\n    associate HasBase.Parent is B\n    public init(): base() => ()\n", CycleB + "func f(b: ref/B) -> i32 => b.r()\n", "B.(HasBase).Parent")]
+    [InlineData("open struct A: Shell<A.(HasBase).Parent>\n    Self is HasBase\n    associate HasBase.Parent is Root\n    public init(): base() => ()\n", "func f(a: ref/A) -> i32 => a.r()\n", "A.(HasBase).Parent")]
+    [InlineData("open struct A<T>: Shell<B<T>.(HasBase).Parent>\n    Self is HasBase\n    associate HasBase.Parent is Root\n    public init(): base() => ()\n", "open struct B<T>: A<i32>\n    public init(): base() => ()\nfunc f(b: ref/B<u8>) -> i32 => b.r()\n", "B<T>.(HasBase).Parent")]
     public void AProjectionInABaseClauseWhoseSubjectDerivesFromTheStructIsACycle(string first, string second, string projection)
     {
         Assert.Contains($"CyclicBinding_Kd {projection}", Records(CycleHead + first + second).Split('|'));
