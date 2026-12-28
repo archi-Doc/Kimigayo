@@ -116,7 +116,12 @@ public sealed partial class Binding
         {
             // A clause that is not bound. A condition of a conditional declaration is not bound yet, since that declaration's failure is read
             // before its list (ReadFailedDeclaration): Unknown. One of any other declaration failed, or is in binding (a cycle keeps its path,
-            // DECISIONS R7-M456): Error.
+            // DECISIONS R7-M456): Error. One that no failure explains outside the steps that bind clauses is a broken contract.
+            if (this.RecordedState(clause) == BindingState.Unvisited && !this.ClausesOpen)
+            {
+                throw new InvalidOperationException($"The Constraint `{clause}` is unbound after its step (InternalInvariant; PLAN G2497).");
+            }
+
             return new(clause, null, clause.Parent is SyntaxFormKoto ? ConstraintProof.Unknown : ConstraintProof.Error, Limit: false);
         }
 

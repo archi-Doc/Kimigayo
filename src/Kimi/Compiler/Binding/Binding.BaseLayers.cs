@@ -50,11 +50,11 @@ public sealed partial class Binding
     private readonly List<(BoundType Type, BindingSymbol Evidence, BindingScope Scope, Koto Use)> heldSupplies = new(); // SupplyUse, SupplyHeld.
     private bool clausesBindable;
 
-    private bool bindingLaterClauses; // BindBodyFunctionConstraints runs, outside a local that its clauses demand (BindVariable).
+    private bool bindingLaterClauses; // BindBodyFunctionConstraints or SupplyOwnPremises runs, outside a signature stated meanwhile (StateClauses).
 
     // Whether a scope's clauses are still being bound, so that a premise bound later may still reach an admitted set, a layer or an object
-    // form: before clausesBindable, or while a body's functions' bind after it (PLAN G2437), but for what a body forms (a literal's
-    // environment that such a clause demands).
+    // form: before clausesBindable, or while a body's functions' bind after it (PLAN G2437), but for what a body forms. No such clause enters
+    // a body: a named function names no Origin of a local or of a Closure around it (SPEC 15.3.4).
     private bool ClausesOpen => !this.clausesBindable || (this.bindingLaterClauses && !this.formingBody.IsBody);
 
     private BindingMode? knownMode;

@@ -14,9 +14,9 @@ public sealed partial class Binding
     {
         // A variable is checked in its own frame, also when a use binds it first (BindReference), and a local in its declaring body
         // (FormingBodyOf; PLAN G1369), also when a use or a capture binds it first. A Closure body's local reads its
-        // literal's environment (BodyEnvironment, which forms it when the local comes first; PLAN G230-H (i)). Where it is not ready,
-        // the demand cannot form the declaration before its evaluating construct binds (F's G230H-6, Q-B's class): it rests with no
-        // record and no read, the local stays unbound, and its statement binds it.
+        // literal's environment, which the literal's binding formed (BodyEnvironment; PLAN G230-H (i)): no header of a named function names
+        // the local before that (SPEC 15.3.4). Where it is not ready, a demand cannot form the declaration before its evaluating construct
+        // binds (F's G230H-6, Q-B's class): it rests with no record and no read, the local stays unbound, and its statement binds it.
         var frame = this.BeginSite(variable);
         var body = this.FormingBodyOf(variable);
         var environment = this.BodyEnvironment(body, out _);
@@ -28,7 +28,7 @@ public sealed partial class Binding
 
         this.StateAround(variable); // SPEC 15.6.1: a body that a declaration demands early assumes the clauses of the signatures around it.
         BoundType? type;
-        // What a declaration that a later clause demands demands itself, a callee's header, is no part of that clause's step (ClausesOpen).
+        // What a declaration demands, a callee's header, is no part of a clause's step (ClausesOpen).
         var (saved, later) = (this.EnterBody(body), this.bindingLaterClauses);
         this.bindingLaterClauses = false;
         try
