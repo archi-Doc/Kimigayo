@@ -182,6 +182,7 @@ public partial class OriginRedesignTest
     [InlineData("func o(p: ref/i32) -> i32\n    let f = func [] (x: ref/i32) -> i32\n        func h(w: ref{x}/i32) -> i32 => w@follow\n        return h(x)\n    return f(p)" + Main, "3:23 x <- 2:22 x", "Closure")]
     [InlineData("func o(p: ref/i32) -> i32\n    let f = func [p@ref] () -> i32\n        func g(y: ref/i32) -> i32\n            func h(w: ref{p}/i32) -> i32\n                let z: Option<ref{p}/i32> = .None\n                return 0\n            return 0\n        return 0\n    return f()" + Main, "4:27 p <- 2:19 p@ref | 5:35 p <- 2:19 p@ref", "Closure")]
     [InlineData("func run<F>(f: F) -> i32\n    F is Callable<(i32) -> i32>\n    return f(1)\nfunc o(p: ref/i32) -> i32\n    return run(func [p@ref] (x)\n        func h(w: ref{p}/i32) -> i32 => w@follow\n        return x\n    )" + Main, "6:23 p <- 5:22 p@ref", "Closure")]
+    [InlineData("func o(p: ref/i32) -> i32\n    let r = p\n    func h() -> i32\n        let f = func [] (w: Option<ref{r}/i32>) -> i32 => 0\n        return f(.None)\n    return h()" + Main, "4:40 r <- 2:9 r", "local")]
     public void ANamedFunctionNamesNoOriginOfALocalAroundIt(string source, string records, string around)
         => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.Check(source).Diagnostics.Select(x =>
         {
@@ -201,10 +202,16 @@ public partial class OriginRedesignTest
     // SPEC 15.3.4, 23.1.2: a local and a declared Origin of one Name around the function are outer names, in its header and its body alike, whether or
     // not the later of the two may have the Name (a declared Origin may not: its own record).
     [Theory]
-    [InlineData("func o(p: ref/i32) -> i32\n    let k = p\n    let c: ref{origin k}/i32 = p\n    func h(w: ref{k}/i32) -> i32\n        let z: ref{k}/i32 = w\n        return 0\n    return 0" + Main, "DuplicateBinding_Kd 3:23 | InvalidOriginBinding_Kd 4:19 | InvalidOriginBinding_Kd 5:20")]
-    [InlineData("func o(p: ref/i32) -> i32\n    let c: ref{origin k}/i32 = p\n    let k = p\n    func h(w: ref{k}/i32) -> i32\n        let z: ref{k}/i32 = w\n        return 0\n    return 0" + Main, "InvalidOriginBinding_Kd 4:19 | InvalidOriginBinding_Kd 5:20")]
+    [InlineData("func o(p: ref/i32) -> i32\n    let k = p\n    let c: ref{origin k}/i32 = p\n    func h(w: ref{k}/i32) -> i32\n        let z: ref{k}/i32 = w\n        return 0\n    return 0" + Main, "DuplicateBinding_Kd 3:23 k | InvalidOriginBinding_Kd 4:19 k | InvalidOriginBinding_Kd 5:20 k")]
+    [InlineData("func o(p: ref/i32) -> i32\n    let c: ref{origin k}/i32 = p\n    let k = p\n    func h(w: ref{k}/i32) -> i32\n        let z: ref{k}/i32 = w\n        return 0\n    return 0" + Main, "InvalidOriginBinding_Kd 4:19 k | InvalidOriginBinding_Kd 5:20 k")]
     public void ANameInConflictAroundANamedFunctionIsAnOuterName(string source, string records)
-        => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(source).Select(static x => string.Join(' ', x.Split(' ').Take(2)))));
+    {
+        var diagnostics = DiagnosticCorpus.Check(source).Diagnostics;
+        Assert.Equal(records, string.Join(" | ", diagnostics.Select(x => $"{x.Code} {Place(source, x.Span)}")));
+        Assert.All(
+            diagnostics.Where(static x => x.Code == nameof(DiagnosticCode.InvalidOriginBinding_Kd)),
+            static x => Assert.Equal("a named nested function names no Origin of a local around it", x.Label));
+    }
 
     // SPEC 15.3.2, 23.1.2: a refused Name leaves the slot an Origin that is not known, not the Type without the slot. What reads the slot rests on the
     // refusal, in every place and order, and a slot that the Type does not have keeps its whole record.
