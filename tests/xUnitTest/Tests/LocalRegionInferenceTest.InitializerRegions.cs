@@ -123,6 +123,7 @@ public partial class LocalRegionInferenceTest
         { "jl-low-v", JoinedJ + OverType + "func mk1(slot: uniq/Option<ref{origin q}/i32>) -> J{q} => $abort(\"no\")\nfunc f(one: ref/i32, w: ref/i32) -> ref{w}/i32\n    var cell: Option<ref/i32> = .None\n    let b: (J{origin j}, Option<Over{a: j, b: w}>) = ((if one@follow > 0 => mk1(cell@uniq) else => mk1(cell@uniq)), .None)\n    let k = func [cell] () -> ref{w}/i32 => un(cell)\n    return k()\n", string.Empty },
         { "jl-low-i", JoinedJ + OverType + "func mk1(slot: uniq/Option<ref{origin q}/i32>) -> J{q} => $abort(\"no\")\nfunc f(one: ref/i32, w: ref/i32) -> ref{w}/i32\n    var cell: Option<ref/i32> = .None\n    let b: (J{origin j}, Option<Over{a: j, b: one}>) = ((if one@follow > 0 => mk1(cell@uniq) else => mk1(cell@uniq)), .None)\n    let k = func [cell] () -> ref{w}/i32 => un(cell)\n    return k()\n", "UnprovenOriginRelation_Kd: let k = func [cell] () -> ref{w}/i32 => un(cell)" },
         // a slot that a set of the initializer names is one variable at each place, no merged paths of the Type (15.4.4; DECISIONS R8-M56).
+        // lim-two's slot has the candidate w; lim-nones' has none, for `Over` bounds a slot and gives it no candidate.
         { "lim-two-v", ViewD + OverType + "func f(one: ref/i32, w: ref/i32) -> i32\n    origin w outlives one\n    let b: (Option<D{origin y}>, Option<ref{y}/i32>, Option<ref{y}/i32>, Option<Over{a: w, b: y}>) = (.None, .None, .Some(w), .None)\n    let t1: ref{y}/i32 = w\n    let h2: Option<ref{y}/i32> = .None\n    let k2 = func [h2] (r: ref{t1}/i32) -> ref{y}/i32 => r\n    let t2 = k2(t1)\n    return 0\n", string.Empty },
         { "lim-nones-v", ViewD + OverType + "func f(one: ref/i32, w: ref/i32) -> i32\n    origin w outlives one\n    let b: (Option<D{origin y}>, Option<ref{y}/i32>, Option<ref{y}/i32>, Option<Over{a: w, b: y}>) = (.None, .None, .None, .None)\n    let t1: ref{y}/i32 = w\n    let h2: Option<ref{y}/i32> = .None\n    let k2 = func [h2] (r: ref{t1}/i32) -> ref{y}/i32 => r\n    let t2 = k2(t1)\n    return 0\n", string.Empty },
         { "lim-paren-v", ViewD + "func f(one: ref/i32, w: ref/i32) -> i32\n    let b: (D{origin y}, Option<ref{y}/i32>, Option<ref{y}/i32>) = (D.init(w), .None, .Some(w))\n    let t1: ref{y}/i32 = w\n    let k2 = func [] (r: ref{t1}/i32) -> ref{y}/i32 => r\n    return k2(w)@follow\n", string.Empty },
@@ -186,7 +187,7 @@ public partial class LocalRegionInferenceTest
 
     // A warm rebind of unannotated `let`s whose initializers infer Origins with relations in their Types, bounded by each other and named by several
     // written Types, allocates nothing: the regions, their rows and the close's members are reused.
-    // Not covered: `Option<Over{a: c, b: x}>` in d's Type, an own relation beside a bound of x, allocates a list per rebind (`artifacts/units/simp/rows/s2b/alloc.md`).
+    // Not covered: `Option<Over{a: c, b: x}>` in d's Type, an own relation beside a bound of x, allocates a list per rebind (PLAN G3860).
     [Fact]
     [Trait("Purpose", "Allocation")]
     public void AWarmRebindOfAnInitializersRegionsDoesNotAllocate()
