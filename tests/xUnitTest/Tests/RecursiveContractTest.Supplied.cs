@@ -230,7 +230,7 @@ public sealed partial class RecursiveContractTest
     [InlineData("bound-v", "func f<T, V>(p: ref{origin a}/i32, q: ref{origin b}/i32, t: ref/T, v: V) -> ref{a}/i32\n    a outlives b\n    b outlives a\n    V is T.(H).N\n    T is K<ref{b}/i32>\n    return v\n", "")]
     [InlineData("two-v", "func f<T>(p: ref{origin a}/i32, q: ref{origin b}/i32, t: T.(H).N) -> ref{a}/i32\n    a outlives b\n    b outlives a\n    T is K<ref{b}/i32>\n    T is K<ref{a}/i32>\n    return t\n", "")]
     [InlineData("held-v", "func f<T, S>(p: ref{origin a}/i32, q: ref{origin b}/i32, s: S, x: T.(M<ref{b}/i32>).L) -> i32\n    a outlives b\n    b outlives a\n    T is M<ref{b}/i32>\n    S is Cp<T.(M<ref{b}/i32>).L>\n    return cp<T.(M<ref{a}/i32>).L>(x)\n", "")]
-    [InlineData("held-i", "func f<T, S>(p: ref{origin a}/i32, q: ref{origin b}/i32, s: S, x: T.(M<ref{b}/i32>).L) -> i32\n    a outlives b\n    T is M<ref{b}/i32>\n    S is Cp<T.(M<ref{b}/i32>).L>\n    return cp<T.(M<ref{a}/i32>).L>(x)\n", "UnprovenConstraint_Kd: return cp<T.(M<ref{a}/i32>).L>(x) | UnprovenConstraint_Kd: return cp<T.(M<ref{a}/i32>).L>(x) | UnprovenOriginRelation_Kd: return cp<T.(M<ref{a}/i32>).L>(x)")]
+    [InlineData("held-i", "func f<T, S>(p: ref{origin a}/i32, q: ref{origin b}/i32, s: S, x: T.(M<ref{b}/i32>).L) -> i32\n    a outlives b\n    T is M<ref{b}/i32>\n    S is Cp<T.(M<ref{b}/i32>).L>\n    return cp<T.(M<ref{a}/i32>).L>(x)\n", "UnprovenConstraint_Kd: return cp<T.(M<ref{a}/i32>).L>(x) | UnprovenOriginRelation_Kd: return cp<T.(M<ref{a}/i32>).L>(x)")]
     public void ASupplyNamesTheOriginsOfItsClosedHeader(string row, string source, string records)
         => CompilationTestHelper.AssertRecordsAtLines(
             row,

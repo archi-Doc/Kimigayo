@@ -471,7 +471,9 @@ public class ArchitectureRulesTest
         "Binding.OriginDeclarations.cs:JoinAt=1 key", // R7-M259: the same place key, joining a place's groups into its own position.
         "Binding.OriginDeclarations.cs:OccurrenceOf=1 declared", // R7-P7b-2 commit 2 (B's ruling (s) 3; design-b3a §3e): a signature part against the declaration's own T (OccurrenceVariance's walk, OccurrenceOf since R7-M249).
         "Binding.OriginDiagnostics.cs:IsExcludedInputOrigin=1 record",
-        "Binding.OriginInheritance.cs:CompleteImplementationOrigins=1 unchanged", // SPEC 8.13.2 (Q-1706): a layer of the original against its operand, both with the header's arguments (near SameTypeOperand's test, by reference); equal is one interned Type, so the layer is no step; a pair found unequal repeats no projection: a missing Origin at worst, no acceptance.
+        "Binding.OriginInheritance.cs:CompleteImplementationOrigins=1 unchanged", // SPEC 8.13.2 (Q-1706): a layer of the original against its operand, both with the header's arguments and read (ReadLayers; near SameTypeOperand's test, by reference); equal is one interned Type, so the layer is no step; a pair found unequal repeats no projection: a missing Origin at worst, no acceptance.
+        "Binding.OriginInheritance.cs:CompleteImplementationOrigins=1 read", // PLAN G2467: SameExceptOrigins of a projection's receiver, and of its reference, with the written one, InOneForm in the header's scope (OnePlace)
+        "Binding.OriginInheritance.cs:InheritPlaces=1 read", // PLAN G2467: SameExceptOrigins of the inherited and the written Type, InOneForm in the header's scope, and of their parts
         "Binding.OriginInheritance.cs:RestatesType=1 formed",
         "Binding.OriginPremises.cs:Cut=1 key", // PLAN G2414: the projections equal modulo Origins (Erase, interned), filed by that Type
         "Binding.OriginInheritance.cs:RestatesType=1 read", // PLAN G2467: SameExceptOrigins of the pair that RestatesContract has read; as written for the record alone
@@ -774,7 +776,7 @@ public class ArchitectureRulesTest
     [InlineData("A walk's own count", "src/Kimi/Compiler", @"\b(?:[dD]epth|layers|count|steps|level|fields)\s*(?:<=|>=|==|<|>)\s*(?:[2-9]|\d\d+)\b", "Binding/Binding.Attributes.cs=1;Binding/Binding.FunctionTypes.cs=1;Binding/Binding.SlotSet.cs=1;Binding/Binding.TypeRelations.Walk.cs=1;Parsing/Koto/Common/TemporaryKotoList.cs=2")]
     // DECISIONS R7-C2e1: a view's state is counted where it is written, so a ConstraintEnvironment's fact sets are written only by its own
     // members (Invalid and the flags have private setters), and a BindingScope's link only through its counting setters.
-    [InlineData("Writes of a constraint environment's fact sets", "src/Kimi/Compiler", @"\b(?:Facts|DirectFacts|DerivedFacts)\.(?:Add|Remove\w*|Clear|UnionWith|ExceptWith|IntersectWith|SymmetricExceptWith|Insert|TrimExcess)\(", "Binding/Binding.Constraints.Model.cs=6")] // R7-C3 (F's C2 rulings 272-273): a failed premise stays in the sets (its state)
+    [InlineData("Writes of a constraint environment's fact sets", "src/Kimi/Compiler", @"\b(?:Facts|DirectFacts|DerivedFacts)\.(?:Add|Remove\w*|Clear|UnionWith|ExceptWith|IntersectWith|SymmetricExceptWith|Insert|TrimExcess)\(", "Binding/Binding.Constraints.Model.cs=7")] // R7-C3 (F's C2 rulings 272-273): a failed premise stays in the sets (its state). PLAN G3285 (6 -> 7): Rewrite cuts off the supply's rows that two Origins made one leave over
     // RS-4b c3b (RegionTableKey's Steps; its review's take-in): while a body is being bound, each change of what a row of the region table
     // reads and no other part of its key moves regionSteps at its writer: a node bound (Expressions), a region fixed (PublishRegionValue,
     // FixAtCall, HoldWaiting), that a call's solve gives it nothing (SolveCallRegions; without an entry no publication moves the key), its

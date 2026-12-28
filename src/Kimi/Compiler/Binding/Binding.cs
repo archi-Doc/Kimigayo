@@ -338,13 +338,9 @@ public sealed partial class Binding
     // SPEC 9.3, 8.13.2 (PLAN G2426, G2437, G2588): the functions declared in a body, after every step of the Container declarations. The root
     // functions are complete before any nested one, as every other declaration is: a nested header reads the names that a root specialization
     // around it inherits. So each rank takes every step before the next; ValidateLibraryImports' walk meets a root function's attribute.
-    // The steps behind a rank's headers judge the rank's own functions, but two reach further: the settle fails a premise of any rank over a
-    // conformance that PublishConformanceConditions refused, and the cut before it drops the filings that a failed premise left stale. So a rank
-    // without a function leaves the steps out only where the settle before it, behind the publication, failed nothing and the change signal stands:
-    // a filing stale for another reason (a witness scope filled again) would form again the same (PLAN G3857).
-    // A header's supply writes its own scope, and so does an effect selector's (PrepareCallableEffects), so the identity filings made
-    // under an earlier serial are cut where these writers end, before SettlePremiseFailures reads them, as the capability phase's first
-    // publication cuts the Container ranks' (E27-BOUND (P), G2588).
+    // The steps behind a rank's headers judge the rank's own functions, but the settle reaches further: it fails a premise of any rank over a
+    // conformance that PublishConformanceConditions refused. So a rank without a function leaves the steps out only where the settle before it,
+    // behind the publication, failed nothing and the change signal stands (PLAN G3857).
     private void BindDocumentLocalDeclarations(BindingMode mode)
     {
         var settled = false;
