@@ -208,6 +208,7 @@ public sealed partial class Binding
         {
             var originDeclaration = owner is not null and not (FunctionKoto or PropertyAccessorKoto) ? this.BeginOriginDeclaration(owner, scope) : null;
             var type = this.HeightChecked(syntax, this.BindTypeStructure(syntax, scope, context));
+            type = this.BarredBase(syntax, scope) is { } barred ? this.CompleteDependent(syntax, barred) : type;
             if (IsRecovery(syntax, out _))
             {
                 // The children were checked in their Type/length contexts; the rejected combination establishes no Type.

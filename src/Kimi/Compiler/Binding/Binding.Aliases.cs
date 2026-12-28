@@ -20,11 +20,11 @@ public sealed partial class Binding
     private Dictionary<SourceDocument, List<AliasImport>> aliasesByDocument; // The running pass's part's (PassPart.AliasesByDocument).
     private ImportedOriginVisitor? importedOriginVisitor;
 
-    // A pass-local selected import: AliasTarget completed before construction, so Declaration's Type is stable. Its environment (SPEC
-    // 9.7.1, 18.2.1; F's ruling N1-5 (2)) is that Type when it binds Type or Origin arguments, its outer chain's included; a target binding
-    // none carries no environment, so two opened targets binding nothing never differ by environment, and no use records one.
-    // Same-candidate/environment merges retain the first actual witness; replacement candidates replace provenance as well.
-    // ResetAliases clears every consumer before the next pass or source invalidation. Normalized Type identity carries no syntax.
+    // A pass-local selected import: the alias, whose target is found, and the Origin that its target writes. Its environment (SPEC 9.7.1,
+    // 18.2.1; F's ruling N1-5 (2)) is the alias's formed Type where that binds Type or Origin arguments, its outer chain's included (Binds);
+    // a target that binds none carries no environment, so two opened targets binding nothing never differ, and no use records one.
+    // Imports of one declaration merge, each kept (Others), the first actual witness first; ResetAliases clears every consumer before the
+    // next pass or source invalidation. Normalized Type identity carries no syntax.
     internal readonly record struct AliasImport(AliasKoto? Declaration, Koto? WrittenOrigin, ImportWitness? Others = null)
     {
         // The caller has kept the same declaration; whether the environments agree is asked where the use is formed (ImportEnvironment).
@@ -33,6 +33,11 @@ public sealed partial class Binding
 
     // One more import that gave a use's declaration in its stage (SPEC 9.5.1).
     internal sealed record ImportWitness(AliasKoto Alias, ImportWitness? Next);
+
+    // An alias's target: found by its names (AliasTarget; null once Found where they select none) and the state of its formation (AliasType).
+    internal readonly record struct AliasTargetRow(bool Found, BindingSymbol? Target, DeclState Formation);
+
+    private static AliasImport ImportOf(AliasKoto alias) => new(alias, Parser.WrittenOrigin(alias.TargetSyntax));
 
     private void ResetAliases()
     {
@@ -81,13 +86,8 @@ public sealed partial class Binding
 
         foreach (var alias in this.aliases)
         {
-            var type = this.AliasType(alias);
-            if (type is null || alias.Name is not { } name || alias.CodeContext.SourceDocument is not { } document || this.namedAliases[(document, name)] is not { Declaration: { } first } previous || ReferenceEquals(first, alias))
-            {
-                continue;
-            }
-
-            if (!ReferenceEquals(this.AliasTarget(first), this.AliasTarget(alias)) || !ReferenceEquals(this.ImportedEnvironment(previous), this.ImportedEnvironment(ImportOf(alias))) || HirTables.State(first) == BindingState.Invalid)
+            if (this.AliasType(alias) is { } type && alias.Name is { } name && alias.CodeContext.SourceDocument is { } document &&
+                this.namedAliases[(document, name)].Declaration is { } first && !ReferenceEquals(this.AliasType(first), type))
             {
                 this.FailDuplicate(first, alias, true);
             }
@@ -139,19 +139,21 @@ public sealed partial class Binding
         }
     }
 
-    private static AliasImport ImportOf(AliasKoto alias) => new(alias, Parser.WrittenOrigin(alias.TargetSyntax));
-
     // An alias's target found (SPEC 18.2.1): the container that its names alone select, whatever its formation gives. It publishes nothing.
+    // A configured default alias (SPEC 18.2.3; F's rulings N1-4, N1-7 (5)) is an alias of its module (IndexConfiguredPaths), so its target,
+    // its records and its import are found and formed as a source alias's; a required path's is the library's (Compilation.DefaultAliases;
+    // the owner's O-511 (a)), read here from the library's pass.
     private BindingSymbol? AliasTarget(AliasKoto alias)
     {
-        if (!this.aliasTargets.Found(alias, out var target))
+        var row = this.aliasTargets[alias];
+        if (!row.Found)
         {
-            target = this.ProbePath(alias.TargetSyntax, this.ModuleScope(alias), UseRow(alias.TargetSyntax), 0).Symbol;
-            target = target?.Declaration is DeclarationContainerKoto && (alias.Name is null || target.Declaration is GroupKoto) ? target : null;
-            this.aliasTargets.SetFound(alias, target);
+            var target = this.ProbePath(alias.TargetSyntax, this.ModuleScope(alias), UseRow(alias.TargetSyntax), 0).Symbol;
+            row = row with { Found = true, Target = target?.Declaration is DeclarationContainerKoto && (alias.Name is null || target.Declaration is GroupKoto) ? target : null };
+            this.aliasTargets[alias] = row;
         }
 
-        return target;
+        return row.Target;
     }
 
     private BindingScope? AliasScope(AliasKoto alias) => this.AliasTarget(alias) is { } target ? this.scopes[target.Declaration] : null;
@@ -160,47 +162,41 @@ public sealed partial class Binding
     private bool Binds(in AliasImport import)
         => import.Declaration is { } alias && this.AliasTarget(alias)?.Schema is { } schema && (schema.GenericSlots.Count > 0 || schema.Origins.Count > 0);
 
-    // The environment that an import gives (SPEC 9.7.1): its alias's formed Type, on demand; null where it binds none or its formation failed.
-    private BoundType? ImportedEnvironment(in AliasImport import) => this.Binds(import) ? this.AliasType(import.Declaration!) : null;
-
-    // A use of an import whose alias gave no Type: it rests on the alias, or closes the circle of the alias's own formation.
-    private BoundType? FailImport(Koto use, AliasKoto alias)
-        => this.aliasTargets.Forming(alias) ? this.Record(use, BindingRequirement.Cycle, []) : this.CompleteDependent(use, alias);
-
     // SPEC 9.5.1, 9.7.1: the environment of an imported use, formed: every import that gave its declaration is asked (AliasImport.Others), so
-    // the circle of any one's formation is found here. Null with the use's record where one gives none or two differ (`differ`).
+    // the circle of any one's formation is found here. Null with the use's record: an alias that gives no Type, on which the use rests or
+    // whose own formation it closes, or two environments that differ (`differ`).
     private BoundType? ImportEnvironment(Koto use, in AliasImport import, BindingRequirement differ)
     {
-        if (this.AliasType(import.Declaration!) is not { } environment)
+        BoundType? environment = null;
+        for (var (alias, others) = (import.Declaration!, import.Others); ; (alias, others) = (others.Alias, others.Next))
         {
-            return this.FailImport(use, import.Declaration!);
-        }
-
-        for (var other = import.Others; other is not null; other = other.Next)
-        {
-            if (this.AliasType(other.Alias) is not { } second)
+            if (this.AliasType(alias) is not { } type)
             {
-                return this.FailImport(use, other.Alias);
+                return this.aliasTargets[alias].Formation == DeclState.Running ? this.Record(use, BindingRequirement.Cycle, []) : this.CompleteDependent(use, alias);
             }
 
-            if (!ReferenceEquals(second, environment))
+            if (!ReferenceEquals(environment ??= type, type))
             {
                 return this.RecordPending(use, differ, []);
             }
-        }
 
-        return environment;
+            if (others is null)
+            {
+                return environment;
+            }
+        }
     }
 
     // An alias's target formed (SPEC 18.2.1): its Type, arguments and lengths included, on demand and once; its records are its own.
     private BoundType? AliasType(AliasKoto alias)
     {
-        if (this.aliasTargets.Started(alias))
+        var row = this.aliasTargets[alias];
+        if (row.Formation != DeclState.NotStarted)
         {
-            return this.aliasTargets.Forming(alias) || HirTables.State(alias) == BindingState.Invalid ? null : HirTables.TypeOf(alias);
+            return row.Formation == DeclState.Running || HirTables.State(alias) == BindingState.Invalid ? null : HirTables.TypeOf(alias);
         }
 
-        this.aliasTargets.Start(alias);
+        this.aliasTargets[alias] = row with { Formation = DeclState.Running };
         var scope = this.ModuleScope(alias);
         var targetSyntax = alias.TargetSyntax;
         try
@@ -245,12 +241,12 @@ public sealed partial class Binding
         }
         finally
         {
-            this.aliasTargets.End(alias);
+            this.aliasTargets[alias] = this.aliasTargets[alias] with { Formation = DeclState.Done };
         }
     }
 
     // SPEC 18.2.1, 23.1.2 (F's ruling N1-7 (2)): a target's selection by the path walk from its module's root, a source alias's and a
-    // configured default alias's alike (stages 5-6 off while aliasResolutionDepth is set): the selected symbol; else the node whose
+    // configured default alias's alike (no import is read there, InAliasTarget): the selected symbol; else the node whose
     // record the walk's failure is, the target bound as every Type use is (BindNamedType's miss records where the walk failed,
     // UnselectedTypeSite); else, for a target forming a built-in Type, neither (no Container: the caller's record).
     private (BindingSymbol? Symbol, Koto? Failed) SelectAliasTarget(Koto target, BindingScope scope)
@@ -296,34 +292,15 @@ public sealed partial class Binding
         }
     }
 
-    /// <summary>The `aliasTargets` family's one accessor (DECISIONS BU-220): a pass family, an alias's container scope, kept in the alias's
-    /// module's NodeColumns at its SyntaxId; a present row is Started, its Scope null while the alias resolves or once it failed. Its
-    /// members keep the names its readers use.</summary>
+    /// <summary>The `aliasTargets` family's one accessor (DECISIONS BU-220): a pass family, kept in the alias's module's NodeColumns
+    /// at its SyntaxId.</summary>
     private readonly struct AliasTargetRows(Binding binding)
     {
-        internal bool Found(AliasKoto alias, out BindingSymbol? target)
+        internal AliasTargetRow this[AliasKoto alias]
         {
-            var row = this.Row(alias);
-            target = row.Target;
-            return row.Found;
+            get => alias.SyntaxOwner is { } table ? HirTables.In(table).Families.AliasTargets.Get(alias.SyntaxId, binding) : default;
+            set => HirTables.Of(alias).Families.AliasTargets.Ref(alias.SyntaxId, binding) = value;
         }
-
-        internal bool Started(AliasKoto alias) => this.Row(alias).Stage != 0;
-
-        internal bool Forming(AliasKoto alias) => this.Row(alias).Stage == 1;
-
-        internal void SetFound(AliasKoto alias, BindingSymbol? target)
-        {
-            ref var row = ref HirTables.Of(alias).Families.AliasTargets.Ref(alias.SyntaxId, binding);
-            row = (true, target, row.Stage);
-        }
-
-        internal void Start(AliasKoto alias) => HirTables.Of(alias).Families.AliasTargets.Ref(alias.SyntaxId, binding).Stage = 1;
-
-        internal void End(AliasKoto alias) => HirTables.Of(alias).Families.AliasTargets.Ref(alias.SyntaxId, binding).Stage = 2;
-
-        private (bool Found, BindingSymbol? Target, byte Stage) Row(AliasKoto alias)
-            => alias.SyntaxOwner is { } table ? HirTables.In(table).Families.AliasTargets.Get(alias.SyntaxId, binding) : default;
     }
 
     /// <summary>The `importedContainers` family's one accessor (DECISIONS BU-220): a pass family, the alias import a qualifier's head

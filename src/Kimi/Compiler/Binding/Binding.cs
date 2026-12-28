@@ -269,8 +269,8 @@ public sealed partial class Binding
     private static bool InRanks(BindingSymbol? symbol, int lowest, int highest)
         => (symbol is null ? DeclarationRank : HeaderRank(symbol)) is var rank && rank >= lowest && rank <= highest;
 
-    // Declarations, Constraints, Contracts, headers, storage and signatures, before any body is bound. False: run them again (LearnBases).
-    private bool BindDeclarations(BindingMode mode)
+    // Declarations, Constraints, Contracts, headers, storage and signatures, before any body is bound.
+    private void BindDeclarations(BindingMode mode)
     {
         // Source guards are all indexed now; a removed guard may have become an arm body.
         // Try arms are indexed later, so retain their Pattern scopes until binding finishes.
@@ -296,6 +296,7 @@ public sealed partial class Binding
         this.ValidateVirtualDeclarations();
         this.ValidateLayoutFragments();
         this.ValidateBaseDeclarations();
+
         // SPEC 15.3.2, 15.3.3 (O-757 (A); PLAN G2426): every Type's formation exists before any body binds, by this order, so a part whose
         // binding can enter a body binds after it: a body's functions' Constraints and headers, and a stored Property's accessors (with the
         // bodies, BindStoredParts). The order is the rule; a read before the publication by no ordered step is G2427's to note (PLAN G2427).
@@ -330,7 +331,6 @@ public sealed partial class Binding
         this.FormLibrarySignatures();
         this.BindDocumentLocalDeclarations(mode);
         this.EndConformanceConditions();
-        return true;
     }
 
     // SPEC 15.3.4, 9.3 (DECISIONS BU-264; PLAN G2426): a body's function may name a body local in its Constraints and header, whose
@@ -365,7 +365,7 @@ public sealed partial class Binding
     // and their ranks are the Index's, so no later step adds one.
     private void BindDeclarationHeaders()
     {
-        this.laterHeaders.Clear(); // A run that LearnBases or a throw ended left its own.
+        this.laterHeaders.Clear(); // A run that a throw ended left its own.
         for (var i = 0; i < this.nodes.Count; i++)
         {
             if (HirTables.Symbol(this.nodes[i]) is not { Kind: BindingSymbolKind.Function or BindingSymbolKind.Property } symbol || !ReferenceEquals(symbol.Declaration, this.nodes[i]))

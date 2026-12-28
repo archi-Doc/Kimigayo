@@ -114,7 +114,7 @@ public sealed partial class Binding
             var type = this.BindType(syntax, scope);
             var parent = type is { Kind: BoundTypeKind.Nominal or BoundTypeKind.Constructed, Symbol.Declaration: StructKoto declaration } ? declaration : null;
             valid = type is not null && ((HirTables.State(syntax) != BindingState.Invalid && this.RecordedFailure(syntax) == BindingRequirement.None) || this.ResourceFailed(syntax));
-            if (valid && (parent is null || (parent.Modifier & ModifierKind.Open) == 0 || !this.Accessible(HirTables.Symbol(parent)!, scope) || !this.TypeAccessCovers(type!, symbol, symbol)))
+            if (valid && (parent is null || (parent.Modifier & ModifierKind.Open) == 0 || !this.TypeAccessCovers(type!, symbol, symbol)))
             {
                 this.Record(syntax, BindingRequirement.InvalidTypeFormation, parent is null ? [] : [new(ProblemFactKind.Related, this.FactSite(parent), 0)]);
                 valid = false;
@@ -361,7 +361,8 @@ public sealed partial class Binding
     private SideSelection QualifierSelection(MemberAccessKoto member, BindingSymbol? qualifier, string name, BindingScope scope, BoundType? type)
     {
         var side = this.QualifierFinding(member, qualifier, name, scope, type);
-        return side.Selection.Layers == 0 ? side : this.Formed(side.Selection, side.Over) is { Member: not null } formed ? side with { Selection = formed } : new(null, new(null, side.Over, null, Pending: true), side.Over);
+        var formed = this.Formed(side.Selection, side.Over);
+        return new(side.Selection.Member is null ? side.Member : formed.Member, formed, side.Over);
     }
 
     // The same, its member found and no layer formed: what a Type path's verdict reads (TypePathMember).
@@ -634,16 +635,24 @@ public sealed partial class Binding
     private MemberSelection LookupMember(BoundType type, string name, BindingScope use, LookupRole role, BoundType? receiver = null, BoundMemberPath? path = null)
         => this.Formed(this.FindMember(type, name, use, role, receiver, path), type);
 
-    // A found member with its layer's Type and path formed, the Types of the bases below it alone asked; pending where one gives none.
+    // A finding with the layers it walked formed, each clause's Type substituted into the one below and its step added to the path; pending
+    // where a clause gives none, a miss too, which read that clause.
     private MemberSelection Formed(in MemberSelection found, BoundType? type)
     {
-        if (found.Layers == 0)
+        var (layer, path) = (type, found.Path);
+        for (var depth = found.Layers; depth > 0; depth--)
         {
-            return found;
+            var structure = (StructKoto)layer!.Symbol!.Declaration;
+            if (this.BaseType(structure, structure.BaseClause!) is not { } formed || this.KeptType(formed, layer) is not { } substituted)
+            {
+                return new(null, layer, path, Pending: true);
+            }
+
+            path = this.MemberPath(path, structure.BaseClause!, substituted);
+            layer = substituted;
         }
 
-        var path = found.Path;
-        return this.FormLayer(type!, found.Layers, ref path) is { } layer ? new(found.Member, layer, path) : new(null, type, found.Path, Pending: true);
+        return found.Layers == 0 || found.Member is null ? found : new(found.Member, layer, path);
     }
 
     // SPEC 9.6: the member found, by declarations alone: a verdict that needs no Type of a layer asks this.
@@ -694,7 +703,7 @@ public sealed partial class Binding
 
             if (structure.BaseClause is not { } clause)
             {
-                return new(null, null, null, Hidden: hidden);
+                return new(null, null, null, Hidden: hidden, Layers: depth);
             }
 
             if (this.DirectBase(structure) is not { } next)
@@ -709,25 +718,6 @@ public sealed partial class Binding
 
             symbol = next;
         }
-    }
-
-    // The Type of the layer `depth` bases above `type`, each clause's Type substituted into the one below, its steps added to `path`; null where a clause gives none.
-    private BoundType? FormLayer(BoundType type, int depth, ref BoundMemberPath? path)
-    {
-        var layer = type;
-        for (; depth > 0; depth--)
-        {
-            var structure = (StructKoto)layer.Symbol!.Declaration;
-            if (this.BaseType(structure, structure.BaseClause!) is not { } formed || this.KeptType(formed, layer) is not { } substituted)
-            {
-                return null;
-            }
-
-            path = this.MemberPath(path, structure.BaseClause!, substituted);
-            layer = substituted;
-        }
-
-        return layer;
     }
 
     internal readonly record struct MemberSelection(BindingSymbol? Member, BoundType? DeclaringType, BoundMemberPath? Path, bool Ambiguous = false, bool Pending = false, BindingSymbol? Hidden = null, int Layers = 0);

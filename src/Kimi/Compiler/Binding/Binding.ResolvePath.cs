@@ -57,7 +57,7 @@ internal enum LookupRole : byte
 // How a lookup ended; None is a use no lookup has published. Projection: the path names an associated Type of its left's Type (SPEC
 // 8.5.2): the suffix `.(C)`, a Name its Core left may have an associated Type of and declares no member Type of, or any Name after a
 // projection; the reader forms it through BindAssociatedProjection. Refused: no selection, and the walk recorded its failure at its
-// failing step (an Unsupported step: Supported, ImportLimit; an AmbiguousRole step: ResolveAdaptationTarget), published like Unresolved;
+// failing step (an Unsupported step: Supported; an AmbiguousRole step: ResolveAdaptationTarget), published like Unresolved;
 // Ambiguous is recorded from the end itself, Unresolved recorded nothing (DECISIONS R7-M231).
 internal enum PathEnd : byte
 {
@@ -1085,15 +1085,11 @@ public sealed partial class Binding
         // parameter, a pair target and `Self` included) or a Type the walk names no symbol of (a built-in, a tuple, an array, or a missing
         // name: Unresolved), which the former binds by BindType with its own records. A left that ended with its own record (Ambiguous,
         // QualificationStop) keeps that end; a selected non-Core (a group, a Contract) is no projection base.
-        if (member.Right is ParenthesizedTypeKoto && InBaseHead(member))
-        {
-            return new(PathEnd.Unresolved, null, member, null);
-        }
-
         if (member.Right is ParenthesizedTypeKoto)
         {
             return qualifier.End switch
             {
+                _ when InBaseHead(member) => new(PathEnd.Unresolved, null, member, null), // SPEC 6.2.2: a projection names no base.
                 PathEnd.Projection or PathEnd.Unresolved or PathEnd.Refused => new(PathEnd.Projection, null, member, null),
                 PathEnd.Selected => new(IsCore(qualifier.Symbol!) ? PathEnd.Projection : PathEnd.Unresolved, null, member, null),
                 _ => qualifier,

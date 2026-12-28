@@ -248,6 +248,26 @@ public sealed partial class Binding
         this.RecordNumbered(subject, BindingRequirement.Access, part is null ? facts[..1] : facts);
     }
 
+    // SPEC 6.2.2, 9.4: a base is found whatever the access of its path's later names, which is asked once the clause's parts are bound (BindType):
+    // the first component that the clause may not use has the record, and every later one and the clause rest on it. Null for any other Type.
+    private Koto? BarredBase(Koto clause, BindingScope scope)
+    {
+        if (clause.Parent is not StructKoto structure || !ReferenceEquals(structure.BaseClause, clause) || UseNode(clause) is not { } site ||
+            this.PublishedPath(site, HirTables.LookupOf(site)).Symbol is not { } found || this.Accessible(found, scope))
+        {
+            return null;
+        }
+
+        while (ContainerPath(site) is MemberAccessKoto { Left: { } left } && EnclosingAccessDeclaration(found) is { } outer && !this.Accessible(outer, scope))
+        {
+            (site, found) = (left, outer);
+        }
+
+        site = ContainerPath(site);
+        this.RecordAccess(site, found, null);
+        return site;
+    }
+
     // SPEC 9.4.1-9.4.4, 23.1.2 (rule W): the owner of a clause, base clause or enum case whose access failed (`part`, its RecordAccess
     // first) fails only because of it: its own Access record names that part as its cause, so it derives, and what reads the owner finds
     // it failed. A Cause and no part of the owner (RestOnPart), which every other failure of the owner would read as its input too (a
@@ -572,21 +592,9 @@ public sealed partial class Binding
         return false;
     }
 
-    // SPEC 6.2.2, 9.4.1: whether no private or internal level bars the use; a union with Derived is asked once the bases are found.
-    private bool InPosition(BindingSymbol symbol, BindingScope use)
-    {
-        foreach (var (level, union) in new AccessUnions(symbol, null))
-        {
-            if (union is ModifierKind.Private or ModifierKind.Internal && !this.UnionIncluded(ModifierKind.Private, use, union, level))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private bool Accessible(BindingSymbol symbol, BindingScope use, ModifierKind? operationAccess = null, BoundType? receiverType = null, bool declarationOnly = false)
+    // `underived` (SPEC 6.2.2, a base clause's first name): without what a derivation gives, so Protected reads as Private and ProtectedOrInternal
+    // as Internal, and no base is read.
+    private bool Accessible(BindingSymbol symbol, BindingScope use, ModifierKind? operationAccess = null, BoundType? receiverType = null, bool declarationOnly = false, bool underived = false)
     {
         if (symbol.LibraryDeclaration == KimiDeclarationId.TestTempDirectory && (!this.compilation.IsTestBuild || !TestDefinition.IsTestOnly(use.Owner)))
         {
@@ -613,7 +621,8 @@ public sealed partial class Binding
             }
 
             // SPEC 9.4.1: the use is a point of Body(its Container).
-            if (!this.UnionIncluded(ModifierKind.Private, use, union, level) ||
+            var asked = !underived ? union : union switch { ModifierKind.Protected => ModifierKind.Private, ModifierKind.ProtectedOrInternal => ModifierKind.Internal, _ => union };
+            if (!this.UnionIncluded(ModifierKind.Private, use, asked, level) ||
                 !(declarationOnly || this.ReceiverRuleHolds(use, symbol, level, union, receiverType)))
             {
                 return false;

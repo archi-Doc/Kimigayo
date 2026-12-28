@@ -355,7 +355,7 @@ internal struct NodeColumns
     internal PagedColumn<PatternPlan?> MatchPlans; // Kept: the plan object a match keeps across rebinds (Binding.Patterns.cs).
     internal PagedColumn<Binding.Refusal?> Refusals; // Kept: the refusal a refused analysis's site holds (Binding.ConstraintValidation.Proofs.cs).
     internal PagedColumn<Binding.TypeRoleCause> FormationCauses; // Kept: a pair occurrence's Language formation causes, emptied at each Final check (Binding.ConstraintValidation.cs).
-    internal StampedColumn<(bool Found, BindingSymbol? Target, byte Stage), Binding.PassCounter> AliasTargets; // Pass: an alias's container scope (Binding.Aliases.cs).
+    internal StampedColumn<Binding.AliasTargetRow, Binding.PassCounter> AliasTargets; // Pass: an alias's found target and its formation's state (Binding.Aliases.cs).
     internal StampedColumn<Binding.AliasImport, Binding.PassCounter> ImportedContainers; // Pass: the alias import a qualifier's head selected (Binding.Aliases.cs).
     internal StampedColumn<Koto?, Binding.PassCounter> FailingSteps; // Pass: the step a use's published failing (Unresolved, Ambiguous, Refused) lookup failed at, where it is not the use (Binding.ResolvePath.cs).
     internal StampedColumn<(Binding.QualificationFact Value, Binding.QualificationFact Type), Binding.PassCounter> QualificationStops; // Work: a use's provisional qualification stop in each namespace, read by the resolver's miss, the running pass's working state, released at the freeze (Binding.Qualification.cs).

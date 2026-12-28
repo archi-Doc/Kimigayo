@@ -23,12 +23,6 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 18.2.3, 18.2.1, 23.1.2 (F's rulings N1-4, N1-7 (5), N1-13 B2): a configured default alias is the opening alias its configuration
-    // declares (Compilation.ParseConfiguredPath), an alias of its module: indexed with its module's trees (IndexConfiguredPaths) and
-    // evaluated where every alias is (PrepareAliases, AliasTarget), so its records, its rest and its import (its environment included)
-    // are a source alias's; the module root is not failed. A use's miss rests on a failed one (ImportMiss). A required path's row is the
-    // library's (Compilation.DefaultAliases; the owner's O-511 (a)), evaluated in the library's pass, so AliasTarget reads its frozen target.
-
     // SPEC 9.5.1: function groups from several sources of one stage gather into one group (an ImportGroup step); any other kind beside a
     // source is ambiguous, which the caller returns.
     private bool MergeImport(Koto use, BindingSymbol candidate, ref BindingSymbol? imported)
@@ -111,7 +105,7 @@ public sealed partial class Binding
     }
 
     // SPEC 9.5 stages 5 and 6 in the Value namespace: one stage's sources together (9.5.1). A use holds one imported environment, so two
-    // differing ones are an implementation limit (ImportStageEnd). A default alias's segment may fail here (part e).
+    // differing ones are an implementation limit where the use is formed (PublishPath's head, ImportEnvironment; PLAN G633). A default alias's segment may fail here (part e).
     private ResolvedPath ResolveImportedValue(string name, BindingScope scope, Koto use, int step)
     {
         var stage = default(ValueImports);
@@ -122,7 +116,7 @@ public sealed partial class Binding
             var alias = documentAliases[i];
             var target = this.AliasScope(alias.Declaration!);
             failed ??= target is null ? alias.Declaration : null;
-            this.AddImport(ref stage, target, alias, name, scope, use, ref failed);
+            this.AddImport(ref stage, target, alias, name, scope, use);
         }
 
         // Stage 6, the configured default aliases, when stage 5 imported nothing (SPEC 9.5).
@@ -135,7 +129,7 @@ public sealed partial class Binding
 
             var (target, import) = (this.AliasScope(row.Alias), ImportOf(row.Alias));
             failed ??= target is null ? import.Declaration : null;
-            this.AddImport(ref stage, target, import, name, scope, use, ref failed);
+            this.AddImport(ref stage, target, import, name, scope, use);
         }
 
         // The sources merged before an ambiguity keep their environment as the use's import, a configured source's too (N1-13 B2).
@@ -160,16 +154,9 @@ public sealed partial class Binding
         return new(PathEnd.Unresolved, null, use, null);
     }
 
-    // The walk's refusal at the Name (as Supported refuses a component): its Unsupported step, which PublishPath publishes as its failure.
-    private ResolvedPath ImportLimit(Koto use)
-    {
-        this.nameSteps.Add(new(NameStepKind.Unsupported, use, null, null, default, default, default, null, null, null));
-        return new(PathEnd.Refused, null, use, null);
-    }
-
     // One opened source's same-name declarations join its stage (SPEC 9.5, 9.5.1): every accessible one takes part in the stage's
     // conflict check, Cases and members needing a receiver too (9.2: the Value role admits all value declarations).
-    private void AddImport(ref ValueImports stage, BindingScope? target, in AliasImport alias, string name, BindingScope scope, Koto use, ref Koto? failed)
+    private void AddImport(ref ValueImports stage, BindingScope? target, in AliasImport alias, string name, BindingScope scope, Koto use)
     {
         if (target is null || !target.Values.TryGetValue(name, out var candidate) || this.AccessibleImport(candidate, scope) is not { } accessible)
         {
@@ -193,22 +180,18 @@ public sealed partial class Binding
     }
 
     // SPEC 9.5, 9.5.1, 18.2.1 (PLAN G632): an import stage's end, once its same-name declarations are merged. The conflict first (a
-    // function and another value kind, or two other values: the ordinary same-name ambiguity); then the implementation limit (PLAN
-    // G633: one group gathered from two environments is valid, SPEC 9.5.1 and 7.4, but a use holds one imported environment), which
-    // refuses the Name with the walk's Unsupported step (the located Unsupported_Kd); then 9.5's stop, the stage having only Cases and
-    // members needing a receiver (none Selectable); else the merged selection. A miss rests on a failed alias (ImportMiss).
+    // function and another value kind, or two other values: the ordinary same-name ambiguity); then 9.5's stop, the stage having only
+    // Cases and members needing a receiver (none Selectable); else the merged selection. A miss rests on a failed alias (ImportMiss).
     private ResolvedPath ImportStageEnd(in ValueImports stage, string name, BindingScope scope, Koto use, Koto? failed)
         => stage.Ambiguous ? new(PathEnd.Ambiguous, null, use, null)
-            : stage.Limited ? this.ImportLimit(use)
             : stage.Imported is not { } imported ? this.ImportMiss(use, failed)
             : stage.Selectable ? new(PathEnd.Selected, imported, use, null)
             : new(PathEnd.QualificationStop, null, use, null, new(stage.Source!, scope, imported, name, LookupRole.Value, 0));
 
     // One import stage's same-name value declarations merged so far: the selection (a gathered group's first source), the merged
-    // environment, the first source, whether any candidate may be selected unqualified (HasUnqualifiedCandidate), a conflict and the
-    // two-environment limit, met at any source so far (F's ruling N1-13 B4: only the conflict ends the stage, so the sources' order never
-    // decides which of the two the use reports; ImportStageEnd reads the conflict first).
-    private readonly record struct ValueImports(BindingSymbol? Imported, AliasImport Import, BindingScope? Source, bool Selectable, bool Ambiguous, bool Limited)
+    // import, the first source, whether any candidate may be selected unqualified (HasUnqualifiedCandidate), and a conflict, which alone
+    // ends the stage.
+    private readonly record struct ValueImports(BindingSymbol? Imported, AliasImport Import, BindingScope? Source, bool Selectable, bool Ambiguous)
     {
         internal bool Ends => this.Ambiguous;
     }

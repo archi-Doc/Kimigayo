@@ -289,18 +289,7 @@ public sealed partial class Binding
                 node.ReportIn(store, problem.Requirement, problem.Code, related: [("declaration", this.compilation.SyntaxOf(judged.Site), "base declaration")], condition: problem.Condition);
                 break;
             case BindingRequirement.InvalidTypeFormation when this.report.Facts(index) is [{ Kind: ProblemFactKind.Related, Value: 2 }]:
-                // Role 2: what a base clause's component names indirectly (IndirectBase, SPEC 6.2.2): an associated Type, or an inherited member, whose own path is the way out.
-                var indirect = HirTables.Symbol(this.compilation.SyntaxOf(this.report.Facts(index)[0].Site))!;
-                var direct = indirect.Kind != BindingSymbolKind.AssociatedType;
-                node.ReportIn(
-                    store,
-                    problem.Requirement,
-                    problem.Code,
-                    note: direct
-                        ? $"'{indirect.Name}' is inherited here; a base clause names the struct where it is declared: {HirTables.Symbol(indirect.Scope.Owner)!.Name}.{indirect.Name}"
-                        : $"'{indirect.Name}' is an associated Type; a base clause names its struct directly, never through a projection",
-                    related: [("declaration", indirect.Declaration, direct ? "inherited declaration" : "associated Type")],
-                    condition: problem.Condition);
+                ReportIndirectBase(node, store, problem, HirTables.Symbol(this.compilation.SyntaxOf(this.report.Facts(index)[0].Site))!);
                 break;
             case BindingRequirement.InvalidTypeFormation when this.report.Facts(index) is [{ Kind: ProblemFactKind.Related, Value: 1 }] or [{ Kind: ProblemFactKind.Instance }]:
                 // A Loan<T> whose T is no borrow Type (UnformedLoan, SPEC 15.3.5): role 1, "argument", at a written occurrence (BindConstructedType),

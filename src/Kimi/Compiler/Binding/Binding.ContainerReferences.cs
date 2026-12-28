@@ -216,13 +216,9 @@ public sealed partial class Binding
         }
 
         BoundType? environment = null;
-        if (this.ImportedContainer(syntax) is { Declaration: not null } import)
+        if (this.ImportedContainer(syntax) is { Declaration: not null } import && (environment = this.ImportEnvironment(syntax, import, BindingRequirement.Ambiguous)) is null)
         {
-            environment = this.ImportEnvironment(syntax, import, BindingRequirement.Ambiguous);
-            if (environment is null)
-            {
-                return null;
-            }
+            return null;
         }
 
         if (ReferenceEquals(environment?.Symbol, symbol) && own.IsEmpty)
