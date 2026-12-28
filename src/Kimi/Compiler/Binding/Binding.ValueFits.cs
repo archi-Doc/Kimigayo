@@ -42,9 +42,13 @@ public sealed partial class Binding
         this.comparisonFacts.Clear();
         this.comparisonRoot = default;
         this.fitLeavesRows = false;
-        var walk = new RelationWalk(this, this, use, this.comparisonFacts); // No reader of region conjuncts: FitsValueAt's CheckTypeUse is.
+        var (parts, positions) = (this.relationParts, this.relationPositions);
+        var (start, positionStart) = (parts.Count, positions.Count);
+        var walk = new RelationWalk(this, this, use, this.comparisonFacts, parts, positions, OriginPart.Judged); // No reader of region conjuncts: FitsValueAt's CheckTypeUse is.
         var fits = NeverFits(actual) || walk.Fits(actual, expected);
         failure = walk.Failure;
+        parts.RemoveRange(start, parts.Count - start);
+        positions.RemoveRange(positionStart, positions.Count - positionStart);
         return fits;
     }
 

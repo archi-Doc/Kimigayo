@@ -99,4 +99,25 @@ public partial class TypeDagScalingTest
             return c.Binding.ReferenceWork;
         }
     }
+
+    // SPEC 15.3.5, 15.6.4 step 1 (DECISIONS BU-19, PLAN G492-a): the input of a call that opened its receiver stands at the call's regions, so an argument of the same Type differs from it at each
+    // Origin position and its first fit fails there (FitsTypeAt). A Tuple doubled N times has 2^N of them, which each walk relates, and keeps, once for each distinct part (enteredParts, fittingParts), so the
+    // relation's steps (RelationVisitWork) grow by the same step at each level, the fits of the chain's own `let`s included (ALetDagsRelationWalkStepsGrowEquallyAtEachLevel).
+    [Theory]
+    [InlineData("b + (t{0}, 2)")]
+    [InlineData("b.see((t{0}, 2))")]
+    public void AnArgumentThatDiffersFromAnOpenedInputIsRelatedOnceForEachPart(string call)
+    {
+        long[] work = [.. new[] { 8, 10, 12, 14 }.Select(n =>
+        {
+            var c = MinimalEmissionTest.Analyze(
+                "struct Bx<T>\n    T is Copy\n    Self is Copy\n    Self is Addable<(T, i32)>\n    associate Output is i32\n    public let t: T\n    public init(t: T) => self.t = t\n" +
+                "    public func added(self: ref/Self, right: ref/(T, i32)) -> i32 => right.1\n    public func see(self: ref/Self, right: ref/(T, i32)) -> i32 => right.1\n" +
+                $"func f(a: ref/i32) -> i32\n    let t0 = (a, a)\n{string.Concat(Enumerable.Range(0, n).Select(static i => $"    let t{i + 1} = (t{i}, t{i})\n"))}" +
+                $"    let b = Bx.init(t{n})\n    let r = {string.Format(System.Globalization.CultureInfo.InvariantCulture, call, n)}\n    return r\npublic func main() => ()\n");
+            Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+            return c.Binding.RelationVisitWork;
+        })];
+        Assert.True(work[0] < work[1] && work[3] - (2 * work[2]) + work[1] == work[2] - (2 * work[1]) + work[0], string.Join(' ', work));
+    }
 }
