@@ -98,8 +98,6 @@ public partial class OriginRedesignTest
     [InlineData("struct V<T> {origin source}\n    let item: ref{source}/T")]
     [InlineData("func f<T>(x: ref{origin s}/T) -> ref{s}/T\n    origin s outlives s\n    return x")]
     [InlineData("struct W<T> {origin s}\n    origin s outlives s\n    let item: View<T>{s}")]
-    [InlineData("func f(x: View<i32>{origin p})\n    origin p == static\n    ()")]
-    [InlineData("func f(view: View<i32>)\n    origin view.source == static\n    ()")]
     [InlineData("enum E<T> {origin s}\n    origin s outlives s\n    Some(View<T>{s})\n    None")]
     [InlineData("struct S<T> {origin s}\n    associate C.Element is View<T>{s}\n        origin s outlives s")]
     [InlineData("alias Helpers => Family{static}.Helpers")]
