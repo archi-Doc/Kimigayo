@@ -6733,7 +6733,8 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     `!clausesBindable` is noted (`earlyObjectForms`), and `VerifyEarlyObjectForms` judges it once more by the same read after that
     publication. On dev such a form was accepted (`nt3`, `nt39`, `nt39n`), unsound; now p1, p2, p3, p5, p6 and p13 are rejected.
   - A temporary early read of the opt-out, a different contract from BaseLayers' early reads (it re-judges a validity rule; it does
-    not re-probe a path). The two calls stay (R7-M656): the opt-out that a projected base brings is known only after the conformances.
+    not re-probe a path). The two calls stay, since they judge two steps: the declarations' forms, and
+    those in the Constraints of functions inside a body, which bind after the opt-outs are published (PLAN G2437). (Until Q-1704 a projected base's late opt-out was a reason too, R7-M656.)
   - Rejected: a check at conformance clauses alone (it misses function and struct Constraints); the opt-out as a declaration query
     now (it needs R7-D2 d3's demand binding of the opt-out clause).
 - **BU-140 A requirement waits for the conformances by what its Types contain (PLAN G621)** (2026-11-08/09; Front, Binding and
