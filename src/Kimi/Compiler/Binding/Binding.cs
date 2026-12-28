@@ -346,10 +346,11 @@ public sealed partial class Binding
     // statement reads. The root functions are complete before any nested one, as every other declaration is: a local that a nested one
     // demands may read a parameter of a function around it or call a root function, in any order of declaration (PLAN G2437), and its
     // header reads the names that a root specialization around it inherits (SPEC 8.13.2). So each rank takes every step before the next;
-    // ValidateLibraryImports' walk meets a root function's attribute. The steps behind a rank's headers judge the rank's own functions, which are
-    // laterHeaders', but the settle also fails the premises, of whatever rank, over a conformance that PublishConformanceConditions refused, and the cut
-    // before it drops the filings that an earlier failure left stale. So a rank without a function takes no step only where the settle before it, behind
-    // the publication, failed nothing and nothing moved since.
+    // ValidateLibraryImports' walk meets a root function's attribute. The steps behind a rank's headers judge the rank's own functions, but two
+    // reach further: the settle fails a premise of any rank over a conformance that PublishConformanceConditions refused, and the cut before it
+    // drops the filings that a failed premise left stale. So a rank without a function leaves the steps out only where the settle before it, behind
+    // the publication, failed nothing and the change signal stands: a filing stale for another reason (a witness scope filled again) would form
+    // again the same (PLAN G3857).
     // A header's supply writes its own scope, and so does an effect selector's (PrepareCallableEffects), so the identity filings made
     // under an earlier serial are cut where these writers end, before SettlePremiseFailures reads them, as the capability phase's first
     // publication cuts the Container ranks' (E27-BOUND (P), G2588).

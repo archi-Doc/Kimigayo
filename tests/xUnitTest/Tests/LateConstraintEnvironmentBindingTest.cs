@@ -180,8 +180,8 @@ public class LateConstraintEnvironmentBindingTest
             "group G\n    public func u<T, X>(x: X, t: ref/T) -> i32\n        T is Copy\n        X is H<T>.(V).Item\n        let a = x\n        let b = x\n        return 0\n",
             "IncompatibleContractImplementation_Kd 6:5");
 
-    // f's settle fails its premise at the height limit, and the bodies' empty rank cuts the filings that this left stale: the limit stands once in f, at
-    // the premise that reaches it (22:5), and not again at `P<T>.(HasX).X`.
+    // f's settle fails its premise at the height limit, and the bodies' empty rank cuts the filings that this left stale: f keeps its own two
+    // records (21:6, 22:5) and gets none at the use `P<T>.(HasX).X`.
     [Fact]
     public void ARankWithoutAFunctionCutsTheFilingsOfAFailedPremise()
     {
