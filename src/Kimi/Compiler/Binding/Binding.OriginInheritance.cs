@@ -382,9 +382,12 @@ public sealed partial class Binding
                 var bound = 0;
                 foreach (var (subject, contract) in projections)
                 {
-                    if (BindContractType(this.RewriteOrigins(subject, originalDeclaration!)) is { } inherited)
+                    // The subject and the Contract's reference, each at the Origins that the original's lines gave it and then in this header's terms.
+                    var stated = contract.Type is not { } reference ? contract :
+                        BindContractType(this.RewriteOrigins(reference, originalDeclaration!)) is { } mapped ? this.BoundContractReference(this.types.Unrested(mapped)) : null;
+                    if (stated is not null && BindContractType(this.RewriteOrigins(subject, originalDeclaration!)) is { } inherited)
                     {
-                        this.writtenProjections.Add((function, inherited, contract, function)); // Stated as the header's (StatesPremise).
+                        this.writtenProjections.Add((function, inherited, stated, function)); // Stated as the header's (StatesPremise).
                         subjects[bound++] = inherited;
                     }
                 }

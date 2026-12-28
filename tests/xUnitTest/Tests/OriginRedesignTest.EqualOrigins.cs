@@ -128,6 +128,52 @@ public partial class OriginRedesignTest
             "        T is Callable<(i32) -> ref{d}/i32>\n" + lines + "        return 0\n" +
             "struct Leaf<T> : Base<T>\n    public init() : base() => ()\n    override func go(self: objref/Self, t: ref/T, x: ref/i32, y: ref/i32) -> i32\n        return Ask.ask(t, x)"));
 
+    // SPEC 6.4.2 step 2, 6.4.3: two premises that the original's lines make one are one common premise, so an associated name that an override leaves
+    // unqualified has one Contract, wherever the original stands; one line leaves two.
+    [Theory]
+    [InlineData("        origin c outlives d\n        origin d outlives c\n", "")]
+    [InlineData("        origin c outlives d\n", "AmbiguousBinding_Kd")]
+    public void TwoPremisesThatTheLinesMakeOneAreOneCommonPremise(string lines, string codes)
+    {
+        const string Contract = "contract K<X>\n    associate Item\n";
+        const string Leaf = "struct Leaf<T> : Base<T>\n    public init() : base() => ()\n    override func go(self: objref/Self, t: ref/T, z: uniq/ref{c}/i32, w: uniq/ref{d}/i32, x: T.Item) -> i32 => 0\n";
+        var original = "open struct Base<T>\n    public init() => ()\n    public virtual func go(self: objref/Self, t: ref/T, z: uniq/ref{origin c}/i32, w: uniq/ref{origin d}/i32, x: T.(K<ref{c}/i32>).Item) -> i32\n" +
+            "        T is K<ref{c}/i32>\n        T is K<ref{d}/i32>\n" + lines + "        return 0\n";
+        Assert.Equal(codes, Codes(Contract + original + Leaf));
+        Assert.Equal(codes, Codes(Contract + Leaf + original));
+    }
+
+    // SPEC 8.13.2, 15.3.4, 15.6.1: what a projection of the original's header states, in its subject and its Contract alike, a header that restates it
+    // states of its own Origins: its body reads it and its call owes it. Without the projection nothing states it.
+    [Theory]
+    [InlineData("i32", "")]
+    [InlineData("S{s: c, t: d}.(K<ref{c}/ref{d}/i32>).Item", "UnprovenOriginRelation_Kd UnprovenOriginRelation_Kd ")]
+    public void ARestatedHeaderStatesWhatTheOriginalsProjectionStates(string input, string unstated)
+    {
+        const string Projection = "S{s: c, t: d}.(K<ref{c}/ref{d}/i32>).Item", One = "UnprovenOriginRelation_Kd";
+        const string Types = "contract K<X>\n    associate Item\nstruct S {origin s, origin t}\n    Self is K<ref{s}/ref{t}/i32>\n    associate K<ref{s}/ref{t}/i32>.Item is i32\n    public init() => ()\n";
+        const string Header = "z: ref{c}/i32, w: ref{d}/i32, x: ", Origins = "z: ref{origin c}/i32, w: ref{origin d}/i32, x: ";
+        var leaf = "struct Leaf : Base\n    public init() : base() => ()\n    override func go(self: objref/Self, " + Header + input + ") -> ref{c}/i32 => w\n";
+        var given = "specialize func f<i32>(k: ref/i32, " + Header + input + ") -> ref{c}/i32 => w\n";
+        foreach (var (statement, codes) in new[] { ("\n    origin b outlives a\n    return ", string.Empty), (" => ", One) })
+        {
+            foreach (var receiver in new[] { "Base", "Leaf" })
+            {
+                var call = "func use(o: objref/" + receiver + ", p: ref{origin a}/i32, q: ref{origin b}/i32) -> ref{a}/i32" + statement + "o.go(p, q, 1)";
+                Assert.Equal(codes, Codes(Types + Base(Projection, "w") + leaf + call));
+                Assert.Equal(codes, Codes(Types + leaf + Base(Projection, "w") + call));
+            }
+
+            Assert.Equal(codes, Codes(Types + General(Projection) + given + "func use(k: ref/i32, p: ref{origin a}/i32, q: ref{origin b}/i32) -> ref{a}/i32" + statement + "f(k, p, q, 1)"));
+        }
+
+        Assert.Equal(unstated + One, Codes(Types + Base("i32", "z") + leaf));
+
+        static string Base(string input, string result) => "open struct Base\n    public init() => ()\n    public virtual func go(self: objref/Self, " + Origins + input + ") -> ref{c}/i32 => " + result + "\n";
+
+        static string General(string input) => "func f<T>(k: ref/T, " + Origins + input + ") -> ref{c}/i32 => w\n";
+    }
+
     // SPEC 15.4.1, 15.4.3: the omitted inputs complete first, then the lines make Origins equal, then the result defaults by the inputs as they are: an
     // input that the lines make `static` is Owned (rule 4). A line about another Origin makes none so.
     [Theory]

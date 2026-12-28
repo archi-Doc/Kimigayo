@@ -73,10 +73,20 @@ public sealed partial class Binding
             return scope;
         }
 
+        // The premises are read of each original's closed header, whose lines may make two of them one (SPEC 6.4.2 step 2, 15.2.2). An original
+        // whose header is running (it demands this one) or stays pending (an associated Type of it is not known yet) gives them as bound so far.
+        for (var candidate = selection.Member; candidate is not null; candidate = candidate.Next)
+        {
+            if (Original(candidate) is not null)
+            {
+                this.BindHeader(candidate);
+            }
+        }
+
         var header = scope.HeaderPremises ??= new(function) { Parent = scope, Function = function };
         (header.Constraints ??= new()).Reset(); // Bound again when a pending associated Type reopens the header.
 
-        // Lookup and base binding are complete before these buffers are used. Collecting the
+        // Lookup, base binding and the originals' headers are complete before these buffers are used. Collecting the
         // finite declared facts performs substitution only: no header/body recursion.
         var first = true;
         var common = this.virtualHeaderCommon;
@@ -85,7 +95,7 @@ public sealed partial class Binding
         {
             for (var candidate = selection.Member; candidate is not null; candidate = candidate.Next)
             {
-                if (candidate.Declaration is not FunctionKoto { IsVirtual: true } original || !this.Accessible(candidate, scope, receiverType: self))
+                if (Original(candidate) is not { } original)
                 {
                     continue;
                 }
@@ -142,6 +152,9 @@ public sealed partial class Binding
         }
 
         return header;
+
+        FunctionKoto? Original(BindingSymbol candidate)
+            => candidate.Declaration is FunctionKoto { IsVirtual: true } original && this.Accessible(candidate, scope, receiverType: self) ? original : null;
 
         void Collect(BindingScope source)
         {
