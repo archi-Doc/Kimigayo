@@ -571,45 +571,76 @@ public sealed partial class Binding
                 {
                     for (var next = this.NextRead(run.ValueReads, hole, -1); next >= 0; next = this.NextRead(run.ValueReads, hole, next))
                     {
-                        AddReads(binding, this.inferenceReads[next].Value, query);
+                        this.AddValues(this.inferenceReads[next].Value, binding.MissingReads, query);
                     }
                 }
                 finally
                 {
                     this.visitedParts.End(query);
                 }
-            }
-        }
 
-        // The value that `type` names, and those that its parts name: `Id<D.(C).X>.(R).Y` rests on Id's binding and on D's.
-        void AddReads(AssociatedBinding binding, BoundType type, uint query)
-        {
-            if (!this.FirstVisit(type, query))
-            {
-                return;
-            }
-
-            if (type.Kind == BoundTypeKind.AssociatedProjection && type.Components[0].Symbol is not null)
-            {
-                var start = this.SourcesRead(type);
-                for (var s = start; s < this.bindingSources.Count; s++)
+                for (var read = binding.MissingReads.Count - 1; read >= 0; read--)
                 {
                     // A value held in the frozen run is the definition's own, no evidence whatever it is (SPEC 8.5.5 Frozen premises).
-                    if (this.AssociatedBindingOf(this.bindingSources[s].Path.RootPath, this.bindingSources[s].Key) is { } value &&
-                        !(this.inferenceBindingIndex.TryGetValue(value, out var index) && this.HoldContains(run.Hold, index)))
+                    if (this.inferenceBindingIndex.TryGetValue(binding.MissingReads[read], out var index) && this.HoldContains(run.Hold, index))
                     {
-                        binding.MissingReads.Add(value);
+                        binding.MissingReads.RemoveAt(read);
                     }
                 }
-
-                this.bindingSources.RemoveRange(start, this.bindingSources.Count - start);
-            }
-
-            for (var i = 0; i < type.Components.Count; i++)
-            {
-                AddReads(binding, type.Components[i], query);
             }
         }
+    }
+
+    // Adds to `values` the value that `type` names, and those that its parts name: `Id<D.(C).X>.(R).Y` rests on Id's binding and on D's.
+    private void AddValues(BoundType type, List<AssociatedBinding> values, uint query)
+    {
+        if (!this.FirstVisit(type, query))
+        {
+            return;
+        }
+
+        if (type.Kind == BoundTypeKind.AssociatedProjection && type.Components[0].Symbol is not null)
+        {
+            var start = this.SourcesRead(type);
+            for (var s = start; s < this.bindingSources.Count; s++)
+            {
+                if (this.AssociatedBindingOf(this.bindingSources[s].Path.RootPath, this.bindingSources[s].Key) is { } value)
+                {
+                    values.Add(value);
+                }
+            }
+
+            this.bindingSources.RemoveRange(start, this.bindingSources.Count - start);
+        }
+
+        for (var i = 0; i < type.Components.Count; i++)
+        {
+            this.AddValues(type.Components[i], values, query);
+        }
+    }
+
+    // SPEC 8.5.5, 8.3.3 Limits, 23.1.2 (PLAN G3554): whether what a withheld `type` waits for is still unknown: the pass has not stored its values, or left one
+    // that the Type rests on undecided or at a limit (UndecidedRead), or the Type holds none and is withheld for the input that it names. Otherwise its values
+    // have failed, and what reads it is decided without it. The one answer for a result that omits (InputLoan) or names (FindOriginCandidate) an input's Origin.
+    private bool AwaitsValue(BoundType type)
+    {
+        if (!this.inferredBindingsStored || !this.PendingAssociatedType(type))
+        {
+            return true;
+        }
+
+        this.heldValues.Clear();
+        var query = this.visitedParts.Begin(this.storageVersion);
+        try
+        {
+            this.AddValues(type, this.heldValues, query);
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+        }
+
+        return this.UndecidedRead(this.heldValues) is not null;
     }
 
     // Whether a value with no Type that a source of the hole reads (`reads`, `hole`: a run's or a state's) leads back to a value of
