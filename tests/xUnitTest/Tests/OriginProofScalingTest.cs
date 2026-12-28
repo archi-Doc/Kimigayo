@@ -601,8 +601,8 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             (form is "ring" or "meet" ? $"    origin a{n - 1} outlives a0\n" : string.Empty) +
             string.Concat(Enumerable.Range(0, n).Select(static i => $"    public let p{i}: Option<ref{{a{i}}}/i32>\n")) +
             $"func f(p: ref/i32, q: ref/i32) -> i32\n    let k: Option<L{{{Slots("y", n)}}}> = .None\n    var j: Option<L{{{Slots("z", n)}}}> = .None\n" +
-            (form == "eq" ? $"        origin z{n - 1} == p\n    func lift(v: ref{{z0}}/i32) -> ref{{p}}/i32 => v\n" : string.Empty) +
-            (form == "meet" ? $"        origin z0 outlives (p and q)\n        origin (p and q) outlives z0\n    func lift(v: ref{{z{n - 1}}}/i32) -> ref{{p and q}}/i32 => v\n" : string.Empty) +
+            (form == "eq" ? $"        origin z{n - 1} == p\n    let lift = func [] (v: ref{{z0}}/i32) -> ref{{p}}/i32 => v\n" : string.Empty) +
+            (form == "meet" ? $"        origin z0 outlives (p and q)\n        origin (p and q) outlives z0\n    let lift = func [] (v: ref{{z{n - 1}}}/i32) -> ref{{p and q}}/i32 => v\n" : string.Empty) +
             "    return 0\npublic func main() => ()\n")).ToArray();
         output.WriteLine($"published {form}, n {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
         AssertGrowsIn(rows, 2.5, static x => x.CandidateSteps, static x => x.EqualityClauses);

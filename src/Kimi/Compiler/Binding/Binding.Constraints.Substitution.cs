@@ -146,8 +146,8 @@ public sealed partial class Binding
     // What a clause list says of a clause that is not bound. A condition of a conditional declaration is not bound yet, since that
     // declaration's failure is read before its list (ReadFailedDeclaration): Unknown. A clause of any other declaration is Error: it
     // failed, or is in binding (a cycle keeps its path, DECISIONS R7-M456). It has no cause but where its function's pass has not begun
-    // (UnreachedClause; PLAN G2497's residue, review-f R1): a located limit decided at this read, so every reader rests on the clause,
-    // whose one Unsupported_Kd Binding.Check's Final prologue publishes once a failing check rested on it (ComponentSite).
+    // (UnreachedClause; PLAN G2497's residue): a located limit decided at this read, so every reader rests on the clause, whose one
+    // Unsupported_Kd Binding.Check's Final prologue publishes once a failing check rested on it (ComponentSite).
     private ConstraintProof UnboundClause(IsKoto clause)
     {
         if (clause.Parent is SyntaxFormKoto)
