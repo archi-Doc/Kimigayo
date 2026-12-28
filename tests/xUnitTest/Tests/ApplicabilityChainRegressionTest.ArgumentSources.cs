@@ -1509,4 +1509,14 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("lower-nested", "let a = takeValue(value(.Some(w)), n)", "")]
     public void AnExpectedResultBoundsASlotFromAboveWhereEveryPositionIsContravariant(string form, string statement, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, SlotBounds + $"    {statement}\n    return 0\n()", records);
+
+    // SPEC 10.5.3, 10.8, 3.6 (Q-1727): a value of a generic function called in that function's own body has no Type slot to open: the T of its
+    // signature is the caller's own, which a waiting argument names as any fixed Type, a typed argument beside it or none.
+    [Theory]
+    [InlineData("literal", "n: ref/i32, b: Array<T>", "i32", "return f(z@ref, [])", "")]
+    [InlineData("case", "n: ref/i32, b: Option<T>", "i32", "return f(z@ref, .None)", "")]
+    [InlineData("typed-beside", "n: ref/i32, a: Array<T>, b: Array<T>", "i32", "return f(z@ref, a@move, [])", "")]
+    [InlineData("kept", "n: ref{origin e}/i32, b: Array<T>", "ref{e}/i32", "let r = f(5, [])\n    _ = r + 1\n    return n", "ComparisonLoanConflict_Kd: let r = f(5, [])")]
+    public void AValueCallOfTheEnclosingGenericFunctionOpensNoTypeSlot(string form, string parameters, string result, string body, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, $"func rec<T>({parameters}) -> {result}\n    let f = rec<T>\n    let z: i32 = 0\n    {body}\n()", records);
 }
