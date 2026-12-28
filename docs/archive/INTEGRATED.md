@@ -1750,6 +1750,11 @@ on the round's F3, 「以下で決定します。(b) BU-28 を SPEC の読みに
   「R9後でもいい？そしたら、draft/Proposalに計画書を書いて、今後の予定としてください。」. Binding publishes its Copy verdicts and the MIR validator,
   MirEffects, MirTypes.Destruction and code generation read them (units U0–U3b, after R9). No SPEC or IMPL mapping; nothing frozen; PLAN G406.
   Adoption implies no implementation support.
+- Revision (2026-12-28, the owner, verbatim 「推奨の通り（「項目ごとの判断」の通り）追記して、統合した計画書としてください。」): the plan is written again on dev
+  3cc74f1d33 and joined with the owner's paper "Published Copy Verdicts とコンパイラーの簡素化" of 2026-12-27. One rule for the prover and its readers (form, declaration, parts), whose leaves
+  the premises decide; rows for the leaves that the builder and the validator meet and for a composed Type that a premise names, the library's frozen with it; one named question left to the analyses, for the owner to decide; code generation's question deleted instead of published; the validator's independence stated; the walk over
+  specializations as a unit of its own (U4); not taken: facts for instantiated Types, an index for the duplicate check, published Owned, Sealed and Transferable. An
+  implementation plan (§5). It stays 一部取り込み (open), nothing frozen, not begun; no SPEC or IMPL mapping.
 
 ## 2026-11-04 — Abstract-part reach integrated (G264 (S) S0)
 
