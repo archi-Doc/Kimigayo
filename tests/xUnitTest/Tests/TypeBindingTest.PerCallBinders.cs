@@ -924,7 +924,7 @@ public partial class TypeBindingTest
             """,
             string.Empty
         },
-        // ob2v (valid, SPEC 10.7, 3.8, 15.3.7; the owner's O-348 (a)): b between d and c (`d outlives b`, `b outlives c`) under `origin d outlives c`: a choice exists, so the conversion holds.
+        // ob2v (valid, SPEC 10.7, 3.8, 15.3.7; the owner's O-348 (a)): b between d and c (`d outlives b`, `b outlives c`) under `d outlives c`: a choice exists, so the conversion holds.
         {
             "ob2v",
             """
@@ -1016,7 +1016,7 @@ public partial class TypeBindingTest
             """,
             string.Empty
         },
-        // ob2i (invalid, SPEC 10.7, 3.8): ob2v without `origin d outlives c` (the record: the 2nd parameter requires d outlives c).
+        // ob2i (invalid, SPEC 10.7, 3.8): ob2v without `d outlives c` (the record: the 2nd parameter requires d outlives c).
         {
             "ob2i",
             """
@@ -1094,7 +1094,7 @@ public partial class TypeBindingTest
             """,
             string.Empty
         },
-        // rv5i (invalid, SPEC 10.7, 3.8, 15.3.6): rv3v without `origin e outlives c`: no Origin under d and e and over c (the record: the 3rd parameter's bound).
+        // rv5i (invalid, SPEC 10.7, 3.8, 15.3.6): rv3v without `e outlives c`: no Origin under d and e and over c (the record: the 3rd parameter's bound).
         {
             "rv5i",
             """
@@ -1219,7 +1219,7 @@ public partial class TypeBindingTest
             """,
             string.Empty
         },
-        // mo3i (invalid, SPEC 15.3.7): mo3a without `origin g outlives c` (the record: the 4th parameter requires (d and e and g) outlives c).
+        // mo3i (invalid, SPEC 15.3.7): mo3a without `g outlives c` (the record: the 4th parameter requires (d and e and g) outlives c).
         {
             "mo3i",
             """
@@ -1275,7 +1275,7 @@ public partial class TypeBindingTest
             """,
             string.Empty
         },
-        // meqi (invalid, SPEC 15.3.7): meq1 without `origin e outlives c` (the record: the 2nd parameter requires e outlives c).
+        // meqi (invalid, SPEC 15.3.7): meq1 without `e outlives c` (the record: the 2nd parameter requires e outlives c).
         {
             "meqi",
             """

@@ -384,7 +384,7 @@ public partial class LocalOriginClauseTest
     }
 
     // tcsf: SPEC 15.3.6 with 15.3.3 and 15.6.1 (R7-O2 A4-L, the Middle's Q-A): the local's Type's own clause is a bound of its omitted
-    // slot, so U's `origin s outlives t` bounds xT by xS == b and xT's candidate satisfies it; only the invariant slot's fit `a == b`
+    // slot, so U's `s outlives t` bounds xT by xS == b and xT's candidate satisfies it; only the invariant slot's fit `a == b`
     // fails, located at the initializer `h0@move` (H11b D5, R7-O1 H; its text is ASlotFitIsARelationAtItsDeclaration's `==` row). It
     // was two records, the clause's also at the Type `U{s: origin xS, t: origin xT}`.
     // inv_two: I, SPEC 15.3.6's invariant row (R7-M113): the two upper bounds of xS that the annotation's other Types require are met with the

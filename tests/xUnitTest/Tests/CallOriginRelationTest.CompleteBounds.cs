@@ -542,7 +542,7 @@ public partial class CallOriginRelationTest
 
     // SPEC 15.3.6 ("read as the value the call fixed, also where that value is only what it is read as without a candidate"), 15.6.5 (PLAN G3167): x0's one bound is
     // q, the region of a `let` local without a candidate, so h is q and what a Closure takes at h and gives at q keeps y: a captured slot, a struct, a `var`, a
-    // Closure in the Closure; raw: so is the region of a `let` over a raw Place's shared borrow. Each is refused where the value leaves and valid with `origin y outlives z`; the capture rows were accepted, but for `clause`, and a Closure's
+    // Closure in the Closure; raw: so is the region of a `let` over a raw Place's shared borrow. Each is refused where the value leaves and valid with `y outlives z`; the capture rows were accepted, but for `clause`, and a Closure's
     // own input at h was refused also with that relation.
     [Theory]
     [InlineData("clause", WaitsOneClause, WaitsCapture, "return d()")]

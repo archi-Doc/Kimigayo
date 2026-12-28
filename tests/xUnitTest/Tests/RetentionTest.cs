@@ -1486,7 +1486,7 @@ public sealed partial class RetentionTest
         => Assert.Equal([expected], Calls(Bind(source + "\n"), "pick"));
 
     // SPEC 15.6.1, 15.6.4, 8.15.1 (PLAN G2479): the Types that a contract's own where clause names are well formed, so they relate its Origins
-    // as `origin q outlives w`, the first row, does: a Contract's argument and a projection's identity. The relation the other way round, and
+    // as `q outlives w`, the first row, does: a Contract's argument and a projection's identity. The relation the other way round, and
     // one within a nested signature (its own premise, SPEC 15.3.4), leave `c` out. Fail-before on b4641cfdf: the second and third rows did.
     [Theory]
     [InlineData("", "q outlives w", "result {0 Value, 2 Content}")]
@@ -2854,7 +2854,7 @@ public sealed partial class RetentionTest
     // and q whose referent names `a` their Content, a `T` the abstract part admits its Value; not v of an unrelated Origin and Type, even
     // two layers deep, nor q whose chain of reads gives a `ref{c}/i32`, nor v past a second layer stating no Origin (the control).
     // Before B1a each kept rule A's rows (Holding's Chained). The
-    // re-check's C9 twins: q's chain admitted by `origin c outlives a`, a chain through a Field (`Hd{a}` admitted, `{c}` not),
+    // re-check's C9 twins: q's chain admitted by `c outlives a`, a chain through a Field (`Hd{a}` admitted, `{c}` not),
     // and an Option payload position (v of another Origin and Type not admitted, v fitting `a` kept by its Value).
     // S2-h4 (raw-c B1b): a raw layer stating no Origin or `static`, in a result or in storage a call writes, unties nothing.
     [Theory]

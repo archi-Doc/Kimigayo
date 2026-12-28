@@ -523,7 +523,7 @@ public partial class CallableOriginForwardingTest
     // StaticTarget: e1, e1a, e1f, e1r, cz5, cz6, cz7, cz13) or an enclosing Origin without a clause (ClosureR3: rv1, rv1_call) is
     // recorded where it is written, and a Closure body never assumes it (SPEC 15.3.4, 15.6.1; DECISIONS R4-M162). The invalid twins drop the use premise, take a target that does not
     // give the relation (t1j_n, t1p_n, cz11, cz12, cz14_n; a header that differs from the target only in its Origins is judged by its
-    // erasure, SPEC 7.7.4, design-r2 Amendment 3: cz14) or convert under `origin r outlives q` alone (c2b, c2d, c2e, c2f; inside a tuple or array
+    // erasure, SPEC 7.7.4, design-r2 Amendment 3: cz14) or convert under `r outlives q` alone (c2b, c2d, c2e, c2f; inside a tuple or array
     // literal the conversion's own record at the converted value, c2, c4). A conversion at a call argument is the selected
     // candidate's comparison record at the argument after selection (t1d_n; dev: NoApplicableOverload_Kd; landing review B1), a Function
     // Item's too (e1a_n, ArgFlow rulings 181, 182: its erasure fits by its structural part before selection). A head
@@ -1330,7 +1330,7 @@ public partial class CallableOriginForwardingTest
     // in both orders (before ruling 59 a later known-signature binding was dropped, so T was s's Type alone and the -sw forms and cf-t
     // were rejected: dev rejected them too, as NoApplicableOverload_Kd). dn and dn-t take the binding two reversals deep (ruling 52's composition: ba2365da9 rejected dn). The invalid twins return T `{a}`, which needs
     // `b outlives a` (hr-ret-n, cf-ret-n, each order); under `uniq/T` T's Origin is b's, checked against the header's `a` (dq, dq-sw), and
-    // `origin a outlives b` proves it (dq-c, dq-c-sw).
+    // `a outlives b` proves it (dq-c, dq-c-sw).
     [Theory]
     [InlineData("hr", HeaderResultFirst + TwoInputsHead + "    return hr(" + HeaderResult + ", b)\n", "", null)]
     [InlineData("hr-sw", HeaderResultSecond + TwoInputsHead + "    return rh(b, " + HeaderResult + ")\n", "", null)]
@@ -1395,7 +1395,7 @@ public partial class CallableOriginForwardingTest
     // its record, which restated the annotation's relation, goes (PLAN G1278, G1278-A, Q13; F's G1278-5 C3), and a Refuted
     // `X is Copy` is UnsatisfiedConstraint_Kd (c_constraint2). The construction still forms no result, so c_dep's TypeMismatch at `e`
     // stays lost (PLAN G495); a waiting callable's failure (r7) stops before the solution is fixed and judges no Constraint. The owner's
-    // O-835 (A) (SPEC 15.3.6): the callee's or the enum's own `origin q outlives static` (k's, k2's, k4's, k7's, E's, W's; T stands only
+    // O-835 (A) (SPEC 15.3.6): the callee's or the enum's own `q outlives static` (k's, k2's, k4's, k7's, E's, W's; T stands only
     // in a nested signature's input, which fixes nothing) makes the call's or Case's q `static`, so in pk_noclause, pk_noclause_int,
     // pk_nonid, pk_tm, pk_local, pk_first, s_first_q, t_none, r_case, r_two, c_closure, c_first, c_nested, c_constraint2, c_value and c_dep
     // the Closure's or value's part fits it, its UnprovenOriginContract_Kd goes and the call's or Case's UnprovenConstraint_Kd moves to the
@@ -1478,7 +1478,7 @@ public partial class CallableOriginForwardingTest
     // AddTemporaryBound): valid with its result read inside the statement, the direct twin's Loan conflict when kept past it, the
     // literal second (fixed) or first (fixed_first).
     // PLAN G942: a q only a waiting part names in its Function Type opens, so x04, x01, v8d, vc, gv and mv name its 15.3.6 value (s and the call).
-    // The owner's O-835 (A) (SPEC 15.3.6): k's, kk's and m's own `origin q outlives static` makes q `static` in vc_closure, gv_bad, mv_bad
+    // The owner's O-835 (A) (SPEC 15.3.6): k's, kk's and m's own `q outlives static` makes q `static` in vc_closure, gv_bad, mv_bad
     // and v_fi, so the waiting part fits it and their one failure is s's fit (the part's UnprovenOriginContract_Kd before: -1 each,
     // DECISIONS Q13); a value call's fit relates no clause (class 4, PLAN row pending).
     [Theory]
@@ -1612,7 +1612,7 @@ public partial class CallableOriginForwardingTest
     // PLAN G2819, G2827 (DECISIONS R7-M516; SPEC 15.6.1, 15.4.4, 15.6.5): a comparison's conjunct over a region of the body is that body's
     // relation, which bounds the region as a later use does, whether or not the premises at the use prove it, unless the requirement's own
     // premises do (CallableInstance.RequirementAlone). `var w: D{origin r} = D.init(.None)` gives r no bound but such a conjunct, and c's
-    // `.Some(k)` into `{static}` needs r outlives static. With `origin b outlives static` the conjunct `b outlives r` that an
+    // `.Some(k)` into `{static}` needs r outlives static. With `b outlives static` the conjunct `b outlives r` that an
     // erasure (erase), a Field store (field), a capture-free literal (free), an invariant position (eq: `b == r`) or a nested signature
     // (nested) forms bounds r by b, as a direct call's fit does (R7-M170): dev let f's premise prove it with no row, so r had no
     // candidate and these VALID programs were refused. A conjunct proven at the use only with a relation of the body is no more exempt

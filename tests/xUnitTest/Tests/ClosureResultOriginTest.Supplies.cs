@@ -401,7 +401,7 @@ public partial class ClosureResultOriginTest
         CompilationTestHelper.AssertRecordsAtLines(form, source, records);
     }
 
-    // The valid twin executes: b's value comes out through the meet as `ref{b and o}/i32`, and `origin b outlives o` lets the caller return it.
+    // The valid twin executes: b's value comes out through the meet as `ref{b and o}/i32`, and `b outlives o` lets the caller return it.
     [Fact]
     public void AValueSuppliedAtAMeetIsReturnedWhereTheClauseAllowsIt()
     {

@@ -240,7 +240,7 @@ public sealed class PairVarianceTest
     // both values (c3, valid); `s is uniq` (c3p) and no clause (c3pp) keep uniq, so the target is invariant and each value's `==` fails
     // (p == q is unproven). The controls are valid: `s is ref` at Holder (c3-ctl) and c3's clause with fixed Origins (c3-fix). A `when`
     // list narrows its block's members as a member clause does (8.8.1): `when s is ref` is valid (m1-w), `when s is uniq` keeps c3p's
-    // records (m1-wi). Below Reader's contravariant parameter, `s is ref` leaves both fits contravariant, so `origin p outlives q` proves
+    // records (m1-wi). Below Reader's contravariant parameter, `s is ref` leaves both fits contravariant, so `p outlives q` proves
     // them (m1-r2, valid, 15.3.6), while `s is uniq` keeps the target invariant (m1-ri).
     [Theory]
     [InlineData("ref or uniq", "", "        s is ref\n", "{0}", false, "")] // c3

@@ -1189,7 +1189,7 @@ public class ConformanceConditionTest
 
     // SPEC 15.6.1, 15.3.4 (PLAN G3020; `projleak/p/pj-{ann,opt}-*`, `g3052/p3/pj-top-i`): a local's Type owes what a projection in it stands for,
     // though its subject's Origins are all given. W-636's dev accepts both, and natively the Closure's result reads freed storage (91 for 5): z's Type
-    // alone would relate s and q. With `origin s outlives q` they are valid and print 5.
+    // alone would relate s and q. With `s outlives q` they are valid and print 5.
     [Theory]
     [InlineData("an annotation", ": Option<In<ref{s}/i32>{q}.(Kk).X> = .None")]
     [InlineData("an expression's written Type", " = Option<In<ref{s}/i32>{q}.(Kk).X>.None")]

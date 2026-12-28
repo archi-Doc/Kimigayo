@@ -202,7 +202,7 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
 
     // PLAN G1801 (DECISIONS R7-M249, R7-M251): a pair-binder Closure's omitted result is a Tuple of m Closures, each naming the body's
     // `var` region r at its input in a distinct part (`ref{r}/[k of i32]`, or invariantly `uniq/(ref{r}/[k of i32])`), at m =
-    // 16, 32, 64 (V: under `origin o outlives static` r is `static` in every case, its value at its weakest case, so the published input
+    // 16, 32, 64 (V: under `o outlives static` r is `static` in every case, its value at its weakest case, so the published input
     // Origin is `static`; g is unused; without the premise r is `static` or `o` by case, the located limit since R7-M251). Resolve reads
     // r's position once per root (PositionOf's memo: one OccurrenceOf walk of the root), so OccurrenceWork grows linearly in m, where a
     // walk per part is quadratic. PositionValue's memo of the weakest values and OneValueAbove's proofs has no counter, so this row does
@@ -235,7 +235,7 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
     }
 
     // PLAN G1801 (14) (DECISIONS R7-M254): one callback input whose Origin is the meet of n `var` regions, at n = 16, 32, 64 (V: under
-    // `origin o outlives static` each region is `static` in every case, so the meet is one Origin; g is unused). Each region's position is
+    // `o outlives static` each region is `static` in every case, so the meet is one Origin; g is unused). Each region's position is
     // one walk of the root, its Closure argument through the signature (one meet group), so OccurrenceWork grows linearly in n. Resolve's
     // n reads of the meet share one memoized PositionValue (positionValues: the meet and its weakest cases), but each first checks the n
     // regions for an answer (NoAnswer, before the memo): O(n^2), which has no counter, so this row does not guard it.
@@ -345,7 +345,7 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
     }
 
     // The valid workload: `var x1 = p`, `x1 = q`, `var x2 = x1`, `x2 = q`, ..., then m comparisons `(ref{xk}/i64) -> ref{p}/i64`
-    // of a Function Item, each the body's rows (SPEC 15.6.1, 15.6.5), under `origin q outlives p`.
+    // of a Function Item, each the body's rows (SPEC 15.6.1, 15.6.5), under `q outlives p`.
     internal static string ChainedComparisons(int k, int m)
         => "func idf(w: ref{origin a}/i64) -> ref{a}/i64 => w\nfunc outer(p: ref/i64, q: ref/i64) -> i32\n    q outlives p\n    var x1 = p\n    x1 = q\n" +
             string.Concat(Enumerable.Range(2, k - 1).Select(static i => $"    var x{i} = x{i - 1}\n    x{i} = q\n")) +

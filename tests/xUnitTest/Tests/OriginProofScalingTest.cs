@@ -307,7 +307,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
 
     // SPEC 15.3.6 (PLAN G2420): a ring of n `var` regions v_i, one variable, each over its own later `let` region h_i without a candidate,
     // which reaches only w, one more without a candidate, and x: each h_i is left out of the ring's candidate z and checked against it,
-    // x -> w -> h_i -> z, which `origin x outlives z` proves, so each size is valid. A5 asks the check at every member (ReadsShorter); the
+    // x -> w -> h_i -> z, which `x outlives z` proves, so each size is valid. A5 asks the check at every member (ReadsShorter); the
     // first ask in a case reads the ring once and answers every member (RegionTable's leftRows), so the exclusion's walks (CandidateSteps)
     // grow linearly with n = 16 to 128 (asserted; every counter and the time are printed). Asked member by member, each ask read the whole
     // ring: quadratic (G2420's p1, `artifacts/units/g2420/design/scale/`: n = 1,600 took 80 s against dev's 7 s).
@@ -1121,7 +1121,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // whose value is `static` where s is owner and `o` where s is ref; `w` needs `o` (valid). Each call's solve reads its own bounds
     // once in each case (SolveCall), so the proofs' closure insertions grow linearly with n = 16 to 128 (asserted; the
     // time is printed; these programs read no region in a proof and take no candidate step). With `pick2` the result's `r`, bounded
-    // through `q` (`origin q outlives r`), reads q's value in turn (R7-M266): still linear.
+    // through `q` (`q outlives r`), reads q's value in turn (R7-M266): still linear.
     [Theory]
     [InlineData("pick", "q", "")]
     [InlineData("pick2", "r", "    q outlives r\n")]
@@ -1326,7 +1326,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     }
 
     // SPEC 15.3.6, 10.5.1 (PLAN G1801 (13); DECISIONS BU-223, R7-M266's Cost): a chain of n J2 calls of a clause reader
-    // (`t_i = f7(.Some(w), t_{i-1}, d)`, `origin q outlives c`), so call i's `c` reads its waited `q`, `(E and region_i)`, in turn, and
+    // (`t_i = f7(.Some(w), t_{i-1}, d)`, `q outlives c`), so call i's `c` reads its waited `q`, `(E and region_i)`, in turn, and
     // its value names i regions; `u` needs `d` (valid). The stated bound is quadratic on both heads (before R7-M266 the last run read
     // the region through the completed `.Some(w)`): the proofs' closure insertions grow at most 4.5x per doubling, n = 16 to 128
     // (asserted; the time is printed).
@@ -1345,8 +1345,8 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(work[0] != 0 && MirBorrowsTest.Grows(work[..3], 4.5) && MirBorrowsTest.Grows(work[1..], 4.5), string.Join(' ', rows));
     }
 
-    // SPEC 15.3.6 (PLAN G1801 (13)): one call opening m waited variables q_1 … q_m. `origin q_j outlives q_(j+1)`: q_(j+1)'s E reads q_j's `(E and region)` in turn, so its value
-    // names j + 1 regions. `origin q_j outlives (q_(j+1) and q_(j+2))`: a shorter meet, which bounds neither operand. The variables are solved in one pass, each after those that
+    // SPEC 15.3.6 (PLAN G1801 (13)): one call opening m waited variables q_1 … q_m. `q_j outlives q_(j+1)`: q_(j+1)'s E reads q_j's `(E and region)` in turn, so its value
+    // names j + 1 regions. `q_j outlives (q_(j+1) and q_(j+2))`: a shorter meet, which bounds neither operand. The variables are solved in one pass, each after those that
     // bound it, so the proofs' closure insertions and the steps (CallCaseSteps) grow at most 4.5x per doubling, m = 4 to 32 (both valid; the time is printed).
     [Fact]
     public void AChainOfOpenedVariablesInOneCallSettlesInItsLength()
@@ -1911,7 +1911,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // projection (OwnedOrigin's one atom per abstract Type, O-757 C1: the projection atoms interned at the program's binders), beside a
     // constant of the callee's own (8, 16, 32); the well-formed parts the same at every size, as a projection is its atom alone and no
     // level's parts are asked (O-757 C1; one per level before); and the rows the same at every size (a level's parts are rows already
-    // formed). Each size is valid, by `origin y outlives b`: the whole analysis records nothing (CarriedMetrics; at size 8 this is
+    // formed). Each size is valid, by `y outlives b`: the whole analysis records nothing (CarriedMetrics; at size 8 this is
     // chain8-v, which C1's merge rejected at `return r` when `var r`'s row was split over P's owned atom, O-757 C1 round 2).
     [Fact]
     public void AChainOfNestedProjectionsHasOneAtomPerProjection()

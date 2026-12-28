@@ -177,11 +177,14 @@ public sealed partial class OriginSyntaxDiagnosticTest
         => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program + "\npublic func main() => ()\n")));
 
     // SPEC F.10.1, 7.5, 23.1.2: where a clause may stand, a line that begins as one and has another Name in place of `outlives` is one record, no Name of it is judged and
-    // the region goes on: a Constraint and a clause behind it keep their places, and what needs the relation is reported. The line alone is no body that falls through.
+    // the region goes on: a Constraint and a clause behind it keep their places, and what needs the relation is reported.
+    // The line alone is no body that falls through. A clause with `origin` in front of it, the spelling before Q-1713, is such a line.
     [Theory]
     [InlineData("func pick<T>(a: ref/T, b: ref/T, c: ref/T) -> ref{a}/T\n    b outlive a\n    T is Copy\n    c outlives b\n    return c", "ExpectedSyntax_Kd 2:7 outlive | UnprovenOriginRelation_Kd 5:12 c")]
     [InlineData("func pick<T>(a: ref/T, b: ref/T) -> ref{a}/T\n    T iss Copy\n    b outlives a\n    return b", "ExpectedSyntax_Kd 2:7 iss")]
     [InlineData("func f(a: i32) -> i32\n    retrun a", "ExpectedSyntax_Kd 2:12 a")]
+    [InlineData("func pick(a: ref/i32, b: ref/i32) -> ref{a}/i32\n    origin b outlives a\n    return b", "ExpectedSyntax_Kd 2:12 b | UnprovenOriginRelation_Kd 3:12 b")]
+    [InlineData("struct S {origin a, origin b}\n    origin a outlives b\n    public let v: ref{a}/i32\n    public let w: ref{b}/i32", "ExpectedSyntax_Kd 2:5 origin")]
     [InlineData("struct Ends {origin a, origin b}\n    a outlive b\n    public let first: ref{a}/i32\n    public let last: ref{b}/i32\n    public init(first: ref{a}/i32, last: ref{b}/i32)\n        self.first = first\n        self.last = last\n    public func both(self: ref/Self) -> ref{b}/i32 => self.first", "ExpectedSyntax_Kd 2:5 a | UnprovenOriginRelation_Kd 8:55 self.first")]
     [InlineData("contract Picks\n    func pick(self: ref/Self, a: ref/i32, b: ref/i32) -> ref{a}/i32\n        b outlive a", "ExpectedSyntax_Kd 3:9 b")]
     [InlineData("struct Cell {origin x, origin y}\n    x outlives y\n    let v: ref{x}/i32\n    computed w: ref{y}/i32\n        x outlive y\n        x outlives y\n        get(self: ref/Self) -> ref{y}/i32 => self.v", "ExpectedSyntax_Kd 5:9 x")]

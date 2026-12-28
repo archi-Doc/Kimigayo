@@ -178,7 +178,7 @@ public partial class ResultPremiseTest
 
     private const string JoinedG = "    let g: (Option<ref{static}/ref{static}/i32>) -> Option<ref{static}/ref{static}/i32> = Fs.io\n";
 
-    // Each row is invalid with its one record, and valid with `origin b outlives e` at its clause line `#`.
+    // Each row is invalid with its one record, and valid with `b outlives e` at its clause line `#`.
     public static TheoryData<string, string, string> CallTypeRows => new()
     {
         // A value call of a Function Item owes its result Type as the named call does (PLAN G2226), with the same record, wherever the Item is
@@ -302,7 +302,7 @@ public partial class ResultPremiseTest
         => CompilationTestHelper.AssertRecordsAtLines(form, program.Replace("#", relation, StringComparison.Ordinal) + Main, records);
 
     // PLAN G2422: a read over an abstract subject owes OwnedOrigins(U.(Source).Item) outlives e at the receiver's region, whose published value
-    // the judge reads, each with its record, and is valid with `origin o outlives e` at `#` (SPEC 15.2.3's forward implication). Fail first
+    // the judge reads, each with its record, and is valid with `o outlives e` at `#` (SPEC 15.2.3's forward implication). Fail first
     // on G2227b's first commit: both accepted (the native `g2227b/p/gt2-absid-n` read a dead frame).
     public static TheoryData<string, string, string> AtomRows => new()
     {

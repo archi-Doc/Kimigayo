@@ -949,7 +949,7 @@ public sealed partial class RecursiveContractTest
     [InlineData("G1418-B1", "ctorr-v", SelStatic + "struct User {origin a}\n    D is Sel<ref{a}/i32>\n    public let p: i32\n    public init(p: i32) => self.p = p\nfunc keep(x: User{static}) -> i32\n    return x.p\nfunc run() -> i32\n    let u = User.init(1)\n    return keep(u@move)\n", "", Explicit = true)]
     [InlineData("G1418-B1", "ctortr-v", SelStatic + "struct UserT<T> {origin a}\n    D is Sel<ref{a}/i32>\n    public let p: T\n    public init(p: T)\n        self.p = p@move\nfunc keep(x: UserT<i32>{static}) -> i32\n    return x.p\nfunc run() -> i32\n    let u = UserT<i32>.init(1)\n    return keep(u@move)\n", "", Explicit = true)]
 
-    // PLAN G1418-O1 (SPEC 15.2.2, 15.6.5): `origin q outlives static` proves q == static, so the condition's reference is D's declared one
+    // PLAN G1418-O1 (SPEC 15.2.2, 15.6.5): `q outlives static` proves q == static, so the condition's reference is D's declared one
     // at the use (orgout-v) and in a generic body that a caller's own Origin reaches (orggen-v); one direction alone proves nothing (orgone-i).
     [InlineData("G1418", "orgout-v", SelStatic + "struct User {origin a}\n    D is Sel<ref{a}/i32>\n    let p: Option<D.(Sel<ref{a}/i32>).Item>\nfunc hold(x: User{origin q})\n    q outlives static\n    ()\n", "")]
     [InlineData("G1418", "orggen-v", SelStatic + "struct User {origin a}\n    D is Sel<ref{a}/i32>\n    let p: Option<D.(Sel<ref{a}/i32>).Item>\nfunc hold<Q>(x: User{origin q}, z: Q)\n    q outlives static\n    ()\nfunc call(x: User{origin r})\n    r outlives static\n    hold<i32>(x@move, 1)\n", "")]

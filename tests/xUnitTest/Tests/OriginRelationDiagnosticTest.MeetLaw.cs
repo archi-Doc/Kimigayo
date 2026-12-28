@@ -109,7 +109,7 @@ public partial class OriginRelationDiagnosticTest
         => AssertPositions(form, body, records);
 
     // M's product probes (`probe-c49r/gen_prod.py`): `x: (a and d and h)`, each operand with 17 bounds (4,913 choices), given o under
-    // `origin o outlives ei` for each i but none, the first or the last; one Unknown record per failing choice, every choice enumerated.
+    // `o outlives ei` for each i but none, the first or the last; one Unknown record per failing choice, every choice enumerated.
     [Theory]
     [InlineData("prod17_ok", 0, 0)]
     [InlineData("prod17_first", 1, 289)]
@@ -127,7 +127,7 @@ public partial class OriginRelationDiagnosticTest
     public void AFailingChainOfCallsKeepsItsRecords(string form, string records)
         => Assert.Equal(records, string.Join(' ', Positions(OriginProofScalingTest.CallChain(form, 4)).Distinct()));
 
-    // gen_prod.py's program: k bounds per operand (r1..rk, q1..qk, e1..ek), and every premise `origin o outlives ei` but i = skip.
+    // gen_prod.py's program: k bounds per operand (r1..rk, q1..qk, e1..ek), and every premise `o outlives ei` but i = skip.
     private static string Product(int k, int skip)
     {
         var ends = new[] { ("a", "r"), ("d", "q"), ("h", "e") }.SelectMany(x => Enumerable.Range(1, k).Select(i => (x.Item1, $"{x.Item2}{i}"))).ToArray();

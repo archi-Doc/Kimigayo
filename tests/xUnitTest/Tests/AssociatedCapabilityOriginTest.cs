@@ -172,7 +172,7 @@ public class AssociatedCapabilityOriginTest
     // Known limits of the same rule (PLAN G2264): an instance images the atom, so a call's solve, an end that a comparison of whole contracts
     // quantifies and a region read it whole (PLAN G2414, G2422; V gained: varom-l-v, letom-l-v, mkr, convn, impln-l-v, implnb-o-v);
     // but no premise relates the atom to a part that it implies (15.2.3's second implication, e2; an identity premise, ident). Each with its way
-    // out, `origin y outlives b`, but fnres-pc-l-v (a Function value's result layer at its own per-call Origin), whose way out is a fixed one
+    // out, `y outlives b`, but fnres-pc-l-v (a Function value's result layer at its own per-call Origin), whose way out is a fixed one
     // (AComparisonAsksTheWholeWhereEveryEndIsFixed). Two more of a comparison: G2264's review r2 L2, contra-l-v (g2264/q/c2-contra-i,
     // relabelled V: SPEC 15.3.7, BU-93), a required input whose own well-formedness, a premise of the comparison, gives it, which no request
     // of the atom reads (way out c2-contra-v, AProjectionBelowItsEvidencesLayerAddsNoBound); and its L1, inpc-l-v and the nested inpc-nt-v

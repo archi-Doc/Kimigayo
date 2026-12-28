@@ -570,7 +570,7 @@ public class ConditionalConformanceBindingTest
             $"    public var item: s{{a}}/ref{{{field}}}/i32\n"));
 
     // SPEC 11.9.1, 11.9.2, 8.8.2, 15.2 (PLAN G801, the Middle's C2): the `set` bridge's fit is proven from the conformance scope's
-    // premises: the Type's own `origin b outlives a` lets the required input `{b}` fit the Field `{a}` (rejected before:
+    // premises: the Type's own `b outlives a` lets the required input `{b}` fit the Field `{a}` (rejected before:
     // the bridge compared without premises); without it, or with the reverse relation, the fit is unproven.
     [Theory]
     [InlineData("    b outlives a\n", "b", "clean")]
@@ -711,7 +711,7 @@ public class ConditionalConformanceBindingTest
     }
 
     // SPEC 6.2.2, 11.9.2, 8.8.2, 15.3.2 (PLAN G801; the Middle's MR7: inh-v, inh-base-i; O-819 (B)): an inherited conformance's bridge is
-    // compared under the derived Type's premises: `origin y outlives x` proves the base's fit through the path, and without it the base's
+    // compared under the derived Type's premises: `y outlives x` proves the base's fit through the path, and without it the base's
     // clause is D's published condition, which D assumes. Either way D records nothing and its use owes the relation once.
     [Theory]
     [InlineData("    y outlives x\n")]

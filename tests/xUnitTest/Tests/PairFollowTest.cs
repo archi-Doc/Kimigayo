@@ -1114,7 +1114,7 @@ public class PairFollowTest
     // slot, the uniq case from the layers outside it and the slot. Below a met layer a slot that does not restart is implied by
     // well-formedness in its borrow cases (`{b}` holds where owner is admitted too); an outer pair layer admitting owner bounds the
     // inner slot only in its borrow cases, so the inner slot alone bounds the owner case's Borrow: used locally it needs no relation
-    // (the Middle's C-291 rows), returned it needs the inner slot to outlive the result (`origin m1 outlives m0`).
+    // (the Middle's C-291 rows), returned it needs the inner slot to outlive the result (`m1 outlives m0`).
     [Theory]
     [InlineData("func f<s/T>(x: ref/s{origin m0}/Node, m: s/T) -> ref{x}/i32\n    s is owner or uniq\n    return x@follow@follow.weight@ref")]
     [InlineData("func f<s/T>(x: ref/s{origin m0}/Node, m: s/T) -> ref{x}/i32\n    s is uniq\n    return x@follow@follow.weight@ref")]

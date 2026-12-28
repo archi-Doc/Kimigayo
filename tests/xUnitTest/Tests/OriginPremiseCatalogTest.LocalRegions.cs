@@ -523,7 +523,7 @@ public partial class OriginPremiseCatalogTest
     // O-728 (A), which takes that result of O-655 (a)'s landing back; PLAN G1975).
     // A later use that requires r to outlive static then needs `o outlives static`, a premise only where s is ref: r2-a (g's `=> r`)
     // and r2-b (`return r`) are I, the record at that use (at `idr` before; accepted before R5/J1 read the entry in every case,
-    // probe-c2 round 2). Each -v twin adds `origin o outlives static` (V), and r2-ctl (V) requires `static outlives r`, a bound every
+    // probe-c2 round 2). Each -v twin adds `o outlives static` (V), and r2-ctl (V) requires `static outlives r`, a bound every
     // case has.
     public static TheoryData<string, string, string> ConditionalBoundRows => new()
     {

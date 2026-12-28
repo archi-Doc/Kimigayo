@@ -107,7 +107,7 @@ public partial class LocalRegionInferenceTest
     // SPEC 15.3.6 (PLAN G2420; DECISIONS R7-M409): what the exclusion leaves out of a variable's candidate is checked with the candidate's own
     // input, the case variable the read takes in A5's case. Two `var`s that assign each other are one variable whose earliest member precedes
     // `e`, so u, which reaches only u2, is left out of its candidate z and checked against it: x -> u2 -> u -> z is Unknown at
-    // `b = y1` (var2-i; `origin x outlives z` proves it, var2-v). The same through three members, the bound on one the Closure does not read
+    // `b = y1` (var2-i; `x outlives z` proves it, var2-v). The same through three members, the bound on one the Closure does not read
     // (rd3), a generic forwarder's call region in the cycle (fwdc), a `let` copy in the cycle (lc), the bound on the later member (mem),
     // members that are one only where `s` is ref (mcase, cfw). Where v, the later member, reaches z in the case it is alone in, u recorded on
     // w takes part (mcase-r0-v); recorded on v it is left out, and is not checked, as nobody

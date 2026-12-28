@@ -204,7 +204,7 @@ public class EnumBindingTest
         => Assert.Equal([code], DiagnosticCorpus.Check(body + Main).Diagnostics.Select(static x => x.Code));
 
     // SPEC 15.3.6 Equalities, 15.2.3 (O-1054 (L), O-1048 (D′)): as a callee's and a constructor's owner's, the enum's declared relations are
-    // its construction's solve's bounds with no evidence too, so `origin a outlives static` makes the payload-free Case's `a` `static`
+    // its construction's solve's bounds with no evidence too, so `a outlives static` makes the payload-free Case's `a` `static`
     // and Owned holds, directly and through a `let` (UnprovenConstraint_Kd at `need` on the first revision of commit L; MissingOriginBinding_Kd
     // before, both V). The relation stays an obligation: a payload from `c` does not outlive `static` (UnprovenOriginRelation_Kd, I).
     [Theory]
