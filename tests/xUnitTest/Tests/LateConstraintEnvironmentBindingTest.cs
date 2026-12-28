@@ -180,7 +180,8 @@ public class LateConstraintEnvironmentBindingTest
             "IncompatibleContractImplementation_Kd 6:5");
 
     // f's settle fails its premise at the height limit, and the bodies' empty rank cuts the filings that this left stale: f keeps its own two
-    // records (21:6, 22:5) and gets none at the use `P<T>.(HasX).X`.
+    // records (21:6, 22:5) and gets none at the use `P<T>.(HasX).X`. P's own use `W<T>` (19:25) reads P's premise, which is refused itself, and rests
+    // on its record (17:5; PLAN G3285, TypeHeightLimitTest.ASupplyPastTheLimitIsRecordedAtItsDeclarationAlone).
     [Fact]
     public void ARankWithoutAFunctionCutsTheFilingsOfAFailedPremise()
     {
@@ -190,7 +191,7 @@ public class LateConstraintEnvironmentBindingTest
         AssertPlaces(
             $"contract Base\ncontract C0<X>: Base\n{chain}contract HasX\n    associate X\nstruct W<U>\n    U is Base\n    var w: i32\nstruct P<T>\n    T is C8<{Tall("T", 195)}>\n    Self is HasX\n" +
             $"    associate HasX.X is W<T>\n    var n: i32\nfunc f<T, A, B>(a: ref/A, b: ref/B, t: ref/T)\n    T is C8<{Tall("T", 195)}>\n    A is P<T>.(HasX).X\n    ()\n",
-            "TypeHeightLimit_Kd 16:1 | TypeHeightLimit_Kd 17:5 | TypeHeightLimit_Kd 19:25 | TypeHeightLimit_Kd 21:6 | TypeHeightLimit_Kd 22:5");
+            "TypeHeightLimit_Kd 16:1 | TypeHeightLimit_Kd 17:5 | TypeHeightLimit_Kd 21:6 | TypeHeightLimit_Kd 22:5");
     }
 
     private static void AssertPlaces(string source, string records)

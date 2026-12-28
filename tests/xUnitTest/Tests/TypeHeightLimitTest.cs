@@ -415,12 +415,12 @@ public class TypeHeightLimitTest(ITestOutputHelper output)
     }
 
     // SPEC 23.1.2: no other record stands for a Type past the limit that a use forms by itself (the argument is within it): it has
-    // its record at the use, and no Language one; within the limit the same use has the unproven requirement.
+    // its record at the use, and no Language one; within the limit the same use has no applicable function, as at any height.
     [Fact]
     public void AUseThatPassesTheLimitItselfHasItsRecord()
     {
         const string Form = "contract Q<X>\nfunc needs<U>(x: U)\n    U is Q<(U, i32)>\n    ()\nfunc a(x: D{0}<i32>.Item) => needs(x@move)\n";
-        Assert.Equal(nameof(DiagnosticCode.UnprovenConstraint_Kd), At(12).Code);
+        Assert.Equal(nameof(DiagnosticCode.NoApplicableOverload_Kd), At(12).Code);
         AssertHeightCode(At(13));
 
         DiagnosticEntryView At(int height)

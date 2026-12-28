@@ -643,6 +643,7 @@ public partial class TypeIdentityTest
     public static TheoryData<string, string, string> DeeperGroundRows => new()
     {
         { "mate-v", Mate("T.(Q).B.(Q).A"), string.Empty },
+        { "mate-v2", Mate("T.(Q).B.(Q).A").Replace("    need(x)\n", "    need(x)\n    need(x)\n", StringComparison.Ordinal), string.Empty }, // Q-1638: a second call in the body
         { "mate-i", Mate("T.(Q).B.(Q).B.(Q).A"), "UnprovenConstraint_Kd: need(x)" },
         { "mate-sel", MateSelector, "InvalidEffectBound_Kd: effect (P<T.(Q).A.(Q).B>).value confined" }, // G2978
         { "spm-a", Spm(0, string.Empty, "    need(x)\n"), string.Empty }, // as RoundBoundProgramRows' spm-a
