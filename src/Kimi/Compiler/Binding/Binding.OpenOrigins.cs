@@ -351,6 +351,7 @@ public sealed partial class Binding
         {
             this.unprovenRows.Clear();
             this.keptOrigins.Clear();
+            this.openedOrigins.Clear();
             session?.Close();
         }
     }
@@ -380,6 +381,61 @@ public sealed partial class Binding
         }
 
         return this.KeepOccurrence(opened, kept);
+    }
+
+    // SPEC 8.9.2, 15.6.4 step 1: whether some choice of the call's regions has the Callable condition `opened` of the Type that the call opened for its receiver, which bounds each region by its own Origin (openedOrigins): through the relations
+    // that the comparison leaves, what bounds a longer region from above has to outlive what bounds a shorter one from below. A chain has at most one region between, as each Origin of the callable has one position. Two fixed Origins for which that is
+    // not proven refuse the way, and nothing else does: what a region of the body decides is the judge's. The selected row, which is asked once more, has its answer (openedOrigins is empty).
+    private bool HoldsAtReceiver(BoundConstraint opened, BindingScope scope)
+    {
+        var (rows, start, use, saved) = (this.comparisonRows, this.comparisonRows.Count, JudgedAt(scope), this.EnterBody(this.JudgedBody(scope)));
+        try
+        {
+            var refused = false;
+            for (var i = this.openedOrigins.Count != 0 && MayRefuse() && this.LeavesCallable(opened, scope, use) ? start : rows.Count; i < rows.Count && !refused; i++)
+            {
+                var row = rows[i];
+                if (Bound(row.Longer!, above: true) is { } longer)
+                {
+                    refused = Refuses(longer, row.Shorter!, row.Cases);
+                    for (var j = start; j < rows.Count && !refused; j++)
+                    {
+                        refused = ReferenceEquals(rows[j].Longer, row.Shorter) && rows[j].Cases == row.Cases && Refuses(longer, rows[j].Shorter!, row.Cases);
+                    }
+                }
+            }
+
+            return !refused;
+        }
+        finally
+        {
+            this.DropComparisonRows(start);
+            this.formingBody = saved;
+        }
+
+        // Whether any two ends that the condition names would: the comparison, which reads the premises for itself and which the call's rows make again, is asked only then.
+        bool MayRefuse()
+        {
+            var (subject, required) = (this.SummaryOf(opened.Subject!).Nodes, this.SummaryOf(opened.RequiredType!).Nodes);
+            for (var i = 0; i < subject.Length + required.Length; i++)
+            {
+                for (var j = 0; Bound(End(i), above: true) is { } longer && j < subject.Length + required.Length; j++)
+                {
+                    if (Refuses(longer, End(j), default))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+
+            BoundOrigin End(int at) => at < subject.Length ? subject[at] : required[at - subject.Length];
+        }
+
+        BoundOrigin? Bound(BoundOrigin end, bool above) => !this.openedOrigins.TryGetValue(end, out var at) ? end : at.Above == above ? at.Origin : null;
+        bool Refuses(BoundOrigin longer, BoundOrigin end, RegionCases cases) => Bound(end, above: false) is { } shorter && !ReferenceEquals(longer, shorter) &&
+            FixedIn(longer, this.formingBody) && FixedIn(shorter, this.formingBody) && !this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, cases);
     }
 
     // Whether the region of the rows of unprovenRows from `start` to `end` is still unproven by their propositions, each asked once, with it open and those of keptOrigins kept.
@@ -1063,6 +1119,7 @@ public sealed partial class Binding
                 kept[region] = origin;
             }
 
+            binding.openedOrigins[region] = (origin, row == OriginVariance.Covariant);
             return region;
         }
 

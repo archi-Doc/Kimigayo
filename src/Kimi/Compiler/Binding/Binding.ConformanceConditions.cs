@@ -80,6 +80,9 @@ public sealed partial class Binding
     private readonly List<BoundConstraint> keptPropositions = new();
     private readonly Dictionary<BoundOrigin, BoundOrigin> keptOrigins = new(ReferenceEqualityComparer.Instance);
 
+    // The receiver's Origin at each region that OpenOccurrence opened, which bounds it from above or from below, while it asks what is proven of them (HoldsAtReceiver); empty otherwise.
+    private readonly Dictionary<BoundOrigin, (BoundOrigin Origin, bool Above)> openedOrigins = new(ReferenceEqualityComparer.Instance);
+
     // The bindings that the Types of the path being published name, each once under the inputs that a request there assumes (WithInputs), so a circle
     // through a subject or a nested result ends (PublishConformanceConditions).
     private readonly List<(BoundRequirement Associated, BoundType? Inputs)> namedBindings = new();

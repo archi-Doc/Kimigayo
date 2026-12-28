@@ -330,13 +330,16 @@ public sealed partial class Binding
                 return ConstraintProof.Proven;
             }
 
-            // SPEC 15.6.4 step 1: so does it over the regions that the asking call opened for its receiver (openingCall), for that question alone.
+            // SPEC 15.6.4 step 1: so does it over the regions that the asking call opened for its receiver (openingCall), for that question alone, where the receiver has it.
             if (this.openingCall is { } opening && this.OverDeclaringSlots(subject, proposition.RequiredType, opening) &&
                 this.FitsStructuralPartAt(signature, this.CompatibleSignature(signature, proposition.RequiredType), JudgedAt(scope), scope))
             {
                 this.readsUnboundedRegion = true;
                 this.ReadBodyBinding();
-                return ConstraintProof.Proven;
+                if (this.HoldsAtReceiver(proposition, scope))
+                {
+                    return ConstraintProof.Proven;
+                }
             }
 
             // SPEC 15.6.1, 8.3: once the structural part of the whole-contract comparison holds, its Origin part is Proven or Unknown,
