@@ -1502,3 +1502,4 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3918** (Back; class 3) is one defect with G3925 and stands there.
   - **G3719** (Middle; class 2 and class 3) by Q-1694c (W-710, DECISIONS R7-M769): a value that the inference leaves undecided is settled once, at its own conformance, before anything reads it, so no order of the declarations gives a false record or an internal error.
   - **G3780** (Middle; class 2) by Q-1694c (W-710, DECISIONS R7-M770): whether a source gives a value is asked of what it writes, so a long chain through projections of another shape no longer grows the stack; item 4.4 of the plan G172 is met.
+  - **G3928, G3929** (Back; class 3) by Q-1721 (W-711, DECISIONS R7-M748): a bare target of a read Type took a reference as it stands, and a literal at an original with a fixed target bound `owner` over another argument's `ref`.
