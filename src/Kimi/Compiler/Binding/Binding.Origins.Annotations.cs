@@ -484,9 +484,10 @@ public sealed partial class Binding
     // nested function may not use (Barred), its InvalidOriginBinding_Kd (SPEC 15.3.4).
     // A declared Name without an Origin yields one that is not known (UnknownOrigin), or the node that failed as `refused` (RestOnRefusedOrigins), which binds nothing.
     // SPEC 15.3.4, 15.4.4: a name of a local, its value or its set, outside that local's own declaration reads the local's declared Type, so it demands
-    // the declaration as a value use does (QueryValueType), and is never the first to: the local's statement stands before it. A local's own
-    // declaration (its Type and clauses) reads its declared Type as it forms and is never demanded from inside it (SPEC 9.3). A written entry selects its environment binding,
-    // whose Type its entry fixes (SPEC 7.7.2): a literal's body binds behind its environment (BindConcreteClosure).
+    // the declaration as a value use does (QueryValueType). It is the first to ask only in a local that the length of a named function's header reads
+    // ahead of its statement (SPEC 9.6; PLAN G3688). A local's own declaration (its Type and clauses) reads its declared Type as it forms and is
+    // never demanded from inside it (SPEC 9.3). A written entry selects its environment binding, whose Type its entry fixes (SPEC 7.7.2): a
+    // literal's body binds behind its environment (BindConcreteClosure).
     private bool? OriginCandidate(string name, Koto use, BindingScope scope, out BoundOrigin? scalar, out BoundType? carrier, out Koto? refused)
     {
         // What a name in a body's function's clause demands (a set, a parameter) is its own declaration's, no clause's Type, so it binds outside the
@@ -506,11 +507,6 @@ public sealed partial class Binding
         var target = this.OriginTargetOf(name, use, scope);
         var current = target.Scope!;
         var nameNode = use is MemberAccessKoto member ? member.Left : use;
-        if (target.Symbol is { Kind: BindingSymbolKind.Local } named && !ReferenceEquals(named.Declaration, OriginOwner(use)) && this.RecordedState(named.Declaration) == BindingState.Unvisited)
-        {
-            throw new InvalidOperationException($"`{name}` in an Origin is the first to ask for its local's declaration (InternalInvariant; PLAN G3688).");
-        }
-
         if (target.Declared is { } declared)
         {
             // What declares the name forms first, which also refuses a name that hides another (BeginOriginDeclaration).

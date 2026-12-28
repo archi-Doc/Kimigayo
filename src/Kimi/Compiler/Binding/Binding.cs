@@ -259,7 +259,8 @@ public sealed partial class Binding
     // SPEC 9.3, 8.13.2 (PLAN G2426, G2437, G2588): a header's rank in BindDeclarations: a function declared in an executable body after every
     // step of the Container declarations: one in its document's top-level statements, a root function (SPEC 6.1.1, 22.4.1), then one in a
     // definition's body (a function's, a Closure's or an accessor's), whose header reads what the functions around it declare; every other
-    // header before them. No header waits for a statement: it names no Origin of a local around it (SPEC 15.3.4).
+    // header before them. A header names no Origin of a local around it (SPEC 15.3.4); a length that reads one's Type
+    // binds that local first (SPEC 9.6).
     private static int HeaderRank(BindingSymbol symbol) => symbol switch
     {
         { Kind: BindingSymbolKind.Function, DeclaringBody.Definition: not null } => BodyRank,

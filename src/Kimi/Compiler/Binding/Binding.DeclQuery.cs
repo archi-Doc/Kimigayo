@@ -49,12 +49,12 @@ namespace Kimi.Compiler;
 //   abandoned; on a base cycle every member stays NotStarted for the pass, and the records are the base walk's and formation's, none
 //   here. Not ready: its clause in progress or read too early (BaseLayers' BaseType), or its base not Done. Frozen: Done (the freeze verifies every library struct's Done).
 //   Environment (Binding.Closures' FormEnvironment; PLAN G230-H (i)): output a Closure literal's written parameter Types on their
-//   symbols and its written entries in its plan and scope, demanded by its binding after its header and, never before that, by each local
-//   of its body (BindVariable). Error: an entry's record or Invalid source, or the evaluating body's Error, on which the literal rests;
+//   symbols and its written entries in its plan and scope, demanded by its binding after its header and by a local of its body bound
+//   before it (BindVariable; the length of a named function's header reads one ahead, SPEC 9.6). Error: an entry's record or Invalid source, or the evaluating body's Error, on which the literal rests;
 //   its binding and a body local still bind (R7-M150). Not ready: an omitted parameter Type its binding has not bound (SPEC 7.7.1:
 //   its expected Function Type gives it), its evaluating body's environment not ready, or an entry's source pending, unbound in the
-//   pass or a retry with no recorded failure (G230H-10 C1; the literal rests on it). It is abandoned, with nothing recorded, and a
-//   local that asks rests unbound and binds at its statement (G230H-6). Re-entry: reads the entries formed so far.
+//   pass or a retry with no recorded failure (G230H-10 C1; the literal rests on it). It is abandoned, with nothing recorded, and the
+//   demanding local rests unbound and binds at its statement (G230H-6). Re-entry: reads the entries formed so far.
 //   Frozen: never asked (no program pass binds a library literal).
 //   EffectBounds (Binding.EffectDeclarations' EnsureEffectBounds; R7-M164): output a Contract declaration's BoundContract.EffectBounds
 //   and HasEffectBounds on its own shape, demanded by PrepareEffectBounds, the library pass's CompleteEffectBounds and every read
@@ -69,10 +69,10 @@ namespace Kimi.Compiler;
 //   the library pass).
 //   Variable (Binding.Variables' BindVariableCore; R7-D2 d4): output a variable's binding: its Type on its symbol, with its initializer and its
 //   parts. Demanded by its statement or its container's walk (BindNodeCore), by a length that names it (EvaluateLength) and, for a local that
-//   the pass has not bound yet, by a use (QueryValueType) or a capture (Capture), never by an Origin name (FindOriginCandidate). Re-entry:
-//   CyclicBinding_Kd at the declaration, pending, which the interrupted binding withdraws where it completes the declaration (SPEC 9). Its
-//   one fact is Running, from the binding's guard until its initializer is bound; the run then goes back to NotStarted (AbandonQuery) though it
-//   waits on nothing: whether the declaration is bound is its node's recorded state, which each demander reads before it asks, so a declaration left without
+//   the pass has not bound yet, by a use or an Origin name (QueryValueType) or a capture (Capture). Re-entry: CyclicBinding_Kd at the
+//   declaration, pending, which the interrupted binding withdraws where it completes the declaration (SPEC 9). Its one fact is Running, from
+//   the binding's guard until its initializer is bound; the run then goes back to NotStarted (AbandonQuery) though it waits on nothing:
+//   whether the declaration is bound is its node's recorded state, which each demander reads before it asks, so a declaration left without
 //   its Type is bound again at its statement. No Done, no Error. Frozen: never asked (no program pass binds a library declaration).
 //   Refinement (Binding.Contracts' BuildContract; SPEC 8.4.3; R7-D2 d1): output a Contract declaration's shape on its own BoundContract: its
 //   ancestors, requirements, associated Types and clauses, its parents' first. Demanded by PrepareContracts in declaration order and by the
