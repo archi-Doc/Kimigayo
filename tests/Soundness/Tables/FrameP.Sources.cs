@@ -10,25 +10,25 @@ internal static partial class FrameP
     // A value that lends its borrow only through a requirement, so that a lender over T needs no other fact of T.
     internal const string LendingValue = """
         contract Lend
-            func lend(self: ref/Self, w: Option<ref/Self during x>) -> ref/i32 during x
-        struct Vv {a}
+            func lend(self: ref/Self, w: Option<ref{origin x}/Self>) -> ref{x}/i32
+        struct Vv {origin a}
             Self is Lend
-            public let r: ref/i32 during a
-            public init(r: ref/i32 during a) => self.r = r
-            public func lend(self: ref/Self, w: Option<ref/Self during x>) -> ref/i32 during x => self.r
+            public let r: ref{a}/i32
+            public init(r: ref{a}/i32) => self.r = r
+            public func lend(self: ref/Self, w: Option<ref{origin x}/Self>) -> ref{x}/i32 => self.r
         """;
 
     internal const string StructWithField = """
-        struct Rf<T> {z}
-            public let d: ref/T during z
+        struct Rf<T> {origin z}
+            public let d: ref{z}/T
         """;
 
     internal const string StructWithBase = """
         open struct Bb<T>
             public let t: T
             public init(t: T) => self.t = t@move
-        struct Be<T> {z} : Bb<ref/T during z>
-            public init(t: ref/T during z) : base(t) => ()
+        struct Be<T> {origin z} : Bb<ref{z}/T>
+            public init(t: ref{z}/T) : base(t) => ()
         """;
 
     internal const string Holder = """
@@ -40,34 +40,34 @@ internal static partial class FrameP
     /// <summary>Which Type construction states "b outlives e".</summary>
     internal static readonly SourceRow[] Sources =
     [
-        new("borrow", "group=stored layered", Stored: "ref/i32 during {b}"),
+        new("borrow", "group=stored layered", Stored: "ref{$(b)}/i32"),
         new(
             "slotCo",
             "group=stored layered",
             Declarations: """
-                struct Co {a}
-                    public let r: ref/i32 during a
-                    public init(r: ref/i32 during a) => self.r = r
+                struct Co {origin a}
+                    public let r: ref{a}/i32
+                    public init(r: ref{a}/i32) => self.r = r
                 """,
-            Stored: "Co during {b}"),
+            Stored: "Co{$(b)}"),
         new(
             "slotContra",
             "group=stored var=- layered",
             Declarations: """
-                struct Ct {a}
-                    public let f: (ref/i32 during a) -> i32
-                    public init(f: (ref/i32 during a) -> i32) => self.f = f@move
+                struct Ct {origin a}
+                    public let f: (ref{a}/i32) -> i32
+                    public init(f: (ref{a}/i32) -> i32) => self.f = f@move
                 """,
-            Stored: "Ct during {b}"),
+            Stored: "Ct{$(b)}"),
         new(
             "slotInv",
             "group=stored var=0 layered",
             Declarations: """
-                struct Iv {a}
-                    public let f: (ref/i32 during a) -> ref/i32 during a
-                    public init(f: (ref/i32 during a) -> ref/i32 during a) => self.f = f@move
+                struct Iv {origin a}
+                    public let f: (ref{a}/i32) -> ref{a}/i32
+                    public init(f: (ref{a}/i32) -> ref{a}/i32) => self.f = f@move
                 """,
-            Stored: "Iv during {b}"),
+            Stored: "Iv{$(b)}"),
         new(
             "phantom",
             "group=stored var=0 layered",
@@ -75,110 +75,110 @@ internal static partial class FrameP
                 struct Mk<T>
                     public init() => ()
                 """,
-            Stored: "Mk<ref/i32 during {b}>"),
+            Stored: "Mk<ref{$(b)}/i32>"),
         new(
             "enumPayload",
             "group=stored layered",
             Declarations: """
-                enum En {a}
-                    One(ref/i32 during a)
+                enum En {origin a}
+                    One(ref{a}/i32)
                     Zero
                 """,
-            Stored: "En during {b}"),
-        new("tuple", "group=stored layered", Stored: "(ref/i32 during {b}, i32)"),
-        new("fixedArray", "group=stored layered", Stored: "[2 of ref/i32 during {b}]"),
-        new("array", "group=stored layered", Stored: "Array<ref/i32 during {b}>"),
-        new("dictionary", "group=stored layered", Stored: "Dictionary<i32, ref/i32 during {b}>"),
-        new("raw", "group=stored var=0 layered", Stored: "raw/(ref/i32 during {b})"),
-        new("objPayload", "group=stored var=0 layered", Declarations: Holder, Stored: "obj/Hd<ref/i32 during {b}>"),
-        new("rcPayload", "group=stored layered", Declarations: Holder, Stored: "rc/Hd<ref/i32 during {b}>"),
-        new("loan", "group=stored layered", Stored: "Loan<ref/i32 during {b}>"),
-        new("heldResult", "group=held layered", Stored: "() -> ref/i32 during {b}"),
-        new("heldInput", "group=held var=- layered", Stored: "(ref/i32 during {b}) -> i32"),
+            Stored: "En{$(b)}"),
+        new("tuple", "group=stored layered", Stored: "(ref{$(b)}/i32, i32)"),
+        new("fixedArray", "group=stored layered", Stored: "[2 of ref{$(b)}/i32]"),
+        new("array", "group=stored layered", Stored: "Array<ref{$(b)}/i32>"),
+        new("dictionary", "group=stored layered", Stored: "Dictionary<i32, ref{$(b)}/i32>"),
+        new("raw", "group=stored var=0 layered", Stored: "raw/ref{$(b)}/i32"),
+        new("objPayload", "group=stored var=0 layered", Declarations: Holder, Stored: "obj/Hd<ref{$(b)}/i32>"),
+        new("rcPayload", "group=stored layered", Declarations: Holder, Stored: "rc/Hd<ref{$(b)}/i32>"),
+        new("loan", "group=stored layered", Stored: "Loan<ref{$(b)}/i32>"),
+        new("heldResult", "group=held layered", Stored: "() -> ref{$(b)}/i32"),
+        new("heldInput", "group=held var=- layered", Stored: "(ref{$(b)}/i32) -> i32"),
         new(
             "abstractT",
             "group=abstract var=0 layered generic lentT",
             Declarations: LendingValue,
             Stored: "T",
-            StoredConcrete: "Vv during {b}",
+            StoredConcrete: "Vv{$(b)}",
             Generic: "T",
             Constraints: "T is Lend",
             Lent: "T",
-            Instance: "Vv during {b}"),
+            Instance: "Vv{$(b)}"),
         new(
             "abstractPair",
             "group=abstract var=0 layered generic lentT",
             Declarations: LendingValue,
             Stored: "U",
-            StoredConcrete: "Vv during {b}",
+            StoredConcrete: "Vv{$(b)}",
             Generic: "s/U",
             Constraints: """
                 s is ref
                 U is Lend
                 """,
             Lent: "U",
-            Instance: "ref/(Vv during {b}) during {b}",
+            Instance: "ref{$(b)}/Vv{$(b)}",
             CallerInputs: [new("d0", "s/U", "d5@ref")],
-            CallerLocal: "let d5 = Vv.init({short})"),
+            CallerLocal: "let d5 = Vv.init($(short))"),
         new(
             "abstractPairLayer",
             "group=abstract var=0 generic lentT",
             Declarations: LendingValue,
-            StoredConcrete: "Vv during {b}",
-            Whole: "s/U during {e}",
-            WholeConcrete: "ref/(Vv during {b}) during {e}",
+            StoredConcrete: "Vv{$(b)}",
+            Whole: "s{$(e)}/U",
+            WholeConcrete: "ref{$(e)}/Vv{$(b)}",
             Generic: "s/U",
             Constraints: """
                 s is ref
                 U is Lend
                 """,
             Lent: "U",
-            Instance: "ref/(Vv during {b}) during {b}",
+            Instance: "ref{$(b)}/Vv{$(b)}",
             CallerInputs: [new("d0", "s/U", "d5@ref")],
-            CallerLocal: "let d5 = Vv.init({short})"),
+            CallerLocal: "let d5 = Vv.init($(short))"),
         new(
             "abstractProjection",
             "group=abstract var=0 layered generic lentT",
             Declarations: LendingValue + "\n" + """
                 contract Src
                     associate Item
-                struct St {c}
+                struct St {origin c}
                     Self is Src
-                    associate Item is Vv during c
-                    public let q: ref/i32 during c
-                    public init(q: ref/i32 during c) => self.q = q
+                    associate Item is Vv{c}
+                    public let q: ref{c}/i32
+                    public init(q: ref{c}/i32) => self.q = q
                 """,
             Stored: "T.(Src).Item",
-            StoredConcrete: "Vv during {b}",
+            StoredConcrete: "Vv{$(b)}",
             Generic: "T",
             Constraints: """
                 T is Src
                 T.(Src).Item is Lend
                 """,
             Lent: "T.(Src).Item",
-            Instance: "St during {b}"),
+            Instance: "St{$(b)}"),
         new(
             "projectionOfPair",
             "group=abstract var=0 layered generic lentT",
             Declarations: LendingValue + "\n" + """
                 contract Sr
                     associate Item
-                    func low(x: Self.Item, w: Option<ref/Self.Item during k>) -> ref/i32 during k
+                    func low(x: Self.Item, w: Option<ref{origin k}/Self.Item>) -> ref{k}/i32
                 struct Sp<s/U>
                     s is owner or ref
                     U is Lend
                     Self is Sr
                     associate Item is s/U
-                    public func low(x: s/U, w: Option<ref/(s/U) during k>) -> ref/i32 during k => x.lend(.None)
+                    public func low(x: s/U, w: Option<ref{origin k}/(s/U)>) -> ref{k}/i32 => x.lend(.None)
                 """,
             Stored: "T.(Sr).Item",
             StoredConcrete: "s/U",
             Generic: "T",
             Constraints: "T is Sr",
             Lent: "T.(Sr).Item",
-            Lending: "T.low({v}@move, .None)",
+            Lending: "T.low($(v)@move, .None)",
             Instance: "Sp<s/U>",
-            FrameInstance: "Sp<Vv during {b}>",
+            FrameInstance: "Sp<Vv{$(b)}>",
             CallerGeneric: "s/U",
             CallerConstraints: """
                 s is owner or ref
@@ -190,79 +190,73 @@ internal static partial class FrameP
             "group=premise var=0 layered generic noPremise",
             Declarations: """
                 contract Kx
-                    associate X(step)
+                    associate X{origin step}
                 struct Sx
                     Self is Kx
-                    associate X(step) is i32
+                    associate X{_} is i32
                 """,
-            Stored: "T.(Kx).X({b})",
+            Stored: "T.(Kx).X{$(b)}",
             StoredConcrete: "i32",
             Generic: "T",
             Constraints: "T is Kx",
             Instance: "Sx"),
         new(
             "typeClause",
-            "group=clause sets",
+            "group=clause slots",
             Declarations: """
-                struct Dc {a, z}
-                    origin a outlives z
-                    public let x: ref/i32 during a
-                    public let y: ref/i32 during z
+                struct Dc {origin a, origin z}
+                    a outlives z
+                    public let x: ref{a}/i32
+                    public let y: ref{z}/i32
                 """,
-            Whole: "Dc{{h}}",
-            SetClauses: """
-                origin {h}.a == {b}
-                origin {h}.z == {e}
-                """),
+            Whole: "Dc$(h)",
+            Slots: "{a: $(b), z: $(e)}"),
         new(
             "containerClause",
-            "group=clause sets",
+            "group=clause slots",
             Declarations: """
-                struct Dn {a, z}
-                    origin a outlives z
+                struct Dn {origin a, origin z}
+                    a outlives z
                     public struct In
-                        public let x: ref/i32 during a
-                        public let y: ref/i32 during z
+                        public let x: ref{a}/i32
+                        public let y: ref{z}/i32
                 """,
-            Whole: "(Dn{{h}}).In",
-            SetClauses: """
-                origin {h}.a == {b}
-                origin {h}.z == {e}
-                """),
-        new("fieldCondition", "group=formation", Declarations: StructWithField, Whole: "Rf<ref/i32 during {b}> during {e}"),
+            Whole: "Dn$(h).In",
+            Slots: "{a: $(b), z: $(e)}"),
+        new("fieldCondition", "group=formation", Declarations: StructWithField, Whole: "Rf<ref{$(b)}/i32>{$(e)}"),
         new(
             "fieldConditionAbstract",
             "group=formation var=0 generic lentT",
             Declarations: StructWithField + "\n" + LendingValue,
-            StoredConcrete: "Vv during {b}",
-            Whole: "Rf<T> during {e}",
-            WholeConcrete: "Rf<Vv during {b}> during {e}",
+            StoredConcrete: "Vv{$(b)}",
+            Whole: "Rf<T>{$(e)}",
+            WholeConcrete: "Rf<Vv{$(b)}>{$(e)}",
             Generic: "T",
             Constraints: "T is Lend",
             Lent: "T",
-            Instance: "Vv during {b}"),
+            Instance: "Vv{$(b)}"),
         new(
             "payloadCondition",
             "group=formation",
             Declarations: """
-                enum Ef<T> {z}
-                    One(ref/T during z)
+                enum Ef<T> {origin z}
+                    One(ref{z}/T)
                     Zero
                 """,
-            Whole: "Ef<ref/i32 during {b}> during {e}"),
-        new("baseCondition", "group=formation", Declarations: StructWithBase, Whole: "Be<ref/i32 during {b}> during {e}"),
+            Whole: "Ef<ref{$(b)}/i32>{$(e)}"),
+        new("baseCondition", "group=formation", Declarations: StructWithBase, Whole: "Be<ref{$(b)}/i32>{$(e)}"),
         new(
             "baseConditionAbstract",
             "group=formation var=0 generic lentT",
             Declarations: StructWithBase + "\n" + LendingValue,
-            StoredConcrete: "Vv during {b}",
-            Whole: "Be<T> during {e}",
-            WholeConcrete: "Be<Vv during {b}> during {e}",
+            StoredConcrete: "Vv{$(b)}",
+            Whole: "Be<T>{$(e)}",
+            WholeConcrete: "Be<Vv{$(b)}>{$(e)}",
             Generic: "T",
             Constraints: "T is Lend",
             Lent: "T",
-            Instance: "Vv during {b}"),
-        new("slice", "group=formation", Whole: "Slice<ref/i32 during {b}> during {e}"),
+            Instance: "Vv{$(b)}"),
+        new("slice", "group=formation", Whole: "Slice<ref{$(b)}/i32>{$(e)}"),
         new("ownClause", "group=own"),
     ];
 }

@@ -12,8 +12,8 @@ public class ReferenceReplacementTest
     private const string Pair =
         "struct Pair<T>\n    Self is UniqIndexable<isize>\n    associate Element is T\n    var first: T\n    var second: T\n" +
         "    public init(first: T, second: T)\n        self.first = first@move\n        self.second = second@move\n" +
-        "    public func index(self, key: ref/isize) -> ref/T during self\n        if key == 0 => return self.first@ref\n        return self.second@ref\n" +
-        "    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq/T during self\n        if key == 0 => return self.first@uniq\n        return self.second@uniq\n";
+        "    public func index(self, key: ref/isize) -> ref{self}/T\n        if key == 0 => return self.first@ref\n        return self.second@ref\n" +
+        "    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq{self}/T\n        if key == 0 => return self.first@uniq\n        return self.second@uniq\n";
 
     private const string Box = "struct Box<T>\n    public var value: T\n    public init(value: T) => self.value = value@move\n";
 

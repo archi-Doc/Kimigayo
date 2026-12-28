@@ -7,7 +7,7 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
-    /// <summary>Gets the formation Type of an associated-Type declaration, such as <c>ref/Self during source</c> (SPEC 8.5).</summary>
+    /// <summary>Gets the formation Type of an associated-Type declaration, such as <c>ref{source}/Self</c> (SPEC 8.5).</summary>
     /// <param name="declaration">The associated-Type declaration or specification.</param>
     /// <returns>The formation Type, or <see langword="null"/>.</returns>
     internal static BoundType? AssociatedFormationType(Koto declaration)
@@ -75,7 +75,7 @@ public sealed partial class Binding
     private OriginEntailment CheckAssociatedFormation(BoundType type, Koto use, ExecutableBody body)
     {
         var at = new UseScope(use);
-        var least = this.CheckTypeOriginRelations(type, use, body);
+        var least = this.CheckTypeOriginRelations(type, use, body, default);
 
         // SPEC 8.1.2: a pair layer's active slot is a conditional borrow layer whose target's Origins outlive it in its binder's borrow
         // cases. Formation is judged at its use, in no comparison (default).
@@ -103,13 +103,13 @@ public sealed partial class Binding
             return least;
         }
 
-        // Formation's own relation, at its use and in no comparison (default).
+        // Formation's own relations, at its use (AnswerFormation).
         var at = new UseScope(use);
         foreach (var stored in new StoredOrigins(this, type, ref at, default))
         {
             if (stored.Origin is { } origin)
             {
-                least = Least(least, this.AnswerOriginOutlives(origin, outer, use, body, default, new(condition | RequiredCondition(stored.Case)), default));
+                least = Least(least, this.AnswerFormation(origin, outer, use, body, default, condition | RequiredCondition(stored.Case)));
             }
 
             if (least == OriginEntailment.Unproven)

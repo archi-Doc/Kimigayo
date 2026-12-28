@@ -13,6 +13,17 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
+    // SPEC 6.2.2: what a base clause's component names indirectly (IndirectBase): an associated Type, or an inherited member, whose own path is
+    // the way out.
+    private static void ReportIndirectBase(Koto node, DiagnosticCollection? store, in BindingProblem problem, BindingSymbol indirect)
+    {
+        var member = indirect.Kind != BindingSymbolKind.AssociatedType;
+        var note = member
+            ? $"'{indirect.Name}' is inherited here; a base clause names the struct where it is declared: {FullName(indirect.Declaration)}"
+            : $"'{indirect.Name}' is an associated Type; a base clause names its struct directly, never through a projection";
+        node.ReportIn(store, problem.Requirement, problem.Code, note: note, related: [("declaration", indirect.Declaration, member ? "inherited declaration" : "associated Type")], condition: problem.Condition);
+    }
+
     // SPEC 6.4.4: the rule a base reference breaks, its record's Reason; its Note is pinned by the console and LSP row
     // (BaseCallSyntaxTest.InvalidBaseContextIsLocatedInCliAndLspWhileOtherErrorsSurvive), so it is rendered from the Reason.
     private static void ReportBaseCallFailure(Koto reference, DiagnosticCollection? store, in BindingProblem problem, BaseCallCause cause)

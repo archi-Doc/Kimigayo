@@ -71,7 +71,7 @@ public class ExpressionPrecedenceTest
     [InlineData("holder@uniq.items.append(1)", "((holder@uniq).items).append(1)")]
 
     // SPEC F.9.4: a group or a fixed array after "@" is a DelimitedTarget, so its "." is the adapted value's PostfixSuffix (F.9.1), on a
-    // chain line too (F.4.6); a BoundContainerQualifier is no target, and a projection target is grouped (F.5's notes).
+    // chain line too (F.4.6); a projection target is grouped (F.5's notes).
     [InlineData("pair@(i32, u8).0", "(pair@(i32, u8)).0")]
     [InlineData("pair@(i32, u8)\n    .0", "(pair@(i32, u8)).0")]
     [InlineData("pair@ref/(i32, u8).0", "(pair@ref/(i32, u8)).0")]
@@ -314,7 +314,7 @@ public class ExpressionPrecedenceTest
     [InlineData("p@P(1).v", "(1)", "postfix suffix after an open adaptation target")]
     [InlineData("p@ref/P[0]", "[0]", "postfix suffix after an open adaptation target")]
     [InlineData("p@Box<Box<i32>>(1)", "(1)", "postfix suffix after an open adaptation target")]
-    [InlineData("p@P{k}.v", ".v", "postfix suffix after an open adaptation target")]
+    [InlineData("p@P{k}(1)", "(1)", "postfix suffix after an open adaptation target")]
     [InlineData("x@i32?.foo", ".foo", "postfix suffix after an open adaptation target")]
     [InlineData("x@i32?\n    .foo", ".foo", "postfix suffix after an open adaptation target")]
     [InlineData("pair@(i32, u8)?.0", ".0", "postfix suffix after an open adaptation target")]
@@ -329,14 +329,6 @@ public class ExpressionPrecedenceTest
     [InlineData("x@wrap<u8>(1)", "(1)", "postfix suffix after an open adaptation target")]
     [InlineData("x@bits<u32>[0]", "[0]", "postfix suffix after an open adaptation target")]
 
-    // SPEC 13.5.1, F.5: a bound Container qualifier never heads the target's own path, through any grouping or Semantics prefix.
-    [InlineData("x@((S{k}).Item)", "(S{k})", "bound Container qualifier in an adaptation target")]
-    [InlineData("x@((S during z).Item)", "(S during z)", "bound Container qualifier in an adaptation target")]
-    [InlineData("x@((S{k}).(K).Item)", "(S{k})", "bound Container qualifier in an adaptation target")]
-    [InlineData("x@((S{k}).Item<i32>)", "(S{k})", "bound Container qualifier in an adaptation target")]
-    [InlineData("x@(((S{k}).Item))", "(S{k})", "bound Container qualifier in an adaptation target")]
-    [InlineData("x@ref/((S{k}).Item)", "(S{k})", "bound Container qualifier in an adaptation target")]
-    [InlineData("x@(ref/(S{k}).Item)", "(S{k})", "bound Container qualifier in an adaptation target")]
     public void AnAdaptationOutsideItsGrammarIsOneRecordInEverySelection(string expression, string at, string phrase)
     {
         foreach (var excluded in (bool[])[false, true])
@@ -349,7 +341,7 @@ public class ExpressionPrecedenceTest
         }
     }
 
-    // SPEC F.9.4: "wrap" TypeArguments and "bits" TypeArguments end the target, so a "?" or a binding set after it is no part of it and
+    // SPEC F.9.4: "wrap" TypeArguments and "bits" TypeArguments end the target, so a "?" or Origin braces after it are no part of it and
     // the statement ends there: one record at that token in selected and excluded syntax.
     [Theory]
     [InlineData("x@wrap<u8>?", "?")]
@@ -431,18 +423,18 @@ public class ExpressionPrecedenceTest
     [InlineData("g(x@wrap<u8> < y, 1)")]
     [InlineData("g(x@wrap < y, 1)")]
 
-    // SPEC 13.5.1, F.5: another PathQualifier is grouped as a target, a plain path and a binding set are no qualifier, and a Type nested
+    // SPEC 13.5.1, F.5: another PathQualifier is grouped as a target, a plain path and Origin braces are no qualifier, and a Type nested
     // in the target's Core (a Type argument, an Optional's payload, a Tuple or fixed array element, a Function Type's part) keeps the form.
     [InlineData("x@((i32, u8).(C).Item)")]
     [InlineData("x@(((i32) -> i32).(C).Item)")]
     [InlineData("x@([2 of i32].(C).Item)")]
     [InlineData("x@(S.Item)")]
-    [InlineData("x@(S{k})")]
-    [InlineData("x@Option<(S{k}).Item>")]
-    [InlineData("x@((S{k}).Item)?")]
-    [InlineData("x@((S{k}).Item, i32)")]
-    [InlineData("x@[2 of (S{k}).Item]")]
-    [InlineData("x@(((S{k}).Item) -> i32)")]
+    [InlineData("x@S{k}")]
+    [InlineData("x@Option<S{k}.Item>")]
+    [InlineData("x@(S{k}.Item)?")]
+    [InlineData("x@(S{k}.Item, i32)")]
+    [InlineData("x@[2 of S{k}.Item]")]
+    [InlineData("x@((S{k}.Item) -> i32)")]
     public void AnAdaptationInsideItsGrammarHasNoRecordInEverySelection(string expression)
     {
         Assert.Empty(Parse("let result = " + expression + "\nlet next = 42").Diagnostics);

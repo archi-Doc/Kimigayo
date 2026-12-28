@@ -56,9 +56,9 @@ public sealed partial class MirBuildTest
     [Fact]
     public void RangeSelectionsPassTheirBacking()
     {
-        const string Source = "func middle(values: ref/[5 of i32]) -> Slice<i32> during values => values[1..^1]\n" +
-            "func reslice(view: Slice<i32>) -> Slice<i32> during view.source => view[1..]\nfunc size(view: Slice<i32>) -> isize => 1\n" +
-            "func skip(view: Slice<i32>) -> Slice<i32> during view.source => view[size(view)..]\n" +
+        const string Source = "func middle(values: ref/[5 of i32]) -> Slice<i32>{values} => values[1..^1]\n" +
+            "func reslice(view: Slice<i32>) -> Slice<i32>{view.source} => view[1..]\nfunc size(view: Slice<i32>) -> isize => 1\n" +
+            "func skip(view: Slice<i32>) -> Slice<i32>{view.source} => view[size(view)..]\n" +
             "func empty() -> Slice<i32>\n    unsafe => return Raw.slice(null@raw/i32, 0)\n";
         var middle = Body(Source, "middle");
         var backing = middle.Operands[Slice(middle)];
@@ -328,7 +328,7 @@ public sealed partial class MirBuildTest
     }
 
     // SPEC 8.2.3, 3.5.1, 13.5.6, 9.6.1 (DECISIONS R8-M9; PLAN G593): a Place whose own Type agrees with the Type Binding names for it only
-    // under the body's identity premises (`uniq/One<T>` against `uniq/One<uniq/Meter during a>`) is Reborrowed and borrowed as it is: the
+    // under the body's identity premises (`uniq/One<T>` against `uniq/One<uniq{a}/Meter>`) is Reborrowed and borrowed as it is: the
     // Reborrow's contract and the Place walks read MirTypes.Agrees, so indexUniq's receiver is a Reborrow at `*_1` (for an argument, a
     // receiver, or an explicit Type argument's parameter), `one@ref` borrows `_1` itself, under a premise of any Type, and a base's method
     // borrows the base subobject whose Type agrees (`HBase<T>` against `HBase<i32>`), with no record or finding (fail-before:
@@ -336,13 +336,13 @@ public sealed partial class MirBuildTest
     // analysis' record, as its concrete twin's. Each row: f's parameters, the premise, the statements, a statement of f's MIR and the
     // module-0 problems.
     [Theory]
-    [InlineData("one: uniq/One<T>, w: ref/i32 during a", "T is uniq/Meter during a", "g(one[0])\n    return 0", "= &uniq two-phase (*_1): uniq/One<uniq/Meter>", "")]
-    [InlineData("one: uniq/One<T>, w: ref/i32 during a", "T is uniq/Meter during a", "one[0].bump()\n    return 0", "= &uniq two-phase (*_1): uniq/One<uniq/Meter>", "")]
-    [InlineData("one: uniq/One<T>, w: ref/i32 during a", "T is uniq/Meter during a", "gg<Meter>(one[0])\n    return 0", "= &uniq two-phase (*_1): uniq/One<uniq/Meter>", "")]
-    [InlineData("one: uniq/One<T>, w: ref/i32 during a", "T is i32", "let view = one@ref\n    return take(view)", "= &_1: ref/uniq/One<i32>", "")]
+    [InlineData("one: uniq/One<T>, w: ref{origin a}/i32", "T is uniq{a}/Meter", "g(one[0])\n    return 0", "= &uniq two-phase (*_1): uniq/One<uniq/Meter>", "")]
+    [InlineData("one: uniq/One<T>, w: ref{origin a}/i32", "T is uniq{a}/Meter", "one[0].bump()\n    return 0", "= &uniq two-phase (*_1): uniq/One<uniq/Meter>", "")]
+    [InlineData("one: uniq/One<T>, w: ref{origin a}/i32", "T is uniq{a}/Meter", "gg<Meter>(one[0])\n    return 0", "= &uniq two-phase (*_1): uniq/One<uniq/Meter>", "")]
+    [InlineData("one: uniq/One<T>, w: ref{origin a}/i32", "T is i32", "let view = one@ref\n    return take(view)", "= &_1: ref/uniq/One<i32>", "")]
     [InlineData(
-        "one: uniq/One<T>, w: ref/i32 during a",
-        "T is uniq/Meter during a",
+        "one: uniq/One<T>, w: ref{origin a}/i32",
+        "T is uniq{a}/Meter",
         "let view = one@ref\n    g(one[0])\n    return take(view)",
         "= &_1: ref/uniq/One<uniq/Meter>",
         "CallActivationConflict_Kd one[0]|CallActivationConflict_Kd g(one[0])")]
@@ -359,10 +359,10 @@ public sealed partial class MirBuildTest
         var c = Compile("struct Meter\n    public var n: i32 = 0\n    public init() => ()\n    public func bump(self: uniq/Self) => self.n += 1\n" +
             "struct One<T>\n    Self is UniqIndexable<isize>\n    associate Element is T\n    var first: T\n" +
             "    public init(first: T) => self.first = first@move\n" +
-            "    public func index(self, key: ref/isize) -> ref/T during self => self.first@ref\n" +
-            "    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq/T during self => self.first@uniq\n" +
+            "    public func index(self, key: ref/isize) -> ref{self}/T => self.first@ref\n" +
+            "    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq{self}/T => self.first@uniq\n" +
             "open struct HBase<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\n    public func read(self) -> i32 => 0\n" +
-            "    public func peek(self) -> ref/T during self => self.v@ref\nstruct HLeaf<T>: HBase<T>\n    public init(v: T): base(v@move) => ()\n" +
+            "    public func peek(self) -> ref{self}/T => self.v@ref\nstruct HLeaf<T>: HBase<T>\n    public init(v: T): base(v@move) => ()\n" +
             "    public func poke(self: uniq/Self) => ()\n" +
             "func g(m: uniq/Meter) => m.bump()\nfunc gg<V>(m: uniq/V) -> () => ()\nfunc take<V>(v: ref/V) -> i32 => 0\n" +
             $"func f<T>({parameters}) -> i32\n    {premise}\n    {statements}\npublic func main() => ()\n");
@@ -384,7 +384,7 @@ public sealed partial class MirBuildTest
     [Fact]
     public void AnUnresolvedFromEndOffsetFailsAtItsSelection()
     {
-        var c = Compile("func next() -> isize => 2\nfunc f(values: ref/Array<i32>, x: i32) -> Slice<i32> during values => values[^x..next()]\n");
+        var c = Compile("func next() -> isize => 2\nfunc f(values: ref/Array<i32>, x: i32) -> Slice<i32>{values} => values[^x..next()]\n");
         var program = c.BuildMir();
         Assert.Empty(program.Findings);
         Assert.Empty(program.Records(MirRecordClass.Construction));
@@ -409,8 +409,8 @@ public sealed partial class MirBuildTest
     {
         var program = Compile("struct Inner\n    public var x: i32 = 0\n    public var name: string = \"\"\n    public init() => ()\n" +
             "    public func mutate(self: uniq/Self) => self.x = 7\nstruct Point\n    public var inner: Inner = Inner.init()\n" +
-            "    public var name: string = \"\"\n    public init() => ()\n" + $"func f(value: uniq/{element} during a)\n" +
-            $"    var entries: Dictionary<i32, uniq/{element} during a> = [1: value@move]\n    " + statement + "\n").BuildMir();
+            "    public var name: string = \"\"\n    public init() => ()\n" + $"func f(value: uniq{{origin a}}/{element})\n" +
+            $"    var entries: Dictionary<i32, uniq{{a}}/{element}> = [1: value@move]\n    " + statement + "\n").BuildMir();
         Assert.Empty(program.Findings);
         Assert.Empty(program.Records(MirRecordClass.Construction));
         var text = new StringBuilder();
@@ -425,10 +425,10 @@ public sealed partial class MirBuildTest
     // indexUniq, and the write goes through the exclusive reference it returns: no write or exclusive borrow follows a shared Deref.
     [Theory]
     [InlineData("var t = ([1: value@move], 0)\n    t.0[1].n = 5")]
-    [InlineData("var vals: Array<Dictionary<i32, uniq/Point during a>> = [[1: value@move]]\n    vals[0][1].n = 5")]
+    [InlineData("var vals: Array<Dictionary<i32, uniq{a}/Point>> = [[1: value@move]]\n    vals[0][1].n = 5")]
     public void AUserIndexBelowAnInlinePartOfAVarRootSelectsIndexUniq(string statements)
     {
-        var program = Compile("struct Point\n    public var n: i32 = 0\n    public init() => ()\nfunc f(value: uniq/Point during a)\n    " + statements + "\n").BuildMir();
+        var program = Compile("struct Point\n    public var n: i32 = 0\n    public init() => ()\nfunc f(value: uniq{origin a}/Point)\n    " + statements + "\n").BuildMir();
         Assert.Empty(program.Findings);
         Assert.Empty(program.Records(MirRecordClass.Construction));
         var text = new StringBuilder();
@@ -554,15 +554,15 @@ public sealed partial class MirBuildTest
     // the meet of the stored layer and the parameter layer that reaches it, never the stored Type alone (a result's common Type is the
     // named Type its sources supply).
     [Theory]
-    [InlineData("func f(holder: uniq/(Holder during a) during h)\n    change(holder.link)\n    holder.counter.bump()\n    match holder.o\n        .Some(let v) => ()\n        .None => ()\n", 3)]
-    [InlineData("func f(holder: uniq/(Holder during a) during h, c: bool) -> i32\n    let r = if c => holder.link else => holder.link\n    return r@follow\n", 2)]
-    [InlineData("func f(holder: uniq/(Holder during a) during h) -> i32\n    let r = label l: do\n        exit to l holder.link\n    return r@follow\n", 1)]
-    [InlineData("func f(holder: uniq/(Holder during a) during h, o: Option<i32>) -> i32\n    let r = match o\n        .Some(_) => holder.link\n        .None => holder.link\n    return r@follow\n", 2)]
+    [InlineData("func f(holder: uniq{origin h}/Holder{origin a})\n    change(holder.link)\n    holder.counter.bump()\n    match holder.o\n        .Some(let v) => ()\n        .None => ()\n", 3)]
+    [InlineData("func f(holder: uniq{origin h}/Holder{origin a}, c: bool) -> i32\n    let r = if c => holder.link else => holder.link\n    return r@follow\n", 2)]
+    [InlineData("func f(holder: uniq{origin h}/Holder{origin a}) -> i32\n    let r = label l: do\n        exit to l holder.link\n    return r@follow\n", 1)]
+    [InlineData("func f(holder: uniq{origin h}/Holder{origin a}, o: Option<i32>) -> i32\n    let r = match o\n        .Some(_) => holder.link\n        .None => holder.link\n    return r@follow\n", 2)]
     public void ABareReborrowIsARefOfItsNamedType(string body, int reborrows)
     {
         const string Declarations = "func change(value: uniq/i32) => value@follow = 1\nstruct Counter\n    var count: i32\n    public init() => self.count = 0\n" +
-            "    public func bump(self: uniq/Self) => self.count = self.count + 1\nstruct Holder {a}\n    public var link: uniq/i32 during a\n" +
-            "    public var counter: uniq/Counter during a\n    public var o: uniq/Option<i32> during a\n";
+            "    public func bump(self: uniq/Self) => self.count = self.count + 1\nstruct Holder {origin a}\n    public var link: uniq{a}/i32\n" +
+            "    public var counter: uniq{a}/Counter\n    public var o: uniq{a}/Option<i32>\n";
         var c = Compile(Declarations + body + "public func main() => ()\n");
         var program = c.BuildMir();
         Assert.Empty(program.Findings);
@@ -593,12 +593,12 @@ public sealed partial class MirBuildTest
     // InternalInvariant_Kd at the Reborrowed operand).
     [Theory]
     [InlineData("func f()\n    var owner = make()\n    let child = owner@objuniq/Leaf\n    exclusive(child@objuniq/Base)\n", SemanticsKind.ObjUniq, false)]
-    [InlineData("func f(holder: uniq/(Holder during a) during h)\n    exclusive(holder.leaf@objuniq/Base)\n", SemanticsKind.ObjUniq, true)]
+    [InlineData("func f(holder: uniq{origin h}/Holder{origin a})\n    exclusive(holder.leaf@objuniq/Base)\n", SemanticsKind.ObjUniq, true)]
     [InlineData("func f()\n    var owner = make()\n    let child = owner@objuniq/Leaf\n    shared(child@objref/Base)\n", SemanticsKind.ObjRef, false)]
     public void AnUpcastsOperandIsARefOfItsPayloadInTheView(string body, SemanticsKind view, bool met)
     {
         const string Declarations = "open struct Base\n    public let value: i32\n    protected init(value: i32) => self.value = value\nstruct Leaf: Base\n" +
-            "    public init(): base(10) => ()\nstruct Holder {a}\n    public var leaf: objuniq/Leaf during a\nfunc shared(view: objref/Base) => ()\n" +
+            "    public init(): base(10) => ()\nstruct Holder {origin a}\n    public var leaf: objuniq{a}/Leaf\nfunc shared(view: objref/Base) => ()\n" +
             "func exclusive(view: objuniq/Base) => ()\nfunc make() -> obj/Leaf => Kimi.Intrinsics.makeObj(Leaf.init())\n";
         var program = Compile(Declarations + body + "public func main() => ()\n").BuildMir();
         Assert.Empty(program.Findings);
@@ -620,9 +620,9 @@ public sealed partial class MirBuildTest
     [InlineData("func f(r: uniq/i32)\n    exit r\n")]
     [InlineData("func f(r: uniq/i32) -> i32\n    while true\n        exit to nowhere r\n    return 0\n")]
     [InlineData("func f(r: uniq/i32)\n    yield r\n")]
-    [InlineData("struct H {a}\n    public var link: uniq/i32 during a\nfunc f(h: uniq/(H during a) during b)\n    exit h.link\n")]
+    [InlineData("struct H {origin a}\n    public var link: uniq{a}/i32\nfunc f(h: uniq{origin b}/H{origin a})\n    exit h.link\n")]
     [InlineData("func f(r: uniq/i32) -> i32\n    let g = func () -> i32\n        exit to outer r\n    label outer: while true\n        return g()\n    return 0\n")]
-    [InlineData("func f(r: uniq/i32) -> uniq/i32 during r\n    exit r\n")]
+    [InlineData("func f(r: uniq/i32) -> uniq{r}/i32\n    exit r\n")]
     public void ARejectedJumpsOperandIsNotAcquired(string source)
     {
         var c = Compilation.CreateForTest();

@@ -297,13 +297,13 @@ public class DiagnosticPrecisionTest
     [InlineData("let a = v[0..1]", "NotIndexable_Kd", "v[0..1]", null)]
     [InlineData("let x: i32 = 5\nlet a = x[0]", "NotIndexable_Kd", "x[0]", null)]
     [InlineData("var d: Dictionary<isize, string> = [1: \"x\"]\nlet a = d[^1]", "TypeMismatch_Kd", "^1", "expected isize, found Kimi.FromEnd<i32>")]
-    [InlineData("func f(d: ref/(ref/Dictionary<isize, i32> during c))\n    let a = d[true]", "TypeMismatch_Kd", "true", "expected isize, found bool")]
+    [InlineData("func f(d: ref/ref{origin c}/Dictionary<isize, i32>)\n    let a = d[true]", "TypeMismatch_Kd", "true", "expected isize, found bool")]
     [InlineData("func f(p: raw/i32) -> i32\n    unsafe\n        return p[0..4]", "TypeMismatch_Kd", "0..4", "expected isize, found Kimi.Range<i32, i32>")]
     [InlineData("func f(p: ref/raw/i32) -> i32\n    unsafe\n        return p[0]", "NotIndexable_Kd", "p[0]", null)]
     public void IndexKeysReportOneExplainedError(string statement, string code, string text, string? label)
     {
         const string View = "struct View\n    Self is Indexable<isize>\n    associate Element is i32\n    var value: i32\n    public init(value: i32) => self.value = value\n" +
-            "    public func index(self, key: ref/isize) -> ref/i32 during self => self.value@ref\nlet v = View.init(value: 7)\n";
+            "    public func index(self, key: ref/isize) -> ref{self}/i32 => self.value@ref\nlet v = View.init(value: 7)\n";
         var error = Assert.Single(CompilationTestHelper.PublishedErrors(MinimalEmissionTest.Analyze(View + statement)));
         Assert.Equal(code, error.Code);
         Assert.Equal(text, error.Text);
@@ -554,7 +554,7 @@ public class DiagnosticPrecisionTest
     [InlineData("c-typ", "contract Mark\ncontract K<W>\ncontract K2<V, W>\nfunc f<s/T, X>(x: s/T, u: Option<X>) -> i32\n    s is owner or ref\n    T is Mark\n    X is Option<(s/T, ref/i32) -> ref/i32>\n    return 0\npublic func main() => ()\n", "Unsupported_Kd 7:35")]
     [InlineData("c-str", "contract Mark\ncontract K<W>\ncontract K2<V, W>\nstruct S<s/T, X>\n    s is owner or ref\n    T is Mark\n    X is K<(s/T, ref/i32) -> ref/i32>\n    public init() => ()\npublic func main() => ()\n", "Unsupported_Kd 7:30")]
     [InlineData("c-and", "contract Mark\ncontract K<W>\ncontract K2<V, W>\nfunc f<s/T, X>(x: s/T, u: Option<X>) -> i32\n    s is owner or ref\n    T is Mark\n    X is Copy and K<(s/T, ref/i32) -> ref/i32>\n    return 0\npublic func main() => ()\n", "Unsupported_Kd 7:39")]
-    [InlineData("c-par", "contract Mark\ncontract K<W>\nstruct View<T> {source}\n    let data: ref/T during source\n    public init(data: ref/T during source) => self.data = data\nfunc f<s/T, U>(x: s/T, u: Option<U>, q: ref/((s/T, ref/i32) -> ref/i32)) -> i32\n    s is owner or ref\n    T is Mark\n    U is (ref/i32 during q)\n    return 0\n()\n", "Unsupported_Kd 6:64")]
+    [InlineData("c-par", "contract Mark\ncontract K<W>\nstruct View<T> {origin source}\n    let data: ref{source}/T\n    public init(data: ref{source}/T) => self.data = data\nfunc f<s/T, U>(x: s/T, u: Option<U>, q: ref/((s/T, ref/i32) -> ref/i32)) -> i32\n    s is owner or ref\n    T is Mark\n    U is (ref{q}/i32)\n    return 0\n()\n", "Unsupported_Kd 6:64")]
     [InlineData("c-dir", "contract Mark\ncontract K<W>\ncontract K2<V, W>\nfunc f<s/T, X, N>(x: s/T, u: Option<X>, n: N) -> i32\n    s is owner or ref\n    T is Mark\n    X is K<(s/T, ref/i32) -> ref/i32>\n    N is Nosuch\n    return 0\npublic func main() => ()\n", "Unsupported_Kd 7:30", "UnresolvedBinding_Kd 8:10")]
     [InlineData("c-con", "contract Mark\ncontract K<W>\nfunc f<s/T, X>(x: s/T, u: Option<X>) -> i32\n    s is owner or ref\n    T is Mark\n    X is K<(s/T, ref/i32) -> ref/i32> and not Copy\n    X is Copy\n    return 0\npublic func main() => ()\n", "InvalidConstraint_Kd 3:6", "Unsupported_Kd 6:30")]
     [InlineData("c-cov", "contract Mark\ncontract K<W>\nfunc f<s/T, X>(x: s/T, u: Option<X>) -> i32\n    s is owner or ref\n    T is Mark\n    X is K<(s/T, ref/i32) -> ref/i32> and not Copy\n    return 0\npublic func main() => ()\n", "Unsupported_Kd 6:30")]
@@ -564,14 +564,14 @@ public class DiagnosticPrecisionTest
     // the header binds again with its located limit (c-pcn), a projection whose premise that would supply its name fails there, whole or
     // as a conjunct (c-prj, c-prc), and a proof that reads such a conjunct (c-prp); a name no premise would supply keeps
     // its record (c-prk, SPEC 9.7.3), and so does one under `not` (c-prn), which supplies nothing.
-    [InlineData("c-pcn", "contract Mark\ncontract K<W>\ncontract H<W>\n    associate Item\nfunc f<s/T, X>(x: s/T, u: Option<X>, q: ref/((s/T, ref/i32) -> ref/i32)) -> i32\n    s is owner or ref\n    T is Mark\n    X is K<ref/i32 during q>\n    return 0\npublic func main() => ()\n", "Unsupported_Kd 5:64")]
+    [InlineData("c-pcn", "contract Mark\ncontract K<W>\ncontract H<W>\n    associate Item\nfunc f<s/T, X>(x: s/T, u: Option<X>, q: ref/((s/T, ref/i32) -> ref/i32)) -> i32\n    s is owner or ref\n    T is Mark\n    X is K<ref{q}/i32>\n    return 0\npublic func main() => ()\n", "Unsupported_Kd 5:64")]
     [InlineData("c-prj", "contract Mark\ncontract K<W>\ncontract H<W>\n    associate Item\nfunc f<s/T, X>(x: s/T, u: Option<X>) -> i32\n    s is owner or ref\n    T is Mark\n    X is H<(s/T, ref/i32) -> ref/i32>\n    X.Item is Mark\n    return 0\npublic func main() => ()\n", "Unsupported_Kd 8:30")]
     [InlineData("c-prk", "contract Mark\ncontract K<W>\ncontract H<W>\n    associate Item\nfunc f<s/T, X>(x: s/T, u: Option<X>) -> i32\n    s is owner or ref\n    T is Mark\n    X is H<(s/T, ref/i32) -> ref/i32>\n    X.Nosuch is Mark\n    return 0\npublic func main() => ()\n", "Unsupported_Kd 8:30", "UnresolvedBinding_Kd 9:5")]
     [InlineData("c-prc", "contract Mark\ncontract K<W>\ncontract H<W>\n    associate Item\nfunc f<s/T, X>(x: s/T, u: Option<X>) -> i32\n    s is owner or ref\n    T is Mark\n    X is Copy and H<(s/T, ref/i32) -> ref/i32>\n    X.Item is Mark\n    return 0\npublic func main() => ()\n", "Unsupported_Kd 8:39")]
     [InlineData("c-prp", "contract Mark\ncontract H2<W>: Mark\nfunc need<Y>(y: Option<Y>) -> i32\n    Y is Mark\n    return 0\nfunc f<s/T, X>(x: s/T, u: Option<X>) -> i32\n    s is owner or ref\n    T is Mark\n    X is Copy and H2<(s/T, ref/i32) -> ref/i32>\n    return need(u)\npublic func main() => ()\n", "Unsupported_Kd 9:40")]
     [InlineData("c-prn", "contract Mark\ncontract K<W>\ncontract H<W>\n    associate Item\nfunc f<s/T, X>(x: s/T, u: Option<X>) -> i32\n    s is owner or ref\n    T is Mark\n    X is Copy and not H<(s/T, ref/i32) -> ref/i32>\n    X.Item is Mark\n    return 0\npublic func main() => ()\n", "Unsupported_Kd 8:43", "UnresolvedBinding_Kd 9:5")]
     // The same in a body's function, bound with its rank (PLAN G2437): c-pnn, c-pnc.
-    [InlineData("c-pnn", "contract Mark\ncontract K<W>\ncontract H<W>\n    associate Item\nfunc outer() -> i32\n    func f<s/T, X>(x: s/T, u: Option<X>, q: ref/((s/T, ref/i32) -> ref/i32)) -> i32\n        s is owner or ref\n        T is Mark\n        X is K<ref/i32 during q>\n        return 0\n    return 0\npublic func main() => ()\n", "Unsupported_Kd 6:68")]
+    [InlineData("c-pnn", "contract Mark\ncontract K<W>\ncontract H<W>\n    associate Item\nfunc outer() -> i32\n    func f<s/T, X>(x: s/T, u: Option<X>, q: ref/((s/T, ref/i32) -> ref/i32)) -> i32\n        s is owner or ref\n        T is Mark\n        X is K<ref{q}/i32>\n        return 0\n    return 0\npublic func main() => ()\n", "Unsupported_Kd 6:68")]
     [InlineData("c-pnc", "contract Mark\ncontract K<W>\ncontract H<W>\n    associate Item\nfunc outer() -> i32\n    func f<s/T, X>(x: s/T, u: Option<X>) -> i32\n        s is owner or ref\n        T is Mark\n        X is Copy and H<(s/T, ref/i32) -> ref/i32>\n        X.Item is Mark\n        return 0\n    return 0\npublic func main() => ()\n", "Unsupported_Kd 9:43")]
     [InlineData("h12x", "func ident<T>(x: T) -> T => x\nlet n = Kimi.Intrinsics.makeRcCyclic(ident)\n", "TransferRequired_Kd 1:29", "Unsupported_Kd 2:9", "UnboundTypeArgument_Kd 2:38")]
     public void UnsupportedDeclarationUsesAreLocated(string row, string source, params string[] expected)

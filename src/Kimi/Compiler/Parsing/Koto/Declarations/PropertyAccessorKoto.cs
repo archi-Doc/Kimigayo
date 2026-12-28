@@ -30,8 +30,10 @@ internal enum AccessorInputs : byte
 }
 
 /// <summary>Represents a Property accessor declaration.</summary>
-public sealed class PropertyAccessorKoto : DeclarationKoto
+public sealed class PropertyAccessorKoto : DeclarationKoto, IOriginClauseOwner
 {
+    List<OriginRelationKoto>? IOriginClauseOwner.OriginClauses { get; set; }
+
     /// <inheritdoc/>
     public override KotoKind Akind => KotoKind.PropertyAccessor;
 

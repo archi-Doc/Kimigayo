@@ -114,7 +114,7 @@ public static partial class Parser
 
     /// <summary>Parses an effect item that starts an item of an executable body (SPEC 8.11.1, 7.5, F.3), never read as an
     /// expression: in a function's leading region it is kept and judged from that function (<see cref="ParseEffectItem"/>); anywhere
-    /// else, including the top level, it is misplaced and, as a misplaced <c>origin</c> clause, introduces nothing.</summary>
+    /// else, including the top level, it is misplaced and, as a misplaced Origin clause, introduces nothing.</summary>
     /// <param name="reader">The token reader, at <c>effect</c>.</param>
     /// <param name="leading">The function whose leading region holds the item, or <see langword="null"/>.</param>
     /// <returns>The key of the misplaced item's Error, or <see langword="null"/> when the item is kept or reports nowhere.</returns>
@@ -153,7 +153,7 @@ public static partial class Parser
         // A path continued by '.' or '<', or a parenthesized, root-qualified or fixed-array selector, names a requirement; a lone word
         // is the bound, so a Contract named like a bound word is still a selector.
         DiagnosticKey? cause = null;
-        if (reader.CurrentTokenKind is TokenKind.OpenParenthesis or TokenKind.ColonColon or TokenKind.OpenBracket || reader.PeekKind(1) is TokenKind.Dot or TokenKind.LessThan)
+        if (reader.CurrentTokenKind is TokenKind.OpenParenthesis or TokenKind.ColonColon or TokenKind.OpenBracket || KindAfterOrigins(ref reader, 1) is TokenKind.Dot or TokenKind.LessThan)
         {
             selector = ParseEffectTarget(ref reader, out name);
             cause = (name as ErrorKoto)?.Cause;

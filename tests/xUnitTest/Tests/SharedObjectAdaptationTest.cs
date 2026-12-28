@@ -21,7 +21,7 @@ public class SharedObjectAdaptationTest
     [Fact]
     public void ObjectReborrowsKeepResultDependencies()
     {
-        var c = MinimalEmissionTest.Analyze("struct Item\n    public let id: i32 = 7\nfunc view(value: objuniq/Item) -> objref/Item during value => value\nvar owner = Kimi.Intrinsics.makeObj(Item.init())\nlet result = view(owner@objuniq)\nrequire result.id == 7 else => $abort(\"view\")");
+        var c = MinimalEmissionTest.Analyze("struct Item\n    public let id: i32 = 7\nfunc view(value: objuniq/Item) -> objref{value}/Item => value\nvar owner = Kimi.Intrinsics.makeObj(Item.init())\nlet result = view(owner@objuniq)\nrequire result.id == 7 else => $abort(\"view\")");
         Assert.True(c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
         Assert.True(c.Generate(TextWriter.Null), MinimalEmissionTest.Describe(c));
     }
@@ -137,7 +137,7 @@ public class SharedObjectAdaptationTest
                 public let id: i32 = 7
                 drop => Console.writeLine("drop")
             func inspect(value: objref/Item) -> i32 => value.id
-            func view(value: objuniq/Item) -> objref/Item during value => value
+            func view(value: objuniq/Item) -> objref{value}/Item => value
             var owner = Kimi.Intrinsics.makeObj(Item.init())
             let first: objref/Item = owner
             var second: objref/Item = first

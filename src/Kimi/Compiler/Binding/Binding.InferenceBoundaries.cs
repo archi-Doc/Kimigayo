@@ -261,11 +261,11 @@ public sealed partial class Binding
 
     // The fixed expected call signature of a parameter (SPEC 10.5): the Callable signature of its F, `ref/F` or `uniq/F`, or its common
     // Function Type; null otherwise.
-    private BoundType? ExpectedCallSignature(FunctionKoto function, BoundType pattern)
+    private BoundType? ExpectedCallSignature(Koto binder, BoundType pattern)
     {
-        if (CallableSlotType(pattern, CallSlotOwner(function)) is { } slotType)
+        if (CallableSlotType(pattern, CallSlotOwner(binder)) is { } slotType)
         {
-            return this.TryCallable(slotType, this.ConstraintScope(function), out var required, out _) ? required : null;
+            return this.TryCallable(slotType, this.ConstraintScope(binder), out var required, out _) ? required : null;
         }
 
         return pattern.Kind == BoundTypeKind.Function ? pattern : null;
@@ -391,7 +391,7 @@ public sealed partial class Binding
                 var inner = Core(argument);
                 var pattern = this.ParameterOf(solution.Signature, mapping[i])!;
                 var kind = this.KindOf(inner);
-                var signature = this.IsWaitingCallable(inner) ? this.ExpectedCallSignature(selected, pattern) : null;
+                var signature = this.IsWaitingCallable(inner) ? solution.ExpectedSignature(pattern) : null;
                 var holds = signature is { Kind: BoundTypeKind.Function, Components.Count: 2 } && this.MentionsSlots(signature, CallSlotOwner(selected), firstSlot);
                 if (holds && waiting is null)
                 {

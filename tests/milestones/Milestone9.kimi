@@ -7,7 +7,7 @@ group Demo
             public init(value: T)
                 self.value = value@move
 
-            public func view(self: ref/Self) -> ref/T during self
+            public func view(self: ref/Self) -> ref{self}/T
                 return self.value@ref/T
 
             drop => Console.writeLine("Batch destroyed.")

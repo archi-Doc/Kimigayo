@@ -11,7 +11,7 @@ namespace Kimi.Compiler;
 // polarity, never at F's; a result supplies none. Two premises contribute none (the owner's O-797): one that a Type argument of the
 // declaration guarantees at its instance's formation (OwnLayer), and one that the solver rules prove from no premises (OriginOutlives,
 // SPEC 15.3.6). A struct's virtual original counts as such an F at +1 (SPEC 15.3.5, Virtual slots; PLAN G2278): its inputs but the
-// receiver, and also its result's well-formedness, its `origin` clauses and what its Constraints name (JoinVirtualPremises):
+// receiver, and also its result's well-formedness, its Origin clauses and what its Constraints name (JoinVirtualPremises):
 // invariant, or only to keep its quantification (GenericSlot.KeepsQuantification).
 // Inputs: the Type and its polarity; the use whose constraint scope gives a pair layer's cases (the declaration, or a Closure's literal).
 // Outputs: joins through IPremiseJoin: the slot fixed point's (SchemaPremises: OriginParameter.Variance, GenericSlot.OriginVariance;
@@ -92,7 +92,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.5, Virtual slots (the owner's O-839 (A); PLAN G2278): the premises a virtual original's body is given, joined at +1 and
     // Virtual as a stored Function Type's (SchemaPremises): its inputs' but the receiver's and its result's well-formedness (InputPremises;
-    // SPEC 15.6.1: a definition assumes its result well formed) and its `origin` clauses (JoinRelation, an equality both ways); and what its
+    // SPEC 15.6.1: a definition assumes its result well formed) and its Origin clauses (JoinRelation, an equality both ways); and what its
     // Constraints and its conditional Block's name (JoinNamed). Each input and the result as the original's scope reads it (StoredForm), each
     // Type entered once (premiseScanTypes, emptied once per original as PremisePart empties it per Function Type). Whether a join changed
     // the schema.
@@ -128,7 +128,7 @@ public sealed partial class Binding
         // condition relate what it names as well), so one that names an Origin which a call chooses fixes all that it names. Of any other, what a
         // view proves holds with `static` for each free Origin too, as in an object seen through a base view (Owned at its upcast, SPEC 15.8.1),
         // but not with another quantification: its Type slots keep that alone. So does the conditional Block's condition (SPEC 6.4.3), which has no
-        // Origin of a call: a set of its own holds for every choice, whatever a clause of the member says (SPEC 15.3.4). The struct's own
+        // Origin of a call: one that its conformance declares is kept, whatever a clause of the member says. The struct's own
         // Constraints are proven where each instance is formed.
         var kept = new KeptQuantifications(schema);
         if (scope.Constraints is { } constraints)
@@ -351,8 +351,8 @@ public sealed partial class Binding
         }
     }
 
-    // Whether an Origin named is one that a call of `original` chooses (NamesPerCall), or a set's that a clause of the original relates to one or
-    // to another set. A set that no clause relates quantifies every choice (SPEC 15.3.4), so no call chooses it.
+    // Whether an Origin named is one that a call of `original` chooses (NamesPerCall), or one that a conformance clause declares and a clause relates
+    // to one or to another of them. One that no clause relates is not counted, though a call chooses it as well (SPEC 15.3.4).
     private struct CallNames(FunctionKoto original, OriginDeclaration? declaration) : IPremiseJoin
     {
         internal bool Found;

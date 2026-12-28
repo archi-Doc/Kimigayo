@@ -508,7 +508,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
     [Fact]
     public void TypesAgreeModuloOriginsAndPremises()
     {
-        var c = MirBuildTest.Compile("func pick(x: ref/i32) -> ref/i32 during x => x\nfunc same<S, E>(a: S, b: E) -> S\n    E is S\n    return b@move\n");
+        var c = MirBuildTest.Compile("func pick(x: ref/i32) -> ref{x}/i32 => x\nfunc same<S, E>(a: S, b: E) -> S\n    E is S\n    return b@move\n");
         Assert.Empty(c.BuildMir().Findings);
         BindingSymbol Function(string name) => KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(x => x.Name == name).SymbolOf()!;
         var held = c.Types.Signature(Function("pick"), null, -1, out _)!;
@@ -1567,13 +1567,13 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
     // operands, so a Copy of a Type that is not Copy (uniq/string) is no Operation finding of its own and the row reads the rule alone.
     [Theory]
     [InlineData("func same<T>(a: ref/T, b: ref/T) -> bool\n    T is string\n    return a == b\n", true)]
-    [InlineData("func same<T>(x: ref/string during o, a: T, b: T) -> bool\n    T is ref/string during o\n    return a == b\n", true)]
-    [InlineData("func same<T>(x: uniq/string during o, a: T, b: T) -> bool\n    T is uniq/string during o\n    return a == b\n", true)]
-    [InlineData("func same<T>(x: ref/string during o, a: T, b: T) -> bool\n    T is ref/(ref/string during o) during o\n    return a == b\n", true)]
+    [InlineData("func same<T>(x: ref{origin o}/string, a: T, b: T) -> bool\n    T is ref{o}/string\n    return a == b\n", true)]
+    [InlineData("func same<T>(x: uniq{origin o}/string, a: T, b: T) -> bool\n    T is uniq{o}/string\n    return a == b\n", true)]
+    [InlineData("func same<T>(x: ref{origin o}/string, a: T, b: T) -> bool\n    T is ref{o}/ref{o}/string\n    return a == b\n", true)]
     [InlineData("contract Holder\n    associate Item\nfunc same<H>(a: ref/H.Item, b: ref/H.Item) -> bool\n    H is Holder\n    H.Item is string\n    return a == b\n", true)]
     [InlineData("contract Holder\n    associate Item\nfunc same<H, T>(a: ref/T, b: ref/T) -> bool\n    H is Holder\n    H.Item is string\n    T is H.Item\n    return a == b\n", true)]
     [InlineData("func same<T>(a: ref/T, b: ref/T) -> bool\n    T is i32\n    return a == b\n", false)]
-    [InlineData("func same<T>(x: ref/i32 during o, a: T, b: ref/i32) -> bool\n    T is ref/i32 during o\n    return a == b\n", false)]
+    [InlineData("func same<T>(x: ref{origin o}/i32, a: T, b: ref/i32) -> bool\n    T is ref{o}/i32\n    return a == b\n", false)]
     public void APremisedStringComparisonIsNoBinaryOp(string source, bool reported)
     {
         var c = MirBuildTest.Compile(source);
@@ -1627,12 +1627,12 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
     // premises by CallableContractType (OT2); before, it substituted identity premises only, and each comparison was a BinaryOp at ref/H.Item.
     [Theory]
     [InlineData("    H.Item is string\n    return p.v == q.v\n")]
-    [InlineData("    H.Item is ref/string during o\n    return p.v == q.v\n")]
+    [InlineData("    H.Item is ref{o}/string\n    return p.v == q.v\n")]
     [InlineData("    H.Item is string\n    let f = func [p, q] () => p.v == q.v\n    return f()\n")]
     public void AProjectionFieldComparesItsPremisedString(string body)
     {
         var c = MirBuildTest.Compile("contract Holder\n    associate Item\nstruct P<H>\n    H is Holder\n    public let v: H.Item\n" +
-            "func same<H>(x: ref/string during o, p: ref/P<H>, q: ref/P<H>) -> bool\n    H is Holder\n" + body);
+            "func same<H>(x: ref{origin o}/string, p: ref/P<H>, q: ref/P<H>) -> bool\n    H is Holder\n" + body);
         Assert.Empty(c.Binding.Issues);
         var program = c.BuildMir();
         Assert.Empty(program.Findings);
@@ -1832,19 +1832,19 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
     public void AStringConstantAtARefIsAnInputItsCallKeepsNothingOf(string position, bool reported)
     {
         const string Source = """
-            func put(h: uniq/Array<ref/string during a>, s: ref/string during a) -> i32
+            func put(h: uniq/Array<ref{origin a}/string>, s: ref{a}/string) -> i32
                 h.insert(0, s)
                 return 1
             func size(s: ref/string) -> i32 => 1
-            func pick(s: ref/string) -> ref/string during s => s
-            func pinned(s: ref/string during static) -> i32 => 1
-            func bound(s: ref/string during b) -> i32
-                origin b outlives static
+            func pick(s: ref/string) -> ref{s}/string => s
+            func pinned(s: ref{static}/string) -> i32 => 1
+            func bound(s: ref{origin b}/string) -> i32
+                b outlives static
                 return 1
             func first(s: ref/string, tail: i32 = if s.isEmpty => 1 else => second(s)) -> i32 => tail
             func second(s: ref/string, tail: i32 = if s.isEmpty => 2 else => first(s)) -> i32 => tail
-            unsafe func backed(p: raw/i32, s: ref/Array<i32> during b) -> Slice<i32> during b => Raw.slice(p, 1)
-            func run(h: uniq/Array<ref/string during a>, s: ref/string during a, t: ref/string during static, f: (ref/string) -> i32) -> i32
+            unsafe func backed(p: raw/i32, s: ref{origin b}/Array<i32>) -> Slice<i32>{b} => Raw.slice(p, 1)
+            func run(h: uniq/Array<ref{origin a}/string>, s: ref{a}/string, t: ref{static}/string, f: (ref/string) -> i32) -> i32
                 let stored = put(h, s)
                 let measured = size(s)
                 let picked = pick(s)
@@ -2086,7 +2086,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
     [InlineData("copy")]
     public void AResultLocalIsReadOnlyByItsDelivery(string? broken)
     {
-        var c = MirBuildTest.Compile("func leave(x: ref/i32, c: bool) -> ref/i32 during x\n    if c\n        let local = 1\n" +
+        var c = MirBuildTest.Compile("func leave(x: ref/i32, c: bool) -> ref{x}/i32\n    if c\n        let local = 1\n" +
             "        var r = local@ref\n        return r\n    return x\n");
         var body = c.BuildMir().Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "leave");
         var locals = body.Locals.ToArray();

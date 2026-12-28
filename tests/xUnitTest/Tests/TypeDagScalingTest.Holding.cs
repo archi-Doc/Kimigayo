@@ -19,7 +19,7 @@ public partial class TypeDagScalingTest
 {
     // The forms: a generic holder of a Type argument, a holder of a raw-free written Tuple, one writing a raw layer beside a Type argument,
     // BU's written twin with Loan-holding pointees, R4's reviewer's twins (Q3: two written Tuples kept as one; SP: one written part kept
-    // alike by two instances, its `during self` layer reading each instance's Type argument) and enum E3 (one interned payload for Cases
+    // alike by two instances, its `{own}` layer reading each instance's Type argument) and enum E3 (one interned payload for Cases
     // written differently), and holders of many parts that store one Type argument.
     private const string HoldingForms = """
         struct D<T>
@@ -30,20 +30,20 @@ public partial class TypeDagScalingTest
             public var t: (i32, i32)
         struct P<T>
             public var x: ((raw/i32, i32), T)
-        struct Q2<T> {s}
-            public var r: ref/i32 during s
-            public var x: ((raw/(ref/i32 during s), raw/(ref/i32 during s)), T)
-        struct Q3 {s}
-            public var r: ref/i32 during s
-            public var x: ((raw/(ref/i32 during s), i32), (raw/(ref/i32 during static), i32))
+        struct Q2<T> {origin s}
+            public var r: ref{s}/i32
+            public var x: ((raw/ref{s}/i32, raw/ref{s}/i32), T)
+        struct Q3 {origin s}
+            public var r: ref{s}/i32
+            public var x: ((raw/ref{s}/i32, i32), (raw/ref{static}/i32, i32))
         struct SP<T>
-            internal var x: (raw/i32 during self, i32)
+            internal var x: (raw{own}/i32, i32)
             public init()
                 self.x = (null, 0)
-        enum E3 {s}
-            A(raw/(ref/i32 during s), i32)
-            B(raw/(ref/i32 during static), i32)
-            C(ref/i32 during s)
+        enum E3 {origin s}
+            A(raw/ref{s}/i32, i32)
+            B(raw/ref{static}/i32, i32)
+            C(ref{s}/i32)
 
         """;
 
@@ -112,7 +112,7 @@ public partial class TypeDagScalingTest
     }
 
     // The holder decides inside the written region (implementation review 1's N1): SP<i32> and SP<B> keep one interned part with one
-    // written Type, whose `during self` layer steps Own and admits the holding instance's Type argument, B an exclusive reference to a
+    // written Type, whose `{own}` layer steps Own and admits the holding instance's Type argument, B an exclusive reference to a
     // borrow, so the pair's guard is the write fact in either order of its parts.
     [Fact]
     public void AnInlinePartInsideTheWrittenRegionIsKeyedByItsHolder()
@@ -124,7 +124,7 @@ public partial class TypeDagScalingTest
         Assert.Equal("Decided Through", Holding(c, Tuple(c, lent, plain), out _));
     }
 
-    // R3b: E3's Cases A and B keep one interned payload at `E3 during static`, written differently (raw layers over a borrow of the slot
+    // R3b: E3's Cases A and B keep one interned payload at `E3{static}`, written differently (raw layers over a borrow of the slot
     // and of `static`): the payload components are the Case's first positions, keyed by their own written Types. From raw C A3b B's raw
     // layer gives no write fact (SPEC 15.6, S2-h13): a named move of the answer from "Decided Through".
     [Fact]
@@ -201,7 +201,7 @@ public partial class TypeDagScalingTest
         }
 
         var c = MirBuildTest.Compile("contract HasItem\n    associate Item\nstruct Dup<T>\n    Self is HasItem\n    associate HasItem.Item is (T, T)\n" +
-            $"struct H {{s}}\n    internal let loan: Loan<ref/i32 during s>\n    internal var x: {type}\nfunc probe(q: ref/i32, h: ref/H during q) => ()\n" +
+            $"struct H {{origin s}}\n    internal let loan: Loan<ref{{s}}/i32>\n    internal var x: {type}\nfunc probe(q: ref/i32, h: ref{{q}}/H) => ()\n" +
             "public func main() => ()\n");
         Assert.True(c.Binding.Issues.Count == 0, string.Join(", ", c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}")));
         var h = c.BuildMir().Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "probe").Locals[2].Type!.Components[0];
@@ -218,15 +218,15 @@ public partial class TypeDagScalingTest
     [Fact]
     public void TheHoldingWalksMeetingsAreLinearInItsKeys()
     {
-        var text = new StringBuilder("struct D<T>\n    public var x: T\nstruct F0 {s}\n    var a: i32\n    var r: ref/i32 during s\n")
-            .Append("struct F1 {s}\n    var a: F0 during s\n    var b: i32\n    var r: ref/i32 during s\n");
+        var text = new StringBuilder("struct D<T>\n    public var x: T\nstruct F0 {origin s}\n    var a: i32\n    var r: ref{s}/i32\n")
+            .Append("struct F1 {origin s}\n    var a: F0{s}\n    var b: i32\n    var r: ref{s}/i32\n");
         for (var i = 2; i <= 60; i++)
         {
-            text.Append(System.Globalization.CultureInfo.InvariantCulture, $"struct F{i} {{s}}\n    var a: F{i - 1} during s\n    var b: F{i - 2} during s\n")
-                .Append("    var r: ref/i32 during s\n");
+            text.Append(System.Globalization.CultureInfo.InvariantCulture, $"struct F{i} {{origin s}}\n    var a: F{i - 1}{{s}}\n    var b: F{i - 2}{{s}}\n")
+                .Append("    var r: ref{s}/i32\n");
         }
 
-        var c = MirBuildTest.Compile(text.Append("func probe(f20: F20 during static, f40: F40 during static, f60: F60 during static, d: D<i32>)\n")
+        var c = MirBuildTest.Compile(text.Append("func probe(f20: F20{static}, f40: F40{static}, f60: F60{static}, d: D<i32>)\n")
             .Append("    return\npublic func main() => ()\n").ToString());
         Assert.True(c.Binding.Issues.Count == 0, string.Join(", ", c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}")));
         var body = c.BuildMir().Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "probe");
@@ -254,8 +254,8 @@ public partial class TypeDagScalingTest
     // (SPEC 15.3.4: no premise of the containing body), so its result is also refused there (`records`).
     [Theory]
     [InlineData("function", "func g<length N, U>(f: (ref/{1}) -> ref/{0}, y: uniq/{1}, z: {1})\n    let r = f(y@follow@ref)\n", "UnprovenOriginRelation_Kd ref/{0}; ")]
-    [InlineData("requirement", "contract K<E>\n    func pick(self: ref/Self, e: ref/{1} during q) -> ref/E during q\nfunc g<length N, U, V>(h: ref/V, y: uniq/{1}, z: {1})\n    V is K<{0}>\n    let r = h.pick(y@follow@ref)\n", "")]
-    [InlineData("virtual", "open struct Base<T>\n    public let t: T\n    public init(t: T) => self.t = t@move\n    public virtual func pick(self: objref/Self, e: ref/{1} during q) -> ref/T during q => $abort(\"no\")\nfunc g<length N, U>(h: objref/Base<{0}>, y: uniq/{1}, z: {1})\n    let r = h.pick(y@follow@ref)\n", "")]
+    [InlineData("requirement", "contract K<E>\n    func pick(self: ref/Self, e: ref{origin q}/{1}) -> ref{q}/E\nfunc g<length N, U, V>(h: ref/V, y: uniq/{1}, z: {1})\n    V is K<{0}>\n    let r = h.pick(y@follow@ref)\n", "")]
+    [InlineData("virtual", "open struct Base<T>\n    public let t: T\n    public init(t: T) => self.t = t@move\n    public virtual func pick(self: objref/Self, e: ref{origin q}/{1}) -> ref{q}/T => $abort(\"no\")\nfunc g<length N, U>(h: objref/Base<{0}>, y: uniq/{1}, z: {1})\n    let r = h.pick(y@follow@ref)\n", "")]
     public void AnErasedFitOfALengthChainUnifiesOnce(string name, string declarations, string records)
     {
         _ = name;
@@ -284,7 +284,7 @@ public partial class TypeDagScalingTest
         }
 
         text.Append("func probe(a: raw/i32, d: D<i32>, w: Wrap<i32>, s: S, p: P<i32>, ")
-            .Append("q2: Q2<i32> during static, q3: Q3 during static, sp: SP<i32>, u: uniq/(ref/i32 during k) during k, e3: E3 during static, ")
+            .Append("q2: Q2<i32>{static}, q3: Q3{static}, sp: SP<i32>, u: uniq{origin k}/ref{k}/i32, e3: E3{static}, ")
             .Append("all4: All4<i32>, all16: All16<i32>, all64: All64<i32>)\n    return\n")
             .Append("public func main() => ()\n");
         var c = MirBuildTest.Compile(text.ToString());

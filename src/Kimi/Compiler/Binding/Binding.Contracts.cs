@@ -101,16 +101,21 @@ public sealed partial class Binding
     private static bool HasArguments(BindingSymbol contract)
         => contract.Type is { } reference && (reference.Components.Count != 0 || reference.OriginArguments.Count != 0);
 
+    // SPEC 8.4.3, F.5: whether a parent is written as a Contract reference: a path whose segments alone may have Origins, for a Contract has none.
     private static bool IsRefinementName(Koto syntax)
-        => syntax switch
+    {
+        return syntax is not TypeSemanticsKoto { HasOrigin: true } && IsPath(syntax);
+
+        static bool IsPath(Koto path) => path switch
         {
-            TypeSemanticsKoto { IsTransparentWrapper: true, Type: { } inner, OriginName: null, OriginExpression: null, OriginArguments: null } => IsRefinementName(inner),
-            IdentifierNameKoto or TypeSemanticsKoto { Type: null, SemanticsKind: SemanticsKind.Owner, SemanticsParameter: null, OriginName: null, OriginExpression: null, OriginArguments: null } => true,
-            MemberAccessKoto member => IsRefinementName(member.Left) && IsRefinementName(member.Right),
-            SyntaxFormKoto { Akind: KotoKind.RootName, Operands.Length: 1 } root => IsRefinementName(root.Operands[0]),
-            GenericsKoto { Identifier: var identifier } => IsRefinementName(identifier), // SPEC 8.4.3: a parent with Type arguments.
+            TypeSemanticsKoto { IsTransparentWrapper: true, Type: { } inner } => IsPath(inner),
+            IdentifierNameKoto or TypeSemanticsKoto { Type: null, SemanticsKind: SemanticsKind.Owner, SemanticsParameter: null } => true,
+            MemberAccessKoto member => IsPath(member.Left) && IsPath(member.Right),
+            SyntaxFormKoto { Akind: KotoKind.RootName, Operands.Length: 1 } root => IsPath(root.Operands[0]),
+            GenericsKoto { Identifier: var identifier } => IsPath(identifier), // SPEC 8.4.3: a parent with Type arguments.
             _ => false,
         };
+    }
 
     /// <summary>
     /// SPEC 8.6.1, 8.4.3, 8.9 (R7-C3 b, PLAN G302, G2646): the one selection of a Type's conformance by a bound Contract reference
@@ -345,12 +350,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            var name = syntax;
-            while (name is TypeSemanticsKoto { IsTransparentWrapper: true, Type: { } inner, OriginName: null, OriginExpression: null, OriginArguments: null })
-            {
-                name = inner;
-            }
-
+            var name = UnwrapUnbraced(syntax);
             var generic = ContractApplication(name);
             var parentPath = this.NamePath(name, this.scopes[contract]);
             var parent = parentPath.Symbol;
@@ -713,7 +713,7 @@ public sealed partial class Binding
         this.VerifyAgreements(mode); // ContractAgreement (SPEC 8.9.2).
         for (var i = 0; i < this.projectionUses.Count; i++)
         {
-            var use = this.projectionUses[i];
+            var use = this.ProjectionUse(i);
             this.failedCause = null;
             var frame = this.BeginSite(use.Use); // The proof's reads of other nodes (RequireConstraintInFrame).
             this.RequireConformance(use.Use, this.ProveConformance(use.Type, use.Contract, this.ConstraintScope(use.Use), use.Use), mode, frame);

@@ -269,7 +269,7 @@ public static partial class Parser
             ReportPendingAttributes(ref reader);
             RejectAccessWord(ref reader);
             var relation = ParseOriginRelation(ref reader);
-            if ((function ?? state.OriginOwner) is { } owner && !state.SeenExecutableItem && function is not { IsAnonymous: true } and not { IsDestructor: true })
+            if ((function ?? state.OriginOwner) is { } owner && !state.SeenExecutableItem && function is not { IsAnonymous: true } and not { IsDestructor: true } and not { IsSpecialization: true })
             {
                 if (reader.ExcludingMarker is { } marker)
                 {
@@ -298,7 +298,7 @@ public static partial class Parser
         // generic parameters: an unparenthesized item that derives ConstraintClause is a Constraint there, never an expression statement,
         // and Binding judges its subject; after the region only one whose subject is rooted in a generic parameter is (a misplaced one).
         // A subject alone (a Name path, Self or a primitive) is read where it starts; any other is the expression parser's operand,
-        // decided at its `is` by its shape (AsConstraintSubject), so the one parse of the shared prefix serves both readings.
+        // decided at its `is` by its shape (IsAssociatedTypeReference), so the one parse of the shared prefix serves both readings.
         var body = function is not null || state.OriginOwner is PropertyAccessorKoto;
         var rooted = body && IsRootedInGenericParameter(ref reader, function);
         if (body && (HasSimpleConstraintSubject(ref reader) || (reader.CurrentTokenKind.IsPrimitiveType() && reader.PeekKind(1) == TokenKind.Is)) &&
@@ -312,6 +312,7 @@ public static partial class Parser
         }
 
         var oldPosition = reader.Position;
+        var broken = false;
         Koto? item;
         if (!body)
         {
@@ -321,18 +322,33 @@ public static partial class Parser
         {
             var start = reader.CurrentTokenRange;
             var lastError = reader.Diagnostic.LastError;
+            var originEnd = state.SeenExecutableItem ? 0 : SkipOriginExpression(ref reader);
             var operand = ParseExpression(ref reader, ComparisonBindingPower + 1);
-            if (reader.CurrentTokenKind == TokenKind.Is && (!state.SeenExecutableItem || rooted) && AsConstraintSubject(ref reader, operand) is { } subject)
+            if (KindAfterOrigins(ref reader, 0) == TokenKind.Is && (!state.SeenExecutableItem || rooted) && IsAssociatedTypeReference(operand))
             {
+                var subject = ParseTypeOrigin(ref reader, operand); // AssociatedTypeReference := .. OriginBraces? (SPEC F.6.2).
                 var misplaced = MisplacedConstraint(ref reader, state, function, start);
                 AddBodyConstraint(ref reader, function, FinishConstraint(ref reader, subject, lastError, finishLine: true), misplaced);
                 return;
             }
 
             item = ContinueExpression(ref reader, operand, 0);
+            broken = originEnd != 0 && reader.Position == oldPosition + originEnd && reader.CurrentTokenKind.IsIdentifierOrContextualKeyword();
+            if (broken)
+            {
+                // SPEC F.10.1: no item has a Name behind its expression. In the leading region (7.5) an OriginExpression alone before that
+                // Name is a broken clause: what the line was is not known, so an Error stands for it, its Names are not judged and the region
+                // goes on. Any other item is a statement, which keeps its tree. Excluded syntax registers no recovery (SPEC 19.4).
+                reader.ExpectLineEnd();
+                item = reader.NewErrorKoto();
+                if (!reader.InExcludedSyntax)
+                {
+                    reader.CodeContext.RecordRecovery(item, reader.Diagnostic.LastError!.Value);
+                }
+            }
         }
 
-        state.SeenExecutableItem = true;
+        state.SeenExecutableItem |= !broken;
         if (item is not null)
         {
             if (reader.ExcludingMarker is { } marker)
@@ -347,16 +363,7 @@ public static partial class Parser
 
         if (reader.CurrentTokenKind is not (TokenKind.Separator or TokenKind.EndBlock))
         {
-            if (item is IdentifierNameKoto { IdentifierName: "during" })
-            {
-                // The line is a detached borrow annotation, not a statement; Binding does not resolve 'during' as a Name.
-                reader.CodeContext.RecordRecovery(item, reader.Unexpected(SyntaxForm.DetachedDuring, item.Span));
-                reader.SkipUntil(TokenKind.Separator, TokenKind.EndBlock);
-            }
-            else
-            {
-                reader.ExpectLineEnd();
-            }
+            reader.ExpectLineEnd();
         }
 
         if (reader.Position == oldPosition)

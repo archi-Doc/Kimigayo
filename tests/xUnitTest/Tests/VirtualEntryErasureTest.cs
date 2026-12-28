@@ -80,6 +80,28 @@ public class VirtualEntryErasureTest(ITestOutputHelper output)
         Assert.Contains("Owned", failure.Explanation, StringComparison.Ordinal);
     }
 
+    // SPEC 6.4.5 (PLAN G3395): the evidence at a call is its receiver's; the object that the call returns needs its own proof.
+    [Theory]
+    [InlineData("return Base<T>.ordinary(self.pick(other)@objref/Base<T>)", "self.pick(other)@objref/Base<T>")]
+    [InlineData("return Base<T>.ordinary((self.pick(other))@copy@objref/Base<T>)", "(self.pick(other))@copy@objref/Base<T>")]
+    [InlineData("return self.pick(other).ordinary()", "self.pick(other).ordinary()")]
+    [InlineData("return base.pick(other).ordinary()", "base.pick(other).ordinary()")]
+    [InlineData("let made = self.pick(other)\n        return made.ordinary()", "made.ordinary()")]
+    [InlineData("let made = self.pick(other)\n        let f = func[made]() -> i32 => made.ordinary()\n        return f()", "made.ordinary()")]
+    public void AnObjectReturnedByACoveredCallNeedsItsOwnProof(string body, string use)
+    {
+        const string Leaf = "struct Leaf<T> : Middle<T>\n";
+        var source = Source("        " + body).Replace("other: objref/Leaf<T>", "other: objref/Middle<T>", StringComparison.Ordinal)
+            .Replace("struct Leaf<T> : Base<T>\n", "open struct Middle<U> : Base<U>\n    public func pick(self: objref/Self, given: objref{origin o}/Middle<U>) -> objref{o}/Middle<U> => given\n" + Leaf, StringComparison.Ordinal);
+        var c = MinimalEmissionTest.Analyze(source);
+        c.Binding.ReportDiagnostics();
+        var failure = Assert.Single(TestDiagnostics.Of(c));
+        Assert.Equal("UnprovenConstraint_Kd", failure.Code);
+        Assert.Equal(use, failure.Text);
+        var proven = MinimalEmissionTest.Analyze(source.Replace(Leaf, Leaf + "    T is Owned\n", StringComparison.Ordinal));
+        Assert.True(proven.Binding.Result.IsComplete, MinimalEmissionTest.Describe(proven));
+    }
+
     [Fact]
     public void AliasesOfCheckedBaseViewsRetainTheirErasureEvidence()
     {

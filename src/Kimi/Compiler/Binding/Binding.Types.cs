@@ -62,6 +62,17 @@ public sealed partial class Binding
         return syntax;
     }
 
+    // The same down to a wrapper that writes Origins, which is a part of the name that it wraps (SPEC 15.3.1).
+    private static Koto UnwrapUnbraced(Koto syntax)
+    {
+        while (syntax is TypeSemanticsKoto { IsTransparentWrapper: true, HasOrigin: false, Type: { } inner })
+        {
+            syntax = inner;
+        }
+
+        return syntax;
+    }
+
     private static string? TypeSpelling(Koto syntax) => syntax switch
     {
         IdentifierNameKoto identifier => identifier.IdentifierName,
@@ -82,7 +93,7 @@ public sealed partial class Binding
     // pair target written with Type arguments included (SPEC 8.1.3; C6B-F7), is bound as written.
     private BoundType? SubjectType(Koto syntax, BindingSymbol? symbol, BindingScope scope, TypeBindingContext context)
     {
-        if (symbol?.Kind != BindingSymbolKind.SemanticsTarget || TypeSpelling(UseNode(syntax)) is null)
+        if (symbol?.Kind != BindingSymbolKind.SemanticsTarget || TypeSpelling(UseNode(syntax)) is null || BracedName(syntax) is not null)
         {
             return this.BindType(syntax, scope, context);
         }
@@ -111,9 +122,9 @@ public sealed partial class Binding
             return this.CompleteUntyped(syntax, this.UntypedPart(syntax));
         }
 
-        if (!this.Withholds(type))
+        if (!this.Withholds(type) || this.RestedForm(type, this.ConstraintScope(syntax)))
         {
-            return Complete(syntax, type);
+            return Complete(syntax, type); // A held Type here is a rested form, final (RestedForm).
         }
 
         this.withheldTypes++;
@@ -179,39 +190,14 @@ public sealed partial class Binding
             return null; // A failed local inference request is not a Type name to look up again.
         }
 
-        // SPEC 15.3.4: a named function's set binds inside its header's Origin declaration, whose relations complete it in any order, so
-        // the first binding of one, an occurrence or a use's pull, demands the header (Binding.DeclQuery's Signature): NotStarted binds it;
-        // Running (inside it, the common case) and Done return at once. The header is its declaration's, never the consulting Type's
-        // prerequisite (SPEC 23.1.2), so the demand runs with the site suspended. After a Running or Done demand
-        // `syntax` holds no Type: the first test above returned a known Type, and its closure-header exception's syntax has an
-        // anonymous Origin owner, which this test excludes.
-        if (syntax is TypeSemanticsKoto { BindingSetName: not null } &&
-            OriginOwner(syntax) is FunctionKoto { IsAnonymous: false } named && HirTables.Symbol(named) is { } function)
-        {
-            var outer = this.SuspendSite();
-            try
-            {
-                this.BindHeader(function);
-            }
-            finally
-            {
-                this.EndSite(outer);
-            }
-
-            if (HirTables.TypeOf(syntax) is { } bound)
-            {
-                return bound;
-            }
-        }
-
         if (!this.resolvingTypes.Add(syntax))
         {
             return this.RecordPending(syntax, BindingRequirement.Cycle, []);
         }
 
         // A Type expression is checked like an expression: the components that failed are its prerequisites. A Type a local owns is
-        // formed in the local's declaring body whoever demands it, a nested header bound with no body included (FormingBodyOf; SPEC
-        // 15.3.4, DECISIONS R8-M56; PLAN G1369): the atoms, rows and regions of its Origin declaration are that body's.
+        // formed in the local's declaring body whoever demands it (FormingBodyOf; SPEC 15.3.4, DECISIONS R8-M56; PLAN G1369):
+        // the atoms, rows and regions of its Origin declaration are that body's.
         var frame = this.BeginSite(syntax);
         var parts = this.formingParts;
         this.formingParts = this.withheldTypes;
@@ -222,15 +208,26 @@ public sealed partial class Binding
         {
             var originDeclaration = owner is not null and not (FunctionKoto or PropertyAccessorKoto) ? this.BeginOriginDeclaration(owner, scope) : null;
             var type = this.HeightChecked(syntax, this.BindTypeStructure(syntax, scope, context));
+            type = this.BarredBase(syntax, scope) is { } barred ? this.CompleteDependent(syntax, barred) : type;
             if (IsRecovery(syntax, out _))
             {
                 // The children were checked in their Type/length contexts; the rejected combination establishes no Type.
+                this.BindLeftOrigins(syntax, scope);
                 RestPendingOn(originDeclaration, syntax);
-                return this.CompleteUntyped(syntax);
+                this.CompleteUntyped(syntax);
+
+                // SPEC 23.1.2: a slot that it leaves open is what the rejected wrapper had written, so that Type rests on the wrapper.
+                for (var inner = TypeKoto.TransparentInner(syntax); inner is not null && HirTables.TypeOf(inner)?.OriginArguments.Contains(null!) == true; inner = TypeKoto.TransparentInner(inner))
+                {
+                    this.CompleteDependent(inner, syntax);
+                }
+
+                return null;
             }
 
             if (type is null)
             {
+                this.BindLeftOrigins(syntax, scope);
                 RestPendingOn(originDeclaration, syntax);
                 return this.CompleteUntyped(syntax, this.UntypedPart(syntax)); // A lookup's Resolved (PublishQualifier) yields to its binder's outcome.
             }
@@ -261,7 +258,7 @@ public sealed partial class Binding
             }
 
             FormedTypeRows.Add(syntax, this.formingBody);
-            _ = withheld && type is { } rested ? Complete(syntax, rested) : this.PublishType(syntax, type); // A held Type here is a rested form, final (RestedForm).
+            _ = withheld && type is { } rested ? Complete(syntax, rested) : this.PublishType(syntax, type); // A held Type here is a rested form, decided above in the premises it is formed in (`scope`: an override header's are not its node's).
             this.CompleteOriginDeclaration(originDeclaration);
             return HirTables.TypeOf(syntax);
         }
@@ -274,7 +271,7 @@ public sealed partial class Binding
         }
     }
 
-    private BoundType? BindTypeStructure(Koto syntax, BindingScope scope, TypeBindingContext context, bool applyingOrigins = false)
+    private BoundType? BindTypeStructure(Koto syntax, BindingScope scope, TypeBindingContext context)
     {
         switch (syntax)
         {
@@ -422,11 +419,9 @@ public sealed partial class Binding
                 }
 
                 return element is null ? null : this.types.Intern(BoundTypeKind.FixedArray, null, SemanticsKind.Owner, [element], length.IsConstant ? length.Value : 0, lengthExpression: length.IsConstant ? null : length);
-            case OriginApplicationKoto application:
-                return this.OweResolved(this.BindAssociatedApplication(application, scope), application, context);
         }
 
-        return this.BindNamedType(syntax, scope, context, applyingOrigins);
+        return this.BindNamedType(syntax, scope, context);
     }
 
     // SPEC 23.1.2: where a Type use that selected nothing fails, at every Type position (BindNamedType, BindConstructedType), a Contract's
@@ -445,13 +440,14 @@ public sealed partial class Binding
     }
 
     // SPEC 23.1.2: a withheld Type's inputs, each judged after the bodies: the associated projections it holds (their conformance) and their
-    // applications to Origins (their formation). `uses`, `applied`: where the two lists stood when its binding began.
+    // applications to Origins (their formation). `uses`, `applied`: where the two lists stood when its binding began. A family's name with a list
+    // (SPEC 8.5.4) has its verdict at the node that writes the list, which alone completes its Type (CompleteOrigins).
     private ReadOnlySpan<ProblemFact> ProjectionCauses(Koto syntax, int uses, int applied)
     {
         this.projectionCauses.Clear();
         for (; uses < this.projectionUses.Count; uses++)
         {
-            Name(this.projectionUses[uses].Use);
+            Name(ListOf(this.projectionUses[uses].Use, out var writer) is null ? this.projectionUses[uses].Use : writer);
         }
 
         for (; applied < this.associatedApplications.Count; applied++)
@@ -494,18 +490,13 @@ public sealed partial class Binding
             }
         }
 
-        if (syntax is TypeSemanticsKoto { HasOrigin: true } annotation)
+        if (syntax is TypeSemanticsKoto { OriginEntries.Items: var entries })
         {
-            if (annotation.OriginExpression is { } origin && this.ReadFailed(origin))
+            foreach (var entry in entries)
             {
-                return origin;
-            }
-
-            foreach (var argument in annotation.OriginArguments ?? [])
-            {
-                if (this.ReadFailed(argument.Value))
+                if (this.ReadFailed(entry.Value))
                 {
-                    return argument.Value;
+                    return entry.Value;
                 }
             }
         }
@@ -516,7 +507,7 @@ public sealed partial class Binding
     // The named Type a use's one lookup selected: the lookup published on the use (a requirement's, a qualifier's, a Contract parent's,
     // an Origin set's), else BindType's own, the use's first. Nothing here looks the name up again; a failed lookup's facts (a
     // qualification stop, an ambiguity) are the ones FailMissing explains.
-    private BoundType? BindNamedType(Koto syntax, BindingScope scope, TypeBindingContext context, bool applyingOrigins)
+    private BoundType? BindNamedType(Koto syntax, BindingScope scope, TypeBindingContext context)
     {
         var head = this.NamePath(syntax, scope);
         if (syntax is GenericsKoto generic)
@@ -539,7 +530,7 @@ public sealed partial class Binding
 
         if (symbol is null)
         {
-            return this.FailMissing(this.UnselectedTypeSite(syntax, out var recorded), scope, BindingRequirement.MissingType, search.MissRead, recorded);
+            return this.FailTypeName(syntax, scope, search.MissRead);
         }
 
         HirTables.WriteSymbol(syntax, symbol);
@@ -550,7 +541,7 @@ public sealed partial class Binding
 
         if (symbol.Kind == BindingSymbolKind.AssociatedType)
         {
-            if (this.UnappliedFamily(symbol.Declaration, applyingOrigins))
+            if (this.UnappliedFamily(syntax, symbol.Declaration))
             {
                 return this.Record(syntax, BindingRequirement.InvalidAssociatedType, []);
             }
@@ -570,7 +561,7 @@ public sealed partial class Binding
 
             HirTables.WriteSymbol(syntax, symbol);
 
-            return this.NormalizedProjection(this.ProjectionIdentity(self, symbol, search.Reference!), scope, applyingOrigins);
+            return this.ApplyFamily(syntax, this.ProjectionIdentity(self, symbol, search.Reference!), scope) is { } applied ? this.NormalizedProjection(applied, scope) : null;
         }
 
         if (symbol.Kind == BindingSymbolKind.SemanticsTarget && !IsDirectObjectTarget(syntax))
@@ -592,6 +583,41 @@ public sealed partial class Binding
             : symbol.Type;
     }
 
+    // A Type name that selected nothing, recorded where its walk failed: a base clause's component that an associated Type or an inherited
+    // member would name (SPEC 6.2.2) relates that declaration (role 2); any other is a missing Name.
+    private BoundType? FailTypeName(Koto syntax, BindingScope scope, IdentityClasses? read)
+    {
+        var site = this.UnselectedTypeSite(syntax, out var recorded);
+        return recorded is null && InBaseHead(site) && this.IndirectBase(site, scope) is { } declared
+            ? this.Record(site, BindingRequirement.InvalidTypeFormation, [new(ProblemFactKind.Related, this.FactSite(declared.Declaration), 2)])
+            : this.FailMissing(site, scope, BindingRequirement.MissingType, read, recorded);
+    }
+
+    // What a base clause's refused component names, for its record alone: the associated Type of a written projection, the inherited member
+    // or the associated Type that the short form means. No base's search asks this.
+    private BindingSymbol? IndirectBase(Koto site, BindingScope scope)
+    {
+        if (site is not MemberAccessKoto member)
+        {
+            return null;
+        }
+
+        if (member.Right is ParenthesizedTypeKoto written)
+        {
+            return member.Parent is MemberAccessKoto { Right: var right } && TypeSpelling(right) is { } associated &&
+                this.ProbePath(written.Type, scope, LookupRole.ContractReference, Omitted).Symbol is { IsContract: true } contract
+                ? this.scopes[contract.Declaration].Types.GetValueOrDefault(associated) : null;
+        }
+
+        if (this.ProbePath(member.Left, scope, UseRow(UseNode(member.Left)), 0).Symbol is not { Declaration: StructKoto structure } left || TypeSpelling(member.Right) is not { } name)
+        {
+            return null;
+        }
+
+        return this.InheritedDeclaration(structure, name, scope, LookupRole.Qualifier) ??
+            (left.Named.Type is { } type ? this.SearchAssociatedUse(type, scope, name, null, member).Found : null);
+    }
+
     private BoundType? BindConstructedType(GenericsKoto generic, BindingSymbol? definition, BindingScope scope, TypeBindingContext context)
     {
         var container = definition?.Declaration as DeclarationContainerKoto;
@@ -600,7 +626,7 @@ public sealed partial class Binding
             // A missing Name, a head that is no Type or a wrong arity (the symbol's own: a Self has none) forms no application (SPEC 9.5,
             // 9.7), and each is its own record.
             this.BindUnappliedArguments(generic, scope, context.Nested);
-            return definition is null ? this.FailMissing(this.UnselectedTypeSite(generic, out var recorded), scope, BindingRequirement.MissingType, null, recorded)
+            return definition is null ? this.FailTypeName(generic, scope, null)
                 : container is null or ContractKoto ? this.Record(generic, BindingRequirement.InvalidTypeFormation, [])
                 : this.RecordArity(generic, definition, definition.GenericArity, generic.TypeArguments.Count);
         }

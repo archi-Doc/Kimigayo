@@ -1,6 +1,5 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-using System.Text.RegularExpressions;
 using Soundness;
 using Xunit;
 
@@ -8,7 +7,7 @@ namespace XunitTest;
 
 /// <summary>The leak generator's own rules (tests/Soundness, PLAN G2257): its tables admit every row, its covering set holds every tuple, and its report
 /// neither hides a family nor keeps a closed one. What its programs make of the compiler is the tool's run, not a test.</summary>
-public partial class SoundnessTest
+public class SoundnessTest
 {
     // An exclusion too many would silently take a row out of every run.
     [Fact]
@@ -21,12 +20,32 @@ public partial class SoundnessTest
     [Theory]
     [InlineData("source:#generik")]
     [InlineData("source:borow")]
-    [InlineData("use:{gne}")]
+    [InlineData("use:$(gne)")]
     [InlineData("sauce:borrow")]
     public void AConditionNamesRows(string condition) => Assert.Throws<FormatException>(() => Condition.Parse(condition));
 
-    // The writer says with its text what each row states: no two combinations have one text, and no hole stays open. Of the open twin: the closed one
-    // of lent=perCall is that of lent=shared.
+    // A misspelled hole would else stand in every program of its row. The writer lets none stand open.
+    [Fact]
+    public void AnUnknownHoleIsRefusedByItsName()
+    {
+        Assert.Equal("ref{b}/T\n  x\n  y", Template.Fill("ref{$(b)}/T\n  $(+lines)\n  $(+none)", new() { ["b"] = "b", ["lines"] = "x\ny", ["none"] = string.Empty }));
+        Assert.Contains("'gne'", Assert.Throws<InvalidOperationException>(static () => Template.Fill("pick$(gne)()", new() { ["gen"] = "<T>" })).Message);
+        Assert.Contains("'gne'", Assert.Throws<InvalidOperationException>(static () => Template.Fill("$(+gne)", [])).Message);
+        Assert.Contains("'+gne'", Assert.Throws<InvalidOperationException>(static () => Template.Fill("f() $(+gne)", [])).Message); // A block hole stands alone on its line.
+    }
+
+    // A signature declares each Origin once, at its first mention, unless an input or what stands around it gives the name.
+    [Fact]
+    public void ASignatureDeclaresItsOriginsOnce()
+    {
+        var signature = new Signature { Result = "ref{e}/i32", Visible = { "m" } };
+        signature.Inputs.AddRange([new("o", "Option<ref{e}/Dc{a: b, z: e}>"), new("k", "(ref{b}/i32, ref{o}/i32) -> ref{static}/Rc{m}")]);
+        Assert.Equal("func f(o: Option<ref{origin e}/Dc{a: origin b, z: e}>, k: (ref{b}/i32, ref{o}/i32) -> ref{static}/Rc{m}) -> ref{e}/i32\n    ()", signature.Function("f", "()"));
+        Assert.Equal(["a", "z", "s"], Origins.DeclaredIn("struct M {origin a, origin z}\n    a outlives z\n    func f(x: ref{origin s}/i32)"));
+    }
+
+    // The writer says with its text what each row states: no two combinations have one text. Of the open twin: the closed one of lent=perCall is that of
+    // lent=shared.
     [Fact]
     public void EachCombinationHasATextOfItsOwn()
     {
@@ -38,7 +57,6 @@ public partial class SoundnessTest
         {
             var text = TwinWriter.Write(c, Twin.Open, "G");
             Assert.True(texts.TryAdd(text, c), $"{c}\nhas the text of\n{texts[text]}");
-            Assert.DoesNotMatch(Hole(), text);
         });
     }
 
@@ -112,11 +130,11 @@ public partial class SoundnessTest
     public void ATwinStatesTheRelationOrNot()
     {
         var c = Validity.Tables.Complete(Combination.Parse("route=stored"));
-        const string Head = "group G\n    func pick(w: Option<ref/(ref/i32 during a) during z>, v: ref/i32 during a, p: uniq/(ref/i32 during z))\n        p@follow = v\n" +
-            "    func carry(o: ref/i32 during b, p: uniq/(ref/i32 during e))\n";
-        const string Clause = "        origin b outlives e\n";
+        const string Head = "group G\n    func pick(w: Option<ref{origin z}/(ref{origin a}/i32)>, v: ref{a}/i32, p: uniq/ref{z}/i32)\n        p@follow = v\n" +
+            "    func carry(o: ref{origin b}/i32, p: uniq/ref{origin e}/i32)\n";
+        const string Clause = "        b outlives e\n";
         const string Read = "        return slot@follow\n";
-        const string Dies = "        pick(.None, o, p)\n    func outer(p: uniq/(ref/i32 during e))\n        let short: i32 = 7\n        carry(short@ref, p)\n" +
+        const string Dies = "        pick(.None, o, p)\n    func outer(p: uniq/ref{origin e}/i32)\n        let short: i32 = 7\n        carry(short@ref, p)\n" +
             "    public func run() -> i32\n        let one: i32 = 1\n        var slot: ref/i32 = one@ref\n        outer(slot@uniq)\n" + Read;
         Assert.Equal(Head + Dies, TwinWriter.Write(c, Twin.Open, "G"));
         Assert.Equal(Head + Clause + Dies, TwinWriter.Write(c, Twin.Cut, "G"));
@@ -129,7 +147,8 @@ public partial class SoundnessTest
     [Fact]
     public void AKnownLineEndsWithItsFamily()
     {
-        Assert.NotEmpty(KnownLeak.Parse(LeakRun.KnownText()));
+        Assert.Contains("# PLAN row\tfamily\tcloses with", LeakRun.KnownText()); // the table is found and read; it may name no family
+        Assert.All(KnownLeak.Parse(LeakRun.KnownText()), static x => Assert.NotEmpty(x.Row));
         Assert.Throws<FormatException>(static () => KnownLeak.Parse("G1\tsingle:none\tu"));
         Assert.Throws<FormatException>(static () => KnownLeak.Parse("G1\tsource:borrow"));
         var known = KnownLeak.Parse("G1\tsource:borrow\tu\nG2\tsource:borrow,slotCo\tu\nG1\tsource:slotCo\tu");
@@ -184,8 +203,4 @@ public partial class SoundnessTest
         (pair.Open.Verdict, pair.Closed.Verdict) = (open, closed);
         return pair;
     }
-
-    // Braces that are no program's: not after a declaration's name, and not a set's.
-    [GeneratedRegex(@"(?<!(struct|enum) \w+(<[^>\n]*>)? )\{(?!hn?\d)\+?\w+\}")]
-    private static partial Regex Hole();
 }

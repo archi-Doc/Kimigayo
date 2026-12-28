@@ -7,24 +7,19 @@ namespace Kimi.Compiler.Parsing;
 
 #pragma warning disable SA1402 // Relation syntax and its allocation-free attachment helpers.
 
-/// <summary>A declaration-attached Origin equality or outlives requirement.</summary>
+/// <summary>A declaration-attached Origin relation: the left Origin outlives the right one.</summary>
 public sealed class OriginRelationKoto : BinaryKoto
 {
-    internal OriginRelationKoto(ref TokenReader reader, SourceSpan span, Koto left, Koto right, bool equality)
+    internal OriginRelationKoto(ref TokenReader reader, SourceSpan span, Koto left, Koto right)
         : base(ref reader, span, KotoKind.OriginRelation, left, right)
     {
-        this.IsEquality = equality;
     }
-
-    /// <summary>Gets a value indicating whether the relation requires equality rather than outlives.</summary>
-    public bool IsEquality { get; }
 
     /// <inheritdoc/>
     public override void WriteTo(ref IndentedStringBuilder builder)
     {
-        builder.Append("origin ");
         this.Left.WriteTo(ref builder);
-        builder.Append(this.IsEquality ? " == " : " outlives ");
+        builder.Append(" outlives ");
         this.Right.WriteTo(ref builder);
     }
 }

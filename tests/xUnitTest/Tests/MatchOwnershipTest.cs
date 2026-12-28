@@ -37,7 +37,7 @@ public class MatchOwnershipTest
     [InlineData("func f(x: Option<string>) -> Option<string> => match x@move\n    .Some(let s) => .Some(s@move)\n    .None => .None")]
     [InlineData("func f(x: bool) -> i32 => match x\n    true => match (yield 1)\n        _ => 2\n    false => 0")]
     [InlineData("func f<T>(x: ref/T) => match x\n    let r => ()")]
-    [InlineData("func f(x: ref/i32 during static) => match x\n    let r => ()")]
+    [InlineData("func f(x: ref{static}/i32) => match x\n    let r => ()")]
     // SPEC 15.1.6: a bare owned Subject is shared-borrowed, even a generic one, so no unknown Copy/Move acquisition is needed.
     [InlineData("func f<T>(x: T) => match x\n    let value => ()")]
     [InlineData("func f<T>(x: T) => match x\n    _ => ()")]
@@ -117,7 +117,7 @@ public class MatchOwnershipTest
         var c = Parse("enum E\n    One(i32)\nfunc f(x: E) => match x@move\n    .One(let a) => ()\n    _ => ()");
         Assert.True(c.Analyze().IsVerified, MinimalEmissionTest.Describe(c));
         var originalCases = AdtDef.CaseTypes(c.Types, SubjectType(c))!;
-        c.Kotonoha.CreateCodeContext().Parse(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<EnumKoto>().Single(), "Borrowed(ref/i32 during static)");
+        c.Kotonoha.CreateCodeContext().Parse(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<EnumKoto>().Single(), "Borrowed(ref{static}/i32)");
         Assert.True(c.Bind().IsComplete);
         Assert.True(c.Analyze().IsVerified, MinimalEmissionTest.Describe(c));
         var rebuilt = SubjectType(c);
@@ -135,7 +135,7 @@ public class MatchOwnershipTest
     [InlineData("func f<s/T>(pair: (s/T, i32))\n    s is uniq\n    match pair@move\n        (let x, _) => use(x)", "var n: i32 = 1\n    f((n@uniq, 2))")]
     [InlineData("func f<s/T>(o: s/Option<i32>, marker: s/T)\n    s is owner or uniq\n    match o@move\n        .Some(let n) => n@follow = 5\n        .None => ()", "f(Option<i32>.Some(1), 0)")]
     [InlineData("func f<s/T>(arr: Array<(s/T, i32)>)\n    s is owner or uniq\n    for (x, _) in arr@move => use(x)", "var a: Array<(i32, i32)> = [(1, 7)]\n    f(a@move)")]
-    [InlineData("func f<s/T>(items: Array<s/(i32, i32) during a>, marker: s/T)\n    s is owner or uniq\n    for (x, y) in items@move => use(x)", "var a: Array<(i32, i32)> = [(1, 7)]\n    f(a@move, 0)")]
+    [InlineData("func f<s/T>(items: Array<s{origin a}/(i32, i32)>, marker: s/T)\n    s is owner or uniq\n    for (x, y) in items@move => use(x)", "var a: Array<(i32, i32)> = [(1, 7)]\n    f(a@move, 0)")]
     public void APairLayerBorrowIntoAnOwnedSubjectIsGenerated(string source, string call)
     {
         var c = MinimalEmissionTest.Analyze("func use<T>(value: ref/T) => ()\n" + source + "\npublic func main()\n    " + call + "\n");
@@ -149,7 +149,7 @@ public class MatchOwnershipTest
     // A borrowed path's pair layer, a Wildcard (a for slot `_` included, SPEC 14.8.1) and a structural position that only tests were never
     // the old path's limit (BU-14).
     [Theory]
-    [InlineData("func f<s/T>(items: Array<s/(i32, i32) during a>, marker: s/T)\n    s is owner or uniq\n    for (x, y) in items => use(x)")]
+    [InlineData("func f<s/T>(items: Array<s{origin a}/(i32, i32)>, marker: s/T)\n    s is owner or uniq\n    for (x, y) in items => use(x)")]
     [InlineData("func f<s/T>(o: s/Option<i32>, marker: s/T)\n    s is uniq\n    match o@move\n        .Some(let n) => n@follow = 5\n        .None => ()")]
     [InlineData("func f<s/T>(pair: (s/T, i32)) -> i32\n    s is owner or uniq\n    match pair@move\n        (_, let n) => return n")]
     [InlineData("func f<s/T>(pair: (s/T, i32)) -> i32\n    s is owner\n    match pair@move\n        (_, let n) => return n")]

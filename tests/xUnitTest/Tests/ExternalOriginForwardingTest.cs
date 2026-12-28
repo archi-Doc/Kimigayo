@@ -33,7 +33,7 @@ public class ExternalOriginForwardingTest
     [Fact]
     public void RejectsUnknownPayloadOrigin()
     {
-        var c = MinimalEmissionTest.Analyze(Source().Replace("Found(ref/Cell during source)", "Found(ref/Cell during missing)", StringComparison.Ordinal));
+        var c = MinimalEmissionTest.Analyze(Source().Replace("Found(ref{source}/Cell)", "Found(ref{missing}/Cell)", StringComparison.Ordinal));
         Assert.False(c.Binding.Result.IsComplete);
         Assert.False(c.Generate(TextWriter.Null));
     }
@@ -44,7 +44,7 @@ public class ExternalOriginForwardingTest
     public void RejectsInsufficientReturnOrigin(string origin)
     {
         var source = Source();
-        var changed = source.Replace("origin selection.source == self.left and self.right", "origin selection.source == " + origin, StringComparison.Ordinal);
+        var changed = source.Replace("Selection{self.left and self.right}", "Selection{" + origin + "}", StringComparison.Ordinal);
         Assert.NotEqual(source, changed);
         var c = MinimalEmissionTest.Analyze(changed);
         Assert.False(c.Binding.Result.IsComplete && c.Analysis.IsVerified);
@@ -88,8 +88,8 @@ public class ExternalOriginForwardingTest
     public void CallResultsKeepEachMeetConstituent(bool reverse)
     {
         var source = "struct Cell\n    public var value: i32 = 1\n" +
-            "struct Holder {source}\n    public let item: ref/Cell during source\n    public init(item: ref/Cell during source) => self.item = item\n" +
-            "func choose(first: ref/Holder, second: ref/Holder, flag: bool) -> ref/Cell during (first.source and second.source)\n    if flag => return first.item\n    return second.item\n" +
+            "struct Holder {origin source}\n    public let item: ref{source}/Cell\n    public init(item: ref{source}/Cell) => self.item = item\n" +
+            "func choose(first: ref/Holder, second: ref/Holder, flag: bool) -> ref{first.source and second.source}/Cell\n    if flag => return first.item\n    return second.item\n" +
             "func run(flag: bool)\n    var a = Cell.init()\n    var b = Cell.init()\n    var c = Cell.init()\n    var d = Cell.init()\n" +
             "    let x = if flag => a@ref else => b@ref\n    let y = if flag => b@ref else => c@ref\n    let left = Holder.init(x)\n    let right = Holder.init(y)\n    var region = d@ref\n" +
             "    let result = choose(left@ref, right@ref, flag)\n    let n = result.value\nrun(true)\nrun(false)";

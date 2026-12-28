@@ -21,7 +21,7 @@ public sealed partial class MirBorrowsTest
             unsafe => *(*pp) = v
         func conv(slot: raw/(raw/u8), v: ref/(raw/usize))
             unsafe => *slot = v@follow@raw/u8
-        func putq(target: uniq/(raw/u8) during a, q: raw/u8) => ()
+        func putq(target: uniq{origin a}/(raw/u8), q: raw/u8) => ()
         func keepPair(t: uniq/(u64, raw/(raw/u8)), value: raw/u8) => ()
         func usep<T>(p: raw/T) => ()
         func setTag(p: raw/u32, v: u32)
@@ -223,12 +223,12 @@ public sealed partial class MirBorrowsTest
         func stash(slot: raw/(raw/u8), value: raw/u8) => ()
         func keepChain(slot: raw/((raw/(raw/(raw/u8)), raw/(raw/(raw/(raw/u8))))), value: raw/u8) => ()
         struct PK<T>
-            internal var pair: (raw/u8 during self, i32)
+            internal var pair: (raw{own}/u8, i32)
             internal var k: T
             public init(k: T)
                 self.pair = (null, 0)
                 self.k = k@move
-        func pickPK<T>(r: ref/PK<T>) -> ref/(raw/u8, i32) during r => r@follow.pair@ref
+        func pickPK<T>(r: ref/PK<T>) -> ref{r}/(raw/u8, i32) => r@follow.pair@ref
         func eDecidedBesideRestedBad()
             var kk: u8 = 1
             let r = kk@uniq
@@ -568,10 +568,10 @@ public sealed partial class MirBorrowsTest
     // A store at a C-layout first Field through a pun (ARawStoreAtALeadingFieldReachesNoHolder), complete.
     private const string LeadingStoreForms = """
         #Layout("C")
-        struct S {a}
-            public var p: ref/i32 during a
+        struct S {origin a}
+            public var p: ref{a}/i32
             public var n: i32
-            public init(p: ref/i32 during a, n: i32)
+            public init(p: ref{a}/i32, n: i32)
                 self.p = p
                 self.n = n
         func look(x: ref/i32) => ()
@@ -595,7 +595,7 @@ public sealed partial class MirBorrowsTest
     // The body read forms' declarations (ARawPunAddsNoReach).
     private const string BodyReadShapes = """
         func usep<T>(p: raw/T) => ()
-        func pass<T>(p: ref/T) -> ref/T during p => p
+        func pass<T>(p: ref/T) -> ref{p}/T => p
         func stash(slot: raw/(raw/u8), value: raw/u8) => ()
         func at<T>(p: raw/u8) -> raw/T => p@raw/T
         enum PunE
@@ -1390,7 +1390,7 @@ public sealed partial class MirBorrowsTest
     private static readonly Dictionary<string, string> DeepRawForms = new()
     {
         ["d5Ok"] = """
-            func st5(t: uniq/((uniq/(ref/i32 during a) during b, uniq/((((((raw/(ref/i64 during k), i32), i32), i32), i32), i32)) during c)) during e, v: ref/i32 during a) => ()
+            func st5(t: uniq{origin e}/((uniq{origin b}/ref{origin a}/i32, uniq{origin c}/((((((raw/ref{origin k}/i64, i32), i32), i32), i32), i32)))), v: ref{a}/i32) => ()
             func inspect<T>(value: T) => ()
 
             func f5()
@@ -1408,7 +1408,7 @@ public sealed partial class MirBorrowsTest
             public func main() => f5()
             """,
         ["d5NoAddr"] = """
-            func st5(t: uniq/((uniq/(ref/i32 during a) during b, uniq/((((((raw/(ref/i64 during k), i32), i32), i32), i32), i32)) during c)) during e, v: ref/i32 during a) => ()
+            func st5(t: uniq{origin e}/((uniq{origin b}/ref{origin a}/i32, uniq{origin c}/((((((raw/ref{origin k}/i64, i32), i32), i32), i32), i32)))), v: ref{a}/i32) => ()
             func inspect<T>(value: T) => ()
 
             func f5()
@@ -1427,7 +1427,7 @@ public sealed partial class MirBorrowsTest
             public func main() => f5()
             """,
         ["d5Bad"] = """
-            func st5(t: uniq/((uniq/(ref/i32 during a) during b, uniq/((((((raw/(ref/i64 during k), i32), i32), i32), i32), i32)) during c)) during e, v: ref/i32 during a) => ()
+            func st5(t: uniq{origin e}/((uniq{origin b}/ref{origin a}/i32, uniq{origin c}/((((((raw/ref{origin k}/i64, i32), i32), i32), i32), i32)))), v: ref{a}/i32) => ()
             func inspect<T>(value: T) => ()
 
             func f5()

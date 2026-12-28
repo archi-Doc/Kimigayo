@@ -568,8 +568,8 @@ public sealed partial class Binding
             public static UseNeed Of(PlaceUse use, Koto node) => new(use, use == PlaceUse.ByCase ? HirTables.TypeOf(node) : null);
 
             // The stronger of two needs meeting at one node: Exclusive over ByCase over Shared. Two by-case needs meet only with deciders of
-            // one pair, which decide alike (a discarded group's take and its operand's, one pair's occurrences annotated apart, `s/T` and `s/T
-            // during a`, SPEC 8.1.2); deciders of two pairs do not meet, since a receiver's own take is in place (R7 plan Z23): their meeting
+            // one pair, which decide alike (a discarded group's take and its operand's, one pair's occurrences annotated apart, `s/T` and
+            // `s{a}/T`, SPEC 8.1.2); deciders of two pairs do not meet, since a receiver's own take is in place (R7 plan Z23): their meeting
             // is a broken contract.
             public UseNeed Meet(UseNeed other) =>
                 this.Use != other.Use ? this.Use > other.Use ? this : other

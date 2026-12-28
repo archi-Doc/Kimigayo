@@ -181,7 +181,7 @@ public sealed class BindingReportTest
     public void AnOwnRecordStaysBesideOneThatNamesTwoCauses()
         => Assert.Equal(
             "2*ExpectedSyntax_Kd 1*InvalidAssociatedType_Kd",
-            DiagnosticCorpus.RecordProfile("contract R\n    func r(self: ref/Self) -> i32\ncontract Q\n    associate B(b, _) is i32\ncontract P : R\n    associate A(a, _) is i32\ncontract K : P, Q\n    associate C(step)\nstruct S\n    Self is K\n    public func r(self: ref/Self) -> i32 => 1\n"));
+            DiagnosticCorpus.RecordProfile("contract R\n    func r(self: ref/Self) -> i32\ncontract Q\n    associate B{origin b, _} is i32\ncontract P : R\n    associate A{origin a, _} is i32\ncontract K : P, Q\n    associate C{origin step}\nstruct S\n    Self is K\n    public func r(self: ref/Self) -> i32 => 1\n"));
 
     // SPEC 23.1.2 (R7-E5 c2-rw): a check names the failed input that it read, so its record goes where that input's is reported: a loop's
     // limit over its ambiguous entry call (SPEC 14.6.2), an omitted parameter Type over the failed call that expects its closure, an
@@ -212,7 +212,7 @@ public sealed class BindingReportTest
     [InlineData("contract C<F>\n    associate X\nstruct S\n    Self is C<(ref/i32) -> i32>\n    associate X is raw/S.(C<(ref/i32) -> i32>).X\n", "1*InvalidAssociatedType_Kd")]
     [InlineData("contract C<F>\n    associate X\nstruct S\n    Self is C<(ref/i32) -> i32>\n    associate X is Option<U.(C<(ref/i32) -> i32>).X>\nstruct U\n    Self is C<(ref/i32) -> i32>\n    associate X is Option<S.(C<(ref/i32) -> i32>).X>\n", "1*InvalidAssociatedType_Kd")]
     [InlineData("contract C<F>\n    associate X\nstruct S\n    Self is C<(ref/i32) -> i32>\n    associate X is Option<U.(C<(ref/i32) -> i32>).X>\nstruct U\n    Self is C<(ref/i32) -> i32>\n    associate X is i32\nfunc f(x: S.(C<(ref/i32) -> i32>).X) -> Option<i32> => x\n", "clean")]
-    [InlineData("contract C<F>\n    associate X\nstruct S {a}\n    Self is C<(ref/i32, ref/i32 during a) -> i32>\n    associate X is i32\n    public let v: ref/i32 during a\n    public init(v: ref/i32 during a) => self.v = v\n    public func g(self: ref/Self, x: Self.(C<(ref/i32, ref/i32 during a) -> i32>).X) -> i32 => x\n", "clean")]
+    [InlineData("contract C<F>\n    associate X\nstruct S {origin a}\n    Self is C<(ref/i32, ref{a}/i32) -> i32>\n    associate X is i32\n    public let v: ref{a}/i32\n    public init(v: ref{a}/i32) => self.v = v\n    public func g(self: ref/Self, x: Self.(C<(ref/i32, ref{a}/i32) -> i32>).X) -> i32 => x\n", "clean")]
     [InlineData("contract D\ncontract C\n    associate X\nstruct Box<A>\n    Self is C when A is D\n        associate C.X is A\nfunc needD<V>(v: ref/V) -> ()\n    V is D\nfunc f<U>(u: ref/U) -> ()\n    Box<U>.(C).X is D\n    needD(u)\n", "1*InvalidConstraint_Kd")]
     [InlineData("enum G<T>\n    T is Missing\n    C(T)\nfunc f() -> ()\n    let a = G<i32>.C(1)\n", "1*UnresolvedBinding_Kd")]
     [InlineData("enum E\n    A(Missing)\nfunc f() -> ()\n    let a = E.A(1)\n    let b = E.A(1, 2)\n", "1*TypeMismatch_Kd 1*UnresolvedBinding_Kd")]
@@ -221,7 +221,7 @@ public sealed class BindingReportTest
     [InlineData("struct N\n    public var v: i32 = 0\nopen struct Base<T>\n    T is Equatable\n    protected init() => ()\nstruct Leaf: Base<N>\nfunc f() -> ()\n    let leaf = Leaf.init()\n", "1*UnsatisfiedConstraint_Kd")]
     [InlineData("struct Box\n    public let v: i32\nfunc stop() -> Never => $abort(\"stop\")\nfunc p<s/W>(m: s/W, n: (s/Box) -> i32) -> i32\n    return 0\nfunc f<t/U>(k: t/U, u: U) -> i32\n    t is owner or ref\n    U is Owned\n    return p<U>(u@move, func (x) => x.v)\n", "1*Unsupported_Kd")]
     [InlineData("public contract C\n    associate X\n    associate Y\npublic struct S\n    Self is C\n    public var next: Option<S.(C).X>\n    associate X is Option<S.(C).Y>\n    associate Y is Option<S.(C).X>\n", "1*InvalidAssociatedType_Kd")]
-    [InlineData("struct Outer<T>\n    public contract C\n        associate Item(a) is i32\nfunc f<U>(value: ref/U during a) -> U.(Outer<Missing>.C).Item(a)\n    U is Outer<i32>.C\n    return 42\n", "1*UnresolvedBinding_Kd")]
+    [InlineData("struct Outer<T>\n    public contract C\n        associate Item{origin a} is i32\nfunc f<U>(value: ref{origin a}/U) -> U.(Outer<Missing>.C).Item{a}\n    U is Outer<i32>.C\n    return 42\n", "1*UnresolvedBinding_Kd")]
     [InlineData("contract HasPair\n    func take(self: ref/Self, x: i32)\nstruct W\n    Self is HasPair\n    public init() => ()\n    public func take(self: ref/Self, x: ) => ()\n", "1*ExpectedSyntax_Kd")] // log-rec3: the pending match reads the failed signature.
     [InlineData("contract HasPair: Copy\n    func take(self: ref/Self, x: i32)\nstruct W\n    Self is HasPair\n    public init() => ()\n    public func take(self: ref/Self, x: ) => ()\n", "1*ExpectedSyntax_Kd 1*UnsatisfiedConstraint_Kd")] // cf-ref: a refuted part reads none.
     [InlineData("contract HasPair\n    func take(self: ref/Self, x: i32)\nstruct W<U>\n    Self is HasPair\n    public init() => ()\n    public func take(self: ref/Self, x: Missing) => ()\nfunc need<T, V>(t: T, v: V) -> ()\n    V is Copy\n    T is HasPair\nfunc f<U>(u: U) => need(W<U>.init(), u@move)\n", "1*UnprovenConstraint_Kd 1*UnresolvedBinding_Kd")] // h8-two: U is not proven Copy, whatever the parameter is.
@@ -274,11 +274,10 @@ public sealed class BindingReportTest
     [InlineData("public contract C\npublic contract Marker: Copy\n    string is Copy\npublic struct Target<T>\n    T is Marker\n    Self is C\n", "1*UnsatisfiedConstraint_Kd")]
     [InlineData("contract Z\n    func z(self: ref/Self) -> i32\ncontract C\n    associate Item\n    func get(self: ref/Self) -> Self.Item\nstruct S\n    i32 is Z\n    public init() => ()\nstruct H\n    Self is C\n    associate C.Item is S\n    public init() => ()\n    public func get(self: ref/Self) -> S => S.init()\nfunc read<T>(t: ref/T) -> T.Item\n    T is C\n    return t.get()\nfunc use(h: ref/H) -> S => read(h)\n", "1*UnsatisfiedConstraint_Kd")]
     [InlineData("contract A: A\ncontract B: A\n", "1*CyclicBinding_Kd")]
-    [InlineData("func view(x: ref/i32) -> ref/i32 => x\nfunc f(p: ref/i32) -> i32\n    let r: (ref/i32) -> ref/i32 during static = label b: do\n        let z = pick(p)\n        exit to b view\n    func h(v: ref/i32 during r) -> i32 => 0\n    func pick(v: ref/i32 during r) -> i32 => 0\n    return 0\n", "2*InvalidOriginBinding_Kd 1*UnprovenOriginContract_Kd")] // A local read again before its Type stands: its value's Origin record stays.
     [InlineData("contract A\n    func f(self: ref/Self) -> i32\ncontract A: A\ncontract C: A\n", "1*CyclicBinding_Kd 1*DuplicateBinding_Kd")]
     [InlineData("contract K<R>\n    associate X\n    func f(self: ref/Self, x: ref/R) -> Self.X\nstruct Inner<T>\n    let t: T\nstruct S<T>\n    Self is K<i32>\n    associate K<i32>.X is Inner<i32>\n    Self is K<T>\n    associate K<T>.X is Inner<T>\n    public func f(self: ref/Self, x: ref/i32) -> Inner<i32> => $abort(\"x\")\n", "1*DuplicateBinding_Kd")]
     [InlineData("contract C\n    associate Item\nstruct Box<T>\n    T is C\n    public var next: Option<T.(C).Item>\n    public init() => self.next = .None\nstruct S\n    Self is C\n    associate C.Item is Box<S>\n", "1*InvalidInlineLayout_Kd")]
-    [InlineData("contract C\n    associate A\ncontract L\n    associate Item(step)\ncontract K\nstruct Y\nstruct W<T>\ngroup G\n    struct V<T>\nstruct Q\nstruct S<Z>\n    Self is K when Q.(L).Item(a) is K\n", "1*MissingOriginBinding_Kd 1*UnsatisfiedConstraint_Kd")]
+    [InlineData("contract C\n    associate A\ncontract L\n    associate Item{origin step}\ncontract K\nstruct Y\nstruct W<T>\ngroup G\n    struct V<T>\nstruct Q\nstruct S<Z>\n    Self is K when Q.(L).Item{a} is K\n", "1*MissingOriginBinding_Kd 1*UnsatisfiedConstraint_Kd")]
     [InlineData("contract K\n    func need(self: ref/Self) -> i32\nstruct Bad\n    public init() => ()\n    Self is K\nenum E<T>\n    T is K\n    A(T)\nfunc h() -> ()\n    let e = E.A(Bad.init())\n    return\n", "1*MissingContractImplementation_Kd")]
     [InlineData("contract K\n    func need(self: ref/Self) -> i32\nstruct Bad\n    public init() => ()\n    Self is K\nfunc k<T>(x: T) -> i32\n    T is K\n    return 0\nspecialize func k<Bad>(x: Bad) -> i32 => 1\n", "1*MissingContractImplementation_Kd")]
     [InlineData("struct Bad\n    public init() => ()\n    Self is IntoIterable\nfunc h(b: Bad) -> ()\n    for x in b@move\n        ()\n    return\n", "2*MissingContractImplementation_Kd")]
@@ -382,18 +381,18 @@ public sealed class BindingReportTest
     [InlineData("let x: i128 = 1\nx@f64", "Unsupported_Kd", true)] // A conversion's limit, its own pending problem (R7-E5 b2-unsup-1).
     [InlineData("struct W\n    public let n: i32\n    public init() => self.n = 1\nstruct V\n    public let G: W\n    public init() => self.G = W.init()\nstruct T\n    public group G\n        public let n: i32 = 1\nfunc f(T: V) -> i32 => T.G.n", "Unsupported_Kd", true)] // A member's (b2-unsup-2): one at `T.G`, the outer member's is derived.
     [InlineData("func f(x: i128, y: i128) -> i128 => x / y", "Unsupported_Kd", true)] // An operator's (b2-unsup-3).
-    [InlineData("func o<T>(x: ref/i32, z: T) -> i32\n    T is Owned\n    return 0\nspecialize func o<ref/i32 during x>(x: ref/i32, z: ref/i32 during x) -> i32 => 1", "Unsupported_Kd", true)] // A function's, at its signature.
+    [InlineData("func o<T>(x: ref/i32, z: T) -> i32\n    T is Owned\n    return 0\nspecialize func o<ref{x}/i32>(x: ref/i32, z: ref{x}/i32) -> i32 => 1", "Unsupported_Kd", true)] // A function's, at its signature.
     [InlineData("func g<s/T>(value: s/T, x: s/i128) -> ()\n    s is owner or uniq\n    x@move@follow /= 1\n    return", "Unsupported_Kd", true)] // A write's and its operator's: one record.
     [InlineData("let x = missing", "UnresolvedBinding_Kd", true)]
     [InlineData("func f(x: i32) -> i32\n    return (x)(1)\n", "UnresolvedBinding_Kd", true)]
-    [InlineData("struct Holder {source}\n    let loan: Loan<i32>\n    let target: ref/i32 during source\n", "InvalidTypeFormation_Kd", true)]
+    [InlineData("struct Holder {origin source}\n    let loan: Loan<i32>\n    let target: ref{source}/i32\n", "InvalidTypeFormation_Kd", true)]
     [InlineData("let entries = [1: true, +1: false]", "DuplicateDictionaryKey_Kd", true)]
     [InlineData("let l = Loan.init(5)", "InvalidTypeFormation_Kd", true)]
     [InlineData("func f<s/T, q/U>(p: ref/i32) -> i32\n    return 0\n", "OwnershipCaseLimit_Kd", true)]
-    [InlineData("struct Holder {a}\n    public let item: ref/i32 during a\n\n    public init(item: ref/i32 during a) => self.item = item\n\n    public func peek(self: ref/Self) -> i32 => self.item@follow\nfunc run(h: ref/Holder{x}) -> i32\n    return (Holder{x}).peek(h)\n", "DuplicateBinding_Kd", true)]
+    [InlineData("struct Holder {origin a}\n    public let item: ref{a}/i32\n\n    public init(item: ref{a}/i32) => self.item = item\n\n    public func peek(self: ref/Self) -> i32 => self.item@follow\nfunc run(h: ref/Holder{origin x}) -> i32\n    let g: ref/Holder{origin x} = h\n    return g.peek()\n", "DuplicateBinding_Kd", true)]
     [InlineData("func f(pairs: ref/[2 of i32]) -> ()\n    for (a, b) in pairs => ()\n", "TypeMismatch_Kd", true)]
     [InlineData("enum E\n    let x: i32\n", "InvalidTypeFormation_Kd", true)]
-    [InlineData("struct S {a, a}\n    public init() => ()\n", "DuplicateBinding_Kd", true)]
+    [InlineData("struct S {origin a, origin a}\n    public init() => ()\n", "DuplicateBinding_Kd", true)]
     [InlineData("func f(a: ref/[3 of i32]) -> isize => a.capacity\n", "UnresolvedBinding_Kd", true)]
     [InlineData("func f() -> Option<i32> => .Some(1, 2)\n", "TypeMismatch_Kd", true)]
     [InlineData("func f(c: bool, a: i32, b: bool) -> ()\n    let x = if c => a else => b\n", "TypeMismatch_Kd", true)] // A join's conflict.

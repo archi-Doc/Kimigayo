@@ -133,12 +133,12 @@ public partial class TypeDagScalingTest
     // of the contract's values or the sources is declared first; no other definition reports a Language record for a Resource failure.
     // Each entry names a record's code and the definition whose `Self is RC` holds it; the headers' records over a failed conformance stay
     // open (dependent). C4 ruling 19 D1 (the delta read's lim-dup, lim-layout and lim-dup-r1, labelled before any run by SPEC 8.3.3 Limits,
-    // 23.1.1-23.1.2): std9-ok whose least definition's declaration fails (R0's header `{h, h}`: DuplicateBinding_Kd; R0 holding
-    // `var next: Option<R0>`: InvalidInlineLayout_Kd) still holds the component's one AnalysisLimit_Kd, written on every path of R0's
-    // conformance check, its early exit included, and no other definition reports a Language record for its Resource failure; the twin
+    // 23.1.1-23.1.2): std9-ok whose least definition's declaration fails (R0's header `{origin h, origin h}`: DuplicateBinding_Kd; R0
+    // holding `var next: Option<R0>`: InvalidInlineLayout_Kd) still holds the component's one AnalysisLimit_Kd, written on every path of
+    // R0's conformance check, its early exit included, and no other definition reports a Language record for its Resource failure; the twin
     // fails R1's header instead. C4 ruling 20: the header's own record is independent of the limit (its check reads the header or the
-    // layout, not the inference), so the rows read the header codes too: DuplicateBinding_Kd and InvalidInlineLayout_Kd
-    // at the declaration (an entry's third part names its site, else the definition's `Self is RC`). C-545 B2 (F's twins rv1-f and
+    // layout, not the inference), so the rows read the header codes too: DuplicateBinding_Kd and InvalidInlineLayout_Kd at the declaration
+    // (an entry's third part names its site, else the definition's `Self is RC`). C-545 B2 (F's twins rv1-f and
     // rv1-s, labelled before any run by SPEC 8.3.3 Limits, 23.1.1-23.1.2): std9-ok whose contract and definitions gain
     // `g(self: ref/Self, x: ref/Box)`, Box resting on a syntax recovery (lim-box) or well formed (lim-box-s), still holds the one
     // AnalysisLimit_Kd at R0, which depends on nothing the check found, and no AssociatedTypeInferenceFailed_Kd; records of a check
@@ -151,9 +151,9 @@ public partial class TypeDagScalingTest
     [InlineData("conf9-reversed", "AnalysisLimit_Kd@struct R0 | AssociatedTypeInferenceFailed_Kd@struct R5")]
     [InlineData("nest9", "AnalysisLimit_Kd@struct GA")]
     [InlineData("nest9-reversed", "AnalysisLimit_Kd@struct GA")]
-    [InlineData("lim-dup", "AnalysisLimit_Kd@struct R0 {h, h} | DuplicateBinding_Kd@struct R0 {h, h}@struct")]
+    [InlineData("lim-dup", "AnalysisLimit_Kd@struct R0 {origin h, origin h} | DuplicateBinding_Kd@struct R0 {origin h, origin h}@struct")]
     [InlineData("lim-layout", "AnalysisLimit_Kd@struct R0 | InvalidInlineLayout_Kd@struct R0@struct")]
-    [InlineData("lim-dup-r1", "AnalysisLimit_Kd@struct R0 | DuplicateBinding_Kd@struct R1 {h, h}@struct")]
+    [InlineData("lim-dup-r1", "AnalysisLimit_Kd@struct R0 | DuplicateBinding_Kd@struct R1 {origin h, origin h}@struct")]
     [InlineData("lim-box", "AnalysisLimit_Kd@struct R0")]
     [InlineData("lim-box-s", "AnalysisLimit_Kd@struct R0")]
     public void TheLimitRecordIsTheComponentsOneAndAStandingErrorStays(string form, string records)
@@ -164,9 +164,9 @@ public partial class TypeDagScalingTest
             "std9-z1" => Verification.AssociatedInferenceWorkloads.RingWithZ(true, "i64"),
             "std9-z2" => Verification.AssociatedInferenceWorkloads.RingWithZ(false, "i64"),
             "std9-ok" => ok,
-            "lim-dup" => ok.Replace("struct R0\n", "struct R0 {h, h}\n", StringComparison.Ordinal),
+            "lim-dup" => ok.Replace("struct R0\n", "struct R0 {origin h, origin h}\n", StringComparison.Ordinal),
             "lim-layout" => ok.Replace("struct R0\n", "struct R0\n    var next: Option<R0>\n", StringComparison.Ordinal),
-            "lim-dup-r1" => ok.Replace("struct R1\n", "struct R1 {h, h}\n", StringComparison.Ordinal),
+            "lim-dup-r1" => ok.Replace("struct R1\n", "struct R1 {origin h, origin h}\n", StringComparison.Ordinal),
             "lim-box" or "lim-box-s" => $"open struct L0<X>\n    public var n: i32 = 0\nopen struct Box : L0<i32{(form == "lim-box" ? string.Empty : ">")}\n" +
                 ok.Replace("    func f(self: ref/Self) -> Self.Z\n", "    func f(self: ref/Self) -> Self.Z\n    func g(self: ref/Self, x: ref/Box) -> i32\n", StringComparison.Ordinal)
                     .Replace("    public func f(self: ref/Self) -> i32 => 0\n", "    public func f(self: ref/Self) -> i32 => 0\n    public func g(self: ref/Self, x: ref/Box) -> i32 => 0\n", StringComparison.Ordinal),
@@ -223,14 +223,14 @@ public partial class TypeDagScalingTest
     // once: 28 nested `(T, T)` over a family's projection, which stays one (open) or which the Contract fixes (fixed). Formed as a tree it is
     // 2^28 parts (72 s at 26), so the check has a deadline and fails, never hangs.
     [Theory]
-    [InlineData("P.(K).X(a)")]
-    [InlineData("P.(KV).View(a)")]
+    [InlineData("P.(K).X{a}")]
+    [InlineData("P.(KV).View{a}")]
     public async Task AStoredProjectionInASharedTypeIsFormedOncePerPart(string leaf)
     {
         var type = string.Concat(Enumerable.Repeat("W<", 28)) + leaf + string.Concat(Enumerable.Repeat(">.(KD).D", 28));
-        var source = "contract K\n    associate X(step)\ncontract KV\n    associate View(a) is ref/i32 during a\ncontract KD\n    associate D\n" +
+        var source = "contract K\n    associate X{origin step}\ncontract KV\n    associate View{origin a} is ref{a}/i32\ncontract KD\n    associate D\n" +
             "struct W<T>\n    Self is KD\n    associate D is (T, T)\n    public let t: Option<T>\n" +
-            $"struct H<P> {{a}}\n    P is K\n    P is KV\n    public let v: ref/i32 during a\n    public let x: Option<{type}>\npublic func main() => ()\n";
+            $"struct H<P> {{origin a}}\n    P is K\n    P is KV\n    public let v: ref{{a}}/i32\n    public let x: Option<{type}>\npublic func main() => ()\n";
         var cancel = TestContext.Current.CancellationToken;
         var run = Task.Run(() => DiagnosticCorpus.Check(source), cancel);
         Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(60), cancel)));

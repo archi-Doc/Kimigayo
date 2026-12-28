@@ -51,6 +51,30 @@ public partial class TypeDagScalingTest
         Assert.Equal(form == "enum" ? "g f" : "g f, k h, copies cp", string.Join(", ", calls));
     }
 
+    // SPEC 15.6.4 (PLAN G3471; Q-1672): a call's contract reads the Types that it takes with their places apart (Binding.PlacesApart), alone (`g`) or through a Contract (`f`). `Two` names its part
+    // twice and stores none of it, so level 28 has 2^28 places: past TyCtxt.FlowBound the call is one limit, and nothing further is read of the Type (read once per path, a row ends at the time limit).
+    // No position stands at `static`, at an Origin that a call of a callable chooses, or in a callable's signature, and these calls keep no Loan, so they are accepted.
+    [Theory(Timeout = 120000)]
+    [InlineData("one", "g(a28@ref)", true)]
+    [InlineData("one", "f(Z.init(a28@ref)@ref, a28@ref)", true)]
+    [InlineData("still", "g(a28@ref)", false)]
+    [InlineData("still", "f(Z.init(a28@ref)@ref, a28@ref)", false)]
+    [InlineData("callee", "g(a28@ref)", false)]
+    [InlineData("callee", "f(Z.init(a28@ref)@ref, a28@ref)", false)]
+    [InlineData("named", "g(a28@ref)", false)]
+    [InlineData("named", "f(Z.init(a28@ref)@ref, a28@ref)", false)]
+    public async Task ATypeWithManyPlacesIsReadOncePerPart(string leaf, string call, bool past)
+    {
+        var records = await Task.Run(
+            () => MirBorrowsTest.Records(
+                "contract Kk<F>\nstruct Two<X, Y>\n    public init() => ()\nstruct Z<X>\n    Self is Kk<X>\n    public init(x: ref/X) => ()\nfunc two<X>(x: ref/X) -> Two<X, X> => Two<X, X>.init()\n" +
+                "func f<T, X>(t: ref/T, x: ref/X)\n    T is Kk<X>\n    return\nfunc g<X>(x: ref/X)\n    return\n" +
+                "func go(one: ref{origin a}/i32, still: Option<ref{static}/i32>, callee: Option<ref{static}/((ref/i32) -> ref/i32)>, named: Option<() -> ref{a}/i32>)\n" +
+                $"    let a0 = two({leaf}@ref)\n{string.Concat(Enumerable.Range(1, 28).Select(static i => $"    let a{i} = two(a{i - 1}@ref)\n"))}    {call}\npublic func main() => ()\n"),
+            TestContext.Current.CancellationToken);
+        Assert.Equal(past ? string.Concat(Enumerable.Range(10, 19).Select(static i => $"Unsupported_Kd two(a{i - 1}@ref); ")) + $"Unsupported_Kd {call}" : string.Empty, records);
+    }
+
     // DECISIONS R7-M153: n generic functions, each declared in the previous one's body and called there, so level k's instance holds k
     // columns (its own, then its chain's, TyCtxt.Chain): the collector admits one item per level, each without a record, with O(n²)
     // columns in all (Compose's and HolderInstance's suffixes).
@@ -82,36 +106,6 @@ public partial class TypeDagScalingTest
         Assert.Equal(size, levels.Distinct().Count());
     }
 
-    // PLAN G922 U2 (DECISIONS R8-M56 as amended): the `ref` chain's last instance read into a `let` local, whose opening merges each
-    // Tuple level met on its two paths (MarkMerged, each distinct part walked once), and a `match` of its copy whose bindings at the
-    // leftmost and rightmost leaf a nested signature names: each name reads its own path region of v, one path of 39 steps over the
-    // Pattern's 39 positions (never the DAG's paths), two atoms with no premise in inner's body (SPEC 15.6.5; A5 judges the relation,
-    // which the catalog rows check on small programs: this row runs no MIR).
-    [Theory]
-    [InlineData(40)]
-    public void AMergedLeafNamedInANestedSignatureReadsItsPathRegion(int size)
-    {
-        var c = MirBuildTest.Compile(MergedLeaves(size, "(x: ref/i32 during l) -> ref/i32 during r => x"));
-        Assert.Empty(c.Binding.Issues);
-        var inner = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "inner");
-        var (l, r) = (HirTables.TypeOf(inner.Parameters[0].Type)?.Origin, HirTables.TypeOf(inner.ReturnType!)?.Origin);
-        Assert.True(l is { Kind: OriginKind.Inference, Binder: VariableKoto } && r is { Kind: OriginKind.Inference } && l != r && l.Binder == r.Binder, $"{l} {r}");
-    }
-
-    // PLAN G922 U2: a warm rebind of the chain whose nested signature names both leaves' path regions allocates nothing: the path trie
-    // is cleared in place per pass (ResetLocalRegions) and keeps its capacity, and a path is walked with no buffer.
-    [Theory]
-    [InlineData(40)]
-    [Trait("Purpose", "Allocation")]
-    public void AWarmPassOverMergedLeafPathsAllocatesNothing(int size)
-    {
-        var c = MirBuildTest.Compile(MergedLeaves(size, "(x: ref/i32 during l, y: ref/i32 during r) -> i32 => 0"));
-        var valid = true;
-        Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete));
-        Assert.True(valid, MinimalEmissionTest.Describe(c));
-        Assert.Empty(c.Binding.Issues);
-    }
-
     // DECISIONS BU-113: a generic callee's declared input is the chain over its own Type parameter, `fg<T>(d: uniq/D1<T>, …)`, so the
     // retention walks pair every instantiated part of D1<i32> with its declared part of D1<T>, a Tuple DAG of 2^39 leaves on each side;
     // each (part, declared part) pair is walked once, and the contract finishes.
@@ -134,14 +128,14 @@ public partial class TypeDagScalingTest
     // Filled asks whether `set` writes T) lies nowhere in it, so the walk reads every part, each (part, reach) once at its shallowest depth
     // (retentionReaches). Without the memo the row does not finish (a probe with Enters' test disabled ran past 150 s).
     [Theory]
-    [InlineData("uniq/N0", 30)]
-    [InlineData("uniq/(rc/N0)", 30)]
+    [InlineData("uniq{u}/N0", 30)]
+    [InlineData("uniq{u}/(rc/N0)", 30)]
     public void AHandedWritersParameterIsWalkedOncePerPartAndReach(string slot, int size)
     {
         var chain = string.Concat(Enumerable.Range(0, size).Select(static i => $"struct N{i}\n    public var a: N{i + 1}\n    public var b: N{i + 1}\n"));
         var c = MirBuildTest.Compile(chain + $"struct N{size}\n    public var v: i32\npublic func main() => ()\n" +
-            $"func fw<T, E>(x: uniq/T, y: E, ku: ref/i32 during u, set: ({slot} during u, E) -> ()) -> ()\n    return\n" +
-            $"func gw<T>(x: uniq/T, y: uniq/i32 during o, ku: ref/i32 during u, set: ({slot} during u, uniq/i32 during o) -> ()) => fw<T, uniq/i32 during o>(x, y, ku, set@move)\n");
+            $"func fw<T, E>(x: uniq/T, y: E, ku: ref{{origin u}}/i32, set: ({slot}, E) -> ()) -> ()\n    return\n" +
+            $"func gw<T>(x: uniq/T, y: uniq{{origin o}}/i32, ku: ref{{origin u}}/i32, set: ({slot}, uniq{{o}}/i32) -> ()) => fw<T, uniq{{o}}/i32>(x, y, ku, set@move)\n");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var gw = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "gw");
         var call = KotoTree.Walk(gw).OfType<InvocationKoto>().Single().CallOf()!;
@@ -323,23 +317,9 @@ public partial class TypeDagScalingTest
         Assert.Equal(Enumerable.Repeat(expected, 4), (await run).Select(static x => x.ToString()));
     }
 
-    // The `ref` chain with `merged`: its last instance read into `let v`, a `match` of its copy binding the leftmost leaf `l` and the
-    // rightmost `r`, and a nested function `inner` of the signature given, which names them.
-    private static string MergedLeaves(int size, string signature)
-    {
-        var (left, right) = ("let l", "let r");
-        for (var i = 0; i < size - 2; i++)
-        {
-            (left, right) = ($"({left}, _)", $"(_, {right})");
-        }
-
-        return InstanceChain("ref", size) + $"func merged(d: ref/D1<ref/i32 during a>) -> ()\n    let v = d{string.Concat(Enumerable.Repeat(".x", size))}\n" +
-            $"    match v@copy\n        ({left}, {right})\n            func inner{signature}\n            return\n    return\n";
-    }
-
     // D1 to Dn (structs, or enums whose Case A holds the part), each storing the next at its Type argument doubled (a Tuple, or a Tuple of
-    // two fixed arrays), the last storing the argument; D1 at i32, at `raw/i32` for `raw`, or at `ref/i32 during a` for `ref`, whose
-    // Closure with two captures also takes a second chain `during b`. A struct chain's functions read the path to Dn's argument.
+    // two fixed arrays), the last storing the argument; D1 at i32, at `raw/i32` for `raw`, or at `ref{a}/i32` for `ref`, whose
+    // Closure with two captures also takes a second chain `{b}`. A struct chain's functions read the path to Dn's argument.
     private static string InstanceChain(string form, int n)
     {
         var argument = form == "array" ? "([2 of T], [2 of T])" : "(T, T)";
@@ -350,7 +330,7 @@ public partial class TypeDagScalingTest
             text.Append(form == "enum" ? $"enum D{i}<T>\n    A({part})\n    B\n" : $"struct D{i}<T>\n    public var x: {part}\n");
         }
 
-        var root = form switch { "raw" => "D1<raw/i32>", "ref" => "D1<ref/i32 during a>", _ => "D1<i32>" };
+        var root = form switch { "raw" => "D1<raw/i32>", "ref" => "D1<ref{origin a}/i32>", _ => "D1<i32>" };
         text.Append($"func f(d: uniq/{root}, p: raw/i32) => ()\nfunc g(d: uniq/{root}) => f(d, null)\npublic func main() => ()\n");
         if (form == "enum")
         {
@@ -364,10 +344,10 @@ public partial class TypeDagScalingTest
         return form switch
         {
             "tuple" => text.Append($"func equal(a: ref/{root}, b: ref/{root}) -> bool => a{path} == b{path}\n").ToString(),
-            "ref" => text.Append($"func both(d: ref/{root}, e: ref/D1<ref/i32 during b>) -> ()\n    let v = d{path}\n    let u = e{path}\n")
+            "ref" => text.Append($"func both(d: ref/{root}, e: ref/D1<ref{{origin b}}/i32>) -> ()\n    let v = d{path}\n    let u = e{path}\n")
                 .Append("    let f = func [v, u] () => v\n    let w = f()\n    return\n")
                 .Append($"func patterns(d: ref/{root}) -> ()\n    match d{path}\n        (let a, let b)\n            let f = func [a, b] () => a\n")
-                .Append($"            let w = f()\n            return\n    return\nfunc loops(d: ref/Array<({root}, {root})>) -> ()\n    for (u, v) in d\n")
+                .Append($"            let w = f()\n            return\n    return\nfunc loops(d: ref/Array<({root}, {root.Replace("origin ", string.Empty, StringComparison.Ordinal)})>) -> ()\n    for (u, v) in d\n")
                 .Append($"        let g = func [u, v] () => u{path}\n        let z = g()\n    return\n").ToString(),
             _ => text.ToString(),
         };

@@ -119,6 +119,27 @@ public sealed partial class Binding
         return failed;
     }
 
+    // The failed premise of its Contract that a conformance's check reads, as the cause that the check rests on (SPEC 8.6, 23.1.2; PLAN
+    // G3764): the written Type that failed the premise's clause (JudgeOccurrence), whose record the Contract does not hold, else the
+    // Contract's own record. No other reader of a failed premise rests on the Type: it may have a failure of its own.
+    private PremiseFailure? FailedContractPremise(BindingScope scope)
+    {
+        var failed = this.ConsultsFailedPremise(scope);
+        if (failed?.Use is DeclarationContainerKoto { ConstraintNodes: var clauses } && scope.Constraints is { } environment)
+        {
+            for (var i = 0; i < clauses.Count; i++)
+            {
+                if (clauses[i] is IsKoto clause && HirTables.Constraint(clause) is { } fact && environment.IsFailed(fact) &&
+                    (this.failedSignaturePartVisitor ??= new(this)).Find(clause, static (binding, node) => binding.judgedOccurrences.Contains(node) && IsInvalid(node)) is { } type)
+                {
+                    return scope.FailedCause(type);
+                }
+            }
+        }
+
+        return failed;
+    }
+
     // A path keeps Proven (IsVerified) and Invalid, and a root the limit its completed Unknown rested on (Limit, which the gate reads once
     // the clause has failed: G1585); Unknown and a non-Invalid Error are verified again at each read (its open obligation answers Unknown):
     // on-demand verification until it is a scheduler's node (PLAN G170; DECISIONS BU-59). The conforming declaration's own check is
@@ -202,7 +223,7 @@ public sealed partial class Binding
         PremiseFailure? premise = null;
         if (conformance.Invalid || HirTables.ClauseFailed(conformance.Declaration) || this.HeightRefused(conformance) ||
             !ReferenceEquals(this.FirstDuplicateDeclaration(conformance.Declaration), conformance.Declaration) ||
-            (this.scopes.TryGetValue(conformance.Contract.Declaration, out var contractScope) && (premise = this.ConsultsFailedPremise(contractScope)) is not null) ||
+            (this.scopes.TryGetValue(conformance.Contract.Declaration, out var contractScope) && (premise = this.FailedContractPremise(contractScope)) is not null) ||
             this.InvalidDeclarationContext(conformance.Contract.Declaration) || this.InvalidDeclarationContext(conformance.Type.Declaration) ||
             (!this.ChecksOwnSite(conformance.Use) && (premise = this.ConsultsFailedPremise(conformance.Scope.Parent)) is not null) ||
             this.InlineCycleAtClause(conformance.RootPath))
@@ -503,7 +524,7 @@ public sealed partial class Binding
                 if (requirement.Property is { } property)
                 {
                     var propertyProof = this.VerifyPropertyRequirement(conformance, property, self, scope);
-                    if (propertyProof is ConstraintProof.Error or ConstraintProof.Refuted)
+                    if (propertyProof == ConstraintProof.Refuted)
                     {
                         proof = CombineProof(proof, Invalid(BindingRequirement.IncompatibleImplementation, [Rel(requirement.Declaration)]), true);
                         continue;
@@ -830,12 +851,7 @@ public sealed partial class Binding
                 // Both inputs as written, formed under the frozen premises (SPEC 8.5.5; design R3.3.2 B1, CC-62: reqfi's identification).
                 if (this.WrittenSignaturePart(demanded, i) is not { } required || this.WrittenSignaturePart(declared, i) is not { } actual)
                 {
-                    // SPEC 8.3.3, 23.1.2: an input that a reached limit left without its Type is an Unknown resting on the limit, one that
-                    // failed is an Error resting on it, which yields to what the use or the clause does not prove itself (CombineProof).
-                    var failed = this.Combined ? this.FailedStoredType(implementation.Parameters[i].Type, null) : null;
-                    var unread = failed is null ? ConstraintProof.Unknown : this.ResourceFailed(failed)
-                        ? this.JoinOrSettle(ConstraintProof.Unknown, this.ConstraintScope(failed).FailedCause(failed), null) : this.ErrorFrom(failed);
-                    proof = CombineProof(proof, unread, true);
+                    proof = CombineProof(proof, this.UnreadPart(implementation.Parameters[i].Type), true);
                     continue;
                 }
 
@@ -868,6 +884,13 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 8.3.3 Limits, 23.1.2: what a comparison answers for a part whose written Type `syntax` gave none: an Unknown resting on the
+    // limit that left it so, or an Error resting on its failure, which yields to what the use or the clause does not prove itself
+    // (CombineProof); an Unknown alone where it has no record yet.
+    private ConstraintProof UnreadPart(Koto? syntax)
+        => (this.Combined ? this.FailedStoredType(syntax, null) : null) is not { } failed ? ConstraintProof.Unknown
+            : this.LimitRecord(failed) ? this.JoinOrSettle(ConstraintProof.Unknown, this.ConstraintScope(failed).FailedCause(failed), null) : this.ErrorFrom(failed);
+
     // SPEC 8.3.1: a requirement or an implementation whose declaration failed supplies no evidence, a function's or an accessor's alike.
     private bool SuppliesNoEvidence(FnSig requirement, FnSig implementation)
         => this.InvalidDeclarationContext(requirement.Binder) || this.InvalidDeclarationContext(implementation.Binder);
@@ -877,6 +900,9 @@ public sealed partial class Binding
     // carries: a return without a verdict carries none.
     private (ConstraintProof Proof, IsKoto? Bound) CompatibleRequirement(BoundConformancePath conformance, FunctionKoto requirement, FunctionKoto implementation, BoundType self, BindingScope scope, MemberSelection selection)
     {
+        // As a Property's (VerifyPropertyRequirement): a header that waited for a value while it was bound or identified completes here.
+        this.BindHeader(HirTables.Symbol(requirement)!);
+        this.BindHeader(HirTables.Symbol(implementation)!);
         if (this.SuppliesNoEvidence(new(requirement), new(implementation)) || ((implementation.Modifier & ModifierKind.Unsafe) != 0 && (requirement.Modifier & ModifierKind.Unsafe) == 0) || !this.ConformanceAccessible(conformance, implementation))
         {
             return (ConstraintProof.Error, null);

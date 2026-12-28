@@ -56,12 +56,19 @@ public sealed partial class Binding
     private static BoundType? UsedType(BoundAccessor accessor)
         => accessor.Kind == PropertyAccessorKind.Get ? accessor.Result : accessor.Property.IsStored ? accessor.Input : null;
 
+    // SPEC 11.3: the written Type in which a stored accessor restates its Property's.
+    private static Koto? RestatedType(BoundAccessor accessor)
+        => !accessor.Property.IsStored ? null : accessor.Kind == PropertyAccessorKind.Set ? accessor.Declaration!.ValueType : accessor.Declaration!.ReturnType;
+
     // SPEC 11.3, 11.4: the Type an accessor's use takes, a `get` result or a stored `set` input, is its Property's Type. A mismatch is
-    // judged between formed Types only (one whose formation fails judges nothing), once per pass, so the declaration check that reports
-    // it (ValidateAccessor) and the uses that take the Property's Type instead (BindPropertyCall) agree.
+    // judged between formed Types only (one whose formation fails or that holds a value a limit left open judges nothing), once per pass, so the
+    // declaration check that reports it (ValidateAccessor) and the uses that take the Property's Type instead (BindPropertyCall) agree. Where an
+    // Origin of either rests on a failed entry (FormsOverFailure), that position holds and every other is compared, both ways (FitOrigin; SPEC 23.1.2).
     private bool AccessorTypeMismatch(BoundAccessor accessor)
         => accessor.TypeMismatch ??= accessor.Declaration is { } syntax && UsedType(accessor) is { } used &&
             accessor.Property.Type is { } type && !ReferenceEquals(used, type) &&
+            (!(this.Rests(type) || this.Rests(used)) || !this.IsSubtypeAt(used, type, syntax, default) || !this.IsSubtypeAt(type, used, syntax, default)) &&
+            !this.ContractType(used, this.scopes[syntax]).ContainsRested && !this.ContractType(type, this.scopes[syntax]).ContainsRested &&
             this.CheckTypeConstraints(used, this.scopes[syntax], syntax) == ConstraintProof.Proven && this.CheckTypeConstraints(type, this.scopes[syntax], syntax) == ConstraintProof.Proven;
 
     private void IndexAccessor(PropertyAccessorKoto syntax, BindingScope scope)
@@ -115,13 +122,15 @@ public sealed partial class Binding
         this.BindAccessorReceiver(property.Setter);
         var getterScope = property.Getter.Declaration is { } get ? this.scopes[get] : scope;
         property.Symbol.Type = this.BindType(syntax.TypeKoto!, property.IsStored ? scope : getterScope); // SPEC 11.6: stated, or the parser's recovery Type.
+        this.BindAccessorSignature(property.Getter); // SPEC 11.3: they read the Property's Type, a withheld one's formed value as a function's symbols do.
+        this.BindAccessorSignature(property.Setter);
         if (Withheld(syntax.TypeKoto, property.Symbol.Type))
         {
             return false;
         }
 
-        this.BindAccessorSignature(property.Getter); // SPEC 11.3: they read the Property's Type.
-        this.BindAccessorSignature(property.Setter);
+        this.CompleteAccessorSignature(property.Getter);
+        this.CompleteAccessorSignature(property.Setter);
         return true;
     }
 
@@ -142,6 +151,11 @@ public sealed partial class Binding
         }
 
         var scope = this.scopes[syntax!];
+        if (RestatedType(accessor) is not null)
+        {
+            this.OriginDeclarationFor(syntax!); // What it omits is a pending slot (BindAccessorSignature).
+        }
+
         this.BeginOriginDeclaration(syntax!, scope);
         if (syntax!.ReceiverType is { } receiver)
         {
@@ -174,15 +188,6 @@ public sealed partial class Binding
         }
 
         var scope = this.scopes[syntax!];
-        if (property.IsStored && property.Type is { } storageType)
-        {
-            var inheritedSyntax = accessor.Kind == PropertyAccessorKind.Set ? syntax!.ValueType : syntax!.ReturnType;
-            if (inheritedSyntax is not null)
-            {
-                this.InheritOriginContract(inheritedSyntax, storageType);
-            }
-        }
-
         if (accessor.Kind == PropertyAccessorKind.Set)
         {
             accessor.Input = syntax!.ValueType is { } input ? this.BindType(input, scope) : this.BindImplicitSetterInput(property, accessor, scope);
@@ -194,11 +199,29 @@ public sealed partial class Binding
 
         accessor.Result = syntax!.ReturnType is { } result ? this.BindType(result, scope) : accessor.Kind == PropertyAccessorKind.Get ? property.Type : BoundType.Unit;
         accessor.SignatureSymbol!.Type = accessor.Result;
-        this.CompleteOriginDeclaration(this.originDeclarations.GetValueOrDefault(syntax));
+    }
+
+    // SPEC 11.3, 15.3.3: the Origins of a written accessor's signature, completed once, and the Types that take them; what a stored one omits is its
+    // Property's Origin at the same place.
+    private void CompleteAccessorSignature(BoundAccessor accessor)
+    {
+        if (!accessor.IsPresent || accessor.IsStandard)
+        {
+            return;
+        }
+
+        var syntax = accessor.Declaration!;
+        var declaration = this.originDeclarations.GetValueOrDefault(syntax);
+        if (accessor.Property.Type is { } storage && RestatedType(accessor) is { } restated && HirTables.TypeOf(restated) is { } written)
+        {
+            this.InheritPlaces(declaration!, restated, 1, storage, written);
+        }
+
+        this.CompleteOriginDeclaration(declaration);
         accessor.Receiver = (syntax.ReceiverType is null ? null : HirTables.TypeOf(syntax.ReceiverType)) ?? accessor.Receiver;
         accessor.Input = (syntax.ValueType is null ? null : HirTables.TypeOf(syntax.ValueType)) ?? accessor.Input;
         accessor.Result = (syntax.ReturnType is null ? null : HirTables.TypeOf(syntax.ReturnType)) ?? accessor.Result;
-        accessor.SignatureSymbol.Type = accessor.Result;
+        accessor.SignatureSymbol!.Type = accessor.Result;
         if (accessor.SelfSymbol is { } self)
         {
             self.Type = accessor.Receiver;
@@ -249,7 +272,7 @@ public sealed partial class Binding
         // Check before publishing Property verification or building conformance witnesses.
         for (var i = 0; i < this.projectionUses.Count; i++)
         {
-            var use = this.projectionUses[i];
+            var use = this.ProjectionUse(i);
             var declaration = PropertySignatureOwner(use.Use);
             var syntax = declaration as PropertyKoto ?? declaration?.Parent as PropertyKoto;
             if (syntax is null || HirTables.Symbol(syntax)?.Property is not { } property)

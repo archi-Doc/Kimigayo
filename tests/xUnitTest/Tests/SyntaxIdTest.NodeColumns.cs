@@ -134,7 +134,7 @@ public partial class SyntaxIdTest
     // at its node's id, which a synthesized node's renumbering may change (Symbols: a declaration's symbol; Receivers: Point's implicit
     // constructor's `self`; EnumConstructions: `.Some(1)`'s plan; CopyDeclarations: a `Self is Copy` clause's declaration; CopyByType:
     // its container's list; OverrideEntries: a Type's implementations by original; SpecializationStorage: Milestone11's specialization
-    // entries, reused by every Bind; KnownBases: j4's known base, which the Binds after its first start from; Refusals: the refusal a
+    // entries, reused by every Bind; Refusals: the refusal a
     // losing candidate's request past the round bound holds, unsettled, in a valid program, G881b's xovm; GatheredGroups: a call's
     // group gathered from two aliases' groups, the same list refilled at each Bind, R7-N5 B1b-1). The column is read by
     // reflection, since the families' rows differ. FormationCauses (R7-N5 B3-2) has no row: its rows are a failing program's and each
@@ -152,9 +152,8 @@ public partial class SyntaxIdTest
     [InlineData("OverrideEntries", "open struct Base<T>\n    public func ordinary(self: objref/Self) -> i32 => 1\n    public virtual func read(self: objref/Self, other: objref/Leaf<T>) -> i32 => 1\nstruct Leaf<T> : Base<T>\n    override func read(self: objref/Self, other: objref/Leaf<T>) -> i32\n        return self.ordinary()\n()")]
     [InlineData("SpecializationsByOriginal", "milestone:Milestone11")]
     [InlineData("SpecializationStorage", "milestone:Milestone11")]
-    [InlineData("KnownBases", BaseInputFormationBindingTest.J4)]
     [InlineData("OriginDeclarations", "milestone:Milestone13")]
-    [InlineData("DiscoveredOrigins", "milestone:Milestone13")]
+    [InlineData("DiscoveredOrigins", "func keep(x: ref{origin a}/i32) -> ref{a}/i32 => x\nlet n = 7\nlet kept = keep(n@ref)\n")]
     [InlineData("SlotPropertyNodes", "milestone:Milestone10")]
     [InlineData("InitializerOrigins", "milestone:Milestone13")]
     [InlineData("PropertyCalls", "milestone:Milestone26")]
@@ -185,17 +184,15 @@ public partial class SyntaxIdTest
         Assert.Same(before, Read<Array>(Column(), "arena"));
         var kept = Column().GetType().GetMethod("Get", Members)!.Invoke(Column(), [node.SyntaxId]);
         Assert.Equal(row, kept);
-        Assert.Same(Kept(row), Kept(kept));
+        Assert.Same(row, kept);
 
-        static object? Kept(object? row) => row is ITuple known ? known[0] : row; // KnownBases' row holds its Type beside its state.
         object Column() => field.GetValue(HirTables.In(c.Kotonoha.Syntax).Families)!;
     }
 
     // G949 D2b-d's d10, per pass or edit family: an edit's renumbering hands the family's column over, stale, so the Bind after each
     // edit empties it at its first write and rewrites its rows in the same arena (AssociatedOrigins: an associated Type's Origin
     // parameters; ShapeContractHeads: the shape contracts of an overload group whose every pair shares a slot; ObjectErasures: an
-    // override's call through its receiver's erased view, VirtualEntryErasureTest's program; InheritedOriginTypes: Milestone11's omitted
-    // inherited Origins; DeferredConstraints: Milestone10's clause decisions; Matches: Milestone10's match plans; Adaptations: Milestone10's
+    // override's call through its receiver's erased view, VirtualEntryErasureTest's program; DeferredConstraints: Milestone10's clause decisions; Matches: Milestone10's match plans; Adaptations: Milestone10's
     // implicit adaptations; VirtualOverrides: that program's override; AliasTargets and ImportedContainers: an unnamed alias of a
     // generic container's group whose struct a parameter names; FailingSteps: a path whose qualifier is missing (N1-13 B1);
     // R7-N5's: PairFollows, a `@follow` of a pair layer;
@@ -222,10 +219,9 @@ public partial class SyntaxIdTest
     // a kept family's two arenas alternate, so after an even number of edits a kept column's arena is again its first.
     [Trait("Purpose", "Allocation")]
     [Theory]
-    [InlineData("AssociatedOrigins", "contract C\n    associate Item(a) for ref/i32 during a\n")]
+    [InlineData("AssociatedOrigins", "contract C\n    associate Item{origin a} for ref{a}/i32\n")]
     [InlineData("ShapeContractHeads", "candidates")]
     [InlineData("ObjectErasures", "open struct Base<T>\n    public func ordinary(self: objref/Self) -> i32 => 1\n    public virtual func read(self: objref/Self, other: objref/Leaf<T>) -> i32 => 1\nstruct Leaf<T> : Base<T>\n    override func read(self: objref/Self, other: objref/Leaf<T>) -> i32\n        return self.ordinary()\n()")]
-    [InlineData("InheritedOriginTypes", "milestone:Milestone11")]
     [InlineData("DeferredConstraints", "milestone:Milestone10")]
     [InlineData("Matches", "milestone:Milestone10")]
     [InlineData("Adaptations", "milestone:Milestone10")]
@@ -236,7 +232,7 @@ public partial class SyntaxIdTest
     [InlineData("AliasTargets", "alias Outer<i32>.Helpers\nstruct Outer<T>\n    public group Helpers\n        public struct Tag\nfunc f(value: Tag) => ()\n")]
     [InlineData("ImportedContainers", "alias Outer<i32>.Helpers\nstruct Outer<T>\n    public group Helpers\n        public struct Tag\nfunc f(value: Tag) => ()\n")]
     [InlineData("FailingSteps", "func f(x: Missing.Inner) => ()\n", DiagnosticCode.UnresolvedBinding_Kd)]
-    [InlineData("PairFollows", "struct Box<E>\n    public var item: E\n    public init(item: E) => self.item = item@move\nfunc view<s/T>(box: ref/Box<s/T>) -> ref/T during box\n    s is value or valueborrow\n    return box.item@follow@ref\n")]
+    [InlineData("PairFollows", "struct Box<E>\n    public var item: E\n    public init(item: E) => self.item = item@move\nfunc view<s/T>(box: ref/Box<s/T>) -> ref{box}/T\n    s is value or valueborrow\n    return box.item@follow@ref\n")]
     [InlineData("ImplicitPairFollows", "milestone:Milestone28")]
     [InlineData("EffectBoundRejections", "open struct B\n    public virtual func f(self: objref/Self) -> i32\n        effect confined\n        effect confined\n        return 1\n", DiagnosticCode.InvalidEffectBound_Kd)]
     [InlineData("ReceiverOperations", "struct S\n    public let value: i32 = 7\n    public init() => ()\n    public func get(self: ref/Self) -> i32 => self.value\nfunc f(s: ref/S) -> i32 => s.value + s.get()\n")]
@@ -260,7 +256,7 @@ public partial class SyntaxIdTest
     [InlineData("ResolvedSlices", "let values: [4 of i32] = [1, 2, 3, 4]\nlet inner = 1..^1\nlet part = values[inner]\n")]
     [InlineData("ResolvingTypes", "let x: i32 = 1\n")]
     [InlineData("SynthesizedCalls", "milestone:Milestone23")]
-    [InlineData("DeferredDefaults", "struct Box {a}\n    public let v: ref/i32 during a\n    public init(v: ref/i32 during a) => self.v = v\npublic func main() => ()\nfunc f(p: ref/i32 during static) -> i32\n    var r = p\n    let c = func (k: Option<ref/i32 during r>) -> Box => Box.init(r)\n    return 0\n")]
+    [InlineData("DeferredDefaults", "struct Box {origin a}\n    public let v: ref{a}/i32\n    public init(v: ref{a}/i32) => self.v = v\npublic func main() => ()\nfunc f(p: ref{static}/i32) -> i32\n    var r = p\n    let c = func (k: Option<ref{r}/i32>) -> Box => Box.init(r)\n    return 0\n")]
     [InlineData("PropertyUpdateInputs", "struct HY<S>\n    public var x: S\n        set(value: S) -> ()\n            storage = value@move\n    public init(x: S) => self.x = x@move\npublic func main()\n    var h = HY<i32>.init(x: 3)\n    h.x += 4\n")]
     [InlineData("EvidenceVariables", "func idf(n: ref/i32) -> ref/i32 => n\nfunc via<T>(g: (T) -> T, x: T) -> T => g(x@move)\nfunc use(k: ref/i32) -> i32\n    let z = via(idf, k)\n    return z@follow\n")]
     public void AStampedFamilyKeepsItsArenaAcrossEdits(string family, string program, DiagnosticCode? reported = null)

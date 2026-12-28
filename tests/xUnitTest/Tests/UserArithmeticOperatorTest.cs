@@ -194,7 +194,7 @@ public class UserArithmeticOperatorTest
     [Fact]
     public void KnownReferenceLayersUseTheSameSharedAcquisition()
     {
-        const string Program = "\nfunc inspect(value: ref/(ref/Value during b)) -> i32 => value + 2\nlet value = Value.init()\nlet inner = value@ref\nlet outer = inner@ref\nrequire inspect(outer) == 42 else => $abort(\"layers\")";
+        const string Program = "\nfunc inspect(value: ref/ref{origin b}/Value) -> i32 => value + 2\nlet value = Value.init()\nlet inner = value@ref\nlet outer = inner@ref\nrequire inspect(outer) == 42 else => $abort(\"layers\")";
         ScalarEmissionTest.EmitFixture("UserArithmeticLayers", Declarations + Program, string.Empty);
     }
 
@@ -558,14 +558,14 @@ public class UserArithmeticOperatorTest
     [Fact]
     public void ResultsMayKeepExistingExternalDependencies()
     {
-        const string Program = "struct View {a}\n    Self is Addable<()>\n    associate Output is ref/i32 during a\n    let value: ref/i32 during a\n    public init(value: ref/i32 during a) => self.value = value\n    public func added(self: ref/Self, right: ref/()) -> ref/i32 during a => self.value\nlet n = 42\nlet view = View.init(n@ref)\nlet result = view + ()\nrequire result == 42 else => $abort(\"external dependency\")";
+        const string Program = "struct View {origin a}\n    Self is Addable<()>\n    associate Output is ref{a}/i32\n    let value: ref{a}/i32\n    public init(value: ref{a}/i32) => self.value = value\n    public func added(self: ref/Self, right: ref/()) -> ref{a}/i32 => self.value\nlet n = 42\nlet view = View.init(n@ref)\nlet result = view + ()\nrequire result == 42 else => $abort(\"external dependency\")";
         ScalarEmissionTest.EmitFixture("UserArithmeticExternal", Program, string.Empty);
     }
 
     [Fact]
     public void OriginsCannotChooseBetweenStructurallyEqualCounterparts()
     {
-        const string Program = "struct View {source}\n    let value: ref/i32 during source\nfunc select<L>(left: ref/L, right: ref/(View during a), marker: ref/i32 during b) -> i32\n    L is Addable<View during a> and Addable<View during b>\n    return left + right\n()";
+        const string Program = "struct View {origin source}\n    let value: ref{source}/i32\nfunc select<L>(left: ref/L, right: ref/View{origin a}, marker: ref{origin b}/i32) -> i32\n    L is Addable<View{a}> and Addable<View{b}>\n    return left + right\n()";
         var result = DiagnosticCorpus.Check(Program);
         var error = Assert.Single(result.Diagnostics, static x => x.Code == nameof(DiagnosticCode.ArithmeticSelection_Kd));
         Assert.Equal(new DiagnosticValue("cause", DiagnosticValueKind.Enumeration, "Ambiguous"), error.Reason![4]);
@@ -772,11 +772,11 @@ public class UserArithmeticOperatorTest
     [InlineData("lp-id-run-v", LeftValue + "func f<T, U, V>(t: ref/T, v: ref/V) -> V.(LeftAddable<U>).Output\n    T is U\n    V is LeftAddable<U>\n    return t + v\nfunc g(v: ref/Value, n: i32) -> i32 => f<i32, i32, Value>(n, v)\n" + MainLine, "")]
     [InlineData("lp-id-w-i", "func f<T, U, V, W>(t: ref/T, v: ref/V) -> ()\n    T is U\n    V is LeftAddable<W>\n    let x = t + v\n" + MainLine, "UnprovenConstraint_Kd: let x = t + v")]
     [InlineData("lp-id-two-v", "func f<T, U, V>(t: ref/T, v: ref/V) -> ()\n    T is U\n    V is LeftAddable<U> and LeftAddable<T>\n    let x = t + v\n" + MainLine, "")]
-    [InlineData("o1-v", "func f<V>(u: ref/(ref/i32 during y, i32), v: ref/V, n: ref/i32 during z) -> ()\n    origin y outlives z\n    V is LeftAddable<(ref/i32 during z, i32)>\n    let x = u + v\n" + MainLine, "")]
-    [InlineData("o1-i", "func f<V>(u: ref/(ref/i32 during y, i32), v: ref/V, n: ref/i32 during z) -> ()\n    V is LeftAddable<(ref/i32 during z, i32)>\n    let x = u + v\n" + MainLine, "UnprovenOriginRelation_Kd: let x = u + v")]
+    [InlineData("o1-v", "func f<V>(u: ref/(ref{origin y}/i32, i32), v: ref/V, n: ref{origin z}/i32) -> ()\n    y outlives z\n    V is LeftAddable<(ref{z}/i32, i32)>\n    let x = u + v\n" + MainLine, "")]
+    [InlineData("o1-i", "func f<V>(u: ref/(ref{origin y}/i32, i32), v: ref/V, n: ref{origin z}/i32) -> ()\n    V is LeftAddable<(ref{z}/i32, i32)>\n    let x = u + v\n" + MainLine, "UnprovenOriginRelation_Kd: let x = u + v")]
     [InlineData("compound-v", "func f<T, U, V>(t: T, v: ref/V) -> T\n    T is Copy\n    T is U\n    V is LeftAddable<U>\n    V.(LeftAddable<U>).Output is T\n    var a = t\n    a += v\n    return a\n" + MainLine, "")]
-    [InlineData("inline-let-i", "func f<V>(v: ref/V, n: ref/i32 during z) -> ()\n    V is LeftAddable<(ref/i32 during z, i32)>\n    let a = 1\n    let t = (a@ref, 2)\n    let x = t + v\n" + MainLine, "UnsatisfiedOriginRelation_Kd: let x = t + v")]
-    [InlineData("inline-i", "func f<V>(v: ref/V, n: ref/i32 during z) -> ()\n    V is LeftAddable<(ref/i32 during z, i32)>\n    let a = 1\n    let x = (a@ref, 2) + v\n" + MainLine, "")]
+    [InlineData("inline-let-i", "func f<V>(v: ref/V, n: ref{origin z}/i32) -> ()\n    V is LeftAddable<(ref{z}/i32, i32)>\n    let a = 1\n    let t = (a@ref, 2)\n    let x = t + v\n" + MainLine, "UnsatisfiedOriginRelation_Kd: let x = t + v")]
+    [InlineData("inline-i", "func f<V>(v: ref/V, n: ref{origin z}/i32) -> ()\n    V is LeftAddable<(ref{z}/i32, i32)>\n    let a = 1\n    let x = (a@ref, 2) + v\n" + MainLine, "")]
     public void TheRightsEvidenceHoldsForTheLeftItNames(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [c3-3 b1a]", program, records);
 
@@ -850,7 +850,7 @@ public class UserArithmeticOperatorTest
     [Fact]
     public void AnImplementationCannotReturnItsFreshInspectionLoan()
     {
-        const string Source = "struct View {a}\n    Self is Addable<()>\n    associate Output is ref/i32 during a\n    let value: i32 = 42\n    public func added(self: ref/Self, right: ref/()) -> ref/i32 during a => self.value@ref\n()";
+        const string Source = "struct View {origin a}\n    Self is Addable<()>\n    associate Output is ref{a}/i32\n    let value: i32 = 42\n    public func added(self: ref/Self, right: ref/()) -> ref{a}/i32 => self.value@ref\n()";
         var c = MinimalEmissionTest.Analyze(Source);
         Assert.False(c.Binding.Result.IsComplete && c.Analysis.IsVerified); // R7-O1 H: the analysis rejects it (A5's record; Binding judges no body relation, F-H1-5).
         var error = Assert.Single(CompilationTestHelper.PublishedErrors(c));

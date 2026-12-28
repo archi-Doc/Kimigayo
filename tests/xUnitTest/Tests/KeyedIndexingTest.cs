@@ -80,7 +80,7 @@ public class KeyedIndexingTest
     // SPEC 4.8.2: the read operations of fixed arrays and Array mean the same operation on their whole-range Slice, for
     // positions of every form, valid or not.
     private const string ReadApis =
-        "func value(o: Option<ref/i32 during a>) -> i32\n    match o\n        .Some(let x) => return x\n        .None => return -1\n" +
+        "func value(o: Option<ref{origin a}/i32>) -> i32\n    match o\n        .Some(let x) => return x\n        .None => return -1\n" +
         "func size(o: Option<Slice<i32>>) -> isize\n    match o\n        .Some(let s)\n            let handle = s@follow\n            return handle.length\n        .None => return -1\n" +
         "func split(o: Option<(Slice<i32>, Slice<i32>)>) -> isize\n    match o\n        .Some(let parts) => return parts.0.length\n        .None => return -1\n" +
         "func position<P>(fixed: ref/[4 of i32], array: ref/Array<i32>, p: P) -> bool\n    P is Position\n" +

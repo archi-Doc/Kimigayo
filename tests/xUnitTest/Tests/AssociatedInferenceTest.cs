@@ -259,9 +259,9 @@ public partial class AssociatedInferenceTest
     [InlineData(true)]
     public void OuterOriginsArePreservedWithOrWithoutExplicitSpecification(bool explicitBinding)
     {
-        var source = "struct S {source}\n    contract C\n        associate Item\n        func read(self: ref/Self) -> Self.Item\n    Self is C\n" +
-            (explicitBinding ? "    associate C.Item is ref/i32 during source\n" : string.Empty) +
-            "    let value: ref/i32 during source\n    public func read(self: ref/Self) -> ref/i32 during source => self.value";
+        var source = "struct S {origin source}\n    contract C\n        associate Item\n        func read(self: ref/Self) -> Self.Item\n    Self is C\n" +
+            (explicitBinding ? "    associate C.Item is ref{source}/i32\n" : string.Empty) +
+            "    let value: ref{source}/i32\n    public func read(self: ref/Self) -> ref{source}/i32 => self.value";
         var c = Bound(source);
         var type = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "S");
         var contract = type.NestedContainers.Single(x => x.Name == "C");
@@ -472,7 +472,7 @@ public partial class AssociatedInferenceTest
     [Fact]
     public void KnownResultPortionsRetainOrdinaryOriginCompatibility()
     {
-        Bound("struct S {longer, shorter}\n    origin longer outlives shorter\n    contract C\n        associate Item\n        func read() -> (Self.Item, ref/i32 during shorter)\n    Self is C\n    public func read() -> (i32, ref/i32 during longer) => $abort(\"unused\")");
+        Bound("struct S {origin longer, origin shorter}\n    longer outlives shorter\n    contract C\n        associate Item\n        func read() -> (Self.Item, ref{shorter}/i32)\n    Self is C\n    public func read() -> (i32, ref{longer}/i32) => $abort(\"unused\")");
     }
 
     [Theory]
@@ -480,9 +480,9 @@ public partial class AssociatedInferenceTest
     [InlineData(true, true)]
     public void ConflictingOriginsNeedAnExplicitCompatiblePublicType(bool explicitBinding, bool valid)
     {
-        var c = CompilationTestHelper.ParseSuccess("struct S {longer, shorter}\n    origin longer outlives shorter\n    contract C\n        associate Item\n        func read() -> Self.Item\n        func other() -> Self.Item\n    Self is C\n" +
-            (explicitBinding ? "    associate C.Item is ref/i32 during shorter\n" : string.Empty) +
-            "    public func read() -> ref/i32 during longer => $abort(\"unused\")\n    public func other() -> ref/i32 during shorter => $abort(\"unused\")");
+        var c = CompilationTestHelper.ParseSuccess("struct S {origin longer, origin shorter}\n    longer outlives shorter\n    contract C\n        associate Item\n        func read() -> Self.Item\n        func other() -> Self.Item\n    Self is C\n" +
+            (explicitBinding ? "    associate C.Item is ref{shorter}/i32\n" : string.Empty) +
+            "    public func read() -> ref{longer}/i32 => $abort(\"unused\")\n    public func other() -> ref{shorter}/i32 => $abort(\"unused\")");
         Assert.True(c.Bind().IsComplete == valid, Describe(c));
     }
 
@@ -494,7 +494,7 @@ public partial class AssociatedInferenceTest
 
     [Theory]
     [InlineData("ref/i32", "")]
-    [InlineData("ref/i32 during a", "        origin a == static\n")]
+    [InlineData("ref{origin a}/i32", "        a outlives static\n        static outlives a\n")]
     public void PartialResultsCompleteIndependentOriginsWithTheOrdinaryHeader(string result, string clause)
     {
         var c = Bound("contract C\n    associate Item\n    associate Other\n    func read() -> (Self.Item, Self.Other)\n    func other() -> Self.Other\nstruct S\n    Self is C\n    public func read() -> (" + result + ", Self.Other)\n" + clause + "        $abort(\"unused\")\n    public func other() -> i32 => 1");
@@ -743,20 +743,20 @@ public partial class AssociatedInferenceTest
     }
 
     // R7-N6 (SPEC 8.3.3 Limits, 8.5.4, 23.1.2): in a ring whose component reaches its limit at R0, each Ri's own InvalidAssociatedType
-    // for P(a), never inferred and unspecified, stays beside the one AnalysisLimit; R1-R8's limit rests and the results' InvalidConstraint
+    // for P{a}, never inferred and unspecified, stays beside the one AnalysisLimit; R1-R8's limit rests and the results' InvalidConstraint
     // records rest on reported failures (rule W, DECISIONS Q13: -48 InvalidConstraint_Kd). The controls report the limit alone.
     [Theory]
-    [InlineData("t-s3", "    associate P(a)\n", "", "1*AnalysisLimit_Kd 9*InvalidAssociatedType_Kd")]
+    [InlineData("t-s3", "    associate P{origin a}\n", "", "1*AnalysisLimit_Kd 9*InvalidAssociatedType_Kd")]
     [InlineData("t-s3c", "", "", "1*AnalysisLimit_Kd")]
-    [InlineData("t-s3v", "    associate P(a)\n", "    associate RC.P(a) is View{view}\n        origin view.source == a\n", "1*AnalysisLimit_Kd")]
+    [InlineData("t-s3v", "    associate P{origin a}\n", "    associate RC.P{origin a} is View{a}\n", "1*AnalysisLimit_Kd")]
     public void AConformancesOwnRecordStaysBesideItsComponentsLimit(string form, string contract, string conformance, string records)
         => Assert.Equal(form + ": " + records, form + ": " + DiagnosticCorpus.RecordProfile(Ring(contract, conformance), "Application"));
 
-    // R7-N6 (SPEC 8.5.4, 15.3.3, 23.1.2): B's absence rests on its failed specification (its rest's own input), and Item(a)'s own record,
-    // which reads nothing of B's specification, stays direct beside it (t-s4m); without Item(a) only the name's record stands.
+    // R7-N6 (SPEC 8.5.4, 15.3.3, 23.1.2): B's absence rests on its failed specification (its rest's own input), and Item{a}'s own record,
+    // which reads nothing of B's specification, stays direct beside it (t-s4m); without Item{a} only the name's record stands.
     [Theory]
     [InlineData("t-s4mc", "", "UnresolvedBinding_Kd: associate K.B is [2 of Missing]")]
-    [InlineData("t-s4m", "    associate Item(a)\n", "InvalidAssociatedType_Kd: Self is K | UnresolvedBinding_Kd: associate K.B is [2 of Missing]")]
+    [InlineData("t-s4m", "    associate Item{origin a}\n", "InvalidAssociatedType_Kd: Self is K | UnresolvedBinding_Kd: associate K.B is [2 of Missing]")]
     public void AnOwnRecordStaysBesideARestOnAFailedSpecification(string form, string identity, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, "contract K\n" + identity + "    associate B\nstruct S\n    Self is K\n    associate K.B is [2 of Missing]\n()", records);
 
@@ -788,7 +788,7 @@ public partial class AssociatedInferenceTest
 
     // The ring R0..R8: each conforms to RC through the next one's X and Y (design R7-N6 §2, t-s3).
     private static string Ring(string contract, string conformance)
-        => "struct View {source}\n    public let value: ref/i32 during source\ncontract RC\n    associate X\n    associate Y\n" + contract +
+        => "struct View {origin source}\n    public let value: ref{source}/i32\ncontract RC\n    associate X\n    associate Y\n" + contract +
             "    func a(self: ref/Self) -> Self.X\n    func b(self: ref/Self) -> Self.X\n    func c(self: ref/Self) -> Self.Y\n    func d(self: ref/Self) -> Self.Y\n" +
             string.Concat(Enumerable.Range(0, 9).Select(i => $"struct R{i}\n    Self is RC\n{conformance}    public func a(self: ref/Self) -> R{(i + 1) % 9}.(RC).X => $abort(\"a\")\n" +
                 $"    public func b(self: ref/Self) -> R{(i + 1) % 9}.(RC).Y => $abort(\"b\")\n    public func c(self: ref/Self) -> i32 => 0\n    public func d(self: ref/Self) -> R{(i + 1) % 9}.(RC).X => $abort(\"d\")\n")) +

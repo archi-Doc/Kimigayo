@@ -49,7 +49,7 @@ public sealed partial class Binding
     // SPEC 8.6.1, 8.3.3 (PLAN G2242, G2426): what a body owed before its pass published the columns, each an atom (Constraint), a Type that it
     // formed (Formed) or a Closure whose header it bound (neither: StateEvidence), with its use and body: the constant initializer of a
     // static that a header's length names binds with that header (MayBeConstant), and a qualifier written in it forms a Type
-    // (S<ref/i32 during static>.D.m), which the publication's own inputs may demand (a witness's header that PrepareAssociatedInference or
+    // (S<ref{static}/i32>.D.m), which the publication's own inputs may demand (a witness's header that PrepareAssociatedInference or
     // VerifyConformances reads), so no place of the publication precedes every such body. Owed at the publication, in its own body, as every
     // other.
     private readonly List<(BoundConstraint? Constraint, BoundType? Formed, EvidenceUse At, ExecutableBody Body)> earlyEvidence = new();
@@ -137,7 +137,7 @@ public sealed partial class Binding
         => constraint is { Kind: ConstraintKind.Callable } || (constraint is { Kind: ConstraintKind.And } && (NamesCallable(constraint.Left) || NamesCallable(constraint.Right)));
 
     // `type` with a number at each position of it with its places apart (PlacesApart, bound to `declaration`), the first behind those that `behind` has; it takes what `type` has at each. An
-    // Origin that stands at no position, behind a raw layer or in a signature, is `type`'s own.
+    // Origin that stands at no position, behind a raw layer or in a signature, is `type`'s own. Past FlowBound the reader numbers nothing (TyCtxt.NumberedInstance).
     internal BoundType Apart(BoundType type, Koto declaration, List<BoundOrigin?> behind)
     {
         var (apart, first) = (new PlacesApart(this, declaration), behind.Count);
@@ -147,7 +147,7 @@ public sealed partial class Binding
             behind.Add(place.Origin is { } atom ? apart.Of(atom) : null);
         }
 
-        return new PlacesAgain(this, apart).Part(this.types.Numbered(made, first), default);
+        return behind.Count > TyCtxt.FlowBound ? type : new PlacesAgain(this, apart).Part(this.types.Numbered(made, first), default);
     }
 
     // NamesCallable of a member's clauses and of the conditions of the block that holds it (MemberAtoms).
@@ -1005,7 +1005,7 @@ public sealed partial class Binding
     private List<OriginRelation> SignatureEvidence(Koto signature)
     {
         this.AddSignatureParts(signature);
-        foreach (var projection in this.writtenProjections.Where(x => ReferenceEquals(x.Signature, signature)).ToList())
+        foreach (var projection in this.writtenProjections.Where(x => ReferenceEquals(x.Signature, signature) && StatesPremise(x)).ToList())
         {
             this.AddProjectionParts(projection, null, signature, signature);
         }
@@ -1407,7 +1407,7 @@ public sealed partial class Binding
     {
         if (constraint is not null)
         {
-            this.OweEvidence(constraint, at.Scope, at.Use);
+            this.OweEvidence(constraint, at.Scope, at.Use, at.Comparison);
         }
         else if (formed is not null)
         {
@@ -1430,20 +1430,20 @@ public sealed partial class Binding
         this.earlyEvidence.Add((constraint, formed, at, this.formingBody));
     }
 
-    private void OweEvidence(BoundConstraint constraint, BindingScope scope, Koto use)
+    private void OweEvidence(BoundConstraint constraint, BindingScope scope, Koto use, in CallableInstance comparison = default)
     {
         if (this.publishesConditions != true)
         {
             if (this.publishesConditions is null)
             {
-                this.HoldEvidence(constraint, null, new(scope, use));
+                this.HoldEvidence(constraint, null, new(scope, use, comparison));
             }
 
             this.SupplyCallable(constraint, new(scope, OutsideInputs(use))); // It rests on no column, and the publication may follow the reading of its regions.
             return;
         }
 
-        this.FormEvidence(this.OwingRows(null, constraint, new(scope, OutsideInputs(use), Late: this.formingBody.IsBody, Supplies: this.formingBody.IsBody)), use, stated: false);
+        this.FormEvidence(this.OwingRows(null, constraint, new(scope, OutsideInputs(use), comparison, Late: this.formingBody.IsBody, Supplies: this.formingBody.IsBody)), use, stated: false);
     }
 
     // The rows that a use owes of the formation of `formed`, or else of the evidence for `constraint`. One whose paths leave different ones by what is open is kept for
@@ -1939,7 +1939,12 @@ public sealed partial class Binding
         var (view, apart) = (this.retentionViews.Instantiated, new PlacesApart(this, type.Symbol!.Declaration));
         var form = new FormEndImage(this, view, at);
         var self = apart.Part(type, default);
-        this.retentionUnsupported |= apart.Places.Count > TyCtxt.FlowBound;
+        if (apart.Places.Count > TyCtxt.FlowBound)
+        {
+            this.retentionUnsupported = true;
+            return [];
+        }
+
         (var awaits, this.evidenceAwaits) = (this.evidenceAwaits, []);
         var scope = this.ScopeRows(self, at);
         this.evidenceAwaits = awaits; // The scope holds on the path, whatever its evidence waits for.
@@ -2054,11 +2059,14 @@ public sealed partial class Binding
     }
 
     // A Type with a fixed Origin of `declaration` at each place (Part), and of each the Origin that the Type has there (Of). One at `static` stays, as no Loan stands there, and so
-    // does one that a call of a part chooses. A Type that names one part twice at each level has more places than its reading is worth: past FlowBound the rest stays, and the
-    // reader is Unsupported (PlacedRows, TyCtxt.NumberedInstance).
+    // does one that a call of a part chooses. A Type that names one part twice at each level has more places than its reading is worth: past FlowBound the rest stays.
+    // PlacedRows is then Unsupported and reads nothing further. Apart asks by the positions, which are fewer (a callable's signature and a raw layer have none):
+    // between the two it numbers the rest as it stands, two places at one Origin as one, so the call relates more than it should, never less.
+    // A part in which no place stands is read once; any other makes new places wherever it stands.
     private struct PlacesApart(Binding binding, Koto declaration) : IPartRewrite, IOriginImage
     {
         internal readonly List<(BoundOrigin Held, BoundOrigin Atom)> Places = [];
+        private readonly HashSet<BoundType> without = [];
 
         public readonly BoundOrigin Origin(BoundOrigin origin, OriginVariance row, int place = -1)
         {
@@ -2073,7 +2081,16 @@ public sealed partial class Binding
         }
 
         public BoundType Part(BoundType part, OriginVariance row, in PartSite at = default)
-            => !part.CarriesOrigin || this.Places.Count > TyCtxt.FlowBound ? part : binding.RebuildEachPart(part, row, ref this);
+        {
+            if (!part.CarriesOrigin || this.Places.Count > TyCtxt.FlowBound || this.without.Contains(part))
+            {
+                return part;
+            }
+
+            var (count, made) = (this.Places.Count, binding.RebuildEachPart(part, row, ref this));
+            _ = this.Places.Count == count && this.without.Add(part);
+            return made;
+        }
 
         public readonly BoundOrigin Of(BoundOrigin atom)
         {
@@ -2087,12 +2104,15 @@ public sealed partial class Binding
         }
     }
 
-    // An abstract Type, `X.Item(o)`, with what stood at its places before PlacesApart.
+    // An abstract Type, `X.Item{o}`, with what stood at its places before PlacesApart, each part made once.
     private struct PlacesAgain(Binding binding, PlacesApart apart) : IPartRewrite
     {
+        private readonly Dictionary<BoundType, BoundType> made = [];
+
         public readonly BoundOrigin Origin(BoundOrigin origin, OriginVariance row, int place = -1) => apart.Of(origin);
 
-        public BoundType Part(BoundType part, OriginVariance row, in PartSite at = default) => part.CarriesOrigin ? binding.RebuildEachPart(part, row, ref this) : part;
+        public BoundType Part(BoundType part, OriginVariance row, in PartSite at = default)
+            => !part.CarriesOrigin ? part : this.made.TryGetValue(part, out var again) ? again : this.made[part] = binding.RebuildEachPart(part, row, ref this);
     }
 
     // The conditions of one path at `type` (PathConditions; the proof of the path's conditions formed its declared Self) and of the evidence

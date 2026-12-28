@@ -39,9 +39,9 @@ public partial class ApplicabilityChainRegressionTest
         "struct Cell<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\nfunc cell<T>(v: T) -> obj/Cell<T> => Cell<T>.init(v@move)@obj\n" +
         "func none<T>(v: Option<T>) -> obj/Cell<T> => $abort(\"none\")\nfunc stop() -> Never => $abort(\"stop\")\nfunc identity<T>(v: T) -> T => v@move\n" +
         "func same<T>(v: T) -> T => v@move\nfunc wrap<T>(v: T) -> Wrapping<T>\n    T is PrimitiveInteger\n    return $abort(\"wrap\")\n" +
-        "func lent<T>(v: T) -> ref/T during static => $abort(\"lent\")\nfunc lend<T>(v: T, q: ref/i64) -> ref/T during q => $abort(\"lend\")\n" +
-        "func pair<T>(v: T, q: ref/i64) -> (T, ref/i64 during q) => $abort(\"pair\")\nfunc first<T>(a: T, b: T) -> T => a@move\n" +
-        "func under<s/T, X>(a: s/T, b: s/(ref/X during c) during c) -> i32\n    s is owner or ref\n    return 0\n" +
+        "func lent<T>(v: T) -> ref{static}/T => $abort(\"lent\")\nfunc lend<T>(v: T, q: ref/i64) -> ref{q}/T => $abort(\"lend\")\n" +
+        "func pair<T>(v: T, q: ref/i64) -> (T, ref{q}/i64) => $abort(\"pair\")\nfunc first<T>(a: T, b: T) -> T => a@move\n" +
+        "func under<s/T, X>(a: s/T, b: s{origin c}/(ref{c}/X)) -> i32\n    s is owner or ref\n    return 0\n" +
         "func seeAny<T>(x: objref/Cell<T>) -> i32 => 1\nfunc seeNever(x: objref/Cell<Never>) -> i32 => 1\nfunc t(c: bool, d: bool, q: ref/i64) -> i32\n";
 
     private const string WrapOpt = "func wrapOpt<T>(o: Option<T>) -> Option<T> => o@move\n";
@@ -64,19 +64,19 @@ public partial class ApplicabilityChainRegressionTest
             : $"func make<T>({parameters}) -> T => other@move\n";
         var item = stored ? "c" : "constant";
         var arguments = reversed ? $"local@ref, {item}" : $"{item}, local@ref";
-        var source = "func constant() -> ref/i32 during s => $abort(\"never\")\n" + declaration +
+        var source = "func constant() -> ref{origin s}/i32 => $abort(\"never\")\n" + declaration +
             "let local: i32 = 7\n" + (stored ? "let c = constant\n" : string.Empty) +
             $"let r = make({arguments})\nrequire r@follow == 7 else => $abort(\"fixed result\")";
         ScalarEmissionTest.EmitFixture($"ApplicabilityChainResult{callable}{reversed}{stored}", source, string.Empty);
     }
 
     [Theory]
-    [InlineData("Forward", "func callIt(p: ref/i32, f: () -> ref/i32 during p) -> i32 => 2\nfunc g(p: ref/i32) -> i32 => callIt(p, constant)\n")]
-    [InlineData("Reverse", "func callIt(f: () -> ref/i32 during p, p: ref/i32) -> i32 => 2\nfunc g(p: ref/i32) -> i32 => callIt(constant, p)\n")]
+    [InlineData("Forward", "func callIt(p: ref/i32, f: () -> ref{p}/i32) -> i32 => 2\nfunc g(p: ref/i32) -> i32 => callIt(p, constant)\n")]
+    [InlineData("Reverse", "func callIt(f: () -> ref{p}/i32, p: ref/i32) -> i32 => 2\nfunc g(p: ref/i32) -> i32 => callIt(constant, p)\n")]
     [InlineData("Enclosing", "func make<T>(f: () -> T, other: T) -> T => other@move\nfunc g(p: ref/i32) -> i32 => make(constant, p)@follow\n")]
-    [InlineData("Static", "func callIt(f: () -> ref/i32 during static) -> i32 => 2\nfunc g(p: ref/i32) -> i32 => callIt(constant)\n")]
+    [InlineData("Static", "func callIt(f: () -> ref{static}/i32) -> i32 => 2\nfunc g(p: ref/i32) -> i32 => callIt(constant)\n")]
     public void ResultOnlyOriginsFitPublishedParameters(string name, string declarations)
-        => ScalarEmissionTest.EmitFixture("ApplicabilityChainPublished" + name, "func constant() -> ref/i32 during s => $abort(\"never\")\n" + declarations + "let local: i32 = 2\nrequire g(local@ref) == 2 else => $abort(\"published result\")", string.Empty);
+        => ScalarEmissionTest.EmitFixture("ApplicabilityChainPublished" + name, "func constant() -> ref{origin s}/i32 => $abort(\"never\")\n" + declarations + "let local: i32 = 2\nrequire g(local@ref) == 2 else => $abort(\"published result\")", string.Empty);
 
     [Theory]
     [InlineData("Direct", "func keep(o: Option<i32>) -> i32 => 1\nrequire keep(make()) == 1 else => $abort(\"nested\")")]
@@ -103,13 +103,13 @@ public partial class ApplicabilityChainRegressionTest
     public void AFailedCandidateSignatureExplainsTheDependentCall(bool reversed, bool differentTag)
     {
         const string Broken = "func f(x: Option<ref/i32>, y: i32) -> i32 => 1\n";
-        var valid = $"func f(x: Option<ref/i32 during static>, y: {(differentTag ? "i64" : "i32")}) -> i32 => 3\n";
+        var valid = $"func f(x: Option<ref{{static}}/i32>, y: {(differentTag ? "i64" : "i32")}) -> i32 => 3\n";
         var source = (reversed ? valid + Broken : Broken + valid) +
             "func g(p: ref/i32) -> i32 => f(.Some(p), 1)\npublic func main() -> () => ()\n";
         var result = DiagnosticCorpus.Check(source);
         Assert.False(result.Accepted);
         Assert.Equal(nameof(DiagnosticCode.MissingOriginBinding_Kd), Assert.Single(result.Diagnostics).Code);
-        var repaired = source.Replace(Broken, string.Empty, StringComparison.Ordinal).Replace("g(p: ref/i32)", "g(p: ref/i32 during static)", StringComparison.Ordinal);
+        var repaired = source.Replace(Broken, string.Empty, StringComparison.Ordinal).Replace("g(p: ref/i32)", "g(p: ref{static}/i32)", StringComparison.Ordinal);
         Assert.True(DiagnosticCorpus.Check(repaired).Accepted);
     }
 
@@ -124,7 +124,7 @@ public partial class ApplicabilityChainRegressionTest
 
     [Fact]
     public void APerCallResultDoesNotMakeTheGenericCandidateBetter()
-        => ScalarEmissionTest.EmitFixture("ApplicabilityChainRank", "func make<T>(action: (ref/i32) -> T) -> i32 => 1\nfunc make(action: (ref/i32) -> ref/i32) -> i32 => 2\nfunc pick(n: ref/i32) -> ref/i32 during n => n\nrequire make(pick) == 2 else => $abort(\"rank\")", string.Empty);
+        => ScalarEmissionTest.EmitFixture("ApplicabilityChainRank", "func make<T>(action: (ref/i32) -> T) -> i32 => 1\nfunc make(action: (ref/i32) -> ref/i32) -> i32 => 2\nfunc pick(n: ref/i32) -> ref{n}/i32 => n\nrequire make(pick) == 2 else => $abort(\"rank\")", string.Empty);
 
     // `U is Owned` gives the nested result `ref/U` its well-formedness (SPEC 15.3.4 Nested signatures, 15.6.1; M's ruling 45.3), so the
     // ambiguity is the one record. Written without it, the call also records UnprovenOriginRelation_Kd at `ref/U` (O-757 C1; DECISIONS Q13,
@@ -133,7 +133,7 @@ public partial class ApplicabilityChainRegressionTest
     public void EqualGenericStructuresRemainAmbiguous()
     {
         const string Make = "func make<T>(action: (ref/i32) -> T) -> i32 => 1\n";
-        const string Call = "func pick(n: ref/i32) -> ref/i32 during n => n\npublic func main() -> ()\n    let r = make(pick)\n";
+        const string Call = "func pick(n: ref/i32) -> ref{n}/i32 => n\npublic func main() -> ()\n    let r = make(pick)\n";
         const string Source = Make + "func make<U>(action: (ref/i32) -> ref/U) -> i32\n    U is Owned\n    return 2\n" + Call;
         var error = Assert.Single(DiagnosticCorpus.Check(Source).Diagnostics);
         Assert.Equal(nameof(DiagnosticCode.AmbiguousBinding_Kd), error.Code);
@@ -744,8 +744,8 @@ public partial class ApplicabilityChainRegressionTest
     [Fact]
     public void AResultOnlyOriginKeepsItsInvariantOccurrencesCorrelated()
     {
-        const string Source = "func constant() -> (uniq/(ref/i32 during s) during a, uniq/(ref/i32 during s) during b) => $abort(\"never\")\n" +
-            "func reject(x: ref/i32, y: ref/i32) -> ()\n    let c = constant\n    let f: () -> (uniq/(ref/i32 during x) during x, uniq/(ref/i32 during y) during y) = c\npublic func main() -> () => ()";
+        const string Source = "func constant() -> (uniq{origin a}/ref{origin s}/i32, uniq{origin b}/ref{s}/i32) => $abort(\"never\")\n" +
+            "func reject(x: ref/i32, y: ref/i32) -> ()\n    let c = constant\n    let f: () -> (uniq{x}/ref{x}/i32, uniq{y}/ref{y}/i32) = c\npublic func main() -> () => ()";
         var rejected = DiagnosticCorpus.Check(Source);
         Assert.False(rejected.Accepted);
         var error = Assert.Single(rejected.Diagnostics);
@@ -754,9 +754,9 @@ public partial class ApplicabilityChainRegressionTest
         // equal, so `s` is not solved and the comparison's record is that equality, the solve's published fact (G1128 R1.3 (i), G147
         // ruling 43 (4)), never `b`'s relation over `s`'s held value; in either member order.
         Assert.Equal("the result requires x == y, which is not proven", error.Label);
-        Assert.True(DiagnosticCorpus.Check(Source.Replace("during y", "during x", StringComparison.Ordinal)).Accepted);
+        Assert.True(DiagnosticCorpus.Check(Source.Replace("{y}", "{x}", StringComparison.Ordinal)).Accepted);
         var swapped = DiagnosticCorpus.Check(Source.Replace(
-            "(uniq/(ref/i32 during x) during x, uniq/(ref/i32 during y) during y)", "(uniq/(ref/i32 during y) during y, uniq/(ref/i32 during x) during x)", StringComparison.Ordinal));
+            "(uniq{x}/ref{x}/i32, uniq{y}/ref{y}/i32)", "(uniq{y}/ref{y}/i32, uniq{x}/ref{x}/i32)", StringComparison.Ordinal));
         Assert.Equal("the result requires y == x, which is not proven", Assert.Single(swapped.Diagnostics).Label);
     }
 
@@ -767,7 +767,7 @@ public partial class ApplicabilityChainRegressionTest
     {
         var declaration = callable ? "func run<T, F>(value: T, f: ref/F) -> T\n    F is Callable<(T) -> T>\n    return f(value@move)\n"
             : "func run<T>(value: T, f: (T) -> T) -> T => f(value@move)\n";
-        ScalarEmissionTest.EmitFixture("ApplicabilityChainNamed" + callable, "func pick(n: ref/i32 during a) -> ref/i32 during a => n\n" + declaration + "let local: i32 = 7\nrequire run(local@ref, pick)@follow == 7 else => $abort(\"named\")", string.Empty);
+        ScalarEmissionTest.EmitFixture("ApplicabilityChainNamed" + callable, "func pick(n: ref{origin a}/i32) -> ref{a}/i32 => n\n" + declaration + "let local: i32 = 7\nrequire run(local@ref, pick)@follow == 7 else => $abort(\"named\")", string.Empty);
     }
 
     [Fact]
@@ -777,7 +777,7 @@ public partial class ApplicabilityChainRegressionTest
     [Fact]
     public void TheFailedDeclarationRecordReachesEveryOutputAndKeepsIndependentErrors()
     {
-        const string Source = "func f(x: Option<ref/i32>, y: i32) -> i32 => 1\nfunc f(x: Option<ref/i32 during static>, y: i32) -> i32 => 3\n" +
+        const string Source = "func f(x: Option<ref/i32>, y: i32) -> i32 => 1\nfunc f(x: Option<ref{static}/i32>, y: i32) -> i32 => 3\n" +
             "func g(p: ref/i32) -> i32 => f(.Some(p), 1)\npublic func main() -> ()\n    let x = missing";
         var check = DiagnosticCorpus.Check(Source);
         Assert.Equal([nameof(DiagnosticCode.MissingOriginBinding_Kd), nameof(DiagnosticCode.UnresolvedBinding_Kd)], check.Diagnostics.Select(x => x.Code));
@@ -829,7 +829,7 @@ public partial class ApplicabilityChainRegressionTest
     // unbound slot as facts, no Note text formed at the check (G499 X1), so its warm rebind allocates nothing (SPEC 10.5, 10.8).
     [InlineData("func run<R, F>(action: ref/F) -> R\n    F is Callable<(i32) -> R>\n    return action(1)\npublic func main() -> ()\n    let r = run(func (n) => n + 1)\n", "UnboundTypeArgument_Kd")]
     // R7-C3 C3b-3 (TypeIdentityTest's x2): an ambiguous index key records the members its selection weighed through the same scratch (SPEC 4.7.1).
-    [InlineData("struct M<S>\n    Self is Indexable<S>\n    Self is Indexable<i32>\n    associate Indexable<S>.Element is i32\n    associate Indexable<i32>.Element is i64\n    var small: i32\n    var large: i64\n    public init(small: i32, large: i64)\n        self.small = small\n        self.large = large\n    public func index(self, key: ref/S) -> ref/i32 during self => self.small@ref\n    public func index(self, key: ref/i32) -> ref/i64 during self => self.large@ref\nlet m = M<i32>.init(3, 4)\nlet k: i32 = 1\nlet b = m[k]\n()", "DuplicateBinding_Kd | AmbiguousBinding_Kd")]
+    [InlineData("struct M<S>\n    Self is Indexable<S>\n    Self is Indexable<i32>\n    associate Indexable<S>.Element is i32\n    associate Indexable<i32>.Element is i64\n    var small: i32\n    var large: i64\n    public init(small: i32, large: i64)\n        self.small = small\n        self.large = large\n    public func index(self, key: ref/S) -> ref{self}/i32 => self.small@ref\n    public func index(self, key: ref/i32) -> ref{self}/i64 => self.large@ref\nlet m = M<i32>.init(3, 4)\nlet k: i32 = 1\nlet b = m[k]\n()", "DuplicateBinding_Kd | AmbiguousBinding_Kd")]
     public void WarmRejectedSelectionsReuseTheirCandidateFacts(string source, string? codes)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -854,7 +854,7 @@ public partial class ApplicabilityChainRegressionTest
         Assert.True(valid, MinimalEmissionTest.Describe(c));
     }
 
-    // PLAN G729: a joined position of two references at `ref/i32 during a` (two Origins, one region covering both) allocates nothing in a
+    // PLAN G729: a joined position of two references at `ref{a}/i32` (two Origins, one region covering both) allocates nothing in a
     // warm rebind (the adapted parts' scratch, SlotSolution.InferAdaptedParts).
     [Trait("Purpose", "Allocation")]
     [Fact]

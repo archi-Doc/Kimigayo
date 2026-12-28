@@ -20,7 +20,7 @@ public class OperandTypeTest
         func flip<T>(value: T) -> (i64, T) => (3, value@move)
         func two<T, U>(first: T, second: U) -> (T, U) => (first@move, second@move)
         func first<T>(values: ref/Array<T>) -> ref/T => values[0]
-        func lent<T>(value: T) -> ref/T during static => $abort("later")
+        func lent<T>(value: T) -> ref{static}/T => $abort("later")
         func ranked<T>(key: ref/i64, value: T) -> (ref/i64, T, i64) => (key, value@move, 3)
         func some<T>(value: T) -> Option<T> => .Some(value@move)
         func none<T>() -> Option<T> => .None

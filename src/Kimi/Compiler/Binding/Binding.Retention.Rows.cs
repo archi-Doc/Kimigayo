@@ -182,7 +182,7 @@ public sealed partial class Binding
     // a raw layer by value) at a raw layer the output may write, not lent (a raw layer stating no Origin among them: SPEC 15.6.4, "the
     // argument's own value ... is retained only by a result or storage that can hold a value of its Type"), and where a callable may
     // retain it at an abstract part (DECISIONS BU-66); no walk goes past a raw layer stating no Origin, and none unties (SPEC 15.6, S2-h4).
-    // A result position stating a non-static Origin no input reaches, outside a `during self` storage, unties the result, with its mode
+    // A result position stating a non-static Origin no input reaches, outside a `raw{own}` storage, unties the result, with its mode
     // (R1, R2; DECISIONS BU-278). A result the call forms within a raw parameter's storage
     // (`within`) retains that argument's own value. The transfer key by declaring identity
     // also gives the stores written only where the receiver refers (ReferentStores). The work is one closure per node a target names, each
@@ -850,7 +850,7 @@ public sealed partial class Binding
     // wherever the walk meets it through no shared layer (BU-225, HiddenWritableBelow: a part held by value, the parameter's own value
     // included, so a by-value `set: (T, E)` writes T; an exclusive layer's referent; a raw layer's pointee), and it writes a value of the
     // Type wherever the walk meets it in a value the call stores anew (BU-1, FreshBelow: past an owning handle in storage the call writes,
-    // a fresh handle brings a new payload, `set: (uniq/(rc/T) during u, E)`; never past a borrow, `set: (uniq/(ref/T during a) during u,
+    // a fresh handle brings a new payload, `set: (uniq{u}/(rc/T), E)`; never past a borrow, `set: (uniq{u}/(ref{a}/T),
     // E)`, whose referent is never fresh, PLAN G993). `reach` is the step into the storage the walk stands in: Inline in the parameter's
     // own value, Exclusive in storage the call writes, Own in a value it stores there anew. Each (Type, reach) entered at the shallowest
     // depth it is met at (Enters, retentionReaches). A Type's entries are FormRun's, whose incomplete run leaves the part undecided.
@@ -1305,7 +1305,7 @@ public sealed partial class Binding
     // Type parameter or another part it does not write inline), the instance holding it there (`holder`, whose case a declared slot's step
     // reads, SPEC 15.3.5; DECISIONS BU-44), and where it is met (`held`): Lent below a borrow in the result (BorrowReferent: a borrow layer, a pair
     // layer admitting only borrows, a Slice's or UniqSlice's elements), Dependency in a Type argument that is no part by value (ByValue: a
-    // Loan entry, row 3b), whose layers give nothing. Each raw source of an input other than `output` is kept at a `during self` layer or
+    // Loan entry, row 3b), whose layers give nothing. Each raw source of an input other than `output` is kept at a `raw{own}` layer or
     // a pair layer's raw case, which state no Origin the closure judges, and an input at an abstract part only where the computation is an
     // erased callee's (HiddenFill: rule 3, DECISIONS BU-66; a handed callable's by its composed record, Bring; no premise makes an abstract
     // part such storage); at a raw layer without

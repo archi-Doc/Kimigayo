@@ -165,13 +165,13 @@ public class UnboundCallSlotTest(ITestOutputHelper output)
     // order, or evidence binds the slot and step 3 does. The plain candidate returns bool and the generic one i64; the result read into
     // `selected` shows the selection.
     [Theory]
-    [InlineData("func kx2(a: uniq/(uniq/Node during p) during q, y: ref/i32) -> bool => true\nfunc kx2<V>(a: ref/Node, y: ref/V) -> i64 => 0\n", "kx2(x, 5)", "bool")]
-    [InlineData("func kx2<V>(a: ref/Node, y: ref/V) -> i64 => 0\nfunc kx2(a: uniq/(uniq/Node during p) during q, y: ref/i32) -> bool => true\n", "kx2(x, 5)", "bool")]
-    [InlineData("func kx(a: ref/Node, y: ref/i32) -> bool => true\nfunc kx<V>(a: uniq/(uniq/Node during p) during q, y: ref/V) -> i64 => 0\n", "kx(x, 5)", "i64")]
+    [InlineData("func kx2(a: uniq{origin q}/uniq{origin p}/Node, y: ref/i32) -> bool => true\nfunc kx2<V>(a: ref/Node, y: ref/V) -> i64 => 0\n", "kx2(x, 5)", "bool")]
+    [InlineData("func kx2<V>(a: ref/Node, y: ref/V) -> i64 => 0\nfunc kx2(a: uniq{origin q}/uniq{origin p}/Node, y: ref/i32) -> bool => true\n", "kx2(x, 5)", "bool")]
+    [InlineData("func kx(a: ref/Node, y: ref/i32) -> bool => true\nfunc kx<V>(a: uniq{origin q}/uniq{origin p}/Node, y: ref/V) -> i64 => 0\n", "kx(x, 5)", "i64")]
     [InlineData("func k3(m: ref/i32, y: ref/i32) -> bool => true\nfunc k3<V>(m: ref/V, y: ref/V) -> i64 => 0\n", "k3(5@i32, 6)", "bool")]
     public void AnOpenLiteralIsRankedByTheBorrowItsPatternNeeds(string group, string call, string selected)
     {
-        var source = "struct Node\n    public var n: i32 = 0\n" + group + "func use(x: uniq/(uniq/Node during p) during q) -> ()\n    let r = " + call + "\n    let t: " + selected + " = r\npublic func main() -> () => ()\n";
+        var source = "struct Node\n    public var n: i32 = 0\n" + group + "func use(x: uniq{origin q}/uniq{origin p}/Node) -> ()\n    let r = " + call + "\n    let t: " + selected + " = r\npublic func main() -> () => ()\n";
         Assert.Empty(DiagnosticCorpus.Check(source).Diagnostics);
     }
 
@@ -198,8 +198,8 @@ public class UnboundCallSlotTest(ITestOutputHelper output)
     [InlineData("contract Put<T>\n    func put<U>(self: uniq/Self, u: U)\n        U is T\nfunc run<C, V>(c: uniq/C, v: V)\n    C is Put<V>\n    c.put(5)\npublic func main() -> () => ()\n", "c.put(5)", nameof(DiagnosticCode.UnprovenConstraint_Kd))]
     [InlineData("func put<U>(u: U)\n    U is bool\n    return\npublic func main() -> ()\n    put(5)\n", "put(5)", nameof(DiagnosticCode.UnsatisfiedConstraint_Kd))]
     [InlineData("func put<U>(u: U)\n    U is i32\n    return\npublic func main() -> ()\n    put(5)\n", "put(5)", null)]
-    [InlineData("struct Quiet\n    public var n: i32 = 0\nfunc put<U>(u: U, r: uniq/(uniq/Quiet during a) during b)\n    U is bool\n    return\nfunc put(u: i64, r: ref/Quiet) => ()\nfunc run(x: uniq/(uniq/Quiet during a) during b) => put(5, x)\npublic func main() -> () => ()\n", "put(5, x)", nameof(DiagnosticCode.UnsatisfiedConstraint_Kd))]
-    [InlineData("struct Quiet\n    public var n: i32 = 0\nfunc put<U>(u: U, r: uniq/(uniq/Quiet during a) during b)\n    U is i32\n    return\nfunc put(u: i64, r: ref/Quiet) => ()\nfunc run(x: uniq/(uniq/Quiet during a) during b) => put(5, x)\npublic func main() -> () => ()\n", "put(5, x)", null)]
+    [InlineData("struct Quiet\n    public var n: i32 = 0\nfunc put<U>(u: U, r: uniq{origin b}/uniq{origin a}/Quiet)\n    U is bool\n    return\nfunc put(u: i64, r: ref/Quiet) => ()\nfunc run(x: uniq{origin b}/uniq{origin a}/Quiet) => put(5, x)\npublic func main() -> () => ()\n", "put(5, x)", nameof(DiagnosticCode.UnsatisfiedConstraint_Kd))]
+    [InlineData("struct Quiet\n    public var n: i32 = 0\nfunc put<U>(u: U, r: uniq{origin b}/uniq{origin a}/Quiet)\n    U is i32\n    return\nfunc put(u: i64, r: ref/Quiet) => ()\nfunc run(x: uniq{origin b}/uniq{origin a}/Quiet) => put(5, x)\npublic func main() -> () => ()\n", "put(5, x)", null)]
     [InlineData("func w<U, F>(u: U, f: ref/F)\n    U is bool\n    F is Callable<(i64) -> i64>\n    return\npublic func main() -> ()\n    w(5, func (n) => n)\n", "w(5, func (n) => n)", nameof(DiagnosticCode.UnsatisfiedConstraint_Kd))]
     [InlineData("func w<U, F>(u: U, f: ref/F)\n    U is i32\n    F is Callable<(i64) -> i64>\n    return\npublic func main() -> ()\n    w(5, func (n) => n)\n", "w(5, func (n) => n)", null)]
     public void AConstraintThatFailsOnlyAfterTheDefaultsIsTheSelectedCallsRecord(string source, string at, string? code)
