@@ -976,6 +976,9 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   `P@exchange(v)`, `a@swap(b@uniq)`, `h@clone`, `h@downgrade`, `w@upgrade`; the factories go for `@obj`, `@rc`, `@arc`, and `replace` for `=` (O-978 (A)). Cyclic construction calls the user's
   function, so it becomes `Weak<s/T>.cyclic(build)` (agreed 12:23). The build begins after the simplification and the three plans; design and work plan: `docs/proposals/2026-12-28 At Operations and
   Implementation Plan.md`. Until it lands, SPEC and the compiler keep the functions.
+- **Q54 Q-1704 lands with a smaller depth for one chain** (2026-12-28, the owner in K's dialog, 13:05, O-1313, verbatim: 「O-1313 進めてください」). Where each struct's base reads a length whose constant is read
+  through the next struct's base, dev checks about 6,600 steps and the unit about 5,000 before the compiler's stack overflows; programs between the two fall for now. The limit of both compilers is one row,
+  PLAN G3863, repaired later. Rejected: a repair in the unit (50 to 70 lines, a second walk over the same names, in a unit that simplifies).
 
 ## Code rules (2026-10-12)
 
