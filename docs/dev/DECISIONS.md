@@ -42891,12 +42891,15 @@ current plan's prefix (R7-M* during R7).
   - **Position.** The same way down the two written Types from the same input or result, aligned from the last component, so that `X?` is `Option<X>`. `InheritRepeats` walks
     both once and hands each pair of receivers and of Contract references to `InheritPlaces`; the original is read with the header's Type arguments or through the base path.
   - **Refusal.** One loop in `CompleteImplementationOrigins` over the slots still pending below a projection; it does not ask again whether a Type shows the Origin.
-  - **A specialization's own Type argument** is bound with its slots pending, as the other parts are: the Type of its first binding gives those that it shows, and the same loop refuses the others.
-  - **Relations of a receiver.** While the header forms, its scope selects a conformance without them (`HeadConditions`), since what it leaves out is not the original's yet; `CheckProjectionInputs` judges
-    them once the header's Origins stand, and `PrepareSpecializations` those of a Type argument, where it closes and from the header alone (`RelationConditions`).
+  - **A specialization's own Type argument** is a part of the header like its inputs and its result (Q52, O-1310). It is bound with its slots pending: the Type of its first binding gives those that it shows, and
+    the same loop refuses the others.
+  - **Relations of a receiver.** While the header forms, its scope selects a conformance without them (`HeadConditions`), since what it leaves out is not the original's yet. `CheckProjectionInputs` judges them once
+    the header states the original's contract, for the inputs, the result and a specialization's Type arguments alike (`ProjectionDeclarationOwner`, `SpecializedBy`), under the original's `origin` clauses and its
+    signature's well-formedness; one `UnprovenConstraint_Kd` at the header.
+  - **Order.** Every preliminary Type of the header, a Type argument's included, is reset before any part is bound again, and every part is bound before one is compared. So a name in any part is the inherited
+    Origin, never the header's own first one.
   - **Supersedes** the inference of a hidden Origin as the longest that its relations allow, for a header that restates a contract.
-  - **Rejected:** a search of the original for a like projection anywhere; judging the Type argument by `CheckProjectionInputs`, which would read the original's clauses and Constraints
-    where `V<ref{x}/i32>.Item` under `x == static` is not proven yet.
+  - **Rejected:** a search of the original for a like projection anywhere; judging a Type argument where it is first bound, before the original is selected, so that its clauses are no premise.
 - **R9-M42 R9's exit: the gate (plan §10.3) item by item at dev db0c78af3, and the owner's review** (Coordinator, 2026-12-26; the owner's message of 2026-12-25, 23:48,
   verbatim 「R9の構文解析のパフォーマンス悪化は許容します。完了の作業を進めてください。」, and O-1235 (A), 23:53 and 23:54, verbatim 「→変更してください」,
   「「符号付きの数を、構文木の1つの節にする」は行わずに閉じる」 and 「上記方針でお願いします。」; pages `artifacts/units/r9-exit/x1.md`, `artifacts/units/r9-exit/exit/`)
