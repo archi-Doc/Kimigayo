@@ -996,9 +996,11 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
     The Copy plan follows Q-1666, which changes the same proof, and precedes Named Conditions, whose new forms its internal check then covers. The rewriting of the tests is gathered in steps 2 and 4, so that a long branch is converted once; the largest, about 12,000 clauses, is last, when few branches are open.
   - The questions still open in the plans go to the owner one by one before their units: Copy (§4.4) and Introduction-Site (§9). Accessor's (§9) is answered: Q59.
   - Amends Q53 and Q56 where they leave the place of these plans open.
-- **Q58 In a contract comparison an Origin that the premises prove equal to `static` is read as `static`** (2026-12-28, the owner in K's dialog, 19:15, O-1317, verbatim 「O-1317　了承します」). SPEC 15.6.1; Q-1703 (R7-M764).
+- **Q58 In a contract comparison an Origin that the premises prove equal to `static` is read as `static`; a local region is not** (2026-12-28, the owner in K's dialog, 19:15, O-1317, verbatim 「O-1317　了承します」). SPEC 15.6.1; Q-1703 (R7-M764).
   - **What falls:** `artifacts/units/simp/q1703/st/ks24-two`, accepted by dev: `b outlives static` with `static outlives b`, a Closure `(ref{r}/i32) -> i32` converted to `(ref{b}/i32) -> i32`, and a later use that needs `r` static. With `static`
-    written in `b`'s place it was refused already: one Type, one verdict. One program of about 120,000. Way out: `static` in the braces of the local (`D{static}`) and of the Closure's input.
+    written in `b`'s place it was refused already: one Type, one verdict. One program of about 120,000.
+    The sentence's reader wrote three more of the same rule (`artifacts/units/k-owner/ks24/rv/old`: `clob-i`, the program inside a Closure; `inv-v`, an invariant position; `decl-i`, a named result Origin of the Function Type itself); with `static` written
+    all three are refused on dev. Way out: `static` in the braces of the local (`D{static}`) and of the Closure's input.
   - **Stays accepted, and is INVALID by the same sentence:** the form with the one line `b outlives static` (PLAN G3841). What falls with its repair goes to the owner by name.
 - **Q59 A Property has no Origin clause of its own** (2026-12-28, the owner in K's dialog, 19:15, O-1316, verbatim 「O-1316　無くして良いです」): neither a computed Property nor a Property that a Contract requires. The relation stands at the Type or in
   the accessor that needs it. Extends Q48 (3), (4) and R7-M761. Built as unit AR1 of [Accessor Result Contracts](../proposals/2026-10-20%20Accessor%20Result%20Contracts%20and%20Implementation%20Plan.md), in step 2 of Q57; until then SPEC 11.6 and 15.3.3 stand.
