@@ -15,36 +15,36 @@ public partial class LocalOriginClauseTest
     // that the slot's other bounds give, and gives none itself, but over `static` the slot is `static`; Eql fixes the slot that it names (15.3.6). A later
     // local bounds a `var` region alone and fixes nothing (15.4.4). Without a Field their Origins are Phantom, so invariant (15.3.5): a slot's region that
     // one of them names in the slot's own Tuple is at an invariant position too.
-    internal const string OverType = "struct Over {origin a, origin b}\n    origin a outlives b\n";
+    internal const string OverType = "struct Over {origin a, origin b}\n    a outlives b\n";
 
-    internal const string EqlType = "struct Eql {origin a, origin b}\n    origin a outlives b\n    origin b outlives a\n";
+    internal const string EqlType = "struct Eql {origin a, origin b}\n    a outlives b\n    b outlives a\n";
 
-    private const string RelHeader = "    Self is Copy\n    origin a outlives b\n    public let v: ref{a}/i32\n    public let w: ref{b}/i32\n    public init(v: ref{a}/i32, w: ref{b}/i32)\n        self.v = v\n        self.w = w\n";
+    private const string RelHeader = "    Self is Copy\n    a outlives b\n    public let v: ref{a}/i32\n    public let w: ref{b}/i32\n    public init(v: ref{a}/i32, w: ref{b}/i32)\n        self.v = v\n        self.w = w\n";
 
     private const string RelMembers = "    public func conv(self: ref/Self, y: ref{a}/i32) -> ref{b}/i32 => y\n    public func pick(self: ref/Self, y: ref{b}/i32) -> ref{b}/i32 => y\n    public func n(self: ref/Self) -> i32 => 0\n";
 
     private const string Rel = "struct Rel {origin a, origin b}\n" + RelHeader + RelMembers;
 
-    private const string Equal = "struct Eq {origin a, origin b}\n    Self is Copy\n    origin a outlives b\n    origin b outlives a\n    public let v: ref{a}/i32\n    public let w: ref{b}/i32\n    public init(v: ref{a}/i32, w: ref{b}/i32)\n        self.v = v\n        self.w = w\n" + RelMembers;
+    private const string Equal = "struct Eq {origin a, origin b}\n    Self is Copy\n    a outlives b\n    b outlives a\n    public let v: ref{a}/i32\n    public let w: ref{b}/i32\n    public init(v: ref{a}/i32, w: ref{b}/i32)\n        self.v = v\n        self.w = w\n" + RelMembers;
 
     // `a` is given by no argument at `.None`.
-    private const string Waiting = "struct Wa {origin a, origin b}\n    Self is Copy\n    origin a outlives b\n    public let v: Option<ref{a}/i32>\n    public let w: ref{b}/i32\n    public init(v: Option<ref{a}/i32>, w: ref{b}/i32)\n        self.v = v\n        self.w = w\n";
+    private const string Waiting = "struct Wa {origin a, origin b}\n    Self is Copy\n    a outlives b\n    public let v: Option<ref{a}/i32>\n    public let w: ref{b}/i32\n    public init(v: Option<ref{a}/i32>, w: ref{b}/i32)\n        self.v = v\n        self.w = w\n";
 
-    private const string ChainOfThree = "struct Th {origin a, origin b, origin c}\n    origin a outlives b\n    origin b outlives c\n    public let v: ref{a}/i32\n    public let w: Option<ref{b}/i32>\n    public let u: ref{c}/i32\n    public init(v: ref{a}/i32, w: ref{b}/i32, u: ref{c}/i32)\n        self.v = v\n        self.w = .Some(w)\n        self.u = u\n" +
+    private const string ChainOfThree = "struct Th {origin a, origin b, origin c}\n    a outlives b\n    b outlives c\n    public let v: ref{a}/i32\n    public let w: Option<ref{b}/i32>\n    public let u: ref{c}/i32\n    public init(v: ref{a}/i32, w: ref{b}/i32, u: ref{c}/i32)\n        self.v = v\n        self.w = .Some(w)\n        self.u = u\n" +
         "    public init(v: ref{a}/i32, o: Option<ref{b}/i32>, u: ref{c}/i32)\n        self.v = v\n        self.w = o\n        self.u = u\n    public func pick(self: ref/Self, y: ref{c}/i32) -> ref{c}/i32 => y\n";
 
     // `b` is invariant.
-    private const string InvariantSlot = "struct Iv {origin a, origin b, origin c}\n    origin a outlives b\n    origin b outlives c\n    public let v: ref{a}/i32\n    public let w: Option<uniq{c}/ref{b}/i32>\n    public init(v: ref{a}/i32, w: uniq{c}/ref{b}/i32)\n        self.v = v\n        self.w = .Some(w@move)\n    public init(v: ref{a}/i32)\n        self.v = v\n        self.w = .None\n";
+    private const string InvariantSlot = "struct Iv {origin a, origin b, origin c}\n    a outlives b\n    b outlives c\n    public let v: ref{a}/i32\n    public let w: Option<uniq{c}/ref{b}/i32>\n    public init(v: ref{a}/i32, w: uniq{c}/ref{b}/i32)\n        self.v = v\n        self.w = .Some(w@move)\n    public init(v: ref{a}/i32)\n        self.v = v\n        self.w = .None\n";
 
-    private const string PairLayer = "struct Pr<s/T> {origin a, origin b}\n    s is ref or uniq\n    origin a outlives b\n    public let v: s{a}/T\n    public let w: ref{b}/i32\n    public init(v: s{a}/T, w: ref{b}/i32)\n        self.v = v@move\n        self.w = w\n    public func pick(self: ref/Self, y: ref{b}/i32) -> ref{b}/i32 => y\n";
+    private const string PairLayer = "struct Pr<s/T> {origin a, origin b}\n    s is ref or uniq\n    a outlives b\n    public let v: s{a}/T\n    public let w: ref{b}/i32\n    public init(v: s{a}/T, w: ref{b}/i32)\n        self.v = v@move\n        self.w = w\n    public func pick(self: ref/Self, y: ref{b}/i32) -> ref{b}/i32 => y\n";
 
     // `w` may hold the first argument: the contract states `a outlives b`.
-    private const string HoldsFirst = "struct Sw {origin a, origin b}\n    origin a outlives b\n    public let w: ref{b}/i32\n    public init(v: ref{a}/i32, w: ref{b}/i32) => self.w = v\n";
+    private const string HoldsFirst = "struct Sw {origin a, origin b}\n    a outlives b\n    public let w: ref{b}/i32\n    public init(v: ref{a}/i32, w: ref{b}/i32) => self.w = v\n";
 
     private const string Sourced = "contract Source\n    associate Item\nstruct Cur {origin at}\n    Self is Source\n    associate Item is ref{at}/i32\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\n";
 
     // The owner's own Constraint reads `b` by identity.
-    private const string Identity = Sourced + "struct As<T> {origin a, origin b}\n    origin a outlives b\n    T is Source\n    T.(Source).Item is ref{b}/i32\n    public let v: ref{a}/i32\n    public let w: ref{b}/i32\n    public let c: T\n    public init(v: ref{a}/i32, w: ref{b}/i32, c: T)\n        self.v = v\n        self.w = w\n        self.c = c@move\n";
+    private const string Identity = Sourced + "struct As<T> {origin a, origin b}\n    a outlives b\n    T is Source\n    T.(Source).Item is ref{b}/i32\n    public let v: ref{a}/i32\n    public let w: ref{b}/i32\n    public let c: T\n    public init(v: ref{a}/i32, w: ref{b}/i32, c: T)\n        self.v = v\n        self.w = w\n        self.c = c@move\n";
 
     private const string Low = "func low(r: Rel) -> ref{r.b}/i32 => r.w\n";
 
@@ -71,7 +71,7 @@ public partial class LocalOriginClauseTest
         "func k<s/T>(e0: s/T, p: ref{origin e}/i32, o: ref/i32) -> i32\n    s is owner or ref\n    let g = Gt<s/T, Bx{o}>.init(p, Bx.init(o), .None)\n";
 
     // `q` is invariant: it is `e`, and y needs `o outlives e`.
-    private const string Gu = Bx + "struct Gu<U> {origin q, origin w}\n    origin q outlives w\n    public let x: uniq{w}/ref{q}/i32\n    public init(x: uniq{w}/ref{q}/i32, y: Option<ref{q}/U>) => self.x = x@move\n";
+    private const string Gu = Bx + "struct Gu<U> {origin q, origin w}\n    q outlives w\n    public let x: uniq{w}/ref{q}/i32\n    public init(x: uniq{w}/ref{q}/i32, y: Option<ref{q}/U>) => self.x = x@move\n";
 
     private const string InvariantInput = Gu + "func k(p: uniq{origin m}/ref{origin e}/i32, o: ref/i32) -> i32\n«o»    let g = Gu<Bx{o}>.init(p@move, .None)\n    return 0\n";
 
@@ -92,7 +92,7 @@ public partial class LocalOriginClauseTest
 
     private const string LateCallable = "func idg<T>(v: T) -> T => v@move\nfunc ov(v: i32) -> i32 => v\nfunc ov(v: i64) -> i64 => v\nstruct S<F> {origin x}\n    F is Callable<(i32) -> i32>\n    public let p: ref{x}/i32\n    public init(f: F, p: ref{x}/i32, n: Option<ref{x}/F> = .None) => self.p = p\n";
 
-    private const string LateClause = "struct S<F> {origin a, origin x}\n    origin a outlives x\n    public let p: ref{x}/i32\n    public let g: Option<ref{a}/F>\n    public init(f: F, p: ref{x}/i32, g: Option<ref{a}/F> = .None)\n        self.p = p\n        self.g = g\n";
+    private const string LateClause = "struct S<F> {origin a, origin x}\n    a outlives x\n    public let p: ref{x}/i32\n    public let g: Option<ref{a}/F>\n    public init(f: F, p: ref{x}/i32, g: Option<ref{a}/F> = .None)\n        self.p = p\n        self.g = g\n";
 
     private const string LateTaker = "func k(p: ref{origin e}/i32, o: ref{origin b}/i32, c: ref{origin d}/i32) -> ref{";
 
@@ -125,14 +125,14 @@ public partial class LocalOriginClauseTest
 
     private const string HeldBase = "open struct B<s/T> {origin x}\n    s is ref\n    public let q: s{x}/T\n    public let p: ref{x}/i32\n    public init(v: s/T, f: Option<ref{x}/((s/T) -> i32)>, p: ref{x}/i32)\n        self.q = v@move\n        self.p = p\nstruct D<s/T> {origin x}: B<s/T>{x}\n    s is ref\n    public init(v: s/T, f: Option<ref{x}/((s/T) -> i32)>, p: ref{x}/i32) : base(v@move, .None, p) => ()\n    public func mk(self: ref/Self, w: ref{origin z}/i32) -> ref{«r»}/i32\n        return D<ref{x}/i32>.init(self.p, .None, w).q\n";
 
-    private const string OwnClause = "struct Oc<T> {origin x}\n    public let r: ref{x}/i32\n    public let p: ref{x}/i32\n    public init(v: T, o: ref{origin b}/i32, p: ref{x}/i32)\n        origin b outlives x\n        self.r = o\n        self.p = p\n    public func mk(self: ref/Self, w: ref{origin z}/i32) -> ref{«r»}/i32\n        let q: ref{x and z}/i32 = w\n        return Oc<ref{x}/i32>.init(self.p, self.p, q).r\n";
+    private const string OwnClause = "struct Oc<T> {origin x}\n    public let r: ref{x}/i32\n    public let p: ref{x}/i32\n    public init(v: T, o: ref{origin b}/i32, p: ref{x}/i32)\n        b outlives x\n        self.r = o\n        self.p = p\n    public func mk(self: ref/Self, w: ref{origin z}/i32) -> ref{«r»}/i32\n        let q: ref{x and z}/i32 = w\n        return Oc<ref{x}/i32>.init(self.p, self.p, q).r\n";
 
     // The pair's s is bound by the trial alone, after the Origins that the arguments give are formed.
     private const string PairSlot = "func keep<V>(v: V) -> () => ()\nstruct S<s/T, U> {origin h}\n    s is owner or ref\n    public init(b: s{h}/U, r: s{h}/T) => ()\nfunc k(c: bool, n: ref/i64) -> ()\n";
 
     // Each row: its program without `main`, and its records.
     private const string LetLow = "struct Hook {origin input}\n    public let call: Option<(ref{input}/i32) -> i32>\n    public init() => self.call = .None\n" +
-        "func make(t: ref{origin a}/i32) -> Hook{origin k}\n    origin k outlives a\n    return Hook.init()\nfunc pick(x: ref/i32, y: ref/i32) -> ref{x}/i32\n    origin y outlives x\n";
+        "func make(t: ref{origin a}/i32) -> Hook{origin k}\n    k outlives a\n    return Hook.init()\nfunc pick(x: ref/i32, y: ref/i32) -> ref{x}/i32\n    y outlives x\n";
 
     private const string LetLowEnd = "    let inner = func [] (w: ref{i}/i32) -> ref{x}/i32 => w\n    return inner(y)\n";
 
@@ -150,7 +150,7 @@ public partial class LocalOriginClauseTest
         { "ht-v", Rel + "func take(r: Rel) -> i32 => 0\nfunc f(x: ref/i32, t: ref/i32) -> i32 => take(Rel.init(v: x, w: t))\n", string.Empty },
         { "eq-v", Equal + "func f(x: ref/i32, t: ref/i32) -> i32 => Eq.init(v: x, w: t).n()\n", string.Empty },
         { "eq-i", Equal + "func f(x: ref/i32, t: ref/i32) -> ref{t}/i32 => Eq.init(v: x, w: t).pick(t)\n", Unproven + "func f(x: ref/i32, t: ref/i32) -> ref{t}/i32 => Eq.init(v: x, w: t).pick(t)" },
-        { "gen-v", "struct Gr<T> {origin a, origin b}\n    origin a outlives b\n    public let v: ref{a}/T\n    public let w: ref{b}/T\n    public init(v: ref{a}/T, w: ref{b}/T)\n        self.v = v\n        self.w = w\n    public func n(self: ref/Self) -> i32 => 0\nfunc f(x: ref/i32, t: ref/i32) -> i32 => Gr.init(v: x, w: t).n()\n", string.Empty },
+        { "gen-v", "struct Gr<T> {origin a, origin b}\n    a outlives b\n    public let v: ref{a}/T\n    public let w: ref{b}/T\n    public init(v: ref{a}/T, w: ref{b}/T)\n        self.v = v\n        self.w = w\n    public func n(self: ref/Self) -> i32 => 0\nfunc f(x: ref/i32, t: ref/i32) -> i32 => Gr.init(v: x, w: t).n()\n", string.Empty },
         { "selfin-v", Rel + "    public func again(self: ref/Self, y: ref/i32) -> i32 => Rel.init(v: y, w: self.w).n()\n", string.Empty },
         { "c3s-v", Ordered + "func m() -> i32\n    let k = 1\n    let p = S.init(k@ref, k@ref)\n    return 0\n", string.Empty }, // two finite Origins (PLAN G1459)
 
@@ -159,11 +159,11 @@ public partial class LocalOriginClauseTest
         { "ch-i", ChainOfThree + "func f(x: ref/i32, t: ref/i32, z: ref/i32) -> ref{t and z}/i32 => Th.init(v: x, w: t, u: z).pick(z)\n", Unproven + "func f(x: ref/i32, t: ref/i32, z: ref/i32) -> ref{t and z}/i32 => Th.init(v: x, w: t, u: z).pick(z)" },
         { "chm-v", ChainOfThree + "func f(x: ref/i32, z: ref/i32) -> ref{x and z}/i32 => Th.init(v: x, o: .None, u: z).pick(z)\n", string.Empty },
         { "chm-i", ChainOfThree + "func f(x: ref/i32, z: ref/i32) -> ref{z}/i32 => Th.init(v: x, o: .None, u: z).pick(z)\n", Unproven + "func f(x: ref/i32, z: ref/i32) -> ref{z}/i32 => Th.init(v: x, o: .None, u: z).pick(z)" },
-        { "ctown-v", "struct Ct {origin a, origin b}\n    public let z: (ref{a}/i32, ref{b}/i32)\n    public struct In {origin c}\n        origin b outlives c\n        public let w: ref{b}/i32\n        public let u: ref{c}/i32\n        public init(w: ref{b}/i32, u: ref{c}/i32)\n            self.w = w\n            self.u = u\n        public func n(self: ref/Self) -> i32 => 0\nfunc f(t: ref/i32, z: ref/i32) -> i32 => Ct.In.init(w: t, u: z).n()\n", string.Empty },
-        { "bs-v", "open struct Ba {origin a, origin b}\n" + RelHeader + "struct De {origin d, origin e}: Ba{a: d, b: e}\n    origin d outlives e\n    public init(v: ref{d}/i32, w: ref{e}/i32): base(v: v, w: w) => ()\nfunc f(x: ref/i32, t: ref/i32) -> i32\n    let o = De.init(v: x, w: t)\n    return 0\n", string.Empty },
+        { "ctown-v", "struct Ct {origin a, origin b}\n    public let z: (ref{a}/i32, ref{b}/i32)\n    public struct In {origin c}\n        b outlives c\n        public let w: ref{b}/i32\n        public let u: ref{c}/i32\n        public init(w: ref{b}/i32, u: ref{c}/i32)\n            self.w = w\n            self.u = u\n        public func n(self: ref/Self) -> i32 => 0\nfunc f(t: ref/i32, z: ref/i32) -> i32 => Ct.In.init(w: t, u: z).n()\n", string.Empty },
+        { "bs-v", "open struct Ba {origin a, origin b}\n" + RelHeader + "struct De {origin d, origin e}: Ba{a: d, b: e}\n    d outlives e\n    public init(v: ref{d}/i32, w: ref{e}/i32): base(v: v, w: w) => ()\nfunc f(x: ref/i32, t: ref/i32) -> i32\n    let o = De.init(v: x, w: t)\n    return 0\n", string.Empty },
 
         // A slot's value is judged where it goes: a fixed invariant slot, a pair's layer, a Loan.
-        { "iwfix-v", InvariantSlot + "func f(x: ref/i32, w: uniq/ref{origin k}/i32)\n    origin x outlives k\n    let r = Iv.init(v: x, w: w@move)\n", string.Empty },
+        { "iwfix-v", InvariantSlot + "func f(x: ref/i32, w: uniq/ref{origin k}/i32)\n    x outlives k\n    let r = Iv.init(v: x, w: w@move)\n", string.Empty },
         { "iwfix-i", InvariantSlot + "func f(x: ref/i32, w: uniq/ref{origin k}/i32)\n    let r = Iv.init(v: x, w: w@move)\n", Unproven + "let r = Iv.init(v: x, w: w@move)" },
         { "prgen-v", PairLayer + "func f<s/T>(v: s{origin k}/T, t: ref/i32) -> ref{k and t}/i32\n    s is ref or uniq\n    return Pr.init(v: v@move, w: t).pick(t)\n", string.Empty },
         { "prgen-i", PairLayer + "func f<s/T>(v: s{origin k}/T, t: ref/i32) -> ref{t}/i32\n    s is ref or uniq\n    return Pr.init(v: v@move, w: t).pick(t)\n", Unproven + "return Pr.init(v: v@move, w: t).pick(t)" },
@@ -174,7 +174,7 @@ public partial class LocalOriginClauseTest
         // result's (each -i accepted before; ancl and relopt with PLAN G1997's source of a raw Borrow). The holder alone stays valid; a held
         // one is refused at the result.
         { "anct-i", Rel + RawBorrow.Replace("«o»", string.Empty) + "        var b1 = t\n        return Rel.init(v: u@follow@ref, w: b1).conv(x)\n", Unproven + "return Rel.init(v: u@follow@ref, w: b1).conv(x)" },
-        { "anct-v", Rel + RawBorrow.Replace("«o»", "    origin x outlives t\n") + "        var b1 = t\n        return Rel.init(v: u@follow@ref, w: b1).conv(x)\n", string.Empty },
+        { "anct-v", Rel + RawBorrow.Replace("«o»", "    x outlives t\n") + "        var b1 = t\n        return Rel.init(v: u@follow@ref, w: b1).conv(x)\n", string.Empty },
         { "ancb-i", Rel + RawBorrow.Replace("«o»", string.Empty) + "        var b1 = t\n        let r = Rel.init(v: u@follow@ref, w: b1)\n        return r.conv(x)\n", Unproven + "return r.conv(x)" },
 
         // Valid, and refused until PLAN G834's a3-4 gives a method call its own slots (O-1109 A (B); the owner's O-1110 question 3 (A)): the receiver's exact
@@ -185,7 +185,7 @@ public partial class LocalOriginClauseTest
         { "relopt-i", Rel + RawBorrow.Replace("«o»", string.Empty) + "        let o = Option.Some(Rel.init(v: u@follow@ref, w: t))\n        match o\n            .Some(let r) => return r.conv(x)\n            .None => return t\n", Unproven + "let o = Option.Some(Rel.init(v: u@follow@ref, w: t))" },
 
         // Kept: a slot that the expected result or a written Type fixes, and one beside a slot that no argument gives.
-        { "wi-v", InvariantSlot + "func f(x: ref/i32, k: ref/i32) -> Iv{a: x, b: k, c: k}\n    origin x outlives k\n    return Iv.init(v: x)\n", string.Empty },
+        { "wi-v", InvariantSlot + "func f(x: ref/i32, k: ref/i32) -> Iv{a: x, b: k, c: k}\n    x outlives k\n    return Iv.init(v: x)\n", string.Empty },
         { "gbt-i", EqlType + Rel + "func f(x: ref/i32, t: ref/i32) -> i32\n    let o: (Rel{b: origin s}, Option<Eql{a: s, b: t}>) = (Rel.init(v: x, w: t), .None)\n    return 0\n", Unproven + "let o: (Rel{b: origin s}, Option<Eql{a: s, b: t}>) = (Rel.init(v: x, w: t), .None)" }, // The relation over the `let`'s region is the construction's row (R7-M318).
         { "noneret-v", Waiting + "func f(t: ref/i32) -> ref{t}/i32\n    let o = Wa.init(v: .None, w: t)\n    return o.w\n", string.Empty },
         { "nonecp-v", Waiting + "func f(t: ref/i32) -> i32\n    let o = Wa.init(v: .None, w: t)\n    let c = func [o] () -> ref{t}/i32 => o.w\n    return c()@follow\n", string.Empty },
@@ -193,11 +193,11 @@ public partial class LocalOriginClauseTest
         // A longer end that the premises prove is no operand (SPEC 15.2.2): `b` stays `t` for an identity, the owner's own Constraint's, a
         // later call's and a conditional conformance's. `asraw-v`: a raw Borrow's region has no candidate and gives `b` nothing (SPEC 15.3.6;
         // the owner's O-1106 no. 2), so `b` is `t` there too (unproven before, DECISIONS R7-M321).
-        { "asret-v", Rel + "func f(x: ref/i32, t: ref/i32) -> ref{t}/i32\n    origin x outlives t\n    var r = Rel.init(v: x, w: t)\n    return r.w\n", string.Empty },
-        { "as-v", Identity + "func f(x: ref/i32, t: ref/i32) -> i32\n    origin x outlives t\n    let r = As.init(v: x, w: t, c: Cur.init(item: t))\n    return r.w@follow\n", string.Empty },
+        { "asret-v", Rel + "func f(x: ref/i32, t: ref/i32) -> ref{t}/i32\n    x outlives t\n    var r = Rel.init(v: x, w: t)\n    return r.w\n", string.Empty },
+        { "as-v", Identity + "func f(x: ref/i32, t: ref/i32) -> i32\n    x outlives t\n    let r = As.init(v: x, w: t, c: Cur.init(item: t))\n    return r.w@follow\n", string.Empty },
         { "aswf-v", Identity + "func f(z: ref{origin t}/ref{origin x}/i32, y: ref{t}/i32) -> i32\n    let r = As.init(v: z@follow, w: y, c: Cur.init(item: y))\n    return r.w@follow\n", string.Empty },
-        { "asfn-v", Rel + Sourced + "func pair<T>(r: Rel{b: origin s}, c: T) -> i32\n    T is Source\n    T.(Source).Item is ref{s}/i32\n    return 0\nfunc f(x: ref/i32, t: ref/i32) -> i32\n    origin x outlives t\n    return pair(Rel.init(v: x, w: t), Cur.init(item: t))\n", string.Empty },
-        { "when-v", Rel + "contract Shown\nstruct Cur<T> {origin at}\n    Self is Shown when T is ref{at}/i32\n    public let item: T\n    public let o: ref{at}/i32\n    public init(item: T, o: ref{at}/i32)\n        self.item = item@move\n        self.o = o\nfunc show<S>(s: S) -> i32\n    S is Shown\n    return 0\nfunc f(x: ref/i32, t: ref/i32) -> i32\n    origin x outlives t\n    let r = Rel.init(v: x, w: t)\n    return show(Cur.init(item: r.w, o: t))\n", string.Empty },
+        { "asfn-v", Rel + Sourced + "func pair<T>(r: Rel{b: origin s}, c: T) -> i32\n    T is Source\n    T.(Source).Item is ref{s}/i32\n    return 0\nfunc f(x: ref/i32, t: ref/i32) -> i32\n    x outlives t\n    return pair(Rel.init(v: x, w: t), Cur.init(item: t))\n", string.Empty },
+        { "when-v", Rel + "contract Shown\nstruct Cur<T> {origin at}\n    Self is Shown when T is ref{at}/i32\n    public let item: T\n    public let o: ref{at}/i32\n    public init(item: T, o: ref{at}/i32)\n        self.item = item@move\n        self.o = o\nfunc show<S>(s: S) -> i32\n    S is Shown\n    return 0\nfunc f(x: ref/i32, t: ref/i32) -> i32\n    x outlives t\n    let r = Rel.init(v: x, w: t)\n    return show(Cur.init(item: r.w, o: t))\n", string.Empty },
         { "asraw-v", Identity + "func f(t: ref/i32, p: raw/i32) -> i32\n    unsafe\n        let q = (*p)@ref\n        let r = As.init(v: q, w: t, c: Cur.init(item: t))\n        return r.w@follow\n", string.Empty },
 
         // A Closure that carries the value: what entered a `var` of the Type at `a` does not leave at `b` (clo, clow; PLAN G1995 judges the
@@ -226,7 +226,7 @@ public partial class LocalOriginClauseTest
         { "aptc-v", PairTarget + AtO, string.Empty },
         { "aptc-i", PairTarget + AtE, Unproven + "let w: ref{e}/i32 = t" },
         { "n-ret-v", Gn + "func k(p: ref{origin e}/i32, o: ref/i32) -> ref{e and o}/i32\n    return Gn<Bx{o}>.init(p, .None).x\n", string.Empty },
-        { "inv3-v", InvariantInput.Replace("«o»", "    origin o outlives e\n"), string.Empty },
+        { "inv3-v", InvariantInput.Replace("«o»", "    o outlives e\n"), string.Empty },
         { "inv3-i", InvariantInput.Replace("«o»", string.Empty), Unproven + "let g = Gu<Bx{o}>.init(p@move, .None)" },
         { "n-reg-v", Bx + "struct Gr<U> {origin q}\n    public let y: Option<ref{q}/U>\n    public init(y: Option<ref{q}/U>) => self.y = y\n" + Taker + "    let g = Gr<Bx{o}>.init(.None)\n    let h: Option<ref{o}/Bx{o}> = g.y\n    return 0\n", string.Empty },
         { "rf-invl-v", Gu + "func k(o: ref/i32) -> i32\n    var r: ref/i32 = o\n    let g = Gu<Bx{o}>.init(r@uniq, .None)\n    return 0\n", string.Empty },
@@ -242,14 +242,14 @@ public partial class LocalOriginClauseTest
         { "rf-infx-v", Gi + Taker + "    let g: Gi<Bx{o}> = Gi.init(p, Bx.init(o), .None)\n" + AtO, string.Empty },
         { "inf-dir-v", "struct D<T> {origin x}\n    public let p: ref{x}/i32\n    public init(g: ref{x}/T, v: T, p: ref{x}/i32) => self.p = p\nfunc k(hh: ref{origin e}/ref{e}/i32, o: ref{origin b}/i32, p: ref{e}/i32) -> ref{e and b}/i32\n    return D.init(hh, o, p).p\n", string.Empty },
         { "inf-dir-i", "struct D<T> {origin x}\n    public let p: ref{x}/i32\n    public init(g: ref{x}/T, v: T, p: ref{x}/i32) => self.p = p\nfunc k(hh: ref{origin e}/ref{e}/i32, o: ref{origin b}/i32, p: ref{e}/i32) -> ref{e}/i32\n    return D.init(hh, o, p).p\n", Unproven + "return D.init(hh, o, p).p" },
-        { "inf-cls-v", "struct C<T> {origin a, origin x}\n    origin a outlives x\n    public let p: ref{x}/i32\n    public init(g: ref{a}/T, v: T, p: ref{x}/i32) => self.p = p\nfunc k(hh: ref{origin e}/ref{e}/i32, o: ref{origin b}/i32, p: ref{e}/i32) -> ref{e and b}/i32\n    return C.init(hh, o, p).p\n", string.Empty },
+        { "inf-cls-v", "struct C<T> {origin a, origin x}\n    a outlives x\n    public let p: ref{x}/i32\n    public init(g: ref{a}/T, v: T, p: ref{x}/i32) => self.p = p\nfunc k(hh: ref{origin e}/ref{e}/i32, o: ref{origin b}/i32, p: ref{e}/i32) -> ref{e and b}/i32\n    return C.init(hh, o, p).p\n", string.Empty },
         { "inf-two-v", "struct W<T, U> {origin x}\n    public let p: ref{x}/i32\n    public init(f: ref{x}/((T) -> i32), g: ref{x}/U, v: T, u: U, p: ref{x}/i32) => self.p = p\nfunc k(h: ref{origin e}/((ref/i32) -> i32), hh: ref{e}/ref{e}/i32, o: ref{origin b}/i32, q: ref{origin c}/i32, p: ref{e}/i32) -> ref{e and b and c}/i32\n    return W.init(h, hh, o, q, p).p\n", string.Empty },
         { "inf-tupd-v", "struct D<T> {origin x}\n    public let p: ref{x}/i32\n    public init(g: ref{x}/T, v: T, p: ref{x}/i32) => self.p = p\nfunc k(hh: ref{origin e}/(ref{e}/i32, i32), o: ref{origin b}/i32, p: ref{e}/i32) -> ref{e and b}/i32\n    return D.init(hh, (o, 1), p).p\n", string.Empty },
         { "inf-wait-v", "struct Wt<T> {origin x}\n    public let p: ref{x}/i32\n    public init(f: ref{x}/((T) -> i32), v: T, n: Option<ref{x}/T>, c: (ref{x}/T) -> i32, p: ref{x}/i32) => self.p = p\nfunc k(h: ref{origin e}/((ref/i32) -> i32), o: ref{origin b}/i32, p: ref{e}/i32) -> ref{e and b}/i32\n    return Wt.init(h, o, .None, func [] (z) => 0, p).p\n", string.Empty },
         { "inf-owno-v", "struct Ow<T> {origin x}\n    public let p: ref{x}/i32\n    public init(g: ref{x}/T, v: T, y: Option<ref{x}/ref{origin c}/i32>, p: ref{x}/i32) => self.p = p\nfunc k(hh: ref{origin e}/ref{e}/i32, o: ref{origin b}/i32, p: ref{e}/i32, w: Option<ref{e}/ref{origin u}/i32>) -> ref{e and b}/i32\n    return Ow.init(hh, o, w, p).p\n", string.Empty },
         { "inf-pair-v", "struct Pr<s/T> {origin x}\n    s is ref\n    public let p: ref{x}/i32\n    public init(g: ref{x}/(s/T), v: s/T, p: ref{x}/i32) => self.p = p\nfunc k(hh: ref{origin e}/ref{e}/i32, o: ref{origin b}/i32, p: ref{e}/i32) -> ref{e and b}/i32\n    return Pr.init(hh, o, p).p\n", string.Empty },
         { "inf-nest-v", "struct Ne<T> {origin x}\n    public let p: ref{x}/i32\n    public init(v: T, n: Option<ref{x}/T>, p: ref{x}/i32) => self.p = p\nfunc k(o: ref{origin b}/i32, p: ref{origin e}/i32) -> ref{e and b}/i32\n    return Ne.init(Ne.init(o, .None, p), .None, p).p\n", string.Empty },
-        { "inf-invl-v", "struct Iv<T> {origin x, origin w}\n    origin x outlives w\n    public let q: uniq{w}/ref{x}/i32\n    public init(q: uniq{w}/ref{x}/i32, v: T, n: Option<ref{x}/T>) => self.q = q@move\nfunc k(o: ref/i32) -> i32\n    var r: ref/i32 = o\n    let g = Iv.init(r@uniq, o, .None)\n    return 0\n", string.Empty },
+        { "inf-invl-v", "struct Iv<T> {origin x, origin w}\n    x outlives w\n    public let q: uniq{w}/ref{x}/i32\n    public init(q: uniq{w}/ref{x}/i32, v: T, n: Option<ref{x}/T>) => self.q = q@move\nfunc k(o: ref/i32) -> i32\n    var r: ref/i32 = o\n    let g = Iv.init(r@uniq, o, .None)\n    return 0\n", string.Empty },
 
         // G2143: the owner's own body, where T names its own Origin: the new x is z alone (own, as the Type of a deeper layer too: refl), or met
         // with the caller's x or y by a premise over T (prem, premt, the first through the same name); beside a clause (clau), through an
@@ -264,7 +264,7 @@ public partial class LocalOriginClauseTest
         { "own-prem-e-i", OwnTwo.Replace("«c»", string.Empty).Replace("«s»", "x") + "z}/i32\n        return S<ref{x}/i32>.init(.None, self.p, a, b).p\n", Unproven + "return S<ref{x}/i32>.init(.None, self.p, a, b).p" },
         { "own-premt-v", OwnTwo.Replace("«c»", string.Empty).Replace("«s»", "x") + "y and z}/i32\n        return S.init(.None, self.q, a, b).p\n", string.Empty },
         { "own-premt-i", OwnTwo.Replace("«c»", string.Empty).Replace("«s»", "x") + "z}/i32\n        return S.init(.None, self.q, a, b).p\n", Unproven + "return S.init(.None, self.q, a, b).p" },
-        { "own-clau-v", OwnTwo.Replace("«c»", "    origin x outlives y\n").Replace("«s»", "x") + "y and w and z}/i32\n        return S.init(.None, self.q, a, b).q\n", string.Empty },
+        { "own-clau-v", OwnTwo.Replace("«c»", "    x outlives y\n").Replace("«s»", "x") + "y and w and z}/i32\n        return S.init(.None, self.q, a, b).q\n", string.Empty },
         { "own-inh-v", OwnBase + "        return D.init(self.p, q).p\n", string.Empty },
         { "own-inh-e-v", OwnBase + "        return D<ref{x}/i32>.init(self.p, q).p\n", string.Empty },
         { "tmpp-v", PairSlot + "    keep(S.init(n, 3))\n", string.Empty },
@@ -340,7 +340,7 @@ public partial class LocalOriginClauseTest
         { "held-stat-i", HeldOwn.Replace("«h»", HeldInput).Replace("mk(self: ref/Self", "mks(a: ref{x}/i32").Replace("«r»", "z") + "        return Ph<ref{x}/i32>.init(a, .None, w).q\n", Unproven + "return Ph<ref{x}/i32>.init(a, .None, w).q" },
         { "held-base-v", HeldBase.Replace("«r»", "x and z"), string.Empty },
         { "held-base-i", HeldBase.Replace("«r»", "z"), Unproven + "return D<ref{x}/i32>.init(self.p, .None, w).q" },
-        { "cp-con-v", "struct Cn<s/T> {origin x, origin w}\n    s is ref\n    public let q: s{w}/T\n    public let p: ref{x}/i32\n    public init(f: (s{x}/T) -> s{w}/T, v: s/T, n: Option<ref{x}/(s/T)>, p: ref{x}/i32)\n        self.q = f(v@move)\n        self.p = p\nfunc k(hh: ref{origin e}/ref{e}/i32, p: ref{e}/i32, ge: (ref{e}/i32) -> ref{e}/i32, o: ref{origin b}/i32) -> ref{e}/i32\n    origin b outlives e\n    let reg = Cn.init(ge@move, o, .None, p)\n    return reg.q\n", "Unsupported_Kd: let reg = Cn.init(ge@move, o, .None, p)" },
+        { "cp-con-v", "struct Cn<s/T> {origin x, origin w}\n    s is ref\n    public let q: s{w}/T\n    public let p: ref{x}/i32\n    public init(f: (s{x}/T) -> s{w}/T, v: s/T, n: Option<ref{x}/(s/T)>, p: ref{x}/i32)\n        self.q = f(v@move)\n        self.p = p\nfunc k(hh: ref{origin e}/ref{e}/i32, p: ref{e}/i32, ge: (ref{e}/i32) -> ref{e}/i32, o: ref{origin b}/i32) -> ref{e}/i32\n    b outlives e\n    let reg = Cn.init(ge@move, o, .None, p)\n    return reg.q\n", "Unsupported_Kd: let reg = Cn.init(ge@move, o, .None, p)" },
         { "cp-con-i", "struct Cn<s/T> {origin x, origin w}\n    s is ref\n    public let q: s{w}/T\n    public let p: ref{x}/i32\n    public init(f: (s{x}/T) -> s{w}/T, v: s/T, n: Option<ref{x}/(s/T)>, p: ref{x}/i32)\n        self.q = f(v@move)\n        self.p = p\nfunc k(hh: ref{origin e}/ref{e}/i32, p: ref{e}/i32, ge: (ref{e}/i32) -> ref{e}/i32, o: ref{origin b}/i32) -> ref{e}/i32\n    let reg = Cn.init(ge@move, o, .None, p)\n    return reg.q\n", "UnprovenOriginContract_Kd: let reg = Cn.init(ge@move, o, .None, p)" },
 
         // The same shortening of a callable's context at a common Function Type: the call erases the argument at the construction's final
@@ -364,7 +364,7 @@ public partial class LocalOriginClauseTest
         // A `.None` completed at T as the first consumer gives it; the header then gives T its Origins, which the clause relates.
         // ctx-none-i's one record is the call's: its instantiated T (`Option<ref{e}/ref{b}/i32>`) must be well formed, and
         // b outlives e is unproven (SPEC 15.6.4 step 3, 15.6.1); eat's comparison takes that as the required signature's premise (15.3.4).
-        { "ctx-none-v", "func eat(w: Option<ref{origin q}/ref{origin p}/i32>) -> i32 => 0\nstruct N<T>\n    public let n: i32\n    public init(h: Option<T>, f: (T) -> i32, g: (T) -> i32) => self.n = 1\nfunc k(x: ref{origin b}/i32, o: ref{origin e}/i32) -> i32\n    origin b outlives e\n    return N.init(.None, eat, func [] (w: Option<ref{e}/ref{b}/i32>) -> i32 => 0).n\n", string.Empty },
+        { "ctx-none-v", "func eat(w: Option<ref{origin q}/ref{origin p}/i32>) -> i32 => 0\nstruct N<T>\n    public let n: i32\n    public init(h: Option<T>, f: (T) -> i32, g: (T) -> i32) => self.n = 1\nfunc k(x: ref{origin b}/i32, o: ref{origin e}/i32) -> i32\n    b outlives e\n    return N.init(.None, eat, func [] (w: Option<ref{e}/ref{b}/i32>) -> i32 => 0).n\n", string.Empty },
         { "ctx-none-i", "func eat(w: Option<ref{origin q}/ref{origin p}/i32>) -> i32 => 0\nstruct N<T>\n    public let n: i32\n    public init(h: Option<T>, f: (T) -> i32, g: (T) -> i32) => self.n = 1\nfunc k(x: ref{origin b}/i32, o: ref{origin e}/i32) -> i32\n    return N.init(.None, eat, func [] (w: Option<ref{e}/ref{b}/i32>) -> i32 => 0).n\n", Unproven + "return N.init(.None, eat, func [] (w: Option<ref{e}/ref{b}/i32>) -> i32 => 0).n" },
 
         // PLAN G1957, G2017: an explicit construction whose constructor states `b outlives x`, given w at the meet (the written way; w
@@ -378,13 +378,13 @@ public partial class LocalOriginClauseTest
         // result holds it too, as the constructor's clause makes the two slots one region (SPEC 15.3.6; the owner's O-1137 (A)).
         { "pwr-v", "struct Two<T> {origin a, origin b}\n    public var x: ref{a}/T\n    public var y: ref{b}/T\n    public init(x: ref{a}/T, y: ref{b}/T)\n        self.x = x\n        self.y = y\nfunc f<s/T>(p: ref/(s/T), q: ref/(s/T)) -> ref{p}/(s/T)\n    var t = Two<s/T>.init(x: p, y: q)\n    return t.x\n", string.Empty },
         { "pin-v", "struct Two<T> {origin a, origin b}\n    public var x: ref{a}/T\n    public var y: ref{b}/T\n    public init(x: ref{a}/T, y: ref{b}/T)\n        self.x = x\n        self.y = y\nfunc f<s/T>(p: ref/(s/T), q: ref/(s/T)) -> ref{p}/(s/T)\n    var t = Two.init(x: p, y: q)\n    return t.x\n", string.Empty },
-        { "reg-i", "struct S {origin a, origin b}\n    origin b outlives a\n    public let p: Option<ref{a}/i32>\n    public let q: Option<ref{b}/i32>\n    public let f: (ref{a}/i32) -> Option<ref{b}/i32>\n    public init(p: Option<ref{a}/i32>, q: Option<ref{b}/i32>, f: (ref{a}/i32) -> Option<ref{b}/i32>)\n        self.p = p\n        self.f = f@move\n        self.q = q\nfunc f() -> i32\n    var x: i32 = 3\n    let s: S = S.init(.None, .None, func [] (z) => .None)\n    let r = (s.f)(x@ref)\n    x = 5\n    match r\n        .Some(let e) => return e@follow\n        .None => return 0\n", "ComparisonLoanConflict_Kd: x = 5" },
-        { "reg-lit-i", "struct S<T> {origin a, origin b}\n    origin b outlives a\n    public let p: Option<ref{a}/T>\n    public let q: Option<ref{b}/T>\n    public init(p: Option<ref{a}/T>, q: Option<ref{b}/T>)\n        self.p = p\n        self.q = q\nfunc f() -> i32\n    var x: i32 = 3\n    let s: S<i32>{a: origin wA, b: origin wB} = S.init(.None, .None)\n    let h = func [] (z: ref{wA}/i32) -> Option<ref{wB}/i32> => .None\n    let r = h(x@ref)\n    x = 5\n    match r\n        .Some(let e) => return e@follow\n        .None => return 0\n", "ComparisonLoanConflict_Kd: x = 5" },
+        { "reg-i", "struct S {origin a, origin b}\n    b outlives a\n    public let p: Option<ref{a}/i32>\n    public let q: Option<ref{b}/i32>\n    public let f: (ref{a}/i32) -> Option<ref{b}/i32>\n    public init(p: Option<ref{a}/i32>, q: Option<ref{b}/i32>, f: (ref{a}/i32) -> Option<ref{b}/i32>)\n        self.p = p\n        self.f = f@move\n        self.q = q\nfunc f() -> i32\n    var x: i32 = 3\n    let s: S = S.init(.None, .None, func [] (z) => .None)\n    let r = (s.f)(x@ref)\n    x = 5\n    match r\n        .Some(let e) => return e@follow\n        .None => return 0\n", "ComparisonLoanConflict_Kd: x = 5" },
+        { "reg-lit-i", "struct S<T> {origin a, origin b}\n    b outlives a\n    public let p: Option<ref{a}/T>\n    public let q: Option<ref{b}/T>\n    public init(p: Option<ref{a}/T>, q: Option<ref{b}/T>)\n        self.p = p\n        self.q = q\nfunc f() -> i32\n    var x: i32 = 3\n    let s: S<i32>{a: origin wA, b: origin wB} = S.init(.None, .None)\n    let h = func [] (z: ref{wA}/i32) -> Option<ref{wB}/i32> => .None\n    let r = h(x@ref)\n    x = 5\n    match r\n        .Some(let e) => return e@follow\n        .None => return 0\n", "ComparisonLoanConflict_Kd: x = 5" },
 
         // The Type's own clause at a local is no bound of its regions: with none, wB has no candidate and the Closure's result none of x's Borrow (15.3.6, "No candidate";
         // 15.6.5). At a call's fresh regions the same clause is one (15.6.4 step 3), beside y's Borrow, so the result may hold x's.
-        { "reg-own-v", "struct S<T> {origin a, origin b}\n    origin b outlives a\n    public let p: Option<ref{a}/T>\n    public let q: Option<ref{b}/T>\n    public init(p: Option<ref{a}/T>, q: Option<ref{b}/T>)\n        self.p = p\n        self.q = q\nfunc f() -> i32\n    var x: i32 = 3\n    let s: S<i32>{a: origin wA, b: origin wB} = $abort(\"no\")\n    let h = func [] (z: ref{wA}/i32) -> Option<ref{wB}/i32> => .None\n    let r = h(x@ref)\n    x = 5\n    match r\n        .Some(let e) => return e@follow\n        .None => return 0\n", string.Empty },
-        { "reg-call-i", "struct S<T> {origin a, origin b}\n    origin b outlives a\n    public let p: Option<ref{a}/T>\n    public let q: Option<ref{b}/T>\n    public init(p: Option<ref{a}/T>, q: Option<ref{b}/T>)\n        self.p = p\n        self.q = q\nfunc f() -> i32\n    let y: i32 = 4\n    var x: i32 = 3\n    let s: S<i32>{a: origin wA, b: origin wB} = S.init(.None, .Some(y@ref))\n    let h = func [] (z: ref{wA}/i32) -> Option<ref{wB}/i32> => .None\n    let r = h(x@ref)\n    x = 5\n    match r\n        .Some(let e) => return e@follow\n        .None => return 0\n", "ComparisonLoanConflict_Kd: x = 5" },
+        { "reg-own-v", "struct S<T> {origin a, origin b}\n    b outlives a\n    public let p: Option<ref{a}/T>\n    public let q: Option<ref{b}/T>\n    public init(p: Option<ref{a}/T>, q: Option<ref{b}/T>)\n        self.p = p\n        self.q = q\nfunc f() -> i32\n    var x: i32 = 3\n    let s: S<i32>{a: origin wA, b: origin wB} = $abort(\"no\")\n    let h = func [] (z: ref{wA}/i32) -> Option<ref{wB}/i32> => .None\n    let r = h(x@ref)\n    x = 5\n    match r\n        .Some(let e) => return e@follow\n        .None => return 0\n", string.Empty },
+        { "reg-call-i", "struct S<T> {origin a, origin b}\n    b outlives a\n    public let p: Option<ref{a}/T>\n    public let q: Option<ref{b}/T>\n    public init(p: Option<ref{a}/T>, q: Option<ref{b}/T>)\n        self.p = p\n        self.q = q\nfunc f() -> i32\n    let y: i32 = 4\n    var x: i32 = 3\n    let s: S<i32>{a: origin wA, b: origin wB} = S.init(.None, .Some(y@ref))\n    let h = func [] (z: ref{wA}/i32) -> Option<ref{wB}/i32> => .None\n    let r = h(x@ref)\n    x = 5\n    match r\n        .Some(let e) => return e@follow\n        .None => return 0\n", "ComparisonLoanConflict_Kd: x = 5" },
 
         // A `let` region with a fixed lower bound and no candidate outlives that bound in a nested body (the owner's O-1135 (A)); not one that a later statement gives it.
         { "low-let-v", LetLow + "    let h: Hook{origin i} = make(x)\n" + LetLowEnd, string.Empty },

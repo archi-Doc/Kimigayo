@@ -21,7 +21,7 @@ public partial class ClosureResultOriginTest
 
     private const string HpQi32 = "func h(p: ref/i32, q: ref/i32) -> i32\n";
 
-    private const string PoutlivesQ = "    origin p outlives q\n";
+    private const string PoutlivesQ = "    p outlives q\n";
 
     private const string Pick = "func pick<T>(a: T, b: T) -> T => a@move\n";
 

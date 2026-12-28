@@ -1462,7 +1462,7 @@ public class ContractBindingTest
     [Theory]
     [InlineData("contract K<X>\n    property p: X\n        get() -> X\n        set(value: X) -> ()\nstruct G<T>\n    T is Copy\n    public var p: T\n    Self is K<i32> when T is @@\n    public init(p: T) => self.p = p\n", "i32", "i64", "IncompatibleContractImplementation_Kd")]
     [InlineData("contract I\n    associate Item\ncontract K<X>\n    func r(self: ref/Self, x: X) -> i32\nstruct G<T>\n    T is I\n    Self is K<i32> when T.Item is @@\n    public func r(self: ref/Self, x: T.Item) -> i32 => 1\n", "i32", "i64", "MissingContractImplementation_Kd")]
-    [InlineData("contract K<X>\n    func r(self: ref/Self, x: X) -> i32\nstruct G<T> {origin a, origin b}\n    origin @@\n    Self is K<T> when T is ref{a}/i32\n    public func r(self: ref/Self, x: ref{b}/i32) -> i32 => 1\n", "a outlives b", "b outlives a", "IncompatibleContractImplementation_Kd")]
+    [InlineData("contract K<X>\n    func r(self: ref/Self, x: X) -> i32\nstruct G<T> {origin a, origin b}\n    @@\n    Self is K<T> when T is ref{a}/i32\n    public func r(self: ref/Self, x: ref{b}/i32) -> i32 => 1\n", "a outlives b", "b outlives a", "IncompatibleContractImplementation_Kd")]
     public void AFieldsAProjectionsAndABorrowsPartIsReadInTheConformancesScope(string program, string valid, string invalid, string codes)
         => AssertBindingTwins(program, valid, invalid, codes);
 
@@ -1477,15 +1477,15 @@ public class ContractBindingTest
     [InlineData("func f(self: ref/Self, w: Option<Ordered{{p: {0}, q: {1}}}>) -> ref{{a}}/i32", "public func f(self: ref/Self, w: Option<Ordered{{p: {1}, q: {0}}}>) -> ref{{a}}/i32 => self.x")]
     [InlineData("func f(self: ref/Self) -> (Option<ref{{{1}}}/ref{{{0}}}/i32>, ref{{a}}/i32)", "public func f(self: ref/Self) -> (Option<ref{{{0}}}/ref{{{1}}}/i32>, ref{{a}}/i32) => (.None, self.x)")]
     [InlineData("func f<M>(self: ref/Self, m: M) -> ref{{a}}/i32\n    M is Mark<ref{{{1}}}/ref{{{0}}}/i32>", "public func f<M>(self: ref/Self, m: M) -> ref{{a}}/i32 => self.x")]
-    [InlineData("func f(self: ref/Self) -> ref{{a}}/i32\n    origin {0} outlives {1}", "public func f(self: ref/Self) -> ref{{a}}/i32 => self.x")]
-    [InlineData("func f(self: ref/Self, w: ref{{origin o}}/i32) -> ref{{a}}/i32\n    origin o outlives {0}\n    origin {0} outlives o\n    origin o outlives {1}", "public func f(self: ref/Self, w: ref{{origin o}}/i32) -> ref{{a}}/i32 => self.x")]
+    [InlineData("func f(self: ref/Self) -> ref{{a}}/i32\n    {0} outlives {1}", "public func f(self: ref/Self) -> ref{{a}}/i32 => self.x")]
+    [InlineData("func f(self: ref/Self, w: ref{{origin o}}/i32) -> ref{{a}}/i32\n    o outlives {0}\n    {0} outlives o\n    o outlives {1}", "public func f(self: ref/Self, w: ref{{origin o}}/i32) -> ref{{a}}/i32 => self.x")]
     [InlineData("func f<X>(self: ref/Self, w: Option<X.(KV).View{{{0}, {1}}}>) -> ref{{a}}/i32\n    X is KV", "public func f<X>(self: ref/Self, w: Option<X.(KV).View{{{1}, {0}}}>) -> ref{{a}}/i32\n    X is KV\n    return self.x")]
     [InlineData("property p: (Option<ref{{{1}}}/ref{{{0}}}/i32>, ref{{a}}/i32) has get", "public computed p: (Option<ref{{{0}}}/ref{{{1}}}/i32>, ref{{a}}/i32)\n    get() -> (Option<ref{{{0}}}/ref{{{1}}}/i32>, ref{{a}}/i32) => (.None, self.x)")]
     [InlineData("property p: (Option<ref{{{1}}}/ref{{{0}}}/i32>, ref{{a}}/i32) has get", "public let p: (Option<ref{{{0}}}/ref{{{1}}}/i32>, ref{{a}}/i32) = (.None, $abort(\"p\"))")]
-    [InlineData("func f(self: ref/Self, g: (i32) -> ref{{a}}/i32) -> i32\n    origin {1} outlives {0}", "public func f(self: ref/Self, g: (i32) -> ref{{a}}/i32) -> i32 => 0")]
+    [InlineData("func f(self: ref/Self, g: (i32) -> ref{{a}}/i32) -> i32\n    {1} outlives {0}", "public func f(self: ref/Self, g: (i32) -> ref{{a}}/i32) -> i32 => 0")]
     public void ARequirementsPremisesAreReadAtItsBoundReference(string requirement, string implementation)
     {
-        const string Before = "contract Mark<E>\ncontract KV\n    associate View{origin a, origin b}\n        origin a outlives b\nstruct Ordered {origin p, origin q}\n    origin p outlives q\n    public let v: ref{p}/i32\n    public let w: ref{q}/i32\n    public init(v: ref{p}/i32, w: ref{q}/i32)\n        self.v = v\n        self.w = w\n";
+        const string Before = "contract Mark<E>\ncontract KV\n    associate View{origin a, origin b}\n        a outlives b\nstruct Ordered {origin p, origin q}\n    p outlives q\n    public let v: ref{p}/i32\n    public let w: ref{q}/i32\n    public init(v: ref{p}/i32, w: ref{q}/i32)\n        self.v = v\n        self.w = w\n";
         const string Conforming = "    Self is G{a: b, b: a}.K\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\n";
         foreach (var (longer, shorter, records) in new[] { ("b", "a", "clean"), ("a", "b", "1*IncompatibleContractImplementation_Kd") })
         {
@@ -1507,7 +1507,7 @@ public class ContractBindingTest
     // where the requirement names no Self, and its pair binder and the requirement's are two, so what holds where s is a borrow says
     // nothing of where t is one.
     [Theory]
-    [InlineData("contract K<B>\n    func mk() -> Option<B>\nstruct S {origin a, origin b}\n    origin @@\n    Self is K<ref{b}/i32>\n    public func mk() -> Option<ref{a}/i32> => .None\n", "a outlives b", "b outlives a")]
+    [InlineData("contract K<B>\n    func mk() -> Option<B>\nstruct S {origin a, origin b}\n    @@\n    Self is K<ref{b}/i32>\n    public func mk() -> Option<ref{a}/i32> => .None\n", "a outlives b", "b outlives a")]
     [InlineData("struct G {origin b}\n    public contract K\n        func f<t/V>(self: ref/Self, v: t/V) -> Option<t{b}/i32>\n            t is ref or owner\nstruct S<s/T> {origin a, origin b}\n    s is ref or owner\n    T is Owned\n    Self is G{b}.K\n    public let m: Option<@@{b}/ref{a}/i32>\n    public init() => self.m = .None\n    public func f<t/V>(self: ref/Self, v: t/V) -> Option<t{a}/i32>\n        t is ref or owner\n        return .None\n", "ref", "s")]
     public void AConformancesComparisonIsMadeAtTheConformance(string program, string valid, string invalid)
         => AssertBindingTwins(program, valid, invalid, "IncompatibleContractImplementation_Kd");
@@ -1515,7 +1515,7 @@ public class ContractBindingTest
     // SPEC 8.6.1 (PLAN G2242): a condition of a conformance in a case of the conforming Type's own pair, which a binding states, is a
     // premise of its comparison, and each use as evidence owes it where the Type there has the case (blind batch 1225au).
     [Theory]
-    [InlineData("contract K\n    associate Item\n    func mk() -> Self.Item\nstruct S<s/T> {origin a, origin b}\n    s is ref or owner\n    Self is K\n    public let z: Option<s/T>\n    public func mk() -> Option<s{b}/ref{a}/i32> => .None\nfunc g<T>(t: ref/T) -> ()\n    T is K\nfunc k(p: ref/i32, q: ref/i32, s: ref/S<ref{q}/i32>{a: p, b: q}) -> ()\n    origin @@\n    g(s)\n", "p outlives q", "q outlives p")]
+    [InlineData("contract K\n    associate Item\n    func mk() -> Self.Item\nstruct S<s/T> {origin a, origin b}\n    s is ref or owner\n    Self is K\n    public let z: Option<s/T>\n    public func mk() -> Option<s{b}/ref{a}/i32> => .None\nfunc g<T>(t: ref/T) -> ()\n    T is K\nfunc k(p: ref/i32, q: ref/i32, s: ref/S<ref{q}/i32>{a: p, b: q}) -> ()\n    @@\n    g(s)\n", "p outlives q", "q outlives p")]
     [InlineData("contract K\n    associate Item\n    func mk() -> Self.Item\nstruct S<s/T> {origin a, origin b}\n    s is ref or owner\n    Self is K\n    public let z: Option<s/T>\n    public func mk() -> Option<s{b}/ref{a}/i32> => .None\nfunc g<T>(t: ref/T) -> ()\n    T is K\nfunc k(p: ref/i32, q: ref/i32, s: ref/S<@@>{a: p, b: q}) -> ()\n    g(s)\n", "i32", "ref{q}/i32")]
     public void AConformancesConditionInAPairsCaseIsOwedAtEachUse(string program, string valid, string invalid)
     {

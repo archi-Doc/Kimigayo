@@ -27,10 +27,10 @@ public class OriginPremiseLifecycleTest
         Assert.False(storage.Retains);
 
         var function = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "g");
-        var clause = Clause(source, function, "origin a outlives x");
-        var edited = source.Replace("origin a outlives x", "origin b outlives a", StringComparison.Ordinal);
+        var clause = Clause(source, function, "a outlives x");
+        var edited = source.Replace("a outlives x", "b outlives a", StringComparison.Ordinal);
         var donor = MinimalEmissionTest.Analyze(edited);
-        var replacement = Clause(edited, KotoTree.Walk(donor.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "g"), "origin b outlives a");
+        var replacement = Clause(edited, KotoTree.Walk(donor.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "g"), "b outlives a");
         var reader = new TokenReader(replacement.CodeContext, string.Empty, []);
         var placeholder = new OriginRelationKoto(
             ref reader,
@@ -105,7 +105,7 @@ public class OriginPremiseLifecycleTest
             var c = MinimalEmissionTest.Analyze(
                 "struct View<T> {origin a, origin b}\n    let first: ref{a}/T\n    let second: ref{b}/T\n" +
                 string.Concat(Enumerable.Range(0, count).Select(static i =>
-                    $"func f{i}(x: View<i32>{{a: a, b: b}}, y: ref{{origin b}}/ref{{origin a}}/i32)\n    origin a outlives b\n    ()\n")));
+                    $"func f{i}(x: View<i32>{{a: a, b: b}}, y: ref{{origin b}}/ref{{origin a}}/i32)\n    a outlives b\n    ()\n")));
             Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
             return c.Binding.OriginPremiseStorage.Environments;
         }

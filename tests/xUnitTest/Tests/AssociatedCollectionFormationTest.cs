@@ -9,9 +9,9 @@ public class AssociatedCollectionFormationTest
     // SPEC 15.3.7: the published element domain of the result S.Item{a, b} is a premise of f and an obligation of its calls
     // (AssociatedFormationTest.ACallProvesThePublishedFormationCondition), so f is valid with or without a clause.
     [Theory]
-    [InlineData("origin a outlives b")]
+    [InlineData("a outlives b")]
     [InlineData("")]
-    [InlineData("origin b outlives a")]
+    [InlineData("b outlives a")]
     public void SliceFamilyPublishesElementFormationDomain(string relation)
     {
         var source = "contract C\n    associate Item{origin a, origin b} is Slice<ref{a}/i32>{b}\nstruct S\n    Self is C\nfunc f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> S.Item{a, b}\n    " + relation + "\n    $abort(\"unused\")";
@@ -62,7 +62,7 @@ public class AssociatedCollectionFormationTest
     {
         foreach (var valid in new[] { false, true })
         {
-            var source = "contract C\n    associate Item{origin a, origin b} for ref{b}/(" + type + ")\nstruct S\n    Self is C\n    associate Item{_, _} is i32\nfunc f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> S.Item{a, b}\n" + (valid ? "    origin a outlives b\n" : string.Empty) + "    return 42";
+            var source = "contract C\n    associate Item{origin a, origin b} for ref{b}/(" + type + ")\nstruct S\n    Self is C\n    associate Item{_, _} is i32\nfunc f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> S.Item{a, b}\n" + (valid ? "    a outlives b\n" : string.Empty) + "    return 42";
             var c = MinimalEmissionTest.Analyze(source);
             Assert.True(valid == c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         }

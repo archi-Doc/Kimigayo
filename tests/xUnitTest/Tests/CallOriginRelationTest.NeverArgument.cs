@@ -42,7 +42,7 @@ public partial class CallOriginRelationTest
 
     private const string NeverBaseCall = "public init(x: ref{q}/i32, y: ref{k0}/i32, fa: (ref{q}/i32) -> ref{q}/i32, fb: (ref{k0}/i32) -> ref{k0}/i32) : base(fa@move, fb@move, $abort(\"no\"))";
 
-    private const string NeverClause = "struct Rel {origin a, origin b}\n    origin b outlives a\n    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n" +
+    private const string NeverClause = "struct Rel {origin a, origin b}\n    b outlives a\n    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n" +
         "func mk(" + NeverFixing + ", w: Option<Rel{a: origin a, b: origin b}>) -> " + NeverRelatedHead + "\n    return .None\n";
 
     // The result's Type lends `k0 outlives q` to what reads it, so each reader below trusts what the call proved: a Closure that keeps the
@@ -69,7 +69,7 @@ public partial class CallOriginRelationTest
     [InlineData("declared-clause", NeverClause + NeverCaller, NeverFixed, "mk(fa, fb, $abort(\"no\"))")]
     [InlineData("formation", "struct Rr<T> {origin b}\n    public let d: ref{b}/T\n" + NeverCaller, "    let d = func [] (w: Option<Rr<ref{k0}/i32>{q}>) -> " + NeverRelated + " => .None\n", "d($abort(\"no\"))")]
     [InlineData("second-input", NeverCaller, "    let d = func [] (w: Option<ref{q}/ref{q}/i32>, v: " + NeverRelated + ") -> " + NeverRelated + " => v\n", "d($abort(\"no\"), $abort(\"no\"))")]
-    [InlineData("second-premise", "func f(kk: ref{origin k0}/i32, qq: ref{origin q}/i32, hh: ref{origin k1}/i32) -> ref{q}/i32\n    origin k1 outlives q\n#", "    let d = func [] (w: " + NeverTwoLayers + ") -> " + NeverTwoLayers + " => w\n", "d($abort(\"no\"))")]
+    [InlineData("second-premise", "func f(kk: ref{origin k0}/i32, qq: ref{origin q}/i32, hh: ref{origin k1}/i32) -> ref{q}/i32\n    k1 outlives q\n#", "    let d = func [] (w: " + NeverTwoLayers + ") -> " + NeverTwoLayers + " => w\n", "d($abort(\"no\"))")]
     public void AnArgumentThatNeverReturnsProvesNothingForItsInput(string form, string head, string callee, string call)
     {
         var line = "let o = if qq@follow > 100 => " + call + " else => .None";
@@ -101,7 +101,7 @@ public partial class CallOriginRelationTest
         var line = "let o = if qq@follow > 100 => " + call + " else => .None";
         var program = NeverCaller + "    let d = func [] (w: " + input + ") -> " + NeverRelated + " => .None\n    " + line + "\n" + NeverKept + Main;
         CompilationTestHelper.AssertRecordsAtLines(form, program.Replace("#", string.Empty), "UnprovenOriginRelation_Kd: " + line + " | ...");
-        Assert.DoesNotContain(DiagnosticCorpus.Check(program.Replace("#", "    origin k0 outlives q\n")).Diagnostics, static x => x.Code == nameof(DiagnosticCode.UnprovenOriginRelation_Kd));
+        Assert.DoesNotContain(DiagnosticCorpus.Check(program.Replace("#", "    k0 outlives q\n")).Diagnostics, static x => x.Code == nameof(DiagnosticCode.UnprovenOriginRelation_Kd));
     }
 
     // Valid without a clause: the premise is proven by a branch beside the Never one or by another argument, whose Types are premises of f; by
@@ -119,6 +119,6 @@ public partial class CallOriginRelationTest
     private static void AssertOwesTheRelation(string form, string program, string line)
     {
         CompilationTestHelper.AssertRecordsAtLines(form, program.Replace("#", string.Empty) + Main, "UnprovenOriginRelation_Kd: " + line);
-        CompilationTestHelper.AssertRecordsAtLines(form + "-v", program.Replace("#", "    origin k0 outlives q\n") + Main, string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines(form + "-v", program.Replace("#", "    k0 outlives q\n") + Main, string.Empty);
     }
 }

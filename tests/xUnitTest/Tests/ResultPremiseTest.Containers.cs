@@ -27,13 +27,13 @@ public partial class ResultPremiseTest
     // SPEC 8.1.1, 8.1.2 (DECISIONS R7-M153): a container's pair layer takes its Type argument's outer Origin at a nested Type too, whose
     // columns hold the inherited slot, so a nested Type's own condition over it is asked in the use's terms. An omitted Origin is solved.
     [Theory]
-    [InlineData("annotated", "origin s outlives q\n    let z: Option<Duo<ref{s}/i32>{q}.Nr> = .None\n", "")]
+    [InlineData("annotated", "s outlives q\n    let z: Option<Duo<ref{s}/i32>{q}.Nr> = .None\n", "")]
     [InlineData("annotated_n", "let z: Option<Duo<ref{s}/i32>{q}.Nr> = .None\n", "UnprovenOriginRelation_Kd Option<Duo<ref{s}/i32>{q}.Nr>")]
-    [InlineData("written", "origin s outlives q\n    let z = Option<Duo<ref{s}/i32>{q}.Nr>.None\n", "")]
+    [InlineData("written", "s outlives q\n    let z = Option<Duo<ref{s}/i32>{q}.Nr>.None\n", "")]
     [InlineData("written_n", "let z = Option<Duo<ref{s}/i32>{q}.Nr>.None\n", "UnprovenOriginRelation_Kd Duo<ref{s}/i32>{q}.Nr")]
-    [InlineData("stored", "origin s outlives q\n    let z = Option<Duo<ref{s}/i32>{q}.In>.None\n", "")]
+    [InlineData("stored", "s outlives q\n    let z = Option<Duo<ref{s}/i32>{q}.In>.None\n", "")]
     [InlineData("stored_n", "let z = Option<Duo<ref{s}/i32>{q}.In>.None\n", "UnprovenOriginRelation_Kd Duo<ref{s}/i32>{q}.In")]
-    [InlineData("both", "origin s outlives q\n    let z = Option<Duo<ref{s}/i32>{q}.Nx<ref{s}/i32>>.None\n", "")]
+    [InlineData("both", "s outlives q\n    let z = Option<Duo<ref{s}/i32>{q}.Nx<ref{s}/i32>>.None\n", "")]
     [InlineData("both_n", "let z = Option<Duo<ref{s}/i32>{q}.Nx<ref{s}/i32>>.None\n", "UnprovenOriginRelation_Kd Duo<ref{s}/i32>{q}.Nx<ref{s}/i32>")]
     [InlineData("value", "let z = Option<Duo<i32>{q}.Nr>.None\n", "")]
     [InlineData("inferred", "let z = Option<Duo<ref/i32>.Nr>.None\n", "")]

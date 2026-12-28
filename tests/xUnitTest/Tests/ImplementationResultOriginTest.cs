@@ -14,7 +14,7 @@ public class ImplementationResultOriginTest(ITestOutputHelper output)
 {
     private const string Empty = "func empty<T>() -> Option<ref{origin fresh}/T> => .None\n";
 
-    private const string Bounded = "func choose<T>(a: ref/T, b: ref/T) -> ref{origin result}/T\n    origin a outlives result\n    origin b outlives result\n    return a\n";
+    private const string Bounded = "func choose<T>(a: ref/T, b: ref/T) -> ref{origin result}/T\n    a outlives result\n    b outlives result\n    return a\n";
 
     [Theory]
     [InlineData("")]
@@ -95,7 +95,7 @@ public class ImplementationResultOriginTest(ITestOutputHelper output)
     [InlineData("a layer dropped under the input's own", Pair + "x: ref/s{origin b}/i32, z: ref{b}/i32" + AtOwner + "x: ref/i32, z: ref/i32) -> ref/i32 => x", "UnprovenOriginRelation_Kd")]
     [InlineData("a layer dropped under the input's own, valid", Pair + "x: ref/s{origin b}/i32, z: ref{b}/i32" + AtOwner + "x: ref/i32, z: ref/i32) -> ref/i32 => z", null)]
     [InlineData("the result restated by the input", Pair + "x: s{origin b}/ref{origin c}/i32, z: ref{b}/i32" + AtOwner + "x: ref/i32, z: ref/i32) -> ref{x}/i32 => x", "UnprovenOriginContract_Kd")]
-    [InlineData("a claimed relation", Pair + "x: s{origin b}/ref{origin c}/i32, z: ref{b}/i32" + AtOwner + "x: ref/i32, z: ref/i32) -> ref/i32\n        origin x outlives z\n        return z", "UnprovenOriginContract_Kd")]
+    [InlineData("a claimed relation", Pair + "x: s{origin b}/ref{origin c}/i32, z: ref{b}/i32" + AtOwner + "x: ref/i32, z: ref/i32) -> ref/i32\n        x outlives z\n        return z", "UnprovenOriginContract_Kd")]
     [InlineData("a specialization", Special + "x", "Unsupported_Kd UnprovenOriginRelation_Kd")] // The limit: its retention bound at the original's abstract layer (R7-M448), a check of its own.
     [InlineData("a specialization, valid", Special + "z", null)]
     [InlineData("two tied names", TiedOverride + " => y", "UnprovenOriginRelation_Kd")]
@@ -106,14 +106,14 @@ public class ImplementationResultOriginTest(ITestOutputHelper output)
     [InlineData("a slot written as an input's own", Views + "x: View, y: ref/i32) -> ref{y}/i32 => y" + ViewsOverride + "x: View{y}, y: ref/i32) -> ref{y}/i32 => x.r", "UnprovenOriginContract_Kd")]
     [InlineData("a slot written as another slot", Views + "x: View{origin v2}, y: View) -> ref{v2}/i32 => x.r" + ViewsOverride + "x: View, y: View{x.source}) -> ref{x.source}/i32 => y.r", "UnprovenOriginContract_Kd")]
     [InlineData("a slot written as a later one, whose Origin is a name", Views + "x: View, y: View{origin c}) -> ref{c}/i32 => y.r" + ViewsOverride + "x: View{y.source}, y: View) -> ref/i32 => y.r", "UnprovenOriginContract_Kd")]
-    [InlineData("a claimed equality of two slots", Views + "x: View{origin v2}, y: View) -> ref{v2}/i32 => x.r" + ViewsOverride + "x: View{v2}, y: View) -> ref{v2}/i32\n        origin v2 outlives y.source\n        origin y.source outlives v2\n        return x.r", "UnprovenOriginContract_Kd")]
+    [InlineData("a claimed equality of two slots", Views + "x: View{origin v2}, y: View) -> ref{v2}/i32 => x.r" + ViewsOverride + "x: View{v2}, y: View) -> ref{v2}/i32\n        v2 outlives y.source\n        y.source outlives v2\n        return x.r", "UnprovenOriginContract_Kd")]
     [InlineData("a projection's slot for two", Views + "x: (View, View), z: ref/i32) -> ref{z}/i32 => z" + ViewsOverride + "x: S.(Src).Item, z: ref/i32) -> ref{z}/i32 => z", "UnprovenOriginContract_Kd")]
     [InlineData("a slot that is an input's own", Views + "y: ref/i32, z: ref/i32, x: View{z}) -> ref{z}/i32 => x.r" + ViewsOverride + "y: ref/i32, z: ref/i32, x: View{y}) -> ref{z}/i32 => z", "UnprovenOriginContract_Kd")]
     [InlineData("a projection's slot, valid", Views + "x: (View{origin v}, i32)) -> ref{v}/i32 => x.0.r" + ViewsOverride + "x: Q.(Src).Item) -> ref/i32 => x.0.r", null)]
     [InlineData("one slot written the other way round, valid", Views + "x: View{origin v}, y: View{v}) -> ref{v}/i32 => x.r" + ViewsOverride + "x: View{y.source}, y: View) -> ref{y.source}/i32 => y.r", null)]
     [InlineData("a name written through a later input, valid", Views + "x: ref{origin c}/i32, y: ref{c}/i32) -> ref{c}/i32 => x" + ViewsOverride + "x: ref{y}/i32, y: ref/i32) -> ref/i32 => y", null)]
-    [InlineData("a slot written as the result's", Views + "x: View, y: ref/i32) -> View{origin r2}\n        origin y outlives r2\n        return View.init(y)" + ViewsOverride + "x: View{r2}, y: ref/i32) -> View{r2}\n        origin y outlives r2\n        return View.init(y)", "UnprovenOriginContract_Kd")]
-    [InlineData("an input's own written as the result's slot", Views + "x: View, y: ref/i32) -> View{origin r2}\n        origin y outlives r2\n        return View.init(y)" + ViewsOverride + "x: View, y: ref{r2}/i32) -> View{r2} => View.init(y)", "UnprovenOriginContract_Kd")]
+    [InlineData("a slot written as the result's", Views + "x: View, y: ref/i32) -> View{origin r2}\n        y outlives r2\n        return View.init(y)" + ViewsOverride + "x: View{r2}, y: ref/i32) -> View{r2}\n        y outlives r2\n        return View.init(y)", "UnprovenOriginContract_Kd")]
+    [InlineData("an input's own written as the result's slot", Views + "x: View, y: ref/i32) -> View{origin r2}\n        y outlives r2\n        return View.init(y)" + ViewsOverride + "x: View, y: ref{r2}/i32) -> View{r2} => View.init(y)", "UnprovenOriginContract_Kd")]
     [InlineData("a name written through the result, valid", Views + "x: View{origin c}, y: ref/i32) -> View{c} => x@move" + ViewsOverride + "x: View{c}, y: ref/i32) -> View{c} => x@move", null)]
     // A result that SPEC 15.4.3 rule 2 completes from a pair input's outer Origin, on both sides (SPEC 8.1.1, 15.3.7; PLAN G2758).
     [InlineData("a pair input's Origin in both results, valid", "contract M\n    func get<q/R>(n: q/R) -> ref/i32\n        q is ref\nstruct H\n    Self is M\n    public func get<q/R>(n: q/R) -> ref/i32\n        q is ref\n        return $abort(\"no\")", null)]

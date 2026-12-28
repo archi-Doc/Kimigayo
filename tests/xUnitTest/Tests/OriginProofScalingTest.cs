@@ -17,7 +17,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     private const string ChainView = "struct View<T> {origin source}\n    public let data: ref{source}/T\n";
 
     // A Type whose clause relates its two Origins.
-    private const string ClauseType = "struct D {origin a, origin b}\n    Self is Copy\n    origin a outlives b\n    public let p: ref{a}/i32\n    public let q: ref{b}/i32\n" +
+    private const string ClauseType = "struct D {origin a, origin b}\n    Self is Copy\n    a outlives b\n    public let p: ref{a}/i32\n    public let q: ref{b}/i32\n" +
         "    public init(p: ref{a}/i32, q: ref{b}/i32)\n        self.p = p\n        self.q = q\n";
 
     // AnInferredLocalStatesEachRelationOfItsTypeOnce's Types and the head of its body.
@@ -259,7 +259,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         var rows = sizes.Select(n => Measured("struct K {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
             "func pt(we: Option<ref{origin x0}/i32>, wd: Option<K{x0}>) -> (Option<ref{x0}/i32>, Option<K{x0}>) => (we, wd@move)\n" +
             "func dupk(p: ref{origin c}/i32) -> Option<K{c}>\n    return .None\nfunc un(e: Option<ref{origin g}/i32>) -> ref{g}/i32 => $abort(\"none\")\n" +
-            "func f(n: i32, d: ref{origin r}/i32, d2: ref{origin r2}/i32, ec: ref{origin e}/i32) -> ref{r}/i32\n    origin r2 outlives e\n    origin r2 outlives r\n" +
+            "func f(n: i32, d: ref{origin r}/i32, d2: ref{origin r2}/i32, ec: ref{origin e}/i32) -> ref{r}/i32\n    r2 outlives e\n    r2 outlives r\n" +
             string.Concat(Enumerable.Range(0, n).Select(static i => $"    var b{i}: Option<ref/i32> = .None\n")) +
             string.Concat(Enumerable.Range(0, n).Select(i => $"    let l{i} = pt(b{(form == "one" ? 0 : i)}, dupk(ec))\n")) + "    let m0 = l0.0\n" +
             string.Concat(Enumerable.Range(1, n - 1).Select(i => $"    let m{i}{written} = if n == {i} => m{i - 1} else => l{i}.0\n")) + $"    let t = un(m{n - 1})\n" +
@@ -372,7 +372,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
                     $"let h = one\n            {Each("\n            ", static i => $"app(h@ref, z, y{i}@uniq, g{i})")}")
                 : ($"func app<F, A, B, W>(f: ref/F, x: A, s: B, {Each(", ", static i => $"w{i}: W")})\n    F is Callable<(A, B, {Each(", ", static _ => "W")}) -> ()>\n    f(x@move, s@move, {Each(", ", static i => $"w{i}@move")})\n", $"let h = take\n            app(h@ref, {arguments})");
             return "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
-                $"func take({inputs}) => ()\n{app}func k(b: ref/i32, o: ref/i32) -> ref{{o}}/i32\n    origin b outlives o\n    let f = func [o, b] ()\n        var hh: Option<C{{origin h}}> = .None\n" +
+                $"func take({inputs}) => ()\n{app}func k(b: ref/i32, o: ref/i32) -> ref{{o}}/i32\n    b outlives o\n    let f = func [o, b] ()\n        var hh: Option<C{{origin h}}> = .None\n" +
                 "        var cc: Option<C{origin c}> = .None\n        let e0: Option<ref{b}/ref{c}/i32> = .None\n        let e: Option<ref{h and o}/ref{c}/i32> = .None\n" +
                 $"        let w = func [e, o] (z: ref{{b}}/i32) -> ref{{h and o}}/i32\n{locals}            {call}\n            return y0\n        return w(b)\n    return f@move()\npublic func main() => ()\n";
         }
@@ -403,7 +403,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             };
             return "struct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n" +
                 "func tri(x: Option<ref{origin a}/i32>, y: Option<ref{origin b}/i32>, z: Option<ref{a and b}/i32>) -> Option<ref{a and b}/i32> => z\n" +
-                "func k(p: ref/i32, n: ref/i32, e0: ref{origin e}/i32) -> ref{e}/i32\n    origin p outlives e\n    origin n outlives e\n    var d = p\n    let a0: Option<ref{d}/i32> = .None\n" + body +
+                "func k(p: ref/i32, n: ref/i32, e0: ref{origin e}/i32) -> ref{e}/i32\n    p outlives e\n    n outlives e\n    var d = p\n    let a0: Option<ref{d}/i32> = .None\n" + body +
                 "    let q: Option<ref{d}/i32> = .None\n    let c = func [q] (z: ref{d}/i32) -> ref{e}/i32 => z\n    return c(d)\npublic func main() => ()\n";
         }
     }
@@ -600,8 +600,8 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     {
         int[] sizes = [25, 50, 100, 200];
         var rows = sizes.Select(n => Measured(LocalOriginClauseTest.EqlType + $"struct L {{{string.Join(", ", Enumerable.Range(0, n).Select(static k => $"origin a{k}"))}}}\n" +
-            string.Concat(Enumerable.Range(1, n - 1).Select(i => $"    origin a{i - 1} outlives a{i}\n" + (form == "eq" ? $"    origin a{i} outlives a{i - 1}\n" : string.Empty))) +
-            (form is "ring" or "meet" ? $"    origin a{n - 1} outlives a0\n" : string.Empty) +
+            string.Concat(Enumerable.Range(1, n - 1).Select(i => $"    a{i - 1} outlives a{i}\n" + (form == "eq" ? $"    a{i} outlives a{i - 1}\n" : string.Empty))) +
+            (form is "ring" or "meet" ? $"    a{n - 1} outlives a0\n" : string.Empty) +
             string.Concat(Enumerable.Range(0, n).Select(static i => $"    public let p{i}: Option<ref{{a{i}}}/i32>\n")) +
             $"func f(p: ref/i32, q: ref/i32) -> i32\n    let k: Option<L{{{Slots("y", n)}}}> = .None\n    var j: {Slot(form, n)}" +
             "    return 0\npublic func main() => ()\n")).ToArray();
@@ -1124,7 +1124,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // through `q` (`origin q outlives r`), reads q's value in turn (R7-M266): still linear.
     [Theory]
     [InlineData("pick", "q", "")]
-    [InlineData("pick2", "r", "    origin q outlives r\n")]
+    [InlineData("pick2", "r", "    q outlives r\n")]
     public void CallsWithAValueByCaseGrowLinearly(string callee, string result, string clause)
     {
         int[] sizes = [16, 32, 64, 128];
@@ -1147,7 +1147,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // whose `r` reads q's value in turn, joins this class (R7-M266).
     [Theory]
     [InlineData("pick", "q", "")]
-    [InlineData("pick2", "r", "    origin q outlives r\n")]
+    [InlineData("pick2", "r", "    q outlives r\n")]
     public void ACallChainWithAValueByCaseGrowsAtMostQuadratically(string callee, string result, string clause)
     {
         int[] sizes = [16, 32, 64, 128];
@@ -1234,8 +1234,8 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     [Fact]
     public void ACallHasTheCasesOfAPremiseThatOrdersItsEnds()
     {
-        const string Slot = "func strong(n: Option<F{origin e}>, f: F{origin a}, g: F{origin b}) -> F{e}\n    origin e outlives a\n    origin e outlives b\n";
-        const string Variable = "func strong(n: Option<ref{origin c}/i32>, f: F{origin a}, g: F{origin b}) -> F{c}\n    origin c outlives a\n    origin c outlives b\n";
+        const string Slot = "func strong(n: Option<F{origin e}>, f: F{origin a}, g: F{origin b}) -> F{e}\n    e outlives a\n    e outlives b\n";
+        const string Variable = "func strong(n: Option<ref{origin c}/i32>, f: F{origin a}, g: F{origin b}) -> F{c}\n    c outlives a\n    c outlives b\n";
         var (once, cases) = (Steps("p"), Steps("m"));
         output.WriteLine($"steps of the call: {once}, in the two cases {cases}");
         Assert.Equal(2 * once, cases);
@@ -1250,7 +1250,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             => "public func main() => ()\nstruct F {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
                 strong + "    return $abort(\"no\")\n" +
                 $"func f<s/T>(p: ref/i32, q: ref/i32, m: ref/i32, w: s{{{at}}}/ref{{q}}/i32, kq: F, km: F) -> i32\n" +
-                "    s is owner or ref\n    origin kq.s outlives q\n    origin q outlives kq.s\n    origin km.s outlives m\n    origin m outlives km.s\n    let t: F{origin u} = strong(.None, kq@move, km@move)\n" +
+                "    s is owner or ref\n    kq.s outlives q\n    q outlives kq.s\n    km.s outlives m\n    m outlives km.s\n    let t: F{origin u} = strong(.None, kq@move, km@move)\n" +
                 $"    let z: Option<s{{{outlived}}}/ref{{u}}/i32> = .None\n    return 0\n";
     }
 
@@ -1519,7 +1519,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
 
         static string StaticMeets(int n)
             => $"func f(x: ref/i32, s: ref{{static}}/i32, {string.Join(", ", Enumerable.Range(0, n).Select(static i => $"t{i}: ref/i32"))})\n" +
-                string.Concat(Enumerable.Range(0, n).Select(static i => $"    origin t{i} outlives static\n")) + "    origin x outlives static\n    var u: ref/i32 = s\n" +
+                string.Concat(Enumerable.Range(0, n).Select(static i => $"    t{i} outlives static\n")) + "    x outlives static\n    var u: ref/i32 = s\n" +
                 string.Concat(Enumerable.Range(0, n).Select(static i => $"    let m{i}: ref{{u and t{i}}}/i32 = x\n")) + "public func main() => ()\n";
     }
 
@@ -1921,7 +1921,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             var inner = "P" + string.Concat(Enumerable.Repeat(".(C<ref{y}/i32>).N", n - 1));
             var chain = inner + ".(C<ref{y}/i32>).N";
             var c = Carried(ContractChain.Expand("contract C[33]<A>\n    associate N is C<A>\nfunc see<Q>(x: ref{origin c}/(Q.(C<ref{z}/i32>).N), z: ref/i32) -> ()\n    Q is C[0]<ref{z}/i32>\n    return\n" +
-                $"func f<P>(t: ref{{origin b}}/({chain}), y: ref/i32) -> ref{{b}}/({chain})\n    P is C<ref{{y}}/i32>\n    origin y outlives b\n" +
+                $"func f<P>(t: ref{{origin b}}/({chain}), y: ref/i32) -> ref{{b}}/({chain})\n    P is C<ref{{y}}/i32>\n    y outlives b\n" +
                 $"    see<{inner}>(t, y)\n    var r: ref/({chain}) = t\n    return r\npublic func main() => ()\n"));
             var parts = CarriedMetrics(c).WellFormedParts;
             var atoms = KotoTree.Walk(c.Kotonoha.RootKoto).Sum(static x => HirTables.Of(x).Families.OriginAtoms.Get(x.SyntaxId)?.Count(static a => a?.Projection is not null) ?? 0);
@@ -2071,7 +2071,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             var all = Enumerable.Range(0, n);
             return new StringBuilder("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n")
                 .Append("func f(t: ref/i32").AppendJoin(string.Empty, all.Select(static i => $", p{i}: ref/i32")).Append(") -> i32\n")
-                .AppendJoin(string.Empty, all.Select(static i => $"    origin p{i} outlives t\n"))
+                .AppendJoin(string.Empty, all.Select(static i => $"    p{i} outlives t\n"))
                 .AppendJoin(string.Empty, all.Select(static i => i == 0 ? "    var a0 = p0\n" : $"    var a{i} = a{i - 1}\n    a{i} = p{i}\n"))
                 .Append(CultureInfo.InvariantCulture, $"    a0 = a{n - 1}\n    var rk: Option<C{{origin r}}> = .None\n")
                 .Append("    let e: Option<ref{").AppendJoin(" and ", all.Select(static i => $"a{i}")).Append(" and t}/ref{r}/i32> = .None\n")
@@ -2097,9 +2097,9 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         {
             var inputs = string.Concat(Enumerable.Range(0, n + 1).Select(static k => $"x{k}: ref{{origin p{k}}}/i32, "));
             var nested = string.Concat(Enumerable.Repeat("(", n)) + string.Join(", ", Enumerable.Range(1, n).Select(static k => $"Option<X.(KV).View{{p{k - 1}, p{k}}}>) -> i32"));
-            return "contract KV\n    associate View{origin a, origin b}\n        origin a outlives b\nstruct S0\n    Self is Copy\n    Self is KV\n    associate View{_, _} is i32\n" +
+            return "contract KV\n    associate View{origin a, origin b}\n        a outlives b\nstruct S0\n    Self is Copy\n    Self is KV\n    associate View{_, _} is i32\n" +
                 $"    public init() => ()\nfunc g<X>({inputs}o: X, f: Option<{nested}>) -> i32\n    X is KV\n    return 0\nfunc u<Y>({inputs}o: Y) -> i32\n    Y is KV\n    Y is Copy\n" +
-                string.Concat(Enumerable.Range(1, n).Select(static k => $"    origin p{k - 1} outlives p{k}\n")) +
+                string.Concat(Enumerable.Range(1, n).Select(static k => $"    p{k - 1} outlives p{k}\n")) +
                 $"    return g({string.Concat(Enumerable.Range(0, n + 1).Select(static k => $"x{k}, "))}o, .None)\npublic func main() => ()\n";
         }
     }
@@ -2123,7 +2123,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             var all = Enumerable.Range(0, n);
             var source = new StringBuilder("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n")
                 .Append("func f(t: ref/i32").AppendJoin(string.Empty, all.Select(static i => $", p{i}: ref/i32")).Append(") -> i32\n")
-                .AppendJoin(string.Empty, all.Select(static i => $"    origin p{i} outlives t\n"))
+                .AppendJoin(string.Empty, all.Select(static i => $"    p{i} outlives t\n"))
                 .AppendJoin(string.Empty, all.Select(static i => i == 0 ? "    var a0 = p0\n" : $"    var a{i} = a{i - 1}\n    a{i} = p{i}\n"))
                 .Append(CultureInfo.InvariantCulture, $"    a0 = a{n - 1}\n    var rk: Option<C{{origin r}}> = .None\n");
             source = form == "meet" ? source.Append("    let e: Option<ref{").AppendJoin(" and ", all.Select(static i => $"a{i}")).Append(" and t}/ref{r}/i32> = .None\n")
@@ -2242,8 +2242,8 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         source.Append($") -> i32\n    s is {cases}\n");
         for (var i = 1; held && i <= n; i++)
         {
-            source.Append(form == "held" || i < n ? $"    origin p outlives w{i}\n" : string.Empty);
-            source.Append(string.Concat(Enumerable.Range(1, i).Select(j => $"    origin ml{j} outlives w{i}\n")));
+            source.Append(form == "held" || i < n ? $"    p outlives w{i}\n" : string.Empty);
+            source.Append(string.Concat(Enumerable.Range(1, i).Select(j => $"    ml{j} outlives w{i}\n")));
         }
 
         source.Append(local ? "    let here = 1\n    var t0 = here@ref\n" : "    var t0 = p\n");
@@ -2302,7 +2302,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         source.AppendJoin(string.Empty, Enumerable.Range(1, binders).Select(static i => $"p{i}: ref{{b}}/T{i}, ")).Append("mk: () -> Option<(C{x}, ");
         source.AppendJoin(", ", Enumerable.Range(1, binders).Select(static i => $"ref{{x}}/s{i}{{b}}/T{i}")).Append(", ref{a}/ref{x}/i32)>) -> Option<C{origin x}>\n");
         source.AppendJoin(string.Empty, Enumerable.Range(1, binders).Select(static i => $"        s{i} is owner or ref\n        T{i} is Copy\n"));
-        source.Append("        origin x outlives zz\npublic func main() => ()\n");
+        source.Append("        x outlives zz\npublic func main() => ()\n");
         var c = Compilation.CreateForTest();
         Assert.True(c.Prepare(TargetProfile.Windows.Target));
         c.Kotonoha.AddSource(new SourceDocument("chains.kimi", source.ToString()));
@@ -2331,14 +2331,14 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         if (form == "spread")
         {
             return $"func f(q: ref/i32, a: ref/i32, p1: ref/i32, p2: ref/i32, {string.Join(", ", regions.Select(static i => $"b{i}: ref/i32"))}) -> ref{{q}}/i32\n" +
-                "    origin p1 outlives q\n    origin p2 outlives q\n    origin a outlives p1\n    var r1 = p1\n    var r2 = p2\n" +
+                "    p1 outlives q\n    p2 outlives q\n    a outlives p1\n    var r1 = p1\n    var r2 = p2\n" +
                 string.Concat(regions.Select(static i => $"    var s{i} = r1\n    s{i} = r2\n    s{i} = b{i}\n")) +
                 "    let d = func [r1, r2] (w: ref{r1 and r2}/i32) -> ref{q}/i32 => w\n    return d(a)\npublic func main() => ()\n";
         }
 
         if (form == "tw")
         {
-            return "func f(p: ref/i32, q: ref/i32, n: ref/i32, g: ref/i32) -> i32\n    origin p outlives g\n    origin q outlives g\n    origin n outlives g\n    var a0 = p\n    var b0 = q\n" +
+            return "func f(p: ref/i32, q: ref/i32, n: ref/i32, g: ref/i32) -> i32\n    p outlives g\n    q outlives g\n    n outlives g\n    var a0 = p\n    var b0 = q\n" +
                 string.Concat(regions.Select(static k => $"    var a{k} = a{k - 1}\n    a{k} = b{k - 1}\n    var b{k} = b{k - 1}\n    b{k} = a{k - 1}\n")) +
                 $"    let u: ref{{a{n} and g}}/i32 = n\n    return 0\npublic func main() => ()\n";
         }
@@ -2346,7 +2346,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         var (chain, meet) = (form == "chain", string.Join(" and ", regions.Select(static i => $"r{i}")));
         var ends = form == "ends" ? string.Concat(regions.Select(static i => $", g{i}: ref/i32")) : string.Empty;
         return $"func f(q: ref/i32, a: ref/i32, {string.Join(", ", regions.Select(static i => $"p{i}: ref/i32"))}{ends}) -> ref{{q}}/i32\n" +
-            string.Concat(regions.Select(i => $"    origin p{i} outlives q\n" + (form == "ends" ? $"    origin p{i} outlives g{i}\n" : string.Empty))) + "    origin a outlives p1\n" +
+            string.Concat(regions.Select(i => $"    p{i} outlives q\n" + (form == "ends" ? $"    p{i} outlives g{i}\n" : string.Empty))) + "    a outlives p1\n" +
             string.Concat(regions.Select(i => $"    var r{i} = {(chain && i > 1 ? $"r{i - 1}" : $"p{i}")}\n")) +
             (form == "ends" ? string.Concat(regions.Select(static i => $"    let e{i}: ref{{g{i}}}/i32 = r{i}\n")) : string.Empty) +
             $"    let d = func [{(chain ? $"r{n}" : string.Join(", ", regions.Select(static i => $"r{i}")))}] (w: ref{{{(chain ? $"r{n} and q" : meet)}}}/i32) -> ref{{q}}/i32 => w\n" +
@@ -2356,7 +2356,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // The chain of AGenericCallChainsRegionsCostWhatAnOriginParameterChainsCost: `let k{i} = call(k{i - 1}{argument}, .None)`, i = 1 to n.
     private static string Chain(int n, string call, string argument)
         => "func j1(x: ref{origin q}/i32, y: Option<ref{q}/i32>) -> ref{q}/i32 => x\nfunc pickw<T>(x: T, y: T, z: Option<T>) -> T => y@move\n" +
-            "func f(p: ref/i32, n: ref/i32, m: ref/i32) -> ref{m}/i32\n    origin p outlives m\n    origin n outlives m\n    let k0 = p\n" +
+            "func f(p: ref/i32, n: ref/i32, m: ref/i32) -> ref{m}/i32\n    p outlives m\n    n outlives m\n    let k0 = p\n" +
             string.Concat(Enumerable.Range(1, n).Select(i => $"    let k{i} = {call}(k{i - 1}{argument}, .None)\n")) +
             $"    let g = func [k{n}] () -> ref{{m}}/i32 => k{n}\n    return g()\npublic func main() => ()\n";
 
@@ -2397,7 +2397,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     {
         var source = new StringBuilder("struct E {origin s}\n    public let v: ref{s}/i32\n    public let call: (ref{s}/i32) -> i32\n" +
             "    public init(v: ref{s}/i32, call: (ref{s}/i32) -> i32)\n        self.v = v\n        self.call = call@move\n" +
-            "func f<s/T>(p: ref/i32, g0: ref/i32, w: ref/i32) -> i32\n    s is owner or ref\n    origin g0 outlives p\n    origin p outlives w\n");
+            "func f<s/T>(p: ref/i32, g0: ref/i32, w: ref/i32) -> i32\n    s is owner or ref\n    g0 outlives p\n    p outlives w\n");
         for (var i = 0; i < n; i++)
         {
             source.Append($"    var va{i}: Option<E{{origin a{i}}}> = .None\n");
@@ -2456,8 +2456,8 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     {
         var source = new StringBuilder("public func main() => ()\nfunc jc<s2/U>(wp: ref{origin p0}/i32, ")
             .AppendJoin(", ", Enumerable.Range(1, n).Select(static k => $"w{k}: s2{{origin a{k}}}/U"))
-            .Append(") -> ref{origin q}/i32\n    s2 is owner or ref\n    origin p0 outlives q\n");
-        source.AppendJoin(string.Empty, Enumerable.Range(1, n).Select(i => i < n ? $"    origin a{i} outlives a{i + 1}\n" : $"    origin a{i} outlives q\n"));
+            .Append(") -> ref{origin q}/i32\n    s2 is owner or ref\n    p0 outlives q\n");
+        source.AppendJoin(string.Empty, Enumerable.Range(1, n).Select(i => i < n ? $"    a{i} outlives a{i + 1}\n" : $"    a{i} outlives q\n"));
         source.Append("    return $abort(\"no\")\nfunc f<s/T>(wp: ref/i32, ").AppendJoin(", ", Enumerable.Range(1, n).Select(static k => $"w{k}: s{{origin m{k}}}/T"));
         source.Append(") -> i32\n    s is owner or ref\n    let t = jc<s/T>(wp, ").AppendJoin(", ", Enumerable.Range(1, n).Select(static i => $"w{i}@move"));
         return source.Append(")\n    return 0\n").ToString();
@@ -2470,8 +2470,8 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         var range = Enumerable.Range(1, b).ToArray();
         var source = new StringBuilder("public func main() => ()\nfunc jb<").AppendJoin(", ", range.Select(static i => $"s{i}/U{i}"))
             .Append(">(wp: ref{origin p0}/i32, ").AppendJoin(", ", range.Select(static k => $"w{k}: s{k}{{origin a{k}}}/U{k}")).Append(") -> ref{origin q}/i32\n")
-            .AppendJoin(string.Empty, range.Select(i => $"    s{i} is {admitted}\n")).Append("    origin p0 outlives q\n")
-            .AppendJoin(string.Empty, range.Select(static i => $"    origin a{i} outlives q\n"))
+            .AppendJoin(string.Empty, range.Select(i => $"    s{i} is {admitted}\n")).Append("    p0 outlives q\n")
+            .AppendJoin(string.Empty, range.Select(static i => $"    a{i} outlives q\n"))
             .Append("    return $abort(\"no\")\nfunc f<").AppendJoin(", ", range.Select(static i => $"s{i}/T{i}"))
             .Append(">(wp: ref/i32, ").AppendJoin(", ", range.Select(static k => $"w{k}: s{k}{{origin m{k}}}/T{k}")).Append(") -> i32\n")
             .AppendJoin(string.Empty, range.Select(i => $"    s{i} is {admitted}\n"))
@@ -2483,7 +2483,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     private static string CallsBesideBinders(int binders, int n, string second)
     {
         var range = Enumerable.Range(1, binders).ToArray();
-        var source = new StringBuilder("public func main() => ()\nfunc gc(a: ref{origin a0}/i32, b: ref{origin b0}/i32) -> ref{origin q}/i32\n    origin a0 outlives q\n    origin b0 outlives q\n    return a\nfunc f")
+        var source = new StringBuilder("public func main() => ()\nfunc gc(a: ref{origin a0}/i32, b: ref{origin b0}/i32) -> ref{origin q}/i32\n    a0 outlives q\n    b0 outlives q\n    return a\nfunc f")
             .Append(binders == 0 ? string.Empty : $"<{string.Join(", ", range.Select(static i => $"s{i}/T{i}"))}>").Append("(p: ref/i32, r: ref/i32").AppendJoin(string.Empty, range.Select(static i => $", w{i}: s{i}/T{i}")).Append(") -> i32\n")
             .AppendJoin(string.Empty, range.Select(static i => $"    s{i} is owner or ref\n"));
         return source.AppendJoin(string.Empty, Enumerable.Range(1, n).Select(i => $"    let t{i} = gc(p, {second})\n")).Append("    return 0\n").ToString();
@@ -2493,17 +2493,17 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     private static string InvariantOverChain(int n)
     {
         var source = new StringBuilder("public func main() => ()\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc deep(wx: Option<ref{origin x0}/i32>, h: (ref{x0}/i32) -> i32, w: ref{origin a")
-            .Append(CultureInfo.InvariantCulture, $"{n}}}/i32) -> (").AppendJoin(", ", Enumerable.Range(1, n).Select(i => $"Option<ref{{{(i < n ? "origin " : string.Empty)}a{i}}}/i32>")).Append(")\n    origin a1 outlives x0\n")
-            .AppendJoin(string.Empty, Enumerable.Range(1, n - 1).Select(static i => $"    origin a{i + 1} outlives a{i}\n"));
-        return source.Append("    return $abort(\"no\")\nfunc f(w: ref/i32, c: ref/i32, h: (ref{c}/i32) -> i32) -> i32\n    origin w outlives c\n    let b: Option<D{origin q}> = .None\n    let e: Option<ref{q}/i32> = .None\n    let t = deep(e, h@move, w)\n    return 0\n").ToString();
+            .Append(CultureInfo.InvariantCulture, $"{n}}}/i32) -> (").AppendJoin(", ", Enumerable.Range(1, n).Select(i => $"Option<ref{{{(i < n ? "origin " : string.Empty)}a{i}}}/i32>")).Append(")\n    a1 outlives x0\n")
+            .AppendJoin(string.Empty, Enumerable.Range(1, n - 1).Select(static i => $"    a{i + 1} outlives a{i}\n"));
+        return source.Append("    return $abort(\"no\")\nfunc f(w: ref/i32, c: ref/i32, h: (ref{c}/i32) -> i32) -> i32\n    w outlives c\n    let b: Option<D{origin q}> = .None\n    let e: Option<ref{q}/i32> = .None\n    let t = deep(e, h@move, w)\n    return 0\n").ToString();
     }
 
     // ACallThatWaitsForItsBodysEndIsSolvedThereOnce's program.
     private static string WaitedCalls(int n, bool chained)
     {
         var source = new StringBuilder("public func main() => ()\nstruct C {origin s}\n    public let call: Option<(ref{s}/i32) -> i32>\n    public init() => self.call = .None\n")
-            .Append("func low(v: ref{origin k}/i32, u: ref{origin j}/i32) -> C{origin b}\n    origin b outlives k\n    origin b outlives j\n    return C.init()\n")
-            .Append("func next(e: C{origin m}, u: ref{origin j}/i32) -> C{origin b}\n    origin b outlives m\n    origin b outlives j\n    return C.init()\nfunc f(p: ref/i32) -> i32\n    var n0 = p\n    let r0 = low(n0, p)\n");
+            .Append("func low(v: ref{origin k}/i32, u: ref{origin j}/i32) -> C{origin b}\n    b outlives k\n    b outlives j\n    return C.init()\n")
+            .Append("func next(e: C{origin m}, u: ref{origin j}/i32) -> C{origin b}\n    b outlives m\n    b outlives j\n    return C.init()\nfunc f(p: ref/i32) -> i32\n    var n0 = p\n    let r0 = low(n0, p)\n");
         for (var i = 1; i <= n; i++)
         {
             source.Append(CultureInfo.InvariantCulture, $"    let r{i} = {(chained ? $"next(r{i - 1}@move, p)" : "low(n0, p)")}\n");
@@ -2536,8 +2536,8 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // AJ2ChainOfClauseReaderCallsGrowsAtMostQuadratically's program with `n` calls.
     private static string ClauseReaderChain(int n)
     {
-        var source = new StringBuilder("public func main() => ()\nfunc f7(x: Option<ref{origin q}/i32>, y: ref{q}/i32, z: ref{origin c}/i32) -> ref{c}/i32\n    origin q outlives c\n    $abort(\"no\")\n");
-        source.Append("func k(w: ref/i32, p: ref/i32, d: ref/i32) -> i32\n    origin p outlives d\n    origin w outlives d\n");
+        var source = new StringBuilder("public func main() => ()\nfunc f7(x: Option<ref{origin q}/i32>, y: ref{q}/i32, z: ref{origin c}/i32) -> ref{c}/i32\n    q outlives c\n    $abort(\"no\")\n");
+        source.Append("func k(w: ref/i32, p: ref/i32, d: ref/i32) -> i32\n    p outlives d\n    w outlives d\n");
         for (var i = 1; i <= n; i++)
         {
             var previous = i == 1 ? "p" : $"t{i - 1}";
@@ -2554,7 +2554,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         source.AppendJoin(", ", Enumerable.Range(1, m).Select(static k => $"x{k}: Option<ref{{origin q{k}}}/i32>, y{k}: ref{{q{k}}}/i32")).Append(") -> i32\n");
         for (var j = 1; j < m; j++)
         {
-            source.Append(CultureInfo.InvariantCulture, $"    origin q{j} outlives q{j + 1}\n");
+            source.Append(CultureInfo.InvariantCulture, $"    q{j} outlives q{j + 1}\n");
         }
 
         source.Append("    return 0\nfunc k(p: ref/i32").AppendJoin(string.Empty, Enumerable.Range(1, m).Select(static j => $", w{j}: ref/i32")).Append(") -> i32\n");
@@ -2566,8 +2566,8 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     {
         var source = new StringBuilder("public func main() => ()\nfunc chain(");
         source.AppendJoin(", ", Enumerable.Range(1, m).Select(static k => $"x{k}: Option<ref{{origin q{k}}}/i32>, y{k}: ref{{q{k}}}/i32")).Append(") -> i32\n")
-            .AppendJoin(string.Empty, Enumerable.Range(1, m - 2).Select(static j => $"    origin q{j} outlives (q{j + 1} and q{j + 2})\n"));
-        return source.Append(CultureInfo.InvariantCulture, $"    origin q{m - 1} outlives q{m}\n    return 0\nfunc k(p: ref/i32) -> i32\n    return chain(").AppendJoin(", ", Enumerable.Repeat(".Some(p), p", m)).Append(")\n").ToString();
+            .AppendJoin(string.Empty, Enumerable.Range(1, m - 2).Select(static j => $"    q{j} outlives (q{j + 1} and q{j + 2})\n"));
+        return source.Append(CultureInfo.InvariantCulture, $"    q{m - 1} outlives q{m}\n    return 0\nfunc k(p: ref/i32) -> i32\n    return chain(").AppendJoin(", ", Enumerable.Repeat(".Some(p), p", m)).Append(")\n").ToString();
     }
 
     // ALowerFloorThatIsNotExactComparesEachCaseOnce's program at u binders.
@@ -2577,8 +2577,8 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         return new StringBuilder("public func main() => ()\nstruct C {origin r}\n    public let keep: (ref{r}/i32) -> i32\n")
             .Append("    public init(keep: (ref{r}/i32) -> i32) => self.keep = keep@move\nfunc f<").AppendJoin(", ", binders.Select(static i => $"s{i}/T{i}"))
             .Append(">(t0: ref/i32, h1: C{origin e}").AppendJoin(string.Empty, binders.Select(static i => $", q{i}: ref/i32, g{i}: Option<s{i}{{q{i}}}/i32>")).Append(") -> i32\n")
-            .AppendJoin(string.Empty, binders.Select(static i => $"    s{i} is owner or ref\n")).Append("    origin e outlives t0\n")
-            .AppendJoin(string.Empty, binders.Select(static i => $"    origin q{i} outlives e\n"))
+            .AppendJoin(string.Empty, binders.Select(static i => $"    s{i} is owner or ref\n")).Append("    e outlives t0\n")
+            .AppendJoin(string.Empty, binders.Select(static i => $"    q{i} outlives e\n"))
             .Append("    var x1: (C{origin x}").AppendJoin(string.Empty, binders.Select(static i => $", Option<s{i}{{x}}/i32>")).Append(") = (h1@move")
             .AppendJoin(string.Empty, binders.Select(static i => $", g{i}@move")).Append(")\n")
             .Append("    let d = func [x1@move] (z: ref{x}/i32) -> ref{t0}/i32 => z\n    return 0\n").ToString();
@@ -2601,9 +2601,9 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         source.Append("(h1: C{origin e}")
             .AppendJoin(string.Empty, binders.Select(static x => $", b{x}: ref/i32, w{x}: (s{x}{{b{x}}}/T{x}) -> i32, o{x}: ref{{b{x}}}/Option<s{x}{{e}}/T{x}>"))
             .AppendJoin(string.Empty, bounds.Select(static j => $", p{j}: ref/i32, k{j}: (ref{{p{j}}}/i32) -> i32")).Append(form == "partner" ? ", z: ref/i32" : string.Empty).Append(") -> i32\n")
-            .AppendJoin(string.Empty, binders.Select(i => $"    s{i} is owner or ref\n" + (read ? $"    T{i} is Owned\n" : string.Empty))).Append(read ? "    origin e outlives static\n" : string.Empty)
-            .AppendJoin(string.Empty, binders.Select(static i => $"    origin b{i} outlives e\n"))
-            .AppendJoin(string.Empty, bounds.Select(static j => $"    origin p{j} outlives e\n    origin e outlives p{j}\n"))
+            .AppendJoin(string.Empty, binders.Select(i => $"    s{i} is owner or ref\n" + (read ? $"    T{i} is Owned\n" : string.Empty))).Append(read ? "    e outlives static\n" : string.Empty)
+            .AppendJoin(string.Empty, binders.Select(static i => $"    b{i} outlives e\n"))
+            .AppendJoin(string.Empty, bounds.Select(static j => $"    p{j} outlives e\n    e outlives p{j}\n"))
             .Append(read ? "    var x1: (C{origin x}" : "    let x1: (C{origin x}").AppendJoin(string.Empty, binders.Select(static i => $", (s{i}{{x}}/T{i}) -> i32"))
             .AppendJoin(string.Empty, bounds.Select(static _ => ", (ref{x}/i32) -> i32")).Append(") = (h1@move")
             .AppendJoin(string.Empty, binders.Select(static i => $", w{i}@move")).AppendJoin(string.Empty, bounds.Select(static j => $", k{j}@move"))
@@ -2633,7 +2633,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     {
         var source = new StringBuilder("public func main() => ()\nstruct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n");
         source.Append("    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n");
-        source.Append("func f<s/T>(p: ref{static}/i32, q: ref/i32, t: ref/i32) -> i32\n    s is owner or ref\n    origin q outlives static\n");
+        source.Append("func f<s/T>(p: ref{static}/i32, q: ref/i32, t: ref/i32) -> i32\n    s is owner or ref\n    q outlives static\n");
         for (var i = 1; i <= n; i++)
         {
             source.Append(CultureInfo.InvariantCulture, $"    var h{i}: Option<C{{origin x{i}}}> = .None\n");
@@ -2836,7 +2836,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     {
         var source = new StringBuilder("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
             "struct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n" + LocalOriginClauseTest.EqlType +
-            "func f(p: ref/i32, y: ref/i32, w: ref/i32, q: ref/i32) -> i32\n    origin p outlives y\n    origin y outlives p\n    origin y outlives w\n    origin q outlives p\n    origin p outlives q\n");
+            "func f(p: ref/i32, y: ref/i32, w: ref/i32, q: ref/i32) -> i32\n    p outlives y\n    y outlives p\n    y outlives w\n    q outlives p\n    p outlives q\n");
         for (var i = 0; i < (form is "compared" or "equal" ? 1 : n); i++)
         {
             source.Append($"    var c{i} = y\n");
@@ -2887,8 +2887,8 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     {
         var steps = Enumerable.Range(0, n).SelectMany(i => Enumerable.Range(0, width).Select(j => (From: i, Name: $"{i}x{j}"))).ToArray();
         var body = new System.Text.StringBuilder("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n" +
-            $"func k(b: ref/i32, o: ref/i32{string.Concat(steps.Select(static x => $", p{x.Name}: ref/i32"))}) -> ref{{o}}/i32\n    origin b outlives o\n" +
-            $"{string.Concat(steps.Take(width).Select(static x => $"    origin b outlives p{x.Name}\n"))}    let f = func [b] ()\n        var cc: Option<C{{origin c}}> = .None\n" +
+            $"func k(b: ref/i32, o: ref/i32{string.Concat(steps.Select(static x => $", p{x.Name}: ref/i32"))}) -> ref{{o}}/i32\n    b outlives o\n" +
+            $"{string.Concat(steps.Take(width).Select(static x => $"    b outlives p{x.Name}\n"))}    let f = func [b] ()\n        var cc: Option<C{{origin c}}> = .None\n" +
             "        let e0: Option<ref{b}/ref{c}/i32> = .None\n        var x0: Option<D{origin r0}> = .None\n        let e: Option<ref{r0}/ref{c}/i32> = .None\n" +
             "        let w = func [e] (z: ref{b}/i32) -> ref{r0}/i32 => z\n");
         for (var i = 1; i <= n; i++)
@@ -2913,7 +2913,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         string Each(Func<int, string> one) => string.Concat(index.Select(one));
         var above = "let e: Option<ref{b}/ref{h}/i32> = .None";
         return "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
-            $"func k(b: ref/i32, o: ref/i32{Each(static i => $", w{i}: ref/i32")}) -> ref{{o}}/i32\n    origin b outlives {(writes ? $"w{n - 1}" : "o")}\n    let f = func [b, o{Each(static i => $", w{i}")}] ()\n        var q0 = o\n" +
+            $"func k(b: ref/i32, o: ref/i32{Each(static i => $", w{i}: ref/i32")}) -> ref{{o}}/i32\n    b outlives {(writes ? $"w{n - 1}" : "o")}\n    let f = func [b, o{Each(static i => $", w{i}")}] ()\n        var q0 = o\n" +
             (writes
                 ? Each(static i => $"        q0 = w{i}\n") +
                     Each(i => $"        let g{i} = func [q0, b] ()\n            var hh: Option<C{{origin h}}> = .None\n            {above}\n            let e0: Option<ref{{q0}}/ref{{h}}/i32> = .None\n" +
@@ -2926,7 +2926,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     private static string NestedSupplies(string form, int n)
     {
         var body = new System.Text.StringBuilder("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
-            "func k(b: ref/i32, o: ref/i32) -> ref{o}/i32\n    origin b outlives o\n    let f = func [o, b] ()\n        var hh: Option<C{origin h}> = .None\n        var cc: Option<C{origin c}> = .None\n" +
+            "func k(b: ref/i32, o: ref/i32) -> ref{o}/i32\n    b outlives o\n    let f = func [o, b] ()\n        var hh: Option<C{origin h}> = .None\n        var cc: Option<C{origin c}> = .None\n" +
             "        let e0: Option<ref{b}/ref{c}/i32> = .None\n        let e: Option<ref{h and o}/ref{c}/i32> = .None\n" +
             "        let w0 = func [e, b] () -> ref{h and o}/i32\n            var y0 = b\n");
         void Line(int depth, string text) => body.Append(' ', 12 + (4 * depth)).Append(text).Append('\n');
@@ -3088,7 +3088,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         var source = new StringBuilder("struct S {").AppendJoin(", ", slots.Select(static i => $"origin s{i}")).Append("}\n");
         foreach (var i in slots.SkipLast(1).Reverse())
         {
-            source.Append(CultureInfo.InvariantCulture, $"    origin s{i} outlives s{i + 1}\n");
+            source.Append(CultureInfo.InvariantCulture, $"    s{i} outlives s{i + 1}\n");
         }
 
         source.AppendJoin(string.Empty, slots.Select(static i => $"    public let p{i}: Option<ref{{s{i}}}/i32>\n")).Append("    public init(");
@@ -3176,7 +3176,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         var (partial, pass, reader) = (form == "partial", form == "pass", form == "near" ? 0 : n - 1);
         var source = new StringBuilder(pass ? "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" : string.Empty);
         source.Append(partial ? "func f<s/T, t/U>(x: ref/i32, p: ref/i32, y: ref/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n" : "func f<s/T>(x: ref/i32, p: ref/i32, y: ref/i32" + (pass ? ", g: (ref{y}/i32) -> i32" : string.Empty) + ") -> i32\n    s is owner or ref\n");
-        source.Append("    origin x outlives p\n    origin x outlives y\n    var r0: ref/i32 = y\n");
+        source.Append("    x outlives p\n    x outlives y\n    var r0: ref/i32 = y\n");
         for (var i = 1; i < n; i++)
         {
             source.Append(CultureInfo.InvariantCulture, $"    var r{i}: ref/i32 = p\n    r{i} = r{i - 1}\n");
@@ -3197,7 +3197,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         var source = new StringBuilder("struct S {origin s}\n    Self is Copy\n    public let v: Option<ref{s}/i32>\n    public init(v: Option<ref{s}/i32>) => self.v = v\n");
         string Each(Func<int, string> text) => string.Concat(Enumerable.Range(0, binders).Select(text));
         source.Append(CultureInfo.InvariantCulture, $"func f<{string.Join(", ", Enumerable.Range(0, binders).Select(static i => $"s{i}/T{i}"))}>(p: ref{{origin q}}/i32, n: Option<s0{{origin nn}}/i32>) -> Option<s0{{q}}/i32>\n");
-        source.Append(CultureInfo.InvariantCulture, $"{Each(static i => $"    s{i} is owner or ref\n")}    origin nn outlives q\n    var x0: Option<S{{origin x}}> = .Some(S.init(.Some(p)))\n    var r1: ref/i32 = p\n");
+        source.Append(CultureInfo.InvariantCulture, $"{Each(static i => $"    s{i} is owner or ref\n")}    nn outlives q\n    var x0: Option<S{{origin x}}> = .Some(S.init(.Some(p)))\n    var r1: ref/i32 = p\n");
         for (var i = 2; i < n; i++)
         {
             source.Append(CultureInfo.InvariantCulture, $"    var r{i}: ref/i32 = p\n    r{i} = r{i - 1}\n");
@@ -3216,7 +3216,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         return "struct S {origin s}\n    Self is Copy\n    public let v: Option<ref{s}/i32>\n    public init(v: Option<ref{s}/i32>) => self.v = v\n" +
             "struct C {origin s}\n    public let call: Option<(ref{s}/i32) -> i32>\n    public init(call: Option<(ref{s}/i32) -> i32>) => self.call = call@move\n" +
             $"func f<{string.Join(", ", Enumerable.Range(0, binders).Select(static i => $"s{i}/T{i}"))}>(p: ref{{origin q}}/i32, n: ref{{origin nn}}/i32, l: ref{{origin lo}}/i32) -> i32\n{Each(static i => $"    s{i} is owner or ref\n")}" +
-            "    origin lo outlives nn\n    origin q outlives lo\n    var x0: Option<S{origin x}> = .Some(S.init(.Some(p)))\n    var r0: Option<C{origin r}> = .None\n" +
+            "    lo outlives nn\n    q outlives lo\n    var x0: Option<S{origin x}> = .Some(S.init(.Some(p)))\n    var r0: Option<C{origin r}> = .None\n" +
             $"{Each(static i => $"    let v{i}: Option<s{i}{{nn}}/i32> = .None\n")}    let t0: (Option<S{{origin m}}>{Each(static i => $", Option<s{i}{{m}}/i32>")}) = (x0{Each(static i => $", v{i}@move")})\n" +
             "    let e1: Option<ref{m}/ref{r}/i32> = .None\n    let e2: Option<ref{r}/ref{x}/i32> = .None\n    let e3: Option<ref{lo}/ref{r}/i32> = .None\n" +
             "    let g = func [r0@move] (k: ref{r}/i32) -> ref{lo}/i32 => k\n    return 1\npublic func main() => ()\n";
@@ -3227,7 +3227,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     {
         var source = new StringBuilder("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
             "func need<T>(t: T) -> ()\n    T is Owned\nfunc f<s/T, t/U>(t0: ref/i32, hr: C, hq: C, z0: ref/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n" +
-            "    origin hq.s outlives t0\n    origin hq.s outlives hr.s\n    origin hq.s outlives static\n    var xk: C{origin x} = hr@move\n    var yk: C{origin y} = hq@move\n");
+            "    hq.s outlives t0\n    hq.s outlives hr.s\n    hq.s outlives static\n    var xk: C{origin x} = hr@move\n    var yk: C{origin y} = hq@move\n");
         for (var i = 0; i < n; i++)
         {
             source.Append(CultureInfo.InvariantCulture, $"    var w{i}: ref/i32 = z0\n");
@@ -3246,7 +3246,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     private static string ReadingLadder(int n)
     {
         var source = new StringBuilder("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
-            "func f<t/U>(t0: ref/i32, z0: ref/i32").AppendJoin(string.Empty, Enumerable.Range(0, n).Select(static i => $", h{i}: C")).Append(") -> i32\n    t is owner or ref\n    origin h0.s outlives t0\n");
+            "func f<t/U>(t0: ref/i32, z0: ref/i32").AppendJoin(string.Empty, Enumerable.Range(0, n).Select(static i => $", h{i}: C")).Append(") -> i32\n    t is owner or ref\n    h0.s outlives t0\n");
         return Rungs(source, n).Append("    let d = func [yk0@move] (z: ref{y0}/i32) -> ref{t0}/i32 => z\n    return 0\npublic func main() => ()\n").ToString();
     }
 
@@ -3257,7 +3257,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         var source = new StringBuilder("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
             "func need<T>(t: T) -> ()\n    T is Owned\nfunc f<t/U>(z0: ref/i32").AppendJoin(string.Empty, Enumerable.Range(0, m).Select(static i => $", h{i}: C"))
             .AppendJoin(string.Empty, Enumerable.Range(0, kept).Select(static j => $", p{j}: ref{{static}}/i32")).Append(") -> i32\n    t is owner or ref\n")
-            .AppendJoin(string.Empty, Enumerable.Range(0, m).Select(static i => $"    origin h{i}.s outlives static\n"))
+            .AppendJoin(string.Empty, Enumerable.Range(0, m).Select(static i => $"    h{i}.s outlives static\n"))
             .AppendJoin(string.Empty, Enumerable.Range(0, kept).Select(static j => $"    var q{j} = p{j}\n"));
         var read = Enumerable.Range(0, kept).Select(static j => $"q{j}").Concat(Enumerable.Range(0, m).Select(static i => $"yk{i}@move"));
         return Rungs(source, m).Append("    need((").AppendJoin(", ", read).Append("))\n    return 0\npublic func main() => ()\n").ToString();
@@ -3285,8 +3285,8 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     {
         var ends = Enumerable.Range(0, form == "ends" ? n : 1);
         var source = new StringBuilder("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
-            "func f(x: ref/i32, hz: C").AppendJoin(string.Empty, ends.Select(static i => $", t{i}: ref/i32")).Append(") -> ref{t0}/i32\n    origin x outlives hz.s\n")
-            .AppendJoin(string.Empty, ends.Select(static i => $"    origin hz.s outlives t{i}\n"))
+            "func f(x: ref/i32, hz: C").AppendJoin(string.Empty, ends.Select(static i => $", t{i}: ref/i32")).Append(") -> ref{t0}/i32\n    x outlives hz.s\n")
+            .AppendJoin(string.Empty, ends.Select(static i => $"    hz.s outlives t{i}\n"))
             .Append("    var zk: C{origin z} = hz@move\n    let d = func [zk@move] (y: ref{x}/i32) -> ref{z}/i32 => y\n    var r0 = d(x)\n")
             .AppendJoin(string.Empty, Enumerable.Range(1, n - 1).Select(i => form switch
             {
@@ -3301,7 +3301,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     private static string PublishedDiamond(int n)
     {
         var source = new StringBuilder(LocalOriginClauseTest.OverType + "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
-            "func k(h: C, t: ref/i32) -> i32\n    origin h.s outlives t\n    let f = func [h@move] ()\n");
+            "func k(h: C, t: ref/i32) -> i32\n    h.s outlives t\n    let f = func [h@move] ()\n");
         return Pairs(source, n, "h.s", "        ")
             .Append("        let o: Option<ref{x0}/i32> = .None\n        return o\n    let g = f@move()\n    let e: Option<ref{t}/i32> = g\n    return 0\npublic func main() => ()\n").ToString();
     }
@@ -3322,7 +3322,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     private static string CloseDiamond(int n)
     {
         var source = new StringBuilder(LocalOriginClauseTest.OverType + "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
-            "func f(h: C, t: ref/i32) -> i32\n    origin h.s outlives t\n    var zk: C{origin zv} = h@move\n");
+            "func f(h: C, t: ref/i32) -> i32\n    h.s outlives t\n    var zk: C{origin zv} = h@move\n");
         return Pairs(source, n, "zv", "    ")
             .Append("    let b: Option<C{x0 and y0}> = .None\n    let g: Option<C{origin z}> = b@move\n    let d = func [g@move] (a: ref{z}/i32) -> ref{t}/i32 => a\n    return 0\npublic func main() => ()\n").ToString();
     }
@@ -3332,7 +3332,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     {
         var each = Enumerable.Range(0, n).ToArray();
         var source = new StringBuilder(LocalOriginClauseTest.OverType + "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc k(")
-            .AppendJoin(", ", each.Select(static j => $"h{j}: C")).Append(", t: ref/i32) -> i32\n").AppendJoin(string.Empty, each.Select(static j => $"    origin h{j}.s outlives t\n")).Append("    var w: ref/i32 = t\n");
+            .AppendJoin(", ", each.Select(static j => $"h{j}: C")).Append(", t: ref/i32) -> i32\n").AppendJoin(string.Empty, each.Select(static j => $"    h{j}.s outlives t\n")).Append("    var w: ref/i32 = t\n");
         foreach (var j in each)
         {
             Pairs(source.Append(CultureInfo.InvariantCulture, $"    let fn{j} = func [h{j}@move] ()\n"), 3, $"h{j}.s", "        ")
@@ -3350,7 +3350,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             string Each(string separator, Func<int, string> at) => string.Join(separator, Enumerable.Range(0, n).Select(at));
             return "func nn() -> ref{origin q}/i32 => $abort(\"no\")\nstruct S {" + Each(", ", static i => $"origin a{i}") + "}\n" + Each(string.Empty, static i => $"    public let v{i}: Option<ref{{a{i}}}/i32>\n") +
                 "    public init()\n" + Each(string.Empty, static i => $"        self.v{i} = .None\n") + "func mk(" + Each(", ", static i => $"x{i}: Option<ref{{{(i == 0 ? "origin " : string.Empty)}s}}/i32>") + ") -> S{" + Each(", ", static i => $"a{i}: origin d{i}") + "}\n" +
-                Each(string.Empty, static i => $"    origin d{i} outlives s\n    origin s outlives d{i}\n") + "    return $abort(\"no\")\nfunc f() -> i32\n    let t = mk(" + Each(", ", static _ => ".Some(nn())") + ")\n    return 0\npublic func main() => ()\n";
+                Each(string.Empty, static i => $"    d{i} outlives s\n    s outlives d{i}\n") + "    return $abort(\"no\")\nfunc f() -> i32\n    let t = mk(" + Each(", ", static _ => ".Some(nn())") + ")\n    return 0\npublic func main() => ()\n";
         }
 
         var source = new StringBuilder("func nn() -> ref{origin q}/i32 => $abort(\"no\")\nfunc wait(x: Option<ref{origin q}/i32>) -> ref{q}/i32 => $abort(\"no\")\nfunc f() -> i32\n    let t0 = ");
@@ -3400,7 +3400,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
 
     // AChainOfRawBorrowsHasItsRowsOnce's program at n.
     private static string RawChain(int n)
-        => new StringBuilder("func f(x: ref/i32, t: ref/i32, p: raw/i32) -> ref{t}/i32\n    origin x outlives t\n    unsafe\n        let m0 = x\n")
+        => new StringBuilder("func f(x: ref/i32, t: ref/i32, p: raw/i32) -> ref{t}/i32\n    x outlives t\n    unsafe\n        let m0 = x\n")
             .AppendJoin(string.Empty, Enumerable.Range(1, n).Select(static i => $"        let raw{i} = (*p)@ref\n        let m{i}: ref{{raw{i}}}/i32 = m{i - 1}\n"))
             .Append(CultureInfo.InvariantCulture, $"        return m{n}\npublic func main() => ()\n").ToString();
 
@@ -3409,7 +3409,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     {
         var source = new StringBuilder("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
             "func pick(a: ref/i32, b: ref/i32) -> ref{a and b}/i32 => a\nfunc f<s/T, t/U>(t0: ref/i32, hr: C, hq: C, z0: ref/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n" +
-            "    origin hq.s outlives t0\n    origin hq.s outlives hr.s\n    var xk: C{origin x} = hr@move\n    var yk: C{origin y} = hq@move\n    var w: ref/i32 = z0\n" +
+            "    hq.s outlives t0\n    hq.s outlives hr.s\n    var xk: C{origin x} = hr@move\n    var yk: C{origin y} = hq@move\n    var w: ref/i32 = z0\n" +
             "    let e1: Option<s{x}/ref{y}/i32> = .None\n    let e2: Option<ref{w}/ref{y}/i32> = .None\n" +
             "    let e3: Option<t{w}/ref{x}/i32> = .None\n    let d = func [yk@move] (z: ref{y}/i32) -> ref{t0}/i32\n        let b0 = z\n        let c0 = z\n");
         for (var i = 1; i <= n; i++)
@@ -3453,7 +3453,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     }
 
     private static string MeetBody(string parameters, StringBuilder regions, StringBuilder rows)
-        => $"struct C {{origin s}}\n    public let call: (ref{{s}}/i32) -> i32\n    public init(call: (ref{{s}}/i32) -> i32) => self.call = call@move\nfunc f(y: ref/i32, z: ref/i32, {parameters}) -> i32\n    origin z outlives y\n" +
+        => $"struct C {{origin s}}\n    public let call: (ref{{s}}/i32) -> i32\n    public init(call: (ref{{s}}/i32) -> i32) => self.call = call@move\nfunc f(y: ref/i32, z: ref/i32, {parameters}) -> i32\n    z outlives y\n" +
             $"{regions}{rows}    let d = func [h0@move] (w: ref{{z}}/i32) -> ref{{r0}}/i32 => w\n    return 0\npublic func main() => ()\n";
 
     // AMeetOfRingOperandsIsReadOncePerCombinationOfTheirChoices' meet of m ring operands with c choices each.
@@ -3468,18 +3468,18 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             }
         }
 
-        text.Append(") -> i32\n    origin hr outlives t\n");
+        text.Append(") -> i32\n    hr outlives t\n");
         for (var j = 0; j < m; j++)
         {
             for (var k = 0; k < c; k++)
             {
-                text.Append(CultureInfo.InvariantCulture, $"    origin h{j}_{k} outlives t\n");
+                text.Append(CultureInfo.InvariantCulture, $"    h{j}_{k} outlives t\n");
             }
         }
 
         for (var k = 0; k < c; k++)
         {
-            text.Append(CultureInfo.InvariantCulture, $"    origin hr outlives h0_{k}\n");
+            text.Append(CultureInfo.InvariantCulture, $"    hr outlives h0_{k}\n");
         }
 
         text.Append("    var rk: Option<C{origin r}> = .None\n    let er: Option<ref{hr}/ref{r}/i32> = .None\n");
@@ -3503,7 +3503,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     {
         var each = Enumerable.Range(0, n).ToArray();
         return "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
-            "struct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc f(y: ref/i32, z: ref/i32) -> i32\n    origin z outlives y\n" +
+            "struct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc f(y: ref/i32, z: ref/i32) -> i32\n    z outlives y\n" +
             "    var h: Option<C{origin x}> = .None\n    let b: Option<D{origin u}> = .None\n" + string.Concat(each.Select(static i => $"    var g{i}: Option<C{{origin q{i}}}> = .None\n")) +
             "    let c: Option<ref{q0}/ref{u}/i32> = .None\n" +
             string.Concat(each.Select(i => $"    let c{i}: Option<ref{{{(i + 1 < n ? $"q{i + 1}" : "z")}}}/ref{{q{i}}}/i32> = .None\n")) +
@@ -3529,7 +3529,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     {
         var each = Enumerable.Range(0, n - 1).ToArray();
         var bounds = down ? each.Reverse() : each;
-        return "func f(w: ref/i32, y: ref/i32, p: raw/i32) -> ref{y}/i32\n    origin y outlives w\n    let c = func ()\n        unsafe\n" +
+        return "func f(w: ref/i32, y: ref/i32, p: raw/i32) -> ref{y}/i32\n    y outlives w\n    let c = func ()\n        unsafe\n" +
             string.Concat(Enumerable.Range(0, n).Select(static i => $"            let a{i} = (*p)@ref\n")) +
             string.Concat(bounds.Select(static i => $"            let b{i}: Option<ref{{a{i}}}/ref{{a{i + 1}}}/i32> = .None\n")) +
             "            var m: ref/i32 = a0\n            return m\n    let r: ref{y}/i32 = c()\n    return r\npublic func main() => ()\n";
@@ -3541,7 +3541,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         var each = Enumerable.Range(0, n).ToArray();
         return "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
             $"struct D {{origin s}}\n    public let v: ref{{s}}/i32\n    public init(v: ref{{s}}/i32) => self.v = v\nfunc f(t: ref/i32{string.Concat(each.Select(static i => $", h{i}: ref/i32"))}) -> i32\n" +
-            string.Concat(each.Select(static i => $"    origin h{i} outlives t\n")) +
+            string.Concat(each.Select(static i => $"    h{i} outlives t\n")) +
             string.Concat(each.Select(static i => $"    let b{i}: Option<D{{origin v{i}}}> = .None\n    let a{i}: Option<ref{{h{i}}}/ref{{v{i}}}/i32> = .None\n")) +
             string.Concat(each.Select(static i => $"    var k{i}: Option<C{{origin r{i}}}> = .None\n")) +
             string.Concat(each.Select(i => $"    let c{i}: Option<ref{{v{i}}}/ref{{r{i}}}/i32> = .None\n    let m{i}: Option<ref{{r{(i + 1) % n} and t}}/ref{{r{i}}}/i32> = .None\n")) +
@@ -3620,7 +3620,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         text.Append(") -> i32\n");
         for (var i = 0; i < n; i++)
         {
-            text.Append(CultureInfo.InvariantCulture, $"    origin h{i}.s outlives t\n");
+            text.Append(CultureInfo.InvariantCulture, $"    h{i}.s outlives t\n");
         }
 
         for (var i = 0; i < n; i++)
@@ -3664,7 +3664,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // each other in a ring, and each v_i its own y_i, of h_i.
     private static string LeftOutRing(int n)
         => "struct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n" +
-            "func g(z: ref/i32, x: ref/i32) -> ref{z}/i32\n    origin x outlives z\n" +
+            "func g(z: ref/i32, x: ref/i32) -> ref{z}/i32\n    x outlives z\n" +
             string.Concat(Enumerable.Range(0, n).Select(static i => $"    var v{i} = z\n")) +
             "    let ew: Option<D{origin w}> = .None\n    let y: ref{w}/i32 = x\n" +
             string.Concat(Enumerable.Range(0, n).Select(static i => $"    let e{i}: Option<D{{origin h{i}}}> = .None\n    let y{i}: ref{{h{i}}}/i32 = y\n")) +
@@ -3747,11 +3747,11 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         // - ring-c2-v (RingChoices(1, 2)): a0 lies on r's reading cycle, and its ends h0_0 and h0_1 make r's meet end read once per
         //   choice (15.3.6, 15.6.5; Choices).
         [Theory]
-        [InlineData("func pickw<T>(x: T, y: T, z: Option<T>) -> T => y@move\nfunc f(p: ref/i32, n: ref/i32, m: ref/i32) -> ref{m}/i32\n    origin p outlives m\n    origin n outlives m\n    let k = pickw(p, n, .None)\n    return k\n")]
+        [InlineData("func pickw<T>(x: T, y: T, z: Option<T>) -> T => y@move\nfunc f(p: ref/i32, n: ref/i32, m: ref/i32) -> ref{m}/i32\n    p outlives m\n    n outlives m\n    let k = pickw(p, n, .None)\n    return k\n")]
         [InlineData("func g(a: ref/i32) -> i32\n    var v = a\n    let c = func [v] () -> i32 => v@follow\n    return c()\n")]
-        [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct E {origin s}\n    public let v: ref{s}/i32\n    public let call: (ref{s}/i32) -> i32\n    public init(v: ref{s}/i32, call: (ref{s}/i32) -> i32)\n        self.v = v\n        self.call = call@move\nfunc f<s/T>(q0: ref/i32, w: ref/i32, ha: ref/i32, y: ref/i32, u2: ref/i32) -> i32\n    s is owner or ref\n    origin w outlives ha\n    origin u2 outlives w\n    origin y outlives w\n    origin q0 outlives w\n    origin q0 outlives u2\n    var kk: Option<E{origin k}> = .None\n    var h: Option<C{origin x}> = .None\n    let a0: Option<ref{ha}/ref{k}/i32> = .None\n    let b1: Option<s{k}/ref{u2}/i32> = .None\n    let k2: Option<ref{w}/ref{x}/i32> = .None\n    let e1: Option<ref{k and y}/ref{x}/i32> = .None\n    let d = func [h@move] (z: ref{q0}/i32) -> ref{x}/i32 => z\n    return 0\n")]
-        [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc f(q0: ref/i32, w: ref/i32) -> i32\n    origin q0 outlives w\n    var h: Option<C{origin x}> = .None\n    var hu: Option<C{origin u}> = .None\n    let e1: Option<ref{u}/ref{x}/i32> = .None\n    let e2: Option<ref{w}/ref{u}/i32> = .None\n    let d = func [h@move] (z: ref{q0}/i32) -> ref{x}/i32 => z\n    return 0\n")]
-        [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc f(t: ref/i32, hr: ref/i32, h0_0: ref/i32, h0_1: ref/i32) -> i32\n    origin hr outlives t\n    origin h0_0 outlives t\n    origin h0_1 outlives t\n    origin hr outlives h0_0\n    origin hr outlives h0_1\n    var rk: Option<C{origin r}> = .None\n    let er: Option<ref{hr}/ref{r}/i32> = .None\n    var ak0: Option<C{origin a0}> = .None\n    let m0: Option<ref{r and t}/ref{a0}/i32> = .None\n    let l0_0: Option<ref{h0_0}/ref{a0}/i32> = .None\n    let l0_1: Option<ref{h0_1}/ref{a0}/i32> = .None\n    let e: Option<ref{a0 and t}/ref{r}/i32> = .None\n    let d = func [rk@move] (z: ref{r}/i32) -> ref{t}/i32 => z\n    return 0\n")]
+        [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct E {origin s}\n    public let v: ref{s}/i32\n    public let call: (ref{s}/i32) -> i32\n    public init(v: ref{s}/i32, call: (ref{s}/i32) -> i32)\n        self.v = v\n        self.call = call@move\nfunc f<s/T>(q0: ref/i32, w: ref/i32, ha: ref/i32, y: ref/i32, u2: ref/i32) -> i32\n    s is owner or ref\n    w outlives ha\n    u2 outlives w\n    y outlives w\n    q0 outlives w\n    q0 outlives u2\n    var kk: Option<E{origin k}> = .None\n    var h: Option<C{origin x}> = .None\n    let a0: Option<ref{ha}/ref{k}/i32> = .None\n    let b1: Option<s{k}/ref{u2}/i32> = .None\n    let k2: Option<ref{w}/ref{x}/i32> = .None\n    let e1: Option<ref{k and y}/ref{x}/i32> = .None\n    let d = func [h@move] (z: ref{q0}/i32) -> ref{x}/i32 => z\n    return 0\n")]
+        [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc f(q0: ref/i32, w: ref/i32) -> i32\n    q0 outlives w\n    var h: Option<C{origin x}> = .None\n    var hu: Option<C{origin u}> = .None\n    let e1: Option<ref{u}/ref{x}/i32> = .None\n    let e2: Option<ref{w}/ref{u}/i32> = .None\n    let d = func [h@move] (z: ref{q0}/i32) -> ref{x}/i32 => z\n    return 0\n")]
+        [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc f(t: ref/i32, hr: ref/i32, h0_0: ref/i32, h0_1: ref/i32) -> i32\n    hr outlives t\n    h0_0 outlives t\n    h0_1 outlives t\n    hr outlives h0_0\n    hr outlives h0_1\n    var rk: Option<C{origin r}> = .None\n    let er: Option<ref{hr}/ref{r}/i32> = .None\n    var ak0: Option<C{origin a0}> = .None\n    let m0: Option<ref{r and t}/ref{a0}/i32> = .None\n    let l0_0: Option<ref{h0_0}/ref{a0}/i32> = .None\n    let l0_1: Option<ref{h0_1}/ref{a0}/i32> = .None\n    let e: Option<ref{a0 and t}/ref{r}/i32> = .None\n    let d = func [rk@move] (z: ref{r}/i32) -> ref{t}/i32 => z\n    return 0\n")]
         public void AWarmRebindSolvesItsRegionsWithoutAllocating(string program)
         {
             var c = Carried(program + "public func main() => ()\n");
@@ -3822,8 +3822,8 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             {
                 string Each(Func<int, string> text) => string.Concat(Enumerable.Range(0, sizes[i]).Select(text));
                 var c = compilations[i] = CompilationTestHelper.Parse(cycle
-                    ? $"func f<T{Each(static x => $", T{x}")}>(t: T{Each(static x => $", y{x}: ref{{origin a{x}}}/i32")}) -> i32\n{Each(x => $"    T{x} is ref{{a{x}}}/i32\n    origin a{x} outlives a{(x + 1) % sizes[i]}\n")}    return 0\n"
-                    : $"func f<T{Each(static x => $", T{x}")}>(t: T, y: ref{{origin a}}/i32, z: ref{{origin b}}/i32) -> i32\n    origin a outlives b\n    origin b outlives a\n{Each(static x => $"    T{x} is ref{{b}}/i32\n")}    return 0\n");
+                    ? $"func f<T{Each(static x => $", T{x}")}>(t: T{Each(static x => $", y{x}: ref{{origin a{x}}}/i32")}) -> i32\n{Each(x => $"    T{x} is ref{{a{x}}}/i32\n    a{x} outlives a{(x + 1) % sizes[i]}\n")}    return 0\n"
+                    : $"func f<T{Each(static x => $", T{x}")}>(t: T, y: ref{{origin a}}/i32, z: ref{{origin b}}/i32) -> i32\n    a outlives b\n    b outlives a\n{Each(static x => $"    T{x} is ref{{b}}/i32\n")}    return 0\n");
                 return () => c.Bind();
             });
             Assert.All(compilations, static c => Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c)));
@@ -3847,9 +3847,9 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         {
             var c = Carried("struct E {origin s}\n    public let call: Option<(ref{s}/i32) -> i32>\n    public init(call: Option<(ref{s}/i32) -> i32>) => self.call = call@move\n" +
                 "func tell(e: Option<E{origin m}>, x: ref{m}/i32) -> i32 => 1\nfunc swe(o: uniq/E{origin m}, g: E{m}) -> i32 => 1\n" +
-                "func f(o: Option<E{origin p}>, b: E{origin q}, d: E{origin r}, x: ref/i32, c: bool) -> i32\n    origin x outlives p\n    origin x outlives q\n    origin x outlives r\n" +
+                "func f(o: Option<E{origin p}>, b: E{origin q}, d: E{origin r}, x: ref/i32, c: bool) -> i32\n    x outlives p\n    x outlives q\n    x outlives r\n" +
                 "    let j = if c => o@move else => .Some(if c => b@move else => d@move)\n    return tell(j@move, x)\n" +
-                "func g(a: E{origin p}, b: E{origin q}, h: E{origin r}, c: bool) -> i32\n    origin p outlives q\n    origin p outlives r\n" +
+                "func g(a: E{origin p}, b: E{origin q}, h: E{origin r}, c: bool) -> i32\n    p outlives q\n    p outlives r\n" +
                 "    return swe((if c => a@move else => b@move)@uniq, h@move)\npublic func main() => ()\n");
             Assert.NotEqual(0, CarriedMetrics(c).Requests);
             _ = c.BuildMir();

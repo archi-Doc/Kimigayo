@@ -65,7 +65,7 @@ public partial class LayoutAttributeBindingTest
     [Fact]
     public void ALayoutConflictBesideAFailedOriginClauseKeepsBothRecords()
     {
-        var c = CompilationTestHelper.ParseSuccess("#Layout(\"C\")\nstruct S {origin a}\n    origin missing outlives a\n#Layout(\"Kimigayo\")\nstruct S {origin a}");
+        var c = CompilationTestHelper.ParseSuccess("#Layout(\"C\")\nstruct S {origin a}\n    missing outlives a\n#Layout(\"Kimigayo\")\nstruct S {origin a}");
         var type = c.Kotonoha.RootKoto.NestedContainers.Single();
         for (var pass = 0; pass < 2; pass++)
         {

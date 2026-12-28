@@ -34,9 +34,9 @@ public partial class PairAnnotationBindingTest
     private const string WideLoan = "func make(r: ref/i32) -> Holder<{A}i32>{r} => $abort(\"x\")\nfunc use(h: ref/Holder<{A}i32>) => ()\n" +
         "func run() -> i32\n    var y: i32 = 1\n    let h = make(y@ref)\n    y = 3\n    use(h@ref)\n    return y";
 
-    private const string ShortenOne = "{a}\nfunc shorten(x: User{origin a}, y: ref{origin e}/i32) -> User{e}\n    origin a outlives e\n    return x@move";
+    private const string ShortenOne = "{a}\nfunc shorten(x: User{origin a}, y: ref{origin e}/i32) -> User{e}\n    a outlives e\n    return x@move";
 
-    private const string ShortenTwo = "{a}\nfunc shorten(x: User{a: origin wA, q: origin wQ}, y: ref{origin e}/i32) -> User{a: e, q: wQ}\n    origin wA outlives e\n    return x@move";
+    private const string ShortenTwo = "{a}\nfunc shorten(x: User{a: origin wA, q: origin wQ}, y: ref{origin e}/i32) -> User{a: e, q: wQ}\n    wA outlives e\n    return x@move";
 
     [Theory]
     [InlineData("s{origin a}/T")]
@@ -143,7 +143,7 @@ public partial class PairAnnotationBindingTest
     // and the relation needs a premise like any other (F16); a common element Type meets the two slots as it meets two written Origins
     // (SPEC 15.3.6, 14.9.2; PLAN G758: valid, as the concrete twins), in either order and nested.
     [Theory]
-    [InlineData("func widen<s/T>(x: s{origin b}/T, q: ref{origin a}/i32) -> s{a}/T\n    s is ref\n    origin b outlives a\n    return x@move", null)]
+    [InlineData("func widen<s/T>(x: s{origin b}/T, q: ref{origin a}/i32) -> s{a}/T\n    s is ref\n    b outlives a\n    return x@move", null)]
     [InlineData("func widen<s/T>(x: s/T, q: ref{origin a}/i32) -> s{a}/T\n    s is ref\n    return x@move", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
     [InlineData("func back<s/T>(x: s{origin a}/T) -> s/T\n    s is owner or ref\n    return x@move", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
     [InlineData("func fwd<s/T>(x: s/T) -> s{origin a}/T\n    s is owner or ref\n    return x@move", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
@@ -270,19 +270,19 @@ public partial class PairAnnotationBindingTest
     // owner case keeps the Loan in its slot (SPEC 15.6: it carries the Loans in its Type's slots, whatever the declaration does with one).
     [Theory]
     [InlineData(WideHolder + "struct User {origin a}\n    let h: Holder<{A}i32>" + ShortenOne, "types", "UnprovenOriginRelation_Kd: x@move")]
-    [InlineData(WideHolder + "struct User {origin a, origin q}\n    origin q outlives a\n    let h: Holder<{A}uniq{q}/i32>" + ShortenTwo, "types", "")]
+    [InlineData(WideHolder + "struct User {origin a, origin q}\n    q outlives a\n    let h: Holder<{A}uniq{q}/i32>" + ShortenTwo, "types", "")]
     [InlineData(WideHolder + "    public let p: raw{a}/i32", "types", "InvalidOriginBinding_Kd: raw{a}/i32")]
     [InlineData(WideHolder + WideLoan, "types", "ComparisonLoanConflict_Kd: y = 3")]
     [InlineData(WideHolder + "struct User {origin a}\n    let h: Holder<{A}i32>" + ShortenOne, "pairs", "UnprovenOriginRelation_Kd: x@move")]
-    [InlineData(WideHolder + "struct User {origin a, origin q}\n    origin q outlives a\n    let h: Holder<{A}uniq{q}/i32>" + ShortenTwo, "pairs", "")]
+    [InlineData(WideHolder + "struct User {origin a, origin q}\n    q outlives a\n    let h: Holder<{A}uniq{q}/i32>" + ShortenTwo, "pairs", "")]
     [InlineData(WideHolder + "    public let p: raw{a}/i32", "pairs", "InvalidOriginBinding_Kd: raw{a}/i32")]
     [InlineData(WideHolder + WideLoan, "pairs", "ComparisonLoanConflict_Kd: y = 3")]
     [InlineData(WideOuter + "struct User {origin a}\n    let h: Outer<{A}i32>.Inner" + ShortenOne, "pairs", "UnprovenOriginRelation_Kd: x@move")]
-    [InlineData(WideOuter + "struct User {origin a, origin q}\n    origin q outlives a\n    let h: Outer<{A}uniq{q}/i32>.Inner" + ShortenTwo, "pairs", "")]
+    [InlineData(WideOuter + "struct User {origin a, origin q}\n    q outlives a\n    let h: Outer<{A}uniq{q}/i32>.Inner" + ShortenTwo, "pairs", "")]
     [InlineData(WideHolder + WideNested + "struct User {origin a}\n    let h: N<i32>" + ShortenOne, "pairs", "UnprovenOriginRelation_Kd: x@move")]
-    [InlineData(WideHolder + WideNested + "struct User {origin a, origin q}\n    origin q outlives a\n    let h: N<uniq{q}/i32>" + ShortenTwo, "pairs", "")]
+    [InlineData(WideHolder + WideNested + "struct User {origin a, origin q}\n    q outlives a\n    let h: N<uniq{q}/i32>" + ShortenTwo, "pairs", "")]
     [InlineData(HolderOwnerUniq + WideMapped + "struct User {origin a}\n    let h: O<{A}i32>" + ShortenOne, "pairs", "UnprovenOriginRelation_Kd: x@move")]
-    [InlineData(HolderOwnerUniq + WideMapped + "struct User {origin a, origin q}\n    origin q outlives a\n    let h: O<{A}uniq{q}/i32>" + ShortenTwo, "pairs", "")]
+    [InlineData(HolderOwnerUniq + WideMapped + "struct User {origin a, origin q}\n    q outlives a\n    let h: O<{A}uniq{q}/i32>" + ShortenTwo, "pairs", "")]
     public void ABinderKeepsItsCasesAtAnyOrdinal(string template, string prefix, string records)
     {
         var pairs = prefix == "pairs";
@@ -381,7 +381,7 @@ public partial class PairAnnotationBindingTest
         // SPEC 15.4.1: a function with Origin clauses completes its omitted slots in their pending order, as it would without the
         // clauses; the Semantics condition of the pair result once fell away there, leaving the result without an Origin.
         var plain = Parse("func g<s/T>(x: s/i32) -> s/i32 => x@move");
-        var clause = Parse("func g<s/T>(x: s/i32) -> s/i32\n    origin static outlives static\n    return x@move");
+        var clause = Parse("func g<s/T>(x: s/i32) -> s/i32\n    static outlives static\n    return x@move");
         Assert.True(plain.Bind().IsComplete, Describe(plain));
         Assert.True(clause.Bind().IsComplete, Describe(clause));
         Assert.Equal(Function(plain).SymbolOf()!.Type!.Origin?.Kind, Function(clause).SymbolOf()!.Type!.Origin?.Kind);

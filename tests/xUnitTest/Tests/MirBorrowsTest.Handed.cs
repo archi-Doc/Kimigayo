@@ -28,7 +28,7 @@ public sealed partial class MirBorrowsTest
             associate In
             func put(self: uniq/Self, v: Self.In)
         struct Rel {origin a, origin b}
-            origin a outlives b
+            a outlives b
             Self is Get
             associate Out is ref{b}/i32
             public let u: ref{a}/i32
@@ -184,8 +184,8 @@ public sealed partial class MirBorrowsTest
     [InlineData(HeldPick + "struct H<V> {origin z}\n    V is AccOf<uniq{z}/i32>\n    public let k: i32\n    public init() => self.k = 1\n    public func run(self: ref/Self, h: ref{origin d}/V, y: uniq{z}/i32) -> i32\n        let f = func [h] (x: (uniq{z}/i32, i32)) -> ref{d}/i32 => h.pick(x.0@move)\n        let r = f((y@follow@uniq, 0))\n", "        ")] // h-loc-i
     [InlineData("contract K<E>\n    func pick(self: ref{origin q}/Self, e: E) -> ref{q}/i32\nstruct S {origin c}\n    Self is K<uniq{c}/i32>\n    public let v: ref{c}/i32\n    public init(v: ref{c}/i32) => self.v = v\n    public func pick(self: ref{origin q}/Self, e: uniq{c}/i32) -> ref{q}/i32 => e@follow@ref\nstruct H<V> {origin z}\n    V is K<uniq{z}/i32>\n    public func call(self: ref/Self, a: ref{origin p}/V, x: (uniq{z}/i32, i32)) -> ref{p}/i32 => a.pick(x.0@move)\n    public init() => ()\nfunc g<U>(h: ref/U, y: uniq{origin w}/i32) -> i32\n    U is K<uniq{w}/i32>\n    let k: H<U>{w} = H.init()\n    let r = k.call(h, (y@follow@uniq, 0))\n", "    ")] // h-k-i
     [InlineData(HeldPick + "func k<V>(h: ref{origin d}/V, y: uniq{origin w}/i32) -> i32\n    V is AccOf<uniq{w}/i32>\n    let f = func [h] (e: uniq{w}/i32) -> ref{d}/i32 => h.pick(e@move)\n    let r = f(y@follow@uniq)\n", "    ")] // c-clo-i
-    [InlineData("contract Src<A>\n    func get(self: ref/Self) -> A\nstruct Bag<T>\n    T is Copy\n    Self is Src<T>\n    public var v: T\n    public init(v: T) => self.v = v\n    public func get(self: ref/Self) -> T => self.v\nfunc run<V>(h: ref/V, d: ref{origin j}/i32) -> ref{j}/i32\n    V is Src<ref{j}/i32>\n    return h.get()\nfunc g(y: uniq{origin v}/i32, o: ref{origin w}/i32) -> i32\n    origin v outlives w\n    let e: ref{w}/i32 = y@follow@ref\n    let b: Bag<ref{w}/i32> = Bag.init(e)\n    let r: ref{w}/i32 = run(b@ref, o)\n", "    ")] // con-req-i
-    [InlineData("contract Tg<A, B>\n    associate W\n    func mk(self: ref/Self) -> Self.W\n    func put(self: ref/Self, o: uniq/B, x: A)\nstruct S {origin a, origin b}\n    Self is Tg<ref{a}/i32, ref{b}/i32>\n    public let v: ref{a}/i32\n    public let w: ref{b}/i32\n    public init(v: ref{a}/i32, w: ref{b}/i32)\n        self.v = v\n        self.w = w\n    public func mk(self: ref/Self) -> Option<ref{b}/ref{a}/i32> => .None\n    public func put(self: ref/Self, o: uniq/ref{b}/i32, x: ref{a}/i32) => ()\nfunc give<V, P, Q>(h: ref/V, o: uniq/Q, x: P)\n    V is Tg<P, Q>\n    h.put(o@move, x@move)\nfunc g(s: ref/S{a: p, b: q}, m: ref{origin q}/i32, y: uniq{origin p}/i32) -> i32\n    origin p outlives q\n    var r: ref{q}/i32 = m\n    give(s, r@uniq, y@follow@ref)\n", "    ")] // cnd2-i
+    [InlineData("contract Src<A>\n    func get(self: ref/Self) -> A\nstruct Bag<T>\n    T is Copy\n    Self is Src<T>\n    public var v: T\n    public init(v: T) => self.v = v\n    public func get(self: ref/Self) -> T => self.v\nfunc run<V>(h: ref/V, d: ref{origin j}/i32) -> ref{j}/i32\n    V is Src<ref{j}/i32>\n    return h.get()\nfunc g(y: uniq{origin v}/i32, o: ref{origin w}/i32) -> i32\n    v outlives w\n    let e: ref{w}/i32 = y@follow@ref\n    let b: Bag<ref{w}/i32> = Bag.init(e)\n    let r: ref{w}/i32 = run(b@ref, o)\n", "    ")] // con-req-i
+    [InlineData("contract Tg<A, B>\n    associate W\n    func mk(self: ref/Self) -> Self.W\n    func put(self: ref/Self, o: uniq/B, x: A)\nstruct S {origin a, origin b}\n    Self is Tg<ref{a}/i32, ref{b}/i32>\n    public let v: ref{a}/i32\n    public let w: ref{b}/i32\n    public init(v: ref{a}/i32, w: ref{b}/i32)\n        self.v = v\n        self.w = w\n    public func mk(self: ref/Self) -> Option<ref{b}/ref{a}/i32> => .None\n    public func put(self: ref/Self, o: uniq/ref{b}/i32, x: ref{a}/i32) => ()\nfunc give<V, P, Q>(h: ref/V, o: uniq/Q, x: P)\n    V is Tg<P, Q>\n    h.put(o@move, x@move)\nfunc g(s: ref/S{a: p, b: q}, m: ref{origin q}/i32, y: uniq{origin p}/i32) -> i32\n    p outlives q\n    var r: ref{q}/i32 = m\n    give(s, r@uniq, y@follow@ref)\n", "    ")] // cnd2-i
     public void AHandedCallableKeepsWhatItsDirectCallKeeps(string head, string indent)
     {
         Assert.Equal("ComparisonLoanConflict_Kd y@follow = 5", Records($"{head}{indent}y@follow = 5\n{indent}return r@follow\npublic func main() => ()\n"));
@@ -287,15 +287,15 @@ public sealed partial class MirBorrowsTest
     [InlineData("struct Ca {origin at}\n    public var v: ref{at}/i32\n    public init(v: ref{at}/i32) => self.v = v\nfunc put<F>(f: uniq/F, c: Ca{origin w}) -> ()\n    F is Callable<uniq, (Ca{w}) -> ()>\n    f@follow(c@move)\nfunc g<F>(y: uniq{origin w}/Array<i32>, f: F) -> ()\n    F is Callable<uniq, (Ca{w}) -> ()>\n    var h = f@move\n    put(h@uniq, Ca.init(y@follow[0]@ref))\nfunc k(y: uniq{origin w}/Array<i32>, d: ref{w}/i32) -> i32\n    var loc: ref{w}/i32 = d\n    var f = func [loc@uniq] (x: Ca{w}) => loc@follow = x.v\n    g(y, f@move)\n    return loc@follow\n", "")] // g-loc-v
     [InlineData("struct Ca {origin at}\n    public var v: ref{at}/i32\n    public init(v: ref{at}/i32) => self.v = v\nfunc look(v: ref/i32) -> () => ()\nfunc g<F>(y: uniq{origin w}/Array<i32>, f: uniq/F) -> ()\n    F is Callable<uniq, (Ca{w}) -> ()>\n    var c = func [f@move] (x: Ca{w}, p: (ref/i32) -> ()) -> ()\n        p(x.v)\n        f@follow(x@move)\n    c(Ca.init(y@follow[0]@ref), look)\n    y@follow = [1, 2, 3, 4]\nfunc k(y: uniq{origin w}/Array<i32>, s: uniq/ref{w}/i32) -> ()\n    var f = func [s@move] (x: Ca{w}) => s@follow = x.v\n    g(y, f@uniq)\n", "ComparisonLoanConflict_Kd y@follow = [1, 2, 3, 4]")] // f2c-i
     [InlineData("struct Ca {origin at}\n    public var v: ref{at}/i32\n    public init(v: ref{at}/i32) => self.v = v\nfunc look(v: ref/i32) -> () => ()\nfunc g<F>(y: uniq{origin w}/Array<i32>, f: uniq/F) -> ()\n    F is Callable<uniq, (Ca{w}) -> ()>\n    var c = func [f@move] (x: Ca{w}, p: (ref/i32) -> ()) -> ()\n        p(x.v)\n        f@follow(x@move)\n    c(Ca.init(y@follow[0]@ref), look)\nfunc k(y: uniq{origin w}/Array<i32>, s: uniq/ref{w}/i32) -> ()\n    var f = func [s@move] (x: Ca{w}) => s@follow = x.v\n    g(y, f@uniq)\n", "")] // f2c-v
-    [InlineData("struct Ca {origin at}\n    public var v: ref{at}/i32\n    public init(v: ref{at}/i32) => self.v = v\nfunc each<F>(e: ref{origin b}/i32, x: ref{origin p}/i32, cb: uniq/F) -> ()\n    origin b outlives p\n    F is Callable<uniq, (Ca{p}) -> ()>\n    cb@follow(Ca.init(e))\nfunc g<F>(y: uniq{origin w}/Array<i32>, o: ref{w}/i32, f: uniq/F) -> ()\n    F is Callable<uniq, (Ca{w}) -> ()>\n    each(y@follow[0]@ref, o, f)\n    y@follow = [1, 2, 3, 4]\nfunc k(y2: ref{origin w}/i32, y: uniq{w}/Array<i32>, s: uniq/ref{w}/i32) -> ()\n    var f = func [s@move] (x: Ca{w}) => s@follow = x.v\n    g(y, y2, f@uniq)\n", "ComparisonLoanConflict_Kd y@follow = [1, 2, 3, 4]")] // ne-hand-i
-    [InlineData("struct Ca {origin at}\n    public var v: ref{at}/i32\n    public init(v: ref{at}/i32) => self.v = v\nfunc each<F>(e: ref{origin b}/i32, x: ref{origin p}/i32, cb: uniq/F) -> ()\n    origin b outlives p\n    F is Callable<uniq, (Ca{p}) -> ()>\n    cb@follow(Ca.init(e))\nfunc g<F>(o0: ref{origin w}/i32, y: uniq{w}/Array<i32>, o: ref{w}/i32, f: uniq/F) -> ()\n    F is Callable<uniq, (Ca{w}) -> ()>\n    each(o0, o, f)\n    y@follow = [1, 2, 3, 4]\nfunc k(o0: ref{origin w}/i32, y2: ref{w}/i32, y: uniq{w}/Array<i32>, s: uniq/ref{w}/i32) -> ()\n    var f = func [s@move] (x: Ca{w}) => s@follow = x.v\n    g(o0, y, y2, f@uniq)\n", "")] // ne-hand-v
+    [InlineData("struct Ca {origin at}\n    public var v: ref{at}/i32\n    public init(v: ref{at}/i32) => self.v = v\nfunc each<F>(e: ref{origin b}/i32, x: ref{origin p}/i32, cb: uniq/F) -> ()\n    b outlives p\n    F is Callable<uniq, (Ca{p}) -> ()>\n    cb@follow(Ca.init(e))\nfunc g<F>(y: uniq{origin w}/Array<i32>, o: ref{w}/i32, f: uniq/F) -> ()\n    F is Callable<uniq, (Ca{w}) -> ()>\n    each(y@follow[0]@ref, o, f)\n    y@follow = [1, 2, 3, 4]\nfunc k(y2: ref{origin w}/i32, y: uniq{w}/Array<i32>, s: uniq/ref{w}/i32) -> ()\n    var f = func [s@move] (x: Ca{w}) => s@follow = x.v\n    g(y, y2, f@uniq)\n", "ComparisonLoanConflict_Kd y@follow = [1, 2, 3, 4]")] // ne-hand-i
+    [InlineData("struct Ca {origin at}\n    public var v: ref{at}/i32\n    public init(v: ref{at}/i32) => self.v = v\nfunc each<F>(e: ref{origin b}/i32, x: ref{origin p}/i32, cb: uniq/F) -> ()\n    b outlives p\n    F is Callable<uniq, (Ca{p}) -> ()>\n    cb@follow(Ca.init(e))\nfunc g<F>(o0: ref{origin w}/i32, y: uniq{w}/Array<i32>, o: ref{w}/i32, f: uniq/F) -> ()\n    F is Callable<uniq, (Ca{w}) -> ()>\n    each(o0, o, f)\n    y@follow = [1, 2, 3, 4]\nfunc k(o0: ref{origin w}/i32, y2: ref{w}/i32, y: uniq{w}/Array<i32>, s: uniq/ref{w}/i32) -> ()\n    var f = func [s@move] (x: Ca{w}) => s@follow = x.v\n    g(o0, y, y2, f@uniq)\n", "")] // ne-hand-v
     [InlineData("struct Cu {origin at}\n    public var v: ref{at}/i32\n    public init(v: ref{at}/i32) => self.v = v\nfunc g<F>(y: uniq{origin w}/i32, f: uniq/F) -> i32\n    F is Callable<uniq, (Cu{w}) -> ()>\n    var c = func [f@move] (x: Cu{w}) => f@follow(x@move)\n    c(Cu.init(y@follow@ref))\n    y@follow = 5\n    return 1\n", "ComparisonLoanConflict_Kd y@follow = 5")] // h-clo-i
     [InlineData("struct Cu {origin at}\n    public var v: ref{at}/i32\n    public init(v: ref{at}/i32) => self.v = v\nfunc g<F>(y: uniq{origin w}/i32, f: uniq/F) -> i32\n    F is Callable<uniq, (Cu{w}) -> ()>\n    var c = func [f@move] (x: Cu{w}) => f@follow(x@move)\n    y@follow = 5\n    c(Cu.init(y@follow@ref))\n    return 1\n", "")] // h-clo-v
     [InlineData("struct Cu {origin at}\n    public var v: ref{at}/i32\n    public init(v: ref{at}/i32) => self.v = v\nfunc g<F>(y: uniq{origin w}/i32, f0: F) -> i32\n    F is Callable<owner, (Cu{w}) -> ()>\n    let c = func [f0@move] (x: Cu{w}) => f0@move(x@move)\n    c@move(Cu.init(y@follow@ref))\n    y@follow = 5\n    return 1\n", "ComparisonLoanConflict_Kd y@follow = 5")] // h-cloo-i
     [InlineData("struct Cu {origin at}\n    public var v: ref{at}/i32\n    public init(v: ref{at}/i32) => self.v = v\nfunc g<F>(y: uniq{origin w}/i32, f0: F) -> i32\n    F is Callable<owner, (Cu{w}) -> ()>\n    let c = func [f0@move] (x: Cu{w}) => f0@move(x@move)\n    y@follow = 5\n    c@move(Cu.init(y@follow@ref))\n    return 1\n", "")] // h-cloo-v
-    [InlineData("struct Cu {origin at}\n    public var v: ref{at}/i32\n    public init(v: ref{at}/i32) => self.v = v\nfunc see<T>(t: ref/T) -> i32 => 1\nfunc each<F>(e: ref{origin b}/i32, x: ref{origin p}/i32, cb: F) -> ()\n    origin b outlives p\n    F is Callable<owner, (Cu{p}) -> ()>\n    cb@move(Cu.init(e))\nfunc g<F>(o: ref{origin w}/i32, y: uniq{w}/i32, f0: F) -> i32\n    F is Callable<owner, (Cu{w}) -> ()>\n    var f = f0@move\n    each(y@follow@ref, o, f@move)\n    y@follow = 5\n    return 1\n", "ComparisonLoanConflict_Kd y@follow = 5")] // h-own-i
-    [InlineData("struct Cu {origin at}\n    public var v: ref{at}/i32\n    public init(v: ref{at}/i32) => self.v = v\nfunc see<T>(t: ref/T) -> i32 => 1\nfunc each<F>(e: ref{origin b}/i32, x: ref{origin p}/i32, cb: F) -> ()\n    origin b outlives p\n    F is Callable<owner, (Cu{p}) -> ()>\n    cb@move(Cu.init(e))\nfunc g<F>(o: ref{origin w}/i32, y: uniq{w}/i32, f0: F) -> i32\n    F is Callable<owner, (Cu{w}) -> ()>\n    var f = f0@move\n    y@follow = 5\n    each(y@follow@ref, o, f@move)\n    return 1\n", "")] // h-own-v
-    [InlineData("struct Cu {origin at}\n    public var v: ref{at}/i32\n    public init(v: ref{at}/i32) => self.v = v\nfunc see<T>(t: ref/T) -> i32 => 1\nfunc each<F>(e: ref{origin b}/i32, x: ref{origin p}/i32, cb: uniq/F) -> ()\n    origin b outlives p\n    F is Callable<uniq, (Cu{p}) -> ()>\n    cb@follow(Cu.init(e))\nfunc g<F>(o: ref{origin w}/i32, y: uniq{w}/i32, f0: F) -> i32\n    F is Callable<uniq, (Cu{w}) -> ()>\n    var f = f0@move\n    each(y@follow@ref, o, f@uniq)\n    y@follow = 5\n    return see(f@ref)\n", "ComparisonLoanConflict_Kd y@follow = 5")] // h-uniq-i
+    [InlineData("struct Cu {origin at}\n    public var v: ref{at}/i32\n    public init(v: ref{at}/i32) => self.v = v\nfunc see<T>(t: ref/T) -> i32 => 1\nfunc each<F>(e: ref{origin b}/i32, x: ref{origin p}/i32, cb: F) -> ()\n    b outlives p\n    F is Callable<owner, (Cu{p}) -> ()>\n    cb@move(Cu.init(e))\nfunc g<F>(o: ref{origin w}/i32, y: uniq{w}/i32, f0: F) -> i32\n    F is Callable<owner, (Cu{w}) -> ()>\n    var f = f0@move\n    each(y@follow@ref, o, f@move)\n    y@follow = 5\n    return 1\n", "ComparisonLoanConflict_Kd y@follow = 5")] // h-own-i
+    [InlineData("struct Cu {origin at}\n    public var v: ref{at}/i32\n    public init(v: ref{at}/i32) => self.v = v\nfunc see<T>(t: ref/T) -> i32 => 1\nfunc each<F>(e: ref{origin b}/i32, x: ref{origin p}/i32, cb: F) -> ()\n    b outlives p\n    F is Callable<owner, (Cu{p}) -> ()>\n    cb@move(Cu.init(e))\nfunc g<F>(o: ref{origin w}/i32, y: uniq{w}/i32, f0: F) -> i32\n    F is Callable<owner, (Cu{w}) -> ()>\n    var f = f0@move\n    y@follow = 5\n    each(y@follow@ref, o, f@move)\n    return 1\n", "")] // h-own-v
+    [InlineData("struct Cu {origin at}\n    public var v: ref{at}/i32\n    public init(v: ref{at}/i32) => self.v = v\nfunc see<T>(t: ref/T) -> i32 => 1\nfunc each<F>(e: ref{origin b}/i32, x: ref{origin p}/i32, cb: uniq/F) -> ()\n    b outlives p\n    F is Callable<uniq, (Cu{p}) -> ()>\n    cb@follow(Cu.init(e))\nfunc g<F>(o: ref{origin w}/i32, y: uniq{w}/i32, f0: F) -> i32\n    F is Callable<uniq, (Cu{w}) -> ()>\n    var f = f0@move\n    each(y@follow@ref, o, f@uniq)\n    y@follow = 5\n    return see(f@ref)\n", "ComparisonLoanConflict_Kd y@follow = 5")] // h-uniq-i
     [InlineData("struct Cu {origin at}\n    public var v: ref{at}/i32\n    public init(v: ref{at}/i32) => self.v = v\nfunc put<F>(f: uniq/F, c: Cu{origin w}) -> ()\n    F is Callable<uniq, (Cu{w}) -> ()>\n    f@follow(c@move)\nfunc g<F>(y: uniq{origin w}/i32, f: uniq/F) -> i32\n    F is Callable<uniq, (Cu{w}) -> ()>\n    put(f, Cu.init(y@follow@ref))\n    y@follow = 5\n    return 1\n", "ComparisonLoanConflict_Kd y@follow = 5")] // h-helper-i
     [InlineData("struct Cu {origin at}\n    public var v: ref{at}/i32\n    public init(v: ref{at}/i32) => self.v = v\nfunc put<F>(f: uniq/F, c: Cu{origin w}) -> ()\n    F is Callable<uniq, (Cu{w}) -> ()>\n    f@follow(c@move)\nfunc g<F>(y: uniq{origin w}/i32, f: uniq/F) -> i32\n    F is Callable<uniq, (Cu{w}) -> ()>\n    y@follow = 5\n    put(f, Cu.init(y@follow@ref))\n    return 1\n", "")] // h-helper-v
     [InlineData("func see<T>(t: ref/T) -> i32 => 1\nfunc mapu<F, T, U>(g: uniq/F, x: T) -> U\n    F is Callable<uniq, (T) -> U>\n    return g@follow(x@move)\nfunc g() -> i32\n    var m: i32 = 1\n    var k = func [m@ref] (z: i32) => m\n    let r = mapu(k@uniq, 0)\n    m = 5\n    return see(r)\n", "ComparisonLoanConflict_Kd m = 5")] // f-retu-i
@@ -413,7 +413,7 @@ public sealed partial class MirBorrowsTest
     {
         string At(string bound) => Records(
             $"contract P<X, Y>\n    associate W\ncontract Q<A, B>: P<B, A>\nstruct {subject}\n    associate W is {bound}\n    public init() => ()\n{callee}\n" +
-            $"func go(s: {given}, m: ref{{b}}/i32, n: uniq{{a}}/Array<i32>) -> i32\n    origin a outlives b\n" +
+            $"func go(s: {given}, m: ref{{b}}/i32, n: uniq{{a}}/Array<i32>) -> i32\n    a outlives b\n" +
             $"    var x: ref{{b}}/i32 = m\n    {call}\n    let r = x\n    n@follow = [1, 2]\n    return r@follow\npublic func main() => ()\n");
         Assert.Equal("ComparisonLoanConflict_Kd n@follow = [1, 2]", At(related));
         Assert.Equal(string.Empty, At("i32"));
@@ -426,7 +426,7 @@ public sealed partial class MirBorrowsTest
             "contract P<X, Y>\n    associate W\nstruct S {origin a, origin b}\n    Self is P<ref{b}/i32, ref{a}/i32>\n    associate W is Option<ref{b}/ref{a}/i32>\n    public init() => ()\n" +
             "contract K\nstruct D<E, X, Y>\n    Self is K when E is P<X, Y>\n    public var e: E\n    public var x: X\n    public var y: Y\n" +
             "    public init(e: E, x: X, y: Y)\n        self.e = e@move\n        self.x = x@move\n        self.y = y@move\nfunc run<F>(d: uniq/F) -> ()\n    F is K\n    return\n" +
-            "func go(s: S{a: origin a, b: origin b}, m: ref{b}/i32, n: uniq{a}/Array<i32>) -> i32\n    origin a outlives b\n    var x: ref{b}/i32 = m\n" +
+            "func go(s: S{a: origin a, b: origin b}, m: ref{b}/i32, n: uniq{a}/Array<i32>) -> i32\n    a outlives b\n    var x: ref{b}/i32 = m\n" +
             "    var d: D<S{a: a, b: b}, ref{b}/i32, ref{a}/i32> = D.init(s@move, m, n@follow[0]@ref)\n    run(d@uniq)\n    x = d.x\n    let r = x\n    n@follow = [1, 2]\n" +
             "    return r@follow\npublic func main() => ()\n"));
 
@@ -444,7 +444,7 @@ public sealed partial class MirBorrowsTest
     public void AConditionRelatesThePlacesOfItsDeclaration(string subject, string related, string given, string parameters, string arguments, bool kept)
     {
         var held = given.EndsWith("{origin b}", StringComparison.Ordinal) ? "b" : "a";
-        var origins = given.StartsWith("S{a: ", StringComparison.Ordinal) ? string.Empty : $"origin a outlives {held}";
+        var origins = given.StartsWith("S{a: ", StringComparison.Ordinal) ? string.Empty : $"a outlives {held}";
         Assert.Equal(kept ? "ComparisonLoanConflict_Kd n@follow = [1, 2]" : string.Empty, Records(
             $"contract P<X, Y>\n    associate W\nstruct {subject}\n    associate W is {related}\n    public init() => ()\nfunc run<E, X, Y>(e: ref/E, {parameters}) -> ()\n    E is P<X, Y>\n    return\n" +
             $"func go(s: {given}, m: ref{{{held}}}/i32, n: uniq{{a}}/Array<i32>) -> i32\n    {origins}\n    var x: ref{{{held}}}/i32 = m\n    run(s@ref, {arguments})\n    let r = x\n" +
@@ -456,17 +456,17 @@ public sealed partial class MirBorrowsTest
     // of a reference that names no Origin, an Owned that a Contract's clause supplies. In each what stands at Y outlives what stands at X, all at one lifetime of the call, so y's
     // Loan reaches x, and what is given at X never reaches a slot at Y.
     [Theory]
-    [InlineData("struct S {origin a, origin b}\n    origin a outlives b\n    Self is P<ref{b}/i32, ref{a}/i32>", "S{a: origin a, b: a}", "origin a outlives a")]
-    [InlineData("struct S<K> {origin b}\n    Self is P<ref{b}/i32, K>\n    public let v: ref{b}/K", "S<ref{origin a}/i32>{a}", "origin a outlives a")]
-    [InlineData("struct S<Z, A, B>\n    Z is Mix<A, B>\n    Self is P<B, A>", "S<M{a: origin a, b: a}, ref{a}/i32, ref{a}/i32>", "origin a outlives a")]
+    [InlineData("struct S {origin a, origin b}\n    a outlives b\n    Self is P<ref{b}/i32, ref{a}/i32>", "S{a: origin a, b: a}", "a outlives a")]
+    [InlineData("struct S<K> {origin b}\n    Self is P<ref{b}/i32, K>\n    public let v: ref{b}/K", "S<ref{origin a}/i32>{a}", "a outlives a")]
+    [InlineData("struct S<Z, A, B>\n    Z is Mix<A, B>\n    Self is P<B, A>", "S<M{a: origin a, b: a}, ref{a}/i32, ref{a}/i32>", "a outlives a")]
     [InlineData("struct S<Z, A, B>\n    Z is Mix<A, B>\n    Self is P<B, A>", "S<M{a: origin a, b: a}, F, G>", "F is ref{a}/i32\n    G is ref{a}/i32")]
-    [InlineData("struct S<Z, A, B, C>\n    Self is P<B, A> when C is B, Z is Mix<A, C>", "S<M{a: origin a, b: a}, ref{a}/i32, ref{a}/i32, ref{a}/i32>", "origin a outlives a")]
-    [InlineData("struct S<A, B>\n    Self is P<A, B> when B is Owned", "S<ref{origin a}/i32, ref{a}/i32>", "origin a outlives static")]
-    [InlineData("struct S<A, B>\n    B is Owned\n    Self is P<A, B>", "S<ref{origin a}/i32, ref{a}/i32>", "origin a outlives static")]
-    [InlineData("open struct R {origin a, origin b}\n    origin a outlives b\n    Self is P<ref{b}/i32, ref{a}/i32>\n    associate W is i32\n    protected init() => ()\nstruct S {origin c, origin d}: R{a: c, b: d}", "S{c: origin a, d: a}", "origin a outlives a")]
-    [InlineData("open struct R {origin a, origin b}\n    Self is P<ref{b}/i32, ref{a}/i32>\n    associate W is i32\n    protected init() => ()\nstruct S {origin c, origin d}: R{a: c, b: d}\n    origin c outlives d", "S{c: origin a, d: a}", "origin a outlives a")]
-    [InlineData("contract KJ\n    associate I\n    associate J\nstruct Mj {origin a, origin b}\n    origin a outlives b\n    Self is KJ\n    associate I is ref{a}/i32\n    associate J is ref{b}/i32\n    public init() => ()\nstruct S<Z>\n    Z is KJ\n    Self is P<Z.J, Z.I>", "S<Mj{a: origin a, b: a}>", "origin a outlives a")]
-    [InlineData("contract Own<B>\n    B is Owned\nstruct Ow<B>\n    B is Owned\n    Self is Own<B>\n    public init() => ()\nstruct S<Z, A, B>\n    Z is Own<B>\n    Self is P<A, B>", "S<Ow<ref{origin a}/i32>, ref{a}/i32, ref{a}/i32>", "origin a outlives static")]
+    [InlineData("struct S<Z, A, B, C>\n    Self is P<B, A> when C is B, Z is Mix<A, C>", "S<M{a: origin a, b: a}, ref{a}/i32, ref{a}/i32, ref{a}/i32>", "a outlives a")]
+    [InlineData("struct S<A, B>\n    Self is P<A, B> when B is Owned", "S<ref{origin a}/i32, ref{a}/i32>", "a outlives static")]
+    [InlineData("struct S<A, B>\n    B is Owned\n    Self is P<A, B>", "S<ref{origin a}/i32, ref{a}/i32>", "a outlives static")]
+    [InlineData("open struct R {origin a, origin b}\n    a outlives b\n    Self is P<ref{b}/i32, ref{a}/i32>\n    associate W is i32\n    protected init() => ()\nstruct S {origin c, origin d}: R{a: c, b: d}", "S{c: origin a, d: a}", "a outlives a")]
+    [InlineData("open struct R {origin a, origin b}\n    Self is P<ref{b}/i32, ref{a}/i32>\n    associate W is i32\n    protected init() => ()\nstruct S {origin c, origin d}: R{a: c, b: d}\n    c outlives d", "S{c: origin a, d: a}", "a outlives a")]
+    [InlineData("contract KJ\n    associate I\n    associate J\nstruct Mj {origin a, origin b}\n    a outlives b\n    Self is KJ\n    associate I is ref{a}/i32\n    associate J is ref{b}/i32\n    public init() => ()\nstruct S<Z>\n    Z is KJ\n    Self is P<Z.J, Z.I>", "S<Mj{a: origin a, b: a}>", "a outlives a")]
+    [InlineData("contract Own<B>\n    B is Owned\nstruct Ow<B>\n    B is Owned\n    Self is Own<B>\n    public init() => ()\nstruct S<Z, A, B>\n    Z is Own<B>\n    Self is P<A, B>", "S<Ow<ref{origin a}/i32>, ref{a}/i32, ref{a}/i32>", "a outlives static")]
     public void WhatTheScopeOfAConformanceProvesRelatesTheArgumentsOfItsReference(string subject, string given, string origins)
     {
         Assert.Equal("ComparisonLoanConflict_Kd n@follow = [1, 2]", Scoped(subject, given, origins, "x: uniq/X, y: Y", "x@uniq, n@follow[0]@ref"));
@@ -480,22 +480,22 @@ public sealed partial class MirBorrowsTest
     [InlineData("U is Mix<ref{b}/i32, ref{b}/i32>", false)]
     public void ARelationThatOnePathLacksRelatesNoArguments(string condition, bool kept)
         => Assert.Equal(kept ? "ComparisonLoanConflict_Kd n@follow = [1, 2]" : string.Empty, Scoped(
-            "contract A1<X, Y>: P<X, Y>\ncontract B1<X, Y>: P<X, Y>\nstruct S<T, U> {origin a, origin c, origin b}\n    origin c outlives b\n    Self is A1<ref{b}/i32, ref{a}/i32> when T is Mix<ref{a}/i32, ref{c}/i32>\n" +
+            "contract A1<X, Y>: P<X, Y>\ncontract B1<X, Y>: P<X, Y>\nstruct S<T, U> {origin a, origin c, origin b}\n    c outlives b\n    Self is A1<ref{b}/i32, ref{a}/i32> when T is Mix<ref{a}/i32, ref{c}/i32>\n" +
             $"    Self is B1<ref{{b}}/i32, ref{{a}}/i32> when {condition}",
             "S<M{a: origin a, b: a}, M{a: a, b: a}>{a: a, c: a, b: a}",
-            "origin a outlives a",
+            "a outlives a",
             "x: uniq/X, y: Y",
             "x@uniq, n@follow[0]@ref"));
 
     [Theory]
-    [InlineData("\n    origin c outlives b", true)]
+    [InlineData("\n    c outlives b", true)]
     [InlineData("", false)]
     public void ARelationThatOneReferenceLacksRelatesNoArguments(string clause, bool kept)
         => Assert.Equal(kept ? "ComparisonLoanConflict_Kd n@follow = [1, 2]" : string.Empty, Scoped(
-            $"contract Q<X, Y>\ncontract Q1<X, Y>: Q<X, Y>\ncontract Q2<X, Y>: Q<X, Y>\nstruct S {{origin a, origin c, origin b}}\n    origin a outlives b{clause}\n" +
+            $"contract Q<X, Y>\ncontract Q1<X, Y>: Q<X, Y>\ncontract Q2<X, Y>: Q<X, Y>\nstruct S {{origin a, origin c, origin b}}\n    a outlives b{clause}\n" +
             "    Self is Q1<ref{b}/i32, ref{a}/i32>\n    Self is Q2<ref{b}/i32, ref{c}/i32>\n    Self is P<i32, i32>",
             "S{a: origin a, c: a, b: a}",
-            "origin a outlives a",
+            "a outlives a",
             "x: uniq/X, y: Y",
             "x@uniq, n@follow[0]@ref",
             "Q<X, Y>"));
@@ -510,7 +510,7 @@ public sealed partial class MirBorrowsTest
             "contract Zz9\nstruct Mz {origin a, origin b}\n    Self is Mix<ref{a}/i32, ref{b}/i32>\n    associate V is Option<ref{b}/ref{a}/i32>\n    Self is Zz9\n    public init() => ()\n" +
             "struct S<D> {origin a, origin b}\n    D is Mix<ref{a}/i32, ref{b}/i32> or Zz9\n    Self is P<ref{b}/i32, ref{a}/i32>",
             $"S<{type}{{a: origin a, b: a}}>{{a: a, b: a}}",
-            "origin a outlives a",
+            "a outlives a",
             "x: uniq/X, y: Y",
             "x@uniq, n@follow[0]@ref"));
 
@@ -522,7 +522,7 @@ public sealed partial class MirBorrowsTest
         => Assert.Equal(kept ? "ComparisonLoanConflict_Kd n@follow = [1, 2]" : string.Empty, Scoped(
             $"contract SameT<A, B>{clause}\nstruct Eq<A>\n    Self is SameT<A, A>\n    public init() => ()\nstruct S<Z, A, B>\n    Z is SameT<A, B>\n    Self is P<A, B>",
             "S<Eq<ref{origin a}/i32>, ref{a}/i32, ref{a}/i32>",
-            "origin a outlives a",
+            "a outlives a",
             "x: uniq/X, y: Y",
             "x@uniq, n@follow[0]@ref"));
 
@@ -535,7 +535,7 @@ public sealed partial class MirBorrowsTest
         => Assert.Equal(records, Scoped(
             $"struct S<Big, Z, A, B>\n    {clause}\n    Self is P<B, A>",
             $"S<(ref{{origin a}}/i32, {string.Join(", ", Enumerable.Repeat("ref{a}/i32", places - 1))}), M{{a: a, b: a}}, ref{{a}}/i32, ref{{a}}/i32>",
-            "origin a outlives a",
+            "a outlives a",
             "x: uniq/X, y: Y",
             "x@uniq, n@follow[0]@ref"));
 
@@ -547,7 +547,7 @@ public sealed partial class MirBorrowsTest
         => Assert.Equal(kept ? "ComparisonLoanConflict_Kd n@follow = [1, 2]" : string.Empty, Scoped(
             $"struct F {{origin a, origin b}}\n    Self is Mix<() -> ref{{a}}/i32, () -> ref{{b}}/i32>\n    associate V is Option<ref{{b}}/ref{{a}}/i32>\n    public init() => ()\nstruct S<Z, A, B>\n    {clause}\n    Self is P<B, A>",
             "S<F{a: origin a, b: a}, () -> ref{a}/i32, () -> ref{a}/i32>",
-            "origin a outlives a",
+            "a outlives a",
             "x: uniq/X, y: Y",
             "x@uniq, n@follow[0]@ref",
             "P<() -> X, () -> Y>"));
@@ -556,15 +556,15 @@ public sealed partial class MirBorrowsTest
     // `g3471/ev/p/one-v`, `g3471/rv/r1/{inh1,whn1}-*`). The subject carries no Loan from the one to the other either: at a place that the scope makes one with this one, as an identity, a clause
     // and an Owned do, it is given none (Q-1672; `g3471/gives/rv3/p/{sh1,nat6}-v`, `g3471/gives/p/{eq-one,c-own2}-p`).
     [Theory]
-    [InlineData("contract Source\n    associate Item\nstruct Walk {origin k}\n    Self is Source\n    associate Item is ref{k}/i32\n    public init() => ()\nstruct S<I, T>\n    I is Source\n    I.Item is T\n    Self is P<T, T>", "S<Walk{origin a}, ref{a}/i32>", "origin a outlives a")] // refused before
-    [InlineData("struct S {origin o, origin q}\n    origin o outlives q\n    origin q outlives o\n    Self is P<ref{o}/i32, ref{o}/i32>", "S{o: origin a, q: a}", "origin a outlives a")] // refused before
-    [InlineData("struct S<T> {origin o}\n    Self is P<T, T> when T is ref{o}/i32", "S<ref{origin a}/i32>{a}", "origin a outlives a")] // refused before
-    [InlineData("struct S<T, U>\n    Self is P<T, T> when T is Owned, U is Owned", "S<ref{origin a}/i32, ref{a}/i32>", "origin a outlives static")] // refused before
-    [InlineData("struct S {origin a}\n    Self is P<ref{a}/i32, ref{a}/i32>", "S{origin a}", "origin a outlives a")]
-    [InlineData("struct S<B>\n    Self is P<B, B> when B is Owned", "S<ref{origin a}/i32>", "origin a outlives static")]
-    [InlineData("struct S<B>\n    B is Owned\n    Self is P<B, B>", "S<ref{origin a}/i32>", "origin a outlives static")]
-    [InlineData("struct S<Z> {origin o}\n    Self is P<ref{o}/i32, ref{o}/i32> when Z is Mix<ref{o}/i32, ref{o}/i32>", "S<M{a: origin a, b: a}>{a}", "origin a outlives a")]
-    [InlineData("open struct R {origin a, origin b}\n    origin a outlives b\n    Self is P<ref{b}/i32, ref{a}/i32>\n    associate W is i32\n    protected init() => ()\nstruct S {origin o}: R{a: o, b: o}", "S{origin a}", "origin a outlives a")]
+    [InlineData("contract Source\n    associate Item\nstruct Walk {origin k}\n    Self is Source\n    associate Item is ref{k}/i32\n    public init() => ()\nstruct S<I, T>\n    I is Source\n    I.Item is T\n    Self is P<T, T>", "S<Walk{origin a}, ref{a}/i32>", "a outlives a")] // refused before
+    [InlineData("struct S {origin o, origin q}\n    o outlives q\n    q outlives o\n    Self is P<ref{o}/i32, ref{o}/i32>", "S{o: origin a, q: a}", "a outlives a")] // refused before
+    [InlineData("struct S<T> {origin o}\n    Self is P<T, T> when T is ref{o}/i32", "S<ref{origin a}/i32>{a}", "a outlives a")] // refused before
+    [InlineData("struct S<T, U>\n    Self is P<T, T> when T is Owned, U is Owned", "S<ref{origin a}/i32, ref{a}/i32>", "a outlives static")] // refused before
+    [InlineData("struct S {origin a}\n    Self is P<ref{a}/i32, ref{a}/i32>", "S{origin a}", "a outlives a")]
+    [InlineData("struct S<B>\n    Self is P<B, B> when B is Owned", "S<ref{origin a}/i32>", "a outlives static")]
+    [InlineData("struct S<B>\n    B is Owned\n    Self is P<B, B>", "S<ref{origin a}/i32>", "a outlives static")]
+    [InlineData("struct S<Z> {origin o}\n    Self is P<ref{o}/i32, ref{o}/i32> when Z is Mix<ref{o}/i32, ref{o}/i32>", "S<M{a: origin a, b: a}>{a}", "a outlives a")]
+    [InlineData("open struct R {origin a, origin b}\n    a outlives b\n    Self is P<ref{b}/i32, ref{a}/i32>\n    associate W is i32\n    protected init() => ()\nstruct S {origin o}: R{a: o, b: o}", "S{origin a}", "a outlives a")]
     public void WhatStandsAtOneOriginOfAConformanceIsNotRelated(string subject, string given, string origins)
     {
         Assert.Equal(string.Empty, Scoped(subject, given, origins, "x: uniq/X, y: Y", "x@uniq, n@follow[0]@ref"));
@@ -574,12 +574,12 @@ public sealed partial class MirBorrowsTest
     // As above: two Origins or Type parameters are two names also where the scope makes them one, and so is a projection beside the parameter that it is (`g3471/gives/pair/p/nb5{u-i,w-v}`,
     // `g3471/gives/rv3/p/nb5-v`): what stands at the one reaches the other either way, also through a third argument (`tri-uniq-i`). Without `relation` nothing relates them.
     [Theory]
-    [InlineData("struct S<T, U>\n    U is T\n    Self is P<T, U>", "\n    U is T", "S<ref{origin a}/i32, ref{a}/i32>", "origin a outlives a", "P<X, Y>")]
-    [InlineData("struct S {origin o, origin q}\n    origin o outlives q\n    origin q outlives o\n    Self is P<ref{o}/i32, ref{q}/i32>", "\n    origin o outlives q\n    origin q outlives o", "S{o: origin a, q: a}", "origin a outlives a", "P<X, Y>")]
-    [InlineData("contract Source\n    associate Item\nstruct Walk {origin k}\n    Self is Source\n    associate Item is ref{k}/i32\n    public init() => ()\nstruct S<I, T>\n    I is Source\n    I.Item is T\n    Self is P<T, I.Item>", "\n    I.Item is T", "S<Walk{origin a}, ref{a}/i32>", "origin a outlives a", "P<X, Y>")]
-    [InlineData("contract Source\n    associate Item\nstruct Walk {origin k}\n    Self is Source\n    associate Item is ref{k}/i32\n    public init() => ()\nstruct S<I, T>\n    I is Source\n    Self is P<T, I.Item> when I.Item is T", " when I.Item is T", "S<Walk{origin a}, ref{a}/i32>", "origin a outlives a", "P<X, Y>")]
-    [InlineData("struct S {origin o}\n    origin o outlives static\n    Self is P<ref{static}/i32, ref{o}/i32>", "\n    origin o outlives static", "S{origin a}", "origin a outlives static", "P<X, Y>")]
-    [InlineData("contract Q<X, Z, Y>\nstruct S<T, U>\n    U is T\n    Self is Q<T, U, T>\n    Self is P<i32, i32>", "\n    U is T", "S<ref{origin a}/i32, ref{a}/i32>", "origin a outlives a", "Q<X, X, Y>")]
+    [InlineData("struct S<T, U>\n    U is T\n    Self is P<T, U>", "\n    U is T", "S<ref{origin a}/i32, ref{a}/i32>", "a outlives a", "P<X, Y>")]
+    [InlineData("struct S {origin o, origin q}\n    o outlives q\n    q outlives o\n    Self is P<ref{o}/i32, ref{q}/i32>", "\n    o outlives q\n    q outlives o", "S{o: origin a, q: a}", "a outlives a", "P<X, Y>")]
+    [InlineData("contract Source\n    associate Item\nstruct Walk {origin k}\n    Self is Source\n    associate Item is ref{k}/i32\n    public init() => ()\nstruct S<I, T>\n    I is Source\n    I.Item is T\n    Self is P<T, I.Item>", "\n    I.Item is T", "S<Walk{origin a}, ref{a}/i32>", "a outlives a", "P<X, Y>")]
+    [InlineData("contract Source\n    associate Item\nstruct Walk {origin k}\n    Self is Source\n    associate Item is ref{k}/i32\n    public init() => ()\nstruct S<I, T>\n    I is Source\n    Self is P<T, I.Item> when I.Item is T", " when I.Item is T", "S<Walk{origin a}, ref{a}/i32>", "a outlives a", "P<X, Y>")]
+    [InlineData("struct S {origin o}\n    o outlives static\n    Self is P<ref{static}/i32, ref{o}/i32>", "\n    o outlives static", "S{origin a}", "a outlives static", "P<X, Y>")]
+    [InlineData("contract Q<X, Z, Y>\nstruct S<T, U>\n    U is T\n    Self is Q<T, U, T>\n    Self is P<i32, i32>", "\n    U is T", "S<ref{origin a}/i32, ref{a}/i32>", "a outlives a", "Q<X, X, Y>")]
     public void TwoNamesThatTheScopeMakesOneAreRelated(string subject, string relation, string given, string origins, string asked)
     {
         foreach (var (parameters, arguments) in new[] { ("x: uniq/X, y: Y", "x@uniq, n@follow[0]@ref"), ("x: X, y: uniq/Y", "n@follow[0]@ref, x@uniq") })
@@ -595,10 +595,10 @@ public sealed partial class MirBorrowsTest
     [InlineData("a outlives b", "ref{b}/i32, (ref{a}/i32, ref{a}/i32)", "X, (Y, Z)", "m, n@follow[0]@ref")]
     [InlineData("a outlives b", "(ref{b}/i32, ref{b}/i32), ref{a}/i32", "(X, V), Y", "n@follow[0]@ref, m")]
     [InlineData("a outlives b", "(ref{b}/i32, ref{b}/i32), ref{a}/i32", "(V, X), Y", "n@follow[0]@ref, m")]
-    [InlineData("a outlives b\n    origin b outlives a", "(ref{a}/i32, ref{a}/i32), (ref{a}/i32, ref{b}/i32)", "(V, X), (Y, Z)", "m, n@follow[0]@ref")]
+    [InlineData("a outlives b\n    b outlives a", "(ref{a}/i32, ref{a}/i32), (ref{a}/i32, ref{b}/i32)", "(V, X), (Y, Z)", "m, n@follow[0]@ref")]
     public void AnArgumentHasANameAtEachOfItsPlaces(string relation, string stated, string asked, string arguments)
     {
-        Assert.Equal("ComparisonLoanConflict_Kd n@follow = [1, 2]", Records(Text($"\n    origin {relation}")));
+        Assert.Equal("ComparisonLoanConflict_Kd n@follow = [1, 2]", Records(Text($"\n    {relation}")));
         Assert.Equal(string.Empty, Records(Text(string.Empty)));
 
         string Text(string clause)
@@ -614,7 +614,7 @@ public sealed partial class MirBorrowsTest
     public void TwoOriginsInsideOneTypeParameterAreTwoNames(string condition, bool kept)
         => Assert.Equal(kept ? "ComparisonLoanConflict_Kd n@follow = [1, 2]" : string.Empty, Records(
             $"contract P<X, Y>\nstruct S<T>\n    Self is P<T, T>{condition}\n    public init() => ()\nfunc run<E, X, Y>(e: ref/E, x: uniq/X, y: Y) -> ()\n    E is P<X, Y>\n    return\n" +
-            "func go(e: ref/S<(ref{origin a}/i32, ref{origin b}/i32)>, m: ref{a}/i32, z: ref{b}/i32, n: uniq{a}/Array<i32>) -> i32\n    origin a outlives static\n    origin b outlives static\n" +
+            "func go(e: ref/S<(ref{origin a}/i32, ref{origin b}/i32)>, m: ref{a}/i32, z: ref{b}/i32, n: uniq{a}/Array<i32>) -> i32\n    a outlives static\n    b outlives static\n" +
             "    var x: (ref{a}/i32, ref{b}/i32) = (m, z)\n    run(e, x@uniq, (n@follow[0]@ref, z))\n    let r = x.1\n    n@follow = [1, 2]\n    return r@follow\npublic func main() => ()\n"));
 
     // As above, the subject's associated Type at the place of an argument, in an adapter over a source of T (`g3471/gives/pair/p/as-{cmp-v,put-i}`): only a requirement that gives the one to
@@ -639,7 +639,7 @@ public sealed partial class MirBorrowsTest
         => Assert.Equal(kept ? "ComparisonLoanConflict_Kd n@follow = [1, 2]" : string.Empty, Records(
             $"contract P<X, Y>{required}\nstruct S {{origin o}}\n    Self is P<ref{{o}}/i32, ref{{o}}/i32>\n{body}    public init() => ()\n" +
             "func run<E, Y, Z>(e: ref/E, y: Y, z: uniq/Z) -> ()\n    E is P<Y, ref{static}/i32>\n    return\n" +
-            "func go(e: ref/S{a}, m: ref{origin a}/i32, n: uniq{a}/Array<i32>) -> i32\n    origin a outlives static\n    var x: ref{a}/i32 = m\n" +
+            "func go(e: ref/S{a}, m: ref{origin a}/i32, n: uniq{a}/Array<i32>) -> i32\n    a outlives static\n    var x: ref{a}/i32 = m\n" +
             "    run(e, n@follow[0]@ref, x@uniq)\n    let r = x\n    n@follow = [1, 2]\n    return r@follow\npublic func main() => ()\n"));
 
     // As above, SPEC 8.2.3 (PLAN G3507; `g3471/rv/p/{aprojg,sprojg}-*`): the reference that the call asks by and the one that the conformance states are read by the premises of the
@@ -653,7 +653,7 @@ public sealed partial class MirBorrowsTest
         string At(string bound) => Records(
             $"contract K\n    associate I\ncontract P<X, Y>\n    associate W\nstruct {subject}\n    associate W is {bound}\n    public init() => ()\n" +
             $"func run<E, F, X, Y>(e: ref/E, f: ref/F, {parameters}, z: ref/(X, Y)) -> ()\n    F is K\n    E is {asked}\n    return\n" +
-            $"func go<F>(s: ref/{given}, f: ref/F, z: ref/(ref{{origin b}}/i32, ref{{origin a}}/i32), m: ref{{b}}/i32, n: uniq{{a}}/Array<i32>) -> i32\n    F is K\n    {premises}\n    origin a outlives b\n" +
+            $"func go<F>(s: ref/{given}, f: ref/F, z: ref/(ref{{origin b}}/i32, ref{{origin a}}/i32), m: ref{{b}}/i32, n: uniq{{a}}/Array<i32>) -> i32\n    F is K\n    {premises}\n    a outlives b\n" +
             "    var x: ref{b}/i32 = m\n    run(s, f, x@uniq, n@follow[0]@ref, z)\n    let r = x\n    n@follow = [1, 2]\n    return r@follow\npublic func main() => ()\n");
         Assert.Equal("ComparisonLoanConflict_Kd n@follow = [1, 2]", At(related));
         Assert.Equal(string.Empty, At("i32"));
@@ -669,7 +669,7 @@ public sealed partial class MirBorrowsTest
         => Assert.Equal(kept ? "ComparisonLoanConflict_Kd n@follow = [1, 2]" : string.Empty, Records(
             $"contract P<Y, Z>\n    associate W\nstruct M {{origin o}}\n    {member}\nstruct S {{origin a, origin b}}\n    Self is P<ref{{a}}/i32, M{{b}}>\n    associate W is Option<ref{{b}}/ref{{a}}/i32>\n" +
             "func run<E, Y, Z>(e: ref/E, z: uniq/Z, y: Y) -> ()\n    E is P<Y, Z>\n    return\nfunc go(s: ref/S{a: a, b: b}, p: M{origin b}, n: uniq{origin a}/Array<i32>) -> ()\n" +
-            $"    origin a outlives b\n    var q: M{{b}} = {value}\n    run(s, q@uniq, n@follow[0]@ref)\n    n@follow = [1, 2]\npublic func main() => ()\n"));
+            $"    a outlives b\n    var q: M{{b}} = {value}\n    run(s, q@uniq, n@follow[0]@ref)\n    n@follow = [1, 2]\npublic func main() => ()\n"));
 
     // As above at the subject's own slot (`g3471/ex/short-moved-*`). Without W no condition relates the two, though S names a in its reference.
     [Theory]
@@ -679,7 +679,7 @@ public sealed partial class MirBorrowsTest
     public void AConditionReachesASlotOfItsSubject(string associated, string member, bool kept)
         => Assert.Equal(kept ? "ComparisonLoanConflict_Kd n@follow = [1, 2]" : string.Empty, Records(
             $"contract P<Y>\n{associated}struct S {{origin a, origin b}}\n    Self is P<ref{{a}}/i32>\n{(associated.Length == 0 ? string.Empty : "    associate W is Option<ref{b}/ref{a}/i32>\n")}    {member}\n" +
-            "func run<E, Y>(e: uniq/E, y: Y) -> ()\n    E is P<Y>\n    return\nfunc go(s: S{a: a, b: origin t}, n: uniq{origin a}/Array<i32>) -> ()\n    origin a outlives t\n" +
+            "func run<E, Y>(e: uniq/E, y: Y) -> ()\n    E is P<Y>\n    return\nfunc go(s: S{a: a, b: origin t}, n: uniq{origin a}/Array<i32>) -> ()\n    a outlives t\n" +
             "    var q: S{a: a, b: t} = s@move\n    run(q@uniq, n@follow[0]@ref)\n    n@follow = [1, 2]\npublic func main() => ()\n"));
 
     // As above, SPEC 8.9.2 (`g3471/p/pt-{mix,free}-*`): of the paths that the use has, whatever their order, what each needs is related at X, a Type with both places: x.w may hold what x.v does.
@@ -693,7 +693,7 @@ public sealed partial class MirBorrowsTest
             "contract Mix\n    associate W\nstruct S {origin a, origin b}\n    Self is Copy\n    Self is Mix\n    associate Mix.W is Option<ref{b}/ref{a}/i32>\n    public var v: ref{a}/i32\n    public var w: ref{b}/i32\n" +
             "    public init(v: ref{a}/i32, w: ref{b}/i32)\n        self.v = v\n        self.w = w\ncontract P<U>\ncontract A<U>: P<U>\ncontract B<U>: P<U>\n" +
             $"struct D<T, K>\n    {one}\n    {other}\n    public var t: Option<T>\n    public var k: Option<K>\n    public init(t: Option<T>, k: Option<K>)\n        self.t = t@move\n        self.k = k@move\n" +
-            "func need<E, X>(d: ref/E, x: uniq/X) -> ()\n    E is P<X>\n    return\nfunc go(d: ref/D<S{a: a, b: b}, i32>, m: ref{origin b}/i32, n: uniq{origin a}/Array<i32>) -> i32\n    origin a outlives b\n" +
+            "func need<E, X>(d: ref/E, x: uniq/X) -> ()\n    E is P<X>\n    return\nfunc go(d: ref/D<S{a: a, b: b}, i32>, m: ref{origin b}/i32, n: uniq{origin a}/Array<i32>) -> i32\n    a outlives b\n" +
             "    var x: S{a: a, b: b} = S.init(n@follow[0]@ref, m)\n    need(d, x@uniq)\n    let q = x.w\n    n@follow = [1, 2]\n    return q@follow\npublic func main() => ()\n"));
 
     // SPEC 15.6.1, 15.6.4, 8.9.2 (PLAN G2242; `g2677/review3/p/ty-i`): the record of put at Wr<S{..}, ..> reads what the formation of its Self needs: the
@@ -711,7 +711,7 @@ public sealed partial class MirBorrowsTest
             "        self.v = v\n        self.w = w\n    public func mk(self: ref/Self) -> Option<ref{b}/ref{a}/i32> => .None\n" +
             "    public func mix(self: ref/Self, o: uniq/ref{b}/i32, x: ref{a}/i32, w: Option<Option<ref{b}/ref{a}/i32>>) => o@follow = x\n" +
             "func give<V, P, Q>(h: ref/V, o: uniq/Q, x: P)\n    V is Tg<P, Q>\n    h.put(o@move, x@move)\n" +
-            "func g(s: ref/Wr<S{a: p, b: q}, ref{origin p}/i32, ref{origin q}/i32>, m: ref{q}/i32, c: uniq{p}/Array<i32>) -> i32\n    origin p outlives q\n" +
+            "func g(s: ref/Wr<S{a: p, b: q}, ref{origin p}/i32, ref{origin q}/i32>, m: ref{q}/i32, c: uniq{p}/Array<i32>) -> i32\n    p outlives q\n" +
             "    var r: ref{q}/i32 = m\n    give(s, r@uniq, c@follow[0]@ref)\n";
         Assert.Equal("ComparisonLoanConflict_Kd c@follow = [1, 2, 3, 4]", Records($"{Head}{conformances}{Tail}    c@follow = [1, 2, 3, 4]\n    return r@follow\npublic func main() => ()\n"));
         Assert.Equal(string.Empty, Records($"{Head}{conformances}{Tail}    return r@follow\npublic func main() => ()\n"));
@@ -747,7 +747,7 @@ public sealed partial class MirBorrowsTest
             $"struct Wr<X, A, B>\n    X is {(nested ? "Gw" : "Fw")}<A, B>\n    Self is Tg<A, B>\n    public let v: X\n" +
             $"    public func put(self: ref/Self, o: uniq/B, x: A) => self.v.{(nested ? "run" : "go")}(o@move, x@move)\n" +
             "func give<V, P, Q>(h: ref/V, o: uniq/Q, x: P)\n    V is Tg<P, Q>\n    h.put(o@move, x@move)\n" +
-            $"func g(s: ref/Wr<{self}, ref{{p}}/i32, ref{{q}}/i32>, m: ref{{q}}/i32, c: uniq{{p}}/Array<i32>) -> i32\n    origin p outlives q\n" +
+            $"func g(s: ref/Wr<{self}, ref{{p}}/i32, ref{{q}}/i32>, m: ref{{q}}/i32, c: uniq{{p}}/Array<i32>) -> i32\n    p outlives q\n" +
             "    var r: ref{q}/i32 = m\n    give(s, r@uniq, c@follow[0]@ref)\n";
         Assert.Equal("ComparisonLoanConflict_Kd c@follow = [1, 2, 3, 4]", Records(source + "    c@follow = [1, 2, 3, 4]\n    return r@follow\npublic func main() => ()\n"));
         Assert.Equal(string.Empty, Records(source + "    return r@follow\npublic func main() => ()\n"));
@@ -831,8 +831,8 @@ public sealed partial class MirBorrowsTest
                 "    public let v: ref{a}/i32\n    public let w: ref{b}/i32\n    public func mk(self: ref/Self) -> Option<ref{b}/ref{a}/i32> => .None\n    public func mk2(self: ref/Self) -> Option<ref{a}/ref{b}/i32> => .None\n" +
                 "func give<V, P, Q>(h: ref/V, o: uniq/Q, x: P)\n    V is Tg<P, Q>\n    h.put(o@move, x@move)\n" +
                 $"func g(s: ref/Wr<S{{a: p, b: q}}, ref{{origin p}}/i32, ref{{origin q}}/i32, {d}>, m: ref{{q}}/i32, c: uniq{{p}}/i32) -> i32\n" +
-                (d.Contains('w', StringComparison.Ordinal) ? "    origin w outlives static\n" : string.Empty) +
-                "    origin p outlives q\n    var r: ref{q}/i32 = m\n    give(s, r@uniq, c@follow@ref)\n";
+                (d.Contains('w', StringComparison.Ordinal) ? "    w outlives static\n" : string.Empty) +
+                "    p outlives q\n    var r: ref{q}/i32 = m\n    give(s, r@uniq, c@follow@ref)\n";
             Assert.Equal((order[0], owed ? "ComparisonLoanConflict_Kd c@follow = 5" : string.Empty), (order[0], Records(source + "    c@follow = 5\n    return r@follow\npublic func main() => ()\n")));
             Assert.Equal((order[0], string.Empty), (order[0], Records(source + "    let n = r@follow\n    c@follow = 5\n    return n\npublic func main() => ()\n")));
         }
@@ -857,9 +857,9 @@ public sealed partial class MirBorrowsTest
             "struct Cs<X>\n    Self is Copy when X is K\n    public let n: i32\ncontract Kc: Copy\ncontract Kd: Kc\nstruct Cq<A> {origin b}\n    Self is Copy\n    Self is Kd\n    public let f: Option<(Cs<S2<A>{b}>, i32)>\n" +
             $"contract Tg<A, B, D>\n    associate E\n    func put(self: ref/Self, o: uniq/B, x: A)\n        {(associated ? "Self.E" : "D")} is {asked}\n" +
             $"struct Wd {{origin a, origin b}}\n    Self is Tg<ref{{a}}/i32, ref{{b}}/i32, {own}>\n    associate Tg<ref{{a}}/i32, ref{{b}}/i32, {own}>.E is {own}\n    public let v: Option<ref{{a}}/i32>\n    public let w: Option<ref{{b}}/i32>\n" +
-            "    public func put(self: ref/Self, o: uniq/ref{b}/i32, x: ref{a}/i32)\n        origin a outlives b\n        o@follow = x\n" +
+            "    public func put(self: ref/Self, o: uniq/ref{b}/i32, x: ref{a}/i32)\n        a outlives b\n        o@follow = x\n" +
             $"func give<V, P, Q, D>(h: ref/V, o: uniq/Q, x: P, d: Option<D>)\n    V is Tg<P, Q, D>\n    D is {asked}\n{(associated ? "    V.E is Copy\n" : string.Empty)}    h.put(o@move, x@move)\n" +
-            "func g(s: ref/Wd{a: p, b: q}, m: ref{origin q}/i32, c: uniq{origin p}/i32) -> i32\n    origin p outlives q\n    var r: ref{q}/i32 = m\n" +
+            "func g(s: ref/Wd{a: p, b: q}, m: ref{origin q}/i32, c: uniq{origin p}/i32) -> i32\n    p outlives q\n    var r: ref{q}/i32 = m\n" +
             $"    let d: Option<{given}> = .None\n    give(s, r@uniq, c@follow@ref, d@move)\n";
         Assert.Equal("ComparisonLoanConflict_Kd c@follow = 5", Records(source + "    c@follow = 5\n    return r@follow\npublic func main() => ()\n"));
         Assert.Equal(string.Empty, Records(source + "    let n = r@follow\n    c@follow = 5\n    return n\npublic func main() => ()\n"));
@@ -884,7 +884,7 @@ public sealed partial class MirBorrowsTest
             $"struct Wr<X, J> {{origin p, origin q, origin r}}\n{clauses}    public let v: X\n    public let j: J\n    public let y: Option<@A>\n    public let u: Option<ref{{q}}/i32>\n    public let z: Option<@B>\n" +
             $"    public func get(self: Self, x: @A, k: ref{{origin c}}/@B, o: uniq/ref{{c}}/i32) -> ref{{c}}/i32\n{premise}        o@follow = self.v.conv(x, .None)\n        return k@follow\n" +
             "func give<V, P, Q, D>(h: V, x: P, d: Option<D>, k: ref{origin c}/Q, o: uniq/ref{c}/i32) -> ref{c}/i32\n    V is Tg<P, Q, D>\n    return h@move.get(x@move, k, o@move)\n" +
-            "func g(h: Wr<S{a: p, b: origin r}, i32>{p: p, q: q, r: r}, c: uniq{origin p}/Array<i32>, d: Option<@A>, n: ref{origin q}/i32, k: ref{origin e}/@B) -> i32\n    origin p outlives r\n" +
+            "func g(h: Wr<S{a: p, b: origin r}, i32>{p: p, q: q, r: r}, c: uniq{origin p}/Array<i32>, d: Option<@A>, n: ref{origin q}/i32, k: ref{origin e}/@B) -> i32\n    p outlives r\n" +
             "    var o: ref{e}/i32 = k@follow\n    let w = give(h@move, c@follow[0]@ref, d, k, o@uniq)\n").Replace("@A", "ref{p}/i32").Replace("@B", "ref{r}/i32");
         Assert.Equal("ComparisonLoanConflict_Kd c@follow = [1, 2, 3, 4]", Records(source + "    c@follow = [1, 2, 3, 4]\n    return o@follow\npublic func main() => ()\n"));
         Assert.Equal("ComparisonLoanConflict_Kd c@follow = [1, 2, 3, 4]", Records(source + "    c@follow = [1, 2, 3, 4]\n    return w@follow\npublic func main() => ()\n"));
@@ -925,7 +925,7 @@ public sealed partial class MirBorrowsTest
                 $"{(heir ? "open struct H0" : "struct Hx")} {{origin a, origin b}}\n    Self is Ho<@A, Pair{{a: a, b: b}}, @B>\n    public init() => ()\n    public func {member}\n" +
                 (heir ? "struct Hx {origin a, origin b} : H0{a: a, b: b}\n    public init(): base() => ()\n" : string.Empty) +
                 $"{relay}func use{use}{call}\n" +
-                "func k(c: uniq{origin q}/Array<i32>, o: ref{origin w}/i32, p: Option<Pair{a: q, b: w}>, h: ref/Hx{a: q, b: w}) -> i32\n    origin q outlives w\n" +
+                "func k(c: uniq{origin q}/Array<i32>, o: ref{origin w}/i32, p: Option<Pair{a: q, b: w}>, h: ref/Hx{a: q, b: w}) -> i32\n    q outlives w\n" +
                 "    var r: ref{w}/i32 = o\n    use(h, r@uniq, c@follow[0]@ref, p@move)\n").Replace("@A", "ref{a}/i32").Replace("@B", "ref{b}/i32").Replace("@O", "\n");
             const string After = "    c@follow = [1, 2, 3, 4]\n    return r@follow\npublic func main() => ()\n", Before = "    let n = r@follow\n    c@follow = [1, 2, 3, 4]\n    return n\npublic func main() => ()\n";
             var built = source.Replace(", p: Option<Pair{a: q, b: w}>", string.Empty).Replace("    use(h, r", "    let p: Option<Pair{a: q, b: w}> = .Some(Pair.init())\n    use(h, r");
@@ -966,7 +966,7 @@ public sealed partial class MirBorrowsTest
             "contract Mark\ncontract Mz\ncontract Nk\ncontract No\ncontract K8\ncontract K9\nstruct Wz<T, Y>\n    Self is Mark when Y is K\n    Self is Mz when Y is K\n    Self is Nk when T is K8, Y is K\n    Self is K9\n    public let t: Option<T>\n    public let y: Option<Y>\n" +
             $"struct T0\n    public let n: i32\nstruct T8\n    Self is K8\n    public let n: i32\ncontract {parent}\n    associate E{{origin step}}\n{(result ? "    associate B\n" : string.Empty)}    func {member}(self: {self}/Self, x: ref{{origin p}}/i32) -> {(result ? "Self.B" : "()")}\n        Self.E{{p}} is {clause}\n" +
             $"{(parent == "Sp" ? "contract Sk: Sp\n" : string.Empty)}struct Cell{(generic ? "<T>" : string.Empty)} {{origin b}}\n    Self is Sk\n    associate {parent}.E{{origin step}} is Wz<{item}, S{{a: step, b: b}}>\n{(result ? "    associate Sk.B is ref{b}/i32\n" : string.Empty)}" +
-            $"    public var y: ref{{b}}/i32\n    public init(y: ref{{b}}/i32) => self.y = y\n    public func {member}(self: {self}/Self, x: ref{{origin p}}/i32) -> {(result ? "ref{b}/i32" : "()")}\n        origin p outlives b\n        {body}\n" +
+            $"    public var y: ref{{b}}/i32\n    public init(y: ref{{b}}/i32) => self.y = y\n    public func {member}(self: {self}/Self, x: ref{{origin p}}/i32) -> {(result ? "ref{b}/i32" : "()")}\n        p outlives b\n        {body}\n" +
             $"func push{push}{(result ? "return " : string.Empty)}d.{member}(x)\n{(form == "two callers" ? $"func relay{push}push(d, x)\n" : string.Empty)}func use() -> i32\n    let k = 5\n    var m = 7\n    var c = Cell{(generic ? "<T8>" : string.Empty)}.init(k@ref)\n" +
             $"    {(result ? "let r = " : string.Empty)}{(form == "two callers" ? "relay" : "push")}(c@{self}, m@ref)\n";
         var kept = result ? "r@follow" : "c.y@follow";
@@ -1003,7 +1003,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("a outlives b", "b", "P.init(y, z)", "via(t@ref)", true)]
     [InlineData("a outlives b", "b", "P.init(z, y)", "via(t@ref)", true)]
     [InlineData("a outlives b", "a", "P.init(z, y)", "via(t@ref)", false)]
-    [InlineData("a outlives (b and c)\n    origin (b and c) outlives a", "b", "P.init(z, y)", "via(t@ref)", true)]
+    [InlineData("a outlives (b and c)\n    (b and c) outlives a", "b", "P.init(z, y)", "via(t@ref)", true)]
     [InlineData("a outlives b", "b", "P.init(y, z)", "two(t@ref)", true)]
     [InlineData("a outlives b", "b", "[P.init(y, z)]", "item(t@ref)", true)]
     [InlineData("a outlives b", "b", "W.init(P.init(y, z))", "via(t@ref)", true)]
@@ -1011,7 +1011,7 @@ public sealed partial class MirBorrowsTest
     {
         var (third, slot) = relation.Contains('c', StringComparison.Ordinal) ? (", origin c", ", v: ref{c}/i32") : (string.Empty, string.Empty);
         value = third.Length == 0 ? value : value.Replace(")", ", z)", StringComparison.Ordinal);
-        var source = $"contract Get\n    associate Out\n    func get(self: ref/Self) -> Self.Out\nstruct P {{origin a, origin b{third}}}\n    origin {relation}\n    Self is Get\n    associate Out is ref{{" + named + "}/i32\n" +
+        var source = $"contract Get\n    associate Out\n    func get(self: ref/Self) -> Self.Out\nstruct P {{origin a, origin b{third}}}\n    {relation}\n    Self is Get\n    associate Out is ref{{" + named + "}/i32\n" +
             $"    public let u: ref{{a}}/i32\n    public let w: ref{{b}}/i32\n{(third.Length == 0 ? string.Empty : "    public let v: ref{c}/i32\n")}    public init(u: ref{{a}}/i32, w: ref{{b}}/i32{slot})\n        self.u = u\n        self.w = w\n" +
             (third.Length == 0 ? string.Empty : "        self.v = v\n") + $"    public func get(self: ref/Self) -> ref{{{named}}}/i32 => self.{(named == "a" ? "u" : "w")}\n" +
             "struct W<X>\n    X is Get\n    Self is Get\n    associate Out is X.Out\n    public let x: X\n    public init(x: X) => self.x = x@move\n    public func get(self: ref/Self) -> X.Out => self.x.get()\n" +
@@ -1056,7 +1056,7 @@ public sealed partial class MirBorrowsTest
         {
             var (a, b) = ($"    Self is C1 when {first}\n        associate Get.Out is {one}\n", $"    Self is C2 when {second}\n        associate Get.Out is {other}\n");
             var source = "contract Get\n    associate Out\ncontract C1: Get\ncontract C2: Get\ncontract Tag\n    associate K\nstruct Ph {origin o}\n    public init() => ()\nfunc mk(x: ref{origin o}/i32) -> Ph{o} => Ph.init()\n" +
-                TwoOrigins.Replace("{origin a, origin b}\n", "{origin a, origin b}\n    origin a outlives b\n", StringComparison.Ordinal) + (swapped ? b + a : a + b) + "func give<T>(t: ref/T) -> Option<T.(Get).Out>\n    T is C1\n    return .None\nfunc use<V>(v: V) -> i32 => 1\n" +
+                TwoOrigins.Replace("{origin a, origin b}\n", "{origin a, origin b}\n    a outlives b\n", StringComparison.Ordinal) + (swapped ? b + a : a + b) + "func give<T>(t: ref/T) -> Option<T.(Get).Out>\n    T is C1\n    return .None\nfunc use<V>(v: V) -> i32 => 1\n" +
                 $"func k<X>(c: uniq/Array<i32>, z: ref/i32, x: X) -> i32\n    X is Copy\n    X is Tag\n    X.(Tag).K is i32\n    let y = c@follow[0]@ref\n    let t = P.init(y, z, {argument})\n    let r = give(t@ref)\n";
             Assert.Equal("ComparisonLoanConflict_Kd c@follow = [1, 2, 3, 4]", Records(source + "    c@follow = [1, 2, 3, 4]\n    return use(r@move)\npublic func main() => ()\n"));
             Assert.Equal(string.Empty, Records(source + "    let n = use(r@move)\n    c@follow = [1, 2, 3, 4]\n    return n\npublic func main() => ()\n"));
@@ -1122,7 +1122,7 @@ public sealed partial class MirBorrowsTest
                 "struct Wr<X, Y, A, B, C, D>\n" + (own == 0 ? string.Empty : $"    {paths[..(own - 1)]}\n") + string.Concat(order.Select(i => $"    Self is C{i}<A, B> when {whens[i]}\n")) + "    public let n: i32\n    public func put(self: ref/Self, o: uniq/B, x: A) => ()\n" +
                 $"func give<V, P, Q>(h: ref/V, o: uniq/Q, x: P)\n    V is {callee}<P, Q>\n    h.put(o@move, x@move)\n" +
                 $"func g(s: ref/Wr<{Origins(ends, static (a, b) => $"S{{a: {a}, b: {b}}}, ")}ref{{origin p}}/i32, ref{{origin q}}/i32, ref{{origin r}}/i32, {d}>, m: ref{{q}}/i32, c: uniq{{p}}/i32) -> i32\n" +
-                Origins(stated, static (a, b) => $"    origin {a} outlives {b}\n") +
+                Origins(stated, static (a, b) => $"    {a} outlives {b}\n") +
                 "    var r0: ref{q}/i32 = m\n    give(s, r0@uniq, c@follow@ref)\n";
             Assert.Equal((order[0], owed ? "ComparisonLoanConflict_Kd c@follow = 5" : string.Empty), (order[0], Records(source + "    c@follow = 5\n    return r0@follow\npublic func main() => ()\n")));
             Assert.Equal((order[0], string.Empty), (order[0], Records(source + "    let n = r0@follow\n    c@follow = 5\n    return n\npublic func main() => ()\n")));
@@ -1144,7 +1144,7 @@ public sealed partial class MirBorrowsTest
             $"struct Wr<X, Y, A, B, C, D>\n    Y is Mix<A, C>\n    Self is Tg<A, B> when D is Copy, X is Dq<G<Bo<X, Y, A, C>, Y, A, C>>{named}\n    public let n: i32\n    public func put(self: ref/Self, o: uniq/B, x: A) => ()\n" +
             "func give<V, P, Q>(h: ref/V, o: uniq/Q, x: P)\n    V is Tg<P, Q>\n    h.put(o@move, x@move)\n" +
             $"func g(s: ref/Wr<Bo<i32, S{{a: p, b: {r}}}, ref{{origin p}}/i32, ref{{{r}}}/i32>, S{{a: p, b: {r}}}, ref{{p}}/i32, ref{{origin q}}/i32, ref{{{(r == "q" ? r : "origin r")}}}/i32, i32>, m: ref{{q}}/i32, c: uniq{{p}}/i32) -> i32\n" +
-            $"    origin p outlives {r}\n    var r0: ref{{q}}/i32 = m\n    give(s, r0@uniq, c@follow@ref)\n    c@follow = 5\n    return r0@follow\npublic func main() => ()\n"));
+            $"    p outlives {r}\n    var r0: ref{{q}}/i32 = m\n    give(s, r0@uniq, c@follow@ref)\n    c@follow = 5\n    return r0@follow\npublic func main() => ()\n"));
 
     // The same (SPEC 8.6.1, 8.6.2) at the handed requirement's own Self: a conformance inherited from a generic base owes what the base's
     // does, and of two that differ by Origins alone (Z) give reads the one its reference names, whichever clause it is, by which put may
@@ -1160,7 +1160,7 @@ public sealed partial class MirBorrowsTest
             "contract Mix<A, B>\n    associate W\n    func mk(self: ref/Self) -> Self.W\ncontract Mx3<A, B>: Mix<A, B>\n" + wr +
             "struct S {origin a, origin b}\n    Self is Mark\n    Self is Mk<ref{a}/i32>\n    Self is Mx3<ref{a}/i32, ref{b}/i32>\n    public let v: ref{a}/i32\n    public let w: ref{b}/i32\n    public func mk(self: ref/Self) -> Option<ref{b}/ref{a}/i32> => .None\n" +
             "func give<V, P, Q, Z>(h: ref/V, o: uniq/Q, x: P, z: ref/Z)\n    V is Tz<P, Q, Z>\n    h.put(o@move, x@move)\n" +
-            $"func g(s: ref/Wr<S{{a: p, b: q}}, ref{{origin p}}/i32, ref{{origin q}}/i32, ref{{p}}/i32, ref{{q}}/i32>, m: ref{{q}}/i32, z: ref/{z}, c: uniq{{p}}/i32) -> i32\n    origin p outlives q\n" +
+            $"func g(s: ref/Wr<S{{a: p, b: q}}, ref{{origin p}}/i32, ref{{origin q}}/i32, ref{{p}}/i32, ref{{q}}/i32>, m: ref{{q}}/i32, z: ref/{z}, c: uniq{{p}}/i32) -> i32\n    p outlives q\n" +
             "    var r: ref{q}/i32 = m\n    give(s, r@uniq, c@follow@ref, z)\n";
         Assert.Equal("ComparisonLoanConflict_Kd c@follow = 5", Records(source + "    c@follow = 5\n    return r@follow\npublic func main() => ()\n"));
         Assert.Equal(string.Empty, Records(source + "    let n = r@follow\n    c@follow = 5\n    return n\npublic func main() => ()\n"));
@@ -1189,7 +1189,7 @@ public sealed partial class MirBorrowsTest
                 "struct KK<Y, Z> {origin a}\n    Self is Kn<Y>\n" + clause + "    public let v: ref{a}/i32\n    public init(v: ref{a}/i32) => self.v = v\n    public func tag(self: ref/Self, k: ref{static}/i32) -> ref{static}/i32 => k\n" +
                 "    public func get(self: ref/Self, e: Option<ref{static}/Self>) -> ref{a}/i32 => self.v\n" +
                 $"func via<N, Z>(n: ref/N, z: Option<Z>, k: ref{{static}}/i32) -> ref{{static}}/i32\n    N is Kn<Z>\n{stated}    return {gives}\n" +
-                $"func g(n: ref{{origin v}}/i32, m: ref/({z.Replace("{w}", "{origin w}", StringComparison.Ordinal)}), k: ref{{static}}/i32, y: uniq{{v}}/i32) -> i32\n    origin v outlives static\n" + (z.Contains('w', StringComparison.Ordinal) ? "    origin w outlives static\n" : string.Empty) +
+                $"func g(n: ref{{origin v}}/i32, m: ref/({z.Replace("{w}", "{origin w}", StringComparison.Ordinal)}), k: ref{{static}}/i32, y: uniq{{v}}/i32) -> i32\n    v outlives static\n" + (z.Contains('w', StringComparison.Ordinal) ? "    w outlives static\n" : string.Empty) +
                 $"    let b = KK<ref{{v}}/i32, {z}>.init(y@follow@ref)\n    let r = via(b@ref, Option<ref{{v}}/i32>.None, k)\n";
     }
 
@@ -1205,7 +1205,7 @@ public sealed partial class MirBorrowsTest
             "    public let t: T\nstruct Wr<X, A, B, D0, D1, D2, D3>\n    Self is C0<A, B> when D0 is Np, D1 is Q0\n    Self is C1<A, B> when D2 is Nb, D3 is Nc\n    public let v: X\n    public let e0: D0\n    public let e1: D1\n    public let e2: D2\n" +
             "    public let e3: D3\n    public func put(self: ref/Self, o: uniq/B, x: A) => ()\nstruct S {origin a, origin b}\n    Self is Mark\n    Self is Mk<ref{a}/i32>\n    Self is Mix<ref{a}/i32, ref{b}/i32>\n    Self is Mx2<ref{a}/i32, ref{b}/i32>\n    public let v: ref{a}/i32\n" +
             "    public let w: ref{b}/i32\n    public func mk(self: ref/Self) -> Option<ref{b}/ref{a}/i32> => .None\n    public func mk2(self: ref/Self) -> Option<ref{a}/ref{b}/i32> => .None\nfunc give<V, P, Q>(h: ref/V, o: uniq/Q, x: P)\n    V is Tg<P, Q>\n    h.put(o@move, x@move)\nfunc g(s: ref/Wr<S{a: p, b: q}, ref{origin p}/i32, ref{origin q}/i32, E<S{a: p, b: q}, ref{p}/i32, ref{q}/i32, i32>, G<Array<i32>>, E2<S{a: p, b: q}, ref{p}/i32, ref{q}/i32, i32>, F2<F<E<S{a: p, b: q}, ref{p}/i32, ref{q}/i32, i32>>>>, m: ref{q}/i32, c: uniq{p}/i32) -> i32\n" +
-            "    origin p outlives q\n" +
+            "    p outlives q\n" +
             "    var r: ref{q}/i32 = m\n    give(s, r@uniq, c@follow@ref)\n    c@follow = 5\n    return r@follow\npublic func main() => ()\n"));
 
     // SPEC 8.9.2, 8.3.3 (PLAN G2677): the key's evidence reads the conditions of each path once per Type (EvidencePathWork): V0 to Vn are
@@ -1226,7 +1226,7 @@ public sealed partial class MirBorrowsTest
                 "    public let v: ref{a}/i32\n    public let w: ref{b}/i32\n    public func mw(self: ref/Self) -> Option<ref{b}/ref{a}/i32> => .None\n" +
                 "struct Wr<X, A, B>\n    Self is Tg<A, B> when X is D1<V0<X>>\n        public func put(self: ref/Self, o: uniq/B, x: A) => ()\n    public let x: X\n" +
                 "func give<V, P, Q>(h: ref/V, o: uniq/Q, x: P)\n    V is Tg<P, Q>\n    h.put(o@move, x@move)\n" +
-                "func g(s: ref/Wr<S{a: p, b: q}, ref{origin p}/i32, ref{origin q}/i32>, m: ref{q}/i32, c: uniq{p}/i32) -> i32\n    origin p outlives q\n    var r: ref{q}/i32 = m\n    give(s, r@uniq, c@follow@ref)\n" +
+                "func g(s: ref/Wr<S{a: p, b: q}, ref{origin p}/i32, ref{origin q}/i32>, m: ref{q}/i32, c: uniq{p}/i32) -> i32\n    p outlives q\n    var r: ref{q}/i32 = m\n    give(s, r@uniq, c@follow@ref)\n" +
                 "    c@follow = 5\n    return r@follow\npublic func main() => ()\n";
             var c = MirBuildTest.Compile(source);
             var (use, compared) = (c.Binding.EvidencePathWork, c.Binding.EvidenceCloseWork);
@@ -1267,7 +1267,7 @@ public sealed partial class MirBorrowsTest
                 "struct S {origin a, origin b}\n    Self is Mix<ref{a}/i32, ref{b}/i32>\n    public let v: ref{a}/i32\n    public let w: ref{b}/i32\n    public func mk(self: ref/Self) -> Option<ref{b}/ref{a}/i32> => .None\n" +
                 "struct Wr<X, Y, A, B, C, D>\n" + Each(static i => $"    Self is C{i}<A, B> when {(i % 2 == 0 ? "X is Mix<A, C>" : "Y is Mix<C, B>")}, D is Copy\n") + "    public let n: i32\n    public func put(self: ref/Self, o: uniq/B, x: A) => ()\n" +
                 "func give<V, P, Q>(h: ref/V, o: uniq/Q, x: P)\n    V is Tg<P, Q>\n    h.put(o@move, x@move)\n" +
-                "func g(s: ref/Wr<S{a: p, b: r}, S{a: r, b: q}, ref{origin p}/i32, ref{origin q}/i32, ref{origin r}/i32, i32>, m: ref{q}/i32, c: uniq{p}/i32) -> i32\n    origin p outlives r\n    origin r outlives q\n" +
+                "func g(s: ref/Wr<S{a: p, b: r}, S{a: r, b: q}, ref{origin p}/i32, ref{origin q}/i32, ref{origin r}/i32, i32>, m: ref{q}/i32, c: uniq{p}/i32) -> i32\n    p outlives r\n    r outlives q\n" +
                 "    var o: ref{q}/i32 = m\n    give(s, o@uniq, c@follow@ref)\n    c@follow = 5\n    return o@follow\npublic func main() => ()\n";
             var c = MirBuildTest.Compile(source);
             var compared = c.Binding.EvidenceCloseWork;
@@ -1316,7 +1316,7 @@ public sealed partial class MirBorrowsTest
             "struct W<N> {origin w, origin b}\n    public let z: ref{b}/i32\n    public let n: ref{w}/N\n    public init(n: ref{w}/N, z: ref{b}/i32)\n        self.n = n\n        self.z = z\n" +
             "    Self is Cv<N.(K2).A0, ref{b}/i32> when N is Kn\n        public func cv(self: ref/Self, o: uniq/ref{b}/i32, x: N.(K2).A0) -> () => o@follow = self.n.get(x@move, .None)\n" +
             "func via<V, A, B>(h: ref/V, o: uniq/B, x: A) -> ()\n    V is Cv<A, B>\n    h.cv(o@move, x@move)\n" +
-            "func g(s: ref/W<KK{v}>{b: w}, m: ref{origin w}/i32, y: uniq{origin v}/i32) -> i32\n    origin v outlives static\n" +
+            "func g(s: ref/W<KK{v}>{b: w}, m: ref{origin w}/i32, y: uniq{origin v}/i32) -> i32\n    v outlives static\n" +
             "    var r: ref{w}/i32 = m\n    via(s, r@uniq, y@follow@ref)\n    y@follow = 91\n    return r@follow\npublic func main() => ()\n"));
 
     // Rule R (SPEC 15.6, 15.6.4; DECISIONS Q34): the Origins of set's signature reach one another, and `a`, which f's `ka` has too, and T
@@ -1427,25 +1427,25 @@ public sealed partial class MirBorrowsTest
     // element (rs-arr), a value built around v (rs-noncopy), an Enum payload (sw-enm) and an abstract part of a visible referent, written by
     // the body (sw-absb) and by a handed writer (sw-absbw, G2409's R3.1 row); fail-before on 03295d8e7: each -i accepted.
     [Theory]
-    [InlineData(Lender + "func rc<S>(at: (uniq{u}/S) -> uniq{u}/ref{a}/i32, v: ref{origin a}/i32, s: uniq{origin u}/S)\n    origin a outlives u\n    let p = at(s)\n    p@follow = v\n" + LendG + "    rc(slot, y@ref, z@uniq)\n")] // spec-lentplace-i, lend-i2c / lend-v-v2c
+    [InlineData(Lender + "func rc<S>(at: (uniq{u}/S) -> uniq{u}/ref{a}/i32, v: ref{origin a}/i32, s: uniq{origin u}/S)\n    a outlives u\n    let p = at(s)\n    p@follow = v\n" + LendG + "    rc(slot, y@ref, z@uniq)\n")] // spec-lentplace-i, lend-i2c / lend-v-v2c
     [InlineData(Lender + "func rc<A, S>(at: (uniq{u}/S) -> uniq{u}/A, v: A, s: uniq{origin u}/S, wit: Option<ref{u}/A>)\n    let p = at(s)\n    p@follow = v@move\n" + LendG + "    rc(slot, y@ref, z@uniq, .None)\n")] // lend-i2 / lend-v-v2
-    [InlineData(Lender + "func idf(n: ref{origin b}/i32) -> ref{b}/i32 => n\nfunc rc<S>(at: (uniq{u}/S) -> uniq{u}/ref{a}/i32, f: (ref{a}/i32) -> ref{a}/i32, v: ref{origin a}/i32, s: uniq{origin u}/S)\n    origin a outlives u\n    let p = at(s)\n    p@follow = f(v)\n" + LendG + "    rc(slot, idf, y@ref, z@uniq)\n")] // wa-f
-    [InlineData(Lender + "func store(h: uniq{origin w}/ref{origin o}/i32, v: ref{o}/i32) => h@follow = v\nfunc rc<S>(at: (uniq{u}/S) -> uniq{u}/ref{a}/i32, w: (uniq{u}/ref{a}/i32, ref{a}/i32) -> (), v: ref{origin a}/i32, s: uniq{origin u}/S)\n    origin a outlives u\n    w(at(s), v)\n" + LendG + "    rc(slot, store, y@ref, z@uniq)\n")] // wa-w
-    [InlineData(Lender + "func store2(v: ref{origin o}/i32, h: uniq{origin w}/ref{o}/i32) => h@follow = v\nfunc rc<S>(w: (ref{a}/i32, uniq{u}/ref{a}/i32) -> (), at: (uniq{u}/S) -> uniq{u}/ref{a}/i32, v: ref{origin a}/i32, s: uniq{origin u}/S)\n    origin a outlives u\n    w(v, at(s))\n" + LendG + "    rc(store2, slot, y@ref, z@uniq)\n")] // wa-wr
-    [InlineData(Lender + "func outer(s: uniq{origin u}/Bx<Bx<ref{origin a}/i32>>) -> uniq{u}/Bx<ref{a}/i32> => s@follow.v@uniq\nfunc rc<S>(at1: (uniq{u}/S) -> uniq{u}/Bx<ref{a}/i32>, at2: (uniq{u}/Bx<ref{a}/i32>) -> uniq{u}/ref{a}/i32, v: ref{origin a}/i32, s: uniq{origin u}/S)\n    origin a outlives u\n    let p = at2(at1(s))\n    p@follow = v\nfunc g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Bx.init(Bx.init(q@ref))\n    rc(outer, slot, y@ref, z@uniq)\n")] // wa-c2
-    [InlineData("func see<T>(t: ref/T) -> i32 => 1\nstruct Ob<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\nfunc slotO(s: objuniq{origin u}/Ob<ref{origin a}/i32>) -> uniq{u}/ref{a}/i32 => s.v@uniq\nfunc rc<S>(at: (objuniq{u}/S) -> uniq{u}/ref{a}/i32, v: ref{origin a}/i32, s: objuniq{origin u}/S)\n    S is ObjectPayload\n    origin a outlives u\n    let p = at(s)\n    p@follow = v\nfunc g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Ob.init(q@ref)@obj\n    rc(slotO, y@ref, z@objuniq)\n")] // wa-obj
-    [InlineData(Lender + "func pick2(s: uniq{origin u}/Bx<ref{origin a}/i32>, t: ref{u}/Bx<ref{a}/i32>) -> uniq{u}/ref{a}/i32 => s@follow.v@uniq\nfunc rc<S>(at: (uniq{u}/S, ref{u}/S) -> uniq{u}/ref{a}/i32, v: ref{origin a}/i32, s: uniq{origin u}/S, t: ref{u}/S)\n    origin a outlives u\n    let p = at(s, t)\n    p@follow = v\n" + LendG + "    let w = Bx.init(q@ref)\n    rc(pick2, y@ref, z@uniq, w@ref)\n")] // wa-sh-i
+    [InlineData(Lender + "func idf(n: ref{origin b}/i32) -> ref{b}/i32 => n\nfunc rc<S>(at: (uniq{u}/S) -> uniq{u}/ref{a}/i32, f: (ref{a}/i32) -> ref{a}/i32, v: ref{origin a}/i32, s: uniq{origin u}/S)\n    a outlives u\n    let p = at(s)\n    p@follow = f(v)\n" + LendG + "    rc(slot, idf, y@ref, z@uniq)\n")] // wa-f
+    [InlineData(Lender + "func store(h: uniq{origin w}/ref{origin o}/i32, v: ref{o}/i32) => h@follow = v\nfunc rc<S>(at: (uniq{u}/S) -> uniq{u}/ref{a}/i32, w: (uniq{u}/ref{a}/i32, ref{a}/i32) -> (), v: ref{origin a}/i32, s: uniq{origin u}/S)\n    a outlives u\n    w(at(s), v)\n" + LendG + "    rc(slot, store, y@ref, z@uniq)\n")] // wa-w
+    [InlineData(Lender + "func store2(v: ref{origin o}/i32, h: uniq{origin w}/ref{o}/i32) => h@follow = v\nfunc rc<S>(w: (ref{a}/i32, uniq{u}/ref{a}/i32) -> (), at: (uniq{u}/S) -> uniq{u}/ref{a}/i32, v: ref{origin a}/i32, s: uniq{origin u}/S)\n    a outlives u\n    w(v, at(s))\n" + LendG + "    rc(store2, slot, y@ref, z@uniq)\n")] // wa-wr
+    [InlineData(Lender + "func outer(s: uniq{origin u}/Bx<Bx<ref{origin a}/i32>>) -> uniq{u}/Bx<ref{a}/i32> => s@follow.v@uniq\nfunc rc<S>(at1: (uniq{u}/S) -> uniq{u}/Bx<ref{a}/i32>, at2: (uniq{u}/Bx<ref{a}/i32>) -> uniq{u}/ref{a}/i32, v: ref{origin a}/i32, s: uniq{origin u}/S)\n    a outlives u\n    let p = at2(at1(s))\n    p@follow = v\nfunc g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Bx.init(Bx.init(q@ref))\n    rc(outer, slot, y@ref, z@uniq)\n")] // wa-c2
+    [InlineData("func see<T>(t: ref/T) -> i32 => 1\nstruct Ob<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\nfunc slotO(s: objuniq{origin u}/Ob<ref{origin a}/i32>) -> uniq{u}/ref{a}/i32 => s.v@uniq\nfunc rc<S>(at: (objuniq{u}/S) -> uniq{u}/ref{a}/i32, v: ref{origin a}/i32, s: objuniq{origin u}/S)\n    S is ObjectPayload\n    a outlives u\n    let p = at(s)\n    p@follow = v\nfunc g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Ob.init(q@ref)@obj\n    rc(slotO, y@ref, z@objuniq)\n")] // wa-obj
+    [InlineData(Lender + "func pick2(s: uniq{origin u}/Bx<ref{origin a}/i32>, t: ref{u}/Bx<ref{a}/i32>) -> uniq{u}/ref{a}/i32 => s@follow.v@uniq\nfunc rc<S>(at: (uniq{u}/S, ref{u}/S) -> uniq{u}/ref{a}/i32, v: ref{origin a}/i32, s: uniq{origin u}/S, t: ref{u}/S)\n    a outlives u\n    let p = at(s, t)\n    p@follow = v\n" + LendG + "    let w = Bx.init(q@ref)\n    rc(pick2, y@ref, z@uniq, w@ref)\n")] // wa-sh-i
     [InlineData("func see<T>(t: ref/T) -> i32 => 1\nfunc store(h: uniq/ref{origin o}/i32, v: ref{o}/i32) => h@follow = v\ncontract Store\n    associate Item\n    func at(self: uniq{origin s}/Self, i: i32) -> uniq{s}/Self.Item\nstruct Slots {origin o}\n    Self is Store\n    associate Store.Item is ref{o}/i32\n    public var a: ref{o}/i32\n    public init(a: ref{o}/i32) => self.a = a\n    public func at(self: uniq{origin s}/Self, i: i32) -> uniq{s}/ref{o}/i32 => self.a@uniq\nfunc put<V, A>(st: uniq/V, v: A, set: (uniq/V.Item, A) -> ())\n    V is Store\n    set(st.at(0), v@move)\nfunc g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Slots.init(q@ref)\n    put(z@uniq, y@ref, store)\n")] // lendreq
-    [InlineData(Lender + "struct Ob<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\nfunc po(s: objuniq{origin u}/Ob<ref{origin a}/i32>) -> objuniq{u}/Ob<ref{a}/i32> => s\nfunc rc<S>(at: (objuniq{u}/S) -> objuniq{u}/Ob<ref{a}/i32>, v: ref{origin a}/i32, s: objuniq{origin u}/S)\n    S is ObjectPayload\n    origin a outlives u\n    let p = at(s)\n    p.v = v\nfunc g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Ob.init(q@ref)@obj\n    rc(po, y@ref, z@objuniq)\n")] // obj-res
-    [InlineData(Lender + "struct Ob<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\nfunc slotOo(s: objuniq{origin u}/Ob<Option<ref{origin a}/i32>>) -> uniq{u}/Option<ref{a}/i32> => s.v@uniq\nfunc rc<S>(at: (objuniq{u}/S) -> uniq{u}/Option<ref{a}/i32>, v: ref{origin a}/i32, s: objuniq{origin u}/S)\n    S is ObjectPayload\n    origin a outlives u\n    let p = at(s)\n    p@follow = .Some(v)\nfunc g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Ob.init(Option<ref/i32>.Some(q@ref))@obj\n    rc(slotOo, y@ref, z@objuniq)\n")] // obj-opt
-    [InlineData(Lender + "func slotP(s: uniq{origin u}/Bx<Option<ref{origin a}/i32>>) -> uniq{u}/Option<ref{a}/i32> => s@follow.v@uniq\nfunc rc<S>(at: (uniq{u}/S) -> uniq{u}/Option<ref{a}/i32>, v: ref{origin a}/i32, s: uniq{origin u}/S)\n    origin a outlives u\n    let p = at(s)\n    p@follow = .Some(v)\nfunc g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Bx.init(Option<ref/i32>.Some(q@ref))\n    rc(slotP, y@ref, z@uniq)\n")] // rs-opt
-    [InlineData(Lender + "func slotB(s: uniq{origin u}/Bx<Bx<ref{origin a}/i32>>) -> uniq{u}/Bx<ref{a}/i32> => s@follow.v@uniq\nfunc rc<S>(at: (uniq{u}/S) -> uniq{u}/Bx<ref{a}/i32>, v: ref{origin a}/i32, s: uniq{origin u}/S)\n    origin a outlives u\n    let p = at(s)\n    p@follow = Bx.init(v)\nfunc g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Bx.init(Bx.init(q@ref))\n    rc(slotB, y@ref, z@uniq)\n")] // rs-noncopy
-    [InlineData(Lender + "func slotA(s: uniq{origin u}/Bx<Array<ref{origin a}/i32>>) -> uniq{u}/Array<ref{a}/i32> => s@follow.v@uniq\nfunc rc<S>(at: (uniq{u}/S) -> uniq{u}/Array<ref{a}/i32>, v: ref{origin a}/i32, s: uniq{origin u}/S)\n    origin a outlives u\n    let p = at(s)\n    p@follow = [v]\nfunc g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Bx.init([q@ref])\n    rc(slotA, y@ref, z@uniq)\n")] // rs-arr
-    [InlineData(Lender + "func o2(s: uniq{origin u}/Bx<Bx<ref{origin a}/i32>>) -> uniq{u}/Bx<ref{a}/i32> => s@follow.v@uniq\nfunc rc<S>(at: (uniq{u}/S) -> uniq{u}/Bx<ref{a}/i32>, v: ref{origin a}/i32, s: uniq{origin u}/S)\n    origin a outlives u\n    let p = at(s)\n    p@follow.v = v\nfunc g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Bx.init(Bx.init(q@ref))\n    rc(o2, y@ref, z@uniq)\n")] // pr-fld
-    [InlineData(Lender + "func pu(s: uniq{origin u}/Bx<ref{origin a}/i32>) -> uniq{u}/Bx<ref{a}/i32> => s\nfunc rc<S>(at: (uniq{u}/S) -> uniq{u}/Bx<ref{a}/i32>, v: ref{origin a}/i32, s: uniq{origin u}/S)\n    origin a outlives u\n    let p = at(s)\n    p.v = v\nfunc g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Bx.init(q@ref)\n    rc(pu, y@ref, z@uniq)\n")] // pr-obju
-    [InlineData(Lender + "func slotP(s: uniq{origin u}/Bx<Option<ref{origin a}/i32>>) -> uniq{u}/Option<ref{a}/i32> => s@follow.v@uniq\nfunc rc<S>(at: (uniq{u}/S) -> uniq{u}/Option<ref{a}/i32>, v: ref{origin a}/i32, s: uniq{origin u}/S)\n    origin a outlives u\n    let o: Option<ref{a}/i32> = .Some(v)\n    let p = at(s)\n    p@follow = o\nfunc g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Bx.init(Option<ref/i32>.Some(q@ref))\n    rc(slotP, y@ref, z@uniq)\n")] // pr-optloc
-    [InlineData(Lender + "func slotP(s: uniq{origin u}/Bx<Option<ref{origin a}/i32>>) -> uniq{u}/Option<ref{a}/i32> => s@follow.v@uniq\nfunc putO(h: uniq{origin w}/Option<ref{origin o}/i32>, v: ref{o}/i32) => h@follow = .Some(v)\nfunc rc<S>(at: (uniq{u}/S) -> uniq{u}/Option<ref{a}/i32>, v: ref{origin a}/i32, s: uniq{origin u}/S)\n    origin a outlives u\n    putO(at(s), v)\nfunc g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Bx.init(Option<ref/i32>.Some(q@ref))\n    rc(slotP, y@ref, z@uniq)\n")] // pr-optdir
-    [InlineData(Lender + "enum Pick<T>\n    Has(T)\n    Nil\nfunc lend(s: uniq{origin u}/Bx<Pick<ref{origin a}/i32>>) -> uniq{u}/Pick<ref{a}/i32> => s@follow.v@uniq\nfunc rc<S>(at: (uniq{u}/S) -> uniq{u}/Pick<ref{a}/i32>, v: ref{origin a}/i32, s: uniq{origin u}/S)\n    origin a outlives u\n    let p = at(s)\n    p@follow = .Has(v)\nfunc g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Bx.init(Pick<ref/i32>.Has(q@ref))\n    rc(lend, y@ref, z@uniq)\n")] // sw-enm
+    [InlineData(Lender + "struct Ob<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\nfunc po(s: objuniq{origin u}/Ob<ref{origin a}/i32>) -> objuniq{u}/Ob<ref{a}/i32> => s\nfunc rc<S>(at: (objuniq{u}/S) -> objuniq{u}/Ob<ref{a}/i32>, v: ref{origin a}/i32, s: objuniq{origin u}/S)\n    S is ObjectPayload\n    a outlives u\n    let p = at(s)\n    p.v = v\nfunc g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Ob.init(q@ref)@obj\n    rc(po, y@ref, z@objuniq)\n")] // obj-res
+    [InlineData(Lender + "struct Ob<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\nfunc slotOo(s: objuniq{origin u}/Ob<Option<ref{origin a}/i32>>) -> uniq{u}/Option<ref{a}/i32> => s.v@uniq\nfunc rc<S>(at: (objuniq{u}/S) -> uniq{u}/Option<ref{a}/i32>, v: ref{origin a}/i32, s: objuniq{origin u}/S)\n    S is ObjectPayload\n    a outlives u\n    let p = at(s)\n    p@follow = .Some(v)\nfunc g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Ob.init(Option<ref/i32>.Some(q@ref))@obj\n    rc(slotOo, y@ref, z@objuniq)\n")] // obj-opt
+    [InlineData(Lender + "func slotP(s: uniq{origin u}/Bx<Option<ref{origin a}/i32>>) -> uniq{u}/Option<ref{a}/i32> => s@follow.v@uniq\nfunc rc<S>(at: (uniq{u}/S) -> uniq{u}/Option<ref{a}/i32>, v: ref{origin a}/i32, s: uniq{origin u}/S)\n    a outlives u\n    let p = at(s)\n    p@follow = .Some(v)\nfunc g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Bx.init(Option<ref/i32>.Some(q@ref))\n    rc(slotP, y@ref, z@uniq)\n")] // rs-opt
+    [InlineData(Lender + "func slotB(s: uniq{origin u}/Bx<Bx<ref{origin a}/i32>>) -> uniq{u}/Bx<ref{a}/i32> => s@follow.v@uniq\nfunc rc<S>(at: (uniq{u}/S) -> uniq{u}/Bx<ref{a}/i32>, v: ref{origin a}/i32, s: uniq{origin u}/S)\n    a outlives u\n    let p = at(s)\n    p@follow = Bx.init(v)\nfunc g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Bx.init(Bx.init(q@ref))\n    rc(slotB, y@ref, z@uniq)\n")] // rs-noncopy
+    [InlineData(Lender + "func slotA(s: uniq{origin u}/Bx<Array<ref{origin a}/i32>>) -> uniq{u}/Array<ref{a}/i32> => s@follow.v@uniq\nfunc rc<S>(at: (uniq{u}/S) -> uniq{u}/Array<ref{a}/i32>, v: ref{origin a}/i32, s: uniq{origin u}/S)\n    a outlives u\n    let p = at(s)\n    p@follow = [v]\nfunc g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Bx.init([q@ref])\n    rc(slotA, y@ref, z@uniq)\n")] // rs-arr
+    [InlineData(Lender + "func o2(s: uniq{origin u}/Bx<Bx<ref{origin a}/i32>>) -> uniq{u}/Bx<ref{a}/i32> => s@follow.v@uniq\nfunc rc<S>(at: (uniq{u}/S) -> uniq{u}/Bx<ref{a}/i32>, v: ref{origin a}/i32, s: uniq{origin u}/S)\n    a outlives u\n    let p = at(s)\n    p@follow.v = v\nfunc g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Bx.init(Bx.init(q@ref))\n    rc(o2, y@ref, z@uniq)\n")] // pr-fld
+    [InlineData(Lender + "func pu(s: uniq{origin u}/Bx<ref{origin a}/i32>) -> uniq{u}/Bx<ref{a}/i32> => s\nfunc rc<S>(at: (uniq{u}/S) -> uniq{u}/Bx<ref{a}/i32>, v: ref{origin a}/i32, s: uniq{origin u}/S)\n    a outlives u\n    let p = at(s)\n    p.v = v\nfunc g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Bx.init(q@ref)\n    rc(pu, y@ref, z@uniq)\n")] // pr-obju
+    [InlineData(Lender + "func slotP(s: uniq{origin u}/Bx<Option<ref{origin a}/i32>>) -> uniq{u}/Option<ref{a}/i32> => s@follow.v@uniq\nfunc rc<S>(at: (uniq{u}/S) -> uniq{u}/Option<ref{a}/i32>, v: ref{origin a}/i32, s: uniq{origin u}/S)\n    a outlives u\n    let o: Option<ref{a}/i32> = .Some(v)\n    let p = at(s)\n    p@follow = o\nfunc g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Bx.init(Option<ref/i32>.Some(q@ref))\n    rc(slotP, y@ref, z@uniq)\n")] // pr-optloc
+    [InlineData(Lender + "func slotP(s: uniq{origin u}/Bx<Option<ref{origin a}/i32>>) -> uniq{u}/Option<ref{a}/i32> => s@follow.v@uniq\nfunc putO(h: uniq{origin w}/Option<ref{origin o}/i32>, v: ref{o}/i32) => h@follow = .Some(v)\nfunc rc<S>(at: (uniq{u}/S) -> uniq{u}/Option<ref{a}/i32>, v: ref{origin a}/i32, s: uniq{origin u}/S)\n    a outlives u\n    putO(at(s), v)\nfunc g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Bx.init(Option<ref/i32>.Some(q@ref))\n    rc(slotP, y@ref, z@uniq)\n")] // pr-optdir
+    [InlineData(Lender + "enum Pick<T>\n    Has(T)\n    Nil\nfunc lend(s: uniq{origin u}/Bx<Pick<ref{origin a}/i32>>) -> uniq{u}/Pick<ref{a}/i32> => s@follow.v@uniq\nfunc rc<S>(at: (uniq{u}/S) -> uniq{u}/Pick<ref{a}/i32>, v: ref{origin a}/i32, s: uniq{origin u}/S)\n    a outlives u\n    let p = at(s)\n    p@follow = .Has(v)\nfunc g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Bx.init(Pick<ref/i32>.Has(q@ref))\n    rc(lend, y@ref, z@uniq)\n")] // sw-enm
     [InlineData(Lender + "func lend(s: uniq{origin u}/Bx<Bx<Option<ref{origin a}/i32>>>) -> uniq{u}/Bx<Option<ref{a}/i32>> => s@follow.v@uniq\nfunc rc<B, S>(at: (uniq{u}/S) -> uniq{u}/Bx<B>, v: B, s: uniq{origin u}/S, wit: Option<ref{u}/B>)\n    let p = at(s)\n    p@follow.v = v@move\nfunc g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Bx.init(Bx.init(Option<ref/i32>.Some(q@ref)))\n    let o: Option<ref/i32> = .Some(y@ref)\n    rc(lend, o, z@uniq, .None)\n")] // sw-absb
     [InlineData(Lender + "func lend(s: uniq{origin u}/Bx<Bx<Option<ref{origin a}/i32>>>) -> uniq{u}/Bx<Option<ref{a}/i32>> => s@follow.v@uniq\nfunc putf(n: ref{origin a}/i32, s: uniq{origin w}/Option<ref{a}/i32>) => s@follow = .Some(n)\nfunc rc<A, B, S>(at: (uniq{u}/S) -> uniq{u}/Bx<B>, f: (A, uniq{u}/B) -> (), v: A, s: uniq{origin u}/S, wit: Option<ref{u}/B>)\n    let p = at(s)\n    f(v@move, p@follow.v@uniq)\nfunc g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Bx.init(Bx.init(Option<ref/i32>.Some(q@ref)))\n    rc(lend, putf, y@ref, z@uniq, .None)\n")] // sw-absbw
     public void ALentPlaceKeepsWhatIsWrittenThere(string head)
@@ -1458,7 +1458,7 @@ public sealed partial class MirBorrowsTest
     // of i32 takes nothing of v's Loan (lendreq-num-v); SPEC's heldPlace is valid, since place's Type names self's Origin alone,
     // written (spec-heldplace-v) or omitted (15.4.3 rule 1; spec-heldplace-omitted-v).
     [Theory]
-    [InlineData(Lender + "func pick2(s: uniq{origin u}/Bx<ref{origin a}/i32>, t: ref{u}/Bx<ref{a}/i32>) -> uniq{u}/ref{a}/i32 => s@follow.v@uniq\nfunc rc<S>(at: (uniq{u}/S, ref{u}/S) -> uniq{u}/ref{a}/i32, v: ref{origin a}/i32, s: uniq{origin u}/S, t: ref{u}/S)\n    origin a outlives u\n    let p = at(s, t)\n    p@follow = v\n" + LendG + "    let w = Bx.init(q@ref)\n    rc(pick2, y@ref, z@uniq, w@ref)\n    y = 5\n    return see(w@ref)\n")] // wa-sh-v
+    [InlineData(Lender + "func pick2(s: uniq{origin u}/Bx<ref{origin a}/i32>, t: ref{u}/Bx<ref{a}/i32>) -> uniq{u}/ref{a}/i32 => s@follow.v@uniq\nfunc rc<S>(at: (uniq{u}/S, ref{u}/S) -> uniq{u}/ref{a}/i32, v: ref{origin a}/i32, s: uniq{origin u}/S, t: ref{u}/S)\n    a outlives u\n    let p = at(s, t)\n    p@follow = v\n" + LendG + "    let w = Bx.init(q@ref)\n    rc(pick2, y@ref, z@uniq, w@ref)\n    y = 5\n    return see(w@ref)\n")] // wa-sh-v
     [InlineData("func see<T>(t: ref/T) -> i32 => 1\ncontract Store\n    associate Item\n    func at(self: uniq{origin s}/Self, i: i32) -> uniq{s}/Self.Item\nstruct Nums\n    Self is Store\n    associate Store.Item is i32\n    public var a: i32\n    public init(a: i32) => self.a = a\n    public func at(self: uniq{origin s}/Self, i: i32) -> uniq{s}/i32 => self.a@uniq\nfunc put<V, A>(st: uniq/V, v: A, set: (uniq/V.Item, A) -> ())\n    V is Store\n    set(st.at(0), v@move)\nfunc add(h: uniq/i32, v: ref/i32) => h@follow = h@follow + v@follow\nfunc g() -> i32\n    var y: i32 = 1\n    var r = Nums.init(1)\n    put(r@uniq, y@ref, add)\n    y = 5\n    return see(r@ref)\n")] // lendreq-num-v
     [InlineData("struct Table\n    public var slots: [4 of i32]\n    public init() => self.slots = [0, 0, 0, 0]\n    public func place(self: uniq/Self, index: ref/i32) -> uniq{self}/i32 => self.slots[index@follow]@uniq\nfunc heldPlace()\n    var table = Table.init()\n    var index: i32 = 1\n    let place = table.place(index@ref)\n    index = 2\n    place@follow = 7\n")] // spec-heldplace-v
     [InlineData("struct Table\n    public var slots: [4 of i32]\n    public init() => self.slots = [0, 0, 0, 0]\n    public func place(self: uniq/Self, index: ref/i32) -> uniq/i32 => self.slots[index@follow]@uniq\nfunc heldPlace()\n    var table = Table.init()\n    var index: i32 = 1\n    let place = table.place(index@ref)\n    index = 2\n    place@follow = 7\n")] // spec-heldplace-omitted-v
@@ -1522,9 +1522,9 @@ public sealed partial class MirBorrowsTest
     [InlineData("BORROW", ", g: BORROW", ", g0@uniq", "let r = z@follow\n    n = 3", "")]
     [InlineData("BORROW", "", "", "n = 3\n    let r = z@follow", "ComparisonLoanConflict_Kd n = 3")] // sl-typ-bor-val
     public void WhatACallablePutsInASlotLendsItsStorage(string slot, string callables, string arguments, string use, string expected)
-        => Assert.Equal(expected, Records(($"func st(p: uniq{{origin u}}/(SLOT), e: uniq{{origin a}}/ref{{origin b}}/i32) -> ()\n    origin a outlives u\n    origin b outlives a\n    p@follow = {(slot == "BORROW" ? "e@move" : ".Some(e@move)")}\n" +
+        => Assert.Equal(expected, Records(($"func st(p: uniq{{origin u}}/(SLOT), e: uniq{{origin a}}/ref{{origin b}}/i32) -> ()\n    a outlives u\n    b outlives a\n    p@follow = {(slot == "BORROW" ? "e@move" : ".Some(e@move)")}\n" +
             "func gv(v: ref{origin b}/i32) -> TYPE => v\n" +
-            $"func f<E>(x: ref{{origin b}}/i32, y: E, k: ref{{origin a}}/i32, set: (uniq/(SLOT), E) -> (){callables}) -> ()\n    origin b outlives a\n    _ = k\n" +
+            $"func f<E>(x: ref{{origin b}}/i32, y: E, k: ref{{origin a}}/i32, set: (uniq/(SLOT), E) -> (){callables}) -> ()\n    b outlives a\n    _ = k\n" +
             "public func main()\n    var n: i32 = 1\n    let w: i32 = 2\n    var z: ref/i32 = w@ref\n    var g0: ref/i32 = w@ref\n    var t0: (ref/i32, i32) = (w@ref, 1)\n" +
             $"    f(n@ref, z@uniq, w@ref, st{arguments})\n    {use}\n").Replace("SLOT", slot).Replace("BORROW", "uniq{a}/(TYPE)").Replace("TYPE", "ref{b}/i32")));
 

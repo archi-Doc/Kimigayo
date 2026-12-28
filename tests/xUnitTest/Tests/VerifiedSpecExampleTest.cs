@@ -66,7 +66,7 @@ public class VerifiedSpecExampleTest
 
     // The error that an example's comment states of a changed line ("With `origin a outlives b` in Quiet: Error"): the change made in the block itself.
     [Theory]
-    [InlineData("15.6.4-unrelated-origins", "struct Quiet {origin a, origin b}\n", "struct Quiet {origin a, origin b}\n    origin a outlives b\n", "c = 2")]
+    [InlineData("15.6.4-unrelated-origins", "struct Quiet {origin a, origin b}\n", "struct Quiet {origin a, origin b}\n    a outlives b\n", "c = 2")]
     [InlineData("15.8.2-environment-retention", "(value: ref/i32) => out", "(value: ref{x}/i32) => out", "z@follow = 42")]
     public void AnExampleChangedAsItsCommentSaysIsAnError(string name, string from, string to, string line)
     {

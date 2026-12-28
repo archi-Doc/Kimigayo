@@ -28,9 +28,9 @@ public class AssociatedNominalFormationTest
     // SPEC 15.3.7: the published stored-Origin condition of the result S.Item{a, b} is a premise of f and an obligation of its calls
     // (AssociatedFormationTest.ACallProvesThePublishedFormationCondition), so f is valid with or without a clause.
     [Theory]
-    [InlineData("origin a outlives b")]
+    [InlineData("a outlives b")]
     [InlineData("")]
-    [InlineData("origin b outlives a")]
+    [InlineData("b outlives a")]
     public void BorrowOfNominalTypePublishesStoredOriginConditions(string relation)
     {
         var c = MinimalEmissionTest.Analyze(View + "contract C\n    associate Item{origin a, origin b} is ref{b}/View{a}\nstruct S\n    Self is C\nfunc f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> S.Item{a, b}\n    " + relation + "\n    $abort(\"unused\")");

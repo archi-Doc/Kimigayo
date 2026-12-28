@@ -17,7 +17,7 @@ public class NestedValueCallOriginTest
     [InlineData("let item = pin\n    let f = item@ref")]
     public void ASelectedItemReportsItsFailedClauseAtTheSupplyingArgument(string reference)
     {
-        var source = "func pin(p: ref/i32) -> ref{static}/i32\n    origin p outlives static\n    return p\nfunc use()\n    let n = 1\n    " + reference + "\n    _ = f(n@ref)\npublic func main() => ()";
+        var source = "func pin(p: ref/i32) -> ref{static}/i32\n    p outlives static\n    return p\nfunc use()\n    let n = 1\n    " + reference + "\n    _ = f(n@ref)\npublic func main() => ()";
         var check = DiagnosticCorpus.Check(source);
         var error = Assert.Single(check.Diagnostics);
         Assert.Equal(nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), error.Code);

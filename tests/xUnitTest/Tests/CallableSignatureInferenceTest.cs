@@ -475,7 +475,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     [InlineData("    let r = makeOf(bounded)\n    Console.writeLine(\"\\(r@follow)\")\n", nameof(DiagnosticCode.UnprovenOriginContract_Kd), "bounded")]
     public void AResultOnlyInstantiationKeepsItsLimits(string body, string code, string text)
     {
-        var source = "func constant() -> ref{origin s}/i32 => $abort(\"never\")\nfunc bounded(n: ref/i32) -> ref{origin s}/i32\n    origin n outlives s\n    return n\n" +
+        var source = "func constant() -> ref{origin s}/i32 => $abort(\"never\")\nfunc bounded(n: ref/i32) -> ref{origin s}/i32\n    n outlives s\n    return n\n" +
             "func make<T>(f: () -> T) -> T => f()\nfunc makeOf<T>(f: (ref/i32) -> T) -> T => $abort(\"never\")\npublic func main() -> ()\n" + body;
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal((code, text), (error.Code, Text(source, error.Span)));

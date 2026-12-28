@@ -400,10 +400,10 @@ public class BorrowAcquisitionTest
     [InlineData(Lent + "func k(h: uniq/H) -> ()\n    h.bump()\n", "")]
     [InlineData(Lent + "func k(h: ref/H) -> ()\n    h@follow.bump()\n", "SharedPathAccess_Kd h@follow")]
     [InlineData(Lent + "func k(h: ref/H) -> ()\n    h@follow@uniq.bump()\n", "SharedPathAccess_Kd h@follow")]
-    [InlineData(Lent + "func k(x: ref{origin b}/uniq{origin a}/H) -> ()\n    origin a outlives b\n    x.bump()\n", "SharedPathAccess_Kd x")]
-    [InlineData(Lent + "func k(x: uniq{origin b}/ref{origin a}/H) -> ()\n    origin a outlives b\n    x.bump()\n", "SharedPathAccess_Kd x")]
-    [InlineData(Lent + "func k(x: uniq{origin b}/ref{origin a}/(obj/H)) -> ()\n    origin a outlives b\n    x.poke()\n", "SharedPathAccess_Kd x")] // D-1573 (R7-P9 U10b), pinned by R7-E4 E4a-5
-    [InlineData(Lent + "func k(x: uniq{origin b}/uniq{origin a}/(obj/H)) -> ()\n    origin a outlives b\n    x.poke()\n", "")] // D-1573 (R7-P9 U10b), pinned by R7-E4 E4a-5
+    [InlineData(Lent + "func k(x: ref{origin b}/uniq{origin a}/H) -> ()\n    a outlives b\n    x.bump()\n", "SharedPathAccess_Kd x")]
+    [InlineData(Lent + "func k(x: uniq{origin b}/ref{origin a}/H) -> ()\n    a outlives b\n    x.bump()\n", "SharedPathAccess_Kd x")]
+    [InlineData(Lent + "func k(x: uniq{origin b}/ref{origin a}/(obj/H)) -> ()\n    a outlives b\n    x.poke()\n", "SharedPathAccess_Kd x")] // D-1573 (R7-P9 U10b), pinned by R7-E4 E4a-5
+    [InlineData(Lent + "func k(x: uniq{origin b}/uniq{origin a}/(obj/H)) -> ()\n    a outlives b\n    x.poke()\n", "")] // D-1573 (R7-P9 U10b), pinned by R7-E4 E4a-5
     [InlineData(Lent + "struct W\n    public var h: H\n    public init()\n        self.h = H.init()\n        self.h.bump()\n", "Unsupported_Kd self.h")]
     [InlineData(Lent + "struct W\n    public var h: H\n    public init()\n        self.h = H.init()\n        self.h@uniq.bump()\n", "Unsupported_Kd self.h@uniq")]
     [InlineData(Lent + "func k<s/T>(x: s/H) -> ()\n    s is ref or uniq\n    x.bump()\n", "SharedPathAccess_Kd x")] // R7-M171, Q13 (recode): was NoApplicableOverload_Kd
@@ -411,8 +411,8 @@ public class BorrowAcquisitionTest
     [InlineData(Lent + "func k<s/T>(x: s/H) -> ()\n    s is owner or uniq\n    x.bump()\n", "InvalidAssignment_Kd x")]
     [InlineData(Lent + "func k(o: obj/H) -> ()\n    o.bump()\n", "InvalidAssignment_Kd o")]
     [InlineData(Lent + "func k(h: rc/H) -> ()\n    h.bump()\n", "SharedPathAccess_Kd h")]
-    [InlineData(Lent + "func k(x: ref{origin b}/objuniq{origin a}/H) -> ()\n    origin a outlives b\n    x.bump()\n", "SharedPathAccess_Kd x")]
-    [InlineData(Lent + "func k(x: ref{origin b}/objuniq{origin a}/H) -> ()\n    origin a outlives b\n    x.poke()\n", "SharedPathAccess_Kd x")] // D-1573 (R7-P9 U10b), pinned by R7-E4 E4a-5
+    [InlineData(Lent + "func k(x: ref{origin b}/objuniq{origin a}/H) -> ()\n    a outlives b\n    x.bump()\n", "SharedPathAccess_Kd x")]
+    [InlineData(Lent + "func k(x: ref{origin b}/objuniq{origin a}/H) -> ()\n    a outlives b\n    x.poke()\n", "SharedPathAccess_Kd x")] // D-1573 (R7-P9 U10b), pinned by R7-E4 E4a-5
     [InlineData(Lent + Getter + "func k(g: G) -> ()\n    g.p.bump()\n", "NoApplicableOverload_Kd g.p.bump()")]
     [InlineData(Lent + Getter + "func k(g: G) -> ()\n    g.p@uniq.bump()\n", "InvalidAssignment_Kd g.p")]
     [InlineData(Lent + Handles + "func k(g: Q) -> ()\n    g.r.bump()\n    g.o.bump()\n    make().bump()\n", "SharedPathAccess_Kd g.r; InvalidAssignment_Kd g.o; SharedPathAccess_Kd make()")] // G1591, Q13 (recode): was NoApplicableOverload_Kd g.o.bump()
@@ -452,7 +452,7 @@ public class BorrowAcquisitionTest
     [InlineData(Lent + "func k() -> ()\n    var h = H.init()\n    let y: uniq/i32 = h.n\n", "ExclusiveBorrowRequired_Kd h.n")]
     [InlineData(Lent + "func k() -> ()\n    let h = H.init()\n    let y: uniq/i32 = h.n\n", "InvalidAssignment_Kd h.n")]
     [InlineData("func k() -> ()\n    let xs: [2 of i32] = [1, 2]\n    let y: uniq/i32 = xs[0]\n", "InvalidAssignment_Kd xs[0]")]
-    [InlineData(Lent + "func k(x: uniq{origin b}/ref{origin a}/H) -> ()\n    origin a outlives b\n    let y: uniq/i32 = x.n\n", "SharedPathAccess_Kd x.n")]
+    [InlineData(Lent + "func k(x: uniq{origin b}/ref{origin a}/H) -> ()\n    a outlives b\n    let y: uniq/i32 = x.n\n", "SharedPathAccess_Kd x.n")]
     [InlineData("func k(xs: ref/Array<i32>) -> ()\n    let y: uniq/i32 = xs[0]\n", "SharedPathAccess_Kd xs[0]")]
     [InlineData("func k() -> ()\n    var xs: Array<i32> = [1, 2]\n    let y: uniq/i32 = xs[0]\n", "ExclusiveBorrowRequired_Kd xs[0]")]
     [InlineData("func k() -> ()\n    var d: Dictionary<i64, i32> = [:]\n    let y: uniq/i32 = d[1]\n", "ExclusiveBorrowRequired_Kd d[1]")]
@@ -492,10 +492,10 @@ public class BorrowAcquisitionTest
     [InlineData(Totals + Lent + "func k() -> ()\n    take(Totals.count)\n", "ExclusiveBorrowRequired_Kd Totals.count")]
     [InlineData(Totals + "func take3(o: Option<uniq{origin a}/i32>) -> () => ()\nfunc k() -> ()\n    take3(.Some(Totals.count))\n", "ExclusiveBorrowRequired_Kd Totals.count")]
     [InlineData(Totals + "func take(x: uniq/i32) -> () => ()\nfunc k() -> ()\n    let f: (uniq/i32) -> () = take\n    f(Totals.count)\n", "ExclusiveBorrowRequired_Kd Totals.count")]
-    [InlineData("func k(h: ref{origin b}/uniq{origin a}/i32) -> ()\n    origin a outlives b\n    let y: uniq/i32 = h@follow\n", "TransferRequired_Kd h@follow")]
-    [InlineData("func k(h: ref{origin b}/uniq{origin a}/i32) -> ()\n    origin a outlives b\n    _ = h@follow\n", "TransferRequired_Kd h@follow")]
-    [InlineData("func k(h: ref{origin b}/uniq{origin a}/i32) -> ()\n    origin a outlives b\n    let t = (h@follow, 1)\n", "TransferRequired_Kd h@follow")]
-    [InlineData(Lender + "func k(h: ref{origin b}/objuniq{origin a}/P) -> ()\n    origin a outlives b\n    let y = h@follow\n", "TransferRequired_Kd h@follow")]
+    [InlineData("func k(h: ref{origin b}/uniq{origin a}/i32) -> ()\n    a outlives b\n    let y: uniq/i32 = h@follow\n", "TransferRequired_Kd h@follow")]
+    [InlineData("func k(h: ref{origin b}/uniq{origin a}/i32) -> ()\n    a outlives b\n    _ = h@follow\n", "TransferRequired_Kd h@follow")]
+    [InlineData("func k(h: ref{origin b}/uniq{origin a}/i32) -> ()\n    a outlives b\n    let t = (h@follow, 1)\n", "TransferRequired_Kd h@follow")]
+    [InlineData(Lender + "func k(h: ref{origin b}/objuniq{origin a}/P) -> ()\n    a outlives b\n    let y = h@follow\n", "TransferRequired_Kd h@follow")]
     [InlineData("func k() -> ()\n    var q: i32 = 1\n    let y: uniq/i64 = q\n", "TypeMismatch_Kd q")]
     [InlineData("func take3(o: Option<uniq{origin a}/i32>) -> () => ()\nfunc k() -> ()\n    var q: i32 = 1\n    take3(.Some(q))\n", "ExclusiveBorrowRequired_Kd q")]
     [InlineData("func take2(t: (uniq{origin a}/i32, i32)) -> () => ()\nfunc k() -> ()\n    var q: i32 = 1\n    take2((q, 1))\n", "ExclusiveBorrowRequired_Kd q")]
@@ -522,14 +522,14 @@ public class BorrowAcquisitionTest
     // Origin relation's, the twin with the relation is accepted, at a `return`, an annotated `let` and a payload. Through a shared layer it
     // has no Reborrow (TransferRequired_Kd at the Place, SPEC 3.5.1), and a pair layer keeps its by-case plan. Each row: the records.
     [Theory]
-    [InlineData("func f(x: uniq{origin b}/uniq{origin a}/i32) -> Option<uniq{a}/i32>\n    origin b outlives a\n    return .Some(x@follow)\n", "")]
-    [InlineData(View + "func f(h: ref{origin s}/H2{origin a}) -> Option<objuniq{a}/P>\n    origin s outlives a\n    return .Some(h.o)\n", "TransferRequired_Kd h.o")]
-    [InlineData(View + "func f(h: uniq{origin s}/H2{origin a}) -> objuniq{a}/P\n    origin s outlives a\n    return h.o\n", "")]
+    [InlineData("func f(x: uniq{origin b}/uniq{origin a}/i32) -> Option<uniq{a}/i32>\n    b outlives a\n    return .Some(x@follow)\n", "")]
+    [InlineData(View + "func f(h: ref{origin s}/H2{origin a}) -> Option<objuniq{a}/P>\n    s outlives a\n    return .Some(h.o)\n", "TransferRequired_Kd h.o")]
+    [InlineData(View + "func f(h: uniq{origin s}/H2{origin a}) -> objuniq{a}/P\n    s outlives a\n    return h.o\n", "")]
     [InlineData(View + "func f(h: uniq{origin s}/H2{origin a}) -> objuniq{a}/P\n    return h.o\n", "UnprovenOriginRelation_Kd h.o")]
-    [InlineData(View + "func f(h: uniq{origin s}/H2{origin a}) -> ()\n    origin s outlives a\n    let x: objuniq{a}/P = h.o\n    x.x = 3\n", "")]
-    [InlineData(Link + "func f(h: uniq{origin s}/Holder2{origin a}) -> uniq{a}/i32\n    origin s outlives a\n    return h.link\n", "")]
+    [InlineData(View + "func f(h: uniq{origin s}/H2{origin a}) -> ()\n    s outlives a\n    let x: objuniq{a}/P = h.o\n    x.x = 3\n", "")]
+    [InlineData(Link + "func f(h: uniq{origin s}/Holder2{origin a}) -> uniq{a}/i32\n    s outlives a\n    return h.link\n", "")]
     [InlineData(Link + "func f(h: uniq{origin s}/Holder2{origin a}) -> uniq{a}/i32\n    return h.link\n", "UnprovenOriginRelation_Kd h.link")]
-    [InlineData(View + "func f(h: ref{origin s}/H2{origin a}) -> objuniq{a}/P\n    origin s outlives a\n    return h.o\n", "TransferRequired_Kd h.o")]
+    [InlineData(View + "func f(h: ref{origin s}/H2{origin a}) -> objuniq{a}/P\n    s outlives a\n    return h.o\n", "TransferRequired_Kd h.o")]
     [InlineData("func f<s/T>(x: s/T) -> s/T\n    s is ref or uniq\n    return x\n", "")]
     public void AFittingFixedExpectedTypeReborrowsAStoredExclusiveReference(string body, string records)
     {

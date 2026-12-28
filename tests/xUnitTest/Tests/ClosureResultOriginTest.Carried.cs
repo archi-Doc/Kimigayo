@@ -27,7 +27,7 @@ public partial class ClosureResultOriginTest
     public void AnInputIsPublishedWithWhatACarriedRegionLeadsTo(string form, string lines, string use, string record)
     {
         CompilationTestHelper.AssertRecordsAtLines($"{form}-i", CarriedProgram(string.Empty, lines, use), $"UnprovenOriginRelation_Kd: {record}");
-        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", CarriedProgram("    origin b outlives o\n", lines, use), string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", CarriedProgram("    b outlives o\n", lines, use), string.Empty);
     }
 
     // The Origin of its own asks nothing of a result that is not called, nor of a value that names no Origin, at an exclusive input too; only `static` data outlives it, o does not.
@@ -55,7 +55,7 @@ public partial class ClosureResultOriginTest
     {
         var use = $"var y: Option<ref/i32> = .None|{call}|match y|    .Some(let x) => return x|    .None => return o";
         CompilationTestHelper.AssertRecordsAtLines($"{form}-i", CarriedProgram(string.Empty, lines, use), records);
-        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", CarriedProgram("    origin b outlives o\n", lines, use), string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", CarriedProgram("    b outlives o\n", lines, use), string.Empty);
     }
 
     // q, a region of f's body, has no answer yet where the nested body's result is published: it is a fixed Origin equal to its candidate there (15.6.5), which each Origin that is
@@ -73,7 +73,7 @@ public partial class ClosureResultOriginTest
     [InlineData("bound-afterwards", "var dd: Option<D{origin p}> = .None|let q: Option<ref{p}/i32> = .None", OpenEnds + "b}/ref{c}/i32> = .None|var rr: Option<D{origin r}> = .None|let y: Option<ref{r}/i32> = q|let e7: Option<ref{r}/ref{h}/i32> = .None|return func [e4, e7] (z: ref{c}/i32) -> ref{o}/i32 => z", "dd = .Some(D.init(o))", "return g(b)", "Unsupported_Kd: var cc: Option<C{origin c}> = .None", "Unsupported_Kd: var cc: Option<C{origin c}> = .None")]
     public void ARegionOfAnOuterBodyWithoutAnAnswerIsReadByItsBounds(string form, string outer, string inner, string later, string use, string records, string ordered)
     {
-        foreach (var (premise, expected) in new[] { (string.Empty, records), ("    origin b outlives o\n", ordered) })
+        foreach (var (premise, expected) in new[] { (string.Empty, records), ("    b outlives o\n", ordered) })
         {
             var program = $"{SupplyTypes}func k(b: ref/i32, o: ref/i32) -> ref{{o}}/i32\n{premise}    let f = func [o, b] ()\n        {outer.Replace("|", "\n        ")}\n        let g1 = func [q, b, o] ()\n" +
                 $"            {inner.Replace("|", "\n            ")}\n        {later}\n        return g1@move\n    let m = f@move()\n    let g = m()\n    {use.Replace("|", "\n    ")}\npublic func main() => ()\n";
@@ -90,7 +90,7 @@ public partial class ClosureResultOriginTest
     [InlineData("p = b", "b", "UnprovenOriginRelation_Kd: return func [e7] (z: ref{h}/i32) -> ref{o}/i32 => z")]
     public void AnOpenOuterRegionOutlivesOneThatItBounds(string later, string argument, string records)
     {
-        foreach (var (premise, expected) in new[] { (string.Empty, records), ("    origin b outlives o\n", string.Empty) })
+        foreach (var (premise, expected) in new[] { (string.Empty, records), ("    b outlives o\n", string.Empty) })
         {
             var program = $"{SupplyTypes}func k(b: ref/i32, o: ref/i32) -> ref{{o}}/i32\n{premise}    let f = func [o, b] ()\n        var p = o\n        var q = p\n        let g1 = func [p, q, o] ()\n" +
                 "            var hh: Option<C{origin h}> = .None\n            let e0: Option<ref{p}/ref{h}/i32> = .None\n            let e7: Option<ref{q}/ref{h}/i32> = .None\n" +
@@ -110,7 +110,7 @@ public partial class ClosureResultOriginTest
     public void ASourceBesideLowerBoundsAtAnExclusiveInputIsTheLocatedLimit(string form, string bound, string first, string second, string records)
     {
         var program = $"{SupplyTypes}func k<s/T, z/W>(b: ref/i32, o: ref/i32, l: ref/i32, p: ref/i32, x: Option<s{{b}}/i32>, x2: Option<z{{b}}/i32>, w: ref/(s/T), w2: ref/(z/W)) -> ref{{o}}/i32\n" +
-            "    s is owner or ref\n    z is owner or ref\n    origin b outlives l\n    origin b outlives p\n    origin b outlives o\n    let f = func [b, l, p, x@move, x2@move] ()\n        var cc: Option<C{origin c}> = .None\n" +
+            "    s is owner or ref\n    z is owner or ref\n    b outlives l\n    b outlives p\n    b outlives o\n    let f = func [b, l, p, x@move, x2@move] ()\n        var cc: Option<C{origin c}> = .None\n" +
             $"        let e1: Option<{bound}{{l}}/ref{{c}}/i32> = .None\n        let e2: Option<{bound}{{p}}/ref{{c}}/i32> = .None\n        let r1: {first}\n        let r2: {second}\n" +
             "        return func [r1@move, r2@move] (t: uniq/(Option<ref{c}/i32>)) => ()\n    let m = f@move()\n    var y: Option<ref/i32> = .None\n    m@move(y@uniq)\n    match y\n        .Some(let v) => return v\n        .None => return o\npublic func main() => ()\n";
         CompilationTestHelper.AssertRecordsAtLines(form, program, records);
@@ -119,7 +119,7 @@ public partial class ClosureResultOriginTest
     // c in the meet of each of two exclusive inputs: neither names it whole, so each is the located limit without the clause (99 for 7 on dev). Label: Q-1628's reader.
     [Theory]
     [InlineData("", "Unsupported_Kd: var cc: Option<C{origin c}> = .None | UnprovenOriginRelation_Kd: m(x@uniq, y@uniq, z@uniq)")]
-    [InlineData("    origin b outlives o\n", "")]
+    [InlineData("    b outlives o\n", "")]
     public void AnInputInTwoMeetsIsReadWithWhatACarriedRegionLeadsTo(string premise, string records)
     {
         var program = $"{SupplyTypes}func k(b: ref/i32, o: ref/i32, p: ref/i32) -> ref{{o}}/i32\n{premise}    let f = func [o, b, p] ()\n        var hh: Option<C{{origin h}}> = .None\n        var cc: Option<C{{origin c}}> = .None\n" +

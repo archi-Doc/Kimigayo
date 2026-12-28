@@ -80,10 +80,10 @@ public partial class OriginRecoveryTest
     [InlineData("let x: V{q}\n        get() -> V{nosuch} => storage", "MissingOriginBinding_Kd 9:20")]
     [InlineData("let x: V{nosuch}\n        get() -> V{nosuch} => storage", "MissingOriginBinding_Kd 8:21 | MissingOriginBinding_Kd 9:20")]
     [InlineData("let x: Option<V{q}>\n        get() -> Option<V{p}> => .None", "TypeMismatch_Kd 9:9")]
-    [InlineData("computed x: Option<ref/i32>\n        get(self: ref{origin a}/Self) -> Option<ref{origin r}/i32>\n            origin r outlives nosuch\n            return .None", "MissingOriginBinding_Kd 10:31")]
-    [InlineData("computed x: Option<ref/i32>\n        get(self: ref{origin a}/Self) -> Option<ref{origin r}/i32>\n            origin r outlives a\n            origin a outlives r\n            return .None", "")]
-    [InlineData("computed x: (V{q}, V{q})\n        get(self: ref{origin a}/Self) -> (V{p}, V{origin r})\n            origin r outlives nosuch\n            return $abort(\"no\")", "TypeMismatch_Kd 9:9 | MissingOriginBinding_Kd 10:31")]
-    [InlineData("computed x: (V{q}, V{q})\n        get(self: ref{origin a}/Self) -> (V{q}, V{origin r})\n            origin r outlives nosuch\n            return $abort(\"no\")", "MissingOriginBinding_Kd 10:31")]
+    [InlineData("computed x: Option<ref/i32>\n        get(self: ref{origin a}/Self) -> Option<ref{origin r}/i32>\n            r outlives nosuch\n            return .None", "MissingOriginBinding_Kd 10:24")]
+    [InlineData("computed x: Option<ref/i32>\n        get(self: ref{origin a}/Self) -> Option<ref{origin r}/i32>\n            r outlives a\n            a outlives r\n            return .None", "")]
+    [InlineData("computed x: (V{q}, V{q})\n        get(self: ref{origin a}/Self) -> (V{p}, V{origin r})\n            r outlives nosuch\n            return $abort(\"no\")", "TypeMismatch_Kd 9:9 | MissingOriginBinding_Kd 10:24")]
+    [InlineData("computed x: (V{q}, V{q})\n        get(self: ref{origin a}/Self) -> (V{q}, V{origin r})\n            r outlives nosuch\n            return $abort(\"no\")", "MissingOriginBinding_Kd 10:24")]
     public void AnAccessorsTypeIsComparedButForAnOriginThatRests(string property, string records)
         => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords("struct V {origin s}\n    Self is Copy\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct S {origin q, origin p}\n    public let a: ref{q}/i32\n    public let b: ref{p}/i32\n    public " + property + "\npublic func main() => ()\n").Select(static x => string.Join(' ', x.Split(' ').Take(2)))));
 

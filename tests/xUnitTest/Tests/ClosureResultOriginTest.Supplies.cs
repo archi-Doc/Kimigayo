@@ -89,7 +89,7 @@ public partial class ClosureResultOriginTest
     public void WhatANestedBodySuppliesIsASourceOfTheRegionsItNames(string form, string result, string bound, string name, string lines, string use, string records)
     {
         CompilationTestHelper.AssertRecordsAtLines($"{form}-i", Program(string.Empty), records);
-        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program("    origin b outlives o\n"), string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program("    b outlives o\n"), string.Empty);
 
         string Program(string premise)
         {
@@ -107,7 +107,7 @@ public partial class ClosureResultOriginTest
     {
         const string Made = "return func [r2@move] (s: uniq/ref{h and o}/i32) -> s{h and o}/T => r2@move";
         CompilationTestHelper.AssertRecordsAtLines("by-case-i", Program(string.Empty), $"UnprovenOriginRelation_Kd: {Made} | UnprovenOriginRelation_Kd: return g@move(x@uniq)");
-        CompilationTestHelper.AssertRecordsAtLines("by-case-v", Program("    origin b outlives o\n"), string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines("by-case-v", Program("    b outlives o\n"), string.Empty);
 
         static string Program(string premise)
             => $"{SupplyTypes}func k<s/T>(b: ref/i32, o: ref/i32, v: s{{b}}/T) -> s{{o}}/T\n    s is owner or ref\n{premise}    let f = func [o, b, v@move] ()\n        var hh: Option<C{{origin h}}> = .None\n" +
@@ -195,7 +195,7 @@ public partial class ClosureResultOriginTest
     public void WhatACalleeMayStoreByItsContractIsSupplied(string form, string call)
     {
         CompilationTestHelper.AssertRecordsAtLines($"{form}-i", CalleeProgram(string.Empty, call), "UnprovenOriginRelation_Kd: return f@move()");
-        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", CalleeProgram("    origin b outlives o\n", call), string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", CalleeProgram("    b outlives o\n", call), string.Empty);
     }
 
     // The same where the input that relates the two is a pair's layer over an abstract P, `s{t}/P` (SPEC 8.1.2, 15.6.1; PLAN G2134): the callable may store v, P's Origins, in y,
@@ -209,7 +209,7 @@ public partial class ClosureResultOriginTest
         foreach (var (layer, binders, clause) in new[] { ("s", "s/P", "    s is ref\n"), ("ref", "P", string.Empty) })
         {
             CompilationTestHelper.AssertRecordsAtLines($"{form}-{layer}/P-i", Program(string.Empty), "UnprovenOriginRelation_Kd: return f@move()");
-            CompilationTestHelper.AssertRecordsAtLines($"{form}-{layer}/P-v", Program("    origin b outlives o\n"), string.Empty);
+            CompilationTestHelper.AssertRecordsAtLines($"{form}-{layer}/P-v", Program("    b outlives o\n"), string.Empty);
 
             string Program(string premise)
                 => (SupplyTypes + "func hold<F, A, B, W>(f: ref/F, x: ref/A, s: ref/B, w: ref/W) -> i32\n    F is Callable<(A, B, W) -> ()>\n    return 0\nfunc len<F>(f: ref/F) -> i32 => 0\n" +
@@ -226,7 +226,7 @@ public partial class ClosureResultOriginTest
     [Fact]
     public void ACallableHeldByAFieldStoresWhatItsHolderIsGiven()
     {
-        var program = CalleeProgram("    origin b outlives o\n", "var bx: Bx<ref{b}/i32, ref{t}/i32, Option<ref{t}/ref{b}/i32>> = Bx.init(g@ref)\n            bx.f = giving(z, y)\n            bx.call(z, y@uniq, g)");
+        var program = CalleeProgram("    b outlives o\n", "var bx: Bx<ref{b}/i32, ref{t}/i32, Option<ref{t}/ref{b}/i32>> = Bx.init(g@ref)\n            bx.f = giving(z, y)\n            bx.call(z, y@uniq, g)");
         ScalarEmissionTest.EmitFixture("HeldCallable", program.Replace("public func main() => ()\n", "public func main()\n    let two = 2\n    let x = 41\n    Console.writeLine(\"\\(k(x@ref, two@ref)@follow)\")\n", StringComparison.Ordinal), "41\n");
     }
 
@@ -238,7 +238,7 @@ public partial class ClosureResultOriginTest
     public void WhatATypesClauseMayCallIsRefusedAtTheCall(string form, string types, string local)
     {
         CompilationTestHelper.AssertRecordsAtLines($"{form}-i", Program(string.Empty), "UnprovenConstraint_Kd: run(h5@ref, z, y@uniq, g)");
-        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program("    origin b outlives o\n"), "UnprovenConstraint_Kd: run(h5@ref, z, y@uniq, g)");
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program("    b outlives o\n"), "UnprovenConstraint_Kd: run(h5@ref, z, y@uniq, g)");
 
         string Program(string premise)
         {
@@ -297,7 +297,7 @@ public partial class ClosureResultOriginTest
         string[] limit = ["OwnershipCaseLimit_Kd"], result = ["UnprovenOriginRelation_Kd"], both = [.. result, .. result], stated = [.. Enumerable.Repeat(result[0], others)];
         Assert.Equal(others > 5 ? limit : [.. both, .. stated], Records(string.Empty, string.Empty));
         Assert.Equal(others > 5 ? limit : [.. others > 1 ? both : result, .. stated], Records(", part: Option<t0{o}/s{b}/i32>", string.Empty));
-        Assert.Equal(others > 5 ? limit : stated, Records(string.Empty, "    origin b outlives o\n"));
+        Assert.Equal(others > 5 ? limit : stated, Records(string.Empty, "    b outlives o\n"));
 
         string Each(Func<int, string> text) => string.Concat(Enumerable.Range(0, others).Select(text));
         IEnumerable<string> Records(string part, string premise)
@@ -323,7 +323,7 @@ public partial class ClosureResultOriginTest
         CompilationTestHelper.AssertRecordsAtLines($"{form}-kept", Program(" -> i32", $"let n = {value}|return 0", "let n = f@move()|return o"), records);
 
         string Program(string result, string end, string use)
-            => $"{SupplyTypes}func k(b: ref/i32, o: ref/i32) -> ref{{o}}/i32\n    origin b outlives o\n    let f = func [o, b] (){result}\n        var hh: Option<C{{origin h}}> = .None\n" +
+            => $"{SupplyTypes}func k(b: ref/i32, o: ref/i32) -> ref{{o}}/i32\n    b outlives o\n    let f = func [o, b] (){result}\n        var hh: Option<C{{origin h}}> = .None\n" +
                 $"        {bound.Replace("|", "\n        ")}\n        var cc: Option<C{{origin c}}> = .None\n        let e0: Option<ref{{b}}/ref{{c}}/i32> = .None\n        let e: Option<ref{{{name}}}/ref{{c}}/i32> = .None\n" +
                 $"        {lines.Replace("|", "\n        ")}\n        {end.Replace("|", "\n        ")}\n    {use.Replace("|", "\n    ")}\npublic func main() => ()\n";
     }
@@ -338,7 +338,7 @@ public partial class ClosureResultOriginTest
     [InlineData("meet-led", "j and b", "let e1: Option<ref{j}/ref{o}/i32> = .None", "")]
     public void WhatANestedBodySuppliesLeadsToNoInput(string form, string input, string leads, string records)
     {
-        var source = $"{SupplyTypes}func k(b: ref/i32, o: ref/i32, c0: bool) -> ref{{o}}/i32\n    origin b outlives o\n    let f = func [o, b, c0] ()\n        var jj: Option<D{{origin j}}> = .None\n        var cc: Option<C{{origin c}}> = .None\n" +
+        var source = $"{SupplyTypes}func k(b: ref/i32, o: ref/i32, c0: bool) -> ref{{o}}/i32\n    b outlives o\n    let f = func [o, b, c0] ()\n        var jj: Option<D{{origin j}}> = .None\n        var cc: Option<C{{origin c}}> = .None\n" +
             $"        let e0: Option<ref{{b}}/ref{{c}}/i32> = .None\n        {(leads.Length == 0 ? "let e1 = 0" : leads)}\n        let e: Option<ref{{j and o}}/ref{{c}}/i32> = .None\n" +
             "        let w = func [e] (z: ref{b}/i32) -> ref{j and o}/i32 => z\n        let r = w(b)\n" +
             $"        return func [r, c0] (y: ref{{{input}}}/i32) -> ref{{j and o}}/i32 => if c0 => r else => y\n    let g = f@move()\n    return g(o)\npublic func main() => ()\n";
@@ -364,7 +364,7 @@ public partial class ClosureResultOriginTest
     public void WhatLeadsToAnInputAloneIsWhatItPublishes(string form, string local, string leads, string supplied, string argument, string records)
     {
         CompilationTestHelper.AssertRecordsAtLines($"{form}-n", Program(string.Empty), records);
-        CompilationTestHelper.AssertRecordsAtLines($"{form}-c", Program("    origin b outlives o\n"), string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-c", Program("    b outlives o\n"), string.Empty);
 
         string Program(string premise)
         {
@@ -379,7 +379,7 @@ public partial class ClosureResultOriginTest
     // The region of a shared Borrow of a raw Place (5.2.2) takes supplies as a `let` or `var` region does.
     [Theory]
     [InlineData("raw-i", "", "UnprovenOriginRelation_Kd: let w = func [e] (z: ref{b}/i32) -> ref{u and o}/i32 => z | UnprovenOriginRelation_Kd: return f@move()")]
-    [InlineData("raw-v", "    origin b outlives o\n", "")]
+    [InlineData("raw-v", "    b outlives o\n", "")]
     public void WhatANestedBodySuppliesIsASourceOfARawBorrow(string form, string premise, string records)
     {
         var source = $"{SupplyTypes}func k(b: ref/i32, o: ref/i32, p: raw/i32) -> ref{{o}}/i32\n{premise}    let f = func [o, b, p] ()\n        unsafe\n            let u = (*p)@ref\n            var cc: Option<C{{origin c}}> = .None\n" +
@@ -396,7 +396,7 @@ public partial class ClosureResultOriginTest
     public void ASupplyBesideAFixedLowerBoundIsNoLimit(string form, string captures, string value, string records)
     {
         var source = $"{SupplyTypes}struct Inv {{origin s}}\n    public var f: Option<(ref{{s}}/i32) -> (ref{{s}}/i32)>\n    public init() => self.f = .None\nfunc k(z: ref/i32, x: ref/i32, hb: C) -> ref{{z}}/i32\n" +
-            $"    origin x outlives hb.s\n    origin hb.s outlives z\n    let f = func [hb@move, x] ()\n        var vv: Option<Inv{{origin v}}> = .None\n        var uu: Option<Inv{{origin u}}> = .None\n        let b0: Option<ref{{hb.s}}/ref{{u}}/i32> = .None\n" +
+            $"    x outlives hb.s\n    hb.s outlives z\n    let f = func [hb@move, x] ()\n        var vv: Option<Inv{{origin v}}> = .None\n        var uu: Option<Inv{{origin u}}> = .None\n        let b0: Option<ref{{hb.s}}/ref{{u}}/i32> = .None\n" +
             $"        return func [{captures}] (a: uniq/ref{{v}}/i32, c: uniq/ref{{hb.s}}/i32, w: uniq/ref{{u}}/i32) -> i32\n            w@follow = {value}\n            return 0\n    let g = f@move()\n    return x\npublic func main() => ()\n";
         CompilationTestHelper.AssertRecordsAtLines(form, source, records);
     }
@@ -405,7 +405,7 @@ public partial class ClosureResultOriginTest
     [Fact]
     public void AValueSuppliedAtAMeetIsReturnedWhereTheClauseAllowsIt()
     {
-        var source = SupplyTypes + "func k(b: ref/i32, o: ref/i32) -> ref{o}/i32\n    origin b outlives o\n    let f = func [o, b] ()\n        var hh: Option<C{origin h}> = .None\n        var cc: Option<C{origin c}> = .None\n" +
+        var source = SupplyTypes + "func k(b: ref/i32, o: ref/i32) -> ref{o}/i32\n    b outlives o\n    let f = func [o, b] ()\n        var hh: Option<C{origin h}> = .None\n        var cc: Option<C{origin c}> = .None\n" +
             "        let e0: Option<ref{b}/ref{c}/i32> = .None\n        let e: Option<ref{h and o}/ref{c}/i32> = .None\n" +
             "        let w = func [e] (z: ref{b}/i32) -> ref{h and o}/i32 => z\n        return w(b)\n    return f@move()\n" +
             "public func main()\n    let b = 7\n    let o = 1\n    Console.writeLine(\"\\(k(b@ref, o@ref)@follow)\")\n";
@@ -456,10 +456,10 @@ public partial class ClosureResultOriginTest
 
     // The program of the two theories above: `call` stands in a nested body, where z, b's value, y, a slot at t, and g, which relates the two, are in scope.
     private static string CalleeProgram(string premise, string call)
-        => $"{SupplyTypes}func hand(x: ref{{origin p}}/i32, s: uniq/ref{{origin q}}/i32)\n    origin p outlives q\n    s@follow = x\n" +
+        => $"{SupplyTypes}func hand(x: ref{{origin p}}/i32, s: uniq/ref{{origin q}}/i32)\n    p outlives q\n    s@follow = x\n" +
             "func take(x: ref{origin p}/i32, s: uniq/ref{origin q}/i32, w: Option<ref{q}/ref{p}/i32>) => s@follow = x\n" +
             "struct M {origin m}\n    public let g: ref{m}/i32\n    public init(g: ref{m}/i32) => self.g = g\n" +
-            "    public func put(self: ref/Self, x: ref{origin p}/i32, s: uniq/ref{origin q}/i32)\n        origin p outlives q\n        s@follow = x\n" +
+            "    public func put(self: ref/Self, x: ref{origin p}/i32, s: uniq/ref{origin q}/i32)\n        p outlives q\n        s@follow = x\n" +
             "    public func hold(self: ref/Self, x: ref{origin p}/i32, s: uniq/ref{origin q}/i32, w: Option<ref{q}/ref{p}/i32>) => s@follow = x\n" +
             "func via(f: (ref{p}/i32, uniq/ref{q}/i32, Option<ref{q}/ref{p}/i32>) -> (), x: ref{origin p}/i32, s: uniq/ref{origin q}/i32, w: Option<ref{q}/ref{p}/i32>) => f(x, s, w)\n" +
             "func app<F, A, B, W>(f: ref/F, x: A, s: B, w: W)\n    F is Callable<(A, B, W) -> ()>\n    f(x@move, s@move, w@move)\n" +

@@ -50,7 +50,7 @@ public partial class VirtualOverrideContractTest(ITestOutputHelper output)
     [Theory]
     [InlineData(Original + "override func choose(self: objref/Self, value: ref/i32) -> ref/i32 => value\n()")]
     [InlineData(Original + "override func choose(self: objref/Self, value: ref{source}/i32) -> ref/i32 => value\n()")]
-    [InlineData(Original + "override func choose(self: objref/Self, value: ref/i32) -> ref/i32\n        origin source outlives source\n        return value\n()")]
+    [InlineData(Original + "override func choose(self: objref/Self, value: ref/i32) -> ref/i32\n        source outlives source\n        return value\n()")]
     [InlineData("open struct Base\n    public virtual func run(self: objref/Self, g: ((ref/i32) -> i32, ((ref/i32) -> i32) -> i32)) -> i32 => 1\nstruct Derived : Base\n    override func run(self: objref/Self, g: ((ref/i32) -> i32, ((ref/i32) -> i32) -> i32)) -> i32 => 2\n()")]
     public void RepeatedOriginInheritanceReusesStorage(string source)
     {
@@ -95,19 +95,19 @@ public partial class VirtualOverrideContractTest(ITestOutputHelper output)
 
     [Theory]
     [InlineData("")]
-    [InlineData("        origin a outlives b\n")]
+    [InlineData("        a outlives b\n")]
     public void OriginalOriginRelationsAreBodyPremises(string repeated)
     {
-        var c = MinimalEmissionTest.Analyze("open struct Base\n    public virtual func choose(self: objref/Self, a: ref/i32, b: ref/i32) -> ref{b}/i32\n        origin a outlives b\n        return a\nstruct Derived : Base\n    override func choose(self: objref/Self, a: ref/i32, b: ref/i32) -> ref{b}/i32\n" + repeated + "        return a\n()");
+        var c = MinimalEmissionTest.Analyze("open struct Base\n    public virtual func choose(self: objref/Self, a: ref/i32, b: ref/i32) -> ref{b}/i32\n        a outlives b\n        return a\nstruct Derived : Base\n    override func choose(self: objref/Self, a: ref/i32, b: ref/i32) -> ref{b}/i32\n" + repeated + "        return a\n()");
         var implementation = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(x => x.IsOverride);
         Assert.True(c.Binding.IsVerifiedOriginObligation(new(BindingObligationKind.OriginOutlives, implementation, BindingDeadline.BodyOrigins, Longer: implementation.Parameters[1].Type.TypeOf()!.Origin, Shorter: implementation.Parameters[2].Type.TypeOf()!.Origin)));
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
 
     [Theory]
-    [InlineData("origin a outlives b")]
-    [InlineData("origin a outlives b\n        origin b outlives a")]
-    [InlineData("origin a outlives static")]
+    [InlineData("a outlives b")]
+    [InlineData("a outlives b\n        b outlives a")]
+    [InlineData("a outlives static")]
     public void AnImplementationCannotProveAnAddedRelationUsingItself(string clause)
     {
         var c = MinimalEmissionTest.Analyze("open struct Base\n    public virtual func choose(self: objref/Self, a: ref/i32, b: ref/i32) -> i32 => 1\nstruct Derived : Base\n    override func choose(self: objref/Self, a: ref/i32, b: ref/i32) -> i32\n        " + clause + "\n        return 2\n()");
@@ -124,7 +124,7 @@ public partial class VirtualOverrideContractTest(ITestOutputHelper output)
     public void OriginalNamedEqualityIsInherited(string first, string? second = null)
     {
         second ??= first;
-        var c = MinimalEmissionTest.Analyze("open struct Base\n    public virtual func choose(self: objref/Self, a: ref{origin first}/i32, b: ref{origin second}/i32) -> ref{first}/i32\n        origin first outlives second\n        origin second outlives first\n        return a\nstruct Derived : Base\n    override func choose(self: objref/Self, a: ref" + first + "/i32, b: ref" + second + "/i32) -> ref" + first + "/i32 => a\n()");
+        var c = MinimalEmissionTest.Analyze("open struct Base\n    public virtual func choose(self: objref/Self, a: ref{origin first}/i32, b: ref{origin second}/i32) -> ref{first}/i32\n        first outlives second\n        second outlives first\n        return a\nstruct Derived : Base\n    override func choose(self: objref/Self, a: ref" + first + "/i32, b: ref" + second + "/i32) -> ref" + first + "/i32 => a\n()");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
 
@@ -144,7 +144,7 @@ public partial class VirtualOverrideContractTest(ITestOutputHelper output)
     [InlineData("x: View, g: (View{x.s}, ref/i32) -> i32) -> i32")]
     [InlineData("g: T) -> i32", "g: (ref/i32) -> i32) -> i32")]
     [InlineData("g: P.(Holds).Item) -> i32", "g: (ref/i32) -> i32) -> i32")]
-    [InlineData("x: ref{origin a}/i32, y: ref{origin b}/i32, g: (ref/i32, ref{a}/i32) -> i32) -> i32\n        origin a outlives b\n        origin b outlives a\n        return 1", "x: ref{a}/i32, y: ref{b}/i32, g: (ref/i32, ref{b}/i32) -> i32) -> i32")]
+    [InlineData("x: ref{origin a}/i32, y: ref{origin b}/i32, g: (ref/i32, ref{a}/i32) -> i32) -> i32\n        a outlives b\n        b outlives a\n        return 1", "x: ref{a}/i32, y: ref{b}/i32, g: (ref/i32, ref{b}/i32) -> i32) -> i32")]
     public void ANestedSignatureIsRestatedAsWritten(string original, string? restated = null)
     {
         var c = MinimalEmissionTest.Analyze(CallbackBase + original + BaseBody(original) + CallbackDerived + (restated ?? original) + " => $abort(\"derived\")\n()");
@@ -165,7 +165,7 @@ public partial class VirtualOverrideContractTest(ITestOutputHelper output)
     [InlineData("x: ref{origin a}/i32, y: ref{origin b}/i32, g: (ref{a}/i32, ref/i32) -> i32) -> i32", "x: ref{a}/i32, y: ref{b}/i32, g: (ref{b}/i32, ref/i32) -> i32) -> i32", "a == b")]
     [InlineData("g: T) -> i32", "g: (ref{static}/i32) -> i32) -> i32", "the omitted Origin of ref/i32 == static")]
     [InlineData("x: ref{origin a}/i32, y: ref{origin b}/i32, g: (ref/i32, s{a}/U) -> i32) -> i32", "x: ref{a}/i32, y: ref{b}/i32, g: (ref/i32, s{b}/U) -> i32) -> i32", "a == b", true)]
-    [InlineData("x: ref{origin a}/i32, y: ref{origin b}/i32, g: (ref/i32, ref{a}/i32) -> i32) -> i32\n        origin a outlives b\n        return 1", "x: ref{a}/i32, y: ref{b}/i32, g: (ref/i32, ref{b}/i32) -> i32) -> i32", "a == b")]
+    [InlineData("x: ref{origin a}/i32, y: ref{origin b}/i32, g: (ref/i32, ref{a}/i32) -> i32) -> i32\n        a outlives b\n        return 1", "x: ref{a}/i32, y: ref{b}/i32, g: (ref/i32, ref{b}/i32) -> i32) -> i32", "a == b")]
     public void ANestedSignatureKeepsTheOriginalOrigins(string original, string restated, string expected, bool pair = false)
     {
         var source = CallbackBase + original + BaseBody(original) + CallbackDerived + restated + " => $abort(\"derived\")\n()";
@@ -183,7 +183,7 @@ public partial class VirtualOverrideContractTest(ITestOutputHelper output)
     [Fact]
     public void RepeatedRelationInheritanceReusesStorage()
     {
-        const string Source = "open struct Base\n    public virtual func choose(self: objref/Self, a: ref{origin first}/i32, b: ref{origin second}/i32) -> ref{second}/i32\n        origin first outlives second\n        return a\nstruct Derived : Base\n    override func choose(self: objref/Self, a: ref{first}/i32, b: ref{second}/i32) -> ref{second}/i32\n        origin first outlives second\n        return a\n()";
+        const string Source = "open struct Base\n    public virtual func choose(self: objref/Self, a: ref{origin first}/i32, b: ref{origin second}/i32) -> ref{second}/i32\n        first outlives second\n        return a\nstruct Derived : Base\n    override func choose(self: objref/Self, a: ref{first}/i32, b: ref{second}/i32) -> ref{second}/i32\n        first outlives second\n        return a\n()";
         var c = MinimalEmissionTest.Analyze(Source);
         var complete = true;
         Assert.Equal(0, AllocationMeasurement.Measure(() => complete &= c.Bind().IsComplete));
@@ -193,7 +193,7 @@ public partial class VirtualOverrideContractTest(ITestOutputHelper output)
     [Fact]
     public void OriginProofDiagnosticsRetainTheOriginalContractInCliAndLsp()
     {
-        const string Source = "open struct Base\n    public virtual func choose(self: objref/Self, a: ref/i32, b: ref/i32) -> i32 => 1\nstruct Derived : Base\n    override func choose(self: objref/Self, a: ref/i32, b: ref/i32) -> i32\n        origin a outlives b\n        return 2\n()";
+        const string Source = "open struct Base\n    public virtual func choose(self: objref/Self, a: ref/i32, b: ref/i32) -> i32 => 1\nstruct Derived : Base\n    override func choose(self: objref/Self, a: ref/i32, b: ref/i32) -> i32\n        a outlives b\n        return 2\n()";
         var path = Path.GetFullPath("virtual-origin-contract.kimi");
         var c = MinimalEmissionTest.Analyze(Source, path);
         c.Binding.ReportDiagnostics();

@@ -152,10 +152,10 @@ public class InputDependentValueCallTest
     // the statement or initializer that accesses `z` (`conflict`, the MIR's span, H5). A store through a Closure's capture `holder@uniq`: the
     // capture's Loan stands in `c`'s own Origins and lives as long as `c` (SPEC 15.6, 15.6.5; DECISIONS Q34; PLAN G148 (2)).
     [Theory]
-    [InlineData("func use(z: uniq/i32, x: ref/i32) -> i32\n    origin z outlives x\n    var holder: ref{x}/i32 = x\n    var c = func [holder@uniq] (b: ref{x}/i32) -> i32\n        holder@follow = b\n        return 0\n    c(z@follow@ref)\n    return holder@follow\n", true)]
-    [InlineData("func use(x: ref/i32, z: uniq/i32) -> i32\n    origin z outlives x\n    let c = func (b: uniq{x}/i32) -> uniq{x}/i32 => b\n    let r = c(z)\n    r@follow = 1\n    return z@follow\n", true)]
-    [InlineData("func use(x: ref/i32, z: uniq/i32) -> i32\n    origin z outlives x\n    func helper(b: uniq{x}/i32) -> uniq{x}/i32 => b\n    let r = helper(z)\n    let view = z@follow@ref\n    r@follow = view@follow + 40\n    return view@follow\n", false, "z@follow@ref")]
-    [InlineData("func use(z: uniq/i32, x: ref/i32) -> i32\n    origin z outlives x\n    func helper(h: uniq/ref{x}/i32, b: ref{x}/i32) -> i32\n        h@follow = b\n        return 0\n    var holder: ref{x}/i32 = x\n    helper(holder@uniq, z@follow@ref)\n    z@follow = 41\n    return holder@follow\n", false, "z@follow = 41")]
+    [InlineData("func use(z: uniq/i32, x: ref/i32) -> i32\n    z outlives x\n    var holder: ref{x}/i32 = x\n    var c = func [holder@uniq] (b: ref{x}/i32) -> i32\n        holder@follow = b\n        return 0\n    c(z@follow@ref)\n    return holder@follow\n", true)]
+    [InlineData("func use(x: ref/i32, z: uniq/i32) -> i32\n    z outlives x\n    let c = func (b: uniq{x}/i32) -> uniq{x}/i32 => b\n    let r = c(z)\n    r@follow = 1\n    return z@follow\n", true)]
+    [InlineData("func use(x: ref/i32, z: uniq/i32) -> i32\n    z outlives x\n    func helper(b: uniq{x}/i32) -> uniq{x}/i32 => b\n    let r = helper(z)\n    let view = z@follow@ref\n    r@follow = view@follow + 40\n    return view@follow\n", false, "z@follow@ref")]
+    [InlineData("func use(z: uniq/i32, x: ref/i32) -> i32\n    z outlives x\n    func helper(h: uniq/ref{x}/i32, b: ref{x}/i32) -> i32\n        h@follow = b\n        return 0\n    var holder: ref{x}/i32 = x\n    helper(holder@uniq, z@follow@ref)\n    z@follow = 41\n    return holder@follow\n", false, "z@follow = 41")]
     public void FixedInputsPreserveTheirActualLoans(string body, bool valid, string conflict = "")
     {
         var source = body + "\npublic func main() => ()";

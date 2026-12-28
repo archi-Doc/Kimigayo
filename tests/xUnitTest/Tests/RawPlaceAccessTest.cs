@@ -342,8 +342,8 @@ public class RawPlaceAccessTest
         { Wrap + "func g(p: raw/[2 of i32]) -> i32\n    unsafe\n        let e = (*p)[^1]@uniq\n        return wrap(e@follow@ref)()", "UnsatisfiedOriginRelation_Kd: e@follow@ref" },
         { Wrap + "func g(p: raw/Dictionary<i32, i32>) -> i32\n    unsafe\n        let e = (*p)[1]@uniq\n        return wrap(e@follow@ref)()", "UnsatisfiedOriginRelation_Kd: e@follow@ref" },
         { "struct Box<E>\n    public let item: E\n    public init(item: E) => self.item = item@move\nfunc g<s/T>(b: ref{static}/Box<s{origin a}/T>, p: raw/i32, k: (uniq{a}/i32) -> ())\n    s is owner or ref\n    unsafe => k((*p)@uniq)", "UnsatisfiedOriginRelation_Kd: (*p)@uniq" },
-        { "func g(p: raw/i32, x: ref{origin b}/i32) -> uniq{b}/i32\n    origin b outlives static\n    origin static outlives b\n    unsafe => return (*p)@uniq", "UnsatisfiedOriginRelation_Kd: (*p)@uniq" },
-        { Node + "func g(p: raw/(obj/N), w: ref{origin a}/i32) -> objuniq{a}/N\n    origin a outlives static\n    origin static outlives a\n    unsafe => return (*p)@objuniq", "UnsatisfiedOriginRelation_Kd: (*p)@objuniq" },
+        { "func g(p: raw/i32, x: ref{origin b}/i32) -> uniq{b}/i32\n    b outlives static\n    static outlives b\n    unsafe => return (*p)@uniq", "UnsatisfiedOriginRelation_Kd: (*p)@uniq" },
+        { Node + "func g(p: raw/(obj/N), w: ref{origin a}/i32) -> objuniq{a}/N\n    a outlives static\n    static outlives a\n    unsafe => return (*p)@objuniq", "UnsatisfiedOriginRelation_Kd: (*p)@objuniq" },
         { Wrap + "func g<s/T>(x: s/T, p: raw/i32) -> (() -> i32)\n    s is ref or uniq\n    unsafe\n        let e = (*p)@s\n        return wrap(e@follow@ref)", "UnsatisfiedOriginRelation_Kd: e@follow@ref" },
         { Wrap + "func g(p: raw/i32) -> i32\n    unsafe\n        let e = (*p)@uniq\n        let v = e@follow@ref\n        return wrap(v)() + wrap(v)()", "UnsatisfiedOriginRelation_Kd: v | UnsatisfiedOriginRelation_Kd: v" },
         // A callback's relation is judged as the same chain in the body: a finite Origin that has to outlive a fixed one outside its bound is Refuted,
@@ -354,7 +354,7 @@ public class RawPlaceAccessTest
         // An omitted result over a pair input is the pair's own Origin, `static` in the case where `s` is owner (SPEC 15.4.3).
         { "func at<s/T>(x: s/T, p: raw/i32) -> ref/i32\n    s is owner or ref\n    unsafe\n        let e = (*p)@uniq\n        return e@follow@ref", "UnsatisfiedOriginRelation_Kd: e@follow@ref" },
         { "func at<s/T, U>(x: s/U, p: raw/i32) -> ref/i32\n    s is owner or ref\n    unsafe\n        let e = (*p)@uniq\n        return e@follow@ref", "UnsatisfiedOriginRelation_Kd: e@follow@ref" },
-        { "func at<s/T>(x: s/ref{origin b}/i32, y: ref/T, p: raw/i32) -> ref{b}/i32\n    s is owner or ref\n    origin b outlives static\n    origin static outlives b\n    unsafe\n        let e = (*p)@uniq\n        return e@follow@ref", "UnsatisfiedOriginRelation_Kd: e@follow@ref" },
+        { "func at<s/T>(x: s/ref{origin b}/i32, y: ref/T, p: raw/i32) -> ref{b}/i32\n    s is owner or ref\n    b outlives static\n    static outlives b\n    unsafe\n        let e = (*p)@uniq\n        return e@follow@ref", "UnsatisfiedOriginRelation_Kd: e@follow@ref" },
 
         // Two binders, `static` where one is a borrow and the other is none: the omitted Origin is `static` where `t` is owner, and `n` outlives it
         // where `s` is a borrow (the well-formed `ref/Box<s{n}/T>`): at a return, a call's argument and a Closure's return.
@@ -393,11 +393,11 @@ public class RawPlaceAccessTest
     [InlineData(Hold + "func g(p: raw/i32)\n    unsafe\n        let v: ref{static}/i32 = (*p)@ref\n        hold(v)")]
     [InlineData(Wrap + Node + "func g(p: raw/N) -> i32\n    unsafe => return wrap((*p).r())()")]
     [InlineData(Wrap + "func g(p: raw/Dictionary<i32, i32>) -> i32\n    unsafe => return wrap((*p)[1]@ref)()")]
-    [InlineData(Node + "func g(p: raw/(obj/N), w: ref{origin a}/i32) -> objref{a}/N\n    origin a outlives static\n    origin static outlives a\n    unsafe => return (*p)@objref")]
+    [InlineData(Node + "func g(p: raw/(obj/N), w: ref{origin a}/i32) -> objref{a}/N\n    a outlives static\n    static outlives a\n    unsafe => return (*p)@objref")]
     [InlineData(Wrap + "func g<s/T>(x: s/T, p: raw/i32) -> (() -> i32)\n    s is ref\n    unsafe\n        let e = (*p)@s\n        return wrap(e@follow@ref)")]
     [InlineData(Hold + Node + "func g(p: raw/N)\n    unsafe\n        _ = (*p).m()\n        let v: ref{static}/N = (*p)@ref\n        hold(v)")]
     [InlineData(Read + "func g(p: raw/i32, t: bool, s: ref{static}/i32) -> i32\n    unsafe\n        let e = (*p)@uniq\n        let v = if t => s else => e@follow@ref\n        return read(v)")]
-    [InlineData(Read + "func g(p: raw/i32, t: bool, s: ref{origin b}/i32) -> i32\n    origin b outlives static\n    origin static outlives b\n    unsafe\n        let e = (*p)@uniq\n        let v = if t => s else => e@follow@ref\n        return read(v)")]
+    [InlineData(Read + "func g(p: raw/i32, t: bool, s: ref{origin b}/i32) -> i32\n    b outlives static\n    static outlives b\n    unsafe\n        let e = (*p)@uniq\n        let v = if t => s else => e@follow@ref\n        return read(v)")]
     [InlineData("func at<s/T>(x: s/T, p: raw/i32) -> ref/i32\n    s is owner or ref\n    unsafe => return (*p)@ref\nfunc g(p: raw/i32) -> ref{static}/i32 => at(5, p)")]
     [InlineData("func at<s/T>(x: s/T, p: raw/i32) -> ref/i32\n    s is ref or uniq\n    unsafe\n        let e = (*p)@uniq\n        return e@follow@ref")]
     [InlineData("func at<s/T, U>(x: s/U, p: raw/i32) -> ref/i32\n    s is ref or uniq\n    unsafe\n        let e = (*p)@uniq\n        return e@follow@ref")]
@@ -424,7 +424,7 @@ public class RawPlaceAccessTest
     [InlineData(Hold + Part + "func f(p: raw/X{static})\n    unsafe\n        let b = (*p).r.0@ref\n        hold(b)", "")]
     [InlineData(Hold + "func f(p: raw/Slice<i32>{static})\n    unsafe\n        let b = (*p)[0]@ref\n        hold(b)", "")]
     [InlineData(Part + "func f(p: raw/X{static}) -> () -> i32\n    unsafe\n        let b = (*p).r.0@ref\n        let c = func [b] () -> i32 => b@follow\n        let h: () -> i32 = c@move\n        return h@move", "")]
-    [InlineData(Hold + Part + "func f(x: ref/i32, p: raw/X{static})\n    origin x outlives static\n    unsafe\n        let b = (*p).r.0@ref\n        let m: ref{b}/i32 = x\n        hold(m)", "")]
+    [InlineData(Hold + Part + "func f(x: ref/i32, p: raw/X{static})\n    x outlives static\n    unsafe\n        let b = (*p).r.0@ref\n        let m: ref{b}/i32 = x\n        hold(m)", "")]
     [InlineData(Hold + Part + "func f(x: ref/i32, p: raw/X{static})\n    unsafe\n        let b = (*p).r.0@ref\n        let m: ref{b}/i32 = x\n        hold(m)", "UnprovenOriginRelation_Kd: x")]
     [InlineData(Hold + "func f(x: ref/i32, p: raw/Slice<i32>{static})\n    unsafe\n        let b = (*p)[0]@ref\n        let m: ref{b}/i32 = x\n        hold(m)", "UnprovenOriginRelation_Kd: x")]
     [InlineData(Hold + Part + "func f(p: raw/X{origin q}, z: ref{q}/i32)\n    unsafe\n        let b = (*p).r.0@ref\n        hold(b)", "UnprovenConstraint_Kd: hold(b)")]

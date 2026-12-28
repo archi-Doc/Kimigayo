@@ -11,7 +11,7 @@ namespace XunitTest;
 /// Fail-before on bb9527d06: every invalid program accepted; run natively on dev, each reads freed storage (91 for 7 at O0 and O2).</summary>
 public sealed partial class RetentionTest
 {
-    private const string KeepsInput = "func keep(o: uniq/ref{origin b}/i32, x: ref{origin a}/i32)\n    origin a outlives b\n    o@follow = x\n";
+    private const string KeepsInput = "func keep(o: uniq/ref{origin b}/i32, x: ref{origin a}/i32)\n    a outlives b\n    o@follow = x\n";
 
     private const string Taker = "contract Tg<A, B>\n    func put(self: ref/Self, o: uniq/B, x: A)\nfunc give<V, P, Q>(h: ref/V, o: uniq/Q, x: P)\n    V is Tg<P, Q>\n    h.put(o@move, x@move)\n";
 
@@ -23,13 +23,13 @@ public sealed partial class RetentionTest
 
     private const string WrapsUnder = HeldInit + "    " + PutsByF + "func mkw<F, A, B>(f: F, a: A, b: B) -> Wr<F, A, B>\n    {0}\n    return Wr.init(f@move)\n";
 
-    private const string ByElement = "func g(z: ref{origin p}/i32, m: ref{origin q}/i32, c: uniq{p}/Array<i32>) -> i32\n    origin p outlives q\n";
+    private const string ByElement = "func g(z: ref{origin p}/i32, m: ref{origin q}/i32, c: uniq{p}/Array<i32>) -> i32\n    p outlives q\n";
 
     private const string PutsElement = "    var r: ref{q}/i32 = m\n    give(s@ref, r@uniq, c@follow[0]@ref)\n";
 
     // `T is i32` is a premise of g, under which the condition of Wd is proven by the two `outlives` (a body without an identity premise reports it unproven).
     private const string ByIdentity = "struct Wd<D> {origin b}\n{0}    public let d: Option<D>\n    public let w: Option<ref{b}/i32>\n    public init()\n        self.d = .None\n        self.w = .None\n{1}" +
-        "func g<T>(s: ref/Wd<ref{origin p}/i32>{q}, m: ref{origin q}/i32, c: uniq{p}/Array<i32>, u: T) -> i32\n    T is i32\n    origin p outlives q\n    origin q outlives p\n" +
+        "func g<T>(s: ref/Wd<ref{origin p}/i32>{q}, m: ref{origin q}/i32, c: uniq{p}/Array<i32>, u: T) -> i32\n    T is i32\n    p outlives q\n    q outlives p\n" +
         "    var r: ref{q}/i32 = m\n    give(s, r@uniq, c@follow[0]@ref)\n";
 
     private const string PutsInput = "public func put(self: ref/Self, o: uniq/ref{b}/i32, x: D) => o@follow = x\n";
@@ -51,7 +51,7 @@ public sealed partial class RetentionTest
     private const string ByEither = "contract Same<X, Y>\n    X is Y\n" + TwoPaths + "struct Wd<D, H, K> {origin b}\n    Self is C0<D, ref{b}/i32> when {0}\n    Self is C1<D, ref{b}/i32> when K is D, K is ref{b}/i32\n" +
         "    public let d: Option<D>\n    public let h: Option<H>\n    public let k: Option<K>\n    public let w: Option<ref{b}/i32>\n    public init()\n        self.d = .None\n        self.h = .None\n        self.k = .None\n        self.w = .None\n" +
         "    public func put(self: ref/Self, o: uniq/ref{b}/i32, x: D)\n        D is ref{b}/i32\n        o@follow = x\n" +
-        "func g<T>(s: ref/Wd<ref{origin p}/i32, {1}>{q}, m: ref{origin q}/i32, c: uniq{p}/Array<i32>, u: T) -> i32\n    T is i32\n    origin p outlives q\n    origin q outlives p\n" +
+        "func g<T>(s: ref/Wd<ref{origin p}/i32, {1}>{q}, m: ref{origin q}/i32, c: uniq{p}/Array<i32>, u: T) -> i32\n    T is i32\n    p outlives q\n    q outlives p\n" +
         "    var r: ref{q}/i32 = m\n    give(s, r@uniq, c@follow[0]@ref)\n";
 
     [Theory]
@@ -90,7 +90,7 @@ public sealed partial class RetentionTest
         "func same<T>(o: uniq{origin s}/T, y: ref{origin t}/T) -> uniq{s and t}/T => o\ncontract Tl<A, B>\n    func put(self: ref/Self, o: uniq/B, w: ref/A, x: A)\n" +
             "struct Wr<F, A, B>\n    Self is Tl<A, B> when F is Callable<(uniq/B, ref/A) -> uniq/A>\n        public func put(self: ref/Self, o: uniq/B, w: ref/A, x: A) => self.f(o@move, w)@follow = x@move\n" + Wraps +
             "func give<V, P, Q>(h: ref/V, o: uniq/Q, w: ref/P, x: P)\n    V is Tl<P, Q>\n    h.put(o@move, w, x@move)\n" + ByElement +
-            "    origin q outlives p\n    let s = mkw(same<ref{q}/i32>, z, m)\n    let zz: ref{p}/i32 = z\n    var r: ref{q}/i32 = m\n    give(s@ref, r@uniq, zz@ref, c@follow[0]@ref)\n")] // cmp-lnd: a place it lends (O-838 (A))
+            "    q outlives p\n    let s = mkw(same<ref{q}/i32>, z, m)\n    let zz: ref{p}/i32 = z\n    var r: ref{q}/i32 = m\n    give(s@ref, r@uniq, zz@ref, c@follow[0]@ref)\n")] // cmp-lnd: a place it lends (O-838 (A))
     public void ARecordKeepsWhatTheIdentitiesAndCallablesOfItsConformanceKeep(string program, params string[] parts)
     {
         var source = parts.Select((part, i) => (part, i)).Aggregate(program, (text, x) => text.Replace($"{{{x.i}}}", x.part, StringComparison.Ordinal));

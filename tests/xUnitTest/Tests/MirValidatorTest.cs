@@ -1839,7 +1839,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
             func pick(s: ref/string) -> ref{s}/string => s
             func pinned(s: ref{static}/string) -> i32 => 1
             func bound(s: ref{origin b}/string) -> i32
-                origin b outlives static
+                b outlives static
                 return 1
             func first(s: ref/string, tail: i32 = if s.isEmpty => 1 else => second(s)) -> i32 => tail
             func second(s: ref/string, tail: i32 = if s.isEmpty => 2 else => first(s)) -> i32 => tail

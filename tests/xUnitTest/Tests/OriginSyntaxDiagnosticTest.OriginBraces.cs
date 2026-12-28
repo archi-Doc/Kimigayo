@@ -140,18 +140,18 @@ public sealed partial class OriginSyntaxDiagnosticTest
 
     // SPEC F.6.1: an alias takes no body, whatever its lines are: one record for the block.
     [Theory]
-    [InlineData("alias Outer§\n    origin a outlives b\n    origin b outlives a§\nfunc f() => ()", "MisplacedSyntax_Kd")]
+    [InlineData("alias Outer§\n    a outlives b\n    b outlives a§\nfunc f() => ()", "MisplacedSyntax_Kd")]
     public void AnAliasTakesNoBody(string marked, string code)
         => Assert.Equal(code, Assert.Single(Parse(marked.Replace("§", string.Empty, StringComparison.Ordinal)).Diagnostics.Finalize(rejected: true).Diagnostics).Code);
 
     // SPEC 15.3.4, F.8: `own` and `origin` name no Origin in a relation either, also in parentheses.
     [Theory]
-    [InlineData("origin a outlives §own§")]
-    [InlineData("origin §own§ outlives a")]
-    [InlineData("origin (§own§) outlives a")]
-    [InlineData("origin a outlives (§own§ and a)")]
-    [InlineData("origin a outlives a.§own§")]
-    [InlineData("origin §origin§ outlives a")]
+    [InlineData("a outlives §own§")]
+    [InlineData("§own§ outlives a")]
+    [InlineData("(§own§) outlives a")]
+    [InlineData("a outlives (§own§ and a)")]
+    [InlineData("a outlives a.§own§")]
+    [InlineData("§origin§ outlives a")]
     public void ARelationNamesNoOriginOwn(string clause) => OneRecord("func f(x: ref{origin a}/i32)\n    " + clause + "\n    return", "ExpectedSyntax_Kd", "Expected Name");
 
     // SPEC 15.3.3, 23.1.2, F.8: `outlives` is the one operator of a relation: `==` is one record at the operator wherever a relation stands, also behind a

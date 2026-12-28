@@ -91,7 +91,7 @@ public sealed partial class MirBorrowsTest
         group Helpers
             public func evaluate<T>(sample: ref{origin s}/T, marker: ref{origin m}/i32 = sample.view()) -> ref{m}/i32
                 T is View
-                origin s outlives m
+                s outlives m
                 return marker
         public func main()
             var leaf = Leaf.init()
@@ -113,7 +113,7 @@ public sealed partial class MirBorrowsTest
         group Helpers
             public func evaluate<T>(sample: ref{origin s}/T, marker: ref{origin m}/i32 = sample.view()) -> ref{m}/i32
                 T is View
-                origin s outlives m
+                s outlives m
                 return marker
         public func main()
             var leaf = Leaf.init()
@@ -133,7 +133,7 @@ public sealed partial class MirBorrowsTest
         group Helpers
             public func evaluate<T>(sample: ref{origin s}/T, marker: ref{origin m}/i32 = sample.view()) -> i32
                 T is View
-                origin s outlives m
+                s outlives m
                 return marker@follow
         public func main()
             var leaf = Leaf.init()
@@ -156,7 +156,7 @@ public sealed partial class MirBorrowsTest
         group Helpers
             public func evaluate<T>(sample: ref{origin s}/T, marker: ref{origin m}/i32 = sample.peek()) -> ref{m}/i32
                 T is Peek
-                origin s outlives m
+                s outlives m
                 return marker
         public func main()
             var leaf = Leaf.init()
@@ -179,7 +179,7 @@ public sealed partial class MirBorrowsTest
         group Helpers
             public func evaluate<T>(sample: ref{origin s}/T, marker: ref{origin m}/i32 = sample.peek()) -> ref{m}/i32
                 T is Peek
-                origin s outlives m
+                s outlives m
                 return marker
         public func main()
             var leaf = Leaf.init()

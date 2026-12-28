@@ -146,7 +146,7 @@ public class ComponentSummaryTest
     [InlineData("c34", "Hook", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
     [InlineData("c39", "Text.FixedBuffer{origin a}", "", ConstraintProof.Refuted, ConstraintProof.Refuted)]
     [InlineData("c40", "Box<Text.FixedBuffer{origin a}>", "", ConstraintProof.Refuted, ConstraintProof.Refuted)]
-    [InlineData("c41", "Node<i32>", "origin x.a outlives static\n    origin static outlives x.a", ConstraintProof.Proven, ConstraintProof.Refuted)]
+    [InlineData("c41", "Node<i32>", "x.a outlives static\n    static outlives x.a", ConstraintProof.Proven, ConstraintProof.Refuted)]
     [InlineData("c42", "Node<i32>", "", ConstraintProof.Unknown, ConstraintProof.Refuted)]
     [InlineData("r1", "Nest<i32>", "", ConstraintProof.Proven, ConstraintProof.Proven)]
     [InlineData("r1b", "Nest<Text.FixedBuffer{origin a}>", "", ConstraintProof.Refuted, ConstraintProof.Refuted)]

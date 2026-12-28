@@ -31,10 +31,10 @@ public partial class LocalRegionInferenceTest
     // lower bounds, where one of them is a `let` region without a candidate too, so its result, a `let` slot after it and a Closure that captures the slot read it as that one. In lat and
     // pass m is p, so p must outlive w; in cap the Closure takes a value `{p}` alone. Before, the region had no candidate: the -i of lat and pass were accepted, cap-v was refused.
     [Theory]
-    [InlineData("lat-v", "    origin p outlives w\n", "    let e0 = E.init(.None)\n    let r = pick(if c => a@move else => e0@move)\n    let k0: Option<ref{r.s}/i32> = .None\n    let m0: Option<ref{w}/i32> = k0\n    return 0\n", "")]
+    [InlineData("lat-v", "    p outlives w\n", "    let e0 = E.init(.None)\n    let r = pick(if c => a@move else => e0@move)\n    let k0: Option<ref{r.s}/i32> = .None\n    let m0: Option<ref{w}/i32> = k0\n    return 0\n", "")]
     [InlineData("lat-i", "", "    let e0 = E.init(.None)\n    let r = pick(if c => a@move else => e0@move)\n    let k0: Option<ref{r.s}/i32> = .None\n    let m0: Option<ref{w}/i32> = k0\n    return 0\n", "UnprovenOriginRelation_Kd: let m0: Option<ref{w}/i32> = k0")]
-    [InlineData("pass-v", "    origin p outlives q\n    origin p outlives w\n", "    let r = pass(out(if c => a@move else => b@move))\n    let m0: Option<ref{w}/i32> = r\n    return 0\n", "")]
-    [InlineData("pass-i", "    origin p outlives q\n", "    let r = pass(out(if c => a@move else => b@move))\n    let m0: Option<ref{w}/i32> = r\n    return 0\n", "UnprovenOriginRelation_Kd: let m0: Option<ref{w}/i32> = r")]
+    [InlineData("pass-v", "    p outlives q\n    p outlives w\n", "    let r = pass(out(if c => a@move else => b@move))\n    let m0: Option<ref{w}/i32> = r\n    return 0\n", "")]
+    [InlineData("pass-i", "    p outlives q\n", "    let r = pass(out(if c => a@move else => b@move))\n    let m0: Option<ref{w}/i32> = r\n    return 0\n", "UnprovenOriginRelation_Kd: let m0: Option<ref{w}/i32> = r")]
     [InlineData("cap-v", "", "    let e0 = E.init(.None)\n    let r = pick(if c => a@move else => e0@move)\n    let h = func [r@move] (z: ref{p}/i32) -> i32 => tell(r@move, z)\n    return h@move(v)\n", "")]
     [InlineData("cap-i", "", "    let e0 = E.init(.None)\n    let r = pick(if c => a@move else => e0@move)\n    let h = func [r@move] (z: ref{w}/i32) -> i32 => tell(r@move, z)\n    return h@move(w)\n", "UnprovenOriginRelation_Kd: let h = func [r@move] (z: ref{w}/i32) -> i32 => tell(r@move, z)")]
     public void ACallsRegionOfLowerBoundsAloneIsTheStrongest(string form, string premises, string body, string records)
@@ -54,7 +54,7 @@ public partial class LocalRegionInferenceTest
     [InlineData("two-turned-i", "", "p", "    let y = p\n    let x = y\n    let f: (ref{x}/i64) -> ref{x}/i64 = h\n    let k: (ref{y}/i64) -> ref{y}/i64 = h\n    return both(k@move, f@move, p)\n", "Unsupported_Kd: return both(k@move, f@move, p)")]
     [InlineData("up-v", "", "p", "    let x = p\n    let f: (ref{x}/i64) -> ref{p}/i64 = h\n    return call(f@move, p)\n", "")]
     [InlineData("down-i", "", "p", "    let x = p\n    let f: (ref{p}/i64) -> ref{x}/i64 = h\n    return call(f@move, p)\n", "Unsupported_Kd: return call(f@move, p)")]
-    [InlineData("at-v", "    origin o outlives q\n", "q", "    let x = pick(v@move, q)\n    let f: (ref{x}/i64) -> ref{x}/i64 = h\n    return call(f@move, x)\n", "")]
+    [InlineData("at-v", "    o outlives q\n", "q", "    let x = pick(v@move, q)\n    let f: (ref{x}/i64) -> ref{x}/i64 = h\n    return call(f@move, x)\n", "")]
     [InlineData("at-i", "", "q", "    let x = pick(v@move, q)\n    let f: (ref{x}/i64) -> ref{x}/i64 = h\n    return call(f@move, x)\n", "UnprovenOriginRelation_Kd: return call(f@move, x)")]
     [InlineData("arg-v", "", "o and q", "    let y = pick(v@move, q)\n    let x = y\n    let f: (ref{x}/i64) -> ref{x}/i64 = h\n    return call(f@move, y)\n", "")]
     [InlineData("arg-turned-v", "", "o and q", "    let y = pick(v@move, q)\n    let x = y\n    let f: (ref{x}/i64) -> ref{x}/i64 = h\n    return turned(y, f@move)\n", "")]
@@ -68,11 +68,11 @@ public partial class LocalRegionInferenceTest
     // (GraphCases; before, a Debug build stopped there). v is c exactly where c outlives r0.
     // Labels: `artifacts/units/region-solution/t1b/attack/labels4.tsv`, lowmeetpre (V 0.7, I 0.68), without what d does not read.
     [Theory]
-    [InlineData("lowmeetpre-v", "    origin c outlives r0\n", "")]
+    [InlineData("lowmeetpre-v", "    c outlives r0\n", "")]
     [InlineData("lowmeetpre-i", "", "UnprovenOriginRelation_Kd: let d = func [k0@move] (w: ref{c}/i32) -> ref{v}/i32 => w")]
     public void ABoundHandedToAValueOfOtherCasesIsReadByTheBodysRelations(string form, string premise, string records)
     {
-        var program = Callback + "func use(y: ref/i32) -> i32 => 0\nfunc k<s/T>(x: ref{origin c}/i32, r0: ref/i32, rp: raw/i32, fc: C, fs: (s{static}/i32) -> i32) -> i32\n    s is owner or ref\n    origin fc.s outlives c\n    origin c outlives fc.s\n" + premise +
+        var program = Callback + "func use(y: ref/i32) -> i32 => 0\nfunc k<s/T>(x: ref{origin c}/i32, r0: ref/i32, rp: raw/i32, fc: C, fs: (s{static}/i32) -> i32) -> i32\n    s is owner or ref\n    fc.s outlives c\n    c outlives fc.s\n" + premise +
             "    unsafe\n        let u = (*rp)@uniq\n        let cb: C{u} = C.init(use)\n        let w0: (C{origin y}, (s{y}/i32) -> i32) = (cb@move, fs@move)\n" +
             "        var k0: Option<C{origin v}> = .Some(fc@move)\n        let e: Option<ref{u and r0}/ref{v}/i32> = .None\n" +
             "        let d = func [k0@move] (w: ref{c}/i32) -> ref{v}/i32 => w\n    return 0\npublic func main() => ()\n";
@@ -85,16 +85,16 @@ public partial class LocalRegionInferenceTest
     // no premise: y has no candidate in either case. bare: y is read as x0 where s is owner; where s is ref it is h. rec: where s is owner k, over the `var` region r
     // alone, has no candidate and gives w none, so g must outlive q; where s is ref it is f. Labels: blind for lgc-i, lgd-i (.84, .85), the others the author's, by the spelled forms.
     [Theory]
-    [InlineData("lgc-v", "    origin f outlives g\n    origin f outlives q\n    origin g outlives q\n", "    let dx: Option<D{x}> = .None\n    let cg: Option<C{g}> = .None\n    let y1: (Option<C{origin y}>, Option<D{y}>) = (cg@move, dx)\n" + ReadAtQ, "", "")]
-    [InlineData("lgc-i", "    origin f outlives g\n    origin f outlives q\n", "    let dx: Option<D{x}> = .None\n    let cg: Option<C{g}> = .None\n    let y1: (Option<C{origin y}>, Option<D{y}>) = (cg@move, dx)\n" + ReadAtQ, "", "let e1")]
-    [InlineData("lgd-v", "    origin f outlives g\n    origin f outlives q\n    origin g outlives q\n", "    let dx: Option<D{x}> = .None\n    let cg: Option<C{g}> = .None\n    let y1: (Option<D{origin y}>, Option<C{y}>) = (dx, cg@move)\n" + ReadAtQ, "", "")]
-    [InlineData("lgd-i", "    origin f outlives g\n    origin f outlives q\n", "    let dx: Option<D{x}> = .None\n    let cg: Option<C{g}> = .None\n    let y1: (Option<D{origin y}>, Option<C{y}>) = (dx, cg@move)\n" + ReadAtQ, "", "let e1")]
+    [InlineData("lgc-v", "    f outlives g\n    f outlives q\n    g outlives q\n", "    let dx: Option<D{x}> = .None\n    let cg: Option<C{g}> = .None\n    let y1: (Option<C{origin y}>, Option<D{y}>) = (cg@move, dx)\n" + ReadAtQ, "", "")]
+    [InlineData("lgc-i", "    f outlives g\n    f outlives q\n", "    let dx: Option<D{x}> = .None\n    let cg: Option<C{g}> = .None\n    let y1: (Option<C{origin y}>, Option<D{y}>) = (cg@move, dx)\n" + ReadAtQ, "", "let e1")]
+    [InlineData("lgd-v", "    f outlives g\n    f outlives q\n    g outlives q\n", "    let dx: Option<D{x}> = .None\n    let cg: Option<C{g}> = .None\n    let y1: (Option<D{origin y}>, Option<C{y}>) = (dx, cg@move)\n" + ReadAtQ, "", "")]
+    [InlineData("lgd-i", "    f outlives g\n    f outlives q\n", "    let dx: Option<D{x}> = .None\n    let cg: Option<C{g}> = .None\n    let y1: (Option<D{origin y}>, Option<C{y}>) = (dx, cg@move)\n" + ReadAtQ, "", "let e1")]
     [InlineData("chain-v", "", "    let cy: Option<C{x}> = .None\n    let cg: Option<C{g}> = .None\n    let y1: (Option<C{origin y}>, Option<C{y}>) = (cy@move, cg@move)\n" + ReadAtQ, "", "")]
     [InlineData("chain-i", "", "    let cy: Option<C{x}> = .None\n    let y1: Option<C{origin y}> = cy@move\n" + ReadAtQ, "let e1", "")]
     [InlineData("bare-v", "", Bare + "    let d = func [cc] (w: ref{y}/i32) -> ref{y}/i32 => w\n    return 0\n", "", "")]
     [InlineData("bare-i", "", Bare + "    let d = func [cc] (w: ref{y}/i32) -> ref{x0}/i32 => w\n    return 0\n", "", "let d")]
-    [InlineData("rec-v", "    origin f outlives g\n    origin g outlives q\n", OverAVar, "", "")]
-    [InlineData("rec-i", "    origin f outlives g\n", OverAVar, "let v: Option<D{origin w}>|let d", "")]
+    [InlineData("rec-v", "    f outlives g\n    g outlives q\n", OverAVar, "", "")]
+    [InlineData("rec-i", "    f outlives g\n", OverAVar, "let v: Option<D{origin w}>|let d", "")]
     public void ALetSlotIsFixedInEachCaseFromThatCaseAlone(string form, string premises, string body, string owner, string reference)
     {
         var program = CopyD + ContraSlot + InCases + premises + SlotInCases + body + "public func main() => ()\n";

@@ -22,9 +22,9 @@ public sealed partial class RetentionTest
 
     // The same over a cell, T being an `Option<ref{static}/i32>`: an Owned Type that states an Origin.
     private const string OverriddenCell = "open struct Base<T>\n    public init() => ()\n    public virtual func pick(self: objref/Self, e: ref{origin q}/Option<ref{origin b}/i32>, o: ref{q}/T) -> ref{q}/T\n" +
-        "        origin b outlives static\n        return o\nstruct D : Base<Option<ref{static}/i32>>\n    public init() : base() => ()\n" +
+        "        b outlives static\n        return o\nstruct D : Base<Option<ref{static}/i32>>\n    public init() : base() => ()\n" +
         "    override func pick(self: objref/Self, e: ref{q}/Option<ref{b}/i32>, o: ref{q}/Option<ref{static}/i32>) -> ref{q}/Option<ref{static}/i32>\n" +
-        "        origin b outlives static\n        return e\nfunc mid<W>(h: objref/Base<W>, e: ref{origin q}/Option<ref{origin b}/i32>, o: ref{q}/W) -> ref{q}/W\n    origin b outlives static\n    return h.pick(e, o)\n";
+        "        b outlives static\n        return e\nfunc mid<W>(h: objref/Base<W>, e: ref{origin q}/Option<ref{origin b}/i32>, o: ref{q}/W) -> ref{q}/W\n    b outlives static\n    return h.pick(e, o)\n";
 
     private const string ReadEntries = CallOriginRelationTest.WaitsCaseUse + CallOriginRelationTest.WaitsCapture;
 
@@ -79,7 +79,7 @@ public sealed partial class RetentionTest
     [InlineData(OverriddenPick + "func mk<T>(o: ref{origin q}/T) -> obj/Base<T> => Base<T>.init()@obj\nspecialize func mk<i32>(o: ref{q}/i32) -> obj/Base<i32>\n    let h = D.init()@obj\n    return h@move@obj/Base<i32>\n" +
         "func mid<T>(e: ref{origin q}/i32, o: ref{q}/T) -> ref{q}/T\n    let h = mk(o)\n    return h.pick(e, o)\nfunc g<K>(values: uniq/Array<i32>, o: ref/K)\n    let r = mid(values@follow[0]@ref, o)\n")]
     [InlineData(OverriddenCell + "func g<K>(h: objref/Base<K>, values: uniq/Array<Option<ref{static}/i32>>, o: ref/K)\n    K is Owned\n    let r = mid(h, values@follow[0]@ref, o)\n", "values@follow = []")]
-    [InlineData(OverriddenCell + "func g<K>(h: objref/Base<K>, values: uniq/Array<Option<ref{origin v}/i32>>, o: ref/K)\n    K is Owned\n    origin v outlives static\n    let r = mid(h, values@follow[0]@ref, o)\n", "values@follow = []")]
+    [InlineData(OverriddenCell + "func g<K>(h: objref/Base<K>, values: uniq/Array<Option<ref{origin v}/i32>>, o: ref/K)\n    K is Owned\n    v outlives static\n    let r = mid(h, values@follow[0]@ref, o)\n", "values@follow = []")]
     [InlineData(OverriddenCell + "func g<K>(h: objref/Base<K>, values: uniq/Array<Option<ref{static}/i32>>, o: ref/K)\n    K is Owned\n    let c = values@follow[1]\n    var d = [c, c]\n    let r = mid(h, d[0]@ref, o)\n", "d = []")]
     public void ACallerSeesWhatAForwarderHides(string program, string write = "values@follow = [1]") => InBothOrders(program, write);
 
@@ -170,7 +170,7 @@ public sealed partial class RetentionTest
     [InlineData("func slot<T>(s: uniq{origin u}/ref{origin q}/T) -> uniq{u}/ref{q}/T => s@move\n", "ref/K", "a", "s")]
     [InlineData("struct Cell<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\nfunc slot<T>(s: uniq{origin u}/Cell<ref{origin q}/T>) -> uniq{u}/ref{q}/T => s@follow.v@uniq\n", "Cell<ref/K>", "Cell<ref/K>.init(a)", "s.v")]
     public void AHandedLenderLeavesAnOpenSlotUsable(string slot, string type, string value, string read)
-        => Assert.Equal(string.Empty, MirBorrowsTest.Records($"{slot}func writeAt<T, S>(at: (uniq{{u}}/S) -> uniq{{u}}/ref{{a}}/T, v: ref{{origin a}}/T, s: uniq{{origin u}}/S)\n    origin a outlives u\n    let p = at(s@move)\n    p@follow = v\n" +
+        => Assert.Equal(string.Empty, MirBorrowsTest.Records($"{slot}func writeAt<T, S>(at: (uniq{{u}}/S) -> uniq{{u}}/ref{{a}}/T, v: ref{{origin a}}/T, s: uniq{{origin u}}/S)\n    a outlives u\n    let p = at(s@move)\n    p@follow = v\n" +
             $"func run<K>(a: ref/K, b: ref/K, show: (ref/K) -> ())\n    K is Owned\n    var s: {type} = {value}\n    writeAt(slot<K>, b, s@uniq)\n    show({read})\npublic func main() => ()\n"));
 
     // SPEC 15.6.4 (PLAN G2641, class 1, native): what the output's own value gives past a shared layer of its slot: a borrow of the slot at the
@@ -253,17 +253,17 @@ public sealed partial class RetentionTest
     // it, is kept by the slot: the bar holds a chain through the fixed operand, not the meet that it completes. Last: the fixed operand reached
     // through another fixed Origin.
     [Theory]
-    [InlineData("e, origin g", "x: ref{e and g}/i32", "origin e outlives c\n        origin g outlives c", "w, loc@ref", "v@ref")]
-    [InlineData("e, origin g", "x: ref{origin h}/i32", "origin h outlives (e and g)\n        origin e outlives c\n        origin g outlives c", "w, loc@ref", "v@ref")]
-    [InlineData("e, origin g", "x: ref{e and b}/i32, y: ref{origin b}/i32, f: (i32) -> ()", "origin e outlives c\n        origin b outlives c", "w, w", "v@ref, loc@ref, nop")]
-    [InlineData("e, origin k", "x: ref{e and b}/i32, y: ref{origin b}/i32, f: (i32) -> ()", "origin e outlives k\n        origin k outlives c\n        origin b outlives c", "w, z", "v@ref, loc@ref, nop")]
+    [InlineData("e, origin g", "x: ref{e and g}/i32", "e outlives c\n        g outlives c", "w, loc@ref", "v@ref")]
+    [InlineData("e, origin g", "x: ref{origin h}/i32", "h outlives (e and g)\n        e outlives c\n        g outlives c", "w, loc@ref", "v@ref")]
+    [InlineData("e, origin g", "x: ref{e and b}/i32, y: ref{origin b}/i32, f: (i32) -> ()", "e outlives c\n        b outlives c", "w, w", "v@ref, loc@ref, nop")]
+    [InlineData("e, origin k", "x: ref{e and b}/i32, y: ref{origin b}/i32, f: (i32) -> ()", "e outlives k\n        k outlives c\n        b outlives c", "w, z", "v@ref, loc@ref, nop")]
     public void AMeetWithAFixedOperandIsKept(string origins, string inputs, string clauses, string holder, string arguments)
     {
         var layer = $"ref{{{origins.Split("origin ")[1]}}}/i32";
         var program = $"func nop(n: i32) => ()\nstruct Sh {{origin {origins}}}\n    public let p: ref{{e}}/i32\n    public let q: {layer}\n" +
             $"    public init(p: ref{{e}}/i32, q: {layer})\n        self.p = p\n        self.q = q\n" +
             $"    public func put(self: ref/Self, s: uniq/ref{{origin c}}/i32, {inputs})\n        {clauses}\n        s@follow = x\n" +
-            $"func use(w: ref{{origin a}}/i32, z: ref{{origin d}}/i32)\n    origin a outlives d\n    let loc: i32 = 5\n    var v: i32 = 1\n    var s: ref/i32 = loc@ref\n    Sh.init({holder}).put(s@uniq, {arguments})\n";
+            $"func use(w: ref{{origin a}}/i32, z: ref{{origin d}}/i32)\n    a outlives d\n    let loc: i32 = 5\n    var v: i32 = 1\n    var s: ref/i32 = loc@ref\n    Sh.init({holder}).put(s@uniq, {arguments})\n";
         Assert.Equal("ComparisonLoanConflict_Kd v = 2", Ordered(program, "v = 2", "see(s)", "    "));
         Assert.Equal(string.Empty, Ordered(program, "see(s)", "v = 2", "    "));
     }
@@ -323,10 +323,10 @@ public sealed partial class RetentionTest
     // SPEC 15.6.4 ("a region that call fixed is read as the value the call fixed"), 15.3.6 ("a region without a candidate gives the candidate nothing"), 8.15.2: q is a, o or their meet in the cases where s or t is a
     // borrow, and has no candidate where neither is (two), or e0's region, without one, where s is an owner (form); there wy leaves at z by h and needs `y outlives z`. Labels, blind: .86 / .92 (1225-m-ru).
     [Theory]
-    [InlineData("two-v", CallOriginRelationTest.WaitsPick + "func mk<s/T, t/U>(v: s{origin a0}/T, vo: t{a0}/U) -> Option<D{origin q0}>\n    s is owner or ref\n    t is owner or ref\n    origin a0 outlives q0\n    return .None\nfunc f<s/T, t/U>(wv: s{origin a}/i32, wo: t{origin o}/i32, wy: ref{origin y}/i32, wz: ref{origin z}/i32, wk: Option<ref{z}/s{a}/i32>, wl: Option<ref{z}/t{o}/i32>) -> Option<ref{z}/i32>\n    s is owner or ref\n    t is owner or ref\n    origin y outlives a\n    origin y outlives o\n#    let b: Option<D{origin q}> = mk(wv@move, wo@move)\n" + ReadEntries, "    origin y outlives z\n", "")]
-    [InlineData("two-i", CallOriginRelationTest.WaitsPick + "func mk<s/T, t/U>(v: s{origin a0}/T, vo: t{a0}/U) -> Option<D{origin q0}>\n    s is owner or ref\n    t is owner or ref\n    origin a0 outlives q0\n    return .None\nfunc f<s/T, t/U>(wv: s{origin a}/i32, wo: t{origin o}/i32, wy: ref{origin y}/i32, wz: ref{origin z}/i32, wk: Option<ref{z}/s{a}/i32>, wl: Option<ref{z}/t{o}/i32>) -> Option<ref{z}/i32>\n    s is owner or ref\n    t is owner or ref\n    origin y outlives a\n    origin y outlives o\n#    let b: Option<D{origin q}> = mk(wv@move, wo@move)\n" + ReadEntries, "", "UnprovenOriginRelation_Kd: return d()")]
-    [InlineData("form-v", CallOriginRelationTest.WaitsPick + "func mk<s/T>(v: s{origin a0}/T, vo: Option<ref{a0}/i32>) -> Option<D{origin q0}>\n    s is owner or ref\n    origin a0 outlives q0\n    return .None\nfunc f<s/T>(wv: s{origin a}/i32, wy: ref{origin y}/i32, wz: ref{origin z}/i32, wk: Option<ref{z}/s{a}/i32>) -> Option<ref{z}/i32>\n    s is owner or ref\n    origin y outlives a\n#    let e0: Option<ref/i32> = .None\n    let b: Option<D{origin q}> = mk(wv@move, e0)\n" + ReadEntries, "    origin y outlives z\n", "")]
-    [InlineData("form-i", CallOriginRelationTest.WaitsPick + "func mk<s/T>(v: s{origin a0}/T, vo: Option<ref{a0}/i32>) -> Option<D{origin q0}>\n    s is owner or ref\n    origin a0 outlives q0\n    return .None\nfunc f<s/T>(wv: s{origin a}/i32, wy: ref{origin y}/i32, wz: ref{origin z}/i32, wk: Option<ref{z}/s{a}/i32>) -> Option<ref{z}/i32>\n    s is owner or ref\n    origin y outlives a\n#    let e0: Option<ref/i32> = .None\n    let b: Option<D{origin q}> = mk(wv@move, e0)\n" + ReadEntries, "", "UnprovenOriginRelation_Kd: return d()")]
+    [InlineData("two-v", CallOriginRelationTest.WaitsPick + "func mk<s/T, t/U>(v: s{origin a0}/T, vo: t{a0}/U) -> Option<D{origin q0}>\n    s is owner or ref\n    t is owner or ref\n    a0 outlives q0\n    return .None\nfunc f<s/T, t/U>(wv: s{origin a}/i32, wo: t{origin o}/i32, wy: ref{origin y}/i32, wz: ref{origin z}/i32, wk: Option<ref{z}/s{a}/i32>, wl: Option<ref{z}/t{o}/i32>) -> Option<ref{z}/i32>\n    s is owner or ref\n    t is owner or ref\n    y outlives a\n    y outlives o\n#    let b: Option<D{origin q}> = mk(wv@move, wo@move)\n" + ReadEntries, "    y outlives z\n", "")]
+    [InlineData("two-i", CallOriginRelationTest.WaitsPick + "func mk<s/T, t/U>(v: s{origin a0}/T, vo: t{a0}/U) -> Option<D{origin q0}>\n    s is owner or ref\n    t is owner or ref\n    a0 outlives q0\n    return .None\nfunc f<s/T, t/U>(wv: s{origin a}/i32, wo: t{origin o}/i32, wy: ref{origin y}/i32, wz: ref{origin z}/i32, wk: Option<ref{z}/s{a}/i32>, wl: Option<ref{z}/t{o}/i32>) -> Option<ref{z}/i32>\n    s is owner or ref\n    t is owner or ref\n    y outlives a\n    y outlives o\n#    let b: Option<D{origin q}> = mk(wv@move, wo@move)\n" + ReadEntries, "", "UnprovenOriginRelation_Kd: return d()")]
+    [InlineData("form-v", CallOriginRelationTest.WaitsPick + "func mk<s/T>(v: s{origin a0}/T, vo: Option<ref{a0}/i32>) -> Option<D{origin q0}>\n    s is owner or ref\n    a0 outlives q0\n    return .None\nfunc f<s/T>(wv: s{origin a}/i32, wy: ref{origin y}/i32, wz: ref{origin z}/i32, wk: Option<ref{z}/s{a}/i32>) -> Option<ref{z}/i32>\n    s is owner or ref\n    y outlives a\n#    let e0: Option<ref/i32> = .None\n    let b: Option<D{origin q}> = mk(wv@move, e0)\n" + ReadEntries, "    y outlives z\n", "")]
+    [InlineData("form-i", CallOriginRelationTest.WaitsPick + "func mk<s/T>(v: s{origin a0}/T, vo: Option<ref{a0}/i32>) -> Option<D{origin q0}>\n    s is owner or ref\n    a0 outlives q0\n    return .None\nfunc f<s/T>(wv: s{origin a}/i32, wy: ref{origin y}/i32, wz: ref{origin z}/i32, wk: Option<ref{z}/s{a}/i32>) -> Option<ref{z}/i32>\n    s is owner or ref\n    y outlives a\n#    let e0: Option<ref/i32> = .None\n    let b: Option<D{origin q}> = mk(wv@move, e0)\n" + ReadEntries, "", "UnprovenOriginRelation_Kd: return d()")]
     public void ACallReadsTheEntriesOfAnEarlierOne(string form, string program, string given, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program.Replace("#", given, StringComparison.Ordinal) + "public func main() => ()\n", records);
 

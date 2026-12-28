@@ -215,7 +215,7 @@ public partial class SpecializationBindingTest
     [InlineData("C5 r02", "specialize func f<(Box, Box)>(x: ref/(Box, Box)) -> i32 => 1")]
     [InlineData("C6 n01", "specialize func f<[2 of Box]>(x: ref/[2 of Box]) -> i32 => 1")]
     [InlineData("C7 r09", "specialize func f<Slice<Box>>(x: ref/Slice<Box>) -> i32 => 1")]
-    [InlineData("C8 r03", "struct Related {origin first, origin second}\n    origin first outlives second\n    public let left: ref{first}/i32\n    public let right: ref{second}/i32\n    public init(left: ref{first}/i32, right: ref{second}/i32)\n        self.left = left\n        self.right = right\nspecialize func f<Related>(x: ref/Related) -> i32 => 1")]
+    [InlineData("C8 r03", "struct Related {origin first, origin second}\n    first outlives second\n    public let left: ref{first}/i32\n    public let right: ref{second}/i32\n    public init(left: ref{first}/i32, right: ref{second}/i32)\n        self.left = left\n        self.right = right\nspecialize func f<Related>(x: ref/Related) -> i32 => 1")]
     [InlineData("C9 r11", "func p<A, B>(x: ref/A, y: ref/B) -> i32 => 0\nspecialize func p<Box, i32>(x: ref/Box, y: ref/i32) -> i32 => 1")]
     [InlineData("C10 two", "func two<T>(x: ref/T, y: Option<T>) -> i32 => 0\nspecialize func two<Box>(x: ref/Box, y: Option<Box>) -> i32 => 1")]
     [InlineData("C10 v6", "func k<T>(x: Option<T>) -> i32 => 0\nspecialize func k<Box>(x: Option<Box>) -> i32 => 1\nfunc two<T>(x: ref/T, y: ref/T) -> i32 => 0\nspecialize func two<Box>(x: ref/Box, y: ref/Box) -> i32 => 1")]
@@ -505,7 +505,7 @@ public partial class SpecializationBindingTest
 
     [Fact]
     public void InheritedOriginRelationsAreAvailableInTheSpecializedBody()
-        => ScalarEmissionTest.EmitFixture("SpecializationInheritedRelations", "func choose<T>(a: ref/T, b: ref/T) -> ref{b}/T\n    origin a outlives b\n    return a\nspecialize func choose<i32>(a: ref/i32, b: ref/i32) -> ref{b}/i32 => a\nlet a = 7\nlet b = 9\nrequire choose(a@ref, b@ref) == 7 else => $abort(\"inherited relation\")", string.Empty);
+        => ScalarEmissionTest.EmitFixture("SpecializationInheritedRelations", "func choose<T>(a: ref/T, b: ref/T) -> ref{b}/T\n    a outlives b\n    return a\nspecialize func choose<i32>(a: ref/i32, b: ref/i32) -> ref{b}/i32 => a\nlet a = 7\nlet b = 9\nrequire choose(a@ref, b@ref) == 7 else => $abort(\"inherited relation\")", string.Empty);
 
     // SPEC 8.13.2, 15.3.4: a nested function's header names a parameter of a root specialization, whose contract is inherited before anything in the
     // body is bound: with the parameters' Origins written, or omitted beside a local that writes the inherited name, and beside a local without a
@@ -522,8 +522,8 @@ public partial class SpecializationBindingTest
 
     // SPEC 8.13.2: "Origin relations are never written under a specialization": the clause belongs to no declaration (F.6.3).
     [Theory]
-    [InlineData("origin a outlives b")]
-    [InlineData("origin a outlives static")]
+    [InlineData("a outlives b")]
+    [InlineData("a outlives static")]
     public void AFullSpecializationCannotAddAnOriginPrecondition(string clause)
     {
         var c = MinimalEmissionTest.Analyze("func choose<T>(a: ref/T, b: ref/T) -> i32 => 1\nspecialize func choose<i32>(a: ref/i32, b: ref/i32) -> i32\n    " + clause + "\n    return 2\n()");

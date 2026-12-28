@@ -177,7 +177,7 @@ public class FixedArrayEntryTest
     [InlineData("generic", Entries + "group H\n    public func f<T, length N>(a: ref{origin s}/[N of T]) -> [N of T].(Iterable).IteratorType{s}\n        return E.entry(a)\nlet a: [2 of i32] = [1, 2]\nvar it = H.f(a)\n_ = it.next()")]
     [InlineData("field", Entries + "struct W\n    public let it: [2 of i32].(IntoIterable).IteratorType\n    public init(it: [2 of i32].(IntoIterable).IteratorType) => self.it = it@move\nlet a: [2 of i32] = [1, 2]\nlet w = W.init(E.into(a@move))\n_ = w@move")]
     [InlineData("requirement", Entries + "contract K\n    func get(self: ref/Self, a: ref{origin s}/[2 of i32]) -> [2 of i32].(Iterable).IteratorType{s}\nvar a: [2 of i32] = [1, 2]\nvar it = E.entry(a)\n_ = it.next()\na[0] = 5")]
-    [InlineData("formation", "group H\n    public func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> [2 of ref{b}/i32].(Iterable).IteratorType{a}\n        origin b outlives a\n        $abort(\"unused\")\nConsole.writeLine(\"ok\")")]
+    [InlineData("formation", "group H\n    public func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> [2 of ref{b}/i32].(Iterable).IteratorType{a}\n        b outlives a\n        $abort(\"unused\")\nConsole.writeLine(\"ok\")")]
     [InlineData("formationPremise", "group H\n    public func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> [2 of ref{b}/i32].(Iterable).IteratorType{a}\n        $abort(\"unused\")\nConsole.writeLine(\"ok\")")] // V: the result Type's formation is a premise of f, proven at each call (SPEC 15.6.1, 8.5.4; owner O-877 (4)); its use rows: AUseOfTheEntryIteratorTypeProvesItsFormation
     public void DeclarationPositionsNameTheEntryIteratorType(string name, string source)
     {
@@ -201,7 +201,7 @@ public class FixedArrayEntryTest
     // the written Type, `(p and q)` as the call fixed it (15.6.4), so it tells the relation that fails, q against p, and rests on 5:13.
     [Theory]
     [InlineData("group H\n    public func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> [2 of ref{b}/i32].(Iterable).IteratorType{a}\n        $abort(\"unused\")\nfunc use(p: ref/i32, q: ref/i32) -> i32\n    var it: [2 of ref{q}/i32].(Iterable).IteratorType{p} = H.f(p, q)\n    _ = it.next()\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd 5:13 | UnprovenOriginRelation_Kd 5:60 | UnprovenConstraint_Kd 6:9 | UnprovenOriginRelation_Kd 6:9")] // fae-ann-i: I
-    [InlineData("group H\n    public func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> [2 of ref{b}/i32].(Iterable).IteratorType{a}\n        $abort(\"unused\")\nfunc use(p: ref/i32, q: ref/i32) -> i32\n    origin q outlives p\n    var it: [2 of ref{q}/i32].(Iterable).IteratorType{p} = H.f(p, q)\n    _ = it.next()\n    return 0\npublic func main() => ()\n", "")] // fae-ann-v: V
+    [InlineData("group H\n    public func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> [2 of ref{b}/i32].(Iterable).IteratorType{a}\n        $abort(\"unused\")\nfunc use(p: ref/i32, q: ref/i32) -> i32\n    q outlives p\n    var it: [2 of ref{q}/i32].(Iterable).IteratorType{p} = H.f(p, q)\n    _ = it.next()\n    return 0\npublic func main() => ()\n", "")] // fae-ann-v: V
     public void AUseOfTheEntryIteratorTypeProvesItsFormation(string source, string records)
         => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(source).Select(static x => string.Join(' ', x.Split(' ', 3).Take(2)))));
 

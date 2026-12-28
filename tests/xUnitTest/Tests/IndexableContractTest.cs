@@ -608,9 +608,9 @@ public class IndexableContractTest
     [InlineData("a key that takes its position's Type", No + Pick + "func get(s: ref/Pick, k: ref{origin y}/ref{origin z}/i32) -> ref{static}/i32", "y outlives static", "return s[if yes() => k@ref else => no()]")]
     [InlineData("a write, by a key that takes its position's Type", No + Wide + "func get(s: uniq/Ix, k: ref{origin z}/i32) -> ()", "z outlives static", "s[if yes() => k@ref else => no()] = 1")]
     [InlineData("a literal key", WidePair + "func get(s: ref/Px, k: ref{origin z}/i32) -> i32", "z outlives static", "return s[(3, k)]")]
-    [InlineData("an Element of a `when` block", Held + WhenElement + "func get(s: ref/W<J{origin j}>{origin w}) -> ref{static}/i32\n    origin j outlives w\n    origin w outlives j", "w outlives static", "return s[0].1")]
-    [InlineData("an Element of a Contract", RefinedElement + Held + "    Self is RI<T>\n    " + HeldIndex + "func get(s: ref/W<J{origin j}>{origin w}) -> ref{static}/i32\n    origin j outlives w\n    origin w outlives j", "w outlives static", "return s[0].1")]
-    [InlineData("a Key", Held + StaticKey + "func get(s: ref/W<J{origin j}>{origin w}, k: ref{static}/J) -> ref{static}/i32\n    origin j outlives w\n    origin w outlives j", "w outlives static", "return s[k@ref]")]
+    [InlineData("an Element of a `when` block", Held + WhenElement + "func get(s: ref/W<J{origin j}>{origin w}) -> ref{static}/i32\n    j outlives w\n    w outlives j", "w outlives static", "return s[0].1")]
+    [InlineData("an Element of a Contract", RefinedElement + Held + "    Self is RI<T>\n    " + HeldIndex + "func get(s: ref/W<J{origin j}>{origin w}) -> ref{static}/i32\n    j outlives w\n    w outlives j", "w outlives static", "return s[0].1")]
+    [InlineData("a Key", Held + StaticKey + "func get(s: ref/W<J{origin j}>{origin w}, k: ref{static}/J) -> ref{static}/i32\n    j outlives w\n    w outlives j", "w outlives static", "return s[k@ref]")]
     [InlineData("a read", Wide + "func get(s: uniq/Ix, k: ref{origin z}/i32) -> i32", "z outlives static", "return s[k@ref]")]
     [InlineData("a match", Wide + "func get(s: uniq/Ix, k: ref{origin z}/i32) -> i32", "z outlives static", "return match s[k@ref]\n        0 => 0\n        _ => 1")]
     [InlineData("a write", Wide + "func get(s: uniq/Ix, k: ref{origin z}/i32) -> ()", "z outlives static", "s[k@ref] = 1")]
@@ -620,7 +620,7 @@ public class IndexableContractTest
     public void AnIndexOwesWhatItsConformanceStates(string form, string source, string premise, string use)
     {
         CompilationTestHelper.AssertRecordsAtLines(form, $"{source}\n    {use}\npublic func main() => ()\n", $"UnprovenOriginRelation_Kd: {use.Split('\n')[0]}");
-        CompilationTestHelper.AssertRecordsAtLines($"{form}, proven", $"{source}\n    origin {premise}\n    {use}\npublic func main() => ()\n", string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines($"{form}, proven", $"{source}\n    {premise}\n    {use}\npublic func main() => ()\n", string.Empty);
     }
 
     // The same where nothing is owed: the key's fit is one by variance, so a key of Key's own Origin and, in a body, one that lives shorter

@@ -12,8 +12,8 @@ public sealed partial class MirBorrowsTest
     private const string Receivers = """
         struct Same {origin a, origin b}
             Self is Copy
-            origin a outlives b
-            origin b outlives a
+            a outlives b
+            b outlives a
             public let p: Option<ref{a}/i32>
             public let q: Option<ref{b}/i32>
             public init(p: Option<ref{a}/i32>, q: Option<ref{b}/i32>)
@@ -21,7 +21,7 @@ public sealed partial class MirBorrowsTest
                 self.q = q
         struct Down {origin a, origin b}
             Self is Copy
-            origin a outlives b
+            a outlives b
             public let p: Option<ref{a}/i32>
             public let q: ref{b}/i32
             public init(p: Option<ref{a}/i32>, q: ref{b}/i32)
@@ -29,7 +29,7 @@ public sealed partial class MirBorrowsTest
                 self.q = q
         struct Up {origin a, origin b}
             Self is Copy
-            origin b outlives a
+            b outlives a
             public let p: Option<ref{a}/i32>
             public let q: Option<ref{b}/i32>
             public init(p: Option<ref{a}/i32>, q: Option<ref{b}/i32>)
@@ -47,8 +47,8 @@ public sealed partial class MirBorrowsTest
             public func get(self: ref{origin s}/Self) -> ref{s}/i32 => self.v@ref
         struct Made {origin a, origin b}
             Self is Copy
-            origin a outlives b
-            origin b outlives a
+            a outlives b
+            b outlives a
             public let p: Option<ref{a}/i32>
             public let q: Option<ref{b}/i32>
             public func f(self: ref/Self, z: ref{a}/i32) -> ref{b}/i32 => z
@@ -56,8 +56,8 @@ public sealed partial class MirBorrowsTest
                 self.p = p
                 self.q = q
         struct Outer {origin a, origin b}
-            origin a outlives b
-            origin b outlives a
+            a outlives b
+            b outlives a
             public let p0: Option<ref{a}/i32>
             public let q0: Option<ref{b}/i32>
             public init()

@@ -156,18 +156,18 @@ public partial class AssociatedOriginBindingTest
     [Theory]
     [InlineData("", "Option<Host<ref{e}/i32>{b}.LentItem{c}>", "InvalidOriginBinding_Kd Host<ref{e}/i32>{b}.LentItem{c}")]
     [InlineData("", "(Host<ref{e}/i32>{b}.LentItem{c}, i32)", "InvalidOriginBinding_Kd Host<ref{e}/i32>{b}.LentItem{c}")]
-    [InlineData("    origin e outlives c\n", "Option<Host<ref{e}/i32>{b}.LentItem{c}>", "Unsupported_Kd Option<Host<ref{e}/i32>{b}.LentItem{c}>")]
+    [InlineData("    e outlives c\n", "Option<Host<ref{e}/i32>{b}.LentItem{c}>", "Unsupported_Kd Option<Host<ref{e}/i32>{b}.LentItem{c}>")]
     public void AWithheldTypeNamesTheListThatFailed(string clause, string type, string records)
-        => Assert.Equal(records, Unplaced("contract Lend\n    associate LentItem{origin step} for uniq{step}/Self\nstruct Host<T> {origin a}\n    origin a outlives static\n    Self is Lend\n    associate Lend.LentItem{_} is T\n    public init() => ()\nstruct S {origin b, origin e, origin c}\n" + clause + $"    public let x: {type}\n"));
+        => Assert.Equal(records, Unplaced("contract Lend\n    associate LentItem{origin step} for uniq{step}/Self\nstruct Host<T> {origin a}\n    a outlives static\n    Self is Lend\n    associate Lend.LentItem{_} is T\n    public init() => ()\nstruct S {origin b, origin e, origin c}\n" + clause + $"    public let x: {type}\n"));
 
     // SPEC 15.4.1, 15.3.4, 8.13.2: a projection is judged with the Origins that its declaration gives the slots of its subject, also where that declaration
     // completes them after its clauses or its original's contract: here the result of a Function Type, which follows that Type's own input.
     [Theory]
-    [InlineData("func h(x: $, y: ref{origin a}/i32, z: ref{origin b}/i32) -> i32\n    origin a outlives b\n    return 0\n")]
-    [InlineData("func h(x: V, y: ref{origin a}/i32, z: ref{origin b}/i32) -> $\n    origin a outlives b\n    return x\n")]
-    [InlineData("struct S\n    public func h(self: ref/Self, x: $, y: ref{origin a}/i32, z: ref{origin b}/i32) -> i32\n        origin a outlives b\n        return 0\n")]
+    [InlineData("func h(x: $, y: ref{origin a}/i32, z: ref{origin b}/i32) -> i32\n    a outlives b\n    return 0\n")]
+    [InlineData("func h(x: V, y: ref{origin a}/i32, z: ref{origin b}/i32) -> $\n    a outlives b\n    return x\n")]
+    [InlineData("struct S\n    public func h(self: ref/Self, x: $, y: ref{origin a}/i32, z: ref{origin b}/i32) -> i32\n        a outlives b\n        return 0\n")]
     [InlineData("func h(v: V, y: ref/i32) -> i32\n    let k: ($, ref{origin a}/i32) = (v, y)\n    return 0\n")]
-    [InlineData("enum E {origin a, origin b}\n    origin a outlives b\n    One($, ref{a}/i32, ref{b}/i32)\n    None\n")]
+    [InlineData("enum E {origin a, origin b}\n    a outlives b\n    One($, ref{a}/i32, ref{b}/i32)\n    None\n")]
     [InlineData("func g<T>(t: T, x: V) -> i32 => 0\nspecialize func g<i32>(t: i32, x: $) -> i32 => 0\n")]
     [InlineData("open struct Base\n    public init() => ()\n    public virtual func f(self: objref/Self, x: V) -> i32 => 0\nstruct D : Base\n    public init() : base() => ()\n    override func f(self: objref/Self, x: $) -> i32 => 0\n")]
     public void AProjectionIsJudgedWithTheOriginsOfItsCompletedDeclaration(string program)

@@ -111,7 +111,7 @@ public sealed partial class RetentionTest
             "func g(b: uniq{origin w}/Box, nb: Box)\n    var r: Keep{w} = Keep.init()\n    f(b@follow@ref, r@uniq)\n",
         OverBox)] // u-snk
     [InlineData(
-        "func f<T, S>(x: ref{origin t}/T, v: ref{t}/i64, s: uniq{origin u}/S, at: (uniq{u}/S, ref{t}/Array<i64>) -> uniq{u}/ref{t}/i64)\n    origin t outlives u\n    at(s@move, Fx.peek(x))@follow = v\n" +
+        "func f<T, S>(x: ref{origin t}/T, v: ref{t}/i64, s: uniq{origin u}/S, at: (uniq{u}/S, ref{t}/Array<i64>) -> uniq{u}/ref{t}/i64)\n    t outlives u\n    at(s@move, Fx.peek(x))@follow = v\n" +
             "func slot(s: uniq{origin u}/ref{origin q}/i64, k: ref{q}/Array<i64>) -> uniq{u}/ref{q}/i64 => s@move\nfunc g(x: ref/Box, b: uniq/i64, o: ref/i64)\n    var r = o\n    f(x, b@follow@ref, r@uniq, slot)\n",
         "b@follow = 3")] // c-key's shape
     public void AStorageBehindAHandedCallableTakesIt(string program, string write) => InBothOrders(Behind + program, write);
@@ -121,7 +121,7 @@ public sealed partial class RetentionTest
     // body cannot form.
     [Theory]
     [InlineData(Behind + "func f<T, K>(x: ref{origin t}/T, y: ref/Array<i64>, k: (ref{t}/Array<i64>) -> K) -> K => k(Fx.peek(x))\n" + OfBox + "    let r = f(b@follow@ref, o, same)\n")] // ownorig
-    [InlineData(Behind + "func f<T, K>(x: ref{origin t}/T, y: ref{origin u}/Array<i64>, k: (ref{t}/Array<i64>) -> K) -> K\n    origin t outlives u\n    return k(Fx.peek(x))\n" + OfBox + "    let r = f(b@follow@ref, o, same)\n")] // a-short
+    [InlineData(Behind + "func f<T, K>(x: ref{origin t}/T, y: ref{origin u}/Array<i64>, k: (ref{t}/Array<i64>) -> K) -> K\n    t outlives u\n    return k(Fx.peek(x))\n" + OfBox + "    let r = f(b@follow@ref, o, same)\n")] // a-short
     [InlineData(Behind + "struct Ho {origin s}\n    public let n: ref{s}/i64\n    public init(n: ref{s}/i64) => self.n = n\n    public func run<T, K>(self: ref/Self, x: ref{s}/T, k: (ref{s}/Array<i64>) -> K) -> K => k(Fx.peek(x))\n" +
         "func g(b: uniq/Box, nb: Box)\n    let n: i64 = 1\n    let h = Ho.init(n@ref)\n    let r = h.run(b@follow@ref, same)\n")] // a-slot: the hand names the struct's Origin
     [InlineData(Behind + "func f<T, K>(x: ref{origin t}/T, z: ref{t}/Option<T>, k: (ref{t}/Array<i64>) -> K) -> K => k(Fx.peek(x))\n" + OfBox + "    let z: Option<Box> = .None\n    let r = f(b@follow@ref, z@ref, same)\n")] // d-opt: the open part of z may hold any, and shows none
@@ -183,7 +183,7 @@ public sealed partial class RetentionTest
     // "what no body can hand on" (uqpast, f-copy, a Sealed Target), which is not asked either.
     [Theory]
     [InlineData(Behind + "func f<T, K>(x: ref{origin t}/T, y: ref{t}/Array<i64>, k: (ref{t}/Array<i64>) -> K) -> K => k(y)\n" + OfBox + "    let r = f(b@follow@ref, o, same)\n", OverBox)] // s-dir-l
-    [InlineData(Behind + "func f<T, K>(x: ref{origin t}/T, y: ref{origin u}/Array<i64>, k: (ref{t}/Array<i64>) -> K) -> K\n    origin u outlives t\n    return k(y)\n" + OfBox + "    let r = f(b@follow@ref, o, same)\n", OverBox)] // a-long-l
+    [InlineData(Behind + "func f<T, K>(x: ref{origin t}/T, y: ref{origin u}/Array<i64>, k: (ref{t}/Array<i64>) -> K) -> K\n    u outlives t\n    return k(y)\n" + OfBox + "    let r = f(b@follow@ref, o, same)\n", OverBox)] // a-long-l
     [InlineData(
         Behind + "struct Ho {origin s}\n    public let y: ref{s}/Array<i64>\n    public init(y: ref{s}/Array<i64>) => self.y = y\n    public func run<T, K>(self: ref/Self, x: ref{s}/T, k: (ref{s}/Array<i64>) -> K) -> K => k(self.y)\n" +
             OfBox + "    let l: Array<i64> = [7]\n    let h = Ho.init(l@ref)\n    let r = h.run(b@follow@ref, same)\n",
@@ -202,7 +202,7 @@ public sealed partial class RetentionTest
             "func g(o: ref{origin w}/string, b: uniq{w}/string, nb: string)\n    var r: One<string, ref{w}/string> = One.init()\n    insert(r@uniq, b@follow@ref, o)\n",
         OverBox)] // l-entry-l
     [InlineData(Behind + "func f<T, K, s/U>(x: ref{origin t}/T, u: s/U, y: s{t}/Array<i64>, k: (ref{t}/Array<i64>) -> K) -> K\n    s is ref or uniq\n    return k(y@follow@ref)\n" + OfBox + "    let n: i32 = 1\n    let r = f(b@follow@ref, n@ref, o, same)\n", OverBox)] // a borrow in every case
-    [InlineData(Behind + "func f<T, K, s/U>(x: ref{origin t}/T, y: ref{origin p}/Array<i64>, u: s/U, w: Option<s{t}/ref{p}/i32>, k: (ref{t}/Array<i64>) -> K) -> K\n    s is owner or ref\n    origin p outlives t\n    return k(y)\n" + OfBox + "    let n: i32 = 1\n    let r = f(b@follow@ref, o, n@ref, .None, same)\n", OverBox)] // the premise in every case, by a clause
+    [InlineData(Behind + "func f<T, K, s/U>(x: ref{origin t}/T, y: ref{origin p}/Array<i64>, u: s/U, w: Option<s{t}/ref{p}/i32>, k: (ref{t}/Array<i64>) -> K) -> K\n    s is owner or ref\n    p outlives t\n    return k(y)\n" + OfBox + "    let n: i32 = 1\n    let r = f(b@follow@ref, o, n@ref, .None, same)\n", OverBox)] // the premise in every case, by a clause
     [InlineData(Behind + "func f<T, K, s/U, r/V>(x: ref{origin t}/T, y: ref{origin p}/Array<i64>, u: s/U, v: r/V, w: Option<s{t}/r{origin m}/ref{p}/i32>, k: (ref{t}/Array<i64>) -> K) -> K\n    s is ref\n    r is owner or ref\n    return k(y)\n" + OfBox + "    let n: i32 = 1\n    let r = f(b@follow@ref, o, n@ref, n@ref, .None, same)\n", OverBox)] // in each case, by another way
     [InlineData(
         Behind + "struct Ux {origin q}\n    public let u: uniq{q}/Array<i64>\n    public init(u: uniq{q}/Array<i64>) => self.u = u@move\nfunc sameu(x: uniq{origin q}/Array<i64>) -> uniq{q}/Array<i64> => x@move\n" +

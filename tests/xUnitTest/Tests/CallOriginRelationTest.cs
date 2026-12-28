@@ -33,7 +33,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     private const string Contravariant = "struct C<T>\n    public let call: (T) -> i32\nfunc put(h: C<ref{origin x}/ref{origin b}/i32>, w: ref{b}/i32, y: uniq/ref{x}/i32)\n    y@follow = w\n";
 
     // q35: the clause is related with the role `relation`, and its source is `declared`.
-    private const string Clause = "func needs(a: ref/i32) -> i32\n    origin a outlives static\n    return 1\n\nfunc caller(p: ref/i32) -> i32 => needs(p)\n";
+    private const string Clause = "func needs(a: ref/i32) -> i32\n    a outlives static\n    return 1\n\nfunc caller(p: ref/i32) -> i32 => needs(p)\n";
 
     // q19: the fresh Origin `o` is fixed to x by the invariant first argument, so the second one does not fit.
     private const string Fresh = "func pair(a: uniq/ref{origin o}/i32, b: uniq/ref{o}/i32) -> () => ()\n\nfunc caller(x: ref/i32, y: ref/i32, p: uniq/ref{x}/i32, q: uniq/ref{y}/i32) -> ()\n    pair(p, q)\n";
@@ -82,7 +82,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
 
     // A default copying an input's referent, stored by the callee (G277 (1)'s k1).
     private const string Copying = "func put3(slot: uniq/ref{origin a}/i32, v: ref{origin c}/ref{origin b}/i32, w: ref{b}/i32 = v@follow)\n" +
-        "    origin b outlives a\n    slot@follow = w\n";
+        "    b outlives a\n    slot@follow = w\n";
 
     // PLAN G1115's callees: a slot behind a borrow layer at both inputs, and an invariant binding beside a covariant one.
     private const string Pick = "func pick<T>(x: ref/T, y: ref/T) -> T => $abort(\"no\")\n";
@@ -102,17 +102,17 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         "func pairk2(b: uniq/ref{origin o}/ref{origin k}/i32, a: uniq/ref{o}/i32) -> () => ()\n" +
         "func caller(x: ref/i32, y: ref/i32, p: uniq/ref{x}/i32, q: uniq/ref{y}/ref{origin w}/i32) -> ()\n";
 
-    private const string PairC = "func pairc(a: uniq/ref{origin o}/i32, b: uniq/ref{o}/i32, c: uniq/ref{origin k}/i32) -> i32\n    origin k outlives o\n    return 0\n" +
-        "func pairc2(b: uniq/ref{origin o}/i32, a: uniq/ref{o}/i32, c: uniq/ref{origin k}/i32) -> i32\n    origin k outlives o\n    return 0\n" +
+    private const string PairC = "func pairc(a: uniq/ref{origin o}/i32, b: uniq/ref{o}/i32, c: uniq/ref{origin k}/i32) -> i32\n    k outlives o\n    return 0\n" +
+        "func pairc2(b: uniq/ref{origin o}/i32, a: uniq/ref{o}/i32, c: uniq/ref{origin k}/i32) -> i32\n    k outlives o\n    return 0\n" +
         "func caller(x: ref/i32, y: ref/i32, w: ref/i32, p: uniq/ref{x}/i32, q: uniq/ref{y}/i32, r: uniq/ref{w}/i32) -> i32\n";
 
     // PLAN G3122's callees: an Origin `q` invariant at two places, the first of which takes `x` by a clause (put), an input's premise (putw) or a clause through another
     // Origin (putr); same relates the places alone. Their caller has two slots whose Origins are regions of its body, y and z, and one `{o}`, e.
-    private const string Places = "func put(x: ref{origin p}/i32, s: uniq/ref{origin q}/i32, t: uniq/ref{q}/i32) -> ()\n    origin p outlives q\n    s@follow = x\n" +
+    private const string Places = "func put(x: ref{origin p}/i32, s: uniq/ref{origin q}/i32, t: uniq/ref{q}/i32) -> ()\n    p outlives q\n    s@follow = x\n" +
         "func putw(x: ref{origin p}/i32, s: uniq/ref{origin q}/i32, t: uniq/ref{q}/i32, w: Option<ref{q}/ref{p}/i32>) -> () => s@follow = x\n" +
-        "func putr(x: ref{origin p}/i32, s: uniq/ref{origin q}/i32, t: uniq/ref{q}/i32, u: uniq/ref{origin r}/i32) -> ()\n    origin p outlives r\n    origin r outlives q\n    u@follow = x\n" +
+        "func putr(x: ref{origin p}/i32, s: uniq/ref{origin q}/i32, t: uniq/ref{q}/i32, u: uniq/ref{origin r}/i32) -> ()\n    p outlives r\n    r outlives q\n    u@follow = x\n" +
         "func same(s: uniq/ref{origin q}/i32, t: uniq/ref{q}/i32) -> () => ()\n" +
-        "func putc<v/T>(x: ref{origin p}/i32, s: uniq/ref{origin q}/i32, t: Option<uniq{origin r}/v{q}/T>) -> ()\n    v is owner or ref\n    origin p outlives q\n    s@follow = x\n" +
+        "func putc<v/T>(x: ref{origin p}/i32, s: uniq/ref{origin q}/i32, t: Option<uniq{origin r}/v{q}/T>) -> ()\n    v is owner or ref\n    p outlives q\n    s@follow = x\n" +
         "func each<F, A, B>(f: ref/F, a: A, b: B) -> ()\n    F is Callable<(A, B) -> ()>\n    f(a@move, b@move)\n" +
         "func caller(b: ref/i32, o: ref/i32) -> ref{o}/i32\n    var y = o\n    var z = o\n    var e: ref{o}/i32 = o\n";
 
@@ -125,7 +125,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     private const string SwapK = "contract Swap<X>\n    func sw(a: uniq/ref{origin o}/i32, b: uniq/ref{o}/ref{origin k}/i32, v: X) -> ()\n\n" +
         "func caller<T>(x: ref/i32, y: ref/i32, p: uniq/ref{x}/i32, q: uniq/ref{y}/ref{origin w}/i32, n: i32) -> ()\n";
 
-    private const string SwapC = "contract Swap<X>\n    func sw(a: uniq/ref{origin o}/i32, b: uniq/ref{o}/i32, c: uniq/ref{origin k}/i32, v: X) -> ()\n        origin k outlives o\n\n" +
+    private const string SwapC = "contract Swap<X>\n    func sw(a: uniq/ref{origin o}/i32, b: uniq/ref{o}/i32, c: uniq/ref{origin k}/i32, v: X) -> ()\n        k outlives o\n\n" +
         "func caller<T>(x: ref/i32, y: ref/i32, w: ref/i32, p: uniq/ref{x}/i32, q: uniq/ref{y}/i32, r: uniq/ref{w}/i32, n: i32) -> ()\n";
 
     private const string PairW = "func pairw(a: uniq/ref{origin o}/i32, b: (uniq{origin g}/ref{o}/i32, ref{origin m}/ref{origin k}/i32), d: uniq/ref{m}/i32, e: ref{k}/i32) -> () => ()\n" +
@@ -143,7 +143,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     private const string JoinCallees = "func j1(x: ref{origin q}/i32, y: Option<ref{q}/i32>) -> ref{q}/i32 => x\nfunc both(a: ref/i32, b: ref/i32) -> ref/i32 => b\n" +
         "func pick<T>(x: T, y: T) -> T => y@move\nfunc pickw<T>(x: T, y: T, z: Option<T>) -> T => y@move\n";
 
-    private const string JoinCall = JoinCallees + "func f(p: ref/i32, q: ref/i32, n: ref/i32, m: ref/i32) -> ref{m}/i32\n    origin p outlives m\n    origin n outlives m\n";
+    private const string JoinCall = JoinCallees + "func f(p: ref/i32, q: ref/i32, n: ref/i32, m: ref/i32) -> ref{m}/i32\n    p outlives m\n    n outlives m\n";
 
     private const string JoinRegion = "    let t = j1(p, .None)\n";
 
@@ -176,8 +176,8 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         "func caller(x: ref/i32, y: ref/i32, w: ref/i32, p: uniq/ref{x}/i32, q: uniq/ref{y}/i32, r: ref{w}/ref{x}/i32) -> ()\n";
 
     // A construction: the enum's `a` is invariant at both payloads, beside its clause `k outlives a`.
-    private const string EnumTwo = "enum E {origin a, origin u, origin k}\n    origin k outlives a\n    origin a outlives u\n    Two(uniq{u}/ref{a}/i32, uniq{u}/ref{a}/i32, ref{k}/i32)\n\n" +
-        "func caller(x: ref/i32, y: ref/i32, w: ref/i32, p: uniq/ref{x}/i32, q: uniq/ref{y}/i32) -> i32\n    origin w outlives y\n";
+    private const string EnumTwo = "enum E {origin a, origin u, origin k}\n    k outlives a\n    a outlives u\n    Two(uniq{u}/ref{a}/i32, uniq{u}/ref{a}/i32, ref{k}/i32)\n\n" +
+        "func caller(x: ref/i32, y: ref/i32, w: ref/i32, p: uniq/ref{x}/i32, q: uniq/ref{y}/i32) -> i32\n    w outlives y\n";
 
     // PLAN G1115 (review B1): an argument whose Type stores an Origin only through an identity premise (`T is uniq{a}/Meter`).
     private const string OneOf = "func iu<S>(o: uniq/One<S>, key: ref/isize) -> uniq{o}/S => $abort(\"no\")\n" +
@@ -260,7 +260,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
 
     // M's rs-6g ruling 13:5x's twins (labels rs-6g/rh/labels.md, rs-6g/impl/floor-once/labels-build.md): g5's call region t in a Closure
     // body, p where s is owner and (p and m) where s is ref, read by the returned Closure's input slot.
-    private const string Pub3K = G5 + "func k<s/T>(p: ref/i32, z: s{origin m}/i32, v: ref/i32, e: ref/i32) -> ref{e}/i32\n    s is owner or ref\n    origin p outlives e\n    origin m outlives e\n";
+    private const string Pub3K = G5 + "func k<s/T>(p: ref/i32, z: s{origin m}/i32, v: ref/i32, e: ref/i32) -> ref{e}/i32\n    s is owner or ref\n    p outlives e\n    m outlives e\n";
 
     private const string Pub3F = "    let f = func [p, e] (x2: s{m}/i32)\n        let t = g5<s/i32>(.Some(p), x2@move)\n        return func [e, t] (y: ref{t and e}/i32) -> ref{e}/i32 => y\n    let g = f(z@move)\n    return g(v)\n";
 
@@ -277,20 +277,20 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     private const string Use1 = "func use1(y: ref/i32) -> i32 => 0\n";
 
     // A caller over G5 whose `var` b leaves for e, n over m alone (ALaterBoundOfACallsValueIsOneOfTheVarItNamesAloneInACase).
-    private const string CasedB = G5 + Use1 + "func k<s/T>(p: ref/i32, z: s{origin m}/i32, n: ref/i32, e0: ref{origin e}/i32) -> ref{e}/i32\n    s is owner or ref\n    origin p outlives e\n    origin n outlives m\n";
+    private const string CasedB = G5 + Use1 + "func k<s/T>(p: ref/i32, z: s{origin m}/i32, n: ref/i32, e0: ref{origin e}/i32) -> ref{e}/i32\n    s is owner or ref\n    p outlives e\n    n outlives m\n";
 
     private const string LaterCall = "    var b = p\n    let t = g5<s/i32>(.Some(b), z@move)\n    let h: (ref{t}/i32) -> i32 = use1\n    let r = h(n)\n";
 
     private const string GivesB = "let c = func [b] () -> ref{e}/i32 => b";
 
     // ACallsRegionThatWaitsIsSolvedAtItsBodysEnd's callees and callers.
-    private const string LowOfTwoInputs = Takes + "func low(v: ref{origin k}/i32, u: ref{origin j}/i32) -> C{origin b}\n    origin b outlives k\n    origin b outlives j\n    return C.init()\n";
+    private const string LowOfTwoInputs = Takes + "func low(v: ref{origin k}/i32, u: ref{origin j}/i32) -> C{origin b}\n    b outlives k\n    b outlives j\n    return C.init()\n";
 
     private const string PicksE = Takes + "func tell(e: C{origin m}, x: ref{m}/i32) -> i32 => 1\nfunc pick1(a: C{origin m}) -> C{m} => a@move\nfunc pick2(a: C{origin m}, b: C{m}) -> C{m} => $abort(\"no\")\n" +
         "func f(a: C{origin p}, b: C{origin q}, w: ref{p}/i32, c: bool) -> i32\n";
 
     private const string InvariantOrLent = Takes + "func inv<s2/U>(v: s2{origin a}/U, x: Option<ref{a}/i32>, h: C{a}) -> ref{a}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\n" +
-        "func f<s/T>(v: s{origin c}/i32, hh: C{origin h}, m: Option<s{h}/ref{c}/i32>, q0: ref{origin q}/i32) -> i32\n    s is owner or ref\n    origin q outlives c\n";
+        "func f<s/T>(v: s{origin c}/i32, hh: C{origin h}, m: Option<s{h}/ref{c}/i32>, q0: ref{origin q}/i32) -> i32\n    s is owner or ref\n    q outlives c\n";
 
     private const string TellsR = "    let h = func [r@move] (z: ref{w}/i32) -> i32 => tell(r@move, z)\n    return h@move(w)\n";
 
@@ -310,9 +310,9 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
 
     private const string NeedsR = "    let r = t.0\n    let h: (ref{r}/i32) -> i32 = use1\n    return h(n)\n";
 
-    private const string CallR = "func k<s/T>(p: ref/i32, z: s{origin m}/i32, r: ref/i32, n: ref/i32) -> ref{r}/i32\n    s is owner or ref\n    origin m outlives r\n";
+    private const string CallR = "func k<s/T>(p: ref/i32, z: s{origin m}/i32, r: ref/i32, n: ref/i32) -> ref{r}/i32\n    s is owner or ref\n    m outlives r\n";
 
-    private const string G5C = "struct C {origin s}\n    public var v: Option<ref{s}/i32>\n    public init() => self.v = .None\nfunc p0<s2/U>(x: Option<ref{origin q}/i32>, y: s2{q}/U) -> C{q}\n    s2 is owner or ref\n    return C.init()\nfunc f<s/T>(z: s{origin m}/ref{origin i}/i32, r: ref/i32, v: ref{i}/i32) -> ref{r}/i32\n    s is owner or ref\n    origin m outlives r\n";
+    private const string G5C = "struct C {origin s}\n    public var v: Option<ref{s}/i32>\n    public init() => self.v = .None\nfunc p0<s2/U>(x: Option<ref{origin q}/i32>, y: s2{q}/U) -> C{q}\n    s2 is owner or ref\n    return C.init()\nfunc f<s/T>(z: s{origin m}/ref{origin i}/i32, r: ref/i32, v: ref{i}/i32) -> ref{r}/i32\n    s is owner or ref\n    m outlives r\n";
 
     private const string ReadT = "    let d = func [t] (w: ref{t and r}/i32) -> ref{r}/i32 => w\n    return d(n)\n";
 
@@ -326,10 +326,10 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
 
     private const string CallB = Use1 + "func k<s/T>(p: ref/i32, b: bool, z: s/T, n: ref/i32) -> i32\n    s is owner or ref\n";
 
-    private const string CallBM = Use1 + "func k<s/T>(p: ref/i32, b: bool, z: s{origin m}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    origin n outlives m\n";
+    private const string CallBM = Use1 + "func k<s/T>(p: ref/i32, b: bool, z: s{origin m}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    n outlives m\n";
 
     // PLAN G2000 with RS-F4 (F's ruling 12): t is g5's region, p in every case and z's l where s is ref, met by value with n and q.
-    private const string JoinG5 = JoinCallees + G5 + "func k1<s/T>(p: ref/i32, z: s{origin l}/i32, y: s{l}/i32, n: ref/i32, q: ref/i32, m: ref/i32) -> ref{m}/i32\n    s is owner or ref\n    origin p outlives m\n    origin n outlives m\n";
+    private const string JoinG5 = JoinCallees + G5 + "func k1<s/T>(p: ref/i32, z: s{origin l}/i32, y: s{l}/i32, n: ref/i32, q: ref/i32, m: ref/i32) -> ref{m}/i32\n    s is owner or ref\n    p outlives m\n    n outlives m\n";
 
     private const string JoinG5Region = "    let t = g5<s/i32>(.Some(p), z@move)\n";
 
@@ -337,7 +337,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // equal to u; the solution of q must be its region alone in the value call's one solve, as in a later run.
     private const string CycD = "struct D {origin s}\n    public var v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n";
 
-    private const string CycRest = "y: s2{q}/U, x2: Option<ref{origin r1}/i32>, n: Option<ref{origin u}/i32>, y2: t2{r1}/W) -> ref{q}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    origin r1 outlives q\n    origin q outlives u\n    origin u outlives q\n    return $abort(\"no\")\n";
+    private const string CycRest = "y: s2{q}/U, x2: Option<ref{origin r1}/i32>, n: Option<ref{origin u}/i32>, y2: t2{r1}/W) -> ref{q}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    r1 outlives q\n    q outlives u\n    u outlives q\n    return $abort(\"no\")\n";
 
     private const string CycKRest = "j: ref/i32, z: s{origin m}/i32, z2: s{origin m2}/i32, p: ref/i32) -> ref{p}/i32\n    s is owner or ref\n";
 
@@ -345,7 +345,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
 
     private const string CycRefD = CycD + "func gc<s2/U, t2/W>(x: Option<ref{origin q}/D>, " + CycRest + "func k<s/T>(h: ref/D, " + CycKRest;
 
-    private const string CycOut = "    origin j outlives p\n    origin m outlives p\n    origin m2 outlives p\n";
+    private const string CycOut = "    j outlives p\n    m outlives p\n    m2 outlives p\n";
 
     private const string CycCall = "    let fv = gc<s/i32, s/i32>\n    let r = fv(.Some(h), z@move, .Some(j), .None, z2@move)\n";
 
@@ -428,31 +428,31 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // tw-call-body-v
     [InlineData("func pick<s2/U>(a: s2{origin q}/U, b: ref{q}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(p: ref{static}/i32, x: s{origin o}/T) -> i32\n    s is owner or ref\n    let t = pick<s/T>(x@move, p)\n    let w: ref{o}/i32 = t\n    return 0\n\n", "")]
     // tw-call-clause
-    [InlineData("func pick2<s2/U>(a: s2{origin q}/U, b: ref{q}/i32) -> ref{origin r}/i32\n    s2 is owner or ref\n    origin q outlives r\n    return $abort(\"no\")\nfunc k<s/T>(p: ref{static}/i32, x: s{origin o}/T) -> i32\n    s is owner or ref\n    let t = pick2<s/T>(x@move, p)\n    let w: ref{static}/i32 = t\n    return 0\n\n", "UnprovenOriginRelation_Kd@t")]
+    [InlineData("func pick2<s2/U>(a: s2{origin q}/U, b: ref{q}/i32) -> ref{origin r}/i32\n    s2 is owner or ref\n    q outlives r\n    return $abort(\"no\")\nfunc k<s/T>(p: ref{static}/i32, x: s{origin o}/T) -> i32\n    s is owner or ref\n    let t = pick2<s/T>(x@move, p)\n    let w: ref{static}/i32 = t\n    return 0\n\n", "UnprovenOriginRelation_Kd@t")]
     // tw-call-clause-v
-    [InlineData("func pick2<s2/U>(a: s2{origin q}/U, b: ref{q}/i32) -> ref{origin r}/i32\n    s2 is owner or ref\n    origin q outlives r\n    return $abort(\"no\")\nfunc k<s/T>(p: ref{static}/i32, x: s{origin o}/T) -> i32\n    s is owner or ref\n    let t = pick2<s/T>(x@move, p)\n    let w: ref{o}/i32 = t\n    return 0\n\n", "")]
+    [InlineData("func pick2<s2/U>(a: s2{origin q}/U, b: ref{q}/i32) -> ref{origin r}/i32\n    s2 is owner or ref\n    q outlives r\n    return $abort(\"no\")\nfunc k<s/T>(p: ref{static}/i32, x: s{origin o}/T) -> i32\n    s is owner or ref\n    let t = pick2<s/T>(x@move, p)\n    let w: ref{o}/i32 = t\n    return 0\n\n", "")]
     // tw-cd-two
-    [InlineData("func pick2<s2/U>(a: s2{origin q}/U, b: ref{q}/i32) -> ref{origin r}/i32\n    s2 is owner or ref\n    origin q outlives r\n    return $abort(\"no\")\nfunc k<s/T>(p: ref{static}/i32, x: s{origin o}/T, v: ref{o}/i32) -> i32\n    s is owner or ref\n    let t = pick2<s/T>(x@move, p)\n    var c: ref{t}/i32 = t\n    c = v\n    return 0\n\n", "UnprovenOriginRelation_Kd@v")]
+    [InlineData("func pick2<s2/U>(a: s2{origin q}/U, b: ref{q}/i32) -> ref{origin r}/i32\n    s2 is owner or ref\n    q outlives r\n    return $abort(\"no\")\nfunc k<s/T>(p: ref{static}/i32, x: s{origin o}/T, v: ref{o}/i32) -> i32\n    s is owner or ref\n    let t = pick2<s/T>(x@move, p)\n    var c: ref{t}/i32 = t\n    c = v\n    return 0\n\n", "UnprovenOriginRelation_Kd@v")]
     // tw-cd-two-v
-    [InlineData("func pick2<s2/U>(a: s2{origin q}/U, b: ref{q}/i32) -> ref{origin r}/i32\n    s2 is owner or ref\n    origin q outlives r\n    return $abort(\"no\")\nfunc k<s/T>(p: ref{static}/i32, x: s{origin o}/T, v: ref{static}/i32) -> i32\n    s is owner or ref\n    let t = pick2<s/T>(x@move, p)\n    var c: ref{t}/i32 = t\n    c = v\n    return 0\n\n", "")]
+    [InlineData("func pick2<s2/U>(a: s2{origin q}/U, b: ref{q}/i32) -> ref{origin r}/i32\n    s2 is owner or ref\n    q outlives r\n    return $abort(\"no\")\nfunc k<s/T>(p: ref{static}/i32, x: s{origin o}/T, v: ref{static}/i32) -> i32\n    s is owner or ref\n    let t = pick2<s/T>(x@move, p)\n    var c: ref{t}/i32 = t\n    c = v\n    return 0\n\n", "")]
     // tw-cd-three
-    [InlineData("func pick3<s2/U>(a: s2{origin q}/U, b: ref{q}/i32, e: ref{origin r}/i32) -> ref{origin w}/i32\n    s2 is owner or ref\n    origin q outlives r\n    origin r outlives w\n    return $abort(\"no\")\nfunc k<s/T>(p: ref{static}/i32, x: s{origin o}/T, v: ref{o}/i32) -> i32\n    s is owner or ref\n    let t = pick3<s/T>(x@move, p, p)\n    var c: ref{t}/i32 = t\n    c = v\n    return 0\n\n", "UnprovenOriginRelation_Kd@v")]
+    [InlineData("func pick3<s2/U>(a: s2{origin q}/U, b: ref{q}/i32, e: ref{origin r}/i32) -> ref{origin w}/i32\n    s2 is owner or ref\n    q outlives r\n    r outlives w\n    return $abort(\"no\")\nfunc k<s/T>(p: ref{static}/i32, x: s{origin o}/T, v: ref{o}/i32) -> i32\n    s is owner or ref\n    let t = pick3<s/T>(x@move, p, p)\n    var c: ref{t}/i32 = t\n    c = v\n    return 0\n\n", "UnprovenOriginRelation_Kd@v")]
     // tw-cd-three-v
-    [InlineData("func pick3<s2/U>(a: s2{origin q}/U, b: ref{q}/i32, e: ref{origin r}/i32) -> ref{origin w}/i32\n    s2 is owner or ref\n    origin q outlives r\n    origin r outlives w\n    return $abort(\"no\")\nfunc k<s/T>(p: ref{static}/i32, x: s{origin o}/T, v: ref{static}/i32) -> i32\n    s is owner or ref\n    let t = pick3<s/T>(x@move, p, p)\n    var c: ref{t}/i32 = t\n    c = v\n    return 0\n\n", "")]
+    [InlineData("func pick3<s2/U>(a: s2{origin q}/U, b: ref{q}/i32, e: ref{origin r}/i32) -> ref{origin w}/i32\n    s2 is owner or ref\n    q outlives r\n    r outlives w\n    return $abort(\"no\")\nfunc k<s/T>(p: ref{static}/i32, x: s{origin o}/T, v: ref{static}/i32) -> i32\n    s is owner or ref\n    let t = pick3<s/T>(x@move, p, p)\n    var c: ref{t}/i32 = t\n    c = v\n    return 0\n\n", "")]
     // tw-cd-nest
-    [InlineData("func pick2<s2/U>(a: s2{origin q}/U, b: ref{q}/i32) -> ref{origin r}/i32\n    s2 is owner or ref\n    origin q outlives r\n    return $abort(\"no\")\nfunc k<s/T>(p: ref{static}/i32, x: s{origin o}/T, y: s{o}/T, v: ref{o}/i32) -> i32\n    s is owner or ref\n    let t = pick2<s/T>(x@move, pick2<s/T>(y@move, p))\n    var c: ref{t}/i32 = t\n    c = v\n    return 0\n\n", "UnprovenOriginRelation_Kd@v")]
+    [InlineData("func pick2<s2/U>(a: s2{origin q}/U, b: ref{q}/i32) -> ref{origin r}/i32\n    s2 is owner or ref\n    q outlives r\n    return $abort(\"no\")\nfunc k<s/T>(p: ref{static}/i32, x: s{origin o}/T, y: s{o}/T, v: ref{o}/i32) -> i32\n    s is owner or ref\n    let t = pick2<s/T>(x@move, pick2<s/T>(y@move, p))\n    var c: ref{t}/i32 = t\n    c = v\n    return 0\n\n", "UnprovenOriginRelation_Kd@v")]
     // tw-cd-nest-v
-    [InlineData("func pick2<s2/U>(a: s2{origin q}/U, b: ref{q}/i32) -> ref{origin r}/i32\n    s2 is owner or ref\n    origin q outlives r\n    return $abort(\"no\")\nfunc k<s/T>(p: ref{static}/i32, x: s{origin o}/T, y: s{o}/T, v: ref{static}/i32) -> i32\n    s is owner or ref\n    let t = pick2<s/T>(x@move, pick2<s/T>(y@move, p))\n    var c: ref{t}/i32 = t\n    c = v\n    return 0\n\n", "")]
+    [InlineData("func pick2<s2/U>(a: s2{origin q}/U, b: ref{q}/i32) -> ref{origin r}/i32\n    s2 is owner or ref\n    q outlives r\n    return $abort(\"no\")\nfunc k<s/T>(p: ref{static}/i32, x: s{origin o}/T, y: s{o}/T, v: ref{static}/i32) -> i32\n    s is owner or ref\n    let t = pick2<s/T>(x@move, pick2<s/T>(y@move, p))\n    var c: ref{t}/i32 = t\n    c = v\n    return 0\n\n", "")]
     // adv-two-open
-    [InlineData("func pick2b<s2/U>(a: s2{origin q}/U, b: ref{q}/i32, a2: s2{origin r}/U, b2: ref{r}/i32) -> ref{r}/i32\n    s2 is owner or ref\n    origin q outlives r\n    return $abort(\"no\")\nfunc k<s/T>(p: ref{static}/i32, x: s{origin o}/T, y: s{o}/T, v: ref{o}/i32) -> i32\n    s is owner or ref\n    let t = pick2b<s/T>(x@move, p, y@move, p)\n    var c: ref{t}/i32 = t\n    c = v\n    return 0\n\n", "UnprovenOriginRelation_Kd@v")]
+    [InlineData("func pick2b<s2/U>(a: s2{origin q}/U, b: ref{q}/i32, a2: s2{origin r}/U, b2: ref{r}/i32) -> ref{r}/i32\n    s2 is owner or ref\n    q outlives r\n    return $abort(\"no\")\nfunc k<s/T>(p: ref{static}/i32, x: s{origin o}/T, y: s{o}/T, v: ref{o}/i32) -> i32\n    s is owner or ref\n    let t = pick2b<s/T>(x@move, p, y@move, p)\n    var c: ref{t}/i32 = t\n    c = v\n    return 0\n\n", "UnprovenOriginRelation_Kd@v")]
     // adv-two-diff-v
-    [InlineData("func pick2b<s2/U>(a: s2{origin q}/U, b: ref{q}/i32, a2: s2{origin r}/U, b2: ref{r}/i32) -> ref{r}/i32\n    s2 is owner or ref\n    origin q outlives r\n    return $abort(\"no\")\nfunc k<s/T>(p: ref{static}/i32, x: s{origin o1}/T, y: s{origin o2}/T) -> i32\n    s is owner or ref\n    let t = pick2b<s/T>(x@move, p, y@move, p)\n    let w: ref{o1 and o2}/i32 = t\n    return 0\n\n", "")]
+    [InlineData("func pick2b<s2/U>(a: s2{origin q}/U, b: ref{q}/i32, a2: s2{origin r}/U, b2: ref{r}/i32) -> ref{r}/i32\n    s2 is owner or ref\n    q outlives r\n    return $abort(\"no\")\nfunc k<s/T>(p: ref{static}/i32, x: s{origin o1}/T, y: s{origin o2}/T) -> i32\n    s is owner or ref\n    let t = pick2b<s/T>(x@move, p, y@move, p)\n    let w: ref{o1 and o2}/i32 = t\n    return 0\n\n", "")]
     // tw-chain-short-v
-    [InlineData("func pick<s2/U>(a: s2{origin q}/U, b: ref{q}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc pick2<s2/U>(a: s2{origin q}/U, b: ref{q}/i32) -> ref{origin r}/i32\n    s2 is owner or ref\n    origin q outlives r\n    return $abort(\"no\")\nfunc k<s/T>(p: ref{origin u}/i32, e1: ref{origin d}/ref{u}/i32, e2: ref{d}/ref{origin c}/i32, y: s{u}/ref{origin o}/i32, x1: s{c}/T, x2: s{c}/T, x3: s{o}/T) -> i32\n    s is owner or ref\n    let t1 = pick<s/T>(x1@move, p)\n    let t2 = pick<s/T>(x2@move, t1)\n    let t3 = pick2<s/T>(x3@move, t2)\n    let w: ref{d}/i32 = t3\n    return 0\n\n", "")]
+    [InlineData("func pick<s2/U>(a: s2{origin q}/U, b: ref{q}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc pick2<s2/U>(a: s2{origin q}/U, b: ref{q}/i32) -> ref{origin r}/i32\n    s2 is owner or ref\n    q outlives r\n    return $abort(\"no\")\nfunc k<s/T>(p: ref{origin u}/i32, e1: ref{origin d}/ref{u}/i32, e2: ref{d}/ref{origin c}/i32, y: s{u}/ref{origin o}/i32, x1: s{c}/T, x2: s{c}/T, x3: s{o}/T) -> i32\n    s is owner or ref\n    let t1 = pick<s/T>(x1@move, p)\n    let t2 = pick<s/T>(x2@move, t1)\n    let t3 = pick2<s/T>(x3@move, t2)\n    let w: ref{d}/i32 = t3\n    return 0\n\n", "")]
     // tw-chain-keep-v
-    [InlineData("func pick<s2/U>(a: s2{origin q}/U, b: ref{q}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc pick2<s2/U>(a: s2{origin q}/U, b: ref{q}/i32) -> ref{origin r}/i32\n    s2 is owner or ref\n    origin q outlives r\n    return $abort(\"no\")\nfunc mk<s2/U>(a: s2{origin q}/U, b: ref{q}/i32, e: ref{q}/i32) -> s2{q}/U\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(p: ref{origin u}/i32, po: ref{origin o}/i32, e1: ref{origin d}/ref{u}/i32, e2: ref{d}/ref{origin c}/i32, y: s{u}/ref{o}/i32, x1: s{c}/T, x2: s{c}/T, x3: s{u}/T) -> i32\n    s is owner or ref\n    let t1 = pick<s/T>(x1@move, p)\n    let t2 = pick<s/T>(x2@move, t1)\n    let z = mk<s/T>(x3@move, t1, po)\n    let t3 = pick2<s/T>(z@move, t2)\n    let w: ref{d}/i32 = t3\n    return 0\n\n", "")]
+    [InlineData("func pick<s2/U>(a: s2{origin q}/U, b: ref{q}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc pick2<s2/U>(a: s2{origin q}/U, b: ref{q}/i32) -> ref{origin r}/i32\n    s2 is owner or ref\n    q outlives r\n    return $abort(\"no\")\nfunc mk<s2/U>(a: s2{origin q}/U, b: ref{q}/i32, e: ref{q}/i32) -> s2{q}/U\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(p: ref{origin u}/i32, po: ref{origin o}/i32, e1: ref{origin d}/ref{u}/i32, e2: ref{d}/ref{origin c}/i32, y: s{u}/ref{o}/i32, x1: s{c}/T, x2: s{c}/T, x3: s{u}/T) -> i32\n    s is owner or ref\n    let t1 = pick<s/T>(x1@move, p)\n    let t2 = pick<s/T>(x2@move, t1)\n    let z = mk<s/T>(x3@move, t1, po)\n    let t3 = pick2<s/T>(z@move, t2)\n    let w: ref{d}/i32 = t3\n    return 0\n\n", "")]
     // tw-chain-keep
-    [InlineData("func pick<s2/U>(a: s2{origin q}/U, b: ref{q}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc pick2<s2/U>(a: s2{origin q}/U, b: ref{q}/i32) -> ref{origin r}/i32\n    s2 is owner or ref\n    origin q outlives r\n    return $abort(\"no\")\nfunc mk<s2/U>(a: s2{origin q}/U, b: ref{q}/i32, e: ref{q}/i32) -> s2{q}/U\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(p: ref{origin u}/i32, po: ref{origin o}/i32, e1: ref{origin d}/ref{u}/i32, e2: ref{d}/ref{origin c}/i32, x1: s{c}/T, x2: s{c}/T, x3: s{u}/T) -> i32\n    s is owner or ref\n    let t1 = pick<s/T>(x1@move, p)\n    let t2 = pick<s/T>(x2@move, t1)\n    let z = mk<s/T>(x3@move, t1, po)\n    let t3 = pick2<s/T>(z@move, t2)\n    let w: ref{d}/i32 = t3\n    return 0\n\n", "UnprovenOriginRelation_Kd@t3")]
+    [InlineData("func pick<s2/U>(a: s2{origin q}/U, b: ref{q}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc pick2<s2/U>(a: s2{origin q}/U, b: ref{q}/i32) -> ref{origin r}/i32\n    s2 is owner or ref\n    q outlives r\n    return $abort(\"no\")\nfunc mk<s2/U>(a: s2{origin q}/U, b: ref{q}/i32, e: ref{q}/i32) -> s2{q}/U\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(p: ref{origin u}/i32, po: ref{origin o}/i32, e1: ref{origin d}/ref{u}/i32, e2: ref{d}/ref{origin c}/i32, x1: s{c}/T, x2: s{c}/T, x3: s{u}/T) -> i32\n    s is owner or ref\n    let t1 = pick<s/T>(x1@move, p)\n    let t2 = pick<s/T>(x2@move, t1)\n    let z = mk<s/T>(x3@move, t1, po)\n    let t3 = pick2<s/T>(z@move, t2)\n    let w: ref{d}/i32 = t3\n    return 0\n\n", "UnprovenOriginRelation_Kd@t3")]
     // c-case (PLAN G944; SPEC 8.3.2, 8.15.2; the owner's O-670 (a), O-674 (A)): a variable a Constraint of the candidate reads, its
     // Contract reference included, has a value by case as any other, and step five proves the Constraint in each Semantics case at the
     // region's value there, the verdicts combined by Conjunction: valid where each case's obligation is a premise (the -v rows),
@@ -510,23 +510,23 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // tw-m-fin-v
     [InlineData("func pick<s2/U>(a: s2{origin q}/U, b: ref{q}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k<s/T>(x: s{origin n}/T, v: ref{n}/i32) -> i32\n    s is owner or ref\n    let a: i32 = 1\n    let t = pick<s/T>(x@move, a@ref)\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(v)\n\n", "")]
     // tw-m-fin-w
-    [InlineData("func pickw<s2/U>(a: s2{origin q}/U, b: ref{origin w}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    origin w outlives q\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k<s/T>(x: s{origin o}/T, v: ref{origin n}/i32) -> i32\n    s is owner or ref\n    let a: i32 = 1\n    let t = pickw<s/T>(x@move, a@ref)\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(v)\n\n", "")]
+    [InlineData("func pickw<s2/U>(a: s2{origin q}/U, b: ref{origin w}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    w outlives q\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k<s/T>(x: s{origin o}/T, v: ref{origin n}/i32) -> i32\n    s is owner or ref\n    let a: i32 = 1\n    let t = pickw<s/T>(x@move, a@ref)\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(v)\n\n", "")]
     // tw-m-fin-v-w
-    [InlineData("func pickw<s2/U>(a: s2{origin q}/U, b: ref{origin w}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    origin w outlives q\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k<s/T>(x: s{origin n}/T, v: ref{n}/i32) -> i32\n    s is owner or ref\n    let a: i32 = 1\n    let t = pickw<s/T>(x@move, a@ref)\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(v)\n\n", "")]
+    [InlineData("func pickw<s2/U>(a: s2{origin q}/U, b: ref{origin w}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    w outlives q\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k<s/T>(x: s{origin n}/T, v: ref{n}/i32) -> i32\n    s is owner or ref\n    let a: i32 = 1\n    let t = pickw<s/T>(x@move, a@ref)\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(v)\n\n", "")]
     // tw-m-fin2
-    [InlineData("func pickw<s2/U>(a: s2{origin q}/U, b: ref{origin w}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    origin w outlives q\n    return $abort(\"no\")\nfunc k<s/T>(x: s{origin o}/T) -> i32\n    s is owner or ref\n    let a: i32 = 1\n    let a2: i32 = 2\n    let t = pickw<s/T>(x@move, a@ref)\n    var c: ref{t}/i32 = t\n    c = a2@ref\n    return 0\n\n", "")]
+    [InlineData("func pickw<s2/U>(a: s2{origin q}/U, b: ref{origin w}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    w outlives q\n    return $abort(\"no\")\nfunc k<s/T>(x: s{origin o}/T) -> i32\n    s is owner or ref\n    let a: i32 = 1\n    let a2: i32 = 2\n    let t = pickw<s/T>(x@move, a@ref)\n    var c: ref{t}/i32 = t\n    c = a2@ref\n    return 0\n\n", "")]
     // tw-m-fin2-i
-    [InlineData("func pickw<s2/U>(a: s2{origin q}/U, b: ref{origin w}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    origin w outlives q\n    return $abort(\"no\")\nfunc k<s/T>(x: s{origin o}/T) -> i32\n    s is owner or ref\n    let a: i32 = 1\n    let a2: i32 = 2\n    let t = pickw<s/T>(x@move, a@ref)\n    var c: ref{t}/i32 = t\n    c = a2@ref\n    let w2: ref{o}/i32 = t\n    return 0\n\n", "UnsatisfiedOriginRelation_Kd@a2@ref|UnsatisfiedOriginRelation_Kd@t|UnsatisfiedOriginRelation_Kd@t")]
+    [InlineData("func pickw<s2/U>(a: s2{origin q}/U, b: ref{origin w}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    w outlives q\n    return $abort(\"no\")\nfunc k<s/T>(x: s{origin o}/T) -> i32\n    s is owner or ref\n    let a: i32 = 1\n    let a2: i32 = 2\n    let t = pickw<s/T>(x@move, a@ref)\n    var c: ref{t}/i32 = t\n    c = a2@ref\n    let w2: ref{o}/i32 = t\n    return 0\n\n", "UnsatisfiedOriginRelation_Kd@a2@ref|UnsatisfiedOriginRelation_Kd@t|UnsatisfiedOriginRelation_Kd@t")]
     // tw-r5-r13z
-    [InlineData("func put<t/U, s/W>(z: ref{origin w}/i32, b: t{origin q}/U, c: s{q}/W) -> s{q}/W\n    t is owner or ref\n    s is owner or ref\n    origin w outlives q\n    return c@move\nfunc call<t/U, s/W>(u: ref/i32, l1: ref/i32, l2: ref/i32, f: ref/i32, w: t{l2}/ref{l1}/i32, x2: s{f}/ref{l2}/i32, y2: ref{f}/ref{u}/i32, a: ref{u}/i32, b: t{l1}/U, c: s{l2}/W) -> s{f}/W\n    t is owner or ref\n    s is owner or ref\n    return put(a, b@move, c@move)\n\n", "")]
+    [InlineData("func put<t/U, s/W>(z: ref{origin w}/i32, b: t{origin q}/U, c: s{q}/W) -> s{q}/W\n    t is owner or ref\n    s is owner or ref\n    w outlives q\n    return c@move\nfunc call<t/U, s/W>(u: ref/i32, l1: ref/i32, l2: ref/i32, f: ref/i32, w: t{l2}/ref{l1}/i32, x2: s{f}/ref{l2}/i32, y2: ref{f}/ref{u}/i32, a: ref{u}/i32, b: t{l1}/U, c: s{l2}/W) -> s{f}/W\n    t is owner or ref\n    s is owner or ref\n    return put(a, b@move, c@move)\n\n", "")]
     // tw-m-wait
     [InlineData("func pickj<s2/U>(a: s2{origin q}/U, b: Option<ref{q}/i32>) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(p: ref{static}/i32, x: s{origin o}/T) -> i32\n    s is owner or ref\n    let t = pickj<s/T>(x@move, .Some(p))\n    let w: ref{o}/i32 = t\n    return 0\n\n", "")]
     // tw-m-wait-i
     [InlineData("func pickj<s2/U>(a: s2{origin q}/U, b: Option<ref{q}/i32>) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(p: ref{static}/i32, x: s{origin o}/T) -> i32\n    s is owner or ref\n    let t = pickj<s/T>(x@move, .Some(p))\n    let w: ref{static}/i32 = t\n    return 0\n\n", "UnprovenOriginRelation_Kd@t")]
     // tw-m-loan-v
-    [InlineData("func pickw<s2/U>(a: s2{origin q}/U, b: ref{origin w}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    origin w outlives q\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k<s/T>(x: s{origin o}/T) -> i32\n    s is owner or ref\n    var a: i32 = 1\n    let t = pickw<s/T>(x@move, a@ref)\n    let n = use1(t)\n    a = 2\n    return n\n\n", "")]
+    [InlineData("func pickw<s2/U>(a: s2{origin q}/U, b: ref{origin w}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    w outlives q\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k<s/T>(x: s{origin o}/T) -> i32\n    s is owner or ref\n    var a: i32 = 1\n    let t = pickw<s/T>(x@move, a@ref)\n    let n = use1(t)\n    a = 2\n    return n\n\n", "")]
     // tw-m-loan
-    [InlineData("func pickw<s2/U>(a: s2{origin q}/U, b: ref{origin w}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    origin w outlives q\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k<s/T>(x: s{origin o}/T) -> i32\n    s is owner or ref\n    var a: i32 = 1\n    let t = pickw<s/T>(x@move, a@ref)\n    a = 2\n    return use1(t)\n\n", "ComparisonLoanConflict_Kd@a = 2")]
+    [InlineData("func pickw<s2/U>(a: s2{origin q}/U, b: ref{origin w}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    w outlives q\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k<s/T>(x: s{origin o}/T) -> i32\n    s is owner or ref\n    var a: i32 = 1\n    let t = pickw<s/T>(x@move, a@ref)\n    a = 2\n    return use1(t)\n\n", "ComparisonLoanConflict_Kd@a = 2")]
     // tw-m-keepf-v
     [InlineData("func pick<s2/U>(a: s2{origin q}/U, b: ref{q}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc pickf<s2/U>(a: s2{origin q}/U, b: ref{q}/i32, h: (ref{q}/i32) -> i32) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc mk<s2/U>(a: s2{origin q}/U, b: ref{q}/i32, e: ref{q}/i32) -> s2{q}/U\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k<s/T>(p: ref{origin u}/i32, po: ref{origin o}/i32, e1: ref{origin d}/ref{u}/i32, e2: ref{d}/ref{origin c}/i32, y: s{u}/ref{o}/i32, x1: s{c}/T, x2: s{c}/T, x3: s{u}/T) -> i32\n    s is owner or ref\n    let t1 = pick<s/T>(x1@move, p)\n    let t2 = pick<s/T>(x2@move, t1)\n    let z = mk<s/T>(x3@move, t1, po)\n    let t3 = pickf<s/T>(z@move, t2, use1)\n    let w: ref{d}/i32 = t3\n    return 0\n\n", "")]
     // tw-m-keepf
@@ -585,7 +585,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // tw-g944-wf2-i (G944): Unknown where s is ref (O-674 (A))
     [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pickw2<s2/U, t2/W>(a: s2{origin q}/U, b: ref{q}/t2{q}/W) -> ref{q}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    U is Eats<ref{q}/i32>\n    return $abort(\"no\")\n\nfunc k<s/T, t/V>(x: s{origin o}/T, y: ref{origin v}/t{origin e}/V) -> i32\n    s is owner or ref\n    t is owner or ref\n    T is Eats<ref{v}/i32>\n    let r = pickw2<s/T, t/V>(x@move, y)\n    return 0\n\n", "Unsupported_Kd@pickw2<s/T, t/V>(x@m")]
     // tw-g944-trim (G944): a bound that its case's premises prove to outlive E leaves the value
-    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc put<t2/U, X>(z: ref{origin w}/i32, b: t2{origin q}/U, x: ref/X) -> ref{q}/i32\n    t2 is owner or ref\n    origin w outlives q\n    X is Eats<ref{q}/i32>\n    return $abort(\"no\")\n\nfunc call<t/U, Y>(u: ref/i32, l1: ref/i32, m: t{u}/ref{l1}/i32, a: ref{u}/i32, b: t{l1}/U, y: ref/Y) -> i32\n    t is owner or ref\n    Y is Eats<ref{u}/i32>\n    let r = put(a, b@move, y)\n    return 0\n\n", "")]
+    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc put<t2/U, X>(z: ref{origin w}/i32, b: t2{origin q}/U, x: ref/X) -> ref{q}/i32\n    t2 is owner or ref\n    w outlives q\n    X is Eats<ref{q}/i32>\n    return $abort(\"no\")\n\nfunc call<t/U, Y>(u: ref/i32, l1: ref/i32, m: t{u}/ref{l1}/i32, a: ref{u}/i32, b: t{l1}/U, y: ref/Y) -> i32\n    t is owner or ref\n    Y is Eats<ref{u}/i32>\n    let r = put(a, b@move, y)\n    return 0\n\n", "")]
     // tw-g944-wf3 (G944): trim's twin, the located limit
     [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pickc<s2/U>(a: s2{origin q}/U, b: ref{q}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    U is Eats<ref{q}/i32>\n    return $abort(\"no\")\n\nfunc k<s/T>(p: ref{origin e}/i32, x: s{origin v}/T, y: ref{v}/s{e}/i32) -> i32\n    s is owner or ref\n    T is Eats<ref{e}/i32>\n    T is Eats<ref{v}/i32>\n    let t = pickc<s/T>(x@move, p)\n    return 0\n\n", "Unsupported_Kd@pickc<s/T>(x@move, p")]
     // tw-g944-wf4 (G944): wf3's guard
@@ -595,50 +595,50 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // tw-g944-ovl (G944): an overload; the located limit (BU-22's selection rule, a named narrowing)
     [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pick2<s2/U, t2/W>(a: s2{origin q}/U, b: t2{q}/W, c: ref{q}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    return $abort(\"no\")\n\nfunc pick2<s2/U, t2/W>(a: s2{origin q}/U, b: t2{q}/W, c: ref{q}/i32, d: i32 = 0) -> ref{q}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    U is Eats<ref{q}/i32>\n    return $abort(\"no\")\n\nfunc k<s/T, t/V>(p: ref{origin e}/i32, x: s{origin l1}/T, w: t{origin l2}/V, y: ref{e}/s{l2}/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    T is Eats<ref{e}/i32>\n    T is Eats<ref{e and l2}/i32>\n    T is Eats<ref{e and l1 and l2}/i32>\n    let r = pick2<s/T, t/V>(x@move, w@move, p)\n    return 0\n\n", "Unsupported_Kd@pick2<s/T, t/V>(x@mo")]
     // tw-g944-chain-cr-own (G944 r1.5): q and r both with a value by case, r reading q in turn (R7-M266); y adds a case's own premise
-    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pick3<s2/U, t2/W>(a: s2{origin q}/U, b: ref{q}/i32, c: t2{origin r}/W, d: ref{r}/i32) -> ref{r}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    origin q outlives r\n    U is Eats<ref{q}/i32>\n    W is Eats<ref{r}/i32>\n    return $abort(\"no\")\n\nfunc k<s/T, t/V>(p: ref{static}/i32, x: s{origin o}/T, w: t{origin l}/V, y: ref{origin e}/s{origin l2}/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    T is Eats<ref{static}/i32>\n    T is Eats<ref{o}/i32>\n    V is Eats<ref{static}/i32>\n    V is Eats<ref{o}/i32>\n    V is Eats<ref{l}/i32>\n    V is Eats<ref{o and l}/i32>\n    let z = pick3<s/T, t/V>(x@move, p, w@move, p)\n    return 0\n\n", "")]
+    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pick3<s2/U, t2/W>(a: s2{origin q}/U, b: ref{q}/i32, c: t2{origin r}/W, d: ref{r}/i32) -> ref{r}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    q outlives r\n    U is Eats<ref{q}/i32>\n    W is Eats<ref{r}/i32>\n    return $abort(\"no\")\n\nfunc k<s/T, t/V>(p: ref{static}/i32, x: s{origin o}/T, w: t{origin l}/V, y: ref{origin e}/s{origin l2}/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    T is Eats<ref{static}/i32>\n    T is Eats<ref{o}/i32>\n    V is Eats<ref{static}/i32>\n    V is Eats<ref{o}/i32>\n    V is Eats<ref{l}/i32>\n    V is Eats<ref{o and l}/i32>\n    let z = pick3<s/T, t/V>(x@move, p, w@move, p)\n    return 0\n\n", "")]
     // G944 (SPEC 15.3.6: "Each case keeps its own bounds and the premises of its proofs"; 8.15.2; 10.1): a Constraint that names a call's region is
     // judged in each case at that case's value, never at a meet that is no case's own. Unknown in a case keeps the candidate, whose Constraint is then
     // not proven; Refuted in one gives way to the next. Until RegionSolution's landing II these calls took the located limit. Labels, blind: set
     // 1225-m-rv, where a row names no other.
     // tw-g944-oneway-i (G944): the owner's O-706 program. By O-1048 (D′) (was the located limit under O-710 (a)): where t is owner r reaches nothing
     // and takes no part in q (SPEC 15.3.6, per case), so q is o and the first pickn's `not Eats<o>` is Refuted: the second pickn is selected
-    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pickn<s2/U, t2/W>(a: s2{origin q}/U, c: t2{origin r}/W) -> ref{q}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    origin r outlives q\n    U is not Eats<ref{q}/i32>\n    return $abort(\"no\")\n\nfunc pickn<s2/U, t2/W>(a: s2{origin q}/U, c: t2{origin r}/W, tag: i32 = 0) -> ref{q}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    origin r outlives q\n    return $abort(\"no\")\n\nfunc k<s/T, t/V>(x: s{origin o}/T, w: t{origin l}/V) -> i32\n    s is owner or ref\n    t is owner or ref\n    T is Eats<ref{o}/i32>\n    let z = pickn<s/T, t/V>(x@move, w@move)\n    return 0\n\n", "")]
+    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pickn<s2/U, t2/W>(a: s2{origin q}/U, c: t2{origin r}/W) -> ref{q}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    r outlives q\n    U is not Eats<ref{q}/i32>\n    return $abort(\"no\")\n\nfunc pickn<s2/U, t2/W>(a: s2{origin q}/U, c: t2{origin r}/W, tag: i32 = 0) -> ref{q}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    r outlives q\n    return $abort(\"no\")\n\nfunc k<s/T, t/V>(x: s{origin o}/T, w: t{origin l}/V) -> i32\n    s is owner or ref\n    t is owner or ref\n    T is Eats<ref{o}/i32>\n    let z = pickn<s/T, t/V>(x@move, w@move)\n    return 0\n\n", "")]
     // tw-g944-oneway-fold-i: q has no value, o, (l3 and l) or (o and l3 and l), never (o and l): Unknown in every case, so no fall back to the second pickn (I .88)
-    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pickn<s2/U, t2/W>(a: s2{origin q}/U, c: t2{origin r}/W, e: t2{q}/W) -> ref{q}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    origin r outlives q\n    U is not Eats<ref{q}/i32>\n    return $abort(\"no\")\n\nfunc pickn<s2/U, t2/W>(a: s2{origin q}/U, c: t2{origin r}/W, e: t2{q}/W, tag: i32 = 0) -> ref{q}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    origin r outlives q\n    return $abort(\"no\")\n\nfunc k<s/T, t/V>(x: s{origin o}/T, w: t{origin l}/V, w3: t{origin l3}/V) -> i32\n    s is owner or ref\n    t is owner or ref\n    T is Eats<ref{o and l}/i32>\n    let z = pickn<s/T, t/V>(x@move, w@move, w3@move)\n    return 0\n\n", "UnprovenConstraint_Kd@pickn<s/T, t/V>(x@mo")]
+    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pickn<s2/U, t2/W>(a: s2{origin q}/U, c: t2{origin r}/W, e: t2{q}/W) -> ref{q}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    r outlives q\n    U is not Eats<ref{q}/i32>\n    return $abort(\"no\")\n\nfunc pickn<s2/U, t2/W>(a: s2{origin q}/U, c: t2{origin r}/W, e: t2{q}/W, tag: i32 = 0) -> ref{q}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    r outlives q\n    return $abort(\"no\")\n\nfunc k<s/T, t/V>(x: s{origin o}/T, w: t{origin l}/V, w3: t{origin l3}/V) -> i32\n    s is owner or ref\n    t is owner or ref\n    T is Eats<ref{o and l}/i32>\n    let z = pickn<s/T, t/V>(x@move, w@move, w3@move)\n    return 0\n\n", "UnprovenConstraint_Kd@pickn<s/T, t/V>(x@mo")]
     // tw-g944-oneway-fold-v (G944): its V side: dev's one judgment refutes and falls back; the candidate is kept (a named narrowing, O-678 (A)); accepted since c1b-3 commit 2 (each case reads its own bounds of q), at its label
-    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pickn<s2/U, t2/W>(a: s2{origin q}/U, c: t2{origin r}/W, e: t2{q}/W) -> ref{q}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    origin r outlives q\n    U is not Eats<ref{q}/i32>\n    return $abort(\"no\")\n\nfunc pickn<s2/U, t2/W>(a: s2{origin q}/U, c: t2{origin r}/W, e: t2{q}/W, tag: i32 = 0) -> ref{q}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    origin r outlives q\n    return $abort(\"no\")\n\nfunc k<s/T, t/V>(x: s{origin o}/T, w: t{origin l}/V, w3: t{origin l3}/V) -> i32\n    s is owner or ref\n    t is owner or ref\n    T is Eats<ref{o and l and l3}/i32>\n    let z = pickn<s/T, t/V>(x@move, w@move, w3@move)\n    return 0\n\n", "")]
+    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pickn<s2/U, t2/W>(a: s2{origin q}/U, c: t2{origin r}/W, e: t2{q}/W) -> ref{q}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    r outlives q\n    U is not Eats<ref{q}/i32>\n    return $abort(\"no\")\n\nfunc pickn<s2/U, t2/W>(a: s2{origin q}/U, c: t2{origin r}/W, e: t2{q}/W, tag: i32 = 0) -> ref{q}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    r outlives q\n    return $abort(\"no\")\n\nfunc k<s/T, t/V>(x: s{origin o}/T, w: t{origin l}/V, w3: t{origin l3}/V) -> i32\n    s is owner or ref\n    t is owner or ref\n    T is Eats<ref{o and l and l3}/i32>\n    let z = pickn<s/T, t/V>(x@move, w@move, w3@move)\n    return 0\n\n", "")]
     // tw-g944-fold-col-i: the same through a plain column: u is g, (g and o), (g and l3 and l) or (g and o and l3 and l), never (o and l and g) (I .88)
-    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pickn<s2/U, t2/W>(a: s2{origin p}/U, c: t2{origin r}/W, e: t2{p}/W, b: ref{p}/i32, d: ref{origin u}/i32) -> ref{p}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    origin r outlives u\n    origin p outlives u\n    U is not Eats<ref{u}/i32>\n    return $abort(\"no\")\n\nfunc pickn<s2/U, t2/W>(a: s2{origin p}/U, c: t2{origin r}/W, e: t2{p}/W, b: ref{p}/i32, d: ref{origin u}/i32, tag: i32 = 0) -> ref{p}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    origin r outlives u\n    origin p outlives u\n    return $abort(\"no\")\n\nfunc k<s/T, t/V>(x: s{origin o}/T, w: t{origin l}/V, w3: t{origin l3}/V, y: ref{origin g}/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    T is Eats<ref{o and l and g}/i32>\n    let z = pickn<s/T, t/V>(x@move, w@move, w3@move, y, y)\n    return 0\n\n", "UnprovenConstraint_Kd@pickn<s/T, t/V>(x@mo")]
+    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pickn<s2/U, t2/W>(a: s2{origin p}/U, c: t2{origin r}/W, e: t2{p}/W, b: ref{p}/i32, d: ref{origin u}/i32) -> ref{p}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    r outlives u\n    p outlives u\n    U is not Eats<ref{u}/i32>\n    return $abort(\"no\")\n\nfunc pickn<s2/U, t2/W>(a: s2{origin p}/U, c: t2{origin r}/W, e: t2{p}/W, b: ref{p}/i32, d: ref{origin u}/i32, tag: i32 = 0) -> ref{p}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    r outlives u\n    p outlives u\n    return $abort(\"no\")\n\nfunc k<s/T, t/V>(x: s{origin o}/T, w: t{origin l}/V, w3: t{origin l3}/V, y: ref{origin g}/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    T is Eats<ref{o and l and g}/i32>\n    let z = pickn<s/T, t/V>(x@move, w@move, w3@move, y, y)\n    return 0\n\n", "UnprovenConstraint_Kd@pickn<s/T, t/V>(x@mo")]
     // tw-g944-fold-chain-i: the same through r -> m -> q: q is g, (o and g), (l3 and l and g) or (o and l3 and l and g) (I .88)
-    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pickn<s2/U, t2/W>(a: s2{origin q}/U, c: t2{origin r}/W, e: t2{q}/W, b: ref{origin m}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    origin r outlives m\n    origin m outlives q\n    U is not Eats<ref{q}/i32>\n    return $abort(\"no\")\n\nfunc pickn<s2/U, t2/W>(a: s2{origin q}/U, c: t2{origin r}/W, e: t2{q}/W, b: ref{origin m}/i32, tag: i32 = 0) -> ref{q}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    origin r outlives m\n    origin m outlives q\n    return $abort(\"no\")\n\nfunc k<s/T, t/V>(x: s{origin o}/T, w: t{origin l}/V, w3: t{origin l3}/V, y: ref{origin g}/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    T is Eats<ref{o and l and g}/i32>\n    let z = pickn<s/T, t/V>(x@move, w@move, w3@move, y)\n    return 0\n\n", "UnprovenConstraint_Kd@pickn<s/T, t/V>(x@mo")]
+    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pickn<s2/U, t2/W>(a: s2{origin q}/U, c: t2{origin r}/W, e: t2{q}/W, b: ref{origin m}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    r outlives m\n    m outlives q\n    U is not Eats<ref{q}/i32>\n    return $abort(\"no\")\n\nfunc pickn<s2/U, t2/W>(a: s2{origin q}/U, c: t2{origin r}/W, e: t2{q}/W, b: ref{origin m}/i32, tag: i32 = 0) -> ref{q}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    r outlives m\n    m outlives q\n    return $abort(\"no\")\n\nfunc k<s/T, t/V>(x: s{origin o}/T, w: t{origin l}/V, w3: t{origin l3}/V, y: ref{origin g}/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    T is Eats<ref{o and l and g}/i32>\n    let z = pickn<s/T, t/V>(x@move, w@move, w3@move, y)\n    return 0\n\n", "UnprovenConstraint_Kd@pickn<s/T, t/V>(x@mo")]
     // tw-g944-lasso-pos-same-v: r and p are one variable; q is g, (g and o), (g and l and l2) or (g and o and l and l2), each a written premise (V .92)
-    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pickp<s2/U, t2/W>(a: s2{origin q}/U, b: ref{q}/i32, c: t2{origin r}/W, d: t2{origin p}/W) -> ref{q}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    origin r outlives q\n    origin r outlives p\n    origin p outlives r\n    U is Eats<ref{q}/i32>\n    return $abort(\"no\")\n\nfunc k<s/T, t/V>(h: ref{origin g}/i32, x: s{origin o}/T, w: t{origin l}/V, w2: t{origin l2}/V) -> i32\n    s is owner or ref\n    t is owner or ref\n    T is Eats<ref{g}/i32>\n    T is Eats<ref{g and o}/i32>\n    T is Eats<ref{g and l and l2}/i32>\n    T is Eats<ref{g and o and l and l2}/i32>\n    let z = pickp<s/T, t/V>(x@move, h, w@move, w2@move)\n    return 0\n\n", "")]
+    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pickp<s2/U, t2/W>(a: s2{origin q}/U, b: ref{q}/i32, c: t2{origin r}/W, d: t2{origin p}/W) -> ref{q}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    r outlives q\n    r outlives p\n    p outlives r\n    U is Eats<ref{q}/i32>\n    return $abort(\"no\")\n\nfunc k<s/T, t/V>(h: ref{origin g}/i32, x: s{origin o}/T, w: t{origin l}/V, w2: t{origin l2}/V) -> i32\n    s is owner or ref\n    t is owner or ref\n    T is Eats<ref{g}/i32>\n    T is Eats<ref{g and o}/i32>\n    T is Eats<ref{g and l and l2}/i32>\n    T is Eats<ref{g and o and l and l2}/i32>\n    let z = pickp<s/T, t/V>(x@move, h, w@move, w2@move)\n    return 0\n\n", "")]
     // tw-g944-lasso-pos-v (G944): the same with g2 above r
-    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pickp<s2/U, t2/W>(a: s2{origin q}/U, b: ref{q}/i32, c: t2{origin r}/W, d: t2{origin p}/W, e: ref{r}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    origin r outlives q\n    origin r outlives p\n    origin p outlives r\n    U is Eats<ref{q}/i32>\n    return $abort(\"no\")\n\nfunc k<s/T, t/V>(h: ref{origin g}/i32, x: s{origin o}/T, w: t{origin l}/V, w2: t{origin l2}/V, h2: ref{origin g2}/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    T is Eats<ref{g and g2}/i32>\n    T is Eats<ref{g and o and g2}/i32>\n    T is Eats<ref{g and g2 and l and l2}/i32>\n    T is Eats<ref{g and o and g2 and l and l2}/i32>\n    let z = pickp<s/T, t/V>(x@move, h, w@move, w2@move, h2)\n    return 0\n\n", "")]
+    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pickp<s2/U, t2/W>(a: s2{origin q}/U, b: ref{q}/i32, c: t2{origin r}/W, d: t2{origin p}/W, e: ref{r}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    r outlives q\n    r outlives p\n    p outlives r\n    U is Eats<ref{q}/i32>\n    return $abort(\"no\")\n\nfunc k<s/T, t/V>(h: ref{origin g}/i32, x: s{origin o}/T, w: t{origin l}/V, w2: t{origin l2}/V, h2: ref{origin g2}/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    T is Eats<ref{g and g2}/i32>\n    T is Eats<ref{g and o and g2}/i32>\n    T is Eats<ref{g and g2 and l and l2}/i32>\n    T is Eats<ref{g and o and g2 and l and l2}/i32>\n    let z = pickp<s/T, t/V>(x@move, h, w@move, w2@move, h2)\n    return 0\n\n", "")]
     // tw-g944-tl-lasso-n-v: q is g or (g and o) where t is owner, both written premises, so the `not` clause is Refuted there and the second pickn is selected (V .90)
-    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pickn<s2/U, t2/W>(a: s2{origin q}/U, b: ref{q}/i32, c: t2{origin r}/W, d: t2{origin p}/W) -> ref{q}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    origin r outlives q\n    origin r outlives p\n    origin p outlives r\n    U is not Eats<ref{q}/i32>\n    return $abort(\"no\")\n\nfunc pickn<s2/U, t2/W>(a: s2{origin q}/U, b: ref{q}/i32, c: t2{origin r}/W, d: t2{origin p}/W, tag: i32 = 0) -> ref{q}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    origin r outlives q\n    origin r outlives p\n    origin p outlives r\n    return $abort(\"no\")\n\nfunc k<s/T, t/V>(h: ref{origin g}/i32, x: s{origin o}/T, w: t{origin l}/V, w2: t{origin l2}/V) -> i32\n    s is owner or ref\n    t is owner or ref\n    T is Eats<ref{g}/i32>\n    T is Eats<ref{g and o}/i32>\n    let z = pickn<s/T, t/V>(x@move, h, w@move, w2@move)\n    return 0\n\n", "")]
+    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pickn<s2/U, t2/W>(a: s2{origin q}/U, b: ref{q}/i32, c: t2{origin r}/W, d: t2{origin p}/W) -> ref{q}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    r outlives q\n    r outlives p\n    p outlives r\n    U is not Eats<ref{q}/i32>\n    return $abort(\"no\")\n\nfunc pickn<s2/U, t2/W>(a: s2{origin q}/U, b: ref{q}/i32, c: t2{origin r}/W, d: t2{origin p}/W, tag: i32 = 0) -> ref{q}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    r outlives q\n    r outlives p\n    p outlives r\n    return $abort(\"no\")\n\nfunc k<s/T, t/V>(h: ref{origin g}/i32, x: s{origin o}/T, w: t{origin l}/V, w2: t{origin l2}/V) -> i32\n    s is owner or ref\n    t is owner or ref\n    T is Eats<ref{g}/i32>\n    T is Eats<ref{g and o}/i32>\n    let z = pickn<s/T, t/V>(x@move, h, w@move, w2@move)\n    return 0\n\n", "")]
     // tw-g944-dep-order-i: r is u where t is owner and (u and l and l2) where t is ref, without g, and no premise states either (I .92)
-    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc picky<U, t2/W>(a: U, b: ref{origin q}/i32, c: t2{origin r}/W, d: t2{origin p}/W, e: ref{origin y}/i32) -> ref{q}/i32\n    t2 is owner or ref\n    origin r outlives q\n    origin r outlives p\n    origin p outlives r\n    origin y outlives r\n    U is Eats<ref{r}/i32>\n    return $abort(\"no\")\n\nfunc k<T, t/V>(h: ref{origin g}/i32, x: T, w: t{origin l}/V, w2: t{origin l2}/V, h2: ref{origin u}/i32) -> i32\n    t is owner or ref\n    T is Eats<ref{g and u}/i32>\n    T is Eats<ref{g and u and l and l2}/i32>\n    let z = picky<T, t/V>(x@move, h, w@move, w2@move, h2)\n    return 0\n\n", "UnprovenConstraint_Kd@picky<T, t/V>(x@move")]
+    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc picky<U, t2/W>(a: U, b: ref{origin q}/i32, c: t2{origin r}/W, d: t2{origin p}/W, e: ref{origin y}/i32) -> ref{q}/i32\n    t2 is owner or ref\n    r outlives q\n    r outlives p\n    p outlives r\n    y outlives r\n    U is Eats<ref{r}/i32>\n    return $abort(\"no\")\n\nfunc k<T, t/V>(h: ref{origin g}/i32, x: T, w: t{origin l}/V, w2: t{origin l2}/V, h2: ref{origin u}/i32) -> i32\n    t is owner or ref\n    T is Eats<ref{g and u}/i32>\n    T is Eats<ref{g and u and l and l2}/i32>\n    let z = picky<T, t/V>(x@move, h, w@move, w2@move, h2)\n    return 0\n\n", "UnprovenConstraint_Kd@picky<T, t/V>(x@move")]
     // tw-g944-dep-inc-i: r has no value where t is owner and is l where t is ref: Refuted in no case, so the first pickn stays (I .80)
-    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pickn<U, t2/W>(x: U, b: ref{origin q}/i32, c: t2{origin r}/W, d1: ref{origin m1}/i32, d2: ref{origin m2}/i32) -> ref{origin p}/i32\n    t2 is owner or ref\n    origin r outlives q\n    origin p outlives r\n    origin p outlives m1\n    origin p outlives m2\n    U is not Eats<ref{r}/i32>\n    return $abort(\"no\")\n\nfunc pickn<U, t2/W>(x: U, b: ref{origin q}/i32, c: t2{origin r}/W, d1: ref{origin m1}/i32, d2: ref{origin m2}/i32, tag: i32 = 0) -> ref{origin p}/i32\n    t2 is owner or ref\n    origin r outlives q\n    origin p outlives r\n    return $abort(\"no\")\n\nfunc k<T, t/V>(h: ref{origin g}/i32, x: T, w: t{origin l}/V, ha: ref{origin a1}/i32, hb: ref{origin b1}/i32) -> i32\n    t is owner or ref\n    T is Eats<ref{g}/i32>\n    let z = pickn<T, t/V>(x@move, h, w@move, ha, hb)\n    return 0\n\n", "UnprovenConstraint_Kd@pickn<T, t/V>(x@move")]
+    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pickn<U, t2/W>(x: U, b: ref{origin q}/i32, c: t2{origin r}/W, d1: ref{origin m1}/i32, d2: ref{origin m2}/i32) -> ref{origin p}/i32\n    t2 is owner or ref\n    r outlives q\n    p outlives r\n    p outlives m1\n    p outlives m2\n    U is not Eats<ref{r}/i32>\n    return $abort(\"no\")\n\nfunc pickn<U, t2/W>(x: U, b: ref{origin q}/i32, c: t2{origin r}/W, d1: ref{origin m1}/i32, d2: ref{origin m2}/i32, tag: i32 = 0) -> ref{origin p}/i32\n    t2 is owner or ref\n    r outlives q\n    p outlives r\n    return $abort(\"no\")\n\nfunc k<T, t/V>(h: ref{origin g}/i32, x: T, w: t{origin l}/V, ha: ref{origin a1}/i32, hb: ref{origin b1}/i32) -> i32\n    t is owner or ref\n    T is Eats<ref{g}/i32>\n    let z = pickn<T, t/V>(x@move, h, w@move, ha, hb)\n    return 0\n\n", "UnprovenConstraint_Kd@pickn<T, t/V>(x@move")]
     // RS-F4: p's lower bounds r, m1 and m2 share its reading cycle, so p gives r nothing and r is dep-inc-i's: f4-dep-cmp-i's clause has no premise
     // at l (I .86); f4-dep-inc-v's is proven whatever r is (V .88)
-    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pickn<U, t2/W>(x: U, b: ref{origin q}/i32, c: t2{origin r}/W, d1: ref{origin m1}/i32, d2: ref{origin m2}/i32) -> ref{origin p}/i32\n    t2 is owner or ref\n    origin r outlives q\n    origin p outlives r\n    origin p outlives m1\n    origin p outlives m2\n    U is Eats<ref{r}/i32>\n    return $abort(\"no\")\n\nfunc pickn<U, t2/W>(x: U, b: ref{origin q}/i32, c: t2{origin r}/W, d1: ref{origin m1}/i32, d2: ref{origin m2}/i32, tag: i32 = 0) -> ref{origin p}/i32\n    t2 is owner or ref\n    origin r outlives q\n    origin p outlives r\n    return $abort(\"no\")\n\nfunc k<T, t/V>(h: ref{origin g}/i32, x: T, w: t{origin l}/V, ha: ref{origin a1}/i32, hb: ref{origin b1}/i32) -> i32\n    t is owner or ref\n    origin ha outlives hb\n    T is Eats<ref{a1}/i32>\n    T is Eats<ref{a1 and l}/i32>\n    let z = pickn<T, t/V>(x@move, h, w@move, ha, hb)\n    return 0\n\n", "UnprovenConstraint_Kd@pickn<T, t/V>(x@move")]
-    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pickn<U, t2/W>(x: U, b: ref{origin q}/i32, c: t2{origin r}/W, d1: ref{origin m1}/i32, d2: ref{origin m2}/i32) -> ref{origin p}/i32\n    t2 is owner or ref\n    origin r outlives q\n    origin p outlives r\n    origin p outlives m1\n    origin p outlives m2\n    U is Eats<ref{r}/i32> or Copy\n    return $abort(\"no\")\n\nfunc pickn<U, t2/W>(x: U, b: ref{origin q}/i32, c: t2{origin r}/W, d1: ref{origin m1}/i32, d2: ref{origin m2}/i32, tag: i32 = 0) -> ref{origin p}/i32\n    t2 is owner or ref\n    origin r outlives q\n    origin p outlives r\n    return $abort(\"no\")\n\nfunc k<T, t/V>(h: ref{origin g}/i32, x: T, w: t{origin l}/V, ha: ref{origin a1}/i32, hb: ref{origin b1}/i32) -> i32\n    t is owner or ref\n    T is Copy\n    let z = pickn<T, t/V>(x@move, h, w@move, ha, hb)\n    return 0\n\n", "")]
+    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pickn<U, t2/W>(x: U, b: ref{origin q}/i32, c: t2{origin r}/W, d1: ref{origin m1}/i32, d2: ref{origin m2}/i32) -> ref{origin p}/i32\n    t2 is owner or ref\n    r outlives q\n    p outlives r\n    p outlives m1\n    p outlives m2\n    U is Eats<ref{r}/i32>\n    return $abort(\"no\")\n\nfunc pickn<U, t2/W>(x: U, b: ref{origin q}/i32, c: t2{origin r}/W, d1: ref{origin m1}/i32, d2: ref{origin m2}/i32, tag: i32 = 0) -> ref{origin p}/i32\n    t2 is owner or ref\n    r outlives q\n    p outlives r\n    return $abort(\"no\")\n\nfunc k<T, t/V>(h: ref{origin g}/i32, x: T, w: t{origin l}/V, ha: ref{origin a1}/i32, hb: ref{origin b1}/i32) -> i32\n    t is owner or ref\n    ha outlives hb\n    T is Eats<ref{a1}/i32>\n    T is Eats<ref{a1 and l}/i32>\n    let z = pickn<T, t/V>(x@move, h, w@move, ha, hb)\n    return 0\n\n", "UnprovenConstraint_Kd@pickn<T, t/V>(x@move")]
+    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pickn<U, t2/W>(x: U, b: ref{origin q}/i32, c: t2{origin r}/W, d1: ref{origin m1}/i32, d2: ref{origin m2}/i32) -> ref{origin p}/i32\n    t2 is owner or ref\n    r outlives q\n    p outlives r\n    p outlives m1\n    p outlives m2\n    U is Eats<ref{r}/i32> or Copy\n    return $abort(\"no\")\n\nfunc pickn<U, t2/W>(x: U, b: ref{origin q}/i32, c: t2{origin r}/W, d1: ref{origin m1}/i32, d2: ref{origin m2}/i32, tag: i32 = 0) -> ref{origin p}/i32\n    t2 is owner or ref\n    r outlives q\n    p outlives r\n    return $abort(\"no\")\n\nfunc k<T, t/V>(h: ref{origin g}/i32, x: T, w: t{origin l}/V, ha: ref{origin a1}/i32, hb: ref{origin b1}/i32) -> i32\n    t is owner or ref\n    T is Copy\n    let z = pickn<T, t/V>(x@move, h, w@move, ha, hb)\n    return 0\n\n", "")]
     // tw-g944-fold-order-i: r is (u and m) or (u and m and l), proven; q is (g and u and m) with o and with l and l3 in their cases, never a premise's meet: Unknown (I .88)
-    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pickn<s2/U, t2/W>(a: s2{origin q}/U, b: ref{q}/i32, c: t2{origin r}/W, e: t2{q}/W, d: ref{origin y}/i32, f: ref{origin p}/i32) -> ref{r}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    origin r outlives q\n    origin r outlives p\n    origin p outlives r\n    origin y outlives r\n    U is Eats<ref{r}/i32>\n    U is not Eats<ref{q}/i32>\n    return $abort(\"no\")\n\nfunc pickn<s2/U, t2/W>(a: s2{origin q}/U, b: ref{q}/i32, c: t2{origin r}/W, e: t2{q}/W, d: ref{origin y}/i32, f: ref{origin p}/i32, tag: i32 = 0) -> ref{r}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    origin r outlives q\n    origin r outlives p\n    origin p outlives r\n    origin y outlives r\n    return $abort(\"no\")\n\nfunc k<s/T, t/V>(x: s{origin o}/T, h: ref{origin g}/i32, w: t{origin l}/V, w3: t{origin l3}/V, h2: ref{origin u}/i32, h4: ref{origin m}/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    T is Eats<ref{u and m}/i32>\n    T is Eats<ref{u and m and l}/i32>\n    T is Eats<ref{g and u and m and l and o}/i32>\n    let z = pickn<s/T, t/V>(x@move, h, w@move, w3@move, h2, h4)\n    return 0\n\n", "UnprovenConstraint_Kd@pickn<s/T, t/V>(x@mo")]
+    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pickn<s2/U, t2/W>(a: s2{origin q}/U, b: ref{q}/i32, c: t2{origin r}/W, e: t2{q}/W, d: ref{origin y}/i32, f: ref{origin p}/i32) -> ref{r}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    r outlives q\n    r outlives p\n    p outlives r\n    y outlives r\n    U is Eats<ref{r}/i32>\n    U is not Eats<ref{q}/i32>\n    return $abort(\"no\")\n\nfunc pickn<s2/U, t2/W>(a: s2{origin q}/U, b: ref{q}/i32, c: t2{origin r}/W, e: t2{q}/W, d: ref{origin y}/i32, f: ref{origin p}/i32, tag: i32 = 0) -> ref{r}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    r outlives q\n    r outlives p\n    p outlives r\n    y outlives r\n    return $abort(\"no\")\n\nfunc k<s/T, t/V>(x: s{origin o}/T, h: ref{origin g}/i32, w: t{origin l}/V, w3: t{origin l3}/V, h2: ref{origin u}/i32, h4: ref{origin m}/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    T is Eats<ref{u and m}/i32>\n    T is Eats<ref{u and m and l}/i32>\n    T is Eats<ref{g and u and m and l and o}/i32>\n    let z = pickn<s/T, t/V>(x@move, h, w@move, w3@move, h2, h4)\n    return 0\n\n", "UnprovenConstraint_Kd@pickn<s/T, t/V>(x@mo")]
     // tw-g944-fold-order-v: r and p are one variable, (u and m) or (u and m and l), both written premises (V .92)
-    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pickn<s2/U, t2/W>(a: s2{origin q}/U, b: ref{q}/i32, c: t2{origin r}/W, e: t2{q}/W, d: ref{origin y}/i32, f: ref{origin p}/i32) -> ref{r}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    origin r outlives q\n    origin r outlives p\n    origin p outlives r\n    origin y outlives r\n    U is Eats<ref{r}/i32>\n    return $abort(\"no\")\n\nfunc pickn<s2/U, t2/W>(a: s2{origin q}/U, b: ref{q}/i32, c: t2{origin r}/W, e: t2{q}/W, d: ref{origin y}/i32, f: ref{origin p}/i32, tag: i32 = 0) -> ref{r}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    origin r outlives q\n    origin r outlives p\n    origin p outlives r\n    origin y outlives r\n    return $abort(\"no\")\n\nfunc k<s/T, t/V>(x: s{origin o}/T, h: ref{origin g}/i32, w: t{origin l}/V, w3: t{origin l3}/V, h2: ref{origin u}/i32, h4: ref{origin m}/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    T is Eats<ref{u and m}/i32>\n    T is Eats<ref{u and m and l}/i32>\n    let z = pickn<s/T, t/V>(x@move, h, w@move, w3@move, h2, h4)\n    return 0\n\n", "")]
+    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pickn<s2/U, t2/W>(a: s2{origin q}/U, b: ref{q}/i32, c: t2{origin r}/W, e: t2{q}/W, d: ref{origin y}/i32, f: ref{origin p}/i32) -> ref{r}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    r outlives q\n    r outlives p\n    p outlives r\n    y outlives r\n    U is Eats<ref{r}/i32>\n    return $abort(\"no\")\n\nfunc pickn<s2/U, t2/W>(a: s2{origin q}/U, b: ref{q}/i32, c: t2{origin r}/W, e: t2{q}/W, d: ref{origin y}/i32, f: ref{origin p}/i32, tag: i32 = 0) -> ref{r}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    r outlives q\n    r outlives p\n    p outlives r\n    y outlives r\n    return $abort(\"no\")\n\nfunc k<s/T, t/V>(x: s{origin o}/T, h: ref{origin g}/i32, w: t{origin l}/V, w3: t{origin l3}/V, h2: ref{origin u}/i32, h4: ref{origin m}/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    T is Eats<ref{u and m}/i32>\n    T is Eats<ref{u and m and l}/i32>\n    let z = pickn<s/T, t/V>(x@move, h, w@move, w3@move, h2, h4)\n    return 0\n\n", "")]
     // tw-g944-dep-same-v: the same with y at g: (g and m) or (g and m and l), both written premises (V .92)
-    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pickn<s2/U, t2/W>(a: s2{origin q}/U, b: ref{q}/i32, c: t2{origin r}/W, e: t2{q}/W, d: ref{origin y}/i32, f: ref{origin p}/i32) -> ref{r}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    origin r outlives q\n    origin r outlives p\n    origin p outlives r\n    origin y outlives r\n    U is Eats<ref{r}/i32>\n    return $abort(\"no\")\n\nfunc pickn<s2/U, t2/W>(a: s2{origin q}/U, b: ref{q}/i32, c: t2{origin r}/W, e: t2{q}/W, d: ref{origin y}/i32, f: ref{origin p}/i32, tag: i32 = 0) -> ref{r}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    origin r outlives q\n    origin r outlives p\n    origin p outlives r\n    origin y outlives r\n    return $abort(\"no\")\n\nfunc k<s/T, t/V>(x: s{origin o}/T, h: ref{origin g}/i32, w: t{origin l}/V, w3: t{origin l3}/V, h4: ref{origin m}/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    T is Eats<ref{g and m}/i32>\n    T is Eats<ref{g and m and l}/i32>\n    let z = pickn<s/T, t/V>(x@move, h, w@move, w3@move, h, h4)\n    return 0\n\n", "")]
+    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pickn<s2/U, t2/W>(a: s2{origin q}/U, b: ref{q}/i32, c: t2{origin r}/W, e: t2{q}/W, d: ref{origin y}/i32, f: ref{origin p}/i32) -> ref{r}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    r outlives q\n    r outlives p\n    p outlives r\n    y outlives r\n    U is Eats<ref{r}/i32>\n    return $abort(\"no\")\n\nfunc pickn<s2/U, t2/W>(a: s2{origin q}/U, b: ref{q}/i32, c: t2{origin r}/W, e: t2{q}/W, d: ref{origin y}/i32, f: ref{origin p}/i32, tag: i32 = 0) -> ref{r}/i32\n    s2 is owner or ref\n    t2 is owner or ref\n    r outlives q\n    r outlives p\n    p outlives r\n    y outlives r\n    return $abort(\"no\")\n\nfunc k<s/T, t/V>(x: s{origin o}/T, h: ref{origin g}/i32, w: t{origin l}/V, w3: t{origin l3}/V, h4: ref{origin m}/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    T is Eats<ref{g and m}/i32>\n    T is Eats<ref{g and m and l}/i32>\n    let z = pickn<s/T, t/V>(x@move, h, w@move, w3@move, h, h4)\n    return 0\n\n", "")]
     // tw-g944-dep-res-v (G944): p, named only by the result, is at no position (PLAN G1862), so its lower bound is no departure and the call
     // is read per case: accepted, a widening from dev's UnprovenConstraint_Kd (M's ruling 42)
-    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pickr<U, t2/W>(a: U, c: t2{origin r}/W) -> ref{origin p}/i32\n    t2 is owner or ref\n    origin p outlives r\n    U is Eats<ref{r}/i32>\n    return $abort(\"no\")\n\nfunc k<T, t/V>(h: ref{origin g}/i32, x: T, w: t{origin l}/V) -> i32\n    t is owner or ref\n    T is Eats<ref{g}/i32>\n    T is Eats<ref{g and l}/i32>\n    let z: ref{g}/i32 = pickr<T, t/V>(x@move, w@move)\n    return 0\n\n", "")]
+    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pickr<U, t2/W>(a: U, c: t2{origin r}/W) -> ref{origin p}/i32\n    t2 is owner or ref\n    p outlives r\n    U is Eats<ref{r}/i32>\n    return $abort(\"no\")\n\nfunc k<T, t/V>(h: ref{origin g}/i32, x: T, w: t{origin l}/V) -> i32\n    t is owner or ref\n    T is Eats<ref{g}/i32>\n    T is Eats<ref{g and l}/i32>\n    let z: ref{g}/i32 = pickr<T, t/V>(x@move, w@move)\n    return 0\n\n", "")]
     // tw-g944-dep-over-i: p, at no position, has no candidate (15.3.6's "instead": r and m lead nowhere below it), so it gives r nothing, r is l where t
     // is ref, and `T is Eats<l>` follows from no premise (I .84, set 1225-m-yy)
-    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pickr<U, t2/W>(a: U, b: ref{origin m}/i32, c: t2{origin r}/W) -> ref{origin p}/i32\n    t2 is owner or ref\n    origin p outlives r\n    origin p outlives m\n    U is Eats<ref{r}/i32>\n    return $abort(\"no\")\n\nfunc k<T, t/V>(h: ref{origin g}/i32, x: T, w: t{origin l}/V) -> i32\n    t is owner or ref\n    T is Eats<ref{g}/i32>\n    T is Eats<ref{g and l}/i32>\n    let z = pickr<T, t/V>(x@move, h, w@move)\n    return 0\n\n", "UnprovenConstraint_Kd@pickr<T, t/V>(x@move")]
+    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pickr<U, t2/W>(a: U, b: ref{origin m}/i32, c: t2{origin r}/W) -> ref{origin p}/i32\n    t2 is owner or ref\n    p outlives r\n    p outlives m\n    U is Eats<ref{r}/i32>\n    return $abort(\"no\")\n\nfunc k<T, t/V>(h: ref{origin g}/i32, x: T, w: t{origin l}/V) -> i32\n    t is owner or ref\n    T is Eats<ref{g}/i32>\n    T is Eats<ref{g and l}/i32>\n    let z = pickr<T, t/V>(x@move, h, w@move)\n    return 0\n\n", "UnprovenConstraint_Kd@pickr<T, t/V>(x@move")]
     // tw-g944-dep-over-n-i: dep-over-i under a `not` clause: Unknown there, never Refuted, so the first pickr stays (I .83, set 1225-m-yy)
-    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pickr<U, t2/W>(a: U, b: ref{origin m}/i32, c: t2{origin r}/W) -> ref{origin p}/i32\n    t2 is owner or ref\n    origin p outlives r\n    origin p outlives m\n    U is not Eats<ref{r}/i32>\n    return $abort(\"no\")\n\nfunc pickr<U, t2/W>(a: U, b: ref{origin m}/i32, c: t2{origin r}/W, tag: i32 = 0) -> ref{origin p}/i32\n    t2 is owner or ref\n    origin p outlives r\n    origin p outlives m\n    return $abort(\"no\")\n\nfunc k<T, t/V>(h: ref{origin g}/i32, x: T, w: t{origin l}/V) -> i32\n    t is owner or ref\n    T is Eats<ref{g and l}/i32>\n    let z = pickr<T, t/V>(x@move, h, w@move)\n    return 0\n\n", "UnprovenConstraint_Kd@pickr<T, t/V>(x@move")]
+    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pickr<U, t2/W>(a: U, b: ref{origin m}/i32, c: t2{origin r}/W) -> ref{origin p}/i32\n    t2 is owner or ref\n    p outlives r\n    p outlives m\n    U is not Eats<ref{r}/i32>\n    return $abort(\"no\")\n\nfunc pickr<U, t2/W>(a: U, b: ref{origin m}/i32, c: t2{origin r}/W, tag: i32 = 0) -> ref{origin p}/i32\n    t2 is owner or ref\n    p outlives r\n    p outlives m\n    return $abort(\"no\")\n\nfunc k<T, t/V>(h: ref{origin g}/i32, x: T, w: t{origin l}/V) -> i32\n    t is owner or ref\n    T is Eats<ref{g and l}/i32>\n    let z = pickr<T, t/V>(x@move, h, w@move)\n    return 0\n\n", "UnprovenConstraint_Kd@pickr<T, t/V>(x@move")]
     // SPEC 15.3.6 ("What is only checked", "No candidate": a region is "never replaced by `static`"), 10.1: a Constraint gives the region it names no bound. con-ty-v: w bounds a0 in every case. con-ty-i:
     // where s is owner a0 has no candidate, and S is no Holds of it; con-ty2-i: in the one case. con-fn-i: where s is ref a0 is a, and `a outlives c` is not given. Labels, blind: .92, .68, .68, .92 (f-1225do).
     [InlineData(Holds + "func g<s2/U, F>(v: s2{origin a0}/U, f: F, w: ref{a0}/i32) -> i32\n    s2 is owner or ref\n    F is Holds<ref{a0}/i32>\n    return 0\nfunc h<s/T>(v: s{static}/i32, w: ref{static}/i32) -> i32\n    s is owner or ref\n    return g(v@move, S.init(), w)\n", "")]
@@ -650,10 +650,10 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // t is p alone. Before, every case had m, so a program that needs p there was accepted through m (the -i rows not marked
     // guard: fail-first) and a valid one that does not need m there was rejected (f4-lo-v, f4-ncase-v, r-clb2-v, r-thr-v: fail-first).
     // q13-r5f-i, q13-r5u-v (the bound a `var`'s region), f4-np-i (no premise on n), f4-np-v
-    [InlineData(G5 + CallG5 + "    origin n outlives m\n    let t = g5<s/i32>(.Some(p), z@move)\n" + NeedsT, "UnprovenOriginRelation_Kd@n)")]
-    [InlineData(G5 + CallG5 + "    origin n outlives m\n    origin n outlives p\n    var lv: s/i32 = z@move\n    let t = g5<s/i32>(.Some(p), lv@move)\n" + NeedsT, "")]
+    [InlineData(G5 + CallG5 + "    n outlives m\n    let t = g5<s/i32>(.Some(p), z@move)\n" + NeedsT, "UnprovenOriginRelation_Kd@n)")]
+    [InlineData(G5 + CallG5 + "    n outlives m\n    n outlives p\n    var lv: s/i32 = z@move\n    let t = g5<s/i32>(.Some(p), lv@move)\n" + NeedsT, "")]
     [InlineData(G5 + CallG5 + "    let t = g5<s/i32>(.Some(p), z@move)\n" + NeedsT, "UnprovenOriginRelation_Kd@n)")]
-    [InlineData(G5 + CallG5 + "    origin n outlives p\n    let t = g5<s/i32>(.Some(p), z@move)\n" + NeedsT, "")]
+    [InlineData(G5 + CallG5 + "    n outlives p\n    let t = g5<s/i32>(.Some(p), z@move)\n" + NeedsT, "")]
     // r-vars, r-free: in every case t's one bound is a `var`'s region with the candidate p (`.Some(lvp)`), or a call's region without a candidate
     // (`.Some(nn())`). Where s is owner t is that region, from which the body's relations lead to no fixed Origin, so `h(n)` asks nothing. Where s is
     // ref m bounds t too: t is (lvp's region and m), and "an operand that is an inferred region with a candidate also gives that candidate as a
@@ -663,7 +663,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // t's value, Unknown at `nz@move` (SPEC 15.3.6, 15.6.5; I by a blind label, artifacts/units/rs-f3/c2b/attack3/state.md)
     // r-vars-i, r-vars-v
     [InlineData(G5 + CallG5 + "    var lvp = p\n    let t = g5<s/i32>(.Some(lvp), z@move)\n" + NeedsT, "UnprovenOriginRelation_Kd@n)")]
-    [InlineData(G5 + CallG5 + "    origin n outlives m\n    var lvp = p\n    let t = g5<s/i32>(.Some(lvp), z@move)\n" + NeedsT, "")]
+    [InlineData(G5 + CallG5 + "    n outlives m\n    var lvp = p\n    let t = g5<s/i32>(.Some(lvp), z@move)\n" + NeedsT, "")]
     // r4-vars-out-i, r4-vars-c-i (I; brief c1b-3 r4, labels-r2.md "## r4"): r-vars-i's region read against c, where t's candidate p is
     // checked against c (`.Some(t)` at `{c}`), and in a Closure that carries t (`c outlives t`, no premise); both Unknown
     [InlineData(G5 + "func k<s/T>(p: ref/i32, z: s{origin m}/i32, n: ref{origin c}/i32) -> i32\n    s is owner or ref\n    var lvp = p\n    let t = g5<s/i32>(.Some(lvp), z@move)\n    let e: Option<ref{c}/i32> = .Some(t)\n    return 0\n", "UnprovenOriginRelation_Kd@t)|UnprovenOriginRelation_Kd@t)")]
@@ -672,11 +672,11 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     [InlineData(G5 + "func k<s/T>(p: ref/i32, z: s{origin m}/i32, nz: s{origin nn}/i32) -> i32\n    s is owner or ref\n    var lv: s/i32 = z@move\n    let fv = g5<s/i32>\n    let t = fv(.Some(p), lv@move)\n    var e: Option<s{t}/i32> = .None\n    e = .Some(nz@move)\n    return 0\n", "UnprovenOriginRelation_Kd@nz@move)")]
     // r-free-i, r-free-v
     [InlineData("func nn() -> ref{origin q}/i32 => $abort(\"no\")\n" + G5 + CallG5 + "    let t = g5<s/i32>(.Some(nn()), z@move)\n" + NeedsT, "UnprovenOriginRelation_Kd@n)")]
-    [InlineData("func nn() -> ref{origin q}/i32 => $abort(\"no\")\n" + G5 + CallG5 + "    origin n outlives m\n    let t = g5<s/i32>(.Some(nn()), z@move)\n" + NeedsT, "")]
+    [InlineData("func nn() -> ref{origin q}/i32 => $abort(\"no\")\n" + G5 + CallG5 + "    n outlives m\n    let t = g5<s/i32>(.Some(nn()), z@move)\n" + NeedsT, "")]
     // r4-free-c-i (I; brief c1b-3 r4): r-free-i's region read in a Closure that carries t (`c outlives t`, no premise): Unknown
     [InlineData("func nn() -> ref{origin q}/i32 => $abort(\"no\")\n" + G5 + "func k<s/T>(p: ref/i32, z: s{origin m}/i32, n: ref{origin c}/i32) -> i32\n    s is owner or ref\n    let t = g5<s/i32>(.Some(nn()), z@move)\n    let h = func [t@move] (y: ref{c}/i32) -> ref{t}/i32 => y\n    return 0\n", "UnprovenOriginRelation_Kd@y")]
     // mv-fvw-v
-    [InlineData(G5W + CallG5 + "    origin n outlives m\n    var b = p\n    let t = g5w<s/i32>(.Some(b), .Some(z@move))\n" + NeedsT, "")]
+    [InlineData(G5W + CallG5 + "    n outlives m\n    var b = p\n    let t = g5w<s/i32>(.Some(b), .Some(z@move))\n" + NeedsT, "")]
     // The region read through a Closure, where an accepted program returned `n` as `{r}` with nothing between them: the call's value (np), a limit
     // whose own region is the every-case bound (w-chain), no every-case bound (r-none: the region has no candidate where s is owner, so the
     // Closure has no premise; where s is ref its candidate m is a choice at `d(n)`, n outlives (m and r), a record of its own: SPEC 15.6.5,
@@ -684,114 +684,114 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // owner the call's region, and so t's slot, has no bound and no candidate (15.3.6), so the Closure has no premise for it and `x outlives
     // r` is Unknown at w, one record (15.6.5; the `var`'s was the located limit until RS-7f c1b-1's 526509187; label rs-7/c1b-r4/review/labels-r7.md)
     // In both the call puts a varying s at p0's split-reading slot, the located limit of its own (PLAN G2158; counted, DECISIONS Q13).
-    [InlineData(G5 + CallR + "    origin p outlives r\n    let t = g5<s/i32>(.Some(p), z@move)\n" + ReadT, "UnprovenOriginRelation_Kd@n)")]
-    [InlineData(G5 + CallR + "    origin p outlives r\n    origin n outlives p\n    let t = g5<s/i32>(.Some(p), z@move)\n" + ReadT, "")]
+    [InlineData(G5 + CallR + "    p outlives r\n    let t = g5<s/i32>(.Some(p), z@move)\n" + ReadT, "UnprovenOriginRelation_Kd@n)")]
+    [InlineData(G5 + CallR + "    p outlives r\n    n outlives p\n    let t = g5<s/i32>(.Some(p), z@move)\n" + ReadT, "")]
     // w-chain since c1b-3 commit 2 (C): p1's q, bounded only where u is ref, opens, so where u is owner a's region has no bound and t is
     // read as in r-none: one more record, at w (Q13, counted; I either way)
-    [InlineData("func p1<s1/U1>(a: s1{origin q}/U1) -> ref{q}/i32\n    s1 is owner or ref\n    return $abort(\"no\")\n" + G5 + "func k<s/T, u/V>(z: s{origin m}/i32, y: u{origin o}/i32, n: ref/i32, r: ref/i32) -> ref{r}/i32\n    s is owner or ref\n    u is owner or ref\n    origin m outlives r\n    origin o outlives r\n    let a = p1<u/i32>(y@move)\n    let t = g5<s/i32>(.Some(a), z@move)\n" + ReadT, "UnprovenOriginRelation_Kd@w|UnprovenOriginRelation_Kd@n)")]
+    [InlineData("func p1<s1/U1>(a: s1{origin q}/U1) -> ref{q}/i32\n    s1 is owner or ref\n    return $abort(\"no\")\n" + G5 + "func k<s/T, u/V>(z: s{origin m}/i32, y: u{origin o}/i32, n: ref/i32, r: ref/i32) -> ref{r}/i32\n    s is owner or ref\n    u is owner or ref\n    m outlives r\n    o outlives r\n    let a = p1<u/i32>(y@move)\n    let t = g5<s/i32>(.Some(a), z@move)\n" + ReadT, "UnprovenOriginRelation_Kd@w|UnprovenOriginRelation_Kd@n)")]
     [InlineData(G5 + CallR + "    let t = g5<s/i32>(.None, z@move)\n" + ReadT, "UnprovenOriginRelation_Kd@w|UnprovenOriginRelation_Kd@n)")]
     [InlineData(G5C + "    let t = p0<s/ref{i}/i32>(.None, z@move)\n    let g = func [t@move] (w: ref{t.s and r}/i32) -> ref{r}/i32 => w\n    return g(v)\n", "Unsupported_Kd@p0<s/ref{i}/i32>(.No|UnprovenOriginRelation_Kd@w")]
     [InlineData(G5C + "    var t: C{origin x} = p0<s/ref{i}/i32>(.None, z@move)\n    let g = func [t@move] (w: ref{x and r}/i32) -> ref{r}/i32 => w\n    return g(v)\n", "Unsupported_Kd@p0<s/ref{i}/i32>(.No|UnprovenOriginRelation_Kd@w")]
     // f4-vr5f-i, f4-vr5f-v: a value call; r-late2-i: two waiting arguments
-    [InlineData(G5 + CallG5 + "    origin n outlives m\n    let g = g5<s/i32>\n    let t = g(.Some(p), z@move)\n" + NeedsT, "UnprovenOriginRelation_Kd@n)")]
-    [InlineData(G5 + CallG5 + "    origin n outlives p\n    let g = g5<s/i32>\n    let t = g(.Some(p), z@move)\n" + NeedsT, "")]
-    [InlineData("func g82<s2/U>(x: Option<ref{origin q}/i32>, w: Option<ref{q}/i32>, y: s2{q}/U) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\n" + Use1 + "func k<s/T>(p: ref/i32, z: s{origin m}/i32, d: ref/i32, n: ref/i32) -> i32\n    s is owner or ref\n    origin n outlives m\n    let t = g82<s/i32>(.Some(p), .Some(d), z@move)\n" + NeedsT, "UnprovenOriginRelation_Kd@n)")]
+    [InlineData(G5 + CallG5 + "    n outlives m\n    let g = g5<s/i32>\n    let t = g(.Some(p), z@move)\n" + NeedsT, "UnprovenOriginRelation_Kd@n)")]
+    [InlineData(G5 + CallG5 + "    n outlives p\n    let g = g5<s/i32>\n    let t = g(.Some(p), z@move)\n" + NeedsT, "")]
+    [InlineData("func g82<s2/U>(x: Option<ref{origin q}/i32>, w: Option<ref{q}/i32>, y: s2{q}/U) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\n" + Use1 + "func k<s/T>(p: ref/i32, z: s{origin m}/i32, d: ref/i32, n: ref/i32) -> i32\n    s is owner or ref\n    n outlives m\n    let t = g82<s/i32>(.Some(p), .Some(d), z@move)\n" + NeedsT, "UnprovenOriginRelation_Kd@n)")]
     // f4-ncase-i, f4-ncase-v: an every-case bound (d) beside both, kept by the second run, which the completed `.Some(p)` enters; before, -i
     // had a record at `.Some(p)` alone, and no other
-    [InlineData("func g7<s2/U>(x: Option<ref{origin q}/i32>, y: s2{q}/U, w: ref{q}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\n" + Use1 + "func k<s/T>(p: ref/i32, z: s{origin m}/i32, d: ref/i32, n: ref/i32) -> i32\n    s is owner or ref\n    origin n outlives m\n    let t = g7<s/i32>(.Some(p), z@move, d)\n" + NeedsT, "UnprovenOriginRelation_Kd@n)")]
+    [InlineData("func g7<s2/U>(x: Option<ref{origin q}/i32>, y: s2{q}/U, w: ref{q}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\n" + Use1 + "func k<s/T>(p: ref/i32, z: s{origin m}/i32, d: ref/i32, n: ref/i32) -> i32\n    s is owner or ref\n    n outlives m\n    let t = g7<s/i32>(.Some(p), z@move, d)\n" + NeedsT, "UnprovenOriginRelation_Kd@n)")]
     [InlineData("func g7<s2/U>(x: Option<ref{origin q}/i32>, y: s2{q}/U, w: ref{q}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(p: ref/i32, z: s{origin m}/i32, d: ref/i32) -> i32\n    s is owner or ref\n    let t = g7<s/i32>(.Some(p), z@move, d)\n    return 0\n", "")]
     // r-clb2-v, r-thr-v: the every-case bound through a clause `origin r outlives q`, r of an argument or of a limit only some cases require
-    [InlineData("func gq<s2/U>(x: Option<ref{origin q}/i32>, y: s2{q}/U, w: ref{origin r}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    origin r outlives q\n    return $abort(\"no\")\n" + Use1 + "func k<s/T>(p: ref/i32, z: s{origin m}/i32, d: ref/i32, n: ref/i32) -> i32\n    s is owner or ref\n    origin n outlives p\n    let t = gq<s/i32>(.Some(p), z@move, d)\n" + NeedsT, "")]
-    [InlineData("func g3<s2/U>(x: Option<ref{origin q}/i32>, y: s2{q}/U, w: s2{origin r}/U) -> ref{q}/i32\n    s2 is owner or ref\n    origin r outlives q\n    return $abort(\"no\")\n" + Use1 + "func k<s/T>(p: ref/i32, z: s{origin m}/i32, z2: s{origin o}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    origin n outlives p\n    let t = g3<s/i32>(.Some(p), z@move, z2@move)\n" + NeedsT, "")]
+    [InlineData("func gq<s2/U>(x: Option<ref{origin q}/i32>, y: s2{q}/U, w: ref{origin r}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    r outlives q\n    return $abort(\"no\")\n" + Use1 + "func k<s/T>(p: ref/i32, z: s{origin m}/i32, d: ref/i32, n: ref/i32) -> i32\n    s is owner or ref\n    n outlives p\n    let t = gq<s/i32>(.Some(p), z@move, d)\n" + NeedsT, "")]
+    [InlineData("func g3<s2/U>(x: Option<ref{origin q}/i32>, y: s2{q}/U, w: s2{origin r}/U) -> ref{q}/i32\n    s2 is owner or ref\n    r outlives q\n    return $abort(\"no\")\n" + Use1 + "func k<s/T>(p: ref/i32, z: s{origin m}/i32, z2: s{origin o}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    n outlives p\n    let t = g3<s/i32>(.Some(p), z@move, z2@move)\n" + NeedsT, "")]
     // f4-lo-v (`m outlives w` is required only where s is ref, where e is well formed), f4-lo-i (guard)
-    [InlineData(G5 + "func k<s/T>(p: ref/i32, z: s{origin m}/i32, e: Option<s{origin w}/ref{m}/i32>) -> i32\n    s is owner or ref\n    origin p outlives w\n    let t = g5<s/i32>(.Some(p), z@move)\n    let u: ref{w}/i32 = t\n    return 0\n", "")]
-    [InlineData(G5 + "func k<s/T>(p: ref/i32, z: s{origin m}/i32, w: ref/i32) -> i32\n    s is owner or ref\n    origin p outlives w\n    let t = g5<s/i32>(.Some(p), z@move)\n    let u: ref{w}/i32 = t\n    return 0\n", "UnprovenOriginRelation_Kd@t")]
+    [InlineData(G5 + "func k<s/T>(p: ref/i32, z: s{origin m}/i32, e: Option<s{origin w}/ref{m}/i32>) -> i32\n    s is owner or ref\n    p outlives w\n    let t = g5<s/i32>(.Some(p), z@move)\n    let u: ref{w}/i32 = t\n    return 0\n", "")]
+    [InlineData(G5 + "func k<s/T>(p: ref/i32, z: s{origin m}/i32, w: ref/i32) -> i32\n    s is owner or ref\n    p outlives w\n    let t = g5<s/i32>(.Some(p), z@move)\n    let u: ref{w}/i32 = t\n    return 0\n", "UnprovenOriginRelation_Kd@t")]
     // f4-exp2-v, f4-exp2-i: an expected result gives a lower bound, no candidate, so -i keeps its record at the result and loses one at `p`
-    [InlineData(G5 + "func k<s/T>(p: ref/i32, z: s{origin m}/i32, w: ref/i32) -> ref{w}/i32\n    s is owner or ref\n    origin p outlives w\n    origin m outlives w\n    return g5<s{m}/i32>(.Some(p), z@move)\n", "")]
-    [InlineData(G5 + "func k<s/T>(p: ref/i32, z: s{origin m}/i32, w: ref/i32) -> ref{w}/i32\n    s is owner or ref\n    origin m outlives w\n    return g5<s{m}/i32>(.Some(p), z@move)\n", "UnprovenOriginRelation_Kd@g5<s{m}/i32>(.Some(p")]
+    [InlineData(G5 + "func k<s/T>(p: ref/i32, z: s{origin m}/i32, w: ref/i32) -> ref{w}/i32\n    s is owner or ref\n    p outlives w\n    m outlives w\n    return g5<s{m}/i32>(.Some(p), z@move)\n", "")]
+    [InlineData(G5 + "func k<s/T>(p: ref/i32, z: s{origin m}/i32, w: ref/i32) -> ref{w}/i32\n    s is owner or ref\n    m outlives w\n    return g5<s{m}/i32>(.Some(p), z@move)\n", "UnprovenOriginRelation_Kd@g5<s{m}/i32>(.Some(p")]
     // A waiting argument whose own well-formedness bounds c again: the second run keeps the region's spelling (r-wfp2-v, r-wfr2-v, r-k3dc-v:
     // guards; r-wfr2-i: accepted before)
     [InlineData("func keepn<s2/U>(x: Option<ref{origin c}/ref{origin i}/i32>, y: s2{c}/U) -> i32\n    s2 is owner or ref\n    return 0\nfunc k<s/T>(p: ref{origin po}/ref{origin pi}/i32, z: s{origin m}/i32) -> i32\n    s is owner or ref\n    let r = keepn<s/i32>(.Some(p), z@move)\n    return 0\n", "")]
-    [InlineData("func keepr<s2/U>(x: Option<ref{origin c}/ref{origin i}/i32>, y: s2{c}/U) -> ref{c}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\n" + Use1 + "func k<s/T>(p: ref{origin po}/ref{origin pi}/i32, z: s{origin m}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    origin n outlives po\n    let t = keepr<s/i32>(.Some(p), z@move)\n" + NeedsT, "")]
-    [InlineData("func keepr<s2/U>(x: Option<ref{origin c}/ref{origin i}/i32>, y: s2{c}/U) -> ref{c}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\n" + Use1 + "func k<s/T>(p: ref{origin po}/ref{origin pi}/i32, z: s{origin m}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    origin n outlives m\n    let t = keepr<s/i32>(.Some(p), z@move)\n" + NeedsT, "UnprovenOriginRelation_Kd@n)")]
+    [InlineData("func keepr<s2/U>(x: Option<ref{origin c}/ref{origin i}/i32>, y: s2{c}/U) -> ref{c}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\n" + Use1 + "func k<s/T>(p: ref{origin po}/ref{origin pi}/i32, z: s{origin m}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    n outlives po\n    let t = keepr<s/i32>(.Some(p), z@move)\n" + NeedsT, "")]
+    [InlineData("func keepr<s2/U>(x: Option<ref{origin c}/ref{origin i}/i32>, y: s2{c}/U) -> ref{c}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\n" + Use1 + "func k<s/T>(p: ref{origin po}/ref{origin pi}/i32, z: s{origin m}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    n outlives m\n    let t = keepr<s/i32>(.Some(p), z@move)\n" + NeedsT, "UnprovenOriginRelation_Kd@n)")]
     [InlineData("func keep<s2/U>(x: Option<ref{origin c}/ref{origin i}/i32>, y: s2{c}/U) -> i32\n    s2 is owner or ref\n    return 0\nfunc k<s/T>(p: ref/i32, z0: s{origin m}/i32) -> i32\n    s is owner or ref\n    var a = p\n    let f = func [a] (q2: s{m}/i32) -> i32\n        let r = keep<s/i32>(.Some(a@ref), q2@move)\n        return 0\n    return 0\n", "")]
     // r-fn2-i (accepted before) and f4-fn2-v: the limit in a Function Type argument is the located limit there, as where p is typed (R7-M256), a narrowing
-    [InlineData("func gf2<s2/U>(x: Option<ref{origin q}/i32>, y: () -> s2{q}/U) -> ref{q}/i32\n    s2 is owner or ref\n    U is Owned\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k<s/T>(p: ref/i32, z0: s{origin m}/i32, g: () -> s{m}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    origin n outlives m\n    let t = gf2<s/i32>(.Some(p), g@move)\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "Unsupported_Kd@g@move)|UnprovenOriginRelation_Kd@n)")]
+    [InlineData("func gf2<s2/U>(x: Option<ref{origin q}/i32>, y: () -> s2{q}/U) -> ref{q}/i32\n    s2 is owner or ref\n    U is Owned\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k<s/T>(p: ref/i32, z0: s{origin m}/i32, g: () -> s{m}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    n outlives m\n    let t = gf2<s/i32>(.Some(p), g@move)\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "Unsupported_Kd@g@move)|UnprovenOriginRelation_Kd@n)")]
     [InlineData("func gf<s2/U>(x: Option<ref{origin q}/i32>, y: () -> s2{q}/U) -> ref{q}/i32\n    s2 is owner or ref\n    U is Owned\n    return $abort(\"no\")\nfunc k<s/T>(p: ref/i32, z: ref{origin m}/i32, h: () -> s{m}/i32) -> i32\n    s is owner or ref\n    let t = gf<s/i32>(.Some(p), h@move)\n    return 0\n", "Unsupported_Kd@h@move)")]
     // An input's well-formedness that exists only where s is ref (`i outlives q` of `x: s2{origin q}/ref{origin i}/i32`) is a limit of that
     // case too: g-wf-i, and f4-wf2-i, where z's own Origin m outlives p and i's value alone shortens q (both accepted before); f4-wfcyc-i:
     // `origin q outlives i` makes q and i one variable there
-    [InlineData("func wf<s2/U>(x: s2{origin q}/ref{origin i}/i32, b: ref{q}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k<s/T>(p: ref/i32, z: s{origin m}/ref{origin a}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    origin n outlives a\n    let t = wf<s/i32>(z@move, p)\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "UnprovenOriginRelation_Kd@n)")]
-    [InlineData("func wf<s2/U>(x: s2{origin q}/ref{origin i}/i32, b: ref{q}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k<s/T>(p: ref/i32, z: s{origin m}/ref{origin a}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    origin n outlives p\n    let t = wf<s/i32>(z@move, p)\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "")]
-    [InlineData("func wf2<s2/U>(x: s2{origin q}/ref{origin i}/i32, b: ref{q}/i32, c: ref{i}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k<s/T>(p: ref/i32, z: s{origin m}/ref{origin a}/i32, c0: ref{origin c}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    origin m outlives p\n    origin n outlives c\n    let t = wf2<s/i32>(z@move, p, c0)\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "UnprovenOriginRelation_Kd@n)")]
-    [InlineData("func wf2<s2/U>(x: s2{origin q}/ref{origin i}/i32, b: ref{q}/i32, c: ref{i}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k<s/T>(p: ref/i32, z: s{origin m}/ref{origin a}/i32, c0: ref{origin c}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    origin m outlives p\n    origin n outlives p\n    let t = wf2<s/i32>(z@move, p, c0)\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "")]
-    [InlineData("func wy<s2/U>(x: s2{origin q}/ref{origin i}/i32, b: ref{q}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    origin q outlives i\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k<s/T>(p: ref/i32, z: s{origin m}/ref{origin a}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    origin n outlives a\n    let t = wy<s/i32>(z@move, p)\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "UnprovenOriginRelation_Kd@n)")]
-    [InlineData("func wy<s2/U>(x: s2{origin q}/ref{origin i}/i32, b: ref{q}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    origin q outlives i\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k<s/T>(p: ref/i32, z: s{origin m}/ref{origin a}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    origin n outlives p\n    let t = wy<s/i32>(z@move, p)\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "")]
+    [InlineData("func wf<s2/U>(x: s2{origin q}/ref{origin i}/i32, b: ref{q}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k<s/T>(p: ref/i32, z: s{origin m}/ref{origin a}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    n outlives a\n    let t = wf<s/i32>(z@move, p)\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "UnprovenOriginRelation_Kd@n)")]
+    [InlineData("func wf<s2/U>(x: s2{origin q}/ref{origin i}/i32, b: ref{q}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k<s/T>(p: ref/i32, z: s{origin m}/ref{origin a}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    n outlives p\n    let t = wf<s/i32>(z@move, p)\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "")]
+    [InlineData("func wf2<s2/U>(x: s2{origin q}/ref{origin i}/i32, b: ref{q}/i32, c: ref{i}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k<s/T>(p: ref/i32, z: s{origin m}/ref{origin a}/i32, c0: ref{origin c}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    m outlives p\n    n outlives c\n    let t = wf2<s/i32>(z@move, p, c0)\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "UnprovenOriginRelation_Kd@n)")]
+    [InlineData("func wf2<s2/U>(x: s2{origin q}/ref{origin i}/i32, b: ref{q}/i32, c: ref{i}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k<s/T>(p: ref/i32, z: s{origin m}/ref{origin a}/i32, c0: ref{origin c}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    m outlives p\n    n outlives p\n    let t = wf2<s/i32>(z@move, p, c0)\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "")]
+    [InlineData("func wy<s2/U>(x: s2{origin q}/ref{origin i}/i32, b: ref{q}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    q outlives i\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k<s/T>(p: ref/i32, z: s{origin m}/ref{origin a}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    n outlives a\n    let t = wy<s/i32>(z@move, p)\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "UnprovenOriginRelation_Kd@n)")]
+    [InlineData("func wy<s2/U>(x: s2{origin q}/ref{origin i}/i32, b: ref{q}/i32) -> ref{q}/i32\n    s2 is owner or ref\n    q outlives i\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k<s/T>(p: ref/i32, z: s{origin m}/ref{origin a}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    n outlives p\n    let t = wy<s/i32>(z@move, p)\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "")]
     // A result premise only some cases require (ResB's `o outlives q` where s2 is a borrow) bounds q there alone too
     // (RS-6h c3 part 4), so where s is owner q is p and `h(n)` needs `n outlives p`: k2-or-resb-call-i and its value call
     // k2-or-resb-val-i (accepted before: q was `p and o` in every case), as with `s is owner` alone (k2-own-resb-call-i, a guard);
     // k2-or-resb-call-v (`n outlives p`) and k2-ref-resb-call-v (`s is ref`: q = `p and o` in its one case) are accepted
-    [InlineData(ResB + "    s is owner or ref\n    origin n outlives a\n    let t = g<s/i32>(p, d)\n" + NeedsR, "UnprovenOriginRelation_Kd@n)")]
-    [InlineData(ResB + "    s is owner or ref\n    origin n outlives a\n    let f = g<s/i32>\n    let t = f(p, d)\n" + NeedsR, "UnprovenOriginRelation_Kd@n)")]
-    [InlineData(ResB + "    s is owner\n    origin n outlives a\n    let t = g<s/i32>(p, d)\n" + NeedsR, "UnprovenOriginRelation_Kd@n)")]
-    [InlineData(ResB + "    s is owner or ref\n    origin n outlives p\n    let t = g<s/i32>(p, d)\n" + NeedsR, "")]
-    [InlineData(ResB + "    s is ref\n    origin n outlives a\n    let t = g<s/i32>(p, d)\n" + NeedsR, "")]
+    [InlineData(ResB + "    s is owner or ref\n    n outlives a\n    let t = g<s/i32>(p, d)\n" + NeedsR, "UnprovenOriginRelation_Kd@n)")]
+    [InlineData(ResB + "    s is owner or ref\n    n outlives a\n    let f = g<s/i32>\n    let t = f(p, d)\n" + NeedsR, "UnprovenOriginRelation_Kd@n)")]
+    [InlineData(ResB + "    s is owner\n    n outlives a\n    let t = g<s/i32>(p, d)\n" + NeedsR, "UnprovenOriginRelation_Kd@n)")]
+    [InlineData(ResB + "    s is owner or ref\n    n outlives p\n    let t = g<s/i32>(p, d)\n" + NeedsR, "")]
+    [InlineData(ResB + "    s is ref\n    n outlives a\n    let t = g<s/i32>(p, d)\n" + NeedsR, "")]
     // The same premise from a pair layer of the result (ResI's `Option<s2{q}/ref{i}/i32>`), which the definition assumes as an
     // input's (PLAN G1945): g-rp-i, its value call and its method at `h(n)`, g-rp-v and the value call with `s is ref` accepted (before:
     // UnprovenOriginRelation_Kd at g's result Type alone, rp's record that hid g-rp-i's owner case)
-    [InlineData(ResI + ResK + "    s is owner or ref\n    origin n outlives a\n    let t = g<s/i32>(p, d)\n" + NeedsR, "UnprovenOriginRelation_Kd@n)")]
-    [InlineData(ResI + ResK + "    s is owner or ref\n    origin n outlives p\n    let t = g<s/i32>(p, d)\n" + NeedsR, "")]
-    [InlineData(ResI + ResK + "    s is owner or ref\n    origin n outlives a\n    let f = g<s/i32>\n    let t = f(p, d)\n" + NeedsR, "UnprovenOriginRelation_Kd@n)")]
-    [InlineData(ResI + ResK + "    s is ref\n    origin n outlives a\n    let f = g<s/i32>\n    let t = f(p, d)\n" + NeedsR, "")]
-    [InlineData("struct M\n    public init() => ()\n    public func g<s2/U>(self: ref/Self, b: ref{origin q}/i32, d: ref{origin i}/i32) -> (ref{q}/i32, Option<s2{q}/ref{i}/i32>)\n        s2 is owner or ref\n        return $abort(\"no\")\n" + Use1 + "func k<s/T>(z: s/T, w: ref{static}/M, p: ref/i32, d: ref{origin a}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    origin n outlives a\n    let t = w.g<s/i32>(p, d)\n" + NeedsR, "UnprovenOriginRelation_Kd@n)")]
+    [InlineData(ResI + ResK + "    s is owner or ref\n    n outlives a\n    let t = g<s/i32>(p, d)\n" + NeedsR, "UnprovenOriginRelation_Kd@n)")]
+    [InlineData(ResI + ResK + "    s is owner or ref\n    n outlives p\n    let t = g<s/i32>(p, d)\n" + NeedsR, "")]
+    [InlineData(ResI + ResK + "    s is owner or ref\n    n outlives a\n    let f = g<s/i32>\n    let t = f(p, d)\n" + NeedsR, "UnprovenOriginRelation_Kd@n)")]
+    [InlineData(ResI + ResK + "    s is ref\n    n outlives a\n    let f = g<s/i32>\n    let t = f(p, d)\n" + NeedsR, "")]
+    [InlineData("struct M\n    public init() => ()\n    public func g<s2/U>(self: ref/Self, b: ref{origin q}/i32, d: ref{origin i}/i32) -> (ref{q}/i32, Option<s2{q}/ref{i}/i32>)\n        s2 is owner or ref\n        return $abort(\"no\")\n" + Use1 + "func k<s/T>(z: s/T, w: ref{static}/M, p: ref/i32, d: ref{origin a}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    n outlives a\n    let t = w.g<s/i32>(p, d)\n" + NeedsR, "UnprovenOriginRelation_Kd@n)")]
     // guards: f4-ww-i, f4-ww-v (both arguments wait), f4-ref-i (a function reference that does not wait)
-    [InlineData(G5W + CallG5 + "    origin n outlives m\n    let t = g5w<s/i32>(.Some(p), .Some(z@move))\n" + NeedsT, "UnprovenOriginRelation_Kd@n)")]
-    [InlineData(G5W + CallG5 + "    origin n outlives p\n    let t = g5w<s/i32>(.Some(p), .Some(z@move))\n" + NeedsT, "")]
-    [InlineData("func one() -> ref{static}/i32 => $abort(\"no\")\nfunc g5r<s2/U>(x: () -> ref{q}/i32, y: s2{origin q}/U) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\n" + Use1 + "func k<s/T>(z: s{origin m}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    origin n outlives m\n    let t = g5r<s/i32>(one, z@move)\n" + NeedsT, "UnprovenOriginRelation_Kd@n)")]
+    [InlineData(G5W + CallG5 + "    n outlives m\n    let t = g5w<s/i32>(.Some(p), .Some(z@move))\n" + NeedsT, "UnprovenOriginRelation_Kd@n)")]
+    [InlineData(G5W + CallG5 + "    n outlives p\n    let t = g5w<s/i32>(.Some(p), .Some(z@move))\n" + NeedsT, "")]
+    [InlineData("func one() -> ref{static}/i32 => $abort(\"no\")\nfunc g5r<s2/U>(x: () -> ref{q}/i32, y: s2{origin q}/U) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\n" + Use1 + "func k<s/T>(z: s{origin m}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    n outlives m\n    let t = g5r<s/i32>(one, z@move)\n" + NeedsT, "UnprovenOriginRelation_Kd@n)")]
     // PLAN G2059 (A) (artifacts/units/wait-i/vc/cause.md): a value call's q, bounded in every case only by its waiting part, read by a later
     // relation; before, the fold made z's limit q's E, so its region was Opened, left free by FixCallRegions, and `n` recorded on it, not
     // judged (accepted). e-join2-i's value call (a join), rv3-wait-vc-i (the result a Function Type), and with `z: s{origin m}/i32` beside
     // f4-vr5f-i: a join, a tuple, the result; each -v twin with `n outlives p`
     [InlineData(G5 + CallB + "    let fv = g5<s/T>\n    let t = fv(if b => .Some(p) else => .None, z@move)\n" + NeedsT, "UnprovenOriginRelation_Kd@n)")]
-    [InlineData(G5 + CallB + "    origin n outlives p\n    let fv = g5<s/T>\n    let t = fv(if b => .Some(p) else => .None, z@move)\n" + NeedsT, "")]
+    [InlineData(G5 + CallB + "    n outlives p\n    let fv = g5<s/T>\n    let t = fv(if b => .Some(p) else => .None, z@move)\n" + NeedsT, "")]
     [InlineData(GW + CallB + "    let fv = gw<s/T>\n    let t = fv(.Some(p), z@move)\n    return t(n)\n", "UnprovenOriginRelation_Kd@n)")]
-    [InlineData(GW + CallB + "    origin n outlives p\n    let fv = gw<s/T>\n    let t = fv(.Some(p), z@move)\n    return t(n)\n", "")]
+    [InlineData(GW + CallB + "    n outlives p\n    let fv = gw<s/T>\n    let t = fv(.Some(p), z@move)\n    return t(n)\n", "")]
     [InlineData(G5 + CallBM + "    let fv = g5<s/i32>\n    let t = fv(if b => .Some(p) else => .None, z@move)\n" + NeedsT, "UnprovenOriginRelation_Kd@n)")]
-    [InlineData(G5 + CallBM + "    origin n outlives p\n    let fv = g5<s/i32>\n    let t = fv(if b => .Some(p) else => .None, z@move)\n" + NeedsT, "")]
+    [InlineData(G5 + CallBM + "    n outlives p\n    let fv = g5<s/i32>\n    let t = fv(if b => .Some(p) else => .None, z@move)\n" + NeedsT, "")]
     [InlineData(GW + CallBM + "    let fv = gw<s/i32>\n    let t = fv(if b => .Some(p) else => .None, z@move)\n    return t(n)\n", "UnprovenOriginRelation_Kd@n)")]
-    [InlineData(GW + CallBM + "    origin n outlives p\n    let fv = gw<s/i32>\n    let t = fv(if b => .Some(p) else => .None, z@move)\n    return t(n)\n", "")]
+    [InlineData(GW + CallBM + "    n outlives p\n    let fv = gw<s/i32>\n    let t = fv(if b => .Some(p) else => .None, z@move)\n    return t(n)\n", "")]
     [InlineData(GW + CallBM + "    let fv = gw<s/i32>\n    let t = fv(.Some(p), z@move)\n    return t(n)\n", "UnprovenOriginRelation_Kd@n)")]
-    [InlineData(GW + CallBM + "    origin n outlives p\n    let fv = gw<s/i32>\n    let t = fv(.Some(p), z@move)\n    return t(n)\n", "")]
+    [InlineData(GW + CallBM + "    n outlives p\n    let fv = gw<s/i32>\n    let t = fv(.Some(p), z@move)\n    return t(n)\n", "")]
     [InlineData(G5T + CallBM + "    let fv = g5t<s/i32>\n    let t = fv((.Some(p), 1), z@move)\n" + NeedsT, "UnprovenOriginRelation_Kd@n)")]
-    [InlineData(G5T + CallBM + "    origin n outlives p\n    let fv = g5t<s/i32>\n    let t = fv((.Some(p), 1), z@move)\n" + NeedsT, "")]
+    [InlineData(G5T + CallBM + "    n outlives p\n    let fv = g5t<s/i32>\n    let t = fv((.Some(p), 1), z@move)\n" + NeedsT, "")]
     [InlineData(GWT + CallBM + "    let fv = gwt<s/i32>\n    let t = fv((.Some(p), 1), z@move)\n    return t(n)\n", "UnprovenOriginRelation_Kd@n)")]
-    [InlineData(GWT + CallBM + "    origin n outlives p\n    let fv = gwt<s/i32>\n    let t = fv((.Some(p), 1), z@move)\n    return t(n)\n", "")]
+    [InlineData(GWT + CallBM + "    n outlives p\n    let fv = gwt<s/i32>\n    let t = fv((.Some(p), 1), z@move)\n    return t(n)\n", "")]
     // the twelve value-call forms of G2043's cycle programs (cyc, cycs: n a .None or p; ref, refd: x of ref/D, h.s related or not), V; before,
     // q's solution was `(q's region and r1's)`, a spelling with no opening, so the waiting part's fit at h never reached q's region (UOR at h)
-    [InlineData(Cyc + "    origin h outlives p\n" + CycOut + CycCall + CycClo, "")]
-    [InlineData(CycRefD + "    origin h outlives p\n" + CycOut + "    origin h.s outlives p\n" + CycCall + CycClo, "")]
-    [InlineData(CycRefD + "    origin h outlives p\n" + CycOut + CycCall + CycClo, "")]
-    [InlineData(Cyc + "    origin h outlives p\n" + CycOut + CycCall + "    return r\n", "")]
-    [InlineData(CycRefD + "    origin h outlives p\n" + CycOut + "    origin h.s outlives p\n" + CycCall + "    return r\n", "")]
-    [InlineData(CycRefD + "    origin h outlives p\n" + CycOut + CycCall + "    return r\n", "")]
-    [InlineData(Cyc + "    origin h outlives p\n" + CycOut + CycsCall + CycClo, "")]
-    [InlineData(CycRefD + "    origin h outlives p\n" + CycOut + "    origin h.s outlives p\n" + CycsCall + CycClo, "")]
-    [InlineData(CycRefD + "    origin h outlives p\n" + CycOut + CycsCall + CycClo, "")]
-    [InlineData(Cyc + "    origin h outlives p\n" + CycOut + CycsCall + "    return r\n", "")]
-    [InlineData(CycRefD + "    origin h outlives p\n" + CycOut + "    origin h.s outlives p\n" + CycsCall + "    return r\n", "")]
-    [InlineData(CycRefD + "    origin h outlives p\n" + CycOut + CycsCall + "    return r\n", "")]
+    [InlineData(Cyc + "    h outlives p\n" + CycOut + CycCall + CycClo, "")]
+    [InlineData(CycRefD + "    h outlives p\n" + CycOut + "    h.s outlives p\n" + CycCall + CycClo, "")]
+    [InlineData(CycRefD + "    h outlives p\n" + CycOut + CycCall + CycClo, "")]
+    [InlineData(Cyc + "    h outlives p\n" + CycOut + CycCall + "    return r\n", "")]
+    [InlineData(CycRefD + "    h outlives p\n" + CycOut + "    h.s outlives p\n" + CycCall + "    return r\n", "")]
+    [InlineData(CycRefD + "    h outlives p\n" + CycOut + CycCall + "    return r\n", "")]
+    [InlineData(Cyc + "    h outlives p\n" + CycOut + CycsCall + CycClo, "")]
+    [InlineData(CycRefD + "    h outlives p\n" + CycOut + "    h.s outlives p\n" + CycsCall + CycClo, "")]
+    [InlineData(CycRefD + "    h outlives p\n" + CycOut + CycsCall + CycClo, "")]
+    [InlineData(Cyc + "    h outlives p\n" + CycOut + CycsCall + "    return r\n", "")]
+    [InlineData(CycRefD + "    h outlives p\n" + CycOut + "    h.s outlives p\n" + CycsCall + "    return r\n", "")]
+    [InlineData(CycRefD + "    h outlives p\n" + CycOut + CycsCall + "    return r\n", "")]
     // their I twins without `h outlives p`: one record, at the reading of r, inside the Closure body too: r's Origin is the one value of q's
     // and u's regions, which the clauses make one variable (SPEC 15.3.6; blind .93, 1225ef)
     [InlineData(Cyc + CycOut + CycCall + CycClo, "UnprovenOriginRelation_Kd@r")]
     [InlineData(Cyc + CycOut + CycCall + "    return r\n", "UnprovenOriginRelation_Kd@r")]
     // the direct form: a direct call's opening run is a first solve too, and its waiting part (the erased Function value f1) completes at
     // that run's spelling; before, `(q's region and r1's)`, with no opening (Unsupported_Kd at `.Some(f1@move)`); its I twin, one record
-    [InlineData(CycErased + "    origin h outlives p\n" + CycOut + CycErasedCall, "")]
+    [InlineData(CycErased + "    h outlives p\n" + CycOut + CycErasedCall, "")]
     [InlineData(CycErased + CycOut + CycErasedCall, "UnprovenOriginRelation_Kd@r")]
     // vi-own-i (RS-6g c1's review B1; rs-6g ruling 03:0x B2): an Owned judgment reads the call region of its own body at the owner case's
     // up-set (StaticOrigin's ValueIn), where the call-fixed column is unfloored and gives the region itself, a fixed Origin read as that
     // region: `T is Owned` fails at keep's call, as before the column (a stack overflow on 4c93567c3).
-    [InlineData("func keep<T>(value: T) -> isize\n    T is Owned\n    return 1\n" + G5 + "func k<s/T>(p: ref/i32, z: s{origin m}/i32, x0: s{static}/T, t0: ref/i32) -> i32\n    s is owner or ref\n    origin p outlives t0\n    origin m outlives t0\n    let f = func [p, z@move] (x2: s{static}/T)\n        var lv: s/i32 = z@move\n        let t = g5<s/i32>(.Some(p), lv@move)\n        let n = keep(t)\n        return t\n    let g = f@move(x0@move)\n    let h: ref{t0}/i32 = g\n    return 0\n", "UnprovenConstraint_Kd@keep(t)")]
+    [InlineData("func keep<T>(value: T) -> isize\n    T is Owned\n    return 1\n" + G5 + "func k<s/T>(p: ref/i32, z: s{origin m}/i32, x0: s{static}/T, t0: ref/i32) -> i32\n    s is owner or ref\n    p outlives t0\n    m outlives t0\n    let f = func [p, z@move] (x2: s{static}/T)\n        var lv: s/i32 = z@move\n        let t = g5<s/i32>(.Some(p), lv@move)\n        let n = keep(t)\n        return t\n    let g = f@move(x0@move)\n    let h: ref{t0}/i32 = g\n    return 0\n", "UnprovenConstraint_Kd@keep(t)")]
     // q1-slot-v, q1-slot-st-v, q1-slot-i (M's rs-6g ruling 08:5x item 4; labels rs-6g/impl/labels-p5.md): t's Owned slot exists only where s
     // is ref, so the judgment's least pattern is s's, whose up-set read of g6's call region proves m, absent there, in the case where it
     // appears (s and a): V where hm's premise makes m `static` in the slot's cases alone, or m is `static` outright; I with no premise.
@@ -809,9 +809,9 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // and whose entries read x's lower bounds where s is ref: v's value differs by case (l where s is owner, (l and m and x) where ref), so the
     // invariant slot has no one Origin: R7-M251's located limit at `var v` (O-656 (A); the owner's O-1068 (A), G2601's strictness), on which
     // -i's record at `g(u@move)` rests (DECISIONS Q13). Before G2601, LowerWithoutCandidate's walk ended at t's `every`, l, with no limit.
-    [InlineData(Pub3K + "    origin v outlives e\n" + Pub3F, "")]
+    [InlineData(Pub3K + "    v outlives e\n" + Pub3F, "")]
     [InlineData(Pub3K + Pub3F, "UnprovenOriginRelation_Kd@v)")]
-    [InlineData(XsK + "    origin m outlives w\n" + XsArgF, "")]
+    [InlineData(XsK + "    m outlives w\n" + XsArgF, "")]
     [InlineData(XsK + XsArgF, "Unsupported_Kd@let t = g5<s/i32>(a,")]
     [InlineData(Nn + XsK + XsBoundF + "    return 0\n", "Unsupported_Kd@var v = t")]
     [InlineData(Nn + XsK + XsBoundF + "    return g(u@move)\n", "Unsupported_Kd@var v = t")]
@@ -824,14 +824,14 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // Guards that commit 1 (a slot no admitted case has gives no bound) moved to their labels: rc-own-o-i (I; `m outlives b` Unknown),
     // rc-own-o-v (`static` in the one case) and rc-own-retb-v (no bound: an inferred region, so `return r` holds).
     [InlineData("func g6<s2/U, s3/V>(a: Option<s2{origin q}/U>, b: Option<s3{q}/V>) -> ref{q}/i32\n    s2 is owner or ref\n    s3 is owner or ref\n    return $abort(\"no\")\n" + Use1 + "func k<s/T, t/W>(x: s{origin o}/T, w: Option<t{origin a}/i32>, v: ref{origin n}/i32) -> i32\n    s is owner or ref\n    t is owner\n    let r = g6<s/T, t/i32>(.Some(x@move), w@move)\n    let h: (ref{r}/i32) -> i32 = use1\n    return h(v)\n", "UnprovenOriginRelation_Kd@v)")]
-    [InlineData("func g6<s2/U, s3/V>(a: Option<s2{origin q}/U>, b: Option<s3{q}/V>) -> ref{q}/i32\n    s2 is owner or ref\n    s3 is owner or ref\n    return $abort(\"no\")\n" + Use1 + "func k<s/T, t/W>(x: s{origin o}/T, w: Option<t{origin a}/i32>, v: ref{origin n}/i32) -> i32\n    s is owner or ref\n    t is owner\n    origin n outlives o\n    let r = g6<s/T, t/i32>(.Some(x@move), w@move)\n    let h: (ref{r}/i32) -> i32 = use1\n    return h(v)\n", "")]
-    [InlineData("func mk<s/T>(n: ref{origin q}/i32, x: Option<s{q}/T>) -> ref{q}/i32\n    s is owner or ref\n    return $abort(\"no\")\n" + Use1 + "func k<t/U>(n: ref{origin b}/i32, x: Option<t{origin a}/i32>, v: ref{origin m}/i32) -> i32\n    t is owner\n    origin m outlives a\n    let r = mk<t/i32>(n, x@move)\n    let h: (ref{r}/i32) -> i32 = use1\n    return h(v)\n", "UnprovenOriginRelation_Kd@v)")]
+    [InlineData("func g6<s2/U, s3/V>(a: Option<s2{origin q}/U>, b: Option<s3{q}/V>) -> ref{q}/i32\n    s2 is owner or ref\n    s3 is owner or ref\n    return $abort(\"no\")\n" + Use1 + "func k<s/T, t/W>(x: s{origin o}/T, w: Option<t{origin a}/i32>, v: ref{origin n}/i32) -> i32\n    s is owner or ref\n    t is owner\n    n outlives o\n    let r = g6<s/T, t/i32>(.Some(x@move), w@move)\n    let h: (ref{r}/i32) -> i32 = use1\n    return h(v)\n", "")]
+    [InlineData("func mk<s/T>(n: ref{origin q}/i32, x: Option<s{q}/T>) -> ref{q}/i32\n    s is owner or ref\n    return $abort(\"no\")\n" + Use1 + "func k<t/U>(n: ref{origin b}/i32, x: Option<t{origin a}/i32>, v: ref{origin m}/i32) -> i32\n    t is owner\n    m outlives a\n    let r = mk<t/i32>(n, x@move)\n    let h: (ref{r}/i32) -> i32 = use1\n    return h(v)\n", "UnprovenOriginRelation_Kd@v)")]
     [InlineData("func mk<s/T>(n: ref{origin q}/i32, x: Option<s{q}/T>) -> ref{q}/i32\n    s is owner or ref\n    return $abort(\"no\")\nfunc need<T>(t: T) -> ()\n    T is Owned\nfunc k<t/U>(n: ref{static}/i32, x: Option<t{origin a}/i32>) -> i32\n    t is owner\n    let r = mk<t/i32>(n, x@move)\n    need(r)\n    return 0\n", "")]
     [InlineData("func mk1<s/T>(x: Option<s{origin q}/T>) -> ref{q}/i32\n    s is owner or ref\n    return $abort(\"no\")\nfunc k<t/U>(x: Option<t{origin a}/i32>, w: ref{origin b}/i32) -> ref{b}/i32\n    t is owner\n    let r = mk1<t/i32>(x@move)\n    return r\n", "")]
     [InlineData("func g5c<s2/U>(x: Option<s2{origin q}/U>, y: s2{q}/U) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\n" + Use1 + "func k<s/T>(z1: s{origin o}/i32, z: s{origin m}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    let t = g5c<s/i32>(.Some(z1@move), z@move)\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "UnprovenOriginRelation_Kd@n)")]
-    [InlineData("func g5c<s2/U>(x: Option<s2{origin q}/U>, y: s2{q}/U) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\n" + Use1 + "func k<s/T>(z1: s{origin o}/i32, z: s{origin m}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    origin n outlives o\n    origin n outlives m\n    let t = g5c<s/i32>(.Some(z1@move), z@move)\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "")]
-    [InlineData("func p2<s1/U1, s2/U2>(a: s1{origin q}/U1, b: s2{q}/U2) -> ref{q}/i32\n    s1 is owner or ref\n    s2 is owner or ref\n    return $abort(\"no\")\n" + Use1 + "func k<s/T, u/V>(z: s{origin m}/i32, y: u{origin o}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    u is owner or ref\n    origin n outlives m\n    let t = p2<s/i32, u/i32>(z@move, y@move)\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "UnprovenOriginRelation_Kd@n)")]
-    [InlineData("func p2<s1/U1, s2/U2>(a: s1{origin q}/U1, b: s2{q}/U2) -> ref{q}/i32\n    s1 is owner or ref\n    s2 is owner or ref\n    return $abort(\"no\")\n" + Use1 + "func k<s/T, u/V>(z: s{origin m}/i32, y: u{origin o}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    u is owner or ref\n    origin n outlives m\n    origin n outlives o\n    let t = p2<s/i32, u/i32>(z@move, y@move)\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "")]
+    [InlineData("func g5c<s2/U>(x: Option<s2{origin q}/U>, y: s2{q}/U) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\n" + Use1 + "func k<s/T>(z1: s{origin o}/i32, z: s{origin m}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    n outlives o\n    n outlives m\n    let t = g5c<s/i32>(.Some(z1@move), z@move)\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "")]
+    [InlineData("func p2<s1/U1, s2/U2>(a: s1{origin q}/U1, b: s2{q}/U2) -> ref{q}/i32\n    s1 is owner or ref\n    s2 is owner or ref\n    return $abort(\"no\")\n" + Use1 + "func k<s/T, u/V>(z: s{origin m}/i32, y: u{origin o}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    u is owner or ref\n    n outlives m\n    let t = p2<s/i32, u/i32>(z@move, y@move)\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "UnprovenOriginRelation_Kd@n)")]
+    [InlineData("func p2<s1/U1, s2/U2>(a: s1{origin q}/U1, b: s2{q}/U2) -> ref{q}/i32\n    s1 is owner or ref\n    s2 is owner or ref\n    return $abort(\"no\")\n" + Use1 + "func k<s/T, u/V>(z: s{origin m}/i32, y: u{origin o}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    u is owner or ref\n    n outlives m\n    n outlives o\n    let t = p2<s/i32, u/i32>(z@move, y@move)\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "")]
     [InlineData("func p1<s1/U1>(a: s1{origin q}/U1) -> ref{q}/i32\n    s1 is owner or ref\n    return $abort(\"no\")\nfunc own<A>(x: A) -> i32\n    A is Owned\n    return 0\nfunc k<s/T>(z: s{static}/i32) -> i32\n    s is owner or ref\n    let t = p1<s/i32>(z@move)\n    return own(t)\n", "UnprovenConstraint_Kd@own(t)")]
     [InlineData("func p1<s1/U1>(a: s1{origin q}/U1) -> ref{q}/i32\n    s1 is owner or ref\n    return $abort(\"no\")\nfunc own<A>(x: A) -> i32\n    A is Owned\n    return 0\nfunc k<s/T>(z: s{static}/i32) -> i32\n    s is owner or ref\n    var t = p1<s/i32>(z@move)\n    return own(t)\n", "UnprovenConstraint_Kd@own(t)")]
     [InlineData("func p1<s1/U1>(a: s1{origin q}/U1) -> ref{q}/i32\n    s1 is owner or ref\n    return $abort(\"no\")\nfunc own<A>(x: A) -> i32\n    A is Owned\n    return 0\nfunc k<s/T>(z: s{static}/i32) -> i32\n    s is ref\n    let t = p1<s/i32>(z@move)\n    return own(t)\n", "")]
@@ -880,7 +880,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     [InlineData(Pick + "func two(o: Option<ref{origin a}/i32>, p: ref/(Option<ref{origin b}/i32>)) -> i32\n    let r = pick(o, p)\n    return 0\n", "clean")]
     [InlineData(Pick + "func two(c: bool, x: ref/ref{origin a}/i32, y: ref/ref{origin b}/i32) -> i32\n    let r = pick(if c => x else => x, y)\n    return 0\n", "clean")]
     [InlineData(PickMethod + "func two(s: ref/S, x: ref/ref{origin a}/i32, y: ref/ref{origin b}/i32) -> i32\n    let r = s.pickm(x, y)\n    return 0\n", "clean")]
-    [InlineData(Inv + "    origin b outlives a\n    inv(x, y)\n", "clean")]
+    [InlineData(Inv + "    b outlives a\n    inv(x, y)\n", "clean")]
     [InlineData(Inv + "    inv(x, y)\n", "1*UnprovenOriginRelation_Kd")]
     [InlineData("func inv2<T>(y: ref/T, x: uniq/T) -> () => ()\nfunc h(x: uniq/ref{origin a}/i32, y: ref/ref{origin b}/i32) -> ()\n    inv2(y, x)\n", "1*UnprovenOriginRelation_Kd")]
     [InlineData("func inv3<T>(x: uniq/T, z: uniq/T) -> () => ()\nfunc h(x: uniq/ref{origin a}/i32, z: uniq/ref{origin b}/i32) -> ()\n    inv3(x, z)\n", "1*UnprovenOriginRelation_Kd")]
@@ -895,7 +895,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // mismatch's outer layer is a position of its own, `(one and a)` into `one`, which A5 judges at the value (SPEC 23.1.2); the premise
     // below proves it.
     [InlineData(OneOf + "ref{a}/T\n    T is uniq{a}/Meter\n    return ir(one, 0)\n", "1*UnprovenOriginRelation_Kd")]
-    [InlineData(OneOf + "ref{one}/T\n    T is uniq{a}/Meter\n    origin a outlives one\n    return ir(one, 0)\n", "clean")]
+    [InlineData(OneOf + "ref{one}/T\n    T is uniq{a}/Meter\n    a outlives one\n    return ir(one, 0)\n", "clean")]
     [InlineData(OneOf + "ref{one}/i32\n    T is uniq{a}/Meter\n    let r = ir(one, 0)\n    return r\n", "1*TypeMismatch_Kd")]
     // O-757 C1 2b (SPEC 15.6.1, 8.2.3): `uniq/One<T>` is well formed only where OwnedOrigins(T) outlives `one`, and the identity puts `a`
     // among them, so `a outlives one` needs no clause; the same use without the identity, or at `{w}`, is unproven.
@@ -912,7 +912,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // R7-C3 (F's C2 ruling 316, the Middle's C6; SPEC 8.2.3, 15.6.1): a call of a Function value whose input names a premise-identified
     // Type is accepted where its no-premise twin is: the identity changes no structure, and `origin a outlives one` makes the input well
     // formed (fail-before: dev a585b50a5 rejected it with a false NoApplicableOverload_Kd at the call; 23be30ee3 gave CheckFaulted_Kd).
-    [InlineData(OneOf + "i32\n    T is uniq{a}/Meter\n    origin a outlives one\n    let k = func (x: ref{one}/T) -> i32 => 0\n    return k(ir(one, 0))\n", "clean")]
+    [InlineData(OneOf + "i32\n    T is uniq{a}/Meter\n    a outlives one\n    let k = func (x: ref{one}/T) -> i32 => 0\n    return k(ir(one, 0))\n", "clean")]
     public void AnInputsWellFormednessOverASlotsSolutionBoundsItsLayer(string source, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
@@ -977,7 +977,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         Assert.Equal("fit", error.Reason![3].Value);
         Assert.Equal(["relation", "longer", "shorter", "source", "destination"], error.Reason.Select(static x => x.Name));
         var related = Assert.Single(error.Related!);
-        Assert.Equal(("relation", "origin a outlives static"), (related.Role, Text(source, related.Span)));
+        Assert.Equal(("relation", "a outlives static"), (related.Role, Text(source, related.Span)));
     }
 
     // SPEC 15.4.3 rule 1, 23.1 (DECISIONS R7-M406): f's result omits its Origin, which is x's pair Origin `o`; SS's clause puts it above
@@ -985,20 +985,20 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     [Fact]
     public void AFitToAPairsOriginRelatesTheClauseThatFixedIt()
     {
-        const string source = "struct SS {origin a}\n    origin a outlives static\n    public let d: ref{a}/i32\nstruct Inv<T>\n    public let f: (T) -> T\nfunc f<s/T>(x: s/T, y: Inv<s/T>) -> Option<SS>\n    s is ref\n    return .None\nfunc g<k/V>(p: k{origin q}/V, c: Inv<k{static}/V>) -> i32\n    k is ref\n    let r = f(p, c@move)\n    return 0\n" + Main;
+        const string source = "struct SS {origin a}\n    a outlives static\n    public let d: ref{a}/i32\nstruct Inv<T>\n    public let f: (T) -> T\nfunc f<s/T>(x: s/T, y: Inv<s/T>) -> Option<SS>\n    s is ref\n    return .None\nfunc g<k/V>(p: k{origin q}/V, c: Inv<k{static}/V>) -> i32\n    k is ref\n    let r = f(p, c@move)\n    return 0\n" + Main;
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics, static x => x.Severity == DiagnosticSeverity.Error);
         Assert.Equal((nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "p"), (error.Code, Text(source, error.Span)));
-        Assert.Equal([("relation", "origin a outlives static")], (error.Related ?? []).Select(x => (x.Role, Text(source, x.Span))));
+        Assert.Equal([("relation", "a outlives static")], (error.Related ?? []).Select(x => (x.Role, Text(source, x.Span))));
     }
 
     // SPEC 23.1, 15.3.6 (the owner's O-835 (A)): a construction's fit to a slot that its Type's clause made `static` relates that clause,
     // as a call's does (ADeclaredRelationRelatesItsClause): a struct's constructor, positional and named, and its own clause (Pl). An enum
     // Case's payload fit relates none yet (null: class 4, PLAN row pending).
     [Theory]
-    [InlineData("struct Hold {origin s}\n    origin s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nfunc f(r: ref/i32) -> ()\n    let h = Hold.init(r)\n", "r", "origin s outlives static")]
-    [InlineData("struct T {origin a}\n    origin a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc f(p: ref/i32) -> ()\n    let t = T.init(x: p)\n", "p", "origin a outlives static")]
-    [InlineData("struct Pl {origin s}\n    public let p: ref{s}/i32\n    public init(p: ref{s}/i32)\n        origin s outlives static\n        self.p = p\nfunc f(r: ref/i32) -> ()\n    let h = Pl.init(r)\n", "r", "origin s outlives static")]
-    [InlineData("enum E {origin a}\n    origin a outlives static\n    One(ref{a}/i32)\nfunc f(r: ref/i32) -> ()\n    let e = E.One(r)\n", "r", null)]
+    [InlineData("struct Hold {origin s}\n    s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nfunc f(r: ref/i32) -> ()\n    let h = Hold.init(r)\n", "r", "s outlives static")]
+    [InlineData("struct T {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc f(p: ref/i32) -> ()\n    let t = T.init(x: p)\n", "p", "a outlives static")]
+    [InlineData("struct Pl {origin s}\n    public let p: ref{s}/i32\n    public init(p: ref{s}/i32)\n        s outlives static\n        self.p = p\nfunc f(r: ref/i32) -> ()\n    let h = Pl.init(r)\n", "r", "s outlives static")]
+    [InlineData("enum E {origin a}\n    a outlives static\n    One(ref{a}/i32)\nfunc f(r: ref/i32) -> ()\n    let e = E.One(r)\n", "r", null)]
     public void AConstructionsFitRelatesTheClauseThatFixedItsSlot(string body, string at, string? clause)
     {
         var source = body + Main;
@@ -1037,22 +1037,22 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // leaves the winner's published failure in place, whichever candidate is tried last.
     [Theory]
     [InlineData(InvO + "    invo(x, y)\n", "1*UnprovenOriginRelation_Kd")]
-    [InlineData(InvO + "    origin b outlives a\n    invo(x, y)\n", "clean")]
+    [InlineData(InvO + "    b outlives a\n    invo(x, y)\n", "clean")]
     [InlineData("func inv3o(x: uniq/ref{origin o}/i32, z: uniq/ref{o}/i32) -> () => ()\nfunc h(x: uniq/ref{origin a}/i32, z: uniq/ref{origin b}/i32) -> ()\n    inv3o(x, z)\n", "1*UnprovenOriginRelation_Kd")]
     [InlineData(PairK + "    pairk(p, q)\n", "1*UnprovenOriginRelation_Kd")]
     [InlineData(PairK + "    pairk2(q, p)\n", "1*UnprovenOriginRelation_Kd")]
     [InlineData(PairC + "    return pairc(p, q, r)\n", "3*UnprovenOriginRelation_Kd")]
     [InlineData(PairC + "    return pairc2(q, p, r)\n", "3*UnprovenOriginRelation_Kd")]
-    [InlineData(PairC + "    origin w outlives y\n    return pairc(p, q, r)\n", "2*UnprovenOriginRelation_Kd")]
-    [InlineData(PairC + "    origin w outlives y\n    return pairc2(q, p, r)\n", "2*UnprovenOriginRelation_Kd")]
+    [InlineData(PairC + "    w outlives y\n    return pairc(p, q, r)\n", "2*UnprovenOriginRelation_Kd")]
+    [InlineData(PairC + "    w outlives y\n    return pairc2(q, p, r)\n", "2*UnprovenOriginRelation_Kd")]
     [InlineData(PairW + "    pairw(p, q@move, s, t)\n", "2*UnprovenOriginRelation_Kd")]
     [InlineData(PairW + "    pairw2(q@move, p, s, t)\n", "2*UnprovenOriginRelation_Kd")]
-    [InlineData(PairW + "    origin z outlives u\n    pairw(p, q@move, s, t)\n", "1*UnprovenOriginRelation_Kd")]
-    [InlineData(EnumTwo + "    origin x outlives y\n    origin y outlives x\n    let e = E.Two(p, q, w)\n    return 0\n", "clean")]
+    [InlineData(PairW + "    z outlives u\n    pairw(p, q@move, s, t)\n", "1*UnprovenOriginRelation_Kd")]
+    [InlineData(EnumTwo + "    x outlives y\n    y outlives x\n    let e = E.Two(p, q, w)\n    return 0\n", "clean")]
     [InlineData(SwapK + "    T is Swap<i32>\n    T is Swap<i64>\n    T.sw(p, q, n)\n", "1*UnprovenOriginRelation_Kd")]
     [InlineData(SwapK + "    T is Swap<i64>\n    T is Swap<i32>\n    T.sw(p, q, n)\n", "1*UnprovenOriginRelation_Kd")]
     [InlineData(SwapC + "    T is Swap<i32>\n    T is Swap<i64>\n    T.sw(p, q, r, n)\n", "3*UnprovenOriginRelation_Kd")]
-    [InlineData(SwapK + "    T is Swap<i32>\n    T is Swap<i64>\n    origin x outlives y\n    origin y outlives x\n    origin w outlives x\n    T.sw(p, q, n)\n", "clean")]
+    [InlineData(SwapK + "    T is Swap<i32>\n    T is Swap<i64>\n    x outlives y\n    y outlives x\n    w outlives x\n    T.sw(p, q, n)\n", "clean")]
     public void AFailedEqualityIsTheRecordItsReadersRestOn(string source, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
@@ -1076,7 +1076,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     [InlineData("    each(same@ref, z@uniq, e@uniq)\n    return o\n", "clean")] // SPEC 15.6.4: the call's region "is read as the value the call fixed", also by a comparison
     [InlineData("    each(same@ref, y@uniq, z@uniq)\n    return o\n", "clean")] // SPEC 15.6.4: the call's region "is read as the value the call fixed", also by a comparison
     [InlineData(Cased + "\n    putc(b, y, y2@move)\n", "1*UnprovenOriginRelation_Kd")]
-    [InlineData(Cased + "\n    origin b outlives a\n    putc(b, y, y2@move)\n", "clean")]
+    [InlineData(Cased + "\n    b outlives a\n    putc(b, y, y2@move)\n", "clean")]
     public void AnEqualityThatARegionTakesIsNoFailure(string call, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(Places + call));
 
@@ -1086,13 +1086,13 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // polarities is invariant with the covariant candidate (app's `b`), whatever the argument order. Each was rejected while Infer merged
     // the bindings' Origins into one meet; their invalid twins keep one record, the relation their labels name.
     [Theory]
-    [InlineData(App2 + "i32\n    origin a outlives b\n    let r = app2(g@move, h@move)\n    return 0\n", "clean")]
-    [InlineData(App2 + "ref{a}/i32\n    origin a outlives b\n    return app2(g@move, h@move)\n", "clean")]
-    [InlineData(App2 + "ref{b}/i32\n    origin a outlives b\n    return app2(g@move, h@move)\n", "clean")]
-    [InlineData(App2T + "(ref{a}/i32, ref{d}/i32)\n    origin a outlives b\n    origin d outlives c\n    return app2t(g@move, h@move)\n", "clean")]
-    [InlineData(App2T + "(ref{e0}/i32, ref{d}/i32)\n    origin a outlives b\n    origin d outlives c\n    return app2t(g@move, h@move)\n", "1*UnprovenOriginRelation_Kd")]
-    [InlineData(AppV + "ref{b}/i32\n    origin b outlives a\n    return app(g@move, v)\n", "clean")]
-    [InlineData(AppV + "ref{b}/i32\n    origin b outlives a\n    return app2v(v, g@move)\n", "clean")]
+    [InlineData(App2 + "i32\n    a outlives b\n    let r = app2(g@move, h@move)\n    return 0\n", "clean")]
+    [InlineData(App2 + "ref{a}/i32\n    a outlives b\n    return app2(g@move, h@move)\n", "clean")]
+    [InlineData(App2 + "ref{b}/i32\n    a outlives b\n    return app2(g@move, h@move)\n", "clean")]
+    [InlineData(App2T + "(ref{a}/i32, ref{d}/i32)\n    a outlives b\n    d outlives c\n    return app2t(g@move, h@move)\n", "clean")]
+    [InlineData(App2T + "(ref{e0}/i32, ref{d}/i32)\n    a outlives b\n    d outlives c\n    return app2t(g@move, h@move)\n", "1*UnprovenOriginRelation_Kd")]
+    [InlineData(AppV + "ref{b}/i32\n    b outlives a\n    return app(g@move, v)\n", "clean")]
+    [InlineData(AppV + "ref{b}/i32\n    b outlives a\n    return app2v(v, g@move)\n", "clean")]
     [InlineData(AppV + "i32\n    let r = app(g@move, v)\n    return 0\n", "1*UnprovenOriginContract_Kd")]
     public void ASlotsOriginsAreVariablesOfTheCallsSolve(string source, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
@@ -1159,20 +1159,20 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // The guards keep dev's acceptance: a written Origin (c1k-ret-a), a contravariant and a covariant binding returned at the lower
     // one (e9-ret-a), one contravariant binding (p1-one) and an Origin-free slot (p4-int).
     [Theory]
-    [InlineData(AppF + "    origin a outlives b\n    return appf(gg@move, h@move)\n", null)]
-    [InlineData(AppF + "    origin b outlives a\n    return appf(gg@move, h@move)\n", "requires a outlives b")]
+    [InlineData(AppF + "    a outlives b\n    return appf(gg@move, h@move)\n", null)]
+    [InlineData(AppF + "    b outlives a\n    return appf(gg@move, h@move)\n", "requires a outlives b")]
     [InlineData(
         "enum Sk2<T>\n    Two((T) -> i32, (T) -> i32)\n\nfunc u(w: ref{origin a}/i32, x: ref{origin b}/i32, g: (ref{a}/i32) -> i32, " +
-        "h: (ref{b}/i32) -> i32) -> i32\n    origin a outlives b\n    let e = Sk2.Two(g@move, h@move)\n    return 0\n",
+        "h: (ref{b}/i32) -> i32) -> i32\n    a outlives b\n    let e = Sk2.Two(g@move, h@move)\n    return 0\n",
         null)]
-    [InlineData(PickF + "i32\n    origin a outlives b\n    let r = pickv(h@move, g@move)\n    return 0\n", null)]
-    [InlineData(PickF + "(ref{b}/i32) -> i32\n    origin a outlives b\n    return pickv(h@move, g@move)\n", "requires b outlives a")]
+    [InlineData(PickF + "i32\n    a outlives b\n    let r = pickv(h@move, g@move)\n    return 0\n", null)]
+    [InlineData(PickF + "(ref{b}/i32) -> i32\n    a outlives b\n    return pickv(h@move, g@move)\n", "requires b outlives a")]
     [InlineData(
         "func app2k(g: (ref{k}/i32) -> i32, h: (ref{k}/i32) -> i32) -> ref{origin k}/i32 => $abort(\"no\")\n" +
         "func u(w: ref{origin a}/i32, x: ref{origin b}/i32, g: (ref{a}/i32) -> i32, h: (ref{b}/i32) -> i32) -> ref{a}/i32\n" +
-        "    origin a outlives b\n    return app2k(g@move, h@move)\n",
+        "    a outlives b\n    return app2k(g@move, h@move)\n",
         null)]
-    [InlineData(AppV + "ref{a}/i32\n    origin b outlives a\n    return app(g@move, v)\n", null)]
+    [InlineData(AppV + "ref{a}/i32\n    b outlives a\n    return app(g@move, v)\n", null)]
     [InlineData(
         "func app1<T>(g: (T) -> i32) -> T => $abort(\"no\")\nfunc u(w: ref{origin a}/i32, g: (ref{a}/i32) -> i32) -> ref{a}/i32\n" +
         "    return app1(g@move)\n",
@@ -1223,7 +1223,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     [Theory]
     [InlineData("struct H {origin s}\n    public let item: ref{s}/i32\n    public init(item: ref{s}/i32) => self.item = item\n\nfunc f(a: ref/i32, b: ref/i32) -> i32\n    let h: H{b} = H.init(a)\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "H.init(a)", "requires a outlives b, which is not proven", null)]
     [InlineData("func take(x: ref/i32) -> ref{x}/i32 => x\nfunc f(x: ref/i32) -> ref{x}/i32\n    let local: i32 = 5\n    return take(local)\n", nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), "take(local)", "requires the borrow local outlives x, which is false", "local")]
-    [InlineData("func two(a: ref/i32, b: ref/i32) -> ref{b}/i32\n    origin a outlives b\n    return a\nfunc caller(p: ref/i32, q: ref/i32) -> ref{q}/i32 => two(p, q)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "two(p, q)", "requires p outlives q, which is not proven", null)]
+    [InlineData("func two(a: ref/i32, b: ref/i32) -> ref{b}/i32\n    a outlives b\n    return a\nfunc caller(p: ref/i32, q: ref/i32) -> ref{q}/i32 => two(p, q)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "two(p, q)", "requires p outlives q, which is not proven", null)]
     [InlineData("func first<T>(a: T, b: T) -> T => a@move\nfunc caller(p: ref/i32, q: ref/i32) -> ref{p}/i32 => first(p, q)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "first(p, q)", "requires q outlives p, which is not proven", null)]
     [InlineData("func id(a: ref/i32) -> ref{a}/i32 => a\nfunc caller(p: ref/i32, q: ref/i32) -> ref{p}/i32\n    let r: ref{p}/i32 = id(q)\n    return r\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "id(q)", "requires q outlives p, which is not proven", null)]
     // A join's fit is recorded at the source that supplies its longer end (R7-O1 H, D5's Site for a join).
@@ -1306,9 +1306,9 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData("func two(a: ref/i32, b: ref/i32) -> ref{b}/i32\n    origin a outlives b\n    return a\nfunc caller(p: ref/i32, q: ref/i32) -> i32 => two(p, q)@follow\n")]
-    [InlineData("func needs(a: ref/i32) -> i32\n    origin a outlives static\n    return 1\nfunc staticCaller(p: ref{static}/i32) -> i32 => needs(p)\n")]
-    [InlineData("struct S\n    public var n: i32\n    public init(n: i32) => self.n = n\n    public func takes(self: ref/Self, x: ref{self}/i32) -> i32 => 1\n    public func view(self: ref/Self) -> ref{self}/i32 => self.n@ref\nfunc viaReceiver(s: ref/S, x: ref/i32) -> i32 => s.takes(x)\nfunc viaReceiverOk(s: ref/S, x: ref/i32) -> i32\n    origin x outlives s\n    return s.takes(x)\nfunc viaReceiverSame(s: ref/S, x: ref{s}/i32) -> i32 => s.takes(x)\nfunc viaResult(s: ref/S) -> ref{s}/i32 => s.view()\n")]
+    [InlineData("func two(a: ref/i32, b: ref/i32) -> ref{b}/i32\n    a outlives b\n    return a\nfunc caller(p: ref/i32, q: ref/i32) -> i32 => two(p, q)@follow\n")]
+    [InlineData("func needs(a: ref/i32) -> i32\n    a outlives static\n    return 1\nfunc staticCaller(p: ref{static}/i32) -> i32 => needs(p)\n")]
+    [InlineData("struct S\n    public var n: i32\n    public init(n: i32) => self.n = n\n    public func takes(self: ref/Self, x: ref{self}/i32) -> i32 => 1\n    public func view(self: ref/Self) -> ref{self}/i32 => self.n@ref\nfunc viaReceiver(s: ref/S, x: ref/i32) -> i32 => s.takes(x)\nfunc viaReceiverOk(s: ref/S, x: ref/i32) -> i32\n    x outlives s\n    return s.takes(x)\nfunc viaReceiverSame(s: ref/S, x: ref{s}/i32) -> i32 => s.takes(x)\nfunc viaResult(s: ref/S) -> ref{s}/i32 => s.view()\n")]
     public void AProvenCallRelationIsAccepted(string body)
     {
         var check = DiagnosticCorpus.Check(body + Main);
@@ -1328,7 +1328,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // SPEC 23.3: the console, the language server and JSON carry the call relation with its related location (Fresh's record relating
     // the input, its `==`: AFreshEqualityRelatesTheInputThatFixedIt).
     [Theory]
-    [InlineData(Clause, "relation", "origin a outlives static")]
+    [InlineData(Clause, "relation", "a outlives static")]
     [InlineData(Fresh, "relation", "p")]
     public void EveryOutputCarriesTheCallRelation(string body, string role, string related)
     {
@@ -1423,7 +1423,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         var source = Source(string.Empty);
         var errors = DiagnosticCorpus.Check(source).Diagnostics;
         Assert.Equal(records.Select(static x => (nameof(DiagnosticCode.UnprovenOriginRelation_Kd), x)), errors.Select(x => (x.Code, Text(source, x.Span))));
-        Assert.Empty(DiagnosticCorpus.Check(Source("    origin a outlives b\n")).Diagnostics);
+        Assert.Empty(DiagnosticCorpus.Check(Source("    a outlives b\n")).Diagnostics);
     }
 
     // SPEC 8.1.2, 15.6.4 step 3 (PLAN G2094): a pair layer `s{b}/ref{a}/i32` whose s another input fixes (`q@uniq`, `q@ref`,
@@ -1456,14 +1456,14 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
             "struct P<s/T>\n    public var t: s/T\n    public init(t: s/T) => self.t = t@move\n" +
             $"    public func m(self, z: ref{{origin a}}/i32, w: {PairRaw}, y: ref{{b}}/i32) -> ref{{b}}/i32\n        s is ref or uniq\n        return z\n" +
             $"func n<s/T>(z: ref{{origin a}}/i32, t: s/T, w: {PairRaw}, y: ref{{b}}/i32) -> ref{{b}}/i32\n    s is owner or ref\n    return y\n" +
-            $"func g<s/T>(z: ref{{origin a}}/i32, t: s/T, y: ref{{origin b}}/i32) -> ({named}, ref{{b}}/i32)\n    s is ref or uniq\n    origin a outlives b\n    return (null, y)\n" +
+            $"func g<s/T>(z: ref{{origin a}}/i32, t: s/T, y: ref{{origin b}}/i32) -> ({named}, ref{{b}}/i32)\n    s is ref or uniq\n    a outlives b\n    return (null, y)\n" +
             "func h<s/T, p/W>(z: ref{origin a}/i32, t: s/T, v: p/W, w: raw/ref{origin b}/s{b}/p{a}/ref{origin e}/i32, y: ref{b}/i32) -> ref{b}/i32\n" +
             "    s is owner or uniq\n    p is ref or uniq\n    return z\n" +
             "func f<r/V>(x: ref{origin a}/i32, y: ref{origin b}/i32, c: bool, v: r/V) -> ref{b}/i32\n    r is ref or uniq\n" + clause + $"    var q = 1\n    return {call}\n" + Main;
         var source = Source(string.Empty);
         var errors = DiagnosticCorpus.Check(source).Diagnostics;
         Assert.Equal([(nameof(DiagnosticCode.UnprovenOriginRelation_Kd), call)], errors.Select(x => (x.Code, Text(source, x.Span))));
-        Assert.Empty(DiagnosticCorpus.Check(Source("    origin a outlives b\n")).Diagnostics);
+        Assert.Empty(DiagnosticCorpus.Check(Source("    a outlives b\n")).Diagnostics);
     }
 
     // SPEC 8.1.2, 15.6.4 step 3 (PLAN G2094): a pair application `p{c}/ref{a}/i32` that the call binds to an application of
@@ -1482,7 +1482,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         "    public func k<p/W>(self, z: uniq{origin a}/i32, v: p/W, w: " + OwnPair + ", y: ref{b}/i32, e: uniq{c}/i32) -> Cell{b}\n" +
         "        s is owner or uniq\n        p is owner or uniq\n        return U.mk(z@move)\n" +
         "    public func m(self, z: uniq{origin a}/i32, y: ref{origin b}/i32, e: uniq{origin c}/i32, v: s/T) -> Cell{b}\n" +
-        "        s is owner or uniq\n%\n        origin a outlives b\n        var q = 1\n        let o = P.init(q)\n        return o.k(z@move, v@move, null, y, e@move)\n",
+        "        s is owner or uniq\n%\n        a outlives b\n        var q = 1\n        let o = P.init(q)\n        return o.k(z@move, v@move, null, y, e@move)\n",
         "        ",
         "o.k(z@move, v@move, null, y, e@move)")]
     [InlineData(
@@ -1499,7 +1499,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         var source = Source(string.Empty);
         var errors = DiagnosticCorpus.Check(source).Diagnostics;
         Assert.Equal([(nameof(DiagnosticCode.UnprovenOriginRelation_Kd), call)], errors.Select(x => (x.Code, Text(source, x.Span))));
-        Assert.Empty(DiagnosticCorpus.Check(Source(indent + "origin c outlives b\n")).Diagnostics);
+        Assert.Empty(DiagnosticCorpus.Check(Source(indent + "c outlives b\n")).Diagnostics);
     }
 
     // SPEC 15.6.1, 15.6.4 step 3 (PLAN G2094): a Type slot V inside a pair application at a Signature position (`null`, in control
@@ -1519,9 +1519,9 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         var source = Source(string.Empty);
         var unproven = (nameof(DiagnosticCode.UnprovenOriginRelation_Kd), call);
         Assert.Equal([unproven, unproven], DiagnosticCorpus.Check(source).Diagnostics.Select(x => (x.Code, Text(source, x.Span))));
-        source = Source("    origin a outlives b\n");
+        source = Source("    a outlives b\n");
         Assert.Equal([unproven], DiagnosticCorpus.Check(source).Diagnostics.Select(x => (x.Code, Text(source, x.Span))));
-        Assert.Empty(DiagnosticCorpus.Check(Source("    origin a outlives b\n    origin e outlives a\n")).Diagnostics);
+        Assert.Empty(DiagnosticCorpus.Check(Source("    a outlives b\n    e outlives a\n")).Diagnostics);
     }
 
     // SPEC 15.3.6, 15.6.4, 23.1.2 (PLAN G2094; DECISIONS Q13, BU-241 as R7-M617 amends it): a is fixed to c and to d at invariant
@@ -1544,7 +1544,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         var errors = DiagnosticCorpus.Check(source).Diagnostics;
         var unproven = nameof(DiagnosticCode.UnprovenOriginRelation_Kd);
         Assert.Equal([(unproven, "x@move"), (unproven, "m2@move"), (unproven, argument), (unproven, argument)], errors.Select(x => (x.Code, Text(source, x.Span))));
-        Assert.Empty(DiagnosticCorpus.Check(Source("    origin c outlives d\n    origin d outlives c\n    origin c outlives a\n    origin a outlives c\n    origin a outlives b\n")).Diagnostics);
+        Assert.Empty(DiagnosticCorpus.Check(Source("    c outlives d\n    d outlives c\n    c outlives a\n    a outlives c\n    a outlives b\n")).Diagnostics);
     }
 
     // SPEC 10.1 step 5, 15.6.4, 23.1.2 (PLAN G2106; DECISIONS Q13, BU-241 as R7-M617 amends it): vA is fixed to c and to d at
@@ -1556,23 +1556,23 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     public void AClausePremiseOverAFailedEqualityRestsOnIt()
     {
         string Source(string clauses) =>
-            "struct P {origin a, origin b}\n    origin a outlives b\n    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n" +
+            "struct P {origin a, origin b}\n    a outlives b\n    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n" +
             "    public init(x: ref{a}/i32, y: ref{b}/i32)\n        self.x = x\n        self.y = y\n" +
             "func k(q: P{a: origin vA, b: origin vB}, e1: uniq/ref{vA}/i32, e2: uniq/ref{vA}/i32, y: ref{vB}/i32) -> i32\n    return 0\n" +
             "func f(q: P{a: origin wA, b: origin wB}, m1: uniq/ref{origin c}/i32, m2: uniq/ref{origin d}/i32, y: ref{wB}/i32) -> i32\n" + clauses +
             "    return k(q@move, m1@move, m2@move, y)\n" + Main;
-        var source = Source("    origin wA outlives c\n    origin wA outlives d\n");
+        var source = Source("    wA outlives c\n    wA outlives d\n");
         var errors = DiagnosticCorpus.Check(source).Diagnostics;
         var unproven = nameof(DiagnosticCode.UnprovenOriginRelation_Kd);
         Assert.Equal([(unproven, "q@move"), (unproven, "m2@move")], errors.Select(x => (x.Code, Text(source, x.Span))));
-        Assert.Empty(DiagnosticCorpus.Check(Source("    origin c outlives d\n    origin d outlives c\n    origin wA outlives c\n    origin c outlives wB\n")).Diagnostics);
-        Assert.Empty(DiagnosticCorpus.Check(Source("    origin c outlives d\n    origin d outlives c\n    origin wA outlives c\n    origin wA outlives d\n")).Diagnostics);
+        Assert.Empty(DiagnosticCorpus.Check(Source("    c outlives d\n    d outlives c\n    wA outlives c\n    c outlives wB\n")).Diagnostics);
+        Assert.Empty(DiagnosticCorpus.Check(Source("    c outlives d\n    d outlives c\n    wA outlives c\n    wA outlives d\n")).Diagnostics);
 
         // vB fixed at wB by an exclusive input, no meet: `c outlives wB` and `d outlives wB` fail whatever the equality (independent).
         string Fixed(string clauses) => Source(clauses).Replace("y: ref{vB}/i32", "y: uniq/ref{vB}/i32").Replace("y: ref{wB}/i32", "y: uniq/ref{wB}/i32").Replace(", y)\n", ", y@move)\n");
-        source = Fixed("    origin wA outlives c\n    origin wA outlives d\n");
+        source = Fixed("    wA outlives c\n    wA outlives d\n");
         Assert.Equal([(unproven, "q@move"), (unproven, "q@move"), (unproven, "m2@move")], DiagnosticCorpus.Check(source).Diagnostics.Select(x => (x.Code, Text(source, x.Span))));
-        Assert.Empty(DiagnosticCorpus.Check(Fixed("    origin c outlives d\n    origin d outlives c\n    origin wA outlives c\n    origin c outlives wB\n")).Diagnostics);
+        Assert.Empty(DiagnosticCorpus.Check(Fixed("    c outlives d\n    d outlives c\n    wA outlives c\n    c outlives wB\n")).Diagnostics);
     }
 
     // SPEC 15.6.4 step 3 (PLAN G2094): at a recursive call V := `ref{c}/i32` (the caller's c) and the callee's c := the caller's d
@@ -1583,23 +1583,23 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     [Theory]
     [InlineData("func k<s/T, V>(t: s/T, " + CrossedInputs + "    s is ref or uniq\n%    if n > 0\n        return k(t@move, pc, null, y, md@move, m@move, pd, pc, n - 1)\n    return 0\n", "    ")]
     [InlineData(
-        "func k<s/T, V>(t: s/T, " + CrossedInputs + "    s is ref or uniq\n    origin c outlives b\n    origin d outlives b\n%" +
+        "func k<s/T, V>(t: s/T, " + CrossedInputs + "    s is ref or uniq\n    c outlives b\n    d outlives b\n%" +
         "    if n > 0\n        return k(t@move, pc, null, y, md@move, m@move, pd, pc, n - 1)\n    return 0\n",
         "    ")]
     [InlineData(
-        "func k<s/T, V>(t: s/T, " + CrossedInputs + "    s is ref or uniq\n    origin c outlives b\n    origin d outlives b\n%" +
+        "func k<s/T, V>(t: s/T, " + CrossedInputs + "    s is ref or uniq\n    c outlives b\n    d outlives b\n%" +
         "    if n > 0\n        var q = 1\n        return k(q@uniq, pc, null, y, md@move, m@move, pd, pc, n - 1)\n    return 0\n",
         "    ")]
     [InlineData(
         "struct P<s/T>\n    public var t: s/T\n    public init(t: s/T) => self.t = t@move\n    public func m<V>(self, " + CrossedInputs +
-        "        s is ref or uniq\n        origin c outlives b\n        origin d outlives b\n%        if n > 0\n            return self.m(pc, null, y, md@move, m@move, pd, pc, n - 1)\n        return 0\n",
+        "        s is ref or uniq\n        c outlives b\n        d outlives b\n%        if n > 0\n            return self.m(pc, null, y, md@move, m@move, pd, pc, n - 1)\n        return 0\n",
         "        ")]
     public void ARecursiveCallsPremiseIsStatedInTheCalleesPatternTerms(string program, string indent)
     {
         string Source(string clause) => program.Replace("%", clause) + Main;
         var source = Source(string.Empty);
         Assert.Equal([(nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "null")], DiagnosticCorpus.Check(source).Diagnostics.Select(x => (x.Code, Text(source, x.Span))));
-        Assert.Empty(DiagnosticCorpus.Check(Source(indent + "origin c outlives d\n" + indent + "origin d outlives c\n")).Diagnostics);
+        Assert.Empty(DiagnosticCorpus.Check(Source(indent + "c outlives d\n" + indent + "d outlives c\n")).Diagnostics);
     }
 
     // SPEC 15.3.7, 15.6.4 step 3 (PLAN G2094): w at `null` needs `a outlives b`, unproven (one record); g's result premise for
@@ -1607,14 +1607,14 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // record: g's definition is asked in its own pattern terms. s := a local's uniq borrow, the caller's pair r, and a recursive call that
     // swaps a and b. Each program's `%` is the place of its twin's clause (accepted).
     [Theory]
-    [InlineData(ResultPair + "func f(zz: uniq/ref{origin a}/i32, yy: uniq/ref{origin b}/i32) -> i32\n%    var q = 1\n    let o = g(q@uniq, zz@move, null, yy@move)\n    return 0\n", "    origin a outlives b\n")]
+    [InlineData(ResultPair + "func f(zz: uniq/ref{origin a}/i32, yy: uniq/ref{origin b}/i32) -> i32\n%    var q = 1\n    let o = g(q@uniq, zz@move, null, yy@move)\n    return 0\n", "    a outlives b\n")]
     [InlineData(
         ResultPair + "func f<r/X>(v: r/X, zz: uniq/ref{origin a}/i32, yy: uniq/ref{origin b}/i32) -> i32\n    r is ref or uniq\n%    let o = g(v@move, zz@move, null, yy@move)\n    return 0\n",
-        "    origin a outlives b\n")]
+        "    a outlives b\n")]
     [InlineData(
         "func g<s/T>(t: s/T, z: uniq/ref{origin a}/i32, w: raw/ref{origin b}/ref{a}/i32, y: uniq/ref{b}/i32, n: i32) -> Option<s{b}/ref{a}/i32>\n" +
         "    s is ref or uniq\n%    if n > 0\n        let o = g(t@move, y@move, null, z@move, n - 1)\n    return .None\n",
-        "    origin a outlives b\n    origin b outlives a\n")]
+        "    a outlives b\n    b outlives a\n")]
     public void AResultPremiseTheDefinitionProvesAddsNoRecordAtTheCall(string program, string clause)
     {
         string Source(string twin) => program.Replace("%", twin) + Main;
@@ -1629,51 +1629,51 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // occurrence, by a caller's PrimitiveInteger X; an array child; recursion; an owner, a ref or a caller's pair over the owner (dev asked
     // none of the nested ref forms). Each program's `%` is the place of its twin's clause (accepted).
     [Theory]
-    [InlineData(OwnerSlot + OwnerSlotCaller + "    let z = 7\n    return k(z, pa, null, yb@move)\n", "    origin a outlives b\n", "null")]
+    [InlineData(OwnerSlot + OwnerSlotCaller + "    let z = 7\n    return k(z, pa, null, yb@move)\n", "    a outlives b\n", "null")]
     [InlineData(
         OwnerOrRefP + "    public func m<V>(self, u: V, w: raw/ref{origin b}/s{origin e}/V, y: uniq/ref{b}/i32) -> i32\n        return 0\n" +
         OwnerSlotCaller + "    let p = P.init(7)\n    return p.m(pa, null, yb@move)\n",
-        "    origin a outlives b\n",
+        "    a outlives b\n",
         "null")]
     [InlineData(
         "func k<s/T, V>(t: s/T, u: V, w: [1 of raw/ref{origin b}/s{origin e}/V], y: uniq/ref{b}/i32) -> i32\n    s is owner or ref\n    return 0\n" +
         OwnerSlotCaller + "    let z = 7\n    return k(z, pa, [null], yb@move)\n",
-        "    origin a outlives b\n",
+        "    a outlives b\n",
         "[null]")]
     [InlineData(
         "func k<s/T, V>(t: s/T, u: V, w: raw/ref{origin c}/s{origin e}/V, m: uniq/ref{c}/i32, md: uniq/ref{origin d}/i32, pc: ref{c}/i32, pd: ref{d}/i32, n: i32) -> i32\n" +
         "    s is owner or ref\n%    if n > 0\n        let z = 7\n        return k(z, pc, null, md@move, m@move, pd, pc, n - 1)\n    return 0\n",
-        "    origin c outlives d\n    origin d outlives c\n",
+        "    c outlives d\n    d outlives c\n",
         "null")]
     [InlineData(
         "func k<s/T, r/X, V>(t: s/T, x: r/X, u: V, w: raw/ref{origin b}/s{origin e}/r{origin e2}/V, y: uniq/ref{b}/i32) -> i32\n" +
         "    s is owner or ref\n    r is owner or ref\n    return 0\n" + OwnerSlotCaller + "    var q = 1\n    let z = 7\n    return k(z, z, pa, null, yb@move)\n",
-        "    origin a outlives b\n",
+        "    a outlives b\n",
         "null")]
     [InlineData(
         "func k<s/T, r/X, V>(t: s/T, x: r/X, u: V, w: raw/s{origin b}/r{origin e}/V, y: uniq/ref{b}/i32) -> i32\n" +
         "    s is owner or ref\n    r is owner or ref\n    return 0\n" + OwnerSlotCaller + "    var q = 1\n    let z = 7\n    return k(q@ref, z, pa, null, yb@move)\n",
-        "    origin a outlives b\n",
+        "    a outlives b\n",
         "null")]
     [InlineData(
         OwnerOrRefP + "    public func m<r/X, V>(self, x: r/X, u: V, w: raw/r{origin b}/s{origin e}/V, y: uniq/ref{b}/i32) -> i32\n        r is owner or ref\n        return 0\n" +
         OwnerSlotCaller + "    let p = P.init(7)\n    var q = 1\n    return p.m(q@ref, pa, null, yb@move)\n",
-        "    origin a outlives b\n",
+        "    a outlives b\n",
         "null")]
     [InlineData(
         "func k<s/T, r/X, V>(t: s/T, x: r/X, u: V, w: raw/r{origin c}/s{origin e}/V, m: uniq/ref{c}/i32, md: uniq/ref{origin d}/i32, pc: ref{c}/i32, pd: ref{d}/i32, n: i32) -> i32\n" +
         "    s is owner or ref\n    r is owner or ref\n%    if n > 0\n        let z = 7\n        return k(z, pc, pc, null, md@move, m@move, pd, pc, n - 1)\n    return 0\n",
-        "    origin c outlives d\n    origin d outlives c\n",
+        "    c outlives d\n    d outlives c\n",
         "null")]
     [InlineData(
         "func k<s/T, r/X, V>(t: s/T, x: r/X, u: V, w: raw/s{origin b}/r{origin e}/V, y: uniq/ref{b}/i32) -> i32\n" +
         "    s is owner or ref or uniq\n    r is owner or ref\n    return 0\n" +
         "func f<q/Y>(v: q/Y, pa: ref{origin a}/i32, yb: uniq/ref{origin b}/i32) -> i32\n    q is ref or uniq\n%    let z = 7\n    return k(v@move, z, pa, null, yb@move)\n",
-        "    origin a outlives b\n",
+        "    a outlives b\n",
         "null")]
     [InlineData(
         OwnerSlot + "func f<X>(x: X, pa: ref{origin a}/i32, yb: uniq/ref{origin b}/i32) -> i32\n    X is PrimitiveInteger\n%    return k(x@move, pa, null, yb@move)\n",
-        "    origin a outlives b\n",
+        "    a outlives b\n",
         "null")]
     public void ASlotTheCallsBindingLeavesIsItsSolutionBelowTheLayer(string program, string clause, string at)
     {
@@ -1703,7 +1703,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         const string use = "    let w: ref{e}/i32 = t\n    return 0\n";
         var invalid = Source(string.Empty, use);
         Assert.Equal([(nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "t")], DiagnosticCorpus.Check(invalid).Diagnostics.Select(x => (x.Code, Text(invalid, x.Span))));
-        Assert.Empty(DiagnosticCorpus.Check(Source("    origin o outlives e\n", use)).Diagnostics);
+        Assert.Empty(DiagnosticCorpus.Check(Source("    o outlives e\n", use)).Diagnostics);
         Assert.Empty(DiagnosticCorpus.Check(Source(string.Empty, "    let u: ref{t}/i32 = o\n    return 0\n")).Diagnostics);
     }
 
@@ -1817,7 +1817,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     public static TheoryData<string, string, string> LiteralConversions => new()
     {
         { "let-i", "func k(z: ref{origin a}/i32, b: ref/i32) -> ref{b}/i32\n" + LiteralLet + "    return f(.None, z)\n", "UnprovenOriginContract_Kd: " + LiteralLet.Trim() },
-        { "let-v", "func k(z: ref{origin a}/i32, b: ref/i32) -> ref{b}/i32\n    origin a outlives b\n" + LiteralLet + "    return f(.None, z)\n", string.Empty },
+        { "let-v", "func k(z: ref{origin a}/i32, b: ref/i32) -> ref{b}/i32\n    a outlives b\n" + LiteralLet + "    return f(.None, z)\n", string.Empty },
         { "argument-i", "func pass(f: (Option<ref{d}/ref{static}/i32>) -> i32, y: ref{origin d}/i32) -> i32 => 0\nfunc k(z: ref{origin a}/i32, b: ref/i32) -> i32\n    return pass(" + Literal + ", b)\n", "UnprovenOriginContract_Kd: return pass(" + Literal + ", b)" },
         { "argument-v", LiteralAt("f: @", "run(" + Literal + ", a, b)", "u"), string.Empty },
         { "tuple-i", LiteralAt("f: (@, i32)", "run((" + Literal + ", 1), a, b)", "static"), "UnprovenOriginContract_Kd: return run((" + Literal + ", 1), a, b)" },
@@ -1834,7 +1834,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         { "proof-v", LiteralProof("w: Option<ref{b}/ref{a}/i32>, "), string.Empty },
         { "named-v", "func g(p: Option<ref{origin b}/ref{origin a}/i32>, q: ref{a}/i32, z: ref{b}/i32) -> i32\n    let f: (Option<ref{b}/ref{static}/i32>, ref{a}/i32, ref{b}/i32) -> i32 = g\n    return 0\n", string.Empty },
         { "region-i", LiteralRegion(string.Empty), "UnprovenOriginRelation_Kd: return t.y" },
-        { "region-v", LiteralRegion("    origin a outlives b\n"), string.Empty },
+        { "region-v", LiteralRegion("    a outlives b\n"), string.Empty },
     };
 
     [Theory]
@@ -1849,16 +1849,16 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // first: every `-i` row was accepted.
     public static TheoryData<string, string, string> ContravariantArguments => new()
     {
-        { "call-i", Contravariant + "func outer(h: C<ref{origin o}/ref{origin b}/i32>, w: ref{b}/i32, y: uniq/ref{origin e}/i32)\n    origin e outlives o\n    put(h@move, w, y)\n", "UnprovenOriginRelation_Kd: put(h@move, w, y)" },
-        { "call-v", Contravariant + "func outer(h: C<ref{origin o}/ref{origin b}/i32>, w: ref{b}/i32, y: uniq/ref{origin e}/i32)\n    origin e outlives o\n    origin b outlives e\n    put(h@move, w, y)\n", string.Empty },
+        { "call-i", Contravariant + "func outer(h: C<ref{origin o}/ref{origin b}/i32>, w: ref{b}/i32, y: uniq/ref{origin e}/i32)\n    e outlives o\n    put(h@move, w, y)\n", "UnprovenOriginRelation_Kd: put(h@move, w, y)" },
+        { "call-v", Contravariant + "func outer(h: C<ref{origin o}/ref{origin b}/i32>, w: ref{b}/i32, y: uniq/ref{origin e}/i32)\n    e outlives o\n    b outlives e\n    put(h@move, w, y)\n", string.Empty },
         { "same-v", Contravariant + "func outer(h: C<ref{origin o}/ref{origin b}/i32>, w: ref{b}/i32, y: uniq/ref{o}/i32)\n    put(h@move, w, y)\n", string.Empty },
         { "conversion-i", Contravariant + ContravariantLet(string.Empty), "UnprovenOriginContract_Kd: let f: (C<ref{o}/ref{b}/i32>, ref{b}/i32, uniq/ref{e}/i32) -> () = put" },
-        { "conversion-v", Contravariant + ContravariantLet("    origin b outlives e\n"), string.Empty },
+        { "conversion-v", Contravariant + ContravariantLet("    b outlives e\n"), string.Empty },
         { "conformance-i", ContravariantConformance(string.Empty), "IncompatibleContractImplementation_Kd: Self is Put" },
-        { "conformance-v", ContravariantConformance("        origin b outlives e\n"), string.Empty },
+        { "conformance-v", ContravariantConformance("        b outlives e\n"), string.Empty },
         { "slot-i", Contravariant + ContravariantSlot(string.Empty), "UnprovenOriginRelation_Kd: let w = pick(func [] (p: ref{e}/ref{b}/i32) -> i32 => 0, s)" },
-        { "slot-v", Contravariant + ContravariantSlot("    origin b outlives e\n"), string.Empty },
-        { "slot-own-v", Contravariant + "func both<T>(x: C<T>, y: C<T>) -> Option<T> => .None\nfunc outer(s: C<ref{origin o}/ref{origin b}/i32>, t: C<ref{origin e}/ref{b}/i32>)\n    origin e outlives o\n    let w = both(s@move, t@move)\n", string.Empty },
+        { "slot-v", Contravariant + ContravariantSlot("    b outlives e\n"), string.Empty },
+        { "slot-own-v", Contravariant + "func both<T>(x: C<T>, y: C<T>) -> Option<T> => .None\nfunc outer(s: C<ref{origin o}/ref{origin b}/i32>, t: C<ref{origin e}/ref{b}/i32>)\n    e outlives o\n    let w = both(s@move, t@move)\n", string.Empty },
     };
 
     [Theory]
@@ -1880,11 +1880,11 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     {
         { "result-v", "func run(g: (Option<ref{v}/ref{u}/i32>) -> Option<ref{v}/ref{u}/i32>, x: ref{origin u}/i32, y: ref{origin v}/i32) -> i32 => 0\nfunc k(a: ref/i32, b: ref/i32) -> i32 => run(func [] (w: Option<ref{b}/ref{a}/i32>) => w, a, b)\n", string.Empty },
         { "many-v", ResultAfterSignatures(8), string.Empty },
-        { "both-v", LiteralArgument("    origin b outlives e\n    origin d outlives e\n", ".Some(d)"), string.Empty },
-        { "region-i", LiteralArgument("    origin b outlives e\n", ".Some(d)"), "UnprovenOriginRelation_Kd: " + LiteralCall(".Some(d)") },
-        { "bound-i", LiteralArgument("    origin d outlives e\n", ".Some(d)"), "UnprovenOriginContract_Kd: " + LiteralCall(".Some(d)") },
-        { "finite-i", LiteralArgument("    origin b outlives e\n    let z: i32 = 1\n", ".Some(z@ref)"), "UnsatisfiedOriginRelation_Kd: " + LiteralCall(".Some(z@ref)") },
-        { "layer-v", "func run(g: (ref{u}/i32) -> i32, x: ref{origin u}/i32, o: Option<ref{u}/i32>) -> i32 => 0\nfunc k(a: ref/i32, c: ref/i32, d: ref/i32) -> i32\n    origin a outlives c\n    origin d outlives c\n    return run(func [] (w: ref{c}/i32) -> i32 => 0, a, .Some(d))\n", string.Empty },
+        { "both-v", LiteralArgument("    b outlives e\n    d outlives e\n", ".Some(d)"), string.Empty },
+        { "region-i", LiteralArgument("    b outlives e\n", ".Some(d)"), "UnprovenOriginRelation_Kd: " + LiteralCall(".Some(d)") },
+        { "bound-i", LiteralArgument("    d outlives e\n", ".Some(d)"), "UnprovenOriginContract_Kd: " + LiteralCall(".Some(d)") },
+        { "finite-i", LiteralArgument("    b outlives e\n    let z: i32 = 1\n", ".Some(z@ref)"), "UnsatisfiedOriginRelation_Kd: " + LiteralCall(".Some(z@ref)") },
+        { "layer-v", "func run(g: (ref{u}/i32) -> i32, x: ref{origin u}/i32, o: Option<ref{u}/i32>) -> i32 => 0\nfunc k(a: ref/i32, c: ref/i32, d: ref/i32) -> i32\n    a outlives c\n    d outlives c\n    return run(func [] (w: ref{c}/i32) -> i32 => 0, a, .Some(d))\n", string.Empty },
     };
 
     [Theory]
@@ -1925,7 +1925,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // result the premise shortens read inside the body, a default copying an input's referent, and an omitted base clause's base call.
     [Theory]
     [InlineData(Put2 + "func ok(p: uniq/ref{origin q}/i32, sr: ref{q}/i32) -> i32\n    put2(p, sr)\n    return 0\n")]
-    [InlineData(Put2 + "func ok(p: uniq/ref{origin q}/i32, sr: ref{origin r}/i32) -> i32\n    origin r outlives q\n    put2(p, sr)\n    return 0\n")]
+    [InlineData(Put2 + "func ok(p: uniq/ref{origin q}/i32, sr: ref{origin r}/i32) -> i32\n    r outlives q\n    put2(p, sr)\n    return 0\n")]
     [InlineData(Put2 + "func outer() -> i32\n    let long = 1\n    let other = 3\n    var keep = long@ref\n    if true\n        put2(keep@uniq, other@ref)\n    return keep@follow\n")]
     [InlineData(GenericPut + "func ok(p: uniq/ref{origin q}/i32, r: ref{q}/i32) -> i32\n    g(p, r)\n    return 0\n")]
     [InlineData(MethodPut + "func outer() -> i32\n    let s = S.init()\n    let long = 1\n    let other = 3\n    var keep = long@ref\n    if true\n        s.put(keep@uniq, other@ref)\n    return keep@follow\n")]
@@ -2140,7 +2140,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // j5
     [InlineData("func keepr<T>(y: ref{origin c}/T, x: Option<ref{c}/T>) -> T => $abort(\"no\")\nfunc two(flag: bool, x: ref/ref{origin a}/i32, y: ref/ref{origin b}/i32) -> i32\n    let r = keepr(y, match flag\n        true => .Some(x)\n        false => .None\n    )\n    return 0\n")]
     // j8
-    [InlineData("func keep<T>(x: Option<ref{origin c}/T>, y: ref{c}/T) -> T => $abort(\"no\")\nfunc two(flag: bool, x: ref/ref{origin a}/i32, y: ref/ref{origin b}/i32) -> i32\n    origin a outlives b\n    let r = keep(if flag => .Some(x) else => .None, y)\n    return 0\n")]
+    [InlineData("func keep<T>(x: Option<ref{origin c}/T>, y: ref{c}/T) -> T => $abort(\"no\")\nfunc two(flag: bool, x: ref/ref{origin a}/i32, y: ref/ref{origin b}/i32) -> i32\n    a outlives b\n    let r = keep(if flag => .Some(x) else => .None, y)\n    return 0\n")]
     // ja2 (the Middle's RP17 C2, its label): a joined payload borrowing a local beside a local's evidence, the local written after the
     // result's last use; the base gave BU-156's located Unsupported_Kd at the payload (T unopened, the payload misfit by Origins alone).
     [InlineData("func keep<T>(x: Option<ref{origin c}/T>, y: ref{c}/T) -> T => $abort(\"no\")\nfunc sink(v: ref/i32) -> i32 => 0\nfunc run(flag: bool) -> i32\n    var m: i32 = 1\n    var n: i32 = 2\n    let pm = m@ref\n    let pn = n@ref\n    let r = keep(if flag => .Some(pm@ref) else => .None, pn@ref)\n    let k = sink(r)\n    m = 5\n    return k\n")]
@@ -2242,7 +2242,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // q-id-ret-i
     [InlineData("func runab1(x: ref{origin a}/i32, y: ref{origin b}/i32, f: (ref{a}/i32) -> ref{b}/i32) -> ref{b}/i32 => f(x)\nfunc id(z: ref{origin k}/i32) -> ref{k}/i32 => z\nfunc use(p: ref{origin b1}/i32, q: ref{origin b2}/i32) -> ref{b2}/i32\n    let r = runab1(p, q, func [] (z) => id(z))\n    return r\n", "UnprovenOriginRelation_Kd@r")]
     // y-ab1-ret-v
-    [InlineData("func runab1(x: ref{origin a}/i32, y: ref{origin b}/i32, f: (ref{a}/i32) -> ref{b}/i32) -> ref{b}/i32 => f(x)\nfunc use(p: ref{origin b1}/i32, q: ref{origin b2}/i32) -> ref{b2}/i32\n    origin b1 outlives b2\n    return runab1(p, q, func [] (z) => z)\n", "")]
+    [InlineData("func runab1(x: ref{origin a}/i32, y: ref{origin b}/i32, f: (ref{a}/i32) -> ref{b}/i32) -> ref{b}/i32 => f(x)\nfunc use(p: ref{origin b1}/i32, q: ref{origin b2}/i32) -> ref{b2}/i32\n    b1 outlives b2\n    return runab1(p, q, func [] (z) => z)\n", "")]
     // The body whose call owns the solution decides, the innermost that roots one of its operands, not a body further out: t-jn2-i
     // (the call in a `let` Closure g, its y evidence a local of use) keeps the one record at its call, t-dd-i (a waiting Closure inside
     // the waiting Closure) the one record at the inner call (PLAN G2514: the blind label, one record each; the records at `z` before).
@@ -2442,23 +2442,23 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // var-i
     [InlineData("func g4(x: Option<ref{origin q}/i32>) -> ref{q}/i32\n    return $abort(\"no\")\nfunc use(p: ref/i32, r: ref/i32) -> i32\n    var t = g4(.Some(r))\n    let e = func [t] (z: ref{p}/i32) -> ref{t}/i32 => z\n    return 0\n", "UnprovenOriginRelation_Kd@z")]
     // later-v
-    [InlineData("func g4(x: Option<ref{origin q}/i32>) -> ref{q}/i32\n    return $abort(\"no\")\nfunc use(p: ref/i32, r: ref/i32) -> i32\n    origin r outlives p\n    let t = g4(.Some(p))\n    let m: ref{t}/i32 = r\n    let e = func [t] (z: ref{r}/i32) -> ref{t}/i32 => z\n    return 0\n", "")]
+    [InlineData("func g4(x: Option<ref{origin q}/i32>) -> ref{q}/i32\n    return $abort(\"no\")\nfunc use(p: ref/i32, r: ref/i32) -> i32\n    r outlives p\n    let t = g4(.Some(p))\n    let m: ref{t}/i32 = r\n    let e = func [t] (z: ref{r}/i32) -> ref{t}/i32 => z\n    return 0\n", "")]
     // later-i
     [InlineData("func g4(x: Option<ref{origin q}/i32>) -> ref{q}/i32\n    return $abort(\"no\")\nfunc use(p: ref/i32, r: ref/i32) -> i32\n    let t = g4(.Some(p))\n    let m: ref{t}/i32 = r\n    let e = func [t] (z: ref{r}/i32) -> ref{t}/i32 => z\n    return 0\n", "UnprovenOriginRelation_Kd@r|UnprovenOriginRelation_Kd@z")]
     // rel-let-both-slot-v
-    [InlineData("struct E {origin a, origin b}\n    Self is Copy\n    origin a outlives b\n    public let p: Option<ref{a}/i32>\n    public let q: Option<ref{b}/i32>\n    public init(p: Option<ref{a}/i32>, q: Option<ref{b}/i32>)\n        self.p = p\n        self.q = q\nfunc f<s/T>(x: ref/i32, y: ref/i32) -> ref{x}/i32\n    s is owner or ref\n    origin y outlives x\n    let own: i32 = 7\n    let t = E.init(p: .Some(y), q: .Some(x))\n    var b: (Option<s{t.a}/i32>, Option<s{t.b}/i32>) = (.None, .None)\n    let k = func [b@move] (z: Option<s{t.a}/i32>) -> Option<s{t.b}/i32> => z@move\n    return x\n", "")]
+    [InlineData("struct E {origin a, origin b}\n    Self is Copy\n    a outlives b\n    public let p: Option<ref{a}/i32>\n    public let q: Option<ref{b}/i32>\n    public init(p: Option<ref{a}/i32>, q: Option<ref{b}/i32>)\n        self.p = p\n        self.q = q\nfunc f<s/T>(x: ref/i32, y: ref/i32) -> ref{x}/i32\n    s is owner or ref\n    y outlives x\n    let own: i32 = 7\n    let t = E.init(p: .Some(y), q: .Some(x))\n    var b: (Option<s{t.a}/i32>, Option<s{t.b}/i32>) = (.None, .None)\n    let k = func [b@move] (z: Option<s{t.a}/i32>) -> Option<s{t.b}/i32> => z@move\n    return x\n", "")]
     // rel-let-both-slotd-v
-    [InlineData("struct E {origin a, origin b}\n    Self is Copy\n    origin a outlives b\n    public let p: Option<ref{a}/i32>\n    public let q: Option<ref{b}/i32>\n    public init(p: Option<ref{a}/i32>, q: Option<ref{b}/i32>)\n        self.p = p\n        self.q = q\nfunc f<s/T>(x: ref/i32, y: ref/i32) -> ref{x}/i32\n    s is owner or ref\n    origin y outlives x\n    let own: i32 = 7\n    let t = E.init(p: .Some(y), q: .Some(x))\n    var b: (Option<s{t.a}/i32>, Option<s{t.b}/i32>) = (.None, .None)\n    let k = func [b@move] (z: Option<s{y}/i32>) -> Option<s{t.b}/i32> => z@move\n    return x\n", "")]
+    [InlineData("struct E {origin a, origin b}\n    Self is Copy\n    a outlives b\n    public let p: Option<ref{a}/i32>\n    public let q: Option<ref{b}/i32>\n    public init(p: Option<ref{a}/i32>, q: Option<ref{b}/i32>)\n        self.p = p\n        self.q = q\nfunc f<s/T>(x: ref/i32, y: ref/i32) -> ref{x}/i32\n    s is owner or ref\n    y outlives x\n    let own: i32 = 7\n    let t = E.init(p: .Some(y), q: .Some(x))\n    var b: (Option<s{t.a}/i32>, Option<s{t.b}/i32>) = (.None, .None)\n    let k = func [b@move] (z: Option<s{y}/i32>) -> Option<s{t.b}/i32> => z@move\n    return x\n", "")]
     // slote-i
-    [InlineData("struct E {origin a, origin b}\n    Self is Copy\n    origin a outlives b\n    public let p: Option<ref{a}/i32>\n    public let q: Option<ref{b}/i32>\n    public init(p: Option<ref{a}/i32>, q: Option<ref{b}/i32>)\n        self.p = p\n        self.q = q\nfunc f<s/T>(x: ref/i32, y: ref/i32) -> ref{x}/i32\n    s is owner or ref\n    origin y outlives x\n    let own: i32 = 7\n    let t = E.init(p: .Some(y), q: .Some(x))\n    var b: (Option<s{t.a}/i32>, Option<s{t.b}/i32>) = (.None, .None)\n    let k = func [b@move] (z: Option<s{x}/i32>) -> Option<s{t.a}/i32> => z@move\n    return x\n", "UnprovenOriginRelation_Kd@z@move")]
+    [InlineData("struct E {origin a, origin b}\n    Self is Copy\n    a outlives b\n    public let p: Option<ref{a}/i32>\n    public let q: Option<ref{b}/i32>\n    public init(p: Option<ref{a}/i32>, q: Option<ref{b}/i32>)\n        self.p = p\n        self.q = q\nfunc f<s/T>(x: ref/i32, y: ref/i32) -> ref{x}/i32\n    s is owner or ref\n    y outlives x\n    let own: i32 = 7\n    let t = E.init(p: .Some(y), q: .Some(x))\n    var b: (Option<s{t.a}/i32>, Option<s{t.b}/i32>) = (.None, .None)\n    let k = func [b@move] (z: Option<s{x}/i32>) -> Option<s{t.a}/i32> => z@move\n    return x\n", "UnprovenOriginRelation_Kd@z@move")]
     // rel-var-both-slotd-v
-    [InlineData("struct E {origin a, origin b}\n    Self is Copy\n    origin a outlives b\n    public let p: Option<ref{a}/i32>\n    public let q: Option<ref{b}/i32>\n    public init(p: Option<ref{a}/i32>, q: Option<ref{b}/i32>)\n        self.p = p\n        self.q = q\nfunc f<s/T>(x: ref/i32, y: ref/i32) -> ref{x}/i32\n    s is owner or ref\n    origin y outlives x\n    let own: i32 = 7\n    var t = E.init(p: .Some(y), q: .Some(x))\n    var b: (Option<s{t.a}/i32>, Option<s{t.b}/i32>) = (.None, .None)\n    let k = func [b@move] (z: Option<s{y}/i32>) -> Option<s{t.b}/i32> => z@move\n    return x\n", "")]
+    [InlineData("struct E {origin a, origin b}\n    Self is Copy\n    a outlives b\n    public let p: Option<ref{a}/i32>\n    public let q: Option<ref{b}/i32>\n    public init(p: Option<ref{a}/i32>, q: Option<ref{b}/i32>)\n        self.p = p\n        self.q = q\nfunc f<s/T>(x: ref/i32, y: ref/i32) -> ref{x}/i32\n    s is owner or ref\n    y outlives x\n    let own: i32 = 7\n    var t = E.init(p: .Some(y), q: .Some(x))\n    var b: (Option<s{t.a}/i32>, Option<s{t.b}/i32>) = (.None, .None)\n    let k = func [b@move] (z: Option<s{y}/i32>) -> Option<s{t.b}/i32> => z@move\n    return x\n", "")]
     // slote-var-i
-    [InlineData("struct E {origin a, origin b}\n    Self is Copy\n    origin a outlives b\n    public let p: Option<ref{a}/i32>\n    public let q: Option<ref{b}/i32>\n    public init(p: Option<ref{a}/i32>, q: Option<ref{b}/i32>)\n        self.p = p\n        self.q = q\nfunc f<s/T>(x: ref/i32, y: ref/i32) -> ref{x}/i32\n    s is owner or ref\n    origin y outlives x\n    let own: i32 = 7\n    var t = E.init(p: .Some(y), q: .Some(x))\n    var b: (Option<s{t.a}/i32>, Option<s{t.b}/i32>) = (.None, .None)\n    let k = func [b@move] (z: Option<s{x}/i32>) -> Option<s{t.a}/i32> => z@move\n    return x\n", "UnprovenOriginRelation_Kd@z@move")]
+    [InlineData("struct E {origin a, origin b}\n    Self is Copy\n    a outlives b\n    public let p: Option<ref{a}/i32>\n    public let q: Option<ref{b}/i32>\n    public init(p: Option<ref{a}/i32>, q: Option<ref{b}/i32>)\n        self.p = p\n        self.q = q\nfunc f<s/T>(x: ref/i32, y: ref/i32) -> ref{x}/i32\n    s is owner or ref\n    y outlives x\n    let own: i32 = 7\n    var t = E.init(p: .Some(y), q: .Some(x))\n    var b: (Option<s{t.a}/i32>, Option<s{t.b}/i32>) = (.None, .None)\n    let k = func [b@move] (z: Option<s{x}/i32>) -> Option<s{t.a}/i32> => z@move\n    return x\n", "UnprovenOriginRelation_Kd@z@move")]
     // clo-r5f-v
-    [InlineData("func g5<s2/U>(x: Option<ref{origin q}/i32>, y: s2{q}/U) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(p: ref/i32, z: s{origin m}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    origin n outlives m\n    origin n outlives p\n    let t = g5<s/i32>(.Some(p), z@move)\n    let d = func [t@move] (v: ref{n}/i32) -> i32\n        let u: ref{t}/i32 = v\n        return 0\n    return 0\n", "")]
+    [InlineData("func g5<s2/U>(x: Option<ref{origin q}/i32>, y: s2{q}/U) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(p: ref/i32, z: s{origin m}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    n outlives m\n    n outlives p\n    let t = g5<s/i32>(.Some(p), z@move)\n    let d = func [t@move] (v: ref{n}/i32) -> i32\n        let u: ref{t}/i32 = v\n        return 0\n    return 0\n", "")]
     // clo-r5f-i
-    [InlineData("func g5<s2/U>(x: Option<ref{origin q}/i32>, y: s2{q}/U) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(p: ref/i32, z: s{origin m}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    origin n outlives m\n    let t = g5<s/i32>(.Some(p), z@move)\n    let d = func [t@move] (v: ref{n}/i32) -> i32\n        let u: ref{t}/i32 = v\n        return 0\n    return 0\n", "UnprovenOriginRelation_Kd@v")]
+    [InlineData("func g5<s2/U>(x: Option<ref{origin q}/i32>, y: s2{q}/U) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(p: ref/i32, z: s{origin m}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    n outlives m\n    let t = g5<s/i32>(.Some(p), z@move)\n    let d = func [t@move] (v: ref{n}/i32) -> i32\n        let u: ref{t}/i32 = v\n        return 0\n    return 0\n", "UnprovenOriginRelation_Kd@v")]
     // meth-v
     [InlineData("struct H {origin a}\n    Self is Copy\n    public let v: ref{a}/i32\n    public init(v: ref{a}/i32) => self.v = v\n    public func pick(self: ref/Self, x: Option<ref{origin q}/i32>) -> ref{q}/i32\n        return $abort(\"no\")\nfunc use(p: ref/i32, o: ref/i32) -> i32\n    let h = H.init(v: o)\n    let t = h.pick(.Some(p))\n    let e = func [t] (z: ref{p}/i32) -> ref{t}/i32 => z\n    return 0\n", "")]
     // meth-i
@@ -2472,9 +2472,9 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // lowlate-i
     [InlineData("func gl(x: (ref{q}/i32) -> i32) -> ref{origin q}/i32\n    return $abort(\"no\")\nfunc use(p: ref/i32, r: ref/i32) -> i32\n    let t = gl(func (y: ref{r}/i32) -> i32 => 0)\n    let m: ref{t}/i32 = p\n    let e = func [t] (z: ref{p}/i32) -> ref{t}/i32 => z\n    return 0\n", "UnprovenOriginRelation_Kd@p|UnprovenOriginRelation_Kd@z")]
     // hd-g2app-i
-    [InlineData("func g2(x: Option<ref{origin q}/i32>, y: Option<ref{q}/i32>) -> ref{q}/i32\n    match x\n        .Some(let e) => return e\n        .None => return $abort(\"no\")\nfunc f(p: ref/i32, c: ref/i32, n: ref/i32, e: ref/i32) -> ref{e}/i32\n    origin p outlives e\n    origin c outlives e\n    var b = p\n    let t = g2(.Some(b), .Some(c))\n    let u: ref{t}/i32 = n\n    let g = func [u] () -> ref{e}/i32 => u\n    return g()\n", "UnprovenOriginRelation_Kd@n")]
+    [InlineData("func g2(x: Option<ref{origin q}/i32>, y: Option<ref{q}/i32>) -> ref{q}/i32\n    match x\n        .Some(let e) => return e\n        .None => return $abort(\"no\")\nfunc f(p: ref/i32, c: ref/i32, n: ref/i32, e: ref/i32) -> ref{e}/i32\n    p outlives e\n    c outlives e\n    var b = p\n    let t = g2(.Some(b), .Some(c))\n    let u: ref{t}/i32 = n\n    let g = func [u] () -> ref{e}/i32 => u\n    return g()\n", "UnprovenOriginRelation_Kd@n")]
     // qa-s-i
-    [InlineData("func g4(x: Option<ref{origin q}/i32>) -> ref{q}/i32\n    return $abort(\"no\")\nfunc f(w: ref/i32, u1: ref/i32, y: ref/i32, p: raw/i32) -> i32\n    origin u1 outlives w\n    unsafe\n        let u = (*p)@ref\n        let b0: Option<ref{u}/ref{u1}/i32> = .None\n        let t = g4(.Some(u))\n        let e = func [t] (z: ref{u1}/i32) -> ref{t}/i32 => z\n    return 0\n", "UnprovenOriginRelation_Kd@z")]
+    [InlineData("func g4(x: Option<ref{origin q}/i32>) -> ref{q}/i32\n    return $abort(\"no\")\nfunc f(w: ref/i32, u1: ref/i32, y: ref/i32, p: raw/i32) -> i32\n    u1 outlives w\n    unsafe\n        let u = (*p)@ref\n        let b0: Option<ref{u}/ref{u1}/i32> = .None\n        let t = g4(.Some(u))\n        let e = func [t] (z: ref{u1}/i32) -> ref{t}/i32 => z\n    return 0\n", "UnprovenOriginRelation_Kd@z")]
     // vr-call-i
     [InlineData("func g4(x: Option<ref{origin q}/i32>) -> ref{q}/i32\n    return $abort(\"no\")\nfunc f(u1: ref/i32, p: raw/i32) -> i32\n    unsafe\n        let u = (*p)@ref\n        let b0: Option<ref{u}/ref{u1}/i32> = .None\n        var v = u\n        let t = g4(.Some(v))\n        let e = func [t] (z: ref{u1}/i32) -> ref{t}/i32 => z\n    return 0\n", "UnprovenOriginRelation_Kd@z")]
     // vr-call-v
@@ -2482,11 +2482,11 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // ns-call-i
     [InlineData("func g4(x: Option<ref{origin q}/i32>) -> ref{q}/i32\n    return $abort(\"no\")\nstruct X {origin s}\n    public let r: ref{s}/(i32, i32)\n    public init(r: ref{s}/(i32, i32)) => self.r = r\nfunc f(u1: ref/i32, y: ref/i32, p: raw/X{y}) -> i32\n    unsafe\n        let u = (*p).r.0@ref\n        let b0: Option<ref{u}/ref{u1}/i32> = .None\n        let v = g4(.Some(u))\n        let e = func [v] (z: ref{u1}/i32) -> ref{v}/i32 => z\n    return 0\n", "UnprovenOriginRelation_Kd@ref{u}/ref{u1}/i32> |UnprovenOriginRelation_Kd@z")]
     // ns-call-v
-    [InlineData("func g4(x: Option<ref{origin q}/i32>) -> ref{q}/i32\n    return $abort(\"no\")\nstruct X {origin s}\n    public let r: ref{s}/(i32, i32)\n    public init(r: ref{s}/(i32, i32)) => self.r = r\nfunc f(u1: ref/i32, y: ref/i32, p: raw/X{y}) -> i32\n    origin u1 outlives y\n    unsafe\n        let u = (*p).r.0@ref\n        let b0: Option<ref{u}/ref{u1}/i32> = .None\n        let v = g4(.Some(u))\n        let e = func [v] (z: ref{u1}/i32) -> ref{v}/i32 => z\n    return 0\n", "")]
+    [InlineData("func g4(x: Option<ref{origin q}/i32>) -> ref{q}/i32\n    return $abort(\"no\")\nstruct X {origin s}\n    public let r: ref{s}/(i32, i32)\n    public init(r: ref{s}/(i32, i32)) => self.r = r\nfunc f(u1: ref/i32, y: ref/i32, p: raw/X{y}) -> i32\n    u1 outlives y\n    unsafe\n        let u = (*p).r.0@ref\n        let b0: Option<ref{u}/ref{u1}/i32> = .None\n        let v = g4(.Some(u))\n        let e = func [v] (z: ref{u1}/i32) -> ref{v}/i32 => z\n    return 0\n", "")]
     // mt-call2-i
     [InlineData("func g4(x: Option<ref{origin q}/i32>) -> ref{q}/i32\n    return $abort(\"no\")\nstruct X {origin s}\n    public let r: ref{s}/(i32, i32)\n    public init(r: ref{s}/(i32, i32)) => self.r = r\nfunc f(u1: ref/i32, y: ref/i32, p: raw/X{y}) -> i32\n    unsafe\n        let u = (*p).r.0@ref\n        let b0: Option<ref{u}/ref{u1}/i32> = .None\n        let v = g4(.Some(u))\n        let v2 = g4(.Some(v))\n        let e = func [v2] (z: ref{u1}/i32) -> ref{v2}/i32 => z\n    return 0\n", "UnprovenOriginRelation_Kd@ref{u}/ref{u1}/i32> |UnprovenOriginRelation_Kd@z")]
     // mt-call2-v
-    [InlineData("func g4(x: Option<ref{origin q}/i32>) -> ref{q}/i32\n    return $abort(\"no\")\nstruct X {origin s}\n    public let r: ref{s}/(i32, i32)\n    public init(r: ref{s}/(i32, i32)) => self.r = r\nfunc f(u1: ref/i32, y: ref/i32, p: raw/X{y}) -> i32\n    origin u1 outlives y\n    unsafe\n        let u = (*p).r.0@ref\n        let b0: Option<ref{u}/ref{u1}/i32> = .None\n        let v = g4(.Some(u))\n        let v2 = g4(.Some(v))\n        let e = func [v2] (z: ref{u1}/i32) -> ref{v2}/i32 => z\n    return 0\n", "")]
+    [InlineData("func g4(x: Option<ref{origin q}/i32>) -> ref{q}/i32\n    return $abort(\"no\")\nstruct X {origin s}\n    public let r: ref{s}/(i32, i32)\n    public init(r: ref{s}/(i32, i32)) => self.r = r\nfunc f(u1: ref/i32, y: ref/i32, p: raw/X{y}) -> i32\n    u1 outlives y\n    unsafe\n        let u = (*p).r.0@ref\n        let b0: Option<ref{u}/ref{u1}/i32> = .None\n        let v = g4(.Some(u))\n        let v2 = g4(.Some(v))\n        let e = func [v2] (z: ref{u1}/i32) -> ref{v2}/i32 => z\n    return 0\n", "")]
     public void AnEnclosingCallRegionFixedAtItsCallIsOutlivedByItsValueInAClosure(string body, string records)
     {
         var source = body + Main;
@@ -2507,7 +2507,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // valued cases fails (a named narrowing: owner O-678 naming pending, rs-7 ruling 40; still refused, PLAN G2132).
     [Theory]
     // x-uqa-o
-    [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc clobber(a: i32) -> i32\n    var b: i32 = a * 3\n    var c: i32 = b + 1000\n    return b + c\nfunc f<s/T>(y: ref/i32, q: ref/i32, a1: uniq/Array<i32>, z: s{origin m}/T) -> i32\n    s is owner\n    origin a1 outlives q\n    var h: Option<C{origin x}> = .None\n    let b: (Option<D{origin u}>, Option<s{u}/ref{q}/i32>) = (.None, .None)\n    let g1: Option<ref{u}/ref{a1}/i32> = .None\n    let e1: Option<ref{u and y}/ref{x}/i32> = .None\n    let d = func [h@move] (w: ref{a1}/i32) -> ref{x}/i32 => w\n    let r = d(a1@follow[0]@ref)\n    a1@follow = [7, 8, 9]\n    let other: Array<i32> = [4, 5, 6]\n    Console.writeLine(\"in f \\(r@follow) \\(other[0])\")\n    return r@follow\nfunc ownCase(a: ref/i32) -> i32\n    var hh: Array<i32> = [1, 2, 3]\n    let two: i32 = 2\n    let five: i32 = 5\n    let v = f(a, two@ref, hh@uniq, five)\n    return v * 1000 + hh[0]\npublic func main()\n    let one: i32 = 1\n    let o = ownCase(one@ref)\n    let x2: i32 = clobber(12)\n    Console.writeLine(\"own \\(o) \\(x2)\")\n", "UnprovenOriginRelation_Kd@w")]
+    [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc clobber(a: i32) -> i32\n    var b: i32 = a * 3\n    var c: i32 = b + 1000\n    return b + c\nfunc f<s/T>(y: ref/i32, q: ref/i32, a1: uniq/Array<i32>, z: s{origin m}/T) -> i32\n    s is owner\n    a1 outlives q\n    var h: Option<C{origin x}> = .None\n    let b: (Option<D{origin u}>, Option<s{u}/ref{q}/i32>) = (.None, .None)\n    let g1: Option<ref{u}/ref{a1}/i32> = .None\n    let e1: Option<ref{u and y}/ref{x}/i32> = .None\n    let d = func [h@move] (w: ref{a1}/i32) -> ref{x}/i32 => w\n    let r = d(a1@follow[0]@ref)\n    a1@follow = [7, 8, 9]\n    let other: Array<i32> = [4, 5, 6]\n    Console.writeLine(\"in f \\(r@follow) \\(other[0])\")\n    return r@follow\nfunc ownCase(a: ref/i32) -> i32\n    var hh: Array<i32> = [1, 2, 3]\n    let two: i32 = 2\n    let five: i32 = 5\n    let v = f(a, two@ref, hh@uniq, five)\n    return v * 1000 + hh[0]\npublic func main()\n    let one: i32 = 1\n    let o = ownCase(one@ref)\n    let x2: i32 = clobber(12)\n    Console.writeLine(\"own \\(o) \\(x2)\")\n", "UnprovenOriginRelation_Kd@w")]
     // la-uqa
     [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc clobber(a: i32) -> i32\n    var b: i32 = a * 3\n    var c: i32 = b + 1000\n    return b + c\nfunc g4(x: Option<ref{origin q}/i32>) -> Option<ref{q}/i32>\n    return x\nfunc f(y: ref/i32, a1: uniq/Array<i32>) -> i32\n    var h: Option<C{origin x}> = .None\n    let b: Option<D{origin u}> = .None\n    let g1: Option<ref{u}/ref{a1}/i32> = .None\n    let e1: Option<ref{u and y}/ref{x}/i32> = .None\n    let d = func [h@move] (w: ref{a1}/i32) -> ref{x}/i32 => w\n    let r = d(a1@follow[0]@ref)\n    a1@follow = [7, 8, 9]\n    let other: Array<i32> = [4, 5, 6]\n    Console.writeLine(\"in f \\(r@follow) \\(other[0])\")\n    return r@follow\nfunc ownCase(a: ref/i32) -> i32\n    var hh: Array<i32> = [1, 2, 3]\n    let v = f(a, hh@uniq)\n    return v * 1000 + hh[0]\npublic func main()\n    let one: i32 = 1\n    let o = ownCase(one@ref)\n    let x2: i32 = clobber(12)\n    Console.writeLine(\"own \\(o) \\(x2)\")\n", "UnprovenOriginRelation_Kd@w")]
     // va-uqa
@@ -2527,7 +2527,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // n-meet-i
     [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc f(y: ref/i32, a1: ref/i32, z: ref/i32) -> i32\n    var h: Option<C{origin x}> = .None\n    let b: Option<D{origin u}> = .None\n    let g1: Option<ref{u}/ref{a1 and z}/i32> = .None\n    let e1: Option<ref{u and y}/ref{x}/i32> = .None\n    let d = func [h@move] (w: ref{a1 and z}/i32) -> ref{x}/i32 => w\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@w|UnprovenOriginRelation_Kd@w")]
     // p2-ceil-x-i
-    [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc f<s/T>(y: ref/i32, q: ref/i32, a1: ref/i32) -> i32\n    s is owner or ref\n    origin a1 outlives q\n    var h: Option<C{origin x}> = .None\n    let b: (Option<D{origin u}>, Option<s{u}/ref{q}/i32>) = (.None, .None)\n    let g1: Option<ref{u}/ref{a1}/i32> = .None\n    let e1: Option<ref{u and y}/ref{x}/i32> = .None\n    let d = func [h@move] (w: ref{a1}/i32) -> ref{x}/i32 => w\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@w")]
+    [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc f<s/T>(y: ref/i32, q: ref/i32, a1: ref/i32) -> i32\n    s is owner or ref\n    a1 outlives q\n    var h: Option<C{origin x}> = .None\n    let b: (Option<D{origin u}>, Option<s{u}/ref{q}/i32>) = (.None, .None)\n    let g1: Option<ref{u}/ref{a1}/i32> = .None\n    let e1: Option<ref{u and y}/ref{x}/i32> = .None\n    let d = func [h@move] (w: ref{a1}/i32) -> ref{x}/i32 => w\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@w")]
     // rv-nest-i
     [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc f(y: ref/i32, a1: ref/i32) -> i32\n    var h: Option<C{origin x}> = .None\n    let b: Option<D{origin u}> = .None\n    let g1: Option<ref{u}/ref{a1}/i32> = .None\n    let e1: Option<ref{u and y}/ref{x}/i32> = .None\n    let d = func [h@move] (w: ref{a1}/i32) -> i32\n        let k = func [] (z: ref{x}/i32) -> i32 => 0\n        return k(w)\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@w)")]
     // rv-anc-i
@@ -2561,9 +2561,9 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // call-rest-v: clw-v without its failure
     [InlineData("func f(x: ref/i32) -> Option<ref{x}/i32>\n    let g = func [x] ()\n        var o: Option<ref/i32> = .None\n        o = .Some(x)\n        return o\n    return g()\n\npublic func main() => ()\n", "")]
     // rv-rc-v
-    [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc f<s/T>(y: ref/i32, q: ref/i32, a1: ref/i32) -> i32\n    s is owner or ref\n    origin a1 outlives q\n    var h: Option<C{origin x}> = .None\n    let b: (Option<D{origin u}>, Option<s{u}/ref{q}/i32>) = (.None, .None)\n    let e1: Option<ref{u and y}/ref{x}/i32> = .None\n    let d = func [h@move] (w: s{a1}/i32) -> s{x}/i32 => w\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@w")]
+    [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc f<s/T>(y: ref/i32, q: ref/i32, a1: ref/i32) -> i32\n    s is owner or ref\n    a1 outlives q\n    var h: Option<C{origin x}> = .None\n    let b: (Option<D{origin u}>, Option<s{u}/ref{q}/i32>) = (.None, .None)\n    let e1: Option<ref{u and y}/ref{x}/i32> = .None\n    let d = func [h@move] (w: s{a1}/i32) -> s{x}/i32 => w\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@w")]
     // rv-rcg-v
-    [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc f<s/T>(y: ref/i32, q: ref/i32, a1: ref/i32) -> i32\n    s is owner or ref\n    origin a1 outlives q\n    var h: Option<C{origin x}> = .None\n    let b: (Option<D{origin u}>, Option<s{u}/ref{q}/i32>) = (.None, .None)\n    let g1: Option<ref{u}/ref{a1}/i32> = .None\n    let e1: Option<ref{u and y}/ref{x}/i32> = .None\n    let d = func [h@move] (w: s{a1}/i32) -> s{x}/i32 => w\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@w")]
+    [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc f<s/T>(y: ref/i32, q: ref/i32, a1: ref/i32) -> i32\n    s is owner or ref\n    a1 outlives q\n    var h: Option<C{origin x}> = .None\n    let b: (Option<D{origin u}>, Option<s{u}/ref{q}/i32>) = (.None, .None)\n    let g1: Option<ref{u}/ref{a1}/i32> = .None\n    let e1: Option<ref{u and y}/ref{x}/i32> = .None\n    let d = func [h@move] (w: s{a1}/i32) -> s{x}/i32 => w\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@w")]
     public void ACallRegionsValueTakesNoLaterBoundOfARegionItMeets(string source, string records)
     {
         var check = DiagnosticCorpus.Check(source);
@@ -2606,17 +2606,17 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // r15-i: INVALID, blind .79: w is read as vl, which leads to none
     [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc f(y: ref/i32, a1: ref/i32) -> i32\n    var h: Option<C{origin x}> = .None\n    let b: Option<D{origin u}> = .None\n    var ml: Option<C{origin vl}> = .None\n    let gl: Option<ref{u}/ref{vl}/i32> = .None\n    let bl: Option<C{origin w}> = ml@move\n    let g1: Option<ref{u}/ref{a1}/i32> = .None\n    let e1: Option<ref{w and y}/ref{x}/i32> = .None\n    let d = func [h@move] (w: ref{y}/i32) -> ref{x}/i32 => w\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@w")]
     // c33q-ii-v
-    [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc f(y: ref/i32, z: ref/i32, a1: ref/i32) -> i32\n    origin a1 outlives y\n    var h: Option<C{origin x}> = .None\n    var m: Option<C{origin v}> = .None\n    let g0: Option<ref{a1}/ref{v}/i32> = .None\n    let g2: Option<ref{z}/ref{v}/i32> = .None\n    let e1: Option<ref{v and y}/ref{x}/i32> = .None\n    let d = func [h@move] (w: ref{y}/i32) -> ref{x}/i32 => w\n    return 0\npublic func main() => ()\n", "")]
+    [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc f(y: ref/i32, z: ref/i32, a1: ref/i32) -> i32\n    a1 outlives y\n    var h: Option<C{origin x}> = .None\n    var m: Option<C{origin v}> = .None\n    let g0: Option<ref{a1}/ref{v}/i32> = .None\n    let g2: Option<ref{z}/ref{v}/i32> = .None\n    let e1: Option<ref{v and y}/ref{x}/i32> = .None\n    let d = func [h@move] (w: ref{y}/i32) -> ref{x}/i32 => w\n    return 0\npublic func main() => ()\n", "")]
     // c33q-hop-v
     [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc f(y: ref/i32, z: ref/i32, a1: ref/i32) -> i32\n    var h: Option<C{origin x}> = .None\n    var m1: Option<C{origin v1}> = .None\n    var m2: Option<C{origin v2}> = .None\n    let g: Option<ref{v2}/ref{v1}/i32> = .None\n    let e1: Option<ref{v1 and y}/ref{x}/i32> = .None\n    let d = func [h@move] (w: ref{x}/i32) -> ref{x}/i32 => w\n    return 0\npublic func main() => ()\n", "")]
     // c34-pn-i
     [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n\nfunc k<s/T>(x: ref/i32, hb: C, hy: C, x0: s{static}/T) -> i32\n    s is owner or ref\n    let f = func [hb@move, hy@move] (x2: s{static}/T)\n        var kk: Option<C{origin k}> = .None\n        let u1: Option<s{k}/ref{hb.s}/i32> = .None\n        var mm: Option<C{origin m}> = .None\n        let e1: Option<ref{k and hy.s}/ref{m}/i32> = .None\n        return func [] (z: ref{m}/i32) -> i32 => 0\n    let g = f@move(x0@move)\n    let r = g(x)\n    return 0\n\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@x)")]
     // c34-pn-v
-    [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n\nfunc k<s/T>(x: ref/i32, hb: C, hy: C, x0: s{static}/T) -> i32\n    s is owner or ref\n    origin x outlives hy.s\n    let f = func [hb@move, hy@move] (x2: s{static}/T)\n        var kk: Option<C{origin k}> = .None\n        let u1: Option<s{k}/ref{hb.s}/i32> = .None\n        var mm: Option<C{origin m}> = .None\n        let e1: Option<ref{k and hy.s}/ref{m}/i32> = .None\n        return func [] (z: ref{m}/i32) -> i32 => 0\n    let g = f@move(x0@move)\n    let r = g(x)\n    return 0\n\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@x)")]
+    [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n\nfunc k<s/T>(x: ref/i32, hb: C, hy: C, x0: s{static}/T) -> i32\n    s is owner or ref\n    x outlives hy.s\n    let f = func [hb@move, hy@move] (x2: s{static}/T)\n        var kk: Option<C{origin k}> = .None\n        let u1: Option<s{k}/ref{hb.s}/i32> = .None\n        var mm: Option<C{origin m}> = .None\n        let e1: Option<ref{k and hy.s}/ref{m}/i32> = .None\n        return func [] (z: ref{m}/i32) -> i32 => 0\n    let g = f@move(x0@move)\n    let r = g(x)\n    return 0\n\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@x)")]
     // c34-pu-v
-    [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n\nfunc k<s/T>(x: ref/i32, ha: C, hb: C, hy: C, x0: s{static}/T) -> i32\n    s is owner or ref\n    origin ha.s outlives hb.s\n    origin x outlives hy.s\n    let f = func [ha@move, hb@move, hy@move] (x2: s{static}/T)\n        var kk: Option<C{origin k}> = .None\n        let u0: Option<ref{k}/ref{ha.s}/i32> = .None\n        let u1: Option<s{k}/ref{hb.s}/i32> = .None\n        var mm: Option<C{origin m}> = .None\n        let e1: Option<ref{k and hy.s}/ref{m}/i32> = .None\n        return func [] (z: ref{m}/i32) -> i32 => 0\n    let g = f@move(x0@move)\n    let r = g(x)\n    return 0\n\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@x)")]
+    [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n\nfunc k<s/T>(x: ref/i32, ha: C, hb: C, hy: C, x0: s{static}/T) -> i32\n    s is owner or ref\n    ha.s outlives hb.s\n    x outlives hy.s\n    let f = func [ha@move, hb@move, hy@move] (x2: s{static}/T)\n        var kk: Option<C{origin k}> = .None\n        let u0: Option<ref{k}/ref{ha.s}/i32> = .None\n        let u1: Option<s{k}/ref{hb.s}/i32> = .None\n        var mm: Option<C{origin m}> = .None\n        let e1: Option<ref{k and hy.s}/ref{m}/i32> = .None\n        return func [] (z: ref{m}/i32) -> i32 => 0\n    let g = f@move(x0@move)\n    let r = g(x)\n    return 0\n\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@x)")]
     // c34-pui-v
-    [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n\nfunc k<s/T>(x: ref/i32, ha: C, hb: C, hy: C, x0: s{static}/T) -> i32\n    s is owner or ref\n    origin ha.s outlives hb.s\n    origin x outlives hy.s\n    let f = func [ha@move, hb@move, hy@move] (x2: s{static}/T)\n        var kk: Option<C{origin k}> = .None\n        let u0: Option<ref{k}/ref{ha.s}/i32> = .None\n        let u1: Option<s{k}/ref{hb.s}/i32> = .None\n        var mm: Option<C{origin m}> = .None\n        let e1: Option<ref{k and hy.s}/ref{m}/i32> = .None\n        return func [] (v: uniq/ref{m}/i32) -> i32 => 0\n    let g = f@move(x0@move)\n    var m0: ref/i32 = x\n    let r = g(m0@uniq)\n    return 0\n\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@m0@uniq)")]
+    [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n\nfunc k<s/T>(x: ref/i32, ha: C, hb: C, hy: C, x0: s{static}/T) -> i32\n    s is owner or ref\n    ha.s outlives hb.s\n    x outlives hy.s\n    let f = func [ha@move, hb@move, hy@move] (x2: s{static}/T)\n        var kk: Option<C{origin k}> = .None\n        let u0: Option<ref{k}/ref{ha.s}/i32> = .None\n        let u1: Option<s{k}/ref{hb.s}/i32> = .None\n        var mm: Option<C{origin m}> = .None\n        let e1: Option<ref{k and hy.s}/ref{m}/i32> = .None\n        return func [] (v: uniq/ref{m}/i32) -> i32 => 0\n    let g = f@move(x0@move)\n    var m0: ref/i32 = x\n    let r = g(m0@uniq)\n    return 0\n\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@m0@uniq)")]
     public void AnOperandWithNoChoiceGivesNoMeet(string source, string records)
     {
         var check = DiagnosticCorpus.Check(source);
@@ -2632,11 +2632,11 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     //   owner, and the record names that case alone.
     [Theory]
     [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nstruct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nstruct I {origin s}\n    public let v: (ref{s}/i32) -> ref{s}/i32\n    public init(v: (ref{s}/i32) -> ref{s}/i32) => self.v = v@move\nfunc f<s/T>(y: ref/i32, z: ref/i32, a1: ref/i32, w1: ref/i32, x0: s/T) -> i32\n    s is owner or ref\n    var h: Option<C{origin x}> = .None\n    let b: Option<D{origin u}> = .None\n    let q1: Option<ref{z}/ref{u}/i32> = .None\n    let q2: Option<ref{z}/ref{x}/i32> = .None\n    let q3: Option<s{u}/ref{x}/i32> = .None\n    let d = func [h@move] (w: ref{u}/i32) -> ref{x}/i32 => w\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@w: ")] // fb-i (it fails in both cases)
-    [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc f<s/T>(q0: ref/i32, ha: ref/i32, tt: ref/i32, y: ref/i32, hq: Option<s{tt}/ref{q0}/i32>) -> i32\n    s is owner or ref\n    origin tt outlives ha\n    origin q0 outlives ha\n    var kk: Option<C{origin k}> = .None\n    var h: Option<C{origin x}> = .None\n    let a0: Option<ref{ha}/ref{k}/i32> = .None\n    let a1: Option<s{tt}/ref{k}/i32> = .None\n    let e1: Option<ref{k and y}/ref{x}/i32> = .None\n    let d = func [h@move] (z: ref{q0}/i32) -> ref{x}/i32 => z\n    return 0\npublic func main() => ()\n", "")] // c33c-xm-v
-    [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc f<s/T>(q0: ref/i32, ha: ref/i32, tt: ref/i32, y: ref/i32, w0: ref/i32, hq: Option<s{tt}/ref{q0}/i32>) -> i32\n    s is owner or ref\n    origin tt outlives ha\n    origin q0 outlives w0\n    var kk: Option<C{origin k}> = .None\n    var h: Option<C{origin x}> = .None\n    let a0: Option<ref{ha}/ref{k}/i32> = .None\n    let a1: Option<s{tt}/ref{k}/i32> = .None\n    let e1: Option<ref{k and y}/ref{x}/i32> = .None\n    let d = func [h@move] (z: ref{q0}/i32) -> ref{x}/i32 => z\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@z: Found under the Semantics case s = owner (SPEC 8.15)")] // c33c-xm-i
-    [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc f<s/T>(q0: ref/i32, ha: ref/i32, tt: ref/i32, y: ref/i32) -> i32\n    s is owner or ref\n    origin tt outlives ha\n    origin q0 outlives ha\n    var kk: Option<C{origin k}> = .None\n    var h: Option<C{origin x}> = .None\n    let a0: Option<ref{ha}/ref{k}/i32> = .None\n    let a1: Option<s{tt}/ref{k}/i32> = .None\n    let e1: Option<ref{k and y}/ref{x}/i32> = .None\n    let d = func [h@move] (z: ref{q0}/i32) -> ref{x}/i32 => z\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@z: Found under the Semantics case s = ref (SPEC 8.15)")] // c33-xm-i
-    [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc f<s/T, t/U>(q0: ref/i32, ha: ref/i32, tt: ref/i32, y: ref/i32, g1: ref/i32, hq: Option<t{tt}/ref{q0}/i32>) -> i32\n    s is owner or ref\n    t is owner or ref\n    origin tt outlives ha\n    origin ha outlives g1\n    origin y outlives g1\n    origin q0 outlives ha\n    var kk: Option<C{origin k}> = .None\n    var h: Option<C{origin x}> = .None\n    let a0: Option<ref{ha}/ref{k}/i32> = .None\n    let a1: Option<t{tt}/ref{k}/i32> = .None\n    let e1: Option<ref{k and y}/ref{x}/i32> = .None\n    let e2: Option<s{g1}/ref{x}/i32> = .None\n    let d = func [h@move] (z0: ref{q0}/i32) -> ref{x}/i32 => z0\n    return 0\npublic func main() => ()\n", "")] // c33c-2b-v
-    [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc f<s/T, t/U>(q0: ref/i32, ha: ref/i32, tt: ref/i32, y: ref/i32, g1: ref/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    origin tt outlives ha\n    origin ha outlives g1\n    origin y outlives g1\n    origin q0 outlives ha\n    var kk: Option<C{origin k}> = .None\n    var h: Option<C{origin x}> = .None\n    let a0: Option<ref{ha}/ref{k}/i32> = .None\n    let a1: Option<t{tt}/ref{k}/i32> = .None\n    let e1: Option<ref{k and y}/ref{x}/i32> = .None\n    let e2: Option<s{g1}/ref{x}/i32> = .None\n    let d = func [h@move] (z0: ref{q0}/i32) -> ref{x}/i32 => z0\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@z0: Found under the Semantics cases t = ref (SPEC 8.15)")] // c33r-2b-i
+    [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc f<s/T>(q0: ref/i32, ha: ref/i32, tt: ref/i32, y: ref/i32, hq: Option<s{tt}/ref{q0}/i32>) -> i32\n    s is owner or ref\n    tt outlives ha\n    q0 outlives ha\n    var kk: Option<C{origin k}> = .None\n    var h: Option<C{origin x}> = .None\n    let a0: Option<ref{ha}/ref{k}/i32> = .None\n    let a1: Option<s{tt}/ref{k}/i32> = .None\n    let e1: Option<ref{k and y}/ref{x}/i32> = .None\n    let d = func [h@move] (z: ref{q0}/i32) -> ref{x}/i32 => z\n    return 0\npublic func main() => ()\n", "")] // c33c-xm-v
+    [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc f<s/T>(q0: ref/i32, ha: ref/i32, tt: ref/i32, y: ref/i32, w0: ref/i32, hq: Option<s{tt}/ref{q0}/i32>) -> i32\n    s is owner or ref\n    tt outlives ha\n    q0 outlives w0\n    var kk: Option<C{origin k}> = .None\n    var h: Option<C{origin x}> = .None\n    let a0: Option<ref{ha}/ref{k}/i32> = .None\n    let a1: Option<s{tt}/ref{k}/i32> = .None\n    let e1: Option<ref{k and y}/ref{x}/i32> = .None\n    let d = func [h@move] (z: ref{q0}/i32) -> ref{x}/i32 => z\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@z: Found under the Semantics case s = owner (SPEC 8.15)")] // c33c-xm-i
+    [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc f<s/T>(q0: ref/i32, ha: ref/i32, tt: ref/i32, y: ref/i32) -> i32\n    s is owner or ref\n    tt outlives ha\n    q0 outlives ha\n    var kk: Option<C{origin k}> = .None\n    var h: Option<C{origin x}> = .None\n    let a0: Option<ref{ha}/ref{k}/i32> = .None\n    let a1: Option<s{tt}/ref{k}/i32> = .None\n    let e1: Option<ref{k and y}/ref{x}/i32> = .None\n    let d = func [h@move] (z: ref{q0}/i32) -> ref{x}/i32 => z\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@z: Found under the Semantics case s = ref (SPEC 8.15)")] // c33-xm-i
+    [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc f<s/T, t/U>(q0: ref/i32, ha: ref/i32, tt: ref/i32, y: ref/i32, g1: ref/i32, hq: Option<t{tt}/ref{q0}/i32>) -> i32\n    s is owner or ref\n    t is owner or ref\n    tt outlives ha\n    ha outlives g1\n    y outlives g1\n    q0 outlives ha\n    var kk: Option<C{origin k}> = .None\n    var h: Option<C{origin x}> = .None\n    let a0: Option<ref{ha}/ref{k}/i32> = .None\n    let a1: Option<t{tt}/ref{k}/i32> = .None\n    let e1: Option<ref{k and y}/ref{x}/i32> = .None\n    let e2: Option<s{g1}/ref{x}/i32> = .None\n    let d = func [h@move] (z0: ref{q0}/i32) -> ref{x}/i32 => z0\n    return 0\npublic func main() => ()\n", "")] // c33c-2b-v
+    [InlineData("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc f<s/T, t/U>(q0: ref/i32, ha: ref/i32, tt: ref/i32, y: ref/i32, g1: ref/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    tt outlives ha\n    ha outlives g1\n    y outlives g1\n    q0 outlives ha\n    var kk: Option<C{origin k}> = .None\n    var h: Option<C{origin x}> = .None\n    let a0: Option<ref{ha}/ref{k}/i32> = .None\n    let a1: Option<t{tt}/ref{k}/i32> = .None\n    let e1: Option<ref{k and y}/ref{x}/i32> = .None\n    let e2: Option<s{g1}/ref{x}/i32> = .None\n    let d = func [h@move] (z0: ref{q0}/i32) -> ref{x}/i32 => z0\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@z0: Found under the Semantics cases t = ref (SPEC 8.15)")] // c33r-2b-i
     public void ARequestsOtherEndIsItsExactCeilingAlone(string source, string records)
         => Assert.Equal(records, string.Join("|", DiagnosticCorpus.Check(source).Diagnostics.Select(x => $"{x.Code}@{At(source, x.Span)}: {x.Note}")));
 
@@ -2680,7 +2680,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // at v). Labelled from SPEC before any build's output (g1862/twins/LABELS.md; the -i and -v suffixes).
     [Theory]
     // adv-contra-j2-v
-    [InlineData("func f7(x: Option<ref{origin q}/i32>, y: ref{q}/i32, z: ref{origin c}/i32) -> ref{c}/i32\n    origin q outlives c\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(w: ref/i32, p: ref/i32, d: ref/i32, v: ref{w}/i32) -> i32\n    origin p outlives d\n    let t = f7(.Some(w), p, d)\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(v)\n\n", "")]
+    [InlineData("func f7(x: Option<ref{origin q}/i32>, y: ref{q}/i32, z: ref{origin c}/i32) -> ref{c}/i32\n    q outlives c\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(w: ref/i32, p: ref/i32, d: ref/i32, v: ref{w}/i32) -> i32\n    p outlives d\n    let t = f7(.Some(w), p, d)\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(v)\n\n", "")]
     // g1862-bu104
     [InlineData("func g4(x: Option<ref{origin q}/i32>) -> ref{q}/i32\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(w: ref/i32, v: ref{origin n}/i32) -> i32\n    let t = g4(.Some(w))\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(v)\n\n", "UnprovenOriginRelation_Kd@v)")]
     // g1862-bu104-v
@@ -2722,45 +2722,45 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // g1862-clo-v
     [InlineData("func f9(x: Option<ref{origin q}/i32>, cb: (ref{q}/i32) -> i32) -> ref{q}/i32\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(w: ref/i32, v: ref{w}/i32) -> i32\n    let t = f9(.Some(w), func [] (y) -> i32 => use1(y))\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(v)\n\n", "")]
     // adv-contra-j2
-    [InlineData("func f7(x: Option<ref{origin q}/i32>, y: ref{q}/i32, z: ref{origin c}/i32) -> ref{c}/i32\n    origin q outlives c\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(w: ref/i32, p: ref/i32, d: ref/i32, v: ref{origin n}/i32) -> i32\n    origin p outlives d\n    let t = f7(.Some(w), p, d)\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(v)\n\n", "UnprovenOriginRelation_Kd@v)")]
+    [InlineData("func f7(x: Option<ref{origin q}/i32>, y: ref{q}/i32, z: ref{origin c}/i32) -> ref{c}/i32\n    q outlives c\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(w: ref/i32, p: ref/i32, d: ref/i32, v: ref{origin n}/i32) -> i32\n    p outlives d\n    let t = f7(.Some(w), p, d)\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(v)\n\n", "UnprovenOriginRelation_Kd@v)")]
     // g1862-order-nc
     [InlineData("func f(x: Option<ref{origin q}/i32>, y: ref{q}/i32) -> ref{q}/i32\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(w: ref/i32, p: ref/i32, v: ref{origin n}/i32) -> i32\n    let g = f\n    let t = g(.Some(w), p)\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(v)\n\n", "UnprovenOriginRelation_Kd@v)")]
     // w-par-d-i
     [InlineData("func g(x: ref{origin q}/i32, w: Option<ref{q}/i32>) -> ref{q}/i32 => $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(p: ref/i32, n: ref/i32) -> i32\n    let t = g(p, .Some(p))\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "UnprovenOriginRelation_Kd@n)")]
     // w-par-d-v
-    [InlineData("func g(x: ref{origin q}/i32, w: Option<ref{q}/i32>) -> ref{q}/i32 => $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(p: ref/i32, n: ref/i32) -> i32\n    origin n outlives p\n    let t = g(p, .Some(p))\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "")]
+    [InlineData("func g(x: ref{origin q}/i32, w: Option<ref{q}/i32>) -> ref{q}/i32 => $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(p: ref/i32, n: ref/i32) -> i32\n    n outlives p\n    let t = g(p, .Some(p))\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "")]
     // w-par-vc-i
     [InlineData("func g(x: ref{origin q}/i32, w: Option<ref{q}/i32>) -> ref{q}/i32 => $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(p: ref/i32, n: ref/i32) -> i32\n    let fv = g\n    let t = fv(p, .Some(p))\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "UnprovenOriginRelation_Kd@n)")]
     // w-par-vc-v
-    [InlineData("func g(x: ref{origin q}/i32, w: Option<ref{q}/i32>) -> ref{q}/i32 => $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(p: ref/i32, n: ref/i32) -> i32\n    origin n outlives p\n    let fv = g\n    let t = fv(p, .Some(p))\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "")]
+    [InlineData("func g(x: ref{origin q}/i32, w: Option<ref{q}/i32>) -> ref{q}/i32 => $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(p: ref/i32, n: ref/i32) -> i32\n    n outlives p\n    let fv = g\n    let t = fv(p, .Some(p))\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "")]
     // w-var-d-i
     [InlineData("func g(x: ref{origin q}/i32, w: Option<ref{q}/i32>) -> ref{q}/i32 => $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(p: ref/i32, n: ref/i32) -> i32\n    var b = p\n    let t = g(p, .Some(b))\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "UnprovenOriginRelation_Kd@n)")]
     // w-var-d-v
-    [InlineData("func g(x: ref{origin q}/i32, w: Option<ref{q}/i32>) -> ref{q}/i32 => $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(p: ref/i32, n: ref/i32) -> i32\n    origin n outlives p\n    var b = p\n    let t = g(p, .Some(b))\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "")]
+    [InlineData("func g(x: ref{origin q}/i32, w: Option<ref{q}/i32>) -> ref{q}/i32 => $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(p: ref/i32, n: ref/i32) -> i32\n    n outlives p\n    var b = p\n    let t = g(p, .Some(b))\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "")]
     // w-var-vc-i
     [InlineData("func g(x: ref{origin q}/i32, w: Option<ref{q}/i32>) -> ref{q}/i32 => $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(p: ref/i32, n: ref/i32) -> i32\n    var b = p\n    let fv = g\n    let t = fv(p, .Some(b))\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "UnprovenOriginRelation_Kd@n)")]
     // w-var-vc-v
-    [InlineData("func g(x: ref{origin q}/i32, w: Option<ref{q}/i32>) -> ref{q}/i32 => $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(p: ref/i32, n: ref/i32) -> i32\n    origin n outlives p\n    var b = p\n    let fv = g\n    let t = fv(p, .Some(b))\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "")]
+    [InlineData("func g(x: ref{origin q}/i32, w: Option<ref{q}/i32>) -> ref{q}/i32 => $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(p: ref/i32, n: ref/i32) -> i32\n    n outlives p\n    var b = p\n    let fv = g\n    let t = fv(p, .Some(b))\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "")]
     // w-varr-d-i
     [InlineData("func g(x: ref{origin q}/i32, w: Option<ref{q}/i32>) -> ref{q}/i32 => $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(p: ref/i32, n: ref/i32) -> i32\n    var b = p\n    let t = g(p, .Some(b@ref))\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "UnprovenOriginRelation_Kd@n)")]
     // w-varr-d-v
-    [InlineData("func g(x: ref{origin q}/i32, w: Option<ref{q}/i32>) -> ref{q}/i32 => $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(p: ref/i32, n: ref/i32) -> i32\n    origin n outlives p\n    var b = p\n    let t = g(p, .Some(b@ref))\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "")]
+    [InlineData("func g(x: ref{origin q}/i32, w: Option<ref{q}/i32>) -> ref{q}/i32 => $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(p: ref/i32, n: ref/i32) -> i32\n    n outlives p\n    var b = p\n    let t = g(p, .Some(b@ref))\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "")]
     // w-varr-vc-i
     [InlineData("func g(x: ref{origin q}/i32, w: Option<ref{q}/i32>) -> ref{q}/i32 => $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(p: ref/i32, n: ref/i32) -> i32\n    var b = p\n    let fv = g\n    let t = fv(p, .Some(b@ref))\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "UnprovenOriginRelation_Kd@n)")]
     // w-varr-vc-v
-    [InlineData("func g(x: ref{origin q}/i32, w: Option<ref{q}/i32>) -> ref{q}/i32 => $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(p: ref/i32, n: ref/i32) -> i32\n    origin n outlives p\n    var b = p\n    let fv = g\n    let t = fv(p, .Some(b@ref))\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "")]
+    [InlineData("func g(x: ref{origin q}/i32, w: Option<ref{q}/i32>) -> ref{q}/i32 => $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(p: ref/i32, n: ref/i32) -> i32\n    n outlives p\n    var b = p\n    let fv = g\n    let t = fv(p, .Some(b@ref))\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "")]
     // fc-ce-d-i
     [InlineData("func g(x: ref{origin q}/i32, w: Option<ref{q}/i32>) -> ref{q}/i32 => $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(p: ref/i32, n: ref/i32) -> i32\n    let t1 = g(p, .Some(p))\n    let t = g(t1, .Some(t1))\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "UnprovenOriginRelation_Kd@n)")]
     // fc-ce-d-v
-    [InlineData("func g(x: ref{origin q}/i32, w: Option<ref{q}/i32>) -> ref{q}/i32 => $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(p: ref/i32, n: ref/i32) -> i32\n    origin n outlives p\n    let t1 = g(p, .Some(p))\n    let t = g(t1, .Some(t1))\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "")]
+    [InlineData("func g(x: ref{origin q}/i32, w: Option<ref{q}/i32>) -> ref{q}/i32 => $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(p: ref/i32, n: ref/i32) -> i32\n    n outlives p\n    let t1 = g(p, .Some(p))\n    let t = g(t1, .Some(t1))\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "")]
     // fc-cf-d-i
     [InlineData("func g(x: ref{origin q}/i32, w: Option<ref{q}/i32>) -> ref{q}/i32 => $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(p: ref/i32, n: ref/i32) -> i32\n    var b = p\n    let t1 = g(p, .Some(b))\n    let t = g(t1, .Some(t1))\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "UnprovenOriginRelation_Kd@n)")]
     // fc-cf-d-v
-    [InlineData("func g(x: ref{origin q}/i32, w: Option<ref{q}/i32>) -> ref{q}/i32 => $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(p: ref/i32, n: ref/i32) -> i32\n    origin n outlives p\n    var b = p\n    let t1 = g(p, .Some(b))\n    let t = g(t1, .Some(t1))\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "")]
+    [InlineData("func g(x: ref{origin q}/i32, w: Option<ref{q}/i32>) -> ref{q}/i32 => $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k(p: ref/i32, n: ref/i32) -> i32\n    n outlives p\n    var b = p\n    let t1 = g(p, .Some(b))\n    let t = g(t1, .Some(t1))\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "")]
     // fc-nv-vc-i
     [InlineData("func g5<s2/U>(x: Option<ref{origin q}/i32>, y: s2{q}/U) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k<s/T>(p: ref/i32, z: s{origin m}/i32, z2: s{m}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    var lv: s/i32 = z@move\n    let fv = g5<s/i32>\n    let t = fv(.Some(p), lv@move)\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "UnprovenOriginRelation_Kd@n)")]
     // fc-nv-vc-v
-    [InlineData("func g5<s2/U>(x: Option<ref{origin q}/i32>, y: s2{q}/U) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k<s/T>(p: ref/i32, z: s{origin m}/i32, z2: s{m}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    origin n outlives p\n    var lv: s/i32 = z@move\n    let fv = g5<s/i32>\n    let t = fv(.Some(p), lv@move)\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "")]
+    [InlineData("func g5<s2/U>(x: Option<ref{origin q}/i32>, y: s2{q}/U) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc k<s/T>(p: ref/i32, z: s{origin m}/i32, z2: s{m}/i32, n: ref/i32) -> i32\n    s is owner or ref\n    n outlives p\n    var lv: s/i32 = z@move\n    let fv = g5<s/i32>\n    let t = fv(.Some(p), lv@move)\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "")]
     // c-d-fi-root-wt-n-fn-i
     [InlineData("func one() -> ref{static}/i32 => $abort(\"no\")\nfunc oneT<T>() -> ref{static}/T => $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\nfunc g(x: () -> ref{q}/i32, w: Option<ref{origin q}/i32>) -> ref{q}/i32 => $abort(\"no\")\nfunc k(p: ref/i32, n: ref/i32) -> i32\n    let t = g(one, .Some(p))\n    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n", "UnprovenOriginRelation_Kd@n)")]
     // c-d-fi-root-wt-n-res-i
@@ -2834,7 +2834,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // g2000-two-i
     [InlineData(JoinCall + JoinRegion + "    let k = pick(both(t, n), both(t, q))\n" + JoinUse, "UnprovenOriginRelation_Kd@k")]
     // g2000-two-v
-    [InlineData(JoinCall + "    origin q outlives m\n" + JoinRegion + "    let k = pick(both(t, n), both(t, q))\n" + JoinUse, "")]
+    [InlineData(JoinCall + "    q outlives m\n" + JoinRegion + "    let k = pick(both(t, n), both(t, q))\n" + JoinUse, "")]
     // g2000-two-r
     [InlineData(JoinCall + JoinRegion + "    let k = pick(both(t, n), both(t, q))\n    let v: i32 = k@follow\n    return m\n", "")]
     // g2000-inl-i
@@ -2842,7 +2842,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // g2000-waits-i
     [InlineData(JoinCall + JoinRegion + "    let k = pickw(both(t, n), n, .Some(both(t, q)))\n" + JoinUse, "UnprovenOriginRelation_Kd@k")]
     // g2000-waits-v
-    [InlineData(JoinCall + "    origin q outlives m\n" + JoinRegion + "    let k = pickw(both(t, n), n, .Some(both(t, q)))\n" + JoinUse, "")]
+    [InlineData(JoinCall + "    q outlives m\n" + JoinRegion + "    let k = pickw(both(t, n), n, .Some(both(t, q)))\n" + JoinUse, "")]
     // g2000-waits-r
     [InlineData(JoinCall + JoinRegion + "    let k = pickw(both(t, n), n, .Some(both(t, q)))\n    let v: i32 = k@follow\n    return m\n", "")]
     // g2000-waitq-i
@@ -2856,11 +2856,11 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // g2000-pair-i
     [InlineData("func pp<s/T>(x: s/T, y: s/T) -> s/T => y@move\n" + JoinCall + JoinRegion + "    let k = pp(both(t, n), both(t, q))\n" + JoinUse, "UnprovenOriginRelation_Kd@k")]
     // g2000-rawd-i
-    [InlineData(JoinCallees + "func r(o: raw/i32, o2: raw/i32, q: ref/i32, n: ref/i32, m: ref/i32) -> ref{m}/i32\n    origin n outlives m\n    unsafe\n        let a = (*o)@ref\n        let k = pick(both(a, n), both(a, q))\n        return k\n", "UnprovenOriginRelation_Kd@k")]
+    [InlineData(JoinCallees + "func r(o: raw/i32, o2: raw/i32, q: ref/i32, n: ref/i32, m: ref/i32) -> ref{m}/i32\n    n outlives m\n    unsafe\n        let a = (*o)@ref\n        let k = pick(both(a, n), both(a, q))\n        return k\n", "UnprovenOriginRelation_Kd@k")]
     // g2000-waitraw-i (no record at `both(a, q)`: q is an operand of T, so that fit holds)
-    [InlineData(JoinCallees + "func r(o: raw/i32, o2: raw/i32, q: ref/i32, n: ref/i32, m: ref/i32) -> ref{m}/i32\n    origin n outlives m\n    unsafe\n        let a = (*o)@ref\n        let k = pickw(both(a, n), n, .Some(both(a, q)))\n        return k\n", "UnprovenOriginRelation_Kd@k")]
+    [InlineData(JoinCallees + "func r(o: raw/i32, o2: raw/i32, q: ref/i32, n: ref/i32, m: ref/i32) -> ref{m}/i32\n    n outlives m\n    unsafe\n        let a = (*o)@ref\n        let k = pickw(both(a, n), n, .Some(both(a, q)))\n        return k\n", "UnprovenOriginRelation_Kd@k")]
     // g2000-fnres-v
-    [InlineData("func mkf(x: ref{origin o}/i32) -> (() -> ref{o}/i32) => $abort(\"no\")\n" + JoinCall + "    origin q outlives m\n" + JoinRegion + "    let j = pick(mkf(both(t, n)), mkf(both(t, q)))\n    let g = func [j@move] () -> ref{m}/i32 => j()\n    return g()\n", "")]
+    [InlineData("func mkf(x: ref{origin o}/i32) -> (() -> ref{o}/i32) => $abort(\"no\")\n" + JoinCall + "    q outlives m\n" + JoinRegion + "    let j = pick(mkf(both(t, n)), mkf(both(t, q)))\n    let g = func [j@move] () -> ref{m}/i32 => j()\n    return g()\n", "")]
     // g2000-fnres-i
     [InlineData("func mkf(x: ref{origin o}/i32) -> (() -> ref{o}/i32) => $abort(\"no\")\n" + JoinCall + JoinRegion + "    let j = pick(mkf(both(t, n)), mkf(both(t, q)))\n    let g = func [j@move] () -> ref{m}/i32 => j()\n    return g()\n", "UnprovenOriginRelation_Kd@j()")]
     // g2000-cov2-v
@@ -2870,13 +2870,13 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // g2000-conc2-v
     [InlineData(JoinCv + JoinCall + JoinRegion + "    let u = j1(p, .None)\n    let k = pick(Cv.init(t), Cv.init(u))\n    let g = func [k@move] (y: ref{p}/i32) -> i32 => k.give(y)\n    let v = g(p)\n    return m\n", "")]
     // g2000-conc2m-v
-    [InlineData(JoinCv + JoinCall + "    origin n outlives p\n" + JoinRegion + "    let u = j1(p, .None)\n    let k = pick(Cv.init(both(t, n)), Cv.init(both(u, n)))\n    let g = func [k@move] (y: ref{p}/i32) -> i32 => k.give(y)\n    let v = g(p)\n    return m\n", "")]
+    [InlineData(JoinCv + JoinCall + "    n outlives p\n" + JoinRegion + "    let u = j1(p, .None)\n    let k = pick(Cv.init(both(t, n)), Cv.init(both(u, n)))\n    let g = func [k@move] (y: ref{p}/i32) -> i32 => k.give(y)\n    let v = g(p)\n    return m\n", "")]
     // g2000-pc2-v
     [InlineData(JoinCv + "func pickc<T>(x: Cv<T>, y: Cv<T>) -> Cv<T> => y@move\n" + JoinCall + JoinRegion + "    let u = j1(p, .None)\n    let k = pickc(Cv.init(t), Cv.init(u))\n    let g = func [k@move] (y: ref{p}/i32) -> i32 => k.give(y)\n    let v = g(p)\n    return m\n", "")]
     // g2000-inv-i (PLAN G2006)
     [InlineData("struct Iv<T>\n    let f: Option<(T) -> T>\n    public init(x: T) => self.f = .None\n" + JoinCall + JoinRegion + "    let k = pick(Iv.init(both(t, n)), Iv.init(both(t, q)))\n    return m\n", "UnprovenOriginRelation_Kd@Iv.init(both(t, q)))|UnprovenOriginRelation_Kd@Iv.init(both(t, q)))")]
     // g2000-inv-v
-    [InlineData("struct Iv<T>\n    let f: Option<(T) -> T>\n    public init(x: T) => self.f = .None\n" + JoinCall + "    origin q outlives n\n    origin n outlives q\n" + JoinRegion + "    let k = pick(Iv.init(both(t, n)), Iv.init(both(t, q)))\n    return m\n", "")]
+    [InlineData("struct Iv<T>\n    let f: Option<(T) -> T>\n    public init(x: T) => self.f = .None\n" + JoinCall + "    q outlives n\n    n outlives q\n" + JoinRegion + "    let k = pick(Iv.init(both(t, n)), Iv.init(both(t, q)))\n    return m\n", "")]
     // g2000-conc-i (PLAN G2006)
     [InlineData(JoinCv + JoinCall + JoinRegion + "    let k = pick(Cv.init(both(t, n)), Cv.init(both(t, q)))\n    let g = func [k@move] (y: ref{n}/i32) -> i32 => k.give(y)\n    let v = g(n)\n    return m\n", "UnprovenOriginRelation_Kd@y)")]
     // g2000-red3-i (PLAN G2006)
@@ -2891,20 +2891,20 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     [InlineData("func wc<T>(x: Option<T>, y: T) -> T\n    T is Copy\n    return y\n" + JoinCall + JoinRegion + "    let k = wc(.Some(both(t, q)), both(t, n))\n" + JoinUse, "UnprovenOriginRelation_Kd@k", Explicit = true)] // PLAN G2006
     // PLAN G2000 with RS-F4 (F's ruling 12, G2000's consent C1): t, g5's region with a limit only `s is ref` has, met by value with n and q;
     // RS-F4 alone rejected the -v forms (c01, e01 to e03, e05, e06, e10), each -i keeps one record at k (c01b-i: one, two before)
-    [InlineData(JoinG5 + "    origin l outlives m\n    origin q outlives m\n" + JoinG5Region + "    let k = pick(both(t, n), both(t, q))\n" + JoinUse, "")]
-    [InlineData(JoinG5 + "    origin l outlives m\n" + JoinG5Region + "    let k = pick(both(t, n), both(t, q))\n" + JoinUse, "UnprovenOriginRelation_Kd@k")]
-    [InlineData(JoinG5 + "    origin q outlives m\n" + JoinG5Region + "    let k = pick(both(t, n), both(t, q))\n" + JoinUse, "UnprovenOriginRelation_Kd@k")]
-    [InlineData("func pick3<T>(x: T, y: T, z: T) -> T => z@move\n" + JoinG5 + "    origin l outlives m\n    origin q outlives m\n" + JoinG5Region + "    let k = pick3(t, both(t, n), both(t, q))\n" + JoinUse, "")]
-    [InlineData("func pick3<T>(x: T, y: T, z: T) -> T => z@move\n" + JoinG5 + "    origin l outlives m\n" + JoinG5Region + "    let k = pick3(t, both(t, n), both(t, q))\n" + JoinUse, "UnprovenOriginRelation_Kd@k")]
-    [InlineData("func some<T>(x: T) -> Option<T> => .Some(x@move)\nfunc orElse<T>(x: Option<T>, y: T) -> T => y@move\n" + JoinG5 + "    origin l outlives m\n    origin q outlives m\n" + JoinG5Region + "    let k = orElse(some(both(t, n)), both(t, q))\n" + JoinUse, "")]
-    [InlineData("func some<T>(x: T) -> Option<T> => .Some(x@move)\nfunc orElse<T>(x: Option<T>, y: T) -> T => y@move\n" + JoinG5 + "    origin l outlives m\n" + JoinG5Region + "    let k = orElse(some(both(t, n)), both(t, q))\n" + JoinUse, "UnprovenOriginRelation_Kd@k")]
-    [InlineData(JoinG5 + "    origin l outlives m\n    origin q outlives m\n" + JoinG5Region + "    let k = pick(both(t, q), both(t, n))\n" + JoinUse, "")]
-    [InlineData(JoinG5 + "    origin l outlives m\n" + JoinG5Region + "    let k = pick(both(t, q), both(t, n))\n" + JoinUse, "UnprovenOriginRelation_Kd@k")]
-    [InlineData(JoinG5 + "    origin l outlives m\n    origin q outlives m\n" + JoinG5Region + "    let u = g5<s/i32>(.Some(n), y@move)\n    let k = pick(both(t, n), both(u, q))\n" + JoinUse, "")]
-    [InlineData(JoinG5 + "    origin l outlives m\n" + JoinG5Region + "    let u = g5<s/i32>(.Some(n), y@move)\n    let k = pick(both(t, n), both(u, q))\n" + JoinUse, "UnprovenOriginRelation_Kd@k")]
-    [InlineData("struct Rel {origin a, origin b}\n    origin a outlives b\n    public let v: ref{a}/i32\n    public let w: ref{b}/i32\n    public init(v: ref{a}/i32, w: ref{b}/i32)\n        self.v = v\n        self.w = w\n" + JoinG5 + "    origin l outlives m\n    origin q outlives m\n" + JoinG5Region + "    let r = pick(Rel.init(v: both(t, n), w: both(t, n)), Rel.init(v: both(t, q), w: both(t, q)))\n    let k = r.w\n" + JoinUse, "")]
-    [InlineData("struct Rel {origin a, origin b}\n    origin a outlives b\n    public let v: ref{a}/i32\n    public let w: ref{b}/i32\n    public init(v: ref{a}/i32, w: ref{b}/i32)\n        self.v = v\n        self.w = w\n" + JoinG5 + "    origin l outlives m\n" + JoinG5Region + "    let r = pick(Rel.init(v: both(t, n), w: both(t, n)), Rel.init(v: both(t, q), w: both(t, q)))\n    let k = r.w\n" + JoinUse, "UnprovenOriginRelation_Kd@k")]
-    [InlineData(JoinG5 + "    origin l outlives m\n" + JoinG5Region + "    let k = pickw(both(t, n), both(t, q), .Some(t))\n    let v: i32 = k@follow\n    return m\n", "")]
+    [InlineData(JoinG5 + "    l outlives m\n    q outlives m\n" + JoinG5Region + "    let k = pick(both(t, n), both(t, q))\n" + JoinUse, "")]
+    [InlineData(JoinG5 + "    l outlives m\n" + JoinG5Region + "    let k = pick(both(t, n), both(t, q))\n" + JoinUse, "UnprovenOriginRelation_Kd@k")]
+    [InlineData(JoinG5 + "    q outlives m\n" + JoinG5Region + "    let k = pick(both(t, n), both(t, q))\n" + JoinUse, "UnprovenOriginRelation_Kd@k")]
+    [InlineData("func pick3<T>(x: T, y: T, z: T) -> T => z@move\n" + JoinG5 + "    l outlives m\n    q outlives m\n" + JoinG5Region + "    let k = pick3(t, both(t, n), both(t, q))\n" + JoinUse, "")]
+    [InlineData("func pick3<T>(x: T, y: T, z: T) -> T => z@move\n" + JoinG5 + "    l outlives m\n" + JoinG5Region + "    let k = pick3(t, both(t, n), both(t, q))\n" + JoinUse, "UnprovenOriginRelation_Kd@k")]
+    [InlineData("func some<T>(x: T) -> Option<T> => .Some(x@move)\nfunc orElse<T>(x: Option<T>, y: T) -> T => y@move\n" + JoinG5 + "    l outlives m\n    q outlives m\n" + JoinG5Region + "    let k = orElse(some(both(t, n)), both(t, q))\n" + JoinUse, "")]
+    [InlineData("func some<T>(x: T) -> Option<T> => .Some(x@move)\nfunc orElse<T>(x: Option<T>, y: T) -> T => y@move\n" + JoinG5 + "    l outlives m\n" + JoinG5Region + "    let k = orElse(some(both(t, n)), both(t, q))\n" + JoinUse, "UnprovenOriginRelation_Kd@k")]
+    [InlineData(JoinG5 + "    l outlives m\n    q outlives m\n" + JoinG5Region + "    let k = pick(both(t, q), both(t, n))\n" + JoinUse, "")]
+    [InlineData(JoinG5 + "    l outlives m\n" + JoinG5Region + "    let k = pick(both(t, q), both(t, n))\n" + JoinUse, "UnprovenOriginRelation_Kd@k")]
+    [InlineData(JoinG5 + "    l outlives m\n    q outlives m\n" + JoinG5Region + "    let u = g5<s/i32>(.Some(n), y@move)\n    let k = pick(both(t, n), both(u, q))\n" + JoinUse, "")]
+    [InlineData(JoinG5 + "    l outlives m\n" + JoinG5Region + "    let u = g5<s/i32>(.Some(n), y@move)\n    let k = pick(both(t, n), both(u, q))\n" + JoinUse, "UnprovenOriginRelation_Kd@k")]
+    [InlineData("struct Rel {origin a, origin b}\n    a outlives b\n    public let v: ref{a}/i32\n    public let w: ref{b}/i32\n    public init(v: ref{a}/i32, w: ref{b}/i32)\n        self.v = v\n        self.w = w\n" + JoinG5 + "    l outlives m\n    q outlives m\n" + JoinG5Region + "    let r = pick(Rel.init(v: both(t, n), w: both(t, n)), Rel.init(v: both(t, q), w: both(t, q)))\n    let k = r.w\n" + JoinUse, "")]
+    [InlineData("struct Rel {origin a, origin b}\n    a outlives b\n    public let v: ref{a}/i32\n    public let w: ref{b}/i32\n    public init(v: ref{a}/i32, w: ref{b}/i32)\n        self.v = v\n        self.w = w\n" + JoinG5 + "    l outlives m\n" + JoinG5Region + "    let r = pick(Rel.init(v: both(t, n), w: both(t, n)), Rel.init(v: both(t, q), w: both(t, q)))\n    let k = r.w\n" + JoinUse, "UnprovenOriginRelation_Kd@k")]
+    [InlineData(JoinG5 + "    l outlives m\n" + JoinG5Region + "    let k = pickw(both(t, n), both(t, q), .Some(t))\n    let v: i32 = k@follow\n    return m\n", "")]
     public void AGenericCallMeetsEveryBindingThatHoldsAnotherCallsRegion(string body, string records)
     {
         var source = body + Main;
@@ -2921,20 +2921,20 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
             $"func k(a: ref/i32, b: ref/i32) -> i32\n    let h = func [] ({input}g: Option<ref{{b}}/ref{{static}}/i32>) -> i32\n        return need({Literal}, g@move)\n    return 0\n";
 
     private static string LiteralRegion(string clause)
-        => "struct D {origin a, origin b}\n    origin a outlives b\n    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n    public init(x: ref{a}/i32, y: ref{b}/i32)\n        self.x = x\n        self.y = y\n" +
-            "func k(p: ref{origin c}/i32, q: ref{origin b}/i32, z: ref{origin a}/i32) -> ref{b}/i32\n    origin c outlives b\n" + clause +
+        => "struct D {origin a, origin b}\n    a outlives b\n    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n    public init(x: ref{a}/i32, y: ref{b}/i32)\n        self.x = x\n        self.y = y\n" +
+            "func k(p: ref{origin c}/i32, q: ref{origin b}/i32, z: ref{origin a}/i32) -> ref{b}/i32\n    c outlives b\n" + clause +
             "    var t = D.init(p, q)\n    let f: (Option<ref{t.b}/ref{static}/i32>) -> i32 = func [] (u: Option<ref{t.b}/ref{a}/i32>) -> i32 => 0\n    return t.y\n";
 
     private static string ContravariantLet(string clause)
-        => "func outer(v: ref{origin b}/i32, o: ref/i32, e: ref/i32) -> i32\n    origin e outlives o\n" + clause +
+        => "func outer(v: ref{origin b}/i32, o: ref/i32, e: ref/i32) -> i32\n    e outlives o\n" + clause +
             "    let f: (C<ref{o}/ref{b}/i32>, ref{b}/i32, uniq/ref{e}/i32) -> () = put\n    return 0\n";
 
     private static string ContravariantSlot(string clause)
-        => "func pick<T>(f: (T) -> i32, s: ref/C<T>) -> Option<T> => .None\nfunc outer(s: ref/C<ref{origin o}/ref{origin b}/i32>, e: ref/i32)\n    origin e outlives o\n" + clause +
+        => "func pick<T>(f: (T) -> i32, s: ref/C<T>) -> Option<T> => .None\nfunc outer(s: ref/C<ref{origin o}/ref{origin b}/i32>, e: ref/i32)\n    e outlives o\n" + clause +
             "    let w = pick(func [] (p: ref{e}/ref{b}/i32) -> i32 => 0, s)\n";
 
     private static string ContravariantConformance(string clause)
-        => "struct C<T>\n    public let call: (T) -> i32\ncontract Put\n    func put(h: C<ref{origin o}/ref{origin b}/i32>, w: ref{b}/i32, y: uniq/ref{origin e}/i32)\n        origin e outlives o\n" + clause +
+        => "struct C<T>\n    public let call: (T) -> i32\ncontract Put\n    func put(h: C<ref{origin o}/ref{origin b}/i32>, w: ref{b}/i32, y: uniq/ref{origin e}/i32)\n        e outlives o\n" + clause +
             "struct S\n    Self is Put\n    public func put(h: C<ref{origin x}/ref{origin b}/i32>, w: ref{b}/i32, y: uniq/ref{x}/i32)\n        y@follow = w\n";
 
     private static string LiteralCall(string waiting) => $"return run(func [] (w: Option<ref{{e}}/ref{{a}}/i32>) -> i32 => 0, {waiting}, a, b)";
@@ -2947,7 +2947,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     private static string ResultAfterSignatures(int count)
     {
         return $"func run(g: (Option<ref{{v}}/ref{{u}}/i32>, {Signatures(string.Empty, "u", "v")}ref{{t}}/i32) -> Option<ref{{v}}/ref{{u}}/i32>, x: ref{{origin u}}/i32, y: ref{{origin v}}/i32, z: ref{{origin t}}/i32) -> i32 => 0\n" +
-            "func k(a: ref/i32, b: ref/i32, c: ref/i32) -> i32\n    origin c outlives a\n" +
+            "func k(a: ref/i32, b: ref/i32, c: ref/i32) -> i32\n    c outlives a\n" +
             $"    return run(func [] (w: Option<ref{{b}}/ref{{a}}/i32>, {Signatures("h", "a", "b")}m: ref{{a and b}}/i32) => w, a, b, c)\n";
 
         string Signatures(string name, string inner, string outer)

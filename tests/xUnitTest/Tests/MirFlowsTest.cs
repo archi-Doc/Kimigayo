@@ -45,7 +45,7 @@ public sealed class MirFlowsTest
     // whose maker gives it an Origin that each call solves.
     private const string Bodies = Declarations +
         "func pick(x: ref{origin s}/i32, y: ref/i32) -> ref{s}/i32 => x\n" +
-        "func up(v: ref{origin a}/i32, w: ref{origin b}/i32) -> ref{b}/i32\n    origin a outlives b\n    return v\n" +
+        "func up(v: ref{origin a}/i32, w: ref{origin b}/i32) -> ref{b}/i32\n    a outlives b\n    return v\n" +
         "func build(v: ref{origin a}/i32, w: ref{origin b}/i32) -> i32\n    var p = Pair.init(v, second: w)\n    let t = (v, w)\n    let f = [v, v]\n" +
         "    let e: Two<ref{a}/i32, ref{b}/i32> = .Both(w, v)\n    let c = func [v] () -> i32 => v@follow\n" +
         "    var l = pick(v, y: w)\n    var m = v\n    Kimi.Intrinsics.swap(l@uniq, m@uniq)\n    let x = l\n    let y = x\n    return y@follow + c()\n" +
@@ -62,7 +62,7 @@ public sealed class MirFlowsTest
         "func shown<s/T>(v: s/T) -> i32\n    s is owner or ref\n    T is Sized\n    return v.size()\n" +
         "func second<C>(k: Kept<C>, x: ref{origin a}/i32, y: ref{origin b}/i32) -> ref{b}/i32\n    C is Holds\n" +
         "    C.Item is (ref{a}/i32, ref{b}/i32)\n    return k.item.1\n" +
-        "func turn(t: Taker{origin x}) -> Taker{origin r}\n    origin r outlives x\n    return t@move\nfunc turned(t: Taker) -> i32\n    let u = turn(t@move)\n    return 0\n" +
+        "func turn(t: Taker{origin x}) -> Taker{origin r}\n    r outlives x\n    return t@move\nfunc turned(t: Taker) -> i32\n    let u = turn(t@move)\n    return 0\n" +
         "func itself(y: ref{origin k}/i32, z: ref{origin j}/i32) -> ref{k}/i32\n    let g = itself\n    let p: ref{j}/i32 = g(z, z)\n    return y\n" +
         "func read<s3/W>(w: ref/Slot<s3/W>{origin v}) -> ref{v}/i32\n    s3 is owner or ref\n    return $abort(\"no\")\n" +
         "func slot<s/T>(p: ref/i32, z: s{origin m}/i32) -> i32\n    s is owner or ref\n    let w = Slot<s/i32>.Both(z@move, p)\n" +
@@ -357,8 +357,8 @@ public sealed class MirFlowsTest
     [InlineData("w: ref{origin p}/i32, x: s{origin c}/i32, y: s{origin a}/i32", "let t: (Option<View{origin q}>, ref{q}/i32, Option<s{q}/i32>) = (.None, w, .Some(y))", "`c` (Parameter) outlives `Inference` (Inference)")]
     [InlineData("x: s{origin a}/i32, y: s{origin b}/i32", "let t: s{b}/i32 = y", "`a` (Parameter) outlives `b` (Parameter)")]
     [InlineData("x: (ref{origin b}/i32, ref{origin a}/i32), y: (ref{b}/i32, ref{b}/i32)", "let t: (ref{b}/i32, ref{b}/i32) = y", "`a` (Parameter) outlives `b` (Parameter)")]
-    [InlineData("x: Own<ref{origin a}/i32>, y: Own<ref{origin b}/i32>", "origin a outlives b\n    let t: Own<ref{b}/i32> = y@move", "`b` (Parameter) outlives `a` (Parameter)")]
-    [InlineData("p: ref{origin a}/i32, q: ref{origin b}/i32", "origin a outlives b\n    var x: ref{a}/i32 = p\n    var y: ref{b}/i32 = q\n    let t = y@uniq", "outlives `a` (Parameter)")]
+    [InlineData("x: Own<ref{origin a}/i32>, y: Own<ref{origin b}/i32>", "a outlives b\n    let t: Own<ref{b}/i32> = y@move", "`b` (Parameter) outlives `a` (Parameter)")]
+    [InlineData("p: ref{origin a}/i32, q: ref{origin b}/i32", "a outlives b\n    var x: ref{a}/i32 = p\n    var y: ref{b}/i32 = q\n    let t = y@uniq", "outlives `a` (Parameter)")]
     [InlineData("x: obj/Leaf<i32, i32>, y: obj/Leaf<i32, ref{static}/i32>", "let t = y@move@obj/Root<ref{static}/i32>", "positions")]
     [InlineData("x: i32, y: ref{origin b}/i32", "let t: ref{b}/i32 = y", "gives 0 positions")]
     public void AFlowWithoutARelationIsABrokenContract(string parameters, string statements, string message)
@@ -385,7 +385,7 @@ public sealed class MirFlowsTest
     public void AnArgumentIsAskedWithACapturedBindingAtTheSignaturesOrigin()
     {
         var (c, body) = Built(
-            Declarations + "func f(b: ref/i32, o: ref/i32, u: ref{origin j}/i32) -> i32\n    origin b outlives o\n    let make = func [o, b] ()\n" +
+            Declarations + "func f(b: ref/i32, o: ref/i32, u: ref{origin j}/i32) -> i32\n    b outlives o\n    let make = func [o, b] ()\n" +
                 "        var hh: Option<View{origin h}> = .None\n        var cc: Option<View{origin c}> = .None\n        let e0: Option<ref{b}/ref{c}/i32> = .None\n" +
                 "        let e: Option<ref{h and o}/ref{c}/i32> = .None\n" +
                 "        return func [e] (z: ref{b}/i32, s: uniq/ref{h and o}/i32) => s@follow = z\n" +

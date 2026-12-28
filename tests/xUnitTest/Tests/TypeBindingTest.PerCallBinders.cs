@@ -313,7 +313,7 @@ public partial class TypeBindingTest
             "s4i",
             """
             func h(a: ref/i32, b: ref/i32, u: uniq/((ref{a}/i32) -> i32)) -> i32
-                origin a outlives b
+                a outlives b
                 return 0
 
             func f() -> i32
@@ -931,7 +931,7 @@ public partial class TypeBindingTest
             func h(b: ref/i32, u: (ref{b}/i32) -> i32) -> i32 => 0
 
             func f(c: ref/i32, d: ref/i32) -> i32
-                origin d outlives c
+                d outlives c
                 let k: (ref{d}/i32, (ref{c}/i32) -> i32) -> i32 = h
                 return 0
             """,
@@ -944,7 +944,7 @@ public partial class TypeBindingTest
             func h(b: ref/i32, u: (ref{b}/i32) -> i32) -> ref{b}/i32 => b
 
             func f(c: ref/i32, d: ref/i32) -> i32
-                origin d outlives c
+                d outlives c
                 let k: (ref{d}/i32, (ref{c}/i32) -> i32) -> ref{c}/i32 = h
                 return 0
             """,
@@ -957,7 +957,7 @@ public partial class TypeBindingTest
             func h(b: ref/i32, u: (ref{b}/i32) -> i32) -> i32 => 0
 
             func f(c: ref/i32, d: ref/i32) -> (ref{d}/i32, (ref{c}/i32) -> i32) -> i32
-                origin d outlives c
+                d outlives c
                 return h
             """,
             string.Empty
@@ -969,7 +969,7 @@ public partial class TypeBindingTest
             func h(b: ref/i32, u: (((ref{b}/i32) -> i32) -> i32) -> i32) -> i32 => 0
 
             func f(c: ref/i32, d: ref/i32) -> i32
-                origin d outlives c
+                d outlives c
                 let k: (ref{d}/i32, (((ref{c}/i32) -> i32) -> i32) -> i32) -> i32 = h
                 return 0
             """,
@@ -982,7 +982,7 @@ public partial class TypeBindingTest
             func h(x: i32, b: ref/i32, u: (ref{b}/i32) -> i32) -> i32 => 0
 
             func f(d: ref/i32, c: ref/i32) -> i32
-                origin d outlives c
+                d outlives c
                 let k: (i32, ref{d}/i32, (ref{c}/i32) -> i32) -> i32 = h
                 return 0
             """,
@@ -995,11 +995,11 @@ public partial class TypeBindingTest
             func h(b: ref/i32, u: (ref{b}/i32) -> i32) -> i32 => 0
 
             func take(c: ref/i32, d: ref/i32, k: (ref{d}/i32, (ref{c}/i32) -> i32) -> i32) -> i32
-                origin d outlives c
+                d outlives c
                 return 0
 
             func f(c: ref/i32, d: ref/i32) -> i32
-                origin d outlives c
+                d outlives c
                 return take(c, d, h)
             """,
             string.Empty
@@ -1011,7 +1011,7 @@ public partial class TypeBindingTest
             func h(b: ref/i32, u: (ref{b}/i32) -> i32) -> i32 => 0
 
             func f(c: ref/i32, d: ref/i32, g: (ref{c}/i32) -> i32) -> i32
-                origin d outlives c
+                d outlives c
                 return h(d, g@move)
             """,
             string.Empty
@@ -1059,8 +1059,8 @@ public partial class TypeBindingTest
             func h(b: ref/i32, x: ref{b}/i32, u: (ref{b}/i32) -> i32) -> i32 => 0
 
             func f(c: ref/i32, d: ref/i32, e: ref/i32) -> i32
-                origin d outlives e
-                origin e outlives c
+                d outlives e
+                e outlives c
                 let k: (ref{d}/i32, ref{e}/i32, (ref{c}/i32) -> i32) -> i32 = h
                 return 0
             """,
@@ -1073,8 +1073,8 @@ public partial class TypeBindingTest
             func h(b: ref/i32, x: ref{b}/i32, u: (ref{b}/i32) -> i32) -> i32 => 0
 
             func f(c: ref/i32, d: ref/i32, e: ref/i32) -> i32
-                origin d outlives e
-                origin e outlives c
+                d outlives e
+                e outlives c
                 let k: (ref{e}/i32, ref{d}/i32, (ref{c}/i32) -> i32) -> i32 = h
                 return 0
             """,
@@ -1087,8 +1087,8 @@ public partial class TypeBindingTest
             func h(b: ref/i32, x: ref{b}/i32, u: (ref{b}/i32) -> i32) -> i32 => 0
 
             func f(c: ref/i32, d: ref/i32, e: ref/i32) -> i32
-                origin d outlives c
-                origin e outlives c
+                d outlives c
+                e outlives c
                 let k: (ref{d}/i32, ref{e}/i32, (ref{c}/i32) -> i32) -> i32 = h
                 return 0
             """,
@@ -1101,7 +1101,7 @@ public partial class TypeBindingTest
             func h(b: ref/i32, x: ref{b}/i32, u: (ref{b}/i32) -> i32) -> i32 => 0
 
             func f(c: ref/i32, d: ref/i32, e: ref/i32) -> i32
-                origin d outlives c
+                d outlives c
                 let k: (ref{d}/i32, ref{e}/i32, (ref{c}/i32) -> i32) -> i32 = h
                 return 0
             """,
@@ -1114,13 +1114,13 @@ public partial class TypeBindingTest
             func h(b: ref/i32, x: ref{b}/i32, u: (ref{b}/i32) -> i32) -> i32 => 0
 
             func take<T>(c: ref/i32, d: ref/i32, e: ref/i32, k: (ref{d}/i32, ref{e}/i32, (ref{c}/i32) -> i32) -> T) -> i32
-                origin d outlives e
-                origin e outlives c
+                d outlives e
+                e outlives c
                 return 0
 
             func f(c: ref/i32, d: ref/i32, e: ref/i32) -> i32
-                origin d outlives e
-                origin e outlives c
+                d outlives e
+                e outlives c
                 return take(c, d, e, h)
             """,
             string.Empty
@@ -1132,7 +1132,7 @@ public partial class TypeBindingTest
             func h(u: (ref{b}/i32) -> i32) -> ref{origin b}/i32 => $abort("no")
 
             func f(c: ref/i32, d: ref/i32) -> i32
-                origin d outlives c
+                d outlives c
                 let k: ((ref{c}/i32) -> i32) -> ref{d}/i32 = h
                 return 0
             """,
@@ -1181,9 +1181,9 @@ public partial class TypeBindingTest
             func h(b: ref/i32, x: ref{b}/i32, y: ref{b}/i32, u: (ref{b}/i32) -> i32) -> i32 => 0
 
             func f(c: ref/i32, d: ref/i32, e: ref/i32, g: ref/i32) -> i32
-                origin d outlives c
-                origin e outlives c
-                origin g outlives c
+                d outlives c
+                e outlives c
+                g outlives c
                 let k: (ref{d}/i32, ref{e}/i32, ref{g}/i32, (ref{c}/i32) -> i32) -> i32 = h
                 return 0
             """,
@@ -1196,9 +1196,9 @@ public partial class TypeBindingTest
             func h(b: ref/i32, x: ref{b}/i32, y: ref{b}/i32, u: (ref{b}/i32) -> i32) -> i32 => 0
 
             func f(c: ref/i32, d: ref/i32, e: ref/i32, g: ref/i32) -> i32
-                origin d outlives c
-                origin e outlives c
-                origin g outlives c
+                d outlives c
+                e outlives c
+                g outlives c
                 let k: (ref{g}/i32, ref{d}/i32, ref{e}/i32, (ref{c}/i32) -> i32) -> i32 = h
                 return 0
             """,
@@ -1211,9 +1211,9 @@ public partial class TypeBindingTest
             func h(u: (ref{b}/i32) -> i32, b: ref/i32, x: ref{b}/i32, y: ref{b}/i32) -> i32 => 0
 
             func f(c: ref/i32, d: ref/i32, e: ref/i32, g: ref/i32) -> i32
-                origin d outlives c
-                origin e outlives c
-                origin g outlives c
+                d outlives c
+                e outlives c
+                g outlives c
                 let k: ((ref{c}/i32) -> i32, ref{d}/i32, ref{e}/i32, ref{g}/i32) -> i32 = h
                 return 0
             """,
@@ -1226,8 +1226,8 @@ public partial class TypeBindingTest
             func h(b: ref/i32, x: ref{b}/i32, y: ref{b}/i32, u: (ref{b}/i32) -> i32) -> i32 => 0
 
             func f(c: ref/i32, d: ref/i32, e: ref/i32, g: ref/i32) -> i32
-                origin d outlives c
-                origin e outlives c
+                d outlives c
+                e outlives c
                 let k: (ref{d}/i32, ref{e}/i32, ref{g}/i32, (ref{c}/i32) -> i32) -> i32 = h
                 return 0
             """,
@@ -1240,8 +1240,8 @@ public partial class TypeBindingTest
             func h(x: ref{b}/i32, b: ref/i32, u: (ref{b}/i32) -> i32) -> i32 => 0
 
             func f(c: ref/i32, d: ref/i32, e: ref/i32) -> i32
-                origin d outlives c
-                origin e outlives c
+                d outlives c
+                e outlives c
                 let k: (ref{d}/i32, ref{e}/i32, (ref{c}/i32) -> i32) -> i32 = h
                 return 0
             """,
@@ -1254,8 +1254,8 @@ public partial class TypeBindingTest
             func h(b: ref/i32, x: ref{b}/i32, u: uniq/((ref{b}/i32) -> i32)) -> i32 => 0
 
             func f(c: ref/i32, d: ref/i32, e: ref/i32) -> i32
-                origin d outlives c
-                origin e outlives c
+                d outlives c
+                e outlives c
                 let k: (ref{d}/i32, ref{e}/i32, uniq/((ref{c}/i32) -> i32)) -> i32 = h
                 return 0
             """,
@@ -1268,8 +1268,8 @@ public partial class TypeBindingTest
             func h(u: uniq/((ref{b}/i32) -> i32), b: ref/i32, x: ref{b}/i32) -> i32 => 0
 
             func f(c: ref/i32, d: ref/i32, e: ref/i32) -> i32
-                origin d outlives c
-                origin e outlives c
+                d outlives c
+                e outlives c
                 let k: (uniq/((ref{c}/i32) -> i32), ref{d}/i32, ref{e}/i32) -> i32 = h
                 return 0
             """,
@@ -1282,7 +1282,7 @@ public partial class TypeBindingTest
             func h(b: ref/i32, x: ref{b}/i32, u: uniq/((ref{b}/i32) -> i32)) -> i32 => 0
 
             func f(c: ref/i32, d: ref/i32, e: ref/i32) -> i32
-                origin d outlives c
+                d outlives c
                 let k: (ref{d}/i32, ref{e}/i32, uniq/((ref{c}/i32) -> i32)) -> i32 = h
                 return 0
             """,
@@ -1295,7 +1295,7 @@ public partial class TypeBindingTest
             func h(e: ref/i32, x: ref{b and e}/i32, u: (ref{origin b}/i32) -> i32, w: (ref{b}/i32) -> i32) -> i32 => 0
 
             func f(c: ref/i32, d: ref/i32, g: ref/i32) -> i32
-                origin d outlives c
+                d outlives c
                 let k: (ref{g}/i32, ref{g}/i32, (ref{c}/i32) -> i32, (ref{d}/i32) -> i32) -> i32 = h
                 return 0
             """,
@@ -1957,7 +1957,7 @@ public partial class TypeBindingTest
 
             contract Maker
                 func make(self: ref/Self, b: ref/i32, h: W<(W<i32>.(Fn).T0, ref{b}/i32)>.(Fn).T0) -> i32
-                    origin b outlives self
+                    b outlives self
 
             struct S
                 Self is Maker
@@ -1979,7 +1979,7 @@ public partial class TypeBindingTest
 
             contract Maker
                 func make(self: ref/Self, b: ref/i32, h: W<(W<i32>.(Fn).T0, ref{b}/i32)>.(Fn).T0) -> i32
-                    origin b outlives self
+                    b outlives self
 
             struct S
                 Self is Maker

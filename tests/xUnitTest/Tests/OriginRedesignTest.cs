@@ -35,21 +35,21 @@ public partial class OriginRedesignTest
     [InlineData("var pending: V<i32>{static}")]
     [InlineData("func identity(x: V<i32>) -> V<i32>{x.source}\n    let value: V<i32> = x@move\n    return value@move")]
     [InlineData("func identity(x: ref/V<i32>) -> ref{x.source}/i32 => x.value")]
-    [InlineData("func identity(x: V<i32>{origin v}) -> V<i32>{origin r}\n    origin v outlives r\n    origin r outlives v\n    return x@move")]
-    [InlineData("func shorten(x: V<i32>) -> V<i32>{origin r}\n    origin x.source outlives r\n    return x@move\nfunc use(x: V<i32>)\n    let y = shorten(x@move)")]
-    [InlineData("func shorten(x: ref{origin a}/i32, y: ref{origin b}/i32) -> ref{b}/i32\n    origin a outlives b\n    return x")]
-    [InlineData("func same(x: V<i32>, y: V<i32>)\n    origin x.source outlives y.source\n    origin y.source outlives x.source\n    ()\nfunc use(x: V<i32>, y: V<i32>) => same(x@move, y@move)")]
-    [InlineData("func bounded(x: ref{origin a}/i32, y: ref{origin b}/i32)\n    origin a outlives b\n    ()\nfunc use(x: ref/i32, y: ref/i32) => bounded(x, y)")]
-    [InlineData("func forward(x: ref{origin a}/i32, y: ref{origin b}/i32) -> ref{b}/i32\n    origin a outlives b\n    let result: ref{b}/i32 = x\n    return result")]
-    [InlineData("func composite(x: ref{origin a}/i32, y: ref{origin b}/i32, z: ref{origin c}/i32) -> ref{b and c}/i32\n    origin a outlives b and c\n    return x")]
+    [InlineData("func identity(x: V<i32>{origin v}) -> V<i32>{origin r}\n    v outlives r\n    r outlives v\n    return x@move")]
+    [InlineData("func shorten(x: V<i32>) -> V<i32>{origin r}\n    x.source outlives r\n    return x@move\nfunc use(x: V<i32>)\n    let y = shorten(x@move)")]
+    [InlineData("func shorten(x: ref{origin a}/i32, y: ref{origin b}/i32) -> ref{b}/i32\n    a outlives b\n    return x")]
+    [InlineData("func same(x: V<i32>, y: V<i32>)\n    x.source outlives y.source\n    y.source outlives x.source\n    ()\nfunc use(x: V<i32>, y: V<i32>) => same(x@move, y@move)")]
+    [InlineData("func bounded(x: ref{origin a}/i32, y: ref{origin b}/i32)\n    a outlives b\n    ()\nfunc use(x: ref/i32, y: ref/i32) => bounded(x, y)")]
+    [InlineData("func forward(x: ref{origin a}/i32, y: ref{origin b}/i32) -> ref{b}/i32\n    a outlives b\n    let result: ref{b}/i32 = x\n    return result")]
+    [InlineData("func composite(x: ref{origin a}/i32, y: ref{origin b}/i32, z: ref{origin c}/i32) -> ref{b and c}/i32\n    a outlives b and c\n    return x")]
     [InlineData("func call(callback: (ref/i32) -> V<i32>) => ()")]
     [InlineData("func call(callback: (V<i32>{value.source}) -> (), value: V<i32>)\n    ()")]
     [InlineData("func f(x: ref/i32)\n    var pending: V<i32>{x}")]
-    [InlineData("struct Bound {origin a, origin b}\n    origin a outlives b\n    let source: ref{a}/i32\n    let view: V<i32>{a}")]
-    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32)\n    origin a outlives b\n    origin b outlives a\n    ()")]
+    [InlineData("struct Bound {origin a, origin b}\n    a outlives b\n    let source: ref{a}/i32\n    let view: V<i32>{a}")]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32)\n    a outlives b\n    b outlives a\n    ()")]
     [InlineData("func f<F>(x: V<i32>, callback: F)\n    F is Callable<(V<i32>{x.source}) -> ()>\n    ()")]
-    [InlineData("func f(x: uniq/ref{origin a}/i32, y: ref{origin b}/i32) -> uniq/ref{b}/i32\n    origin a outlives b\n    origin b outlives a\n    return x")]
-    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> ref{b}/i32\n    origin (a) outlives b\n    return x")]
+    [InlineData("func f(x: uniq/ref{origin a}/i32, y: ref{origin b}/i32) -> uniq/ref{b}/i32\n    a outlives b\n    b outlives a\n    return x")]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> ref{b}/i32\n    (a) outlives b\n    return x")]
     [InlineData("struct S {origin source}\n    let value: ref{source}/i32\n    let source: i32\n    func f(x: V<i32>) -> ref{source}/i32 => $abort(\"unused\")")]
     [InlineData("func identity<T>(x: T) -> T => x@move\nfunc f(x: V<i32>)\n    let y = identity<V<i32>{x.source}>(x@move)\n")]
     [InlineData("func f(x: ref/V<i32>)\n    let y = x@follow@ref/V<i32>{x.source}\n")]
@@ -75,9 +75,9 @@ public partial class OriginRedesignTest
     [InlineData("func f(x: V<i32>{origin x}) => ()")]
     [InlineData("func f(callback: (ref{fresh}/i32) -> ()) => ()")]
     [InlineData("func f(x: ref/i32)\n    var pending: V<i32>{origin p}\n    let bound: Option<ref{x}/ref{p}/i32> = .None")]
-    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32, z: ref{origin c}/i32) -> ref{b}/i32\n    origin a outlives b and c\n    return x")]
+    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32, z: ref{origin c}/i32) -> ref{b}/i32\n    a outlives b and c\n    return x")]
     [InlineData("func f(x: ref/i32)\n    let a: V<i32>{origin v} = $abort(\"a\")\n    let b: V<i32>{origin v} = $abort(\"b\")")]
-    [InlineData("struct Marker {origin a}\nfunc shorten(x: Marker) -> Marker{origin r}\n    origin x.a outlives r\n    return x")]
+    [InlineData("struct Marker {origin a}\nfunc shorten(x: Marker) -> Marker{origin r}\n    x.a outlives r\n    return x")]
     [InlineData("func f(x: V<i32>, y: V<i32>)\n    var pending: V<i32>{origin p}\n    let bound: Option<ref{p}/ref{x.source}/i32> = .None")]
     [InlineData("func f(x: ref{origin a}/i32)\n    let a = 1\n    var pending: ref{a}/i32")]
     public void RejectsInvalidOriginDeclarations(string source)
@@ -96,13 +96,13 @@ public partial class OriginRedesignTest
     [Theory]
     [InlineData("struct Marker")]
     [InlineData("struct V<T> {origin source}\n    let item: ref{source}/T")]
-    [InlineData("func f<T>(x: ref{origin s}/T) -> ref{s}/T\n    origin s outlives s\n    return x")]
-    [InlineData("struct W<T> {origin s}\n    origin s outlives s\n    let item: View<T>{s}")]
-    [InlineData("enum E<T> {origin s}\n    origin s outlives s\n    Some(View<T>{s})\n    None")]
-    [InlineData("struct S<T> {origin s}\n    associate C.Element is View<T>{s}\n        origin s outlives s")]
+    [InlineData("func f<T>(x: ref{origin s}/T) -> ref{s}/T\n    s outlives s\n    return x")]
+    [InlineData("struct W<T> {origin s}\n    s outlives s\n    let item: View<T>{s}")]
+    [InlineData("enum E<T> {origin s}\n    s outlives s\n    Some(View<T>{s})\n    None")]
+    [InlineData("struct S<T> {origin s}\n    associate C.Element is View<T>{s}\n        s outlives s")]
     [InlineData("alias Helpers => Family{static}.Helpers")]
-    [InlineData("contract C\n    func f<T>(self, x: View<T>) -> View<T>{x.source}\n        origin x.source outlives static")]
-    [InlineData("struct S {origin s}\n    computed value: ref{s}/i32\n        get(self: ref/Self) -> ref{s}/i32\n            origin s outlives self\n            return getValue()")]
+    [InlineData("contract C\n    func f<T>(self, x: View<T>) -> View<T>{x.source}\n        x.source outlives static")]
+    [InlineData("struct S {origin s}\n    computed value: ref{s}/i32\n        get(self: ref/Self) -> ref{s}/i32\n            s outlives self\n            return getValue()")]
     public void DeclarationRelationsRoundTrip(string source)
     {
         var tree = ParseTestHelper.Parse(source);
@@ -132,8 +132,8 @@ public partial class OriginRedesignTest
 
     [Theory]
     [InlineData("Implicit", "func read(x: ref{origin s}/Cell) -> i32 => x.value\nlet value = Cell.init()\nif read(value@ref) != 21 => $abort(\"origin\")")]
-    [InlineData("Equality", "func read(x: ref{origin a}/Cell, y: ref{origin b}/Cell) -> i32\n    origin a outlives b\n    origin b outlives a\n    return x.value + y.value\nlet a = Cell.init()\nlet b = Cell.init()\nif read(a@ref, b@ref) != 42 => $abort(\"origin\")")]
-    [InlineData("Relation", "func read(x: ref{origin a}/Cell, y: ref{origin b}/Cell) -> i32\n    origin a outlives b\n    return x.value + y.value\nlet a = Cell.init()\nlet b = Cell.init()\nif read(a@ref, b@ref) != 42 => $abort(\"origin\")")]
+    [InlineData("Equality", "func read(x: ref{origin a}/Cell, y: ref{origin b}/Cell) -> i32\n    a outlives b\n    b outlives a\n    return x.value + y.value\nlet a = Cell.init()\nlet b = Cell.init()\nif read(a@ref, b@ref) != 42 => $abort(\"origin\")")]
+    [InlineData("Relation", "func read(x: ref{origin a}/Cell, y: ref{origin b}/Cell) -> i32\n    a outlives b\n    return x.value + y.value\nlet a = Cell.init()\nlet b = Cell.init()\nif read(a@ref, b@ref) != 42 => $abort(\"origin\")")]
     public void OriginContractsReachCheckedEmission(string name, string source)
     {
         source = "struct Cell\n    public let value: i32 = 21\n" + source;
@@ -148,7 +148,7 @@ public partial class OriginRedesignTest
     public void EqualOriginsRetainDistinctExclusiveLoans(string arguments, bool valid)
     {
         var source = "struct Cell\n    public var value: i32 = 0\n" +
-            "func update(x: uniq{origin a}/Cell, y: uniq{origin b}/Cell)\n    origin a outlives b\n    origin b outlives a\n    x.value = 1\n    y.value = 2\n" +
+            "func update(x: uniq{origin a}/Cell, y: uniq{origin b}/Cell)\n    a outlives b\n    b outlives a\n    x.value = 1\n    y.value = 2\n" +
             $"var first = Cell.init()\nvar second = Cell.init()\nupdate({arguments})";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, string.Join("\n", c.Binding.Issues));
@@ -161,7 +161,7 @@ public partial class OriginRedesignTest
     public void WarmRelationsAndCallsKeepAllocationsBounded()
     {
         var c = MinimalEmissionTest.Analyze("struct Cell\n    public var value: i32 = 0\n" +
-            "func update(x: uniq{origin a}/Cell, y: uniq{origin b}/Cell)\n    origin a outlives b\n    origin b outlives a\n    x.value = 1\n    y.value = 2\n" +
+            "func update(x: uniq{origin a}/Cell, y: uniq{origin b}/Cell)\n    a outlives b\n    b outlives a\n    x.value = 1\n    y.value = 2\n" +
             "var first = Cell.init()\nvar second = Cell.init()\nupdate(first@uniq, second@uniq)");
         Assert.True(c.Generate(TextWriter.Null));
         var bindingBytes = AllocationMeasurement.Measure(() =>
@@ -275,8 +275,8 @@ public partial class OriginRedesignTest
     [InlineData("contract Put\n    func put<U>(self: uniq/Self, u: U, r: ref/i32, q: ref/i32)\n        U is ref{r}/i32\nstruct S\n    Self is Put\n    public func put<U>(self: uniq/Self, u: U, r: ref/i32, q: ref/i32)\n        U is ref{q}/i32\n        return", "UnprovenConstraint_Kd")] // O2ini I
     [InlineData("contract Put\n    func put<U>(self: uniq/Self, u: U, r: ref{origin a}/i32)\n        U is ref{a}/i32\nstruct S {origin x}\n    public let k: ref{x}/i32\n    public init(k: ref{x}/i32) => self.k = k\n    Self is Put\n    public func put<U>(self: uniq/Self, u: U, r: ref{origin b}/i32)\n        U is ref{b}/i32\n        return", "DeclarationOrderWarning_Kd")] // O2d V
     [InlineData("contract Put\n    func put<U>(self: uniq/Self, u: U, r: ref{origin a}/i32)\n        U is ref{a}/i32\nstruct S {origin x}\n    public let k: ref{x}/i32\n    public init(k: ref{x}/i32) => self.k = k\n    Self is Put\n    public func put<U>(self: uniq/Self, u: U, r: ref{origin b}/i32)\n        U is ref{x}/i32\n        return", "DeclarationOrderWarning_Kd UnprovenConstraint_Kd")] // O2di I
-    [InlineData("struct W {origin x}\n    public let r: ref{x}/i32\n    public init(r: ref{x}/i32) => self.r = r\n    public func m(self: ref/Self, y: ref{origin k}/i32, c: uniq/ref{origin q}/i32, z: ref{q}/i32)\n        origin x outlives q\n        let w: W{k} = W.init(y)\n        w.m(z, c, z)", "UnprovenOriginRelation_Kd")] // Oq1i I
-    [InlineData("struct W {origin x}\n    public let r: ref{x}/i32\n    public init(r: ref{x}/i32) => self.r = r\n    public func m(self: ref/Self, y: ref{origin k}/i32, c: uniq/ref{origin q}/i32, z: ref{q}/i32)\n        origin x outlives q\n        origin k outlives q\n        let w: W{k} = W.init(y)\n        w.m(z, c, z)", "")] // Oq1v V
+    [InlineData("struct W {origin x}\n    public let r: ref{x}/i32\n    public init(r: ref{x}/i32) => self.r = r\n    public func m(self: ref/Self, y: ref{origin k}/i32, c: uniq/ref{origin q}/i32, z: ref{q}/i32)\n        x outlives q\n        let w: W{k} = W.init(y)\n        w.m(z, c, z)", "UnprovenOriginRelation_Kd")] // Oq1i I
+    [InlineData("struct W {origin x}\n    public let r: ref{x}/i32\n    public init(r: ref{x}/i32) => self.r = r\n    public func m(self: ref/Self, y: ref{origin k}/i32, c: uniq/ref{origin q}/i32, z: ref{q}/i32)\n        x outlives q\n        k outlives q\n        let w: W{k} = W.init(y)\n        w.m(z, c, z)", "")] // Oq1v V
     [InlineData("struct Box<U>\n    public var n: i32 = 0\n    public init(u: U)\n        U is i32\n        return\nfunc use(x: ref{origin p}/i32)\n    let b = Box<i32>.init(1)", "")] // D1 V
     [InlineData("struct Box<U>\n    public var n: i32 = 0\n    public init(u: U)\n        U is i32\n        return\nfunc use(x: ref{origin p}/i32)\n    let b = Box.init(1)", "")] // D8 V
     [InlineData("struct Box<X>\n    public var n: i32 = 0\nstruct G<T>\n    public var n: i32 = 0\n    public func put2<U>(self: ref/Self, u: ref/U)\n        U is Box<T>\n        return\n    public func go(self: ref/Self, other: ref/G<i32>, x: ref/Box<T>, y: ref/Box<i32>)\n        other.put2(x)", "UnprovenConstraint_Kd")] // Gp1i I

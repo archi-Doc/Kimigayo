@@ -248,9 +248,9 @@ public class GenericAdaptationTest
         { "rhTypedRefBad", IdentityHolder("(", string.Empty, "ref/Rh<ref{w}/i32>", "_ = a\n    return c.r"), "TypeMismatch_Kd c@ref/Rh<ref{w}/i32>" },
         { "rhTypedRefOk", IdentityHolder("(", string.Empty, "ref/Rh<ref{x}/i32>", "return a@follow.r"), string.Empty },
         { "nonCopyOriginBad", IdentityPlace("(", string.Empty, "var", "Rh<ref{w}/i32>"), "TransferRequired_Kd c|UnprovenOriginRelation_Kd c" },
-        { "nonCopyOriginProven", IdentityPlace("(", "origin x outlives w\n    ", "var", "Rh<ref{w}/i32>"), "TransferRequired_Kd c" },
+        { "nonCopyOriginProven", IdentityPlace("(", "x outlives w\n    ", "var", "Rh<ref{w}/i32>"), "TransferRequired_Kd c" },
         { "caseNonCopyOriginBad", IdentityPlace("<s/T>(z: T, ", "s is owner\n    ", "var", "s/Rh<ref{w}/i32>"), "TransferRequired_Kd c|UnprovenOriginRelation_Kd c" },
-        { "caseNonCopyOriginProven", IdentityPlace("<s/T>(z: T, ", "s is owner\n    origin x outlives w\n    ", "var", "s/Rh<ref{w}/i32>"), "TransferRequired_Kd c" },
+        { "caseNonCopyOriginProven", IdentityPlace("<s/T>(z: T, ", "s is owner\n    x outlives w\n    ", "var", "s/Rh<ref{w}/i32>"), "TransferRequired_Kd c" },
         { "caseLendOriginBad", IdentityPlace("<s/T>(z: T, ", "s is uniq\n    ", "let", "s/Rh<ref{w}/i32>"), "InvalidAssignment_Kd c|UnprovenOriginRelation_Kd c" },
         { "caseLendOriginExact", IdentityPlace("<s/T>(z: T, ", "s is uniq\n    ", "let", "s/Rh<ref{x}/i32>"), "InvalidAssignment_Kd c" },
         { "caseBorrowEscapeBad", CaseBorrow("ref", "v@follow", "ref", "k"), "UnprovenOriginRelation_Kd w" },
@@ -316,7 +316,7 @@ public class GenericAdaptationTest
             $"    let a = c@{target}\n    _ = a\n    return c.b\n";
 
     private static string IdentityHolder(string head, string premise, string target, string use)
-        => IdentityRh + $"func leak{head}x: ref/i32, w: ref/i32) -> ref{{x}}/i32\n    {premise}origin x outlives w\n" +
+        => IdentityRh + $"func leak{head}x: ref/i32, w: ref/i32) -> ref{{x}}/i32\n    {premise}x outlives w\n" +
             $"    var c: Rh<ref{{x}}/i32> = Rh<ref{{x}}/i32>.init(x)\n    let a = c@{target}\n    {use}\n";
 
     private static string CaseBorrow(string parameter, string operand, string semantics, string origin)

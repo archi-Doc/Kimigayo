@@ -10,7 +10,7 @@ public partial class OriginRedesignTest
 {
     private const string Equal = "    origin c outlives d\n    origin d outlives c\n";
     private const string Held = "struct Bx {origin h}\n    public var x: ref{h}/i32\n    let v: i32\n    public init(x: ref{h}/i32, v: i32)\n        self.x = x\n        self.v = v\n";
-    private const string Getter = Held + "    public computed n: ref{h}/i32\n        get() -> ref{h}/i32\n            origin self outlives h\n            origin h outlives self\n            return self.v@ref\n";
+    private const string Getter = Held + "    public computed n: ref{h}/i32\n        get() -> ref{h}/i32\n            self outlives h\n            h outlives self\n            return self.v@ref\n";
     private const string Slotted = "struct V {origin s}\n    Self is Copy\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\n";
     private const string Kinds = "contract Source\n    associate Item\ncontract Take<X>\n    func take(self: ref/Self, t: X) -> i32\n" + Slotted;
 
@@ -64,13 +64,13 @@ public partial class OriginRedesignTest
     // SPEC 15.3.4: the same where the outermost declaration is a method, and where the deepest function has lines of its own.
     [Theory]
     [InlineData("struct S\n    let n: i32\n    public init() => self.n = 0\n    func go(self: ref/Self) -> i32\n@        return 0", "")]
-    [InlineData("func outer() -> i32\n@    return 0", "            origin e outlives d\n            origin c outlives e\n")]
+    [InlineData("func outer() -> i32\n@    return 0", "            e outlives d\n            c outlives e\n")]
     public void ADeeperFunctionsConstraintIsReadAsEachHeaderAroundItMadeIt(string outer, string own)
     {
         const string Asks = "contract Keep<X>\n";
         var indent = outer.StartsWith("struct", StringComparison.Ordinal) ? "    " : string.Empty;
-        Assert.Equal(string.Empty, Codes(Program("        origin c outlives d\n        origin d outlives c\n")));
-        Assert.Contains("UnprovenConstraint_Kd", Codes(Program("        origin c outlives d\n")), StringComparison.Ordinal);
+        Assert.Equal(string.Empty, Codes(Program("        c outlives d\n        d outlives c\n")));
+        Assert.Contains("UnprovenConstraint_Kd", Codes(Program("        c outlives d\n")), StringComparison.Ordinal);
 
         string Program(string lines)
         {
@@ -93,12 +93,12 @@ public partial class OriginRedesignTest
     [InlineData("x: Option<i32>", "F.Item is Option<i32>", "F.Item", "")]
     public void AHeaderClosesOnceWhateverProjectionsItWrites(string inputs, string constraints, string result, string unequal)
     {
-        foreach (var lines in new[] { "        origin c outlives d\n        origin d outlives c\n", "        origin d outlives c\n        origin c outlives d\n" })
+        foreach (var lines in new[] { "        c outlives d\n        d outlives c\n", "        d outlives c\n        c outlives d\n" })
         {
             Assert.Equal(string.Empty, Codes(Program(lines)));
         }
 
-        Assert.Equal(unequal, Codes(Program("        origin c outlives d\n")));
+        Assert.Equal(unequal, Codes(Program("        c outlives d\n")));
 
         string Program(string lines) => "contract Keep<X>\n    associate Item\nfunc outer() -> i32\n    func middle(z: ref{origin c}/i32, w: ref{origin d}/i32) -> i32\n" + lines +
             "        func low<F>(" + inputs + ") -> " + result + "\n            F is Keep<ref{d}/i32>\n            " + constraints.Replace("                F", "            F", StringComparison.Ordinal) +
@@ -108,8 +108,8 @@ public partial class OriginRedesignTest
     // SPEC 15.3.4: a second bind keeps the rows of the first one, and a header reads them as the first bind did: a function that writes no line has none until
     // its end, also a specialization, whose row the first bind makes after its header.
     [Theory]
-    [InlineData("contract Keep<X>\n    associate Item\nfunc outer() -> i32\n    func middle(z: ref{origin c}/i32, w: ref{origin d}/i32) -> i32\n        origin c outlives d\n        origin d outlives c\n        func low<F>(x: F.Item) -> Option<i32>\n            F is Keep<ref{d}/i32>\n            F.Item is Option<i32>\n            return x@move\n        return 0\n    return 0")]
-    [InlineData(Slotted + "contract Source\n    associate Item\nstruct Held {origin c}\n    origin c outlives static\n    origin static outlives c\n    Self is Source\n    associate Source.Item is V{c}\n    public let q: ref{c}/i32\nfunc g<T>(t: T, x: V{origin p}) -> Held{p}.(Source).Item\n    origin p outlives static\n    origin static outlives p\n    return x\nspecialize func g<i32>(t: i32, x: V) -> Held.(Source).Item => x")]
+    [InlineData("contract Keep<X>\n    associate Item\nfunc outer() -> i32\n    func middle(z: ref{origin c}/i32, w: ref{origin d}/i32) -> i32\n        c outlives d\n        d outlives c\n        func low<F>(x: F.Item) -> Option<i32>\n            F is Keep<ref{d}/i32>\n            F.Item is Option<i32>\n            return x@move\n        return 0\n    return 0")]
+    [InlineData(Slotted + "contract Source\n    associate Item\nstruct Held {origin c}\n    c outlives static\n    static outlives c\n    Self is Source\n    associate Source.Item is V{c}\n    public let q: ref{c}/i32\nfunc g<T>(t: T, x: V{origin p}) -> Held{p}.(Source).Item\n    p outlives static\n    static outlives p\n    return x\nspecialize func g<i32>(t: i32, x: V) -> Held.(Source).Item => x")]
     public void ASecondBindReadsAHeaderAsTheFirstDid(string source)
     {
         var c = MinimalEmissionTest.Analyze(source + "\npublic func main() => ()\n");
@@ -123,12 +123,12 @@ public partial class OriginRedesignTest
     [InlineData(Getter + "func rd(b: ref/Bx{origin e}) -> ref{e}/i32 => b.n", "UnprovenOriginRelation_Kd")]
     [InlineData(Getter + "func rd(b: ref{origin e}/Bx{e}) -> ref{e}/i32 => b.n", "")]
     [InlineData(Getter + "func rd(r: ref{origin e}/i32) -> ref{e}/i32\n    let b = Bx.init(r, 7)\n    return b.n", "UnsatisfiedOriginRelation_Kd")]
-    [InlineData("struct Outer {origin o}\n    public contract Cell\n        property item: ref{o}/i32\n            get() -> ref{o}/i32\n                origin self outlives o\n                origin o outlives self\n    public func go<T>(t: ref/T) -> ref{o}/i32\n        T is Cell\n        return t.item", "UnprovenOriginRelation_Kd")]
-    [InlineData("struct Bx {origin h}\n    let v: i32\n    public var x: ref{h}/i32\n        get() -> ref{h}/i32\n            origin self outlives h\n            origin h outlives self\n            return self.v@ref\n    public init(x: ref{h}/i32, v: i32)\n        self.x = x\n        self.v = v\nfunc rd(r: ref{origin e}/i32) -> ref{e}/i32\n    let b = Bx.init(r, 7)\n    return b.x", "UnsatisfiedOriginRelation_Kd")]
-    [InlineData("struct By {origin h, origin k}\n    let x: ref{h}/i32\n    let y: ref{k}/i32\n    let v: i32\n    public init(x: ref{h}/i32, y: ref{k}/i32, v: i32)\n        self.x = x\n        self.y = y\n        self.v = v\n    public computed n: ref{h}/i32\n        get() -> ref{h}/i32\n            origin self outlives k\n            origin k outlives h\n            origin h outlives self\n            return self.v@ref\nfunc rd(r: ref{origin e}/i32) -> ref{e}/i32\n    let b = By.init(r, r, 7)\n    return b.n", "UnsatisfiedOriginRelation_Kd")]
-    [InlineData(Held + "    public computed n: i32\n        get() -> i32 => self.v\n        set(value: i32) -> ()\n            origin self outlives h\n            origin h outlives self\n            self.x = self.v@ref\nfunc rd(r: ref{origin e}/i32) -> ref{e}/i32\n    var b = Bx.init(r, 7)\n    b.n = 3\n    return b.x", "UnsatisfiedOriginRelation_Kd")]
-    [InlineData("struct Outer {origin o}\n    public contract Cell\n        property item: ref{o}/i32\n            get() -> ref{o}/i32\n    public struct W\n        Self is Cell\n        let v: i32\n        public init(v: i32) => self.v = v\n        public computed item: ref{o}/i32\n            get() -> ref{o}/i32\n                origin self outlives o\n                origin o outlives self\n                return self.v@ref", "IncompatibleContractImplementation_Kd")]
-    [InlineData("struct Outer {origin o}\n    public contract Cell\n        property item: ref{o}/i32\n            get() -> ref{o}/i32\n                origin self outlives o\n                origin o outlives self\n    public struct W\n        Self is Cell\n        let v: i32\n        public init(v: i32) => self.v = v\n        public computed item: ref{self}/i32\n            get() -> ref{self}/i32\n                return self.v@ref", "")]
+    [InlineData("struct Outer {origin o}\n    public contract Cell\n        property item: ref{o}/i32\n            get() -> ref{o}/i32\n                self outlives o\n                o outlives self\n    public func go<T>(t: ref/T) -> ref{o}/i32\n        T is Cell\n        return t.item", "UnprovenOriginRelation_Kd")]
+    [InlineData("struct Bx {origin h}\n    let v: i32\n    public var x: ref{h}/i32\n        get() -> ref{h}/i32\n            self outlives h\n            h outlives self\n            return self.v@ref\n    public init(x: ref{h}/i32, v: i32)\n        self.x = x\n        self.v = v\nfunc rd(r: ref{origin e}/i32) -> ref{e}/i32\n    let b = Bx.init(r, 7)\n    return b.x", "UnsatisfiedOriginRelation_Kd")]
+    [InlineData("struct By {origin h, origin k}\n    let x: ref{h}/i32\n    let y: ref{k}/i32\n    let v: i32\n    public init(x: ref{h}/i32, y: ref{k}/i32, v: i32)\n        self.x = x\n        self.y = y\n        self.v = v\n    public computed n: ref{h}/i32\n        get() -> ref{h}/i32\n            self outlives k\n            k outlives h\n            h outlives self\n            return self.v@ref\nfunc rd(r: ref{origin e}/i32) -> ref{e}/i32\n    let b = By.init(r, r, 7)\n    return b.n", "UnsatisfiedOriginRelation_Kd")]
+    [InlineData(Held + "    public computed n: i32\n        get() -> i32 => self.v\n        set(value: i32) -> ()\n            self outlives h\n            h outlives self\n            self.x = self.v@ref\nfunc rd(r: ref{origin e}/i32) -> ref{e}/i32\n    var b = Bx.init(r, 7)\n    b.n = 3\n    return b.x", "UnsatisfiedOriginRelation_Kd")]
+    [InlineData("struct Outer {origin o}\n    public contract Cell\n        property item: ref{o}/i32\n            get() -> ref{o}/i32\n    public struct W\n        Self is Cell\n        let v: i32\n        public init(v: i32) => self.v = v\n        public computed item: ref{o}/i32\n            get() -> ref{o}/i32\n                self outlives o\n                o outlives self\n                return self.v@ref", "IncompatibleContractImplementation_Kd")]
+    [InlineData("struct Outer {origin o}\n    public contract Cell\n        property item: ref{o}/i32\n            get() -> ref{o}/i32\n                self outlives o\n                o outlives self\n    public struct W\n        Self is Cell\n        let v: i32\n        public init(v: i32) => self.v = v\n        public computed item: ref{self}/i32\n            get() -> ref{self}/i32\n                return self.v@ref", "")]
     public void AnOmittedReceiverIsTheWrittenOneWhereLinesFixIt(string source, string codes)
     {
         Assert.Equal(codes, Codes(source));
@@ -143,7 +143,7 @@ public partial class OriginRedesignTest
     [InlineData("struct Q {origin h}\n    Self is Source\n    Self is K<Cur{origin n}>\n", "    associate Item is Cur{n}\n", "")]
     public void AConformancesOriginEqualToASlotIsNamedOutsideIt(string header, string member, string unequal)
     {
-        const string One = "    origin n outlives h\n", Other = "    origin h outlives n\n";
+        const string One = "    n outlives h\n", Other = "    h outlives n\n";
         Assert.Equal(string.Empty, Codes(Program(One + Other)));
         Assert.Equal(string.Empty, Codes(Program(Other + One)));
         Assert.Equal(unequal, Codes(Program(One)));
@@ -154,8 +154,8 @@ public partial class OriginRedesignTest
 
     // SPEC 6.4.2, 8.13.2: an override's premises are its original's, as the original's lines have made them.
     [Theory]
-    [InlineData("        origin c outlives d\n        origin d outlives c\n", "")]
-    [InlineData("        origin c outlives d\n", "UnprovenConstraint_Kd")]
+    [InlineData("        c outlives d\n        d outlives c\n", "")]
+    [InlineData("        c outlives d\n", "UnprovenConstraint_Kd")]
     public void AnOverridesPremisesAreItsOriginalsAtTheEqualOrigins(string lines, string codes)
         => Assert.Equal(codes, Codes(
             "struct Ask\n    public func ask<T>(t: ref/T, v: ref{origin e}/i32) -> i32\n        T is Callable<(i32) -> ref{e}/i32>\n        return 0\n" +
@@ -166,8 +166,8 @@ public partial class OriginRedesignTest
     // SPEC 6.4.2 step 2, 6.4.3: two premises that the original's lines make one are one common premise, so an associated name that an override leaves
     // unqualified has one Contract, wherever the original stands; one line leaves two.
     [Theory]
-    [InlineData("        origin c outlives d\n        origin d outlives c\n", "")]
-    [InlineData("        origin c outlives d\n", "AmbiguousBinding_Kd")]
+    [InlineData("        c outlives d\n        d outlives c\n", "")]
+    [InlineData("        c outlives d\n", "AmbiguousBinding_Kd")]
     public void TwoPremisesThatTheLinesMakeOneAreOneCommonPremise(string lines, string codes)
     {
         const string Contract = "contract K<X>\n    associate Item\n";
@@ -190,7 +190,7 @@ public partial class OriginRedesignTest
         const string Header = "z: ref{c}/i32, w: ref{d}/i32, x: ", Origins = "z: ref{origin c}/i32, w: ref{origin d}/i32, x: ";
         var leaf = "struct Leaf : Base\n    public init() : base() => ()\n    override func go(self: objref/Self, " + Header + input + ") -> ref{c}/i32 => w\n";
         var given = "specialize func f<i32>(k: ref/i32, " + Header + input + ") -> ref{c}/i32 => w\n";
-        foreach (var (statement, codes) in new[] { ("\n    origin b outlives a\n    return ", string.Empty), (" => ", One) })
+        foreach (var (statement, codes) in new[] { ("\n    b outlives a\n    return ", string.Empty), (" => ", One) })
         {
             foreach (var receiver in new[] { "Base", "Leaf" })
             {
@@ -218,8 +218,8 @@ public partial class OriginRedesignTest
     [InlineData("func f<T>(x: V{origin a}, t: T) -> V\n    T is Owned", "return x")]
     public void AResultDefaultsByTheInputsThatTheLinesMakeStatic(string header, string body)
     {
-        Assert.Equal(string.Empty, Codes(Slotted + header + "\n    origin a outlives static\n    origin static outlives a\n    " + body));
-        Assert.StartsWith("MissingOriginBinding_Kd", Codes(Slotted + header + "\n    origin static outlives a\n    " + body), StringComparison.Ordinal);
+        Assert.Equal(string.Empty, Codes(Slotted + header + "\n    a outlives static\n    static outlives a\n    " + body));
+        Assert.StartsWith("MissingOriginBinding_Kd", Codes(Slotted + header + "\n    static outlives a\n    " + body), StringComparison.Ordinal);
     }
 
     // SPEC 15.2.2, 15.3.6: a cycle of any length, its lines in any order, makes its Origins equal, so that a specialization may restate each by the name of
@@ -230,7 +230,7 @@ public partial class OriginRedesignTest
     [InlineData(4)]
     public void ACycleOfAnyLengthMakesItsOriginsEqual(int length)
     {
-        var lines = Enumerable.Range(0, length).Select(i => $"    origin o{i} outlives o{(i + 1) % length}\n").ToArray();
+        var lines = Enumerable.Range(0, length).Select(i => $"    o{i} outlives o{(i + 1) % length}\n").ToArray();
         Assert.All(Orders(lines), order => Assert.Equal(string.Empty, Codes(Restated(order))));
         Assert.All(lines, line => Assert.Equal("UnprovenOriginContract_Kd", Codes(Restated(lines.Except([line])))));
 
@@ -248,12 +248,12 @@ public partial class OriginRedesignTest
     // SPEC 15.2.2: a cycle through a meet makes its other end the meet, never an operand, also written operand by operand; one through `static` makes it
     // `static`; one that leaves an operand out states nothing of the meet.
     [Theory]
-    [InlineData("origin r outlives x.s and y\n        origin x.s and y outlives r", "V{x.s and y}", "")]
-    [InlineData("origin y outlives r\n        origin r outlives x.s and y\n        origin x.s outlives r", "V{x.s and y}", "")]
-    [InlineData("origin r outlives x.s and y\n        origin x.s and y outlives r", "V{x.s}", "UnprovenOriginContract_Kd")]
-    [InlineData("origin x.s and y outlives r", "V{x.s and y}", "UnprovenOriginContract_Kd")]
-    [InlineData("origin r outlives static\n        origin static outlives r\n        origin x.s outlives r", "V{static}", "")]
-    [InlineData("origin static outlives r\n        origin x.s outlives r", "V{static}", "UnprovenOriginContract_Kd")]
+    [InlineData("r outlives x.s and y\n        x.s and y outlives r", "V{x.s and y}", "")]
+    [InlineData("y outlives r\n        r outlives x.s and y\n        x.s outlives r", "V{x.s and y}", "")]
+    [InlineData("r outlives x.s and y\n        x.s and y outlives r", "V{x.s}", "UnprovenOriginContract_Kd")]
+    [InlineData("x.s and y outlives r", "V{x.s and y}", "UnprovenOriginContract_Kd")]
+    [InlineData("r outlives static\n        static outlives r\n        x.s outlives r", "V{static}", "")]
+    [InlineData("static outlives r\n        x.s outlives r", "V{static}", "UnprovenOriginContract_Kd")]
     public void ACycleThroughAMeetOrStaticIsItsValue(string lines, string restated, string codes)
         => Assert.Equal(codes, Codes(
             Slotted + "open struct Base\n    public init() => ()\n    public virtual func get(self: objref/Self, x: V, y: ref/i32) -> V{origin r}\n        " + lines + "\n        $abort(\"base\")\n" +
@@ -262,12 +262,12 @@ public partial class OriginRedesignTest
     // SPEC 11.4, 8.6.1, 5.4, 10.3: the value of a set stands in a computed Property's Type, for a conformance clause's Origin in storage, in a pointer's
     // pointee and in the Constraint of a candidate.
     [Theory]
-    [InlineData("struct Box {origin h}\n    public let x: ref{h}/i32\n    public init(x: ref{h}/i32) => self.x = x\n    public computed n: ref/i32\n        get(self: ref{origin a}/Self) -> ref{origin r}/i32\n            origin r outlives h\n            origin h outlives a\n            origin a outlives r\n            return self.x", "")]
-    [InlineData("contract Named\n    property item: ref/i32\n        get(self: ref{origin s}/Self) -> ref{origin r}/i32\n            origin s outlives r\n            origin r outlives s", "")]
-    [InlineData("contract K<T>\nstruct H {origin h}\n    Self is K<ref{origin n}/i32>\n    origin n outlives h\n    origin h outlives n\n    public let v: ref{n}/i32\n    public init(v: ref{h}/i32) => self.v = v", "")]
-    [InlineData("contract K<T>\nstruct H {origin h}\n    Self is K<ref{origin n}/i32>\n    origin n outlives h\n    public let v: ref{n}/i32\n    public init(v: ref{h}/i32) => self.v = v", "InvalidOriginBinding_Kd UnprovenOriginRelation_Kd")]
-    [InlineData("func take(b: ref/i32, c: ref/i32, q: raw/ref{c}/Option<ref{b}/i32>) => ()\nfunc f(b: ref/i32, k: ref/i32, p: raw/ref{b}/Option<ref{k}/i32>)\n    origin k outlives b\n    origin b outlives k\n    take(b, b, p@raw/(ref/Option<ref{b}/i32>))", "")]
-    [InlineData("func take(b: ref/i32, c: ref/i32, q: raw/ref{c}/Option<ref{b}/i32>) => ()\nfunc f(b: ref/i32, k: ref/i32, c: ref/i32, p: raw/ref{b}/Option<ref{k}/i32>)\n    origin k outlives b\n    origin b outlives k\n    take(b, c, p@raw/(ref/Option<ref{b}/i32>))", "UnprovenOriginRelation_Kd")]
-    [InlineData("struct Inv<T>\n    public let g: Option<(T) -> T>\nfunc host(a: Inv<ref{origin p}/i32>, b: Inv<ref{origin q}/i32>, e: ref{p}/i32) -> i32 => k(a@move, b@move, e@ref)\nfunc k<C>(a: Inv<ref{origin x}/i32>, b: Inv<ref{origin y}/i32>, t: ref/C) -> i32\n    C is not (ref{x}/i32)\n    origin x outlives y\n    origin y outlives x\n    return 0\nfunc k<D, U, V>(a: Inv<ref{origin x}/U>, b: Inv<ref{origin y}/V>, t: ref/D) -> i32 => 1", "AmbiguousBinding_Kd")]
+    [InlineData("struct Box {origin h}\n    public let x: ref{h}/i32\n    public init(x: ref{h}/i32) => self.x = x\n    public computed n: ref/i32\n        get(self: ref{origin a}/Self) -> ref{origin r}/i32\n            r outlives h\n            h outlives a\n            a outlives r\n            return self.x", "")]
+    [InlineData("contract Named\n    property item: ref/i32\n        get(self: ref{origin s}/Self) -> ref{origin r}/i32\n            s outlives r\n            r outlives s", "")]
+    [InlineData("contract K<T>\nstruct H {origin h}\n    Self is K<ref{origin n}/i32>\n    n outlives h\n    h outlives n\n    public let v: ref{n}/i32\n    public init(v: ref{h}/i32) => self.v = v", "")]
+    [InlineData("contract K<T>\nstruct H {origin h}\n    Self is K<ref{origin n}/i32>\n    n outlives h\n    public let v: ref{n}/i32\n    public init(v: ref{h}/i32) => self.v = v", "InvalidOriginBinding_Kd UnprovenOriginRelation_Kd")]
+    [InlineData("func take(b: ref/i32, c: ref/i32, q: raw/ref{c}/Option<ref{b}/i32>) => ()\nfunc f(b: ref/i32, k: ref/i32, p: raw/ref{b}/Option<ref{k}/i32>)\n    k outlives b\n    b outlives k\n    take(b, b, p@raw/(ref/Option<ref{b}/i32>))", "")]
+    [InlineData("func take(b: ref/i32, c: ref/i32, q: raw/ref{c}/Option<ref{b}/i32>) => ()\nfunc f(b: ref/i32, k: ref/i32, c: ref/i32, p: raw/ref{b}/Option<ref{k}/i32>)\n    k outlives b\n    b outlives k\n    take(b, c, p@raw/(ref/Option<ref{b}/i32>))", "UnprovenOriginRelation_Kd")]
+    [InlineData("struct Inv<T>\n    public let g: Option<(T) -> T>\nfunc host(a: Inv<ref{origin p}/i32>, b: Inv<ref{origin q}/i32>, e: ref{p}/i32) -> i32 => k(a@move, b@move, e@ref)\nfunc k<C>(a: Inv<ref{origin x}/i32>, b: Inv<ref{origin y}/i32>, t: ref/C) -> i32\n    C is not (ref{x}/i32)\n    x outlives y\n    y outlives x\n    return 0\nfunc k<D, U, V>(a: Inv<ref{origin x}/U>, b: Inv<ref{origin y}/V>, t: ref/D) -> i32 => 1", "AmbiguousBinding_Kd")]
     public void EveryReaderFindsTheValueOfTheSet(string source, string codes) => Assert.Equal(codes, Codes(source));
 }

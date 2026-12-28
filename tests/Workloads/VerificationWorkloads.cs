@@ -229,7 +229,7 @@ internal static class VerificationWorkloads
             source.AppendLine(") -> i32");
             for (var i = 0; i < count; i++)
             {
-                source.AppendLine($"    origin z{i} outlives x");
+                source.AppendLine($"    z{i} outlives x");
             }
 
             source.AppendLine("    let pass = func (value: ref{x}/i32) -> ref{x}/i32 => value");
@@ -282,7 +282,7 @@ internal static class VerificationWorkloads
         }
         else if (axis is "fixed-calls" or "fixed-joins")
         {
-            source.AppendLine("func check(z: uniq/i32, x: ref/i32, flag: bool) -> i32\n    origin z outlives x\n    let pass = func (value: uniq{x}/i32) -> uniq{x}/i32 => value");
+            source.AppendLine("func check(z: uniq/i32, x: ref/i32, flag: bool) -> i32\n    z outlives x\n    let pass = func (value: uniq{x}/i32) -> uniq{x}/i32 => value");
             for (var i = 0; i < count; i++)
             {
                 var call = axis == "fixed-joins" ? "if flag => pass(z) else => pass(z)" : "pass(z)";

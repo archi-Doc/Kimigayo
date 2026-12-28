@@ -63,7 +63,7 @@ public sealed partial class MirBorrowsTest
         func same(x: ref{origin a}/i32, y: ref{a}/i32 = x) -> ref{a}/i32 => y
         func first(x: ref{origin a}/i32, y: i32 = 0) -> ref{a}/i32 => x
         func onlyY(x: ref{origin q}/i32, y: ref{origin p}/i32 = x) -> ref{p}/i32
-            origin q outlives p
+            q outlives p
             return y
         func pickR(a: ref{origin p}/i32, b: ref{p}/i32 = a) -> ref{p}/i32 => b
         func pick<s/T>(a: s/T, b: s/T = a) -> s/T

@@ -575,13 +575,13 @@ public partial class ApplicabilityChainRegressionTest
     // callback's slot meets the callback's whole contract, so an I twin keeps UnprovenOriginContract_Kd at the callback: an unrelated region
     // (tw-ws-i; tw-wn-i beside Never), the join's meet (tw-mx-i), a nested Closure's input (tw-nc-i), a local Borrow (tw-lc-i). V twins: accepted.
     [InlineData("G378", "tw-ws-i", CallbackJoins + "    return run(func [] (p: (ref/ref{a}/i32, i32)) -> i32 => 0, if c => (w, 1) else => (w, 2))\n", "UnprovenOriginContract_Kd: return run(func [] (p: (ref/ref{a}/i32, i32)) -> i32 => 0, if c => (w, 1) else => (w, 2))")]
-    [InlineData("G378", "tw-ws-v", CallbackJoins + "    origin b outlives a\n    return run(func [] (p: (ref/ref{a}/i32, i32)) -> i32 => 0, if c => (w, 1) else => (w, 2))\n", "")]
+    [InlineData("G378", "tw-ws-v", CallbackJoins + "    b outlives a\n    return run(func [] (p: (ref/ref{a}/i32, i32)) -> i32 => 0, if c => (w, 1) else => (w, 2))\n", "")]
     [InlineData("G378", "tw-wn-i", CallbackJoins + "    return run(func [] (p: (ref/ref{a}/i32, i32)) -> i32 => 0, if c => (w, 1) else => (stop(), 2))\n", "UnprovenOriginContract_Kd: return run(func [] (p: (ref/ref{a}/i32, i32)) -> i32 => 0, if c => (w, 1) else => (stop(), 2))")]
-    [InlineData("G378", "tw-mx-i", CallbackJoins + "    origin b outlives a\n    return run(func [] (p: (ref/ref{b}/i32, i32)) -> i32 => 0, if c => (v, 1) else => (w, 2))\n", "UnprovenOriginContract_Kd: return run(func [] (p: (ref/ref{b}/i32, i32)) -> i32 => 0, if c => (v, 1) else => (w, 2))")]
-    [InlineData("G378", "tw-mx-v", CallbackJoins + "    origin b outlives a\n    return run(func [] (p: (ref/ref{a}/i32, i32)) -> i32 => 0, if c => (v, 1) else => (w, 2))\n", "")]
-    [InlineData("G378", "tw-nc-i", CallbackJoins + "    origin b outlives a\n    let g = func [] (q: ref/i32, e: bool) -> i32 => run(func [] (p: (ref/ref{a}/i32, i32)) -> i32 => 0, if e => (q@ref, 1) else => (stop(), 2))\n    return g(a, c)\n", "UnprovenOriginContract_Kd: let g = func [] (q: ref/i32, e: bool) -> i32 => run(func [] (p: (ref/ref{a}/i32, i32)) -> i32 => 0, if e => (q@ref, 1) else => (stop(), 2))")]
-    [InlineData("G378", "tw-nc-v", CallbackJoins + "    origin b outlives a\n    let g = func [] (q: ref/ref{a}/i32, e: bool) -> i32 => run(func [] (p: (ref/ref{a}/i32, i32)) -> i32 => 0, if e => (q, 1) else => (stop(), 2))\n    return g(v, c)\n", "")]
-    [InlineData("G378", "tw-lc-i", CallbackJoins + "    origin b outlives a\n    let x: i32 = 1\n    let r = x@ref\n    return run(func [] (p: (ref/ref{a}/i32, i32)) -> i32 => 0, if c => (r@ref, 1) else => (stop(), 2))\n", "UnprovenOriginContract_Kd: return run(func [] (p: (ref/ref{a}/i32, i32)) -> i32 => 0, if c => (r@ref, 1) else => (stop(), 2))")]
+    [InlineData("G378", "tw-mx-i", CallbackJoins + "    b outlives a\n    return run(func [] (p: (ref/ref{b}/i32, i32)) -> i32 => 0, if c => (v, 1) else => (w, 2))\n", "UnprovenOriginContract_Kd: return run(func [] (p: (ref/ref{b}/i32, i32)) -> i32 => 0, if c => (v, 1) else => (w, 2))")]
+    [InlineData("G378", "tw-mx-v", CallbackJoins + "    b outlives a\n    return run(func [] (p: (ref/ref{a}/i32, i32)) -> i32 => 0, if c => (v, 1) else => (w, 2))\n", "")]
+    [InlineData("G378", "tw-nc-i", CallbackJoins + "    b outlives a\n    let g = func [] (q: ref/i32, e: bool) -> i32 => run(func [] (p: (ref/ref{a}/i32, i32)) -> i32 => 0, if e => (q@ref, 1) else => (stop(), 2))\n    return g(a, c)\n", "UnprovenOriginContract_Kd: let g = func [] (q: ref/i32, e: bool) -> i32 => run(func [] (p: (ref/ref{a}/i32, i32)) -> i32 => 0, if e => (q@ref, 1) else => (stop(), 2))")]
+    [InlineData("G378", "tw-nc-v", CallbackJoins + "    b outlives a\n    let g = func [] (q: ref/ref{a}/i32, e: bool) -> i32 => run(func [] (p: (ref/ref{a}/i32, i32)) -> i32 => 0, if e => (q, 1) else => (stop(), 2))\n    return g(v, c)\n", "")]
+    [InlineData("G378", "tw-lc-i", CallbackJoins + "    b outlives a\n    let x: i32 = 1\n    let r = x@ref\n    return run(func [] (p: (ref/ref{a}/i32, i32)) -> i32 => 0, if c => (r@ref, 1) else => (stop(), 2))\n", "UnprovenOriginContract_Kd: return run(func [] (p: (ref/ref{a}/i32, i32)) -> i32 => 0, if c => (r@ref, 1) else => (stop(), 2))")]
     // SPEC 4.3.1 Places (P1, P3), 14.9.2 steps 1-2, 10.5.1 (R7-I2 d2 U2): a standing Type's disagreement with a place below it is judged once,
     // by the whole's root. A `let` join is its own root: tc-let, tc-i1, tc-i2, tc-i3 and u2-fi2 (Q17 class 1, closed here) and u2-sk (a
     // skeleton) are rejected at the join. A join that waits for an enclosing formation reports none, its parts meeting at the root's places
@@ -757,12 +757,12 @@ public partial class ApplicabilityChainRegressionTest
     // bad-two hold two failures).
     [InlineData("G2947", "iv-v", "func f(c: bool, y: ref/i32, p: Option<uniq{origin m}/Option<ref{y}/i32>>, o: uniq{origin n}/Option<ref{y}/i32>) -> i32\n    let d = if c => p@move else => .Some(o@move)\n    return 0\n", "")]
     [InlineData("guard", "iv-i", "func f(c: bool, y: ref/i32, w: ref/i32, p: Option<uniq{origin m}/Option<ref{y}/i32>>, o: uniq{origin n}/Option<ref{w}/i32>) -> i32\n    let d = if c => p@move else => .Some(o@move)\n    return 0\n", "UnprovenOriginRelation_Kd: let d = if c => p@move else => .Some(o@move)")]
-    [InlineData("G2947", "pt-v", "func f(c: bool, y: ref/i32, w: ref/i32, x: ref/i32, p: Option<(ref{y}/i32, ref{y}/i32)>) -> ref{y}/i32\n    origin w outlives y\n    let d = if c => p else => .Some((w, x))\n    match d\n        .Some(let r) => return r.0\n        .None => return y\n", "")]
-    [InlineData("G2947", "pt-i", "func f(c: bool, y: ref/i32, w: ref/i32, x: ref/i32, p: Option<(ref{y}/i32, ref{y}/i32)>) -> ref{y}/i32\n    origin w outlives y\n    let d = if c => p else => .Some((w, x))\n    match d\n        .Some(let r) => return r.1\n        .None => return y\n", "UnprovenOriginRelation_Kd: .Some(let r) => return r.1")]
+    [InlineData("G2947", "pt-v", "func f(c: bool, y: ref/i32, w: ref/i32, x: ref/i32, p: Option<(ref{y}/i32, ref{y}/i32)>) -> ref{y}/i32\n    w outlives y\n    let d = if c => p else => .Some((w, x))\n    match d\n        .Some(let r) => return r.0\n        .None => return y\n", "")]
+    [InlineData("G2947", "pt-i", "func f(c: bool, y: ref/i32, w: ref/i32, x: ref/i32, p: Option<(ref{y}/i32, ref{y}/i32)>) -> ref{y}/i32\n    w outlives y\n    let d = if c => p else => .Some((w, x))\n    match d\n        .Some(let r) => return r.1\n        .None => return y\n", "UnprovenOriginRelation_Kd: .Some(let r) => return r.1")]
     [InlineData("G2947", "j1", "func me(v: ref{origin a}/i64) -> Result<i64, ref{a}/i64> => .Err(v)\nfunc f(c: bool, n: ref/i64, m: ref/i64) -> ()\n    let j = if c => .Err(n) else => me(m)\n", "")]
     [InlineData("G2947", "c1", "func me(v: ref{origin a}/i64) -> Result<i64, ref{a}/i64> => .Err(v)\nfunc f(c: bool, n: ref/i64, m: ref/i64) -> ()\n    let g = func [n, m] (q: bool)\n        if q => return .Err(n)\n        return me(m)\n    let r = g(c)\n", "")]
-    [InlineData("guard", "res2-v", "func f(c: bool, n: ref/i32, m: ref/i32, p: Result<ref{n}/i32, ref{m}/i32>, x: ref/i32) -> Result<ref{n}/i32, ref{m}/i32>\n    origin x outlives n\n    let j = if c => .Ok(x) else => p\n    return j\n", "")]
-    [InlineData("G2947", "res2-i", "func f(c: bool, n: ref/i32, m: ref/i32, p: Result<ref{n}/i32, ref{m}/i32>, x: ref/i32) -> Result<ref{n}/i32, ref{m}/i32>\n    origin x outlives m\n    let j = if c => .Ok(x) else => p\n    return j\n", "UnprovenOriginRelation_Kd: return j")]
+    [InlineData("guard", "res2-v", "func f(c: bool, n: ref/i32, m: ref/i32, p: Result<ref{n}/i32, ref{m}/i32>, x: ref/i32) -> Result<ref{n}/i32, ref{m}/i32>\n    x outlives n\n    let j = if c => .Ok(x) else => p\n    return j\n", "")]
+    [InlineData("G2947", "res2-i", "func f(c: bool, n: ref/i32, m: ref/i32, p: Result<ref{n}/i32, ref{m}/i32>, x: ref/i32) -> Result<ref{n}/i32, ref{m}/i32>\n    x outlives m\n    let j = if c => .Ok(x) else => p\n    return j\n", "UnprovenOriginRelation_Kd: return j")]
     [InlineData("G1421", "con-tup", "struct Con {origin a}\n    public let f: (ref{a}/i32) -> i32\n    public init(f: (ref{a}/i32) -> i32) => self.f = f@move\nfunc f(c: bool, y: ref/i32, w: ref/i32, p: (i32, Con{y}), k: Con{w}) -> i32\n    let d = if c => p@move else => (2, k@move)\n    return 0\n", "")]
     [InlineData("guard", "bad-name", WaitedJoin + "    let d = if c => p else => .Some(nope)\n    return use(d)\n", "UnresolvedBinding_Kd: let d = if c => p else => .Some(nope)")]
     [InlineData("G2947", "bad-type", WaitedJoin + "    let d = if c => p else => .Some(true)\n    return use(d)\n", "TypeMismatch_Kd: let d = if c => p else => .Some(true)")]
@@ -807,22 +807,22 @@ public partial class ApplicabilityChainRegressionTest
     // SPEC 4.3.1 Places, 10.5.1, 10.8, 15.3.6, 15.6.1 (PLAN G1421): in a call's or a construction's evidence, parts whose Origins differ at a contravariant
     // position meet at a variable of the call's own solve, which every part bounds: the candidate is applicable by structure, and each unproven relation is
     // its part's record after the selection. -ip lacks `x outlives p`, -iq `x outlives q`; cp-mix-i lacks the slot's other binding's.
-    [InlineData("G1421", "cp-arg-v", CallPlaces + "    origin x outlives p\n    origin x outlives q\n    return tellAll(listOf([a@move, b@move]), x)\n", "")]
-    [InlineData("G1421", "cp-arg-ip", CallPlaces + "    origin x outlives q\n    return tellAll(listOf([a@move, b@move]), x)\n", "UnprovenOriginRelation_Kd: return tellAll(listOf([a@move, b@move]), x)")]
-    [InlineData("G1421", "cp-arg-iq", CallPlaces + "    origin x outlives p\n    return tellAll(listOf([a@move, b@move]), x)\n", "UnprovenOriginRelation_Kd: return tellAll(listOf([a@move, b@move]), x)")]
-    [InlineData("G1421", "cp-if-v", CallPlaces + "    origin x outlives p\n    origin x outlives q\n    return tellAll(listOf(if c => [a@move] else => [b@move]), x)\n", "")]
-    [InlineData("G1421", "cp-if-ip", CallPlaces + "    origin x outlives q\n    return tellAll(listOf(if c => [a@move] else => [b@move]), x)\n", "UnprovenOriginRelation_Kd: return tellAll(listOf(if c => [a@move] else => [b@move]), x)")]
-    [InlineData("G1421", "cp-if-iq", CallPlaces + "    origin x outlives p\n    return tellAll(listOf(if c => [a@move] else => [b@move]), x)\n", "UnprovenOriginRelation_Kd: return tellAll(listOf(if c => [a@move] else => [b@move]), x)")]
-    [InlineData("G1421", "cp-let-v", CallPlaces + "    origin x outlives p\n    origin x outlives q\n    let r = two([a@move], [b@move])\n    return tellAll(r@move, x)\n", "")]
-    [InlineData("G1421", "cp-let-ip", CallPlaces + "    origin x outlives q\n    let r = two([a@move], [b@move])\n    return tellAll(r@move, x)\n", "UnprovenOriginRelation_Kd: let r = two([a@move], [b@move])")]
-    [InlineData("G1421", "cp-let-iq", CallPlaces + "    origin x outlives p\n    let r = two([a@move], [b@move])\n    return tellAll(r@move, x)\n", "UnprovenOriginRelation_Kd: let r = two([a@move], [b@move])")]
-    [InlineData("G1421", "cp-case-v", CallPlaces + "    origin x outlives p\n    origin x outlives q\n    let r = Option.Some([a@move, b@move])\n    return tellCase(r@move, x)\n", "")]
-    [InlineData("G1421", "cp-case-ip", CallPlaces + "    origin x outlives q\n    let r = Option.Some([a@move, b@move])\n    return tellCase(r@move, x)\n", "UnprovenOriginRelation_Kd: let r = Option.Some([a@move, b@move])")]
-    [InlineData("G1421", "cp-case-iq", CallPlaces + "    origin x outlives p\n    let r = Option.Some([a@move, b@move])\n    return tellCase(r@move, x)\n", "UnprovenOriginRelation_Kd: let r = Option.Some([a@move, b@move])")]
-    [InlineData("G1421", "cp-mix-v", CallPlaces + "    origin x outlives p\n    origin x outlives q\n    origin x outlives u\n    return tellAll(mix(d@move, [a@move, b@move]), x)\n", "")]
-    [InlineData("G1421", "cp-mix-i", CallPlaces + "    origin x outlives p\n    origin x outlives q\n    return tellAll(mix(d@move, [a@move, b@move]), x)\n", "UnprovenOriginRelation_Kd: return tellAll(mix(d@move, [a@move, b@move]), x)")]
-    [InlineData("G1421", "cp-ovl-v", CallPlaces + "    origin x outlives p\n    origin x outlives q\n    return tellAll(over([a@move, b@move]), x)\n", "")]
-    [InlineData("G1421", "cp-ovl-i", CallPlaces + "    origin x outlives p\n    return tellAll(over([a@move, b@move]), x)\n", "UnprovenOriginRelation_Kd: return tellAll(over([a@move, b@move]), x)")]
+    [InlineData("G1421", "cp-arg-v", CallPlaces + "    x outlives p\n    x outlives q\n    return tellAll(listOf([a@move, b@move]), x)\n", "")]
+    [InlineData("G1421", "cp-arg-ip", CallPlaces + "    x outlives q\n    return tellAll(listOf([a@move, b@move]), x)\n", "UnprovenOriginRelation_Kd: return tellAll(listOf([a@move, b@move]), x)")]
+    [InlineData("G1421", "cp-arg-iq", CallPlaces + "    x outlives p\n    return tellAll(listOf([a@move, b@move]), x)\n", "UnprovenOriginRelation_Kd: return tellAll(listOf([a@move, b@move]), x)")]
+    [InlineData("G1421", "cp-if-v", CallPlaces + "    x outlives p\n    x outlives q\n    return tellAll(listOf(if c => [a@move] else => [b@move]), x)\n", "")]
+    [InlineData("G1421", "cp-if-ip", CallPlaces + "    x outlives q\n    return tellAll(listOf(if c => [a@move] else => [b@move]), x)\n", "UnprovenOriginRelation_Kd: return tellAll(listOf(if c => [a@move] else => [b@move]), x)")]
+    [InlineData("G1421", "cp-if-iq", CallPlaces + "    x outlives p\n    return tellAll(listOf(if c => [a@move] else => [b@move]), x)\n", "UnprovenOriginRelation_Kd: return tellAll(listOf(if c => [a@move] else => [b@move]), x)")]
+    [InlineData("G1421", "cp-let-v", CallPlaces + "    x outlives p\n    x outlives q\n    let r = two([a@move], [b@move])\n    return tellAll(r@move, x)\n", "")]
+    [InlineData("G1421", "cp-let-ip", CallPlaces + "    x outlives q\n    let r = two([a@move], [b@move])\n    return tellAll(r@move, x)\n", "UnprovenOriginRelation_Kd: let r = two([a@move], [b@move])")]
+    [InlineData("G1421", "cp-let-iq", CallPlaces + "    x outlives p\n    let r = two([a@move], [b@move])\n    return tellAll(r@move, x)\n", "UnprovenOriginRelation_Kd: let r = two([a@move], [b@move])")]
+    [InlineData("G1421", "cp-case-v", CallPlaces + "    x outlives p\n    x outlives q\n    let r = Option.Some([a@move, b@move])\n    return tellCase(r@move, x)\n", "")]
+    [InlineData("G1421", "cp-case-ip", CallPlaces + "    x outlives q\n    let r = Option.Some([a@move, b@move])\n    return tellCase(r@move, x)\n", "UnprovenOriginRelation_Kd: let r = Option.Some([a@move, b@move])")]
+    [InlineData("G1421", "cp-case-iq", CallPlaces + "    x outlives p\n    let r = Option.Some([a@move, b@move])\n    return tellCase(r@move, x)\n", "UnprovenOriginRelation_Kd: let r = Option.Some([a@move, b@move])")]
+    [InlineData("G1421", "cp-mix-v", CallPlaces + "    x outlives p\n    x outlives q\n    x outlives u\n    return tellAll(mix(d@move, [a@move, b@move]), x)\n", "")]
+    [InlineData("G1421", "cp-mix-i", CallPlaces + "    x outlives p\n    x outlives q\n    return tellAll(mix(d@move, [a@move, b@move]), x)\n", "UnprovenOriginRelation_Kd: return tellAll(mix(d@move, [a@move, b@move]), x)")]
+    [InlineData("G1421", "cp-ovl-v", CallPlaces + "    x outlives p\n    x outlives q\n    return tellAll(over([a@move, b@move]), x)\n", "")]
+    [InlineData("G1421", "cp-ovl-i", CallPlaces + "    x outlives p\n    return tellAll(over([a@move, b@move]), x)\n", "UnprovenOriginRelation_Kd: return tellAll(over([a@move, b@move]), x)")]
     public void ACommonTypeFormationHasItsVerdict(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 
@@ -846,7 +846,7 @@ public partial class ApplicabilityChainRegressionTest
     {
         const string Local = "var z: i32 = 7\nlet v = z@ref\n";
         Check("read-v", "i32", string.Empty, "w", $"return use({read})", string.Empty);
-        Check("return-v", "Option<ref{y}/i32>", "origin w outlives y\n", "w", $"return {read}", string.Empty);
+        Check("return-v", "Option<ref{y}/i32>", "w outlives y\n", "w", $"return {read}", string.Empty);
         Check("return-i", "Option<ref{y}/i32>", string.Empty, "w", $"return {read}", $"UnprovenOriginRelation_Kd: return {read}");
         Check("write-v", "i32", Local, "v", $"let r = use({read})\nz = 8\nreturn r + z", string.Empty);
         Check("write-i", "i32", Local, "v", $"z = 8\nreturn use({read})", "ComparisonLoanConflict_Kd: z = 8");

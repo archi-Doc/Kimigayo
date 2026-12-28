@@ -46,7 +46,7 @@ internal static class OriginProofWorkloads
             var last = $"ref{{o{size}}}/i32";
             return $"func g<{string.Join(", ", links.Select(static i => $"T{i}"))}>({origins}, {string.Join(", ", links.Select(static i => $"m{i}: Option<T{i}>"))}) -> {last}\n" +
                 string.Concat(links.Select(static i => $"    T{i} is {Link(i)}\n")) + "    return o0\n" +
-                $"func u({origins}) -> {last}\n" + string.Concat(links.Select(static i => $"    origin o{i} outlives o{i + 1}\n")) +
+                $"func u({origins}) -> {last}\n" + string.Concat(links.Select(static i => $"    o{i} outlives o{i + 1}\n")) +
                 string.Concat(links.Select(static i => $"    let m{i}: Option<{Link(i)}> = .None\n")) +
                 $"    return g({string.Join(", ", Enumerable.Range(0, size + 1).Select(static i => $"o{i}"))}, {string.Join(", ", links.Select(static i => $"m{i}"))})\npublic func main() => ()\n";
         }
@@ -66,13 +66,13 @@ internal static class OriginProofWorkloads
             {
                 if (family != "chain-broken" || i != size / 2)
                 {
-                    source.Append("    origin o").Append(i).Append(" outlives o").Append(i + 1).Append('\n');
+                    source.Append("    o").Append(i).Append(" outlives o").Append(i + 1).Append('\n');
                 }
             }
 
             if (family == "cycle")
             {
-                source.Append("    origin o").Append(size).Append(" outlives o0\n");
+                source.Append("    o").Append(size).Append(" outlives o0\n");
             }
 
             source.Append("    return o0\npublic func main() => ()\n");
@@ -103,7 +103,7 @@ internal static class OriginProofWorkloads
             source.Append(") -> ref{p").Append(size).Append("}/i32\n");
             for (var i = 0; i < size; i++)
             {
-                source.Append("    origin p").Append(i).Append(" outlives p").Append(i + 1).Append('\n');
+                source.Append("    p").Append(i).Append(" outlives p").Append(i + 1).Append('\n');
             }
 
             source.Append("    return f(");
@@ -155,10 +155,10 @@ internal static class OriginProofWorkloads
                 source.Append("func g(c: bool, a: ref/i32, b: ref/i32, x: ref/i32").Append(holders).Append(keep).Append(") -> i32\n    let k: ref{x}/i32 = a\n    return k@follow\n");
                 break;
             case "proven":
-                source.Append("func g(c: bool, a: ref/i32, b: ref/i32, x: ref/i32").Append(holders).Append(keep).Append(") -> i32\n    origin a outlives x\n    origin b outlives x\n    let k: ref{x}/i32 = if c => a else => b\n    return k@follow\n");
+                source.Append("func g(c: bool, a: ref/i32, b: ref/i32, x: ref/i32").Append(holders).Append(keep).Append(") -> i32\n    a outlives x\n    b outlives x\n    let k: ref{x}/i32 = if c => a else => b\n    return k@follow\n");
                 break;
             case "transitive":
-                source.Append("func g(c: bool, a: ref/i32, b: ref/i32, d: ref/i32, x: ref/i32").Append(holders).Append(keep).Append(") -> i32\n    origin b outlives x\n    origin d outlives x\n    origin a outlives d\n    let k: ref{x}/i32 = if c => a else => b\n    return k@follow\n");
+                source.Append("func g(c: bool, a: ref/i32, b: ref/i32, d: ref/i32, x: ref/i32").Append(holders).Append(keep).Append(") -> i32\n    b outlives x\n    d outlives x\n    a outlives d\n    let k: ref{x}/i32 = if c => a else => b\n    return k@follow\n");
                 break;
             case "result":
                 source.Append("func g(p: ref/Holder").Append(holders).Append(keep).Append(") -> ref{p}/ref{p}/i32 => p.item@ref\n");
@@ -167,7 +167,7 @@ internal static class OriginProofWorkloads
                 source.Append("func g(p: ref/Holder, q: ref/i32").Append(holders).Append(keep).Append(") -> ref{p}/ref{q}/i32 => p.item@ref\n");
                 break;
             case "anonymous":
-                source.Append("func g(c: bool, a: ref/i32, x: ref/i32").Append(holders).Append(keep).Append(") -> i32\n    origin a outlives x\n    let f = func (n: ref{x}/i32) -> ref{x}/i32 => n\n    return f(a)@follow\n");
+                source.Append("func g(c: bool, a: ref/i32, x: ref/i32").Append(holders).Append(keep).Append(") -> i32\n    a outlives x\n    let f = func (n: ref{x}/i32) -> ref{x}/i32 => n\n    return f(a)@follow\n");
                 break;
             case "generic":
                 source.Append("func g<T>(c: bool, a: ref/T, b: ref/T, x: ref/T").Append(holders).Append(keep).Append(") -> ref{a and b}/T\n    let k = if c => a else => b\n    return k\n");

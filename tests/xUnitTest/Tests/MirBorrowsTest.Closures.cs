@@ -39,7 +39,7 @@ public sealed partial class MirBorrowsTest
                 "directStoreTypedBad: let short = 2", "nestedVarStoreBad: z@follow = 42"],
             Problems("""
                 func exchangeBad(z: uniq/i32, x: ref/i32) -> i32
-                    origin z outlives x
+                    z outlives x
                     var state: ref{x}/i32 = x
                     var exchange = func [var state] (value: ref{x}/i32) -> ref{x}/i32
                         let old = state
@@ -50,7 +50,7 @@ public sealed partial class MirBorrowsTest
                     z@follow = 42
                     return result@follow
                 func exchangeOk(z: uniq/i32, x: ref/i32) -> i32
-                    origin z outlives x
+                    z outlives x
                     var state: ref{x}/i32 = x
                     var exchange = func [var state] (value: ref{x}/i32) -> ref{x}/i32
                         let old = state
@@ -75,7 +75,7 @@ public sealed partial class MirBorrowsTest
                     let z = c(r)
                     return z@follow
                 func holderBad(z: uniq/i32, x: ref/i32) -> i32
-                    origin z outlives x
+                    z outlives x
                     var holder: ref{x}/i32 = x
                     var store = func [holder@uniq] (b: ref{x}/i32) -> i32
                         holder@follow = b
@@ -84,7 +84,7 @@ public sealed partial class MirBorrowsTest
                     z@follow = 42
                     return holder@follow
                 func holderMovedBad(z: uniq/i32, x: ref/i32) -> i32
-                    origin z outlives x
+                    z outlives x
                     var holder: ref{x}/i32 = x
                     var store = func [holder@uniq] (b: ref{x}/i32) -> i32
                         holder@follow = b
@@ -93,7 +93,7 @@ public sealed partial class MirBorrowsTest
                     z@follow = 42
                     return holder@follow
                 func slotBad(z: uniq/i32, x: ref/i32, slot: uniq/ref{x}/i32) -> i32
-                    origin z outlives x
+                    z outlives x
                     var store = func [slot@move] (b: ref{x}/i32) -> i32
                         slot@follow = b
                         return 0
@@ -101,7 +101,7 @@ public sealed partial class MirBorrowsTest
                     z@follow = 42
                     return 0
                 func slotMovedBad(z: uniq/i32, x: ref/i32, slot: uniq/ref{x}/i32) -> i32
-                    origin z outlives x
+                    z outlives x
                     var store = func [slot@move] (b: ref{x}/i32) -> i32
                         slot@follow = b
                         return 0
@@ -109,7 +109,7 @@ public sealed partial class MirBorrowsTest
                     z@follow = 42
                     return 0
                 func letBad(z: uniq/i32, x: ref/i32, w: uniq/i32) -> i32
-                    origin z outlives x
+                    z outlives x
                     let r: ref{x}/i32 = x
                     var c = func [r, w] (v: ref{x}/i32) -> i32
                         w@follow = v@follow
@@ -118,7 +118,7 @@ public sealed partial class MirBorrowsTest
                     z@follow = 42
                     return c(x)
                 func varBad(z: uniq/i32, x: ref/i32, w: uniq/i32) -> i32
-                    origin z outlives x
+                    z outlives x
                     let r: ref{x}/i32 = x
                     var c = func [var r, w] (v: ref{x}/i32) -> i32
                         w@follow = v@follow
@@ -127,14 +127,14 @@ public sealed partial class MirBorrowsTest
                     z@follow = 42
                     return c(x)
                 func setOk(z: uniq/i32, x: ref/i32) -> i32
-                    origin z outlives x
+                    z outlives x
                     var state: ref{x}/i32 = x
                     var set = func [var state] (value: ref{x}/i32) => state = value
                     set(z@follow@ref)
                     z@follow = 42
                     return 0
                 func updateOk(z: uniq/i32, x: ref/i32, out: uniq/i32)
-                    origin z outlives x
+                    z outlives x
                     var copyOut = func [x, out] (value: ref/i32) => out@follow = value@follow + x@follow
                     copyOut(z@follow@ref)
                     z@follow = 42
@@ -144,7 +144,7 @@ public sealed partial class MirBorrowsTest
                     remember(z@follow@ref)
                     remember(x)
                 func updateNamedBad(z: uniq/i32, x: ref/i32, out: uniq/i32)
-                    origin z outlives x
+                    z outlives x
                     let first: ref{x}/i32 = x
                     var copyOut = func [first, out] (value: ref{x}/i32) => out@follow = value@follow + first@follow
                     copyOut(z@follow@ref)
@@ -155,7 +155,7 @@ public sealed partial class MirBorrowsTest
                     remember(z@follow@ref)
                     remember(x)
                 func updateBad(z: uniq/i32, x: ref/i32, out: uniq/i32)
-                    origin z outlives x
+                    z outlives x
                     let first: ref{x}/i32 = x
                     var copyOut = func [first, out] (value: ref{x}/i32) => out@follow = value@follow + first@follow
                     copyOut(z@follow@ref)
@@ -167,7 +167,7 @@ public sealed partial class MirBorrowsTest
                     z@follow = 43
                     remember(x)
                 func refStoreBad(z: uniq/i32, x: ref/i32) -> i32
-                    origin z outlives x
+                    z outlives x
                     var holder: ref{x}/i32 = x
                     var store = func [holder@uniq] (b: ref{x}/i32) -> i32
                         holder@follow = b
@@ -177,7 +177,7 @@ public sealed partial class MirBorrowsTest
                     z@follow = 42
                     return holder@follow
                 func refExchangeBad(z: uniq/i32, x: ref/i32) -> i32
-                    origin z outlives x
+                    z outlives x
                     var state: ref{x}/i32 = x
                     var exchange = func [var state] (value: ref{x}/i32) -> ref{x}/i32
                         let old = state
@@ -189,7 +189,7 @@ public sealed partial class MirBorrowsTest
                     z@follow = 42
                     return result@follow
                 func refTwiceBad(z: uniq/i32, x: ref/i32) -> i32
-                    origin z outlives x
+                    z outlives x
                     var holder: ref{x}/i32 = x
                     var store = func [holder@uniq] (b: ref{x}/i32) -> i32
                         holder@follow = b
@@ -246,7 +246,7 @@ public sealed partial class MirBorrowsTest
                         let n = c(none)
                     return 0
                 func nestedVarStoreBad(z: uniq/i32, x: ref/i32) -> i32
-                    origin z outlives x
+                    z outlives x
                     var last: ref{x}/i32 = x
                     var remember = func [var last] (value: ref{x}/i32) -> ref{x}/i32
                         let old = last
@@ -258,7 +258,7 @@ public sealed partial class MirBorrowsTest
                     let r = outer(x)
                     return r@follow
                 func nestedVarStoreOk(z: uniq/i32, x: ref/i32) -> i32
-                    origin z outlives x
+                    z outlives x
                     var last: ref{x}/i32 = x
                     var remember = func [var last] (value: ref{x}/i32) -> ref{x}/i32
                         let old = last
@@ -342,27 +342,27 @@ public sealed partial class MirBorrowsTest
                     y = 5
                     usep2(q.0)
                 func signatureResultBad(z: uniq/i32, x: ref/i32) -> i32
-                    origin z outlives x
+                    z outlives x
                     let f = func (b: ref{x}/i32) -> ref{x}/i32 => b
                     let r = f(z@follow@ref)
                     z@follow = 42
                     return r@follow
                 func signatureResultOk(z: uniq/i32, x: ref/i32) -> i32
-                    origin z outlives x
+                    z outlives x
                     let f = func (b: ref{x}/i32) -> ref{x}/i32 => b
                     let r = f(z@follow@ref)
                     let n = r@follow
                     z@follow = 42
                     return n
                 func signatureCaptureBad(z: uniq/i32, x: ref/i32) -> i32
-                    origin z outlives x
+                    z outlives x
                     let r: ref{x}/i32 = z@follow@ref
                     let f = func [r] () -> ref{x}/i32 => r
                     let v = f()
                     z@follow = 42
                     return v@follow
                 func signatureCaptureOk(z: uniq/i32, x: ref/i32) -> i32
-                    origin z outlives x
+                    z outlives x
                     let r: ref{x}/i32 = z@follow@ref
                     let f = func [r] () -> ref{x}/i32 => r
                     let v = f()
@@ -370,14 +370,14 @@ public sealed partial class MirBorrowsTest
                     z@follow = 42
                     return n
                 func signaturePremiseBad(z: uniq/i32, x: ref/i32) -> i32
-                    origin z outlives x
+                    z outlives x
                     let r: ref{z}/i32 = z@follow@ref
                     let f = func [r] () -> ref{x}/i32 => r
                     let v = f()
                     z@follow = 42
                     return v@follow
                 func signaturePremiseOk(z: uniq/i32, x: ref/i32) -> i32
-                    origin z outlives x
+                    z outlives x
                     let r: ref{z}/i32 = z@follow@ref
                     let f = func [r] () -> ref{x}/i32 => r
                     let v = f()
@@ -395,7 +395,7 @@ public sealed partial class MirBorrowsTest
                     n = 5
                     return r@follow
                 func nestedVarResultBad(z: uniq/i32, x: ref/i32) -> i32
-                    origin z outlives x
+                    z outlives x
                     let r: ref{x}/i32 = z@follow@ref
                     var get = func [r] () -> ref{x}/i32 => r
                     let outer = func [get@move] () -> ref{x}/i32 => get()
@@ -403,7 +403,7 @@ public sealed partial class MirBorrowsTest
                     z@follow = 42
                     return v@follow
                 func nestedVarResultOk(z: uniq/i32, x: ref/i32) -> i32
-                    origin z outlives x
+                    z outlives x
                     let r: ref{x}/i32 = z@follow@ref
                     var get = func [r] () -> ref{x}/i32 => r
                     let outer = func [get@move] () -> ref{x}/i32 => get()
@@ -412,7 +412,7 @@ public sealed partial class MirBorrowsTest
                     z@follow = 42
                     return n
                 func nestedConsumingBad(z: uniq/i32, x: ref/i32) -> i32
-                    origin z outlives x
+                    z outlives x
                     let r: ref{x}/i32 = z@follow@ref
                     var get = func [r] () -> ref{x}/i32 => r
                     let outer = func [get@move] () -> ref{x}/i32 => get@move()
@@ -420,7 +420,7 @@ public sealed partial class MirBorrowsTest
                     z@follow = 42
                     return v@follow
                 func nestedConsumingOk(z: uniq/i32, x: ref/i32) -> i32
-                    origin z outlives x
+                    z outlives x
                     let r: ref{x}/i32 = z@follow@ref
                     var get = func [r] () -> ref{x}/i32 => r
                     let outer = func [get@move] () -> ref{x}/i32 => get@move()
@@ -787,7 +787,7 @@ public sealed partial class MirBorrowsTest
                     public init(slot: uniq{a}/T) => self.slot = slot
                     public func set(self: uniq/Self) => ()
                 func holderReadOk(z: uniq/i32, x: ref/i32) -> i32
-                    origin z outlives x
+                    z outlives x
                     var holder: ref{x}/i32 = x
                     var store = func [holder@uniq] (b: ref{x}/i32) -> i32
                         holder@follow = b
@@ -1139,7 +1139,7 @@ public sealed partial class MirBorrowsTest
     [Fact]
     public void AClosureCallsWorkStaysLinearInItsCapturesAndCalls()
     {
-        const string Shape = "func shape(z: uniq/i32, x: ref/i32)\n    origin z outlives x\n    var last: ref{x}/i32 = x\n" +
+        const string Shape = "func shape(z: uniq/i32, x: ref/i32)\n    z outlives x\n    var last: ref{x}/i32 = x\n" +
             "«N:    var r{0}: ref{{x}}/i32 = x\n»    var c = func [var last«N:, var r{0}»] (v: ref{x}/i32) => last = v\n«K:    c(x)\n»";
         long[] inN = [.. new[] { 8, 16, 32 }.Select(n => Measured(Prelude + Expand(Shape, n, 8)).Work)];
         long[] inK = [.. new[] { 8, 16, 32 }.Select(k => Measured(Prelude + Expand(Shape, 8, k)).Work)];
@@ -1176,7 +1176,7 @@ public sealed partial class MirBorrowsTest
                 public init(value: E) => self.value = value@move
             func putAny2c3<U, V>(t: uniq/U, v: V) => ()
             func stores(z: uniq/i32, x: ref/i32) -> i32
-                origin z outlives x
+                z outlives x
                 var holder: ref{x}/i32 = x
                 var store = func [holder@uniq] (b: ref{x}/i32) -> i32
                     holder@follow = b

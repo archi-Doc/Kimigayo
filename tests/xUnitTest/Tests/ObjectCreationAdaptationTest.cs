@@ -228,8 +228,8 @@ public class ObjectCreationAdaptationTest(ITestOutputHelper output)
         { "upcastStaticSame", ObjectUpcast("{static}", string.Empty, "static", "dog@objref/Animal{static}\n    _ = a"), string.Empty },
         { "upcastObjStaticBad", ObjectUpcast("{static}", string.Empty, "static", "dog@move@obj/Animal{w}\n    _ = a@move"), "UnprovenOriginRelation_Kd dog@move" },
         { "upcastObjStaticSame", ObjectUpcast("{static}", string.Empty, "static", "dog@move@obj/Animal{static}\n    _ = a@move"), string.Empty },
-        { "upcastOriginOk", ObjectUpcast(string.Empty, "origin x outlives w\n    ", "x", "dog@objref/Animal{w}\n    _ = a"), "UnprovenConstraint_Kd dog@objref/Animal{w}" },
-        { "upcastOriginSame", ObjectUpcast(string.Empty, "origin x outlives w\n    ", "x", "dog@objref/Animal{x}\n    _ = a"), "UnprovenConstraint_Kd dog@objref/Animal{x}" },
+        { "upcastOriginOk", ObjectUpcast(string.Empty, "x outlives w\n    ", "x", "dog@objref/Animal{w}\n    _ = a"), "UnprovenConstraint_Kd dog@objref/Animal{w}" },
+        { "upcastOriginSame", ObjectUpcast(string.Empty, "x outlives w\n    ", "x", "dog@objref/Animal{x}\n    _ = a"), "UnprovenConstraint_Kd dog@objref/Animal{x}" },
     };
 
     [Theory]
@@ -257,7 +257,7 @@ public class ObjectCreationAdaptationTest(ITestOutputHelper output)
 
     private static string ObjectView(string local, string adapt)
         => "struct Rh<h/V>\n    h is ref\n    public var r: h/V\n    public init(r: h/V) => self.r = r\npublic func main() => ()\n\n" +
-            $"func view(x: ref/i32, w: ref/i32) -> ()\n    origin x outlives w\n    {local}\n    let a = {adapt}\n";
+            $"func view(x: ref/i32, w: ref/i32) -> ()\n    x outlives w\n    {local}\n    let a = {adapt}\n";
 
     private static string ObjectUpcast(string parameter, string premise, string origin, string adapt)
         => "open struct Animal {origin a}\n    public let r: ref{a}/i32\n    public init(r: ref{a}/i32) => self.r = r\n" +

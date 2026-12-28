@@ -122,7 +122,7 @@ public class DeclaredOriginSlotTest
     [Fact]
     public void AProjectionOfAnAbsentSlotIsReportedOncePerProjection()
     {
-        var source = "public struct Renamed<T> {origin buffer}\n    private let data: ref{buffer}/T\nfunc forward<T>(value: Renamed<T>, other: Renamed<T>) -> Renamed<T>{origin result}\n    origin other.source outlives value.source\n    return value\n" + Main;
+        var source = "public struct Renamed<T> {origin buffer}\n    private let data: ref{buffer}/T\nfunc forward<T>(value: Renamed<T>, other: Renamed<T>) -> Renamed<T>{origin result}\n    other.source outlives value.source\n    return value\n" + Main;
         var records = DiagnosticCorpus.Check(source).Diagnostics;
         var errors = records.Where(static x => x.Code == nameof(DiagnosticCode.InvalidOriginBinding_Kd)).ToArray();
         Assert.Equal(
@@ -145,7 +145,7 @@ public class DeclaredOriginSlotTest
     [Fact]
     public void AnIndependentMismatchBesideAnAbsentSlotIsReported()
     {
-        var source = "public struct Renamed<T> {origin buffer}\n    private let data: ref{buffer}/T\nfunc wrong<T>(value: Renamed<T>) -> Renamed<T>{origin result}\n    origin result outlives value.sorce\n    return 1\n" + Main;
+        var source = "public struct Renamed<T> {origin buffer}\n    private let data: ref{buffer}/T\nfunc wrong<T>(value: Renamed<T>) -> Renamed<T>{origin result}\n    result outlives value.sorce\n    return 1\n" + Main;
         var errors = DiagnosticCorpus.Check(source).Diagnostics;
         Assert.Equal([nameof(DiagnosticCode.InvalidOriginBinding_Kd), nameof(DiagnosticCode.TypeMismatch_Kd)], errors.Select(static x => x.Code).ToArray());
     }
@@ -160,7 +160,7 @@ public class DeclaredOriginSlotTest
     [InlineData(SlotW + "func f(w: ref/W, b: ref{w.zz}/i32) => ()", "InvalidOriginBinding_Kd: zz")]
     [InlineData(SlotW + "func f(w: ref/W, b: ref{(w.zz)}/i32) => ()", "InvalidOriginBinding_Kd: zz")]
     [InlineData(SlotW + "func f(a: ref/i32, w: ref/W, b: ref{w.zz and a}/i32) => ()", "InvalidOriginBinding_Kd: zz")]
-    [InlineData(SlotW + "func f(a: ref/i32, w: ref/W)\n    origin (w.zz) outlives a\n    ()", "InvalidOriginBinding_Kd: zz")]
+    [InlineData(SlotW + "func f(a: ref/i32, w: ref/W)\n    (w.zz) outlives a\n    ()", "InvalidOriginBinding_Kd: zz")]
     [InlineData(
         SlotW + "func leak(a: ref/i32) -> i32\n    var arr: Array<ref/i32> = []\n    arr.append(a)\n    var w: W{origin x} = W.init(items: arr@move)\n" +
             "    let put = func [] (slot: uniq/Array<ref{x}/i32>, v: ref/i32) => slot@follow.append(v)\n    return 0",

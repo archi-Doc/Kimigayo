@@ -50,7 +50,7 @@ public partial class SourceDocumentAndDiagnosticTest
     {
         const string Header = "func f(x: ref{origin a}/i32, y: ref{origin b}/i32)\n";
         var donor = CompilationTestHelper.Parse(Header + "    origin a = b\n    ()\nlet unrelated = 2 +", "donor.kimi");
-        var recipient = CompilationTestHelper.ParseSuccess(Header + "    origin a outlives b\n    ()", "recipient.kimi");
+        var recipient = CompilationTestHelper.ParseSuccess(Header + "    a outlives b\n    ()", "recipient.kimi");
         var from = Assert.Single(KotoTree.Walk(donor.Kotonoha.RootKoto).OfType<FunctionKoto>(), node => node.Name == "f");
         var to = Assert.Single(KotoTree.Walk(recipient.Kotonoha.RootKoto).OfType<FunctionKoto>(), node => node.Name == "f");
         var moved = Assert.Single(OriginClauses.Get(from));

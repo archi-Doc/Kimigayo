@@ -918,8 +918,8 @@ public sealed partial class RecursiveContractTest
     // error (ts-i), and without the premise there is no evidence (8.5.2, orgnp-i). In a body without Type parameters too an instance's
     // Types are erased (InstanceCollector.TypeOf), so User's constructor, whose own `a` stays open, lays out the Field as D's binding (orgctor-v).
     [InlineData("G1418", "org-v", SelStatic + "struct User {origin a}\n    D is Sel<ref{a}/i32>\n    let p: Option<D.(Sel<ref{a}/i32>).Item>\nfunc hold(x: User{static}) => ()\n", "")]
-    [InlineData("G1418", "orgeq-v", SelStatic + "struct User {origin a}\n    D is Sel<ref{a}/i32>\n    let p: Option<D.(Sel<ref{a}/i32>).Item>\nfunc hold(x: User{origin q})\n    origin q outlives static\n    origin static outlives q\n    ()\n", "")]
-    [InlineData("G1418", "orgctor-v", SelStatic + "struct User {origin a}\n    D is Sel<ref{a}/i32>\n    public let p: Option<D.(Sel<ref{a}/i32>).Item>\n    public init() => self.p = .None\nfunc hold(x: User{origin q}) -> i32\n    origin q outlives static\n    origin static outlives q\n    return match x.p\n        .Some(let n) => n\n        .None => 7\n", "")]
+    [InlineData("G1418", "orgeq-v", SelStatic + "struct User {origin a}\n    D is Sel<ref{a}/i32>\n    let p: Option<D.(Sel<ref{a}/i32>).Item>\nfunc hold(x: User{origin q})\n    q outlives static\n    static outlives q\n    ()\n", "")]
+    [InlineData("G1418", "orgctor-v", SelStatic + "struct User {origin a}\n    D is Sel<ref{a}/i32>\n    public let p: Option<D.(Sel<ref{a}/i32>).Item>\n    public init() => self.p = .None\nfunc hold(x: User{origin q}) -> i32\n    q outlives static\n    static outlives q\n    return match x.p\n        .Some(let n) => n\n        .None => 7\n", "")]
     [InlineData("G1418", "ts-v", SelD + "struct User<U>\n    D is Sel<U>\n    let p: Option<D.(Sel<U>).Item>\nfunc hold(x: User<i32>) => ()\n", "")]
     [InlineData("G1418", "ts-i", SelD + "struct User<U>\n    D is Sel<U>\n    let p: Option<D.(Sel<U>).Item>\nfunc hold(x: User<i64>) => ()\n", "UnsatisfiedConstraint_Kd: func hold(x: User<i64>) => ()")]
     [InlineData("G1418", "orgnp-i", SelStatic + "struct User {origin a}\n    let p: Option<D.(Sel<ref{a}/i32>).Item>\nfunc hold(x: User{static}) => ()\n", "UnprovenConstraint_Kd: let p: Option<D.(Sel<ref{a}/i32>).Item>")]
@@ -951,9 +951,9 @@ public sealed partial class RecursiveContractTest
 
     // PLAN G1418-O1 (SPEC 15.2.2, 15.6.5): `origin q outlives static` proves q == static, so the condition's reference is D's declared one
     // at the use (orgout-v) and in a generic body that a caller's own Origin reaches (orggen-v); one direction alone proves nothing (orgone-i).
-    [InlineData("G1418", "orgout-v", SelStatic + "struct User {origin a}\n    D is Sel<ref{a}/i32>\n    let p: Option<D.(Sel<ref{a}/i32>).Item>\nfunc hold(x: User{origin q})\n    origin q outlives static\n    ()\n", "")]
-    [InlineData("G1418", "orggen-v", SelStatic + "struct User {origin a}\n    D is Sel<ref{a}/i32>\n    let p: Option<D.(Sel<ref{a}/i32>).Item>\nfunc hold<Q>(x: User{origin q}, z: Q)\n    origin q outlives static\n    ()\nfunc call(x: User{origin r})\n    origin r outlives static\n    hold<i32>(x@move, 1)\n", "")]
-    [InlineData("G1418", "orgone-i", SelStatic + "struct User {origin a}\n    D is Sel<ref{a}/i32>\n    let p: Option<D.(Sel<ref{a}/i32>).Item>\nfunc hold(x: User{origin q}, y: ref{origin r}/i32)\n    origin q outlives r\n    ()\n", "UnprovenConstraint_Kd: func hold(x: User{origin q}, y: ref{origin r}/i32)")]
+    [InlineData("G1418", "orgout-v", SelStatic + "struct User {origin a}\n    D is Sel<ref{a}/i32>\n    let p: Option<D.(Sel<ref{a}/i32>).Item>\nfunc hold(x: User{origin q})\n    q outlives static\n    ()\n", "")]
+    [InlineData("G1418", "orggen-v", SelStatic + "struct User {origin a}\n    D is Sel<ref{a}/i32>\n    let p: Option<D.(Sel<ref{a}/i32>).Item>\nfunc hold<Q>(x: User{origin q}, z: Q)\n    q outlives static\n    ()\nfunc call(x: User{origin r})\n    r outlives static\n    hold<i32>(x@move, 1)\n", "")]
+    [InlineData("G1418", "orgone-i", SelStatic + "struct User {origin a}\n    D is Sel<ref{a}/i32>\n    let p: Option<D.(Sel<ref{a}/i32>).Item>\nfunc hold(x: User{origin q}, y: ref{origin r}/i32)\n    q outlives r\n    ()\n", "UnprovenConstraint_Kd: func hold(x: User{origin q}, y: ref{origin r}/i32)")]
     public void APremiseSuppliesItsRefinementsByDemand(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", ContractChain.Expand(program + "()"), records);
 

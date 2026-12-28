@@ -9,7 +9,7 @@ public partial class CallOriginRelationTest
 {
     private const string RequiredRf = "contract Lend\n    func lend(self: ref/Self, w: Option<ref{origin x}/Self>) -> ref{x}/i32\nstruct Rf<T> {origin z}\n    public let d: ref{z}/T\n";
 
-    private const string RequiredD = "struct D {origin a, origin b}\n    origin a outlives b\n    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n    public init(x: ref{a}/i32, y: ref{b}/i32)\n        self.x = x\n        self.y = y\n";
+    private const string RequiredD = "struct D {origin a, origin b}\n    a outlives b\n    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n    public init(x: ref{a}/i32, y: ref{b}/i32)\n        self.x = x\n        self.y = y\n";
 
     // SPEC 15.6.1, 15.6.4 step 3, 15.3.7, 8.6.1 (PLAN G2138's comparison half): a required function or getter assumes its result well
     // formed, so the required result's clauses, Rf's published Field condition `OwnedOrigins(T) outlives z` among them, are premises of

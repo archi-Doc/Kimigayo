@@ -8,7 +8,7 @@ namespace XunitTest;
 
 public class AssociatedBindingSetTest
 {
-    private const string Related = "struct Related {origin first, origin second}\n    origin first outlives second\n    public let left: ref{first}/i32\n    public let right: ref{second}/i32\n";
+    private const string Related = "struct Related {origin first, origin second}\n    first outlives second\n    public let left: ref{first}/i32\n    public let right: ref{second}/i32\n";
     private const string Family = "contract C\n    associate Item{origin a, origin b} is Related{first: a, second: b}\nstruct S\n    Self is C\n";
 
     // A result in the family's applied spelling and in the direct one it denotes (SPEC 8.5.1), each before its relation line.
@@ -16,7 +16,7 @@ public class AssociatedBindingSetTest
     private const string Direct = "func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> Related{first: a, second: b}\n";
 
     // Callers of f: one whose clause proves p outlives q, one without it, and one passing a single Origin.
-    private const string Proving = "func g(p: ref/i32, q: ref/i32) -> ref{q}/i32\n    origin p outlives q\n    let t = f(p, q)\n    return t.right\n";
+    private const string Proving = "func g(p: ref/i32, q: ref/i32) -> ref{q}/i32\n    p outlives q\n    let t = f(p, q)\n    return t.right\n";
     private const string Unproving = "func g(p: ref/i32, q: ref/i32) -> ref{q}/i32\n    let t = f(p, q)\n    return t.right\n";
     private const string OneOrigin = "func g(p: ref/i32) -> ref{p}/i32\n    let t = f(p, p)\n    return t.right\n";
     private const string Main = "public func main() => ()\n";
@@ -33,9 +33,9 @@ public class AssociatedBindingSetTest
     // Related{first: a, second: b}`; so every row is valid. The rows "" and "origin b outlives a" were labelled invalid before that
     // reading: a corrected label, not a weakening, since each call still proves the domain (ACallProvesTheBoundNominalDomain).
     [Theory]
-    [InlineData("origin a outlives b")]
+    [InlineData("a outlives b")]
     [InlineData("")]
-    [InlineData("origin b outlives a")]
+    [InlineData("b outlives a")]
     public void BindingSetsPublishTheBoundNominalDomain(string relation)
     {
         var source = Related + Family + Applied + "    " + relation + "\n    $abort(\"unused\")";
@@ -53,10 +53,10 @@ public class AssociatedBindingSetTest
     [InlineData("", true, Proving, null)]
     [InlineData("", false, Unproving, "t.right")]
     [InlineData("", true, Unproving, "t.right")]
-    [InlineData("origin b outlives a", false, OneOrigin, null)]
-    [InlineData("origin b outlives a", true, OneOrigin, null)]
-    [InlineData("origin b outlives a", false, Unproving, "t.right")]
-    [InlineData("origin b outlives a", true, Unproving, "t.right")]
+    [InlineData("b outlives a", false, OneOrigin, null)]
+    [InlineData("b outlives a", true, OneOrigin, null)]
+    [InlineData("b outlives a", false, Unproving, "t.right")]
+    [InlineData("b outlives a", true, Unproving, "t.right")]
     public void ACallProvesTheBoundNominalDomain(string relation, bool direct, string caller, string? at)
     {
         var source = Related + Family + (direct ? Direct : Applied) + "    " + relation + "\n    $abort(\"unused\")\n" + caller + Main;
@@ -83,7 +83,7 @@ public class AssociatedBindingSetTest
     }
 
     [Theory]
-    [InlineData("origin a outlives b", true)]
+    [InlineData("a outlives b", true)]
     [InlineData("", false)]
     public void ImplementationCannotAddTheNominalDomain(string relation, bool valid)
     {

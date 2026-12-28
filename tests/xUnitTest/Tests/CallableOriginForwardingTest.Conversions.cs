@@ -11,9 +11,9 @@ namespace XunitTest;
 // well-formedness, which each call of the target proves; a weaker target stays an error.
 public partial class CallableOriginForwardingTest
 {
-    private const string WeakerHead = "func k(q: ref/i32, r: ref/i32, f: () -> Option<ref{r}/ref{q}/i32>) -> i32\n    origin r outlives q\n";
+    private const string WeakerHead = "func k(q: ref/i32, r: ref/i32, f: () -> Option<ref{r}/ref{q}/i32>) -> i32\n    r outlives q\n";
 
-    private const string StrongerHead = WeakerHead + "    origin q outlives r\n";
+    private const string StrongerHead = WeakerHead + "    q outlives r\n";
 
     private const string StaticArmType = "() -> Option<ref{static}/i32>";
 
@@ -39,7 +39,7 @@ public partial class CallableOriginForwardingTest
 
     private const string UseWeaker = "func use1(q: ref/i32, g: " + WeakerTarget + ") -> i32\n    let o = g()\n    return 0\n";
 
-    private const string WeakerReturn = "func k(q: ref/i32, r: ref/i32, f: () -> Option<ref{r}/ref{q}/i32>) -> " + WeakerTarget + "\n    origin r outlives q\n";
+    private const string WeakerReturn = "func k(q: ref/i32, r: ref/i32, f: () -> Option<ref{r}/ref{q}/i32>) -> " + WeakerTarget + "\n    r outlives q\n";
 
     private const string WeakerField = "struct H {origin q}\n    var g: " + WeakerTarget + "\n    public init(g: " + WeakerTarget + ") => self.g = g@move\n";
 
@@ -97,9 +97,9 @@ public partial class CallableOriginForwardingTest
 
     private const string ABCHead = "func k(a: ref/i32, b: ref/i32, c: ref/i32, ";
 
-    private const string CB = "    origin c outlives b\n";
+    private const string CB = "    c outlives b\n";
 
-    private const string CBA = CB + "    origin b outlives a\n";
+    private const string CBA = CB + "    b outlives a\n";
 
     private const string MkParameters = "(x: i32, a: ref/i32, b: ref/i32, c: ref/i32) -> Option<";
 
@@ -119,7 +119,7 @@ public partial class CallableOriginForwardingTest
 
     private const string PairFG = "func pair<T>(x: T, y: T) -> i32 => 0\nfunc k(a: ref/i32, b: ref/i32, c: ref/i32, f: " + FnB + ", g: " + FnC + ") -> i32\n";
 
-    private const string PairFgh = "func pair<T>(x: T, y: T) -> i32 => 0\nfunc tri<T>(x: T, y: T, z: T) -> i32 => 0\nfunc k(a: ref/i32, b: ref/i32, c: ref/i32, f: ((ref{a}/ref{b}/i32) -> i32) -> i32, g: ((ref{a}/ref{c}/i32) -> i32) -> i32, h: ((ref{a}/ref{c}/i32) -> i32) -> i32) -> i32\n    origin c outlives b\n";
+    private const string PairFgh = "func pair<T>(x: T, y: T) -> i32 => 0\nfunc tri<T>(x: T, y: T, z: T) -> i32 => 0\nfunc k(a: ref/i32, b: ref/i32, c: ref/i32, f: ((ref{a}/ref{b}/i32) -> i32) -> i32, g: ((ref{a}/ref{c}/i32) -> i32) -> i32, h: ((ref{a}/ref{c}/i32) -> i32) -> i32) -> i32\n    c outlives b\n";
 
     private const string PairWhole = "func pair<T>(x: T, y: T) -> i32 => 0\nenum E<T>\n    P(T, T)\nfunc k(q: bool, a: ref/i32, b: ref/i32, c: ref/i32, f: " + FnB + ", g: " + FnC + ", t: (" + FnC + ", i32), t2: (" + FnC + ", i32), tb: (" + FnB + ", i32)) -> i32\n";
 
@@ -138,13 +138,13 @@ public partial class CallableOriginForwardingTest
 
     private const string HPre = "func h(x: (ref{b}/i32) -> i32, n: i32, b: ref/i32) -> i32 => 0\n";
 
-    private const string KPre = "func k(b: ref/i32, c: ref/i32, f: (ref{c}/i32) -> i32) -> i32\n    origin c outlives b\n    return h(f@move, 1, b)\n";
+    private const string KPre = "func k(b: ref/i32, c: ref/i32, f: (ref{c}/i32) -> i32) -> i32\n    c outlives b\n    return h(f@move, 1, b)\n";
 
     private const string HStatic = "func h(x: (ref{static}/i32) -> i32, n: i64, b: ref/i32) -> i32 => 1\n";
 
-    private const string KCl = "func k(b: ref/i32, c: ref/i32) -> i32\n    origin c outlives b\n";
+    private const string KCl = "func k(b: ref/i32, c: ref/i32) -> i32\n    c outlives b\n";
 
-    private const string KClReady = "func k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    origin c outlives b\n";
+    private const string KClReady = "func k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    c outlives b\n";
 
     private const string LetCl = "    let cl = func [] (x: ref{c}/i32) -> i32 => 0\n";
 
@@ -184,7 +184,7 @@ public partial class CallableOriginForwardingTest
 
     private const string Rank3Static = "func h(f: () -> ref{static}/i32, a: ref/i32, n: uniq/uniq{origin q}/i32) -> i32 => 0\nfunc h(f: () -> ref{a}/i32, a: ref/i32, n: ref/i32) -> i32 => 1\n";
 
-    private const string Rank3K = "func k(a: ref/i32, c: ref/i32, x: uniq/uniq{origin q}/i32, ready: bool) -> i32\n    origin c outlives a\n    let g1 = func [] () -> ref{c}/i32 => $abort(\"x\")\n";
+    private const string Rank3K = "func k(a: ref/i32, c: ref/i32, x: uniq/uniq{origin q}/i32, ready: bool) -> i32\n    c outlives a\n    let g1 = func [] () -> ref{c}/i32 => $abort(\"x\")\n";
 
     private const string LetG2 = "    let g2 = func [] () -> ref{c}/i32 => $abort(\"y\")\n";
 
@@ -192,7 +192,7 @@ public partial class CallableOriginForwardingTest
 
     private const string SelA = "func h<T>(f: (ref{b}/i32) -> i32, a: ref/i32, b: ref/i32, w: ref/i32, n: T) -> ref{a}/i32 => a\n";
 
-    private const string SelK = "func see(p: ref/i32) => ()\nfunc k(a: ref/i32, b: ref/i32)\n    origin a outlives b\n    var z: i32 = 1\n" +
+    private const string SelK = "func see(p: ref/i32) => ()\nfunc k(a: ref/i32, b: ref/i32)\n    a outlives b\n    var z: i32 = 1\n" +
         "    let c = func [] (y: ref{b}/i32) -> i32 => y@follow\n    let v: i32 = 1\n    let r = h(c@move, a, b, z@ref, v)\n    z = 2\n    see(r)\n";
 
     private const string RunOne = "func run(q: ref/i32, f: (ref{q}/i32) -> i32) -> i32 => 0\n";
@@ -251,7 +251,7 @@ public partial class CallableOriginForwardingTest
 
     private const string LetCb = "    let cb = func [] (x: ref{b}/i32) -> i32 => 6\n    return k3(s, cb)\n";
 
-    private const string NestedHn = "    origin s outlives t\n    func hn(x: ref{t}/i32) -> i32 => 5\n";
+    private const string NestedHn = "    s outlives t\n    func hn(x: ref{t}/i32) -> i32 => 5\n";
 
     private const string Pick = "func pick(n: ref/i32) -> ref/i32 => n\n";
 
@@ -263,9 +263,9 @@ public partial class CallableOriginForwardingTest
 
     private const string InnerHead = "func k(a: ref/i32, w: ref/ref{origin b}/i32) -> i32\n";
 
-    private const string BOutlivesA = "    origin b outlives a\n";
+    private const string BOutlivesA = "    b outlives a\n";
 
-    private const string BothWays = BOutlivesA + "    origin a outlives b\n";
+    private const string BothWays = BOutlivesA + "    a outlives b\n";
 
     private const string InnerClosure = "func [] (p: ref/ref{a}/i32) -> i32 => p@follow@follow";
 
@@ -341,28 +341,28 @@ public partial class CallableOriginForwardingTest
 
     private const string InnerHolder = "    let o: Option<H<(ref/ref{a}/i32) -> i32, ref/ref{b}/i32>> = .None\n    return 0\n";
 
-    private const string NestedT = "struct T {origin a}\n    origin a outlives static\n    public let x: ref{a}/i32\n\n" +
+    private const string NestedT = "struct T {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n\n" +
         "    public init(x: ref{a}/i32) => self.x = x\n\n";
 
     private const string NestedClauseHead = NestedT + "func k(q: ref/i32, f: (() -> Option<T{q}>) -> i32) -> i32\n    return 0\n\n";
 
     private const string ClauseK = NestedT + "func k(q: ref/i32, f: (() -> Option<T{q}>) -> i32) -> i32\n" +
-        "    origin q outlives static\n    return 0\n\n";
+        "    q outlives static\n    return 0\n\n";
 
     private const string NestedClauseK = ClauseK + NestedHost;
 
     private const string NestedF = "f: (() -> Option<T{q}>) -> i32";
 
-    private const string ClauseTail = ") -> i32\n    origin q outlives static\n    return 0\n\n" + NestedHost;
+    private const string ClauseTail = ") -> i32\n    q outlives static\n    return 0\n\n" + NestedHost;
 
     private const string NestedHost = "func host(s: ref/i32) -> i32\n";
 
     private const string CaseRHost = "func host(s: ref/i32, r: ref/i32) -> i32\n";
 
-    private const string CaseE = NestedT + "enum E {origin q}\n    origin q outlives static\n    C(ref{q}/i32, (() -> Option<T{q}>) -> i32)\n" +
+    private const string CaseE = NestedT + "enum E {origin q}\n    q outlives static\n    C(ref{q}/i32, (() -> Option<T{q}>) -> i32)\n" +
         "    D((() -> Option<T{q}>) -> i32, ref{q}/i32)\n    N\n\n";
 
-    private const string CaseW = NestedT + "enum W<X> {origin q}\n    X is Copy\n    origin q outlives static\n    C(X, ref{q}/i32, (() -> Option<T{q}>) -> i32)\n    N\n\n";
+    private const string CaseW = NestedT + "enum W<X> {origin q}\n    X is Copy\n    q outlives static\n    C(X, ref{q}/i32, (() -> Option<T{q}>) -> i32)\n    N\n\n";
 
     private const string NestedLet = NestedT + NestedHost + "    let f: (() -> Option<T{s}>) -> i32 = ";
 
@@ -381,10 +381,10 @@ public partial class CallableOriginForwardingTest
 
     private const string Hf = "func hf(x: () -> Option<T{static}>) -> i32 => 5\n\n";
 
-    private const string GenericK = NestedT + "func kk<U>(q: ref/U, " + NestedF + ") -> i32\n    origin q outlives static\n    return 0\n\n";
+    private const string GenericK = NestedT + "func kk<U>(q: ref/U, " + NestedF + ") -> i32\n    q outlives static\n    return 0\n\n";
 
     private const string MethodK = NestedT + "struct H\n    public let n: i32\n\n    public init(n: i32) => self.n = n\n\n" +
-        "    public func m(self: ref/Self, q: ref/i32, " + NestedF + ") -> i32\n        origin q outlives static\n        return 0\n\n";
+        "    public func m(self: ref/Self, q: ref/i32, " + NestedF + ") -> i32\n        q outlives static\n        return 0\n\n";
 
     private const string PlainK = "func k3(q: ref/i32, f: (ref{q}/i32) -> i32) -> i32 => 0\n\n" +
         "func h3(x: ref{static}/i32) -> i32 => 5\n\nfunc h4(x: ref/i32) -> i32 => 5\n\n";
@@ -394,7 +394,7 @@ public partial class CallableOriginForwardingTest
 
     private const string WellFormedOverS = "the 1st parameter's result's well-formedness requires s outlives static, which is not proven";
 
-    private const string K6 = "func k6(q: ref/i32, y: string) -> i32\n    origin q outlives static\n    return 0\n\n";
+    private const string K6 = "func k6(q: ref/i32, y: string) -> i32\n    q outlives static\n    return 0\n\n";
 
     private const string TwoHost = "func host(s: ref/i32, p: ref/i32) -> i32\n";
 
@@ -452,7 +452,7 @@ public partial class CallableOriginForwardingTest
         "func gt<s2/U>(x: (() -> ref{q}/i32, i32), y: s2{origin q}/U) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\n" +
         "func k<s/T>(z: s{origin m}/i32, n: ref";
 
-    private const string CaseLimitBody = ") -> i32\n    s is owner or ref\n    origin n outlives m\n";
+    private const string CaseLimitBody = ") -> i32\n    s is owner or ref\n    n outlives m\n";
 
     private const string CaseLimitUse = "    let h: (ref{t}/i32) -> i32 = use1\n    return h(n)\n";
 
@@ -499,7 +499,7 @@ public partial class CallableOriginForwardingTest
 
     private const string StoredD = "struct D {origin p}\n    Self is Copy\n    public let v: Option<ref{p}/i32>\n    public init(v: Option<ref{p}/i32>) => self.v = v\n";
 
-    private const string StaticF = "func f(q: ref{origin b}/i32) -> i32\n    origin b outlives static\n    var w: D{origin r} = D.init(.None)\n";
+    private const string StaticF = "func f(q: ref{origin b}/i32) -> i32\n    b outlives static\n    var w: D{origin r} = D.init(.None)\n";
 
     private const string KeepK = "    let c = func [w] (k: ref{r}/i32) -> Option<ref{static}/i32> => .Some(k)\n";
 
@@ -539,23 +539,23 @@ public partial class CallableOriginForwardingTest
     // rv1's local annotation fit is at its initializer (H11b D5, R7-O1 H).
     [InlineData("rv1", ClosureR3 + "    return 0\n", "UnprovenOriginRelation_Kd q; UnprovenOriginRelation_Kd ref{r}/ref{q}/i32")]
     [InlineData("rv1_call", ClosureR3 + "    let o = c()\n    return 0\n", "UnprovenOriginRelation_Kd q; UnprovenOriginRelation_Kd ref{r}/ref{q}/i32")]
-    [InlineData("t1c", ChainHead + "i32\n    origin b outlives c\n    let g: " + ChainTarget + " = f@move\n    return 0\n", "")]
+    [InlineData("t1c", ChainHead + "i32\n    b outlives c\n    let g: " + ChainTarget + " = f@move\n    return 0\n", "")]
     [InlineData("t1c_n", ChainHead + "i32\n    let g: " + ChainTarget + " = f@move\n    return 0\n", "UnprovenOriginContract_Kd f@move")]
-    [InlineData("t1d", ChainHead + "i32\n    origin b outlives c\n    func use(g: " + ChainTarget + ") -> i32 => 0\n    return use(f@move)\n", "")]
+    [InlineData("t1d", ChainHead + "i32\n    b outlives c\n    func use(g: " + ChainTarget + ") -> i32 => 0\n    return use(f@move)\n", "")]
     [InlineData("t1d_n", ChainHead + "i32\n    func use(g: " + ChainTarget + ") -> i32 => 0\n    return use(f@move)\n", "UnprovenOriginContract_Kd f@move")]
-    [InlineData("t1o", ChainHead + ChainTarget + "\n    origin b outlives c\n    return f@move\n", "")]
+    [InlineData("t1o", ChainHead + ChainTarget + "\n    b outlives c\n    return f@move\n", "")]
     [InlineData("t1o_n", ChainHead + ChainTarget + "\n    return f@move\n", "UnprovenOriginContract_Kd f@move")]
     [InlineData("t1j", "func k(a: ref/i32, b: ref/i32, c: ref/i32, f: (" + MeetInputs + ") -> Option<ref{c}/ref{a}/i32>) -> i32\n    let g: (" + MeetInputs + ") -> Option<ref{c and b}/ref{a}/i32> = f@move\n    return 0\n", "")] // the nested result's meet follows from the nested signature's own inputs (SPEC 15.3.4; PLAN G216 (b), G2414)
     [InlineData("t1j_n", "func k(a: ref/i32, b: ref/i32, c: ref/i32, f: (" + LoneInputs + ") -> Option<ref{c}/ref{a}/i32>) -> i32\n    let g: (" + LoneInputs + ") -> Option<ref{c and b}/ref{a}/i32> = f@move\n    return 0\n", "UnprovenOriginContract_Kd f@move; UnprovenOriginRelation_Kd ref{c}/ref{a}/i32")]
     [InlineData("t1p", "func k(a: ref/i32, b: ref/i32, c: ref/i32, f: (Option<ref{b and c}/ref{a}/i32>) -> i32) -> i32\n    let g: " + ChainTarget + " = f@move\n    return 0\n", "")]
     [InlineData("t1p_n", "func k(a: ref/i32, b: ref/i32, c: ref/i32, f: (Option<ref{b}/ref{a and c}/i32>) -> i32) -> i32\n    let g: " + ChainTarget + " = f@move\n    return 0\n", "UnprovenOriginContract_Kd f@move")]
-    [InlineData("e1", LeakX + "func k(q: ref/i32) -> i32\n    origin q outlives static\n    let g: " + UseTarget + " = leak1\n    return 0\n", "UnprovenOriginRelation_Kd ref{q}/(ref/i32)")]
+    [InlineData("e1", LeakX + "func k(q: ref/i32) -> i32\n    q outlives static\n    let g: " + UseTarget + " = leak1\n    return 0\n", "UnprovenOriginRelation_Kd ref{q}/(ref/i32)")]
     [InlineData("e1n", LeakX + "func k(q: ref/i32) -> i32\n    let g: " + UseTarget + " = leak1\n    return 0\n", "UnprovenOriginContract_Kd leak1; UnprovenOriginRelation_Kd ref{q}/(ref/i32)")]
-    [InlineData("e1a", LeakX + "func use(q: ref/i32, g: " + UseTarget + ") -> i32 => 0\nfunc k(q: ref/i32) -> i32\n    origin q outlives static\n    return use(q, leak1)\n", "UnprovenOriginRelation_Kd ref{q}/(ref/i32)")]
+    [InlineData("e1a", LeakX + "func use(q: ref/i32, g: " + UseTarget + ") -> i32 => 0\nfunc k(q: ref/i32) -> i32\n    q outlives static\n    return use(q, leak1)\n", "UnprovenOriginRelation_Kd ref{q}/(ref/i32)")]
     [InlineData("e1a_n", LeakX + "func use(q: ref/i32, g: " + UseTarget + ") -> i32 => 0\nfunc k(q: ref/i32) -> i32\n    return use(q, leak1)\n", "UnprovenOriginContract_Kd leak1; UnprovenOriginRelation_Kd ref{q}/(ref/i32)")]
-    [InlineData("e1f", StaticValue + "i32\n    origin q outlives static\n    let g: " + UseTarget + " = f@move\n    return 0\n", "UnprovenOriginRelation_Kd ref{q}/(ref/i32); UnprovenOriginRelation_Kd ref{static}/(ref/i32)")]
+    [InlineData("e1f", StaticValue + "i32\n    q outlives static\n    let g: " + UseTarget + " = f@move\n    return 0\n", "UnprovenOriginRelation_Kd ref{q}/(ref/i32); UnprovenOriginRelation_Kd ref{static}/(ref/i32)")]
     [InlineData("e1fn", StaticValue + "i32\n    let g: " + UseTarget + " = f@move\n    return 0\n", "UnprovenOriginContract_Kd f@move; UnprovenOriginRelation_Kd ref{q}/(ref/i32); UnprovenOriginRelation_Kd ref{static}/(ref/i32)")]
-    [InlineData("e1r", StaticValue + UseTarget + "\n    origin q outlives static\n    return f@move\n", "UnprovenOriginRelation_Kd ref{q}/(ref/i32); UnprovenOriginRelation_Kd ref{static}/(ref/i32)")]
+    [InlineData("e1r", StaticValue + UseTarget + "\n    q outlives static\n    return f@move\n", "UnprovenOriginRelation_Kd ref{q}/(ref/i32); UnprovenOriginRelation_Kd ref{static}/(ref/i32)")]
     [InlineData("e1r_n", StaticValue + UseTarget + "\n    return f@move\n", "UnprovenOriginContract_Kd f@move; UnprovenOriginRelation_Kd ref{q}/(ref/i32); UnprovenOriginRelation_Kd ref{static}/(ref/i32)")]
     [InlineData("cz5", LeakQ + "func mk(b: ref/i32) -> i32\n    let g: " + StaticTarget + " = leak1\n    return 0\n", "UnprovenOriginRelation_Kd ref{static}/(ref/i32)")]
     [InlineData("cz6", LeakQ + "func mk() -> i32\n    let fr = leak1\n    let g: " + StaticTarget + " = fr\n    return 0\n", "UnprovenOriginRelation_Kd ref{static}/(ref/i32)")]
@@ -570,7 +570,7 @@ public partial class CallableOriginForwardingTest
     [InlineData("c2d", UseWeaker + WeakerHead + "    return use1(q, f@move)\n", "UnprovenOriginContract_Kd f@move; UnprovenOriginRelation_Kd ref{r}/ref{q}/i32")]
     [InlineData("c2d_c", UseWeaker + StrongerHead + "    return use1(q, f@move)\n", "")]
     [InlineData("c2e", WeakerReturn + "    return f@move\n", "UnprovenOriginContract_Kd f@move; UnprovenOriginRelation_Kd ref{r}/ref{q}/i32")]
-    [InlineData("c2e_c", WeakerReturn + "    origin q outlives r\n    return f@move\n", "")]
+    [InlineData("c2e_c", WeakerReturn + "    q outlives r\n    return f@move\n", "")]
     [InlineData("c2f", WeakerField + WeakerHead + "    let h = H.init(g: f@move)\n    return 0\n", "UnprovenOriginContract_Kd f@move; UnprovenOriginRelation_Kd ref{r}/ref{q}/i32")]
     [InlineData("c2f_c", WeakerField + StrongerHead + "    let h = H.init(g: f@move)\n    return 0\n", "")]
     [InlineData("c2", WeakerHead + "    let t: (" + WeakerTarget + ", i32) = (f@move, 1)\n    return 0\n", "UnprovenOriginContract_Kd f@move; UnprovenOriginRelation_Kd ref{r}/ref{q}/i32")]
@@ -591,13 +591,13 @@ public partial class CallableOriginForwardingTest
     // the contract's record before the solve named only as its input's well-formedness; never the located limit (a Q13 record move,
     // F's ruling of 12-17 04:5x). A region of `b` holds both ways (m2_bv).
     [Theory]
-    [InlineData("m2_1", UniqInputHead + "    origin a outlives b\n" + UniqInputTarget, "UnprovenOriginContract_Kd h@move", "the 1st parameter requires b == a, which is not proven")]
-    [InlineData("m2_1v", UniqInputHead + "    origin a outlives b\n    origin b outlives a\n" + UniqInputTarget, "", null)]
+    [InlineData("m2_1", UniqInputHead + "    a outlives b\n" + UniqInputTarget, "UnprovenOriginContract_Kd h@move", "the 1st parameter requires b == a, which is not proven")]
+    [InlineData("m2_1v", UniqInputHead + "    a outlives b\n    b outlives a\n" + UniqInputTarget, "", null)]
     [InlineData("m2_2", UniqInputHead + UniqInputTarget, "UnprovenOriginContract_Kd h@move", "the 1st parameter requires b == a, which is not proven")]
     [InlineData("m2_b", UniqInputHead + "    var z = x\n    let g: (uniq/ref{z}/i32) -> i32 = h@move\n    return 0\n", "UnprovenOriginRelation_Kd h@move", "requires a outlives b, which is not proven")]
     [InlineData("m2_bv", UniqInputHead + "    var z = y\n    let g: (uniq/ref{z}/i32) -> i32 = h@move\n    return 0\n", "", null)]
-    [InlineData("m2_f", "func k(p: uniq{origin o}/((ref{b}/i32) -> i32), x: ref{origin a}/i32, w: ref{origin b}/i32) -> i32\n    origin a outlives b\n    let y: uniq{o}/((ref{a}/i32) -> i32) = p@move\n    return 0\n", "UnprovenOriginContract_Kd p@move", "the 1st parameter requires b == a, which is not proven")]
-    [InlineData("m2_f_r", "struct Reader<T>\n    let call: (T) -> i32\n\nfunc k(p: Reader<uniq{origin o}/((ref{b}/i32) -> i32)>, x: ref{origin a}/i32, w: ref{origin b}/i32) -> i32\n    origin a outlives b\n    let y: Reader<uniq{o}/((ref{a}/i32) -> i32)> = p@move\n    return 0\n", "UnprovenOriginContract_Kd p@move", "the 1st parameter requires b == a, which is not proven")]
+    [InlineData("m2_f", "func k(p: uniq{origin o}/((ref{b}/i32) -> i32), x: ref{origin a}/i32, w: ref{origin b}/i32) -> i32\n    a outlives b\n    let y: uniq{o}/((ref{a}/i32) -> i32) = p@move\n    return 0\n", "UnprovenOriginContract_Kd p@move", "the 1st parameter requires b == a, which is not proven")]
+    [InlineData("m2_f_r", "struct Reader<T>\n    let call: (T) -> i32\n\nfunc k(p: Reader<uniq{origin o}/((ref{b}/i32) -> i32)>, x: ref{origin a}/i32, w: ref{origin b}/i32) -> i32\n    a outlives b\n    let y: Reader<uniq{o}/((ref{a}/i32) -> i32)> = p@move\n    return 0\n", "UnprovenOriginContract_Kd p@move", "the 1st parameter requires b == a, which is not proven")]
     public void AnEqualityMemberFitsBothDirections(string form, string body, string records, string? label)
         => OriginRelationDiagnosticTest.AssertRecords(form, body, records, label);
 
@@ -633,14 +633,14 @@ public partial class CallableOriginForwardingTest
     [InlineData("U2.1", "e1arg2_c", "func apply(s: ref{static}/i32, g: " + StaticLeakTarget + ") -> ref{static}/i32\n    let pair = g(s)\n    return pair.1\nfunc k(s: ref{static}/i32) -> ref{static}/i32\n" + LeakClosure + "    return apply(s, c@move)\n", "UnprovenOriginRelation_Kd (.None, x); UnprovenOriginRelation_Kd ref{static}/ref{x}/i32; UnprovenOriginRelation_Kd ref{static}/(ref/i32)", null)]
     [InlineData("U2.1", "v1", "func k(s: ref/i32, h: (ref/i32, " + LeakTarget + ") -> ref{static}/i32) -> ref{static}/i32\n" + LeakClosure + "    return h(s, c@move)\n", "UnprovenOriginContract_Kd c@move; UnprovenOriginRelation_Kd (.None, x); UnprovenOriginRelation_Kd ref{static}/ref{x}/i32; UnprovenOriginRelation_Kd ref{s}/(ref/i32)", LeakLabel)]
     [InlineData("U2.1", "v1_c", "func k(s: ref{static}/i32, h: (ref/i32, " + StaticLeakTarget + ") -> ref{static}/i32) -> ref{static}/i32\n" + LeakClosure + "    return h(s, c@move)\n", "UnprovenOriginRelation_Kd (.None, x); UnprovenOriginRelation_Kd ref{static}/ref{x}/i32; UnprovenOriginRelation_Kd ref{static}/(ref/i32)", null)]
-    [InlineData("U2.1", "e1c", "func k(q: ref/i32) -> i32\n    origin q outlives static\n    let g: (ref/i32) -> Option<ref{q}/(ref/i32)> = " + ErasedClosure + "\n    return 0\n", "UnprovenOriginRelation_Kd ref{static}/ref{x}/i32; UnprovenOriginRelation_Kd ref{q}/(ref/i32)", null)]
+    [InlineData("U2.1", "e1c", "func k(q: ref/i32) -> i32\n    q outlives static\n    let g: (ref/i32) -> Option<ref{q}/(ref/i32)> = " + ErasedClosure + "\n    return 0\n", "UnprovenOriginRelation_Kd ref{static}/ref{x}/i32; UnprovenOriginRelation_Kd ref{q}/(ref/i32)", null)]
     [InlineData("U2.1", "e1c_n", "func k(q: ref/i32) -> i32\n    let g: (ref/i32) -> Option<ref{q}/(ref/i32)> = " + ErasedClosure + "\n    return 0\n", "UnprovenOriginContract_Kd func [] (x: ref/i32) -> Option<ref{static}/ref{x}/i32> => .None; UnprovenOriginRelation_Kd ref{static}/ref{x}/i32; UnprovenOriginRelation_Kd ref{q}/(ref/i32)", null)]
-    [InlineData("U2.1", "nest1", NestedHead + "Option<ref{a}/ref{b}/i32>) -> i32\n    origin c outlives b\n    let g: " + NestedTarget + "Option<ref{a}/ref{b}/i32> = f@move\n    return 0\n", "UnprovenOriginRelation_Kd ref{a}/ref{b}/i32; UnprovenOriginRelation_Kd ref{a}/ref{b}/i32", null)]
-    [InlineData("U2.1", "nest1_n", NestedHead + "i32) -> i32\n    origin c outlives b\n    let g: " + NestedTarget + "i32 = f@move\n    return 0\n", "UnprovenOriginContract_Kd f@move", "the 1st parameter's 1st parameter's well-formedness requires b outlives a, which is not proven")]
+    [InlineData("U2.1", "nest1", NestedHead + "Option<ref{a}/ref{b}/i32>) -> i32\n    c outlives b\n    let g: " + NestedTarget + "Option<ref{a}/ref{b}/i32> = f@move\n    return 0\n", "UnprovenOriginRelation_Kd ref{a}/ref{b}/i32; UnprovenOriginRelation_Kd ref{a}/ref{b}/i32", null)]
+    [InlineData("U2.1", "nest1_n", NestedHead + "i32) -> i32\n    c outlives b\n    let g: " + NestedTarget + "i32 = f@move\n    return 0\n", "UnprovenOriginContract_Kd f@move", "the 1st parameter's 1st parameter's well-formedness requires b outlives a, which is not proven")]
     [InlineData("U2.1", "nest2", MemberHead + MemberTarget, "UnprovenOriginContract_Kd f@move", null)]
-    [InlineData("U2.1", "nest2_ok", MemberHead + "    origin c outlives b\n" + MemberTarget, "", null)]
-    [InlineData("U2.1", "nest2_n", Nested2Head + "    origin c outlives b\n" + Nested2Target, "UnprovenOriginContract_Kd f@move", "the 1st parameter's 1st parameter's 1st parameter requires b outlives c, which is not proven")]
-    [InlineData("U2.1", "nest2_c", Nested2Head + "    origin c outlives b\n    origin b outlives c\n" + Nested2Target, "", null)]
+    [InlineData("U2.1", "nest2_ok", MemberHead + "    c outlives b\n" + MemberTarget, "", null)]
+    [InlineData("U2.1", "nest2_n", Nested2Head + "    c outlives b\n" + Nested2Target, "UnprovenOriginContract_Kd f@move", "the 1st parameter's 1st parameter's 1st parameter requires b outlives c, which is not proven")]
+    [InlineData("U2.1", "nest2_c", Nested2Head + "    c outlives b\n    b outlives c\n" + Nested2Target, "", null)]
     [InlineData("U2.1", "o1", ABCHead + "o: Option<" + FnC + ">) -> i32\n" + CB + "    let g: Option<" + FnB + "> = o@move\n    return 0\n", "UnprovenOriginContract_Kd o@move", NestedLabel)]
     [InlineData("U2.1", "o1_c", ABCHead + "o: Option<" + FnC + ">) -> i32\n" + CBA + "    let g: Option<" + FnB + "> = o@move\n    return 0\n", "", null)]
     [InlineData("U2.1", "o1t", ABCHead + "t: (" + FnC + ", i32)) -> i32\n" + CB + "    let g: (" + FnB + ", i32) = t@move\n    return 0\n", "UnprovenOriginContract_Kd t@move", null)]
@@ -661,7 +661,7 @@ public partial class CallableOriginForwardingTest
     [InlineData("U2.1", "q6_flat", FlatApply + "func use()\n    let n: i32 = 1\n    let c = func [n@ref] () => n\n    let r = apply(c@ref)\n", "UnprovenConstraint_Kd c@ref", null)]
     [InlineData("U2.1", "q3_flat_c", FlatApply + "func use(p: ref{static}/i32)\n    let c = func [p] () => p\n    let r = apply(c@ref)\n", "", null)]
     [InlineData("U2.1", "two", "func k(q: ref/i32, r: ref/i32, f: (ref{q}/i32) -> Option<ref{r}/ref{q}/i32>) -> i32\n    let g: (ref{r}/i32) -> Option<ref{q}/ref{q}/i32> = f@move\n    return 0\n", "UnprovenOriginContract_Kd f@move; UnprovenOriginRelation_Kd ref{r}/ref{q}/i32", "the 1st parameter requires r outlives q, which is not proven")]
-    [InlineData("U2.1", "two_c", "func k(q: ref/i32, r: ref/i32, f: (ref{q}/i32) -> Option<ref{r}/ref{q}/i32>) -> i32\n    origin r outlives q\n    origin q outlives r\n    let g: (ref{r}/i32) -> Option<ref{q}/ref{q}/i32> = f@move\n    return 0\n", "", null)]
+    [InlineData("U2.1", "two_c", "func k(q: ref/i32, r: ref/i32, f: (ref{q}/i32) -> Option<ref{r}/ref{q}/i32>) -> i32\n    r outlives q\n    q outlives r\n    let g: (ref{r}/i32) -> Option<ref{q}/ref{q}/i32> = f@move\n    return 0\n", "", null)]
     public void EveryCallableComparisonJudgesTheImplementationsWellFormedness(string unit, string form, string body, string records, string? label)
         => OriginRelationDiagnosticTest.AssertRecords($"{form} [{unit}]", body, records, label);
 
@@ -713,9 +713,9 @@ public partial class CallableOriginForwardingTest
     [InlineData("sel2cba", MkC + MkT + KHead + CBA + "    let r: Option<" + FnB + "> = mk(1, a, b, c)\n    return 0\n", "AmbiguousBinding_Kd mk(1, a, b, c)")]
     [InlineData("sel2one", MkC + CallMk, "UnprovenOriginContract_Kd mk(1, a, b, c)")]
     [InlineData("sel4run", MkC + MkT + KHead + CB + "    let v: i32 = 1\n    let r: Option<" + FnB + "> = mk(v, a, b, c)\n    return 0\n", "UnprovenOriginContract_Kd mk(v, a, b, c)")]
-    [InlineData("pre1b", "func mk(x: i32, b: ref/i32, c: ref/i32) -> Option<(ref{b}/i32) -> i32>\n    return .None\nfunc mk<T>(x: T, b: ref/i32, c: ref/i32) -> Option<(ref{c}/i32) -> i32>\n    return .None\nfunc k(b: ref/i32, c: ref/i32) -> i32\n    origin c outlives b\n    let r2: Option<(ref{b}/i32) -> i32> = mk(1, b, c)\n    return 0\n", "AmbiguousBinding_Kd mk(1, b, c)")]
+    [InlineData("pre1b", "func mk(x: i32, b: ref/i32, c: ref/i32) -> Option<(ref{b}/i32) -> i32>\n    return .None\nfunc mk<T>(x: T, b: ref/i32, c: ref/i32) -> Option<(ref{c}/i32) -> i32>\n    return .None\nfunc k(b: ref/i32, c: ref/i32) -> i32\n    c outlives b\n    let r2: Option<(ref{b}/i32) -> i32> = mk(1, b, c)\n    return 0\n", "AmbiguousBinding_Kd mk(1, b, c)")]
     [InlineData("asel", HB + HC + KF + "    return h(a, b, c, f@move, 1)\n", "AmbiguousBinding_Kd h(a, b, c, f@move, 1)")]
-    [InlineData("aselcba", HB + HC + KF + "    origin b outlives a\n    return h(a, b, c, f@move, 1)\n", "AmbiguousBinding_Kd h(a, b, c, f@move, 1)")]
+    [InlineData("aselcba", HB + HC + KF + "    b outlives a\n    return h(a, b, c, f@move, 1)\n", "AmbiguousBinding_Kd h(a, b, c, f@move, 1)")]
     [InlineData("asel1", HB + KF + "    return h(a, b, c, f@move, 1)\n", "UnprovenOriginContract_Kd f@move")]
     [InlineData("aselw", HB + HC + KF + "    return h(a, b, c, identity(f@move), 1)\n", "AmbiguousBinding_Kd h(a, b, c, identity(f@move), 1)")]
     [InlineData("aselw1", HB + KF + "    return h(a, b, c, identity(f@move), 1)\n", "UnprovenOriginContract_Kd identity(f@move)")]
@@ -725,28 +725,28 @@ public partial class CallableOriginForwardingTest
     [InlineData("slot1cba", PairFG + CBA + "    return pair(f@move, g@move)\n", "")]
     [InlineData("clsel", HPre + HStatic + KCl + LetCl + "    return h(cl@move, 1, b)\n", "AmbiguousBinding_Kd h(cl@move, 1, b)")]
     [InlineData("clfv", HPre + HStatic + KCl + LetCl + "    let fv: (ref{c}/i32) -> i32 = cl@move\n    return h(fv@move, 1, b)\n", "AmbiguousBinding_Kd h(fv@move, 1, b)")]
-    [InlineData("clselctl1", HPre + KCl + "    origin b outlives c\n" + LetCl + "    return h(cl@move, 1, b)\n", "")]
+    [InlineData("clselctl1", HPre + KCl + "    b outlives c\n" + LetCl + "    return h(cl@move, 1, b)\n", "")]
     [InlineData("clselctl1n", HPre + KCl + LetCl + "    return h(cl@move, 1, b)\n", "UnprovenOriginContract_Kd cl@move")]
     [InlineData("clselif1", HPre + HStatic + KClReady + LetCl + "    return h(if ready => cl@move else => $abort(\"x\"), 1, b)\n", "AmbiguousBinding_Kd h(if ready => cl@move else => $abort(\"x\"), 1, b)")]
     [InlineData("clselif", HPre + HStatic + KClReady + LetCl + LetCm + ClJoin, "AmbiguousBinding_Kd h(if ready => cl@move else => cm@move, 1, b)")]
-    [InlineData("clselctl1if", HPre + KClReady + "    origin b outlives c\n" + LetCl + LetCm + ClJoin, "")]
+    [InlineData("clselctl1if", HPre + KClReady + "    b outlives c\n" + LetCl + LetCm + ClJoin, "")]
     [InlineData("clselctl1nif", HPre + KClReady + LetCl + LetCm + ClJoin, "UnprovenOriginContract_Kd cl@move; UnprovenOriginContract_Kd cm@move")]
     // ArgFlow rulings 184, 185 (B1, one level above cause A): before selection a Tuple, array or Dictionary literal part of a waiting
     // join position is fitted by its own parts (rule A at every position kind), its erasure by the structural part (LateAdaptation
     // reads ErasureSignatureFits), the contract the conversion's after selection, the join resting on its failure (ja3n, ja7n).
-    [InlineData("ja1", "func h(x: ((ref{b}/i32) -> i32, i32), n: i32, b: ref/i32) -> i32 => 0\nfunc h(x: ((ref{static}/i32) -> i32, i32), n: i64, b: ref/i32) -> i32 => 1\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    origin c outlives b\n    let cl = func [] (x: ref{c}/i32) -> i32 => 0\n    return h(if ready => (cl@move, 1) else => mk(), 1, b)\n", "AmbiguousBinding_Kd h(if ready => (cl@move, 1) else => mk(), 1, b)")]
-    [InlineData("ja5", "func h(x: ((ref{b}/i32) -> i32, i32), n: i32, b: ref/i32) -> i32 => 0\nfunc h(x: ((ref{static}/i32) -> i32, i32), n: i64, b: ref/i32) -> i32 => 1\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    origin c outlives b\n    func it(x: ref{c}/i32) -> i32 => 0\n    return h(if ready => (it, 1) else => mk(), 1, b)\n", "AmbiguousBinding_Kd h(if ready => (it, 1) else => mk(), 1, b)")]
-    [InlineData("ja1n", "func h(x: ((ref{b}/i32) -> i32, i32), n: i32, b: ref/i32) -> i32 => 0\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    origin c outlives b\n    let cl = func [] (x: ref{c}/i32) -> i32 => 0\n    return h(if ready => (cl@move, 1) else => mk(), 1, b)\n", "UnprovenOriginContract_Kd cl@move")]
-    [InlineData("ja1v", "func h(x: ((ref{b}/i32) -> i32, i32), n: i32, b: ref/i32) -> i32 => 0\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    origin c outlives b\n    origin b outlives c\n    let cl = func [] (x: ref{c}/i32) -> i32 => 0\n    return h(if ready => (cl@move, 1) else => mk(), 1, b)\n", "")]
-    [InlineData("ja2n", "func h(x: ((ref{b}/i32) -> i32, i32), n: i32, b: ref/i32) -> i32 => 0\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    origin c outlives b\n    func it(x: ref{c}/i32) -> i32 => 0\n    return h(if ready => (it, 1) else => mk(), 1, b)\n", "UnprovenOriginContract_Kd it")]
-    [InlineData("ja2v", "func h(x: ((ref{b}/i32) -> i32, i32), n: i32, b: ref/i32) -> i32 => 0\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    origin c outlives b\n    origin b outlives c\n    func it(x: ref{c}/i32) -> i32 => 0\n    return h(if ready => (it, 1) else => mk(), 1, b)\n", "")]
-    [InlineData("ja4n", "func h(x: [1 of (ref{b}/i32) -> i32], n: i32, b: ref/i32) -> i32 => 0\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    origin c outlives b\n    let cl = func [] (x: ref{c}/i32) -> i32 => 0\n    return h(if ready => [cl@move] else => mk(), 1, b)\n", "UnprovenOriginContract_Kd cl@move")]
-    [InlineData("ja3n", "func h(x: (ref{b}/i32) -> i32, n: i32, b: ref/i32) -> i32 => 0\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    origin c outlives b\n    let cl = func [] (x: ref{c}/i32) -> i32 => 0\n    let cm = func [] (x: ref{c}/i32) -> i32 => 1\n    return h(if ready => (if ready => cl@move else => cm@move) else => mk(), 1, b)\n", "UnprovenOriginContract_Kd cl@move; UnprovenOriginContract_Kd cm@move")]
-    [InlineData("ja3v", "func h(x: (ref{b}/i32) -> i32, n: i32, b: ref/i32) -> i32 => 0\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    origin c outlives b\n    origin b outlives c\n    let cl = func [] (x: ref{c}/i32) -> i32 => 0\n    let cm = func [] (x: ref{c}/i32) -> i32 => 1\n    return h(if ready => (if ready => cl@move else => cm@move) else => mk(), 1, b)\n", "")]
-    [InlineData("ja3i", "func h(x: (ref{b}/i32) -> i32, n: i32, b: ref/i32) -> i32 => 0\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    origin c outlives b\n    func it(x: ref{c}/i32) -> i32 => 0\n    func it2(x: ref{c}/i32) -> i32 => 1\n    return h(if ready => (if ready => it else => it2) else => mk(), 1, b)\n", "UnprovenOriginContract_Kd it; UnprovenOriginContract_Kd it2")]
-    [InlineData("ja7n", "func h(x: ((ref{b}/i32) -> i32, i32), n: i32, b: ref/i32) -> i32 => 0\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    origin c outlives b\n    let cl = func [] (x: ref{c}/i32) -> i32 => 0\n    let cm = func [] (x: ref{c}/i32) -> i32 => 1\n    return h(if ready => (if ready => cl@move else => cm@move, 1) else => mk(), 1, b)\n", "UnprovenOriginContract_Kd cl@move; UnprovenOriginContract_Kd cm@move")]
-    [InlineData("jo1", "func h(x: (ref{b}/i32, i32), n: i32, b: ref/i32) -> i32 => 0\nfunc h(x: (ref{static}/i32, i32), n: i64, b: ref/i32) -> i32 => 1\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    origin c outlives b\n    return h(if ready => (c, 1) else => mk(), 1, b)\n", "AmbiguousBinding_Kd h(if ready => (c, 1) else => mk(), 1, b)")]
-    [InlineData("jo1v", "func h(x: (ref{b}/i32, i32), n: i32, b: ref/i32) -> i32 => 0\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    origin c outlives b\n    return h(if ready => (c, 1) else => mk(), 1, b)\n", "")]
+    [InlineData("ja1", "func h(x: ((ref{b}/i32) -> i32, i32), n: i32, b: ref/i32) -> i32 => 0\nfunc h(x: ((ref{static}/i32) -> i32, i32), n: i64, b: ref/i32) -> i32 => 1\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    c outlives b\n    let cl = func [] (x: ref{c}/i32) -> i32 => 0\n    return h(if ready => (cl@move, 1) else => mk(), 1, b)\n", "AmbiguousBinding_Kd h(if ready => (cl@move, 1) else => mk(), 1, b)")]
+    [InlineData("ja5", "func h(x: ((ref{b}/i32) -> i32, i32), n: i32, b: ref/i32) -> i32 => 0\nfunc h(x: ((ref{static}/i32) -> i32, i32), n: i64, b: ref/i32) -> i32 => 1\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    c outlives b\n    func it(x: ref{c}/i32) -> i32 => 0\n    return h(if ready => (it, 1) else => mk(), 1, b)\n", "AmbiguousBinding_Kd h(if ready => (it, 1) else => mk(), 1, b)")]
+    [InlineData("ja1n", "func h(x: ((ref{b}/i32) -> i32, i32), n: i32, b: ref/i32) -> i32 => 0\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    c outlives b\n    let cl = func [] (x: ref{c}/i32) -> i32 => 0\n    return h(if ready => (cl@move, 1) else => mk(), 1, b)\n", "UnprovenOriginContract_Kd cl@move")]
+    [InlineData("ja1v", "func h(x: ((ref{b}/i32) -> i32, i32), n: i32, b: ref/i32) -> i32 => 0\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    c outlives b\n    b outlives c\n    let cl = func [] (x: ref{c}/i32) -> i32 => 0\n    return h(if ready => (cl@move, 1) else => mk(), 1, b)\n", "")]
+    [InlineData("ja2n", "func h(x: ((ref{b}/i32) -> i32, i32), n: i32, b: ref/i32) -> i32 => 0\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    c outlives b\n    func it(x: ref{c}/i32) -> i32 => 0\n    return h(if ready => (it, 1) else => mk(), 1, b)\n", "UnprovenOriginContract_Kd it")]
+    [InlineData("ja2v", "func h(x: ((ref{b}/i32) -> i32, i32), n: i32, b: ref/i32) -> i32 => 0\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    c outlives b\n    b outlives c\n    func it(x: ref{c}/i32) -> i32 => 0\n    return h(if ready => (it, 1) else => mk(), 1, b)\n", "")]
+    [InlineData("ja4n", "func h(x: [1 of (ref{b}/i32) -> i32], n: i32, b: ref/i32) -> i32 => 0\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    c outlives b\n    let cl = func [] (x: ref{c}/i32) -> i32 => 0\n    return h(if ready => [cl@move] else => mk(), 1, b)\n", "UnprovenOriginContract_Kd cl@move")]
+    [InlineData("ja3n", "func h(x: (ref{b}/i32) -> i32, n: i32, b: ref/i32) -> i32 => 0\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    c outlives b\n    let cl = func [] (x: ref{c}/i32) -> i32 => 0\n    let cm = func [] (x: ref{c}/i32) -> i32 => 1\n    return h(if ready => (if ready => cl@move else => cm@move) else => mk(), 1, b)\n", "UnprovenOriginContract_Kd cl@move; UnprovenOriginContract_Kd cm@move")]
+    [InlineData("ja3v", "func h(x: (ref{b}/i32) -> i32, n: i32, b: ref/i32) -> i32 => 0\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    c outlives b\n    b outlives c\n    let cl = func [] (x: ref{c}/i32) -> i32 => 0\n    let cm = func [] (x: ref{c}/i32) -> i32 => 1\n    return h(if ready => (if ready => cl@move else => cm@move) else => mk(), 1, b)\n", "")]
+    [InlineData("ja3i", "func h(x: (ref{b}/i32) -> i32, n: i32, b: ref/i32) -> i32 => 0\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    c outlives b\n    func it(x: ref{c}/i32) -> i32 => 0\n    func it2(x: ref{c}/i32) -> i32 => 1\n    return h(if ready => (if ready => it else => it2) else => mk(), 1, b)\n", "UnprovenOriginContract_Kd it; UnprovenOriginContract_Kd it2")]
+    [InlineData("ja7n", "func h(x: ((ref{b}/i32) -> i32, i32), n: i32, b: ref/i32) -> i32 => 0\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    c outlives b\n    let cl = func [] (x: ref{c}/i32) -> i32 => 0\n    let cm = func [] (x: ref{c}/i32) -> i32 => 1\n    return h(if ready => (if ready => cl@move else => cm@move, 1) else => mk(), 1, b)\n", "UnprovenOriginContract_Kd cl@move; UnprovenOriginContract_Kd cm@move")]
+    [InlineData("jo1", "func h(x: (ref{b}/i32, i32), n: i32, b: ref/i32) -> i32 => 0\nfunc h(x: (ref{static}/i32, i32), n: i64, b: ref/i32) -> i32 => 1\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    c outlives b\n    return h(if ready => (c, 1) else => mk(), 1, b)\n", "AmbiguousBinding_Kd h(if ready => (c, 1) else => mk(), 1, b)")]
+    [InlineData("jo1v", "func h(x: (ref{b}/i32, i32), n: i32, b: ref/i32) -> i32 => 0\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    c outlives b\n    return h(if ready => (c, 1) else => mk(), 1, b)\n", "")]
     [InlineData("jo1n", "func h(x: (ref{b}/i32, i32), n: i32, b: ref/i32) -> i32 => 0\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    return h(if ready => (c, 1) else => mk(), 1, b)\n", "")] // PLAN G2551: the waiting position's places are evidence, so (c, 1) bounds h's b as jo4n's [c] does (BU-156's interim before)
     // PLAN G1379 (B's rulings 9 and 10; DECISIONS BU-223 as amended): J2 names a per-call input too, so h's `b` is a region of the call
     // that `[c]`'s element and the argument `b` both bound, their meet (SPEC 15.3.4, 15.6.4 steps 1-3, 15.3.6): jo4n, jo4o (reordered),
@@ -766,18 +766,18 @@ public partial class CallableOriginForwardingTest
     [InlineData("jo4s", "func h(x: [1 of ref{static}/i32], n: i32, b: ref/i32) -> i32 => 0\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    return h(if ready => [c] else => mk(), 1, b)\n", "UnprovenOriginRelation_Kd c")]
     [InlineData("jg1", "func hg<T>(x: [1 of T], y: T) -> i32 => 0\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    return hg(if ready => [c] else => mk(), b)\n", "")]
     [InlineData("jo4i", "func h(x: [1 of uniq{origin u}/ref{b}/i32], n: i32, b: ref/i32) -> i32 => 0\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: uniq{origin r}/ref{origin p}/i32, ready: bool) -> i32\n    return h(if ready => [c@move] else => mk(), 1, b)\n", "UnprovenOriginRelation_Kd b")]
-    [InlineData("jo4w", "func mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, e: ref/i32, ready: bool) -> i32\n    origin b outlives c\n    func h(x: [1 of ref{bb}/i32], n: i32, bb: ref/i32) -> i32\n        origin bb outlives c\n        return 0\n    return h(if ready => [e] else => mk(), 1, b)\n", "UnprovenOriginRelation_Kd if ready => [e] else => mk()")]
+    [InlineData("jo4w", "func mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, e: ref/i32, ready: bool) -> i32\n    b outlives c\n    func h(x: [1 of ref{bb}/i32], n: i32, bb: ref/i32) -> i32\n        bb outlives c\n        return 0\n    return h(if ready => [e] else => mk(), 1, b)\n", "UnprovenOriginRelation_Kd if ready => [e] else => mk()")]
     [InlineData("jo4f", "func h(x: [1 of (ref{b}/i32) -> i32], n: i32, b: ref/i32) -> i32 => 0\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    let cl = func [] (x: ref{c}/i32) -> i32 => 0\n    return h(if ready => [cl@move] else => mk(), 1, b)\n", "UnprovenOriginContract_Kd cl@move")]
     [InlineData("jo4z", "func h(x: [1 of ref{b}/i32], n: i32, b: ref/i32) -> i32 => 0\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(c: ref/i32, ready: bool) -> i32\n    return h(if ready => [c] else => mk(), 1, $abort(\"x\"))\n", "")]
-    [InlineData("jo4v", "func h(x: [1 of ref{b}/i32], n: i32, b: ref/i32) -> i32 => 0\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    origin c outlives b\n    return h(if ready => [c] else => mk(), 1, b)\n", "")]
-    [InlineData("jd1n", "func h(x: Dictionary<i32, (ref{b}/i32) -> i32>, n: i32, b: ref/i32) -> i32 => 0\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    origin c outlives b\n    let cl = func [] (x: ref{c}/i32) -> i32 => 0\n    return h(if ready => [1: cl@move] else => mk(), 1, b)\n", "UnprovenOriginContract_Kd cl@move")]
-    [InlineData("jd1v", "func h(x: Dictionary<i32, (ref{b}/i32) -> i32>, n: i32, b: ref/i32) -> i32 => 0\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    origin c outlives b\n    origin b outlives c\n    let cl = func [] (x: ref{c}/i32) -> i32 => 0\n    return h(if ready => [1: cl@move] else => mk(), 1, b)\n", "")]
+    [InlineData("jo4v", "func h(x: [1 of ref{b}/i32], n: i32, b: ref/i32) -> i32 => 0\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    c outlives b\n    return h(if ready => [c] else => mk(), 1, b)\n", "")]
+    [InlineData("jd1n", "func h(x: Dictionary<i32, (ref{b}/i32) -> i32>, n: i32, b: ref/i32) -> i32 => 0\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    c outlives b\n    let cl = func [] (x: ref{c}/i32) -> i32 => 0\n    return h(if ready => [1: cl@move] else => mk(), 1, b)\n", "UnprovenOriginContract_Kd cl@move")]
+    [InlineData("jd1v", "func h(x: Dictionary<i32, (ref{b}/i32) -> i32>, n: i32, b: ref/i32) -> i32 => 0\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    c outlives b\n    b outlives c\n    let cl = func [] (x: ref{c}/i32) -> i32 => 0\n    return h(if ready => [1: cl@move] else => mk(), 1, b)\n", "")]
     [InlineData("jo5", "func h(x: Option<ref{b}/i32>, n: i32, b: ref/i32) -> i32 => 0\nfunc h(x: Option<ref{static}/i32>, n: i64, b: ref/i32) -> i32 => 1\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, o: Option<ref{c}/i32>, ready: bool) -> i32\n    return h(if ready => o else => mk(), 1, b)\n", "AmbiguousBinding_Kd h(if ready => o else => mk(), 1, b)")]
     // ArgFlow ruling 186 (jo2s): a borrowed owner temporary of a literal, an aggregate or a value join carries its borrow Type
     // (TemporaryBorrow), so the selected call judges it at a fixed Origin (SPEC 10.2 Temporaries, 3.6, 14.9.2 step 3); a join
     // whose Target Result Type step 1 fixed judges each source once, at its value (step 4: jo5s at o; jo5j, step 2, at the join).
     [InlineData("jo2s", "func h(x: ref{static}/i32, n: i32, b: ref/i32) -> i32 => 0\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    return h(if ready => c else => mk(), 1, b)\n", "UnsatisfiedOriginRelation_Kd if ready => c else => mk()")]
-    [InlineData("jo2sv", "func h(x: ref{static}/i32, n: i32, b: ref/i32) -> i32 => 0\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    origin c outlives static\n    return h(if ready => c else => mk(), 1, b)\n", "UnsatisfiedOriginRelation_Kd if ready => c else => mk()")]
+    [InlineData("jo2sv", "func h(x: ref{static}/i32, n: i32, b: ref/i32) -> i32 => 0\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    c outlives static\n    return h(if ready => c else => mk(), 1, b)\n", "UnsatisfiedOriginRelation_Kd if ready => c else => mk()")]
     [InlineData("jt1", "func h(x: ref{static}/i32, n: i32, b: ref/i32) -> i32 => 0\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    return h(5, 1, b)\n", "UnsatisfiedOriginRelation_Kd 5")]
     [InlineData("jt2", "func h(x: ref{static}/i32, n: i32, b: ref/i32) -> i32 => 0\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    return h(if ready => 5 else => mk(), 1, b)\n", "UnsatisfiedOriginRelation_Kd if ready => 5 else => mk()")]
     [InlineData("jt6", "func h(x: ref{static}/(i32, i32), n: i32, b: ref/i32) -> i32 => 0\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, ready: bool) -> i32\n    return h((1, 2), 1, b)\n", "UnsatisfiedOriginRelation_Kd (1, 2)")]
@@ -785,12 +785,12 @@ public partial class CallableOriginForwardingTest
     [InlineData("jo5s", "func h(x: Option<ref{static}/i32>, n: i32, b: ref/i32) -> i32 => 0\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, o: Option<ref{c}/i32>, ready: bool) -> i32\n    return h(if ready => o else => mk(), 1, b)\n", "UnprovenOriginRelation_Kd o")]
     [InlineData("jo5s0", "func h(x: Option<ref{static}/i32>, n: i32, b: ref/i32) -> i32 => 0\nfunc k(b: ref/i32, c: ref/i32, o: Option<ref{c}/i32>, ready: bool) -> i32\n    return h(o, 1, b)\n", "UnprovenOriginRelation_Kd o")]
     [InlineData("jo5j", "func h(x: Option<ref{static}/i32>, n: i32, b: ref/i32) -> i32 => 0\nfunc k(b: ref/i32, c: ref/i32, o: Option<ref{c}/i32>, s: Option<ref{static}/i32>, ready: bool) -> i32\n    return h(if ready => o else => s, 1, b)\n", "UnprovenOriginRelation_Kd if ready => o else => s")]
-    [InlineData("jo5v", "func h(x: Option<ref{static}/i32>, n: i32, b: ref/i32) -> i32 => 0\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, o: Option<ref{c}/i32>, ready: bool) -> i32\n    origin c outlives static\n    return h(if ready => o else => mk(), 1, b)\n", "")]
+    [InlineData("jo5v", "func h(x: Option<ref{static}/i32>, n: i32, b: ref/i32) -> i32 => 0\nfunc mk<T>() -> T => $abort(\"x\")\nfunc k(b: ref/i32, c: ref/i32, o: Option<ref{c}/i32>, ready: bool) -> i32\n    c outlives static\n    return h(if ready => o else => mk(), 1, b)\n", "")]
     [InlineData("clselw", HPre + HStatic + KCl + ClWritten, "AmbiguousBinding_Kd h(func [] (x: ref{c}/i32) -> i32 => 0, 1, b)")]
-    [InlineData("clselctl1w", HPre + KCl + "    origin b outlives c\n" + ClWritten, "")]
+    [InlineData("clselctl1w", HPre + KCl + "    b outlives c\n" + ClWritten, "")]
     [InlineData("clselctl1nw", HPre + KCl + ClWritten, "UnprovenOriginContract_Kd func [] (x: ref{c}/i32) -> i32 => 0")]
     [InlineData("clselarr", "func h(x: Option<(ref{b}/i32) -> i32>, n: i32, b: ref/i32) -> i32 => 0\nfunc h(x: Option<(ref{static}/i32) -> i32>, n: i64, b: ref/i32) -> i32 => 1\n" + KCl + LetCl + "    return h(.Some(cl@move), 1, b)\n", "AmbiguousBinding_Kd h(.Some(cl@move), 1, b)")]
-    [InlineData("nb1", "func use(q: ref/i32, f: (ref{q}/i32) -> i32) -> i32 => f(q)\nfunc k(p: ref/i32, q: ref/i32) -> i32\n    origin q outlives p\n    let c = func [] (x: ref{p}/i32) -> i32 => x@follow\n    return use(q, c@move)\n", "")]
+    [InlineData("nb1", "func use(q: ref/i32, f: (ref{q}/i32) -> i32) -> i32 => f(q)\nfunc k(p: ref/i32, q: ref/i32) -> i32\n    q outlives p\n    let c = func [] (x: ref{p}/i32) -> i32 => x@follow\n    return use(q, c@move)\n", "")]
     [InlineData("nb1n", "func use(q: ref/i32, f: (ref{q}/i32) -> i32) -> i32 => f(q)\nfunc k(p: ref/i32, q: ref/i32) -> i32\n    let c = func [] (x: ref{p}/i32) -> i32 => x@follow\n    return use(q, c@move)\n", "UnprovenOriginContract_Kd c@move")]
     [InlineData("escc", "func make<T>(v: ref{origin x}/i32, action: (ref{x}/i32) -> T) -> T => action(v)\nfunc g() -> ref{static}/i32\n    let local: i32 = 6\n    let c = func (k: ref/i32) => k\n    return make(local@ref, c)\n", "UnsatisfiedOriginRelation_Kd make(local@ref, c)")] // SPEC 10.8 sentence 2: the record moves to the call (PLAN G2342)
     [InlineData("nb3", HNb3 + Nb3K + "    return h(v, a, b, c@move)\n", "")]
@@ -808,19 +808,19 @@ public partial class CallableOriginForwardingTest
     [InlineData("rank3vc", Rank3A + Rank3K + "    return h(g1@move, a, x)\n", "")]
     [InlineData("rank3i", Rank3Static + Rank3K + LetG2 + "    return h(if ready => g1@move else => g2@move, a, x)\n", "UnprovenOriginContract_Kd g1@move; UnprovenOriginContract_Kd g2@move")]
     [InlineData("rank3i1", Rank3Static + Rank3K + "    return h(if ready => g1@move else => $abort(\"y\"), a, x)\n", "UnprovenOriginContract_Kd if ready => g1@move else => $abort(\"y\")")]
-    [InlineData("r04n", K3Named + PremiseHost + "    origin s outlives t\n    let c = func [] (x: ref{t}/i32) -> i32 => 5\n    return k3(s, c)\n", "")]
+    [InlineData("r04n", K3Named + PremiseHost + "    s outlives t\n    let c = func [] (x: ref{t}/i32) -> i32 => 5\n    return k3(s, c)\n", "")]
     [InlineData("r04n_bad", K3Named + PremiseHost + "    let c = func [] (x: ref{t}/i32) -> i32 => 5\n    return k3(s, c)\n", "UnprovenOriginContract_Kd c")]
-    [InlineData("z02n", K3Named + ZHost + "    origin a outlives b\n" + LetCb, "")]
-    [InlineData("z02n_bad", K3Named + ZHost + "    origin b outlives a\n" + LetCb, "UnprovenOriginContract_Kd cb")]
+    [InlineData("z02n", K3Named + ZHost + "    a outlives b\n" + LetCb, "")]
+    [InlineData("z02n_bad", K3Named + ZHost + "    b outlives a\n" + LetCb, "UnprovenOriginContract_Kd cb")]
     [InlineData("r06n", K3Named + PremiseHost + NestedHn + "    return k3(s, hn)\n", "")]
     [InlineData("r06", K3Named + PremiseHost + NestedHn + "    let g = k3\n    return g(s, hn)\n", "")]
     [InlineData("t4q_ok", "func h3(x: ref{static}/i32) -> i32 => 5\nfunc host(s: ref{static}/i32) -> i32\n    func run(q: ref/i32, f: (ref{q}/i32) -> i32) -> i32 => 0\n    return run(s, h3)\n", "")]
     [InlineData("itsel", HPre + HStatic + KCl + "    func it(x: ref{c}/i32) -> i32 => 0\n    return h(it, 1, b)\n", "AmbiguousBinding_Kd h(it, 1, b)")]
-    [InlineData("itselctl1", HPre + KCl + "    origin b outlives c\n    func it(x: ref{c}/i32) -> i32 => 0\n    return h(it, 1, b)\n", "")]
+    [InlineData("itselctl1", HPre + KCl + "    b outlives c\n    func it(x: ref{c}/i32) -> i32 => 0\n    return h(it, 1, b)\n", "")]
     [InlineData("itselctl1n", HPre + KCl + "    func it(x: ref{c}/i32) -> i32 => 0\n    return h(it, 1, b)\n", "UnprovenOriginContract_Kd it")]
     [InlineData("tw-res", "func h(f: (ref{a}/i32) -> ref{a}/i32, n: i32, a: ref/i32) -> i32 => 0\nfunc h(f: (ref{a}/i32) -> ref{static}/i32, n: i64, a: ref/i32) -> i32 => 1\nfunc k(a: ref/i32) -> i32\n    let c = func [] (z: ref{a}/i32) -> ref{a}/i32 => z\n    return h(c@move, 1, a)\n", "AmbiguousBinding_Kd h(c@move, 1, a)")]
     [InlineData("tw-osel2", HOsel2 + "func k(a: ref/i32, b: ref/i32) -> i32\n" + LetCOsel2 + "    return h(c@move, a, b, v)\n", "UnprovenOriginContract_Kd c@move")]
-    [InlineData("tw-osel2-ok", HOsel2 + "func k(a: ref/i32, b: ref/i32) -> i32\n    origin a outlives b\n" + LetCOsel2 + "    return h(c@move, a, b, v)\n", "")]
+    [InlineData("tw-osel2-ok", HOsel2 + "func k(a: ref/i32, b: ref/i32) -> i32\n    a outlives b\n" + LetCOsel2 + "    return h(c@move, a, b, v)\n", "")]
     [InlineData("tw-joinsel1", HOsel2 + "func k(a: ref/i32, b: ref/i32, ready: bool) -> i32\n" + LetCOsel2 + "    return h(if ready => c@move else => $abort(\"x\"), a, b, v)\n", "UnprovenOriginContract_Kd if ready => c@move else => $abort(\"x\")")]
     [InlineData("tw-mixsel", "func make<T>(v: ref{origin x}/i32, action: (ref{x}/i32) -> T, n: i32) -> i32 => 0\nfunc make(v: ref{origin x}/i32, action: (ref{x}/i32) -> ref{static}/i32, n: i64) -> i32 => 1\nfunc run()\n    let n: i32 = 6\n    let c = func (k: ref/i32) => k\n    let r = make(n@ref, c, 1)\n", "AmbiguousBinding_Kd make(n@ref, c, 1)")]
     [InlineData("frsel", HPre + HStatic + Gs + KCl + "    return h(gs, 1, b)\n", "AmbiguousBinding_Kd h(gs, 1, b)")]
@@ -841,9 +841,9 @@ public partial class CallableOriginForwardingTest
     [InlineData("d-selI", SelW + SelA + SelK, "ComparisonLoanConflict_Kd z = 2")]
     [InlineData("d-selR", "func h(f: (ref{a}/i32) -> i32, a: ref/i32, b: ref/i32, w: ref/i32, n: i32) -> ref{a}/i32 => a\nfunc h<T>(f: (ref{b}/i32) -> i32, a: ref/i32, b: ref/i32, w: ref/i32, n: T) -> ref{w}/i32 => w\n" + SelK, "")]
     [InlineData("e-owu", "func run(f: () -> ref{static}/i32) -> i32 => 0\nfunc run<F>(f: F) -> i32 => 1\nfunc t(x: ref{static}/i32) -> i32\n    var s = x\n    let c = func [s] () => s\n    return run(c@move)\n", "AmbiguousBinding_Kd run(c@move)")] // an erasure beside an Exact match (SPEC 10.4), whatever is assigned later (10.1); O-406 (a)'s limit until PLAN G2331
-    [InlineData("e-owv", RunPair + "func k(p: ref/i32, q: ref/i32) -> i32\n    origin q outlives p\n    let c = func [] (x: ref{p}/i32) -> i32 => x@follow\n    return run(q, c@move)\n", "AmbiguousBinding_Kd run(q, c@move)")]
-    [InlineData("c-nfnv", "func two(p: ref/i32, f: (() -> ref{p}/i32) -> i32) -> i32 => 0\nfunc k(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    let c = func [] (g: () -> ref{q}/i32) -> i32 => 0\n    return two(p, c@move)\n", "")]
-    [InlineData("c-nrefv2", "func use(p: ref/i32, f: (ref/ref{p}/i32) -> i32) -> i32 => 0\nfunc k(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    origin q outlives p\n    let c = func [] (x: ref/ref{q}/i32) -> i32 => 0\n    return use(p, c@move)\n", "")]
+    [InlineData("e-owv", RunPair + "func k(p: ref/i32, q: ref/i32) -> i32\n    q outlives p\n    let c = func [] (x: ref{p}/i32) -> i32 => x@follow\n    return run(q, c@move)\n", "AmbiguousBinding_Kd run(q, c@move)")]
+    [InlineData("c-nfnv", "func two(p: ref/i32, f: (() -> ref{p}/i32) -> i32) -> i32 => 0\nfunc k(p: ref/i32, q: ref/i32) -> i32\n    p outlives q\n    let c = func [] (g: () -> ref{q}/i32) -> i32 => 0\n    return two(p, c@move)\n", "")]
+    [InlineData("c-nrefv2", "func use(p: ref/i32, f: (ref/ref{p}/i32) -> i32) -> i32 => 0\nfunc k(p: ref/i32, q: ref/i32) -> i32\n    p outlives q\n    q outlives p\n    let c = func [] (x: ref/ref{q}/i32) -> i32 => 0\n    return use(p, c@move)\n", "")]
     [InlineData("f-cap", "func keep(q: ref/i32, f: (ref{q}/i32) -> i32) -> (ref{q}/i32) -> i32 => f@move\n" + OwnK + "    let c = func [r] (x: ref{p}/i32) -> i32 => r@follow\n    let h = keep(q, c@move)\n    a = 2\n    return h(q)\n", "NoApplicableOverload_Kd keep(q, c@move)")]
     [InlineData("e-owr", RunPair + OwnK + "    let c = func [r] (x: ref{p}/i32) -> i32 => r@follow\n    return run(q, c@move)\n", "")]
     [InlineData("e-owr0", RunPair + OwnK + "    let c = func [r] (x: ref{q}/i32) -> i32 => r@follow\n    return run(q, c@move)\n", "")]
@@ -1080,9 +1080,9 @@ public partial class CallableOriginForwardingTest
     [Theory]
     // SPEC 10.8 (PLAN G378): the solution is the meet of the covariant bindings whatever the argument order. slot1cba is the first order. g378n: slot1's
     // clauses leave the fit unproven in this order too.
-    [InlineData("guard", "g378a", PairFgh + "    origin b outlives a\n    return pair(g@move, f@move)\n", "")]
-    [InlineData("guard", "g378b", PairFgh + "    origin b outlives a\n    return tri(g@move, h@move, f@move)\n", "")]
-    [InlineData("guard", "g378c", PairFgh + "    origin b outlives a\n    return tri(g@move, f@move, h@move)\n", "")]
+    [InlineData("guard", "g378a", PairFgh + "    b outlives a\n    return pair(g@move, f@move)\n", "")]
+    [InlineData("guard", "g378b", PairFgh + "    b outlives a\n    return tri(g@move, h@move, f@move)\n", "")]
+    [InlineData("guard", "g378c", PairFgh + "    b outlives a\n    return tri(g@move, f@move, h@move)\n", "")]
     [InlineData("guard", "g378n", PairFgh + "    return pair(g@move, f@move)\n", "UnprovenOriginContract_Kd: return pair(g@move, f@move)")]
 
     // SPEC 4.3.1 Places, 10.5.1, 10.8 (PLAN G378): a whole's formed Type is one of its slot's bindings, so its parts' Origins meet the slot's other
@@ -1109,18 +1109,18 @@ public partial class CallableOriginForwardingTest
     [InlineData("guard", "n5n", BesideTyped + "    let s: ref{b}/i32 = same(if q => t else => (r, 2)).0\n    return 0\n", "UnprovenOriginRelation_Kd: let s: ref{b}/i32 = same(if q => t else => (r, 2)).0")]
     [InlineData("guard", "n5l", BesideTyped + "    var m: i32 = 1\n    let x = same(if q => t else => (m@ref, 2))\n    m = 3\n    return x.0@follow\n", "ComparisonLoanConflict_Kd: m = 3")]
     [InlineData("guard", "n5t", BesideTyped + "    return copied(if q => t else => (make()@ref, 2))\nfunc make() -> i32 => 4\n", "ComparisonLoanConflict_Kd: return copied(if q => t else => (make()@ref, 2))")]
-    [InlineData("guard", "n6", BesideTyped + "    origin b outlives a\n    origin c outlives a\n    return run(g@move, if q => t else => (r, 2))\n", "")]
-    [InlineData("guard", "n6n", BesideTyped + "    origin b outlives a\n    return run(g@move, if q => t else => (r, 2))\n", "UnprovenOriginContract_Kd: return run(g@move, if q => t else => (r, 2))")]
+    [InlineData("guard", "n6", BesideTyped + "    b outlives a\n    c outlives a\n    return run(g@move, if q => t else => (r, 2))\n", "")]
+    [InlineData("guard", "n6n", BesideTyped + "    b outlives a\n    return run(g@move, if q => t else => (r, 2))\n", "UnprovenOriginContract_Kd: return run(g@move, if q => t else => (r, 2))")]
     [InlineData("guard", "n7", BesideTyped + "    let x = one(if q => t else => (r, 2))\n    return 0\n", "")]
     [InlineData("guard", "n7l", BesideTyped + "    var m: i32 = 1\n    let x = one(if q => t else => (m@ref, 2))\n    m = 3\n    return x.0@follow\n", "ComparisonLoanConflict_Kd: m = 3")]
-    [InlineData("guard", "n8", "func run<T>(f: (T) -> i32, s: T) -> T => s@move\nfunc k(q: bool, a: ref/i32, b: ref/i32, g: ((Option<ref{a}/i32>, i32)) -> i32, t: (Option<ref{b}/i32>, i32)) -> Option<ref{b}/i32>\n    origin b outlives a\n    return run(g@move, if q => t@move else => (.None, 2)).0\n", "")]
+    [InlineData("guard", "n8", "func run<T>(f: (T) -> i32, s: T) -> T => s@move\nfunc k(q: bool, a: ref/i32, b: ref/i32, g: ((Option<ref{a}/i32>, i32)) -> i32, t: (Option<ref{b}/i32>, i32)) -> Option<ref{b}/i32>\n    b outlives a\n    return run(g@move, if q => t@move else => (.None, 2)).0\n", "")]
     [InlineData("guard", "b2-a", ContraWhole + "    return tri(t@move, (f@move, 1), (g@move, 2))\n", "Unsupported_Kd: return tri(t@move, (f@move, 1), (g@move, 2))")]
     [InlineData("guard", "b2-b", ContraWhole + "    return tri(t@move, (g@move, 2), (f@move, 1))\n", "Unsupported_Kd: return tri(t@move, (g@move, 2), (f@move, 1))")]
-    [InlineData("guard", "b2v-a", ContraWhole + "    origin c outlives a\n    origin c outlives b\n    return tri(tc@move, (f@move, 1), (g@move, 2))\n", "")]
-    [InlineData("guard", "b2v-b", ContraWhole + "    origin c outlives a\n    origin c outlives b\n    return tri(tc@move, (g@move, 2), (f@move, 1))\n", "")]
+    [InlineData("guard", "b2v-a", ContraWhole + "    c outlives a\n    c outlives b\n    return tri(tc@move, (f@move, 1), (g@move, 2))\n", "")]
+    [InlineData("guard", "b2v-b", ContraWhole + "    c outlives a\n    c outlives b\n    return tri(tc@move, (g@move, 2), (f@move, 1))\n", "")]
     [InlineData("guard", "c-1", ContraWhole + "    return pair(t@move, (g@move, 2))\n", "Unsupported_Kd: return pair(t@move, (g@move, 2))")]
     [InlineData("guard", "c-1r", ContraWhole + "    return pair((g@move, 2), t@move)\n", "Unsupported_Kd: return pair((g@move, 2), t@move)")]
-    [InlineData("guard", "c-1v", ContraWhole + "    origin c outlives b\n    return pair(tc@move, (g@move, 2))\n", "")]
+    [InlineData("guard", "c-1v", ContraWhole + "    c outlives b\n    return pair(tc@move, (g@move, 2))\n", "")]
     [InlineData("guard", "c-1t", ContraWhole + "    return pair(t@move, u@move)\n", "Unsupported_Kd: return pair(t@move, u@move)")]
     [InlineData("guard", "a5-v", LocalPair + "    let x = id2(t, (m@ref, 2))\n    return x.0@follow\n", "")]
     [InlineData("guard", "a5-vr", LocalPair + "    let x = id2((m@ref, 2), t)\n    return x.0@follow\n", "")]
@@ -1136,18 +1136,18 @@ public partial class CallableOriginForwardingTest
 
     // SPEC 10.8: a binding at an invariant position is the solution whatever the argument order; an Origin failure is a record after selection, a
     // structure disagreement rejects the candidate.
-    [InlineData("guard", "inv1", InvariantSlots + "    origin b outlives a\n    return inv(p, w)\n", "")]
-    [InlineData("guard", "inv2", InvariantSlots + "    origin b outlives a\n    return vni(w, p)\n", "")]
+    [InlineData("guard", "inv1", InvariantSlots + "    b outlives a\n    return inv(p, w)\n", "")]
+    [InlineData("guard", "inv2", InvariantSlots + "    b outlives a\n    return vni(w, p)\n", "")]
     [InlineData("guard", "inv1n", InvariantSlots + "    return inv(p, w)\n", "UnprovenOriginRelation_Kd: return inv(p, w)")]
     [InlineData("guard", "inv2n", InvariantSlots + "    return vni(w, p)\n", "UnprovenOriginRelation_Kd: return vni(w, p)")]
-    [InlineData("guard", "inv3", InvariantSlots + "    origin a outlives b\n    origin b outlives a\n    return two(p, q)\n", "")]
-    [InlineData("guard", "inv3n", InvariantSlots + "    origin a outlives b\n    return two(p, q)\n", "*: return two(p, q) | ...")]
+    [InlineData("guard", "inv3", InvariantSlots + "    a outlives b\n    b outlives a\n    return two(p, q)\n", "")]
+    [InlineData("guard", "inv3n", InvariantSlots + "    a outlives b\n    return two(p, q)\n", "*: return two(p, q) | ...")]
     [InlineData("guard", "inv4", InvariantSlots + "    return two(p, n)\n", "NoApplicableOverload_Kd: return two(p, n)")]
 
     // SPEC 15.3.6, 15.6.2 (PLAN G913, the owner's O-350 (a)): a call's variable at both covariant and contravariant positions takes the
     // meet of its upper bounds, so the result keeps both inputs' Loans, as in the direct twin m4xd, whose variable has the principal meet.
-    [InlineData("guard", "m4x", "func add1(a: ref/i32) -> i32 => a@follow + 1\nfunc h(x: ref{origin b}/i32, y: ref{b}/i32, u: (ref{b}/i32) -> i32) -> ref{b}/i32 => x\nfunc g(p: ref/i32, q: ref/i32, c: ref/i32, w: (ref{c}/i32) -> i32) -> ref{p and q}/i32\n    origin p outlives c\n    origin q outlives c\n    return h(p, q, w@move)\nfunc run()\n    let n: i32 = 40\n    var m: i32 = 2\n    let z: i32 = 0\n    let r = g(n@ref, m@ref, z@ref, add1)\n    m = 5\n    require r@follow == 40 else => $abort(\"g\")\npublic func main() => ", "ComparisonLoanConflict_Kd: m = 5")]
-    [InlineData("guard", "m4xd", "func add1(a: ref/i32) -> i32 => a@follow + 1\nfunc h2(x: ref{origin b}/i32, y: ref{b}/i32) -> ref{b}/i32 => x\nfunc g(p: ref/i32, q: ref/i32, c: ref/i32, w: (ref{c}/i32) -> i32) -> ref{p and q}/i32\n    origin p outlives c\n    origin q outlives c\n    return h2(p, q)\nfunc run()\n    let n: i32 = 40\n    var m: i32 = 2\n    let z: i32 = 0\n    let r = g(n@ref, m@ref, z@ref, add1)\n    m = 5\n    require r@follow == 40 else => $abort(\"g\")\npublic func main() => ", "ComparisonLoanConflict_Kd: m = 5")]
+    [InlineData("guard", "m4x", "func add1(a: ref/i32) -> i32 => a@follow + 1\nfunc h(x: ref{origin b}/i32, y: ref{b}/i32, u: (ref{b}/i32) -> i32) -> ref{b}/i32 => x\nfunc g(p: ref/i32, q: ref/i32, c: ref/i32, w: (ref{c}/i32) -> i32) -> ref{p and q}/i32\n    p outlives c\n    q outlives c\n    return h(p, q, w@move)\nfunc run()\n    let n: i32 = 40\n    var m: i32 = 2\n    let z: i32 = 0\n    let r = g(n@ref, m@ref, z@ref, add1)\n    m = 5\n    require r@follow == 40 else => $abort(\"g\")\npublic func main() => ", "ComparisonLoanConflict_Kd: m = 5")]
+    [InlineData("guard", "m4xd", "func add1(a: ref/i32) -> i32 => a@follow + 1\nfunc h2(x: ref{origin b}/i32, y: ref{b}/i32) -> ref{b}/i32 => x\nfunc g(p: ref/i32, q: ref/i32, c: ref/i32, w: (ref{c}/i32) -> i32) -> ref{p and q}/i32\n    p outlives c\n    q outlives c\n    return h2(p, q)\nfunc run()\n    let n: i32 = 40\n    var m: i32 = 2\n    let z: i32 = 0\n    let r = g(n@ref, m@ref, z@ref, add1)\n    m = 5\n    require r@follow == 40 else => $abort(\"g\")\npublic func main() => ", "ComparisonLoanConflict_Kd: m = 5")]
     public void ASlotsSolutionIsIndependentOfArgumentOrder(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 
@@ -1283,7 +1283,7 @@ public partial class CallableOriginForwardingTest
     // (pnest1_c).
     [Theory]
     [InlineData("one1", OuterHead + BOutlivesA + OuterLet, "")]
-    [InlineData("one1_n", OuterHead + "    origin a outlives b\n" + OuterLet, "UnprovenOriginContract_Kd " + OuterClosure)]
+    [InlineData("one1_n", OuterHead + "    a outlives b\n" + OuterLet, "UnprovenOriginContract_Kd " + OuterClosure)]
     [InlineData("two2", InnerHead + BothWays + InnerLet, "")]
     [InlineData("two2_n", InnerHead + BOutlivesA + InnerLet, "")]
     [InlineData("two2_none", InnerHead + InnerLet, "UnprovenOriginContract_Kd " + InnerClosure)]
@@ -1298,8 +1298,8 @@ public partial class CallableOriginForwardingTest
     [InlineData("cal2_gen_none", "func use<F, T>(f: F, t: Option<T>) -> i32\n    F is Callable<(T) -> i32>\n    return 0\n" + "func k(h: (ref/ref{a}/i32) -> i32, x: ref{origin b}/i32, y: ref{origin a}/i32) -> i32\n" + "    let o: Option<ref/ref{b}/i32> = .None\n" + "    return use(h@move, o)\n", "UnprovenConstraint_Kd h@move")]
     [InlineData("cal2_clo", "func use<F, T>(f: F, t: Option<T>) -> i32\n    F is Callable<(T) -> i32>\n    return 0\n" + "func k(x: ref{origin b}/i32, y: ref{origin a}/i32) -> i32\n" + BOutlivesA + "    let o: Option<ref/ref{b}/i32> = .None\n" + "    let c = func (p: ref/ref{a}/i32) -> i32 => 0\n    return use(c, o)\n", "")]
     [InlineData("cal2_clo_none", "func use<F, T>(f: F, t: Option<T>) -> i32\n    F is Callable<(T) -> i32>\n    return 0\n" + "func k(x: ref{origin b}/i32, y: ref{origin a}/i32) -> i32\n" + "    let o: Option<ref/ref{b}/i32> = .None\n" + "    let c = func (p: ref/ref{a}/i32) -> i32 => 0\n    return use(c, o)\n", "UnprovenConstraint_Kd c")]
-    [InlineData("b1-st-i", "func f(h: (ref/ref{b}/i32) -> i32, x: ref{origin b}/i32, y: ref{origin d}/i32, w: ref{origin e}/i32) -> i32\n    origin d outlives b\n    let g: (ref{e}/ref{d}/i32) -> i32 = h@move\n    return 0\n", "")]
-    [InlineData("b1-st-v", "func f(h: (ref/ref{b}/i32) -> i32, x: ref{origin b}/i32, y: ref{origin d}/i32, w: ref{origin e}/i32) -> i32\n    origin d outlives b\n    origin b outlives e\n    let g: (ref{e}/ref{d}/i32) -> i32 = h@move\n    return 0\n", "")]
+    [InlineData("b1-st-i", "func f(h: (ref/ref{b}/i32) -> i32, x: ref{origin b}/i32, y: ref{origin d}/i32, w: ref{origin e}/i32) -> i32\n    d outlives b\n    let g: (ref{e}/ref{d}/i32) -> i32 = h@move\n    return 0\n", "")]
+    [InlineData("b1-st-v", "func f(h: (ref/ref{b}/i32) -> i32, x: ref{origin b}/i32, y: ref{origin d}/i32, w: ref{origin e}/i32) -> i32\n    d outlives b\n    b outlives e\n    let g: (ref{e}/ref{d}/i32) -> i32 = h@move\n    return 0\n", "")]
     [InlineData("pnest1", NestedClauseHead + "func host() -> i32\n    let a = 1\n    return k(a@ref, func [] (g) => 5)\n", "UnprovenOriginContract_Kd func [] (g) => 5; UnprovenOriginRelation_Kd Option<T{q}>")]
     [InlineData("pnest1_c", NestedClauseHead + "func host(s: ref{static}/i32) -> i32\n    return k(s, func [] (g) => 5)\n", "UnprovenOriginRelation_Kd Option<T{q}>")]
     public void AClosuresContractIsJudgedWithItsUsesPremises(string form, string body, string records)
@@ -1344,8 +1344,8 @@ public partial class CallableOriginForwardingTest
     [InlineData("dn-t-sw", DeepSecond + TwoInputsHead + DeepTyped + "    return nd(b, c@move)\n", "", null)]
     [InlineData("dq", DeepUniqFirst + UniqPairHead + "    return dq(" + DeepHeader + ", q)\n", "UnprovenOriginContract_Kd " + DeepHeader, DeepAOutlivesB)]
     [InlineData("dq-sw", DeepUniqSecond + UniqPairHead + "    return qd(q, " + DeepHeader + ")\n", "UnprovenOriginContract_Kd " + DeepHeader, DeepAOutlivesB)]
-    [InlineData("dq-c", DeepUniqFirst + UniqPairHead + "    origin a outlives b\n    return dq(" + DeepHeader + ", q)\n", "", null)]
-    [InlineData("dq-c-sw", DeepUniqSecond + UniqPairHead + "    origin a outlives b\n    return qd(q, " + DeepHeader + ")\n", "", null)]
+    [InlineData("dq-c", DeepUniqFirst + UniqPairHead + "    a outlives b\n    return dq(" + DeepHeader + ", q)\n", "", null)]
+    [InlineData("dq-c-sw", DeepUniqSecond + UniqPairHead + "    a outlives b\n    return qd(q, " + DeepHeader + ")\n", "", null)]
     [InlineData("cf-anon", CallableFirst + CallableHead + "    return cf(" + CallableResult + ", b)\n", "", null)]
     [InlineData("cf-anon-sw", CallableSecond + CallableHead + "    return fc(b, " + CallableResult + ")\n", "", null)]
     [InlineData("cf-t", CallableFirst + CallableHead + "    return cf(x@move, b)\n", "", null)]
@@ -1495,7 +1495,7 @@ public partial class CallableOriginForwardingTest
     [InlineData("vcl2_ok", PlainK + StaticHost + "    let c = func [] (x: ref{static}/i32) -> i32 => 5\n    let g = k3\n    return g(s, c)\n", "", null)]
     [InlineData("vj_ok", PlainK + "func host(s: ref/i32, c: bool) -> i32\n    let g = k3\n    return g(s, if c => h4 else => h4)\n", "", null)]
     [InlineData("r10b_join_same_bad", PlainK + "func host(s: ref/i32, c: bool) -> i32\n    let g = k3\n    return g(s, if c => h3 else => h3)\n", "UnprovenOriginContract_Kd if c => h3 else => h3", InputOverS)]
-    [InlineData("r04_cvprem_ok", PlainK + PremiseHost + "    origin s outlives t\n" + PremiseClosure, "", null)]
+    [InlineData("r04_cvprem_ok", PlainK + PremiseHost + "    s outlives t\n" + PremiseClosure, "", null)]
     [InlineData("r04_cvprem_bad", PlainK + PremiseHost + PremiseClosure, "UnprovenOriginContract_Kd c", "the 1st parameter requires s outlives t, which is not proven")]
     [InlineData("v_static_nonid", ClauseK + "func host(s: ref{static}/i32, t: ref/i32) -> i32\n    let g = k\n    return g(s, func [] (x: () -> Option<T{t}>) -> i32 => 5)\n", "UnprovenOriginRelation_Kd Option<T{t}>", null)]
     [InlineData("vc_closure", NestedClauseK + "    let g = k\n    return g(s, func [] (x) => 5)\n", "UnprovenOriginRelation_Kd s", "requires s outlives static, which is not proven")]
@@ -1511,12 +1511,12 @@ public partial class CallableOriginForwardingTest
     [InlineData("va3_bad", ClosurePlace + "    return g(c, true)\n", "NoApplicableOverload_Kd g(c, true); TransferRequired_Kd c", null)] // R7-E5 b2-else: a misfit reads its argument alone (SPEC 10.2, 23.1.2).
     [InlineData("r17_two_acq_bad", TwoAcquisitions, "TransferRequired_Kd c; TransferRequired_Kd values", null)]
     [InlineData("w04_cl", K6 + NestedHost + "    let g = k6\n    return g(s, undefinedName)\n", "UnprovenOriginRelation_Kd s; UnresolvedBinding_Kd undefinedName", null)]
-    [InlineData("w12_fit", "func k9(q: ref/i32, f: (ref/i32) -> i32, x: ref{static}/i32) -> i32\n    origin q outlives static\n    return 0\n\nfunc hf2(x: ref{static}/i32) -> i32 => 5\n\n" + TwoHost + "    let g = k9\n    return g(s, hf2, p)\n", "UnprovenOriginContract_Kd hf2; UnprovenOriginRelation_Kd p; UnprovenOriginRelation_Kd s", null)]
-    [InlineData("w17_case", "func k10(q: ref/i32, o: Option<i32>, x: ref{static}/i32) -> i32\n    origin q outlives static\n    return 0\n\n" + TwoHost + "    let g = k10\n    return g(s, .Some(undefinedName), p)\n", "UnprovenOriginRelation_Kd p; UnprovenOriginRelation_Kd s; UnresolvedBinding_Kd undefinedName", null)]
+    [InlineData("w12_fit", "func k9(q: ref/i32, f: (ref/i32) -> i32, x: ref{static}/i32) -> i32\n    q outlives static\n    return 0\n\nfunc hf2(x: ref{static}/i32) -> i32 => 5\n\n" + TwoHost + "    let g = k9\n    return g(s, hf2, p)\n", "UnprovenOriginContract_Kd hf2; UnprovenOriginRelation_Kd p; UnprovenOriginRelation_Kd s", null)]
+    [InlineData("w17_case", "func k10(q: ref/i32, o: Option<i32>, x: ref{static}/i32) -> i32\n    q outlives static\n    return 0\n\n" + TwoHost + "    let g = k10\n    return g(s, .Some(undefinedName), p)\n", "UnprovenOriginRelation_Kd p; UnprovenOriginRelation_Kd s; UnresolvedBinding_Kd undefinedName", null)]
     [InlineData("vd3_bad", "func kd(f: (i32) -> i32, q: ref/i32) -> i32 => 0\n\n" + NestedHost + "    let g = kd\n    return g(func [] (x) => undefinedName2, true)\n", "NoApplicableOverload_Kd g(func [] (x) => undefinedName2, true); UnresolvedBinding_Kd undefinedName2", null)]
     [InlineData("vfb_bad", "func k5(f: (ref{q}/i32) -> i32, q: ref/i32) -> i32 => 0\nfunc h3(x: ref{static}/i32) -> i32 => 5\n\n" + NestedHost + "    let g = k5\n    return g(h3, undefinedName)\n", "UnresolvedBinding_Kd undefinedName", null)] // B1 (board D-822): h3's comparison holds with q's call region, its only evidence failed (rule W)
-    [InlineData("vfb_s", "func k5(f: (ref{q}/i32) -> i32, q: ref/i32) -> i32 => 0\nfunc h3(x: ref{static}/i32) -> i32 => 5\n\n" + "func host(s: ref/i32, p: ref/i32) -> i32\n    origin s outlives static\n    let g = k5\n    return g(h3, s)\n", "", null)] // vfb_bad's valid twin (labels-delta.md, V): q = s, `s outlives static` a premise of host
-    [InlineData("vfb_p", "func k5(f: (ref{q}/i32) -> i32, q: ref/i32) -> i32 => 0\nfunc h3(x: ref{static}/i32) -> i32 => 5\n\n" + "func host(s: ref/i32, p: ref/i32) -> i32\n    origin s outlives static\n    let g = k5\n    return g(h3, p)\n", "UnprovenOriginContract_Kd h3", null)] // vfb_bad's invalid twin (labels-delta.md, I): q = p, a valid argument, so h3's Contract is independent
+    [InlineData("vfb_s", "func k5(f: (ref{q}/i32) -> i32, q: ref/i32) -> i32 => 0\nfunc h3(x: ref{static}/i32) -> i32 => 5\n\n" + "func host(s: ref/i32, p: ref/i32) -> i32\n    s outlives static\n    let g = k5\n    return g(h3, s)\n", "", null)] // vfb_bad's valid twin (labels-delta.md, V): q = s, `s outlives static` a premise of host
+    [InlineData("vfb_p", "func k5(f: (ref{q}/i32) -> i32, q: ref/i32) -> i32 => 0\nfunc h3(x: ref{static}/i32) -> i32 => 5\n\n" + "func host(s: ref/i32, p: ref/i32) -> i32\n    s outlives static\n    let g = k5\n    return g(h3, p)\n", "UnprovenOriginContract_Kd h3", null)] // vfb_bad's invalid twin (labels-delta.md, I): q = p, a valid argument, so h3's Contract is independent
     [InlineData("vt_ok", PlainK + TupleK + NestedHost + "    let g = kt\n    return g(s, (h4, 1))\n", "", null)]
     [InlineData("vtc_ok", PlainK + TupleK + NestedHost + "    let g = kt\n    return g(s, (func [] (x) => 5, 1))\n", "", null)]
     [InlineData("x08_tup_bad", PlainK + TupleK + NestedHost + "    let g = kt\n    return g(s, (h3, 1))\n", "UnprovenOriginContract_Kd h3", InputOverS)]
@@ -1538,9 +1538,9 @@ public partial class CallableOriginForwardingTest
     [InlineData("x09_tev_bad", PlainK + EvidenceTupleK + NestedHost + "    let g = kq\n    return g((s, h3))\n", "UnprovenOriginContract_Kd h3", InputOverS)]
     [InlineData("a03_tupw_loan_ok", PlainK + RetainedTuple + "    let v = use(r)\n    y = 3\n    return v\n", "", null)]
     [InlineData("a03_tupw_loan_bad", PlainK + RetainedTuple + "    y = 3\n    return use(r)\n", "ComparisonLoanConflict_Kd y = 3", null)]
-    [InlineData("y02c_join_conf_cl_ok", PlainK + ClosureJoinHost + "    origin a outlives b\n" + ClosurePair + "    let g = k3\n    return g(s, if c => ca else => cb)\n", "", null)]
-    [InlineData("y02cn_join_conf_cl_ok", PlainK + ClosureJoinHost + "    origin a outlives b\n" + ClosurePair + "    return k3(s, if c => ca else => cb)\n", "", null)]
-    [InlineData("z01_join_cl_rev_bad", PlainK + ClosureJoinHost + "    origin b outlives a\n" + ClosurePair + "    let g = k3\n    return g(s, if c => ca else => cb)\n", "UnprovenOriginContract_Kd cb", "the 1st parameter requires a outlives b, which is not proven")]
+    [InlineData("y02c_join_conf_cl_ok", PlainK + ClosureJoinHost + "    a outlives b\n" + ClosurePair + "    let g = k3\n    return g(s, if c => ca else => cb)\n", "", null)]
+    [InlineData("y02cn_join_conf_cl_ok", PlainK + ClosureJoinHost + "    a outlives b\n" + ClosurePair + "    return k3(s, if c => ca else => cb)\n", "", null)]
+    [InlineData("z01_join_cl_rev_bad", PlainK + ClosureJoinHost + "    b outlives a\n" + ClosurePair + "    let g = k3\n    return g(s, if c => ca else => cb)\n", "UnprovenOriginContract_Kd cb", "the 1st parameter requires a outlives b, which is not proven")]
     [InlineData("g584_null_ok", RawPut + Spare + "    let f = put\n    f(spare@uniq, null)\n", "InvalidOriginBinding_Kd raw{a}/u8; UnprovenConstraint_Kd put", null)]
     [InlineData("g584_join_ok", RawPut + Spare + "    let f = put\n    f(spare@uniq, if c => null else => null)\n", "InvalidOriginBinding_Kd raw{a}/u8; UnprovenConstraint_Kd put", null)]
     [InlineData("g584_param_ok", RawPut + "func h(x: uniq{origin b}/(raw/u8))\n    let f = put\n    f(x, null)\n", "InvalidOriginBinding_Kd raw{a}/u8; UnprovenConstraint_Kd put", null)]
@@ -1622,13 +1622,13 @@ public partial class CallableOriginForwardingTest
     // (erasest_i), a nested body's comparison bounds no enclosing region (nest_i), a local Borrow stored before (storeleak_i), a per-call
     // Origin at the longer end (pc_i), a meet at the shorter end bounds no operand (meet_i).
     [Theory]
-    [InlineData("erase", StoredD + "func f(q: ref{origin b}/i32) -> Option<ref{b}/i32>\n    origin b outlives static\n    var w: D{origin r} = D.init(.None)\n" + KeepK + EraseK + "    return g(q)\n", "")]
+    [InlineData("erase", StoredD + "func f(q: ref{origin b}/i32) -> Option<ref{b}/i32>\n    b outlives static\n    var w: D{origin r} = D.init(.None)\n" + KeepK + EraseK + "    return g(q)\n", "")]
     [InlineData("free", StoredD + StaticF + "    let h = func [] (k: ref{r}/i32) -> i32 => 0\n    let g: (ref{b}/i32) -> i32 = h@move\n" + KeepK + "    return 0\n", "")]
     [InlineData("field", StoredD + HolderH + StaticF + KeepK + "    let d = func [] (k: ref{b}/i32) -> Option<ref{static}/i32> => .None\n    var h: H{b} = H.init(d@move)\n    h.call = c@move\n    return 0\n", "")]
     [InlineData("eq", StoredD + StaticF + "    let c = func [w] (k: uniq/ref{r}/i32) -> Option<ref{static}/i32> => .None\n    let g: (uniq/ref{b}/i32) -> Option<ref{static}/i32> = c@move\n    return 0\n", "")]
     [InlineData("nested", StoredD + StaticF + "    let m = func [] () -> (ref{r}/i32) -> i32 => func [] (k: ref{r}/i32) -> i32 => 0\n    let g: () -> (ref{b}/i32) -> i32 = m@move\n" + KeepK + "    return 0\n", "")]
     [InlineData("joint_i", StoredD + JointF + JointBody, "UnprovenOriginRelation_Kd h@move; UnprovenOriginRelation_Kd k")]
-    [InlineData("joint_v", StoredD + JointF + "    origin a outlives s\n" + JointBody, "")]
+    [InlineData("joint_v", StoredD + JointF + "    a outlives s\n" + JointBody, "")]
     [InlineData("pay_i", StoredD + JointF + JointH + "    let o: Option<(Option<ref{s}/ref{a}/i32>) -> i32> = .Some(h@move)\n" + JointC, "UnprovenOriginRelation_Kd h@move; UnprovenOriginRelation_Kd k")]
     [InlineData("aparg_i", StoredD + JointF + JointH + "    let ap = func [] (g: (Option<ref{s}/ref{a}/i32>) -> i32) -> i32 => 0\n    let n = ap(h@move)\n" + JointC, "UnprovenOriginRelation_Kd h@move; UnprovenOriginRelation_Kd k")]
     [InlineData("rc_i", KeepD + "func f(pa: ref{origin a}/i32, ps: ref{origin s}/i32) -> i32\n    var w: D{origin r} = D.init(.Some(ps))\n    let h = func [] (o: ref{s}/ref{r}/i32) -> ref{s}/i32 => o@follow\n    let c = func [w] (k: ref{r}/i32) -> Option<ref{s}/i32> => .Some(k)\n    return w.keep(h@move, pa, ps)\n", "UnprovenOriginRelation_Kd h@move; UnprovenOriginRelation_Kd k")]
@@ -1637,7 +1637,7 @@ public partial class CallableOriginForwardingTest
     [InlineData("nest_i", StoredD + StaticF + KeepK + "    let c2 = func [w] (y: ref{b}/i32) -> i32\n        let h = func [] (k: ref{r}/i32) -> i32 => 0\n        let g: (ref{b}/i32) -> i32 = h@move\n        return g(y)\n    return 0\n", "UnprovenOriginRelation_Kd k")]
     [InlineData("storeleak_i", StoredD + StaticF + "    let x: i32 = 7\n    w = D.init(.Some(x@ref))\n    let c = func [w] (k: ref{r}/i32) -> Option<ref{static}/i32> => w.v\n" + EraseK + "    return 0\n", "UnprovenOriginRelation_Kd w.v; UnsatisfiedConstraint_Kd c@move")]
     [InlineData("pc_i", StoredD + StaticF + KeepK + "    let g: (ref/i32) -> Option<ref{static}/i32> = c@move\n    return 0\n", "UnprovenOriginContract_Kd c@move; UnprovenOriginRelation_Kd k")]
-    [InlineData("meet_i", StoredD + "func f(q: ref{origin b}/i32, ps: ref{origin s}/i32) -> i32\n    origin b outlives static\n    var w: D{origin r} = D.init(.None)\n    let h = func [] (k: ref{r and s}/i32) -> i32 => 0\n    let g: (ref{b}/i32) -> i32 = h@move\n" + KeepK + "    return 0\n", "UnprovenOriginRelation_Kd k")]
+    [InlineData("meet_i", StoredD + "func f(q: ref{origin b}/i32, ps: ref{origin s}/i32) -> i32\n    b outlives static\n    var w: D{origin r} = D.init(.None)\n    let h = func [] (k: ref{r and s}/i32) -> i32 => 0\n    let g: (ref{b}/i32) -> i32 = h@move\n" + KeepK + "    return 0\n", "UnprovenOriginRelation_Kd k")]
     public void AComparisonsConjunctOverABodyRegionIsTheBodysRelation(string form, string body, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, body, records, null);
 
@@ -1648,8 +1648,8 @@ public partial class CallableOriginForwardingTest
     // result loses f's premise) or leave o_second refused (the exemption would read f's premise). The session's retained environments
     // count the separate one: 3, where a key without the marker (or dev, which has no such request) retains 2.
     [Theory]
-    [InlineData("o_first", "func f(q: ref{origin b}/i32, ps: ref{origin s}/i32) -> i32\n    origin b outlives s\n    var w: D{origin r} = D.init(.Some(q))\n    let h = func [] (k: ref{r and s}/i32) -> Option<ref{b}/i32> => .None\n    let g: (ref{b}/i32) -> Option<ref{s}/i32> = h@move\n    return 0\n", 3)]
-    [InlineData("o_second", "func f(q: ref{origin b}/i32, ps: ref{origin s}/i32) -> i32\n    origin b outlives static\n    var w: D{origin r} = D.init(.None)\n    let c = func [w] (j: ref{s}/i32, k: ref{r}/i32) -> Option<ref{static}/i32> => .Some(k)\n    let g: (ref{b}/i32, ref{b}/i32) -> Option<ref{static}/i32> = c@move\n    return 0\n", 3)]
+    [InlineData("o_first", "func f(q: ref{origin b}/i32, ps: ref{origin s}/i32) -> i32\n    b outlives s\n    var w: D{origin r} = D.init(.Some(q))\n    let h = func [] (k: ref{r and s}/i32) -> Option<ref{b}/i32> => .None\n    let g: (ref{b}/i32) -> Option<ref{s}/i32> = h@move\n    return 0\n", 3)]
+    [InlineData("o_second", "func f(q: ref{origin b}/i32, ps: ref{origin s}/i32) -> i32\n    b outlives static\n    var w: D{origin r} = D.init(.None)\n    let c = func [w] (j: ref{s}/i32, k: ref{r}/i32) -> Option<ref{static}/i32> => .Some(k)\n    let g: (ref{b}/i32, ref{b}/i32) -> Option<ref{static}/i32> = c@move\n    return 0\n", 3)]
     public void TheRequirementAloneHasItsOwnPremiseEnvironment(string form, string body, int environments)
     {
         var c = MinimalEmissionTest.Analyze(StoredD + body + Main);

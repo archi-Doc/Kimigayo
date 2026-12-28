@@ -11,9 +11,9 @@ public sealed partial class RetentionTest
 {
     // Holders of two related Origins (equal, outlives, the converse) and one whose method returns its input at the receiver's Origin.
     private const string ReceiverHolders =
-        "struct D {origin a, origin b}\n    Self is Copy\n    origin a outlives b\n    origin b outlives a\n" + HolderBody +
-        "struct E {origin a, origin b}\n    Self is Copy\n    origin a outlives b\n" + HolderBody +
-        "struct N {origin a, origin b}\n    Self is Copy\n    origin b outlives a\n" + HolderBody +
+        "struct D {origin a, origin b}\n    Self is Copy\n    a outlives b\n    b outlives a\n" + HolderBody +
+        "struct E {origin a, origin b}\n    Self is Copy\n    a outlives b\n" + HolderBody +
+        "struct N {origin a, origin b}\n    Self is Copy\n    b outlives a\n" + HolderBody +
         "struct H {origin a}\n    Self is Copy\n    public let p: Option<ref{a}/i32>\n    public let v: i32\n    public init(p: Option<ref{a}/i32>, v: i32)\n" +
         "        self.p = p\n        self.v = v\n    public func pick(self: ref{origin s}/Self, z: ref{a}/i32) -> ref{s}/i32 => z\n";
 
