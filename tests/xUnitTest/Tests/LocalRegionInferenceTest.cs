@@ -21,6 +21,13 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
     internal const string InvLowBody = "    let t: (H<ref{origin w}/ref{origin k}/i32>.Item, H<ref{origin l}/ref{w}/i32>.Item, H<ref{l}/ref{p}/i32>.Item, " +
         "H<ref{q}/ref{l}/i32>.Item) = (1, 2, 3, 4)\n    return t.0\n";
 
+    // sib_call: inv_low's relations in a callee's header, whose result gives three slots their values. Its premise follows.
+    private const string SibCall = Callback +
+        "struct N {origin s}\nfunc mk(p: ref/i32, q: C) -> (Option<N{origin w}>, Option<N{origin k}>, Option<N{origin l}>)\n    origin k outlives w\n    origin w outlives l\n" +
+        "    origin p outlives l\n    origin l outlives q.s\n    return $abort(\"no\")\nfunc f(p: ref/i32, q: C) -> i32\n";
+
+    private const string SibCallBody = "    let t: (Option<N{origin w}>, Option<N{origin k}>, Option<N{origin l}>) = mk(p, q@move)\n    return 0\n";
+
     // A stored function's input makes `s` contravariant.
     private const string Callback = "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n\n";
 
@@ -416,6 +423,10 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
     // and l are local regions, and `p over l over q` asks p outlives q, the premise. I: without it, 15.6.5 Unknown: one record.
     [InlineData(InvLow + "    origin p outlives q\n" + InvLowBody, "clean")]
     [InlineData(InvLow + InvLowBody, "1*UnprovenOriginRelation_Kd")]
+    // sib_call: V, 15.3.6: each slot has the candidate that mk's result gives it: w, k and l are all p, though mk declares only `k over w over l`
+    // and `p over l`. `l over q.s` asks p outlives q.s, the premise. I: without it, 15.6.5 Unknown: one record, at the call.
+    [InlineData(SibCall + "    origin p outlives q.s\n" + SibCallBody, "clean")]
+    [InlineData(SibCall + SibCallBody, "1*UnprovenOriginRelation_Kd")]
     public void ALetDeclarationsSiblingRegionsAreEachTheirOwnVariable(string source, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source + "public func main() => ()\n", "Application"));
 
@@ -484,13 +495,14 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
         Assert.Equal(expected, CompilationTestHelper.WriteIr(c));
     }
 
-    // C6: a warm re-bind of inv_low, whose declaration relates three sibling regions without a candidate (R7-O2 A4-L, review C6),
-    // allocates nothing.
+    // C6: a warm re-bind that closes a reading cycle of two regions, h's slot x and m's `var` region v, as one set (FixWaiting's set and its
+    // candidates; R7-O2 A4-L, review C6), allocates nothing.
     [Fact]
     [Trait("Purpose", "Allocation")]
-    public void AWarmRebindOfASiblingSetDoesNotAllocate()
+    public void AWarmRebindOfAReadingCycleDoesNotAllocate()
     {
-        var c = MinimalEmissionTest.Analyze(InvLow + "    origin p outlives q\n" + InvLowBody + "public func main() => ()\n");
+        var c = MinimalEmissionTest.Analyze(Callback + "func f<s/T>(z: ref/i32) -> i32\n    s is owner or ref\n    var m: Option<ref{origin v}/i32> = .None\n" +
+            "    let g: Option<s{v}/ref{z}/i32> = .None\n    let c0: Option<C{v}> = .None\n    let h: Option<C{origin x}> = c0@move\n    return 0\npublic func main() => ()\n");
         var valid = true;
         Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete));
         Assert.True(valid, MinimalEmissionTest.Describe(c));

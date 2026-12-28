@@ -15,8 +15,9 @@ namespace XunitTest;
 /// target, only passing on what reaches it (R4-M118).</summary>
 public sealed partial class MirOriginsTest
 {
-    // The relation of a local's Type.
+    // The relations of a local's Type.
     private const string OverType = LocalOriginClauseTest.OverType;
+    private const string EqlType = LocalOriginClauseTest.EqlType;
 
     // The Type D declares the Origin `x` in its conformance clause and relates it to `zz`, an unknown Origin: `x` stays Unbound (a Binding
     // failure), a Dependent node of D's bodies (DECISIONS R4-M118). A method of D follows.

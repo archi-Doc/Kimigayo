@@ -398,7 +398,7 @@ public partial class OriginRedesignTest
     [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    let f: (Cur{origin k}) -> i32 = func [] (c: Cur{static}) => 0\n    let i = f(Cur.init(q))\n    return 0", "UnprovenOriginRelation_Kd 2:37")]
     [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    let f: (Cur{origin k}) -> i32 = pass(putS)\n    let i = f(Cur.init(s))\n    return 0", "")]
     [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    let f: (Cur{origin k}) -> i32 = pass(putS)\n    let i = f(Cur.init(q))\n    return 0", "UnprovenOriginRelation_Kd 2:37")]
-    [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    let f: Option<(Cur{origin k}) -> i32> = .Some(putS)\n    let b0: Option<ref{static}/ref{k}/i32> = .None\n    return 0\n", "")]
+    [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    let f: (Option<(Cur{origin k}) -> i32>, Option<Over{a: k, b: static}>) = (.Some(putS), .None)\n    return 0\n", "")]
     [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    let f: Option<(Cur{origin k}) -> i32> = .Some(putS)\n    let b0: Option<ref{k}/ref{q}/i32> = .None\n    return 0\n", "UnprovenOriginRelation_Kd 2:51")]
     [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    func h(c: Inv{q and t}) -> i32 => 0\n    let f: (Inv{origin k}) -> i32 = h\n    return 0", "")]
     [InlineData("func g(q: ref/i32, t: ref/i32, s: ref{static}/i32) -> i32\n    func h(c: Inv{q and t}) -> i32 => 0\n    let f: ((Inv{origin k}) -> i32, Option<Eql{a: k, b: q}>) = (h, .None)\n    return 0", "UnprovenOriginContract_Kd 3:65")]
@@ -430,7 +430,7 @@ public partial class OriginRedesignTest
     [InlineData("func f(x: ref/i32, t: ref/i32) -> i32\n    var g: Option<(S{origin k}.Item) -> i32> = .None\n    var v: Option<ref{k}/i32> = .None\n    let e = func [v] () -> Option<ref{k}/i32> => v\n    return 0", "")]
     [InlineData("func f(x: ref/i32, t: ref/i32) -> i32\n    origin x outlives t\n    var g: Option<(S{origin k}.Item) -> i32> = .None\n    let r: ref{k}/i32 = x\n    let e = func [r] () -> ref{t}/i32 => r\n    return 0", "")]
     [InlineData("func f(x: ref/i32, t: ref/i32) -> i32\n    var g: Option<(S{origin k}.Item) -> i32> = .None\n    let r: ref{k}/i32 = x\n    let e = func [r] () -> ref{t}/i32 => r\n    return 0", "UnprovenOriginRelation_Kd 4:42")]
-    [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f() -> i32\n    let g: Option<(S{origin k}.Item) -> i32> = .None\n    let b0: Option<ref{static}/ref{k}/i32> = .None\n    var v: Option<ref{k}/i32> = .None\n    need(v)\n    return 0\n", "")]
+    [InlineData("func need<T>(t: T) -> ()\n    T is Owned\nfunc f() -> i32\n    let g: (Option<(S{origin k}.Item) -> i32>, Option<Over{a: k, b: static}>) = (.None, .None)\n    var v: Option<ref{k}/i32> = .None\n    need(v)\n    return 0\n", "")]
     // One Function Type inside another: the Name is declared in an input inside a result, where the innermost Function Type decides, in an input inside an
     // input, and in an input beside one whose result names it. In a result inside an input (the last five) it is the
     // local's own: a `let` fixes it, which no later line moves, and a `var` takes a later bound. The spelling before the braces refused the valid ones of the five.

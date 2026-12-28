@@ -136,7 +136,7 @@ public partial class ClosureResultOriginTest
     [InlineData("        let k0: Option<ref{b}/ref{h}/i32> = .None\n        let k1: Option<ref{h}/ref{b}/i32> = .None\n", "")]
     public void AStoreOfASuppliedValueAtAMeetOfAnExclusiveInputNeedsItsClause(string relation, string records)
     {
-        var program = $"{SupplyTypes}func k(b: ref/i32, o: ref/i32, p: ref/i32) -> ref{{o}}/i32\n    let f = func [o, b, p] ()\n        var hh: Option<C{{origin h}}> = .None\n{relation}        let tt: Option<C{{origin t}}> = .None\n        let e1: Option<ref{{h}}/ref{{t}}/i32> = .None\n" +
+        var program = $"{SupplyTypes}func k(b: ref/i32, o: ref/i32, p: ref/i32) -> ref{{o}}/i32\n    let f = func [o, b, p] ()\n        var hh: Option<C{{origin h}}> = .None\n{relation}        let t0: Option<C{{h}}> = .None\n        let tt: Option<C{{origin t}}> = t0@move\n" +
             "        var cc: Option<C{origin c}> = .None\n        let e0: Option<ref{b}/ref{c}/i32> = .None\n        let e4: Option<ref{t}/ref{c}/i32> = .None\n        let w = func [e4] (z: ref{b}/i32) -> ref{t}/i32 => z\n" +
             "        let r = w(b)\n        let r2: ref{h and o}/i32 = r\n        return func [r2] (s: uniq/ref{h and o}/i32) => s@follow = r2\n    let g = f@move()\n    var x: ref/i32 = o\n    g(x@uniq)\n    return o\npublic func main() => ()\n";
         CompilationTestHelper.AssertRecordsAtLines($"nr-slot {relation}", program, records);
