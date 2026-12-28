@@ -14,9 +14,10 @@ namespace Kimi.Compiler;
 // images operand by operand as any result's; Final proves the atom, which reads as `static` at the intakes every Origin passes
 // (CompletedOrigin: DeclaredAtUse and SuppliedAtUse, RegionValue, the C1-F4 view's InternAtom, the Hover printer), so the slot reads as
 // its default, or refutes it, and the atom stays Unbound resting on the failed slot (UnboundCause's path b) while the meet's other
-// operands are judged (rule W). Before Final, DeferredIn and DeferredAtomIn are the one reading of "names an uncompleted deferred atom"
+// operands are judged (rule W). A header's, bound before a capability answers, is judged where they first answer (JudgeHeaderDefaults), before
+// a check compares the header: its row has no atom, so the slot reads as its default. Before Final, DeferredIn and DeferredAtomIn are the one reading of "names an uncompleted deferred atom"
 // (a comparison's row, LeavesBodyRows; an erasure's deferral).
-// Must not: publish an Origin without the pending atom for a deferred slot before Final, or complete a refuted atom.
+// Must not: publish an Origin without the pending atom for a slot that a body deferred before Final, or complete a refuted atom.
 public sealed partial class Binding
 {
     private readonly DeferredDefaultRows deferredDefaults;
@@ -964,7 +965,7 @@ public sealed partial class Binding
 
         // SPEC 15.4.4 (R7-O2 O2-F): the slot's provisional Origin over its default `basis` (static, or the borrowed inputs' meet): with a
         // deferred row, the meet with its pending atom, which Final reads as `static` once proven (CompletedOrigin).
-        BoundOrigin Provisional(BoundOrigin basis) => this.deferredDefaults[use] is { } row ? this.Meet(basis, row.Atom) : basis;
+        BoundOrigin Provisional(BoundOrigin basis) => this.deferredDefaults[use] is { Atom: { } atom } ? this.Meet(basis, atom) : basis;
 
         // SPEC 15.4.3 rule 4: every input Owned, rule 2's pair operands at their target (their borrow cases are rule 2's) and every other
         // input whole, whose pair cases SymbolicCapability judges one by one.
@@ -990,9 +991,11 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.4.3 rule 4, 15.4.4, 8.3.3 (R7-O2 O2-F): an input's Owned for a result slot's default. A Proven or Unknown whose
-    // reading met ValueIn's deferral fact (a local region of a body being bound, or a deferred slot's atom not yet completed) while a body
-    // is bound is no verdict: the slot's provisional Origin takes its own pending atom (Provisional), the input joins the slot's row and the slot's obligation (one per slot and body, Discharge ResultDefault) has JudgeObligations judge
+    // SPEC 15.4.3 rule 4, 15.4.4, 8.3.3 (R7-O2 O2-F): an input's Owned for a result slot's default. An Unknown that rests on a capability
+    // asked before any answers (unreadyReads; PLAN G1994) is no verdict: the row has no atom, and JudgeHeaderDefaults judges it. A Proven
+    // or Unknown whose reading met ValueIn's deferral fact (a local region of a body being bound, or a deferred slot's atom not yet
+    // completed) while a body is bound is no verdict: the slot's provisional Origin takes its own pending atom (Provisional), the input
+    // joins the slot's row and the slot's obligation (one per slot and body, Discharge ResultDefault) has JudgeObligations judge
     // the row at Final, in a candidate trial as at a commitment. Each resolution of the slot clears the row where it starts, so the
     // row is the slot's last resolution's: a commitment after trials replaces theirs, and a literal a trial reads and nothing commits keeps
     // the trial's. This rests on one order, which call selection keeps: within a pass no resolution of a slot follows its literal's
@@ -1000,20 +1003,34 @@ public sealed partial class Binding
     // parameters share may be appended twice; its one verdict is judged twice at most.
     private ConstraintProof ProveDefaultOwned(BoundType input, Koto use, int slot)
     {
-        var held = this.readsUnboundedRegion;
+        var (held, unready) = (this.readsUnboundedRegion, this.unreadyReads);
         this.readsUnboundedRegion = false;
         var proof = this.ProveOwned(input, use);
-        var deferred = proof is ConstraintProof.Unknown or ConstraintProof.Proven && this.readsUnboundedRegion && this.formingBody.IsBody;
+        var early = proof == ConstraintProof.Unknown && !this.capabilitiesReady && this.unreadyReads != unready;
+        var deferred = early || (proof is ConstraintProof.Unknown or ConstraintProof.Proven && this.readsUnboundedRegion && this.formingBody.IsBody);
         this.readsUnboundedRegion = held;
         if (!deferred)
         {
             return proof;
         }
 
-        var row = this.deferredDefaults[use] ??= new(this.OriginAtom(use, OriginKind.Unbound, slot));
+        var row = this.deferredDefaults[use] ??= new(early ? null : this.OriginAtom(use, OriginKind.Unbound, slot));
         row.Inputs.Add(input);
         this.AddObligation(new(BindingObligationKind.Owned, use, BindingDeadline.BodyOrigins, Discharge: OriginDischarge.ResultDefault));
         return ConstraintProof.Proven;
+    }
+
+    // SPEC 15.4.3 rule 4, 8.3.3 (PLAN G1994): the headers' deferred defaults, judged as soon as the capabilities answer: the headers alone are bound, and no
+    // check has compared one. A refuted one records its missing Origin at the slot, as the header does, so no verdict rests on the default that it had.
+    private void JudgeHeaderDefaults()
+    {
+        for (var i = 0; i < this.obligations.Count; i++)
+        {
+            if (this.obligations[i] is { Kind: BindingObligationKind.Owned, Discharge: OriginDischarge.ResultDefault } obligation)
+            {
+                this.JudgeDeferredDefault(obligation);
+            }
+        }
     }
 
     // SPEC 15.4.4, 8.3.3, 23.1.2 (R7-O2 O2-F): at Final, a slot whose last default resolution deferred (its row) completes as a
@@ -1024,7 +1041,7 @@ public sealed partial class Binding
     private void JudgeDeferredDefault(in BindingObligation obligation)
     {
         var slot = obligation.Use;
-        if (this.RecordedFailure(slot) != BindingRequirement.None || this.deferredDefaults[slot] is not { } row)
+        if (this.RecordedFailure(slot) != BindingRequirement.None || this.deferredDefaults[slot] is not { Proven: false } row)
         {
             return;
         }
@@ -1040,7 +1057,7 @@ public sealed partial class Binding
         }
 
         row.Proven = true;
-        this.completedDefaults++; // the region table's key moves: its rows store completed Origins (TableHolds)
+        this.completedDefaults += row.Atom is null ? 0 : 1; // the region table's key moves: its rows store completed Origins (TableHolds)
     }
 
     // The first deferred slot's atom that Final has not completed in `type`'s Origins (the result's, its arguments', its components'), or
@@ -1131,11 +1148,11 @@ public sealed partial class Binding
     }
 
     /// <summary>A result slot's last default resolution when it deferred (R7-O2 O2-F): the slot's own pending atom, which its provisional
-    /// Origin (the default's meet with it) names until Final; the inputs whose Owned it deferred; and whether Final proved them (then
+    /// Origin (the default's meet with it) names until Final, none for a header's (JudgeHeaderDefaults); the inputs whose Owned it deferred; and whether Final proved them (then
     /// CompletedOrigin reads the atom as `static`, so the provisional Origin as the default).</summary>
-    internal sealed class DeferredDefault(BoundOrigin atom)
+    internal sealed class DeferredDefault(BoundOrigin? atom)
     {
-        internal BoundOrigin Atom => atom;
+        internal BoundOrigin? Atom => atom;
 
         internal List<BoundType> Inputs { get; } = new(1);
 
