@@ -239,13 +239,14 @@ public sealed partial class HirFormsTest
     }
 
     // SPEC 14.5.2, 14.7: the jump binding writes a transfer's target row only when the transfer may go there; with no target (none
-    // in scope, behind a defer or a default) or an unlabeled yield whose selection discards its result the row is null, and Binding
-    // records row 9 or 10 at the jump, from which the MIR's jump is derived, with no record of its own (DECISIONS R5-M42).
+    // in scope, behind a defer or a default) or an unlabeled transfer whose selection or do discards its result the row is null,
+    // and Binding records row 9 or 10 at the jump, from which the MIR's jump is derived, with no record of its own (DECISIONS R5-M42).
     [Theory]
     [InlineData("loop\n    yield 1", "InvalidJumpTarget_Kd")]
     [InlineData("func f()\n    defer => return", "InvalidJumpTarget_Kd")]
     [InlineData("func f(x: i32 = (return 1)) => ()", "InvalidJumpTarget_Kd")]
-    [InlineData("if true\n    yield 1", "UnlabeledYieldTarget_Kd")]
+    [InlineData("if true\n    yield 1", "DiscardedTransferTarget_Kd")]
+    [InlineData("loop\n    do => exit", "DiscardedTransferTarget_Kd")]
     public void AnInvalidTransferHasANullTargetRow(string source, string code)
     {
         var c = MinimalEmissionTest.Analyze(source);

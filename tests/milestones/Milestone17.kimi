@@ -23,7 +23,7 @@ func prepare() -> [2 of Resource]
         // old is destroyed after this scope's defer; exchange did not destroy it.
     Kimi.Intrinsics.swap(items[0]@uniq, items[1]@uniq)
     require items[0].id == 4 and items[1].id == 3 else => $abort("Swap failed")
-    Kimi.Intrinsics.replace(items[1]@uniq, with: Resource.init(5))
+    items[1] = Resource.init(5)
     require items[1].id == 5 else => $abort("Replacement failed")
     defer => Console.writeLine("Prepared result.")
     return items@move // Secure the array before defer and extracted's destruction.

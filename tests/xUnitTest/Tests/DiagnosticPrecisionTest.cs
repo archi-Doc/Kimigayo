@@ -149,13 +149,15 @@ public class DiagnosticPrecisionTest
     [InlineData("func f(flag: bool) -> i32\n    label outer: loop\n        label inner: loop\n            if flag => exit to outer\n            exit to inner\npublic func main() => ()", "FunctionFallthrough_Kd")]
     [InlineData("func f(flag: bool) -> i32\n    label outer: loop\n        label inner: loop\n            if flag => exit to inner\n            exit to outer\npublic func main() => ()", "FunctionFallthrough_Kd")]
     [InlineData("func f(flag: bool) -> i32\n    let wrong: i32 = true\n    label outer: loop\n        label inner: loop\n            if flag => exit to inner\n            continue to outer\npublic func main() => ()", "TypeMismatch_Kd")]
-    // SPEC 14.1, 14.3, 14.5.2, 14.7, 14.8 (the Front's B6a coverage): an unlabeled exit skips a `do` it is not addressed to; an exit to a
-    // `do` and a yield to a selection pass through a loop; a labeled selection or match receives its own yield; an exit to the outer loop
-    // leaves a selection receiving its own yield (with a continue instead, the loop never completes); three levels close a target two
-    // cells below the chain's head (with a continue to the outermost, it never completes); an unlabeled yield in Discard Context goes to
-    // none. Rows UnlabeledExitSkipsDo, DoThroughLoop, IfYield, MatchYield, YieldThroughLoop, ExitThroughSelection,
+    // SPEC 14.1, 14.3, 14.5.2, 14.7, 14.8 (the Front's B6a coverage): an unlabeled exit in a discarded `do` goes to none, so the loop
+    // around both never completes, and one that names the loop leaves the `do` too; an exit to a `do` and a yield to a selection pass
+    // through a loop; a labeled selection or match receives its own yield; an exit to the outer loop leaves a selection receiving its own
+    // yield (with a continue instead, the loop never completes); three levels close a target two cells below the chain's head (with a
+    // continue to the outermost, it never completes); an unlabeled yield in Discard Context goes to none. Rows
+    // UnlabeledExitInDiscardedDo, ExitThroughDo, DoThroughLoop, IfYield, MatchYield, YieldThroughLoop, ExitThroughSelection,
     // ContinueThroughSelection, ThreeLevels, ThreeLevelsContinue, UnlabeledYieldDiscard.
-    [InlineData("func f() -> i32\n    loop\n        do\n            exit\npublic func main() => ()", "FunctionFallthrough_Kd")]
+    [InlineData("func f() -> i32\n    loop\n        do\n            exit\npublic func main() => ()", "DiscardedTransferTarget_Kd")]
+    [InlineData("func f() -> i32\n    label walk: loop\n        do\n            exit to walk\npublic func main() => ()", "FunctionFallthrough_Kd")]
     [InlineData("func f() -> i32\n    label d: do\n        loop\n            exit to d\npublic func main() => ()", "FunctionFallthrough_Kd")]
     [InlineData("func f(flag: bool) -> i32\n    label s: if flag\n        yield to s\n    else => return 1\npublic func main() => ()", "FunctionFallthrough_Kd")]
     [InlineData("func f(value: Option<i32>) -> i32\n    label m: match value\n        .Some(_) => yield to m\n        .None => return 1\npublic func main() => ()", "FunctionFallthrough_Kd")]
@@ -164,7 +166,7 @@ public class DiagnosticPrecisionTest
     [InlineData("func f(flag: bool) -> i32\n    label outer: loop\n        label s: if flag\n            if flag => continue to outer\n            yield to s\n        else => return 1\npublic func main() => ()", "")]
     [InlineData("func f(flag: bool) -> i32\n    label a: loop\n        label b: loop\n            label c: loop\n                if flag => exit to c\n                if flag => exit to a\n                exit to b\npublic func main() => ()", "FunctionFallthrough_Kd")]
     [InlineData("func f(flag: bool) -> i32\n    label a: loop\n        label b: loop\n            label c: loop\n                if flag => exit to c\n                if flag => continue to a\n                exit to b\npublic func main() => ()", "")]
-    [InlineData("func f(flag: bool) -> i32\n    if flag\n        yield\n    else => return 1\npublic func main() => ()", "UnlabeledYieldTarget_Kd")]
+    [InlineData("func f(flag: bool) -> i32\n    if flag\n        yield\n    else => return 1\npublic func main() => ()", "DiscardedTransferTarget_Kd")]
     [InlineData("struct S\n    public var v: i32 = 0\n    public computed w: i32\n        get(self: ref/Self) -> i32\n            if self.v == 1 => return 1\npublic func main() => ()", "FunctionFallthrough_Kd")]
     // A fallthrough that written syntax reaches beside an unresolved condition is direct; one only past an unresolved expression is
     // derived from it (Binding.GuessedCompletion), so the failure alone is published.
@@ -449,7 +451,7 @@ public class DiagnosticPrecisionTest
     [InlineData("e7x", "let w = Kimi.Intrinsics.upgrade(1)\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:9")]
     [InlineData("r08x", "func f(w: ref/Weak<rc/i32>) => ()\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:15")]
     [InlineData("r09x", "let r = Kimi.Intrinsics.makeRc(1)\nlet w = Kimi.Intrinsics.downgrade(r@ref)\nlet u = Kimi.Intrinsics.upgrade(w@ref)\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 2:9", "Unsupported_Kd 3:9")]
-    [InlineData("r14x", "alias M => Kimi.Intrinsics\nlet r = M.makeRc(1)\nlet w = M.downgrade(r@ref)\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 3:9")]
+    [InlineData("r14x", "alias M = Kimi.Intrinsics\nlet r = M.makeRc(1)\nlet w = M.downgrade(r@ref)\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 3:9")]
     [InlineData("r17x", "let r = Kimi.Intrinsics.makeRc(1)\nlet w = Kimi.Intrinsics.downgrade(r@ref)\nlet z: i32 = \"s\"\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 2:9", "TypeMismatch_Kd 3:14")]
     [InlineData("r18x", "let w = Kimi.Intrinsics.downgrade(missing@ref)\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:9", "UnresolvedBinding_Kd 1:35")]
     [InlineData("r19x", "let r = Kimi.Intrinsics.makeRc(1)\nlet w = Kimi.Intrinsics.downgrade(r@ref)\nlet n: i32 = w\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 2:9")]
@@ -478,8 +480,8 @@ public class DiagnosticPrecisionTest
     [InlineData("i12v", "alias Mine\nalias Kimi.Intrinsics\ngroup Mine\n    public func makeRcCyclic(build: (i32) -> i32) -> i32 => build(1)\nlet n = makeRcCyclic(func [] (x: i32) -> i32 => x)\nConsole.writeLine(\"ok\")\n")]
     // Invalid by another rule, where no `#Unsupported` declaration is selected: the records are that rule's.
     [InlineData("g10x", "let r = Kimi.Intrinsics.makeRc(1)\nlet w = Kimi.downgrade(r@ref)\nConsole.writeLine(\"ok\")\n", "UnresolvedBinding_Kd 2:9")]
-    [InlineData("g13x", "alias W => Weak\nfunc f(w: ref/W<rc/i32>) => ()\nConsole.writeLine(\"ok\")\n", "UnresolvedBinding_Kd 1:12 x4", "UnresolvedBinding_Kd 2:15 x1")]
-    [InlineData("g14x", "alias D => Kimi.Intrinsics.downgrade\nConsole.writeLine(\"ok\")\n", "UnresolvedBinding_Kd 1:12 x25")]
+    [InlineData("g13x", "alias W = Weak\nfunc f(w: ref/W<rc/i32>) => ()\nConsole.writeLine(\"ok\")\n", "UnresolvedBinding_Kd 1:11 x4", "UnresolvedBinding_Kd 2:15 x1")]
+    [InlineData("g14x", "alias D = Kimi.Intrinsics.downgrade\nConsole.writeLine(\"ok\")\n", "UnresolvedBinding_Kd 1:11 x25")]
     // Moved by R8-G1-3b-2 to `ParameterShapeMismatch_Kd` at the use: the library's declared `downgrade<s/T>(value: ref/(s/T))` and
     // Mine's `downgrade(value: i32)` gathered at the alias stage fail SPEC 9.5.1's check (7.4.3: an original s/T overlaps every key;
     // 7.4.4 step 3), so every use is an error and no candidate is selected. R8's mixed groups are i09x-i12v and the hook's u rows.
@@ -521,11 +523,11 @@ public class DiagnosticPrecisionTest
     [InlineData("tw19v", "alias Kimi\nalias Mine\ngroup Mine\n    public struct Weak\n        public let x: i32\nfunc f(w: ref/Weak) -> i32 => w.x\nConsole.writeLine(\"ok\")\n")]
     // Moved by R8-G1-3b-2 to `Unsupported_Kd` at the use from a Language record on the miss (q03x at the `Kimi.Weak` member 1:13). An
     // alias target's walk records where it fails, as every Type use's does, and the alias rests on that record (F's rulings N1-5 (4),
-    // N1-7 (2), (3)): g15x at the target 1:12, h03x the target's 1:7 alone, g13x and g14x at their missing component.
+    // N1-7 (2), (3)): g15x at the target 1:11, h03x the target's 1:7 alone, g13x and g14x at their missing component.
     [InlineData("r12x", "func f(w: ref/Kimi.Weak<rc/i32>) => ()\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:15")]
     [InlineData("g08x", "struct Weak\n    public let x: i32\nfunc f(w: ref/Kimi.Weak<rc/i32>) => ()\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 3:15")]
     [InlineData("g09x", "func f(w: ref/::Kimi.Weak<rc/i32>) => ()\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:17")]
-    [InlineData("g15x", "alias W => Kimi.Weak\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:12 x9")]
+    [InlineData("g15x", "alias W = Kimi.Weak\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:11 x9")]
     [InlineData("h01x", "alias Kimi.Intrinsics\nlet r = makeRc(1)\nlet w = downgrade(r@ref)\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 3:9")]
     [InlineData("h02x", "alias Kimi.Intrinsics\nlet f = downgrade\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 2:9")]
     [InlineData("h03x", "alias Kimi.Weak<rc/i32>\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:7")]

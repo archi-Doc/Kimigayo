@@ -1,4 +1,4 @@
-alias IntTools => Family<i32>.Helpers
+alias IntTools = Family<i32>.Helpers
 
 struct Family<T>
     public struct Cell

@@ -55,6 +55,7 @@ public class TestExecutionAnalysisTest
     [InlineData("$expect(true)")]
     [InlineData("defer => $expect(false)")]
     [InlineData("$require(true, message: (label message: do => exit to message \"message\"))")]
+    [InlineData("$expect(true, message: (do => exit \"message\"))")]
     [InlineData("$expect((if true => return else => false))")]
     [InlineData("$expect((do => return))")]
     [InlineData("$expect(false, message: $abort(\"message\"))")]
@@ -72,6 +73,7 @@ public class TestExecutionAnalysisTest
 
     [Theory]
     [InlineData("$expect(true, message: (do => return))")]
+    [InlineData("_ = do\n        $expect(true, message: (exit))\n        exit")]
     [InlineData("$expect(true,)")]
     [InlineData("$expect(condition: true)")]
     [InlineData("$expect(true, \"message\")")]
@@ -95,6 +97,55 @@ public class TestExecutionAnalysisTest
         var record = Assert.Single(TestDiagnostics.Of(c));
         Assert.Equal("InvalidTestDefinition_Kd", record.Code);
         Assert.Equal(Source.IndexOf("$expect", StringComparison.Ordinal), record.Span.Start); // 5:9
+    }
+
+    // SPEC 14.5.2, 17.6.3: an exit refused by a discarded do inside a message leaves neither, so its record is the one record.
+    [Fact]
+    public void ADiscardedDoInAMessageKeepsItsExit()
+    {
+        const string Source = "#Test\nfunc t()\n    $expect(true, message: (do\n        do => exit\n        exit \"m\"\n    ))";
+        var c = Analyze(Source);
+        c.Binding.ReportDiagnostics();
+        var record = Assert.Single(TestDiagnostics.Of(c));
+        Assert.Equal(("DiscardedTransferTarget_Kd", Source.IndexOf("exit", StringComparison.Ordinal)), (record.Code, record.Span.Start)); // 4:15
+    }
+
+    // SPEC 14.5.2, 17.6.3 (PLAN G3894): a transfer that leaves a verification's message goes to no construct, so it is no result of the
+    // construct around the message and completes nothing: the verification's record is the one record. Beside each stands the same
+    // transfer with its target inside the message.
+    [Theory]
+    [InlineData("loop\n        $expect(true, message: (exit))", "$expect(true, message: (loop => exit \"m\"))")]
+    [InlineData("take(loop\n        $expect(true, message: (exit 1))\n    )", "$expect(true, message: (loop\n        exit \"m\"\n    ))")]
+    [InlineData("_ = label a: do\n        $expect(true, message: (exit to a 1))\n        return", "$expect(true, message: (label a: do => exit to a \"m\"))")]
+    [InlineData("_ = do\n        $expect(true, message: (exit 1))\n        return", "$expect(true, message: (do => exit \"m\"))")]
+    [InlineData("_ = do\n        $expect(true, message: (if c() => (exit 1) else => \"m\"))\n        return", "$expect(true, message: (do\n        if c() => exit \"a\"\n        exit \"b\"\n    ))")]
+    [InlineData("_ = if c()\n        $expect(true, message: (yield 1))\n        return\n    else\n        return", "$expect(true, message: (if c()\n        yield \"a\"\n    else => \"b\"))")]
+    [InlineData("let f = func ()\n        $expect(true, message: (return 1))\n        return \"x\"\n    _ = f()", "$expect(true, message: (func () -> string\n        return \"m\"\n    )())")]
+    [InlineData("let f = func () -> Option<i32>\n        $expect(true, message: try name())\n        return .Some(1)\n    _ = f()", "$expect(true, message: (match (func () -> string? => .Some(try name()))()\n        .Some(let s) => s@move\n        .None => \"m\"\n    ))")]
+    [InlineData("while c()\n        $expect(true, message: (continue))", "$expect(true, message: (do\n        while c()\n            continue\n        exit \"m\"\n    ))")]
+    public void ATransferOutOfAMessageGoesToNoConstruct(string leaving, string inside)
+    {
+        const string Head = "func name() -> string? => .Some(\"n\")\nfunc c() -> bool => true\nfunc take(x: i32) => ()\n#Test\nfunc t()\n    ";
+        var record = Assert.Single(CompilationTestHelper.PublishedErrors(Analyze(Head + leaving)));
+        Assert.Equal(("InvalidTestDefinition_Kd", (Head + leaving).IndexOf("$expect", StringComparison.Ordinal)), (record.Code, record.Span.Start));
+
+        var valid = Analyze(Head + inside);
+        Assert.Empty(CompilationTestHelper.PublishedErrors(valid));
+        valid.Tests.Discover(valid);
+        Assert.True(valid.Generate(TextWriter.Null), MinimalEmissionTest.Describe(valid));
+    }
+
+    // SPEC 17.6.3: a message inside a message: a transfer is the record of each verification whose message it leaves.
+    [Theory]
+    [InlineData("exit to a \"x\"", 1)]
+    [InlineData("return", 2)]
+    public void ATransferIsTheRecordOfEachMessageItLeaves(string transfer, int left)
+    {
+        var source = "#Test\nfunc t()\n    $expect(true, message: (label a: do\n        $expect(true, message: (" + transfer + "))\n        exit to a \"m\"\n    ))";
+        int[] places = [source.LastIndexOf("$expect", StringComparison.Ordinal), source.IndexOf("$expect", StringComparison.Ordinal)];
+        Assert.Equal(
+            places.Take(left).Order().Select(static x => ("InvalidTestDefinition_Kd", x)),
+            CompilationTestHelper.PublishedErrors(Analyze(source)).Select(static x => (x.Code, x.Span.Start)).Order());
     }
 
     [Theory]

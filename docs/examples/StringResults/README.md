@@ -1,6 +1,6 @@
 # String results
 
-String-valued selections and named do exits secure their result before cleanup. This example moves `original` into a nested result, reinitializes it in defer, then prints the secured `before` and the new `after`. A conditional self-replacement prints `new` last. Each line ends with LF.
+String-valued selections and `do` exits secure their result before cleanup. This example moves `original` into a nested result, reinitializes it in defer, then prints the secured `before` and the new `after`. A conditional self-replacement prints `new` last. Each line ends with LF.
 
 ```powershell
 dotnet run --project src/Kimi -c Release --no-build -- build docs/examples/StringResults/StringResults.kimiproj

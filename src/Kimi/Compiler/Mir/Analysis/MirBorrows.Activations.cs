@@ -2,7 +2,7 @@
 
 namespace Kimi.Compiler.Mir;
 
-// A5's call reservations (A3 5's err(activate) and err(destroy), with E1, E5, E11 and E13 (1b), (3); SPEC 15.6.7): a two-phase Loan in its
+// A5's call reservations (A3 5's err(activate), with E1, E5, E11 and E13 (1b), (3); SPEC 15.6.7): a two-phase Loan in its
 // reservation holder t activates where a Call takes t as an input (an argument, or a Value callee's operand), where an Opaque site takes t
 // as a kept part (MirOpaque.Kept, DECISIONS Z17c: the invocation it replaces would) or the writeback writes through it (R4-M37), checked
 // on the activation's check set (MirBorrows.CheckSets): the holders live after ℓ, the values of the operation's operands
@@ -11,9 +11,8 @@ namespace Kimi.Compiler.Mir;
 // (SPEC 15.6.3, 15.6.7: overlap is judged through the Loans the argument carries, so a Loan on what a reference it was Reborrowed through
 // names is met at the activation, its own record, SPEC 23.1.2), each parent root's candidates scanned once for all of the root's parents,
 // whose Places one prefix trie holds (Parents), so an activation's work is its check set's and its parents' steps, not parents × candidates.
-// A call that destroys its target in place (`replace`) writes the target and, where its old value's destruction may observe, uses the Places
-// past it exclusively and deeply, on the same set. A destroying call whose target is not destroyed in place (the `clear`s) needs no such row:
-// its activation is already an exclusive deep use (E3: no shared cut).
+// A call whose published row destroys below its target (the `clear`s) needs no check of its own: its activation is already an exclusive deep
+// use (E3: no shared cut).
 internal sealed partial class MirBorrows
 {
     private readonly List<(int Local, int Loan, DiagnosticCode Code)> reserving = []; // The reservations the location activates.
@@ -91,25 +90,17 @@ internal sealed partial class MirBorrows
         }
     }
 
-    // Each reservation activated (A3 5's err(activate)) as an exclusive borrow of its Place, the destroying one as a write of its target
-    // (shallow, and by E1 a destruction of the reservations it prefixes), each meeting only Loans shared in the holder found (R4-M68), whose
-    // call then destroys the old value there (Destroyed, every mode).
+    // Each reservation activated (A3 5's err(activate)) as an exclusive borrow of its Place, meeting only Loans shared in the holder found
+    // (R4-M68).
     private void Activations(ulong[] state, MirLocation at)
     {
         foreach (var (local, reservation, code) in this.reserving)
         {
             var slot = this.FirstSlot(local);
-            var loan = this.loans[reservation];
             var taking = Activation(slot);
-            var kind = loan.Destroying ? AccessKind.ActivateInPlace : AccessKind.Activate;
-            if (this.Activated(Placed(state[slot]), slot, reservation, kind, taking) is var c and not None)
+            if (this.Activated(Placed(state[slot]), slot, reservation, taking) is var c and not None)
             {
-                this.Report(this.Code(this.candidates[c], kind, code), c, taking, at, reservation, null);
-            }
-
-            if (loan.Destroying)
-            {
-                this.Destroyed(reservation, cases.TypeOf(this.LentInto(local)), taking, at);
+                this.Report(this.Code(this.candidates[c], AccessKind.Activate, code), c, taking, at, reservation, null);
             }
         }
 
@@ -120,10 +111,10 @@ internal sealed partial class MirBorrows
     // at the Places of the Loans its holder carries unique, its parent Loans (ActivateThrough; the holder's reservations are shared there,
     // each its own activation; a shared Loan conflicts with none the activation meets), each parent root's candidates scanned once against
     // the parents' trie (Parents, Through), in the order of the roots' first parents.
-    private int Activated(int held, int slot, int reservation, AccessKind kind, int taking)
+    private int Activated(int held, int slot, int reservation, int taking)
     {
         var loan = this.loans[reservation];
-        var c = this.Conflict(loan.Root, this.loanSteps.AsSpan(loan.Start, loan.Count), kind, taking, reservation, 0);
+        var c = this.Conflict(loan.Root, this.loanSteps.AsSpan(loan.Start, loan.Count), AccessKind.Activate, taking, reservation, 0);
         if (c != None || !this.Parents(held, slot))
         {
             return c;
@@ -261,26 +252,6 @@ internal sealed partial class MirBorrows
         return (step.Kind == MirProjectionKind.ConstIndex && this.throughChildren.TryGetValue((node, MirProjectionKind.Index, 0), out var index) &&
             this.throughDeepest[index] > deref) ||
             (this.throughChildren.TryGetValue((node, key.Kind, key.Arg), out var child) && this.Below(child, steps, depth + 1, deref));
-    }
-
-    // err(destroy) (A3 5, E11): the old value a call destroys in place at its target, where its Type may observe what it holds, uses the
-    // Places past those the destroying activation writes exclusively and deeply, on the activation's check set, before the ending: the
-    // conflicts relation's ObservePast; past the destruction walk's bound it is unclassified, the depth limit at the call (R4-M153).
-    private void Destroyed(int reservation, BoundType target, int taking, MirLocation at)
-    {
-        var kind = this.Destruction(target);
-        if (kind == AccessKind.Unclassified)
-        {
-            this.Limit(this.Subject(at), MirOutcome.Deep);
-            return;
-        }
-
-        var loan = this.loans[reservation];
-        var steps = this.loanSteps.AsSpan(loan.Start, loan.Count);
-        if (kind == AccessKind.Observe && this.Conflict(loan.Root, steps, AccessKind.ObservePast, taking, reservation, 0) is var c and not None)
-        {
-            this.Report(this.Code(this.candidates[c], AccessKind.ObservePast, DiagnosticCode.ComparisonLoanConflict_Kd), c, taking, at, reservation, null);
-        }
     }
 
     // Whether a Place's first step is a Deref of its root: a write through the reference the root holds.
