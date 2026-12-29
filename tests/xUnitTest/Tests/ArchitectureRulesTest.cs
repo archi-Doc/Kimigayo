@@ -241,7 +241,6 @@ public class ArchitectureRulesTest
         "Binding.ArgumentKinds.Evidence.cs:InferBoundary=1 kind",
         "Binding.ArgumentKinds.Evidence.cs:InferClosureHeader=1 kind",
         "Binding.ArgumentKinds.Evidence.cs:InferComposite=1 unchanged",
-        "Binding.ArgumentKinds.Evidence.cs:InferPosition=1 kind",
         "Binding.ArgumentKinds.Fit.cs:ProbeRangeBoundary=1 formed",
         "Binding.ArgumentKinds.Positions.cs:LiteralInputType=1 unchanged",
         "Binding.ArgumentKinds.Solution.cs:RestoreSlotValues=1 unchanged",
@@ -319,7 +318,7 @@ public class ArchitectureRulesTest
         "Binding.ComponentSummaries.cs:Antisubstitute=2 unchanged",
         "Binding.ConditionalConformances.cs:SameConformanceType=1 sufficient",
         "Binding.ConformanceConditions.cs:PublishConformanceConditions=1 declared", // PLAN G3020: a projection's subject against the declaration's Self: another instance's binding is not the column's
-        "Binding.ConformanceConditions.cs:LeavesPlaces=1 sufficient", // Q-1720 (DECISIONS Q72): one Type but for Origins, whose places are related one by one; any other pair is left to the judge
+        "Binding.ConformanceConditions.cs:PlacesAgree=1 sufficient", // Q-1720 (DECISIONS Q72): one Type but for Origins, whose places are related one by one; any other pair is left to the judge
         "Binding.ConformanceConditions.cs:Part=1 key", // PLAN G3471 (Q-1672): PlacesApart's parts in which no place stands, a repeated one once (interned)
         "Binding.ConstraintValidation.Proofs.cs:UnprovenInputRead=1 sufficient",
         "Binding.ConstraintValidation.cs:SameTypeOperand=1 unchanged",
@@ -763,7 +762,7 @@ public class ArchitectureRulesTest
     // MemberOf, which the Contract judge, the capability judge, JudgeConstraintAtom's other arms and ContractTypeCore's (E) arm read;
     // IdentityClasses.Member's other reader is Refuted; R7-C3 C7: the capability works' key reads it once more (JudgedCapabilityKey, the
     // subject the judge judged). The well-formedness walk reads none (G2871): the instance it is given is ContractTypeCore's answer.
-    // PLAN G3093 (R7-M610): OweRelations reads it once, as JudgeConstraintAtom's Callable arm does, so that what a use supplies is of the callable that the judge compared.
+    // PLAN G3093 (R7-M610): CallableRows reads it once, as JudgeConstraintAtom's Callable arm does, so that what a use supplies is of the callable that the judge compared.
     // A further reader fails here until its row is reviewed.
     [InlineData("Readers of a class's Member", "src/Kimi/Compiler", @"\bMemberOf\(", "Binding/Binding.Capabilities.cs=2;Binding/Binding.ConformanceConditions.cs=1;Binding/Binding.Constraints.cs=1;Binding/Binding.ContractTypes.cs=1;Binding/Binding.Contracts.cs=1;Binding/Binding.TypeIdentity.Keys.cs=1")]
     // R7-C2c2 c2-4b (design R4.12b, R4.12c; ClassForm's contract in Keys.cs): an identity class's one form reaches Types only through
@@ -881,6 +880,9 @@ public class ArchitectureRulesTest
     // the A5 adapter's facts (Compilation.Publication) are not counted. A further site fails here until its row is reviewed.
     [InlineData("The relation judge's call sites (OJ1, OJ3, OJ4)", "src", @"\bJudgeOriginRelation\(", "Kimi/Compiler/Binding/Binding.OriginClauses.cs=2;Kimi/Compiler/Binding/Binding.OriginProof.cs=6;Kimi/Compiler/Binding/Binding.OwnedConversions.cs=1;Kimi/Compiler/Binding/Binding.TypeRelations.Walk.cs=1")]
     [InlineData("Binding's Origin relation records (V5, OJ3)", "src/Kimi/Compiler", @"\bRecordOrigin\((?![^,()]*, new\(null\b)|\bcallRelationScratch\.Add\(|\bKeep\(new OriginRecord\((?!null\b)", "Binding/Binding.CallRelations.Records.cs=2;Binding/Binding.OriginClauses.cs=2;Binding/Binding.OwnedConversions.cs=1")]
+    // Who asks for an obligation's judgment in Binding: the declaration frame (OJ1), and one question about a body's row, RestsOnAnother's (PLAN G3923):
+    // it decides only whether a refused use ends in its record or in the limit, forms no record, and nothing keeps its answer.
+    [InlineData("Callers of an obligation's judge", "src", @"\bJudgeOriginObligation\(", "Kimi/Compiler/Binding/Binding.ConformanceConditions.cs=1;Kimi/Compiler/Binding/Binding.OriginClauses.cs=1;Kimi/Compiler/Binding/Binding.OriginProof.cs=1")]
     // The identity limit's contract (SPEC 8.3.3; G1406-64, G1406-65; Binding.TypeIdentity's ReadIdentityLimit): only a judgment's
     // record writer refuses, over the reading its own answer read, a judge in the proof channel, and a requirement's own judge outside a
     // proof (ContractAgreement's KeyRefused: no node, no frame open, so the refusal settles at once at the declaration as that requirement's
@@ -921,11 +923,11 @@ public class ArchitectureRulesTest
     //   which form or member applies (AdmittedForms, ArithmeticContracts, ContractAgreement, ContractCalls, Operators, ReadTypes, VirtualOverrides,
     //   AssociatedTypes' SupplyUse), a failed loop's record (Sequences' FailIterationSubject), a requirement's Item, whose call owes (RequirementItems), layout after the judgment (InlineLayouts), whether a `when` atom at a record's key is Refuted, Proven or open (Retention's
     //   AtomWays; PLAN G2677): the record assumes what each use owes, and is itself no use; which conditions of a path a late use still waits for (ConformanceConditions'
-    //   OpenConditions; PLAN G2658): the use owes what the path leaves; whether a call's contract, which names its Origins by number, knows the path of its Constraint
+    //   Open, asked by OpenConditions; PLAN G2658), and whether its evidence stands without a way that fails (Open, asked by RestsOnAnother; PLAN G3923): the use owes what the path leaves; whether a call's contract, which names its Origins by number, knows the path of its Constraint
     //   (GivenEvidence): the call has owed it; which alternatives of an `or` are proven (ConformanceConditions' AlternativeRows; PLAN G3160): the use owes what they need; which regions of a call its receiver's proof names unproven
     //   (ConformanceConditions' UnprovenRegions; SPEC 15.6.4 step 1): the call proves each proposition again at Final (RequireCallVerdicts). Constraints' ninth (Q-1638): in a selection's view, whether a contradiction is one Type's own, asked in the view's own
     //   scope. ConformanceConditions' fifth (Q-1720, DECISIONS Q72): whether a use's Contract clause holds at the reference that the one conformance states, so that only the relations of its Origins
-    //   are left to the body (LeavesRelations): the use owes them. Dispatch proves nothing again (RequirementWitness' WitnessPath).
+    //   are left to the body (LeavesPlaces): the use owes them. Dispatch proves nothing again (RequirementWitness' WitnessPath).
     [InlineData("Callers of a conformance's proof", "src/Kimi/Compiler/Binding", @"\bthis\.(?:ResolveConformance|ProveConformance|ProveConstraint|ProveProposition)\(", ConformanceProofSites)]
     // PLAN G2646 (SPEC 8.6.1, 9.7.1; Binding.BoundContractReference): a question about a conformance names a reference. The compiler's own questions
     // by declaration, with any arguments: a key that the index selects by afterwards (4.7.1), an operator's operand (13.3.4), a projection's

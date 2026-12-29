@@ -575,7 +575,7 @@ public readonly record struct BindingObligation(BindingObligationKind Kind, Koto
     // The Semantics cases that require the relation (above). The region graph records it in the same cases (Binding.BoundOf).
     internal RegionCases Cases { get; init; }
 
-    // OriginRelation.OnOpenPath: a use that the Final check refuses has not the path, so the row asks nothing (PrepareOriginRows).
+    // OriginRelation.OnOpenPath: a use that the Final check refuses has not the path, so the row asks nothing (PrepareOriginRows); a Callable's row of one of several ways alike (AddWays).
     internal bool OnOpenPath { get; init; }
 
     // A Callable comparison's row (Binding.LeavesBodyRows, PLAN G492-a (ii)): its ends are read as the comparison reads them, a `let`
@@ -595,7 +595,7 @@ public readonly record struct BindingObligation(BindingObligationKind Kind, Koto
     internal bool OfSignature { get; init; }
 
     // SPEC 15.8.2 ("a callable that either calls, hands on or converts may supply, a callable by its contract"): a relation of a comparison that holds, whatever
-    // proves it (Binding.PublishSupply). It is no row and no premise: only the reader that forms the comparison's rows takes it (FormComparisonRows, OweRelations), as a supply. A premise of a callee's input is one too (SupplyInput), which FormBodyRelation records.
+    // proves it (Binding.PublishSupply). It is no row and no premise: only the reader that forms the comparison's rows takes it (FormComparisonRows, CallableRows), as a supply. A premise of a callee's input is one too (SupplyInput), which FormBodyRelation records.
     internal bool SupplyOnly { get; init; }
 
     // SPEC 15.3.6 ("What is only checked"), 10.1: a relation that "takes no part in a candidate": its body's judge follows it as any row, and it bounds neither of its ends, where it stands beside
@@ -1028,5 +1028,8 @@ public sealed partial class Binding
     {
         // Whether the row is a condition of a conformance whose path was open where the use owed it (AddEvidenceRows).
         internal bool OnOpenPath { get; init; }
+
+        // Whether the row is one that a Callable condition leaves to the body (Binding.CallableRows; BindingObligation.Compared): what makes a way available, and none that the way leaves (AddWays).
+        internal bool Compared { get; init; }
     }
 }

@@ -14,7 +14,7 @@ namespace Kimi.Compiler;
 //   (BindTypeOriginContracts); a comparison's region rows (LeavesBodyRows, ComparedRegionLimit); and the relation judge
 //   (JudgeOriginRelation, JudgeOriginObligation) for OJ1, OJ3 and OJ4 alone: the declaration frame (JudgeDeclarationPosition,
 //   FailedDeclaredRelation), Owned's static check (RefutedStatic) and a Callable comparison (PositionFits, ComparedRegionLimit,
-//   LeavesBodyRows).
+//   LeavesBodyRows); and for one question about a refused use (RestsOnAnother, Prohibitions).
 // - Inputs: the premises at a use (EntailsOrigin, Binding.OriginPremises.cs), the Origin declarations and local initializers, the
 //   classes (Binding.OriginClasses.cs) and the region graph.
 // - Outputs: a proof's answer, a judgment (OriginJudgment), the obligations a fit or a Type's clauses form (AddObligation), an open
@@ -24,7 +24,8 @@ namespace Kimi.Compiler;
 // - Invariants: a proof request leaves originStateVersion unchanged (PLAN G74's throw), and a session environment reused at it finds
 //   regionVersion unchanged (BeginRequest's throw; DECISIONS R7-M120 F-1); between fixed Origins the judge reads premises alone, so a
 //   relation they do not prove is Unknown.
-// - Prohibitions: no body relation is judged here (FormBodyRelation forms its row and A5 judges it); no record (its callers record);
+// - Prohibitions: no body relation is judged here (FormBodyRelation forms its row and A5 judges it), except that RestsOnAnother asks of the
+//   rows of a use that fails whether another way holds: a record or the limit, never an acceptance; no record (its callers record);
 //   no message text.
 public sealed partial class Binding
 {
@@ -32,12 +33,16 @@ public sealed partial class Binding
     // 0 B), each reader's segment from the end it found when it built its query, formed or dropped and truncated when it returns.
     private readonly List<BindingObligation> comparisonRows = new();
 
-    // SPEC 15.6.1 ("one of that body's relations and is judged with them"), 8.2.3: the relations over a region that a condition of a use left as rows of its body
-    // (OweRelations), by where they prove it (OwedAt) and the condition as its proof normalizes it: a range of the rows' keys. Its one reader is that proof, which forms no row (LeftToBody).
+    // SPEC 15.6.1 ("one of that body's relations and is judged with them"): each relation over a region that a Callable condition of a use left as a row
+    // of its body (CallableRows), with the key of that row. Its one reader is the clause's proof, which forms no row (LeftToBody).
+    private readonly Dictionary<(ExecutableBody Body, BoundOrigin Longer, BoundOrigin Shorter, RegionCases Cases), ObligationKey> callableRows = new();
+
+    // SPEC 8.2.3, 15.3.6: the relations over a region that an identity or a Contract's arguments of a use left as rows of its body (OwePlaces), by that use and the condition as its proof normalizes it:
+    // a range of the rows' keys. Its one reader is that proof at that use, which forms no row (LeftAtUse).
     private readonly Dictionary<(ExecutableBody Body, SourceRef Use, BoundConstraint Clause), (int Start, int Count)> owedRows = new();
     private readonly List<ObligationKey> owedKeys = new();
 
-    // The places of the two Types that LeavesPlaces compares, reused.
+    // The places of the two Types that PlacesAgree compares, reused.
     private readonly List<(BoundOrigin Reference, BoundOrigin Conformance)> identityPlaces = new();
     private readonly HashSet<(BoundType Reference, BoundType Conformance)> identityMet = new();
 

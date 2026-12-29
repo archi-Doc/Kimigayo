@@ -37,7 +37,6 @@ public class BinaryKoto : ExpressionKoto
         Set(KotoKind.LessThanEquals, " <= ");
         Set(KotoKind.GreaterThan, " > ");
         Set(KotoKind.GreaterThanEquals, " >= ");
-        Set(KotoKind.As, " " + TokenKind.As.ToText() + " ");
         Set(KotoKind.Is, " " + TokenKind.Is.ToText() + " ");
         Set(KotoKind.EqualsEquals, " == ");
         Set(KotoKind.ExclamationEquals, " != ");

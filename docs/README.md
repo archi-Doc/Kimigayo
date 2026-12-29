@@ -13,6 +13,7 @@ edits files under `docs/`, except `examples/`, which belongs to the implementing
 | Library reference | [LIBRARY](LIBRARY.md) | Public declarations and guarantees |
 | Conventions | [STYLE](STYLE.md), [SETTLED](SETTLED.md) | Coding style; changes deliberately not made |
 | Support status | [STATUS](STATUS.md) | Verified boundaries and known limits |
+| Code left as it is | [UNSETTLED_CODE](UNSETTLED_CODE.md) | Problems of unrealistic code without harm; not fixed, not raised again (AGENTS, Agent Rule) |
 | Translation and guide | [SPECJ](SPECJ.md), [SPECJ_TERMINOLOGY](SPECJ_TERMINOLOGY.md), [GUIDE](GUIDE.md) | Non-normative; updated on explicit request |
 | License | [LICENSE.Full](LICENSE.Full.md) | Kimigayo's license and the third-party notices it carries |
 | Examples (test inputs) | [examples/](examples/) | Runnable programs used by tests |

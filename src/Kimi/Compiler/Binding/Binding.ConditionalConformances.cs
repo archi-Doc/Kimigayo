@@ -17,9 +17,13 @@ public sealed partial class Binding
     // (ValidateConformances' start), so a written occurrence's judgment that read it gives no verdict yet (JudgeOccurrence).
     private bool readsBodyBinding;
 
-    // One proof of `T is C` kept for the open request (ProofInRequest): its evidence, the facts it left in its proof scope and what it
+    // One proof of `T is C` kept for the open request or walk (ProofInRequest): its evidence, the facts it left in its proof scope and what it
     // rests on.
-    private readonly record struct RequestProof(ConstraintProof Proof, BoundConformancePath? Evidence, ProofReads Reads, bool Body, bool Unbounded, bool Unready, bool Unkeyed);
+    private readonly record struct RequestProof(ConstraintProof Proof, BoundConformancePath? Evidence, ProofReads Reads, bool Body, bool Unbounded, bool Unready, bool Unkeyed, bool Given);
+
+    // What such a proof may rest on beside its proposition and its scope: the scope's premises (Serial), the hold of the open request (-1 outside one), the states of the Origins and of the region graph, by which
+    // a premise environment is versioned too (BeginRequest), the kind of read (FormationRead), and the question that it is a part of: whether a Type's given conditions are read, a conformance checked (PathsProof), a closure's receiver permitted, an opened receiver asked for, the use whose rows may prove a part of it (LeftAtUse), and in which body.
+    private readonly record struct ProofState(int Serial, int Hold, int Origins, int Regions, bool Formation, bool Given, bool Checked, bool Permitted, SourceRef Opening, SourceRef Owing, ExecutableBody Body);
 
     // SPEC 8.3.3 Recursion (R7-C2e2 e2-3b): the obligations being proven, each open at its depth (the number open when it opened; they
     // nest, every open and close a try/finally pair): a nominal `T is C` while ResolveConformance proves it, keyed by the obligation,
@@ -208,25 +212,29 @@ public sealed partial class Binding
             return candidates == 0 && this.capabilityMode == BindingMode.Final ? ConstraintProof.Refuted : ConstraintProof.Unknown;
         }
 
-        return this.InferenceRequestOpen ? this.ProofInRequest(type, contract, selected, candidates, scope, site, out evidence) : this.ProveWays(type, contract, selected, candidates, scope, site, out evidence);
+        return this.InferenceRequestOpen || this.evidenceWalks != 0 ? this.ProofInRequest(type, contract, selected, candidates, scope, site, out evidence) : this.ProveWays(type, contract, selected, candidates, scope, site, out evidence);
     }
 
-    // SPEC 8.3.3 Finality, 8.5.5 Completion (PLAN G3554): ProveWays inside an inference request, which evaluates each `T is C` once for a
-    // hold and a state of the premises: a Type whose parts recur, or Contracts that meet again, ask it at every occurrence. An answer that
+    // SPEC 8.3.3 Finality, 8.5.5 Completion (PLAN G3554, G3923): ProveWays inside an inference request or a walk of evidence (EvidenceOf), which evaluates each `T is C` once for a
+    // state of what it may rest on (ProofState): a Type whose parts recur, or Contracts that meet again, ask it at every occurrence, and a walk at each
+    // conformance that rests on it. An answer that
     // rests on an obligation open around it is not kept, nor one of a request past its limit, nor one whose cause is in the channel alone
-    // (failedCause); one that rests on the body's binding is, since no body moves while the request is open. The key leaves out the
-    // running site: a reader asks it only where a premise or a source has failed, so it moves a cause, no answer. A kept answer and a computed
+    // (failedCause); one that rests on the body's binding is, in the state of its Origins. The key leaves out the
+    // running site where no use owes a row (Owing): a reader asks it only where a premise or a source has failed, so it moves a cause, no answer. A kept answer and a computed
     // one leave the same facts: what the proof read (ProofReads) and what it rests on.
     private ConstraintProof ProofInRequest(BoundType type, BindingSymbol contract, BoundConformance? selected, int candidates, BindingScope scope, QuerySite site, out BoundConformancePath? evidence)
     {
-        var key = (type, contract, scope, SerialOf(scope), this.inferenceOpen.Hold, this.FormationRead);
+        var (hold, asking) = (this.InferenceRequestOpen ? this.inferenceOpen.Hold : -1, this.openingCall is { } call ? SourceRef.Of(call) : default);
+        var owing = this.owedRows.Count != 0 && this.runningSite.Node is { } use ? SourceRef.Written(this.VerdictUse(use)) : default;
+        var state = new ProofState(SerialOf(scope), hold, this.originStateVersion, this.regionVersion, this.FormationRead, this.readsGiven, this.conformanceChecks != 0, this.permitClosureReceivers, asking, owing, this.formingBody);
+        var key = (type, contract, scope, state);
         this.BeginProof(site);
         if (!this.requestProofs.TryGetValue(key, out var known))
         {
             var (mark, cause) = (this.BeginAnswer(), this.failedCause);
-            var (unready, unkeyed, provisional) = (this.unreadyReads, this.unkeyedReads, this.ProvisionalReads + this.unsettledReads);
+            var (unready, unkeyed, given, provisional) = (this.unreadyReads, this.unkeyedReads, this.givenReads, this.ProvisionalReads + this.unsettledReads);
             var proof = this.ProveWays(type, contract, selected, candidates, scope, QuerySite.Nested, out evidence);
-            known = new(proof, evidence, this.ScopeReads, this.readsBodyBinding, this.readsUnboundedRegion, this.unreadyReads != unready, this.unkeyedReads != unkeyed);
+            known = new(proof, evidence, this.ScopeReads, this.readsBodyBinding, this.readsUnboundedRegion, this.unreadyReads != unready, this.unkeyedReads != unkeyed, this.givenReads != given);
             var open = proof == ConstraintProof.Unknown && this.dependence < mark.Depth;
             _ = this.EndAnswer(mark, proof);
             this.RequestProofWork++;
@@ -244,6 +252,7 @@ public sealed partial class Binding
         this.readsUnboundedRegion |= known.Unbounded;
         this.unreadyReads += known.Unready ? 1 : 0;
         this.unkeyedReads += known.Unkeyed ? 1 : 0;
+        this.givenReads += known.Given ? 1 : 0;
         this.evidenceReads++; // The obligation that the computation opened (OpenObligation).
         this.ScopeReads = known.Reads;
         return this.EndProof(known.Proof);
