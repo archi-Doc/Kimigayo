@@ -861,7 +861,7 @@ public class GenericFunctionReferenceTest
     [InlineData("Parenthesized", Identity + "let h: (bool) -> bool = (identity<bool>)\nrequire h(true) else => $abort(\"parenthesized\")", "")]
     // SPEC 10.5, 10.8: such a reference needs no fixed call signature, so its Item signature is evidence for the outer call.
     [InlineData("OpenResult", Identity + "func run<R, F>(action: ref/F) -> R\n    F is Callable<(i32) -> R>\n    return action(1)\nlet r = run(identity<i32>)\nrequire r == 1 else => $abort(\"open\")", "")]
-    [InlineData("OuterFilter", Identity + "func run<F>(action: ref/F) -> i32\n    F is Callable<(i32) -> i32>\n    return 1\nfunc run<F>(action: ref/F, extra: i32 = 0) -> i32\n    F is Callable<(i64) -> i64>\n    return 2\nrequire run(identity<i64>) == 2 else => $abort(\"filter\")", "")]
+    [InlineData("OuterFilter", "alias One\nalias Two\n" + Identity + "internal group One\n    internal func run<F>(action: ref/F) -> i32\n        F is Callable<(i32) -> i32>\n        return 1\ninternal group Two\n    internal func run<F>(action: ref/F, extra: i32 = 0) -> i32\n        F is Callable<(i64) -> i64>\n        return 2\nrequire run(identity<i64>) == 2 else => $abort(\"filter\")", "")]
     [InlineData("OriginInput", "func first<T>(value: ref/T) -> ref/T => value\nfunc apply<F>(action: ref/F, x: ref/i32) -> ref{x}/i32\n    F is Callable<(ref/i32) -> ref/i32>\n    return action(x)\nlet x: i32 = 7\nrequire apply(first<i32>, x@ref)@follow == 7 else => $abort(\"origin\")", "")]
     [InlineData("Phantom", "func tag<T, M>(a: T) -> T => a@move\nlet f: (i32) -> i32 = tag<i32, i64>\nrequire f(3) == 3 else => $abort(\"phantom\")", "")]
     public void ExplicitTypeArgumentsSelectTheReference(string name, string source, string stdout)

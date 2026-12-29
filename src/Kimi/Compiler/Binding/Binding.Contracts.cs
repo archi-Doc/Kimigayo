@@ -12,9 +12,10 @@ public sealed partial class Binding
     private readonly List<(Koto Use, BoundType Type, BindingSymbol Contract)> projectionUses = new();
     private readonly List<(ForKoto Loop, BoundType Subject, BoundType Iterator, BindingSymbol Entry)> userIterations = new();
     private bool contractHeadersReady;
+    private bool bindingContainerHeader; // The running BindHeader binds a Container declaration's header (ProofsAnswer).
 
-    // The questions that got no judgment of the program (SPEC 8.3.2, 8.5.5): a conformance or a built-in row before contractHeadersReady
-    // (ConformanceEvidence), a capability that needs storage before capabilitiesReady (RequestCapability), a conformance's check that
+    // The questions that got no judgment of the program (SPEC 8.3.2, 8.5.5): a conformance or a built-in row where no proof answers
+    // (ProofsAnswer; ConformanceEvidence), a capability that needs storage there (RequestCapability), a conformance's check that
     // answered Unknown or, in an inference request, anything but Proven (VerifyConformance). A reader that compares it around a proof tells
     // one that rests on such a question from one that is the verdict (CollectRun, SettleUndecided).
     private int unreadyReads;
@@ -25,7 +26,14 @@ public sealed partial class Binding
     private bool conformancesDecided;
     private bool bindingConstraintTypes;
 
-    private bool ConformancesAnswer => this.contractHeadersReady || this.InferenceRequestOpen;
+    // Whether the proofs answer: once the Container declarations' headers, slots and Contracts are formed (contractHeadersReady), and in no
+    // Container declaration's header, which is formed without them whenever it is bound. One that waited for a value (Withheld) is bound by a
+    // conformance's check (CompatibleRequirement): asked there, the conformance that a part of it uses would be checked inside that check, one
+    // after another as deep as the program is long. What its Types owe is judged behind the headers, as every header's is
+    // (ValidateDeclarationProjectionInputs; TypeFormation's obligations; AlsoAssociated's early reads).
+    private bool ProofsAnswer => this.contractHeadersReady && !this.bindingContainerHeader;
+
+    private bool ConformancesAnswer => this.ProofsAnswer || this.InferenceRequestOpen;
 
     /// <summary>Gets legacy unconditional definition metadata. Use ResolveConformance for use-site evidence.</summary>
     /// <param name="type">The nominal or constructed conforming Type.</param>
@@ -867,7 +875,7 @@ public sealed partial class Binding
                                 break;
                             }
 
-                            sameSignature &= SignatureEquals(this.ContractType(this.SubstituteContractReference(ta, members[i].Contract, out _), scope), this.ContractType(this.SubstituteContractReference(tb, members[j].Contract, out _), scope), sa.Binder, sb.Binder);
+                            sameSignature &= this.SignatureEquals(this.ContractType(this.SubstituteContractReference(ta, members[i].Contract, out _), scope), this.ContractType(this.SubstituteContractReference(tb, members[j].Contract, out _), scope), sa.Binder, sb.Binder);
                             differentLabels |= a.Parameters[p].ExternalName != b.Parameters[p].ExternalName;
                         }
 

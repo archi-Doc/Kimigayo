@@ -208,11 +208,11 @@ public sealed partial class Binding
 
     // ContractAgreement's second entry. SPEC 8.6.1 and 8.9.1 as revised, on completed headers (8.6.3) (O-639 (e) A1b; DECISIONS R7-M271):
     // once per pass at completion's end (Binding.Bind after PrepareAssociatedInference published every value: every relation is read at
-    // hold ∅, so none is pending). For each Type: one identity declared twice directly (DuplicateClauses), and each pair of identities to
-    // one Contract declaration whose references are not Apart (One: 8.6.1's duplicate; MayMeet: 8.9.1's possible collision), compared at
-    // their last direct clauses (DirectClause): the earlier identity is Invalid and FailDuplicate fails both clauses, as the registrar's
-    // writers did; at a Limited reading the declaration's refusal replaces the record (ReadIdentityLimit; the earlier clause rests on it).
-    // Then the verdicts completion kept on the groups' later members go (DropRefusedVerdicts). Reads no other verdict and no condition.
+    // hold ∅, so none is pending). For each Type: one identity declared twice directly, and each pair of identities to
+    // one Contract declaration whose references are not Apart (One: 8.6.1's duplicate; MayMeet: 8.9.1's possible collision), both with a
+    // direct clause (DirectClause): the earlier identity is Invalid and each clause of the one fails with each of the other (FailClauses);
+    // at a Limited reading the declaration's refusal replaces the record (ReadIdentityLimit; the earlier clause rests on it).
+    // Then the verdicts completion kept on the later clauses go (DropRefusedVerdicts). Reads no other verdict and no condition.
     private void VerifyCollisions()
     {
         var joined = this.duplicateOrder.Count;
@@ -221,11 +221,11 @@ public sealed partial class Binding
             for (var i = 0; i < identities.Count; i++)
             {
                 var left = identities[i];
-                this.DuplicateClauses(left);
+                left.Invalid |= left.DirectClause is not null && this.FailClauses(left, left);
                 for (var j = 0; j < i; j++)
                 {
                     var right = identities[j];
-                    if (left.DirectClause is not { } later || right.DirectClause is not { } earlier ||
+                    if (left.DirectClause is null || right.DirectClause is not { } earlier ||
                         this.ReferencesRelate(left.Type, this.ReferenceOf(left.Contract, left.Type), this.ReferenceOf(right.Contract, left.Type), out var pending, out var read) == ReferenceRelation.Apart)
                     {
                         continue;
@@ -239,7 +239,7 @@ public sealed partial class Binding
                     right.Invalid = true;
                     if (!this.ReadIdentityLimit(earlier, this.scopes[left.Type.Declaration], read))
                     {
-                        this.FailDuplicate(earlier, later);
+                        _ = this.FailClauses(right, left);
                     }
                 }
             }
@@ -251,40 +251,43 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.6.1 (O-639 (e) A1b): one identity declared twice directly, after completion: the identity's direct root paths
-    // (RegisterConformanceDeclaration's, a block's included: a path that is its own root, inherits nothing and roots at the identity's
-    // Contract), in registration order, each later one failing with the one before it, and a first one its own clause declared again
-    // (Repeated, `Self is C and C`) failing with itself, as two colliding conjuncts of one clause do; the identity is Invalid.
-    private void DuplicateClauses(BoundConformance identity)
+    // SPEC 8.6.1, 8.9.1 (O-639 (e) A1b): every direct clause of one identity fails with every one of another that it may meet, or of one
+    // identity with every other (declared twice) and, where its own clause declared it again (Repeated, `Self is C and C`), with itself, as
+    // two colliding conjuncts of one clause do; whether any did.
+    private bool FailClauses(BoundConformance left, BoundConformance right)
     {
-        Koto? earlier = null;
-        foreach (var path in this.impls.PathsOf(identity))
+        var failed = false;
+        foreach (var one in this.impls.PathsOf(left))
         {
-            if (ReferenceEquals(path.RootPath, path) && path.InheritedFrom is null && ReferenceEquals(path.RootContract, identity.Contract))
+            for (var i = 0; Direct(one, left) && i < this.impls.PathsOf(right).Count; i++)
             {
-                if (earlier is not null || path.Repeated)
+                if (this.impls.PathsOf(right)[i] is var other && Direct(other, right) && (!ReferenceEquals(one, other) || one.Repeated))
                 {
-                    identity.Invalid = true;
-                    this.FailDuplicate(path.Use, earlier ?? path.Use);
+                    failed = true;
+                    this.FailDuplicate(one.Use, other.Use);
                 }
-
-                earlier = path.Use;
             }
         }
+
+        return failed;
+
+        // RegisterConformanceDeclaration's root path, a block's included: its own root, inheriting nothing and rooted at the identity's Contract.
+        static bool Direct(BoundConformancePath path, BoundConformance identity)
+            => ReferenceEquals(path.RootPath, path) && path.InheritedFrom is null && ReferenceEquals(path.RootContract, identity.Contract);
     }
 
     // SPEC 8.6.1, 8.9.1 on completed headers (8.6.3), 23.1.2 (O-639 (e) A1b; DECISIONS R7-M271): the verdicts completion kept
-    // on the paths CheckConformance's guard now refuses. Completion verified paths on demand before VerifyCollisions formed their Duplicate
-    // groups (8.6.3: inference never reads these checks); once each group is whole, a path whose clause is a later member
-    // (FirstDuplicateDeclaration, the guard's own test, G1141-B2) loses the Proven it kept: the clause's direct path, the ancestor paths it
+    // on the paths CheckConformance's guard now refuses. Completion verified paths on demand before VerifyCollisions found their clauses'
+    // pairs (8.6.3: inference never reads these checks); once every pair is known, a path whose clause collides with an earlier one
+    // (IsLaterDuplicate, the guard's own test, G1141-B2) loses the Proven it kept: the clause's direct path, the ancestor paths it
     // registered and heirs' paths inheriting them (each carries the clause as its Declaration). Its next check is the guard's Error (an
-    // heir's, its source's), as on dev. The group's first keeps its verdict. Reads no other verdict; writes no record.
+    // heir's, its source's), as on dev. Any other clause keeps its verdict. Reads no other verdict; writes no record.
     private void DropRefusedVerdicts()
     {
         for (var i = 0; i < this.impls.InPass.Paths.Count; i++)
         {
             var path = this.impls.InPass.Paths[i];
-            if (path.IsVerified && !ReferenceEquals(this.FirstDuplicateDeclaration(path.Declaration), path.Declaration))
+            if (path.IsVerified && this.IsLaterDuplicate(path.Declaration))
             {
                 path.IsVerified = false;
                 path.Overridden();

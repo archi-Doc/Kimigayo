@@ -821,7 +821,7 @@ to Obsolete as superseded."
 
 ## 2026-10-20 — As naming syntax
 
-- [As Naming Syntax and Implementation Plan](../implementing/2026-10-20%20As%20Naming%20Syntax%20and%20Implementation%20Plan.md):
+- [As Naming Syntax and Implementation Plan](Changes/2026-10-20%20As%20Naming%20Syntax%20and%20Implementation%20Plan.md):
   一部取り込み (open), registered 2026-12-26 with its revision. No section is integrated or frozen; implementation is
   unverified, and no support claim follows from this registration.
 - Revision 2026-12-26, by the owner's instruction: `external as internal` stays for parameter names, and a named alias takes
@@ -2486,7 +2486,7 @@ An agent that wrote nothing of the plan or of Q-1746 went through the whole file
 ## 2026-12-29 — As Naming in SPEC
 
 Built by Q-1747 (S1 in W-718, S2 to S6 in W-721; DECISIONS R7-M783) on the owner's order of the same day (DECISIONS Q82). A reader who wrote none of it checked every changed sentence
-(`artifacts/units/f-repairs/q1747/review-docs.md`). The plan stays in `implementing/` until its S7 and its last check: 一部取り込み, its §2 integrated and frozen.
+(`artifacts/units/f-repairs/q1747/review-docs.md`). The plan was checked and closed on the same day (the last entry of the day).
 
 | Plan | SPEC |
 | --- | --- |
@@ -2511,3 +2511,12 @@ Built by Q-1750 (W-721; DECISIONS R7-M784) on the owner's order of the same day 
 | The rules that named `replace` | 3.5.1, 5.7, 6.3.4 (example), 12.7.1, 15.6.2, 15.6.3 with its example, 15.6.6, 15.6.7 (example), 16.4 |
 
 - LIBRARY 5.1, STATUS and DIAGNOSTICS change with it; `docs/examples/WholeValueReplacement` and Milestone 17 are in the unit. GUIDE and SPECJ wait for the owner's order.
+
+## 2026-12-29 — As Naming closed
+
+An agent that wrote nothing of the plan or of Q-1747 went through the whole file on dev f3e97fbd2 (`artifacts/units/k-owner/w722/asname-last/check.md`): 91 items, 88 met, 3 not applicable, no defect found.
+
+- `Changes/2026-10-20 As Naming Syntax and Implementation Plan.md`: 取り込み済み (closed 2026-12-29), moved from `implementing/` with a status line added; the whole file is now frozen. Its rules are in SPEC as the entry of the same day above lists them.
+- After the first reading: six clause rules had no stored test (S2b); they have one now (W-722). The parser benchmarks of §5 ran beside other work and show nothing; the quiet slot of W-721 (warm and cold, all within) stands for them.
+- Departure: §3.1's `RecordRecovery` was not built (DECISIONS R7-M783).
+- GUIDE and SPECJ have the new forms already.

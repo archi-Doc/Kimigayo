@@ -49,7 +49,7 @@ public sealed partial class Binding
         if (!independent)
         {
             this.shapeSharedSlots.Clear();
-            if (SameBinding(left, right, pair.Left, pair.Right, sameGenerics))
+            if (this.SameBinding(left, right, pair.Left, pair.Right, sameGenerics))
             {
                 this.CollectShapeDependencies(left, pair.Left);
                 this.CollectShapeDependencies(right, pair.Right);

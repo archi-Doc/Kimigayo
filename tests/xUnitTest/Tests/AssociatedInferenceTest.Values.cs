@@ -769,7 +769,7 @@ public partial class AssociatedInferenceTest
     // An ambiguous call rests where fewer than two of its candidates stand without the limit (SPEC 10.4); two that do stay ambiguous.
     [InlineData("overload-ref", "func h(v: ref/VALUE) -> i32 => 0\nfunc h(v: ref/string) -> i32 => 0\nfunc r(a: ref/string) -> i32 => h(a)\n", "")]
     [InlineData("overload-option", "func h(v: Option<VALUE>) -> i32 => 0\nfunc h(v: Option<string>) -> i32 => 0\nfunc r(a: Option<string>) -> i32 => h(a@move)\n", "")]
-    [InlineData("overload-two", "func h(v: ref/VALUE) -> i32 => 0\nfunc h(v: ref/string, a: i32 = 0) -> i32 => 0\nfunc h(v: ref/string, b: bool = false) -> i32 => 0\nfunc r(a: ref/string) -> i32 => h(a)\n", "AmbiguousBinding_Kd: func r(a: ref/string) -> i32 => h(a)")]
+    [InlineData("overload-two", "func h(v: ref/VALUE, t: i32) -> i32 => 0\nfunc h<T>(v: ref/string, t: T, a: i32 = 0) -> i32 => 0\nfunc h<T, U>(v: ref/string, t: T, b: Option<U> = .None) -> i32 => 0\nfunc r(a: ref/string) -> i32 => h(a, 0@i32)\n", "AmbiguousBinding_Kd: func r(a: ref/string) -> i32 => h(a, 0@i32)")]
     // The parameter is read as the call forms it (RestedParameter), in a given part and in a used default: it names the callee's T, inferred or the receiver's, or Self.
     [InlineData("given-inferred", "func h<T>(t: ref/T, v: D<T>.(C).X) -> i32\n    T is B\n    return 0\nfunc r(p: ref/B) -> i32 => h(p, 0)\n", "")]
     [InlineData("default-inferred", "func h<T>(t: ref/T, v: D<T>.(C).X = 0) -> i32\n    T is B\n    return 0\nfunc r(p: ref/B) -> i32 => h(p)\n", "")]
@@ -786,7 +786,7 @@ public partial class AssociatedInferenceTest
     [InlineData("slot-length", "func h<length N>(v: [N of D<B>.(C).X]) -> i32 => 0\nfunc r(a: [2 of i32]) -> i32 => h(a)\n", "")]
     [InlineData("slot-nested", "func k<U>(u: U) -> i32 => 0\nfunc h<T>(t: T, v: D<B>.(C).X) -> i32 => 0\nfunc r() -> i32 => k(h(0, 0))\n", "")]
     [InlineData("slot-own", "func h<T>(v: (T, D<T>.(C).X)) -> i32\n    T is B\n    return 0\nfunc r(b: B) -> i32 => h((b@move, 0))\n", "")]
-    [InlineData("slot-callable", "func h<F>(v: (D<B>.(C).X) -> i32, f: F) -> i32\n    F is Callable<(i32) -> i32>\n    return 0\nfunc h<F>(v: (D<B>.(C).X) -> i32, f: F, a: i32 = 0) -> i32\n    F is Callable<(i32) -> i32>\n    return 0\nfunc r() -> i32 => h(func (w: i32) => 0, func (w: i32) => 0)\n", "")]
+    [InlineData("slot-callable", "func h<F, K>(v: (D<B>.(C).X) -> i32, f: F, k: K) -> i32\n    F is Callable<(i32) -> i32>\n    return 0\nfunc h<F>(v: (D<B>.(C).X) -> i32, f: F, k: i32, a: i32 = 0) -> i32\n    F is Callable<(i32) -> i32>\n    return 0\nfunc r() -> i32 => h(func (w: i32) => 0, func (w: i32) => 0, 0@i32)\n", "")]
     [InlineData("slot-misfit", "func h<T>(t: T, v: D<B>.(C).X) -> Option<T> => .None\nfunc r() -> i32 => h(0, 0)\n", "NoApplicableOverload_Kd: func r() -> i32 => h(0, 0)")]
     public void ACallAtAParameterAtTheLimitAddsNoRecord(string form, string program, string records)
     {

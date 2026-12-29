@@ -661,7 +661,26 @@ public sealed partial class Binding
     // assignment (PLAN G3445), after which its holder names no callable. A value that holds one by a Field supplies nothing more: it was given to it here. Each distinct part once.
     private void SupplyHanded(BoundType type, Koto at)
     {
-        if (!type.CarriesOrigin || !this.formingBody.IsBody)
+        var start = this.comparisonRows.Count;
+        this.AddHanded(type, at);
+        this.RecordHanded(start);
+    }
+
+    // Records the relations added to `comparisonRows` from `start` on as what whoever is called may store by, and takes them from there.
+    private void RecordHanded(int start)
+    {
+        for (var i = start; i < this.comparisonRows.Count; i++)
+        {
+            this.RecordContractSupply(this.Stamped(this.comparisonRows[i]));
+        }
+
+        this.DropComparisonRows(start);
+    }
+
+    // The relations of that supply, added to `comparisonRows`: also of a Type that a condition of the callee names (AddHandedBy).
+    private void AddHanded(BoundType? type, Koto at)
+    {
+        if (type is not { CarriesOrigin: true } || !this.formingBody.IsBody || this.RecordedFailure(at) != BindingRequirement.None)
         {
             return;
         }
@@ -680,9 +699,12 @@ public sealed partial class Binding
         {
             for (var i = 0; part.Kind == BoundTypeKind.Function && this.MayStore(part, SemanticsKind.Ref) && i < part.Components[0].Components.Count; i++)
             {
-                if (part.Components[0].Components[i] is { FormsRelation: true } input)
+                if (part.Components[0].Components[i] is { FormsRelation: true, StoresOrigin: true } input)
                 {
-                    this.SupplyInput(input, default, input, at, null, solved: null);
+                    foreach (var premise in new WellFormedPremises(this, input, default, input, null, WellFormedSubject.Supplied, null, at, default))
+                    {
+                        this.comparisonRows.Add(WellFormedRow(premise, at) with { SupplyOnly = true });
+                    }
                 }
             }
 

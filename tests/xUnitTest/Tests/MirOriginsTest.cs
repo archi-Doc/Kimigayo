@@ -137,8 +137,8 @@ public sealed partial class MirOriginsTest
 
     private const string InitP = "    public init(p: ref{a}/i32) => self.p = p\n";
 
-    // A base whose two constructors have every parameter defaulted, so a derived struct's omitted base clause selects none.
-    private const string NoBase = "open struct Base\n    protected init(a: i32 = 1) => ()\n    protected init(b: string = \"x\") => ()\n" +
+    // A base whose one constructor requires an argument, so a derived struct's omitted base clause selects none.
+    private const string NoBase = "open struct Base\n    protected init(a: i32) => ()\n" +
         "struct Leaf {origin a}: Base\n";
 
     // SPEC 15.6.5: a finite Origin never outlives a fixed one, so each chain from a finite source into a fixed Origin is a problem at its
