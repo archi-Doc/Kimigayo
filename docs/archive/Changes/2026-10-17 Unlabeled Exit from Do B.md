@@ -1,8 +1,9 @@
 # Unlabeled `exit` from `do` (Plan B) and Implementation Plan
 
+Status: 取り込み済み (closed 2026-12-29; dispositions in `docs/archive/INTEGRATED.md`). The lines below are the status of 2026-12-28:
 Status: 一部取り込み (open, intake only): nothing is integrated into SPEC or IMPL, and no text is frozen. Nothing of it is built; adoption claims no support.
-Written 2026-10-19, taken in on 2026-10-20 by the owner's instruction in place of [plan A](<../archive/Obsolete/2026-10-17 Unlabeled Exit from Do.md>), which the owner had
-adopted ([INTEGRATED](../archive/INTEGRATED.md), "2026-10-20 — Unlabeled `exit` from `do` (plan B)"). Revised on 2026-12-28 ([Revision](#10-revision-2026-12-28)).
+Written 2026-10-19, taken in on 2026-10-20 by the owner's instruction in place of [plan A](<../Obsolete/2026-10-17 Unlabeled Exit from Do.md>), which the owner had
+adopted ([INTEGRATED](../INTEGRATED.md), "2026-10-20 — Unlabeled `exit` from `do` (plan B)"). Revised on 2026-12-28 ([Revision](#10-revision-2026-12-28)).
 Owner of the plan: the Front session (Syntax and Binding). Source: dev 95974d834. Paths are below `src/Kimi/Compiler/`. Evidence: `artifacts/units/k-owner/prop3/exit/`.
 
 ## 1. Position
@@ -24,7 +25,7 @@ A `do` whose result is discarded, written only to bound a scope, must not silent
 1. **Target.** An unlabeled `exit` targets the innermost `for`, `while`, `loop`, `do` or Deferred Block around it. Only `do` is new.
 2. **Check.** If that target is a `do` in Discard Context, the `exit` is an error. The search does not go on outward.
 
-The second sentence is today's rule for `yield` ([§14.5.2](../spec/14-control-flow.md#1452-targets-and-barriers)). A selection and a `do` take an unlabeled transfer only where their result is used. The context never chooses the target; it only decides whether the transfer is valid.
+The second sentence is today's rule for `yield` ([§14.5.2](../../spec/14-control-flow.md#1452-targets-and-barriers)). A selection and a `do` take an unlabeled transfer only where their result is used. The context never chooses the target; it only decides whether the transfer is valid.
 
 ### 1.3. Principles
 
@@ -52,18 +53,18 @@ The examples are independent fragments. A line marked `Error` must be refused.
 - The target is resolved first and checked afterwards (§2.2, §2.3); a failed check never resumes the search. `exit` is `exit ()`.
 - A construct is a target only inside its Body, not in its condition, Subject or guards. A `do` written in such a position is a target inside its own Body.
 - `if`, `match`, `unsafe` and `require` are no targets of `exit`.
-- The barriers stay as they are: Function Boundaries, a parameter default, the message of `$expect` and `$require` ([§17.6.3](../spec/17-failure-handling.md#1763-message-and-observed-values)) and the Deferred Block (§2.5).
+- The barriers stay as they are: Function Boundaries, a parameter default, the message of `$expect` and `$require` ([§17.6.3](../../spec/17-failure-handling.md#1763-message-and-observed-values)) and the Deferred Block (§2.5).
 
 ### 2.2. A discarded `do`
 
 An unlabeled `exit` whose target is a `do` in Discard Context is an error, whatever the label, the Body form and the operand.
 
-- Discard Context is that of [§14.2.2](../spec/14-control-flow.md#1422-evaluation-contexts-and-body-results), fixed before the Body is checked. It covers a standalone `do`, a direct item of an indented body,
+- Discard Context is that of [§14.2.2](../../spec/14-control-flow.md#1422-evaluation-contexts-and-body-results), fixed before the Body is checked. It covers a standalone `do`, a direct item of an indented body,
   and a single-item body that its owner discards by the table of that section: the body of an iteration, a `defer`, an `unsafe`, a `require` failure, a setter, an `init` and a `drop`; of a function or getter
   whose result is fixed as Unit; and of an `if`, `match` or `do` that is itself in Discard Context. Parentheses and labels keep the context.
 - An anonymous function whose result is inferred uses its single-item body, also where Unit is what is inferred (DECISIONS BU-109). One whose result is written as `()` or fixed by the expected Type discards it.
-- The operand of `_ = do …` is in Value Context ([§14.2.4](../spec/14-control-flow.md#1424-explicit-discard)), so an unlabeled `exit` ends that `do`, as an unlabeled `yield` ends the selection in `_ = if …`.
-- To end a discarded `do` early, name it and write `exit to`, as [§14.7](../spec/14-control-flow.md#147-if-and-yield) says for a discarded selection.
+- The operand of `_ = do …` is in Value Context ([§14.2.4](../../spec/14-control-flow.md#1424-explicit-discard)), so an unlabeled `exit` ends that `do`, as an unlabeled `yield` ends the selection in `_ = if …`.
+- To end a discarded `do` early, name it and write `exit to`, as [§14.7](../../spec/14-control-flow.md#147-if-and-yield) says for a discarded selection.
 - Iterations and Deferred Blocks are not restricted: to end them is what an unlabeled `exit` is for.
 
 ```kimi
@@ -92,7 +93,7 @@ let g = func () => do => exit            // Valid: the result is inferred, so th
 
 ### 2.3. Results, ownership and cleanup
 
-[§14.2.2](../spec/14-control-flow.md#1422-evaluation-contexts-and-body-results), [§14.9](../spec/14-control-flow.md#149-result-validation), Chapter 15 and [§16.2](../spec/16-scope-exit-and-destruction.md#162-scope-exit) apply unchanged.
+[§14.2.2](../../spec/14-control-flow.md#1422-evaluation-contexts-and-body-results), [§14.9](../../spec/14-control-flow.md#149-result-validation), Chapter 15 and [§16.2](../../spec/16-scope-exit-and-destruction.md#162-scope-exit) apply unchanged.
 An unlabeled `exit` to a `do` does what `exit to` does at the same place: its operand is a result source, reachable or not, and it is delivered after the cleanup of the scopes that it leaves. The end of an indented body still supplies Unit.
 
 ```kimi
@@ -248,7 +249,7 @@ Frozen documents stay as they are. There is no compatibility mode, no search by 
 | Search outward for a target whose Type fits | The target would depend on inference, and a failure would start a second search. |
 | Only an `exit` with an operand targets a `do` | `exit` and `exit ()` would differ. |
 | `yield` ends a `do` | The nearest `if` would take it, so an early end under a condition would still need a label. |
-| The last expression of an indented `do` is its result | An exception to [§14.2.2](../spec/14-control-flow.md#1422-evaluation-contexts-and-body-results). |
+| The last expression of an indented `do` is its result | An exception to [§14.2.2](../../spec/14-control-flow.md#1422-evaluation-contexts-and-body-results). |
 | `exit` alone, without `yield` | `if condition => exit` could no longer leave a loop or a `do`. |
 | The restriction of §2.2 for iterations too | It would refuse the ordinary use of `exit`. |
 
@@ -359,18 +360,18 @@ The twin is a help and not the truth. In two cases it is known to be another pro
 
 ### 6.4. Schedule and other plans
 
-- **Gate.** The start gate of October, the end of R9, is met. The plan is not begun: after the simplification of SPEC come the three plans of [docs/implementing](README.md) and one line of repairs in each session (DECISIONS Q56). Then the open proposals follow in four steps, and this plan is the Front's first of step 1 (DECISIONS Q57; both of 2026-12-28).
+- **Gate.** The start gate of October, the end of R9, is met. The plan is not begun: after the simplification of SPEC come the three plans of [docs/implementing](../../implementing/README.md) and one line of repairs in each session (DECISIONS Q56). Then the open proposals follow in four steps, and this plan is the Front's first of step 1 (DECISIONS Q57; both of 2026-12-28).
   The owner's order to build moves this file to `docs/implementing` and includes the instruction to change SPEC as §7 states.
 - **Dependencies.** None. The plan declares no Origin and no relation of Origins, so the simplification changes no line of it. It needs no other plan, and none needs it.
 
 | Plan | Shared | Order |
 | --- | --- | --- |
-| [Named Conditions](<../proposals/2026-12-26 Named Conditions and Implementation Plan.md>) | Chapter 14 (other sections: §14.2.3, §14.6.1, §14.9, §14.10); `Binding.ValueContext.cs`, `StructuralCompletion.cs` | Better first: U2 is small, and that plan rewrites these files. |
-| [Accessor Result Contracts](<../proposals/2026-10-20 Accessor Result Contracts and Implementation Plan.md>) | `DiscardsFunctionBody` in `Binding.ValueContext.cs`, another function | Any. The setter row of §6.2 is written in the accessor form of that day. |
-| [At Operations](<2026-12-28 At Operations and Implementation Plan.md>) | The diagnostic catalog | Any |
-| [As Naming Syntax](<2026-10-20 As Naming Syntax and Implementation Plan.md>), [Named Alias Declarations](<../proposals/2026-10-16 Named Alias Declarations.md>), [Introduction-Site Requirements](<../proposals/2026-10-21 Introduction-Site Requirements and Implementation Plan.md>), [Published Copy Verdicts](<2026-11-03 Published Copy Verdicts Plan.md>) | Nothing but the catalog and large test classes | Any |
+| [Named Conditions](<../../proposals/2026-12-26 Named Conditions and Implementation Plan.md>) | Chapter 14 (other sections: §14.2.3, §14.6.1, §14.9, §14.10); `Binding.ValueContext.cs`, `StructuralCompletion.cs` | Better first: U2 is small, and that plan rewrites these files. |
+| [Accessor Result Contracts](<../../proposals/2026-10-20 Accessor Result Contracts and Implementation Plan.md>) | `DiscardsFunctionBody` in `Binding.ValueContext.cs`, another function | Any. The setter row of §6.2 is written in the accessor form of that day. |
+| [At Operations](<../../implementing/2026-12-28 At Operations and Implementation Plan.md>) | The diagnostic catalog | Any |
+| [As Naming Syntax](<../../implementing/2026-10-20 As Naming Syntax and Implementation Plan.md>), [Named Alias Declarations](<../../proposals/2026-10-16 Named Alias Declarations.md>), [Introduction-Site Requirements](<../../proposals/2026-10-21 Introduction-Site Requirements and Implementation Plan.md>), [Published Copy Verdicts](<../../implementing/2026-11-03 Published Copy Verdicts Plan.md>) | Nothing but the catalog and large test classes | Any |
 
-U2 moves acceptance, so it takes the Front's place for such a unit in its window ([WORKFLOW](../dev/WORKFLOW.md#windows)).
+U2 moves acceptance, so it takes the Front's place for such a unit in its window ([WORKFLOW](../../dev/WORKFLOW.md#windows)).
 
 ## 7. SPEC text
 

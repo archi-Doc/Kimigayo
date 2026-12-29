@@ -1,20 +1,16 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-using System.Numerics;
-
 namespace Kimi.Compiler.Mir;
 
 // A5's endings (E8, A3 4's destroying(site); R-a, SPEC 7.2.3, 15.6.7): the Loans each location's destructions in place end, those of a
-// Move Path's subtree one run of ids, the reservations of a call that destroys its target in place, and the inspection Loans a call ends
-// before its plan and checks: those of the pending slots it moves.
+// Move Path's subtree one run of ids, and the inspection Loans a call ends before its plan and checks: those of the pending slots it moves.
 internal sealed partial class MirBorrows
 {
     private int[] ended = []; // By location: the set of the Loans its destructions in place end (0: none).
     private int[] inspected = []; // By block: the set of the inspection Loans its Call ends before its plan and checks (R-a; 0: none).
 
     // The Loans each location's destructions in place end (E8): a whole write of a Move Path (an Assign's Place, a returning Call's
-    // destination), StorageLive and StorageDead of a root, and a call target its published row destroys in place (`replace`), the Place
-    // its Ref lent, whose reservation is destroying (A3 4's destroying(site)).
+    // destination), StorageLive and StorageDead of a root.
     private void Endings()
     {
         var statements = this.body.Statements;
@@ -31,14 +27,7 @@ internal sealed partial class MirBorrows
             }
 
             var terminator = data.Terminator;
-            var set = terminator.Kind == MirTerminatorKind.Call && terminator.Target >= 0 ? this.Ending(terminator.Place) : 0;
-            if (this.InPlaceTarget(terminator) is var target and >= 0)
-            {
-                set = this.sets.Union(set, this.Ending(this.LentInto(target)));
-                this.Destroying(target);
-            }
-
-            this.ended[statements.Length + block] = set;
+            this.ended[statements.Length + block] = terminator.Kind == MirTerminatorKind.Call && terminator.Target >= 0 ? this.Ending(terminator.Place) : 0;
             this.inspected[block] = this.Inspections(terminator);
         }
 
@@ -68,33 +57,6 @@ internal sealed partial class MirBorrows
 
         this.Work += call.Count;
         return set;
-    }
-
-    // The argument local whose target a Call's published row destroys in place (`replace`: its one destroyed slot, the lowest), or -1.
-    private int InPlaceTarget(in MirTerminator call)
-    {
-        if (call is not { Kind: MirTerminatorKind.Call, Callee: { Kind: MirCalleeKind.Fn, Arg: 0, Symbol: { } symbol } } ||
-            types.Published(symbol) is not { InPlace: true, Destroys: not 0 and var destroys })
-        {
-            return -1;
-        }
-
-        var slot = BitOperations.TrailingZeroCount(destroys);
-        return this.body.Operands[call.Start + MirCallee.Position(symbol, slot)].Place is { Root: >= 0 } target ? target.Root : -1;
-    }
-
-    // The two-phase Loans issued into an argument holder whose call destroys its target in place: the Ref reads its target where it is
-    // formed, and its activation writes it (A3 5's access and err(activate)).
-    private void Destroying(int local)
-    {
-        var (first, end) = this.Subtree(new(this.LentInto(local).Root));
-        for (var l = first; l < end; l++)
-        {
-            ref var loan = ref this.loans[l];
-            loan.Destroying |= loan.Mode == MirRefKind.TwoPhaseUniq && loan.Holder == this.FirstSlot(local);
-        }
-
-        this.Work += end - first;
     }
 
     // The Loans destroying a Move Path in place ends (E8), those whose Places it exactly prefixes: the Loans whose groups lie in its

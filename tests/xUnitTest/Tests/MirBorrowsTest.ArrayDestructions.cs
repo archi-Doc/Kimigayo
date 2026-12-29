@@ -1521,7 +1521,7 @@ public sealed partial class MirBorrowsTest
             let g2: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
             var pair = FnPair.init(g@move)
             pair.p = q@raw@raw/usize
-            Kimi.Intrinsics.replace(pair@uniq, with: FnPair.init(g2@move))
+            pair = FnPair.init(g2@move)
             stash(q, spare)
             other = null
             kk = 2
@@ -1536,7 +1536,7 @@ public sealed partial class MirBorrowsTest
             let g2: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
             var pair = FnPair.init(g@move)
             pair.p = junk@raw
-            Kimi.Intrinsics.replace(pair@uniq, with: FnPair.init(g2@move))
+            pair = FnPair.init(g2@move)
             stash(q, spare)
             other = null
             kk = 2
@@ -1562,7 +1562,7 @@ public sealed partial class MirBorrowsTest
     // conflicts. A destruction row with no output at its receiver takes route 1 there (R4-M221's site 5 at TyCtxt's ErasedReceiverKey),
     // whatever destroys the part: a Drop of the root or of a nested part beside the address (the whole holder), a Drop past a Deref
     // (DropReceiver's Reborrow; in the *Sole rows `other = null` ends other's Loans before kk = 2, so that destruction is the only use
-    // carrying q's address), or an operation's cleanup (clear, truncate, replace; guards, since the operation's own Call puns q first).
+    // carrying q's address), or an operation's cleanup (clear, truncate; guards, since the operation's own Call puns q first).
     // Labels from SPEC, before any run; each I row is I at kk = 2 by that chain. The root (16.3.3): fnDirectBad, p3FnValueDirectBad,
     // sortFnValueDirectBad, fnValueQuietDirectBad I (f's erased destruction uses the whole holder f, whose captured box carries q's
     // address; its effects are unknown, so QuietBox's lack of a drop is not taken); nbaseLeafBad I (b's View Target NBase is not
@@ -1576,7 +1576,7 @@ public sealed partial class MirBorrowsTest
     // Holders: m.b's drop uses the whole holder m); twoHopCallBad I (4.9.6, the destruction of `matching`); derefFnBad I (the old f at
     // the `=` through rp) and arrFnClearBad I (4.9.6 clear), whose pair and a also carry q's address at their scope-end destruction
     // after kk = 2; arrLitClearSoleBad, arrLitTruncateSoleBad I (4.9.6: clear and truncate destroy the elements); replaceSoleBad I
-    // (15.7.1: the target's old value is destroyed). V: each *JunkOk twin (the holder carries junk's address only, a usize with no raw
+    // (13.7.1: the target's old value is destroyed). V: each *JunkOk twin (the holder carries junk's address only, a usize with no raw
     // layer, so route 1 never writes q and stash's store stays in other, unused after kk = 2); fnValueOtherHolderOk, deepOtherHolderOk
     // (the holder carries q2's address only; nothing it carries names q or other); fnPairNoStashOk (nothing carrying r's Loan is stored
     // through q); fnPairSiblingBodyBad (S2-h17-h19: the destruction gives q no reach, so the body's store lands in other, unused after

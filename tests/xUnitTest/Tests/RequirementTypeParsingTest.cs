@@ -172,7 +172,7 @@ public class RequirementTypeParsingTest
     [InlineData("struct W {origin y}\n    let v: TYPE\n")]
     [InlineData("func f(y: ref/i32, v: ref/TYPE) -> i32 => 0\n")]
     [InlineData("func f(y: ref/i32, v: Option<TYPE>) -> i32 => 0\n")]
-    [InlineData("alias A => TYPE\n")]
+    [InlineData("alias A = TYPE\n")]
     public void QualifiersParseInEveryTypePosition(string format)
     {
         foreach (var type in (string[])["S{k}.Item", "S{y}.Item", "S{y}.(C).Item", "S{y and z}.Item", "(i32, u8).(C).Item",

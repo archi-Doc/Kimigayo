@@ -3,6 +3,7 @@
 using Kimi;
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -15,10 +16,10 @@ public class NamedAliasTest
     [InlineData("::Kimi.Console.writeLine(text: \"Hello\")")]
     [InlineData("alias Kimi.Console\nwriteLine(\"Hello\")")]
     [InlineData("alias ::Kimi.Console\nwriteLine(\"Hello\")")]
-    [InlineData("alias O => Kimi.Console\nO.writeLine(\"Hello\")")]
-    [InlineData("alias O => ::Kimi.Console\nO.writeLine(\"Hello\")")]
-    [InlineData("alias K => Kimi\nK.Console.writeLine(\"Hello\")")]
-    [InlineData("alias O => Kimi.Console\nalias O => ::Kimi.Console\nO.writeLine(\"Hello\")")]
+    [InlineData("alias O = Kimi.Console\nO.writeLine(\"Hello\")")]
+    [InlineData("alias O = ::Kimi.Console\nO.writeLine(\"Hello\")")]
+    [InlineData("alias K = Kimi\nK.Console.writeLine(\"Hello\")")]
+    [InlineData("alias O = Kimi.Console\nalias O = ::Kimi.Console\nO.writeLine(\"Hello\")")]
     public void AliasesPreserveOutputIdentityAndEmission(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -36,29 +37,57 @@ public class NamedAliasTest
     [InlineData("writeLine(\"x\")")]
     [InlineData("Kimi.writeLine(\"x\")")]
     [InlineData("Core.writeLine(\"x\")")]
-    [InlineData("alias A => Kimi.Console\nwriteLine(\"x\")")]
-    [InlineData("alias K => Kimi\nalias A => K.Console")]
-    [InlineData("alias A => i32")]
-    [InlineData("alias A => Kimi.Copy")]
-    [InlineData("alias A => Kimi.Option<i32>")]
-    [InlineData("alias A => Kimi.Console.writeLine")]
+    [InlineData("alias A = Kimi.Console\nwriteLine(\"x\")")]
+    [InlineData("alias K = Kimi\nalias A = K.Console")]
+    [InlineData("alias A = Kimi.Copy")]
+    [InlineData("alias A = Kimi.Option<i32>")]
+    [InlineData("alias A = Kimi.Console.writeLine")]
     [InlineData("alias A = i32")]
-    [InlineData("alias A.B => Kimi.Console")]
-    [InlineData("alias A => 1 + 2")]
-    [InlineData("alias A =>\n    Kimi.Console")]
-    [InlineData("alias A => Kimi\nalias A => Kimi.Console")]
-    [InlineData("alias A => Kimi.Console\nlet x = A")]
-    [InlineData("alias A => Kimi.Console\nlet x: A")]
-    [InlineData("alias A => Kimi.Console\n::A.writeLine(\"x\")")]
+    [InlineData("alias A.B = Kimi.Console")]
+    [InlineData("alias A = 1 + 2")]
+    [InlineData("alias A =\n    Kimi.Console")]
+    [InlineData("alias A\n    = Kimi.Console")]
+    [InlineData("alias Kimi as K")]
+    [InlineData("alias A = Kimi\nalias A = Kimi.Console")]
+    [InlineData("alias A = Kimi.Console\nlet x = A")]
+    [InlineData("alias A = Kimi.Console\nlet x: A")]
+    [InlineData("alias A = Kimi.Console\n::A.writeLine(\"x\")")]
     [InlineData("group Kimi")]
-    [InlineData("public alias A => Kimi.Console")]
-    [InlineData("group G\n    alias A => Kimi.Console")]
-    [InlineData("let x = 1\nalias A => Kimi.Console")]
+    [InlineData("public alias A = Kimi.Console")]
+    [InlineData("group G\n    alias A = Kimi.Console")]
+    [InlineData("let x = 1\nalias A = Kimi.Console")]
     public void InvalidAliasesAndRemovedNamesAreRejected(string source)
     {
         var c = Parse(source);
         var result = c.Bind();
         Assert.True(TestDiagnostics.Of(c, "Aliases.kimi").Any(x => x.Severity == Kimi.Diagnostics.DiagnosticSeverity.Error) || !result.IsComplete, source);
+    }
+
+    // SPEC 18.2.1: `=` precedes a named alias's target. The former arrow is one record beside the target's own, and the candidate is
+    // offered only where a target stands on the arrow's line; a wrong target under `=` has its own record alone.
+    [Theory]
+    [InlineData("alias O => Kimi.Console\nO.writeLine(\"x\")", true)]
+    [InlineData("alias O=>::Kimi.Console\nO.writeLine(\"x\")", true)]
+    [InlineData("alias O => i32\nlet x = 1", true, "InvalidTypeFormation_Kd")]
+    [InlineData("alias O => Missing\nlet x = 1", true, "UnresolvedBinding_Kd")]
+    [InlineData("alias O\n    => Kimi.Console\nO.writeLine(\"x\")", false)]
+    [InlineData("alias O =>\n    Kimi.Console", false, "MissingSyntax_Kd")]
+    [InlineData("alias O =>", false, "MissingSyntax_Kd")]
+    [InlineData("let x = 1\nalias O => Kimi.Console", true, "TopLevelKeywordAfterCode_Kd")]
+    public void TheFormerArrowIsOneRecord(string source, bool repaired, params string[] others)
+    {
+        var check = DiagnosticCorpus.Check(source);
+        var arrow = Assert.Single(check.Diagnostics, x => x.Span == new SourceSpan(source.IndexOf("=>", StringComparison.Ordinal), 2));
+        Assert.Equal("MisplacedSyntax_Kd", arrow.Code);
+        Assert.Equal(DiagnosticRequirement.SyntaxOf(SyntaxForm.NamingArrow).Name, Assert.Single(arrow.Reason!, static x => x.Kind == DiagnosticValueKind.Requirement).Value);
+        Assert.Equal(others, check.Diagnostics.Where(x => x != arrow).Select(static x => x.Code));
+        Assert.Equal(repaired, arrow.Repairs is not null);
+        if (repaired)
+        {
+            var edited = UnnecessaryUnsafeBlockTest.Apply(source, Assert.Single(arrow.Repairs!).Edits);
+            Assert.Contains("alias O = ", edited, StringComparison.Ordinal);
+            Assert.Equal(others, DiagnosticCorpus.Check(edited).Diagnostics.Select(static x => x.Code));
+        }
     }
 
     // SPEC 18.2.1 (the owner's O-1292): each component of a target after the first is a direct member of the one before it, in the target's
@@ -88,9 +117,9 @@ public class NamedAliasTest
             "struct D: Base\nstruct S\n    Self is C\n    associate C.Item is Base\nopen struct Box<T>\n    public group G\n        public func one() -> i32 => 3\n    public open struct In\n        public group G\n            public func one() -> i32 => 4\nstruct Heir: Box<i32>\n" +
             "group Names\n    public struct Shown\n        public group G\n            public func one() -> i32 => 5\n";
         Assert.Equal([record], Records(target, "one()"));
-        Assert.Equal([record], Records("X => " + target, "0"));
+        Assert.Equal([record], Records("X = " + target, "0"));
         Assert.Empty(Records(declared, "one()"));
-        Assert.Empty(Records("X => " + declared, "X.one()"));
+        Assert.Empty(Records("X = " + declared, "X.one()"));
 
         static string[] Records(string alias, string use)
         {
@@ -154,7 +183,7 @@ public class NamedAliasTest
     [Fact]
     public void AliasesDoNotLeakAcrossDocumentsAndRegenerationRebindsTargets()
     {
-        var c = Parse("alias A => G\nalias O => Kimi.Console\nO.writeLine(\"first\")");
+        var c = Parse("alias A = G\nalias O = Kimi.Console\nO.writeLine(\"first\")");
         Assert.False(c.Binding.Bind(BindingMode.Provisional).IsComplete);
         c.Kotonoha.AddSource(new SourceDocument("Generated.kimi", "group G\nConsole.writeLine(\"generated\")"));
         Assert.True(c.Bind().IsComplete, Describe(c));
@@ -163,13 +192,13 @@ public class NamedAliasTest
     }
 
     [Theory]
-    [InlineData("alias A => Kimi.Console\ngroup A", true)]
-    [InlineData("alias Kimi => Kimi.Console", true)]
-    [InlineData("alias Kimi => Kimi", false)]
-    [InlineData("alias A => A\ngroup A", false)]
-    [InlineData("alias A => Kimi.Console\ngroup G\n    group A", false)]
-    [InlineData("alias A => Missing\ngroup A", false)]
-    [InlineData("alias A => Kimi\nalias A => Kimi.Console\ngroup A", false)]
+    [InlineData("alias A = Kimi.Console\ngroup A", true)]
+    [InlineData("alias Kimi = Kimi.Console", true)]
+    [InlineData("alias Kimi = Kimi", false)]
+    [InlineData("alias A = A\ngroup A", false)]
+    [InlineData("alias A = Kimi.Console\ngroup G\n    group A", false)]
+    [InlineData("alias A = Missing\ngroup A", false)]
+    [InlineData("alias A = Kimi\nalias A = Kimi.Console\ngroup A", false)]
     public void OnlyDistinctValidRootHidingWarns(string source, bool warns)
     {
         var c = Parse(source);
@@ -201,13 +230,13 @@ public class NamedAliasTest
     }
 
     [Theory]
-    [InlineData("alias A => Kimi.Console\ngroup A\nA.writeLine(\"x\")", false)]
-    [InlineData("alias A => G\ngroup G\n    private func f() => ()\nA.f()", false)]
-    [InlineData("alias A => G\ngroup G\n    public func f() => ()\nA.f()", true)]
-    [InlineData("alias A => G\nalias Open\ngroup G\n    public func f() => ()\ngroup Open\n    public group A\n        public func f() => ()\nA.f()", false)]
-    [InlineData("alias G => G\ngroup G\n    public func f() => ()\nG.f()", true)]
-    [InlineData("#if false\nalias A => Missing\nalias A => Kimi.Console\nA.writeLine(\"x\")", true)]
-    [InlineData("alias O => Kimi.Console\nstruct S\n    public func writeLine(self: ref/Self, text: string) => ()\nfunc call(O: ref/S) => O.writeLine(\"x\")", false)]
+    [InlineData("alias A = Kimi.Console\ngroup A\nA.writeLine(\"x\")", false)]
+    [InlineData("alias A = G\ngroup G\n    private func f() => ()\nA.f()", false)]
+    [InlineData("alias A = G\ngroup G\n    public func f() => ()\nA.f()", true)]
+    [InlineData("alias A = G\nalias Open\ngroup G\n    public func f() => ()\ngroup Open\n    public group A\n        public func f() => ()\nA.f()", false)]
+    [InlineData("alias G = G\ngroup G\n    public func f() => ()\nG.f()", true)]
+    [InlineData("#if false\nalias A = Missing\nalias A = Kimi.Console\nA.writeLine(\"x\")", true)]
+    [InlineData("alias O = Kimi.Console\nstruct S\n    public func writeLine(self: ref/Self, text: string) => ()\nfunc call(O: ref/S) => O.writeLine(\"x\")", false)]
     public void LookupRetainsAccessStagesAndBothNamespaces(string source, bool valid)
     {
         var c = Parse(source);
@@ -217,7 +246,7 @@ public class NamedAliasTest
     [Fact]
     public void FunctionValueBindingAndSourceReloadRetainTheOriginalDeclaration()
     {
-        var c = Parse("alias O => ::Kimi.Console\nlet f: (ref/string) -> () = O.writeLine\nf(\"x\")");
+        var c = Parse("alias O = ::Kimi.Console\nlet f: (ref/string) -> () = O.writeLine\nf(\"x\")");
         for (var pass = 0; pass < 2; pass++)
         {
             Assert.True(c.Bind().IsComplete, Describe(c));
@@ -231,7 +260,7 @@ public class NamedAliasTest
     [Fact]
     public void WarmAliasResolutionAllocatesNothing()
     {
-        var c = Parse("alias O => Kimi.Console\nalias O => ::Kimi.Console\nalias Kimi.Console\nO.writeLine(\"a\")\nwriteLine(\"b\")");
+        var c = Parse("alias O = Kimi.Console\nalias O = ::Kimi.Console\nalias Kimi.Console\nO.writeLine(\"a\")\nwriteLine(\"b\")");
         Assert.True(c.Bind().IsComplete, Describe(c));
         Assert.Equal(0, AllocationMeasurement.Measure(() => c.Bind()));
     }
@@ -239,7 +268,7 @@ public class NamedAliasTest
     [Fact]
     public void NativeOutputKeepsUtf8LabelsAndCleanup()
     {
-        ScalarEmissionTest.EmitFixture("NamedAliasesOutput", "alias O => Kimi.Console\nalias ::Kimi.Console\nlet message = \"Hello 日本語\"\nO.writeLine(text: message)\nwriteLine(\"\")\n::Kimi.Console.writeLine(\"done\")", "Hello 日本語\n\ndone\n");
+        ScalarEmissionTest.EmitFixture("NamedAliasesOutput", "alias O = Kimi.Console\nalias ::Kimi.Console\nlet message = \"Hello 日本語\"\nO.writeLine(text: message)\nwriteLine(\"\")\n::Kimi.Console.writeLine(\"done\")", "Hello 日本語\n\ndone\n");
     }
 
     [Fact]

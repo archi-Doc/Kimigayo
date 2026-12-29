@@ -39,7 +39,7 @@ public class NoInitTest(ITestOutputHelper output)
     [Theory]
     [InlineData("Generic", "func make<length N, T>(value: T) -> [N of T]\n    T is PrimitiveInteger\n    unsafe\n        var values: [N of T] = noinit\n        for index in values.indices => values[index] = value\n        return values\nlet result = make<3, i64>(7)\nrequire result[2] == 7 else => $abort(\"generic\")")]
     [InlineData("WrappingGeneric", "func make<T>(value: Wrapping<T>) -> [2 of Wrapping<T>]\n    T is PrimitiveInteger\n    unsafe\n        var values: [2 of Wrapping<T>] = noinit\n        values[0] = value\n        values[1] = value\n        return values\nlet result = make<i32>(7)\nrequire result[1] == 7 else => $abort(\"generic\")")]
-    [InlineData("Alias", "alias K => Kimi\nunsafe\n    var values: [1 of K.Wrapping<u8>] = noinit\n    values[0] = 9\n    require values[0] == 9 else => $abort(\"alias\")")]
+    [InlineData("Alias", "alias K = Kimi\nunsafe\n    var values: [1 of K.Wrapping<u8>] = noinit\n    values[0] = 9\n    require values[0] == 9 else => $abort(\"alias\")")]
     [InlineData("Zero", "unsafe\n    var values: [0 of bool] = noinit\n    require values.length == 0 else => $abort(\"zero\")\n    let copy = values\n    require copy.length == 0 else => $abort(\"copy\")")]
     [InlineData("ReferenceWriter", "func set(values: uniq/[2 of bool])\n    values[0] = true\n    values[1] = false\nunsafe\n    var values: [2 of bool] = noinit\n    set(values@uniq)\n    require values[0] and not values[1] else => $abort(\"borrow\")")]
     [InlineData("RawWriter", "unsafe\n    var values: [2 of char] = noinit\n    let pointer = values[0]@raw\n    pointer[0] = 'a'\n    pointer[1] = 'b'\n    require values[1] == 'b' else => $abort(\"raw\")")]
