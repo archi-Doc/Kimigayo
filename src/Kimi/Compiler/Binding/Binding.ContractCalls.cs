@@ -90,7 +90,7 @@ public sealed partial class Binding
         // the conforming Type, so an inherited member is read on its ancestor's row, never through a descendant's table, which keys it in
         // the declaring Contract's terms (`Addable<Self>` of `contract PA: Addable<Self>`; R7-M30). The reader (Identified) identifies the rest.
         var start = this.premiseRows.Count;
-        var classes = this.PremiseRows(type, scope, this.premiseRows);
+        var classes = this.PremiseRows(type, scope);
         for (var i = start; i < this.premiseRows.Count; i++)
         {
             if (this.premiseRows[i] is { Alias: false, Symbol.Contract: { } shape } && Named(shape) is { } members)

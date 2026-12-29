@@ -108,54 +108,19 @@ public class OriginPremiseClosureTest
         Assert.False(entails[2, 1]);
     }
 
-    // SPEC 5.2.2, 15.2.3, 15.6.5 (PLAN G1968): an exclusive raw borrow's anchor outlives every Origin but `static` and one the premises put
-    // there, a meet only where each operand is there; a meet with it outlives what its other operands outlive elsewhere.
-    [Fact]
-    public void AnExclusiveAnchorOutlivesEveryTargetNotAtStatic()
-    {
-        var anchor = new BoundOrigin(OriginKind.Anchor, slot: BoundOrigin.ExclusiveAnchorSlot, name: "anchor");
-        var (x, y, z) = (Atom("x"), Atom("y"), Atom("z"));
-        var universe = new[] { anchor, x, y, z, BoundOrigin.Static, Meet(anchor, x), Meet(x, y), Meet(x, z) };
-        List<(int Longer, int Shorter)> premises = [(1, 4), (3, 1)]; // x outlives static, and z outlives x.
-        var entails = Entailments(universe, premises);
-        Assert.Equal([true, false, true, false, false, true, true, false], Enumerable.Range(0, universe.Length).Select(i => entails[0, i]));
-        Assert.Equal((true, true), (entails[5, 2], entails[5, 6]));
-        Assert.False(entails[5, 1]);
-        AssertMatchesOracle(new OriginPremiseClosure(), universe, premises);
-    }
-
     // SPEC 15.3.6's solver rules, 15.6.5 (PLAN G2377): an anchor's top reading is its own rule, I3 (OriginPremiseRule.Anchor): a request
-    // that excludes it reaches no anchor, shared or exclusive, while `static` (I2) and a premise's edge still reach the target.
-    [Theory]
-    [InlineData(0)]
-    [InlineData(BoundOrigin.ExclusiveAnchorSlot)]
-    public void ARequestExcludingTheAnchorRuleReachesNoAnchor(int slot)
+    // that excludes it reaches no anchor, while `static` (I2) and a premise's edge still reach the target.
+    [Fact]
+    public void ARequestExcludingTheAnchorRuleReachesNoAnchor()
     {
         var closure = new OriginPremiseClosure();
-        var anchor = closure.Node(new BoundOrigin(OriginKind.Anchor, slot: slot, name: "anchor"), out _);
+        var anchor = closure.Node(new BoundOrigin(OriginKind.Anchor, name: "anchor"), out _);
         var (x, y, top) = (closure.Node(Atom("x"), out _), closure.Node(Atom("y"), out _), closure.Node(BoundOrigin.Static, out _));
         closure.AddEdge(y, x, OriginPremiseRule.Input, RegionCases.Every);
         var every = RegionCases.Every;
         var excluded = OriginPremiseRules.Of(OriginPremiseRule.Anchor);
         Assert.Equal((true, false), (closure.Entails(anchor, x, every) == OriginEntailment.Proven, closure.Entails(anchor, x, every, excluded) == OriginEntailment.Proven));
         Assert.Equal((true, true), (closure.Entails(top, x, every, excluded) == OriginEntailment.Proven, closure.Entails(y, x, every, excluded) == OriginEntailment.Proven));
-    }
-
-    // SPEC 15.4.3, 15.6.5 (PLAN G1968): x is at `static` where t is no borrow (its owner case) and n outlives x where s is one, so n is at
-    // `static` in that case alone and bars an exclusive anchor; under one binder the two edges hold in no one case. Each edge names one
-    // binder by its number; the condition names binder 1 or none (-1).
-    [Theory]
-    [InlineData(0, 1, -1, false)]
-    [InlineData(0, 1, 1, true)]
-    [InlineData(0, 0, -1, true)]
-    public void AnExclusiveAnchorIsBarredWhereOneCaseHasEachEdge(int borrow, int owner, int condition, bool entailed)
-    {
-        var closure = new OriginPremiseClosure();
-        var anchor = closure.Node(new BoundOrigin(OriginKind.Anchor, slot: BoundOrigin.ExclusiveAnchorSlot, name: "anchor"), out _);
-        var (n, x, atStatic) = (closure.Node(Atom("n"), out _), closure.Node(Atom("x"), out _), closure.Node(BoundOrigin.Static, out _));
-        closure.AddEdge(n, x, OriginPremiseRule.Input, new(BorrowPattern.Of(borrow)));
-        closure.AddEdge(x, atStatic, OriginPremiseRule.OwnerCase, new(BorrowPattern.None, BorrowPattern.Of(owner)));
-        Assert.Equal(entailed, closure.Entails(anchor, n, new(condition < 0 ? BorrowPattern.None : BorrowPattern.Of(condition))) == OriginEntailment.Proven);
     }
 
     // RS-6b (the Close's cases RegionCases.Exact(B, F); design §2 rule 4 (rv1)): x is at `static` where binder 0 is no
@@ -323,7 +288,7 @@ public class OriginPremiseClosureTest
 
     // RS-6b (design §2 rules 4 and 5 (rv1) C1): a case set fixes as no borrow only its fixed binders outside its borrows (the bits
     // OutlivesWhere reads an entry absent by), never a bit of a binder no case varies: a proof's new(B) none, so an entry of any
-    // Condition is asked at B | c; AtStatic's Exact(B, All) every bit outside B; a class's Exact(B, F) F outside B. A program cannot
+    // Condition is asked at B | c; one view's Exact(B, All) every bit outside B; a class's Exact(B, F) F outside B. A program cannot
     // name such a bit: a Closure's VaryingBinders hold its enclosing binders (Binding.PairBinders walks the scope chain), and a binder
     // admitting only borrows writes Condition None.
     [Fact]
@@ -580,73 +545,65 @@ public class OriginPremiseClosureTest
     }
 
     // SPEC 15.3.6, written from the rules alone: the least relation over the universe closed under reflexivity, the maximality
-    // of static and anchors, `operand >= meet`, `meet >= x` when every operand outlives x, the premises and transitivity; then, read after
-    // that fixed point, an exclusive anchor outlives what is not at static, and the relation is closed again.
+    // of static and anchors, `operand >= meet`, `meet >= x` when every operand outlives x, the premises and transitivity.
     private static bool[,] Oracle(BoundOrigin[] universe, List<(int Longer, int Shorter)> premises)
     {
         var n = universe.Length;
         var r = new bool[n, n];
-        var atStatic = Array.IndexOf(universe, BoundOrigin.Static);
-        Close(static (_, _) => false);
-        var barred = Enumerable.Range(0, n).Select(y => atStatic >= 0 && r[y, atStatic]).ToArray();
-        Close((x, y) => universe[x].Exclusive && !barred[y]);
-        return r;
-
-        void Close(Func<int, int, bool> exclusive)
+        var changed = true;
+        while (changed)
         {
-            var changed = true;
-            while (changed)
+            changed = false;
+            for (var x = 0; x < n; x++)
             {
-                changed = false;
-                for (var x = 0; x < n; x++)
+                Set(x, x);
+                for (var y = 0; y < n; y++)
                 {
-                    Set(x, x);
-                    for (var y = 0; y < n; y++)
+                    if (universe[x].Kind is OriginKind.Static or OriginKind.Anchor)
                     {
-                        if (universe[x].Kind == OriginKind.Static || universe[x] is { Kind: OriginKind.Anchor, Exclusive: false } || exclusive(x, y))
-                        {
-                            Set(x, y);
-                        }
-
-                        if (universe[x].Kind == OriginKind.Intersection && universe[x].Operands.All(o => r[Array.IndexOf(universe, o), y]))
-                        {
-                            Set(x, y);
-                        }
+                        Set(x, y);
                     }
 
-                    foreach (var operand in universe[x].Operands)
+                    if (universe[x].Kind == OriginKind.Intersection && universe[x].Operands.All(o => r[Array.IndexOf(universe, o), y]))
                     {
-                        Set(Array.IndexOf(universe, operand), x);
+                        Set(x, y);
                     }
                 }
 
-                foreach (var (longer, shorter) in premises)
+                foreach (var operand in universe[x].Operands)
                 {
-                    Set(longer, shorter);
+                    Set(Array.IndexOf(universe, operand), x);
                 }
+            }
 
-                for (var i = 0; i < n; i++)
+            foreach (var (longer, shorter) in premises)
+            {
+                Set(longer, shorter);
+            }
+
+            for (var i = 0; i < n; i++)
+            {
+                for (var j = 0; j < n; j++)
                 {
-                    for (var j = 0; j < n; j++)
+                    for (var k = 0; r[i, j] && k < n; k++)
                     {
-                        for (var k = 0; r[i, j] && k < n; k++)
+                        if (r[j, k])
                         {
-                            if (r[j, k])
-                            {
-                                Set(i, k);
-                            }
+                            Set(i, k);
                         }
                     }
                 }
             }
+        }
 
-            void Set(int longer, int shorter)
+        return r;
+
+        void Set(int longer, int shorter)
+        {
+            if (!r[longer, shorter])
             {
-                if (!r[longer, shorter])
-                {
-                    r[longer, shorter] = true;
-                    changed = true;
-                }
+                r[longer, shorter] = true;
+                changed = true;
             }
         }
     }
