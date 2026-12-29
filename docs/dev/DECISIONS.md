@@ -1133,9 +1133,21 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
 - **Q96 A pointer conversion that leaves an Origin out takes the operand's** (2026-12-29, the owner in K's dialog, 19:13, O-1349, verbatim 「候補 3 を新しい形に変え、候補 2 は予定どおりで、進めてよいです」; `artifacts/units/k-owner/o1349/question.md`, study `artifacts/units/k-owner/simpl-raw2/page.md`). It changes (3) of Q91 for `p@raw/U` alone: an Origin that the written target leaves out is the operand's where the two pointee Types agree; forgetting it would let the caller of a function that writes through its pointer store a name too long without `unsafe`. Where the pointee Types differ (through `raw/u8`) nothing is taken over, as before; the owner was told so. Pointer `==` ignores the pointees' Origins as Q91 says. (2) of Q91 stands.
   - **Price, told before the answer:** two stored programs that read `raw/(uniq/i32)` as `raw/(uniq/(ref/i32))`; for (2) six compiler tests (`y1` to `y6`, UNSETTLED_CODE), way out: the Origin written at the borrow.
   - **Not taken:** one rule for every raw borrow (504 of 4,503 stored programs refused). Units Q-1756 and Q-1757.
+  - Amended by Q100: five realistic programs more fall with Q-1757.
 - **Q97 A study: may two finished shared Borrows of ordinary places agree as well** (2026-12-29, the owner in K's dialog, about 19:54, O-1350, verbatim 「O-1350　始めてください」; unit Q-1769, Front).
   - **Decision.** The study begins; nothing is built before its result is with the owner. In question is the owner's own limit of Q72 (O-1330): two finished Borrows are judged by the premises alone, so `sameFirst(old.iterate(), new.iterate())` is refused and passes only with a `var` for each. Raw and exclusive Borrows, and a raw Borrow beside `static`, stay refused.
   - **Told to the owner as its cost:** two sentences of SPEC (8.2.3; 15.6.4, step 3); what the compiler pays, which programs move and whether anything INVALID opens is the study's to say. Source: `artifacts/units/f-repairs/q1720/proposal.md`.
+- **Q98 No Contract says that an associated Type stays the same when its Origins change places** (2026-12-29, the owner in K's dialog, about 23:01, O-1351, verbatim 「進めてください」; `artifacts/units/f-repairs/q1760/proposal.md`; unit Q-1760, Front; step 2 of the design of Q95).
+  - **Decision.** `associate Joiner.Out{origin o, origin p} is Self.(Joiner).Out{p, o}` is an Error where it is declared, also where two clauses or two Contracts make it together. Two applications at given Origins stay valid, those of a function's signature (`Out{a, b} is Out{b, a}`) included, and so does a form that covers both orders, as `Out{o, p}` is `Both{o and p}`.
+  - **Price, told before the answer:** the law itself. Eight programs that need it were written, in twenty spellings; dev refuses nineteen already. No stored program of 118,713 states it; of our own test programs 364 fall, 340 of them compile as well without the line. Way out: one Origin for both borrows.
+  - **Not taken:** the design's own way, every order solved as a whole (about 350 lines and a limit, beside 40 to 60 lines).
+- **Q99 The mark `raw{own}` goes; a raw pointer put into a Field needs `unsafe`; a hole that safe code opens is a defect** (2026-12-29, the owner in the session of O-1353, at 23:00 and 23:08, read by K in its transcript; `artifacts/units/k-owner/own-mark/design.md`; units Q-1772 and Q-1773).
+  - **The words of 23:00:** 「印 raw{own}を外す方向で、設計を進めてください。」 「「raw または unsafe で穴が空くのは許容する」というのは、正確には「不適切なunsafeコードでの穴は許容する」という意味です。」 「先ほどの例示コードは、Safeコードでの穴なので、修正対象です。」 **Of 23:08,** to the rule below and to going on: 「1の規則　その形でよいです」 「問題がなければ、そのまま実装作業に移ってください」.
+  - **O-603 is read so from now on** (R7-M195): a hole that improper unsafe code opens is accepted; one that safe code opens over proper unsafe code is a defect and is mended. The first is PLAN G4032.
+  - **The rule in place of the mark:** a write that puts a raw pointer into a struct Field or an enum payload whose declared Type is `raw/..` needs an unsafe context, for every `raw/`. A `null` literal and a local need none.
+  - **Price, told before the answer:** 2,317 stored programs (tests and generated ones), about ten lines of the library and one example of SPEC are respelled; `self.length = 100` stays safe.
+  - **It ends** the question of `raw{own}/T` inside a fixed array or a Tuple (O-1352, not answered): `[256 of raw/T]` is written without a mark.
+- **Q100 Q-1757 goes on at its higher price** (2026-12-29, the owner in K's dialog, 23:10, O-1354, verbatim 「O-1354、この案で進めてください」; `artifacts/units/f-repairs/q1757/owner.md`). Beside the six compiler tests of Q96 five realistic programs are refused that dev accepts: a body takes an exclusive Borrow of a raw Place, a local holds a callback over it, a nested Closure calls it. The same programs with a shared Borrow are refused already. Way out: the Origin written once at the local, `Array<Rule{e}>`.
 
 ## Code rules (2026-10-12)
 
@@ -22087,6 +22099,7 @@ Closure row of `MirCases.Branch`).
   that restricts access paths (a pointer formed before the write could not initialize the storage, and an exclusive path grants no
   right to release); a `Body(C)` boundary for the facts an unsafe body may rely on (SPEC 5.6 Buffer's `internal` length and the
   library's internal remainders would break their contracts).
+  - Corrected by Q99 (the owner, 2026-12-29): the holes accepted are those that improper unsafe code opens. The owning mark goes with Q-1773.
 - **R7-M205 An owning raw layer's write and exclusive borrow: HolderWrite and the owning-layer borrow beside its node** (its J4 superseded by R7-M791; Front,
   2026-12-02; raw-c C1a, commits 2, 2b and 3; Major; O-606, O-613 (a)) SPEC 5.7 (h31: Writing a Field, J4); DECISIONS R7-M195.
   Supersedes in part BU-242 (`JudgeHolderAccess` and its allowlist) and BU-24 (the raw-Origin chain's write and borrow half).
