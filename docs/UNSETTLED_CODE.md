@@ -698,3 +698,29 @@ let mk = func [] ()
 - **Today** (Q-1760): (1) and (2) have `UnprovenConstraint_Kd` at the Contract, `Half` has none. dev before Q-1760 accepted all three; it refused already the program of (1) with `Out{origin o, _} is ref{o}/i32` and `Out{_, origin p} is ref{p}/i32` in place of the last clause (`b/p/law-equal-elem-v`).
 - **Cause:** (1) the Origin clauses of an associated Type are read where a binding or an application is formed (`associate Rows.Cell{origin o, origin p} is ref{p}/ref{o}/i32` with `a outlives b` is accepted), not where two Origins are compared for equality (`Binding.OriginsAgree` at the Contract's scope). (2), (3) `IdentityClasses.Covered` reads the members of the one class, not what follows from them at other Origins; it puts the arguments of one application in the place of the other's parameters, not the other way round too where both stand at parameters; and it asks only where one application stands at Origin parameters alone.
 - **Why it is not fixed:** no line says what such a Contract is for: two Origins that are always equal are one Origin (`Out{origin k}`), and an associated Type that is itself at every shifted Origin names none. (1) and (2) only refuse; (3) relates no more than the clause says. No harm.
+
+## UC29 A bound repeated in one Semantics case between two regions that are one in every case
+
+- **Program:** (`artifacts/units/q1744/rv1/m/real-dup2-v`)
+
+  ```kimi
+  func nothing() -> Option<ref{origin s}/i32> => .None
+  func trade(a: uniq/Option<ref{origin q}/i32>, b: uniq/Option<ref{q}/i32>) -> ()
+      return ()
+  func f<s/T>(o1: uniq/Option<ref{origin p}/i32>, o2: uniq/Option<ref{origin r}/i32>, x: Option<s/T>) -> i32
+      s is owner or ref
+      var best: Option<ref{origin b}/i32> = nothing()
+      var last: Option<ref{origin l}/i32> = nothing()
+      trade(best@uniq, last@uniq)
+      let seen: Option<s{b}/ref{l}/i32> = .None
+      o1@follow = best
+      o2@follow = last
+      var again = func [best@uniq, last@uniq] () -> () => trade(best, last)
+      again()
+      return 0
+  public func main() => ()
+  ```
+- **Right by SPEC:** valid (15.3.6, "Positions"; 15.6.5, "one fixed Origin"); the label is the reviewer's, not blind.
+- **Today** (since Q-1744; accepted before it): `UnprovenOriginRelation_Kd` at the trade in the Closure.
+- **Cause:** `OutlivesVariable.Whole` asks that each bound between the members stands in every case, not that the members are one in every case; `NextOfVariable` (Binding, LocalRegions) reads it.
+- **Why it is not fixed:** no line says what the empty `seen` is for; without that line the program is accepted, and so is the ordinary form with two still empty entries that are traded (`rv1/m/real-entry-v`). A refusal, no harm.
