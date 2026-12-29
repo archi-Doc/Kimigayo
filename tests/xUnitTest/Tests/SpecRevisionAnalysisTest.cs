@@ -25,9 +25,9 @@ public class SpecRevisionAnalysisTest
         var getter = property.GetAccessor(PropertyAccessorKind.Get)!;
         if (member.Contains("->", StringComparison.Ordinal))
         {
-            Assert.NotNull(getter.ReturnType);
-            Assert.Same(getter, getter.ReturnType.Parent);
-            Assert.Contains(getter.ReturnType, getter.Children());
+            Assert.NotNull(getter.ResultType);
+            Assert.Same(getter, getter.ResultType.Parent);
+            Assert.Contains(getter.ResultType, getter.Children());
         }
 
         var text = property.ToString();
@@ -60,7 +60,7 @@ public class SpecRevisionAnalysisTest
         var tree = Parse("contract Collection\n    property child: objref/Node\n        get(self: ref/Self) -> objref{self}/Node");
         var property = Assert.IsType<PropertyKoto>(Assert.Single(Assert.Single(tree.RootKoto.NestedDeclarationContainers).Members));
         Assert.True(property.IsContractRequirement);
-        Assert.Equal("objref{self}/Node", property.Accessors[0].ReturnType!.ToString());
+        Assert.Equal("objref{self}/Node", property.Accessors[0].ResultType!.ToString());
         Assert.True(property.Accessors[0].IsBodyless);
     }
 

@@ -1222,7 +1222,7 @@ public partial class OriginRedesignTest
             (IReadOnlyList<string> origins, IEnumerable<Koto?> types) = node switch
             {
                 FunctionKoto function => (function.Origins, function.Parameters.Select(static x => (Koto?)x.Type).Append(function.ReturnType)),
-                PropertyAccessorKoto accessor => (accessor.Origins, [accessor.ReceiverType, accessor.ValueType, accessor.ReturnType]),
+                PropertyAccessorKoto accessor => (accessor.Origins, [accessor.ReceiverType, accessor.ValueType, accessor.ResultType]),
                 _ => ([], []),
             };
             Assert.All(node is FunctionKoto ? node.SymbolOf()?.Schema?.Origins ?? [] : [], x => Assert.Equal(x.Name, source.Substring(x.Span.Start, x.Span.Length)));

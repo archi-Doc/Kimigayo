@@ -134,7 +134,7 @@ public class PropertyRevisionParseTest
         Assert.True(getter.HasExplicitSignature);
         Assert.Equal("ref/Self", getter.ReceiverType!.ToString());
         Assert.Null(getter.ValueType);
-        Assert.Equal("ref{self}/T", getter.ReturnType!.ToString());
+        Assert.Equal("ref{self}/T", getter.ResultType!.ToString());
         Assert.Equal("uniq/Self", setter.ReceiverType!.ToString());
         Assert.Equal("Container<ref{origin source}/T>", setter.ValueType!.ToString());
         Assert.IsType<CodeBlockKoto>(setter.Body);

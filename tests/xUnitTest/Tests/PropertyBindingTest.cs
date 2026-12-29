@@ -295,7 +295,7 @@ public partial class PropertyBindingTest
         var c = CompilationTestHelper.ParseSuccess("struct S {origin source}\n    var item: ref{source}/i32\n        get(self: ref/Self) -> ref{self.source}/i32 => storage");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var getter = Property(c, "S", "item").Getter;
-        var self = KotoTree.Walk(getter.Declaration!.ReturnType!).OfType<IdentifierNameKoto>().Single(x => x.IdentifierName == "self");
+        var self = KotoTree.Walk(getter.Declaration!.ResultType!).OfType<IdentifierNameKoto>().Single(x => x.IdentifierName == "self");
         Assert.Equal(BindingSymbolKind.Parameter, self.SymbolOf()!.Kind);
         Assert.Same(getter.Declaration, self.SymbolOf()!.Declaration);
         Assert.Same(Property(c, "S", "item").Type, getter.Result);

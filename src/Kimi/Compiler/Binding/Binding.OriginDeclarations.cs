@@ -183,7 +183,7 @@ public sealed partial class Binding
             }
         }
 
-        return ReferenceEquals(node, callable is PropertyAccessorKoto accessor ? accessor.ReturnType : (callable as FunctionKoto)?.ReturnType);
+        return ReferenceEquals(node, (callable as FunctionKoto)?.ReturnType);
     }
 
     // SPEC 15.3.4: the named callable whose signature a written Type stands in, which owns the Origins that the Type declares; null outside every
@@ -1399,7 +1399,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.2.2, 15.3.4: once a header has closed, nothing that is read names an Origin that the header replaced. A declaration rewrites at its own close
-    // everything that it bound before it: its nodes outside its body, its columns without a node (an accessor's receiver, input and result, a computed
+    // everything that it bound before it: its nodes outside its body, its columns without a node (an accessor's receiver and input, a computed
     // Property's Type) and the facts of its Constraints. It rewrites them by its own replacements and by those of every declaration around it, since its
     // clauses may name their Origins and bind before they have closed (BindBodyFunctionConstraints). A name bound after a close gives its replacement
     // (FindOriginCandidate), and a projection filed before one is completed by the same two rules where it is read (CompletedSubject).
@@ -1423,7 +1423,6 @@ public sealed partial class Binding
         {
             accessor.Receiver = accessor.Receiver is { } receiver ? this.RewriteOrigins(receiver, declaration) : null;
             accessor.Input = accessor.Input is { } input ? this.RewriteOrigins(input, declaration) : null;
-            accessor.Result = accessor.Result is { } result ? this.RewriteOrigins(result, declaration) : null;
             if (accessor is { Kind: PropertyAccessorKind.Get, Property: { IsStored: false } property })
             {
                 visitor.Visit(property.Declaration.TypeKoto!); // It binds as its getter's result (SPEC 11.4).

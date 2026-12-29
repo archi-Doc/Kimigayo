@@ -15,7 +15,7 @@ namespace Kimi.Compiler;
 // - Invariants: expected Unit alone does not discard a value. A body is discarded only by its declaration's form (a generated
 //   function, a constructor, a destructor, a named function other than a static initializer without a written result, a setter) or by
 //   a Unit result fixed before the body (SPEC 10.5.4): the written `()`, a written or bound result Type identical to Unit, never one
-//   the body's inference decided, or a getter without a written result in a property of such a Type. An invalid transfer goes to no
+//   the body's inference decided, or a getter of a Property of such a Type. An invalid transfer goes to no
 //   construct.
 // - Prohibitions: no reader outside Binding; Syntax keeps only the syntactic rules these read.
 public sealed partial class Binding

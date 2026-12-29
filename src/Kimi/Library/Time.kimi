@@ -82,15 +82,15 @@ public group Time
 
         /// The duration in seconds, rounded to f64.
         public computed seconds: f64
-            get() -> f64 => self.rawMicroseconds@f64 / 1000000.0
+            get() => self.rawMicroseconds@f64 / 1000000.0
 
         /// The duration in milliseconds, rounded to f64.
         public computed milliseconds: f64
-            get() -> f64 => self.rawMicroseconds@f64 / 1000.0
+            get() => self.rawMicroseconds@f64 / 1000.0
 
         /// The duration in microseconds, rounded to f64.
         public computed microseconds: f64
-            get() -> f64 => self.rawMicroseconds@f64
+            get() => self.rawMicroseconds@f64
 
         /// Creates a duration from an exact whole number of microseconds.
         public init(! microseconds: u64) => self.rawMicroseconds = microseconds
@@ -103,7 +103,7 @@ public group Time
 
         /// Whether an interval is currently being measured.
         public computed isRunning: bool
-            get() -> bool
+            get()
                 match self.startedAt
                     .Some(_) => return true
                     .None => return false

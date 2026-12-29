@@ -436,7 +436,7 @@ public group Text
         /// Views `value`, bytes the caller guarantees are valid UTF-8 (SPEC 22.9.3); nothing checks them.
         internal init(value: Slice<u8>{source}) => self.value = value
         public computed length: isize
-            get() -> isize => self.value.length
+            get() => self.value.length
         public func bytes(self: Self) -> Slice<u8>{self.source}
             return self.value
 
