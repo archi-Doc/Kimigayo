@@ -26,8 +26,8 @@ public class ArchitectureRulesTest
     private const string RawOriginRole = @"\.RawOrigin\b|\bPointer\((?:[^()]|\([^()]*\))*,";
     private const string RawOriginRoleSites = "Binding/Binding.ClosureInstances.cs=1;Binding/Binding.Conversions.Raw.cs=1;" +
         "Binding/Binding.DiagnosticTypes.cs=1;Binding/Binding.LocalRegions.Types.cs=2;" +
-        "Binding/Binding.OriginDeclarations.cs=1;Binding/Binding.OriginSummaries.cs=2;" +
-        "Binding/Binding.RawOrigins.Holder.cs=2;Binding/Binding.RawOrigins.Steps.cs=1;Binding/Binding.RawOrigins.cs=1;" +
+        "Binding/Binding.OriginDeclarations.cs=1;Binding/Binding.OriginSummaries.cs=1;" +
+        "Binding/Binding.RawOrigins.Holder.cs=1;Binding/Binding.RawOrigins.Steps.cs=1;Binding/Binding.RawOrigins.cs=1;" +
         "Binding/Binding.Storage.cs=2;Binding/Binding.TypeOrigins.cs=1;" +
         "Binding/Binding.TypeRelations.Origins.cs=1;Binding/Binding.TypeRelations.cs=2;" +
         "Binding/TyCtxt.Substitutions.cs=2;Binding/TyCtxt.cs=4";
@@ -55,7 +55,7 @@ public class ArchitectureRulesTest
         "Binding.ComparisonProofs.cs=1;" +
         "Binding.ComponentSummaries.cs=1;" +
         "Binding.ConformanceConditions.Projections.cs=1;" +
-        "Binding.ConformanceConditions.cs=5;" +
+        "Binding.ConformanceConditions.cs=6;" +
         "Binding.ConstraintValidation.cs=1;" +
         "Binding.Constraints.Requirements.cs=1;" +
         "Binding.ContractCalls.cs=1;" +
@@ -80,7 +80,7 @@ public class ArchitectureRulesTest
         "Binding.ComparisonProofs.cs=1;" +
         "Binding.ComponentSummaries.cs=1;" +
         "Binding.ConditionalConformances.cs=1;" +
-        "Binding.ConformanceConditions.cs=4;" +
+        "Binding.ConformanceConditions.cs=5;" +
         "Binding.ConstraintValidation.cs=8;" +
         "Binding.Constraints.Substitution.cs=1;" +
         "Binding.Constraints.cs=9;" +
@@ -318,6 +318,7 @@ public class ArchitectureRulesTest
         "Binding.ComponentSummaries.cs:Antisubstitute=2 unchanged",
         "Binding.ConditionalConformances.cs:SameConformanceType=1 sufficient",
         "Binding.ConformanceConditions.cs:PublishConformanceConditions=1 declared", // PLAN G3020: a projection's subject against the declaration's Self: another instance's binding is not the column's
+        "Binding.ConformanceConditions.cs:PlacesAgree=1 sufficient", // Q-1720 (DECISIONS Q72): one Type but for Origins, whose places are related one by one; any other pair is left to the judge
         "Binding.ConformanceConditions.cs:Part=1 key", // PLAN G3471 (Q-1672): PlacesApart's parts in which no place stands, a repeated one once (interned)
         "Binding.ConstraintValidation.Proofs.cs:UnprovenInputRead=1 sufficient",
         "Binding.ConstraintValidation.cs:SameTypeOperand=1 unchanged",
@@ -490,6 +491,7 @@ public class ArchitectureRulesTest
         "Binding.Retention.Storage.cs:CalleeFormsOf=2 sufficient", // One Type already; else each place of the two images is related.
         "Binding.Retention.Storage.cs:KnownPart=1 declared", // PLAN G3394: the paths that a use leaves agree on one formed binding, as InheritedBindingSource; bindings one only in a view give none, and the contract is limited.
         "Binding.Retention.Storage.cs:StorageWalk=1 key",
+        "Binding.Retention.cs:ConformanceArguments=1 sufficient", // Q-1720: an abstract part agrees as written; any other form of it is left to the judge
         "Binding.Retention.cs:DeclaredPart=1 key",
         "Binding.RuntimeTypeTests.cs:BindRuntimeTypeTest=3 kind",
         "Binding.SemanticsAdaptations.cs:AdaptedType=1 kind",
@@ -873,9 +875,8 @@ public class ArchitectureRulesTest
     // declaration and its meet recursion. An Origin relation becomes a Binding record only through its entry points, counted at their
     // call sites whatever form constructs the relation (their declarations included): RecordOrigin with a relation (V5: the declaration
     // judge's JudgeDeclaredRelation and PublishCallRelations, over JudgeDeclarationPosition's callRelationScratch) and the Owned record's
-    // kept OriginRecord (OJ3's judged `outlives static`, R7-M123); V6, RecordResolvedOrigin, went at raw C C1b-2b; an owning layer's
-    // exclusive borrow is an access denial (OwningLayerBorrow_Kd, SPEC 5.7 J4), no Origin record. A contract record (`new(null, ...)`) and
-    // the A5 adapter's facts (Compilation.Publication) are not counted. A further site fails here until its row is reviewed.
+    // kept OriginRecord (OJ3's judged `outlives static`, R7-M123); V6, RecordResolvedOrigin, went at raw C C1b-2b. A contract
+    // record (`new(null, ...)`) and the A5 adapter's facts (Compilation.Publication) are not counted. A further site fails here until its row is reviewed.
     [InlineData("The relation judge's call sites (OJ1, OJ3, OJ4)", "src", @"\bJudgeOriginRelation\(", "Kimi/Compiler/Binding/Binding.OriginClauses.cs=2;Kimi/Compiler/Binding/Binding.OriginProof.cs=6;Kimi/Compiler/Binding/Binding.OwnedConversions.cs=1;Kimi/Compiler/Binding/Binding.TypeRelations.Walk.cs=1")]
     [InlineData("Binding's Origin relation records (V5, OJ3)", "src/Kimi/Compiler", @"\bRecordOrigin\((?![^,()]*, new\(null\b)|\bcallRelationScratch\.Add\(|\bKeep\(new OriginRecord\((?!null\b)", "Binding/Binding.CallRelations.Records.cs=2;Binding/Binding.OriginClauses.cs=2;Binding/Binding.OwnedConversions.cs=1")]
     // Who asks for an obligation's judgment in Binding: the declaration frame (OJ1), and one question about a body's row, RestsOnAnother's (PLAN G3923):
@@ -924,7 +925,8 @@ public class ArchitectureRulesTest
     //   Open, asked by OpenConditions; PLAN G2658), and whether its evidence stands without a way that fails (Open, asked by RestsOnAnother; PLAN G3923): the use owes what the path leaves; whether a call's contract, which names its Origins by number, knows the path of its Constraint
     //   (GivenEvidence): the call has owed it; which alternatives of an `or` are proven (ConformanceConditions' AlternativeRows; PLAN G3160): the use owes what they need; which regions of a call its receiver's proof names unproven
     //   (ConformanceConditions' UnprovenRegions; SPEC 15.6.4 step 1): the call proves each proposition again at Final (RequireCallVerdicts). Constraints' ninth (Q-1638): in a selection's view, whether a contradiction is one Type's own, asked in the view's own
-    //   scope. Dispatch proves nothing again (RequirementWitness' WitnessPath).
+    //   scope. ConformanceConditions' fifth (Q-1720, DECISIONS Q72): whether a use's Contract clause holds at the reference that the one conformance states, so that only the relations of its Origins
+    //   are left to the body (LeavesPlaces): the use owes them. Dispatch proves nothing again (RequirementWitness' WitnessPath).
     [InlineData("Callers of a conformance's proof", "src/Kimi/Compiler/Binding", @"\bthis\.(?:ResolveConformance|ProveConformance|ProveConstraint|ProveProposition)\(", ConformanceProofSites)]
     // PLAN G2646 (SPEC 8.6.1, 9.7.1; Binding.BoundContractReference): a question about a conformance names a reference. The compiler's own questions
     // by declaration, with any arguments: a key that the index selects by afterwards (4.7.1), an operator's operand (13.3.4), a projection's

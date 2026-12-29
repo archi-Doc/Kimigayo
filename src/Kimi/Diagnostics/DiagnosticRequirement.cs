@@ -118,9 +118,6 @@ internal enum BindingRequirement : byte
     SharedPathAccess,
     ExclusivePathTake,
 
-    // SPEC 5.7 (J4): an exclusive borrow of an owning raw layer's Place, on every path and in an unsafe context too.
-    OwningLayerBorrow,
-
     // SPEC 7.3: one receiver shape per function group fixed by member lookup.
     ReceiverShapeMismatch,
 

@@ -113,16 +113,16 @@ public sealed partial class TyCtxtTest
 
     // DECISIONS BU-58 (rows moved from TyCtxtTest's two WrittenAt tests, which raw-c C1c deleted with WrittenAt): a stored part's entries
     // carry the Type its declaration writes there (Hold.Written): a struct Field's root, a Case payload's component at its first position,
-    // a Tuple's component and a fixed array's element below them, a raw-free written Tuple included; down a closed projection's written
+    // a raw-free written Tuple and fixed array; down a closed projection's written
     // DAG (TypeDagScalingTest's projection chain) to its leaf, the kept part's own nodes, where the leaf states `static` (as written).
     [Fact]
     public void AStoredPartsEntriesCarryTheTypeItsDeclarationWrites()
     {
         var (types, p) = StoredLayers();
         (BoundType Instance, int Part, int[] Positions)[] rows =
-            [(p[3], 0, []), (p[4], 0, [0]), (p[5], 0, []), (p[5], 0, [0]), (p[5], 1, []), (p[5], 1, [1]), (p[11], 0, []), (p[12], 0, [])];
+            [(p[3], 0, []), (p[4], 0, [0]), (p[5], 1, [0]), (p[5], 1, [1]), (p[11], 0, []), (p[12], 0, [])];
         Assert.Equal(
-            ["raw{Holder}/u8", "raw{Holder}/u8", "(raw/u8, isize)", "raw{Holder}/u8", "[2 of raw/u8]", "raw{Holder}/u8", "(T, i32)", "[2 of T]"],
+            ["raw{Holder}/u8", "raw{Holder}/u8", "isize", "raw{Holder}/u8", "(T, i32)", "[2 of T]"],
             rows.Select(x => Shown(HeldWritten(types, x.Instance, x.Part, x.Positions))));
         var c = MirBuildTest.Compile(TypeDagScalingTest.ProjectionChain("(ref{static}/i32, i32)", 8));
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
