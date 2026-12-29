@@ -177,6 +177,14 @@ public sealed partial class Binding
     // follows with every other; they only check its regions, whose candidates are what they closed with (completedBody; LocalRegion.OnlyChecked).
     private void JudgeOpenUses()
     {
+        foreach (var unread in this.unreadSupplies)
+        {
+            if (this.VerdictUse(unread) is var use && !this.Refused(use))
+            {
+                this.RecordPending(use, BindingRequirement.Unsupported, []); // What it supplies is not worked out (unreadSupplies).
+            }
+        }
+
         foreach (var (formed, constraint, at, owed) in this.undecidedUses)
         {
             if (this.Refused(this.VerdictUse(at.Use)))
