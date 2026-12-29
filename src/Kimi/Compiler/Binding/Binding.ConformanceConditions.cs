@@ -1948,7 +1948,6 @@ public sealed partial class Binding
     {
         var (rows, awaits, givers) = (new List<OriginRelation>(), this.evidenceAwaits, this.evidenceGivers);
         List<(List<OriginRelation> Rows, HashSet<EvidenceRest> Awaits, HashSet<BoundConstraint>? Open)> ways = [];
-        List<(HashSet<Giver> Givers, bool Rests)> handed = [];
         List<BoundConstraint> alternatives = [constraint];
         for (var i = 0; i < alternatives.Count; i++)
         {
@@ -1957,7 +1956,6 @@ public sealed partial class Binding
                 if (!at.Given && this.Supply(this.NormalizeProofConstraint(or, at.Scope, out _), this.ViewOf(at.Scope)).Positive)
                 {
                     ways.Add(([], [], null));
-                    handed.Add(([], false));
                 }
                 else
                 {
@@ -1977,13 +1975,11 @@ public sealed partial class Binding
                 {
                     (this.evidenceAwaits, this.evidenceGivers) = ([], []);
                     ways.Add((this.EvidenceRows(alternatives[i], at), this.evidenceAwaits, at.ByEach || proof == ConstraintProof.Proven ? null : [alternatives[i]]));
-                    handed.Add((this.evidenceGivers, proof != ConstraintProof.Proven || this.evidenceAwaits.Any(static x => x.Depth is not null)));
                 }
             }
         }
 
-        givers.UnionWith(HandedOn(handed));
-        (this.evidenceAwaits, this.evidenceGivers) = (awaits, givers);
+        (this.evidenceAwaits, this.evidenceGivers) = (awaits, givers); // It hands on nothing: a body that assumes it can prove neither operand (SPEC 8.3.2: no case analysis).
         this.AddWays(rows, ways, open: false, at);
         return rows;
     }
