@@ -197,9 +197,6 @@ internal readonly record struct BorrowPattern
     /// <summary>Gets its binders' numbers, both of each: which cases stand above a case turns on the one that it has as on the other.</summary>
     internal BorrowPattern Whole => new(this.borrows | this.others, this.borrows | this.others);
 
-    /// <summary>Gets the numbers of its binders that have both in it, one or the other in each case.</summary>
-    internal BorrowPattern Pairs => new(this.borrows & this.others, this.borrows & this.others);
-
     /// <summary>Gets what of <paramref name="numbers"/> a case with this pattern may have beside it: neither its own numbers nor the other number of a binder
     /// that it fixes.</summary>
     /// <param name="numbers">The numbers that vary.</param>
@@ -647,6 +644,9 @@ public sealed class BindingSymbol
 
     /// <summary>Gets or sets the struct or enum that declared <c>Self is not ObjectPayload</c> for this Type: itself or an ancestor (SPEC 8.7.3), or null when the Type may be an object payload.</summary>
     internal BindingSymbol? ObjectPayloadOptOut { get; set; }
+
+    /// <summary>Gets or sets what leaves open which conformances this struct or enum declares (SPEC 8.3.2), or null: the missing name of the first clause that did not bind, else that clause, or the Contract declared there whose refinement failed.</summary>
+    internal Koto? OpenConformance { get; set; }
 
     /// <summary>Gets a declaration query's state in a pass (Binding.DeclQuery).</summary>
     /// <param name="kind">The query's kind.</param>

@@ -47,6 +47,7 @@ A reading aid, sorted alphabetically. The linked section owns each definition.
 | Dynamic Type | The Core an object was actually constructed with. | [§3.3.1](../03-types-and-values.md#331-object-views-and-identity) |
 | Effect bound | A guarantee about what a call may access, declared on a requirement, a Callable Constraint or a virtual slot: `confined`. | [§8.11](../08-generics-constraints-and-contracts.md#811-effect-bounds) |
 | Effective Type | The Type with the most derived Core guaranteed at a point after a refinement. | [§14.10.1](../14-control-flow.md#14101-refinable-bindings-and-effective-types) |
+| Equivalent (of an associated Type) | Another Type that the grounds make identical with it for every Origin argument. | [§8.2.3](../08-generics-constraints-and-contracts.md#823-type-identity-and-identity-premises) |
 | Excluded syntax | Syntax a directive does not select; it gets source checks only. | [§19.4](../19-compile-time-directives.md#194-excluded-syntax) |
 | Expansion (of a Type) | The Type with each abstract Type replaced by a constructed Type identical with it, repeatedly; a premise error where some Type has no finite one. | [§8.3.3](../08-generics-constraints-and-contracts.md#833-recursion-and-finality) |
 | Field | The storage of a `let` or `var` Property. | [§11.1](../11-properties.md#111-property-kinds) |
@@ -84,7 +85,7 @@ A reading aid, sorted alphabetically. The linked section owns each definition.
 | Overlap | Identical Places, a Place and an inline part of it, or Places that share a byte. | [§3.4](../03-types-and-values.md#34-places-and-storage) |
 | Override | A derived body implementing one inherited virtual slot; it adds no lookup layer, overload or public function. | [§6.4.2](../06-declarations-and-containers.md#642-override-target-selection) |
 | Owned | Independence from non-static Origins. | [§15.2.3](../15-ownership-and-lifetime-analysis.md#1523-static-and-owned) |
-| Owning raw layer / owning mark | A raw layer `raw{own}/T` in the inline storage of a struct or enum, whose pointee counts as stored content of the holding value / `{own}` on such a layer, which belongs to the layer's position, not to values. | [§5.7](../05-raw-pointers-and-unsafe-memory.md#57-owning-raw-layers) |
+| Owning raw layer / owning mark | A raw layer `raw{own}/T` that is the whole Type of a struct's Field or an enum Case's payload element, whose pointee counts as stored content of the holding value / `{own}` on such a layer, which belongs to the layer's position, not to values. | [§5.7](../05-raw-pointers-and-unsafe-memory.md#57-owning-raw-layers) |
 | Pair binder / pair target | In a pair parameter `<s/T>`: `s` / `T`. | [§8.1.1](../08-generics-constraints-and-contracts.md#811-type-slots-and-pair-parameters) |
 | Pair layer | A Type whose outer Semantics is a pair binder. | [§13.5.5](../13-operators-and-assignment.md#1355-follow) |
 | Parameter acquisition shape | One acquisition mode for overlapping parameters of one function group. | [§7.4](../07-functions-and-callable-values.md#74-parameter-acquisition-shape) |

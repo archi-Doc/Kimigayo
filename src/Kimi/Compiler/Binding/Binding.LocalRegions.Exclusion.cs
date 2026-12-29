@@ -63,7 +63,21 @@ public sealed partial class Binding
     // SPEC 15.6.5: whether a reader takes the value of `origin`, a region variable, in the case whose borrows are `borrows` (LocalRegion.Taken).
     private bool TakenIn(BoundOrigin origin, BorrowPattern borrows)
         => RegionVariable(origin) && this.Region(origin) is { Taken: not 0 and var taken } &&
-            (taken & PatternAt(this.VaryingBinders(this.RegionBody(origin)) ?? BorrowPattern.None, borrows)) != 0;
+            (taken & PatternAt(this.VaryingBinders(origin.Binder!) ?? BorrowPattern.None, borrows)) != 0;
+
+    // Take in each case of `origin`'s region (VaryingBinders at its binder) where the slot `slot` is one; of an Origin without a region nobody reads the mark.
+    private void Take(BoundOrigin origin, BorrowPattern slot)
+    {
+        var (varying, borrows) = (RegionOperand(origin) is { } region ? this.VaryingBinders(region.Binder!) ?? BorrowPattern.None : BorrowPattern.None, BorrowPattern.None);
+        do
+        {
+            if ((slot & varying).PresentIn(borrows))
+            {
+                this.Take(origin, varying, borrows);
+            }
+        }
+        while (!(borrows = borrows.Next(varying)).IsNone);
+    }
 
     // SPEC 15.6.5: a Constraint proof takes the value of `origin`, or of a meet's operand, in the case whose borrows are `borrows` of `varying`: each region
     // of it is taken there (LocalRegion.Taken), and what is read with it is, once Final has judged (MarkTaken).
@@ -184,7 +198,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.5: marks every region that Final's bodies take as its value (LocalRegion.Taken), after the last proof has named its own (Take): those that a
-    // Closure carries, and those that are read with a proof's (ReadWith), in turn.
+    // Closure carries, and those that are read with a proof's (ReadWith), in turn; one that is taken by case joins those that its body reads by case (ValuedRegions).
     private void MarkTaken()
     {
         for (var i = 0; i < this.nodes.Count; i++)
@@ -218,7 +232,21 @@ public sealed partial class Binding
             this.ReturnRegionScratch(scratch);
             this.taken.Clear();
         }
+
+        foreach (var (region, _) in this.localRegions)
+        {
+            if (!this.TakenBinders(region).IsNone)
+            {
+                this.ValuedRegions(region.Body).Add(region);
+            }
+        }
     }
+
+    // SPEC 8.15.2, 15.6.5: the pair binders of the definition of `origin`, a region variable that is taken in one case and not in another (TakenIn), so that A5 judges
+    // its body in each of its cases (ValueBinders); none for a region that is taken in every case or in none.
+    private BorrowPattern TakenBinders(BoundOrigin origin)
+        => RegionVariable(origin) && this.Region(origin) is { Taken: not 0 and var taken } && this.VaryingBinders(origin.Binder!) is { } every &&
+            taken != PatternsIn(every, RegionCases.Every) ? every : BorrowPattern.None;
 
     // SPEC 14.9.2 step 2, 15.3.6: whether one of `types`, a join's sources, names an Origin of the body being bound without a candidate.
     private bool NamesCandidateless(List<BoundType> types)
@@ -327,7 +355,7 @@ public sealed partial class Binding
             return RegionIn(atom, body) ? this.Region(atom) is { Published.IsEmpty: false, GivesNothing: false } : !this.Stands(atom, body, null);
         }
 
-        var (every, cases) = (this.VaryingBinders(Definition(atom.Binder!)) ?? BorrowPattern.None, BorrowPattern.None);
+        var (every, cases) = (this.VaryingBinders(atom.Binder!) ?? BorrowPattern.None, BorrowPattern.None);
         while (!this.Gives(atom, body, cases))
         {
             if ((cases = cases.Next(every)).IsNone)
@@ -956,7 +984,7 @@ public sealed partial class Binding
 
             // A case that meets one binder more starts the cases again, each answer kept.
             var met = from.Beside(this.reachExists.Binders);
-            met = met.IsNone ? met : met & (every ??= this.VaryingBinders(Definition(region.Binder!)) ?? BorrowPattern.None);
+            met = met.IsNone ? met : met & (every ??= this.VaryingBinders(region.Binder!) ?? BorrowPattern.None);
             (step, within) = ((met == within ? step : BorrowPattern.None).Next(met), met);
         }
         while (!step.IsNone && !Listed(from, true));

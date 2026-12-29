@@ -43,9 +43,9 @@ A contract states dependencies by one rule ([§15.6.4](15-ownership-and-lifetime
 
 Undefined behavior therefore has one of these causes: an unsafe operation whose conditions do not hold, an unsafe body or a foreign implementation that breaks its contract, a platform's conformance whose promise does not hold ([§22.4.5](22-core-execution-and-foreign-functions.md#2245-platform)), a caller that breaks a stated precondition, or code in `D` that breaks a fact that `D` answers for. Where none of them holds, the fault is the compiler's or this specification's.
 
-`raw/T` is a non-owning **raw pointer** to storage for the complete Type `T`, which may itself be a pointer or reference (`raw/raw/i32`). It is Copy for every `T`; copying or destroying it does not touch the pointee. A raw layer states no Origin; one in the inline storage of a struct or enum may be declared owning, `raw{own}/T` ([§5.7](#57-owning-raw-layers)).
+`raw/T` is a non-owning **raw pointer** to storage for the complete Type `T`, which may itself be a pointer or reference (`raw/raw/i32`). It is Copy for every `T`; copying or destroying it does not touch the pointee. A raw layer states no Origin; one that is the whole Type of a struct's Field or of an enum Case's payload element may be declared owning, `raw{own}/T` ([§5.7](#57-owning-raw-layers)).
 
-Only forming a raw Place (`*p`, `p[n]`, [§5.2](#52-raw-places)), pointer arithmetic ([§5.3](#53-pointer-arithmetic-and-indexing)), calling an unsafe function, `noinit` ([§4.3.4](04-arrays-indexing-and-slices.md#434-noinit)) and a write of a source other than a `null` literal to an owning raw layer ([§5.7](#57-owning-raw-layers)) need an unsafe context; outside one, they are compile-time errors. Everything else, including `null`, `==`, `@raw`, `@raw/U` from a raw pointer, `usize` or `null`, and `@usize` from a raw pointer, needs none and needs no valid provenance. Converting an integer to a pointer is still an environment effect ([§8.11.2](08-generics-constraints-and-contracts.md#8112-confined)).
+Only forming a raw Place (`*p`, `p[n]`, [§5.2](#52-raw-places)), pointer arithmetic ([§5.3](#53-pointer-arithmetic-and-indexing)), calling an unsafe function, `noinit` ([§4.3.4](04-arrays-indexing-and-slices.md#434-noinit)) and, for an owning raw layer ([§5.7](#57-owning-raw-layers)), a write of a source other than a `null` literal and an exclusive borrow of its Place need an unsafe context; outside one, they are compile-time errors. Everything else, including `null`, `==`, `@raw`, `@raw/U` from a raw pointer, `usize` or `null`, and `@usize` from a raw pointer, needs none and needs no valid provenance. Converting an integer to a pointer is still an environment effect ([§8.11.2](08-generics-constraints-and-contracts.md#8112-confined)).
 
 ```kimi
 let bytes = pointer@raw/u8       // No unsafe context.
@@ -149,7 +149,27 @@ Any other function that cannot keep its contract for some inputs is an unsafe fu
 
 ### 5.2.2. Borrowing raw Places
 
-`@ref`, `@uniq`, `@objref` and `@objuniq` may borrow a raw Place. The result's referent is a fresh anchor ([§3.4.2](03-types-and-values.md#342-lending-points)) for a new Loan, the only one in the result's own outer Origin. Only a `ref` or `objref` borrow may have the Origin `static` ([§15.2.3](15-ownership-and-lifetime-analysis.md#1523-static-and-owned)): a chain ([§15.6.5](15-ownership-and-lifetime-analysis.md#1565-judging-origin-relations)) that carries a `uniq` or `objuniq` one there is Refuted, and the code that forms it guarantees that no other fixed Origin to which a chain carries it is ever `static`, a Closure's result Origin and an enclosing body's region included. An exclusive reference, or a `Loan` over one, that the inputs contain in every state is evidence: its Origin, and every Origin that it outlives, is not `static`. The anchor is not compared with Places not derived from it ([§15.6.2](15-ownership-and-lifetime-analysis.md#1562-place-overlap-and-conflicts)). That the borrow's accesses meet the conditions of [§5.2.1](#521-access-conditions) while the result or any value keeping its Origin is used is the obligation of the code that forms it. Code that gives a borrow of storage reached through a raw pointer an Origin of its signature guarantees that storage for that Origin: storage reached at the Origin `a` may be lent at `b` only where the contract proves `a outlives b`. A constructor that takes the pointer from its caller, and gives the storage an Origin that no input names, cannot guarantee it: it is one that adopts a caller's pointer (Unsafe bodies keep their contracts, [§5.2.1](#521-access-conditions)). An Origin that stands only in a callable's signature keeps no Loan in the callable's value ([§15.6](15-ownership-and-lifetime-analysis.md#156-borrow-checking)), so a call of a Function value or Closure that lends storage reached through a captured raw pointer relies on a fact about its captures: the body that forms the value guarantees that storage for every later call. For `uniq` and `objuniq`, exclusivity rests on this obligation alone: no other path, including another raw pointer, accesses a Place overlapping the borrowed one. An exclusive borrow of a raw Place that a body lends through shared access must also satisfy [§15.5](15-ownership-and-lifetime-analysis.md#155-exclusive-origins). The authority to write the raw Place does not discharge this requirement.
+`@ref`, `@uniq`, `@objref` and `@objuniq` may borrow a raw Place. The result's referent is a fresh anchor ([§3.4.2](03-types-and-values.md#342-lending-points)) for a new Loan, the only one in the result's own outer Origin. Only a `ref` or `objref` borrow may have the Origin `static` ([§15.2.3](15-ownership-and-lifetime-analysis.md#1523-static-and-owned)). The code that forms a `uniq` or `objuniq` one guarantees that no chain ([§15.6.5](15-ownership-and-lifetime-analysis.md#1565-judging-origin-relations)) carries it there, whatever value an Origin of its contract, one that an omission gives ([§15.4.3](15-ownership-and-lifetime-analysis.md#1543-result-defaults)) included, a Closure's result Origin or an enclosing body's region takes. A safe line of the body or a caller can complete such a chain, and the compiler does not check it. The Origin of an exclusive reference, or of a `Loan` over one, that the inputs contain in every state, such as a `uniq/Self` receiver, is never `static`, nor is any Origin that it outlives. The anchor is not compared with Places not derived from it ([§15.6.2](15-ownership-and-lifetime-analysis.md#1562-place-overlap-and-conflicts)). That the borrow's accesses meet the conditions of [§5.2.1](#521-access-conditions) while the result or any value keeping its Origin is used is the obligation of the code that forms it. Code that gives a borrow of storage reached through a raw pointer an Origin of its signature guarantees that storage for that Origin: storage reached at the Origin `a` may be lent at `b` only where the contract proves `a outlives b`. A constructor that takes the pointer from its caller, and gives the storage an Origin that no input names, cannot guarantee it: it is one that adopts a caller's pointer (Unsafe bodies keep their contracts, [§5.2.1](#521-access-conditions)). An Origin that stands only in a callable's signature keeps no Loan in the callable's value ([§15.6](15-ownership-and-lifetime-analysis.md#156-borrow-checking)), so a call of a Function value or Closure that lends storage reached through a captured raw pointer relies on a fact about its captures: the body that forms the value guarantees that storage for every later call. For `uniq` and `objuniq`, exclusivity rests on this obligation alone: no other path, including another raw pointer, accesses a Place overlapping the borrowed one. An exclusive borrow of a raw Place that a body lends through shared access must also satisfy [§15.5](15-ownership-and-lifetime-analysis.md#155-exclusive-origins). The authority to write the raw Place does not discharge this requirement.
+
+```kimi
+// Gives a function that shows the entry whenever it is asked.
+func shower(entry: ref{static}/i32) -> (() -> i32) => func [entry] () -> i32 => entry@follow
+
+func firstOf(p: raw/Array<i32>) -> (() -> i32)
+    unsafe
+        let list = (*p)@uniq
+        return shower(list@follow[0]@ref)   // Accepted, but the obligation is broken: this carries list's Origin to `static`.
+
+func report()
+    let p = Raw.allocate<Array<i32>>(1)
+    unsafe
+        Raw.initialize(p, [7])
+        let show = firstOf(p)
+        (*p).clear()                        // No Loan conflict: the Type of show has no Origin that keeps the Loan.
+        _ = show()                          // Undefined behavior: the element is gone.
+```
+
+Where nobody writes the list any more, `shower((*p)[0]@ref)` is right.
 
 **Values stored through a supplied borrow.** When a body lends an exclusive borrow of a raw Place to a call or in its result, only the Origins of the borrow's Type keep the Loans of a value stored through it ([§15.6](15-ownership-and-lifetime-analysis.md#156-borrow-checking)). Unsafe code that later reads or takes from that storage, or gives safe code a borrow of it, meets condition 5 of [§5.2.1](#521-access-conditions) for every such value, as after a store through a raw pointer. Where a safe path to a borrowed raw Place remains that no contract shows, as `x` does in the example below, the code that forms the borrow meets that condition for every use through that path.
 
@@ -314,10 +334,10 @@ func example()
 
 ## 5.7. Owning raw layers
 
-A raw layer states no Origin. A raw layer in the inline storage of a struct or enum (a Field, a Tuple or fixed-array element there, a Case payload) may be declared owning with the **owning mark** `{own}`. The pointee of such an **owning raw layer**, `raw{own}/T`, of any Type, counts as stored content of the holding value for slot properties and OwnedOrigins ([§15.3.5](15-ownership-and-lifetime-analysis.md#1535-variance-loan-requirements-and-phantom-origins)), so values stored there keep their Loans in the holding value's Type ([§15.6](15-ownership-and-lifetime-analysis.md#156-borrow-checking)), and the holding struct or enum is not Copy. Braces on a raw layer anywhere else, or holding anything but `own`, are an error. The owning mark belongs to the layer's position, not to values: the layer's Place holds a `raw/T`, which a read gives (Reading a Field), a write takes (Writing a Field) and a borrow, `@raw` or binding of the Place refers to (for a local `a` with the Field `data: raw{own}/u8`, `a.data@raw` is a `raw/raw/u8`). The layer and a Tuple or fixed array holding it are Copy ([§3.5.2](03-types-and-values.md#352-copy-capability)); their Places follow Writing a Field (below) and an explicit `@move` ([§13.5.3](13-operators-and-assignment.md#1353-defined-adaptations)).
+A raw layer states no Origin. A raw layer that is the whole Type of a struct's Field, or of a payload element of an enum Case, may be declared owning with the **owning mark** `{own}`. The pointee of such an **owning raw layer**, `raw{own}/T`, of any Type, counts as stored content of the holding value for slot properties and OwnedOrigins ([§15.3.5](15-ownership-and-lifetime-analysis.md#1535-variance-loan-requirements-and-phantom-origins)), so values stored there keep their Loans in the holding value's Type ([§15.6](15-ownership-and-lifetime-analysis.md#156-borrow-checking)), and the holding struct or enum is not Copy. Braces on a raw layer anywhere else, as inside a Tuple or fixed array, or holding anything but `own`, are an error. The owning mark belongs to the layer's position, not to values: the layer's Place holds a `raw/T`, which a read gives (Reading a Field), a write takes (Writing a Field) and a borrow, `@raw` or binding of the Place refers to (for a local `a` with the Field `data: raw{own}/u8`, `a.data@raw` is a `raw/raw/u8`).
 
-- **Reading a Field.** Reading an owning raw layer gives its pointer without the owning mark, a `raw/T`. A Tuple or fixed-array Place that holds such a layer within the same holding value is read element by element: for a local `b` with the Field `pair: (raw{own}/u8, i32)`, `b.pair` is a `(raw/u8, i32)`. A slot of the Field's Type is replaced by the value's binding, as for any Field.
-- **Writing a Field.** A write to an owning raw layer's Place of a source other than a `null` literal, also as an element of an enclosing Tuple or fixed-array Place or as a Case payload, needs an unsafe context; the source of any write there is a `raw/T`, and no fit by Origins applies. An exclusive borrow of the Place (also as an argument of `exchange` or `swap`) is an error, in an unsafe context too. A Tuple or fixed-array Place that holds an owning raw layer within the same holding value is read, Moved, written and borrowed as the layer's Place is, element by element: a Move reads the layer's element and Moves the others, and a restore writes `null` in the layer's position. For a local `b` with the Field `pair: (raw{own}/u8, i32)` and a raw pointer `q`, `b.pair = (q, 1)` needs an unsafe context and `exchange(b.pair@uniq, with: (q, 1))` is an error.
+- **Reading a Field.** Reading an owning raw layer gives its pointer without the owning mark, a `raw/T`. A slot of the Field's Type is replaced by the value's binding, as for any Field.
+- **Writing a Field.** A write to an owning raw layer's Place of a source other than a `null` literal, also as a Case payload, and an exclusive borrow of the Place (also as an argument of `exchange` or `swap`, or by a match that binds a payload element exclusively) need an unsafe context; the source of any write there is a `raw/T`, and no fit by Origins applies. Safe code can write any pointer through such a borrow, so the code that forms it answers for those writes as for its own (Ownership, below).
 - **Ownership.** A write of a source other than a `null` literal to an owning raw layer gives the holding value ownership of the storage within the pointer's provenance ([§5.2](#52-raw-places)) while the layer holds that pointer, until the layer is next written or taken from or the holding value ends; the writer has that ownership to give (for example, the pointer came from `Raw.allocate` and no other value owns the storage). Meanwhile no other value owns it: only code acting for the holding value (its constructor or `drop`, or code given the value, a borrow of it or of a value holding it, or a pointer to either, also through references such code lends) releases the storage or ends or takes values placed in it, and code other than `drop` that releases it writes the layer again before the holding value is next used. The promise concerns ownership, not access paths: each access to the storage meets the conditions of [§5.2.1](#521-access-conditions) whatever pointer it uses, the written pointer and others formed before the write included, and a release meets those of `Raw.release` ([§5.6](#56-raw-storage-operations)). Breaking the promise is undefined behavior.
 
 ```kimi
@@ -341,16 +361,19 @@ struct Allocation
 ```
 
 ```kimi
-struct Packet
-    internal var pair: (raw{own}/u8, i32)
-    public init() => self.pair = (null, 0)
+struct Slot
+    internal var data: raw{own}/u8
+    public init() => self.data = null
 
-func demo(q: raw/u8) -> i32
-    var b = Packet.init()
-    let t = b.pair                // A Copy of Type (raw/u8, i32).
-    let moved = b.pair@move       // Reads the layer's element and Moves the i32.
-    b.pair = (null, 2)            // Valid: a null literal in the layer's position.
-    b.pair = (q, 3)               // Error: needs an unsafe context.
-    _ = Kimi.Intrinsics.exchange(b.pair@uniq, with: (null, 4))   // Error: an exclusive borrow of an owning raw layer's Place.
-    return t.1 + moved.1
+    /// Stores pointer and returns the pointer stored before.
+    ///
+    /// - safety: pointer is a Raw.allocate result that no other value owns.
+    public unsafe func replace(self: uniq/Self, pointer: raw/u8) -> raw/u8
+        unsafe => return Kimi.Intrinsics.exchange(self.data@uniq, with: pointer)
+
+    func demo(self: uniq/Self, q: raw/u8)
+        let old = self.data           // A Copy of Type raw/u8.
+        self.data = null              // Valid: a null literal.
+        self.data = q                 // Error: needs an unsafe context.
+        _ = Kimi.Intrinsics.exchange(self.data@uniq, with: old)   // Error: so does an exclusive borrow of the layer's Place.
 ```

@@ -259,7 +259,7 @@ public sealed partial class Binding
     {
         failed = null;
         var first = this.premiseRows.Count;
-        var classes = this.PremiseRows(type, scope, this.premiseRows);
+        var classes = this.PremiseRows(type, scope);
         for (var i = first; i < this.premiseRows.Count; i++)
         {
             if (this.premiseRows[i] is { Alias: false, Symbol.Contract: { } shape })

@@ -6,9 +6,9 @@ using Kimi.Diagnostics;
 namespace Kimi.Compiler;
 
 // Binding.ContractSolver's request boundary (the entry file states the contract; split from it without a change, R7-C2c2 c2-3b):
-// the requests for Enumerate's rows (PremiseRefines, SPEC 8.3.2's refinement row; FirstRows, the first walk's rows, which the
-// Callable and effect-bound readers read; PremiseRows, the candidate readers' rows over them; ExactAssumption, SPEC 8.3.2's Exact
-// assumption over the leaf rows;
+// the requests for Enumerate's rows (FirstRows, the first walk's rows, which every reader reads: RowsRefine, SPEC 8.3.2's refinement
+// row; the Callable and effect-bound readers; PremiseRows, the candidate readers' rows; ExactAssumption, SPEC 8.3.2's Exact assumption
+// over the leaf rows;
 // PremiseUse, the premise-row locator a record reads),
 // their shared frame (RowsRequest, EnterRows and its PrepareRows, LeaveRows), the extension's round (ExtendRound), the view's index,
 // Closure(view) (IndexOf, IndexWritten,
@@ -95,8 +95,7 @@ public sealed partial class Binding
 
     // The request boundary's one test of a walk's Completion (G1406-30): whether the outermost walk read only what is final in the
     // publication (every availability read it made was Complete, W6 and W8) and no link of it was cut. Its readers keep what the walk
-    // formed past the request: the keepers' rows (PremiseRefines and FirstRows, KeepRows) and a closure's filing (CloseRoot,
-    // FileClosure's serial).
+    // formed past the request: the rows (FirstRows, KeepRows) and a closure's filing (CloseRoot, FileClosure's serial).
     private bool WalkComplete => this.enumerateCompletion == Completion.Complete && !this.enumerateCut;
 
     // The scope whose view a request outside the class domain reads. No class and no reading enters its rows there: they are a function of
@@ -150,69 +149,43 @@ public sealed partial class Binding
             => a.ContainsParameter != b.ContainsParameter ? (a.ContainsParameter ? 1 : -1) : Order(a, b);
     }
 
-    // SPEC 8.3.2's refinement row over Enumerate's rows: an available one is a refinement of `contract`. A row's Contract reference and
-    // `contract`'s are one Contract where the request's classes make their Types one Type (SPEC 8.2.3, 8.3.1: `Two<T.A, T.B>` is
-    // `Two<T.A, T.A>` under `T.A is T.B`), by the identity judge as FormAliases asks it (IdentityClasses.Same): the request is J1's form
-    // and a row is as its supply writes it (ContractTypeCore: no identity step), so they meet in the classes, never by reference (R7-C2c3 P4).
-    // Outside the class domain no table is the request's, and the same judge answers in the view of `scope` (IdentityProven): two references
-    // that differ in Origins alone, each pair proven equal. No judge is asked where a row is a refinement by itself.
-    private bool RowsRefine(List<PremiseRow>? rows, BindingSymbol contract, BindingScope scope, IdentityClasses? classes)
+    // SPEC 8.3.2's refinement row over the rows of `subject` (FirstRows, whose classes it returns): an available one is a refinement of
+    // `contract`. A row's Contract reference and `contract`'s are one Contract where the request's classes make their Types one Type (SPEC
+    // 8.2.3, 8.3.1: `Two<T.A, T.B>` is `Two<T.A, T.A>` under `T.A is T.B`), by the identity judge as FormAliases asks it
+    // (IdentityClasses.Same): the request is J1's form and a row is as its supply writes it (ContractTypeCore: no identity step), so they
+    // meet in the classes, never by reference (R7-C2c3 P4). Outside the class domain no table is the request's, and the same judge answers
+    // in the view of `scope` (IdentityProven): two references that differ in Origins alone, each pair proven equal. No judge is asked where
+    // a row is a refinement by itself.
+    private bool RowsRefine(BoundType subject, BindingSymbol contract, BindingScope scope, out IdentityClasses? classes)
     {
-        for (var i = 0; rows is not null && i < rows.Count; i++)
+        var (start, refines) = (this.premiseRows.Count, false);
+        classes = this.FirstRows(subject, scope);
+        for (var i = start; !refines && i < this.premiseRows.Count; i++)
         {
-            if (rows[i] is { Available: true, Symbol: { } row } && IsRefinement(row, contract))
-            {
-                return true;
-            }
+            refines = this.premiseRows[i] is { Available: true, Symbol: { } row } && IsRefinement(row, contract);
         }
 
-        for (var i = 0; rows is not null && HasArguments(contract) && i < rows.Count; i++)
+        for (var i = start; !refines && HasArguments(contract) && i < this.premiseRows.Count; i++)
         {
-            if (rows[i] is { Available: true, Symbol: { } row } && ReferenceEquals(row.Declaration, contract.Declaration) &&
-                (classes?.Same(row.Type!, contract.Type!) ?? this.IdentityProven(row.Type!, contract.Type!, scope, out _)))
-            {
-                return true;
-            }
+            refines = this.premiseRows[i] is { Available: true, Symbol: { } row } && ReferenceEquals(row.Declaration, contract.Declaration) &&
+                (classes?.Same(row.Type!, contract.Type!) ?? this.IdentityProven(row.Type!, contract.Type!, scope, out _));
         }
 
-        return false;
+        this.premiseRows.RemoveRange(start, this.premiseRows.Count - start);
+        return refines;
     }
 
-    // SPEC 8.3.2's refinement row: the premises of `scope` supply `subject is R` for a refinement R of `contract`, by an available
-    // row. The subject is as its reader has it, walked beside its class key in the view (the contract's Identity), over the table its
-    // reading reads (RowsRequest: the subject's roots closed at entry, e2-7). A kept hit answers (a kept entry is a closed root's). At a
-    // Limited reading (R(A)) the request refines over its own entry, re-filed by the reading's keys and keeping no row, and an
-    // unrefined one is refused (RefuseProof: AnalysisLimit, SPEC 8.3.3; R2.1's Requests row).
+    // SPEC 8.3.2's refinement row: the premises of `scope` supply `subject is R` for a refinement R of `contract`, by an available row
+    // (RowsRefine). At a Limited reading (R(A)) an unrefined one is refused (RefuseProof: AnalysisLimit, SPEC 8.3.3; R2.1's Requests row).
     private bool PremiseRefines(BoundType subject, BindingSymbol contract, BindingScope scope)
     {
-        var request = this.RowsRequest(subject, scope);
-        var classes = request.Classes;
-        if (this.ReadKept(request) is (var kept, var keyed))
+        var refines = this.RowsRefine(subject, contract, scope, out var classes);
+        if (!refines && this.enumerateDepth == 0)
         {
-            return this.RowsRefine(kept, contract, scope, classes) || this.RowsRefine(keyed, contract, scope, classes);
+            this.ReadIdentityLimit(null, scope, classes);
         }
 
-        var (index, keep, enclosing) = this.EnterRows(request);
-        try
-        {
-            var (rows, keyRows, limit) = this.EnumerateClosed(subject, request.Key, scope, request.View, index, this.enumerateMates.Count);
-            var refines = this.RowsRefine(rows, contract, scope, classes) || this.RowsRefine(keyRows, contract, scope, classes);
-            if (!refines && this.enumerateDepth == 1)
-            {
-                this.ReadIdentityLimit(null, scope, classes);
-            }
-
-            if (keep && this.WalkComplete)
-            {
-                this.KeepRows(index, request, limit);
-            }
-
-            return refines;
-        }
-        finally
-        {
-            this.LeaveRows(enclosing);
-        }
+        return refines;
     }
 
     // e2-7 (G1406-11 C2, C-e; SPEC 8.3.3 Limits; the owner's O-345 (b)): a closure's round (CloseRoot's), one per call: from its roots
@@ -561,7 +534,7 @@ public sealed partial class Binding
         }
 
         var start = this.premiseRows.Count;
-        this.FirstRows(subject, scope, this.premiseRows);
+        this.FirstRows(subject, scope);
         var (positive, negative) = (false, false);
         for (var i = start; !(positive && negative) && i < this.premiseRows.Count; i++)
         {
@@ -579,8 +552,8 @@ public sealed partial class Binding
         return (positive, negative);
     }
 
-    // R7-C2c2 c2-3b: the request boundary of a reader that demands no Contract: the rows of `subject` and of its class key under
-    // the premises of `scope`, appended to `into`, each row once (AddRow), whatever their availability and kind. They are the first
+    // R7-C2c2 c2-3b: the request boundary of every reader of the rows: those of `subject` and of its class key under
+    // the premises of `scope`, appended to `premiseRows`, each row once (AddRow), whatever their availability and kind. They are the first
     // walk's rows, a function of (subject, view): a kept hit (a closed root's, the class header's Closure) reads
     // the kept rows, which are a first walk's, and joins the limit their walk wrote (W6, the class header's Not replayed). No row
     // is Alias and no identity is judged here (the walk's class keys alone).
@@ -588,15 +561,13 @@ public sealed partial class Binding
     // no judgment. Its rows at a Limited reading are cut at the round bound: its readers return these classes, and a judgment's writer
     // whose answer the cut rows could make negative refuses (ReadIdentityLimit, G1406-64), once per reading; ExactAssumption and the
     // adapter answer no rows judgment, and neither does discovery's found member (PremiseRows), whose use is judged afterwards.
-    private IdentityClasses? FirstRows(BoundType subject, BindingScope scope, List<PremiseRow> into)
+    private IdentityClasses? FirstRows(BoundType subject, BindingScope scope)
     {
         var request = this.RowsRequest(subject, scope);
         var classes = request.Classes;
-        var start = into.Count;
         if (this.ReadKept(request) is (var kept, var keyed))
         {
-            Append(into, start, kept);
-            Append(into, start, keyed);
+            Append(kept, keyed);
             return classes;
         }
 
@@ -610,8 +581,7 @@ public sealed partial class Binding
                 this.KeepRows(index, request, limit);
             }
 
-            Append(into, start, rows);
-            Append(into, start, keyRows);
+            Append(rows, keyRows);
         }
         finally
         {
@@ -620,11 +590,18 @@ public sealed partial class Binding
 
         return this.LinkCuts == cuts ? classes : this.CutClasses(scope, HasTypeIdentity(scope) ? [subject] : []); // rows missing: Limited
 
-        static void Append(List<PremiseRow> into, int start, List<PremiseRow>? rows)
+        // A link's list holds each row once (Enumerate), so the key's rows alone are compared, with the subject's.
+        void Append(List<PremiseRow>? rows, List<PremiseRow>? keyRows)
         {
-            for (var r = 0; rows is not null && r < rows.Count; r++)
+            var start = this.premiseRows.Count;
+            if (rows is not null)
             {
-                AddRow(into, start, rows[r]);
+                this.premiseRows.AddRange(rows);
+            }
+
+            for (var r = 0; r < keyRows?.Count; r++)
+            {
+                AddRow(this.premiseRows, start, keyRows[r]);
             }
         }
     }
@@ -633,11 +610,11 @@ public sealed partial class Binding
     // their availability (a lookup is not a proof: the use is judged, SPEC 9.6, 8.5.2), with one non-Alias row per Contract
     // (FormAliases). A candidate reader demands no Contract, so it never extends. Returns FirstRows' classes, which a miss's writer
     // reads (G1406-64).
-    private IdentityClasses? PremiseRows(BoundType subject, BindingScope scope, List<PremiseRow> into)
+    private IdentityClasses? PremiseRows(BoundType subject, BindingScope scope)
     {
-        var start = into.Count;
-        var classes = this.FirstRows(subject, scope, into);
-        FormAliases(into, start, classes);
+        var start = this.premiseRows.Count;
+        var classes = this.FirstRows(subject, scope);
+        FormAliases(this.premiseRows, start, classes);
         return classes;
     }
 
@@ -647,7 +624,7 @@ public sealed partial class Binding
     private bool PremiseRefinesDeclaration(BoundType subject, Koto declaration, BindingScope scope)
     {
         var start = this.premiseRows.Count;
-        var classes = this.FirstRows(subject, scope, this.premiseRows);
+        var classes = this.FirstRows(subject, scope);
         var found = false;
         for (var i = start; !found && i < this.premiseRows.Count; i++)
         {
@@ -693,7 +670,7 @@ public sealed partial class Binding
             : node is ParenthesizedKoto parentheses ? ContractUse(parentheses.Operand, contract) : null;
     }
 
-    // A request's terms (RowsTerms, PremiseRefines' and FirstRows'), as `scope` asks for the rows of `subject`. R7-C2c2: a request keys its
+    // A request's terms (RowsTerms, FirstRows'), as `scope` asks for the rows of `subject`. R7-C2c2: a request keys its
     // subject and its view's facts by the view's identity classes (SPEC 8.2.3), whatever the table's finality; finality decides
     // only whether the rows and the view's entry may be kept for a later request.
     private RowsTerms RowsRequest(BoundType subject, BindingScope scope)
@@ -744,7 +721,7 @@ public sealed partial class Binding
 
     private BoundType RequestKey(BoundType subject, IdentityClasses? classes) => classes is null ? subject : this.ClassKey(subject, classes);
 
-    // A request enters its walk (PremiseRefines' and FirstRows' frame, which LeaveRows closes): its view's classes are the walk's,
+    // A request enters its walk (FirstRows' frame, which LeaveRows closes): its view's classes are the walk's,
     // it is one request deeper, its preparation (PrepareRows) runs, and its walk starts with no identity row recorded and Complete
     // until a read meets less (the class header's Kept rows). Returns the entry, whether the rows of a Complete walk may be kept and the
     // enclosing request's classes.
@@ -772,13 +749,10 @@ public sealed partial class Binding
     }
 
     // An entered request's walk starts after its preparation: no request starts inside it (RowsRequest), and it starts with no
-    // identity row recorded and Complete until a read meets less (the class header's Kept rows).
+    // identity row recorded (LeaveRows) and Complete until a read meets less (the class header's Kept rows).
     private void StartWalk()
     {
         this.enumerateWalking++;
-        this.enumerateIdentities.Clear();
-        this.enumerateIdentityKeys.Clear();
-        this.enumerateJoined = 0;
         this.enumerateCut = false;
         this.enumerateCompletion = Completion.Complete;
         this.enumerateSited = false;
@@ -819,12 +793,16 @@ public sealed partial class Binding
         return (index, keep);
     }
 
-    // A request returns: its walk has ended, its enclosing request's classes are back, and the outermost one empties the request
-    // tables, the pooled link lists it lent, the extension's roots and RowJoins' keys among them (capacity kept: no row outlives its
-    // request), and drops the entries it formed unless Kept.
+    // A request returns: its walk has ended, its identity rows and deferred mates with it, its enclosing request's classes are back, and
+    // the outermost one empties the request tables, the pooled link lists it lent, the extension's roots and RowJoins' keys among them
+    // (capacity kept: no row outlives its request), and drops the entries it formed unless Kept.
     private void LeaveRows(IdentityClasses? enclosing)
     {
         this.enumerateWalking--;
+        this.enumerateIdentities.Clear();
+        this.enumerateIdentityKeys.Clear();
+        this.enumerateDeferred.Clear();
+        this.enumerateJoined = 0;
         this.enumerateClasses = enclosing;
         if (--this.enumerateDepth == 0)
         {

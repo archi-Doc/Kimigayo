@@ -37,6 +37,15 @@ public sealed partial class Binding
     // of its body (CallableRows), with the key of that row. Its one reader is the clause's proof, which forms no row (LeftToBody).
     private readonly Dictionary<(ExecutableBody Body, BoundOrigin Longer, BoundOrigin Shorter, RegionCases Cases), ObligationKey> callableRows = new();
 
+    // SPEC 8.2.3, 15.3.6: the relations over a region that an identity or a Contract's arguments of a use left as rows of its body (OwePlaces), by that use and the condition as its proof normalizes it:
+    // a range of the rows' keys. Its one reader is that proof at that use, which forms no row (LeftAtUse).
+    private readonly Dictionary<(ExecutableBody Body, SourceRef Use, BoundConstraint Clause), (int Start, int Count)> owedRows = new();
+    private readonly List<ObligationKey> owedKeys = new();
+
+    // The places of the two Types that PlacesAgree compares, reused.
+    private readonly List<(BoundOrigin Reference, BoundOrigin Conformance)> identityPlaces = new();
+    private readonly HashSet<(BoundType Reference, BoundType Conformance)> identityMet = new();
+
     // The one version of the Origin state that premise environments are built from: Origin declarations' formation and replacements,
     // local initializer inference (each bound it takes: RecordInitializerBound), inherited declarations, every new obligation (AddObligation; R5 and
     // J1 read their region bounds) and every new supply (RecordSupply).
@@ -622,9 +631,8 @@ public sealed partial class Binding
 
     // SPEC 15.6.5, 5.2.2: whether `longer outlives shorter`, a relation that `body` requires and leaves as its row, holds at the use: the
     // premises prove it, or each end left begins no chain. A raw Borrow's region in the body that formed it is such an end
-    // (AnchorsTopIn): the requirement asks nothing of it, but that an exclusive one, whose bound excludes `static`, never reaches an Origin
-    // at `static` (OriginPremiseClosure.AtStatic). It proves nothing else: what A5 finds on the chains through the region decides. A request
-    // that leaves no row asks the proof (ProvesOriginOutlives), where the region is as any inferred region, one that a use may narrow.
+    // (AnchorsTopIn): the requirement asks nothing of it. It proves nothing else: what A5 finds on the chains through the region decides.
+    // A request that leaves no row asks the proof (ProvesOriginOutlives), where the region is as any inferred region, one that a use may narrow.
     private OriginEntailment AnswerRequired(BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition)
     {
         var answer = this.AnswerOriginOutlives(longer, shorter, use, body, comparison, new(condition), default);
@@ -636,7 +644,7 @@ public sealed partial class Binding
 
         if (longer.Kind != OriginKind.Intersection)
         {
-            return AnchorsTopIn(longer, body) && !(longer.Exclusive && this.AtStatic(this.OriginAtUse(shorter, use, comparison, new(condition)), use, body, comparison, condition)) ? OriginEntailment.Proven : answer;
+            return AnchorsTopIn(longer, body) ? OriginEntailment.Proven : answer;
         }
 
         var least = OriginEntailment.Proven;
@@ -646,21 +654,6 @@ public sealed partial class Binding
         }
 
         return least;
-    }
-
-    // Whether `origin` is at `static` by the premises of a request at `use` (OriginPremiseClosure.AtStatic).
-    private bool AtStatic(BoundOrigin origin, Koto use, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition)
-    {
-        var environment = this.BeginRequest(use, body, comparison, origin, null) ??
-            throw new InvalidOperationException($"The premise environment of `{origin}` is not ready: its construction depends on itself (PLAN G74).");
-        try
-        {
-            return environment.Closure.AtStatic(environment.Closure.Node(origin, out _), condition);
-        }
-        finally
-        {
-            this.EndRequest(environment);
-        }
     }
 
     // SPEC 15.4.4 (PLAN G74 U1): the constraint a fit collects. A fit that requires a value to outlive an Origin omitted in a local's

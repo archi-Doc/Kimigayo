@@ -8,7 +8,7 @@ namespace XunitTest;
 
 /// <summary>A5 and raw pointers (SPEC 5 "Raw pointers and ownership analysis", 5.2.2, 5.7, 15.6.4; raw C plan A3a): a raw pointer's value
 /// carries no Loan and reaches no holder, a write through it makes no storage retain anything, a stored raw layer is classed by its step,
-/// and a read of a `{own}` layer or of a Place enclosing one carries its layer.</summary>
+/// and a read of a raw layer or of a Place enclosing one carries its layer.</summary>
 public sealed partial class MirBorrowsTest
 {
     // Z5-R2's shapes beside LentShapes: a holder of a Type argument beside an enclosing Tuple, a fixed array of enclosing Tuples, and a
@@ -17,12 +17,12 @@ public sealed partial class MirBorrowsTest
         func usen(n: i32) => ()
         struct Hp<T>
             internal var v: T
-            internal var pair: (raw{own}/u8, i32)
+            internal var pair: (raw/u8, i32)
             public init(v: T)
                 self.v = v@move
                 self.pair = (null, 0)
         struct Arr
-            internal var ta: [2 of (raw{own}/u8, i32)]
+            internal var ta: [2 of (raw/u8, i32)]
             public init() => self.ta = [(null, 1), (null, 2)]
         struct W<T>
             internal var v: T
@@ -62,7 +62,7 @@ public sealed partial class MirBorrowsTest
                 unsafe => Raw.initialize(self.data + self.length, value@move)
                 self.length += 1
         struct Pairs
-            internal var pair: (raw{own}/u8, isize)
+            internal var pair: (raw/u8, isize)
             public init()
                 unsafe => self.pair = (Raw.allocate<u8>(1), 1)
         struct Hid {origin a}
@@ -1519,7 +1519,7 @@ public sealed partial class MirBorrowsTest
                 """));
 
     // DECISIONS R4-M116 PQ-10 (B′ §4.3), narrowed by Z5-R1 and Z5-R2, removed by G1301 C (R7-M129): a Copy read of a Tuple or fixed-array
-    // Place enclosing a `{own}` layer inline (also inside a nested Tuple) is read element by element and carries its owner's own-step
+    // Place enclosing a raw layer inline (also inside a nested Tuple) is read element by element and carries its owner's own-step
     // entry (enclosingCopy, enclosingOnly, arrayCopy, nestedCopy); a Borrow of a layer's Place or of an enclosing one issues its Loan, and a read through it is placed by its exact lent position (layerRef, enclosingRef; arrayRef
     // reads none), carrying its parents whole (SPEC 15.6 Holders): layerRef's read carries y's Loan, which b holds, into the generic
     // call; under the owner's O-529 (a) that Loan is b's own `{own}` content and ends with b, which ends first, so y's end
@@ -1533,13 +1533,13 @@ public sealed partial class MirBorrowsTest
     {
         var c = MirBuildTest.Compile(Prelude + RawShapes + """
             struct Arrs
-                internal var arr: [2 of raw{own}/u8]
+                internal var arr: [2 of raw/u8]
                 internal var n: i32
                 public init()
                     self.arr = [null, null]
                     self.n = 0
             struct Nest
-                internal var nest: ((raw{own}/u8, i32), i32)
+                internal var nest: ((raw/u8, i32), i32)
                 public init()
                     self.nest = ((null, 1), 2)
             func layerRef()
@@ -2966,7 +2966,7 @@ public sealed partial class MirBorrowsTest
             """,
         ["cyp"] = """
             struct NodeP
-                internal var pair: (raw{own}/u8, i32)
+                internal var pair: (raw/u8, i32)
                 internal var next: obj/NodeP
             func cyp(c: bool, h: obj/NodeP, k: obj/NodeP)
                 var p = h@follow@ref
@@ -2981,7 +2981,7 @@ public sealed partial class MirBorrowsTest
             """,
         ["cypv"] = """
             struct NodeP
-                internal var pair: (raw{own}/u8, i32)
+                internal var pair: (raw/u8, i32)
                 internal var next: obj/NodeP
             func cypv(c: bool, h: obj/NodeP, k: obj/NodeP)
                 var p = h@follow@ref
@@ -3099,7 +3099,7 @@ public sealed partial class MirBorrowsTest
             """,
         ["nbkt"] = """
             struct PK<T>
-                internal var pair: (raw{own}/u8, i32)
+                internal var pair: (raw/u8, i32)
                 internal var k: T
                 public init(k: T)
                     self.pair = (null, 0)

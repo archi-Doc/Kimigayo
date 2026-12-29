@@ -345,6 +345,30 @@ public sealed partial class MirBorrowsTest
         string At(int offset) => $"{source[..offset].Count(static x => x == '\n') + 1}:{offset - source.LastIndexOf('\n', Math.Max(offset - 1, 0))}";
     }
 
+    // DECISIONS Z17c, BU-88 (SPEC 3.5.2, 15.6.7, 23.1.2): a kept part whose Type is an instance that failed its own clause (HO<ref/i32>, whose Origin is
+    // not Owned) is Copy by its declaration as its valid twin is, so A5 and A1 read it as they read the twin's: the same Loan and move records at the
+    // same nodes, beside the instance's own (fail-before, the proof being Unknown there: none but a MovedPlace_Kd at the whole call, also where the Copy
+    // precedes the move).
+    [Theory]
+    [InlineData("let r = a@uniq\n    missing(a, one(1))\n    r@follow = b@move", "ComparisonLoanConflict_Kd: a")]
+    [InlineData("let r = a@uniq\n    missing(a)\n    r@follow = b@move", "ComparisonLoanConflict_Kd: missing(a)")]
+    [InlineData("let r = a@uniq\n    let t = (a, missing, one(1))\n    r@follow = b@move", "ComparisonLoanConflict_Kd: a")]
+    [InlineData("let r = a@uniq\n    let t = a + missing(one(1))\n    r@follow = b@move", "ComparisonLoanConflict_Kd: a")]
+    [InlineData("take(a@move)\n    missing(a, one(1))", "MovedPlace_Kd: a")]
+    [InlineData("missing(a, a@move)", "")]
+    [InlineData("missing(a, take(a@move))", "")]
+    public void AKeptPartOfAFailedInstanceIsReadAsItsValidTwins(string body, string expected)
+    {
+        foreach (var argument in (string[])["i32", "ref/i32"])
+        {
+            var records = RawPointerSyntaxTest.Records(
+                "func one(x: i32) -> i32 => x\nfunc take<U>(x: U) => ()\nstruct HO<T>\n    T is Owned\n    T is Copy\n    Self is Copy\n    public let t: T\n    public init(t: T) => self.t = t\n" +
+                "func f(x: " + argument + ", y: " + argument + ")\n    var a = HO.init(x)\n    var b = HO.init(y)\n    " + body + "\n");
+            Assert.Equal(argument == "ref/i32", records.Contains("UnprovenConstraint_Kd: HO.init(x)"));
+            Assert.Equal(expected, string.Join(" | ", records.Where(static x => !x.StartsWith("UnprovenConstraint_Kd", StringComparison.Ordinal) && !x.StartsWith("UnresolvedBinding_Kd", StringComparison.Ordinal))));
+        }
+    }
+
     // PLAN G1022's exposure (SPEC 23.1.1): valid programs Binding rejects only through its Unsupported_Kd limits reach the derived write
     // too (tests/milestones/Milestone41.kimi's `self.selfWeak = selfWeak@move`, Milestone43.kimi's `owner.level = 30`), and keep the
     // records they had before it: Binding's limits and no construction record; (w2) the construction receiver `self`, the target's kept

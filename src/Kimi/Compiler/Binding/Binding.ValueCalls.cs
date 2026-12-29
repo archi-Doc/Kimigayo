@@ -43,14 +43,12 @@ public sealed partial class Binding
         Result = 4,
     }
 
-    // What one formation of a value call's callee acquisition gives (FormValueCallee): formed; formed, lending the callee's Place, whose
-    // located limits AcquireValueCallee judges in the call's mode (JudgeSelectedInput); or the failure whose record it makes at the
-    // call on its callee: a write, an object authority, a required transfer or a located limit. A BindingRequirement cannot carry it:
-    // AccessFailure's Unsupported is not RecordLocated's limit.
+    // What one formation of a value call's callee acquisition gives (FormValueCallee): formed, or the failure whose record
+    // AcquireValueCallee makes at the call on its callee: a write, an object authority, a required transfer or a located limit. A
+    // BindingRequirement cannot carry it: AccessFailure's Unsupported is not RecordLocated's limit.
     private enum CalleeOutcome : byte
     {
         Formed,
-        LendsCallee,
         Write,
         ObjectAuthority,
         TransferRequired,
@@ -220,10 +218,10 @@ public sealed partial class Binding
 
     // SPEC 7.7.3, 15.8.2 (DECISIONS R4-M152): the Origin of a Closure call's receiver acquisition, which a result naming ρ takes: the
     // acquisition AcquireValueCallee publishes (a payload's borrow, FormPayloadReceiver; a reference callee's Reborrow through its layers);
-    // any owned callee's Borrow in the call's mode (PlaceOrigin, LentOrigin), for the Closure literal itself a Borrow of its own
+    // any owned callee's Borrow (PlaceOrigin), for the Closure literal itself a Borrow of its own
     // temporary (ClosureTemporarySlot's atom), by which the call substitutes ρ, as at a call through a named Closure.
-    private BoundOrigin ReceiverImage(InvocationKoto call, SemanticsKind receiver, in BoundArgumentOperation acquisition)
-        => acquisition.AdaptedType?.Origin ?? this.LentOrigin(this.PlaceOrigin(call.Method!), IsExclusive(receiver));
+    private BoundOrigin ReceiverImage(InvocationKoto call, in BoundArgumentOperation acquisition)
+        => acquisition.AdaptedType?.Origin ?? this.PlaceOrigin(call.Method!);
 
     // SPEC 8.10, 15.8.2: the Closure Type a callable value's calls read, the one TryCallable reads its signature from and a value call
     // declares (R4-M159): the value without its acquisition layers (CallableCore), else its normalized Callable contract Type; null for
@@ -295,7 +293,7 @@ public sealed partial class Binding
         signature = null!;
         receiver = SemanticsKind.Owner;
         var (start, cuts) = (this.premiseRows.Count, this.LinkCuts);
-        read = this.FirstRows(owner, scope, this.premiseRows);
+        read = this.FirstRows(owner, scope);
         for (var i = start; i < this.premiseRows.Count; i++)
         {
             if (this.premiseRows[i] is not { Available: true, Clause: { Kind: ConstraintKind.Callable } fact })
@@ -376,9 +374,8 @@ public sealed partial class Binding
     // reference callee as its Reborrow through its layers, in a Shared call through a concrete handle or view below them too (SPEC 13.5.5:
     // its payload is read through the layer); any other handle or view as its payload (FormPayloadReceiver, whose limit is a handle below a
     // reference); owned only by the value read of a Copy closure; a Shared or Exclusive call borrows an owned callee Place as SPEC lends it
-    // (LendsPlace), exclusively only where its lending point is exclusively writable, whose located limits are final here as a value call
-    // selects no other callee (JudgeSelectedInput). False when the acquisition fails, its record made: the one place a callee's records
-    // are made, of the formation (FormValueCallee), then the limits of the Place it lends, once, in the call's mode.
+    // (LendsPlace), exclusively only where its lending point is exclusively writable. False when the acquisition fails, its record made:
+    // the one place a callee's records are made, of the formation (FormValueCallee).
     private bool AcquireValueCallee(InvocationKoto call, BindingScope scope, SemanticsKind receiver, out BoundArgumentOperation receiverOperation)
     {
         switch (this.FormValueCallee(call, scope, receiver, out receiverOperation, out var copy))
@@ -399,9 +396,6 @@ public sealed partial class Binding
             case CalleeOutcome.Located:
                 this.RecordLocated(call, call.Method!.Span);
                 return false;
-            case CalleeOutcome.LendsCallee:
-                this.JudgeSelectedInput(call.Method!, ArgumentOperationKind.Borrow, receiver, null, null);
-                return true;
             default: // Formed.
                 return true;
         }
@@ -452,7 +446,7 @@ public sealed partial class Binding
                 return CalleeOutcome.Write;
             }
 
-            var reborrow = this.BorrowType(receiver, callable, this.ReferentOrigin(call.Method!, receiverType, layers));
+            var reborrow = this.types.Reference(receiver, callable, this.ReferentOrigin(call.Method!, receiverType, layers));
             var own = layers == 1 && receiverType.Semantics == receiver && !read;
             receiverOperation = own && receiver == SemanticsKind.Ref
                 ? new(call.Method!, receiverType, null, ArgumentOperationKind.Value, ArgumentAdaptation.Exact, AdaptedType: reborrow)
@@ -467,7 +461,7 @@ public sealed partial class Binding
             return CalleeOutcome.Write;
         }
 
-        return receiverType.Semantics == SemanticsKind.Owner ? CalleeOutcome.LendsCallee : CalleeOutcome.Formed;
+        return CalleeOutcome.Formed;
     }
 
     private BoundType? BindValueCall(InvocationKoto call, BindingScope scope, in EvaluatedCandidate row, SemanticsKind receiver, BoundType? expected, BoundType? itemInstance)
@@ -503,7 +497,7 @@ public sealed partial class Binding
         var closureType = this.CallableClosure(this.CalledThrough(HirTables.TypeOf(call.Method!)!, scope), scope);
         var decider = receiver == SemanticsKind.Uniq && closureType is not null && ClosureDef.Of(closureType)!.CaseFreeReceiver == SemanticsKind.Ref ? closureType : null;
         var sharedReceiver = default(BoundArgumentOperation);
-        if (decider is not null && this.FormValueCallee(call, scope, SemanticsKind.Ref, out sharedReceiver, out _) is not (CalleeOutcome.Formed or CalleeOutcome.LendsCallee))
+        if (decider is not null && this.FormValueCallee(call, scope, SemanticsKind.Ref, out sharedReceiver, out _) != CalleeOutcome.Formed)
         {
             throw new InvalidOperationException("A by-case value call's Shared callee acquisition fails where its Exclusive one was formed (PLAN G13).");
         }
@@ -592,7 +586,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                this.JudgeSelectedInput(at, operations[i].Kind, parameter.Semantics, operations[i].SourceType, operations[i].AdaptedType);
+                this.JudgeSelectedInput(at, operations[i].Kind, operations[i].SourceType, operations[i].AdaptedType);
                 if (!this.CheckTypeUse(instantiated[i], parameter, at, OriginVariance.Covariant, out var failure))
                 {
                     // A misfit over a rested parameter is the one rule's (FailMismatch: RestedFit, its rest at the argument).
@@ -831,7 +825,7 @@ public sealed partial class Binding
             return result;
         }
 
-        var image = (atoms & CallAtoms.Receiver) != 0 ? this.ReceiverImage(call, receiver, acquisition) : null;
+        var image = (atoms & CallAtoms.Receiver) != 0 ? this.ReceiverImage(call, acquisition) : null;
         var resultImage = (atoms & CallAtoms.Result) != 0 ? this.CallResultRegion(call) : null;
         var images = new PerCallImages(inputs, image, resultImage, call: call);
         var imaged = this.LacksImage(result, ownBinder, origins, images)

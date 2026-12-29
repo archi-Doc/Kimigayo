@@ -225,6 +225,29 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         }
     }
 
+    // SPEC 15.8.2, 15.3.6: n slots, each asked to be one with the next, the last with one of `static`: relations that only check, which lead from the first region to `static` (LowersLead). Where the
+    // result names the first (one), the walk reads each region once (CheckedSteps, linear); where it names every region (all), it is asked once for each, so at most quadratically. None without
+    // such a relation. n = 25 to 100, asserted.
+    [Theory]
+    [InlineData("one", 2.2)]
+    [InlineData("all", 4.5)]
+    public void RelationsThatOnlyCheckAreWalkedOncePerRegion(string form, double growth)
+    {
+        int[] sizes = [25, 50, 100];
+        var rows = sizes.Select(n =>
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var metrics = CarriedMetrics("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
+                "func same<T, U>(x: ref/T, y: ref/U)\n    T is U\n    return\npublic func main()\n    let mk = func [] ()\n" +
+                string.Concat(Enumerable.Range(0, n).Select(static i => $"        var n{i}: Option<C{{origin r{i}}}> = .None\n")) + "        let s: Option<C{static}> = .None\n" +
+                string.Concat(Enumerable.Range(0, n).Select(i => $"        same(n{i}@ref, {(i + 1 < n ? $"n{i + 1}" : "s")}@ref)\n")) +
+                $"        return {(form == "one" ? "n0@move" : $"({string.Join(", ", Enumerable.Range(0, n / 5).Select(static i => $"({string.Join(", ", Enumerable.Range(i * 5, 5).Select(static k => $"n{k}@move"))})"))})")}\n    let r = mk()\n");
+            return (metrics.CheckedSteps, Ms: watch.ElapsedMilliseconds);
+        }).ToArray();
+        output.WriteLine($"{form}, n {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        Assert.True(rows[0].CheckedSteps >= sizes[0] && MirBorrowsTest.Grows(rows.Select(static x => x.CheckedSteps).ToArray(), growth), string.Join(' ', rows));
+    }
+
     // SPEC 15.3.6, 15.4.4 (PLAN G3240): n calls against their reading order, each waiting for a `let` slot of its own that waits for the next one's result through a `var`,
     // so that a body's end has 2n waits and the last alone reads an Origin of the caller. Each call is solved once at its place and once more after the closes, whatever n is
     // (CallCaseSteps, linear), and that solve reads the chain ahead of it, whose regions have no value yet, so the steps grow at most quadratically (n = 25 to 200, asserted).
@@ -660,6 +683,29 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             string.Concat(Enumerable.Range(1, n).Select(static i => $"        var v{i} = v{i - 1}\n")) + "    return 0\npublic func main() => ()\n")).ToArray();
         output.WriteLine($"copies of {source}, n {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
         AssertGrowsIn(rows, 2.5, static x => x.CandidateSteps);
+    }
+
+    // SPEC 8.2.3, 15.2.3: n projections of n Types in one class, each named beside one Type (star) or beside the next one (chain): the graph joins
+    // each with the class's key alone, by two edges, never with one another, so its nodes and edges grow linearly in n.
+    [Theory]
+    [InlineData("star")]
+    [InlineData("chain")]
+    public void TheProjectionsOfAClassAreJoinedWithItsKeyAlone(string shape)
+    {
+        int[] sizes = [25, 50, 100, 200];
+        var rows = sizes.Select(n =>
+        {
+            var each = Enumerable.Range(0, n).ToArray();
+            return CarriedMetrics(Carried("contract Tree\n    associate N\ncontract OTree: Tree\n    Self.(Tree).N is Owned\ncontract P\n    associate X\nfunc need<X>(b: ref{origin o}/i32, w: Option<ref{o}/X>) -> i32 => 0\n" +
+                $"func f<{string.Join(", ", each.Select(static i => $"T{i}"))}, U, V>(b: ref/i32) -> i32\n" + string.Concat(each.Select(static i => $"    T{i} is P\n")) +
+                string.Concat(each.Select(i => $"    T{i}.(P).X is {(shape == "star" || i == n - 1 ? "V" : $"T{i + 1}.(P).X")}\n")) +
+                "    T0.(P).X is U\n    U is OTree\n    return need<V.(Tree).N>(b, .None)\npublic func main() => ()\n"));
+        }).ToArray();
+        output.WriteLine($"a class's projections ({shape}), n {string.Join(", ", sizes)}: {string.Join(' ', rows.Select(static x => $"{x.MaxNodes}/{x.MaxEdges}"))}");
+        foreach (var work in new long[][] { [.. rows.Select(static x => (long)x.MaxNodes)], [.. rows.Select(static x => (long)x.MaxEdges)] })
+        {
+            Assert.True(MirBorrowsTest.Grows(work[..3], 2.5) && MirBorrowsTest.Grows(work[1..], 2.5), string.Join(' ', work));
+        }
     }
 
     // PLAN G2722 (SPEC 15.8.2, 15.3.6; the Front's review B1): c over m0 over .. over m(n-1), each a `var` region, an input at c, and a
@@ -1489,17 +1535,6 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     [InlineData("two", 12)]
     public void ALongChainOfCallsThroughLocalsIsAccepted(string form, int calls)
         => Assert.Empty(DiagnosticCorpus.Check(CallChain(form, calls)).Diagnostics.Select(static x => x.Code));
-
-    // SPEC 5.2.2, 15.6.5 (PLAN G1968; DECISIONS R7-M300): n exclusive borrows of a raw Place, each carried to a fixed Origin of its own: whether
-    // that Origin is at `static` is asked once per head, so A5's work and the premise closures' insertions grow linearly with n.
-    [Fact]
-    public void ExclusiveRawBorrowsAtTheirFixedOriginsAskStaticOncePerOrigin()
-    {
-        int[] sizes = [10, 20, 40];
-        var rows = sizes.Select(static n => (Work: OriginWork(RawBorrows(n)), CarriedMetrics(RawBorrows(n)).Insertions)).ToArray();
-        output.WriteLine($"raw borrows N {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
-        Assert.True(MirBorrowsTest.Grows([.. rows.Select(static x => x.Work)], 2.5) && MirBorrowsTest.Grows([.. rows.Select(static x => x.Insertions)], 2.5), string.Join(' ', rows));
-    }
 
     // SPEC 15.2.2, 15.2.3 (PLAN G2080; DECISIONS R7-M312): n declaration Origins t{i}, each `static` by its own premise, each met with a
     // `var` region u at a fit, `let m{i}: ref{u and t{i}}/i32 = x`, where t{i} leaves the meet. Which Origins the premises prove
@@ -2610,23 +2645,6 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             .AppendJoin(string.Empty, binders.Select(static i => $", w{i}@move")).AppendJoin(string.Empty, bounds.Select(static j => $", k{j}@move"))
             .Append(")\n").Append(form == "partner" ? "    var wz: ref/i32 = z\n    let az: Option<ref{wz}/ref{x}/i32> = .None\n" : string.Empty)
             .Append(read ? "    need(x1@move)\n" : string.Empty).Append("    return 0\n");
-        return source.ToString();
-    }
-
-    private static string RawBorrows(int n)
-    {
-        var source = new StringBuilder("public func main() => ()\nfunc f(p: raw/i32");
-        for (var i = 0; i < n; i++)
-        {
-            source.Append(CultureInfo.InvariantCulture, $", x{i}: ref/i32, o{i}: uniq/ref{{x{i}}}/i32");
-        }
-
-        source.Append(")\n    unsafe\n");
-        for (var i = 0; i < n; i++)
-        {
-            source.Append(CultureInfo.InvariantCulture, $"        let e{i} = (*p)@uniq\n        o{i}@follow = e{i}@follow@ref\n");
-        }
-
         return source.ToString();
     }
 

@@ -72,7 +72,7 @@ public sealed partial class Binding
         private bool meetProvisional;
         private (BoundType X, BoundType Y, int First) innermost; // the innermost walked Function pair and the start of its own entries in `correspondence`
         private bool closed; // Close ended: the congruence index holds the final partition (ClassOf reads it)
-        private int reading; // Same's meets in progress: they ask the attribute domains, which read no identity, so nothing reopens the table
+        private int reading; // the meets of its readers in progress (Reading)
         private Koto? rests; // what the first pair of Origins that Same passed because one of them rests, rests on (Rests)
         private bool freeAside; // whether two Origins that no Function Type quantifies count as one (SameButForFreeOrigins)
         private int restTest = -1; // the projection node RestingPass tests (RestingClass records it as a reader), else -1
@@ -87,6 +87,9 @@ public sealed partial class Binding
 
         // Whether the table is Complete (the memo's condition).
         internal bool Final => !this.provisional;
+
+        // Whether a reader's meet is in progress (Same, Refuted, SameButForFreeOrigins), which reads this table's lists: Binding.ReadingOf never opens it then.
+        internal bool Reading => this.reading != 0;
 
         internal int Work { get; private set; }
 
@@ -185,7 +188,7 @@ public sealed partial class Binding
 
         internal void Open(BindingScope view)
         {
-            if (this.reading != 0)
+            if (this.Reading)
             {
                 throw new InvalidOperationException("An identity table was reopened while Same read it (InternalInvariant; R7-C3a).");
             }
@@ -254,7 +257,7 @@ public sealed partial class Binding
         // The one finality rule (W7): a class is final unless one of its meets rests on an Origin "no" from incomplete declarations or an
         // unrentable premise environment.
         internal bool Failed(BoundType type)
-            => this.ClassOf(type) is var root && root >= 0 && this.state[root] != One && !this.incompleteClass[root];
+            => (this.ClassOf(type) is >= 0 and var own ? own : this.FamilyClass(type)) is >= 0 and var root && this.state[root] != One && !this.incompleteClass[root];
 
         // The members of a Type's class in index order, appended to `into`, where the class is final and One (Same's condition: an
         // erroneous or provisional class fixes no form); nothing for a Type outside the classes (PLAN G823's key walk reads them).
@@ -550,24 +553,14 @@ public sealed partial class Binding
         // alone: a class relates no per-call Origin. A quantified Origin that differs in some Semantics cases alone is not shown to agree.
         internal bool SameButForFreeOrigins(BoundType a, BoundType b)
         {
-            var (start, same) = (this.parts.Count, true);
-            this.compared.Clear();
             this.reading++;
             this.freeAside = true;
             try
             {
-                this.parts.Add((a, b));
-                for (var i = start; same && i < this.parts.Count; i++)
-                {
-                    var (x, y) = this.parts[i];
-                    same = ReferenceEquals(x, y) || !this.compared.Add((x, y)) || this.Meet(x, y) == One;
-                }
-
-                return same;
+                return this.MeetParts(a, b);
             }
             finally
             {
-                this.parts.RemoveRange(start, this.parts.Count - start);
                 this.freeAside = false;
                 this.reading--;
             }
@@ -931,20 +924,23 @@ public sealed partial class Binding
         // What the entry of an application's family gives it (Applied); the Type itself where it has none.
         private BoundType FamilyForm(BoundType type)
         {
-            if (this.IsApplied(type) && this.families.TryGetValue(this.FamilyKey(type), out var first))
+            var root = this.FamilyClass(type);
+            return root >= 0 && this.state[root] == One && !this.incompleteClass[root] && this.FamilyMember(root) is { } member
+                ? binding.SubstituteStoredOrigins(member, type.Symbol!.Declaration, (BoundOrigin[])type.OriginArguments) : type;
+        }
+
+        // The class of the entry of an application's family (IsApplied), else -1.
+        private int FamilyClass(BoundType type)
+        {
+            for (var m = this.IsApplied(type) && this.families.TryGetValue(this.FamilyKey(type), out var first) ? first : -1; m >= 0; m = this.familyNext[m])
             {
-                for (var m = first; m >= 0; m = this.familyNext[m])
+                if (this.SameFamily(this.types[m], type))
                 {
-                    if (this.SameFamily(this.types[m], type))
-                    {
-                        var root = this.Find(m);
-                        return this.state[root] == One && !this.incompleteClass[root] && this.FamilyMember(root) is { } member
-                            ? binding.SubstituteStoredOrigins(member, type.Symbol!.Declaration, (BoundOrigin[])type.OriginArguments) : type;
-                    }
+                    return this.Find(m);
                 }
             }
 
-            return type;
+            return -1;
         }
 
         // Whether a form, read part by part with each application in its own form, comes to `type` again (`associate X{origin o} is S<Self.X{o}>`
@@ -1057,14 +1053,9 @@ public sealed partial class Binding
             {
                 for (var j = this.next[i]; j >= 0; j = this.next[j])
                 {
-                    if (!this.Constructs(i) || !this.Constructs(j))
-                    {
-                        continue;
-                    }
-
                     this.meetProvisional = false;
                     var start = this.parts.Count;
-                    var meet = this.Meet(this.types[i], this.types[j]);
+                    var meet = this.Constructs(i) && this.Constructs(j) ? this.Meet(this.types[i], this.types[j]) : this.Covered(root, i, j) ? One : Unproven;
                     this.incompleteClass[root] |= meet != One && this.meetProvisional;
                     for (var k = start; meet == One && k < this.parts.Count; k++)
                     {
@@ -1079,6 +1070,63 @@ public sealed partial class Binding
                     this.state[root] = Math.Max(this.state[root], meet);
                 }
             }
+        }
+
+        // SPEC 8.2.3, Equivalents (DECISIONS Q98): whether members `i` and `j` may be one Type for every Origin argument. Two applications of one
+        // associated Type, one of them (`x`) at Origin parameters of an associated-Type declaration, each at most once, need a member that is one
+        // Type at both: an equivalent, or one of the two itself. Applications at given Origins need none, nor does an associated Type with one
+        // Origin parameter, whose application at `static` is an equivalent.
+        private bool Covered(int root, int i, int j)
+        {
+            var (x, y) = (this.types[i], this.types[j]);
+            if (x.Kind != BoundTypeKind.AssociatedProjection || x.OriginArguments.Count < 2 || !this.SameFamily(x, y))
+            {
+                return true;
+            }
+
+            (x, y) = AtParameters(x) ? (x, y) : (y, x);
+            if (!AtParameters(x))
+            {
+                return true;
+            }
+
+            var binder = x.OriginArguments[0].Binder!;
+            var at = binding.AssociatedParameters(binder).ToArray();
+            for (var p = 0; p < x.OriginArguments.Count; p++)
+            {
+                at[x.OriginArguments[p].Slot] = y.OriginArguments[p];
+            }
+
+            for (var m = this.head[root]; m >= 0; m = this.next[m])
+            {
+                if (this.MeetParts(this.types[m], binding.SubstituteStoredOrigins(this.types[m], binder, at)))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+
+            // Whether every Origin argument is an Origin parameter of one associated Type, each at most once.
+            bool AtParameters(BoundType type)
+                => type.OriginArguments[0].Binder is { } owner &&
+                    ((BoundOrigin[])type.OriginArguments).Intersect(binding.AssociatedParameters(owner).ToArray()).Count() == type.OriginArguments.Count;
+        }
+
+        // Whether every pair of the two Types' parts meets, by its own parts alone (SameButForFreeOrigins, Covered).
+        private bool MeetParts(BoundType a, BoundType b)
+        {
+            var (start, same) = (this.parts.Count, true);
+            this.compared.Clear();
+            this.parts.Add((a, b));
+            for (var i = start; same && i < this.parts.Count; i++)
+            {
+                var (x, y) = this.parts[i];
+                same = ReferenceEquals(x, y) || !this.compared.Add((x, y)) || this.Meet(x, y) == One;
+            }
+
+            this.parts.RemoveRange(start, this.parts.Count - start);
+            return same;
         }
 
         // The head with its components' class ids and its compared attributes by reference: equal keys are one Type (SPEC 8.2.3 replacement).
@@ -2060,16 +2108,7 @@ public sealed partial class Binding
         private int ListedRoot(BoundType type)
             => this.ClassOf(type) is var root && root >= 0 && this.state[root] == One && !this.incompleteClass[root] ? root : -1;
 
-        // SPEC 8.2.3's pair row: with exactly `owner` admitted, `s/V` is `V` itself.
-        private BoundType Target(BoundType type)
-        {
-            while (this.Admitted(type) == SemanticsMask.Owner)
-            {
-                type = Component(type, 0);
-            }
-
-            return type;
-        }
+        private BoundType Target(BoundType type) => binding.OwnerTarget(type, this.scope!);
 
         // A node is added with its subterms; a pair layer admitting exactly `owner` is its target from the start: joined with it,
         // and no constructor (no head, no proper part, no cycle edge).

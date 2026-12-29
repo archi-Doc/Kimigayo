@@ -25,9 +25,8 @@ public enum OriginKind : byte
     Projection,
     Unbound,
 
-    // SPEC 5.2.2: the fresh anchor of a raw Place borrow; Binder is the borrow. A shared one has no upper bound, so it fits every
-    // destination like static; an exclusive one's bound excludes only static (SPEC 15.2.3, 15.6.5; BoundOrigin.Exclusive). Ownership
-    // analysis checks the borrow's Loan and those derived from it under the anchor.
+    // SPEC 5.2.2: the fresh anchor of a raw Place borrow, shared or exclusive; Binder is the borrow. It has no upper bound, so it fits every
+    // destination like static (SPEC 15.6.5). Ownership analysis checks the borrow's Loan and those derived from it under the anchor.
     Anchor,
 
     // SPEC 5.7 (DECISIONS BU-24): `self` on a raw layer in inline storage, the holding value; only in declared Field and payload
@@ -452,9 +451,6 @@ public sealed class BoundOrigin
         this.IsPerCall = kind is OriginKind.Input or OriginKind.Parameter ? binder is FunctionTypeKoto : operands is not null && Array.Exists(operands, static x => x.IsPerCall);
     }
 
-    /// <summary>The slot of a raw anchor whose borrow is exclusive (Exclusive); a shared one's is 0.</summary>
-    internal const int ExclusiveAnchorSlot = 1;
-
     private const int RigidLevel = 1 << 16; // The slots of one level (InputSlot).
 
     public static BoundOrigin Static { get; } = new(OriginKind.Static, name: "static");
@@ -537,14 +533,10 @@ public sealed class BoundOrigin
     // binder, which one body binds; a declaration binder's atom is read by its slot's role instead.
     internal ExecutableBody Body { get; init; }
 
-    // Whether a raw anchor's borrow is exclusive (SPEC 5.2.2, 15.2.3), part of its identity as its slot: a raw Place lent in both modes has
-    // two atoms. Binding.LentOrigin alone forms the exclusive one.
-    internal bool Exclusive => this is { Kind: OriginKind.Anchor, Slot: ExclusiveAnchorSlot };
-
     // SPEC 15.3.4, 15.3.7: the slot of input `input`'s atom at `level`, the one owner of the levels. Level 0 is the per-call Origin that a
     // signature's syntax declares. A comparison nested in n others (ComparisonPremises) reads its required signature's as the atom at level
     // n + 1: one Origin for one comparison and slot, another at every other level of its chain. The level is part of the identity as the
-    // slot (as ExclusiveAnchorSlot is); Binder, Declaration and InputIndex are the declared atom's, so a record shows it as that input's
+    // slot; Binder, Declaration and InputIndex are the declared atom's, so a record shows it as that input's
     // omitted Origin. Nothing limits a signature's inputs, so one with RigidLevel of them is refused here, before two levels share a slot.
     internal static int InputSlot(int level, int input)
         => input < RigidLevel ? checked((level * RigidLevel) + input)
@@ -597,6 +589,11 @@ public readonly record struct BindingObligation(BindingObligationKind Kind, Koto
     // SPEC 15.8.2 ("a callable that either calls, hands on or converts may supply, a callable by its contract"): a relation of a comparison that holds, whatever
     // proves it (Binding.PublishSupply). It is no row and no premise: only the reader that forms the comparison's rows takes it (FormComparisonRows, AddHandedBy), as a supply. A premise of a callee's input is one too (SupplyInput), which FormBodyRelation records.
     internal bool SupplyOnly { get; init; }
+
+    // SPEC 15.3.6 ("What is only checked"), 10.1: a relation that "takes no part in a candidate": its body's judge follows it as any row, and it bounds neither of its ends, where it stands beside
+    // the bounds (LocalRegion.Supplied, CheckedTargets), as a value that goes out may hold what it lets in and a caller may not choose what it asks (15.8.2). In its key: the row that bounds is another.
+    // It goes to AddObligation, never through FormBodyRelation: the fit there bounds an open initializer's omitted Origin by the relation (ConjunctFit.Initializer).
+    internal bool OnlyChecks { get; init; }
 }
 
 internal enum TypePosition : byte

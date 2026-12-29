@@ -46,7 +46,7 @@ namespace Kimi.Compiler;
 //   Type's key in a table (ClassKey: a parameter's or projection's class's least parameter or projection by a total structural order,
 //   Representative, or the Type over its components' keys; c2-4: a constructed member keys to its class's Representative, so
 //   every member's premise rows are the class's, joined with the Member's closed world by polarity), which relates only what Proven relates (a class in state One with complete meets, whatever the
-//   table's finality) and which only ContractSolver's supply reads: no reader receives a key as a Type; such a class's Member (the
+//   table's finality) and which ContractSolver's supply and the premise graph (AddKeyPremises) alone read: no reader receives a key as a Type; such a class's Member (the
 //   same scan: its constructor member as the cycle marking counts it, closed first, R7-C2c2 c2-4, c2-4b), which the atom judges take as their subject (MemberOf) and
 //   IdentityRefuted reads; whether two Types are known to differ at a corresponding position (IdentityRefuted: the classes'
 //   Refuted, SPEC 8.2.3's Refuted read by the one table their premise meets read, Meet; an abstract Type by proper parts, up to
@@ -62,7 +62,7 @@ namespace Kimi.Compiler;
 //   reads times the view's premise nodes (the reads include the premise clauses' own, so it is quadratic in the premises and linear
 //   in the uses); warm 0 B (pooled tables).
 // - Prohibitions: no premise is withheld, ranked or chosen by order, and no mode parameter; no judgment inside the closure but the
-//   attribute domains', which read no identity, and the binding grounds' held agreements (SelectedBindings' gate: HeldAgreement under
+//   attribute domains', which read no identity (an Origin's premises that ask for the table in hand get none: ReadingOf), and the binding grounds' held agreements (SelectedBindings' gate: HeldAgreement under
 //   the reader's hold, another scope's table; R7-M271), and an inherited rival's eligibility (HeadMatch's VerifyConformance: its held
 //   entry, or its verification, whose tables are other scopes' and a re-entered build of which answers nothing, ClassesOf; O-639 (e)
 //   A1e); an erroneous class proves nothing and makes its declaration's context no failed one.
@@ -74,11 +74,12 @@ public sealed partial class Binding
     private readonly Dictionary<BindingScope, (int Serial, IdentityClasses Classes, ICheckCause? Limit)> identityClasses = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<BindingScope, (int Serial, IdentityClasses Classes, ICheckCause? Limit)> identityGrounds = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<BindingScope> identityBuilding = new(ReferenceEqualityComparer.Instance);
-    // A scope's recorded premise error, written by the validation step (RecordIdentityPremiseError, the one recorder) before its first
-    // record, once per pass: whether it is the owner's failure (the owner had none before it), whether an own class reached the closure
-    // limit, and the site of its first record when the owner rests on its records (R7-C3 C3d: no record at the owner and no failure of
-    // its own; an own clause or the supplier, the owner's published cause, written as its identity rest, and the owner's own checks are
-    // its readers), else null; and its own premise clauses holding a group record, a range of identityClauses (HoldsGroupRecord).
+    // A scope's recorded premise error, written by the validation step (RecordIdentityPremiseError, the one recorder of the classes' errors)
+    // and by JudgeContractSelves (a Contract that the Type its Self is does not meet) before the first record, once per pass: whether it is
+    // the owner's failure (the owner had none before it), whether an own class reached the closure limit, and the site of its first record
+    // when the owner rests on its records (R7-C3 C3d: no record at the owner and no failure of its own; an own clause or the supplier, the
+    // owner's published cause, written as its identity rest, and the owner's own checks are its readers), else null; and its own premise
+    // clauses holding a group record, a range of identityClauses (HoldsGroupRecord).
     private readonly Dictionary<BindingScope, (bool Own, bool Limited, Koto? Site, (int Start, int Count) Clauses)> identityRecorded = new(ReferenceEqualityComparer.Instance);
     private readonly List<(int Group, byte State)> identityGroups = new(); // OwnError's own error groups (R7-C3 C3d), a stack of ranges
     private readonly List<Koto> identityClauses = new(); // identityRecorded's clause ranges, reused between passes
@@ -513,7 +514,8 @@ public sealed partial class Binding
     // scope. The key is scanned among the scope's readings alone
     // (identityReadingHeads' chain; G1406-18 N1). Each key's table is rebuilt in place at its next read unless a build is nested in
     // another (a reader may hold it), and memoized only when Final and the serial is unchanged across its build (Keeps). A re-entered
-    // build answers nothing (Provisional).
+    // build answers nothing (Provisional), and so does a table that is not memoized and is asked for by its own reader: a meet asks for an
+    // Origin, whose premises read the view's classes (AddKeyPremises).
     private IdentityClasses? ReadingOf(BindingScope scope, int serial, int start, bool limited, out Completion completion)
     {
         var count = this.identityAsked.Count - start;
@@ -538,7 +540,7 @@ public sealed partial class Binding
         }
 
         completion = Completion.Provisional;
-        if (!this.identityBuilding.Add(scope))
+        if (kept.Classes is { Reading: true } || !this.identityBuilding.Add(scope))
         {
             return null;
         }
@@ -1435,6 +1437,12 @@ public sealed partial class Binding
         return cause;
     }
 
+    // SPEC 8.2.3 ("never again at uses"), 23.1.2: whether two applications of one associated Type read a class whose premise error is recorded: no
+    // equivalent says which of their Origins answer each other, so what these owe rests on that record.
+    private bool OriginsRest(BoundType a, BoundType b, QuerySite site)
+        => this.identityRecorded.Count != 0 && a.Kind == BoundTypeKind.AssociatedProjection && ReferenceEquals(a.Symbol, b.Symbol) && site.Node is { } at &&
+            this.IdentityPremiseErrorRead(this.ConstraintScope(at), a, b) is not null;
+
     // A judgment's read of an erroneous class or failed input (IdentityPremiseErrorRead) is its proof's limit.
     private void ReadIdentityPremiseError(BindingScope scope, BoundType a, BoundType? b = null)
     {
@@ -1450,9 +1458,11 @@ public sealed partial class Binding
     // published value (its candidate, the Origin its declaration fixes, a call-fixed region read in turn), after the
     // receiver resolution; in a declaration's frame the declarations alone (DeclaredAtUse). A `var` region, a region with no value and a
     // region a nested body only names stay as they are. A read that took a value (OriginAtUse differs from SlotAtUse, the region kept)
-    // leaves the table and the walk not Complete, as an availability read that is not final in the publication does (the class header's
-    // Kept rows): the value is of a body still being bound, as every identity request in a body is made while it binds, so neither the
-    // table (ReadingOf) nor what the walk forms (KeepRows, CloseRoot) is kept, and tables reset per pass, so none outlives a value change.
+    // leaves the table, and the closure whose round builds it (CloseRoot), not Complete, as an availability read that is not final in the
+    // publication does (ContractSolver's header, Kept rows): the value is of a body still being bound, as every identity request in a body
+    // is made while it binds, so neither is kept as final (ReadingOf, FileClosure), and tables reset per pass, so none outlives a value
+    // change. The rows of a request's walk rest on such a read through their table alone (the walk asks no judgment), which is then not Final,
+    // so they are not kept (RowsRequest).
     // In a body an Origin fixed around it (FixedAround) also outlives each end that is finite there (15.6.5: it "contains every point of the
     // body"; EndOutlives' rule), so it leaves a meet beside such an operand (15.2.2): `(e and s)` is s for a Borrow s of a local.
     private bool OriginsAgree(BoundOrigin? a, BoundOrigin? b, IdentityClasses classes, ref bool provisional)

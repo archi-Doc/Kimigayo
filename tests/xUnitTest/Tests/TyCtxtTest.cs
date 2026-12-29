@@ -419,14 +419,14 @@ public sealed partial class TyCtxtTest
 
     // SPEC 5.7 (design-final §15; DECISIONS BU-24, BU-41): a raw layer an instance stores has the step of its declared Field Type or Case
     // payload under the instance's substitution, the step Holdings publishes at it (StepOf): `self`, the only Origin a raw layer
-    // states (S1-h44), the holder's own, also an inline Tuple's or fixed array's layer by its positions; AdtDef's stored Types state none.
+    // states (S1-h44), the holder's own, also at a payload element beside another; AdtDef's stored Types state none.
     [Fact]
     public void AStoredRawLayerHasItsDeclaredStep()
     {
         var (types, p) = StoredLayers();
-        (BoundType Instance, int Part, int[] Positions)[] layers = [(p[3], 0, []), (p[4], 0, [0]), (p[5], 0, [0]), (p[5], 1, [1])];
+        (BoundType Instance, int Part, int[] Positions)[] layers = [(p[3], 0, []), (p[4], 0, [0]), (p[5], 1, [1])];
         Assert.Equal(
-            [HoldStep.Own, HoldStep.Own, HoldStep.Own, HoldStep.Own],
+            [HoldStep.Own, HoldStep.Own, HoldStep.Own],
             layers.Select(x => HeldStep(types, x.Instance, x.Part, x.Positions)));
         Assert.All([AdtDef.FieldType(types, p[3], 0)!, AdtDef.CaseTypes(types, p[4])![0]!.Components[0]], static x => Assert.Null(x.RawOrigin));
     }
@@ -589,7 +589,7 @@ public sealed partial class TyCtxtTest
         _ = declared.Types.StoredParts(wrap, out _);
         Assert.Equal(0, AllocationMeasurement.Measure(() =>
         {
-            if (types.StoredParts(p[3], out _)[0] is null || types.StoredParts(p[5], out _)[0] is null)
+            if (types.StoredParts(p[3], out _)[0] is null || types.StoredParts(p[5], out _)[1] is null)
             {
                 throw new InvalidOperationException("A stored raw layer's reads changed.");
             }
@@ -1348,8 +1348,7 @@ public sealed partial class TyCtxtTest
     private static (TyCtxt Types, BoundType[] Parameters) StoredLayers()
     {
         var c = MinimalEmissionTest.Analyze(RawShapeSource +
-            "struct Parts\n    internal var pair: (raw{own}/u8, isize)\n    internal var cells: [2 of raw{own}/u8]\n" +
-            "    public init()\n        self.pair = (null, 0)\n        self.cells = [null, null]\n" +
+            "enum Parts\n    None\n    Two(isize, raw{own}/u8)\n" +
             "struct Local<T>\n    internal let value: T\nstruct Holder<s/T>\n    internal let value: s/T\n" +
             "struct Anchored<s/T, U> {origin a}\n    s is owner or ref or uniq or raw\n    internal let anchor: ref{a}/i32\n" +
             "    internal let other: s{a}/U\nstruct InTuple<T>\n    internal let v: (T, i32)\nstruct InArray<T>\n    internal let cells: [2 of T]\n" +

@@ -34,8 +34,8 @@ namespace Kimi.Compiler;
 // catalog relates to the layer above, which no fit needs (Revision 10), so meetings that differ only there give the same fits. A state
 // is also its untie and whether the output gives no write access to it (StorageAt.Untie, NoAccess; they differ only inside a `raw{own}`
 // storage or past a Type argument), so a state is entered at most four times in an output's walk. Of the declaration's Type and
-// the holding instance, which StorageAt carries for the entries, a state names the instance where the Type holds a `raw{own}` layer
-// in its inline storage (HoldsHolder: the layer, or a Tuple or fixed array holding one), as what the layer admits is the instance's
+// the holding instance, which StorageAt carries for the entries, a state names the instance where the Type is a `raw{own}` layer
+// (IsOwningLayer), as what the layer admits is the instance's
 // (SelfAdmitted, row 13); elsewhere neither changes what the Type's entries reach.
 // Must not: judge an Origin relation (the premise closure's), decide which source a position can hold (the fits'), or read the call's
 // arguments or solved Origins.
@@ -68,7 +68,6 @@ public sealed partial class Binding
     private readonly HashSet<int> storageBorrowed = new(); // The storages the walk entered past a borrow or pair layer (R's exclusion, Storages).
     private readonly HashSet<BoundType> storageResultLeaves = new(ReferenceEqualityComparer.Instance); // ResultLeaves' answer, per computation.
     private readonly List<(int Storage, int Node, BoundType? Type, BoundType? Signature, PositionReads Reads)> storageTargets = new(); // With the position's Type (KeepsRead; null where any) and the walked signature there (Admits).
-    private readonly List<PremiseRow> retentionCopyRows = new(); // CopyPart's rows, reused.
     private readonly List<(int Storage, BoundType Signature, BoundType Bound)> storageBound = new(); // The written roots of the kept abstract Type's bindings, by storage, with the Type the call binds it to there (HiddenKinds).
     private readonly HashSet<BoundType> storageKept = new(ReferenceEqualityComparer.Instance); // The kept abstract Types the output's walk met (Written's Handed).
     private readonly List<BoundType> storageOwn = new(); // The Own roots' Types the output's walk entered (Past), erased: Written's OwnTypes.
@@ -103,16 +102,16 @@ public sealed partial class Binding
 
     // SPEC 8.2.3, 15.6.4 step 3 (PLAN G2521): the identities that a contract of `callee` can meet, with the forms that they give the abstract Types
     // of its instance `types`; the one producer for every reading of an instance.
-    // Scopes: the constraint scope of `callee` and each that encloses it (its declaring Type's or Contract's, an enclosing function's), never
+    // Scopes: the constraint scope of the callee, `own`, and each that encloses it (its declaring Type's or Contract's, an enclosing function's), never
     // the caller's, which is `premises` (TyCtxt.InstanceScope) and reads the images alone.
     // Callables: any with a declaration and a substitution (TyCtxt.InstanceView's callers): a function, an accessor or a `drop` (visible, virtual
     // or a requirement) under its call's Subst, an Item's function under SubstOfItem, a Closure under its context, its definition's Types being
-    // `stated`. Null for one with no substitution, whose Types are its own (InView forms them in its own scope), and where those scopes identify
-    // no Type. A Function value and an abstract F have no declaration; their signature is in the terms of the scope that hands them.
+    // `stated`. None is asked for one with no substitution, whose Types are its own (InView forms them in its own scope), and where those scopes
+    // identify no Type (TyCtxt.InstanceView). A Function value and an abstract F have no declaration; their signature is in the terms of the scope that hands them.
     // Identities: each declared Type-identity fact of the scopes, then each abstract Type that the contract states with its form there
     // (StatedClasses), since what `T is C` supplies applies to every projection a query needs, however deep, and no list of facts holds
-    // it; never what a use in the body supplied (PLAN G3285). A contract states its own Types (`stated`: its inputs, its result, the
-    // signatures of what it hands), the facts' sides, each part that one of them stores (to StorageBound, and none of a Type past its
+    // it; never what a use in the body supplied (PLAN G3285). A contract states its own Types (`stated`: its inputs, its result, what
+    // the callables that it hands name), the facts' sides, each part that one of them stores (to StorageBound, and none of a Type past its
     // storage's Limit) and what a form shows, at any depth.
     // The call proves an identity whatever Origins its solve fixes: the caller's `W.(Fam).View{c}` is another application than the instance's
     // `W.(Fam).View{o1}`, and no premise of the caller names o1. So each side is read in the callee's scope, where it is written, and its
@@ -120,14 +119,8 @@ public sealed partial class Binding
     // bound to what stands there (Bind), and CalleeForm follows the bindings. Each Type is bound to its form, which is one for a class of the
     // callee's scope, never a fact's side to the other: `X.(Fam).View{z}` and `X.(Fam).View{a}` differ in an Origin alone, which no fit of an
     // abstract part tells apart, so a position that became the second would hold the first.
-    internal CalleeForms? CalleeFormsOf(Koto callee, ReadOnlySpan<BoundType> stated, Subst? types, BindingScope premises)
+    internal CalleeForms CalleeFormsOf(BindingScope own, ReadOnlySpan<BoundType> stated, Subst types, BindingScope premises)
     {
-        var own = this.ConstraintScope(callee);
-        if (types is null || !HasTypeIdentity(own))
-        {
-            return null;
-        }
-
         var forms = new CalleeForms(types);
         var (walk, seen) = (new List<(BoundType Type, int Depth)>(), new HashSet<BoundType>(ReferenceEqualityComparer.Instance));
         var met = new HashSet<(BoundType, BoundType)>();
@@ -362,7 +355,7 @@ public sealed partial class Binding
             return;
         }
 
-        var holder = at.Holder is { } instance && type.CarriesRawOrigin && this.HoldsHolder(type) ? instance : null; // Where the entries read it.
+        var holder = at.Holder is { } instance && IsOwningLayer(type) ? instance : null; // Where the entries read it.
         var visit = (at.Storage, at.Writable, at.Untie, at.NoAccess, at.Source with { Above = -1 }, type, at.Signature, holder); // The layer above is no part of the key.
         ref var seen = ref CollectionsMarshal.GetValueRefOrAddDefault(this.storageSeen, visit, out var met);
         if (!Enters(ref seen.Depth, ref met, source ? at.Depth : 0, StorageBound))
@@ -445,16 +438,10 @@ public sealed partial class Binding
     // Whether the premises of the use supply Copy for an abstract part (SPEC 3.5, 15.6.4 route 2; PLAN G2560). In a Copy value every exclusive
     // layer lies below a shared borrow, through which nothing is written, or past a raw layer, which adds no reach, so the part reaches no
     // storage that a call may write; its own slot stays a position. Asked of the part itself, never of the Type that carries it (a carrier
-    // that is Copy may have a projection that is not). An abstract part is Copy only by a premise, so its rows alone are read (FirstRows): no
+    // that is Copy may have a projection that is not). An abstract part is Copy only by a premise, so its rows alone are read (RowsRefine): no
     // Type is formed, and a limit they were cut at leaves the part as it was. The premises are those of the scope that wrote the part
     // (an instance's: retentionWriter), so a callable gives one answer where it is called and where it is handed.
-    private bool CopyPart(BoundType part, BindingScope scope)
-    {
-        var classes = this.FirstRows(part, scope, this.retentionCopyRows);
-        var copy = this.RowsRefine(this.retentionCopyRows, this.Library.Copy, scope, classes);
-        this.retentionCopyRows.Clear();
-        return copy;
-    }
+    private bool CopyPart(BoundType part, BindingScope scope) => this.RowsRefine(part, this.Library.Copy, scope, out _);
 
     // What a Type's entries reach, by the first: a pair layer's one reading, until U3b reads its cases (G416 D2); what a borrow refers to
     // and, for the output fold, an rc or arc handle (Past, written where the layer's step, VisitStep's, StepWrites: a shared layer, its
@@ -657,8 +644,8 @@ public sealed partial class Binding
 
     // A value's parts held by value (StorageWalk; `run`, its entries; HeldByValue, which meets an rc or arc payload in the input fold only,
     // Reach), walked in the same state with the Type each part's declaration writes there and the instance holding it; a Type argument,
-    // which has no address (a Loan entry), brings the output fold only targets. A `raw{own}` layer among them, or in a Tuple or fixed
-    // array among them, is walked as any part, its content read past it (RawReach).
+    // which has no address (a Loan entry), brings the output fold only targets. A `raw{own}` layer among them is walked as any part, its
+    // content read past it (RawReach).
     private void Parts(OriginPremiseEnvironment environment, BoundType type, StorageAt at, HeldRange run)
     {
         var declared = this.DeclaredRun(at.Signature, type, run, this.retentionViews.Kept);
@@ -1248,7 +1235,9 @@ public sealed partial class Binding
             return form;
         }
 
-        this.KnownConformance(self, reference, default, out var known);
+        self = this.OwnerTarget(self, premises);
+        List<(BoundConformance Identity, BoundType Reference)> known = [];
+        this.KnownConformance(self, reference, default, known);
         BoundType? one = null;
         foreach (var (identity, _) in known)
         {

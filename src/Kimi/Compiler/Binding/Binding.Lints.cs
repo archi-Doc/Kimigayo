@@ -361,9 +361,9 @@ public sealed partial class Binding
     }
 
     // SPEC 5, 4.3.4, 5.7, 7.6: whether an operation needs an unsafe context: forming a raw Place (IsRawRoot), pointer
-    // arithmetic, noinit, a write putting a pointer in an owning raw layer (HolderWrite: an `=`, a Case construction or a Field's
-    // initializer), or one of the node's calls whose selected target is an unsafe function (the requirement is checked after
-    // selection); null while Binding has not resolved an expression, whose need is then unknown.
+    // arithmetic, noinit, a write putting a pointer in an owning raw layer or an exclusive borrow of its Place (HolderWrite), or
+    // one of the node's calls whose selected target is an unsafe function (the requirement is checked after selection); null while Binding
+    // has not resolved an expression, whose need is then unknown.
     private bool? RequiresUnsafe(Koto node)
     {
         if (HirTables.State(node) != BindingState.Resolved)

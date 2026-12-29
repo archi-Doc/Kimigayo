@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 namespace Kimi.Compiler;
 
 // Binding.TypeIdentity's class keys and forms (the entry file states the component's contract; R7-C2c2 c2-1, c2-4b): ClassKey, a
-// Type's key in a view's identity table, which only ContractSolver's premise supply reads; Order, the total structural order whose
+// Type's key in a view's identity table, which ContractSolver's premise supply and the premise graph (AddKeyPremises) alone read; Order, the total structural order whose
 // least parameter or projection is a class's key (IdentityClasses.Representative); MemberOf, an atom judge's subject; and ClassForm,
 // a Type's one form in a view (its contract below). The table keeps each key and form until its next Open.
 public sealed partial class Binding
@@ -74,7 +74,7 @@ public sealed partial class Binding
     // premise rows are the class's, SPEC 8.2.3 "a Contract fact about a Type is evidence for an identical one, also where that Type is
     // constructed"), else the Type over its components' keys (congruence), whose class is asked again. A lent row meeting the member's
     // closed world is contradictory evidence (ProveConformance's polarity join, SPEC 8.3.2), never a Proven over a Refuted. A
-    // key names the class to the premise supply only; no reader sees it as a Type. Each
+    // key names the class to the premise supply and the premise graph alone; no reader sees it as a Type. Each
     // Type is keyed once per table (the table keeps it), so a request's keys cost the distinct Types it compares; a warm pass finds
     // the rebuilt Types interned and the table's capacity kept, and allocates nothing.
     private BoundType ClassKey(BoundType type, IdentityClasses classes)
@@ -247,8 +247,8 @@ public sealed partial class Binding
     }
 
     // A Type rebuilt over its parts' forms: a projection's subject by its class key (SPEC 8.3.3: the expansion never enters a
-    // projection's subject), every other component and BU-60's held context by ClassForm; a rebuilt struct or enum gets its storage prepared,
-    // as a substituted declared Type does (SPEC 8.2).
+    // projection's subject), every other component and BU-60's held context by ClassForm. It prepares no storage (PLAN G4006): a storage
+    // walk normalizes a Field's Type through here, and a reader of the formed Type's storage asks for it.
     private BoundType FormParts(BoundType type, IdentityClasses classes)
     {
         var count = type.Components.Count;
@@ -270,9 +270,7 @@ public sealed partial class Binding
                 return type;
             }
 
-            var formed = this.WithContext(this.types.Rebuild(type, components.AsSpan(0, count), type.Origin, (BoundOrigin[])type.OriginArguments), context);
-            this.PrepareTypeStorage(formed);
-            return formed;
+            return this.WithContext(this.types.Rebuild(type, components.AsSpan(0, count), type.Origin, (BoundOrigin[])type.OriginArguments), context);
         }
         finally
         {
