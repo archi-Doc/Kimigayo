@@ -77,7 +77,7 @@ In every other case, begin the fix:
 
 Examine whether the implementation or the fix is right. Whoever looks for holes in a compiler finds them without end, so do not go after unrealistic code.
 
-- The first review is made by a new agent that wrote none of the change. It looks at the difference, the common measure (the stored programs, about 120,000) and at most 100 programs of its own, and ends there. From the second review on, it looks at the difference alone. There is no attacker: no agent but the first reviewer looks for holes in another's change.
+- The first review is made by a new agent that wrote none of the change. It looks at the difference, the old/new compile check (the stored programs, about 120,000; [VERIFICATION](docs/dev/VERIFICATION.md#oldnew-compile-check)) and at most 100 programs of its own, and ends there. From the second review on, it looks at the difference alone. There is no attacker: no agent but the first reviewer looks for holes in another's change.
 - A defect that the change causes is treated so:
 
   | | With harm | Without harm |
