@@ -667,7 +667,9 @@ public class PathCapabilityDiagnosticTest
     [InlineData("    s is ref\n", "    keep(n@Option<ref/i32>)", "Unsupported_Kd: Option<ref/i32>")] // npr
     [InlineData("    s is owner or ref\n", "    keep(n@Option<ref/i32>)", "TypeMismatch_Kd: n@Option<ref/i32>")] // npo
     [InlineData("    s is ref\n", "    keep(p@Option<s/i32>)", "Unsupported_Kd: Option<s/i32>")] // npt
-    [InlineData("    s is owner\n", "    keep(o@s/Option<ref/i32>)", "Unsupported_Kd: s/Option<ref/i32>")] // mct
+    [InlineData("    s is owner\n", "    keep(o@s/Option<ref/i32>)")] // mct: `s/X` is X there (SPEC 13.5.3, 13.5.5), so the target is Option<ref/i32>
+    [InlineData("    s is owner\n", "    keep(o@Option<ref/i32>)")] // mctf
+    [InlineData("    s is owner\n", "    keep(o@s/Option<ref/i64>)", "TypeMismatch_Kd: o@s/Option<ref/i64>")] // mctm
     [InlineData("    s is owner or ref\n", "    keep(o@s/Option<ref/i32>)", "TypeMismatch_Kd: o@s/Option<ref/i32>")] // mcti
     [InlineData("    s is owner\n", "    keep(x@s/Option<s/i32>)")] // n2
     [InlineData("    s is owner\n", "    keep(x@Option<s/i32>)")] // n2b

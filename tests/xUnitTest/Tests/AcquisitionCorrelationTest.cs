@@ -401,7 +401,8 @@ public class AcquisitionCorrelationTest
 
     // SPEC 8.1.2, 10.8, 7.4.4: the expected result fills T through a pair layer of the results as its binder, fixed by another argument,
     // forms it, so it correlates T along one path through the layer, where no argument is evidence, and not along two: at `ref/i32` an
-    // `s/T` that s forms as an owner Type gives T = ref/i32 and a returned T gives i32 (SPEC 10.2.2 item 2).
+    // `s/T` that s forms as an owner Type gives T = ref/i32 and a returned T gives i32 (SPEC 10.2.2 item 2). Where s admits owner alone,
+    // `s/T` is T (SPEC 13.5.5, 10.8; the owner's Q102), so the two results are one and correlate along one path.
     [Theory]
     [InlineData("clean", "s/T", "s/T", "    let r: i32 = g(x, ARG, 0)")]
     [InlineData("clean", "(s/T, i32)", "(s/T, i64)", "    let r: (i32, i32) = g(x, ARG, 0)")]
@@ -410,11 +411,14 @@ public class AcquisitionCorrelationTest
     [InlineData("clean", "s/T", "s/T", "    take(g(x, ARG, 0))")]
     [InlineData("1*UnprovenAcquisitionCorrelation_Kd", "(s/T, i32)", "(i32, s/T)", "    let r: (i32, i32) = g(x, ARG, 0)")]
     [InlineData("1*UnprovenAcquisitionCorrelation_Kd", "(s/T, i32)", "(i32, s/T)", "    let r: (i32, i32) = g(x, 42, 0)")]
-    [InlineData("1*UnprovenAcquisitionCorrelation_Kd", "s/T", "T", "    let r: ref/i32 = g(x, ARG, 0)")]
-    [InlineData("1*UnprovenAcquisitionCorrelation_Kd", "T", "s/T", "    let r: ref/i32 = g(x, 42, 0)")]
-    public void AnExpectedResultCorrelatesThroughAPairLayerAsItFills(string records, string left, string right, string use)
+    [InlineData("1*UnprovenAcquisitionCorrelation_Kd", "s/T", "T", "    let r: ref/i32 = g(x, ARG, 0)", "s is owner or ref")]
+    [InlineData("1*UnprovenAcquisitionCorrelation_Kd", "T", "s/T", "    let r: ref/i32 = g(x, 42, 0)", "s is owner or ref")]
+    [InlineData("clean", "s/T", "T", "    let r: ref/i32 = g(x, ARG, 0)")]
+    [InlineData("clean", "T", "s/T", "    let r: ref/i32 = g(x, 42, 0)")]
+    [InlineData("clean", "T", "T", "    let r: ref/i32 = g(x, ARG, 0)")]
+    public void AnExpectedResultCorrelatesThroughAPairLayerAsItFills(string records, string left, string right, string use, string clause = "s is owner")
     {
-        var group = $"func g<s/Q, T>(m: s/Q, value: T, code: i32) -> {left}\n    s is owner\n    return $abort(\"no\")\nfunc g<s/Q, T>(m: s/Q, value: T, name: string) -> {right}\n    s is owner\n    return $abort(\"no\")\n";
+        var group = $"func g<s/Q, T>(m: s/Q, value: T, code: i32) -> {left}\n    {clause}\n    return $abort(\"no\")\nfunc g<s/Q, T>(m: s/Q, value: T, name: string) -> {right}\n    {clause}\n    return $abort(\"no\")\n";
         foreach (var argument in new[] { "fail()", "make()" })
         {
             Assert.Equal(records, DiagnosticCorpus.RecordProfile(group + Make + "func fail() -> Never => $abort(\"never\")\nfunc take(v: i32) -> () => ()\nfunc k(x: i32) -> ()\n" + use.Replace("ARG", argument, StringComparison.Ordinal)));
