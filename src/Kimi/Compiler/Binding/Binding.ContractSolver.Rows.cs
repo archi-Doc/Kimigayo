@@ -6,7 +6,7 @@ using Kimi.Diagnostics;
 namespace Kimi.Compiler;
 
 // Binding.ContractSolver's request boundary (the entry file states the contract; split from it without a change, R7-C2c2 c2-3b):
-// the requests for Enumerate's rows (FirstRows, the first walk's rows, which every reader reads: PremiseRefines, SPEC 8.3.2's refinement
+// the requests for Enumerate's rows (FirstRows, the first walk's rows, which every reader reads: RowsRefine, SPEC 8.3.2's refinement
 // row; the Callable and effect-bound readers; PremiseRows, the candidate readers' rows; ExactAssumption, SPEC 8.3.2's Exact assumption
 // over the leaf rows;
 // PremiseUse, the premise-row locator a record reads),
@@ -159,7 +159,7 @@ public sealed partial class Binding
     private bool RowsRefine(BoundType subject, BindingSymbol contract, BindingScope scope, out IdentityClasses? classes)
     {
         var (start, refines) = (this.premiseRows.Count, false);
-        classes = this.FirstRows(subject, scope, this.premiseRows);
+        classes = this.FirstRows(subject, scope);
         for (var i = start; !refines && i < this.premiseRows.Count; i++)
         {
             refines = this.premiseRows[i] is { Available: true, Symbol: { } row } && IsRefinement(row, contract);
@@ -534,7 +534,7 @@ public sealed partial class Binding
         }
 
         var start = this.premiseRows.Count;
-        this.FirstRows(subject, scope, this.premiseRows);
+        this.FirstRows(subject, scope);
         var (positive, negative) = (false, false);
         for (var i = start; !(positive && negative) && i < this.premiseRows.Count; i++)
         {
@@ -553,7 +553,7 @@ public sealed partial class Binding
     }
 
     // R7-C2c2 c2-3b: the request boundary of every reader of the rows: those of `subject` and of its class key under
-    // the premises of `scope`, appended to `into`, each row once (AddRow), whatever their availability and kind. They are the first
+    // the premises of `scope`, appended to `premiseRows`, each row once (AddRow), whatever their availability and kind. They are the first
     // walk's rows, a function of (subject, view): a kept hit (a closed root's, the class header's Closure) reads
     // the kept rows, which are a first walk's, and joins the limit their walk wrote (W6, the class header's Not replayed). No row
     // is Alias and no identity is judged here (the walk's class keys alone).
@@ -561,13 +561,13 @@ public sealed partial class Binding
     // no judgment. Its rows at a Limited reading are cut at the round bound: its readers return these classes, and a judgment's writer
     // whose answer the cut rows could make negative refuses (ReadIdentityLimit, G1406-64), once per reading; ExactAssumption and the
     // adapter answer no rows judgment, and neither does discovery's found member (PremiseRows), whose use is judged afterwards.
-    private IdentityClasses? FirstRows(BoundType subject, BindingScope scope, List<PremiseRow> into)
+    private IdentityClasses? FirstRows(BoundType subject, BindingScope scope)
     {
         var request = this.RowsRequest(subject, scope);
         var classes = request.Classes;
         if (this.ReadKept(request) is (var kept, var keyed))
         {
-            Append(into, kept, keyed);
+            Append(kept, keyed);
             return classes;
         }
 
@@ -581,7 +581,7 @@ public sealed partial class Binding
                 this.KeepRows(index, request, limit);
             }
 
-            Append(into, rows, keyRows);
+            Append(rows, keyRows);
         }
         finally
         {
@@ -591,17 +591,17 @@ public sealed partial class Binding
         return this.LinkCuts == cuts ? classes : this.CutClasses(scope, HasTypeIdentity(scope) ? [subject] : []); // rows missing: Limited
 
         // A link's list holds each row once (Enumerate), so the key's rows alone are compared, with the subject's.
-        static void Append(List<PremiseRow> into, List<PremiseRow>? rows, List<PremiseRow>? keyRows)
+        void Append(List<PremiseRow>? rows, List<PremiseRow>? keyRows)
         {
-            var start = into.Count;
+            var start = this.premiseRows.Count;
             if (rows is not null)
             {
-                into.AddRange(rows);
+                this.premiseRows.AddRange(rows);
             }
 
             for (var r = 0; r < keyRows?.Count; r++)
             {
-                AddRow(into, start, keyRows[r]);
+                AddRow(this.premiseRows, start, keyRows[r]);
             }
         }
     }
@@ -610,11 +610,11 @@ public sealed partial class Binding
     // their availability (a lookup is not a proof: the use is judged, SPEC 9.6, 8.5.2), with one non-Alias row per Contract
     // (FormAliases). A candidate reader demands no Contract, so it never extends. Returns FirstRows' classes, which a miss's writer
     // reads (G1406-64).
-    private IdentityClasses? PremiseRows(BoundType subject, BindingScope scope, List<PremiseRow> into)
+    private IdentityClasses? PremiseRows(BoundType subject, BindingScope scope)
     {
-        var start = into.Count;
-        var classes = this.FirstRows(subject, scope, into);
-        FormAliases(into, start, classes);
+        var start = this.premiseRows.Count;
+        var classes = this.FirstRows(subject, scope);
+        FormAliases(this.premiseRows, start, classes);
         return classes;
     }
 
@@ -624,7 +624,7 @@ public sealed partial class Binding
     private bool PremiseRefinesDeclaration(BoundType subject, Koto declaration, BindingScope scope)
     {
         var start = this.premiseRows.Count;
-        var classes = this.FirstRows(subject, scope, this.premiseRows);
+        var classes = this.FirstRows(subject, scope);
         var found = false;
         for (var i = start; !found && i < this.premiseRows.Count; i++)
         {

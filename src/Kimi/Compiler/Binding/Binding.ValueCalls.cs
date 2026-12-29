@@ -293,7 +293,7 @@ public sealed partial class Binding
         signature = null!;
         receiver = SemanticsKind.Owner;
         var (start, cuts) = (this.premiseRows.Count, this.LinkCuts);
-        read = this.FirstRows(owner, scope, this.premiseRows);
+        read = this.FirstRows(owner, scope);
         for (var i = start; i < this.premiseRows.Count; i++)
         {
             if (this.premiseRows[i] is not { Available: true, Clause: { Kind: ConstraintKind.Callable } fact })

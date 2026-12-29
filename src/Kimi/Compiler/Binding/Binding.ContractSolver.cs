@@ -3,8 +3,9 @@
 // ContractSolver (PlanB §4.1; DECISIONS BU-29, R7-C2a): premise derivation and evidence availability (SPEC 8.3): what the premises supply
 // for a proposition and its negation (Supply) under the request's view (ViewOf, the one derivation point); the rows they supply
 // for a subject (Enumerate) and the readers of the first walk's rows (FirstRows, R7-C2c2 c2-3b): SPEC 8.3.2's refinement row
-// (RowsRefine, the row's one predicate: PremiseRefines, for ProveConformance, SymbolicCapability and a parameter's iteration, and
-// retention's CopyPart); the same by declaration, for a parameter's indexing and arithmetic (PremiseRefinesDeclaration);
+// (RowsRefine, the row's one predicate: PremiseRefines, for ProveConformance, AddEvidenceRows, the capability judges (RequestCapability,
+// WithClassPremises, SymbolicCapability) and a parameter's iteration, and retention's CopyPart); the same by declaration, for a
+// parameter's indexing and arithmetic (PremiseRefinesDeclaration);
 // a value call's Callable Constraints, TryCallable and SelectValueCall; the bounds
 // of a Callable premise and of a requirement call, AvailableCallableEffects and AvailableEffectBounds; SPEC 8.3.2's Exact assumption
 // over the leaf rows for every atom and its negation, ExactAssumption, which Supply reads (c2-5b, c2-5b2); the callables a contract hands its body, retention's
