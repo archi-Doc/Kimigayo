@@ -473,8 +473,8 @@ public class CallableEffectBoundTest
     [Fact]
     public void FailedSelectedBoundsNeverChooseTheMoreGeneralOverload()
     {
-        const string Source = "func choose<F>(f: ref/F, value: i32) -> i32\n    F is Callable<() -> i32>\n        effect confined\n    return f()\n" +
-            "func choose<F>(f: ref/F, value: i32, spare: i32 = 0) -> i32\n    F is Callable<() -> i32>\n    return 0\n" +
+        const string Source = "alias One\nalias Two\ninternal group One\n    internal func choose<F>(f: ref/F, value: i32) -> i32\n        F is Callable<() -> i32>\n            effect confined\n        return f()\n" +
+            "internal group Two\n    internal func choose<F>(f: ref/F, value: i32, spare: i32 = 0) -> i32\n        F is Callable<() -> i32>\n        return 0\n" +
             "func noisy() -> i32\n    Console.writeLine(\"noisy\")\n    return 0\npublic func main() => _ = choose(noisy, 1)\n";
         AssertA4Record(Source, DiagnosticCode.UnsatisfiedEffectBound_Kd, MirTargetSide.At("choose(noisy, 1)", "noisy"));
     }

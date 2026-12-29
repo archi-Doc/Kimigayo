@@ -257,7 +257,7 @@ public sealed partial class OriginRowsTest
     [Fact]
     public void AConstructorlessLayersBodysSliceIsTheLayersRows()
     {
-        var c = MirBuildTest.Compile(Util + "open struct Base\n    protected init(a: i32 = 1) => ()\n    protected init(b: string = \"x\") => ()\n" +
+        var c = MirBuildTest.Compile(Util + "open struct Base\n    protected init(a: i32) => ()\n" +
             "struct Leaf: Base\n    public var n: i32 = Util.pick(3@ref, 4@ref)\n" + Main);
         Assert.True(c.Binding.Result.IsComplete, string.Join(", ", c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}")));
         var leaf = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<StructKoto>().Single(static x => x.Name == "Leaf").SymbolOf()!;

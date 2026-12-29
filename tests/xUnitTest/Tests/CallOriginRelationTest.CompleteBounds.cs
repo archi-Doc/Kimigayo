@@ -359,8 +359,8 @@ public partial class CallOriginRelationTest
     [InlineData("not", "sel(h)", "UnsatisfiedConstraint_Kd: let z = sel(h)")]
     public void ARegionWithAnOwnRelationAloneIsNotStatic(string form, string use, string atStatic)
     {
-        const string Head = "func need<T>(t: T) -> i32\n    T is Owned\n    return 1\nfunc id<T>(x: T) -> T => x@move\nfunc two<T>(a: T, b: T) -> T => a@move\n" +
-            "func sel<T>(t: T) -> i32\n    T is not Owned\n    return 1\nfunc sel<T>(t: T, d: i32 = 0) -> i32 => 2\nfunc use(s: ref{static}/ref{static}/i32)\n";
+        const string Head = "alias One\nalias Two\nfunc need<T>(t: T) -> i32\n    T is Owned\n    return 1\nfunc id<T>(x: T) -> T => x@move\nfunc two<T>(a: T, b: T) -> T => a@move\n" +
+            "internal group One\n    internal func sel<T>(t: T) -> i32\n        T is not Owned\n        return 1\ninternal group Two\n    internal func sel<T>(t: T, d: i32 = 0) -> i32 => 2\nfunc use(s: ref{static}/ref{static}/i32)\n";
         const string Slot = "    var h: Option<ref/ref{static}/i32> = ";
         var asked = "\n    let z = " + use + "\n" + Main;
         CompilationTestHelper.AssertRecordsAtLines(form, Head + Slot + ".None" + asked, "UnprovenConstraint_Kd: let z = " + use);
@@ -444,7 +444,7 @@ public partial class CallOriginRelationTest
     [InlineData("owned", "    let z = sel(#)", "UnprovenConstraint_Kd", "UnsatisfiedConstraint_Kd")]
     [InlineData("conditional-conformance", "    let z = mark(Cp<ref{#}/i32>.init(#))", "UnprovenConstraint_Kd", "UnsatisfiedConstraint_Kd")]
     [InlineData("conditional-copy", "    let z = copy(Cp<ref{#}/i32>.init(#))", "UnprovenConstraint_Kd", "UnsatisfiedConstraint_Kd")]
-    [InlineData("method", "    let z = m.sel(#)", "UnprovenConstraint_Kd", "UnsatisfiedConstraint_Kd")]
+    [InlineData("method", "    let z = m.sel(#, 0@i32)", "UnprovenConstraint_Kd", "UnsatisfiedConstraint_Kd")]
     [InlineData("reference", "    let f: (Bx<ref{#}/i32>) -> i32 = boxed", "AmbiguousBinding_Kd", "AmbiguousBinding_Kd")]
     [InlineData("and-literal", "    let z = both(#, 1)", "AmbiguousBinding_Kd", "AmbiguousBinding_Kd")]
     [InlineData("and", "    let z = both(#, 1@i32)", "", "")]
@@ -455,21 +455,21 @@ public partial class CallOriginRelationTest
     {
         const string Head = "func id<T>(x: T) -> T => x@move\ncontract Mark\nstruct Cp<T>\n    Self is Copy when T is Copy, T is Owned\n    Self is Mark when T is Owned\n    public let v: T\n" +
             "    public init(v: T) => self.v = v@move\nstruct Bx<T>\n    public let v: T\n    public init(v: T) => self.v = v@move\nstruct M\n    public init() => ()\n" +
-            "    public func sel<T>(self: ref/Self, t: T) -> i32\n        T is not Owned\n        return 1\n    public func sel<T>(self: ref/Self, t: T, d: i32 = 0) -> i32 => 2\n" +
-            "func sel<T>(t: T) -> i32\n    T is not Owned\n    return 1\nfunc sel<T>(t: T, d: i32 = 0) -> i32 => 2\n" +
-            "func mark<T>(t: T) -> i32\n    T is not Mark\n    return 1\nfunc mark<T>(t: T, d: i32 = 0) -> i32 => 2\n" +
-            "func copy<T>(t: T) -> i32\n    T is not Copy\n    return 1\nfunc copy<T>(t: T, d: i32 = 0) -> i32 => 2\n" +
-            "func both<T, U>(t: T, u: U) -> i32\n    T is not Owned\n    U is not Copy\n    return 1\nfunc both<T, U>(t: T, u: U, d: i32 = 0) -> i32 => 2\n" +
+            "    public func sel<T, K>(self: ref/Self, t: T, k: K) -> i32\n        T is not Owned\n        return 1\n    public func sel<T>(self: ref/Self, t: T, k: i32, d: i32 = 0) -> i32 => 2\n" +
+            "internal group One\n    internal func sel<T>(t: T) -> i32\n        T is not Owned\n        return 1\ninternal group Two\n    internal func sel<T>(t: T, d: i32 = 0) -> i32 => 2\n" +
+            "internal group One\n    internal func mark<T>(t: T) -> i32\n        T is not Mark\n        return 1\ninternal group Two\n    internal func mark<T>(t: T, d: i32 = 0) -> i32 => 2\n" +
+            "internal group One\n    internal func copy<T>(t: T) -> i32\n        T is not Copy\n        return 1\ninternal group Two\n    internal func copy<T>(t: T, d: i32 = 0) -> i32 => 2\n" +
+            "internal group One\n    internal func both<T, U>(t: T, u: U) -> i32\n        T is not Owned\n        U is not Copy\n        return 1\ninternal group Two\n    internal func both<T, U>(t: T, u: U, d: i32 = 0) -> i32 => 2\n" +
             "func held<T, S, F>(t: T, g: F) -> i32\n    T is not Owned\n    F is Callable<(i64) -> S>\n    return 1\nfunc held<T, F>(t: T, g: F, d: i32 = 0) -> i32 => 2\n" +
-            "func either<T>(t: T) -> i32\n    T is not (Owned or Copy)\n    return 1\nfunc either<T>(t: T, d: i32 = 0) -> i32 => 2\n" +
+            "internal group One\n    internal func either<T>(t: T) -> i32\n        T is not (Owned or Copy)\n        return 1\ninternal group Two\n    internal func either<T>(t: T, d: i32 = 0) -> i32 => 2\n" +
             "func boxed<T>(t: Bx<T>) -> i32\n    T is not Owned\n    return 1\nfunc boxed<T>(t: Bx<ref{origin q}/T>) -> i32 => 2\n" +
             "func plain<T>(t: Bx<T>) -> i32\n    T is not Owned\n    return 1\nfunc plain(t: Bx<ref{origin q}/i32>) -> i32 => 2\n" +
             "func use(p: ref{static}/i32, b: ref{origin b1}/i32, m: ref/M)\n    var v = p\n";
         foreach (var (region, let) in new[] { ("v", string.Empty), ("t", "    let t = id(v)\n"), ("t", "    let t = two(p, .Some(v))\n") })
         {
             var asked = Head + let + use.Replace("#", region) + "\n    v = ";
-            CompilationTestHelper.AssertRecordsAtLines(form, TwoFrom + asked + "b\n" + Main, At(atLocal));
-            CompilationTestHelper.AssertRecordsAtLines(form + "-v", TwoFrom + asked + "p\n" + Main, At(atStatic));
+            CompilationTestHelper.AssertRecordsAtLines(form, "alias One\nalias Two\n" + TwoFrom + asked + "b\n" + Main, At(atLocal));
+            CompilationTestHelper.AssertRecordsAtLines(form + "-v", "alias One\nalias Two\n" + TwoFrom + asked + "p\n" + Main, At(atStatic));
             string At(string code) => code.Length == 0 ? string.Empty : code + ": " + use.Replace("#", region).Trim();
         }
     }
@@ -487,12 +487,12 @@ public partial class CallOriginRelationTest
     [InlineData("fixed-binding", "    let a = V.init(x, y, #)\n", "ConstructorSelectionChanged_Kd: let a = V.init(x, y, #)")]
     public void AQuestionAskedOnceTakesNoAnswerByTheBoundsSoFar(string form, string use, string record)
     {
-        const string Head = "struct Cp<T>\n    Self is Copy when T is Copy, T is Owned\n    let v: T\n    public init(v: T) => self.v = v@move\n" +
+        const string Head = "alias One\nalias Two\nalias Three\nstruct Cp<T>\n    Self is Copy when T is Copy, T is Owned\n    let v: T\n    public init(v: T) => self.v = v@move\n" +
             "struct Ix<T>\n    Self is Indexable<i32>\n    associate Element is i32\n    Self is UniqIndexable<i32> when T is Owned\n    let v: T\n    var n: i32\n" +
             "    public init(v: T)\n        self.v = v@move\n        self.n = 0\n    public func index(self: ref/Self, key: ref/i32) -> ref{self}/i32 => self.n@ref\n" +
             "    public func indexUniq(self: uniq/Self, key: ref/i32) -> uniq{self}/i32 => self.n@uniq\n" +
             "struct A\n    public init() => ()\nstruct B\n    public init() => ()\nstruct C\n    public init() => ()\n" +
-            "func mk<T>(t: T) -> A\n    T is not Owned\n    return A.init()\nfunc mk<T>(t: T, d: i32 = 0) -> B => B.init()\nfunc mk<T>(t: T, d: bool = true) -> C => C.init()\n" +
+            "internal group One\n    internal func mk<T>(t: T) -> A\n        T is not Owned\n        return A.init()\ninternal group Two\n    internal func mk<T>(t: T, d: i32 = 0) -> B => B.init()\ninternal group Three\n    internal func mk<T>(t: T, d: bool = true) -> C => C.init()\n" +
             "func out(x: A) -> i32 => 1\nfunc out(x: B) -> i32 => 2\n" +
             "struct V<T, S>\n    public let k: i32\n    public init(x: ref/i32, y: ref/T, s: S)\n        self.k = 0\n    public init(x: ref/T, y: ref/T, s: S)\n        S is not Owned\n        self.k = 1\n" +
             G5;
@@ -552,9 +552,9 @@ public partial class CallOriginRelationTest
         var hold = $"Hold<ref{{{origin}}}/i32>";
         var types = "struct Hold<T>\n    T is Owned\n    public let v: T\n    public init(v: T) => self.v = v@move\n" +
             $"struct Label {{origin a}}\n    let text: {hold}\n    let r: ref{{a}}/i32\n    public init(text: {hold}, r: ref{{a}}/i32)\n        self.text = text@move\n        self.r = r\n";
-        var functions = "func own<T>(x: ref/T) -> i32\n    T is Owned\n    return 1\nfunc put<T>(x: ref/T) -> i32\n    T is not Owned\n    return 1\nfunc put<T>(x: ref/T, tag: i32 = 0) -> string => \"two\"\n" +
+        var functions = "func own<T>(x: ref/T) -> i32\n    T is Owned\n    return 1\ninternal group One\n    internal func put<T>(x: ref/T) -> i32\n        T is not Owned\n        return 1\ninternal group Two\n    internal func put<T>(x: ref/T, tag: i32 = 0) -> string => \"two\"\n" +
             $"func host(x: ref{{static}}/Label)\n    let r: {use}\n";
-        CompilationTestHelper.AssertRecordsAtLines(origin + use, types + functions + Main, expected);
+        CompilationTestHelper.AssertRecordsAtLines(origin + use, "alias One\nalias Two\n" + types + functions + Main, expected);
     }
 
     // SPEC 15.3.6 ("read as the value the call fixed, also where that value is only what it is read as without a candidate"), 15.6.5 (PLAN G3167): x0's one bound is

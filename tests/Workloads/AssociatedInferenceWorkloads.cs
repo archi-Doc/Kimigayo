@@ -162,10 +162,12 @@ internal static class AssociatedInferenceWorkloads
             "contract Flag\nstruct P<A, B>\n    Self is Flag when A is Flag, B is Flag\nstruct M\n    Self is Flag\n()";
 
     internal static string SharedConditionContracts(int n)
-        => SharedCondition("struct D<T>\n    T is B0\n", "T is K0") +
-            string.Concat(Enumerable.Range(0, n).Select(static i => $"contract K{i}\n    associate V is K{i + 1}\n    associate W is K{i + 1}\n" +
-                $"struct B{i}\n    Self is K{i}\n    associate K{i}.V is B{i + 1}\n    associate K{i}.W is B{i + 1}\n")) +
-            $"contract K{n}\n    associate V is Copy\nstruct B{n}\n    Self is K{n}\n    associate K{n}.V is M\nstruct M\n    Self is Copy\n()";
+        => SharedContracts(n, "M") + "struct M\n    Self is Copy\n()";
+
+    // PLAN Q-1724: the last one is E's Tag, which waits for D's X, whose condition asks it (valid: both are i32 by their other source).
+    internal static string SharedConditionInCycle(int n)
+        => SharedContracts(n, "E.(Kind).Tag") + "contract Kind\n    associate Tag\n    func t(self: ref/Self) -> Self.Tag\n    func t2(self: ref/Self) -> Self.Tag\n" +
+            "struct E\n    Self is Kind\n    public func t(self: ref/Self) -> D<B0>.(C).X => $abort(\"t\")\n    public func t2(self: ref/Self) -> i32 => 0\n()";
 
     // O-639 (e) A1e C2 (twin c2-form; valid by SPEC 8.5.4, 8.6.2, 8.9.2, 8.5.5: X is Option<bool>, E's Tag bool): D's two paths to C
     // (its explicit one and B's inherited one), whose closure names E's hole only in C's `associate V{origin a} is K for ref{a}/E`, so D's
@@ -199,6 +201,32 @@ internal static class AssociatedInferenceWorkloads
                 $"    public func b(self: ref/Self) -> R{(i + 1) % n}.(RC).Y => $abort(\"b\")\n" +
                 "    public func c(self: ref/Self) -> i32 => 0\n" +
                 $"    public func d(self: ref/Self) -> R{(i + 1) % n}.(RC).X => $abort(\"d\")\n")) + "()";
+
+    // PLAN Q-1724: rings of n definitions C0 to Cn-1, each reading the next one's value, by what stands on the way: nothing (`open`, so that no
+    // value has a Type), a source of its own beside it (`source`, and so in the next three: every value is i32), a premise that the value must
+    // hold (`premise`), a generic definition (`generic`), a second value under a condition (`condition`); every value written (`written`: a
+    // cycle); a parameter alone, whose value has its own source (`parameter`).
+    internal static string Ring(string shape, int n)
+    {
+        const string One = "contract CC\n    associate X\n    func a(self: ref/Self) -> Self.X\n";
+        const string Two = One + "    func b(self: ref/Self) -> Self.X\n";
+        const string Source = "    public func b(self: ref/Self) -> i32 => 0\n";
+        var (head, body) = shape switch
+        {
+            "open" => (One, "    Self is CC\n    public func a(self: ref/Self) -> #.(CC).X => $abort(\"a\")\n"),
+            "source" => (Two, "    Self is CC\n    public func a(self: ref/Self) -> #.(CC).X => $abort(\"a\")\n" + Source),
+            "premise" => (Two + "struct G<T>\n    T is Copy\n    Self is CC\n    public func a(self: ref/Self) -> T => $abort(\"a\")\n    public func b(self: ref/Self) -> T => $abort(\"b\")\n",
+                "    Self is CC\n    public func a(self: ref/Self) -> G<#.(CC).X>.(CC).X => $abort(\"a\")\n" + Source),
+            "generic" => (Two + "struct G<T>\n    T is CC\n    Self is CC\n    public func a(self: ref/Self) -> T.(CC).X => $abort(\"a\")\n    public func b(self: ref/Self) -> T.(CC).X => $abort(\"b\")\n",
+                "    Self is CC\n    public func a(self: ref/Self) -> G<#>.(CC).X => $abort(\"a\")\n" + Source),
+            "condition" => (One + "contract CD: CC\n    func b(self: ref/Self) -> Self.X\ncontract K\n    associate V\n    func k(self: ref/Self) -> Self.V\nstruct B\n    Self is K\n    public func k(self: ref/Self) -> i32 => 0\n",
+                "    T is B\n    Self is CC\n    Self is CD when T is K\n        public func b(self: ref/Self) -> i32 => 0\n    public func a(self: ref/Self) -> #<B>.(CC).X => $abort(\"a\")\n"),
+            "written" => (One, "    Self is CC\n    associate X is #.(CC).X\n    public func a(self: ref/Self) -> #.(CC).X => $abort(\"a\")\n"),
+            "parameter" => (One + "    func p(self: ref/Self, v: Self.X) -> ()\n", "    Self is CC\n    public func a(self: ref/Self) -> i32 => 0\n    public func p(self: ref/Self, v: #.(CC).X) -> () => ()\n"),
+            _ => throw new ArgumentOutOfRangeException(nameof(shape), shape, "No ring of this shape."),
+        };
+        return head + string.Concat(Enumerable.Range(0, n).Select(i => $"struct C{i}{(shape == "condition" ? "<T>" : string.Empty)}\n{body.Replace("#", $"C{(i + 1) % n}", StringComparison.Ordinal)}")) + "()";
+    }
 
     // R7-C4 (C4 ruling 11): a two-value chain of n definitions (valid by SPEC 8.5.5: every X and Y is i32), the model's `two_chain`.
     internal static string TwoValueChain(int n)
@@ -417,6 +445,13 @@ internal static class AssociatedInferenceWorkloads
         => "contract CC\n    associate X\n    func a(self: ref/Self) -> Option<Self.X>\ncontract Q\n    associate Y\nstruct N<T>\n" + members +
             string.Concat(Enumerable.Range(0, n).Select(i => $"struct C{i}\n    Self is CC\n    public func a(self: ref/Self) -> {link(i + 1)}.(Q).Y => $abort(\"a\")\n")) +
             $"struct C{n}\n    Self is CC\n    public func a(self: ref/Self) -> Option<i32> => $abort(\"a\")\n()";
+
+    // The Contracts and Types of SharedConditionContracts and SharedConditionInCycle, `last` the last one's Type.
+    private static string SharedContracts(int n, string last)
+        => SharedCondition("struct D<T>\n    T is B0\n", "T is K0") +
+            string.Concat(Enumerable.Range(0, n).Select(static i => $"contract K{i}\n    associate V is K{i + 1}\n    associate W is K{i + 1}\n" +
+                $"struct B{i}\n    Self is K{i}\n    associate K{i}.V is B{i + 1}\n    associate K{i}.W is B{i + 1}\n")) +
+            $"contract K{n}\n    associate V is Copy\nstruct B{n}\n    Self is K{n}\n    associate K{n}.V is {last}\n";
 
     private static string SharedCondition(string head, string condition)
         => "contract C\n    associate X\ncontract C2: C\n    func b(self: ref/Self) -> Self.X\ncontract C3: C\n    func c(self: ref/Self) -> Self.X\n" + head +

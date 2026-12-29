@@ -156,7 +156,7 @@ public class AnonymousArgumentInferenceTest(ITestOutputHelper output)
     [Fact]
     public void SelectedOuterCandidateChecksItsBodyOnce()
     {
-        const string Source = "func apply<F>(action: F)\n    F is Callable<() -> i32>\n    return\nfunc apply<F>(action: F, value: i32 = 0)\n    F is Callable<() -> i32>\n    return\napply(func [] () => missing)";
+        const string Source = "alias One\nalias Two\ninternal group One\n    internal func apply<F>(action: F)\n        F is Callable<() -> i32>\n        return\ninternal group Two\n    internal func apply<F>(action: F, value: i32 = 0)\n        F is Callable<() -> i32>\n        return\napply(func [] () => missing)";
         var c = MinimalEmissionTest.Analyze(Source);
         Assert.False(c.Binding.Result.IsComplete);
         c.Binding.ReportDiagnostics();
