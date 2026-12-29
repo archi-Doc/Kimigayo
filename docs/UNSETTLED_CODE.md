@@ -630,3 +630,38 @@ let mk = func [] ()
 - **Way out:** the Origin written at the Borrow, `let r: uniq{a}/i32 = (*p)@uniq` with an Origin a of the signature; run for all six (`p/y1-below-w` to `p/y6-function-w`, y5's `p/y5-rel-w2`).
 - **Cause:** by design; one kind of raw Borrow (R7-M798).
 - **Why it is not fixed:** no line can say what such a program does: a Function value is built over a slot that stays empty, only to relate two Origins. The everyday shape beside it, a callback over the raw Borrow that a nested Closure calls, has a way out of one word and stands in DECISIONS R7-M798, Moves.
+
+## UC26 Two parameters that are one Type only by the parts of a Tuple
+
+- **Program:** (`artifacts/units/q1767/rv1/q-par-v`)
+
+  ```kimi
+  func f<T, U, V>(p: ref{origin a}/i32, q: ref{origin c}/i32, b: ref/i32) -> i32
+      T is (U, ref{a}/i32)
+      T is (V, ref{a}/i32)
+      U is Owned
+      let w: Option<ref{b}/V> = .None
+      return 0
+  ```
+- **Right by SPEC:** valid by the reviewer's reading of 8.2.3 (the parts of one Tuple are one Type, so V is Owned as U is); the label is not blind.
+- **Today** (dev 44cc09a38): `UnprovenOriginRelation_Kd` at `ref{b}/V`.
+- **Cause:** the premise graph joins the atoms of projections with their class's key (`AddKeyPremises`), not those of parameters.
+- **Why it is not fixed:** no line says what such a program does; the one that names a projection (`V.(Tree).N`) is accepted, and so is one Type parameter written in both places.
+
+## UC27 An identity whose Origins are equal only through another identity
+
+- **Program:** (`artifacts/units/q1767/t/other-i`; the premises that matter)
+
+  ```kimi
+      U.(Q).Z is R<ref{a}/i32>
+      c outlives a
+      T.(P).X is U
+      S is ref{a}/i32
+      S is ref{c}/i32
+  ```
+
+  with an input `y: ref{origin c}/T.(P).X.(Q).Z`.
+- **Right by SPEC:** valid by the letter: 8.2.3 forbids an identity to use itself and what depends on it, not another identity. The label is not blind.
+- **Today** (dev 44cc09a38): `UnprovenConstraint_Kd` at `S is ref{c}/i32`.
+- **Cause:** an identity's own Origin judgment sets every premise of rule Identity aside, not its own alone.
+- **Why it is not fixed:** no line says what the program does; to ask which identity rests on which would need an analysis of dependence that Kimigayo does not have.
