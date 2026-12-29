@@ -201,11 +201,13 @@ public class PropertyParseTest
     }
 
     // SPEC 11.6, 15.3.3, F.7: a Property takes no Origin clause, a computed one and a requirement as little as a stored one: each below it is misplaced, whether the
-    // Type proves the relation or not, and what needs it is judged without it. The accessor takes the clause: its body and result have the relation, and each read proves it.
+    // Type proves the relation or not, and what needs it is judged without it; in an excluded arm too, where no relation is judged.
+    // The accessor takes the clause: its body and result have the relation, and each read proves it.
     [Theory]
     [InlineData(Two + "        a outlives b\n        get() -> ref{b}/i32 => self.x", "MisplacedSyntax_Kd 8:9 a outlives b | UnprovenOriginRelation_Kd 9:32 self.x")]
     [InlineData("struct Two {origin a, origin b}\n    a outlives b\n    let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\n    public computed first: ref{b}/i32\n        a outlives b\n        get() -> ref{b}/i32 => self.x", "MisplacedSyntax_Kd 6:9 a outlives b")]
     [InlineData("contract Source\n    property item: ref{self}/i32\n        static outlives self\n        get() -> ref{self}/i32", "MisplacedSyntax_Kd 3:9 static outlives self")]
+    [InlineData("struct Two {origin a, origin b}\n    let x: ref{a}/i32\n    let y: ref{b}/i32\n    #if false\n        public computed first: ref{b}/i32\n            a outlives b\n            get() -> ref{b}/i32 => self.x", "MisplacedSyntax_Kd 6:13 a outlives b, excluded in this Compilation")]
     [InlineData("contract Source\n    property item: ref{self}/i32\n        get() -> ref{self}/i32\n            static outlives self", "")]
     [InlineData(Two + Moved + "func pick(p: ref/i32, q: ref/i32) -> ref{q}/i32\n    p outlives q\n    let t: Two{a: p, b: q} = Two.init(p, q)\n    return t.first", "")]
     [InlineData(Two + Moved + "func pick(p: ref/i32, q: ref/i32) -> ref{q}/i32\n    let t: Two{a: p, b: q} = Two.init(p, q)\n    return t.first", "UnprovenOriginRelation_Kd 13:12 t, ")]
