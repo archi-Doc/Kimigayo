@@ -529,3 +529,29 @@ let mk = func [] ()
 - **Today:** refused, before Q-1720 too; no harm.
 - **Cause:** not traced (Binding, the proof of an identity; DECISIONS R7-M789).
 - **Why it is not fixed:** they were written to test the compiler; no line says what such a program does.
+
+## UC21 A C struct that holds the former one twice, at two Type arguments
+
+- **Program:** one step is a struct `G<k>` with two Fields of `G<k-1>`; here one step, in the measured program 24
+  (`artifacts/units/f-repairs/q1756/rv/p/g-fan-24`).
+
+  ```kimi
+  #Layout("C")
+  struct G0<T>
+      public let v: T
+
+  #Layout("C")
+  struct G1<T>
+      public let a: G0<[2 of T]>
+      public let b: G0<[3 of T]>
+
+  group Native
+      #LibraryImport("observer", "observe")
+      public func observe(node: ref/G1<i32>) -> i32
+  ```
+- **Right by SPEC:** valid (22.6). The answer is right, its time is wrong.
+- **Today:** with 24 steps `kimi check` takes 251 s; dev 924990821, before Q-1756, took 238 s beside it. 12 steps take no measurable
+  time. From 32 steps on the limit of PLAN G4026 ends the walk with the import's `Unsupported_Kd`.
+- **Cause:** every path gives `T` another Type, so there are 2^n Types, and the walk judges each (Binding, `CExchangeable`).
+- **Why it is not fixed:** no line can say what such a header is for: C has no generic structs. Structs without Type parameters that
+  hold one another twice are judged at once.

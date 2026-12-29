@@ -1536,3 +1536,4 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G2181** (class 2, a false `InternalInvariant_Kd`) by Q-1748 U1 (DECISIONS R7-M793): a rejected Attribute's declaration no longer fails the Copy of its body's operands.
   - **G1086** (a false `TransferRequired_Kd` under a failed `#Layout`): dev 5d3defad3 no longer gives it; its closing row in `FailedDeclarationUseTest` comes with Q-1748 U2.
   - **G4019** (class 2, an internal error at `inc@((i32) -> i32)`) by Q-1764 (DECISIONS BU-107): `@` erases no function, so the written target is a Type mismatch; SPEC 13.5.3 says so.
+  - **G716** (O-138 (a)'s checker for C imports) by Q-1756 (DECISIONS R7-M792): an import looks through one borrow, so there is no cycle to read; what is left, the limit of 32 structs by value, is G4026.

@@ -2153,7 +2153,7 @@ resumed by R4-M86 (2026-10-20).
     witness (`artifacts\units\g140u3\probes\`, dev CLI 2db002919): `IndependentInputPattern` (not reached: independentinput n20 6.03 s,
     n40 4.56 s), `IsConservative` and `MentionsSlot` (reached only on an invalid program), `CollectShapeDependencies` and
     `StoresTypeArgument` (no valid probe written yet), `CExchangeable` and `Closed` (reached: cexchangeable n31 and closed n40 killed at
-    60 s; their own units, c2 and c3).
+    60 s; their own units, c2 and c3). `CExchangeable` left the list with R7-M792.
 - **BU-20** (2026-10-21; A5 step 2 plan 2x-R14 under R4-M89) The intrinsic Contract table is a canonical table. `IntrinsicContract.Of`
   (`Binding/KimiLibraryKinds.cs`) has one row per `IntrinsicKind` and the columns Judged, Declaration, SelfRequirement and
   ConformanceJudged. `ProveConstraint`, a Contract's Self clause, `Register`, the conditional Self clause and `VerifyConformance` read
@@ -2570,6 +2570,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     `NextPathStep` root (SPEC 4.8.2; `IsBarePlace`); `PlaceOriginSource` then walks `NextPathStep`'s Place steps up to the first node
     carrying an Origin, and the exception ends.
   - Superseded in part by R7-M205 (raw-c C1a, 0fe9854774): the raw-Origin chain's write and borrow half, a layer's write and borrow as an Origin relation (R4-M110: "`uniq` is invariant in its target and no body Type states own storage"), whose reason SPEC 5.7 (h31) no longer gives; J4 is `OwningLayerBorrow_Kd` and the write rule `HolderWrite`.
+  - Superseded in part by R7-M791: G212's paragraph (the element-wise reading) and J4.
 - **BU-27** (2026-10-23; amended by R4-M145: a Place in Discard Context is a bare acquisition position; its Open discard sentence superseded by BU-98; designs A and B, B with A's
   `objuniq` Follow and A's residual issues; PLAN G226, G204, G192; unit bu27) A Borrow reached through safe borrow layers (`ref`,
   `uniq`, `objref`, `objuniq`, a pair layer by its admitted cases) is contained in each from its last dereference outward up to and
@@ -4430,6 +4431,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     ∃, ∀ and ∪ folds of a pure per-node test are equal over the set of nodes, and the first-visit order keeps ResultFixedForCall's Copy
     proofs in dev's order, repeats removed. BU-24's raw-role sites (ArchitectureRulesTest) follow the reads: HasUnsubstitutedOrigin's
     (ContractCalls) and HoldsHolder's (RawOrigins.Holder) move to the summary, two sites out and two in (OriginSummaries).
+  - Superseded in part by R7-M791: the holder bit and HoldsHolder. The layer is a Type's root alone (`IsOwningLayer`).
   - Stay walks (the sweep of BU-19's ungated Origin walks): ContainsOrigin's static walk for the old analysis's three calls, marked
     `[Transitional("R6-check")]` (PLAN G309's residue; the Origin-expression overload it calls is Binding's own since G306 and stays);
     StaticOnly and OverInputs, reached from the static Type relation (`PerCallShape`) without a Binding
@@ -7951,7 +7953,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     rule A had kept the target's own value in storage written through `with`'s raw Field (records at `var x` and `x@ref`).
     Rejected: a `TransferWrites` case for `replace` (a clause for one form; `replace` is no transfer operation).
   - Amended by R7-M165 (Q-909, 2026-12-04): Retains reads `Binding.NoStore`, which `TyCtxt.NoStore` publishes: the catalog's rows and every input a 4.9 operation does not write (SPEC 4.9.6), so BU-40 N5's `append` store-1 half is closed (that input is no output).
-- **BU-175 A Type walk has no count of its own (PLAN G647)** (2026-11-12; Front, Binding and MIR; Major; the Binding half's design
+- **BU-175 A Type walk has no count of its own (PLAN G647)** (`CExchangeable` superseded by R7-M792; 2026-11-12; Front, Binding and MIR; Major; the Binding half's design
   review 1 REVISE, design review 2 ACCEPT, implementation review 1 REJECT and its re-check ACCEPT, F's rulings 1-3; the Middle's
   consent C-205, REVISE then ACCEPT WITH NOTES) IMPL A.4; SPEC 13.5.3, 22.6.
   - **Rule.** A walk whose every step goes from a Type to one of its parts (a component, the Type below a `ref`/`uniq` layer by
@@ -11461,7 +11463,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     failed equality (ruling 43 (4): its Unit rejected 17 valid LocalOriginClauseTest rows, the solve's equality test lacking the use
     site's facts the walk reads).
   - Amended by DECISIONS R7-M617 (2026-12-23): a clause or an input premise over a marked variable reads the fixed partners of its class and rests on no mark.
-- **BU-242 A Move of a Tuple or fixed-array Place enclosing a `during self` layer is a read** (Front, 2026-11-21; PLAN G212's
+- **BU-242 A Move of a Tuple or fixed-array Place enclosing a `during self` layer is a read** (superseded by R7-M791: no Tuple or array encloses one; Front, 2026-11-21; PLAN G212's
   Binding half, R7 plan Z5 (an R7 exit row), Q-622; Major; the Middle's RP17 consent) SPEC 5.7, 13.5.3, 15.1.2; DECISIONS R4-M117
   item 6. Supersedes in part BU-24's G212 paragraph.
   - **Rule.** A Move of a Tuple or fixed-array Place enclosing a `during self` layer is a read (SPEC 5.7, R4-M117 item 6), so
@@ -22029,7 +22031,7 @@ Closure row of `MirCases.Branch`).
     Invalid, and a limit's site fails only at Final, so an argument's limit would lose the call's rest); a limited result read as
     inapplicable to keep rv's record (O-575 (b): a second rule for one position, keeping rv-v's false error and rv2v's selection of
     the other candidate; R4-M215 gives a `Final` part the located limit at every erased position).
-- **R7-M195 Raw pointers are outside ownership analysis** (2026-12-01 and 2026-12-02; the owner's C plan, O-603:
+- **R7-M195 Raw pointers are outside ownership analysis** (Q2 (d) and the element-wise reading superseded by R7-M791; 2026-12-01 and 2026-12-02; the owner's C plan, O-603:
   「rawまたはunsafeで、安全性に穴が空くのは許容します。」「C案で決定します。」; the owning layer and the other recommendations: 「推奨案でOKです。」「また、他の推奨提案も全て採用します。」;
   the application order, 2026-12-02: 「計画書を適用し、設計・実装を進めてください。」): a raw pointer's value carries no Loan and names no holder; within
   a body, a read, write or store through a raw layer retains and reaches nothing for A5, and a value read through one carries
@@ -22082,7 +22084,7 @@ Closure row of `MirCases.Branch`).
   that restricts access paths (a pointer formed before the write could not initialize the storage, and an exclusive path grants no
   right to release); a `Body(C)` boundary for the facts an unsafe body may rely on (SPEC 5.6 Buffer's `internal` length and the
   library's internal remainders would break their contracts).
-- **R7-M205 An owning raw layer's write and exclusive borrow: HolderWrite and the owning-layer borrow beside its node** (Front,
+- **R7-M205 An owning raw layer's write and exclusive borrow: HolderWrite and the owning-layer borrow beside its node** (its J4 superseded by R7-M791; Front,
   2026-12-02; raw-c C1a, commits 2, 2b and 3; Major; O-606, O-613 (a)) SPEC 5.7 (h31: Writing a Field, J4); DECISIONS R7-M195.
   Supersedes in part BU-242 (`JudgeHolderAccess` and its allowlist) and BU-24 (the raw-Origin chain's write and borrow half).
   - **HolderWrite.** A write, a Case construction and a Field declaration publish one Flag, `HirTables.HolderWrite`: whether the write
@@ -36004,7 +36006,7 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
   - **Moves:** gained: `folu-v`, `folu2-v`, `foln-v`, `ln-v`, `mrc-v`, `c33c-xm-v`, `c33c-2b-v`, with the gateway four of the owner's seven named narrowings (O-678), `r15-v`, `t9a-v`, `c33q-ii-v`, `c33q-hop-v`, and `r27-v` (valid: the owner withdrew O-793's answer on it). Refused: `c33q-up-i`; `c34-pn-v`, invalid by 15.8.2 (the owner's O-824 (A)), now with a Language error. No valid program lost.
   - **Each reader that keeps less for a "yes" has an invalid row:** the judge's opposite end `fb-i`; the value edge `c33-xm-i`, `c33r-2b-i`, `folu-i`, in a nested body `foln-i` and `can-i`, for a Loan `ln-i` and `lr-ret-i`, at `static` `rst-i`, for `Owned` `sst-i`; a published position `puid-i`, `pudn-i`, `c34g-mi-i`; a `let`'s close `q15-lt-i`.
   - **Rejected:** the end itself for a meet, with or without a clause in `ValueAt` (the two conditions above); "read in turn at a published position" here (PLAN G2601 owns those members); RS-6g c1's U0 (a narrow second read that finds no choice has no ceiling): without the second read there is no such answer; the fallback kept for a request that is not exact.
-- **R7-M449 Retention reads an owning raw layer's content at the layer, at every position and per holder (PLAN G2555)** (Middle, 2026-12-18; Q-1361, D-1996; class 1) SPEC 15.6.4 ("a part it holds by value"), 5.7, 5.2.1 Calls (row 13), 15.3.5.
+- **R7-M449 Retention reads an owning raw layer's content at the layer, at every position and per holder (PLAN G2555)** (a layer stands on a whole Field or payload element alone since R7-M791; Middle, 2026-12-18; Q-1361, D-1996; class 1) SPEC 15.6.4 ("a part it holds by value"), 5.7, 5.2.1 Calls (row 13), 15.3.5.
   - **Rule.** `RawReach` reads a raw layer by the step `Holdings` publishes for its entry (`StepOf`), wherever the walk meets it (SPEC 5.7's positions: a Field, a Tuple or fixed-array element there, a Case payload, a Tuple or array in one), in both folds. Past an `Own` (`during self`) layer the input fold walks each Type the layer states, in the holder's state (`OwnContent`: row 13's entries, Signature null), and the output fold what it admits (`Admitted`, unchanged). Past an `Address` layer neither fold walks anything (SPEC 15.6.4: "a raw argument retains nothing, however many raw layers it has").
   - **Rule (the state).** A storage walk's state names the holding instance where its Type holds a `during self` layer in its inline storage (`HoldsHolder`: the layer, or a Tuple or fixed array holding one), because what the layer admits is that instance's (`SelfAdmitted`, row 13). Elsewhere the holder changes no entry's reach and stays out of the key. This supersedes, for those Types only, G571's reason for keeping Written and Holder out of the key ("they only steer steps"). Without it, a second holder whose layer has the same Type was not entered, and component order decided the verdict (the review's `dd-n-two-F-i`).
   - **Rule (the depth).** The content is a part the holder holds by value beside the layer (SPEC 5.7), so it is read at the layer's own depth, the depth SelfContent used for a Field. The bound is unchanged for what dev read.
@@ -41553,6 +41555,18 @@ current plan's prefix (R7-M* during R7).
     - a request's walk empties its identity rows and its deferred mates when it returns (`LeaveRows`), no longer when the next one starts (`76ae10590c`): with fewer proofs after Binding, another proof is the last one, and what it left stood in the library's layer (`KimiLibraryShapeTest.NoLaterStepWritesTheLibraryLayer`, Milestone30 and Ranges).
     - §4.1 asks the premises after a part's no only "if it has an abstract part". That is left out: it refused valid programs with `InternalInvariant_Kd` (the first review's R1; `CopyOperationTest.TheCopyRuleGivesTheProofsAnswer`, the closed Types). U2 must publish answers for such closed Types too.
   - **Rejected:** a flag on `BoundType` (a Type has no premises, and the opt-in is its declaration's fact); a list of the ways a premise can prove a composed Type (an identity, a Contract's own premise, an override under its original's: the list is the prover's, and a copy of it goes stale; the reader asks it after a part says no); dropping Error from `ProveCopy` (its readers in Binding need the cause, SPEC 23.1.2).
+- **R7-M791 An exclusive borrow of an owning raw layer needs an unsafe context; the mark stands on a whole Field or payload element** (2026-12-29, the owner, O-1345, Q91 (1); unit Q-1756; Front, Binding; SPEC 5.7, 3.3.2)
+  - **Rule.** `b.data@uniq`, a typed or case borrow and a `uniq` match binding of the Place of a `raw{own}/T` publish `HirTables.HolderWrite` as a write does, so `RequiresUnsafe` alone asks for the context and `UnsafeBlockRequired_Kd` stands at the same node. `{own}` in a Tuple or a fixed array is the `InvalidOriginBinding_Kd` that it is in an alias, a Type argument or a signature.
+  - **Why the earlier answers no longer hold.** O-606 (J4) made the borrow an Error everywhere because safe code of another module could write `exchange(h@follow.data@uniq, with: q)`, and `drop` would release `q`. The unsafe context gives that write an author, as it gives `h@follow.data = q` one, and the two did not differ. O-603 Q2 (d) kept an older error, that of R4-M105, whose reason was an Origin relation (R4-M110); it went with raw Origins (R7-M195, R7-M205). The element-wise reading (G212) served a Tuple or array around the layer, which no program of the common measure needs: 83 accepted ones of 118,713 have it, all of them texts of compiler tests.
+  - **Where it is judged.** At the borrow that is final, by the leaf of its Place alone: `HolderPlace`, a stored Field whose Type is the layer (`IsOwningLayer`), through parentheses. A conversion's exclusive borrow and an exclusive case row (`JudgeHolderBorrow`), and a match Binding whose reach is exclusive at such a payload element (`BindPattern`). No implicit borrow asks: a pointer has no member function, and an argument lends nothing exclusively without `@uniq`. The need belongs to the body in which the borrow is written, as every need does (14.3).
+  - **Goes:** `OwningLayerBorrow_Kd` with its requirement, `PathOrigin`, `NonNullAtLayers`, `ReplaceHolder`, `HoldsHolder` with its bit in a summary, `CalleeOutcome.LendsCallee`. **Supersedes** R7-M205's J4 and `OwningLayerBorrow` with O-613 (a) (the owner's vocabulary entry), R7-M195's Q2 (d) and element-wise clauses, BU-242, BU-24's G212 paragraph, BU-63's holder bit, R4-M105's error for an exclusive borrow and its enclosing element, R4-M110's second answer, R4-M117 item 6, and in R7-M449's rule of the state the words "or a Tuple or fixed array holding one".
+  - **Price.** `{own}` in a Tuple or an array: two Fields, or a struct around the layer, take its place. An invalid program whose borrow fails for another reason too (a borrow in a constructor, a shared path) reports that reason alone, since the need of an operation that did not bind is unknown (`RequiresUnsafe`).
+  - **Rejected.** A judgment of its own in `LintUnsafe`: it would compute the fact twice. An Unsafe Block at the writes through the borrow: safe code writes through a `uniq/raw/T` that names no layer.
+- **R7-M792 A C import looks through one borrow** (2026-12-29, the owner, O-1345, Q91 (5); unit Q-1756; Front, Binding; SPEC 22.6; closes PLAN G716)
+  - **Rule.** `CExchangeable` takes `raw/T`, `ref/T` and `uniq/T` as data pointers without a look at `T`. The referent of the parameter's or result's own borrow is still judged, by value, so a forgotten `#Layout("C")` is still found.
+  - **Why the earlier answer no longer holds.** SPEC 22.6 asked for every struct behind every borrow, while `raw/T` never was judged so. O-138 (a) read the cycles of borrows coinductively, so that a C linked list passes. No borrow behind the parameter's own is walked now: there is no cycle to read, and the list passes all the same. The declaration of an import is its author's promise about the C side either way.
+  - **The walk.** Storage by value is finite (6.2; a cycle is an Error at its declaration, where the walk rests), but structs that hold one another twice have 2^n paths. A struct is judged again only on a longer path than before (`TypeMemo`, BU-19, one query for each referent): 32 of them took 198 s and take no time now. The bound of 32 structs by value (`CLayoutFieldBound`) stays: generic structs that hold the former one at two Type arguments are 2^n Types, which no table of Types ends (PLAN G4026).
+  - **Supersedes** O-138 (a) and, in BU-175's temporary limit, the borrows and their cycles. **Rejected.** A revisit through a borrow taken as eligible (G716's plan): no borrow is walked. No bound: 40 generic structs would not end. The bound as a second table beside `TypeMemo`: the memo keeps the depth.
 - **R7-M629 What is supplied at a region of the callee's body is held by the call's result** (Q-1509, Front, 2026-12-23; PLAN G3130; Major: an acceptance mover, class 1) SPEC 15.6.4, 15.6.5, 15.8.2.
   - **Defect.** What a call's result may hold is read from the callee's contract (`Retains`). It reads a returned Closure by the environment of its definition, `t: ref/V during h.s` with h.s a region of the callee's body, and read what h.s holds from the region's bounds alone (`AddRegionMeet`, `SourcesValue`). A supply at h.s is no bound of it (15.6.5), so the result held nothing of the captured borrow, and the caller could keep it past the drop of its place in safe code (`keep-i`; accepted by dev since W-637).
   - **Why it did not show before W-637.** The fit of the callee's own result recorded a bound on h.s though the body was complete, and that bound said by accident what the supply says. R7-M598 (2) removed it, rightly: a result's fit bounds nothing in its body. R7-M605 had taught the supply to the readers of a published position alone.
