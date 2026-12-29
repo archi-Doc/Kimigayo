@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Text.RegularExpressions;
 using Kimi;
 using Kimi.Compiler;
 using Kimi.Compiler.Backend;
@@ -66,6 +67,22 @@ public partial class TypeDagScalingTest
         Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(60), cancel)));
         var c = await run;
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+    }
+
+    // SPEC 9.1, 8.6.3 (PLAN G4001): two Types that hold one part on 2^40 paths, `T` or `U` at their ends, stand in two functions of one hash, whose
+    // other inputs differ, or in a requirement and its implementation, where nothing decides the requirement's end. A comparison decides each pair of
+    // parts once (SignatureEquals, FormedRelation); as a tree it meets 2^40 pairs, so the check has a deadline and fails, never hangs.
+    [Theory]
+    [InlineData("func f<T>(x: {T}, y: Array<Array<Array<i32>>>) -> i32 => 1\nfunc f<U>(x: {U}, y: Array<Array<Array<i64>>>) -> i32 => 2\n", "clean")]
+    [InlineData("contract Q\n    associate Own\n    func take(self: ref/Self, x: ref/{Self.(Q).Own}) -> i32\nstruct S\n    Self is Q\n    public func take(self: ref/Self, x: ref/{i32}) -> i32 => 1\n", "1*AssociatedTypeInferenceFailed_Kd")]
+    public async Task ASignatureComparisonDecidesEachPairOfSharedPartsOnce(string program, string records)
+    {
+        const string Pair = "contract C\n    associate Item\nstruct P<T>\n    Self is C\n    associate C.Item is (T, T)\n";
+        var source = Pair + Regex.Replace(program, "{([^}]*)}", static x => string.Concat(Enumerable.Repeat("P<", 40)) + x.Groups[1].Value + string.Concat(Enumerable.Repeat(">.(C).Item", 40)));
+        var cancel = TestContext.Current.CancellationToken;
+        var run = Task.Run(() => DiagnosticCorpus.RecordProfile(source), cancel);
+        Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(60), cancel)));
+        Assert.Equal(records, await run);
     }
 
     // R7-C2e2 e2-5a: a component summary lists only the constrained instances its own storage writes (never a component's, mapped), so

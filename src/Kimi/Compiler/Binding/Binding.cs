@@ -319,8 +319,7 @@ public sealed partial class Binding
         this.PrepareVirtualOverrides();
         this.ValidateContractDeclarations(DeclarationRank, DeclarationRank);
         this.PrepareEffectBounds();
-        this.capabilitiesReady = true;
-        this.contractHeadersReady = true; // The proofs answer from here on.
+        this.contractHeadersReady = true; // The proofs answer from here on (ProofsAnswer).
         this.JudgeHeaderDefaults();
         this.VerifyConformances();
         this.VerifyEarlyProjections();

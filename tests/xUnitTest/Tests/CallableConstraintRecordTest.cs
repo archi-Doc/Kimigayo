@@ -66,7 +66,7 @@ public class CallableConstraintRecordTest(ITestOutputHelper output)
     [Fact]
     public void AnUnknownCallableProofNeverSelectsAnotherCandidate()
     {
-        var source = Apply + "func apply<F>(f: ref/F, extra: i32 = 0) -> i32 => 0\npublic func main() -> ()\n    let n = 7\n    let f = func [n] () => n@ref\n    let v = apply(f@ref)\n";
+        var source = "alias One\nalias Two\ninternal group One\n    internal func apply<F>(f: ref/F) -> i32\n        F is Callable<() -> ref/i32>\n        let r = f()\n        return r@follow\ninternal group Two\n    internal func apply<F>(f: ref/F, extra: i32 = 0) -> i32 => 0\npublic func main() -> ()\n    let n = 7\n    let f = func [n] () => n@ref\n    let v = apply(f@ref)\n";
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.UnprovenConstraint_Kd), "f@ref"), (error.Code, Text(source, error.Span)));
     }
@@ -94,12 +94,12 @@ public class CallableConstraintRecordTest(ITestOutputHelper output)
     // argument (a fact-less UnprovenConstraint_Kd at the call before). An omitted header Type rests on that record.
     [Fact]
     public void AnUnknownProofOfAWorseCandidateIsNotOwed()
-        => Assert.True(DiagnosticCorpus.Check(Apply2("func apply2<F, G>(f: ref/F, g: ref/G) -> i32 => 0\n", "func (k: i32) -> i32 => k + 1")).Accepted);
+        => Assert.True(DiagnosticCorpus.Check(Apply2("internal group Two\n    internal func apply2<F, G>(f: ref/F, g: ref/G) -> i32 => 0\n", "func (k: i32) -> i32 => k + 1")).Accepted);
 
     [Theory]
-    [InlineData("", "func (k: i32) -> i32 => k + 1")]
-    [InlineData("func apply2<F, G>(f: ref/F, g: ref/G, extra: i32 = 0, more: i32 = 0) -> i32 => 0\n", "func (k: i32) -> i32 => k + 1")]
-    [InlineData("", "func (k) => k + 1")]
+    [InlineData("internal group Two\n", "func (k: i32) -> i32 => k + 1")]
+    [InlineData("internal group Two\n    internal func apply2<F, G>(f: ref/F, g: ref/G, extra: i32 = 0, more: i32 = 0) -> i32 => 0\n", "func (k: i32) -> i32 => k + 1")]
+    [InlineData("internal group Two\n", "func (k) => k + 1")]
     public void AnUnknownProofIsOwedByTheSelectedCandidate(string other, string waiting)
     {
         var source = Apply2(other, waiting);
@@ -128,7 +128,7 @@ public class CallableConstraintRecordTest(ITestOutputHelper output)
     [InlineData(", extra: i32 = 0, more: i32 = 0", true)]
     public void AnUnknownOwnedProofIsOwedByTheSelectedCandidate(string defaults, bool owed)
     {
-        var source = "func apply<T, G>(v: T, g: ref/G, extra: i32 = 0) -> i32\n    T is Owned\n    G is Callable<(i32) -> i32>\n    return g(1)\nfunc apply<T, G>(v: T, g: ref/G" + defaults + ") -> i32 => 0\n" +
+        var source = "alias One\nalias Two\ninternal group One\n    internal func apply<T, G>(v: T, g: ref/G, extra: i32 = 0) -> i32\n        T is Owned\n        G is Callable<(i32) -> i32>\n        return g(1)\ninternal group Two\n    internal func apply<T, G>(v: T, g: ref/G" + defaults + ") -> i32 => 0\n" +
             "func caller(p: ref/i32) -> i32 => apply(p, func (k: i32) -> i32 => k + 1)\npublic func main() => ()\n";
         var output = DiagnosticCorpus.Check(source);
         Assert.Equal(!owed, output.Accepted);
@@ -226,7 +226,7 @@ public class CallableConstraintRecordTest(ITestOutputHelper output)
     [Fact]
     public void WarmWaitingCallableSelectionAllocatesNothing()
     {
-        var c = MinimalEmissionTest.Analyze("func apply2<F, G>(f: ref/F, g: ref/G) -> i32\n    F is Callable<() -> i32>\n    G is Callable<(i32) -> i32>\n    return g(f())\nfunc apply2<F, G>(f: ref/F, g: ref/G, extra: i32 = 0) -> i32\n    F is Callable<() -> i32>\n    G is Callable<(i32) -> i32>\n    return 0\nlet n = 7\nlet f = func [n] () => n\nrequire apply2(f@ref, func (k: i32) -> i32 => k + 1) + apply2(f@ref, func (k) => k + 2) == 17 else => $abort(\"warm\")");
+        var c = MinimalEmissionTest.Analyze("alias One\nalias Two\ninternal group One\n    internal func apply2<F, G>(f: ref/F, g: ref/G) -> i32\n        F is Callable<() -> i32>\n        G is Callable<(i32) -> i32>\n        return g(f())\ninternal group Two\n    internal func apply2<F, G>(f: ref/F, g: ref/G, extra: i32 = 0) -> i32\n        F is Callable<() -> i32>\n        G is Callable<(i32) -> i32>\n        return 0\nlet n = 7\nlet f = func [n] () => n\nrequire apply2(f@ref, func (k: i32) -> i32 => k + 1) + apply2(f@ref, func (k) => k + 2) == 17 else => $abort(\"warm\")");
         var valid = true;
         Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete));
         Assert.True(c.Binding.CheckStartup(OutputKind.Application).IsComplete);
@@ -235,7 +235,7 @@ public class CallableConstraintRecordTest(ITestOutputHelper output)
     }
 
     private static string Apply2(string other, string waiting)
-        => "func apply2<F, G>(f: ref/F, g: ref/G, extra: i32 = 0) -> i32\n    F is Callable<() -> ref/i32>\n    G is Callable<(i32) -> i32>\n    let r = f()\n    return g(r@follow)\n" + other +
+        => "alias One\nalias Two\ninternal group One\n    internal func apply2<F, G>(f: ref/F, g: ref/G, extra: i32 = 0) -> i32\n        F is Callable<() -> ref/i32>\n        G is Callable<(i32) -> i32>\n        let r = f()\n        return g(r@follow)\n" + other +
             "public func main() -> ()\n    let n = 7\n    let f = func [n] () => n@ref\n    let v = apply2(f@ref, " + waiting + ")\n    Console.writeLine(\"\\(v)\")\n";
 
     private static string Text(string source, SourceSpan? span) => span is { } value ? source.Substring(value.Start, value.Length) : string.Empty;

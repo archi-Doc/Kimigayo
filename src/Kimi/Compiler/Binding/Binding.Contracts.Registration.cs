@@ -270,7 +270,7 @@ public sealed partial class Binding
     private void RegisterConformanceDeclaration(BindingSymbol type, BindingSymbol contract, IsKoto use, BindingScope scope, SyntaxFormKoto? premises)
     {
         var direct = this.impls.Register(type, contract, contract, use, scope, premises);
-        direct.Repeated = ReferenceEquals(direct.Identity.DirectClause, use); // a registration fact, not a duplicate decision (DuplicateClauses)
+        direct.Repeated = ReferenceEquals(direct.Identity.DirectClause, use); // a registration fact, not a duplicate decision (FailClauses)
         direct.Identity.DirectClause = use; // the last direct clause. Duplicates and collisions are ContractAgreement's (VerifyCollisions).
         var shape = contract.Contract!;
         for (var i = 0; i < shape.Ancestors.Count; i++)
