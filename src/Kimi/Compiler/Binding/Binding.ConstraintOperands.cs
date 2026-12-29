@@ -109,14 +109,15 @@ public sealed partial class Binding
     }
 
     // SPEC 23.1.2: whether a declaration is failed for the check reading it: Invalid, but not the declaration whose own validation step
-    // runs, whatever that step recorded against it (validationStep: a self-read is no failed input). Every read of a declaration's
-    // failure in a proof goes through it. Its readers (F's C2 ruling 328): InvalidDeclarationCause, the context's owner, which a leaf
-    // capability's Type reads (Capabilities' ObjectPayload and Sealed: a declaration whose own failure is its premise error keeps its
-    // context, SPEC 8.2.3, so k2n's own parent ObjectPayload is judged); and the raw failure of a
-    // conformance's Contract (ConformanceEvidence, ResolveConformance; uses of a failed Contract rest on its record,
-    // RecursiveContractTest's `Missing is Copy` rows).
+    // runs, whatever that step recorded against it (validationStep: a self-read is no failed input), nor one that the projection being
+    // proven stands in, whose part it is (provenProjection). Every read of a declaration's failure in a proof goes through it. Its readers
+    // (F's C2 ruling 328): InvalidDeclarationCause, the context's owner, which a leaf capability's Type reads (Capabilities' ObjectPayload
+    // and Sealed: a declaration whose own failure is its premise error keeps its context, SPEC 8.2.3, so k2n's own parent ObjectPayload is
+    // judged); and the raw failure of a conformance's Contract (ConformanceEvidence, ResolveConformance; uses of a failed Contract rest on
+    // its record, RecursiveContractTest's `Missing is Copy` rows).
     private bool DeclarationFailed(Koto declaration)
-        => HirTables.State(declaration) == BindingState.Invalid && !ReferenceEquals(declaration, this.validationStep);
+        => HirTables.State(declaration) == BindingState.Invalid && !ReferenceEquals(declaration, this.validationStep) &&
+            (this.provenProjection is not { } use || !IsWithin(use, declaration));
 
     private Koto? InvalidDeclarationCause(Koto declaration)
     {
@@ -148,7 +149,7 @@ public sealed partial class Binding
     // evaluation to its settle (BeginClearParts, EndClearParts), so a chain of works whose Types share their parts walks each part once,
     // not once per work. Its fixed inputs are the declaration contexts' states, which change during a request only through the change
     // signal's writer (Invalidated: AddProblem, FailPremise), so a moved signal begins a new query; the request binds no declaration (the
-    // engine runs after declarations are bound, ProofsAnswer) and runs inside one validation step (validationStep). Only a clear
+    // engine runs after declarations are bound, ProofsAnswer) and runs inside one check (validationStep, provenProjection). Only a clear
     // answer is kept, so a failed context is read, and joins the proof (ReadFailedDeclaration), at every query. Outside a request
     // the query is 0: no part is kept. A request begun inside another ends both queries (the outer one walks on without the memo).
     private uint ClearQuery()

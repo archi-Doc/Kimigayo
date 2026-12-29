@@ -605,7 +605,7 @@ public sealed partial class Binding
     {
         this.trialRefusal = null;
         this.failedCause = null;
-        this.validationStep = null; // A faulted Bind leaves no validation step marked for the next one.
+        this.validationStep = this.provenProjection = null; // A faulted Bind leaves no check marked for the next one.
         Array.Clear(this.proofScopes);
         this.failedUnknown = null;
         this.trialUnknown = null;

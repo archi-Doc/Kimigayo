@@ -314,7 +314,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            var proof = this.ProveConformance(self, candidate, scope.SelectionView, use); // SPEC 10.1 "Selection reads no Origin"; the call of the requirement leaves the view.
+            var proof = this.ProveConstraint(self, candidate, scope.SelectionView, use); // SPEC 10.1 "Selection reads no Origin"; the call of the requirement leaves the view.
             if (proof == ConstraintProof.Error)
             {
                 this.RequireConstraint(use, proof, this.capabilityMode);

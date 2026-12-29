@@ -150,8 +150,8 @@ public sealed class ConditionalCaptureTest
     // record, at the literal, whether the premise that would prove it is written past the limit (the proof held while the body was
     // bound, and MIR read the end's: an internal error) or none is; an entry that owes no Copy reaches no limit.
     [Theory]
-    [InlineData("Up is Copy", "func () -> i32", nameof(DiagnosticCode.AnalysisLimit_Kd))]
-    [InlineData("Up is Copy", "func [x] () -> i32", nameof(DiagnosticCode.AnalysisLimit_Kd))]
+    [InlineData("Up is Copy", "func () -> i32", null)] // Q-1774 (Q13 class 3, counted): V, accepted
+    [InlineData("Up is Copy", "func [x] () -> i32", null)] // Q-1774 (Q13 class 3, counted): V, accepted
     [InlineData("Up is Owned", "func () -> i32", nameof(DiagnosticCode.AnalysisLimit_Kd))]
     [InlineData("Up is Owned", "func [x] () -> i32", nameof(DiagnosticCode.AnalysisLimit_Kd))]
     [InlineData("Up is Copy", "func [x@move] () -> i32", null)]

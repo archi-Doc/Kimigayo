@@ -24,6 +24,9 @@ public sealed partial class Binding
     // step's own other checks, a self-read being no failed input; the context fails for every later check (DeclarationFailed).
     private Koto? validationStep;
 
+    // SPEC 23.1.2: the written projection whose conformance is being proven (ProveProjection).
+    private Koto? provenProjection;
+
     // FailedWrittenType's child walk, made once (FailedWrittenChild).
     private FailedWrittenChild? failedWrittenChild;
 
@@ -360,6 +363,11 @@ public sealed partial class Binding
     // failed clause that an Error premise is (G1418 r7), or the failed input its proof read (the cause channel). So the premise error is
     // derived exactly when every premise in error rests on another record (BindingReport.Add). A clause is a cause and never a part: the
     // owner keeps its context (KeepsPremiseErrorContext). A premise of the scope's own environment fails with its Error (FailPremise).
+    // A premise stands to be judged where the declaration obtains it directly (SPEC 8.2.3; the owner's O-1255 (A)): it is written, or a Contract
+    // that a written one names states it (Declares). One farther away is an Error where a judgment asks both polarities; a class of identical Types
+    // reads the positive rows alone, so such an identity used unasked is accepted (UNSETTLED_CODE: no Type meets both sides, nothing calls it).
+    // TEMPORARY, until the premises of a scope are whole before anything is asked (Q-1666; PLAN G4039): a premise on a pair's Semantics is judged at
+    // any distance. A use supplies it when it is bound, and what was answered before over the wider set (AdmittedSemantics) nothing asks again.
     // Whether one failed.
     private bool JudgeFacts(BindingScope scope, ConstraintEnvironment environment, ConstraintEnvironment facts, BindingMode mode, ref bool changed)
     {
@@ -367,6 +375,11 @@ public sealed partial class Binding
         var failed = false;
         foreach (var fact in facts.Facts)
         {
+            if (!facts.Declares(fact) && !(ClauseSubject(fact) is { } whole && SemanticsPremise(fact, whole)))
+            {
+                continue;
+            }
+
             if (facts.IsFailed(fact) || this.DerivedFailure(facts, fact) is not null)
             {
                 continue; // The premise's own judgment ran once; its state is Failed (here, or at its origin: ruling 282).
@@ -608,7 +621,18 @@ public sealed partial class Binding
 
         // SPEC 8.13.2, 15.6.1: a header that restates its original's contract is proven from that contract.
         var subject = this.CompletedSubject(use.Use, use.Type);
-        return CombineProof(published ? ConstraintProof.Proven : this.CheckTypeConstraints(subject, scope, site, this.RestatedBy(ProjectionDeclarationOwner(use.Use))), this.ProveConformance(subject, this.CompletedContract(use.Use, use.Contract), scope, site), true);
+        return CombineProof(published ? ConstraintProof.Proven : this.CheckTypeConstraints(subject, scope, site, this.RestatedBy(ProjectionDeclarationOwner(use.Use))), this.ProveProjection(use.Use, subject, this.CompletedContract(use.Use, use.Contract), site), true);
+    }
+
+    // SPEC 8.5.1, 23.1.2: that the subject of a written projection has the Contract it names. The projection is a part of each declaration that
+    // it stands in, so none of their failures is an input of this proof: `U.(C).X` without `U is C` is reported beside another clause of its
+    // function that failed.
+    private ConstraintProof ProveProjection(Koto use, BoundType type, BindingSymbol contract, QuerySite site)
+    {
+        this.provenProjection = use;
+        var proof = this.ProveConstraint(type, contract, this.ConstraintScope(use), site);
+        this.provenProjection = null;
+        return proof;
     }
 
     private void ValidateClosedTypeConstraints(BindingMode mode)
@@ -1325,7 +1349,7 @@ public sealed partial class Binding
                 return type.Symbol?.ObjectPayloadOptOut is null;
             }
 
-            if (this.RequestCapability(type, this.Library.ObjectPayload, scope, site) == ConstraintProof.Proven)
+            if (this.ProveConstraint(type, this.Library.ObjectPayload, scope, site) == ConstraintProof.Proven)
             {
                 return true;
             }
@@ -1341,7 +1365,7 @@ public sealed partial class Binding
             // SPEC 8.1.1, 8.5.1: only a pair's target needs evidence; an associated Type denotes a complete Type, as every other one does.
             return true;
         }
-        else if (this.RequestCapability(type, this.Library.ObjectPayload, scope, site) == ConstraintProof.Proven)
+        else if (this.ProveConstraint(type, this.Library.ObjectPayload, scope, site) == ConstraintProof.Proven)
         {
             // SPEC 8.7.3: ObjectPayload proves the pair's target a complete owner value Type.
             return true;

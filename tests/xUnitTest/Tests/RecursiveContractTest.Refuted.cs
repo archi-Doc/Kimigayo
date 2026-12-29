@@ -532,7 +532,7 @@ public sealed partial class RecursiveContractTest
     // Type arguments or a projection path do: one record at each Contract on a cycle.
     [Theory]
     // Any Type arguments: the reference grows, is swapped, or names a projection; one clause of two or more Contracts is each one's.
-    [InlineData("assoc", "contract D<U>\n    associate M\n    associate N is D<Self.(D<U>).M>\n", "CyclicBinding_Kd: contract D<U> | UnprovenConstraint_Kd: associate N is D<Self.(D<U>).M>")]
+    [InlineData("assoc", "contract D<U>\n    associate M\n    associate N is D<Self.(D<U>).M>\n", "CyclicBinding_Kd: contract D<U>")] // Q-1774 (Q13): the projection rests on D's record
     [InlineData("swap", "contract Tree\n    associate Child\ncontract SW<A, B>: Tree\n    Self.(Tree).Child is SW<B, A>\n", "CyclicBinding_Kd: contract SW<A, B>: Tree")]
     [InlineData("two", "contract Tree\n    associate Child\ncontract P<A>: Tree\n    Self.(Tree).Child is Q<Option<A>>\ncontract Q<B>: Tree\n    Self.(Tree).Child is P<B>\n", "CyclicBinding_Kd: contract P<A>: Tree | CyclicBinding_Kd: contract Q<B>: Tree")]
     [InlineData("set", "contract Tree\n    associate Child\ncontract E<A>: Tree\n    Self.(Tree).Child is E<Option<A>>\n    Self.(Tree).Child is F<A>\ncontract F<B>: Tree\n    Self.(Tree).Child is E<B>\n", "CyclicBinding_Kd: contract E<A>: Tree | CyclicBinding_Kd: contract F<B>: Tree")]
@@ -549,7 +549,7 @@ public sealed partial class RecursiveContractTest
     // whose qualifier the refused Constraint would prove (path) or that names the refused Contract's own arguments (assoc) keeps its own
     // record, as it does where a Contract failed for another reason.
     [InlineData("stream", "contract Stream\n    Self.(Stream).Head is Option<Self.(Stream).Next.(Stream).Head>\n    associate Next is Stream\n    associate Head\n", "CyclicBinding_Kd: contract Stream")]
-    [InlineData("path", "contract E\n    associate Next is E\n    associate Up\ncontract D\n    associate P is E\n    Self.(D).P.(E).Up is Option<Self.(D).P.(E).Next.(E).Up>\n", "CyclicBinding_Kd: contract E | UnprovenConstraint_Kd: Self.(D).P.(E).Up is Option<Self.(D).P.(E).Next.(E).Up>")]
+    [InlineData("path", "contract E\n    associate Next is E\n    associate Up\ncontract D\n    associate P is E\n    Self.(D).P.(E).Up is Option<Self.(D).P.(E).Next.(E).Up>\n", "CyclicBinding_Kd: contract E")] // Q-1774 (Q13): the projections rest on E's record
     [InlineData("library", "contract D\n    associate P is Iterator\n    associate Next is D\n    Self.(D).P.(Iterator).Item is Option<Self.(D).Next.(D).P.(Iterator).Item>\n", "CyclicBinding_Kd: contract D")]
     [InlineData("inherited", "contract Base\n    associate Next is Base\n    associate X\n    associate Y\n    Self.(Base).X is Option<Self.(Base).Next.(Base).Y>\ncontract K: Base\n    Self.(Base).Next is K\n    Self.(Base).Y is Self.(Base).X\n", "CyclicBinding_Kd: contract Base | CyclicBinding_Kd: contract K: Base")]
     [InlineData("qualifier", "contract DQ<U>\n    associate M\n    Self.(DQ<Option<U>>).M is i32\n", "UnprovenConstraint_Kd: Self.(DQ<Option<U>>).M is i32")]

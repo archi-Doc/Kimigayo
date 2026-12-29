@@ -291,7 +291,7 @@ public sealed partial class Binding
                 return false;
             }
 
-            var proof = this.RequestCapability(source, this.Library.ObjectPayload, scope, conversion);
+            var proof = this.ProveConstraint(source, this.Library.ObjectPayload, scope, conversion);
             if (proof != ConstraintProof.Proven)
             {
                 this.RequireConstraint(conversion, proof, this.capabilityMode);

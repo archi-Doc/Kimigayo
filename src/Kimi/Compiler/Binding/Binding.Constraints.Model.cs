@@ -538,8 +538,10 @@ internal sealed class ConstraintEnvironment
     // written after the mark is a use's (the syntax-triggered supply). Known exception (read, not measured): an
     // override's implementation premises are expanded again after its signature is bound (PrepareVirtualOverridePremises), so there the
     // mark also covers that signature's use supply. Temporary: the phase of repairs removes that supply (R7-M44, O-1167), after which every derived fact is
-    // the declaration's and this split goes. Cost: a linear scan of the declared derived facts, asked only by PublishDeclared (RP8's spm rows measure it).
-    private bool Declares(BoundConstraint fact)
+    // the declaration's and this split goes. It is also what a declaration obtains directly (SPEC 8.2.3; O-1255 (A)), which JudgeFacts judges and
+    // ValidateAssociatedOverlapAgreement pairs; in a Contract's own scope it reaches two steps, in a conditional conformance's three (one for each
+    // time the scope is expanded before the mark). Cost: a linear scan of the declared derived facts for each fact asked (RP8's spm rows measure it).
+    internal bool Declares(BoundConstraint fact)
     {
         if (this.DirectFacts.Contains(fact))
         {
