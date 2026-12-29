@@ -52,8 +52,10 @@ namespace Kimi.Compiler;
 // - Must not: record or fail; decide by a declaration's kind what a use is (the sites call it).
 public sealed partial class Binding
 {
-    // The conditions that one use reads for what they supply (Supply): a use that rests on more is a limit (unreadSupplies).
-    private const int SupplyLimit = 1 << 12;
+    // The conditions that one use reads for what they supply (Supply), and the height of a Type that one of them is of: a use that rests on more, as a finite program that forks at every level may, or on a taller
+    // one, as one whose Types grow for ever, is a limit (unreadSupplies).
+    private const int SupplyLimit = 1 << 15;
+    private const int SupplyHeight = 1 << 8;
 
     // SPEC 8.6.1, 8.3.3 (PLAN G2242, G2426): what a body owed before its pass published the columns, each an atom (Constraint), a Type that it
     // formed (Formed) or a Closure whose header it bound (neither: StateEvidence), with its use and body: the constant initializer of a
@@ -102,7 +104,7 @@ public sealed partial class Binding
     // SPEC 8.6.2, 8.9.2 (PLAN G3127): the inherited paths that a verification which knows the pass's columns refuses: no way in them (StandsAtItsType).
     private readonly HashSet<BoundConformancePath> refusedWays = [];
 
-    // The uses that rest on more conditions than Supply reads (SupplyLimit), or on one of several references that only the Final check tells apart (AddEvidenceRows): each a limit (JudgeOpenUses).
+    // The uses that rest on more conditions than Supply reads (SupplyLimit, SupplyHeight), or on one of several references that only the Final check tells apart (AddEvidenceRows): each a limit (JudgeOpenUses).
     private readonly List<Koto> unreadSupplies = new();
 
     // SPEC 15.6.4 (PLAN G3188): what leads to a callable (PublishLeading): each declared conformance whose evidence does, by its Type's declaration and by none, for a subject that names no
@@ -2370,8 +2372,8 @@ public sealed partial class Binding
     }
 
     // SPEC 15.8.2, 15.6.4 (PLAN G3093, G3151, G3188): what the evidence of a body's use supplies there, all that a body which it reaches may store: what each condition that it rests on
-    // hands on (AddHandedBy), and of the paths of one conformance only what each gives (HandedOn, Common): a least fixed point over the conditions, each read once. It reads
-    // SupplyLimit conditions at most: a use that rests on more, as one whose Types grow for ever or a finite one that forks at every level, is a located limit.
+    // hands on (AddHandedBy), and of the paths of one conformance only what each gives (HandedOn, Common): a least fixed point over the conditions, each read once. A use
+    // that rests on more than it reads (SupplyLimit, SupplyHeight) is a located limit.
     private void Supply(List<BoundConstraint> atoms, in EvidenceUse at)
     {
         HashSet<Giver> givers = [];
@@ -2398,7 +2400,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (read.Count == SupplyLimit)
+            if (read.Count == SupplyLimit || giver.Atom?.Subject is { Height: > SupplyHeight })
             {
                 if (this.RecordsFacts)
                 {

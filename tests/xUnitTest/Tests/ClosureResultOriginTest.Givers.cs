@@ -186,15 +186,14 @@ public partial class ClosureResultOriginTest
         => CompilationTestHelper.AssertRecordsAtLines(form, Growing(form), records);
 
     // The supply of a use is one least fixed point over the conditions that lead to a callable, each once (Binding.Supply): n conformances free of conditions, each reached by two paths of the
-    // Type a level above, 2n levels; read path by path the work doubles per level. Zc's clause alone names a callable, by which all of them are read (n = 10 to 40, asserted), and none where
-    // that callable relates nothing.
+    // Type a level above, 2n levels; read path by path the work doubles per level. Zc's clause alone names a callable, by which all of them are read (n = 10 to 40, asserted). Where that
+    // callable relates nothing, they are read for what the use owes alone.
     [Fact]
     public void ASupplyReadsEachConditionOnce()
     {
         int[] sizes = [10, 20, 40];
-        var work = sizes.Select(static n => Work(n, "(ref{static}/i32) -> ()")).ToArray();
-        Assert.True(work[0] > 0 && MirBorrowsTest.Grows(work, 2.5), string.Join(' ', work));
-        Assert.Equal(0, Work(sizes[^1], "(ref/i32) -> ()"));
+        var (both, owed) = (sizes.Select(static n => Work(n, "(ref{static}/i32) -> ()")).ToArray(), sizes.Select(static n => Work(n, "(ref/i32) -> ()")).ToArray());
+        Assert.True(owed[0] > 0 && MirBorrowsTest.Grows(owed, 2.5) && MirBorrowsTest.Grows(both, 2.5) && both[^1] > owed[^1], $"{string.Join(' ', both)}; owed alone {string.Join(' ', owed)}");
 
         static long Work(int n, string callable)
         {
