@@ -631,8 +631,7 @@ public sealed partial class Binding
 
     // SPEC 15.6.5, 5.2.2: whether `longer outlives shorter`, a relation that `body` requires and leaves as its row, holds at the use: the
     // premises prove it, or each end left begins no chain. A raw Borrow's region in the body that formed it is such an end
-    // (AnchorsTopIn): the requirement asks nothing of it, but that an exclusive one, whose bound excludes `static`, never reaches an Origin
-    // at `static` (OriginPremiseClosure.AtStatic). It proves nothing else: what A5 finds on the chains through the region decides. A request
+    // (AnchorsTopIn): the requirement asks nothing of it. It proves nothing else: what A5 finds on the chains through the region decides. A request
     // that leaves no row asks the proof (ProvesOriginOutlives), where the region is as any inferred region, one that a use may narrow.
     private OriginEntailment AnswerRequired(BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition)
     {
@@ -645,7 +644,7 @@ public sealed partial class Binding
 
         if (longer.Kind != OriginKind.Intersection)
         {
-            return AnchorsTopIn(longer, body) && !(longer.Exclusive && this.AtStatic(this.OriginAtUse(shorter, use, comparison, new(condition)), use, body, comparison, condition)) ? OriginEntailment.Proven : answer;
+            return AnchorsTopIn(longer, body) ? OriginEntailment.Proven : answer;
         }
 
         var least = OriginEntailment.Proven;
@@ -655,21 +654,6 @@ public sealed partial class Binding
         }
 
         return least;
-    }
-
-    // Whether `origin` is at `static` by the premises of a request at `use` (OriginPremiseClosure.AtStatic).
-    private bool AtStatic(BoundOrigin origin, Koto use, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition)
-    {
-        var environment = this.BeginRequest(use, body, comparison, origin, null) ??
-            throw new InvalidOperationException($"The premise environment of `{origin}` is not ready: its construction depends on itself (PLAN G74).");
-        try
-        {
-            return environment.Closure.AtStatic(environment.Closure.Node(origin, out _), condition);
-        }
-        finally
-        {
-            this.EndRequest(environment);
-        }
     }
 
     // SPEC 15.4.4 (PLAN G74 U1): the constraint a fit collects. A fit that requires a value to outlive an Origin omitted in a local's

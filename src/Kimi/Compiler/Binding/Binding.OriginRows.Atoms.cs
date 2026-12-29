@@ -438,8 +438,7 @@ public sealed partial class Binding
         return kind;
     }
 
-    // A root's class: an inference or a shared raw anchor of B Inferred, an exclusive raw anchor Finite (row 8; SPEC 15.6.5: its bound excludes
-    // only `static`, which its judge asks, MirOrigins.AtStatic); a Borrow of mutable static storage formed in B, a site's or an accessor's
+    // A root's class: an inference or a raw anchor of B Inferred (row 8; SPEC 15.6.5); a Borrow of mutable static storage formed in B, a site's or an accessor's
     // `storage`, Finite (row 7; an immutable one's is `static` and no atom, PlaceOrigin); a place read through a reference Inferred (row 3's
     // referent clause: a Borrow through a referent, or a stored accessor's instance `storage` through its receiver); any other root Finite
     // (rows 3-5).
@@ -447,7 +446,7 @@ public sealed partial class Binding
     {
         if (role == ProjectionRole.None)
         {
-            return atom.Exclusive ? OriginAtomKind.Finite : OriginAtomKind.Inferred;
+            return OriginAtomKind.Inferred;
         }
 
         if (role is not (ProjectionRole.Place or ProjectionRole.Storage))
@@ -467,7 +466,7 @@ public sealed partial class Binding
     // parameter, a temporary or a constructor's or `drop`'s receiver of that body, in mutable static storage, or in an environment binding in
     // a Consuming call. Read after the receiver resolution (ResolveReceiver), which gives an environment binding's Borrow ρ under a borrowed
     // receiver: fixed in its Closure's body and no Borrow of the evaluating one's, whichever body formed its atom first. Never a raw anchor,
-    // whose bound excludes only `static`, nor an Origin that is fixed or pending there.
+    // which has no bound, nor an Origin that is fixed or pending there.
     private bool BoundByItsBody(BoundOrigin atom)
         => atom is { Kind: OriginKind.Projection, Body: { IsBody: true } body } && RoleOf(atom) is not ProjectionRole.ClosureValue and var role && RootOf(atom, role, body) &&
             !FixedIn(atom, body) && !PendingAtom(atom) && this.RootKind(atom, role) == OriginAtomKind.Finite;

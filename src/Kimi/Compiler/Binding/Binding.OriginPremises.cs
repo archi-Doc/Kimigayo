@@ -1560,7 +1560,7 @@ public sealed partial class Binding
 
     // SPEC 15.4.3, 8.1.1: an input's unnamed pair Origin, the pair's own `o` or an application's input atom (BorrowCondition), is `static` in
     // each case where its binder is no borrow, as its call reads it (PairOuterImage, CallType): an edge that fixes the binder so, which a
-    // closure follows only where its every case does (OriginPremiseClosure.Entails' parts, A5's classes, AtStatic); none where the binder
+    // closure follows only where its every case does (OriginPremiseClosure.Entails' parts, A5's classes); none where the binder
     // admits borrows alone.
     private void AddOwnerCase(OriginPremiseEnvironment environment, BoundType input)
     {
