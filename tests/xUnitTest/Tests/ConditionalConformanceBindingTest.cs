@@ -169,6 +169,33 @@ public class ConditionalConformanceBindingTest
         Assert.Equal((records, records), (DiagnosticCorpus.RecordProfile(Head + a + b), DiagnosticCorpus.RecordProfile(Head + b + a)));
     }
 
+    // SPEC 8.9.2, 8.2.3 (Q-1730): both paths can hold, where T.(K).A is `ref{a}/i32` and `ref{b}/i32`, and must map PA.C to one Type there. The head of Y gives i32 whatever T.(K).A is.
+    [Theory]
+    [InlineData("i32", "clean")]
+    [InlineData("i64", "2*IncompatibleContractImplementation_Kd")]
+    public void PathsThatMeetAtTwoOriginsOfOneTypeMustAgree(string other, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile($$"""
+            contract K
+                associate A
+            contract L
+                associate C
+            struct Y<U>
+                Self is L
+                associate L.C is i32
+            contract PA
+                associate C
+            contract CA: PA
+            contract CB: PA
+            struct Op<T> {origin a, origin b}
+                T is K
+                Self is CA when T.(K).A is ref{a}/i32
+                    associate PA.C is Y<T.(K).A>.(L).C
+                Self is CB when T.(K).A is ref{b}/i32
+                    associate PA.C is {{other}}
+                public let s: ref{a}/i32
+                public let l: ref{b}/i32
+            """));
+
     // SPEC 8.9.2, 8.2.3, 15.3.4 (PLAN G3409): `E is (D) -> i32` holds where D is the parameter's whole Function Type, whatever per-call Origin
     // that one quantifies, so both paths can hold and must map Base.A to one Type. Taken as apart, they let the value of one mapping be read
     // as the other's: 4096 as a reference, an access violation in safe code.
