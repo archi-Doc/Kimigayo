@@ -11,7 +11,7 @@ namespace Kimi.Compiler;
 //   solve, a skeleton with its variables' values (SubstituteSlotVariables, SlotValuesOf, SlotValue) and the inference with the values
 //   in place of its variables (SettleSlotVariables); the per-query tables of the skeleton walk, of the substitution and of the
 //   bindings' collection (slotCollectMemo, which CollectOriginInference reads), and the work counters the scaling tests read.
-// - Inputs: a slot's bindings (SlotBinding, newest first, each at its composed polarity), the call and its OriginInference; after the
+// - Inputs: a slot's bindings or its Type without one (SlotBinding, newest first, each at its composed polarity), the call and its OriginInference; after the
 //   solve, its slot values, one per variable index.
 // - Outputs: the skeleton the slot's frame keeps during the solve; the skeleton substituted with the values; the settled inference.
 // - Invariants: a variable's bounds are a function of its key (design R1.3 (b)'s theorem), so positions with one key share one
@@ -62,13 +62,13 @@ public sealed partial class Binding
         return false;
     }
 
-    // G1128 (SPEC 10.8 as revised, 15.3.6): the skeleton of a slot's bindings: the structure they agree in, with each Origin
-    // position a slot variable of the call, one per distinct (bindings' sub-Types, polarity) query (B2), so a DAG-shaped binding gives
+    // G1128 (SPEC 10.8 as revised, 15.3.6): the skeleton of a slot's bindings, or of `held`, the Type that the expected result alone gave it: the structure
+    // they agree in, with each Origin position a slot variable of the call, one per distinct (bindings' sub-Types, polarity) query (B2), so a DAG-shaped binding gives
     // one variable per distinct part. `covariant`: every binding of the slot is (SlotFrame.BindsCovariantly), so a position's polarity in the
     // Type is the polarity of each bound there.
-    private BoundType SlotSkeleton(SlotBinding head, bool covariant, Koto call, OriginInference inference)
+    private BoundType SlotSkeleton(BoundType held, SlotBinding? head, bool covariant, Koto call, OriginInference inference)
     {
-        var count = 0;
+        var count = head is null ? 1 : 0;
         for (var node = head; node is not null; node = node.Next)
         {
             count++;
@@ -78,6 +78,7 @@ public sealed partial class Binding
         try
         {
             var k = 0;
+            parts[0] = held; // Until a binding takes its place.
             for (var node = head; node is not null; node = node.Next)
             {
                 parts[k++] = node.Type;

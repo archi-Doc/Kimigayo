@@ -443,7 +443,8 @@ public sealed partial class Binding
         }
 
         // G1128 (SPEC 10.8 as revised, 15.3.5, 15.3.6; design R1.3 (a), (e)): after the evidence pass, each slot not fixed with more than
-        // one distinct binding (B's rent condition of 11-21 04:12 as F's ruling 38 narrows it; SlotFrame.BindsDistinctTypes) takes its
+        // one distinct binding (B's rent condition of 11-21 04:12 as F's ruling 38 narrows it; SlotFrame.BindsDistinctTypes), or whose Origins the
+        // expected result may bound beside its one Type (ResultBounds; PLAN G3966), takes its
         // skeleton (SlotSkeleton), whose slot variables each binding bounds at its composed polarity through CollectOriginInference, the
         // one composition, and whose well-formedness bounds them as a solution's; the call's one solve gives their values
         // (RestoreSlotValues). A slot whose bindings are one Type keeps it at any polarity: every variable's bounds would be that binding's
@@ -468,7 +469,8 @@ public sealed partial class Binding
 
             for (var g = 0; g < Math.Min(CallSlotCount(this.Binder), this.Types.Length); g++)
             {
-                if (this.FixedSlot(g) || !this.Frame.BindsDistinctTypes(g) || this.Frame.Bindings(g) is not { } head || !CarriesOrigin(head))
+                var head = this.Frame.Bindings(g);
+                if (this.FixedSlot(g) || this.Types[g] is not { } type || !(type.CarriesOrigin || CarriesOrigin(head)) || !(this.Frame.BindsDistinctTypes(g) || this.ResultBounds(g)))
                 {
                     // PLAN G2342 (SPEC 15.6.4 step 3): a slot whose one binding names an evidence variable is a solution of the same solve,
                     // well formed as a skeleton is; no callee writes it, so no end of it is a declared one, and no condition of a conformance bounds it (10.8).
@@ -482,7 +484,7 @@ public sealed partial class Binding
 
                 var inference = this.BeginInference();
                 var opened = inference.SlotVariableCount;
-                var skeleton = binding.SlotSkeleton(head, this.Frame.BindsCovariantly(g), this.Call, inference);
+                var skeleton = binding.SlotSkeleton(type, head, this.Frame.BindsCovariantly(g), this.Call, inference);
                 if (inference.SlotVariableCount == opened)
                 {
                     continue;
@@ -533,6 +535,33 @@ public sealed partial class Binding
             }
         }
 
+        // The declared result with each skeleton at its slot's places. Any other slot stays its own parameter, which names no Origin: its Type may name the
+        // callee's own as the caller's, in a recursive call. A result of another structure than the expected Type (ResultMisfits), such as a Closure at a
+        // Function Type, has no place in it: as declared.
+        internal readonly BoundType SkeletonResult(BoundType declared)
+        {
+            if (this.ResultMisfits || this.OriginInference is not { SlotVariableCount: > 0 } inference)
+            {
+                return declared;
+            }
+
+            var own = CallOwnSlots(this.Binder);
+            var slots = this.Binding.typeScratch.Rent(own.Count);
+            try
+            {
+                for (var g = 0; g < own.Count; g++)
+                {
+                    slots[g] = this.Types[g] is { } held && this.Binding.NamesSlotVariable(held, inference) ? held : HirTables.Symbol(own[g])!.Type;
+                }
+
+                return this.Binding.DeclaredImage(declared, SubstitutionOf(this.SlotOwner, this.DeclaringType, slots.AsSpan(0, own.Count), this.Lengths) with { Self = this.Self }, this.View) ?? declared;
+            }
+            finally
+            {
+                this.Binding.typeScratch.Return(slots, clearArray: true);
+            }
+        }
+
         // G1128 (R1.3 (e) 3): after the call's solve, each skeleton takes its variables' values (SubstituteSlotVariables) and the
         // inference keeps them in place of its variables (SettleSlotVariables). The root rows are not contributed again: no reader takes a root row's
         // Type after the solve (the judgment derives it from the operation's).
@@ -556,7 +585,7 @@ public sealed partial class Binding
 
         // J2 (SPEC 10.5.1, 10.8, 15.3.6; the owner's O-358 (a), O-362 (a), F's ruling 3; PLAN G936, G942, G944, G441): a callee variable
         // that a position without evidence names, not read by a Constraint of the callee there (CollectPositionNames; O-368 (a)), and that
-        // no evidence fixes or bounds from below (OriginInference.Openable; a Type slot has an upper bound and no other, BoundFromAbove),
+        // no evidence fixes or bounds from below (OriginInference.Openable; inside a Type slot each Origin alone, OriginInference.KeptInSlot),
         // is an Origin variable that the waiting part's check bounds as well as each upper bound the solve holds (an evidence's fit, a
         // premise, a clause), so the call opens it as its region; each relation is then judged after selection at its own source
         // (JudgeSelectedCall, the waiting part's completion, the uses of the result) and ownership analysis solves the region with the
@@ -605,7 +634,8 @@ public sealed partial class Binding
             var opened = this.KeptInference();
             for (var g = 0; g < CallOwnSlots(this.Binder).Count; g++)
             {
-                if (waited.Opens(g) && this.Types[g] is { CarriesOrigin: true } solution && this.BoundFromAbove(g) && !this.FixedSlot(g))
+                if (waited.Opens(g) && this.Types[g] is { CarriesOrigin: true } solution && this.Frame.BindsCovariantly(g) && !this.FixedSlot(g) &&
+                    (this.Frame.Bindings(g) is not null || this.Binding.NamesSlotVariable(solution, opened)))
                 {
                     var ordinal = 0;
                     this.Frame.SetType(g, this.Binding.OpenSlotOrigins(solution, this.Call, g, 1, ref ordinal, opened, slotValues));
@@ -830,12 +860,13 @@ public sealed partial class Binding
             return binding.ErasureSignatureFits(actual, type, node, this.View) ? CallSelection.Selected : CallSelection.NoneApplicable;
         }
 
-        // SPEC 10.8, 15.3.6 (PLAN G3958): whether each bound that the Type slot `slot` has is an upper one: its bindings, every one covariant
-        // (SlotFrame.BindsCovariantly), and, where the expected result alone gave the slot its Type (SlotFrame.ExpectedTypes), the result's
-        // positions, every one contravariant ("a result reverses the bound"); a binding there is a waiting part's, completed at that Type.
-        private readonly bool BoundFromAbove(int slot)
-            => this.Frame.BindsCovariantly(slot) && (this.Frame.ExpectedTypes[slot] is null ? this.Frame.Bindings(slot) is not null :
-                this.Binding.OccurrenceVariance(this.ResultPattern!, null, HirTables.Symbol(CallOwnSlots(this.Binder)[slot])!.Type) == OriginVariance.Contravariant);
+        // SPEC 15.3.6 (PLAN G3966): whether the call's fit to the expected Type may bound an Origin inside the own slot `slot` otherwise than its one Type does: the
+        // declared result names the slot inside another Type (a bare `T` asks of the slot's Type only what its own fit asks), and either it is not the
+        // expected Type as it stands or no argument has bound the slot, which may then wait (J2).
+        private readonly bool ResultBounds(int slot)
+            => this.ResultPattern is { } result && this.Expected is { CarriesOrigin: true } && !this.ResultMisfits && slot < CallOwnSlots(this.Binder).Count &&
+                (this.Frame.Bindings(slot) is null || !ReferenceEquals(this.FrameType(result), this.Expected)) &&
+                this.Binding.OccurrenceVariance(result, null, HirTables.Symbol(CallOwnSlots(this.Binder)[slot])!.Type) != OriginVariance.Unused;
 
         // Whether the Type slot `slot` is fixed before any evidence (FixCallSlots, a Case's seeding): an explicit Type argument, or a
         // constructor's or a Case's slot that its declaring Type, qualifier or expected Type gives, unless the seeding left it open

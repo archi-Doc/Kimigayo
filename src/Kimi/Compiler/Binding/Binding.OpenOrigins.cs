@@ -703,17 +703,30 @@ public sealed partial class Binding
     }
 
     // An Origin of a waited slot at a position of `polarity`: where it opens, the evidence's bound, a slot variable's its value, kept in the candidate's
-    // openings and met with its region; else the Origin as it is, whose value RestoreSlotValues writes.
+    // openings and met with its region, or the region alone where nothing bounds the variable yet; what a variable that takes no more upper bounds keeps
+    // (OriginInference.KeptInSlot); else the Origin as it is, whose value RestoreSlotValues writes.
     private BoundOrigin OpenSlotOrigin(BoundOrigin origin, int polarity, Koto call, int slot, ref int ordinal, OriginInference opened, ReadOnlySpan<BoundOrigin> slotValues)
     {
+        if (polarity != 1)
+        {
+            return origin;
+        }
+
         var bound = this.SlotValue(origin, opened, slotValues);
-        if (polarity != 1 || !OpensAsSlotRegion(bound, polarity, call))
+        var variable = opened.SolvesSlotVariable(origin);
+        if (variable && opened.KeptInSlot(origin, bound) is { } kept)
+        {
+            return kept;
+        }
+
+        var unbound = variable && ReferenceEquals(bound, origin);
+        if (!unbound && !OpensAsSlotRegion(bound, polarity, call))
         {
             return origin;
         }
 
         var region = this.SlotRegion(call, slot, ordinal++);
-        return this.Meet(opened.Open(region, bound), region);
+        return unbound ? region : this.Meet(opened.Open(region, bound), region);
     }
 
     // G1128: the call's `index`-th slot variable (IsSlotVariable).

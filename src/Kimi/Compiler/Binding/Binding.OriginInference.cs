@@ -638,11 +638,16 @@ public sealed partial class Binding
             return;
         }
 
+        // SPEC 15.3.6 (PLAN G1862): a position's polarity is the direction of the bound it gives; a result reverses the bound, so its
+        // contravariant positions are covariant (1), and the lower bound its covariant positions give makes no variable contravariant (0).
+        // An Origin inside a slot takes no polarity from the result (10.8), but for an equality (3). A callee variable bounded by an evidence
+        // variable takes none from that bound (GivesNoPolarity).
+        var given = this.GivesNoPolarity(inference, parameter, value) ? 0 : sign == 0 ? 3 : !result ? (sign > 0 ? 1 : 2) : sign < 0 && !inference.SolvesSlotVariable(parameter) ? 1 : 0;
         if (present is not { } cases)
         {
             // SPEC 8.1.2 (PLAN G2454): a slot that no admitted case has is no operand and gives no bound; the variable is named at the
             // polarity its bound would give.
-            inference.Discover(parameter, this.GivesNoPolarity(inference, parameter, value) ? 0 : sign == 0 ? 3 : !result ? (sign > 0 ? 1 : 2) : sign < 0 ? 1 : 0);
+            inference.Discover(parameter, given);
             return;
         }
 
@@ -652,12 +657,10 @@ public sealed partial class Binding
             return;
         }
 
-        // SPEC 15.3.6 (PLAN G1862): a position's polarity is the direction of the bound it gives; a result reverses the bound, so its
-        // contravariant positions are covariant (1), and the lower bound its covariant positions give makes no variable contravariant (0).
         // A binding's Origin that the solve values (PLAN G2342: an evidence Function Type's per-call Origin) is a variable at the
-        // reverse of each bound; a callee variable bounded by an evidence variable takes no polarity from that bound (GivesNoPolarity).
+        // reverse of each bound.
         var variable = inference.SolvesSlotVariable(value);
-        inference.Discover(parameter, this.GivesNoPolarity(inference, parameter, value) ? 0 : sign == 0 ? 3 : !result ? 2 : sign < 0 ? 1 : 0);
+        inference.Discover(parameter, given);
         if ((sign >= 0) != result || sign == 0)
         {
             inference.Add(value, parameter, variable, true, cases);
@@ -1330,6 +1333,30 @@ public sealed partial class Binding
         // binder, not given, that no argument's evidence fixes or bounds from below (polarity 0, named by a premise, a clause or
         // the expected result alone, or 1; SlotSolution.OpenWaited): the one shape test of an opening.
         internal bool Openable((BoundOrigin Origin, int Polarity) variable) => variable.Polarity is 0 or 1 && IsOwnVariable(variable.Origin, this.Binder);
+
+        // J2 inside a slot whose bindings are covariant (SPEC 15.3.6): what the slot variable `variable`, solved as `value`, keeps; null where it takes the bound of the
+        // part that waits as well. A lower bound that is its value fixes it ("a cycle of `outlives` relations" is an equality); under lower bounds alone it keeps
+        // its value, or without one the one bound that they are ("No candidate": "read as what the row forms from them as recorded").
+        internal BoundOrigin? KeptInSlot(BoundOrigin variable, BoundOrigin value)
+        {
+            var (above, one, below) = (false, true, (BoundOrigin?)null);
+            foreach (var bound in this.Bounds)
+            {
+                above |= ReferenceEquals(bound.Shorter, variable);
+                if (ReferenceEquals(bound.Longer, variable))
+                {
+                    if (ReferenceEquals(bound.Shorter, value))
+                    {
+                        return value;
+                    }
+
+                    one &= below is null || ReferenceEquals(below, bound.Shorter);
+                    below = bound.Shorter;
+                }
+            }
+
+            return above ? null : !ReferenceEquals(value, variable) ? value : one ? below : null;
+        }
 
         // Whether `origin` is a variable of this solve: the binder's own (IsOwnVariable), or a call's slot variable it values
         // (SolvesSlotVariable): the one test of Discover, the solver's Resolve and NamesVariable.
