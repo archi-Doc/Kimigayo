@@ -1192,7 +1192,7 @@ Places overlap as [§3.4](03-types-and-values.md#34-places-and-storage) defines.
 | Anything else, such as indices other than distinct constant ones | Unproven: an operation that needs a proof is an error |
 
 - All keys of one static Field are one root, whatever the enclosing Type arguments; keys of different Field declarations are distinct roots ([§22.4.4](22-core-execution-and-foreign-functions.md#2244-static-storage-keys)).
-- A Loan whose path is a prefix of an operation's path is reached by the operation, so an access through a reference reaches a Loan on the Place that holds it. A Loan whose path extends the operation's path is reached by a read, write or destruction only when no dereference lies between them; a Move or Borrow reaches it across dereferences, except the Borrow of a target that the operation destroys in place ([§15.7](#157-whole-value-updates): `replace`), and so does a destruction that may observe a Loan ([§15.6.6](#1566-destruction-lifetime-checking)), up to the first shared dereference.
+- A Loan whose path is a prefix of an operation's path is reached by the operation, so an access through a reference reaches a Loan on the Place that holds it. A Loan whose path extends the operation's path is reached by a read, write or destruction only when no dereference lies between them; a Move or Borrow reaches it across dereferences, and so does a destruction that may observe a Loan ([§15.6.6](#1566-destruction-lifetime-checking)), up to the first shared dereference.
 - Runtime comparisons such as `i != j` and integer proofs prove nothing. Array-derived Slices keep the whole-array footprint ([§4.8.1](04-arrays-indexing-and-slices.md#481-slice)). Accessor calls other than standard ones use their whole receiver.
 
 Each operation is checked against every Loan it reaches among those checked at its point ([§15.6](#156-borrow-checking)):
@@ -1208,9 +1208,9 @@ Each operation is checked against every Loan it reaches among those checked at i
 
 ### 15.6.3. Reborrowing and region splitting
 
-Borrowing through an exclusive borrow creates a child Loan anchored on the referent. The Loans that the child's containment (below) brings it are its **parent Loans**. A Borrow past a shared dereference ([§15.6.2](#1562-place-overlap-and-conflicts)) forms no Loan of its own; it derives only from the reference of its last shared dereference and the references it dereferences after that one, and takes their Loans. While the child is live, conflicting access through the parent is suspended, and no prefix of the child's access path, such as the Place that holds the parent, can be Moved or borrowed, except shared while the child is shared or as a target that the operation destroys in place ([§15.7](#157-whole-value-updates): `replace`).
+Borrowing through an exclusive borrow creates a child Loan anchored on the referent. The Loans that the child's containment (below) brings it are its **parent Loans**. A Borrow past a shared dereference ([§15.6.2](#1562-place-overlap-and-conflicts)) forms no Loan of its own; it derives only from the reference of its last shared dereference and the references it dereferences after that one, and takes their Loans. While the child is live, conflicting access through the parent is suspended, and no prefix of the child's access path, such as the Place that holds the parent, can be Moved or borrowed, except shared while the child is shared.
 
-Destroying in place a Move Path ([§15.1.3](#1513-move-paths-and-partial-move)) ends every Loan whose access path it exactly prefixes, once the destruction of the old value there is checked ([§15.6.6](#1566-destruction-lifetime-checking)): by `=`, at the end of its storage, or as a `replace` target. The Move Path's steps are compared one by one, so a constant index matches only the same constant and never a runtime index; the access path may continue past it with any steps, dereferences included. An ended Loan is in no Origin any longer; its parent Loans stay. So a Reborrow of a parameter may be returned, and replacing an outer reference ends the children formed through its old value, whose parent Loans still protect the old referents. The child is contained in the Origin of the parent and of each safe borrow through which the parent is reached, such as a receiver ([§15.5](#155-exclusive-origins)) or a Closure's call receiver ([§15.8.2](#1582-closure-dependencies)), up to and including the first shared layer. A shared Borrow through a shared reference is thus contained only in that reference's Origin.
+Destroying in place a Move Path ([§15.1.3](#1513-move-paths-and-partial-move)) ends every Loan whose access path it exactly prefixes, once the destruction of the old value there is checked ([§15.6.6](#1566-destruction-lifetime-checking)): by `=` or at the end of its storage. The Move Path's steps are compared one by one, so a constant index matches only the same constant and never a runtime index; the access path may continue past it with any steps, dereferences included. An ended Loan is in no Origin any longer; its parent Loans stay. So a Reborrow of a parameter may be returned, and replacing an outer reference ends the children formed through its old value, whose parent Loans still protect the old referents. The child is contained in the Origin of the parent and of each safe borrow through which the parent is reached, such as a receiver ([§15.5](#155-exclusive-origins)) or a Closure's call receiver ([§15.8.2](#1582-closure-dependencies)), up to and including the first shared layer. A shared Borrow through a shared reference is thus contained only in that reference's Origin.
 
 ```kimi
 // Tree has `var value: i32` and `var children: Array<Tree>`.
@@ -1223,7 +1223,7 @@ func deepest(root: uniq/Tree) -> uniq{root}/Tree
     return cursor
 ```
 
-Moving or exchanging a prefix of a live child's access path, or borrowing it other than shared while the child is shared, is an error; `replace` ends the child as `=` does:
+Moving or exchanging a prefix of a live child's access path, or borrowing it other than shared while the child is shared, is an error; `=` ends the child:
 
 ```kimi
 var x = 1
@@ -1232,7 +1232,7 @@ var r = x@uniq
 let c = r@follow@uniq                                       // A child Loan: path r.*.
 // let moved = r@move                                       // Error: Moves r while c is live.
 // let old = Kimi.Intrinsics.exchange(r@uniq, with: y@uniq) // Error: borrows r exclusively while c is live.
-Kimi.Intrinsics.replace(r@uniq, with: y@uniq)               // Valid: destroys r's old value in place, ending c's Loan.
+r = y@uniq                                                  // Valid: destroys r's old value in place, ending c's Loan.
 c@follow = 3                                                // c keeps the parent Loan on x.
 ```
 
@@ -1583,7 +1583,7 @@ func declBound(w: ref/i32, u1: ref/i32, p: raw/ref{u1}/i32) -> i32
 
 Destruction responsibility and order follow [§16.2](16-scope-exit-and-destruction.md#162-scope-exit) and [§16.3](16-scope-exit-and-destruction.md#163-destruction-declarations). Every Origin and Loan that destruction may observe must be valid there. A user-defined `drop` is assumed to observe all reachable Origins, even if its body uses none, and the check applies recursively to Field destruction; destruction that observes no Origin adds no requirement.
 
-A destruction that may observe a Loan is an exclusive use of the destroyed Place and of the Places reached from it, across `obj`, `rc` and `arc` payloads and exclusive dereferences up to the first shared dereference ([§15.6.2](#1562-place-overlap-and-conflicts)), at `=`, at the end of storage and in a call that destroys a target, such as `replace`; it is checked before it ends any Loan ([§15.6.3](#1563-reborrowing-and-region-splitting)). A destruction that observes nothing accesses only the destroyed Place.
+A destruction that may observe a Loan is an exclusive use of the destroyed Place and of the Places reached from it, across `obj`, `rc` and `arc` payloads and exclusive dereferences up to the first shared dereference ([§15.6.2](#1562-place-overlap-and-conflicts)), at `=`, at the end of storage and in a call that destroys a value through an exclusive input, such as an Array's `clear`; it is checked before it ends any Loan ([§15.6.3](#1563-reborrowing-and-region-splitting)). A destruction that observes nothing accesses only the destroyed Place.
 
 ```kimi
 // Log is a group with observe(value: ref/Writer).
@@ -1616,7 +1616,7 @@ A **call reservation** delays exclusive access, not evaluation or lifetime prote
 ```kimi
 // tasks: Array<Task>.
 var p: i32 = 1
-Kimi.Intrinsics.replace(p@uniq, with: p + 1)  // Valid: p is read during the reservation.
+_ = Kimi.Intrinsics.exchange(p@uniq, with: p + 1) // Valid: p is read during the reservation.
 tasks.insert(tasks.length, Task.init(9))      // Valid: a shared read during the reservation.
 // tasks.append(tasks.remove(0))             // Error: two exclusive acquisitions of tasks overlap.
 
@@ -1632,35 +1632,36 @@ inspect(item)
 
 ## 15.7. Whole-value updates
 
-These `Kimi.Intrinsics` declarations ([§22.1](22-core-execution-and-foreign-functions.md#221-required-kimi-declarations)) impose no `Sealed`, `Copy` or `Owned` Constraint. They are safe functions with bodies: a body Takes a target's value and places a value in it through a raw Place of the target ([§5.2.3](05-raw-pointers-and-unsafe-memory.md#523-taking-from-raw-places), `Raw.initialize` of [§5.6](05-raw-pointers-and-unsafe-memory.md#56-raw-storage-operations)), and the unsafe obligations of those accesses ([§5.2](05-raw-pointers-and-unsafe-memory.md#52-raw-places), [§5.2.1](05-raw-pointers-and-unsafe-memory.md#521-access-conditions)) are the body's, met by the rules below: each target is the complete, Initialized referent of a live exclusive borrow, and `swap`'s targets are disjoint ([§15.7.2](#1572-static-non-overlap)). A call is checked against this section's rules, which belong to the declarations' identities ([§22.1](22-core-execution-and-foreign-functions.md#221-required-kimi-declarations)), never against a body.
+An assignment ([§13.7](13-operators-and-assignment.md#137-assignment)) and the functions `exchange` and `swap` of `Kimi.Intrinsics` ([§22.1](22-core-execution-and-foreign-functions.md#221-required-kimi-declarations)) update the whole value of a Place. They need no `Sealed`, `Copy` or `Owned`.
+
+The two functions are safe and have bodies: a body Takes a target's value and places a value in it through a raw Place of the target ([§5.2.3](05-raw-pointers-and-unsafe-memory.md#523-taking-from-raw-places), `Raw.initialize` of [§5.6](05-raw-pointers-and-unsafe-memory.md#56-raw-storage-operations)). The unsafe obligations of those accesses ([§5.2](05-raw-pointers-and-unsafe-memory.md#52-raw-places), [§5.2.1](05-raw-pointers-and-unsafe-memory.md#521-access-conditions)) are the body's. They are met because each target is the complete, Initialized referent of a live exclusive borrow and `swap`'s targets are disjoint ([§15.7.2](#1572-static-non-overlap)). A call is checked by the function's signature, as any call is ([§15.6.4](#1564-calls)).
 
 ```kimi
 group Intrinsics    // Kimi.Intrinsics
-    public func replace<T>(target: uniq/T ! with as value: T) -> ()
     public func exchange<T>(target: uniq/T ! with as value: T) -> T
     public func swap<T>(first: uniq/T, second: uniq/T) -> ()
 ```
 
 | Operation | Old contents | New contents | Result |
 | --- | --- | --- | --- |
-| `replace` | Destroyed in place | Installed after destruction completes | Unit |
+| `P = v` | Destroyed in place | Installed after destruction completes | Unit |
 | `exchange` | Transferred | The acquired value | The old value |
 | `swap` | Both transferred | Exchanged | Unit |
 
-Loans follow the signatures ([§15.6.4](#1564-calls)): `T` is one Type for the targets, the value and the result, so the targets and the result take the value's Loans, and no target's Origins begin anew ([§15.6](#156-borrow-checking)).
+In a call, `T` is one Type for the targets, the value and the result, so the targets and the result take the value's Loans, and no target's Origins begin anew ([§15.6](#156-borrow-checking)).
 
-- Each target must be fully Initialized, exclusively writable and permitted a whole-value update. `T` is fixed by the targets (`uniq/T` is invariant in `T`), and `value` is fitted to `T` as an ordinary argument ([§10.2](10-overload-resolution-and-inference.md#102-common-adaptation)).
-- Each target is the complete storage of a `T`: ordinary owner storage may contain an open Core, while object payload storage needs the complete-target proof of [§13.5.5](13-operators-and-assignment.md#1355-follow); a base subobject or an open object View never qualifies.
-- Targets are arguments: an owned Place is lent with `@uniq`, a borrow value is Reborrowed without a spelling ([§15.1.5](#1515-access-operations-and-acquisition)), and an object payload is selected with `handle@follow@uniq`. For a borrow Type `T`, the reference moves, not its referent.
-- They cannot repair Uninitialized or partially Moved storage or Move out through a borrow. Replacing a whole value with `let` Fields permits no write to those Fields.
+- Each target of a call must be fully Initialized, exclusively writable and permitted a whole-value update. `T` is fixed by the targets (`uniq/T` is invariant in `T`), and `value` is fitted to `T` as an ordinary argument ([§10.2](10-overload-resolution-and-inference.md#102-common-adaptation)).
+- Each target of a call is the complete storage of a `T`: ordinary owner storage may contain an open Core, while object payload storage needs the complete-target proof of [§13.5.5](13-operators-and-assignment.md#1355-follow); a base subobject or an open object View never qualifies.
+- The targets of a call are arguments: an owned Place is lent with `@uniq`, a borrow value is Reborrowed without a spelling ([§15.1.5](#1515-access-operations-and-acquisition)), and an object payload is selected with `handle@follow@uniq`. For a borrow Type `T`, the reference moves, not its referent.
+- A call cannot repair Uninitialized or partially Moved storage or Move out through a borrow. Replacing a whole value with `let` Fields permits no write to those Fields.
 
 ### 15.7.1. Evaluation and transfer
 
-Argument evaluation, reservation and activation follow [§15.6.7](#1567-call-reservations); acquisition and fitting finish before any update, and an argument that does not complete leaves the target unchanged. `replace` destroys the old value in place in the normal `drop`, Field and base order; an Abort or divergence there prevents placement. Placement runs no constructor, initializer or setter. `exchange` and `swap` run no user code, destruction or Aborting operation.
+In a call, argument evaluation, reservation and activation follow [§15.6.7](#1567-call-reservations); acquisition and fitting finish before any update, and an argument that does not complete leaves the target unchanged. A call's placement runs no constructor, initializer or setter. `exchange` and `swap` run no user code, destruction or Aborting operation.
 
 ```kimi
 var p: i32 = 0
-Kimi.Intrinsics.replace(p@uniq, with: p + 1)
+p = p + 1
 let old = Kimi.Intrinsics.exchange(p@uniq, with: 5)
 var q: i32 = 9
 Kimi.Intrinsics.swap(p@uniq, q@uniq)
@@ -1674,7 +1675,7 @@ Kimi.Intrinsics.swap(p@uniq, q@uniq)
 
 ### 15.7.3. Storage update dependencies
 
-These rules apply to every whole-value update of a Place: `=`, compound assignment, `replace`, `exchange` and `swap`. The lifetime of storage is distinct from the lifetime of its contents ([§5.2.1](05-raw-pointers-and-unsafe-memory.md#521-access-conditions)), and raw pointers cannot substitute for Loan evidence.
+These rules apply to every whole-value update of a Place: `=`, compound assignment, `exchange` and `swap`. The lifetime of storage is distinct from the lifetime of its contents ([§5.2.1](05-raw-pointers-and-unsafe-memory.md#521-access-conditions)), and raw pointers cannot substitute for Loan evidence.
 
 - Every Loan and Origin needed by incoming, returned or surviving values, and the operation's exclusive Loan and parent chain, must be kept.
 - An update that would invalidate live borrows anchored in the old contents is an error; placing a new value at the same address never restores them. Independent external dependencies survive: a Copy of a stored `ref/Data` keeps only its external Loan, whereas a borrow of the Field depends on the Field.

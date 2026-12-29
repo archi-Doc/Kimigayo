@@ -2497,3 +2497,16 @@ Built by Q-1747 (S1 in W-718, S2 to S6 in W-721; DECISIONS R7-M783) on the owner
 - LIBRARY and STYLE change by their two arrows each; GUIDE and SPECJ in the same commit, by the owner's answer on the plan's Q3. DIAGNOSTICS has the two syntax forms (§4.4).
 - Departed from the plan in one site: its 3.1 made the parameter under a former arrow a recovery (DECISIONS R7-M783 has the reason).
 - With the reader's wording, two older sentences of 7.3.1: the receiver is the parameter whose internal Name is `self`, and every function that is no member has none. No rule moves.
+
+## 2026-12-29 — At Operations, AT1: no `replace` in SPEC
+
+Built by Q-1750 (W-721; DECISIONS R7-M784) on the owner's order of the same day (DECISIONS Q82; the owner's O-978 (A)). A reader who wrote none of it checked every changed sentence
+(`artifacts/units/q1750/rv1.md`). The plan stays in `implementing/`: 一部取り込み; `exchange` and `swap` become `@` forms with AT2.
+
+| Plan (§3.3, the part of AT1) | SPEC |
+| --- | --- |
+| The declaration `replace` goes; `P = v` replaces in place | 15.7 (the declarations and the table), 15.7.1 with its example, 22.1 |
+| `exchange` and `swap` by their signatures | 15.7 (head, Loans, the bullets), 15.7.3 |
+| The rules that named `replace` | 3.5.1, 5.7, 6.3.4 (example), 12.7.1, 15.6.2, 15.6.3 with its example, 15.6.6, 15.6.7 (example), 16.4 |
+
+- LIBRARY 5.1, STATUS and DIAGNOSTICS change with it; `docs/examples/WholeValueReplacement` and Milestone 17 are in the unit. GUIDE and SPECJ wait for the owner's order.

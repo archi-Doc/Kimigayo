@@ -39,7 +39,7 @@ This table is the only list of required Kimi declarations (names relative to `Ki
 | `Indexable<Key>`, `UniqIndexable<Key>: Indexable<Key>` | `associate Element`; `index(self: ref/Self, key: ref/Key) -> ref{self}/Element`; `indexUniq(self: uniq/Self, key: ref/Key) -> uniq{self}/Element`; `receiver[key]` designates the referent of the returned reference ([§4.7.1](04-arrays-indexing-and-slices.md#471-index-expression-resolution)) |
 | Standard iterators | `ArrayIterator<T>`, `ArrayUniqIterator<T>`, `ArrayOwningIterator<T>`, `FixedArrayOwningIterator<T, A>`, `SliceIterator<T>`, `DictionaryIterator<K, V>`, `DictionaryUniqIterator<K, V>`, `DictionaryOwningIterator<K, V>`, `RangeIterator<T>`, `ClosedRangeIterator<T>` ([§22.2.2](#2222-standard-adapters-and-iterators)) |
 | `Iteration` group | `OwningIterator<I>`, `BorrowingIterator<I>`, `owning`, `borrowing` ([§22.2.2](#2222-standard-adapters-and-iterators)) |
-| `Intrinsics` group | non-generic; `makeObj`, `makeRc`, `makeArc`, `makeRcCyclic`, `makeArcCyclic`, `clone`, `downgrade`, `upgrade` ([§13.6.2](13-operators-and-assignment.md#1362-object-creation-clone-and-lifecycle), [§13.6.3](13-operators-and-assignment.md#1363-weak-references)); `replace`, `exchange`, `swap` ([§15.7](15-ownership-and-lifetime-analysis.md#157-whole-value-updates)) |
+| `Intrinsics` group | non-generic; `makeObj`, `makeRc`, `makeArc`, `makeRcCyclic`, `makeArcCyclic`, `clone`, `downgrade`, `upgrade` ([§13.6.2](13-operators-and-assignment.md#1362-object-creation-clone-and-lifecycle), [§13.6.3](13-operators-and-assignment.md#1363-weak-references)); `exchange`, `swap` ([§15.7](15-ownership-and-lifetime-analysis.md#157-whole-value-updates)) |
 | `Raw` group | `allocate`, `release`, `initialize`, `slice`, `readVolatile`, `writeVolatile` ([§5.6](05-raw-pointers-and-unsafe-memory.md#56-raw-storage-operations)) |
 | `Async` group | `Cancelled`, `SendFailure`, `Raced` (arities 2–4), `Sender<T>`, `Receiver<T>`, `run`, `sleep`, `checkpoint`, `shield`, `join`, `joinOk`, `race`, `each`, `eachReceived`, `pipe`, `offload`, `offloadEach` ([§22.3](#223-asynchronous-tasks)) |
 | `Console` group | `writeLine` ([§22.7](#227-console-output)) |
@@ -56,7 +56,7 @@ Every fixed array `[N of T]`, for every element Type and length, including a len
 
 Array is Owned when `T` is, and Dictionary when `K` and `V` are. The keyword `string` denotes the built-in UTF-8 string Type: literals, interpolation, comparison and `Utf8Format`, no concatenation operator ([§13.3.2](13-operators-and-assignment.md#1332-strings-and-raw-pointers)).
 
-**Placement.** Opening `Kimi` makes its groups visible, never their members ([§18.2.3](18-modules-and-dependencies.md#1823-default-aliases)). An alias such as `alias Memory = Kimi.Intrinsics` keeps the declarations' identities. There are no root-level names such as `Kimi.replace` or `Kimi.writeLine`. Built-in operations such as `$abort` and `$tryWrite` belong to no group.
+**Placement.** Opening `Kimi` makes its groups visible, never their members ([§18.2.3](18-modules-and-dependencies.md#1823-default-aliases)). An alias such as `alias Memory = Kimi.Intrinsics` keeps the declarations' identities. There are no root-level names such as `Kimi.exchange` or `Kimi.writeLine`. Built-in operations such as `$abort` and `$tryWrite` belong to no group.
 
 ```kimi
 let watch = Time.Stopwatch.init()      // Time is visible through the default alias.

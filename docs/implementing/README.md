@@ -10,7 +10,7 @@ Updated: 2026-12-29 (W-721).
 | [G172](<2026-10-20 G172 Associated Value Inference Plan.md>) | Middle | Q-1724, part 1, then the plan can close |
 | [As Naming](<2026-10-20 As Naming Syntax and Implementation Plan.md>) | Front | Q-1747: S0 to S6 are done (W-718, W-721; DECISIONS R7-M783); S7 and the last check |
 | [Published Copy Verdicts](<2026-11-03 Published Copy Verdicts Plan.md>) | Middle, Back | U4 (W-719), U3 (Q-1749, W-720) and U0, the comparison of the new rule with today's answers, are done; Q-1748: U1, being built, and U2 |
-| [At Operations](<2026-12-28 At Operations and Implementation Plan.md>) | Back | Step 1 is AT1, Q-1750; AT2 to AT5 are step 2, after Accessor Result Contracts |
+| [At Operations](<2026-12-28 At Operations and Implementation Plan.md>) | Back | AT1 is done (Q-1750, W-721, DECISIONS R7-M784); AT2 to AT5 are step 2, after Accessor Result Contracts |
 
 ## 1. G170 PlanB
 

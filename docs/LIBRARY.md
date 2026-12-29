@@ -459,15 +459,14 @@ Conflicting views, Windows and adapters prevent mutation, movement, growth and d
 
 ### 5.1. Whole-Value Updates
 
-[Specification: whole-value updates](spec/15-ownership-and-lifetime-analysis.md#157-whole-value-updates). All functions belong to `Intrinsics`.
+[Specification: whole-value updates](spec/15-ownership-and-lifetime-analysis.md#157-whole-value-updates). Both functions belong to `Intrinsics`. An assignment `P = v` destroys the old value in its original slot, then stores the new value.
 
 | Function | Guarantee |
 | --- | --- |
-| `replace<T>(target: uniq/T ! with as value: T) -> ()` | Destroys the old value in its original slot, then stores the new value. |
 | `exchange<T>(target: uniq/T ! with as value: T) -> T` | Stores the new value and returns the old value. |
 | `swap<T>(first: uniq/T, second: uniq/T) -> ()` | Exchanges two values. |
 
-Targets must contain complete values; these operations do not repair uninitialized storage. They impose no Copy, Owned or Sealed constraint. Conflicting targets are rejected under ordinary Loan and non-overlap rules.
+Targets of the two functions must contain complete values; they do not repair uninitialized storage, as an assignment can. They impose no Copy, Owned or Sealed constraint. Conflicting targets are rejected under ordinary Loan and non-overlap rules.
 
 ### 5.2. Object Creation and Strong Handles
 
