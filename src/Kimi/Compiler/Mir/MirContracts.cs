@@ -211,13 +211,14 @@ internal sealed class MirContracts(TyCtxt types)
         }
     }
 
-    /// <summary>Gets a row's rows with the pairs that the body of a call adds to them, closed, and with what enters at a stored meet.</summary>
+    /// <summary>Gets a row's rows with the pairs that the body of a call adds to them and without those that it bars, closed, and with what enters at a stored meet.</summary>
     /// <param name="row">The contract's row, which stays as it is.</param>
     /// <param name="pairs">The pairs, one node leading to the other each.</param>
+    /// <param name="barred">The pairs of which the first does not lead to the other by itself.</param>
     /// <returns>The rows, valid until the next question.</returns>
-    internal ReadOnlySpan<ulong> Decide(ContractRow row, List<(short From, short To)> pairs)
+    internal ReadOnlySpan<ulong> Decide(ContractRow row, List<(short From, short To)> pairs, List<(short From, short To)> barred)
     {
-        if (pairs.Count == 0)
+        if (pairs.Count == 0 && barred.Count == 0)
         {
             return row.Rows;
         }
@@ -229,6 +230,11 @@ internal sealed class MirContracts(TyCtxt types)
         foreach (var (from, to) in pairs)
         {
             rows[(from * premises.Words) + (to >> 6)] |= 1UL << to;
+        }
+
+        foreach (var (from, to) in barred)
+        {
+            rows[(from * premises.Words) + (to >> 6)] &= ~(1UL << to);
         }
 
         Close(rows, premises.Origins.Length);

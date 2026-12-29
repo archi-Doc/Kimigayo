@@ -664,7 +664,7 @@ public sealed partial class Binding
                     foreach (var (name, above, at) in Standing(type))
                     {
                         var shared = !result && !inner && (above.PastShared || (above.ExclusiveLayers == 0 && at.PastShared));
-                        var exclusive = above.ExclusiveLayers > 0 || copies.Exclusive(at) || (handed is not null && !inner && !result && !shared); // Any other callable may keep what it is given (CallableNodes).
+                        var exclusive = above.ExclusiveLayers > 0 || copies.Exclusive(at);
                         var gives = result ^ turned ^ (above.Variance == OriginVariance.Contravariant) ^ (at.Variance == OriginVariance.Contravariant);
                         _ = (exclusive || !gives) && leaders.Add(name);
                         _ = (exclusive || gives) && (shared ? late : takers).Add(name);
