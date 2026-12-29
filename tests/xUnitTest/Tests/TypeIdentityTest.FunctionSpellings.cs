@@ -66,11 +66,6 @@ public partial class TypeIdentityTest
             => $"{FunctionSpellings}contract Q<A>: W<A>\n    Self.(W<A>).I is Flag\nfunc f<T, A, B>(u: ref/T.(W<{asked}>).I) -> i32\n    T is Q<{one}>\n    T is W<{asked}>{more}\n    return need(u)\npublic func main() => ()\n";
     }
 
-    [Theory]
-    [MemberData(nameof(FunctionSpellingRows))]
-    public void TheSpellingsOfAFunctionTypeAreOneType(string row, string program, string records)
-        => CompilationTestHelper.AssertRecordsAtLines(row, program, records);
-
     // SPEC 15.3.4, 15.4.3: a result `(ref/i32) -> Window<M>` gives its per-call Origin to `o`, so Window's clause is asked of a signature in which it stands
     // free, and holds or not for every choice of it: M's callbacks answer with a number that lives as long as the window's. No signature takes it for its
     // own, whichever writing of the shape is met first (`g` has one), and two writings that hold the same free one are one Type (given, levels).
@@ -108,6 +103,11 @@ public partial class TypeIdentityTest
         static string Use(string structs, string premises)
             => $"contract Mapper<F>\n    associate Out\ncontract Free<F>\n    associate Out\nstruct Leaf\n    public init() => ()\n{structs}func f<M, G, I>(i: i32) -> i32\n    {premises}\n    return 0\nfunc g<U>(i: i32) -> i32\n    U is {Own}\n    return 0\npublic func main() => ()\n";
     }
+
+    [Theory]
+    [MemberData(nameof(FunctionSpellingRows))]
+    public void TheSpellingsOfAFunctionTypeAreOneType(string row, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(row, program, records);
 
     [Theory]
     [MemberData(nameof(FreeOriginRows))]
