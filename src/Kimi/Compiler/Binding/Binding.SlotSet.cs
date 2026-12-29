@@ -41,17 +41,14 @@ public sealed partial class Binding
     }
 
     // J2 (SlotSolution.OpenWaited, OpenWaitedSlots): the waited positions of a candidate (CollectPositionNames): a position opens when
-    // it is waiting and not blocked, a Type slot only where evidence names it covariantly too. Returned in reverse rent order.
-    private readonly record struct WaitedNames(SlotSet Waiting, SlotSet Covariant, SlotSet Blocked)
+    // it is waiting and not blocked. Returned in reverse rent order.
+    private readonly record struct WaitedNames(SlotSet Waiting, SlotSet Blocked)
     {
         internal bool Opens(int index) => this.Waiting.Contains(index) && !this.Blocked.Contains(index);
-
-        internal bool OpensSlot(int slot) => this.Opens(slot) && this.Covariant.Contains(slot);
 
         internal void Return(Binding binding)
         {
             binding.ReturnSlotSet(this.Blocked);
-            binding.ReturnSlotSet(this.Covariant);
             binding.ReturnSlotSet(this.Waiting);
         }
     }
