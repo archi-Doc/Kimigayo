@@ -138,20 +138,27 @@ internal sealed partial class TyCtxt
         this.callsRowsChecked = true;
     }
 
-    /// <summary>Whether each Type is proven Copy, whose destruction does nothing (SPEC 8.7.2, 16.3.3), under one definition's premises,
-    /// resolved once (Binding.EffectPremises): each Type is proven at its first question (DECISIONS BU-88).</summary>
-    /// <param name="binding">The Binding that proves.</param>
+    /// <summary>Whether each Type is Copy, whose destruction does nothing (SPEC 8.7.2, 16.3.3), in one definition: by Binding's rule
+    /// (CopyGroundOf), and proven under the definition's premises, resolved once (Binding.EffectPremises), where only they decide or a part is
+    /// not Copy: a premise may name any composed Type, a closed one too. Each Type is answered at its first question (DECISIONS BU-88).</summary>
+    /// <param name="binding">The Binding that owns the rule and proves.</param>
     /// <param name="premises">The definition's premises.</param>
     internal sealed class CopyFacts(Binding binding, BindingScope premises)
     {
-        private readonly Dictionary<BoundType, bool> proven = new();
+        private readonly Dictionary<BoundType, bool> answers = new();
 
         internal bool Copy(BoundType type)
         {
-            if (!this.proven.TryGetValue(type, out var copy))
+            if (!this.answers.TryGetValue(type, out var copy))
             {
-                copy = binding.ProveCopy(type, premises, Binding.QuerySite.AfterPass) == ConstraintProof.Proven; // SPEC 8.14, 8.15.2: per Semantics case (G642).
-                this.proven.Add(type, copy);
+                copy = binding.CopyGroundOf(type, out var parts) switch
+                {
+                    Binding.CopyGround.Yes => true,
+                    Binding.CopyGround.No => false,
+                    Binding.CopyGround.Parts when parts.All(this.Copy) => true,
+                    _ => binding.ProveCopy(type, premises, Binding.QuerySite.AfterPass) == ConstraintProof.Proven, // SPEC 8.14, 8.15.2: per Semantics case (G642).
+                };
+                this.answers.Add(type, copy);
             }
 
             return copy;

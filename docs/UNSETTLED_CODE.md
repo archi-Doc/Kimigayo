@@ -233,7 +233,7 @@ public func main() => ()
 - **Cause:** a function's search for an earlier declaration of its Name (`Binding.DeclareKept`, Binding.Scopes.cs) ends at the newest member of the function group and does not look behind the group.
 - **Why it is not fixed:** nobody writes one Name for a variable and two functions with a purpose; the program is refused at its first collision, and once the Name that the record shows is changed, the second collision is reported or gone. No run was found that accepts such a program (the unit's 93 programs, 9,083 stored ones).
 
-## UC10 One held fact that reads very many values of its own ring
+## UC10 A ring whose held states are evaluated again
 
 - **Program:** one step is a requirement `g<i>` of C, its implementation in B, and a struct `E<i>`; from n = 75 steps on.
 
@@ -260,6 +260,28 @@ public func main() => ()
 - **Today:** the time grows with the cube of n: 50 steps 1.5 s (before Q-1724 0.3 s), 75 4.8 s (0.3), 100 12 s (0.3), 150 53 s (1.2), 165 73 s (1.3), 180 114 s, 200 157 s (single runs beside others). 400 steps, past the state limit, end after 528 s with the limit's record, as before Q-1724 after 9.5 s. The same cause at one result Type that names n values: 2,000 of them 10 s (1.3). Since Q-1724 (7bcfa11a6f); the states are as before.
 - **Cause:** `AwaitState` (Binding, associated inference): the evaluation of a held fact names only the first state without an answer that it reads, and is made again from its start when that one is answered. So n values are n evaluations of up to n reads, for each of n holds.
 - **Why it is not fixed:** no line can say what a struct does whose 75 methods each name the associated Type of another struct that names its own. It ends. Ordinary code near it does not reach the cause: a visitor with 30, 75 and 150 methods and its heir takes the time it took before (`artifacts/units/q1724/ring/rv/vis`).
+- **Second program:** one step is a definition `R<i>` that names R(i+1), the last naming R0; n = 4, 6 and 8 steps (`--associated-inference`, `TwoValueRing`).
+
+  ```kimi
+  contract RC
+      associate X
+      associate Y
+      func a(self: ref/Self) -> Self.X
+      func b(self: ref/Self) -> Self.X
+      func c(self: ref/Self) -> Self.Y
+      func d(self: ref/Self) -> Self.Y
+  struct R0
+      Self is RC
+      public func a(self: ref/Self) -> R1.(RC).X => $abort("a")
+      public func b(self: ref/Self) -> R1.(RC).Y => $abort("b")
+      public func c(self: ref/Self) -> i32 => 0
+      public func d(self: ref/Self) -> R1.(RC).X => $abort("d")
+  ()
+  ```
+- **Right by SPEC:** valid (8.5.5: every X and Y is i32), and accepted. Wrong is the time.
+- **Today:** a warm Bind takes 1.42, 1.51 and 1.58 times what it took before Q-1724 for 4, 6 and 8 steps (8: 391 to 579 ms; 4: about 1.4 ms more), 1.18 times for 3; for 2 no clear difference. A closed chain of 24 definitions with one value each, which is refused, 1.31 times. Since Q-1724 (W-722; the merge 33b0fe5973 is as before). The states are as before; 8 steps have 41,080, which take 60,061 evaluations now. States and evaluations for 2, 3, 4 and 6 steps: 22 and 31, 99 and 148, 364 and 537, 4,122 and 6,057.
+- **Cause:** as above; here an evaluation names every state that its sources wait for at once, so a state is evaluated twice where one of them has no answer yet and once elsewhere.
+- **Why it is not fixed:** no line can say what four Types do whose methods return each other's associated Types in a circle and end in `$abort`. It ends, with the same answer, and the evaluations a state stay below 1.5 at every n measured. The nearest that somebody may write, two Types that name each other's, takes nine evaluations more. The repetition can go only with a kept run or with nesting, both rejected in R7-M788.
 
 ## UC11 A ring past the state limit whose definitions have requirements without an associated Type
 
@@ -507,3 +529,58 @@ let mk = func [] ()
 - **Today:** refused, before Q-1720 too; no harm.
 - **Cause:** not traced (Binding, the proof of an identity; DECISIONS R7-M789).
 - **Why it is not fixed:** they were written to test the compiler; no line says what such a program does.
+
+## UC21 A C struct that holds the former one twice, at two Type arguments
+
+- **Program:** one step is a struct `G<k>` with two Fields of `G<k-1>`; here one step, in the measured program 24
+  (`artifacts/units/f-repairs/q1756/rv/p/g-fan-24`).
+
+  ```kimi
+  #Layout("C")
+  struct G0<T>
+      public let v: T
+
+  #Layout("C")
+  struct G1<T>
+      public let a: G0<[2 of T]>
+      public let b: G0<[3 of T]>
+
+  group Native
+      #LibraryImport("observer", "observe")
+      public func observe(node: ref/G1<i32>) -> i32
+  ```
+- **Right by SPEC:** valid (22.6). The answer is right, its time is wrong.
+- **Today:** with 24 steps `kimi check` takes 251 s; dev 924990821, before Q-1756, took 238 s beside it. 12 steps take no measurable
+  time. From 32 steps on the limit of PLAN G4026 ends the walk with the import's `Unsupported_Kd`.
+- **Cause:** every path gives `T` another Type, so there are 2^n Types, and the walk judges each (Binding, `CExchangeable`).
+- **Why it is not fixed:** no line can say what such a header is for: C has no generic structs. Structs without Type parameters that
+  hold one another twice are judged at once.
+
+## UC23 A condition of a Type that a premise names through a Type parameter
+
+- **Program:**
+
+  ```kimi
+  contract Maker
+      associate Item
+  struct Two {origin a, origin b}
+      Self is Maker
+      associate Item is Option<ref{b}/ref{a}/i32>
+      public init() => ()
+  struct Hold<T>
+      T is Maker
+      public init() => ()
+  func run<Q>(k: ref/Hold<Q>, x: uniq/ref{origin b}/i32, y: ref{origin a}/i32)
+      Q is Maker
+      Q is Two{a: a, b: b}
+      x@follow = y
+  public func main() => ()
+  ```
+- **Right by SPEC:** valid by the author's reading (.75, no blind word; 8.2.3, 8.6.1, 15.6.1): `Q` and `Two{a: a, b: b}` are one Type, so
+  what `Hold<Two{..}>` gives, `a outlives b`, `Hold<Q>` gives too.
+- **Today** (dev b69fbed07 and Q-1765 alike): `UnprovenOriginRelation_Kd` at `x@follow = y`; with
+  `k: ref/Hold<Two{a: origin a, b: origin b}>` in place of the two premises it is accepted.
+- **Cause:** what a signature gives by a Type's conformance conditions is read at the Type as written, before the premise makes `Q` that
+  Type (Binding, the premises of a declaration). It may turn by itself with Q-1666's list.
+- **Why it is not fixed:** no line says why a function would name a Struct with its two Origins by a premise on a Type parameter and not
+  write it in the signature; it is a refusal, no harm, and `a outlives b` written out is the way.

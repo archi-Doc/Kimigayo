@@ -1532,3 +1532,11 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
     - **G3574**: what a body hands on to a callable of a premise depended on the order of two clauses.
     - **G3575**, **G3592**, **G3604**: an own Type parameter that a Constraint ties to a place of the callee, by an identity, by a clause or through its projection; the VALID `{b02,b05,c18,z3}-v` of G3592 are accepted with it.
     - **G3355** (class 3): a projection with a form at the call had the Origins of its Contract reference besides those of the form; at a call that sees the body it has those of the form alone.
+  - **G4018** (class 4: small dense rings of definitions take longer since Q-1724) to UNSETTLED_CODE UC10, whose cause it shares; its other part, `refinement` 24, did not rise (the Middle's measurement, 12-29).
+  - **G2181** (class 2, a false `InternalInvariant_Kd`) by Q-1748 U1 (DECISIONS R7-M793): a rejected Attribute's declaration no longer fails the Copy of its body's operands.
+  - **G1086** (a false `TransferRequired_Kd` under a failed `#Layout`): dev 5d3defad3 no longer gives it; its closing row in `FailedDeclarationUseTest` comes with Q-1748 U2.
+  - **G4019** (class 2, an internal error at `inc@((i32) -> i32)`) by Q-1764 (DECISIONS BU-107): `@` erases no function, so the written target is a Type mismatch; SPEC 13.5.3 says so.
+  - **G716** (O-138 (a)'s checker for C imports) by Q-1756 (DECISIONS R7-M792): an import looks through one borrow, so there is no cycle to read; what is left, the limit of 32 structs by value, is G4026.
+  - **G2507** (class 3) by Q-1759 (DECISIONS R7-M794): a projection reads the target of its subject; `ConformanceConditionTest.AProjectionReadsTheTargetOfAnOwnerLayer`.
+  - **G3963** (Middle; class 1, native, dev's own) by Q-1763 (W-726, DECISIONS R7-M796): the classes of a body's cases did not tell apart who takes a region's value; in an accessor and an initializer a region's cases were not split at all.
+  - **G3573** (Front; harm, the compiler overflowed its stack on everyday code; dev's own) by Q-1765 (W-726, DECISIONS R7-M797): the judge of an atom asked for the Member of its class's Member, and two tables could name each other's Type for ever; it is read once.
