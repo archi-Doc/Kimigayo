@@ -14,13 +14,24 @@ public sealed partial class Binding
     // A Contract proof and its evidence must see the same target even in a scope without Type identity premises.
     private BoundType OwnerTarget(BoundType type, BindingScope scope)
     {
-        while (TryPairLayer(type, out var whole, out var target) && this.AdmittedSemantics(whole, scope) == SemanticsMask.Owner)
+        while (this.IsItsTarget(type, scope, out var target))
         {
             type = target;
         }
 
         return type;
     }
+
+    // SPEC 8.1.1, 8.2.3 Structure, 13.5.5 (PLAN G2467): the Type that `type`, written or read in `scope`, is there: an application `s/U` whose binder
+    // admits owner alone is `U`, as `owner/U` is, so whatever takes a Type apart, a pair slot's split first, meets no such layer. The original `s/T`
+    // stays: it is the binding that carries its binder's premises, and a slot that takes it takes the whole value. Its parts have been read so. Its two
+    // readers are the entries of a Type into a scope: where it is written (BindType) and where it is read there (ContractTypeCore).
+    private BoundType WithoutOwnerLayer(BoundType type, BindingScope scope)
+        => type.Kind == BoundTypeKind.SemanticsApplication && this.IsItsTarget(type, scope, out var target) ? target : type;
+
+    // Whether a Type is a pair layer that is its target in this view: its binder admits owner alone.
+    private bool IsItsTarget(BoundType type, BindingScope scope, out BoundType target)
+        => TryPairLayer(type, out var whole, out target) && this.AdmittedSemantics(whole, scope) == SemanticsMask.Owner;
 
     internal sealed partial class IdentityClasses(Binding binding)
     {

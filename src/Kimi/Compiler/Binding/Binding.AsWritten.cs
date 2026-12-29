@@ -108,6 +108,8 @@ public sealed partial class Binding
                 return this.Composed(bound, generic.TypeArguments, scope, this.WrittenEnvironment(generic, bound, scope));
             case ParenthesizedTypeKoto or TypeSemanticsKoto when TypeKoto.TransparentInner(syntax) is { } inner:
                 return this.Written(inner, scope); // it holds the wrapper's completed Type (CompleteOrigins)
+            case TypeSemanticsKoto { Type: { } target } when ReferenceEquals(HirTables.TypeOf(target), bound):
+                return this.Written(target, scope); // a pair layer that is its target there (WithoutOwnerLayer)
             case TypeSemanticsKoto { Type: { } layer } when bound.Components.Count == 1:
                 return this.Composed(bound, [layer], scope, null);
             case MemberAccessKoto or SyntaxFormKoto { Akind: KotoKind.RootName } when bound.Symbol?.Declaration is DeclarationContainerKoto:
