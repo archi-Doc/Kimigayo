@@ -26,7 +26,7 @@ public sealed partial class Binding
         private readonly List<int> parent = new();
         private readonly List<(int A, int B)> pending = new();
         private readonly List<bool> incompleteClass = new(); // a meet resting on an Origin "no" while a declaration it read is not complete
-        private readonly List<bool> transparent = new(); // a pair application admitting exactly `owner`: its target (SPEC 8.2.3); a Function Type over another binder than its shape's (Spelled)
+        private readonly List<bool> transparent = new(); // a pair application admitting exactly `owner`: its target (SPEC 8.2.3); a Function Type in another form than Spelled's
         private readonly List<(BoundOrigin A, BoundOrigin B)> correspondence = new(); // the walked Function pairs' quantified Origins, by position
         private readonly List<Koto> inside = new(); // the binders of the Function Types that a part's walk is inside (Carries)
         private readonly List<(BoundType A, BoundType B)> parts = new(); // a meet's decomposition, read by its consumer and removed
@@ -2063,7 +2063,7 @@ public sealed partial class Binding
         private int ListedRoot(BoundType type)
             => this.ClassOf(type) is var root && root >= 0 && this.state[root] == One && !this.incompleteClass[root] ? root : -1;
 
-        // The Type that a Type is read as: a pair layer admitting exactly `owner` as its target, a Function Type over its shape's binder.
+        // The Type that a Type is read as: a pair layer admitting exactly `owner` as its target, a Function Type its form (Spelled).
         private BoundType Target(BoundType type) => binding.Spelled(binding.OwnerTarget(type, this.scope!));
 
         // A node is added with its subterms; one that is read as another Type (Target) is that one from the start: joined with it, a node too,

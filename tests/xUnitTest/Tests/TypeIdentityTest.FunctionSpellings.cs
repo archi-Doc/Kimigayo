@@ -71,13 +71,58 @@ public partial class TypeIdentityTest
     public void TheSpellingsOfAFunctionTypeAreOneType(string row, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(row, program, records);
 
+    // SPEC 15.3.4, 15.4.3: a result `(ref/i32) -> Window<M>` gives its per-call Origin to `o`, so Window's clause is asked of a signature in which it stands
+    // free, and holds or not for every choice of it: M's callbacks answer with a number that lives as long as the window's. No signature takes it for its
+    // own, whichever writing of the shape is met first (`g` has one), and two writings that hold the same free one are one Type (given, levels).
+    public static TheoryData<string, string, string> FreeOriginRows()
+    {
+        const string Own = "(ref/i32) -> ref/i32";
+        const string Opened = "(ref/i32) -> Window<M>";
+        const string Item = "I is Iterator\n    I.(Iterator).Item is ";
+        const string Pair = "struct Pair {origin x, origin y}\n    public init() => ()\n";
+        const string Inner = "struct Inner<M> {origin p, origin r}\n    M is Mapper<(ref/i32) -> Pair{x: p, y: r}>\n    M.(Mapper<(ref/i32) -> Pair{x: p, y: r}>).Out is Leaf\n    public init() => ()\n";
+        const string Unproven = $"UnprovenConstraint_Kd: G is {Opened}";
+        var window = Window("M is Mapper<(ref/i32) -> ref{o}/i32>");
+        var asked = Window("M is Mapper<(ref/i32) -> ref{o}/i32>\n    M.(Mapper<(ref/i32) -> ref{o}/i32>).Out is Leaf");
+        var nested = Pair + Conforming("Text {origin x, origin y}", "Mapper<(ref/i32) -> Pair{x: x, y: y}>") + Inner + Window("M is Free<(ref/i32) -> Inner<Text{x: o}>{p: o}>\n    M.(Free<(ref/i32) -> Inner<Text{x: o}>{p: o}>).Out is Leaf");
+        return new()
+        {
+            { "callable-i", Use(window, $"G is Callable<{Opened}>\n    M is Mapper<{Own}>\n    {Item}i32"), $"UnprovenConstraint_Kd: G is Callable<{Opened}>" },
+            { "item-i", Use(window, $"{Item}{Opened}\n    M is Mapper<{Own}>"), $"InvalidConstraint_Kd: func f<M, G, I>(i: i32) -> i32 | UnprovenConstraint_Kd: I.(Iterator).Item is {Opened}" },
+            { "equal-i", Use(window, $"G is {Opened}\n    M is Mapper<{Own}>"), Unproven },
+            { "argument-i", Use(window, $"I is i32\n    G is Free<{Opened}>\n    M is Mapper<{Own}>"), $"UnprovenConstraint_Kd: G is Free<{Opened}>" },
+            { "twice-i", Use(window, $"G is {Opened}\n    G is {Opened}\n    M is Mapper<{Own}>"), $"{Unproven} | InvalidConstraint_Kd: G is {Opened}" },
+            { "result-i", Use(Pair + Window("M is Free<(ref/i32) -> Pair{x: o}>"), $"G is {Opened}\n    M is Free<(ref/i32) -> Pair>"), Unproven },
+            { "static-v", Use(window, $"{Item}{Opened}{{static}}\n    M is Mapper<(ref/i32) -> ref{{static}}/i32>"), string.Empty },
+            { "bare-v", Use(Window("M is Mapper<" + Own + ">"), $"{Item}{Opened}\n    M is Mapper<{Own}>"), string.Empty },
+            { "given-v", Use(Conforming("Text {origin z}", "Mapper<(ref/i32) -> ref{z}/i32>") + asked, "I is i32\n    G is Free<(ref/i32) -> Window<Text>>"), string.Empty },
+            { "given-i", Use(Conforming("Text {origin z}", $"Mapper<{Own}>") + asked, "I is i32\n    G is Free<(ref/i32) -> Window<Text>>"), "UnsatisfiedConstraint_Kd: G is Free<(ref/i32) -> Window<Text>>" },
+            { "levels-v", Use(nested + Conforming("Give {origin z}", "Free<(ref/i32) -> Inner<Text{x: z}>{p: z}>"), "I is i32\n    G is Free<(ref/i32) -> Window<Give>>"), string.Empty },
+            { "levels-i", Use(nested + Conforming("Give {origin z}", "Free<(ref/i32) -> Inner<Text{y: z}>{r: z}>"), "I is i32\n    G is Free<(ref/i32) -> Window<Give>>"), "UnsatisfiedConstraint_Kd: G is Free<(ref/i32) -> Window<Give>>" },
+        };
+
+        static string Window(string clauses) => $"struct Window<M> {{origin o}}\n    {clauses}\n    public init() => ()\n";
+
+        static string Conforming(string name, string contract) => $"struct {name}\n    Self is {contract}\n    associate Out is Leaf\n    public init() => ()\n";
+
+        static string Use(string structs, string premises)
+            => $"contract Mapper<F>\n    associate Out\ncontract Free<F>\n    associate Out\nstruct Leaf\n    public init() => ()\n{structs}func f<M, G, I>(i: i32) -> i32\n    {premises}\n    return 0\nfunc g<U>(i: i32) -> i32\n    U is {Own}\n    return 0\npublic func main() => ()\n";
+    }
+
+    [Theory]
+    [MemberData(nameof(FreeOriginRows))]
+    public void AnOriginFreeInAFunctionTypeIsNotItsOwn(string row, string program, string records)
+        => CompilationTestHelper.AssertRecordsInEveryOrder(row, program, records);
+
     // The table that joins the spellings is rebuilt by each Bind, warm ones included: it allocates nothing.
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void AWarmRebindOverTheSpellingsOfAFunctionTypeAllocatesNothing()
     {
-        var c = CompilationTestHelper.BindSuccess(FunctionSpellingUse("A, B", "((ref/A) -> i32, ref/i32) -> i32", "((ref/B) -> i32, ref/i32) -> i32", "\n    A is B"));
-        Assert.Equal(0, AllocationMeasurement.Measure(() => c.Binding.Bind(BindingMode.Final)));
+        Assert.Equal(0, Rebind(CompilationTestHelper.BindSuccess(FunctionSpellingUse("A, B", "((ref/A) -> i32, ref/i32) -> i32", "((ref/B) -> i32, ref/i32) -> i32", "\n    A is B"))));
+        Assert.Equal(0, Rebind(MinimalEmissionTest.Analyze(FreeOriginRows().Single(static x => x.Data.Item1 == "equal-i").Data.Item2)));
+
+        static long Rebind(Compilation c) => AllocationMeasurement.Measure(() => c.Binding.Bind(BindingMode.Final));
     }
 
     // `f` reads U, to which the premise over `one` makes the projection over `asked` equal, as the Type of its value.

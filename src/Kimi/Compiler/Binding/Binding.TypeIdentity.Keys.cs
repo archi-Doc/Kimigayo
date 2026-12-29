@@ -2,6 +2,7 @@
 
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
 
@@ -279,7 +280,7 @@ public sealed partial class Binding
     }
 
     // The Type over its components' keys, whose class is asked again; the Type itself when no component's key differs. A Function Type of no
-    // class, a closed one too, is keyed over its shape's binder (Spelled).
+    // class, a closed one too, is keyed by its form (Spelled).
     private BoundType CongruentKey(BoundType type, IdentityClasses classes)
     {
         var count = type.Components.Count;
@@ -308,19 +309,28 @@ public sealed partial class Binding
     }
 
     // SPEC 8.2.3 (Common Function Type: renaming changes nothing), 15.3.4: the per-call Origins of a signature are its own syntax's, so one Function Type
-    // has a BoundType for each writing, which no congruence joins. The identity tables read each over its shape's one binder (TyCtxt.SignatureBinder), as
-    // the settled Types are, so a key is the same in every table. A signature inside another names none of its Origins, which have no names (15.3.4), so
-    // none comes under another binder.
+    // has a BoundType for each writing, which no congruence joins. The identity tables read each over a binder of its shape (TyCtxt.SignatureBinder), the
+    // first that is not free in it, so equal Types have one form in every table, whichever was met first. A binder is free in a Type where a substitution
+    // put its per-call Origin there (15.4.3: `(ref/i32) -> Window` gives its own to Window's clause over `(ref/i32) -> ref{o}/i32`): restated over it, the
+    // Type would take that Origin for its own, and restated back it is another Type.
     private BoundType Spelled(BoundType type)
     {
-        var binder = type.Binder is null ? null : this.types.SignatureBinder(type);
-        if (ReferenceEquals(binder, type.Binder))
+        for (var choice = 0; type.Binder is { } own && this.types.SignatureBinder(type, choice) is var binder && !ReferenceEquals(binder, own); choice++)
         {
-            return type;
+            var restated = Over(this, type, binder);
+            if (ReferenceEquals(Over(this, restated, own), type))
+            {
+                return restated;
+            }
         }
 
-        var restated = this.RestatedSignature(type, binder!, 0);
-        return this.types.Intern(type.Kind, null, type.Semantics, [restated.Components[0], restated.Components[1]], binder: binder);
+        return type;
+
+        static BoundType Over(Binding binding, BoundType signature, Koto binder)
+        {
+            var parts = binding.RestatedSignature(signature, binder, 0).Components;
+            return binding.types.Intern(signature.Kind, null, signature.Semantics, [parts[0], parts[1]], binder: binder);
+        }
     }
 
     // The table's part of the key: its least member per class (Representative) and the keys it keeps (cleared at Open with the rest).
