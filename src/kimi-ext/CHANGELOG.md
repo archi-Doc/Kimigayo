@@ -6,6 +6,7 @@
 - Color an Origin clause as it is written now, `a outlives b` without `origin`: `outlives` before a Name, `static` or `(`, and `static` at the start of the line. `origin` is colored in Origin braces alone.
 - Color `as` between a parameter's two Names as a keyword, no longer as an operator, and the Name of an alias before `=`.
 - `place`, `++` and `--` are no longer colored.
+- Color `@clone`, `@downgrade`, `@upgrade`, `@exchange` and `@swap` as explicit operations.
 
 ## 0.0.11
 

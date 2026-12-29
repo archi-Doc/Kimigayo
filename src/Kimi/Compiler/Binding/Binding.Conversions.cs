@@ -522,7 +522,7 @@ public sealed partial class Binding
             return Complete(conversion, copied);
         }
 
-        if (targetOperation is not null && SemanticsMaskHelper.TryParse(targetOperation, out SemanticsKind semantics))
+        if (targetOperation is not null && AtWords.SemanticsOf(targetOperation) is { } semantics)
         {
             // SPEC 10.8: an expected borrow of the same Semantics fits an untyped literal operand to its referent
             // Type. A typed operand keeps its own Type: the borrow or reborrow forms from its Place, never from a read.
@@ -547,6 +547,11 @@ public sealed partial class Binding
                 Complete(conversion.Right, operandType);
                 HirTables.WriteConversion(conversion, ConversionBinding.Abrupt);
                 return Complete(conversion, operandType);
+            }
+
+            if (this.BindOperationOperand(conversion, targetOperation, operandType, scope, out var taken))
+            {
+                return taken;
             }
 
             if (semantics is SemanticsKind.Obj or SemanticsKind.Rc or SemanticsKind.Arc)

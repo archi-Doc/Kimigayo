@@ -38,7 +38,7 @@ public sealed class TypeSemanticsKoto : TypeKoto
     public string? ConversionOperation => this.isConversionOperation ? this.nameOrSemanticsParameter : null;
 
     /// <summary>Gets the word after <c>@</c> that is an operation by itself (SPEC 13.5.1), or null.</summary>
-    internal string? BareOperation => this.Type is null && AtWords.KindOf(this.Identifier) is AtWordKind.Acquisition or AtWordKind.Follow or AtWordKind.Semantics ? this.Identifier : null;
+    internal string? BareOperation => this.Type is null && AtWords.KindOf(this.Identifier) is not (AtWordKind.None or AtWordKind.TypeArguments) ? this.Identifier : null;
 
     internal string? HoverOperation => this.ConversionOperation ?? (this.Type is null
         ? this.BareOperation is { } word and not Constants.OwnerKeyword ? word : null

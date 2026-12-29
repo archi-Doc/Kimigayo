@@ -193,7 +193,7 @@ public static partial class Parser
             return ParseContractSelectorGroup(ref reader);
         }
 
-        var head = reader.CurrentTokenKind == TokenKind.ColonColon ? ParseRootName(ref reader) : ParseTypeHead(ref reader, target: false);
+        var head = reader.CurrentTokenKind == TokenKind.ColonColon ? ParseRootName(ref reader) : ParseTypeHead(ref reader, TypeContext.Type);
         return ParseTypeSuffixes(ref reader, head, disambiguateGenerics: false);
     }
 

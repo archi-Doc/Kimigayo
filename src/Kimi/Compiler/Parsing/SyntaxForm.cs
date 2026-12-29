@@ -213,8 +213,11 @@ public enum SyntaxForm : ushort
     /// <summary>A '?' after a bare Semantics shorthand such as 'ref'.</summary>
     SemanticsShorthandSuffix,
 
-    /// <summary>'move' or 'copy' written as a Semantics prefix.</summary>
+    /// <summary>An operation such as 'move' or 'clone' written as a Semantics prefix.</summary>
     OperationAsSemanticsPrefix,
+
+    /// <summary>The argument of '@exchange' or '@swap': one Expression in parentheses, without a label (SPEC F.9.4).</summary>
+    UpdateArgument,
 
     /// <summary>An Origin annotation on the borrow layer of an adaptation target.</summary>
     AdaptationOrigin,

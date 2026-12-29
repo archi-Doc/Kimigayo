@@ -246,10 +246,14 @@ public static partial class Parser
             SourceSpan.FromBounds(left.Span.Start, Math.Max(atToken.Span.End, typeKoto.Span.End)),
             left,
             typeKoto);
-        if (typeKoto is TypeSemanticsKoto { HoverOperation: not null })
+        if (typeKoto is TypeSemanticsKoto { HoverOperation: not null } operation)
         {
             reader.Hover(conversion, atToken.Span);
             reader.Hover(conversion, operationSpan);
+            if (AtWords.KindOf(operation.BareOperation) is AtWordKind.Handle or AtWordKind.Update)
+            {
+                return ParseOperationCall(ref reader, conversion, operation);
+            }
         }
 
         // SPEC F.9.4: Adapted := Prefix ("@" (ClosedTarget PostfixSuffix* | OpenTarget))*: no PostfixSuffix follows an
@@ -263,8 +267,38 @@ public static partial class Parser
         return conversion;
     }
 
+    /// <summary>Parses the rest of an operation that calls a Library function (SPEC F.9.4): the one Expression in parentheses of
+    /// <c>@exchange</c> and <c>@swap</c>. The call has the word as its callee and the word's borrow of the operand as its first argument;
+    /// the word is two nodes, since the borrow has it as its target too.</summary>
+    /// <param name="reader">The token reader after the word.</param>
+    /// <param name="borrow">The operand, adapted by the word.</param>
+    /// <param name="word">The word in <paramref name="borrow"/>.</param>
+    /// <returns>The call; where its argument is outside the grammar, the borrow applied to what was written, recovered.</returns>
+    private static Koto ParseOperationCall(ref TokenReader reader, Koto borrow, TypeSemanticsKoto word)
+    {
+        Koto[] arguments = [borrow];
+        var end = borrow.Span.End;
+        if (AtWords.KindOf(word.Identifier) == AtWordKind.Update)
+        {
+            var found = reader.CurrentToken;
+            string?[]? labels = null;
+            var values = found.Kind == TokenKind.OpenParenthesis ? ParseArguments(ref reader, out labels, out end) : [];
+            if (values.Length != 1 || labels is not null || reader.PeekKind(-2) == TokenKind.Comma)
+            {
+                var written = new InvocationKoto(ref reader, SourceSpan.FromBounds(borrow.Span.Start, end), borrow, values, labels);
+                found = new(found.Kind, SourceSpan.FromBounds(found.Span.Start, Math.Max(found.Span.End, end)));
+                reader.CodeContext.RecordRecovery(written, reader.Expect(SyntaxForm.UpdateArgument, found));
+                return written;
+            }
+
+            arguments = [borrow, values[0]];
+        }
+
+        return new InvocationKoto(ref reader, SourceSpan.FromBounds(borrow.Span.Start, end), new TypeSemanticsKoto(ref reader, word.Span, word.Identifier), arguments);
+    }
+
     /// <summary>
-    /// Determines whether the token after <c>@</c> is a bare built-in Semantics name, <c>move</c> or <c>copy</c> that
+    /// Determines whether the token after <c>@</c> is a bare built-in Semantics name or an operation's word that
     /// completes the operation target by itself, so that no qualified Type parse is attempted (SPEC §13.5.1).
     /// </summary>
     private static bool IsBareOperationTarget(ref TokenReader reader)
@@ -275,7 +309,8 @@ public static partial class Parser
             return false;
         }
 
-        if (AtWords.KindOf(reader.GetSpan(token)) is not (AtWordKind.Acquisition or AtWordKind.Semantics))
+        var kind = AtWords.KindOf(reader.GetSpan(token));
+        if (kind is AtWordKind.None or AtWordKind.Follow or AtWordKind.TypeArguments)
         {
             return false; // follow is consumed as a postfix operation before this point (SPEC 13.1).
         }
@@ -284,7 +319,7 @@ public static partial class Parser
         // nor braces make an operation into a Type; a "{" ends it, as it ends any expression (SPEC F.9.4).
         return KindAfterOrigins(ref reader, 1) switch
         {
-            TokenKind.Slash => false,
+            TokenKind.Slash => kind == AtWordKind.Update, // Its argument is missing (SPEC F.3.2, F.9.4).
             TokenKind.LessThan when reader.PeekKind(1) == TokenKind.LessThan => reader.PeekToken(1).Span.Start != token.Span.End,
             _ => true,
         };
@@ -534,17 +569,7 @@ Nest:
             case TokenKind.OpenParenthesis:
                 {
                     var openRange = reader.CurrentTokenRange;
-                    reader.Advance();
-                    var arguments = ParseArgumentList(ref reader, out var argumentLabels);
-                    var end = arguments.Length == 0 ? openRange.End : Math.Max(openRange.End, arguments[^1].Span.End);
-                    var unclosed = reader.ExpectCloser(TokenKind.CloseParenthesis, out var range);
-                    if (arguments.Length > 0)
-                    {
-                        BreakList(ref reader, arguments[^1], unclosed);
-                    }
-
-                    end = Math.Max(end, range.End);
-
+                    var arguments = ParseArguments(ref reader, out var argumentLabels, out var end);
                     left = new InvocationKoto(
                         ref reader,
                         SourceSpan.FromBounds(left.Span.Start, end),
@@ -599,6 +624,22 @@ Nest:
     private static bool IsGenericPostfix(ref TokenReader reader, Koto left)
         => left is IdentifierNameKoto or MemberAccessKoto or GenericsKoto &&
             OpensAdjacentTypeArguments(ref reader, left.Span);
+
+    // A call's argument list with its parentheses, at the opening one; `end` is where what was written of it ends.
+    private static Koto[] ParseArguments(ref TokenReader reader, out string?[]? argumentLabels, out int end)
+    {
+        end = reader.Read().Span.End;
+        var arguments = ParseArgumentList(ref reader, out argumentLabels);
+        var unclosed = reader.ExpectCloser(TokenKind.CloseParenthesis, out var range);
+        if (arguments.Length > 0)
+        {
+            end = Math.Max(end, arguments[^1].Span.End);
+            BreakList(ref reader, arguments[^1], unclosed);
+        }
+
+        end = Math.Max(end, range.End);
+        return arguments;
+    }
 
     private static Koto[] ParseArgumentList(ref TokenReader reader, out string?[]? argumentLabels)
     {
