@@ -498,6 +498,18 @@ public sealed partial class Binding
         return false;
     }
 
+    // The same without a pending atom, which is the Origin of a Borrow, finite once the Closure is classified, or of its receiver (SPEC 8.2.3: "an inferred region .. that is no Borrow's own Origin").
+    private static bool InferredIn(BoundOrigin origin, ExecutableBody body)
+    {
+        var inferred = false;
+        for (var i = 0; !inferred && i < AtomCount(origin); i++)
+        {
+            inferred = AtomAt(origin, i) is var atom && !PendingAtom(atom) && HasLocalRegionIn(atom, body);
+        }
+
+        return inferred;
+    }
+
     // The capture plan of `function` where it is a Closure (its literal's), the walk's owner; null for any other body.
     private static ClosureDef? ClosurePlan(Parsing.Koto? function)
         => function is Parsing.FunctionKoto { IsAnonymous: true } literal ? HirTables.ClosureStorage(literal) : null;

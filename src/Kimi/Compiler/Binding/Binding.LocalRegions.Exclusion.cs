@@ -65,6 +65,20 @@ public sealed partial class Binding
         => RegionVariable(origin) && this.Region(origin) is { Taken: not 0 and var taken } &&
             (taken & PatternAt(this.VaryingBinders(this.RegionBody(origin)) ?? BorrowPattern.None, borrows)) != 0;
 
+    // Take in each case of the body of `function` where the slot `slot` is one.
+    private void Take(BoundOrigin origin, Koto? function, BorrowPattern slot)
+    {
+        var (varying, borrows) = (this.VaryingBinders(function) ?? BorrowPattern.None, BorrowPattern.None);
+        do
+        {
+            if ((slot & varying).PresentIn(borrows))
+            {
+                this.Take(origin, varying, borrows);
+            }
+        }
+        while (!(borrows = borrows.Next(varying)).IsNone);
+    }
+
     // SPEC 15.6.5: a Constraint proof takes the value of `origin`, or of a meet's operand, in the case whose borrows are `borrows` of `varying`: each region
     // of it is taken there (LocalRegion.Taken), and what is read with it is, once Final has judged (MarkTaken).
     private void Take(BoundOrigin origin, BorrowPattern varying, BorrowPattern borrows)

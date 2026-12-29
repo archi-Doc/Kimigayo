@@ -893,7 +893,7 @@ names, with the owner's package approval (R4-M74 OQ2) or under BU's planning.
   described (the causal explanation is the plan's C0 to confirm). `S5Probe.cs`'s helper chains are not G170's (no Copy-proof
   evidence; the Transferable plan §5.3). Use: PLAN G170 restated and STATUS's Types and Contracts row; the candidate plan for
   BU's planning (C0–C4).
-- [G172 Associated Value Inference](../implementing/2026-10-20%20G172%20Associated%20Value%20Inference%20Plan.md) — useful (BU).
+- [G172 Associated Value Inference](Changes/2026-10-20%20G172%20Associated%20Value%20Inference%20Plan.md) — useful (BU).
   SPEC 8.5.5's PA/PB example is rejected in both declaration orders; requirement order has no effect today, so the plan's
   order-dependent step 2 of §1 is not needed to explain the failure (whole-batch withholding is consistent with it; untested);
   `alt` is accepted with E first (D.X = E.W = `i32`) and rejected with D first; the exclusion chains' diagnostics change with
@@ -2520,3 +2520,12 @@ An agent that wrote nothing of the plan or of Q-1747 went through the whole file
 - After the first reading: six clause rules had no stored test (S2b); they have one now (W-722). The parser benchmarks of §5 ran beside other work and show nothing; the quiet slot of W-721 (warm and cold, all within) stands for them.
 - Departure: §3.1's `RecordRecovery` was not built (DECISIONS R7-M783).
 - GUIDE and SPECJ have the new forms already.
+
+## 2026-12-29 — G172 Associated Value Inference closed
+
+An agent that built nothing of the plan went through the whole file on dev 924990821 (`artifacts/units/k-owner/w723/g172-last/check.md`), with about 5,400 stored programs: 90 items, 78 met, 10 replaced by a decision, 1 no longer applies, 1 not met whole. No INVALID program was accepted and nothing crashed.
+
+- `Changes/2026-10-20 G172 Associated Value Inference Plan.md`: 取り込み済み (closed 2026-12-29), moved from `implementing/` with its status line changed; the whole file is now frozen. Its units: Q-1611 (W-682), Q-1655 (W-681, W-684), Q-1662 (W-687), Q-1668 (W-688), Q-1670 (W-690, W-693), Q-1694a, b, c (W-697, W-699, W-710), Q-1717 (W-710), Q-1724 (W-715, W-722).
+- Not met whole: row 78, a false `IncompatibleContractImplementation_Kd` beside a value at its limit; 15 stored programs of one form, refused either way: PLAN G3554.
+- Its cost: small dense rings of definitions take longer since Q-1724: PLAN G4018.
+- What the plan leaves as limits: PLAN G3554, G3934 to G3936, G3938, G3537, G3697, G3725, G3932, G3933, G3968, G3969, G3973, G1392, G1908, G1909, G838, G3781; UNSETTLED_CODE UC10 to UC17.

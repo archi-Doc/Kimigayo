@@ -61,10 +61,10 @@ This document owns who plans, designs, reviews, implements and lands a change. P
   never a re-implementation, a rewrite or a force-push. The design cites the prototype's commits and states its measured facts
   (its size, the sites it touched, the test rows' results); reviews read the diff with the design as its explanation. Before its
   design is accepted, the prototype's head runs the related test classes, the unit's twin corpus where one exists and, where it
-  can move a verdict, the common measure, and the design labels every row they move from SPEC (Q31, Q64). Being first decides no
-  structure: the design still compares the options ([Design](#design) step 3), a required design review (step 5) judges the design
-  before the prototype is completed, and a prototype settles no owner question. A unit whose plan row puts a measurement first, or
-  whose design depends on a measurement, measures before any prototype; its prototype starts once an option is adopted.
+  can move a verdict, the old/new compile check ([VERIFICATION](VERIFICATION.md#oldnew-compile-check)), and the design labels every row
+  they move from SPEC (Q31, Q64). Being first decides no structure: the design still compares the options ([Design](#design) step 3), a
+  required design review (step 5) judges the design before the prototype is completed, and a prototype settles no owner question. A unit
+  whose plan row puts a measurement first, or whose design depends on a measurement, measures before any prototype; its prototype starts once an option is adopted.
 - Two candidates or any other special flow run only on the owner's instruction for that unit.
 - **Small diff** (DECISIONS Q30). A change whose diff the planning session expects to add and delete at most 20 lines of code
   under `src/` together (comments, blank lines and tests not counted) is designed, reviewed and implemented as that diff only,
@@ -204,8 +204,8 @@ it breaks and, for a blocking finding, the cause it traces it to (the decision a
 traces it again; it writes no fix, so it never becomes an author of the design or the implementation.
 
 - **The first review has a fixed content** (AGENTS, Agent Rule; DECISIONS Q86): the difference with its coverage table, the results of
-  the common measure (the stored programs, about 120,000) and at most 100 programs of the reviewer's own; then it ends, without a time
-  limit. No other agent looks for holes in the author's change: there is no attacker, and the Middle's consent labels and runs the moved
+  the old/new compile check ([VERIFICATION](VERIFICATION.md#oldnew-compile-check)) and at most 100 programs of the reviewer's own; then
+  it ends, without a time limit. No other agent looks for holes in the author's change: there is no attacker, and the Middle's consent labels and runs the moved
   programs and builds none of its own. The reviewer reads UNSETTLED_CODE first and raises nothing that stands there unless harm or
   realistic code is newly found. Each program of a finding comes with one line that says what it does, or is called unrealistic, and with
   its harm as a run showed it, or "no harm found".
@@ -385,9 +385,10 @@ A window merges queued units onto dev, verifies them once and lands them togethe
   Session with the diagnostic snapshot against the shared base and every native fixture (a fixture whose inputs match the base's passed
   result within 72 hours is reused, VERIFICATION), the milestones, the CLI harnesses (`test-cli` only when the window changes the command
   line's paths, DECISIONS Q24) and a semantic write, and beside them each unit's gates and long program lists on the merge (DECISIONS
-  Q33). The window's opening line names each unit's expected moves. Another difference is attributed first: a move that a unit's design
-  states is added to its line; any other is a repair of that unit or takes it out (Failure), except on unrealistic code without harm,
-  where it is recorded in UNSETTLED_CODE and the unit stays (AGENTS, Agent Rule).
+  Q33) and the slow part of the old/new compile check ([VERIFICATION](VERIFICATION.md#oldnew-compile-check)). The window's opening line
+  names each unit's expected moves. Another difference is attributed first: a move that a unit's design states, or that its session
+  labels as right in the slow part, is added to its line; any other is a repair of that unit or takes it out (Failure), except on
+  unrealistic code without harm, where it is recorded in UNSETTLED_CODE and the unit stays (AGENTS, Agent Rule).
 - **Failure.** The unit's session mends a failing row while the window waits, before its quiet (a row on unrealistic code without harm as
   [Design](#design) step 4 states); the window then runs on the mended merge the failed classes, those that the mend can move, both
   snapshots and every native whose inputs changed, not the whole suite again (DECISIONS Q64). A unit whose mend needs more than an hour or
