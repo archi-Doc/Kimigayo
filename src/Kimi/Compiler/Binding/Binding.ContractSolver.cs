@@ -27,7 +27,7 @@
 //   candidate readers' PremiseRows, which read every row (a look-up is not a proof: the use is judged), one per Contract; the Callable premises
 //   (TryCallable, SelectValueCall, AvailableCallableEffects, AvailableEffectBounds); retention's HandedSignatures.
 // - Order: innermost scope first; in one environment a fact on the subject as written before a class mate's or a reading's, then Binding.TypeIdentity's Order of
-//   the facts' subjects (ViewIndex.Add); the subject's rows before its class key's. A row met again keeps the first available one's Source (AddRow), so it
+//   the facts' subjects (ViewIndex.Add); the subject's rows before its class key's. A row met again keeps the first available one's Source (AddPremiseRow), so it
 //   depends on no order of facts, clauses or checks. A Contract row's Source decides no verdict (its reader is the editor's evidence, AvailableEffectBounds);
 //   a leaf row's is its own fact's, whose bound list (SPEC 8.11.4) is the union over the fact's Statements in that environment.
 // - A look-up is a leaf of the judgment graph: it compares interned Types and their class keys and calls no judgment. What it demands, it demands while it
@@ -242,29 +242,6 @@ public sealed partial class Binding
     // (FactAt, SameClass; the readers of a pair of facts by their subjects).
     private static (BindingSymbol? Symbol, BoundType Type) SubjectKey(BoundType type, TyCtxt types)
         => type.Kind == BoundTypeKind.AssociatedProjection ? (type.Symbol, types.Erase(type.Components[0])) : (null, type);
-
-    // A row joins `list` from `start`: one row per Contract reference, and per proposition and stating scope for a leaf row. A row
-    // derived again keeps the strongest availability with that derivation's Source, the earlier derivation's where they are equal
-    // (the class header's Invariants give the order).
-    private static void AddRow(List<PremiseRow> list, int start, PremiseRow row)
-    {
-        for (var i = start; i < list.Count; i++)
-        {
-            var same = list[i];
-            if (ReferenceEquals(same.Symbol, row.Symbol) && ReferenceEquals(same.Clause, row.Clause) &&
-                (row.Clause is null || ReferenceEquals(same.Stated, row.Stated)))
-            {
-                if (row.Available && !same.Available)
-                {
-                    list[i] = row;
-                }
-
-                return;
-            }
-        }
-
-        list.Add(row);
-    }
 
     // O28 (PLAN G949 S1-1, E7): every scope of the pass's modules, with its view for selection, which this step forms where no selection has
     // (a program's asks any declaration's, DeclarationProves; PLAN G3970), and the scopes of the pass view's base paths (a path's, its head's,
@@ -485,15 +462,32 @@ public sealed partial class Binding
         }
     }
 
-    // The rows of `subject` in the view, appended to premiseRows, each once from `start` (AddRow): a Contract's own Self row, then each fact of the chain that
+    // A row joins the look-up's: one row per Contract reference, and per proposition and stating scope for a leaf row. A row
+    // derived again keeps the strongest availability with that derivation's Source, the earlier derivation's where they are equal
+    // (the class header's Order).
+    private void AddPremiseRow(PremiseRow row)
+    {
+        ref var at = ref CollectionsMarshal.GetValueRefOrAddDefault(this.premiseRowsAt, row.Symbol is { } contract ? (contract, null) : (row.Clause!, row.Stated), out var met);
+        if (!met)
+        {
+            at = this.premiseRows.Count;
+            this.premiseRows.Add(row);
+        }
+        else if (row.Available && !this.premiseRows[at].Available)
+        {
+            this.premiseRows[at] = row;
+        }
+    }
+
+    // The rows of `subject` in the view, appended to premiseRows, each once (AddPremiseRow): a Contract's own Self row, then each fact of the chain that
     // states it (FactAt), as written or as the view reads it, or whose atom's subject is of its class. A nested demand reads the written facts and their keys
     // alone (the leaf rule), so an entry that an outermost request prepared serves it too. Each is a row with its Source: a Contract fact its Contract's,
     // a fact of another row kind (RowKinds: a leaf kind's, a negation's) a leaf row.
-    private void AddFactRows(BoundType subject, EvidenceView view, ViewIndex index, int start)
+    private void AddFactRows(BoundType subject, EvidenceView view, ViewIndex index)
     {
         if (IsContractSelf(subject) && subject.Symbol!.SelfOf is { } self)
         {
-            AddRow(this.premiseRows, start, new(self, this.WalkAvailable(this.AvailableContractPremise(self, out var selfRead), selfRead)));
+            this.AddPremiseRow(new(self, this.WalkAvailable(this.AvailableContractPremise(self, out var selfRead), selfRead)));
         }
 
         var key = SubjectKey(subject, this.types);
@@ -515,7 +509,7 @@ public sealed partial class Binding
                         var contract = kind == ConstraintKind.Contract ? stated.Contract : null;
                         var available = this.WalkAvailable(this.AvailableConstraintFact(environment, raw, out var factRead), factRead) &&
                             (contract is null || this.WalkAvailable(this.AvailableContractPremise(contract, out var contractRead), contractRead));
-                        AddRow(this.premiseRows, start, new(contract, available) { Clause = contract is null ? stated : null, Raw = raw, Stated = current });
+                        this.AddPremiseRow(new(contract, available) { Clause = contract is null ? stated : null, Raw = raw, Stated = current });
                     }
                 }
             }
@@ -524,12 +518,13 @@ public sealed partial class Binding
 
     // The rows of `subject` by every way in which the view's entry holds them: under its own key, under its class's (`key`), and as each projection that it
     // may be written as, a fact of a family's pattern being filed by its form and by no class (AddSpellings).
-    private void AddRows(BoundType subject, BoundType key, EvidenceView view, ViewIndex index, int start)
+    private void AddRows(BoundType subject, BoundType key, EvidenceView view, ViewIndex index)
     {
-        this.AddFactRows(subject, view, index, start);
+        this.premiseRowsAt.Clear();
+        this.AddFactRows(subject, view, index);
         if (!ReferenceEquals(key, subject))
         {
-            this.AddFactRows(key, view, index, start);
+            this.AddFactRows(key, view, index);
         }
 
         if (index.Patterns)
@@ -540,7 +535,7 @@ public sealed partial class Binding
             {
                 if (this.enumerateSpellings[i] is { Kind: BoundTypeKind.AssociatedProjection } spelling)
                 {
-                    this.AddFactRows(spelling, view, index, start);
+                    this.AddFactRows(spelling, view, index);
                 }
             }
 

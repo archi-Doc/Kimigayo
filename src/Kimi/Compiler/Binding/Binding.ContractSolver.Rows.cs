@@ -18,6 +18,7 @@ public sealed partial class Binding
     private readonly List<EvidenceView> enumerateOwned = new();
     private readonly List<(BindingScope Scope, BoundConstraint Raw, BoundConstraint Fact, BoundType At)> enumerateNormalized = new();
     private readonly List<PremiseRow> premiseRows = new(); // FirstRows' readers' rows, a stack of ranges
+    private readonly Dictionary<(object Row, BindingScope? Stated), int> premiseRowsAt = new(); // where the running look-up's rows stand (AddPremiseRow)
     private readonly List<BoundType> enumerateSpellings = new(); // AddSpellings' projections, a stack of ranges
     private Dictionary<EvidenceView, ViewIndex> enumerateIndex; // The running pass's Closure(view) entries.
     private Stack<ViewIndex> enumerateIndexPool; // The running pass's free entries.
@@ -96,7 +97,7 @@ public sealed partial class Binding
     }
 
     // R7-C2c2 c2-3b: the request boundary of every reader of the rows: those of `subject` and of its class key under
-    // the premises of `scope`, appended to `premiseRows`, each row once (AddRow), whatever their availability and kind: a function of
+    // the premises of `scope`, appended to `premiseRows`, each row once (AddPremiseRow), whatever their availability and kind: a function of
     // (subject, view). A kept hit reads the kept rows and joins the limit that their look-up wrote (W6, the class header's Not replayed). No row
     // is Alias and no identity is judged here (the class keys alone).
     // Returns the request's identity classes, in which PremiseRows forms its column. SPEC 8.3.3 Limits: it answers no judgment. Its rows
@@ -126,14 +127,14 @@ public sealed partial class Binding
             (walking, this.enumerateCompletion, this.enumerateSited) = (1, Completion.Complete, false);
             this.enumerateWalking++; // No request starts inside the look-up (RowsRequest).
             var outer = this.SetAsideLimit();
-            this.AddRows(subject, request.Key, request.View, index, start);
+            this.AddRows(subject, request.Key, request.View, index);
 
             // SPEC 23.1.2: a projection reads its prefix's conformance, so what is asked of it rests on a refused premise about the prefix too.
             var own = this.premiseRows.Count;
             for (var at = subject; this.premiseFailures != 0 && at.Kind == BoundTypeKind.AssociatedProjection;)
             {
                 at = at.Components[0];
-                this.AddRows(at, this.RequestKey(at, request.Classes), request.View, index, own);
+                this.AddRows(at, this.RequestKey(at, request.Classes), request.View, index);
                 this.premiseRows.RemoveRange(own, this.premiseRows.Count - own);
             }
 
