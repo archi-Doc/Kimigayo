@@ -1194,6 +1194,21 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         Assert.Equal(expected.Select(static x => (x, Broken.Syntax)), Validate(body).Select(static x => (x.Rule, x.Subject)));
     }
 
+    // PLAN G2181 (SPEC 3.5.2, 23.1.2; DECISIONS BU-88): a rejected Attribute fails its declaration, and what is Copy by its form stays Copy in the
+    // body: `raw/T` and `Slice<T>` that a selection Copies, for every T. Each row has the Attribute's record alone (fail-before: a false
+    // InternalInvariant_Kd at the selection's base or the selection, since every proof in a failed declaration was Error).
+    [Theory]
+    [InlineData("#Foo\nstruct S<T>\n    func f(p: raw/T) -> isize\n        unsafe\n            let e = p[0]@ref\n        return 0\n", "UnresolvedBinding_Kd: Foo")]
+    [InlineData("#Layout(\"C\")\nfunc g<T>(p: raw/T) -> isize\n    unsafe\n        let e = p[0]@ref\n    return 0\n", "InvalidLayoutAttribute_Kd: #Layout(\"C\")")]
+    [InlineData("#Test\nstruct S<T>\n    func f(p: raw/T) -> isize\n        unsafe\n            let e = p[0]@ref\n        return 0\n", "InvalidTestDefinition_Kd: #Test")]
+    [InlineData("#LibraryImport(\"k\", \"s\")\nstruct S<T>\n    func f(p: raw/T) -> isize\n        unsafe\n            let e = p[0]@ref\n        return 0\n", "UnresolvedBinding_Kd: LibraryImport")]
+    [InlineData("#Lang(\"UniqSlice\")\nstruct S<T>\n    func f(p: raw/T) -> isize\n        unsafe\n            let e = p[0]@ref\n        return 0\n", "UnresolvedBinding_Kd: Lang")]
+    [InlineData("#Foo\nstruct S<T>\n    internal let n: i32\n    public func f(self: ref/Self, s: Slice<T>, key: isize) -> isize\n        let e = s[key + 1]@ref\n        return 0\n", "UnresolvedBinding_Kd: Foo")]
+    [InlineData("#Foo\nstruct S<T>\n    internal let n: i32\n    public func f(self: ref/Self, s: Slice<T>, key: isize) -> isize\n        let e = s[1..2]\n        return 0\n", "UnresolvedBinding_Kd: Foo")]
+    [InlineData("#Foo\nstruct S<T>\n    internal let n: i32\n    public func f(self: ref/Self, p: raw/(T, i32), key: isize) -> i32\n        unsafe\n            let e = p[key].1\n            return e\n", "UnresolvedBinding_Kd: Foo")]
+    public void AFailedDeclarationsBodyCopiesByForm(string source, string record)
+        => Assert.Equal([record], RawPointerSyntaxTest.Records(source));
+
     // W1 rule 1: a UniqSlice's element is reached past its exclusive view, so its write is no SharedPath finding (SPEC 4.8.2).
     [Fact]
     public void AUniqSlicesElementIsWrittenPastNoSharedLayer()

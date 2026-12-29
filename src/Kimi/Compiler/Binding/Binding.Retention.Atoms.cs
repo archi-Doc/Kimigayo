@@ -421,11 +421,11 @@ public sealed partial class Binding
     }
 
     // SPEC 5.7 ("Reading a Field"): the Origin a raw layer of an input states as it is read at its position: a `raw{own}` layer
-    // (HoldsHolder: for a raw layer, the layer itself) the holder's, which past a dereference is the Origin of the nearest borrow above it
+    // (IsOwningLayer) the holder's, which past a dereference is the Origin of the nearest borrow above it
     // (`at.Layer`) and by value none; any other layer its own Origin, none for a raw layer (SPEC 5.7: it states no Origin, whoever
     // writes it).
     private BoundOrigin? ReadOrigin(BoundType layer, in RetentionAtom at)
-        => this.HoldsHolder(layer) ? (at.Kind == RetentionKind.Value ? null : at.Layer) : layer.Origin;
+        => IsOwningLayer(layer) ? (at.Kind == RetentionKind.Value ? null : at.Layer) : layer.Origin;
 
     // A Closure part of a contract input as its body sees it (TyCtxt.ClosureEnvironment, DECISIONS R4-M148): its environment, read at every
     // Closure part, the call receiver's (RetentionInput) and a nested one's (RetentionParts); one that does not substitute is the

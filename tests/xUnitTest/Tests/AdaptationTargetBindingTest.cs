@@ -214,6 +214,21 @@ public class AdaptationTargetBindingTest
     public void ATypeTargetsAdaptationIsItsTablesRow(string declarations, params string[] records)
         => Assert.Equal(records, RawPointerSyntaxTest.Records(declarations));
 
+    // SPEC 13.5.3, 7.7.4 (PLAN G4019): a Function Item or a Closure is erased at a fixed expected Type alone, never by a written target, whose
+    // mismatch asks no erasure's outcome: none beside it, nor the one of another use of the same two Types (the last row).
+    [Theory]
+    [InlineData("func inc(k: i32) -> i32 => k + 1\nfunc make() -> ((i32) -> i32) => inc\nfunc probe() -> ()\n    let f = make()@((i32) -> i32)\n    let g = f@move@((i32) -> i32)\n    let h: (i32) -> i32 = func [] (k: i32) => k")]
+    [InlineData("func inc(k: i32) -> i32 => k + 1\nfunc probe() -> ()\n    let f = inc@((i32) -> i32)", "TypeMismatch_Kd: inc@((i32) -> i32)")]
+    [InlineData("func inc(k: i32) -> i32 => k + 1\nfunc probe() -> ()\n    let f: (i32) -> i32 = inc@((i32) -> i32)", "TypeMismatch_Kd: inc@((i32) -> i32)")]
+    [InlineData("func inc(k: i32) -> i32 => k + 1\nfunc probe() -> ()\n    let f = inc@owner/((i32) -> i32)", "TypeMismatch_Kd: inc@owner/((i32) -> i32)")]
+    [InlineData("func inc(k: i32) -> i32 => k + 1\nfunc probe() -> ()\n    let f = inc@ref/((i32) -> i32)", "TypeMismatch_Kd: inc@ref/((i32) -> i32)")]
+    [InlineData("func inc(k: i32) -> i32 => k + 1\nfunc probe() -> ()\n    let g: (i32) -> i32 = inc\n    let f = inc@((i32) -> i32)", "TypeMismatch_Kd: inc@((i32) -> i32)")]
+    [InlineData("func probe() -> ()\n    let g = func [] (k: i32) => k\n    let f = g@move@((i32) -> i32)", "TypeMismatch_Kd: g@move@((i32) -> i32)")]
+    [InlineData("func probe() -> ()\n    var g = func [] (k: i32) => k\n    let f = g@uniq/((i32) -> i32)", "TypeMismatch_Kd: g@uniq/((i32) -> i32)")]
+    [InlineData("func probe(c: bool) -> ()\n    let n = 3\n    let g = func [n@ref] (k: i32) => k + n\n    if c\n        let a: (i32) -> i32 = g@move\n    else\n        let b = g@move@((i32) -> i32)", "UnsatisfiedConstraint_Kd: g@move", "TypeMismatch_Kd: g@move@((i32) -> i32)")]
+    public void AWrittenTargetErasesNoFunction(string declarations, params string[] records)
+        => Assert.Equal(records, RawPointerSyntaxTest.Records(declarations));
+
     // SPEC 13.5.1: a target name with Origin braces is a Type name, no Semantics shorthand: a pair binder of that name is none, and a Type of the
     // binder's name is not ambiguous. The braces' own failure stays its record.
     [Theory]

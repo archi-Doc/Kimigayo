@@ -43,14 +43,12 @@ public sealed partial class Binding
         Result = 4,
     }
 
-    // What one formation of a value call's callee acquisition gives (FormValueCallee): formed; formed, lending the callee's Place, whose
-    // located limits AcquireValueCallee judges in the call's mode (JudgeSelectedInput); or the failure whose record it makes at the
-    // call on its callee: a write, an object authority, a required transfer or a located limit. A BindingRequirement cannot carry it:
-    // AccessFailure's Unsupported is not RecordLocated's limit.
+    // What one formation of a value call's callee acquisition gives (FormValueCallee): formed, or the failure whose record
+    // AcquireValueCallee makes at the call on its callee: a write, an object authority, a required transfer or a located limit. A
+    // BindingRequirement cannot carry it: AccessFailure's Unsupported is not RecordLocated's limit.
     private enum CalleeOutcome : byte
     {
         Formed,
-        LendsCallee,
         Write,
         ObjectAuthority,
         TransferRequired,
@@ -376,9 +374,8 @@ public sealed partial class Binding
     // reference callee as its Reborrow through its layers, in a Shared call through a concrete handle or view below them too (SPEC 13.5.5:
     // its payload is read through the layer); any other handle or view as its payload (FormPayloadReceiver, whose limit is a handle below a
     // reference); owned only by the value read of a Copy closure; a Shared or Exclusive call borrows an owned callee Place as SPEC lends it
-    // (LendsPlace), exclusively only where its lending point is exclusively writable, whose located limits are final here as a value call
-    // selects no other callee (JudgeSelectedInput). False when the acquisition fails, its record made: the one place a callee's records
-    // are made, of the formation (FormValueCallee), then the limits of the Place it lends, once, in the call's mode.
+    // (LendsPlace), exclusively only where its lending point is exclusively writable. False when the acquisition fails, its record made:
+    // the one place a callee's records are made, of the formation (FormValueCallee).
     private bool AcquireValueCallee(InvocationKoto call, BindingScope scope, SemanticsKind receiver, out BoundArgumentOperation receiverOperation)
     {
         switch (this.FormValueCallee(call, scope, receiver, out receiverOperation, out var copy))
@@ -399,9 +396,6 @@ public sealed partial class Binding
             case CalleeOutcome.Located:
                 this.RecordLocated(call, call.Method!.Span);
                 return false;
-            case CalleeOutcome.LendsCallee:
-                this.JudgeSelectedInput(call.Method!, ArgumentOperationKind.Borrow, receiver, null, null);
-                return true;
             default: // Formed.
                 return true;
         }
@@ -467,7 +461,7 @@ public sealed partial class Binding
             return CalleeOutcome.Write;
         }
 
-        return receiverType.Semantics == SemanticsKind.Owner ? CalleeOutcome.LendsCallee : CalleeOutcome.Formed;
+        return CalleeOutcome.Formed;
     }
 
     private BoundType? BindValueCall(InvocationKoto call, BindingScope scope, in EvaluatedCandidate row, SemanticsKind receiver, BoundType? expected, BoundType? itemInstance)
@@ -503,7 +497,7 @@ public sealed partial class Binding
         var closureType = this.CallableClosure(this.CalledThrough(HirTables.TypeOf(call.Method!)!, scope), scope);
         var decider = receiver == SemanticsKind.Uniq && closureType is not null && ClosureDef.Of(closureType)!.CaseFreeReceiver == SemanticsKind.Ref ? closureType : null;
         var sharedReceiver = default(BoundArgumentOperation);
-        if (decider is not null && this.FormValueCallee(call, scope, SemanticsKind.Ref, out sharedReceiver, out _) is not (CalleeOutcome.Formed or CalleeOutcome.LendsCallee))
+        if (decider is not null && this.FormValueCallee(call, scope, SemanticsKind.Ref, out sharedReceiver, out _) != CalleeOutcome.Formed)
         {
             throw new InvalidOperationException("A by-case value call's Shared callee acquisition fails where its Exclusive one was formed (PLAN G13).");
         }
@@ -592,7 +586,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                this.JudgeSelectedInput(at, operations[i].Kind, parameter.Semantics, operations[i].SourceType, operations[i].AdaptedType);
+                this.JudgeSelectedInput(at, operations[i].Kind, operations[i].SourceType, operations[i].AdaptedType);
                 if (!this.CheckTypeUse(instantiated[i], parameter, at, OriginVariance.Covariant, out var failure))
                 {
                     // A misfit over a rested parameter is the one rule's (FailMismatch: RestedFit, its rest at the argument).
