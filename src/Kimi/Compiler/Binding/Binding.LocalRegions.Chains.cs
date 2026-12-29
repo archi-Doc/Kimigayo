@@ -683,8 +683,8 @@ public sealed partial class Binding
     // second record arises (23.1.2).
     private RelationNode NodeOf(BoundOrigin origin, ExecutableBody body)
     {
-        // Ends: a fixed Origin (an enclosing body's region too), a Borrow's Origin, a
-        // call's region (its value is its sources), and a pending Origin that rests on no failure. Any other inner node is followed only: a `var`
+        // Ends: a fixed Origin (an enclosing body's region too), a Borrow's Origin, a call's region (its value is its sources), and a pending
+        // Origin that rests on no failure. Any other inner node is followed only: a `var`
         // region, a `let` one, a raw Borrow's, a local input, an open call's, an omitted Origin.
         var inner = origin.Kind != OriginKind.Intersection && InnerNodeIn(origin, body) ? RelationNode.Inner : RelationNode.None;
         return FixedIn(origin, body) || BodyLocalIn(origin, body) || this.FixedAtCall(origin) ? RelationNode.End | inner
@@ -693,8 +693,9 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6, 5.2.2: whether `origin`, or an operand of it, is an Origin of `body` that nothing but the body's relations orders: a region
-    // without a candidate, so a raw Borrow's or a `let` region whose declaration fixed no candidate. Those relations order it (OrderedInBody). SPEC 8.15.2 (RS-7f c2, R-6 (c)): a `let` region's "without a
-    // candidate" is a fact of the case whose borrows are `borrows` (FixedWithNoCandidate); null: in some case (the union, R-6 (f)). A call's
+    // without a candidate, so a raw Borrow's or a `let` region whose declaration fixed no candidate. Those relations order it (OrderedInBody).
+    // SPEC 8.15.2 (RS-7f c2, R-6 (c)): a `let` region's "without a candidate" is a fact of the case whose borrows are `borrows`
+    // (FixedWithNoCandidate); null: in some case (the union, R-6 (f)). A call's
     // region with a value by case is none: where it has no Origin it is read as the `let` region it names (PublishCallValue), which is ordered itself.
     private bool OrderedByBody(BoundOrigin origin, ExecutableBody body, BorrowPattern? borrows)
     {

@@ -10,7 +10,8 @@ namespace Kimi.Compiler;
 // Origin expressions (SPEC 15.3.1, 15.3.6): atoms interned per owner (a Borrow's root occurrence, else the binder) and AtomKey
 // (OriginAtom, kept in the owner's module's NodeColumns: OriginAtomRows, DECISIONS BU-220), meets interned in one canonical operand
 // order (Meet, CompareOrigins; over the library layer's frozen level and the compilation's, PassPart.Levels, PLAN G949 Stage 2 U4) and the
-// context-free outlives facts (OriginOutlives); an obligation's record is Binding.Obligations.cs's. Declaration schemas are Binding.Origins.Schemas.cs's; a Type position's written and omitted Origins
+// context-free outlives facts (OriginOutlives); an obligation's record is
+// Binding.Obligations.cs's. Declaration schemas are Binding.Origins.Schemas.cs's; a Type position's written and omitted Origins
 // Binding.Origins.Annotations.cs's.
 public sealed partial class Binding
 {

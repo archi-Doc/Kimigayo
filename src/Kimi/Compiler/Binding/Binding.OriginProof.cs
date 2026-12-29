@@ -631,8 +631,8 @@ public sealed partial class Binding
 
     // SPEC 15.6.5, 5.2.2: whether `longer outlives shorter`, a relation that `body` requires and leaves as its row, holds at the use: the
     // premises prove it, or each end left begins no chain. A raw Borrow's region in the body that formed it is such an end
-    // (AnchorsTopIn): the requirement asks nothing of it. It proves nothing else: what A5 finds on the chains through the region decides. A request
-    // that leaves no row asks the proof (ProvesOriginOutlives), where the region is as any inferred region, one that a use may narrow.
+    // (AnchorsTopIn): the requirement asks nothing of it. It proves nothing else: what A5 finds on the chains through the region decides.
+    // A request that leaves no row asks the proof (ProvesOriginOutlives), where the region is as any inferred region, one that a use may narrow.
     private OriginEntailment AnswerRequired(BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition)
     {
         var answer = this.AnswerOriginOutlives(longer, shorter, use, body, comparison, new(condition), default);

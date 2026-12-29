@@ -121,7 +121,6 @@ internal sealed partial class MirValidator
                         this.Report(MirViolation.SharedPath);
                         break;
                     }
-
                 }
             }
         }

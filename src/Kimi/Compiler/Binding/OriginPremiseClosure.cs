@@ -12,8 +12,9 @@ internal enum OriginPremiseRule : byte
     /// publishes, whose body holds at `static` (SPEC 15.8.2; Binding.FixedByResult).</summary>
     Top,
 
-    /// <summary>I3: a raw-borrow anchor in its own body outlives every target; in another body an anchor is a fixed Origin with no premise (Node). No solver rule
-    /// of SPEC 15.3.6 gives it: the anchor's Origin is an inferred region (15.6.5, 5.2.2), above the Origins of its body only as a relation
+    /// <summary>I3: a raw-borrow anchor in its own body outlives every target; in another body an anchor is a fixed Origin with no premise
+    /// (Node). No solver rule of SPEC 15.3.6 gives it: the anchor's Origin is an inferred region (15.6.5, 5.2.2), above the Origins of its body
+    /// only as a relation
     /// of that body, which a fit records as its row (DECISIONS R7-M312, R7-M318). So no proof rests on it: every
     /// request of a body excludes it (Binding.EntailsOrigin, Binding.OrderedInBody; PLAN G2377, G2477). A5's oracle and retention's closures
     /// read it.</summary>

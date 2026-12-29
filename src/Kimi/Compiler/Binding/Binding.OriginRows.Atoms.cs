@@ -438,8 +438,9 @@ public sealed partial class Binding
         return kind;
     }
 
-    // A root's class: an inference or a raw anchor of B Inferred (row 8; SPEC 15.6.5); a Borrow of mutable static storage formed in B, a site's or an accessor's
-    // `storage`, Finite (row 7; an immutable one's is `static` and no atom, PlaceOrigin); a place read through a reference Inferred (row 3's
+    // A root's class: an inference or a raw anchor of B Inferred (row 8; SPEC 15.6.5); a Borrow of mutable static storage formed
+    // in B, a site's or an accessor's `storage`, Finite (row 7; an immutable one's is `static` and no atom, PlaceOrigin); a place read through a
+    // reference Inferred (row 3's
     // referent clause: a Borrow through a referent, or a stored accessor's instance `storage` through its receiver); any other root Finite
     // (rows 3-5).
     private OriginAtomKind RootKind(BoundOrigin atom, ProjectionRole role)
