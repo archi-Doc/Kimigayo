@@ -584,3 +584,84 @@ let mk = func [] ()
   Type (Binding, the premises of a declaration). It may turn by itself with Q-1666's list.
 - **Why it is not fixed:** no line says why a function would name a Struct with its two Origins by a premise on a Type parameter and not
   write it in the signature; it is a refusal, no harm, and `a outlives b` written out is the way.
+
+## UC24 A chain of 34 Contracts, or a tree of six, whose integer associated Type is one Type at every level
+
+- **Program:** one step is the Contract `Pq_<k>`; here one step, in the measured program 34 (folder `artifacts/units/g3277/t/int1-34`; `flt1-34` with `1.5`, invalid; `lim1-34` with a use that reaches the limit).
+
+  ```kimi
+  contract Pq
+      associate Next
+      associate Up is PrimitiveInteger
+  contract Pq_1: Pq
+      Self.(Pq).Next is Pq
+      Self.(Pq).Up is Self.(Pq).Next.(Pq).Up
+  func f<T>(x: ref/T.(Pq).Up) -> i32
+      T is Pq_1
+      let r: T.(Pq).Up = 1
+      return 0
+  public func main() => ()
+  ```
+- **Right by SPEC:** valid (8.2.3, 8.3.2, 8.7.4). The answers are right, their time is wrong.
+- **Today** (dev 44cc09a38): 33 steps take 8 CPU seconds, 34 take 39, and with `1.5` 57 to 72; with `Self.(Pq).Next.(Pq).Next.(Pq).Up` in place of `Self.(Pq).Next.(Pq).Up`, 50 steps take 14 and 70 take 296. A tree, with `Left` and `Right` in place of `Next`, takes 0.6 seconds at four levels, 4.5 at five and 40 at six (`t/trint-<levels>`).
+- **Cause:** from 34 steps on the closure of Up's class ends at its 32 rounds (SPEC 8.3.3), and a Limited reading keeps no rows. The check of the operators' directions (13.3.4: Binding, `OppositeRow`) asks the rows of the class again for every operator of every Type in it, and each time the walk goes over the whole class (`Enumerate`, `EnumerateMates`: 98 % of the time, `OppositeRow` 80 %). In the tree the class has 2^n Types, below any limit.
+- **Why it is not fixed:** no line says what a program of 34 Contracts one over the other does; 33 of them are judged in 8 CPU seconds, a tree of four levels in 0.6. Without the integer bound 36 steps take 1.5 CPU seconds.
+
+## UC25 A region whose only lower end is an exclusive borrow of a raw Place
+
+- **Program:** `f-repairs/q1757/p/y2-meet-u`, one of six stored ones (`y1` to `y6` there):
+
+  ```kimi
+  struct C {origin s}
+      public let call: (ref{s}/i32) -> i32
+      public init(call: (ref{s}/i32) -> i32) => self.call = call@move
+  func f(p: raw/i32) -> i32
+      var h: Option<C{origin x}> = .None
+      unsafe
+          let r = (*p)@uniq
+          let g: Option<ref{r}/ref{x}/i32> = .None
+          let d = func [h@move] (w: ref{r}/i32) -> ref{x}/i32 => w
+      return 0
+  public func main() => ()
+  ```
+
+- **Right by SPEC:** refused. The Origin of a raw Borrow is an inferred region without a candidate (15.6.5), so nothing orders it with another end and x has no candidate either; the relation is unproven. The shared twin (`(*p)@ref`) has been refused since W-612.
+- **Today:** one `UnprovenOriginRelation_Kd` at the Closure's result, since Q-1757 (the owner's O-1349); before, the exclusive Borrow counted as a finite end and the six were accepted. Nothing invalid is accepted.
+- **Way out:** the Origin written at the Borrow, `let r: uniq{a}/i32 = (*p)@uniq` with an Origin a of the signature; run for all six (`p/y1-below-w` to `p/y6-function-w`, y5's `p/y5-rel-w2`).
+- **Cause:** by design; one kind of raw Borrow (R7-M798).
+- **Why it is not fixed:** no line can say what such a program does: a Function value is built over a slot that stays empty, only to relate two Origins. The everyday shape beside it, a callback over the raw Borrow that a nested Closure calls, has a way out of one word and stands in DECISIONS R7-M798, Moves.
+
+## UC26 Two parameters that are one Type only by the parts of a Tuple
+
+- **Program:** (`artifacts/units/q1767/rv1/q-par-v`)
+
+  ```kimi
+  func f<T, U, V>(p: ref{origin a}/i32, q: ref{origin c}/i32, b: ref/i32) -> i32
+      T is (U, ref{a}/i32)
+      T is (V, ref{a}/i32)
+      U is Owned
+      let w: Option<ref{b}/V> = .None
+      return 0
+  ```
+- **Right by SPEC:** valid by the reviewer's reading of 8.2.3 (the parts of one Tuple are one Type, so V is Owned as U is); the label is not blind.
+- **Today** (dev 44cc09a38): `UnprovenOriginRelation_Kd` at `ref{b}/V`.
+- **Cause:** the premise graph joins the atoms of projections with their class's key (`AddKeyPremises`), not those of parameters.
+- **Why it is not fixed:** no line says what such a program does; the one that names a projection (`V.(Tree).N`) is accepted, and so is one Type parameter written in both places.
+
+## UC27 An identity whose Origins are equal only through another identity
+
+- **Program:** (`artifacts/units/q1767/t/other-i`; the premises that matter)
+
+  ```kimi
+      U.(Q).Z is R<ref{a}/i32>
+      c outlives a
+      T.(P).X is U
+      S is ref{a}/i32
+      S is ref{c}/i32
+  ```
+
+  with an input `y: ref{origin c}/T.(P).X.(Q).Z`.
+- **Right by SPEC:** valid by the letter: 8.2.3 forbids an identity to use itself and what depends on it, not another identity. The label is not blind.
+- **Today** (dev 44cc09a38): `UnprovenConstraint_Kd` at `S is ref{c}/i32`.
+- **Cause:** an identity's own Origin judgment sets every premise of rule Identity aside, not its own alone.
+- **Why it is not fixed:** no line says what the program does; to ask which identity rests on which would need an analysis of dependence that Kimigayo does not have.

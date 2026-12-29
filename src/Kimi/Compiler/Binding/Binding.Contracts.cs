@@ -617,7 +617,7 @@ public sealed partial class Binding
         // built-in rows, for an abstract T too, which ConformanceEvidence reads; it is never a Position (SPEC 3.1.1).
         var premise = contract.LibraryDeclaration is { } supplied && Array.IndexOf(PrimitiveIntegerSupplies, supplied) >= 0 && this.IsGenericInteger(type, scope, site);
 
-        // Refinement assumptions are input evidence, not in-progress registrations (PremiseRefines, the refinement row's one predicate).
+        // Refinement assumptions are input evidence, not in-progress registrations (PremiseRefines, over the refinement row's one predicate, RowsRefine).
         premise = premise || this.PremiseRefines(type, contract, scope);
 
         // Definition evidence is still resolved so that its errors are never hidden by an assumption (PremiseJoin, by polarity).

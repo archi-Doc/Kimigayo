@@ -29,7 +29,7 @@ public sealed partial class MirBorrowsTest
     private const string HeldC = "struct C {origin s}\n    public var v: Option<ref{s}/i32>\n    public init() => self.v = .None\nstruct H {origin h}\n    public let r: ref{h}/i32\n    public init(r: ref{h}/i32) => self.r = r\n" +
         "func mc() -> C{origin q} => C.init()\nfunc two() -> (C{origin q}, C{q}) => (C.init(), C.init())\nfunc twod() -> (C{origin q}, C{origin r}) => (C.init(), C.init())\nfunc nn() -> ref{origin q}/i32 => $abort(\"no\")\nfunc mo() -> Option<ref{origin q}/i32> => $abort(\"no\")\n";
 
-    // The same two views exclusive: a raw anchor of the exclusive kind fills q (`(*p)@uniq`).
+    // The same two views exclusive: the anchor of `(*p)@uniq` fills q.
     private const string UniqSlots = "struct U {origin a, origin b}\n    a outlives b\n    public let p: Option<uniq{a}/i32>\n    public let q: Option<uniq{b}/i32>\n    public init(p: Option<uniq{a}/i32>, q: Option<uniq{b}/i32>)\n        self.p = p@move\n        self.q = q@move\n    public func thru(self: ref/Self, z: ref{a}/i32) -> ref{b}/i32 => z\n";
 
     private const string See = "func see(p: ref/i32) => ()\n";
@@ -795,7 +795,7 @@ public sealed partial class MirBorrowsTest
     // row unless EndsAtAnchor, read at its use, finds one (not through the call's clause), so the chain from x runs through both slots to y
     // (raw-b-u4-x; through a `let`, r2-rblet-u4-x), and own's Borrow keeps its record at the returned value (raw-b-u4-own). An exclusive
     // anchor is read the same way, by EndsAtAnchor alone (R7-M310's `Held`: never as a body local through the call's value), so x's chain is
-    // unproven at the return (a-qex-u4-x; through `id`, x-id-u4-x; a meet's second operand, x3-m2-u4-x; in a Closure body, x3-nest-u4-x),
+    // unproven at the return (a-qex-u4-x; through `id`, x-id-u4-x; at the local for a meet with it, whose other operand is y, x3-m2-u4-x; in a Closure body, x3-nest-u4-x),
     // own's Borrow keeps its record there (a-qex-u4-own), and x that outlives y, or y itself, is accepted (a-qex-u1-xo, a-qex-u4-y).
     // A slot that a stored Function Type makes invariant (15.3.5) is bounded by its own call's region in the declaration's
     // fit; that region is a variable of the same declaration, followed (ReachedRegion), so t.b stays y (inv-fn-nlet-v) and a
@@ -830,7 +830,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("raw-b-u4-own", OpenSlots + "func f(x: ref/i32, y: ref/i32, p: raw/i32) -> ref{y}/i32\n    let own: i32 = 7\n    unsafe\n        let s = D.init(p: .None, q: .Some((*p)@ref))\n        let k = func [s] (z: ref{s.a}/i32) -> ref{s.b}/i32 => z\n        return k(own@ref)\n", "UnsatisfiedOriginRelation_Kd: return k(own@ref)")]
     [InlineData("a-qex-u4-x", UniqSlots + "func f(x: ref/i32, y: ref/i32, p: raw/i32) -> ref{y}/i32\n    unsafe\n        let s = U.init(p: .None, q: .Some((*p)@uniq))\n        let k = func [s@move] (z: ref{s.a}/i32) -> ref{s.b}/i32 => z\n        return k(x)\n", "UnprovenOriginRelation_Kd: return k(x)")]
     [InlineData("x-id-u4-x", UniqSlots + "func id<T>(v: T) -> T => v@move\nfunc f(x: ref/i32, y: ref/i32, p: raw/i32) -> ref{y}/i32\n    unsafe\n        let s = id(U.init(p: .None, q: .Some((*p)@uniq)))\n        let k = func [s@move] (z: ref{s.a}/i32) -> ref{s.b}/i32 => z\n        return k(x)\n", "UnprovenOriginRelation_Kd: return k(x)")]
-    [InlineData("x3-m2-u4-x", UniqSlots + "func bothu2(w: ref{origin r}/i32, u: uniq{origin s}/i32) -> uniq{r and s}/i32 => u@move\nfunc f(x: ref/i32, y: ref/i32, p: raw/i32) -> ref{y}/i32\n    unsafe\n        let s = U.init(p: .None, q: .Some(bothu2(y, (*p)@uniq)))\n        let k = func [s@move] (z: ref{s.a}/i32) -> ref{s.b}/i32 => z\n        return k(x)\n", "UnprovenOriginRelation_Kd: let s = U.init(p: .None, q: .Some(bothu2(y, (*p)@uniq))) | UnprovenOriginRelation_Kd: let k = func [s@move] (z: ref{s.a}/i32) -> ref{s.b}/i32 => z | UnprovenOriginRelation_Kd: return k(x)")] // PLAN G3231: owed, 14:16 alone (SPEC 15.6.5; one failure, one record, 23.1.2)
+    [InlineData("x3-m2-u4-x", UniqSlots + "func bothu2(w: ref{origin r}/i32, u: uniq{origin s}/i32) -> uniq{r and s}/i32 => u@move\nfunc f(x: ref/i32, y: ref/i32, p: raw/i32) -> ref{y}/i32\n    unsafe\n        let s = U.init(p: .None, q: .Some(bothu2(y, (*p)@uniq)))\n        let k = func [s@move] (z: ref{s.a}/i32) -> ref{s.b}/i32 => z\n        return k(x)\n", "UnprovenOriginRelation_Kd: let s = U.init(p: .None, q: .Some(bothu2(y, (*p)@uniq)))")]
     [InlineData("x3-nest-u4-x", UniqSlots + "func f(x: ref/i32, y: ref/i32, p: raw/i32) -> ref{y}/i32\n    let g = func [x, y, p] () -> ref{y}/i32\n        unsafe\n            let s = U.init(p: .None, q: .Some((*p)@uniq))\n            let k = func [s@move] (z: ref{s.a}/i32) -> ref{s.b}/i32 => z\n            return k(x)\n    return g()\n", "UnprovenOriginRelation_Kd: return k(x)")]
     [InlineData("a-qex-u4-own", UniqSlots + "func f(x: ref/i32, y: ref/i32, p: raw/i32) -> ref{y}/i32\n    let own: i32 = 7\n    unsafe\n        let s = U.init(p: .None, q: .Some((*p)@uniq))\n        let k = func [s@move] (z: ref{s.a}/i32) -> ref{s.b}/i32 => z\n        return k(own@ref)\n", "UnsatisfiedOriginRelation_Kd: return k(own@ref)")]
     [InlineData("a-qex-u1-xo", UniqSlots + "func f(x: ref/i32, y: ref/i32, p: raw/i32) -> ref{y}/i32\n    x outlives y\n    unsafe\n        let s = U.init(p: .None, q: .Some((*p)@uniq))\n        return s.thru(x)\n", "")]
@@ -1304,7 +1304,7 @@ public sealed partial class MirBorrowsTest
     // to outlive t too. A Closure that carries z reads `x outlives z` only by an Origin that outlives both: without the second premise
     // (-i) `d` would return `x` as a reference that lives for t, so its body's relation is unproven; with it (-v) each program is valid.
     // optret, optmeet, init: the path passes an Origin that a local's annotation or initializer omits (FollowedIn), in init at the longer
-    // end of the relation that needs t. Through an exclusive raw Borrow's Origin (PLAN G1997) no premise helps: it is an end that nothing orders with t (the owner's O-1010 (A); MirOriginsTest, rawVar-i). reach: t itself outlives hz.s, so the end is t. rc-mem: the end is the one of hz.s and hm.s that outlives the other. case: the bound
+    // end of the relation that needs t. A raw Borrow's Origin, exclusive or not, is no such end (MirOriginsTest, rawVar-v). reach: t itself outlives hz.s, so the end is t. rc-mem: the end is the one of hz.s and hm.s that outlives the other. case: the bound
     // exists only where s is ref. contra2, viaw: the end lies behind another lower reader. lower: z read at its longer end alone needs no
     // upper one. outer-end, outer-value: an end, or z's own candidate, that is an enclosing body's region.
     [Theory]

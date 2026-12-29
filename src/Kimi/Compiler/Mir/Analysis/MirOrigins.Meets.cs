@@ -3,7 +3,7 @@
 namespace Kimi.Compiler.Mir;
 
 // MirOrigins' meet law at a shorter end (SPEC 15.3.6: `(a and b) outlives c` exactly when `a outlives c` and `b outlives c`), the last step
-// of ClassEdges, so that Judge's chains and Outlives' walks both read its edges.
+// of ClassEdges, so that Judge's chains and the queries' walks both read its edges.
 // - Responsibility: for each non-Fixed meet m = o1 and ... and on and each class edge u -> m whose tail is neither one of m's operands nor a
 //   meet of them alone (ByForm), an edge u -> (g1 and ... and gn) at that edge's site and row for each choice of one bound gi per operand,
 //   judged as any edge into a Fixed node;

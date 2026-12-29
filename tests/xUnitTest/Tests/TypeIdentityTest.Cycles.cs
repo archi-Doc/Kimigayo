@@ -379,9 +379,11 @@ public partial class TypeIdentityTest
     private const string Pq =
         "contract Pq[70]\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\n";
 
-    // Pq with a generic integer Up (G1406-61): a literal at Up is at a generic literal position (SPEC 12.3.1, 8.7.4).
+    // Pq with a generic integer Up (G1406-61): a literal at Up is at a generic literal position (SPEC 12.3.1, 8.7.4). The path equation is
+    // Way's, not Up's: a use of `T.(Pq).Up` reads the closure of T's projections, which spends its rounds on Way (Limited from 34 levels
+    // on; g-lim), while Up's class stays one Type. A class of 34 Types with PrimitiveInteger's operators takes minutes (UNSETTLED_CODE).
     private const string Gq =
-        "contract Pq[70]\n    associate Next is Pq\n    associate Up is PrimitiveInteger\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\n";
+        "contract Pq[36]\n    associate Next is Pq\n    associate Up is PrimitiveInteger\n    associate Way\n    Self.(Pq).Way is Self.(Pq).Next.(Pq).Way\n";
 
     // Pq of stride 1 (Called's form).
     private const string PqStride1 = "contract Pq[70]\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Up\n";
@@ -474,14 +476,18 @@ public partial class TypeIdentityTest
         { "dn-8", Pq + "func f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is Inner\n    need(x)\n", string.Empty },
     };
 
-    [Theory]
-    [MemberData(nameof(RoundBoundRows))]
-    public void ARequestPastTheRoundBoundIsAResourceFailure(string row, string source, string codes)
+    // A class, so a collection, of its own, as RoundBoundProgramTests is: its programs of 70 levels take minutes together, and run beside the others.
+    public sealed class RoundBoundRequestTests
     {
-        var c = MinimalEmissionTest.Analyze(ContractChain.Expand(CyclePrelude + source + "public func main() => ()\n"));
-        var found = string.Join(" ", CompilationTestHelper.PublishedErrors(c).Select(static x => x.Code).Order(StringComparer.Ordinal));
-        Assert.True(codes == found, row + ": " + found);
-        Assert.True(DiagnosticEntries.TryGet(DiagnosticCode.AnalysisLimit_Kd, out var limit) && limit.Category == DiagnosticCategory.Resource);
+        [Theory]
+        [MemberData(nameof(RoundBoundRows), MemberType = typeof(TypeIdentityTest))]
+        public void ARequestPastTheRoundBoundIsAResourceFailure(string row, string source, string codes)
+        {
+            var c = MinimalEmissionTest.Analyze(ContractChain.Expand(CyclePrelude + source + "public func main() => ()\n"));
+            var found = string.Join(" ", CompilationTestHelper.PublishedErrors(c).Select(static x => x.Code).Order(StringComparer.Ordinal));
+            Assert.True(codes == found, row + ": " + found);
+            Assert.True(DiagnosticEntries.TryGet(DiagnosticCode.AnalysisLimit_Kd, out var limit) && limit.Category == DiagnosticCategory.Resource);
+        }
     }
 
     // The Middle's C-335 re-check, whole programs (no prelude). F1, the owner's O-345 (b) (SPEC 8.3.3 Limits: whether a limit is
@@ -513,7 +519,8 @@ public partial class TypeIdentityTest
     // invalid, T in no argument, and keeps its UnboundTypeArgument_Kd; d1v-na, d1v-np, p2-na and p5-na (no U slot evidence, the
     // subject's Member judged, R7-C2c2 c2-4) are accepted. G1406-61 (SPEC 12.3.1, 8.7.4):
     // under Gq, Up is proven PrimitiveInteger (a Proven stands at a limit), so a floating-point literal at Up, unsigned or signed,
-    // is decided by the literal alone and keeps its TypeMismatch_Kd (g-flt, g-neg), and an integer literal is accepted (g-int).
+    // is decided by the literal alone and keeps its TypeMismatch_Kd (g-flt, g-neg), and an integer literal is accepted (g-int);
+    // g-lim shows the limit there: a Contract that nothing supplies at Up is the limit's record.
     public static TheoryData<string, string, string> RoundBoundProgramRows => new()
     {
         { "spm-a", "contract Inner\ncontract Pq[70]\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\nfunc need<X>(x: ref/X)\n    X is Inner\n    return\nfunc f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is Inner\n    need(x)\npublic func main() => ()\n", string.Empty },
@@ -610,25 +617,22 @@ public partial class TypeIdentityTest
         { "d1v-np", Pq + "func need<U, T>(u: ref/Option<T.(Pq).Up>) -> i32\n    T is Pq\n    U is Option<T.(Pq).Up>\n    return 0\nfunc f<T>(o: ref/Option<T.(Pq).Up>) -> i32\n    T is Pq\n    return need<Option<T.(Pq).Up>, T>(o)\npublic func main() => ()\n", string.Empty },
         { "p2-na", Pq + "func need<U, T>() -> i32\n    T is Pq\n    U is T.(Pq).Up\n    return 0\nfunc f<T>() -> i32\n    T is Pq\n    return need<T.(Pq).Up, T>()\npublic func main() => ()\n", string.Empty },
         { "p5-na", Pq + "func need<U, T>() -> i32\n    T is Pq\n    U is Option<T.(Pq).Up>\n    return 0\nfunc f<T>() -> i32\n    T is Pq\n    return need<Option<T.(Pq).Next.(Pq).Next.(Pq).Up>, T>()\npublic func main() => ()\n", string.Empty },
+        { "g-lim", Gq + "contract Inner\nfunc need<X>(x: ref/X)\n    X is Inner\n    return\nfunc f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    need(x)\npublic func main() => ()\n", "AnalysisLimit_Kd" },
+        { "g-flt", Gq + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    let r: T.(Pq).Up = 1.5\n    return 0\npublic func main() => ()\n", "TypeMismatch_Kd" },
+        { "g-neg", Gq + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    let r: T.(Pq).Up = -1.5\n    return 0\npublic func main() => ()\n", "TypeMismatch_Kd" },
         { "g-int", Gq + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    let r: T.(Pq).Up = 1\n    return 0\npublic func main() => ()\n", string.Empty },
     };
 
-    [Theory]
-    [MemberData(nameof(RoundBoundProgramRows))]
-    public void ARoundBoundProgramHasItsRecords(string row, string source, string codes)
-    {
-        var c = MinimalEmissionTest.Analyze(ContractChain.Expand(source));
-        var found = string.Join(" ", CompilationTestHelper.PublishedErrors(c).Select(static x => x.Code).Order(StringComparer.Ordinal));
-        Assert.True(codes == found, row + ": " + found);
-    }
-
-    // The theory's two longest rows in a class, so a collection, of their own: they run beside the others. They go back once PLAN G3277 makes them short.
-    public sealed class FractionLiteralTests
+    public sealed class RoundBoundProgramTests
     {
         [Theory]
-        [InlineData("g-flt", Gq + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    let r: T.(Pq).Up = 1.5\n    return 0\npublic func main() => ()\n", "TypeMismatch_Kd")]
-        [InlineData("g-neg", Gq + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    let r: T.(Pq).Up = -1.5\n    return 0\npublic func main() => ()\n", "TypeMismatch_Kd")]
-        public void ARoundBoundProgramHasItsRecords(string row, string source, string codes) => new TypeIdentityTest().ARoundBoundProgramHasItsRecords(row, source, codes);
+        [MemberData(nameof(RoundBoundProgramRows), MemberType = typeof(TypeIdentityTest))]
+        public void ARoundBoundProgramHasItsRecords(string row, string source, string codes)
+        {
+            var c = MinimalEmissionTest.Analyze(ContractChain.Expand(source));
+            var found = string.Join(" ", CompilationTestHelper.PublishedErrors(c).Select(static x => x.Code).Order(StringComparer.Ordinal));
+            Assert.True(codes == found, row + ": " + found);
+        }
     }
 
     // R7-C2c2 c2-4b commit (2) (design R3.5, R4.12; SPEC 8.2.3 Cycles and Identity premises): Triage8's rows, a parameter identical

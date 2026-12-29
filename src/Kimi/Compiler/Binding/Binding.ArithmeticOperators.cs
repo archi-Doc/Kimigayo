@@ -158,7 +158,7 @@ public sealed partial class Binding
     private int ApplicablePremises(BoundType self, Koto other, BoundType? counterpart, KimiDeclarationId id, BindingScope scope, QuerySite site)
     {
         var start = this.premiseRows.Count;
-        this.PremiseRows(self, scope, this.premiseRows);
+        this.PremiseRows(self, scope);
         BindingSymbol? first = null;
         var applicable = 0;
         for (var i = start; applicable < 2 && i < this.premiseRows.Count; i++)
@@ -280,7 +280,7 @@ public sealed partial class Binding
         // Enumerate's rows (PremiseRows, the candidate readers' read; RequirementMember's). A refined Contract's ancestor is a row of its own,
         // at Self = the row's prefix (ContractSupply).
         var start = this.premiseRows.Count;
-        this.PremiseRows(self, scope, this.premiseRows);
+        this.PremiseRows(self, scope);
         for (var i = start; i < this.premiseRows.Count; i++)
         {
             if (this.premiseRows[i] is { Alias: false, Available: true, Symbol: { } contract } row)
