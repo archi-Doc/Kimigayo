@@ -1153,6 +1153,9 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - **Decision.** Where the binder of `t/i32` admits `owner` alone, `t/i32` is `i32` (SPEC 13.5.5) for the comparison of Signatures too: two functions of one name that differ by such a layer alone are duplicates, as the same pair is where nobody writes the layer. SPEC 9.1 gets the words with the unit.
   - **What it gives:** a requirement `a: t/i32` under `t is owner` is implemented by `a: i32`.
   - **Price, told before the answer:** 7 of 12,498 stored programs with a pair layer that dev accepts, all compiler tests; no Library file, no example of SPEC. Way out: another function name.
+- **Q102 The same at a call: a parameter `s/i64` whose binder admits `owner` alone is an `i64`** (2026-12-30, the owner in K's dialog, just after midnight, O-1356, verbatim 「この案で進めてください」; `artifacts/units/k-owner/o1356/question.md`; unit Q-1482, Front).
+  - **Decision.** Where `s` admits `owner` alone, what is matched at a parameter `s/i64` is evidence `owner` for `s`, so a `ref/i64` there is read by value as at `n: i64`: `plus(1, y)` with `y: ref/i64` is Valid. SPEC 10.8 gets the sentence with the unit (`artifacts/units/f-blind-1225np/three/words.md`, 3).
+  - **Price, told before the answer:** one program that dev accepts, as far as found, a compiler test that calls one function name of two opened groups (`q1482/p6/n-two-arg-lit-ok-l`): ambiguous, as it is today where `n: i64` is written. Way out: the group's name at the call.
 
 ## Code rules (2026-10-12)
 
