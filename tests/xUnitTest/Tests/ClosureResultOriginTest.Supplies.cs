@@ -250,6 +250,8 @@ public partial class ClosureResultOriginTest
     // SPEC 15.6.4 ("the relations of the declarations around the callee, and those that prove its Constraints"), 15.8.2 (PLAN G3920; Binding.SupplyConditions): what a callee may store by a
     // clause that no input shows: of the Type that declares it, its Container's too (declaring-type, container), or inside the Type that the subject of a Constraint is bound to, by a clause or by
     // a Field, where the Constraint is its own, its Type's, a Container's, its block's, or one that the evidence for it rests on; also of a Function Item, which whoever is given it may call.
+    // condition-*: no Type states the clause; the conformance that proves the Constraint of the declaring Type or of its Container publishes it. An associated Type's clause is always given by the
+    // Type that has it too, stated (associated-type) or as that condition (constraint-of-the-type), so no row rests on it alone.
     // w is called in f, or f returns it. Fail-before: each was accepted without the clause, and safe code read the ended local (0 for 41, O0 and O2).
     [Theory]
     [InlineData("declaring-type", "Two{p: b, q: h and o}.gs(z, y@uniq)")]
@@ -261,6 +263,9 @@ public partial class ClosureResultOriginTest
     [InlineData("constraint-of-a-container", "Ow<Hv{p: b, q: h and o}, ref{b}/i32, ref{h and o}/i32>.In.go(z, y@uniq)")]
     [InlineData("constraint-of-a-block", "Wo<Two{p: b, q: h and o}, ref{b}/i32, ref{h and o}/i32>.gs(z, y@uniq)")]
     [InlineData("condition-of-a-conformance", "runs<Wo<Two{p: b, q: h and o}, ref{b}/i32, ref{h and o}/i32>, ref{b}/i32, ref{h and o}/i32>(z, y@uniq)")]
+    [InlineData("condition-of-the-type", "Hs<Ss{p: b, q: h and o}, ref{b}/i32, ref{h and o}/i32>.go(z, y@uniq)")]
+    [InlineData("condition-of-a-container", "Hs<Ss{p: b, q: h and o}, ref{b}/i32, ref{h and o}/i32>.In.go(z, y@uniq)")]
+    [InlineData("condition-of-an-item", "let g = Hs<Ss{p: b, q: h and o}, ref{b}/i32, ref{h and o}/i32>.go\n            g(z, y@uniq)")]
     [InlineData("item-converted", "let g: (ref{b}/i32, uniq/ref{h and o}/i32) -> () = runs<Two{p: b, q: h and o}, ref{b}/i32, ref{h and o}/i32>\n            g(z, y@uniq)")]
     [InlineData("item-handed-on", "let g = runs<Two{p: b, q: h and o}, ref{b}/i32, ref{h and o}/i32>\n            app(g@ref, z, y@uniq)")]
     public void WhatACalleeAssumesBesideItsInputsIsSupplied(string form, string call)
@@ -532,6 +537,9 @@ public partial class ClosureResultOriginTest
             "struct Hv {origin p, origin q}\n    Self is Has\n    associate Has.F is Two{p: p, q: q}\n    public init() => ()\n" +
             "struct Hc {origin p, origin q}\n    p outlives q\n    Self is Has\n    associate Has.F is Two{p: p, q: q}\n    public init() => ()\n" +
             "struct Ow<T, A, Q>\n    T is Has\n    T.F is Gs<A, Q>\n    public init() => ()\n    public func go(x: A, s: uniq/Q) => T.F.gs(x@move, s)\n    public struct In\n        public init() => ()\n        public func go(x: A, s: uniq/Q) => T.F.gs(x@move, s)\n" +
+            "contract Gw<A, Q>\n    associate W\n    func gw(x: A, s: uniq/Q, w: Option<Self.W>)\n" +
+            "struct Ss {origin p, origin q}\n    Self is Gw<ref{p}/i32, ref{q}/i32>\n    associate W is ref{q}/ref{p}/i32\n    public init() => ()\n    public func gw(x: ref{p}/i32, s: uniq/ref{q}/i32, w: Option<Self.W>) => s@follow = x\n" +
+            "struct Hs<T, A, Q>\n    T is Gw<A, Q>\n    public init() => ()\n    public func go(x: A, s: uniq/Q) => T.gw(x@move, s, .None)\n    public struct In\n        public init() => ()\n        public func go(x: A, s: uniq/Q) => T.gw(x@move, s, .None)\n" +
             "struct Wo<T, A, Q>\n    public init() => ()\n    Self is Gs<A, Q> when T is Gs<A, Q>\n        public func gs(x: A, s: uniq/Q) => T.gs(x@move, s)\n" +
             "func runs<T, A, Q>(x: A, s: uniq/Q)\n    T is Gs<A, Q>\n    T.gs(x@move, s)\n" +
             "func item<T, A, Q>(x: A, s: uniq/Q)\n    T is Has\n    T.F is Gs<A, Q>\n    T.F.gs(x@move, s)\n" +
