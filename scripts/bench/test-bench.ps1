@@ -110,13 +110,14 @@ try {
     Assert-Trial 'after one such stop the job runs once more and is measured, after two it fails' ("$($waits | Where-Object { $_ -is [int] })" -eq '0 1')
 
     '--- compile-time.ps1, with a program that prints rows at once in the place of CompareCost.dll'
-    $commits = git -C $PSScriptRoot rev-list --max-count 7 HEAD
+    $commits = git -C $PSScriptRoot rev-list --max-count 9 HEAD
     $harness = "$(Split-Path (git -C $PSScriptRoot rev-parse --path-format=absolute --git-common-dir))/artifacts/teamwork/rp8-harness/out"
     $null = New-Item -ItemType Directory "$trial/dotnet", "$trial/jobs"
     '@type "%~dp0%3.txt"' | Set-Content "$trial/dotnet/dotnet.cmd" # Its third word is the side: a, b, or c for A'.
-    function Set-Rows([string] $sides, [double] $time = 100, [string] $flag = 'True') {
+    function Set-Rows([string] $sides, [double] $slow = 100, [string] $flag = 'True', [string] $only = '*') {
         foreach ($side in $sides.ToCharArray()) {
             'Hello', 'Milestone26', 'Interpolation' | ForEach-Object {
+                $time = $_ -like $only ? $slow : 100
                 "$side`t$_`tcomplete=$flag`tverified=True`tgenerated=True`t$(('cold', 'warm' | ForEach-Object { "${_}Bind=$time`t${_}Analyze=$time`t${_}Generate=$time" }) -join "`t")`tcoldBytes=1000`twarmBytes=0"
             } | Set-Content "$trial/dotnet/$side.txt"
         }
@@ -148,6 +149,10 @@ try {
 
     $null = New-Pair 2; Set-Rows 'b' 110
     Measure-Pair 2; Assert-Trial 'a rise of 10 %: BEYOND, from two readings' ($LASTEXITCODE -eq 1 -and $said[-1] -like 'BEYOND: *' -and @(Get-Readings 2).Count -eq 2)
+    $null = New-Pair 7; Set-Rows 'b' 110 -only 'Interpolation'
+    Measure-Pair 7; Assert-Trial 'a rise of Interpolation alone, in both jobs: BEYOND' ($LASTEXITCODE -eq 1 -and $said[-1] -like 'BEYOND: Interpolation*' -and @(Get-Readings 7).Count -eq 2)
+    $number = @(& $bench run (New-Pair 8) --to $trial)[0]; Invoke-CompileTime read --job $number; Set-Rows 'c' 150
+    Measure-Pair 8; Assert-Trial 'BEYOND once, then VOID: not read' ($LASTEXITCODE -eq 3 -and $said[-1] -like 'not read: BEYOND once*')
     $null = New-Pair 3; Set-Rows 'b'; Set-Rows 'c' 110
     Measure-Pair 3; Assert-Trial 'a noisy PC: not read, never within' ($LASTEXITCODE -eq 3 -and $said[-1] -like 'not read: too noisy*')
     $null = New-Pair 4; Set-Rows 'c' 150

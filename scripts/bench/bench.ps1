@@ -11,7 +11,7 @@ bench list                                              what runs, what waits, w
 bench cancel <number>                                   takes a waiting job out; a running one ends by itself or at its limit
 
 Exit: 0 measured (or done), 1 the job failed, 2 wrong use, 3 not measured yet: the time is over, or the PC does not answer.
-After 3 the same command may be repeated: a job that arrived is not sent twice.
+After 3, where a number was printed: bench wait <number>. Where none was, the same command again: a job that arrived is not sent twice.
 
 A job is a folder with run.ps1 in it, PowerShell 7, started in a copy of that folder on the bench PC. It reads only its own folder, writes only
 out/, puts what is worth reading into out/summary.txt, and ends with 0. Its text output is kept as out/output.log. One job runs at a time.

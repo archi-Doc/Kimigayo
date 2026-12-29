@@ -136,7 +136,7 @@ function Get-Verdict([object[]] $readings) {
 }
 
 function Read-Pair([string] $a, [string] $b) {
-    $readings = @(Get-ChildItem "$pairs/$(Get-Pair $a $b)" -Directory -ErrorAction Ignore | Where-Object Name -match '^\d{4}-\d{6}-[0-9a-f]{4}$' | ForEach-Object { Read-One $_.FullName })
+    $readings = @(Get-ChildItem "$pairs/$(Get-Pair $a $b)" -Directory -ErrorAction Ignore | Where-Object Name -match '^\d{4}-\d{6}-[0-9a-f]{4}$' | Sort-Object CreationTime | ForEach-Object { Read-One $_.FullName })
     foreach ($one in $readings) {
         if ($one.job.a.commit -ne $a -or $one.job.b.commit -ne $b) { $one.why = 'of other commits' }
         elseif (-not $one.why -and -not $one.accepted) { $one.why = 'from a machine that is not accepted' }
@@ -144,7 +144,11 @@ function Read-Pair([string] $a, [string] $b) {
     }
     $clean = @($readings | Where-Object why -eq '')
     # What one machine read is judged together. Of two machines a BEYOND on either stands: a later `within` alone never clears it.
-    $verdicts = @($clean | Group-Object machine | ForEach-Object { Get-Verdict $_.Group })
+    # The newest reading speaks first, and its BEYOND stands: the pooled verdict judges Hello and Milestone26 alone, not Interpolation.
+    $verdicts = @($clean | Group-Object machine | ForEach-Object {
+        $newest = Get-Verdict $_.Group[-1]
+        $newest -like 'BEYOND*' -or $_.Count -eq 1 ? $newest : (Get-Verdict $_.Group)
+    })
     $verdict = @($verdicts -like 'BEYOND*') + @($verdicts -eq 'within') + $verdicts + "not read: $($readings ? $readings[-1].why : 'no job yet')" | Select-Object -First 1
     [pscustomobject]@{ verdict = $verdict; clean = $clean.Count }
 }
@@ -192,7 +196,11 @@ if ($verb -eq 'measure') {
     foreach ($sent in Get-Item "$pairs/$(Get-Pair $a $b)/*.sent" -ErrorAction Ignore) { $null = Get-Reading $sent.BaseName; Remove-Item $sent }
     $now = Read-Pair $a $b
     if ($now.verdict -like 'not read*') { Invoke-Measurement $a $b; $now = Read-Pair $a $b }
-    if ($now.verdict -like 'BEYOND*' -and $now.clean -eq 1) { Invoke-Measurement $a $b; $now = Read-Pair $a $b }
+    if ($now.verdict -like 'BEYOND*' -and $now.clean -eq 1) {
+        Invoke-Measurement $a $b
+        $now = Read-Pair $a $b
+        if ($now.clean -eq 1) { $now.verdict = 'not read: BEYOND once, and the second job gave no clean reading' }
+    }
 }
 else { $now = Read-Pair $a $b }
 Complete-Reading $now.verdict

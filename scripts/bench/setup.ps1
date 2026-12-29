@@ -7,7 +7,7 @@
 param([Parameter(Mandatory)] [string] $User)
 $ErrorActionPreference = 'Stop'
 $root, $data, $ssh, $task, $purpose = 'C:\bench', 'C:\bench\data', "$env:ProgramData\ssh", 'bench runner', 'Runs the jobs of bench, nothing else'
-$administrators, $system, $users = 'S-1-5-32-544', 'S-1-5-18', 'S-1-5-32-545' # By number: the names differ with Windows' language.
+$administrators, $system, $users, $signedIn = 'S-1-5-32-544', 'S-1-5-18', 'S-1-5-32-545', 'S-1-5-11' # By number: the names differ with Windows' language.
 function Invoke-Checked([scriptblock] $command, [int] $worst = 0) { & $command | Out-Null; if ($LASTEXITCODE -gt $worst) { throw "exit $LASTEXITCODE from:$command" } }
 
 # --- First only looking: nothing is changed when something is missing.
@@ -15,6 +15,8 @@ if ($User -cnotmatch '^[a-z][a-z0-9-]{0,19}$') { throw 'The name of the account:
 foreach ($needed in 'pwsh\pwsh.exe', 'dotnet\dotnet.exe', 'runner.ps1', '*.pub') { if (-not (Test-Path "$PSScriptRoot\$needed")) { throw "$needed is missing beside setup.ps1." } }
 $account = Get-LocalUser $User -ErrorAction SilentlyContinue
 if ($account -and $account.Description -ne $purpose) { throw "There is an account $User already, and this script did not make it. Choose another name." }
+$other = Get-LocalUser | Where-Object { $_.Description -eq $purpose -and $_.Name -ne $User }
+if ($other) { throw "This script made the account $($other.Name) before. Use that name, or remove that account first." }
 
 # --- 1. The account of the jobs: an ordinary user without administrator rights. Its password is needed for the scheduled task alone; SSH takes only the key.
 $password = Read-Host "A password for the account $User (a new one, or the same as before)" -AsSecureString
@@ -34,19 +36,22 @@ Copy-Item "$PSScriptRoot\runner.ps1" $root -Force
 # The measured core is the last one (each core counts as two); "void" is the limit of compile-time.ps1 for a PC that is not quiet.
 if (-not (Test-Path "$root\settings.json")) { "{ ""cpu"": $([Environment]::ProcessorCount - 2), ""void"": 1.25 }" | Set-Content "$root\settings.json" -Encoding Ascii }
 
-# --- 3. The firewall lets SSH in from the home network alone. Before the server starts for the first time.
+# --- 3. The OpenSSH server. It stays shut, also after a restart of the PC, until its settings are written: it never runs with Windows' own, which take passwords.
 $capability = Get-WindowsCapability -Online -Name 'OpenSSH.Server*'
 if ($capability.State -ne 'Installed') { Add-WindowsCapability -Online -Name $capability.Name | Out-Null } # Windows fetches it from Microsoft.
+Set-Service sshd -StartupType Manual
+Stop-Service sshd
 $rule = 'OpenSSH-Server-In-TCP'
 if (-not (Get-NetFirewallRule -Name $rule -ErrorAction SilentlyContinue)) { New-NetFirewallRule -Name $rule -DisplayName 'OpenSSH Server (sshd)' -Direction Inbound -Protocol TCP -LocalPort 22 -Action Allow | Out-Null }
-Set-NetFirewallRule -Name $rule -Enabled True -Profile Any -RemoteAddress LocalSubnet
+Set-NetFirewallRule -Name $rule -Enabled True -Profile Any -RemoteAddress LocalSubnet # The home network alone.
 
-# --- 4. The OpenSSH server: starts with Windows, takes keys only, and lets in this one account alone.
-Set-Service sshd -StartupType Automatic
-Start-Service sshd # The first start makes the PC's own key and Windows' sshd_config.
-if (-not (Test-Path "$ssh\sshd_config.original")) { Copy-Item "$ssh\sshd_config" "$ssh\sshd_config.original" }
+# --- 4. Its settings: keys only, and this one account alone. The folder has the rights that the server would give it; the server keeps an sshd_config that is there.
+New-Item -ItemType Directory $ssh -Force | Out-Null
+Invoke-Checked { icacls $ssh /inheritance:r /grant:r "*${administrators}:(OI)(CI)F" "*${system}:(OI)(CI)F" "*${signedIn}:(OI)(CI)RX" }
+$mark = '# Written by setup.ps1 of bench.'
+if ((Test-Path "$ssh\sshd_config") -and (Get-Content "$ssh\sshd_config" -TotalCount 1) -ne $mark) { Copy-Item "$ssh\sshd_config" "$ssh\sshd_config.original" }
 @"
-# Written by setup.ps1 of bench. The file that Windows made is sshd_config.original.
+$mark
 PubkeyAuthentication yes
 PasswordAuthentication no
 KbdInteractiveAuthentication no
@@ -59,7 +64,8 @@ $keys = "$ssh\bench_authorized_keys"
 Get-Content "$PSScriptRoot\*.pub" | Set-Content $keys -Encoding Ascii
 Invoke-Checked { icacls $keys /inheritance:r /grant:r "*${administrators}:F" "*${system}:F" "${User}:R" }
 Invoke-Checked { icacls $keys /setowner "*$administrators" } # The server refuses a file that others own or may write.
-Restart-Service sshd
+Set-Service sshd -StartupType Automatic
+Start-Service sshd # The first start makes the PC's own key.
 
 # --- 5. The runner: starts with Windows, and again every five minutes where it is not at work; no time limit, normal priority.
 $action = New-ScheduledTaskAction -Execute "$root\pwsh\pwsh.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -File $root\runner.ps1"

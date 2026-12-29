@@ -51,7 +51,8 @@ function Get-Machine {
     $root = if (Test-Path $dotnet) { $dotnet } else { Split-Path (Get-Command dotnet).Source }
     $runtimes = (Get-ChildItem "$root/shared/Microsoft.NETCore.App" -Directory -ErrorAction Ignore).Name -join '+'
     $plan = [regex]::Match((powercfg /getactivescheme), '[0-9a-f-]{36}').Value
-    $states = [regex]::Matches(((powercfg /query $plan SUB_PROCESSOR PROCTHROTTLEMAX) -join ' '), '0x[0-9a-f]{8}') # The last two: on mains, on battery.
+    $states = [regex]::Matches(((powercfg /qh $plan SUB_PROCESSOR PROCTHROTTLEMAX) -join ' '), '0x[0-9a-f]{8}') # The last two: on mains, on battery.
+    if ($states.Count -lt 2) { throw 'powercfg does not say the maximum processor state' }
     $settingsHash, $runnerHash = (Join-Path $PSScriptRoot 'settings.json'), $PSCommandPath | ForEach-Object { (Get-FileHash -LiteralPath $_).Hash.Substring(0, 16) }
     "$processor | Windows $windows | .NET $runtimes | power $plan max $([int]$states[-2].Value) | cpu $($settings.cpu) | settings $settingsHash | runner $runnerHash"
 }
