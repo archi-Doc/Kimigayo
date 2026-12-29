@@ -547,7 +547,8 @@ public class ConformanceConditionTest
                 "struct Inv<T>\n    public let f: Option<(T) -> T>\nfunc one<T>(a: Inv<T>, b: Inv<T>) -> i32\n    T is not Owned\n    return 1\nfunc one<A, B>(a: Inv<ref{origin x}/A>, b: Inv<ref{origin y}/B>) -> i32 => 2\nfunc only<T>(a: Inv<T>) -> i32\n    T is Owned\n    return 1\nfunc both<T>(a: Inv<T>, b: Inv<T>) -> i32\n    T is Owned\n    return 1\n" +
                 $"func go(xa: ref{{origin a}}/i32, xb: ref{{origin b}}/i32, hs: ref{{static}}/i32) -> i32\n{Open}    let o2: Option<ref{{a}}/i32> = .Some(xa)\n    var q = o2\n{body}";
             OriginRelationDiagnosticTest.AssertRecords($"{form}: {paths}", source, records, null);
-            OriginRelationDiagnosticTest.AssertRecords($"{form}, two candidates: {paths}", source + "func need<E>(d: ref/E, tag: i32 = 0) -> i32 => 2\n", records, null);
+            var two = source.Replace("func need<E>(d: ref/E) -> i32\n    E is PA\n    return 0\n", "internal group One\n    internal func need<E>(d: ref/E) -> i32\n        E is PA\n        return 0\ninternal group Two\n    internal func need<E>(d: ref/E, tag: i32 = 0) -> i32 => 2\n", StringComparison.Ordinal);
+            OriginRelationDiagnosticTest.AssertRecords($"{form}, two candidates: {paths}", "alias One\nalias Two\n" + two, records, null);
         }
     }
 

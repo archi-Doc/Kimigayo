@@ -222,23 +222,23 @@ public partial class ClosureResultOriginTest
         }
     }
 
-    // stored-in-a-field with a living main (PLAN G3445): z is stored through the holder and read after k. Its twin without the clause, refused above, read the ended local (0 for 41, O0 and O2).
-    [Fact]
-    public void ACallableHeldByAFieldStoresWhatItsHolderIsGiven()
-    {
-        var program = CalleeProgram("    b outlives o\n", "var bx: Bx<ref{b}/i32, ref{t}/i32, Option<ref{t}/ref{b}/i32>> = Bx.init(g@ref)\n            bx.f = giving(z, y)\n            bx.call(z, y@uniq, g)");
-        ScalarEmissionTest.EmitFixture("HeldCallable", program.Replace("public func main() => ()\n", "public func main()\n    let two = 2\n    let x = 41\n    Console.writeLine(\"\\(k(x@ref, two@ref)@follow)\")\n", StringComparison.Ordinal), "41\n");
-    }
+    // stored-in-a-field (PLAN G3445) and handed-to-a-type (PLAN G3229) with a living main: z is stored through the holder and read after k. Their twins without the clause, refused, read the ended
+    // local (0 for 41, O0 and O2).
+    [Theory]
+    [InlineData("HeldCallable", "var bx: Bx<ref{b}/i32, ref{t}/i32, Option<ref{t}/ref{b}/i32>> = Bx.init(g@ref)\n            bx.f = giving(z, y)\n            bx.call(z, y@uniq, g)")]
+    [InlineData("HeldCallableByClause", "let h5 = Ht.init(take, z@ref, y@ref, g@ref)\n            run(h5@ref, z, y@uniq, g)")]
+    public void ACallableHeldByAFieldStoresWhatItsHolderIsGiven(string name, string call)
+        => ScalarEmissionTest.EmitFixture(name, CalleeProgram("    b outlives o\n", call).Replace("public func main() => ()\n", "public func main()\n    let two = 2\n    let x = 41\n    Console.writeLine(\"\\(k(x@ref, two@ref)@follow)\")\n", StringComparison.Ordinal), "41\n");
 
-    // The same by the clause of the Type, or of a Container that encloses it, also where no other path of the program names a Callable (Binding.publishesConditions). The -v forms are
-    // VALID (PLAN G3229), refused since landing II; the record owed for -i is the relation at the return.
+    // The same by the clause of the Type, or of a Container that encloses it, also where no other path of the program names a Callable (Binding.publishesConditions). run's own clause is about
+    // the holder's Origins and y's: relations of the body that only check, which hand on what the Type's clause supplies (PLAN G3229; TypeIdentityTest.WhatAHolderIsGivenGoesOnToWhatTheBodyPublishes).
     [Theory]
     [InlineData("handed-to-a-type", "", "let h5 = Ht.init(take, z@ref, y@ref, g@ref)")]
     [InlineData("container-clause", ContainerTypes, "let h5 = Ou.init(take, z@ref, y@ref, g@ref).mk()")]
-    public void WhatATypesClauseMayCallIsRefusedAtTheCall(string form, string types, string local)
+    public void WhatATypesClauseMayCallIsSupplied(string form, string types, string local)
     {
-        CompilationTestHelper.AssertRecordsAtLines($"{form}-i", Program(string.Empty), "UnprovenConstraint_Kd: run(h5@ref, z, y@uniq, g)");
-        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program("    b outlives o\n"), "UnprovenConstraint_Kd: run(h5@ref, z, y@uniq, g)");
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-i", Program(string.Empty), "UnprovenOriginRelation_Kd: return f@move()");
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program("    b outlives o\n"), string.Empty);
 
         string Program(string premise)
         {
@@ -439,6 +439,26 @@ public partial class ClosureResultOriginTest
     [InlineData("held", "\n    n = 2\n    let seen = o", "ComparisonLoanConflict_Kd: n = 2")]
     public void APremiseBesideABoundOfAnOpenInitializerIsAskedOfThePremisesAsTheyStand(string form, string after, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, InitializerBoundProgram(after), records);
+
+    // SPEC 15.6.1: what a Callable condition relates over a region of the body is a relation of that body, whoever left it: the formation of a Type whose own clause rests on it, which leaves none,
+    // and each part of a use hold by the rows of a use of the same condition (LeftToBody). The use reports it where it fails. Fail-before: a trial that
+    // knew the rows by their use refused each valid one.
+    [Theory]
+    [InlineData("var", "let w = Vk.init(W.init(s@move, c))\n    let n = use(w@ref)", "UnsatisfiedOriginRelation_Kd: let n = use(w@ref)")]
+    [InlineData("copied", "let w = Vk.init(W.init(s@move, c))\n    let q = w@ref\n    let r = q\n    let n = use(r)", "UnsatisfiedOriginRelation_Kd: let n = use(r)")]
+    [InlineData("closure", "let g = func [s@move, c] () -> i32\n        let w = Vk.init(W.init(s@move, c))\n        return use(w@ref)\n    let n = g@move()", "UnprovenOriginRelation_Kd: return use(w@ref)")]
+    [InlineData("operator", "let w = Vk.init(W.init(s@move, c))\n    let m = use(w@ref)\n    let n = w + 1", "UnsatisfiedOriginRelation_Kd: let m = use(w@ref) | UnprovenConstraint_Kd: let n = w + 1")]
+    [InlineData("annotated", "var w: Option<Vk<W<((ref{origin x}/i32) -> i32), ref{origin y}/i32>>> = .None\n    w = .Some(Vk.init(W.init(s@move, GIVEN)))\n    let n = match w@ref\n        .Some(let v) => use(v)\n        .None => 0", "UnsatisfiedOriginRelation_Kd: w = .Some(Vk.init(W.init(s@move, own[0]@ref))) | UnprovenConstraint_Kd: w = .Some(Vk.init(W.init(s@move, own[0]@ref)))")]
+    public void AFormationHoldsByWhatAUseLeavesInItsBody(string form, string body, string records)
+    {
+        var program = "func sink(x: ref{static}/i32) -> i32 => 1\ngroup G\n    public let ten: i32 = 10\ncontract Gives\n    func go(self: ref/Self) -> i32\n" +
+            "struct W<F, X>\n    Self is Gives when F is Callable<(X) -> i32>, X is Copy\n        public func go(self: ref/Self) -> i32 => self.f(self.x)\n    public let f: F\n    public let x: X\n" +
+            "    public init(f: F, x: X)\n        self.x = x@move\n        self.f = f@move\nstruct Vk<K>\n    K is Gives\n    Self is Addable<i32>\n    associate Output is i32\n    public let k: K\n" +
+            "    public init(k: K) => self.k = k@move\n    public func added(self: ref/Self, right: ref/i32) -> i32 => self.k.go()\nfunc use<K>(v: ref/Vk<K>) -> i32\n    K is Gives\n    return v.k.go()\n" +
+            $"public func main()\n    let own: Array<i32> = [343, 7]\n    let s: (ref{{static}}/i32) -> i32 = sink\n    var c = GIVEN\n    {body}\n";
+        CompilationTestHelper.AssertRecordsAtLines(form + "-v", program.Replace("GIVEN", "G.ten@ref", StringComparison.Ordinal), string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines(form + "-i", program.Replace("GIVEN", "own[0]@ref", StringComparison.Ordinal), records);
+    }
 
     private static string InitializerBoundProgram(string after)
         => "contract Parts\n    associate A\n    associate B\n    associate C\ncontract Source\n    associate X{origin a} is Parts\n    func x(self: ref/Self, v: ref{origin q}/i32) -> Self.X{q}\n" +

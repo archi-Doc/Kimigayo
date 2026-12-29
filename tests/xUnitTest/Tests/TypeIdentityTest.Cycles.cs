@@ -422,11 +422,11 @@ public partial class TypeIdentityTest
     // `when` premise (xcond, xcondv).
     public static TheoryData<string, string, string> RoundBoundRows => new()
     {
-        { "xov", Pq + "func pick<X>(x: ref/X) -> () => ()\nfunc pick<X>(x: ref/X, tag: i32 = 0) -> ()\n    X is Inner\n    return\nfunc f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    pick(x)\n", string.Empty },
-        { "xovr", Pq + "func pick<X>(x: ref/X, tag: i32 = 0) -> ()\n    X is Inner\n    return\nfunc pick<X>(x: ref/X) -> () => ()\nfunc f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    pick(x)\n", string.Empty },
+        { "xov", Pq + "func pick<X, K>(x: ref/X, k: K) -> () => ()\nfunc pick<X>(x: ref/X, k: i32, tag: i32 = 0) -> ()\n    X is Inner\n    return\nfunc f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    pick(x, 0@i32)\n", string.Empty },
+        { "xovr", Pq + "func pick<X>(x: ref/X, k: i32, tag: i32 = 0) -> ()\n    X is Inner\n    return\nfunc pick<X, K>(x: ref/X, k: K) -> () => ()\nfunc f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    pick(x, 0@i32)\n", string.Empty },
         { "xovn", Pq + "func pick<X>(x: ref/X, tag: i32 = 0) -> ()\n    X is Inner\n    return\nfunc f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    pick(x)\n", "AnalysisLimit_Kd" },
-        { "xov0", Pq + "func pick<X>(x: ref/X) -> () => ()\nfunc pick<X>(x: ref/X, tag: i32 = 0) -> ()\n    X is Inner0\n    return\nfunc f<T, U>(x: ref/U)\n    U is Mid\n    pick(x)\n", string.Empty },
-        { "rf1r", Pq + "func mkNone<T>() -> Option<T> => .None\nfunc mid<X, R>(x: ref/X, o: Option<R>) -> R => $abort(\"n\")\nfunc mid<X, R>(x: ref/X, o: Option<R>, tag: i32 = 0) -> R\n    X is Inner\n    return $abort(\"m\")\nfunc ko(y: i64) -> i32 => 1\nfunc f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    return ko(mid(x, mkNone()))\n", "AnalysisLimit_Kd" },
+        { "xov0", Pq + "func pick<X, K>(x: ref/X, k: K) -> () => ()\nfunc pick<X>(x: ref/X, k: i32, tag: i32 = 0) -> ()\n    X is Inner0\n    return\nfunc f<T, U>(x: ref/U)\n    U is Mid\n    pick(x, 0@i32)\n", string.Empty },
+        { "rf1r", Pq + "func mkNone<T>() -> Option<T> => .None\nfunc mid<X, R, K>(x: ref/X, o: Option<R>, k: K) -> R => $abort(\"n\")\nfunc mid<X, R>(x: ref/X, o: Option<R>, k: i32, tag: i32 = 0) -> R\n    X is Inner\n    return $abort(\"m\")\nfunc ko(y: i64) -> i32 => 1\nfunc f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    return ko(mid(x, mkNone(), 0@i32))\n", "AnalysisLimit_Kd" },
         { "rf1n", Pq + "func mkNone<T>() -> Option<T> => .None\nfunc mid<X, R>(x: ref/X, o: Option<R>, tag: i32 = 0) -> R\n    X is Inner\n    return $abort(\"m\")\nfunc ko(y: i64) -> i32 => 1\nfunc f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    return ko(mid(x, mkNone()))\n", "AnalysisLimit_Kd" },
         { "xbare", Pq + "func g<X>(x: ref/X) => ()\nfunc f<T>(x: T.(Pq).Up)\n    T is Pq\n    g(x)\n", string.Empty },
         { "xstruct", Pq + "struct Box<X>\n    X is Inner\n    var v: X\nfunc f<T>(x: ref/Box<T.(Pq).Up>)\n    T is Pq\n    return\n", "AnalysisLimit_Kd" },
@@ -958,8 +958,8 @@ public partial class TypeIdentityTest
             }
         }
 
-        const string Picks = "func pick<F, R>(f: ref/F, a: ref/R, c: i32 = 0) -> i32\n    F is Callable<ref, () -> Option<R>>\n    return 1\n";
-        const string Other = "func pick<F, R>(f: ref/F, a: ref/R, d: i64 = 0) -> i32\n    return 2\n";
+        const string Picks = "internal group One\n    internal func pick<F, R>(f: ref/F, a: ref/R, c: i32 = 0) -> i32\n        F is Callable<ref, () -> Option<R>>\n        return 1\n";
+        const string Other = "internal group Two\n    internal func pick<F, R>(f: ref/F, a: ref/R, d: i64 = 0) -> i32\n        return 2\n";
         const string Use = "return pick(x, v@ref)";
         const string Listed = "Callable<ref, () -> i32>";
         const string Behind = "Callable<ref, () -> Option<i64>>";
@@ -968,9 +968,9 @@ public partial class TypeIdentityTest
         {
             var small = cut ? string.Empty : "-small";
             var call = $"    let x = make<{Below}>()\n    let v: i64 = 1\n    {Use}\n";
-            rows.Add($"signature{small}-i", Three(cut, Picks + Other, Listed, Behind, call), cut ? $"AnalysisLimit_Kd: {Use}" : $"AmbiguousBinding_Kd: {Use}");
-            rows.Add($"signature-alone{small}-v", Three(cut, Picks, Listed, Behind, call), cut ? $"AnalysisLimit_Kd: {Use}" : string.Empty);
-            rows.Add($"signature-alone{small}-i", Three(cut, Picks, Listed, string.Empty, call), cut ? $"AnalysisLimit_Kd: {Use}" : $"NoApplicableOverload_Kd: {Use}");
+            rows.Add($"signature{small}-i", Three(cut, "alias One\nalias Two\n" + Picks + Other, Listed, Behind, call), cut ? $"AnalysisLimit_Kd: {Use}" : $"AmbiguousBinding_Kd: {Use}");
+            rows.Add($"signature-alone{small}-v", Three(cut, "alias One\n" + Picks, Listed, Behind, call), cut ? $"AnalysisLimit_Kd: {Use}" : string.Empty);
+            rows.Add($"signature-alone{small}-i", Three(cut, "alias One\n" + Picks, Listed, string.Empty, call), cut ? $"AnalysisLimit_Kd: {Use}" : $"NoApplicableOverload_Kd: {Use}");
             rows.Add($"joined{small}-i", Joined(cut, "    V is S2\n"), cut ? Declared : "AmbiguousBinding_Kd: return x.show()");
             rows.Add($"joined{small}-v", Joined(cut, string.Empty), cut ? Declared : string.Empty);
         }
@@ -997,8 +997,8 @@ public partial class TypeIdentityTest
 
             void Add(string row, string first, string last, string use)
             {
-                var asks = $"contract G\nfunc need<Z>(z: ref/Z) -> i32\n    Z is {first}\n    return 0\nfunc pick<Z>(z: ref/Z, c: i32 = 0) -> i32\n    Z is {first}\n    return 1\n" +
-                    "func pick<Z>(z: ref/Z) -> i32\n    return 2\nfunc wrap(a: i32) -> i32 => a\nfunc wrap(a: i32, b: i32 = 0) -> i32 => a\n";
+                var asks = $"alias One\nalias Two\ncontract G\nfunc need<Z>(z: ref/Z) -> i32\n    Z is {first}\n    return 0\ninternal group One\n    internal func pick<Z>(z: ref/Z, c: i32 = 0) -> i32\n        Z is {first}\n        return 1\n" +
+                    "    internal func wrap(a: i32) -> i32 => a\ninternal group Two\n    internal func pick<Z>(z: ref/Z) -> i32\n        return 2\n    internal func wrap(a: i32, b: i32 = 0) -> i32 => a\n";
                 var records = cut ? $"AnalysisLimit_Kd: {use}" : last.Length == 0 ? string.Empty : $"InvalidConstraint_Kd: func f<T>() -> i32 | InvalidConstraint_Kd: {use}";
                 rows.Add(cut ? row : "small-" + row, Three(cut, asks, first, last, $"    let x = make<{Below}>()\n    {use}\n"), records);
             }
@@ -1035,7 +1035,7 @@ public partial class TypeIdentityTest
     public void AWarmRebindPastTheRoundBoundAllocatesNothing()
     {
         var c = CompilationTestHelper.ParseSuccess(
-            ContractChain.Expand("contract Inner\n" + Pq + "func pick<X>(x: ref/X) -> () => ()\nfunc pick<X>(x: ref/X, tag: i32 = 0) -> ()\n    X is Inner\n    return\n" +
+            ContractChain.Expand("alias One\nalias Two\ncontract Inner\n" + Pq + "internal group One\n    internal func pick<X>(x: ref/X) -> () => ()\ninternal group Two\n    internal func pick<X>(x: ref/X, tag: i32 = 0) -> ()\n        X is Inner\n        return\n" +
             "func f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    pick(x)\npublic func main() => ()\n"));
         Assert.True(c.Bind().IsComplete);
         var before = c.Binding.IdentityRounds;
