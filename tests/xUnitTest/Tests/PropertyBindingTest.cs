@@ -637,7 +637,7 @@ public partial class PropertyBindingTest
     [InlineData(MissingReceiverSetter, "var h = HW.init(x: 3)\n    let w: i32 = h.x\n    h.x += 1", "TypeMismatch_Kd set(self: uniq/Missing, value: i64);UnresolvedBinding_Kd Missing")]
     [InlineData(MissingReceiverSetter, "var h = HW.init(x: 3)\n    let v: bool = h.x", "TypeMismatch_Kd set(self: uniq/Missing, value: i64);UnresolvedBinding_Kd Missing;TypeMismatch_Kd let v: bool = h.x")]
     [InlineData(MissingReceiverSetter, "var h = HW.init(x: 3)\n    let n: i32 = 3\n    h.x = n\n    h.x += 1", "TypeMismatch_Kd set(self: uniq/Missing, value: i64);UnresolvedBinding_Kd Missing")]
-    [InlineData(ClosedField + "        get(self: ref/Missing)\n            return 1\n" + ClosedInit, "", "UnresolvedBinding_Kd Missing")]
+    [InlineData(ClosedField + "        get(self: ref/Missing)\n            return 1\n" + ClosedInit, "var h = HW.init(x: 3)\n    let w: i32 = h.x\n    h.x += 1\n    let v: bool = h.x", "UnresolvedBinding_Kd Missing;TypeMismatch_Kd let v: bool = h.x")]
     [InlineData(ClosedField + "        set(self: ref/Self, value: Missing) => ()\n" + ClosedInit, "", "AccessorReceiverShape_Kd set(self: ref/Self, value: Missing) => ();UnresolvedBinding_Kd Missing")]
     [InlineData(AccessWrongSetter, "var h = HW.init(x: 3)\n    let w: i32 = h.x\n    h.x += 1\n    let v: bool = h.x", "InaccessibleBinding_Kd public set(value: i64);TypeMismatch_Kd let v: bool = h.x")]
     [InlineData(ShapeWrongSetter, "var h = HW.init(x: 3)\n    let w: i32 = h.x\n    h.x += 1\n    let v: bool = h.x", "AccessorReceiverShape_Kd set(self: ref/Self, value: i64) => ();TypeMismatch_Kd let v: bool = h.x")]
