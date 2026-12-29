@@ -652,7 +652,7 @@ public sealed partial class Binding
             ways.Relate([.. leaders], [.. takers]);
 
             // A place leads where it is contravariant or invariant, and takes where it is covariant or invariant; the inputs and the result of a callable that is an input change sides
-            // (`turned`). One of an abstract Type is invariant unless the Type is proven Copy (CopyFacts.Exclusive). Past a shared layer alone nobody writes, so a result leads nothing back there.
+            // (`turned`). One of an abstract Type is invariant unless the Type is proven Copy (CopyFacts.Exclusive). Past a shared layer alone nobody writes, so a result leads nothing back from storage there; the signature of a function there still does.
             void Read(BoundType part, bool turned, bool inner)
             {
                 var inputs = TyCtxt.Inputs(part);
