@@ -278,13 +278,18 @@ public class LibraryImportTargetBindingTest
     }
 
     // SPEC 22.6: a borrow of a C-layout struct whose Fields are all C-exchangeable passes as a pointer. The struct's published
-    // C-layout fact (DECISIONS R5-M26) and its prepared Field Types decide it, in every pass. A struct or enum by value, an object
-    // borrow and a borrow of any other referent are Unsupported; an object handle (obj, rc, arc) has no C counterpart.
+    // C-layout fact (DECISIONS R5-M26) and its prepared Field Types decide it, in every pass; a borrow in a Field or an element is a
+    // pointer, whatever its referent is. A struct or enum by value, an object borrow and a borrow of any other referent are Unsupported;
+    // an object handle (obj, rc, arc) has no C counterpart.
     [Theory]
     [InlineData("#Layout(\"C\")\nstruct S\n    public var a: i32", "(value: uniq/S)", null, null)]
     [InlineData("#Layout(\"C\")\nstruct S\n    public var a: i32", "(value: ref/S)", null, null)]
     [InlineData("#Layout(\"C\")\nstruct Inner\n    public var a: i32\n#Layout(\"C\")\nstruct S\n    public var inner: Inner\n    public var bytes: [2 of u8]", "(value: ref/S)", null, null)]
     [InlineData("#Layout(\"C\")\nstruct S<T>\n    public var a: T", "(value: uniq/S<i64>)", null, null)]
+    [InlineData("#Layout(\"C\")\nstruct S\n    public var a: i32\n    public var next: ref{static}/S", "(value: ref/S)", null, null)]
+    [InlineData("struct Plain\n    public var a: i32\n#Layout(\"C\")\nstruct S\n    public var at: ref{static}/Plain\n    public var name: ref{static}/string", "(value: ref/S)", null, null)]
+    [InlineData("#Layout(\"C\")\nstruct Inner\n    public var at: ref{static}/bool\n#Layout(\"C\")\nstruct S\n    public var inner: Inner", "(value: ref/S)", null, null)]
+    [InlineData("", "(value: ref/[4 of uniq{origin a}/bool])", null, null)]
     [InlineData("#Layout(\"C\")\nstruct S\n    public var a: i32", "(value: S)", DiagnosticCode.Unsupported_Kd, "S")]
     [InlineData("struct S\n    public var a: i32", "(value: ref/S)", DiagnosticCode.Unsupported_Kd, "ref/S")]
     [InlineData("#Layout(\"C\")\nstruct S\n    public var a: bool", "(value: ref/S)", DiagnosticCode.Unsupported_Kd, "ref/S")]
@@ -304,48 +309,49 @@ public class LibraryImportTargetBindingTest
         AssertImportRecord(c, code, at, code is null);
     }
 
-    // PLAN G647 (SPEC 22.6): a borrow of a C-exchangeable referent is C-exchangeable through every borrow layer, past the 32 steps the
-    // walk once counted; a borrow of bool is the located Unsupported_Kd at every depth.
+    // SPEC 22.6: the borrow of a parameter or result is looked through, and a borrow behind it is a pointer, whatever its referent is.
     [Theory]
-    [InlineData("i32", 33, null)]
+    [InlineData("bool", 1, DiagnosticCode.Unsupported_Kd)]
+    [InlineData("bool", 2, null)]
+    [InlineData("string", 1, DiagnosticCode.InvalidImportSignature_Kd)]
+    [InlineData("string", 2, null)]
     [InlineData("i32", 65, null)]
-    [InlineData("bool", 2, DiagnosticCode.Unsupported_Kd)]
-    [InlineData("bool", 33, DiagnosticCode.Unsupported_Kd)]
-    [InlineData("bool", 65, DiagnosticCode.Unsupported_Kd)]
-    public void ABorrowIsCExchangeableThroughEveryLayer(string terminal, int layers, DiagnosticCode? code)
+    public void OnlyTheParametersOwnBorrowIsLookedThrough(string terminal, int layers, DiagnosticCode? code)
     {
         var type = TypeDagScalingTest.RefLayers(layers, terminal);
         var c = AnalyzeImport("group Native\n    " + Import + "\n    public unsafe func imported(value: " + type + ") -> i32", "codec");
-        AssertImportRecord(c, code, code is null ? null : type, code is null);
+        AssertImportRecord(c, code, code == DiagnosticCode.Unsupported_Kd ? type : null, code is null);
     }
 
-    // The walk's steps grow with the borrow layers (TermWalkWork counts each Type it enters).
-    [Fact]
-    public void TheCExchangeableWalkIsLinearInTheLayers()
+    // SPEC 22.6 admits a C-layout struct with eligible Fields at any nesting by value. Until the walk judges each declaration once, one path
+    // stops at a limit (Binding.CLayoutFieldBound): 32 nested structs are judged and 33 are the import's located Unsupported_Kd. The
+    // longest path counts, whichever Field comes first: the last two hold S31 directly and in S32.
+    [Theory]
+    [InlineData(32, null, null)]
+    [InlineData(33, null, DiagnosticCode.Unsupported_Kd)]
+    [InlineData(31, "S30 S31", null)]
+    [InlineData(32, "S31 S32", DiagnosticCode.Unsupported_Kd)]
+    [InlineData(32, "S32 S31", DiagnosticCode.Unsupported_Kd)]
+    public void CLayoutStructsNestToTheLimit(int structs, string? outer, DiagnosticCode? code)
     {
-        var work = new[] { 16, 32, 64 }.Select(static layers =>
+        var name = outer is null ? $"S{structs}" : "Outer";
+        var c = AnalyzeImport(
+            NestedStructs(structs, 1) + (outer is null ? string.Empty : CLayoutStruct(name, outer.Split(' '))) + "group Native\n    " + Import + $"\n    public unsafe func imported(value: ref/{name}) -> i32", "codec");
+        AssertImportRecord(c, code, code is null ? null : "ref/" + name, code is null);
+    }
+
+    // A struct that several Fields hold is judged once: with two Fields of the struct before in each, the paths double and the steps
+    // (TermWalkWork counts each Type the walk enters) grow with the structs.
+    [Fact]
+    public void TheCExchangeableWalkIsLinearInTheStructs()
+    {
+        var work = new[] { 8, 16, 32 }.Select(static structs =>
         {
-            var c = AnalyzeImport("group Native\n    " + Import + "\n    public unsafe func imported(value: " + TypeDagScalingTest.RefLayers(layers, "i32") + ") -> i32", "codec");
+            var c = AnalyzeImport(NestedStructs(structs, 2) + "group Native\n    " + Import + $"\n    public unsafe func imported(value: ref/S{structs}) -> i32", "codec");
             Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
             return (long)c.Binding.TermWalkWork;
         }).ToArray();
         Assert.True(work[1] > work[0] && MirBorrowsTest.Grows(work, 2), string.Join(' ', work));
-    }
-
-    // SPEC 22.6 admits a C-layout struct with eligible Fields at any nesting, and (the owner's O-138 (a)) one that reaches itself through a
-    // borrow. Until the O-138 (a) checker unit the Field steps of one path stop at a limit (Binding.CLayoutFieldBound, PLAN G647): 32
-    // nested structs are judged, and 33, or a struct that reaches itself, are the import's located Unsupported_Kd, never a stack failure.
-    [Theory]
-    [InlineData(32, null)]
-    [InlineData(33, DiagnosticCode.Unsupported_Kd)]
-    [InlineData(0, DiagnosticCode.Unsupported_Kd)]
-    public void CLayoutFieldStepsStopAtTheLimit(int structs, DiagnosticCode? code)
-    {
-        var declarations = structs == 0 ? "#Layout(\"C\")\nstruct S0\n    public var v: i32\n    public var next: ref{static}/S0\n"
-            : "#Layout(\"C\")\nstruct S1\n    public var v: i32\n" +
-                string.Concat(Enumerable.Range(2, structs - 1).Select(static k => $"#Layout(\"C\")\nstruct S{k}\n    public var f: S{k - 1}\n"));
-        var c = AnalyzeImport(declarations + "group Native\n    " + Import + $"\n    public unsafe func imported(value: ref/S{structs}) -> i32", "codec");
-        AssertImportRecord(c, code, code is null ? null : $"ref/S{structs}", code is null);
     }
 
     // A borrow of Weak, which Binding does not support yet, has only Weak's own record at its Type. (A borrow of a struct whose C layout is
@@ -737,6 +743,13 @@ public class LibraryImportTargetBindingTest
     }
 
     // A program bound for a target triple (windows-x64 unless one is given), the requirement, if any, under its key.
+    // S1 to S<structs>, C-layout structs: S1 holds an i32, each later one `copies` Fields of the one before.
+    private static string NestedStructs(int structs, int copies)
+        => CLayoutStruct("S1", "i32") + string.Concat(Enumerable.Range(2, structs - 1).Select(k => CLayoutStruct($"S{k}", [.. Enumerable.Repeat($"S{k - 1}", copies)])));
+
+    private static string CLayoutStruct(string name, params string[] fields)
+        => $"#Layout(\"C\")\nstruct {name}\n" + string.Concat(fields.Select(static (type, i) => $"    public var f{i}: {type}\n"));
+
     private static Compilation AnalyzeImport(string source, string? requirement, bool combinedSupply = false, string? target = null)
     {
         var c = Compilation.CreateForTest();
