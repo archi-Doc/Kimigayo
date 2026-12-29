@@ -221,7 +221,8 @@ public sealed partial class Binding
     // one of an evaluation given up (GivenUp; only a request's is), nor one whose cause is in the channel alone (failedCause); one that rests on
     // the body's binding is, in the state of its Origins. The key leaves out the running site: a reader asks it only where a premise or a source
     // has failed, so it moves a cause, no answer. A kept answer and a computed one leave the same facts: what the proof read (ProofReads) and
-    // what it rests on.
+    // what it rests on. While the evaluation waits (inferenceWaits) nothing is proven: no answer would be kept, so each occurrence would prove
+    // its conformance again, 2^n times for n Contracts that each ask the next one twice.
     private ConstraintProof ProofInRequest(BoundType type, BindingSymbol contract, BoundConformance? selected, int candidates, BindingScope scope, QuerySite site, out BoundConformancePath? evidence)
     {
         var (hold, asking) = (this.InferenceRequestOpen ? this.inferenceOpen.Hold : -1, this.openingCall is { } call ? SourceRef.Of(call) : default);
@@ -230,6 +231,13 @@ public sealed partial class Binding
         this.BeginProof(site);
         if (!this.requestProofs.TryGetValue(key, out var known))
         {
+            if (this.inferenceWaits)
+            {
+                evidence = null;
+                this.unkeyedReads++; // No answer, as a read of a state with none: what is formed over it is kept for its call only.
+                return this.EndProof(ConstraintProof.Unknown);
+            }
+
             var (mark, cause) = (this.BeginAnswer(), this.failedCause);
             var (unready, unkeyed, given, provisional) = (this.unreadyReads, this.unkeyedReads, this.givenReads, this.ProvisionalReads + this.unsettledReads);
             var proof = this.ProveWays(type, contract, selected, candidates, scope, QuerySite.Nested, out evidence);

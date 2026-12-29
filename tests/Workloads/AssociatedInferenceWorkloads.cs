@@ -162,10 +162,12 @@ internal static class AssociatedInferenceWorkloads
             "contract Flag\nstruct P<A, B>\n    Self is Flag when A is Flag, B is Flag\nstruct M\n    Self is Flag\n()";
 
     internal static string SharedConditionContracts(int n)
-        => SharedCondition("struct D<T>\n    T is B0\n", "T is K0") +
-            string.Concat(Enumerable.Range(0, n).Select(static i => $"contract K{i}\n    associate V is K{i + 1}\n    associate W is K{i + 1}\n" +
-                $"struct B{i}\n    Self is K{i}\n    associate K{i}.V is B{i + 1}\n    associate K{i}.W is B{i + 1}\n")) +
-            $"contract K{n}\n    associate V is Copy\nstruct B{n}\n    Self is K{n}\n    associate K{n}.V is M\nstruct M\n    Self is Copy\n()";
+        => SharedContracts(n, "M") + "struct M\n    Self is Copy\n()";
+
+    // PLAN Q-1724: the last one is E's Tag, which waits for D's X, whose condition asks it (valid: both are i32 by their other source).
+    internal static string SharedConditionInCycle(int n)
+        => SharedContracts(n, "E.(Kind).Tag") + "contract Kind\n    associate Tag\n    func t(self: ref/Self) -> Self.Tag\n    func t2(self: ref/Self) -> Self.Tag\n" +
+            "struct E\n    Self is Kind\n    public func t(self: ref/Self) -> D<B0>.(C).X => $abort(\"t\")\n    public func t2(self: ref/Self) -> i32 => 0\n()";
 
     // O-639 (e) A1e C2 (twin c2-form; valid by SPEC 8.5.4, 8.6.2, 8.9.2, 8.5.5: X is Option<bool>, E's Tag bool): D's two paths to C
     // (its explicit one and B's inherited one), whose closure names E's hole only in C's `associate V{origin a} is K for ref{a}/E`, so D's
@@ -443,6 +445,13 @@ internal static class AssociatedInferenceWorkloads
         => "contract CC\n    associate X\n    func a(self: ref/Self) -> Option<Self.X>\ncontract Q\n    associate Y\nstruct N<T>\n" + members +
             string.Concat(Enumerable.Range(0, n).Select(i => $"struct C{i}\n    Self is CC\n    public func a(self: ref/Self) -> {link(i + 1)}.(Q).Y => $abort(\"a\")\n")) +
             $"struct C{n}\n    Self is CC\n    public func a(self: ref/Self) -> Option<i32> => $abort(\"a\")\n()";
+
+    // The Contracts and Types of SharedConditionContracts and SharedConditionInCycle, `last` the last one's Type.
+    private static string SharedContracts(int n, string last)
+        => SharedCondition("struct D<T>\n    T is B0\n", "T is K0") +
+            string.Concat(Enumerable.Range(0, n).Select(static i => $"contract K{i}\n    associate V is K{i + 1}\n    associate W is K{i + 1}\n" +
+                $"struct B{i}\n    Self is K{i}\n    associate K{i}.V is B{i + 1}\n    associate K{i}.W is B{i + 1}\n")) +
+            $"contract K{n}\n    associate V is Copy\nstruct B{n}\n    Self is K{n}\n    associate K{n}.V is {last}\n";
 
     private static string SharedCondition(string head, string condition)
         => "contract C\n    associate X\ncontract C2: C\n    func b(self: ref/Self) -> Self.X\ncontract C3: C\n    func c(self: ref/Self) -> Self.X\n" + head +
