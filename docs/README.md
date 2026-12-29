@@ -23,6 +23,7 @@ edits files under `docs/`, except `examples/`, which belongs to the implementing
 | Decisions | [dev/DECISIONS](dev/DECISIONS.md), [dev/decisions/](dev/decisions/) (completed stages) | Compiler decisions and rejected options |
 | Open proposals | [proposals/](proposals/) | Edited only on explicit instruction |
 | Plans being implemented | [implementing/](implementing/README.md) | Before PLAN's items (DECISIONS Q42); the list in its README is current, the plans' text changes only on explicit instruction |
+| Frozen work | [frozen/](frozen/) | Reports (Japanese) on units that the owner stopped: what they were to do, how they went, what is left; nothing is built from them until the owner takes one up again |
 
 ## Archive (not read in ordinary work; frozen but for INTEGRATED and PLAN_HISTORY)
 
