@@ -247,8 +247,8 @@ public sealed partial class Binding
     }
 
     // A Type rebuilt over its parts' forms: a projection's subject by its class key (SPEC 8.3.3: the expansion never enters a
-    // projection's subject), every other component and BU-60's held context by ClassForm; a rebuilt struct or enum gets its storage prepared,
-    // as a substituted declared Type does (SPEC 8.2).
+    // projection's subject), every other component and BU-60's held context by ClassForm. It prepares no storage (PLAN G4006): a storage
+    // walk normalizes a Field's Type through here, and a reader of the formed Type's storage asks for it.
     private BoundType FormParts(BoundType type, IdentityClasses classes)
     {
         var count = type.Components.Count;
@@ -270,9 +270,7 @@ public sealed partial class Binding
                 return type;
             }
 
-            var formed = this.WithContext(this.types.Rebuild(type, components.AsSpan(0, count), type.Origin, (BoundOrigin[])type.OriginArguments), context);
-            this.PrepareTypeStorage(formed);
-            return formed;
+            return this.WithContext(this.types.Rebuild(type, components.AsSpan(0, count), type.Origin, (BoundOrigin[])type.OriginArguments), context);
         }
         finally
         {
