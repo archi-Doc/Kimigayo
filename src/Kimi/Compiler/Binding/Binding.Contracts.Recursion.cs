@@ -17,15 +17,14 @@ namespace Kimi.Compiler;
 //   of a function requirement or of a declaration around the Contract is none of its clauses. A Contract of an earlier pass names none of
 //   this one, so it is no node.
 // - Outputs: one CyclicBinding_Kd at each recursive Contract, related to the Constraints that form its cycle: its own first, then the
-//   others of its set, at most as many as a record shows; and each Constraint that forms a cycle, refused (recursiveClauses): it supplies
+//   others of its set, at most as many as a record shows; the Contracts in the order in which their premises are formed, each behind those
+//   that it names (closedContracts, read by ExpandContractPremises); and each Constraint that forms a cycle, refused (recursiveClauses): it supplies
 //   nothing, and what misses it rests on its Contract's record (FailedClauseRead). Every other use rests on the failed declaration
 //   (AvailableContractPremise), as on a Contract with a failed parent, unless another error of its premises keeps the declaration's
 //   context (KeepsPremiseErrorContext).
 // - Invariants: asked once per BindConstraints, after every Contract clause is bound and before a declaration's premises are supplied
 //   (ExpandContractPremises). Every cycle of edges holds a refused Constraint, so a supply read through FailedClauseRead (Supplied, a
-//   derived fact, a clause list) is finite, whether its Contract's context is kept or not. A link's walk (SupplyOf) reads no clause's
-//   state: where the context is kept it still finds what the refused Constraint says at a link that is asked, bounded by the asked
-//   Type's depth and LinkRowLimit, until the declaration's supply replaces its own (PLAN G3285).
+//   scope's supply, a clause list) is finite, whether its Contract's context is kept or not.
 //   The declarations alone decide: no limit, no proof and no normalized Type. Linear in the ancestors and the Constraints; the walk is
 //   iterative, with no depth. A refused parent is no ancestor, so a cycle of edges holds a Constraint. Call scratch in pooled fields,
 //   emptied on every exit (warm 0 B).
@@ -52,6 +51,9 @@ public sealed partial class Binding
     // The pass's clauses that form a cycle, by source, each with what a reader of it rests on (its Contract's record). Written by
     // FailRecursive, read by FailedClauseRead alone, emptied with the pass's environments (ResetPass).
     private readonly Dictionary<SourceRef, PremiseFailure> recursiveClauses = new();
+
+    // The pass's Contract declarations as the walk closes them, so each behind those that its premises name; none until CheckRecursiveContracts asked.
+    private readonly List<Koto> closedContracts = new();
 
     // The steps of the walks over the Contracts in this compilation, one for each edge and each Contract (TypeDagScalingTest's measure).
     internal long RecursionWork { get; private set; }
@@ -174,6 +176,7 @@ public sealed partial class Binding
             {
                 member = this.recursionOpen[^1];
                 this.recursionSet[member] = node;
+                this.closedContracts.Add(this.contractShapes[member].Symbol.Declaration);
             }
 
             if (this.recursionStack.Count != 0)

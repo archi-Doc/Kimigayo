@@ -49,11 +49,14 @@ public sealed partial class Binding
         private readonly List<byte> state = new();
         private readonly List<int> head = new();
         private readonly List<int> next = new();
+        private readonly List<int> constructed = new(); // each class's first constructed member, as head its first (ConstructedMember)
         private readonly List<int> signatureNext = new();
         private readonly Dictionary<BoundType, int> congruent = new(ReferenceEqualityComparer.Instance); // ClassOf's answers for Types that are no node
         private readonly Dictionary<int, int> families = new(); // R7-C3 R1: Close's family entries, FamilyKey -> first family node (chained by familyNext)
         private readonly List<int> familyNext = new();
         private readonly Dictionary<int, BoundType?> familyMembers = new(); // per class root: FamilyMember's answer
+        private readonly Dictionary<BoundType, int> deep = new(ReferenceEqualityComparer.Instance); // the deep patterns (IsDeep) by the form of each prefix (FileDeep): its first of deepLinks
+        private readonly List<(int Pattern, BoundType Prefix, int Next)> deepLinks = new();
         private readonly Dictionary<BoundType, BoundType> applied = new(ReferenceEqualityComparer.Instance); // Applied's answers
         private readonly List<int> order = new(); // the class graph's strongly connected components (MarkCycles)
         private readonly List<int> low = new();
@@ -63,13 +66,9 @@ public sealed partial class Binding
         private readonly List<int> finished = new(); // the walk's classes in the order it left them, each after what it reaches but for classes still open
         private readonly HashSet<int> ended = new(); // the classes with a finite expansion, once EndClasses asked: a walk leaves them out
         private readonly List<(int Root, int Member, int Component)> stack = new();
-        private readonly HashSet<BoundType> groupSeen = new(ReferenceEqualityComparer.Instance); // InGroup's, TypesWith's (R7-C3 C3d) and ProperPart's walk
+        private readonly HashSet<BoundType> groupSeen = new(ReferenceEqualityComparer.Instance); // InGroup's (R7-C3 C3d) and ProperPart's walk
         private readonly List<BoundType> groupWalk = new();
-        private readonly List<int> reach = new(); // TypesWith's connected parts of the nodes (Reach): a node's parent, a part's root minus its size
-        private readonly List<int> holders = new(); // Dec's up step (Holders): per class root, its first holder link, else -1; built at the first Deciding after Open
-        private readonly List<(int Node, int Next)> holderLinks = new(); // each node, constructor or projection, with a component in the class, chained per root
-        private readonly HashSet<int> decided = new(); // Deciding's marks: the last Deciding's Dec(C), by class root (Decided); Open clears them
-        private readonly List<int> deciding = new(); // the same roots in the order Deciding reached them (its walk; DecidingProjections)
+        private readonly List<int> reach = new(); // SamePart's connected parts of the nodes (Reach): a node's parent, a part's root minus its size
         private BindingScope? scope;
         private bool provisional;
         private bool meetProvisional;
@@ -96,11 +95,10 @@ public sealed partial class Binding
 
         internal int Work { get; private set; }
 
-        internal int Nodes => this.types.Count; // OriginsAsideBudget's count (Binding.AddSuppliedPremises)
+        internal int Nodes => this.types.Count; // OriginsAsideBudget's count (Binding.StatedClasses)
 
-        // G1406-11 C-a: whether this is a Limited reading's table (R(A), Binding.ReadingOf, its one writer by MarkLimited: a closure past
-        // the bound, an asked part ContractTypes' closed read left unresolved past the limit (Binding.CloseAsked; O-639 (e) A2), or a head's
-        // cut table, Binding.HeadClasses); its judgment's writer refuses an answer left Unknown over it
+        // G1406-11 C-a: whether this is a Limited reading's table (Binding.ReadingOf, its one writer by MarkLimited: a scope of the
+        // view cut at its limit, Binding.CutAt, or a head's cut table, Binding.HeadClasses); its judgment's writer refuses an answer left Unknown over it
         // (ReadIdentityLimit) and its Refuted answers false (Binding.IdentityRefuted). Open clears it.
         internal bool Limited { get; private set; }
 
@@ -219,11 +217,14 @@ public sealed partial class Binding
             this.state.Clear();
             this.head.Clear();
             this.next.Clear();
+            this.constructed.Clear();
             this.signatureNext.Clear();
             this.congruent.Clear();
             this.families.Clear();
             this.familyNext.Clear();
             this.familyMembers.Clear();
+            this.deep.Clear();
+            this.deepLinks.Clear();
             this.applied.Clear();
             this.closed = false;
             this.setAside = false;
@@ -237,10 +238,6 @@ public sealed partial class Binding
             this.forms.Clear();
             this.forming.Clear();
             this.reach.Clear();
-            this.holders.Clear();
-            this.holderLinks.Clear();
-            this.decided.Clear();
-            this.deciding.Clear();
         }
 
         internal void Premise(BoundType a, BoundType b, Completion availability)
@@ -257,7 +254,7 @@ public sealed partial class Binding
         // The one finality rule (W7): a class is final unless one of its meets rests on an Origin "no" from incomplete declarations or an
         // unrentable premise environment.
         internal bool Failed(BoundType type)
-            => (this.ClassOf(type) is >= 0 and var own ? own : this.FamilyClass(type)) is >= 0 and var root && this.PremiseError(root) != One && !this.incompleteClass[root];
+            => (this.ClassOf(type) is >= 0 and var own ? own : this.FamilyNode(type) is >= 0 and var family ? this.Find(family) : -1) is >= 0 and var root && this.PremiseError(root) != One && !this.incompleteClass[root];
 
         // The members of a Type's class in index order, appended to `into`, where the class is final and no premise error (ListedRoot: such a
         // class, or a provisional one, fixes no form); nothing for a Type outside the classes (PLAN G823's key walk reads them).
@@ -327,39 +324,6 @@ public sealed partial class Binding
             }
 
             return false;
-        }
-
-        // e2-7 (O-532 (b), G1406-27; SPEC 8.3.3 Limits): the Types of `type` and of the premises it reaches in this table, each once: the
-        // parts of `type` (Arity and Component, as Add walks them) that are no node, and the nodes of each connected part (Reach) that one
-        // of its parts is in, by InGroup's one walk. Over T(G) it is a closure's measure (ContractSolver's ExtendRound): the root's part
-        // of G, a function of (root, G), linear in both, read from no other table.
-        internal int TypesWith(BoundType type)
-        {
-            this.Reach();
-            var count = 0;
-            this.groupSeen.Clear();
-            this.groupWalk.Clear();
-            this.groupWalk.Add(type);
-            while (this.groupWalk.Count != 0)
-            {
-                var part = this.groupWalk[^1];
-                this.groupWalk.RemoveAt(this.groupWalk.Count - 1);
-                if (this.node.TryGetValue(part, out var n))
-                {
-                    n = this.Part(n);
-                    count += this.groupSeen.Add(this.types[n]) ? -this.reach[n] : 0; // a part once, by its root's Type
-                }
-                else if (this.groupSeen.Add(part))
-                {
-                    count++;
-                    for (var i = 0; i < Arity(part); i++)
-                    {
-                        this.groupWalk.Add(Component(part, i));
-                    }
-                }
-            }
-
-            return count;
         }
 
         // G1406-74, G1406-76 (SPEC 8.2.3, 10.8): whether `a` and `b` are nodes of one connected part (Reach), so the table's identity
@@ -451,69 +415,6 @@ public sealed partial class Binding
 
                 return false;
             }
-        }
-
-        // e2-7 (R3.1): whether two Types are in one class of the table, whatever its state (Same is Proven's): the rows of a closure that
-        // join its key's class (E, Binding.FileClosure). No judgment.
-        internal bool Joins(BoundType a, BoundType b) => this.ClassOf(a) is var x && x >= 0 && x == this.ClassOf(b);
-
-        // R7-C2c3 Dec (C2C3-11 item 2, C2C3-16, C2C3-17; SPEC 8.2.3 replacement and Decomposition): Deciding(type) marks Dec(C), C being
-        // `type`'s class in this closed table: the least set of classes holding C and closed under two steps. Down: from a class to the
-        // classes of its members' components (Arity and Component, as Add files them: a constructor's arguments; a projection's subject
-        // and Contract reference). Up, its converse: from a class to each class holding a node, constructor or projection, with a
-        // component in the set (Holders). A projection's class is decided by its subject's and arguments' classes (8.2.3 replacement), so
-        // a class that up reaches is one whose membership C's class decides. Dec(C) is C's connected component in the table's undirected
-        // class graph, decided by classes alone (ContractSolver's Identity: a round's links are decided by chains and classes, never by
-        // rows). Deciding asserts a closed table, resets its marks on each
-        // call and traverses classes whatever their states (as Joins); a Type of no class has none. Decided(t) answers for t's class.
-        // Decomposition stays MeetMembers' (Constructs). Breadth-first over the holder index, linear in Dec(C) and its members'
-        // components. Read by a closure's filing (E in the last round's table, Binding.FileClosure) and by row (5) at a closure's root
-        // (DecidingProjections, ContractSolver's CloseRoot: R7-C2c3 β).
-        internal void Deciding(BoundType type)
-        {
-            if (!this.closed)
-            {
-                throw new InvalidOperationException("Dec was read over an identity table that is not closed (InternalInvariant; R7-C2c3 Dec).");
-            }
-
-            this.decided.Clear();
-            this.deciding.Clear();
-            this.Holders();
-            this.Decide(this.ClassOf(type));
-            for (var w = 0; w < this.deciding.Count; w++)
-            {
-                var at = this.deciding[w];
-                for (var m = this.head[at]; m >= 0; m = this.next[m])
-                {
-                    for (var i = 0; i < Arity(this.types[m]); i++)
-                    {
-                        this.Decide(this.ComponentClass(Component(this.types[m], i))); // down
-                    }
-                }
-
-                for (var h = this.holders[at]; h >= 0; h = this.holderLinks[h].Next)
-                {
-                    this.Decide(this.Find(this.holderLinks[h].Node)); // up
-                }
-            }
-        }
-
-        // Whether `side`'s class is in the last Deciding's Dec(C).
-        internal bool Decided(BoundType side) => this.ClassOf(side) is var root && root >= 0 && this.decided.Contains(root);
-
-        // Row (5) at a closure's root (ContractSolver's CloseRoot; R7-C2c3 β): the projection members of each class of Dec(`type`'s
-        // class) that Members lists (ProjectionMembers' condition: Dec walks every class, this lists the final One ones), appended to
-        // `into` in Order.
-        internal void DecidingProjections(BoundType type, List<BoundType> into)
-        {
-            this.Deciding(type);
-            var start = into.Count;
-            for (var w = 0; w < this.deciding.Count; w++)
-            {
-                this.ProjectionMembers(this.types[this.deciding[w]], into);
-            }
-
-            CollectionsMarshal.AsSpan(into).Slice(start, into.Count - start).Sort(static (x, y) => Order(x, y));
         }
 
         // Verdict's Proven (SPEC 8.2.3): every pair at corresponding positions is SamePair, each distinct pair judged once (BU-55: linear in
@@ -616,7 +517,7 @@ public sealed partial class Binding
             for (var n = 0; n < this.types.Count; n++)
             {
                 this.familyNext.Add(-1);
-                if (IsFamily(this.types[n]))
+                if (IsFamilyLink(this.types[n]))
                 {
                     var key = this.FamilyKey(this.types[n]);
                     if (this.families.TryGetValue(key, out var first))
@@ -635,11 +536,11 @@ public sealed partial class Binding
         }
 
         // SPEC 8.2.3, 15.6.4 (DECISIONS R7-M306): the classes of the view's whole premises with every Origin set aside: the least relation on
-        // erased Types (TyCtxt.Erase) that holds this base table's classes and every identity the view's Contract premises supply at any
-        // depth (Binding.AddSuppliedPremises), closed under replacement, decomposition and the binding grounds. Each step of a body is a
+        // erased Types (TyCtxt.Erase) that holds this table's classes, those of every identity that the view's premises supply, closed under
+        // replacement, decomposition and the binding grounds. Each step of a body is a
         // consequence of those rows, so two Types a body can make one, through any spelling of its scope, are Same in it. It proves nothing,
         // so no state is kept: a class in conflict holds in no instance, and any other error or limit, recorded where its premises stand,
-        // leaves its Types possibly one. Limited where the supply or a ground passed its bound. The premises once per table (Open clears it);
+        // leaves its Types possibly one. Limited where a ground passed its bound. The premises once per table (Open clears it);
         // `a` and `b` (erased) are added as nodes where they hold an abstract part (a node joins no two others) and the rounds run again
         // where one is new, each linear in the nodes plus the class sizes' squares. Its one reader is Binding.PremiseClassesOf.
         internal IdentityClasses OriginsAside(BoundType a, BoundType b)
@@ -649,7 +550,6 @@ public sealed partial class Binding
             if (!this.setAside)
             {
                 classes.Open(this.scope!);
-                classes.Limited = !binding.AddSuppliedPremises(this.scope!, classes);
                 for (var n = 0; n < this.types.Count; n++)
                 {
                     classes.Premise(binding.types.Erase(this.types[n]), binding.types.Erase(this.types[this.Find(n)]), this.Completion);
@@ -688,7 +588,7 @@ public sealed partial class Binding
         }
 
         // R7-C3 (design §3 R1; SPEC 8.2.3 Projections, 8.5.4): a Contract binds a family "for every a" (Iterator's `LentItem{step} is
-        // Item`). Close publishes each family node at its own binder parameters (the clause a `T is C` premise supplies; IsFamily) by its
+        // Item`). Close publishes each family node at its own binder parameters (the clause a `T is C` premise supplies; IsFamilyLink) by its
         // FamilyKey (the head and its components' classes, no Origin arguments). Once closed, an application with Origin arguments of no
         // node of its own whose FamilyKey has an entry in a final One class reads as that class's least non-family member by Order
         // (else, a class of families only, its least family member: H) instanced at the application's Origin arguments; every other
@@ -757,7 +657,7 @@ public sealed partial class Binding
                 return after < 0 && this.Constructs(root) ? root : -1;
             }
 
-            var m = after < 0 ? this.head[root] : this.next[after];
+            var m = after < 0 ? this.constructed[root] : this.next[after];
             while (m >= 0 && !this.Constructs(m))
             {
                 m = this.next[m];
@@ -794,9 +694,11 @@ public sealed partial class Binding
             return false;
         }
 
-        // A family node: an associated projection applied at its own declaration's Origin parameters, in order (a clause's subject).
-        private static bool IsFamily(BoundType type)
-            => type is { Kind: BoundTypeKind.AssociatedProjection, OriginArguments.Count: > 0 } && UniversalAssociatedArguments(type);
+        // An application of an associated Type with several Origin parameters.
+        private static bool OverOrigins(BoundType type) => type is { Kind: BoundTypeKind.AssociatedProjection, OriginArguments.Count: > 1 };
+
+        // A pattern with a family link below its outermost one (`T.X{o}.Item`): no FamilyKey names its applications, their forms do (FileDeep).
+        private static bool IsDeep(BoundType type) => type.Kind == BoundTypeKind.AssociatedProjection && IsFamilyPattern(type.Components[0]);
 
         // A node's components (SPEC 8.2.3's Structure): a pair layer's one component is its target (TryPairLayer), so the original `s/T`
         // is the application of `s` to its target; any other Type's are its Components. Every component walk of a node reads these.
@@ -913,30 +815,112 @@ public sealed partial class Binding
             return answer;
         }
 
-        // Whether a closed table reads a Type by its family: an application with Origin arguments that is no node.
+        // Whether a closed table reads a Type by its family: an application that is no node, with Origin arguments or, where a deep pattern
+        // stands, below some.
         private bool IsApplied(BoundType type)
-            => this.closed && type.Kind == BoundTypeKind.AssociatedProjection && type.OriginArguments.Count != 0 && !this.node.ContainsKey(type);
+            => this.closed && type.Kind == BoundTypeKind.AssociatedProjection && (type.OriginArguments.Count != 0 || this.deep.Count != 0) && !this.node.ContainsKey(type);
 
         // What the entry of an application's family gives it (Applied); the Type itself where it has none.
         private BoundType FamilyForm(BoundType type)
         {
-            var root = this.FamilyClass(type);
-            return root >= 0 && this.ListedRoot(this.types[root]) >= 0 && this.FamilyMember(root) is { } member
-                ? binding.SubstituteStoredOrigins(member, type.Symbol!.Declaration, (BoundOrigin[])type.OriginArguments) : type;
-        }
-
-        // The class of the entry of an application's family (IsApplied), else -1.
-        private int FamilyClass(BoundType type)
-        {
-            for (var m = this.IsApplied(type) && this.families.TryGetValue(this.FamilyKey(type), out var first) ? first : -1; m >= 0; m = this.familyNext[m])
+            if (this.FamilyNode(type) is >= 0 and var family)
             {
-                if (this.SameFamily(this.types[m], type))
+                return this.ListedRoot(this.types[family]) is >= 0 and var root && this.FamilyMember(root) is { } own ? this.AtLink(own, this.types[family], type) : type;
+            }
+
+            // Its form names a deep pattern, with its subject as written or as that one's family gives it.
+            if (this.deep.Count != 0 && this.IsApplied(type) && this.Applied(type.Components[0]) is var subject && !ReferenceEquals(subject, type.Components[0]))
+            {
+                type = binding.types.Rebuild(type, [subject, type.Components[1]], type.Origin, (BoundOrigin[])type.OriginArguments);
+            }
+
+            for (var link = this.IsApplied(type) ? this.DeepLink(type) : -1; link >= 0; link = this.deepLinks[link].Next)
+            {
+                var (pattern, prefix, _) = this.deepLinks[link];
+                if (ReferenceEquals(prefix, this.types[pattern]) && this.ListedRoot(prefix) is >= 0 and var root && this.FamilyMember(root) is { } member &&
+                    this.AtApplication(member, prefix, type) is { } form && !ReferenceEquals(form, type))
                 {
-                    return this.Find(m);
+                    return form;
                 }
             }
 
-            return -1;
+            return type;
+        }
+
+        // The node of an application's family (IsApplied), else -1.
+        private int FamilyNode(BoundType type)
+        {
+            var m = this.IsApplied(type) && this.families.TryGetValue(this.FamilyKey(type), out var first) ? first : -1;
+            while (m >= 0 && !this.SameFamily(this.types[m], type))
+            {
+                m = this.familyNext[m];
+            }
+
+            return m;
+        }
+
+        // `member`, a Type of a class that a family states at its parameters (its node `family`), at the Origins of the application `type`.
+        private BoundType AtLink(BoundType member, BoundType family, BoundType type)
+            => binding.SubstituteStoredOrigins(member, type.Symbol!.Declaration, [], new PerCallImages([], null, null, (BoundOrigin[])family.OriginArguments, (BoundOrigin[])type.OriginArguments));
+
+        // `member`, a Type of a class that a pattern states, at the application `type` of its prefix `prefix`; null where it is none.
+        private BoundType? AtApplication(BoundType member, BoundType prefix, BoundType type)
+        {
+            var start = binding.familyParameters.Count;
+            var at = binding.AppliesFamily(prefix, type) ? binding.SubstituteStoredOrigins(member, type.Symbol!.Declaration, [], binding.FamilyImages(start)) : null;
+            binding.LeaveFamily(start);
+            return at;
+        }
+
+        private int DeepLink(BoundType type) => this.deep.Count == 0 ? -1 : this.deep.GetValueOrDefault(binding.types.Erase(type), -1);
+
+        // Files a deep pattern under its form and under that of each prefix that is a family's application (TyCtxt.Erase: every application has it).
+        private void FileDeep(int pattern)
+        {
+            for (var prefix = this.types[pattern]; prefix.Kind == BoundTypeKind.AssociatedProjection; prefix = prefix.Components[0])
+            {
+                if (ReferenceEquals(prefix, this.types[pattern]) || IsFamilyLink(prefix))
+                {
+                    var form = binding.types.Erase(prefix);
+                    this.deepLinks.Add((pattern, prefix, this.deep.GetValueOrDefault(form, -1)));
+                    this.deep[form] = this.deepLinks.Count - 1;
+                }
+            }
+        }
+
+        // SPEC 8.5.3, 8.2.3: what a deep pattern's class says at each application of it that is a node, and at each of a prefix of it that another
+        // Type of its class may name (`V.Item` where V is `T.X{a}`): the pattern there is one Type with each member of its class there, or with
+        // the least of a class of patterns alone. Each join is a class's from the next round on, so the rounds end when none is new.
+        private void DeepGrounds(int count)
+        {
+            for (var n = 0; n < count && this.deep.Count != 0; n++)
+            {
+                var type = this.types[n];
+                for (var link = type.Kind == BoundTypeKind.AssociatedProjection ? this.DeepLink(type) : -1; link >= 0; link = this.deepLinks[link].Next)
+                {
+                    var (pattern, prefix, _) = this.deepLinks[link];
+                    var root = this.Find(pattern);
+                    if (ReferenceEquals(prefix, type) || this.next[this.head[root]] < 0 || (!ReferenceEquals(prefix, this.types[pattern]) && this.next[this.head[this.Find(n)]] < 0) ||
+                        this.AtApplication(this.types[pattern], prefix, type) is not { } applied)
+                    {
+                        continue;
+                    }
+
+                    var at = this.Add(applied);
+                    var own = this.OwnMember(root) is null ? this.FamilyMember(root) : null;
+                    for (var m = this.head[root]; m >= 0; m = this.next[m])
+                    {
+                        if (own is null ? !IsFamilyPattern(this.types[m]) : ReferenceEquals(this.types[m], own))
+                        {
+                            var member = this.Add(this.AtApplication(this.types[m], prefix, type)!);
+                            if (this.Find(member) != this.Find(at))
+                            {
+                                this.pending.Add((at, member));
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         // Whether a form, read part by part with each application in its own form, comes to `type` again (`associate X{origin o} is S<Self.X{o}>`
@@ -1042,16 +1026,18 @@ public sealed partial class Binding
         }
 
         // The class's constructor pairs (an owner-only pair application is no constructor): an agreeing pair's parts join, and the state
-        // is the worst meet. A "no" that more premises may turn marks the class incomplete.
+        // is the worst meet. A "no" that more premises may turn marks the class incomplete. A member that is neither a constructor nor an application
+        // that needs a cover (OverOrigins) meets every other one.
         private void MeetMembers(int root)
         {
             for (var i = this.head[root]; i >= 0; i = this.next[i])
             {
-                for (var j = this.next[i]; j >= 0; j = this.next[j])
+                var constructs = this.Constructs(i);
+                for (var j = constructs || OverOrigins(this.types[i]) ? this.next[i] : -1; j >= 0; j = this.next[j])
                 {
                     this.meetProvisional = false;
                     var start = this.parts.Count;
-                    var meet = this.Constructs(i) && this.Constructs(j) ? this.Meet(this.types[i], this.types[j]) : this.Covered(root, i, j) ? One : Unproven;
+                    var meet = constructs && this.Constructs(j) ? this.Meet(this.types[i], this.types[j]) : this.Covered(root, i, j) ? One : Unproven;
                     this.incompleteClass[root] |= meet != One && this.meetProvisional;
                     for (var k = start; meet == One && k < this.parts.Count; k++)
                     {
@@ -1075,7 +1061,7 @@ public sealed partial class Binding
         private bool Covered(int root, int i, int j)
         {
             var (x, y) = (this.types[i], this.types[j]);
-            if (x.Kind != BoundTypeKind.AssociatedProjection || x.OriginArguments.Count < 2 || !this.SameFamily(x, y))
+            if (!OverOrigins(x) || !this.SameFamily(x, y))
             {
                 return true;
             }
@@ -1086,16 +1072,9 @@ public sealed partial class Binding
                 return true;
             }
 
-            var binder = x.OriginArguments[0].Binder!;
-            var at = binding.AssociatedParameters(binder).ToArray();
-            for (var p = 0; p < x.OriginArguments.Count; p++)
-            {
-                at[x.OriginArguments[p].Slot] = y.OriginArguments[p];
-            }
-
             for (var m = this.head[root]; m >= 0; m = this.next[m])
             {
-                if (this.MeetParts(this.types[m], binding.SubstituteStoredOrigins(this.types[m], binder, at)))
+                if (this.MeetParts(this.types[m], this.AtLink(this.types[m], x, y)))
                 {
                     return true;
                 }
@@ -1105,8 +1084,8 @@ public sealed partial class Binding
 
             // Whether every Origin argument is an Origin parameter of one associated Type, each at most once.
             bool AtParameters(BoundType type)
-                => type.OriginArguments[0].Binder is { } owner &&
-                    ((BoundOrigin[])type.OriginArguments).Intersect(binding.AssociatedParameters(owner).ToArray()).Count() == type.OriginArguments.Count;
+                => type.OriginArguments[0] is { Kind: OriginKind.Parameter, Binder: { } owner } && binding.AssociatedParameters(owner).Length != 0 &&
+                    type.OriginArguments.All(x => x.Kind == OriginKind.Parameter && ReferenceEquals(x.Binder, owner)) && type.OriginArguments.Distinct().Count() == type.OriginArguments.Count;
         }
 
         // Whether every pair of the two Types' parts meets, by its own parts alone (SameButForFreeOrigins, Covered).
@@ -1218,10 +1197,17 @@ public sealed partial class Binding
             var count = this.types.Count;
             this.roundFamilies.Clear();
             this.roundNext.Clear();
+            this.deep.Clear();
+            this.deepLinks.Clear();
             for (var m = 0; m < count; m++)
             {
                 this.roundNext.Add(-1);
-                if (IsFamily(this.types[m]))
+                if (IsDeep(this.types[m]))
+                {
+                    this.FileDeep(m);
+                }
+
+                if (IsFamilyLink(this.types[m]))
                 {
                     var key = this.FamilyKey(this.types[m]);
                     this.roundNext[m] = this.roundFamilies.TryGetValue(key, out var first) ? first : -1;
@@ -1232,7 +1218,7 @@ public sealed partial class Binding
             for (var n = 0; n < count && this.roundFamilies.Count != 0; n++)
             {
                 var type = this.types[n];
-                if (type.Kind != BoundTypeKind.AssociatedProjection || type.OriginArguments.Count == 0 || IsFamily(type) || this.familyGrounded.Contains(n) ||
+                if (type.Kind != BoundTypeKind.AssociatedProjection || type.OriginArguments.Count == 0 || IsFamilyLink(type) || this.familyGrounded.Contains(n) ||
                     !this.roundFamilies.TryGetValue(this.FamilyKey(type), out var first))
                 {
                     continue;
@@ -1246,7 +1232,7 @@ public sealed partial class Binding
                     }
 
                     if (this.Find(m) != this.Find(n) && this.FamilyMember(this.Find(m)) is { } member &&
-                        binding.SubstituteStoredOrigins(member, type.Symbol!.Declaration, (BoundOrigin[])type.OriginArguments) is var instance && !ReferenceEquals(instance, type))
+                        this.AtLink(member, this.types[m], type) is var instance && !ReferenceEquals(instance, type))
                     {
                         this.familyGrounded.Add(n);
                         this.pending.Add((n, this.Add(instance)));
@@ -1256,6 +1242,7 @@ public sealed partial class Binding
                 }
             }
 
+            this.DeepGrounds(count);
             if (this.types.Count != count)
             {
                 this.Members(); // the instances' new nodes are classes of their own until the next round joins them
@@ -1268,7 +1255,7 @@ public sealed partial class Binding
             BoundType? own = null;
             for (var m = this.head[root]; m >= 0; m = this.next[m])
             {
-                if (!IsFamily(this.types[m]) && (own is null || Order(this.types[m], own) < 0))
+                if (!IsFamilyPattern(this.types[m]) && (own is null || Order(this.types[m], own) < 0))
                 {
                     own = this.types[m];
                 }
@@ -1296,13 +1283,9 @@ public sealed partial class Binding
                     continue;
                 }
 
-                for (var m = this.head[this.Find(subject)]; m >= 0; m = this.next[m])
+                var root = this.Find(subject);
+                for (var m = this.ConstructedMember(root, -1); m >= 0; m = this.ConstructedMember(root, m))
                 {
-                    if (!this.Constructs(m))
-                    {
-                        continue;
-                    }
-
                     var bindings = binding.bindingScratch;
                     var start = bindings.Count;
                     var selection = binding.OuterSelection(this.types[m], type, this, n); // its reads removed; its rows in `bindings` stay until below
@@ -1494,10 +1477,12 @@ public sealed partial class Binding
         {
             this.head.Clear();
             this.next.Clear();
+            this.constructed.Clear();
             for (var n = 0; n < this.types.Count; n++)
             {
                 this.head.Add(-1);
                 this.next.Add(-1);
+                this.constructed.Add(-1);
             }
 
             for (var n = this.types.Count - 1; n >= 0; n--)
@@ -1505,6 +1490,7 @@ public sealed partial class Binding
                 var root = this.Find(n);
                 this.next[n] = this.head[root];
                 this.head[root] = n;
+                this.constructed[root] = this.Constructs(n) ? n : this.constructed[root];
             }
         }
 
@@ -2195,42 +2181,7 @@ public sealed partial class Binding
             return n;
         }
 
-        private void Decide(int root)
-        {
-            if (root >= 0 && this.decided.Add(root))
-            {
-                this.deciding.Add(root);
-            }
-        }
-
-        // Holders(c): each node, constructor or projection, with a component in the class c: up's step (Deciding). Built once per closed
-        // table (Open clears it).
-        private void Holders()
-        {
-            if (this.holders.Count == this.types.Count)
-            {
-                return;
-            }
-
-            this.holders.Clear();
-            this.holderLinks.Clear();
-            for (var n = 0; n < this.types.Count; n++)
-            {
-                this.holders.Add(-1);
-            }
-
-            for (var n = 0; n < this.types.Count; n++)
-            {
-                for (var i = 0; i < Arity(this.types[n]); i++)
-                {
-                    var root = this.ComponentClass(Component(this.types[n], i)); // a component is a node (Add)
-                    this.holderLinks.Add((n, this.holders[root]));
-                    this.holders[root] = this.holderLinks.Count - 1;
-                }
-            }
-        }
-
-        // The connected parts of the nodes (G1406-27), read by TypesWith (a closure's measure) and SamePart (G1406-74's link sets, the
+        // The connected parts of the nodes (G1406-27), read by SamePart (G1406-74's link sets, the
         // slots a premise links): a class's members are one part (a premise joins its sides) and so are a node and each component with
         // an abstract part (each a node, Add; a closed Type, as a projection's Contract, is itself alone and connects nothing), built once
         // per table after its last node or join (Union empties them), linear in the nodes and their components (union by size).

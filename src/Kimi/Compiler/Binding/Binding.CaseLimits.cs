@@ -3,9 +3,9 @@
 // Owns the Semantics case bound of a definition (SPEC 8.15, 23.1.1), the one place it is decided.
 // Input: a function or Property definition whose signature is bound. Output: the definition's CaseLimit record beyond
 // PairBinder.CaseBound, its own problem (SPEC 23.1.2: also beside an earlier failure of the definition). A definition always has cases
-// (BodyCases). One whose premises empty a set (8.3.4) rests on their owner instead, without a record of its own, and none of its parts is
-// published (EmptyingOwner; until Q-1666's switch, PLAN), and a Semantics requirement read from that set (a case adaptation's rows, a
-// follow, a selection through the layer: FollowablePair None) rests there too (RestOnEmptiedSet).
+// (BodyCases). Where a set that its premises empty (8.3.4) gives the count and is their owner's Error, it rests there (EmptyingOwner), as does a
+// Semantics requirement read from that set (a case adaptation's rows, a follow, a selection through the layer: FollowablePair None), which has
+// the Error itself where no premise of the declarations asks (RestOnEmptiedSet).
 // It also owns the located limit of a binder in the definition's scope that no Condition can name (PairBinder.Bit All: the 65th or later to
 // mix in its declaring chain): Unsupported at the binder, whatever the count and however many definitions read it; in a signature without
 // parts, at the relation that such a binder's premise alone would prove (LimitRelation).
@@ -84,7 +84,8 @@ public sealed partial class Binding
     private static ulong PatternAt(BorrowPattern varying, BorrowPattern borrows) => PatternsIn(varying, new(borrows)) is var above ? above & (~above + 1) : 0;
 
     // SPEC 8.15.2, 23.1.2: beyond the bound a definition records CaseLimit: the count reads the binders, never the definition's earlier
-    // failure (rule W). Where the premises empty a set (8.3.4), it rests on their owner, judged already or not; one that owns them fails itself.
+    // failure (rule W). Where premises that are an Error empty one of the sets (8.3.4), it rests on their owner, judged already or not; one that owns them
+    // fails itself.
     private void CheckCaseBound(Koto definition)
     {
         if (!HasParts(definition))
@@ -92,7 +93,7 @@ public sealed partial class Binding
             return;
         }
 
-        var emptier = this.EmptyingOwner(definition); // It lists the definition's binders (caseBinders).
+        var beyond = this.CaseCount(definition) > PairBinder.CaseBound; // It lists the definition's binders (caseBinders).
 
         // SPEC 8.15.2, 15.6.5, 23.1 (PLAN G1943): a pair binder with no number (PairBinder.Bit All: the 65th or later to mix in its declaring
         // chain), whose slot exists only in its borrow cases (PairSlotCondition). A relation required under it is judged in every case, which
@@ -110,34 +111,16 @@ public sealed partial class Binding
             }
         }
 
+        var emptier = beyond ? this.caseBinders!.Select(x => this.EmptyingOwner(this.ConstraintScope(definition), x.Target.WholeType!)).FirstOrDefault(x => x is not null) : null;
         if (emptier is not null && !ReferenceEquals(emptier, definition))
         {
             this.AddPendingPrerequisite(definition, emptier);
             this.Record(definition, BindingRequirement.InvalidConstraint, [this.Cause(emptier)]);
         }
-        else if (emptier is null && PairBinder.CaseProduct(this.caseBinders!) > PairBinder.CaseBound)
+        else if (beyond && emptier is null)
         {
             this.Record(definition, BindingRequirement.CaseLimit, []);
         }
-    }
-
-    // The owner of the premises that empty the set of a pair binder in a definition's scope (8.3.4), the first such binder's, or null. None of the parts of
-    // such a definition is published: a use in a body supplies its premises when it is bound, so a set that they empty would give nine cases to
-    // a body whose earlier parts were bound in fewer (a family's mask, DECISIONS BU-172). Temporary: Q-1666's switch (PLAN) supplies them all
-    // before anything asks, and then CheckCaseBound, PartsVerified and ClosureParts read this no more.
-    private Koto? EmptyingOwner(Koto definition)
-    {
-        var binders = this.caseBinders ??= new();
-        this.PairBinders(definition, binders);
-        foreach (var binder in binders)
-        {
-            if (binder.Admitted == SemanticsMask.All && this.EmptyingOwner(this.ConstraintScope(definition), binder.Target.WholeType!) is { } owner)
-            {
-                return owner;
-            }
-        }
-
-        return null;
     }
 
     // SPEC 8.15.2, 23.1.1, 23.1.2 (M's o757 ruling 48, B's on req7): the limit of a relation at `at` that the case bound, or a binder without a number, leaves undecided
@@ -182,11 +165,6 @@ public sealed partial class Binding
     private bool PartsVerified(Koto definition)
     {
         var owner = definition is PropertyAccessorKoto accessor ? accessor.Parent! : definition;
-        if (this.premiseFailures > 0 && HasParts(owner) && this.EmptyingOwner(owner) is not null)
-        {
-            return false; // Also a local function's whose enclosing body empties the set behind it, which has no failure of its own.
-        }
-
         var (own, its) = (this.RecordedFailure(definition), this.RecordedFailure(owner));
         if (own == BindingRequirement.None && its == BindingRequirement.None && HirTables.State(owner) != BindingState.Invalid)
         {
@@ -203,9 +181,9 @@ public sealed partial class Binding
     }
 
     // SPEC 8.3.4, 23.1.2: a Semantics requirement read from the emptied set of `whole` (a case adaptation's rows, a pair layer's follow or
-    // selection) is the Error of the premises that emptied that set: the node rests on their owner, whose record it is.
+    // selection) is an Error: that of the premises which emptied it, whose record the node rests on, or its own where nothing that they state asks.
     private BoundType? RestOnEmptiedSet(Koto node, BoundType whole, BindingScope scope)
-        => this.CompleteDependent(node, this.EmptyingOwner(scope, whole)!);
+        => this.EmptyingOwner(scope, whole) is { } owner ? this.CompleteDependent(node, owner) : this.Record(node, BindingRequirement.InvalidConstraint, []);
 
     // The Semantics cases of a body: the product of the cases that the binders in its scope give (BodyCases).
     private long CaseCount(Koto body)

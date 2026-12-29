@@ -94,7 +94,7 @@ public sealed partial class Binding
     // table, Provisional). A Member whose operand contexts are unresolved (a concrete prerequisite still pending) stands for nothing
     // yet: the Type itself is judged, Unknown as before (UnresolvedCapabilityProofBindingTest's pending `Target`). ContractTypeCore's
     // (E) arm meets the Completion (W4); the judges (ProveConformance, RequestCapability, JudgeConstraintAtom's other arms) read it
-    // unthreaded, as PremiseRefines' (ContractSolver's header), until PLAN G3284 carries Completion through the judgments' answers.
+    // unthreaded (ContractSolver's header), until PLAN G3284 carries Completion through the judgments' answers.
     // `table`: the table the Member was read in (O-639 (e) A1c), so non-null wherever the Member differs from `type`: ContractTypeCore's
     // (E) arm hands it to SelectedBindings' gate, so exclusion reads the view's identity.
     private BoundType MemberOf(BoundType type, BindingScope scope, out Completion completion, out IdentityClasses? table)
@@ -106,7 +106,7 @@ public sealed partial class Binding
             return type;
         }
 
-        if (this.ClassesOf(scope, [type], out completion) is not { } classes)
+        if (this.ClassesOf(scope, out completion) is not { } classes)
         {
             return type;
         }
@@ -147,7 +147,7 @@ public sealed partial class Binding
     //   receiver Type, in the use's view, and EvaluateProjection's normal form, in the left evaluation's view (its kept layer); each form
     //   is read by its step alone. (vi), SPEC 15.6.4's handed callables (Binding.Retention: HandedSignatures; O-639 (e) S1-R):
     //   which reached Type the walk walks, one per form in the callee's view; the form is the walk's set key only, so the walk skips
-    //   same-form duplicates and the signatures Recurs leaves out for an identical Type. (vii), SPEC 8.5.5's evidence in a path's head
+    //   same-form duplicates. (vii), SPEC 8.5.5's evidence in a path's head
     //   (Binding.AssociatedInference's HeadForm, in the head the evidence is formed in; O-639 (e) AD): the extraction walk, InferredEvidence's
     //   pairing and an inferred binding's stored representative (SameEvidence). (viii), SPEC 15.3.5's storage of a declaration
     //   (Binding.SlotProperties: StoredForm; PLAN G2270), in the declaration's scope: the slot walks read each stored projection's form, a
@@ -160,8 +160,8 @@ public sealed partial class Binding
     //   TargetProjection and array-length-hole branches and 10.7's fixed parts compare as written (open issue D-779, PLAN G999:
     //   rv.hd-dec). Any other reader compares Types as written.
     // - Readings: each judgment reads its pair formed in its one view (J1's request and facts, J3's two sides, J4's binding and
-    //   evidence); Enumerate's row (2) Contract references are not formed (SupplyOf reads with normalize off: the producer rule
-    //   below) and meet J1's formed request through J2 (RowsRefine: IdentityClasses.Same in the request's classes, R7-C2c3 P4),
+    //   evidence); a supplied Contract reference is not formed (ContractSupply reads with normalize off: the producer rule
+    //   below) and meet J1's formed request through J2 (RowStates: IdentityClasses.Same in the request's classes, R7-C2c3 P4),
     //   never by a second comparison; a first binding reads Types as given; a pattern's decomposition reads them as given, which is
     //   sound only where its evidence is formed (an unformed header is the open issue); a reader of a published Type forms what it
     //   reads in its own view.
@@ -199,7 +199,7 @@ public sealed partial class Binding
     // in the view's classes.
     private BoundType AbstractClassForm(BoundType type, BindingScope scope, out Completion completion)
     {
-        if (this.ClassesOf(scope, [type], out completion) is not { } classes)
+        if (this.ClassesOf(scope, out completion) is not { } classes)
         {
             return type;
         }

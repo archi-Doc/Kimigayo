@@ -25,6 +25,7 @@ public sealed partial class Binding
     // ResolveConformance), so an answer reading it is held pending; from it every answer is the verdict.
     private bool conformancesDecided;
     private bool bindingConstraintTypes;
+    private int contractClauses; // The clauses of Contracts bound so far, which can add to any scope's supply (SupplyOpenScopes).
 
     // Whether the proofs answer: once the Container declarations' headers, slots and Contracts are formed (contractHeadersReady), and in no
     // Container declaration's header, which is formed without them whenever it is bound. One that waited for a value (Withheld) is bound by a
@@ -617,8 +618,8 @@ public sealed partial class Binding
         // built-in rows, for an abstract T too, which ConformanceEvidence reads; it is never a Position (SPEC 3.1.1).
         var premise = contract.LibraryDeclaration is { } supplied && Array.IndexOf(PrimitiveIntegerSupplies, supplied) >= 0 && this.IsGenericInteger(type, scope, site);
 
-        // Refinement assumptions are input evidence, not in-progress registrations (PremiseRefines, over the refinement row's one predicate, RowsRefine).
-        premise = premise || this.PremiseRefines(type, contract, scope);
+        // Refinement assumptions are input evidence, not in-progress registrations (Supply).
+        premise = premise || this.Supply(this.Proposition(type, contract), scope).Positive;
 
         // Definition evidence is still resolved so that its errors are never hidden by an assumption (PremiseJoin, by polarity).
         return PremiseJoin(premise, this.ConformanceEvidence(type, contract, scope, site));
@@ -657,32 +658,25 @@ public sealed partial class Binding
 
     private BoundConstraint ContractConstraint(BoundConstraint constraint, BindingScope scope, BoundType? self, bool normalize = true, BindingSymbol? reference = null)
     {
-        var completion = Completion.Provisional; // these callers read no Completion (unthreaded); the supply's reader does (ContractSupply)
-        return this.ContractConstraint(constraint, scope, self, normalize, reference, ref completion);
-    }
-
-    // W4: `completion` meets each part's (InstantiatedContract, InstantiatedType).
-    private BoundConstraint ContractConstraint(BoundConstraint constraint, BindingScope scope, BoundType? self, bool normalize, BindingSymbol? reference, ref Completion completion)
-    {
         if (constraint.Kind == ConstraintKind.Not)
         {
-            return this.NegateConstraint(this.ContractConstraint(constraint.Left!, scope, self, normalize, reference, ref completion));
+            return this.NegateConstraint(this.ContractConstraint(constraint.Left!, scope, self, normalize, reference));
         }
 
         if (constraint.Kind is ConstraintKind.And or ConstraintKind.Or)
         {
-            var left = this.ContractConstraint(constraint.Left!, scope, self, normalize, reference, ref completion);
-            return this.InternConstraint(new(constraint.Kind, left: left, right: this.ContractConstraint(constraint.Right!, scope, self, normalize, reference, ref completion)));
+            var left = this.ContractConstraint(constraint.Left!, scope, self, normalize, reference);
+            return this.InternConstraint(new(constraint.Kind, left: left, right: this.ContractConstraint(constraint.Right!, scope, self, normalize, reference)));
         }
 
-        var contract = constraint.Contract is { } written ? this.InstantiatedContract(written, scope, self, normalize, reference, ref completion) : null;
+        var contract = constraint.Contract is { } written ? this.InstantiatedContract(written, scope, self, normalize, reference) : null;
         if (constraint.Subject is null)
         {
             return constraint;
         }
 
-        var subject = this.InstantiatedType(constraint.Subject, scope, self, normalize, reference, ref completion);
-        var required = constraint.RequiredType is { } stated ? this.InstantiatedType(stated, scope, self, normalize, reference, ref completion) : null;
+        var subject = this.InstantiatedType(constraint.Subject, scope, self, normalize, reference);
+        var required = constraint.RequiredType is { } stated ? this.InstantiatedType(stated, scope, self, normalize, reference) : null;
         return this.InternConstraint(new(constraint.Kind, subject, required, contract, constraint.Mask));
     }
 

@@ -19,7 +19,7 @@ public sealed partial class Binding
 
     private readonly DeferredConstraintRows deferredConstraints;
 
-    // The runs of AddConjuncts' readers (AddConstraintFact, AddSupplyRows), each removed by its reader.
+    // The runs of AddConjuncts' readers (AddConstraintFact, AddSupply), each removed by its reader.
     private readonly List<BoundConstraint> conjuncts = new();
 
     // PLAN G2497: how far each document-local function's Constraints are in their step this pass: 1 once its pass 0 began, 2 once its
@@ -117,8 +117,8 @@ public sealed partial class Binding
     }
 
     // SPEC 8.3.1, 8.3.2 Conjunction (8.2.3 grounds: conjunction elimination): a supplied constraint is itself and, a conjunction, each
-    // conjunct's supply, appended to `into` in that order. The one split of a premise's supply; its readers are the environment's intake
-    // (AddConstraintFact) and the walk's item intake (ContractSolver's AddSupplyRows), each over its own run of `conjuncts`, so a
+    // conjunct's supply, appended to `into` in that order. The one split of a premise's supply; its readers are the environment's two intakes
+    // (AddConstraintFact; AddSupply), each over its own run of `conjuncts`, so a
     // reader nested in another appends above it and removes its run before returning.
     private static void AddConjuncts(List<BoundConstraint> into, BoundConstraint constraint)
     {
@@ -204,7 +204,7 @@ public sealed partial class Binding
     // SPEC 6.1.4, 8.3.1: the readers' one entry, the conjunction, in order, of the conditions of `clause` in `condition` (requirement
     // precedence splits `and`; `or` and `not` are one condition each) whose row (Role) holds `column`; null when none does, `condition`
     // itself when all do. Formation reads Formed (CheckConstraints), closedness Closed (ValidateClosedTypeConstraints, SourceStates), the
-    // supply Supplied (ContractSupply, ClauseHeads, a Type declaration's own premises in BindConstraint).
+    // supply Supplied (ContractSupply, a Type declaration's own premises in BindConstraint).
     private BoundConstraint? RolePart(IsKoto clause, BoundConstraint condition, RoleColumn column)
     {
         if (condition.Kind != ConstraintKind.And)
@@ -314,8 +314,8 @@ public sealed partial class Binding
                 }
 
                 // G1406-65 12a (i) (SPEC 8.3.3): the judge's own Unknown reads the subject's reading, the one MemberOf formed above (a memo
-                // hit: ReadingOf's), on this arm alone; a Limited one is refused.
-                this.ReadIdentityLimit(null, scope, HasTypeIdentity(scope) ? this.ClassesOf(scope, [subject], out _) : null);
+                // hit: ClassesOf's), on this arm alone; a Limited one is refused.
+                this.ReadIdentityLimit(null, scope, HasTypeIdentity(scope) ? this.ClassesOf(scope, out _) : null);
                 return ConstraintProof.Unknown;
             }
 
@@ -461,6 +461,7 @@ public sealed partial class Binding
     {
         this.ResetSourceStates();
         this.constraintPasses.Clear();
+        this.closedContracts.Clear();
         this.bindingConstraintTypes = true;
         this.BindSemanticsPremises();
         // Collect ordinary facts, then complete outer Type/Contract constraints, then P.
@@ -528,7 +529,7 @@ public sealed partial class Binding
             }
         }
 
-        this.CheckRecursiveContracts(); // SPEC 8.3.3: every Contract clause is bound and no premise supplied yet.
+        this.CheckRecursiveContracts(); // SPEC 8.3.3: every Contract clause is bound, and no premise supplied yet but for a clause's own question (SupplyOpenScopes).
         this.PublishIdentityClauses();
         this.ExpandContractPremises();
         this.PublishSourceStates();
@@ -837,7 +838,7 @@ public sealed partial class Binding
 
         if (AssociatedHead(clause) is OriginApplicationKoto && subject?.Symbol is { Kind: BindingSymbolKind.AssociatedType } associated)
         {
-            requirement = this.CanonicalAssociatedOrigins(requirement, clause, this.AssociatedParameters(associated.Declaration));
+            requirement = this.ConstraintAt(requirement, clause, this.AssociatedParameters(associated.Declaration));
         }
 
         if (subject is not null && !unresolvedSubject && !failedSubject)
@@ -900,6 +901,7 @@ public sealed partial class Binding
         }
 
         HirTables.WriteConstraint(clause, requirement);
+        this.contractClauses += scope.Owner is ContractKoto ? 1 : 0;
         Complete(clause, BoundType.Boolean);
         if (input || requirement.Kind == ConstraintKind.Error)
         {
@@ -951,10 +953,10 @@ public sealed partial class Binding
     };
 
     // Adds a fact and its conjuncts; true when one of them is an Error. BindConstraints and BindAssociatedSpecification name their clause
-    // as the environment's failed node. The witness scope (ContractMatching), an inherited path's scope (InheritedConformances) and a Contract's premises
-    // (ContractSolver) can add one too, a failed clause's Error passed through or a null substitution, and name no node, so such an
-    // environment stays valid (PLAN G651's open item).
-    private bool AddConstraintFact(ConstraintEnvironment environment, BoundConstraint fact, BindingSymbol? source = null, IsKoto? origin = null)
+    // as the environment's failed node. The witness scope (ContractMatching) and an inherited path's scope (InheritedConformances) can add one
+    // too, a failed clause's Error passed through or a null substitution, and name no node, so such an environment stays valid (PLAN G651's open
+    // item). What a Contract premise supplies is no written fact: AddSupply.
+    private bool AddConstraintFact(ConstraintEnvironment environment, BoundConstraint fact, IsKoto? origin = null)
     {
         if (fact.HasUnresolved)
         {
@@ -966,7 +968,7 @@ public sealed partial class Binding
         var error = false;
         for (var i = start; i < this.conjuncts.Count; i++)
         {
-            environment.Add(this.conjuncts[i], source, origin);
+            environment.Add(this.conjuncts[i], origin);
             error |= this.conjuncts[i].Kind == ConstraintKind.Error;
         }
 
@@ -991,7 +993,7 @@ public sealed partial class Binding
             this.ScopeReads.Limit ??= rest;
         }
 
-        var evidence = this.Supply(normalized, this.ViewOf(scope));
+        var evidence = this.Supply(normalized, scope);
         var positive = evidence.Positive;
         var negative = evidence.Negative;
 
@@ -1069,8 +1071,8 @@ public sealed partial class Binding
 
         // R7-C2c2 c2-4b (design R4.12b, J1): a proposition is identified by its normalized complete Types (SPEC 8.3.1), its Contract
         // reference's arguments included (R7-C2c2 c2-5a: a completed projection there is interpreted as in the subject, 8.2.3), each in
-        // its class's form in the proposition's view, so request and formed facts meet here. Enumerate's row (2) Contract references
-        // are not formed (SupplyOf, normalize off): they meet the formed request through J2 (RowsRefine: IdentityClasses.Same,
+        // its class's form in the proposition's view, so request and formed facts meet here. A supplied Contract reference
+        // is not formed (ContractSupply, normalize off): it meets the formed request through J2 (RowStates: IdentityClasses.Same,
         // R7-C2c3 P4).
         var subject = this.NormalizedForm(constraint.Subject, scope, out completion);
         var required = constraint.RequiredType;

@@ -67,9 +67,8 @@ public sealed partial class Binding
     private int lentScopes;
 
     // The answers that a store took under a scope that its readers then trust with no view serial: RequestCapability's works (to the next
-    // publication), FileClosure's filings and ContractTypes' contractRests (to the next pass). A scope one of them names keeps its view so
-    // long (ReturnScopes). Every other store keyed by a scope checks its view's serial, which a changed view moves, but enumerateSupplies: it
-    // reads of the scope only the Self of the Contract around it, which its key's Type and shape name.
+    // publication) and ContractTypes' contractRests (to the next pass). A scope one of them names keeps its view so
+    // long (ReturnScopes). Every other store keyed by a scope checks its view's serial, which a changed view moves.
     private int scopeAnswers;
 
     // SPEC 8.9.2 as revised (O-639 (e) A1a's screen, A1c; DECISIONS R7-M271): whether `a` and `b` store one object for `key` (equal stored
@@ -182,7 +181,7 @@ public sealed partial class Binding
         }
 
         var head = this.TypeHeadScope(type, a, b);
-        var classes = this.HeadClasses(head, [a, b]);
+        var classes = this.HeadClasses(head);
         pending = !classes.Final;
         if (this.ClassesProven(a, b, head, classes, out read))
         {
@@ -320,7 +319,7 @@ public sealed partial class Binding
                     foreach (var p in x.Facts)
                     {
                         if (p is not { Kind: ConstraintKind.TypeIdentity or ConstraintKind.Semantics, Subject: { } subject } ||
-                            (index ??= this.BeginClosureRead(b)).Buckets.GetValueOrDefault((right, p.Kind, SubjectKey(subject).Symbol, SubjectKey(subject).Type)) is not { } bucket)
+                            (index ??= this.BeginClosureRead(b)).Buckets.GetValueOrDefault((right, p.Kind, SubjectKey(subject, this.types).Symbol, SubjectKey(subject, this.types).Type)) is not { } bucket)
                         {
                             continue;
                         }
@@ -517,11 +516,11 @@ public sealed partial class Binding
     // R7-C3 (B2'; SPEC 8.9.1 step 1, 8.9.2): the collision conditions are the collision substitution together with all the Type's inputs,
     // never the specifications (CollisionScope). The inputs rule the intersection out when the judge finds that view contradictory: an
     // identity class in Conflict (heads or constant lengths, as HeadsNeverMeet), or an input the view's closed world refutes (Refuted, or
-    // Error: a premise against its closed world), alike for every input kind.
-    private bool RefutedOverlapInputs(BindingScope original, BindingScope overlap, QuerySite site)
+    // Error: a premise against its closed world), alike for every input kind. `self`: the Type whose specifications are compared.
+    private bool RefutedOverlapInputs(BindingScope original, BindingScope overlap, BoundType self, QuerySite site)
     {
-        var collision = this.CollisionScope(original, overlap);
-        if (this.ClassesOf(collision, [], out _) is { Worst: IdentityClasses.Conflict })
+        var collision = this.CollisionScope(original, overlap, self);
+        if (this.ClassesOf(collision, out _) is { Worst: IdentityClasses.Conflict })
         {
             return true;
         }
@@ -550,9 +549,15 @@ public sealed partial class Binding
     }
 
     // The collision conditions in a view of their own, no parent: the overlap's own identities (the collision substitution and the two
-    // references made one) and the Type's inputs, the facts RefutedOverlapInputs reads (a generic input's, never a specification).
-    private BindingScope CollisionScope(BindingScope original, BindingScope overlap)
+    // references made one) and the Type's inputs with their supply, the facts RefutedOverlapInputs reads (a generic input's, never a
+    // specification: a premise on the parameter that `self` starts from supplies the specifications compared, so it stands without its supply).
+    private BindingScope CollisionScope(BindingScope original, BindingScope overlap, BoundType self)
     {
+        while (self.Kind == BoundTypeKind.AssociatedProjection)
+        {
+            self = self.Components[0];
+        }
+
         var scope = this.LendScope(overlap.Owner, overlap.Owner);
         var environment = scope.Constraints ??= new();
         foreach (var fact in overlap.Constraints!.DirectFacts)
@@ -560,47 +565,45 @@ public sealed partial class Binding
             this.AddConstraintFact(environment, fact);
         }
 
-        for (var current = original; current is not null; current = current.Parent)
-        {
-            if (current.Constraints is not { } inputs)
-            {
-                continue;
-            }
+        AddInputs(own: false);
+        this.ExpandScopeContractPremises(scope);
+        AddInputs(own: true);
+        return scope;
 
-            foreach (var fact in inputs.DirectFacts)
+        void AddInputs(bool own)
+        {
+            for (var current = original; current is not null; current = current.Parent)
             {
-                if ((fact.Kind == ConstraintKind.Not ? fact.Left?.Subject : fact.Subject) is { Kind: BoundTypeKind.Parameter or BoundTypeKind.TargetProjection } subject &&
-                    !IsContractSelf(subject))
+                if (current.Constraints is not { } inputs)
                 {
-                    this.AddConstraintFact(environment, fact);
+                    continue;
+                }
+
+                foreach (var fact in inputs.DirectFacts)
+                {
+                    if ((fact.Kind == ConstraintKind.Not ? fact.Left?.Subject : fact.Subject) is { Kind: BoundTypeKind.Parameter or BoundTypeKind.TargetProjection } subject &&
+                        !IsContractSelf(subject) && ReferenceEquals(subject.Symbol, self.Symbol) == own)
+                    {
+                        this.AddConstraintFact(environment, fact);
+                    }
                 }
             }
         }
-
-        return scope;
     }
 
+    // The premises written along `source`'s chain in `target`, with what they supply there.
     private void AddOverlapFacts(BindingScope target, BindingScope source)
     {
         var environment = target.Constraints ??= new();
         for (var scope = source; scope is not null; scope = scope.Parent)
         {
-            if (scope.Constraints is not { } other)
-            {
-                continue;
-            }
-
-            foreach (var fact in other.DirectFacts)
+            foreach (var fact in scope.Constraints?.DirectFacts ?? [])
             {
                 this.AddConstraintFact(environment, fact);
             }
-
-            for (var i = 0; i < other.DerivedFacts.Count; i++)
-            {
-                var derived = other.DerivedFacts[i];
-                this.AddConstraintFact(environment, derived.Fact, derived.Source, derived.Origin);
-            }
         }
+
+        this.ExpandScopeContractPremises(target);
     }
 
     private void ValidateAssociatedOverlapAgreement(BindingScope scope)
@@ -610,9 +613,9 @@ public sealed partial class Binding
             return;
         }
 
-        // SPEC 8.9.2, 8.2.3: the pairs are the scope's available identities of one projection that the declaration obtains directly (Declares; one
+        // SPEC 8.9.2, 8.2.3: the pairs are the scope's available identities of one projection that the declaration obtains directly (Obtains; one
         // farther away is judged in its class), each with those before it: a bucket of
-        // Closure(view)'s TypeIdentity row of this scope (its key is the projection's declaration and receiver). The judgment below
+        // Closure(view)'s TypeIdentity row of this scope (its key is the projection's declaration and the form of its receiver). The judgment below
         // proves, and nothing proves while an entry is read (ContractSolver's Readers), so the pairs are taken first.
         this.associatedOverlapPairs.Clear();
         ViewIndex? index = null;
@@ -621,15 +624,15 @@ public sealed partial class Binding
             foreach (var a in environment.Facts)
             {
                 if (a is not { Kind: ConstraintKind.TypeIdentity, Subject: { Kind: BoundTypeKind.AssociatedProjection } x, RequiredType: not null } ||
-                    !environment.Declares(a) || !this.AvailableConstraintFact(environment, a, out _) ||
-                    (index ??= this.BeginClosureRead(scope)).Buckets.GetValueOrDefault((scope, ConstraintKind.TypeIdentity, SubjectKey(x).Symbol, SubjectKey(x).Type)) is not { } bucket)
+                    !environment.Obtains(a) || !this.AvailableConstraintFact(environment, a, out _) ||
+                    (index ??= this.BeginClosureRead(scope)).Buckets.GetValueOrDefault((scope, ConstraintKind.TypeIdentity, SubjectKey(x, this.types).Symbol, SubjectKey(x, this.types).Type)) is not { } bucket)
                 {
                     continue;
                 }
 
                 for (var j = 0; j < bucket.Count && !ReferenceEquals(bucket[j].Raw, a); j++)
                 {
-                    if (bucket[j].Raw is { RequiredType: not null } b && environment.Declares(b) && this.AvailableConstraintFact(environment, b, out _))
+                    if (bucket[j].Raw is { RequiredType: not null } b && ReferenceEquals(b.Subject!.Components[0], x.Components[0]) && environment.Obtains(b) && this.AvailableConstraintFact(environment, b, out _))
                     {
                         this.associatedOverlapPairs.Add((a, b));
                     }
@@ -657,7 +660,7 @@ public sealed partial class Binding
 
             var (lent, answers) = (this.lentScopes, this.scopeAnswers);
             var overlap = this.ContractOverlapScope(scope, left.Contract, right.Contract);
-            var agree = this.RefutedOverlapInputs(scope, overlap, scope.Owner) || this.SameConformanceType(a.RequiredType, b.RequiredType, overlap, scope.Owner);
+            var agree = this.RefutedOverlapInputs(scope, overlap, x, scope.Owner) || this.SameConformanceType(a.RequiredType, b.RequiredType, overlap, scope.Owner);
             this.ReturnScopes(lent, answers);
             if (!agree)
             {
@@ -793,8 +796,8 @@ public sealed partial class Binding
         var (left, right) = (this.OverlapScope(a, b), this.OverlapScope(b, a));
         var self = this.SelfType(a.Type);
         var (ab, ba) = (this.ProveConformanceConditions(a, self, right, a.Use), this.ProveConformanceConditions(b, self, left, a.Use));
-        if (ab == ConstraintProof.Refuted || ba == ConstraintProof.Refuted || this.RefutedOverlapInputs(a.Scope, left, a.Use) ||
-            this.RefutedOverlapInputs(b.Scope, right, a.Use) || this.DisjointConformanceFacts(a.Scope, b.Scope))
+        if (ab == ConstraintProof.Refuted || ba == ConstraintProof.Refuted || this.RefutedOverlapInputs(a.Scope, left, self, a.Use) ||
+            this.RefutedOverlapInputs(b.Scope, right, self, a.Use) || this.DisjointConformanceFacts(a.Scope, b.Scope))
         {
             return ConstraintProof.Proven;
         }
@@ -968,7 +971,7 @@ public sealed partial class Binding
     // scope). `heads`: that table, whose cut leaves a false undecided (KeyRefused).
     private bool HeadsNeverMeet(BindingScope joint, out IdentityClasses heads)
     {
-        heads = this.HeadClasses(joint, []);
+        heads = this.HeadClasses(joint);
         if (heads.Worst >= IdentityClasses.Cyclic || this.DisjointConformanceFacts(joint, joint))
         {
             return true;

@@ -825,7 +825,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            this.AddContractFacts(environment, constraints, from, types, OriginPremiseRule.Declaration);
+            this.AddContractFacts(environment, scope, from, types, OriginPremiseRule.Declaration);
             for (var i = 0; types is null && i < constraints.IdentityFacts.Count; i++)
             {
                 var (subject, required) = (constraints.IdentityFacts[i].Subject!, constraints.Stated(constraints.IdentityFacts[i].RequiredType!));
@@ -862,8 +862,9 @@ public sealed partial class Binding
     // The premises of the Contract facts of one Constraint scope (AddConstraintPremises), those of `Owned` under `rule`; of a callee's, as its call
     // instantiates them by `types`, also what the conformance that proves one relates (GivenEvidence; SPEC 15.6.4, 8.6.1, the owner's O-1214 (A); PLAN G2658),
     // whatever its Contract gives the callee to call. A Self without an abstract part is read where each of its Origins is bound, else in the writer's scope.
-    private void AddContractFacts(OriginPremiseEnvironment environment, ConstraintEnvironment constraints, Koto from, Subst? types, OriginPremiseRule rule)
+    private void AddContractFacts(OriginPremiseEnvironment environment, BindingScope scope, Koto from, Subst? types, OriginPremiseRule rule)
     {
+        var constraints = scope.Constraints!;
         foreach (var fact in constraints.Facts)
         {
             if (fact is not { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } || HirTables.Symbol(contract.Declaration)?.Contract is not { } shape)
@@ -884,7 +885,8 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (shape.ImpliesOwned)
+            // SPEC 8.3.2: contradictory evidence of `Owned` is an Error where a judgment asks it, and proves nothing here.
+            if (shape.ImpliesOwned && !this.Supply(this.Proposition(subject, this.Library.Owned), scope).Negative)
             {
                 AddPremiseEdge(environment.Closure, owned, environment.Closure.Node(BoundOrigin.Static, out _), rule, RegionCases.Every);
             }
@@ -1041,7 +1043,7 @@ public sealed partial class Binding
             from++;
         }
 
-        if (from == closure.NodeCount || this.ClassesOf(scope, [], out _) is not { } classes)
+        if (from == closure.NodeCount || this.ClassesOf(scope, out _) is not { } classes)
         {
             return false;
         }

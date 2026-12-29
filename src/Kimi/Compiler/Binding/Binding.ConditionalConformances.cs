@@ -166,8 +166,6 @@ public sealed partial class Binding
                         valid = false;
                     }
                 }
-
-                this.ExpandScopeContractPremises(scope);
             }
 
             Complete(premises, BoundType.Boolean);

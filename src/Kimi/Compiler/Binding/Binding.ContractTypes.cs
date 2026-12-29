@@ -233,20 +233,13 @@ public sealed partial class Binding
     // `self` and its parameters are the reference's arguments in one pass, so neither maps a part of the other: a Self that an argument
     // carries from the premise's context stays the context's (DECISIONS R4-M166; PLAN G402), and a parameter that `self` names stays the
     // conforming declaration's. Its image is at `self` already: whoever reads it later only forms it, with no Self. The declaration's own
-    // reference (`MT<A>` written in MT) is bound like any other (PLAN G837). W4: `completion` meets the reference's substitution's and the
-    // image's (ContractTypeAnswer).
-    private BoundType InstantiatedType(BoundType type, BindingScope scope, BoundType? self, bool normalize, BindingSymbol? reference, ref Completion completion)
-    {
-        var substituted = completion;
-        var written = reference is null ? type : this.SubstituteContractReference(type, reference, out substituted, self);
-        var (image, formed) = this.ContractTypeAnswer(written, scope, reference is null ? self : null, normalize);
-        completion = Meet(completion, Meet(substituted, formed));
-        return image;
-    }
+    // reference (`MT<A>` written in MT) is bound like any other (PLAN G837).
+    private BoundType InstantiatedType(BoundType type, BindingScope scope, BoundType? self, bool normalize, BindingSymbol? reference)
+        => this.ContractTypeAnswer(reference is null ? type : this.SubstituteContractReference(type, reference, out _, self), scope, reference is null ? self : null, normalize).Image;
 
     // InstantiatedType for a Contract reference (a clause's Contract, an ancestor), itself where unchanged; a Contract without a Type is its
-    // own image and meets nothing.
-    private BindingSymbol InstantiatedContract(BindingSymbol contract, BindingScope scope, BoundType? self, bool normalize, BindingSymbol? reference, ref Completion completion)
+    // own image.
+    private BindingSymbol InstantiatedContract(BindingSymbol contract, BindingScope scope, BoundType? self, bool normalize, BindingSymbol? reference)
     {
         if (contract.Type is not { } type)
         {
@@ -254,7 +247,7 @@ public sealed partial class Binding
         }
 
         // An interned reference is read in every scope: it holds no rested projection (O-690 (a)).
-        var image = this.types.Unrested(this.InstantiatedType(type, scope, self, normalize, reference, ref completion));
+        var image = this.types.Unrested(this.InstantiatedType(type, scope, self, normalize, reference));
         return ReferenceEquals(image, type) ? contract : this.BoundContractReference(image);
     }
 

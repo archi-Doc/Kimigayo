@@ -265,7 +265,7 @@ public sealed partial class Binding
         var nominal = library || (subject.Symbol is { Declaration: StructKoto or EnumKoto } && this.SelectConformance(subject, entry.Type!, scope, source, out _) is not null &&
                 this.ProveConstraint(subject, entry, scope, source) is var proof &&
                 (proof == ConstraintProof.Proven || (proof != ConstraintProof.Refuted && !IsRangeShape(subject))));
-        if (!nominal && !this.PremiseRefines(subject, entry, scope))
+        if (!nominal && !this.Supply(this.Proposition(subject, entry), scope).Positive)
         {
             return false;
         }

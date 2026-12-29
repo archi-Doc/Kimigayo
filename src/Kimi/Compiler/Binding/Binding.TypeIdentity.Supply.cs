@@ -50,8 +50,8 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.3.2: what the Contract premise `premise` supplies as `scope` reads it, conjunct by conjunct, appended to `into`; the meet of the
-    // Completions read. A clause that its Contract's declaration refuses (one that forms a cycle, SPEC 8.3.3: FailRecursive; a failed premise,
+    // SPEC 8.3.2: what the Contract premise `premise` supplies as `scope` reads it, conjunct by conjunct, appended to `into`; the Completion of its
+    // Contract's read. A clause that its Contract's declaration refuses (one that forms a cycle, SPEC 8.3.3: FailRecursive; a failed premise,
     // FailPremise) supplies nothing, a dependent failure whose record is the Contract's.
     private Completion Supplied(BoundConstraint premise, BindingScope scope, List<BoundConstraint> into)
     {
@@ -61,10 +61,9 @@ public sealed partial class Binding
         }
 
         var available = this.AvailableContractPremise(contract, out var read);
-        var supply = new ContractSupply(this, shape, holder, scope);
-        while (supply.MoveNext())
+        foreach (var (_, _, supplied, clause) in new ContractSupply(this, shape, holder, scope))
         {
-            if (!available || supply.Current is not { Premise: { } supplied, Clause: var clause })
+            if (!available || supplied is null)
             {
                 continue;
             }
@@ -78,7 +77,7 @@ public sealed partial class Binding
             AddConjuncts(into, supplied);
         }
 
-        return Meet(read, supply.Completion);
+        return read;
     }
 
     // SPEC 8.2.3, 8.3.2, 15.6.4 ("in one step or several"; PLAN G3285, G3397): the classes that the premises of `scope` give the Types
@@ -124,9 +123,12 @@ public sealed partial class Binding
                     SayDeclared(environment, fact);
                 }
 
-                for (var i = 0; i < environment.Declared; i++)
+                foreach (var row in environment.DerivedFacts)
                 {
-                    SayDeclared(environment, environment.DerivedFacts[i].Fact);
+                    if (environment.Holds(row.From))
+                    {
+                        SayDeclared(environment, row.Fact); // What it supplies in turn is said from it (Supplied).
+                    }
                 }
             }
 
@@ -239,7 +241,8 @@ public sealed partial class Binding
             {
                 if (next == at.Length)
                 {
-                    Say(this.FactAt(fact, at));
+                    var family = fact.Subject!;
+                    Say(this.ConstraintAt(fact, family.Symbol!.Declaration, [], new([], null, null, (BoundOrigin[])family.OriginArguments, at)));
                     return;
                 }
 
@@ -259,7 +262,7 @@ public sealed partial class Binding
                     return;
                 }
 
-                if (fact.Subject is { Kind: BoundTypeKind.AssociatedProjection, OriginArguments.Count: > 0 } family && UniversalAssociatedArguments(family))
+                if (fact.Subject is { } family && IsFamilyLink(family))
                 {
                     patterns.Add(fact);
                     Apply(fact, new BoundOrigin[family.OriginArguments.Count], 0);

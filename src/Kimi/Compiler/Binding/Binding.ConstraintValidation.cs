@@ -51,7 +51,8 @@ public sealed partial class Binding
     /// Computes the admitted set of a Semantics binding from every available premise on it (SPEC 8.3):
     /// names and categories contribute their members, and/or/not intersect, unite and complement,
     /// separate clauses intersect, and no premise admits all nine Semantics. An Invalid environment's Semantics premises stay premises
-    /// (a failed clause's fact is an Error, never a Semantics premise), so None is the 8.3.4 Error: the binder admits no case.
+    /// (a failed clause's fact is an Error, never a Semantics premise). None admits no case: no error alone (8.3.4), and the Error of each
+    /// requirement on the Semantics that is obtained directly (JudgeFacts) or asked over it.
     /// </summary>
     /// <param name="whole">The pair's whole Type.</param>
     /// <param name="scope">The scope whose premises apply.</param>
@@ -80,12 +81,14 @@ public sealed partial class Binding
 
     /// <summary>Gets the Semantics cases that a pair binder gives a body (SPEC 8.15.2): its admitted set, or each of the nine where the premises leave the
     /// set empty, so a body always has cases. Whoever lists cases reads it; whoever asks a requirement on the Semantics reads the set
-    /// (<see cref="AdmittedSemantics"/>), whose emptiness is the Error of the premises (8.3.4).</summary>
+    /// (<see cref="AdmittedSemantics"/>), whose emptiness is the Error of what it asks (8.3.4).</summary>
     /// <param name="whole">The pair's whole Type.</param>
     /// <param name="scope">The scope whose premises apply.</param>
     /// <returns>The cases, never None.</returns>
     internal SemanticsMask BodyCases(BoundType whole, BindingScope scope)
-        => this.AdmittedSemantics(whole, scope) is not SemanticsMask.None and var admitted ? admitted : SemanticsMask.All;
+        => CasesOf(this.AdmittedSemantics(whole, scope));
+
+    private static SemanticsMask CasesOf(SemanticsMask admitted) => admitted == SemanticsMask.None ? SemanticsMask.All : admitted;
 
     /// <summary>Tests whether a constraint speaks only about the Semantics of <paramref name="whole"/>; other premises never restrict its admitted set (SPEC 8.3).</summary>
     private static bool SemanticsPremise(BoundConstraint constraint, BoundType whole)
@@ -362,7 +365,7 @@ public sealed partial class Binding
             changed |= this.FailDirectionPairs(contradictions, scope);
         }
 
-        changed |= state != HirTables.State(scope.Owner); // a direction's record, or the limit a judgment's walk reached (RefuseCut)
+        changed |= state != HirTables.State(scope.Owner); // a direction's record, or a limit that a judgment reached (ReadIdentityLimit)
         this.validationStep = null;
         return changed;
     }
@@ -373,10 +376,8 @@ public sealed partial class Binding
     // derived exactly when every premise in error rests on another record (BindingReport.Add). A clause is a cause and never a part: the
     // owner keeps its context (KeepsPremiseErrorContext). A premise of the scope's own environment fails with its Error (FailPremise).
     // A premise stands to be judged where the declaration obtains it directly (SPEC 8.2.3; the owner's O-1255 (A)): it is written, or a Contract
-    // that a written one names states it (Declares). One farther away is an Error where a judgment asks both polarities; a class of identical Types
+    // that a written one names states it (Obtains). One farther away is an Error where a judgment asks both polarities; a class of identical Types
     // reads the positive rows alone, so such an identity used unasked is accepted (UNSETTLED_CODE: no Type meets both sides, nothing calls it).
-    // TEMPORARY, until the premises of a scope are whole before anything is asked (Q-1666; PLAN G4039): a premise on a pair's Semantics is judged at
-    // any distance. A use supplies it when it is bound, and what was answered before over the wider set (AdmittedSemantics) nothing asks again.
     // Whether one failed.
     private bool JudgeFacts(BindingScope scope, ConstraintEnvironment environment, ConstraintEnvironment facts, BindingMode mode, ref bool changed)
     {
@@ -384,7 +385,7 @@ public sealed partial class Binding
         var failed = false;
         foreach (var fact in facts.Facts)
         {
-            if (!facts.Declares(fact) && !(ClauseSubject(fact) is { } whole && SemanticsPremise(fact, whole)))
+            if (!facts.Obtains(fact))
             {
                 continue;
             }
@@ -423,29 +424,34 @@ public sealed partial class Binding
         return failed;
     }
 
-    // SPEC 8.3.4 (F's C2/C3 rulings 332, 333): the owner of the environment whose premises, with its enclosing scopes', empty a pair's
-    // admitted set (AdmittedSemantics only narrows inward): the outermost such scope on the chain, whose own Semantics premise the validation step
-    // proves Error (JudgeFacts), the Error's one record; null when the chain admits a case. Read before that proof runs too (RecordErrorGroups, a definition's bound that
-    // a header demands), so a reader names it whatever its state is now; an error path only.
+    // SPEC 8.3.4 (F's C2/C3 rulings 332, 333): the owner of the premises that empty a pair's admitted set and are an Error there: of the declarations on the chain
+    // whose premises, with their enclosing scopes' (AdmittedSemantics only narrows inward), leave it empty, the outermost one that obtains a premise on it
+    // directly, its own or an enclosing one's, which JudgeFacts then proves Error, the set's one record; null where the chain admits a case, or where nothing
+    // that it obtains asks, so that who asks has the record. Read before that proof runs too (RecordErrorGroups, a definition's bound that a header
+    // demands), so a reader names it whatever its state is now; an error path only.
     private Koto? EmptyingOwner(BindingScope scope, BoundType whole)
     {
         Koto? owner = null;
-        for (var current = scope; current is not null; current = current.Parent)
+        for (var current = scope; current is not null && (current.Constraints is null || this.AdmittedSemantics(whole, current) == SemanticsMask.None); current = current.Parent)
         {
-            if (current.Constraints is null)
+            if (current.Constraints is not null && ReferenceEquals(this.scopes.GetValueOrDefault(current.Owner), current) && Obtains(current))
             {
-                continue;
+                owner = current.Owner;
             }
-
-            if (this.AdmittedSemantics(whole, current) != SemanticsMask.None)
-            {
-                break;
-            }
-
-            owner = current.Owner;
         }
 
         return owner;
+
+        bool Obtains(BindingScope? at)
+        {
+            var obtained = false;
+            for (; !obtained && at is not null; at = at.Parent)
+            {
+                obtained = at.Constraints is { } environment && environment.Facts.Any(fact => SemanticsPremise(fact, whole) && environment.Obtains(fact));
+            }
+
+            return obtained;
+        }
     }
 
     private void ValidateDeclarationProjectionInputs(BindingMode mode)
@@ -804,6 +810,13 @@ public sealed partial class Binding
         var read = this.RegionValuesAt(type, use); // SPEC 15.3.6, 15.4.4: its Origins read at the use, a `let` region as its value.
         Span<BoundOrigin> single = [BoundOrigin.Static];
         var result = this.CheckConstraints(container.ConstraintNodes, new CallSubstitution(container, (BoundType[])type.Components, origins: OccurrenceOrigins(read, single)), scope, use);
+        if (result != ConstraintProof.Proven && ProjectionPath(written) is { Parent: MemberAccessKoto projection } path &&
+            HirTables.Symbol(projection)?.Kind == BindingSymbolKind.AssociatedType && HirTables.TypeOf(path) is { } self &&
+            this.ProveProjection(projection, self, this.BoundContractReference(type), use) == ConstraintProof.Proven)
+        {
+            result = ConstraintProof.Proven; // SPEC 8.5.2, 8.3.2: a projection's evidence proves its Contract's Constraints, which are not queried again.
+        }
+
         if (this.EndAnswer(mark, result) && !this.conformancesDecided)
         {
             this.judgedOccurrences.Set(node, false);
@@ -1393,7 +1406,7 @@ public sealed partial class Binding
 
             foreach (var fact in environment.Facts)
             {
-                if (fact.Kind == ConstraintKind.TypeIdentity && this.FactStates(fact, type, out var stated) && stated is { } required && required.Kind is not (BoundTypeKind.Parameter or BoundTypeKind.TargetProjection or BoundTypeKind.AssociatedProjection or BoundTypeKind.SemanticsApplication) && (!objectTarget || (required.Kind is BoundTypeKind.Nominal or BoundTypeKind.Constructed && required.Symbol?.Declaration is StructKoto or EnumKoto && required.Symbol.ObjectPayloadOptOut is null)) && this.ProveConstraint(fact, scope, site) == ConstraintProof.Proven)
+                if (fact.Kind == ConstraintKind.TypeIdentity && this.FactAt(fact, type) is { RequiredType: { } required } && required.Kind is not (BoundTypeKind.Parameter or BoundTypeKind.TargetProjection or BoundTypeKind.AssociatedProjection or BoundTypeKind.SemanticsApplication) && (!objectTarget || (required.Kind is BoundTypeKind.Nominal or BoundTypeKind.Constructed && required.Symbol?.Declaration is StructKoto or EnumKoto && required.Symbol.ObjectPayloadOptOut is null)) && this.ProveConstraint(fact, scope, site) == ConstraintProof.Proven)
                 {
                     return true;
                 }
