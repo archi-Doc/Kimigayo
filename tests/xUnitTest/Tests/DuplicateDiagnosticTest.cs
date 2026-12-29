@@ -318,6 +318,24 @@ public sealed class DuplicateDiagnosticTest(ITestOutputHelper output)
         }
     }
 
+    // SPEC 8.6.1, 8.9.1, 9.1, 9.7.3, 23.1.2 (PLAN G3986): a declaration that collides with an earlier one has one record, related to the earliest
+    // that it collides with, never to one that stands beside it, and one that collides with later declarations alone has none; the order in which
+    // the checks find the pairs decides nothing. Each record is its line and the related one's.
+    [Theory]
+    [InlineData("contract C<X>\nstruct S<T>\n    Self is C<i32>\n    Self is C<i64>\n    Self is C<T>\n", "5>3")] // d-meet
+    [InlineData("contract C<X>\nstruct S<T>\n    Self is C<i32>\n    Self is C<T>\n    Self is C<i64>\n", "4>3 5>4")] // c-chain
+    [InlineData("contract C<X>\nstruct S<T>\n    Self is C<i32>\n    Self is C<i32>\n    Self is C<T>\n", "4>3 5>3")] // c-twice
+    [InlineData("contract C<X>\nstruct S<T>\n    Self is C<i32>\n    Self is C<T>\n    Self is C<i32>\n", "4>3 5>3")]
+    [InlineData("group G\n    public func f(x: i32) -> i32 => 1\n    public let f: i32 = 1\n    public func f(x: string) -> i32 => 2\n", "3>2 4>3")] // c-mixed
+    [InlineData("group G\n    public func f() -> i32 => 1\n    public func f() -> i32 => 2\n    public let f: i32 = 1\n", "3>2 4>2")] // the scope's pairs are found before the group's
+    public void ALaterDeclarationRelatesTheEarliestItCollidesWith(string source, string records)
+    {
+        var errors = Analyze(source + "public func main() => ()\n").Diagnostics.Finalize(rejected: true).Diagnostics.Where(static x => x.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(records, string.Join(' ', errors.Select(static x => $"{Line(x.Display!.Range)}>{Line(Assert.Single(x.Related!).Range)}").Order(StringComparer.Ordinal)));
+
+        static int Line(SourceRange? range) => range!.Value.Start.Line + 1;
+    }
+
     // SPEC 9.1 (R7-V2e): a function is compared with every later function of its SignatureHash, past an unequal one too. The four `d`
     // differ only at their parameter Type's third layer, so all share one hash; d1 and d3, d2 and d4 have one Signature each (the
     // review's q4). A slot inside a direct part hashes by its slot number under each binder, so `Array<T>` and `Array<U>` of two
