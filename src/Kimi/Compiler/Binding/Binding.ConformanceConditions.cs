@@ -133,8 +133,8 @@ public sealed partial class Binding
     // atom being walked has none yet, and rests on itself. Met: the atoms being walked that this one's walk met again (evidenceMet). Givers: evidenceGivers.
     private Dictionary<(BoundType Type, BindingSymbol Contract), (List<OriginRelation>? Rows, HashSet<EvidenceRest> Awaits, HashSet<int> Met, HashSet<Giver> Givers)> evidenceRows = new();
 
-    // SPEC 8.3.3: the declared conformances whose supply is being walked, each with the depth of its atom and its Type's height. One that is met
-    // again at a Type that is no smaller supplies nothing: it was verified without itself, and a walk that followed it need not end.
+    // SPEC 8.3.3: the declared conformances whose clauses a use follows, each with the depth of its atom and its Type's height. One that is met again there at a taller Type is read
+    // by its paths alone, since a walk that followed its clauses too need not end; at no taller one it is followed, as those Types are finitely many.
     private Dictionary<BoundConformance, (int Depth, int Height)> evidenceSupplies = new();
 
     // SPEC 15.6.4, 15.8.2 (PLAN G3093, G3151, G3188): the conditions that the evidence being read rests on and that a body which its use reaches may assume, each
@@ -2205,20 +2205,25 @@ public sealed partial class Binding
             return;
         }
 
-        // What the reference's own clauses supply is in each path's column (AddClauseParts), so a Given reading follows a judged ancestor alone, and no cut,
-        // which another Type's height would move, takes one of its ways out; nor does a reading for what a use supplies, which reads what they hand on each by itself (Supply).
+        // What the reference's own clauses need is in each path's column (AddClauseParts), so a Given reading follows a judged ancestor alone, and so does one for what a use supplies, which
+        // reads what they hand on each by itself (Supply). A use follows them too: a column holds less where one of its ways waited for a verification. What it reads without them
+        // (evidenceSupplies) it reads again elsewhere (evidenceMet).
         var enclosing = this.evidenceSupplies.GetValueOrDefault(identity, (Depth: int.MaxValue, Height: int.MaxValue));
-        if (!at.Given && !at.Supplies && type.Height >= enclosing.Height)
+        var follows = !at.Given && !at.Supplies;
+        if (follows && type.Height > enclosing.Height)
         {
-            this.evidenceAwaits.Add(new(Depth: enclosing.Depth));
+            follows = false;
             this.evidenceMet.Add(enclosing.Depth);
-            return;
         }
 
-        this.evidenceSupplies[identity] = (depth, type.Height);
+        if (follows)
+        {
+            this.evidenceSupplies[identity] = (depth, type.Height);
+        }
+
         foreach (var (premise, ancestor, formed) in new SupplyPremises(this, shape, type, at.Scope))
         {
-            if (!formed && (ancestor || !(at.Given || at.Supplies)))
+            if (!formed && (ancestor || follows))
             {
                 Join(rows, this.EvidenceRows(premise, at));
             }
@@ -2278,8 +2283,15 @@ public sealed partial class Binding
     // SupplyLimit conditions at most: a use that rests on more, as one whose Types grow for ever or a finite one that forks at every level, is a located limit.
     private void Supply(List<BoundConstraint> atoms, in EvidenceUse at)
     {
-        var scope = at.Scope;
-        HashSet<Giver> givers = [.. atoms.Where(this.Leads).Select(x => new Giver(this.ContractConstraint(x, scope, null)))];
+        HashSet<Giver> givers = [];
+        foreach (var atom in atoms)
+        {
+            if (this.Leads(atom))
+            {
+                givers.Add(new(this.ContractConstraint(atom, at.Scope, null)));
+            }
+        }
+
         if (givers.Count == 0)
         {
             return;
@@ -2308,11 +2320,11 @@ public sealed partial class Binding
             (this.evidenceAwaits, this.evidenceGivers) = ([], []);
             giver.Ways?.ForEach(this.evidenceGivers.UnionWith);
             List<OriginRelation> handed = [];
-            if (giver.Atom is { } atom)
+            if (giver.Atom is { } condition)
             {
-                this.EvidenceRows(atom, at);
+                this.EvidenceRows(condition, at);
                 var start = this.comparisonRows.Count;
-                this.AddHandedBy(atom, at);
+                this.AddHandedBy(condition, at);
                 for (var i = start; i < this.comparisonRows.Count; i++)
                 {
                     var row = this.comparisonRows[i];
