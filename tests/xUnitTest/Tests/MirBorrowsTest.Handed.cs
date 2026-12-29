@@ -430,7 +430,7 @@ public sealed partial class MirBorrowsTest
     // alone stands, and by its W z.y.w may keep n's borrow; in a method and in a getter, whose cases are its Property's.
     [Theory]
     [InlineData("func got(self: ref/Self) -> i32\n", 2)]
-    [InlineData("computed got: i32\n        get(self: ref/Self) -> i32\n", 3)]
+    [InlineData("computed got: i32\n        get(self: ref/Self)\n", 3)]
     public void AConstraintOfACalleeRelatesWhatAPathNeedsInEachCase(string member, int depth)
     {
         string At(string cases) => Records("group G\n    public let limit: i32 = 5\n    public func need<E>(d: uniq/E) -> ()\n        E is P<i32>\n        return\n" +
@@ -1543,8 +1543,8 @@ public sealed partial class MirBorrowsTest
     [InlineData("func take(self: uniq/Self, x: Self.All.Item)", true)]
     [InlineData("func nop<V>(self: ref/Self, v: V) -> i32|        V is Self.All.Item", false)]
     [InlineData("func put<V>(self: uniq/Self, v: V)|        V is Self.All.Item", true)]
-    [InlineData("property v: i32|        get() -> i32|    func see(self: ref/Self, x: ref/X) -> i32", false)]
-    [InlineData("property v: i32|        get() -> i32|        set(value: X) -> ()", true)]
+    [InlineData("property v: i32|        get()|    func see(self: ref/Self, x: ref/X) -> i32", false)]
+    [InlineData("property v: i32|        get()|        set(value: X)", true)]
     [InlineData("func at(self: ref/Self) -> ref{self}/X", false)]
     [InlineData("func at(self: uniq/Self) -> uniq{self}/X", true)]
     public void AnOwnTypeParameterMeetsItsProjectionsByOneCallOfWhatTheClausesHand(string member, bool owed)

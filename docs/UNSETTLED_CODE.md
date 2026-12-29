@@ -814,3 +814,108 @@ let mk = func [] ()
 - **Today:** `OwnershipDepthLimit_Kd` at the call from five links on; three are accepted (dev b69fbed07, and d44e44683e).
 - **Cause:** `Binding.HandedSignatures` walks one Type per `ClassForm`, and two identical projections over `Pr<Ka, Kb>` and `Pr<Ka, Ka>` keep two forms (Binding.TypeIdentity.Keys, invariant 2); the walk doubles at each link and passes `TyCtxt.FlowBound`.
 - **Why it is not fixed:** nobody writes one premise twice in two spellings over such a chain; the program is refused, and no wrong value, leak or crash was found (three programs run).
+
+## UC35 Function Types nested in themselves on both sides, ten levels deep and more
+
+- **Programs:** `q1768/s/prem13-v` and `prem16-v` (`X` is `(ref/i32, T, T) -> i32`, applied to itself).
+- **Today:** thirteen levels take about 20 s on dev and here (15 to 28 s beside other runs), the start of about 5 s included; sixteen do not end in 120 s on either. The time doubles with each level (`q1768/times9.tsv`).
+- **Cause:** the relation of two Function Types relates a part that carries an Origin again at each path to it.
+- **Why it is not fixed:** no line says what a callback that takes two callbacks, each taking two more, thirteen levels deep, would do.
+
+## UC36 An implementation with a weaker clause than its requirement, over a reference below a pair layer of owner alone
+- **Program:**
+
+```kimi
+contract C
+    func r<t/Y>(self: ref/Self, x: t{origin c}/ref{origin d}/i32, w: ref{c}/i32, k: t/Y) -> ref{c}/i32
+        t is owner
+struct S
+    Self is C
+    public init() => ()
+    public func r<u/Z>(self: ref/Self, x: u{origin c}/ref{origin d}/i32, w: ref{c}/i32, k: u/Z) -> ref{c}/i32
+        u is owner or ref
+        return w
+public func main() => ()
+```
+
+  A second one of the same cause gives the layer back as its result: `x: t{origin c}/ref{origin d}/i32`, result `t{c}/ref{d}/i32`; a third names the inner reference alone in the requirement's result (`f-repairs/q1482/p3/impo-in-v`).
+- **Right by SPEC:** valid (8.6.3, 13.5.5): the requirement proves the weaker clause, and where `t` is owner the layer is its target in both.
+- **Today:** `IncompatibleContractImplementation_Kd` at the conformance. dev 44cc09a38 accepts the first two and refuses the third; Q-1482 refuses all three.
+- **Cause:** the comparison of Origins (`Bound`, FunctionTypes) pairs the implementation's Type as written, with its layer, with the requirement's, which has none.
+- **Why it is not fixed:** no line says why an implementation would admit `ref` where its requirement admits owner alone and also name the Origin of a reference below that layer. No program is accepted wrongly by it (the refusal is the whole effect); the 12,498 stored programs with a pair layer hold these two.
+
+## UC37 A Function Type whose input is a pair layer of owner alone over a reference
+- **Program** (`m-conv/p/f-repairs/layer/clo/p/own-named-i`):
+
+```kimi
+func st(r: ref{static}/i32) -> i32 => r@follow
+func g<z/Y>(k: z/Y) -> i32
+    z is owner
+    let h: (z/(ref/i32)) -> i32 = st
+    return 1
+public func main() => ()
+```
+
+- **Right by SPEC:** invalid (13.5.5, 15.4.2): `z/(ref/i32)` is `ref/i32`, whose omitted Origin is one for each call, and `st` takes `ref{static}/i32` alone.
+- **Today:** Q-1482 accepts it; dev d1e8973ab refuses it for another reason (`TypeMismatch_Kd` 4:35, the layer taken for no reference). Written `(ref/i32) -> i32`, both say `UnprovenOriginContract_Kd` 4:33.
+- **Cause:** the omitted Origin is formed below the layer, where it is one fixed Origin of the annotation, before the layer goes; dev accepts `nest-i` and `opt-i` beside it, by the same cause.
+- **Why it is not fixed:** no line says why a value's Type would be written through a binder that admits owner alone. No harm was found: a call of `h` with a borrow shorter than the fixed Origin is refused (`own-call-i` `UnsatisfiedOriginRelation_Kd`, `own-ret-i` `UnprovenOriginRelation_Kd`).
+
+## UC38 A Contract whose parent is written with a pair layer of owner alone
+- **Program** (`f-repairs/q1482/p26/par-dir-v`; `par-sup-v` with the clause supplied by `P is Only<t/Y>`):
+
+```kimi
+contract Part<V>
+    func part(self: ref/Self) -> V
+contract Sub<w2/Z>: Part<Z>
+    w2 is owner or ref
+contract D<t/Y>: Sub<t{static}/ref{static}/i32>
+    t is owner
+func ask<P, t/Y>(p: ref/P, k: ref/Y) -> i32
+    t is owner
+    P is D<t/Y>
+    return p.part()
+public func main() => ()
+```
+
+- **Right by SPEC:** valid (13.5.5): the parent is `Sub<ref{static}/i32>`, whose parent is `Part<i32>`.
+- **Today:** `AmbiguousBinding_Kd` 12:12. dev d1e8973ab accepts it.
+- **Cause:** a Contract's parents are bound and flattened (`PrepareContracts`) before any clause, so `Part<ref{static}/i32>` stands beside the `Part<i32>` that the scope of the use reads.
+- **Why it is not fixed:** no line says why a parent would be named through a binder that admits owner alone; the parent written without the layer, and one written through a binder that admits more (`p27/par-*`, `parq-*`, `par-op-v`), are accepted. It goes with PLAN G4046.
+
+## UC39 Two Origins that are one only because two Types say so together
+
+- **Programs:** `artifacts/units/simp/q1703/half/pub-over-u` and `half-type-i`, `rv/p5/{pf-spec,pk-spec,pk-ovr}-*` and `t18p/ovl-{ain,anest,aproj,ares}-*-i` beside them. A signature names two Types; one states `c outlives d`, the other `d outlives c`, so `c` and `d` are one Origin.
+- **Right by SPEC (8.13.2, 15.6.1):** a restated header (an override, a specialization) may write either name; an overload that a negative Constraint on such an Origin excludes is no candidate.
+- **Today:** the header with the other name is `UnprovenOriginContract_Kd` (52 programs), the overload is called (9 programs). No harm: every program that would carry a borrow out this way is refused (about 600 programs run, natives at O0 and O2).
+- **Cause:** what the Types of a signature publish is not made an equality of its Origins, or only by the spelling (was PLAN G3904).
+- **Why it is not fixed:** whoever wants one lifetime writes one name. Way out in every case: the original's own name, or no name.
+
+## UC44 An identity over two Origins that stand in some Semantics cases of a pair only
+- **Program** (`artifacts/units/f-repairs/q1720/mir/g5-cas-in-v`; also `cs/{id-both,id-ref}-v`):
+
+```kimi
+struct D<T>
+    public let call: (T) -> i32
+    public init(call: (T) -> i32) => self.call = call@move
+func give<T, U>(x: T, y: U) -> T
+    T is U
+    return y@move
+func f<s/T>(v: s{origin m}/i32, t: s/T) -> i32
+    s is owner or ref
+    let mk = func [] ()
+        var n: Option<D<s{origin u}/i32>> = .None
+        let k: Option<D<s{m}/i32>> = .Some(D.init(func [] (x: s{m}/i32) -> i32 => 1))
+        return give(n@move, k@move)
+    match mk()
+        .Some(let c) => return c.call(v@move)
+        .None => return 0
+public func main()
+    let a: Array<i32> = [343, 7]
+    Console.writeLine("\(f(a[0]@ref, a[1]@ref))")
+```
+
+- **Right by SPEC:** valid (8.2.3, 15.3.6, 8.15.2): in the case `ref` the two Origins are one region of the body, in the case `owner` there is none.
+- **Today:** `UnprovenOriginRelation_Kd` 12:16 and 14:39 (dev 0994abf6df, W-728); `cs/id-*-v` `UnprovenConstraint_Kd` 7:12.
+- **Cause:** `PlacesAgree` (Binding.ConformanceConditions.cs) leaves a row for every case, so it leaves none where an end exists in some cases only (`CasedAtCall`).
+- **Why it is not fixed:** no line says why a pair's layer is written twice with two lifetimes and then made one by a clause. Three everyday programs over `s/T` were tried and none meets it (`artifacts/units/f-repairs/g4012/p/{15-stack,15-last,15-shelf}`). It refuses only; no program is accepted wrongly by it.

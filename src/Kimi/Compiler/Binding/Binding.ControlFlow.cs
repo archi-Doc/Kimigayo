@@ -26,7 +26,7 @@ public sealed partial class Binding
         return terminal.IsScalar ? terminal : null;
     }
 
-    /// <summary>Gets the result a function's or accessor's Block body must deliver: the written result, else the bound contract; Unit
+    /// <summary>Gets the result a function's or accessor's Block body must deliver: a function's written result, else the bound contract; Unit
     /// for a discarded body and a setter (SPEC 7.1, 11.3).</summary>
     /// <param name="boundary">The function or accessor.</param>
     /// <returns>The result Type, or null while Binding has not resolved it.</returns>
@@ -34,10 +34,7 @@ public sealed partial class Binding
     {
         FunctionKoto { ReturnType: { } written } when HirTables.State(written) == BindingState.Resolved => HirTables.TypeOf(written),
         FunctionKoto function => DiscardsFunctionBody(function) ? BoundType.Unit : HirTables.Symbol(function)?.Type,
-        PropertyAccessorKoto { AccessorKind: PropertyAccessorKind.Set } => BoundType.Unit,
-        PropertyAccessorKoto { ReturnType: { } written } when HirTables.State(written) == BindingState.Resolved => HirTables.TypeOf(written),
-        PropertyAccessorKoto { Parent: PropertyKoto property } when HirTables.State(property) == BindingState.Resolved => HirTables.TypeOf(property),
-        PropertyAccessorKoto accessor => (accessor.ReturnType is { } returnType ? HirTables.TypeOf(returnType) : null) ?? HirTables.TypeOf(accessor),
+        PropertyAccessorKoto accessor => Accessor(accessor).Result,
         _ => null,
     };
 

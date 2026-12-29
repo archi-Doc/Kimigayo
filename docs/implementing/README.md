@@ -8,7 +8,7 @@ Updated: 2026-12-30 (W-729).
 | --- | --- | --- |
 | [G170 PlanB](<2026-10-20 G170 Premise Dependencies and Inference PlanB.md>) | Front | Its last unit, Q-1666, by the owner's design of 2026-12-29 (DECISIONS Q95) |
 | [Published Copy Verdicts](<2026-11-03 Published Copy Verdicts Plan.md>) | Middle, Back | U0 to U4 are done (W-719, W-720, W-725, W-729; DECISIONS R7-M793, R7-M802); U2 is built without the plan's step and rows (R7-M802 says why). Left: the last check |
-| [Accessor Result Contracts](<2026-10-20 Accessor Result Contracts and Implementation Plan.md>) | Back | Step 2, begun: AR1 is done (Q-1752, W-728, DECISIONS R7-M804: a Property has no Origin clause); AR2 to AR5, the accessors without a written result, are next |
+| [Accessor Result Contracts](<2026-10-20 Accessor Result Contracts and Implementation Plan.md>) | Back | Step 2, begun: AR1 to AR4 are done (Q-1752, W-728 and W-730, DECISIONS R7-M804 and R7-M814: a Property has no Origin clause, an accessor writes no result); AR5 is next |
 | [At Operations](<2026-12-28 At Operations and Implementation Plan.md>) | Back | AT1 is done (Q-1750, W-721, DECISIONS R7-M784); AT2 to AT5 are step 2, after Accessor Result Contracts |
 
 ## 1. G170 PlanB

@@ -456,11 +456,11 @@ public class ConditionalConformanceBindingTest
     [InlineData("", "1*IncompatibleContractImplementation_Kd")]
     public void ARequirementsSetterIsComparedUnderItsConformanceScopesAdmittedSet(string condition, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
-            "contract L<G, P>\n    property item: ref/G\n        get() -> ref/G\n        set(value: P) -> ()\n" +
+            "contract L<G, P>\n    property item: ref/G\n        get()\n        set(value: P)\n" +
             $"struct H<s/T> {{origin a}}\n    s is ref or uniq\n    Self is L<s{{a}}/ref{{a}}/i32, s{{a}}/ref{{static}}/i32>{condition}\n" +
             "    var store: s{a}/ref{a}/i32\n    public computed item: ref/s{a}/ref{a}/i32\n" +
-            "        get() -> ref/s{a}/ref{a}/i32 => self.store@ref\n" +
-            "        set(value: s{a}/ref{a}/i32) -> () => self.store = value@move\n"));
+            "        get() => self.store@ref\n" +
+            "        set(value: s{a}/ref{a}/i32) => self.store = value@move\n"));
 
     // SPEC 8.3.4, 8.8.2, 15.3.5 (PLAN G801): a requirement's own pair binder, and the implementation's own, are not in scope of the
     // conformance scope's chain; each is read at its own signature's clauses, as before G801 (these rows keep that answer). `ref` on
@@ -591,7 +591,7 @@ public class ConditionalConformanceBindingTest
     [InlineData("ref or uniq or owner", "", "static", "a", "1*IncompatibleContractImplementation_Kd")]
     public void AStoredFieldsSetBridgeIsComparedUnderItsConformanceScopesAdmittedSet(string admitted, string condition, string input, string field, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
-            "contract L<G, P>\n    property item: ref/G\n        get() -> ref/G\n        set(value: P) -> ()\n" +
+            "contract L<G, P>\n    property item: ref/G\n        get()\n        set(value: P)\n" +
             $"struct H<s/T> {{origin a}}\n    s is {admitted}\n" +
             $"    Self is L<s{{a}}/ref{{{field}}}/i32, s{{a}}/ref{{{input}}}/i32>{condition}\n" +
             $"    public var item: s{{a}}/ref{{{field}}}/i32\n"));
@@ -607,7 +607,7 @@ public class ConditionalConformanceBindingTest
     [InlineData("", "a", "clean")]
     public void AStoredFieldsSetBridgeIsProvenFromItsConformanceScopesPremises(string premise, string input, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
-            "contract L<G, P>\n    property item: ref/G\n        get() -> ref/G\n        set(value: P) -> ()\n" +
+            "contract L<G, P>\n    property item: ref/G\n        get()\n        set(value: P)\n" +
             $"struct H {{origin a, origin b}}\n{premise}    Self is L<ref{{a}}/i32, ref{{{input}}}/i32>\n" +
             "    public var item: ref{a}/i32\n    var other: ref{b}/i32\n"));
 
@@ -634,7 +634,7 @@ public class ConditionalConformanceBindingTest
     [InlineData("s", "clean")]
     public void AStoredFieldsBridgeConditionNarrowsOnlyTheBinderItNames(string named, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
-            "contract L<G, P>\n    property item: ref/G\n        get() -> ref/G\n        set(value: P) -> ()\n" +
+            "contract L<G, P>\n    property item: ref/G\n        get()\n        set(value: P)\n" +
             "struct H<s/T, u/U> {origin a}\n    s is ref or uniq\n    u is ref or uniq\n" +
             $"    Self is L<s{{a}}/ref{{a}}/i32, s{{a}}/ref{{static}}/i32> when {named} is ref\n" +
             "    public var item: s{a}/ref{a}/i32\n    var w: u{a}/ref{a}/i32\n"));
@@ -648,7 +648,7 @@ public class ConditionalConformanceBindingTest
     [InlineData(" when u is ref", "1*IncompatibleContractImplementation_Kd")]
     public void AStoredFieldsSetBridgeReadsEachNestedBindersAdmittedSet(string condition, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
-            "contract L<G, P>\n    property item: ref/G\n        get() -> ref/G\n        set(value: P) -> ()\n" +
+            "contract L<G, P>\n    property item: ref/G\n        get()\n        set(value: P)\n" +
             "struct H<s/T, u/V> {origin a}\n    s is ref or uniq\n    u is ref or uniq\n" +
             "    Self is L<s{a}/u{a}/ref{a}/i32, s{a}/u{a}/ref{static}/i32>" + condition +
             "\n    public var item: s{a}/u{a}/ref{a}/i32\n"));
@@ -675,7 +675,7 @@ public class ConditionalConformanceBindingTest
     [InlineData("", "1*IncompatibleContractImplementation_Kd")]
     public void AStoredFieldsSetBridgeReversesAFunctionTypesInput(string condition, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
-            "contract L<G, P>\n    property item: ref/G\n        get() -> ref/G\n        set(value: P) -> ()\n" +
+            "contract L<G, P>\n    property item: ref/G\n        get()\n        set(value: P)\n" +
             "struct H<s/T> {origin a}\n    s is ref or uniq\n" +
             $"    Self is L<(s{{a}}/ref{{static}}/i32) -> (), (s{{a}}/ref{{a}}/i32) -> ()>{condition}\n" +
             "    public var item: (s{a}/ref{static}/i32) -> ()\n"));
@@ -723,10 +723,10 @@ public class ConditionalConformanceBindingTest
     // bridge (which added `IncompatibleContractImplementation_Kd` before C2) reports as its computed twin.
     [Theory]
     [InlineData("    public var item: ref{a}/ref{a}/i32\n    var other: ref{b}/i32\n")]
-    [InlineData("    var store: ref{a}/ref{a}/i32\n    var other: ref{b}/i32\n    public computed item: ref/ref{a}/ref{a}/i32\n        get() -> ref/ref{a}/ref{a}/i32 => self.store@ref\n        set(value: ref{a}/ref{a}/i32) -> () => self.store = value\n")]
+    [InlineData("    var store: ref{a}/ref{a}/i32\n    var other: ref{b}/i32\n    public computed item: ref/ref{a}/ref{a}/i32\n        get() => self.store@ref\n        set(value: ref{a}/ref{a}/i32) => self.store = value\n")]
     public void AStoredFieldsBridgeAssumesTheRequiredInputsWellFormednessAsAComputedSetterDoes(string members)
     {
-        var source = "contract L<G, P>\n    property item: ref/G\n        get() -> ref/G\n        set(value: P) -> ()\n" +
+        var source = "contract L<G, P>\n    property item: ref/G\n        get()\n        set(value: P)\n" +
             "struct H {origin a, origin b}\n    Self is L<ref{a}/ref{a}/i32, ref{a}/ref{b}/i32>\n" + members +
             "func take<T>(t: ref/T, x: ref/i32, y: ref/i32) -> ()\n    T is L<ref{x}/ref{x}/i32, ref{x}/ref{y}/i32>\n    return ()\n";
         Assert.Equal("clean", DiagnosticCorpus.RecordProfile(source));
@@ -745,7 +745,7 @@ public class ConditionalConformanceBindingTest
     [InlineData("")]
     public void AnInheritedConformancesBridgeIsComparedUnderTheDerivedTypesPremises(string premise)
     {
-        var source = "contract L<G, P>\n    property item: ref/G\n        get() -> ref/G\n        set(value: P) -> ()\n" +
+        var source = "contract L<G, P>\n    property item: ref/G\n        get()\n        set(value: P)\n" +
             "open struct Base {origin a, origin b}\n    b outlives a\n    Self is L<ref{a}/i32, ref{b}/i32>\n" +
             "    public var item: ref{a}/i32\n    public var other: ref{b}/i32\n" +
             "struct D {origin x, origin y} : Base{a: x, b: y}\n" + premise;
@@ -774,7 +774,7 @@ public class ConditionalConformanceBindingTest
     [InlineData("ref or uniq", "1*UnprovenConstraint_Kd")]
     public void AGenericCallerOfASetBridgeConformanceProvesItsCondition(string clause, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
-            "contract L<G, P>\n    property item: ref/G\n        get() -> ref/G\n        set(value: P) -> ()\n" +
+            "contract L<G, P>\n    property item: ref/G\n        get()\n        set(value: P)\n" +
             "struct H<s/T> {origin a}\n    s is ref or uniq\n" +
             "    Self is L<s{a}/ref{a}/i32, s{a}/ref{static}/i32> when s is ref\n" +
             "    public var item: s{a}/ref{a}/i32\n" +
@@ -1375,7 +1375,7 @@ public class ConditionalConformanceBindingTest
 
     [Theory]
     [InlineData("public func f(x: T) -> T => copy(x)")]
-    [InlineData("public var item: T\n        get(self: ref/Self) -> T => storage")]
+    [InlineData("public var item: T\n        get(self: ref/Self) => storage")]
     public void ConditionsDoNotLeakIntoOutsideMemberDeclarationsOrBodies(string member)
     {
         var c = CompilationTestHelper.ParseSuccess($"contract C\nfunc copy<U>(x: U) -> U\n    U is Copy\n    return x\nstruct S<T>\n    Self is C when T is Copy\n    {member}");
@@ -1423,7 +1423,7 @@ public class ConditionalConformanceBindingTest
     public void AParentBlocksComputedPropertyServesTheChildPathThatProvesItsCondition(string form, string child, string records)
     {
         var program = "contract Sized\n    property size: i32 has get\ncontract Tagged: Sized\n    func tag(self: ref/Self) -> i32\nstruct Box<T>\n" +
-            "    Self is Sized when T is Copy\n        public computed size: i32\n            get() -> i32 => 7\n" +
+            "    Self is Sized when T is Copy\n        public computed size: i32\n            get() => 7\n" +
             $"    Self is Tagged when {child}\n        public func tag(self: ref/Self) -> i32 => 1\npublic func main() => ()\n";
         CompilationTestHelper.AssertRecordsAtLines(form, program, records);
     }

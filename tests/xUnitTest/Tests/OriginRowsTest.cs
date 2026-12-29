@@ -48,7 +48,7 @@ public sealed partial class OriginRowsTest
 
     // A getter iterating a borrowed sequence (2a0-D's cf/p/accessor-for): its `for` row is the accessor's.
     private const string Getter = "struct Wrap {origin s}\n    public let values: Slice<i32>{s}\n    public init(values: Slice<i32>{s}) => self.values = values\n" +
-        "    public computed first: i32\n        get() -> i32\n            var sum = 0\n            for v in self.values\n                sum = sum + v@follow\n            return sum\n";
+        "    public computed first: i32\n        get()\n            var sum = 0\n            for v in self.values\n                sum = sum + v@follow\n            return sum\n";
 
     private const string AtU = "    let u = two(t, wo)\n    let g: Option<ref{u}/i32> = .Some(wy)\n    return 0\n";
 
@@ -130,7 +130,7 @@ public sealed partial class OriginRowsTest
     // O-757 C1 (o757 ruling 9.1, group A; O-757 (A), SPEC 15.3.2, 15.3.3): Pair's Field condition `b outlives a` is its published
     // formation, so the declaration alone is complete; a use proves it.
     [InlineData("struct Pair {origin a, origin b}\n    public let x: ref{a}/ref{b}/i32\n    public init(x: ref{a}/ref{b}/i32) => self.x = x\n", true)]
-    [InlineData("struct Pair {origin a, origin b}\n    public let p: ref{a}/i32\n    public init(p: ref{a}/i32) => self.p = p\n    public computed y: Option<ref{a}/ref{b}/i32>\n        get() -> Option<ref{a}/ref{b}/i32> => Option.None\n", true)]
+    [InlineData("struct Pair {origin a, origin b}\n    public let p: ref{a}/i32\n    public init(p: ref{a}/i32) => self.p = p\n    public computed y: Option<ref{a}/ref{b}/i32>\n        get() => Option.None\n", true)]
     [InlineData("contract C\n    func f(x: ref{origin a}/ref{origin b}/i32) -> i32\n", true)]
     [InlineData("open struct Base\n    public init() => ()\n    public virtual func f(self: objref/Self, x: ref{origin a}/ref{origin b}/i32) -> i32 => 0\nstruct Derived : Base\n    public init() : base() => ()\n    override func f(self: objref/Self, x: ref{a}/ref{b}/i32) -> i32 => 1\n", true)]
     [InlineData("func leak(a: ref/i32) -> i32\n    func put(slot: uniq/Array<ref{a}/i32>) -> i32 => 0\n    return 0\n", true)]

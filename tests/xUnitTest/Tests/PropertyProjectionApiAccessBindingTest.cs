@@ -12,7 +12,7 @@ public class PropertyProjectionApiAccessBindingTest
 {
     [Theory]
     [InlineData("public let item: S.(C).Element\n        private get")]
-    [InlineData("public computed item: S.Element\n        private get() -> i32 => 1")]
+    [InlineData("public computed item: S.Element\n        private get() => 1")]
     public void RestrictedAccessorsCannotHideHeaderProjectionDomains(string declaration)
     {
         var c = MinimalEmissionTest.Analyze($"contract C\n    associate Element\npublic struct S\n    Self is C\n    associate C.Element is i32\npublic struct Api\n    {declaration}");
@@ -24,8 +24,7 @@ public class PropertyProjectionApiAccessBindingTest
     }
 
     [Theory]
-    [InlineData("get() -> S.(C).Element => 1")]
-    [InlineData("get() -> i32 => 1\n        set(value: S.(C).Element) -> () => ()")]
+    [InlineData("get() => 1\n        set(value: S.(C).Element) => ()")]
     public void AdditionalAccessorSignaturesRetainProjectionDomains(string accessors)
     {
         var c = MinimalEmissionTest.Analyze($"contract C\n    associate Element\npublic struct S\n    Self is C\n    associate C.Element is i32\npublic group Api\n    public computed item: i32\n        {accessors}");
@@ -79,16 +78,7 @@ public class PropertyProjectionApiAccessBindingTest
     [InlineData("internal ", true)]
     public void SetterInputProjectionUsesItsOwnDomain(string restriction, bool valid)
     {
-        var c = MinimalEmissionTest.Analyze($"contract C\n    associate Element\npublic struct S\n    Self is C\n    associate C.Element is i32\npublic struct Api\n    public computed item: i32\n        get() -> i32 => 1\n        {restriction}set(value: (i32, S.(C).Element)) -> () => ()");
-        Check(c, valid, accessor: true);
-    }
-
-    [Theory]
-    [InlineData("", false)]
-    [InlineData("private ", true)]
-    public void GetterResultProjectionUsesItsOwnDomain(string restriction, bool valid)
-    {
-        var c = MinimalEmissionTest.Analyze($"contract C\n    associate Element\npublic struct S\n    Self is C\n    associate C.Element is i32\npublic struct Api\n    public computed item: i32\n        {restriction}get() -> S.(C).Element => 1");
+        var c = MinimalEmissionTest.Analyze($"contract C\n    associate Element\npublic struct S\n    Self is C\n    associate C.Element is i32\npublic struct Api\n    public computed item: i32\n        get() => 1\n        {restriction}set(value: (i32, S.(C).Element)) => ()");
         Check(c, valid, accessor: true);
     }
 
@@ -97,7 +87,7 @@ public class PropertyProjectionApiAccessBindingTest
     [InlineData("private ", true)]
     public void NormalizedReceiverProjectionUsesItsOwnDomain(string restriction, bool valid)
     {
-        var c = MinimalEmissionTest.Analyze($"contract C\n    associate Element\npublic struct Api\n    Self is C\n    associate C.Element is Api\n    public computed item: i32\n        {restriction}get(self: ref/Api.(C).Element) -> i32 => 1");
+        var c = MinimalEmissionTest.Analyze($"contract C\n    associate Element\npublic struct Api\n    Self is C\n    associate C.Element is Api\n    public computed item: i32\n        {restriction}get(self: ref/Api.(C).Element) => 1");
         Check(c, valid, accessor: true);
     }
 
@@ -106,14 +96,14 @@ public class PropertyProjectionApiAccessBindingTest
     [InlineData("internal", true)]
     public void RequirementAccessorSignaturesUseTheContractDomain(string access, bool valid)
     {
-        var c = MinimalEmissionTest.Analyze($"contract C\n    associate Element\npublic struct S\n    Self is C\n    associate C.Element is i32\n{access} contract Api\n    property item: i32\n        get() -> S.(C).Element");
+        var c = MinimalEmissionTest.Analyze($"contract C\n    associate Element\npublic struct S\n    Self is C\n    associate C.Element is i32\n{access} contract Api\n    property item: i32\n        get()\n        set(value: S.(C).Element)");
         Check(c, valid, accessor: true);
     }
 
     [Theory]
     [InlineData("public struct Api\n    private let item: S.(C).Element")]
     [InlineData("struct Api\n    public let item: S.(C).Element\n        private get")]
-    [InlineData("public struct Api\n    public computed item: i32\n        get() -> i32\n            let value: S.(C).Element = 1\n            return value")]
+    [InlineData("public struct Api\n    public computed item: i32\n        get()\n            let value: S.(C).Element = 1\n            return value")]
     [InlineData("public group Api\n    public let item: i32 = 1@S.(C).Element")]
     public void PrivateDomainsAndImplementationUsesRemainValid(string declaration)
     {
@@ -127,8 +117,8 @@ public class PropertyProjectionApiAccessBindingTest
     public void InvalidProjectionSignaturesCannotPublishConformanceWitnesses(bool inAccessor)
     {
         var header = inAccessor ? "i32" : "S.(C).Element";
-        var result = inAccessor ? "S.(C).Element" : "i32";
-        var c = MinimalEmissionTest.Analyze($"contract C\n    associate Element\npublic struct S\n    Self is C\n    associate C.Element is i32\npublic contract Required\n    property item: i32 has get\npublic struct Api\n    Self is Required\n    public computed item: {header}\n        get() -> {result} => 1");
+        var (needed, setter) = inAccessor ? (", set", "\n        set(value: S.(C).Element) => ()") : (string.Empty, string.Empty);
+        var c = MinimalEmissionTest.Analyze($"contract C\n    associate Element\npublic struct S\n    Self is C\n    associate C.Element is i32\npublic contract Required\n    property item: i32 has get{needed}\npublic struct Api\n    Self is Required\n    public computed item: {header}\n        get() => 1{setter}");
         Check(c, false, inAccessor);
         var api = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "Api");
         var required = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "Required");
@@ -145,7 +135,7 @@ public class PropertyProjectionApiAccessBindingTest
     public void RebindingAndReloadRecheckProjectionDomains(bool inAccessor, string access, bool valid)
     {
         var declaration = inAccessor
-            ? $"public computed item: i32\n        {(access == "public" ? string.Empty : access + " ")}get() -> S.(C).Element => 1"
+            ? $"public computed item: i32\n        get() => 1\n        {(access == "public" ? string.Empty : access + " ")}set(value: S.(C).Element) => ()"
             : $"{access} let item: S.(C).Element";
         var c = MinimalEmissionTest.Analyze($"contract C\n    associate Element\npublic struct S\n    Self is C\n    associate C.Element is i32\npublic struct Api\n    {declaration}");
         Check(c, valid, inAccessor);
@@ -162,15 +152,15 @@ public class PropertyProjectionApiAccessBindingTest
     public void ReplacementClearsAndRestoresPropertyVerification(bool inAccessor)
     {
         const string prefix = "contract C\n    associate Element\npublic struct S\n    Self is C\n    associate C.Element is i32\npublic struct Api\n    ";
-        var c = MinimalEmissionTest.Analyze(prefix + (inAccessor ? "public computed item: i32\n        get() -> S.(C).Element => 1" : "public let item: S.(C).Element"));
+        var c = MinimalEmissionTest.Analyze(prefix + (inAccessor ? "public computed item: i32\n        get() => 1\n        set(value: S.(C).Element) => ()" : "public let item: S.(C).Element"));
         Check(c, false, inAccessor);
         var property = Property(c);
-        var original = inAccessor ? (Koto)property.GetAccessor(PropertyAccessorKind.Get)! : property.TypeKoto!;
-        var valid = MinimalEmissionTest.Analyze(prefix + (inAccessor ? "public computed item: i32\n        get() -> i32 => 1" : "public let item: i32"));
-        var replacement = inAccessor ? (Koto)Property(valid).GetAccessor(PropertyAccessorKind.Get)! : Property(valid).TypeKoto!;
+        var original = inAccessor ? (Koto)property.GetAccessor(PropertyAccessorKind.Set)! : property.TypeKoto!;
+        var valid = MinimalEmissionTest.Analyze(prefix + (inAccessor ? "public computed item: i32\n        get() => 1\n        set(value: i32) => ()" : "public let item: i32"));
+        var replacement = inAccessor ? (Koto)Property(valid).GetAccessor(PropertyAccessorKind.Set)! : Property(valid).TypeKoto!;
         var reader = new TokenReader(replacement.CodeContext, string.Empty, []);
         Koto placeholder = inAccessor
-            ? new PropertyAccessorKoto(ref reader, default, default, PropertyAccessorKind.Get, null)
+            ? new PropertyAccessorKoto(ref reader, default, default, PropertyAccessorKind.Set, null)
             : new CodeBlockKoto(replacement.CodeContext);
         ParseTestHelper.Detach(replacement, placeholder);
         Assert.True(KotoHelper.Replace(property, original, replacement));
@@ -185,7 +175,7 @@ public class PropertyProjectionApiAccessBindingTest
     [Fact]
     public void WarmPropertyProjectionChecksAllocateNothing()
     {
-        var c = MinimalEmissionTest.Analyze("public contract C\n    associate Element\npublic struct S\n    Self is C\n    associate C.Element is i32\npublic struct Api\n    public computed item: S.(C).Element\n        get() -> S.Element => 1\n        set(value: S.(C).Element) -> () => ()");
+        var c = MinimalEmissionTest.Analyze("public contract C\n    associate Element\npublic struct S\n    Self is C\n    associate C.Element is i32\npublic struct Api\n    public computed item: S.(C).Element\n        get() => 1\n        set(value: S.Element) => ()");
         Assert.True(c.Bind().IsComplete);
         Assert.Equal(0, AllocationMeasurement.Measure(() =>
         {

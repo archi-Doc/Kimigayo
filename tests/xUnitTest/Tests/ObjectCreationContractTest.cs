@@ -19,7 +19,7 @@ public class ObjectCreationContractTest
     [InlineData("arc", true)]
     public void GetterAcquisitionSurvivesReturnStorageAndCapture(string mode, bool factory)
     {
-        var source = Payload + "struct Source\n    public computed value: Payload\n        get(self: ref/Self) -> Payload\n            Console.writeLine(\"get\")\n            return Payload.init(7)\n" +
+        var source = Payload + "struct Source\n    public computed value: Payload\n        get(self: ref/Self)\n            Console.writeLine(\"get\")\n            return Payload.init(7)\n" +
             $"func make() -> {mode}/Payload\n    let source = Source.init()\n    return {Create("source.value", mode, factory)}\n" +
             "let result = make()\nlet stored = (result@move, 9)\nlet read = func [stored@move] () -> i32 => stored.0.number + stored.1\n" +
             "require read() == 16 and read() == 16 else => $abort(\"payload\")\nConsole.writeLine(\"done\")";

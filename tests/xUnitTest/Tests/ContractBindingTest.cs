@@ -1002,12 +1002,12 @@ public class ContractBindingTest
     [Theory]
     [InlineData("contract L\n    func lend(self: ref/Self) -> ref{self}/i32\n" + ViewIsL + "    public func lend(self: ref/Self) -> ref{self.source}/i32 => self.data", "")]
     [InlineData("struct W<T> {origin source}\n    Self is Indexable<isize>\n    associate Element is T\n    let data: ref{source}/T\n    public func index(self: ref/Self, key: ref/isize) -> ref{source}/T => self.data", "")]
-    [InlineData("contract L\n    property item: ref/i32\n        get(self: ref/Self) -> ref{self}/i32\n" + ViewIsL + "    public computed item: ref{source}/i32\n        get(self: ref/Self) -> ref{self.source}/i32 => self.data", "")]
+    [InlineData("contract L\n    property item: ref/i32\n        get(self: ref/Self)\n" + ViewIsL + "    public computed item: ref{source}/i32\n        get(self: ref/Self) => self.data", "")]
     [InlineData("contract L\n    func lend(self: ref/Self) -> ref{static}/i32\n" + ViewIsL + "    public func lend(self: ref/Self) -> ref{self.source}/i32 => self.data", "IncompatibleContractImplementation_Kd")]
     [InlineData("contract L\n    func lend(self: ref/Self, other: ref/i32) -> ref{other}/i32\n" + ViewIsL + "    public func lend(self: ref/Self, other: ref/i32) -> ref{self.source}/i32 => self.data", "IncompatibleContractImplementation_Kd")]
     [InlineData("contract L\n    func make(x: ref/i32) -> ref{x}/i32\n" + ViewIsL + "    public func make(x: ref/i32) -> ref{source}/i32 => $abort(\"none\")", "IncompatibleContractImplementation_Kd")]
     [InlineData("contract L\n    func take(self: ref/Self, x: ref{self}/i32) -> ()\n" + ViewIsL + "    public func take(self: ref/Self, x: ref{self.source}/i32) -> () => ()", "IncompatibleContractImplementation_Kd")]
-    [InlineData("contract L\n    property item: ref{static}/i32\n        get(self: ref/Self) -> ref{static}/i32\n" + ViewIsL + "    public computed item: ref{source}/i32\n        get(self: ref/Self) -> ref{self.source}/i32 => self.data", "IncompatibleContractImplementation_Kd")]
+    [InlineData("contract L\n    property item: ref{static}/i32\n        get(self: ref/Self)\n" + ViewIsL + "    public computed item: ref{source}/i32\n        get(self: ref/Self) => self.data", "IncompatibleContractImplementation_Kd")]
     public void ResultOriginsAssumeTheSubstitutedRequirementWellFormed(string source, string codes) => AssertBindingCodes(source, codes);
 
     // SPEC 8.4.3, 8.7.1: a compiler-intrinsic Contract the capability engine judges is a refinement parent; a conformance to the child
@@ -1426,7 +1426,7 @@ public class ContractBindingTest
     [InlineData("associate Out is P<T>", "associate Out is Q<@@>", "B", "T", "UnprovenConstraint_Kd")]
     [InlineData("associate Out is P<Self>", "associate Out is Q<@@>", "G<T>", "G<B>", "UnprovenConstraint_Kd")]
     [InlineData("associate Out\n        func r(self: ref/Self, x: Self.Out, y: T) -> i32", "associate Out is Option<T>\n    public func r(self: ref/Self, x: Option<@@>, y: B) -> i32 => 1", "T", "B", "MissingContractImplementation_Kd")]
-    [InlineData("property p: Option<T> has get", "public computed p: Option<@@>\n        get() -> Option<@@> => .None", "B", "T", "IncompatibleContractImplementation_Kd")]
+    [InlineData("property p: Option<T> has get", "public computed p: Option<@@>\n        get() => .None", "B", "T", "IncompatibleContractImplementation_Kd")]
     public void ABoundReferenceToANestedContractMapsTheRequirementsPartsAlone(string requirement, string implementation, string valid, string invalid, string codes)
         => AssertBindingTwins(
             "contract P<V>\nstruct Q<X>\n    Self is P<X>\nstruct B\nstruct G<T>\n    Self is G<B>.K\n    public contract K\n        " + requirement + "\n    " + implementation + "\n", valid, invalid, codes);
@@ -1439,7 +1439,7 @@ public class ContractBindingTest
     [InlineData("func r(self: ref/Self, x: Option<@>) -> i32", "public func r(self: ref/Self, x: Option<@>) -> i32 => 1", "MissingContractImplementation_Kd")]
     [InlineData("func r<Q>(self: ref/Self, q: Q, x: @) -> i32", "public func r<P>(self: ref/Self, q: P, x: @) -> i32 => 1", "MissingContractImplementation_Kd")]
     [InlineData("func r(self: ref/Self) -> Option<@>", "public func r(self: ref/Self) -> Option<@> => .None", "IncompatibleContractImplementation_Kd")]
-    [InlineData("property p: i32\n        get() -> i32\n        set(value: @) -> ()", "public computed p: i32\n        get() -> i32 => 1\n        set(value: @) -> () => ()", "IncompatibleContractImplementation_Kd")]
+    [InlineData("property p: i32\n        get()\n        set(value: @)", "public computed p: i32\n        get() => 1\n        set(value: @) => ()", "IncompatibleContractImplementation_Kd")]
     public void ARequirementsPartIsItsImplementationsWhereTheConformanceMakesThemOneType(string requirement, string implementation, string codes)
     {
         foreach (var (asked, written) in new[] { ("B", "T"), ("T", "B") })
@@ -1460,7 +1460,7 @@ public class ContractBindingTest
     // The same rule for a stored Field, for a projection, and for a condition whose Type names an Origin: `x: T` takes `ref{a}/i32`, so an
     // implementation's `{b}` needs `a outlives b`.
     [Theory]
-    [InlineData("contract K<X>\n    property p: X\n        get() -> X\n        set(value: X) -> ()\nstruct G<T>\n    T is Copy\n    public var p: T\n    Self is K<i32> when T is @@\n    public init(p: T) => self.p = p\n", "i32", "i64", "IncompatibleContractImplementation_Kd")]
+    [InlineData("contract K<X>\n    property p: X\n        get()\n        set(value: X)\nstruct G<T>\n    T is Copy\n    public var p: T\n    Self is K<i32> when T is @@\n    public init(p: T) => self.p = p\n", "i32", "i64", "IncompatibleContractImplementation_Kd")]
     [InlineData("contract I\n    associate Item\ncontract K<X>\n    func r(self: ref/Self, x: X) -> i32\nstruct G<T>\n    T is I\n    Self is K<i32> when T.Item is @@\n    public func r(self: ref/Self, x: T.Item) -> i32 => 1\n", "i32", "i64", "MissingContractImplementation_Kd")]
     [InlineData("contract K<X>\n    func r(self: ref/Self, x: X) -> i32\nstruct G<T> {origin a, origin b}\n    @@\n    Self is K<T> when T is ref{a}/i32\n    public func r(self: ref/Self, x: ref{b}/i32) -> i32 => 1\n", "a outlives b", "b outlives a", "IncompatibleContractImplementation_Kd")]
     public void AFieldsAProjectionsAndABorrowsPartIsReadInTheConformancesScope(string program, string valid, string invalid, string codes)
@@ -1480,7 +1480,7 @@ public class ContractBindingTest
     [InlineData("func f(self: ref/Self) -> ref{{a}}/i32\n    {0} outlives {1}", "public func f(self: ref/Self) -> ref{{a}}/i32 => self.x")]
     [InlineData("func f(self: ref/Self, w: ref{{origin o}}/i32) -> ref{{a}}/i32\n    o outlives {0}\n    {0} outlives o\n    o outlives {1}", "public func f(self: ref/Self, w: ref{{origin o}}/i32) -> ref{{a}}/i32 => self.x")]
     [InlineData("func f<X>(self: ref/Self, w: Option<X.(KV).View{{{0}, {1}}}>) -> ref{{a}}/i32\n    X is KV", "public func f<X>(self: ref/Self, w: Option<X.(KV).View{{{1}, {0}}}>) -> ref{{a}}/i32\n    X is KV\n    return self.x")]
-    [InlineData("property p: (Option<ref{{{1}}}/ref{{{0}}}/i32>, ref{{a}}/i32) has get", "public computed p: (Option<ref{{{0}}}/ref{{{1}}}/i32>, ref{{a}}/i32)\n    get() -> (Option<ref{{{0}}}/ref{{{1}}}/i32>, ref{{a}}/i32) => (.None, self.x)")]
+    [InlineData("property p: (Option<ref{{{1}}}/ref{{{0}}}/i32>, ref{{a}}/i32) has get", "public computed p: (Option<ref{{{0}}}/ref{{{1}}}/i32>, ref{{a}}/i32)\n    get() => (.None, self.x)")]
     [InlineData("property p: (Option<ref{{{1}}}/ref{{{0}}}/i32>, ref{{a}}/i32) has get", "public let p: (Option<ref{{{0}}}/ref{{{1}}}/i32>, ref{{a}}/i32) = (.None, $abort(\"p\"))")]
     [InlineData("func f(self: ref/Self, g: (i32) -> ref{{a}}/i32) -> i32\n    {1} outlives {0}", "public func f(self: ref/Self, g: (i32) -> ref{{a}}/i32) -> i32 => 0")]
     public void ARequirementsPremisesAreReadAtItsBoundReference(string requirement, string implementation)
@@ -1556,7 +1556,7 @@ public class ContractBindingTest
         [
             ("func r(self: ref/Self, x: T) -> i32", "public func r(self: ref/Self, x: @@) -> i32 => 1", "MissingContractImplementation_Kd"),
             ("func r(self: ref/Self) -> Option<T>", "public func r(self: ref/Self) -> Option<@@> => .None", "IncompatibleContractImplementation_Kd"),
-            ("property p: Option<T> has get", "public computed p: Option<@@>\n        get() -> Option<@@> => .None", "IncompatibleContractImplementation_Kd"),
+            ("property p: Option<T> has get", "public computed p: Option<@@>\n        get() => .None", "IncompatibleContractImplementation_Kd"),
             ("associate Out is Option<T>", "associate Out is Option<@@>", "InvalidAssociatedType_Kd"),
         ];
         foreach (var (requirement, implementation, codes) in parts)

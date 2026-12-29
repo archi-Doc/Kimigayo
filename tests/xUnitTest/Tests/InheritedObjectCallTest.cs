@@ -39,7 +39,7 @@ public class InheritedObjectCallTest(ITestOutputHelper output)
     [InlineData("UniqObj", "uniq/(obj/Leaf)", "var owner = Leaf.init()@obj\n", "owner@uniq", true)]
     public void ReceiversThroughReferenceLayersReadTheirBaseSubobject(string name, string parameter, string setup, string argument, bool objects)
     {
-        var source = "open struct Base\n    public let n: i32 = 7\n    public computed twice: i32\n        get(self: ref/Self) -> i32 => self.n * 2\n" +
+        var source = "open struct Base\n    public let n: i32 = 7\n    public computed twice: i32\n        get(self: ref/Self) => self.n * 2\n" +
             "    public init() => ()\n    public func read(self: ref/Self) -> i32 => self.n\n    public virtual func slot(self: objref/Self) -> i32 => 1\n" +
             "struct Leaf : Base\n    public let m: i32 = 100\n    public init() : base() => ()\n    override func slot(self: objref/Self) -> i32 => self.m\n" +
             $"func probe(r: {parameter}) -> i32\n    require r.read() == 7 else => $abort(\"read\")\n    require r.twice == 14 else => $abort(\"getter\")\n" +

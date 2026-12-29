@@ -160,7 +160,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                 self.q = q
         struct Gauge
             public var level: i32 = 0
-                set(value: i32) -> ()
+                set(value: i32)
                     storage = value
             public init() => ()
         struct Box
@@ -2539,10 +2539,10 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     var hits: i32 = 0
                     public var count: i32 = 0
                     public var mark: i32 = 0
-                        set(value: i32) -> () => storage = value
+                        set(value: i32) => storage = value
                     public computed level: i32
-                        get() -> i32 => self.hits
-                        set(value: i32) -> () => self.hits = value
+                        get() => self.hits
+                        set(value: i32) => self.hits = value
                     public init() => ()
                 struct WRack
                     public var gauge: WGauge = WGauge.init()
@@ -2556,8 +2556,8 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                 struct WPurse
                     var total: i32 = 0
                     public computed amount: WAmount
-                        get() -> WAmount => WAmount.init(self.total)
-                        set(value: WAmount) -> () => self.total = value.n
+                        get() => WAmount.init(self.total)
+                        set(value: WAmount) => self.total = value.n
                     public init() => ()
                 func vLocal() -> i32
                     var g = WGauge.init()
