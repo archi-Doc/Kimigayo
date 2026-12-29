@@ -18,7 +18,7 @@ taken in.
 - **Out of scope.** The groups `Raw`, `Async`, `Console`, `Text` and `Time` stay (§2.6). Weak references stay unsupported
   until PLAN P41; this plan only fixes how they are written.
 - **Start gate.** After the running simplification of SPEC (Q-1701 to Q-1707, Q-1713, Q-1714) and the three plans of
-  [docs/implementing](../implementing/README.md), when the owner moves this plan there.
+  [docs/implementing](README.md), when the owner moves this plan there.
 
 **In one sentence:** what is done to one object handle or one Place is written on it with `@`, and `Kimi.Intrinsics` is
 gone.
@@ -463,8 +463,8 @@ measured, not assumed.
 | --- | --- | --- |
 | P41 (`Weak`) | the four `Weak` operations and `cyclic` | AT4 before P41. If P41 comes first, it builds these forms and AT4 takes them over. |
 | [As Naming](<2026-10-20 As Naming Syntax and Implementation Plan.md>) | the clause `with => value` in `Intrinsics.kimi` | It goes with AT4. That plan's S2a meets three such library clauses today, two after AT1, one after AT4. |
-| [Named Conditions](<2026-12-26 Named Conditions and Implementation Plan.md>) | Milestones 39 and 43, §4.1's program | The second to land rewrites the lines. |
-| [Introduction-Site Requirements](<2026-10-21 Introduction-Site Requirements and Implementation Plan.md>) | the clauses of `cyclic` and of the group's functions | Independent; the parser files are serialized. |
+| [Named Conditions](<../proposals/2026-12-26 Named Conditions and Implementation Plan.md>) | Milestones 39 and 43, §4.1's program | The second to land rewrites the lines. |
+| [Introduction-Site Requirements](<../proposals/2026-10-21 Introduction-Site Requirements and Implementation Plan.md>) | the clauses of `cyclic` and of the group's functions | Independent; the parser files are serialized. |
 | PLAN G2609 | — | Closed by AT1. |
 
 ## 7. Verification
