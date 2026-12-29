@@ -163,7 +163,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
     internal BoundType Premised(BindingSymbol definition, BoundType type)
         => binding.CallableContractType(type, binding.ConstraintScope(definition.Declaration));
 
-    // SPEC 13.5.5, 8.2.3: the Type of a Place of a definition's body: premised, its pair layers kept (Binding.ValueForm's rule).
+    // A Place in a definition's body retains its written pair applications (Binding.ValueForm).
     internal BoundType ValueForm(BindingSymbol definition, BoundType type)
         => binding.ValueForm(type, binding.ConstraintScope(definition.Declaration));
 

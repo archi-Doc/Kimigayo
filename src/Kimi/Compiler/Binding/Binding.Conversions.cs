@@ -595,7 +595,7 @@ public sealed partial class Binding
                     return this.RecordWrite(conversion, this.BorrowFailure(conversion.Left, semantics == SemanticsKind.Uniq), conversion.Left);
                 }
 
-                adapted = this.AdaptedLayers(adapted, operandType, scope); // SPEC 13.5.5: a follow past the borrow sees the slot's own layers.
+                adapted = this.AdaptedLayers(adapted, operandType, scope); // Keep the slot's written Type inside the borrow.
                 Complete(conversion.Right, adapted);
                 HirTables.WriteConversion(conversion, ConversionBinding.Borrow);
                 return Complete(conversion, adapted);

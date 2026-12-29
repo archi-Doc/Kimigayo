@@ -296,7 +296,7 @@ public sealed partial class Binding
         if (expected is not null)
         {
             // SPEC 8.2.3: the binding input's form (a literal at T under `T is i32` is i32): the fit's, read; the binders' keeps the layers of its
-            // parts, which a value built for the position takes from it (13.5.5).
+            // parts for the value built there (ValueForm).
             var body = this.BodyForm(expected, scope);
             formed = this.ClassForm(this.ReadLayers(body, scope), scope, out _);
             expected = body.ContainsApplication ? this.ClassForm(this.BelowOwnerLayers(body, scope), scope, out _) : formed;

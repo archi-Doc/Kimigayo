@@ -430,8 +430,8 @@ public class PairCaseTypeTest
         => Assert.Equal((id, records), (id, DiagnosticCorpus.RecordProfile(program)));
 
     // SPEC 8.1.1, 8.2.3 (the owner's O-777): a layer `t/V` whose binder's own declaration admits owner alone meets any Type as V does, so a
-    // program gives the records of the one that writes V (each `t/(...)` and `u/(...)` over another Type left out, its Origin `@` with it),
-    // but where it follows or takes past the layer (13.5.5, PairFollowTest.AnOwnerLayerIsFollowed).
+    // program gives the records of the one that writes V alone. SPEC 13.5.5 also applies to V itself. The extra @follow that
+    // the compiler still accepts is tracked in PLAN G3458 (Q-1643, PairFollowTest.AnOwnerLayerIsFollowed).
     [Theory]
     [InlineData("func f<t/Y>(x: t@/(ref{origin c}/i32), w: ref{origin b}/i32, k: t/Y) -> (ref{b}/i32)\n    t is owner\n    return x\n", false)] // 8.1.1: owner has no outer Origin, so b annotates nothing
     [InlineData("func f<t/Y>(x: t@/(ref{origin c}/i32), w: ref{origin b}/i32, k: t/Y) -> (ref{c}/i32)\n    t is owner\n    return x\n", true)]

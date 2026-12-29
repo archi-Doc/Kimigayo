@@ -827,7 +827,7 @@ public class ArchitectureRulesTest
     // 315), J4 a slot's bindings agree (CallSlots.cs: the evidence at Infer's head and the kept binding in its
     // bound-slot branch; J4's parameter side, a pattern's Type parameter that is no slot of the solve, a nested callee's enclosing
     // parameter: R7-C3, F's C2 rulings 276 (1), 278), and (ii) a use's binding
-    // input (Expressions.cs: the expected Type, read for the fit and with its parts' owner layers for the binders, SPEC 13.5.5, PLAN G2467, and the bound Type; Variables.cs; Conversions.cs: a conversion's written target,
+    // input (Expressions.cs: the expected Type, read for the fit and with its parts' written applications for the binders, PLAN G2467, and the bound Type; Variables.cs; Conversions.cs: a conversion's written target,
     // BindConversionTarget, PLAN G1240; ControlFlow.cs: a join's common-Type sources, SelectCommonType's intake, PLAN G1226), and
     // (iii) a member step's receiver (R7-N1 c-b: MemberLookup.cs, QualifierSelection's
     // receiver Type; ResolvePath.cs, EvaluateProjection's normal form), and (v) a storage walk's reading of a projection at a by-value position (AssociatedTypes.Specification.cs:
@@ -838,8 +838,8 @@ public class ArchitectureRulesTest
     // AssociatedInference.cs, HeadForm): the extraction walk, InferredEvidence's pairing and an inferred binding's stored representative,
     // each in the head its evidence is formed in, (ix) SPEC 8.6.3's identification (PLAN G2607: Signatures.cs, SignatureRelation: a
     // requirement's part and an implementation's in the conformance scope; CallableContracts.cs: the pair the comparison's solve aligns there), (xi) SPEC 15.6.1's
-    // formation of a Type (PLAN G2467: OriginProof.cs, NextClause): the arguments its pairs split at, in the relation scope of the use that forms it, and (xii) SPEC
-    // 13.5.5's value Type (PLAN G2467: SemanticsAdaptations.cs, ValueForm): what a body's value has, its pair layers as written, beside CallableContractType, a
+    // formation of a Type (PLAN G2467: OriginProof.cs, NextClause): the arguments its pairs split at, in the relation scope of the use that forms it, and (xii) a
+    // value's representation (PLAN G2467: SemanticsAdaptations.cs, ValueForm): what a body's value has, its pair layers as written, beside CallableContractType, a
     // comparison's form (Keys.cs has the whole list); Keys.cs
     // is ClassForm's own recursion. J2 reads the classes, no form. NormalizedForm, J1's reading through ClassForm, is counted with it, so its callers
     // are reviewed rows too (G563-C's implementation review N2, F's G563C-6): Constraints.cs 5 (NormalizedForm's declaration and its

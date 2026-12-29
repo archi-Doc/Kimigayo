@@ -218,7 +218,7 @@ public sealed partial class Binding
 
     // SPEC 8.2.3 (DECISIONS BU-50): the read form as a body in `scope` reads it (a member access, a constructor's `self.f` included, a
     // Case payload's construction and pattern, a stored witness Field and its bridge): KeptType as the Type of a value there (ValueForm,
-    // which keeps the pair layers that a follow reads), so the use scope's premises complete a projection the storage keeps pending
+    // which keeps the written pair applications), so the use scope's premises complete a projection the storage keeps pending
     // (`HAd<T>`'s `T.Output` is T under `T is PrimitiveInteger`) and give it their form (`En<T>`'s payload `T.Item` is `(i32, bool)` under `T.Item is (i32, bool)`).
     private BoundType? PartTypeIn(BoundType declared, BoundType owner, BindingScope scope)
         => this.KeptType(declared, owner) is { } part ? this.ValueForm(part, scope) : null;

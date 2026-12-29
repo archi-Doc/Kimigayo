@@ -148,8 +148,8 @@ public sealed partial class Binding
     /// <summary>Substitutes Contract Self and normalizes completed associated identities without performing member selection.</summary>
     /// <remarks>A Type with neither an abstract part nor an Origin is its own image: a Contract's Self is a Parameter and normalization
     /// rewrites only abstract kinds, so a shared closed part is never walked (DECISIONS BU-19). Any other part is rewritten once per call
-    /// (contractParts, DECISIONS BU-64). The image keeps every pair layer as written, whatever its binder admits in the scope (SPEC
-    /// 13.5.5), but in a pair slot's argument (SlotArgument): a comparison reads the layers (ComparedType, ReadLayers, InOneForm).</remarks>
+    /// (contractParts, DECISIONS BU-64). The image retains written pair applications except at a pair slot's split (SlotArgument).
+    /// A comparison reads owner-only applications as their targets (ComparedType, ReadLayers, InOneForm, SPEC 8.2.3).</remarks>
     private BoundType ContractType(BoundType type, BindingScope scope, BoundType? self = null, bool normalize = true)
         => this.ContractTypeAnswer(type, scope, self, normalize).Image;
 

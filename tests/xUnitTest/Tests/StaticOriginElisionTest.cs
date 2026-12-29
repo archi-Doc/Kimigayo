@@ -43,7 +43,7 @@ public class StaticOriginElisionTest(ITestOutputHelper output)
     }
 
     // SPEC 15.4.1 (1), 15.3.1 (O-1260 (A)): an input's annotation that names a slot of the result fixes that slot, alone or in another input's Type, so the slot takes no meet of
-    // the inputs: a value of another input does not fill it (wrap-i), and the result lends what the annotated input lends (pairuse-i). Fail-before: CheckFaulted_Kd, wrap-i accepted.
+    // the inputs: a value of another input does not fill it (wrap-i), and the result lends what the annotated input lends (pairuse-i). Before O-1260: CheckFaulted_Kd, wrap-i accepted. Current dev passes both.
     [Theory]
     [InlineData("pair-v", "func pair(p: ref{ha}/i32, q: ref{hb}/i32) -> Pair{a: origin ha, b: origin hb} => Pair.init(p, q)\npublic func main() => ()\n", "")]
     [InlineData("pairuse-i", "func pair(p: ref{ha}/i32, q: ref{hb}/i32) -> Pair{a: origin ha, b: origin hb} => Pair.init(p, q)\npublic func main()\n    var m: i32 = 1\n    let n: i32 = 2\n    let r = pair(m@ref, n@ref)\n    m = 5\n    let s = r.x@follow + r.y@follow\n", "ComparisonLoanConflict_Kd: m = 5")]

@@ -680,7 +680,7 @@ public sealed partial class Binding
         actual = this.ClassForm(actual, frame.View, out _);
         var arguments = frame.Types;
 
-        // SPEC 8.2.3 Structure, 8.1.1: a plain slot takes an owner layer of the evidence (13.5.5: a follow of its values sees it) and a written
+        // SPEC 8.2.3 Structure, 8.1.1: a plain slot keeps the evidence's written application (ValueForm) and a written
         // layer meets it, binder by binder; any other part of the pattern and a pair slot's split meet its target.
         if (pattern.Kind != BoundTypeKind.SemanticsApplication &&
             !(pattern is { Kind: BoundTypeKind.Parameter, Symbol.Kind: not BindingSymbolKind.SemanticsTarget } && FrameSlot(binder.SlotOwner, pattern.Symbol!) >= 0))

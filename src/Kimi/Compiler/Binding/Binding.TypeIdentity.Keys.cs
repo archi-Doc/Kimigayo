@@ -154,7 +154,7 @@ public sealed partial class Binding
     //   requirement's part and an implementation's, in the conformance scope, and the pair that the comparison's solve aligns there
     //   (CompareCallableContracts). (x), SPEC 15.6.1's formation of a Type, whose pairs split at their arguments (8.15.2;
     //   Binding.OriginProof: NextClause; PLAN G2467), in the relation scope of the use that forms it, a callee's pattern in the callee's.
-    //   (xi), SPEC 13.5.5's value Type (Binding.SemanticsAdaptations: ValueForm; PLAN G2467), in the body's scope, a stored
+    //   (xi), a value's representation (Binding.SemanticsAdaptations: ValueForm; PLAN G2467), in the body's scope, a stored
     //   part as a body in the use's scope reads it included (PartTypeIn, a Case payload's pattern too; PLAN G2644). J2, the
     //   identity proposition, reads the classes (IdentityProven, among
     //   others ResolveAssociated's candidate agreement), no form. Every comparison of identical Types whose inputs are formed is one of

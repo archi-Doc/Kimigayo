@@ -174,8 +174,8 @@ public sealed partial class Binding
         return this.Form(semantics, target, IsBorrow(semantics) ? this.LentOrigin(this.BorrowOrigin(value, source, semantics), exclusive || IsExclusive(semantics)) : null);
     }
 
-    // SPEC 13.5.5, 8.2.3 (the owner's O-777 keeps the two apart): a value's Type as a body in `scope` has it: formed there (ContractType) and in
-    // its identity class's form (ClassForm), its pair layers as written. CallableContractType is the form that a comparison takes.
+    // A body's value representation retains written pair applications. SPEC 13.5.5 (O-1230 (A)) gives an owner-only application
+    // its target's operations. FollowablePair still accepts an extra @follow in some cases (PLAN G3458, Q-1643).
     internal BoundType ValueForm(BoundType type, BindingScope scope) => this.ClassForm(this.ContractType(type, scope), scope, out _);
 
     private static BoundType? FamilyCase(BoundType family, SemanticsKind mode)
@@ -844,8 +844,8 @@ public sealed partial class Binding
 
     // SPEC 8.1.2: a pair's `s/U` for an abstract binding: the pair's own target gives its original, with the occurrence's slot where it
     // is not the pair's `o` (AnnotatedOriginal); any other target an application, a plain type parameter's binding (no whole) included,
-    // whatever Semantics the binder admits: a premise admits a set (8.3.4), it makes no layer its target, so 13.5.5 follows the layer
-    // that is written (ValueForm) and a comparison reads it (ReadLayers).
+    // whatever Semantics the binder admits. This records the written form. Where the binder admits owner alone, the application
+    // denotes its target (SPEC 8.2.3, 13.5.5).
     // The one maker of an application: a written Type (BindTypeStructure), a substitution (ApplySemantics), a family
     // (FamilyApplication) and `x@s` (BindSemanticsAdaptation) read it; `x@s` with a borrow case makes its own.
     private BoundType PairApplication(BindingSymbol pair, BoundType target, BoundOrigin? origin)
@@ -858,9 +858,9 @@ public sealed partial class Binding
         => this.ReadsAsTarget(pair, view) ? target : this.types.Intern(BoundTypeKind.SemanticsApplication, pair, SemanticsKind.Parameter, [target], origin: origin);
 
     // SPEC 8.1.1 (the owner row), 8.2.3 Structure (a redundant `owner/` is interpreted before any comparison; the owner's O-777), 13.5.5: `type`
-    // as a comparison in `scope` reads it: each pair layer whose binder admits owner alone there is its target, and nothing else is formed. Read
-    // by a comparison alone, and by a pair slot's argument, whose split takes the layer (SlotArgument): what forms, stores or returns a Type
-    // keeps the layers (ContractType), since a follow, a selection and a Take see them. An interpretation of the Type, not an identity premise.
+    // as a comparison in `scope` reads it. Each pair application whose binder admits owner alone there is its target.
+    // A pair slot splits its argument at the resulting outer Semantics (SlotArgument). Values retain the written form
+    // (ValueForm). This reading contributes no identity premise.
     // A Type is read only in a scope whose terms it is written in: the scope that writes it and every scope nested in that one, which only adds
     // premises; never a callee's pattern while a slot of it is open, nor a declared Type's image in its binder's scope (DeclaredImage's (a)).
     private BoundType ReadLayers(BoundType type, BindingScope scope) => this.semanticsBound || this.clausesBindable ? this.LayersRead(type, scope) : type;
@@ -955,7 +955,7 @@ public sealed partial class Binding
         => left is not null && right is not null && this.InOneForm(left, right, scope) is var (a, b) ? TyCtxt.StorageMatches(a, b) : TyCtxt.StorageMatches(left, right);
 
     // A part's Type as it adapts (`adapted`, AdaptInput's), with the pair layers of its own Type `actual`, taken or lent as it is, or borrowed
-    // again: a follow of an explicit borrow, and of a value of the slot an argument binds, sees them (13.5.5). Another adaptation gives a Type of
+    // again. This keeps the written representation in the slot or below an explicit borrow. Another adaptation gives a Type of
     // its own.
     private BoundType AdaptedLayers(BoundType adapted, BoundType actual, BindingScope scope)
     {
@@ -975,9 +975,8 @@ public sealed partial class Binding
         BoundType Over(BoundType layer, BoundType target) => this.types.Rebuild(layer, [target], layer.Origin, (BoundOrigin[])layer.OriginArguments);
     }
 
-    // SPEC 8.1.1, 13.5.5 (the owner's O-777): the Type that Type argument `written` binds `slot` to: the normalized one where the slot is a
-    // pair's, whose split takes its outer Semantics, so an outermost owner layer is its target; the layers below it, and any other slot's, are
-    // bound too, which a follow of a value of that Type sees.
+    // SPEC 8.1.1, 8.2.3: a pair slot splits its argument at the outer Semantics of the target below any owner-only applications.
+    // Below that split, and at a plain slot, the binding keeps the written applications.
     private BoundType SlotArgument(BindingSymbol slot, BoundType written, BindingScope scope)
         => slot.Kind == BindingSymbolKind.SemanticsTarget ? this.BelowOwnerLayers(written, scope) : written;
 

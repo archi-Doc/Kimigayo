@@ -243,8 +243,8 @@ internal static partial class MirTypes
     internal static BoundType? Premised(TyCtxt types, MirBody body, BoundType? type)
         => type is { HasAbstractPart: true } && body.Key.Decl is { } definition ? types.Premised(definition, type) : type;
 
-    // SPEC 13.5.5, 8.2.3: the Type of a Place of the body, what it selects and follows: premised (Premised), its pair layers kept, which a
-    // Follow projection passes whatever Semantics the premises admit (TyCtxt.ValueForm). A comparison of two Types reads Premised.
+    // A Place retains its written pair applications (TyCtxt.ValueForm). An owner-only application adds no followable layer
+    // under SPEC 13.5.5 (PLAN G3458). A comparison of two Types reads Premised.
     [return: NotNullIfNotNull(nameof(type))]
     internal static BoundType? ValueForm(TyCtxt types, MirBody body, BoundType? type)
         => type is { HasAbstractPart: true } && body.Key.Decl is { } definition ? types.ValueForm(definition, type) : type;

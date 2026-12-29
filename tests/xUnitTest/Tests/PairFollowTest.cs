@@ -8,9 +8,8 @@ using Xunit;
 
 namespace XunitTest;
 
-/// <summary>SPEC 13.5.5 pair layers: a pair s/T whose admitted set lies in value or valueborrow is a safe value-reference
-/// layer that may or may not exist. @follow selects its direct target; each operation applies the rule of every admitted
-/// Semantics, takes the weakest capability and never offers Take.</summary>
+/// <summary>SPEC 13.5.5: when s admits owner alone, s/T is T. For a qualifying pair layer @follow selects its direct target,
+/// takes the weakest capability over the admitted cases and never offers Take.</summary>
 public class PairFollowTest
 {
     private const string Box =
@@ -794,8 +793,8 @@ public class PairFollowTest
         Assert.Equal(code is { } expected ? [expected] : Array.Empty<DiagnosticCode>(), c.Binding.Issues.Select(x => x.Code));
     }
 
-    // SPEC 13.5.5, 8.3.4 (PLAN G2467): a premise admits a set of Semantics and makes no pair layer its target, so a body follows a written
-    // layer, and takes nothing past it, under `s is owner` as under `s is owner or uniq`, wherever the layer stands.
+    // SPEC 13.5.5 (O-1230 (A)): owner or uniq gives a qualifying pair layer. With owner alone the Type is P. The owner-only
+    // rows record the compiler's extra @follow and Take restriction pending PLAN G3458 (Q-1643).
     [Theory]
     [InlineData("p: s/P", "p")]
     [InlineData("p: s/P", "(p@move)")]
@@ -815,8 +814,8 @@ public class PairFollowTest
             => string.Join(' ', MinimalEmissionTest.Analyze(Selected + $"func g<s/T>(value: s/T, {parameter}) -> i32\n    s is {premise}\n    {body}").Binding.Issues.Select(static x => x.Code));
     }
 
-    // SPEC 13.5.5, 8.2.3 Structure (PLAN G2467): only a comparison reads an owner layer, and what forms a Type keeps the layers its sources write, so a
-    // value that a join, a Case, a callable value, a projection or a solved or explicit slot gives is followed, and nothing is taken past its layer.
+    // A join, Case, callable value, projection or slot retains the written application. For owner alone the following
+    // @follow and Take results record the same limitation (PLAN G3458, Q-1643). Only owner or uniq qualifies here.
     [Theory]
     [InlineData("let r = if b => p@move else => q@move")]
     [InlineData("let r = match b\n        true => p@move\n        false => q@move")]
@@ -843,7 +842,7 @@ public class PairFollowTest
     }
 
     // SPEC 8.10, 10.8, 14.9.2 (PLAN G2467): a Closure's written header meets a Callable signature whose slot another argument binds to the same
-    // layered Type, and a parameter typed through one takes the layer; an inferred array's element keeps its sources'.
+    // written Type. With owner alone the accepted @follow on i32 records PLAN G3458 (Q-1643).
     [Theory]
     [InlineData("owner", "let r = ap(func [] (v: z/i32) -> z/i32 => v, x)\n    return r@follow")]
     [InlineData("owner", "return hc(func [] (v) => v@follow, x)")]
