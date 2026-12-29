@@ -367,6 +367,13 @@ public sealed partial class Binding
 
                     if (this.SpecificationPart(conformance, identity) is { } part)
                     {
+                        if (this.WrittenBinding(conformance, identity) is { } waiting && this.PendingAssociatedType(waiting) && this.AwaitsValue(waiting))
+                        {
+                            // SPEC 8.5.5: the clause names a value that is undecided or at a limit, which is no failure of the clause: the Type is the one it writes.
+                            conformance.AssociatedStorage[identity] = waiting;
+                            continue;
+                        }
+
                         // SPEC 23.1.2: an identity whose explicit specification did not bind is never inferred; its absence rests on
                         // that specification, while every other missing identity still reports.
                         specification ??= (part, identity.Symbol.Declaration);
@@ -562,7 +569,18 @@ public sealed partial class Binding
 
                 var selected = match.Member!;
                 var selection = match.Selection;
+                var (error, failed) = (this.ScopeReads.Error, this.failedCause);
+                (this.ScopeReads.Error, this.failedCause) = (null, null); // This requirement's own.
                 var (compatibility, bound) = this.CompatibleRequirement(conformance, function, (FunctionKoto)selected.Declaration, self, scope, selection);
+                var limiting = compatibility == ConstraintProof.Error && (this.ScopeReads.Error ?? this.failedCause) is { Use: { } cause } &&
+                    this.RestHolding(cause, static (binding, node) => binding.LimitRecord(node)) is not null;
+                (this.ScopeReads.Error, this.failedCause) = (error ?? this.ScopeReads.Error, failed ?? this.failedCause);
+                if (limiting)
+                {
+                    proof = Part(proof, compatibility); // SPEC 8.3.3 Limits, 23.1.2: what failed rests on a value at a limit, whose record is the only one.
+                    continue;
+                }
+
                 if (compatibility is ConstraintProof.Error or ConstraintProof.Refuted)
                 {
                     // SPEC 8.11.4: an implementation's bounded Callable clause the requirement's premises do not declare (Related, role 0)
@@ -901,11 +919,19 @@ public sealed partial class Binding
     private (ConstraintProof Proof, IsKoto? Bound) CompatibleRequirement(BoundConformancePath conformance, FunctionKoto requirement, FunctionKoto implementation, BoundType self, BindingScope scope, MemberSelection selection)
     {
         // As a Property's (VerifyPropertyRequirement): a header that waited for a value while it was bound or identified completes here.
+        // What a header read is no cause of this verdict.
+        var (error, failed) = (this.ScopeReads.Error, this.failedCause);
         this.BindHeader(HirTables.Symbol(requirement)!);
         this.BindHeader(HirTables.Symbol(implementation)!);
-        if (this.SuppliesNoEvidence(new(requirement), new(implementation)) || ((implementation.Modifier & ModifierKind.Unsafe) != 0 && (requirement.Modifier & ModifierKind.Unsafe) == 0) || !this.ConformanceAccessible(conformance, implementation))
+        (this.ScopeReads.Error, this.failedCause) = (error, failed);
+        if (((implementation.Modifier & ModifierKind.Unsafe) != 0 && (requirement.Modifier & ModifierKind.Unsafe) == 0) || !this.ConformanceAccessible(conformance, implementation))
         {
-            return (ConstraintProof.Error, null);
+            return (ConstraintProof.Refuted, null); // SPEC 8.6.3: the implementation's own fault, whatever a value is that its header names.
+        }
+
+        if (this.SuppliesNoEvidence(new(requirement), new(implementation)))
+        {
+            return (ConstraintProof.Error, null); // It rests on the failed declaration (ReadFailedDeclaration).
         }
 
         var identity = new BoundRequirement(HirTables.Symbol(requirement)!, conformance.Contract);
