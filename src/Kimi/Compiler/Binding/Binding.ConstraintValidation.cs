@@ -248,6 +248,39 @@ public sealed partial class Binding
         return any;
     }
 
+    // SPEC 8.2.3, 8.3.3 (DECISIONS Q70): whether the Type that each Contract's scope makes its Self conforms to the Contract, by what the declarations
+    // give alone: `Self is C` is a premise there, which ProveConformance would join, and is held pending. Refuted is the Contract's premise error,
+    // used or not. Unknown (an abstract Self too) is left to the uses' proofs, and an Error rests on another record. All are asked before one is
+    // recorded, so no order of the declarations decides. Once in a pass: a Contract has one rank (HeaderRank). The error is one of the scope's
+    // identity premise errors (identityRecorded), recorded beside those of its classes, so the Contract keeps its context
+    // (KeepsPremiseErrorContext): its step, which comes later, judges its other premises as in a valid view.
+    private void JudgeContractSelves(BindingMode mode)
+    {
+        List<BindingScope>? refuted = null;
+        foreach (var shape in this.contractShapes)
+        {
+            var (contract, scope) = (shape.Symbol, this.scopes[shape.Symbol.Declaration]);
+            var self = this.ContractSelfType(contract);
+            this.failedCause = null;
+            this.BeginProof(scope.Owner);
+            this.ConformanceInput(ref self, ref contract, scope);
+            if (this.EndProof(this.ConformanceEvidence(self, contract, scope, QuerySite.Nested)) == ConstraintProof.Refuted)
+            {
+                (refuted ??= new()).Add(scope);
+            }
+        }
+
+        for (var i = 0; i < refuted?.Count; i++)
+        {
+            var owner = refuted[i].Owner;
+            var site = this.OpenQuerySite(owner);
+            _ = this.RecordIdentityPremiseError(refuted[i], mode);
+            _ = this.identityRecorded.TryAdd(refuted[i], (this.RecordedFailure(owner) == BindingRequirement.None, false, null, (this.identityClauses.Count, 0)));
+            this.RecordConstraint(owner, BindingRequirement.InvalidConstraint, [], BindingState.Invalid);
+            this.CloseQuerySite(site);
+        }
+    }
+
     // The running pass's environments, its own modules' scopes (In, PLAN G949 S1-r2), judged before the bodies and again after them only
     // when a judgment's inputs may have changed since the last walk: a judgment acts on an Error, which rests on a failed input or on
     // contradictory evidence that only a failure changes, and every write of either advances

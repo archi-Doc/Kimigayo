@@ -74,11 +74,12 @@ public sealed partial class Binding
     private readonly Dictionary<BindingScope, (int Serial, IdentityClasses Classes, ICheckCause? Limit)> identityClasses = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<BindingScope, (int Serial, IdentityClasses Classes, ICheckCause? Limit)> identityGrounds = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<BindingScope> identityBuilding = new(ReferenceEqualityComparer.Instance);
-    // A scope's recorded premise error, written by the validation step (RecordIdentityPremiseError, the one recorder) before its first
-    // record, once per pass: whether it is the owner's failure (the owner had none before it), whether an own class reached the closure
-    // limit, and the site of its first record when the owner rests on its records (R7-C3 C3d: no record at the owner and no failure of
-    // its own; an own clause or the supplier, the owner's published cause, written as its identity rest, and the owner's own checks are
-    // its readers), else null; and its own premise clauses holding a group record, a range of identityClauses (HoldsGroupRecord).
+    // A scope's recorded premise error, written by the validation step (RecordIdentityPremiseError, the one recorder of the classes' errors)
+    // and by JudgeContractSelves (a Contract that the Type its Self is does not meet) before the first record, once per pass: whether it is
+    // the owner's failure (the owner had none before it), whether an own class reached the closure limit, and the site of its first record
+    // when the owner rests on its records (R7-C3 C3d: no record at the owner and no failure of its own; an own clause or the supplier, the
+    // owner's published cause, written as its identity rest, and the owner's own checks are its readers), else null; and its own premise
+    // clauses holding a group record, a range of identityClauses (HoldsGroupRecord).
     private readonly Dictionary<BindingScope, (bool Own, bool Limited, Koto? Site, (int Start, int Count) Clauses)> identityRecorded = new(ReferenceEqualityComparer.Instance);
     private readonly List<(int Group, byte State)> identityGroups = new(); // OwnError's own error groups (R7-C3 C3d), a stack of ranges
     private readonly List<Koto> identityClauses = new(); // identityRecorded's clause ranges, reused between passes
@@ -1435,6 +1436,12 @@ public sealed partial class Binding
         this.identityParts.RemoveRange(parts, this.identityParts.Count - parts);
         return cause;
     }
+
+    // SPEC 8.2.3 ("never again at uses"), 23.1.2: whether two applications of one associated Type read a class whose premise error is recorded: no
+    // equivalent says which of their Origins answer each other, so what these owe rests on that record.
+    private bool OriginsRest(BoundType a, BoundType b, QuerySite site)
+        => this.identityRecorded.Count != 0 && a.Kind == BoundTypeKind.AssociatedProjection && ReferenceEquals(a.Symbol, b.Symbol) && site.Node is { } at &&
+            this.IdentityPremiseErrorRead(this.ConstraintScope(at), a, b) is not null;
 
     // A judgment's read of an erroneous class or failed input (IdentityPremiseErrorRead) is its proof's limit.
     private void ReadIdentityPremiseError(BindingScope scope, BoundType a, BoundType? b = null)
