@@ -1574,3 +1574,27 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3898** (Front, closed by Back; class 2) by Q-1752 (W-730, DECISIONS R7-M814): a getter's written projection with an unproven relation gave an internal error beside its mismatch. A getter writes no result now.
   - **G1916** (Front, closed by Back; class 4, the owner's O-695 (a)) by Q-1752 (W-730, DECISIONS R7-M814): a getter's written result was compared with a Property Type that rests on a limit. A getter writes no result now; the extra record itself was gone before (dev 3ea96b570).
   - **G3897** (Front, closed by Back; class 3) by Q-1752 (W-730, DECISIONS R7-M814): a getter's clause did not reach a condition in its Property's header, so a projection or a constrained Type there was refused. The header is the getter's result and has its clauses now.
+  - **G2943** (Middle, class 1) goes to UNSETTLED_CODE UC45: unrealistic, no harm (the Middle's sorting, `artifacts/units/repairs/m-class1/sort.md`).
+  - **G3172** (Middle, class 1) goes to UNSETTLED_CODE UC45: unrealistic, no harm (the Middle's sorting, `artifacts/units/repairs/m-class1/sort.md`).
+  - **G3173** (Middle, class 1) goes to UNSETTLED_CODE UC45: unrealistic, no harm (the Middle's sorting, `artifacts/units/repairs/m-class1/sort.md`).
+  - **G3185** (Middle, class 1) goes to UNSETTLED_CODE UC45: unrealistic, no harm (the Middle's sorting, `artifacts/units/repairs/m-class1/sort.md`).
+  - **G3716** (Middle, class 1) goes to UNSETTLED_CODE UC45: unrealistic, no harm (the Middle's sorting, `artifacts/units/repairs/m-class1/sort.md`).
+  - **G3236** (Middle, class 1) goes to UNSETTLED_CODE UC45: unrealistic, no harm (the Middle's sorting, `artifacts/units/repairs/m-class1/sort.md`).
+  - **G3167** (Middle, class 1) goes to UNSETTLED_CODE UC45: unrealistic, no harm (the Middle's sorting, `artifacts/units/repairs/m-class1/sort.md`; its page held it VALID, a blind reader INVALID at .62).
+  - **G3556** (Middle, class 1) goes to UNSETTLED_CODE UC46: unrealistic, no harm (the Middle's sorting, `artifacts/units/repairs/m-class1/sort.md`).
+  - **G3578** (Middle, class 1) goes to UNSETTLED_CODE UC46: unrealistic, no harm (the Middle's sorting, `artifacts/units/repairs/m-class1/sort.md`).
+  - **G3232** (Middle, class 1) goes to UNSETTLED_CODE UC47: unrealistic, no harm (the Middle's sorting, `artifacts/units/repairs/m-class1/sort.md`).
+  - **G3413** (Middle, class 1) goes to UNSETTLED_CODE UC48: unrealistic, no harm (the Middle's sorting, `artifacts/units/repairs/m-class1/sort.md`).
+  - **G3627** (Middle, class 1) goes to UNSETTLED_CODE UC49: unrealistic, no harm (the Middle's sorting, `artifacts/units/repairs/m-class1/sort.md`).
+  - **G3228** (Middle, class 1) goes to UNSETTLED_CODE UC49: unrealistic, no harm (the Middle's sorting, `artifacts/units/repairs/m-class1/sort.md`).
+  - **G3610** (Middle, class 1) goes to UNSETTLED_CODE UC50: unrealistic, no harm (the Middle's sorting, `artifacts/units/repairs/m-class1/sort.md`).
+  - **G3784** (Middle, class 1) goes to UNSETTLED_CODE UC51: unrealistic, no harm (the Middle's sorting, `artifacts/units/repairs/m-class1/sort.md`).
+  - **G3443** (Middle, class 1) closes: its program is VALID by DECISIONS R7-M710 (`artifacts/units/repairs/m-class1/sort.md`).
+  - **G3188** (Back, class 1, native in safe code) by Q-1754 (W-731, DECISIONS R7-M810, Q89, Q105): in a circle of conformances a way that leads back owes its conditions; the 18 natives that printed 0 for 41 are refused.
+  - **G3827** (Back, class 1, native in safe code) by Q-1754 (W-731, DECISIONS R7-M810): the same circle through a requirement's own Origin; `q1754/g3827/p/e-nat` printed 50 at O0 and 0 at O2 for 41.
+  - **G3808** (Back) by Q-1754 (W-731, DECISIONS R7-M810): a conformance that nothing but itself proves is refused.
+  - **G3920** (Back, class 1, native in safe code) by Q-1781 (W-731, DECISIONS R7-M813): a call inside an inner Closure may store by a relation that the declaration around the callee or a Type of its Constraint `T is C` gives, and the Closure around the caller published too few Origins (`0` for 41).
+  - **G3794** (class 1 by O-808 (a)) goes to UNSETTLED_CODE UC43: no route to harm, no ordinary program (`artifacts/units/g3920/design.md`, section 9).
+  - **G4008** is the same defect as G4049, which stays open: a getter's clause is judged more strictly than a method's. Q-1752's AR2 did not close it (closing check of the plan, 12-30).
+  - **26 rows of internal errors** by Front's study of 12-30 (`artifacts/units/f-repairs/faults/study.md`, 554 programs on dev W-729 and W-730): every named program answers rightly today, and the units that ended the errors were not searched. **Accepted:** G601, G1209, G1767, G1893, G2015, G2025, G2236, G2268, G2666, G3011, G3453, G3704, G3718, G3729. **Refused by their own record alone:** G958, G1774, G2069, G2339, G2647, G3026, G3176, G3222, G3317, G3768. **Their form is gone** (a stored Property states its Type, SPEC 11.6): G2975, G2985. Rows of tests for G2015, G2025, G2236, G2268, G3453 and G3704 come with Q-1793.
+  - **G971, G1087** by Front's study of 12-30: their programs are INVALID, a Contract whose associated Type has to conform to the same Contract is a premise error at the Contract (SPEC 8.3.3, Recursive Contracts), and `CyclicBinding_Kd` there comes at once, at 16 and 64 links. G1087's time, asked on a VALID chain through Contracts that differ, is flat to depth 120 (`f-repairs/faults/ch/`).

@@ -601,6 +601,8 @@ public sealed partial class Binding
                 return this.BindBaseReference(baseReference, scope);
             case IdentifierNameKoto identifier:
                 return this.BindName(identifier, scope);
+            case InvocationKoto { Method: TypeSemanticsKoto { BareOperation: { } word } } operation:
+                return this.BindAtOperation(operation, word, scope, expected);
             case InvocationKoto invocation:
                 var called = this.BindCall(invocation, scope, expected);
                 this.CheckLiteralArguments(invocation); // SPEC 17.5.4

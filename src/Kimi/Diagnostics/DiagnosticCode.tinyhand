@@ -634,7 +634,7 @@
 
   + Name="ExclusivePathTake_Kd"
     Category="Language"
-    Message="This Place is reached through a layer that offers no Take; assign a new value to it, or take the old one out with Kimi.Intrinsics.exchange, instead of moving it"
+    Message="This Place is reached through a layer that offers no Take; assign a new value to it, or take the old one out with @exchange, instead of moving it"
 
   + Name="ReceiverShapeMismatch_Kd"
     Category="Language"
