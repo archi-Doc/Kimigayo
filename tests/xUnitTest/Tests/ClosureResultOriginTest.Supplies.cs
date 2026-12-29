@@ -440,6 +440,26 @@ public partial class ClosureResultOriginTest
     public void APremiseBesideABoundOfAnOpenInitializerIsAskedOfThePremisesAsTheyStand(string form, string after, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, InitializerBoundProgram(after), records);
 
+    // SPEC 15.6.1: what a Callable condition relates over a region of the body is a relation of that body, whoever left it: the formation of a Type whose own clause rests on it, which leaves none,
+    // and each part of a use hold by the rows of a use of the same condition (LeftToBody, OwedAt). The use reports it where it fails. Fail-before: a trial that
+    // knew the rows by their use refused each valid one.
+    [Theory]
+    [InlineData("var", "let w = Vk.init(W.init(s@move, c))\n    let n = use(w@ref)", "UnsatisfiedOriginRelation_Kd: let n = use(w@ref)")]
+    [InlineData("copied", "let w = Vk.init(W.init(s@move, c))\n    let q = w@ref\n    let r = q\n    let n = use(r)", "UnsatisfiedOriginRelation_Kd: let n = use(r)")]
+    [InlineData("closure", "let g = func [s@move, c] () -> i32\n        let w = Vk.init(W.init(s@move, c))\n        return use(w@ref)\n    let n = g@move()", "UnprovenOriginRelation_Kd: return use(w@ref)")]
+    [InlineData("operator", "let w = Vk.init(W.init(s@move, c))\n    let m = use(w@ref)\n    let n = w + 1", "UnsatisfiedOriginRelation_Kd: let m = use(w@ref) | UnprovenConstraint_Kd: let n = w + 1")]
+    [InlineData("annotated", "var w: Option<Vk<W<((ref{origin x}/i32) -> i32), ref{origin y}/i32>>> = .None\n    w = .Some(Vk.init(W.init(s@move, GIVEN)))\n    let n = match w@ref\n        .Some(let v) => use(v)\n        .None => 0", "UnsatisfiedOriginRelation_Kd: w = .Some(Vk.init(W.init(s@move, own[0]@ref))) | UnprovenConstraint_Kd: w = .Some(Vk.init(W.init(s@move, own[0]@ref)))")]
+    public void AFormationHoldsByWhatAUseLeavesInItsBody(string form, string body, string records)
+    {
+        var program = "func sink(x: ref{static}/i32) -> i32 => 1\ngroup G\n    public let ten: i32 = 10\ncontract Gives\n    func go(self: ref/Self) -> i32\n" +
+            "struct W<F, X>\n    Self is Gives when F is Callable<(X) -> i32>, X is Copy\n        public func go(self: ref/Self) -> i32 => self.f(self.x)\n    public let f: F\n    public let x: X\n" +
+            "    public init(f: F, x: X)\n        self.x = x@move\n        self.f = f@move\nstruct Vk<K>\n    K is Gives\n    Self is Addable<i32>\n    associate Output is i32\n    public let k: K\n" +
+            "    public init(k: K) => self.k = k@move\n    public func added(self: ref/Self, right: ref/i32) -> i32 => self.k.go()\nfunc use<K>(v: ref/Vk<K>) -> i32\n    K is Gives\n    return v.k.go()\n" +
+            $"public func main()\n    let own: Array<i32> = [343, 7]\n    let s: (ref{{static}}/i32) -> i32 = sink\n    var c = GIVEN\n    {body}\n";
+        CompilationTestHelper.AssertRecordsAtLines(form + "-v", program.Replace("GIVEN", "G.ten@ref", StringComparison.Ordinal), string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines(form + "-i", program.Replace("GIVEN", "own[0]@ref", StringComparison.Ordinal), records);
+    }
+
     private static string InitializerBoundProgram(string after)
         => "contract Parts\n    associate A\n    associate B\n    associate C\ncontract Source\n    associate X{origin a} is Parts\n    func x(self: ref/Self, v: ref{origin q}/i32) -> Self.X{q}\n" +
             "func same<E>(x: E) -> E => x@move\nfunc f<V>(p: ref/V, y: uniq/Option<ref{origin w}/i32>, x: Option<ref{w}/(V.(Parts).A, V.(Parts).B, V.(Parts).C)>) -> i32\n    V is Parts\n    return 1\n" +

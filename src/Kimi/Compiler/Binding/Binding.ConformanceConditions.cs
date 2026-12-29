@@ -1803,7 +1803,7 @@ public sealed partial class Binding
 
         if (this.owedKeys.Count > first)
         {
-            this.owedRows[(SourceRef.Written(this.VerdictUse(at.Use)), constraint)] = (first, this.owedKeys.Count - first);
+            this.owedRows[this.OwedAt(constraint, this.formingBody, at.Use)] = (first, this.owedKeys.Count - first);
         }
 
         this.DropComparisonRows(start);
@@ -1865,11 +1865,16 @@ public sealed partial class Binding
             (subject.Kind == BoundTypeKind.Function ? new RelationWalk(this, this, use, OriginPart.Judged).Compare(new(subject), this.ContractComparison(required, this.comparisonRows))
                 : this.DefinitionContractFits(subject, required, use, this.comparisonRows).Proof == ConstraintProof.Proven);
 
-    // Whether the condition `constraint`, as its proof normalizes it, holds by the rows that the use being judged left in its body (OweRelations), each of which still stands, so that A5
+    // Where the rows of `constraint` prove it: those of a Callable, whose comparison is one of the body's (SPEC 15.6.1), in the whole of `body`, where a Type is formed and at each part of a use
+    // too; those of another at `use` alone, whose Constraint they prove and no other's (SPEC 8.2.3).
+    private (ExecutableBody Body, SourceRef Use, BoundConstraint Clause) OwedAt(BoundConstraint constraint, ExecutableBody body, Koto? use)
+        => (body, constraint.Kind == ConstraintKind.Callable || use is null ? default : SourceRef.Written(this.VerdictUse(use)), constraint);
+
+    // Whether the condition `constraint`, as its proof in `scope` normalizes it, holds by the rows that a use left in that body (OweRelations, OwedAt), each of which still stands, so that A5
     // judges it. One may be dropped later, so no answer that rests on them is kept (ReadBodyBinding).
-    private bool LeftToBody(BoundConstraint constraint)
+    private bool LeftToBody(BoundConstraint constraint, BindingScope scope)
     {
-        if (this.owedRows.Count == 0 || this.runningSite.Node is not { } use || !this.owedRows.TryGetValue((SourceRef.Written(use), constraint), out var left))
+        if (this.owedRows.Count == 0 || !this.owedRows.TryGetValue(this.OwedAt(constraint, this.JudgedBody(scope), this.runningSite.Node), out var left))
         {
             return false;
         }

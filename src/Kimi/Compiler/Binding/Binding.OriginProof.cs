@@ -33,8 +33,8 @@ public sealed partial class Binding
     private readonly List<BindingObligation> comparisonRows = new();
 
     // SPEC 15.6.1 ("one of that body's relations and is judged with them"), 8.2.3: the relations over a region that a condition of a use left as rows of its body
-    // (OweRelations), by the use and the condition as its proof normalizes it: a range of the rows' keys. Its one reader is that proof, which forms no row (LeftToBody).
-    private readonly Dictionary<(SourceRef Use, BoundConstraint Clause), (int Start, int Count)> owedRows = new();
+    // (OweRelations), by where they prove it (OwedAt) and the condition as its proof normalizes it: a range of the rows' keys. Its one reader is that proof, which forms no row (LeftToBody).
+    private readonly Dictionary<(ExecutableBody Body, SourceRef Use, BoundConstraint Clause), (int Start, int Count)> owedRows = new();
     private readonly List<ObligationKey> owedKeys = new();
 
     // The places of the two Types that LeavesPlaces compares, reused.
