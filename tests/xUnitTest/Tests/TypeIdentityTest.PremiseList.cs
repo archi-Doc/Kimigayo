@@ -1,0 +1,62 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using Xunit;
+
+namespace XunitTest;
+
+// SPEC 8.3.2, 8.3.4: what a declaration's readers find in premises that stand two Contracts away.
+public partial class TypeIdentityTest
+{
+    // E1 says `s is ref`, E2 `s is owner`, each through an associated Type; both leave s no Semantics.
+    private const string FarSets = "contract Rd<s/U>\n    associate P\n    s is ref\ncontract Ow<s/U>\n    associate Q\n    s is owner\ncontract E1<s/U>\n    associate X is Rd<s/U>\ncontract E2<s/U>\n    associate Y is Ow<s/U>\n" +
+        "func need<r/W>(x: r/W) -> i32\n    r is ref\n    return 0\nfunc needUniq<r/W>(x: r/W) -> i32\n    r is uniq\n    return 0\n";
+
+    private const string NamedRd = "ref/T.(E1<s/U>).X.(Rd<s/U>).P";
+    private const string NamedOw = "ref/V.(E2<s/U>).Y.(Ow<s/U>).Q";
+    private const string EmptySet = "    T is E1<s/U>\n    V is E2<s/U>\n";
+
+    private const string FarFlags = "contract Flag\ncontract Yes<X>\n    associate P\n    X is Flag\ncontract FarYes<X>\n    associate N is Yes<X>\ncontract No<X>\n    X is not Flag\ncontract FarNo<X>\n    associate N is No<X>\n" +
+        "func needFlag<K>(k: ref/K) -> i32\n    K is Flag\n    return 0\nfunc f<A, T, V>(a: ref/A, y: ref/T.(FarYes<A>).N.(Yes<A>).P, v: ref/V) -> i32\n    T is FarYes<A>\n    V is FarNo<A>\n";
+
+    private const string FarOwned = "contract H\n    associate Y\ncontract Holds: H\n    Self.(H).Y is Owned\ncontract Lends: H\n    Self.(H).Y is not Owned\ncontract Far\n    associate X is H\ncontract FarHolds: Far\n    Self.(Far).X is Holds\ncontract FarLends: Far\n    Self.(Far).X is Lends\n";
+
+    private const string FarPayload = "contract H\n    associate Y\ncontract Payload: H\n    Self.(H).Y is ObjectPayload\ncontract NoPayload: H\n    Self.(H).Y is not ObjectPayload\ncontract Far\n    associate X is H\ncontract K1: Far\n    Self.(Far).X is Payload\ncontract K2: Far\n    Self.(Far).X is NoPayload\n" +
+        "func needOwner<s/U>(x: ref/s/U) -> i32\n    s is owner\n    return 0\n";
+
+    private const string FarIdentity = "contract Flag\ncontract H\n    associate Y\ncontract Int: H\n    Self.(H).Y is i32\ncontract Same<Q>: H\n    Self.(H).Y is Q\ncontract Far\n    associate X is H\ncontract K1: Far\n    Self.(Far).X is Int\ncontract K2<Q>: Far\n    Self.(Far).X is Same<Q>\n" +
+        "func needNoFlag<Z>(z: ref/Z) -> i32\n    Z is not Flag\n    return 0\n";
+
+    // The set of a pair is what every available premise leaves. Where it is empty, whatever asks for s has the Error, also what one premise states word for
+    // word (union: t's cases fall to s where t is owner), and so has the clause on s that the declaration writes; where nothing asks, a value of s/U is
+    // moved like any other, also by an adaptation that stands outside the scope of the second premise, and a projection's own `(Rd<s/U>)` asks nothing (8.5.2).
+    [Theory]
+    [InlineData("need-v", "func f<s/U, T>(x: s/U, t: ref/T) -> i32\n    T is E1<s/U>\n    return need(x@move)\n", "")]
+    [InlineData("copy-v", "func f<s/U, T>(x: s/U, t: ref/T) -> (s/U, s/U)\n    T is E1<s/U>\n    return (x, x)\n", "")]
+    [InlineData("idle-v", "func f<s/U, T, V>(x: s/U, t: ref/T, v: ref/V) -> s/U\n" + EmptySet + "    let y = x@move\n    return y@move\n", "")]
+    [InlineData("named-v", "func f<s/U, T, V>(x: s/U, p: " + NamedRd + ", q: " + NamedOw + ") -> s/U\n" + EmptySet + "    let y = x@move\n    return y@move\n", "")]
+    [InlineData("inner-v", "func f<s/U, T>(x: s/U, p: " + NamedRd + ") -> i32\n    T is E1<s/U>\n    var z = x@move\n    let y = z@s\n    func g<V>(q: " + NamedOw + ") -> i32\n        V is E2<s/U>\n        return 1\n    _ = y@move\n    return 1\n", "")]
+    [InlineData("need-i", "func f<s/U, T, V>(x: s/U, t: ref/T, v: ref/V) -> i32\n" + EmptySet + "    return need(x@move)\n", "InvalidConstraint_Kd: return need(x@move)")]
+    [InlineData("other-i", "func f<s/U, T, V>(x: s/U, t: ref/T, v: ref/V) -> i32\n" + EmptySet + "    return needUniq(x@move)\n", "InvalidConstraint_Kd: return needUniq(x@move)")]
+    [InlineData("union-i", "func f<t/A, s/U, T, V>(x: t/(s/U), p: ref/T, q: ref/V) -> i32\n    t is owner or ref\n" + EmptySet + "    return need(x@move)\n", "InvalidConstraint_Kd: return need(x@move)")]
+    [InlineData("union-v", "func f<t/A, s/U, T>(x: t/(s/U), p: ref/T) -> i32\n    t is owner or ref\n    T is E1<s/U>\n    return need(x@move)\n", "")]
+    [InlineData("written-i", "func f<s/U, V>(x: s/U, v: ref/V) -> i32\n    s is ref\n    V is E2<s/U>\n    return 1\n", "InvalidConstraint_Kd: func f<s/U, V>(x: s/U, v: ref/V) -> i32")]
+    [InlineData("written-named-i", "contract Big<s/U>: Ow<s/U>\n    associate R\ncontract E3<s/U>\n    associate Z is Big<s/U>\nfunc f<s/U, V>(x: s/U, v: ref/V) -> i32\n    s is ref\n    V is E3<s/U>\n    let n: Option<ref/V.(E3<s/U>).Z.(Big<s/U>).R> = .None\n    return 1\n", "InvalidConstraint_Kd: func f<s/U, V>(x: s/U, v: ref/V) -> i32")]
+    public void WhatAsksForAPairsSetReadsEveryPremise(string row, string source, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(row, FarSets + source + "public func main() => ()\n", records);
+
+    // The same of a capability (8.3.2: evidence for both polarities is an Error where it is asked): by a call, by the formation of
+    // `ref{static}/Y`, which asks that Y is Owned, and by a pair slot, which takes ObjectPayload for `owner`. closed-v: Q is i32 by two distant
+    // identities, and i32 is no Flag.
+    [Theory]
+    [InlineData("flag-idle-v", FarFlags + "    return 1\n", "")]
+    [InlineData("flag-i", FarFlags + "    return needFlag(a)\n", "InvalidConstraint_Kd: return needFlag(a)")]
+    [InlineData("owned-v", FarOwned + "func f<T>(t: ref/T) -> i32\n    T is FarHolds\n    let r: Option<ref{static}/T.(Far).X.(H).Y> = .None\n    return 0\n", "")]
+    [InlineData("owned-i", FarOwned + "func f<T>(t: ref/T) -> i32\n    T is FarHolds\n    T is FarLends\n    let r: Option<ref{static}/T.(Far).X.(H).Y> = .None\n    return 0\n", "*: let r: Option<ref{static}/T.(Far).X.(H).Y> = .None")]
+    [InlineData("owned-named-i", FarOwned + "func f<T>(t: ref/T) -> i32\n    T is FarHolds\n    T is FarLends\n    let r: Option<ref{static}/T.(Far).X.(Holds).Y> = .None\n    return 0\n", "*: let r: Option<ref{static}/T.(Far).X.(Holds).Y> = .None")]
+    [InlineData("payload-v", FarPayload + "func f<T>(x: ref/T.(Far).X.(H).Y) -> i32\n    T is K1\n    return needOwner(x)\n", "")]
+    [InlineData("payload-i", FarPayload + "func f<T>(x: ref/T.(Far).X.(H).Y) -> i32\n    T is K1\n    T is K2\n    return needOwner(x)\n", "*: return needOwner(x)")]
+    [InlineData("closed-v", FarIdentity + "func f<T, Q>(q: ref/Q) -> i32\n    T is K1\n    T is K2<Q>\n    return needNoFlag(q)\n", "")]
+    [InlineData("closed-i", FarIdentity + "func f<T, Q>(q: ref/Q) -> i32\n    T is K2<Q>\n    return needNoFlag(q)\n", "UnprovenConstraint_Kd: return needNoFlag(q)")]
+    public void WhatAsksForACapabilityReadsBothPolarities(string row, string source, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(row, source + "public func main() => ()\n", records);
+}
