@@ -228,7 +228,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     // another call of the callee has there. That a Constraint of the callee makes two places one (`K is Mark<ref{w}/T>`, whose evidence is
     // of another place) is no edge here: what the callee calls through it states it. What the conformance that proves the Constraint relates is one (8.6.1;
     // the owner's O-1214 (A)): `Mk<Y>{c}` is `Mark<ref{c}/Y>` where Y outlives c, which relates what the call asks there too, `ref{w}/T` (O-1258 (A)), and
-    // `Mn`'s relates nothing.
+    // `Mn`'s relates nothing. A projection that has a form names the form's place: no other Origin of its Contract reference comes there.
     [Theory]
     [InlineData("func g<T>(x: T) -> T => x@move\n", "(v: Option<Zp<ref{origin a}/i32>{origin b}>)", "g(v@move)", "#0 #1; #0 #1 | #1>#0")]
     [InlineData("func g<T, U>(x: T, y: U) => ()\n", "(v: ref{origin a}/i32, w: ref{a}/i32)", "g(v, w)", "#0; #1;  | ")]
@@ -240,6 +240,8 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     [InlineData("struct Mn<Y> {origin c}\n    Self is Copy\n    Self is Mark<Y>\n    public init() => ()\nfunc g<T, K>(k: K, b: T)\n    K is Mark<T>\n    $abort(\"x\")\n", "(k: Mn<ref{origin a}/i32>{b}, b: ref{a}/i32)", "g(k, b)", "#1 #2; #0;  | ")]
     [InlineData("struct Q<T>\n    public var item: T\n    public init(item: T) => self.item = item@move\n    public func g(self: uniq{origin s}/Self, x: T, y: ref{origin b}/i32) => ()\n", "(q: uniq/Q<ref{origin a}/i32>, v: ref{a}/i32)", "q.g(v, v)", "s #0; #0; b;  | #0>s")]
     [InlineData("contract R\n    associate Item\n    func g(self: ref{origin s}/Self) -> ref{s}/Self.Item\n", "<I>(q: ref/I)\n    I is R", "_ = q.g()", "s I; s I.Item | I>s I.Item>s I.Item>I")]
+    [InlineData("contract Tg<A, B>\n    associate E\nstruct Wd<A, B>\n    Self is Tg<A, B>\n    associate E is B\nfunc g<V, P, Q>(h: V, o: uniq/Q, x: P)\n    V is Tg<P, Q>\n    V.E is Q\n    $abort(\"x\")\n", "(w: Wd<ref{origin a}/i32, ref{origin b}/i32>, o: uniq{origin c}/ref{b}/i32, x: ref{a}/i32)", "g(w@move, o@move, x)", "#0 #1; Input #3; #2;  | #1>Input #1>#3 #3>#1 #3>Input")]
+    [InlineData("contract Tg<A, B>\n    associate E\nstruct Wd<A, B>\n    Self is Tg<A, B>\n    associate E is A\nfunc g<V, P, Q>(h: V, o: uniq/V.(Tg<P, Q>).E, x: P, q: Q)\n    V is Tg<P, Q>\n    V.E is P\n    $abort(\"x\")\n", "(w: Wd<ref{origin a}/i32, ref{origin b}/i32>, o: uniq{origin c}/ref{a}/i32, x: ref{a}/i32, y: ref{b}/i32)", "g(w@move, o@move, x, y)", "#0 #1; Input #0; #2; #3;  | #0>Input #0>#2 #2>#0 #2>Input")]
     public void ACallsContractRelatesItsPlaces(string callee, string signature, string call, string graph)
     {
         var (c, body) = Built($"{Declarations}{Instances}{callee}func f{signature}\n    {call}\n");
@@ -441,7 +443,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
             {
                 var stage = new MirContracts(c.Types);
                 Assert.All(order, x => Assert.Equal(FlowState.Whole, stage.Flow(program, x).State));
-                return (string.Join("; ", asked.Select(x => $"{Edges(x, stage.Flow(program, x).Edge)}{Groups(x, stage.Flow(program, x).Unseen)}")), stage.Work);
+                return (string.Join("; ", asked.Select(x => $"{Edges(x, stage.Flow(program, x).Edge)} {string.Join(" {", Groups(x, stage.Flow(program, x).Unseen).Split(" {").Order(StringComparer.Ordinal))}")), stage.Work); // Groups are a set.
             }
 
             var (rows, work) = Ask(asked);
