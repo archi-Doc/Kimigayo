@@ -7,6 +7,10 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
+    // The role of a Related fact at an earlier function that has a Signature in common with the later one only once defaulted parameters are
+    // omitted (SPEC 9.1); 1 and 2 are a reused Origin name's (RecordReusedName).
+    private const int DefaultsOmitted = 3;
+
     // SPEC 6.1, 9.1, 23.1.2: the pairwise checks (FailDuplicate: scopes, aliases, conformance registration, signatures, specializations)
     // record each declaration's Duplicate as its first pair is found; only failed declarations need this storage. Each check gives every pair
     // that it finds, and a declaration keeps the earliest earlier one and the earliest later one that it was paired with, so the order in
@@ -46,8 +50,8 @@ public sealed partial class Binding
     };
 
     // A later declaration's record: its name, at its declaring syntax, an anonymous function's parameter at its own name (RecordRedeclared's
-    // part), related to the earliest declaration it collides with.
-    private static void ReportDuplicate(Koto node, DiagnosticCollection? store, in BindingProblem problem, Koto first, SourceSpan? parameter)
+    // part), related to the earliest declaration it collides with (`role`, its Related fact's).
+    private static void ReportDuplicate(Koto node, DiagnosticCollection? store, in BindingProblem problem, Koto first, long role, SourceSpan? parameter)
     {
         var name = node switch
         {
@@ -56,7 +60,8 @@ public sealed partial class Binding
             IsKoto conformance => conformance.Right.ToString(),
             _ => HirTables.Symbol(node)?.Name ?? (node as FunctionKoto)?.Name ?? "declaration",
         };
-        node.ReportIn(store, problem.Requirement, problem.Code, evidence: [name], condition: problem.Condition, span: parameter ?? DuplicateSpan(node), relatedSpans: [("declaration", first, DuplicateSpan(first), "first declaration")]);
+        var note = role == DefaultsOmitted ? $"'{name}' and an earlier '{name}' have the same Signature once defaulted parameters are omitted (SPEC 9.1)" : null;
+        node.ReportIn(store, problem.Requirement, problem.Code, note: note, evidence: [name], condition: problem.Condition, span: parameter ?? DuplicateSpan(node), relatedSpans: [("declaration", first, DuplicateSpan(first), "first declaration")]);
     }
 
     // SPEC 9.3, 23.1.2: a declaration that redeclares the active contextual binding `active`, related to the function or accessor whose body
@@ -69,8 +74,8 @@ public sealed partial class Binding
             : this.RecordNumbered(node, BindingRequirement.Duplicate, [first]);
     }
 
-    // Two declarations that collide, in either order: each keeps the other where it is its earliest so far.
-    private void FailDuplicate(Koto first, Koto second, bool unresolved = false)
+    // Two declarations that collide, in either order: each keeps the other where it is its earliest so far, the later one with its `role`.
+    private void FailDuplicate(Koto first, Koto second, bool unresolved = false, int role = 0)
     {
         var rows = this.duplicateDeclarations;
         rows.Join(first, unresolved);
@@ -87,7 +92,7 @@ public sealed partial class Binding
 
         if (CompareDeclarations(first, rows[second].Parent!) < 0)
         {
-            rows[second] = rows[second] with { Parent = first };
+            rows[second] = rows[second] with { Parent = first, Role = role };
         }
     }
 
@@ -96,8 +101,9 @@ public sealed partial class Binding
 
     // SPEC 23.1.2: the step after the pass's last pairwise check (BindDeclarations' PrepareSpecializations; Index declared every scope),
     // when every pair is known: a later declaration's problem relates the earliest it collides with (Related); one that collides with later
-    // declarations alone rests on the earliest of them (Cause), so it is derived from that record, or shows no other declaration where it has none (a declaration paired with itself:
-    // one clause that states a conformance twice, ContractAgreement; a function that repeats a parameter Name, DeclareParameter). The declarations of the ranks lowest to highest (InRanks).
+    // declarations alone rests on the earliest of them (Cause), so it is derived from that record, or shows no other declaration where it
+    // has none (a declaration paired with itself: one clause that states a conformance twice, ContractAgreement; a function that repeats a
+    // parameter Name, DeclareParameter). The declarations of the ranks lowest to highest (InRanks).
     private void CompleteDuplicateGroups(int lowest, int highest)
     {
         foreach (var node in this.duplicateOrder)
@@ -107,27 +113,27 @@ public sealed partial class Binding
                 continue;
             }
 
-            var (earlier, next, problem) = this.duplicateDeclarations[node];
+            var (earlier, next, problem, role) = this.duplicateDeclarations[node];
             this.report.Complete(
                 problem,
-                this.IsLaterDuplicate(node) ? [new(ProblemFactKind.Related, this.FactSite(earlier!), 0)] : next is null ? [] : [this.Cause(next)]);
+                this.IsLaterDuplicate(node) ? [new(ProblemFactKind.Related, this.FactSite(earlier!), role)] : next is null ? [] : [this.Cause(next)]);
         }
     }
 
-    // R7-N5 E: the DuplicateDeclarations family's one accessor (DECISIONS BU-220): a declaration's row, its Parent the
-    // earliest earlier declaration that it collides with (itself where it has none), its Next the earliest later one, and its problem; Parent null: absent. Pass: written
-    // and read only by the pass's pairwise checks and CompleteDuplicateGroups, and read by CheckConformance's guard (IsLaterDuplicate,
-    // G1141-B2: a conformance clause's pairs are all known before ValidateConformances' checks read them, given by ContractAgreement's
-    // VerifyCollisions at completion's end, which drops the verdicts kept before it (O-639 (e) A1b));
-    // the library pass writes none (a library Duplicate refuses it: FreezeLibrary). Stored by the recorder's decision (RecordedFact, SetRecordedFact): Join records the declaration's problem
-    // first, so a library declaration (a library clause RegisterConformanceDeclaration pairs with a program use) has the pass's entry
-    // and keeps its row there.
+    // R7-N5 E: the DuplicateDeclarations family's one accessor (DECISIONS BU-220): a declaration's row, its Parent the earliest earlier
+    // declaration that it collides with (itself where it has none), its Next the earliest later one, its problem and its Parent's role;
+    // Parent null: absent. Pass: written and read only by the pass's pairwise checks and CompleteDuplicateGroups, and read by
+    // CheckConformance's guard (IsLaterDuplicate, G1141-B2: a conformance clause's pairs are all known before ValidateConformances' checks
+    // read them, given by ContractAgreement's VerifyCollisions at completion's end, which drops the verdicts kept before it (O-639 (e)
+    // A1b)); the library pass writes none (a library Duplicate refuses it: FreezeLibrary). Stored by the recorder's decision (RecordedFact,
+    // SetRecordedFact): Join records the declaration's problem first, so a library declaration (a library clause
+    // RegisterConformanceDeclaration pairs with a program use) has the pass's entry and keeps its row there.
     private readonly struct DuplicateDeclarationRows(Binding binding)
     {
-        internal static ref StampedColumn<(Koto? Parent, Koto? Next, int Problem), PassCounter> Family(ref NodeColumns columns)
+        internal static ref StampedColumn<(Koto? Parent, Koto? Next, int Problem, int Role), PassCounter> Family(ref NodeColumns columns)
             => ref columns.DuplicateDeclarations;
 
-        internal (Koto? Parent, Koto? Next, int Problem) this[Koto node]
+        internal (Koto? Parent, Koto? Next, int Problem, int Role) this[Koto node]
         {
             get => binding.RecordedFact(node, Family);
             set => binding.SetRecordedFact(node, Family, value);
@@ -147,7 +153,7 @@ public sealed partial class Binding
 
             ReadOnlySpan<ProblemFact> facts = [new(ProblemFactKind.Related, SourceRef.Of(node), 0)];
             _ = unresolved ? binding.RecordNumberedPending(node, BindingRequirement.Duplicate, facts) : binding.RecordNumbered(node, BindingRequirement.Duplicate, facts);
-            this[node] = (node, null, binding.report.Count - 1);
+            this[node] = (node, null, binding.report.Count - 1, 0);
             binding.duplicateOrder.Add(node);
         }
     }

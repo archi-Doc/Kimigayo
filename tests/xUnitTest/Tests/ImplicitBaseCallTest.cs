@@ -90,7 +90,6 @@ public partial class ImplicitBaseCallTest
     [Theory]
     [InlineData("protected init(value: i32) => ()", "NoApplicableOverload_Kd")]
     [InlineData("private init() => ()", "NoApplicableOverload_Kd")]
-    [InlineData("protected init(value: i32 = 1) => ()\n    protected init(value: string = \"x\") => ()", "AmbiguousBinding_Kd")]
     public void OmissionPreservesBaseSelectionFailures(string declaration, string code)
     {
         var source = "open struct Base\n    " + declaration + "\nstruct Leaf: Base\n    public init() => ()\n()";
@@ -136,10 +135,11 @@ public partial class ImplicitBaseCallTest
 
     // SPEC 6.3.6: without a selected base constructor a derived structure has no constructor. A construction reports the reason, an
     // Unknown premise that can change the selection, or the base clause failure the decision rests on; an unused Type says nothing, and
-    // the decision does not depend on declaration order.
+    // the decision does not depend on declaration order. Two constructors that need no argument are duplicates (SPEC 9.1, DECISIONS Q80),
+    // on which the decision rests.
     [Theory]
     [InlineData("open struct Base\n    private init() => ()\nstruct Leaf: Base\nlet leaf = Leaf.init()", "UnresolvedBinding_Kd", "Leaf.init", "Leaf has no constructor: its omitted base clause selects none, since no constructor of Base applies without arguments")]
-    [InlineData("open struct Base\n    protected init(a: i32 = 1) => ()\n    protected init(b: string = \"x\") => ()\nstruct Leaf: Base\nlet leaf = Leaf.init()", "UnresolvedBinding_Kd", "Leaf.init", "Leaf has no constructor: its omitted base clause selects none, since more than one constructor of Base applies without arguments")]
+    [InlineData("open struct Base\n    protected init(a: i32 = 1) => ()\n    protected init(b: string = \"x\") => ()\nstruct Leaf: Base\nlet leaf = Leaf.init()", "DuplicateBinding_Kd", "init(b: string = \"x\")", null)]
     [InlineData("open struct Base\n    public var count: i32\nstruct Leaf: Base\nlet leaf = Leaf.init()", "UnresolvedBinding_Kd", "Leaf.init", "Leaf has no constructor: its omitted base clause selects none, since Base has no constructor")]
     [InlineData("struct NoEq\n    public var v: i32 = 0\nopen struct Base<T>\n    protected init()\n        T is Equatable\n        ()\nstruct Leaf: Base<NoEq>\nlet leaf = Leaf.init()", "UnresolvedBinding_Kd", "Leaf.init", "Leaf has no constructor: its omitted base clause selects none, since no constructor of Base<NoEq> applies without arguments")]
     [InlineData("open struct Base<T>\n    protected init()\n        T is Equatable\n        ()\nstruct Leaf<U>: Base<U>\nlet leaf = Leaf<i32>.init()", "UnprovenConstraint_Kd", "Leaf<i32>.init", "Leaf<i32> has a synthesized constructor only when the omitted base clause of Leaf<U> selects a constructor of Base<U>")]
@@ -224,9 +224,7 @@ public partial class ImplicitBaseCallTest
     [InlineData("open struct Base\n    private init() => ()\nstruct Leaf: Base\n    public init() => ()\n()", nameof(OmittedBaseOutcome.NoneApplicable))]
     [InlineData("open struct Base\n    protected init(x: i32 = 1) => ()\nstruct Leaf: Base\n    public init() => ()\n()", nameof(OmittedBaseOutcome.Selected))]
     [InlineData("open struct Base\n    protected init(x: i32) => ()\nstruct Leaf: Base\n    public init() => ()\n()", nameof(OmittedBaseOutcome.NoneApplicable))]
-    [InlineData("open struct Base\n    protected init() => ()\n    protected init(x: i32 = 0) => ()\nstruct Leaf: Base\n    public init() => ()\n()", nameof(OmittedBaseOutcome.Selected))]
-    [InlineData("open struct Base\n    private init() => ()\n    protected init(x: i32 = 0) => ()\nstruct Leaf: Base\n    public init() => ()\n()", nameof(OmittedBaseOutcome.Selected))]
-    [InlineData("open struct Base\n    protected init(x: i32 = 1) => ()\n    protected init(y: string = \"x\") => ()\nstruct Leaf: Base\n    public init() => ()\n()", nameof(OmittedBaseOutcome.Ambiguous))]
+    [InlineData("open struct Base\n    protected init(x: i32 = 1) => ()\n    protected init(y: string = \"x\") => ()\nstruct Leaf: Base\n    public init() => ()\n()", nameof(OmittedBaseOutcome.Dependent))] // Two duplicates (SPEC 9.1, DECISIONS Q80).
     [InlineData("open struct Base\n    public var count: i32\nstruct Leaf: Base\n    public init() => ()\n()", nameof(OmittedBaseOutcome.NoBaseConstructor))]
     [InlineData("open struct Base<T>\n    protected init()\n        T is Equatable\n        ()\nstruct Leaf: Base<i32>\n    public init() => ()\n()", nameof(OmittedBaseOutcome.Selected))]
     [InlineData("open struct Base<T>\n    protected init()\n        T is Equatable\n        ()\nstruct Leaf<U>: Base<U>\n    U is Equatable\n    public init() => ()\n()", nameof(OmittedBaseOutcome.Selected))]
@@ -284,10 +282,10 @@ public partial class ImplicitBaseCallTest
     }
 
     // SPEC 8.3.3: an Unknown premise of a base constructor defers the omitted and the written base call alike, and only when it can
-    // affect the selection: the plain init() beats a conditional one that uses a default, and a better conditional one stays unproven.
+    // affect the selection: a conditional constructor that needs an argument is no candidate of either call, and a conditional init() stays unproven.
     [Theory]
-    [InlineData("protected init() => ()\n    protected init(x: i32 = 0)\n        T is Equatable\n        ()", null)]
-    [InlineData("protected init()\n        T is Equatable\n        ()\n    protected init(x: i32 = 0) => ()", "UnprovenConstraint_Kd")]
+    [InlineData("protected init() => ()\n    protected init(x: i32)\n        T is Equatable\n        ()", null)]
+    [InlineData("protected init()\n        T is Equatable\n        ()\n    protected init(x: i32) => ()", "UnprovenConstraint_Kd")]
     public void AnUnknownBasePremiseDefersOnlyASelectionItCanAffect(string declarations, string? code)
     {
         var source = "open struct Base<T>\n    public var count: i32 = 1\n    " + declarations + "\nstruct Leaf<U>: Base<U>\n    public init() => ()\n()";

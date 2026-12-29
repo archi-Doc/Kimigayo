@@ -16,9 +16,10 @@ namespace Kimi.Compiler;
 //   included; with its result, Origin count and binder): a view over what the header published, read by every signature comparison,
 //   the 7.3 receiver shape and the 7.4 checker's correspondence (Binding.ParameterShapes) included; the generic slots' kinds are the
 //   bound Schema's (SameGenericShape) and the syntax's (SameExplicitArgumentShape, SameSlotKinds), read once their counts compared equal.
-//   ValidateSignatures checks a member group's one receiver shape (SPEC 7.3), its duplicate overloads (SPEC 9.1, by SignatureEquals,
+//   ValidateSignatures checks a member group's one receiver shape (SPEC 7.3), its duplicate overloads (SPEC 9.1, by SharesSignature,
 //   only between functions of one SignatureHash: a hash per function, so the check is linear in a group whose Signatures differ within
-//   the top two layers of their parameter Types; Signatures that differ only deeper share a hash and are compared pairwise)
+//   the top two layers of their parameter Types; Signatures that differ only deeper share a hash and are compared pairwise, as every two
+//   functions of one generic count are in a group that holds a defaulted parameter: any of them may be left out)
 //   and a Contract's same-name requirements with those they inherit (SPEC 8.4.2).
 // - Inputs: the declared symbols and scopes; the bound parameter Types. Outputs: each header's Type, its Signature state (BeginQuery,
 //   CompleteQuery, AbandonQuery; FailQuery and the declaration's CyclicBinding_Kd by the kind's re-entry rule, ReenterHeader), FnSig,
@@ -36,9 +37,9 @@ namespace Kimi.Compiler;
 //   or a Case's payloads.
 public sealed partial class Binding
 {
-    // SPEC 9.1: the member group being checked, its functions in chain order, each with its SignatureHash (null: an unbound parameter Type)
-    // and the index of the next later function of that hash (-1: none). Cleared after the check, so no group stays alive between passes;
-    // its capacity is reused, so a warm rebind allocates nothing.
+    // SPEC 9.1: the member group being checked, its functions in chain order, each with its SignatureHash (null: an unbound parameter
+    // Type), in a group with a defaulted parameter its generic count alone, and the index of the next later function of that hash (-1:
+    // none). Cleared after the check, so no group stays alive between passes; its capacity is reused, so a warm rebind allocates nothing.
     private readonly List<(BindingSymbol Symbol, FunctionKoto Function, int? Hash, int SameHash)> signatureGroup = [];
 
     // SignatureGroup's scratch: each hash's latest function in the group being linked; empty between groups (each removes its own).
@@ -344,32 +345,13 @@ public sealed partial class Binding
                         }
                     }
 
-                    // SPEC 9.1: a later function of the same Signature has the same SignatureHash; only those are compared, in chain order.
+                    // SPEC 9.1: a later function with a Signature in common has the same SignatureHash; only those are compared, in chain order.
                     for (var k = sameHash; k >= 0; k = group[k].SameHash)
                     {
                         this.duplicateSteps++;
-                        var fb = group[k].Function;
-                        var sb = new FnSig(fb);
-                        if (sa.GenericCount != sb.GenericCount || sa.InputCount != sb.InputCount)
+                        if (this.SharesSignature(sa, new(group[k].Function), out var whole))
                         {
-                            continue;
-                        }
-
-                        var equal = true;
-                        for (var i = 0; i < sa.InputCount; i++)
-                        {
-                            var ta = sa.Input(i);
-                            var tb = sb.Input(i);
-                            if (ta is null || tb is null || !SignatureEquals(ta, tb, sa.Binder, sb.Binder))
-                            {
-                                equal = false;
-                                break;
-                            }
-                        }
-
-                        if (equal)
-                        {
-                            this.FailDuplicate(fa, fb);
+                            this.FailDuplicate(fa, group[k].Function, role: whole ? 0 : DefaultsOmitted);
                         }
                     }
                 }
@@ -416,14 +398,81 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 9.1: a member group's functions in chain order, each linked to the next later function of the same SignatureHash; a function
-    // with an unbound parameter Type is linked to none. The hashes' scratch is emptied by removing the group's own hashes: a Clear would
-    // cost the widest group's capacity again for every later group.
+    // SPEC 9.1 (DECISIONS Q80): whether some list of parameter Types is left of both functions, of one generic count, once defaulted parameters
+    // are omitted, any of them, all or none; `whole`: none need be. `reached` holds the positions of b that a list left of a's inputs so far may
+    // end before, so each two inputs are compared once. An unbound input equals none, and one with a default is omitted.
+    private bool SharesSignature(FnSig a, FnSig b, out bool whole)
+    {
+        whole = a.GenericCount == b.GenericCount && a.InputCount == b.InputCount;
+        if (a.GenericCount != b.GenericCount)
+        {
+            return false;
+        }
+
+        var count = b.InputCount;
+        var reached = this.RentSlotSet(count + 1);
+        reached.Add(0);
+        OmitDefaults(b, ref reached);
+        for (var i = 0; i < a.InputCount && !reached.IsEmpty; i++)
+        {
+            var omitted = a.IsDefaulted(i);
+            for (var j = count - 1; j >= 0; j--)
+            {
+                // From the last position down, so that an input of a matches one of b's alone.
+                var equal = reached.Contains(j) && a.Input(i) is { } x && b.Input(j) is { } y && this.SignatureEquals(x, y, a.Binder, b.Binder);
+                whole &= equal || i != j;
+                if (equal)
+                {
+                    reached.Add(j + 1);
+                }
+                else if (!omitted)
+                {
+                    reached.Remove(j + 1);
+                }
+            }
+
+            if (!omitted)
+            {
+                reached.Remove(0);
+            }
+
+            OmitDefaults(b, ref reached);
+        }
+
+        var shares = reached.Contains(count);
+        this.ReturnSlotSet(reached);
+        return shares;
+
+        static void OmitDefaults(FnSig signature, ref SlotSet reached)
+        {
+            for (var j = 0; j < signature.InputCount; j++)
+            {
+                if (reached.Contains(j) && signature.IsDefaulted(j))
+                {
+                    reached.Add(j + 1);
+                }
+            }
+        }
+    }
+
+    // SPEC 9.1: a member group's functions in chain order, each linked to the next later function of the same SignatureHash, or of the same
+    // generic count where one of the group has a default (SharesSignature); without one, a function with an unbound parameter Type is
+    // linked to none. The hashes' scratch is emptied by removing the group's own hashes: a Clear would cost the widest group's capacity
+    // again for every later group.
     private List<(BindingSymbol Symbol, FunctionKoto Function, int? Hash, int SameHash)> SignatureGroup(BindingSymbol first)
     {
         var group = this.signatureGroup;
         var latest = this.signatureHashes;
         group.Clear();
+        var defaults = false;
+        for (var symbol = first; symbol is not null && !defaults; symbol = symbol.Next)
+        {
+            for (var i = 0; !defaults && symbol.Declaration is FunctionKoto { IsSpecialization: false } function && i < function.Parameters.Count; i++)
+            {
+                defaults = new FnSig(function).IsDefaulted(i);
+            }
+        }
+
         for (var symbol = first; symbol is not null; symbol = symbol.Next)
         {
             if (symbol.Declaration is not FunctionKoto { IsSpecialization: false } function)
@@ -432,7 +481,7 @@ public sealed partial class Binding
             }
 
             this.duplicateSteps++;
-            var hash = SignatureHash(new FnSig(function));
+            var hash = defaults ? new FnSig(function).GenericCount : SignatureHash(new FnSig(function));
             if (hash is { } key)
             {
                 if (latest.TryGetValue(key, out var last))
@@ -503,6 +552,9 @@ public sealed partial class Binding
         // (Withheld) keeps the header open its formed value, as Result reads the symbol's (R7-C4 design R4: a run reads the header
         // bound before its request).
         internal BoundType? Input(int index) => this.enumCase is { } c ? HirTables.TypeOf(c.Payload[index]) : this.function is { } f ? DeclaredSymbols.Parameter(f, index).Type : index == 0 ? this.accessor!.Receiver : this.accessor!.Input;
+
+        // SPEC 7.2.2, 9.1: whether a call may omit a function's input.
+        internal bool IsDefaulted(int index) => this.function!.Parameters[index].DefaultValue is not null;
 
         // SPEC 11.3: the input a call's parameter `index` binds, in the executed function's order (CallPlan's mapping, an operation's
         // ParameterIndex; FunctionKoto(BoundAccessor)): a function's or a Case's Input; an accessor's receiver, then its value input,
