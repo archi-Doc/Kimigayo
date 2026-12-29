@@ -19,15 +19,23 @@ namespace Kimi.Compiler;
 //   read of another binding of the component answered under the run's hold (ResolveAssociated), every answer Provisional; the
 //   implementation's written result and each usable source formed in the head the run's binding reads (RunHead: HeadScope(path,
 //   key), O-639 (e) AD) and compared there (SameEvidence); identification and the requirement's Type stay in the conformance scope.
+// - Work (PLAN Q-1724; SPEC 8.3.3 Limits, IMPL A.4): no state is evaluated inside the evaluation of another, so no program is too deep for
+//   the host stack. The request keeps the states with no answer on one list (inferenceStates), and AnswerStates evaluates its top. An
+//   evaluation that reads such a state puts it on the list (AwaitState), reads it as pending and is given up (GivenUp): what it computes
+//   from there on is kept nowhere. A run gives up only the source it is at and goes on with the next one (NextSource), so one evaluation
+//   names what each of its sources waits for. The states named are answered first, in the order read, then the evaluation is made again:
+//   once more at most for each state that it reads. On the list a state waits (HeldState.Waiting) until its own evaluation begins, and is
+//   open from then on (HeldState.Open), below the states that it named. So each open state waits for the one at the top: a waiting state
+//   that the top reads moves above it, since two sources may read one state, and an open one would read itself.
 // - Held facts (O-639 (e) A1c, A1e; DECISIONS R7-M271): a component's held entries (agreements, eligibilities) are its hold space after
 //   its bindings; a held fact's state (entry, P n Reach(entry)) is its judge's answer with the entry held (HeldFact), Provisional in its
 //   request, with a Proven eligibility's witness set, which the state keeps until the request ends; an entry is published by a request
 //   holding no binding, at the empty hold (Final).
 // - Invariants: a component's request of its bindings, then, when it holds entries too, a request of its entries alone; none nested in
-//   another; a request's tables (values, held facts, runs, holds) are request-local and
-//   dropped at its end (capacity kept); a state's runs go back to their batch's pool when it is answered, so a request holds about two
-//   runs per open state, and a pool keeps at most InferenceRunsKept runs across requests (C4 ruling 15); a binding is written once, at
-//   its request's end; problems are recorded by the definition's run (the hold of its bindings, made at publication), never by a held run.
+//   another; a request's tables (values, held facts, runs, holds) are request-local and dropped at its end (capacity kept); a state's runs
+//   go back to their batch's pool when its evaluation ends, and a pool keeps at most InferenceRunsKept runs across requests (C4 ruling 15);
+//   a binding is written once, at its request's end; problems are recorded by the definition's run (the hold of its bindings, made at
+//   publication), never by a held run.
 // - Prohibitions: no held answer outside its request; no read of a later component's binding (the validator); no identification made
 //   inside a request is kept (a held answer is Provisional; the pass's, made before the request, is read: IdentifyRequirement).
 public sealed partial class Binding
@@ -36,8 +44,7 @@ public sealed partial class Binding
     internal const int InferenceStateLimit = 65536;
 
     // C4 ruling 15 (d): a batch's pool keeps at most this many runs once its request ends, the most a request rents of one definition at
-    // once while none of its states reads another binding of the component (publication: the definition's run and one binding's two),
-    // so a warm rebind of such a definition allocates no run; a definition whose states nest rents up to two runs a binding.
+    // once (publication: the definition's run and one binding's two), so a warm rebind of a definition allocates no run.
     internal const int InferenceRunsKept = 3;
 
     private readonly Dictionary<AssociatedBinding, int> inferenceBindingIndex = new(ReferenceEqualityComparer.Instance);
@@ -90,8 +97,16 @@ public sealed partial class Binding
 
     private readonly Dictionary<(int Entry, int Hold), HeldFactAnswer> heldFacts = new();
 
-    // The held states the requests evaluated in this compilation (design §6, D2-C3: the cost per state is the time over this count).
+    // The open request's states with no answer yet, the next one to evaluate last (the header's Work): a value's binding or, with none, a
+    // held fact, its index in the hold space and its hold. One read again stands there twice.
+    private readonly List<(AssociatedBinding? Binding, int Index, int Hold)> inferenceStates = new();
+
+    // The held states that the requests of this compilation asked for, each evaluated but those that the limit left (design §6, D2-C3: the cost
+    // per state is the time over this count).
     internal int InferenceStates { get; private set; }
+
+    // The evaluations of those states, one given up and made again included (AnswerStates; the plan G172, 4.5).
+    internal int InferenceEvaluations { get; private set; }
 
     // The request's hold space: its bindings' entries, then its held entries.
     private int InferenceEntryCount => this.inferenceBindings.Count + this.inferenceHeld.Count;
@@ -99,9 +114,15 @@ public sealed partial class Binding
     // Whether a component's request is open: an inference's view, where a path may rest (SelectedBindings' gate, O-639 (e) A1c).
     private bool InferenceRequestOpen => this.inferenceRequest >= 0;
 
-    // Whether the open request reached InferenceStateLimit (HeldValue): no state is evaluated after it, and the component is decided at
+    // Whether the open request holds as many states as it may (OQ2's items).
+    private bool StatesFull => this.inferenceValues.Count + this.heldFacts.Count == InferenceStateLimit;
+
+    // Whether the open request reached InferenceStateLimit (AwaitState): no state is evaluated after it, and the component is decided at
     // the limit (DecideAtLimit).
     private bool inferenceLimited;
+
+    // Whether the open evaluation, or the source that its run is at (NextSource), read a state with no answer (AwaitState).
+    private bool inferenceWaits;
 
     // The component whose request is open, or -1.
     private int inferenceRequest = -1;
@@ -112,9 +133,13 @@ public sealed partial class Binding
     private bool undecidedSettled;
 
     // The innermost open evaluation (O-639 (e) A1c): the hold its reads answer under, its node (the run's definition, or the held fact),
-    // its entry in the hold space (-1: a definition's run) and the innermost open run (a held fact's is the run that reads it), null where
-    // none is; none outside every evaluation. InferenceRun, JudgeHeldFact and SameEvidence set and restore it.
+    // its entry in the hold space (-1: a definition's run) and its run, null for a held fact's; none outside every evaluation. InferenceRun,
+    // JudgeHeldFact and SameEvidence set and restore it.
     private (int Hold, InferenceNode? Node, int Owner, AssociatedInference? Run) inferenceOpen;
+
+    // Whether what the open evaluation computes is no answer, for a state that it read has none: past the limit, or not yet (the header's
+    // Work). Everything that keeps something of an evaluation beyond it asks this one question first.
+    private bool GivenUp => this.inferenceLimited || this.inferenceWaits;
 
     // A declaration's full name, the order of a limit's one record (SPEC 8.3.3 Finality): the enclosing declarations' names from the
     // outermost, joined by `.` (below every identifier character, so the ordinal order is the names' order part by part, a shorter path
@@ -375,11 +400,13 @@ public sealed partial class Binding
             for (var i = 0; i < this.inferenceBindings.Count; i++)
             {
                 this.HeldValue(this.inferenceBindings[i].Binding, empty);
+                this.AnswerStates();
             }
 
             for (var i = 0; entries && i < this.inferenceHeld.Count; i++)
             {
                 this.HeldFact(this.inferenceHeld[i], out _);
+                this.AnswerStates();
             }
 
             if (this.inferenceLimited)
@@ -395,7 +422,20 @@ public sealed partial class Binding
                         continue;
                     }
 
-                    var definition = this.InferenceRun(batch, this.HoldWith(empty, -1, batch), -1);
+                    var all = this.HoldWith(empty, -1, batch);
+                    var definition = this.InferenceRun(batch, all, -1);
+                    while (this.inferenceWaits)
+                    {
+                        batch.ReturnRun(definition); // It read a state of a source that is no binding's.
+                        for (var i = batch.FirstEntry; i < batch.EntryEnd; i++)
+                        {
+                            this.inferenceBindings[i].Binding.Undecided.Clear();
+                        }
+
+                        this.AnswerStates();
+                        definition = this.InferenceRun(batch, all, -1);
+                    }
+
                     for (var i = batch.FirstEntry; i < batch.EntryEnd; i++)
                     {
                         this.PublishInferred(this.inferenceBindings[i], definition, empty);
@@ -420,7 +460,8 @@ public sealed partial class Binding
         finally
         {
             this.inferenceRequest = -1;
-            this.inferenceLimited = false;
+            (this.inferenceLimited, this.inferenceWaits) = (false, false);
+            this.inferenceStates.Clear();
             this.inferenceOpen = (empty, null, -1, null);
             for (var b = start; b < end; b++)
             {
@@ -449,11 +490,9 @@ public sealed partial class Binding
         return entries || this.inferenceHeld.Count == 0;
     }
 
-    // Value(v | P) (design §3.1): pending when v is held; else a source position supplies its Type when the run with v held and the run
-    // with v's definition's bindings held give it the same complete Type; none: missing; two Types: conflict; else the Type. Two Types the
-    // head's Limited reading leaves unproven (SameEvidence's Unknown), with no conflict, answer the state as past OQ2's items (SPEC 8.3.3
-    // Limits). The state is (v, P n Reach(v)) (design §3.3; C4 ruling 11): v's answer reads nothing outside its Reach, so the rest of the
-    // hold is not its key.
+    // Value(v | P) (design §3.1): pending when v is held; else its state's answer (AnswerValue), pending while it has none (AwaitState). The
+    // state is (v, P n Reach(v)) (design §3.3; C4 ruling 11): v's answer reads nothing outside its Reach, so the rest of the hold is not its
+    // key.
     private HeldAnswer HeldValue(AssociatedBinding binding, int hold)
     {
         var index = this.inferenceBindingIndex[binding];
@@ -463,19 +502,79 @@ public sealed partial class Binding
         }
 
         hold = this.HoldMeet(hold, index);
-        if (this.inferenceValues.TryGetValue((binding, hold), out var known))
+        var listed = this.inferenceValues.TryGetValue((binding, hold), out var known);
+        if (listed && known.State < HeldState.Waiting)
+        {
+            return known;
+        }
+
+        if (this.AwaitState(binding, index, hold, listed, known.State == HeldState.Open))
+        {
+            this.inferenceValues.Add((binding, hold), new(null, HeldState.Waiting));
+        }
+
+        return new(null, HeldState.Pending);
+    }
+
+    // The open evaluation reads a state with no answer: the state goes on top of the list and the evaluation is given up (the header's Work).
+    // One that is given up already names no more: what it would read now rests on the first answer that it lacks. Returns whether the state is
+    // new to the request (not `listed`), which its caller then keeps as waiting.
+    private bool AwaitState(AssociatedBinding? binding, int index, int hold, bool listed, bool open)
+    {
+        if (this.GivenUp)
+        {
+            return false;
+        }
+
+        if (open)
         {
             // Each step of a request adds its binding to the hold, and a binding that reads v keeps v in its Reach: a state open here was
             // reached by a read outside a Reach (the validator's broken contract).
-            return known.State != HeldState.Open ? known : throw new InvalidOperationException("A held state reads itself: a read lies outside its reader's Reach (InternalInvariant; R7-C4).");
+            throw new InvalidOperationException("A held state reads itself: a read lies outside its reader's Reach (InternalInvariant; R7-C4).");
         }
 
-        if (this.inferenceLimited || this.inferenceValues.Count + this.heldFacts.Count == InferenceStateLimit)
+        if (!listed && this.StatesFull)
         {
-            // SPEC 8.3.3 Limits: past OQ2's items no state is evaluated; the open runs unwind with pending answers, which nothing keeps
-            // (the component is decided at the limit, DecideAtLimit).
-            this.inferenceLimited = true;
-            return new(null, HeldState.Pending);
+            this.inferenceLimited = true; // SPEC 8.3.3 Limits: past OQ2's items no state is evaluated (DecideAtLimit)
+            return false;
+        }
+
+        this.inferenceStates.Add((binding, index, hold));
+        this.inferenceWaits = true;
+        this.InferenceStates += listed ? 0 : 1;
+        return !listed;
+    }
+
+    // Answers the list's states, from its top, until none is left or the limit is reached (the header's Work).
+    private void AnswerStates()
+    {
+        while (this.inferenceStates.Count is > 0 and var count && !this.inferenceLimited)
+        {
+            var (binding, index, hold) = this.inferenceStates[count - 1];
+            this.InferenceEvaluations++;
+            this.inferenceWaits = false;
+            if (binding is null ? this.AnswerFact(index, hold) : this.AnswerValue(binding, index, hold))
+            {
+                this.inferenceStates.RemoveAt(count - 1);
+            }
+            else
+            {
+                this.inferenceStates.Reverse(count, this.inferenceStates.Count - count); // The first one read is the next.
+            }
+        }
+
+        this.inferenceWaits = false;
+    }
+
+    // Evaluates the listed state (`binding`, `hold`) of a value v (design §3.1) and keeps its answer: a source position supplies its Type when
+    // the run with v held and the run with v's definition's bindings held give it the same complete Type; none: missing; two Types: conflict;
+    // else the Type. Two Types the head's Limited reading leaves unproven (SameEvidence's Unknown), with no conflict, leave the component to
+    // the limit (SPEC 8.3.3 Limits). False where the evaluation is given up.
+    private bool AnswerValue(AssociatedBinding binding, int index, int hold)
+    {
+        if (this.inferenceValues[(binding, hold)].State < HeldState.Waiting)
+        {
+            return true; // It stood on the list twice.
         }
 
         this.inferenceValues[(binding, hold)] = new(null, HeldState.Open);
@@ -494,6 +593,11 @@ public sealed partial class Binding
         {
             foreach (var (source, type) in owned)
             {
+                if (this.GivenUp)
+                {
+                    break;
+                }
+
                 var supplies = this.SuppliesInBoth(entry, ownRun, source, type, held);
                 limited |= supplies == ConstraintProof.Unknown;
                 if (supplies != ConstraintProof.Proven)
@@ -513,34 +617,52 @@ public sealed partial class Binding
             }
         }
 
-        if (limited && !conflict)
+        // C4 ruling 15 (a): the state's runs go back to the pool now its evaluation ends: the own run serves this state only (its hold is the
+        // state's with v), and a later state of v collects its frozen run again.
+        entry.Batch.ReturnRun(ownRun);
+        if (!this.GivenUp && limited && !conflict)
         {
-            // SPEC 8.3.3 Limits: a cut head left two supplying Types unproven (SameEvidence's Unknown), so the state is answered as past
-            // OQ2's items, which nothing keeps (the component is decided at the limit, DecideAtLimit). DecideAtLimit's InferenceStates
-            // record at the component's least use is then the cut's dependent record, reported until the use rests on the declaration's
-            // refusal (PLAN G1887, not AD's).
-            this.inferenceValues.Remove((binding, hold));
-            entry.Batch.ReturnRun(ownRun);
+            // SPEC 8.3.3 Limits: a cut head left two supplying Types unproven (SameEvidence's Unknown), so the component is decided as past
+            // OQ2's items (DecideAtLimit). DecideAtLimit's InferenceStates record at the component's least use is then the cut's dependent
+            // record, reported until the use rests on the declaration's refusal (PLAN G1887, not AD's).
             this.inferenceLimited = true;
-            return new(null, HeldState.Pending);
         }
 
-        var answer = conflict ? new HeldAnswer(null, HeldState.Conflict) : found is null ? new HeldAnswer(null, HeldState.Missing, frozenRun.ValueReads) : new HeldAnswer(found, HeldState.Type);
-        this.inferenceValues[(binding, hold)] = answer;
-        this.InferenceStates++;
+        if (this.GivenUp)
+        {
+            return false;
+        }
 
-        // C4 ruling 15 (a): the state's runs go back to the pool now it is answered. The own run serves this state only (its hold is the
-        // state's with v); the frozen run serves only v's states, which never nest (each run of v holds v), so a later state of v
-        // collects its frozen run again, and the two are the last runs rented of the batch.
-        entry.Batch.ReturnRun(ownRun);
-        return answer;
+        this.inferenceValues[(binding, hold)] = conflict ? new(null, HeldState.Conflict) : found is null ? new(null, HeldState.Missing, frozenRun.ValueReads) : new(found, HeldState.Type);
+        return true;
+    }
+
+    // Judges the listed state (`index`, `hold`) of a held fact, as AnswerValue a value's.
+    private bool AnswerFact(int index, int hold)
+    {
+        if (this.heldFacts[(index, hold)].Proof is not null)
+        {
+            return true;
+        }
+
+        this.heldFacts[(index, hold)] = new(null, null, Open: true);
+        var entry = this.inferenceHeld[index - this.inferenceBindings.Count];
+        var answer = this.JudgeHeldFact(entry, this.HoldAdd(hold, index));
+        if (this.GivenUp)
+        {
+            return false;
+        }
+
+        this.heldFacts[(index, hold)] = answer;
+        this.KeepProven(entry.Fact, hold, answer);
+        return true;
     }
 
     // SPEC 8.9.2 as revised, 8.3.3 Finality (R7-M105's held relation; O-639 (e) A1c §3.4; DECISIONS R7-M271): a held fact's answer under
     // the open hold. An entry outside the open request, or read before the request's tables exist (BindHeads), is its published
     // answer, or `held` (Unknown) before its component's request of entries ended (the reader's table Provisional, W7). In the open
     // request every answer is Provisional (`held`): Unknown while the open hold holds the entry; else its state (entry, hold n
-    // Reach(entry)), the one memo key, evaluated at its first need with the entry added to the open hold (JudgeHeldFact), so a read of
+    // Reach(entry)), the one memo key, evaluated from the list with the entry added to that hold (AwaitState, AnswerFact), so a read of
     // itself through any gate is held and every inference and entry its judge reads answers under that hold; a state counts toward
     // InferenceStateLimit with the binding states. Its judge keeps nothing outside its evaluation but its answer.
     private ConstraintProof HeldFact(HeldEntry entry, out bool held)
@@ -560,30 +682,24 @@ public sealed partial class Binding
         }
 
         var hold = this.HoldMeet(this.inferenceOpen.Hold, index);
-        if (this.heldFacts.TryGetValue((index, hold), out var known))
+        var listed = this.heldFacts.TryGetValue((index, hold), out var known);
+        if (known.Proof is { } proof)
         {
-            // As HeldValue's: a state open here was reached by a read outside its reader's Reach (the validator's broken contract).
-            return known.Proof ?? throw new InvalidOperationException("A held state reads itself: a read lies outside its reader's Reach (InternalInvariant; R7-C4).");
+            return proof;
         }
 
-        if (this.inferenceLimited || this.inferenceValues.Count + this.heldFacts.Count == InferenceStateLimit)
-        {
-            this.inferenceLimited = true; // SPEC 8.3.3 Limits, as HeldValue's: the component is decided at the limit
-            return ConstraintProof.Unknown;
-        }
-
-        if (this.ProvenAtLarger(entry.Fact, hold) is >= 0 and var larger)
+        if (!listed && !this.StatesFull && this.ProvenAtLarger(entry.Fact, hold) is >= 0 and var larger)
         {
             this.heldFacts.Add((index, hold), this.heldFacts[(index, larger)]);
             return ConstraintProof.Proven;
         }
 
-        this.heldFacts[(index, hold)] = default;
-        var answer = this.JudgeHeldFact(entry, this.HoldAdd(hold, index));
-        this.heldFacts[(index, hold)] = answer;
-        this.KeepProven(entry.Fact, hold, answer);
-        this.InferenceStates++;
-        return answer.Proof!.Value;
+        if (this.AwaitState(null, index, hold, listed, known.Open))
+        {
+            this.heldFacts.Add((index, hold), default);
+        }
+
+        return ConstraintProof.Unknown;
     }
 
     // SPEC 8.3.3 Finality: a hold of the open request at which `key` (an entry's fact or a declared path's verdict) is Proven, that contains `hold` and
@@ -632,7 +748,7 @@ public sealed partial class Binding
     private HeldFactAnswer JudgeHeldFact(HeldEntry entry, int hold)
     {
         var outer = this.inferenceOpen;
-        this.inferenceOpen = (hold, entry, entry.RequestIndex, outer.Run);
+        this.inferenceOpen = (hold, entry, entry.RequestIndex, null);
         var formation = this.BeginFormation();
         try
         {
@@ -653,7 +769,7 @@ public sealed partial class Binding
 
     // SPEC 8.6.2, 8.3.3 Finality (O-639 (e) A1e; DECISIONS R7-M271): the state of `entry` the open evaluation's own reads answered from,
     // without evaluating: its answer at (entry, open hold n Reach(entry)), or null outside the entry's request or before its tables exist
-    // (HeldFact's first arm); a held key or a state not read at that hold misses, and an open one has no proof. Its one reader is
+    // (HeldFact's first arm); a held key or a state not read at that hold misses, and one with no answer has no proof. Its one reader is
     // ProvenWitnesses.
     private HeldFactAnswer? HeldAnswerAt(HeldEntry entry)
         => entry.RequestIndex < 0 || this.inferenceRequest < 0 ? null
@@ -875,6 +991,8 @@ public sealed partial class Binding
     {
         var held = this.HoldWith(hold, -1, batch);
         var frozen = held == hold ? null : this.InferenceRun(batch, held, owner);
+        var waits = this.inferenceWaits; // The frozen run's: this run names what its own sources wait for beside it.
+        this.inferenceWaits = false;
         var run = batch.RentRun();
         run.Hold = hold;
         run.Owner = owner;
@@ -887,7 +1005,8 @@ public sealed partial class Binding
         try
         {
             this.CollectRun(batch, run);
-            if (run.Records)
+            this.inferenceWaits |= waits;
+            if (run.Records && !this.GivenUp)
             {
                 this.RecordProblemReads(batch, run);
             }
@@ -900,6 +1019,13 @@ public sealed partial class Binding
         }
 
         return run;
+    }
+
+    // The next source of `run`, whose reads rest on no source before it: what the last one waited for stays the run's (the header's Work).
+    private void NextSource(AssociatedInference run)
+    {
+        run.Waits |= this.inferenceWaits;
+        this.inferenceWaits = false;
     }
 
     // The batch driver's collection, per run: identification, extraction, problems (the recording run only), then each hole's usable
@@ -936,6 +1062,7 @@ public sealed partial class Binding
                     continue;
                 }
 
+                this.NextSource(run);
                 this.BindHeader(identity.Symbol);
                 var match = this.IdentifyRequirement(path, identity);
                 // An identification reading a held part (Unknown) supplies no evidence and refutes nothing (SPEC 8.3.3): no problem.
@@ -995,6 +1122,13 @@ public sealed partial class Binding
             }
         }
 
+        this.NextSource(run);
+        if (run.Waits)
+        {
+            this.inferenceWaits = true;
+            return; // Which positions it has is not known.
+        }
+
         foreach (var path in batch.Paths)
         {
             if (path != path.RootPath || path.InheritedFrom is not null)
@@ -1031,6 +1165,7 @@ public sealed partial class Binding
 
                 foreach (var source in evidence)
                 {
+                    this.NextSource(run);
                     if (run.Owner < 0 && !this.SourceOf(index, source.Path, source.Requirement))
                     {
                         // The source list's contract (DiscoverValues): a position of the definition's run outside its binding's sources is
@@ -1059,6 +1194,8 @@ public sealed partial class Binding
                 }
             }
         }
+
+        this.inferenceWaits |= run.Waits;
     }
 
     // Publication (the request's end): the binding is Value(v | {}); its evidence sources the positions of the definition's run (made after
@@ -1099,6 +1236,12 @@ public sealed partial class Binding
         if (answer.State == HeldState.Conflict && !binding.InferenceConflict)
         {
             throw new InvalidOperationException("A conflict of Value(v | {}) has no two supplying positions (InternalInvariant; R7-C4).");
+        }
+
+        if (this.inferenceWaits)
+        {
+            // Its run is the one that answered Value(v | {}) and it makes the same comparisons in the same order (AnswerValue).
+            throw new InvalidOperationException("The publication of a binding read a state that its value's evaluation did not (InternalInvariant; Q-1724).");
         }
     }
 
@@ -1342,7 +1485,7 @@ public sealed partial class Binding
         HeldEntry? least = null;
         foreach (var entry in this.inferenceHeld)
         {
-            var (proof, witnesses, _) = this.JudgeHeldFact(entry, all);
+            var (proof, witnesses, _, _) = this.JudgeHeldFact(entry, all);
             (entry.Answer, entry.Published, entry.Witnesses) = (proof == ConstraintProof.Proven ? ConstraintProof.Proven : ConstraintProof.Unknown, true, witnesses);
             if (proof != ConstraintProof.Proven && (least is null || PrecedesByFullName(entry.Type.Declaration, least.Type.Declaration)))
             {
@@ -1478,7 +1621,9 @@ public sealed partial class Binding
         Missing,
         Conflict,
 
-        // A state under evaluation (HeldValue's entry): read again only by a read outside its reader's Reach.
+        // The two with no answer, after every answer (the header's Work): on the request's list and not evaluated; or its evaluation has begun,
+        // so that only a read outside its reader's Reach reads it.
+        Waiting,
         Open,
     }
 
@@ -1520,11 +1665,11 @@ public sealed partial class Binding
     // an exclusion follows (ReadsBack); else -1.
     internal readonly record struct HeldAnswer(BoundType? Type, HeldState State, int Reads = -1);
 
-    // A held fact's state answer (HeldFact): its proof, null while it is evaluated, and a Proven eligibility's witness set (the set its
+    // A held fact's state answer (HeldFact): its proof, null while it has none (`Open`: its evaluation has begun), and a Proven eligibility's witness set (the set its
     // evaluation filled; ProvenWitnesses), else null; the set goes back to InheritedConformances' pool when the request ends. Limit: the
     // record an agreement's limited answer rests on (HeldAgreementAnswer: the Type declaration's refusal its key reading reached), which
     // the entry publishes (LimitUse); else null.
-    internal readonly record struct HeldFactAnswer(ConstraintProof? Proof, WitnessStores? Witnesses, Koto? Limit = null);
+    internal readonly record struct HeldFactAnswer(ConstraintProof? Proof, WitnessStores? Witnesses, Koto? Limit = null, bool Open = false);
 
     // A binding of the component under request, numbered for holds: its batch, root path and identity.
     internal readonly record struct InferenceEntry(AssociatedBinding Binding, AssociatedInference Batch, BoundConformancePath Path, BoundRequirement Identity);

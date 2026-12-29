@@ -24,24 +24,24 @@ Arguments are checked by their kind ([§10.5.1](#1051-argument-kinds)): an indep
 No applicable candidate is an error. Checking a candidate performs no Copy, Move, borrow or default evaluation. A declaration error stays an error even when another candidate succeeds. The acquisition mode of a bare Place argument never depends on which candidates remain ([§7.4](07-functions-and-callable-values.md#74-parameter-acquisition-shape)). Callable effect bounds neither filter nor rank candidates; the selected call or function reference discharges them ([§8.11.4](08-generics-constraints-and-contracts.md#8114-callable-effect-bounds)), and a failure never reselects.
 
 ```kimi
-func keep<T>(value: T) -> ()
+func keep<T, U>(value: T, other: U) -> ()
     T is Owned
-func keep<T>(value: T, tag: i32 = 0) -> () => ()
+func keep<T>(value: T, other: T, tag: i32 = 0) -> () => ()
 func store(view: ref/i32)
-    keep(view)     // The first is strictly best (fewer defaults); Error: T is Owned is not proven.
-    keep(view, 1)  // The second: the only candidate with two parameters.
+    keep(view, view)     // The first is strictly best (fewer defaults); Error: T is Owned is not proven.
+    keep(view, view, 1)  // The second: the only candidate with three parameters.
 
-func put<T>(value: T) -> ()
+func put<T, U>(value: T, other: U) -> ()
     T is not Owned
-func put<T>(value: T, tag: i32 = 0) -> () => ()
+func put<T>(value: T, other: T, tag: i32 = 0) -> () => ()
 func lend(view: ref{static}/i32)
-    put(5@i32)     // The second: i32 holds no Origin, so T is not Owned is Refuted.
-    put(view)      // The first, as for every ref/i32; Error: T is not Owned is Refuted at static.
+    put(5@i32, 6@i32)    // The second: i32 holds no Origin, so T is not Owned is Refuted.
+    put(view, view)      // The first, as for every ref/i32; Error: T is not Owned is Refuted at static.
 
 func differ<T, U>(first: T, second: U) -> i32
     T is not U
     return 0
-func differ<T, U>(first: T, second: U, tag: i32 = 0) -> i32 => 1
+func differ<T>(first: T, second: T) -> i32 => 1
 func ask(p: ref/i32, q: ref/i32) -> i32 => differ(p, q)   // The second: both are ref/i32, so T is not U is Refuted, whatever p and q are.
 ```
 
@@ -66,15 +66,10 @@ func pickNot<s2/U>(a: s2{origin q}/U, b: ref{q}/i32) -> ref{q}/i32
     U is not Eats<ref{q}/i32>
     return $abort("no")
 
-func pickNot<s2/U>(a: s2{origin q}/U, b: ref{q}/i32, tag: i32 = 0) -> ref{q}/i32
-    s2 is owner or ref
-    return $abort("no")
-
 func conjunction<s/T>(p: ref{static}/i32, x: s{origin o}/T) -> i32
     s is owner or ref
     T is Eats<ref{o}/i32>
-    let t = pickNot<s/T>(x@move, p)   // Valid: whatever q is, T is Eats<ref{q}/i32> by structure, so the first pickNot is Refuted and the second is selected.
-    let w: ref{o}/i32 = t
+    let t = pickNot<s/T>(x@move, p)   // Error: whatever q is, T is Eats<ref{q}/i32> by structure, so U is not Eats<ref{q}/i32> is Refuted and no candidate applies.
     return 0
 ```
 
@@ -242,9 +237,9 @@ func work(x: uniq/uniq{origin a}/Node)
     inspect(x)          // The first: a same-Semantics Reborrow beats a cross-Semantics reference.
     inspect(x@follow)   // The second: only it adapts the selected uniq/Node Place.
 
-func g(x: i32) -> () => ()
-func g(x: i32, y: i32 = 0) -> () => ()
-g(1@i32)                // g(x): steps 1–3 tie on x; step 4 prefers fewer defaults.
+func g<T, U>(x: T, y: U) -> () => ()
+func g<T>(x: T, y: T, z: i32 = 0) -> () => ()
+g(1@i32, 2@i32)         // The first: steps 1–3 tie on x and y; step 4 prefers fewer defaults.
 
 // identity<T>(value: T) -> T.
 func measure(pair: (i32, i32)) -> () => ()

@@ -318,6 +318,100 @@ public sealed class DuplicateDiagnosticTest(ITestOutputHelper output)
         }
     }
 
+    // SPEC 8.6.1, 8.9.1, 9.1, 9.7.3, 23.1.2 (PLAN G3986): a declaration that collides with an earlier one has one record, related to the earliest
+    // that it collides with, never to one that stands beside it, and one that collides with later declarations alone has none; the order in which
+    // the checks find the pairs decides nothing. Each record is its line and the related one's.
+    [Theory]
+    [InlineData("contract C<X>\nstruct S<T>\n    Self is C<i32>\n    Self is C<i64>\n    Self is C<T>\n", "5>3")] // d-meet
+    [InlineData("contract C<X>\nstruct S<T>\n    Self is C<i32>\n    Self is C<T>\n    Self is C<i64>\n", "4>3 5>4")] // c-chain
+    [InlineData("contract C<X>\nstruct S<T>\n    Self is C<i32>\n    Self is C<i32>\n    Self is C<T>\n", "4>3 5>3")] // c-twice
+    [InlineData("contract C<X>\nstruct S<T>\n    Self is C<i32>\n    Self is C<T>\n    Self is C<i32>\n", "4>3 5>3")]
+    [InlineData("group G\n    public func f(x: i32) -> i32 => 1\n    public let f: i32 = 1\n    public func f(x: string) -> i32 => 2\n", "3>2 4>3")] // c-mixed
+    [InlineData("group G\n    public func f() -> i32 => 1\n    public func f() -> i32 => 2\n    public let f: i32 = 1\n", "3>2 4>2")] // the scope's pairs are found before the group's
+    public void ALaterDeclarationRelatesTheEarliestItCollidesWith(string source, string records)
+        => Assert.Equal(records, Relations(source));
+
+    // SPEC 9.1 (DECISIONS Q80): two functions of one scope with one Name and one generic count are duplicates when some list of parameter Types is
+    // left of both once defaulted parameters are omitted, any of them, all or none; the later one relates the earliest it shares one with, and a
+    // Note (`*`) says so where the whole Signatures differ. Names, Origins and slot kinds distinguish nothing. The last rows share no list, no
+    // generic count or no scope.
+    [Theory]
+    [InlineData("r-simple", "func g(x: i32) -> i32 => 1\nfunc g(x: i32, y: i32 = 0) -> i32 => 2\n", "2>1*")]
+    [InlineData("r-two", "func g(x: i32, y: string = \"\") -> i32 => 1\nfunc g(x: i32, z: i32 = 0) -> i32 => 2\n", "2>1*")]
+    [InlineData("r-mid", "func f(a: i32, b: string = \"\", c: i32) -> i32 => 1\nfunc f(x: i32, y: i32) -> i32 => 2\n", "2>1*")]
+    [InlineData("r-both", "func f(a: string = \"\", b: i32) -> i32 => 1\nfunc f(b: i32, c: bool = true) -> i32 => 2\n", "2>1*")]
+    [InlineData("r-greedy", "func f(a: bool = true, b: i32, c: bool = true) -> i32 => 1\nfunc f(x: i32 = 0, y: bool) -> i32 => 2\n", "2>1*")]
+    [InlineData("r-named", "func f(x: i32 ! wide: bool = false) -> i32 => 1\nfunc f(x: i32 ! deep: string = \"\") -> i32 => 2\n", "2>1*")]
+    [InlineData("r-named2", "func f(! mode: i32 = 0, tag: string) -> i32 => 1\nfunc f(! tag: string) -> i32 => 2\n", "2>1*")]
+    [InlineData("r-origin", "func f(x: ref/i32) -> i32 => 1\nfunc f(x: ref{static}/i32, y: i32 = 0) -> i32 => 2\n", "2>1*")]
+    [InlineData("r-slotkind", "func f<T>(x: T) -> i32 => 1\nfunc f<s/U>(x: s/U, y: i32 = 0) -> i32 => 2\n", "2>1*")]
+    [InlineData("r-genparam", "func f<T>(x: i32) -> i32 => 1\nfunc f<T>(x: i32, y: Option<T> = .None) -> i32 => 2\n", "2>1*")]
+    [InlineData("r-meth", "struct S\n    public func f(self) -> i32 => 1\n    public func f(self, x: i32 = 0) -> i32 => 2\n", "3>2*")]
+    [InlineData("r-recv", "struct S\n    public func f(x: i32 = 0, self) -> i32 => 1\n    public func f(self, y: bool = true) -> i32 => 2\n", "3>2*")]
+    [InlineData("r-init", "public open struct Choice\n    public init(first: i32 = 1) => ()\n    public init(second: bool = true) => ()\npublic struct Picked : Choice\n", "3>2*")]
+    [InlineData("r-frag", "group K\n    public func f(x: i32) -> i32 => 1\ngroup K\n    public func f(x: i32, y: i32 = 0) -> i32 => 2\n", "4>2*")]
+    [InlineData("r-local", "func host()\n    func f(x: i32) -> i32 => 1\n    func f(x: i32, y: i32 = 0) -> i32 => 2\n", "3>2*")]
+    [InlineData("r-when", "contract C\n    func a(self) -> i32\nstruct B<T>\n    public func show(self) -> i32 => 1\n    Self is C when T is Copy\n        public func a(self) -> i32 => 1\n        public func show(self, n: i32 = 0) -> i32 => 2\n", "7>4*")]
+    [InlineData("r-spec", "func f<T>(x: T) -> i32 => 1\nfunc f<T>(x: T, y: i32 = 0) -> i32 => 2\nspecialize func f<i32>(x: i32, y: i32) -> i32 => 3\n", "2>1*")]
+    [InlineData("r-three", "func f(x: i32) -> i32 => 1\nfunc f(x: i32, y: string) -> i32 => 2\nfunc f(x: i32, y: string = \"\", z: bool = true) -> i32 => 3\n", "3>1*")]
+    [InlineData("r-chain", "func f(x: i32) -> i32 => 1\nfunc f(x: i32, y: string = \"\", z: bool = true) -> i32 => 2\nfunc f(x: i32, y: string) -> i32 => 3\n", "2>1* 3>2*")]
+    [InlineData("g-when-when-d", "contract C\n    func a(self) -> i32\ncontract D\n    func b(self) -> i32\nstruct B<T>\n    Self is C when T is Copy\n        public func a(self) -> i32 => 1\n        public func show(self) -> i32 => 1\n    Self is D when T is Equatable\n        public func b(self) -> i32 => 1\n        public func show(self, n: i32 = 0) -> i32 => 2\n", "11>8*")]
+    [InlineData("g-virtual", "public open struct A\n    public init() => ()\n    public virtual func f(self: objref/Self) -> i32 => 1\n    public func f(self: objref/Self, x: i32 = 0) -> i32 => 2\n", "4>3*")]
+    [InlineData("g-selfdefault", "func host() -> i32\n    func f(x: i32) -> i32 => x\n    func f(x: i32, self: i32 = 0) -> i32 => x + self\n    return f(1, 2)\n", "3>2*")]
+    [InlineData("g-assoc-d", "contract Source\n    associate Element\n    func read(self: ref/Self) -> Self.Element\nstruct S\n    Self is Source\n    public func read(self: ref/Self) -> i32 => 1\n    public func take(value: Self.Element) -> () => ()\n    public func take(value: i32, n: i32 = 0) -> () => ()\n", "8>7*")]
+    [InlineData("g-typefunc", "struct S\n    public func f(self) -> i32 => 1\n    public func f(r: ref/S, x: i32 = 0) -> i32 => 2\n", "3>2*")]
+    [InlineData("u-unbound", "func f(x: i32) -> i32 => 1\nfunc f(x: i32, y: Missing = 0) -> i32 => 2\n", "2:UnresolvedBinding_Kd 2>1*")]
+    [InlineData("whole", "func f(x: i32, y: i32 = 0) -> i32 => 1\nfunc f(a: i32, b: i32 = 0) -> i32 => 2\nfunc f(x: i32) -> i32 => 3\n", "2>1 3>1*")] // the first pair needs no omission
+    [InlineData("n-order", "func f(a: string = \"\", b: i32) -> i32 => 1\nfunc f(b: i32, c: string) -> i32 => 2\n", "")]
+    [InlineData("n-type", "func f(x: i32, y: i32 = 0) -> i32 => 1\nfunc f(x: string, y: i32 = 0) -> i32 => 2\n", "")]
+    [InlineData("n-req", "func f(x: i32) -> i32 => 1\nfunc f(x: i32, y: i32, z: i32 = 0) -> i32 => 2\n", "")]
+    [InlineData("n-arity", "func f(x: i32) -> i32 => 1\nfunc f<T>(x: i32, y: Option<T> = .None) -> i32 => 2\n", "")]
+    [InlineData("n-spec", "func f<T>(x: T, y: i32 = 0) -> i32 => 2\nspecialize func f<i32>(x: i32, y: i32) -> i32 => 3\n", "")]
+    [InlineData("n-base", "public open struct A\n    private func f(self) -> i32 => 1\n    public init() => ()\npublic struct D : A\n    public func f(self, x: i32 = 0) -> i32 => 2\n", "")]
+    [InlineData("n-over", "public open struct A\n    public virtual func f(self: objref/Self, x: i32 = 1) -> i32 => x\n    public init() => ()\npublic struct D : A\n    override func f(self: objref/Self, x: i32) -> i32 => 2\n", "")]
+    [InlineData("n-impl", "contract C\n    func f(self, x: i32) -> i32\npublic struct S\n    Self is C\n    public func f(self, x: i32 = 0) -> i32 => x\n", "")]
+    public void FunctionsWithOneSignatureOnceDefaultsAreOmittedAreDuplicates(string form, string source, string records)
+        => Assert.Equal($"{form}: {records}", $"{form}: {Relations(source)}");
+
+    [Fact]
+    public void TheNoteSaysThatDefaultedParametersAreOmitted()
+        => Assert.Equal(
+            "'f' and an earlier 'f' have the same Signature once defaulted parameters are omitted (SPEC 9.1)",
+            Assert.Single(DiagnosticCorpus.Check("func f(x: i32) -> i32 => 1\nfunc f(x: i32, y: i32 = 0) -> i32 => 2\npublic func main() => ()\n").Diagnostics).Note);
+
+    // SPEC 9.1 (DECISIONS Q80): every ordered pair of functions of up to two parameters of two Types, each with a default or without one, against
+    // the lists left of each by enumeration.
+    [Fact]
+    public void SharedSignaturesAreTheListsLeftOfBoth()
+    {
+        string[] parameters = ["i32", "i32 = 0", "bool", "bool = true"];
+        string[][] functions = [[], .. parameters.Select(static x => new[] { x }), .. parameters.SelectMany(x => parameters.Select(y => new[] { x, y }))];
+        var pairs = functions.SelectMany(a => functions.Select(b => (A: a, B: b))).ToArray();
+        var source = string.Concat(pairs.Select(static (x, i) => Declare(i, x.A) + Declare(i, x.B)));
+        var expected = pairs.Select(static (x, i) => (x, i)).Where(static x => Lists(x.x.A).Intersect(Lists(x.x.B)).Any()).Select(static x => $"{(2 * x.i) + 2}>{(2 * x.i) + 1}{(Types(x.x.A) == Types(x.x.B) ? string.Empty : "*")}");
+        Assert.Equal(string.Join(' ', expected.Order(StringComparer.Ordinal)), Relations(source));
+
+        static string Declare(int index, string[] function) => $"func p{index}({string.Join(", ", function.Select(static (x, i) => $"a{i}: {x}"))}) => ()\n";
+        static string Types(string[] function) => string.Join(',', function.Select(static x => x.Split(' ')[0]));
+        static IEnumerable<string> Lists(string[] function)
+            => Enumerable.Range(0, 1 << function.Length).Where(kept => function.Index().All(x => (kept & (1 << x.Index)) != 0 || x.Item.Contains('=')))
+                .Select(kept => Types([.. function.Where((_, i) => (kept & (1 << i)) != 0)]));
+    }
+
+    // SPEC 9.1 (DECISIONS Q80): each two inputs are compared once, whatever the number of the lists left: 2^90 of each function here, which share
+    // none for their last input or share the longest. By enumeration the check does not end, so it has a deadline.
+    [Theory]
+    [InlineData("string", "")]
+    [InlineData("bool", "2>1")]
+    public async Task SharedSignaturesAreFoundWithoutTheLists(string last, string records)
+    {
+        var defaults = string.Concat(Enumerable.Range(0, 90).Select(static i => $"a{i}: i32 = 0, "));
+        var cancel = TestContext.Current.CancellationToken;
+        var run = Task.Run(() => Relations($"func f({defaults}z: bool) => ()\nfunc f({defaults}z: {last}) => ()\n"), cancel);
+        Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(60), cancel)));
+        Assert.Equal(records, await run);
+    }
+
     // SPEC 9.1 (R7-V2e): a function is compared with every later function of its SignatureHash, past an unequal one too. The four `d`
     // differ only at their parameter Type's third layer, so all share one hash; d1 and d3, d2 and d4 have one Signature each (the
     // review's q4). A slot inside a direct part hashes by its slot number under each binder, so `Array<T>` and `Array<U>` of two
@@ -338,12 +432,23 @@ public sealed class DuplicateDiagnosticTest(ITestOutputHelper output)
         [InlineData("func f(x: i32) -> i32 => x\nfunc f(y: i32) -> i32 => y\nfunc f(z: i32) -> i32 => z", false)]
         [InlineData("open struct B\n    public func g(self: ref/Self) -> i32 => 0\n    public init() => ()\nstruct D: B\n    func g(self: ref/Self) -> i32 => 1\n    public init(): base() => ()\n", false)]
         [InlineData("func f(x: i32) -> i32 => x\nfunc f(y: i64) -> i64 => y\nfunc f(z: bool) -> bool => z", true)]
+        [InlineData("func f(x: i32) -> i32 => x\nfunc f(x: i32, y: i32 = 0) -> i32 => y", false)]
+        [InlineData("func f(x: i32) -> i32 => x\nfunc f(x: bool, y: i32 = 0) -> i32 => y", true)]
         public void WarmDuplicateChecksReuseTheirGroups(string source, bool complete)
         {
             var c = CompilationTestHelper.ParseSuccess(source);
             Assert.Equal(complete, c.Bind().IsComplete);
             Assert.Equal(0, AllocationMeasurement.Measure(() => c.Binding.Bind(BindingMode.Final)));
         }
+    }
+
+    // Each DuplicateBinding record's line and its related one's, `*` where it has a Note; another error's line and code.
+    private static string Relations(string source)
+    {
+        var errors = DiagnosticCorpus.Check(source + "public func main() => ()\n").Diagnostics.Where(static x => x.Severity == DiagnosticSeverity.Error);
+        return string.Join(' ', errors.Select(static x => $"{Line(x.Display!.Range)}{(x.Code == nameof(DiagnosticCode.DuplicateBinding_Kd) ? $">{Line(Assert.Single(x.Related!).Range)}{(x.Note is null ? null : "*")}" : ":" + x.Code)}").Order(StringComparer.Ordinal));
+
+        static int Line(SourceRange? range) => range!.Value.Start.Line + 1;
     }
 
     private static Compilation Analyze(string source)

@@ -16,9 +16,10 @@ namespace Kimi.Compiler;
 //   included; with its result, Origin count and binder): a view over what the header published, read by every signature comparison,
 //   the 7.3 receiver shape and the 7.4 checker's correspondence (Binding.ParameterShapes) included; the generic slots' kinds are the
 //   bound Schema's (SameGenericShape) and the syntax's (SameExplicitArgumentShape, SameSlotKinds), read once their counts compared equal.
-//   ValidateSignatures checks a member group's one receiver shape (SPEC 7.3), its duplicate overloads (SPEC 9.1, by SignatureEquals,
+//   ValidateSignatures checks a member group's one receiver shape (SPEC 7.3), its duplicate overloads (SPEC 9.1, by SharesSignature,
 //   only between functions of one SignatureHash: a hash per function, so the check is linear in a group whose Signatures differ within
-//   the top two layers of their parameter Types; Signatures that differ only deeper share a hash and are compared pairwise)
+//   the top two layers of their parameter Types; Signatures that differ only deeper share a hash and are compared pairwise, as every two
+//   functions of one generic count are in a group that holds a defaulted parameter: any of them may be left out)
 //   and a Contract's same-name requirements with those they inherit (SPEC 8.4.2).
 // - Inputs: the declared symbols and scopes; the bound parameter Types. Outputs: each header's Type, its Signature state (BeginQuery,
 //   CompleteQuery, AbandonQuery; FailQuery and the declaration's CyclicBinding_Kd by the kind's re-entry rule, ReenterHeader), FnSig,
@@ -36,13 +37,17 @@ namespace Kimi.Compiler;
 //   or a Case's payloads.
 public sealed partial class Binding
 {
-    // SPEC 9.1: the member group being checked, its functions in chain order, each with its SignatureHash (null: an unbound parameter Type)
-    // and the index of the next later function of that hash (-1: none). Cleared after the check, so no group stays alive between passes;
-    // its capacity is reused, so a warm rebind allocates nothing.
+    // SPEC 9.1: the member group being checked, its functions in chain order, each with its SignatureHash (null: an unbound parameter
+    // Type), in a group with a defaulted parameter its generic count alone, and the index of the next later function of that hash (-1:
+    // none). Cleared after the check, so no group stays alive between passes; its capacity is reused, so a warm rebind allocates nothing.
     private readonly List<(BindingSymbol Symbol, FunctionKoto Function, int? Hash, int SameHash)> signatureGroup = [];
 
     // SignatureGroup's scratch: each hash's latest function in the group being linked; empty between groups (each removes its own).
     private readonly Dictionary<int, int> signatureHashes = [];
+
+    // PLAN G140, G4001: the pairs of parts that one comparison has decided, SignatureEquals' (Proven or Refuted) and, in a query of its own,
+    // FormedRelation's.
+    private readonly TypeMemo<(BoundType A, BoundType B), ConstraintProof> signaturePairs = new();
 
     // The hashes and comparisons of this run's duplicate check (SPEC 9.1).
     private int duplicateSteps;
@@ -55,9 +60,9 @@ public sealed partial class Binding
         => symbol is { Kind: BindingSymbolKind.Function, Declaration: FunctionKoto { IsSpecialization: false } function } &&
             new FnSig(function) is { ReceiverIndex: >= 0 } signature && signature.Input(signature.ReceiverIndex) is { } receiver ? receiver.Semantics : null;
 
-    private static bool SignatureSlotEquals(BindingSymbol? a, BindingSymbol? b, Koto aBinder, Koto bBinder)
-        => ReferenceEquals(a, b) || (a is not null && b is not null && (a.Selected is { } left && b.Selected is { } right ? SignatureEquals(left, right, aBinder, bBinder)
-            : a.Selected is null && b.Selected is null && ReferenceEquals(a.Scope.Owner, aBinder) && ReferenceEquals(b.Scope.Owner, bBinder) && a.Slot == b.Slot));
+    // SPEC 9.1: whether two declared parameters are one slot number of the two binders, or one symbol; a made selector's symbol is no other's.
+    private static bool SameSlot(BindingSymbol? a, BindingSymbol? b, Koto aBinder, Koto bBinder)
+        => ReferenceEquals(a, b) || (a is { Selected: null } && b is { Selected: null } && ReferenceEquals(a.Scope.Owner, aBinder) && ReferenceEquals(b.Scope.Owner, bBinder) && a.Slot == b.Slot);
 
     // SPEC 9.1: whether SignatureEquals compares a Type's parts; a generic parameter or a target projection is its slot alone.
     private static bool SignaturePartsCompared(BoundTypeKind kind) => kind is not (BoundTypeKind.Parameter or BoundTypeKind.TargetProjection);
@@ -97,33 +102,49 @@ public sealed partial class Binding
         => HashCode.Combine(type.Kind, type.Semantics, type.Length, type.Components.Count, SignatureSymbolBySlot(type.Kind) ? type.Symbol?.Root.Slot ?? -1 : RuntimeHelpers.GetHashCode(type.Symbol));
 
     // SPEC 9.1: whether two Types are one under their binders (`a` under `aBinder`, `b` under `bBinder`): the same layer
-    // (SameSignatureLayer) and, where SignaturePartsCompared, the same parts.
-    private static bool SignatureEquals(BoundType a, BoundType b, Koto aBinder, Koto bBinder)
+    // (SameSignatureLayer) and, where SignaturePartsCompared, the same parts. The binders are the comparison's, so a pair of parts has one
+    // answer in it and is decided once, however many places share it (signaturePairs).
+    private bool SignatureEquals(BoundType a, BoundType b, Koto aBinder, Koto bBinder)
+    {
+        var query = this.signaturePairs.Begin(this.storageVersion);
+        try
+        {
+            return this.SignatureEquals(a, b, aBinder, bBinder, query);
+        }
+        finally
+        {
+            this.signaturePairs.End(query);
+        }
+    }
+
+    private bool SignatureEquals(BoundType a, BoundType b, Koto aBinder, Koto bBinder, uint query)
     {
         if (ReferenceEquals(a, b))
         {
             return true;
         }
 
-        if (!SameSignatureLayer(a, b, aBinder, bBinder))
+        if (this.signaturePairs.TryGet((a, b), query, out var proof))
         {
-            return false;
+            return proof == ConstraintProof.Proven;
         }
 
-        for (var i = 0; SignaturePartsCompared(a.Kind) && i < a.Components.Count; i++)
+        var equal = this.SameSignatureLayer(a, b, aBinder, bBinder, query);
+        for (var i = 0; equal && SignaturePartsCompared(a.Kind) && i < a.Components.Count; i++)
         {
-            if (!SignatureEquals(a.Components[i], b.Components[i], aBinder, bBinder))
-            {
-                return false;
-            }
+            equal = this.SignatureEquals(a.Components[i], b.Components[i], aBinder, bBinder, query);
         }
 
-        return true;
+        this.signaturePairs.Set((a, b), query, equal ? ConstraintProof.Proven : ConstraintProof.Refuted);
+        return equal;
     }
+
+    private bool SignatureSlotEquals(BindingSymbol? a, BindingSymbol? b, Koto aBinder, Koto bBinder, uint query)
+        => a?.Selected is { } left && b?.Selected is { } right ? this.SignatureEquals(left, right, aBinder, bBinder, query) : SameSlot(a, b, aBinder, bBinder);
 
     // What SignatureEquals compares at one node before its parts (SignatureLayer's fields, the lengths under the binders, and the symbol:
     // by slot number where SignatureSymbolBySlot, by identity elsewhere; a Type without compared parts is decided here).
-    private static bool SameSignatureLayer(BoundType a, BoundType b, Koto aBinder, Koto bBinder)
+    private bool SameSignatureLayer(BoundType a, BoundType b, Koto aBinder, Koto bBinder, uint query)
     {
         if (a.Kind != b.Kind || a.Semantics != b.Semantics || a.Length != b.Length || !SameLengthSignature(a.LengthExpression, b.LengthExpression, aBinder, bBinder) || a.Components.Count != b.Components.Count || a.LengthArguments.Length != b.LengthArguments.Length)
         {
@@ -140,7 +161,7 @@ public sealed partial class Binding
 
         if (!SignaturePartsCompared(a.Kind))
         {
-            return SignatureSlotEquals(a.Symbol, b.Symbol, aBinder, bBinder);
+            return this.SignatureSlotEquals(a.Symbol, b.Symbol, aBinder, bBinder, query);
         }
 
         if (a.Components.Count == 0)
@@ -148,7 +169,7 @@ public sealed partial class Binding
             return a.Symbol is not null && ReferenceEquals(a.Symbol, b.Symbol);
         }
 
-        return SignatureSymbolBySlot(a.Kind) ? SignatureSlotEquals(a.Symbol, b.Symbol, aBinder, bBinder) : a.Symbol == b.Symbol;
+        return SignatureSymbolBySlot(a.Kind) ? this.SignatureSlotEquals(a.Symbol, b.Symbol, aBinder, bBinder, query) : a.Symbol == b.Symbol;
     }
 
     // SPEC 8.6.3, 8.8.2 ("with both sides normalized there"), 8.2.3: the one relation of a requirement's Type `a` with an implementation's
@@ -158,38 +179,57 @@ public sealed partial class Binding
     // storage arms, the Field's Type against the required one; O-639 (e) A4-2); SignatureEquals stays the identity its other readers ask;
     // Types that are identical as given form nothing.
     private ConstraintProof SignatureRelation(BoundType a, BoundType b, Koto aBinder, Koto bBinder, BindingScope scope, QuerySite site)
-        => SignatureEquals(a, b, aBinder, bBinder) ? ConstraintProof.Proven
-            : this.FormedRelation(this.ClassForm(a, scope, out _), this.ClassForm(b, scope, out _), aBinder, bBinder, scope, site);
+    {
+        if (this.SignatureEquals(a, b, aBinder, bBinder))
+        {
+            return ConstraintProof.Proven;
+        }
+
+        (a, b) = (this.ClassForm(a, scope, out _), this.ClassForm(b, scope, out _));
+        var (equal, formed) = (this.signaturePairs.Begin(this.storageVersion), this.signaturePairs.Begin(this.storageVersion));
+        try
+        {
+            return this.FormedRelation(a, b, aBinder, bBinder, scope, site, equal, formed);
+        }
+        finally
+        {
+            this.signaturePairs.End(formed);
+            this.signaturePairs.End(equal);
+        }
+    }
 
     // SPEC 8.6.3, 8.5.5 (R7-C2e2 e2-5b, design R1.1, R2.3, R2.10 N2 and R3.3.5): SignatureRelation of two formed Types at the
     // conformance's use `site`, SignatureEquals' walk in three values. At each node a pair identical under the binders (SignatureEquals) is Proven and not descended; a side no evidence decides
     // (R9's HeldSide: a projection that depends on a missing associated Type of the current definition or rests on a value held pending in
     // the run, ProjectionOutcome.Undecided, or a projection rested on a reached limit's record, whose record joins the proof's limit) is
     // Unknown and binds nothing; a differing layer is Refuted; the parts are conjoined (CombineProof), so a mismatched sibling of an
-    // undecided part refutes the pair.
-    private ConstraintProof FormedRelation(BoundType a, BoundType b, Koto aBinder, Koto bBinder, BindingScope scope, QuerySite site)
+    // undecided part refutes the pair. Each pair of parts is decided once a comparison, as SignatureEquals decides it (`equal`, its query; `formed`, this walk's).
+    private ConstraintProof FormedRelation(BoundType a, BoundType b, Koto aBinder, Koto bBinder, BindingScope scope, QuerySite site, uint equal, uint formed)
     {
-        if (SignatureEquals(a, b, aBinder, bBinder))
+        if (this.SignatureEquals(a, b, aBinder, bBinder, equal))
         {
             return ConstraintProof.Proven;
         }
 
+        if (this.signaturePairs.TryGet((a, b), formed, out var proof))
+        {
+            return proof;
+        }
+
         if (this.HeldSide(a, this.UndecidedProjection(a, scope, site), scope) || this.HeldSide(b, this.UndecidedProjection(b, scope, site), scope))
         {
-            return ConstraintProof.Unknown;
+            proof = ConstraintProof.Unknown;
         }
-
-        if (!SameSignatureLayer(a, b, aBinder, bBinder))
+        else
         {
-            return ConstraintProof.Refuted;
+            proof = this.SameSignatureLayer(a, b, aBinder, bBinder, equal) ? ConstraintProof.Proven : ConstraintProof.Refuted;
+            for (var i = 0; SignaturePartsCompared(a.Kind) && i < a.Components.Count && proof != ConstraintProof.Refuted; i++)
+            {
+                proof = CombineProof(proof, this.FormedRelation(a.Components[i], b.Components[i], aBinder, bBinder, scope, site, equal, formed), true);
+            }
         }
 
-        var proof = ConstraintProof.Proven;
-        for (var i = 0; SignaturePartsCompared(a.Kind) && i < a.Components.Count && proof != ConstraintProof.Refuted; i++)
-        {
-            proof = CombineProof(proof, this.FormedRelation(a.Components[i], b.Components[i], aBinder, bBinder, scope, site), true);
-        }
-
+        this.signaturePairs.Set((a, b), formed, proof);
         return proof;
     }
 
@@ -219,6 +259,8 @@ public sealed partial class Binding
         var judge = this.SuspendJudge(); // Nor is it part of the selection whose judgment demands it (a body's function's header; PLAN G2945):
         var evaluation = (this.candidateTrials, this.resolutionWork, this.resolutionLimited); // its fits record (RecordsFacts), and its resolutions count their own.
         this.candidateTrials = 0;
+        var proofs = (this.bindingContainerHeader, this.unreadyReads); // Nor does an answer that binds it rest on what it asked too early.
+        this.bindingContainerHeader = HeaderRank(symbol) == DeclarationRank;
         try
         {
             if (symbol.Declaration is FunctionKoto function)
@@ -248,6 +290,7 @@ public sealed partial class Binding
         {
             (this.formingBody, this.bindingConstraintTypes) = (saved, clause);
             (this.candidateTrials, this.resolutionWork, this.resolutionLimited) = evaluation;
+            (this.bindingContainerHeader, this.unreadyReads) = proofs;
             this.ResumeJudge(judge);
         }
     }
@@ -305,32 +348,13 @@ public sealed partial class Binding
                         }
                     }
 
-                    // SPEC 9.1: a later function of the same Signature has the same SignatureHash; only those are compared, in chain order.
+                    // SPEC 9.1: a later function with a Signature in common has the same SignatureHash; only those are compared, in chain order.
                     for (var k = sameHash; k >= 0; k = group[k].SameHash)
                     {
                         this.duplicateSteps++;
-                        var fb = group[k].Function;
-                        var sb = new FnSig(fb);
-                        if (sa.GenericCount != sb.GenericCount || sa.InputCount != sb.InputCount)
+                        if (this.SharesSignature(sa, new(group[k].Function), out var whole))
                         {
-                            continue;
-                        }
-
-                        var equal = true;
-                        for (var i = 0; i < sa.InputCount; i++)
-                        {
-                            var ta = sa.Input(i);
-                            var tb = sb.Input(i);
-                            if (ta is null || tb is null || !SignatureEquals(ta, tb, sa.Binder, sb.Binder))
-                            {
-                                equal = false;
-                                break;
-                            }
-                        }
-
-                        if (equal)
-                        {
-                            this.FailDuplicate(fa, fb);
+                            this.FailDuplicate(fa, group[k].Function, role: whole ? 0 : DefaultsOmitted);
                         }
                     }
                 }
@@ -377,14 +401,81 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 9.1: a member group's functions in chain order, each linked to the next later function of the same SignatureHash; a function
-    // with an unbound parameter Type is linked to none. The hashes' scratch is emptied by removing the group's own hashes: a Clear would
-    // cost the widest group's capacity again for every later group.
+    // SPEC 9.1 (DECISIONS Q80): whether some list of parameter Types is left of both functions, of one generic count, once defaulted parameters
+    // are omitted, any of them, all or none; `whole`: none need be. `reached` holds the positions of b that a list left of a's inputs so far may
+    // end before, so each two inputs are compared once. An unbound input equals none, and one with a default is omitted.
+    private bool SharesSignature(FnSig a, FnSig b, out bool whole)
+    {
+        whole = a.GenericCount == b.GenericCount && a.InputCount == b.InputCount;
+        if (a.GenericCount != b.GenericCount)
+        {
+            return false;
+        }
+
+        var count = b.InputCount;
+        var reached = this.RentSlotSet(count + 1);
+        reached.Add(0);
+        OmitDefaults(b, ref reached);
+        for (var i = 0; i < a.InputCount && !reached.IsEmpty; i++)
+        {
+            var omitted = a.IsDefaulted(i);
+            for (var j = count - 1; j >= 0; j--)
+            {
+                // From the last position down, so that an input of a matches one of b's alone.
+                var equal = reached.Contains(j) && a.Input(i) is { } x && b.Input(j) is { } y && this.SignatureEquals(x, y, a.Binder, b.Binder);
+                whole &= equal || i != j;
+                if (equal)
+                {
+                    reached.Add(j + 1);
+                }
+                else if (!omitted)
+                {
+                    reached.Remove(j + 1);
+                }
+            }
+
+            if (!omitted)
+            {
+                reached.Remove(0);
+            }
+
+            OmitDefaults(b, ref reached);
+        }
+
+        var shares = reached.Contains(count);
+        this.ReturnSlotSet(reached);
+        return shares;
+
+        static void OmitDefaults(FnSig signature, ref SlotSet reached)
+        {
+            for (var j = 0; j < signature.InputCount; j++)
+            {
+                if (reached.Contains(j) && signature.IsDefaulted(j))
+                {
+                    reached.Add(j + 1);
+                }
+            }
+        }
+    }
+
+    // SPEC 9.1: a member group's functions in chain order, each linked to the next later function of the same SignatureHash, or of the same
+    // generic count where one of the group has a default (SharesSignature); without one, a function with an unbound parameter Type is
+    // linked to none. The hashes' scratch is emptied by removing the group's own hashes: a Clear would cost the widest group's capacity
+    // again for every later group.
     private List<(BindingSymbol Symbol, FunctionKoto Function, int? Hash, int SameHash)> SignatureGroup(BindingSymbol first)
     {
         var group = this.signatureGroup;
         var latest = this.signatureHashes;
         group.Clear();
+        var defaults = false;
+        for (var symbol = first; symbol is not null && !defaults; symbol = symbol.Next)
+        {
+            for (var i = 0; !defaults && symbol.Declaration is FunctionKoto { IsSpecialization: false } function && i < function.Parameters.Count; i++)
+            {
+                defaults = new FnSig(function).IsDefaulted(i);
+            }
+        }
+
         for (var symbol = first; symbol is not null; symbol = symbol.Next)
         {
             if (symbol.Declaration is not FunctionKoto { IsSpecialization: false } function)
@@ -393,7 +484,7 @@ public sealed partial class Binding
             }
 
             this.duplicateSteps++;
-            var hash = SignatureHash(new FnSig(function));
+            var hash = defaults ? new FnSig(function).GenericCount : SignatureHash(new FnSig(function));
             if (hash is { } key)
             {
                 if (latest.TryGetValue(key, out var last))
@@ -464,6 +555,9 @@ public sealed partial class Binding
         // (Withheld) keeps the header open its formed value, as Result reads the symbol's (R7-C4 design R4: a run reads the header
         // bound before its request).
         internal BoundType? Input(int index) => this.enumCase is { } c ? HirTables.TypeOf(c.Payload[index]) : this.function is { } f ? DeclaredSymbols.Parameter(f, index).Type : index == 0 ? this.accessor!.Receiver : this.accessor!.Input;
+
+        // SPEC 7.2.2, 9.1: whether a call may omit a function's input.
+        internal bool IsDefaulted(int index) => this.function!.Parameters[index].DefaultValue is not null;
 
         // SPEC 11.3: the input a call's parameter `index` binds, in the executed function's order (CallPlan's mapping, an operation's
         // ParameterIndex; FunctionKoto(BoundAccessor)): a function's or a Case's Input; an accessor's receiver, then its value input,

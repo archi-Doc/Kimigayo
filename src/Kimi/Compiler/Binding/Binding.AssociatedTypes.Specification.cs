@@ -1504,9 +1504,9 @@ public sealed partial class Binding
             return;
         }
 
-        if (SignatureEquals(actual, expected, null!, comparison.ExpectedBinder!))
+        if (this.SignatureEquals(actual, expected, null!, comparison.ExpectedBinder!))
         {
-            return; // A comparison without binders compares slots by identity (SignatureSlotEquals).
+            return; // A comparison without binders compares slots by identity (SameSlot).
         }
 
         (actualImage, expectedImage) = (this.EvidenceProjection(actual, scope, site, out var actualUndecided), this.EvidenceProjection(expected, scope, site, out var expectedUndecided));

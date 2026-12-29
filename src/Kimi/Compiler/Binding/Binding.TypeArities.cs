@@ -18,19 +18,10 @@ public sealed partial class Binding
     private const int Omitted = -1;
     private const int OmittedBeforeMember = -2;
 
-    private static bool DistinctTypeArities(DeclarationContainerKoto declaration, BindingSymbol head)
-    {
-        for (var candidate = head; candidate is not null; candidate = candidate.Next)
-        {
-            if (candidate.Kind != BindingSymbolKind.Type || candidate.Declaration is not DeclarationContainerKoto other ||
-                declaration.TokenKind != other.TokenKind || declaration.GenericParameterNodes.Count == other.GenericParameterNodes.Count)
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
+    // SPEC 9.7.3: whether a declaration may repeat an earlier one's Name: two Types of one kind whose arities differ.
+    private static bool DistinctTypeArities(Koto node, BindingSymbol earlier)
+        => node is DeclarationContainerKoto declaration && earlier is { Kind: BindingSymbolKind.Type, Declaration: DeclarationContainerKoto other } &&
+            declaration.TokenKind == other.TokenKind && declaration.GenericParameterNodes.Count != other.GenericParameterNodes.Count;
 
     // A stack-local summary of one lookup stage; its answer is Match, Ambiguous and Import.
     private struct TypeCandidates
