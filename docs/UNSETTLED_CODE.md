@@ -890,3 +890,32 @@ public func main() => ()
 - **Today:** the header with the other name is `UnprovenOriginContract_Kd` (52 programs), the overload is called (9 programs). No harm: every program that would carry a borrow out this way is refused (about 600 programs run, natives at O0 and O2).
 - **Cause:** what the Types of a signature publish is not made an equality of its Origins, or only by the spelling (was PLAN G3904).
 - **Why it is not fixed:** whoever wants one lifetime writes one name. Way out in every case: the original's own name, or no name.
+
+## UC44 An identity over two Origins that stand in some Semantics cases of a pair only
+- **Program** (`artifacts/units/f-repairs/q1720/mir/g5-cas-in-v`; also `cs/{id-both,id-ref}-v`):
+
+```kimi
+struct D<T>
+    public let call: (T) -> i32
+    public init(call: (T) -> i32) => self.call = call@move
+func give<T, U>(x: T, y: U) -> T
+    T is U
+    return y@move
+func f<s/T>(v: s{origin m}/i32, t: s/T) -> i32
+    s is owner or ref
+    let mk = func [] ()
+        var n: Option<D<s{origin u}/i32>> = .None
+        let k: Option<D<s{m}/i32>> = .Some(D.init(func [] (x: s{m}/i32) -> i32 => 1))
+        return give(n@move, k@move)
+    match mk()
+        .Some(let c) => return c.call(v@move)
+        .None => return 0
+public func main()
+    let a: Array<i32> = [343, 7]
+    Console.writeLine("\(f(a[0]@ref, a[1]@ref))")
+```
+
+- **Right by SPEC:** valid (8.2.3, 15.3.6, 8.15.2): in the case `ref` the two Origins are one region of the body, in the case `owner` there is none.
+- **Today:** `UnprovenOriginRelation_Kd` 12:16 and 14:39 (dev 0994abf6df, W-728); `cs/id-*-v` `UnprovenConstraint_Kd` 7:12.
+- **Cause:** `PlacesAgree` (Binding.ConformanceConditions.cs) leaves a row for every case, so it leaves none where an end exists in some cases only (`CasedAtCall`).
+- **Why it is not fixed:** no line says why a pair's layer is written twice with two lifetimes and then made one by a clause. Three everyday programs over `s/T` were tried and none meets it (`artifacts/units/f-repairs/g4012/p/{15-stack,15-last,15-shelf}`). It refuses only; no program is accepted wrongly by it.
