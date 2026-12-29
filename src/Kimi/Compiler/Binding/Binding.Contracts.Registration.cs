@@ -96,7 +96,7 @@ public sealed partial class Binding
             }
             else if (constraint.Kind is ConstraintKind.Unresolved or ConstraintKind.Error)
             {
-                type.OpenConformance ??= use;
+                type.OpenConformance ??= this.MissingRequirementName(use) ?? use;
             }
         }
     }
@@ -158,14 +158,14 @@ public sealed partial class Binding
         var own = type.Schema!.GenericSlots.Count == 0 || premises.Operands.Length == 0;
         if (own || HirTables.Constraint(target) is not { Kind: ConstraintKind.Contract or ConstraintKind.Unresolved } head)
         {
-            type.OpenConformance ??= target;
+            type.OpenConformance ??= this.MissingRequirementName(target) ?? target;
             this.Record(syntax, BindingRequirement.InvalidConstraint, !own && this.FailedInput(this.MissingRequirementName(target) ?? target) is { } failed ? [failed] : []);
             return;
         }
 
         if (head.Kind == ConstraintKind.Unresolved)
         {
-            type.OpenConformance ??= target;
+            type.OpenConformance ??= this.MissingRequirementName(target) ?? target;
             return; // A pending Contract reference (SPEC 9.2, 9.5) registers nothing yet; the pending loop leaves the conformance and its Type pending (PendingDeclaration).
         }
 
