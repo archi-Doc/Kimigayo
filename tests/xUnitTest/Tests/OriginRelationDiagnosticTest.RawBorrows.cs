@@ -5,7 +5,7 @@ using Xunit;
 namespace XunitTest;
 
 // SPEC 15.6.5, 5.2.2 (PLAN G1997; DECISIONS R7-M312): the Origin of a raw Place's borrow is an inner node of its body's chains. The
-// premises prove it above every Origin of the body, an exclusive one's but `static` (R7-M300), not the Origins that the body's own
+// premises prove it above every Origin of the body, not the Origins that the body's own
 // relations put above it, so `x -> u -> t` is judged between x and t. Programs of `artifacts/units/g1997/`, labelled from SPEC before the runs (coverage.md).
 public partial class OriginRelationDiagnosticTest
 {
@@ -100,14 +100,14 @@ public partial class OriginRelationDiagnosticTest
 
     // The same chain where its end asks nothing: the meet is never returned (nr), a local's own borrow held there (locn); returned, the
     // local's borrow is Refuted at both relations (loc), and at the return of a Closure's inferred result (cown). A join of two locals'
-    // borrows has one record for each (jloc). An exclusive borrow is Refuted at `static` alone, so a chain through it there has that record
-    // (st1-v, x outlives static) and x's own beside it (st1-i): two independent failures.
+    // borrows has one record for each (jloc). A chain through an exclusive borrow to `static` is judged between its ends too
+    // (st1-v, x outlives static; st1-i).
     [Theory]
     [InlineData("nr", RawMeetHead + RawMeet + "        return t\n", "")]
     [InlineData("locn", RawMeetHead + "    unsafe\n        let u = (*p)@ref\n        let own: i32 = 7\n        let m: ref{u and a}/i32 = own@ref\n        return t\n", "")]
     [InlineData("loc", RawMeetHead + "    unsafe\n        let u = (*p)@ref\n        let own: i32 = 7\n        let m: ref{u and a}/i32 = own@ref\n        return m\n", "UnsatisfiedOriginRelation@6:35 UnsatisfiedOriginRelation@7:16")]
-    [InlineData("st1-i", "func f(x: ref/i32, p: raw/i32) -> ref{static}/i32\n    unsafe\n        let u = (*p)@uniq\n        let m: ref{u}/i32 = x\n        return m\n", "UnprovenOriginRelation@5:16 UnsatisfiedOriginRelation@5:16")]
-    [InlineData("st1-v", "func f(x: ref/i32, p: raw/i32) -> ref{static}/i32\n    x outlives static\n    unsafe\n        let u = (*p)@uniq\n        let m: ref{u}/i32 = x\n        return m\n", "UnsatisfiedOriginRelation@6:16")]
+    [InlineData("st1-i", "func f(x: ref/i32, p: raw/i32) -> ref{static}/i32\n    unsafe\n        let u = (*p)@uniq\n        let m: ref{u}/i32 = x\n        return m\n", "UnprovenOriginRelation@5:16")]
+    [InlineData("st1-v", "func f(x: ref/i32, p: raw/i32) -> ref{static}/i32\n    x outlives static\n    unsafe\n        let u = (*p)@uniq\n        let m: ref{u}/i32 = x\n        return m\n", "")]
     [InlineData("jloc", "func f(t: ref/i32) -> ref{t}/i32\n    var a: i32 = 1\n    var b: i32 = 2\n    var r1 = a@ref\n    var r2 = b@ref\n    let j = if t@follow > 0 => r1@uniq else => r2@uniq\n    j@follow = t\n    return r2\n", "UnsatisfiedOriginRelation@8:12 UnsatisfiedOriginRelation@8:12")]
     [InlineData("cown", "func f(t: ref/i32, p: raw/i32) -> ref{t}/i32\n    let g = func [p] ()\n        let own: i32 = 7\n        unsafe\n            let u = (*p)@ref\n            let m: ref{u}/i32 = own@ref\n            return m\n    return g()\n", "UnsatisfiedOriginRelation@7:20")]
     public void ARawBorrowsChainEndsOnlyWhereItLeads(string form, string program, string records)

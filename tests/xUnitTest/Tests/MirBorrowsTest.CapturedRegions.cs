@@ -29,7 +29,7 @@ public sealed partial class MirBorrowsTest
     private const string HeldC = "struct C {origin s}\n    public var v: Option<ref{s}/i32>\n    public init() => self.v = .None\nstruct H {origin h}\n    public let r: ref{h}/i32\n    public init(r: ref{h}/i32) => self.r = r\n" +
         "func mc() -> C{origin q} => C.init()\nfunc two() -> (C{origin q}, C{q}) => (C.init(), C.init())\nfunc twod() -> (C{origin q}, C{origin r}) => (C.init(), C.init())\nfunc nn() -> ref{origin q}/i32 => $abort(\"no\")\nfunc mo() -> Option<ref{origin q}/i32> => $abort(\"no\")\n";
 
-    // The same two views exclusive: a raw anchor of the exclusive kind fills q (`(*p)@uniq`).
+    // The same two views exclusive: the anchor of `(*p)@uniq` fills q.
     private const string UniqSlots = "struct U {origin a, origin b}\n    a outlives b\n    public let p: Option<uniq{a}/i32>\n    public let q: Option<uniq{b}/i32>\n    public init(p: Option<uniq{a}/i32>, q: Option<uniq{b}/i32>)\n        self.p = p@move\n        self.q = q@move\n    public func thru(self: ref/Self, z: ref{a}/i32) -> ref{b}/i32 => z\n";
 
     private const string See = "func see(p: ref/i32) => ()\n";
@@ -1304,7 +1304,7 @@ public sealed partial class MirBorrowsTest
     // to outlive t too. A Closure that carries z reads `x outlives z` only by an Origin that outlives both: without the second premise
     // (-i) `d` would return `x` as a reference that lives for t, so its body's relation is unproven; with it (-v) each program is valid.
     // optret, optmeet, init: the path passes an Origin that a local's annotation or initializer omits (FollowedIn), in init at the longer
-    // end of the relation that needs t. Through an exclusive raw Borrow's Origin (PLAN G1997) no premise helps: it is an end that nothing orders with t (the owner's O-1010 (A); MirOriginsTest, rawVar-i). reach: t itself outlives hz.s, so the end is t. rc-mem: the end is the one of hz.s and hm.s that outlives the other. case: the bound
+    // end of the relation that needs t. A raw Borrow's Origin, exclusive or not, is no such end (MirOriginsTest, rawVar-v). reach: t itself outlives hz.s, so the end is t. rc-mem: the end is the one of hz.s and hm.s that outlives the other. case: the bound
     // exists only where s is ref. contra2, viaw: the end lies behind another lower reader. lower: z read at its longer end alone needs no
     // upper one. outer-end, outer-value: an end, or z's own candidate, that is an enclosing body's region.
     [Theory]
