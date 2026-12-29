@@ -151,6 +151,20 @@ public class AdaptationTargetBindingTest
     public void AnotherTargetsOmittedOriginIsTheOperands(string declarations, params string[] records)
         => Assert.Equal(records, RawPointerSyntaxTest.Records(declarations));
 
+    // SPEC 15.6.1, 13.5.1: a target that writes one Origin and takes another from the operand is a Type of its own, whose relations the conversion owes, a
+    // layer's and a declared clause's alike: a Closure and a callee trust them in the Type of a value that they never read (RawPointerSyntaxTest has the
+    // pointer's rows).
+    [Theory]
+    [InlineData("func keep(b: ref/string, c: ref/string, p: Option<ref{b}/ref{b}/string>) -> ref{b}/string\n    b outlives c\n    let q = p@Option<ref/ref{c}/string>\n    let f = func [q, c] () -> ref{b}/string => c\n    return f()", "UnprovenOriginRelation_Kd: Option<ref/ref{c}/string>")] // opt-i: the Closure hands out c at b by what the Type of q says
+    [InlineData("func keep(b: ref/string, c: ref/string, p: Option<(i32, ref{b}/ref{b}/string)>) -> ref{b}/string\n    b outlives c\n    let q = p@Option<(i32, ref/ref{c}/string)>\n    let f = func [q, c] () -> ref{b}/string => c\n    return f()", "UnprovenOriginRelation_Kd: Option<(i32, ref/ref{c}/string)>")] // tuple-i
+    [InlineData("struct View {origin a, origin z}\n    z outlives a\n    Self is Copy\n    public let one: ref{a}/string\n    public let two: ref{z}/string\n    public init(one: ref{a}/string, two: ref{z}/string)\n        self.one = one\n        self.two = two\nfunc keep(b: ref/string, c: ref/string, p: Option<View{a: b, z: b}>) -> ref{b}/string\n    b outlives c\n    let q = p@Option<View{z: c}>\n    let f = func [q, c] () -> ref{b}/string => c\n    return f()", "UnprovenOriginRelation_Kd: Option<View{z: c}>")] // clause-i: a declared clause
+    [InlineData("func keep(b: ref/string, c: ref/string, p: Option<ref{b}/ref{b}/string>) -> ref{b}/string\n    c outlives b\n    b outlives c\n    let q = p@Option<ref/ref{c}/string>\n    let f = func [q, c] () -> ref{b}/string => c\n    return f()")] // opt-prem-v
+    [InlineData("func keep(b: ref/string, c: ref/string, p: Option<ref{b}/ref{b}/string>) -> ref{b}/string\n    b outlives c\n    let q = p@Option<ref/ref{b}/string>\n    let f = func [q, b] () -> ref{b}/string => b\n    return f()")] // same: the operand's own Type
+    [InlineData("func hold<s/T>(b: ref/string, c: ref/string, x: s/Option<ref{b}/ref{b}/string>, m: s/T)\n    s is owner\n    b outlives c\n    _ = x@Option<ref/ref{c}/string>", "UnprovenOriginRelation_Kd: Option<ref/ref{c}/string>")] // pair-i: an operand under a pair layer, its agreeing case
+    [InlineData("func hold(b: ref/string, c: ref/string, p: Option<ref{b}/ref{b}/string>)\n    b outlives c\n    _ = p@Option<ref{c}/ref{c}/string>")] // both-v: the way out, both Origins written
+    public void ATargetBesideTheOperandsTypeOwesItsRelations(string declarations, params string[] records)
+        => Assert.Equal(records, RawPointerSyntaxTest.Records(declarations));
+
     // SPEC 15.4.2, 13.5.3, 8.15.2 (PLAN G203 (1), DECISIONS R7-M211): the guard records an omission no rule took only where it decides the
     // verdict, so an omission beside a plain difference keeps the general path's TypeMismatch_Kd (mml, mmo, mmx, mxp), in a local's
     // initializer and outside one.
@@ -212,6 +226,21 @@ public class AdaptationTargetBindingTest
     [InlineData("func pick<T>(v: ref{origin a}/i32, t: T) -> T\n    T is ref{a}/i32\n    return v@follow@T", "Unsupported_Kd: v@follow@T")] // unRefTargetFollow, V
     [InlineData(Res + "func pick<T>(v: objref{origin a}/Res, t: T) -> ()\n    T is objref{a}/Res\n    let x = t@T", "Unsupported_Kd: t@T")] // unObjrefTarget, V
     public void ATypeTargetsAdaptationIsItsTablesRow(string declarations, params string[] records)
+        => Assert.Equal(records, RawPointerSyntaxTest.Records(declarations));
+
+    // SPEC 13.5.3, 7.7.4 (PLAN G4019): a Function Item or a Closure is erased at a fixed expected Type alone, never by a written target, whose
+    // mismatch asks no erasure's outcome: none beside it, nor the one of another use of the same two Types (the last row).
+    [Theory]
+    [InlineData("func inc(k: i32) -> i32 => k + 1\nfunc make() -> ((i32) -> i32) => inc\nfunc probe() -> ()\n    let f = make()@((i32) -> i32)\n    let g = f@move@((i32) -> i32)\n    let h: (i32) -> i32 = func [] (k: i32) => k")]
+    [InlineData("func inc(k: i32) -> i32 => k + 1\nfunc probe() -> ()\n    let f = inc@((i32) -> i32)", "TypeMismatch_Kd: inc@((i32) -> i32)")]
+    [InlineData("func inc(k: i32) -> i32 => k + 1\nfunc probe() -> ()\n    let f: (i32) -> i32 = inc@((i32) -> i32)", "TypeMismatch_Kd: inc@((i32) -> i32)")]
+    [InlineData("func inc(k: i32) -> i32 => k + 1\nfunc probe() -> ()\n    let f = inc@owner/((i32) -> i32)", "TypeMismatch_Kd: inc@owner/((i32) -> i32)")]
+    [InlineData("func inc(k: i32) -> i32 => k + 1\nfunc probe() -> ()\n    let f = inc@ref/((i32) -> i32)", "TypeMismatch_Kd: inc@ref/((i32) -> i32)")]
+    [InlineData("func inc(k: i32) -> i32 => k + 1\nfunc probe() -> ()\n    let g: (i32) -> i32 = inc\n    let f = inc@((i32) -> i32)", "TypeMismatch_Kd: inc@((i32) -> i32)")]
+    [InlineData("func probe() -> ()\n    let g = func [] (k: i32) => k\n    let f = g@move@((i32) -> i32)", "TypeMismatch_Kd: g@move@((i32) -> i32)")]
+    [InlineData("func probe() -> ()\n    var g = func [] (k: i32) => k\n    let f = g@uniq/((i32) -> i32)", "TypeMismatch_Kd: g@uniq/((i32) -> i32)")]
+    [InlineData("func probe(c: bool) -> ()\n    let n = 3\n    let g = func [n@ref] (k: i32) => k + n\n    if c\n        let a: (i32) -> i32 = g@move\n    else\n        let b = g@move@((i32) -> i32)", "UnsatisfiedConstraint_Kd: g@move", "TypeMismatch_Kd: g@move@((i32) -> i32)")]
+    public void AWrittenTargetErasesNoFunction(string declarations, params string[] records)
         => Assert.Equal(records, RawPointerSyntaxTest.Records(declarations));
 
     // SPEC 13.5.1: a target name with Origin braces is a Type name, no Semantics shorthand: a pair binder of that name is none, and a Type of the

@@ -24,8 +24,9 @@ Equal (ConvertTo-KimiTestPattern '*Run' -Method) '*Run'
 Equal (Get-KimiTestAlternatives 'XunitTest.OneTest') @('XunitTest.OneTest', 'XunitTest.OneTest+*')
 Equal (Get-KimiTestAlternatives 'XunitTest.OneTest*') @('XunitTest.OneTest*')
 Equal (Get-KimiTestAlternatives 'XunitTest.OneTest+AllocationTests') @('XunitTest.OneTest+AllocationTests')
-Equal (Get-KimiTestAlternatives 'XunitTest.OneTest.Run' -Method) @('XunitTest.OneTest.Run', 'XunitTest.OneTest+AllocationTests.Run')
+Equal (Get-KimiTestAlternatives 'XunitTest.OneTest.Run' -Method) @('XunitTest.OneTest.Run', 'XunitTest.OneTest+*.Run')
 Equal (Get-KimiTestAlternatives 'XunitTest.OneTest+AllocationTests.Run' -Method) @('XunitTest.OneTest+AllocationTests.Run')
+Equal (Get-KimiTestAlternatives '*Run' -Method) @('*Run')
 foreach ($pattern in @('', ' ', 'One Test', 'One*Test', '**', '-class', 'OneTest?')) {
     Reject { ConvertTo-KimiTestPattern $pattern } 'Invalid test selector'
 }
@@ -35,6 +36,13 @@ Assert-KimiTestSelections @('XunitTest.OneTest') @() $methods
 Assert-KimiTestSelections @('XunitTest.OneTest*') @('XunitTest.OneTest.Storage') $methods
 Assert-KimiTestSelections @('XunitTest.OnlyAllocation') @() @('XunitTest.OnlyAllocation+AllocationTests.Storage')
 $cases += 3
+# The runner's options: a nested class's methods by their own names, so a theory whose rows stand in several classes is run whole.
+$parted = $methods + @('XunitTest.OneTest+Part1.Run', 'XunitTest.OneTest+Part2.Run', 'XunitTest.OneTestX+Part1.Run')
+Equal (Get-KimiTestFilters @('XunitTest.OneTest') @() $parted) @('-class', 'XunitTest.OneTest', '-class', 'XunitTest.OneTest+*')
+Equal (Get-KimiTestFilters @() @('XunitTest.OneTest.Run') $parted) @('-method', 'XunitTest.OneTest.Run', '-method', 'XunitTest.OneTest+Part1.Run', '-method', 'XunitTest.OneTest+Part2.Run')
+Equal (Get-KimiTestFilters @() @('XunitTest.OneTest.*') $methods) @('-method', 'XunitTest.OneTest.*', '-method', 'XunitTest.OneTest+AllocationTests.Storage')
+Equal (Get-KimiTestFilters @() @('XunitTest.OneTest+Part1.Run', 'XunitTest.TwoTest.Run') $parted) @('-method', 'XunitTest.OneTest+Part1.Run', '-method', 'XunitTest.TwoTest.Run')
+Equal (Get-KimiTestFilters @() @() $parted) @()
 # A good selector must not conceal an independent misspelling in the same invocation.
 Reject { Assert-KimiTestSelections @('XunitTest.OneTest', 'XunitTest.TypoTest') @() $methods } 'TypoTest'
 Reject { Assert-KimiTestSelections @() @('XunitTest.OneTest.Run', 'XunitTest.OneTest.Typo') $methods } 'OneTest.Typo'

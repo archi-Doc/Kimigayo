@@ -71,8 +71,8 @@ public sealed partial class Binding
     // bound, one fixed at its call, a region the body carries; R7-O2 A1+A2); a raw anchor the body formed is a region with no
     // candidate, never proven (NeverStatic; the owner's O-822 (B)), and a region a nested signature names stays the
     // region (SPEC 15.3.4); every pattern is read, so the deferral fact is ORed over them, and proven until one fails. The judgment varies
-    // by case only where its read takes a per-case value (ValueIn's Cased, published by its one reading): its cases are its definition's
-    // (VaryingBinders of the judgment's node's definition, the definition of every region such a read takes), each read at the pattern's
+    // by case only where its read takes a per-case value (ValueIn's Cased, published by its one reading): its cases are those of the
+    // definition of every region such a read takes (VaryingBinders; a Field initializer's scope names none), each read at the pattern's
     // numbers alone, as no Condition or position names a binder that does not vary (PairSlotCondition numbers a binder only where it mixes
     // at the relation's scope, within that definition): so one pattern is one read, not one Semantics case, whose borrows
     // (ResolvedCases.Borrows, MirCases.Borrows) also hold the binders that admit only borrows. The first read is the first pattern's that
@@ -110,6 +110,8 @@ public sealed partial class Binding
         var proven = resolved is not null;
         Koto? rests = null; // the part a pattern that held only by a resting end rests on
         Koto? function = scope.Function; // the function whose body asks, as RegionBody names a body
+        var at = resolved is null ? null : RegionOperand(resolved)?.Binder;
+        var cases = at is null ? BorrowPattern.None : this.VaryingBinders(at);
         if (proven)
         {
             // SPEC 15.3.6, 15.6.1 (PLAN G2990): the body being bound asks, whatever its kind: a module's top-level statements, an accessor and an
@@ -122,18 +124,16 @@ public sealed partial class Binding
             {
                 function = this.BodyFunction(this.formingBody);
             }
-            else if (function is null && (RegionOperand(resolved!) is { Binder: { } binder } ? BodyOwner(binder) : resolved!.Binder as FunctionKoto) is { } home)
+            else if (function is null && (at is not null ? BodyOwner(at) : resolved!.Binder as FunctionKoto) is { } home)
             {
                 (function, scope) = (home, this.ConstraintScope(home));
             }
 
-            var definition = Definition(JudgedAt(scope));
-            var cases = this.VaryingBinders(definition);
             var (read, cased) = this.ValueIn(resolved!, function, slot & cases.GetValueOrDefault());
             if (cased && cases is null)
             {
                 this.readsUnboundedRegion = held;
-                return this.ReadVerdict(ConstraintProof.Error, this.NoCaseCause(definition!, scope), null);
+                return this.ReadVerdict(ConstraintProof.Error, this.NoCaseCause(Definition(at!)!, scope), null);
             }
 
             var varying = cased ? cases.GetValueOrDefault() : BorrowPattern.None;
@@ -168,16 +168,7 @@ public sealed partial class Binding
 
         if (proven)
         {
-            var (varying, borrows) = (this.VaryingBinders(Definition(JudgedAt(scope))) ?? BorrowPattern.None, BorrowPattern.None);
-            do
-            {
-                if ((slot & varying).PresentIn(borrows))
-                {
-                    this.Take(resolved!, varying, borrows);
-                }
-            }
-            while (!(borrows = borrows.Next(varying)).IsNone);
-
+            this.Take(resolved!, slot);
             this.readsUnboundedRegion |= held;
             return rests is null ? ConstraintProof.Proven : this.ErrorFrom(rests);
         }

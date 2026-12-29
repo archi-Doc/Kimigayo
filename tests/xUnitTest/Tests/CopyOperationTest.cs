@@ -41,6 +41,23 @@ public class CopyOperationTest
         "struct Tracked\n    public var n: i32\n    public init(n: i32) => self.n = n\n    drop\n        Console.writeLine(\"drop\")\n" +
         "var t = Tracked.init(7)\nlet a = t@move.n\nrequire a == 7 else => $abort(\"move\")\nConsole.writeLine(\"after\")";
 
+    // The declarations that the table of the Copy rule asks about, one for each way to declare Copy or not to.
+    private const string CopyTypes =
+        "contract Dup: Copy\ncontract Keeper<K>\n    K is Copy\ncontract Sub<A>: Keeper<(A, i32)>\ncontract Box\n    associate Item\n" +
+        "struct None<A>\n    public let a: raw/A\nstruct Always<A>\n    Self is Copy\n    public let a: raw/A\n" +
+        "struct If<A>\n    Self is Copy when A is Copy\n    public let a: A\nenum Either<A>\n    Self is Copy when A is Copy\n    One(A)\n    Neither\n" +
+        "struct Both<A, B>\n    Self is Copy when A is Copy, B is Copy\n    public let a: A\n    public let b: B\n" +
+        "struct Second<A, B>\n    Self is Copy when B is Copy\n    public let a: raw/A\n    public let b: B\n" +
+        "struct Whole<s/A>\n    Self is Copy when s is ref\n    public let a: s/A\nstruct Target<s/A>\n    Self is Copy when A is Copy\n    public let a: i32\n" +
+        "struct Outer<A>\n    public struct Inner\n        Self is Copy when A is Copy\n        public let a: A\n" +
+        "struct Item<A>\n    A is Box\n    Self is Copy when A.Item is Copy\n    public let a: A.Item\n" +
+        "struct Holds<V>\n    Self is Box\n    associate Box.Item is V\nstruct Requires<A>\n    Self is Copy when A is Dup\n    public let a: A\n" +
+        "struct Dups\n    Self is Dup\n    Self is Copy\nstruct Owner\n    drop => ()\n" +
+        "struct Owns<A>\n    Self is Copy when A is Owned\n    public let a: raw/A\nstruct Twos<A>\n    Self is Copy when A is [2 of i32]\n    public let a: raw/A\n" +
+        "open struct Base<T>\n    public init() => ()\n    public virtual func f(self: objref/Self, x: ref/T) -> T\n        T is Copy\n        return x@follow\n";
+
+    private const string Asks = "func f<T, U>(x: ";
+
     [Theory]
     [InlineData("Values", ValuesSource)]
     [InlineData("Subjects", SubjectsSource)]
@@ -117,6 +134,15 @@ public class CopyOperationTest
         Assert.Equal("copy", conversion.Right.ToString());
     }
 
+    // The same for an enum whose Case has the layer beside another payload element.
+    [Theory]
+    [InlineData("{own}", "UnsatisfiedConstraint_Kd: Self is Copy|NonCopyOperand_Kd: c@copy")]
+    [InlineData("", null)]
+    public void ASelfLayerAmongAPayloadsElementsMakesItsTypeNonCopy(string annotation, string? records)
+        => Assert.Equal(
+            records is null ? [] : records.Split('|'),
+            RawPointerSyntaxTest.Records("enum C\n    Self is Copy\n    Two(i32, raw" + annotation + "/i32)\n    None\nfunc f(c: C) -> C => c@copy"));
+
     [Fact]
     public void CopyIsNotASemanticsPrefix()
     {
@@ -124,6 +150,129 @@ public class CopyOperationTest
         Assert.Contains(TestDiagnostics.Of(tree), x => x.Code == nameof(DiagnosticCode.MisplacedSyntax_Kd));
         Assert.Equal("after", Assert.IsType<FieldKoto>(tree.GeneratedFunction!.Body!.Items.Last()).NameKoto.IdentifierName);
     }
+
+    // DECISIONS BU-88 (SPEC 3.5.2, 8.3.2, 8.8; Q-1748 U1): every reader after Binding asks one rule (Binding.CopyGroundOf, through TyCtxt.Copies), and its
+    // answer is the proof's (ProveCopy) for every row of SPEC 3.5.2's table, every way to declare Copy, and every way by which a premise names a
+    // composed Type whose parts are not Copy. Each row: the program, whose last `f` has the Type of `x` (a borrowed parameter's referent in an override);
+    // what decides it; the answer under f's premises.
+    [Theory]
+    [InlineData(Asks + "i32) => ()", "Yes", true)]
+    [InlineData(Asks + "Wrapping<i32>) => ()", "Yes", true)]
+    [InlineData(Asks + "f64) => ()", "Yes", true)]
+    [InlineData(Asks + "bool) => ()", "Yes", true)]
+    [InlineData(Asks + "char) => ()", "Yes", true)]
+    [InlineData(Asks + "()) => ()", "Yes", true)]
+    [InlineData(Asks + "Never) => ()", "Yes", true)]
+    [InlineData(Asks + "ref/T) => ()", "Yes", true)]
+    [InlineData(Asks + "raw/T) => ()", "Yes", true)]
+    [InlineData(Asks + "Slice<T>) => ()", "Yes", true)]
+    [InlineData(Asks + "objref/Owner) => ()", "Yes", true)]
+    [InlineData(Asks + "FromEnd<i32>) => ()", "Yes", true)]
+    [InlineData(Asks + "Start) => ()", "Yes", true)]
+    [InlineData(Asks + "End) => ()", "Yes", true)]
+    [InlineData(Asks + "Range<i32, End>) => ()", "Yes", true)]
+    [InlineData(Asks + "ClosedRange<i32, i32>) => ()", "Yes", true)]
+    [InlineData(Asks + "ResolvedRange) => ()", "Yes", true)]
+    [InlineData(Asks + "uniq/T) => ()", "No", false)]
+    [InlineData(Asks + "objuniq/Owner) => ()", "No", false)]
+    [InlineData(Asks + "obj/Owner) => ()", "No", false)]
+    [InlineData(Asks + "rc/Owner) => ()", "No", false)]
+    [InlineData(Asks + "arc/Owner) => ()", "No", false)]
+    [InlineData(Asks + "UniqSlice<T>) => ()", "No", false)]
+    [InlineData(Asks + "(T) -> i32) => ()", "No", false)]
+    [InlineData(Asks + "Array<i32>) => ()", "No", false)]
+    [InlineData(Asks + "Dictionary<i32, i32>) => ()", "No", false)]
+    [InlineData(Asks + "string) => ()", "No", false)]
+    [InlineData(Asks + "T) => ()", "Premises", false)]
+    [InlineData(Asks + "T)\n    T is Copy\n    ()", "Premises", true)]
+    [InlineData(Asks + "T)\n    T is Dup\n    ()", "Premises", true)]
+    [InlineData(Asks + "T.Item)\n    T is Box\n    T.Item is Copy\n    ()", "Premises", true)]
+    [InlineData(Asks + "(i32, bool)) => ()", "Parts", true)]
+    [InlineData(Asks + "(i32, string)) => ()", "Parts", false)]
+    [InlineData(Asks + "(T, i32)) => ()", "Parts", false)]
+    [InlineData(Asks + "(T, i32))\n    T is Copy\n    ()", "Parts", true)]
+    [InlineData(Asks + "[2 of T])\n    T is Copy\n    ()", "Parts", true)]
+    [InlineData(Asks + "[0 of string]) => ()", "Parts", false)]
+    [InlineData(Asks + "Loan<ref{origin a}/T>) => ()", "Parts", true)]
+    [InlineData(Asks + "Loan<uniq{origin a}/T>) => ()", "Parts", false)]
+    [InlineData(Asks + "Option<ref{origin a}/T>) => ()", "Parts", true)]
+    [InlineData(Asks + "Option<(T, U)>)\n    T is Copy\n    ()", "Parts", false)]
+    [InlineData(Asks + "None<i32>) => ()", "No", false)]
+    [InlineData(Asks + "Always<string>) => ()", "Yes", true)]
+    [InlineData(Asks + "Dups) => ()", "Yes", true)]
+    [InlineData(Asks + "If<i32>) => ()", "Parts", true)]
+    [InlineData(Asks + "If<T>) => ()", "Parts", false)]
+    [InlineData(Asks + "If<T>)\n    T is Copy\n    ()", "Parts", true)]
+    [InlineData(Asks + "Either<string>) => ()", "Parts", false)]
+    [InlineData(Asks + "Either<i32>) => ()", "Parts", true)]
+    [InlineData(Asks + "Both<T, i32>)\n    T is Copy\n    ()", "Parts", true)]
+    [InlineData(Asks + "Both<T, U>)\n    T is Copy\n    ()", "Parts", false)]
+    [InlineData(Asks + "Second<string, i32>) => ()", "Parts", true)]
+    [InlineData(Asks + "Second<i32, string>) => ()", "Parts", false)]
+    [InlineData(Asks + "Whole<ref{origin a}/T>) => ()", "Premises", true)]
+    [InlineData(Asks + "Whole<string>) => ()", "Premises", false)]
+    [InlineData(Asks + "Target<uniq{origin a}/i32>) => ()", "Premises", true)]
+    [InlineData(Asks + "Target<ref{origin a}/string>) => ()", "Premises", false)]
+    [InlineData(Asks + "Outer<i32>.Inner) => ()", "Parts", true)]
+    [InlineData(Asks + "Outer<string>.Inner) => ()", "Parts", false)]
+    [InlineData(Asks + "Item<Holds<i32>>) => ()", "Premises", true)]
+    [InlineData(Asks + "Item<Holds<string>>) => ()", "Premises", false)]
+    [InlineData(Asks + "Requires<Dups>) => ()", "Premises", true)]
+    [InlineData(Asks + "Requires<i32>) => ()", "Premises", false)]
+    [InlineData("func h<T>(y: T) => ()\nfunc f()\n    let x = h<i32>", "Yes", true)] // a Function Item
+    [InlineData("func f(y: i32)\n    let x = func [y] () -> i32 => y", "Parts", true)] // a Closure
+    [InlineData("func f(y: string)\n    let x = func [y@move] () => ()", "Parts", false)]
+    [InlineData(Asks + "(T, i32))\n    U is Copy\n    U is (T, i32)\n    ()", "Parts", true)] // an identity
+    [InlineData(Asks + "[2 of T])\n    U is Copy\n    U is [2 of T]\n    ()", "Parts", true)]
+    [InlineData(Asks + "If<T>)\n    U is Copy\n    U is If<T>\n    ()", "Parts", true)]
+    [InlineData(Asks + "(T, i32))\n    U is Keeper<(T, i32)>\n    ()", "Parts", true)] // a Contract on its parameter
+    [InlineData(Asks + "If<(T, i32)>)\n    U is Keeper<(T, i32)>\n    ()", "Parts", true)]
+    [InlineData(Asks + "[2 of T])\n    U is Keeper<[2 of T]>\n    ()", "Parts", true)]
+    [InlineData(Asks + "(T, i32))\n    U is Sub<T>\n    ()", "Parts", true)]
+    [InlineData("struct Derived<U> : Base<(U, i32)>\n    public init() : base() => ()\n    override func f(self: objref/Self, x: ref/(U, i32)) -> (U, i32) => x@follow", "Parts", true)] // an override under its original's premises
+    [InlineData("struct Derived<U> : Base<[2 of U]>\n    public init() : base() => ()\n    override func f(self: objref/Self, x: ref/[2 of U]) -> [2 of U] => x@follow", "Parts", true)]
+    [InlineData("struct Derived<U> : Base<If<U>>\n    public init() : base() => ()\n    override func f(self: objref/Self, x: ref/If<U>) -> If<U> => x@follow", "Parts", true)]
+    [InlineData(Asks + "(i32, Owns<ref{origin a}/i32>)) => ()", "Parts", false)] // closed Types: a part's condition reads an Origin or a length
+    [InlineData(Asks + "(i32, Owns<ref{origin a}/i32>))\n    U is Copy\n    U is (i32, Owns<ref{a}/i32>)\n    ()", "Parts", true)]
+    [InlineData(Asks + "(i32, Owns<ref{origin a}/i32>))\n    U is Keeper<(i32, Owns<ref{a}/i32>)>\n    ()", "Parts", true)]
+    [InlineData("struct Derived {origin a} : Base<(i32, Owns<ref{a}/i32>)>\n    public init() : base() => ()\n    override func f(self: objref/Self, x: ref/(i32, Owns<ref{a}/i32>)) -> (i32, Owns<ref{a}/i32>) => x@follow", "Parts", true)]
+    [InlineData("func f<length N, U>(x: (i32, Twos<[N of i32]>))\n    U is Copy\n    U is (i32, Twos<[N of i32]>)\n    ()", "Parts", true)]
+    public void TheCopyRuleGivesTheProofsAnswer(string program, string ground, bool copy)
+    {
+        var (c, definition, type) = CopyQuestion(program);
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        Assert.Equal((ground, copy), (c.Binding.CopyGroundOf(type, []).ToString(), c.Types.Copies(definition).Copy(type)));
+        Assert.Equal(copy, c.Binding.ProveCopy(type, c.Binding.EffectPremises(definition), Binding.QuerySite.AfterPass) == ConstraintProof.Proven);
+    }
+
+    // SPEC 3.5.2, 8.7.1, 23.1.2: a failed `Self is Copy` opts in nothing, and its record stands. A second opt-in is refused, and neither stands, in
+    // either order: each is validated by the proof that reads them both. The proof keeps the failure for its reader's record; neither says yes.
+    [Theory]
+    [InlineData("struct S<A>\n    Self is Copy\n    public let a: string\n")]
+    [InlineData("struct S<A>\n    Self is Dup\n")]
+    [InlineData("struct S<A>\n    Self is Copy when A is Nope\n")]
+    [InlineData("struct S<A>\n    Self is Copy\n    Self is Copy when A is Nope\n")]
+    [InlineData("struct S<A>\n    Self is Copy when A is Nope\n    Self is Copy\n")]
+    [InlineData("struct S<A>\n    Self is Copy\n    Self is Copy when A is Copy\n")]
+    [InlineData("struct S<A>\n    Self is Copy when A is Copy\n    Self is Copy\n")]
+    [InlineData("struct S<A>\n    Self is Copy when A is Copy\n    Self is Copy when A is Dup\n")]
+    public void AFailedOptInOptsInNothing(string declaration)
+    {
+        var (c, definition, type) = CopyQuestion(declaration + Asks + "S<i32>) => ()");
+        Assert.False(c.Binding.Result.IsComplete);
+        Assert.Equal(("No", false), (c.Binding.CopyGroundOf(type, []).ToString(), c.Types.Copies(definition).Copy(type)));
+        Assert.NotEqual(ConstraintProof.Proven, c.Binding.ProveCopy(type, c.Binding.EffectPremises(definition), Binding.QuerySite.AfterPass));
+    }
+
+    // SPEC 8.2.3, 8.3.2: a premise that a Type is Copy which its form refuses fails its declaration, so the rule's No contradicts no premise that stands.
+    [Theory]
+    [InlineData("Array<T>")]
+    [InlineData("string")]
+    [InlineData("((T) -> i32)")]
+    [InlineData("(T, string)")]
+    [InlineData("None<T>")]
+    public void ACopyPremiseOnATypeThatIsNoneFailsItsDeclaration(string type)
+        => Assert.StartsWith("InvalidConstraint_Kd: f<T, U>(x: ", Assert.Single(RawPointerSyntaxTest.Records(CopyTypes + Asks + type + ")\n    U is Copy\n    U is " + type + "\n    ()")), StringComparison.Ordinal);
 
     // SPEC 5.7: a `raw{own}` layer makes its Type non-Copy, while the pointer it holds is Copy; the same Field without `{own}`
     // keeps the Type Copy.
@@ -161,5 +310,15 @@ public class CopyOperationTest
         Assert.Equal(first, Records(c));
 
         static string Records(Compilation c) => string.Join('|', c.Binding.Issues.Select(static x => x.Code.ToString()));
+    }
+
+    // The last `f` of a program behind CopyTypes, and the Type of its `x`: its parameter's, an override's by its referent, or its local's.
+    private static (Compilation Compilation, BindingSymbol Definition, BoundType Type) CopyQuestion(string program)
+    {
+        var c = MinimalEmissionTest.Analyze(CopyTypes + program + "\npublic func main() => ()\n");
+        var f = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Last(static x => x.Name == "f");
+        var type = f.Parameters.SingleOrDefault(static x => x.InternalName == "x") is { } parameter ? parameter.Type.TypeOf()!
+            : KotoTree.Walk(f).OfType<FieldKoto>().Single(static x => x.NameKoto.IdentifierName == "x").InitializerKoto!.TypeOf()!;
+        return (c, f.SymbolOf()!, f.Parameters.Count > 1 ? type.Components[0] : type);
     }
 }

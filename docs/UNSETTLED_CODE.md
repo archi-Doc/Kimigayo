@@ -90,6 +90,118 @@ An entry is a heading `## UC<n> <what the code is>`, numbered by the Coordinator
 - **Cause:** `Parser.Functions.TryParseParameter` reads a former arrow before `self` as the plain receiver `self` in every specialization, since the header's form does not say whether its host has a receiver. The external Name `value` is lost, and the specialization no longer matches its original.
 - **Why it is not fixed:** nobody can say in a line what a free function names a parameter `self` for, and the spelling is one that the language no longer has. The program is refused with and without the second record; with `as` it is accepted, and a method's specialization (`this => self`) has the arrow's record alone. No harm was found in the 157 labelled programs nor in the reader's 70.
 
+## UC4 A room that asks for each guest and lets those leave who must
+
+- **Program:** a generic function over `Room` hands `each` a callback that collects guests in an `Array` of the function, then changes the room.
+
+  ```kimi
+  contract Room
+      associate Guest
+      func each<F>(self, visit: uniq/F)
+          F is Callable<uniq, (ref{self}/Guest) -> ()>
+      func leave(self: uniq/Self, guest: ref/Guest)
+
+  func close<R, F>(room: uniq/R, mustLeave: ref/F)
+      R is Room
+      R.Guest is Copy
+      F is Callable<(ref/R.Guest) -> bool>
+      let view = room@follow@ref
+      var leaving: Array<R.Guest> = []
+      var note = func [leaving@uniq, mustLeave] (guest: ref{view}/R.Guest)
+          if mustLeave(guest) => leaving.append(guest@follow@copy)
+      view.each(note@uniq)
+      for guest in leaving => room.leave(guest)
+
+  public func main() => ()
+  ```
+
+- **Right by SPEC:** valid (15.6.4, 15.6.5): `view` borrows at a region of the body, and `R.Guest` was chosen by the caller before that region began, so no `Guest` can store the borrow.
+- **Today:** `CallActivationConflict_Kd` at `room.leave(guest)`, since Q-1631 (W-724). The body alone was accepted before it. A complete program of it, with a type that is a `Room` and a call of `close`, was refused before it as well
+  (`OwnershipDepthLimit_Kd`, PLAN G664). With the room taken by value and given back (`close<R, F>(given: R, mustLeave: ref/F) -> R`) the body is accepted; a complete program of that form is refused as the other one is.
+- **Cause:** `MirBorrows.AddBarred` lets a region give an abstract Type nothing only where the region leads to no fixed Origin. The reborrow `room@follow@ref` leads to the Origin of the parameter's own `uniq`, which is fixed, though no
+  Constraint relates it with `R.Guest`.
+- **Why it is not fixed:** the owner's word (DECISIONS Q87): the code is realistic, and no complete program of it compiles in any case. A finer question about the fixed Origin was tried once (DECISIONS Q76). It refuses a valid program, so no
+  run can go wrong by it.
+
+## UC5 A requirement that builds a container of another parameter's associated Type
+
+- **Program:**
+
+  ```kimi
+  contract Grp
+      associate Place{origin o}
+
+  contract Give<E, F>
+      func pick<S>(self: ref/Self, e: E, q: ref{origin u}/i32) -> S
+          F is Grp
+          S is Array<F.(Grp).Place{u}>
+
+  func mid<X, F>(x: X, m: uniq{origin a}/Array<i32>, k: ref{origin b}/i32)
+      F is Grp
+      X is Give<ref{a}/Array<i32>, F>
+      let r = x.pick<Array<F.(Grp).Place{b}>>(m@follow@ref, k)
+      m@follow = [9, 9]
+      let n = r@move
+
+  public func main() => ()
+  ```
+
+- **Right by SPEC:** invalid (15.6.4): `S` is one with a Type that contains the projection `F.(Grp).Place{u}`, and `F` comes from the Contract reference as `E` does, so the result may hold what `e` brings; the write to `m` should be a
+  `ComparisonLoanConflict_Kd`.
+- **Today:** accepted since Q-1631 (W-724); refused before it. The same with a Tuple `(F.(Grp).Place{u}, i32)`. With the projection itself, `S is F.(Grp).Place{u}`, it is refused.
+- **Cause** (by reading): `Binding.WithWays` relates a projection with its own subject, but does not go on from the parts of a Type that a clause states to the arguments of the Contract reference that hands the requirement.
+- **Why it is not fixed:** no line says what such a program does: a result Type fixed by a clause as a container of an associated Type, with an Origin argument, of a parameter that the Contract alone has. No run shows harm: each of the 36
+  complete programs written for it is refused (`OwnershipDepthLimit_Kd`, PLAN G664).
+
+## UC6 A clause that names the longer of two Origins of one call
+
+- **Program:**
+
+  ```kimi
+  contract Vs<T>
+      func see(self: uniq/Self, v: ref{origin u}/i32, q: ref{origin w}/i32, d: Option<ref{u}/ref{w}/i32>)
+          T is ref{w}/i32
+
+  func mid<S>(m: uniq{origin a}/Array<i32>, s: uniq/S, t: ref{origin c}/i32)
+      a outlives c
+      S is Vs<ref{c}/i32>
+      let e: ref{c}/i32 = m@follow[0]@ref
+      s.see(e, t, .None)
+      m@follow = [9, 9]
+
+  public func main() => ()
+  ```
+
+- **Right by SPEC:** valid (15.6.4): the Type of `d` states that `w` outlives `u`, so a borrow at `u` can not become one at `w`, and `s`, which stores a `ref{w}/i32`, does not keep `v`.
+- **Today:** `ComparisonLoanConflict_Kd` at the write to `m`, since Q-1631 (W-724). Without `d`, or with `d` at `w` alone, it is accepted.
+- **Cause** (by reading): `Binding.ClausePlaces` lets what comes at one per-call Origin go where a clause leads from another one that a relation of the signature ties to it, whichever of the two outlives the other.
+- **Why it is not fixed:** no line says what such a program does: one call takes two borrows of its own, relates them by a third input that is there for its Type alone, and names the longer one in a clause. It refuses a valid program, so no run
+  can go wrong by it.
+
+## UC7 A chain of about 60 associated bounds, or bounds that double at each step
+
+- **Program:** (a) one step is `contract G<n><X>` with `associate A is G<n-1><X>`, from `contract G0<X>` with `func put(self: uniq/Self, x: X)`; 60 steps. (b) one step has two bounds, `associate L is G<n-1><Option<X>>` and
+  `associate R is G<n-1><Array<X>>`; 10 steps. Behind the last step `G<n>` stands
+
+  ```kimi
+  func keep<Z>(v: ref{origin u}/i32) -> ref{u}/i32
+      Z is G<n><ref{u}/i32>
+      return v
+
+  func use<Z>(m: uniq{origin a}/Array<i32>, t: ref{origin c}/i32)
+      a outlives c
+      Z is G<n><ref{c}/i32>
+      let e: ref{c}/i32 = m@follow[0]@ref
+      let r = keep<Z>(e)
+      let n = r@follow
+      m@follow = [1, 2]
+  ```
+
+- **Right by SPEC:** valid (8.3.2, 15.6.4): `keep` is given no value of `Z` in which `e` could stay, and `r` is last used before the write to `m`.
+- **Today:** a located `OwnershipDepthLimit_Kd` at the call `keep<Z>(e)` since Q-1631 (W-724); accepted before it. One step less is accepted.
+- **Cause:** the walk of the bounds (`Binding.HandedSignatures`) goes on to the associated Types of each Contract and ends at `TyCtxt.FlowBound`, 1,024 references, which (b) meets; by reading (a) meets the bound of 64 on the height of a Type.
+- **Why it is not fixed:** nobody writes 60 Contracts that hang on each other by one associated Type, or 1,024 different references from one bound. The limit is an answer, not a wrong one, and the walk has to end.
+
 ## UC8 A pair binder named `move` or `copy`
 
 - **Program:**
@@ -121,7 +233,7 @@ public func main() => ()
 - **Cause:** a function's search for an earlier declaration of its Name (`Binding.DeclareKept`, Binding.Scopes.cs) ends at the newest member of the function group and does not look behind the group.
 - **Why it is not fixed:** nobody writes one Name for a variable and two functions with a purpose; the program is refused at its first collision, and once the Name that the record shows is changed, the second collision is reported or gone. No run was found that accepts such a program (the unit's 93 programs, 9,083 stored ones).
 
-## UC10 One held fact that reads very many values of its own ring
+## UC10 A ring whose held states are evaluated again
 
 - **Program:** one step is a requirement `g<i>` of C, its implementation in B, and a struct `E<i>`; from n = 75 steps on.
 
@@ -148,6 +260,28 @@ public func main() => ()
 - **Today:** the time grows with the cube of n: 50 steps 1.5 s (before Q-1724 0.3 s), 75 4.8 s (0.3), 100 12 s (0.3), 150 53 s (1.2), 165 73 s (1.3), 180 114 s, 200 157 s (single runs beside others). 400 steps, past the state limit, end after 528 s with the limit's record, as before Q-1724 after 9.5 s. The same cause at one result Type that names n values: 2,000 of them 10 s (1.3). Since Q-1724 (7bcfa11a6f); the states are as before.
 - **Cause:** `AwaitState` (Binding, associated inference): the evaluation of a held fact names only the first state without an answer that it reads, and is made again from its start when that one is answered. So n values are n evaluations of up to n reads, for each of n holds.
 - **Why it is not fixed:** no line can say what a struct does whose 75 methods each name the associated Type of another struct that names its own. It ends. Ordinary code near it does not reach the cause: a visitor with 30, 75 and 150 methods and its heir takes the time it took before (`artifacts/units/q1724/ring/rv/vis`).
+- **Second program:** one step is a definition `R<i>` that names R(i+1), the last naming R0; n = 4, 6 and 8 steps (`--associated-inference`, `TwoValueRing`).
+
+  ```kimi
+  contract RC
+      associate X
+      associate Y
+      func a(self: ref/Self) -> Self.X
+      func b(self: ref/Self) -> Self.X
+      func c(self: ref/Self) -> Self.Y
+      func d(self: ref/Self) -> Self.Y
+  struct R0
+      Self is RC
+      public func a(self: ref/Self) -> R1.(RC).X => $abort("a")
+      public func b(self: ref/Self) -> R1.(RC).Y => $abort("b")
+      public func c(self: ref/Self) -> i32 => 0
+      public func d(self: ref/Self) -> R1.(RC).X => $abort("d")
+  ()
+  ```
+- **Right by SPEC:** valid (8.5.5: every X and Y is i32), and accepted. Wrong is the time.
+- **Today:** a warm Bind takes 1.42, 1.51 and 1.58 times what it took before Q-1724 for 4, 6 and 8 steps (8: 391 to 579 ms; 4: about 1.4 ms more), 1.18 times for 3; for 2 no clear difference. A closed chain of 24 definitions with one value each, which is refused, 1.31 times. Since Q-1724 (W-722; the merge 33b0fe5973 is as before). The states are as before; 8 steps have 41,080, which take 60,061 evaluations now. States and evaluations for 2, 3, 4 and 6 steps: 22 and 31, 99 and 148, 364 and 537, 4,122 and 6,057.
+- **Cause:** as above; here an evaluation names every state that its sources wait for at once, so a state is evaluated twice where one of them has no answer yet and once elsewhere.
+- **Why it is not fixed:** no line can say what four Types do whose methods return each other's associated Types in a circle and end in `$abort`. It ends, with the same answer, and the evaluations a state stay below 1.5 at every n measured. The nearest that somebody may write, two Types that name each other's, takes nine evaluations more. The repetition can go only with a kept run or with nesting, both rejected in R7-M788.
 
 ## UC11 A ring past the state limit whose definitions have requirements without an associated Type
 
@@ -335,3 +469,348 @@ public func main() => ()
 - **Today:** `nst-100-v` has 100 `UnprovenConstraint_Kd` beside the limit's record. The same before Q-1724.
 - **Cause:** at `C<j>.(CC).X.(KK).Y`, where only `associate X is KK` proves that X has a Y, the failed subject of the projection is not read as resting on the limit (Binding, constraint proofs; near PLAN G3938).
 - **Why it is not fixed:** no line can say what a ring of 100 definitions does whose Types name each other's Types; the program is refused either way.
+
+## UC18 A row that a callback copies out of a table asked by a borrowed key
+
+- **Program:** a table known by its Contract alone is asked for a row by a borrowed key, a callback copies the row out, then the key is changed and the row is used.
+
+  ```kimi
+  contract Rows
+      associate Row
+
+  contract Table<K>: Rows
+      func find<R>(self: ref/Self, key: K, read: (ref/Self.(Rows).Row) -> R, other: R) -> R
+
+  func copyOut<B>(value: ref/B) -> B
+      B is Copy
+      return value@follow
+
+  func lookup<T>(table: T, key: uniq{origin k}/Array<i32>, none: T.(Rows).Row) -> T.(Rows).Row
+      T is Table<ref{k}/Array<i32>>
+      T.(Rows).Row is Copy
+      let hit = table.find(key@follow@ref, copyOut<T.(Rows).Row>, none)
+      key@follow = [3]
+      return hit
+
+  public func main() => ()
+  ```
+
+- **Right by SPEC:** invalid since Q-1631 (15.6.4: where a callable among the inputs takes a value, the body gives it, so the row may hold what came with `key`). By the letter before that sentence it was valid, and complete programs of this
+  form compiled and ran rightly (`artifacts/units/f-repairs/percall/spec-rv/q/{s4-find-r,s4-find-k,s4-collect-r,s4-stats-r}`). The compiler follows SPEC here; the entry stands for the use that is lost, not for a wrong answer.
+- **Today:** `ComparisonLoanConflict_Kd` at the write to `key`, since Q-1631 (W-724); accepted before it.
+- **Cause:** `lookup` is judged by its Contracts alone, and they do not say whether a row is a part of the table or of the key. Two tables stand behind the one `lookup`; with the one whose rows are parts of the key (`q/s4-find-r-i`) it
+  was accepted too, and printed memory already freed, in safe code.
+- **Why it is not fixed:** the owner's word (O-1348, DECISIONS Q94): the code is realistic, but the good and the bad program have one `lookup`, so both are refused or both accepted. **Way out:** the Contract takes the key at an Origin of each call, `key: ref/Array<i32>` in place of
+  `key: K` with a borrow for `K`: the good table is accepted and runs rightly (`percall/s4/out`), the bad one is refused (`percall/s4/out-i`). In the first form a callback that gives a value without an Origin, such as a number, is accepted.
+
+## UC19 A slot whose lifetime is the meet of two that the body leaves open
+
+- **Program:** `mir/g10-o1-idn-inv-slt-v` (under `artifacts/units/f-repairs/q1720/`), its closure (`I` holds a function over its Origin and a value at it, `C` a function alone, `give<T, U>(x: T, y: U) -> T` with `T is U`):
+
+```kimi
+let mk = func [] ()
+    let s: Option<I{static}> = .Some(I.init(sink))
+    var n: Option<I{origin u}> = .None
+    let r0 = give(n@move, s@move)
+    var b: Option<C{origin v}> = .None
+    var m: Option<I{u and v}> = .None
+    let r = m@move
+    return r@move
+```
+- **Right by SPEC:** valid (15.8.2, 15.6.5): u is `static` by the clause, v is free, so `u and v` is v, which each caller may choose. The same with `T.(Has).Item is U`, a Contract's argument and a path's condition in place of `T is U` (`g10-o1-{arg,aso,whr}-inv-slt-v`), and `mir/g11-clm-v`, where a call hands the slot on and nothing asks u or v.
+- **Today:** UnsatisfiedOriginRelation_Kd where a caller gives a short lifetime (c5578dd81d, Q-1720). dev 109d606111 refuses the five too, for the clause (UnprovenConstraint_Kd). `g11-clm-v` without its clause is accepted by both (`mir/np-clm-a np-clm-b`).
+- **Cause:** `Binding.LowersLead` puts a meet operand by operand and takes one that leads to a fixed Origin for the whole; which operand decides the meet it does not ask. For `g11-clm-v`, by reading and not traced: a call's region whose value is a meet is an end.
+- **Why it is not fixed:** no line says what a slot declared at the meet of two open lifetimes is for. It refuses only; 16 everyday closures that give a list by a call beside a clause are accepted (`ev4.list`).
+
+## UC20 Four programs of a reader about a function made one with a Closure's own parameter
+
+- **Program:** under `artifacts/units/f-repairs/q1720/`, `rv4/l-par-v` (a slot of a carrier with a function made one with the Closure's own parameter), `rv4/l-bodies-v` (the same from a Closure in a Closure), `rv4/{nn-meet,nn-meet2}-v` (a meet with a fixed Origin asked to be one with a region).
+- **Right by SPEC:** valid by their author's labels.
+- **Today:** refused, before Q-1720 too; no harm.
+- **Cause:** not traced (Binding, the proof of an identity; DECISIONS R7-M789).
+- **Why it is not fixed:** they were written to test the compiler; no line says what such a program does.
+
+## UC21 A C struct that holds the former one twice, at two Type arguments
+
+- **Program:** one step is a struct `G<k>` with two Fields of `G<k-1>`; here one step, in the measured program 24
+  (`artifacts/units/f-repairs/q1756/rv/p/g-fan-24`).
+
+  ```kimi
+  #Layout("C")
+  struct G0<T>
+      public let v: T
+
+  #Layout("C")
+  struct G1<T>
+      public let a: G0<[2 of T]>
+      public let b: G0<[3 of T]>
+
+  group Native
+      #LibraryImport("observer", "observe")
+      public func observe(node: ref/G1<i32>) -> i32
+  ```
+- **Right by SPEC:** valid (22.6). The answer is right, its time is wrong.
+- **Today:** with 24 steps `kimi check` takes 251 s; dev 924990821, before Q-1756, took 238 s beside it. 12 steps take no measurable
+  time. From 32 steps on the limit of PLAN G4026 ends the walk with the import's `Unsupported_Kd`.
+- **Cause:** every path gives `T` another Type, so there are 2^n Types, and the walk judges each (Binding, `CExchangeable`).
+- **Why it is not fixed:** no line can say what such a header is for: C has no generic structs. Structs without Type parameters that
+  hold one another twice are judged at once.
+
+## UC23 A condition of a Type that a premise names through a Type parameter
+
+- **Program:**
+
+  ```kimi
+  contract Maker
+      associate Item
+  struct Two {origin a, origin b}
+      Self is Maker
+      associate Item is Option<ref{b}/ref{a}/i32>
+      public init() => ()
+  struct Hold<T>
+      T is Maker
+      public init() => ()
+  func run<Q>(k: ref/Hold<Q>, x: uniq/ref{origin b}/i32, y: ref{origin a}/i32)
+      Q is Maker
+      Q is Two{a: a, b: b}
+      x@follow = y
+  public func main() => ()
+  ```
+- **Right by SPEC:** valid by the author's reading (.75, no blind word; 8.2.3, 8.6.1, 15.6.1): `Q` and `Two{a: a, b: b}` are one Type, so
+  what `Hold<Two{..}>` gives, `a outlives b`, `Hold<Q>` gives too.
+- **Today** (dev b69fbed07 and Q-1765 alike): `UnprovenOriginRelation_Kd` at `x@follow = y`; with
+  `k: ref/Hold<Two{a: origin a, b: origin b}>` in place of the two premises it is accepted.
+- **Cause:** what a signature gives by a Type's conformance conditions is read at the Type as written, before the premise makes `Q` that
+  Type (Binding, the premises of a declaration). It may turn by itself with Q-1666's list.
+- **Why it is not fixed:** no line says why a function would name a Struct with its two Origins by a premise on a Type parameter and not
+  write it in the signature; it is a refusal, no harm, and `a outlives b` written out is the way.
+
+## UC24 A chain of 34 Contracts, or a tree of six, whose integer associated Type is one Type at every level
+
+- **Program:** one step is the Contract `Pq_<k>`; here one step, in the measured program 34 (folder `artifacts/units/g3277/t/int1-34`; `flt1-34` with `1.5`, invalid; `lim1-34` with a use that reaches the limit).
+
+  ```kimi
+  contract Pq
+      associate Next
+      associate Up is PrimitiveInteger
+  contract Pq_1: Pq
+      Self.(Pq).Next is Pq
+      Self.(Pq).Up is Self.(Pq).Next.(Pq).Up
+  func f<T>(x: ref/T.(Pq).Up) -> i32
+      T is Pq_1
+      let r: T.(Pq).Up = 1
+      return 0
+  public func main() => ()
+  ```
+- **Right by SPEC:** valid (8.2.3, 8.3.2, 8.7.4). The answers are right, their time is wrong.
+- **Today** (dev 44cc09a38): 33 steps take 8 CPU seconds, 34 take 39, and with `1.5` 57 to 72; with `Self.(Pq).Next.(Pq).Next.(Pq).Up` in place of `Self.(Pq).Next.(Pq).Up`, 50 steps take 14 and 70 take 296. A tree, with `Left` and `Right` in place of `Next`, takes 0.6 seconds at four levels, 4.5 at five and 40 at six (`t/trint-<levels>`).
+- **Cause:** from 34 steps on the closure of Up's class ends at its 32 rounds (SPEC 8.3.3), and a Limited reading keeps no rows. The check of the operators' directions (13.3.4: Binding, `OppositeRow`) asks the rows of the class again for every operator of every Type in it, and each time the walk goes over the whole class (`Enumerate`, `EnumerateMates`: 98 % of the time, `OppositeRow` 80 %). In the tree the class has 2^n Types, below any limit.
+- **Why it is not fixed:** no line says what a program of 34 Contracts one over the other does; 33 of them are judged in 8 CPU seconds, a tree of four levels in 0.6. Without the integer bound 36 steps take 1.5 CPU seconds.
+
+## UC25 A region whose only lower end is an exclusive borrow of a raw Place
+
+- **Program:** `f-repairs/q1757/p/y2-meet-u`, one of six stored ones (`y1` to `y6` there):
+
+  ```kimi
+  struct C {origin s}
+      public let call: (ref{s}/i32) -> i32
+      public init(call: (ref{s}/i32) -> i32) => self.call = call@move
+  func f(p: raw/i32) -> i32
+      var h: Option<C{origin x}> = .None
+      unsafe
+          let r = (*p)@uniq
+          let g: Option<ref{r}/ref{x}/i32> = .None
+          let d = func [h@move] (w: ref{r}/i32) -> ref{x}/i32 => w
+      return 0
+  public func main() => ()
+  ```
+
+- **Right by SPEC:** refused. The Origin of a raw Borrow is an inferred region without a candidate (15.6.5), so nothing orders it with another end and x has no candidate either; the relation is unproven. The shared twin (`(*p)@ref`) has been refused since W-612.
+- **Today:** one `UnprovenOriginRelation_Kd` at the Closure's result, since Q-1757 (the owner's O-1349); before, the exclusive Borrow counted as a finite end and the six were accepted. Nothing invalid is accepted.
+- **Way out:** the Origin written at the Borrow, `let r: uniq{a}/i32 = (*p)@uniq` with an Origin a of the signature; run for all six (`p/y1-below-w` to `p/y6-function-w`, y5's `p/y5-rel-w2`).
+- **Cause:** by design; one kind of raw Borrow (R7-M798).
+- **Why it is not fixed:** no line can say what such a program does: a Function value is built over a slot that stays empty, only to relate two Origins. The everyday shape beside it, a callback over the raw Borrow that a nested Closure calls, has a way out of one word and stands in DECISIONS R7-M798, Moves.
+
+## UC26 Two parameters that are one Type only by the parts of a Tuple
+
+- **Program:** (`artifacts/units/q1767/rv1/q-par-v`)
+
+  ```kimi
+  func f<T, U, V>(p: ref{origin a}/i32, q: ref{origin c}/i32, b: ref/i32) -> i32
+      T is (U, ref{a}/i32)
+      T is (V, ref{a}/i32)
+      U is Owned
+      let w: Option<ref{b}/V> = .None
+      return 0
+  ```
+- **Right by SPEC:** valid by the reviewer's reading of 8.2.3 (the parts of one Tuple are one Type, so V is Owned as U is); the label is not blind.
+- **Today** (dev 44cc09a38): `UnprovenOriginRelation_Kd` at `ref{b}/V`.
+- **Cause:** the premise graph joins the atoms of projections with their class's key (`AddKeyPremises`), not those of parameters.
+- **Why it is not fixed:** no line says what such a program does; the one that names a projection (`V.(Tree).N`) is accepted, and so is one Type parameter written in both places.
+
+## UC27 An identity whose Origins are equal only through another identity
+
+- **Program:** (`artifacts/units/q1767/t/other-i`; the premises that matter)
+
+  ```kimi
+      U.(Q).Z is R<ref{a}/i32>
+      c outlives a
+      T.(P).X is U
+      S is ref{a}/i32
+      S is ref{c}/i32
+  ```
+
+  with an input `y: ref{origin c}/T.(P).X.(Q).Z`.
+- **Right by SPEC:** valid by the letter: 8.2.3 forbids an identity to use itself and what depends on it, not another identity. The label is not blind.
+- **Today** (dev 44cc09a38): `UnprovenConstraint_Kd` at `S is ref{c}/i32`.
+- **Cause:** an identity's own Origin judgment sets every premise of rule Identity aside, not its own alone.
+- **Why it is not fixed:** no line says what the program does; to ask which identity rests on which would need an analysis of dependence that Kimigayo does not have.
+
+## UC28 Associated Types tied to each other so that what covers both orders of their Origins is not read
+
+- **Program:** (1) two Origins that are always equal, in turned order (`artifacts/units/f-repairs/q1760/b/p/law-equal-v`):
+
+  ```kimi
+  contract Picker
+      associate Out{origin a, origin b}
+          a outlives b
+          b outlives a
+  contract AnyOrder: Picker
+      associate Picker.Out{origin o, origin p} is Self.(Picker).Out{p, o}
+  public func main() => ()
+  ```
+  (2) an equivalent that stands in no clause (`b/p/shift-three-v`, `d/rest-cover-v`), or that covers the two when it is read from one of them only, so that the order of the clauses decides (`rv/p/ord-last-213-v` is refused, `ord-last-123-v`, the same three clauses in another order, accepted), and (3) no equivalent, where neither side stands at Origin parameters alone (`d/rest-static-i`):
+
+  ```kimi
+  contract Fam
+      associate X{origin a, origin b, origin c}
+      associate Y{origin a, origin b}
+      associate S{origin a}
+  contract Shift: Fam
+      associate Fam.X{origin o, origin p, _} is Self.(Fam).Y{o, p}
+      associate Fam.X{_, origin p, origin q} is Self.(Fam).Y{p, q}
+  contract Half: Fam
+      associate Fam.S{origin o} is Self.(Fam).Y{o, static}
+      associate Fam.S{origin o} is Self.(Fam).Y{static, o}
+  public func main() => ()
+  ```
+- **Right by SPEC** (8.2.3, Equivalents; the author's labels): (1) valid: `o` and `p` are proven equal by the clauses of `Out`. (2) `Shift` is valid: `Y{o, p}` is `Y{p, q}` for every Origin, so `Y{static, static}` is an equivalent. (3) `Half` is an Error: `Y{o, static}` is `Y{static, o}` for every `o`, and nothing covers both.
+- **Today** (Q-1760): (1) and (2) have `UnprovenConstraint_Kd` at the Contract, `Half` has none. dev before Q-1760 accepted all three; it refused already the program of (1) with `Out{origin o, _} is ref{o}/i32` and `Out{_, origin p} is ref{p}/i32` in place of the last clause (`b/p/law-equal-elem-v`).
+- **Cause:** (1) the Origin clauses of an associated Type are read where a binding or an application is formed (`associate Rows.Cell{origin o, origin p} is ref{p}/ref{o}/i32` with `a outlives b` is accepted), not where two Origins are compared for equality (`Binding.OriginsAgree` at the Contract's scope). (2), (3) `IdentityClasses.Covered` reads the members of the one class, not what follows from them at other Origins; it puts the arguments of one application in the place of the other's parameters, not the other way round too where both stand at parameters; and it asks only where one application stands at Origin parameters alone.
+- **Why it is not fixed:** no line says what such a Contract is for: two Origins that are always equal are one Origin (`Out{origin k}`), and an associated Type that is itself at every shifted Origin names none. (1) and (2) only refuse; (3) relates no more than the clause says. No harm.
+
+## UC29 A bound repeated in one Semantics case between two regions that are one in every case
+
+- **Program:** (`artifacts/units/q1744/rv1/m/real-dup2-v`)
+
+  ```kimi
+  func nothing() -> Option<ref{origin s}/i32> => .None
+  func trade(a: uniq/Option<ref{origin q}/i32>, b: uniq/Option<ref{q}/i32>) -> ()
+      return ()
+  func f<s/T>(o1: uniq/Option<ref{origin p}/i32>, o2: uniq/Option<ref{origin r}/i32>, x: Option<s/T>) -> i32
+      s is owner or ref
+      var best: Option<ref{origin b}/i32> = nothing()
+      var last: Option<ref{origin l}/i32> = nothing()
+      trade(best@uniq, last@uniq)
+      let seen: Option<s{b}/ref{l}/i32> = .None
+      o1@follow = best
+      o2@follow = last
+      var again = func [best@uniq, last@uniq] () -> () => trade(best, last)
+      again()
+      return 0
+  public func main() => ()
+  ```
+- **Right by SPEC:** valid (15.3.6, "Positions"; 15.6.5, "one fixed Origin"); the label is the reviewer's, not blind.
+- **Today** (since Q-1744; accepted before it): `UnprovenOriginRelation_Kd` at the trade in the Closure.
+- **Cause:** `OutlivesVariable.Whole` asks that each bound between the members stands in every case, not that the members are one in every case; `NextOfVariable` (Binding, LocalRegions) reads it.
+- **Why it is not fixed:** no line says what the empty `seen` is for; without that line the program is accepted, and so is the ordinary form with two still empty entries that are traded (`rv1/m/real-entry-v`). A refusal, no harm.
+
+## UC30 A Contract in a generic Type whose own Constraint, not the Contract's, makes the Contract's Self one Type
+
+- **Program:** `artifacts/units/f-repairs/q1766/p/enclosing-v`, reduced:
+
+  ```kimi
+  contract Scalable
+      associate Output is Self
+  contract SameOutput<T>: Scalable
+      Self.(Scalable).Output is T
+  struct Meter
+      Self is SameOutput<Meter>
+      associate Scalable.Output is Meter
+  struct Rod<U>
+      U is Scalable
+      U.(Scalable).Output is Meter
+      public let part: U
+      public contract Fits: SameOutput<U>
+  ```
+- **Right by SPEC:** valid (8.2.3): what `Self is Fits` supplies makes `Self` the parameter `U`; that `U` is `Meter` is `Rod`'s Constraint. What is open is left to the uses of `Fits`.
+- **Today:** `InvalidConstraint_Kd` at `Fits` (Q-1766); accepted before it.
+- **Cause:** `Binding.JudgeContractSelves` reads `Self` in the Contract's scope, whose identity classes hold the premises around it too.
+- **Why it is not fixed:** the program is refused only where `Meter` does not declare `Fits`, and then no Type at all can conform to it, so no line says what `Fits` is for. Where the one Type declares it (`q/enc-declared-v`: a journal over a source of notes, whose `Entry` the Type `Note` declares) or the Constraint around it is not there (`q/enc-plain-v`), the program is accepted. It refuses only; no harm.
+
+## UC31 Fifty Type parameters, each the optional result of a key made of the one before
+
+- **Program** (`artifacts/units/f-repairs/g3983/rv/p/t-quad50-v`; shortened, the chain has 50 lines):
+
+  ```kimi
+  contract E<X>
+      associate Out
+  contract F<X>
+      associate Out
+  func f<T1, T2, T3, T4, U>(v: T1) -> ()
+      T3 is Option<U.(E<T2>).Out>
+      T2 is Option<U.(E<T1>).Out>
+      U.(E<T2>).Out is U.(F<T4>).Out
+      U.(E<T1>).Out is U.(F<T3>).Out
+      // ... the same up to T50, and `U is E<T1>`, `U is F<T1>` for each
+      ()
+  public func main() => ()
+  ```
+- **Right by SPEC:** valid (8.3.3, Unbounded Types; the reviewer's label): every expansion has an end.
+- **Today** (Q-1758): accepted, but `check` takes about 65 s of CPU time. dev before it took 26 s and refused it (`InvalidAssociatedType_Kd`). With 30 such lines it takes about 6 s more than an empty program, with 10 no measurable time (`f2/q30`, `f2/q10`). With 200 and with 400 (`t-quad200-v`, `t-quad400-v`) neither dev nor Q-1758 came to an end within the run's limit.
+- **Cause:** not traced; the time stands in Binding's classes of Type identity (`IdentityClasses`) and grows much faster than the chain.
+- **Why it is not fixed:** nobody writes a function with fifty Type parameters that name each other in a row. No harm.
+
+## UC32 A Type at the round bound that an Error's kept operand reads first
+
+- **Program** (`artifacts/units/q1748/u2/rv5/p/a03-kept-then-let`; `Pq_70` refines a chain of 71 Contracts, each with its associated Types over the one before):
+
+  ```kimi
+  func f<T>(o: Option<T.(Pq).Up>, p: Option<T.(Pq).Up>, c: bool) -> i32
+      T is Pq_70
+      let r: Result<i32, i32> = o@move
+      let q = p
+      return 0
+  ```
+- **Right by SPEC:** invalid for `r`'s initializer (`TypeMismatch_Kd`); the limit of the implementation is reported where the use needs the answer, at `p`.
+- **Today:** both records stand, `AnalysisLimit_Kd` at `o` and not at `p` (Q-1748 U2). Before it: at `p`. In another order, in another block, in a Closure and in another body it stands at the use.
+- **Cause:** `Refusal.Reach` writes the record's node for a held question too, and the later question reads the kept answer without reaching the bound again.
+- **Why it is not fixed:** it needs an Error, a kept operand and a chain of more than 64 Contracts, and nobody writes that chain (with 4 to 64 no limit is met and nothing differs). No record is lost or added; no harm.
+
+## UC33 A call whose argument reaches a Type past the height limit through a layer
+
+- **Program:** `artifacts/units/g2404/p/rh-call-v`, line 83: a call with an argument whose Type, 64 layers high, holds behind a raw layer a Type of one layer more.
+- **Right by SPEC:** valid: the call never reaches that Type as a part.
+- **Today:** one `TypeHeightLimit_Kd` at the call; no harm.
+- **Cause:** `HeldRun`'s verdict covers every Type reachable from a storage through any layer (Binding, retention at a call; was PLAN G2410).
+- **Why it is not fixed:** nobody writes a Type of 64 layers.
+
+## UC34 A premise written twice in two spellings, over a chain of five Contracts
+
+- **Program:** `artifacts/units/q1753/lim/p/both5-ok`; `No<V>` with `associate W`, `associate X` and `Self.(No<V>).W is V`, five Contracts `No_<i><V>: No<V>`, each with `Self.(No<V>).X is No_<i-1><Self.(No<V>).W>`, then
+
+  ```kimi
+  contract Pr<A, B>
+      associate Y is No_5<A>
+      associate Z is No_5<B>
+      Self.(Pr<A, B>).Y.(No<A>).X.(No<A>).W is B
+  func h<T, Ka, Kb>(v: ref/Kb) -> ref/Kb
+      T is Pr<Ka, Kb>
+      T is Pr<Ka, Ka>
+      return v
+  ```
+
+- **Right by SPEC:** valid (8.2.3: the first premise makes Ka and Kb one Type, so the second says the same); a call of `h` is accepted.
+- **Today:** `OwnershipDepthLimit_Kd` at the call from five links on; three are accepted (dev b69fbed07, and d44e44683e).
+- **Cause:** `Binding.HandedSignatures` walks one Type per `ClassForm`, and two identical projections over `Pr<Ka, Kb>` and `Pr<Ka, Ka>` keep two forms (Binding.TypeIdentity.Keys, invariant 2); the walk doubles at each link and passes `TyCtxt.FlowBound`.
+- **Why it is not fixed:** nobody writes one premise twice in two spellings over such a chain; the program is refused, and no wrong value, leak or crash was found (three programs run).

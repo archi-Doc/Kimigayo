@@ -169,7 +169,7 @@ public sealed partial class Binding
     // other, and the slot would be published without a value.
     private void TakeOperandBound(BoundOrigin region, in RegionBound bound, List<RegionBound> ordinary, ref List<RegionBound> taken)
     {
-        var (varying, entries, first) = (this.VaryingBinders(Definition(region.Binder!)) ?? BorrowPattern.None, this.caseEntries, this.caseEntries.Count);
+        var (varying, entries, first) = (this.VaryingBinders(region.Binder!) ?? BorrowPattern.None, this.caseEntries, this.caseEntries.Count);
         var (cases, borrows, bit) = (0UL, BorrowPattern.None, 1UL);
         do
         {

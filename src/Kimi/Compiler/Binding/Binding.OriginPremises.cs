@@ -265,7 +265,7 @@ public sealed partial class Binding
 
     // SPEC 8.5.4, 15.6.1 (PLAN G2498, G2485): the one rule under which a premise walk enters a stated relation, a declaration's (R1), a callee's
     // (AddStatedPremises) or a Type's clause (R2, R3): one with a rule of its own (OriginRelation.Rule: a domain, a conformance's condition) under
-    // that rule, whatever walk reads it, so that its readers decide by the rule alone (TieLeavesOut, LendingLeavesOut); any other under the walk's.
+    // that rule, whatever walk reads it, so that its readers decide by the rule alone (TieLeavesOut); any other under the walk's.
     private static OriginPremiseRule PremiseRule(OriginPremiseRule? own, OriginPremiseRule rule) => own ?? rule;
 
     // SPEC 15.3.6 (PLAN G74): whether the premises visible at `use` entail `longer outlives shorter`, both resolved at the use.
@@ -975,13 +975,24 @@ public sealed partial class Binding
     // The law of a projection's atom, SPEC 15.2.3's first implication as a premise (PLAN G2452): each node that is an unresolved projection's atom outlives the meet of what the
     // projection's subject stores and its Origin arguments, a law of the Type that rests on no fact, so a contract has it too. And SPEC 8.2.3:
     // two projections that are one Type (EqualOrigins) have one atom, so `X(a)`'s outlives `X(b)`'s and the reverse where a == b is proven
-    // (PLAN G2414); each is compared with the atoms the graph named before it. SPEC 15.6.4: a projection at some choice of a callable
+    // (PLAN G2414); each is compared with the atoms equal to it modulo Origins that the graph named before it (AddAtom). SPEC 15.6.4: a projection at some choice of a callable
     // (Binding.ChoiceOf) may be each one that differs from it there alone, so it outlives what any of them does, and nothing leads back: a Loan at
     // one of them is none of a call that may have chosen another. Two projections of one choice are judged each alone, wider than one choice for
     // both. It takes each node of the graph once, from the first one it was not applied to, the nodes it adds included, so a subject's own
-    // projection is read in turn and a chain of n adds n edges. Its callers: the extraction, R5's walks over the nodes that a request adds, a
-    // contract's graph (FormContract), and a body's oracle over the nodes its closures add (RelateAtoms).
+    // projection is read in turn and a chain of n adds n edges, and joins each with its class in the view (AddKeyPremises). Its callers: the extraction, R5's walks
+    // over the nodes that a request adds, a contract's graph (FormContract), and a body's oracle over the nodes its closures add (RelateAtoms).
     private void AddProjectionPremises(OriginPremiseEnvironment environment)
+    {
+        int from;
+        do
+        {
+            from = environment.Projections;
+            this.AddProjectionLaws(environment);
+        }
+        while (this.AddKeyPremises(environment, from));
+    }
+
+    private void AddProjectionLaws(OriginPremiseEnvironment environment)
     {
         var (closure, every) = (environment.Closure, RegionCases.Every);
         for (; environment.Projections < closure.NodeCount; environment.Projections++)
@@ -993,23 +1004,60 @@ public sealed partial class Binding
             }
 
             this.AddMeetPremises(environment, node, projection.Components[0], projection.OriginArguments, OriginPremiseRule.Associated, environment.Use);
-            for (var other = 0; projection.CarriesAnyOrigin && other < node; other++)
+            for (var atom = projection.CarriesAnyOrigin ? environment.AddAtom(node, this.types.Erase(projection)) : -1; atom >= 0 && environment.Atoms[atom].Node != node; atom = environment.Atoms[atom].Next)
             {
-                if (closure.Origin(other)?.Projection is { } earlier && ReferenceEquals(this.types.Erase(projection), this.types.Erase(earlier)))
+                var other = environment.Atoms[atom].Node;
+                var earlier = closure.Origin(other)!.Projection!;
+                var (forth, back) = (this.EqualOrigins(environment, projection, earlier), this.EqualOrigins(environment, earlier, projection));
+                if (forth)
                 {
-                    var (forth, back) = (this.EqualOrigins(environment, projection, earlier), this.EqualOrigins(environment, earlier, projection));
-                    if (forth)
-                    {
-                        AddPremiseEdge(closure, node, other, OriginPremiseRule.Associated, every);
-                    }
+                    AddPremiseEdge(closure, node, other, OriginPremiseRule.Associated, every);
+                }
 
-                    if (back)
-                    {
-                        AddPremiseEdge(closure, other, node, OriginPremiseRule.Associated, every);
-                    }
+                if (back)
+                {
+                    AddPremiseEdge(closure, other, node, OriginPremiseRule.Associated, every);
                 }
             }
         }
+    }
+
+    // SPEC 8.2.3, 15.2.3 (Q-1767): an unresolved projection is one Type with the key of its class in the view whose premises the graph holds
+    // (Premised; ClassKey, Origins kept), so their atoms outlive each other, however many identities stand between them. Both edges or none:
+    // a written identity gave both already (IdentityPremises), so one is looked for, at the projection's end, whose incoming edges are few;
+    // a key's are as many as its class has projections. They are of rule Identity, which identity's own Origin judgment sets aside. A class
+    // in error has no key, and a table that is still being built or read, which asks for Origins, gives none. It takes the nodes from `from`
+    // on; true where it added one.
+    private bool AddKeyPremises(OriginPremiseEnvironment environment, int from)
+    {
+        var closure = environment.Closure;
+        if (environment.Premised is not { } scope || !HasTypeIdentity(scope))
+        {
+            return false;
+        }
+
+        while (from < closure.NodeCount && closure.Origin(from)?.Projection is null)
+        {
+            from++;
+        }
+
+        if (from == closure.NodeCount || this.ClassesOf(scope, [], out _) is not { } classes)
+        {
+            return false;
+        }
+
+        var count = closure.NodeCount;
+        for (; from < count; from++)
+        {
+            if (closure.Origin(from)?.Projection is { } projection && this.OwnedOrigin(this.ClassKey(projection, classes)) is { } key &&
+                this.PremiseNode(environment, key) is var other && other != from && !closure.HasEdge(other, from, OriginPremiseRule.Identity))
+            {
+                AddPremiseEdge(closure, from, other, OriginPremiseRule.Identity, RegionCases.Every);
+                AddPremiseEdge(closure, other, from, OriginPremiseRule.Identity, RegionCases.Every);
+            }
+        }
+
+        return closure.NodeCount != count;
     }
 
     // SPEC 8.2.3, 15.2.2 (PLAN G2414): whether each Origin of `a` is proven equal, in every case, to the one at its position in `b`, a Type equal
@@ -1215,6 +1263,7 @@ public sealed partial class Binding
         }
 
         this.AddConstraintPremises(environment, from, null, environment.Comparison.Scope); // SPEC 8.8.2, 15.3.7: a conformance's, from its own scope.
+        environment.Premised = environment.Instance is null && from is not null ? environment.Comparison.Scope ?? this.ConstraintScope(from) : null;
         this.Assume(environment, environment.Comparison);
         this.AddProjectionPremises(environment);
     }
@@ -1560,7 +1609,7 @@ public sealed partial class Binding
 
     // SPEC 15.4.3, 8.1.1: an input's unnamed pair Origin, the pair's own `o` or an application's input atom (BorrowCondition), is `static` in
     // each case where its binder is no borrow, as its call reads it (PairOuterImage, CallType): an edge that fixes the binder so, which a
-    // closure follows only where its every case does (OriginPremiseClosure.Entails' parts, A5's classes, AtStatic); none where the binder
+    // closure follows only where its every case does (OriginPremiseClosure.Entails' parts, A5's classes); none where the binder
     // admits borrows alone.
     private void AddOwnerCase(OriginPremiseEnvironment environment, BoundType input)
     {
@@ -1732,6 +1781,14 @@ public sealed partial class Binding
         // The nodes the law of a projection was applied to, in order (AddProjectionPremises).
         internal int Projections { get; set; }
 
+        // The atoms among them of the projections that hold an Origin, in order, each linked to those equal to it modulo Origins (AddAtom).
+        internal List<(int Node, BoundType Erased, int Previous, int Next)> Atoms { get; } = new();
+
+        private readonly Dictionary<BoundType, (int First, int Last)> atomsOf = new(ReferenceEqualityComparer.Instance);
+
+        // The scope whose Constraint premises the graph holds (ExtractOriginPremises), null for a graph of none.
+        internal BindingScope? Premised { get; set; }
+
         // A session environment's Origin state (originStateVersion) when it was built.
         internal int Version { get; set; }
 
@@ -1751,11 +1808,42 @@ public sealed partial class Binding
             this.Closure.Truncate(mark, this.Places);
             this.Places.Clear();
             (this.LocalPlaces, this.Projections) = (mark.Nodes, mark.Nodes);
+            for (var last = this.Atoms.Count - 1; last >= 0 && this.Atoms[last].Node >= mark.Nodes; last--)
+            {
+                var (_, erased, previous, _) = this.Atoms[last];
+                if (previous < 0)
+                {
+                    this.atomsOf.Remove(erased);
+                }
+                else
+                {
+                    this.Atoms[previous] = this.Atoms[previous] with { Next = -1 };
+                    this.atomsOf[erased] = (this.atomsOf[erased].First, previous);
+                }
+
+                this.Atoms.RemoveAt(last);
+            }
+        }
+
+        // Files the atom `node` of a projection behind those equal to it modulo Origins, and returns the first of them, itself where it is alone.
+        internal int AddAtom(int node, BoundType erased)
+        {
+            var (first, previous) = this.atomsOf.TryGetValue(erased, out var known) ? known : (this.Atoms.Count, -1);
+            if (previous >= 0)
+            {
+                this.Atoms[previous] = this.Atoms[previous] with { Next = this.Atoms.Count };
+            }
+
+            this.atomsOf[erased] = (first, this.Atoms.Count);
+            this.Atoms.Add((node, erased, previous, -1));
+            return first;
         }
 
         internal void Clear()
         {
             this.Closure.Clear();
+            this.Atoms.Clear();
+            this.atomsOf.Clear();
             this.Resolved.Clear();
             this.Types.Clear();
             this.Results.Clear();
@@ -1765,7 +1853,7 @@ public sealed partial class Binding
             this.Comparison = default;
             this.Shorter = null;
             this.Places.Clear();
-            (this.LocalPlaces, this.Projections) = (0, 0);
+            (this.LocalPlaces, this.Projections, this.Premised) = (0, 0, null);
             this.Base = default;
         }
     }

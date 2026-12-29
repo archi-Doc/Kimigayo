@@ -115,6 +115,18 @@ public sealed partial class Binding
     // The pair, as PairBinder.Target names it, that `type` is an occurrence of over its own target (`t/X`, annotated or not); else null.
     private static BindingSymbol? OwnLayer(BoundType? type) => type is { Kind: BoundTypeKind.Parameter, Symbol: { Kind: BindingSymbolKind.SemanticsTarget } target } ? target : null;
 
+    // SPEC 8.2.3 Structure: a pair is its target exactly when its binder admits owner alone in this view, at every position that names the binder (`t/W<t/U>` is `W<U>`).
+    // A Contract proof and its evidence must see the same target even in a scope without Type identity premises.
+    private BoundType OwnerTarget(BoundType type, BindingScope scope)
+    {
+        while (TryPairLayer(type, out var whole, out _) && this.AdmittedSemantics(whole, scope) == SemanticsMask.Owner)
+        {
+            type = this.CaseType(type, [new(type.Symbol!, SemanticsKind.Owner)]);
+        }
+
+        return type;
+    }
+
     /// <summary>Gets the object Semantics a Type takes in every case and the View Target they share (SPEC 3.4.3, 8.1.1, 8.15.2): a
     /// concrete object handle's or borrow's own, and a pair layer's admitted set where it lies in the object family, each case an object
     /// form of its direct target; None for any other Type. Selection and receivers read an object layer by it alone.</summary>
@@ -213,7 +225,7 @@ public sealed partial class Binding
 
         if (projection is not null || (!fixedPattern.NamesOpenSlot && this.ReceiverTarget(target, referent, scope)))
         {
-            adapted = this.BorrowType(pattern.Semantics, projection ?? target, this.PairOrigin(source, actual, admitted));
+            adapted = this.types.Reference(pattern.Semantics, projection ?? target, this.PairOrigin(source, actual, admitted));
             kind = projection is null ? ArgumentOperationKind.Borrow : ArgumentOperationKind.BaseBorrow;
         }
         else
@@ -254,7 +266,7 @@ public sealed partial class Binding
         }
 
         this.implicitPairFollows[node] = admitted;
-        return this.BorrowType(exclusive ? SemanticsKind.Uniq : SemanticsKind.Ref, target, this.PairOrigin(node, type, admitted));
+        return this.types.Reference(exclusive ? SemanticsKind.Uniq : SemanticsKind.Ref, target, this.PairOrigin(node, type, admitted));
     }
 
     // SPEC 13.5.5: the Type below every further qualifying pair layer of a pair target. The outer layer's Origin bounds the

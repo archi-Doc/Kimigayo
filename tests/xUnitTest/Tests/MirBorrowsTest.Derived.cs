@@ -330,6 +330,12 @@ public sealed partial class MirBorrowsTest
     [InlineData("func inspect(v: ref/[2 of i32]) => ()\nfunc k(x: i32) => ()\nfunc f()\n    var v: [2 of i32] = [1, 2]\n    var i = 0\n    let r = v@uniq\n    k(v[i])\n    inspect(r)\n", "ComparisonLoanConflict_Kd@7:7 | ComparisonLoanConflict_Kd@7:5")] // n27-tw-ridx
     [InlineData("func f()\n    var y: Option<i32> = .Some(1)\n    let r = y@uniq\n    let z = match y\n        .Some(_) => 1\n    r@follow = .None\n", "ComparisonLoanConflict_Kd@4:19")] // r3-kept-match
     [InlineData("func f()\n    var y: Option<i32> = .Some(1)\n    let r = y@uniq\n    let z = match y\n        .Some(_) => 1\n        _ => 2\n    r@follow = .None\n", "ComparisonLoanConflict_Kd@4:19")] // r3-kept-match-ok
+    [InlineData("func use<U>(u: uniq/U) => ()\nfunc f<T>(x: T)\n    T is PrimitiveInteger\n    var t = x@move\n    let r = t@uniq\n    let n = match t\n        5 => 1\n    use(r)\n", "ComparisonLoanConflict_Kd@6:19")] // g1-param: a borrowed Subject that a premise makes Copy.
+    [InlineData("func use<U>(u: uniq/U) => ()\nfunc f<T>(x: Option<T>)\n    T is PrimitiveInteger\n    var t = x@move\n    let r = t@uniq\n    let n = match t\n        .Some(5) => 1\n    use(r)\n", "ComparisonLoanConflict_Kd@6:19")]
+    [InlineData("func use<U>(u: uniq/U) => ()\nfunc f<s/T>(x: s/Option<T>)\n    s is owner or uniq\n    T is Copy\n    var t = x@move\n    let r = t@uniq\n    let n = match t\n        .Some(_) => 1\n    use(r)\n", "ComparisonLoanConflict_Kd@7:19")] // The Place below a pair layer.
+    [InlineData("contract D\n    associate F\nstruct Y<A>\n    A is Equatable\n    Self is D\n    associate D.F is i32\nstruct S\nfunc f<Z>(z: Z) -> i32\n    Z is Y<S>.(D).F\n    return z + missing(z)\n", "")] // A refused identity: the Place keeps Z.
+    [InlineData("func use<U>(u: uniq/U) => ()\nfunc f<T>(x: T)\n    var t = x@move\n    let z = func [t] () -> i32 => 1\n    let r = t@uniq\n    missing(t)\n    use(r)\n", "")] // A refused capture Copies nothing.
+    [InlineData("struct Held<A>\n    A is Owned\n    Self is Copy when A is Copy\n    public let a: A\n    public init(a: A) => self.a = a@move\nfunc use<U>(u: uniq/U) => ()\nfunc f<T>(x: Held<T>)\n    T is Copy\n    var t = x@move\n    let r = t@uniq\n    missing(t)\n    use(r)\n", "ComparisonLoanConflict_Kd@11:5")] // An instance without its own clause: the rule asks T.
     [InlineData("func f()\n    var h = 1\n    let r = h@uniq\n    let p = h@raw/Missing\n    r@follow = 2\n", "ComparisonLoanConflict_Kd@4:13")] // z-raw-missing
     [InlineData("func f()\n    var h = 1\n    let r = h@uniq\n    let p = h@raw\n    r@follow = 2\n", "ComparisonLoanConflict_Kd@4:13")] // z-raw-ok
     public void AKeptPartIsReadAsTheCallBuilderReadsAnOperand(string source, string expected)
@@ -343,6 +349,30 @@ public sealed partial class MirBorrowsTest
             .Select(x => $"{x.Code}@{At(c.SyntaxOf(x.Subject).Span.Start)}"));
 
         string At(int offset) => $"{source[..offset].Count(static x => x == '\n') + 1}:{offset - source.LastIndexOf('\n', Math.Max(offset - 1, 0))}";
+    }
+
+    // DECISIONS Z17c, BU-88 (SPEC 3.5.2, 15.6.7, 23.1.2): a kept part whose Type is an instance that failed its own clause (HO<ref/i32>, whose Origin is
+    // not Owned) is Copy by its declaration as its valid twin is, so A5 and A1 read it as they read the twin's: the same Loan and move records at the
+    // same nodes, beside the instance's own (fail-before, the proof being Unknown there: none but a MovedPlace_Kd at the whole call, also where the Copy
+    // precedes the move).
+    [Theory]
+    [InlineData("let r = a@uniq\n    missing(a, one(1))\n    r@follow = b@move", "ComparisonLoanConflict_Kd: a")]
+    [InlineData("let r = a@uniq\n    missing(a)\n    r@follow = b@move", "ComparisonLoanConflict_Kd: missing(a)")]
+    [InlineData("let r = a@uniq\n    let t = (a, missing, one(1))\n    r@follow = b@move", "ComparisonLoanConflict_Kd: a")]
+    [InlineData("let r = a@uniq\n    let t = a + missing(one(1))\n    r@follow = b@move", "ComparisonLoanConflict_Kd: a")]
+    [InlineData("take(a@move)\n    missing(a, one(1))", "MovedPlace_Kd: a")]
+    [InlineData("missing(a, a@move)", "")]
+    [InlineData("missing(a, take(a@move))", "")]
+    public void AKeptPartOfAFailedInstanceIsReadAsItsValidTwins(string body, string expected)
+    {
+        foreach (var argument in (string[])["i32", "ref/i32"])
+        {
+            var records = RawPointerSyntaxTest.Records(
+                "func one(x: i32) -> i32 => x\nfunc take<U>(x: U) => ()\nstruct HO<T>\n    T is Owned\n    T is Copy\n    Self is Copy\n    public let t: T\n    public init(t: T) => self.t = t\n" +
+                "func f(x: " + argument + ", y: " + argument + ")\n    var a = HO.init(x)\n    var b = HO.init(y)\n    " + body + "\n");
+            Assert.Equal(argument == "ref/i32", records.Contains("UnprovenConstraint_Kd: HO.init(x)"));
+            Assert.Equal(expected, string.Join(" | ", records.Where(static x => !x.StartsWith("UnprovenConstraint_Kd", StringComparison.Ordinal) && !x.StartsWith("UnresolvedBinding_Kd", StringComparison.Ordinal))));
+        }
     }
 
     // PLAN G1022's exposure (SPEC 23.1.1): valid programs Binding rejects only through its Unsupported_Kd limits reach the derived write

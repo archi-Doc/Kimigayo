@@ -893,7 +893,7 @@ names, with the owner's package approval (R4-M74 OQ2) or under BU's planning.
   described (the causal explanation is the plan's C0 to confirm). `S5Probe.cs`'s helper chains are not G170's (no Copy-proof
   evidence; the Transferable plan §5.3). Use: PLAN G170 restated and STATUS's Types and Contracts row; the candidate plan for
   BU's planning (C0–C4).
-- [G172 Associated Value Inference](../implementing/2026-10-20%20G172%20Associated%20Value%20Inference%20Plan.md) — useful (BU).
+- [G172 Associated Value Inference](Changes/2026-10-20%20G172%20Associated%20Value%20Inference%20Plan.md) — useful (BU).
   SPEC 8.5.5's PA/PB example is rejected in both declaration orders; requirement order has no effect today, so the plan's
   order-dependent step 2 of §1 is not needed to explain the failure (whole-batch withholding is consistent with it; untested);
   `alt` is accepted with E first (D.X = E.W = `i32`) and rejected with D first; the exclusion chains' diagnostics change with
@@ -2421,7 +2421,7 @@ All three stay 一部取り込み (open).
   start is the owner's order; the programs that change are named by what the `exit` moves (its §3.1): an `exit` in a used `do` can also be refused, for its path or for a changed
   Type, or change its meaning without a record. Planned mapping: SPEC 14.2.2, 14.3, 14.5.2, 16.1.1; the example of 14.1 loses its label; the text of 14.1, 14.9, Chapter 15,
   16.2 and Appendix F stay.
-- [Accessor Result Contracts and Implementation Plan](../proposals/2026-10-20%20Accessor%20Result%20Contracts%20and%20Implementation%20Plan.md) (registered with this entry; it had
+- [Accessor Result Contracts and Implementation Plan](../implementing/2026-10-20%20Accessor%20Result%20Contracts%20and%20Implementation%20Plan.md) (registered with this entry; it had
   none of its own): the owner's rule of 2026-10-20 (commit e307e9f924), a getter and a setter write no result. Checked against dev 95974d834: the Origin rules that SPEC states
   by now are gone, the placement of clauses was one question to the owner (its §9; answered on the same day, DECISIONS Q59: a Property has no clause of its own), and the SPEC text, what falls, the units AR0 to AR5 and the migration are written anew; the
   wrong number "PLAN G174" is gone. Planned mapping: its §2.1 and §2.2 → SPEC 3.4, 11.1, 11.3, 11.3.1, 11.4, 11.6, 11.9, 15.4.2, F.4.3, F.7 and the examples of 6.5.1, 7.7.2,
@@ -2520,3 +2520,25 @@ An agent that wrote nothing of the plan or of Q-1747 went through the whole file
 - After the first reading: six clause rules had no stored test (S2b); they have one now (W-722). The parser benchmarks of §5 ran beside other work and show nothing; the quiet slot of W-721 (warm and cold, all within) stands for them.
 - Departure: §3.1's `RecordRecovery` was not built (DECISIONS R7-M783).
 - GUIDE and SPECJ have the new forms already.
+
+## 2026-12-29 — G172 Associated Value Inference closed
+
+An agent that built nothing of the plan went through the whole file on dev 924990821 (`artifacts/units/k-owner/w723/g172-last/check.md`), with about 5,400 stored programs: 90 items, 78 met, 10 replaced by a decision, 1 no longer applies, 1 not met whole. No INVALID program was accepted and nothing crashed.
+
+- `Changes/2026-10-20 G172 Associated Value Inference Plan.md`: 取り込み済み (closed 2026-12-29), moved from `implementing/` with its status line changed; the whole file is now frozen. Its units: Q-1611 (W-682), Q-1655 (W-681, W-684), Q-1662 (W-687), Q-1668 (W-688), Q-1670 (W-690, W-693), Q-1694a, b, c (W-697, W-699, W-710), Q-1717 (W-710), Q-1724 (W-715, W-722).
+- Not met whole: row 78, a false `IncompatibleContractImplementation_Kd` beside a value at its limit; 15 stored programs of one form, refused either way: PLAN G3554.
+- Its cost: small dense rings of definitions take longer since Q-1724: UNSETTLED_CODE UC10.
+- What the plan leaves as limits: PLAN G3554, G3934 to G3936, G3938, G3537, G3697, G3725, G3932, G3933, G3968, G3969, G3973, G1392, G1908, G1909, G838, G3781; UNSETTLED_CODE UC10 to UC17.
+
+## 2026-12-30 — Accessor Result Contracts: a Property has no Origin clause, in SPEC
+
+Built by Q-1752 AR1 (W-728; DECISIONS R7-M804) on the owner's answer O-1316 (DECISIONS Q59) and the order of 2026-12-29 (Q82). The plan stays open: 一部取り込み, its §9 and the second table of its §3 integrated and frozen. The accessor
+results (§2.1 to §2.3 and the first table of §3) are not in SPEC yet; they come with AR2 to AR4.
+
+| Plan | SPEC |
+| --- | --- |
+| §9 the owner's decision; §3, second table, first row | 11.6: the words on a computed Property's own clauses go |
+| §9; §3, second table, second row | 15.3.3: which declarations hold their clauses below them, and which take none |
+| §9; §3, second table, third row | F.7, `ComputedDeclaration` |
+
+The file moved from `proposals/` to `implementing/` with this entry (step 2 of DECISIONS Q57, by the owner's order Q82); only relative link targets and its state line changed.

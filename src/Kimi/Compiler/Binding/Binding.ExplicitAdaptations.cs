@@ -101,10 +101,9 @@ public sealed partial class Binding
         }
 
         // A value application: the object family above takes every source an object case borrows, so its cases are value Borrows, at one
-        // Origin, an exclusive borrow's where a case is one (SPEC 5.2.2, 8.15.2: the body holds in that case; LentOrigin).
+        // Origin.
         // That application is not PairApplication's: over the pair's own target (`x: T`) PairApplication gives the annotated original.
-        var origin = (admitted & SemanticsMask.Borrow) == 0 ? null
-            : this.LentOrigin(this.SlotOrigin(conversion.Left), (admitted & (SemanticsMask.Uniq | SemanticsMask.ObjUniq)) != 0);
+        var origin = (admitted & SemanticsMask.Borrow) == 0 ? null : this.SlotOrigin(conversion.Left);
         var target = origin is null ? this.PairApplication(semantics.Pair, payload, null)
             : this.types.Intern(BoundTypeKind.SemanticsApplication, semantics.Pair, SemanticsKind.Parameter, [payload], origin: origin);
         return this.BindCaseAdaptation(conversion, scope, source, target, true);
@@ -317,11 +316,10 @@ public sealed partial class Binding
 
         if (AdaptationBorrow(operation, target) is { } exclusive)
         {
-            // SPEC 5.7 J4: an exclusive case's borrow is final here, the adaptation family's one site; every case row records the same
-            // problem at the conversion, kept once (RecordBeside).
+            // SPEC 5.7: an exclusive case's borrow is final here, the adaptation family's one site; one such case decides.
             if (exclusive)
             {
-                this.RecordOwningLayerBorrow(conversion.Left, conversion);
+                JudgeHolderBorrow(conversion);
             }
 
             // SPEC 13.5.6, 15.1.5: a borrowing case, shared or exclusive, Reborrows an object view that lends its object in its mode
@@ -358,20 +356,19 @@ public sealed partial class Binding
     // its result against the written target: the operand under the target's layer, at a covariant root, and a safe borrow's referent
     // exactly (13.5.6: the written V is the stored Type), each layer below the root as the relation makes it (IsInvariantLayer). An
     // Origin-only difference is a row A5 judges at `value` (R7-O1), never a Type mismatch (SPEC 3.8); `failure` is the fit's, which the
-    // caller records. A raw pointer conversion fits nothing here (SPEC 5.4 reads it exactly), nor an upcast's operand (ObjectUpcastFits
+    // caller records. A raw pointer conversion fits nothing here (SPEC 5.4: its result is the target), nor an upcast's operand (ObjectUpcastFits
     // fits its matched base). A safe borrow's result, a value or an object Borrow's, lives within the Origin the Borrow takes in the
     // case judged (BorrowOrigin; SPEC 13.5.6, 15.6.3): its outer Origin, the operation's (13.5.1), fits that Origin at a covariant root
     // (15.3.5), first. The shorthand's is that Origin (identity). The typed case route's is the pair Place's, which each case's view
-    // outlives by well-formedness (15.3.4), each in the exclusive mode of a raw anchor where the target's is (LentOrigin). A written
-    // case target's omission (a Local row's variable, an open stand-in) gets the row.
+    // outlives by well-formedness (15.3.4). A written case target's omission (a Local row's variable, an open stand-in) gets the row.
     // That fit differs in the outer Origin only, so it is a row and never a failure, and the referent's fit is always judged (SPEC
     // 23.1.2). A target with no outer Origin yet (a typed borrow's pattern, SuppressOuter) has none to fit (R7-M199, R7-M201).
     private bool FitsResult(ConversionBinding operation, BoundType operand, BoundType target, Koto value, out ComparisonFailure failure)
     {
         failure = default;
-        if (operation == ConversionBinding.Borrow && target is { Components: [var below], Origin: { } outer })
+        if (operation == ConversionBinding.Borrow && target is { Components: [var below], Origin: not null })
         {
-            var origin = this.LentOrigin(this.BorrowOrigin(value, operand, target.Semantics), IsExclusive(target.Semantics) || AnchorModes(outer, this.formingBody).Exclusive);
+            var origin = this.BorrowOrigin(value, operand, target.Semantics);
             if (!this.CheckTypeUse(this.types.Rebuild(target, [below], origin, (BoundOrigin[])target.OriginArguments), target, value, OriginVariance.Covariant, out failure))
             {
                 return false;

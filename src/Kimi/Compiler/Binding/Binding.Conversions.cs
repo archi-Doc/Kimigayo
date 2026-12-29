@@ -49,9 +49,9 @@ public sealed partial class Binding
         => conversion.Right is not TypeSemanticsKoto { ConversionOperation: not null, Type: GenericsKoto written } ? conversion.Right
             : written.TypeArguments is [var argument] ? argument : null;
 
-    // SPEC 13.5.1, 15.4.2 (From the operand): the conversions whose target's omitted Origins NamesOperand's table takes from the operand:
-    // every target but an object form's (`obj`, `rc`, `arc`, `objref`, `objuniq`; 13.6.2's payload and View Target rows are not in the
-    // table yet), whose omission is the AdaptationTarget row's located Unsupported_Kd (PLAN G203 (1)).
+    // SPEC 13.5.1, 15.4.2 (From the operand): the conversions whose target's omitted Origins NamesOperand's table, or the pointer step (5.4),
+    // takes from the operand: every target but an object form's (`obj`, `rc`, `arc`, `objref`, `objuniq`; 13.6.2's payload and View Target
+    // rows are not in the table yet), whose omission is the AdaptationTarget row's located Unsupported_Kd (PLAN G203 (1)).
     private static bool TakesOperandOrigins(ConversionKoto conversion)
         => ConversionTargetSyntax(conversion) is not TypeSemanticsKoto { Type: not null, SemanticsParameter: null } written || !IsObjectSemantics(written.SemanticsKind);
 
@@ -79,9 +79,8 @@ public sealed partial class Binding
     private static bool SuppliesOrigin(Koto use, int slot, ConversionKoto conversion)
         => IsOperationOrigin(use, slot, conversion) || TakesOperandOrigins(conversion);
 
-    // SPEC 13.5.1 (PLAN G203): whether `type` holds a target omission, which only NamesOperand completes; an operand's open Origin, a
-    // local input's included, is not one. The domain of the general path's NamesOperand call and its guard, the pointer step and the typed
-    // borrow's case guard.
+    // SPEC 13.5.1 (PLAN G203): whether `type` holds a target omission, which only the conversion completes; an operand's open Origin, a
+    // local input's included, is not one. The domain of the general path's NamesOperand call and its guard, and the typed borrow's case guard.
     private static bool HoldsTargetOmission(BoundType type, ConversionKoto conversion)
     {
         if (!type.CarriesOrigin)
@@ -113,7 +112,7 @@ public sealed partial class Binding
         return false;
     }
 
-    // SPEC 5.4 (a Copy keeps the Origins), 13.5.6, 15.4.2: whether `target` names `operand`'s Type, both read at the use (RegionValuesAt;
+    // SPEC 13.5.6, 15.4.2: whether `target` names `operand`'s Type, both read at the use (RegionValuesAt;
     // DECISIONS R8-M56's readers). Each layer is compared as TyCtxt.SameExceptOrigins compares it, a raw layer's Origin exactly (BU-24;
     // the judge's SameStructuralPart), and each borrow-role Origin with the operand's: identical, the same; a target omission, taken;
     // either holding a local region or a pending atom (HasLocalRegion, as RegionalAt reads), undecided (null; PLAN G203 (4)); otherwise,
@@ -186,6 +185,20 @@ public sealed partial class Binding
             this.originScratch.Return(arguments, clearArray: true);
             this.typeScratch.Return(components, clearArray: true);
         }
+    }
+
+    // SPEC 15.6.1: a conversion's target with the operand's Origins in its omissions (TakeOmissions) owes its own relations, as a Type written in
+    // full does. They were formed over the variables of the omissions, so each variable is the Origin taken for it, and a written Origin is related
+    // to a taken one. The operand's own Type owes nothing more. A typed borrow asks nothing here: its target is exactly the stored Type.
+    private BoundType CompleteTarget(BoundType target, BoundType operand, ConversionKoto conversion)
+    {
+        var taken = this.TakeOmissions(target, operand, conversion);
+        if (!ReferenceEquals(taken, target) && !ReferenceEquals(taken, operand))
+        {
+            _ = this.CheckTypeUse(taken, target, conversion.Right, OriginVariance.Invariant, out _);
+        }
+
+        return taken;
     }
 
     // SPEC 8.15.2, 15.4.2: the Type `target` takes its omissions from (TakeOmissions): `operand`, unless the case route's selector layer
@@ -273,8 +286,8 @@ public sealed partial class Binding
     }
 
     // SPEC 13.5.3: @move of a Place of Type Never keeps its Move (IsNeverValue; SPEC 14.10.3: x@move Moves x on an assumed path),
-    // whose Type alone makes it supply no normal completion (SPEC 14.9.3). SPEC 5.7: a Move of a `raw{own}` layer's Place or of an
-    // enclosing one is a read, so `type` is the Place's read Type (ReadHolder), element by element (DECISIONS R4-M117 item 6).
+    // whose Type alone makes it supply no normal completion (SPEC 14.9.3). SPEC 5.7: a Move of a `raw{own}` layer's Place is a read, so
+    // `type` is the Place's read Type (ReadHolder).
     private BoundType? CompleteTransfer(ConversionKoto conversion, BoundType type, BindingScope scope)
     {
         // SPEC 6.3.4: a special receiver's part may give up no Non-Copy value (Receiver).
@@ -335,6 +348,7 @@ public sealed partial class Binding
     {
         var syntax = ConversionTargetSyntax(conversion);
         var targetOperation = TargetOperation(syntax);
+        HirTables.WriteHolderWrite(conversion, false); // SPEC 5.7: each binding writes the fact, false until its judgment (JudgeHolderBorrow).
         if (targetOperation == Constants.FollowOperation)
         {
             // SPEC 13.5.5: E@follow selects the referent Place of a ref/uniq value, or the complete payload of a
@@ -422,15 +436,15 @@ public sealed partial class Binding
 
             if (TryAdaptationSelector(actual, out _) && IsBorrow(pattern.Semantics))
             {
-                var borrowed = this.BorrowType(pattern.Semantics, pattern.Components[0], pattern.Origin ?? this.BorrowOrigin(conversion.Left, actual, pattern.Semantics));
+                var borrowed = this.types.Reference(pattern.Semantics, pattern.Components[0], pattern.Origin ?? this.BorrowOrigin(conversion.Left, actual, pattern.Semantics));
                 return HoldsTargetOmission(borrowed, conversion) && this.OmissionDecides(actual, borrowed, conversion)
                     ? this.RecordLocated(conversion, conversion.Right.Span) : this.BindCaseAdaptation(conversion, scope, actual, borrowed);
             }
 
-            // SPEC 5.7 J4: a typed exclusive borrow is final here, before each branch below (a case adaptation's at its case row).
+            // SPEC 5.7: a typed exclusive borrow is final here, before each branch below (a case adaptation's at its case row).
             if (IsExclusive(pattern.Semantics))
             {
-                this.RecordOwningLayerBorrow(conversion.Left, conversion);
+                JudgeHolderBorrow(conversion);
             }
 
             if (pattern.Semantics == SemanticsKind.ObjUniq && actual.HandleMode is { ExclusivePayload: false })
@@ -448,7 +462,7 @@ public sealed partial class Binding
             // undecided pair (PLAN G203 (4)).
             if (names != true && named is not null)
             {
-                return names is null ? this.RecordLocated(conversion, conversion.Right.Span) : this.FailMismatch(conversion, conversion, actual, named, ComparisonFailure.Shape);
+                return names is null ? this.RecordLocated(conversion, conversion.Right.Span) : this.FailTarget(conversion, actual, named, ComparisonFailure.Shape);
             }
 
             if (pattern.SafeReferent is not null && pattern.Origin is null && this.IsRawRooted(conversion.Left))
@@ -458,7 +472,7 @@ public sealed partial class Binding
 
             if (pattern.SafeReferent is not null && pattern.Origin is null && this.LendsPlace(conversion.Left, scope, pattern.Semantics == SemanticsKind.Uniq))
             {
-                var storage = this.BorrowType(pattern.Semantics, actual, this.SlotOrigin(conversion.Left));
+                var storage = this.types.Reference(pattern.Semantics, actual, this.SlotOrigin(conversion.Left));
                 Complete(conversion.Right, storage);
                 HirTables.WriteConversion(conversion, ConversionBinding.Borrow);
                 return Complete(conversion, storage);
@@ -537,7 +551,7 @@ public sealed partial class Binding
 
             if (IsExclusive(semantics))
             {
-                this.RecordOwningLayerBorrow(conversion.Left, conversion); // SPEC 5.7 J4: final here, before each branch below.
+                JudgeHolderBorrow(conversion); // SPEC 5.7: final here, before each branch below.
             }
 
             // SPEC 14.9.3: an object creation of a Never operand and a borrow of a Never value only pass it on (IsNeverValue).
@@ -708,7 +722,7 @@ public sealed partial class Binding
                 return this.RecordLocated(conversion, conversion.Right.Span);
             }
 
-            var taken = this.TakeOmissions(compared, this.AgreeingCase(compared, source, scope), conversion);
+            var taken = this.CompleteTarget(compared, this.AgreeingCase(compared, source, scope), conversion);
             target = paired ? this.types.Rebuild(target, [taken], target.Origin, (BoundOrigin[])target.OriginArguments) : taken;
             Complete(conversion.Right, target);
         }
@@ -820,7 +834,7 @@ public sealed partial class Binding
             // conversion changes one, so a Core primitive on one side only, or another position or range Type, differs in Shape), from an
             // object handle (its payload only by @follow, 13.5.5) or from a safe reference (a Non-Copy referent is never extracted).
             case ({ Semantics: SemanticsKind.Owner } or { HandleMode: not null } or { SafeReferent: not null }, { Semantics: SemanticsKind.Owner }):
-                return this.FailMismatch(conversion, conversion, source, target, identity);
+                return this.FailTarget(conversion, source, target, identity);
 
             default:
                 return this.RecordPending(conversion, BindingRequirement.Unsupported, []);

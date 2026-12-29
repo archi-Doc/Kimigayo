@@ -102,7 +102,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.3, 15.3.4: the declarations that an Origin declared in them belongs to, one row per kind; OriginOwner returns the nearest. A
-    // stored Property, a Case and a local own no clause. An alias declares none: a refused name in its target is known in it alone.
+    // Property, a Case and a local own no clause. An alias declares none: a refused name in its target is known in it alone.
     private static bool IsOriginOwner(Koto node) => node switch
     {
         FunctionKoto or PropertyAccessorKoto or AliasKoto or VariableKoto => true,

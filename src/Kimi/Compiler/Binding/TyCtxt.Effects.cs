@@ -11,6 +11,7 @@ namespace Kimi.Compiler;
 internal sealed partial class TyCtxt
 {
     private readonly Dictionary<BindingSymbol, CopyFacts> copies = new(); // By the definition's declaration symbol, never an instance's (a symbol is its declaration's identity, MirDefKey's), a view (ResetViews).
+    private readonly Dictionary<SourceRef, CopyFacts> copied = new(); // By the body's syntax (MirBody.Source), a view (ResetViews).
     private CopyFacts? topLevelCopies; // A module's top-level statements' (definition null): the library root's premises (a view, ResetViews).
     private bool callsRowsChecked; // Whether CheckCallsRows has held: the catalog's Calls rows are checked once, not at each read.
 
@@ -78,20 +79,39 @@ internal sealed partial class TyCtxt
     // Self; null for another item.
     internal BindingSymbol? ItemContract(BoundType item) => binding.FunctionItemContext(item)?.RequirementContract;
 
-    // SPEC 8.7.2, 16.3.3: the Copy facts of a definition's premises (CopyFacts), one per definition, whose premises are read at its
-    // declaration (Binding.DefinitionUse), a view memo (ResetViews; DECISIONS BU-88): a view keyed by its definition, as the other views,
-    // since a library definition's facts are the program's proofs, which the frozen library's node columns cannot hold.
+    // SPEC 8.7.2, 16.3.3: the Copy facts of a definition's premises (CopyFacts), the analyses' door, one per definition, whose premises are
+    // read at its declaration (Binding.DefinitionUse), a view memo (ResetViews; DECISIONS BU-88): a view keyed by its definition, as the
+    // other views, since a library definition's facts are the program's proofs, which the frozen library's node columns cannot hold.
     internal CopyFacts Copies(BindingSymbol? definition)
     {
         if (definition is null)
         {
-            return this.topLevelCopies ??= new(binding, binding.EffectPremises(null));
+            return this.topLevelCopies ??= this.Copies(binding.EffectPremises(null));
         }
 
         if (!this.copies.TryGetValue(definition, out var facts))
         {
-            facts = new(binding, binding.EffectPremises(definition));
+            facts = this.Copies(binding.EffectPremises(definition));
             this.copies.Add(definition, facts);
+        }
+
+        return facts;
+    }
+
+    // The same door under premises that no definition keys, those of a contract's view (Binding.WithWays): each Type is proven in every Semantics
+    // case (SPEC 8.14, 8.15.2; G642).
+    internal CopyFacts Copies(BindingScope premises)
+        => new(binding, type => binding.ProveCopy(type, premises, Binding.QuerySite.AfterPass) == ConstraintProof.Proven);
+
+    // SPEC 3.5.2: the Copy facts of one body as Binding decided them at its nodes (Binding.CopiedTypes), the builder's and the validator's
+    // door, a view memo (ResetViews; DECISIONS BU-88): keyed by the body's syntax, since a Closure's, an accessor's or an initializer's
+    // body has no definition symbol of its own.
+    internal CopyFacts Copied(SourceRef body)
+    {
+        if (!this.copied.TryGetValue(body, out var facts))
+        {
+            facts = new(binding, new Binding.CopiedTypes(binding, body).Contains);
+            this.copied.Add(body, facts);
         }
 
         return facts;
@@ -138,23 +158,57 @@ internal sealed partial class TyCtxt
         this.callsRowsChecked = true;
     }
 
-    /// <summary>Whether each Type is proven Copy, whose destruction does nothing (SPEC 8.7.2, 16.3.3), under one definition's premises,
-    /// resolved once (Binding.EffectPremises): each Type is proven at its first question (DECISIONS BU-88).</summary>
-    /// <param name="binding">The Binding that proves.</param>
-    /// <param name="premises">The definition's premises.</param>
-    internal sealed class CopyFacts(Binding binding, BindingScope premises)
+    /// <summary>Whether each Type is Copy, whose destruction does nothing (SPEC 8.7.2, 16.3.3), in one definition or body: by Binding's
+    /// rule (CopyGroundOf), and by the door's own evidence where premises decide a Type or a part of it: a premise may name any composed Type,
+    /// a closed one too. Each Type is answered at its first question (DECISIONS BU-88).</summary>
+    /// <param name="binding">The Binding that owns the rule.</param>
+    /// <param name="premised">Whether a Type that premises decide is Copy: by the proof, under a definition's premises (Copies) or at a kept operand (PlanRow.KeptCopy), or by a node's decision (Copied).</param>
+    internal sealed class CopyFacts(Binding binding, Func<BoundType, bool> premised)
     {
-        private readonly Dictionary<BoundType, bool> proven = new();
+        private readonly Dictionary<BoundType, bool?> answers = new();
+        private readonly List<BoundType> parts = []; // Those of each Type whose answer is asked now, the innermost last.
 
-        internal bool Copy(BoundType type)
+        internal bool Copy(BoundType type) => this.Answer(type) == true;
+
+        // Forgets the answers: the evidence is another one now.
+        internal void Restart() => this.answers.Clear();
+
+        // False: the rule says no of the Type or a part of it, and a premise that says otherwise is refused (SPEC 8.8); null: premises
+        // decide it, and the door has no evidence.
+        internal bool? Answer(BoundType type)
         {
-            if (!this.proven.TryGetValue(type, out var copy))
+            if (!this.answers.TryGetValue(type, out var copy))
             {
-                copy = binding.ProveCopy(type, premises, Binding.QuerySite.AfterPass) == ConstraintProof.Proven; // SPEC 8.14, 8.15.2: per Semantics case (G642).
-                this.proven.Add(type, copy);
+                var first = this.parts.Count;
+                copy = binding.CopyGroundOf(type, this.parts) switch
+                {
+                    Binding.CopyGround.Yes => true,
+                    Binding.CopyGround.No => false,
+                    Binding.CopyGround.Parts => this.All(first),
+                    _ => null,
+                };
+                this.parts.RemoveRange(first, this.parts.Count - first);
+                copy ??= premised(type) ? true : null;
+                this.answers.Add(type, copy);
             }
 
             return copy;
+        }
+
+        // Whether a value at a position may be written through: not one behind which no exclusive layer stands, as the declarations show it or the premises
+        // do, that prove a hidden part Copy (SPEC 3.5, 15.6).
+        internal bool Exclusive(in OriginPlace at) => at.Exclusive && (at is not { ExclusiveLayers: 0, Hidden: { } hidden } || !this.Copy(hidden));
+
+        private bool? All(int first)
+        {
+            bool? all = true;
+            var end = this.parts.Count;
+            for (var i = first; i < end; i++)
+            {
+                all &= this.Answer(this.parts[i]);
+            }
+
+            return all;
         }
     }
 }

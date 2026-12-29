@@ -275,9 +275,10 @@ internal sealed partial class MirValidator
                 body.TypeOf(place) is null;
             this.handing = this.placing && (place.Projection > 0 || (place.Root > 0 && body.Locals[place.Root].Kind == MirLocalKind.Temp));
             this.byCase = caseSites.Count > sites; // Its rvalue is a case site (MirValidator.Types).
+            this.operates = statement is { Kind: MirStatementKind.Assign, Rvalue.Kind: MirRvalueKind.BinaryOp or MirRvalueKind.Cast };
             this.propagating = statement.Kind == MirStatementKind.Assign && Propagates(statement.Rvalue);
             MirUses.ForEach(body, location, ref this);
-            (this.acquires, this.used, this.delivering, this.placing, this.handing, this.byCase, this.propagating) = (false, false, false, false, false, false, false);
+            (this.acquires, this.used, this.delivering, this.placing, this.handing, this.byCase, this.operates, this.propagating) = (false, false, false, false, false, false, false, false);
             return true;
         }
 

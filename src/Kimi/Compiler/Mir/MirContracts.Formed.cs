@@ -422,7 +422,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
 
             for (var i = places.Count - 1; i >= 0; i--)
             {
-                var (node, own, given, taken) = places[i];
+                var (node, own, given, taken, _) = places[i];
                 if (stands[own] is not { } there)
                 {
                     continue;

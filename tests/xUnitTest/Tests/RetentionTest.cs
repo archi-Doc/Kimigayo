@@ -174,17 +174,17 @@ public sealed partial class RetentionTest
         "    public func item(self: uniq/Self) -> ref{self.source}/T => self.data\n";
 
     // AnOwningLayersContentIsHeldAtEveryPosition's holders (PLAN G2555's `min-t-i` and the sweep's `CT-min-i`): a struct H whose Field p
-    // holds a `{own}` layer, its Type and value completed by a row, which its constructor fills with x; an enum H whose Case Full
-    // holds one in a Tuple, which `slot` fills, and the match of `mk` reading it.
+    // is a `{own}` layer, which its constructor fills with x; an enum H whose Case Full
+    // has one beside another payload element, which `slot` fills, and the match of `mk` reading it.
     private const string OwningStruct = "struct H {origin a}\n    internal let p: ";
 
     private const string OwningInit = "\n    public init(x: ref{a}/i32)\n        unsafe\n            let q = Raw.allocate<ref{a}/i32>(1)\n" +
         "            Raw.initialize(q, x)\n            self.p = ";
 
-    private const string OwningEnum = "enum H {origin a}\n    Empty\n    Full((raw{own}/ref{a}/i32, i32))\nfunc slot(x: ref{origin a}/i32) -> H{a}\n" +
-        "    unsafe\n        let q = Raw.allocate<ref{a}/i32>(1)\n        Raw.initialize(q, x)\n        return .Full((q, 0))\n";
+    private const string OwningEnum = "enum H {origin a}\n    Empty\n    Full(raw{own}/ref{a}/i32, i32)\nfunc slot(x: ref{origin a}/i32) -> H{a}\n" +
+        "    unsafe\n        let q = Raw.allocate<ref{a}/i32>(1)\n        Raw.initialize(q, x)\n        return .Full(q, 0)\n";
 
-    private const string OwningMatch = "    match s@move\n        .Full(let t) => unsafe => return *(t.0)\n        .Empty => return w\n";
+    private const string OwningMatch = "    match s@move\n        .Full(let p, _) => unsafe => return *p\n        .Empty => return w\n";
 
     // A struct whose Field a Type argument supplies (SPEC 5.7 Calls' `Wrap`).
     private const string Wrap = "struct Wrap<E>\n    internal var value: E\n";
@@ -605,6 +605,18 @@ public sealed partial class RetentionTest
     public void ALoanFieldTiesABorrowOfAnyTypeToTheBorrowOfItsHolder(string signature, string expected)
         => Assert.Equal(expected, Declared(Bind(SharedLayer + Lenders + LoanHolders + "func f(" + signature + " => $abort(\"x\")\n"), "f").Split(", store")[0]);
 
+    // SPEC 15.6.4, 15.3.6 (PLAN G2519): a borrow of such a holder that a Field gives at a meet lasts a position where each part of the meet
+    // does, so the result keeps the read there only.
+    [Theory]
+    [InlineData("    p outlives t\n    q outlives t\n", "result {0 Content, 1 Value}")]
+    [InlineData("    p outlives t\n", "result {1 Value}")]
+    public void ABorrowOfAHolderAtAMeetTiesWhatEachPartOutlives(string clauses, string expected)
+    {
+        const string Meet = "struct Mt {origin x, origin y}\n    internal let at: ref{x and y}/Wl{x}\n";
+        const string Function = "func f(h: ref{origin u}/Mt{x: origin p, y: origin q}, y: uniq{origin t}/Bx) -> uniq{t}/Bx\n";
+        Assert.Equal(expected, Declared(Bind(SharedLayer + LoanHolders + Meet + Function + clauses + "    return y@move\n"), "f").Split(", store")[0]);
+    }
+
     // The same rule at a position (SPEC 5.7 Calls: through `{own}` a call may store what the holder's Type admits, an Origin bound):
     // a result whose `{own}` storage `x` reaches by its Origin can hold `x`'s own value, so `make` keeps it by Value; without the
     // raw layer, Content (PLAN G415's review B1). Fails on dev a788e14d5: `{0 Content, 1 Value}` with the layer.
@@ -620,17 +632,13 @@ public sealed partial class RetentionTest
     }
 
     // SPEC 15.6.4 ("a part it holds by value"), 5.7, 15.3.5 (PLAN G2555): an owning raw layer's content is stored content of the value
-    // holding the layer wherever the layer sits, a Field, a Tuple or fixed-array element there or a Tuple Case payload, so `mk`, whose
+    // holding the layer wherever the layer sits, a Field or a payload element, so `mk`, whose
     // result can hold that content's borrow, keeps a by-value `s` by Value, and growing the array the borrow points into conflicts while the
     // result lives; the valid twin uses the result first. The Field is the guard. Fail-before on 4bb46f279: each other position kept `s`
     // only as a read (`0 Content`) and its invalid form was accepted (natively it printed 77 for 5).
     [Theory]
     [InlineData(OwningStruct + "raw{own}/ref{a}/i32" + OwningInit + "q\n", "H.init(x: arr[0]@ref)", "    unsafe => return *(s.p)\n", "arr.append(7)\n    let k = r@follow", "CallActivationConflict_Kd arr.append(7)")]
     [InlineData(OwningStruct + "raw{own}/ref{a}/i32" + OwningInit + "q\n", "H.init(x: arr[0]@ref)", "    unsafe => return *(s.p)\n", "let k = r@follow\n    arr.append(7)", "")]
-    [InlineData(OwningStruct + "(raw{own}/ref{a}/i32, i32)" + OwningInit + "(q, 0)\n", "H.init(x: arr[0]@ref)", "    unsafe => return *(s.p.0)\n", "arr.append(7)\n    let k = r@follow", "CallActivationConflict_Kd arr.append(7)")]
-    [InlineData(OwningStruct + "(raw{own}/ref{a}/i32, i32)" + OwningInit + "(q, 0)\n", "H.init(x: arr[0]@ref)", "    unsafe => return *(s.p.0)\n", "let k = r@follow\n    arr.append(7)", "")]
-    [InlineData(OwningStruct + "[1 of raw{own}/ref{a}/i32]" + OwningInit + "[q]\n", "H.init(x: arr[0]@ref)", "    unsafe => return *(s.p[0])\n", "arr.append(7)\n    let k = r@follow", "CallActivationConflict_Kd arr.append(7)")]
-    [InlineData(OwningStruct + "[1 of raw{own}/ref{a}/i32]" + OwningInit + "[q]\n", "H.init(x: arr[0]@ref)", "    unsafe => return *(s.p[0])\n", "let k = r@follow\n    arr.append(7)", "")]
     [InlineData(OwningEnum, "slot(arr[0]@ref)", OwningMatch, "arr.append(7)\n    let k = r@follow", "CallActivationConflict_Kd arr.append(7)")]
     [InlineData(OwningEnum, "slot(arr[0]@ref)", OwningMatch, "let k = r@follow\n    arr.append(7)", "")]
     public void AnOwningLayersContentIsHeldAtEveryPosition(string holder, string value, string read, string use, string records)
@@ -642,19 +650,15 @@ public sealed partial class RetentionTest
 
     // The same rule per holding instance (SPEC 5.2.1 Calls, row 13; PLAN G2555, its review's B1): a `{own}` layer admits its holder's
     // Type arguments, Cg's U besides its pointee, so a by-value `s` holding Bg's and Cg's layers, one Type at Bg<X> and Cg<X, Y>, keeps
-    // what Cg's admits in either order, as Cg alone does: the walk's state names the holder where its Type holds such a layer (HoldsHolder).
-    // `mk` returns `w`. Fail-before on 8aac78f31: the `Bg Cg` rows, Field and Tuple, kept `s` only as a read (`0 Content`; natively 77 for 5,
-    // the review's `dd-n-two-F-i`); on 4bb46f279 every Tuple row did.
+    // what Cg's admits in either order, as Cg alone does: the walk's state names the holder where its Type is such a layer (IsOwningLayer).
+    // `mk` returns `w`. Fail-before on 8aac78f31: the `Bg Cg` rows kept `s` only as a read (`0 Content`; natively 77 for 5, the review's
+    // `dd-n-two-F-i`).
     [Theory]
-    [InlineData("raw{own}/T", "Q", "Bg Cg", "arr.append(7)\n    let k = r@follow", "CallActivationConflict_Kd arr.append(7)")]
-    [InlineData("raw{own}/T", "Q", "Bg Cg", "let k = r@follow\n    arr.append(7)", "")]
-    [InlineData("raw{own}/T", "Q", "Cg Bg", "arr.append(7)\n    let k = r@follow", "CallActivationConflict_Kd arr.append(7)")]
-    [InlineData("raw{own}/T", "Q", "Cg", "arr.append(7)\n    let k = r@follow", "CallActivationConflict_Kd arr.append(7)")]
-    [InlineData("(raw{own}/T, i32)", "(Q, 0)", "Bg Cg", "arr.append(7)\n    let k = r@follow", "CallActivationConflict_Kd arr.append(7)")]
-    [InlineData("(raw{own}/T, i32)", "(Q, 0)", "Bg Cg", "let k = r@follow\n    arr.append(7)", "")]
-    [InlineData("(raw{own}/T, i32)", "(Q, 0)", "Cg Bg", "arr.append(7)\n    let k = r@follow", "CallActivationConflict_Kd arr.append(7)")]
-    [InlineData("(raw{own}/T, i32)", "(Q, 0)", "Cg", "arr.append(7)\n    let k = r@follow", "CallActivationConflict_Kd arr.append(7)")]
-    public void WhatAnOwningLayerAdmitsIsItsHoldersInEveryOrder(string field, string value, string order, string use, string records)
+    [InlineData("Bg Cg", "arr.append(7)\n    let k = r@follow", "CallActivationConflict_Kd arr.append(7)")]
+    [InlineData("Bg Cg", "let k = r@follow\n    arr.append(7)", "")]
+    [InlineData("Cg Bg", "arr.append(7)\n    let k = r@follow", "CallActivationConflict_Kd arr.append(7)")]
+    [InlineData("Cg", "arr.append(7)\n    let k = r@follow", "CallActivationConflict_Kd arr.append(7)")]
+    public void WhatAnOwningLayerAdmitsIsItsHoldersInEveryOrder(string order, string use, string records)
     {
         var holders = new Dictionary<string, (string Type, string Value)>
         {
@@ -662,10 +666,10 @@ public sealed partial class RetentionTest
         };
         var names = order.Split(' ');
         var (input, argument) = names.Length == 1 ? holders[names[0]] : ($"({string.Join(", ", names.Select(x => holders[x].Type))})", $"({string.Join(", ", names.Select(x => holders[x].Value))})");
-        var declarations = $"struct Bg<T>\n    internal let p: {field}\n    public init(x: T)\n        unsafe\n            let q = Raw.allocate<T>(1)\n" +
-            $"            Raw.initialize(q, x@move)\n            self.p = {value.Replace("Q", "q", StringComparison.Ordinal)}\nstruct Cg<T, U>\n    internal let p: {field}\n" +
+        var declarations = $"struct Bg<T>\n    internal let p: raw{{own}}/T\n    public init(x: T)\n        unsafe\n            let q = Raw.allocate<T>(1)\n" +
+            $"            Raw.initialize(q, x@move)\n            self.p = q\nstruct Cg<T, U>\n    internal let p: raw{{own}}/T\n" +
             "    public init(x: T, y: U)\n        unsafe\n            let q = Raw.allocate<U>(1)\n            Raw.initialize(q, y@move)\n" +
-            $"            self.p = {value.Replace("Q", "q@raw/T", StringComparison.Ordinal)}\nfunc mk(s: {input.Insert(input.IndexOf("{a}", StringComparison.Ordinal) + 1, "origin ")}, w: ref{{b}}/i32) -> ref{{b}}/i32 => w\n";
+            $"            self.p = q@raw/T\nfunc mk(s: {input.Insert(input.IndexOf("{a}", StringComparison.Ordinal) + 1, "origin ")}, w: ref{{b}}/i32) -> ref{{b}}/i32 => w\n";
         Assert.Equal("result {0 Value, 1 Value}", Declared(Bind(declarations), "mk"));
         Assert.Equal(records, MirBorrowsTest.Records(declarations + $"func g()\n    var j: i32 = 9\n    var arr: Array<i32> = [5, 6]\n    let r = mk({argument}, j@ref)\n    {use}\npublic func main() => ()\n"));
     }
@@ -1570,19 +1574,6 @@ public sealed partial class RetentionTest
         Assert.Equal([expected], ValueCalls(c).Concat(Calls(c, callee)));
     }
 
-    // The same for SPEC 15.5's fact (TyCtxt.SharedLending, the rows below): the clause makes `self`, past its shared layer, the input that the
-    // result's exclusive position may borrow from. Fail-before on b4641cfdf: the where Type gave no row.
-    [Theory]
-    [InlineData("self outlives w", "result: 0 ref/i32")]
-    [InlineData("T is Mark<ref{w}/ref{self}/bool>", "result: 0 ref/i32")]
-    [InlineData("T is Mark<ref{self}/ref{w}/bool>", "")]
-    public void AWhereClausesTypesRelateALendersOrigins(string clause, string expected)
-    {
-        var c = MinimalEmissionTest.Analyze("contract Mark<E>\nstruct Cells {origin a}\n    let cellar: raw{own}/ref{a}/i32\n    let first: ref{a}/i32\n" +
-            $"    func slot<T>(self: ref/Self, m: T, d: ref{{origin w}}/bool) -> uniq{{w}}/ref{{self.a}}/i32\n        {clause}\n        return $abort(\"x\")\n");
-        Assert.Equal(expected, LentRows(c));
-    }
-
     // The same, published (SPEC 15.6.2): `c` is written while the result that may hold its borrow is read; the twins write `c` first.
     [Theory]
     [InlineData("T is Mark<ref{w}/ref{q}/bool>", true, "ComparisonLoanConflict_Kd c@follow = 5")]
@@ -1660,31 +1651,8 @@ public sealed partial class RetentionTest
         }
     }
 
-    // SPEC 15.5 (PLAN G2498, G2485, G2490): the same domain lends nothing to an exclusive lender: `ww`'s storage holds static borrows only,
-    // and its layer lasts the result's position by no domain, of the enclosing declaration's input, a Field's or a Case payload's in it, or
-    // a Field's or a Case payload's in the callee's own input; in either declaration order. Fail-before on 7eb649966: each was accepted
-    // (natives of the same shapes, g2485/rd/p/lk-*-d-i: 9 for 7; the payloads g2485/m-review/r3/p/lk-own-ed2-i, ln-edom-i).
-    [Theory]
-    [InlineData("<X>", ", o: X, h: (Option<X.(KV).View{u2, u}>) -> i32", "    X is KV\n", true)]
-    [InlineData("", ", m: Option<Hf<S0>{q: u2, w: u}>", "", true)]
-    [InlineData("", ", m: Option<Hf<S0>{q: u2, w: u}>", "", false)]
-    [InlineData("", ", m: Option<Ef<S0>{q: u2, w: u}>", "", true)]
-    [InlineData("", ", m: Option<Ef<S0>{q: u2, w: u}>", "", false)]
-    public void ADomainLendsNothing(string generics, string inputs, string clauses, bool enclosing)
-    {
-        static string P(string origin) => $"func p(kk: (rc/Q0, ref{{static}}/i32), ww: uniq{{{origin}u2}}/ref{{static}}/i32, zz: ref{{{origin}u}}/ref{{{origin}a}}/i32";
-        const string Lender = " -> uniq{u}/ref{a}/i32\n";
-        var declarations = "struct Q0\n    public let cellar: raw{own}/ref{static}/i32\n" + (enclosing
-            ? $"func stash{generics}(k: (rc/Q0, ref{{static}}/i32), w: uniq{{origin u2}}/ref{{static}}/i32, z: ref{{origin u}}/ref{{origin a}}/i32{inputs})\n{clauses}    {P(string.Empty)}){Lender}        return $abort(\"x\")\n"
-            : $"{P("origin ")}{inputs}){Lender}{clauses}    return $abort(\"x\")\n") + "public func main() => ()\n";
-        foreach (var source in new[] { Domains + declarations, declarations + Domains })
-        {
-            Assert.StartsWith("UnprovenConstraint_Kd", MirBorrowsTest.Records(source));
-        }
-    }
-
-    // SPEC 15.6.1, 15.6.4 (PLAN G2498, G2485): the valid twin of the first row above: the nested body assumes the enclosing domain, so `ww`
-    // outlives the result's position by u2 outlives u (g2485/rd/p/lk-in-d-v). Refused on 4bb46f279, before the domain was a relation.
+    // SPEC 15.6.1, 15.6.4 (PLAN G2498, G2485): a nested body assumes the enclosing domain, so `ww` outlives the result's position by u2
+    // outlives u (g2485/rd/p/lk-in-d-v). Refused on 4bb46f279, before the domain was a relation.
     [Fact]
     public void ANestedBodyAssumesAnEnclosingDomain()
     {
@@ -1963,6 +1931,19 @@ public sealed partial class RetentionTest
             $"func g<T>(y: uniq{{origin c}}/i32, w: {Lent}) -> i32\n{premises.Replace("Ka", Lent, StringComparison.Ordinal).Replace("Kb", Lent, StringComparison.Ordinal)}" +
             $"    var k = w\n    h<T, {Lent}, {Lent}>(k@uniq, y@follow@ref)\n    y@follow = 5\n    return k@follow\npublic func main() => ()\n")));
     }
+
+    // SPEC 8.3.3, 15.6.4 (Q-1753): what a contract's premises hand on does not hang on who read them first. Outside a request `T is Pr<Ka, Kb>` reads
+    // `T is Pr<Ka, Ka>`, inside one as written (Binding.Reading), and each is kept for its own askers. Fail-before: the check of `ref/Self` had read
+    // it outside first, the walk (Binding.HandedSignatures) then went down both spellings at every link, and `z.get()` was OwnershipDepthLimit_Kd.
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("    y@follow = 5\n", "ComparisonLoanConflict_Kd y@follow = 5")]
+    public void WhoReadThePremisesFirstDecidesNoCall(string write, string records)
+        => Assert.Equal(records, MirBorrowsTest.Records(ContractChain.Expand("contract No[5]<V>\n    associate W\n    associate X is No<Self.(No<V>).W>\n" +
+            "    Self.(No<V>).W is V\ncontract Pr<A, B>\n    associate Y is No<A>\n    associate Z is No<B>\n    Self.(Pr<A, B>).Y.(No<A>).X.(No<A>).W is B\n" +
+            "struct Pair<T, Ka, Kb>\n    T is Pr<Ka, Kb>\n    let a: Ka\n    public init(v: Kb, w: Ka) => self.a = w@move\n    public func get(self: ref/Self) -> ref/Ka => self.a@ref\n" +
+            "func g<T>(y: uniq{origin c}/i32, w: ref{c}/i32) -> i32\n    T is Pr<ref{c}/i32, ref{c}/i32>\n" +
+            $"    let z = Pair<T, ref{{c}}/i32, ref{{c}}/i32>.init(y@follow@ref, w)\n{write}    return z.get()@follow@follow\npublic func main() => ()\n")));
 
     // SPEC 15.6.4 (PLAN G3285): the supply of `T is Pr<A, B>` is past OriginsAsideBudget (cross-v above with nine levels), so a form that a callee's
     // identities give is undecided. A call that may leave no Loan anywhere rests on none: only a result that holds a Loan and a place that the callee
@@ -4036,24 +4017,6 @@ public sealed partial class RetentionTest
     public void AProjectionCarriesALoanOfEachOriginItNames(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "public func main() => ()\n", records);
 
-    // SPEC 15.5 under the owner's O-846 (b) (TyCtxt.SharedLending, the fact's rows): an exclusive position that an input lends only past a shared layer,
-    // here raw storage its referent owns (DECISIONS BU-91), is published with that input and the layer's referent, at any depth of the
-    // result or of a written output; a position another input lends through no shared layer, and one a Type without raw storage holds
-    // (O-843: sharing an Origin alone), are not.
-    [Theory]
-    [InlineData(true, ") -> uniq{self}/ref{self.a}/i32", "result: 0 ref/i32")]
-    [InlineData(true, ") -> Option<uniq{self}/ref{self.a}/i32>", "result: 0 ref/i32")]
-    [InlineData(true, ", o: uniq/Option<uniq{self}/ref{self.a}/i32>)", "1: 0 ref/i32")]
-    [InlineData(true, ", w: uniq{origin u}/ref{self.a}/i32) -> Option<uniq{self and u}/ref{self.a}/i32>", "")]
-    [InlineData(true, ", o: uniq{self}/((Option<uniq{self}/ref{self.a}/i32>, Option<uniq{self}/ref{self.a}/i32>)))", "")] // o's sibling of the same Type lends each (V under both answers to O-861)
-    [InlineData(false, ") -> uniq{self}/ref{self.a}/i32", "")]
-    public void AnExclusivePositionOnlyASharedInputLendsIsPublished(bool raw, string signature, string expected)
-    {
-        var c = MinimalEmissionTest.Analyze("struct Cells {origin a}\n" + (raw ? "    let cellar: raw{own}/ref{a}/i32\n" : string.Empty) + "    let first: ref{a}/i32\n" +
-            $"    func slot(self: ref/Self{signature} => $abort(\"x\")\n");
-        Assert.Equal(expected, LentRows(c));
-    }
-
     // SPEC 15.2.3 (Unresolved projections: a use's binding of F.Pl{w, u} may name w), 15.6.4 route 2 (PLAN G2484): what a projection hides is
     // storage of its own, so a writer that takes it may keep e (`{w}`) there, and y's write while p's lender may read it is invalid: for an
     // erased requirement and a visible forwarder, for a Field, a payload, a nested struct, a Closure's capture, a virtual, a projection of an
@@ -4142,10 +4105,6 @@ public sealed partial class RetentionTest
         "    associate View{_, _} is i32\n    public init() => ()\nstruct Hf<X> {origin q, origin w}\n    X is KV\n    X is Owned\n    public let x: Option<ref{q}/i32>\n" +
         "    public let y: Option<ref{w}/i32>\n    public let f: (Option<X.(KV).View{q, w}>) -> i32\nenum Ef<X> {origin q, origin w}\n    X is KV\n    X is Owned\n" +
         "    Val(Option<ref{q}/i32>, Option<ref{w}/i32>, (Option<X.(KV).View{q, w}>) -> i32)\n";
-
-    // The rows of `slot`'s fact, each output's lender and its layer's referent.
-    private static string LentRows(Compilation c)
-        => string.Join(", ", c.Types.SharedLending(Function(c, "slot").SymbolOf()!).Rows.Select(static x => $"{(x.Output < 0 ? "result" : x.Output)}: {x.Input} {TyCtxt.Name(x.Referent)}"));
 
     // The records of a call that may store what a `nest` value holds by value, then a write under the stored borrow (SPEC 15.6.4), after
     // the declarations `shapes`.

@@ -374,6 +374,7 @@ public partial class KimiLibraryShapeTest
             ["Binding.types.chains"] = Rule.Memo, // A definition's chain of enclosing declarations (TyCtxt.Chain, R7-M153): a function of its scope chain.
             ["Binding.types.copies"] = Rule.Memo, // A definition's Copy facts, each a function of the definition and the Type proven.
             ["Binding.types.topLevelCopies"] = Rule.Memo, // The top-level statements' Copy facts (no definition), each a function of the Type proven.
+            ["Binding.types.copied"] = Rule.Memo, // A body's Copy facts, each a function of its nodes' columns, whose library rows are frozen, and the Type.
             ["Binding.types.retentions"] = Rule.Memo, // A callee's retention by callee, Subst, premise scope, region version and Closure receiver.
             ["Binding.types.contracts"] = Rule.Memo, // What the declarations say of a callee's contract, by the retentions' key and with their lifetime (Premises, PLAN G3008).
             ["Binding.types.numberedInstances"] = Rule.Memo, // A callee's Subst with a placeholder at each position: a function of the Subst, with the same lifetime.
@@ -458,6 +459,10 @@ public partial class KimiLibraryShapeTest
             ["Binding.retentionReached"] = Rule.Program,
             ["Binding.retentionWalk"] = Rule.Program,
             ["Binding.retentionForms"] = Rule.Program, // The walked Types' forms (R7-M255): one walk's set, cleared at HandedSignatures' start, so no walk reads another's (B's consent).
+            ["Binding.retentionAssociated"] = Rule.Program, // The walk's associated declarations, the Types that something names and the projections it went on to: one walk's sets as retentionForms, cleared where that is.
+            ["Binding.retentionNamedParts"] = Rule.Program,
+            ["Binding.retentionSteps"] = Rule.Program,
+            ["Binding.retentionPassed"] = Rule.Program,
             ["Binding.retentionPositions"] = Rule.Program,
             ["Binding.retentionStored"] = Rule.Program, // StoredLayers' visits (D-933), cleared with retentionPositions.
             ["Binding.retentionSources"] = Rule.Program, // The retention sources' walk.
