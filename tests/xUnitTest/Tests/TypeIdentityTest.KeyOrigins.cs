@@ -13,8 +13,8 @@ public partial class TypeIdentityTest
     // a Type bounds or stores.
     // own-*: the join proves no identity itself, whose Origins the declaration's own relations compare: `T.(P).X.(Q).Z` and `U.(Q).Z` are one Type for
     // what both are said to be, which `a outlives c` with `c outlives a` alone allows.
-    // built-*: the identity table asks for an Origin while it is built, so the join waits for it. read-*: it asks while it is read (a table that is not
-    // final, by the false closed clause of a parent Contract), and the join waits too: the records are the clause's and the name's, no other.
+    // built-*: the identity table asks for an Origin while it is built, and that request's graph has no join; one built later has it. read-*: it asks while
+    // it is read (a table that is not final, by the false closed clause of a parent Contract), the same: the records are the clause's and the name's, no other.
     // error-*: a class in error joins nothing, and what misses it rests on its record (Option, an OTree by U, is none either); another class of the
     // declaration joins as ever.
     public static TheoryData<string, string, string> KeyOriginRows()
