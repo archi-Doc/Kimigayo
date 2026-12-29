@@ -2,6 +2,7 @@
 
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
 
@@ -278,11 +279,12 @@ public sealed partial class Binding
         }
     }
 
-    // The Type over its components' keys, whose class is asked again; the Type itself when no component's key differs.
+    // The Type over its components' keys, whose class is asked again; the Type itself when no component's key differs. A Function Type of no
+    // class, a closed one too, is keyed by its form (Spelled).
     private BoundType CongruentKey(BoundType type, IdentityClasses classes)
     {
         var count = type.Components.Count;
-        if (count == 0 || !type.ContainsParameter)
+        if (count == 0 || !(type.ContainsParameter || type.HoldsPerCall))
         {
             return type;
         }
@@ -297,17 +299,37 @@ public sealed partial class Binding
                 changed |= !ReferenceEquals(components[i], type.Components[i]);
             }
 
-            if (!changed)
-            {
-                return type;
-            }
-
-            var rebuilt = this.types.Rebuild(type, components.AsSpan(0, count), type.Origin, (BoundOrigin[])type.OriginArguments);
-            return classes.Representative(rebuilt) ?? rebuilt;
+            var rebuilt = changed ? this.types.Rebuild(type, components.AsSpan(0, count), type.Origin, (BoundOrigin[])type.OriginArguments) : type;
+            return (changed ? classes.Representative(rebuilt) : null) ?? this.Spelled(rebuilt);
         }
         finally
         {
             this.typeScratch.Return(components, clearArray: true);
+        }
+    }
+
+    // SPEC 8.2.3 (Common Function Type: renaming changes nothing), 15.3.4: the per-call Origins of a signature are its own syntax's, so one Function Type
+    // has a BoundType for each writing, which no congruence joins. The identity tables read each over a binder of its shape (TyCtxt.SignatureBinder), the
+    // first that is not free in it, so equal Types have one form in every table, whichever was met first. A binder is free in a Type where a substitution
+    // put its per-call Origin there (15.4.3: `(ref/i32) -> Window` gives its own to Window's clause over `(ref/i32) -> ref{o}/i32`): restated over it, the
+    // Type would take that Origin for its own, and restated back it is another Type.
+    private BoundType Spelled(BoundType type)
+    {
+        for (var choice = 0; type.Binder is { } own && this.types.SignatureBinder(type, choice) is var binder && !ReferenceEquals(binder, own); choice++)
+        {
+            var restated = Over(this, type, binder);
+            if (ReferenceEquals(Over(this, restated, own), type))
+            {
+                return restated;
+            }
+        }
+
+        return type;
+
+        static BoundType Over(Binding binding, BoundType signature, Koto binder)
+        {
+            var parts = binding.RestatedSignature(signature, binder, 0).Components;
+            return binding.types.Intern(signature.Kind, null, signature.Semantics, [parts[0], parts[1]], binder: binder);
         }
     }
 
