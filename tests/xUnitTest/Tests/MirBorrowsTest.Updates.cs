@@ -6,7 +6,7 @@ namespace XunitTest;
 
 /// <summary>A5-F8's coverage of compound assignment and whole-value updates on MIR (SPEC 13.7.2, 15.6.7, 15.7; the
 /// A5 Step 2 plan's 2d-5 and 2d-0's diverging-update outcome, PLAN G396 (1)): an update protects its destination from its location to its
-/// write, also through a pair layer and on the assumed path after a diverging operand, and `replace`, `exchange` and `swap` are calls
+/// write, also through a pair layer and on the assumed path after a diverging operand, and `exchange` and `swap` are calls
 /// whose targets activate together. Each row's label is from SPEC; the rows passed on arrival, as coverage rows do.</summary>
 public sealed partial class MirBorrowsTest
 {
@@ -218,7 +218,7 @@ public sealed partial class MirBorrowsTest
 
     // SPEC 15.7 beside its examples (VerifiedSpecExampleTest): `swap`'s targets must be statically disjoint, so distinct constant indices
     // of a fixed array are valid (w5v) and the same index (w5i) or two Array elements (w5a: each index takes the whole Array) are not. A
-    // target's activation meets a live shared Loan for `replace` and `exchange` (w6i, w6x; w6v ends it first), a fixed-array element's
+    // target's activation meets a live shared Loan for `exchange` (w6x; w6v ends it first), a fixed-array element's
     // Field (w9i; w9v writes another Field), a Field below a pair layer (w11i; w11v another Field) and a borrowed target Reborrowed without
     // a spelling (w12i; w12v); an exclusive argument meets the target's reservation (w13i, SPEC 15.6.7). `exchange` replaces no holder
     // (SPEC 15.6): the slot keeps the old referent's Loan beside the new one (w7v, w7j) and the old value carries it (w7i); replacing a
@@ -229,7 +229,6 @@ public sealed partial class MirBorrowsTest
             [
                 "w5i: Kimi.Intrinsics.swap(a[0]@uniq, a[0]@uniq) CallReservationConflict_Kd",
                 "w5a: Kimi.Intrinsics.swap(values[0]@uniq, values[1]@uniq) CallReservationConflict_Kd",
-                "w6i: Kimi.Intrinsics.replace(p@uniq, with: 2) CallActivationConflict_Kd",
                 "w6x: Kimi.Intrinsics.exchange(p@uniq, with: 2) CallActivationConflict_Kd", "w7v: a = 5", "w7i: a = 5", "w7j: b = 5",
                 "w8r: slot = other@ref",
                 "w9i: Kimi.Intrinsics.exchange(fs[0].a@uniq, with: 3) CallActivationConflict_Kd",
@@ -246,11 +245,6 @@ public sealed partial class MirBorrowsTest
                 func w5a()
                     var values: Array<i32> = [1, 2]
                     Kimi.Intrinsics.swap(values[0]@uniq, values[1]@uniq)
-                func w6i()
-                    var p: i32 = 1
-                    let r = p@ref
-                    Kimi.Intrinsics.replace(p@uniq, with: 2)
-                    inspect(r)
                 func w6v()
                     var p: i32 = 1
                     let r = p@ref

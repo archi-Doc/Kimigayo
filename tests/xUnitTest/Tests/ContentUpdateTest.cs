@@ -182,7 +182,6 @@ public class ContentUpdateTest
 
     [Theory]
     [InlineData("a@follow = 3")]
-    [InlineData("Kimi.Intrinsics.replace(a, with: 3)")]
     [InlineData("_ = Kimi.Intrinsics.exchange(a, with: 3)")]
     public void OpaqueReferentUpdatesPreserveTheStorageLoanAtEveryAccess(string update)
     {

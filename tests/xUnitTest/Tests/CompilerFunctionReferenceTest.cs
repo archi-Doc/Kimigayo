@@ -71,7 +71,6 @@ public class CompilerFunctionReferenceTest
     [InlineData("Heap", "let f = Text.heap\nlet buffer = f(0)")]
     [InlineData("ArrayAppend", "let f: (uniq/Array<i32>, i32) -> () = Array<i32>.append\nvar a: Array<i32> = []\nf(a@uniq, 42)\nrequire a[0] == 42 else => $abort(\"append\")")]
     [InlineData("ArrayPop", "let f = Array<i32>.pop\nvar a: Array<i32> = [42]\nmatch f(a@uniq)\n    .Some(let n) => require n == 42 else => $abort(\"pop\")\n    .None => $abort(\"none\")")]
-    [InlineData("Replace", "let f: (uniq/string, string) -> () = Kimi.Intrinsics.replace\nvar text = \"before\"\nf(text@uniq, \"after\")\nrequire text == \"after\" else => $abort(\"replace\")")]
     [InlineData("Exchange", "let f = Kimi.Intrinsics.exchange<i32>\nvar n = 7\nrequire f(n@uniq, 42) == 7 and n == 42 else => $abort(\"exchange\")")]
     [InlineData("Swap", "let f: (uniq/string, uniq/string) -> () = Kimi.Intrinsics.swap\nvar a = \"a\"\nvar b = \"b\"\nf(a@uniq, b@uniq)\nrequire a == \"b\" and b == \"a\" else => $abort(\"swap\")")]
     [InlineData("ArrayReserve", "let reserve = Array<string>.reserve\nlet clear = Array<string>.clear\nlet shrink = Array<string>.shrinkToFit\nvar a: Array<string> = [\"a\"]\nreserve(a@uniq, 8)\nclear(a@uniq)\nshrink(a@uniq)\nrequire a.length == 0 else => $abort(\"clear\")")]
@@ -144,7 +143,6 @@ public class CompilerFunctionReferenceTest
         => NativeAllocationAudit.WriteFixture("CompilerReferenceEmpty", "let f = Raw.allocate<u8>\nlet g: (isize) -> raw/u8 = f\nlet h = g@move", 0, 0, 0);
 
     [Theory]
-    [InlineData("Replace", "let f = Kimi.Intrinsics.replace<Value>\nf(n@uniq, Value.init())")]
     [InlineData("Exchange", "let f = Kimi.Intrinsics.exchange<Value>\nlet previous = f(n@uniq, Value.init())")]
     [InlineData("Swap", "let f = Kimi.Intrinsics.swap<Value>\nvar other = Value.init()\nf(n@uniq, other@uniq)")]
     public void ZeroSizedUpdatesPreserveDestruction(string name, string update)

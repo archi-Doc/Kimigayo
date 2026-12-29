@@ -931,12 +931,6 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     let r = hs[0]@follow.a@ref
                     hs = [rs[2]@uniq, rs[3]@uniq]
                     inspect(r)
-                func v05()
-                    var rs: [5 of Pair] = [Pair.init(), Pair.init(), Pair.init(), Pair.init(), Pair.init()]
-                    var hs: [2 of uniq/Pair] = [rs[0]@uniq, rs[1]@uniq]
-                    let r = hs[0]@follow.a@ref
-                    Kimi.Intrinsics.replace(hs@uniq, with: [rs[2]@uniq, rs[3]@uniq])
-                    inspect(r)
                 func v06()
                     var rs: [5 of Pair] = [Pair.init(), Pair.init(), Pair.init(), Pair.init(), Pair.init()]
                     var hs: Array<uniq/Pair> = [rs[0]@uniq, rs[1]@uniq]
@@ -2416,7 +2410,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                 func i4()
                     var s: Array<i32> = [1]
                     let k = s@uniq
-                    Kimi.Intrinsics.replace(s@uniq, with: [2])
+                    _ = Kimi.Intrinsics.exchange(s@uniq, with: [2])
                     inspect(k)
                 func sortView()
                     var values: Array<i32> = [3, 1]
@@ -2777,9 +2771,9 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     inspect(first)
                 """));
 
-    // SPEC 15.6.6, 15.6.3, 13.7.1, 15.7.1 (A3 err(destroy), E8, E11; 26a, 26b, 123, 123c, 15a, 15b): a replacement destroys its old value in
+    // SPEC 15.6.6, 15.6.3, 13.7.1, 15.7.1 (A3 err(destroy), E11; 26a, 26b, 123, 123c): a replacement destroys its old value in
     // place, whose observing destruction uses the Places past it (26a, 123, 123c: `=`), before the replacement ends the Loans its target
-    // prefixes (SPEC 15.6.3; c's parent Loan stays at a call of `replace`, 15b); a `clear` activates as an exclusive
+    // prefixes (SPEC 15.6.3); a `clear` activates as an exclusive
     // borrow, and its receiver's reservation met c's Loan at its formation, which reports the pair (R4-M68, as for s2 and in
     // AReservationMeetsEachLoanOnce).
     [Fact]
@@ -2788,7 +2782,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
             [
                 "d26a: s = C.init(r: y@uniq)", "d26b: arr",
                 "d123: s = Q.init(r: y@uniq, q: z@ref)",
-                "d123c: s = Q.init(r: y@uniq, q: z@ref)", "d15b: x = 3",
+                "d123c: s = Q.init(r: y@uniq, q: z@ref)",
             ],
             Problems("""
                 func d26a()
@@ -2826,21 +2820,6 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     var s = Q.init(r: x@uniq, q: z@ref)
                     s = Q.init(r: y@uniq, q: z@ref)
                     inspect(s)
-                func d15a()
-                    var x = 1
-                    var y = 2
-                    var r = x@uniq
-                    let c = r@follow@uniq
-                    Kimi.Intrinsics.replace(r@uniq, with: y@uniq)
-                    c@follow = 3
-                func d15b()
-                    var x = 1
-                    var y = 2
-                    var r = x@uniq
-                    let c = r@follow@uniq
-                    Kimi.Intrinsics.replace(r@uniq, with: y@uniq)
-                    x = 3
-                    c@follow = 1
                 """));
 
     // SPEC 15.6.6 (A3 obs; 24a, 24b, 27, 29b's store through a reference): a destruction that may observe a Loan, the old value's at `=`

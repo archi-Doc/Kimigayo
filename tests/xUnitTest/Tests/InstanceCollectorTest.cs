@@ -1482,32 +1482,33 @@ public sealed partial class InstanceCollectorTest
         Assert.Single(set.Items.ToArray(), x => Label(program, x) == "ObjectDescriptor i32");
     }
 
-    // SPEC 15.7.1, 16.3.2, 5.2.3 (R8-U1, R8-M17): replace is a body whose discarded Take `_ = (*place)@move` destroys the old value in
-    // place, so each of its instances over a Type that may need a drop targets that Type's glue, each instance checked on its own (the one
-    // its direct calls and its Item's Value call reach, and the one its erased adapter reaches), and its i32 instance none; exchange's and
+    // SPEC 5.2.3, 16.3.2 (R8-U1, R8-M17): a discarded Take `_ = (*place)@move` destroys the old value in place, so each instance of a
+    // function that holds it over a Type that may need a drop targets that Type's glue, each instance checked on its own (the one its
+    // direct calls and its Item's Value call reach, and the one its erased adapter reaches), and its i32 instance none; exchange's and
     // swap's instances destroy nothing.
     [Fact]
-    public void ReplacesBodyTargetsTheGlueOfTheValueItDestroysInPlace()
+    public void ADiscardedRawTakeTargetsTheGlueOfTheValueItDestroysInPlace()
     {
         var (program, set) = Collect("struct Res\n    public let id: i32\n    public init(id: i32) => self.id = id\n    drop => ()\n" +
-            "func r(t: uniq/Res, v: Res) => Kimi.Intrinsics.replace(t, with: v@move)\nfunc n(t: uniq/i32) => Kimi.Intrinsics.replace(t, with: 2)\n" +
+            "func put<T>(target: uniq/T, value: T)\n    let place = target@follow@raw\n    unsafe\n        _ = (*place)@move\n        Raw.initialize(place, value@move)\n" +
+            "func r(t: uniq/Res, v: Res) => put(t, v@move)\nfunc n(t: uniq/i32) => put(t, 2)\n" +
             "func e(t: uniq/Res, v: Res) -> Res => Kimi.Intrinsics.exchange(t, with: v@move)\n" +
             "func s(a: uniq/Res, b: uniq/Res) => Kimi.Intrinsics.swap(a, b)\n" +
-            "func v(t: uniq/Res, w: Res)\n    let f = Kimi.Intrinsics.replace<Res>\n    f(t, w@move)\n" +
-            "func a() -> (uniq/Res, Res) -> () => Kimi.Intrinsics.replace\n");
+            "func v(t: uniq/Res, w: Res)\n    let f = put<Res>\n    f(t, w@move)\n" +
+            "func a() -> (uniq/Res, Res) -> () => put\n");
         Assert.Empty(program.Records(MirRecordClass.Collection));
-        var replaces = Instances("replace");
-        Assert.Contains(replaces, static x => x.Label.EndsWith("i32]", StringComparison.Ordinal));
-        Assert.Contains(replaces, static x => x.Label.EndsWith("Res]", StringComparison.Ordinal));
-        Assert.All(replaces, static x => Assert.Equal(x.Label.EndsWith("Res]", StringComparison.Ordinal) ? "DropGlue Res" : string.Empty, x.Glue));
-        var others = Instances("exchange").Concat(Instances("swap")).ToArray();
+        var puts = Instances("Fn put ");
+        Assert.Contains(puts, static x => x.Label.EndsWith("i32]", StringComparison.Ordinal));
+        Assert.Contains(puts, static x => x.Label.EndsWith("Res]", StringComparison.Ordinal));
+        Assert.All(puts, static x => Assert.Equal(x.Label.EndsWith("Res]", StringComparison.Ordinal) ? "DropGlue Res" : string.Empty, x.Glue));
+        var others = Instances("library Fn exchange in ").Concat(Instances("library Fn swap in ")).ToArray();
         Assert.Equal(2, others.Length);
         Assert.All(others, static x => Assert.Empty(x.Glue));
 
-        // Each instance of a library function by its label, with the glue items it targets.
-        (string Label, string Glue)[] Instances(string name) => [.. Enumerable.Range(0, set.Items.Length)
+        // Each instance of a function by its label, with the glue items it targets.
+        (string Label, string Glue)[] Instances(string label) => [.. Enumerable.Range(0, set.Items.Length)
             .Select(x => (Label: Label(program, set.Items[x]), Item: x))
-            .Where(x => x.Label.StartsWith($"library Fn {name} in ", StringComparison.Ordinal))
+            .Where(x => x.Label.StartsWith(label, StringComparison.Ordinal))
             .Select(x => (x.Label, string.Join(", ", set.Targets(x.Item).ToArray().Select(y => Label(program, set.Items[y.Item])).Where(static y => y.StartsWith("DropGlue", StringComparison.Ordinal)))))];
     }
 

@@ -35,7 +35,6 @@ public class CallReservationTest(ITestOutputHelper output)
     [InlineData("OldShared", "var c = Cell.init()\nlet r = c@ref\nset(c@uniq, read(r))")]
     [InlineData("Named", "var c = Cell.init()\nset(c: c@uniq, n: read(c))")]
     [InlineData("NamedOrder", "func change(c: uniq/Cell) -> i32\n    c.value = 4\n    return c.value\nvar c = Cell.init()\nset(n: change(c@uniq), c: c@uniq)\nrequire c.value == 4 else => $abort(\"order\")")]
-    [InlineData("Replace", "var p: i32 = 1\nKimi.Intrinsics.replace(p@uniq, with: p + 1)")]
     [InlineData("ExplicitExchange", "var p: i32 = 1\nlet old = Kimi.Intrinsics.exchange(p@uniq, with: p + 1)")]
     [InlineData("Default", "func next(c: uniq/Cell, n: i32 = c.value + 1) => c.value = n\nvar c = Cell.init()\nnext(c@uniq)\nrequire c.value == 2 else => $abort(\"default\")")]
     [InlineData("DefaultReceiver", "struct Bump\n    public var value: i32 = 1\n    public func next(self: uniq/Self, n: i32 = self.value + 1) => self.value = n\nvar c = Bump.init()\nc@uniq.next()\nrequire c.value == 2 else => $abort(\"receiver default\")")]

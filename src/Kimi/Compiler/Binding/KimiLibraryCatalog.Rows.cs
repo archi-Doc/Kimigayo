@@ -8,9 +8,8 @@ namespace Kimi.Compiler;
 // one by-value slot per row, as A5 forms one receiver per call, MirBorrows.Destructions' DestroyedInput, an internal exception otherwise),
 // and the calls of the by-value Callable input at parameter Calls (-1: none; `removeAll`'s `matching`), which the operation calls through a
 // shared borrow of it, the receiver its Callable premise declares (SPEC 8.11.4); Calls names the calls only, and the input's destruction
-// after the last call is its Destroys slot. Callers compose those calls and those destructions through the actual arguments. InPlace:
-// the destruction destroys its one target in place (SPEC 15.6.3, 15.7: `replace`), which ends the children based in it (design A3 4.1).
-internal readonly record struct PublishedRow(KimiDeclarationId? Runs = null, sbyte On = -1, byte Destroys = 0, bool InPlace = false, sbyte Calls = -1);
+// after the last call is its Destroys slot. Callers compose those calls and those destructions through the actual arguments.
+internal readonly record struct PublishedRow(KimiDeclarationId? Runs = null, sbyte On = -1, byte Destroys = 0, sbyte Calls = -1);
 
 // SPEC 5.6, 5.7 (D14): an Origin relation a library operation publishes beyond its signature: its result Origin lies within the Origin
 // that the argument of parameter Within states before its fit to that parameter (Raw.slice's storage).
@@ -43,15 +42,15 @@ internal static partial class KimiLibraryCatalog
 
     // The operation contracts' inputs they store no value through (NoStoreRow): `slice` and `readVolatile` their storage, `initialize` its
     // value, `release` its storage (it ends the storage, writing no Place), `transferBytes` its source (read, its values relocated),
-    // `replace` and `exchange` their value, which they place in their target (SPEC 15.7: each writes only its target, by its identity's
-    // rules, never its body's); KimiLibraryShapeTest pins each row to a named parameter of a bodiless contract or a 15.7 declaration. The
+    // `exchange` its value, which it places in its target (SPEC 15.7: it writes only its target, by its identity's rules, never its body's);
+    // KimiLibraryShapeTest pins each row to a named parameter of a bodiless contract or a 15.7 declaration. The
     // Instruction family (IMPL 21.6) is NoStore's one id-keyed clause, every input of every member: its contract stores no value through an
     // operand (KimiLibraryShapeTest pins its raw operands to the read-only members), and its raw-operand members are declared where
     // `os == "none"`, where a catalog row would stop every hosted compilation. Removal: PLAN G1290's one per-input row.
     private static readonly NoStoreRow[] NoStoreRows =
     [
         new(KimiDeclarationId.RawSlice, 0b1), new(KimiDeclarationId.RawInitialize, 0b10), new(KimiDeclarationId.RawRelease, 0b1),
-        new(KimiDeclarationId.StorageTransferBytes, 0b10), new(KimiDeclarationId.Replace, 0b10), new(KimiDeclarationId.Exchange, 0b10),
+        new(KimiDeclarationId.StorageTransferBytes, 0b10), new(KimiDeclarationId.Exchange, 0b10),
         new(KimiDeclarationId.RawReadVolatile, 0b1),
     ];
 

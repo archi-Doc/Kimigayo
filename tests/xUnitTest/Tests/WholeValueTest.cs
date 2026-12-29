@@ -67,7 +67,6 @@ public class WholeValueTest
     }
 
     [Theory]
-    [InlineData("Kimi.Intrinsics.replace(x@uniq, with: 2)")]
     [InlineData("let previous = Kimi.Intrinsics.exchange(x@uniq, with: 2)")]
     [InlineData("Kimi.Intrinsics.swap(x@uniq, y@uniq)")]
     public void UpdateSignaturesBindNormally(string expression)

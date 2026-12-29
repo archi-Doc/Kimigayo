@@ -623,15 +623,6 @@ public sealed partial class MirBorrowsTest
             a.clear()
             y = 5
             usep(slot)
-        func replaceBad()
-            var y: i32 = 1
-            var w: ref/i32 = y@ref
-            var slot: raw/u8 = null
-            var x = Writer.init(q: w@raw@raw/u8)
-            x.p = slot@raw
-            Kimi.Intrinsics.replace(x@uniq, with: Writer.init(q: null))
-            y = 5
-            usep(slot)
         func keyParamBad(d: uniq/Dictionary<WKey, i32>)
             var y: i32 = 1
             var w: ref/i32 = y@ref
@@ -674,20 +665,6 @@ public sealed partial class MirBorrowsTest
             a.removeAll(matching: func (v) => true)
             y = 5
             usep(slot)
-        func replaceNullOk()
-            var y: i32 = 1
-            var w: ref/i32 = y@ref
-            var slot: raw/u8 = null
-            var x = Writer.init(q: null)
-            x.p = slot@raw
-            Kimi.Intrinsics.replace(x@uniq, with: Writer.init(q: null))
-            y = 5
-            usep(slot)
-        func replaceDerefOk()
-            var x = Writer.init(q: null)
-            let r = x@uniq
-            Kimi.Intrinsics.replace(r@follow@uniq, with: Writer.init(q: null))
-            inspect(x@ref)
         func replaceSlotOk()
             var slot: raw/u8 = null
             var x = Writer.init(q: null)
@@ -940,15 +917,15 @@ public sealed partial class MirBorrowsTest
         => Assert.Equal($"{form}: [{expected}]", $"{form}: [{string.Join("; ", Caused(source))}]");
 
     // SPEC 4.9.6, 15.6.4, 16.3.3: a published destroying call composes the destruction its row lists at the call, after its own rows,
-    // over the pre-call state: `clear` of an Array, `replace`'s old target, `insertOrReplace`'s unused key (keyParamBad: a parameter's
+    // over the pre-call state: `clear` of an Array, `insertOrReplace`'s unused key (keyParamBad: a parameter's
     // Dictionary, so 4.9.6's key dependencies also reach storage the body does not own); `truncate` and `removeAll` have their Bad rows in
     // ATruncateOrRemoveAllComposesItsElementsDestruction. Each Bad erred at `y = 5` through the composition (DECISIONS R4-M150; before it,
     // R4-M143's referent guard) or the key's dependencies until raw C A3a: the drop stores q, a raw pointer whose value carries no Loan and
     // reaches no holder (SPEC 5, S1-h18), so every row is valid (FIRST A3a, P-f), as each null twin is.
-    // D-933 (SPEC 15.7, 13.7.1): a replacement, by `replace` (replaceDerefOk) or `=` (the others), writes only its target and places the
+    // D-933 (SPEC 15.7, 13.7.1): a replacement writes only its target and places the
     // new value there, never writing through it, so the target's own Loans (`x@uniq` past `r`, `o@uniq` past `r` to a Field, the element
-    // borrow) reach no storage through the value's raw Field: replaceDerefOk, replaceSlotOk (the value addresses a local slot),
-    // replaceFieldOk and replaceElementOk are valid (fail-before, by `replace`: records at the root's storage end and the later `@ref`);
+    // borrow) reach no storage through the value's raw Field: replaceSlotOk (the value addresses a local slot),
+    // replaceFieldOk and replaceElementOk are valid (fail-before, by a call: records at the root's storage end and the later `@ref`);
     // replaceValueBad's placed value and replaceDerefBad's old value's drop carry only raw
     // pointers, which carry no Loan (S1-h18), so both are valid from raw C A3a (until then each erred at `y@follow = 5`).
     [Theory]
@@ -956,9 +933,6 @@ public sealed partial class MirBorrowsTest
     [InlineData("clearNullOk", "")]
     [InlineData("truncateNullOk", "")]
     [InlineData("removeAllNullOk", "")]
-    [InlineData("replaceBad", "")] // V by S1-h18 (a raw pointer's value carries no Loan and reaches no holder), FIRST raw C A3a (P-f)
-    [InlineData("replaceNullOk", "")]
-    [InlineData("replaceDerefOk", "")]
     [InlineData("replaceSlotOk", "")]
     [InlineData("replaceFieldOk", "")]
     [InlineData("replaceElementOk", "")]
@@ -1083,7 +1057,7 @@ public sealed partial class MirBorrowsTest
     {
         string[] forms = ["localBad", "tempOnlyBad", "scopeBad", "discardBad", "escapeBad", "setterScopeBad", "fieldBad", "orderBad",
             "baseBad", "tupleBad", "optionBad", "holderBad", "closureBad", "sealedLateBad", "erasedLateBad", "rcCellBad", "arrReassignBad",
-            "litScopeBad", "dictReassignBad", "dictKeyReassignBad", "fixedReassignBad", "arrClearBad", "replaceBad", "keyParamBad", "derefOk",
+            "litScopeBad", "dictReassignBad", "dictKeyReassignBad", "fixedReassignBad", "arrClearBad", "keyParamBad", "derefOk",
             "derefBad", "rr2v", "rr2td", "adX2v"];
         foreach (var source in new[] { DropShapes + string.Concat(forms.Select(static x => Form(DropForms, x))) + "public func main() => ()\n", Erased(Form(ErasedForms, "fnPairSafeLiveBad")) })
         {

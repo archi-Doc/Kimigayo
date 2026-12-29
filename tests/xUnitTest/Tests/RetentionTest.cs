@@ -2946,10 +2946,10 @@ public sealed partial class RetentionTest
     // intrinsic's own Type parameter; Raw.initialize is on 15.6.4's list of operations whose writes do not compose). A raw input's pointee
     // is its own writable storage, which retains it as a read through it, except where the operation contract stores no value through the
     // input (SPEC 5.2 Placement, 5.6; KimiLibraryCatalog.NoStore, PLAN G780), e.g. Raw.slice's storage: no writable storage there, an
-    // unstated layer included (fail-before: rule A's untied store 0 and store 1). D-933 (SPEC 15.7, 15.6.4): `replace` and `exchange` write
-    // only their target and place `with`'s value there, so `with` is no output: its raw Field `p` is no layer the call writes, and no
-    // target's own value is kept there (fail-before for `replace`: `store 1: own {0 Value Chain, 1 Chain}, ...` with the target's Loans
-    // stored through `with`'s raw layer); the target, storage of `replace`'s own T read in its own terms as Raw.initialize's (O-360 (a)),
+    // unstated layer included (fail-before: rule A's untied store 0 and store 1). D-933 (SPEC 15.7, 15.6.4): `exchange` writes
+    // only its target and places `with`'s value there, so `with` is no output: its raw Field `p` is no layer the call writes, and no
+    // target's own value is kept there (fail-before, for a call that destroyed its target: `store 1: own {0 Value Chain, 1 Chain}, ...` with the target's Loans
+    // stored through `with`'s raw layer); the target, storage of `exchange`'s own T read in its own terms as Raw.initialize's (O-360 (a)),
     // holds the placed value (store 0: Value, the Field raw source of D-933's c1).
     // S2-h4 (raw-c B1b): a raw layer stating no Origin or `static`, in a result or in storage a call writes, unties nothing.
     [Theory]
@@ -2980,7 +2980,6 @@ public sealed partial class RetentionTest
     [InlineData("let p: raw/(raw/i32) = Raw.allocate(1)\nunsafe => Raw.release(p)\n", "release", "")]
     [InlineData("let p: raw/u64 = Raw.allocate(1)\nunsafe => _ = Raw.readVolatile(p)\n", "readVolatile", "")] // The owner's C-527 Q1 (a): T is PrimitiveInteger, which can carry no Loan or address, so the result keeps no read through p (it kept "result {0 Content}").
     [InlineData("let p: raw/u64 = Raw.allocate(1)\nunsafe => Raw.writeVolatile(p, 1)\n", "writeVolatile", "")]
-    [InlineData(Pp + "var x = Pp.init(p: null)\nKimi.Intrinsics.replace(x@uniq, with: Pp.init(p: null))\n", "replace", "store 0: own {1 Value}, reached {}")]
     [InlineData(Pp + "var x = Pp.init(p: null)\nlet old = Kimi.Intrinsics.exchange(x@uniq, with: Pp.init(p: null))\n", "exchange", "result {0 Chain}, store 0: own {1 Value}, reached {}")] // SPEC 15.7's identity rule: the result is the target's old value (Chain); `with`'s goes to the target; no untie (S2-h4).
     public void IntrinsicsRetainAsTheirDeclarationsSay(string source, string name, string expected)
         => Assert.Equal([expected], Calls(Bind(source), name));

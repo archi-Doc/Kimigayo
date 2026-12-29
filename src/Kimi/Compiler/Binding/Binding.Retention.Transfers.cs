@@ -98,13 +98,11 @@ public sealed partial class Binding
             this.Library.MembersOf(parent) is WitnessMembers.FixedArray or WitnessMembers.FixedArrayEntries ? Transfer.Values : owner;
     }
 
-    // SPEC 15.6.4 ("Except for the operations whose writes SPEC states, namely `replace`, `exchange` and `swap` (15.7), `Raw.initialize`
-    // (5.6) and the operations of 4.6 to 4.9 (4.9.6), a call's writes and reads compose within the call"; PLAN G935, F's ruling 12): whether
-    // the callee is one of them, by declaring identity: the operations TransferKey names and `replace` and `Raw.initialize`
-    // (CallRetention.Composes).
+    // SPEC 15.6.4 (PLAN G935, F's ruling 12): whether the callee's declaration states its stores, by declaring identity: the operations
+    // TransferKey names and `Raw.initialize` (5.6). Any other call's writes and reads compose within it (CallRetention.Composes).
     private bool StatesWrites(FunctionKoto? callee)
         => this.TransferKey(callee) != Transfer.None ||
-            (callee is null ? null : HirTables.Symbol(callee))?.LibraryDeclaration is KimiDeclarationId.Replace or KimiDeclarationId.RawInitialize;
+            (callee is null ? null : HirTables.Symbol(callee))?.LibraryDeclaration is KimiDeclarationId.RawInitialize;
 
     // CallRetention.ReferentStores (SPEC 4.9.6; DECISIONS BU-42): under the identity key of an operation of SPEC 4.6 to 4.9 (`exchange` and
     // `swap` have no receiver), the store at its receiver (an input's writable storage, never the result) when the receiver is an exclusive

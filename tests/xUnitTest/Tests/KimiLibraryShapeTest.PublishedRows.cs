@@ -11,7 +11,7 @@ namespace XunitTest;
 public partial class KimiLibraryShapeTest
 {
     // SPEC 4.9.6 (PLAN G264 U0′): the catalog recognizes Array `truncate` and `removeAll` and carries their rows, each destroying the Type
-    // below parameter 0, its receiver, not in place, as `clear`'s does (the comparison; `PublishedRowsAreFixed` lists every row), and
+    // below parameter 0, its receiver, as `clear`'s does (the comparison; `PublishedRowsAreFixed` lists every row), and
     // `removeAll` the Type below parameter 1, the `matching` it consumes: the destroyed slots exactly (bit i: slot i).
     // Fail-before: `truncate`'s entry has no row and `removeAll` has no entry.
     [Theory]
@@ -23,14 +23,14 @@ public partial class KimiLibraryShapeTest
         var library = Library.Value.Library;
         var entry = Assert.Single(KimiLibraryCatalog.Entries.ToArray(), x => library.GetSymbol(x.Id) is { } symbol && symbol.Name == name && ReferenceEquals(symbol.Declaration.Parent, library.DynamicArray.Declaration));
         Assert.True(entry.Row.HasValue, $"{name}: no row");
-        Assert.Equal((destroys, false), ((int)entry.Row.Value.Destroys, entry.Row.Value.InPlace));
+        Assert.Equal(destroys, entry.Row.Value.Destroys);
     }
 
     // SPEC 5.2 Placement, 5.6, 15.7 (C-189): each parameter slot an operation contract stores no value through (KimiLibraryCatalog.NoStore,
     // read by TyCtxt.NoStore) is a parameter of a contract whose calls are checked against its identity, named here: a bodiless contract,
-    // or a 15.7 declaration (`replace`, `exchange`: "A call is checked against this section's rules, which belong to the declarations'
+    // or a 15.7 declaration (`exchange`: "A call is checked against this section's rules, which belong to the declarations'
     // identities, never against a body"), so a reordered, renamed or removed parameter, a body given to another contract or a changed row
-    // fails here first. Fail-before: KimiLibraryCatalog.NoStore does not exist; before D-933 `replace` and `exchange` had no row.
+    // fails here first. Fail-before: KimiLibraryCatalog.NoStore does not exist; before D-933 `exchange` had no row.
     [Fact]
     public void NoStoreInputsAreIdentityContractsNamedParameters()
     {
@@ -44,14 +44,14 @@ public partial class KimiLibraryShapeTest
                 if (KimiLibraryCatalog.NoStore(symbol, i))
                 {
                     var function = Assert.IsType<FunctionKoto>(symbol!.Declaration);
-                    Assert.False(HasBody(function) && entry.Id is not (KimiDeclarationId.Replace or KimiDeclarationId.Exchange), Line(function));
+                    Assert.False(HasBody(function) && entry.Id != KimiDeclarationId.Exchange, Line(function));
                     Assert.InRange(i, 0, function.Parameters.Count - 1);
                     inputs.Add($"{entry.Id} {function.Parameters[i].InternalName}");
                 }
             }
         }
 
-        Assert.Equal(["Replace value", "Exchange value", "StorageTransferBytes source", "RawRelease storage", "RawInitialize value", "RawSlice storage", "RawReadVolatile storage"], inputs);
+        Assert.Equal(["Exchange value", "StorageTransferBytes source", "RawRelease storage", "RawInitialize value", "RawSlice storage", "RawReadVolatile storage"], inputs);
     }
 
     // PLAN G779 (O-195 (a)): the functions code generation keeps out of line (KimiLibraryCatalog.KeepsOutOfLine) are a closed set, each
