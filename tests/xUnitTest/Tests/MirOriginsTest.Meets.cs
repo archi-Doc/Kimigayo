@@ -141,6 +141,38 @@ public sealed partial class MirOriginsTest
         Assert.Equal(problems, string.Join('|', form == "case" ? OriginsByCase(c) : Origins(c)));
     }
 
+    // SPEC 8.15.2 ("Cases are never merged"), 15.6.5 (PLAN G3963): a Closure that carries y only where s is ref takes y's candidate g there alone, so what y's other bound
+    // leads to it, `a`, owes `a outlives g` in that case, of which the case where s is owner says nothing; so too where s is a Container's, and in a getter,
+    // whose cases are its Property's; last, y is carried in both cases. The first three handed out `a` as `{g}` (77 of a freed value), and `a outlives g` makes each valid.
+    [Theory]
+    [InlineData("function", "s{y}/i32", "@ref")]
+    [InlineData("method", "s{y}/i32", "@ref")]
+    [InlineData("getter", "s{y}/i32", "@ref")]
+    [InlineData("function", "ref{y}/i32", "@owner+ref")]
+    public void ACaseThatAloneTakesARegionIsJudgedAlone(string form, string carried, string cases)
+    {
+        List<string> At(string given)
+        {
+            var premises = $"    a outlives h\n    g outlives h\n{given}";
+            var body = "    var c0: Option<D{origin xS}> = .None\n    var c1: Option<D{origin zS}> = .None\n    var c: Option<D{origin y}> = .None\n    let b0: Option<ref{y}/ref{g}/i32> = .None\n" +
+                "    let b1: Option<ref{y}/ref{xS and zS}/i32> = .None\n    let e1: Option<ref{h}/ref{y}/i32> = .None\n" +
+                $"    let cc: Option<{carried}> = .None\n    let u: ref{{xS and zS}}/i32 = a\n    let e = func [cc@move] (v: ref{{y}}/i32) -> s{{g}}/i32 => v@follow@s\n    return e(u)\n";
+            const string Parameters = "a: ref/i32, g: ref/i32, h: ref/i32, q: Option<s/T>) -> s{g}/i32\n";
+            var program = form switch
+            {
+                "function" => $"func f<s/T>({Parameters}    s is owner or ref\n{premises}{body}",
+                "method" => $"struct B<s/T>\n    s is owner or ref\n    public func f(self: ref/Self, {Parameters}{(premises + body).Replace("    ", "        ", StringComparison.Ordinal)}",
+                _ => $"struct B<s/T> {{origin a, origin g, origin h}}\n    s is owner or ref\n{premises}    public let a: ref{{a}}/i32\n    public init(a: ref{{a}}/i32) => self.a = a\n" +
+                    $"    public computed f: s{{g}}/i32\n        get(self: ref/Self) -> s{{g}}/i32\n{body.Replace("    ", "            ", StringComparison.Ordinal).Replace("= a\n", "= self.a\n", StringComparison.Ordinal)}",
+            };
+            return OriginsByCase(MirBuildTest.Compile(Slot + program + Main));
+        }
+
+        string[] owed = [form == "getter" ? "self.a" : "a", "ref{y}/ref{xS and zS}/i32", "u"]; // u's value, y's other bound and the argument, each led to g by y's candidate.
+        Assert.Equal(owed.Select(x => $"UnprovenOriginRelation_Kd {x} {cases}"), At(string.Empty));
+        Assert.Empty(At("    a outlives g\n"));
+    }
+
     // PLAN G1975 (SPEC 15.3.6: "Each variable's other bounds are then checked against its candidate"; 15.6.5): an inferred region on the
     // right of a relation in a meet also reaches its candidate, at the place where the value enters the meet; each program leaked a value
     // out as `{q}`, or was read as static, when a reader outside the chains (the Closure, `Owned`, the published result) took the region as
