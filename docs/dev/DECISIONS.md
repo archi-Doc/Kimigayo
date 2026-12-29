@@ -43211,6 +43211,7 @@ current plan's prefix (R7-M* during R7).
     The equalities of the declaration fix it as any other of its variables, but no Origin omitted in a nested result, which 15.4.3 completes
     (`PendingOriginSlot.Inferred`). Rejected: a test for a missing row where it is read (the crash closes, valid programs stay refused).
   - Superseded in part by R7-M760 and R7-M761: of "Places", a Constraint and an associated Type's right-hand side declare no Origin (a conformance clause's Contract reference does), and no `origin` line stands under a Field, a Case or a local.
+  - The owner's O-1260 (A) (2026-12-26: an input that names a slot of the result fixes it) is given by this notation: a name that a signature declares, in the result too, is an Origin of the signature and takes no default (SPEC 15.4.1 (1), (2)). Rows: `OriginRedesignTest.ASignatureDeclaresItsOrigins`.
 - **R7-M756 A Name whose failure is told leaves its slot an Origin that is not known, and each reader rests at that position alone** (Middle, 2026-12-28; with
   the notation, W-700; `artifacts/units/ob/refused/build.md`; amends R4-M118; SPEC 23.1.2)
   - **Rule.** (a) One place says which failure opens a slot (`UnknownCause`): the refusal of the Name's own declaration, or the failed annotation of its local.
