@@ -24,10 +24,10 @@ public class PathCapabilityDiagnosticTest
         "struct Outer\n    public var point: Point = Point.init()\n    public init() => ()\nfunc keep(i: Inner) => ()\n";
 
     // A Field with a custom get and the standard set, beside a standard Field (D-818).
-    private const string CustomGet = "struct W\n    public var q: i32 = 0\n        get() -> i32 => storage\n    public var v: i32 = 0\n    public init() => ()\n";
+    private const string CustomGet = "struct W\n    public var q: i32 = 0\n        get() => storage\n    public var v: i32 = 0\n    public init() => ()\n";
 
     // The same Field written through a shared receiver in its own method (D-818's sixth instance, the review's rv.ref-self).
-    private const string CustomGetSelf = "struct W\n    public var q: i32 = 0\n        get() -> i32 => storage\n    public init() => ()\n" +
+    private const string CustomGetSelf = "struct W\n    public var q: i32 = 0\n        get() => storage\n    public init() => ()\n" +
         "    public func put(self: ref/Self) => self.q = 1\n";
 
     // A function f whose var entries store exclusive references to Point.
@@ -57,7 +57,7 @@ public class PathCapabilityDiagnosticTest
         "func one() -> i32 => 1\nfunc pair() -> (i32, i32) => (1, 2)\n";
 
     // A struct Box with a computed Field, whose getter result is lent only shared (SPEC 11.5).
-    private const string Box = "struct Box\n    public computed calc: i32\n        get() -> i32 => 1\n    public init() => ()\n";
+    private const string Box = "struct Box\n    public computed calc: i32\n        get() => 1\n    public init() => ()\n";
 
     // An open struct Fixed with a let Field y, which an exclusive reference to it does not lend exclusively (SPEC 3.4, 15.1.5).
     private const string Fixed = "open struct Fixed\n    public var x: i32 = 0\n    public let y: i32 = 1\n    public init() => ()\n";
@@ -67,12 +67,12 @@ public class PathCapabilityDiagnosticTest
 
     // A struct Pt returned by mk and by Holder's computed Field cpt: Temporary Values whose Fields are lent with them (SPEC 3.4.1, 11.5).
     private const string Made = "struct Pt\n    public var x: i32 = 0\n    public init() => ()\nfunc mk() -> Pt => Pt.init()\n" +
-        "struct Holder\n    public computed cpt: Pt\n        get() -> Pt => Pt.init()\n    public init() => ()\n";
+        "struct Holder\n    public computed cpt: Pt\n        get() => Pt.init()\n    public init() => ()\n";
 
     // A struct Tw returned by tw(): a standard, a custom-get, a custom-set and a let Field, a nested Pt and a Tuple; a Copy struct Tc;
     // a fixed array and an Array returned by calls (D-827). Read with Made and Take.
     private const string Temps =
-        "struct Tw\n    public var v: i32 = 0\n    public var q: i32 = 0\n        get() -> i32 => storage\n    public var s: i32 = 0\n        set(value: i32) -> () => storage = value\n" +
+        "struct Tw\n    public var v: i32 = 0\n    public var q: i32 = 0\n        get() => storage\n    public var s: i32 = 0\n        set(value: i32) => storage = value\n" +
         "    public let k: i32 = 0\n    public var pt: Pt = Pt.init()\n    public var pr: (i32, i32) = (0, 0)\n    public init() => ()\nfunc tw() -> Tw => Tw.init()\n" +
         "struct Tc\n    Self is Copy\n    public var v: i32 = 0\n    public init() => ()\nfunc fixed() -> [2 of i32] => [2 of 0]\n" +
         "func array() -> Array<i32>\n    let a: Array<i32> = [1, 2]\n    return a@move\n";
@@ -82,9 +82,9 @@ public class PathCapabilityDiagnosticTest
 
     // A struct Oh whose computed Properties return obj handles, one with a `set` (SPEC 11.5, 13.5.5).
     private const string GetterHandles =
-        "struct Oh\n    public init() => ()\n    public computed o: obj/Pt\n        get() -> obj/Pt => Kimi.Intrinsics.makeObj(Pt.init())\n" +
-        "    public computed so: obj/Pt\n        get() -> obj/Pt => Kimi.Intrinsics.makeObj(Pt.init())\n        set(value: obj/Pt) -> () => ()\n" +
-        "    public computed b: obj/Bc\n        get() -> obj/Bc => Kimi.Intrinsics.makeObj(Bc.init())\n";
+        "struct Oh\n    public init() => ()\n    public computed o: obj/Pt\n        get() => Kimi.Intrinsics.makeObj(Pt.init())\n" +
+        "    public computed so: obj/Pt\n        get() => Kimi.Intrinsics.makeObj(Pt.init())\n        set(value: obj/Pt) => ()\n" +
+        "    public computed b: obj/Bc\n        get() => Kimi.Intrinsics.makeObj(Bc.init())\n";
 
     // Through a pair layer's owner case (D-827): implicit selections of a temporary's part, whole borrows and receivers of the temporary.
     private const string FollowWhole = Bump + "func pass<s/T>(x: s/T) -> s/T\n    s is owner or uniq\n    return x@move\nfunc mut(r: uniq/Tw) => r.v = 2\n" +
@@ -150,7 +150,7 @@ public class PathCapabilityDiagnosticTest
         "struct VBox<T>\n    public var item: T\n    public init(item: T) => self.item = item@move\n";
 
     private const string Statics =
-        "struct Point\n    public var x: i32 = 0\n    public computed cx: i32\n        get() -> i32 => self.x\n        set(value: i32) -> () => self.x = value\n" +
+        "struct Point\n    public var x: i32 = 0\n    public computed cx: i32\n        get() => self.x\n        set(value: i32) => self.x = value\n" +
         "    public init() => ()\n    public func grow(self: uniq/Self) => self.x = self.x + 1\n" +
         "    public func view(self: ref/Self) -> ref{self}/i32 => self.x@ref\nfunc take(x: uniq/i32) -> () => x@follow = 1\n" +
         "func look(x: ref/i32) -> i32 => x@follow\nfunc lookp(x: ref/Point) -> i32 => x.x\n" +
@@ -168,8 +168,8 @@ public class PathCapabilityDiagnosticTest
         "    public var oc: obj/((i32) -> i32) = Kimi.Intrinsics.makeObj<(i32) -> i32>(func [] (k: i32) => k)\n" +
         "    public var rcf: rc/((i32) -> i32) = Kimi.Intrinsics.makeRc<(i32) -> i32>(func [] (k: i32) => k)\n" +
         "    public var guarded: i32 = 0\n        private set\n    public var custom: i32 = 0\n" +
-        "        set(value: i32) -> () => State.counter = value\n    public computed calc: i32\n        get() -> i32 => 1\n" +
-        "    public computed cpt: Point\n        get() -> Point => Point.init()\n    public func glook(x: ref/i32) -> i32 => x@follow\n" +
+        "        set(value: i32) => State.counter = value\n    public computed calc: i32\n        get() => 1\n" +
+        "    public computed cpt: Point\n        get() => Point.init()\n    public func glook(x: ref/i32) -> i32 => x@follow\n" +
         "    public func bump()\n";
 
     [Theory]
@@ -180,6 +180,7 @@ public class PathCapabilityDiagnosticTest
     [InlineData("func f(v: ref/i32) => v@follow += 3", DiagnosticCode.SharedPathAccess_Kd)]
     [InlineData(S + "func f(r: ref/S) => r.n = 3", DiagnosticCode.SharedPathAccess_Kd)]
     [InlineData(S + "func f(r: ref/S) -> uniq{r}/i32 => r.n@uniq", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData(S + "func f(r: ref/S) -> uniq{r}/i32\n    unsafe => return r.n@uniq", DiagnosticCode.SharedPathAccess_Kd)] // An Unsafe Block changes no safe Place.
     [InlineData("func f(v: ref/i32) -> uniq{v}/i32 => v@follow@uniq", DiagnosticCode.SharedPathAccess_Kd)]
     [InlineData("func f(v: ref/i32) -> uniq{v}/i32 => v@follow@uniq/i32", DiagnosticCode.SharedPathAccess_Kd)]
     [InlineData(S + "func f(r: ref/S) -> uniq{r}/i32 => r.n@uniq/i32", DiagnosticCode.SharedPathAccess_Kd)]
@@ -467,7 +468,7 @@ public class PathCapabilityDiagnosticTest
     // a nested one, the bare static's in its group, `storage`'s in its custom setter. Check accepts each program with no record, and a Library build generates the function
     // that writes (every root, K11), a generic one as the instance `g` calls.
     [Theory]
-    [InlineData("storage", "", "struct H\n    public var item: (i32, i32) = (1, 2)\n        get() -> (i32, i32) => storage\n        set(value: (i32, i32)) -> () => storage.0 = value.0\n    public init() => ()\n", "item.Set")]
+    [InlineData("storage", "", "struct H\n    public var item: (i32, i32) = (1, 2)\n        get() => storage\n        set(value: (i32, i32)) => storage.0 = value.0\n    public init() => ()\n", "item.Set")]
     [InlineData("ctor", "", "struct H\n    public var pr: (i32, i32) = (1, 2)\n    public init() => self.pr.0 = 3\n", "init")]
     [InlineData("pair_uniq", PairHead + "    s is uniq\n", "    pair@follow.0 = 3\n" + PairCall, "f")]
     [InlineData("pair_uniq_let", PairHead + "    s is uniq\n", "    let p = pair\n    p@follow.0 = 3\n" + PairCall, "f")]
@@ -482,7 +483,7 @@ public class PathCapabilityDiagnosticTest
     [InlineData("static_array", GroupArrays, "func f()\n    State.values[0] = 3\n", "f")]
     [InlineData("static_tuple_array", GroupArrays, "func f()\n    State.ta.0[1] = 3\n", "f")]
     [InlineData("static_part", GroupPairs, "    public func g()\n        pair.0 = 3\n", "g")]
-    [InlineData("static_storage", "", "group G\n    public var item: (i32, i32) = (1, 2)\n        get() -> (i32, i32) => storage\n        set(value: (i32, i32)) -> () => storage.0 = value.0\n", "item.Set")]
+    [InlineData("static_storage", "", "group G\n    public var item: (i32, i32) = (1, 2)\n        get() => storage\n        set(value: (i32, i32)) => storage.0 = value.0\n", "item.Set")]
     [InlineData("obj_var", MakeObj, "func f()\n    var h = make(5@obj)\n    h@follow.0 = 3\n    h@follow.1 += 1\n", "f")]
     public void AnOwnedInlineElementWriteIsGenerated(string form, string prelude, string body, string function)
     {
@@ -507,7 +508,7 @@ public class PathCapabilityDiagnosticTest
     [InlineData("elements", "func f(i: isize)\n    pair().0 = 1\n    fixed()[0] = 1\n    fixed()[0] += 1\n    fixed()[i] = 1\n    array()[0] += 1\n    (1, 2).0 = 5\n")]
     [InlineData("replace", "func strs() -> [1 of string] => [\"old\"]\nfunc f()\n    strs()[0] = \"new\"\n    tw().pt = Pt.init()\n")]
     [InlineData("copy", "func f()\n    let c = Tc.init()\n    c@copy.v = 1\n    c@copy.v += 1\n")]
-    [InlineData("getter_copy", "struct Gc\n    public var a: Tc = Tc.init()\n        get() -> Tc => storage\n    public init() => ()\nfunc gc() -> Gc => Gc.init()\nfunc f()\n    gc().a@copy.v = 1\n    gc().a = Tc.init()\n")]
+    [InlineData("getter_copy", "struct Gc\n    public var a: Tc = Tc.init()\n        get() => storage\n    public init() => ()\nfunc gc() -> Gc => Gc.init()\nfunc f()\n    gc().a@copy.v = 1\n    gc().a = Tc.init()\n")]
     [InlineData("getter_value", Bump + GetterHandles + "func f()\n    var c = Oh.init().o\n    c.x = 1\n    var h = Oh.init()\n    h.so = Kimi.Intrinsics.makeObj(Pt.init())\n    _ = h.o.x\n    var d = h.b\n    d.bump()\n")]
     [InlineData("move", "func f(t: Tw)\n    t@move.v = 1\n    let u = Tw.init()\n    u@move.q = 1\n")]
     [InlineData("payload", "func f()\n    Kimi.Intrinsics.makeObj(Tw.init()).v = 1\n    Kimi.Intrinsics.makeObj(Tw.init())@follow.v = 1\n    Kimi.Intrinsics.makeObj(Tw.init())@follow = Tw.init()\n")]
@@ -544,8 +545,8 @@ public class PathCapabilityDiagnosticTest
     [InlineData("getter_call", Bump + GetterHandles + "func f() => Oh.init().o.x = 1\n", "InvalidAssignment_Kd Oh.init().o.x")]
     [InlineData("getter_element", Bump + GetterHandles + "func f()\n    var hs = [Oh.init()]\n    hs[0].o.x = 1\n", "InvalidAssignment_Kd hs[0].o.x")]
     [InlineData("getter_set_update", Bump + GetterHandles + "func f()\n    var h = Oh.init()\n    h.so.x += 1\n", "InvalidAssignment_Kd h.so.x")]
-    [InlineData("getter_generic", "struct Og<T>\n    public var t: T\n    public init(t: T)\n        self.t = t@move\n    public computed o: obj/Pt\n        get() -> obj/Pt => Kimi.Intrinsics.makeObj(Pt.init())\nfunc f<T>(b: uniq/Og<T>)\n    b.o.x = 1\n", "InvalidAssignment_Kd b.o.x")]
-    [InlineData("getter_self", Bump + "struct Ow\n    public init() => ()\n    public computed so: obj/Bc\n        get() -> obj/Bc => Kimi.Intrinsics.makeObj(Bc.init())\n        set(value: obj/Bc) -> () => ()\n    public func w(self: uniq/Self) -> ()\n        self.so.v = 1\n        self.so.bump()\n", "InvalidAssignment_Kd self.so; InvalidAssignment_Kd self.so.v")]
+    [InlineData("getter_generic", "struct Og<T>\n    public var t: T\n    public init(t: T)\n        self.t = t@move\n    public computed o: obj/Pt\n        get() => Kimi.Intrinsics.makeObj(Pt.init())\nfunc f<T>(b: uniq/Og<T>)\n    b.o.x = 1\n", "InvalidAssignment_Kd b.o.x")]
+    [InlineData("getter_self", Bump + "struct Ow\n    public init() => ()\n    public computed so: obj/Bc\n        get() => Kimi.Intrinsics.makeObj(Bc.init())\n        set(value: obj/Bc) => ()\n    public func w(self: uniq/Self) -> ()\n        self.so.v = 1\n        self.so.bump()\n", "InvalidAssignment_Kd self.so; InvalidAssignment_Kd self.so.v")]
     [InlineData("let", "func f() => tw().k = 1\n", "InaccessibleBinding_Kd tw().k")]
     [InlineData("let_borrow", "func f() => take(tw().k@uniq)\n", "InvalidAssignment_Kd tw().k")]
     [InlineData("custom_borrow", "func f()\n    take(tw().q@uniq)\n    take(tw().s@uniq)\n", "InvalidAssignment_Kd tw().q; InvalidAssignment_Kd tw().s")]
@@ -667,7 +668,9 @@ public class PathCapabilityDiagnosticTest
     [InlineData("    s is ref\n", "    keep(n@Option<ref/i32>)", "Unsupported_Kd: Option<ref/i32>")] // npr
     [InlineData("    s is owner or ref\n", "    keep(n@Option<ref/i32>)", "TypeMismatch_Kd: n@Option<ref/i32>")] // npo
     [InlineData("    s is ref\n", "    keep(p@Option<s/i32>)", "Unsupported_Kd: Option<s/i32>")] // npt
-    [InlineData("    s is owner\n", "    keep(o@s/Option<ref/i32>)", "Unsupported_Kd: s/Option<ref/i32>")] // mct
+    [InlineData("    s is owner\n", "    keep(o@s/Option<ref/i32>)")] // mct: `s/X` is X there (SPEC 13.5.3, 13.5.5), so the target is Option<ref/i32>
+    [InlineData("    s is owner\n", "    keep(o@Option<ref/i32>)")] // mctf
+    [InlineData("    s is owner\n", "    keep(o@s/Option<ref/i64>)", "TypeMismatch_Kd: o@s/Option<ref/i64>")] // mctm
     [InlineData("    s is owner or ref\n", "    keep(o@s/Option<ref/i32>)", "TypeMismatch_Kd: o@s/Option<ref/i32>")] // mcti
     [InlineData("    s is owner\n", "    keep(x@s/Option<s/i32>)")] // n2
     [InlineData("    s is owner\n", "    keep(x@Option<s/i32>)")] // n2b

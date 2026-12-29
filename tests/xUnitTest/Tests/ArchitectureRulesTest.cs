@@ -256,7 +256,7 @@ public class ArchitectureRulesTest
         "Binding.ArrayInference.cs:ArrayElementEvidence=1 kind",
         "Binding.ArrayInference.cs:BindContextualArrayLiteral=1 kind",
         "Binding.AsWritten.cs:Composed=3 unchanged",
-        "Binding.AsWritten.cs:Written=1 unchanged",
+        "Binding.AsWritten.cs:Written=2 unchanged",
         "Binding.AsWritten.cs:WrittenEnvironment=1 unchanged",
         "Binding.AsWritten.cs:WrittenProjection=1 kind",
         "Binding.AsWritten.cs:WrittenProjection=2 unchanged",
@@ -296,6 +296,7 @@ public class ArchitectureRulesTest
         "Binding.CallSlots.cs:IsSource=1 formed",
         "Binding.CallSlots.cs:IsSource=1 kind",
         "Binding.CallSlots.cs:LayerTarget=1 finding", // PLAN G898 (D-next): two pairs' wholes compared as written where one single-Semantics head is one layer
+        "Binding.CallSlots.cs:LayerUnder=1 unchanged", // the target itself, an owner binding's
         "Binding.CallableContracts.cs:CompareCallableContracts=1 declared",
         "Binding.CallableEffects.cs:CheckCallableEffectUses=2 key",
         "Binding.CallableEffects.cs:CollectCallableEffectUses=2 key",
@@ -348,7 +349,7 @@ public class ArchitectureRulesTest
         "Binding.ContractSolver.cs:EnumerateMates=2 key",
         "Binding.ContractSolver.cs:SameClass=1 key",
         "Binding.ContractSolver.cs:SpokenVerdict=1 key",
-        "Binding.ContractTypes.cs:ContractTypeCore=2 unchanged",
+        "Binding.ContractTypes.cs:ContractTypeCore=3 unchanged",
         "Binding.ContractTypes.cs:InstantiatedContract=1 unchanged",
         "Binding.ContractTypes.cs:KnownConformance=1 declared", // O-869 (A), R7-M414: the Origin-free match, 8.9.1's selection key (a conformance's reference as ContractType forms it in the key's scope); goes when a record takes its conformance from the use's SelectConformance.
         "Binding.ContractTypes.cs:KnownConformance=1 representation", // O-869 (A): C12's guard, two images of one former (ContractType) in one scope, TyCtxt's interning; goes with the declared row.
@@ -360,7 +361,9 @@ public class ArchitectureRulesTest
         "Binding.ControlFlow.cs:SelectCommonType=1 kind",
         "Binding.Conversions.cs:BindConversion=6 formed",
         "Binding.Conversions.cs:BindConversion=2 kind",
+        "Binding.Conversions.cs:CompleteTarget=2 unchanged", // Q-1756: a target completed from its operand against both, its two inputs
         "Binding.Conversions.cs:IsNeverValue=1 kind",
+        "Binding.CopiedTypes.cs:Contains=1 key",
         "Binding.Diagnostics.Operators.cs:ReportOperatorOperand=1 kind",
         "Binding.Diagnostics.cs:FailedCallableClause=1 record",
         "Binding.Diagnostics.cs:SharedObjectAuthorityMismatch=1 record",
@@ -459,7 +462,6 @@ public class ArchitectureRulesTest
         "Binding.Positions.cs:ArgumentOf=2 declared", // PLAN G3008: a Type a declaration writes against its own parameters (SelfType).
         "Binding.Properties.cs:AccessorTypeMismatch=1 declared",
         "Binding.Properties.cs:BindAccessorBody=1 kind",
-        "Binding.Properties.cs:ValidateAccessor=1 declared",
         "Binding.PropertyMatching.cs:MatchPropertyOperation=2 declared",
         "Binding.Ranges.cs:BindFromEnd=1 kind",
         "Binding.Ranges.cs:BindPositionKey=1 kind",
@@ -537,6 +539,7 @@ public class ArchitectureRulesTest
         "Binding.ValueFits.cs:NeverFits=1 kind",
         "Binding.VirtualOverrides.cs:SelectVirtualCall=2 declared",
         "Binding.WellFormedPremises.cs:FirstMet=1 key",
+        "Binding.WellFormedPremises.cs:PatternPart=1 unchanged", // the target itself, formed in turn
         "Binding.WellFormedPremises.cs:TypeClauses=1 sufficient", // O-866 (A): the argument part's own Type covers its formation rows; any other states them
         "BindingModel.cs:Equals=1 representation",
         "BindingModel.cs:IsScalar=2 kind",
@@ -966,6 +969,9 @@ public class ArchitectureRulesTest
     // DependencyLock.Validate. The row counts only the contiguous spelling, so review reads the other spellings: the reversed order, an
     // || form, two typed catches and a copy followed by "or X".
     [InlineData("The file-failure predicates' one spelling", "src/Kimi", @"\bIOException or UnauthorizedAccessException\b(?! or\b)|HResult & 0x[Ff]{4}\) is 32 or 33", "Checking/CheckInputSource.cs=1;Misc/FileFailures.cs=2;SolutionAndProject/DependencyLock.cs=1")]
+    // DECISIONS BU-88: the proof of a Type's Copy after Binding is the analyses' alone, one question a file; the builder, the validator and the
+    // Backend read what a body's nodes Copy (TyCtxt.Copied).
+    [InlineData("The analyses' door to the Copy proof", "src/Kimi", @"(?i:types)\.Copies\(", "Compiler/Binding/Binding.ContractFlow.cs=1;Compiler/Mir/Analysis/MirBorrows.Checks.cs=1;Compiler/Mir/Analysis/MirBorrows.Deliveries.cs=1;Compiler/Mir/Analysis/MirBorrows.Reaching.cs=1;Compiler/Mir/Analysis/MirEffects.Solve.cs=1;Compiler/Mir/MirContracts.Formed.cs=1;Compiler/Mir/MirTypes.Destruction.cs=1")]
     // The same plan's §10.3 item 1 (DECISIONS Q41): the marks that outlive R9, one a file, for PLAN G2705, G1589, G2962,
     // G262 and G3360. A unit that removes or adds one edits this row; review checks that the row of PLAN which it names is open.
     [InlineData("Transitional marks", "src", @"\bTransitional(?:Attribute)?\s*\((?!string row)", "Kimi/Compiler/Binding/Binding.LocalRegions.Chains.cs=1;Kimi/Compiler/Binding/Binding.LocalRegions.cs=1;Kimi/Compiler/Binding/Binding.OriginInference.Comparisons.cs=1;Kimi/Compiler/Binding/Binding.Problems.cs=1;Kimi/Compiler/Mir/Analysis/MirBorrows.Solve.cs=1")]
@@ -1212,7 +1218,8 @@ public class ArchitectureRulesTest
     // (RowJoins, JoinRoot) reads class keys and numbers them, comparing no Types. G1406-30: the walk's supply instances (SupplyOf,
     // DropSupply) form ContractSupply's items (MoveNext) and split them (AddConjuncts) into a list kept by reference keys. R7-C2c2: the walk's class
     // keys (SameClass, and ClassKey and CongruentKey in Binding.TypeIdentity.Keys.cs) are walk members too, so no judgment is reached from
-    // a key: they read the built table (KeyOf, Representative) and intern (Rebuild). R7-C2c3 (d) α: the recording's ask (Ask), its
+    // a key: they read the built table (KeyOf, Representative) and intern (Rebuild). Q-1768: a Function Type's form over a binder of its shape (Spelled) is
+    // a member too: it looks the binder up (SignatureBinder), restates the per-call Origins (RestatedSignature) and interns (Intern). R7-C2c3 (d) α: the recording's ask (Ask), its
     // answer's recorder (RecordDeclaredIdentities) and the declaration's rows at a holder (DeclaredRows) are members; they read the
     // availability of facts and Contracts (AvailableConstraintFact, AvailableContractPremise, WalkAvailable), supply instances and
     // written subjects (AssociatedIdentityMatches), and keep the asked holders in a list searched by reference (IndexOf). R7-Y4 e: a
@@ -1224,7 +1231,7 @@ public class ArchitectureRulesTest
         string[] walk =
         [
             "Enumerate", "EnumerateLink", "EnumerateMates", "HeadDepth", "ClauseHeads", "AvailableContractPremise", "AvailableConstraintFact", "ContractSupply", "SameClass", "ClassKey", "CongruentKey",
-            "RowContract", "RowAtom", "AddRow", "AddSupplyRows", "RecordLinkIdentities", "RecordIdentity", "RowJoins", "JoinRoot", "HoldsOpenLink", "RowWeight", "SupplyOf", "DropSupply",
+            "Spelled", "RowContract", "RowAtom", "AddRow", "AddSupplyRows", "RecordLinkIdentities", "RecordIdentity", "RowJoins", "JoinRoot", "HoldsOpenLink", "RowWeight", "SupplyOf", "DropSupply",
             "Ask", "RecordDeclaredIdentities", "DeclaredRows",
         ];
         string[] allowed =
@@ -1232,9 +1239,9 @@ public class ArchitectureRulesTest
             "Add", "AddConjuncts", "AddRow", "AddSupplyRows", "Applied", "AppliedAssociatedContract", "AsSpan", "Ask", "AssociatedIdentityMatches", "AvailableConstraintFact",
             "AvailableContractPremise", "ChecksOwnSite", "ClassKey", "ClauseHeads", "CongruentKey", "Constraint", "Contains", "ContractConstraint", "DeclaredRows",
             "DerivedFailure", "DropSupply", "Enumerate", "EnumerateLink", "EnumerateMates", "FactStates", "GetValueOrDefault", "HeadDepth", "Heads", "HoldsOpenLink",
-            "IndexOf", "InstantiatedContract", "InvalidDeclarationContext", "IsContractSelf", "IsFailed", "JoinRoot", "KeyOf", "Max", "Meet", "MoveNext",
-            "ProjectionMembers", "ReadSourceState", "Rebuild", "RecordDeclaredIdentities", "RecordIdentity", "RecordLinkIdentities", "ReferenceEquals", "RemoveAt", "RemoveRange", "RentTypes", "Representative", "Return",
-            "RolePart", "RowAtom", "RowContract", "RowJoins", "RowWeight", "SameClass", "SetKey", "SubjectKey", "SupplyOf", "Symbol", "TryGetValue", "UnresolvedTypeDeclarationContext",
+            "IndexOf", "InstantiatedContract", "Intern", "InvalidDeclarationContext", "IsContractSelf", "IsFailed", "JoinRoot", "KeyOf", "Max", "Meet", "MoveNext", "Over",
+            "ProjectionMembers", "ReadSourceState", "Rebuild", "RecordDeclaredIdentities", "RecordIdentity", "RecordLinkIdentities", "ReferenceEquals", "RemoveAt", "RemoveRange", "RentTypes", "Representative", "RestatedSignature", "Return",
+            "RolePart", "RowAtom", "RowContract", "RowJoins", "RowWeight", "SameClass", "SetKey", "SignatureBinder", "Spelled", "SubjectKey", "SupplyOf", "Symbol", "TryGetValue", "UnresolvedTypeDeclarationContext",
             "WalkAvailable",
         ];
         var members = new[] { "Binding.ContractSolver.cs", "Binding.TypeIdentity.Keys.cs" }

@@ -184,9 +184,14 @@ public sealed partial class Binding
         BoundType result,
         FunctionKoto? callee)
     {
+        // The inputs, and whether the callee's rows are read in its own terms (OutputWalk's, per output): SPEC states a transfer operation's
+        // rows (TransferKey), and every other callee's are read from its declared signature.
+        this.retentionArguments.Clear();
+        this.retentionArguments.AddRange(inputs);
+        var parametric = this.retentionCallee is { } own && this.TransferKey(own) == Transfer.None;
+
         // The input occurrences and the sources at a node, linked indexes.
         var atoms = this.retentionAtoms;
-        var parametric = this.BeginRows(inputs);
         this.retentionParametric = parametric;
         var (first, next) = (Reused(ref this.retentionFirst, environment.Closure.NodeCount + 1), Reused(ref this.retentionNext, atoms.Count));
         Array.Fill(first, -1);
@@ -205,7 +210,9 @@ public sealed partial class Binding
         var sources = this.retentionSources;
         var undecided = Reused(ref this.retentionUndecided, inputs.Length);
         Array.Clear(undecided, 0, inputs.Length);
-        this.BeginLent(inputs.Length);
+        Array.Clear(Reused(ref this.retentionLends, inputs.Length), 0, inputs.Length);
+        this.retentionLentLayers.Clear();
+        this.retentionLendAnswers.Clear();
         foreach (var (input, kind) in this.retentionRawSources)
         {
             undecided[input].Raw |= kind ?? RetentionKind.Value; // A raw source: its own value at its own layer, else its entry's kind (BU-66, A2).
@@ -250,7 +257,7 @@ public sealed partial class Binding
         }
 
         var untie = RetentionUntie.None;
-        foreach (var (storage, node, _, _, position, _, _) in this.storagePositions)
+        foreach (var (storage, node, _, _, position, _) in this.storagePositions)
         {
             untie = storage == ResultStorage && position > untie && !this.Reaches(environment, node, links) ? position : untie;
         }
@@ -290,16 +297,6 @@ public sealed partial class Binding
         return new(resultRecord, [.. writes], this.ReferentStores(key, callee is null ? null : HirTables.Symbol(callee), inputs), composes: !this.StatesWrites(callee), deep);
     }
 
-    // Begins a computation's rows (RetentionRows, SPEC 15.5's LendingRows): its inputs (retentionArguments); whether its callee's
-    // (retentionCallee, ResetRetention's) rows are read in its own terms (parametric, OutputWalk's per output): SPEC states a transfer
-    // operation's rows (TransferKey), and every other callee's are read from its declared signature.
-    private bool BeginRows(ReadOnlySpan<BoundType> inputs)
-    {
-        this.retentionArguments.Clear();
-        this.retentionArguments.AddRange(inputs);
-        return this.retentionCallee is { } callee && this.TransferKey(callee) == Transfer.None;
-    }
-
     // The result walked as an Own root, the walk an input's output takes, for its Limit and `deep` reads alone; it publishes no record.
     // Two of its reads have no other walk (B1d §1.6): the kept Type of a binding root that only an Own result root lists (storageBound,
     // HiddenKinds: retentionPast and the Limit) and the Abstract holder of a fill written at a by-value root (AbstractHolder). A temporary
@@ -323,7 +320,9 @@ public sealed partial class Binding
     // An output's storage walk from fresh storages (BeginStorages): input `output`'s from its root (RootWalk), read in the callee's terms
     // where `parametric` (retentionParametric, per output), or the result's walked as an Own root (CallRetention.ResultOutput, ResultWrites'
     // walk, under the result's site); false for an input through which the contract stores no value (NoStore: SPEC 5.2 Placement, 5.6,
-    // 4.9.6), which writes no storage.
+    // 4.9.6), which writes no storage. A by-value input that is the callee's own kept Type (x: T): the callee may destroy it, and its
+    // cleanup runs the binding's own `drop` (SPEC 15.6.4 "including callee cleanup"), so that binding's storage is read instantiated, not
+    // in the callee's terms.
     private bool OutputWalk(OriginPremiseEnvironment environment, int output, BoundType type, FunctionKoto? callee, bool parametric)
     {
         if (output == CallRetention.ResultOutput)
@@ -336,34 +335,6 @@ public sealed partial class Binding
             return true;
         }
 
-        if (!this.BeginInputWalk(output, callee, parametric))
-        {
-            return false;
-        }
-
-        this.RootWalk(environment, type, this.SignatureInput(output));
-        return true;
-    }
-
-    // Output 0 of SPEC 15.5's fact of a Closure literal whose call receiver (R, not Owner) is not formed: OutputWalk's input walk over the
-    // receiver by RootWalk's receiver rule (ReceiverWalk) from the literal's Closure Type `env`, with no receiver Origin.
-    private bool ReceiverOutputWalk(OriginPremiseEnvironment environment, FunctionKoto literal, SemanticsKind receiver, BoundType env, bool parametric)
-    {
-        if (!this.BeginInputWalk(0, literal, parametric))
-        {
-            return false;
-        }
-
-        this.ReceiverWalk(environment, literal, IsExclusive(receiver), env);
-        return true;
-    }
-
-    // An input output's walk from fresh storages (OutputWalk, ReceiverOutputWalk): false for an input through which the contract stores no
-    // value (NoStore: SPEC 5.2 Placement, 5.6, 4.9.6), which writes no storage; else its parametric reading set. A by-value input that is
-    // the callee's own kept Type (x: T): the callee may destroy it, and its cleanup runs the binding's own `drop` (SPEC 15.6.4 "including
-    // callee cleanup"), so that binding's storage is read instantiated, not in the callee's terms.
-    private bool BeginInputWalk(int output, FunctionKoto? callee, bool parametric)
-    {
         if (NoStore(callee is null ? null : HirTables.Symbol(callee), output))
         {
             return false;
@@ -371,6 +342,7 @@ public sealed partial class Binding
 
         this.retentionParametric = parametric && !Hides(this.SignatureInput(output));
         this.BeginStorages();
+        this.RootWalk(environment, type, this.SignatureInput(output));
         return true;
     }
 
@@ -436,7 +408,7 @@ public sealed partial class Binding
 
         this.retentionPairs.Clear();
         this.retentionConjuncts.Clear();
-        foreach (var (storage, node, type, signature, _, reads, _) in this.storagePositions)
+        foreach (var (storage, node, type, signature, _, reads) in this.storagePositions)
         {
             var (excluded, hidden) = (this.Excluded(storage, output), this.Whole(storage) ? storage : AbstractStorage); // Past a shared layer the part hides nothing that the call writes.
             for (var i = 0; this.retentionErased && type is not null && storage != AbstractStorage && Abstract(type) && i < inputs; i++)
@@ -482,7 +454,7 @@ public sealed partial class Binding
             }
         }
 
-        foreach (var (storage, _, type, signature, _, _, _) in this.storagePositions)
+        foreach (var (storage, _, type, signature, _, _) in this.storagePositions)
         {
             // What the handed callables give a position outside a kept binding, by its declared Type (Bring).
             var brought = this.Parametric(signature) ? [] : this.Bring(environment, storage, storage == AbstractStorage ? null : signature, type, this.Excluded(storage, output), output);

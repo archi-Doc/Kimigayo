@@ -2,6 +2,7 @@
 
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
 
@@ -209,8 +210,8 @@ public sealed partial class Binding
     }
 
     // Terminates on every table (design R4.1): from a Type of a class ClassForm descends only into its Member's components (an original
-    // `s/T` has none), each a class graph edge the cycle marking marks, so a descent that met its class again would be a marked class,
-    // which has no Member; a class met again within one formation is the table's broken contract (InternalInvariant_Kd).
+    // `s/T` has none), each a class graph edge: from a class with a finite expansion they lead to classes that ended before it
+    // (EndClasses), and one without, on a cycle, has no Member here (ListedRoot); a class met again within one formation is the table's broken contract (InternalInvariant_Kd).
     private BoundType ClassForm(BoundType type, IdentityClasses classes)
     {
         if (!type.HasAbstractPart)
@@ -278,11 +279,12 @@ public sealed partial class Binding
         }
     }
 
-    // The Type over its components' keys, whose class is asked again; the Type itself when no component's key differs.
+    // The Type over its components' keys, whose class is asked again; the Type itself when no component's key differs. A Function Type of no
+    // class, a closed one too, is keyed by its form (Spelled).
     private BoundType CongruentKey(BoundType type, IdentityClasses classes)
     {
         var count = type.Components.Count;
-        if (count == 0 || !type.ContainsParameter)
+        if (count == 0 || !(type.ContainsParameter || type.HoldsPerCall))
         {
             return type;
         }
@@ -297,17 +299,37 @@ public sealed partial class Binding
                 changed |= !ReferenceEquals(components[i], type.Components[i]);
             }
 
-            if (!changed)
-            {
-                return type;
-            }
-
-            var rebuilt = this.types.Rebuild(type, components.AsSpan(0, count), type.Origin, (BoundOrigin[])type.OriginArguments);
-            return classes.Representative(rebuilt) ?? rebuilt;
+            var rebuilt = changed ? this.types.Rebuild(type, components.AsSpan(0, count), type.Origin, (BoundOrigin[])type.OriginArguments) : type;
+            return (changed ? classes.Representative(rebuilt) : null) ?? this.Spelled(rebuilt);
         }
         finally
         {
             this.typeScratch.Return(components, clearArray: true);
+        }
+    }
+
+    // SPEC 8.2.3 (Common Function Type: renaming changes nothing), 15.3.4: the per-call Origins of a signature are its own syntax's, so one Function Type
+    // has a BoundType for each writing, which no congruence joins. The identity tables read each over a binder of its shape (TyCtxt.SignatureBinder), the
+    // first that is not free in it, so equal Types have one form in every table, whichever was met first. A binder is free in a Type where a substitution
+    // put its per-call Origin there (15.4.3: `(ref/i32) -> Window` gives its own to Window's clause over `(ref/i32) -> ref{o}/i32`): restated over it, the
+    // Type would take that Origin for its own, and restated back it is another Type.
+    private BoundType Spelled(BoundType type)
+    {
+        for (var choice = 0; type.Binder is { } own && this.types.SignatureBinder(type, choice) is var binder && !ReferenceEquals(binder, own); choice++)
+        {
+            var restated = Over(this, type, binder);
+            if (ReferenceEquals(Over(this, restated, own), type))
+            {
+                return restated;
+            }
+        }
+
+        return type;
+
+        static BoundType Over(Binding binding, BoundType signature, Koto binder)
+        {
+            var parts = binding.RestatedSignature(signature, binder, 0).Components;
+            return binding.types.Intern(signature.Kind, null, signature.Semantics, [parts[0], parts[1]], binder: binder);
         }
     }
 
@@ -366,13 +388,13 @@ public sealed partial class Binding
         // Type of no class, a class with no such member, or
         // an erroneous one (an erroneous class keys nothing). The table's finality is not read: it decides only reuse (ContractSolver's
         // kept rows).
-        internal BoundType? Representative(BoundType type) => this.Scanned(type).Least;
+        internal BoundType? Representative(BoundType type) => this.Formed(type).Least;
 
         // R7-C2c2 c2-4 (SPEC 8.2.3, 8.3.2; design R1.1, R1.2): the class's constructed member whose closed world decides an atom about
         // any member, a closed one (no parameter) first, else the least by Order (the more determined spelling; never premise order);
         // null as Representative. The members of a class in state One are identical, so any one decides. Its readers: MemberOf (the
-        // atom judges' subjects) and Refuted.
-        internal BoundType? Member(BoundType type) => this.Scanned(type).Member;
+        // atom judges' subjects); Refuted reads Scanned's.
+        internal BoundType? Member(BoundType type) => this.Formed(type).Member;
 
         // R7-C2c2 c2-4b: the class ClassForm reads: its root (-1 for a Type of no class) with Scanned's Representative and Member (both
         // null for an erroneous or incomplete class, whose Types stay as written). A constructed subject's projection is its binding (SPEC
@@ -381,10 +403,13 @@ public sealed partial class Binding
         // (8.2.3 Identity premises), which its class would answer by itself.
         internal int FormClass(BoundType type, out BoundType? least, out BoundType? member)
         {
-            var root = this.OfConstructed(type) && !(this.node.TryGetValue(type, out var n) && this.selected.Contains(n)) ? -1 : this.ClassOf(type);
-            (least, member) = root < 0 ? default : this.Scanned(type);
+            var root = this.Unjoined(type) ? -1 : this.ClassOf(type);
+            (least, member) = root < 0 ? default : this.Formed(type);
             return root;
         }
+
+        // A constructed subject's projection that BindingGrounds joined with no binding: of no class for a form (FormClass), which enters its parts.
+        internal bool Unjoined(BoundType type) => this.OfConstructed(type) && !(this.node.TryGetValue(type, out var n) && this.selected.Contains(n));
 
         internal BoundType? FormOf(BoundType type) => this.forms.GetValueOrDefault(type);
 
@@ -406,17 +431,18 @@ public sealed partial class Binding
 
         internal void LeaveForm(int root) => this.forming.Remove(root);
 
-        // The one class-validity rule and member scan behind both answers: a Type's class (ClassOf: any node, constructed ones included,
-        // or a Type congruent with one) in state One whose meets are complete, scanned once per table (its members are fixed after
+        // Scanned's answers for a Type's class (ClassOf: any node, constructed ones included, or a Type congruent with one) that may be entered (ListedRoot).
+        private (BoundType? Least, BoundType? Member) Formed(BoundType type) => this.Scanned(this.ListedRoot(type));
+
+        // The one member scan behind both answers: of a class in state One whose meets are complete, once per table (its members are fixed after
         // Close), whatever the number asked. The Member is a constructor as the cycle marking counts it (Constructs), so every step from
         // a class into its Member's components is a class graph edge MarkCycleEdges marks (design R4.1). Its Kind list names the
         // members that may key a class (R7-M25: a Type parameter, the original `s/T` where a borrow is admitted among them, or an
         // associated projection), not SPEC 8.2.3's abstract Type, which the meets test by IsAbstractType. An owner-only application is
         // its target, a member too, so it is neither (DECISIONS R7-M461). No accepted class holds a pair application beside another
         // constructed member: if its premise is ever accepted, the pair application, whose Semantics are open, must not be the Member.
-        private (BoundType? Least, BoundType? Member) Scanned(BoundType type)
+        private (BoundType? Least, BoundType? Member) Scanned(int root)
         {
-            var root = this.ClassOf(type);
             if (root < 0 || this.state[root] != One || this.incompleteClass[root])
             {
                 return default;

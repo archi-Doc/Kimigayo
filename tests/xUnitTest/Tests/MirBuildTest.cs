@@ -49,8 +49,8 @@ public sealed partial class MirBuildTest(ITestOutputHelper output)
         "    public func useCounter() -> i32 => counter\n    public func take(x: i32, extra: i32 = 1) -> i32 => x + extra\n" +
         "    public func twice(x: i32) -> i32\n        let f = func (y: i32) => y * 2\n        return f(x)\n" +
         "    public func pick() -> (i32) -> i32\n        func same(y: i32) -> i32 => y\n        return same\n" +
-        "public struct Gauge\n    public var level: i32 = 0\n        get() -> i32\n            return storage\n" +
-        "        set(value: i32) -> ()\n            storage = if value > 100 => 100 else => value\n";
+        "public struct Gauge\n    public var level: i32 = 0\n        get()\n            return storage\n" +
+        "        set(value: i32)\n            storage = if value > 100 => 100 else => value\n";
 
     // The callees of the operand order tests and the start of their function f, which binds x (SPEC 12.2).
     private const string Operations = "func take(a: i32, b: ()) -> i32 => a\nfunc pair(t: (i32, ())) => ()\nfunc reset(p: uniq/i32) -> i32 => 0\n" +
@@ -59,7 +59,7 @@ public sealed partial class MirBuildTest(ITestOutputHelper output)
 
     // The callees of the evaluation order tests and the start of their function f, whose first parameter is x (SPEC 10.1.1, 7.3.4, 13.7.1).
     private const string Order = "func give2(a: i32, b: i32) => ()\nstruct Box\n    public var v: i32 = 0\n    public init() => ()\n" +
-        "    public func put(a: i32, self: ref/Self) => ()\nstruct Gauge\n    public var level: i32 = 0\n        set(value: i32) -> ()\n" +
+        "    public func put(a: i32, self: ref/Self) => ()\nstruct Gauge\n    public var level: i32 = 0\n        set(value: i32)\n" +
         "            storage = value\n    public init() => ()\nfunc f(x: i32, box: ref/Box)\n    var y: i32 = 0\n    var gauge = Gauge.init()\n";
 
     // SPEC 14.5.2: an unlabeled exit to a do builds what `exit to` builds at the same place: a Moved result, a cleanup between, a do in the
@@ -747,7 +747,7 @@ public sealed partial class MirBuildTest(ITestOutputHelper output)
                 public group S
                     public var hits: i32 = 0
                     public var held: i32 = 0
-                        get() -> i32 => storage
+                        get() => storage
                     public func own() -> i32 => hits + S.hits
                     public func given(n: i32 = hits) -> i32 => n
             func named() -> i32 => Cache<i32>.S.hits + CS.hits + Cache<bool>.S.hits

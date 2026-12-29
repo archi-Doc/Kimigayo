@@ -126,7 +126,7 @@ public class ClosureEnvironmentOriginTest
     // The root form's top-level local `r` (SPEC 6.1.1) and a getter's local `r` (SPEC 11.3), which the Closures there name.
     private const string RootLocal = "var arr: Array<ref/i32> = []\nlet z: i32 = 0\narr.append(z@ref)\nlet r: ref/i32 = arr[0]\n";
 
-    private const string GetterLocal = "struct M\n    var n: i32 = 0\n    public computed v: i32\n        get() -> i32\n            let y: i32 = 1\n" +
+    private const string GetterLocal = "struct M\n    var n: i32 = 0\n    public computed v: i32\n        get()\n            let y: i32 = 1\n" +
         "            let r = y@ref\n";
 
     // A Property initializer's Closure literal's local `r` (SPEC 7.7), which the Closures there name.
@@ -228,10 +228,10 @@ public class ClosureEnvironmentOriginTest
     private const string NodeMe = ConditionalCaptureTest.NodeMe;
 
     private const string NodeTwice = "struct Node\n    public var n: i32\n    public init(n: i32) => self.n = n\n" +
-        "    public computed twice: i32\n        get() -> i32 => self.n * 2\n";
+        "    public computed twice: i32\n        get() => self.n * 2\n";
 
     private const string NodeVal = "struct Node\n    public var n: i32\n    public init(n: i32) => self.n = n\n" +
-        "    public computed val: i32\n        get() -> i32 => self.n\n        set(value: i32) -> ()\n            self.n = value\n";
+        "    public computed val: i32\n        get() => self.n\n        set(value: i32)\n            self.n = value\n";
 
     private const string PrintMain = "public func main()\n    Console.writeLine(\"p\")\n";
 
@@ -640,8 +640,8 @@ public class ClosureEnvironmentOriginTest
     [InlineData("rparv", "func outer(u: (ref{origin e}/i64, ref{e}/i64)) -> i32\n    let a = u@ref\n    let b = a\n    let g = func [a, b] (x: ref{a}/i64) -> ref{b}/i64 => x\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
     [InlineData("in2v", "struct S\n    var m: i64\n    var n: i64\n    init(v: i64)\n        self.m = v\n        self.n = v\n        let a = self.m@ref\n        let b = a\n        let g = func [a, b] (x: ref{a}/i64) -> ref{b}/i64 => x\nConsole.writeLine(\"ok\")\n", "")]
     [InlineData("dr2v", "struct D\n    var m: i64\n    var n: i64\n    init(v: i64)\n        self.m = v\n        self.n = v\n    drop\n        let a = self.m@ref\n        let b = a\n        let g = func [a, b] (x: ref{a}/i64) -> ref{b}/i64 => x\nConsole.writeLine(\"ok\")\n", "")]
-    [InlineData("stlv", "group Api\n    public let item: i64 = 0\n        get() -> i64\n            let a: ref{static}/i64 = storage@ref\n            let b: ref{static}/i64 = storage@ref\n            let g = func [a, b] (x: ref{a}/i64) -> ref{b}/i64 => x\n            return 0\nConsole.writeLine(\"ok\")\n", "")]
-    [InlineData("sti", "struct Box\n    public var item: i64 = 0\n        get() -> i64\n            let a = storage@ref\n            let b = storage@ref\n            let g = func [a, b] (x: ref{a}/i64) -> ref{b}/i64 => x\n            return 0\n        set(value: i64) -> () => storage = value\n    public init() => ()\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("stlv", "group Api\n    public let item: i64 = 0\n        get()\n            let a: ref{static}/i64 = storage@ref\n            let b: ref{static}/i64 = storage@ref\n            let g = func [a, b] (x: ref{a}/i64) -> ref{b}/i64 => x\n            return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("sti", "struct Box\n    public var item: i64 = 0\n        get()\n            let a = storage@ref\n            let b = storage@ref\n            let g = func [a, b] (x: ref{a}/i64) -> ref{b}/i64 => x\n            return 0\n        set(value: i64) => storage = value\n    public init() => ()\nConsole.writeLine(\"ok\")\n", "")]
     [InlineData("om1s", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let h = func [t@move] () -> i32\n        let a = t@ref\n        let b = t@ref\n        let g = func [a, b] (x: ref{a}/i64) -> ref{b}/i64 => x\n        return 0\n    return h()\nConsole.writeLine(\"ok\")\n", "")]
     [InlineData("wmeet", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let x = t@ref\n    let y = t@ref\n    var u = x\n    u = y\n    var v = y\n    v = x\n    let g = func [u, v] (z: ref{u}/(ref/i64, ref/i64)) -> ref{v}/(ref/i64, ref/i64) => z\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
     [InlineData("win2d", "struct S\n    var m: i64\n    var n: i64\n    init(v: i64)\n        self.m = v\n        self.n = v\n        let a: ref{self}/i64 = self.m@ref\nConsole.writeLine(\"ok\")\n", "")]
@@ -653,9 +653,9 @@ public class ClosureEnvironmentOriginTest
     [InlineData("drw", "struct D\n    var m: i64\n    var n: i64\n    init(v: i64)\n        self.m = v\n        self.n = v\n    drop\n        let a = self@ref\n        let b = self@ref\n        let g = func [a, b] (x: ref{a}/i64) -> ref{b}/i64 => x\nConsole.writeLine(\"ok\")\n", "InvalidCaptureBinding_Kd: let g = func [a, b] (x: ref{a}/i64) -> ref{b}/i64 => x")]
     [InlineData("sfm", "group G\n    public var m: i64 = 0\nfunc outer() -> i32\n    let a = G.m@ref\n    let b = G.m@ref\n    let g = func [a, b] (x: ref{a}/i64) -> ref{b}/i64 => x\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref{a}/i64) -> ref{b}/i64 => x")]
     [InlineData("sfl", "group G\n    public let c: i64 = 0\nfunc outer() -> i32\n    let a = G.c@ref\n    let b = G.c@ref\n    let g = func [a, b] (x: ref{a}/i64) -> ref{b}/i64 => x\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
-    [InlineData("stv", "group Api\n    public var item: i64 = 0\n        get() -> i64\n            let a = storage@ref\n            let b = storage@ref\n            let g = func [a, b] (x: ref{a}/i64) -> ref{b}/i64 => x\n            return 0\n        set(value: i64) -> () => storage = value\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref{a}/i64) -> ref{b}/i64 => x")]
-    [InlineData("stv32", "group Api\n    public var item: i32 = 0\n        get() -> i32\n            let a = storage@ref\n            let b = storage@ref\n            let g = func [a, b] (x: ref{a}/i32) -> ref{b}/i32 => x\n            return 0\n        set(value: i32) -> () => storage = value\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref{a}/i32) -> ref{b}/i32 => x")]
-    [InlineData("stv1", "group Api\n    public var item: i32 = 0\n        get() -> i32\n            let c = storage@ref\n            let f = func [c] () -> i32 => c@follow\n            return f()\n        set(value: i32) -> () => storage = value\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("stv", "group Api\n    public var item: i64 = 0\n        get()\n            let a = storage@ref\n            let b = storage@ref\n            let g = func [a, b] (x: ref{a}/i64) -> ref{b}/i64 => x\n            return 0\n        set(value: i64) => storage = value\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref{a}/i64) -> ref{b}/i64 => x")]
+    [InlineData("stv32", "group Api\n    public var item: i32 = 0\n        get()\n            let a = storage@ref\n            let b = storage@ref\n            let g = func [a, b] (x: ref{a}/i32) -> ref{b}/i32 => x\n            return 0\n        set(value: i32) => storage = value\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref{a}/i32) -> ref{b}/i32 => x")]
+    [InlineData("stv1", "group Api\n    public var item: i32 = 0\n        get()\n            let c = storage@ref\n            let f = func [c] () -> i32 => c@follow\n            return f()\n        set(value: i32) => storage = value\nConsole.writeLine(\"ok\")\n", "")]
     public void EachBorrowOfALocalOrParameterRootHasItsOwnOrigin(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
@@ -691,7 +691,7 @@ public class ClosureEnvironmentOriginTest
     [InlineData("rwsb", "struct Y\n    public let x: i64\n    public init(x: i64) => self.x = x\nstruct X {origin s}\n    public let r: ref{s}/Y\n    public init(r: ref{s}/Y) => self.r = r\nfunc f(p: raw/X{origin a}) -> i64\n    unsafe\n        let b = (*p).r.x@ref\n        let g = func [b] () -> ref{a}/i64 => b\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
     [InlineData("rwsb-t", "struct X {origin s}\n    public let r: ref{s}/(i64, i64)\n    public init(r: ref{s}/(i64, i64)) => self.r = r\nfunc f(p: raw/X{origin a}) -> i64\n    unsafe\n        let b = (*p).r.0@ref\n        let g = func [b] () -> ref{a}/i64 => b\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
     [InlineData("ow1", "func f(p: raw/i64, x: ref/i64) -> ref{x}/i64\n    unsafe\n        var v = (*p)@ref\n        return v\nConsole.writeLine(\"ok\")\n", "")]
-    [InlineData("t5", "group Api\n    public let item: i64 = 0\n        get() -> i64\n            let b = storage@ref\n            let a = b\n            let g = func [a, b] (x: ref{a}/i64) -> ref{b}/i64 => x\n            return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("t5", "group Api\n    public let item: i64 = 0\n        get()\n            let b = storage@ref\n            let a = b\n            let g = func [a, b] (x: ref{a}/i64) -> ref{b}/i64 => x\n            return 0\nConsole.writeLine(\"ok\")\n", "")]
     [InlineData("t10", "group Api\n    public let item: i64 = 0\nfunc f(p: ref/i64) -> i64\n    var v = Api.item@ref\n    let a = v\n    v = p\n    let g = func [a, v] (x: ref{v}/i64) -> ref{a}/i64 => x\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
     [InlineData("rw1", "func f(p: raw/i64) -> i64\n    unsafe\n        let a = (*p)@ref\n        let b = a\n        let g = func [a, b] (x: ref{a}/i64) -> ref{b}/i64 => x\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
     [InlineData("rw2", "func f(p: raw{static}/i64) -> i64\n    unsafe\n        let a = (*p)@ref\n        let b = a\n        let g = func [a, b] (x: ref{a}/i64) -> ref{b}/i64 => x\n    return 0\nConsole.writeLine(\"ok\")\n", "InvalidOriginBinding_Kd: func f(p: raw{static}/i64) -> i64")]

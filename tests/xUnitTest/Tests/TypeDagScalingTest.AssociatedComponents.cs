@@ -135,104 +135,108 @@ public partial class TypeDagScalingTest
         Assert.Equal((2002, 0), (c.Binding.InferenceStates, CompilationTestHelper.BindingErrors(c).Length));
     }
 
-    // C4 ruling 17 C4: 65,536 states over 20,000 bindings, the decision at the limit reading every binding once. PLAN Q-1724: each state reads the
-    // next one's, so a run inside the run that read it nested 17,000 deep, past the stack; they are evaluated from one list.
-    [Fact]
-    public void ARingOfTenThousandDefinitionsStaysWithinTheStack() => AssertOneLimitRecord(10000);
-
-    // C4 ruling 17 B2, C1 (the review's probes, labelled before any run, `C4\review-rev3.md` §1): past the bound the component's one
-    // AnalysisLimit_Kd is at its least definition by full name, in every declaration order (nest9: GA.R0 before GB.R0), and a binding's
-    // Error that stands is its conformance's own record beside it (std9: R0.Z's constant sources i32 and i64; conf9: R5.X's), whichever
-    // of the contract's values or the sources is declared first; no other definition reports a Language record for a Resource failure.
-    // Each entry names a record's code and the definition whose `Self is RC` holds it; the headers' records over a failed conformance stay
-    // open (dependent). C4 ruling 19 D1 (the delta read's lim-dup, lim-layout and lim-dup-r1, labelled before any run by SPEC 8.3.3 Limits,
-    // 23.1.1-23.1.2): std9-ok whose least definition's declaration fails (R0's header `{origin h, origin h}`: DuplicateBinding_Kd; R0
-    // holding `var next: Option<R0>`: InvalidInlineLayout_Kd) still holds the component's one AnalysisLimit_Kd, written on every path of
-    // R0's conformance check, its early exit included, and no other definition reports a Language record for its Resource failure; the twin
-    // fails R1's header instead. C4 ruling 20: the header's own record is independent of the limit (its check reads the header or the
-    // layout, not the inference), so the rows read the header codes too: DuplicateBinding_Kd and InvalidInlineLayout_Kd at the declaration
-    // (an entry's third part names its site, else the definition's `Self is RC`). C-545 B2 (F's twins rv1-f and
-    // rv1-s, labelled before any run by SPEC 8.3.3 Limits, 23.1.1-23.1.2): std9-ok whose contract and definitions gain
-    // `g(self: ref/Self, x: ref/Box)`, Box resting on a syntax recovery (lim-box) or well formed (lim-box-s), still holds the one
-    // AnalysisLimit_Kd at R0, which depends on nothing the check found, and no AssociatedTypeInferenceFailed_Kd; records of a check
-    // reading Box (g's comparison) may rest.
-    [Theory]
-    [InlineData("std9-z1", "AnalysisLimit_Kd@struct R0 | AssociatedTypeInferenceFailed_Kd@struct R0")]
-    [InlineData("std9-z2", "AnalysisLimit_Kd@struct R0 | AssociatedTypeInferenceFailed_Kd@struct R0")]
-    [InlineData("std9-ok", "AnalysisLimit_Kd@struct R0")]
-    [InlineData("conf9", "AnalysisLimit_Kd@struct R0 | AssociatedTypeInferenceFailed_Kd@struct R5")]
-    [InlineData("conf9-reversed", "AnalysisLimit_Kd@struct R0 | AssociatedTypeInferenceFailed_Kd@struct R5")]
-    [InlineData("nest9", "AnalysisLimit_Kd@struct GA")]
-    [InlineData("nest9-reversed", "AnalysisLimit_Kd@struct GA")]
-    [InlineData("lim-dup", "AnalysisLimit_Kd@struct R0 {origin h, origin h} | DuplicateBinding_Kd@struct R0 {origin h, origin h}@struct")]
-    [InlineData("lim-layout", "AnalysisLimit_Kd@struct R0 | InvalidInlineLayout_Kd@struct R0@struct")]
-    [InlineData("lim-dup-r1", "AnalysisLimit_Kd@struct R0 | DuplicateBinding_Kd@struct R1 {origin h, origin h}@struct")]
-    [InlineData("lim-box", "AnalysisLimit_Kd@struct R0")]
-    [InlineData("lim-box-s", "AnalysisLimit_Kd@struct R0")]
-    public void TheLimitRecordIsTheComponentsOneAndAStandingErrorStays(string form, string records)
+    // A class, so a collection, of its own, which runs beside the others (LongestCollectionsFirst).
+    public sealed class RingTests
     {
-        var ok = Verification.AssociatedInferenceWorkloads.RingWithZ(true, "i32");
-        var program = form switch
-        {
-            "std9-z1" => Verification.AssociatedInferenceWorkloads.RingWithZ(true, "i64"),
-            "std9-z2" => Verification.AssociatedInferenceWorkloads.RingWithZ(false, "i64"),
-            "std9-ok" => ok,
-            "lim-dup" => ok.Replace("struct R0\n", "struct R0 {origin h, origin h}\n", StringComparison.Ordinal),
-            "lim-layout" => ok.Replace("struct R0\n", "struct R0\n    var next: Option<R0>\n", StringComparison.Ordinal),
-            "lim-dup-r1" => ok.Replace("struct R1\n", "struct R1 {origin h, origin h}\n", StringComparison.Ordinal),
-            "lim-box" or "lim-box-s" => $"open struct L0<X>\n    public var n: i32 = 0\nopen struct Box : L0<i32{(form == "lim-box" ? string.Empty : ">")}\n" +
-                ok.Replace("    func f(self: ref/Self) -> Self.Z\n", "    func f(self: ref/Self) -> Self.Z\n    func g(self: ref/Self, x: ref/Box) -> i32\n", StringComparison.Ordinal)
-                    .Replace("    public func f(self: ref/Self) -> i32 => 0\n", "    public func f(self: ref/Self) -> i32 => 0\n    public func g(self: ref/Self, x: ref/Box) -> i32 => 0\n", StringComparison.Ordinal),
-            "conf9" => Verification.AssociatedInferenceWorkloads.RingWithConflict(),
-            "conf9-reversed" => Verification.AssociatedInferenceWorkloads.Reversed(Verification.AssociatedInferenceWorkloads.RingWithConflict()),
-            "nest9" => Verification.AssociatedInferenceWorkloads.NestedRing(),
-            _ => Verification.AssociatedInferenceWorkloads.Reversed(Verification.AssociatedInferenceWorkloads.NestedRing()),
-        };
-        var expected = records.Split(" | ").Select(x => x.Split('@')).Select(x => $"{x[0]}@{program.IndexOf(x.Length > 2 ? x[2] : "Self is RC", program.IndexOf(x[1] + "\n", StringComparison.Ordinal), StringComparison.Ordinal)}");
-        var actual = CompilationTestHelper.BindingErrors(MinimalEmissionTest.Analyze(program))
-            .Where(static x => x.Code is nameof(Kimi.DiagnosticCode.AnalysisLimit_Kd) or nameof(Kimi.DiagnosticCode.AssociatedTypeInferenceFailed_Kd) or
-                nameof(Kimi.DiagnosticCode.DuplicateBinding_Kd) or nameof(Kimi.DiagnosticCode.InvalidInlineLayout_Kd)).Select(static x => $"{x.Code}@{x.Span.Start}");
-        Assert.Equal((form, string.Join(" | ", expected.Order(StringComparer.Ordinal))), (form, string.Join(" | ", actual.Order(StringComparer.Ordinal))));
-    }
+        // C4 ruling 17 C4: 65,536 states over 20,000 bindings, the decision at the limit reading every binding once. PLAN Q-1724: each state reads the
+        // next one's, so a run inside the run that read it nested 17,000 deep, past the stack; they are evaluated from one list.
+        [Fact]
+        public void ARingOfTenThousandDefinitionsStaysWithinTheStack() => AssertOneLimitRecord(10000);
 
-    [Fact]
-    public void ARingPastTheBoundIsOneResourceRecordAtItsLeastDefinition() => AssertOneLimitRecord(9);
-
-    // PLAN Q-1724 (SPEC 8.3.3 Limits, 23.1.2; IMPL A.4): a ring is one component whatever its size: accepted, or one record a definition that
-    // has no Type, or past the bound the one limit at the least definition, never a stack overflow. In the rings of 8,000 every header names a
-    // value that has none, so each binds inside its conformance's check: one that asked there for the conformance that it names, for a proof
-    // that no header needs, checked the 8,000 conformances one inside the other. A ring of written values (SPEC 8.5.1) is one record, at the
-    // conformance that is checked first, the first declared.
-    [Theory]
-    [InlineData("open", 3, 3, "AssociatedTypeInferenceFailed_Kd")]
-    [InlineData("open", 100, 100, "AssociatedTypeInferenceFailed_Kd")]
-    [InlineData("open", 8000, 1, "AnalysisLimit_Kd")]
-    [InlineData("source", 3, 0, "")]
-    [InlineData("source", 100, 0, "")]
-    [InlineData("premise", 3, 0, "")]
-    [InlineData("premise", 100, 0, "")]
-    [InlineData("premise", 8000, 1, "AnalysisLimit_Kd")]
-    [InlineData("generic", 3, 0, "")]
-    [InlineData("generic", 100, 0, "")]
-    [InlineData("condition", 3, 0, "")]
-    [InlineData("condition", 100, 1, "AnalysisLimit_Kd")]
-    [InlineData("written", 3, 1, "InvalidAssociatedType_Kd")]
-    [InlineData("written", 100, 1, "InvalidAssociatedType_Kd")]
-    [InlineData("parameter", 3, 0, "")]
-    [InlineData("parameter", 100, 0, "")]
-    public void ARingIsAcceptedOrRecordedAtEverySize(string shape, int size, int records, string code)
-    {
-        var program = Verification.AssociatedInferenceWorkloads.Ring(shape, size);
-        var c = MinimalEmissionTest.Analyze(program);
-        var errors = CompilationTestHelper.BindingErrors(c);
-        Assert.Equal((shape, size, records, code), (shape, size, errors.Length, string.Join(" | ", errors.Select(static x => x.Code).Distinct())));
-        if (records == 0)
+        // C4 ruling 17 B2, C1 (the review's probes, labelled before any run, `C4\review-rev3.md` §1): past the bound the component's one
+        // AnalysisLimit_Kd is at its least definition by full name, in every declaration order (nest9: GA.R0 before GB.R0), and a binding's
+        // Error that stands is its conformance's own record beside it (std9: R0.Z's constant sources i32 and i64; conf9: R5.X's), whichever
+        // of the contract's values or the sources is declared first; no other definition reports a Language record for a Resource failure.
+        // Each entry names a record's code and the definition whose `Self is RC` holds it; the headers' records over a failed conformance stay
+        // open (dependent). C4 ruling 19 D1 (the delta read's lim-dup, lim-layout and lim-dup-r1, labelled before any run by SPEC 8.3.3 Limits,
+        // 23.1.1-23.1.2): std9-ok whose least definition's declaration fails (R0's header `{origin h, origin h}`: DuplicateBinding_Kd; R0
+        // holding `var next: Option<R0>`: InvalidInlineLayout_Kd) still holds the component's one AnalysisLimit_Kd, written on every path of
+        // R0's conformance check, its early exit included, and no other definition reports a Language record for its Resource failure; the twin
+        // fails R1's header instead. C4 ruling 20: the header's own record is independent of the limit (its check reads the header or the
+        // layout, not the inference), so the rows read the header codes too: DuplicateBinding_Kd and InvalidInlineLayout_Kd at the declaration
+        // (an entry's third part names its site, else the definition's `Self is RC`). C-545 B2 (F's twins rv1-f and
+        // rv1-s, labelled before any run by SPEC 8.3.3 Limits, 23.1.1-23.1.2): std9-ok whose contract and definitions gain
+        // `g(self: ref/Self, x: ref/Box)`, Box resting on a syntax recovery (lim-box) or well formed (lim-box-s), still holds the one
+        // AnalysisLimit_Kd at R0, which depends on nothing the check found, and no AssociatedTypeInferenceFailed_Kd; records of a check
+        // reading Box (g's comparison) may rest.
+        [Theory]
+        [InlineData("std9-z1", "AnalysisLimit_Kd@struct R0 | AssociatedTypeInferenceFailed_Kd@struct R0")]
+        [InlineData("std9-z2", "AnalysisLimit_Kd@struct R0 | AssociatedTypeInferenceFailed_Kd@struct R0")]
+        [InlineData("std9-ok", "AnalysisLimit_Kd@struct R0")]
+        [InlineData("conf9", "AnalysisLimit_Kd@struct R0 | AssociatedTypeInferenceFailed_Kd@struct R5")]
+        [InlineData("conf9-reversed", "AnalysisLimit_Kd@struct R0 | AssociatedTypeInferenceFailed_Kd@struct R5")]
+        [InlineData("nest9", "AnalysisLimit_Kd@struct GA")]
+        [InlineData("nest9-reversed", "AnalysisLimit_Kd@struct GA")]
+        [InlineData("lim-dup", "AnalysisLimit_Kd@struct R0 {origin h, origin h} | DuplicateBinding_Kd@struct R0 {origin h, origin h}@struct")]
+        [InlineData("lim-layout", "AnalysisLimit_Kd@struct R0 | InvalidInlineLayout_Kd@struct R0@struct")]
+        [InlineData("lim-dup-r1", "AnalysisLimit_Kd@struct R0 | DuplicateBinding_Kd@struct R1 {origin h, origin h}@struct")]
+        [InlineData("lim-box", "AnalysisLimit_Kd@struct R0")]
+        [InlineData("lim-box-s", "AnalysisLimit_Kd@struct R0")]
+        public void TheLimitRecordIsTheComponentsOneAndAStandingErrorStays(string form, string records)
         {
-            Assert.True(c.Generate(TextWriter.Null), $"{shape} {size}: {MinimalEmissionTest.Describe(c)}");
+            var ok = Verification.AssociatedInferenceWorkloads.RingWithZ(true, "i32");
+            var program = form switch
+            {
+                "std9-z1" => Verification.AssociatedInferenceWorkloads.RingWithZ(true, "i64"),
+                "std9-z2" => Verification.AssociatedInferenceWorkloads.RingWithZ(false, "i64"),
+                "std9-ok" => ok,
+                "lim-dup" => ok.Replace("struct R0\n", "struct R0 {origin h, origin h}\n", StringComparison.Ordinal),
+                "lim-layout" => ok.Replace("struct R0\n", "struct R0\n    var next: Option<R0>\n", StringComparison.Ordinal),
+                "lim-dup-r1" => ok.Replace("struct R1\n", "struct R1 {origin h, origin h}\n", StringComparison.Ordinal),
+                "lim-box" or "lim-box-s" => $"open struct L0<X>\n    public var n: i32 = 0\nopen struct Box : L0<i32{(form == "lim-box" ? string.Empty : ">")}\n" +
+                    ok.Replace("    func f(self: ref/Self) -> Self.Z\n", "    func f(self: ref/Self) -> Self.Z\n    func g(self: ref/Self, x: ref/Box) -> i32\n", StringComparison.Ordinal)
+                        .Replace("    public func f(self: ref/Self) -> i32 => 0\n", "    public func f(self: ref/Self) -> i32 => 0\n    public func g(self: ref/Self, x: ref/Box) -> i32 => 0\n", StringComparison.Ordinal),
+                "conf9" => Verification.AssociatedInferenceWorkloads.RingWithConflict(),
+                "conf9-reversed" => Verification.AssociatedInferenceWorkloads.Reversed(Verification.AssociatedInferenceWorkloads.RingWithConflict()),
+                "nest9" => Verification.AssociatedInferenceWorkloads.NestedRing(),
+                _ => Verification.AssociatedInferenceWorkloads.Reversed(Verification.AssociatedInferenceWorkloads.NestedRing()),
+            };
+            var expected = records.Split(" | ").Select(x => x.Split('@')).Select(x => $"{x[0]}@{program.IndexOf(x.Length > 2 ? x[2] : "Self is RC", program.IndexOf(x[1] + "\n", StringComparison.Ordinal), StringComparison.Ordinal)}");
+            var actual = CompilationTestHelper.BindingErrors(MinimalEmissionTest.Analyze(program))
+                .Where(static x => x.Code is nameof(Kimi.DiagnosticCode.AnalysisLimit_Kd) or nameof(Kimi.DiagnosticCode.AssociatedTypeInferenceFailed_Kd) or
+                    nameof(Kimi.DiagnosticCode.DuplicateBinding_Kd) or nameof(Kimi.DiagnosticCode.InvalidInlineLayout_Kd)).Select(static x => $"{x.Code}@{x.Span.Start}");
+            Assert.Equal((form, string.Join(" | ", expected.Order(StringComparer.Ordinal))), (form, string.Join(" | ", actual.Order(StringComparer.Ordinal))));
         }
-        else
+
+        [Fact]
+        public void ARingPastTheBoundIsOneResourceRecordAtItsLeastDefinition() => AssertOneLimitRecord(9);
+
+        // PLAN Q-1724 (SPEC 8.3.3 Limits, 23.1.2; IMPL A.4): a ring is one component whatever its size: accepted, or one record a definition that
+        // has no Type, or past the bound the one limit at the least definition, never a stack overflow. In the rings of 8,000 every header names a
+        // value that has none, so each binds inside its conformance's check: one that asked there for the conformance that it names, for a proof
+        // that no header needs, checked the 8,000 conformances one inside the other. A ring of written values (SPEC 8.5.1) is one record, at the
+        // conformance that is checked first, the first declared.
+        [Theory]
+        [InlineData("open", 3, 3, "AssociatedTypeInferenceFailed_Kd")]
+        [InlineData("open", 100, 100, "AssociatedTypeInferenceFailed_Kd")]
+        [InlineData("open", 8000, 1, "AnalysisLimit_Kd")]
+        [InlineData("source", 3, 0, "")]
+        [InlineData("source", 100, 0, "")]
+        [InlineData("premise", 3, 0, "")]
+        [InlineData("premise", 100, 0, "")]
+        [InlineData("premise", 8000, 1, "AnalysisLimit_Kd")]
+        [InlineData("generic", 3, 0, "")]
+        [InlineData("generic", 100, 0, "")]
+        [InlineData("condition", 3, 0, "")]
+        [InlineData("condition", 100, 1, "AnalysisLimit_Kd")]
+        [InlineData("written", 3, 1, "InvalidAssociatedType_Kd")]
+        [InlineData("written", 100, 1, "InvalidAssociatedType_Kd")]
+        [InlineData("parameter", 3, 0, "")]
+        [InlineData("parameter", 100, 0, "")]
+        public void ARingIsAcceptedOrRecordedAtEverySize(string shape, int size, int records, string code)
         {
-            Assert.Equal(program.IndexOf("Self is ", program.IndexOf("struct C0", StringComparison.Ordinal), StringComparison.Ordinal), errors.Min(static x => x.Span.Start));
+            var program = Verification.AssociatedInferenceWorkloads.Ring(shape, size);
+            var c = MinimalEmissionTest.Analyze(program);
+            var errors = CompilationTestHelper.BindingErrors(c);
+            Assert.Equal((shape, size, records, code), (shape, size, errors.Length, string.Join(" | ", errors.Select(static x => x.Code).Distinct())));
+            if (records == 0)
+            {
+                Assert.True(c.Generate(TextWriter.Null), $"{shape} {size}: {MinimalEmissionTest.Describe(c)}");
+            }
+            else
+            {
+                Assert.Equal(program.IndexOf("Self is ", program.IndexOf("struct C0", StringComparison.Ordinal), StringComparison.Ordinal), errors.Min(static x => x.Span.Start));
+            }
         }
     }
 

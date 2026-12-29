@@ -141,11 +141,6 @@ internal sealed partial class HoverBuilder
                         this.Visit(input);
                     }
 
-                    if (accessor.ReturnType is { } output)
-                    {
-                        this.Visit(output);
-                    }
-
                     break;
                 case SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Operands.Length: >= 2 } conditional:
                     this.Visit(conditional.Operands[0]);

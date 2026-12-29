@@ -71,7 +71,7 @@ public class ClosedTypeConstraintBindingTest
     public void LateInvalidClosedSubjectRevokesDependentCertificates(bool reverse)
     {
         const string source = "public struct Source\n    string is Copy\n    Self is Origin\n";
-        const string target = "public struct Target\n    Source is Origin\n    Self is Origin\n    public computed value: i32\n        get(self: ref/Self) -> i32 => 1\n    public func read() -> i32 => 1\n";
+        const string target = "public struct Target\n    Source is Origin\n    Self is Origin\n    public computed value: i32\n        get(self: ref/Self) => 1\n    public func read() -> i32 => 1\n";
         var c = MinimalEmissionTest.Analyze("public contract Origin\n" + (reverse ? target + source : source + target) + "let x = Target.read()");
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete);

@@ -241,7 +241,7 @@ public class CopyOperationTest
     {
         var (c, definition, type) = CopyQuestion(program);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-        Assert.Equal((ground, copy), (c.Binding.CopyGroundOf(type, out _).ToString(), c.Types.Copies(definition).Copy(type)));
+        Assert.Equal((ground, copy), (c.Binding.CopyGroundOf(type, []).ToString(), c.Types.Copies(definition).Copy(type)));
         Assert.Equal(copy, c.Binding.ProveCopy(type, c.Binding.EffectPremises(definition), Binding.QuerySite.AfterPass) == ConstraintProof.Proven);
     }
 
@@ -260,7 +260,7 @@ public class CopyOperationTest
     {
         var (c, definition, type) = CopyQuestion(declaration + Asks + "S<i32>) => ()");
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Equal(("No", false), (c.Binding.CopyGroundOf(type, out _).ToString(), c.Types.Copies(definition).Copy(type)));
+        Assert.Equal(("No", false), (c.Binding.CopyGroundOf(type, []).ToString(), c.Types.Copies(definition).Copy(type)));
         Assert.NotEqual(ConstraintProof.Proven, c.Binding.ProveCopy(type, c.Binding.EffectPremises(definition), Binding.QuerySite.AfterPass));
     }
 

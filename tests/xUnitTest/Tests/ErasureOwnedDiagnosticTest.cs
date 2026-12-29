@@ -448,7 +448,7 @@ public class ErasureOwnedDiagnosticTest
     [InlineData("move", "struct G {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc k(x: ref{origin a}/i32) -> (" + Told + ") -> i32\n§    let g = G.init(x)\n    return func [g@move] (p) => 0\n", "    a outlives static\n", "func [g@move] (p) => 0")]
     [InlineData("var", "func k(x: ref{origin a}/i32) -> i32\n§    var s = x\n    let f: (" + Told + ") -> i32 = func [s] (p) => s@follow\n    return 0\n", "    a outlives static\n", "func [s] (p) => s@follow")]
     [InlineData("default", "func take(x: ref{origin a}/i32, f: (" + Told + ") -> i32 = " + OwnInput + ") -> i32\n§    return 0\n", "    a outlives static\n", OwnInput)]
-    [InlineData("getter", "struct S {origin a}\n§    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\n    public computed f: (" + Told + ") -> i32\n        get() -> (" + Told + ") -> i32\n            let y = self.x\n            return func [y] (p) => y@follow\n", "    a outlives static\n", "func [y] (p) => y@follow")]
+    [InlineData("getter", "struct S {origin a}\n§    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\n    public computed f: (" + Told + ") -> i32\n        get()\n            let y = self.x\n            return func [y] (p) => y@follow\n", "    a outlives static\n", "func [y] (p) => y@follow")]
 
     // The literal is the whole body of the function around it: that function's own input proves it, or a default argument and a written Type that only its signature's premises may prove.
     [InlineData("expression", "func k(x: ref{origin a}/i32§) -> (" + Told + ") -> i32 => " + OwnInput, ", q: " + Told, OwnInput)]
