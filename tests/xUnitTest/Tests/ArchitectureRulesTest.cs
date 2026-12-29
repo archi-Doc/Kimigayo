@@ -50,7 +50,6 @@ public class ArchitectureRulesTest
     private const string PropositionContractSites =
         "Binding.AdmittedForms.cs=2;" +
         "Binding.ArithmeticDiagnostics.cs=1;" +
-        "Binding.ArithmeticOperators.cs=1;" +
         "Binding.AssociatedTypes.cs=1;" +
         "Binding.Capabilities.cs=3;" +
         "Binding.ComparisonProofs.cs=1;" +
