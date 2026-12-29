@@ -144,8 +144,7 @@ public partial class RawPointerSyntaxTest
     // Elsewhere it is inferred: at another pointee Type (n3, x4, k1, x4l, k1l; through a raw layer in the Core, 13.5.1: nr-reinterp) and for a
     // `usize`, an integer literal or `null` (15.3.6), in a statement, a result, a Field initializer or a default argument; an integer
     // literal beside a pointer stays a mismatch (12.3: t3i). A destination that refuses an Origin taken so records that relation (x2 to
-    // ne1, x3, d3-q2 C, l1l, x6l, ne1l, r3-vl1, r3-vl1c, r3-vl1x, same-i), also beside a written Origin that differs from the operand's
-    // (x9); a nested omission of a parameter stays its own record (a1).
+    // ne1, x3, d3-q2 C, l1l, x6l, ne1l, r3-vl1, r3-vl1c, r3-vl1x, same-i); a nested omission of a parameter stays its own record (a1).
     [Theory]
     [InlineData("func take(b: ref/i32, p: raw/ref{b}/i32) => ()\nfunc f(b: ref/i32, p: raw/ref{b}/i32)\n    take(b, p@raw/ref/i32)", null)] // a4
     [InlineData("func take(b: ref/i32, p: raw/ref{b}/i32) => ()\nfunc f(b: ref/i32, p: raw/ref{b}/i32)\n    take(b, p@raw/((ref/i32)))", null)] // n1
@@ -155,7 +154,6 @@ public partial class RawPointerSyntaxTest
     [InlineData("struct Holder {origin a}\n    internal let q: raw/ref{a}/i32 = null@raw/ref/i32\n    internal init() => ()", null)] // n6
     [InlineData("func take(b: ref/i32, p: raw/ref{b}/i32 = null@raw/ref/i32) => ()\nfunc f(b: ref/i32) => take(b)", null)] // d1
     [InlineData("func takeC64(c: ref/i32, p: raw/ref{c}/i64) => ()\nfunc f(b: ref/i32, c: ref/i32, p: raw/ref{b}/i32)\n    takeC64(c, p@raw/ref/i64)", null)] // x4
-    [InlineData("func takeR(c: ref/i32, q: raw/ref{c}/Option<ref{c}/i32>) => ()\nfunc f(b: ref/i32, c: ref/i32, p: raw/ref{b}/Option<ref{b}/i32>)\n    takeR(c, p@raw/(ref/Option<ref{c}/i32>))", "UnprovenOriginRelation_Kd: p@raw/(ref/Option<ref{c}/i32>)")] // x9
     [InlineData("func use2<T>(x: T, y: T) => ()\nfunc f(b: ref/i32, c: ref/i32, p: raw/ref{b}/i32, s: raw/ref{c}/i64)\n    use2(p@raw/ref/i64, s)", null)] // k1
     [InlineData("struct Cursor {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nfunc sink<T>(x: T) => ()\nfunc f(b: ref/i32, c: ref/i32, p: raw/ref{b}/Option<raw/i32>)\n    var k0: Cursor{origin k} = Cursor.init(c)\n    sink(p@raw/(ref/Option<raw/i32>))", null)] // nr-reinterp
     [InlineData("func use2<T>(x: T, y: T) => ()\nfunc f(b: ref/i32, p: raw/ref{b}/i32)\n    use2(p@raw/ref/i32, p)", null)] // rev4v
@@ -195,6 +193,19 @@ public partial class RawPointerSyntaxTest
     [InlineData("func put(p: raw/ref{origin a}/i32, v: ref{a}/i32)\n    unsafe => *p = v\nfunc shape(target: uniq/ref{origin a}/i32, q: ref{a}/i32)\n    var local: i32 = 7\n    var x0: ref{a}/i32 = q\n    var p = x0@raw@raw/(ref/i32)\n    var r = local@ref\n    put(p, r)\n    target@follow = x0\n    local = 2", "UnsatisfiedOriginRelation_Kd: x0@raw@raw/(ref/i32)")] // same-i
     public void APointerTargetTakesTheOperandsOrigins(string declarations, string? record)
         => Assert.Equal(record is null ? [] : [record], Records(declarations));
+
+    // SPEC 15.6.1, 5.4: a target that writes one Origin and takes another from the operand is a Type of its own, whose relations the conversion owes, a
+    // layer's and a declared clause's alike: a callee and a Closure trust them in the Type of a pointer that they never read.
+    [Theory]
+    [InlineData("func later(b: ref/string, c: ref/string, q: raw/ref{b}/Option<ref{c}/string>) -> ref{b}/string => c\nfunc keep(b: ref/string, c: ref/string, p: raw/ref{b}/Option<ref{b}/string>) -> ref{b}/string => later(b, c, p@raw/(ref/Option<ref{c}/string>))", "UnprovenOriginRelation_Kd: raw/(ref/Option<ref{c}/string>)")] // w-run-i: `later` hands out c at b by what the Type of q says
+    [InlineData("struct View {origin a, origin z}\n    z outlives a\n    public let one: ref{a}/string\n    public let two: ref{z}/string\n    public init(one: ref{a}/string, two: ref{z}/string)\n        self.one = one\n        self.two = two\nfunc later(b: ref/string, c: ref/string, q: raw/View{a: b, z: c}) -> ref{b}/string => c\nfunc keep(b: ref/string, c: ref/string, p: raw/View{a: b, z: b}) -> ref{b}/string => later(b, c, p@raw/View{z: c})", "UnprovenOriginRelation_Kd: raw/View{z: c}")] // w-clause-i
+    [InlineData("func later(b: ref/string, c: ref/string, q: raw/ref{b}/Option<ref{c}/string>) -> ref{b}/string => c\nfunc keep(b: ref/string, c: ref/string, p: raw/ref{b}/Option<ref{b}/string>) -> ref{b}/string\n    let f = func () -> ref{b}/string => later(b, c, p@raw/(ref/Option<ref{c}/string>))\n    return f()", "UnprovenOriginRelation_Kd: raw/(ref/Option<ref{c}/string>)")] // w-closure-i
+    [InlineData("func later(b: ref/string, c: ref/string, q: raw/ref{b}/Option<ref{c}/string>) -> ref{b}/string => c\nfunc keep(b: ref/string, c: ref/string, p: raw/ref{b}/Option<ref{b}/string>) -> ref{b}/string\n    c outlives b\n    return later(b, c, p@raw/(ref/Option<ref{c}/string>))")] // w-premised
+    [InlineData("func hand(b: ref/i32, c: ref/i32, p: raw/ref{b}/Option<ref{b}/i32>)\n    let q = p@raw/(ref/Option<ref{c}/i32>)", "UnprovenOriginRelation_Kd: raw/(ref/Option<ref{c}/i32>)")] // w-local-i
+    [InlineData("func takeR(c: ref/i32, q: raw/ref{c}/Option<ref{c}/i32>) => ()\nfunc f(b: ref/i32, c: ref/i32, p: raw/ref{b}/Option<ref{b}/i32>)\n    takeR(c, p@raw/(ref/Option<ref{c}/i32>))", "UnprovenOriginRelation_Kd: p@raw/(ref/Option<ref{c}/i32>)", "UnprovenOriginRelation_Kd: raw/(ref/Option<ref{c}/i32>)")] // x9: the argument and the target
+    [InlineData("func takeR(c: ref/i32, q: raw/ref{c}/Option<ref{c}/i32>) => ()\nfunc f(b: ref/i32, c: ref/i32, p: raw/ref{b}/Option<ref{b}/i32>)\n    takeR(c, p@raw/u8@raw/(ref/Option<ref{c}/i32>))")] // its way out
+    [InlineData("struct Node {origin a}\n    public let n: i32\n    public let name: ref{a}/i32\n    public init(n: i32, name: ref{a}/i32)\n        self.n = n\n        self.name = name\nfunc count(b: ref/i32, c: ref/i32, x: raw/Node{b}) -> ref{c}/i32\n    unsafe\n        let r = (*x)@ref\n        let p = r@raw@raw/(ref/Node)\n        _ = p\n        return r.n@ref")] // a-taken: the operand's own Type owes nothing more
+    public void ATargetBesideTheOperandsTypeOwesItsRelations(string declarations, params string[] records) => Assert.Equal(records, Records(declarations));
 
     // SPEC 5.1, 13.4 (the owner's O-1349): `==` and `!=` compare two pointers of the same Type, Origins aside, at any
     // depth and with an Origin still open; another pointee Type or kind of borrow stays a mismatch.
