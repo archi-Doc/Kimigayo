@@ -2634,6 +2634,34 @@ public class ConformanceConditionTest
         }
     }
 
+    // SPEC 8.6.2, 8.9.2, 15.3.5 (DECISIONS Q89; PLAN G3827; `q1754/g3827/p/e-*`): a circle through a requirement's Constraint is such a circle. Panel is Drawn only if Rim<Panel> is an Album, whose Cover holds a Page
+    // that lists by `Panel is Drawn` or by its last Name. So the use in `go` owes what Note takes, `q outlives static`. Accepted before, and `go` gave freed storage natively.
+    [Fact]
+    public void AWayThatLeadsBackThroughARequirementsConstraintFreesNothing()
+    {
+        const string Source = "contract Keyed\n    associate Key\nstruct Name {origin a}\n    Self is Keyed\n    associate Keyed.Key is Option<ref{static}/ref{a}/i32>\n    public let text: ref{a}/i32\ncontract Lister\ncontract ByRow: Lister\ncontract ByRank: Lister\n" +
+            "struct Table<T, I, K>\n    Self is ByRow when T is Drawn, I is Keyed\n    Self is ByRank when K is Keyed\n    public let row: Option<(T, I, K)>\nstruct Page<D>\n    D is Lister\n    public let d: Option<D>\ncontract Keeper<V>\n" +
+            "    func keep(v: V) -> ref{static}/i32\ncontract Album<V>\n    associate Cover is Keeper<V>\ncontract ByFrame<V>: Album<V>\ncontract ByPanel<V>: Album<V>\ncontract Drawn\n" +
+            "    func draw<U>(self: ref/Self, u: ref/U, z: ref{origin c}/i32) -> i32\n        U is Rim<Self>{s: c, t: static}\n";
+        string[] types =
+        [
+            "struct Plain {origin s}\n    Self is Keeper<ref{s}/i32>\n    public let x: Option<ref{s}/i32>\n    public func keep(v: ref{s}/i32) -> ref{static}/i32 => $abort(\"none\")\n",
+            "struct Note {origin s, origin t}\n    Self is Keeper<ref{s}/i32>\n    public let page: Option<Page<Table<Panel, Name{s}, Name{t}>>>\n    public func keep(v: ref{s}/i32) -> ref{static}/i32 => v\n",
+            "struct Rim<X> {origin s, origin t}\n    Self is ByFrame<ref{s}/i32> when X is Frame\n        associate Album<ref{s}/i32>.Cover is Plain{s}\n    Self is ByPanel<ref{s}/i32> when X is Panel\n        associate Album<ref{s}/i32>.Cover is Note{s: s, t: t}\n    public let x: Option<(ref{s}/i32, ref{t}/i32)>\n    public init() => self.x = .None\n",
+            "open struct Frame\n    Self is Drawn\n    public init() => ()\n    public func draw<U>(self: ref/Self, u: ref/U, z: ref{origin c}/i32) -> i32\n        U is Album<ref{c}/i32>\n        return 1\n",
+            "struct Panel: Frame\n    public init(): base() => ()\n",
+        ];
+        foreach (var given in new[] { "    q outlives static\n", string.Empty })
+        {
+            foreach (var order in new[] { types, types.Reverse() })
+            {
+                var use = $"func cover<U, V>(u: ref/U, z: V) -> ref{{static}}/i32\n    U is Album<V>\n    return U.(Album<V>).Cover.keep(z@move)\n" +
+                    $"func go(x: ref{{origin q}}/i32) -> ref{{static}}/i32\n{given}    let u: Rim<Panel>{{s: q, t: static}} = Rim.init()\n    return cover(u@ref, x)\n";
+                OriginRelationDiagnosticTest.AssertRecords(given, Source + string.Concat(order) + use, given.Length != 0 ? string.Empty : "UnprovenOriginRelation_Kd cover(u@ref, x)", null);
+            }
+        }
+    }
+
     // SPEC 8.3.3, 15.6.1 (DECISIONS Q89; `q1754/rvc/p/e1-*`, `q1754/x/e1n`): in a circle an input gives only what is owed whichever way holds. Chapter is listed by Leaf, whose own list comes back to it through Node or
     // holds by Book, and so owes nothing, or by Name. So Book's `Hold<Chapter{p}>` does not give the `p outlives static` of its result, unless Leaf owes it too.
     [Theory]
