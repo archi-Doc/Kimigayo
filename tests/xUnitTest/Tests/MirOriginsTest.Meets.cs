@@ -141,6 +141,26 @@ public sealed partial class MirOriginsTest
         Assert.Equal(problems, string.Join('|', form == "case" ? OriginsByCase(c) : Origins(c)));
     }
 
+    // SPEC 15.3.6 ("equal and solved as one"; PLAN G3984): y and w bound each other, so whether their upper bounds give them a candidate is asked of xS, the one from outside,
+    // which has none, and both read h: the Closure handed `a` out as `{g}` (77 of a freed value for 41). In `case` they read h where s is ref alone. `down`: a Closure's
+    // `{y}` leads to `{h}`, which was refused.
+    [Theory]
+    [InlineData("one", "", "UnprovenOriginRelation_Kd u")]
+    [InlineData("one", "    h outlives g\n", "")]
+    [InlineData("case", "", "UnprovenOriginRelation_Kd u @ref")]
+    [InlineData("case", "    h outlives g\n", "")]
+    [InlineData("down", "", "")]
+    public void ACycleReadsTheSideThatItsBoundsFromOutsideGive(string form, string given, string problems)
+    {
+        var program = Slot + "struct K {origin s, origin t}\n    s outlives t\n    public let v: ref{s}/i32\n    public let w: ref{t}/i32\n    public init(v: ref{s}/i32, w: ref{t}/i32)\n" +
+            $"        self.v = v\n        self.w = w\nfunc f<s/T>(a: ref/i32, g: ref/i32, h: ref/i32, q: Option<s/T>) -> ref{{g}}/i32\n    s is owner or ref\n    a outlives h\n{given}" +
+            $"    var k: Option<K{{s: origin xS, t: g}}> = .None\n    var cy: Option<{(form == "case" ? "(D{origin y}, (s{y}/i32) -> i32)" : "uniq/ref{origin y}/i32")}> = .None\n    var cw: Option<D{{origin w}}> = .None\n" +
+            "    let e0: Option<ref{h}/ref{y}/i32> = .None\n    let e1: Option<ref{y}/ref{xS}/i32> = .None\n    let e2: Option<ref{y}/ref{w}/i32> = .None\n    let e3: Option<ref{w}/ref{y}/i32> = .None\n" +
+            (form == "down" ? "    let e = func [cw@move] (v: ref{y}/i32) -> ref{h}/i32 => v\n    return g\n" : "    let u: ref{y and xS}/i32 = a\n    let e = func [k@move, u] () -> ref{g}/i32 => u\n    return e()\n");
+        var c = MirBuildTest.Compile(program + Main);
+        Assert.Equal(problems, string.Join('|', form == "case" ? OriginsByCase(c) : Origins(c)));
+    }
+
     // PLAN G1975 (SPEC 15.3.6: "Each variable's other bounds are then checked against its candidate"; 15.6.5): an inferred region on the
     // right of a relation in a meet also reaches its candidate, at the place where the value enters the meet; each program leaked a value
     // out as `{q}`, or was read as static, when a reader outside the chains (the Closure, `Owned`, the published result) took the region as
