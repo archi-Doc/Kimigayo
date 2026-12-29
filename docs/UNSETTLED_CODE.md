@@ -120,3 +120,218 @@ public func main() => ()
 - **Today:** one record, `DuplicateBinding_Kd` at the first function (3:17, related to 2:16); none at the second. Dev's own (W-718, dev 262b619f1), the same on Q-1745's head (W-722).
 - **Cause:** a function's search for an earlier declaration of its Name (`Binding.DeclareKept`, Binding.Scopes.cs) ends at the newest member of the function group and does not look behind the group.
 - **Why it is not fixed:** nobody writes one Name for a variable and two functions with a purpose; the program is refused at its first collision, and once the Name that the record shows is changed, the second collision is reported or gone. No run was found that accepts such a program (the unit's 93 programs, 9,083 stored ones).
+
+## UC10 One held fact that reads very many values of its own ring
+
+- **Program:** one step is a requirement `g<i>` of C, its implementation in B, and a struct `E<i>`; from n = 75 steps on.
+
+  ```kimi
+  contract C
+      associate X
+      func g0(self: ref/Self) -> Option<Self.X>
+  contract Kind
+      associate Tag
+      func t(self: ref/Self) -> Self.Tag
+      func t2(self: ref/Self) -> Self.Tag
+  open struct B
+      Self is C
+      associate C.X is bool
+      public func g0(self: ref/Self) -> Option<E0.(Kind).Tag> => $abort("a")
+  open struct D : B
+  struct E0
+      Self is Kind
+      public func t(self: ref/Self) -> D.(C).X => $abort("a")
+      public func t2(self: ref/Self) -> bool => $abort("a")
+  ()
+  ```
+- **Right by SPEC:** valid (8.5.5: X and every Tag are bool), and accepted up to 255 steps; from 256 on the state limit refuses it (8.3.3 Limits; the states are n * n + n + 1). Wrong is the time.
+- **Today:** the time grows with the cube of n: 50 steps 1.5 s (before Q-1724 0.3 s), 75 4.8 s (0.3), 100 12 s (0.3), 150 53 s (1.2), 165 73 s (1.3), 180 114 s, 200 157 s (single runs beside others). 400 steps, past the state limit, end after 528 s with the limit's record, as before Q-1724 after 9.5 s. The same cause at one result Type that names n values: 2,000 of them 10 s (1.3). Since Q-1724 (7bcfa11a6f); the states are as before.
+- **Cause:** `AwaitState` (Binding, associated inference): the evaluation of a held fact names only the first state without an answer that it reads, and is made again from its start when that one is answered. So n values are n evaluations of up to n reads, for each of n holds.
+- **Why it is not fixed:** no line can say what a struct does whose 75 methods each name the associated Type of another struct that names its own. It ends. Ordinary code near it does not reach the cause: a visitor with 30, 75 and 150 methods and its heir takes the time it took before (`artifacts/units/q1724/ring/rv/vis`).
+
+## UC11 A ring past the state limit whose definitions have requirements without an associated Type
+
+- **Program:** the text below, then one step for each further definition `C<i>`: C0 without `CW` and `w`, naming C(i+1) and, in `z0` to `z3`, C(i+5), C(i+12), C(i+19) and C(i+26), all modulo n; n = 176 steps (`artifacts/units/q1724/ring/rv/l3/undec-176-4-v`; also `undecrev-`, `undec9-` and `gone-176-4-i`).
+
+  ```kimi
+  contract CC
+      associate X
+      func a(self: ref/Self) -> Self.X
+      func b(self: ref/Self) -> Self.X
+  contract CW
+      associate W
+      func w(self: ref/Self) -> Self.W
+  contract CZ
+      func z0(self: ref/Self) -> i32
+      func z1(self: ref/Self) -> i32
+      func z2(self: ref/Self) -> i32
+      func z3(self: ref/Self) -> i32
+  contract Q
+      associate X
+  contract Q2: Q
+      func b(self: ref/Self) -> Self.X
+  struct D<T>
+      T is B
+      Self is Q
+      Self is Q2 when T is Copy
+          public func b(self: ref/Self) -> i32 => $abort("a")
+  struct B
+      Self is Copy
+  struct C0
+      Self is CC
+      Self is CZ
+      Self is CW
+      public func w(self: ref/Self) -> D<B>.(Q).X => $abort("a")
+      public func a(self: ref/Self) -> C1.(CC).X => $abort("a")
+      public func b(self: ref/Self) -> i32 => $abort("a")
+      public func z0(self: ref/Self) -> C5.(CC).X => $abort("a")
+      public func z1(self: ref/Self) -> C12.(CC).X => $abort("a")
+      public func z2(self: ref/Self) -> C19.(CC).X => $abort("a")
+      public func z3(self: ref/Self) -> C26.(CC).X => $abort("a")
+  ```
+- **Right by SPEC:** `undec`: refused by its limit alone (8.3.3 Limits: the Proven and Error results that the request gave stand). `gone`: `MissingContractImplementation_Kd` five times.
+- **Today:** `undec`, `undecrev` and `undec9` have an `AssociatedTypeInferenceFailed_Kd` beside the limit's record; `gone` has it in place of one of the five. Since Q-1724 (7bcfa11a6f); refused before and after.
+- **Cause:** `RecordInferenceProblem` and `RecordProblemReads` (Binding, associated inference) ask `GivenUp`, which is true past the limit too, though the definition's run is not made again there.
+- **Why it is not fixed:** no line can say what a ring of 176 definitions with these requirements does. Only records of refused programs move.
+
+## UC12 `IncompatibleContractImplementation_Kd` beside a value at a limit, by the order of the declarations
+
+- **Program:**
+
+  ```kimi
+  contract CC
+      associate X
+      func a0(self: ref/Self) -> Self.X
+  contract R1: CC
+      func e(self: ref/Self) -> Self.X
+  struct B
+      Self is Copy
+  struct G<U>
+      U is Copy
+      Self is CC
+      public func a0(self: ref/Self) -> U => $abort("a")
+  struct C1
+      Self is CC
+      public func a0(self: ref/Self) -> C1.(CC).X => $abort("a")
+  struct C0<T>
+      Self is CC
+      associate CC.X is i32
+      public func a0(self: ref/Self) -> G<C3<B>.(CC).X>.(CC).X => $abort("a")
+  struct C3<T>
+      T is B
+      Self is CC
+      Self is R1 when T is Copy
+          public func e(self: ref/Self) -> i32 => $abort("a")
+      public func a0(self: ref/Self) -> C3<B>.(CC).X => $abort("a")
+  public func main() => ()
+  ```
+- **Right by SPEC:** invalid: C1's X is its own X and nothing else (8.5.5). The record at C0's `a0` should not depend on where C1 stands (23.1.2).
+- **Today:** as written, C0's conformance has an `IncompatibleContractImplementation_Kd` beside the records of C1 (`AssociatedTypeInferenceFailed_Kd`) and C3 (`AnalysisLimit_Kd`); with C1 as the last declaration it has none (`artifacts/units/q1724/ring/rv/v1/own-g-bad-x03-i`, `own-g-bad-03x-i`). Dev's own; Q-1724 (95f1acaf7a) moves which programs show it: of 900 cyclic programs in both orders 11 differed before it and 10 after.
+- **Cause:** `CompatibleRequirement` and `BindHeader` (Binding, contracts): a comparison that reads a projection over a value at a limit (`G<C3<B>.(CC).X>.(CC).X`) answers Refuted or Error where the header is formed, and rests on the limit where the projection failed while the header was bound.
+- **Why it is not fixed:** no line can say what a Type does whose value is its own value. 104 VALID forms were written to make it harmful (52 accepted, 52 at a limit): both compilers agree and none has the record.
+
+## UC13 A result's missing Origin behind an input whose Type rests on a limit
+
+- **Program:**
+
+  ```kimi
+  contract C
+      associate X
+  contract C2: C
+      func b(self: ref/Self) -> Self.X
+  struct View {origin source}
+      public let value: ref{source}/i32
+  struct D<T>
+      T is B
+      Self is C
+      Self is C2 when T is K
+          public func b(self: ref/Self) -> i32 => $abort("x")
+  contract K
+      func k(self: ref/Self) -> D<B>.(C).X
+  struct B
+      Self is K
+      public func k(self: ref/Self) -> i32 => $abort("x")
+  struct E
+      public func z(v: Option<D<B>.(C).X>, w: Option<ref{origin q}/i32>) -> View => $abort("x")
+  public func main() => ()
+  ```
+- **Right by SPEC:** `w` is not Owned whatever X is, so `View` has no default (15.4.3 rule 4): `MissingOriginBinding_Kd` at `View`, beside the record at D (23.1.2).
+- **Today:** D's `Unsupported_Kd` alone; with `w` written before `v` both records are there (`artifacts/units/q1724/ring/e/n1`, `n1rev`). Dev has the same. Since Q-1724 it is so too where E conforms to a Contract whose inference reads `z` (`e/n1L`), which had both before. Where X has failed by an ordinary fault, both records are there in both orders (`e/pf`, `pfL`, `pfP` and their `-rev`).
+- **Cause:** by reading, `OwnedWithoutConditionalBorrows` and `JudgeDeferredDefault` (Binding, `Binding.Origins.Annotations.cs`) end at the first input that is not proven Owned and take its cause; an input behind it that is not Owned by itself is not read.
+- **Why it is not fixed:** no line can say what a Type does whose value rests on a condition that asks the value. The program is refused either way, and the record comes once the first is mended.
+
+## UC14 A chain of several thousand heirs
+
+- **Program:** one step is an heir `open struct D<i> : D<i+1>`, the last over B; n = 4,000 and 8,000 steps (`artifacts/units/q1724/ring/p/her-4000-v`, `her-8000-v`).
+
+  ```kimi
+  contract C
+      associate X
+      func get(self: ref/Self) -> Self.X
+  contract Kind
+      associate Tag
+      func tag(self: ref/Self) -> Option<Self.Tag>
+  open struct B
+      Self is C
+      associate C.X is Option<bool>
+      public func get(self: ref/Self) -> Option<E.(Kind).Tag> => $abort("a")
+  open struct D0 : B
+  struct E
+      Self is Kind
+      public func tag(self: ref/Self) -> D0.(C).X => $abort("a")
+  ()
+  ```
+- **Right by SPEC:** valid, and accepted. Wrong is the time and the memory.
+- **Today:** 4,000 are accepted in 45 to 64 s; 8,000 were cut by the measure at its limit of 4 GB, on dev W-712 as on 7bcfa11a6f. How they end no run has shown.
+- **Cause:** not known; the states are 2n + 1, so it is not PLAN G1908's.
+- **Why it is not fixed:** nobody writes 4,000 levels of inheritance.
+
+## UC15 A long ring of written associated Types
+
+- **Program:** one step is a definition `C<i>` naming C(i+1), the last naming C0; n = 2,000 and 4,000 steps (`artifacts/units/q1724/ring/p/wrt-<n>-i`).
+
+  ```kimi
+  contract CC
+      associate X
+      func a(self: ref/Self) -> Self.X
+  struct C0
+      Self is CC
+      associate X is C1.(CC).X
+      public func a(self: ref/Self) -> C1.(CC).X => $abort("a")
+  ```
+- **Right by SPEC:** invalid (`InvalidAssociatedType_Kd`), as it is answered. Wrong is the time.
+- **Today:** 2,000 take 17 to 22 s, 4,000 take 70 to 97 s, about the square of n. 8,000 overflowed the compiler's stack until Q-1724; since then a run was cut after 187 s without an end (by the square about 6 minutes; no run has shown it).
+- **Cause:** `ValidateDeclarationProjectionInputs` asks `InputRestsOnLimit` for each projection, and `RestsOnLimit` (Binding) walks every input of the ring again each time.
+- **Why it is not fixed:** no line can say what a ring of 2,000 Types without a value does.
+
+## UC16 A ring whose states are spent on requirements that give no value
+
+- **Program:** the ring of UC11 with one requirement `func z0(self: ref/Self) -> i32` and n = 183 definitions.
+- **Right by SPEC:** its values take about 50,000 states, under the limit of 65,536 (8.3.3 Limits).
+- **Today:** it reaches the limit, for the definition's run evaluates states for `z0` too. No verdict moves by it, only the records of UC11.
+- **Cause:** the definition's run (Binding, `CollectRun`) does not pass over the sources that `DiscoverSources` lists for none of its values.
+- **Why it is not fixed:** as UC11.
+
+## UC17 A second record at each projection over a value at a limit
+
+- **Program:** one step is a definition `C<i>` naming C(i+1), the last naming C0; n = 100 steps (`artifacts/units/q1724/ring/p/nst-100-v`).
+
+  ```kimi
+  contract KK
+      associate Y
+      func k(self: ref/Self) -> Self.Y
+      func l(self: ref/Self) -> Self.Y
+  contract CC
+      associate X is KK
+      func a(self: ref/Self) -> Self.X
+  struct C0
+      Self is KK
+      Self is CC
+      public func a(self: ref/Self) -> C1 => $abort("a")
+      public func k(self: ref/Self) -> C1.(CC).X.(KK).Y => $abort("a")
+      public func l(self: ref/Self) -> i32 => 0
+  ```
+- **Right by SPEC:** valid; refused by the limit alone (8.3.3 Limits, 23.1.2). `nst-3-v` is accepted.
+- **Today:** `nst-100-v` has 100 `UnprovenConstraint_Kd` beside the limit's record. The same before Q-1724.
+- **Cause:** at `C<j>.(CC).X.(KK).Y`, where only `associate X is KK` proves that X has a Y, the failed subject of the projection is not read as resting on the limit (Binding, constraint proofs; near PLAN G3938).
+- **Why it is not fixed:** no line can say what a ring of 100 definitions does whose Types name each other's Types; the program is refused either way.

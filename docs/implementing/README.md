@@ -7,7 +7,7 @@ Updated: 2026-12-29 (W-722).
 | Plan | Session | What is left |
 | --- | --- | --- |
 | [G170 PlanB](<2026-10-20 G170 Premise Dependencies and Inference PlanB.md>) | Front | **Frozen** (DECISIONS Q83): its last unit, Q-1666 |
-| [G172](<2026-10-20 G172 Associated Value Inference Plan.md>) | Middle | Q-1724, part 1, then the plan can close |
+| [G172](<2026-10-20 G172 Associated Value Inference Plan.md>) | Middle | Nothing is left to build; the last check, then the plan closes |
 | [Published Copy Verdicts](<2026-11-03 Published Copy Verdicts Plan.md>) | Middle, Back | U4 (W-719), U3 (Q-1749, W-720) and U0, the comparison of the new rule with today's answers, are done; Q-1748: U1, being built, and U2 |
 | [At Operations](<2026-12-28 At Operations and Implementation Plan.md>) | Back | AT1 is done (Q-1750, W-721, DECISIONS R7-M784); AT2 to AT5 are step 2, after Accessor Result Contracts |
 
@@ -25,7 +25,7 @@ The last check (2026-12-29, `artifacts/units/k-owner/w709/g172-last/check.md`) f
 
 **Left**
 
-- **Q-1724, part 1** (Middle): a ring of about 8,000 definitions overflows the compiler's stack (row 58). Then its check, and the plan can close.
+- The check of the whole plan by a reader who built none of it; then it closes.
 
 **Done**
 
@@ -33,6 +33,7 @@ The last check (2026-12-29, `artifacts/units/k-owner/w709/g172-last/check.md`) f
 - Q-1670 (W-690, W-693, DECISIONS R7-M725, R7-M739); its remaining limits are PLAN G3554.
 - Q-1694a (W-697), Q-1694b (W-699, DECISIONS R7-M752) and Q-1694c (W-710, DECISIONS R7-M769, R7-M770).
 - Q-1717 (W-710, DECISIONS R7-M771, R7-M772), by the owner's order (DECISIONS Q61): a comparison needs no value that both sides name; its limits are PLAN G3554.
+- Q-1724, part 1 (W-722, DECISIONS R7-M787, R7-M788): a ring of about 8,000 definitions overflowed the compiler's stack (row 58); what stays slow or loses a record in rings that nobody writes is UNSETTLED_CODE UC10 to UC17.
 - Q-1724, part 2 (W-715, DECISIONS R7-M774, R7-M775): the false records and the internal error beside a limit (rows 78 and 81), and an omitted result Origin in every header; what is left of its limits is PLAN G3554, G3968, G3969, G3973.
 
 ## Rules
