@@ -366,7 +366,19 @@ public sealed partial class Binding
             this.kept = kept;
             this.keptFacts ??= new(binding, x => binding.ProveCopy(x, this.kept!) == ConstraintProof.Proven);
             this.keptFacts.Restart();
-            return this.keptFacts.Copy(type);
+
+            // A question of its own, for the plan alone: it judges nothing, so it publishes nothing (BeginSelectionQuery), and a limit that it reaches is held as a trial's is.
+            var query = binding.BeginSelectionQuery();
+            binding.candidateTrials++;
+            try
+            {
+                return this.keptFacts.Copy(type);
+            }
+            finally
+            {
+                binding.candidateTrials--;
+                binding.EndSelectionQuery(query);
+            }
         }
     }
 }
