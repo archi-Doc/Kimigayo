@@ -120,6 +120,11 @@ public sealed class HoverImprovementsTest
     [InlineData("raw", "Obtains a raw pointer")]
     [InlineData("wrap<u8>", "wrapping modulo")]
     [InlineData("bits<f32>", "preserving the bit pattern")]
+    [InlineData("clone", "Creates another strong or weak handle")]
+    [InlineData("downgrade", "Creates a weak handle")]
+    [InlineData("upgrade", "Creates a strong handle from a weak handle")]
+    [InlineData("exchange(1)", "gives the old value")]
+    [InlineData("swap(1)", "Exchanges the value of the operand's Place")]
     public void OperationsHaveSeparateExactTokensEvenWhenOperandTypeFails(string operation, string explanation)
     {
         var source = "func main()\n    _ = missing@" + operation + "\n";
@@ -128,7 +133,7 @@ public sealed class HoverImprovementsTest
         var entry = At(document, at);
         Assert.Equal(new SourceSpan(at, 1), entry.Span);
         var name = At(document, at + 1);
-        Assert.Equal(new SourceSpan(at + 1, operation.Split('<')[0].Length), name.Span);
+        Assert.Equal(new SourceSpan(at + 1, operation.Split('<', '(')[0].Length), name.Span);
         Assert.Same(entry.Info, name.Info);
         Assert.Contains(explanation, Assert.Single(entry.Info.Declarations).Details);
         Assert.Empty(entry.Info.Declarations[0].Origins);

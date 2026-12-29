@@ -2,14 +2,15 @@
 
 The plans in this folder are implemented before the items of [PLAN](../dev/PLAN.md). Their progress is recorded on this page only. Closed: [Origin Brace Notation](<../archive/Changes/2026-11-29 Origin Brace Notation.md>) (W-700), [Expected Types and Argument Temporaries](<../archive/Changes/2026-11-15 Expected Types and Argument Temporaries.md>) (W-712), [Unlabeled Exit from Do](<../archive/Changes/2026-10-17 Unlabeled Exit from Do B.md>) (W-720), [As Naming](<../archive/Changes/2026-10-20 As Naming Syntax and Implementation Plan.md>) (W-722) and [G172 Associated Value Inference](<../archive/Changes/2026-10-20 G172 Associated Value Inference Plan.md>) (its last unit W-722). By the owner's order of 2026-12-29 the eight plans of DECISIONS Q57 have begun (DECISIONS Q82): step 1 is here with the first plan of step 2, the others wait in [proposals](../proposals/). The branches of Q-1585, Q-1631 and Q-1633 are written in the old notation; the tool on the branch `tool/b-rel` converts each when its work goes on.
 
-Updated: 2026-12-30 (W-729).
+Updated: 2026-12-30 (W-731).
 
 | Plan | Session | What is left |
 | --- | --- | --- |
 | [G170 PlanB](<2026-10-20 G170 Premise Dependencies and Inference PlanB.md>) | Front | Its last unit, Q-1666, by the owner's design of 2026-12-29 (DECISIONS Q95) |
-| [Published Copy Verdicts](<2026-11-03 Published Copy Verdicts Plan.md>) | Middle, Back | U0 to U4 are done (W-719, W-720, W-725, W-729; DECISIONS R7-M793, R7-M802); U2 is built without the plan's step and rows (R7-M802 says why). Left: the last check |
-| [Accessor Result Contracts](<2026-10-20 Accessor Result Contracts and Implementation Plan.md>) | Back | Step 2, begun: AR1 to AR4 are done (Q-1752, W-728 and W-730, DECISIONS R7-M804 and R7-M814: a Property has no Origin clause, an accessor writes no result); AR5 is next |
-| [At Operations](<2026-12-28 At Operations and Implementation Plan.md>) | Back | AT1 is done (Q-1750, W-721, DECISIONS R7-M784); AT2 to AT5 are step 2, after Accessor Result Contracts |
+| [Published Copy Verdicts](<2026-11-03 Published Copy Verdicts Plan.md>) | Middle, Back | U0 to U4 are done (W-719, W-720, W-725, W-729; DECISIONS R7-M793, R7-M802); U2 is built without the plan's step and rows (R7-M802 says why). Left: the last check, which runs |
+| [Accessor Result Contracts](<2026-10-20 Accessor Result Contracts and Implementation Plan.md>) | Back | Step 2, begun: AR1 to AR4 are done (Q-1752, W-728 and W-730, DECISIONS R7-M804 and R7-M814: a Property has no Origin clause, an accessor writes no result); AR5, the last check, runs |
+| [At Operations](<2026-12-28 At Operations and Implementation Plan.md>) | Back | AT1 (Q-1750, W-721, DECISIONS R7-M784) and AT2 (Q-1751, W-731, R7-M820, R7-M821: the five forms stand beside the functions) are done; AT3 (the texts are rewritten, rehearsed) and AT4 (the functions go, SPEC) are next, then AT5 |
+| [Named Alias](<2026-10-16 Named Alias Declarations.md>) | Front | Step 3, begun beside step 2, for no function that landing A changes is touched by it: landing A (Q-1787: syntax, declaration, lookup, SPEC), then landing B (Q-1788: Type targets). The owner's answers DECISIONS Q107 to Q109 depart from its 2.7 |
 
 ## 1. G170 PlanB
 

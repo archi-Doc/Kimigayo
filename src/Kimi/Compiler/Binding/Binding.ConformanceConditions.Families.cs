@@ -177,7 +177,7 @@ public sealed partial class Binding
         var evidence = new PremiseEvidence(this.EvidenceOf(premises, at with { Given = true, Available = true }));
         if (evidence.Rows.Count == 0 || requirement.Conformance!.WitnessStorage.FindAll(x => ReferenceEquals(x.Requirement, symbol)) is not [{ Function: { } mapped, Implementation.Declaration: FunctionKoto implementation }])
         {
-            return []; // Nothing to take, or a path that is refused (RefusesWay).
+            return []; // Nothing to take, or a path that is refused (refusedWays).
         }
 
         BoundType?[] slots = [.. symbol.Schema!.GenericSlots.Select(static x => x.Symbol.WholeType)];
