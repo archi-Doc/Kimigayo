@@ -14,7 +14,7 @@ namespace Kimi.Compiler;
 //   (BindTypeOriginContracts); a comparison's region rows (LeavesBodyRows, ComparedRegionLimit); and the relation judge
 //   (JudgeOriginRelation, JudgeOriginObligation) for OJ1, OJ3 and OJ4 alone: the declaration frame (JudgeDeclarationPosition,
 //   FailedDeclaredRelation), Owned's static check (RefutedStatic) and a Callable comparison (PositionFits, ComparedRegionLimit,
-//   LeavesBodyRows).
+//   LeavesBodyRows); and for one question about a refused use (RestsOnAnother, Prohibitions).
 // - Inputs: the premises at a use (EntailsOrigin, Binding.OriginPremises.cs), the Origin declarations and local initializers, the
 //   classes (Binding.OriginClasses.cs) and the region graph.
 // - Outputs: a proof's answer, a judgment (OriginJudgment), the obligations a fit or a Type's clauses form (AddObligation), an open
@@ -24,7 +24,8 @@ namespace Kimi.Compiler;
 // - Invariants: a proof request leaves originStateVersion unchanged (PLAN G74's throw), and a session environment reused at it finds
 //   regionVersion unchanged (BeginRequest's throw; DECISIONS R7-M120 F-1); between fixed Origins the judge reads premises alone, so a
 //   relation they do not prove is Unknown.
-// - Prohibitions: no body relation is judged here (FormBodyRelation forms its row and A5 judges it); no record (its callers record);
+// - Prohibitions: no body relation is judged here (FormBodyRelation forms its row and A5 judges it), except that RestsOnAnother asks of the
+//   rows of a use that fails whether another way holds: a record or the limit, never an acceptance; no record (its callers record);
 //   no message text.
 public sealed partial class Binding
 {
@@ -33,7 +34,7 @@ public sealed partial class Binding
     private readonly List<BindingObligation> comparisonRows = new();
 
     // SPEC 15.6.1 ("one of that body's relations and is judged with them"): each relation over a region that a Callable condition of a use left as a row
-    // of its body (OweCallable), with the key of that row. Its one reader is the clause's proof, which forms no row (LeftToBody).
+    // of its body (CallableRows), with the key of that row. Its one reader is the clause's proof, which forms no row (LeftToBody).
     private readonly Dictionary<(ExecutableBody Body, BoundOrigin Longer, BoundOrigin Shorter, RegionCases Cases), ObligationKey> callableRows = new();
 
     // The one version of the Origin state that premise environments are built from: Origin declarations' formation and replacements,

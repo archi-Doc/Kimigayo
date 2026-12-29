@@ -175,8 +175,10 @@ public sealed partial class Binding
     // SPEC 8.9.2, 15.2.3, 15.3.6, 15.6.1 (PLAN G2658, G2794): what each use of undecidedUses that the Final check accepted owes beyond what it owed at once: the ways that
     // are available are read as that check read them, every region closed and no body entered. What they leave are ordinary relations of the use's body, which its judge
     // follows with every other; they only check its regions, whose candidates are what they closed with (completedBody; LocalRegion.OnlyChecked).
+    // One that rests on another way than the Callable's that its regions were bounded for ends in the limit (RestsOnAnother), unless a part of what it owes, its Type's formation or a Constraint, fails otherwise.
     private void JudgeOpenUses()
     {
+        List<(Koto Use, bool Rests)>? failed = null;
         foreach (var (formed, constraint, at, owed) in this.undecidedUses)
         {
             if (this.Refused(this.VerdictUse(at.Use)))
@@ -187,9 +189,17 @@ public sealed partial class Binding
             var rows = this.OwingRows(formed, constraint, at).FindAll(row => !owed.Exists(x => x == row with { Syntax = x.Syntax, OnOpenPath = x.OnOpenPath }));
             var (saved, completed) = (this.EnterBody(at.Closed), this.completedBody);
             this.completedBody = at.Closed;
+            if (this.RestsOnAnother(formed, constraint, at, [.. owed, .. rows]) is { } rests)
+            {
+                (failed ??= []).Add((this.VerdictUse(at.Use), rests));
+            }
+
             this.FormEvidence(rows, at.Use, stated: true); // What they supply the use supplied (OwingRows).
             (this.formingBody, this.completedBody) = (saved, completed);
         }
+
+        failed?.GroupBy(static x => SourceRef.Written(x.Use)).Where(static x => x.All(static part => part.Rests)).ToList()
+            .ForEach(parts => this.Record(parts.First().Use, BindingRequirement.Unsupported, [])); // The marked rows ask nothing of a use that is refused (PrepareOriginRows).
     }
 
     // SPEC 10.1, 23.1.2 (DECISIONS: G572 U2a): a call Binding synthesizes for a consumer (an iteration's entry and step, an
