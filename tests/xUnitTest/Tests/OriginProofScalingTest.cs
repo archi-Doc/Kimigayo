@@ -270,30 +270,26 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(MirBorrowsTest.Grows(steps[..3], 4.5) && MirBorrowsTest.Grows(steps[1..], 4.5), string.Join(' ', rows));
     }
 
-    // A class, so a collection, of its own, which runs beside the others (LongestCollectionsFirst).
-    public sealed class WaitedRegionTests(ITestOutputHelper output)
+    // SPEC 15.3.6, 15.4.4, 15.6.5 (PLAN G3240): n calls, each waiting for a `var` of its own (each) or for one (one), and a `let` chain over their results, whose i-th slot names
+    // i of the calls' regions in one meet: the slot's value is read again once, when the last of these has its value, so the steps grow at most quadratically (n = 5 to 40,
+    // asserted; `each`: 257, 947, 3,602, 14,012). Read again for each of them it took 363, 1,733 and 9,473 steps at n = 5, 10, 20. Each size is valid.
+    [Theory]
+    [InlineData("each", "")]
+    [InlineData("each", ": Option<ref/i32>")]
+    [InlineData("one", "")]
+    public void AValueOfManyWaitedRegionsIsReadAgainOnce(string form, string written)
     {
-        // SPEC 15.3.6, 15.4.4, 15.6.5 (PLAN G3240): n calls, each waiting for a `var` of its own (each) or for one (one), and a `let` chain over their results, whose i-th slot names
-        // i of the calls' regions in one meet: the slot's value is read again once, when the last of these has its value, so the steps grow at most quadratically (n = 5 to 40,
-        // asserted; `each`: 257, 947, 3,602, 14,012). Read again for each of them it took 363, 1,733 and 9,473 steps at n = 5, 10, 20. Each size is valid.
-        [Theory]
-        [InlineData("each", "")]
-        [InlineData("each", ": Option<ref/i32>")]
-        [InlineData("one", "")]
-        public void AValueOfManyWaitedRegionsIsReadAgainOnce(string form, string written)
-        {
-            int[] sizes = [5, 10, 20, 40];
-            var rows = sizes.Select(n => Measured("struct K {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
-                "func pt(we: Option<ref{origin x0}/i32>, wd: Option<K{x0}>) -> (Option<ref{x0}/i32>, Option<K{x0}>) => (we, wd@move)\n" +
-                "func dupk(p: ref{origin c}/i32) -> Option<K{c}>\n    return .None\nfunc un(e: Option<ref{origin g}/i32>) -> ref{g}/i32 => $abort(\"none\")\n" +
-                "func f(n: i32, d: ref{origin r}/i32, d2: ref{origin r2}/i32, ec: ref{origin e}/i32) -> ref{r}/i32\n    r2 outlives e\n    r2 outlives r\n" +
-                string.Concat(Enumerable.Range(0, n).Select(static i => $"    var b{i}: Option<ref/i32> = .None\n")) +
-                string.Concat(Enumerable.Range(0, n).Select(i => $"    let l{i} = pt(b{(form == "one" ? 0 : i)}, dupk(ec))\n")) + "    let m0 = l0.0\n" +
-                string.Concat(Enumerable.Range(1, n - 1).Select(i => $"    let m{i}{written} = if n == {i} => m{i - 1} else => l{i}.0\n")) + $"    let t = un(m{n - 1})\n" +
-                string.Concat(Enumerable.Range(0, n).Select(static i => $"    b{i} = .Some(d2)\n")) + "    return t\npublic func main() => ()\n")).ToArray();
-            output.WriteLine($"{form}{written}, n {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
-            AssertGrowsIn(rows, 4.5, static x => x.CandidateSteps);
-        }
+        int[] sizes = [5, 10, 20, 40];
+        var rows = sizes.Select(n => Measured("struct K {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
+            "func pt(we: Option<ref{origin x0}/i32>, wd: Option<K{x0}>) -> (Option<ref{x0}/i32>, Option<K{x0}>) => (we, wd@move)\n" +
+            "func dupk(p: ref{origin c}/i32) -> Option<K{c}>\n    return .None\nfunc un(e: Option<ref{origin g}/i32>) -> ref{g}/i32 => $abort(\"none\")\n" +
+            "func f(n: i32, d: ref{origin r}/i32, d2: ref{origin r2}/i32, ec: ref{origin e}/i32) -> ref{r}/i32\n    r2 outlives e\n    r2 outlives r\n" +
+            string.Concat(Enumerable.Range(0, n).Select(static i => $"    var b{i}: Option<ref/i32> = .None\n")) +
+            string.Concat(Enumerable.Range(0, n).Select(i => $"    let l{i} = pt(b{(form == "one" ? 0 : i)}, dupk(ec))\n")) + "    let m0 = l0.0\n" +
+            string.Concat(Enumerable.Range(1, n - 1).Select(i => $"    let m{i}{written} = if n == {i} => m{i - 1} else => l{i}.0\n")) + $"    let t = un(m{n - 1})\n" +
+            string.Concat(Enumerable.Range(0, n).Select(static i => $"    b{i} = .Some(d2)\n")) + "    return t\npublic func main() => ()\n")).ToArray();
+        output.WriteLine($"{form}{written}, n {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        AssertGrowsIn(rows, 4.5, static x => x.CandidateSteps);
     }
 
     // SPEC 15.3.4, 15.6.5 (PLAN G2918): n nested signatures, each with a result over a `var` region that its input proves at the region's value, z:

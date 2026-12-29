@@ -1141,66 +1141,58 @@ public sealed class NativeToolchainTest : IDisposable
         Assert.Equal("incomplete", record.RootElement.GetProperty("status").GetString());
     }
 
-    // A class, so a collection, of its own, which runs beside the others (LongestCollectionsFirst).
-    public sealed class ChildBuildTests : IDisposable
+    // IMPL 20.3.2 and 20.4 (a native build reads no toolchain root and uses no search path; T's ruling 1 on LC3 Revision 1, a defect
+    // fix): the executable is the one the record's inputs determine, whatever LINK or _LINK_ holds; LLD otherwise adds either to its
+    // arguments (LC3's P-D: _LINK_=/filealign:4096 linked 74bdf2c3... against e201e8ab...). The environment is the process's and other
+    // tests link in this one, so the child HelloUnderALinkerVariable builds Hello under the variable and expects this process's
+    // executable (O2: the folder enters no byte). On the installed toolchain.
+    [Theory]
+    [InlineData("_LINK_")]
+    [InlineData("LINK")]
+    public async Task TheLinkReadsNoLinkerVariable(string variable)
     {
-        private readonly NativeToolchainTest host = new();
+        Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
+        var (_, _, v1) = await this.BuildHello();
+        await FreshProcess.RunExplicit(typeof(NativeToolchainTest), nameof(NativeToolchainTest.HelloUnderALinkerVariable), (variable, "/filealign:4096"), (ExpectedExecutable, v1));
+    }
 
-        public void Dispose() => this.host.Dispose();
+    // TheLinkReadsNoLinkerVariable's child: Hello built in its own folder links the executable its parent passes.
+    [Fact(Explicit = true)]
+    public async Task HelloUnderALinkerVariable()
+    {
+        var (_, _, executable) = await this.BuildHello();
+        Assert.Equal(Environment.GetEnvironmentVariable(ExpectedExecutable), executable);
+    }
 
-        // IMPL 20.3.2 and 20.4 (a native build reads no toolchain root and uses no search path; T's ruling 1 on LC3 Revision 1, a defect
-        // fix): the executable is the one the record's inputs determine, whatever LINK or _LINK_ holds; LLD otherwise adds either to its
-        // arguments (LC3's P-D: _LINK_=/filealign:4096 linked 74bdf2c3... against e201e8ab...). The environment is the process's and other
-        // tests link in this one, so the child HelloUnderALinkerVariable builds Hello under the variable and expects this process's
-        // executable (O2: the folder enters no byte). On the installed toolchain.
-        [Theory]
-        [InlineData("_LINK_")]
-        [InlineData("LINK")]
-        public async Task TheLinkReadsNoLinkerVariable(string variable)
-        {
-            Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
-            var (_, _, v1) = await this.host.BuildHello();
-            await FreshProcess.RunExplicit(typeof(ChildBuildTests), nameof(ChildBuildTests.HelloUnderALinkerVariable), (variable, "/filealign:4096"), (ExpectedExecutable, v1));
-        }
+    // PLAN G2318 (a build that printed its result and never ended its process): a link runs LLD's parallel loops on its call's thread
+    // (COFF's /threads:1, ELF's --threads=1), so LLD never starts its parallel executor, whose threads outlived the call and whose static
+    // destructor, run in tatara.dll's detach inside ExitProcess after the exit had ended every other thread, could wait for ever. Each row
+    // builds Hello in a child test process of its own (LLD's thread setting is process-wide and kept by a link that names none, so a COFF
+    // link would hide the ELF line's), then counts the threads that started in tatara.dll. Fail-before, on the 32-thread machine: 32
+    // after the Windows build (the executor's, one per logical processor) and 16 after the Linux build (ld.lld's default cap).
+    [Theory]
+    [InlineData(nameof(AWindowsBuildLeavesNoTataraThread))]
+    [InlineData(nameof(ALinuxBuildLeavesNoTataraThread))]
+    public async Task ABuildLeavesNoTataraThread(string row)
+    {
+        Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
+        await FreshProcess.RunExplicit(typeof(NativeToolchainTest), row);
+    }
 
-        // TheLinkReadsNoLinkerVariable's child: Hello built in its own folder links the executable its parent passes.
-        [Fact(Explicit = true)]
-        public async Task HelloUnderALinkerVariable()
-        {
-            var (_, _, executable) = await this.host.BuildHello();
-            Assert.Equal(Environment.GetEnvironmentVariable(ExpectedExecutable), executable);
-        }
+    // ABuildLeavesNoTataraThread's Windows row.
+    [Fact(Explicit = true)]
+    public async Task AWindowsBuildLeavesNoTataraThread()
+    {
+        await this.BuildHello();
+        Assert.Equal(0, TataraThreads());
+    }
 
-        // PLAN G2318 (a build that printed its result and never ended its process): a link runs LLD's parallel loops on its call's thread
-        // (COFF's /threads:1, ELF's --threads=1), so LLD never starts its parallel executor, whose threads outlived the call and whose static
-        // destructor, run in tatara.dll's detach inside ExitProcess after the exit had ended every other thread, could wait for ever. Each row
-        // builds Hello in a child test process of its own (LLD's thread setting is process-wide and kept by a link that names none, so a COFF
-        // link would hide the ELF line's), then counts the threads that started in tatara.dll. Fail-before, on the 32-thread machine: 32
-        // after the Windows build (the executor's, one per logical processor) and 16 after the Linux build (ld.lld's default cap).
-        [Theory]
-        [InlineData(nameof(AWindowsBuildLeavesNoTataraThread))]
-        [InlineData(nameof(ALinuxBuildLeavesNoTataraThread))]
-        public async Task ABuildLeavesNoTataraThread(string row)
-        {
-            Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
-            await FreshProcess.RunExplicit(typeof(ChildBuildTests), row);
-        }
-
-        // ABuildLeavesNoTataraThread's Windows row.
-        [Fact(Explicit = true)]
-        public async Task AWindowsBuildLeavesNoTataraThread()
-        {
-            await this.host.BuildHello();
-            Assert.Equal(0, TataraThreads());
-        }
-
-        // ABuildLeavesNoTataraThread's Linux row.
-        [Fact(Explicit = true)]
-        public async Task ALinuxBuildLeavesNoTataraThread()
-        {
-            await LinuxPair.Build(await this.host.ElfProgram("Hello", "O0"));
-            Assert.Equal(0, TataraThreads());
-        }
+    // ABuildLeavesNoTataraThread's Linux row.
+    [Fact(Explicit = true)]
+    public async Task ALinuxBuildLeavesNoTataraThread()
+    {
+        await LinuxPair.Build(await this.ElfProgram("Hello", "O0"));
+        Assert.Equal(0, TataraThreads());
     }
 
     // IMPL 20.4 (Tatara B6a): a build stages the compiler's supplies as it stages a program's input and links those snapshots. The

@@ -11,7 +11,8 @@ namespace XunitTest;
 /// <summary>
 /// Starts the longest test classes first. The tests of a class run one after another, so a long class that xUnit's own order (a hash of the
 /// name and the checkout's path) starts late runs on alone at the end of a whole run. A class that takes much more than a minute is parted: its
-/// long tests stand in classes nested in it, each a collection of its own, and a long theory's rows in several, under the theory's one name.
+/// long tests stand in classes nested in it, each a collection of its own, and a long theory's rows in several, under the theory's one name. A
+/// test that reads a clock stays in the outer class.
 /// </summary>
 public sealed class LongestCollectionsFirst : ITestCollectionOrderer
 {
@@ -20,8 +21,8 @@ public sealed class LongestCollectionsFirst : ITestCollectionOrderer
     [
         .. new[]
         {
-            typeof(TypeIdentityTest), typeof(TypeHeightLimitTest), typeof(TypeDagScalingTest), typeof(IntrinsicCapabilityTest), typeof(NativeToolchainTest),
-            typeof(ComponentSummaryTest), typeof(RecursiveContractTest), typeof(OriginProofScalingTest), typeof(AssociatedInferenceTest), typeof(ClosureResultOriginTest),
+            typeof(NativeToolchainTest), typeof(TypeDagScalingTest), typeof(OriginProofScalingTest), typeof(TypeIdentityTest), typeof(AssociatedInferenceTest),
+            typeof(ComponentSummaryTest), typeof(IntrinsicCapabilityTest), typeof(TypeHeightLimitTest), typeof(RecursiveContractTest), typeof(ClosureResultOriginTest),
         }.Select(static x => $" {x.FullName}"),
     ];
 
