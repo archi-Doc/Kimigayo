@@ -12,6 +12,10 @@ public partial class PropertyBindingTest
     private const string GenW = "struct Gen<E> {origin a, origin b}\n    public let p: ref{a}/i32\n    public let q: ref{b}/i32\n    public let e: E\n    public init(p: ref{a}/i32, q: ref{b}/i32, e: E)\n        self.p = p\n        self.q = q\n        self.e = e@move\n    public computed w: (ref{a}/i32, Option<ref{a}/ref{b}/i32>)\n        get() -> (ref{a}/i32, Option<ref{a}/ref{b}/i32>) => (self.q, Option.None)\n";
     private const string RelatedS = "struct Related {origin first, origin second}\n    first outlives second\n    public let left: ref{first}/i32\n    public let right: ref{second}/i32\n    public init(left: ref{first}/i32, right: ref{second}/i32)\n        self.left = left\n        self.right = right\ncontract C\n    associate Item{origin a, origin b} is Related{first: a, second: b}\nstruct S\n    Self is C\n";
     private const string ReceiverW = "struct S2\n    public init() => ()\nstruct W<K>\n    K is Equatable\n    public var v: i32 = 0\n    public var q: i32 = 0\n        get() -> i32 => storage\n    public var qs: i32 = 0\n        set(value: i32) -> () => storage = value\n    public init() => ()\n    public func touch(self: ref/Self) -> i32 => 0\n    public func put(self: uniq/Self, k: i32) => ()\n";
+    private const string KeptHeader = "struct Keep<U>\n    U is Owned\n    public let value: U\n    public init(value: U) => self.value = value@move\nstruct Tag {origin s}\n    let name: ref{s}/string\n    public init(name: ref{s}/string) => self.name = name\n    public computed kept: Keep<ref{s}/string>\n        get()\n";
+    private const string KeptBody = "            s outlives static\n            return Keep<ref{s}/string>.init(self.name)\n";
+    private const string PartHeader = "contract Has\n    associate Item\nstruct Cur {origin a, origin b}\n    a outlives b\n    Self is Has\n    associate Item is i32\nstruct S {origin x, origin y}\n    let v: ref{x}/i32\n    let w: ref{y}/i32\n    public init(v: ref{x}/i32, w: ref{y}/i32)\n        self.v = v\n        self.w = w\n    public computed p: Cur{a: x, b: y}.(Has).Item\n        get()\n";
+    private const string CellHeader = "group Names\n    public let first: i32 = 1\n    public let second: i32 = 2\nstruct Cell<T> {origin s}\n    T is Owned\n    var item: ref{s}/T\n    public init(item: ref{s}/T) => self.item = item\n    public computed slot: uniq/ref{s}/T\n        get()\n            s outlives static\n            unsafe\n                return (*(self.item@raw))@uniq\n";
     private const string OutputW = UnformedPart + "struct V\n    Self is Addable<i32>\n    associate Output is W<NC>\n    public init() => ()\n    public func added(self: ref/Self, right: ref/i32) -> W<NC>\n        $abort(\"x\")\nfunc f() -> i32\n    let v = V.init()\n";
 
     // SPEC 11.3, 11.4, 11.5, 15.6.1, 15.6.4 (PLAN G214): a getter is a definition with a result, so its body, its written result and a
@@ -75,4 +79,17 @@ public partial class PropertyBindingTest
             records.Length == 0 ? [] : records.Split("; "),
             DiagnosticCorpus.Check(source).Diagnostics.Select(x => x.Code + " " + source.Substring(x.Span!.Value.Start, x.Span.Value.Length).Split('\n')[0]));
     }
+
+    // SPEC 11.4, 15.3.3, 15.6.1 (PLAN G3897): a computed Property's header is its getter's result, so a condition in it is judged with the getter's
+    // clauses, as the getter's body is. Another accessor's clause is no premise of it, and each read proves the getter's.
+    [Theory]
+    [InlineData(KeptHeader + KeptBody, "")]
+    [InlineData(KeptHeader + "            $abort(\"kept\")\n", "UnprovenConstraint_Kd computed kept: Keep<ref{s}/string>; UnprovenConstraint_Kd Keep<ref{s}/string>")] // without the clause
+    [InlineData(KeptHeader + "            $abort(\"kept\")\n        set(value: i32)\n            s outlives static\n            ()\n", "UnprovenConstraint_Kd computed kept: Keep<ref{s}/string>; UnprovenConstraint_Kd Keep<ref{s}/string>")] // the clause is the setter's
+    [InlineData(KeptHeader + KeptBody + "func read()\n    let text = \"local\"\n    let tag = Tag.init(text@ref)\n    let kept = tag.kept\n", "UnsatisfiedOriginRelation_Kd tag; UnprovenConstraint_Kd tag.kept")]
+    [InlineData(PartHeader + "            x outlives y\n            return 1\n", "")]
+    [InlineData(PartHeader + "            return 1\n", "UnprovenConstraint_Kd computed p: Cur{a: x, b: y}.(Has).Item")]
+    [InlineData(CellHeader + "func write()\n    let cell = Cell<i32>.init(Names.first@ref)\n    cell.slot@follow = Names.second@ref\n", "")]
+    [InlineData(CellHeader + "func write()\n    var n: i32 = 1\n    let cell = Cell<i32>.init(n@ref)\n    cell.slot@follow = Names.second@ref\n", "UnsatisfiedOriginRelation_Kd cell")]
+    public void AHeadersConditionHasItsGettersClauses(string program, string records) => this.AGetterAssumesItsResultAndEachReadProvesIt(program, records);
 }
