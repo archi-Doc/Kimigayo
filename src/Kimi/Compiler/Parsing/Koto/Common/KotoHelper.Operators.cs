@@ -58,7 +58,6 @@ public static partial class KotoHelper
         TokenKind.LessThanEquals => KotoKind.LessThanEquals,
         TokenKind.GreaterThan => KotoKind.GreaterThan,
         TokenKind.GreaterThanEquals => KotoKind.GreaterThanEquals,
-        TokenKind.As => KotoKind.As,
         TokenKind.EqualsEquals => KotoKind.EqualsEquals,
         TokenKind.ExclamationEquals => KotoKind.ExclamationEquals,
         TokenKind.Ampersand => KotoKind.Ampersand,
