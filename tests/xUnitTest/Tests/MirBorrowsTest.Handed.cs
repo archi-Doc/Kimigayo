@@ -1513,6 +1513,43 @@ public sealed partial class MirBorrowsTest
             $"func mid<Q>(q: Q, m: uniq{{origin a}}/Array<i32>, o: ref{{a}}/Array<i32>)|    Q is Give|    var v: ref{{a}}/Array<i32> = o|    let e: ref{{a}}/Array<i32> = m@follow@ref|" +
             $"    q.run<{types.Replace("Fn", "Fn{a}", StringComparison.Ordinal).Replace("@E", "ref{a}/Array<i32>", StringComparison.Ordinal)}>({given}v@uniq)|    m@follow = [1, 2, 3, 4]|    let n = v@follow[0]|public func main() => ()|").Replace('|', '\n')));
 
+    // SPEC 8.2.3, 15.6.4: an identity ties a requirement's own S to W, an argument of the Contract, also behind a raw layer, among other parts, in a Function Type, and in several steps, here by
+    // a projection of Z, which is W. What the call gives for S may then hold e. A K that no identity ties is the call's own choice, though it is given beside it.
+    [Theory]
+    [InlineData("W is raw/S", "W is raw/S")]
+    [InlineData("W is (i32, raw/S)", "W is (i32, raw/S)")]
+    [InlineData("W is (i32) -> raw/S", "W is (i32) -> raw/S")]
+    [InlineData("W is Src|    Z is W|    Z.(Src).Item is S", "W is Src|W.(Src).Item is S")]
+    public void AnIdentityTiesARequirementsOwnTypeParameterToTheContract(string tie, string clauses)
+    {
+        Assert.Equal("ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]", Gives("S"));
+        Assert.Equal(string.Empty, Gives("K"));
+
+        string Gives(string result)
+            => Records(AsksARequirement($"func pick<S, K, Z>(self: ref/Self, e: E, k: K) -> {result}|    {tie}", string.Empty, clauses, "let r = x.pick<S, T, W>(e, t@move)", "let n = r@move"));
+    }
+
+    // SPEC 15.6.4, 8.2.3: finds the handler of a key in a table that is made from a configuration, and runs it. A row holds its handler behind a raw layer, so the handler may borrow from the
+    // configuration, which changes only after its last use.
+    [Theory]
+    [InlineData("cfg@follow = []|        let n = got.run(3)", "ComparisonLoanConflict_Kd cfg@follow = []")]
+    [InlineData("let n = got.run(3)|        cfg@follow = []", "")]
+    public void AHandlerOfATableBorrowsFromWhatTheTableIsMadeOf(string use, string conflict)
+    {
+        var source = ("contract Run|    func run(self: ref/Self, x: i32) -> i32|struct Scale {origin a}|    Self is Run|    Self is Copy|    let by: ref{a}/i32|    public init(by: ref{a}/i32) => self.by = by|" +
+            "    public func run(self: ref/Self, x: i32) -> i32 => self.by@follow * x|contract Handlers<E>|    associate Row|    func find<H>(e: E, key: i32) -> H|        Self.(Handlers<E>).Row is (i32, raw/H)|" +
+            "struct Scales {origin a}|    Self is Handlers<ref{a}/i32>|    associate Handlers<ref{a}/i32>.Row is (i32, raw/Scale{a})|    public init() => ()|    public func find<H>(e: ref{a}/i32, key: i32) -> H|" +
+            "        H is Scale{a}|        return Scale.init(e)|contract Serve<Q>|    func serve(cfg: Q) -> ()|struct Server<T, H> {origin a}|    T is Handlers<ref{a}/i32>|    T.(Handlers<ref{a}/i32>).Row is (i32, raw/H)|" +
+            $"    H is Run and Copy|    Self is Serve<uniq{{a}}/Array<i32>>|    let n: Option<ref{{a}}/i32> = .None|    public init() => ()|    public func serve(cfg: uniq{{a}}/Array<i32>) -> ()|        let got: H = T.find<H>(cfg@follow[0]@ref, 1)|        {use}|" +
+            "        let next: Array<i32> = [55, 56, 57]|        require n == 21 and next[0] == 55 else => $abort(\"handler\")|func drive<S, Q>(cfg: Q) -> ()|    S is Serve<Q>|    S.serve(cfg@move)|" +
+            "func start(cfg: uniq{origin a}/Array<i32>) -> () => drive<Server<Scales{a}, Scale{a}>{a}, uniq{a}/Array<i32>>(cfg)|public func main()|    var cfg: Array<i32> = [7, 8, 9]|    start(cfg@uniq)|").Replace('|', '\n');
+        Assert.Equal(conflict, Records(source));
+        if (conflict.Length == 0)
+        {
+            ScalarEmissionTest.EmitFixture("RequirementHandlerTable", source, string.Empty);
+        }
+    }
+
     // SPEC 15.6.4, 6.4.1: a virtual function whose body the call does not see keeps what it is given in the arguments of its receiver's Type, with a clause of its own as without one: its
     // contract has no other to ask of itself. An Origin that each call chooses comes to none of them but by a clause.
     [Theory]

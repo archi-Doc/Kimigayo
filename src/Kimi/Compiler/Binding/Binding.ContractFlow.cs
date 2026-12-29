@@ -315,7 +315,7 @@ public sealed partial class Binding
         var clauses = this.StatedClauses(callable.Member).ConvertAll(x => (x.Kind, Types: (BoundType?[])[this.types.Apply(x.Subject, callable.Member!).Type, this.types.Apply(x.Required, callable.Member!).Type]));
         return clauses.Where(x => x.Kind != ConstraintKind.TypeIdentity || Array.Exists(x.Types, Own)).SelectMany(static x => x.Types).OfType<BoundType>().Prepend(callable.Signature);
 
-        bool Own(BoundType? type) => type is not null && this.CallableOrigins(type).Exists(x => this.OwnParameter(callable.Member, x) is not null);
+        bool Own(BoundType? type) => type is not null && this.IdentityOrigins(type).Exists(x => this.OwnParameter(callable.Member, x) is not null);
     }
 
     // SPEC 8.2.3, 8.3.2: the Types that the clauses of `scope` and of the scopes around it name, as each contract states them: every subject, each Type that a
@@ -428,14 +428,16 @@ public sealed partial class Binding
 
     // SPEC 15.6.4: a requirement that its own contract hands, with what its declared signature relates between its names whatever the call gives (DeclaredWays): `x.put<X.(Hd).H>(..)` gives a
     // Type that `t: uniq/Self.(Hd).H` names too, and in the instance the two are one. An identity makes a projection and the Type that it states one name, in both ways, and moves nothing. The
-    // unseen body was written for `Self` and the arguments of the reference, so what they hold comes to each projection of theirs; of a Type parameter that each call chooses it knows the
-    // callables alone that the clauses hand (`handed`), so that parameter and its projections meet by one call of such a callable, from what it is given to what it gives. A Function part of an
-    // input passes Loans as the comparison of a value's own Type with the asked one does (SPEC 15.3.7), and a Type each of its names on with the Origins that are written in it (SPEC 15.3.4). A
-    // callable in the result relates none here (SPEC 7.7.4). `named` shows a Type of the declaration in the names, `view` what the call gives. Nothing of the requirement is the call's where a
-    // Type of the signature or of a clause is past a limit or does not substitute: it has no Member then.
+    // unseen body was written for `Self` and the arguments of the reference, so what they hold comes to each projection of theirs, and to each Type parameter of the requirement's own that an
+    // identity ties to them; of one that each call chooses it knows the callables alone that the clauses hand (`handed`), so that parameter and its projections meet by one call of such a
+    // callable, from what it is given to what it gives. A Function part of an input passes Loans as the comparison of a value's own Type with the asked one does (SPEC 15.3.7), and a Type each
+    // of its names on with the Origins that are written in it (SPEC 15.3.4). A callable in the result relates none here (SPEC 7.7.4). `named` shows a Type of the declaration in the names,
+    // `view` what the call gives. Nothing of the requirement is the call's where a Type of the signature or of a clause is past a limit or does not substitute: it has no Member then.
     internal HandedCallable WithWays(HandedCallable itself, HandedCallable declared, HandedCallable[]? handed, RetentionView named, RetentionView view)
     {
         var (ways, member, formed, one) = (new DeclaredWays(), itself.Member!, handed is not null, new HashSet<BoundType>(ReferenceEqualityComparer.Instance));
+        var known = new HashSet<BoundOrigin>(ReferenceEqualityComparer.Instance); // The names that stand in what the body was written for, own Type parameters by an identity among them.
+        var projections = new List<(BoundOrigin[] Subject, BoundOrigin[] Arguments, BoundOrigin[] Names)>();
         var forms = new Dictionary<BoundType, BoundType>(ReferenceEqualityComparer.Instance);
         var parameters = this.types.AsDeclared(member.Target, null, null); // The parameters alone: no Self and no Contract argument that a caller wrote by them.
         var copies = this.types.Copies(view.Premises!);
@@ -485,6 +487,17 @@ public sealed partial class Binding
             Function(callable.Signature, callable);
         }
 
+        // SPEC 8.2.3, 15.6.4 ("in one step or several"): the body knows each projection of a subject that it knows; what the call gives for a parameter that stands there is no choice of it.
+        while (projections.FindIndex(x => Array.TrueForAll(x.Subject, y => !Own(y) || known.Contains(y))) is >= 0 and var next)
+        {
+            var (subject, arguments, names) = projections[next];
+            ways.Relate([.. subject, .. arguments], names);
+            ways.Relate(names, arguments);
+            known.UnionWith(names);
+            projections.RemoveAt(next);
+        }
+
+        ways.Stated.UnionWith(known.SelectMany(ways.Brought));
         return formed ? itself : itself with { Member = null, Ways = null };
 
         bool Own(BoundOrigin origin) => this.OwnParameter(parameters, origin) is not null;
@@ -504,7 +517,7 @@ public sealed partial class Binding
         void Same(BoundType left, BoundType right)
         {
             var pairs = new List<FlowPair>();
-            this.Pair(left, right, OriginVariance.Invariant, pairs);
+            this.Pair(this.Apart(left), this.Apart(right), OriginVariance.Invariant, pairs);
             foreach (var pair in pairs)
             {
                 ways.Relate([Key(pair.Left)], [Key(pair.Right)]);
@@ -528,7 +541,7 @@ public sealed partial class Binding
         // of the reference, so it knows each projection of those: a Loan comes there from the subject without a callable.
         void One(BoundType type)
         {
-            foreach (var origin in this.Instantiated(type, declared.Member) is { } raw ? this.CallableOrigins(raw) : [])
+            foreach (var origin in this.Instantiated(type, declared.Member) is { } raw ? this.IdentityOrigins(raw) : [])
             {
                 if (origin.OwnedType is not { } part || !one.Add(part))
                 {
@@ -536,13 +549,14 @@ public sealed partial class Binding
                 }
 
                 var (form, name) = (Formed(part), Key(origin));
-                var names = this.CallableOrigins(form).ConvertAll(Key);
+                var names = this.IdentityOrigins(form).ConvertAll(Key);
                 if (!Own(origin))
                 {
                     var shown = this.InView(part, view); // An argument of the reference, or a part of one, as the caller's premises show it.
-                    List<BoundOrigin> same = [name, .. this.CallableOrigins(shown)];
+                    List<BoundOrigin> same = [name, .. this.IdentityOrigins(shown)];
                     ways.Relate([.. same], [.. same]);
                     Same(shown, form);
+                    known.UnionWith(names);
                 }
 
                 if (form.IsAbstractType && !names.Contains(name))
@@ -559,12 +573,10 @@ public sealed partial class Binding
                 if (origin.Projection is { Components: [var subject, ..] } projection)
                 {
                     One(subject);
-                    if (this.PlaceOrigins(Formed(subject)) is var known && !known.Exists(Own))
-                    {
-                        List<BoundOrigin> arguments = [.. projection.OriginArguments.Select(x => this.InstanceOrigin(x, member))];
-                        ways.Relate([.. known, .. arguments, .. this.OwnedOrigin(subject) is { } atom ? [atom] : (BoundOrigin[])[]], [name, .. names]);
-                        ways.Relate([name, .. names], [.. arguments]);
-                    }
+                    projections.Add((
+                        [.. this.PlaceOrigins(Formed(subject)).Select(Key), .. this.OwnedOrigin(subject) is { } atom && !Own(atom) ? [atom] : (BoundOrigin[])[]],
+                        [.. projection.OriginArguments.Select(x => this.InstanceOrigin(x, member))],
+                        [name, .. names]));
                 }
 
                 One(form);
@@ -799,6 +811,27 @@ public sealed partial class Binding
         return meet is { Operands.Count: > 1 } ? meet : null;
     }
 
+    // SPEC 8.2.3: a Type as an identity takes it apart: `raw/A` is `raw/B` exactly where A is B, so each raw layer in it is what it points to, though no value has a place behind one
+    // (Positions). An abstract part stays whole.
+    internal BoundType Apart(BoundType type)
+    {
+        var apart = new Dictionary<BoundType, BoundType>(ReferenceEqualityComparer.Instance);
+        return Of(type);
+
+        BoundType Of(BoundType part)
+        {
+            if (!apart.TryGetValue(part, out var form))
+            {
+                form = part.IsAbstractType || part.Components.Count == 0 ? part
+                    : part.IsPointer ? Of(part.Components[0])
+                    : this.types.Rebuild(part, [.. part.Components.Select(Of)], part.Origin, [.. part.OriginArguments]);
+                apart.Add(part, form);
+            }
+
+            return form;
+        }
+    }
+
     private static bool Chosen(BoundOrigin? origin, Koto? binder, Koto? inner) => NamesPerCall(origin, binder) || NamesPerCall(origin, inner);
 
     // Whether what a callable is given at a position of its signature may come out of a call of it there: by the result, or by what it may write in an input.
@@ -979,6 +1012,9 @@ public sealed partial class Binding
         void Add(BoundType part) => origins.AddRange(this.PlaceOrigins(part));
     }
 
+    // The Origins that an identity relates (SPEC 8.2.3): those of a Type that is taken apart, a raw layer's target and the signatures of its Function parts among them.
+    private List<BoundOrigin> IdentityOrigins(BoundType type) => this.CallableOrigins(this.Apart(type));
+
     // The Origin at each position of a Type; none for null.
     private List<BoundOrigin> PlaceOrigins(BoundType? type)
     {
@@ -1104,7 +1140,7 @@ public sealed partial class Binding
         for (var i = 0; i < clauses.Count; i++)
         {
             var type = clauses[i];
-            origins.AddRange(this.CallableOrigins(type).Except(origins).ToArray());
+            origins.AddRange(this.IdentityOrigins(type).Except(origins).ToArray());
             if (IsSubject(clauses, i) && this.WholeMeet(type) is { } meet && !origins.Contains(meet))
             {
                 origins.Add(meet);
@@ -1376,7 +1412,7 @@ internal sealed class DeclaredWays
     /// takes any.</summary>
     internal Dictionary<BoundOrigin, bool> Fixed { get; } = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary>Gets the names that the clauses state.</summary>
+    /// <summary>Gets the names that the clauses state, and what the call gives at those that an identity makes a part of a Type of the contract.</summary>
     internal HashSet<BoundOrigin> Stated { get; } = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>Gets the Origins that stand in what the call gives for the Type parameters, in the caller's view: a form that an identity gives there is no name of the signature.</summary>
@@ -1403,6 +1439,11 @@ internal sealed class DeclaredWays
         known.At.UnionWith(at);
         this.own[parameter] = (known.Kept || kept, known.At);
     }
+
+    /// <summary>Gets what a call gives for a Type parameter (<see cref="Bring"/>).</summary>
+    /// <param name="parameter">The parameter's name.</param>
+    /// <returns>The Origins that stand there.</returns>
+    internal IEnumerable<BoundOrigin> Brought(BoundOrigin parameter) => this.own.TryGetValue(parameter, out var given) ? given.At : [];
 
     /// <summary>Gets the parameters for which a call gives a Type with an Origin.</summary>
     /// <param name="origin">The Origin.</param>

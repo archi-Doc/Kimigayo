@@ -332,7 +332,7 @@ internal sealed partial class TyCtxt
         var types = own.Clauses.Length == 0 ? [] : binding.ClauseTypes(callable.Member, view) ?? []; // Null: the contract that hands it has no graph (FormContract).
         for (var i = 0; i < types.Count; i++)
         {
-            this.Meet(types[i], own.Clauses[i], OriginVariance.Invariant, own, origin => this.NodeOf(flow, callable, origin), met);
+            this.Meet(binding.Apart(types[i]), binding.Apart(own.Clauses[i]), OriginVariance.Invariant, own, origin => this.NodeOf(flow, callable, origin), met);
             if (Binding.IsSubject(types, i) && binding.WholeMeet(types[i]) is { } whole && flow.Node(whole) is >= 0 and var from && binding.WholeMeet(own.Clauses[i]) is { } its && own.Node(its) is >= 0 and var to)
             {
                 met.Add(new((short)from, (short)to, Given: true, Taken: true));
