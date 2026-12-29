@@ -871,18 +871,18 @@ public sealed partial class Binding
                             differentLabels |= a.Parameters[p].ExternalName != b.Parameters[p].ExternalName;
                         }
 
-                        if ((SameSignature(written: false) || SameSignature(written: true)) && (differentLabels || !SameGenericShape(a, b)))
+                        if ((SameSignature(sa, sb) || SameSignature(this.SignatureAsWritten(a), this.SignatureAsWritten(b))) && (differentLabels || !SameGenericShape(a, b)))
                         {
                             this.Record(contract, BindingRequirement.InvalidConstraint, []);
                         }
 
-                        // SPEC 9.1: the comparisons of two whole Signatures (SharesSignature), at the references through which `contract` has the two.
-                        bool SameSignature(bool written)
+                        // SPEC 9.1: two whole Signatures (SharesSignature), at the references through which `contract` has the two.
+                        bool SameSignature(FnSig x, FnSig y)
                         {
-                            for (var p = 0; p < sa.InputCount; p++)
+                            for (var p = 0; p < x.InputCount; p++)
                             {
-                                if ((written ? this.InputAsWritten(sa, p) : sa.Input(p)) is not { } ta || (written ? this.InputAsWritten(sb, p) : sb.Input(p)) is not { } tb ||
-                                    !this.SignatureEquals(this.ContractType(this.SubstituteContractReference(ta, members[i].Contract, out _), scope), this.ContractType(this.SubstituteContractReference(tb, members[j].Contract, out _), scope), sa.Binder, sb.Binder))
+                                if (x.Input(p) is not { } ta || y.Input(p) is not { } tb ||
+                                    !this.SignatureEquals(this.ContractType(this.SubstituteContractReference(ta, members[i].Contract, out _), scope), this.ContractType(this.SubstituteContractReference(tb, members[j].Contract, out _), scope), x.Binder, y.Binder))
                                 {
                                     return false;
                                 }

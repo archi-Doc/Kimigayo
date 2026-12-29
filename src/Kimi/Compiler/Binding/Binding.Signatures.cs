@@ -364,7 +364,7 @@ public sealed partial class Binding
                     for (var k = sameHash; k >= 0; k = group[k].SameHash)
                     {
                         this.duplicateSteps++;
-                        if (this.SharesSignature(sa, new(group[k].Function), written: false, out var whole) || this.SharesSignature(sa, new(group[k].Function), written: true, out whole))
+                        if (this.SharesSignature(sa, new(group[k].Function), out var whole) || this.SharesSignature(this.SignatureAsWritten(fa), this.SignatureAsWritten(group[k].Function), out whole))
                         {
                             this.FailDuplicate(fa, group[k].Function, role: whole ? 0 : DefaultsOmitted);
                         }
@@ -416,8 +416,8 @@ public sealed partial class Binding
     // SPEC 9.1 (DECISIONS Q80): whether some list of parameter Types is left of both functions, of one generic count, once defaulted parameters
     // are omitted, any of them, all or none; `whole`: none need be. `reached` holds the positions of b that a list left of a's inputs so far may
     // end before, so each two inputs are compared once. An unbound input equals none, and one with a default is omitted. SPEC 7.5, 9.1, 13.5.5 (DECISIONS
-    // Q101): two whole Signatures are compared as each declaration reads its own pair layers and, `written`, as written (InputAsWritten).
-    private bool SharesSignature(FnSig a, FnSig b, bool written, out bool whole)
+    // Q101): two whole Signatures are compared as each declaration reads its own pair layers, then as written (SignatureAsWritten).
+    private bool SharesSignature(FnSig a, FnSig b, out bool whole)
     {
         whole = a.GenericCount == b.GenericCount && a.InputCount == b.InputCount;
         if (a.GenericCount != b.GenericCount)
@@ -426,6 +426,7 @@ public sealed partial class Binding
         }
 
         var count = b.InputCount;
+        var scope = HirTables.Symbol(a.Function!)!.Scope; // of the member group
         var reached = this.RentSlotSet(count + 1);
         reached.Add(0);
         OmitDefaults(b, ref reached);
@@ -435,7 +436,7 @@ public sealed partial class Binding
             for (var j = count - 1; j >= 0; j--)
             {
                 // From the last position down, so that an input of a matches one of b's alone.
-                var equal = reached.Contains(j) && Input(a, i) is { } x && Input(b, j) is { } y && this.SignatureEquals(x, y, a.Binder, b.Binder);
+                var equal = reached.Contains(j) && a.Input(i) is { } x && b.Input(j) is { } y && this.SignatureEquals(this.ContractType(x, scope), this.ContractType(y, scope), a.Binder, b.Binder);
                 whole &= equal || i != j;
                 if (equal)
                 {
@@ -458,9 +459,6 @@ public sealed partial class Binding
         var shares = reached.Contains(count);
         this.ReturnSlotSet(reached);
         return shares;
-
-        BoundType? Input(FnSig signature, int index)
-            => written && this.InputAsWritten(signature, index) is { } input ? this.ContractType(input, HirTables.Symbol(signature.Function!)!.Scope) : signature.Input(index);
 
         static void OmitDefaults(FnSig signature, ref SlotSet reached)
         {
@@ -536,8 +534,12 @@ public sealed partial class Binding
         private readonly BoundAccessor? accessor;
         private readonly BoundType? functionType;
         private readonly BoundEnumCase? enumCase;
+        private readonly BoundType?[]? written;
 
         internal FnSig(FunctionKoto function) => this.function = function;
+
+        // A function's signature as written (SignatureAsWritten): its inputs are `written`.
+        internal FnSig(FunctionKoto function, BoundType?[] written) => (this.function, this.written) = (function, written);
 
         internal FnSig(BoundAccessor accessor) => this.accessor = accessor;
 
@@ -553,6 +555,8 @@ public sealed partial class Binding
         internal FunctionKoto? Function => this.function;
 
         internal BoundAccessor? Accessor => this.accessor;
+
+        internal bool IsWritten => this.written is not null;
 
         internal int GenericCount => this.function?.GenericArguments.Count ?? 0;
 
@@ -570,7 +574,7 @@ public sealed partial class Binding
         // A function's input is its parameter symbol's Type (BindFunctionHeader's): the Type published on the parameter, or while a withheld node
         // (Withheld) keeps the header open its formed value, as Result reads the symbol's (R7-C4 design R4: a run reads the header
         // bound before its request).
-        internal BoundType? Input(int index) => this.enumCase is { } c ? HirTables.TypeOf(c.Payload[index]) : this.function is { } f ? DeclaredSymbols.Parameter(f, index).Type : index == 0 ? this.accessor!.Receiver : this.accessor!.Input;
+        internal BoundType? Input(int index) => this.written is { } inputs ? inputs[index] : this.enumCase is { } c ? HirTables.TypeOf(c.Payload[index]) : this.function is { } f ? DeclaredSymbols.Parameter(f, index).Type : index == 0 ? this.accessor!.Receiver : this.accessor!.Input;
 
         // SPEC 7.2.2, 9.1: whether a call may omit a function's input.
         internal bool IsDefaulted(int index) => this.function!.Parameters[index].DefaultValue is not null;

@@ -33,10 +33,13 @@ public sealed partial class Binding
     private BoundType AsWritten(Koto? syntax, BindingScope scope, BoundType bound)
         => syntax is not null && HirTables.TypeOf(syntax) is not null ? this.Written(syntax, scope) : bound;
 
-    // SPEC 7.5, 9.1, 13.5.5 (PLAN G2467; DECISIONS Q101): a parameter as written where Signatures are compared so: read in the scope that the function is
-    // declared in, which holds none of its clauses, so a pair layer that one of them makes its target (WithoutOwnerLayer) stands. An accessor has no clause.
-    private BoundType? InputAsWritten(FnSig signature, int index)
-        => signature.Input(index) is { } read && signature.Function is { } function ? this.AsWritten(function.Parameters[index].Type, HirTables.Symbol(function)!.Scope, read) : signature.Input(index);
+    // SPEC 7.5, 9.1, 13.5.5 (PLAN G2467; DECISIONS Q101): a function's Signature as written: its parameters read in the scope that it is declared in,
+    // which holds none of its clauses, so a pair layer that one of them makes its target (WithoutOwnerLayer) stands.
+    private FnSig SignatureAsWritten(FunctionKoto function)
+    {
+        var scope = HirTables.Symbol(function)!.Scope;
+        return new(function, [.. function.Parameters.Select((x, i) => new FnSig(function).Input(i) is { } read ? this.AsWritten(x.Type, scope, read) : null)]);
+    }
 
     // SPEC 8.6.3, 8.5.5 (R7-C2e2 e2-5b, design R3.2, R3.3.6): a requirement's or an implementation's signature part as written, so a
     // comparison reads both sides in one image: a function's parameter at `position` or its result (position InputCount); an accessor's
@@ -67,7 +70,7 @@ public sealed partial class Binding
             syntax = own ?? (position != 0 && (position > signature.InputCount || (result ? accessor!.Kind == PropertyAccessorKind.Get : accessor!.IsStandard)) ? accessor!.Property.Declaration.TypeKoto : null);
         }
 
-        if (syntax is null || HirTables.TypeOf(syntax) is null)
+        if (syntax is null || HirTables.TypeOf(syntax) is null || signature.IsWritten)
         {
             return formed;
         }
