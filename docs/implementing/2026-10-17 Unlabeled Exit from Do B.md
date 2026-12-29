@@ -359,16 +359,16 @@ The twin is a help and not the truth. In two cases it is known to be another pro
 
 ### 6.4. Schedule and other plans
 
-- **Gate.** The start gate of October, the end of R9, is met. The plan is not begun: after the simplification of SPEC come the three plans of [docs/implementing](../implementing/README.md) and one line of repairs in each session (DECISIONS Q56). Then the open proposals follow in four steps, and this plan is the Front's first of step 1 (DECISIONS Q57; both of 2026-12-28).
+- **Gate.** The start gate of October, the end of R9, is met. The plan is not begun: after the simplification of SPEC come the three plans of [docs/implementing](README.md) and one line of repairs in each session (DECISIONS Q56). Then the open proposals follow in four steps, and this plan is the Front's first of step 1 (DECISIONS Q57; both of 2026-12-28).
   The owner's order to build moves this file to `docs/implementing` and includes the instruction to change SPEC as §7 states.
 - **Dependencies.** None. The plan declares no Origin and no relation of Origins, so the simplification changes no line of it. It needs no other plan, and none needs it.
 
 | Plan | Shared | Order |
 | --- | --- | --- |
-| [Named Conditions](<2026-12-26 Named Conditions and Implementation Plan.md>) | Chapter 14 (other sections: §14.2.3, §14.6.1, §14.9, §14.10); `Binding.ValueContext.cs`, `StructuralCompletion.cs` | Better first: U2 is small, and that plan rewrites these files. |
-| [Accessor Result Contracts](<2026-10-20 Accessor Result Contracts and Implementation Plan.md>) | `DiscardsFunctionBody` in `Binding.ValueContext.cs`, another function | Any. The setter row of §6.2 is written in the accessor form of that day. |
+| [Named Conditions](<../proposals/2026-12-26 Named Conditions and Implementation Plan.md>) | Chapter 14 (other sections: §14.2.3, §14.6.1, §14.9, §14.10); `Binding.ValueContext.cs`, `StructuralCompletion.cs` | Better first: U2 is small, and that plan rewrites these files. |
+| [Accessor Result Contracts](<../proposals/2026-10-20 Accessor Result Contracts and Implementation Plan.md>) | `DiscardsFunctionBody` in `Binding.ValueContext.cs`, another function | Any. The setter row of §6.2 is written in the accessor form of that day. |
 | [At Operations](<2026-12-28 At Operations and Implementation Plan.md>) | The diagnostic catalog | Any |
-| [As Naming Syntax](<2026-10-20 As Naming Syntax and Implementation Plan.md>), [Named Alias Declarations](<2026-10-16 Named Alias Declarations.md>), [Introduction-Site Requirements](<2026-10-21 Introduction-Site Requirements and Implementation Plan.md>), [Published Copy Verdicts](<2026-11-03 Published Copy Verdicts Plan.md>) | Nothing but the catalog and large test classes | Any |
+| [As Naming Syntax](<2026-10-20 As Naming Syntax and Implementation Plan.md>), [Named Alias Declarations](<../proposals/2026-10-16 Named Alias Declarations.md>), [Introduction-Site Requirements](<../proposals/2026-10-21 Introduction-Site Requirements and Implementation Plan.md>), [Published Copy Verdicts](<2026-11-03 Published Copy Verdicts Plan.md>) | Nothing but the catalog and large test classes | Any |
 
 U2 moves acceptance, so it takes the Front's place for such a unit in its window ([WORKFLOW](../dev/WORKFLOW.md#windows)).
 

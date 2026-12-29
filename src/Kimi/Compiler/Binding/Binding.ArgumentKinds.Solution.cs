@@ -201,10 +201,6 @@ public sealed partial class Binding
         // every other solve.
         internal SlotSet Filled;
 
-        // SPEC 10.8, 15.3.6 (PLAN G1862): the callee's result pattern the call's expected result was read at, an evidence position of
-        // J2's opening (CollectPositionNames): set by CollectExpectedResult for this solve's callee; a copy inherits it.
-        internal BoundType? ExpectedResult;
-
         // DECISIONS BU-240 (temporary, removed with (R)): the trial's arguments whose own pattern forms no Type, each unknown in the trial, a
         // wildcard in every later check (UnformedPart adds them; SolveLate and the pass loop skip them). The trial's scratch, rented and
         // returned by TryCandidateCore.
@@ -567,8 +563,8 @@ public sealed partial class Binding
 
         // J2 (SPEC 10.5.1, 10.8, 15.3.6; the owner's O-358 (a), O-362 (a), F's ruling 3; PLAN G936, G942, G944, G441): a callee variable
         // that a position without evidence names, not read by a Constraint of the callee there (CollectPositionNames; O-368 (a)), and that
-        // no evidence fixes or bounds from below (OriginInference.Openable; BindsCovariantly below), a Type slot only where evidence names
-        // it, is an Origin variable that the waiting part's check bounds as well as each upper bound the solve holds (an evidence's fit, a
+        // no evidence fixes or bounds from below (OriginInference.Openable; a Type slot has an upper bound and no other, BoundFromAbove),
+        // is an Origin variable that the waiting part's check bounds as well as each upper bound the solve holds (an evidence's fit, a
         // premise, a clause), so the call opens it as its region; each relation is then judged after selection at its own source
         // (JudgeSelectedCall, the waiting part's completion, the uses of the result) and ownership analysis solves the region with the
         // body's other regions: with covariant uses exactly the meet of the bounds (SPEC 15.2.2). Such a Type slot, bound without an invariant binding and fixed by no
@@ -580,7 +576,7 @@ public sealed partial class Binding
         // (OriginInference.Opened), which start empty at its first solve. A candidate without a waiting position (HasWaitingPosition, the rows CollectPositionNames
         // reads) reads nothing more. The Origin parameters' half runs
         // before the solve (OpenWaited), the Type slots' half after it, over the slots' values once the solve's values replaced their
-        // variables (OpenWaitedSlots; G1128 R1.3 (f)): a slot opens only when every binding is covariant (SlotFrame.BindsCovariantly).
+        // variables (OpenWaitedSlots; G1128 R1.3 (f)).
         internal readonly void OpenWaited()
         {
             if (this.Waited() is not { } names)
@@ -616,7 +612,7 @@ public sealed partial class Binding
             var opened = this.KeptInference();
             for (var g = 0; g < CallOwnSlots(this.Binder).Count; g++)
             {
-                if (waited.OpensSlot(g) && this.Types[g] is { CarriesOrigin: true } solution && this.Frame.BindsCovariantly(g) && !this.FixedSlot(g))
+                if (waited.Opens(g) && this.Types[g] is { CarriesOrigin: true } solution && this.BoundFromAbove(g) && !this.FixedSlot(g))
                 {
                     var ordinal = 0;
                     this.Frame.SetType(g, this.Binding.OpenSlotOrigins(solution, this.Call, g, 1, ref ordinal, opened));
@@ -636,9 +632,9 @@ public sealed partial class Binding
             }
 
             var count = OriginNameCount(this.Binder);
-            var (waiting, covariant, blocked) = (this.Binding.RentSlotSet(count), this.Binding.RentSlotSet(CallSlotCount(this.Binder)), this.Binding.RentSlotSet(count));
-            this.Binding.CollectPositionNames(this, ref waiting, ref covariant, ref blocked);
-            return new(waiting, covariant, blocked);
+            var (waiting, blocked) = (this.Binding.RentSlotSet(count), this.Binding.RentSlotSet(count));
+            this.Binding.CollectPositionNames(this, ref waiting, ref blocked);
+            return new(waiting, blocked);
         }
 
         // Each operation's parameter Type with the solution substituted, where it is complete, and the source and adapted Types its fit
@@ -840,6 +836,13 @@ public sealed partial class Binding
 
             return binding.ErasureSignatureFits(actual, type, node, this.View) ? CallSelection.Selected : CallSelection.NoneApplicable;
         }
+
+        // SPEC 10.8, 15.3.6 (PLAN G3958): whether each bound that the Type slot `slot` has is an upper one: its bindings, every one covariant
+        // (SlotFrame.BindsCovariantly), and, where the expected result alone gave the slot its Type (SlotFrame.ExpectedTypes), the result's
+        // positions, every one contravariant ("a result reverses the bound"); a binding there is a waiting part's, completed at that Type.
+        private readonly bool BoundFromAbove(int slot)
+            => this.Frame.BindsCovariantly(slot) && (this.Frame.ExpectedTypes[slot] is null ? this.Frame.Bindings(slot) is not null :
+                this.Binding.OccurrenceVariance(this.ResultPattern!, null, HirTables.Symbol(CallOwnSlots(this.Binder)[slot])!.Type) == OriginVariance.Contravariant);
 
         // Whether the Type slot `slot` is fixed before any evidence (FixCallSlots, a Case's seeding): an explicit Type argument, or a
         // constructor's or a Case's slot that its declaring Type, qualifier or expected Type gives, unless the seeding left it open
