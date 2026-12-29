@@ -209,8 +209,8 @@ public sealed partial class Binding
     }
 
     // Terminates on every table (design R4.1): from a Type of a class ClassForm descends only into its Member's components (an original
-    // `s/T` has none), each a class graph edge the cycle marking marks, so a descent that met its class again would be a marked class,
-    // which has no Member; a class met again within one formation is the table's broken contract (InternalInvariant_Kd).
+    // `s/T` has none), each a class graph edge: from a class with a finite expansion they lead to classes that ended before it
+    // (EndClasses), and one without, on a cycle, has no Member here (ListedRoot); a class met again within one formation is the table's broken contract (InternalInvariant_Kd).
     private BoundType ClassForm(BoundType type, IdentityClasses classes)
     {
         if (!type.HasAbstractPart)

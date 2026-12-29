@@ -256,8 +256,8 @@ public sealed partial class Binding
         internal bool Failed(BoundType type)
             => this.ClassOf(type) is var root && root >= 0 && this.PremiseError(root) != One && !this.incompleteClass[root];
 
-        // The members of a Type's class in index order, appended to `into`, where the class is final and One (Same's condition: an
-        // erroneous or provisional class fixes no form); nothing for a Type outside the classes (PLAN G823's key walk reads them).
+        // The members of a Type's class in index order, appended to `into`, where the class is final and no premise error (ListedRoot: such a
+        // class, or a provisional one, fixes no form); nothing for a Type outside the classes (PLAN G823's key walk reads them).
         internal void Members(BoundType type, List<BoundType> into)
         {
             var root = this.ListedRoot(type);
@@ -1530,14 +1530,15 @@ public sealed partial class Binding
         }
 
         // Whether a class ends over the classes known to end: every constructed member does, or, where it has none, one member: they are one
-        // Type (SPEC 8.2.3). An unjoined projection of a constructed Type must end too, since a form enters its arguments (FormClass).
+        // Type (SPEC 8.2.3). A projection joined with its binding (selected) is that binding, no end of its own; an unjoined one of a
+        // constructed Type must end too, since a form enters its arguments (FormClass).
         private bool Ends(int root)
         {
             this.Work++;
             var ends = false;
             for (var m = this.head[root]; m >= 0; m = this.next[m])
             {
-                var known = !this.transparent[m] && Enumerable.Range(0, this.EdgeCount(m)).All(i => this.ended.Contains(this.Find(this.node[this.Edge(m, i)])));
+                var known = !this.transparent[m] && !this.selected.Contains(m) && Enumerable.Range(0, this.EdgeCount(m)).All(i => this.ended.Contains(this.Find(this.node[this.Edge(m, i)])));
                 if (!known && (this.Constructs(m) || this.Unjoined(this.types[m])))
                 {
                     return false;
