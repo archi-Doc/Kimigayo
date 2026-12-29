@@ -218,6 +218,46 @@ public class ConformanceConditionTest
         OriginRelationDiagnosticTest.AssertRecords(result, Keeper + Body + result + "\n", records, null);
     }
 
+    // SPEC 8.2.3, 3.5.2 (Q-1759): the Copy of Wrap rests on Pr's conformance, whose argument may name the binder of the outer layer again: `t/W<t/U>` is `W<U>`.
+    [Theory]
+    [InlineData("ref{h}/i32")]
+    [InlineData("t/ref{h}/i32")]
+    public void AnOwnerLayerIsOffAtEveryPositionOfACopiedType(string argument)
+    {
+        var header = Keeper + "struct Wrap<T, O>\n    Self is Copy when T is Keeper<O>\n    public let n: i32\n" + ReadPr + "t/Option<Wrap<" + Pr + ", " + argument + ">>) -> i32\n    t is owner\n";
+        const string Copied = "    let c = p@follow\n    return 1\n";
+        OriginRelationDiagnosticTest.AssertRecords(argument, header + Longer + Copied, string.Empty, null);
+        OriginRelationDiagnosticTest.AssertRecords(argument, header + Copied, "UnprovenOriginRelation_Kd p@follow", null);
+    }
+
+    // SPEC 8.2.3, 8.6.1 (Q-1759; PLAN G2507): a projection reads the target of an owner layer too, with the loan that its item keeps; an associated Type written with such a layer stays as written.
+    [Theory]
+    [InlineData("r@follow", "ComparisonLoanConflict_Kd a = 5")]
+    [InlineData("1", "")]
+    public void AProjectionReadsTheTargetOfAnOwnerLayer(string result, string records)
+        => OriginRelationDiagnosticTest.AssertRecords(
+            result,
+            "contract Holder\n    associate Item\n    func item(self: ref/Self) -> Self.Item\nstruct Box {origin a}\n    Self is Holder\n    associate Item is ref{a}/i32\n" +
+            "    public let v: ref{a}/i32\n    public init(v: ref{a}/i32) => self.v = v\n    public func item(self: ref/Self) -> ref{a}/i32 => self.v\n" +
+            "contract HasItem\n    associate Item\nstruct Lt<t/Z>\n    t is owner\n    Self is HasItem\n    associate Item is t/i32\n    public let y: t/Z\n    public init(y: t/Z) => self.y = y@move\n" +
+            "func ask<T>(x: ref/T) -> T.(Holder).Item\n    T is Holder\n    return x.item()\n" +
+            "func body<t/Z>(k: t/Z) -> i32\n    t is owner\n    var a: i32 = 2\n    let v = a@ref\n    let f = Box.init(v)@t\n    let r: ref/i32 = ask(f@ref)\n" +
+            $"    a = 5\n    return {result}\n",
+            records,
+            null);
+
+    // SPEC 8.2.3, 15.3.6 (Q-1759 with Q-1720): what a use leaves to its body for a Contract's argument is read from the conformance of the target of an owner layer.
+    [Theory]
+    [InlineData("    let e: Option<ref/i32> = .None\n", "")]
+    [InlineData("    let a: i32 = 1\n    let e: Option<ref/i32> = .Some(a@ref)\n", "UnprovenConstraint_Kd g(e, S.init()@t)")]
+    public void AContractArgumentIsLeftToTheBodyThroughAnOwnerLayer(string e, string records)
+        => OriginRelationDiagnosticTest.AssertRecords(
+            records,
+            "contract Holds<X>\nstruct S\n    Self is Holds<ref{static}/i32>\n    public init() => ()\nfunc g<F>(v: Option<ref{origin a0}/i32>, f: F) -> i32\n    F is Holds<ref{a0}/i32>\n    return 0\n" +
+            $"func h<t/Z>(k: t/Z) -> i32\n    t is owner\n{e}    return g(e, S.init()@t)\n",
+            records,
+            null);
+
     [Fact]
     public void AnOriginalOwnerPairUsesItsTargetsContractPremise()
         => OriginRelationDiagnosticTest.AssertRecords("t/Z", K + G + "func f<t/Z>(x: ref/t/Z) -> i32\n    t is owner\n    Z is K\n    return g(x)\n", string.Empty, null);

@@ -22,7 +22,8 @@ namespace Kimi.Compiler;
 //   by a declared conformance owes its conditions, substituted, at that use (OweEvidence), as rows of the body, which A5 judges; and
 //   each condition that hands a callable to a body behind such a use, whatever holds it (the member, a Container around it, a path, its Type, its
 //   Contract), supplies there what that callable may store by its contract (Supply, AddHandedBy; SPEC 15.6.4, 15.8.2, PLAN G3093, G3188), and a Callable
-//   one leaves its relations over the body's regions as rows of that body, by which its proof holds (CallableRows, LeftToBody; SPEC 15.6.1).
+//   one leaves its relations over the body's regions as rows of that body, by which its proof holds (CallableRows, LeftToBody; SPEC 15.6.1);
+//   an identity's or a Contract reference's arguments leave theirs, which only check, for the proof of that use (OwePlaces, LeftAtUse; SPEC 8.2.3).
 //   Which declared conformances lead to such a condition is published once a pass, beside the columns (PublishLeading); and what a conformance
 //   relates in a call that knows it: what its scope proves, published or not, between different Origins of its Type (GivenEvidence, PlacedRows; SPEC 15.6.4, the
 //   owner's O-1258 (A)).
@@ -284,18 +285,23 @@ public sealed partial class Binding
         }
     }
 
-    // NamesCallable of a member's clauses and of the conditions of the block that holds it (MemberAtoms).
-    private bool NamesCallable(BindingSymbol member)
+    // Whether a use may leave relations of `constraint` to its body: what a Callable needs (CallableRows), or an identity or a Contract's arguments that are one of its conjuncts (OwePlaces).
+    private bool RelatesOrigins(BoundConstraint? constraint)
+        => this.NamesCallable(constraint) || constraint is { Kind: ConstraintKind.TypeIdentity } || (constraint is { Kind: ConstraintKind.Contract, Contract: { } contract } && HasArguments(contract)) ||
+            (constraint is { Kind: ConstraintKind.And } && (this.RelatesOrigins(constraint.Left) || this.RelatesOrigins(constraint.Right)));
+
+    // RelatesOrigins of a member's clauses and of the conditions of the block that holds it (MemberAtoms).
+    private bool RelatesOrigins(BindingSymbol member)
     {
         var named = false;
         for (var i = 0; !named && member.Declaration is FunctionKoto { TypeConstraints: var clauses } && i < clauses.Count; i++)
         {
-            named = clauses[i] is IsKoto clause && this.NamesCallable(HirTables.Constraint(clause));
+            named = clauses[i] is IsKoto clause && this.RelatesOrigins(HirTables.Constraint(clause));
         }
 
         for (var i = 0; !named && member.ConditionalDeclaration?.Operands[1] is SyntaxFormKoto premises && i < premises.Operands.Length; i++)
         {
-            named = this.NamesCallable(HirTables.Constraint((IsKoto)premises.Operands[i]));
+            named = this.RelatesOrigins(HirTables.Constraint((IsKoto)premises.Operands[i]));
         }
 
         return named;
@@ -1428,8 +1434,8 @@ public sealed partial class Binding
 
     private void OweMemberEvidence(BindingSymbol member, in CallSubstitution substitution, BoundType? declaringType, BindingScope scope, Koto use)
     {
-        // Where no path publishes a condition, a use owes and supplies nothing but by one that hands on a callable, of the member's own.
-        if (this.publishesConditions != false || this.NamesCallable(member))
+        // Where no path publishes a condition, a use owes and supplies nothing but by one of the member's own that relates Origins or hands on a callable.
+        if (this.publishesConditions != false || this.RelatesOrigins(member))
         {
             foreach (var atom in this.MemberAtoms(member, substitution, declaringType, scope))
             {
@@ -1466,9 +1472,9 @@ public sealed partial class Binding
             // No path has such a condition: an `or` of its own clauses alone may.
             foreach (var atom in this.FormationAtoms(occurrence, call))
             {
-                if (atom.Kind != ConstraintKind.Callable)
+                if (atom.Kind != ConstraintKind.Callable && this.NamesCallable(atom))
                 {
-                    this.OweEvidence(atom, scope, call);
+                    this.FormEvidence(this.OwingRows(null, atom, new(scope, OutsideInputs(call), Late: this.formingBody.IsBody, Supplies: this.formingBody.IsBody)), call, stated: false);
                 }
             }
 
@@ -1605,9 +1611,8 @@ public sealed partial class Binding
         try
         {
             var view = this.retentionViews.Instantiated;
-            self = this.OwnerTarget(self, scope);
             asked = this.Seen(asked, view);
-            var holds = this.ProveConstraint(Atom(this.KnownConformance(self, asked, view, out _)?.Reference ?? asked), scope, QuerySite.AfterPass) == ConstraintProof.Proven;
+            var holds = this.ProveConstraint(Atom(this.KnownConformance(self, asked, view)?.Reference ?? asked), scope, QuerySite.AfterPass) == ConstraintProof.Proven;
             return this.EvidenceOf([Atom(asked)], new(scope, use, comparison, Given: true, Available: holds, PassesLoans: true));
         }
         finally
@@ -1842,6 +1847,11 @@ public sealed partial class Binding
     private void TakeEvidence(BoundConstraint constraint, in EvidenceUse taken)
     {
         var at = taken with { Use = OutsideInputs(taken.Use), Late = this.formingBody.IsBody, Supplies = this.formingBody.IsBody && !taken.Hands };
+        if (at.Supplies)
+        {
+            this.OwePlaces(constraint, at);
+        }
+
         if (this.publishesConditions == true || (this.publishesConditions == false && constraint.Kind != ConstraintKind.Callable && this.NamesCallable(constraint)))
         {
             this.FormEvidence(this.OwingRows(null, constraint, at), taken.Use, stated: false);
@@ -2166,12 +2176,112 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 8.2.3, 15.3.6: what a use in a body owes by an identity or by the arguments of a Contract reference, of a conjunction each such operand: where it holds, each relation over a region of the
+    // body that it needs is a row of the body that only checks (BindingObligation.OnlyChecks), which A5 judges, and its proof at that use reads it so (owedRows). No way of an `or` or of a path owes one.
+    private void OwePlaces(BoundConstraint constraint, in EvidenceUse at)
+    {
+        if (constraint is { Kind: ConstraintKind.And, Left: { } left, Right: { } right })
+        {
+            this.OwePlaces(left, at);
+            this.OwePlaces(right, at);
+            return;
+        }
+
+        if (constraint.Kind is not (ConstraintKind.TypeIdentity or ConstraintKind.Contract))
+        {
+            return;
+        }
+
+        constraint = this.NormalizeProofConstraint(constraint, at.Scope, out _);
+        var (start, first) = (this.comparisonRows.Count, this.owedKeys.Count);
+        var holds = this.LeavesPlaces(constraint, at.Scope, at.Use);
+        for (var i = start; holds && i < this.comparisonRows.Count; i++)
+        {
+            this.AddObligation(this.comparisonRows[i]);
+            this.owedKeys.Add(new(this.Stamped(this.comparisonRows[i])));
+        }
+
+        if (this.owedKeys.Count > first)
+        {
+            this.owedRows[(this.formingBody, SourceRef.Written(this.VerdictUse(at.Use)), constraint)] = (first, this.owedKeys.Count - first);
+        }
+
+        this.DropComparisonRows(start);
+    }
+
+    // Whether the condition `constraint` holds at a use in the body being formed, each relation over a region of that body that it needs appended to comparisonRows: an identity's two Types; and the
+    // arguments of a Contract reference, against those of the one conformance that states it but for Origins (KnownConformance: of several references none is selected, 8.2.3), whose own conditions the
+    // proof of that reference judges as they stand.
+    private bool LeavesPlaces(BoundConstraint constraint, BindingScope scope, Koto use) => this.formingBody.IsBody && constraint switch
+    {
+        { Kind: ConstraintKind.TypeIdentity, Subject: { } one, RequiredType: { CarriesOrigin: true } other } => this.PlacesAgree(one, other, scope, use),
+        { Kind: ConstraintKind.Contract, Subject: { } subject, Contract.Type: { CarriesOrigin: true } asked } => this.KnownConformance(this.OwnerTarget(subject, scope), asked, default) is var (_, stated) &&
+            this.PlacesAgree(asked, stated, scope, use) && this.ProveConstraint(this.Proposition(subject, this.BoundContractReference(stated)), scope, QuerySite.Nested) == ConstraintProof.Proven,
+        _ => false,
+    };
+
+    // SPEC 8.2.3, 15.3.6: whether two Types are one but for the Origins at their places, each of which outlives the other, operand by operand of the longer end and never of the shorter one: by
+    // the premises, or by a row of the body where an end, as the use reads it, is or holds a region of the body. Two finite Origins and two raw Borrows agree by the premises alone (DECISIONS Q72).
+    private bool PlacesAgree(BoundType one, BoundType other, BindingScope scope, Koto use)
+    {
+        var (places, met, body) = (this.identityPlaces, this.identityMet, ScopeBody(scope));
+        places.Clear();
+        met.Clear();
+        var holds = ReferenceEquals(this.types.Erase(one), this.types.Erase(other)) && this.OneButForFreeOrigins(one, other, scope) && ConformanceArguments(places, met, one, other);
+        for (var i = 0; holds && i < places.Count; i++)
+        {
+            holds = Leaves(places[i].Reference, places[i].Conformance) && Leaves(places[i].Conformance, places[i].Reference);
+        }
+
+        return holds;
+
+        bool Leaves(BoundOrigin longer, BoundOrigin shorter)
+        {
+            var (holds, unused) = (true, false);
+            for (var i = 0; holds && i < AtomCount(longer); i++)
+            {
+                var atom = AtomAt(longer, i);
+                var (from, to) = (this.IdentityEnd(atom, scope.Owner, body, ref unused), this.IdentityEnd(shorter, scope.Owner, body, ref unused));
+                if (!this.OriginOutlivesRead(from, to, scope.Owner, ref unused))
+                {
+                    holds = (InferredIn(from, this.formingBody) || InferredIn(to, this.formingBody)) && this.ClassedIn(atom, this.formingBody) && this.ClassedIn(shorter, this.formingBody) &&
+                        !this.CasedAtCall(atom) && !this.CasedAtCall(shorter);
+                    this.comparisonRows.Add(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, atom, shorter) { Cases = RegionCases.Every, OnlyChecks = true });
+                }
+            }
+
+            return holds;
+        }
+    }
+
+    // Whether the identity or the Contract reference `constraint`, as its proof in `scope` normalizes it, holds at the running use by the rows that this use left in that body (OwePlaces), each of which
+    // still stands, so that A5 judges it: they prove its Constraint and no other's (SPEC 8.2.3). One may be dropped later, so no answer that rests on them is kept (ReadBodyBinding).
+    private bool LeftAtUse(BoundConstraint constraint, BindingScope scope)
+    {
+        if (this.owedRows.Count == 0 || this.runningSite.Node is not { } use || !this.owedRows.TryGetValue((this.JudgedBody(scope), SourceRef.Written(this.VerdictUse(use)), constraint), out var left))
+        {
+            return false;
+        }
+
+        foreach (var key in CollectionsMarshal.AsSpan(this.owedKeys).Slice(left.Start, left.Count))
+        {
+            if (!this.obligationSet.Contains(key))
+            {
+                return false;
+            }
+        }
+
+        this.ReadBodyBinding();
+        return true;
+    }
+
     // The rows of the evidence of `type is contract` at `at` (AddEvidenceRows), each once. An atom met again while it is walked gives none: what it
     // owes is that walk's, and all that was read with it met again (evidenceMet) is kept for that walk alone.
     private List<OriginRelation> EvidenceRows(BoundType type, BindingSymbol contract, in EvidenceUse at)
     {
         if (at.Given)
-        {// A given reference keeps all its possible paths, on the same owner target as the proof (SPEC 8.2.3, 15.6.4).
+        {
+            // A given reference keeps all its possible paths, on the same owner target as the proof (SPEC 8.2.3, 15.6.4).
             type = this.OwnerTarget(type, at.Scope);
         }
         else
@@ -2258,7 +2368,7 @@ public sealed partial class Binding
         List<(BoundConformance Identity, BoundType Reference)> known = [];
         if (type.Symbol is not null && (open || at.Given))
         {
-            var one = this.KnownConformance(type, asked, view, out known);
+            var one = this.KnownConformance(type, asked, view, known);
             selected = at.Given ? known.FirstOrDefault().Identity : one?.Identity; // Given, what each of several gives (WaysTo).
             if (open && selected is null && known.Count != 0)
             {

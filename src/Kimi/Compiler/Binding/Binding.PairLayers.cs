@@ -115,6 +115,29 @@ public sealed partial class Binding
     // The pair, as PairBinder.Target names it, that `type` is an occurrence of over its own target (`t/X`, annotated or not); else null.
     private static BindingSymbol? OwnLayer(BoundType? type) => type is { Kind: BoundTypeKind.Parameter, Symbol: { Kind: BindingSymbolKind.SemanticsTarget } target } ? target : null;
 
+    // SPEC 8.2.3 Structure: a pair is its target exactly when its binder admits owner alone in this view, at every position that names the binder (`t/W<t/U>` is `W<U>`).
+    // A Contract proof and its evidence must see the same target even in a scope without Type identity premises.
+    private BoundType OwnerTarget(BoundType type, BindingScope scope)
+    {
+        while (this.IsItsTarget(type, scope, out _))
+        {
+            type = this.CaseType(type, [new(type.Symbol!, SemanticsKind.Owner)]);
+        }
+
+        return type;
+    }
+
+    // SPEC 8.1.1, 8.2.3 Structure, 13.5.5 (PLAN G2467): the Type that `type`, written or read in `scope`, is there: an application `s/U` whose binder
+    // admits owner alone is `U`, as `owner/U` is, so whatever takes a Type apart, a pair slot's split first, meets no such layer. The original `s/T`
+    // stays: it is the binding that carries its binder's premises, and a slot that takes it takes the whole value. Its parts have been read so. Its two
+    // readers are the entries of a Type into a scope: where it is written (BindType) and where it is read there (ContractTypeCore).
+    private BoundType WithoutOwnerLayer(BoundType type, BindingScope scope)
+        => type.Kind == BoundTypeKind.SemanticsApplication && this.IsItsTarget(type, scope, out var target) ? target : type;
+
+    // Whether a Type is a pair layer that is its target in this view: its binder admits owner alone.
+    private bool IsItsTarget(BoundType type, BindingScope scope, out BoundType target)
+        => TryPairLayer(type, out var whole, out target) && this.AdmittedSemantics(whole, scope) == SemanticsMask.Owner;
+
     /// <summary>Gets the object Semantics a Type takes in every case and the View Target they share (SPEC 3.4.3, 8.1.1, 8.15.2): a
     /// concrete object handle's or borrow's own, and a pair layer's admitted set where it lies in the object family, each case an object
     /// form of its direct target; None for any other Type. Selection and receivers read an object layer by it alone.</summary>
