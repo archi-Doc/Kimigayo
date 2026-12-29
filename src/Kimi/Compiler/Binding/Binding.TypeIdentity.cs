@@ -1436,6 +1436,12 @@ public sealed partial class Binding
         return cause;
     }
 
+    // SPEC 8.2.3 ("never again at uses"), 23.1.2: whether two applications of one associated Type read a class whose premise error is recorded: no
+    // equivalent says which of their Origins answer each other, so what these owe rests on that record.
+    private bool OriginsRest(BoundType a, BoundType b, QuerySite site)
+        => this.identityRecorded.Count != 0 && a.Kind == BoundTypeKind.AssociatedProjection && ReferenceEquals(a.Symbol, b.Symbol) && site.Node is { } at &&
+            this.IdentityPremiseErrorRead(this.ConstraintScope(at), a, b) is not null;
+
     // A judgment's read of an erroneous class or failed input (IdentityPremiseErrorRead) is its proof's limit.
     private void ReadIdentityPremiseError(BindingScope scope, BoundType a, BoundType? b = null)
     {
