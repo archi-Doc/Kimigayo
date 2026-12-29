@@ -2542,3 +2542,21 @@ results (§2.1 to §2.3 and the first table of §3) are not in SPEC yet; they co
 | §9; §3, second table, third row | F.7, `ComputedDeclaration` |
 
 The file moved from `proposals/` to `implementing/` with this entry (step 2 of DECISIONS Q57, by the owner's order Q82); only relative link targets and its state line changed.
+
+## 2026-12-30 — Accessor Result Contracts: an accessor writes no result, in SPEC
+
+Built by Q-1752, AR2 to AR4 (W-730; DECISIONS R7-M814) on the owner's orders (DECISIONS Q57, Q82). A reader who wrote none of it checked every changed sentence (`artifacts/units/q1752/spec-rv.md`). The plan stays 一部取り込み until AR5, its §2, §3 and §9 integrated and frozen.
+
+| Plan | SPEC |
+| --- | --- |
+| §2.1 rule 1, no result is written | 11.3, first sentence; 11.3.1 (`get(self: ref{static}/Self)`) |
+| §2.1 rules 2 and 3, what the results are | 3.4; 11.1, the table; 11.3, first sentence; 11.4, the header Type; 11.9, `has get` and `has set` |
+| §2.1 rule 4, nothing is inferred from a body | no sentence of its own: 11.3 states the result, and 7.1 speaks of named functions |
+| §2.1 rule 5, inputs stay written | 11.3, second sentence; 11.6, a stored setter's `value` and the inputs of the others |
+| §2.1 rule 6, bodies are unchanged | no change: 11.3, 14.2, 14.9 |
+| §3, how an omitted Origin is completed | 11.4; 15.4.2, two rows |
+| §2.2 grammar | F.7 (`GetterSignature`, `SetterSignature`); F.4.3 |
+| §3, the examples | 6.5.1, 7.7.2, 9.4.6, 11.1, 11.2.2, 11.3, 11.3.1, 11.3.3, 11.4, 11.9, 13.7.1, F.7 |
+
+- Four sentences are worded otherwise than in the plan's §3, clarifications alone: 11.3, 11.9 and the two rows of 15.4.2. The clauses below a Property (§3, second table; §9) came with AR1.
+- DIAGNOSTICS has the record of a former arrow (§4.3); STATUS loses the known limit of PLAN G1916. GUIDE, SETTLED and SPECJ wait for the owner's word (§8).

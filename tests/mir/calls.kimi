@@ -4,8 +4,8 @@ struct Counter
     public func bump(self: uniq/Self, by: i32) => self.count = self.count + by
     public func read(self) -> i32 => self.count
     public computed doubled: i32
-        get() -> i32 => self.count * 2
-        set(value: i32) -> () => self.count = value / 2
+        get() => self.count * 2
+        set(value: i32) => self.count = value / 2
 
 func methods(counter: uniq/Counter, owned: Counter) -> i32
     counter.bump(2)

@@ -587,7 +587,7 @@ obj().setProp(arg())           // obj, arg, method call.
 var x = makeResource()         // Non-Copy.
 x = x@move                     // Transfer out, locate x, skip the Moved old value, place.
 
-// g: Gauge, whose computed `level: i32` has `get() -> i32` and `set(value: i64) -> ()`.
+// g: Gauge, whose computed `level: i32` has `get()` and `set(value: i64)`.
 g.level = 3_000_000_000 // OK: the literal fits the setter input i64.
 // g.level += 1         // Error: the i32 result does not fit the setter input i64.
 ```

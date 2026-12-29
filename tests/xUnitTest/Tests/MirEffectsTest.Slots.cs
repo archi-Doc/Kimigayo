@@ -53,7 +53,7 @@ public sealed partial class MirEffectsTest
     [InlineData("group W\n    public func f<T>(v: i32 = Cache<T>.S.n) -> i32 => v\n", "W.f<i32>()", "")]
     [InlineData("group W\n    public func f<T>() -> i32 => 1\n    specialize func f<string>() -> i32 => Cache<string>.S.n\n", "W.f<i32>()", "")]
     [InlineData("struct Next<T>\n    public group S\n        public let m: i32 = Cache<Option<T>>.S.n\n", "Next<i32>.S.m", "")]
-    [InlineData("struct V<T>\n    public init() => ()\n    public computed n: i32\n        get() -> i32 => Cache<T>.S.n\n", "V<i32>.init().n", "")]
+    [InlineData("struct V<T>\n    public init() => ()\n    public computed n: i32\n        get() => Cache<T>.S.n\n", "V<i32>.init().n", "")]
     [InlineData("struct D<T>\n    public init() => ()\n    drop\n        let n = Cache<T>.S.n\ngroup W\n    public func f() -> i32\n        let d = D<i32>.init()\n        return 1\n", "W.f()", "")]
     [InlineData("group W\n    public func f() -> i32\n        defer\n            let n = Cache<i32>.S.n\n        return 1\n", "W.f()", "")]
     [InlineData("struct V<T>\n    Self is Equatable\n    public init() => ()\n    public func equals(self: ref/Self, other: ref/Self) -> bool => Cache<T>.S.n == 1\ngroup W\n    public func f() -> i32\n        if (V<i32>.init(), 1) == (V<i32>.init(), 1) => return 1\n        return 2\n", "W.f()", "")]

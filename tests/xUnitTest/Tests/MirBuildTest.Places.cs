@@ -448,10 +448,10 @@ public sealed partial class MirBuildTest
     // SPEC 3.4, 13.7: Binding designates a Property target through its parentheses, so an update or assignment of a parenthesized
     // Property builds as the unparenthesized one does (its syntax ids aside), whichever of its accessors is custom.
     [Theory]
-    [InlineData("        set(self: uniq/Self, value: i32) -> () => storage = value", "s.item += 1")]
-    [InlineData("        get(self: ref/Self) -> i32 => storage\n        set(self: uniq/Self, value: i32) -> () => storage = value", "s.item += 1")]
-    [InlineData("        set(self: uniq/Self, value: i32) -> () => storage = value", "s.item = 2")]
-    [InlineData("        get(self: ref/Self) -> i32 => storage + 1", "s.item += 1")]
+    [InlineData("        set(self: uniq/Self, value: i32) => storage = value", "s.item += 1")]
+    [InlineData("        get(self: ref/Self) => storage\n        set(self: uniq/Self, value: i32) => storage = value", "s.item += 1")]
+    [InlineData("        set(self: uniq/Self, value: i32) => storage = value", "s.item = 2")]
+    [InlineData("        get(self: ref/Self) => storage + 1", "s.item += 1")]
     public void AParenthesizedPropertyTargetIsItsProperty(string accessors, string statement)
     {
         Assert.Equal(Update(statement), Update(statement.Replace("s.item", "(s.item)")));
@@ -496,10 +496,10 @@ public sealed partial class MirBuildTest
             struct WGauge
                 var hits: i32 = 0
                 public var mark: i32 = 0
-                    set(value: i32) -> () => storage = value
+                    set(value: i32) => storage = value
                 public computed level: i32
-                    get() -> i32 => self.hits
-                    set(value: i32) -> () => self.hits = value
+                    get() => self.hits
+                    set(value: i32) => self.hits = value
                 public init() => ()
             struct WRack
                 public var gauge: WGauge = WGauge.init()

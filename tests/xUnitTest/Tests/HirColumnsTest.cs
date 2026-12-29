@@ -128,7 +128,7 @@ public sealed class HirColumnsTest
                 public group S
                     public var hits: i32 = 0
                     public var held: i32 = 0
-                        get() -> i32 => storage
+                        get() => storage
                     public group R
                         public var deep: i32 = 0
                     public func inside(n: i32 = hits) => R.deep = S.hits + n

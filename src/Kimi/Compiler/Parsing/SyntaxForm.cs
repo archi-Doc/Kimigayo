@@ -195,11 +195,8 @@ public enum SyntaxForm : ushort
     /// <summary>The parameter list of a custom accessor or accessor requirement.</summary>
     AccessorParameters,
 
-    /// <summary>The result Type after an accessor's parameter list.</summary>
+    /// <summary>A result Type written on an accessor, which its Property's Type or Unit gives.</summary>
     AccessorResult,
-
-    /// <summary>A result Type other than () on a setter.</summary>
-    SetterResult,
 
     /// <summary>The value parameter of a setter.</summary>
     SetterValueParameter,
@@ -213,8 +210,11 @@ public enum SyntaxForm : ushort
     /// <summary>A '?' after a bare Semantics shorthand such as 'ref'.</summary>
     SemanticsShorthandSuffix,
 
-    /// <summary>'move' or 'copy' written as a Semantics prefix.</summary>
+    /// <summary>An operation such as 'move' or 'clone' written as a Semantics prefix.</summary>
     OperationAsSemanticsPrefix,
+
+    /// <summary>The argument of '@exchange' or '@swap': one Expression in parentheses, without a label (SPEC F.9.4).</summary>
+    UpdateArgument,
 
     /// <summary>An Origin annotation on the borrow layer of an adaptation target.</summary>
     AdaptationOrigin,

@@ -119,13 +119,28 @@ public sealed partial class Binding
     // A Contract proof and its evidence must see the same target even in a scope without Type identity premises.
     private BoundType OwnerTarget(BoundType type, BindingScope scope)
     {
-        while (TryPairLayer(type, out var whole, out _) && this.AdmittedSemantics(whole, scope) == SemanticsMask.Owner)
+        while (this.IsItsTarget(type, scope, out _))
         {
             type = this.CaseType(type, [new(type.Symbol!, SemanticsKind.Owner)]);
         }
 
         return type;
     }
+
+    // SPEC 8.1.1, 8.2.3 Structure, 13.5.5 (PLAN G2467): the Type that `type`, written or read in `scope`, is there: an application `s/U` whose binder
+    // admits owner alone is `U`, as `owner/U` is, so whatever takes a Type apart, a pair slot's split first, meets no such layer. The original `s/T`
+    // stays: it is the binding that carries its binder's premises, and a slot that takes it takes the whole value. Its parts have been read so. Its
+    // readers are the entries of a Type into a scope: where it is written (BindType, and Written for a Signature as written), where it is read there
+    // (ContractTypeCore) and where a call forms a callee's layer under the caller's pair (LayerUnder). A Type written in an outer scope, where the binder
+    // is open, is read again in one whose premises hold more: a member's or a requirement's (DeclaredImage), a conformance path's reference (ReferenceOf),
+    // a premise (ReadsView). What a slot took apart before that stays so: LimitSplits records it, but in a base or a parent bound before a supplied
+    // premise it does not yet.
+    private BoundType WithoutOwnerLayer(BoundType type, BindingScope scope)
+        => type.Kind == BoundTypeKind.SemanticsApplication && this.IsItsTarget(type, scope, out var target) ? target : type;
+
+    // Whether a Type is a pair layer that is its target in this view: its binder admits owner alone.
+    private bool IsItsTarget(BoundType type, BindingScope scope, out BoundType target)
+        => TryPairLayer(type, out var whole, out target) && this.AdmittedSemantics(whole, scope) == SemanticsMask.Owner;
 
     /// <summary>Gets the object Semantics a Type takes in every case and the View Target they share (SPEC 3.4.3, 8.1.1, 8.15.2): a
     /// concrete object handle's or borrow's own, and a pair layer's admitted set where it lies in the object family, each case an object

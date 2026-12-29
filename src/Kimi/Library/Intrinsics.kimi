@@ -7,7 +7,7 @@
 public group Intrinsics
     /// Moves `value` into the target and returns the old value (SPEC 15.7.1).
     #Lang("Exchange")
-    public func exchange<T>(target: uniq/T ! with as value: T) -> T
+    public func exchange<T>(target: uniq/T, with as value: T) -> T
         let place = target@follow@raw
         unsafe
             let old = (*place)@move
@@ -43,9 +43,15 @@ public group Intrinsics
     #Unsupported
     public func clone<s/T>(value: ref/Weak<s/T>) -> Weak<s/T>
         s is rc or arc
+    #Lang("CloneWeak")
+    #Unsupported
+    public func cloneWeak<s/T>(value: ref/Weak<s/T>) -> Weak<s/T>
+        s is rc or arc
+    #Lang("Downgrade")
     #Unsupported
     public func downgrade<s/T>(value: ref/(s/T)) -> Weak<s/T>
         s is rc or arc
+    #Lang("Upgrade")
     #Unsupported
     public func upgrade<s/T>(value: ref/Weak<s/T>) -> Option<s/T>
         s is rc or arc

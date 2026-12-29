@@ -4,11 +4,11 @@ group Registry
     public func seed() -> i32 => 4
 open struct Device
     public var level: i32
-        set(value: i32) -> ()
+        set(value: i32)
             require value >= 0 else => $abort("range")
             storage = value
     public computed doubled: i32
-        get() -> i32 => self.level * 2
+        get() => self.level * 2
     public virtual func describe(self: objref/Self) -> i32 => self.level
     public init(level: i32)
         self.level = level
@@ -21,5 +21,5 @@ func use(device: uniq/Device) -> i32
     return device.doubled + Registry.limit + Registry.hits
 group Tally
     public var count: i32 = 0
-        set(value: i32) -> () => storage = value + 1
+        set(value: i32) => storage = value + 1
 func tally() => Tally.count = 2

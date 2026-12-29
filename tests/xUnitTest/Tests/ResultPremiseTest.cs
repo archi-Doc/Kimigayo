@@ -947,7 +947,7 @@ public partial class ResultPremiseTest
     private static string InheritedGetter(string clause)
         => Inheriting(
             "contract K\n    property value: Option<ref{self}/ref{self}/i32> has get\n",
-            "    public computed value: Option<ref{b}/ref{a}/i32>\n        get() -> Option<ref{b}/ref{a}/i32> => .None\n",
+            "    public computed value: Option<ref{b}/ref{a}/i32>\n        get() => .None\n",
             clause,
             string.Empty);
 
@@ -971,7 +971,7 @@ public partial class ResultPremiseTest
         => "contract Src\n    associate Item\n    property value: Self.Item has get\n" + Slots + clause +
             "    Self is Src\n    associate Src.Item is (Option<ref{d}/ref{a}/i32>, ref{b}/i32)\n" + SlotFields +
             "    public computed value: (Option<ref{b}/ref{a}/i32>, ref{b}/i32)\n" +
-            "        get() -> (Option<ref{b}/ref{a}/i32>, ref{b}/i32) => (.None, self.x)\n";
+            "        get() => (.None, self.x)\n";
 
     private static string Text(string source, SourceSpan? span) => span is { } value ? source.Substring(value.Start, value.Length) : string.Empty;
 }

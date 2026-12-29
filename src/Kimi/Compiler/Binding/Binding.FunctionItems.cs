@@ -559,6 +559,10 @@ public sealed partial class Binding
             var substitution = this.ReferenceSubstitution(bound);
             this.RequireWhereTypes(use, function, substitution, scope, null);
             this.OweMemberEvidence(symbol, substitution, ItemDeclaringType(type, function), scope, use);
+            if (this.FunctionItemSignature(type) is { } signature && this.MayStore(signature, SemanticsKind.Ref))
+            {
+                this.SupplyConditions(symbol, substitution, ItemDeclaringType(type, function), scope, use);
+            }
         }
 
         return type;

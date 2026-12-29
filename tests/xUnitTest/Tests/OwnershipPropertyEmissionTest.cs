@@ -12,7 +12,7 @@ namespace XunitTest;
 public class OwnershipPropertyEmissionTest
 {
     internal const string Resource = "struct Resource\n    public let id: i32\n    public init(id: i32) => self.id = id\n    drop => Console.writeLine(\"\\(self.id)\")\n";
-    internal const string Holder = "struct Holder\n    public var item: Resource\n        set(value: Resource) -> ()\n            Console.writeLine(\"set\")\n            storage = value@move\n    public init(value: Resource) => self.item = value@move\n";
+    internal const string Holder = "struct Holder\n    public var item: Resource\n        set(value: Resource)\n            Console.writeLine(\"set\")\n            storage = value@move\n    public init(value: Resource) => self.item = value@move\n";
 
     [Fact]
     public void StandardReplacementIsTheOwnershipControl()
@@ -39,11 +39,11 @@ public class OwnershipPropertyEmissionTest
 
     [Fact]
     public void ComputedSetterAcceptsItsOwnNonCopyInputType()
-        => ScalarEmissionTest.EmitFixture("OwnershipPropertyComputedSetter", Resource + "struct S\n    var saved: i32 = 0\n    public computed value: i32\n        get() -> i32 => self.saved\n        set(value: Resource) -> () => self.saved = value.id\nvar s = S.init()\ns.value = Resource.init(2)\nrequire s.value == 2 else => $abort(\"computed setter\")", "2\n");
+        => ScalarEmissionTest.EmitFixture("OwnershipPropertyComputedSetter", Resource + "struct S\n    var saved: i32 = 0\n    public computed value: i32\n        get() => self.saved\n        set(value: Resource) => self.saved = value.id\nvar s = S.init()\ns.value = Resource.init(2)\nrequire s.value == 2 else => $abort(\"computed setter\")", "2\n");
 
     [Fact]
     public void SetterHandlesAggregateAndCollectionCleanup()
-        => ScalarEmissionTest.EmitFixture("OwnershipPropertyAggregateSetter", Resource + "struct S\n    public var items: Array<Resource>\n        set(value: Array<Resource>) -> () => storage = value@move\n    public init() => self.items = [Resource.init(1)]\nvar s = S.init()\ns.items = [Resource.init(2)]", "1\n2\n");
+        => ScalarEmissionTest.EmitFixture("OwnershipPropertyAggregateSetter", Resource + "struct S\n    public var items: Array<Resource>\n        set(value: Array<Resource>) => storage = value@move\n    public init() => self.items = [Resource.init(1)]\nvar s = S.init()\ns.items = [Resource.init(2)]", "1\n2\n");
 
     [Theory]
     [InlineData("h.item = value", "TransferRequired_Kd")]

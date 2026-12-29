@@ -497,7 +497,7 @@ public sealed partial class Binding
 
             positive |= this.AvailableConstraintFact(environment, proposition, out _);
             negative |= this.AvailableConstraintFact(environment, negation, out _);
-            if (ReadingCanDiffer(environment.HasAssociatedProjection, typeIdentity))
+            if (ReadingCanDiffer(environment.ReadsView, typeIdentity))
             {
                 foreach (var fact in environment.Facts)
                 {

@@ -167,7 +167,7 @@ public sealed partial class Binding
             }
         }
 
-        var arguments = this.ReferenceOf(conformance.Contract, conformance.Type).Components;
+        var arguments = this.ReferenceOf(conformance).Components;
         for (var i = 0; i < arguments.Count; i++)
         {
             this.AddTypePremises(environment, arguments[i], OriginPremiseRule.Associated);
@@ -612,6 +612,12 @@ public sealed partial class Binding
         {
             if (ReferenceEquals(requirement, comparison.ExpectedBinder) && !this.HoldsInItsCases(row, use, comparison) && !this.ComparedFit(row.Longer, row.Shorter, use, comparison, RequiredCondition(row.Cases.Fixed), row.Syntax))
             {
+                if (row.Counted && comparison.Requirement.Conformance!.InheritedFrom is not null)
+                {
+                    this.heldPairs++; // SPEC 8.6.2: neither proven nor proven to fail (VerifyInheritedConformance).
+                    continue;
+                }
+
                 return new(ComparisonFailureKind.Clause, row.Longer, row.Shorter, false, comparison) { Clause = row.Syntax };
             }
         }

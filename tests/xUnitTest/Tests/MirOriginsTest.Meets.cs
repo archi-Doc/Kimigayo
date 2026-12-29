@@ -163,7 +163,7 @@ public sealed partial class MirOriginsTest
                 "function" => $"func f<s/T>({Parameters}    s is owner or ref\n{premises}{body}",
                 "method" => $"struct B<s/T>\n    s is owner or ref\n    public func f(self: ref/Self, {Parameters}{(premises + body).Replace("    ", "        ", StringComparison.Ordinal)}",
                 _ => $"struct B<s/T> {{origin a, origin g, origin h}}\n    s is owner or ref\n{premises}    public let a: ref{{a}}/i32\n    public init(a: ref{{a}}/i32) => self.a = a\n" +
-                    $"    public computed f: s{{g}}/i32\n        get(self: ref/Self) -> s{{g}}/i32\n{body.Replace("    ", "            ", StringComparison.Ordinal).Replace("= a\n", "= self.a\n", StringComparison.Ordinal)}",
+                    $"    public computed f: s{{g}}/i32\n        get(self: ref/Self)\n{body.Replace("    ", "            ", StringComparison.Ordinal).Replace("= a\n", "= self.a\n", StringComparison.Ordinal)}",
             };
             return OriginsByCase(MirBuildTest.Compile(Slot + program + Main));
         }

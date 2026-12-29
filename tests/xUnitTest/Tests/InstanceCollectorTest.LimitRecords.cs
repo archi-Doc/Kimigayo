@@ -132,8 +132,8 @@ public sealed partial class InstanceCollectorTest
         "struct S\n    public var raw: i32\n    public func k(self: ref/Self) -> i32\n        keep(h<L41<i32>>)\n        return self.raw\n",
         "h:T OwnershipDepthLimit_Kd@keep:h<L41<i32>> keep:h<L41<i32>>")]
     [InlineData(
-        "struct S\n    public var raw: i32\n    public computed k: i32\n        get() -> i32\n            keep(h<L41<i32>>)\n            return self.raw\n",
-        "h:T get:get() -> i32\n                keep(h<L41<i32>>)\n                return self.raw OwnershipDepthLimit_Kd@keep:h<L41<i32>> keep:h<L41<i32>>")]
+        "struct S\n    public var raw: i32\n    public computed k: i32\n        get()\n            keep(h<L41<i32>>)\n            return self.raw\n",
+        "h:T get:get()\n                keep(h<L41<i32>>)\n                return self.raw OwnershipDepthLimit_Kd@keep:h<L41<i32>> keep:h<L41<i32>>")]
     public void ACallableBindingsObligationReadsAtItsUse(string use, string records)
     {
         var source = "func h<T>(x: T)\n    return\nfunc keep<F>(f: F)\n    F is Callable<owner, (L41<i32>) -> ()>\n        effect confined\n    return\n" + use;

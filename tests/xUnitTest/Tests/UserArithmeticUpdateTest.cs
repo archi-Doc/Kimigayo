@@ -142,7 +142,7 @@ public class UserArithmeticUpdateTest
     [InlineData(true)]
     public void StandardGetAndCustomSetBorrowNonCopyStorage(bool throughReference)
     {
-        const string Box = "\nstruct Box\n    public var item: Counter\n        set(value: Counter) -> ()\n            Console.writeLine(\"set\")\n            storage = value@move\n    public init() => self.item = Counter.init(21)\n";
+        const string Box = "\nstruct Box\n    public var item: Counter\n        set(value: Counter)\n            Console.writeLine(\"set\")\n            storage = value@move\n    public init() => self.item = Counter.init(21)\n";
         var program = throughReference ? "func add(box: uniq/Box, right: ref/Counter) => box.item += right\nvar box = Box.init()\nlet right = Counter.init(21)\nadd(box@uniq, right)" : "var box = Box.init()\nbox.item += box.item";
         ScalarEmissionTest.EmitFixture("UserArithmeticUpdateSetter" + throughReference, Counter + Box + program + "\nrequire box.item.value == 42 else => $abort(\"setter\")", "set\n");
     }
@@ -152,7 +152,7 @@ public class UserArithmeticUpdateTest
     {
         var counter = Counter.Replace("associate Output is Counter", "associate Output is i32", StringComparison.Ordinal)
             .Replace("-> Counter => Counter.init(self.value + right.value)", "-> i32 => self.value + right.value", StringComparison.Ordinal);
-        const string Program = "\nstruct Box\n    public var raw: i32 = 21\n    public computed item: Counter\n        get() -> Counter\n            Console.writeLine(\"get\")\n            return Counter.init(self.raw)\n        set(value: i32) -> ()\n            Console.writeLine(\"set\")\n            self.raw = value\nfunc locate(box: uniq/Box) -> uniq{box}/Box\n    Console.writeLine(\"locate\")\n    return box\nfunc right() -> Counter\n    Console.writeLine(\"right\")\n    return Counter.init(21)\nvar box = Box.init()\nlocate(box@uniq).item += right()\nrequire box.raw == 42 else => $abort(\"output\")";
+        const string Program = "\nstruct Box\n    public var raw: i32 = 21\n    public computed item: Counter\n        get()\n            Console.writeLine(\"get\")\n            return Counter.init(self.raw)\n        set(value: i32)\n            Console.writeLine(\"set\")\n            self.raw = value\nfunc locate(box: uniq/Box) -> uniq{box}/Box\n    Console.writeLine(\"locate\")\n    return box\nfunc right() -> Counter\n    Console.writeLine(\"right\")\n    return Counter.init(21)\nvar box = Box.init()\nlocate(box@uniq).item += right()\nrequire box.raw == 42 else => $abort(\"output\")";
         ScalarEmissionTest.EmitFixture("UserArithmeticUpdateOutput", counter + Program, "right\nlocate\nget\nset\n");
     }
 
@@ -162,7 +162,7 @@ public class UserArithmeticUpdateTest
     public void GetterTemporaryKeepsItsDestructionDependencies(bool destructor)
     {
         const string View = "struct View {origin a}\n    Self is Addable<()>\n    associate Output is i32\n    let value: ref{a}/i32\n    public init(value: ref{a}/i32) => self.value = value\n    public func added(self: ref/Self, right: ref/()) -> i32 => self.value + 1\n";
-        const string Program = "struct Box\n    public var raw: i32 = 41\n    public computed item: View\n        get() -> View{self} => View.init(self.raw@ref)\n        set(value: i32) -> () => self.raw = value\nvar box = Box.init()\nbox.item += ()\nrequire box.raw == 42 else => $abort(\"getter dependency\")";
+        const string Program = "struct Box\n    public var raw: i32 = 41\n    public computed item: View\n        get() => View.init(self.raw@ref)\n        set(value: i32) => self.raw = value\nvar box = Box.init()\nbox.item += ()\nrequire box.raw == 42 else => $abort(\"getter dependency\")";
         var source = View + (destructor ? "    drop => _ = self.value\n" : string.Empty) + Program;
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
@@ -202,7 +202,7 @@ public class UserArithmeticUpdateTest
     [InlineData("borrowed")]
     public void WarmUpdatesReuseCallAndReplacementStorage(string kind)
     {
-        var source = kind == "property" ? "\nstruct Box\n    public var item: Counter\n        set(value: Counter) -> () => storage = value@move\n    public init() => self.item = Counter.init(21)\nvar box = Box.init()\nbox.item += box.item"
+        var source = kind == "property" ? "\nstruct Box\n    public var item: Counter\n        set(value: Counter) => storage = value@move\n    public init() => self.item = Counter.init(21)\nvar box = Box.init()\nbox.item += box.item"
             : kind == "index" ? "\nfunc select() -> isize => 0\nvar values: Array<Counter> = [Counter.init(21)]\nvalues[select()] += values[0]"
             : kind == "borrowed" ? "\nfunc add(values: uniq/Array<Counter>) => values[0] += values[0]\nvar values: Array<Counter> = [Counter.init(21)]\nadd(values@uniq)"
             : "\nvar total = Counter.init(21)\ntotal += total";

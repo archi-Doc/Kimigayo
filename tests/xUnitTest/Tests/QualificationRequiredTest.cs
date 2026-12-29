@@ -197,7 +197,7 @@ public class QualificationRequiredTest
     [InlineData("struct Counter\n    public var count: i32 = 0\nfunc g() -> i32 => count", "Alias=\n  \"Counter\"", "count", "Receiver")]
     [InlineData("alias Counter\nstruct Counter\n    public var Message: i32 = 0\nenum Message\n    Quit\n    Write(string)\nfunc f() -> Message => Message.Nope", "", "Message", "Receiver")]
     [InlineData("enum Message\n    Quit\n    Write(string)\nstruct Counter\n    var Message: i32 = 0\n    func f() -> Message => Message.Nope", "", "Message", "Receiver")]
-    [InlineData("alias Counter\nstruct Counter\n    var stored: i32 = 0\n    public init() => ()\n    public computed total: i32\n        get(self: ref/Self) -> i32 => self.stored\nfunc g() -> i32 => total", "", "total", "Receiver")]
+    [InlineData("alias Counter\nstruct Counter\n    var stored: i32 = 0\n    public init() => ()\n    public computed total: i32\n        get(self: ref/Self) => self.stored\nfunc g() -> i32 => total", "", "total", "Receiver")]
     [InlineData("enum Message\n    Quit\n    Write(string)\nfunc g() -> Message => Write(\"a\")", "Alias=\n  \"Message\"", "Write", "Case")]
     [InlineData("alias Counter\nstruct Counter\n    public var count: i32 = 0\n    public init() => ()\n    public func read(self: ref/Self) -> i32 => self.count\nfunc g() -> i32\n    let f = read\n    return 0", "", "read", "Receiver")]
     [InlineData("alias Counter\nstruct Counter\n    public var count: i32 = 0\n    public init() => ()\nfunc g() -> i32\n    count = 1\n    return 0", "", "count", "Receiver")]
@@ -447,7 +447,7 @@ public class QualificationRequiredTest
     // failed base clause is no prerequisite of the stopped use (M's B1: b1c, b1r, b1r2). Repairs: text, then verified/required conditions.
     [Theory]
     [InlineData("struct S\n    public var count: i32 = 0\n    public init()\n        let k: i32 = count\n", "", "QualificationRequired_Kd count", "self. Selection/UsageLegality")] // r01i
-    [InlineData("struct S\n    public var count: i32 = 0\n    public computed total: i32\n        get(self: ref/Self) -> i32 => self.count\n    public init()\n        let k: i32 = total\n", "", "QualificationRequired_Kd total", "")] // r01c
+    [InlineData("struct S\n    public var count: i32 = 0\n    public computed total: i32\n        get(self: ref/Self) => self.count\n    public init()\n        let k: i32 = total\n", "", "QualificationRequired_Kd total", "")] // r01c
     [InlineData("alias Color\nenum Color\n    Red\n    Green\nfunc f() -> Color => Red\n", "", "QualificationRequired_Kd Red", "Color. /UsageLegality,Selection|::Color. /UsageLegality,Selection")] // r02i
     [InlineData("alias Outer.Inner\ngroup Outer\n    public group Inner\n        public func marker() -> i32 => 1\nstruct S\n    public init() => ()\n    public func marker(self) -> i32 => 2\n    func f() -> i32 => marker()\n", "", "QualificationRequired_Kd marker", "::Outer.Inner. /UsageLegality,Selection")] // r04i
     [InlineData("group Outer\n    public struct Item\n        public init() => ()\n    open struct Base\n        public struct Item<T>\n            public init() => ()\n        public init() => ()\n    struct Derived: Base\n        public init(): base() => ()\n        func read(x: Item<i32>) => ()\n", "", "QualificationRequired_Kd Item", "Self. Selection/")] // r05i

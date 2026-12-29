@@ -11,7 +11,7 @@ namespace XunitTest;
 
 public class ReceiverDefaultTest
 {
-    private const string Meter = "struct Meter\n    public var raw: i32 = 4\n    public func read(self) -> i32 => self.raw\n    public computed doubled: i32\n        get() -> i32 => self.raw * 2\n";
+    private const string Meter = "struct Meter\n    public var raw: i32 = 4\n    public func read(self) -> i32 => self.raw\n    public computed doubled: i32\n        get() => self.raw * 2\n";
     private const string Nested = Meter + "func leaf(m: ref/Meter, value: i32 = m.read()) -> i32 => value\nfunc f(a: ref/Meter, b: ref/Meter, value: i32 = leaf(a) + leaf(b)) -> i32 => value\nvar a = Meter.init()\nvar b = Meter.init()\nb.raw = 7\nrequire f(a@ref, b@ref) == 11 and f(b@ref, a@ref) == 11 else => $abort(\"nested\")";
 
     [Theory]
