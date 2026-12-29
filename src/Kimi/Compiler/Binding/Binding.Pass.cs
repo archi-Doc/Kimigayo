@@ -115,6 +115,7 @@ public sealed partial class Binding
             symbol.ConditionalDeclaration = null;
             symbol.ReceiverIndex = -1;
             symbol.ObjectPayloadOptOut = null;
+            symbol.OpenConformance = null;
         }
     }
 }
