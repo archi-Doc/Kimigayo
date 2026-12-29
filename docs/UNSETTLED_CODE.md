@@ -814,3 +814,10 @@ let mk = func [] ()
 - **Today:** `OwnershipDepthLimit_Kd` at the call from five links on; three are accepted (dev b69fbed07, and d44e44683e).
 - **Cause:** `Binding.HandedSignatures` walks one Type per `ClassForm`, and two identical projections over `Pr<Ka, Kb>` and `Pr<Ka, Ka>` keep two forms (Binding.TypeIdentity.Keys, invariant 2); the walk doubles at each link and passes `TyCtxt.FlowBound`.
 - **Why it is not fixed:** nobody writes one premise twice in two spellings over such a chain; the program is refused, and no wrong value, leak or crash was found (three programs run).
+
+## UC35 Function Types nested in themselves on both sides, ten levels deep and more
+
+- **Programs:** `q1768/s/prem13-v` and `prem16-v` (`X` is `(ref/i32, T, T) -> i32`, applied to itself).
+- **Today:** thirteen levels take about 20 s on dev and here (15 to 28 s beside other runs), the start of about 5 s included; sixteen do not end in 120 s on either. The time doubles with each level (`q1768/times9.tsv`).
+- **Cause:** the relation of two Function Types relates a part that carries an Origin again at each path to it.
+- **Why it is not fixed:** no line says what a callback that takes two callbacks, each taking two more, thirteen levels deep, would do.
