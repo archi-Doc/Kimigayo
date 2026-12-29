@@ -299,7 +299,8 @@ At any point, suspend the unit and ask the owner on finding:
 - a contradiction in the specification that no DECISIONS entry or owner answer settles, or a SPEC change that would refuse a valid program
   accepted today;
 - a realistic valid program that dev accepts and the change refuses, where that cannot be fixed (AGENTS, Agent Rule);
-- a significant measured slowdown of compilation or generated code;
+- a significant measured slowdown of generated code (a rise of compile time starts a repair unit instead: AGENTS, Performance and
+  Compiler Structure);
 - a way to make the specification simpler and cleaner by unifying concepts;
 - a unit that does not converge, except on record selection: about diagnostics the owner is asked only acceptance, soundness and SPEC
   questions, and the planning session decides which records a rejected program reports (DECISIONS Q13);
