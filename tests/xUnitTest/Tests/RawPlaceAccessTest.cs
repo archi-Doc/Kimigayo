@@ -330,47 +330,47 @@ public class RawPlaceAccessTest
     // and where the Origin is `static` in some case of the body alone. No contract `Owned` is proven of its Type (hold).
     public static TheoryData<string, string> ExclusiveRawBorrowsAtStatic => new()
     {
-        { Wrap + "func g(p: raw/i32) -> i32\n    unsafe\n        let e = (*p)@uniq\n        let c = wrap(e@follow@ref)\n        e@follow = 5\n        return c()", "" },
-        { Wrap + "func g(p: raw/i32, t: bool, s: ref{static}/i32) -> i32\n    unsafe\n        let e = (*p)@uniq\n        let v = if t => e@follow@ref else => s\n        return wrap(v)()", "" },
-        { Wrap + "func g(p: raw/i32, t: bool, s: ref{static}/i32) -> i32\n    unsafe\n        let e = (*p)@uniq\n        let v = if t => s else => e@follow@ref\n        return wrap(v)()", "" },
-        { Wrap + "func g(p: raw/i32) -> i32\n    let f = func [p] () -> i32\n        unsafe\n            let e = (*p)@uniq\n            return wrap(e@follow@ref)()\n    return f()", "" },
+        { Wrap + "func g(p: raw/i32) -> i32\n    unsafe\n        let e = (*p)@uniq\n        let c = wrap(e@follow@ref)\n        e@follow = 5\n        return c()", string.Empty },
+        { Wrap + "func g(p: raw/i32, t: bool, s: ref{static}/i32) -> i32\n    unsafe\n        let e = (*p)@uniq\n        let v = if t => e@follow@ref else => s\n        return wrap(v)()", string.Empty },
+        { Wrap + "func g(p: raw/i32, t: bool, s: ref{static}/i32) -> i32\n    unsafe\n        let e = (*p)@uniq\n        let v = if t => s else => e@follow@ref\n        return wrap(v)()", string.Empty },
+        { Wrap + "func g(p: raw/i32) -> i32\n    let f = func [p] () -> i32\n        unsafe\n            let e = (*p)@uniq\n            return wrap(e@follow@ref)()\n    return f()", string.Empty },
         { Hold + "func g(p: raw/i32)\n    unsafe => hold((*p)@uniq)", "UnprovenConstraint_Kd: hold((*p)@uniq)" },
         { Hold + "func id<T>(x: T) -> T => x@move\nfunc g(p: raw/i32)\n    unsafe => hold(id((*p)@uniq))", "UnprovenConstraint_Kd: hold(id((*p)@uniq))" },
-        { Wrap + Node + "func g(p: raw/N) -> i32\n    unsafe => return wrap((*p).m())()", "" },
-        { Wrap + Node + "func g(p: raw/(obj/N)) -> i32\n    unsafe => return wrap((*p).m())()", "" },
-        { Wrap + "func g(p: raw/[2 of i32]) -> i32\n    unsafe\n        let e = (*p)[^1]@uniq\n        return wrap(e@follow@ref)()", "" },
-        { Wrap + "func g(p: raw/Dictionary<i32, i32>) -> i32\n    unsafe\n        let e = (*p)[1]@uniq\n        return wrap(e@follow@ref)()", "" },
-        { "struct Box<E>\n    public let item: E\n    public init(item: E) => self.item = item@move\nfunc g<s/T>(b: ref{static}/Box<s{origin a}/T>, p: raw/i32, k: (uniq{a}/i32) -> ())\n    s is owner or ref\n    unsafe => k((*p)@uniq)", "" },
-        { "func g(p: raw/i32, x: ref{origin b}/i32) -> uniq{b}/i32\n    b outlives static\n    static outlives b\n    unsafe => return (*p)@uniq", "" },
-        { Node + "func g(p: raw/(obj/N), w: ref{origin a}/i32) -> objuniq{a}/N\n    a outlives static\n    static outlives a\n    unsafe => return (*p)@objuniq", "" },
-        { Wrap + "func g<s/T>(x: s/T, p: raw/i32) -> (() -> i32)\n    s is ref or uniq\n    unsafe\n        let e = (*p)@s\n        return wrap(e@follow@ref)", "" },
-        { Wrap + "func g(p: raw/i32) -> i32\n    unsafe\n        let e = (*p)@uniq\n        let v = e@follow@ref\n        return wrap(v)() + wrap(v)()", "" },
+        { Wrap + Node + "func g(p: raw/N) -> i32\n    unsafe => return wrap((*p).m())()", string.Empty },
+        { Wrap + Node + "func g(p: raw/(obj/N)) -> i32\n    unsafe => return wrap((*p).m())()", string.Empty },
+        { Wrap + "func g(p: raw/[2 of i32]) -> i32\n    unsafe\n        let e = (*p)[^1]@uniq\n        return wrap(e@follow@ref)()", string.Empty },
+        { Wrap + "func g(p: raw/Dictionary<i32, i32>) -> i32\n    unsafe\n        let e = (*p)[1]@uniq\n        return wrap(e@follow@ref)()", string.Empty },
+        { "struct Box<E>\n    public let item: E\n    public init(item: E) => self.item = item@move\nfunc g<s/T>(b: ref{static}/Box<s{origin a}/T>, p: raw/i32, k: (uniq{a}/i32) -> ())\n    s is owner or ref\n    unsafe => k((*p)@uniq)", string.Empty },
+        { "func g(p: raw/i32, x: ref{origin b}/i32) -> uniq{b}/i32\n    b outlives static\n    static outlives b\n    unsafe => return (*p)@uniq", string.Empty },
+        { Node + "func g(p: raw/(obj/N), w: ref{origin a}/i32) -> objuniq{a}/N\n    a outlives static\n    static outlives a\n    unsafe => return (*p)@objuniq", string.Empty },
+        { Wrap + "func g<s/T>(x: s/T, p: raw/i32) -> (() -> i32)\n    s is ref or uniq\n    unsafe\n        let e = (*p)@s\n        return wrap(e@follow@ref)", string.Empty },
+        { Wrap + "func g(p: raw/i32) -> i32\n    unsafe\n        let e = (*p)@uniq\n        let v = e@follow@ref\n        return wrap(v)() + wrap(v)()", string.Empty },
         // A callback's relation is judged as the same chain in the body.
-        { Wrap + "func via(x: uniq{origin a}/i32, mk: (ref{a}/i32) -> (() -> i32)) -> i32 => mk(x@follow@ref)()\nfunc g(p: raw/i32) -> i32\n    unsafe\n        let e = (*p)@uniq\n        return via(e, wrap)", "" },
-        { Wrap + "func via(x: uniq{origin a}/i32, mk: (ref{a}/i32) -> (() -> i32)) -> i32 => mk(x@follow@ref)()\nfunc g(p: raw/i32) -> i32\n    unsafe\n        let e = (*p)@uniq\n        let c = wrap(e@follow@ref)\n        return via(e, wrap)", "" },
+        { Wrap + "func via(x: uniq{origin a}/i32, mk: (ref{a}/i32) -> (() -> i32)) -> i32 => mk(x@follow@ref)()\nfunc g(p: raw/i32) -> i32\n    unsafe\n        let e = (*p)@uniq\n        return via(e, wrap)", string.Empty },
+        { Wrap + "func via(x: uniq{origin a}/i32, mk: (ref{a}/i32) -> (() -> i32)) -> i32 => mk(x@follow@ref)()\nfunc g(p: raw/i32) -> i32\n    unsafe\n        let e = (*p)@uniq\n        let c = wrap(e@follow@ref)\n        return via(e, wrap)", string.Empty },
 
         // An omitted result over a pair input is the pair's own Origin, `static` in the case where `s` is owner (SPEC 15.4.3).
-        { "func at<s/T>(x: s/T, p: raw/i32) -> ref/i32\n    s is owner or ref\n    unsafe\n        let e = (*p)@uniq\n        return e@follow@ref", "" },
-        { "func at<s/T, U>(x: s/U, p: raw/i32) -> ref/i32\n    s is owner or ref\n    unsafe\n        let e = (*p)@uniq\n        return e@follow@ref", "" },
-        { "func at<s/T>(x: s/ref{origin b}/i32, y: ref/T, p: raw/i32) -> ref{b}/i32\n    s is owner or ref\n    b outlives static\n    static outlives b\n    unsafe\n        let e = (*p)@uniq\n        return e@follow@ref", "" },
+        { "func at<s/T>(x: s/T, p: raw/i32) -> ref/i32\n    s is owner or ref\n    unsafe\n        let e = (*p)@uniq\n        return e@follow@ref", string.Empty },
+        { "func at<s/T, U>(x: s/U, p: raw/i32) -> ref/i32\n    s is owner or ref\n    unsafe\n        let e = (*p)@uniq\n        return e@follow@ref", string.Empty },
+        { "func at<s/T>(x: s/ref{origin b}/i32, y: ref/T, p: raw/i32) -> ref{b}/i32\n    s is owner or ref\n    b outlives static\n    static outlives b\n    unsafe\n        let e = (*p)@uniq\n        return e@follow@ref", string.Empty },
 
         // Two binders, `static` where one is a borrow and the other is none: the omitted Origin is `static` where `t` is owner, and `n` outlives it
         // where `s` is a borrow (the well-formed `ref/Box<s{n}/T>`): at a return, a call's argument and a Closure's return.
-        { Two + "-> (ref{origin n}/i32, Option<ref/Box<s{n}/T>>)\n    s is owner or ref\n    t is owner or ref\n    unsafe\n        let e = (*p)@uniq\n        return (e@follow@ref, .None)", "" },
-        { Two.Replace("p: raw/i32", "p: raw/i32, k: (ref{n}/i32) -> ()", StringComparison.Ordinal) + "-> ref/Box<s{origin n}/T>\n    s is owner or ref\n    t is owner or ref\n    unsafe\n        let e = (*p)@uniq\n        k(e@follow@ref)\n    $abort(\"no\")", "" },
-        { Two + "-> ref/Box<s{origin n}/T>\n    s is owner or ref\n    t is owner or ref\n    let g = func [p] () -> ref{n}/i32\n        unsafe\n            let e = (*p)@uniq\n            return e@follow@ref\n    _ = g()\n    $abort(\"no\")", "" },
+        { Two + "-> (ref{origin n}/i32, Option<ref/Box<s{n}/T>>)\n    s is owner or ref\n    t is owner or ref\n    unsafe\n        let e = (*p)@uniq\n        return (e@follow@ref, .None)", string.Empty },
+        { Two.Replace("p: raw/i32", "p: raw/i32, k: (ref{n}/i32) -> ()", StringComparison.Ordinal) + "-> ref/Box<s{origin n}/T>\n    s is owner or ref\n    t is owner or ref\n    unsafe\n        let e = (*p)@uniq\n        k(e@follow@ref)\n    $abort(\"no\")", string.Empty },
+        { Two + "-> ref/Box<s{origin n}/T>\n    s is owner or ref\n    t is owner or ref\n    let g = func [p] () -> ref{n}/i32\n        unsafe\n            let e = (*p)@uniq\n            return e@follow@ref\n    _ = g()\n    $abort(\"no\")", string.Empty },
 
         // A layer completed to `static`, a pair layer there and a slot there; last, an omitted result whose pair input gives `static` in its owner
         // case alone.
-        { "func f(x: ref{static}/i32, p: raw/i32) -> uniq/i32\n    unsafe => return (*p)@uniq", "" },
-        { Cell + "func d(c: uniq/Cell{static}, p: raw/i32)\n    unsafe => c@follow.v = .Some((*p)@uniq)", "" },
-        { "func f<s/T>(x: s/T, p: raw/i32) -> s{static}/i32\n    s is ref or uniq\n    unsafe => return (*p)@s", "" },
-        { Cell + "func d() -> Cell\n    let p = Raw.allocate<i32>(1)\n    var c = Cell.init()\n    unsafe\n        Raw.initialize(p, 1)\n        c.v = .Some((*p)@uniq)\n    return c@move", "" },
-        { Cell + "func at<s/T>(x: s/T) -> Cell\n    s is owner or ref\n    T is Owned\n    let p = Raw.allocate<i32>(1)\n    var c = Cell.init()\n    unsafe\n        Raw.initialize(p, 1)\n        c.v = .Some((*p)@uniq)\n    return c@move", "" },
+        { "func f(x: ref{static}/i32, p: raw/i32) -> uniq/i32\n    unsafe => return (*p)@uniq", string.Empty },
+        { Cell + "func d(c: uniq/Cell{static}, p: raw/i32)\n    unsafe => c@follow.v = .Some((*p)@uniq)", string.Empty },
+        { "func f<s/T>(x: s/T, p: raw/i32) -> s{static}/i32\n    s is ref or uniq\n    unsafe => return (*p)@s", string.Empty },
+        { Cell + "func d() -> Cell\n    let p = Raw.allocate<i32>(1)\n    var c = Cell.init()\n    unsafe\n        Raw.initialize(p, 1)\n        c.v = .Some((*p)@uniq)\n    return c@move", string.Empty },
+        { Cell + "func at<s/T>(x: s/T) -> Cell\n    s is owner or ref\n    T is Owned\n    let p = Raw.allocate<i32>(1)\n    var c = Cell.init()\n    unsafe\n        Raw.initialize(p, 1)\n        c.v = .Some((*p)@uniq)\n    return c@move", string.Empty },
 
         // The example of 5.2.2. The duty is the former's alone: an exclusive borrow that arrives with an Origin of the contract
         // has to outlive its destination, and so has the `T` that a raw Place of it holds, whose Origins no one here knows (through a Closure).
-        { Wrap + "func firstOf(p: raw/Array<i32>) -> (() -> i32)\n    unsafe\n        let list = (*p)@uniq\n        return wrap(list@follow[0]@ref)", "" },
+        { Wrap + "func firstOf(p: raw/Array<i32>) -> (() -> i32)\n    unsafe\n        let list = (*p)@uniq\n        return wrap(list@follow[0]@ref)", string.Empty },
         { Wrap + "func first(list: uniq/Array<i32>) -> (() -> i32) => wrap(list@follow[0]@ref)", "UnprovenOriginRelation_Kd: list@follow[0]@ref" },
         { "func work<T>(p: raw/T) -> ref{static}/T\n    unsafe\n        let u = (*p)@uniq\n        let v = u@follow@ref\n        let k = func [v] () -> ref{static}/T => v\n        return k()", "UnprovenOriginRelation_Kd: v" },
 
