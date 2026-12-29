@@ -67,7 +67,6 @@ public sealed partial class Binding
     private readonly HashSet<int> storageBorrowed = new(); // The storages the walk entered past a borrow or pair layer (R's exclusion, Storages).
     private readonly HashSet<BoundType> storageResultLeaves = new(ReferenceEqualityComparer.Instance); // ResultLeaves' answer, per computation.
     private readonly List<(int Storage, int Node, BoundType? Type, BoundType? Signature, PositionReads Reads)> storageTargets = new(); // With the position's Type (KeepsRead; null where any) and the walked signature there (Admits).
-    private readonly List<PremiseRow> retentionCopyRows = new(); // CopyPart's rows, reused.
     private readonly List<(int Storage, BoundType Signature, BoundType Bound)> storageBound = new(); // The written roots of the kept abstract Type's bindings, by storage, with the Type the call binds it to there (HiddenKinds).
     private readonly HashSet<BoundType> storageKept = new(ReferenceEqualityComparer.Instance); // The kept abstract Types the output's walk met (Written's Handed).
     private readonly List<BoundType> storageOwn = new(); // The Own roots' Types the output's walk entered (Past), erased: Written's OwnTypes.
@@ -431,16 +430,10 @@ public sealed partial class Binding
     // Whether the premises of the use supply Copy for an abstract part (SPEC 3.5, 15.6.4 route 2; PLAN G2560). In a Copy value every exclusive
     // layer lies below a shared borrow, through which nothing is written, or past a raw layer, which adds no reach, so the part reaches no
     // storage that a call may write; its own slot stays a position. Asked of the part itself, never of the Type that carries it (a carrier
-    // that is Copy may have a projection that is not). An abstract part is Copy only by a premise, so its rows alone are read (FirstRows): no
+    // that is Copy may have a projection that is not). An abstract part is Copy only by a premise, so its rows alone are read (RowsRefine): no
     // Type is formed, and a limit they were cut at leaves the part as it was. The premises are those of the scope that wrote the part
     // (an instance's: retentionWriter), so a callable gives one answer where it is called and where it is handed.
-    private bool CopyPart(BoundType part, BindingScope scope)
-    {
-        var classes = this.FirstRows(part, scope, this.retentionCopyRows);
-        var copy = this.RowsRefine(this.retentionCopyRows, this.Library.Copy, scope, classes);
-        this.retentionCopyRows.Clear();
-        return copy;
-    }
+    private bool CopyPart(BoundType part, BindingScope scope) => this.RowsRefine(part, this.Library.Copy, scope, out _);
 
     // What a Type's entries reach, by the first: a pair layer's one reading, until U3b reads its cases (G416 D2); what a borrow refers to
     // and, for the output fold, an rc or arc handle (Past, written where the layer's step, VisitStep's, StepWrites: a shared layer, its

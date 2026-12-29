@@ -2,12 +2,14 @@
 
 // ContractSolver (PlanB §4.1; DECISIONS BU-29, R7-C2a): premise derivation and evidence availability (SPEC 8.3): what the premises supply
 // for a proposition and its negation (Supply) under the request's view (ViewOf, the one derivation point); the rows they supply
-// for a subject (Enumerate) and their readers: SPEC 8.3.2's refinement row over them (PremiseRefines, the row's one
-// predicate: ProveConformance, SymbolicCapability, and the declaration queries of a parameter's indexing, iteration and arithmetic),
-// the first walk's rows (FirstRows, R7-C2c2 c2-3b: a value call's Callable Constraints, TryCallable and SelectValueCall; the bounds
+// for a subject (Enumerate) and the readers of the first walk's rows (FirstRows, R7-C2c2 c2-3b): SPEC 8.3.2's refinement row
+// (RowsRefine, the row's one predicate: PremiseRefines, for ProveConformance, AddEvidenceRows, the capability judges (RequestCapability,
+// WithClassPremises, SymbolicCapability) and a parameter's iteration, and retention's CopyPart); the same by declaration, for a
+// parameter's indexing and arithmetic (PremiseRefinesDeclaration);
+// a value call's Callable Constraints, TryCallable and SelectValueCall; the bounds
 // of a Callable premise and of a requirement call, AvailableCallableEffects and AvailableEffectBounds; SPEC 8.3.2's Exact assumption
 // over the leaf rows for every atom and its negation, ExactAssumption, which Supply reads (c2-5b, c2-5b2); the callables a contract hands its body, retention's
-// HandedSignatures, R7-C2c2 c2-3c) and, over them, the candidate readers' rows (PremiseRows: name discovery, R7-C2c2 c2-3a); until the phase of repairs the eager derivation
+// HandedSignatures, R7-C2c2 c2-3c; and, over them, the candidate readers' rows (PremiseRows: name discovery, R7-C2c2 c2-3a); until the phase of repairs the eager derivation
 // too (ExpandContractPremises, ExpandScopeContractPremises, AddContractPremises over a Contract premise's supply, ContractSupply)
 // and the availability of a fact (AvailableConstraintFact).
 // - Inputs: the view's scope chain (ConstraintEnvironments), derived facts' source Contracts, published source states (BU-59).
@@ -45,7 +47,7 @@
 //   (FactStates, AssociatedIdentityMatches) and their class keys (SameClass: ClassKey reads a built table and interns) and calls no
 //   judgment, so a request demands only before it opens (ClassesOf, ReadFacts), and a closure while it prepares its entry; a demand made for a
 //   reading (readingForms) is a request over its own view, with its own classes, and reads that view's written facts and keys alone; a request
-//   (PremiseRefines, FirstRows) entered from a walk is InternalInvariant.
+//   (FirstRows) entered from a walk is InternalInvariant.
 //   Enumerate's request tables (memo, pools) live for one outermost request and are keyed by the view value (the scope and its
 //   serial, taken once per request), so a scope re-parented within a request is another view; a preparation that moves its own
 //   view is InternalInvariant. The caller of Reading holds its view's serial: a loop that writes the chain only through Reading
@@ -128,7 +130,7 @@
 //   AvailableConstraintFact and AvailableContractPremise (W6: the meet of every source state read; a failed or unresolved
 //   declaration context Provisional; a failed premise and a Refuted source read as the proof's limit Complete, its table keeping the
 //   limit, Not replayed below); the identity classes' Completion (W7); ReadSourceState (W8, SourceStates': a published Proven or Refuted); and
-//   an outermost walk, PremiseRefines' or FirstRows' (the meet of its availability reads, which admits its rows; R7-C2e2 e2-3a). Provisional is a
+//   an outermost walk, FirstRows' (the meet of its availability reads, which admits its rows; R7-C2e2 e2-3a). Provisional is a
 //   conservative superset of C1's: the derivation took a route not shown final in the publication (a source read Pending or in
 //   Error; a projection route past its gate; the batched route; a Callable fact; StoredType's null). Complete is final within one
 //   publication of the source states (SourceStates resets them at each), so every table kept here lives one publication.
@@ -144,7 +146,7 @@
 //   BuiltinBinding's `pending`, met as Provisional),
 //   AssociatedInPath and OperandContexts (pure reads).
 // - PremiseRefines' answer, and the judges' MemberOf reads (ProveConformance, RequestCapability, JudgeConstraintAtom; a read may rest
-//   on a Provisional identity table, W6, W7), reach their callers unthreaded, as Complete; PremiseRefines' walk's Completion decides
+//   on a Provisional identity table, W6, W7), reach their callers unthreaded, as Complete; the Completion of the walk (FirstRows') decides
 //   only what is kept here. No judgment answer carries Completion (R7-C2e2 e2-3b): the kept judgment answers are the capability
 //   results, which live one epoch (BU-59's staging judges a work that read a Pending state again next round), and the paths' verdicts
 //   (IsVerified, Invalid), which keep only decided verdicts and rest on published states that a later publication changes only
@@ -175,7 +177,7 @@
 //   request's: a Kept entry is reopened as owned by the outermost request before a pair goes in, never written into, and a later
 //   request forms it again (N3 of e2-1's merge review). Each walking round first drops the class-key pairs an earlier table filed
 //   (the view's, a previous round's or a previous root's; ViewIndex.DropClassKeys), so the round reads its own table's keys alone.
-// - Readers: a request (PremiseRefines, FirstRows) and a closure validator's read (BeginClosureRead to EndClosureRead), which is
+// - Readers: a request (FirstRows) and a closure validator's read (BeginClosureRead to EndClosureRead), which is
 //   outside any request and reads the TypeIdentity and Semantics rows. Whoever holds an entry starts no request, since a request's
 //   return drops the entries it does not keep: a request entered from a walk or from a validator's read is InternalInvariant, so a
 //   validator takes what it needs from the entry before it judges. An entry a validator's read forms is the read's: formed outside a
@@ -196,17 +198,17 @@
 //   (GroundsEntry) keeps no request's rows: a closure's first walk over it keeps its root's whole walk there (e2-7 (ii), G1406-43
 //   (3): the root's rows and the identity rows the walk recorded, ViewIndex.Walks), which a later walk over the entry replays at its
 //   memo miss on the root (Enumerate).
-// - Where: the kept region (KeptRegion, R7-M20's rule, which Reading asks and, for both keepers, PremiseRefines and FirstRows,
+// - Where: the kept region (KeptRegion, R7-M20's rule, which Reading asks and, for the keeper, FirstRows,
 //   ReadKept and EnterRows ask), an outermost request, a preparation that formed no reading, final keys (no identity premise, or a Final
 //   identity table), and a Complete walk: every availability read it made was Complete (W6, W8). Nested demands never read or fill
 //   the rows.
-// - Not pinned by a row (located invariants; R7-C2e2 e2-3a's implementation review and its W-224 merge review): the admission (each
-//   keeper's test of enumerateCompletion, PremiseRefines' and FirstRows') and W8's Provisional for a Pending state (ReadSourceState)
+// - Not pinned by a row (located invariants; R7-C2e2 e2-3a's implementation review and its W-224 merge review): the admission (the
+//   keeper's test of enumerateCompletion, FirstRows') and W8's Provisional for a Pending state (ReadSourceState)
 //   decide only what is kept, and only a walk inside a publication round can keep a row that differs from a fresh walk's: outside a
 //   round a Pending state stays as it is until the next publication's start, which forgets the row. Such a row is stale from the
 //   source's settling until that start: in the rest of its round, in the later rounds and in the checks that follow the rounds.
 //   What was measured, by mutation:
-//   - PremiseRefines' admission (`admit`: rows kept whatever the walk's Completion) and W8 (`w8`: an Unknown read Complete), on a
+//   - PremiseRefines' admission, then its own (`admit`: rows kept whatever the walk's Completion) and W8 (`w8`: an Unknown read Complete), on a
 //     base before FirstRows: 48 programs (the 16 coverage rows, Hello, Milestone26; cap6, cap6n, cap3b, cap9, cap10, n3b, n3c, n3d
 //     and cyc1 in both orders; twelve probes) and the Unit's classes: no record and no test differs under either mutation. The
 //     difference exists (under `admit`, ClosedConformancePrerequisiteBindingTest's cap10 with X before R answers `T is Copy` from
