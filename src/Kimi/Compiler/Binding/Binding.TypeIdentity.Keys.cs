@@ -208,9 +208,10 @@ public sealed partial class Binding
         return this.ClassForm(type, classes);
     }
 
-    // Terminates on every table (design R4.1): from a Type of a class ClassForm descends only into its Member's components (an original
-    // `s/T` has none), each a class graph edge the cycle marking marks, so a descent that met its class again would be a marked class,
-    // which has no Member; a class met again within one formation is the table's broken contract (InternalInvariant_Kd).
+    // Terminates on every table: it enters each class once at a time (EnterForm). From a Type of a class ClassForm descends only into its
+    // Member's components, and a Type whose expansion never ends is of a marked class, which has no Member (MarkCycles). So a class is met again
+    // within its own formation only through a projection of a constructed Type that no binding joined, which is formed by its parts and not
+    // by its class (FormClass), though the class ends (SPEC 8.3.3): the Type met there is its class's key, as a projection's subject is.
     private BoundType ClassForm(BoundType type, IdentityClasses classes)
     {
         if (!type.HasAbstractPart)
@@ -227,7 +228,11 @@ public sealed partial class Binding
         var root = classes.FormClass(type, out var least, out var member);
         if (member is not null)
         {
-            classes.EnterForm(root);
+            if (!classes.EnterForm(root))
+            {
+                return this.ClassKey(type, classes);
+            }
+
             try
             {
                 formed = this.FormParts(member, classes);
@@ -398,13 +403,7 @@ public sealed partial class Binding
 
         internal void SetForm(BoundType type, BoundType formed) => this.forms[type] = formed;
 
-        internal void EnterForm(int root)
-        {
-            if (!this.forming.Add(root))
-            {
-                throw new InvalidOperationException("A class was formed again inside its own formation (InternalInvariant; R7-C2c2 c2-4b design R4.1).");
-            }
-        }
+        internal bool EnterForm(int root) => this.forming.Add(root); // false inside the class's own formation
 
         internal void LeaveForm(int root) => this.forming.Remove(root);
 

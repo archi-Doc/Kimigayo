@@ -59,6 +59,8 @@ public sealed partial class Binding
         private readonly List<int> component = new();
         private readonly List<int> open = new();
         private readonly List<byte> cycle = new();
+        private readonly List<int> finished = new(); // the walk's classes in the order it left them: each after what it reaches, but for classes still open
+        private readonly HashSet<int> ended = new(); // the classes with a finite expansion (EndClasses), which the next walk leaves out
         private readonly List<(int Root, int Member, int Component)> stack = new();
         private readonly HashSet<BoundType> groupSeen = new(ReferenceEqualityComparer.Instance); // InGroup's, TypesWith's (R7-C3 C3d) and ProperPart's walk
         private readonly List<BoundType> groupWalk = new();
@@ -221,12 +223,9 @@ public sealed partial class Binding
             this.applied.Clear();
             this.closed = false;
             this.setAside = false;
-            this.order.Clear();
-            this.low.Clear();
-            this.component.Clear();
             this.open.Clear();
-            this.cycle.Clear();
             this.stack.Clear();
+            this.ended.Clear();
             this.keys.Clear();
             this.scanned.Clear();
             this.projections.Clear();
@@ -1464,31 +1463,96 @@ public sealed partial class Binding
             }
         }
 
-        // SPEC 8.2.3 Cycles and 8.3.3 Unbounded Types: a class on a cycle through a constructor edge is Cyclic; one that is so only through
-        // pair layers that may be their target (MayBeItsTarget) is the Proof row. The class graph (Edge: a constructor's components,
-        // Arity, and a projection's Contract arguments) is cut into strongly connected components by an iterative Tarjan walk, linear in
-        // nodes plus edges, with no depth bound.
+        // SPEC 8.2.3 Cycles and 8.3.3 Unbounded Types: a class without a finite expansion (EndClasses) on a cycle through a constructor edge is
+        // Cyclic; one that is so only through pair layers that may be their target (MayBeItsTarget) is the Proof row. The class graph (Edge: a
+        // constructor's components, Arity, and a projection's Contract arguments) is cut into strongly connected components by an iterative
+        // Tarjan walk, linear in nodes plus edges, with no depth bound. Its edges are every member's, so a cycle may lead through a member that no
+        // expansion enters: where one is marked, the classes that end are closed beforehand and the others walked again.
         private void MarkCycles()
         {
-            for (var n = 0; n < this.types.Count; n++)
+            do
             {
-                this.order.Add(-1);
-                this.low.Add(0);
-                this.component.Add(-1);
-                this.cycle.Add(0);
-            }
-
-            var visits = 0;
-            for (var start = 0; start < this.types.Count; start++)
-            {
-                if (this.head[start] >= 0 && this.order[start] < 0)
+                this.order.Clear();
+                this.low.Clear();
+                this.component.Clear();
+                this.cycle.Clear();
+                this.finished.Clear();
+                for (var n = 0; n < this.types.Count; n++)
                 {
-                    this.Visit(start, ref visits);
-                    this.Walk(ref visits);
+                    var ends = this.ended.Contains(n);
+                    this.order.Add(ends ? 0 : -1);
+                    this.low.Add(0);
+                    this.component.Add(ends ? n : -1);
+                    this.cycle.Add(0);
+                }
+
+                var visits = 0;
+                for (var start = 0; start < this.types.Count; start++)
+                {
+                    if (this.head[start] >= 0 && this.order[start] < 0)
+                    {
+                        this.Visit(start, ref visits);
+                        this.Walk(ref visits);
+                    }
+                }
+            }
+            while (this.MarkCycleEdges() && this.EndClasses());
+
+            for (var root = 0; root < this.types.Count; root++)
+            {
+                if (this.head[root] >= 0 && this.cycle[this.component[root]] != 0)
+                {
+                    this.state[root] = Math.Max(this.state[root], this.cycle[this.component[root]] >= 2 ? Cyclic : Unproven);
+                }
+            }
+        }
+
+        // Whether some class of the last walk is found to have a finite expansion (Ends): the least fixpoint, so no order of premises, names or
+        // members is read. A class follows what it reaches (finished), so one round settles all but what waits for a class still open there.
+        private bool EndClasses()
+        {
+            var known = this.ended.Count;
+            for (var before = -1; before != this.ended.Count;)
+            {
+                before = this.ended.Count;
+                foreach (var root in this.finished)
+                {
+                    if (!this.ended.Contains(root) && this.Ends(root))
+                    {
+                        this.ended.Add(root);
+                    }
                 }
             }
 
-            this.MarkCycleEdges();
+            return this.ended.Count != known;
+        }
+
+        // SPEC 8.3.3's expansion of a class over the classes known to end: it is its constructed member (each of them, for a class in error), and
+        // only a class that has none is entered by the Contract arguments of a projection, any one of its members (8.2.3: they are one Type).
+        private bool Ends(int root)
+        {
+            var constructed = this.ConstructedMember(root, -1) >= 0;
+            var ends = false;
+            for (var m = this.head[root]; m >= 0 && (constructed || !ends); m = this.next[m])
+            {
+                if (this.transparent[m] || this.Constructs(m) != constructed)
+                {
+                    continue;
+                }
+
+                ends = true;
+                for (var i = 0; ends && i < this.EdgeCount(m); i++)
+                {
+                    ends = this.ended.Contains(this.Find(this.node[this.Edge(m, i)]));
+                }
+
+                if (constructed && !ends)
+                {
+                    return false;
+                }
+            }
+
+            return ends;
         }
 
         private void Visit(int root, ref int visits)
@@ -1506,6 +1570,7 @@ public sealed partial class Binding
                 if (member < 0)
                 {
                     this.stack.RemoveAt(this.stack.Count - 1);
+                    this.finished.Add(root);
                     for (var closed = -1; this.low[root] == this.order[root] && closed != root; this.open.RemoveAt(this.open.Count - 1))
                     {
                         closed = this.open[^1];
@@ -1541,9 +1606,10 @@ public sealed partial class Binding
         }
 
         // A component's internal edge lies on a cycle; one from no pair layer that may be its target (MayBeItsTarget) makes the
-        // component Cyclic.
-        private void MarkCycleEdges()
+        // component Cyclic. Whether there is one.
+        private bool MarkCycleEdges()
         {
+            var marked = false;
             for (var member = 0; member < this.types.Count; member++)
             {
                 var type = this.types[member];
@@ -1556,17 +1622,15 @@ public sealed partial class Binding
                 var mark = TryPairLayer(type, out _, out _) && MayBeItsTarget(this.Admitted(type)) ? (byte)1 : (byte)2;
                 for (var i = 0; i < Arity(type); i++)
                 {
-                    this.cycle[from] |= this.component[this.Find(this.node[Component(type, i)])] == from ? mark : (byte)0;
+                    if (this.component[this.Find(this.node[Component(type, i)])] == from)
+                    {
+                        this.cycle[from] |= mark;
+                        marked = true;
+                    }
                 }
             }
 
-            for (var root = 0; root < this.types.Count; root++)
-            {
-                if (this.head[root] >= 0 && this.cycle[this.component[root]] != 0)
-                {
-                    this.state[root] = Math.Max(this.state[root], this.cycle[this.component[root]] >= 2 ? Cyclic : Unproven);
-                }
-            }
+            return marked;
         }
 
         // An error class's group, one premise error (SPEC 8.2.3): the class itself, or for a class on a cycle its strongly connected
