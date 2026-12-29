@@ -224,7 +224,7 @@ public class SharedSubjectTest
 
     // SPEC 15.1.6, 11.5: standard static Fields are borrowed in place; copied values and computed getter results stay ByValue.
     private const string StaticSubjects = "group State\n    public var opt: Option<i32> = .Some(1)\n    public let fixed: Option<i32> = .Some(2)\n" +
-        "    public var values: [2 of i32] = [1, 2]\n    public computed copied: Option<i32>\n        get() -> Option<i32> => .Some(3)\n";
+        "    public var values: [2 of i32] = [1, 2]\n    public computed copied: Option<i32>\n        get() => .Some(3)\n";
 
     [Theory]
     [InlineData("func f() -> i32 => match State.opt\n    .Some(let v) => v@follow\n    .None => 0", SubjectMode.Shared)]

@@ -257,7 +257,7 @@ public partial class SyntaxIdTest
     [InlineData("ResolvingTypes", "let x: i32 = 1\n")]
     [InlineData("SynthesizedCalls", "milestone:Milestone23")]
     [InlineData("DeferredDefaults", "struct Box {origin a}\n    public let v: ref{a}/i32\n    public init(v: ref{a}/i32) => self.v = v\npublic func main() => ()\nfunc f(p: ref{static}/i32) -> i32\n    var r = p\n    let c = func (k: Option<ref{r}/i32>) -> Box => Box.init(r)\n    return 0\n")]
-    [InlineData("PropertyUpdateInputs", "struct HY<S>\n    public var x: S\n        set(value: S) -> ()\n            storage = value@move\n    public init(x: S) => self.x = x@move\npublic func main()\n    var h = HY<i32>.init(x: 3)\n    h.x += 4\n")]
+    [InlineData("PropertyUpdateInputs", "struct HY<S>\n    public var x: S\n        set(value: S)\n            storage = value@move\n    public init(x: S) => self.x = x@move\npublic func main()\n    var h = HY<i32>.init(x: 3)\n    h.x += 4\n")]
     [InlineData("EvidenceVariables", "func idf(n: ref/i32) -> ref/i32 => n\nfunc via<T>(g: (T) -> T, x: T) -> T => g(x@move)\nfunc use(k: ref/i32) -> i32\n    let z = via(idf, k)\n    return z@follow\n")]
     public void AStampedFamilyKeepsItsArenaAcrossEdits(string family, string program, DiagnosticCode? reported = null)
     {

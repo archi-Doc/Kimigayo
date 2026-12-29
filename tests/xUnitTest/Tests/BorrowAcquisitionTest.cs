@@ -28,10 +28,10 @@ public class BorrowAcquisitionTest
         "    public func poke(self: objuniq/Self) -> () => self.n = 1\n" +
         "    public func absorb(self: ref/Self, other: uniq/H) -> () => ()\nfunc take(x: uniq/i32) -> () => ()\n";
 
-    private const string Getter = "struct G\n    public init() => ()\n    public computed p: H\n        get() -> H => H.init()\n";
+    private const string Getter = "struct G\n    public init() => ()\n    public computed p: H\n        get() => H.init()\n";
 
-    private const string Handles = "struct Q\n    public init() => ()\n    public computed r: rc/H\n        get() -> rc/H => Kimi.Intrinsics.makeRc(H.init())\n" +
-        "    public computed o: obj/H\n        get() -> obj/H => Kimi.Intrinsics.makeObj(H.init())\nfunc make() -> rc/H => Kimi.Intrinsics.makeRc(H.init())\n";
+    private const string Handles = "struct Q\n    public init() => ()\n    public computed r: rc/H\n        get() => Kimi.Intrinsics.makeRc(H.init())\n" +
+        "    public computed o: obj/H\n        get() => Kimi.Intrinsics.makeObj(H.init())\nfunc make() -> rc/H => Kimi.Intrinsics.makeRc(H.init())\n";
 
     private const string Lender = "struct P\n    public var x: i32 = 0\n    public init() => ()\nfunc t(x: objuniq/P) -> () => ()\n";
 

@@ -310,13 +310,12 @@ public sealed partial class Binding
             while (OwnSlot(pattern) && TryPairLayer(pattern, out _, out var target) && this.pairs.Binder is not null &&
                 this.pairs.Slot(pattern!.Symbol?.Root, out var column) is var index && (uint)index < (uint)column.Length && column[index] is { } whole)
             {
-                if (whole.Semantics != SemanticsKind.Owner || this.binding.IsAbstractBinding(whole))
+                var formed = this.binding.LayerUnder(whole, target, pattern.Origin, this.binding.RelationScope(this.use, this.comparison)!);
+                pattern = formed ?? pattern;
+                if (!ReferenceEquals(formed, target))
                 {
-                    pattern = this.binding.ApplySemantics(whole, target, pattern.Origin) ?? pattern;
                     break;
                 }
-
-                pattern = target;
             }
 
             var bound = pattern is { Kind: BoundTypeKind.AssociatedProjection } && type.Kind is not (BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection);

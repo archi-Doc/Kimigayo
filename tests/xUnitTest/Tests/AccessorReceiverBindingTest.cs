@@ -12,16 +12,16 @@ namespace XunitTest;
 public class AccessorReceiverBindingTest
 {
     [Theory]
-    [InlineData("struct Hidden\npublic struct Api\n    public computed item: i32\n        get(self: ref/Hidden) -> i32 => 1")]
-    [InlineData("struct Api\n    computed item: i32\n        get(self: ref/ref{static}/Self) -> i32 => 1")]
-    [InlineData("struct Api\n    computed item: i32\n        get(self: raw/Self) -> i32 => 1")]
-    [InlineData("struct Hidden\npublic contract Api\n    property item: i32\n        get(self: ref/Hidden) -> i32")]
-    [InlineData("group Api\n    computed item: i32\n        get(self: i32) -> i32 => 1")]
-    [InlineData("public struct Other\npublic struct Api\n    public computed item: i32\n        get() -> i32 => 1\n        private set(self: uniq/Other, value: i32) -> () => ()")]
-    [InlineData("struct Api<T>\n    computed item: i32\n        get(self: T) -> i32 => 1")]
-    [InlineData("struct Api\n    computed item: i32\n        get(self: i32) -> i32 => 1")]
-    [InlineData("contract Api\n    property item: i32\n        get() -> i32\n        set(self: raw/Self, value: i32) -> ()")]
-    [InlineData("group Api\n    var item: i32 = 0\n        set(self: i32, value: i32) -> () => storage = value")]
+    [InlineData("struct Hidden\npublic struct Api\n    public computed item: i32\n        get(self: ref/Hidden) => 1")]
+    [InlineData("struct Api\n    computed item: i32\n        get(self: ref/ref{static}/Self) => 1")]
+    [InlineData("struct Api\n    computed item: i32\n        get(self: raw/Self) => 1")]
+    [InlineData("struct Hidden\npublic contract Api\n    property item: i32\n        get(self: ref/Hidden)")]
+    [InlineData("group Api\n    computed item: i32\n        get(self: i32) => 1")]
+    [InlineData("public struct Other\npublic struct Api\n    public computed item: i32\n        get() => 1\n        private set(self: uniq/Other, value: i32) => ()")]
+    [InlineData("struct Api<T>\n    computed item: i32\n        get(self: T) => 1")]
+    [InlineData("struct Api\n    computed item: i32\n        get(self: i32) => 1")]
+    [InlineData("contract Api\n    property item: i32\n        get()\n        set(self: raw/Self, value: i32)")]
+    [InlineData("group Api\n    var item: i32 = 0\n        set(self: i32, value: i32) => storage = value")]
     public void InvalidReceiversFailAtTheUnusedDeclaration(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -37,8 +37,8 @@ public class AccessorReceiverBindingTest
     // a function's is: a borrow through `self` fits the elided result (acc_ok); a result `{static}` does not (acc_bad, the relation's
     // record at the value). Both as on dev: the fit's use moved from the accessor syntax to its value, where no enclosing body reads.
     [Theory]
-    [InlineData("struct Box\n    let item: i32 = 1\n    public computed first: ref/i32\n        get() -> ref/i32 => self.item@ref\n", null)]
-    [InlineData("struct Box\n    let item: i32 = 1\n    public computed first: ref{static}/i32\n        get() -> ref{static}/i32 => self.item@ref\n", "self.item@ref")]
+    [InlineData("struct Box\n    let item: i32 = 1\n    public computed first: ref/i32\n        get() => self.item@ref\n", null)]
+    [InlineData("struct Box\n    let item: i32 = 1\n    public computed first: ref{static}/i32\n        get() => self.item@ref\n", "self.item@ref")]
     public void AnAccessorsExpressionResultIsFittedAtItsValue(string source, string? at)
     {
         source += "public func main() => ()\n";
@@ -66,7 +66,7 @@ public class AccessorReceiverBindingTest
     [InlineData("objuniq/Self")]
     public void ComputedGetterTakesOnlyTheSharedReceiver(string receiver)
     {
-        var c = MinimalEmissionTest.Analyze($"public struct Api<T>\n    public computed item: i32\n        get(self: {receiver}) -> i32 => 1\n        set(self: uniq/Self, value: i32) -> () => ()\n    public func read(self: {receiver}) -> i32 => 1");
+        var c = MinimalEmissionTest.Analyze($"public struct Api<T>\n    public computed item: i32\n        get(self: {receiver}) => 1\n        set(self: uniq/Self, value: i32) => ()\n    public func read(self: {receiver}) -> i32 => 1");
         Assert.False(c.Binding.Result.IsComplete);
         var issue = Assert.Single(c.Binding.Issues, x => x.Node is PropertyAccessorKoto && x.Node.FailureOf() == BindingRequirement.AccessorReceiverShape);
         Assert.Equal(PropertyAccessorKind.Get, ((PropertyAccessorKoto)issue.Node).AccessorKind);
@@ -75,11 +75,11 @@ public class AccessorReceiverBindingTest
     }
 
     [Theory]
-    [InlineData("struct Api\n    var item: i32\n        get() -> i32 => storage\n        set(value: i32) -> () => storage = value")]
-    [InlineData("public contract Api\n    property item: i32\n        get(self: ref/Self) -> i32\n        set(self: uniq/Self, value: i32) -> ()")]
-    [InlineData("public group Api\n    public computed item: i32\n        get() -> i32 => 1\n        set(value: i32) -> () => ()")]
-    [InlineData("public group Api\n    public var item: i32 = 0\n        get() -> i32 => storage\n        set(value: i32) -> () => storage = value")]
-    [InlineData("struct Api<T> {origin source}\n    public computed item: i32\n        get(self: ref{static}/Self) -> i32 => 1")]
+    [InlineData("struct Api\n    var item: i32\n        get() => storage\n        set(value: i32) => storage = value")]
+    [InlineData("public contract Api\n    property item: i32\n        get(self: ref/Self)\n        set(self: uniq/Self, value: i32)")]
+    [InlineData("public group Api\n    public computed item: i32\n        get() => 1\n        set(value: i32) => ()")]
+    [InlineData("public group Api\n    public var item: i32 = 0\n        get() => storage\n        set(value: i32) => storage = value")]
+    [InlineData("struct Api<T> {origin source}\n    public computed item: i32\n        get(self: ref{static}/Self) => 1")]
     public void ValidShorthandStaticAndRequirementReceiversRemainSupported(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -93,7 +93,7 @@ public class AccessorReceiverBindingTest
     public void AccessorInputExposureStillUsesItsOwnDomain(string access, bool valid)
     {
         var restriction = access == "public" ? string.Empty : access + " ";
-        var c = MinimalEmissionTest.Analyze($"struct Hidden\npublic struct Api\n    public computed item: i32\n        get() -> i32 => 1\n        {restriction}set(self: uniq/Self, value: Hidden) -> () => ()");
+        var c = MinimalEmissionTest.Analyze($"struct Hidden\npublic struct Api\n    public computed item: i32\n        get() => 1\n        {restriction}set(self: uniq/Self, value: Hidden) => ()");
         Assert.Equal(valid, c.Binding.Result.IsComplete);
         if (!valid)
         {
@@ -107,7 +107,7 @@ public class AccessorReceiverBindingTest
     [InlineData("raw/Self", false)]
     public void RebindingAndReloadPreserveReceiverValidation(string receiver, bool valid)
     {
-        var c = MinimalEmissionTest.Analyze($"struct Other\nstruct Api\n    computed item: i32\n        get(self: {receiver}) -> i32 => 1");
+        var c = MinimalEmissionTest.Analyze($"struct Other\nstruct Api\n    computed item: i32\n        get(self: {receiver}) => 1");
         Assert.Equal(valid, c.Binding.Result.IsComplete);
         Assert.Equal(valid, c.Bind().IsComplete);
         var restored = CompilationTestHelper.Reload(c);
@@ -119,11 +119,11 @@ public class AccessorReceiverBindingTest
     [Fact]
     public void ReplacingAnAccessorClearsAndRestoresItsReceiverFailure()
     {
-        var c = MinimalEmissionTest.Analyze("struct Api\n    computed item: i32\n        get(self: i32) -> i32 => 1");
+        var c = MinimalEmissionTest.Analyze("struct Api\n    computed item: i32\n        get(self: i32) => 1");
         Assert.False(c.Binding.Result.IsComplete);
         var property = Property(c);
         var original = property.GetAccessor(PropertyAccessorKind.Get)!;
-        var valid = MinimalEmissionTest.Analyze("struct Api\n    computed item: i32\n        get() -> i32 => 1");
+        var valid = MinimalEmissionTest.Analyze("struct Api\n    computed item: i32\n        get() => 1");
         var replacement = Property(valid).GetAccessor(PropertyAccessorKind.Get)!;
         var reader = new TokenReader(replacement.CodeContext, string.Empty, []);
         ParseTestHelper.Detach(replacement, new PropertyAccessorKoto(ref reader, default, default, PropertyAccessorKind.Get, null));
@@ -143,7 +143,7 @@ public class AccessorReceiverBindingTest
     [InlineData("computed item: i32", "1")]
     public void AReceiverTypeEditedToARefusedOneIsRefusedAsWhenFirstWritten(string property, string value)
     {
-        Compilation Of(string receiver) => MinimalEmissionTest.Analyze($"struct Api\n    public {property}\n        get(self: {receiver}) -> i32 => {value}");
+        Compilation Of(string receiver) => MinimalEmissionTest.Analyze($"struct Api\n    public {property}\n        get(self: {receiver}) => {value}");
         Koto Receiver(Compilation c) => Property(c).GetAccessor(PropertyAccessorKind.Get)!.ReceiverType!;
         var (edited, fresh) = (Of("ref/Self"), Of("ref/(Nosuch)"));
         var (original, replacement) = (Receiver(edited), Receiver(Of("ref/(Nosuch)")));
@@ -157,7 +157,7 @@ public class AccessorReceiverBindingTest
     [Fact]
     public void WarmAccessorReceiverChecksAllocateNothing()
     {
-        var c = MinimalEmissionTest.Analyze("public struct Api<T>\n    public computed item: i32\n        get() -> i32 => 1\n        set(self: uniq/Self, value: i32) -> () => ()\n    public func read(self) -> i32 => 1");
+        var c = MinimalEmissionTest.Analyze("public struct Api<T>\n    public computed item: i32\n        get() => 1\n        set(self: uniq/Self, value: i32) => ()\n    public func read(self) -> i32 => 1");
         Assert.True(c.Bind().IsComplete);
         Assert.Equal(0, AllocationMeasurement.Measure(() =>
         {

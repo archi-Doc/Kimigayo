@@ -13,7 +13,7 @@ struct Collection<E>
     associate Element is E
     var items: Array<E>
     public computed indices: ResolvedRange
-        get() -> ResolvedRange => self.items.indices
+        get() => self.items.indices
     public init(items: Array<E>) => self.items = items@move
     public func index(self, key: ref/isize) -> ref{self}/E => self.items[key]@ref
     public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq{self}/E => self.items[key]@uniq

@@ -20,7 +20,7 @@ public partial class SyntaxIdTest
     // A computed Property, each use of which calls an accessor through nodes outside the tree.
     private const string Meter =
         "struct Meter\n    public var n: i32 = 1\n    public init() => ()\n    public computed doubled: i32\n" +
-        "        get(self: ref/Self) -> i32 => self.n + self.n\n";
+        "        get(self: ref/Self) => self.n + self.n\n";
 
     [Fact]
     public void ReachableNodesAreNumberedDenselyInPreOrderAndDeterministically()
@@ -206,7 +206,7 @@ public partial class SyntaxIdTest
     public void ABindThatOutgrowsItsRoomTwiceKeepsEveryId()
     {
         var c = CompilationTestHelper.Parse(
-            Meter + "        set(self: uniq/Self, value: i32) -> () => self.n = value\nfunc run()\n    var m = Meter.init()\n" +
+            Meter + "        set(self: uniq/Self, value: i32) => self.n = value\nfunc run()\n    var m = Meter.init()\n" +
             string.Concat(Enumerable.Repeat("    m.doubled += 1\n", 24)),
             "Hello.kimi");
         Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));

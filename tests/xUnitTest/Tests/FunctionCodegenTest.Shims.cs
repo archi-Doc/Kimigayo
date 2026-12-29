@@ -50,8 +50,8 @@ public sealed partial class FunctionCodegenTest
     private const string Witnesses =
         "public struct Resource\n    public let id: i32\n    public init(id: i32) => self.id = id\n    drop => Console.writeLine(\"drop\")\n" +
         "contract Counted\n    property count: i32 has get, set\ncontract Flagged\n    property flag: bool has get\n" +
-        "contract Paired\n    property pair: (i64, bool) has get\ncontract Named\n    property name: ref/string\n        get() -> ref/string\n" +
-        "contract Held\n    property item: ref/Resource\n        get() -> ref/Resource\n        set(value: Resource) -> ()\n" +
+        "contract Paired\n    property pair: (i64, bool) has get\ncontract Named\n    property name: ref/string\n        get()\n" +
+        "contract Held\n    property item: ref/Resource\n        get()\n        set(value: Resource)\n" +
         "contract Empty\n    property unit: () has get, set\n" +
         "struct S\n    Self is Counted and Flagged and Paired and Named and Held and Empty\n    public var count: i32 = 1\n" +
         "    public var flag: bool = true\n    public var pair: (i64, bool) = (2, false)\n    public var name: string = \"s\"\n" +
@@ -68,7 +68,7 @@ public sealed partial class FunctionCodegenTest
     private const string InheritedWitnesses =
         "contract Counted\n    property count: i32 has get\npublic open struct Base\n    public var a: i64 = 3\n    public var count: i32 = 1\n" +
         "public struct Leaf : Base\n    Self is Counted\n    public init() => ()\n" +
-        "contract Holds\n    associate E\n    property item: ref/E\n        get(self: ref/Self) -> ref/E\n" +
+        "contract Holds\n    associate E\n    property item: ref/E\n        get(self: ref/Self)\n" +
         "public open struct Root<T>\n    public var item: T\n    public init(item: T) => self.item = item@move\n" +
         "public open struct Middle<V> : Root<V>\n    public init(item: V) : base(item@move) => ()\n" +
         "public struct Tip<U> : Middle<U>\n    Self is Holds\n    associate Holds.E is U\n    public init(item: U) : base(item@move) => ()\n" +

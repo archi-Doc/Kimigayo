@@ -259,12 +259,8 @@
     Phrase="accessor parameter list"
 
   + Name="Syntax.AccessorResult"
-    Description="the accessor declares its result Type after its parameter list"
-    Phrase="'-> Type' after the accessor's parameter list"
-
-  + Name="Syntax.SetterResult"
-    Description="a setter returns Unit"
-    Phrase="result Type other than () on set"
+    Description="an accessor writes no result Type: 'get' gives its Property's Type and 'set' gives ()"
+    Phrase="result Type of an accessor"
 
   + Name="Syntax.SetterValueParameter"
     Description="the setter declares its value parameter"

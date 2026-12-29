@@ -175,6 +175,7 @@ public class InferenceSlotScalingTest
     // asked whether it selects the canonical run's candidate, which reads no split) over a tree chain of n rL4-shaped named calls
     // (`h(w_i@move, 6, <level i + 1>)`: `h<s/W>`, refused only through the split, beside the applicable `h<X>`): every level accepted, as
     // h<X> is selected in every case, in split runs linear in n (n = 30, 60, 120; the Middle's rq30 and rq60).
+    // Under `s is owner` alone nothing is split: `n` is a `ref/i64` there (SPEC 10.8, 13.5.5), which 6 does not reach.
     [Fact]
     public void ANamedCallsSecondSelectionSearchTakesRunsLinearInItsChain()
     {
@@ -189,7 +190,7 @@ public class InferenceSlotScalingTest
                 call = $"h(w{i}@move, 6, {call})";
             }
 
-            var source = "func h<s/W>(m: s/W, n: s/ref{origin b}/i64, j: i32) -> i32\n    s is owner\n    return 0\n" +
+            var source = "func h<s/W>(m: s/W, n: s/ref{origin b}/i64, j: i32) -> i32\n    s is owner or ref\n    return 0\n" +
                 "func h<X>(m: X, n: i32, j: i32) -> i32\n    return 1\n" +
                 $"func call<t/U>(m: t/U, {string.Join(", ", Enumerable.Range(0, count).Select(i => $"w{i}: U"))}) -> i32\n    t is owner or ref\n    return {call}\n";
             Assert.Equal("clean", DiagnosticCorpus.RecordProfile(source));

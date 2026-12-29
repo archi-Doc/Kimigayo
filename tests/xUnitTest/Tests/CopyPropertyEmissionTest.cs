@@ -8,14 +8,14 @@ namespace XunitTest;
 
 public class CopyPropertyEmissionTest
 {
-    internal const string Meter = "struct Meter\n    public var raw: i32 = 2\n    public var level: i32\n        get() -> i32\n            Console.writeLine(\"get\")\n            return storage\n        set(value: i32) -> ()\n            Console.writeLine(\"set\")\n            storage = value\n    public computed doubled: i32\n        get() -> i32 => self.raw * 2\n        set(value: i32) -> () => self.raw = value / 2\n    public init() => self.level = 3\n";
+    internal const string Meter = "struct Meter\n    public var raw: i32 = 2\n    public var level: i32\n        get()\n            Console.writeLine(\"get\")\n            return storage\n        set(value: i32)\n            Console.writeLine(\"set\")\n            storage = value\n    public computed doubled: i32\n        get() => self.raw * 2\n        set(value: i32) => self.raw = value / 2\n    public init() => self.level = 3\n";
 
     [Theory]
     [InlineData("Owned", "var s = S.init()\nrequire s.point.x == 9 else => $abort(\"result\")")]
     [InlineData("Borrowed", "func inspect(s: ref/S)\n    require s.point.x == 9 else => $abort(\"result\")\nlet s = S.init()\ninspect(s@ref)")]
     [InlineData("Saved", "let s = S.init()\nvar saved = s.point\nsaved.x = 7\nrequire saved.x == 7 else => $abort(\"result\")")]
     public void GetterAggregateProjectionUsesTheReturnedCopy(string name, string body)
-        => ScalarEmissionTest.EmitFixture("CopyPropertyProjection" + name, "struct Point\n    Self is Copy\n    public var x: i32 = 1\nstruct S\n    public var point: Point = Point.init()\n        get() -> Point\n            Console.writeLine(\"get\")\n            var result = storage\n            result.x = 9\n            return result\n" + body, "get\n");
+        => ScalarEmissionTest.EmitFixture("CopyPropertyProjection" + name, "struct Point\n    Self is Copy\n    public var x: i32 = 1\nstruct S\n    public var point: Point = Point.init()\n        get()\n            Console.writeLine(\"get\")\n            var result = storage\n            result.x = 9\n            return result\n" + body, "get\n");
 
     [Fact]
     public void CompoundRightSideCanInspectReceiverBeforeTheUpdate()
@@ -66,9 +66,9 @@ public class CopyPropertyEmissionTest
         => ScalarEmissionTest.EmitFixture("CopyPropertyOrder", Meter + "func receiver(m: uniq{origin source}/Meter) -> uniq{source}/Meter\n    Console.writeLine(\"receiver\")\n    return m\nfunc input() -> i32\n    Console.writeLine(\"input\")\n    return 8\nvar m = Meter.init()\nreceiver(m@uniq).level = input()\nrequire m.level == 8 else => $abort(\"level\")", "input\nreceiver\nset\nget\n");
 
     [Theory]
-    [InlineData("Both", "get() -> i32\n            Console.writeLine(\"get\")\n            return storage\n        set(value: i32) -> ()\n            Console.writeLine(\"set\")\n            storage = value", "get\nset\nget\n")]
-    [InlineData("Get", "get() -> i32\n            Console.writeLine(\"get\")\n            return storage", "get\nget\n")]
-    [InlineData("Set", "set(value: i32) -> ()\n            Console.writeLine(\"set\")\n            storage = value", "set\n")]
+    [InlineData("Both", "get()\n            Console.writeLine(\"get\")\n            return storage\n        set(value: i32)\n            Console.writeLine(\"set\")\n            storage = value", "get\nset\nget\n")]
+    [InlineData("Get", "get()\n            Console.writeLine(\"get\")\n            return storage", "get\nget\n")]
+    [InlineData("Set", "set(value: i32)\n            Console.writeLine(\"set\")\n            storage = value", "set\n")]
     public void CompoundUpdateLocatesReceiverOnce(string name, string accessors, string output)
     {
         var source = "struct S\n    public var item: i32 = 3\n        " + accessors + "\nfunc receiver(s: uniq{origin source}/S) -> uniq{source}/S\n    Console.writeLine(\"receiver\")\n    return s\nfunc input() -> i32\n    Console.writeLine(\"input\")\n    return 4\nvar s = S.init()\nreceiver(s@uniq).item += input()\nrequire s.item == 7 else => $abort(\"result\")";
@@ -78,13 +78,13 @@ public class CopyPropertyEmissionTest
 
     [Fact]
     public void ComputedSetterHasItsOwnInputType()
-        => ScalarEmissionTest.EmitFixture("CopyPropertySetterType", "struct S\n    var raw: i32 = 0\n    public computed item: i32\n        get() -> i32 => self.raw\n        set(value: bool) -> ()\n            if value => self.raw = 9\nvar s = S.init()\ns.item = true\nrequire s.item == 9 else => $abort(\"input\")", string.Empty);
+        => ScalarEmissionTest.EmitFixture("CopyPropertySetterType", "struct S\n    var raw: i32 = 0\n    public computed item: i32\n        get() => self.raw\n        set(value: bool)\n            if value => self.raw = 9\nvar s = S.init()\ns.item = true\nrequire s.item == 9 else => $abort(\"input\")", string.Empty);
 
     // SPEC 11.3: a getter reads through ref/Self; the operation that advances the state is a function whose receiver is acquired
     // exclusively by the call form (SPEC 7.3), and a shared getter beside it reads the same state.
     [Fact]
     public void ExclusiveReadingIsAFunctionBesideASharedGetter()
-        => ScalarEmissionTest.EmitFixture("CopyPropertyNextReading", "struct S\n    var hits: i32 = 0\n    public computed hitCount: i32\n        get() -> i32 => self.hits\n    public func nextReading(self: uniq/Self) -> i32\n        self.hits += 1\n        return self.hits\nvar s = S.init()\nrequire s.nextReading() == 1 and s.nextReading() == 2 and s.hitCount == 2 else => $abort(\"hits\")\nlet fixed = S.init()\nrequire fixed.hitCount == 0 else => $abort(\"fixed\")", string.Empty);
+        => ScalarEmissionTest.EmitFixture("CopyPropertyNextReading", "struct S\n    var hits: i32 = 0\n    public computed hitCount: i32\n        get() => self.hits\n    public func nextReading(self: uniq/Self) -> i32\n        self.hits += 1\n        return self.hits\nvar s = S.init()\nrequire s.nextReading() == 1 and s.nextReading() == 2 and s.hitCount == 2 else => $abort(\"hits\")\nlet fixed = S.init()\nrequire fixed.hitCount == 0 else => $abort(\"fixed\")", string.Empty);
 
     // SPEC 9.5, 9.7.1, 11.3, 18.2.2: a static accessor that a bare name calls runs in the container's instance that the name selects, as one
     // called through its qualifier does: from the group's own functions, a nested group's and Type's, a Closure and another accessor, and
@@ -98,12 +98,12 @@ public class CopyPropertyEmissionTest
         struct Box<T>
             public group G
                 public computed n: i32
-                    get() -> i32 => 11
-                    set(value: i32) -> () => Console.writeLine("set \(value)")
+                    get() => 11
+                    set(value: i32) => Console.writeLine("set \(value)")
                 public computed next: i32
-                    get() -> i32 => n + 1
+                    get() => n + 1
                 public computed none: Option<T>
-                    get() -> Option<T> => Option<T>.None
+                    get() => Option<T>.None
                 public func read() -> i32 => n + G.n
                 public func write() => n = 2
                 public func update() => n += 1
@@ -118,8 +118,8 @@ public class CopyPropertyEmissionTest
                     public func up(self) -> i32 => n
             public group Opened
                 public computed last: Option<T>
-                    get() -> Option<T> => Option<T>.None
-                    set(value: Option<T>) -> () => Console.writeLine("last")
+                    get() => Option<T>.None
+                    set(value: Option<T>) => Console.writeLine("last")
         group Fn
             public func empty<T>(x: ref/Option<T>) -> bool
                 match x
@@ -149,7 +149,7 @@ public class CopyPropertyEmissionTest
     // (Binding.Conversions CompleteTransfer).
     [Theory]
     [InlineData("private set", "@move", nameof(DiagnosticCode.InaccessibleBinding_Kd))]
-    [InlineData("set(value: i32) -> () => storage = value", "@move", nameof(DiagnosticCode.InvalidAssignment_Kd))]
+    [InlineData("set(value: i32) => storage = value", "@move", nameof(DiagnosticCode.InvalidAssignment_Kd))]
     public void StorageTransferRequiresAnAccessibleStandardSetter(string setter, string transfer, string code)
     {
         var source = "struct S\n    public var item: i32 = 1\n        " + setter + "\nlet s = S.init()\nlet taken = s.item" + transfer;
@@ -173,7 +173,7 @@ public class CopyPropertyEmissionTest
     // SPEC 11.2: the enclosing owned projection's setter, one record at the transfer.
     [Theory]
     [InlineData("private set", nameof(DiagnosticCode.InaccessibleBinding_Kd))]
-    [InlineData("set(value: Point) -> () => storage = value", nameof(DiagnosticCode.InvalidAssignment_Kd))]
+    [InlineData("set(value: Point) => storage = value", nameof(DiagnosticCode.InvalidAssignment_Kd))]
     public void ChildTransferCannotBypassTheParentSetter(string setter, string code)
     {
         var source = "struct Point\n    Self is Copy\n    public var x: i32 = 1\nstruct S\n    public var point: Point = Point.init()\n        " + setter + "\nlet s = S.init()\nlet taken = s.point.x@move";
@@ -202,7 +202,7 @@ public class CopyPropertyEmissionTest
     [InlineData("s.point.update()")]
     public void RejectsWritesIntoGetterOwnedDescendants(string operation)
     {
-        var c = MinimalEmissionTest.Analyze("struct Point\n    Self is Copy\n    public var x: i32 = 1\n    public func update(self: uniq/Self) => self.x = 9\nstruct S\n    public var point: Point = Point.init()\n        get() -> Point => storage\nvar s = S.init()\n" + operation);
+        var c = MinimalEmissionTest.Analyze("struct Point\n    Self is Copy\n    public var x: i32 = 1\n    public func update(self: uniq/Self) => self.x = 9\nstruct S\n    public var point: Point = Point.init()\n        get() => storage\nvar s = S.init()\n" + operation);
         Assert.False(c.Binding.Result.IsComplete && c.Analysis.IsVerified);
         Assert.False(c.Generate(TextWriter.Null));
     }
