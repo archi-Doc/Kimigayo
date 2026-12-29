@@ -140,6 +140,21 @@ public partial class ModuleBindingTest
         }
     }
 
+    // SPEC 8.2.3 (DECISIONS Q70; Q-1766): the module that declares a Contract that no Type can meet has the one record, the Type and the uses in either module.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AContractThatNoTypeCanMeetIsItsModulesError(bool imported)
+    {
+        const string contract = "public contract Fits: Scalable\n    Self.(Scalable).Output is Meter\n";
+        var library = "public contract Scalable\n    associate Output is Self\npublic struct Meter\n    Self is Scalable\n    associate Scalable.Output is Meter\n" + (imported ? contract : string.Empty);
+        var c = Create("alias Lib.Api\n" + (imported ? string.Empty : contract) + "struct Rod<T>\n    T is Fits\n", "public group Api\n    " + library.TrimEnd().Replace("\n", "\n    ", StringComparison.Ordinal));
+        Assert.False(c.Bind().IsComplete);
+        c.Binding.ReportDiagnostics();
+        Assert.Equal("InvalidConstraint_Kd", Assert.Single(TestDiagnostics.Of(c, imported ? "library.kimi" : "root.kimi")).Code);
+        Assert.Empty(TestDiagnostics.Of(c, imported ? "root.kimi" : "library.kimi"));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
