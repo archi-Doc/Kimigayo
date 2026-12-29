@@ -1006,7 +1006,7 @@ public sealed partial class Binding
         var (held, unready) = (this.readsUnboundedRegion, this.unreadyReads);
         this.readsUnboundedRegion = false;
         var proof = this.ProveOwned(input, use);
-        var early = proof == ConstraintProof.Unknown && !this.capabilitiesReady && this.unreadyReads != unready;
+        var early = proof == ConstraintProof.Unknown && !this.ProofsAnswer && this.unreadyReads != unready;
         var deferred = early || (proof is ConstraintProof.Unknown or ConstraintProof.Proven && this.readsUnboundedRegion && this.formingBody.IsBody);
         this.readsUnboundedRegion = held;
         if (!deferred)

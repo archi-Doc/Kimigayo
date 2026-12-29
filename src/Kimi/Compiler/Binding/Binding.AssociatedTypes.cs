@@ -20,8 +20,8 @@ public sealed partial class Binding
     private HashSet<BoundRequirement>? ambiguousAssociatedMatches;
 
     // Whether the pass's declaration evidence of conformance bindings is incomplete: before PrepareAssociatedInference has discovered it,
-    // or in a run, whose answers are its hold's (a state-3 verdict then is provisional; PrepareAssociatedInference resolves every binding again).
-    private bool AssociatedEvidencePending => !this.associatedInferenceReady || this.inferenceOpen.Run is not null;
+    // or in a request of values, whose answers are a hold's (a state-3 verdict then is provisional; PrepareAssociatedInference resolves every binding again).
+    private bool AssociatedEvidencePending => !this.associatedInferenceReady || (this.InferenceRequestOpen && this.inferenceBindings.Count != 0);
 
     // SPEC 8.4: whether a Type is the Self of a Contract, a Type parameter standing for any conforming Type. It is distinct
     // from every reference to the Contract itself, such as the declaring Contract of a projection.
@@ -316,7 +316,7 @@ public sealed partial class Binding
     // applied Type has one of that name with conformance evidence: a premise, or a conformance with a declared path without premises,
     // holds for every binding (8.8.1); a conditional one only where its condition is proven for the written arguments ("Refuted: No
     // conformance from this path"). Judged where the qualifier is applied (9.7.1 step 3), the one former of every nested Type's
-    // reference; the path's selection stands. The evidence is complete once the proofs answer (contractHeadersReady: the declared,
+    // reference; the path's selection stands. The evidence is complete where the proofs answer (ProofsAnswer: the declared,
     // conditional and inherited conformances are registered and a condition can be proven); a judgment before that that found
     // none, or that a clause asks while its scope's are still bound (ClausesOpen, before and after the proofs answer: a document-local
     // function's clauses bind after them, and a premise written after the clause holds for it too, SPEC 8.3.2), is an early read,
@@ -326,7 +326,7 @@ public sealed partial class Binding
         var search = this.SearchAssociatedUse(qualifier, scope, name, null, path);
         var both = search.Found is not null && (search.Alternative is not null || search.Source is not { } source || Unconditional(this.impls.PathsOf(source)) ||
             this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, qualifier, contract: search.Reference!)), scope, path) == ConstraintProof.Proven);
-        if ((!both && !this.contractHeadersReady) || this.ClausesOpen)
+        if ((!both && !this.ProofsAnswer) || this.ClausesOpen)
         {
             this.earlyProjections.Add((path, PathEnd.Selected, qualifier, scope, name, null));
             return false;
