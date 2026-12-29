@@ -20,13 +20,15 @@ internal sealed partial class MirBuilder
     private static readonly HirAdjust MoveAdjust = new(HirAcquire.Move, HirAdaptation.None);
 
     // SPEC 17.3: the success path places the payload into the destination, which a Never payload never reaches (Acquire's NeverRead);
-    // the failure path delivers the failure value to the target, then its check continuation joins the success path, where the Subject
-    // ends.
+    // the failure path delivers the failure value to the target, then its check continuation joins the success path. A try opens no scope
+    // of temporaries: its operand's are its outermost expression's and end with it (SPEC 3.6), as the Subject's storage does. Each path
+    // makes the Subject in its own scope, which destroys what is left of it: no Drop where the paths of a try not reached come together
+    // may read its Case (FunctionCodegen.Glue).
     private void Try(MirPlace destination, TryKoto attempt)
     {
         var plan = HirTables.TryPlanOf(attempt)!;
-        var scope = this.OpenScope(block: false);
-        var subject = this.HoldSubject(plan.Operand, attempt.Expression);
+        var subject = this.Hold(plan.Operand, attempt.Expression, MirLocalRole.Subject);
+        this.Assign(subject, attempt.Expression);
         var join = this.body.AddBlock();
         var fail = this.body.AddBlock();
         this.CaseTest(subject, plan.Success, fail, attempt);
@@ -34,6 +36,7 @@ internal sealed partial class MirBuilder
         var outer = this.scope;
         this.scope = this.body.AddScope(outer, MirScopeKind.Lexical, SourceRef.Of(attempt));
         var bindings = this.temporaries = this.OpenScope(block: true);
+        this.Made(subject);
         var value = this.Payload(subject, plan.Success, plan.Value, "$try.value", attempt);
         // Each path's first statement starts a source statement (SourceInfo): the success value as a body's result does (Result), the
         // failure value as a written `return` does (FailureValue).
@@ -47,6 +50,7 @@ internal sealed partial class MirBuilder
         this.current = fail;
         this.scope = this.body.AddScope(outer, MirScopeKind.Lexical, SourceRef.Of(attempt));
         var failing = this.temporaries = this.OpenScope(block: true);
+        this.Made(subject);
         var aside = -1;
         if (plan.FailureType is { } failure && this.TargetIndex(plan.Target!, attempt) is var index and >= 0)
         {
@@ -69,7 +73,6 @@ internal sealed partial class MirBuilder
         }
 
         this.Hand(join, aside, valued, this.Info(attempt));
-        this.CloseScope(scope);
     }
 
     // SPEC 17.3: a case's payload moved from the Subject into an immutable Var local of its Type, live in the innermost block's scope.
