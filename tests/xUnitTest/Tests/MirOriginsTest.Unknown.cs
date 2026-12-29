@@ -639,6 +639,33 @@ public sealed partial class MirOriginsTest
         }
     }
 
+    // SPEC 15.3.6 ("Each case keeps its own bounds"), 15.6.5, 8.15.2 (PLAN G3975): y stands between h and x, and x gives it no candidate. Where y's places are all covariant it is x,
+    // and where one more place, or a lower bound, makes it invariant with a lower candidate it is h. The Closure knows `x outlives g`, hands on a borrow where s is ref alone and took y for x there too (the
+    // native of `input` read freed storage, O0 and O2); `h outlives g`, which it needs, makes it valid. input, exclusive: a place that s adds; bound: the lower bound itself, and
+    // bound-in-turn: one of w, below y; in-turn: w above y turns; either: s or t alone turns it. owed: the body states the relation and y is h where t is ref, as in owed-one, t's one case.
+    [Theory]
+    [InlineData("input", "owner or ref", "var y0: (Option<S{origin y}>, Option<(s{y}/i32) -> i32>) = (.None, .None)|let e0: Option<ref{h}/ref{y}/i32> = .None")]
+    [InlineData("exclusive", "owner or ref", "var y0: (Option<S{origin y}>, Option<uniq{h}/s{y}/i32>) = (.None, .None)|let e0: Option<ref{h}/ref{y}/i32> = .None")]
+    [InlineData("bound", "owner or ref", "var y0: (Option<S{origin y}>, Option<(ref{y}/i32) -> i32>) = (.None, .None)|let e0: Option<s{h}/ref{y}/i32> = .None")]
+    [InlineData("bound-in-turn", "owner or ref", "var y0: (Option<S{origin y}>, Option<(ref{y}/i32) -> i32>) = (.None, .None)|var w0: (Option<S{origin w}>, Option<(ref{w}/i32) -> i32>) = (.None, .None)|let e0: Option<s{h}/ref{w}/i32> = .None|let e2: Option<ref{w}/ref{y}/i32> = .None")]
+    [InlineData("in-turn", "owner or ref", "var w0: (Option<S{origin w}>, Option<(s{w}/i32) -> i32>) = (.None, .None)|let e0: Option<ref{h}/ref{y}/i32> = .None|let e2: Option<ref{y}/ref{w}/i32> = .None", "w")]
+    [InlineData("either", "owner or ref", "var y0: (Option<S{origin y}>, Option<(s{y}/i32) -> i32>, Option<(t{y}/i32) -> i32>) = (.None, .None, .None)|let e0: Option<ref{h}/ref{y}/i32> = .None")]
+    [InlineData("owed", "owner or ref", "var y0: (Option<S{origin y}>, Option<uniq/t{y}/i32>) = (.None, .None)|let e0: Option<ref{h}/ref{y}/i32> = .None", "y", true)]
+    [InlineData("owed-one", "ref", "var y0: (Option<S{origin y}>, Option<uniq/t{y}/i32>) = (.None, .None)|let e0: Option<ref{h}/ref{y}/i32> = .None", "y", true)]
+    public void ARegionThatALargerCaseReadsByItsLowerBoundsIsNotItsUpperBoundsMeetThere(string form, string other, string body, string below = "y", bool owed = false)
+    {
+        var line = owed ? "let o: Option<P{s: y, t: g}> = .None" : "let e = func [k@move, c@move] (v: ref{h}/i32) -> s{g}/i32 => v@follow@s";
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-i", Program(string.Empty), $"UnprovenOriginRelation_Kd: {line}");
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program("    h outlives g\n"), string.Empty);
+
+        string Program(string premise)
+            => $"{SlotTypes}struct P {{origin s, origin t}}\n    s outlives t\n    public let v: ref{{s}}/i32\n    public let w: ref{{t}}/i32\n    public init(v: ref{{s}}/i32, w: ref{{t}}/i32)\n        self.v = v\n        self.w = w\n" +
+                $"func f<s/T, t/U>(g: ref/i32, h: ref/i32, q: Option<s/T>, r: Option<t/U>) -> i32\n    s is owner or ref\n    t is {other}\n{premise}    var k: Option<P{{s: origin x, t: g}}> = .None\n" +
+                (body.Contains("origin y", StringComparison.Ordinal) ? string.Empty : "    var y1: Option<S{origin y}> = .None\n") + string.Concat(body.Split('|').Select(static x => $"    {x}\n")) +
+                $"    let e1: Option<ref{{{below}}}/ref{{x}}/i32> = .None\n    let c: Option<ref{{y}}/i32> = .None\n    " +
+                (owed ? $"let e = func [k@move, c@move] () -> i32\n        {line}\n        return 0\n" : line + "\n") + "    return 0\n" + Main;
+    }
+
     // PLAN G3087 (SPEC 15.3.6, 8.15.2): x and u are one variable in every case, and its last upper bound leaves where s is ref: neither has a value there, so
     // neither outlives q. A row that stands for both regions held the first one itself as its own entry (the table's assertion stopped a Debug compiler).
     [Fact]

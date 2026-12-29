@@ -575,7 +575,7 @@ public readonly record struct BindingObligation(BindingObligationKind Kind, Koto
     // The Semantics cases that require the relation (above). The region graph records it in the same cases (Binding.BoundOf).
     internal RegionCases Cases { get; init; }
 
-    // OriginRelation.OnOpenPath: a use that the Final check refuses has not the path, so the row asks nothing (PrepareOriginRows).
+    // OriginRelation.OnOpenPath: a use that the Final check refuses has not the path, so the row asks nothing (PrepareOriginRows); a Callable's row of one of several ways alike (AddWays).
     internal bool OnOpenPath { get; init; }
 
     // A Callable comparison's row (Binding.LeavesBodyRows, PLAN G492-a (ii)): its ends are read as the comparison reads them, a `let`
@@ -1023,5 +1023,8 @@ public sealed partial class Binding
     {
         // Whether the row is a condition of a conformance whose path was open where the use owed it (AddEvidenceRows).
         internal bool OnOpenPath { get; init; }
+
+        // Whether the row is one that a Callable condition leaves to the body (Binding.CallableRows; BindingObligation.Compared): what makes a way available, and none that the way leaves (AddWays).
+        internal bool Compared { get; init; }
     }
 }
