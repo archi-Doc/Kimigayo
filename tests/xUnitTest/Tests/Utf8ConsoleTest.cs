@@ -14,7 +14,7 @@ public class Utf8ConsoleTest
     [InlineData("Text.Utf8Slice{static}", KimiDeclarationId.WriteLineUtf8)]
     public void ExpectedFunctionTypeSelectsTheConsoleOverload(string parameter, KimiDeclarationId selected)
     {
-        var c = MinimalEmissionTest.Analyze("alias Output => Kimi.Console\nlet print: (" + parameter + ") -> () = Output.writeLine");
+        var c = MinimalEmissionTest.Analyze("alias Output = Kimi.Console\nlet print: (" + parameter + ") -> () = Output.writeLine");
         for (var pass = 0; pass < 2; pass++)
         {
             Assert.True(c.Bind().IsComplete, string.Join("\n", c.Binding.Issues));

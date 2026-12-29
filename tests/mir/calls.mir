@@ -440,7 +440,7 @@ fn chosen @214
   _14: uniq/i32 temp @246 s4
   _15: bool temp @249 s1
   _16: uniq/i32 temp @250 s5
-  _17: () temp @255 s1
+  _17: i32 temp @255 s1
   _18: uniq/i32 temp @261 s1
   _19: bool temp @262 s1
   _20: uniq/i32 temp @263 s1
@@ -525,7 +525,7 @@ fn chosen @214
       switch copy _19 [0: bb13, otherwise: bb12] @262 s1
   bb11:
       Deliver(_18) @261 s1
-      _17 = replace<i32>(move _18, copy _2) -> bb14 @255 s1
+      _17 = exchange<i32>(move _18, copy _2) -> bb14 @255 s1
   bb12:
       StorageDead(_19) @262 s1
       StorageLive(_20) @263 s1

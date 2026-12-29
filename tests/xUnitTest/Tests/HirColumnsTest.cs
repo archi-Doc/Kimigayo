@@ -120,7 +120,7 @@ public sealed class HirColumnsTest
     public void AStaticsNamePublishesItsContainersOccurrence()
     {
         const string Source = """
-            alias CS => Cache<i32>.S
+            alias CS = Cache<i32>.S
             alias Cache<bool>.S
             group G
                 public var plain: i32 = 0

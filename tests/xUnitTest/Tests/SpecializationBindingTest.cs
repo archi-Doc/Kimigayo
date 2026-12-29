@@ -145,7 +145,7 @@ public partial class SpecializationBindingTest
     [Theory]
     [InlineData("specialize func weight<i32>(value: ref/i32) -> i32 => 2")]
     [InlineData("specialize func weight<i64>(value: ref/i64) -> i32 => 3")]
-    [InlineData("specialize func weight<i32>(value => renamed: ref/i32) -> i32 => 2")]
+    [InlineData("specialize func weight<i32>(value as renamed: ref/i32) -> i32 => 2")]
     public void AcceptsClosedImplementation(string specialization)
     {
         var c = MinimalEmissionTest.Analyze(Ordinary + specialization + "\nfunc forward<T>(value: ref/T) -> i32 => weight<T>(value)\nlet value: i32 = 4\nlet result = forward<i32>(value@ref/i32)");

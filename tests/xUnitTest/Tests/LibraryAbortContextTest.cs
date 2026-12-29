@@ -73,7 +73,7 @@ public class LibraryAbortContextTest
     // SPEC 22.5.1 (O-405 (a)): a release failure inside a Kimi destructor run implicitly (SPEC 16.2, 16.3.2, 16.4, 22.2.2) reports the
     // destruction point in user code, the location the Drop carries, whatever reaches the destructor: a local at a return, a block's
     // end or a reassignment, a temporary, an unconsumed remainder, a Field, an element, a generic body, a Closure's environment or an
-    // object's payload; inside a Kimi operation (removeAll, clear, replace, and sort(by:)'s `by`), its call. The first release fails,
+    // object's payload; inside a Kimi operation (removeAll, clear and sort(by:)'s `by`), its call. The first release fails,
     // so each program's first release is the destructor's.
     [Theory]
     [InlineData("HeapReturn", "func build() -> isize\n    let buffer = Text.heap(16)\n    return buffer.capacity\nlet n = build()", "Hello.kimi:2:5")]
@@ -86,7 +86,7 @@ public class LibraryAbortContextTest
     [InlineData("HeapArrayElement", "func run() -> i32\n    let buffers: Array<Text.HeapBuffer> = [Text.heap(16)]\n    return 0\nlet n = run()", "Hello.kimi:2:5")]
     [InlineData("HeapFixedElement", "func run() -> i32\n    let buffers: [1 of Text.HeapBuffer] = [Text.heap(16)]\n    return 0\nlet n = run()", "Hello.kimi:2:5")]
     [InlineData("HeapGeneric", "func hold<T>(value: T) -> i32\n    return 0\nlet n = hold(Text.heap(16))", "Hello.kimi:1:14")]
-    [InlineData("HeapGenericRenamed", "func hold<T>(n: i32, item => value: T) -> i32\n    return n\nlet n = hold(0, Text.heap(16))", "Hello.kimi:1:22")]
+    [InlineData("HeapGenericRenamed", "func hold<T>(n: i32, item as value: T) -> i32\n    return n\nlet n = hold(0, Text.heap(16))", "Hello.kimi:1:22")]
     [InlineData("HeapSetter", "struct S\n    var raw: i32 = 0\n    public computed item: i32\n        get() -> i32 => self.raw\n        set(value: Text.HeapBuffer) -> () => ()\nvar s = S.init()\ns.item = Text.heap(16)", "Hello.kimi:5:13")]
     [InlineData("HeapClosure", "func run() -> i32\n    let buffer = Text.heap(16)\n    let job = func [buffer@move] () => ()\n    return 0\nlet n = run()", "Hello.kimi:3:5")]
     [InlineData("HeapErasedClosure", "func run() -> i32\n    let buffer = Text.heap(16)\n    let job: () -> () = func [buffer@move] () => ()\n    return 0\nlet n = run()", "Hello.kimi:3:5")]
@@ -97,7 +97,6 @@ public class LibraryAbortContextTest
     [InlineData("FixedRemainder", "func keep<C>(items: C) -> i32\n    C is IntoIterable\n    let it = items@move.intoIterator()\n    return 0\nlet values: [2 of Array<i32>] = [[1], [2]]\nlet n = keep(values@move)", "Hello.kimi:3:5")]
     [InlineData("HeapRemoveAll", "var buffers: Array<Text.HeapBuffer> = [Text.heap(16)]\nbuffers.removeAll(matching: func (b) => b@follow.capacity > 0)", "Hello.kimi:2:1")]
     [InlineData("HeapDictionaryClear", "var entries: Dictionary<i32, Text.HeapBuffer> = [:]\n_ = entries.tryInsert(1, Text.heap(16))\nentries.clear()", "Hello.kimi:3:1")]
-    [InlineData("HeapReplace", "var buffer = Text.heap(16)\nKimi.Intrinsics.replace(buffer@uniq, with: Text.heap(8))", "Hello.kimi:2:1")]
     [InlineData("SortClosure", "var values: Array<i32> = [2, 1]\nlet buffer = Text.heap(16)\nvalues.sort(by: func [buffer@move] (a, b) => 0)", "Hello.kimi:3:1")]
     [InlineData("ArrayControl", "func run() -> i32\n    let values: Array<i32> = [1, 2]\n    return 0\nlet n = run()", "Hello.kimi:2:5")]
     public void ImplicitDestructionReportsTheDestructionPoint(string name, string source, string location)
