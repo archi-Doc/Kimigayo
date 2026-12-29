@@ -1087,7 +1087,12 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - **What it takes:** one form that somebody writes, a body in which a room lends its guests to a callback, collects some of them and then lets them leave (`leaving` may hold a borrow of `room`). Way out: take the room by value and give it back. A whole program of either form is refused by dev already (PLAN G664).
   - **By this word** that form stands in UNSETTLED_CODE although it is realistic code: it gets no PLAN row and is not raised again.
   - **Rejected:** the unit without its reading of what an unseen body may keep (the leaks stay); a ban in the language in its place (the leaks rest on three unlike things, and the coarse rule refuses the everyday callback that borrows a local).
-- **Q88 The compiler does not judge what unsafe code lends through a shared path** (2026-12-29, the owner in K's dialog, O-1343; 14:45, verbatim 「O-1343／書いた行で断る方針で良いです。／他、unsafeならそのコードも通してよいと思うけど、どうかね？」, and 14:56 「unsafe の中の借用は断らずに通す／で決定します。」; `artifacts/units/k-owner/o1343/question.md`). The check of the declaration in SPEC 15.5 goes whole, and no Error takes its place in the body. Such a borrow can be formed in `unsafe` alone, so its author answers for it: the obligation stays as text (the first paragraph of 15.5, the last sentences of 5.2.2, 5.2.1 conditions 3 and 5). What safe code may not do stays an Error, in an Unsafe Block too (`self.length@uniq` behind `ref/Self`). Unit Q-1753.
+- **Q88 The compiler does not judge what unsafe code lends through a shared path** (2026-12-29, the owner in K's dialog, O-1343; 14:45, verbatim 「O-1343／書いた行で断る方針で良いです。／他、unsafeならそのコードも通してよいと思うけど、どうかね？」, and 14:56 「unsafe の中の借用は断らずに通す／で決定します。」; `artifacts/units/k-owner/o1343/question.md`). The check of the declaration in SPEC 15.5 goes whole, and no Error takes its place in the body. Such a borrow can be formed in `unsafe` alone, so its author answers for it: the obligation stays as text (the first paragraph of 15.5, the last sentences of 5.2.2, 5.2.1 conditions 3 and 5). What safe code may not do stays an Error, in an Unsafe Block too (`self.length@uniq` behind `ref/Self`). Unit Q-1753 (W-725).
+  - **What goes and stays.** The text of 15.5 from "The requirement is judged on the contract" on, the fact, the half of the lender walk that served it, its record, tests and located limits go. `KeepsRead` and `Lends` of 15.6.4 keep the walk `Lent` in the form before R7-M418, with `Whole` (PLAN G2594).
+  - **Reasons.** (1) Safe code does not need it: of 2,570 safe texts that open, 473 were run at O0 and O2 and none went wrong; 111 programs of the unit's first reader say the same. (2) For unsafe code it caught half: the same wrong body passes as soon as its Type is `Owned`, and the record's advice `T is Owned` leads there. (3) It refused valid programs of daily use (a callback for the place to fill, the same with `rc`, SPEC's own `step`). Study: `artifacts/units/rp-lend/safe/page.md`; what goes, entry by entry: `artifacts/units/q1753/page.md`.
+  - **Gives up:** the wrong signature of an unsafe body whose Type is not `Owned` is no longer reported at its declaration (12 of 73 stored programs that go wrong in a run were held by this check alone).
+  - **Rejected:** the check with its nine repairs (Q75); a judgement of bodies with an unsafe context alone (O-943 (C): two verdicts for one header); an Error at the exclusive borrow of a raw Place reached past a shared layer (a direct write through the same pointer passes: one spelling of three).
+  - **Supersedes** Q68, Q69, Q75, Q85, R7-M421, R7-M427, R7-M673; in part R7-M418, R7-M412, R7-M405, BU-278, R7-M435, R7-M444, R7-M445, R7-M454, R7-M655. O-844's rule itself stays as the obligation.
   - **Why the earlier answers no longer hold** (O-844 (A), O-943 (A), O-1251 (Q85), Q68, Q69, Q75): without the check no program without `unsafe` went wrong in a run (473 run); with `T is Owned` the same slip passed the check and printed freed memory in a safe `main`; the check refused right programs that hold no `unsafe`; and a direct write (`unsafe => self.data[i] = v`) and a borrow through a pointer variable do the same harm and were accepted all along (run by the Coordinator).
   - **Rejected:** an Error at `self.data[i]@uniq` alone, which stops one spelling of three. **Lost:** a `ref/Self` written for `uniq/Self` in such a function is not pointed out any more. Q-1734, Q-1740 and what is left of Q-1585 end.
 - **Q89 In a circle of conformances the conditions of every way are owed** (2026-12-29, the owner in K's dialog, 15:04, O-1344, verbatim 「O-1344 GO」; `artifacts/units/k-owner/o1344/question.md`). SPEC 8.3.3 promised that a way inside a circle has no remaining conditions where a finite proof shows it. The compiler does not keep that promise rightly (18 programs of safe code print 0 for 41), and to keep it takes about 1,400 lines. In its place a way that leads back always counts as one with remaining conditions. No circle is forbidden, and none ends in a limit. It replaces that part of Q71 and the limit of O-1283. **Price told to the owner:** right programs with two ways of different conditions in one circle are refused (`rp-g3188/c/every/fall`; way out, run: both ways ask for the same); none that a person would write was found. Unit Q-1754; it comes back to the Coordinator above about 150 lines or with an everyday program refused. Rejected: the long repair, which refuses `fall` as well; to leave the 18 open.
@@ -13507,6 +13512,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     59) with no untie from B1b (RC-F56). Stays: R1 and R2's result-position untie (safe layers; RetentionTest :812-816, :1555-1557,
     :1602 unchanged), and `Holding.Unstated` with `Held`'s Address arm, which `Moved` reads as its gate (SPEC 15.7; RC-F52 item 2).
   - **Superseded in part** by R7-M418 (Q-1317, G2348, G2374): "a state is entered at most three times in an output's walk". Reason: `NoAccess` joins `StorageAt`'s key, so at most four.
+  - Superseded in part by Q88 (Q-1753, W-725): R7-M418's part ended with the check: "at most three times" stands again.
 - **BU-281 SPEC 19.4 source checks move from Binding to Parsing: protected forms, effect-item placement, the receiver shorthand
   (PLAN G1511)** (2026-11-28; Major; `artifacts/units/srcchk`, F's rulings SC-1 to SC-5) SPEC 7.3.1, 7.5, 8.11.1, 9.4.1, 19.4.
   Excluded syntax and a resting Compilation skipped Binding's 9.4 and 7.5/8.11.1 checks, and a bare `self` without a receiver place
@@ -34332,6 +34338,7 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
     enum or struct argument that its payloads or Fields walk again loses that precision: 12 attack-rc programs, V by O-843
     (`h-bx-*-{ho,obj}-*`, `h-bxa-*-ho-*`: a written `uniq/Ho<Option<uniq/i32 during p>>`), stay refused, as on dev. Classing it Parts
     needs the walk below the argument (Weak's support: S as a stored position; a Contract nominal's arguments). (3) Once O-844 is SPEC text, Lends may narrow per position (M's read): precision only.
+  - Superseded in part by Q88 (Q-1753, W-725): R7-M418's part ended with the check: `Lends` stands as written here.
 
   - **Superseded in part** by R7-M412 (Q-1308, G2375): `Lends` answers per position Type, not once per input and computation.
   - **Superseded in part** by R7-M418 (Q-1317, G2348, G2374): its lender reading (`Lends` as one "lends" answer). Reason: the same as R7-M412's. Its KeepsRead rule stands.
@@ -34533,6 +34540,7 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
     `kr2-ownl-v` and `kr3-ownl-v` (invalid: the result's referent can hold w's `ref/i32 during a`, 15.6.4).
   - **Rows.** `RetentionTest.AnExclusivePositionKeepsAReadOnlyWhereALayerCanHoldIt` (new, 17; 7 fail before). No existing row moves.
   - **Superseded in part** by R7-M418 (Q-1317, G2348, G2374): its `any`, its first-yes stop and its (Type, authority) visit key in the lender walk; `TyCtxt.Punnable` gains its second reader through Every. Reason: these served one reader that needed only "some layer holds"; SPEC 15.5 as O-853 (I) reads it needs access, Type and lifetime per lender on one path. KeepsRead's answers are unchanged.
+  - Superseded in part by Q88 (Q-1753, W-725): R7-M418's part ended with the check: the walk's `any`, its first-yes stop and its (Type, authority) key stand again.
 - **R7-M413 A raw anchor's top reading is the premise closure's rule I3 alone, and Type identity's Origin attribute excludes it**
   (Front, 2026-12-16; PLAN G2377, G2378, class 1, native leaks; Major, an acceptance mover; Q-1309, D-1959; commit 8a7abea42;
   `artifacts/units/g2377/`: design.md, review/review.md; routes `ret-hold/g2373/anchors/routes.md`) SPEC 8.2.3, 15.2.3, 15.3.6, 15.6.1,
@@ -34900,6 +34908,7 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
     - G2381.
   - **Superseded in part** by R7-M427 (Q-1326, G2416): a null Life lasting every Origin. Reason: storage the body owns lasts no
     Origin of the contract (SPEC 15.6.5, O-881); only a handle's payload or an unwalked part keeps lasting every Origin.
+  - Superseded in part by Q88 (Q-1753, W-725): all but step 2a (`OutputWalk`, `ContractKey`, `OwnPremises`/`HandedPremises`) goes with the check of SPEC 15.5; what it had superseded in part stands again: R7-M412's `any`, first-yes stop and (Type, authority) key, R7-M405's `Lends`, BU-278's "at most three times".
 - **R7-M419** (PLAN G2342, G2225, G2234; O-850 (A); the stop-1 ruling `g2342/r2/cd/ruling.md`): **a call's one solve values every slot, and the occurrences that bind a slot share that value** (SPEC 10.8, 10.7, 15.3.6). An Origin that a known call signature or an entered Function Type pair quantifies per call is the call's evidence variable (EvidenceVariable: one per occurrence and key, the call's first slot variables), never a fill of another argument's Origin (FillOpenOrigins removed). A slot position that any binding fills with a fixed Origin or with an evidence variable is a slot variable of the skeleton (BecomesSlotVariable), the one representative; an evidence variable never stands for a slot and only bounds it. **A per-call Origin is never a slot's solution, and its instantiation's bounds take part in the solve (SPEC 10.8 sentence 2, O-854 (I)):** SlotSolution.InferFrom and InferCallableSignatures instantiate an argument's known call signature with the call's evidence variables (OpenKnownOrigins) before the comparison, so every position of it, a part without a slot included, bounds them at its polarity, and the instantiated signature's own premises bound them too (CollectSignaturePremises, 15.3.7: q <= p for `-> ref/(.. during p) during q`); whether the instantiation changed the signature is read from the published facts (its Origin summary names one of the call's evidence variables), never by comparing Types. **The solve reads each variable at its candidate in turn (15.3.6):** Hold takes a variable's representative only when the variables its row reads, through every variable not held, reach no slot variable without a value; where none is ready, only a reading cycle is taken, and every other variable waits for its candidates, so a partial value never feeds a held one. Variables on a cycle of every-case outlives bounds are solved as one (a representative also reads each other member's equality partner or upper meet). The solve values a slot variable from the fixed Origins, a limit only some Semantics cases require included (Edges reads the upper bounds Limits reads, so such a variable takes its candidate rather than waiting on an evidence variable); one that reaches no candidate is 15.3.6's local region, its own, and Hold holds it there once no representative is taken (a call is formed in an executable body); the members of one outlives cycle are held at one such region (OwnRegion). Such a slot variable is no forming call region in the body's classes (`Binding.OriginClasses`, IsSlotVariable): its solve is complete, so it is an inferred region of the body that no waiting part bounds after selection (15.6.5; join-captured). A bound whose other end is an evidence variable gives the callee variable no polarity, at every bound site (GivesNoPolarity: Add and AddInputBound), so the opening's shape test reads it as before the instantiation. The Callable proof, a known signature's fit, the result and a construction read the frame after RestoreSlotValues. RR-2 C1's owed rows read the solution after FixCallRegions (RequireSlotSolutions, OwesSolution; StatesSolution asks the judge whether the expected result's Type is the solution). A record names an unnamed stand-in end's node where its check fails (OriginContractFact/OriginRelationFact LongerNode, ShorterNode from StandInNode: an evidence variable's occurrence, else the Binder), which OriginDisplay shows. Representation: a call's evidence variables are the Work family NodeColumns.EvidenceVariables (the row of Binding's pooled lists + 1 at the call's SyntaxId), released at the freeze; no node-keyed table in Binding. Rejected: an equality class or unification of the occurrences (forces T = U and refuses valid calls); the least index as a class name (indices follow argument order); the Callable bound's pairing minting no variable (reopens route 2); a Callable reader clause turning a solved call region into Unknown (hides a wrong solve value); the adapter reading the Work family after the call (a stale row's silent fallback); "no candidate while a bound reads an unvalued variable" in Limits (Converge and the checks read Limits, so a reading cycle's members got no value and y-g-cla-T-iT0-let-v was refused); Hold taking an equality class at once while it reads an outside variable's partial value (rev1/p/n2).
   - Amended by DECISIONS R7-M628 (2026-12-23): the solution of a call's own slot also owes the result of each nested signature in it.
 - **R7-M420 A handed callable's write through its call receiver is composed as a write of its parameter 0 (PLAN G2401)** (Back, 2026-12-17;
@@ -34940,40 +34949,7 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
     bound's Shared or Exclusive body (RecordOf's lift, SPEC 8.10)". Row 1's green condition admitted a bound's receiver Type change (F to
     `R/F`): RetentionTest.AHandedFunctionValueIsRecordedByItsOwnType's abstract F reads input 0 as `ref/F` (SPEC 8.10 `Callable<S>` is
     `Callable<ref, S>`; 7.7), as the direct `ref/F` rows do.
-- **R7-M421** (G2404; O-874 (I)+(R), O-876 (A), O-878 (R4), O-881 (A), O-883 (1), O-887 (B), O-888 (A), O-889 (A'), O-891 (a)). **SPEC 15.5's lender walk crosses a raw layer.**
-  - A raw layer, owning or not, is a crossing that `Binding.Lent` publishes (`LenderKind.Cross`) and does not go past. Only 15.5's reader
-    resumes it (`Crossings`, `PastCrossings`):
-    - with the authority of the run that met it (a shared restriction stays; no write authority is added);
-    - past an owning layer with the path's bound kept (its pointee is stored content of the holder, SPEC 5.7); past a non-owning one with
-      the pointee Type as the bound (`Lender.Life` = the pointee, read through `OwnNodes`: an abstract pointee's carrier, O-887 (B); a
-      Tuple's occurrences; none where it has none), read by `Lasts` as a condition on the path, never as a relation the program must
-      prove (O-881 B1, B2);
-    - (O-889 (A'), until PLAN G2415) never past a non-owning layer into a nominal pointee whose Type arguments hold an abstract part or
-      an Origin other than its Origin arguments and `static`, which `OwnNodes` would leave out of OwnedOrigins (O-888 (A)): `Lent`
-      publishes `LenderKind.Unsupported` there, and where no input lends the position through (phases 0 and 1 together, or 2, in any
-      order) the position rests and the input takes one located `Unsupported_Kd` (pb, pc2, pc3, pq, pp: a pair layer admitting the
-      owner case; by the owner's O-891 (a) also the V pair-var-uniq, p3-pairuniq and x3-swapuniq until G2415; po, po-sw, pu, pcs and
-      pp-b keep their V);
-    - marking what it meets past a non-owning layer (`Lender.Raw`); an owning crossing passes on the mark it was met with.
-  - The gate: every admitted input's own run first (`LentRun`); where none lends the position through no shared layer, every admitted
-    input's crossings, all walked before any is read (one condition per position, its limits the same in any order); then, past a shared
-    layer, `Resume` and `PastCrossings`. An exclusive input through a raw layer lends through no shared layer: `pc` Valid.
-  - Past a shared layer, an input the position's output does not retain is examined too, and only its Raw-marked lenders count
-    (`Lenders`' `RawThrough`, `RawShared`). Reason: O-874's 15.6.4 sentence (the raw-layer retention rules do not limit 15.5's
-    examination).
-  - Named LIM class (O-883 (1); Q13 added records): an input whose lending-path walk reaches a Type past H through any layer takes one
-    located `TypeHeightLimit_Kd` at that input. Moved G2348 rows: `pos-past-h`, `pph-xonly` (V; PLAN G2410 regains them) and
-    `pph-life-i`'s added record; G2404's `rh-life-i`, `rh-life-v`.
-  - 15.6.4's `Lends`, `AnyLends` and `Resume` skip crossings: retention and reach through raw layers are unchanged, with no walk.
-  - G2411 (Middle, the premise catalog) owns the carrier premise an abstract pointee's bound needs (s-g-i, sg-con-i, pc2-d stay
-    accepted until it lands; pc2 is refused by G2415's Unsupported_Kd at c, and k's record follows G2411). s-clp-i is relabelled V (M's blind labeller).
-  - Rejected: narrowing the rest to positions where a row formed or the crossing lay past a shared layer (651d058d9; the code
-    review's RA4: pq accepted, since the crossing is not walked); a Raw mark on every walk (a retention-side walk, a LIM at calls); the per-argument gate limiting the raw examination;
-    stopping at an owning raw layer; a Raw mark from an owning crossing; the owner's first O-878 wording ("a raw layer", "must outlive":
-    q2 Invalid and s-life-p an error, O-881); reading OwnedOrigins (`Occurrences`) for every Life now (it reopens SPEC's `lend<T>` and
-    13 more rows before G2411's carrier premises and a pair layer's slot); an Unsupported crossing resting a position another input
-    lends through (order-dependent records, the code review's RA1); a borrow-layer pointee in the Unsupported class (its
-    well-formedness already orders its referent's Origins, RA2).
+- **R7-M421 SPEC 15.5's lender walk crosses a raw layer** (G2404). Superseded by Q88: the check ends; O-887 (B) stands in R7-M422. Full text at 924990821.
 - **R7-M422 An abstract Type's Owned Origins are one owned atom whose premises only the Constraints in scope supply; each use proves a
   Type's published well-formedness, a callee's where Types included** (Middle, 2026-12-17; PLAN G2134, G2138, G2145, G2195, G2228, G2230,
   G2273; the owner's O-757 (A), O-773 (S), O-774 (A), O-789 (P), O-792 (C), O-814 (A), O-833 (A), O-866 (A), O-870 (A), O-872 (V),
@@ -35266,16 +35242,7 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
   - **Rejected:** a stack owned by the region table (one contract under two owners); ScratchBuffers<T>'s arrays (a fixed count);
     ranges of valueAtoms plus kept leaf sets (two forms); scanning EntriesInTurn's range (quadratic); a disposable lease (a wrapper
     for `finally`).
-- **R7-M427 Storage the body owns lends no layer of the contract (SPEC 15.5, 15.6.5; PLAN G2416)** (Back; class 1; Major, an acceptance
-  mover, accepted to refused; Q-1326, D-1975; landing 72049018e)
-  - **Basis:** the owner's O-881 (A), O-843 (A) and O-895 (A) (S1, design §7); M's blind labels `g2416/m-blind` and
-    `g2416/m-blind2` (S1: rs-and-v I 0.85, rs-and-own-v I 0.70); M's read `g2416/m-read.md` (ACCEPT WITH CONDITIONS, C-1 to C-5).
-  - **SPEC:** 15.5, 15.6.5, 15.6.3, 15.6.2, 23.1.2.
-  - **Rule.** On a 15.5 lending path, a by-value input's own Places, its by-value parts and what it owns through an owning raw layer are
-    bounded by the body and last no Origin of the contract. A step that leaves that storage bounds what lies past it:
-    - an exclusive layer, by its own Origin (`intoUniq`, a `uniq` held or owned by value, still lends);
-    - a non-owning raw layer, by its pointee Type's Origins (O-878 (R4), O-881);
-    - a handle's payload, by nothing, so it lasts every Origin (other handles keep it past the call; `byval-rc` stays refused).
+- **R7-M427 Storage the body owns lends no layer of the contract** (PLAN G2416). Superseded by Q88: the check ends. Full text at 924990821.
 
     An unwalked part (Undecided) is never bounded by the body: it rests the position as before (SPEC 23.1.2).
   - **Representation:** none new. A Lender with no bounding layer (Life null) is storage the body owns exactly where it was met with write
@@ -35490,6 +35457,7 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
   - **Open:** a nested function reads the where clauses of its enclosing signatures still as `Input`, as on dev, so there they tie a result
     (`g2479/review/p/tn-w-i`; PLAN G2495). A conformance does not prove the where Types of its implementation (`ContractRelations.Owe`; PLAN G2485, `g2479/owe.md`; closed by R7-M462), a leak of its own. `ag-fval-li` and `ag-hand-li`, the
     same Item as a Function value or handed on, stay accepted with `ag-item-li`.
+  - Superseded in part by Q88 (Q-1753, W-725): two readers, not three (`LendingPremisesOf` is gone); `ms-lk-m` is VALID.
 - **R7-M438 What is written into a lent storage stands in that storage, whatever Type the lender gives it** (Back; PLAN G2464, G2484;
   class 1, native use after free on dev; an acceptance mover, invalid accepted to rejected, with named valid ones; Q-1338, D-1993, W-605; 9461dc919 and
   7ca9ee175 on `claude/b-g2464r`; the re-scope read `g2464/rescope.md` (SPLIT); the owner's O-955 (A) and O-960 (A) (the price)) SPEC 15.6.4 ("whatever the
@@ -35692,6 +35660,7 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
   - **Not this entry's.** G1982 (the Origin a Closure publishes for a valueless result position: its own unit, after RS-6g c1 + U0,
     which runs this unit's rows `rr`, `n3`, the routes as guards); SharedLending reading the may-edge as a lifetime (`sl3-v`, PLAN
     G2576).
+  - Superseded in part by Q88 (Q-1753, W-725): `retentionCallee`'s computations lose `SharedLending` and `SharedLendingErased`; the line on G2576 has no subject.
 - **R7-M445 Whether a node outlives the target of a copied closure is `OriginPremiseClosure.Outlives`'s; every reader of a
   position's marks asks it** (Back, 2026-12-19; Q-1355, D-1990, W-603; PLAN G2519; class 1, native `slot 9` at O0 and O2 on dev; an
   acceptance mover, invalid accepted to
@@ -35715,6 +35684,7 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
     `retentionMarks` (the live position's marks: `IsPlaceOf` runs inside `Lenders` between two `Lasts` calls, and a second stamp there
     turns every later `Lasts` into no, so rows go missing and the program leaks). G2431 adds a test where a lender is asked after an
     `IsPlaceOf` call. The `stored` arm not composing with a meet stays G2431's recorded conservative gap unless G2431 folds it in.
+  - Superseded in part by Q88 (Q-1753, W-725): the member and the rule stay; `Lasts` stands in `Binding.Retention.Storage.cs`; "Binding on G2431's merge" has no subject.
 - **R7-M446 A Function Item's length arguments are compared by one function of the length domain, read by the identity judge and
   by 8.9.1's unifier** (Front, 2026-12-19; Q-1356, D-1991, W-603; PLAN G1987, G2546; class 1, native write past an array in safe code on
   dev; an acceptance mover, invalid
@@ -36083,6 +36053,7 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
     **And one shape more (the owner's O-994, found by K's newer-program run and `artifacts/units/g2242/c2/from-w607.md` (j)):** a conformance that states the application in a Function Type, `Self is Mark<(X.(KV).View(q, w)) -> i32>`, without the
     condition in its Type (`artifacts/units/b-w606/s607/p/mg-refn-{call,form,only,res}-v`, UnprovenOriginRelation_Kd 16:13). By 8.6.1 the condition is the conformance's. Way out: `origin q outlives w` in the Type (`mg-refn-*-out-v`). PLAN G2242's second commit gives it back.
   - Amended by R7-M546: `StateDomains` forms the relation as a step of `DeclQueryKind.Clauses`.
+  - Superseded in part by Q88 (Q-1753, W-725): `Domain` is left out by `TieLeavesOut` alone; `LendingLeavesOut` is gone, and its "Temporary" with it.
 - **R7-M462 A conformance proves the Types that its implementation's where clause names** (Back, 2026-12-18; PLAN G2485 closes; class 1; 4ac9acde2) SPEC 8.6.3, 15.3.7. `ContractRelations.Owe` judges them as
   the implementation's inputs, before its result (`ComparisonFailureKind.WhereType`, a new member). A comparison at a conformance reads the Constraints of the conformance's own scope, so a `when` proves them. A call and a Function
   Item proved them already (`RequireWhereTypes`).
@@ -42135,6 +42106,7 @@ current plan's prefix (R7-M* during R7).
     bytes for the nine parts of a `RetentionKey`: it is asked with no Subst and in no case, so these three fix the rest.
   - **Rejected.** No overlap scope within one reference, one-object mappings first, disjoint facts first: each loses or doubles a limit's record
     that stands today. A second table for callees alone: 0.25 % of one program for a second store of one concept.
+  - Superseded in part by Q88 (Q-1753, W-725): its second half, the lending fact's key, goes.
 - **R7-M642 `T is Transferable` is judged over Owned's components, and A4 asks it of an immutable static (PLAN G124)** (2026-12-24; the
   Front's design, the Middle; Major; Q-1567; design `artifacts/units/g124-2b4/design-1224.md`) SPEC 15.2.4, 8.11.2, 15.2.3, 15.3.5, 8.7.1.
   - Amended by R7-M713 (Q-1651): under "Until P42", a proof that met a summary's limit is a located limit at the obligation.
@@ -42470,7 +42442,7 @@ current plan's prefix (R7-M* during R7).
   - **Amends** R7-M578, "A bound on a slot whose value is a meet": it is recorded on each region that the value is or names, then and at each later publication.
   - **Rejected:** a replay of the declaration's rows (a second mechanism, and a call has no such list); a mark in `MeetParents` that every reader would have to know; Middle's A5 as the net instead (`LeavesOut` reads the same incomplete record: with its guard cut and without this rule it also refuses 81 VALID programs).
 - **R7-M671 A view's case of a pair binder is over its target as the body's premises make it** (Back, 2026-12-25; Q-1592, PLAN G3367, G2613, G2638; class 3, valid programs ended in `CheckFaulted_Kd`; an acceptance mover) SPEC 8.2.3, 8.15, 15.6.4. A `PairCase` says the Semantics and, in a view of a body, the binder's direct target as the body's identity premises make it (`Stored`: `i32` under `T is i32`), itself in the view's cases (`T is t/U`). `MirCases.Select` writes it, once for a view; `Binding.CaseType` forms the case over it, and a list of cases compares it, so two bodies' targets never share a memo. So a case Type is in the body's terms, as the Type of each Place, local and flow end already is, and no reader meets two lists of positions for one Place. A case that views no body (Binding's own, a declaration's) has no target of its own: the declared one stands. A stored part whose own pair takes a pair layer as its argument is mapped layer by layer (`MapWritten`): in the owner case its part is the target alone, so a premised `ref/U` never stands for the pair's own Origin, which that case does not have. **Rejected:** a guard or a fallback at `PartPositions` and at the flows (one more reader each, and a wrong map is a lost Loan, no fault); premising the case Type after it is formed (the pair has no component there, and every reader would have to ask).
-- **R7-M673 An owning raw layer of an Owned pointee lends no exclusive layer** (Back, 2026-12-25; Q-1595, PLAN G3373; class 3, a VALID program of SPEC 15.5 refused since the revision of O-1062 (C); an acceptance mover that only accepts more) SPEC 15.5, 15.3.5, 15.6.4, 5.7. A lending row says that a layer may be lent only past a shared one; it is refused where the layer's referent is not proven Owned. An owning raw layer shows Places of its pointee alone, so one whose pointee states no Origin, has no abstract part and holds no library Loan lends Owned Types only, and `Lenders` leaves it out of a row (`LendsOwned`). A `Loan<T>` Field shows Places of any Type, so a pointee that holds one at any depth keeps the layer a lender of any Type: read from `Holds`, the memoized walk of what a value holds, asked for a Loan's argument alone. A raw layer in the pointee is a lender of its own. Met with write authority the layer still lends through no shared layer, as before: that side is the Type test of Q-1585, which reads every raw layer by its pointee and takes this member's place. **Rejected:** the Type test for the shared side now (it needs the binding of abstract Types that Q-1585 brings); a library Loan as a lender of its own now (ebc4412634: without the stop at a raw layer that does not own it accepts INVALID programs, one of which reads a freed Array, and without "lent whole" it refuses VALID ones, such as `c-parser`: half of Q-1585).
+- **R7-M673 An owning raw layer of an Owned pointee lends no exclusive layer** (Q-1595, PLAN G3373). Superseded by Q88: the check ends. Full text at 924990821.
 - **R7-M559 A nested signature's result over an inferred region of the body is judged at the region's value** (Front, 2026-12-25; Q-1443, W-669; PLAN G2918, G2904, G3398 close; an acceptance mover) SPEC 15.3.4, 15.3.6, 15.6.5. Amends R7-M488, rule 3.
   - **Cause.** Rule 3 of R7-M488 asks a nested result's row under the signature's inputs when the row forms. A region that is still inferred then answers nothing, so the row became the body's: a bound of the region, judged by the body's premises alone.
   - **Rule.** Such a row waits (`WaitsForValue`, `signatureRows`) until the body's relations are complete (`CompletePendingCloses`, O-799 (P)). Where its signature's premises prove it at the region's value, in every Semantics case that has it (`ProvenAtValue`), it is the signature's: neither a row nor a bound. Any other is the body's, with its bound. A region without a value proves nothing.
