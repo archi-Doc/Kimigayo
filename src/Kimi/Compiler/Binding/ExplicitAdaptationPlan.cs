@@ -20,8 +20,8 @@ internal sealed class ExplicitAdaptationPlan
     internal bool Creates => (this.Operations & (1U << (int)ConversionBinding.ObjectCreation)) != 0;
 
     // SPEC 13.5.2: the operation is selected by the written target and the operand's Type structure, every Origin set aside
-    // (SameStructuralPart); the result's Origins are fitted after selection (Binding.FitsResult). A raw pointer conversion keeps SPEC 5.4's
-    // exact reading (PointerOperation). `failure` is the failure of the identity walk that left no operation (OE-417; none where it held a
+    // (SameStructuralPart); the result's Origins are fitted after selection (Binding.FitsResult), a raw pointer conversion's never
+    // (PointerOperation). `failure` is the failure of the identity walk that left no operation (OE-417; none where it held a
     // rested side and failed nowhere else), a Shape where no walk decided it, for the record a None takes (FailMismatch).
     internal static ConversionBinding Select(Binding binding, BoundType source, BoundType target, out Binding.ComparisonFailure failure, bool shorthand = false)
     {
@@ -70,8 +70,8 @@ internal sealed class ExplicitAdaptationPlan
     // SPEC 13.5.1's raw pointer forms, PointerOperation's domain: a conversion whose operand or target is a raw pointer.
     internal static bool IsRawPointerForm(BoundType source, BoundType target) => source.IsPointer || target.IsPointer;
 
-    // SPEC 5.4's conversion rows (P@raw is the Address row's): a pointer whose Type is the target's after normalization, read exactly,
-    // is an ordinary Copy; otherwise a pointer converts to another pointer Type or usize, and usize to a pointer; None for any other pair.
+    // SPEC 5.4's conversion rows (P@raw is the Address row's): a pointer at the target's own Type is copied (Identity); any other converts
+    // to the target pointer Type or usize, and usize to a pointer; None for any other pair.
     internal static ConversionBinding PointerOperation(BoundType source, BoundType target)
         => ReferenceEquals(source, target) ? ConversionBinding.Identity
             : (source.IsPointer && (target.IsPointer || ReferenceEquals(target, BoundType.USize))) ||

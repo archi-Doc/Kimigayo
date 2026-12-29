@@ -103,34 +103,38 @@ public partial class TypeDagScalingTest
         Assert.True(MirBorrowsTest.Grows(work, 2), string.Join(' ', work));
     }
 
-    // PLAN G348, DECISIONS BU-134: the recursive walks of a Type's components recurse once per level, so at most H deep, inside the
-    // compile stack's margin. D13<i32>.Item has height H = 8,192 (TypeHeightLimitTest's doubling declarations) and D12<i32>.Item half
-    // of it, which a borrow or a Function Type of it stays under: an annotated local (AddTypeClauseObligations), calls that take one by
-    // value and by reference (JudgeCallFit's walk, FormCallFitRows), a generic call that infers it and returns it (MentionsSlots, the
-    // fit's FailedOriginRelation) and a function reference with it written (SameExceptOmittedOrigins, SolveOmittedOrigins, InputOrigins)
-    // are judged with no stack failure, and the counted walks went the Type's height; one doubling higher is the height record at each
-    // Type over the limit, and p's body, published beside its failed result, keeps its own generation limit record.
-    [Fact]
-    public void TheComponentWalksReachTheHeightLimitWithoutAStackFailure()
+    // A class, so a collection, of its own, which runs beside the others (LongestCollectionsFirst).
+    public sealed class DeepWalkTests
     {
-        const string Uses = "func id<T>(v: T) -> T => v@move\nfunc take(v: {0}) -> {0} => v@move\nfunc near(v: ref/{1}) -> i32 => 0\n" +
-            "func p(x: {0}, w: {1}) -> {0}\n    let y: {0} = x@move\n    let n = near(w@ref)\n    let h = id<{1}>\n    return id(take(y@move))\n";
-        var c = MinimalEmissionTest.Analyze(TypeHeightLimitTest.Doubling(13) + string.Format(Uses, "D13<i32>.Item", "D12<i32>.Item") + LayerMain);
-        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-        Assert.True(c.Binding.TermWalkWork >= 2 * 8192, $"{c.Binding.TermWalkWork}");
+        // PLAN G348, DECISIONS BU-134: the recursive walks of a Type's components recurse once per level, so at most H deep, inside the
+        // compile stack's margin. D13<i32>.Item has height H = 8,192 (TypeHeightLimitTest's doubling declarations) and D12<i32>.Item half
+        // of it, which a borrow or a Function Type of it stays under: an annotated local (AddTypeClauseObligations), calls that take one by
+        // value and by reference (JudgeCallFit's walk, FormCallFitRows), a generic call that infers it and returns it (MentionsSlots, the
+        // fit's FailedOriginRelation) and a function reference with it written (SameExceptOmittedOrigins, SolveOmittedOrigins, InputOrigins)
+        // are judged with no stack failure, and the counted walks went the Type's height; one doubling higher is the height record at each
+        // Type over the limit, and p's body, published beside its failed result, keeps its own generation limit record.
+        [Fact]
+        public void TheComponentWalksReachTheHeightLimitWithoutAStackFailure()
+        {
+            const string Uses = "func id<T>(v: T) -> T => v@move\nfunc take(v: {0}) -> {0} => v@move\nfunc near(v: ref/{1}) -> i32 => 0\n" +
+                "func p(x: {0}, w: {1}) -> {0}\n    let y: {0} = x@move\n    let n = near(w@ref)\n    let h = id<{1}>\n    return id(take(y@move))\n";
+            var c = MinimalEmissionTest.Analyze(TypeHeightLimitTest.Doubling(13) + string.Format(Uses, "D13<i32>.Item", "D12<i32>.Item") + LayerMain);
+            Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+            Assert.True(c.Binding.TermWalkWork >= 2 * 8192, $"{c.Binding.TermWalkWork}");
 
-        var source = TypeHeightLimitTest.Doubling(14) + string.Format(Uses, "D14<i32>.Item", "D13<i32>.Item") + LayerMain;
-        var over = DiagnosticCorpus.Check(source).Diagnostics;
-        Assert.NotEmpty(over);
+            var source = TypeHeightLimitTest.Doubling(14) + string.Format(Uses, "D14<i32>.Item", "D13<i32>.Item") + LayerMain;
+            var over = DiagnosticCorpus.Check(source).Diagnostics;
+            Assert.NotEmpty(over);
 
-        // p's body is published beside its failed result (a failed slot, SPEC 23.1.2), so its parameter w of D13<i32>.Item reaches the
-        // generation limit, as p's w does within the limit; every other record is the height record.
-        var generation = Assert.Single(over, static x => x.Code != nameof(DiagnosticCode.TypeHeightLimit_Kd));
-        Assert.Equal(nameof(DiagnosticCode.GenerationResourceLimit_Kd), generation.Code);
-        var at = source.IndexOf("func p(x: D14<i32>.Item, w: ", StringComparison.Ordinal) + "func p(x: D14<i32>.Item, w: ".Length;
-        var span = Assert.NotNull(generation.Span);
-        Assert.Equal(at, span.Start);
-        Assert.Equal("D13<i32>.Item", source.Substring(span.Start, span.Length));
+            // p's body is published beside its failed result (a failed slot, SPEC 23.1.2), so its parameter w of D13<i32>.Item reaches the
+            // generation limit, as p's w does within the limit; every other record is the height record.
+            var generation = Assert.Single(over, static x => x.Code != nameof(DiagnosticCode.TypeHeightLimit_Kd));
+            Assert.Equal(nameof(DiagnosticCode.GenerationResourceLimit_Kd), generation.Code);
+            var at = source.IndexOf("func p(x: D14<i32>.Item, w: ", StringComparison.Ordinal) + "func p(x: D14<i32>.Item, w: ".Length;
+            var span = Assert.NotNull(generation.Span);
+            Assert.Equal(at, span.Start);
+            Assert.Equal("D13<i32>.Item", source.Substring(span.Start, span.Length));
+        }
     }
 
     // SPEC 15.6, 15.6.4 ("A value carries the Loans in the Origins of its Type"; PLAN G408, G408B-9 R1, R2): where a Loan can stand in a call's
@@ -220,64 +224,68 @@ public partial class TypeDagScalingTest
         Assert.True(MirBorrowsTest.Grows(steps[..3], 2.5) && MirBorrowsTest.Grows(steps[1..], 2.5), text);
     }
 
-    // SPEC 15.6.4, PLAN G2311: a held Closure is one part of the handed-callable walk (TyCtxt.HandedStep), and a contract's list reads its
-    // captures once (HandedFunctions). c_k captures p = (c_(k-1)@ref, c_(k-1)@ref), so a second reading of a held Closure would double the
-    // work at each of 50, 100 and 200 levels, past HandedBound. The work (HandedWork) of the last one's call is the program's less that of
-    // the same program without the call: it grows linearly in the levels, over one Function Type that every level captures (`same`) and over
-    // a distinct one per level.
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void AChainOfHeldClosuresIsReadOnceAtEachLevel(bool same)
+    // A class, so a collection, of its own, which runs beside the others (LongestCollectionsFirst).
+    public sealed class ClosureChainTests
     {
-        int[] levels = [50, 100, 200];
-        var steps = levels.Select(n => Work(n, $"    take(c{n}(k0))\n") - Work(n, string.Empty)).ToArray();
-        var text = $"same {same} n {string.Join(", ", levels)}: work {string.Join(", ", steps)}";
-        TestContext.Current.TestOutputHelper?.WriteLine(text);
-        Assert.True(steps[0] >= levels[0] && MirBorrowsTest.Grows(steps, 2), text);
-
-        long Work(int n, string call)
+        // SPEC 15.6.4, PLAN G2311: a held Closure is one part of the handed-callable walk (TyCtxt.HandedStep), and a contract's list reads its
+        // captures once (HandedFunctions). c_k captures p = (c_(k-1)@ref, c_(k-1)@ref), so a second reading of a held Closure would double the
+        // work at each of 50, 100 and 200 levels, past HandedBound. The work (HandedWork) of the last one's call is the program's less that of
+        // the same program without the call: it grows linearly in the levels, over one Function Type that every level captures (`same`) and over
+        // a distinct one per level.
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void AChainOfHeldClosuresIsReadOnceAtEachLevel(bool same)
         {
-            var c = MirBuildTest.Compile(HeldChain(n, same, "p", call));
-            c.Analyze(); // The call's contract is read there.
-            Assert.DoesNotContain(c.Problems, static x => x.Code == DiagnosticCode.InternalInvariant_Kd);
-            return c.Types.HandedWork;
-        }
-    }
+            int[] levels = [50, 100, 200];
+            var steps = levels.Select(n => Work(n, $"    take(c{n}(k0))\n") - Work(n, string.Empty)).ToArray();
+            var text = $"same {same} n {string.Join(", ", levels)}: work {string.Join(", ", steps)}";
+            TestContext.Current.TestOutputHelper?.WriteLine(text);
+            Assert.True(steps[0] >= levels[0] && MirBorrowsTest.Grows(steps, 2), text);
 
-    // The same chain by Move, each level called (the probes chain-same-50 and chain-dist-50): valid, and where the innermost Closure keeps y,
-    // each level holds its Loan, so the write before the last call is invalid.
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void AChainOfHeldClosuresKeepsWhatTheInnermostHolds(bool same)
-    {
-        const string Write = "    y = [4]\n";
-        Assert.Equal(string.Empty, MirBorrowsTest.Records(HeldChain(50, same, "move", $"    take(c50(k0))\n    take(c50@move)\n{Write}")));
-        Assert.Equal("ComparisonLoanConflict_Kd y = [4]", MirBorrowsTest.Records(HeldChain(50, same, "move", $"{Write}    take(c50(k0))\n")));
-    }
-
-    // PLAN G348, R7-D3: a Closure's call signature is an edge BoundType.Height does not count (BU-71), so the walk of the enclosing
-    // anonymous functions' atoms at each Closure's formation (FixedAtoms) does not descend it. In a chain of closures each taking the
-    // previous (G348-d's `sclo`), the walks grow linearly in the links; descending each signature walked the whole chain at every link.
-    [Fact]
-    public void AClosureChainsFormationWalksAreLinearInTheLinks()
-    {
-        var steps = new[] { 100, 200, 400 }.Select(static n => Work(n)).ToArray();
-        Assert.True(steps[1] > steps[0] && MirBorrowsTest.Grows(steps, 2), string.Join(' ', steps));
-
-        static long Work(int links)
-        {
-            var source = new System.Text.StringBuilder("func pass<F, G>(f: ref/F, g: G) -> G\n    G is Callable<(ref/F) -> i32>\n    return g@move\n");
-            source.Append("public func main()\n    let c0 = func [] () -> i32 => 1\n");
-            for (var i = 1; i <= links; i++)
+            long Work(int n, string call)
             {
-                source.Append($"    let c{i} = pass(c{i - 1}@ref, func [] (x) -> i32 => 1)\n");
+                var c = MirBuildTest.Compile(HeldChain(n, same, "p", call));
+                c.Analyze(); // The call's contract is read there.
+                Assert.DoesNotContain(c.Problems, static x => x.Code == DiagnosticCode.InternalInvariant_Kd);
+                return c.Types.HandedWork;
             }
+        }
 
-            var c = MirBuildTest.Compile(source.ToString());
-            Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-            return c.Binding.TermWalkWork;
+        // The same chain by Move, each level called (the probes chain-same-50 and chain-dist-50): valid, and where the innermost Closure keeps y,
+        // each level holds its Loan, so the write before the last call is invalid.
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void AChainOfHeldClosuresKeepsWhatTheInnermostHolds(bool same)
+        {
+            const string Write = "    y = [4]\n";
+            Assert.Equal(string.Empty, MirBorrowsTest.Records(HeldChain(50, same, "move", $"    take(c50(k0))\n    take(c50@move)\n{Write}")));
+            Assert.Equal("ComparisonLoanConflict_Kd y = [4]", MirBorrowsTest.Records(HeldChain(50, same, "move", $"{Write}    take(c50(k0))\n")));
+        }
+
+        // PLAN G348, R7-D3: a Closure's call signature is an edge BoundType.Height does not count (BU-71), so the walk of the enclosing
+        // anonymous functions' atoms at each Closure's formation (FixedAtoms) does not descend it. In a chain of closures each taking the
+        // previous (G348-d's `sclo`), the walks grow linearly in the links; descending each signature walked the whole chain at every link.
+        [Fact]
+        public void AClosureChainsFormationWalksAreLinearInTheLinks()
+        {
+            var steps = new[] { 100, 200, 400 }.Select(static n => Work(n)).ToArray();
+            Assert.True(steps[1] > steps[0] && MirBorrowsTest.Grows(steps, 2), string.Join(' ', steps));
+
+            static long Work(int links)
+            {
+                var source = new System.Text.StringBuilder("func pass<F, G>(f: ref/F, g: G) -> G\n    G is Callable<(ref/F) -> i32>\n    return g@move\n");
+                source.Append("public func main()\n    let c0 = func [] () -> i32 => 1\n");
+                for (var i = 1; i <= links; i++)
+                {
+                    source.Append($"    let c{i} = pass(c{i - 1}@ref, func [] (x) -> i32 => 1)\n");
+                }
+
+                var c = MirBuildTest.Compile(source.ToString());
+                Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+                return c.Binding.TermWalkWork;
+            }
         }
     }
 
