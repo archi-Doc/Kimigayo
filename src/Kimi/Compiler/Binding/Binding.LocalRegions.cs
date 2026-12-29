@@ -2959,7 +2959,8 @@ public sealed partial class Binding
     // that set stands in the run's order whichever
     // member asks, so the row, its entries' order too, is each mate's own. A set that is a part of a split variable stands in the order of
     // the read that formed it (CaseMembers), and PositionValue reads that order (AboveCases: the first case wins), so each of its members
-    // fills its own row. A row reading its lower bounds has no mates: what a region is told to outlive is its own (ToldEnds).
+    // fills its own row. A row reading its lower bounds has no mates: what a region is told to outlive is its own (ToldEnds); that they are one
+    // the oracle reads from NextOfVariable.
     private (OriginVariance Reading, BoundOrigin? Opposite) CandidateEntries(BoundOrigin origin, BorrowPattern borrows, List<RegionEntry> into, List<BoundOrigin> mates)
     {
         var region = this.Region(origin);
@@ -7005,6 +7006,9 @@ public sealed partial class Binding
 
         // Whether each bound between the members stands in the case whose borrows are `borrows` (RegionCases.In of them all).
         internal bool Whole(BorrowPattern borrows) => new RegionCases(this.Split, this.Absent).In(borrows);
+
+        // Whether each stands in every case of `cases`.
+        internal bool Whole(RegionCases cases) => cases.Within(new(this.Split, this.Absent));
     }
 
     // One member's row of a case variable (CaseSet) in the case whose borrows are Borrows: its set's first row (Set) and, on that row alone,
