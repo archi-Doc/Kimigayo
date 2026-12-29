@@ -40,7 +40,7 @@ public sealed partial class Binding
         (DiagnosticCode.UnsafeBlockRequired_Kd, Derived: false, LintGuess.None),
         (DiagnosticCode.UnnecessaryUnsafeBlock_Kd, Derived: true, LintGuess.None),
         (DiagnosticCode.InvalidJumpTarget_Kd, Derived: false, LintGuess.Target),
-        (DiagnosticCode.UnlabeledYieldTarget_Kd, Derived: false, LintGuess.Target),
+        (DiagnosticCode.DiscardedTransferTarget_Kd, Derived: false, LintGuess.Target),
         (DiagnosticCode.OverlappingLabel_Kd, Derived: false, LintGuess.Target),
         (DiagnosticCode.FunctionFallthrough_Kd, Derived: false, LintGuess.Completion),
     ];
@@ -67,7 +67,7 @@ public sealed partial class Binding
         UnsafeBlockRequired,
         UnnecessaryUnsafeBlock,
         InvalidJumpTarget,
-        UnlabeledYieldTarget,
+        DiscardedTransferTarget,
         OverlappingLabel,
         FunctionFallthrough,
     }
@@ -222,7 +222,7 @@ public sealed partial class Binding
         LintRow.DiscardedResult or LintRow.UnusedTrySuccess => (null, null, DiscardRepairs(node, row, store)),
         LintRow.UnnecessaryUnsafeBlock => (null, new SourceSpan(node.Span.Start, Constants.UnsafeKeyword.Length), RemoveUnsafeRepairs((UnsafeBlockKoto)node, store)),
         // A try's failure return is a `return` (SPEC 17.3).
-        LintRow.InvalidJumpTarget => ((node as JumpKoto)?.Keyword ?? TokenKind.Return.ToText(), null, null),
+        LintRow.InvalidJumpTarget or LintRow.DiscardedTransferTarget => ((node as JumpKoto)?.Keyword ?? TokenKind.Return.ToText(), null, null),
         LintRow.OverlappingLabel => (((LabeledKoto)node).Label, null, null),
         _ => default,
     };
@@ -478,7 +478,7 @@ public sealed partial class Binding
         }
         else if (KotoHelper.TransfersControl(node, out var resolved) && TransferTarget(node) is null)
         {
-            this.lints.Add((node, resolved is null ? LintRow.InvalidJumpTarget : LintRow.UnlabeledYieldTarget, null));
+            this.lints.Add((node, resolved is null ? LintRow.InvalidJumpTarget : LintRow.DiscardedTransferTarget, null));
         }
         else if (node is LabeledKoto label && Overlaps(label))
         {

@@ -245,7 +245,7 @@ public sealed partial class HirFormsTest
     [InlineData("loop\n    yield 1", "InvalidJumpTarget_Kd")]
     [InlineData("func f()\n    defer => return", "InvalidJumpTarget_Kd")]
     [InlineData("func f(x: i32 = (return 1)) => ()", "InvalidJumpTarget_Kd")]
-    [InlineData("if true\n    yield 1", "UnlabeledYieldTarget_Kd")]
+    [InlineData("if true\n    yield 1", "DiscardedTransferTarget_Kd")]
     public void AnInvalidTransferHasANullTargetRow(string source, string code)
     {
         var c = MinimalEmissionTest.Analyze(source);
