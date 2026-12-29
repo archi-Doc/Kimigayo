@@ -956,9 +956,64 @@ public sealed partial class Binding
     // SPEC 15.8.2 ("from which the body's relations lead to no fixed or finite Origin through the inner nodes of a chain"): whether they lead from
     // `region`, of a body whose relations are complete, to an end (NodeOf) or to an Origin that rests on a failure, in some Semantics case: read in the
     // case with every borrow, as a present relation stays present. A meet is an end here also where an operand has no choice, so that 15.6.5 gives
-    // none (PLAN G2953).
+    // none (PLAN G2953). A relation that only checks leads as any does (LocalRegion.CheckedTargets), though ChainsOf, which candidates are read from, passes it over: from each region that the
+    // chains reach, the chains of what such a relation has below it are read in turn, each region once (CheckedSteps).
     private bool LowersLead(BoundOrigin region)
-        => this.ChainsOf(region, region, this.RegionBody(region), this.PairMask(region)) is { Count: not 0 } or { Resting: not null };
+    {
+        var (body, mask) = (this.RegionBody(region), this.PairMask(region));
+        if (Ends(region))
+        {
+            return true;
+        }
+
+        if (!this.checkedBodies.Contains(region.Body))
+        {
+            return false;
+        }
+
+        var scratch = this.RentRegionScratch();
+        try
+        {
+            var work = scratch.Work;
+            Follow(region);
+            for (var i = 0; i < work.Count; i++)
+            {
+                this.OriginProofMetrics?.CheckedStep();
+                var row = this.Region(work[i]);
+                for (var k = 0; k < row?.CheckedTargets?.Count; k++)
+                {
+                    var read = this.ReadTarget(row.CheckedTargets[k], body, mask);
+                    if (this.NodeOf(read, region.Body) != RelationNode.Inner || (!scratch.Reads.Contains(new(read)) && Ends(read)))
+                    {
+                        return true;
+                    }
+
+                    Follow(read);
+                }
+
+                for (var k = 0; k < row?.BelowCount; k++)
+                {
+                    Follow(this.ReadTarget(row.Below(k).Origin, body, mask)); // in whatever case it stands: more is followed, never less
+                }
+            }
+
+            return false;
+        }
+        finally
+        {
+            this.ReturnRegionScratch(scratch);
+        }
+
+        void Follow(BoundOrigin node)
+        {
+            if (scratch.Reads.Add(new(node)))
+            {
+                scratch.Work.Add(node);
+            }
+        }
+
+        bool Ends(BoundOrigin node) => this.ChainsOf(node, node, body, mask) is { Count: not 0 } or { Resting: not null };
+    }
 
     // RegionEnds' ends as the walk keeps them, appended to `into`.
     private void ReadEnds(BoundOrigin region, BorrowPattern borrows, List<RegionEntry> into)
