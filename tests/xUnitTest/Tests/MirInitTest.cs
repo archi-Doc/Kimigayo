@@ -1820,6 +1820,7 @@ public sealed class MirInitTest
     [InlineData(Callees + "func f(i: isize)\n    var a: [2 of i32]\n    let z = g(a[i], 1)\n", "UninitializedPlace_Kd a[i] 1")]
     [InlineData("func f()\n    var a: [2 of i32]\n    missing = a[0]\n", "UninitializedPlace_Kd a[0] 1")]
     [InlineData("func f()\n    var a: [2 of i32]\n    var m = 0\n    m = a[0]\n", "UninitializedPlace_Kd a[0] 1")]
+    [InlineData("func f<T>(x: T) -> i32\n    T is PrimitiveInteger\n    let u = x@move\n    return match x\n        5 => 1\n", "MovedPlace_Kd x 1")] // A borrowed Subject.
     [InlineData("func f() -> i32\n    var x: i32\n    defer => return x\n    return 1\n", "UninitializedPlace_Kd x 1")]
     [InlineData("func f() -> i32\n    var x: i32\n    return x\n", "UninitializedPlace_Kd x 1")]
     [InlineData("func f()\n    var x = 1\n    let t = x@move\n    missing = x\n", "MovedPlace_Kd x 1")]
