@@ -168,7 +168,7 @@ public sealed partial class Binding
             return assignment ? this.CompleteRoutedUpdate(binary, arithmeticResult, scope) : arithmeticResult;
         }
 
-        if (kind is KotoKind.Conversion or KotoKind.As or KotoKind.Is)
+        if (kind is KotoKind.Conversion or KotoKind.Is)
         {
             this.BindNode(binary.Left, scope);
             this.BindType(binary.Right, scope);

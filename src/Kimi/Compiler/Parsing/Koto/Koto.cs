@@ -151,9 +151,6 @@ public enum KotoKind : byte
     /// <summary>A greater-than-or-equal comparison.</summary>
     GreaterThanEquals,
 
-    /// <summary>An <c>as</c> expression.</summary>
-    As,
-
     /// <summary>An <c>is</c> expression.</summary>
     Is,
 

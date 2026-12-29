@@ -179,7 +179,7 @@ public sealed partial class Binding
         foreach (var obligation in this.obligationsView)
         {
             if (obligation is not { Kind: BindingObligationKind.OriginOutlives, Deadline: BindingDeadline.BodyOrigins } ||
-                obligation is not { Longer: { } longer, Shorter: { } shorter } || (obligation.OnOpenPath && this.Refused(obligation.Use)) || this.IsUnselected(obligation.Use))
+                obligation is not { Longer: { } longer, Shorter: { } shorter } || (obligation.OnOpenPath && this.Refused(this.VerdictUse(obligation.Use))) || this.IsUnselected(obligation.Use))
             {
                 continue;
             }
