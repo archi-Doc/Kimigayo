@@ -79,9 +79,9 @@ internal sealed partial class TyCtxt
     // Self; null for another item.
     internal BindingSymbol? ItemContract(BoundType item) => binding.FunctionItemContext(item)?.RequirementContract;
 
-    // SPEC 8.7.2, 16.3.3: the Copy facts of a definition's premises (CopyFacts), one per definition, whose premises are read at its
-    // declaration (Binding.DefinitionUse), a view memo (ResetViews; DECISIONS BU-88): a view keyed by its definition, as the other views,
-    // since a library definition's facts are the program's proofs, which the frozen library's node columns cannot hold.
+    // SPEC 8.7.2, 16.3.3: the Copy facts of a definition's premises (CopyFacts), the analyses' door, one per definition, whose premises are
+    // read at its declaration (Binding.DefinitionUse), a view memo (ResetViews; DECISIONS BU-88): a view keyed by its definition, as the
+    // other views, since a library definition's facts are the program's proofs, which the frozen library's node columns cannot hold.
     internal CopyFacts Copies(BindingSymbol? definition)
     {
         if (definition is null)
