@@ -277,8 +277,8 @@ public sealed partial class Binding
     }
 
     // SPEC 13.5.3: @move of a Place of Type Never keeps its Move (IsNeverValue; SPEC 14.10.3: x@move Moves x on an assumed path),
-    // whose Type alone makes it supply no normal completion (SPEC 14.9.3). SPEC 5.7: a Move of a `raw{own}` layer's Place or of an
-    // enclosing one is a read, so `type` is the Place's read Type (ReadHolder), element by element (DECISIONS R4-M117 item 6).
+    // whose Type alone makes it supply no normal completion (SPEC 14.9.3). SPEC 5.7: a Move of a `raw{own}` layer's Place is a read, so
+    // `type` is the Place's read Type (ReadHolder).
     private BoundType? CompleteTransfer(ConversionKoto conversion, BoundType type, BindingScope scope)
     {
         // SPEC 6.3.4: a special receiver's part may give up no Non-Copy value (Receiver).
@@ -339,6 +339,7 @@ public sealed partial class Binding
     {
         var syntax = ConversionTargetSyntax(conversion);
         var targetOperation = TargetOperation(syntax);
+        HirTables.WriteHolderWrite(conversion, false); // SPEC 5.7: each binding writes the fact, false until its judgment (JudgeHolderBorrow).
         if (targetOperation == Constants.FollowOperation)
         {
             // SPEC 13.5.5: E@follow selects the referent Place of a ref/uniq value, or the complete payload of a
@@ -431,10 +432,10 @@ public sealed partial class Binding
                     ? this.RecordLocated(conversion, conversion.Right.Span) : this.BindCaseAdaptation(conversion, scope, actual, borrowed);
             }
 
-            // SPEC 5.7 J4: a typed exclusive borrow is final here, before each branch below (a case adaptation's at its case row).
+            // SPEC 5.7: a typed exclusive borrow is final here, before each branch below (a case adaptation's at its case row).
             if (IsExclusive(pattern.Semantics))
             {
-                this.RecordOwningLayerBorrow(conversion.Left, conversion);
+                JudgeHolderBorrow(conversion);
             }
 
             if (pattern.Semantics == SemanticsKind.ObjUniq && actual.HandleMode is { ExclusivePayload: false })
@@ -541,7 +542,7 @@ public sealed partial class Binding
 
             if (IsExclusive(semantics))
             {
-                this.RecordOwningLayerBorrow(conversion.Left, conversion); // SPEC 5.7 J4: final here, before each branch below.
+                JudgeHolderBorrow(conversion); // SPEC 5.7: final here, before each branch below.
             }
 
             // SPEC 14.9.3: an object creation of a Never operand and a borrow of a Never value only pass it on (IsNeverValue).
