@@ -149,13 +149,15 @@ public class DiagnosticPrecisionTest
     [InlineData("func f(flag: bool) -> i32\n    label outer: loop\n        label inner: loop\n            if flag => exit to outer\n            exit to inner\npublic func main() => ()", "FunctionFallthrough_Kd")]
     [InlineData("func f(flag: bool) -> i32\n    label outer: loop\n        label inner: loop\n            if flag => exit to inner\n            exit to outer\npublic func main() => ()", "FunctionFallthrough_Kd")]
     [InlineData("func f(flag: bool) -> i32\n    let wrong: i32 = true\n    label outer: loop\n        label inner: loop\n            if flag => exit to inner\n            continue to outer\npublic func main() => ()", "TypeMismatch_Kd")]
-    // SPEC 14.1, 14.3, 14.5.2, 14.7, 14.8 (the Front's B6a coverage): an unlabeled exit skips a `do` it is not addressed to; an exit to a
-    // `do` and a yield to a selection pass through a loop; a labeled selection or match receives its own yield; an exit to the outer loop
-    // leaves a selection receiving its own yield (with a continue instead, the loop never completes); three levels close a target two
-    // cells below the chain's head (with a continue to the outermost, it never completes); an unlabeled yield in Discard Context goes to
-    // none. Rows UnlabeledExitSkipsDo, DoThroughLoop, IfYield, MatchYield, YieldThroughLoop, ExitThroughSelection,
+    // SPEC 14.1, 14.3, 14.5.2, 14.7, 14.8 (the Front's B6a coverage): an unlabeled exit in a discarded `do` goes to none, so the loop
+    // around both never completes, and one that names the loop leaves the `do` too; an exit to a `do` and a yield to a selection pass
+    // through a loop; a labeled selection or match receives its own yield; an exit to the outer loop leaves a selection receiving its own
+    // yield (with a continue instead, the loop never completes); three levels close a target two cells below the chain's head (with a
+    // continue to the outermost, it never completes); an unlabeled yield in Discard Context goes to none. Rows
+    // UnlabeledExitInDiscardedDo, ExitThroughDo, DoThroughLoop, IfYield, MatchYield, YieldThroughLoop, ExitThroughSelection,
     // ContinueThroughSelection, ThreeLevels, ThreeLevelsContinue, UnlabeledYieldDiscard.
-    [InlineData("func f() -> i32\n    loop\n        do\n            exit\npublic func main() => ()", "FunctionFallthrough_Kd")]
+    [InlineData("func f() -> i32\n    loop\n        do\n            exit\npublic func main() => ()", "DiscardedTransferTarget_Kd")]
+    [InlineData("func f() -> i32\n    label walk: loop\n        do\n            exit to walk\npublic func main() => ()", "FunctionFallthrough_Kd")]
     [InlineData("func f() -> i32\n    label d: do\n        loop\n            exit to d\npublic func main() => ()", "FunctionFallthrough_Kd")]
     [InlineData("func f(flag: bool) -> i32\n    label s: if flag\n        yield to s\n    else => return 1\npublic func main() => ()", "FunctionFallthrough_Kd")]
     [InlineData("func f(value: Option<i32>) -> i32\n    label m: match value\n        .Some(_) => yield to m\n        .None => return 1\npublic func main() => ()", "FunctionFallthrough_Kd")]
@@ -164,7 +166,7 @@ public class DiagnosticPrecisionTest
     [InlineData("func f(flag: bool) -> i32\n    label outer: loop\n        label s: if flag\n            if flag => continue to outer\n            yield to s\n        else => return 1\npublic func main() => ()", "")]
     [InlineData("func f(flag: bool) -> i32\n    label a: loop\n        label b: loop\n            label c: loop\n                if flag => exit to c\n                if flag => exit to a\n                exit to b\npublic func main() => ()", "FunctionFallthrough_Kd")]
     [InlineData("func f(flag: bool) -> i32\n    label a: loop\n        label b: loop\n            label c: loop\n                if flag => exit to c\n                if flag => continue to a\n                exit to b\npublic func main() => ()", "")]
-    [InlineData("func f(flag: bool) -> i32\n    if flag\n        yield\n    else => return 1\npublic func main() => ()", "UnlabeledYieldTarget_Kd")]
+    [InlineData("func f(flag: bool) -> i32\n    if flag\n        yield\n    else => return 1\npublic func main() => ()", "DiscardedTransferTarget_Kd")]
     [InlineData("struct S\n    public var v: i32 = 0\n    public computed w: i32\n        get(self: ref/Self) -> i32\n            if self.v == 1 => return 1\npublic func main() => ()", "FunctionFallthrough_Kd")]
     // A fallthrough that written syntax reaches beside an unresolved condition is direct; one only past an unresolved expression is
     // derived from it (Binding.GuessedCompletion), so the failure alone is published.
