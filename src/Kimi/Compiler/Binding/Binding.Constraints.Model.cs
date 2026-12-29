@@ -79,6 +79,8 @@ public sealed class BoundConstraint
         this.Right = key.Right;
         var (left, right) = key.Kind == ConstraintKind.Error ? (null, null) : (key.Left, key.Right); // An Error states nothing of its guess.
         this.HasAssociatedProjection = projection || left?.HasAssociatedProjection == true || right?.HasAssociatedProjection == true;
+        this.ReadsView = this.HasAssociatedProjection || left?.ReadsView == true || right?.ReadsView == true || (key.Kind != ConstraintKind.Semantics &&
+            (key.Subject?.ContainsPairLayer == true || key.RequiredType?.ContainsPairLayer == true || key.Contract?.Type?.ContainsPairLayer == true));
         this.HasUnresolved = key.Kind == ConstraintKind.Unresolved || key is { Kind: ConstraintKind.Callable, RequiredType: null } || left?.HasUnresolved == true || right?.HasUnresolved == true;
         this.HasError = key.Kind == ConstraintKind.Error || left?.HasError == true || right?.HasError == true;
         this.Dependence = dependence | (left?.Dependence ?? ConstraintDependence.None) | (right?.Dependence ?? ConstraintDependence.None);
@@ -103,6 +105,10 @@ public sealed class BoundConstraint
     internal BoundConstraint? Negation { get; set; }
 
     internal bool HasAssociatedProjection { get; }
+
+    // Whether a view may read it otherwise than as written whatever its identities: a part is an associated projection, or a pair layer, which a
+    // narrower view's premises can make its target (Binding.WithoutOwnerLayer). A Semantics premise is about the binder itself.
+    internal bool ReadsView { get; }
 
     // SPEC 10.8: whether a part needs a slot that the use leaves unbound: an Unresolved one, or a Callable atom without its required Type, since
     // S holds such a slot. SubstituteConstraint alone forms that atom, for a clause judged at a trial: its receiver mode is judged, S is not
@@ -246,6 +252,8 @@ internal sealed class ConstraintEnvironment
 
     internal bool HasAssociatedProjection { get; private set; }
 
+    internal bool ReadsView { get; private set; }
+
     // SPEC 8.2.3 as revised (4) ("its bindings are Types of it"), 8.9.2 (14b) (O-639 (e) A1a r1.5; DECISIONS R7-M272): a head scope's
     // Types that its premises need not name, seeded as nodes of every reading of its view (Binding.AddViewSeeds; R7-M248's seeds), so a
     // projection among them grounds through SelectedBindings. Written only by the head builders (AddHeadType: JointHeadScope, SeedBindings,
@@ -357,6 +365,7 @@ internal sealed class ConstraintEnvironment
         if (added)
         {
             this.HasAssociatedProjection |= fact.HasAssociatedProjection;
+            this.ReadsView |= fact.ReadsView;
             this.HasTypeIdentity |= fact is { Kind: ConstraintKind.TypeIdentity, RequiredType: not null } ||
                 (fact is { Kind: ConstraintKind.Contract, Contract.Declaration: { } declaration } && HirTables.Symbol(declaration) is { Contract.HoldsIdentity: true });
             if (fact is { Kind: ConstraintKind.TypeIdentity, Subject: not null, RequiredType: not null })
@@ -527,6 +536,7 @@ internal sealed class ConstraintEnvironment
         this.origins?.Clear();
         this.stated?.Clear();
         this.HasAssociatedProjection = false;
+        this.ReadsView = false;
         this.HasTypeIdentity = false;
     }
 

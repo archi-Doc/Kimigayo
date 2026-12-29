@@ -147,7 +147,7 @@ public class ConditionalProjectionCertificateBindingTest
 
     private const string Consumer = "contract C\nstruct S<T>\n    Self is C when T is Source.(Origin).Item";
 
-    private const string PropertyMember = "\n        public computed value: i32\n            get(self: ref/Self) -> i32 => 1";
+    private const string PropertyMember = "\n        public computed value: i32\n            get(self: ref/Self) => 1";
 
     [Theory]
     [InlineData(false, false)]
@@ -156,7 +156,7 @@ public class ConditionalProjectionCertificateBindingTest
     [InlineData(true, true)]
     public void ComputedPropertiesRequireValidEnclosingPremises(bool lateWitness, bool valid)
     {
-        var source = Prefix(lateWitness, valid) + Consumer + PropertyMember + "\n    public computed independent: i32\n        get(self: ref/Self) -> i32 => 2";
+        var source = Prefix(lateWitness, valid) + Consumer + PropertyMember + "\n    public computed independent: i32\n        get(self: ref/Self) => 2";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.Equal(valid, c.Binding.Result.IsComplete);

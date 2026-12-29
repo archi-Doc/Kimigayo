@@ -45,7 +45,7 @@ public class NestedGenericCaptureTest
             "func pick<T>(x: T) -> T\n    T is Copy\n    func middle(a: T) -> T\n        func inner(z: T) -> T => z\n        return inner(a)\n" +
             "    return middle(x)\n" +
             "struct Box<T>\n    T is Copy\n    public var value: T\n    public init(value: T) => self.value = value\n    public computed got: T\n" +
-            "        get() -> T\n            func inner(z: T) -> T => z\n            return inner(self.value)\n" +
+            "        get()\n            func inner(z: T) -> T => z\n            return inner(self.value)\n" +
             "require outer([1, 2, 3]) == 6 and outer([1, 2]) == 4 else => $abort(\"length\")\n" +
             "require pick(2) == 2 and pick(true) else => $abort(\"two levels\")\n" +
             "require Box<i32>.init(7).got == 7 and Box<i64>.init(9).got == 9 else => $abort(\"getter\")\nConsole.writeLine(\"ok\")";

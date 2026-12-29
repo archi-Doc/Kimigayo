@@ -53,8 +53,8 @@ public sealed partial class MirEffectsTest
     [Theory]
     [InlineData(Conv, "Conv<i32>", "    public func conv() -> i32 => 3\n", "T.conv()", "")]
     [InlineData(Conv, "Conv<i32>", "    public func conv() -> i32\n        " + Prints + "        return 3\n", "T.conv()", Unconfined)]
-    [InlineData(Sized, "Sized", "    public computed size: i32\n        get() -> i32 => 4\n", "sample.size", "")]
-    [InlineData(Sized, "Sized", "    public computed size: i32\n        get() -> i32\n            " + Prints + "            return 4\n", "sample.size", Unconfined)]
+    [InlineData(Sized, "Sized", "    public computed size: i32\n        get() => 4\n", "sample.size", "")]
+    [InlineData(Sized, "Sized", "    public computed size: i32\n        get()\n            " + Prints + "            return 4\n", "sample.size", Unconfined)]
     public void AClosedSelfResolvesItsBoundReferenceAndPropertyWitnesses(string contract, string reference, string member, string marker, string expected)
         => Assert.Equal(
             Expected(expected),

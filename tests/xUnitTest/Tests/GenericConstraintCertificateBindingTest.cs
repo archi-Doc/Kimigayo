@@ -65,7 +65,7 @@ public class GenericConstraintCertificateBindingTest
 
     [Theory]
     [InlineData("contract C\n    property value: i32 has set")]
-    [InlineData("struct S\n    computed value: i32\n        set(value: i32) -> () => ()")]
+    [InlineData("struct S\n    computed value: i32\n        set(value: i32) => ()")]
     public void MissingMandatoryGetterIsRejectedWithoutCrashing(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);

@@ -110,7 +110,7 @@ public class SharedObjectAdaptationTest
     [Fact]
     public void GetterResultHandlesAreLentSharedOnly()
     {
-        const string Source = "struct Item\n    public var id: i32 = 7\nstruct Holder\n    public computed made: rc/Item\n        get(self: ref/Self) -> rc/Item => Kimi.Intrinsics.makeRc(Item.init())\nfunc take(v: uniq/rc/Item) -> i32 => v.id\nlet h = Holder.init()\nlet a = take(h.made@uniq)";
+        const string Source = "struct Item\n    public var id: i32 = 7\nstruct Holder\n    public computed made: rc/Item\n        get(self: ref/Self) => Kimi.Intrinsics.makeRc(Item.init())\nfunc take(v: uniq/rc/Item) -> i32 => v.id\nlet h = Holder.init()\nlet a = take(h.made@uniq)";
         var error = Assert.Single(DiagnosticCorpus.Check(Source).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.InvalidAssignment_Kd), "h.made"), (error.Code, Source.Substring(error.Span!.Value.Start, error.Span.Value.Length)));
     }

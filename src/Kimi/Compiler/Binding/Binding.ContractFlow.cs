@@ -128,7 +128,7 @@ public sealed partial class Binding
         var named = this.ClauseOrigins(clauses);
         named.ForEach(x => Node(x, adds: true));
         var shown = origins.Count; // A clause is a part of the contract, so what it names is one of these.
-        var callables = Array.ConvertAll(handed.ToArray(), callable => this.CallableNodes(callable, Node, shown, meets, ClausesOf(callable)));
+        var callables = Array.ConvertAll(handed.ToArray(), callable => this.CallableNodes(callable, Node, shown, meets, ClausesOf(callable), copies));
         if (unstated || origins.Count > TyCtxt.FlowBound)
         {
             return ContractFlow.PastNodes;
@@ -1046,11 +1046,12 @@ public sealed partial class Binding
     // Takers: where a Loan may be left. SPEC 15.6: the environment of a Function Type is Owned (7.7.4), so its signature is no place of its own, and what
     // it takes comes out again only by its result or by what it may write; what a callable inside the signature gives goes to the function called and is
     // neither. Any other callable may keep what it is given, but nothing past a shared layer, nor in a Function value: no storage has what its signature
-    // alone names (OriginPlace.Held). At a meet that a Type stores a part at it takes where it does at a slot of the meet, for the part stands where the
-    // slots do; the slot may be such a meet itself, of the part around it. A signature past the position limit shows no place, so each node takes what any has.
+    // alone names (OriginPlace.Held). Of a value that is Copy it is given a copy (`copies`), whose hidden part comes back to no one. At a meet that a Type
+    // stores a part at it takes where it does at a slot of the meet, for the part stands where the slots do; the slot may be such a meet itself, of the part
+    // around it. A signature past the position limit shows no place, so each node takes what any has.
     // `clauses`: the Origins that its own clauses name (ClauseOrigins, LinkedOrigins), at which it has nodes and takes, since a clause may make one of them the
     // Origin that a call chooses.
-    private CallableFlow CallableNodes(HandedCallable callable, Func<BoundOrigin, bool, short> node, int shown, List<StoredMeet> meets, List<BoundOrigin> clauses)
+    private CallableFlow CallableNodes(HandedCallable callable, Func<BoundOrigin, bool, short> node, int shown, List<StoredMeet> meets, List<BoundOrigin> clauses, TyCtxt.CopyFacts copies)
     {
         var (nodes, takers, chosen, past) = (new List<short>(), new List<(short[] Above, short[] Into)>(), new List<BoundOrigin>(), false);
         var keeps = callable.Instance is not { Kind: BoundTypeKind.Function };
@@ -1077,8 +1078,9 @@ public sealed partial class Binding
                     }
 
                     var at = Stated(origin);
-                    var leaves = !inner && Leaves(place, i == inputs.Length);
-                    var taken = (leaves || (keeps && !inner && Keeps(place, i == inputs.Length))) && callable.Ways?.Fixed.GetValueOrDefault(origin, true) != false;
+                    var kept = !inner && (i == inputs.Length || !copies.Copied(place));
+                    var leaves = kept && Leaves(place, i == inputs.Length);
+                    var taken = (leaves || (keeps && kept && Keeps(place, i == inputs.Length))) && callable.Ways?.Fixed.GetValueOrDefault(origin, true) != false;
                     if (at < 0 && leaves && !chosen.Contains(origin))
                     {
                         chosen.Add(origin);
@@ -1189,8 +1191,8 @@ public sealed partial class Binding
         {
             // SPEC 15.6.4: each Origin that the signature, its Constraints or the reference has there and that the signature does not quantify outlives each other such Origin.
             var known = Array.ConvertAll(nodes, x => flow.Origins[x]);
-            declared.Relate([.. known], [.. known]);
-            this.AddGraph(declared, handed, callables, flow, [.. nodes, .. chosen.Keys.Where(x => this.Chooses(flow.Origins[x], itself.Binder, null))], names);
+            declared.Relate([.. known.Where(x => !this.Chooses(x, itself.Binder, null))], [.. known]);
+            this.AddGraph(declared, handed, callables, flow, [.. nodes.Union(chosen.Keys.Where(x => this.Chooses(flow.Origins[x], itself.Binder, null)))], names);
         }
 
         // Where a Loan that the requirement is given may stay: at a place of its signature that is not past a shared layer. What a clause alone names is given it and passes it on, and keeps none.
@@ -1220,8 +1222,9 @@ public sealed partial class Binding
         flow.Close();
         return [.. places.Where(static x => x.Given || x.Taken)];
 
-        // Whether an Origin stands there whatever a call chooses and gives.
-        bool Leads(short x) => flow.Origins[x] is { Kind: not OriginKind.Static } origin && !this.Chooses(origin, itself.Binder, null) && (itself.Ways?.Names(origin) == true || !this.Quantifies(itself, origin));
+        // Whether an Origin stands there whatever a call chooses and gives, also a part of a fixed subject whose name alone has one that a call chooses: the body brings there what it has
+        // (SPEC 15.2.3). No premise leads from the part to another Origin; a callable that has it past no shared layer, or that gives something, does (ContractRow.Gives).
+        bool Leads(short x) => flow.Origins[x] is { Kind: not OriginKind.Static } origin && !Chosen(origin, itself.Binder, null) && (itself.Ways?.Names(origin) == true || !this.Quantifies(itself, origin));
     }
 
     // Adds to what a declared signature relates what the graph of its contract does between the nodes `at`, which no parameter of its own alone brings: by the premises, and by each callable

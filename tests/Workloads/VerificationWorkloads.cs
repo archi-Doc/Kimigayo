@@ -34,7 +34,7 @@ internal static class VerificationWorkloads
             if (layer == 0)
             {
                 source.AppendLine("    public func read(self: ref/Self) -> i32 => self.f0_0");
-                source.AppendLine("    public computed peek: i32\n        get(self: ref/Self) -> i32 => self.f0_0");
+                source.AppendLine("    public computed peek: i32\n        get(self: ref/Self) => self.f0_0");
             }
         }
 

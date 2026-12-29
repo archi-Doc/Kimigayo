@@ -20,7 +20,7 @@ public sealed partial class MirBuildTest
         struct Noisy
             public let name: i32
             public computed twin: Noisy
-                get() -> Noisy => Noisy.init(2)
+                get() => Noisy.init(2)
             public init(name: i32) => self.name = name
             public func make(self, n: i32) -> Noisy => Noisy.init(n)
             public func bump(self: uniq/Self, other: ref/Noisy) -> Noisy => Noisy.init(4)
@@ -59,8 +59,8 @@ public sealed partial class MirBuildTest
     [InlineData(false, 0)]
     public void APreparedOperandItsPlanDoesNotPublishIsABrokenContract(bool setter, int evaluated)
     {
-        const string Source = "struct Counter\n    public var stored: i32\n    public var count: i32\n        get() -> i32 => self.stored\n" +
-            "        set(value: i32) -> () => self.stored = value\nfunc bump(counter: uniq/Counter, step: i32)\n    counter.count += step\n";
+        const string Source = "struct Counter\n    public var stored: i32\n    public var count: i32\n        get() => self.stored\n" +
+            "        set(value: i32) => self.stored = value\nfunc bump(counter: uniq/Counter, step: i32)\n    counter.count += step\n";
         static int Calls(MirProgram program) => program.Bodies.ToArray().Single(static x => x.Key is { Kind: MirBodyKind.Fn } && x.Key.Decl?.Name == "bump" && x.Source.Module == 0)
             .Blocks.ToArray().Count(static x => x.Terminator.Kind == MirTerminatorKind.Call);
         var built = Calls(Compile(Source).BuildMir());
@@ -122,9 +122,9 @@ public sealed partial class MirBuildTest
     // SPEC 11.3.1, 13.7.2 (PLAN G295): a static Property has no receiver, so an update beside a custom `get`, a custom `set` or both builds the same MIR
     // by the bare name as by the qualified one.
     [Theory]
-    [InlineData("        get\n        set(value: i32) -> () => storage = value\n")]
-    [InlineData("        get() -> i32 => storage\n        set\n")]
-    [InlineData("        get() -> i32 => storage\n        set(value: i32) -> () => storage = value\n")]
+    [InlineData("        get\n        set(value: i32) => storage = value\n")]
+    [InlineData("        get() => storage\n        set\n")]
+    [InlineData("        get() => storage\n        set(value: i32) => storage = value\n")]
     public void AStaticPropertysUpdateIsOnePlaceByEitherName(string accessors)
     {
         Assert.Equal(Update("Config.count"), Update("count"));

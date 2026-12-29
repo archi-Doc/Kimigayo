@@ -37,13 +37,9 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 13.5.1: the operation a target written as a bare word names (ConversionTargetSyntax): `move`, `copy`, `follow`, `raw` or a
-    // Semantics shorthand; null for a Type target. BindConversion's operation arms dispatch on it. The parser's IsBareOperationTarget
-    // (the grammar) and TypeSemanticsKoto.HoverOperation (hover) test the same words for their own contracts; one classification for
-    // the three is a later unification candidate.
-    private static string? TargetOperation(Koto syntax)
-        => syntax is TypeSemanticsKoto { Type: null, HasOrigin: false } bare && (bare.Identifier is Constants.MoveOperation or Constants.CopyOperation or
-            Constants.FollowOperation || SemanticsMaskHelper.TryParse(bare.Identifier, out SemanticsKind _)) ? bare.Identifier : null;
+    // SPEC 13.5.1: the operation a target written as a bare word names (ConversionTargetSyntax); null for a Type target. BindConversion's
+    // operation arms dispatch on it.
+    private static string? TargetOperation(Koto syntax) => syntax is TypeSemanticsKoto { HasOrigin: false } bare ? bare.BareOperation : null;
 
     // SPEC 13.5.1, 13.5.4, F.9.4 (R9-M39): the Type syntax a conversion's target writes. An operation target `wrap<...>` or `bits<...>`
     // holds its word and its Type arguments as written (a GenericsKoto, never a Type use): it writes its one argument U, or no Type for
@@ -540,7 +536,7 @@ public sealed partial class Binding
             return Complete(conversion, copied);
         }
 
-        if (targetOperation is not null && SemanticsMaskHelper.TryParse(targetOperation, out SemanticsKind semantics))
+        if (targetOperation is not null && AtWords.SemanticsOf(targetOperation) is { } semantics)
         {
             // SPEC 10.8: an expected borrow of the same Semantics fits an untyped literal operand to its referent
             // Type. A typed operand keeps its own Type: the borrow or reborrow forms from its Place, never from a read.
@@ -565,6 +561,11 @@ public sealed partial class Binding
                 Complete(conversion.Right, operandType);
                 HirTables.WriteConversion(conversion, ConversionBinding.Abrupt);
                 return Complete(conversion, operandType);
+            }
+
+            if (this.BindOperationOperand(conversion, targetOperation, operandType, out var taken))
+            {
+                return taken;
             }
 
             if (semantics is SemanticsKind.Obj or SemanticsKind.Rc or SemanticsKind.Arc)
@@ -655,8 +656,9 @@ public sealed partial class Binding
 
         // Explicit owner targets use the same normalized numeric/identity operation.
         // Borrow and other ownership adaptations retain their separate rules.
-        var plain = syntax is not TypeSemanticsKoto { Type: not null, IsTransparentWrapper: false } explicitSemantics ||
-            (explicitSemantics.SemanticsKind == SemanticsKind.Owner && explicitSemantics.SemanticsParameter is null);
+        var owning = syntax is TypeSemanticsKoto { Type: not null, IsTransparentWrapper: false } layer &&
+            (layer.SemanticsParameter is null ? layer.SemanticsKind == SemanticsKind.Owner : !TryPairLayer(target, out _, out _)); // `owner/U`, or `s/U` that is U there
+        var plain = owning || syntax is not TypeSemanticsKoto { Type: not null, IsTransparentWrapper: false };
         var operand = KotoHelper.UnwrapParentheses(conversion.Left);
         var signed = KotoHelper.SignedNumber(operand, out _);
         var literal = signed is { IsInteger: true };
@@ -761,8 +763,7 @@ public sealed partial class Binding
 
         // SPEC 13.5.3: an explicitly written owning Semantics on an unchanged Type is the same-Type
         // acquisition, including for numeric values; it is neither a transfer nor a numeric conversion.
-        if (this.SameStructuralPart(source, target) && source.Semantics == SemanticsKind.Owner &&
-            syntax is TypeSemanticsKoto { Type: not null, IsTransparentWrapper: false, SemanticsKind: SemanticsKind.Owner, SemanticsParameter: null })
+        if (this.SameStructuralPart(source, target) && source.Semantics == SemanticsKind.Owner && owning)
         {
             return this.CompleteIdentity(conversion, source, target);
         }

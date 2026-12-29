@@ -3,7 +3,7 @@
 // The C1-F4 view's atom table (2a0-D §3, D4, D7; DECISIONS R4-M101 E4, E5): an atom's identity (resolved at its use, a meet canonical),
 // its class in a body by §3's precedence, first match deciding, the part of a constructor's slice it belongs to (E4), and the index MIR
 // reads an atom by (OriginAtomIn, at a MIR site; MeetOperandIn, an operand of a table meet as the meet holds it; ReadMeetIn, a table meet
-// with its regions read as their candidates).
+// with its regions read as their values, those that ReadOperandImage reads).
 // Input: an atom, the slice it is interned in and the use or MIR site it is resolved at. Output: the atom's index in the slice's table and
 // its part (OriginRowSet.InLayer).
 // Invariants: a meet holds each Origin once, as the premise graph has it (DistinctOperands, read before an atom is interned; PLAN G2801);
@@ -75,7 +75,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6 ("Each variable's other bounds are then checked against its candidate"), 15.6.5 (the owner's O-728 (A)), 8.15.2 (PLAN
-    // G1975, G2006, G2034): the index of a table meet with each region of `body` it names read as its candidate in the Semantics case whose
+    // G1975, G2006, G2034, G3630): the index of a table meet with each operand that is a region of `body` read as its value (ReadOperandImage) in the Semantics case whose
     // borrow binders are `borrows`, over the class's cases Exact(borrows, numbers) (RS-6b c2a: a class reads its values there,
     // A5's meet law), the value a reader outside the body's chains takes for it (a Closure body, a published result, `Owned`):
     // a region variable's RegionValue, a call's open region's SourcesValue, read in turn; a region with none there stays, a raw anchor
@@ -87,7 +87,8 @@ public sealed partial class Binding
         var slice = this.OriginRows(body);
         var held = slice.Atoms[meet].Atom;
         this.readRegions.Clear();
-        var read = this.ReadAt(held, RegionCases.Exact(borrows, numbers), body);
+        var image = new ReadOperandImage(this, RegionCases.Exact(borrows, numbers), body);
+        var read = this.MeetImage(held, ref image, out _);
         return ReferenceEquals(read, held) ? meet : this.HeldAtomIn(slice, read, site);
     }
 
@@ -193,6 +194,14 @@ public sealed partial class Binding
     private static OriginAtomKind MeetKind(OriginAtomKind kind, OriginAtomKind operand)
         => kind == OriginAtomKind.Dependent || operand == OriginAtomKind.Dependent ? OriginAtomKind.Dependent
             : operand == OriginAtomKind.Fixed ? kind : OriginAtomKind.Inferred;
+
+    // SPEC 15.6.5 (PLAN G3630): the image of a meet's operand: a `var` region only in a case where a reader takes its value (TakenIn; the region outlives
+    // that value there, with a candidate or without one) or where it has a candidate (O-728 (A)); any other region with a value reads it (ReadAt).
+    private readonly struct ReadOperandImage(Binding binding, RegionCases cases, ExecutableBody body) : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom) => RegionIn(atom, body) && binding.ReadsVarPath(atom, binding.Region(atom)) &&
+            !binding.TakenIn(atom, cases.Fixed) && !binding.HasCandidateAt(atom, cases.Fixed) ? atom : binding.ReadAt(atom, cases, body);
+    }
 
     private readonly struct ReadAtImage(Binding binding, RegionCases cases, ExecutableBody body) : IOriginImage
     {

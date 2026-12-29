@@ -42,9 +42,9 @@ public class CallableEffectBoundTest
     // record is at the selected argument, without the effect's Label or a Note (AssertA4Record).
     [Theory]
     [InlineData("group State\n    public var count: i32 = 0\nfunc entry() -> i32\n    let f = func [] () -> i32 => State.count\n    return Callbacks.apply(f@ref)\n", "f@ref")]
-    [InlineData("group State\n    public var count: i32 = 0\n        get() -> i32\n            let f = func [] () -> i32 => storage\n            return Callbacks.apply(f@ref)\n", "f@ref")]
-    [InlineData("group State\n    public var count: i32 = 0\n        get() -> i32\n            let f = func [] () -> i32\n                storage = 3\n                return 0\n            return Callbacks.apply(f@ref)\n", "f@ref")]
-    [InlineData("group State\n    public var count: i32 = 0\n        get() -> i32\n            func f() -> i32 => storage\n            return Callbacks.apply(f)\n", "f")]
+    [InlineData("group State\n    public var count: i32 = 0\n        get()\n            let f = func [] () -> i32 => storage\n            return Callbacks.apply(f@ref)\n", "f@ref")]
+    [InlineData("group State\n    public var count: i32 = 0\n        get()\n            let f = func [] () -> i32\n                storage = 3\n                return 0\n            return Callbacks.apply(f@ref)\n", "f@ref")]
+    [InlineData("group State\n    public var count: i32 = 0\n        get()\n            func f() -> i32 => storage\n            return Callbacks.apply(f)\n", "f")]
     public void ReportsTheViolatingCallableAfterSelection(string declarations, string argument)
     {
         var c = MinimalEmissionTest.Analyze(ApplyFromGroup + declarations + "public func main() => ()\n");
@@ -65,7 +65,7 @@ public class CallableEffectBoundTest
     [Fact]
     public void ImmutableStaticStorageKeepsTheConfinedBound()
     {
-        var source = ApplyFromGroup + "group State\n    public let count: i32 = 0\n        get() -> i32\n            let f = func [] () -> i32 => storage\n            return Callbacks.apply(f@ref)\npublic func main() => ()\n";
+        var source = ApplyFromGroup + "group State\n    public let count: i32 = 0\n        get()\n            let f = func [] () -> i32 => storage\n            return Callbacks.apply(f@ref)\npublic func main() => ()\n";
         Assert.Empty(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Contains("apply", MinimalEmissionTest.GeneratedBodies(source, OutputKind.Library, accepted: true));
     }

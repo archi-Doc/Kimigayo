@@ -413,7 +413,7 @@ public sealed class GenericCaseDiagnosticTest
     {
         const string Source = "struct S<a/A, b/B, c/C, d/D, e/E, g/G, h/H>\n    a is owner or uniq\n    b is owner or uniq\n    c is owner or uniq\n    d is owner or uniq\n" +
             "    e is owner or uniq\n    g is owner or uniq\n    h is owner or uniq\n    var count: i32 = 1 + 2\n    computed size: i32\n" +
-            "        get(self: ref/Self) -> i32 => self.count + 1\n    func touch(self: ref/Self) -> i32 => self.count + 2\npublic func main() -> ()\n    ()\n";
+            "        get(self: ref/Self) => self.count + 1\n    func touch(self: ref/Self) -> i32 => self.count + 2\npublic func main() -> ()\n    ()\n";
         var errors = DiagnosticCorpus.Check(Source).Diagnostics;
         Assert.All(errors, static x => Assert.Equal((nameof(DiagnosticCode.OwnershipCaseLimit_Kd), "128"), (x.Code, x.Reason![0].Value)));
         Assert.Equal(

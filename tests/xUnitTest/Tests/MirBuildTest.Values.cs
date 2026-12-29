@@ -150,8 +150,8 @@ public sealed partial class MirBuildTest
             struct S
                 public init() => ()
                 public computed v: [2 of i32]
-                    get(self: ref/Self) -> [2 of i32] => [2 of 0]
-                    set(self: uniq/Self, value: [2 of i32]) -> () => ()
+                    get(self: ref/Self) => [2 of 0]
+                    set(self: uniq/Self, value: [2 of i32]) => ()
             func f(c: bool, w: i64) -> ()
                 var s = S.init()
                 s.v = {value}
@@ -611,7 +611,7 @@ public sealed partial class MirBuildTest
     [InlineData("uniq/Self")]
     public void AStorageWriteThroughAFailedSelfIsDerived(string receiver)
     {
-        var c = Compile($"struct HW\n    public var x: i32\n        set(self: {receiver}, value: i32) -> ()\n            storage = 1\n    public init(x: i32) => self.x = x\n");
+        var c = Compile($"struct HW\n    public var x: i32\n        set(self: {receiver}, value: i32)\n            storage = 1\n    public init(x: i32) => self.x = x\n");
         var program = c.BuildMir();
         Assert.Empty(program.Findings);
         Assert.Empty(program.Records(MirRecordClass.Construction));
@@ -785,8 +785,8 @@ public sealed partial class MirBuildTest
             struct Tally
                 public var n: i32 = 0
                 public var item: i32 = 0
-                    get(self: ref{static}/Self) -> i32 => storage
-                    set(self: uniq/Self, value: i32) -> () => storage = value
+                    get(self: ref{static}/Self) => storage
+                    set(self: uniq/Self, value: i32) => storage = value
                 public init() => ()
             struct Outer
                 public var inner: Tally = Tally.init()
@@ -823,8 +823,8 @@ public sealed partial class MirBuildTest
             struct Tally
                 public var n: i32 = 0
                 public var item: i32 = 0
-                    get(self: ref/Self) -> i32 => storage
-                    set(self: uniq/Self, value: i32) -> () => storage = value
+                    get(self: ref/Self) => storage
+                    set(self: uniq/Self, value: i32) => storage = value
                 public init() => ()
             func field()
                 var tally = Tally.init()
