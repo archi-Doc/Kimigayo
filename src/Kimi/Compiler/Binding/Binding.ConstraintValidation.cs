@@ -252,9 +252,11 @@ public sealed partial class Binding
     // give alone: `Self is C` is a premise there, which ProveConformance would join, and is held pending. Refuted is the Contract's premise error,
     // used or not. Unknown (an abstract Self too) is left to the uses' proofs, and an Error rests on another record. All are asked before one is
     // recorded, so no order of the declarations decides. Once in a pass: a Contract has one rank (HeaderRank).
-    private void JudgeContractSelves()
+    // The error is an identity premise error (identityRecorded), beside those of the scope's own classes, so the Contract keeps its context
+    // (KeepsPremiseErrorContext): its step, which comes later, judges its other premises as in a valid view.
+    private void JudgeContractSelves(BindingMode mode)
     {
-        List<Koto>? refuted = null;
+        List<BindingScope>? refuted = null;
         foreach (var shape in this.contractShapes)
         {
             var (contract, scope) = (shape.Symbol, this.scopes[shape.Symbol.Declaration]);
@@ -264,13 +266,15 @@ public sealed partial class Binding
             this.ConformanceInput(ref self, ref contract, scope);
             if (this.EndProof(this.ConformanceEvidence(self, contract, scope, QuerySite.Nested)) == ConstraintProof.Refuted)
             {
-                (refuted ??= new()).Add(scope.Owner);
+                (refuted ??= new()).Add(scope);
             }
         }
 
         for (var i = 0; i < refuted?.Count; i++)
         {
-            this.RecordConstraint(refuted[i], BindingRequirement.InvalidConstraint, [], BindingState.Invalid);
+            _ = this.RecordIdentityPremiseError(refuted[i], mode);
+            _ = this.identityRecorded.TryAdd(refuted[i], (this.RecordedFailure(refuted[i].Owner) == BindingRequirement.None, false, null, (this.identityClauses.Count, 0)));
+            this.RecordConstraint(refuted[i].Owner, BindingRequirement.InvalidConstraint, [], BindingState.Invalid);
         }
     }
 
