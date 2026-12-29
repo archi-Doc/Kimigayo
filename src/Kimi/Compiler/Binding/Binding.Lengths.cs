@@ -132,7 +132,7 @@ public sealed partial class Binding
             return true;
         }
 
-        if (a is null || b is null || a.Operation != b.Operation || a.Value != b.Value || !ReferenceEquals(a.Values, b.Values) || !SignatureSlotEquals(a.Parameter, b.Parameter, aBinder, bBinder))
+        if (a is null || b is null || a.Operation != b.Operation || a.Value != b.Value || !ReferenceEquals(a.Values, b.Values) || !SameSlot(a.Parameter, b.Parameter, aBinder, bBinder))
         {
             return false;
         }

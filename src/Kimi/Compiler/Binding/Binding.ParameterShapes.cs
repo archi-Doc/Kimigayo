@@ -96,12 +96,6 @@ public sealed partial class Binding
         return false;
     }
 
-    // Equality of a normalized outer layer is unconditional only for fixed bindings;
-    // inferred slots contribute the explicit correlation retained by JudgeParameterShapes.
-    private static bool SameBinding(BoundType a, BoundType b, FunctionKoto fa, FunctionKoto fb, bool sameGenerics)
-        => a.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection or BoundTypeKind.SemanticsApplication or BoundTypeKind.AssociatedProjection &&
-            a.Kind == b.Kind && (ReferenceEquals(a, b) || (sameGenerics && PermittedSlotSharing(fa, fb) && SignatureEquals(a, b, CallSlotOwner(fa), CallSlotOwner(fb))));
-
     // SPEC 7.4, 10.1, 10.8: explicit Type arguments reach only the declarations whose generic parameter lists have the same
     // length and the same kinds position by position; a length slot takes no explicit Type argument.
     private static bool SameExplicitArgumentShape(FunctionKoto a, FunctionKoto b)
@@ -189,6 +183,12 @@ public sealed partial class Binding
             return owner is not null && own != 0 ? own : CompareDeclarations(x.Declaration, y.Declaration);
         }
     }
+
+    // Equality of a normalized outer layer is unconditional only for fixed bindings;
+    // inferred slots contribute the explicit correlation retained by JudgeParameterShapes.
+    private bool SameBinding(BoundType a, BoundType b, FunctionKoto fa, FunctionKoto fb, bool sameGenerics)
+        => a.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection or BoundTypeKind.SemanticsApplication or BoundTypeKind.AssociatedProjection &&
+            a.Kind == b.Kind && (ReferenceEquals(a, b) || (sameGenerics && PermittedSlotSharing(fa, fb) && this.SignatureEquals(a, b, CallSlotOwner(fa), CallSlotOwner(fb))));
 
     // SPEC 7.3, 7.4: a shape violation is an error of the group, not of the declaration's own signature or conditions, so the
     // declaration stays a candidate and the calls that select it are checked normally. SPEC 8.15, 23.1.1: a definition

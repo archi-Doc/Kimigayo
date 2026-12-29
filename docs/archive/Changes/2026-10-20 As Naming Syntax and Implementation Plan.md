@@ -1,18 +1,20 @@
 # As Naming Syntax and Implementation Plan
 
+Status: 取り込み済み (closed 2026-12-29; dispositions in `docs/archive/INTEGRATED.md`).
+
 Specification change and implementation plan — 2026-10-20; revised 2026-12-26 (§8). Baseline: dev `9aecf1dfde`.
 
 ## 1. Authority, scope and start gate
 
 - **Decision.** The owner adopts `external as internal` for parameter names and, on 2026-12-26, `alias Name = Target`
   for named aliases in place of the earlier `alias Name as Target`. For the changes stated here, this plan takes
-  precedence over [SPEC](../SPEC.md) and its referenced documents; existing specifications govern everything
+  precedence over [SPEC](../../SPEC.md) and its referenced documents; existing specifications govern everything
   else. The owner also adopted two rules (§7): a parameter clause must rename (§2.3), and the former spelling has a
   defined recovery (§2.4). This text changes no specification or source and claims no support.
-- **Start gate.** R9 is complete ([stage ledger](../dev/COMPILER_ARCHITECTURE.md#stage-ledger)), so no compiler
+- **Start gate.** R9 is complete ([stage ledger](../../dev/COMPILER_ARCHITECTURE.md#stage-ledger)), so no compiler
   stage blocks this plan. Implementation starts when the owner moves the plan to `docs/implementing` with the
-  instruction to change SPEC (DECISIONS Q42; [rules](README.md)).
-- **Order.** This plan lands before the [Named Alias Declarations plan](../proposals/2026-10-16%20Named%20Alias%20Declarations.md),
+  instruction to change SPEC (DECISIONS Q42; [rules](../../implementing/README.md)).
+- **Order.** This plan lands before the [Named Alias Declarations plan](../../proposals/2026-10-16%20Named%20Alias%20Declarations.md),
   which uses the new separator and changes the meaning of a named alias. Until that plan lands, `alias Name = Target`
   has exactly today's meaning: a document-local name for a group or a Kotonoha.
 
@@ -52,7 +54,7 @@ independent of the separators. The Named Alias plan later replaces `AliasDeclara
 
 ### 2.3. Rules
 
-- **`as`.** It stays a reserved word ([F.3.1](../spec/appendices/F-syntax-summary.md#f31-reserved-words)) with
+- **`as`.** It stays a reserved word ([F.3.1](../../spec/appendices/F-syntax-summary.md#f31-reserved-words)) with
   one use, the parameter clause: never an alias separator, a cast, or an expression, Pattern, Type or continuation
   operator. Recognition uses tokens alone; `aspect` is an ordinary Name.
 - **`=` in an alias.** It is part of the declaration, never an assignment or an initialization, and its right side is a
@@ -62,7 +64,7 @@ independent of the separators. The Named Alias plan later replaces `AliasDeclara
   exactly when the names differ, so the existing two-name representation is exact, and parsing, writing and parsing
   again gives the same structure. The rule is the parameter's only: `alias G = G` keeps its meaning under the alias
   contract.
-- **Receivers.** [§7.3.1](../spec/07-functions-and-callable-values.md#731-instance-functions-and-receiver-types)
+- **Receivers.** [§7.3.1](../../spec/07-functions-and-callable-values.md#731-instance-functions-and-receiver-types)
   forbids renaming the receiver. `this as self` stays that error, and `self as self` becomes one by the rule above.
 - **Anonymous parameters.** F.9's `AnonymousParameter` admits no clause, and none is accepted: `x as y` and `x as x` are
   each one error, that of the anonymous parameter (`FunctionExpressionParameter`).
@@ -102,7 +104,7 @@ alias Kimi as K                          // Error: an alias takes no `as`; write
 
 - **Layout.** Neither separator adds a layout, continuation or Body rule. Inside parameter parentheses, breaks around
   `as` follow the delimiter rule. Outside delimiters a trailing `=` continues nothing
-  ([F.4.3](../spec/appendices/F-syntax-summary.md#f43-delimiters-and-continuation)), so an alias's Name, `=` and
+  ([F.4.3](../../spec/appendices/F-syntax-summary.md#f43-delimiters-and-continuation)), so an alias's Name, `=` and
   the start of its target share one line.
 
   ```kimi
@@ -158,7 +160,7 @@ Paths are relative to `src/Kimi/`, except the editor row.
 | Dead expression `as` | `KotoKind.As`, its `KotoHelper.Operators` row, `BinaryKoto`'s text row, the `As` test in `Binding.Operators.cs` | No parser path produces it (`1 as i64` stops at `as`). Delete the four; keep the token. |
 | Diagnostics | `Compiler/Parsing/SyntaxForm.cs`, `Diagnostics/DiagnosticRequirement.tinyhand` | Two rows: misplaced naming arrow, non-renaming clause (names fixed in S0), each with a case in `tests/diagnostics/syntax.json`. No new DiagnosticCode or repair kind. The same-name error offers no repair: the closed repair kinds have no deletion. |
 | Unchanged | `Parser.Origins.cs`: `ParseOriginBraces`; every Body consumer | Their `=>` recovers a rejected Origin form or introduces a Body; never a naming clause. |
-| Editor | `src/kimi-ext/syntaxes/kimi.tmLanguage.json` | Alias lookahead `(?=\s*=(?!>))`; `as` leaves the expression-operator group for a naming keyword scope ([extension AGENTS](../../src/kimi-ext/AGENTS.md)). |
+| Editor | `src/kimi-ext/syntaxes/kimi.tmLanguage.json` | Alias lookahead `(?=\s*=(?!>))`; `as` leaves the expression-operator group for a naming keyword scope ([extension AGENTS](../../../src/kimi-ext/AGENTS.md)). |
 
 Observed on the baseline with `kimi check` (each program re-run in S0):
 
@@ -178,7 +180,7 @@ Observed on the baseline with `kimi check` (each program re-run in S0):
 Selected: change the token in the two existing owners, keep the two-name and alias-target representations, add the
 same-name rule and the recovery through the existing `TokenReader.Unexpected` and `ReplaceToken`, and delete the
 back-scan and the dead rows. No new AST kind, HIR or MIR operation, parameter mode, side table, flag or Binding
-responsibility. The two `SyntaxForm` rows are recorded in [DECISIONS](../dev/DECISIONS.md) when they land.
+responsibility. The two `SyntaxForm` rows are recorded in [DECISIONS](../../dev/DECISIONS.md) when they land.
 
 | Alternative | Decision |
 | --- | --- |
@@ -202,7 +204,7 @@ responsibility. The two `SyntaxForm` rows are recorded in [DECISIONS](../dev/DEC
 
 The Front (Parsing) plans every unit except S6 (the Coordinator); the Back consents to and reviews
 S2a's library hunks. Each phase of a unit is sized to at most one hour of
-working time ([limit](../dev/WORKFLOW.md#working-time-limit)); long checks do not count. Minutes are planning
+working time ([limit](../../dev/WORKFLOW.md#working-time-limit)); long checks do not count. Minutes are planning
 estimates. "D" is design, "I" implementation.
 
 | Unit | Work | Files | Done when | D / I | After |
@@ -226,7 +228,7 @@ estimates. "D" is design, "I" implementation.
 - **Review.** S0's design was reviewed with this plan; the rebased difference needs one review. S2a–S5 take one
   implementation review of the joint difference (DECISIONS Q33). A departure from §3.2 takes the full Major flow.
 - **Shared files.** The [Introduction-Site Requirements
-  plan](../proposals/2026-10-21%20Introduction-Site%20Requirements%20and%20Implementation%20Plan.md) also changes the parser.
+  plan](../../proposals/2026-10-21%20Introduction-Site%20Requirements%20and%20Implementation%20Plan.md) also changes the parser.
   Whichever starts first records the hold that its §4 describes.
 - **Migration by span.** Edit the manifest's spans, never every textual `=>`. A census at the baseline finds about 105
   lines with a named alias in 30 files and 55 lines with a parameter clause in 31 files, SPEC, guides, library, tests
@@ -257,7 +259,7 @@ tests at the lowest public layer.
   `HoverSyntaxTest`, `HoverRenderingTest` and `KimiLibraryShapeTest`.
 - **Performance.** `ParseBenchmark`, `FrontEndBenchmark` and `TokenReaderBenchmark` alternate baseline and candidate
   under fixed conditions; the `Purpose=Allocation` regressions are unchanged. No new benchmark or relaxed baseline.
-- **Completion.** The window's Session ([VERIFICATION](../dev/VERIFICATION.md)) with the native fixtures of the
+- **Completion.** The window's Session ([VERIFICATION](../../dev/VERIFICATION.md)) with the native fixtures of the
   migrated sources; NativeAOT only on explicit instruction. `docs/proposals` and `docs/implementing` are outside the
   Verify manifest, so S0 and S7 record this file's Git blob.
 
@@ -270,11 +272,11 @@ Formal intake, when explicitly instructed, updates the authoritative definitions
 | `as` | F.3.1 (`as` moves to "Bindings and functions"; the "Reserved for future use" row goes); F.6.1–F.6.3 (`ParameterName`, `PlainParameter`); §7.2.1 (the reading of §2.1 and the same-name rule), §7.2.2's example, §7.3.1, §7.7.1, §8.13.2; §13.8, whose list of absent operators ends with "`as` is reserved"; the examples of §10.1.1, §15.7 and F.6.3. |
 | `=` in an alias | §1.2's notation table (the `=` row gains a named alias's target, the `=>` row keeps only the Body); F.6.1 (`AliasDeclaration` and its note); §18.2.1's table, rules and examples, whose last line `alias Number = i32` loses its "no Type-alias syntax" reason and merges with the Core case; §22.1's example. |
 | Body-only `=>` | F.4 and F.10's Body production; §2.1's examples. |
-| Diagnostics and services | The two syntax rows and the recovery in [DIAGNOSTICS](../dev/DIAGNOSTICS.md); no schema or capability change. |
+| Diagnostics and services | The two syntax rows and the recovery in [DIAGNOSTICS](../../dev/DIAGNOSTICS.md); no schema or capability change. |
 
-- **With the cutover:** [LIBRARY](../LIBRARY.md)'s two declarations; [STYLE](../STYLE.md)'s `[Advice]`
+- **With the cutover:** [LIBRARY](../../LIBRARY.md)'s two declarations; [STYLE](../../STYLE.md)'s `[Advice]`
   on `external => internal` under its explicit revision scope.
-- **Explicit only:** [GUIDE](../GUIDE.md) and [SPECJ](../SPECJ.md) keep the old spelling until an
+- **Explicit only:** [GUIDE](../../GUIDE.md) and [SPECJ](../../SPECJ.md) keep the old spelling until an
   instructed update. By the owner's answer (§7, Q3) that update comes with the cutover.
 
 ## 7. Owner questions

@@ -140,14 +140,20 @@ public sealed partial class Binding
         }
 
         // SPEC 9.1, 9.7.3: a Name repeats in one namespace and scope only as a function group or a Type of another arity, and a formal
-        // parameter conflicts with a declaration of its namespace: a namespace's member and parameter tables are one space for this rule.
-        if ((previous ?? (parameter ? members : parameters)?.GetValueOrDefault(name)) is { } conflict &&
-            (kind != BindingSymbolKind.Function || conflict.Kind != BindingSymbolKind.Function) &&
-            !(kind == BindingSymbolKind.Type && node is DeclarationContainerKoto declaration && DistinctTypeArities(declaration, conflict)))
+        // parameter conflicts with a declaration of its namespace: a namespace's member and parameter tables are one space for this rule. Each
+        // earlier declaration that this one cannot repeat is a pair; a function's search ends at the group that it joins.
+        var repeats = false;
+        for (var earlier = previous ?? (parameter ? members : parameters)?.GetValueOrDefault(name);
+            earlier is not null && (kind != BindingSymbolKind.Function || earlier.Kind != BindingSymbolKind.Function); earlier = earlier.Next)
         {
-            this.FailDuplicate(node, conflict.Declaration);
+            if (kind != BindingSymbolKind.Type || !DistinctTypeArities(node, earlier))
+            {
+                this.FailDuplicate(node, earlier.Declaration);
+                repeats = true;
+            }
         }
-        else if (values && ActiveContextual(name, scope, node) is { } active)
+
+        if (!repeats && values && ActiveContextual(name, scope, node) is { } active)
         {
             this.RecordRedeclared(node, name, kind, active); // SPEC 9.3: no block or anonymous function redeclares a contextual binding.
         }
