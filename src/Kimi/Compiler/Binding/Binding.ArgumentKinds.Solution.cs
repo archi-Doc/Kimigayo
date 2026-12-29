@@ -83,7 +83,7 @@ public sealed partial class Binding
     // fixes the call's regions after its last relation (FixCallRegions).
     private void SolveCallOrigins(ref SlotSolution solution)
     {
-        solution.OpenWaitedSlots(); // J2: the Type slots' half, before a relation reads their Types.
+        solution.OpenWaitedSlots(); // J2: the Type slots' half, before the relations below read their Types; the inputs' premises stand already.
         if (solution.OriginInference is { } collected)
         {
             this.CollectDeclaredRelations(collected, solution.DeclaringType, solution.Pairs);
