@@ -290,7 +290,7 @@ public enum StoragePosition : byte
 /// <summary>What else than shared layers stands at a position (SPEC 15.6.3, 15.6.4; PLAN G3008), of a Type or of a slot of a declaration: joined over
 /// every occurrence, so one only adds.</summary>
 [Flags]
-public enum PositionLayers : byte
+public enum PositionLayers : ushort
 {
     /// <summary>Shared layers alone, or none.</summary>
     None = 0,
@@ -326,6 +326,9 @@ public enum PositionLayers : byte
     /// G3404): it has an Exclusive layer above it, or a raw layer that owns nothing, whose unsafe body the declaration does not show, so that Exclusive may
     /// be missing beside it. Without it, every such layer above it stands past a shared one, whatever other ways lead to it.</summary>
     Written = 128,
+
+    /// <summary>The name of an abstract part holds it (SPEC 15.2.3): what a call leaves in the part stands at the part itself, not there.</summary>
+    Argument = 256,
 }
 
 /// <summary>A declared slot; a pair consumes one argument and retains its whole type.</summary>

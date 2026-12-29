@@ -488,7 +488,7 @@ public sealed partial class Binding
         if (type.IsAbstract && !type.IsPairLayer)
         {
             return place == 0 ? new(null, type, OriginVariance.Covariant, true, WrittenThrough) // It may hold a layer that is written through.
-                : new(NamedArgument(type, place - 1), null, OriginVariance.Invariant, true, WrittenThrough);
+                : new(NamedArgument(type, place - 1), null, OriginVariance.Invariant, true, WrittenThrough | PositionLayers.Argument);
         }
 
         if (HasOwnPosition(type) && place-- == 0)

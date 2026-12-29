@@ -1033,7 +1033,7 @@ public sealed partial class Binding
 
                     var at = Stated(origin);
                     var leaves = !inner && Leaves(place, i == inputs.Length);
-                    var taken = (leaves || (keeps && !inner && Keeps(place, i == inputs.Length))) && callable.Ways?.Fixed.GetValueOrDefault(origin, true) != false;
+                    var taken = (leaves || (keeps && !inner && Keeps(place, i == inputs.Length))) && callable.Ways?.Fixed.GetValueOrDefault(origin, true) != false && (place.Layers & PositionLayers.Argument) == 0;
                     if (at < 0 && leaves && !chosen.Contains(origin))
                     {
                         chosen.Add(origin);
@@ -1144,8 +1144,8 @@ public sealed partial class Binding
         {
             // SPEC 15.6.4: each Origin that the signature, its Constraints or the reference has there and that the signature does not quantify outlives each other such Origin.
             var known = Array.ConvertAll(nodes, x => flow.Origins[x]);
-            declared.Relate([.. known], [.. known]);
-            this.AddGraph(declared, handed, callables, flow, [.. nodes, .. chosen.Keys.Where(x => this.Chooses(flow.Origins[x], itself.Binder, null))], names);
+            declared.Relate([.. known.Where(x => !this.Chooses(x, itself.Binder, null))], [.. known]);
+            this.AddGraph(declared, handed, callables, flow, [.. nodes.Union(chosen.Keys.Where(x => this.Chooses(flow.Origins[x], itself.Binder, null)))], names);
         }
 
         // Where a Loan that the requirement is given may stay: at a place of its signature that is not past a shared layer. What a clause alone names is given it and passes it on, and keeps none.
@@ -1155,7 +1155,7 @@ public sealed partial class Binding
             foreach (var x in nodes)
             {
                 var (gives, takes) = itself.Ways is not { } ways ? (x != u, x != u) : (names[u].Exists(n => ways.From(n.Name).Contains(flow.Origins[x])), names[u].Exists(n => n.Kept && ways.From(flow.Origins[x]).Contains(n.Name)));
-                places.Add(new(x, x, given && gives, taken && takes, u));
+                places.Add(new(x, x, given && gives && !this.Chooses(flow.Origins[x], itself.Binder, null), taken && takes, u));
                 if (given && gives && takers.Contains(x) && itself.Ways is not null)
                 {
                     flow.Relate(u, x);
@@ -1175,8 +1175,9 @@ public sealed partial class Binding
         flow.Close();
         return [.. places.Where(static x => x.Given || x.Taken)];
 
-        // Whether an Origin stands there whatever a call chooses and gives.
-        bool Leads(short x) => flow.Origins[x] is { Kind: not OriginKind.Static } origin && !this.Chooses(origin, itself.Binder, null) && (itself.Ways?.Names(origin) == true || !this.Quantifies(itself, origin));
+        // Whether an Origin stands there whatever a call chooses and gives, also a part of a fixed subject whose name alone has one that a call chooses: the body brings there what it has
+        // (SPEC 15.2.3), and none that knows the subject keeps elsewhere what came at that one, so nothing leads back from the part.
+        bool Leads(short x) => flow.Origins[x] is { Kind: not OriginKind.Static } origin && !Chosen(origin, itself.Binder, null) && (itself.Ways?.Names(origin) == true || !this.Quantifies(itself, origin));
     }
 
     // Adds to what a declared signature relates what the graph of its contract does between the nodes `at`, which no parameter of its own alone brings: by the premises, and by each callable

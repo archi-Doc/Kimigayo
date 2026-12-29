@@ -1316,6 +1316,22 @@ public sealed partial class MirBorrowsTest
     public void ARequirementLeavesAtWhatACallChoosesWhateverLeadsThere(string requirement, string clauses, string use, string read, bool owed)
         => Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]" : string.Empty, Records(AsksARequirement(requirement, string.Empty, clauses, use, read)));
 
+    // SPEC 15.6.4: a projection of a fixed subject has what the subject has by itself, also where it names an Origin that each call chooses (`W.(Grp).Place{u}`): the body brings e there, and from there
+    // to what the call chooses, by a callable of a clause or of an input, to the projection itself and to what an identity makes one with it. No callable, and one that takes
+    // the place and gives nothing at `u`, bring nothing of e there, and what came at `u` stays at no fixed place.
+    [Theory]
+    [InlineData("func pick(self: ref/Self, e: E, q: @R) -> @R|    W is Grp|    W.(Grp).Place{u} is Ci<@R>", "|W.(Grp).Place{b} is Ci<@R>", "let r = x.pick(e, k)", "let n = r@follow", true)]
+    [InlineData("W is Grp|func pick<Y>(self: ref/Self, e: E, q: @R, y: Y, f: (W.(Grp).Place{u}) -> @R) -> @R", "", "let r = x.pick<i32>(e, k, 3, turn<W.(Grp).Place{b}, @R>)", "let n = r@follow", true)]
+    [InlineData("func pick<Y>(self: ref/Self, e: E, q: @R) -> Y|    W is Grp|    Y is Array<W.(Grp).Place{u}>", "", "let r = x.pick<Array<W.(Grp).Place{b}>>(e, k)", "let n = r@move", true)]
+    [InlineData("func pick(self: ref/Self, e: E, q: @R) -> @R|    W is Grp", "", "let r = x.pick(e, k)", "let n = r@follow", false)]
+    [InlineData("func pick(self: ref/Self, e: E, q: @R) -> @R|    W is Grp|    W.(Grp).Place{u} is Num", "|W.(Grp).Place{b} is Num", "let r = x.pick(e, k)", "let n = r@follow", false)]
+    [InlineData("func pick(self: ref/Self, e: E, q: @R) -> @R|    W is Grp|    W.(Grp).Place{u} is Ci<i32>", "|W.(Grp).Place{b} is Ci<i32>", "let r = x.pick(e, k)", "let n = r@follow", false)]
+    [InlineData("func pick(self: ref/Self, e: E, q: @R) -> @R|    W is Grp|    W.(Grp).Place{u} is Take<i32>", "|W.(Grp).Place{b} is Take<i32>", "let r = x.pick(e, k)", "let n = r@follow", false)]
+    [InlineData("func put(self: ref/Self, q: ref{origin u}/Array<i32>, to: uniq/D)|    W is Grp|    W.(Grp).Place{u} is Ci<ref{u}/Array<i32>>", "|W.(Grp).Place{a} is Ci<ref{a}/Array<i32>>", "var r: @R = k|x.put(e, r@uniq)", "let n = r@follow", false)]
+    public void AProjectionThatNamesWhatACallChoosesHasWhatItsSubjectHas(string requirement, string clauses, string use, string read, bool owed)
+        => Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]" : string.Empty, Records(AsksARequirement(
+            requirement, "contract Grp\n    associate Place{origin o}\nfunc turn<A, B>(q: A) -> B => turn<A, B>(q@move)\n", $"W is Grp{clauses}", use, read)));
+
     // SPEC 15.6.4: what the Contract of a clause supplies in several steps (`S.Nx.T is E`) relates S with E where a callable that the clause hands names S.Nx.T, in its signature or in its clauses; one that only states
     // the identity names nothing by it. `gives`: the member of the Contract; `runs`: that of the Type, whose W stands for both.
     [Theory]
