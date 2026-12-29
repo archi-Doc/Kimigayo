@@ -533,10 +533,10 @@ public sealed partial class OriginRowsTest
     // one carrying r, whose value a is the same in every case, none (same-up-v); the function itself, which carries nothing and has no call
     // region, none; k, whose region of g5's call is fixed at its call with lv's region a source where s is ref (clo-r5u-v), s. The premises:
     // f, whose input `x: s/T` has no Origin where s is owner, s (an OwnerCase edge), and so its Closure's body; one whose `U is s{c}/T`
-    // stores c only where s is ref (Identity edges), s. The readers of a value (PLAN G3963): a Closure that carries y only where s is ref and t is
-    // owner takes it there alone, both; one that carries it where s or t is ref, both; one that carries it in every case, none.
+    // stores c only where s is ref (Identity edges), s. The readers of a value (PLAN G3963): where a Closure carries y in some cases
+    // alone, each binder of the body; where it carries it in every case, none.
     [Theory]
-    [InlineData("taken Option<s{y}/T>", false, "0")]
+    [InlineData("taken Option<s{y}/T>", false, "0.1")]
     [InlineData("taken Option<s{y}/t{y}/T>", false, "0.1")]
     [InlineData("taken Option<ref{y}/i32>", false, "")]
     [InlineData("tb-up-v", true, "0.1")]

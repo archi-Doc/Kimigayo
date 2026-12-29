@@ -219,35 +219,20 @@ public sealed partial class Binding
             this.taken.Clear();
         }
 
-        foreach (var (region, row) in this.localRegions)
+        foreach (var (region, _) in this.localRegions)
         {
-            if (row.Taken != 0 && !this.TakenNumbers(region).IsNone)
+            if (!this.TakenBinders(region).IsNone)
             {
                 this.ValuedRegions(region.Body).Add(region);
             }
         }
     }
 
-    // SPEC 8.15.2, 15.6.5: the numbers by which `origin` is taken in one case and not in another (TakenIn), so that A5's classes of its body are told apart by them
-    // (ValueBinders); none for a region that is taken in every case or in none.
-    private BorrowPattern TakenNumbers(BoundOrigin origin)
-    {
-        var taken = this.Region(origin)?.Taken ?? 0;
-        var every = taken == 0 ? BorrowPattern.None : this.VaryingBinders(this.RegionBody(origin)) ?? BorrowPattern.None;
-        var varying = taken == PatternsIn(every, RegionCases.Every) ? BorrowPattern.None : every;
-        var (numbers, borrows, bit) = (BorrowPattern.None, BorrowPattern.None, 1UL);
-        do
-        {
-            for (var left = borrows.Less(numbers); !left.IsNone; left = left.Less(left.Lowest))
-            {
-                numbers |= (taken & bit) == 0 != ((taken & PatternAt(varying, borrows.Less(left.Lowest))) == 0) ? left.Lowest : BorrowPattern.None;
-            }
-
-            bit <<= 1;
-        }
-        while (!(borrows = borrows.Next(varying)).IsNone);
-        return numbers;
-    }
+    // SPEC 8.15.2, 15.6.5: the pair binders of the body of `origin`, a region that is taken in one case and not in another (TakenIn), so that A5 judges
+    // that body in each of its cases (ValueBinders); none for a region that is taken in every case or in none.
+    private BorrowPattern TakenBinders(BoundOrigin origin)
+        => this.Region(origin) is { Taken: not 0 and var taken } && this.VaryingBinders(this.RegionBody(origin)) is { } every &&
+            taken != PatternsIn(every, RegionCases.Every) ? every : BorrowPattern.None;
 
     // SPEC 14.9.2 step 2, 15.3.6: whether one of `types`, a join's sources, names an Origin of the body being bound without a candidate.
     private bool NamesCandidateless(List<BoundType> types)
