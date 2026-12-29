@@ -1534,7 +1534,7 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
     - **G3355** (class 3): a projection with a form at the call had the Origins of its Contract reference besides those of the form; at a call that sees the body it has those of the form alone.
   - **G4018** (class 4: small dense rings of definitions take longer since Q-1724) to UNSETTLED_CODE UC10, whose cause it shares; its other part, `refinement` 24, did not rise (the Middle's measurement, 12-29).
   - **G2181** (class 2, a false `InternalInvariant_Kd`) by Q-1748 U1 (DECISIONS R7-M793): a rejected Attribute's declaration no longer fails the Copy of its body's operands.
-  - **G1086** (a false `TransferRequired_Kd` under a failed `#Layout`): dev 5d3defad3 no longer gives it; its closing row in `FailedDeclarationUseTest` comes with Q-1748 U2.
+  - **G1086** (a false `TransferRequired_Kd` under a failed `#Layout`): dev 5d3defad3 no longer gives it; its closing row in `FailedDeclarationUseTest` (`m.lay+gen+cap+call`) came with Q-1748 U2 (W-728).
   - **G4019** (class 2, an internal error at `inc@((i32) -> i32)`) by Q-1764 (DECISIONS BU-107): `@` erases no function, so the written target is a Type mismatch; SPEC 13.5.3 says so.
   - **G716** (O-138 (a)'s checker for C imports) by Q-1756 (DECISIONS R7-M792): an import looks through one borrow, so there is no cycle to read; what is left, the limit of 32 structs by value, is G4026.
   - **G2507** (class 3) by Q-1759 (DECISIONS R7-M794): a projection reads the target of its subject; `ConformanceConditionTest.AProjectionReadsTheTargetOfAnOwnerLayer`.
@@ -1544,3 +1544,4 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G2013** (Front; class 1, no leak found) by Q-1757 (W-727, DECISIONS R7-M798; the owner's O-1345): it asked for a refusal that is gone; an exclusive raw Borrow at `static` is the duty of the `unsafe` code that forms it.
   - **G3984** (Middle; class 1, native, dev's own) by Q-1744 (W-728, DECISIONS R7-M801): the side that a cycle of regions reads was asked of each member, whose walk came back through its fellow.
   - **G3988** goes into G2972 with Q-1744 (W-728): the same cause by reading, not traced.
+  - **G406** (Middle; the owner's published Copy verdicts) by Q-1748 and Q-1749 (W-719, W-720, W-725, W-728; DECISIONS R7-M793, R7-M802): U0 to U4 are done. `TyCtxt.Sealed` proves on demand after Binding, wholly by the Type's form (138 questions, 0.15 ms over 45 programs): no work. Three places still prove Copy after Binding, and nobody has asked for them: the seven analysis files, `CopyPart`, `AddConstraintPremises`.

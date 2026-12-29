@@ -7,7 +7,7 @@ Updated: 2026-12-30 (W-727).
 | Plan | Session | What is left |
 | --- | --- | --- |
 | [G170 PlanB](<2026-10-20 G170 Premise Dependencies and Inference PlanB.md>) | Front | Its last unit, Q-1666, by the owner's design of 2026-12-29 (DECISIONS Q95) |
-| [Published Copy Verdicts](<2026-11-03 Published Copy Verdicts Plan.md>) | Middle, Back | U4 (W-719), U3 (Q-1749, W-720), U0, the comparison of the new rule with today's answers, and U1 (Q-1748, W-725) are done; Q-1748: U2, in review |
+| [Published Copy Verdicts](<2026-11-03 Published Copy Verdicts Plan.md>) | Middle, Back | U0 to U4 are done (W-719, W-720, W-725, W-728; DECISIONS R7-M793, R7-M802); U2 is built without the plan's step and rows (R7-M802 says why). Left: the last check |
 | [At Operations](<2026-12-28 At Operations and Implementation Plan.md>) | Back | AT1 is done (Q-1750, W-721, DECISIONS R7-M784); AT2 to AT5 are step 2, after Accessor Result Contracts |
 
 ## 1. G170 PlanB
