@@ -419,7 +419,7 @@ public sealed partial class Binding
             }
 
             var (stated, published) = (pattern is not null && this.definition is not null, this.binding.publishesConditions is not null);
-            return (published ? stated : InComparison(this.comparison) && !this.binding.formingBody.IsBody) ? null : this.binding.OwedEvidence(type, this.use, this.comparison, stated);
+            return (published ? stated : InComparison(this.comparison) && !this.binding.formingBody.IsBody) ? null : this.binding.OwedEvidence(type, new(this.binding.RelationScope(this.use, this.comparison)!, this.use, this.comparison, Stated: stated));
         }
 
         // One step of a part above a borrow layer: its Type's next clause, in the pattern part's terms (the same clause of the pattern
