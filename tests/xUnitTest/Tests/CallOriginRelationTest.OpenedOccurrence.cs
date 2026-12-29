@@ -232,15 +232,15 @@ public partial class CallOriginRelationTest
     public void ALayerOfTheReceiversTypeGivesEachRegionItsOwnOrigin(string form, string body, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, LayerTypes + "func f" + body + Main, records);
 
-    // SPEC 8.2.3, 15.6.1 (the owner's O-851 (B), DECISIONS R7-M413): a Type identity is proven from the premises alone, before a call fixes a region, so a receiver whose member or
-    // whose Type states one keeps its Origins (Binding.SelectedOccurrence), and a Contract Constraint reads no candidate of a `var`'s region. fixed-v and contract-v are valid and
-    // agree only at Origins of the call or of the body: a limit, as for the function of the same contract (function-v; PLAN G710).
+    // SPEC 8.2.3, 15.6.1 (the owner's O-851 (B), DECISIONS R7-M413): a Type identity between two finite Origins is proven from the premises alone, before a call fixes a region, so a receiver
+    // whose member or whose Type states one keeps its Origins (Binding.SelectedOccurrence). fixed-v is valid and agrees only at Origins of the call: a limit, as for the function of the same
+    // contract (function-v; PLAN G710). contract-v relates a `var`'s region, which its body judges (DECISIONS Q72; TypeIdentityTest.BodyRegions).
     [Theory]
     [InlineData("equal-v", "(k: ref/Bw<ref{origin n}/i32>, x: ref{n}/i32) -> i32\n    return k.at(x, .None)\n", "")]
     [InlineData("other-i", "(k: ref/Bw<ref{origin n}/i32>, x: ref{n}/i32, y: ref{origin d}/i32) -> i32\n    n outlives d\n    return k.at(x, .Some(y))\n", "UnprovenOriginRelation_Kd: return k.at(x, .Some(y))")]
     [InlineData("fixed-v", "(k: ref/Bw<ref{origin n}/i32>, x: ref{origin d}/i32) -> i32\n    n outlives d\n    return k.at(x, .None)\n", "UnprovenConstraint_Kd: return k.at(x, .None)")]
     [InlineData("function-v", "(k: ref{origin n}/i32, x: ref{origin d}/i32) -> i32\n    n outlives d\n    return ident(k, x)\n", "UnprovenConstraint_Kd: return ident(k, x)")]
-    [InlineData("contract-v", "(r: ref{origin w}/i32, s: uniq/ref{w}/i32) -> ()\n    var f = Kr.init(s)\n    each(r, f@uniq)\n", "UnprovenConstraint_Kd: each(r, f@uniq)")]
+    [InlineData("contract-v", "(r: ref{origin w}/i32, s: uniq/ref{w}/i32) -> ()\n    var f = Kr.init(s)\n    each(r, f@uniq)\n", "")]
     public void ATypeIdentityReadsNoOriginThatACallFixes(string form, string body, string records)
     {
         const string Types =

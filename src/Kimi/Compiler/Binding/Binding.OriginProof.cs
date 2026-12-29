@@ -32,10 +32,14 @@ public sealed partial class Binding
     // 0 B), each reader's segment from the end it found when it built its query, formed or dropped and truncated when it returns.
     private readonly List<BindingObligation> comparisonRows = new();
 
-    // SPEC 15.6.1 ("one of that body's relations and is judged with them"): the relations over a region that a Callable condition of a use left as rows of its body
+    // SPEC 15.6.1 ("one of that body's relations and is judged with them"), 8.2.3: the relations over a region that a condition of a use left as rows of its body
     // (OweRelations), by the use and the condition as its proof normalizes it: a range of the rows' keys. Its one reader is that proof, which forms no row (LeftToBody).
     private readonly Dictionary<(SourceRef Use, BoundConstraint Clause), (int Start, int Count)> owedRows = new();
     private readonly List<ObligationKey> owedKeys = new();
+
+    // The places of the two Types that LeavesPlaces compares, reused.
+    private readonly List<(BoundOrigin Reference, BoundOrigin Conformance)> identityPlaces = new();
+    private readonly HashSet<(BoundType Reference, BoundType Conformance)> identityMet = new();
 
     // The one version of the Origin state that premise environments are built from: Origin declarations' formation and replacements,
     // local initializer inference (each bound it takes: RecordInitializerBound), inherited declarations, every new obligation (AddObligation; R5 and

@@ -6274,10 +6274,15 @@ public sealed partial class Binding
                 return;
             }
 
-            var completed = body == this.completedBody;
-            if (completed && row.Stated)
+            var completed = body == this.completedBody || row.OnlyChecks;
+            if (completed && (row.Stated || row.OnlyChecks))
             {
                 this.MarkChecked(target); // A late use's (JudgeOpenUses). What a result's fit asks is none: the published Origin "is no end of a chain of a region that the result names" (15.8.2).
+            }
+
+            if (row.OnlyChecks)
+            {
+                this.Take(target, this.BodyFunction(body), BorrowPattern.None); // The clause was proven with the end's value, as Owned is.
             }
 
             if (!completed && !Omitted(source))
@@ -6292,7 +6297,7 @@ public sealed partial class Binding
 
             if (!OnlyStated(row) && (completed || (!Omitted(source) && !Omitted(target))))
             {
-                this.RecordRowSupply(bound with { Origin = source }, target, body); // of an omitted end the row recorded again gives it (RecordReplacedRows)
+                this.RecordRowSupply(bound with { Origin = source }, target, row); // of an omitted end the row recorded again gives it (RecordReplacedRows)
             }
         }
 
@@ -6411,23 +6416,23 @@ public sealed partial class Binding
 
         var bound = this.BoundOf(row);
         var (longer, shorter) = (this.SuppliedAtUse(row.Longer!, row), this.SuppliedAtUse(row.Shorter!, row));
-        this.RecordRowSupply(bound with { Origin = longer }, shorter, row.Body);
+        this.RecordRowSupply(bound with { Origin = longer }, shorter, row);
         if (row.Equality)
         {
-            this.RecordRowSupply(bound with { Origin = shorter }, longer, row.Body);
+            this.RecordRowSupply(bound with { Origin = shorter }, longer, row);
         }
     }
 
-    // SPEC 15.8.2, 15.6.5: a row of `body`, formed now, supplies `bound`'s Origin, in its cases, at each end of `target` (SupplyTargets); Own, as no body nested in `body` does. A finished
-    // body (completedBody) supplies only at the regions of the bodies around it: its rows ask what its own regions hold and are no new source there. What was supplied there before
+    // SPEC 15.8.2, 15.6.5: `row`, formed now, supplies `bound`'s Origin, in its cases, at each end of `target` (SupplyTargets); Own, as no body nested in its body does. A finished
+    // body (completedBody), and a row that only checks, supplies only at the regions of the bodies around it: its rows ask what its own regions hold and are no new source there. What was supplied there before
     // goes on to a region's value all the same (HandBounds).
-    private void RecordRowSupply(in RegionBound bound, BoundOrigin target, ExecutableBody body)
+    private void RecordRowSupply(in RegionBound bound, BoundOrigin target, in BindingObligation row)
     {
         foreach (var (end, cases, meet, value) in this.SupplyTargets(target))
         {
-            if (body != this.completedBody || EnclosingAtom(end, body))
+            if ((row.Body != this.completedBody && !row.OnlyChecks) || EnclosingAtom(end, row.Body))
             {
-                this.RecordSupply(new(bound.Origin, bound.Cases.And(cases)) { Own = true }, end, meet, value, body);
+                this.RecordSupply(new(bound.Origin, bound.Cases.And(cases)) { Own = true }, end, meet, value, row.Body);
             }
         }
     }

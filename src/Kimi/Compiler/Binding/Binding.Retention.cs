@@ -549,12 +549,13 @@ public sealed partial class Binding
         return agreed;
     }
 
-    private static void ConformanceArguments(
+    // Whether no two parts are left unread that are not one: an abstract Type has no places, as identical projections identify neither subjects nor arguments (SPEC 8.2.3).
+    private static bool ConformanceArguments(
         List<(BoundOrigin Reference, BoundOrigin Conformance)> agreed, HashSet<(BoundType Reference, BoundType Conformance)> met, BoundType reference, BoundType conformance)
     {
         if (reference.IsAbstractType || conformance.IsAbstractType || !met.Add((reference, conformance)))
         {
-            return; // An abstract Type has no places: identical projections identify neither subjects nor arguments (SPEC 8.2.3).
+            return !(reference.IsAbstractType || conformance.IsAbstractType) || ReferenceEquals(reference, conformance);
         }
 
         if (reference.Origin is { } a && conformance.Origin is { } b)
@@ -567,10 +568,13 @@ public sealed partial class Binding
             agreed.Add((reference.OriginArguments[i], conformance.OriginArguments[i]));
         }
 
+        var whole = true;
         for (var i = 0; i < reference.Components.Count && i < conformance.Components.Count; i++)
         {
-            ConformanceArguments(agreed, met, reference.Components[i], conformance.Components[i]);
+            whole &= ConformanceArguments(agreed, met, reference.Components[i], conformance.Components[i]);
         }
+
+        return whole;
     }
 
     // A row that some use must prove: the relation of an Origin to itself or to `static` constrains none (O-829 (D) point 2).
@@ -1231,7 +1235,7 @@ public sealed partial class Binding
     {
         { Kind: ConstraintKind.And, Left: { } left, Right: { } right } => this.HasEvidence(left) && this.HasEvidence(right),
         { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } =>
-            this.KnownConformance(subject, contract.Type!, default, out _) is not null || ImplTable.Builtin(subject, contract).Kind != ImplTable.BuiltinKind.None,
+            this.KnownConformance(subject, contract.Type!, default) is not null || ImplTable.Builtin(subject, contract).Kind != ImplTable.BuiltinKind.None,
         _ => true,
     };
 
@@ -1334,7 +1338,7 @@ public sealed partial class Binding
         var (subject, contract) = premise.Kind == ConstraintKind.Contract ? (premise.Subject!, premise.Contract) : default;
         List<(BoundConformance Identity, BoundType Reference)> known = [];
         var asked = contract?.Type;
-        var one = asked is null ? null : this.KnownConformance(subject!, asked, default, out known);
+        var one = asked is null ? null : this.KnownConformance(subject!, asked, default, known);
         var declared = known.Count > 0 && !IntrinsicContract.Of(contract!.Intrinsic).Judged;
         var proof = declared ? ConstraintProof.Proven : this.ProveConstraint(premise, scope, QuerySite.AfterPass);
         if (proof == ConstraintProof.Refuted)

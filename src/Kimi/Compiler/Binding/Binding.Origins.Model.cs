@@ -597,6 +597,10 @@ public readonly record struct BindingObligation(BindingObligationKind Kind, Koto
     // SPEC 15.8.2 ("a callable that either calls, hands on or converts may supply, a callable by its contract"): a relation of a comparison that holds, whatever
     // proves it (Binding.PublishSupply). It is no row and no premise: only the reader that forms the comparison's rows takes it (FormComparisonRows, OweRelations), as a supply. A premise of a callee's input is one too (SupplyInput), which FormBodyRelation records.
     internal bool SupplyOnly { get; init; }
+
+    // SPEC 15.3.6, 10.1: a relation that a Constraint needs because it identifies two Types or compares the arguments of a Contract reference (Binding.OweRelations). It "takes no part in
+    // a candidate": a region with one is read in it as that candidate, and one without stays an inferred region, through which it forms chains with the body's other relations.
+    internal bool OnlyChecks { get; init; }
 }
 
 internal enum TypePosition : byte

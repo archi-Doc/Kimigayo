@@ -163,18 +163,23 @@ public sealed partial class Binding
         return behind.Count > TyCtxt.FlowBound ? type : new PlacesAgain(this, apart).Part(this.types.Numbered(made, first), default);
     }
 
-    // NamesCallable of a member's clauses and of the conditions of the block that holds it (MemberAtoms).
-    private static bool NamesCallable(BindingSymbol member)
+    // Whether a use may leave the relations of one of `constraint`'s conjuncts to its body (LeavesRelations).
+    private static bool RelatesOrigins(BoundConstraint? constraint)
+        => constraint is { Kind: ConstraintKind.Callable or ConstraintKind.TypeIdentity } || (constraint is { Kind: ConstraintKind.Contract, Contract: { } contract } && HasArguments(contract)) ||
+            (constraint is { Kind: ConstraintKind.And } && (RelatesOrigins(constraint.Left) || RelatesOrigins(constraint.Right)));
+
+    // RelatesOrigins of a member's clauses and of the conditions of the block that holds it (MemberAtoms).
+    private static bool RelatesOrigins(BindingSymbol member)
     {
         var named = false;
         for (var i = 0; !named && member.Declaration is FunctionKoto { TypeConstraints: var clauses } && i < clauses.Count; i++)
         {
-            named = clauses[i] is IsKoto clause && NamesCallable(HirTables.Constraint(clause));
+            named = clauses[i] is IsKoto clause && RelatesOrigins(HirTables.Constraint(clause));
         }
 
         for (var i = 0; !named && member.ConditionalDeclaration?.Operands[1] is SyntaxFormKoto premises && i < premises.Operands.Length; i++)
         {
-            named = NamesCallable(HirTables.Constraint((IsKoto)premises.Operands[i]));
+            named = RelatesOrigins(HirTables.Constraint((IsKoto)premises.Operands[i]));
         }
 
         return named;
@@ -1231,8 +1236,8 @@ public sealed partial class Binding
 
     private void OweMemberEvidence(BindingSymbol member, in CallSubstitution substitution, BoundType? declaringType, BindingScope scope, Koto use)
     {
-        // Where no path publishes a condition, a use owes and supplies nothing but by a Callable one of the member's own.
-        if (this.publishesConditions != false || NamesCallable(member))
+        // Where no path publishes a condition, a use owes and supplies nothing but by one of the member's own that relates Origins.
+        if (this.publishesConditions != false || RelatesOrigins(member))
         {
             foreach (var atom in this.MemberAtoms(member, substitution, declaringType, scope))
             {
@@ -1382,7 +1387,7 @@ public sealed partial class Binding
         {
             var view = this.retentionViews.Instantiated;
             asked = this.Seen(asked, view);
-            var holds = this.ProveConstraint(Atom(this.KnownConformance(self, asked, view, out _)?.Reference ?? asked), scope, QuerySite.AfterPass) == ConstraintProof.Proven;
+            var holds = this.ProveConstraint(Atom(this.KnownConformance(self, asked, view)?.Reference ?? asked), scope, QuerySite.AfterPass) == ConstraintProof.Proven;
             return this.EvidenceOf([Atom(asked)], new(scope, use, comparison, Given: true, Available: holds, PassesLoans: true));
         }
         finally
@@ -1598,6 +1603,7 @@ public sealed partial class Binding
 
     private void OweEvidence(BoundConstraint constraint, BindingScope scope, Koto use, in CallableInstance comparison = default)
     {
+        this.OweRelations(constraint, new(scope, OutsideInputs(use))); // It rests on no column, and the publication may follow the reading of its regions.
         if (this.publishesConditions != true)
         {
             if (this.publishesConditions is null)
@@ -1605,7 +1611,6 @@ public sealed partial class Binding
                 this.HoldEvidence(constraint, null, new(scope, use, comparison));
             }
 
-            this.OweRelations(constraint, new(scope, OutsideInputs(use))); // It rests on no column, and the publication may follow the reading of its regions.
             return;
         }
 
@@ -1766,8 +1771,8 @@ public sealed partial class Binding
         return rows;
     }
 
-    // What a use in a body owes by a Callable condition, of a conjunction each such operand, whose subject's comparison with the required signature is read once more with a sink:
-    // - SPEC 15.6.1: where it holds, each relation that it leaves over a region of the body is a row of the body, which A5 judges, and its proof reads it so (owedRows).
+    // What a use in a body owes by a condition that relates Origins, of a conjunction each such operand, whose comparison is read once more with a sink (LeavesRelations):
+    // - SPEC 15.6.1, 15.3.6: where it holds, each relation that it leaves over a region of the body is a row of the body, which A5 judges, and its proof reads it so (owedRows).
     // - SPEC 15.8.2 ("a callable that either calls, hands on or converts may supply, a callable by its contract"): whoever's condition the evidence of a body's use rests on,
     //   a callee's, a conformance's or a Contract's, may call its subject, so all that the comparison relates is supplied there.
     private void OweRelations(BoundConstraint constraint, in EvidenceUse at)
@@ -1781,7 +1786,7 @@ public sealed partial class Binding
 
         constraint = this.NormalizeProofConstraint(constraint, at.Scope, out _);
         var (start, first) = (this.comparisonRows.Count, this.owedKeys.Count);
-        var holds = this.LeavesCallable(constraint, at.Scope, at.Use);
+        var holds = this.LeavesRelations(constraint, at.Scope, at.Use);
         for (var i = start; i < this.comparisonRows.Count; i++)
         {
             var row = this.Stamped(this.comparisonRows[i]);
@@ -1790,7 +1795,7 @@ public sealed partial class Binding
                 this.AddObligation(this.comparisonRows[i]);
                 this.owedKeys.Add(new(row));
             }
-            else
+            else if (!row.OnlyChecks)
             {
                 this.RecordContractSupply(row);
             }
@@ -1802,6 +1807,52 @@ public sealed partial class Binding
         }
 
         this.DropComparisonRows(start);
+    }
+
+    // Whether the condition `constraint` holds at a use in the body being formed, each relation over a region of that body that it needs appended to comparisonRows: a Callable's comparison; an
+    // identity's two Types; and the arguments of a Contract reference, against those of the one conformance that states it but for Origins (KnownConformance: of several references none is
+    // selected, 8.2.3), whose own conditions the proof of that reference judges as they stand.
+    private bool LeavesRelations(BoundConstraint constraint, BindingScope scope, Koto use) => this.formingBody.IsBody && constraint switch
+    {
+        { Kind: ConstraintKind.Callable } => this.LeavesCallable(constraint, scope, use),
+        { Kind: ConstraintKind.TypeIdentity, Subject: { } one, RequiredType: { CarriesOrigin: true } other } => this.LeavesPlaces(one, other, scope, use),
+        { Kind: ConstraintKind.Contract, Subject: { } subject, Contract.Type: { CarriesOrigin: true } asked } => this.KnownConformance(subject, asked, default) is var (_, stated) &&
+            this.LeavesPlaces(asked, stated, scope, use) && this.ProveConstraint(this.Proposition(subject, this.BoundContractReference(stated)), scope, QuerySite.Nested) == ConstraintProof.Proven,
+        _ => false,
+    };
+
+    // SPEC 8.2.3, 15.3.6: whether two Types are one but for the Origins at their places, each of which outlives the other, operand by operand of the longer end and never of the shorter one: by
+    // the premises, or by a row of the body where an end, as the use reads it, is or holds a region of the body. Two finite Origins and two raw Borrows agree by the premises alone (DECISIONS Q72).
+    private bool LeavesPlaces(BoundType one, BoundType other, BindingScope scope, Koto use)
+    {
+        var (places, met, body) = (this.identityPlaces, this.identityMet, ScopeBody(scope));
+        places.Clear();
+        met.Clear();
+        var holds = ReferenceEquals(this.types.Erase(one), this.types.Erase(other)) && this.OneButForFreeOrigins(one, other, scope) && ConformanceArguments(places, met, one, other);
+        for (var i = 0; holds && i < places.Count; i++)
+        {
+            holds = Leaves(places[i].Reference, places[i].Conformance) && Leaves(places[i].Conformance, places[i].Reference);
+        }
+
+        return holds;
+
+        bool Leaves(BoundOrigin longer, BoundOrigin shorter)
+        {
+            var (holds, unused) = (true, false);
+            for (var i = 0; holds && i < AtomCount(longer); i++)
+            {
+                var atom = AtomAt(longer, i);
+                var (from, to) = (this.IdentityEnd(atom, scope.Owner, body, ref unused), this.IdentityEnd(shorter, scope.Owner, body, ref unused));
+                if (!this.OriginOutlivesRead(from, to, scope.Owner, ref unused))
+                {
+                    holds = (InferredIn(from, this.formingBody) || InferredIn(to, this.formingBody)) && this.ClassedIn(atom, this.formingBody) && this.ClassedIn(shorter, this.formingBody) &&
+                        !this.CasedAtCall(atom) && !this.CasedAtCall(shorter);
+                    this.comparisonRows.Add(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, atom, shorter) { Cases = RegionCases.Every, OnlyChecks = true });
+                }
+            }
+
+            return holds;
+        }
     }
 
     // SPEC 15.6.1: the comparison of the Callable condition `constraint` at a use in the body being formed: whether it holds, each relation over a region of that body that it
@@ -1920,7 +1971,7 @@ public sealed partial class Binding
         List<(BoundConformance Identity, BoundType Reference)> known = [];
         if (type.Symbol is not null && (open || at.Given))
         {
-            var one = this.KnownConformance(type, asked, view, out known);
+            var one = this.KnownConformance(type, asked, view, known);
             selected = at.Given ? known.FirstOrDefault().Identity : one?.Identity; // Given, what each of several gives (WaysTo).
             if (open && selected is null && known.Count != 0)
             {
