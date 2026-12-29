@@ -53,8 +53,7 @@ public sealed partial class Binding
         FunctionKoto f => f.IsGenerated || f.IsConstructor || f.IsDestructor ||
             (f.ReturnType is null && !f.IsAnonymous) || IsUnitType(f.ReturnType) ||
             (HirTables.ClosureStorage(f) is not { InfersResult: true } && ReferenceEquals(HirTables.Symbol(f)?.Type, BoundType.Unit)),
-        PropertyAccessorKoto a => a.AccessorKind == PropertyAccessorKind.Set || IsUnitType(a.ReturnType) ||
-            (a.ReturnType is null && a.Parent is PropertyKoto property && IsUnitType(property.TypeKoto)),
+        PropertyAccessorKoto a => a.AccessorKind == PropertyAccessorKind.Set || IsUnitType(a.ResultType),
         _ => false,
     };
 

@@ -38,7 +38,7 @@ public sealed partial class Binding
         => (output >= 0 ? LendingInput(owner, output, shift) : owner switch
         {
             FunctionKoto function => function.ReturnType,
-            PropertyAccessorKoto accessor => accessor.ReturnType,
+            PropertyAccessorKoto accessor => accessor.ResultType,
             PropertyKoto property => property.TypeKoto,
             _ => null,
         }) ?? owner;

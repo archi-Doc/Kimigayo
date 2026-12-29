@@ -55,6 +55,10 @@ public sealed class PropertyAccessorKoto : DeclarationKoto, IOriginClauseOwner
     /// <summary>Gets the explicitly declared result Type and Origin, if present.</summary>
     public Koto? ReturnType { get; private set; }
 
+    /// <summary>Gets the Type the accessor results in, the place of a record of its result: a getter's written result, else its Property's
+    /// Type (SPEC 11.3, 11.4); <see langword="null"/> for a setter, which results in Unit.</summary>
+    public Koto? ResultType => this.AccessorKind == PropertyAccessorKind.Get ? this.ReturnType ?? (this.Parent as PropertyKoto)?.TypeKoto : null;
+
     /// <summary>Gets the explicit self parameter Type, or null when omitted. Instance accessors then use their default receiver.</summary>
     public Koto? ReceiverType { get; private set; }
 

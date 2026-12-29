@@ -435,12 +435,6 @@ public sealed partial class Binding
             return ConstraintProof.Unknown;
         }
 
-        if (accessor.Kind == PropertyAccessorKind.Set && !ReferenceEquals(accessor.Result, BoundType.Unit))
-        {
-            this.RecordTypeMismatch(syntax!, syntax!, accessor.Result!, BoundType.Unit, ComparisonFailure.Shape);
-            return ConstraintProof.Error;
-        }
-
         var domain = property.Declaration.IsContractRequirement ? HirTables.Symbol(property.Symbol.Scope.Owner)! : accessor.SignatureSymbol!;
         // SPEC 9.4.4: each accessor component is its own part (one problem each).
         var exposed = false;
