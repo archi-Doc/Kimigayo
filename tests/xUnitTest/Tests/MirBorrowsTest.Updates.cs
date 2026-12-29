@@ -19,10 +19,10 @@ public sealed partial class MirBorrowsTest
         struct UGauge
             var hits: i32 = 0
             public var mark: i32 = 0
-                set(value: i32) -> () => storage = value
+                set(value: i32) => storage = value
             public computed level: i32
-                get() -> i32 => self.hits
-                set(value: i32) -> () => self.hits = value
+                get() => self.hits
+                set(value: i32) => self.hits = value
             public init() => ()
 
         """;
@@ -39,7 +39,7 @@ public sealed partial class MirBorrowsTest
                 group G
                     public var m: i32 = 0
                     public var n: i32 = 1
-                        get() -> i32
+                        get()
                             storage = 5
                             return 1
                         set
@@ -47,17 +47,17 @@ public sealed partial class MirBorrowsTest
                 group G2
                     public var m: i32 = 0
                     public var n: i32 = 1
-                        get() -> i32
+                        get()
                             G2.m = 5
                             return 1
                         set
                     func o() => {{name.Replace("G", "G2", StringComparison.Ordinal)}} += 1
                 group G3
                     public var n: i32 = 1
-                        get() -> i32
+                        get()
                             storage = 5
                             return 1
-                        set(value: i32) -> () => storage = value
+                        set(value: i32) => storage = value
                     func c() => {{name.Replace("G", "G3", StringComparison.Ordinal)}} += 1
                 """));
 

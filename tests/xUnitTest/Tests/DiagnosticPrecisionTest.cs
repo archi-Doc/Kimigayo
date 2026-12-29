@@ -97,12 +97,12 @@ public class DiagnosticPrecisionTest
     [InlineData("public func main()\n    let counter = 1\n    counter += 1", "counter", "counter cannot be written")]
 
     // A check that compares no Types still names the two sides it holds (R7-E3 E3a-2): a `not` operand, a signed literal, a typed
-    // borrow's referent, a pointer conversion's target and a `get` result against its Property's Type.
+    // borrow's referent, a pointer conversion's target and a stored `set` input against its Property's Type.
     [InlineData("public func main()\n    let n = 1\n    let b = not n", "not n", "expected bool, found i32")]
     [InlineData("public func main()\n    let x: i32 = -1.5", "-1.5", "expected i32, found floating-point literal")]
     [InlineData("public func main()\n    let v: i32 = 1\n    let r = v@ref/i64", "v@ref/i64", "expected i64, found i32")]
     [InlineData("unsafe func f(p: raw/i32) -> f64 => p@f64\npublic func main() => ()", "p@f64", "expected f64, found raw/i32")]
-    [InlineData("struct S\n    public computed item: i32\n        get(self: ref/Self) -> bool => true\npublic func main() => ()", "get(self: ref/Self) -> bool => true", "expected i32, found bool")]
+    [InlineData("struct S\n    public var item: i32\n        set(self: uniq/Self, value: bool) => ()\n    public init() => self.item = 0\npublic func main() => ()", "set(self: uniq/Self, value: bool) => ()", "expected i32, found bool")]
 
     // R7-E3 E3c-2: a guard's Type, a construction at its expected Type and a floating-point literal at a generic integer position, plain
     // and signed, name the two sides they compared.
@@ -167,7 +167,7 @@ public class DiagnosticPrecisionTest
     [InlineData("func f(flag: bool) -> i32\n    label a: loop\n        label b: loop\n            label c: loop\n                if flag => exit to c\n                if flag => exit to a\n                exit to b\npublic func main() => ()", "FunctionFallthrough_Kd")]
     [InlineData("func f(flag: bool) -> i32\n    label a: loop\n        label b: loop\n            label c: loop\n                if flag => exit to c\n                if flag => continue to a\n                exit to b\npublic func main() => ()", "")]
     [InlineData("func f(flag: bool) -> i32\n    if flag\n        yield\n    else => return 1\npublic func main() => ()", "DiscardedTransferTarget_Kd")]
-    [InlineData("struct S\n    public var v: i32 = 0\n    public computed w: i32\n        get(self: ref/Self) -> i32\n            if self.v == 1 => return 1\npublic func main() => ()", "FunctionFallthrough_Kd")]
+    [InlineData("struct S\n    public var v: i32 = 0\n    public computed w: i32\n        get(self: ref/Self)\n            if self.v == 1 => return 1\npublic func main() => ()", "FunctionFallthrough_Kd")]
     // A fallthrough that written syntax reaches beside an unresolved condition is direct; one only past an unresolved expression is
     // derived from it (Binding.GuessedCompletion), so the failure alone is published.
     [InlineData("func f(flag: bool) -> i32\n    if flag\n        if missing => return 1\npublic func main() => ()", "FunctionFallthrough_Kd,UnresolvedBinding_Kd")]

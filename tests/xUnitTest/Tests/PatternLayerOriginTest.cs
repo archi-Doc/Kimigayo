@@ -16,10 +16,10 @@ public class PatternLayerOriginTest
     private const string Parameter = "r: ref{origin a}/uniq{origin b}/Option<i32>";
 
     // A getter result of (E, i32), of E and of a pair application, and two helpers.
-    private const string Declarations = "struct Holder<E>\n    public computed p: (E, i32)\n        get(self: ref/Self) -> (E, i32)\n            $abort(\"p\")\n" +
-        "struct Single<E>\n    public computed v: E\n        get(self: ref/Self) -> E\n            $abort(\"v\")\n" +
+    private const string Declarations = "struct Holder<E>\n    public computed p: (E, i32)\n        get(self: ref/Self)\n            $abort(\"p\")\n" +
+        "struct Single<E>\n    public computed v: E\n        get(self: ref/Self)\n            $abort(\"v\")\n" +
         "struct Applied<s/T> {origin a}\n    s is value or valueborrow\n    public let anchor: ref{a}/i32\n" +
-        "    public computed o: s{a}/Option<i32>\n        get(self: ref/Self) -> s{a}/Option<i32>\n            $abort(\"o\")\n" +
+        "    public computed o: s{a}/Option<i32>\n        get(self: ref/Self)\n            $abort(\"o\")\n" +
         "func use<T>(value: ref/T) => ()\nfunc same<T>(a: ref/T, b: ref/T) -> bool => true\n";
 
     [Fact]

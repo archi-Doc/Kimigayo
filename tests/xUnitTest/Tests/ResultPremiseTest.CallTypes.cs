@@ -112,14 +112,14 @@ public partial class ResultPremiseTest
 
     private const string ItemGetterBy = "    public let n: i32\n    public init(t: ref/T, r: uniq/ref{d}/i32) => self.n = 0\n";
 
-    private const string ItemGetterIt = "    public computed it: Option<ref{d}/T.(Source).Item>\n        get() -> Option<ref{d}/T.(Source).Item> => .None\n";
+    private const string ItemGetterIt = "    public computed it: Option<ref{d}/T.(Source).Item>\n        get() => .None\n";
 
     private const string ItemMethod = "    public func it(self: ref/Self) -> Option<ref{d}/T.(Source).Item> => .None\n";
 
     private const string ItemLocals = SourceItem + PickItem + TakeAt + SinkAt + SinkInput + ItemGetter + ItemGetterBy + ItemMethod + PickG + OuterE;
 
     private const string ItemReceivers = SourceItem + PickItem + TakeAt + ItemGetter + ItemGetterBy + ItemMethod +
-        "    public computed sv: Option<ref{d}/T.(Source).Item>\n        get() -> Option<ref{d}/T.(Source).Item> => .None\n        set(value: Option<ref{d}/T.(Source).Item>) -> ()\n            return\n" +
+        "    public computed sv: Option<ref{d}/T.(Source).Item>\n        get() => .None\n        set(value: Option<ref{d}/T.(Source).Item>)\n            return\n" +
         PickG + "func pickt<T>(g: ref/G<T>{origin d}) -> Option<ref{d}/T>\n    T is Source\n    return .None\n" + SinkAt + OuterE;
 
     private const string GetterNoIdentity = SourceItem + PickItem + TakeAt + ItemGetter + ItemGetterBy + ItemGetterIt + SinkAt + OuterE + "#\n    U is Source\n    let k = G.init(s, y)\n    let w = k.it\n    sink(w@move, y)\n";
@@ -447,7 +447,7 @@ public partial class ResultPremiseTest
         { "wis", NeedStatic + "func carry<W, U>(k: Ph<W>, h: ref/H<U>{static}, p: ref{origin e}/i32) -> ref{e}/i32\n    W is Sq<U>\n#    let g = need<W, H<U>{static}>\n    return g(h, p)\n", "    U is Owned\n", "let g = need<W, H<U>{static}>" },
         { "fx-res", NeedResult + CarrySx + "    return need<W>(p).0\n", COutlivesE, "return need<W>(p).0" },
         { "fx-ivr", NeedResult + CarrySx + "    let g = need<W>\n    return g(p).0\n", COutlivesE, "return g(p).0" },
-        { "pc-get", ChainContract + "struct Gt<T> {origin z}\n" + ChainIsSr + "    public let r: ref{z}/i32\n    public init(r: ref{z}/i32) => self.r = r\n    public computed it: (ref{z}/i32, Option<ref{z}/(T.(Hd).A.(Sr).Item)>)\n        get() -> (ref{z}/i32, Option<ref{z}/(T.(Hd).A.(Sr).Item)>) => (self.r, .None)\n" + CarryHd + "    let x = Gt<V>.init(p)\n    return x.it.0\n", UAtE, "return x.it.0" },
+        { "pc-get", ChainContract + "struct Gt<T> {origin z}\n" + ChainIsSr + "    public let r: ref{z}/i32\n    public init(r: ref{z}/i32) => self.r = r\n    public computed it: (ref{z}/i32, Option<ref{z}/(T.(Hd).A.(Sr).Item)>)\n        get() => (self.r, .None)\n" + CarryHd + "    let x = Gt<V>.init(p)\n    return x.it.0\n", UAtE, "return x.it.0" },
         { "pc-ctr", ChainContract + "struct Ct<T> {origin z}\n" + ChainIsSr + "    public let r: ref{z}/i32\n    public init(w: Option<ref{z}/(T.(Hd).A.(Sr).Item)>, p: ref{z}/i32) => self.r = p\n" + CarryHd + "    let x = Ct<V>.init(.None, p)\n    return x.r\n", UAtE, "let x = Ct<V>.init(.None, p)" },
         { "tpl", "func need<T>(w: Option<ref{origin z}/((i32, T.(Sr).Item))>, p: ref{z}/i32) -> ref{z}/i32\n    T is Sr\n    return p\n" + CarrySq + "    return need<W>(.None, p)\n", UAtE, "return need<W>(.None, p)" },
         { "fnh", "func need<T>(w: Option<ref{origin z}/((T.(Sr).Item) -> i32)>, p: ref{z}/i32) -> ref{z}/i32\n    T is Sr\n    return p\n" + CarrySq + "    return need<W>(.None, p)\n", UAtE, "return need<W>(.None, p)" },

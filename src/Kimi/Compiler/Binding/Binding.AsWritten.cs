@@ -45,8 +45,8 @@ public sealed partial class Binding
 
     // SPEC 8.6.3, 8.5.5 (R7-C2e2 e2-5b, design R3.2, R3.3.6): a requirement's or an implementation's signature part as written, so a
     // comparison reads both sides in one image: a function's parameter at `position` or its result (position InputCount); an accessor's
-    // value input (1) or result (InputCount) as its declaration writes it, else as its Property's Type writes it where the part is that
-    // Type (a standard accessor's, a getter's unwritten result), and its stored Field at InputCount + 1; an accessor's receiver is formed;
+    // value input (1) as its declaration writes it, else as its Property's Type writes it where the part is that
+    // Type (a standard accessor's, a getter's result at InputCount), and its stored Field at InputCount + 1; an accessor's receiver is formed;
     // the formed Type where nothing is written, none where the header has none. Its readers form it in the comparison's scope
     // (ContractType), as the header's formation forms it in the declaration's (N3).
     private BoundType? WrittenSignaturePart(FnSig signature, int position)
@@ -65,11 +65,10 @@ public sealed partial class Binding
         }
         else
         {
-            // N1: the part its declaration writes; else the Property's Type where the part is it (Properties.cs:206-207 and :230: a
-            // standard accessor's value, a getter's unwritten result, the Field); the receiver and an implicit setter input are formed.
-            var result = position == signature.InputCount;
-            own = position == 0 || position > signature.InputCount || accessor!.IsStandard ? null : result ? accessor.Declaration?.ReturnType : accessor.Declaration?.ValueType;
-            syntax = own ?? (position != 0 && (position > signature.InputCount || (result ? accessor!.Kind == PropertyAccessorKind.Get : accessor!.IsStandard)) ? accessor!.Property.Declaration.TypeKoto : null);
+            // N1: the part its declaration writes; else the Property's Type where the part is it (BoundAccessor: a
+            // standard accessor's value, a getter's result, the Field); the receiver and an implicit setter input are formed.
+            own = position == 0 || position >= signature.InputCount || accessor!.IsStandard ? null : accessor.Declaration?.ValueType;
+            syntax = own ?? (position != 0 && (position > signature.InputCount || (position == signature.InputCount ? accessor!.Kind == PropertyAccessorKind.Get : accessor!.IsStandard)) ? accessor!.Property.Declaration.TypeKoto : null);
         }
 
         if (syntax is null || HirTables.TypeOf(syntax) is null || signature.IsWritten)

@@ -462,7 +462,6 @@ public class ArchitectureRulesTest
         "Binding.Positions.cs:ArgumentOf=2 declared", // PLAN G3008: a Type a declaration writes against its own parameters (SelfType).
         "Binding.Properties.cs:AccessorTypeMismatch=1 declared",
         "Binding.Properties.cs:BindAccessorBody=1 kind",
-        "Binding.Properties.cs:ValidateAccessor=1 declared",
         "Binding.PropertyMatching.cs:MatchPropertyOperation=2 declared",
         "Binding.Ranges.cs:BindFromEnd=1 kind",
         "Binding.Ranges.cs:BindPositionKey=1 kind",

@@ -2,701 +2,701 @@ getter count.Get @9
   _0: i32 return @9
   _1: ref/Counter arg self @9
   bb0:
-    * _0 = copy (*_1).0 @11
+    * _0 = copy (*_1).0 @10
       StorageDead(_1) @9
-      return @11
-setter count.Set @14
-  _0: () return @14
-  _1: uniq/Counter arg self @14
-  _2: i32 arg value @14
-  _3: () temp @17
-  _4: i32 temp (Assigned) @18
+      return @10
+setter count.Set @13
+  _0: () return @13
+  _1: uniq/Counter arg self @13
+  _2: i32 arg value @13
+  _3: () temp @15
+  _4: i32 temp (Assigned) @16
   bb0:
-      StorageLive(_3) @17
-      StorageLive(_4) @18
-    * _4 = copy _2 @21
-      (*_1).0 = move _4 @17
-      _3 = const () @17
-      StorageDead(_4) @18
-      StorageDead(_3) @17
-      _0 = const () @17
-      StorageDead(_2) @14
-      StorageDead(_1) @14
-      return @17
-fn format @29
-  _0: Result<(), BufferFull> return @34
-  _1: ref/Point arg self @30
-  _2: uniq/Utf8Writer arg writer @32
-  _3: Result<(), BufferFull> temp @41 s1
-  _4: uniq/Utf8Writer temp @44 s1
-  _5: Result<(), BufferFull> temp @41 s1
-  _6: uniq/Utf8Writer temp @41 s1
-  _7: string temp @46 s1
-  _8: ref/string temp @46 s1
-  _9: isize temp @41 s1
-  _10: Result<(), BufferFull> temp @41 s1
-  _11: uniq/Utf8Writer temp @41 s1
-  _12: ref/i32 temp @47 s1
-  _13: isize temp @41 s1
-  _14: Result<(), BufferFull> temp @41 s1
-  _15: uniq/Utf8Writer temp @41 s1
-  _16: string temp @50 s1
-  _17: ref/string temp @50 s1
-  _18: isize temp @41 s1
-  _19: ref/Utf8Writer temp @41 s1
-  _20: Result<(), BufferFull> temp (Result) @29
-  s1: lexical in s0 @39
+      StorageLive(_3) @15
+      StorageLive(_4) @16
+    * _4 = copy _2 @19
+      (*_1).0 = move _4 @15
+      _3 = const () @15
+      StorageDead(_4) @16
+      StorageDead(_3) @15
+      _0 = const () @15
+      StorageDead(_2) @13
+      StorageDead(_1) @13
+      return @15
+fn format @27
+  _0: Result<(), BufferFull> return @32
+  _1: ref/Point arg self @28
+  _2: uniq/Utf8Writer arg writer @30
+  _3: Result<(), BufferFull> temp @39 s1
+  _4: uniq/Utf8Writer temp @42 s1
+  _5: Result<(), BufferFull> temp @39 s1
+  _6: uniq/Utf8Writer temp @39 s1
+  _7: string temp @44 s1
+  _8: ref/string temp @44 s1
+  _9: isize temp @39 s1
+  _10: Result<(), BufferFull> temp @39 s1
+  _11: uniq/Utf8Writer temp @39 s1
+  _12: ref/i32 temp @45 s1
+  _13: isize temp @39 s1
+  _14: Result<(), BufferFull> temp @39 s1
+  _15: uniq/Utf8Writer temp @39 s1
+  _16: string temp @48 s1
+  _17: ref/string temp @48 s1
+  _18: isize temp @39 s1
+  _19: ref/Utf8Writer temp @39 s1
+  _20: Result<(), BufferFull> temp (Result) @27
+  s1: lexical in s0 @37
   flags 1
   bb0:
-      StorageLive(_3) @41 s1
-      StorageLive(_4) @44 s1
-    * _4 = &uniq (*_2): uniq/Utf8Writer @44 s1
-      StorageLive(_5) @41 s1
-      StorageLive(_6) @41 s1
-      _6 = &uniq two-phase (*_4): uniq/Utf8Writer @41 s1
-      StorageLive(_7) @46 s1
-      _7 = const "(" @46 s1
-      StorageLive(_8) @46 s1
-      _8 = &_7: ref/string @46 s1
-      _5 = write<string>(move _6, move _8) -> bb2 @41 s1
+      StorageLive(_3) @39 s1
+      StorageLive(_4) @42 s1
+    * _4 = &uniq (*_2): uniq/Utf8Writer @42 s1
+      StorageLive(_5) @39 s1
+      StorageLive(_6) @39 s1
+      _6 = &uniq two-phase (*_4): uniq/Utf8Writer @39 s1
+      StorageLive(_7) @44 s1
+      _7 = const "(" @44 s1
+      StorageLive(_8) @44 s1
+      _8 = &_7: ref/string @44 s1
+      _5 = write<string>(move _6, move _8) -> bb2 @39 s1
   bb1:
-      StorageLive(_19) @41 s1
-      _19 = &(*_4): ref/Utf8Writer @41 s1
-      _3 = status(move _19) -> bb8 @41 s1
+      StorageLive(_19) @39 s1
+      _19 = &(*_4): ref/Utf8Writer @39 s1
+      _3 = status(move _19) -> bb8 @39 s1
   bb2:
-      StorageLive(_9) @41 s1
-      _9 = discriminant(_5) @41 s1
-      switch copy _9 [0: bb3, otherwise: bb1] @41 s1
+      StorageLive(_9) @39 s1
+      _9 = discriminant(_5) @39 s1
+      switch copy _9 [0: bb3, otherwise: bb1] @39 s1
   bb3:
-      StorageLive(_10) @41 s1
-      StorageLive(_11) @41 s1
-      _11 = &uniq two-phase (*_4): uniq/Utf8Writer @41 s1
-      StorageLive(_12) @47 s1
-      _12 = &(*_1).0: ref/i32 @47 s1
-      _10 = write<i32>(move _11, move _12) -> bb4 @41 s1
+      StorageLive(_10) @39 s1
+      StorageLive(_11) @39 s1
+      _11 = &uniq two-phase (*_4): uniq/Utf8Writer @39 s1
+      StorageLive(_12) @45 s1
+      _12 = &(*_1).0: ref/i32 @45 s1
+      _10 = write<i32>(move _11, move _12) -> bb4 @39 s1
   bb4:
-      StorageLive(_13) @41 s1
-      _13 = discriminant(_10) @41 s1
-      switch copy _13 [0: bb5, otherwise: bb1] @41 s1
+      StorageLive(_13) @39 s1
+      _13 = discriminant(_10) @39 s1
+      switch copy _13 [0: bb5, otherwise: bb1] @39 s1
   bb5:
-      StorageLive(_14) @41 s1
-      StorageLive(_15) @41 s1
-      _15 = &uniq two-phase (*_4): uniq/Utf8Writer @41 s1
-      StorageLive(_16) [clear f0] @50 s1
-      _16 = const ")" [set f0] @50 s1
-      StorageLive(_17) @50 s1
-      _17 = &_16: ref/string @50 s1
-      _14 = write<string>(move _15, move _17) -> bb6 @41 s1
+      StorageLive(_14) @39 s1
+      StorageLive(_15) @39 s1
+      _15 = &uniq two-phase (*_4): uniq/Utf8Writer @39 s1
+      StorageLive(_16) [clear f0] @48 s1
+      _16 = const ")" [set f0] @48 s1
+      StorageLive(_17) @48 s1
+      _17 = &_16: ref/string @48 s1
+      _14 = write<string>(move _15, move _17) -> bb6 @39 s1
   bb6:
-      StorageLive(_18) @41 s1
-      _18 = discriminant(_14) @41 s1
-      switch copy _18 [0: bb7, otherwise: bb1] @41 s1
+      StorageLive(_18) @39 s1
+      _18 = discriminant(_14) @39 s1
+      switch copy _18 [0: bb7, otherwise: bb1] @39 s1
   bb7:
-      goto bb1 @41 s1
+      goto bb1 @39 s1
   bb8:
-      goto bb15 check bb16 @40 s1
+      goto bb15 check bb16 @38 s1
   bb9:
-      return @29
+      return @27
   bb10:
-      _0 = move _20 @29
-      goto bb9 @29
+      _0 = move _20 @27
+      goto bb9 @27
   bb11:
-      StorageDead(_2) @32
-      StorageDead(_1) @30
-      goto bb10 @29
+      StorageDead(_2) @30
+      StorageDead(_1) @28
+      goto bb10 @27
   bb12:
-      StorageDead(_19) @41 s1
-      StorageDead(_18) @41 s1
-      StorageDead(_17) @50 s1
-      drop _16 -> bb13 [flag f0] [clear f0] @50 s1
+      StorageDead(_19) @39 s1
+      StorageDead(_18) @39 s1
+      StorageDead(_17) @48 s1
+      drop _16 -> bb13 [flag f0] [clear f0] @48 s1
   bb13:
-      StorageDead(_16) [clear f0] @50 s1
-      StorageDead(_15) @41 s1
-      StorageDead(_14) @41 s1
-      StorageDead(_13) @41 s1
-      StorageDead(_12) @47 s1
-      StorageDead(_11) @41 s1
-      StorageDead(_10) @41 s1
-      StorageDead(_9) @41 s1
-      StorageDead(_8) @46 s1
-      drop _7 -> bb14 [keep] @46 s1
+      StorageDead(_16) [clear f0] @48 s1
+      StorageDead(_15) @39 s1
+      StorageDead(_14) @39 s1
+      StorageDead(_13) @39 s1
+      StorageDead(_12) @45 s1
+      StorageDead(_11) @39 s1
+      StorageDead(_10) @39 s1
+      StorageDead(_9) @39 s1
+      StorageDead(_8) @44 s1
+      drop _7 -> bb14 [keep] @44 s1
   bb14:
-      StorageDead(_7) @46 s1
-      StorageDead(_6) @41 s1
-      StorageDead(_5) @41 s1
-      StorageDead(_4) @44 s1
-      StorageDead(_3) @41 s1
-      goto bb11 @29
+      StorageDead(_7) @44 s1
+      StorageDead(_6) @39 s1
+      StorageDead(_5) @39 s1
+      StorageDead(_4) @42 s1
+      StorageDead(_3) @39 s1
+      goto bb11 @27
   bb15:
-      _20 = move _3 @40 s1
-      goto bb12 @40 s1
+      _20 = move _3 @38 s1
+      goto bb12 @38 s1
   bb16:
-      StorageDead(_19) @41 s1
-      StorageDead(_18) @41 s1
-      StorageDead(_17) @50 s1
-      drop _16 -> bb17 [keep] @50 s1
+      StorageDead(_19) @39 s1
+      StorageDead(_18) @39 s1
+      StorageDead(_17) @48 s1
+      drop _16 -> bb17 [keep] @48 s1
   bb17:
-      StorageDead(_16) @50 s1
-      StorageDead(_15) @41 s1
-      StorageDead(_14) @41 s1
-      StorageDead(_13) @41 s1
-      StorageDead(_12) @47 s1
-      StorageDead(_11) @41 s1
-      StorageDead(_10) @41 s1
-      StorageDead(_9) @41 s1
-      StorageDead(_8) @46 s1
-      drop _7 -> bb18 [keep] @46 s1
+      StorageDead(_16) @48 s1
+      StorageDead(_15) @39 s1
+      StorageDead(_14) @39 s1
+      StorageDead(_13) @39 s1
+      StorageDead(_12) @45 s1
+      StorageDead(_11) @39 s1
+      StorageDead(_10) @39 s1
+      StorageDead(_9) @39 s1
+      StorageDead(_8) @44 s1
+      drop _7 -> bb18 [keep] @44 s1
   bb18:
-      StorageDead(_7) @46 s1
-      StorageDead(_6) @41 s1
-      StorageDead(_5) @41 s1
-      StorageDead(_4) @44 s1
-      StorageDead(_3) @41 s1
-      StorageDead(_2) @32
-      StorageDead(_1) @30
-      unreachable @39
-setter item.Set @56
-  _0: () return @56
-  _1: uniq/Box arg self @56
-  _2: i32 arg value @56
-  _3: () temp @59
-  _4: i32 temp (Assigned) @60
+      StorageDead(_7) @44 s1
+      StorageDead(_6) @39 s1
+      StorageDead(_5) @39 s1
+      StorageDead(_4) @42 s1
+      StorageDead(_3) @39 s1
+      StorageDead(_2) @30
+      StorageDead(_1) @28
+      unreachable @37
+setter item.Set @54
+  _0: () return @54
+  _1: uniq/Box arg self @54
+  _2: i32 arg value @54
+  _3: () temp @56
+  _4: i32 temp (Assigned) @57
   bb0:
-      StorageLive(_3) @59
-      StorageLive(_4) @60
-    * _4 = copy _2 @61
-      (*_1).0 = move _4 @59
-      _3 = const () @59
-      StorageDead(_4) @60
-      StorageDead(_3) @59
-      _0 = const () @59
-      StorageDead(_2) @56
-      StorageDead(_1) @56
-      return @59
-getter level.Get @66
-  _0: i32 return @66
-  _1: ref/Box arg self @66
+      StorageLive(_3) @56
+      StorageLive(_4) @57
+    * _4 = copy _2 @58
+      (*_1).0 = move _4 @56
+      _3 = const () @56
+      StorageDead(_4) @57
+      StorageDead(_3) @56
+      _0 = const () @56
+      StorageDead(_2) @54
+      StorageDead(_1) @54
+      return @56
+getter level.Get @63
+  _0: i32 return @63
+  _1: ref/Box arg self @63
   bb0:
-    * _0 = copy (*_1).1 @68
+    * _0 = copy (*_1).1 @64
+      StorageDead(_1) @63
+      return @64
+fn init @65
+  _0: Box return (Receiver) @65
+  _1: () temp @66
+  _2: () temp @66
+  bb0:
+      StorageLive(_1) @66
+    * _0.0 = const 1_i32 @53
+    * _0.1 = const 2_i32 @62
+      StorageLive(_2) @66
+    * _2 = const () @66
+      StorageDead(_2) @66
+      _1 = const () @66
+      Deliver(_0) @65
       StorageDead(_1) @66
+      return @66
+fn top-level#0 @67
+  _0: () return @67
+  s1: lexical in s0 @68
+  bb0:
+      _0 = const () @68 s1
       return @68
-fn init @69
-  _0: Box return (Receiver) @69
-  _1: () temp @70
-  _2: () temp @70
+fn bump @69
+  _0: () return @69
+  _1: uniq/Counter arg counter @70
+  _2: i32 arg step @72
+  _3: () temp @74 s1
+  _4: i32 temp @78 s1
+  _5: uniq/Counter temp @76 s1
+  _6: i32 temp @75 s1
+  _7: ref/Counter temp @76 s1
+  _8: i32 temp @74 s1
+  _9: () temp @79 s1
+  _10: uniq/i32 temp @79 s1
+  s1: lexical in s0 @73
   bb0:
-      StorageLive(_1) @70
-    * _0.0 = const 1_i32 @55
-    * _0.1 = const 2_i32 @65
-      StorageLive(_2) @70
-    * _2 = const () @70
-      StorageDead(_2) @70
-      _1 = const () @70
-      Deliver(_0) @69
+      StorageLive(_3) @74 s1
+      StorageLive(_4) @78 s1
+    * _4 = copy _2 @78 s1
+      StorageLive(_5) @76 s1
+      _5 = &uniq two-phase (*_1): uniq/Counter @76 s1
+      StorageLive(_6) @75 s1
+      StorageLive(_7) @76 s1
+      _7 = &(*_1): ref/Counter @76 s1
+      _6 = count.Get(move _7) -> bb1 @75 s1
+  bb1:
+      StorageLive(_8) @74 s1
+      _8 = Add(copy _6, move _4) @74 s1
+      _3 = count.Set(move _5, move _8) -> bb2 @74 s1
+  bb2:
+      StorageDead(_8) @74 s1
+      StorageDead(_7) @76 s1
+      StorageDead(_6) @75 s1
+      StorageDead(_5) @76 s1
+      StorageDead(_4) @78 s1
+      StorageDead(_3) @74 s1
+      StorageLive(_9) @79 s1
+      StorageLive(_10) @79 s1
+    * _10 = &uniq two-phase (*_1).0: uniq/i32 @79 s1
+      (*_10) = Mul(copy (*_10), const 2_i32) @79 s1
+      _9 = const () @79 s1
+      StorageDead(_10) @79 s1
+      StorageDead(_9) @79 s1
+      _0 = const () @73 s1
+      StorageDead(_2) @72
       StorageDead(_1) @70
-      return @70
-fn top-level#0 @71
-  _0: () return @71
-  s1: lexical in s0 @72
+      return @73
+fn pick @84
+  _0: i32 return @89
+  _1: Array<i32> arg values @85
+  _2: Kimi.FromEnd<i32> var key @91 s1
+  _3: i32 temp @96 s1
+  _4: ref/Array<i32> temp @97 s1
+  _5: isize temp @97 s1
+  _6: isize temp @97 s1
+  _7: i32 temp @97 s1
+  _8: ref/Array<i32> temp @100 s1
+  _9: isize temp @100 s1
+  _10: isize temp @103 s1
+  _11: isize temp @100 s1
+  _12: i32 temp (Result) @84
+  s1: lexical in s0 @90
   bb0:
-      _0 = const () @72 s1
-      return @72
-fn bump @73
-  _0: () return @73
-  _1: uniq/Counter arg counter @74
-  _2: i32 arg step @76
-  _3: () temp @78 s1
-  _4: i32 temp @82 s1
-  _5: uniq/Counter temp @80 s1
-  _6: i32 temp @79 s1
-  _7: ref/Counter temp @80 s1
-  _8: i32 temp @78 s1
-  _9: () temp @83 s1
-  _10: uniq/i32 temp @83 s1
-  s1: lexical in s0 @77
-  bb0:
-      StorageLive(_3) @78 s1
-      StorageLive(_4) @82 s1
-    * _4 = copy _2 @82 s1
-      StorageLive(_5) @80 s1
-      _5 = &uniq two-phase (*_1): uniq/Counter @80 s1
-      StorageLive(_6) @79 s1
-      StorageLive(_7) @80 s1
-      _7 = &(*_1): ref/Counter @80 s1
-      _6 = count.Get(move _7) -> bb1 @79 s1
+      StorageLive(_2) @91 s1
+    * _2 = fromEnd<i32>(const 2_i32) -> bb1 @93 s1
   bb1:
-      StorageLive(_8) @78 s1
-      _8 = Add(copy _6, move _4) @78 s1
-      _3 = count.Set(move _5, move _8) -> bb2 @78 s1
+      StorageLive(_3) @96 s1
+      StorageLive(_4) @97 s1
+    * _4 = &_1: ref/Array<i32> @97 s1
+      StorageLive(_5) @97 s1
+      _5 = len(_1) @97 s1
+      StorageLive(_6) @97 s1
+      _6 = resolved<Kimi.FromEnd<i32>>(copy _2, copy _5) -> bb2 @97 s1
   bb2:
-      StorageDead(_8) @78 s1
-      StorageDead(_7) @80 s1
-      StorageDead(_6) @79 s1
-      StorageDead(_5) @80 s1
-      StorageDead(_4) @82 s1
-      StorageDead(_3) @78 s1
-      StorageLive(_9) @83 s1
-      StorageLive(_10) @83 s1
-    * _10 = &uniq two-phase (*_1).0: uniq/i32 @83 s1
-      (*_10) = Mul(copy (*_10), const 2_i32) @83 s1
-      _9 = const () @83 s1
-      StorageDead(_10) @83 s1
-      StorageDead(_9) @83 s1
-      _0 = const () @77 s1
-      StorageDead(_2) @76
-      StorageDead(_1) @74
-      return @77
-fn pick @88
-  _0: i32 return @93
-  _1: Array<i32> arg values @89
-  _2: Kimi.FromEnd<i32> var key @95 s1
-  _3: i32 temp @100 s1
-  _4: ref/Array<i32> temp @101 s1
-  _5: isize temp @101 s1
-  _6: isize temp @101 s1
-  _7: i32 temp @101 s1
-  _8: ref/Array<i32> temp @104 s1
-  _9: isize temp @104 s1
-  _10: isize temp @107 s1
-  _11: isize temp @104 s1
-  _12: i32 temp (Result) @88
-  s1: lexical in s0 @94
-  bb0:
-      StorageLive(_2) @95 s1
-    * _2 = fromEnd<i32>(const 2_i32) -> bb1 @97 s1
-  bb1:
-      StorageLive(_3) @100 s1
-      StorageLive(_4) @101 s1
-    * _4 = &_1: ref/Array<i32> @101 s1
-      StorageLive(_5) @101 s1
-      _5 = len(_1) @101 s1
-      StorageLive(_6) @101 s1
-      _6 = resolved<Kimi.FromEnd<i32>>(copy _2, copy _5) -> bb2 @101 s1
-  bb2:
-      EndBorrow(_4) @101 s1
-      StorageLive(_7) @101 s1
-      _7 = copy _1[_6] @101 s1
-      StorageLive(_8) @104 s1
-      _8 = &_1: ref/Array<i32> @104 s1
-      StorageLive(_9) @104 s1
-      _9 = len(_1) @104 s1
-      StorageLive(_10) @107 s1
-      _10 = const 1_i32 as isize (Integer) proven @107 s1
-      StorageLive(_11) @104 s1
-      _11 = Sub(copy _9, copy _10) proven @106 s1
-      EndBorrow(_8) @104 s1
-      _3 = Add(move _7, copy _1[_11]) @100 s1
-      goto bb9 check bb10 @99 s1
+      EndBorrow(_4) @97 s1
+      StorageLive(_7) @97 s1
+      _7 = copy _1[_6] @97 s1
+      StorageLive(_8) @100 s1
+      _8 = &_1: ref/Array<i32> @100 s1
+      StorageLive(_9) @100 s1
+      _9 = len(_1) @100 s1
+      StorageLive(_10) @103 s1
+      _10 = const 1_i32 as isize (Integer) proven @103 s1
+      StorageLive(_11) @100 s1
+      _11 = Sub(copy _9, copy _10) proven @102 s1
+      EndBorrow(_8) @100 s1
+      _3 = Add(move _7, copy _1[_11]) @96 s1
+      goto bb9 check bb10 @95 s1
   bb3:
-      return @88
+      return @84
   bb4:
-      _0 = move _12 @88
-      goto bb3 @88
+      _0 = move _12 @84
+      goto bb3 @84
   bb5:
-      drop _1 -> bb6 [keep] @89
+      drop _1 -> bb6 [keep] @85
   bb6:
-      StorageDead(_1) @89
-      goto bb4 @88
+      StorageDead(_1) @85
+      goto bb4 @84
   bb7:
-      StorageDead(_2) @95 s1
-      goto bb5 @88
+      StorageDead(_2) @91 s1
+      goto bb5 @84
   bb8:
-      StorageDead(_11) @104 s1
-      StorageDead(_10) @107 s1
-      StorageDead(_9) @104 s1
-      StorageDead(_8) @104 s1
-      StorageDead(_7) @101 s1
-      StorageDead(_6) @101 s1
-      StorageDead(_5) @101 s1
-      StorageDead(_4) @101 s1
-      StorageDead(_3) @100 s1
-      goto bb7 @88
+      StorageDead(_11) @100 s1
+      StorageDead(_10) @103 s1
+      StorageDead(_9) @100 s1
+      StorageDead(_8) @100 s1
+      StorageDead(_7) @97 s1
+      StorageDead(_6) @97 s1
+      StorageDead(_5) @97 s1
+      StorageDead(_4) @97 s1
+      StorageDead(_3) @96 s1
+      goto bb7 @84
   bb9:
-      _12 = move _3 @99 s1
-      goto bb8 @99 s1
+      _12 = move _3 @95 s1
+      goto bb8 @95 s1
   bb10:
-      StorageDead(_11) @104 s1
-      StorageDead(_10) @107 s1
-      StorageDead(_9) @104 s1
-      StorageDead(_8) @104 s1
-      StorageDead(_7) @101 s1
-      StorageDead(_6) @101 s1
-      StorageDead(_5) @101 s1
-      StorageDead(_4) @101 s1
-      StorageDead(_3) @100 s1
-      StorageDead(_2) @95 s1
-      drop _1 -> bb11 [keep] @89
+      StorageDead(_11) @100 s1
+      StorageDead(_10) @103 s1
+      StorageDead(_9) @100 s1
+      StorageDead(_8) @100 s1
+      StorageDead(_7) @97 s1
+      StorageDead(_6) @97 s1
+      StorageDead(_5) @97 s1
+      StorageDead(_4) @97 s1
+      StorageDead(_3) @96 s1
+      StorageDead(_2) @91 s1
+      drop _1 -> bb11 [keep] @85
   bb11:
-      StorageDead(_1) @89
-      unreachable @94
-fn middle @108
-  _0: Slice<i32> return @113
-  _1: ref/[5 of i32] arg values @109
-  _2: ref/[5 of i32] temp @118
-  _3: isize temp @118
-  _4: isize temp @118
-  _5: isize temp @123
-  _6: isize temp @118
-  _7: bool temp @118
-  _8: isize temp @118
-  _9: Never temp @118
-  _10: raw/i32 temp @118
-  _11: raw/i32 temp @118
+      StorageDead(_1) @85
+      unreachable @90
+fn middle @104
+  _0: Slice<i32> return @109
+  _1: ref/[5 of i32] arg values @105
+  _2: ref/[5 of i32] temp @114
+  _3: isize temp @114
+  _4: isize temp @114
+  _5: isize temp @119
+  _6: isize temp @114
+  _7: bool temp @114
+  _8: isize temp @114
+  _9: Never temp @114
+  _10: raw/i32 temp @114
+  _11: raw/i32 temp @114
   bb0:
-      StorageLive(_2) @118
-    * _2 = &(*_1): ref/[5 of i32] @118
-      StorageLive(_3) @118
-      _3 = len((*_1)) @118
-      StorageLive(_4) @118
-      _4 = const 1_i32 as isize (Integer) proven @121
-      StorageLive(_5) @123
-      _5 = const 1_i32 as isize (Integer) proven @123
-      StorageLive(_6) @118
-      _6 = Sub(copy _3, copy _5) proven @122
-      StorageLive(_7) @118
-      StorageLive(_8) @118
-      _7 = Le(const 0_isize, copy _4) proven @118
-      switch copy _7 [1: bb2, otherwise: bb1] @118
+      StorageLive(_2) @114
+    * _2 = &(*_1): ref/[5 of i32] @114
+      StorageLive(_3) @114
+      _3 = len((*_1)) @114
+      StorageLive(_4) @114
+      _4 = const 1_i32 as isize (Integer) proven @117
+      StorageLive(_5) @119
+      _5 = const 1_i32 as isize (Integer) proven @119
+      StorageLive(_6) @114
+      _6 = Sub(copy _3, copy _5) proven @118
+      StorageLive(_7) @114
+      StorageLive(_8) @114
+      _7 = Le(const 0_isize, copy _4) proven @114
+      switch copy _7 [1: bb2, otherwise: bb1] @114
   bb1:
-      _9 = intrinsic Fail(const "KIMI_E_INDEX_BOUNDS") -> ! @118
+      _9 = intrinsic Fail(const "KIMI_E_INDEX_BOUNDS") -> ! @114
   bb2:
-      _7 = Le(copy _4, copy _6) proven @118
-      switch copy _7 [1: bb3, otherwise: bb1] @118
+      _7 = Le(copy _4, copy _6) proven @114
+      switch copy _7 [1: bb3, otherwise: bb1] @114
   bb3:
-      _7 = Le(copy _6, copy _3) proven @118
-      switch copy _7 [1: bb4, otherwise: bb1] @118
+      _7 = Le(copy _6, copy _3) proven @114
+      switch copy _7 [1: bb4, otherwise: bb1] @114
   bb4:
-      _8 = Sub(copy _6, copy _4) proven @118
-      StorageLive(_10) @118
-      StorageLive(_11) @118
-      switch copy _8 [0: bb6, otherwise: bb5] @118
+      _8 = Sub(copy _6, copy _4) proven @114
+      StorageLive(_10) @114
+      StorageLive(_11) @114
+      switch copy _8 [0: bb6, otherwise: bb5] @114
   bb5:
-      _11 = storage((*_1)) @118
-      _10 = Add(copy _11, copy _4) proven @118
-      goto bb7 @118
+      _11 = storage((*_1)) @114
+      _10 = Add(copy _11, copy _4) proven @114
+      goto bb7 @114
   bb6:
-      _10 = const 0_raw/i32 @118
-      goto bb7 @118
+      _10 = const 0_raw/i32 @114
+      goto bb7 @114
   bb7:
-      _0 = intrinsic RawSlice<i32>(move _10, copy _8, move _2) -> bb8 @118
+      _0 = intrinsic RawSlice<i32>(move _10, copy _8, move _2) -> bb8 @114
   bb8:
-      StorageDead(_11) @118
-      StorageDead(_10) @118
-      StorageDead(_8) @118
-      StorageDead(_7) @118
-      StorageDead(_6) @118
-      StorageDead(_5) @123
-      StorageDead(_4) @118
-      StorageDead(_3) @118
-      StorageDead(_2) @118
-      StorageDead(_1) @109
-      return @118
-fn head @124
-  _0: Slice<i32> return @129
-  _1: ref/Array<i32> arg values @125
-  _2: ref/Array<i32> temp @134
-  _3: isize temp @134
-  _4: isize temp @134
-  _5: isize temp @134
-  _6: bool temp @134
-  _7: isize temp @134
-  _8: Never temp @134
-  _9: raw/i32 temp @134
+      StorageDead(_11) @114
+      StorageDead(_10) @114
+      StorageDead(_8) @114
+      StorageDead(_7) @114
+      StorageDead(_6) @114
+      StorageDead(_5) @119
+      StorageDead(_4) @114
+      StorageDead(_3) @114
+      StorageDead(_2) @114
+      StorageDead(_1) @105
+      return @114
+fn head @120
+  _0: Slice<i32> return @125
+  _1: ref/Array<i32> arg values @121
+  _2: ref/Array<i32> temp @130
+  _3: isize temp @130
+  _4: isize temp @130
+  _5: isize temp @130
+  _6: bool temp @130
+  _7: isize temp @130
+  _8: Never temp @130
+  _9: raw/i32 temp @130
   bb0:
-      StorageLive(_2) @134
-    * _2 = &(*_1): ref/Array<i32> @134
-      StorageLive(_3) @134
-      _3 = len((*_1)) @134
-      StorageLive(_4) @134
-      _4 = const 0_isize @134
-      StorageLive(_5) @134
-      _5 = const 2_i32 as isize (Integer) proven @137
-      StorageLive(_6) @134
-      StorageLive(_7) @134
-      _6 = Le(const 0_isize, copy _4) proven @134
-      switch copy _6 [1: bb2, otherwise: bb1] @134
+      StorageLive(_2) @130
+    * _2 = &(*_1): ref/Array<i32> @130
+      StorageLive(_3) @130
+      _3 = len((*_1)) @130
+      StorageLive(_4) @130
+      _4 = const 0_isize @130
+      StorageLive(_5) @130
+      _5 = const 2_i32 as isize (Integer) proven @133
+      StorageLive(_6) @130
+      StorageLive(_7) @130
+      _6 = Le(const 0_isize, copy _4) proven @130
+      switch copy _6 [1: bb2, otherwise: bb1] @130
   bb1:
-      _8 = intrinsic Fail(const "KIMI_E_INDEX_BOUNDS") -> ! @134
+      _8 = intrinsic Fail(const "KIMI_E_INDEX_BOUNDS") -> ! @130
   bb2:
-      _6 = Le(copy _4, copy _5) proven @134
-      switch copy _6 [1: bb3, otherwise: bb1] @134
+      _6 = Le(copy _4, copy _5) proven @130
+      switch copy _6 [1: bb3, otherwise: bb1] @130
   bb3:
-      _6 = Lt(copy _5, copy _3) proven @134
-      switch copy _6 [1: bb4, otherwise: bb1] @134
+      _6 = Lt(copy _5, copy _3) proven @130
+      switch copy _6 [1: bb4, otherwise: bb1] @130
   bb4:
-      _7 = Sub(copy _5, copy _4) proven @134
-      _7 = Add(copy _7, const 1_isize) proven @134
-      StorageLive(_9) @134
-      switch copy _7 [0: bb6, otherwise: bb5] @134
+      _7 = Sub(copy _5, copy _4) proven @130
+      _7 = Add(copy _7, const 1_isize) proven @130
+      StorageLive(_9) @130
+      switch copy _7 [0: bb6, otherwise: bb5] @130
   bb5:
-      _9 = storage((*_1)) @134
-      goto bb7 @134
+      _9 = storage((*_1)) @130
+      goto bb7 @130
   bb6:
-      _9 = const 0_raw/i32 @134
-      goto bb7 @134
+      _9 = const 0_raw/i32 @130
+      goto bb7 @130
   bb7:
-      _0 = intrinsic RawSlice<i32>(move _9, copy _7, move _2) -> bb8 @134
+      _0 = intrinsic RawSlice<i32>(move _9, copy _7, move _2) -> bb8 @130
   bb8:
-      StorageDead(_9) @134
-      StorageDead(_7) @134
-      StorageDead(_6) @134
-      StorageDead(_5) @134
-      StorageDead(_4) @134
-      StorageDead(_3) @134
-      StorageDead(_2) @134
-      StorageDead(_1) @125
-      return @134
-fn reslice @138
-  _0: Slice<i32> return @143
-  _1: Slice<i32> arg view @139
-  _2: isize temp @150
-  _3: isize temp @150
-  _4: bool temp @150
-  _5: isize temp @150
-  _6: Never temp @150
-  _7: raw/i32 temp @150
-  _8: raw/i32 temp @150
+      StorageDead(_9) @130
+      StorageDead(_7) @130
+      StorageDead(_6) @130
+      StorageDead(_5) @130
+      StorageDead(_4) @130
+      StorageDead(_3) @130
+      StorageDead(_2) @130
+      StorageDead(_1) @121
+      return @130
+fn reslice @134
+  _0: Slice<i32> return @139
+  _1: Slice<i32> arg view @135
+  _2: isize temp @146
+  _3: isize temp @146
+  _4: bool temp @146
+  _5: isize temp @146
+  _6: Never temp @146
+  _7: raw/i32 temp @146
+  _8: raw/i32 temp @146
   bb0:
-      StorageLive(_2) @150
-    * _2 = len(_1) @150
-      StorageLive(_3) @150
-      _3 = const 1_i32 as isize (Integer) proven @153
-      StorageLive(_4) @150
-      StorageLive(_5) @150
-      _4 = Le(const 0_isize, copy _3) proven @150
-      switch copy _4 [1: bb2, otherwise: bb1] @150
+      StorageLive(_2) @146
+    * _2 = len(_1) @146
+      StorageLive(_3) @146
+      _3 = const 1_i32 as isize (Integer) proven @149
+      StorageLive(_4) @146
+      StorageLive(_5) @146
+      _4 = Le(const 0_isize, copy _3) proven @146
+      switch copy _4 [1: bb2, otherwise: bb1] @146
   bb1:
-      _6 = intrinsic Fail(const "KIMI_E_INDEX_BOUNDS") -> ! @150
+      _6 = intrinsic Fail(const "KIMI_E_INDEX_BOUNDS") -> ! @146
   bb2:
-      _4 = Le(copy _3, copy _2) proven @150
-      switch copy _4 [1: bb3, otherwise: bb1] @150
+      _4 = Le(copy _3, copy _2) proven @146
+      switch copy _4 [1: bb3, otherwise: bb1] @146
   bb3:
-      _4 = Le(copy _2, copy _2) proven @150
-      switch copy _4 [1: bb4, otherwise: bb1] @150
+      _4 = Le(copy _2, copy _2) proven @146
+      switch copy _4 [1: bb4, otherwise: bb1] @146
   bb4:
-      _5 = Sub(copy _2, copy _3) proven @150
-      StorageLive(_7) @150
-      StorageLive(_8) @150
-      switch copy _5 [0: bb6, otherwise: bb5] @150
+      _5 = Sub(copy _2, copy _3) proven @146
+      StorageLive(_7) @146
+      StorageLive(_8) @146
+      switch copy _5 [0: bb6, otherwise: bb5] @146
   bb5:
-      _8 = storage(_1) @150
-      _7 = Add(copy _8, copy _3) proven @150
-      goto bb7 @150
+      _8 = storage(_1) @146
+      _7 = Add(copy _8, copy _3) proven @146
+      goto bb7 @146
   bb6:
-      _7 = const 0_raw/i32 @150
-      goto bb7 @150
+      _7 = const 0_raw/i32 @146
+      goto bb7 @146
   bb7:
-      _0 = intrinsic RawSlice<i32>(move _7, copy _5, copy _1) -> bb8 @150
+      _0 = intrinsic RawSlice<i32>(move _7, copy _5, copy _1) -> bb8 @146
   bb8:
-      StorageDead(_8) @150
-      StorageDead(_7) @150
-      StorageDead(_5) @150
-      StorageDead(_4) @150
-      StorageDead(_3) @150
-      StorageDead(_2) @150
-      StorageDead(_1) @139
-      return @150
-fn make @154
-  _0: Array<i32> return @156
-  _1: i32 arg first @155
+      StorageDead(_8) @146
+      StorageDead(_7) @146
+      StorageDead(_5) @146
+      StorageDead(_4) @146
+      StorageDead(_3) @146
+      StorageDead(_2) @146
+      StorageDead(_1) @135
+      return @146
+fn make @150
+  _0: Array<i32> return @152
+  _1: i32 arg first @151
   bb0:
-    * _0 = Array(copy _1, const 2_i32): Array<i32> @160
-      StorageDead(_1) @155
-      return @160
-fn table @163
-  _0: Dictionary<i32, bool> return @164
-  _1: Dictionary<i32, bool> temp @169
-  _2: i32 temp @170
-  _3: bool temp @171
-  _4: uniq/Dictionary<i32, bool> temp @170
-  _5: () temp @170
-  _6: i32 temp @172
-  _7: bool temp @173
-  _8: isize temp @172
-  _9: bool temp @172
-  _10: ref/Dictionary<i32, bool> temp @172
-  _11: ref/i32 temp @172
-  _12: Never temp @172
-  _13: uniq/Dictionary<i32, bool> temp @172
-  _14: () temp @172
+    * _0 = Array(copy _1, const 2_i32): Array<i32> @156
+      StorageDead(_1) @151
+      return @156
+fn table @159
+  _0: Dictionary<i32, bool> return @160
+  _1: Dictionary<i32, bool> temp @165
+  _2: i32 temp @166
+  _3: bool temp @167
+  _4: uniq/Dictionary<i32, bool> temp @166
+  _5: () temp @166
+  _6: i32 temp @168
+  _7: bool temp @169
+  _8: isize temp @168
+  _9: bool temp @168
+  _10: ref/Dictionary<i32, bool> temp @168
+  _11: ref/i32 temp @168
+  _12: Never temp @168
+  _13: uniq/Dictionary<i32, bool> temp @168
+  _14: () temp @168
   bb0:
-      StorageLive(_1) @169
-    * _1 = FixedArray(): Dictionary<i32, bool> @169
-      StorageLive(_2) @170
-      StorageLive(_3) @171
-      _2 = const 1_i32 @170
-      _3 = const true @171
-      StorageLive(_4) @170
-      _4 = &uniq two-phase _1: uniq/Dictionary<i32, bool> @170
-      StorageLive(_5) @170
-      _5 = placeEntry<i32, bool>(move _4, move _2, move _3) -> bb1 places @170
+      StorageLive(_1) @165
+    * _1 = FixedArray(): Dictionary<i32, bool> @165
+      StorageLive(_2) @166
+      StorageLive(_3) @167
+      _2 = const 1_i32 @166
+      _3 = const true @167
+      StorageLive(_4) @166
+      _4 = &uniq two-phase _1: uniq/Dictionary<i32, bool> @166
+      StorageLive(_5) @166
+      _5 = placeEntry<i32, bool>(move _4, move _2, move _3) -> bb1 places @166
   bb1:
-      StorageLive(_6) @172
-      StorageLive(_7) @173
-      _6 = const 2_i32 @172
-      StorageLive(_8) @172
-      StorageLive(_9) @172
-      StorageLive(_10) @172
-      _10 = &_1: ref/Dictionary<i32, bool> @172
-      StorageLive(_11) @172
-      _11 = &_6: ref/i32 @172
-      _8 = findEntry<i32, bool>(move _10, move _11) -> bb3 @172
+      StorageLive(_6) @168
+      StorageLive(_7) @169
+      _6 = const 2_i32 @168
+      StorageLive(_8) @168
+      StorageLive(_9) @168
+      StorageLive(_10) @168
+      _10 = &_1: ref/Dictionary<i32, bool> @168
+      StorageLive(_11) @168
+      _11 = &_6: ref/i32 @168
+      _8 = findEntry<i32, bool>(move _10, move _11) -> bb3 @168
   bb2:
-      _12 = intrinsic Fail(const "KIMI_E_DUPLICATE_KEY") -> ! @172
+      _12 = intrinsic Fail(const "KIMI_E_DUPLICATE_KEY") -> ! @168
   bb3:
-      _9 = Eq(copy _8, const 0_isize) proven @172
-      switch copy _9 [1: bb4, otherwise: bb2] @172
+      _9 = Eq(copy _8, const 0_isize) proven @168
+      switch copy _9 [1: bb4, otherwise: bb2] @168
   bb4:
-      _7 = const false @173
-      StorageLive(_13) @172
-      _13 = &uniq two-phase _1: uniq/Dictionary<i32, bool> @172
-      StorageLive(_14) @172
-      _14 = placeEntry<i32, bool>(move _13, move _6, move _7) -> bb5 places @172
+      _7 = const false @169
+      StorageLive(_13) @168
+      _13 = &uniq two-phase _1: uniq/Dictionary<i32, bool> @168
+      StorageLive(_14) @168
+      _14 = placeEntry<i32, bool>(move _13, move _6, move _7) -> bb5 places @168
   bb5:
-      _0 = move _1 @169
-      StorageDead(_14) @172
-      StorageDead(_13) @172
-      StorageDead(_11) @172
-      StorageDead(_10) @172
-      StorageDead(_9) @172
-      StorageDead(_8) @172
-      StorageDead(_7) @173
-      StorageDead(_6) @172
-      StorageDead(_5) @170
-      StorageDead(_4) @170
-      StorageDead(_3) @171
-      StorageDead(_2) @170
-      drop _1 -> bb6 [elide] @169
+      _0 = move _1 @165
+      StorageDead(_14) @168
+      StorageDead(_13) @168
+      StorageDead(_11) @168
+      StorageDead(_10) @168
+      StorageDead(_9) @168
+      StorageDead(_8) @168
+      StorageDead(_7) @169
+      StorageDead(_6) @168
+      StorageDead(_5) @166
+      StorageDead(_4) @166
+      StorageDead(_3) @167
+      StorageDead(_2) @166
+      drop _1 -> bb6 [elide] @165
   bb6:
-      StorageDead(_1) @169
-      return @169
-fn room @174
-  _0: isize return @179
-  _1: ref/Array<i32> arg values @175
-  _2: ref/Array<i32> temp @180
+      StorageDead(_1) @165
+      return @165
+fn room @170
+  _0: isize return @175
+  _1: ref/Array<i32> arg values @171
+  _2: ref/Array<i32> temp @176
   bb0:
-      StorageLive(_2) @180
-    * _2 = &(*_1): ref/Array<i32> @180
-      _0 = arrayCapacity<i32>(move _2) -> bb1 @180
+      StorageLive(_2) @176
+    * _2 = &(*_1): ref/Array<i32> @176
+      _0 = arrayCapacity<i32>(move _2) -> bb1 @176
   bb1:
-      StorageDead(_2) @180
-      StorageDead(_1) @175
-      return @180
-fn back @183
-  _0: i32 return @189
-  _1: ref/Array<i32> arg values @184
-  _2: i32 arg x @188
-  _3: ref/Array<i32> temp @191
-  _4: isize temp @191
-  _5: isize temp @194
-  _6: isize temp @191
-  _7: bool temp @193
-  _8: i32 temp @191
-  _9: ref/Array<i32> temp @195
-  _10: isize temp @195
-  _11: i32 temp @198
-  _12: isize temp @198
-  _13: isize temp @195
-  _14: bool temp @197
+      StorageDead(_2) @176
+      StorageDead(_1) @171
+      return @176
+fn back @179
+  _0: i32 return @185
+  _1: ref/Array<i32> arg values @180
+  _2: i32 arg x @184
+  _3: ref/Array<i32> temp @187
+  _4: isize temp @187
+  _5: isize temp @190
+  _6: isize temp @187
+  _7: bool temp @189
+  _8: i32 temp @187
+  _9: ref/Array<i32> temp @191
+  _10: isize temp @191
+  _11: i32 temp @194
+  _12: isize temp @194
+  _13: isize temp @191
+  _14: bool temp @193
   bb0:
-      StorageLive(_3) @191
-    * _3 = &(*_1): ref/Array<i32> @191
-      StorageLive(_4) @191
-      _4 = len((*_1)) @191
-      StorageLive(_5) @194
-      _5 = copy _2 as isize (Integer) proven @194
-      StorageLive(_6) @191
-      StorageLive(_7) @193
-      _7 = Le(const 0_isize, copy _5) proven @193
-      switch copy _7 [1: bb2, otherwise: bb1] @193
+      StorageLive(_3) @187
+    * _3 = &(*_1): ref/Array<i32> @187
+      StorageLive(_4) @187
+      _4 = len((*_1)) @187
+      StorageLive(_5) @190
+      _5 = copy _2 as isize (Integer) proven @190
+      StorageLive(_6) @187
+      StorageLive(_7) @189
+      _7 = Le(const 0_isize, copy _5) proven @189
+      switch copy _7 [1: bb2, otherwise: bb1] @189
   bb1:
-      _6 = const -1_isize @193
-      goto bb3 @193
+      _6 = const -1_isize @189
+      goto bb3 @189
   bb2:
-      _6 = Sub(copy _4, copy _5) proven @193
-      goto bb3 @193
+      _6 = Sub(copy _4, copy _5) proven @189
+      goto bb3 @189
   bb3:
-      EndBorrow(_3) @191
-      StorageLive(_8) @191
-      _8 = copy (*_1)[_6] @191
-      StorageLive(_9) @195
-      _9 = &(*_1): ref/Array<i32> @195
-      StorageLive(_10) @195
-      _10 = len((*_1)) @195
-      StorageLive(_11) @198
-      _11 = const -1_i32 @199
-      StorageLive(_12) @198
-      _12 = move _11 as isize (Integer) proven @198
-      StorageLive(_13) @195
-      StorageLive(_14) @197
-      _14 = Le(const 0_isize, copy _12) proven @197
-      switch copy _14 [1: bb5, otherwise: bb4] @197
+      EndBorrow(_3) @187
+      StorageLive(_8) @187
+      _8 = copy (*_1)[_6] @187
+      StorageLive(_9) @191
+      _9 = &(*_1): ref/Array<i32> @191
+      StorageLive(_10) @191
+      _10 = len((*_1)) @191
+      StorageLive(_11) @194
+      _11 = const -1_i32 @195
+      StorageLive(_12) @194
+      _12 = move _11 as isize (Integer) proven @194
+      StorageLive(_13) @191
+      StorageLive(_14) @193
+      _14 = Le(const 0_isize, copy _12) proven @193
+      switch copy _14 [1: bb5, otherwise: bb4] @193
   bb4:
-      _13 = const -1_isize @197
-      goto bb6 @197
+      _13 = const -1_isize @193
+      goto bb6 @193
   bb5:
-      _13 = Sub(copy _10, copy _12) proven @197
-      goto bb6 @197
+      _13 = Sub(copy _10, copy _12) proven @193
+      goto bb6 @193
   bb6:
-      EndBorrow(_9) @195
-      _0 = Add(move _8, copy (*_1)[_13]) @190
-      StorageDead(_14) @197
-      StorageDead(_13) @195
-      StorageDead(_12) @198
-      StorageDead(_11) @198
-      StorageDead(_10) @195
-      StorageDead(_9) @195
-      StorageDead(_8) @191
-      StorageDead(_7) @193
-      StorageDead(_6) @191
-      StorageDead(_5) @194
-      StorageDead(_4) @191
-      StorageDead(_3) @191
-      StorageDead(_2) @188
-      StorageDead(_1) @184
-      return @190
-fn update @201
-  _0: () return @201
-  _1: uniq/Box arg box @202
-  _2: i32 arg step @204
-  _3: () temp @206 s1
-  _4: i32 temp @210 s1
-  _5: uniq/Box temp @208 s1
-  _6: i32 temp @206 s1
-  _7: () temp @211 s1
-  _8: uniq/i32 temp @211 s1
-  _9: i32 temp @212 s1
-  _10: ref/Box temp @213 s1
-  s1: lexical in s0 @205
+      EndBorrow(_9) @191
+      _0 = Add(move _8, copy (*_1)[_13]) @186
+      StorageDead(_14) @193
+      StorageDead(_13) @191
+      StorageDead(_12) @194
+      StorageDead(_11) @194
+      StorageDead(_10) @191
+      StorageDead(_9) @191
+      StorageDead(_8) @187
+      StorageDead(_7) @189
+      StorageDead(_6) @187
+      StorageDead(_5) @190
+      StorageDead(_4) @187
+      StorageDead(_3) @187
+      StorageDead(_2) @184
+      StorageDead(_1) @180
+      return @186
+fn update @197
+  _0: () return @197
+  _1: uniq/Box arg box @198
+  _2: i32 arg step @200
+  _3: () temp @202 s1
+  _4: i32 temp @206 s1
+  _5: uniq/Box temp @204 s1
+  _6: i32 temp @202 s1
+  _7: () temp @207 s1
+  _8: uniq/i32 temp @207 s1
+  _9: i32 temp @208 s1
+  _10: ref/Box temp @209 s1
+  s1: lexical in s0 @201
   bb0:
-      StorageLive(_3) @206 s1
-      StorageLive(_4) @210 s1
-    * _4 = copy _2 @210 s1
-      StorageLive(_5) @208 s1
-      _5 = &uniq two-phase (*_1): uniq/Box @208 s1
-      StorageLive(_6) @206 s1
-      _6 = Add(copy (*_1).0, move _4) @206 s1
-      _3 = item.Set(move _5, move _6) -> bb1 @206 s1
+      StorageLive(_3) @202 s1
+      StorageLive(_4) @206 s1
+    * _4 = copy _2 @206 s1
+      StorageLive(_5) @204 s1
+      _5 = &uniq two-phase (*_1): uniq/Box @204 s1
+      StorageLive(_6) @202 s1
+      _6 = Add(copy (*_1).0, move _4) @202 s1
+      _3 = item.Set(move _5, move _6) -> bb1 @202 s1
   bb1:
-      StorageDead(_6) @206 s1
-      StorageDead(_5) @208 s1
-      StorageDead(_4) @210 s1
-      StorageDead(_3) @206 s1
-      StorageLive(_7) @211 s1
-      StorageLive(_8) @211 s1
-    * _8 = &uniq two-phase (*_1).1: uniq/i32 @211 s1
-      StorageLive(_9) @212 s1
-      StorageLive(_10) @213 s1
-      _10 = &(*_1): ref/Box @213 s1
-      _9 = level.Get(move _10) -> bb2 @212 s1
+      StorageDead(_6) @202 s1
+      StorageDead(_5) @204 s1
+      StorageDead(_4) @206 s1
+      StorageDead(_3) @202 s1
+      StorageLive(_7) @207 s1
+      StorageLive(_8) @207 s1
+    * _8 = &uniq two-phase (*_1).1: uniq/i32 @207 s1
+      StorageLive(_9) @208 s1
+      StorageLive(_10) @209 s1
+      _10 = &(*_1): ref/Box @209 s1
+      _9 = level.Get(move _10) -> bb2 @208 s1
   bb2:
-      (*_8) = Add(copy _9, const 1_i32) @211 s1
-      _7 = const () @211 s1
-      StorageDead(_10) @213 s1
-      StorageDead(_9) @212 s1
-      StorageDead(_8) @211 s1
-      StorageDead(_7) @211 s1
-      _0 = const () @205 s1
-      StorageDead(_2) @204
-      StorageDead(_1) @202
-      return @205
+      (*_8) = Add(copy _9, const 1_i32) @207 s1
+      _7 = const () @207 s1
+      StorageDead(_10) @209 s1
+      StorageDead(_9) @208 s1
+      StorageDead(_8) @207 s1
+      StorageDead(_7) @207 s1
+      _0 = const () @201 s1
+      StorageDead(_2) @200
+      StorageDead(_1) @198
+      return @201

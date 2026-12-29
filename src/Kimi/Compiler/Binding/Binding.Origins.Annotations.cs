@@ -231,11 +231,6 @@ public sealed partial class Binding
         {
             if (parent is PropertyAccessorKoto accessor)
             {
-                if (ReferenceEquals(accessor.ReturnType, current))
-                {
-                    return new(TypePosition.Result, accessor);
-                }
-
                 if (ReferenceEquals(accessor.Body, current) && !pattern)
                 {
                     return new(TypePosition.Expression, IntroducingExpression(syntax));

@@ -235,7 +235,7 @@ internal static partial class FrameP
                         self.y = y
                         self.z = z
                     public computed value: ($(cw), ref{e}/i32)
-                        get() -> ($(cw), ref{e}/i32)
+                        get()
                             return ($(lit), self.x)
                 func readValue<T>(t: ref/T) -> T.(K).Item
                     T is K

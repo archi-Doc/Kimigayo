@@ -62,7 +62,7 @@ public class ClosedConstraintLifecycleBindingTest
     public void PendingOwnersWithholdPropertyAndCallCompletion(bool reverse)
     {
         const string source = "public struct Source\n";
-        const string target = "public struct Target\n    Source is Origin\n    Self is Marker\n    public computed value: i32\n        get(self: ref/Self) -> i32 => 1\n    public func read() -> i32 => 1\n";
+        const string target = "public struct Target\n    Source is Origin\n    Self is Marker\n    public computed value: i32\n        get(self: ref/Self) => 1\n    public func read() -> i32 => 1\n";
         var c = Parse("public contract Origin\npublic contract Marker\n" + (reverse ? target + source : source + target) + "group G\n    func call() -> i32 => Target.read()");
         Assert.Equal(0, c.Binding.Bind(BindingMode.Provisional).InvalidCount);
         Assert.False(Certificate(c));
@@ -97,7 +97,7 @@ public class ClosedConstraintLifecycleBindingTest
     [Fact]
     public void AppendedClosedObligationsInvalidatePreviouslyVerifiedOwners()
     {
-        var c = Parse("public contract Marker\npublic struct Target\n    public computed value: i32\n        get(self: ref/Self) -> i32 => 1");
+        var c = Parse("public contract Marker\npublic struct Target\n    public computed value: i32\n        get(self: ref/Self) => 1");
         Assert.Equal(0, c.Binding.Bind(BindingMode.Provisional).InvalidCount);
         var property = Target(c).Members.OfType<PropertyKoto>().Single().SymbolOf()!.Property!;
         Assert.True(property.IsVerified);

@@ -112,7 +112,7 @@ public class ConditionalMemberBindingTest
     [Fact]
     public void ComputedAccessorAndWitnessUseTheBlockEnvironment()
     {
-        var c = Parse("contract C\n    property item: i32 has get\nstruct S<T>\n    func check<U>() -> i32\n        U is Copy\n        return 1\n    Self is C when T is Copy\n        public computed item: i32\n            get(self: ref/Self) -> i32 => check<T>()");
+        var c = Parse("contract C\n    property item: i32 has get\nstruct S<T>\n    func check<U>() -> i32\n        U is Copy\n        return 1\n    Self is C when T is Copy\n        public computed item: i32\n            get(self: ref/Self) => check<T>()");
         Assert.True(c.Bind().IsComplete, Describe(c));
     }
 
@@ -175,7 +175,7 @@ public class ConditionalMemberBindingTest
     [InlineData("Owned", false)]
     public void BlockConditionsApplyToPropertyWitnessesFromOtherBlocks(string condition, bool valid)
     {
-        var c = Parse($"contract A\n    property item: i32 has get\ncontract B\nstruct S<T>\n    Self is A when T is {condition}\n    Self is B when T is Copy\n        public computed item: i32\n            get(self: ref/Self) -> i32 => 1");
+        var c = Parse($"contract A\n    property item: i32 has get\ncontract B\nstruct S<T>\n    Self is A when T is {condition}\n    Self is B when T is Copy\n        public computed item: i32\n            get(self: ref/Self) => 1");
         Assert.True(c.Bind().IsComplete == valid, Describe(c));
     }
 
@@ -307,8 +307,8 @@ public class ConditionalMemberBindingTest
     // function `f` (a value path fails before it, SPEC 9.6 ¶2: QualificationRequiredTest's ValuePath Theory), a value path for `item`.
     [Theory]
     [InlineData("struct S<T>", "S<string>", "f", "public func f() -> i32 => 1")]
-    [InlineData("struct S<T>", "x", "item", "public computed item: i32\n            get(self: ref/Self) -> i32 => 1")]
-    [InlineData("enum S<T>\n    A(T)", "x", "item", "public computed item: i32\n            get(self: ref/Self) -> i32 => 1")]
+    [InlineData("struct S<T>", "x", "item", "public computed item: i32\n            get(self: ref/Self) => 1")]
+    [InlineData("enum S<T>\n    A(T)", "x", "item", "public computed item: i32\n            get(self: ref/Self) => 1")]
     public void NonCallUsesCheckTheSameConditionAndKeepUnsupportedOperationsPending(string type, string left, string name, string member)
     {
         var c = Parse($"contract C\n{type}\n    Self is C when T is Copy\n        {member}\nfunc use(x: ref/S<string>) => {left}.{name}");

@@ -32,8 +32,8 @@ public partial class CallOriginRelationTest
         { "base-i", RequiredBase("static"), "IncompatibleContractImplementation_Kd: Self is K<T>" },
         { "getter-v", RequiredGetter("    property value: Option<Rf<T>{self}> has get\n", "self"), string.Empty },
         { "getter-i", RequiredGetter("    property value: Option<Rf<T>{self}> has get\n", "static"), "IncompatibleContractImplementation_Kd: Self is K<T>" },
-        { "property-v", RequiredGetter("    property value: Option<Rf<T>{self}>\n        get() -> Option<Rf<T>{self}>\n", "self"), string.Empty },
-        { "property-i", RequiredGetter("    property value: Option<Rf<T>{self}>\n        get() -> Option<Rf<T>{self}>\n", "static"), "IncompatibleContractImplementation_Kd: Self is K<T>" },
+        { "property-v", RequiredGetter("    property value: Option<Rf<T>{self}>\n        get()\n", "self"), string.Empty },
+        { "property-i", RequiredGetter("    property value: Option<Rf<T>{self}>\n        get()\n", "static"), "IncompatibleContractImplementation_Kd: Self is K<T>" },
         { "item-v", RequiredItem("a"), string.Empty },
         { "item-i", RequiredItem("b"), "IncompatibleContractImplementation_Kd: Self is K" },
         { "r-pub-same-v", RequiredD + "contract K\n    associate Item\n    func give(self: ref/Self) -> Self.Item\n    func other(self: ref/Self) -> Option<D{a: self, b: self}>\nstruct S {origin a, origin b}\n    Self is K\n    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n    public func give(self: ref/Self) -> Option<D{a: a, b: b}>\n        return .None\n    public func other(self: ref/Self) -> Option<D{a: a, b: b}>\n        return .None\n", string.Empty },
@@ -58,7 +58,7 @@ public partial class CallOriginRelationTest
 
     private static string RequiredGetter(string requirement, string origin)
         => RequiredRf + "contract K<T>\n    T is Lend\n" + requirement + "struct M<T>\n    T is Lend\n    Self is K<T>\n    public init() => ()\n" +
-            "    public computed value: Option<Rf<T>{" + origin + "}>\n        get() -> Option<Rf<T>{" + origin + "}>\n            return .None\n";
+            "    public computed value: Option<Rf<T>{" + origin + "}>\n        get()\n            return .None\n";
 
     // The implementation's layer `ref{b}/ref{a}/i32` needs a outlives b, which the Item binding's condition gives (`D{a: a, b: b}`)
     // or not (`D{a: b, b: b}`).

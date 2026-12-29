@@ -170,9 +170,9 @@ public sealed partial class OriginRowsTest
     // (SPEC 11.3.1) and Inferred for an instance Property (it reads through the receiver); an immutable static's Borrow is `static` itself,
     // no root (SPEC 11.8).
     [Theory]
-    [InlineData("group Api\n    public var item: i32 = 0\n        get() -> i32 => Util.pick(storage@ref, 5@ref)\n        set(value: i32) -> () => storage = value\n", "Finite", "Storage")]
-    [InlineData("group Api\n    public let item: i32 = 0\n        get() -> i32 => Util.pick(storage@ref, 5@ref)\n", "Fixed", "None")]
-    [InlineData("struct Api\n    public var item: i32 = 0\n        get() -> i32 => Util.pick(storage@ref, 5@ref)\n        set(value: i32) -> () => storage = value\n    public init() => ()\n", "Inferred", "Storage")]
+    [InlineData("group Api\n    public var item: i32 = 0\n        get() => Util.pick(storage@ref, 5@ref)\n        set(value: i32) => storage = value\n", "Finite", "Storage")]
+    [InlineData("group Api\n    public let item: i32 = 0\n        get() => Util.pick(storage@ref, 5@ref)\n", "Fixed", "None")]
+    [InlineData("struct Api\n    public var item: i32 = 0\n        get() => Util.pick(storage@ref, 5@ref)\n        set(value: i32) => storage = value\n    public init() => ()\n", "Inferred", "Storage")]
     public void AnAccessorsStorageIsClassedByItsProperty(string source, string kind, string role)
     {
         var c = MirBuildTest.Compile(Util + source + Main);
@@ -188,7 +188,7 @@ public sealed partial class OriginRowsTest
     [Fact]
     public void AClosuresBorrowOfItsAccessorsStorageIsItsOwn()
     {
-        var c = MirBuildTest.Compile("group Api\n    public var item: i32 = 0\n        get() -> i32\n            let f = func [] () -> i32 => storage@ref@follow\n            return f()\n" + Main);
+        var c = MirBuildTest.Compile("group Api\n    public var item: i32 = 0\n        get()\n            let f = func [] () -> i32 => storage@ref@follow\n            return f()\n" + Main);
         Assert.True(c.Binding.Result.IsComplete, string.Join(", ", c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}")));
         var borrow = KotoTree.Walk(c.Kotonoha.RootKoto).Single(static x => x is ConversionKoto && First(x) == "storage@ref");
         var storage = Atom(c, Bodies(c).Single(IsProgramClosure).Key.Body, HirTables.TypeOf(borrow)!.Origin!, borrow);
@@ -204,8 +204,8 @@ public sealed partial class OriginRowsTest
     [InlineData("let", "Fixed", "None")]
     public void AnAccessorsStorageCapturedByAClosureIsFixedThere(string declaration, string kind, string role)
     {
-        var setter = declaration == "var" ? "        set(value: i32) -> () => storage = value\n" : string.Empty;
-        var c = MirBuildTest.Compile($"group Api\n    public {declaration} item: i32 = 0\n        get() -> i32\n            let c = storage@ref\n" +
+        var setter = declaration == "var" ? "        set(value: i32) => storage = value\n" : string.Empty;
+        var c = MirBuildTest.Compile($"group Api\n    public {declaration} item: i32 = 0\n        get()\n            let c = storage@ref\n" +
             "            let f = func [c] () -> i32 => c@follow\n            return f()\n" + setter + Main);
         Assert.True(c.Binding.Result.IsComplete, string.Join(", ", c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}")));
         var borrow = KotoTree.Walk(c.Kotonoha.RootKoto).Single(static x => x is ConversionKoto && First(x) == "storage@ref");

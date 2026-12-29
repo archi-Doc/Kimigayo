@@ -68,7 +68,7 @@ public class ConstantLengthBindingTest
     [InlineData("let N = -1\nlet row: [N of u8]")]
     [InlineData("let N: u64 = 9223372036854775808\nlet row: [N of u8]")]
     [InlineData("let N = true\nlet row: [N of u8]")]
-    [InlineData("group Dimensions\n    public let N: i32 = 4\n        get() -> i32 => storage\nfunc f(row: [Dimensions.N of u8]) => ()")]
+    [InlineData("group Dimensions\n    public let N: i32 = 4\n        get() => storage\nfunc f(row: [Dimensions.N of u8]) => ()")]
     [InlineData("group Dimensions\n    public let N: i32 = M\n    public let M: i32 = N\nfunc f(row: [Dimensions.N of u8]) => ()")]
     [InlineData("struct S\n    let N: i32\n    func f(self: ref/Self)\n        let row: [self.N of u8]")]
     public void NonconstantOrInvalidArithmeticCannotFormLengths(string source)

@@ -506,7 +506,7 @@ public sealed class FunctionKoto : DeclarationKoto, IOriginClauseOwner
     {
         this.Body = declaration.Body as CodeBlockKoto;
         this.ExpressionBody = this.Body is null ? declaration.Body : null;
-        this.ReturnType = declaration.ReturnType;
+        this.ReturnType = declaration.ResultType;
     }
 
     /// <summary>Adds top-level syntax to this generated function.</summary>

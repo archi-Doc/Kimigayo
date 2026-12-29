@@ -302,8 +302,8 @@ public sealed partial class MirEffectsTest
             drop => Console.writeLine("drop")
         contract Replaceable
             property item: ref/Loud
-                get() -> ref/Loud
-                set(value: Loud) -> ()
+                get()
+                set(value: Loud)
         struct S
             Self is Replaceable
             public var item: Loud
@@ -331,8 +331,8 @@ public sealed partial class MirEffectsTest
             public var n: i32 = 0
         contract Replaceable
             property item: ref/Quiet
-                get() -> ref/Quiet
-                set(value: Quiet) -> ()
+                get()
+                set(value: Quiet)
         struct S
             Self is Replaceable
             public var item: Quiet
@@ -360,8 +360,8 @@ public sealed partial class MirEffectsTest
             public var n: i32 = 0
         contract Replaceable
             property item: ref/Quiet
-                get() -> ref/Quiet
-                set(value: Quiet) -> ()
+                get()
+                set(value: Quiet)
         struct S
             Self is Replaceable
             public var item: Quiet
