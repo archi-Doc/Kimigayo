@@ -667,14 +667,14 @@ public sealed partial class Binding
     // an argument's per-call stand-in), an Origin that no substitution replaces (a raw anchor, a Constraint set's slot), a raw layer's
     // Origin, and a Function Type as the evidence binds it: its Origins include its own per-call quantification (SPEC 15.3.4), which
     // this walk does not track (PLAN G942's slot form).
-    private BoundType OpenSlotOrigins(BoundType type, Koto call, int slot, int polarity, ref int ordinal, OriginInference opened, ReadOnlySpan<BoundOrigin> slotValues)
+    private BoundType OpenSlotOrigins(BoundType type, Koto call, int slot, int polarity, ref int ordinal, OriginInference opened)
     {
         if (!type.CarriesOrigin || polarity != 1 || type.Kind == BoundTypeKind.Function)
         {
             return type;
         }
 
-        var origin = type.Origin is { } outer ? this.OpenSlotOrigin(outer, polarity, call, slot, ref ordinal, opened, slotValues) : null;
+        var origin = type.Origin is { } outer ? this.OpenSlotOrigin(outer, polarity, call, slot, ref ordinal, opened) : null;
         var parts = this.PartsOf(type);
         var components = this.RentTypes(parts.Types.Count);
         var origins = this.originScratch.Rent(parts.Origins.Count);
@@ -683,13 +683,13 @@ public sealed partial class Binding
             var changed = !ReferenceEquals(origin, type.Origin);
             for (var i = 0; i < parts.Origins.Count; i++)
             {
-                origins[i] = this.OpenSlotOrigin(parts.Origins[i], OriginArgumentPolarity(type, i, polarity, this), call, slot, ref ordinal, opened, slotValues);
+                origins[i] = this.OpenSlotOrigin(parts.Origins[i], OriginArgumentPolarity(type, i, polarity, this), call, slot, ref ordinal, opened);
                 changed |= !ReferenceEquals(origins[i], parts.Origins[i]);
             }
 
             for (var i = 0; i < parts.Types.Count; i++)
             {
-                components[i] = this.OpenSlotOrigins(parts.Types[i], call, slot, this.ComponentPolarity(type, i, polarity, default), ref ordinal, opened, slotValues);
+                components[i] = this.OpenSlotOrigins(parts.Types[i], call, slot, this.ComponentPolarity(type, i, polarity, default), ref ordinal, opened);
                 changed |= !ReferenceEquals(components[i], parts.Types[i]);
             }
 
@@ -702,31 +702,24 @@ public sealed partial class Binding
         }
     }
 
-    // An Origin of a waited slot at a position of `polarity`: where it opens, the evidence's bound, a slot variable's its value, kept in the candidate's
-    // openings and met with its region, or the region alone where nothing bounds the variable yet; what a variable that takes no more upper bounds keeps
-    // (OriginInference.KeptInSlot); else the Origin as it is, whose value RestoreSlotValues writes.
-    private BoundOrigin OpenSlotOrigin(BoundOrigin origin, int polarity, Koto call, int slot, ref int ordinal, OriginInference opened, ReadOnlySpan<BoundOrigin> slotValues)
+    // An Origin of a waited slot at a position of `polarity`: where it opens, the evidence's bound, a slot variable's the variable, kept in the candidate's
+    // openings and met with its region, or the region alone where nothing bounds the variable from above; what a variable that takes no more upper bounds keeps
+    // (OriginInference.KeptInSlot); else the Origin as it is. RestoreSlotValues writes the value of each variable that stands.
+    private BoundOrigin OpenSlotOrigin(BoundOrigin origin, int polarity, Koto call, int slot, ref int ordinal, OriginInference opened)
     {
-        if (polarity != 1)
+        var (variable, bounded) = (opened.SolvesSlotVariable(origin), true);
+        if (polarity != 1 || !(variable || OpensAsSlotRegion(origin, polarity, call)))
         {
             return origin;
         }
 
-        var bound = this.SlotValue(origin, opened, slotValues);
-        var variable = opened.SolvesSlotVariable(origin);
-        if (variable && opened.KeptInSlot(origin, bound) is { } kept)
+        if (variable && opened.KeptInSlot(origin, out bounded) is { } kept)
         {
             return kept;
         }
 
-        var unbound = variable && ReferenceEquals(bound, origin);
-        if (!unbound && !OpensAsSlotRegion(bound, polarity, call))
-        {
-            return origin;
-        }
-
         var region = this.SlotRegion(call, slot, ordinal++);
-        return unbound ? region : this.Meet(opened.Open(region, bound), region);
+        return bounded ? this.Meet(opened.Open(region, origin), region) : region;
     }
 
     // G1128: the call's `index`-th slot variable (IsSlotVariable).

@@ -98,6 +98,15 @@ public partial class ApplicabilityChainRegressionTest
     private const string Handlers = "struct Log\n    public let name: i32\nstruct Handler<T>\n    public let target: T\n    public let run: (T) -> i32\n    public init(target: T, run: (T) -> i32)\n        self.target = target@move\n        self.run = run@move\n" +
         "func write(log: ref/Log) -> i32 => log.name\nfunc apart(a: ref/Log, b: ref/Log) -> i32 => a.name - b.name\n";
 
+    private const string Names = Handlers + "func nameOf(log: ref/Log) -> ref/i32 => log.name@ref\nfunc nameOr<T, R>(first: Option<T>, f: (T) -> R, g: (T) -> R, other: Option<R>) -> R => $abort(\"no\")\n" +
+        "func nameOpt<T, R>(first: Option<T>, f: (T) -> R, other: Option<R>) -> Option<R> => $abort(\"no\")\nfunc nameIn<T, R>(place: ref/Log, first: Option<T>, f: (T) -> R, other: Option<R>) -> ref{place}/Option<R> => $abort(\"no\")\n" +
+        "func nameBeside<T, R>(first: Option<T>, f: (T) -> R, other: Option<R>) -> (R, T) => $abort(\"no\")\nfunc of(c: bool, main: ref/Log, spare: ref/Log, other: ref/i32) -> i32\n";
+
+    private const string Cells = "struct Log\n    public let name: i32\n    public init(name: i32) => self.name = name\nstruct Arena\n    public let size: i32\n    public init(size: i32) => self.size = size\n    public func put<T>(self: ref/Self, first: Option<T>) -> ref{self}/Option<T> => $abort(\"no\")\n" +
+        "struct Watch<T> {origin source}\n    public let owner: ref{source}/Log\n    public let last: Option<ref{source}/T>\n    public init(owner: ref{source}/Log)\n        self.owner = owner\n        self.last = .None\n" +
+        "func cell<T>(arena: ref/Arena, first: Option<T>) -> ref{arena}/Option<T> => $abort(\"no\")\nfunc cellOf<T>(arena: ref/Arena, first: T, other: Option<T>) -> ref{arena}/Option<T> => $abort(\"no\")\n" +
+        "func watch<T>(owner: ref{origin q}/Log, first: Option<T>) -> Watch<T>{q} => $abort(\"no\")\nfunc look(c: ref/Option<ref{origin e}/Log>) -> i32 => 0\nfunc of(c: bool, arena: ref/Arena, main: ref/Log, spare: ref/Log) -> i32\n    var own = Log.init(1)\n";
+
     private const string ReferenceCases = "func identity<T>(value: T) -> T => value@move\nfunc kr1(x: ref/Option<i64>) -> i32 => 0\nfunc kb1(x: ref/i64) -> i32 => 0\nfunc w(n: ref/i64, m: i64) -> i32\n";
 
     private const string ExpectedReferents = "struct Box<T>\n    public let value: T\n    public init(value: T) => self.value = value@move\nfunc wrap<T>(value: T) -> Box<T> => Box.init(value@move)\nfunc inspectBox(box: ref/Box<i64>) -> () => ()\nfunc w() -> i32\n";
@@ -1538,9 +1547,35 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("argument", "func add(table: uniq/Array<Handler<ref{origin t}/Log>>, log: ref{origin l}/Log)\n    l outlives t\n    let h: Handler<ref{t}/Log> = Handler.init(log, write)\n    table.append(h@move)", "")]
     [InlineData("comparer", "struct Nearer<T>\n    public let pivot: T\n    public let distance: (T, T) -> i32\nfunc nearerTo<T>(pivot: T, distance: (T, T) -> i32) -> Nearer<T> => $abort(\"no\")\nfunc order(logs: ref/Array<Log>, pivot: ref/Log) -> Nearer<ref/Log> => nearerTo(pivot, apart)", "")]
     [InlineData("callback", "func job<T>(on: T, run: (T) -> i32) -> ((T) -> i32, T) => (run@move, on@move)\nfunc of(main: ref/Log, spare: ref/Log) -> ((ref{main and spare}/Log) -> i32, ref{main and spare}/Log) => job(main, write)", "")]
+    [InlineData("pair", "func any<W>(w: W) -> i32 => 1\nfunc keep<s/T>(x: s/T) -> Handler<s/T> => Handler.init(x@move, any)\nfunc of(log: ref/Log, title: ref/string) -> Handler<ref/Log> => keep(log)", "")]
+    [InlineData("method-of-a-generic", "struct Store<K>\n    public let key: K\n    public func handler<U>(self: ref/Self, value: U, run: (U) -> i32) -> (Handler<U>, ref{self}/K) => (Handler.init(value@move, run@move), self.key@ref)\nfunc of(s: ref/Store<i32>, a: ref/Log) -> (Handler<ref{a and s}/Log>, ref{s}/i32) => s.handler(a, write)", "")]
     [InlineData("another-value", "func of(main: ref/Log, spare: ref/Log) -> Handler<ref{spare}/Log> => Handler.init(main, write)", "UnprovenOriginRelation_Kd: func of(main: ref/Log, spare: ref/Log) -> Handler<ref{spare}/Log> => Handler.init(main, write)")]
     public void AValueIsKeptBesideAFunctionOfItForTheExpectedRegion(string form, string declarations, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, Handlers + declarations + "\n()", records);
+
+    // SPEC 10.8, 15.3.6, 15.6.4 step 3 (PLAN G3966): a declared result that holds the slot's Type under the callee's own Origin, `ref{arena}/Option<T>`, asks that
+    // the slot's Origin outlives it. That fixes nothing in the slot: the waiting argument's Loans enter the slot's region, and the callee's Origin lies within it.
+    [Theory]
+    [InlineData("value", "let k: ref/Option<ref/Log> = cell(arena, .Some(main))", "")]
+    [InlineData("none", "let k: ref/Option<ref/Log> = cell(arena, .None)", "")]
+    [InlineData("selection", "let k: ref/Option<ref/Log> = cell(arena, if c => .Some(main) else => .Some(spare))", "")]
+    [InlineData("selection-beside-a-value", "let k: ref/Option<ref/Log> = cellOf(arena, main, if c => .Some(spare) else => .None)", "")]
+    [InlineData("method", "let k: ref/Option<ref/Log> = arena.put(.Some(main))", "")]
+    [InlineData("origin-argument", "let k: Watch<ref/Log> = watch(main, .Some(spare))", "")]
+    [InlineData("lent", "let k: ref/Option<ref/Log> = cell(arena, .Some(own@ref))\n    own = Log.init(2)\n    _ = look(k)", "ComparisonLoanConflict_Kd: own = Log.init(2)")]
+    public void ACalleesOriginAroundAWaitingSlotLiesWithinItsRegion(string form, string statement, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, Cells + $"    {statement}\n    return own.name\n()", records);
+
+    // SPEC 15.3.6 (PLAN G3966): the functions alone bound the result's slot, by the Origin of their input, which has no candidate before the waiting
+    // arguments: both slots share the one region, whose bounds each waiting part gives.
+    [Theory]
+    [InlineData("two-functions", "let name = nameOr(.Some(main), nameOf, nameOf, .Some(other))\n    return name@follow")]
+    [InlineData("two-functions-beside-a-selection", "let name = nameOr(.Some(main), nameOf, nameOf, if c => .Some(other) else => .None)\n    return name@follow")]
+    [InlineData("function-in-a-result", "let names: Option<ref/i32> = nameOpt(.Some(main), nameOf, .Some(other))\n    let kept: Option<ref{main and other}/i32> = names@move\n    return 0")]
+    [InlineData("function-in-a-cell", "let names: ref/Option<ref/i32> = nameIn(spare, .Some(main), nameOf, .Some(other))\n    return 0")]
+    [InlineData("function-in-a-pair", "let named: (ref/i32, ref/Log) = nameBeside(.Some(main), nameOf, if c => .Some(other) else => .None)\n    return 0")]
+    public void ASlotThatFunctionsOfAWaitingValueBoundSharesItsRegion(string form, string statements)
+        => CompilationTestHelper.AssertRecordsAtLines(form, Names + $"    {statements}\n()", string.Empty);
 
     // SPEC 10.8, 15.3.6 (PLAN G3966): the waiting constructor's result bounds Z from below by the outer call's own region.
     [Fact]

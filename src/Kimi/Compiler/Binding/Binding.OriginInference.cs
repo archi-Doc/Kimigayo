@@ -499,11 +499,12 @@ public sealed partial class Binding
         return inference;
     }
 
-    // Returns a solve state clean: Begin's reset, its openings and its failure, and no node.
+    // Returns a solve state clean: Begin's reset, its openings, its failure and no node.
     private void ReturnInference(OriginInference inference)
     {
         this.BeginOriginInference(inference);
         inference.Opened.Clear();
+        inference.Reopens = false;
         inference.Failure = default;
         inference.Use = null!;
         inference.Binder = null!;
@@ -917,7 +918,7 @@ public sealed partial class Binding
 
         // Each bound with its source (SPEC 15.6.1): the comparison's member whose position collected it (a parameter n + 1, the result
         // ComparisonFailure.ResultStep), else its Clause, the declared clause or, for a premise that the binder's result publishes, the
-        // binder itself (IsResultPremise); neither, an argument's or an expected result's bound of a call. Its Cases are those of the pair
+        // binder itself (IsResultPremise), or, for a bound that the expected result gives, the call; neither, an argument's bound of a call. Its Cases are those of the pair
         // binders that it holds in (SPEC 15.6.5, 8.15.2: PairSlotCondition), a comparison's the Condition alone (Add). A bound's cases are
         // the union of its entries' (Add), so it exists in every case exactly when one entry does. It bounds both of its ends: the shorter from
         // above, the longer from below.
@@ -1012,7 +1013,7 @@ public sealed partial class Binding
         internal bool AsksPlace { get; set; }
 
         // Whether this run follows the candidate's first solve in its evaluation, so Opened holds each region's E (Open); written with
-        // the openings' reset (OpenWaited, the one writer).
+        // the openings' reset (OpenWaitedSlots, the one writer; false in a state just rented).
         internal bool Reopens { get; set; }
 
         // The Function Type pairs the collection is inside (CollectOriginInference, the one writer); empty between collections.
@@ -1022,7 +1023,8 @@ public sealed partial class Binding
         // for a call's solve. Its bounds and premises, collected alike, are read by a solve of its own (SolveComparison).
         internal CallableInstance Comparison { get; set; }
 
-        // The source of the bounds being added, set by their producer around its collection (ContractFits, CollectDeclaredRelations).
+        // The source of the bounds being added, set by their producer around its collection (ContractFits, CollectDeclaredRelations, AddResultBounds,
+        // CollectExpectedResult).
         internal (byte Member, Koto? Clause, bool Equality) Source { get; set; }
 
         // The first bound a comparison's failed solve could not satisfy (ContractFits), or the located limit when a
@@ -1334,28 +1336,23 @@ public sealed partial class Binding
         // the expected result alone, or 1; SlotSolution.OpenWaited): the one shape test of an opening.
         internal bool Openable((BoundOrigin Origin, int Polarity) variable) => variable.Polarity is 0 or 1 && IsOwnVariable(variable.Origin, this.Binder);
 
-        // J2 inside a slot whose bindings are covariant (SPEC 15.3.6): what the slot variable `variable`, solved as `value`, keeps; null where it takes the bound of the
-        // part that waits as well. A lower bound that is its value fixes it ("a cycle of `outlives` relations" is an equality); under lower bounds alone it keeps
-        // its value, or without one the one bound that they are ("No candidate": "read as what the row forms from them as recorded").
-        internal BoundOrigin? KeptInSlot(BoundOrigin variable, BoundOrigin value)
+        // J2 inside a slot whose bindings are covariant (SPEC 15.3.6): what the slot variable `variable` keeps; null where it takes the bound of the part that waits as
+        // well, `above` where it has another upper one. A partner fixes it ("a cycle of `outlives` relations" is an equality), and under lower bounds alone it is the
+        // one that they are or the solve's value of several ("No candidate": "read as what the row forms from them as recorded"). A lower bound that is another
+        // variable of the solve fixes nothing: it takes its own value from this one.
+        internal BoundOrigin? KeptInSlot(BoundOrigin variable, out bool above)
         {
-            var (above, one, below) = (false, true, (BoundOrigin?)null);
+            (above, var below) = (false, (BoundOrigin?)null);
             foreach (var bound in this.Bounds)
             {
                 above |= ReferenceEquals(bound.Shorter, variable);
-                if (ReferenceEquals(bound.Longer, variable))
+                if (ReferenceEquals(bound.Longer, variable) && !bound.ShorterVariable)
                 {
-                    if (ReferenceEquals(bound.Shorter, value))
-                    {
-                        return value;
-                    }
-
-                    one &= below is null || ReferenceEquals(below, bound.Shorter);
-                    below = bound.Shorter;
+                    below = below is null || ReferenceEquals(below, bound.Shorter) ? bound.Shorter : variable;
                 }
             }
 
-            return above ? null : !ReferenceEquals(value, variable) ? value : one ? below : null;
+            return !above ? below : this.NextPartner(variable, 0, out _) >= 0 ? variable : null;
         }
 
         // Whether `origin` is a variable of this solve: the binder's own (IsOwnVariable), or a call's slot variable it values

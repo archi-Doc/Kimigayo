@@ -74,14 +74,16 @@ public sealed partial class Binding
         };
 
     // SPEC 15.3.6, 15.6.4 steps 1, 3 (J2, DECISIONS BU-223; PLAN G2808 piece 3): the one step list of a call's Origin solve, after its
-    // inputs' premises (CollectPositionPremises): the binder's declared relations, then the callee's result premises (AddResultBounds) or
-    // what the constructed enum's formation needs beside its clauses (CollectFormationBounds), then the Origin parameters that wait (SlotSolution.OpenWaited), then the solve (SolveCall), then J2's Type
-    // slots' half over its values (OpenWaitedSlots), which then replace the slot variables that are left (G1128 R1.3 (e)): the whole opening. Its
+    // inputs' premises (CollectPositionPremises): J2's Type slots' half (OpenWaitedSlots), so that the solve gives the callee's own Origins their bounds over the regions it opens (PLAN G3966),
+    // then the binder's declared relations, then the callee's result premises (AddResultBounds) or
+    // what the constructed enum's formation needs beside its clauses (CollectFormationBounds), then the Origin parameters that wait (SlotSolution.OpenWaited), then the solve (SolveCall), whose values
+    // replace the slot variables (G1128 R1.3 (e)): the whole opening. Its
     // callers: a candidate's solve (SolveLate) and a Case construction's (SolveConstructionOrigins; SPEC 15.6.4, 10.8.1: a
     // construction is a call; an enum carries no result premises). Each call's judgment then records the openings (RecordOpenings) and
     // fixes the call's regions after its last relation (FixCallRegions).
     private void SolveCallOrigins(ref SlotSolution solution)
     {
+        solution.OpenWaitedSlots(); // J2: the Type slots' half, before a relation reads their Types.
         if (solution.OriginInference is { } collected)
         {
             this.CollectDeclaredRelations(collected, solution.DeclaringType, solution.Pairs);
@@ -109,7 +111,6 @@ public sealed partial class Binding
                 this.SolveCall(solved, solution.Origins, solution.Inputs, slotValues.AsSpan(0, slotCount));
             }
 
-            solution.OpenWaitedSlots(slotValues.AsSpan(0, slotCount)); // J2: the Type slots' half, before the operations' Types.
             solution.RestoreSlotValues(slotValues.AsSpan(0, slotCount)); // G1128: the solve's values replace the slot variables.
         }
         finally
@@ -157,7 +158,7 @@ public sealed partial class Binding
         internal bool FixedConstruction;
 
         // Whether this run is the candidate's first solve, the one that composes its retained rows (SolveLate; DECISIONS BU-104 R3):
-        // its openings start empty there (OpenWaited), and a later run keeps them. Every solution that reaches SolveLate carries a
+        // its openings start empty there (OpenWaitedSlots), and a later run keeps them. Every solution that reaches SolveLate carries a
         // slice (TryCandidate's: an evaluation's, unset when the candidate's evaluation begins), so each evaluation's first solve clears
         // them; the fixed-binding query's (R7-M181) is no first solve (FixedConstruction): it keeps each candidate's openings. A Case
         // construction's and a value call's one solve is a first solve.
@@ -596,21 +597,13 @@ public sealed partial class Binding
         // which writes it as its evidence candidate met with the call's region (CallRegion), or as the region alone where that candidate differs by case or is none (WriteCallValues).
         // Otherwise the solution is `(E and region)`, SPEC 15.3.6's candidate with the region for the bounds not known yet, and E is kept in the candidate's openings
         // (OriginInference.Opened), which start empty at its first solve. A candidate without a waiting position (HasWaitingPosition, the rows CollectPositionNames
-        // reads) reads nothing more. The Origin parameters' half runs
-        // before the solve (OpenWaited), the Type slots' half after it, over the values of the slot variables, before these replace them
-        // (OpenWaitedSlots; G1128 R1.3 (f)).
+        // reads) reads nothing more. The Type slots' half runs before the solve's relations are collected (OpenWaitedSlots), an E that is a slot variable taking
+        // its value with the others (SettleSlotVariables), the Origin parameters' half after them (OpenWaited).
         internal readonly void OpenWaited()
         {
             if (this.Waited() is not { } names)
             {
                 return;
-            }
-
-            var opened = this.KeptInference();
-            opened.Reopens = !this.FirstSolve;
-            if (this.FirstSolve)
-            {
-                opened.Opened.Clear();
             }
 
             for (var v = 0; this.OriginInference is { } solve && v < solve.Variables.Count; v++)
@@ -624,7 +617,7 @@ public sealed partial class Binding
             names.Return(this.Binding);
         }
 
-        internal readonly void OpenWaitedSlots(ReadOnlySpan<BoundOrigin> slotValues)
+        internal readonly void OpenWaitedSlots()
         {
             if (this.Waited() is not { } waited)
             {
@@ -632,13 +625,19 @@ public sealed partial class Binding
             }
 
             var opened = this.KeptInference();
+            opened.Reopens = !this.FirstSolve;
+            if (this.FirstSolve)
+            {
+                opened.Opened.Clear();
+            }
+
             for (var g = 0; g < CallOwnSlots(this.Binder).Count; g++)
             {
                 if (waited.Opens(g) && this.Types[g] is { CarriesOrigin: true } solution && this.Frame.BindsCovariantly(g) && !this.FixedSlot(g) &&
                     (this.Frame.Bindings(g) is not null || this.Binding.NamesSlotVariable(solution, opened)))
                 {
                     var ordinal = 0;
-                    this.Frame.SetType(g, this.Binding.OpenSlotOrigins(solution, this.Call, g, 1, ref ordinal, opened, slotValues));
+                    this.Frame.SetType(g, this.Binding.OpenSlotOrigins(solution, this.Call, g, 1, ref ordinal, opened));
                 }
             }
 
@@ -861,12 +860,22 @@ public sealed partial class Binding
         }
 
         // SPEC 15.3.6 (PLAN G3966): whether the call's fit to the expected Type may bound an Origin inside the own slot `slot` otherwise than its one Type does: the
-        // declared result names the slot inside another Type (a bare `T` asks of the slot's Type only what its own fit asks), and either it is not the
-        // expected Type as it stands or no argument has bound the slot, which may then wait (J2).
+        // declared result names the slot, a pair's part too, inside another Type (a bare `T` or `s/T` asks of the slot's Type only what its own fit asks), and
+        // either it is not the expected Type as it stands or no argument has bound the slot, which may then wait (J2).
         private readonly bool ResultBounds(int slot)
-            => this.ResultPattern is { } result && this.Expected is { CarriesOrigin: true } && !this.ResultMisfits && slot < CallOwnSlots(this.Binder).Count &&
-                (this.Frame.Bindings(slot) is null || !ReferenceEquals(this.FrameType(result), this.Expected)) &&
-                this.Binding.OccurrenceVariance(result, null, HirTables.Symbol(CallOwnSlots(this.Binder)[slot])!.Type) != OriginVariance.Unused;
+        {
+            if (this.ResultPattern is not { } result || this.Expected is not { CarriesOrigin: true } || this.ResultMisfits || slot >= CallOwnSlots(this.Binder).Count ||
+                OwnSlot(result, this.SlotOwner) == slot || (this.Frame.Bindings(slot) is not null && ReferenceEquals(this.FrameType(result), this.Expected)))
+            {
+                return false;
+            }
+
+            var one = this.Binding.RentSlotSet(CallSlotCount(this.Binder));
+            one.Add(slot);
+            var named = this.Binding.MentionsSlots(result, this.SlotOwner, one);
+            this.Binding.ReturnSlotSet(one);
+            return named;
+        }
 
         // Whether the Type slot `slot` is fixed before any evidence (FixCallSlots, a Case's seeding): an explicit Type argument, or a
         // constructor's or a Case's slot that its declaring Type, qualifier or expected Type gives, unless the seeding left it open
