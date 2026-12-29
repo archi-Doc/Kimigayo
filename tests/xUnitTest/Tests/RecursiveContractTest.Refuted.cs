@@ -98,7 +98,7 @@ public sealed partial class RecursiveContractTest
     [InlineData("r6-headv3", G866PairRow + "func g<s/T>(f: ref/((s/Leaf) -> i32))\n    s is obj\n    needNotCallN<(s/Leaf) -> i32, obj/Leaf2>(f)\n", "")]
     [InlineData("r6-headx3", G866PairRow + "func g<s/T>(f: ref/((s/Leaf) -> i32))\n    s is obj\n    needNotCallN<(s/Leaf) -> i32, obj/Leaf>(f)\n", "UnprovenConstraint_Kd: needNotCallN<(s/Leaf) -> i32, obj/Leaf>(f)")]
     [InlineData("r6-ownv", G866PairOwner + "func g<s/T>(f: ref/((s/Leaf) -> i32))\n    s is owner\n    needNotCallN<(s/Leaf) -> i32, i32>(f)\n", "")]
-    [InlineData("r6-ownx", G866PairOwner + "func g<s/T>(f: ref/((s/Leaf) -> i32))\n    s is owner\n    needNotCallN<(s/Leaf) -> i32, Leaf>(f)\n", "UnprovenConstraint_Kd: needNotCallN<(s/Leaf) -> i32, Leaf>(f)")]
+    [InlineData("r6-ownx", G866PairOwner + "func g<s/T>(f: ref/((s/Leaf) -> i32))\n    s is owner\n    needNotCallN<(s/Leaf) -> i32, Leaf>(f)\n", "NoApplicableOverload_Kd: needNotCallN<(s/Leaf) -> i32, Leaf>(f)")]
     [InlineData("r6-twov", G866PairOwner + "func g<s/T, r/U>(f: ref/((s/T) -> i32))\n    s is object\n    r is valueborrow\n    needNotCallN<(s/T) -> i32, r/U>(f)\n", "")]
     [InlineData("r6-twox", G866PairOwner + "func g<s/T, r/U>(f: ref/((s/T) -> i32))\n    s is object\n    r is object\n    needNotCallN<(s/T) -> i32, r/U>(f)\n", "UnprovenConstraint_Kd: needNotCallN<(s/T) -> i32, r/U>(f)")]
     [InlineData("r7-prem2", G866PairPremise + "func h<s/A, r/B, T>(x: ref/T)\n    s is obj\n    r is rc\n    T is Option<s/Leaf>\n    T is Option<r/Leaf>\n    ()\n", "InvalidConstraint_Kd: T is Option<r/Leaf>")]

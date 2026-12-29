@@ -104,17 +104,17 @@ public partial class ApplicabilityChainRegressionTest
     // A pair `q` with owner evidence from `n`, an abstract `U` (no fixed outer Semantics) at `V` only, and `s` left to the expected result
     // (the literal at `m` is no evidence): one overload, two (`code`, `name`), and the result's two orders.
     private const string PairSig = "func g<s/Q, q/R, T, V>(m: s/Q, n: q/R, value: T, other: V, ";
-    private const string PairBody = "    s is owner\n    q is owner\n    return $abort(\"no\")\n";
+    private const string PairBody = "    s is owner or uniq\n    q is owner or uniq\n    return $abort(\"no\")\n";
     private const string PairCall = "func make<U>() -> U => $abort(\"no value\")\nfunc k<U>(x: i32, u: U, w: U) -> ()\n    U is Owned\n";
     private const string PairOne = PairSig + "code: i32) -> (q/V, s/T)\n" + PairBody + PairCall;
     private const string PairQs = PairSig + "name: string) -> (q/V, s/T)\n" + PairBody + PairOne;
     private const string PairSq = PairSig + "code: i32) -> (s/T, q/V)\n" + PairBody + PairSig + "name: string) -> (s/T, q/V)\n" + PairBody + PairCall;
 
-    // PLAN G2793: `s is owner` over a pair whose binder `n: s/i64` (SelArg) or the expected result through `s/T` (SelExp) fixes while a
-    // Literal waits at its target; SelTwo adds a second candidate with no Constraint.
-    private const string SelArg = "func g<s/T>(m: s/T, n: s/i64) -> i32\n    s is owner\n    return 0\n";
-    private const string SelTwo = "alias One\nalias Two\ninternal group One\n    internal func g<s/T>(m: s/T, n: s/i64) -> i32\n        s is owner\n        return 0\ninternal group Two\n    internal func g<s/T>(m: s/T, n: s/i64, tag: i32 = 0) -> i32 => 0\n";
-    private const string SelExp = "func g<s/Q, T>(m: s/Q, value: T) -> s/T\n    s is owner\n    return $abort(\"no\")\n";
+    // PLAN G2793: `s is owner or uniq` over a pair whose binder `n: s/i64` (SelArg) or the expected result through `s/T` (SelExp) fixes while a
+    // Literal waits at its target; SelTwo adds a second candidate with no Constraint. Under owner alone `n: s/i64` is `n: i64` (13.5.5) and fixes nothing.
+    private const string SelArg = "func g<s/T>(m: s/T, n: s/i64) -> i32\n    s is owner or uniq\n    return 0\n";
+    private const string SelTwo = "alias One\nalias Two\ninternal group One\n    internal func g<s/T>(m: s/T, n: s/i64) -> i32\n        s is owner or uniq\n        return 0\ninternal group Two\n    internal func g<s/T>(m: s/T, n: s/i64, tag: i32 = 0) -> i32 => 0\n";
+    private const string SelExp = "func g<s/Q, T>(m: s/Q, value: T) -> s/T\n    s is owner or uniq\n    return $abort(\"no\")\n";
 
     // SPEC 10.1, 10.4, 12.3.3, 23.1.2 (PLAN G377, G500): beside an unbound failed argument, a misfit or a tie that reads no Type of that
     // argument is an independent failure and keeps its record (G377: the unresolved name hid NoApplicable; w2's and w6's sources are lost,
@@ -204,7 +204,7 @@ public partial class ApplicabilityChainRegressionTest
     // PLAN G2553 (R7-M442; 10.8 "only when no evidence binds it", 10.2.2 item 2): a binder an input sourced is formed before the
     // expected result is matched, so `U` at the bound `q/V` meets `V = U` and the expected result fills `s` and `T` through `s/T`
     // (rc-p-*, as rc-p-con with a concrete `V`); `U` at `n` gives `q` nothing (rc-p-hf). Under the owner's O-1023 (B) the bound owner `q/V`
-    // is `V`, which the expected result fills with `ref/i64` (rc-p-oref). `s = ref` from the expected result refutes `s is owner` at step 5:
+    // is `V`, which the expected result fills with `ref/i64` (rc-p-oref). `s = ref` from the expected result refutes `s is owner or uniq` at step 5:
     // the candidate drops out where another applies (rc-p-drop), and a sole one is inapplicable (10.1 step 5; PLAN G2793: judged while its
     // target waits, so NoApplicableOverload_Kd, as an argument-given `s` records, never UnsatisfiedConstraint_Kd after selection) (rc-p-ref).
     [Theory]
@@ -233,21 +233,20 @@ public partial class ApplicabilityChainRegressionTest
     // PLAN G2793 (SPEC 10.8: "`s is reference` checks the Semantics projection", and only "Constraints needing the slot are not judged";
     // 8.1.1, 10.1 step 5): a Semantics clause over a pair whose binder a source fixed (an argument at `n: s/i64`, or the expected result
     // through `s/T`) is judged at step 5 while the pair's target still waits (a Literal, nothing). A sole refuted candidate is inapplicable
-    // at the call wherever its binder came from (a-arg-lit, n-exp-lit-sv), and beside another
-    // candidate it drops out (n-two-arg-lit-ok, q-two-exp-sv-ok2). Under `s is owner` a parameter `n: s/i64` is `n: i64` (13.5.5, Q-1482): it
-    // fixes no binder and reads `y` by a Copy, so r2c-two-ok is ambiguous, qc1-init-no valid and n-arg-unused lacks its Type arguments.
-    // The guards: a clause over the target stays unjudged until the default (m-target-lit); a caller's abstract binder leaves an Unknown candidate in the comparison (q-two-unk) or a Proven one
+    // at the call wherever its binder came from (a-arg-lit, n-arg-unused, n-exp-lit-sv, the construction qc1-init-no), and beside another
+    // candidate it drops out (n-two-arg-lit-ok, q-two-exp-sv-ok2, r2c-two-ok). The guards: a clause over the target stays unjudged until
+    // the default (m-target-lit); a caller's abstract binder leaves an Unknown candidate in the comparison (q-two-unk) or a Proven one
     // selected with its target reached by nothing (qp4-abs-owner-no); a Proven clause selects (q-not-owner-ok, q-abs-prim-ok).
     [Theory]
     [InlineData("G2793", "a-arg-lit", SelArg + "func call(y: ref/i64) -> ()\n    let v = g(1, y)\n", "NoApplicableOverload_Kd: let v = g(1, y)")]
-    [InlineData("G2793", "n-arg-unused", "func g<s/T>(n: s/i64) -> i32\n    s is owner\n    return 0\nfunc call(y: ref/i64) -> ()\n    let v = g(y)\n", "UnboundTypeArgument_Kd: let v = g(y)")]
+    [InlineData("G2793", "n-arg-unused", "func g<s/T>(n: s/i64) -> i32\n    s is owner or uniq\n    return 0\nfunc call(y: ref/i64) -> ()\n    let v = g(y)\n", "NoApplicableOverload_Kd: let v = g(y)")]
     [InlineData("G2793", "n-exp-lit-sv", SelExp + "func call(x: i32) -> ()\n    let v: ref/i32 = g(1, x)\n", "NoApplicableOverload_Kd: let v: ref/i32 = g(1, x)")]
-    [InlineData("G2793", "qc1-init-no", "struct Box<s/T>\n    s is owner\n    var m: s/T\n    var n: s/i64\n    public init(m: s/T, n: s/i64)\n        self.m = m@move\n        self.n = n@move\nfunc call(y: ref/i64) -> ()\n    let v = Box.init(1, y)\n", "")]
+    [InlineData("G2793", "qc1-init-no", "struct Box<s/T> {origin a}\n    s is owner or uniq\n    var m: s{a}/T\n    var n: s{a}/i64\n    public init(m: s{a}/T, n: s{a}/i64)\n        self.m = m@move\n        self.n = n@move\nfunc call(y: ref/i64) -> ()\n    let v = Box.init(1, y)\n", "NoApplicableOverload_Kd: let v = Box.init(1, y)")]
     [InlineData("G2793", "n-two-arg-lit-ok", SelTwo + "func call(y: ref/i64) -> ()\n    let v = g(1, y)\n", "")]
-    [InlineData("G2793", "q-two-exp-sv-ok2", "alias One\nalias Two\ninternal group One\n    internal func g<s/Q, T>(m: s/Q, value: T) -> s/T\n        s is owner\n        return $abort(\"no\")\ninternal group Two\n    internal func g<s/Q, T>(m: s/Q, value: T, tag: i32 = 0) -> s/T\n        s is owner or ref\n        return $abort(\"no\")\nfunc call(x: i32) -> ()\n    let v: ref/i32 = g(1, x)\n", "")]
-    [InlineData("G2793", "r2c-two-ok", "alias One\nalias Two\ninternal group One\n    internal func g<s/T>(m: s/T, k: s/T, n: s/i64) -> i32\n        s is ref\n        return 0\ninternal group Two\n    internal func g<s/T>(m: s/T, k: s/T, n: s/i64, tag: i32 = 0) -> i32\n        s is owner\n        return 0\nfunc call(y: ref/i64) -> ()\n    let v = g(1, 2, y)\n", "AmbiguousBinding_Kd: let v = g(1, 2, y)")]
+    [InlineData("G2793", "q-two-exp-sv-ok2", "alias One\nalias Two\ninternal group One\n    internal func g<s/Q, T>(m: s/Q, value: T) -> s/T\n        s is owner or uniq\n        return $abort(\"no\")\ninternal group Two\n    internal func g<s/Q, T>(m: s/Q, value: T, tag: i32 = 0) -> s/T\n        s is owner or ref\n        return $abort(\"no\")\nfunc call(x: i32) -> ()\n    let v: ref/i32 = g(1, x)\n", "")]
+    [InlineData("G2793", "r2c-two-ok", "alias One\nalias Two\ninternal group One\n    internal func g<s/T>(m: s/T, k: s/T, n: s/i64) -> i32\n        s is ref\n        return 0\ninternal group Two\n    internal func g<s/T>(m: s/T, k: s/T, n: s/i64, tag: i32 = 0) -> i32\n        s is owner or uniq\n        return 0\nfunc call(y: ref/i64) -> ()\n    let v = g(1, 2, y)\n", "")]
     [InlineData("guard", "m-target-lit", "func g<T>(m: T) -> i32\n    T is not PrimitiveInteger\n    return 0\nfunc call() -> ()\n    let v = g(1)\n", "UnsatisfiedConstraint_Kd: let v = g(1)")]
-    // q-two-unk: where t is ref the first candidate rests on the located limit (PLAN G1933), and where t is owner `s is owner` is
+    // q-two-unk: where t is ref the first candidate rests on the located limit (PLAN G1933), and where t is owner `s is owner or uniq` is
     // Unknown without it, so the candidate stays Unknown in the comparison and neither is better (SPEC 8.3.3 Limits: "`P and Q`, with `P`
     // resting on the limit and `Q` Unknown independently of it, is Unknown, an unproven requirement").
     [InlineData("guard", "q-two-unk", SelTwo + "func call<t/U>(y: t/i64, u: t/U) -> ()\n    let v = g(1, y)\n", "AmbiguousBinding_Kd: let v = g(1, y)")]
