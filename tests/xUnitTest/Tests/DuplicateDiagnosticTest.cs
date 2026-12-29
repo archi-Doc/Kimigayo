@@ -13,9 +13,9 @@ public sealed class DuplicateDiagnosticTest(ITestOutputHelper output)
 {
     private const string ContractC = "contract C\n    func c(self: ref/Self) -> i32\n";
 
-    private const string Getter = "struct Gauge\n    public var level: i32 = 4\n        get() -> i32\n";
+    private const string Getter = "struct Gauge\n    public var level: i32 = 4\n        get()\n";
 
-    private const string Setter = "struct Gauge\n    public var level: i32 = 4\n        set(value: i32) -> ()\n";
+    private const string Setter = "struct Gauge\n    public var level: i32 = 4\n        set(value: i32)\n";
 
     private const string Method = "struct Gauge\n    public func read(self, value: i32, storage: i32) -> i32\n";
 
@@ -127,7 +127,7 @@ public sealed class DuplicateDiagnosticTest(ITestOutputHelper output)
     [InlineData(Getter + "            let f = func () => (func (storage: i32) => storage)(4)\n            return f()\n", "4:39 storage")]
     [InlineData(Setter + "            let f = func [value] () -> i32\n                let value = 3\n                return value\n            storage = f()\n", "5:21 value")]
     [InlineData(Getter + "            func storage() -> i32 => 4\n            func storage(x: i32) -> i32 => x\n            return storage()\n", "4:18 storage() -> i32", "5:18 storage(x: i32) -> i32")]
-    [InlineData("struct Gauge\n    public computed level: i32\n        get() -> i32 => 1\n        set(value: i32) -> ()\n            let value = 5\n", "5:17 value")]
+    [InlineData("struct Gauge\n    public computed level: i32\n        get() => 1\n        set(value: i32)\n            let value = 5\n", "5:17 value")]
     [InlineData(Method + "        if true\n            let self = 5\n            return self\n        return 0\n", "4:17 self")]
     [InlineData("struct Gauge\n    public var n: i32\n    public init(n: i32)\n        let f = func (self: i32) => self\n        self.n = f(n)\n", "4:23 self")]
     [InlineData("struct Gauge\n    drop\n        if true\n            let self = 5\n            _ = self\n", "4:17 self")]
@@ -141,7 +141,7 @@ public sealed class DuplicateDiagnosticTest(ITestOutputHelper output)
     [Theory]
     [InlineData(Getter + "            func helper(storage: i32) -> i32\n                let self = 2\n                let value = storage + self\n                return (func (storage: i32) => storage)(value)\n            return helper(4)\n", "clean")]
     [InlineData(Getter + "            let value = storage\n            return value\n", "clean")]
-    [InlineData("struct Gauge\n    public computed level: i32\n        get() -> i32\n            let storage = 5\n            return storage\n", "clean")]
+    [InlineData("struct Gauge\n    public computed level: i32\n        get()\n            let storage = 5\n            return storage\n", "clean")]
     [InlineData(Setter + "            var f = func [var value] () -> i32\n                value += 1\n                return value\n            storage = f()\n", "clean")]
     [InlineData(Getter + "            label storage: loop\n                exit to storage\n            return 1\n", "clean")]
     [InlineData(Method + "        if true\n            let value = 5\n            let storage = 6\n            return value + storage\n        return (func (value: i32) => value)(storage)\n", "clean")]

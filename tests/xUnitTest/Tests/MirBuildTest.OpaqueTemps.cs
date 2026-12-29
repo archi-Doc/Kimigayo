@@ -93,7 +93,7 @@ public sealed partial class MirBuildTest
                     public func look(self: ref/Self) => ()
                 struct HW
                     public var x: In = In.init()
-                        set(self: uniq/{key}, value: In) -> ()
+                        set(self: uniq/{key}, value: In)
                             {statement}
                     public init() => ()
                 public func main() => ()
@@ -126,8 +126,8 @@ public sealed partial class MirBuildTest
         "x += missing",
         "opaque/0 none -> temp | TwoPhaseUniq x | opaque/2 i32 -> temp | Move temp -> *temp | Const -> temp")]
     [InlineData(
-        "struct Holder\n    var raw: i64 = 0\n    public init() => ()\n    public computed level: i32\n        get() -> i32 => 0\n" +
-        "        set(value: i64) -> () => self.raw = value\nfunc f()\n    var h = Holder.init()\n    h.level += missing\n",
+        "struct Holder\n    var raw: i64 = 0\n    public init() => ()\n    public computed level: i32\n        get() => 0\n" +
+        "        set(value: i64) => self.raw = value\nfunc f()\n    var h = Holder.init()\n    h.level += missing\n",
         "h.level += missing",
         "opaque/0 none -> temp | TwoPhaseUniq h | Shared h | call level.Get(Move temp) -> temp | opaque/2 i64 -> temp | call level.Set(Move temp, Move temp) -> temp")]
     [InlineData(
@@ -136,7 +136,7 @@ public sealed partial class MirBuildTest
         "m += nope",
         "opaque/0 none -> temp | TwoPhaseUniq m | opaque/2 Num -> temp | Move temp -> *temp | Const -> temp")]
     [InlineData(
-        "struct HW\n    public var x: i32\n        get() -> i32\n            return storage\n    public init(x: i32) => self.x = x\nfunc f()\n" +
+        "struct HW\n    public var x: i32\n        get()\n            return storage\n    public init(x: i32) => self.x = x\nfunc f()\n" +
         "    var h = HW.init(x: 3)\n    h.x += missing\n",
         "h.x += missing",
         "opaque/0 none -> temp | TwoPhaseUniq *h | Shared h | call x.Get(Move temp) -> temp | opaque/2 i32 -> temp | Move temp -> *temp | Const -> temp")]
@@ -179,7 +179,7 @@ public sealed partial class MirBuildTest
             public var d: Dictionary<i32, i32> = [:]
             public var sq: obj/Square = Kimi.Intrinsics.makeObj<Square>(Square.init(3))
             public var q: i32 = 0
-                get() -> i32 => storage
+                get() => storage
             public init() => ()
         struct B<K, T>
             K is Equatable

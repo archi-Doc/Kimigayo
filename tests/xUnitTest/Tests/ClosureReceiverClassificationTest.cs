@@ -84,7 +84,7 @@ public class ClosureReceiverClassificationTest
     }
 
     private const string Places = "func bump(x: uniq/i32) => x@follow += 50\nstruct Counter\n    public var value: i32 = 0\n" +
-        "    public computed level: i32\n        get() -> i32 => self.value\n        set(value: i32) -> () => self.value = value\n" +
+        "    public computed level: i32\n        get() => self.value\n        set(value: i32) => self.value = value\n" +
         "    public func add(self: uniq/Self, n: i32) => self.value = self.value + n\n    public func read(self: ref/Self) -> i32 => self.value\n" +
         "struct ObjCell\n    public var value: i32 = 1\n    public func put(self: objuniq/Self, n: i32)\n        let p = self@follow@uniq\n        p.value = n\n" +
         "    public func set(self: uniq/Self, n: i32) => self.value = n\n" +
@@ -139,7 +139,7 @@ public class ClosureReceiverClassificationTest
     public void AnExclusiveUseOfAPlaceReachedFromACaptureIsAnExclusiveCall(string body, bool exclusive)
         => AssertCallReceiver(Places + body + "        return 0\n    let v = f()\n", exclusive);
 
-    private const string CustomGet = "struct W\n    public var q: i32 = 0\n        get() -> i32 => storage\n    public var v: i32 = 0\n    public init() => ()\n";
+    private const string CustomGet = "struct W\n    public var q: i32 = 0\n        get() => storage\n    public var v: i32 = 0\n    public init() => ()\n";
 
     // SPEC 13.7.1, 13.7.2, 11.5, 7.7.3 (D-818): the final target of `=` or a compound assignment whose `set` is standard is the
     // Field's Place even where the Property's `get` is custom (the target's own getter is not called; an update reads the old value by

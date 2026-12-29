@@ -181,7 +181,7 @@ public class KotoHierarchyTest
 
             enum Choice
                 computed kept: i32
-                    get() -> i32 => 4
+                    get() => 4
                 var ignored: i32 = 4
 
             extension Target

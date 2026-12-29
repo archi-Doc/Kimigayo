@@ -64,7 +64,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
 
     // A getter whose own body reads its Property.
     private const string OwnBodyGetter = "struct S\n    public let n: i32\n    public init(n: i32) => self.n = n\n    public computed view: ref{self}/i32\n" +
-        "        get(self: ref/Self) -> ref{self}/i32\n";
+        "        get(self: ref/Self)\n";
 
     // PLAN G457: a method and a constructor whose own bodies call them with a Type argument naming their own k.
     private const string OwnBodyMethod = "struct Box<T>\n    public let v: i32\n    public init(v: i32) => self.v = v\n" +

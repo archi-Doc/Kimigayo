@@ -120,12 +120,12 @@ public class PropertyParseTest
         var source = """
             struct Dimensions
                 computed Area: i32
-                    get(self: ref/Self) -> i32 => width * height
+                    get(self: ref/Self) => width * height
 
                 var Percentage: i32 = 0
-                    get(self: ref/Self) -> i32 => storage
+                    get(self: ref/Self) => storage
 
-                    private set(self: uniq/Self, value: i32) -> ()
+                    private set(self: uniq/Self, value: i32)
                         storage = clamp(value, 0, 100)
 
                 var Count: i32
@@ -205,8 +205,8 @@ public class PropertyParseTest
                     get
                     private set
                 var Clamped: i32
-                    get(self: ref/Self) -> i32 => storage
-                    private set(self: uniq/Self, value: i32) -> ()
+                    get(self: ref/Self) => storage
+                    private set(self: uniq/Self, value: i32)
                         storage = value
             """;
         var (kotonoha, _, diagnostics) = ParseStruct(source);
@@ -222,7 +222,7 @@ public class PropertyParseTest
 
         Assert.Equal(expected, actual);
         Assert.Contains("public var Count: i32 = 0", actual);
-        Assert.Contains("set(self: uniq/Self, value: i32) -> ()", actual);
+        Assert.Contains("set(self: uniq/Self, value: i32)", actual);
         var structure = Assert.IsType<StructKoto>(Assert.Single(restoredKotonoha.RootKoto.NestedDeclarationContainers));
         var properties = structure.Members.Select(Assert.IsType<PropertyKoto>).ToArray();
         Assert.Equal(2, properties.Length);

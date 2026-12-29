@@ -225,7 +225,7 @@ public partial class CallOriginRelationTest
         foreach (var contract in new[] { "Marked", "HasCount" })
         {
             var head = TwoFrom + "contract Marked\ncontract HasCount\n    property count: i32 has get\nopen struct Sp<T>\n    Self is " + contract + " when " + condition + "\n" +
-                "        public computed count: i32\n            get() -> i32 => 3\n            set(value: i32) -> () => ()\n        public computed other: i32\n            get() -> i32 => 4\n" +
+                "        public computed count: i32\n            get() => 3\n            set(value: i32) => ()\n        public computed other: i32\n            get() => 4\n" +
                 "    public let v: T\n    public init(v: T) => self.v = v@move\nstruct Dp<T> : Sp<T>\n    public init(v: T) : base(v@move) => ()\n" +
                 "struct Hd<T>\n    public let s: Sp<T>\n    public init(s: Sp<T>) => self.s = s@move\nstruct Cp<T>\n    Self is Marked when T is Owned\n    public let v: T\n    public init(v: T) => self.v = v@move\n" +
                 "func use(p: ref{static}/i32, b: ref{origin b1}/i32) -> i32\n    var v = p\n    let t = two(p, .Some(v))\n";
@@ -376,7 +376,7 @@ public partial class CallOriginRelationTest
     [InlineData("static", 2, "group G\n    public let n: i32 = label w: do\n#        exit to w 0\n" + Main)]
     [InlineData("field", 2, "struct F\n    public let n: i32 = label w: do\n#        exit to w 0\n    public init() => ()\n" + Main)]
     [InlineData("default", 1, "func d(n: i32 = label w: do\n#    exit to w 0\n) -> i32 => n\n" + Main)]
-    [InlineData("accessor", 3, "struct A\n    public init() => ()\n    public computed n: i32\n        get() -> i32\n#            return 0\n" + Main)]
+    [InlineData("accessor", 3, "struct A\n    public init() => ()\n    public computed n: i32\n        get()\n#            return 0\n" + Main)]
     [InlineData("closure-top", 1, "let c = func [] () -> i32\n#    return 0\n")]
     [InlineData("closure-static", 3, "group G\n    public let n: i32 = label w: do\n        let c = func [] () -> i32\n#            return 0\n        exit to w c()\n" + Main)]
     public void ABodyOfEveryKindReadsItsOwnRegions(string form, int depth, string body)

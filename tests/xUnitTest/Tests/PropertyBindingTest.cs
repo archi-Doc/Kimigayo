@@ -14,7 +14,7 @@ public partial class PropertyBindingTest
     private const string StoredWitnessNamesItsConformance = """
         contract C
             property b: ref/Box<Self>
-                get(self: ref/Self) -> ref/Box<Self>
+                get(self: ref/Self)
         struct Box<T>
             T is C
             public init() => ()
@@ -27,7 +27,7 @@ public partial class PropertyBindingTest
     private const string ComputedWitnessNamesItsConformance = """
         contract C
             property b: Box<Self>
-                get() -> Box<Self>
+                get()
         struct Box<T>
             T is C
             public init() => ()
@@ -35,7 +35,7 @@ public partial class PropertyBindingTest
             Self is C
             public init() => ()
             public computed b: Box<S>
-                get() -> Box<S> => Box<S>.init()
+                get() => Box<S>.init()
         """;
 
     private const string CopiedWitnessNamesItsConformance = """
@@ -55,7 +55,7 @@ public partial class PropertyBindingTest
         contract K
         contract C
             property b: ref/Box<S>
-                get(self: ref/Self) -> ref/Box<S>
+                get(self: ref/Self)
         struct Box<T>
             T is K
             public init() => ()
@@ -68,14 +68,14 @@ public partial class PropertyBindingTest
     private const string AccessorOfAFailedProperty = """
         contract C
             property w: P
-                get() -> P
+                get()
         private struct P
             public init() => ()
         public struct S
             Self is C
             public init() => ()
             public computed w: P
-                get() -> P => P.init()
+                get() => P.init()
         func need<T>(t: ref/T) -> i32
             T is C
             return 1
@@ -91,8 +91,8 @@ public partial class PropertyBindingTest
             Self is C
             public init() => ()
             public computed w: i32
-                get() -> i32 => 1
-                set(value: P) -> () => ()
+                get() => 1
+                set(value: P) => ()
         func need<T>(t: ref/T) -> i32
             T is C
             return 1
@@ -105,28 +105,28 @@ public partial class PropertyBindingTest
             S is Addable<S>
             S.(Addable<S>).Output is Copy
             public var x: S.Output
-                get() -> S.Output
+                get()
                     return storage
             public init(x: S.Output) => self.x = x
 
         """;
 
     // A group Property's custom accessors (ABareGroupPropertyUpdateBesideACustomAccessorIsTheLocatedLimit).
-    private const string CountGetter = "        get() -> i32\n            return storage\n";
-    private const string CountSetter = "        set(value: i32) -> ()\n            storage = value\n";
+    private const string CountGetter = "        get()\n            return storage\n";
+    private const string CountSetter = "        set(value: i32)\n            storage = value\n";
 
     // A struct with a custom `set`, public or private (AWriteRefusedByItsReceiverOrItsSetterRecordsEachCause).
-    private const string Meter = "struct Meter\n    public var level: i32 = 0\n        get() -> i32 => storage\n        set(value: i32) -> () => storage = value\n    public init() => ()\n";
-    private const string PrivateSetMeter = "struct Meter\n    public var level: i32 = 0\n        get() -> i32 => storage\n        private set(value: i32) -> () => storage = value\n    public init() => ()\n";
+    private const string Meter = "struct Meter\n    public var level: i32 = 0\n        get() => storage\n        set(value: i32) => storage = value\n    public init() => ()\n";
+    private const string PrivateSetMeter = "struct Meter\n    public var level: i32 = 0\n        get() => storage\n        private set(value: i32) => storage = value\n    public init() => ()\n";
 
     // Fields whose stored Type an instance leaves unresolved, beside a custom or the standard `set` (AnUpdateWithoutAStoredTypeAddsNoRecord).
     private const string RejectedField = "struct HS<S>\n    S is Addable<S>\n    public var x: S.Output\n";
     private const string RejectedRest = "    public init(x: S.Output) => self.x = x@move\nfunc f(h: uniq/HS<bool>) -> ()\n";
-    private const string RejectedHolder = RejectedField + "        set(value: S.Output) -> ()\n            storage = value@move\n" + RejectedRest;
+    private const string RejectedHolder = RejectedField + "        set(value: S.Output)\n            storage = value@move\n" + RejectedRest;
     private const string RejectedStandard = RejectedField + RejectedRest;
     private const string UnresolvedField = "struct HU<S>\n    public var x: Missing<S>\n";
     private const string UnresolvedRest = "func f(h: uniq/HU<i32>) -> ()\n";
-    private const string UnresolvedHolder = UnresolvedField + "        set(value: Missing<S>) -> ()\n            storage = value@move\n" + UnresolvedRest;
+    private const string UnresolvedHolder = UnresolvedField + "        set(value: Missing<S>)\n            storage = value@move\n" + UnresolvedRest;
     private const string UnresolvedStandard = UnresolvedField + UnresolvedRest;
 
     // An `x: i32` Field beside a custom accessor of another Type, and its twin (AUseOfAWronglyTypedAccessorIsJudgedAgainstItsPropertysType).
@@ -136,8 +136,8 @@ public partial class PropertyBindingTest
     private const string GenericWrongGetter = "struct HW<S>\n    S is Copy\n    public var x: S\n        get() -> i64\n            return 1\n" +
         "    public init(x: S) => self.x = x\n";
 
-    private const string WrongSetter = ClosedField + "        set(value: i64) -> ()\n            storage = 1\n" + ClosedInit;
-    private const string RightGetter = ClosedField + "        get() -> i32\n            return storage\n" + ClosedInit;
+    private const string WrongSetter = ClosedField + "        set(value: i64)\n            storage = 1\n" + ClosedInit;
+    private const string RightGetter = ClosedField + "        get()\n            return storage\n" + ClosedInit;
 
     // A computed `get` and a Property requirement's `get` of another Type than the Property's.
     private const string WrongComputedGetter = "struct HG\n    public computed level: i32\n        get() -> i64 => 1\n";
@@ -150,9 +150,9 @@ public partial class PropertyBindingTest
     private const string ShapeWrongGetter = ClosedField + "        get(self: uniq/Self) -> i64\n            return 1\n" + ClosedInit;
     private const string UnformedPart = "struct NC\n    public var a: i32\n    drop => ()\nstruct W<T>\n    T is Copy\n    public var t: T\n";
     private const string UnformedGetter = UnformedPart + ClosedField + "        get() -> W<NC>\n            return storage\n" + ClosedInit;
-    private const string UnformedSetter = UnformedPart + ClosedField + "        set(value: W<NC>) -> ()\n            storage = 1\n" + ClosedInit;
+    private const string UnformedSetter = UnformedPart + ClosedField + "        set(value: W<NC>)\n            storage = 1\n" + ClosedInit;
     private const string MissingReceiverGetter = ClosedField + "        get(self: ref/Missing) -> i64\n            return 1\n" + ClosedInit;
-    private const string MissingReceiverSetter = ClosedField + "        set(self: uniq/Missing, value: i64) -> ()\n            storage = 1\n" + ClosedInit;
+    private const string MissingReceiverSetter = ClosedField + "        set(self: uniq/Missing, value: i64)\n            storage = 1\n" + ClosedInit;
     private const string FailedContext = "struct HW<S>\n    S is Missing\n    public var x: i32\n        get() -> i64\n            return 1\n    public init(x: i32) => self.x = x\n" +
         "    public func bump(self: uniq/Self) -> ()\n";
 
@@ -175,8 +175,8 @@ public partial class PropertyBindingTest
     private const string AddableWrongGetter = Counter + ClosedField + "        get() -> Counter\n            return Counter.init(1)\n" + ClosedInit;
 
     // Computed Properties whose `set` takes another Type than the `get` result (AnUpdateFitsItsResultToItsPublishedDestination).
-    private const string ComputedLevel = "struct HG\n    public computed level: i32\n        get() -> i32 => 1\n        set(value: i64) -> () => ()\n";
-    private const string ComputedCounter = Counter + "struct HC\n    public computed c: Counter\n        get() -> Counter => Counter.init(1)\n        set(value: i64) -> () => ()\n";
+    private const string ComputedLevel = "struct HG\n    public computed level: i32\n        get() => 1\n        set(value: i64) => ()\n";
+    private const string ComputedCounter = Counter + "struct HC\n    public computed c: Counter\n        get() => Counter.init(1)\n        set(value: i64) => ()\n";
 
     // The owner's O-44, SPEC 11.9.1: a Property requirement forms no signature either, and one read keeps a failed declaration out of the evidence
     // (SPEC 8.3.1). DECISIONS Q13: c3b's accessor stops at its failed Property, as one that is no witness does; a setter `has get` does not need is
@@ -202,8 +202,8 @@ public partial class PropertyBindingTest
     // whatever H's argument q is (SPEC 7.7.4; DECISIONS R7-M595; it was UnprovenConstraint_Kd): each program's twin takes the value from a
     // function of no Container with an Origin.
     [Theory]
-    [InlineData("struct T {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\ngroup Kq\n    public func mk(r: ref{origin q}/i32) -> (Option<T{q}>) -> i32 => func [] (o) => 0\nstruct H {origin q}\n    public let r: ref{q}/i32\n    public init(r: ref{q}/i32) => self.r = r\n    public computed p: (Option<T{q}>) -> i32\n        get() -> (Option<T{q}>) -> i32 => Kq.mk(self.r)\n", "clean")] // c1pa, its literal in a group's function
-    [InlineData("struct T {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nstruct H {origin q}\n    public let r: ref{q}/i32\n    public init(r: ref{q}/i32) => self.r = r\n    public computed p: (Option<T{q}>) -> i32\n        get() -> (Option<T{q}>) -> i32 => func [] (o) => 0\n", "clean")] // c1pa: H's argument q is no part of the literal's environment
+    [InlineData("struct T {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\ngroup Kq\n    public func mk(r: ref{origin q}/i32) -> (Option<T{q}>) -> i32 => func [] (o) => 0\nstruct H {origin q}\n    public let r: ref{q}/i32\n    public init(r: ref{q}/i32) => self.r = r\n    public computed p: (Option<T{q}>) -> i32\n        get() => Kq.mk(self.r)\n", "clean")] // c1pa, its literal in a group's function
+    [InlineData("struct T {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nstruct H {origin q}\n    public let r: ref{q}/i32\n    public init(r: ref{q}/i32) => self.r = r\n    public computed p: (Option<T{q}>) -> i32\n        get() => func [] (o) => 0\n", "clean")] // c1pa: H's argument q is no part of the literal's environment
     [InlineData("struct T {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\ngroup Kq\n    public func mk(r: ref{origin q}/i32) -> (Option<T{q}>) -> i64 => func [] (o) => 0\nstruct H {origin q}\n    public let r: ref{q}/i32\n    public init(r: ref{q}/i32) => self.r = r\n    public computed p: (Option<T{q}>) -> i32\n        get() -> (Option<T{q}>) -> i64 => Kq.mk(self.r)\n", "1*TypeMismatch_Kd")] // c1pm, as c1pa
     [InlineData("struct T {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nstruct H {origin q}\n    public let r: ref{q}/i32\n    public init(r: ref{q}/i32) => self.r = r\n    public computed p: (Option<T{q}>) -> i32\n        get() -> (Option<T{q}>) -> i64 => func [] (o) => 0\n", "1*TypeMismatch_Kd")] // c1pm
     [InlineData("struct H\n    public computed p: () -> i32\n        get() -> () -> i64 => func [] () => 0\n", "1*TypeMismatch_Kd")] // c1pmd
@@ -226,11 +226,11 @@ public partial class PropertyBindingTest
     }
 
     [Theory]
-    [InlineData("get(self: ref/Self) -> i32 => storage", true)]
+    [InlineData("get(self: ref/Self) => storage", true)]
     [InlineData("get(self: ref/Self) -> i64 => 0", false)]
-    [InlineData("get(self: ref/Self) -> i32 => true", false)]
-    [InlineData("set(self: uniq/Self, value: i32) -> () => storage = value", true)]
-    [InlineData("set(self: uniq/Self, value: i64) -> () => ()", false)]
+    [InlineData("get(self: ref/Self) => true", false)]
+    [InlineData("set(self: uniq/Self, value: i32) => storage = value", true)]
+    [InlineData("set(self: uniq/Self, value: i64) => ()", false)]
     public void ValidatesStoredSignaturesAndBodyTypes(string accessor, bool valid)
     {
         var c = CompilationTestHelper.ParseSuccess($"struct S\n    public var item: i32\n        {accessor}");
@@ -240,7 +240,7 @@ public partial class PropertyBindingTest
     [Fact]
     public void ContextualStorageNamesTheSlotAndValueNamesTheInput()
     {
-        var c = CompilationTestHelper.ParseSuccess("struct S\n    var item: i32\n        set(self: uniq/Self, value: i32) -> () => storage = value");
+        var c = CompilationTestHelper.ParseSuccess("struct S\n    var item: i32\n        set(self: uniq/Self, value: i32) => storage = value");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var property = Property(c, "S", "item");
         var names = KotoTree.Walk(property.Setter.Declaration!.Body!).OfType<IdentifierNameKoto>().ToArray();
@@ -257,14 +257,14 @@ public partial class PropertyBindingTest
     [InlineData("    T is Copy\n", true)]
     public void CustomGetterRequiresDefinitionSideCopyEvidence(string constraint, bool valid)
     {
-        var c = CompilationTestHelper.ParseSuccess($"struct S<T>\n{constraint}    var item: T\n        get(self: ref/Self) -> T => storage");
+        var c = CompilationTestHelper.ParseSuccess($"struct S<T>\n{constraint}    var item: T\n        get(self: ref/Self) => storage");
         Assert.Equal(valid, c.Bind().IsComplete);
     }
 
     [Fact]
     public void CustomSetterDoesNotRequireCopy()
     {
-        var c = CompilationTestHelper.ParseSuccess("struct S<T>\n    var item: T\n        set(self: uniq/Self, value: T) -> () => storage = value@move");
+        var c = CompilationTestHelper.ParseSuccess("struct S<T>\n    var item: T\n        set(self: uniq/Self, value: T) => storage = value@move");
         Assert.True(c.Bind().IsComplete, Describe(c));
     }
 
@@ -277,16 +277,16 @@ public partial class PropertyBindingTest
     [InlineData("", "{static}", false)]
     public void StoredAccessorOriginsMustMatchStorage(string getter, string setter, bool valid)
     {
-        var c = CompilationTestHelper.ParseSuccess($"struct S {{origin source}}\n    var item: ref{{source}}/i32\n        get(self: ref/Self) -> ref{getter}/i32 => storage\n        set(self: uniq/Self, value: ref{setter}/i32) -> () => storage = value");
+        var c = CompilationTestHelper.ParseSuccess($"struct S {{origin source}}\n    var item: ref{{source}}/i32\n        get(self: ref/Self) -> ref{getter}/i32 => storage\n        set(self: uniq/Self, value: ref{setter}/i32) => storage = value");
         Assert.Equal(valid, c.Bind().IsComplete);
     }
 
     // SPEC 11.3, 15.4.2: a stored accessor's Type that omits an Origin has the one of its storage at that place, also behind a projection, where the
     // place is no node of the header; an Origin that it writes is compared.
     [Theory]
-    [InlineData("struct H {origin h}\n    public var p: V{h}\n        set(self: uniq/Self, value: Q.(C).Item) -> ()\n            storage = value@move\n    public init(p: V{h}) => self.p = p@move", "")]
-    [InlineData("struct H {origin h}\n    public var p: V{h}\n        set(self: uniq/Self, value: V) -> ()\n            storage = value@move\n    public init(p: V{h}) => self.p = p@move", "")]
-    [InlineData("struct H {origin h}\n    public var p: V{h}\n        set(self: uniq/Self, value: V{static}) -> ()\n            storage = value@move\n    public init(p: V{h}) => self.p = p@move", "TypeMismatch_Kd 11:9 set(self: uniq/Self, value: V{static}) -> ()\n            storage = value@move")]
+    [InlineData("struct H {origin h}\n    public var p: V{h}\n        set(self: uniq/Self, value: Q.(C).Item)\n            storage = value@move\n    public init(p: V{h}) => self.p = p@move", "")]
+    [InlineData("struct H {origin h}\n    public var p: V{h}\n        set(self: uniq/Self, value: V)\n            storage = value@move\n    public init(p: V{h}) => self.p = p@move", "")]
+    [InlineData("struct H {origin h}\n    public var p: V{h}\n        set(self: uniq/Self, value: V{static})\n            storage = value@move\n    public init(p: V{h}) => self.p = p@move", "TypeMismatch_Kd 11:9 set(self: uniq/Self, value: V{static})\n            storage = value@move")]
     public void AStoredAccessorsOmittedOriginIsItsStorages(string property, string records) => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(SpecializationBindingTest.Projected + property + "\npublic func main() => ()\n")));
 
     [Fact]
@@ -304,7 +304,7 @@ public partial class PropertyBindingTest
     [Fact]
     public void StaticAccessorsHaveNoReceiverAndKeepTheirOwnStorageBinding()
     {
-        var c = CompilationTestHelper.ParseSuccess("group G\n    var item: i32 = 0\n        get() -> i32 => storage\n        set(value: i32) -> () => storage = value");
+        var c = CompilationTestHelper.ParseSuccess("group G\n    var item: i32 = 0\n        get() => storage\n        set(value: i32) => storage = value");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var property = Property(c, "G", "item");
         Assert.Null(property.Getter.Receiver);
@@ -315,7 +315,7 @@ public partial class PropertyBindingTest
     [Fact]
     public void ComputedGetterAndSetterHaveIndependentOriginCompletion()
     {
-        var c = CompilationTestHelper.ParseSuccess("struct S\n    computed item: ref/i32\n        get(self: ref/Self) -> ref/i32 => missing\n        set(self: uniq/Self, value: ref/i32) -> () => ()");
+        var c = CompilationTestHelper.ParseSuccess("struct S\n    computed item: ref/i32\n        get(self: ref/Self) => missing\n        set(self: uniq/Self, value: ref/i32) => ()");
         c.Bind();
         var property = Property(c, "S", "item");
         Assert.Same(property.Getter.Receiver!.Origin, property.Getter.Result!.Origin);
@@ -460,8 +460,8 @@ public partial class PropertyBindingTest
     }
 
     [Theory]
-    [InlineData("get(self: ref/Self) -> i32 => 1", true)]
-    [InlineData("get(self: Self) -> i32 => 1", false)]
+    [InlineData("get(self: ref/Self) => 1", true)]
+    [InlineData("get(self: Self) => 1", false)]
     public void ComputedWitnessRetainsTheExplicitReceiver(string getter, bool valid)
     {
         var c = CompilationTestHelper.ParseSuccess($"contract C\n    property item: i32 has get\nstruct S\n    Self is C\n    public computed item: i32\n        {getter}");
@@ -475,7 +475,7 @@ public partial class PropertyBindingTest
     [Fact]
     public void ExplicitComputedSetterMayTakeADifferentType()
     {
-        var c = CompilationTestHelper.ParseSuccess("contract C\n    property item: i32\n        get(self: ref/Self) -> i32\n        set(self: uniq/Self, value: bool) -> ()\nstruct S\n    Self is C\n    public computed item: i32\n        get(self: ref/Self) -> i32 => 1\n        set(self: uniq/Self, value: bool) -> () => ()");
+        var c = CompilationTestHelper.ParseSuccess("contract C\n    property item: i32\n        get(self: ref/Self)\n        set(self: uniq/Self, value: bool)\nstruct S\n    Self is C\n    public computed item: i32\n        get(self: ref/Self) => 1\n        set(self: uniq/Self, value: bool) => ()");
         Assert.True(c.Bind().IsComplete, Describe(c));
         Assert.Equal("bool", Conformance(c, "S", "C").PropertyWitnesses[1].InputType!.Name);
     }
@@ -486,7 +486,7 @@ public partial class PropertyBindingTest
     public void SetterSignatureAccessibilityUsesItsOwnDomain(string access, bool valid)
     {
         var modifier = access == "public" ? string.Empty : access + " ";
-        var c = CompilationTestHelper.ParseSuccess($"struct Hidden\npublic struct S\n    public computed item: i32\n        get(self: ref/Self) -> i32 => 1\n        {modifier}set(self: uniq/Self, value: Hidden) -> () => ()");
+        var c = CompilationTestHelper.ParseSuccess($"struct Hidden\npublic struct S\n    public computed item: i32\n        get(self: ref/Self) => 1\n        {modifier}set(self: uniq/Self, value: Hidden) => ()");
         Assert.Equal(valid, c.Bind().IsComplete);
     }
 
@@ -533,32 +533,32 @@ public partial class PropertyBindingTest
         const string Holders = """
             struct HY<S>
                 public var x: S
-                    set(value: S) -> ()
+                    set(value: S)
                         storage = value@move
                 public init(x: S) => self.x = x@move
             struct HS<S>
                 S is Addable<S>
                 public var x: S.Output
-                    set(value: S.Output) -> ()
+                    set(value: S.Output)
                         storage = value@move
                 public init(x: S.Output) => self.x = x@move
             struct HG<S>
                 S is Copy
                 public var x: S
-                    get() -> S
+                    get()
                         return storage
                 public init(x: S) => self.x = x
             struct HB<S>
                 S is Copy
                 public var x: S
-                    get() -> S
+                    get()
                         return storage
-                    set(value: S) -> ()
+                    set(value: S)
                         storage = value
                 public init(x: S) => self.x = x
             struct HN<S>
                 public var x: i32
-                    set(value: i32) -> ()
+                    set(value: i32)
                         storage = value
                 public var s: S
                 public init(x: i32, s: S)
@@ -603,9 +603,9 @@ public partial class PropertyBindingTest
     public void AnUpdatesSetterTakesItsComputedValueAtItsPreparedPosition(string target, bool update)
     {
         var c = MinimalEmissionTest.Analyze(
-            "struct Counter\n    public var stored: i32\n    public var count: i32\n        get() -> i32 => self.stored\n        set(value: i32) -> () => self.stored = value\n" +
-            "struct Box\n    public var level: i32 = 2\n        set(value: i32) -> () => storage = value\n    public init() => ()\n" +
-            "struct HG\n    public computed level: i64\n        get() -> i64 => 1\n        set(value: i64) -> () => ()\n" +
+            "struct Counter\n    public var stored: i32\n    public var count: i32\n        get() => self.stored\n        set(value: i32) => self.stored = value\n" +
+            "struct Box\n    public var level: i32 = 2\n        set(value: i32) => storage = value\n    public init() => ()\n" +
+            "struct HG\n    public computed level: i64\n        get() => 1\n        set(value: i64) => ()\n" +
             "func bump(counter: uniq/Counter, step: i32)\n    counter.count += step\nfunc raise(box: uniq/Box)\n    box.level += 1\n" +
             "public func main() -> ()\n    var g = HG.init()\n    g.level = 3_000_000_000\n    return\n");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
@@ -632,21 +632,21 @@ public partial class PropertyBindingTest
     [InlineData(WrongGetter, "var h = HW.init(x: 3)\n    h.x += 4", "TypeMismatch_Kd get() -> i64")]
     [InlineData(WrongGetter, "var h = HW.init(x: 3)\n    h.x |= 4", "TypeMismatch_Kd get() -> i64")]
     [InlineData(GenericWrongGetter, "var h = HW<i32>.init(x: 3)\n    h.x += 4", "TypeMismatch_Kd get() -> i64")]
-    [InlineData(WrongSetter, "var h = HW.init(x: 3)\n    h.x |= 4", "TypeMismatch_Kd set(value: i64) -> ()")]
+    [InlineData(WrongSetter, "var h = HW.init(x: 3)\n    h.x |= 4", "TypeMismatch_Kd set(value: i64)")]
     [InlineData(WrongCountGetter, "Config.count += 1", "TypeMismatch_Kd get() -> i64")]
     [InlineData(WrongGetter, "var h = HW.init(x: 3)\n    let v: i32 = h.x", "TypeMismatch_Kd get() -> i64")]
-    [InlineData(WrongSetter, "var h = HW.init(x: 3)\n    let n: i32 = 4\n    h.x = n", "TypeMismatch_Kd set(value: i64) -> ()")]
+    [InlineData(WrongSetter, "var h = HW.init(x: 3)\n    let n: i32 = 4\n    h.x = n", "TypeMismatch_Kd set(value: i64)")]
     [InlineData(WrongComputedGetter, "var h = HG.init()\n    let w: i32 = h.level", "TypeMismatch_Kd get() -> i64 => 1")]
     [InlineData(WrongRequirement, "let u: i32 = 0", "TypeMismatch_Kd get() -> i64;TypeMismatch_Kd return t.x")]
     [InlineData(WrongGetter, "var h = HW.init(x: 3)\n    let v: bool = h.x", "TypeMismatch_Kd get() -> i64;TypeMismatch_Kd let v: bool = h.x")]
-    [InlineData(WrongSetter, "var h = HW.init(x: 3)\n    h.x = true", "TypeMismatch_Kd set(value: i64) -> ();TypeMismatch_Kd h.x = true")]
+    [InlineData(WrongSetter, "var h = HW.init(x: 3)\n    h.x = true", "TypeMismatch_Kd set(value: i64);TypeMismatch_Kd h.x = true")]
     [InlineData(WrongGetter, "var h = HW.init(x: 3)\n    h.x += 1.5", "TypeMismatch_Kd get() -> i64;TypeMismatch_Kd 1.5")]
     [InlineData(WrongGetter, "var h = HW.init(x: 3)\n    let b: bool = true\n    h.x += b", "TypeMismatch_Kd get() -> i64;NonNumericOperand_Kd h.x += b")] // PLAN G1356, Q13: was TypeMismatch_Kd
     [InlineData(WrongGetter, "var h = HW.init(x: 3)\n    let s: string = h.x", "TypeMismatch_Kd get() -> i64;TypeMismatch_Kd let s: string = h.x")]
     [InlineData(WrongGetter, "var h = HW.init(x: 3)\n    let n = h.x.nope", "TypeMismatch_Kd get() -> i64;UnresolvedBinding_Kd h.x.nope")]
     [InlineData(WrongGetter + "public func takesBool(b: bool) -> () => ()\n", "var h = HW.init(x: 3)\n    takesBool(h.x)", "TypeMismatch_Kd get() -> i64;NoApplicableOverload_Kd takesBool(h.x)")]
-    [InlineData(WrongSetter, "var h = HW.init(x: 3)\n    h.x = missing", "TypeMismatch_Kd set(value: i64) -> ();UnresolvedBinding_Kd missing")]
-    [InlineData(WrongSetter, "var h = HW.init(x: 3)\n    h.x = \"a\"", "TypeMismatch_Kd set(value: i64) -> ();TypeMismatch_Kd h.x = \"a\"")]
+    [InlineData(WrongSetter, "var h = HW.init(x: 3)\n    h.x = missing", "TypeMismatch_Kd set(value: i64);UnresolvedBinding_Kd missing")]
+    [InlineData(WrongSetter, "var h = HW.init(x: 3)\n    h.x = \"a\"", "TypeMismatch_Kd set(value: i64);TypeMismatch_Kd h.x = \"a\"")]
     [InlineData(WrongGetter, "var h = HW.init(x: 3)\n    let v: i64 = h.x", "TypeMismatch_Kd get() -> i64;TypeMismatch_Kd let v: i64 = h.x")]
     [InlineData(WrongComputedGetter, "var h = HG.init()\n    let v: bool = h.level", "TypeMismatch_Kd get() -> i64 => 1;TypeMismatch_Kd let v: bool = h.level")]
     [InlineData(WrongGetter, "var h = HW.init(x: 3)\n    let v: bool = h.x + 1", "TypeMismatch_Kd get() -> i64;TypeMismatch_Kd let v: bool = h.x + 1")]
@@ -654,12 +654,12 @@ public partial class PropertyBindingTest
     [InlineData(BareCountUpdate, "Config.bump()", "TypeMismatch_Kd get() -> i64")]
     [InlineData(WrongGetter, "var h = HW.init(x: 3)\n    h.x += missing", "TypeMismatch_Kd get() -> i64;UnresolvedBinding_Kd missing")]
     [InlineData(WrongGetter, "var h = HW.init(x: 3)\n    h.x += \"a\"", "TypeMismatch_Kd get() -> i64;NonNumericOperand_Kd h.x += \"a\"")] // PLAN G1356, Q13: was TypeMismatch_Kd
-    [InlineData(WrongSetter, "var h = HW.init(x: 3)\n    let v: bool = h.x", "TypeMismatch_Kd set(value: i64) -> ();TypeMismatch_Kd let v: bool = h.x")]
+    [InlineData(WrongSetter, "var h = HW.init(x: 3)\n    let v: bool = h.x", "TypeMismatch_Kd set(value: i64);TypeMismatch_Kd let v: bool = h.x")]
     [InlineData(WrongGetter, "var h = HW.init(x: 3)\n    h.x = true", "TypeMismatch_Kd get() -> i64;TypeMismatch_Kd h.x = true")]
     [InlineData(MissingReceiverGetter, "var h = HW.init(x: 3)\n    let w: i32 = h.x\n    h.x += 1", "TypeMismatch_Kd get(self: ref/Missing) -> i64;UnresolvedBinding_Kd Missing")]
     [InlineData(MissingReceiverGetter, "var h = HW.init(x: 3)\n    let v: bool = h.x", "TypeMismatch_Kd get(self: ref/Missing) -> i64;UnresolvedBinding_Kd Missing;TypeMismatch_Kd let v: bool = h.x")]
-    [InlineData(MissingReceiverSetter, "var h = HW.init(x: 3)\n    let n: i32 = 3\n    h.x = n\n    h.x += 1", "TypeMismatch_Kd set(self: uniq/Missing, value: i64) -> ();UnresolvedBinding_Kd Missing")]
-    [InlineData(ClosedField + "        get(self: ref/Missing) -> i32\n            return 1\n" + ClosedInit, "", "UnresolvedBinding_Kd Missing")]
+    [InlineData(MissingReceiverSetter, "var h = HW.init(x: 3)\n    let n: i32 = 3\n    h.x = n\n    h.x += 1", "TypeMismatch_Kd set(self: uniq/Missing, value: i64);UnresolvedBinding_Kd Missing")]
+    [InlineData(ClosedField + "        get(self: ref/Missing)\n            return 1\n" + ClosedInit, "", "UnresolvedBinding_Kd Missing")]
     [InlineData(ClosedField + "        get(self: uniq/Self) -> Missing\n            return 1\n" + ClosedInit, "", "AccessorReceiverShape_Kd get(self: uniq/Self) -> Missing;UnresolvedBinding_Kd Missing")]
     [InlineData(AccessWrongGetter, "var h = HW.init(x: 3)\n    let w: i32 = h.x\n    h.x += 1\n    let v: bool = h.x", "InaccessibleBinding_Kd public get() -> i64;TypeMismatch_Kd let v: bool = h.x")]
     [InlineData(ShapeWrongGetter, "var h = HW.init(x: 3)\n    let w: i32 = h.x\n    h.x += 1\n    let v: bool = h.x", "AccessorReceiverShape_Kd get(self: uniq/Self) -> i64;TypeMismatch_Kd let v: bool = h.x")]
@@ -728,8 +728,8 @@ public partial class PropertyBindingTest
 
     // Two Fields whose custom getters return a non-Copy stored value: each declaration's one UnsatisfiedConstraint_Kd (SPEC 11.1).
     private const string FailedGetter = "struct Q\n    public var x: i32 = 0\n    public init() => ()\nstruct P\n    public var x: i32 = 0\n    public var inner: Q = Q.init()\n" +
-        "    public init() => ()\nstruct W\n    public var pos: P = P.init()\n        get() -> P => storage\n    public var arr: Array<i32> = []\n" +
-        "        get() -> Array<i32> => storage\n    public init() => ()\nfunc take(v: i32) -> i32 => v\npublic func main() => ()\n";
+        "    public init() => ()\nstruct W\n    public var pos: P = P.init()\n        get() => storage\n    public var arr: Array<i32> = []\n" +
+        "        get() => storage\n    public init() => ()\nfunc take(v: i32) -> i32 => v\npublic func main() => ()\n";
 
     // SPEC 23.1.2 (D-823): a use of a getter whose declaration validation fails rests on it after its body was bound, and so does every
     // Place built on that use, which was bound against the use's Type: the program's records are the declarations' and, each getter's
@@ -758,14 +758,14 @@ public partial class PropertyBindingTest
     // Option<P>, P, Tuple and fixed array.
     private const string NonCopyP = "struct P\n    public var x: i32 = 0\n    public var o: Option<i32> = .None\n    public var items: Array<i32> = []\n    public init() => ()\n";
     private const string OwnedR = "struct R\n    public var n: i32 = 0\n    public init() => ()\nfunc take(r: R) -> i32 => 0\n";
-    private const string OptionGetter = "struct W\n    public var opt: Option<P> = .None\n        get() -> Option<P> => storage\n    public init() => ()\n";
-    private const string PosGetter = "struct W\n    public var pos: P = P.init()\n        get() -> P => storage\n    public init() => ()\n";
-    private const string TupleGetter = "struct W\n    public var t: (P, Option<i32>) = (P.init(), .None)\n        get() -> (P, Option<i32>) => storage\n    public init() => ()\n";
-    private const string ArrayGetter = "struct W\n    public var fa: [2 of P] = [P.init(), P.init()]\n        get() -> [2 of P] => storage\n    public init() => ()\n";
+    private const string OptionGetter = "struct W\n    public var opt: Option<P> = .None\n        get() => storage\n    public init() => ()\n";
+    private const string PosGetter = "struct W\n    public var pos: P = P.init()\n        get() => storage\n    public init() => ()\n";
+    private const string TupleGetter = "struct W\n    public var t: (P, Option<i32>) = (P.init(), .None)\n        get() => storage\n    public init() => ()\n";
+    private const string ArrayGetter = "struct W\n    public var fa: [2 of P] = [P.init(), P.init()]\n        get() => storage\n    public init() => ()\n";
     private const string Run = "func run(w: uniq/W) -> i32\n";
     private const string RunWithLocal = "func run(w: uniq/W, a: R) -> i32\n";
     private const string HiddenCaseGetter = "contract Hidden\npublic struct Source\n    Self is Hidden\npublic enum E<T>\n    T is Hidden\n    A(i32)\n    B\n" +
-        "struct W\n    public var e: E<Source> = .B\n        get() -> E<Source> => storage\n    public init() => ()\n";
+        "struct W\n    public var e: E<Source> = .B\n        get() => storage\n    public init() => ()\n";
 
     // SPEC 23.1.2, 15.1.6 (D-823, PLAN G1076): a match's, `try`'s or `for`'s Subject Place keeps the Type its binding read
     // (PatternPlan.SubjectType) over a late rest of its Subject, as a local keeps its Type over a late-rested initializer, so each form
@@ -780,7 +780,7 @@ public partial class PropertyBindingTest
     [Theory]
     [InlineData(NonCopyP + OptionGetter + Run + "    return match w.opt\n        .Some(let q) => q.x\n        .None => 0\n", "UnsatisfiedConstraint_Kd var opt: Option<P> = .None; TransferRequired_Kd storage")]
     [InlineData(NonCopyP + OptionGetter + Run + "    return match w.opt\n        .Some(_) => 1\n        .None => 0\n", "UnsatisfiedConstraint_Kd var opt: Option<P> = .None; TransferRequired_Kd storage")]
-    [InlineData(NonCopyP + "struct W\n    public var t: (P, i32) = (P.init(), 1)\n        get() -> (P, i32) => storage\n    public init() => ()\n" + Run + "    return match w.t\n        (_, let b) => 1\n", "UnsatisfiedConstraint_Kd var t: (P, i32) = (P.init(), 1); TransferRequired_Kd storage")]
+    [InlineData(NonCopyP + "struct W\n    public var t: (P, i32) = (P.init(), 1)\n        get() => storage\n    public init() => ()\n" + Run + "    return match w.t\n        (_, let b) => 1\n", "UnsatisfiedConstraint_Kd var t: (P, i32) = (P.init(), 1); TransferRequired_Kd storage")]
     [InlineData(NonCopyP + OptionGetter + Run + "    let r = match w.opt\n        .Some(let q) => q\n        .None => P.init()\n    return r.x\n", "UnsatisfiedConstraint_Kd var opt: Option<P> = .None; TransferRequired_Kd storage; TransferRequired_Kd q")]
     [InlineData(NonCopyP + OptionGetter + Run + "    return match (w.opt)\n        .Some(let q) => q.x\n        .None => 0\n", "UnsatisfiedConstraint_Kd var opt: Option<P> = .None; TransferRequired_Kd storage")]
     [InlineData(NonCopyP + OptionGetter + Run + "    let r = match (w.opt)\n        .Some(let q) => q\n        .None => P.init()\n    return r.x\n", "UnsatisfiedConstraint_Kd var opt: Option<P> = .None; TransferRequired_Kd storage; TransferRequired_Kd q")]
@@ -811,7 +811,7 @@ public partial class PropertyBindingTest
     [InlineData(HiddenCaseGetter + Run + "    var total = 0\n    loop\n        match w.e\n            .A(let n) => total += n\n            .B => exit\n    return total\n", "InaccessibleBinding_Kd T is Hidden; TransferRequired_Kd storage")]
     // The use itself as the Subject, with an unrelated local's record in an arm.
     [InlineData(NonCopyP + OwnedR + OptionGetter + RunWithLocal + "    let r = match w.opt\n        .Some(_) => R.init()\n        .None => a\n    return r.n\n", "UnsatisfiedConstraint_Kd var opt: Option<P> = .None; TransferRequired_Kd storage; TransferRequired_Kd a")]
-    [InlineData(NonCopyP + "struct W\n    public var h: rc/P = P.init()@rc\n        get() -> rc/P => storage\n    public init() => ()\n" + Run + "    return w.h@follow.x\n", "UnsatisfiedConstraint_Kd var h: rc/P = P.init()@rc; TransferRequired_Kd storage")]
+    [InlineData(NonCopyP + "struct W\n    public var h: rc/P = P.init()@rc\n        get() => storage\n    public init() => ()\n" + Run + "    return w.h@follow.x\n", "UnsatisfiedConstraint_Kd var h: rc/P = P.init()@rc; TransferRequired_Kd storage")]
     [InlineData("struct P\n    Self is Copy\n    public var x: i32 = 0\n    public init() => ()\n" + OptionGetter + Run + "    return match w.opt\n        .Some(let q) => q.x\n        .None => 0\n", "")]
     [InlineData("struct P\n    Self is Copy\n    public var o: Option<i32> = .None\n    public init() => ()\n" + PosGetter + "func run(w: uniq/W) -> Option<i32>\n    let n = try w.pos.o\n    return .Some(n)\n", "")]
     public void AMatchTryOrForSubjectIsNotRestedByALateRest(string program, string records)
@@ -833,11 +833,11 @@ public partial class PropertyBindingTest
     [InlineData(CountSetter, "$count = 1", "")]
     [InlineData(CountSetter, "let f = func () => $count += 1\n        f()", "")]
     [InlineData(CountSetter + "    public group Inner\n        public func up() => $count += 1\n", "Inner.up()", "")]
-    [InlineData("        get\n        set(value: i32) -> ()\n            storage = value\n            if value < 5\n                $count += 1\n            storage += 1\n", "$count += 1", "")]
+    [InlineData("        get\n        set(value: i32)\n            storage = value\n            if value < 5\n                $count += 1\n            storage += 1\n", "$count += 1", "")]
     [InlineData(CountSetter, "$count += true", "NonNumericOperand_Kd $count += true")]
     [InlineData(CountSetter, "$count += missing", "UnresolvedBinding_Kd missing")]
-    [InlineData("    public computed level: i32\n        get() -> i32 => 1\n        set(value: i64) -> () => ()\n", "$level += 1", "TypeMismatch_Kd $level += 1")]
-    [InlineData("    public computed level: i32\n        get() -> i32 => 1\n", "$level += 1", "InaccessibleBinding_Kd $level")]
+    [InlineData("    public computed level: i32\n        get() => 1\n        set(value: i64) => ()\n", "$level += 1", "TypeMismatch_Kd $level += 1")]
+    [InlineData("    public computed level: i32\n        get() => 1\n", "$level += 1", "InaccessibleBinding_Kd $level")]
     public void AStaticPropertysUpdateIsOneByItsBareAndItsQualifiedName(string accessors, string use, string record)
     {
         foreach (var name in new[] { string.Empty, "Config." })
@@ -854,7 +854,7 @@ public partial class PropertyBindingTest
     [Fact]
     public void SharedStoredGetterCannotWriteItsContextualStorage()
     {
-        var c = CompilationTestHelper.ParseSuccess("struct S\n    var item: i32\n        get(self: ref/Self) -> i32\n            storage = 1\n            return storage");
+        var c = CompilationTestHelper.ParseSuccess("struct S\n    var item: i32\n        get(self: ref/Self)\n            storage = 1\n            return storage");
         Assert.False(c.Bind().IsComplete);
     }
 
@@ -871,7 +871,7 @@ public partial class PropertyBindingTest
     [Fact]
     public void CustomGetterDoesNotExposeHiddenStorageForBorrowWitnesses()
     {
-        var c = CompilationTestHelper.ParseSuccess("contract C\n    property item: ref/i32 has get\nstruct S\n    Self is C\n    public var item: i32\n        get(self: ref/Self) -> i32 => storage");
+        var c = CompilationTestHelper.ParseSuccess("contract C\n    property item: ref/i32 has get\nstruct S\n    Self is C\n    public var item: i32\n        get(self: ref/Self) => storage");
         Assert.False(c.Bind().IsComplete);
     }
 
@@ -923,13 +923,13 @@ public partial class PropertyBindingTest
     [Fact]
     public void CopyPropertyUseHasCheckedExpressionOperations()
     {
-        var c = CompilationTestHelper.ParseSuccess("struct S\n    public computed item: i32\n        get(self: ref/Self) -> i32 => 0\nfunc read(value: ref/S) -> i32 => value.item");
+        var c = CompilationTestHelper.ParseSuccess("struct S\n    public computed item: i32\n        get(self: ref/Self) => 0\nfunc read(value: ref/S) -> i32 => value.item");
         Assert.True(c.Bind().IsComplete, Describe(c));
         Assert.True(Property(c, "S", "item").IsVerified);
     }
 
     [Theory]
-    [InlineData("get(self: ref/Self) -> i32 => storage", PropertyWitnessKind.AccessorCall, true)]
+    [InlineData("get(self: ref/Self) => storage", PropertyWitnessKind.AccessorCall, true)]
     [InlineData("private get", PropertyWitnessKind.StorageCopy, false)]
     public void ReplacingAnAccessorRebindsSymbolsPermissionsAndWitnesses(string replacement, PropertyWitnessKind expected, bool valid)
     {
@@ -969,8 +969,8 @@ public partial class PropertyBindingTest
     // IdentifierName writing an opened Property's private setter (u5a: dev related nothing). The twin has the setter. Each row lists the
     // Access records alone.
     [Theory]
-    [InlineData("struct S\n    public computed x: i32\n        get(self: ref/Self) -> i32 => 0\n    public init() => ()\nfunc f(s: uniq/S)\n    s.x = 1\n", "InaccessibleBinding_Kd 6:5 s.x, inaccessible declaration 'x'")] // u4
-    [InlineData("struct S\n    public computed x: i32\n        get(self: ref/Self) -> i32 => 0\n        set(self: uniq/Self, value: i32) -> () => ()\n    public init() => ()\nfunc f(s: uniq/S)\n    s.x = 1\n", "")] // u4t
+    [InlineData("struct S\n    public computed x: i32\n        get(self: ref/Self) => 0\n    public init() => ()\nfunc f(s: uniq/S)\n    s.x = 1\n", "InaccessibleBinding_Kd 6:5 s.x, inaccessible declaration 'x'")] // u4
+    [InlineData("struct S\n    public computed x: i32\n        get(self: ref/Self) => 0\n        set(self: uniq/Self, value: i32) => ()\n    public init() => ()\nfunc f(s: uniq/S)\n    s.x = 1\n", "")] // u4t
     [InlineData("alias G\ngroup G\n    public var x: i32 = 0\n        private set\nfunc f()\n    x = 1\n", "InaccessibleBinding_Kd 6:5 x, inaccessible declaration 'x'")] // u5a
     public void AnAccessorAtAUseRelatesItsProperty(string source, string records)
         => Assert.Equal(records, string.Join('|', DiagnosticCorpus.LocatedRecords(source + "public func main() => ()\n").Where(static x => x.StartsWith("InaccessibleBinding_Kd", StringComparison.Ordinal))));
@@ -988,13 +988,13 @@ public partial class PropertyBindingTest
     [InlineData(Meter + "func f(slot: uniq/(rc/Meter))\n    slot.level = true\n", "1*SharedPathAccess_Kd 1*TypeMismatch_Kd")] // t12
     [InlineData(PrivateSetMeter + "func f(m: ref/Meter)\n    m.level = 9\n", "1*InaccessibleBinding_Kd 1*SharedPathAccess_Kd")] // t10
     [InlineData(Meter + "func f(m: ref/Meter)\n    m.level += true\n", "1*NonNumericOperand_Kd 1*SharedPathAccess_Kd")] // t11
-    [InlineData("struct W\n    public var q: i32 = 0\n        get() -> i32 => storage\n        set\n    public init() => ()\nfunc f(w: ref/W)\n    w.q += true\n", "1*NonNumericOperand_Kd 1*SharedPathAccess_Kd")] // g1
+    [InlineData("struct W\n    public var q: i32 = 0\n        get() => storage\n        set\n    public init() => ()\nfunc f(w: ref/W)\n    w.q += true\n", "1*NonNumericOperand_Kd 1*SharedPathAccess_Kd")] // g1
     [InlineData(PrivateSetMeter + "func f(m: uniq/Meter)\n    m.level = true\n", "1*InaccessibleBinding_Kd 1*TypeMismatch_Kd")] // g2
     [InlineData(Meter + "func f()\n    let m = Meter.init()\n    m.level = true\n", "1*InvalidAssignment_Kd 1*TypeMismatch_Kd")] // a9
-    [InlineData("struct Box<T>\n    public var v: i32 = 0\n        get() -> i32 => storage\n        set(value: i32) -> () => storage = value\n    public init() => ()\nfunc f(b: uniq/(rc/Box<i32>))\n    b.v = 1\n", "1*SharedPathAccess_Kd")] // gb
+    [InlineData("struct Box<T>\n    public var v: i32 = 0\n        get() => storage\n        set(value: i32) => storage = value\n    public init() => ()\nfunc f(b: uniq/(rc/Box<i32>))\n    b.v = 1\n", "1*SharedPathAccess_Kd")] // gb
     [InlineData("contract Leveled\n    property level: i32 has get, set\nfunc f<U>(u: uniq/(rc/U))\n    U is Leveled\n    U is ObjectPayload\n    u.level = 1\n", "1*SharedPathAccess_Kd")] // gu
-    [InlineData("struct Gauge\n    public var level: i32 = 0\n        get(self: uniq/Self) -> i32 => storage\n        set(value: i32) -> () => storage = value\n    public init() => ()\nfunc f(slot: uniq/(rc/Gauge))\n    slot.level += 1\n", "1*AccessorReceiverShape_Kd 1*SharedPathAccess_Kd")] // oa
-    [InlineData(Meter + "struct G\n    public init() => ()\n    public computed o: obj/Meter\n        get() -> obj/Meter => Kimi.Intrinsics.makeObj(Meter.init())\nfunc f(g: G)\n    g.o.level = 9\n", "1*InvalidAssignment_Kd")] // go
+    [InlineData("struct Gauge\n    public var level: i32 = 0\n        get(self: uniq/Self) => storage\n        set(value: i32) => storage = value\n    public init() => ()\nfunc f(slot: uniq/(rc/Gauge))\n    slot.level += 1\n", "1*AccessorReceiverShape_Kd 1*SharedPathAccess_Kd")] // oa
+    [InlineData(Meter + "struct G\n    public init() => ()\n    public computed o: obj/Meter\n        get() => Kimi.Intrinsics.makeObj(Meter.init())\nfunc f(g: G)\n    g.o.level = 9\n", "1*InvalidAssignment_Kd")] // go
     public void AWriteRefusedByItsReceiverOrItsSetterRecordsEachCause(string source, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
@@ -1029,7 +1029,7 @@ public partial class PropertyBindingTest
         var source = new System.Text.StringBuilder("contract C\n    property item: i32 has get, set\n    property view: ref/i32 has get\n");
         for (var i = 0; i < count; i++)
         {
-            source.Append("struct S").Append(i).Append("\n    Self is C\n    public var view: i32\n    public var item: i32\n        get(self: ref/Self) -> i32 => storage\n        set(self: uniq/Self, value: i32) -> () => storage = value\n");
+            source.Append("struct S").Append(i).Append("\n    Self is C\n    public var view: i32\n    public var item: i32\n        get(self: ref/Self) => storage\n        set(self: uniq/Self, value: i32) => storage = value\n");
         }
 
         var c = CompilationTestHelper.ParseSuccess(source.ToString());

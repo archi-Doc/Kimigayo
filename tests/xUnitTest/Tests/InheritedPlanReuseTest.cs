@@ -40,7 +40,7 @@ public class InheritedPlanReuseTest
 
     [Theory]
     [InlineData("func read(self: ref/Self) -> i32", "public func read(self: ref/Self) -> i32 => 1", "x.read()")]
-    [InlineData("property item: i32 has get", "public computed item: i32\n        get(self: ref/Self) -> i32 => 1", "x.item")]
+    [InlineData("property item: i32 has get", "public computed item: i32\n        get(self: ref/Self) => 1", "x.item")]
     public void InheritedRequirementDispatchUsesItsVerifiedProjection(string requirement, string implementation, string use)
     {
         var source = "contract C\n    " + requirement + "\nopen struct Base\n    " + implementation + "\nstruct Leaf: Base\n    Self is C\n    public init() => ()\nfunc read<T>(x: ref/T) -> i32\n    T is C\n    return " + use + "\nlet x = Leaf.init()\nrequire read(x@ref) == 1 else => $abort(\"dispatch\")";
@@ -85,7 +85,7 @@ public class InheritedPlanReuseTest
     private static string BorrowingWitness(bool getter)
     {
         var requirement = getter ? "property view: ref/i32 has get" : "func view(self: ref/Self) -> ref/i32";
-        var implementation = getter ? "public computed view: ref/i32\n        get(self: ref/Self) -> ref/i32 => self.value@ref" : "public func view(self: ref/Self) -> ref/i32 => self.value@ref";
+        var implementation = getter ? "public computed view: ref/i32\n        get(self: ref/Self) => self.value@ref" : "public func view(self: ref/Self) -> ref/i32 => self.value@ref";
         var use = getter ? "x.view" : "x.view()";
         return "contract C\n    " + requirement + "\nopen struct Base<T>\n    public var value: i32 = 42\n    " + implementation + "\nopen struct Middle<U>: Base<U>\n    protected init() => ()\nstruct Leaf<V>: Middle<V>\n    Self is C\n    public let extra: i64 = 7\n    public init() => ()\nfunc read<X>(x: ref/X) -> ref/i32\n    X is C\n    return " + use + "\nvar x = Leaf<bool>.init()\nlet r = read(x@ref)\n";
     }

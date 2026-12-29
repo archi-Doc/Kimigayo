@@ -2293,7 +2293,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
     {
         var c = MirBuildTest.Compile(
             "struct P\n    public var x: i32 = 0\n    public var items: Array<i32> = []\n    public init() => ()\nstruct W\n" +
-            "    public var fa: [2 of P] = [P.init(), P.init()]\n        get() -> [2 of P] => storage\n    public init() => ()\n" +
+            "    public var fa: [2 of P] = [P.init(), P.init()]\n        get() => storage\n    public init() => ()\n" +
             "func run(w: uniq/W) -> i32\n    return match (w.fa[0])\n        _ => 1\n");
         var body = c.BuildMir().Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "run");
         var ended = body.Statements.ToArray().Single(static x => x.Kind == MirStatementKind.EndBorrow).Place.Root;

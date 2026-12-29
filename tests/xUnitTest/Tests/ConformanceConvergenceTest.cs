@@ -1225,7 +1225,7 @@ public class ConformanceConvergenceTest(ITestOutputHelper output)
     public void ConvergedPropertyAndItemMappingsExecuteAcrossTwoBases(bool reversed)
     {
         var source = "contract P<E>\n    property value: i32 has get\n    func read(self: ref/Self) -> i32\ncontract Q<U>: " + (reversed ? "P<U>, P<i32>" : "P<i32>, P<U>") + "\n" +
-            "open struct Base<U>\n    Self is Q<U>\n    public init() => ()\n    public computed value: i32\n        get() -> i32 => 7\n    public func read(self: ref/Self) -> i32 => 9\n" +
+            "open struct Base<U>\n    Self is Q<U>\n    public init() => ()\n    public computed value: i32\n        get() => 7\n    public func read(self: ref/Self) -> i32 => 9\n" +
             "open struct Middle<T>: Base<T>\n    public init() : base() => ()\nstruct Derived: Middle<i32>\n    public init() : base() => ()\n" +
             "func use<T>(source: ref/T) -> i32\n    T is P<i32> and Owned\n    let read: (ref/T) -> i32 = T.read\n    return source.value + read(source)\n" +
             "let source = Derived.init()\nConsole.writeLine(\"\\(use(source@ref))\")";

@@ -10,12 +10,12 @@ namespace XunitTest;
 public class SpecRevisionAnalysisTest
 {
     [Theory]
-    [InlineData("computed child: objref/Node\n    get(self: ref/Self) -> objref{self}/Node => self.node@objref")]
-    [InlineData("computed value: obj/Node\n    get(self: ref/Self) -> obj/Node => Node.new()")]
-    [InlineData("var value: i64\n    get(self: ref/Self) -> i64\n        return 1")]
+    [InlineData("computed child: objref{self}/Node\n    get(self: ref/Self) => self.node@objref")]
+    [InlineData("computed value: obj/Node\n    get(self: ref/Self) => Node.new()")]
+    [InlineData("var value: i64\n    get(self: ref/Self)\n        return 1")]
     [InlineData("var value: i32\n    get")]
-    [InlineData("var value: i32\n    get(self: ref/Self) -> i32 => 1")]
-    [InlineData("computed value: (i32, string) -> bool\n    get(self: ref/Self) -> (i32, string) -> bool => callback")]
+    [InlineData("var value: i32\n    get(self: ref/Self) => 1")]
+    [InlineData("computed value: (i32, string) -> bool\n    get(self: ref/Self) => callback")]
     public void GetterAnnotationsRoundTripAndRetainTreeOwnership(string member)
     {
         var source = "struct Example\n    " + member.Replace("\n", "\n    ");
@@ -52,7 +52,7 @@ public class SpecRevisionAnalysisTest
     [Fact]
     public void ContractGetterAnnotationIsPreserved()
     {
-        var tree = Parse("contract Collection\n    property child: objref/Node\n        get(self: ref/Self) -> objref{self}/Node");
+        var tree = Parse("contract Collection\n    property child: objref{self}/Node\n        get(self: ref/Self)");
         var property = Assert.IsType<PropertyKoto>(Assert.Single(Assert.Single(tree.RootKoto.NestedDeclarationContainers).Members));
         Assert.True(property.IsContractRequirement);
         Assert.Equal("objref{self}/Node", property.Accessors[0].ResultType!.ToString());
@@ -131,7 +131,7 @@ public class SpecRevisionAnalysisTest
     [Theory]
     [InlineData("get(self: ref/Self) -> bool => 1", true)]
     [InlineData("get(self: ref/Self) -> i64 => 1", true)]
-    [InlineData("get(self: ref/Self) -> i32 => 1", false)]
+    [InlineData("get(self: ref/Self) => 1", false)]
     public void StoredGetterResultIsExactlyThePropertyType(string getter, bool invalid)
         => Assert.Equal(invalid, !Parse("struct Example\n    var value: i32\n        " + getter).Compilation.Bind().IsComplete);
 
@@ -141,7 +141,7 @@ public class SpecRevisionAnalysisTest
     [InlineData("unsafe\n    #if false\n        ()")]
     [InlineData("label work: do\n    #if false\n        ()")]
     [InlineData("if true\n    #if false\n        ()")]
-    [InlineData("struct Example\n    var value: i32\n        get(self: ref/Self) -> i32\n            #if false\n                return 1")]
+    [InlineData("struct Example\n    var value: i32\n        get(self: ref/Self)\n            #if false\n                return 1")]
     public void EmptySelectedBodiesRemainValidAfterWriting(string source)
     {
         var tree = Parse(source);

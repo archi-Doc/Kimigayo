@@ -59,7 +59,7 @@ public class ClosedProjectionConstraintBindingTest
     {
         const string source = "public struct Source\n    string is Copy\n    Self is Origin\n    associate Origin.Item is i32\n";
         const string target = "public struct Target\n    Source.(Origin).Item is i32\n    public computed value: i32\n" +
-            "        get(self: ref/Self) -> i32 => 1\n";
+            "        get(self: ref/Self) => 1\n";
         var c = MinimalEmissionTest.Analyze("public contract Origin\n    associate Item\n" + (reverse ? target + source : source + target));
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete);

@@ -257,7 +257,7 @@ public class IntrinsicCapabilityTest
     [Fact]
     public void ComputedMembersDoNotContributeStorage()
     {
-        var c = CompilationTestHelper.ParseSuccess("struct S\n    Self is Copy\n    computed text: string\n        get(self: ref/Self) -> string => \"text\"\nfunc inspect(x: S) => ()");
+        var c = CompilationTestHelper.ParseSuccess("struct S\n    Self is Copy\n    computed text: string\n        get(self: ref/Self) => \"text\"\nfunc inspect(x: S) => ()");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var f = Function(c, "inspect");
         Assert.Equal(ConstraintProof.Proven, c.Binding.ProveCopy(f.Parameters[0].Type.TypeOf()!, f));

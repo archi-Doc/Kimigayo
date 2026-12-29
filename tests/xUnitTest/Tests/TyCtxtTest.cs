@@ -45,8 +45,8 @@ public sealed partial class TyCtxtTest
             Self is Counted
             var stored: i32 = 2
             public computed count: i32
-                get() -> i32 => self.stored
-                set(value: i32) -> () => self.stored = value
+                get() => self.stored
+                set(value: i32) => self.stored = value
             public init() => ()
         struct Plain
             Self is Addable<i32>
@@ -158,12 +158,12 @@ public sealed partial class TyCtxtTest
         "func outer<T>(x: T) -> T\n    T is Copy\n    func middle(y: T) -> T\n        func inner(z: T) -> T => z\n        return inner(y)\n" +
         "    if true\n        func scoped() -> i32 => 1\n        _ = scoped()\n    return middle(x)\n" +
         "func host() -> i32\n    func helper() -> i32 => 1\n    return helper()\n" +
-        "struct Box<T>\n    T is Copy\n    public var value: T\n    public computed current: T\n        get() -> T => self.value\n" +
+        "struct Box<T>\n    T is Copy\n    public var value: T\n    public computed current: T\n        get() => self.value\n" +
         "    public init(value: T) => self.value = value\n    public func get(self: ref/Self) -> T\n        func local() -> i32 => 1\n" +
         "        _ = local()\n        return self.value\n" +
         "    public func f<U>(self: ref/Self, x: U) -> T => self.value\n    specialize func f<i32>(self: ref/Self, x: i32) -> T\n" +
         "        let g = func [] (y: T) -> T => y\n        func nested() -> i32 => 1\n        _ = nested()\n        return g(self.value)\n" +
-        "struct Fixed\n    public var value: i32\n    public computed current: i32\n        get() -> i32 => self.value\n    public init(value: i32) => self.value = value\n" +
+        "struct Fixed\n    public var value: i32\n    public computed current: i32\n        get() => self.value\n    public init(value: i32) => self.value = value\n" +
         "group Limits\n    public let limit: i32 = seed()\n    public func seed() -> i32 => 3\n";
 
     // Nested definitions in a generic struct's Field initializer (a Closure and a function in it), getter (a function, a Closure and a
@@ -171,9 +171,9 @@ public sealed partial class TyCtxtTest
     private const string EnclosingSource = "struct Box<T>\n    T is Copy\n    public var value: T\n" +
         "    public var count: isize = (func [] () -> isize\n        func size() -> isize => 2\n        return size()\n    )()\n" +
         "    public init(value: T) => self.value = value\n" +
-        "    public computed got: T\n        get() -> T\n            func inner(z: T) -> T => z\n            let keep = func [] (y: T) -> T\n" +
+        "    public computed got: T\n        get()\n            func inner(z: T) -> T => z\n            let keep = func [] (y: T) -> T\n" +
         "                func deep(w: T) -> T => w\n                return deep(y)\n            return keep(inner(self.value))\n" +
-        "        set(value: T) -> ()\n            func store(z: T) -> T => z\n            self.value = store(value)\n" +
+        "        set(value: T)\n            func store(z: T) -> T => z\n            self.value = store(value)\n" +
         "    public func get(self: ref/Self) -> T\n        func local(z: T) -> T => z\n        return local(self.value)\n" +
         "group Limits\n    public let limit: i32 = (func [] () -> i32 => 3)()\n" +
         "func outer<T>(x: T) -> T\n    T is Copy\n    var box = Box<T>.init(x)\n    box.got = x\n    return box.got\n" +

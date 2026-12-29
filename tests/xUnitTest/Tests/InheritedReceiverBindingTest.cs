@@ -414,7 +414,7 @@ public class InheritedReceiverBindingTest
     [Fact]
     public void ProjectedSharedAccessorWitnessIsProvenByItsReceiverContract()
     {
-        var c = CompilationTestHelper.ParseSuccess("contract C\n    property item: i32 has get\nopen struct Base\n    public computed item: i32\n        get(self: ref/Self) -> i32 => 1\nstruct D: Base\n    Self is C");
+        var c = CompilationTestHelper.ParseSuccess("contract C\n    property item: i32 has get\nopen struct Base\n    public computed item: i32\n        get(self: ref/Self) => 1\nstruct D: Base\n    Self is C");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var path = Path(c, "D", "C");
         var witness = Assert.Single(path.PropertyWitnesses);
@@ -427,7 +427,7 @@ public class InheritedReceiverBindingTest
     [Fact]
     public void ProjectedAccessorAccessRetainsItsBaseBorrowPlan()
     {
-        var c = CompilationTestHelper.ParseSuccess("open struct Base\n    public computed item: i32\n        get(self: ref/Self) -> i32 => 1\nstruct D: Base\nfunc use(x: ref/D) -> i32 => x.item");
+        var c = CompilationTestHelper.ParseSuccess("open struct Base\n    public computed item: i32\n        get(self: ref/Self) => 1\nstruct D: Base\nfunc use(x: ref/D) -> i32 => x.item");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var use = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<MemberAccessKoto>().Single();
         Assert.True(c.Binding.TryGetReceiverOperation(use, out var plan));

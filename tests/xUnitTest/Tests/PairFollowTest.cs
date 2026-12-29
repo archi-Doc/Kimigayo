@@ -352,7 +352,7 @@ public class PairFollowTest
 
     // PLAN G1122: a Meter read, viewed and updated through several layers.
     private const string Meter =
-        "struct Meter\n    public var n: i32 = 0\n    public computed level: i32\n        get() -> i32 => self.n\n        set(value: i32) -> () => self.n = value\n" +
+        "struct Meter\n    public var n: i32 = 0\n    public computed level: i32\n        get() => self.n\n        set(value: i32) => self.n = value\n" +
         "    public func view(self) -> ref/Self => self\n    public func add(self: uniq/Self, k: i32) => self.n += k\n" +
         "    public func show(self) -> i32 => self.n\n    public init() => ()\n";
 
@@ -530,7 +530,7 @@ public class PairFollowTest
         "contract Loaded\n    func load(self: ref/Self) -> i32\n" +
         "struct Node\n    Self is Loaded\n    public var weight: i32\n    public init(weight: i32) => self.weight = weight\n    public func load(self: ref/Self) -> i32 => self.weight\n" +
         "struct Collection<E>\n    Self is UniqIndexable<isize>\n    associate Element is E\n    var items: Array<E>\n" +
-        "    public computed indices: ResolvedRange\n        get() -> ResolvedRange => self.items.indices\n" +
+        "    public computed indices: ResolvedRange\n        get() => self.items.indices\n" +
         "    public init(items: Array<E>) => self.items = items@move\n" +
         "    public func index(self, key: ref/isize) -> ref{self}/E => self.items[key]@ref\n" +
         "    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq{self}/E => self.items[key]@uniq\n";
@@ -627,10 +627,10 @@ public class PairFollowTest
         "struct P\n    public var v: i32\n    public var inner: Q\n    public var items: Array<i32>\n    public var coll: Collection<i32>\n" +
         "    public init(v: i32)\n        self.v = v\n        self.inner = Q.init(v)\n        self.items = [1, 2]\n        self.coll = Collection<i32>.init(items: [1, 2])\n" +
         "    public func bump(self: uniq/Self) => self.v += 1\n" +
-        "    public computed level: i32\n        get() -> i32 => self.v\n        set(value: i32) -> () => self.v = value\n" +
-        "    public var tally: i32 = 0\n        get() -> i32 => storage\n" +
-        "open struct Base\n    public var hits: i32 = 0\n    public computed bonus: i32\n        get() -> i32 => self.hits\n" +
-        "        set(value: i32) -> () => self.hits = value\n    public func peekB(self) -> i32 => self.hits\n" +
+        "    public computed level: i32\n        get() => self.v\n        set(value: i32) => self.v = value\n" +
+        "    public var tally: i32 = 0\n        get() => storage\n" +
+        "open struct Base\n    public var hits: i32 = 0\n    public computed bonus: i32\n        get() => self.hits\n" +
+        "        set(value: i32) => self.hits = value\n    public func peekB(self) -> i32 => self.hits\n" +
         "    public func bumpB(self: uniq/Self) => self.hits += 1\n    public init() => ()\n" +
         "struct D: Base\n    public var extra: i32 = 0\n    public init() : base() => ()\n";
 
@@ -853,7 +853,7 @@ public class PairFollowTest
             "struct Node\n    public var n: i32\n    public init(n: i32) => self.n = n\n    public func get(self: ref/Self) -> i32 => self.n\n" +
             "    public func bump(self: uniq/Self) => self.n += 1\n    public func peek(self: objref/Self) -> i32 => self.n\n" +
             "    public func claim(self: objuniq/Self) -> i32 => self.n\n" +
-            "struct Gauge\n    public var level: i32 = 0\n        get() -> i32\n            return storage\n        set(value: i32) -> ()\n" +
+            "struct Gauge\n    public var level: i32 = 0\n        get()\n            return storage\n        set(value: i32)\n" +
             "            storage = value\n    public init() => ()\n" +
             "func take(x: objref/Node) -> i32 => x.n\nfunc takeU(x: objuniq/Node) -> i32 => x.n\n" +
             $"func f<s/T>(m: s/T, {parameter}) -> i32\n    {premise}\n" + body + "    return 0\npublic func main()\n    Console.writeLine(\"p\")\n");

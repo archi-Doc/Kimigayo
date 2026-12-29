@@ -215,8 +215,8 @@ public sealed partial class MirBorrowsTest
     [InlineData("adaptation-v", "func use<T>(value: ref/T) => ()\ngroup G\n    public var n: i32 = 1\n    public var m: i32 = 2\n    public func next() -> i32\n        G.n = 9\n        return 3\nfunc f<s/T>(a: s/T)\n    s is ref\n    let r = G.n@s\n    _ = r@follow@copy\n    G.n = 5\n", "")]
     [InlineData("callback-i", "group G\n    public var n: i32 = 1\n    public var m: i32 = 2\n    public func next() -> i32\n        G.n = 9\n        return 3\nfunc run(r: ref/i32, g: () -> i32) -> i32 => g() + r@follow\nfunc f() -> i32 => run(G.n@ref, func [] () => 1)\n", "8:20")]
     [InlineData("callback-v", "group G\n    public var n: i32 = 1\n    public var m: i32 = 2\n    public func next() -> i32\n        G.n = 9\n        return 3\nfunc run(r: ref/i32, k: i32) -> i32 => k + r@follow\nfunc f() -> i32 => run(G.n@ref, 1)\n", "")]
-    [InlineData("storage-i", "func use<T>(value: ref/T) => ()\ngroup G\n    public var n: i32 = 1\n        get() -> i32\n            let g = func () -> i32\n                let r = storage@ref\n                storage = 2\n                return r@follow\n            return g()\n", "7:17")]
-    [InlineData("storage-v", "func use<T>(value: ref/T) => ()\ngroup G\n    public var n: i32 = 1\n        get() -> i32\n            let g = func () -> i32\n                let r = storage@ref\n                return r@follow\n            return g()\n", "")]
+    [InlineData("storage-i", "func use<T>(value: ref/T) => ()\ngroup G\n    public var n: i32 = 1\n        get()\n            let g = func () -> i32\n                let r = storage@ref\n                storage = 2\n                return r@follow\n            return g()\n", "7:17")]
+    [InlineData("storage-v", "func use<T>(value: ref/T) => ()\ngroup G\n    public var n: i32 = 1\n        get()\n            let g = func () -> i32\n                let r = storage@ref\n                return r@follow\n            return g()\n", "")]
     public void AMutableStaticsLoanMeetsTheBodysAccesses(string form, string source, string records)
         => Assert.Equal((form, records), (form, Cells(source + "public func main() => ()\n")));
 
