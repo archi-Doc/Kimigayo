@@ -30,7 +30,7 @@ public class PipelineObjectTest
     public void DistinctTypesWithIdenticalLayoutsHaveDistinctMetadata()
     {
         var ir = ScalarEmissionTest.EmitFixture("PipelineObjectTypes", "struct First\n    public let n: i32 = 1\nstruct Second\n    public let n: i32 = 2\nlet first = Kimi.Intrinsics.makeObj(First.init())\nlet second = Kimi.Intrinsics.makeObj(Second.init())", string.Empty);
-        var tokens = Regex.Matches(ir, @"(?m)^@__kimi_object_metadata\d+ = private constant \{ i64, i64, i64, i64, ptr, ptr \} \{ i64 (\d+), i64 4, i64 4, ")
+        var tokens = Regex.Matches(ir, @"(?m)^@__kimi_object_metadata\d+ = private constant \{ i64, i64, i64, ptr, ptr \} \{ i64 (\d+), i64 4, i64 4, ")
             .Select(static x => x.Groups[1].Value).ToArray();
         Assert.Equal(2, tokens.Length);
         Assert.NotEqual(tokens[0], tokens[1]);

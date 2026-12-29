@@ -7,7 +7,7 @@ language behavior. Weak operations remain gated until their side-table transitio
 
 - **Creation:** one payload-specific factory serves obj, rc and arc with a checked static control argument, respectively
   zero, two and two. It initializes the descriptor, control and payload before returning the original header pointer.
-  Metadata describes the payload; the handle's static mode chooses cleanup. No clone allocation is needed.
+  Metadata describes the payload: its Type token, size, alignment and destructor (null without one); the handle's static mode chooses cleanup. No clone allocation is needed.
 - **Retention:** a valid shared borrow of a live strong-handle slot supplies the header. Because no executable operation
   can create a side table, control is an even encoding of a positive strong count. The maximum encoding is `-2` as an
   LLVM i64 bit pattern. That equality branches to a located `KIMI_E_REF_COUNT` Abort before any write. Otherwise adding

@@ -488,7 +488,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     // SPEC 15.6.2, 15.1.3 (D-910): paths compare step by step and stop at the first pair proven neither disjoint nor the same: an index
     // other than a constant one (15.1.3's literal on a fixed-array element, however the array is reached) is Unproven, so no later Field
     // or Tuple element proves them disjoint; an Array's element has no constant index. With r = ps[0].a@ref live, a write, update,
-    // exclusive borrow, `replace` or `swap` of another part of an Array element conflicts (a1-a3, a5-a9, a13, a17, r16, r38; a18
+    // exclusive borrow, `exchange` or `swap` of another part of an Array element conflicts (a1-a3, a5-a9, a13, a17, r16, r38; a18
     // through a stored reference), and so does a fixed array's at a runtime index (a10-a12, a16, r18 with one variable); a second exclusive
     // borrow meets the first at the selection's guard and at its own borrow (a14, a15). Equal constant indices with distinct Fields and
     // distinct constants stay disjoint (v1, v2, v6), also through a reference (r26, r27) and of a length parameter (r28, r29, r39, r40),
@@ -500,7 +500,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
             [
                 "a1: ps[0].b += 1 PlacementActivationConflict_Kd", "a2: ps[0].b = 5", "a3: ps[1].b += 1 PlacementActivationConflict_Kd",
                 "a5: ps[0].b@uniq",
-                "a6: Kimi.Intrinsics.replace(ps[0].b@uniq, with: 3) CallActivationConflict_Kd",
+                "a6: Kimi.Intrinsics.exchange(ps[0].b@uniq, with: 3) CallActivationConflict_Kd",
                 "a7: ts[0].1 += 1 PlacementActivationConflict_Kd", "a8: ps[0].b += 1 PlacementActivationConflict_Kd",
                 "a9: vs[0][1] += 1 PlacementActivationConflict_Kd", "a10: fs[j].b += 1 PlacementActivationConflict_Kd",
                 "a11: ts[j].1 += 1 PlacementActivationConflict_Kd", "a12: m[j][1] += 1 PlacementActivationConflict_Kd",
@@ -536,7 +536,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                 func a6()
                     var ps: Array<Pair> = [Pair.init(), Pair.init()]
                     let r = ps[0].a@ref
-                    Kimi.Intrinsics.replace(ps[0].b@uniq, with: 3)
+                    _ = Kimi.Intrinsics.exchange(ps[0].b@uniq, with: 3)
                     inspect(r)
                 func a7()
                     var ts: Array<(i32, i32)> = [(1, 2)]
@@ -760,11 +760,11 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
 
     // SPEC 4.7.1, 15.6.2, 15.6.3 (D-920): an Array's element is the referent of its `index` or `indexUniq` call, which borrows the whole
     // Array, so a Borrow through it carries that call's receiver Loan of the Array, past the element's Deref too. With r =
-    // hs[0]@follow.a@ref live (hs: Array<uniq/Pair>), a write, `replace` or destruction of any element or of the Array conflicts (e01-e05,
+    // hs[0]@follow.a@ref live (hs: Array<uniq/Pair>), a write, `exchange` or destruction of any element or of the Array conflicts (e01-e05,
     // the storage end x03), through a local reference (e10), a parameter (w01), inside a fixed array (e11) or an Array (e12, w20), and of
     // a fixed array's element inside an Array (w09); with q = hs[0]@follow@uniq live, an access of the Array that selects no element
     // conflicts too (w15, w16, x07), and a write of another element meets q at the selection's guard and at the write (e07, e08, as a14
-    // and a15 above). A destroying `replace` of the Array writes it, so a Loan through its element is met there, not by err(destroy): a
+    // and a15 above). An `exchange` of the Array writes it, so a Loan through its element is met there: a
     // shared one at the activation (x01), an exclusive one at the reservation's formation (x02). A fixed array's element stays a built-in
     // projection (v01-v05, w10, x03v: not reached past its Deref, the Move Path's destruction ends the Loan); valid stay shared beside
     // shared (v07-v09, w08, w19), a reservation's shared reads (w12, w13), a Deref above the Array (v10, w17), distinct Fields before the
@@ -775,14 +775,14 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
         => Assert.Equal(
             [
                 "e01: hs[1] = rs[2]@uniq", "e02: hs[0] = rs[2]@uniq",
-                "e03: Kimi.Intrinsics.replace(hs[1]@uniq, with: rs[2]@uniq) CallActivationConflict_Kd", "e04: hs = [rs[2]@uniq]",
-                "e05: Kimi.Intrinsics.replace(hs@uniq, with: [rs[2]@uniq]) CallActivationConflict_Kd", "e06: hs[1]@follow.b = 5", "e07: hs[1]",
+                "e03: Kimi.Intrinsics.exchange(hs[1]@uniq, with: rs[2]@uniq) CallActivationConflict_Kd", "e04: hs = [rs[2]@uniq]",
+                "e05: Kimi.Intrinsics.exchange(hs@uniq, with: [rs[2]@uniq]) CallActivationConflict_Kd", "e06: hs[1]@follow.b = 5", "e07: hs[1]",
                 "e07: hs[1] = rs[2]@uniq", "e08: hs[1]", "e08: hs[1] = rs[2]@uniq", "e09: ts[1].1 += 1 PlacementActivationConflict_Kd",
                 "e10: hs[1] = rs[2]@uniq", "e11: g[0][1] = rs[4]@uniq", "e12: m[1] = [rs[2]@uniq]", "e13: u[1] CallActivationConflict_Kd",
                 "e14: u = qs.sliceUniq()", "e15: d[2] CallActivationConflict_Kd", "e16: ps[1].b = 3", "e17: ps = [Pair.init()]",
                 "w01: hs[1] = x@move", "w03: hs[1] = rs[2]@uniq", "w06: d[1] CallActivationConflict_Kd", "w09: vs[0][1] = rs[2]@uniq",
                 "w14: cs[0].setR(cs[1].b@ref) CallActivationConflict_Kd", "w15: hs.length", "w16: hs = [rs[2]@uniq]", "w20: m[0][0] = rs[2]@uniq",
-                "w21: hs@ref", "x01: Kimi.Intrinsics.replace(arr@uniq, with: [DropR.init(r: y@uniq)]) CallActivationConflict_Kd", "x02: arr@uniq",
+                "w21: hs@ref", "x01: Kimi.Intrinsics.exchange(arr@uniq, with: [DropR.init(r: y@uniq)]) CallActivationConflict_Kd", "x02: arr@uniq",
                 "x03: var hs: Array<uniq/Pair> = [rs[0]@uniq]", "x07: hs@uniq",
             ],
             Problems("""
@@ -819,7 +819,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     var rs: [5 of Pair] = [Pair.init(), Pair.init(), Pair.init(), Pair.init(), Pair.init()]
                     var hs: Array<uniq/Pair> = [rs[0]@uniq, rs[1]@uniq]
                     let r = hs[0]@follow.a@ref
-                    Kimi.Intrinsics.replace(hs[1]@uniq, with: rs[2]@uniq)
+                    _ = Kimi.Intrinsics.exchange(hs[1]@uniq, with: rs[2]@uniq)
                     inspect(r)
                 func e04()
                     var rs: [5 of Pair] = [Pair.init(), Pair.init(), Pair.init(), Pair.init(), Pair.init()]
@@ -831,7 +831,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     var rs: [5 of Pair] = [Pair.init(), Pair.init(), Pair.init(), Pair.init(), Pair.init()]
                     var hs: Array<uniq/Pair> = [rs[0]@uniq, rs[1]@uniq]
                     let r = hs[0]@follow.a@ref
-                    Kimi.Intrinsics.replace(hs@uniq, with: [rs[2]@uniq])
+                    _ = Kimi.Intrinsics.exchange(hs@uniq, with: [rs[2]@uniq])
                     inspect(r)
                 func e06()
                     var rs: [5 of Pair] = [Pair.init(), Pair.init(), Pair.init(), Pair.init(), Pair.init()]
@@ -923,19 +923,13 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     var rs: [5 of Pair] = [Pair.init(), Pair.init(), Pair.init(), Pair.init(), Pair.init()]
                     var hs: [2 of uniq/Pair] = [rs[0]@uniq, rs[1]@uniq]
                     let r = hs[0]@follow.a@ref
-                    Kimi.Intrinsics.replace(hs[1]@uniq, with: rs[2]@uniq)
+                    _ = Kimi.Intrinsics.exchange(hs[1]@uniq, with: rs[2]@uniq)
                     inspect(r)
                 func v04()
                     var rs: [5 of Pair] = [Pair.init(), Pair.init(), Pair.init(), Pair.init(), Pair.init()]
                     var hs: [2 of uniq/Pair] = [rs[0]@uniq, rs[1]@uniq]
                     let r = hs[0]@follow.a@ref
                     hs = [rs[2]@uniq, rs[3]@uniq]
-                    inspect(r)
-                func v05()
-                    var rs: [5 of Pair] = [Pair.init(), Pair.init(), Pair.init(), Pair.init(), Pair.init()]
-                    var hs: [2 of uniq/Pair] = [rs[0]@uniq, rs[1]@uniq]
-                    let r = hs[0]@follow.a@ref
-                    Kimi.Intrinsics.replace(hs@uniq, with: [rs[2]@uniq, rs[3]@uniq])
                     inspect(r)
                 func v06()
                     var rs: [5 of Pair] = [Pair.init(), Pair.init(), Pair.init(), Pair.init(), Pair.init()]
@@ -1130,14 +1124,14 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     var y = 2
                     var arr: Array<DropR> = [DropR.init(r: x@uniq)]
                     let c = arr[0].r@follow@ref
-                    Kimi.Intrinsics.replace(arr@uniq, with: [DropR.init(r: y@uniq)])
+                    _ = Kimi.Intrinsics.exchange(arr@uniq, with: [DropR.init(r: y@uniq)])
                     inspect(c)
                 func x02()
                     var x = 1
                     var y = 2
                     var arr: Array<DropR> = [DropR.init(r: x@uniq)]
                     let q = arr[0].r@follow@uniq
-                    Kimi.Intrinsics.replace(arr@uniq, with: [DropR.init(r: y@uniq)])
+                    _ = Kimi.Intrinsics.exchange(arr@uniq, with: [DropR.init(r: y@uniq)])
                     inspect(q@follow)
                 func x03()
                     var rs: [5 of Pair] = [Pair.init(), Pair.init(), Pair.init(), Pair.init(), Pair.init()]
@@ -1159,7 +1153,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     var rs: [5 of Pair] = [Pair.init(), Pair.init(), Pair.init(), Pair.init(), Pair.init()]
                     var hs: Array<uniq/Pair> = [rs[0]@uniq, rs[1]@uniq]
                     let q = hs[0]@follow@uniq
-                    Kimi.Intrinsics.replace(hs@uniq, with: [rs[2]@uniq])
+                    _ = Kimi.Intrinsics.exchange(hs@uniq, with: [rs[2]@uniq])
                     touchP(q)
                 """));
 
@@ -2345,7 +2339,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
             Problems("""
                 func r10a()
                     var p: i32 = 1
-                    Kimi.Intrinsics.replace(p@uniq, with: p + 1)
+                    _ = Kimi.Intrinsics.exchange(p@uniq, with: p + 1)
                 func r10b()
                     var tasks: Array<Task> = []
                     tasks.append(tasks.remove(0))
@@ -2416,7 +2410,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                 func i4()
                     var s: Array<i32> = [1]
                     let k = s@uniq
-                    Kimi.Intrinsics.replace(s@uniq, with: [2])
+                    _ = Kimi.Intrinsics.exchange(s@uniq, with: [2])
                     inspect(k)
                 func sortView()
                     var values: Array<i32> = [3, 1]
@@ -2651,15 +2645,16 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                 """));
 
     // SPEC 15.6.7 (A3 E1, PLAN G119; 36h, 38a–38c, 38e–38i, 107): while a reservation waits for its call, a write or destruction of its
-    // Place's prefix reaches it across references, a destroying activation included, but neither a write of what is not on its route nor of
-    // a distinct constant index; replacing a cursor ends the Loan of its old route (38f, SPEC 15.6.3's deepest).
+    // Place's prefix reaches it across references, another call's activation included (38g), but neither a write of what is not on its route
+    // nor of a distinct constant index; replacing a cursor ends the Loan of its old route (38f, SPEC 15.6.3's deepest). The assignments of
+    // 38a's and 38i's values evaluate them first (SPEC 13.7.1), so no reservation waits (38av, 38iv).
     [Fact]
     public void AWriteOfAReservationsRouteReachesIt()
         => Assert.Equal(
             [
                 "e36h: cur = b CallReservationConflict_Kd", "e38a: r = y@uniq CallReservationConflict_Kd",
                 "e38b: cur.inner = i2@uniq CallReservationConflict_Kd", "e38c: cur@follow = H.init(inner: i2@uniq) CallReservationConflict_Kd",
-                "e38g: Kimi.Intrinsics.replace(cur@uniq, with: b) CallReservationConflict_Kd", "e38i: arr[j] = z@uniq CallReservationConflict_Kd",
+                "e38g: Kimi.Intrinsics.exchange(cur@uniq, with: b) CallReservationConflict_Kd", "e38i: arr[j] = z@uniq CallReservationConflict_Kd",
                 "e107: p@follow = h2@uniq CallReservationConflict_Kd",
             ],
             Problems("""
@@ -2674,10 +2669,18 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     var x = 1
                     var y = 2
                     var r = x@uniq
-                    Kimi.Intrinsics.replace(r@follow@uniq, with: label w: do
+                    _ = Kimi.Intrinsics.exchange(r@follow@uniq, with: label w: do
                         r = y@uniq
                         exit to w 5
                     )
+                    inspect(r)
+                func e38av()
+                    var x = 1
+                    var y = 2
+                    var r = x@uniq
+                    r@follow = label w: do
+                        r = y@uniq
+                        exit to w 5
                     inspect(r)
                 func e38b()
                     var i1 = Inner.init()
@@ -2721,7 +2724,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                 func e38g(a: uniq/H, b: uniq/H) -> i32
                     var cur = a
                     let first = cur.inner.takeWith(label w: do
-                        Kimi.Intrinsics.replace(cur@uniq, with: b)
+                        _ = Kimi.Intrinsics.exchange(cur@uniq, with: b)
                         exit to w 0
                     )
                     return first
@@ -2730,7 +2733,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     var y = 2
                     var z = 3
                     var arr: [2 of uniq/i32] = [x@uniq, y@uniq]
-                    Kimi.Intrinsics.replace(arr[0]@follow@uniq, with: label w: do
+                    _ = Kimi.Intrinsics.exchange(arr[0]@follow@uniq, with: label w: do
                         arr[1] = z@uniq
                         exit to w 5
                     )
@@ -2740,10 +2743,19 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     var y = 2
                     var z = 3
                     var arr: [2 of uniq/i32] = [x@uniq, y@uniq]
-                    Kimi.Intrinsics.replace(arr[i]@follow@uniq, with: label w: do
+                    _ = Kimi.Intrinsics.exchange(arr[i]@follow@uniq, with: label w: do
                         arr[j] = z@uniq
                         exit to w 5
                     )
+                    inspect(arr)
+                func e38iv(i: isize, j: isize)
+                    var x = 1
+                    var y = 2
+                    var z = 3
+                    var arr: [2 of uniq/i32] = [x@uniq, y@uniq]
+                    arr[i]@follow = label w: do
+                        arr[j] = z@uniq
+                        exit to w 5
                     inspect(arr)
                 func e107()
                     var i1 = Inner.init()
@@ -2759,18 +2771,18 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     inspect(first)
                 """));
 
-    // SPEC 15.6.6, 15.6.3, 15.7.1 (A3 err(destroy), E8, E11; 26a, 26b, 123, 123c, 15a, 15b): a call that destroys its target in place
-    // reads the target where it is reserved and writes it at activation, and its old value's observing destruction uses the Places past it,
-    // before the call ends the Loans it prefixes (SPEC 15.6.3's replace keeps c's parent Loan, 15b); a `clear` activates as an exclusive
+    // SPEC 15.6.6, 15.6.3, 13.7.1, 15.7.1 (A3 err(destroy), E11; 26a, 26b, 123, 123c): a replacement destroys its old value in
+    // place, whose observing destruction uses the Places past it (26a, 123, 123c: `=`), before the replacement ends the Loans its target
+    // prefixes (SPEC 15.6.3); a `clear` activates as an exclusive
     // borrow, and its receiver's reservation met c's Loan at its formation, which reports the pair (R4-M68, as for s2 and in
     // AReservationMeetsEachLoanOnce).
     [Fact]
     public void ADestroyingCallChecksWhatItDestroys()
         => Assert.Equal(
             [
-                "d26a: Kimi.Intrinsics.replace(s@uniq, with: C.init(r: y@uniq))", "d26b: arr",
-                "d123: Kimi.Intrinsics.replace(s@uniq, with: Q.init(r: y@uniq, q: z@ref))",
-                "d123c: Kimi.Intrinsics.replace(s@uniq, with: Q.init(r: y@uniq, q: z@ref))", "d15b: x = 3",
+                "d26a: s = C.init(r: y@uniq)", "d26b: arr",
+                "d123: s = Q.init(r: y@uniq, q: z@ref)",
+                "d123c: s = Q.init(r: y@uniq, q: z@ref)",
             ],
             Problems("""
                 func d26a()
@@ -2778,7 +2790,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     var y: Array<i32> = [3]
                     var s = C.init(r: x@uniq)
                     let c = s.r@follow[0]@uniq
-                    Kimi.Intrinsics.replace(s@uniq, with: C.init(r: y@uniq))
+                    s = C.init(r: y@uniq)
                     inspect(c@follow)
                 func d26b()
                     var x = 1
@@ -2792,37 +2804,22 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     var z = 0
                     var s = Q.init(r: x@uniq, q: z@ref)
                     s.q = s.r@follow@ref
-                    Kimi.Intrinsics.replace(s@uniq, with: Q.init(r: y@uniq, q: z@ref))
+                    s = Q.init(r: y@uniq, q: z@ref)
                 func d123c()
                     var x = 1
                     var y = 2
                     var z = 0
                     var s = Q.init(r: x@uniq, q: z@ref)
                     s.q = s.r@follow@ref
-                    Kimi.Intrinsics.replace(s@uniq, with: Q.init(r: y@uniq, q: z@ref))
+                    s = Q.init(r: y@uniq, q: z@ref)
                     inspect(s)
                 func d123v()
                     var x = 1
                     var y = 2
                     var z = 0
                     var s = Q.init(r: x@uniq, q: z@ref)
-                    Kimi.Intrinsics.replace(s@uniq, with: Q.init(r: y@uniq, q: z@ref))
+                    s = Q.init(r: y@uniq, q: z@ref)
                     inspect(s)
-                func d15a()
-                    var x = 1
-                    var y = 2
-                    var r = x@uniq
-                    let c = r@follow@uniq
-                    Kimi.Intrinsics.replace(r@uniq, with: y@uniq)
-                    c@follow = 3
-                func d15b()
-                    var x = 1
-                    var y = 2
-                    var r = x@uniq
-                    let c = r@follow@uniq
-                    Kimi.Intrinsics.replace(r@uniq, with: y@uniq)
-                    x = 3
-                    c@follow = 1
                 """));
 
     // SPEC 15.6.6 (A3 obs; 24a, 24b, 27, 29b's store through a reference): a destruction that may observe a Loan, the old value's at `=`
@@ -3750,9 +3747,9 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     return 1
                 func g44c(root: uniq/Tree)
                     var cursor = root
-                    while cursor.children.length > 0
+                    label walk: while cursor.children.length > 0
                         cursor = cursor.child(label w: do
-                            if stop() => exit
+                            if stop() => exit to walk
                             exit to w 0
                         )
                     cursor.value = 1

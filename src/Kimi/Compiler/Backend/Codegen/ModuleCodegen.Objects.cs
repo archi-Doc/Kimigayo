@@ -8,11 +8,11 @@ namespace Kimi.Compiler.Backend;
 // R5-M114): the module's runtime identities, numbered once per Write before the items (Number): the erased payload of each Generated
 // ObjectDescriptor item in admission order, then each base on its chain (AdtDef.Base), each settled (TyCtxt.Settled) as MonoKey.Type is, so
 // equal Types share one number, from 1 at its first occurrence, a base no creation makes included; a descriptor's token and base tokens and a
-// type test's target read them (Token). A descriptor item's row (ObjectCreation: its payload's representation, Copy by TyCtxt.Copies on the
-// representative, its factory's signature, ObjectRuntime.Factory, its token, its payload glue's symbol, the descriptor's first target when
-// the payload may need a drop, its chain's tokens nearest first, and its VTable target's entries, Table) is computed once per Write and the
-// previous one reused while it matches, so a warm module allocates nothing; ObjectRuntime writes it into the function buffer, and the frame
-// writes the object runtime once on request (Needs.Objects). A VTable item's text is its descriptor's virtual table (one per descriptor:
+// type test's target read them (Token). A descriptor item's row (ObjectCreation: its payload's representation, its factory's
+// signature, ObjectRuntime.Factory, its token, its payload glue's symbol, the descriptor's first target when the payload may need a drop, its
+// chain's tokens nearest first, and its VTable target's entries, Table) is computed once per Write and the previous one reused while it
+// matches, so a warm module allocates nothing; ObjectRuntime writes it into the function buffer, and the frame writes the object runtime
+// once on request (Needs.Objects). A VTable item's text is its descriptor's virtual table (one per descriptor:
 // both are keyed by the erased payload, and the descriptor is the VTable's one admitter), so it writes nothing of its own. Its entries, in
 // slot order (VTableDef): slot s runs the next of its targets whose body's definition is Implementations[s] (DECISIONS R5-M74: the
 // collector's targets are the applying slots' bodies in slot order), called by that body's own signature, which SPEC 6.4.1 makes the slot's;
@@ -83,8 +83,6 @@ internal sealed partial class ModuleCodegen
         var targets = this.set.Targets(item);
         var payload = entry.RepresentativeType!;
         var value = this.Layout.Of(payload).Value!; // The collector admits a type-driven item with an Ok verdict (K package 4.8).
-        // The pass's own view, not the key's (Binding.KeyScope): no generated code reads the row's Copy word. One that will reads it at the key.
-        var copy = this.types.Copies(null).Copy(payload);
         var kind = Abi.Kind(Abi.Convention.Internal, payload);
         var destroy = targets.Length > 0 && this.set.Items[targets[0].Item].Key.Kind == MonoKind.DropGlue ? this.Glue(targets[0].Item).Name : null;
         var token = this.Token(entry.Key.Type!);
@@ -96,14 +94,14 @@ internal sealed partial class ModuleCodegen
         }
 
         if (this.objects[item] is { } previous &&
-            (previous.Payload, previous.Copy, previous.TypeToken, previous.Destroy, previous.VirtualSlots) == (value, copy, token, destroy, slots) &&
+            (previous.Payload, previous.TypeToken, previous.Destroy, previous.VirtualSlots) == (value, token, destroy, slots) &&
             (value.Layout.Size == 0 || previous.Abi.Parameters[1].Kind == kind) &&
             previous.BaseTokens.AsSpan().SequenceEqual(CollectionsMarshal.AsSpan(this.chain)))
         {
             return previous;
         }
 
-        return this.objects[item] = new(item, value, copy, ObjectRuntime.Factory(item, value, kind), token)
+        return this.objects[item] = new(item, value, ObjectRuntime.Factory(item, value, kind), token)
         {
             Destroy = destroy,
             BaseTokens = [.. this.chain],

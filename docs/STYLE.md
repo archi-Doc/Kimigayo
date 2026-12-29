@@ -132,8 +132,8 @@ declares; the restatement is valid but adds nothing.
   `values.append(item)`, `values.remove(2)`.
 - `[Kimi]` Use `!` to require names where positions are ambiguous, especially for Booleans, counts,
   capacities or two similar inputs: `init(! start: isize, end: isize)`.
-- `[Advice]` Use `external => internal` when it improves the call:
-  `of => value: ref/T` permits `firstIndex(of: target)`.
+- `[Advice]` Use `external as internal` when it improves the call:
+  `of as value: ref/T` permits `firstIndex(of: target)`.
 - `[Kimi]` Overloads describe the same operation with different input forms. Take a position or a range as
   one generic parameter, `P is Position` or `R is PositionRange`, instead of an overload per Type; the
   generic entry only resolves it and delegates to a common `isize` or `ResolvedRange` body.

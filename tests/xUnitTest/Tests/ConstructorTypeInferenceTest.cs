@@ -164,7 +164,7 @@ public class ConstructorTypeInferenceTest
     [InlineData("struct A<T>\n    public init(value: T) => ()\nstruct A<T, U>\n    public init(value: T) => ()\nlet a: A<i32> = A.init(42)", false)]
     [InlineData("struct Outer<A>\n    public struct Inner<B>\n        public init(value: B, other: A) => ()\nlet a = Outer<i32>.Inner.init(true, 42)", true)]
     [InlineData("struct Outer<A>\n    public struct Inner<B>\n        public init(value: B, other: A) => ()\nlet a = Outer.Inner.init(true, 42)", false)]
-    [InlineData("alias H => Outer<i32>.Helpers\nstruct Outer<A>\n    public group Helpers\n        public struct Inner<B>\n            public init(value: B, other: A) => ()\nlet a = H.Inner.init(true, 42)", true)]
+    [InlineData("alias H = Outer<i32>.Helpers\nstruct Outer<A>\n    public group Helpers\n        public struct Inner<B>\n            public init(value: B, other: A) => ()\nlet a = H.Inner.init(true, 42)", true)]
     [InlineData("struct A<T>\n    public init(value: T) => ()\n    public func make(value: T) -> Self => Self.init(value@move)\nlet a = A<i32>.make(42)", true)]
     public void LookupCommitsTheDeclarationAndOuterBindings(string source, bool valid)
     {

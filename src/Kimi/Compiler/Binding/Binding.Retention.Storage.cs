@@ -748,8 +748,8 @@ public sealed partial class Binding
 
     // Whether a position lies in the binding of the called function's own abstract Type that the call reads in the callee's terms (PLAN
     // G935; the owner's O-353 (a), O-360 (a)): a kept abstract Type (Hides, BU-202) of a callee whose rows its declared signature gives,
-    // every callee but a published transfer operation, whose rows SPEC states and the identity-keyed table holds (TransferKey; 15.6.4, 15.7,
-    // 4.9.6): a user-declared twin of `exchange` follows the signature (ex-rows.txt).
+    // every callee but a published transfer operation, whose rows SPEC states and the identity-keyed table holds (TransferKey; 15.6.4,
+    // 4.9.6).
     private bool Parametric(BoundType? signature)
         => this.retentionParametric && OwnAbstract(signature) is { } function && ReferenceEquals(function, this.retentionCallee);
 

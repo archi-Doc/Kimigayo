@@ -28,11 +28,11 @@ using static Kimi.Compiler.Backend.LlvmModuleText;
 namespace Kimi.Compiler.Backend;
 
 /// <summary>
-/// The syntax-free physical row of one object payload: its number, the payload representation, Copy, the factory's ABI and the
+/// The syntax-free physical row of one object payload: its number, the payload representation, the factory's ABI and the
 /// Runtime Type token; the payload destructor, the base tokens and the virtual table are the descriptor's optional entries, absent when
 /// null or empty.
 /// </summary>
-internal sealed record ObjectCreation(int Id, ValueLowering Payload, bool Copy, FunctionAbi Abi, int TypeToken)
+internal sealed record ObjectCreation(int Id, ValueLowering Payload, FunctionAbi Abi, int TypeToken)
 {
     internal string? Destroy { get; init; }
 
@@ -113,7 +113,7 @@ internal static partial class ObjectRuntime
           %metadata = load ptr, ptr %descriptor, align 8
           %freeSlot = getelementptr i8, ptr %descriptor, i64 8
           %free = load ptr, ptr %freeSlot, align 8
-          %destroySlot = getelementptr i8, ptr %metadata, i64 32
+          %destroySlot = getelementptr i8, ptr %metadata, i64 24
           %destroy = load ptr, ptr %destroySlot, align 8
           %needed = icmp ne ptr %destroy, null
           br i1 %needed, label %destroyPayload, label %freeStorage
@@ -173,20 +173,20 @@ internal static partial class ObjectRuntime
     internal static bool Copies(ValueLowering payload)
         => payload.Layout.Size != 0 && payload.ArgumentType == "ptr" && payload.ComputationType != "ptr";
 
-    // An object's private constants: the payload metadata (identity, layout, Copy and payload destructor), and the descriptor naming
+    // An object's private constants: the payload metadata (identity, layout and payload destructor), and the descriptor naming
     // that metadata, the free entry, the base map and the virtual table.
     private static void WriteDescriptor(TextWriter output, ObjectCreation item)
     {
         var id = item.Id;
         var layout = item.Payload.Layout;
         Name(output, "@__kimi_object_metadata", id);
-        output.Write(" = private constant { i64, i64, i64, i64, ptr, ptr } { i64 ");
+        output.Write(" = private constant { i64, i64, i64, ptr, ptr } { i64 ");
         WriteNumber(output, item.TypeToken);
         output.Write(", i64 ");
         WriteNumber(output, layout.Size);
         output.Write(", i64 ");
         WriteNumber(output, layout.Alignment);
-        output.Write(item.Copy ? ", i64 1, ptr " : ", i64 0, ptr ");
+        output.Write(", ptr ");
         if (item.Destroy is null)
         {
             output.Write("null");
