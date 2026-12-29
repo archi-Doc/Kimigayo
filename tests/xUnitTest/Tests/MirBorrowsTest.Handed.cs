@@ -1449,12 +1449,15 @@ public sealed partial class MirBorrowsTest
             "    m@follow = [1, 2, 3, 4]|    let n = t@move|public func main() => ()|").Replace('|', '\n')));
 
     // SPEC 15.6.4: what a callable gives leads back to what gave it where a body may write behind it: a value of an abstract Type unless the
-    // caller's premises prove the Type Copy, and one behind `uniq`; not a `ref`.
+    // caller's premises prove the Type Copy, and one behind `uniq`; not a `ref`, nor what stands behind one.
     [Theory]
     [InlineData("V", "", true)]
     [InlineData("V", "    V is Copy|", false)]
     [InlineData("ref{b}/i32", "", false)]
+    [InlineData("ref{b}/V", "", false)]
     [InlineData("uniq{b}/Option<ref{a}/Array<i32>>", "", true)]
+    [InlineData("uniq{b}/Option<V>", "    V is Copy|", true)]
+    [InlineData("ref{b}/uniq{b}/Option<V>", "    V is Copy|", false)]
     public void WhatACallableGivesLeadsBackWhereItMayBeWrittenThrough(string given, string premise, bool owed)
         => Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]" : string.Empty, Records((
             "contract Fold<E, V>|    func load<I>(self: ref/Self, e: E, it: uniq/I) -> ()|        I is Iterator|        I.(Iterator).Item is V|" +
