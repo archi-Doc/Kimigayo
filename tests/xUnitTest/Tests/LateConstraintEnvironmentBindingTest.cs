@@ -194,8 +194,70 @@ public class LateConstraintEnvironmentBindingTest
             "TypeHeightLimit_Kd 16:1 | TypeHeightLimit_Kd 17:5 | TypeHeightLimit_Kd 19:25 | TypeHeightLimit_Kd 21:6 | TypeHeightLimit_Kd 22:5");
     }
 
+    // SPEC 8.2.3, 8.3.3 (DECISIONS Q70; Q-1766): a Contract whose own and inherited Constraints make Self one constructed Type, which is refuted to
+    // conform to it with `Self is C` held pending, is a premise error at its declaration, once, used or not. A conformance through a child counts,
+    // an open condition leaves the Contract standing, and a declared conformance that failed is that Type's own record. SPEC 23.1.2: the Contract keeps
+    // its context, so its record relates the Constraints that rest on `Self is C`, no right one, and a second error of its Constraints has its own.
+    [Theory]
+    [InlineData("declared", "MeterScale", MeterScale + Twice, "")]
+    [InlineData("declared by a child", "Named", MeterScale + "contract Named: MeterScale\n" + Twice, "")]
+    [InlineData("undeclared", "Scalable", MeterScale, Refused + " <- ")]
+    [InlineData("undeclared, used by a function", "Scalable", MeterScale + Twice, Refused)]
+    [InlineData("undeclared, used by a Type", "Scalable", MeterScale + "struct Rod<T>\n    T is MeterScale\n    public let part: T\n", Refused)]
+    [InlineData("undeclared, used by a condition", "Scalable", MeterScale + "contract Mark\nstruct Rod<T>\n    Self is Mark when T is MeterScale\n    public let part: T\n", Refused)]
+    [InlineData("undeclared, used by an associated Type", "Scalable", MeterScale + "contract Tool\n    associate Part is MeterScale\n", Refused)]
+    [InlineData("undeclared, inside a Type", "Scalable", "struct Rod<T>\n    public let part: T\n    public contract MeterScale: Scalable\n        Self.(Scalable).Output is Meter\n", "InvalidConstraint_Kd: public contract MeterScale: Scalable")]
+    [InlineData("a child of a refused one", "Scalable", MeterScale + "contract Named: MeterScale\n", Refused + " | InvalidConstraint_Kd: contract Named: MeterScale")]
+    [InlineData("a child of a declared one", "MeterScale", MeterScale + "contract Named: MeterScale\n", "InvalidConstraint_Kd: contract Named: MeterScale")]
+    [InlineData("beside a failure of its own", "Scalable", MeterScale + "    func mend(x: Missing) -> ()\n", "UnresolvedBinding_Kd: func mend(x: Missing) -> () | " + Refused)]
+    [InlineData("beside a Constraint that is right", "Scalable", MeterScale + "    Self.(Scalable).Output is Scalable\n", Refused + " <- ")]
+    [InlineData("beside one over its own associated Type", "Scalable", "contract MeterScale: Scalable\n    associate Part\n    Self.(Scalable).Output is Meter\n    Self.(MeterScale).Part is Copy\n", Refused + " <- Self.(MeterScale).Part is Copy")]
+    [InlineData("beside two Types for one associated Type", "Scalable\n    Self is Tagged\n    associate Tagged.Tag is i32", "contract Tagged\n    associate Tag\ncontract MeterScale: Scalable, Tagged\n    Self.(Scalable).Output is Meter\n    Self.(Tagged).Tag is string\n", "InvalidConstraint_Kd: contract MeterScale: Scalable, Tagged | InvalidConstraint_Kd: Self.(Tagged).Tag is string")]
+    [InlineData("a parameter", "Same<Meter>", Same + "func twice<T>(x: ref/T) -> i32\n    T is Same<T>\n    return x.scale(2)\n", "")]
+    [InlineData("a child fixes the parameter", "Same<Meter>", Same + "contract Whole: Same<i32>\n", "InvalidConstraint_Kd: contract Whole: Same<i32>")]
+    [InlineData("two parents", "MeterScale", MeterScale + "struct Foot\n    Self is FootScale\n    associate Scalable.Output is Foot\n    public func scale(self: ref/Self, by: i32) -> i32 => by\ncontract FootScale: Scalable\n    Self.(Scalable).Output is Foot\ncontract Both: MeterScale, FootScale\n", "InvalidConstraint_Kd: contract Both: MeterScale, FootScale")]
+    [InlineData("the implementation is missing", "Scalable", "struct Foot\n    Self is FootScale\n    associate Scalable.Output is Foot\n    public let v: i32\ncontract FootScale: Scalable\n    Self.(Scalable).Output is Foot\nfunc twice<T>(x: ref/T) -> i32\n    T is FootScale\n    return 2\n", "MissingContractImplementation_Kd: Self is FootScale")]
+    [InlineData("a number", "Scalable", "contract Number: Addable<Self>\n    Self.(Addable<Self>).Output is Self\ncontract Whole: Number\n    Self.(Addable<Self>).Output is i32\n", "InvalidConstraint_Kd: contract Whole: Number <- ")]
+    [InlineData("a library Type", "Scalable", "contract Optional\n    associate Whole is Self\n    associate Item\n    Self.(Optional).Whole is Option<Self.(Optional).Item>\n", "InvalidConstraint_Kd: contract Optional <- Self.(Optional).Whole is Option<Self.(Optional).Item>")]
+    [InlineData("a generic Type, undeclared", "Scalable", Box + BoxScale, "InvalidConstraint_Kd: contract BoxScale<T>: Scalable")]
+    [InlineData("a generic Type, open by a condition", "Scalable", Box + "    Self is BoxScale<T> when T is Copy\n" + BoxScale + Both, "")]
+    [InlineData("a generic Type, open by one argument", "Scalable", Box + "    Self is BoxScale<T> when T is i32\n" + BoxScale + Both, "")]
+    [InlineData("a generic Type, the condition proven", "Scalable", Box + "    Self is TextScale when T is string\ncontract TextScale: Scalable\n    Self.(Scalable).Output is Box<string>\n", "")]
+    [InlineData("two equal arguments", "Scalable", "struct Pair<A, B>\n    Self is Scalable\n    associate Scalable.Output is Pair<A, B>\n    public let a: A\n    public let b: B\n    public func scale(self: ref/Self, by: i32) -> i32 => by\n    Self is Even<A> when A is B\ncontract Even<A>: Scalable\n    Self.(Scalable).Output is Pair<A, A>\nfunc twice<P, A>(p: ref/P, a: ref/A) -> i32\n    P is Even<A>\n    return p.scale(2)\n", "")]
+    [InlineData("the Type has a clause with a wrong name", "Scalable\n    Self is MeterScal", MeterScale + Twice, "UnresolvedBinding_Kd: Self is MeterScal")]
+    [InlineData("the Type has a clause with a wrong name, used where it is called", "Scalable\n    Self is MeterScal\n    public init(v: i32) => self.v = v", MeterScale + Twice + "func plain<T>(x: ref/T) -> i32\n    T is not MeterScale\n    return 1\nfunc g() -> i32\n    let m = Meter.init(2)\n    return twice(m@ref) + plain(m@ref)\n", "UnresolvedBinding_Kd: Self is MeterScal")]
+    [InlineData("the Type has a clause with a wrong name, used by an operator of a body", "Scalable\n    Self is Equatabel\n    public func equals(self: ref/Self, other: ref/Self) -> bool => self.v == other.v", "func same(a: ref/Meter, b: ref/Meter) -> bool => a == b\n", "UnresolvedBinding_Kd: Self is Equatabel")]
+    [InlineData("a base has a clause with a wrong name", "Scalable", "open struct Gauge\n    Self is GaugeScal\nstruct Dial: Gauge\n    Self is Scalable\n    associate Scalable.Output is Dial\n    public func scale(self: ref/Self, by: i32) -> i32 => by\ncontract DialScale: Scalable\n    Self.(Scalable).Output is Dial\n", "UnresolvedBinding_Kd: Self is GaugeScal")]
+    [InlineData("the Type has a conditional clause with a wrong name", "Scalable", "struct Rod<T>\n    Self is Scalable\n    associate Scalable.Output is Rod<T>\n    public let part: T\n    public func scale(self: ref/Self, by: i32) -> i32 => by\n    Self is RodScal<T> when T is Copy\ncontract RodScale<T>: Scalable\n    Self.(Scalable).Output is Rod<T>\n", "UnresolvedBinding_Kd: Self is RodScal<T> when T is Copy")]
+    [InlineData("the Type has a clause that is not supported yet", "Scalable\n    Self is Into<File.Item>", "contract Source\n    associate Item\nstruct File\n    Self is Source\n    associate Source.Item is i32\ncontract Into<T>: Scalable\n    Self.(Scalable).Output is Meter\n", "Unsupported_Kd: Self is Into<File.Item>")]
+    [InlineData("the Type declares a Contract whose parent has a wrong name", "Scalable\n    Self is FileMeter", MeterScale + "contract FileMeter: MeterScal\n", "UnresolvedBinding_Kd: contract FileMeter: MeterScal")]
+    [InlineData("the Type declares a Contract whose parent is not supported yet", "Scalable\n    Self is FileMeter\n    public func entry(self: ref/Self) -> i32 => self.v", MeterScale + "contract Source\n    associate Item\nstruct File\n    Self is Source\n    associate Source.Item is i32\ncontract MeterEntry<T>: MeterScale\n    func entry(self: ref/Self) -> T\ncontract FileMeter: MeterEntry<File.Item>\n", "Unsupported_Kd: contract FileMeter: MeterEntry<File.Item>")]
+    public void AContractThatNoTypeCanMeetIsItsDeclarationsError(string id, string declared, string declarations, string records)
+    {
+        var program = Meter.Replace("DECLARED", declared, StringComparison.Ordinal) + declarations + "public func main() => ()\n";
+        CompilationTestHelper.AssertRecordsInEveryOrder(id, program, records);
+        Assert.Equal((id, records.Length == 0 ? 0 : records.Split(" | ").Length), (id, CompilationTestHelper.PublishedErrors(MinimalEmissionTest.Analyze(program)).Length));
+    }
+
     private static void AssertPlaces(string source, string records)
         => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(source + "()\n").Select(static x => string.Join(' ', x.Split(' ').Take(2)))));
+
+    private const string Meter = "contract Scalable\n    associate Output is Self\n    func scale(self: ref/Self, by: i32) -> i32\n" +
+        "struct Meter\n    Self is DECLARED\n    associate Scalable.Output is Meter\n    public let v: i32\n    public func scale(self: ref/Self, by: i32) -> i32 => self.v * by\n";
+
+    private const string MeterScale = "contract MeterScale: Scalable\n    Self.(Scalable).Output is Meter\n";
+
+    private const string Refused = "InvalidConstraint_Kd: contract MeterScale: Scalable";
+
+    private const string Twice = "func twice<T>(x: ref/T) -> i32\n    T is MeterScale\n    return x.scale(2)\n";
+
+    private const string Same = "contract Same<T>: Scalable\n    Self.(Scalable).Output is T\n";
+
+    private const string Box = "struct Box<T>\n    Self is Scalable\n    associate Scalable.Output is Box<T>\n    public let n: i32\n    public let v: T\n    public func scale(self: ref/Self, by: i32) -> i32 => self.n * by\n";
+
+    private const string BoxScale = "contract BoxScale<T>: Scalable\n    Self.(Scalable).Output is Box<T>\n";
+
+    private const string Both = "func twice<B, T>(b: ref/B, v: ref/T) -> i32\n    B is BoxScale<T>\n    return b.scale(2)\n";
 
     private const string Marker = "public contract Marker: Copy\n    string is Copy\n";
 
