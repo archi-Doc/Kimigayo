@@ -54,3 +54,20 @@ An entry is a heading `## UC<n> <what the code is>`, numbered by the Coordinator
 - **Today:** `MisplacedSyntax_Kd` at the `move` of the parameter's Type (dev 3ea96b570).
 - **Cause:** `Parser.ParseTypeHead` refuses `move` and `copy` before a `/` in every Type, not only in a target.
 - **Why it is not fixed:** a binder of a Semantics is written `s`; one that is called like an operation has no use that a line could name, and another name is always open. The program is refused with a record at the word; no wrong code, internal error or hang was seen (one program run).
+
+## UC9 A variable before two functions of its Name
+
+- **Program:**
+
+```kimi
+group G
+    public let f: i32 = 1
+    public func f(x: i32) -> i32 => 1
+    public func f(x: string) -> i32 => 2
+public func main() => ()
+```
+
+- **Right by SPEC:** invalid (9.1, 9.2: a Name repeats in one scope only as functions of differing Signatures). Both functions collide with the variable, so by 23.1.2 there should be a record at each.
+- **Today:** one record, `DuplicateBinding_Kd` at the first function (3:17, related to 2:16); none at the second. Dev's own (W-718, dev 262b619f1), the same on Q-1745's head (W-722).
+- **Cause:** a function's search for an earlier declaration of its Name (`Binding.DeclareKept`, Binding.Scopes.cs) ends at the newest member of the function group and does not look behind the group.
+- **Why it is not fixed:** nobody writes one Name for a variable and two functions with a purpose; the program is refused at its first collision, and once the Name that the record shows is changed, the second collision is reported or gone. No run was found that accepts such a program (the unit's 93 programs, 9,083 stored ones).
