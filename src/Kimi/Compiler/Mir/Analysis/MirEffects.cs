@@ -197,9 +197,9 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
         // of its closed explicit-specialization set: whatever body a call's key selects, a call enters the declaration (SPEC 8.13.3:
         // specializations are never candidates). A specialization fixes only its own slots (SPEC 8.13.1), so it is entered at the
         // declaration's own substitution, which binds its Container's parameters to themselves: the view of the same Container case.
-        for (var i = 0; body.Key is { Kind: MirBodyKind.Fn, Decl: { } declaration } && types.Implementation(declaration, null, i) is { } implementation; i++)
+        for (var i = 0; body.Key is { Kind: MirBodyKind.Fn, Decl: { } declaration } && types.SpecializationAt(declaration, i) is { } implementation; i++)
         {
-            if (!ReferenceEquals(implementation, declaration) && program.Callee(new(MirCalleeKind.Fn, implementation)) is { } specialization)
+            if (program.Callee(new(MirCalleeKind.Fn, implementation)) is { } specialization)
             {
                 this.AddEdge(specialization, types.Identity(implementation.Declaration));
             }

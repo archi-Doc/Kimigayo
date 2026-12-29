@@ -973,12 +973,11 @@ public sealed partial class Binding
         // paths (SlotSolution.OpenWaited): an Origin parameter that a waiting part's position names is a variable the waiting part's
         // check bounds too, solved as `(E and region)` with the call's region, so the waiting part is completed over the region and its
         // Type's clauses are the call's rows (RequireClause), never a second judgment of its formation. Only a function binds Origin
-        // parameters (a Function Type's Origins are per-call inputs, SPEC 15.3.4), and a value call's Type slots are fixed at its
-        // callee's reference, so only Origin parameters open.
+        // parameters (a Function Type's Origins are per-call inputs, SPEC 15.3.4). A value call has no Type slot to open: its callee's
+        // reference fixed them, and a Type parameter that its signature names is the caller's, also where the callee is the caller.
         if (function is not null)
         {
             waited.OpenWaited();
-            waited.OpenWaitedSlots();
         }
 
         this.SolveCall(inference, origins, inputs, []);
