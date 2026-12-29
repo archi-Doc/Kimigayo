@@ -43,13 +43,13 @@
 // - Invariants: innermost scope first, each environment in its order; an Invalid environment answers itself to Supply; availability
 //   is asked per fact, lazily, in the caller's order. Enumerate is a leaf of the judgment graph: its walk compares interned Types
 //   (FactStates, AssociatedIdentityMatches) and their class keys (SameClass: ClassKey reads a built table and interns) and calls no
-//   judgment, so a request demands only while it prepares its view (ClassesOf, IndexNormalized); a demand made there is a request
+//   judgment, so a request demands only while it prepares its view (ClassesOf, ReadFacts); a demand made there is a request
 //   over its own view, with its own classes (restored on return), and reads that view's written facts and keys alone; a request
 //   (PremiseRefines, FirstRows) entered from a walk is InternalInvariant.
 //   Enumerate's request tables (memo, pools) live for one outermost request and are keyed by the view value (the scope and its
 //   serial, taken once per request), so a scope re-parented within a request is another view; a preparation that moves its own
 //   view is InternalInvariant. The caller of Reading holds its view's serial: a loop that writes the chain only through Reading
-//   (Supply's, IndexNormalized's) passes its last observation and a formation takes it again; a loop with other writes
+//   (Supply's, ReadFacts') passes its last observation and a formation takes it again; a loop with other writes
 //   (SymbolicCapability's judgments) takes one per fact. A write added to such a loop outside Reading breaks this.
 //   Rows depend on neither the order of facts or clauses nor on which check asked first (SPEC 8.3.3). Neither does a row's Source
 //   (R7-C2c2 c2-3b): it is the first available derivation's, else the first one's, in this order: the walk's steps (the
@@ -80,7 +80,7 @@
 //   on its own judgment supplies nothing; no coinduction), in at most the (link, row) pairs plus one rounds. A key never leaves the supply: no
 //   reader receives it as a Type (on a class match AppliedAssociatedContract reads the fact's own subject). Not yet supplied: a
 //   subject only a binding completes beyond Reading's one level (ProjectionSpecification; c2-4), and a leaf row's fact (a Callable
-//   fact, a negation) whose subject only its reading, not its class, makes the subject (IndexNormalized reads Contract facts; c2-4).
+//   fact, a negation) whose subject only its reading, not its class, makes the subject (ReadFacts reads Contract facts; c2-4).
 // - Closure (R7-C2e2 e2-7; SPEC 8.2.3, 8.3.3; G1406-11): a reader closes the roots it asks at entry (CloseRoot's rounds, ExtendRound,
 //   once per root and publication) over the declaration's grounds (ConstraintEnvironment.DeclaredIdentityFacts) and the root's own
 //   rows, every supply with its source (a deferred mate's walk keeps its rows: the cycle stop bounds them), the declaration's
@@ -197,7 +197,7 @@
 //   (3): the root's rows and the identity rows the walk recorded, ViewIndex.Walks), which a later walk over the entry replays at its
 //   memo miss on the root (Enumerate).
 // - Where: the kept region (KeptRegion, R7-M20's rule, which Reading asks and, for both keepers, PremiseRefines and FirstRows,
-//   ReadKept and PrepareRows ask), an outermost request, a preparation that formed no reading, final keys (no identity premise, or a Final
+//   ReadKept and EnterRows ask), an outermost request, a preparation that formed no reading, final keys (no identity premise, or a Final
 //   identity table), and a Complete walk: every availability read it made was Complete (W6, W8). Nested demands never read or fill
 //   the rows.
 // - Not pinned by a row (located invariants; R7-C2e2 e2-3a's implementation review and its W-224 merge review): the admission (each
