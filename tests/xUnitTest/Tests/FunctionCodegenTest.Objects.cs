@@ -120,9 +120,9 @@ public sealed partial class FunctionCodegenTest
     }
 
     // IMPL 21.1.3, SHARED_OBJECT_RUNTIME (DECISIONS R5-M110): one descriptor per erased payload whatever the handle, its metadata the
-    // payload's identity, layout, Copy and destroy entry, which calls the payload's glue; one factory serving obj, rc and arc, called with
-    // the result, the payload at its kind (none when zero-sized), the static control of the handle (0, 2, 2) and the creation's location;
-    // an erased factory Item's entry calls it with its received location.
+    // payload's identity, layout and destroy entry, which calls the payload's glue and which finalization loads at its offset, 24; one
+    // factory serving obj, rc and arc, called with the result, the payload at its kind (none when zero-sized), the static control of the
+    // handle (0, 2, 2) and the creation's location; an erased factory Item's entry calls it with its received location.
     [Fact]
     public void ADescriptorIsOnePerErasedPayloadAndItsFactoryTakesTheHandlesControl()
     {
@@ -138,17 +138,20 @@ public sealed partial class FunctionCodegenTest
         Assert.All(factories, x => Assert.Equal(factories[0], x));
         Assert.Equal("internal void (ptr, ptr, i64, ptr, i64)", ir.Function(factories[0]).Signature);
         Assert.Equal(4, Regex.Matches(text, @"(?m)^@__kimi_object_metadata\d+ = ").Count);
-        Assert.Matches(@"^\{ i64 \d+, i64 32, i64 8, i64 0, ptr @__kimi_object_destroy_values\d+, ptr null \}$", Metadata(text, factories[0]));
+        Assert.Matches(@"^\{ i64 \d+, i64 32, i64 8, ptr @__kimi_object_destroy_values\d+, ptr null \}$", Metadata(text, factories[0]));
         var destroy = Regex.Match(text, $@"(?s)define internal void @__kimi_object_destroy_values{Number(factories[0])}\(.*?call void @(\S+)\(ptr %value");
         Assert.Equal("internal void (ptr, ptr, i64)", ir.Function(destroy.Groups[1].Value).Signature);
+        var destroys = Assert.Single(ir.Function("__kimi_object_finalize").Instructions, static x => x.Shape == "call void %(ptr %, i64 1, ptr %, ptr %)");
+        Assert.Equal("getelementptr i8, ptr %, i64 24", destroys.Operands[0].Operands[0].Shape);
+        Assert.Same(destroys.Operands[2], destroys.Operands[0].Operands[0].Operands[0]); // The metadata, which the destroy entry receives.
 
         var (number, integer) = Creation(ir, c, "number");
         Assert.Matches(@"^call void @\(ptr %, i32 7, i64 0, ptr @, i64 \d+\)$", number.Shape);
-        Assert.Matches(@"^\{ i64 \d+, i64 4, i64 4, i64 1, ptr null, ptr null \}$", Metadata(text, integer));
+        Assert.Matches(@"^\{ i64 \d+, i64 4, i64 4, ptr null, ptr null \}$", Metadata(text, integer));
         var (empty, zero) = Creation(ir, c, "empty");
         Assert.Equal("internal void (ptr, i64, ptr, i64)", ir.Function(zero).Signature);
         Assert.Matches(@"^call void @\(ptr %, i64 2, ptr @, i64 \d+\)$", empty.Shape);
-        Assert.Matches(@"^\{ i64 \d+, i64 0, i64 1, i64 0, ptr null, ptr null \}$", Metadata(text, zero));
+        Assert.Matches(@"^\{ i64 \d+, i64 0, i64 1, ptr null, ptr null \}$", Metadata(text, zero));
 
         var entry = ir.Function(TableOf(text, Assert.Single(ItemTexts(c, "erased"))).Entry);
         var erased = Assert.Single(CallsOf(entry));
@@ -174,7 +177,7 @@ public sealed partial class FunctionCodegenTest
         Assert.True(views.Success);
         var @base = views.Groups[1].Value;
         Assert.NotEqual(derived, @base);
-        Assert.DoesNotMatch($@"(?m)^@__kimi_object_metadata\d+ = private constant {{ i64, i64, i64, i64, ptr, ptr }} {{ i64 {@base},", text);
+        Assert.DoesNotMatch($@"(?m)^@__kimi_object_metadata\d+ = private constant {{ i64, i64, i64, ptr, ptr }} {{ i64 {@base},", text);
         foreach (var (name, token) in new[] { ("isDerived", derived), ("isBase", @base), ("notDerived", derived) })
         {
             var function = Assert.Single(FunctionsOf(ir, c, name));
@@ -252,7 +255,7 @@ public sealed partial class FunctionCodegenTest
     // The metadata constant of a factory's descriptor, its braces' contents.
     private static string Metadata(string text, string factory)
     {
-        const string Row = "private constant { i64, i64, i64, i64, ptr, ptr }";
+        const string Row = "private constant { i64, i64, i64, ptr, ptr }";
         return Regex.Match(text, $@"(?m)^@__kimi_object_metadata{Number(factory)} = {Regex.Escape(Row)} (\{{ .* \}}), align 8$").Groups[1].Value;
     }
 
