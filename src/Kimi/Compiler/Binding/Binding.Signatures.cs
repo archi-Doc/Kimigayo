@@ -259,6 +259,8 @@ public sealed partial class Binding
         var judge = this.SuspendJudge(); // Nor is it part of the selection whose judgment demands it (a body's function's header; PLAN G2945):
         var evaluation = (this.candidateTrials, this.resolutionWork, this.resolutionLimited); // its fits record (RecordsFacts), and its resolutions count their own.
         this.candidateTrials = 0;
+        var proofs = (this.bindingContainerHeader, this.unreadyReads); // Nor does an answer that binds it rest on what it asked too early.
+        this.bindingContainerHeader = HeaderRank(symbol) == DeclarationRank;
         try
         {
             if (symbol.Declaration is FunctionKoto function)
@@ -288,6 +290,7 @@ public sealed partial class Binding
         {
             (this.formingBody, this.bindingConstraintTypes) = (saved, clause);
             (this.candidateTrials, this.resolutionWork, this.resolutionLimited) = evaluation;
+            (this.bindingContainerHeader, this.unreadyReads) = proofs;
             this.ResumeJudge(judge);
         }
     }

@@ -809,13 +809,14 @@ public class ConstraintBindingTest
 
     // SPEC 3.5.2 "only by opt-in", 10.1 (G1220-1 O2): Copy of a struct without a Copy declaration is Refuted from the declaration alone,
     // so the refuted candidate is inapplicable: c3 selects the fallback, whose i64 the second local shows without an expected Type at the call,
-    // and c2's one candidate leaves the call's own record alone.
+    // and c2's one candidate leaves the call's own record alone. c3's two functions differ in a parameter's Type: a fallback for a call
+    // without an argument would share the empty Signature with the first one (SPEC 9.1).
     [Theory]
-    [InlineData("    public func dupOf<T>(extra: i32 = 0) -> i64\n        return 0\n", "")] // c3
-    [InlineData("", "NoApplicableOverload_Kd 8:13 Tags.dupOf<Entry>()")] // c2
-    public void ACopyRequestWithoutTheOptInIsRefutedByTheDeclaration(string fallback, string records)
+    [InlineData("x: i32", "    public func dupOf<T>(x: i64) -> i64\n        return 0\n", "1", "")] // c3
+    [InlineData("", "", "", "NoApplicableOverload_Kd 8:13 Tags.dupOf<Entry>()")] // c2
+    public void ACopyRequestWithoutTheOptInIsRefutedByTheDeclaration(string parameter, string fallback, string argument, string records)
     {
-        var source = "group Tags\n    public func dupOf<T>() -> i32\n        T is Copy\n        return 0\n" + fallback + "struct Entry\n    var tag: i64 = 0\nfunc f() -> i32\n    let a = Tags.dupOf<Entry>()\n    let b: i64 = a\n    return 0\npublic func main() => ()\n";
+        var source = "group Tags\n    public func dupOf<T>(" + parameter + ") -> i32\n        T is Copy\n        return 0\n" + fallback + "struct Entry\n    var tag: i64 = 0\nfunc f() -> i32\n    let a = Tags.dupOf<Entry>(" + argument + ")\n    let b: i64 = a\n    return 0\npublic func main() => ()\n";
         Assert.Equal(records, string.Join("; ", DiagnosticCorpus.LocatedRecords(source).Select(static x => x.Split(", ")[0])));
     }
 

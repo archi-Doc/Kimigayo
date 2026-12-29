@@ -34,7 +34,9 @@ The generic parameter count (**GenericArity**) includes length slots; a pair cou
 
 Comparison is structural alpha-equivalence, never simplified by instantiation or Constraint proofs. Slot kind does not distinguish Signatures: `f<T>(value: T)` and `f<s/U>(value: s/U)` conflict. `ref/T` and `uniq/T` stay distinct, though [§7.3](07-functions-and-callable-values.md#73-receivers) forbids two receiver shapes under one Name. A receiver is compared like any other parameter; its name does not matter.
 
-These never distinguish Signatures: Origins and their relations, return Types, parameter names, defaults, the argument-name contract ([§7.2.2](07-functions-and-callable-values.md#722-name-contract-and-defaults)), access, `unsafe`, Constraints and task slots ([§24.2.3](24-suspension-and-asynchronous-tasks.md#2423-not-a-parameter-one-shape-per-function-group)). Duplicate Signatures are errors; distinct ones may still conflict under the parameter acquisition shape ([§7.4](07-functions-and-callable-values.md#74-parameter-acquisition-shape)). Equal Signatures from different Containers make a use ambiguous unless overload resolution selects one.
+These never distinguish Signatures: Origins and their relations, return Types, parameter names, defaults, the argument-name contract ([§7.2.2](07-functions-and-callable-values.md#722-name-contract-and-defaults)), access, `unsafe`, Constraints and task slots ([§24.2.3](24-suspension-and-asynchronous-tasks.md#2423-not-a-parameter-one-shape-per-function-group)).
+
+**Signatures left by defaults.** A function or constructor with defaulted parameters ([§7.2.2](07-functions-and-callable-values.md#722-name-contract-and-defaults)) also has each Signature that is left when any one or more of those parameters are omitted: the Types of the others in their order, with the same generic parameter count, even where only an omitted parameter names a slot. Two functions or constructors of one scope that share a Signature, their own or such a one, are duplicates, even where no call fits both, since parameter names never distinguish them. These further Signatures serve this rule alone; every other use reads the declared parameter list. Each declaration that is a duplicate of an earlier one ([§6.2.1](06-declarations-and-containers.md#621-logical-declaration-order)) is an error; other functions of one Name may still conflict under the parameter acquisition shape ([§7.4](07-functions-and-callable-values.md#74-parameter-acquisition-shape)). Equal Signatures from different Containers make a use ambiguous unless overload resolution selects one.
 
 ```kimi
 struct Box
@@ -49,6 +51,10 @@ struct Reader
 
 func identity<T>(value: T) -> T => value@move
 // func identity<U>(value: U) -> U => value@move     // Error: same Signature.
+
+func load(path: string, limit: i32 = 0) -> i32 => limit
+func load(path: string, limit: i32, strict: bool) -> i32 => 1   // Valid: strict is required, and the first has no bool.
+// func load(name: string, strict: bool = false) -> i32 => 2    // Error: this one and the first both leave (string).
 ```
 
 ## 9.2. Namespaces and lookup roles

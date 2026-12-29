@@ -88,7 +88,7 @@ supplement, rather than replace, the remaining required checks. Ordinary Verify 
 native-toolchain identity: check it at setup/update or with `-VerifyToolchain`. CLI tests use `run --no-build` for
 built CLI artifacts, except when testing automatic builds.
 
-A Session replaces the last unit's Unit run (AGENTS) only when it verifies the same source and configuration and covers
+A Session replaces the last unit's Unit run only when it verifies the same source and configuration and covers
 every required Unit check: native fixtures and milestones need explicit `-Fixtures` and `-Milestone` arguments, and a
 required diagnostic snapshot or external check still runs. Record that the Session also satisfied the final Unit. A change
 to covered inputs invalidates their evidence.
@@ -237,7 +237,8 @@ Test code is reviewed and maintained like compiler code.
 - **Analysis entry points.** Run and read analysis and generation through `Compilation` (`Analyze`, `Analysis`, `Problems` with `SyntaxOf`, `ReportAnalysis`, `Generate`). A Comparison Loan conflict or an unproven Origin, each reported under several codes, is matched with `IsLoanConflict` or `IsUnprovenOrigin` (`CompilationTestHelper`).
 - **Shared helpers.** Use `CompilationTestHelper` (`Parse`, `BindSuccess`, `Reload`, `WriteIr`), `DiagnosticCorpus.Check`, `TestDiagnostics.Of`, `MinimalEmissionTest.Analyze`/`Describe`, `ScalarEmissionTest.EmitFixture` and `AllocationMeasurement.Measure`. Do not copy a helper or an inlined `Reload` round trip into a test class; extend a shared helper, or move a helper needed by two classes into a shared file.
 - **Semantic facts.** Read Binding facts of a node through `SemanticQueryTestExtensions` (`TypeOf`, `SymbolOf`, `CallOf`, `StateOf`, `FailureOf` and the other `Compilation.Semantics` forwards), never through Koto semantic slots; stage a state Binding would not publish only with its `SetType`, `SetSymbol` or `SetConversion`. `ArchitectureRulesTest` counts the direct slot references that remain.
-- **One layer per rule.** A diagnostic case checks its code, category, span and the label or Related specific to that case. Console rendering and LSP placement (`Finalize`, `DiagnosticConsole`, `WorkspaceCheck.Place`) are shared contracts covered by `DiagnosticContractTest`; repeat them only when a change affects that path or a case's own Related publication is in question.
+- **One layer per rule.** Assert each rule at the lowest public layer that observes it (acceptance, diagnostics, IR or MIR). A diagnostic case checks its code, category, span and the label or Related specific to that case. Console rendering and LSP placement (`Finalize`, `DiagnosticConsole`, `WorkspaceCheck.Place`) are shared contracts covered by `DiagnosticContractTest`; repeat them only when a change affects that path or a case's own Related publication is in question.
+- **Coverage.** Beside the case itself, test another form under the same rule and an invalid counterpart where relevant, and add scaling checks for affected analyses. Tag an allocation or reuse test as [Three purposes](#three-purposes) states.
 - **Native fixtures.** Emit a fixture only when the behavior depends on generated code: runtime results, layout, ABI or cleanup order. Choose representative combinations under the dimensions above rather than a fixture per case.
 - **No duplicates.** Before adding a case, search for one with the same source and expectation. Do not add a case that differs only in details irrelevant to the rule.
 - **Comments.** State the rule a case checks and its SPEC section. Do not narrate earlier behavior, fix history or issue identifiers; those belong in commit messages.

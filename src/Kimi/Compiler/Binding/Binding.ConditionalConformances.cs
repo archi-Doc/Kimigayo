@@ -215,13 +215,14 @@ public sealed partial class Binding
         return this.InferenceRequestOpen || this.evidenceWalks != 0 ? this.ProofInRequest(type, contract, selected, candidates, scope, site, out evidence) : this.ProveWays(type, contract, selected, candidates, scope, site, out evidence);
     }
 
-    // SPEC 8.3.3 Finality, 8.5.5 Completion (PLAN G3554, G3923): ProveWays inside an inference request or a walk of evidence (EvidenceOf), which evaluates each `T is C` once for a
-    // state of what it may rest on (ProofState): a Type whose parts recur, or Contracts that meet again, ask it at every occurrence, and a walk at each
-    // conformance that rests on it. An answer that
-    // rests on an obligation open around it is not kept, nor one of a request past its limit, nor one whose cause is in the channel alone
-    // (failedCause); one that rests on the body's binding is, in the state of its Origins. The key leaves out the
-    // running site where no use owes a row (Owing): a reader asks it only where a premise or a source has failed, so it moves a cause, no answer. A kept answer and a computed
-    // one leave the same facts: what the proof read (ProofReads) and what it rests on.
+    // SPEC 8.3.3 Finality, 8.5.5 Completion (PLAN G3554, G3923): ProveWays inside an inference request or a walk of evidence (EvidenceOf), which
+    // evaluates each `T is C` once for a state of what it may rest on (ProofState): a Type whose parts recur, or Contracts that meet again, ask it
+    // at every occurrence, and a walk at each conformance that rests on it. An answer that rests on an obligation open around it is not kept, nor
+    // one of an evaluation given up (GivenUp; only a request's is), nor one whose cause is in the channel alone (failedCause); one that rests on
+    // the body's binding is, in the state of its Origins. The key leaves out the running site where no use owes a row (Owing): a reader asks it
+    // only where a premise or a source has failed, so it moves a cause, no answer. A kept answer and a computed one leave the same facts: what
+    // the proof read (ProofReads) and what it rests on. While the evaluation waits (inferenceWaits) nothing is proven: no answer would be kept,
+    // so each occurrence would prove its conformance again, 2^n times for n Contracts that each ask the next one twice.
     private ConstraintProof ProofInRequest(BoundType type, BindingSymbol contract, BoundConformance? selected, int candidates, BindingScope scope, QuerySite site, out BoundConformancePath? evidence)
     {
         this.BeginProof(site); // First, as it may open the site that the key names.
@@ -231,6 +232,13 @@ public sealed partial class Binding
         var key = (type, contract, scope, state);
         if (!this.requestProofs.TryGetValue(key, out var known))
         {
+            if (this.inferenceWaits)
+            {
+                evidence = null;
+                this.unkeyedReads++; // No answer, as a read of a state with none: what is formed over it is kept for its call only.
+                return this.EndProof(ConstraintProof.Unknown);
+            }
+
             var (mark, cause) = (this.BeginAnswer(), this.failedCause);
             var (unready, unkeyed, given, provisional) = (this.unreadyReads, this.unkeyedReads, this.givenReads, this.ProvisionalReads + this.unsettledReads);
             var proof = this.ProveWays(type, contract, selected, candidates, scope, QuerySite.Nested, out evidence);
@@ -239,7 +247,7 @@ public sealed partial class Binding
             _ = this.EndAnswer(mark, proof);
             this.RequestProofWork++;
             var caused = this.failedCause != cause || (proof == ConstraintProof.Error && known.Reads.Error is null);
-            if (!open && !caused && !this.inferenceLimited && this.ProvisionalReads + this.unsettledReads == provisional)
+            if (!open && !caused && !this.GivenUp && this.ProvisionalReads + this.unsettledReads == provisional)
             {
                 this.requestProofs.Add(key, known);
             }

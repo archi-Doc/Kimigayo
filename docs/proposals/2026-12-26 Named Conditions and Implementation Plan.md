@@ -466,7 +466,7 @@ The Front plans the units; the Middle and the Back review their hunks. Each unit
 | DECISIONS | The owner's decisions and the derived rules (§9), the two `SyntaxForm` rows, the `Cast` position, `ObjectDowncast` and the one table of object access. |
 | COMPILER_ARCHITECTURE | The row "Desugared forms": a named term has a Pattern plan. |
 | DIAGNOSTICS, CODEMAP | The finding "Flow refinement …" goes; `ParseCondition` in the row of control flow. |
-| [As Naming plan](../implementing/2026-10-20%20As%20Naming%20Syntax%20and%20Implementation%20Plan.md) | §2.3, "with one use, the parameter clause: never an alias separator, a cast, or an expression, …" becomes "with two uses, the parameter clause and the named condition, both `X as Y` with the new name `Y`: never an alias separator or an expression, …". Its §6 drops what §3.6 (§13.8) and §3.7 (F.3.1) here already did. The two plans may land in either order. |
+| [As Naming plan](../archive/Changes/2026-10-20%20As%20Naming%20Syntax%20and%20Implementation%20Plan.md) | §2.3, "with one use, the parameter clause: never an alias separator, a cast, or an expression, …" becomes "with two uses, the parameter clause and the named condition, both `X as Y` with the new name `Y`: never an alias separator or an expression, …". Its §6 drops what §3.6 (§13.8) and §3.7 (F.3.1) here already did. The two plans may land in either order. |
 | GUIDE, SPECJ | Only on their own instruction. |
 
 ## 9. Decisions and derived rules (2026-12-26)
