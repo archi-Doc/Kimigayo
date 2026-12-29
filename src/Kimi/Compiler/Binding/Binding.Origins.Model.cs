@@ -598,8 +598,9 @@ public readonly record struct BindingObligation(BindingObligationKind Kind, Koto
     // proves it (Binding.PublishSupply). It is no row and no premise: only the reader that forms the comparison's rows takes it (FormComparisonRows, OweRelations), as a supply. A premise of a callee's input is one too (SupplyInput), which FormBodyRelation records.
     internal bool SupplyOnly { get; init; }
 
-    // SPEC 15.3.6, 10.1: a relation that a Constraint needs because it identifies two Types or compares the arguments of a Contract reference (Binding.OweRelations). It "takes no part in
-    // a candidate": a region with one is read in it as that candidate, and one without stays an inferred region, through which it forms chains with the body's other relations.
+    // SPEC 15.3.6 ("What is only checked"), 10.1: a relation that "takes no part in a candidate": its body's judge follows it as any row, and it bounds neither of its ends, where it stands beside
+    // the bounds (LocalRegion.Supplied, CheckedTargets), as a value that goes out may hold what it lets in and a caller may not choose what it asks (15.8.2). In its key: the row that bounds is another.
+    // It goes to AddObligation, never through FormBodyRelation: the fit there bounds an open initializer's omitted Origin by the relation (ConjunctFit.Initializer).
     internal bool OnlyChecks { get; init; }
 }
 

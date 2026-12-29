@@ -108,7 +108,7 @@ public sealed partial class Binding
     {
         for (var i = begin; i < this.obligations.Count; i++)
         {
-            if (this.obligations[i] is { Kind: BindingObligationKind.OriginOutlives, Longer: { } longer, Shorter: { } shorter, Body.IsBody: true } row &&
+            if (this.obligations[i] is { Kind: BindingObligationKind.OriginOutlives, OnlyChecks: false, Longer: { } longer, Shorter: { } shorter, Body.IsBody: true } row &&
                 row.Body != shorter.Body && this.InitializerInfers(shorter, row.Use, local) && this.PublishedBound(longer, row.Body, shorter) is { } published)
             {
                 this.RecordInitializerBound(shorter, published, row.Use, row.Cases.Fixed);

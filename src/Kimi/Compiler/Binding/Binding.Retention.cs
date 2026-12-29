@@ -1693,7 +1693,8 @@ public sealed partial class Binding
     // SPEC 15.3.6, 15.6.5 (M's ruling 7 on PLAN G2278): whether no finite Origin outlives `region`, a region of `body`, in any Semantics case: the
     // body's rows are complete (RetentionState), and each bound recorded on the region and its value in each case, read in turn through the
     // body's other regions, each once, is fixed around the body. A doubt answers false: a region with neither, or with no analyzed case, a raw
-    // anchor, another declaration's Origin.
+    // anchor, another declaration's Origin. A relation that only checks (BindingObligation.OnlyChecks) is no bound here, and need not be: the answer is yes only where the region has a value that is
+    // fixed, and the body's judge relates what such a relation puts above the region to that value (LocalRegion.OnlyChecked, Taken), so a finite Origin above it is refused there.
     private bool NeverFinite(BoundOrigin region, ExecutableBody body)
     {
         if (!this.retentionComplete)

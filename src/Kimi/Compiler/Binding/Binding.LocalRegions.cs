@@ -173,9 +173,11 @@ public sealed partial class Binding
 
     // Of the root that ResolveLocalResultOrigins read last (NoteSupplies): each supply of a nested body that a published position's value does not name,
     // with that value (FitResultSources).
-    // suppliedBodies: the bodies with a region that a nested body supplies (RecordSupply); the regions of any other have no supplied ends.
+    // suppliedBodies: the bodies with a region that a nested body supplies (LocalRegion.Supplied; RecordSupply); the regions of any other have no supplied ends.
+    // checkedBodies: those with a region that has CheckedTargets (LowersLead).
     private readonly HashSet<(RegionEntry Supply, BoundOrigin Value)> unnamedSupplies = new();
     private readonly HashSet<ExecutableBody> suppliedBodies = new();
+    private readonly HashSet<ExecutableBody> checkedBodies = new();
 
     // The Type of each returned value of the Closure whose result is being published, as its fit to that result reads it (FittedSource); null where it carries no Origin.
     // Formed with the result (PublishedResult), read by its fit (FitResultSources); no publication stands between the two.
@@ -1923,7 +1925,8 @@ public sealed partial class Binding
     // SPEC 15.8.2 ("the fixed Origins that lead to it: each fixed Origin, other than one of the inferred result"; PLAN G2877): what leads to `region`, which
     // an input of the published result names, through the body's relations alone: SourcesAbove's walk without what an argument brings or a nested body
     // supplies (15.6.5: its relation gives the region no bound), sources of what comes out, never Origins that lead to an input.
-    // The one reading of an input's region that stands (PartValueImage, OneValueAbove).
+    // The one reading of an input's region that stands (PartValueImage, OneValueAbove). A row that only checks (BindingObligation.OnlyChecks) is left out with a nested body's: what is read here
+    // is what a caller must outlive at that input, the meet of these Origins, so without one the caller is asked for more, never for less.
     private void LeadsTo(BoundOrigin region, BorrowPattern borrows, ExecutableBody body, List<RegionEntry> into)
     {
         var start = into.Count;
@@ -2187,7 +2190,7 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.8.2: of the sources of `origin`, a region or a raw anchor of `body` or a meet of such, those that nested bodies supply (RecordSupply), in
+    // SPEC 15.8.2: of the sources of `origin`, a region or a raw anchor of `body` or a meet of such, those that nested bodies supply (LocalRegion.Supplied), in
     // whatever case each stands (RegionEntry.Cases), appended to `into` by a walk asked for `asked` where it is one (ReadAbove); none that is itself a region
     // of the body without a source, which brings no value.
     private void SuppliedEnds(BoundOrigin origin, BoundOrigin? asked, ExecutableBody body, List<RegionEntry> into)
@@ -2220,7 +2223,7 @@ public sealed partial class Binding
         into.RemoveRange(kept, into.Count - kept);
     }
 
-    // Whether a nested body supplies a source of `region` (SuppliedEnds).
+    // Whether a nested body supplies a source of `region` (LocalRegion.Supplied; SuppliedEnds).
     private bool IsSupplied(BoundOrigin region, ExecutableBody body)
     {
         var (entries, start) = (this.valueAtoms, this.valueAtoms.Count);
@@ -4997,7 +5000,7 @@ public sealed partial class Binding
     // publication on, `region`'s own body reads `value` in its place, so a relation recorded on it before is one on the regions of the body
     // that `value` names, and is recorded there too: each Origin it outlives, one that `value` outlives (RecordRegionTarget), and, where
     // `value` is one region in each case it has an Origin in, each Origin that outlives it, one that outlives that region; each in its cases joined
-    // with the entry's (8.15.2). What was supplied at `region`, or at a meet that names it and not the source, goes on to that value too (15.8.2; RecordSupply). Must not: leave a bound on `region` alone, where no
+    // with the entry's (8.15.2). What was supplied at `region`, or at a meet that names it and not the source, goes on to that value too (15.8.2; RecordSupply), as what only checks `region` does at either end (RecordChecked). Must not: leave a bound on `region` alone, where no
     // walk from another region reaches it (BoundAtoms, CaseStrongest and ChainsOf read a published value). A comparison's later bound names the
     // value itself where `region` equals it (EqualValue), and is handed on where it is recorded where `region` may lie inside it
     // (RecordRegionTarget). Of a call's region that waited for its body's end, the Origins that outlive it are those that the call recorded (AtCall): a later relation is judged against its value.
@@ -5022,6 +5025,18 @@ public sealed partial class Binding
         }
 
         this.HandMeets(record);
+        foreach (var value in values)
+        {
+            if (record.OnlyChecked)
+            {
+                this.MarkChecked(value.Origin);
+            }
+
+            for (var i = 0; i < record.CheckedTargets?.Count; i++)
+            {
+                this.RecordCheckedTarget(value.Origin, record.CheckedTargets[i], region.Body);
+            }
+        }
 
         var asked = default(BoundOrigin); // whose ends supplyTargets has: one read for all that is supplied there
         for (var i = 0; i < record.Supplied?.Count; i++)
@@ -5121,13 +5136,13 @@ public sealed partial class Binding
     // (RecordBound, RecordRegionTarget: no entry past the declaration's), now read at its use as a relation formed after the value is
     // (SuppliedAtUse): the target's side (RecordRegionParent) where it is the shorter end, the source's (RecordRegionTarget) where it is the
     // longer one. Its other end was recorded once, at formation, and is not read again. A comparison's row is gated first (O-400 (b):
-    // ComparedRowHolds, at the close, as the value is chosen there). No row is added or rebuilt.
+    // ComparedRowHolds, at the close, as the value is chosen there). No row is added or rebuilt. One that only checks (OnlyChecks) bounds neither end; the value has it (HandBounds).
     private void RecordAfterClose()
     {
         for (var r = this.pendingCloses[this.closeStart].Rows; r < this.obligations.Count; r++)
         {
             var row = this.obligations[r];
-            if (row is not { Kind: BindingObligationKind.OriginOutlives, Longer: { } longer, Shorter: { } shorter } || row.Body != this.formingBody)
+            if (row is not { Kind: BindingObligationKind.OriginOutlives, OnlyChecks: false, Longer: { } longer, Shorter: { } shorter } || row.Body != this.formingBody)
             {
                 continue;
             }
@@ -5917,6 +5932,7 @@ public sealed partial class Binding
             region.Targets.Clear();
             region.MeetTargets?.Clear();
             region.Supplied?.Clear();
+            region.CheckedTargets?.Clear();
             region.MeetParents?.Clear();
             region.Unread?.Clear();
             region.Waited?.Clear();
@@ -5936,6 +5952,7 @@ public sealed partial class Binding
 
         this.regionValues = ReferenceEquals(this.localRegions, this.Library.Layer.Part.Regions) ? 0 : this.Library.Layer.RegionValues;
         this.suppliedBodies.Clear();
+        this.checkedBodies.Clear();
         this.carriers.Clear();
         this.carrierChain.Clear();
         (this.reachOpen, this.casesOpen) = (0, 0);
@@ -6248,6 +6265,8 @@ public sealed partial class Binding
     // relations and bounds no region of that body, whatever its ends are: the Type it fits to is published from those regions, so a bound taken from
     // it would prove a region's relation from what was published for it. What two returned values ask of each other is bounded at their join, before.
     // What such a value holds at a region of a body around it is supplied there, as by any other relation of the body (RecordSupply).
+    // SPEC 15.3.6 ("What is only checked"): a row that only checks (BindingObligation.OnlyChecks) bounds neither end and stands at both, apart from the bounds (RecordRowSupply, RecordChecked): no
+    // reader of the bounds has to know of it, and the two that must see it (ReadAbove, LowersLead) read it.
     // SPEC 15.4.4: an Origin that a local's open declaration still infers is no bound of the other end, where it would stay as an Origin that no
     // walk follows: the row gives that bound once the Origin is a region of the local (RecordReplacedRows).
     private void RecordLocalRegionBound(in BindingObligation obligation)
@@ -6274,30 +6293,37 @@ public sealed partial class Binding
                 return;
             }
 
-            var completed = body == this.completedBody || row.OnlyChecks;
-            if (completed && (row.Stated || row.OnlyChecks))
-            {
-                this.MarkChecked(target); // A late use's (JudgeOpenUses). What a result's fit asks is none: the published Origin "is no end of a chain of a region that the result names" (15.8.2).
-            }
-
-            if (row.OnlyChecks)
-            {
-                this.Take(target, this.BodyFunction(body), BorrowPattern.None); // The clause was proven with the end's value, as Owned is.
-            }
-
-            if (!completed && !Omitted(source))
+            var finished = body == this.completedBody;
+            var (upper, lower) = (finished || !Omitted(source), finished || !Omitted(target)); // of an omitted end the row recorded again gives the rest (RecordReplacedRows)
+            var bounds = !finished && !row.OnlyChecks;
+            if (bounds && upper)
             {
                 this.RecordRowParent(row, bound with { Origin = source }, target, named);
             }
 
-            if (!completed && !Omitted(target))
+            if (bounds && lower)
             {
                 this.RecordRegionTarget(source, bound.Entry with { Origin = target }, body); // A fixed region is judged there, as a fixed Origin is.
             }
 
-            if (!OnlyStated(row) && (completed || (!Omitted(source) && !Omitted(target))))
+            if (!upper || !lower)
             {
-                this.RecordRowSupply(bound with { Origin = source }, target, row); // of an omitted end the row recorded again gives it (RecordReplacedRows)
+                return;
+            }
+
+            if (row.OnlyChecks)
+            {
+                this.RecordChecked(source, target, body);
+                this.Take(target, this.BodyFunction(body), BorrowPattern.None); // The clause was proven with the end's value, as Owned is.
+            }
+            else if (finished && row.Stated)
+            {
+                this.MarkChecked(target); // A late use's (JudgeOpenUses): every result is published, so the judge alone still reads it. What a result's fit asks is none: the published Origin "is no end of a chain of a region that the result names" (15.8.2).
+            }
+
+            if (!OnlyStated(row))
+            {
+                this.RecordRowSupply(bound with { Origin = source }, target, row);
             }
         }
 
@@ -6316,7 +6342,35 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.6 ("What is only checked"): a relation that gives no bound has `target` at its shorter end: a region, and each that a slot's value names there.
+    // SPEC 15.3.6 ("What is only checked"): `source outlives target`, a relation of `body` that gives no bound, at both of its ends.
+    private void RecordChecked(BoundOrigin source, BoundOrigin target, ExecutableBody body)
+    {
+        this.MarkChecked(target);
+        this.RecordCheckedTarget(source, target, body);
+    }
+
+    // The longer end of RecordChecked: each inner node of `body` that `source` is or, a meet, names, and each that a slot's value names there (LocalRegion.CheckedTargets), as RecordRegionTarget puts a
+    // bound there. A region of a body around `body` is a fixed Origin in it, which the row is judged with.
+    private void RecordCheckedTarget(BoundOrigin source, BoundOrigin target, ExecutableBody body)
+    {
+        for (var i = 0; i < AtomCount(source); i++)
+        {
+            var atom = AtomAt(source, i);
+            if (InnerNodeIn(atom, body) && !ReferenceEquals(atom, target) && this.WrittenRegion(atom) is var row && row.CheckedTargets?.Contains(target) != true)
+            {
+                EnsureWritable(row);
+                (row.CheckedTargets ??= new()).Add(target);
+                this.checkedBodies.Add(body);
+                foreach (var entry in row.Published)
+                {
+                    this.RecordCheckedTarget(entry.Origin, target, body);
+                }
+            }
+        }
+    }
+
+    // The shorter end of RecordChecked, of a late use's row and of a relation that a slot's meet gives alone (MarkGiven): `target`, a region, and each that a slot's value names there
+    // (LocalRegion.OnlyChecked).
     private void MarkChecked(BoundOrigin target)
     {
         for (var i = 0; i < target.Operands.Count; i++)
@@ -6423,16 +6477,16 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.8.2, 15.6.5: `row`, formed now, supplies `bound`'s Origin, in its cases, at each end of `target` (SupplyTargets); Own, as no body nested in its body does. A finished
-    // body (completedBody), and a row that only checks, supplies only at the regions of the bodies around it: its rows ask what its own regions hold and are no new source there. What was supplied there before
-    // goes on to a region's value all the same (HandBounds).
+    // SPEC 15.8.2, 15.6.5: `row`, formed now, supplies `bound`'s Origin, in its cases, at each end of `target` (SupplyTargets); Own, as no body nested in its body does, and read there
+    // by its bound; a row that only checks has none, so what it supplies at a region of its own body is not (LocalRegion.Supplied). A finished body (completedBody) supplies only at
+    // the regions of the bodies around it: its rows ask what its own regions hold and are no new source there. What was supplied there before goes on to a region's value all the same (HandBounds).
     private void RecordRowSupply(in RegionBound bound, BoundOrigin target, in BindingObligation row)
     {
         foreach (var (end, cases, meet, value) in this.SupplyTargets(target))
         {
-            if ((row.Body != this.completedBody && !row.OnlyChecks) || EnclosingAtom(end, row.Body))
+            if (row.Body != this.completedBody || EnclosingAtom(end, row.Body))
             {
-                this.RecordSupply(new(bound.Origin, bound.Cases.And(cases)) { Own = true }, end, meet, value, row.Body);
+                this.RecordSupply(new(bound.Origin, bound.Cases.And(cases)) { Own = !row.OnlyChecks }, end, meet, value, row.Body);
             }
         }
     }
@@ -6441,7 +6495,7 @@ public sealed partial class Binding
     // region of a body around it no bound"): `given`, supplied in `body` at `end`, a region or a raw anchor, alone or at `meet`, which names it. The nested body may prove the relation
     // from a captured Type's well-formedness and a candidate that it reads as a region's value, so no chain of the region's own body need lead from the source to what that body
     // publishes. What `body` itself puts at a meet of its own regions is marked Own, as its value's fit asks it there (R7-M312; RegionEntry.Relayed), and so is what a value of a
-    // nested body puts at one region of it, which is a bound there; `given` is Own where `body` supplies it itself, not a body nested in it, whose supply `body`'s slot hands on
+    // nested body puts at one region of it, which is a bound there; `given` is Own where a row that bounds in `body` supplies it, not a body nested in it, whose supply `body`'s slot hands on
     // (HandBounds). A Type or a clause that only states the relation "is no source" (15.8.2), of whichever body the region is (OnlyStated), and what goes into a slot whose `value` is a
     // meet with that very Origin is none at the meet's others: it is one of the slot's own sources, and the slot never becomes one of the others (a Closure literal's layer has the meet of what
     // the Closure holds). A row that names such a meet itself puts it there (15.8.2). A supply that the graph takes moves the
@@ -6897,7 +6951,7 @@ public sealed partial class Binding
         // recorded bounds are asked by the value's fit (DECISIONS R7-M312; ReadAbove).
         public bool Relayed { get; init; }
 
-        // SPEC 15.8.2: whether a nested body supplies the entry (ReadAbove), so no relation of the body leads from it: it decides nothing that an input
+        // SPEC 15.8.2: whether a nested body supplies the entry (LocalRegion.Supplied; ReadAbove), so no relation of the body leads from it: it decides nothing that an input
         // publishes (LeadsTo), and the published Origin is asked of it (SuppliedEnds).
         public bool Supplied { get; init; }
 
@@ -7017,10 +7071,16 @@ public sealed partial class Binding
         [Transitional("PLAN G1589", Reason = "CaseStrongest compares a call's region as an atom; the entries join Targets when it reads a call's region in turn.")]
         internal List<RegionEntry>? MeetTargets { get; set; }
 
-        // What nested bodies supply at this region or at a meet that names it (RecordSupply), each a source of the region and no bound of it (SPEC 15.8.2,
-        // 15.6.5; ReadAbove and Retention's AddRegionMeet read them), null before the first; Own, what the region's own body puts there (RecordSupply), whose bounds, at a meet, its value's fit asks.
+        // What nested bodies and the rows that only check (BindingObligation.OnlyChecks), of whichever body, supply at this region or at a meet that names it (RecordSupply), each a source
+        // of the region and no bound of it (SPEC 15.8.2, 15.6.5; ReadAbove and Retention's AddRegionMeet read them), null before the first; where a reader says "a nested body supplies", it
+        // means both. Own, what another row of the region's own body puts there (RecordSupply), whose bounds, at a meet, its value's fit asks.
         // Meet: that meet, null at the region alone.
         internal List<(RegionEntry Entry, BoundOrigin? Meet)>? Supplied { get; set; }
+
+        // SPEC 15.3.6 ("What is only checked"): the Origins that the relations which give no bound have at their shorter end, this region at the longer one (RecordChecked; OnlyChecked is that
+        // of the region at the shorter end): none of its Targets, and read beside them where 15.8.2 asks whether the body's relations lead from the region to an Origin (LowersLead), the one
+        // reader. In whatever case each stands, as no entry keeps its cases: one that is there in some case alone is read as there, which asks more and never less. Null before the first.
+        internal List<BoundOrigin>? CheckedTargets { get; set; }
 
         // The Origins a `Pending` region is recorded to outlive past its declaration (RecordRegionTarget), no bound of its value: a close at its
         // body's end reads them where the region is equal to a `var` region (VisitRing), which has them too. Null before the first.
@@ -7130,8 +7190,8 @@ public sealed partial class Binding
         // an identity proof reads published values alone (IdentityProven), and applicability only structural parts (15.6.1). Read by A5 (ReadsShorter).
         internal ulong Taken { get; set; }
 
-        // SPEC 15.3.6 ("What is only checked"), 15.6.5 (PLAN G2658): whether a relation of its body that gives it no bound, as every region there had closed
-        // (completedBody) or as a slot's meet gives it alone at the end (MarkGiven), has it at its shorter end: no candidate read that relation, so A5 checks it against the
+        // SPEC 15.3.6 ("What is only checked"), 15.6.5 (PLAN G2658): whether a relation of its body that gives it no bound, as it only checks (RecordChecked), as every region there had
+        // closed (completedBody), or as a slot's meet gives it alone at the end (MarkGiven), has it at its shorter end: no candidate read that relation, so A5 checks it against the
         // region's value (ReadsShorter).
         internal bool OnlyChecked { get; set; }
 
