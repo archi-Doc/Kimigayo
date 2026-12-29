@@ -678,25 +678,6 @@ public sealed partial class RecursiveContractTest
     [InlineData("guard", "c4a", ChainedTakes + "func c4a<T>(n: ref/T.(KR).Next, x: ref/T.(KR).Next.(KR).A) -> i32\n    T is KR\n    return n.take(x)\n", "")]
     [InlineData("guard", "c4b", ChainedTakes + "func c4b<T>(n: ref/T.(KR).Next, x: ref/T.(KR).Next.(KR).A) -> i32\n    T is KR\n    let s: ref/string = x\n    return n.take(x)\n", "")]
     [InlineData("e2-7", "pqlet-i32", PathEquation + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    let y: ref/i32 = x\n    return 0\n", "AnalysisLimit_Kd: let y: ref/i32 = x")]
-    // The re-review's twins (artifacts/units/r7-c2-next/review-rev1.md and rr1/, labelled from SPEC first; G1406-9). At a limited
-    // root the reading is a function of the declaration, never of the order of checks (8.2.3, 8.3.3): ordl through a proof, ordf
-    // through a form and a mismatch, each AnalysisLimit_Kd alone at its use in both orders, the mismatch resting on the limit
-    // dependent (23.1.2); ordl-a and ordl-b already hold on the head (guards). R7-C2c3 Dec (K1; Q13, counted): ordl's limit moves to
-    // `func f`, once in both orders: the declaration's own premise judgment (JudgeFacts, D's supplied `Inner` fact) reads its Limited
-    // premise closure, the declaration that reaches it (8.3.3), and need(x) rests on that record (23.1.2). R7-C2c3 β (K4; Q13 class
-    // 3, counted): ordf-a and ordf-b are accepted (valid, labelled before the run: Pq's stride 1 makes x's Type D's `string` at 34
-    // links, 8.2.3), and ordf-i, their adversarial twin (invalid: the let wants i32), keeps its mismatch, never acceptance. An error
-    // class the limited root's own rounds form before the limit stands (8.3.3): pqerr once at its clause, and pqerr-use's reader adds nothing (8.2.3, 23.1.2). A cycle's mate
-    // and a deeper value in either order (mkv).
-    [InlineData("guard", "ordl-a", "contract Inner\nfunc need<X>(x: ref/X)\n    X is Inner\n    return\n" + LimitedOrders + "Inner" + LimitedReaders + "func f<T>(t: ref/T, x: ref/T.(D).P.(Pq).Up)\n    T is D\n    need(x)\n    let n = g(t.p().far())\n    return\n", "AnalysisLimit_Kd: func f<T>(t: ref/T, x: ref/T.(D).P.(Pq).Up)")]
-    [InlineData("guard", "ordl-b", "contract Inner\nfunc need<X>(x: ref/X)\n    X is Inner\n    return\n" + LimitedOrders + "Inner" + LimitedReaders + "func f<T>(t: ref/T, x: ref/T.(D).P.(Pq).Up)\n    T is D\n    let n = g(t.p().far())\n    need(x)\n    return\n", "AnalysisLimit_Kd: func f<T>(t: ref/T, x: ref/T.(D).P.(Pq).Up)")]
-    [InlineData("e2-7", "ordf-a", LimitedOrders + "string" + LimitedReaders + "func f<T>(t: ref/T, x: ref/T.(D).P.(Pq).Up)\n    T is D\n    let s: ref/string = x\n    let n = g(t.p().far())\n    return\n", "")]
-    [InlineData("e2-7", "ordf-b", LimitedOrders + "string" + LimitedReaders + "func f<T>(t: ref/T, x: ref/T.(D).P.(Pq).Up)\n    T is D\n    let n = g(t.p().far())\n    let s: ref/string = x\n    return\n", "")]
-    [InlineData("guard", "ordf-i", LimitedOrders + "string" + LimitedReaders + "func f<T>(t: ref/T, x: ref/T.(D).P.(Pq).Up)\n    T is D\n    let s: ref/i32 = x\n    let n = g(t.p().far())\n    return\n", "TypeMismatch_Kd: let s: ref/i32 = x")]
-    [InlineData("e2-7", "pqerr", PathEquation + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    T.(Pq).Up is string\n    T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is i32\n    return 0\n", "InvalidConstraint_Kd: T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is i32")]
-    [InlineData("e2-7", "pqerr-use", PathEquation + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    T.(Pq).Up is string\n    T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is i32\n    let s: ref/i32 = x\n    return 0\n", "InvalidConstraint_Kd: T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is i32")]
-    [InlineData("e2-7", "mkv-a", CycleValues + "func f<T>(t: ref/T) -> i32\n    T is Mk\n    let s: ref/string = t.d3v()\n    let k: ref/T.(Mk).Next.(Mk).Next = t.up2()\n    return 0\n", "")]
-    [InlineData("e2-7", "mkv-b", CycleValues + "func f<T>(t: ref/T) -> i32\n    T is Mk\n    let k: ref/T.(Mk).Next.(Mk).Next = t.up2()\n    let s: ref/string = t.d3v()\n    return 0\n", "")]
     // G1406-60 N2 (G1406-55 S3's filing; SPEC 8.2.3, 8.3.3 Finality): a member of its key's closure rows (`T.Next^4.Up`, filed under
     // the key's closure where the key is asked first) asked before its key (s3-mk) or after it (s3-km) reads one identity: both accepted.
     [InlineData("guard", "s3-mk", PathEquation + "func f<T>(y: ref/T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up) -> i32\n    T is Pq\n    let k: ref/T.(Pq).Up = y\n    return 0\n", "")]
@@ -956,6 +937,33 @@ public sealed partial class RecursiveContractTest
     [InlineData("G1418", "orgone-i", SelStatic + "struct User {origin a}\n    D is Sel<ref{a}/i32>\n    let p: Option<D.(Sel<ref{a}/i32>).Item>\nfunc hold(x: User{origin q}, y: ref{origin r}/i32)\n    q outlives r\n    ()\n", "UnprovenConstraint_Kd: func hold(x: User{origin q}, y: ref{origin r}/i32)")]
     public void APremiseSuppliesItsRefinementsByDemand(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", ContractChain.Expand(program + "()"), records);
+
+    // Rows of the theory above that take long, in a class, so a collection, of their own, which runs beside the others (LongestCollectionsFirst).
+    public sealed class LimitedOrderTests
+    {
+        [Theory]
+        // The re-review's twins (artifacts/units/r7-c2-next/review-rev1.md and rr1/, labelled from SPEC first; G1406-9). At a limited
+        // root the reading is a function of the declaration, never of the order of checks (8.2.3, 8.3.3): ordl through a proof, ordf
+        // through a form and a mismatch, each AnalysisLimit_Kd alone at its use in both orders, the mismatch resting on the limit
+        // dependent (23.1.2); ordl-a and ordl-b already hold on the head (guards). R7-C2c3 Dec (K1; Q13, counted): ordl's limit moves to
+        // `func f`, once in both orders: the declaration's own premise judgment (JudgeFacts, D's supplied `Inner` fact) reads its Limited
+        // premise closure, the declaration that reaches it (8.3.3), and need(x) rests on that record (23.1.2). R7-C2c3 β (K4; Q13 class
+        // 3, counted): ordf-a and ordf-b are accepted (valid, labelled before the run: Pq's stride 1 makes x's Type D's `string` at 34
+        // links, 8.2.3), and ordf-i, their adversarial twin (invalid: the let wants i32), keeps its mismatch, never acceptance. An error
+        // class the limited root's own rounds form before the limit stands (8.3.3): pqerr once at its clause, and pqerr-use's reader adds nothing (8.2.3, 23.1.2). A cycle's mate
+        // and a deeper value in either order (mkv).
+        [InlineData("guard", "ordl-a", "contract Inner\nfunc need<X>(x: ref/X)\n    X is Inner\n    return\n" + LimitedOrders + "Inner" + LimitedReaders + "func f<T>(t: ref/T, x: ref/T.(D).P.(Pq).Up)\n    T is D\n    need(x)\n    let n = g(t.p().far())\n    return\n", "AnalysisLimit_Kd: func f<T>(t: ref/T, x: ref/T.(D).P.(Pq).Up)")]
+        [InlineData("guard", "ordl-b", "contract Inner\nfunc need<X>(x: ref/X)\n    X is Inner\n    return\n" + LimitedOrders + "Inner" + LimitedReaders + "func f<T>(t: ref/T, x: ref/T.(D).P.(Pq).Up)\n    T is D\n    let n = g(t.p().far())\n    need(x)\n    return\n", "AnalysisLimit_Kd: func f<T>(t: ref/T, x: ref/T.(D).P.(Pq).Up)")]
+        [InlineData("e2-7", "ordf-a", LimitedOrders + "string" + LimitedReaders + "func f<T>(t: ref/T, x: ref/T.(D).P.(Pq).Up)\n    T is D\n    let s: ref/string = x\n    let n = g(t.p().far())\n    return\n", "")]
+        [InlineData("e2-7", "ordf-b", LimitedOrders + "string" + LimitedReaders + "func f<T>(t: ref/T, x: ref/T.(D).P.(Pq).Up)\n    T is D\n    let n = g(t.p().far())\n    let s: ref/string = x\n    return\n", "")]
+        [InlineData("guard", "ordf-i", LimitedOrders + "string" + LimitedReaders + "func f<T>(t: ref/T, x: ref/T.(D).P.(Pq).Up)\n    T is D\n    let s: ref/i32 = x\n    let n = g(t.p().far())\n    return\n", "TypeMismatch_Kd: let s: ref/i32 = x")]
+        [InlineData("e2-7", "pqerr", PathEquation + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    T.(Pq).Up is string\n    T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is i32\n    return 0\n", "InvalidConstraint_Kd: T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is i32")]
+        [InlineData("e2-7", "pqerr-use", PathEquation + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    T.(Pq).Up is string\n    T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is i32\n    let s: ref/i32 = x\n    return 0\n", "InvalidConstraint_Kd: T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is i32")]
+        [InlineData("e2-7", "mkv-a", CycleValues + "func f<T>(t: ref/T) -> i32\n    T is Mk\n    let s: ref/string = t.d3v()\n    let k: ref/T.(Mk).Next.(Mk).Next = t.up2()\n    return 0\n", "")]
+        [InlineData("e2-7", "mkv-b", CycleValues + "func f<T>(t: ref/T) -> i32\n    T is Mk\n    let k: ref/T.(Mk).Next.(Mk).Next = t.up2()\n    let s: ref/string = t.d3v()\n    return 0\n", "")]
+        public void APremiseSuppliesItsRefinementsByDemand(string unit, string form, string program, string records)
+            => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", ContractChain.Expand(program + "()"), records);
+    }
 
     // R7-C2a a1's kept rows (SPEC 8.3.2, 8.3.3 Finality, 23.1.2): probe's two calls ask the rows of T in one view, so the second reads
     // what the first kept, and K's declaration state changes inside the capability epoch that kept them (the validation loop fails K
