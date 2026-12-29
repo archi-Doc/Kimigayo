@@ -209,7 +209,7 @@ public sealed partial class Binding
         var selected = joined ? null : this.SelectConformance(type, contract.Type!, scope, site, out candidates);
         if (selected is null && (candidates != 0 || this.capabilityMode != BindingMode.Final || !HasArguments(contract)))
         {
-            return candidates == 0 && this.capabilityMode == BindingMode.Final ? ConstraintProof.Refuted : ConstraintProof.Unknown;
+            return candidates == 0 && this.capabilityMode == BindingMode.Final ? this.NoWay(type, contract, null, scope) : ConstraintProof.Unknown;
         }
 
         return this.InferenceRequestOpen || this.evidenceWalks != 0 ? this.ProofInRequest(type, contract, selected, candidates, scope, site, out evidence) : this.ProveWays(type, contract, selected, candidates, scope, site, out evidence);
@@ -289,9 +289,9 @@ public sealed partial class Binding
                 }
             }
 
-            if (result == ConstraintProof.Refuted && this.PathNotRuledOut(type, contract, selected, scope))
+            if (result == ConstraintProof.Refuted)
             {
-                result = ConstraintProof.Unknown;
+                result = this.NoWay(type, contract, selected, scope);
             }
 
             if (result == ConstraintProof.Proven)
@@ -541,6 +541,23 @@ public sealed partial class Binding
         }
 
         return false;
+    }
+
+    // SPEC 8.3.2 Closed world, 23.1.2: the answer where no way is Proven or open. What the Type, or a base whose conformances it inherits, declares and did
+    // not bind (OpenConformance) may give any conformance, so the answer rests on it, whose record is there; else what an undecided reference leaves open is Unknown.
+    private ConstraintProof NoWay(BoundType type, BindingSymbol contract, BoundConformance? selected, BindingScope scope)
+    {
+        var open = type.Symbol!.OpenConformance;
+        if (open is null && type.Symbol.Declaration is StructKoto { BaseClause: not null } structure)
+        {
+            foreach (var layer in this.BaseLayers(structure))
+            {
+                open ??= layer.OpenConformance;
+            }
+        }
+
+        return open is not null ? (this.capabilityMode == BindingMode.Final ? this.ErrorFrom(open) : ConstraintProof.Unknown)
+            : this.PathNotRuledOut(type, contract, selected, scope) ? ConstraintProof.Unknown : ConstraintProof.Refuted;
     }
 
     // R7-C3 C3-1b (F's C2 rulings 289-290; SPEC 8.3.2, 23.1.2): where evidence is taken from a path (ResolveConformance), a failed input

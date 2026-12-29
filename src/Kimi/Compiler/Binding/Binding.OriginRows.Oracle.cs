@@ -31,7 +31,8 @@
 // each closed B over whose case set (B, F) every case carries it, each stamped with that set, so that only a Close within it follows the
 // edge (rule 4): a row reading its upper bounds (covariant) has `r outlives value(0)` (its reading's longer end) and `value(B, F) outlives
 // r`; a row reading its lower bounds (contravariant) has `every_∅ outlives r`, `r outlives` each entry of B's reading and `every_(B, F)
-// outlives r` (the ends of the request with no borrow and of the request over (B, F), ChainCandidate). An A5 class whose F covers a
+// outlives r` (the ends of the request with no borrow and of the request over (B, F), ChainCandidate); such a row, and one without a value, also outlives
+// the next region of its variable (Table.NextOfVariable), equated in turn, so that all are equal. An A5 class whose F covers a
 // region's Binders so reads `r == At(r, (B, F))`, its one value in every case of the class (SPEC 8.15.2, 15.3.6, 15.6.5). Each
 // entry and edge reads its own case, where a region with no candidate or no answer yet reads
 // none (Table.Floor); which regions it reads is its callers' admission (Carried; a region fixed at its call that the graph names, own
@@ -494,6 +495,13 @@ public sealed partial class Binding
                 for (var i = 0; lowers && i < floor.Entries.Length; i++)
                 {
                     this.ValueEdge(node, floor.Entries[i].Origin, true, cases);
+                }
+
+                // No end that its reading gives is one that it has in common with the others of its variable: the edges from each to the next close a ring.
+                if (table.NextOfVariable(region, cases) is var next && !ReferenceEquals(next, region))
+                {
+                    this.ValueEdge(node, next, true, cases);
+                    this.equating.Add(next);
                 }
             }
             else

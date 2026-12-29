@@ -519,7 +519,7 @@ func f(x: i32 = noinit) => x       // Error: noinit is only for a local var
 StoredPropertyDeclaration := Access? ("let" | "var") Name ":" Type ("=" Initializer)?
                              IndentedList<StoredAccessor>?
 ComputedDeclaration  := Access? "computed" Name ":" Type
-                        IndentedList<OriginRelation | CustomAccessor>
+                        IndentedList<CustomAccessor>
 StoredAccessor       := Access? ("get" | "set") | CustomAccessor
 CustomAccessor       := Access? (GetterSignature | SetterSignature) AccessorBody
 GetterSignature      := "get" "(" AccessorReceiver? ")" "->" Type

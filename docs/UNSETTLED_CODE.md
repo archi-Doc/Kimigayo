@@ -665,3 +665,85 @@ let mk = func [] ()
 - **Today** (dev 44cc09a38): `UnprovenConstraint_Kd` at `S is ref{c}/i32`.
 - **Cause:** an identity's own Origin judgment sets every premise of rule Identity aside, not its own alone.
 - **Why it is not fixed:** no line says what the program does; to ask which identity rests on which would need an analysis of dependence that Kimigayo does not have.
+
+## UC28 Associated Types tied to each other so that what covers both orders of their Origins is not read
+
+- **Program:** (1) two Origins that are always equal, in turned order (`artifacts/units/f-repairs/q1760/b/p/law-equal-v`):
+
+  ```kimi
+  contract Picker
+      associate Out{origin a, origin b}
+          a outlives b
+          b outlives a
+  contract AnyOrder: Picker
+      associate Picker.Out{origin o, origin p} is Self.(Picker).Out{p, o}
+  public func main() => ()
+  ```
+  (2) an equivalent that stands in no clause (`b/p/shift-three-v`, `d/rest-cover-v`), or that covers the two when it is read from one of them only, so that the order of the clauses decides (`rv/p/ord-last-213-v` is refused, `ord-last-123-v`, the same three clauses in another order, accepted), and (3) no equivalent, where neither side stands at Origin parameters alone (`d/rest-static-i`):
+
+  ```kimi
+  contract Fam
+      associate X{origin a, origin b, origin c}
+      associate Y{origin a, origin b}
+      associate S{origin a}
+  contract Shift: Fam
+      associate Fam.X{origin o, origin p, _} is Self.(Fam).Y{o, p}
+      associate Fam.X{_, origin p, origin q} is Self.(Fam).Y{p, q}
+  contract Half: Fam
+      associate Fam.S{origin o} is Self.(Fam).Y{o, static}
+      associate Fam.S{origin o} is Self.(Fam).Y{static, o}
+  public func main() => ()
+  ```
+- **Right by SPEC** (8.2.3, Equivalents; the author's labels): (1) valid: `o` and `p` are proven equal by the clauses of `Out`. (2) `Shift` is valid: `Y{o, p}` is `Y{p, q}` for every Origin, so `Y{static, static}` is an equivalent. (3) `Half` is an Error: `Y{o, static}` is `Y{static, o}` for every `o`, and nothing covers both.
+- **Today** (Q-1760): (1) and (2) have `UnprovenConstraint_Kd` at the Contract, `Half` has none. dev before Q-1760 accepted all three; it refused already the program of (1) with `Out{origin o, _} is ref{o}/i32` and `Out{_, origin p} is ref{p}/i32` in place of the last clause (`b/p/law-equal-elem-v`).
+- **Cause:** (1) the Origin clauses of an associated Type are read where a binding or an application is formed (`associate Rows.Cell{origin o, origin p} is ref{p}/ref{o}/i32` with `a outlives b` is accepted), not where two Origins are compared for equality (`Binding.OriginsAgree` at the Contract's scope). (2), (3) `IdentityClasses.Covered` reads the members of the one class, not what follows from them at other Origins; it puts the arguments of one application in the place of the other's parameters, not the other way round too where both stand at parameters; and it asks only where one application stands at Origin parameters alone.
+- **Why it is not fixed:** no line says what such a Contract is for: two Origins that are always equal are one Origin (`Out{origin k}`), and an associated Type that is itself at every shifted Origin names none. (1) and (2) only refuse; (3) relates no more than the clause says. No harm.
+
+## UC29 A bound repeated in one Semantics case between two regions that are one in every case
+
+- **Program:** (`artifacts/units/q1744/rv1/m/real-dup2-v`)
+
+  ```kimi
+  func nothing() -> Option<ref{origin s}/i32> => .None
+  func trade(a: uniq/Option<ref{origin q}/i32>, b: uniq/Option<ref{q}/i32>) -> ()
+      return ()
+  func f<s/T>(o1: uniq/Option<ref{origin p}/i32>, o2: uniq/Option<ref{origin r}/i32>, x: Option<s/T>) -> i32
+      s is owner or ref
+      var best: Option<ref{origin b}/i32> = nothing()
+      var last: Option<ref{origin l}/i32> = nothing()
+      trade(best@uniq, last@uniq)
+      let seen: Option<s{b}/ref{l}/i32> = .None
+      o1@follow = best
+      o2@follow = last
+      var again = func [best@uniq, last@uniq] () -> () => trade(best, last)
+      again()
+      return 0
+  public func main() => ()
+  ```
+- **Right by SPEC:** valid (15.3.6, "Positions"; 15.6.5, "one fixed Origin"); the label is the reviewer's, not blind.
+- **Today** (since Q-1744; accepted before it): `UnprovenOriginRelation_Kd` at the trade in the Closure.
+- **Cause:** `OutlivesVariable.Whole` asks that each bound between the members stands in every case, not that the members are one in every case; `NextOfVariable` (Binding, LocalRegions) reads it.
+- **Why it is not fixed:** no line says what the empty `seen` is for; without that line the program is accepted, and so is the ordinary form with two still empty entries that are traded (`rv1/m/real-entry-v`). A refusal, no harm.
+
+## UC30 A Contract in a generic Type whose own Constraint, not the Contract's, makes the Contract's Self one Type
+
+- **Program:** `artifacts/units/f-repairs/q1766/p/enclosing-v`, reduced:
+
+  ```kimi
+  contract Scalable
+      associate Output is Self
+  contract SameOutput<T>: Scalable
+      Self.(Scalable).Output is T
+  struct Meter
+      Self is SameOutput<Meter>
+      associate Scalable.Output is Meter
+  struct Rod<U>
+      U is Scalable
+      U.(Scalable).Output is Meter
+      public let part: U
+      public contract Fits: SameOutput<U>
+  ```
+- **Right by SPEC:** valid (8.2.3): what `Self is Fits` supplies makes `Self` the parameter `U`; that `U` is `Meter` is `Rod`'s Constraint. What is open is left to the uses of `Fits`.
+- **Today:** `InvalidConstraint_Kd` at `Fits` (Q-1766); accepted before it.
+- **Cause:** `Binding.JudgeContractSelves` reads `Self` in the Contract's scope, whose identity classes hold the premises around it too.
+- **Why it is not fixed:** the program is refused only where `Meter` does not declare `Fits`, and then no Type at all can conform to it, so no line says what `Fits` is for. Where the one Type declares it (`q/enc-declared-v`: a journal over a source of notes, whose `Entry` the Type `Note` declares) or the Constraint around it is not there (`q/enc-plain-v`), the program is accepted. It refuses only; no harm.
