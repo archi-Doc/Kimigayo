@@ -138,8 +138,8 @@ public class FrontEndSyntaxTest
     [InlineData("func f<F>(x: F)\n    F is Callable<ref, (i32) -> bool>\n    return")]
     [InlineData("specialize func f<i32>(x: i32) -> i32 => x")]
     [InlineData("struct O\n    protected internal struct S\n        private protected func f() => ()")]
-    [InlineData("group G\n    func f(! other => self: i32) => ()")]
-    [InlineData("struct S\n    func f(self: ref/Self, value => other: i32) => ()")]
+    [InlineData("group G\n    func f(! other as self: i32) => ()")]
+    [InlineData("struct S\n    func f(self: ref/Self, value as other: i32) => ()")]
     public void PreservesSpecifiedSyntax(string source)
     {
         var tree = ParseSuccess(source);
@@ -261,7 +261,7 @@ public class FrontEndSyntaxTest
     [InlineData("let a: [2 of List<[4 of _]>] = values")]
     [InlineData("let a = f<[4 of _]>(values)")]
     [InlineData("struct S\n    func f(self: ref/Self, self: ref/Self) => ()")]
-    [InlineData("struct S\n    func f(! other => self: ref/Self) => ()")]
+    [InlineData("struct S\n    func f(! other as self: ref/Self) => ()")]
     [InlineData("enum E\n    A\n    func f(self: E = E.A) => ()")]
     [InlineData("contract C\n    func f(self: ref/Self, self: ref/Self)")]
     [InlineData("group G\n    static func f() => ()")]

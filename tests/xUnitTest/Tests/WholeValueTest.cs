@@ -184,7 +184,7 @@ public class WholeValueTest
 
     [Fact]
     public void SameSpellingFunctionKeepsOrdinaryBehavior()
-        => this.EmitsWholeUpdates("UserFunction", "func replace(x: i32 ! with => y: i32) -> i32 => x + y\nvar x: i32 = 1\nlet result = replace(x, with: x + 1)\nif x == 1 and result == 3 => Console.writeLine(\"ok\")", "ok\n");
+        => this.EmitsWholeUpdates("UserFunction", "func replace(x: i32 ! with as y: i32) -> i32 => x + y\nvar x: i32 = 1\nlet result = replace(x, with: x + 1)\nif x == 1 and result == 3 => Console.writeLine(\"ok\")", "ok\n");
 
     [Fact]
     public void AliasRetainsIntrinsicIdentity()
@@ -203,7 +203,7 @@ public class WholeValueTest
 
     [Fact]
     public void SameSpellingGroupKeepsOrdinaryBehavior()
-        => this.EmitsWholeUpdates("UserGroup", "group Intrinsics\n    public func replace(x: i32 ! with => y: i32) -> i32 => x + y\nvar x: i32 = 1\nlet result = Intrinsics.replace(x, with: 2)\n::Kimi.Intrinsics.replace(x@uniq, with: 4)\nif result == 3 and x == 4 => Console.writeLine(\"ok\")", "ok\n");
+        => this.EmitsWholeUpdates("UserGroup", "group Intrinsics\n    public func replace(x: i32 ! with as y: i32) -> i32 => x + y\nvar x: i32 = 1\nlet result = Intrinsics.replace(x, with: 2)\n::Kimi.Intrinsics.replace(x@uniq, with: 4)\nif result == 3 and x == 4 => Console.writeLine(\"ok\")", "ok\n");
 
     [Fact]
     public void ReplacementDestructionAbortPreventsPlacement()

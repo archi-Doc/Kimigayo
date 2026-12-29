@@ -34,12 +34,12 @@ public class ParameterNameDefaultTest
     }
 
     [Theory]
-    [InlineData("external => local: i32", "f(3)", true)]
-    [InlineData("external => local: i32", "f(external: 3)", true)]
-    [InlineData("external => local: i32", "f(local: 3)", false)]
-    [InlineData("! external => local: i32 = 7", "f()", true)]
-    [InlineData("! external => local: i32 = 7", "f(3)", false)]
-    [InlineData("! external => local: i32 = 7", "f(external: 3)", true)]
+    [InlineData("external as local: i32", "f(3)", true)]
+    [InlineData("external as local: i32", "f(external: 3)", true)]
+    [InlineData("external as local: i32", "f(local: 3)", false)]
+    [InlineData("! external as local: i32 = 7", "f()", true)]
+    [InlineData("! external as local: i32 = 7", "f(3)", false)]
+    [InlineData("! external as local: i32 = 7", "f(external: 3)", true)]
     public void RenamingUsesOnlyTheExternalName(string parameter, string call, bool accepted)
     {
         var c = MinimalEmissionTest.Analyze("func f(" + parameter + ") -> i32 => local\n" + call);
@@ -74,7 +74,7 @@ public class ParameterNameDefaultTest
     }
 
     [Theory]
-    [InlineData("func f(external => local?: i32) => ()")]
+    [InlineData("func f(external as local?: i32) => ()")]
     [InlineData("let f = func (! x: i32) => x")]
     [InlineData("struct S\n    func f(self?: ref/Self) => ()")]
     [InlineData("contract C\n    func f(x: i32 = 1)")]

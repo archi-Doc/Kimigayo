@@ -21,8 +21,8 @@ namespace Kimi.Compiler;
 // shorthand, what follows the list and the node's form facts; their one other selector, the prefix's `override` read once, turns a
 // Function or a Member into F.6.3's OverrideDeclaration and selects the override's rules (no Access, OverrideHeader) for every header
 // under it that is no Constructor, Specialization or Expression, so for a Requirement under `override` too (PLAN G557: F.6.2 admits
-// none). Judged elsewhere: a RequirementParameter's default and attribute (Parser.ParseRequirementBody); a SpecializationParameter's
-// attribute and default (Binding.Specializations, SPEC 8.13.2). PLAN G557's parameter part makes the requirement's rules, the
+// none). Judged elsewhere, as a PlainParameter has neither: a requirement's parameter default and attribute
+// (Parser.ParseRequirementBody); a specialization's (Binding.Specializations, SPEC 8.13.2). PLAN G557's parameter part makes the requirement's rules, the
 // specialization's default and every parameter attribute row tests here.
 // Prohibitions: a body's items belong to Parser.Blocks, the clauses after a header to Parser.Syntax.
 public static partial class Parser
@@ -44,14 +44,14 @@ public static partial class Parser
         /// modifier as this row; it takes no attribute prefix (DECISIONS R9-M4).</summary>
         Override,
 
-        /// <summary>FunctionRequirement (F.6.2): ParameterList&lt;RequirementParameter&gt;, whose defaults and attributes
+        /// <summary>FunctionRequirement (F.6.2): ParameterList&lt;PlainParameter&gt;, whose defaults and attributes
         /// Parser.ParseRequirementBody judges after the header.</summary>
         Requirement,
 
         /// <summary>ConstructorDeclaration (F.6.3): <c>init</c>, ParameterList&lt;Parameter&gt; without a receiver (SPEC 7.3), a BaseInitializer.</summary>
         Constructor,
 
-        /// <summary>SpecializationDeclaration (F.6.3): a Name, TypeArguments and SpecializationParameters without the <c>!</c> boundary,
+        /// <summary>SpecializationDeclaration (F.6.3): a Name, TypeArguments and PlainParameters without the <c>!</c> boundary,
         /// whose restated attributes and defaults Binding judges (SPEC 8.13.2).</summary>
         Specialization,
 
@@ -419,7 +419,7 @@ public static partial class Parser
 
     /// <summary>
     /// Parses one parameter: its external Name, optional internal Name, Type and default, the union of Appendix F's Parameter,
-    /// RequirementParameter, SpecializationParameter and AnonymousParameter, so a part its row's production lacks is kept for its judge.
+    /// PlainParameter and AnonymousParameter, so a part its row's production lacks is kept for its judge.
     /// The form judges an AnonymousParameter and the receiver shorthand here; the other rows' parts are judged where this file's
     /// contract names.
     /// </summary>

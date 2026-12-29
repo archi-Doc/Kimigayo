@@ -40,11 +40,11 @@ public class ParameterSyntaxDiagnosticTest(ITestOutputHelper output)
     public void KeepsValidForms(string source) => Assert.Empty(Parse(source).Diagnostics.Finalize().Diagnostics);
 
     [Theory]
-    [InlineData("func f(value => first: i32, value => second: i32) => ()")]
-    [InlineData("func f(value => first: i32 ! value => second: i32) => ()")]
-    [InlineData("func f(値 => first: i32, 値 => second: i32) => ()", "値")]
-    [InlineData("struct S\n    func f(self, self => value: i32) => ()", "self")]
-    [InlineData("\nfunc f(\n    value => first: i32,\n    value => second: i32\n) => ()")]
+    [InlineData("func f(value as first: i32, value as second: i32) => ()")]
+    [InlineData("func f(value as first: i32 ! value as second: i32) => ()")]
+    [InlineData("func f(値 as first: i32, 値 as second: i32) => ()", "値")]
+    [InlineData("struct S\n    func f(self, self as value: i32) => ()", "self")]
+    [InlineData("\nfunc f(\n    value as first: i32,\n    value as second: i32\n) => ()")]
     public void DuplicateExternalNamesIdentifyBothDeclarations(string source, string name = "value")
     {
         var error = Assert.Single(Parse(source).Diagnostics.Finalize(rejected: true).Diagnostics);
@@ -63,7 +63,7 @@ public class ParameterSyntaxDiagnosticTest(ITestOutputHelper output)
     [Fact]
     public void ExternalAndInternalNamesHaveSeparateUniquenessRules()
     {
-        var c = MinimalEmissionTest.Analyze("func f(first => second: i32 ! second => first: i32) => ()");
+        var c = MinimalEmissionTest.Analyze("func f(first as second: i32 ! second as first: i32) => ()");
         c.Binding.ReportDiagnostics();
         Assert.Empty(c.Diagnostics.Finalize().Diagnostics);
     }
@@ -72,7 +72,7 @@ public class ParameterSyntaxDiagnosticTest(ITestOutputHelper output)
     public void LongExternalNamesKeepBothFullLocations()
     {
         var name = new string('x', 200);
-        var source = $"func f({name} => a: i32, {name} => b: i32) => ()";
+        var source = $"func f({name} as a: i32, {name} as b: i32) => ()";
         var error = Assert.Single(Parse(source).Diagnostics.Finalize(rejected: true).Diagnostics);
         Assert.Equal("DuplicateExternalParameterName_Kd", error.Code);
         Assert.Equal(200, error.Span!.Value.Length);
@@ -86,7 +86,7 @@ public class ParameterSyntaxDiagnosticTest(ITestOutputHelper output)
     [Fact]
     public void EachDuplicateAndIndependentBindingErrorSurvive()
     {
-        const string source = "func f(value => a: i32, value => b: i32 ! value => c: i32) => ()\nlet n: i32 = true";
+        const string source = "func f(value as a: i32, value as b: i32 ! value as c: i32) => ()\nlet n: i32 = true";
         var c = MinimalEmissionTest.Analyze(source);
         c.Binding.ReportDiagnostics();
         var result = c.Diagnostics.Finalize(rejected: true);
@@ -105,7 +105,7 @@ public class ParameterSyntaxDiagnosticTest(ITestOutputHelper output)
     [Fact]
     public void CliAndLspExplainDuplicateExternalNames()
     {
-        const string source = "func f(value => a: i32 ! value => b: i32) => ()";
+        const string source = "func f(value as a: i32 ! value as b: i32) => ()";
         var path = Path.GetFullPath("parameter-duplicate.kimi");
         var c = Parse(source, path);
         c.Diagnostics.AddInput(c.Diagnostics.FindDocument(path)!, c.Kotonoha);
