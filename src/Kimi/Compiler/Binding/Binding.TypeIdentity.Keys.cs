@@ -201,7 +201,7 @@ public sealed partial class Binding
     // SPEC 8.2.3, 8.3.1: the subject that a judgment of `type is C` asks with in its view `scope`: the Type's class's Member (MemberOf) in the class's
     // form (ClassForm), as the view reads a premise (Reading), since a Member's own parts may still name their classes otherwise. The one subject
     // of the Contract judge (ConformanceInput), of the capability judge's rows (WithPremises) and of its works' key (CapabilityKey).
-    private BoundType JudgedSubject(BoundType type, BindingScope scope) => this.ClassForm(this.MemberOf(type, scope, out _, out _), scope, out _);
+    private BoundType JudgedSubject(BoundType type, BindingScope scope) => this.ClassForm(this.ReadLayers(this.MemberOf(type, scope, out _, out _), scope), scope, out _); // SPEC 8.2.3 Structure: as NormalizedForm reads it.
 
     // ClassForm past its inlined domain test (F's C2 ruling 317 (3)): a Type with an abstract part in a view with an identity premise,
     // in the view's classes.
