@@ -802,7 +802,7 @@ the Loans of a zero-length fill (the owner's answer of 2026-10-19 to the plannin
 The owner's instruction of 2026-10-20: "Commit plan B, push it to dev, and register its intake in INTEGRATED. Move plan A
 to Obsolete as superseded."
 
-- [Unlabeled Exit from Do B](../proposals/2026-10-17%20Unlabeled%20Exit%20from%20Do%20B.md): 一部取り込み (open, intake
+- [Unlabeled Exit from Do B](../implementing/2026-10-17%20Unlabeled%20Exit%20from%20Do%20B.md): 一部取り込み (open, intake
   only). An unlabeled `exit` targets the innermost `for`, `while`, `loop`, `do` or Deferred Block (`do` added), chosen
   independently of label, operand, Type and context; one whose target is a `do` in Discard Context is an error, as an
   unlabeled `yield` to a discarded selection already is. Implementation starts after R9 (plan A's decision, kept). No
@@ -820,7 +820,7 @@ to Obsolete as superseded."
 
 ## 2026-10-20 — As naming syntax
 
-- [As Naming Syntax and Implementation Plan](../proposals/2026-10-20%20As%20Naming%20Syntax%20and%20Implementation%20Plan.md):
+- [As Naming Syntax and Implementation Plan](../implementing/2026-10-20%20As%20Naming%20Syntax%20and%20Implementation%20Plan.md):
   一部取り込み (open), registered 2026-12-26 with its revision. No section is integrated or frozen; implementation is
   unverified, and no support claim follows from this registration.
 - Revision 2026-12-26, by the owner's instruction: `external as internal` stays for parameter names, and a named alias takes
@@ -1745,7 +1745,7 @@ on the round's F3, 「以下で決定します。(b) BU-28 を SPEC の読みに
 
 ## 2026-11-03 — Published Copy verdicts plan (R6-check Q8-3b)
 
-- [Published Copy Verdicts Plan](../proposals/2026-11-03%20Published%20Copy%20Verdicts%20Plan.md): 一部取り込み (open). A working plan, not a
+- [Published Copy Verdicts Plan](../implementing/2026-11-03%20Published%20Copy%20Verdicts%20Plan.md): 一部取り込み (open). A working plan, not a
   specification proposal: the owner decided Q8-3's cost, verbatim 「Binding の判定結果を公開して、検証器はそれを読むだけにする」, and then, verbatim
   「R9後でもいい？そしたら、draft/Proposalに計画書を書いて、今後の予定としてください。」. Binding publishes its Copy verdicts and the MIR validator,
   MirEffects, MirTypes.Destruction and code generation read them (units U0–U3b, after R9). No SPEC or IMPL mapping; nothing frozen; PLAN G406.
@@ -2415,7 +2415,7 @@ above all whether they agree with dev, source and SPEC, and correct them; change
 none of them is built or integrated, no text is frozen, and no support is claimed. Each was read by a reviewer who wrote none of it. When they are built: DECISIONS Q57.
 All three stay 一部取り込み (open).
 
-- [Unlabeled Exit from Do B](../proposals/2026-10-17%20Unlabeled%20Exit%20from%20Do%20B.md) (intake: the entry of 2026-10-20): the rule is unchanged. English, checked against dev
+- [Unlabeled Exit from Do B](../implementing/2026-10-17%20Unlabeled%20Exit%20from%20Do%20B.md) (intake: the entry of 2026-10-20): the rule is unchanged. English, checked against dev
   95974d834, with units U1 to U3. It corrects that entry: the rename of `UnlabeledYieldTarget_Kd` needs no approval (DECISIONS R4-M176, BU-158); "after R9" is met, and the
   start is the owner's order; the programs that change are named by what the `exit` moves (its §3.1): an `exit` in a used `do` can also be refused, for its path or for a changed
   Type, or change its meaning without a record. Planned mapping: SPEC 14.2.2, 14.3, 14.5.2, 16.1.1; the example of 14.1 loses its label; the text of 14.1, 14.9, Chapter 15,
@@ -2449,3 +2449,12 @@ worked on none of it went through the whole file: 63 items on 2026-12-27 (`artif
   slot whose Type the call infers, `byv([kr, same(1)])` (PLAN G3958).
 - Found beside the plan and left as rows of PLAN: G3561, G3583, G3608, G3610, G3618, G3648, G3695, G3910, G3926, G3927, G3952 to G3955, G3961. Closure implies no
   support beyond STATUS.
+
+## 2026-12-29 — Step 1 of the eight plans moved to docs/implementing
+
+The owner's instruction (K's dialog, 2026-12-29, verbatim): 「すぐにproposalsの8計画を始めて下さい。」 (DECISIONS Q82; the four steps are Q57's.)
+
+- Moved from `proposals/`, nothing of them in SPEC yet: `2026-10-17 Unlabeled Exit from Do B.md` (its mapping: its §7), `2026-10-20 As Naming Syntax and Implementation Plan.md` (its §6),
+  `2026-11-03 Published Copy Verdicts Plan.md` (no language rule; its §8) and `2026-12-28 At Operations and Implementation Plan.md` (its §3). Only relative link targets changed, in the four and in the files that link to them.
+- Their start gates ("after the three plans") and the sessions that they name are older than this order; `implementing/README.md` holds the sessions and units.
+- The other four (Named Alias, Accessor Result Contracts, Introduction-Site Requirements, Named Conditions) stay in `proposals/` until their step.
