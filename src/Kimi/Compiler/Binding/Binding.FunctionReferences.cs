@@ -587,21 +587,20 @@ public sealed partial class Binding
             // SPEC 23.1.2 (rule W): a part whose own written Type failed is a wildcard: its misfit fails nothing; the reference reads the
             // candidate's verdict after its comparison (FunctionReferenceApplicability).
             var part = binding.CallMemberPattern(written, container);
-            return binding.InferReferencePart(part, last ? RequiredResult(part, required.Components[1]) : required.Components[0].Components[source], new(function), frame, last ? -1 : 1) ||
+            return binding.InferReferencePart(part, last ? RequiredResult(part, required.Components[1]) : required.Components[0].Components[source], new(function), frame) ||
                 RefutedPart(this.wildcards ??= binding.RefutedSignatureParts(function), source);
         }
     }
 
     // SPEC 10.5, 10.8: one part of a reference's signature matched against its part of S (InferReferenceSlots), as a part of the
     // check a split search judges (DECISIONS BU-240): unknown, so true, where it formed no Type and no place refused it (AtPlace); one that
-    // bound a slot in its case hands its reads to the later parts, which read that binding (CarrySplitPart). `polarity`: 1 for a parameter,
-    // which takes S's, and -1 for the result, which S's takes ("a result reverses the bound", 15.3.6).
-    private bool InferReferencePart(BoundType part, BoundType actual, SolveBinder binder, SlotFrame frame, int polarity)
+    // bound a slot in its case hands its reads to the later parts, which read that binding (CarrySplitPart).
+    private bool InferReferencePart(BoundType part, BoundType actual, SolveBinder binder, SlotFrame frame)
     {
         var (stamp, start) = (this.splitPartStamp, this.EvidenceMark with { Writes = this.splitPartMark });
         var count = CallSlotCount(binder.Declaration);
         var bound = this.splitOpen ? SlotBindings(frame, count) : null;
-        var matched = this.AtPlace(start, this.Infer(part, actual, binder, frame, inferOrigins: true, lengths: true, structural: true, polarity: polarity));
+        var matched = this.AtPlace(start, this.Infer(part, actual, binder, frame, inferOrigins: true, lengths: true, structural: true));
         if (bound is not null && !bound.AsSpan().SequenceEqual(SlotBindings(frame, count), ReferenceEqualityComparer.Instance))
         {
             this.CarrySplitPart(stamp);
@@ -723,7 +722,7 @@ public sealed partial class Binding
             fromResult.ClearLengths(FrameWidth(function));
             this.SeedReferenceContainer(function, container, fromResult);
             if (signature.Result is not { } writtenResult ||
-                !this.Infer(this.CallMemberPattern(writtenResult, container), RequiredResult(writtenResult, opened.Components[1]), new(function), fromResult, inferOrigins: true, lengths: true, structural: true, polarity: -1))
+                !this.Infer(this.CallMemberPattern(writtenResult, container), RequiredResult(writtenResult, opened.Components[1]), new(function), fromResult, inferOrigins: true, lengths: true, structural: true))
             {
                 return null;
             }

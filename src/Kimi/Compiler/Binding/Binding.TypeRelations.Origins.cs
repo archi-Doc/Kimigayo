@@ -15,7 +15,7 @@ public sealed partial class Binding
 {
     // SPEC 15.3.6: a column's order: equalities, upper bounds, lower bounds, and in each row CompareOrigins, so what is formed over it is a function of the set.
     private static readonly Comparison<(BoundOrigin Origin, OriginVariance At)> ColumnOrder =
-        static (a, b) => a.At == b.At ? CompareOrigins(a.Origin, b.Origin) : a.At == OriginVariance.Invariant ? -1 : b.At == OriginVariance.Invariant ? 1 : ((byte)a.At).CompareTo((byte)b.At); // An enum's own CompareTo boxes.
+        static (a, b) => a.At == b.At ? CompareOrigins(a.Origin, b.Origin) : a.At == OriginVariance.Invariant ? -1 : b.At == OriginVariance.Invariant ? 1 : a.At.CompareTo(b.At);
 
     private readonly List<(BoundType Type, OriginVariance At)> columnTypes = new(); // OwnPlaceType's bindings of a part, a range per part.
 
@@ -252,9 +252,9 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6: OwnPlaceType's Origin at one position, over columnWork from `start`: what the bindings have there, each at its variance; a function of the set
-    // (ColumnOrder), for the contract, which asks every binding against it by S's own conditions too: of the first row, no region of the body where another
-    // name stands beside it at an equality (PlaceVariable); where no lower bound outlives every other, a region of the body among them, which can, else their meet.
-    // `Differs`: the strongest row, in OriginVariance's order, whose Origins the place leaves apart. The range leaves the list.
+    // (ColumnOrder), for the contract, which asks every binding against it by S's own conditions too: a name of the first row that has one, no region of the
+    // body where another name stands (PlaceVariable), the lower bounds' meet where none outlives every other. `Differs`: the
+    // strongest row, in OriginVariance's order, whose names the place leaves apart. The range leaves the list.
     private BoundOrigin OwnPlaceOrigin(int start, ref ReferenceSlots slots)
     {
         var (column, row, named) = (this.columnWork, start, false);
@@ -270,7 +270,7 @@ public sealed partial class Binding
         var (end, at) = (column.Count, column[start].At);
         for (; row < end && column[row].At == at; row++)
         {
-            named |= at == OriginVariance.Invariant && !this.PlaceVariable(column[row].Origin, slots.Body);
+            named |= at != OriginVariance.Covariant && !this.PlaceVariable(column[row].Origin, slots.Body);
         }
 
         for (var i = start; i < row; i++)
@@ -282,13 +282,7 @@ public sealed partial class Binding
         }
 
         var (place, one) = this.RowOrigin(end, at, slots);
-        BoundOrigin? region = null;
-        for (var i = start; at == OriginVariance.Contravariant && !one && region is null && i < row; i++)
-        {
-            region = this.PlaceVariable(column[i].Origin, slots.Body) ? column[i].Origin : null;
-        }
-
-        place = at == OriginVariance.Contravariant && !one ? region ?? this.RowOrigin(end, OriginVariance.Covariant, slots).Best : place;
+        place = at == OriginVariance.Contravariant && !one ? this.RowOrigin(end, OriginVariance.Covariant, slots).Best : place;
         column.RemoveRange(end, column.Count - end);
         for (var i = start; at == OriginVariance.Invariant && row - start > 1 && slots.Supposes() && i < row; i++)
         {
@@ -297,19 +291,10 @@ public sealed partial class Binding
             place = this.Meet(place!, column[i].Origin);
         }
 
-        // Bounds are apart where none of them serves for all: no upper one that every other outlives (the place, their meet, outlives that one), or a lower one
-        // that the place does not outlive, but a name beside `region`, which the contract gives it as a bound. Beside an upper row, a relation of the
-        // place to a lower bound that only a bound on a region of the body would give is apart too: S gives that region for each call (SPEC 15.3.4; PLAN G2974).
-        var apart = at == OriginVariance.Invariant ? named && !one : at == OriginVariance.Covariant;
-        for (var i = start; at != OriginVariance.Invariant && i < row; i++)
+        var apart = at == OriginVariance.Invariant ? named && !one : at == OriginVariance.Covariant && row - start > 1;
+        for (var i = start; at == OriginVariance.Contravariant && !apart && i < row; i++)
         {
-            var holds = (region is not null && !this.PlaceVariable(column[i].Origin, slots.Body)) || slots.Outlives(place!, column[i].Origin);
-            apart = at == OriginVariance.Covariant ? apart && !holds : apart || !holds;
-        }
-
-        for (var i = row; at == OriginVariance.Covariant && !apart && i < end; i++)
-        {
-            apart = (this.PlaceVariable(place!, slots.Body) || this.PlaceVariable(column[i].Origin, slots.Body)) && !slots.Outlives(place!, column[i].Origin);
+            apart = !slots.Outlives(place!, column[i].Origin);
         }
 
         (slots.Equates, slots.Differs) = (slots.Equates || (at == OriginVariance.Invariant && end - start > 1), apart && at > slots.Differs ? at : slots.Differs);
