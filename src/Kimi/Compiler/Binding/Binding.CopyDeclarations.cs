@@ -22,8 +22,9 @@ public sealed partial class Binding
         Declaration,
     }
 
-    // SPEC 3.5.2 (DECISIONS BU-88): the one rule of Copy for every reader after Binding: Yes, No, Parts or Premises. Of a declaration it reads the
-    // opt-in that stands and judges none, which is NominalCopy's part. CopyOperationTest's table holds the two together. `parts` gets the parts at its end.
+    // SPEC 3.5.2 (DECISIONS BU-88): the one rule of Copy for the publisher of a kept operand and every reader after Binding: Yes, No, Parts or Premises. Of a declaration it reads the
+    // opt-in that stands and judges none, which is NominalCopy's part. CopyOperationTest's table holds the two together.
+    // `parts` gets the parts at its end, also some that an answer of Premises leaves there; the caller cuts them away.
     internal CopyGround CopyGroundOf(BoundType type, List<BoundType> parts)
     {
         var ground = CopyByForm(type);

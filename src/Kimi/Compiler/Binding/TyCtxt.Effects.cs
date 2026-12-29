@@ -162,7 +162,7 @@ internal sealed partial class TyCtxt
     /// rule (CopyGroundOf), and by the door's own evidence where premises decide a Type or a part of it: a premise may name any composed Type,
     /// a closed one too. Each Type is answered at its first question (DECISIONS BU-88).</summary>
     /// <param name="binding">The Binding that owns the rule.</param>
-    /// <param name="premised">Whether a Type that premises decide is Copy: by the proof (Copies) or by a node's decision (Copied).</param>
+    /// <param name="premised">Whether a Type that premises decide is Copy: by the proof, under a definition's premises (Copies) or at a kept operand (PlanRow.KeptCopy), or by a node's decision (Copied).</param>
     internal sealed class CopyFacts(Binding binding, Func<BoundType, bool> premised)
     {
         private readonly Dictionary<BoundType, bool?> answers = new();
