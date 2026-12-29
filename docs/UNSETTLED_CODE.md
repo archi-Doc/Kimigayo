@@ -1163,3 +1163,17 @@ public func main()
 - **Today:** accepted (dev f587e67bd, and Q-1754's f775b979e6).
 - **Cause:** the Constraints of an instance are asked by `InstanceFormation`, which does not hold the conformance pending. The mend is known, +9 lines (`artifacts/units/g3920/g3794-a.patch`, on Q-1754's rule); not run there: `ConformanceConditionTest` and compile time.
 - **Why it is not fixed:** the program was written to test the compiler, and no ordinary program of this shape was found (a wrapper with a Constraint on `T`, used in `T`'s own associated Type, that reaches one Contract by two ways, one of which needs an Origin condition). No route to harm was found (section 9 of `artifacts/units/g3920/design.md`).
+
+## UC54 A pair binder named `move` or `copy`
+
+- **Program:**
+
+  ```kimi
+  func f<move/T>(x: ref/(move/T)) -> () => ()
+  public func main() => ()
+  ```
+
+- **Right by SPEC:** valid. F.3.2: "A contextual keyword is a keyword only in the context listed below and an ordinary Name elsewhere", and `move` and `copy` are listed "Immediately after `@`".
+- **Today:** `MisplacedSyntax_Kd` at the `move` of the parameter's Type (dev f587e67bd too).
+- **Cause:** `Parser.ParseTypeHead` refuses `move` and `copy` before a `/` in every Type, not only in a target.
+- **Why it is not fixed:** a binder of a Semantics is written `s`; one that is called like an operation has no use that a line could name, and another name is always open. The program is refused with a record at the word; no wrong code, internal error or hang was seen (one program run).
