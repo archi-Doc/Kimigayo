@@ -109,6 +109,24 @@ public static partial class KotoHelper
         return false;
     }
 
+    /// <summary>Gets the innermost verification message between a node and its target, which no transfer may leave (SPEC 17.6.3).</summary>
+    /// <param name="node">An attached node.</param>
+    /// <param name="target">The construct around the node that it transfers to; null where the lookup finds none.</param>
+    /// <returns>The message left, or null when the target is inside every message around the node.</returns>
+    internal static Koto? LeftMessage(Koto node, Koto? target)
+    {
+        var child = node;
+        for (var parent = child.Parent; parent is not null && child != target; child = parent, parent = parent.Parent)
+        {
+            if (parent is TestVerificationKoto verification && child == verification.Message)
+            {
+                return child;
+            }
+        }
+
+        return null;
+    }
+
     internal static Koto UnwrapParentheses(Koto node)
     {
         while (node is ParenthesizedKoto parentheses)
