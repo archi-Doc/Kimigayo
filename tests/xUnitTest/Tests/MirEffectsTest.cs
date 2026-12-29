@@ -395,6 +395,39 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
             Problems(Loud + Quiet + $"contract Work\n    func run(self: ref/Self, {parameters}) -> i32\n        effect confined\n" + container +
                 $"struct W\n    Self is Work\n    public func run(self: ref/Self, {parameters}) -> i32\n        {call}\n        return 1\n"));
 
+    // SPEC 8.13, 15.6.4: a declaration's summary enters each of its specializations once, in the order they are declared: after the
+    // declaration's own atom (D) those of its specializations at bool, i32 and u8, which destroy an Option of B, of A and of C.
+    [Fact]
+    public void ADeclarationsSpecializationsAreEnteredInTheirOrder()
+    {
+        var c = MirBuildTest.Compile(
+            "struct Box<A, B, C, D>\n    public var a: Option<A> = .None\n    public var b: Option<B> = .None\n    public var c: Option<C> = .None\n" +
+            "    public var d: Option<D> = .None\n    public func clear<U>(self: uniq/Self) => self.d = .None\n" +
+            "    specialize func clear<bool>(self: uniq/Self) => self.b = .None\n    specialize func clear<i32>(self: uniq/Self) => self.a = .None\n" +
+            "    specialize func clear<u8>(self: uniq/Self) => self.c = .None\npublic func main() => ()\n");
+        var (effects, _, program) = Analyzed(c);
+        var clear = program.VersionBodies.ToArray().First(static x => x.Key.Decl?.Name == "clear");
+        Assert.Equal(["D", "B", "A", "C"], effects.Items(clear, 0, out _).ToArray().Select(static x => TyCtxt.Name(x.Type!)));
+        Assert.Equal(Enumerable.Range(1, 4).Select(i => c.Types.Implementation(clear.Key.Decl!, null, i)), Enumerable.Range(0, 4).Select(i => c.Types.SpecializationAt(clear.Key.Decl!, i)));
+    }
+
+    // PLAN G3880: A4 reads the list of a declaration's specializations once, so the entries read grow with N (an index into the
+    // selection's list, counted from the front, read 3/2 N²).
+    [Fact]
+    public void ADeclarationsSpecializationsAreReadOnce()
+    {
+        var reads = new[] { 500, 1000, 2000 }.Select(static n =>
+        {
+            var c = MirBuildTest.Compile("group H\n    public func f<T>() -> i32 => 0\n" + string.Concat(Enumerable.Range(1, n).Select(static i => string.Create(
+                System.Globalization.CultureInfo.InvariantCulture, $"    specialize func f<[{i} of i32]>() -> i32 => {i}\n"))) + "public func main() => ()\n");
+            var before = c.Binding.SpecializationReads;
+            _ = Analyzed(c);
+            return c.Binding.SpecializationReads - before;
+        }).ToArray();
+        output.WriteLine($"N 500, 1000, 2000: entries read {string.Join(", ", reads)}");
+        Assert.True(reads[0] > 0 && reads[2] - reads[1] == 2 * (reads[1] - reads[0]), string.Join(", ", reads));
+    }
+
     // SPEC 8.4, 15.6.4: a conformance checks every implementation of its witness, specializations included: the witness's summary includes
     // its specialization's effect, reported in each view of the witness.
     [Theory]
@@ -805,7 +838,7 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
         => Assert.Equal(Expected(expected), Problems(Sink + Loud + Noisy + Witness + body + "        return .Ok(())\n"));
 
     // SPEC 4.9.6: a row's destruction is of the Type below its parameter: Dictionary clear destroys the values, insertOrReplace the
-    // unused key, also through a function item, Array clear the elements, Intrinsics.replace the old value (fail-before: the first,
+    // unused key, also through a function item, Array clear the elements (fail-before: the first,
     // through insertOrReplace's private body).
     [Theory]
     [InlineData("Dictionary<i32, i32> = [:]", "        self.table.clear()\n        _ = self.table.insertOrReplace(1, 2)\n", "")]
@@ -815,8 +848,6 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
     [InlineData("Dictionary<i32, Loud> = [:]", "        let clear = Dictionary<i32, Loud>.clear\n        clear(self.table@uniq)\n", Failed)]
     [InlineData("Array<i32> = []", "        self.table.clear()\n", "")]
     [InlineData("Array<Loud> = []", "        self.table.clear()\n", Failed)]
-    [InlineData("i32 = 0", "        Kimi.Intrinsics.replace(self.table@uniq, with: 3)\n", "")]
-    [InlineData("i32 = 0", "        Kimi.Intrinsics.replace(self.loud@uniq, with: Loud.init())\n", Failed)]
     public void ARowDestroysBelowItsParameter(string table, string body, string expected)
         => Assert.Equal(
             Expected(expected),

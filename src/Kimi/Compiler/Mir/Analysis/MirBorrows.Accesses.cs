@@ -45,7 +45,7 @@ internal sealed partial class MirBorrows
 
         if ((access & MirAccess.Borrows) != 0)
         {
-            return this.Borrowing(at, kind);
+            return kind == MirRefKind.Uniq ? AccessKind.UniqueBorrow : AccessKind.SharedBorrow;
         }
 
         if ((access & MirAccess.Moves) != 0)
@@ -149,19 +149,6 @@ internal sealed partial class MirBorrows
         }
 
         return observation.IsNone ? AccessKind.Destroy : AccessKind.Observe;
-    }
-
-    // A Ref's access: a unique one borrows exclusively, the destroying reservation reads its target (A3 4's destroying(site)), another
-    // borrows shared.
-    private AccessKind Borrowing(MirLocation at, MirRefKind kind)
-    {
-        if (kind == MirRefKind.Uniq)
-        {
-            return AccessKind.UniqueBorrow;
-        }
-
-        var loan = this.loanAt[this.Location(at.Block, at.Index)];
-        return loan >= 0 && this.loans[loan].Destroying ? AccessKind.Read : AccessKind.SharedBorrow;
     }
 
     // A location's effect access, listed after its own accesses so that the one gather takes its values (MirBorrows.Effects checks it): at a

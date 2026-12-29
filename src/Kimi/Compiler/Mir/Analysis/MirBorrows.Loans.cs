@@ -9,15 +9,13 @@ namespace Kimi.Compiler.Mir;
 // producer (D5, R4-M98): a Loan, a guard candidate, whose guard-local Origin a check follows without a Loan (E7), a Drop of a mutable
 // static (R3) or a write rooted at a default template's PreparedInput (R26-access); for the effect rule (R4-M92) the view's effect roots,
 // the mutable statics its Loans are on, each static's A4 Field number, whether the view drops a mutable static and, by block, the
-// statics its Direct Loans borrow (MirBorrows.Passes' entries); and by local, its whole stores, the one record of them (Refer), which gives
-// its reference the Places it refers to (Referring: wherever it is read, Referred), and the Place a Ref lent into it (LentInto).
+// statics its Direct Loans borrow (MirBorrows.Passes' entries); and by local, how many whole stores it has
+// (MirBorrows.Webs reads it).
 internal sealed partial class MirBorrows
 {
     private readonly List<int> effectRoots = []; // The root keys of the mutable statics the view's Loans are on, each once.
     private bool[] borrowed = []; // By root key (Key): whether a Loan's Place has that root.
-    private int[] referFirst = []; // By local: its last whole store in referStores, -1 for none (Referred).
-    private int[] referStores = []; // The whole stores, two entries each: the location, and its local's store before it.
-    private int referCount; // The whole stores.
+    private int[] stores = []; // By local: how many statements and Calls store its whole Place.
     private Loan[] loans = [];
     private MirStep[] loanSteps = []; // The Loans' Places, each a run.
     private int[] loanAt = []; // By location (Location): the Loan its Ref or Reborrowing PairAcquire issues, or -1.
@@ -34,25 +32,6 @@ internal sealed partial class MirBorrows
         => statement is { Kind: MirStatementKind.Assign, Rvalue: { Kind: MirRvalueKind.Use, Op: not 0 } use } && cases.Reborrows(this.body.Operands[use.Start])
             ? (MirRefKind)use.Op : MirRefKind.Raw;
 
-    // The Place the last non-raw Ref into a local's whole Place lent into it, or the local itself: a Call's input temp's target and its
-    // destroying reservations' Type read it flow-insensitively (G136, R5-M72: the builder writes such a temp once, MirValidator's Lent).
-    // It reads the store record: the Place of the last Ref, whatever the other stores, for a temp written once.
-    private MirPlace LentInto(int local)
-    {
-        for (var store = this.referFirst[local]; store >= 0; store = this.referStores[(2 * store) + 1])
-        {
-            var location = this.referStores[2 * store];
-            if (location < this.body.Statements.Length && this.body.Statements[location].Rvalue is var assigned &&
-                (assigned.Kind == MirRvalueKind.Adapt ? cases.Adapt(assigned, out _) : assigned) is { Kind: MirRvalueKind.Ref } rvalue &&
-                (MirRefKind)rvalue.Op != MirRefKind.Raw)
-            {
-                return rvalue.Place;
-            }
-        }
-
-        return new(local);
-    }
-
     // The Loans of the view (A3 4's issued, E3): a non-raw Ref of a Place that passes no shared borrow Deref and a PairAcquire the view makes a
     // Reborrow, of its Place's referent in its marker's mode (A3 E13 (4)), by location; each named by its whole Place, then ordered by group.
     private void Loans()
@@ -62,12 +41,12 @@ internal sealed partial class MirBorrows
         var keys = locals + this.body.Statics.Length;
         MirDataflow.Grow(ref this.loanAt, locations);
         MirDataflow.Grow(ref this.borrowed, keys);
-        MirDataflow.Grow(ref this.referFirst, locals);
+        MirDataflow.Grow(ref this.stores, locals);
         MirDataflow.Grow(ref this.apart, locals);
         MirDataflow.Grow(ref this.giverFirst, locals);
         Array.Fill(this.loanAt, -1, 0, locations);
         Array.Clear(this.borrowed, 0, keys);
-        Array.Fill(this.referFirst, -1, 0, locals);
+        Array.Clear(this.stores, 0, locals);
         Array.Clear(this.apart, 0, locals);
         Array.Fill(this.giverFirst, -1, 0, locals);
         MirDataflow.Grow(ref this.fields, this.body.Statics.Length);
@@ -86,7 +65,7 @@ internal sealed partial class MirBorrows
             this.producing |= this.MarkerOf(i) != Marker.None; // A role-table marker: γ_H (E7) or a marked input's (MirBorrows.Inputs).
         }
 
-        (this.loanCount, this.loanStepCount, this.referCount, this.dropsStatic) = (0, 0, 0, false);
+        (this.loanCount, this.loanStepCount, this.dropsStatic) = (0, 0, false);
         this.ClearPasses();
         for (var block = 0; block < this.body.Blocks.Length; block++)
         {
@@ -111,7 +90,7 @@ internal sealed partial class MirBorrows
                     this.loanAt[data.Start + i] = this.Issue(this.body.Operands[rvalue.Start].Place, reborrow: true, kind, statement.Place.Root, data.Start + i);
                 }
 
-                this.Refer(statement.Place, data.Start + i);
+                this.CountStore(statement.Place);
                 this.Ask(statement.Place, statement.Place.Root);
                 this.Ask(this.body.Operands.Slice(rvalue.Start, rvalue.Count), statement.Place.Root);
                 if (MirDescriptors.Of(rvalue.Kind).HasPlace)
@@ -123,7 +102,7 @@ internal sealed partial class MirBorrows
             var terminator = data.Terminator;
             if (terminator.Kind == MirTerminatorKind.Call)
             {
-                this.Refer(terminator.Place, this.Location(block, data.Count));
+                this.CountStore(terminator.Place);
                 this.Ask(terminator.Place, terminator.Place.Root);
                 this.Ask(this.body.Operands.Slice(terminator.Start, terminator.Count), -1);
                 this.Ask(terminator.Callee.Kind == MirCalleeKind.Value ? [terminator.Operand] : [], -1);
@@ -141,14 +120,12 @@ internal sealed partial class MirBorrows
         this.Work += locations;
     }
 
-    // One more store into a local's whole Place, by its location (LentInto): its stores are one list from the last on.
-    private void Refer(MirPlace place, int location)
+    // One more store, counted where it is into a local's whole Place.
+    private void CountStore(MirPlace place)
     {
         if (place is { Root: >= 0 and var local, Projection: 0 })
         {
-            MirDataflow.Grow(ref this.referStores, 2 * (this.referCount + 1));
-            (this.referStores[2 * this.referCount], this.referStores[(2 * this.referCount) + 1]) = (location, this.referFirst[local]);
-            this.referFirst[local] = this.referCount++;
+            this.stores[local]++;
         }
     }
 
@@ -268,9 +245,6 @@ internal sealed partial class MirBorrows
         /// <summary>Gets or sets a value indicating whether it is a raw Place borrow's: its Place passes a raw Deref, so it is its fresh
         /// anchor's, which no access reaches (SPEC 5.2.2, 15.6.2; DECISIONS R4-M156).</summary>
         internal bool Anchored { get; set; }
-
-        /// <summary>Gets or sets a value indicating whether it is a destroying reservation: its call destroys its target in place.</summary>
-        internal bool Destroying { get; set; }
 
         /// <summary>Gets or sets its issuing statement's or terminator's location (Location's index), whose subject is its anchor and whose
         /// scope its issue's (D14).</summary>

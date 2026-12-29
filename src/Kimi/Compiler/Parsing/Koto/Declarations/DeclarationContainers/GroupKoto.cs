@@ -84,19 +84,31 @@ public sealed class GroupKoto : DeclarationContainerKoto
             _ = reader.TakeContext();
             reader.Advance();
             string? aliasName = null;
-            if (reader.CurrentTokenKind.IsIdentifierOrContextualKeyword() && reader.PeekKind(1) == TokenKind.EqualsGreaterThan)
+            var name = reader.CurrentToken;
+            var separator = default(Token);
+            if (name.Kind.IsIdentifierOrContextualKeyword() && reader.PeekKind(1) is TokenKind.Equals or TokenKind.EqualsGreaterThan)
             {
                 aliasName = reader.GetIdentifier(reader.Read());
-                reader.Advance();
+                separator = reader.Read();
             }
 
             // SPEC F.6.1: every target is a ContainerReference, read by the Type production whether it is bound or plain.
+            var targetStart = reader.CurrentTokenRange.Start;
             reader.TryConsume(TokenKind.ColonColon);
             var targetSyntax = Parser.ParseType(ref reader, Parser.TypeContext.AnnotatedType);
-            if (targetSyntax is ErrorKoto || reader.CodeContext.RecoveryCause(targetSyntax) is not null)
+            var failed = targetSyntax is ErrorKoto || reader.CodeContext.RecoveryCause(targetSyntax) is not null;
+            var failure = reader.Diagnostic.LastError;
+            if (separator.Kind == TokenKind.EqualsGreaterThan)
+            {
+                // The former arrow is reported once and the alias is read as written; '=' takes its place only before a target on its line.
+                var repairs = !failed && reader.SameLine(name.Span.End, targetStart) ? reader.ReplaceToken(separator.Span, TokenKind.Equals.ToText()) : null;
+                reader.Unexpected(SyntaxForm.NamingArrow, separator.Span, repairs);
+            }
+
+            if (failed)
             {
                 // A target whose Name failed declares no alias; the declaration is skipped with what it would attach.
-                Parser.OmitDeclaration(ref reader, reader.Diagnostic.LastError);
+                Parser.OmitDeclaration(ref reader, failure);
                 return;
             }
 

@@ -2,7 +2,7 @@
 
 本書は、[英語版の言語仕様](SPEC.md)の全章（第1〜19章、第22〜24章）、付録D・E・F、check出力スキーマを、1ファイルにまとめた日本語訳である。規則・条件・例外とコード例を残し、言い直しや長い説明を要約した。文法の生成規則とコードは原文のままで、コード例のコメントとスキーマの説明文は日本語にした。
 
-- **翻訳元**：`81d0a63d16db`（2026年12月28日の`docs/spec`）。それより後の英語版の変更は含まない。
+- **翻訳元**：`81d0a63d16db`（2026年12月28日の`docs/spec`）。それより後の英語版の変更は、パラメーター名の`as`と名前付き別名の`=`だけを含む。
 - **位置付け**：非規範的な翻訳である。解釈が分かれるときは英語版が優先する。
 - **表記**：[SPECJ_TERMINOLOGY](SPECJ_TERMINOLOGY.md)に従う。コード中の`// エラー：`の行は、わざと規則に違反する例である。
 - **本書にないもの**：第20・21章と付録Aは[実装仕様（IMPL）](IMPL.md)に、実装済みの範囲は[STATUS](STATUS.md)にある。
@@ -296,10 +296,10 @@ public group Program
 | `()` | パラメーター、引数、タプル、Unit、関数型、条件、優先順位 |
 | `<>` | 型引数、関数の長さ引数（[§4.4](#s-4-4)） |
 | `{...}` | Originの参照と宣言（[§15.3.1](#s-15-3-1)）、`struct`・`enum`のOriginヘッダー（[§15.3.2](#s-15-3-2)）。本体やコレクションには使わない |
-| `=` | 初期化、既定値、代入（値の取得は[§3.5](#s-3-5)） |
+| `=` | 初期化、既定値、代入（値の取得は[§3.5](#s-3-5)）、名前付き別名の対象（[§18.2.1](#s-18-2-1)） |
 | `@` | 明示的な操作：Adaptation、`@move`、`@copy`、`@follow`（[§13.5](#s-13-5)） |
 | `->` | 関数と関数型の結果型 |
-| `=>` | 単一項目の実行本体、パラメーター名の対応付け、コンテナー別名の対象 |
+| `=>` | 単一項目の実行本体だけ |
 | `:` | 名前と型、引数名と値、スロットとOrigin、キーと値、ラベルと構文を区切る。基底、親Contract、`: base(...)`も導く。実行本体には使わない |
 | `#` | コンパイル時の構文。ディレクティブは小文字（`#if`）、属性はPascalCase（`#Inline`） |
 | `$` | Composition Rootの操作（[§13.8](#s-13-8)） |
@@ -2975,7 +2975,7 @@ func grow(items: uniq/Array<i32>, extra: Array<i32>)
 
 左側は空でもよいが、右側には通常のパラメーターが要る。レシーバはどちらに置いてもよいが数えないので、`(! self)`と`(self !)`は無効である。末尾のコンマはリスト全体の最後にだけ置け、`!`には接しない。`name?`や`name!`はエラーになる。タスクスロット（[§24.2](#s-24-2)）は両側より前に置く。
 
-`external => internal: T`は、パラメーターを改名するが、名前を必須にはしない。外部名はレシーバも含むリスト全体で一意である。
+**`as`節**`external as internal: T`は、パラメーターを改名するが、名前を必須にはしない。呼出し側は`external`と書き、宣言は`internal`を束縛する。名前が一つのパラメーターは、それを両方に使う。他の言語のインポートと同じく、`X as Y`の`Y`が`X`のローカルな名前である。二つの名前は異なる。`x as x`はエラーで、`x`と書く。`as`に他の用途はなく、別名の区切りにも、キャストにも、式・パターン・型の一部にもならない。外部名はレシーバも含むリスト全体で一意である。
 
 他のリストと、特殊化・オーバーライドのヘッダーに`!`は書けない。外部宣言には書けるが、既定値は使えない（[§22.6](#s-22-6)）。
 
@@ -2990,14 +2990,18 @@ func grow(items: uniq/Array<i32>, extra: Array<i32>)
 `= default`のあるパラメーターは省略でき、他は境界のどちら側でも引数が要る。既定値のあるものは必須のものの前にも置け、省略すると、後の必須のものは名前で渡す。呼出しは、オーバーライドや特殊化でなく、静的に選んだ宣言の契約と既定値を使う（Contract要件を通じた呼出しは[§8.4.2](#s-8-4-2)）。関数値に名前と既定値はなく、全引数を位置で渡す。
 
 ```kimi
-func scale(value: i32 ! by => factor: i32 = 1) -> i32 => value * factor
+func scale(value: i32 ! by as factor: i32 = 1) -> i32 => value * factor
 func options(mode: i32 = 0 ! count: i32) => ()
+func flexible(by as factor: i32) -> i32 => factor
+func capped(! count as n: i32 = 2, limit: i32 = n) -> i32 => limit   // 既定値は内部名nを使う。
+func same(x as x: i32) -> i32 => x                                   // エラー：`as`節が改名になっていない。x: i32と書く。
 
 scale(3, by: 4)
 scale(3, factor: 4)   // エラー：factorは内部名である。
 scale(3, 4)           // エラー：byには名前が要る。
 options(count: 3)     // modeは既定値を使う。
 options(3)            // エラー：3はmodeに渡り、countがない。
+flexible(4)           // 有効：改名だけなら、名前は必須にならない。
 ```
 
 <a id="s-7-2-3"></a>
@@ -3048,23 +3052,24 @@ func laterParameter(a: ref/i32, k: i32 = label w: do
 
 ### 7.3.1. インスタンス関数とレシーバ型
 
-構造体・enumに直接宣言した関数とContract関数要件は、内部名が`self`のパラメーターがあれば**インスタンス関数**、なければ**型関数**である。`self`は一つまでで、タスクスロット（[§24.2.1](#s-24-2-1)）の後のどこでもよく、改名も既定値もできない。
+構造体・enumに直接宣言した関数とContract関数要件は、内部名が`self`のパラメーターがあれば**インスタンス関数**、なければ**型関数**である。内部名が`self`のパラメーターは一つまでで、それがレシーバである。タスクスロット（[§24.2.1](#s-24-2-1)）の後のどこでもよく、`as`節も既定値も持たない。
 
 レシーバの正規化した型は、`Self`、`ref/Self`、`uniq/Self`、`obj/Self`、`rc/Self`、`arc/Self`、`objref/Self`、`objuniq/Self`のどれかである。`raw/Self`、ジェネリックSemanticsの`s/Self`（`s`に制約があっても）、`ref/(ref/Self)`など、他の型はエラーになる。オブジェクトSemanticsには、`Self`がObjectPayloadであることが要る。
 
-ローカルの名前付き関数・group・rootgroupにレシーバはなく、そこでの`self`は通常のパラメーターである。ローカルの名前付き関数から、外側の`self`は見えない。
+他の関数（ソースルート、ローカル、groupやrootgroupの中）にレシーバはなく、そこでは内部名が`self`のパラメーターも通常のパラメーターである。ローカルの名前付き関数から、外側の`self`は見えない。
 
 **省略形。** `self`だけなら、本体によらず`self: ref/Self`になる。使えるのは、Contract要件と完全特殊化も含め、インスタンス関数のレシーバの位置だけで、名前付き関数とコンストラクターの他のパラメーターには型が要る（アクセサーは[§11.3](#s-11-3)）。
 
 ```kimi
 struct Meter
     var measured: i32 = 0
-    func read(self) -> i32 => self.measured           // ref/Self
-    func update(self: uniq/Self, value: i32) => self.measured = value
+    public func read(self) -> i32 => self.measured    // ref/Self
+    public func update(self: uniq/Self, value: i32) => self.measured = value
     func total(self) -> i32
         func helper(self: ref/Meter) -> i32 => 1      // 有効：通常のパラメーター。
         return helper(self)
     // func f<s/T>(self: s/Self) => ()                // エラー：レシーバのSemanticsがジェネリックである。
+    // func peek(this as self: ref/Self) -> i32 => 0  // エラー：レシーバは改名できない。
 
 var meter = Meter.init()
 let shown = meter.read()     // Sharedのレシーバ：暗黙に借用する。
@@ -3305,7 +3310,7 @@ let reader = read        // エラー：unsafe関数は値ではない。
 
 ### 7.7.1. 構文と推論
 
-匿名関数は、`func`、省略可能なキャプチャーリスト、パラメーター、省略可能な結果の注釈、本体から成る（[§F.9](#s-F-9)）。ラベル・既定値・`!`・ジェネリックパラメーターは使えない。タスクスロットは、ヘッダーに書いたときだけ持つ（[§24.2.1](#s-24-2-1)）。全パラメーターに引数が要り、位置で渡す。
+匿名関数は、`func`、省略可能なキャプチャーリスト、パラメーター、省略可能な結果の注釈、本体から成る（[§F.9](#s-F-9)）。ラベル・`as`節・既定値・`!`・ジェネリックパラメーターは使えない。タスクスロットは、ヘッダーに書いたときだけ持つ（[§24.2.1](#s-24-2-1)）。全パラメーターに引数が要り、位置で渡す。
 
 **パラメーター型の省略**には、固定期待呼出しシグネチャ（[§10.5.2](#s-10-5-2)）が要り、タスクスロットの後から順に対応する型を使う。このシグネチャがあれば、書いた入力が省略したOrigin（[§15.3.4](#s-15-3-4)）も、スロットの解決後（[§10.8](#s-10-8)）のそこでのOriginになる。本体や後の使用からは推論しない。
 
@@ -3319,6 +3324,7 @@ let reader = read        // エラー：unsafe関数は値ではない。
 let twice = func (value: i32) => value * 2              // 結果：i32。
 let positive: (i32) -> bool = func (value) => value > 0
 let invalid = func (value) => value * 2                 // エラー：固定された入力シグネチャがない。
+let renamed = func (x as y: i32) => y * 2               // エラー：匿名関数のパラメーターに`as`節はない。
 
 func pick(p: ref/i32)
     let same: (ref{p}/i32) -> ref{p}/i32 = func [] (x: ref/i32) -> ref{p}/i32 => x   // 有効：xのOriginはpである。
@@ -5088,7 +5094,7 @@ specialize func inspect<i32>(value: i32) -> () => ()
 
 ### 8.13.2. 継承する契約
 
-**書くもの。** ヘッダーは、元の関数の代入後のレシーバの形（[§7.3](#s-7-3)）、パラメーター、結果、外部名を、Adaptationなしで書き直す。内部名は`external => internal: Type`で変えられる。継承したOriginと同名にもできるが、その名前への参照`{…}`はエラーになる（[§15.3.4](#s-15-3-4)）。アクセス範囲、既定値、`!`の境界、制約、Origin節、属性、安全性、効果境界は継承し、書いてはならない。Originバインダーも継承し、その名前は、書かなくてもヘッダーと本体で使え、周りのスコープの同名のもの（ローカルやスロットも）に優先する。
+**書くもの。** ヘッダーは、元の関数の代入後のレシーバの形（[§7.3](#s-7-3)）、パラメーター、結果、外部名を、Adaptationなしで書き直す。内部名は`external as internal: Type`で変えられる。継承したOriginと同名にもできるが、その名前への参照`{…}`はエラーになる（[§15.3.4](#s-15-3-4)）。アクセス範囲、既定値、`!`の境界、制約、Origin節、属性、安全性、効果境界は継承し、書いてはならない。Originバインダーも継承し、その名前は、書かなくてもヘッダーと本体で使え、周りのスコープの同名のもの（ローカルやスロットも）に優先する。
 
 **Originの書き方。** 元の契約を、ヘッダーの型引数で（オーバーライドでは基底の経路で）読み、パラメーターと結果に次のように書く。
 
@@ -5750,7 +5756,7 @@ func conjunction<s/T>(p: ref{static}/i32, x: s{origin o}/T) -> i32
 - 明示的な引数をソース順に、次に既定値をパラメーター順に評価する（[§7.2.3](#s-7-2-3)）。関数値の呼出しでは、全引数を位置で渡す。
 
 ```kimi
-func scale(value: i32 ! by => factor: i32) -> i32 => value * factor
+func scale(value: i32 ! by as factor: i32) -> i32 => value * factor
 scale(by: 4, value: 3) // byをvalueより先に評価する。
 
 func configure(! mode: i32 = 0, count: i32 = 1) => ()
@@ -7651,7 +7657,7 @@ holder.item += delta            // 有効：共有のgetとAddableの呼出し�
 
 演算子の記号・優先順位・結合性は固定である。ユーザーコードが拡張できるのは比較（[§13.4.1](#s-13-4-1)）と算術（[§13.3.3](#s-13-3-3)）だけで、同じ名前のメソッドでは拡張にならない。`and`、`or`、`not`、`=`、`@`、`is`、範囲、制御転送は再定義できない。
 
-カスタム演算子も、次の演算子もない：`!`、`&&`、`||`、`++`と`--`（`+= 1`・`-= 1`と書く）、`~`、`**`、`??`、`?.`、三項`?:`、単項`&`（`@ref`を使う）、前置`move`、`<-`。`as`は予約されている。ユーザー定義の算術演算子は、定数として評価しない。
+カスタム演算子も、次の演算子もない：`!`、`&&`、`||`、`++`と`--`（`+= 1`・`-= 1`と書く）、`~`、`**`、`??`、`?.`、三項`?:`、単項`&`（`@ref`を使う）、前置`move`、`<-`。`as`はパラメーターの改名だけに使う（[§7.2.1](#s-7-2-1)）。ユーザー定義の算術演算子は、定数として評価しない。
 
 **Composition Root。** `$`は、名前解決とは別に、言語が提供する操作を選ぶ（操作名は[§F.3](#s-F-3)）。操作は`$tryWrite(writer, literal)`（[§22.10.4](#s-22-10-4)）、`$abort(...)`（[§17.4](#s-17-4)）、テスト用の`$expect(...)`・`$require(...)`（[§17.6](#s-17-6)）だけで、置換、オーバーロード、関数値としての使用はできない。
 
@@ -10408,8 +10414,8 @@ inspect(item)
 
 ```kimi
 group Intrinsics    // Kimi.Intrinsics
-    public func replace<T>(target: uniq/T ! with => value: T) -> ()
-    public func exchange<T>(target: uniq/T ! with => value: T) -> T
+    public func replace<T>(target: uniq/T ! with as value: T) -> ()
+    public func exchange<T>(target: uniq/T ! with as value: T) -> T
     public func swap<T>(first: uniq/T, second: uniq/T) -> ()
 ```
 
@@ -11258,11 +11264,11 @@ struct Config
 
 ### 18.2.1. 形式と対象
 
-`alias Path`は対象の直接のメンバーを開く。`alias Name => Path`は、対象自体を型名前空間の修飾子`Name`として導入し、メンバーは開かない。
+`alias Path`は対象の直接のメンバーを開く。`alias Name = Path`は、対象自体を型名前空間の修飾子`Name`として導入し、メンバーは開かない。
 
 - **配置。** SourceDocumentの最上位（最上位のディレクティブの対象やアームの中も含む）で、通常の宣言や実行項目より前に書く。順序は、選択・除外によらず全項目のソース順で判定する（[§19.4](#s-19-4)）。入れ子の別名とアクセス修飾子はエラーになる。
 - **`alias Path`の対象。** Kotonohaの参照か、完全に束縛された宣言コンテナー（group・構造体・enum・Contract）である。メンバーは、それぞれの名前空間で名前解決の第5段階に加わり、必要な修飾も含めて[§9.5](#s-9-5)に従う。コンテナーのジェネリックパラメーター・Origin・`Self`は開かない。
-- **`alias Name => Path`の対象。** Kotonohaかgroupだけである。型引数とOrigin引数をすべて束縛した親の下のgroupも含む。別名はジェネリックパラメーターを持てず、新しいCore・値・記憶領域・宣言の同一性も作らない。
+- **`alias Name = Path`の対象。** Kotonohaかgroupだけである。型引数とOrigin引数をすべて束縛した親の下のgroupも含む。別名はジェネリックパラメーターを持てず、新しいCore・値・記憶領域・宣言の同一性も作らない。この`=`は宣言の一部で、代入でも初期化でもない。`alias A.B = Kimi.Console`のように、左辺を修飾するとエラーになる。`alias G = G`のように、対象と同じ名前でもよい。
 - **解決。** 対象全体（型引数とOrigin指定を含む）を、別名のあるKotonohaのコンパイルルートから、ソース別名も既定別名も使わずに解決する。先頭の`::`は任意で、`i32`や`{static}`などの組込み構文は使える。経路の2番目以降の成分は、型引数の中でも、直前の成分の直接のメンバーに限る。継承したメンバーと関連型の射影はエラーになる。
 
 対象の宣言は、これらの名前と各区間の引数の数（[§9.7.1](#s-9-7-1)）だけで決まる。長さ・制約・Origin条件などは後で検査し、この選択を変えない。対象の長さに現れる定数（[§4.2](#s-4-2)）は、別名も含めて、その宣言場所の規則で読む。そのために作る宣言参照（[§6.1.3](#s-6-1-3)）は、直接にも他の宣言を通じても、同じ別名から引数を取ってはならない。複数の別名が与える名前は、そのどれからも来たものとみなす。基底を求めること（[§6.2.2](#s-6-2-2)）は参照を作らない。別名の順序は解決に影響しない。
@@ -11273,8 +11279,8 @@ struct Config
 // Counter.kimiは、var count: i32 と func zero() -> Counter を持つstruct Counterを宣言する。
 alias Counter
 alias Kimi.Option<i32>
-alias Output => ::Kimi.Console
-alias K => Kimi
+alias Output = ::Kimi.Console   // Outputはgroupを指す。Consoleという名前は導入しない。
+alias K = Kimi
 Output.writeLine("Hello")
 K.Console.writeLine("Hello")
 let c = zero()        // 有効：Counterの型関数。
@@ -11284,12 +11290,12 @@ func pick() -> Option<i32>
 ```
 
 ```kimi
-alias K => Kimi
-alias Output => K.Console          // エラー：Kは別名としてしか存在しない。
-alias Number => i32                // エラー：Coreは名前付き別名の対象にならない。
-alias O => Kimi.Option<i32>        // エラー：enumは名前付き別名の対象にならない。
-alias f => Kimi.Console.writeLine  // エラー：関数はコンテナーではない。
-alias Number = i32                 // エラー：型別名の構文はない。
+alias K = Kimi
+alias Output = K.Console          // エラー：Kは別名としてしか存在しない。
+alias Number = i32                // エラー：Coreは名前付き別名の対象にならない。
+alias O = Kimi.Option<i32>        // エラー：enumは名前付き別名の対象にならない。
+alias f = Kimi.Console.writeLine  // エラー：関数はコンテナーではない。
+alias Kimi as K                   // エラー：別名に`as`は使わない。alias K = Kimiと書く。
 ```
 
 ```kimi
@@ -11717,7 +11723,7 @@ Kimi Kotonohaのソースには、[§6.7](#s-6-7)が認める所に実装の属�
 
 Arrayは`T`が、Dictionaryは`K`と`V`がOwnedならOwnedである。キーワード`string`は組込みのUTF-8文字列型で、連結演算子はない（[§13.3.2](#s-13-3-2)）。
 
-**配置。** `Kimi`を開くとgroupは見えるが、そのメンバーは見えず（[§18.2.3](#s-18-2-3)）、ルート直下の名前にもならない。`alias Memory => Kimi.Intrinsics`のような別名は宣言の同一性を保つ。`$abort`などの組込み操作はどのgroupにも属さない。
+**配置。** `Kimi`を開くとgroupは見えるが、そのメンバーは見えず（[§18.2.3](#s-18-2-3)）、ルート直下の名前にもならない。`alias Memory = Kimi.Intrinsics`のような別名は宣言の同一性を保つ。`$abort`などの組込み操作はどのgroupにも属さない。
 
 ```kimi
 let watch = Time.Stopwatch.init()      // Timeは既定別名を通じて見える。
@@ -13224,12 +13230,11 @@ let first = ((1, 2), 3).0.1       // タプルの添字
 | 種類 | 綴り |
 | --- | --- |
 | プリミティブ型 | `isize` `usize` `i8` `i16` `i32` `i64` `i128` `u8` `u16` `u32` `u64` `u128` `f32` `f64` `bool` `char` `string` |
-| 束縛と関数 | `let` `var` `func` |
+| 束縛と関数 | `let` `var` `func` `as` |
 | 制御・テスト・リテラル | `if` `else` `case` `for` `while` `loop` `do` `match` `return` `exit` `continue` `yield` `try` `require` `defer` `is` `not` `and` `or` `true` `false` `null` |
 | アクセス | `public` `internal` `private` `protected` |
 | 専用の形 | `Self` `init` `drop` `base` |
 | コンパイル時の選択 | `switch`（`#`の後だけ。実行時の`switch`はない） |
-| 将来用 | `as` |
 
 <a id="s-F-3-2"></a>
 
@@ -13326,7 +13331,7 @@ IndentedList<X> := NEWLINE INDENT ItemList<X> DEDENT
 
 - 区切りは、丸括弧、角括弧、Originの波括弧と、型の位置の型引数・ジェネリックパラメーターの山括弧である。比較の`<`は区切りを開かない。式の中の型引数は行をまたがない（[§F.9.3](#s-F-9-3)）。
 - 区切りの中で続く内容は、現在の本体か連鎖のレベルから、開いている区切りごとに1レベル字下げする。閉じ記号は、開いた行にそろえても内容にそろえてもよい。
-- 区切りの外で次の行に続けられるのは、式では`.`で始まる連鎖行（[§F.4.6](#s-F-4-6)）、ヘッダーでは`->`で始まる行だけである。行末の二項演算子や`=`では続かずエラーになり、二項演算子で始まる行も前の行を継続しない。
+- 区切りの外で次の行に続けられるのは、式では`.`で始まる連鎖行（[§F.4.6](#s-F-4-6)）、ヘッダーでは`->`で始まる行だけである。行末の二項演算子や`=`では続かずエラーになり、二項演算子で始まる行も前の行を継続しない。このため、別名の名前、`=`、対象の先頭は同じ行に書く。
 - 区切りの中で、入れ子の本体の外なら、継続行を二項演算子で始めてよい。先頭の`+`・`-`は、同じ要素に先行するオペランドがあれば二項である。
 - `->`で始まる行は、関数・アクセサーのヘッダーの文法がまだ`->`を待つ所でだけ、基準線より1レベル深い位置で継続する。基準線は変わらない。その行で開いた区切りの内容は、その行より1レベル深くする。その行と同じか浅い次の有効行から、本体か次の項目が始まる。
 
@@ -13335,8 +13340,17 @@ let ok = (ready
     and enabled)        // 丸括弧の中の継続
 let diff = (a
     - b)                // 二項の減算
+func identity(
+    value as
+    item: i32
+) -> i32 => item        // パラメーターの区切りの中の継続
 let total = first +     // エラー：式が不完全。区切りの外では、改行で継続しない
     second
+```
+
+```kimi
+alias Output =          // エラー：改行で別名は継続しない
+    Kimi.Console
 ```
 
 <a id="s-F-4-4"></a>
@@ -13477,7 +13491,7 @@ AttributePrefix      := Attribute (Attribute | NEWLINE)* ("#" "if" CompileCondit
 Access               := "public" | "internal" | "private" | "protected"
                       | "protected" "internal" | "private" "protected"
 QualifiedName        := Name ("." Name)*
-AliasDeclaration     := "alias" (Name "=>")? ContainerReference
+AliasDeclaration     := "alias" (Name "=")? ContainerReference
 GroupDeclaration     := Access? "group" Name ContainerBody
 RootGroupDeclaration := Access? "rootgroup" QualifiedName ContainerBody
 StructureDeclaration := Access? "open"? "struct" Name GenericParameters? OriginHeader?
@@ -13499,7 +13513,7 @@ EnumCase             := Name ("(" TrailingList<Type> ")")?
 
 - ソースルートの`let`と`var`はLocalBindingである。各コンテナーが認める項目、入れ子、省略した本体と空の本体は[§6.1.1](#s-6-1-1)による。
 - ルートの`SpecializationDeclaration`は、同じSourceDocumentの実行スコープの関数を対象とする（[§8.13.1](#s-8-13-1)）。
-- 別名は、ソースルートの他の項目より前にだけ書く（[§18.2](#s-18-2)）。
+- 別名は、ソースルートの他の項目より前にだけ書く（[§18.2](#s-18-2)）。`alias`の後の名前に`=`が続けば名前付き別名で、他はメンバーを開く対象である。
 - `#`の後が`if`・`switch`・`case`ならディレクティブ（[§F.11](#s-F-11)）、Luの文字で始まる名前なら属性（位置と対象は[§6.7](#s-6-7)）で、他はエラーである。
 
 ```kimi
@@ -13524,9 +13538,8 @@ ContractItem         := FunctionRequirement | PropertyRequirement | AssociatedTy
                       | AssociatedTypeSpecification | EffectSpecification | ConstraintClause
                       | Directive<ContractItem>
 FunctionRequirement  := "unsafe"? "func" Name GenericParameters?
-                        ParameterList<RequirementParameter> ("->" Type)?
+                        ParameterList<PlainParameter> ("->" Type)?
                         RequirementConstraints?
-RequirementParameter := ParameterName ":" Type | ReceiverShorthand
 RequirementConstraints := IndentedList<ConstraintClause | OriginRelation | EffectClause>
 EffectClause         := "effect" EffectBound
 EffectSpecification  := "effect" ContractSelector "." Name EffectBound
@@ -13601,11 +13614,10 @@ FunctionItem         := Expression | LocalBinding | AttributedFunctionDefinition
                       | ConstraintClause | OriginRelation | EffectClause
                       | Directive<FunctionItem>
 SpecializationDeclaration := "specialize" "func" Name TypeArguments
-                             "(" TaskSlot? TrailingList<SpecializationParameter>? ")"
+                             "(" TaskSlot? TrailingList<PlainParameter>? ")"
                              ("->" Type)? ExecutableBody
-SpecializationParameter := Name ("=>" Name)? ":" Type | ReceiverShorthand
 OverrideDeclaration  := "override" "func" Name
-                        "(" TaskSlot? TrailingList<SpecializationParameter>? ")"
+                        "(" TaskSlot? TrailingList<PlainParameter>? ")"
                         ("->" Type)? FunctionBody
 ConstructorDeclaration := Access? "init" ParameterList<Parameter> BaseInitializer? FunctionBody?   // 本体を省けるのは§22.1が許す所だけ
 BaseInitializer      := ":" "base" "(" TaskSlot? TrailingList<Argument>? ")"
@@ -13614,21 +13626,22 @@ ParameterList<P>     := "(" TaskSlot? (TrailingList<P> | List<P>? "!" TrailingLi
 TaskSlot             := "task" ";"
 Parameter            := Attribute* ParameterCore
 ParameterCore        := ParameterName ":" Type ("=" Initializer)? | ReceiverShorthand
-ParameterName        := Name ("=>" Name)?
+PlainParameter       := ParameterName ":" Type | ReceiverShorthand
+ParameterName        := Name ("as" Name)?
 ReceiverShorthand    := "self"
 LocalBinding         := ("let" | "var") Name (":" Type)? ("=" Initializer)?
 Initializer          := "noinit" | Expression
 ```
 
 - 関数本体の先頭部には、ConstraintClause（効果リストも含む）、OriginRelationと、元のvirtual関数ではEffectClauseを、任意の順に置く（位置は[§7.5](#s-7-5)が制限する）。
-- `ReceiverShorthand`は[§7.3](#s-7-3)がレシーバを許す所でだけ使える。`!`の境界は[§7.2.1](#s-7-2-1)、タスクスロットを認めるリストは[§24.2.1](#s-24-2-1)による。
+- `ReceiverShorthand`は[§7.3](#s-7-3)がレシーバを許す所でだけ使える。`!`の境界と、ParameterNameの二つの名前が異なることは[§7.2.1](#s-7-2-1)、タスクスロットを認めるリストは[§24.2.1](#s-24-2-1)による。
 - BodilessFunctionDeclarationは、[§22.6](#s-22-6)か[§22.1](#s-22-1)が許す所にだけ書ける。先頭部だけの本体はFunctionBodyである。
 - 明示的特殊化は[§8.13](#s-8-13)、コンストラクターは[§6.3](#s-6-3)、`drop`は[§16.3](#s-16-3)、オーバーライドの位置と先頭部は[§6.4.1](#s-6-4-1)と[§6.4.3](#s-6-4-3)による。
 - `func`の後の名前は関数定義を、`(`か`[`はFunctionExpression（[§F.9.1](#s-F-9-1)）を始める。
 
 ```kimi
 func find(task; value: i32 ! start: i32, end: i32) -> isize => 0
-func scale(value: f64, by => factor: f64 = 2.0) -> f64 => value * factor
+func scale(value: f64, by as factor: f64 = 2.0) -> f64 => value * factor
 
 func fill()
     unsafe
@@ -13891,7 +13904,7 @@ DiscardStatement := "_" "=" Expression
 TestVerification := "$" ("expect" | "require") "(" Expression ("," "message" ":" Expression)? ")"
 ```
 
-- SingleItemに宣言とディレクティブは書けない。TestVerificationは独立した項目で、オペランドにならない（[§17.6](#s-17-6)）。
+- `=>`が導くのはSingleItemだけで、他の用途はない。SingleItemに宣言とディレクティブは書けない。TestVerificationは独立した項目で、オペランドにならない（[§17.6](#s-17-6)）。
 - 本体の意味と、本体を空にできない規則は[§14.2](#s-14-2)、[§14.2.1](#s-14-2-1)による。
 
 ```kimi

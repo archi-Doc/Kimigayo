@@ -51,7 +51,8 @@ public class ControlFlowAnalysisTest
     }
 
     [Theory]
-    [InlineData("if true\n    yield 1", "discarded selection")]
+    [InlineData("if true\n    yield 1", "An unlabeled yield cannot target a selection or do whose result is discarded")]
+    [InlineData("loop\n    do => exit", "An unlabeled exit cannot target a selection or do whose result is discarded")]
     [InlineData("loop\n    yield 1", "No valid target")]
     [InlineData("label outer: loop\n    label outer: loop\n        continue", "overlaps")]
     [InlineData("loop\n    func f()\n        exit", "No valid target")]
@@ -110,9 +111,9 @@ public class ControlFlowAnalysisTest
         // SPEC 14.9.1, 23.1.2 (DECISIONS BU-101): the invalid yields go to no target, so their operands have no expected Type and no
         // TypeMismatch_Kd rests on the discarded selection's Unit.
         var errors = CompilationTestHelper.BindingErrors(c);
-        Assert.Contains(errors, static x => x is { Code: "UnlabeledYieldTarget_Kd", Text: "yield 1" });
-        Assert.Contains(errors, static x => x is { Code: "UnlabeledYieldTarget_Kd", Text: "yield 2" });
-        Assert.Equal(2, errors.Count(x => x.Message.Contains("discarded selection", StringComparison.Ordinal)));
+        Assert.Contains(errors, static x => x is { Code: "DiscardedTransferTarget_Kd", Text: "yield 1" });
+        Assert.Contains(errors, static x => x is { Code: "DiscardedTransferTarget_Kd", Text: "yield 2" });
+        Assert.Equal(2, errors.Count(x => x.Message.Contains("An unlabeled yield cannot target", StringComparison.Ordinal)));
         Assert.DoesNotContain(errors, static x => x.Code == nameof(Kimi.DiagnosticCode.TypeMismatch_Kd));
     }
 

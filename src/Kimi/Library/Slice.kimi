@@ -92,7 +92,7 @@ public struct Slice<T> {origin source}
         return false
 
     /// Returns the first index whose element equals `value`, or `None` when no element does.
-    public func firstIndex(self: Self, of => value: ref/T) -> Option<isize>
+    public func firstIndex(self: Self, of as value: ref/T) -> Option<isize>
         T is Equatable
         for index in self.indices
             if self[index]@ref/T == value => return .Some(index)

@@ -267,6 +267,7 @@ public sealed partial class Binding
             }
         }
 
+        this.JoinOpened(start);
         var (end, at) = (column.Count, column[start].At);
         for (; row < end && column[row].At == at; row++)
         {
@@ -302,6 +303,36 @@ public sealed partial class Binding
         return place!;
     }
 
+    // SPEC 10.8, 15.3.6: the bindings of columnWork's first row from `start` on, where one evidence bound gave them all and the regions that opened their call's
+    // slots alone set them apart (OpenSlotOrigin), are one binding, as before the opening: their meet, of lower bounds the evidence bound, which outlives each.
+    private void JoinOpened(int start)
+    {
+        var (column, joined, row) = (this.columnWork, this.columnWork[start].Origin, start + 1);
+        var (evidence, at) = (this.EvidenceBound(joined), column[start].At);
+        for (; row < column.Count && column[row].At == at; row++)
+        {
+            if (!ReferenceEquals(this.EvidenceBound(column[row].Origin), evidence))
+            {
+                return;
+            }
+
+            joined = this.Meet(joined, column[row].Origin);
+        }
+
+        if (row - start > 1)
+        {
+            column[start] = (at == OriginVariance.Contravariant ? evidence : joined, at);
+            column.RemoveRange(start + 1, row - start - 1);
+        }
+    }
+
+    // The evidence's bound E of an opened slot Origin `(E and region)` (OpenSlotOrigin), any other Origin as it is.
+    private BoundOrigin EvidenceBound(BoundOrigin origin)
+    {
+        var image = default(EvidenceImage);
+        return this.MeetImage(origin, ref image, out _);
+    }
+
     // SPEC 15.3.6: the one former of a row's Origin, over columnWork from `start`, a function of the set (ColumnOrder): upper bounds' meet, the lower bound proven
     // to outlive every other, an equality's least. `One`: every entry agrees with it.
     private (BoundOrigin? Best, bool One) RowOrigin(int start, OriginVariance at, in ReferenceSlots slots)
@@ -324,6 +355,11 @@ public sealed partial class Binding
         }
 
         return (best, one);
+    }
+
+    private readonly struct EvidenceImage : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom) => IsCallRegion(atom) && atom.Slot is <= SlotRegionKey and > CallResultKey ? BoundOrigin.Static : atom;
     }
 
     // SPEC 15.3.6 (PLAN G379 (b)): the solution of a function reference's slots over the parts of S (PlaceReferenceSlots). `Body`: whose regions are variables, the

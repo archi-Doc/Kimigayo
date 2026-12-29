@@ -38,10 +38,9 @@ internal sealed partial class TyCtxt
         => HirTables.Symbol(callee.Scope.Owner)?.LibraryDeclaration is KimiDeclarationId.Position or KimiDeclarationId.PositionRange;
 
     // SPEC 4.9.6, 12.4.3: an operation's published row in MIR terms (KimiLibraryCatalog.Row): the requirement it runs on the Type below
-    // parameter On, the parameter slots below which it destroys (bit i: slot i, 0 for none), whether it destroys its one target in place
-    // (`replace`), and the by-value Callable parameter it calls through a shared borrow, -1 for none (`removeAll`; its destruction is a
-    // Destroys slot); null for an operation without a row.
-    internal (BindingSymbol? Runs, int On, int Destroys, bool InPlace, int Calls)? Published(BindingSymbol operation)
+    // parameter On, the parameter slots below which it destroys (bit i: slot i, 0 for none), and the by-value Callable parameter
+    // it calls through a shared borrow, -1 for none (`removeAll`; its destruction is a Destroys slot); null for an operation without a row.
+    internal (BindingSymbol? Runs, int On, int Destroys, int Calls)? Published(BindingSymbol operation)
     {
         if (KimiLibraryCatalog.Row(operation) is not { } row)
         {
@@ -54,7 +53,7 @@ internal sealed partial class TyCtxt
         }
 
         var requirement = row.Runs is { } runs ? this.OwnRequirement(runs) : null; // The one its Contract declares, not an inherited one.
-        return (requirement, row.On, row.Destroys, row.InPlace, row.Calls);
+        return (requirement, row.On, row.Destroys, row.Calls);
     }
 
     // R4-M22: the confined obligations of the latest pass (Binding.EffectObligations), appended to a caller-owned list.
@@ -116,6 +115,9 @@ internal sealed partial class TyCtxt
 
     // SPEC 8.13.3: a body a call of a function with a substitution may run, by index (Binding.Implementation); null past the last.
     internal BindingSymbol? Implementation(BindingSymbol function, Subst? subst, int index) => binding.Implementation(function, subst, index);
+
+    // SPEC 8.13, 15.6.4: a function's verified specializations in their order, by position (Binding.SpecializationAt); null past the last.
+    internal BindingSymbol? SpecializationAt(BindingSymbol function, int index) => binding.SpecializationAt(function, index);
 
     // SPEC 8.13.2: the function whose call contract and ABI a body keeps: a specialization's original, else the function itself.
     internal BindingSymbol? Original(BindingSymbol? function) => binding.SpecializationOriginal(function) ?? function;

@@ -17,6 +17,12 @@ public sealed partial class Binding
     // SPEC 8.13.3: selection is keyed by the original; each original lists its verified specializations.
     private readonly SpecializationListRows specializationsByOriginal;
 
+    private int specializationReads;
+
+    /// <summary>Gets the entries of the originals' lists read since the latest pass began to select or to list a function's bodies
+    /// (Implementation, SpecializationAt), read by the scaling tests.</summary>
+    internal int SpecializationReads => this.specializationReads;
+
     internal FunctionKoto? GetSpecializationOriginal(FunctionKoto function)
         => this.specializations.TryGetValue(function, out var specialization) ? (FunctionKoto)specialization.Original.Declaration : null;
 
@@ -53,6 +59,7 @@ public sealed partial class Binding
         var candidates = this.Specializations(function);
         for (var i = 0; index > 0 && candidates is not null && i < candidates.Count; i++)
         {
+            this.specializationReads++;
             if (MaySelect(this.specializations[candidates[i]], types, lengths) && --index == 0)
             {
                 return HirTables.Symbol(candidates[i]);
@@ -60,6 +67,19 @@ public sealed partial class Binding
         }
 
         return index == 0 ? function : null;
+    }
+
+    // SPEC 8.13, 15.6.4: an original's verified specialization by its position in Specializations, null past the last: with the original
+    // itself they are the bodies Implementation lists without a substitution, each read once (PLAN G3880).
+    internal BindingSymbol? SpecializationAt(BindingSymbol original, int index)
+    {
+        if (this.Specializations(original) is not { } siblings || index >= siblings.Count)
+        {
+            return null;
+        }
+
+        this.specializationReads++;
+        return HirTables.Symbol(siblings[index]);
     }
 
     // SPEC 8.13.3: the selection key holds every slot; a length slot is its evaluated value (LengthKey(N)).
@@ -166,6 +186,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < candidates.Count; i++)
         {
+            this.specializationReads++;
             var specialization = this.specializations[candidates[i]];
             if (this.SameSpecializationArguments(specialization.Arguments, types) && SameSpecializationLengths(specialization.Lengths, lengths))
             {

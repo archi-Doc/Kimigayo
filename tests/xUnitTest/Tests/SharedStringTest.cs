@@ -14,7 +14,7 @@ public class SharedStringTest
         const string Source = """
             func change(value: uniq/string) -> string => Kimi.Intrinsics.exchange(value, with: Text.toString("new"))
             func swap(left: uniq/string, right: uniq/string) => Kimi.Intrinsics.swap(left, right)
-            func replace(value: uniq/string) => Kimi.Intrinsics.replace(value, with: "replacement")
+            func replace(value: uniq/string) => value@follow = "replacement"
             var left = Text.toString("old")
             var right = Text.toString("other")
             let old = change(left@uniq)

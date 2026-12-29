@@ -13,6 +13,7 @@ edits files under `docs/`, except `examples/`, which belongs to the implementing
 | Library reference | [LIBRARY](LIBRARY.md) | Public declarations and guarantees |
 | Conventions | [STYLE](STYLE.md), [SETTLED](SETTLED.md) | Coding style; changes deliberately not made |
 | Support status | [STATUS](STATUS.md) | Verified boundaries and known limits |
+| Code left as it is | [UNSETTLED_CODE](UNSETTLED_CODE.md) | Problems of unrealistic code without harm; not fixed, not raised again (AGENTS, Agent Rule) |
 | Translation and guide | [SPECJ](SPECJ.md), [SPECJ_TERMINOLOGY](SPECJ_TERMINOLOGY.md), [GUIDE](GUIDE.md) | Non-normative; updated on explicit request |
 | License | [LICENSE.Full](LICENSE.Full.md) | Kimigayo's license and the third-party notices it carries |
 | Examples (test inputs) | [examples/](examples/) | Runnable programs used by tests |
@@ -23,7 +24,6 @@ edits files under `docs/`, except `examples/`, which belongs to the implementing
 | Decisions | [dev/DECISIONS](dev/DECISIONS.md), [dev/decisions/](dev/decisions/) (completed stages) | Compiler decisions and rejected options |
 | Open proposals | [proposals/](proposals/) | Edited only on explicit instruction |
 | Plans being implemented | [implementing/](implementing/README.md) | Before PLAN's items (DECISIONS Q42); the list in its README is current, the plans' text changes only on explicit instruction |
-| Frozen work | [frozen/](frozen/) | Reports (Japanese) on units that the owner stopped: what they were to do, how they went, what is left; nothing is built from them until the owner takes one up again |
 
 ## Archive (not read in ordinary work; frozen but for INTEGRATED and PLAN_HISTORY)
 
