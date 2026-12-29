@@ -61,7 +61,7 @@ public partial class TypeIdentityTest
     // state. K1 and K2 say opposite things of T.X.Y one Contract farther, through X, so each -v row is valid, whatever its signature or body names; only a
     // use that asks has the record (asked). A contradiction with one side that near is the declaration's (near, written, paths). The premises on a pair's
     // Semantics (pair-) are INVALID by 8.3.4 too: something asks for s, which E1 and E2 leave no Semantics, whether the line that names E2's member
-    // stands before or behind it.
+    // stands before or behind it, and what asks has the one record.
     public static TheoryData<string, string, string> DistantPremiseRows()
     {
         const string Y = "T.X.(A1).Y";
@@ -74,7 +74,6 @@ public partial class TypeIdentityTest
         const string Both = "    T is E1<s/U>\n    T is E2<s/U>\n";
         const string Late = "    let n: Option<" + Second + "> = .None\n    return 1\n";
         const string Head = "func f<s/U, T>(x: s/U, p: " + First + ") -> i32";
-        const string Named = $"InvalidConstraint_Kd: {Head} | InvalidConstraint_Kd: let n: Option<{Second}> = .None";
         return new()
         {
             { "contract-v", Two("Flag") + Function, string.Empty },
@@ -94,9 +93,9 @@ public partial class TypeIdentityTest
             { "near-i", Two("Flag") + "func f<T>(x: T) -> T\n    T is A1\n    T is A2\n    return x@move\n", "InvalidConstraint_Kd: func f<T>(x: T) -> T" },
             { "written-i", Two("Flag") + "func f<T>(t: ref/T) -> i32\n    T is K2\n    T.X.Y is Flag\n    return 0\n", "InvalidConstraint_Kd: func f<T>(t: ref/T) -> i32" },
             { "paths-i", Look + "func f<T, A, B>(t: ref/T, a: A, b: B) -> i32\n    T is ByName<A>\n    T is ByRank<B>\n    return 0\n", "InvalidAssociatedType_Kd: func f<T, A, B>(t: ref/T, a: A, b: B) -> i32" },
-            { "pair-adapt-i", Pair + $"{Head}\n{Both}    var z = x@move\n    let y = z@s\n{Late}", Named },
-            { "pair-follow-i", Pair + $"{Head}\n{Both}    let r = x@follow@ref\n{Late}", Named },
-            { "pair-need-i", Pair + $"func f<s/U, T>(x: s/U, p: {First}, q: {Second}) -> i32\n{Both}    return need(x@move)\n", $"InvalidConstraint_Kd: func f<s/U, T>(x: s/U, p: {First}, q: {Second}) -> i32 | InvalidConstraint_Kd: return need(x@move)" },
+            { "pair-adapt-i", Pair + $"{Head}\n{Both}    var z = x@move\n    let y = z@s\n{Late}", "InvalidConstraint_Kd: let y = z@s" },
+            { "pair-follow-i", Pair + $"{Head}\n{Both}    let r = x@follow@ref\n{Late}", "InvalidConstraint_Kd: let r = x@follow@ref" },
+            { "pair-need-i", Pair + $"func f<s/U, T>(x: s/U, p: {First}, q: {Second}) -> i32\n{Both}    return need(x@move)\n", "InvalidConstraint_Kd: return need(x@move)" },
             { "pair-near-i", Pair + "func f<s/U, T>(n: i32, t: ref/T) -> i32\n    T is Rb<s/U>\n    T is Ow<s/U>\n    return n\n", "InvalidConstraint_Kd: func f<s/U, T>(n: i32, t: ref/T) -> i32 | InvalidConstraint_Kd: T is Rb<s/U> | InvalidConstraint_Kd: T is Ow<s/U>" },
         };
 
