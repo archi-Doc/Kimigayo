@@ -98,8 +98,9 @@ internal sealed partial class TyCtxt
         return facts;
     }
 
-    // The same door under premises that no definition keys, those of a contract's view (Binding.WithWays): each Type is proven in every Semantics
-    // case (SPEC 8.14, 8.15.2; G642).
+    // The same door under premises that no definition keys, those of a contract's view (Binding.CopiesIn): each Type is proven in every Semantics
+    // case (SPEC 8.14, 8.15.2; G642). A contract's Types are numbered (NumberedInstance) and lost the names of their Origins, so it is asked of the
+    // premises without Origins (BindingScope.SelectionView): a Type that is Copy at some Origins holds nothing to write through at any.
     internal CopyFacts Copies(BindingScope premises)
         => new(binding, type => binding.ProveCopy(type, premises, Binding.QuerySite.AfterPass) == ConstraintProof.Proven);
 
@@ -197,7 +198,10 @@ internal sealed partial class TyCtxt
 
         // Whether a value at a position may be written through: not one behind which no exclusive layer stands, as the declarations show it or the premises
         // do, that prove a hidden part Copy (SPEC 3.5, 15.6).
-        internal bool Exclusive(in OriginPlace at) => at.Exclusive && (at is not { ExclusiveLayers: 0, Hidden: { } hidden } || !this.Copy(hidden));
+        internal bool Exclusive(in OriginPlace at) => at.Exclusive && !this.Copied(at);
+
+        // Whether a hidden part that is Copy stands there behind no exclusive layer.
+        internal bool Copied(in OriginPlace at) => at is { ExclusiveLayers: 0, Hidden: { } part } && this.Copy(part);
 
         private bool? All(int first)
         {

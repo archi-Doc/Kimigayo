@@ -1529,6 +1529,32 @@ public sealed partial class MirBorrowsTest
             => Records(AsksARequirement($"func pick<S, K, Z>(self: ref/Self, e: E, k: K) -> {result}|    {tie}", string.Empty, clauses, "let r = x.pick<S, T, W>(e, t@move)", "let n = r@move"));
     }
 
+    // SPEC 8.2.3, 15.6.4: S is a part of W wherever it stands, here in a clause alone or in the signature of a function alone: what the body makes of an S may hold e, by a callable that the clause
+    // hands or by the function that the caller gives. Where I is the call's own choice, so is S.
+    [Theory]
+    [InlineData("I is W", true)]
+    [InlineData("I is Src", false)]
+    public void APartOfTheContractLendsWhereverItStands(string tie, bool owed)
+    {
+        var (clauses, expected) = ($"    W is Src|    {tie}|    S is I.(Src).Item", owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]" : string.Empty);
+        Assert.Equal(expected, Asks($"func pick<I, S, K>(self: ref/Self, e: E) -> K|{clauses}|    W is Cv<S, K>", "W is Src|W is Cv<S, T>|W.(Src).Item is S", "let r = x.pick<W, S, T>(e)"));
+        Assert.Equal(expected, Asks($"func pick<I, S, K>(self: ref/Self, e: E, f: (S) -> K) -> K|{clauses}", "W is Src|S is (W.(Src).Item) -> T", "let r = x.pick<W, W.(Src).Item, T>(e, s@move)"));
+
+        static string Asks(string requirement, string clauses, string use) => Records(AsksARequirement(requirement, string.Empty, clauses, use, "let n = r@move"));
+    }
+
+    // SPEC 15.6, 15.6.4, 3.5.2: of a value that is Copy a call is given a copy, so what the call leaves at the value's Type comes to the result and to what stands past an exclusive layer, and the
+    // caller's own value takes nothing. Of two parameters that a call gives one Type, each takes as the declared signature says of it.
+    [Theory]
+    [InlineData("func pick<K>(self: ref/Self, e: E, o: K) -> K|    W is raw/K", "W is raw/S|S is Copy", "let r = x.pick<S>(e, s)", "let n = s", false)]
+    [InlineData("func pick<K>(self: ref/Self, e: E, o: K) -> K|    W is raw/K", "W is raw/S|S is Copy", "let r = x.pick<S>(e, s)", "let n = r", true)]
+    [InlineData("func put(self: ref/Self, e: E, o: Option<W>)", "W is Copy", "x.put(e, w)", "let n = w", false)]
+    [InlineData("func put(self: ref/Self, e: E, o: uniq/Option<W>)", "W is Copy", "var v = w|x.put(e, v@uniq)", "let n = v", true)]
+    [InlineData("func put<K, V>(self: ref/Self, e: E, o: K, p: uniq/V)|    W is raw/K", "W is raw/S|S is Copy", "var v = s|x.put<S, S>(e, s, v@uniq)", "let n = v", false)]
+    [InlineData("func put<K, V>(self: ref/Self, e: E, o: K, p: uniq/K)|    W is raw/K", "W is raw/S|S is Copy", "var v = s|x.put<S, S>(e, s, v@uniq)", "let n = v", true)]
+    public void AnArgumentThatIsCopyTakesNothing(string requirement, string clauses, string use, string read, bool owed)
+        => Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]" : string.Empty, Records(AsksARequirement(requirement, string.Empty, clauses, use, read)));
+
     // SPEC 15.6.4, 8.2.3: finds the handler of a key in a table that is made from a configuration, and runs it. A row holds its handler behind a raw layer, so the handler may borrow from the
     // configuration, which changes only after its last use.
     [Theory]
