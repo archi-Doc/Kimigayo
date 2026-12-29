@@ -20,6 +20,11 @@ public sealed partial class Binding
         => KotoHelper.UnwrapParentheses(place) is MemberAccessKoto member && HirTables.Symbol(member) is { Property.IsStored: true, Type: { } stored } &&
             IsOwningLayer(stored) ? stored : null;
 
+    // SPEC 5.7 Writing a Field: the judgment at an explicit exclusive borrow that is final (a conversion's, or its case row's): safe code
+    // writes any pointer through it, so it needs the context that such a write needs, by the same fact at the borrow. A `uniq` match
+    // binding of a payload element is the other such borrow (BindPattern).
+    private static void JudgeHolderBorrow(ConversionKoto borrow) => HirTables.WriteHolderWrite(borrow, HolderPlace(borrow.Left) is not null);
+
     // SPEC 5.7 Reading and Writing a Field (S1-h44, h31): a `raw{own}` layer is read and written as `raw/T`, whatever Place it is read
     // at (a Field, a Case payload or a key past the layer) or written at (an `=`'s target, a Field's initializer, a Case payload's
     // construction, PayloadTypeAt): neither states an Origin.
@@ -41,9 +46,4 @@ public sealed partial class Binding
         HirTables.WriteHolderWrite(at, write);
         return write;
     }
-
-    // SPEC 5.7 Writing a Field: the judgment at an explicit exclusive borrow that is final (a conversion's, or its case row's): safe code
-    // writes any pointer through it, so it needs the context that such a write needs, by the same fact at the borrow. A `uniq` match
-    // binding of a payload element is the other such borrow (BindPattern).
-    private static void JudgeHolderBorrow(ConversionKoto borrow) => HirTables.WriteHolderWrite(borrow, HolderPlace(borrow.Left) is not null);
 }
