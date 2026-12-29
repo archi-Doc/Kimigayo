@@ -1093,7 +1093,7 @@ public sealed partial class Binding
     // `known` is the binder of an argument's known call signature (SPEC 10.8): the Origins it quantifies, such as per-call inputs,
     // lie beyond the call and are no evidence for the callee's own Origins. Nor are those that a Function Type pair at any depth
     // quantifies per call (PairQuantifiers); `known` adds the Origins that the signature's declaration names, an Item's or a Closure's.
-    private void MatchInputOrigins(BoundType pattern, BoundType actual, Koto binder, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Koto? known = null)
+    private void MatchInputOrigins(BoundType pattern, BoundType actual, BindingScope view, Koto binder, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Koto? known = null)
     {
         if (!pattern.CarriesOrigin || !actual.CarriesOrigin)
         {
@@ -1113,7 +1113,7 @@ public sealed partial class Binding
                     this.MatchInputOrigin(slot, supplied, binder, origins, inputs, known);
                 }
 
-                this.MatchInputOrigins(pattern.Components[0], target, binder, origins, inputs, known);
+                this.MatchInputOrigins(pattern.Components[0], target, view, binder, origins, inputs, known);
             }
 
             return;
@@ -1124,7 +1124,13 @@ public sealed partial class Binding
             this.MatchInputOrigin(p, a, binder, origins, inputs, known);
         }
 
-        for (var i = 0; i < Math.Min(pattern.OriginArguments.Count, actual.OriginArguments.Count); i++)
+        var ways = this.MeetsInWays(pattern, actual, view) ? this.WaysOf(pattern, actual, view) : null;
+        foreach (var (place, value) in ways is [var only] ? only.Equal : []) // several give no first evidence: the solve decides them (TakeWays)
+        {
+            this.MatchInputOrigin(place, value, binder, origins, inputs, known);
+        }
+
+        for (var i = 0; ways is null && i < Math.Min(pattern.OriginArguments.Count, actual.OriginArguments.Count); i++)
         {
             this.MatchInputOrigin(pattern.OriginArguments[i], actual.OriginArguments[i], binder, origins, inputs, known);
         }
@@ -1132,7 +1138,7 @@ public sealed partial class Binding
         var enclosing = this.matchedPairs.Enter(pattern, actual);
         for (var i = 0; i < Math.Min(pattern.Components.Count, actual.Components.Count); i++)
         {
-            this.MatchInputOrigins(pattern.Components[i], actual.Components[i], binder, origins, inputs, known);
+            this.MatchInputOrigins(pattern.Components[i], actual.Components[i], view, binder, origins, inputs, known);
         }
 
         this.matchedPairs.Leave(enclosing);

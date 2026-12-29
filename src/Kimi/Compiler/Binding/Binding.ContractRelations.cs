@@ -254,7 +254,7 @@ public sealed partial class Binding
     {
         for (var i = 0; i < written.Length; i++)
         {
-            this.MatchInputOrigins(written[i], demanded[i], inference.Binder, origins, inputs);
+            this.MatchInputOrigins(written[i], demanded[i], this.ConstraintScope(use), inference.Binder, origins, inputs);
             inference.Source = ((byte)(i + 1), null, false);
             this.CollectOriginInference(written[i], demanded[i], inference, site);
             // SPEC 8.6.3 (owner O-882, O-885): the input's well-formedness over its Types under the comparison's correspondence, as a call
@@ -279,6 +279,7 @@ public sealed partial class Binding
         }
 
         // SPEC 15.6.1, 15.6.4 step 3: where no solution satisfies what the result needs too, the comparison is solved without it and owes it (OweResult).
+        this.TakeWays(inference, null);
         return this.SolveComparison(inference, origins, inputs) || (inference.DropResultPremises() && this.SolveComparison(inference, origins, inputs));
     }
 

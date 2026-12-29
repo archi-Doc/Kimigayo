@@ -939,6 +939,7 @@ public sealed partial class Binding
 
         // The rows of the solve's variables (OriginInference.Positions), as a named call's (CollectPositions): this value's
         // signature, whose Type slots the callee's reference fixed.
+        this.TakeWays(inference, result);
         inference.NamePositions();
         for (var i = 0; i < parameters.Components.Count; i++)
         {

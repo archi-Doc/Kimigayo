@@ -94,6 +94,12 @@ public sealed partial class Binding
                 this.CollectFormationBounds(collected, construction, solution.Pairs);
             }
 
+            for (var i = 0; i < collected.Meets.Count; i++)
+            {
+                collected.Meets[i] = collected.Meets[i] with { Pattern = solution.FrameType(collected.Meets[i].Pattern) ?? collected.Meets[i].Pattern };
+            }
+
+            this.TakeWays(collected, collected.Meets.Count == 0 ? null : this.ResultOf(solution));
             this.CollectPositions(collected, solution);
         }
 

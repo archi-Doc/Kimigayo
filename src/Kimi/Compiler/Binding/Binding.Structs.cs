@@ -617,7 +617,7 @@ public sealed partial class Binding
                 if (!evaluation.CompletedWaiting[i] && HirTables.TypeOf(function.Parameters[slot].Type) is { } pattern && HirTables.TypeOf(call.ArgumentNodes[i]) is { } actual &&
                     this.AdaptInput(call.ArgumentNodes[i], FixedPattern.Of(this, pattern, fixedSlots, default), actual, evaluation.Scope, null, null, out var adapted, out _, out _, deferAcquisition: true))
                 {
-                    this.MatchInputOrigins(this.StoredType(pattern, declared)!, adapted, owner, origins, []);
+                    this.MatchInputOrigins(this.StoredType(pattern, declared)!, adapted, evaluation.Scope, owner, origins, []);
                 }
             }
 

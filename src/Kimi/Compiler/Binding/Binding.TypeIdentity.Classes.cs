@@ -12,6 +12,9 @@ public sealed partial class Binding
 {
     internal sealed partial class IdentityClasses(Binding binding)
     {
+        private const int WayLimit = 4096; // Ways: the spellings of one application.
+        private readonly Dictionary<int, List<(int Member, int Family)>> stated = new(); // Spell's index, FamilyKey -> the members beside a family
+
         internal const byte One = 0;
         internal const byte Limit = 1; // R7-C2c2 c2-4: the binding grounds' closure limit (PremiseClosureLimit), below every error state
         internal const byte Unsupported = 2;
@@ -220,6 +223,7 @@ public sealed partial class Binding
             this.familyNext.Clear();
             this.familyMembers.Clear();
             this.applied.Clear();
+            this.stated.Clear();
             this.closed = false;
             this.setAside = false;
             this.order.Clear();
@@ -612,6 +616,9 @@ public sealed partial class Binding
         // (else, a class of families only, its least family member: H) instanced at the application's Origin arguments; every other
         // Type reads as itself, and so does an application whose form leads back to it (LeadsBack). Every answer reads it (ClassOf, Same,
         // Refuted; Binding's ClassForm and ClassKey); no class joins after Close; kept per table.
+        // Whether an application may have another spelling here: a family is stated, or a premise puts it in a class with one.
+        internal bool IsSpelled(BoundType type) => this.families.Count != 0 || (this.ListedRoot(type) is >= 0 and var root && this.next[this.head[root]] >= 0);
+
         internal BoundType Applied(BoundType type)
         {
             if (!this.IsApplied(type))
@@ -930,6 +937,97 @@ public sealed partial class Binding
             }
 
             return type;
+        }
+
+        // SPEC 8.2.3, 8.5.3: how `pattern`, an application with Origins, may be one Type with `actual`: each spelling that the table's families give
+        // `pattern` beside each member of `actual`'s class that is an application of the spelling's family, appended to `into`. A spelling is read from
+        // a family's class at any of its members (Spell); a parameter of the family that this member does not name stays in it (an open place).
+        internal void Ways(BoundType pattern, BoundType actual, List<(BoundType Pattern, BoundType Actual)> into)
+        {
+            var members = new List<BoundType>();
+            this.ProjectionMembers(actual, members);
+            if (members.Count == 0)
+            {
+                members.Add(actual);
+            }
+
+            var spellings = new List<BoundType> { pattern };
+            for (var i = 0; i < spellings.Count && spellings.Count <= WayLimit; i++)
+            {
+                foreach (var member in members)
+                {
+                    if (this.SameFamily(spellings[i], member))
+                    {
+                        into.Add((spellings[i], member));
+                    }
+                }
+
+                this.Spell(spellings[i], spellings);
+            }
+        }
+
+        // The other members of each family's class that has an application of `type`'s family, at the Origins that make this member `type`.
+        private void Spell(BoundType type, List<BoundType> spellings)
+        {
+            if (this.stated.Count == 0)
+            {
+                this.FileStated();
+            }
+
+            foreach (var (member, family) in this.stated.GetValueOrDefault(this.FamilyKey(type)) ?? [])
+            {
+                var parameters = (BoundOrigin[])this.types[family].OriginArguments;
+                if (!this.SameFamily(this.types[member], type) || this.ImagesAt(this.types[member], parameters, type) is not { } images)
+                {
+                    continue;
+                }
+
+                for (var n = this.head[this.Find(family)]; n >= 0; n = this.next[n])
+                {
+                    if (this.types[n].Kind == BoundTypeKind.AssociatedProjection && binding.SubstituteStoredOrigins(
+                        this.types[n], this.types[family].Symbol!.Declaration, [], new PerCallImages([], null, null, parameters, images)) is var spelling && !spellings.Contains(spelling))
+                    {
+                        spellings.Add(spelling);
+                    }
+                }
+            }
+        }
+
+        // Files each application of a class that states a family by its own family, beside that statement.
+        private void FileStated()
+        {
+            foreach (var first in this.families.Values)
+            {
+                for (var f = first; f >= 0; f = this.familyNext[f])
+                {
+                    var root = this.Find(f);
+                    for (var m = this.state[root] == One && !this.incompleteClass[root] ? this.head[root] : -1; m >= 0; m = this.next[m])
+                    {
+                        if (this.types[m] is { Kind: BoundTypeKind.AssociatedProjection, OriginArguments.Count: > 0 } member)
+                        {
+                            (CollectionsMarshal.GetValueRefOrAddDefault(this.stated, this.FamilyKey(member), out _) ??= new()).Add((m, f));
+                        }
+                    }
+                }
+            }
+        }
+
+        // The Origins at which `member`, a Type over a family's `parameters`, is `type`; null where it is `type` at none.
+        private BoundOrigin[]? ImagesAt(BoundType member, BoundOrigin[] parameters, BoundType type)
+        {
+            var images = (BoundOrigin[])parameters.Clone();
+            for (var i = 0; i < member.OriginArguments.Count; i++)
+            {
+                var (at, value) = (Array.IndexOf(parameters, member.OriginArguments[i]), type.OriginArguments[i]);
+                if (at < 0 ? !ReferenceEquals(member.OriginArguments[i], value) : !ReferenceEquals(images[at], parameters[at]) && !ReferenceEquals(images[at], value))
+                {
+                    return null;
+                }
+
+                images[at < 0 ? 0 : at] = at < 0 ? images[0] : value;
+            }
+
+            return images;
         }
 
         // `member`, a Type of a class that a family states at its parameters (its node `family`), at the Origins of the application `type`.

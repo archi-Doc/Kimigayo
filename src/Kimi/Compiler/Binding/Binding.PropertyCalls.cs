@@ -348,7 +348,7 @@ public sealed partial class Binding
             if (receiver is not null && accessor.Receiver is { } receiverPattern && receiverOperation.ParameterType is { } acquired)
             {
                 var receiverContract = Signature(receiverPattern)!;
-                this.MatchInputOrigins(receiverContract, acquired, accessor.Binder, origins, inputs);
+                this.MatchInputOrigins(receiverContract, acquired, this.ConstraintScope(node), accessor.Binder, origins, inputs);
                 operations[count - 1] = receiverOperation with
                 {
                     ParameterType = this.SubstituteStoredOrigins(receiverContract, accessor.Binder, origins.AsSpan(0, originCount), new(inputs.AsSpan(0, inputCount), null, null, call: call)),

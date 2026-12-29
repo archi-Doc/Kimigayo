@@ -760,7 +760,7 @@ public sealed partial class Binding
             if (matched is not null)
             {
                 (matched, var supplied) = binding.InOneForm(matched, actual, this.Frame.View); // Origins are paired position by position.
-                binding.MatchInputOrigins(matched, supplied, binder, this.Origins, this.Inputs, quantifier);
+                binding.MatchInputOrigins(matched, supplied, binding.ConstraintScope(this.Frame.Node), binder, this.Origins, this.Inputs, quantifier);
                 var instantiated = known is { } occurrence ? binding.OpenKnownOrigins(supplied, occurrence.Binder, occurrence.Source, this.Frame.Node) : supplied;
                 if (supplied.CarriesOrigin && (matched.CarriesOrigin || (known is not null && this.Instantiates(instantiated))))
                 {
@@ -1124,7 +1124,7 @@ public sealed partial class Binding
             actual = KotoHelper.UnwrapParentheses(source.Parent!) is RangeKoto && binding.ReadTypeReferent(actual, source) is { } read ? read : actual;
             if (this.OriginPattern(pattern) is { } formed)
             {
-                binding.MatchInputOrigins(formed, actual, this.Binder, this.Origins, this.Inputs); // As InferAdapted.
+                binding.MatchInputOrigins(formed, actual, binding.ConstraintScope(this.Frame.Node), this.Binder, this.Origins, this.Inputs); // As InferAdapted.
             }
 
             pattern = binding.SubstituteStoredOrigins(pattern, this.Binder, this.Origins.Slice(0, this.OriginCount), this.InputSpan());

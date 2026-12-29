@@ -91,6 +91,8 @@ public sealed partial class Binding
 
     internal long IdentityKeyWork { get; private set; }
 
+    internal int OriginWayWork { get; private set; }
+
     // SPEC 8.2.3: whether a Type-identity premise of any subject is available in `scope` or an enclosing scope (HasTypeIdentity).
     internal static bool HasTypeIdentity(BindingScope scope)
     {

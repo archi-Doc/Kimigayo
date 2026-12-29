@@ -548,6 +548,7 @@ public sealed partial class Binding
         inference.SlotVariableCount = 0;
         inference.StaticClauses.Clear();
         inference.Statics.Clear();
+        inference.Meets.Clear();
         inference.Given.Clear();
         inference.Positions.Clear();
         return inference;
@@ -604,7 +605,13 @@ public sealed partial class Binding
         }
 
         var (patternParts, actualParts) = (this.PartsOf(pattern), this.PartsOf(actual));
-        for (var i = 0; i < Math.Min(patternParts.Origins.Count, actualParts.Origins.Count); i++)
+        var met = this.MeetsInWays(pattern, actual, this.ConstraintScope(inference.Use));
+        if (met)
+        {
+            inference.Meets.Add(new(pattern, actual, inference.Source, polarity, result, known));
+        }
+
+        for (var i = 0; !met && i < Math.Min(patternParts.Origins.Count, actualParts.Origins.Count); i++)
         {
             var variance = this.OriginArgumentVariance(pattern, i);
             this.AddOriginBound(inference, patternParts.Origins[i], actualParts.Origins[i], ComposePolarity(polarity, variance), RegionCases.Every, result, known);
@@ -696,13 +703,17 @@ public sealed partial class Binding
             }
         }
 
-        if (inference.Positions.Count != 0 && (solution.Binder is FunctionKoto function ? this.ResultPattern(function) : this.SelfType(HirTables.Symbol(solution.Binder)!)) is { } result)
+        if (inference.Positions.Count != 0 && this.ResultOf(solution) is { } result)
         {
-            this.PlacePositions(inference, solution.FrameType(result) ?? result, result: true);
+            this.PlacePositions(inference, result, result: true);
         }
 
         this.PlaceSlotVariables(inference);
     }
+
+    // The instantiated result Type of a call or a construction, the frame's Type slots substituted.
+    private BoundType? ResultOf(in SlotSolution solution)
+        => (solution.Binder is FunctionKoto function ? this.ResultPattern(function) : this.SelfType(HirTables.Symbol(solution.Binder)!)) is { } result ? solution.FrameType(result) ?? result : null;
 
     // Whether `variable` is an Origin inside a Type slot (SlotSkeleton), which the slot's bindings introduce: a slot variable, no evidence variable.
     private bool OfSkeleton(OriginInference inference, BoundOrigin variable) => inference.SolvesSlotVariable(variable) && this.EvidenceOf(variable) is null;
@@ -964,6 +975,10 @@ public sealed partial class Binding
         internal List<(BoundOrigin Longer, BoundOrigin Shorter, Koto? Clause)> StaticClauses { get; } = new();
 
         internal Dictionary<BoundOrigin, Koto?> Statics { get; } = new(ReferenceEqualityComparer.Instance);
+
+        // SPEC 8.2.3 (Binding.OriginWays): each application with Origins that the evidence met where the view states families, paired at the solve's
+        // start (TakeWays), once the call's Type slots are bound.
+        internal List<OriginMeet> Meets { get; } = new();
 
         // SPEC 6.5.2: the variables that are fixed before the solve, each with its Origin (SlotSolution.Given): a construction's alone.
         internal Dictionary<BoundOrigin, BoundOrigin> Given { get; } = new(ReferenceEqualityComparer.Instance);
