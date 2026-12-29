@@ -285,10 +285,8 @@ internal sealed partial class MirBorrows
         }
     }
 
-    // Whether a value at a position may be written through in this body: not one behind which no exclusive layer stands, as the declarations show it or
-    // the body's premises do, that prove a hidden part Copy (SPEC 3.5).
-    private bool IsExclusive(in OriginPlace at)
-        => at.Exclusive && (at is not { ExclusiveLayers: 0, Hidden: { } hidden } || !types.Copies(this.body.Key.Decl).Copy(hidden));
+    // Whether a value at a position may be written through in this body, by its premises.
+    private bool IsExclusive(in OriginPlace at) => types.Copies(this.body.Key.Decl).Exclusive(at);
 
     // Whether a Loan can stand at a position in the view.
     private bool Stands(in OriginPlace at) => cases.Has(at) && (at.Hidden is not { } hidden || types.Carries(hidden, this.body.Key.Decl));
