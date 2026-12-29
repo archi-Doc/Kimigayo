@@ -117,8 +117,11 @@ public partial class TypeIdentityTest
 
     [Fact]
     public void WhatAHolderIsGivenLeavesTheBody()
-        => ScalarEmissionTest.EmitFixture("TypeIdentityBodySupply", Carriers + Leaving.Replace("CALL", "same(y@uniq, s)", StringComparison.Ordinal).Replace("PREMISE", "    b outlives o\n", StringComparison.Ordinal) +
-            "public func main()\n    let one: i32 = 1\n    let two: i32 = 7\n    match k(two@ref, one@ref)\n        .Some(let d) => Console.writeLine(\"\\(d@follow)\")\n        .None => Console.writeLine(\"none\")\n", "7\n");
+    {
+        var program = Carriers + Leaving.Replace("CALL", "same(y@uniq, s)", StringComparison.Ordinal).Replace("PREMISE", "    b outlives o\n", StringComparison.Ordinal) +
+            "public func main()\n    let one: i32 = 1\n    let two: i32 = 7\n    match k(two@ref, one@ref)\n        .Some(let d) => Console.writeLine(\"\\(d@follow)\")\n        .None => Console.writeLine(\"none\")\n";
+        ScalarEmissionTest.EmitFixture("TypeIdentityBodySupply", program, "7\n");
+    }
 
     // SPEC 15.8.2 ("from which the body's relations lead to no fixed or finite Origin"), 15.3.6: a region that a clause asks to outlive `static` is none that a caller may choose, though the
     // relation only checks it and gives it no value. s holds a function that needs `static`, and the result carries it at an input (C) and at an invariant place (I). Fail-before: every -i was
@@ -130,18 +133,23 @@ public partial class TypeIdentityTest
     private const string Give = "func give<T, U>(x: T, y: U) -> T\n    T is U\n    return y@move\n";
     private const string Same = "func same<T, U>(x: ref/T, y: ref/U)\n    T is U\n    return\nfunc put<T, U>(x: uniq/T, y: U)\n    T is U\n    x@follow = y@move\n";
 
+    private const string Converts = "contract Conv<A, R>\n    func conv(self: ref/Self, a: A) -> R\nstruct Gv {origin c}\n    Self is Conv<%c%, %c%>\n    public init() => ()\n    public func conv(self: ref/Self, a: %c%) -> %c% => a@move\n" +
+        "func give<B, U, T>(b: ref/B, x: T, y: U) -> T\n    B is Conv<U, T>\n    return b.conv(y@move)\n";
+
+    private const string Projects = "contract Has\n    associate Item\nstruct H {origin c}\n    Self is Has\n    associate Item is %c%\n    public init() => ()\n" +
+        "func give<J, U>(j: ref/J, x: J.(Has).Item, y: U) -> J.(Has).Item\n    J is Has\n    J.(Has).Item is U\n    return y@move\n";
+
+    private const string Swaps = "contract Swap<A, R>\n    func swap(self: ref/Self, a: A) -> R\nstruct W<T, U>\n    public init() => ()\n    Self is Swap<U, T> when T is U\n        public func swap(self: ref/Self, a: U) -> T => a@move\n";
+
     [Theory]
     [InlineData("identity", Give, "return give(n@move, s@move)")]
     [InlineData("held", Give, "let r = give(n@move, s@move)\n        return r@move")]
     [InlineData("nested", Give, "let j = func [] ()\n            var m: %origin v% = .None\n            let t: %static% = .Some(K.init(sink))\n            let r = give(m@move, t@move)\n            return r@move\n        return j()")]
     [InlineData("chain", Same, "var m: %origin v% = .None\n        same(n@ref, m@ref)\n        same(m@ref, s@ref)\n        return n@move")]
     [InlineData("waiting-slot", Same, "let m = n@uniq\n        put(m, s@move)\n        return n@move")]
-    [InlineData("argument", "contract Conv<A, R>\n    func conv(self: ref/Self, a: A) -> R\nstruct Gv {origin c}\n    Self is Conv<%c%, %c%>\n    public init() => ()\n    public func conv(self: ref/Self, a: %c%) -> %c% => a@move\n" +
-        "func give<B, U, T>(b: ref/B, x: T, y: U) -> T\n    B is Conv<U, T>\n    return b.conv(y@move)\n", "let g = Gv.init()\n        let r = give(g@ref, n@move, s@move)\n        return r@move")]
-    [InlineData("projection", "contract Has\n    associate Item\nstruct H {origin c}\n    Self is Has\n    associate Item is %c%\n    public init() => ()\n" +
-        "func give<J, U>(j: ref/J, x: J.(Has).Item, y: U) -> J.(Has).Item\n    J is Has\n    J.(Has).Item is U\n    return y@move\n", "let j: H{u} = H.init()\n        let r = give(j@ref, n@move, s@move)\n        return r@move")]
-    [InlineData("condition", "contract Swap<A, R>\n    func swap(self: ref/Self, a: A) -> R\nstruct W<T, U>\n    public init() => ()\n    Self is Swap<U, T> when T is U\n        public func swap(self: ref/Self, a: U) -> T => a@move\n",
-        "let w: W<%u%, %origin v%> = W.init()\n        return w.swap(s@move)")]
+    [InlineData("argument", Converts, "let g = Gv.init()\n        let r = give(g@ref, n@move, s@move)\n        return r@move")]
+    [InlineData("projection", Projects, "let j: H{u} = H.init()\n        let r = give(j@ref, n@move, s@move)\n        return r@move")]
+    [InlineData("condition", Swaps, "let w: W<%u%, %origin v%> = W.init()\n        return w.swap(s@move)")]
     public void ACallerDoesNotChooseWhatAClauseRelatesToAFixedOrigin(string form, string declarations, string body)
     {
         foreach (var kind in new[] { "C", "I" })
@@ -154,14 +162,6 @@ public partial class TypeIdentityTest
     [Fact]
     public void AClauseGivesTheCallerWhatNeedsStatic()
         => ScalarEmissionTest.EmitFixture("TypeIdentityBodyDemand", AskedProgram("I", Give, "let r = give(n@move, s@move)\n        return r@move", "G.ten@ref"), "10\n");
-
-    // `%o%` is the carrier `kind` of the Origin o.
-    private static string AskedProgram(string kind, string declarations, string body, string given)
-        => Asked + System.Text.RegularExpressions.Regex.Replace(
-            declarations + "public func main()\n    let mk = func [] ()\n        let s: %static% = .Some(K.init(sink))\n        var n: %origin u% = .None\n        " + body + "\n    let arr: Array<i32> = [343, 7]\n    match mk()\n" +
-            $"        .Some(let c)\n            let n = c.call({given})\n        .None => ()\n    match G.held\n        .Some(let x) => Console.writeLine(\"\\(x@follow)\")\n        .None => ()\n",
-            "%([a-z ]+)%",
-            m => $"Option<{kind}{{{m.Groups[1].Value}}}>").Replace("K.init", $"{kind}.init", StringComparison.Ordinal);
 
     // Two references of one Contract that differ in an Origin, by two conformances or two premises: none is chosen, so nothing is left to the body, in every order of the declarations.
     [Theory]
@@ -184,4 +184,12 @@ public partial class TypeIdentityTest
         var c = CompilationTestHelper.BindSuccess(Boxes + Opts + Held);
         Assert.Equal(0, AllocationMeasurement.Measure(() => c.Binding.Bind(BindingMode.Final)));
     }
+
+    // `%o%` is the carrier `kind` of the Origin o.
+    private static string AskedProgram(string kind, string declarations, string body, string given)
+        => Asked + System.Text.RegularExpressions.Regex.Replace(
+            declarations + "public func main()\n    let mk = func [] ()\n        let s: %static% = .Some(K.init(sink))\n        var n: %origin u% = .None\n        " + body + "\n    let arr: Array<i32> = [343, 7]\n    match mk()\n" +
+            $"        .Some(let c)\n            let n = c.call({given})\n        .None => ()\n    match G.held\n        .Some(let x) => Console.writeLine(\"\\(x@follow)\")\n        .None => ()\n",
+            "%([a-z ]+)%",
+            m => $"Option<{kind}{{{m.Groups[1].Value}}}>").Replace("K.init", $"{kind}.init", StringComparison.Ordinal);
 }
