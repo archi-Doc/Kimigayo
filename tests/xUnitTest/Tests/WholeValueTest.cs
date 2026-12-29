@@ -188,10 +188,10 @@ public class WholeValueTest
 
     [Fact]
     public void AliasRetainsIntrinsicIdentity()
-        => this.EmitsWholeUpdates("Alias", "alias Standard => Kimi\nvar x: i32 = 1\nStandard.Intrinsics.replace(x@uniq, with: 2)\nif x == 2 => Console.writeLine(\"ok\")", "ok\n");
+        => this.EmitsWholeUpdates("Alias", "alias Standard = Kimi\nvar x: i32 = 1\nStandard.Intrinsics.replace(x@uniq, with: 2)\nif x == 2 => Console.writeLine(\"ok\")", "ok\n");
 
     [Theory]
-    [InlineData("Named", "alias Memory => Kimi.Intrinsics\n", "Memory.")]
+    [InlineData("Named", "alias Memory = Kimi.Intrinsics\n", "Memory.")]
     [InlineData("Opened", "alias Kimi.Intrinsics\n", "")]
     public void IntrinsicsGroupAliasesExecute(string name, string alias, string qualifier)
     {

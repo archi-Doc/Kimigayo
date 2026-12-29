@@ -156,7 +156,7 @@ public class CoreCatalogTest
     [InlineData("", "Kimi.Intrinsics.")]
     [InlineData("", "::Kimi.Intrinsics.")]
     [InlineData("", "Intrinsics.")]
-    [InlineData("alias Memory => Kimi.Intrinsics\n", "Memory.")]
+    [InlineData("alias Memory = Kimi.Intrinsics\n", "Memory.")]
     [InlineData("alias Kimi.Intrinsics\n", "")]
     [InlineData("let Intrinsics = 0\n", "::Kimi.Intrinsics.")]
     public void OwnershipOperationsKeepIdentityThroughQualifiedAndAliasLookup(string prefix, string qualifier)

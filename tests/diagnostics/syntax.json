@@ -794,7 +794,7 @@
     "Records": [ { "Code": "MissingSyntax_Kd", "Form": "Declaration", "After": "public" } ] },
   { "Name": "open-own-line", "Source": "open\nstruct B\n    let b: i32\nConsole.writeLine(\"hi\")\n", "Intended": "an open that ends its line is no modifier: no declaration introducer follows it on that line (SPEC F.3.3), so it is a Name, which nothing declares; the struct on the next line is declared without it",
     "Records": [ { "Code": "UnresolvedBinding_Kd", "At": "open" } ] },
-  { "Name": "open-before-alias", "Source": "open alias A => Missing\npublic func main() => ()\n", "Intended": "alias is a declaration introducer (SPEC F.3.2), so an open before it is a modifier that it does not admit (F.3.3); the alias is read without it and its own target is judged",
+  { "Name": "open-before-alias", "Source": "open alias A = Missing\npublic func main() => ()\n", "Intended": "alias is a declaration introducer (SPEC F.3.2), so an open before it is a modifier that it does not admit (F.3.3); the alias is read without it and its own target is judged",
     "Records": [ { "Code": "MisplacedSyntax_Kd", "Form": "OpenModifier", "At": "open" }, { "Code": "UnresolvedBinding_Kd", "At": "Missing" } ] },
   { "Name": "unsafe-before-an-accessor", "Source": "struct S\n    public var n: i32 = 1\n        unsafe get\n        set\n    public init() => ()\npublic func main()\n    let s = S.init()\n    Console.writeLine(\"\\(s.n)\")\n", "Intended": "an accessor is no declaration (SPEC F.3.2), so the word before get is a Name where an accessor was expected (F.3.3); the Property stands and its use has no record",
     "Records": [ { "Code": "ExpectedSyntax_Kd", "Form": "Accessor", "At": "unsafe", "Found": "unsafe" } ] },

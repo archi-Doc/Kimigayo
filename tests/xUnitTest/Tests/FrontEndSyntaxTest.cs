@@ -38,7 +38,7 @@ public class FrontEndSyntaxTest
     [InlineData("open unsafe struct S\n    let value: i32", "unsafe")]
     [InlineData("struct S\n    unsafe init() => ()", "unsafe")]
     [InlineData("struct S\n    public unsafe let value: i32", "unsafe")]
-    [InlineData("open alias Out => Kimi.Console", "open")]
+    [InlineData("open alias Out = Kimi.Console", "open")]
     [InlineData("virtual alias Kimi.Console", "virtual")]
     [InlineData("public override alias Kimi.Console", "override")]
     [InlineData("unsafe alias Kimi.Console", "unsafe")]
@@ -73,7 +73,7 @@ public class FrontEndSyntaxTest
     [InlineData("enum E\n    open\n    closed")]
     [InlineData("enum E\n    open(i32)\n    closed")]
     [InlineData("label open: loop\n    exit to open")]
-    [InlineData("alias open => Files\nopen.read()")]
+    [InlineData("alias open = Files\nopen.read()")]
     [InlineData("open struct open")]
     public void ModifierSpellingsRemainOrdinaryNames(string source)
         => AssertValid(Parse(source));
