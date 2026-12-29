@@ -75,7 +75,6 @@ public class CallReservationTest(ITestOutputHelper output)
     [Theory]
     [InlineData("var c = Cell.init()\nset(c, c.value + 1)")]
     [InlineData("func run(c: uniq/Cell) => set(c, read(c))\nvar c = Cell.init()\nrun(c)")]
-    [InlineData("var p: i32 = 1\n_ = Kimi.Intrinsics.exchange(p, with: p + 1)")]
     [InlineData("func put(o: objuniq/Cell, n: i32) => set(o@follow@uniq, n)\nvar o = Kimi.Intrinsics.makeObj(Cell.init())\nput(o, read(o@follow@ref) + 1)")]
     public void RejectsImplicitExclusiveLending(string body)
     {

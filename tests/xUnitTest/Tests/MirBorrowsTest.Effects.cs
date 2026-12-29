@@ -1079,8 +1079,9 @@ public sealed partial class MirBorrowsTest
                 public var rec: Holder = Holder.init()
                 public var h: obj/Holder = Kimi.Intrinsics.makeObj<Holder>(Holder.init())
                 public var fns: Array<() -> i32> = [func [] () => 3]
-                public var oc: obj/((i32) -> i32) = Kimi.Intrinsics.makeObj<(i32) -> i32>(func [] (k: i32) => k)
-                public var rcf: rc/((i32) -> i32) = Kimi.Intrinsics.makeRc<(i32) -> i32>(func [] (k: i32) => k)
+                public var oc: obj/((i32) -> i32) = same()@obj
+                public var rcf: rc/((i32) -> i32) = same()@rc
+                func same() -> (i32) -> i32 => func [] (k: i32) => k
                 public func inspect<T>(value: ref/T) => ()
                 public func touch(value: uniq/i32) => ()
                 public func takes(value: ref/i32) => ()

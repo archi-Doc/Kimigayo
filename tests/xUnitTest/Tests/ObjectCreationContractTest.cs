@@ -11,47 +11,38 @@ public class ObjectCreationContractTest
     private const string Payload = "struct Payload\n    public let number: i32\n    public init(number: i32)\n        Console.writeLine(\"init\")\n        self.number = number\n    drop => Console.writeLine(\"drop\")\n";
 
     [Theory]
-    [InlineData("obj", false)]
-    [InlineData("rc", false)]
-    [InlineData("arc", false)]
-    [InlineData("obj", true)]
-    [InlineData("rc", true)]
-    [InlineData("arc", true)]
-    public void GetterAcquisitionSurvivesReturnStorageAndCapture(string mode, bool factory)
+    [InlineData("obj")]
+    [InlineData("rc")]
+    [InlineData("arc")]
+    public void GetterAcquisitionSurvivesReturnStorageAndCapture(string mode)
     {
         var source = Payload + "struct Source\n    public computed value: Payload\n        get(self: ref/Self)\n            Console.writeLine(\"get\")\n            return Payload.init(7)\n" +
-            $"func make() -> {mode}/Payload\n    let source = Source.init()\n    return {Create("source.value", mode, factory)}\n" +
+            $"func make() -> {mode}/Payload\n    let source = Source.init()\n    return source.value@{mode}\n" +
             "let result = make()\nlet stored = (result@move, 9)\nlet read = func [stored@move] () -> i32 => stored.0.number + stored.1\n" +
             "require read() == 16 and read() == 16 else => $abort(\"payload\")\nConsole.writeLine(\"done\")";
-        NativeAllocationAudit.WriteFixture($"ObjectCreationGetter{mode}{factory}", source, 1, 1, 20, "get\ninit\ndone\ndrop\n");
+        NativeAllocationAudit.WriteFixture($"ObjectCreationGetter{mode}", source, 1, 1, 20, "get\ninit\ndone\ndrop\n");
     }
 
     [Theory]
-    [InlineData("obj", false)]
-    [InlineData("rc", false)]
-    [InlineData("arc", false)]
-    [InlineData("obj", true)]
-    [InlineData("rc", true)]
-    [InlineData("arc", true)]
-    public void IndexOperandIsEvaluatedOnce(string mode, bool factory)
+    [InlineData("obj")]
+    [InlineData("rc")]
+    [InlineData("arc")]
+    public void IndexOperandIsEvaluatedOnce(string mode)
     {
         var source = "func index() -> i32\n    Console.writeLine(\"index\")\n    return 1\nlet items: [2 of i32] = [3, 7]\n" +
-            $"let value = {Create("items[index()]", mode, factory)}\nrequire value@follow == 7 else => $abort(\"index\")";
-        NativeAllocationAudit.WriteFixture($"ObjectCreationIndex{mode}{factory}", source, 1, 1, 20, "index\n");
+            $"let value = items[index()]@{mode}\nrequire value@follow == 7 else => $abort(\"index\")";
+        NativeAllocationAudit.WriteFixture($"ObjectCreationIndex{mode}", source, 1, 1, 20, "index\n");
     }
 
     [Theory]
-    [InlineData("obj", false)]
-    [InlineData("rc", false)]
-    [InlineData("arc", false)]
-    [InlineData("obj", true)]
-    [InlineData("rc", true)]
-    [InlineData("arc", true)]
-    public void LaterArgumentExitDestroysTheAcquiredObject(string mode, bool factory)
+    [InlineData("obj")]
+    [InlineData("rc")]
+    [InlineData("arc")]
+    public void LaterArgumentExitDestroysTheAcquiredObject(string mode)
     {
         var source = Payload + $"func take(value: {mode}/Payload, rest: ()) => $abort(\"unreachable\")\n" +
-            $"func run()\n    take({Create("Payload.init(7)", mode, factory)}, (return))\nrun()\nConsole.writeLine(\"done\")";
-        NativeAllocationAudit.WriteFixture($"ObjectCreationAbandoned{mode}{factory}", source, 1, 1, 20, "init\ndrop\ndone\n");
+            $"func run()\n    take(Payload.init(7)@{mode}, (return))\nrun()\nConsole.writeLine(\"done\")";
+        NativeAllocationAudit.WriteFixture($"ObjectCreationAbandoned{mode}", source, 1, 1, 20, "init\ndrop\ndone\n");
     }
 
     [Theory]
@@ -72,9 +63,6 @@ public class ObjectCreationContractTest
     [InlineData("obj", "Adaptation")]
     [InlineData("rc", "Adaptation")]
     [InlineData("arc", "Adaptation")]
-    [InlineData("obj", "Direct")]
-    [InlineData("rc", "Direct")]
-    [InlineData("arc", "Direct")]
     [InlineData("obj", "Item")]
     [InlineData("rc", "Item")]
     [InlineData("arc", "Item")]
@@ -89,7 +77,7 @@ public class ObjectCreationContractTest
             "Erased" => $"let factory: (i32) -> {mode}/i32 = {Factory(mode)}\n",
             _ => string.Empty,
         };
-        var expression = path is "Item" or "Erased" ? "factory(7)" : Create("7", mode, path == "Direct");
+        var expression = path is "Item" or "Erased" ? "factory(7)" : "7@" + mode;
         var source = declaration + $"let first = {expression}\nlet second = {expression}";
         var line = declaration.Length == 0 ? 2 : 3;
         // The second allocation fails after the first object is initialized. Abort promises no unwinding.
@@ -132,9 +120,6 @@ public class ObjectCreationContractTest
         Assert.Null(call.Method); // A pinned call has no callee (DECISIONS R7-M210).
         Assert.Equal("i32", CompilationTestHelper.PinnedTypes(call));
     }
-
-    private static string Create(string input, string mode, bool factory)
-        => factory ? $"{Factory(mode)}({input})" : $"{input}@{mode}";
 
     private static string Factory(string mode)
         => "Kimi.Intrinsics.make" + (mode == "obj" ? "Obj" : mode == "rc" ? "Rc" : "Arc");

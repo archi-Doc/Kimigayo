@@ -48,7 +48,7 @@ public class SealedObjectFinalizationTest
         // SPEC 16.3.3 (DECISIONS R5-M112, R5-M145): the payload's destructor runs once and its one allocation is released once, natively;
         // the handle glue's direct release is FunctionCodegenTest.AHandlesGlueReleasesItsObject's (R5-M12).
         var source = "struct Item\n    public let value: i32 = 7\n    drop => Console.writeLine(\"drop\")\n" +
-            $"let owner = Kimi.Intrinsics.make{factory}(Item.init())\nrequire owner.value == 7 else => $abort(\"payload\")";
+            $"let owner = Item.init()@{factory.ToLowerInvariant()}\nrequire owner.value == 7 else => $abort(\"payload\")";
         NativeAllocationAudit.WriteFixture("SealedObjectDirect" + factory, source, 1, 1, 20, "drop\n");
     }
 
@@ -62,7 +62,7 @@ public class SealedObjectFinalizationTest
     [InlineData("Arc", "\"value\"", -2, 40)]
     public void TrivialAndStringPayloadsKeepTheirDistinctCleanup(string factory, string value, int drop, int bytes)
     {
-        var source = $"let owner = Kimi.Intrinsics.make{factory}({value})";
+        var source = $"let owner = {value}@{factory.ToLowerInvariant()}";
         NativeAllocationAudit.WriteFixture("SealedObjectPayload" + factory + (drop == -1 ? "Trivial" : "String"), source, 1, 1, bytes);
     }
 
@@ -72,7 +72,7 @@ public class SealedObjectFinalizationTest
     [InlineData("Rc")]
     [InlineData("Arc")]
     public void ZeroSizeStillDestroysTheLogicalPayload(string factory)
-        => NativeAllocationAudit.WriteFixture("SealedObjectZero" + factory, "struct Item\n    drop => Console.writeLine(\"zero\")\n" + $"let owner = Kimi.Intrinsics.make{factory}(Item.init())", 1, 1, 16, "zero\n");
+        => NativeAllocationAudit.WriteFixture("SealedObjectZero" + factory, "struct Item\n    drop => Console.writeLine(\"zero\")\n" + $"let owner = Item.init()@{factory.ToLowerInvariant()}", 1, 1, 16, "zero\n");
 
     [Trait("Purpose", "Allocation")]
     [Fact]

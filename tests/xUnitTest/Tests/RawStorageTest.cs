@@ -354,7 +354,7 @@ public class RawStorageTest
     // The exclusive borrow, on the same paths.
     [InlineData("()", "let w = b.data@uniq", "UnsafeBlockRequired_Kd: b.data@uniq")]
     [InlineData("()", "let w = (b.data)@uniq", "UnsafeBlockRequired_Kd: (b.data)@uniq")]
-    [InlineData("()", "_ = Kimi.Intrinsics.exchange(b.data@(uniq/raw/u8), with: null)", "UnsafeBlockRequired_Kd: b.data@(uniq/raw/u8)")]
+    [InlineData("()", "let w = b.data@(uniq/raw/u8)", "UnsafeBlockRequired_Kd: b.data@(uniq/raw/u8)")]
     [InlineData("()", "let w: i32 = b.data@uniq", "TypeMismatch_Kd: b.data@uniq | UnsafeBlockRequired_Kd: b.data@uniq")] // Two failures of one node (SPEC 23.1.2).
     [InlineData("()\nfunc put(h: uniq/Block, k: uniq/Block)\n    Kimi.Intrinsics.swap(h@follow.data@uniq, k@follow.data@uniq)", "()", "UnsafeBlockRequired_Kd: h@follow.data@uniq | UnsafeBlockRequired_Kd: k@follow.data@uniq")]
     [InlineData("()\nfunc put(p: raw/Block)\n    _ = Kimi.Intrinsics.exchange((*p).data@uniq, with: null)", "()", "UnsafeBlockRequired_Kd: (*p).data@uniq | UnsafeBlockRequired_Kd: *p")]
@@ -390,7 +390,7 @@ public class RawStorageTest
     [InlineData("()", "let g = func (h: uniq/Block, r: raw/u8)\n        unsafe => h@follow.data = r")]
     [InlineData("()\nstruct N\n    internal var data: raw{own}/u8\n    public init() => self.data = null\nfunc bump()\n    var n = N.init()\n    unsafe => n.data += 1", "()")]
     [InlineData("()", "unsafe\n        let w = b.data@uniq\n        w@follow = fresh")]
-    [InlineData("()", "unsafe => _ = Kimi.Intrinsics.exchange(b.data@(uniq/raw/u8), with: fresh)")]
+    [InlineData("()", "unsafe => _ = b.data@(uniq/raw/u8)")]
     [InlineData("()\nfunc put(h: uniq/Block, k: uniq/Block)\n    unsafe => Kimi.Intrinsics.swap(h@follow.data@uniq, k@follow.data@uniq)", "()")]
     [InlineData("()\nfunc put(p: raw/Block)\n    unsafe => _ = Kimi.Intrinsics.exchange((*p).data@uniq, with: null)", "()")]
     [InlineData("()\nfunc pick<s/T>(w: s/T)\n    s is ref or uniq\n    var c = Block.init()\n    unsafe => _ = c.data@s", "()")]

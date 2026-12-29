@@ -26,7 +26,7 @@ public class GeneralDefaultTest
     [InlineData("arc", "Arc")]
     public void CompilerFactoriesDeliverOneOwnedHandle(string mode, string factory)
     {
-        var source = "func f(x: " + mode + "/i32 = Kimi.Intrinsics.make" + factory + "(3)) -> i32 => x@follow\nrequire f() == 3 else => $abort(\"handle\")";
+        var source = "func f(x: " + mode + "/i32 = 3@" + mode + ") -> i32 => x@follow\nrequire f() == 3 else => $abort(\"handle\")";
         NativeAllocationAudit.WriteFixture("GeneralDefault" + factory, source, 1, 1, 20);
     }
 
@@ -35,7 +35,7 @@ public class GeneralDefaultTest
     [InlineData("arc", "Arc")]
     public void PreparedSharedHandlesMayBeCloned(string mode, string factory)
     {
-        var source = "func f(x: " + mode + "/i32, y: " + mode + "/i32 = Kimi.Intrinsics.clone(x@ref)) -> i32 => x@follow + y@follow\nrequire f(Kimi.Intrinsics.make" + factory + "(3)) == 6 else => $abort(\"clone\")";
+        var source = "func f(x: " + mode + "/i32, y: " + mode + "/i32 = Kimi.Intrinsics.clone(x@ref)) -> i32 => x@follow + y@follow\nrequire f(3@" + mode + ") == 6 else => $abort(\"clone\")";
         NativeAllocationAudit.WriteFixture("GeneralDefaultClone" + factory, source, 1, 1, 20);
     }
 

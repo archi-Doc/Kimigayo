@@ -105,5 +105,5 @@ public class SharedObjectRuntimeTest
     }
 
     internal static string ArcSource(string source)
-        => source.Replace(".makeRc(", ".makeArc(", StringComparison.Ordinal).Replace("rc/", "arc/", StringComparison.Ordinal);
+        => source.Replace(".makeRc(", ".makeArc(", StringComparison.Ordinal).Replace("rc/", "arc/", StringComparison.Ordinal).Replace("@rc", "@arc", StringComparison.Ordinal);
 }

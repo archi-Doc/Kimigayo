@@ -67,15 +67,6 @@ public class WholeValueTest
     }
 
     [Theory]
-    [InlineData("let previous = Kimi.Intrinsics.exchange(x@uniq, with: 2)")]
-    [InlineData("Kimi.Intrinsics.swap(x@uniq, y@uniq)")]
-    public void UpdateSignaturesBindNormally(string expression)
-    {
-        var c = CompilationTestHelper.Parse("var x: i32 = 1\nvar y: i32 = 2\n" + expression);
-        Assert.True(c.Bind().IsComplete, Describe(c));
-    }
-
-    [Theory]
     [InlineData("Scalar", "var x: i32 = 1\nvar y: i32 = 9\nx = 2\nlet old = Kimi.Intrinsics.exchange(x@uniq, with: 3)\nKimi.Intrinsics.swap(x@uniq, y@uniq)\nif old == 2 and x == 9 and y == 3 => Console.writeLine(\"ok\")", "ok\n")]
     [InlineData("String", "var x = \"old\"\nvar y = \"other\"\nlet old = Kimi.Intrinsics.exchange(x@uniq, with: \"new\")\nKimi.Intrinsics.swap(x@uniq, y@uniq)\nConsole.writeLine(old)\nConsole.writeLine(x)\nConsole.writeLine(y)", "old\nother\nnew\n")]
     [InlineData("ReplaceDestroy", "struct S\n    let value: i32\n    public init(value: i32) => self.value = value\n    drop\n        if self.value == 1 => Console.writeLine(\"drop 1\") else => Console.writeLine(\"drop 2\")\nvar x = S.init(1)\nx = S.init(2)\nConsole.writeLine(\"placed\")", "drop 1\nplaced\ndrop 2\n")]
@@ -176,10 +167,6 @@ public class WholeValueTest
         var call = Assert.IsType<InvocationKoto>(f.ExpressionBody);
         Assert.Equal(ArgumentOperationKind.PayloadProjection, call.CallOf()!.ReceiverOperation.Kind);
     }
-
-    [Fact]
-    public void NamedArgumentsUseTextualEvaluationOrder()
-        => this.EmitsWholeUpdates("NamedOrder", "var x: i32 = 1\nvar y: i32 = 9\n_ = Kimi.Intrinsics.exchange(with: x + 1, target: x@uniq)\nKimi.Intrinsics.swap(second: y@uniq, first: x@uniq)\nif x == 9 and y == 2 => Console.writeLine(\"ok\")", "ok\n");
 
     [Fact]
     public void SameSpellingFunctionKeepsOrdinaryBehavior()

@@ -20,7 +20,7 @@ public class GenericObjectFactoryTest(ITestOutputHelper output)
     [InlineData("Arc", "arc", true)]
     public void GenericFactoriesExecuteWithIndependentErrorsPreserved(string factory, string mode, bool independent)
     {
-        var source = $"func box<T>(value: T) -> {mode}/T\n    T is ObjectPayload\n    return Kimi.Intrinsics.make{factory}(value@move)\n" +
+        var source = $"func box<T>(value: T) -> {mode}/T\n    T is ObjectPayload\n    return value@move@{mode}\n" +
             $"func forward<T>(value: T) -> {mode}/T\n    T is ObjectPayload\n    return box(value@move)\n" +
             "func read(value: ref/i32) -> i32 => value\nfunc readFlag(value: ref/bool) -> bool => value\n" +
             "let number = forward(7)\nlet flag = box(true)\nrequire read(number@follow@ref) == 7 and readFlag(flag@follow@ref) else => $abort(\"payload\")";
@@ -67,7 +67,7 @@ public class GenericObjectFactoryTest(ITestOutputHelper output)
     [InlineData("Rc")]
     [InlineData("Arc")]
     public void NongenericFactoriesRemainExecutable(string factory)
-        => NativeAllocationAudit.WriteFixture("GenericObjectCounterpart" + factory, $"func box(value: i32) => Kimi.Intrinsics.make{factory}(value)\nlet boxed = box(7)", 1, 1, 20);
+        => NativeAllocationAudit.WriteFixture("GenericObjectCounterpart" + factory, $"func box(value: i32) => value@{factory.ToLowerInvariant()}\nlet boxed = box(7)", 1, 1, 20);
 
     [Theory]
     [InlineData("Obj")]
@@ -75,7 +75,7 @@ public class GenericObjectFactoryTest(ITestOutputHelper output)
     [InlineData("Arc")]
     public void ContainerParametersUseConcreteFactoryPlans(string factory)
     {
-        var source = $"struct Box<T>\n    public func create(self: ref/Self) -> {factory.ToLowerInvariant()}/i32 => Kimi.Intrinsics.make{factory}(1)\nlet box = Box<i32>.init()\nlet value = box.create()\nrequire value@follow == 1 else => $abort(\"payload\")";
+        var source = $"struct Box<T>\n    public func create(self: ref/Self) -> {factory.ToLowerInvariant()}/i32 => 1@{factory.ToLowerInvariant()}\nlet box = Box<i32>.init()\nlet value = box.create()\nrequire value@follow == 1 else => $abort(\"payload\")";
         NativeAllocationAudit.WriteFixture("GenericObjectContainer" + factory, source, 1, 1, 20);
     }
 

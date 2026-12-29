@@ -51,7 +51,7 @@ public class ContentUpdateTest
     [InlineData("Arc")]
     public void DependentHandleSlotsKeepIndependentExternalReferences(string mode)
     {
-        var make = "Kimi.Intrinsics.make" + mode + "(View.init(n))";
+        var make = "View.init(n)@" + mode.ToLowerInvariant();
         var source = View + Generic + "func run(n: ref{origin a}/i32)\n    var first = " + make + "\n    var second = " + make +
             "\n    let kept: ref{a}/i32 = first.value\n    let old = change(first@uniq, " + make + ")\n    flip(first@uniq, second@uniq)\n    put(second@uniq, old@move)\n    require kept@follow == 7 and first.value == 7 and second.value == 7 else => $abort(\"external reference\")\nlet n = 7\nrun(n@ref)";
         NativeAllocationAudit.WriteFixture("ContentUpdateHandle" + mode, source, 3, 3, 72);
