@@ -1147,8 +1147,8 @@ public class ConformanceConditionTest
 
     // SPEC 15.3.5 "computed once per declaration ..., never by expanding instantiations. Each is the least fixed point", 8.3.3: a formation that
     // its own occurrence holds at other Origins, at the same Type or at a taller one, needs the conditions of both (`g2242/c2/p/perm`, `tall`); one that grows through it
-    // (`S<(T, T)>`, `S<T.(N).Next>`) ends, its declaration and its use valid (`grow-tt-v`, `grow-ev-v`);
-    // through a recursive Contract it ends with that Contract's record alone (SPEC 8.3.3, `grow-ev-use`).
+    // (`S<(T, T)>`, `S<Option<T>>`) ends, its declaration and its use valid (`grow-tt-v`, `grow-opt-use-v`). One that grows through a projection
+    // (`S<T.(N).Next>`) needs a recursive Contract and ends with that Contract's record alone (SPEC 8.3.3, `grow-ev-use`).
     [Theory]
     [InlineData("Nt<i32>", "T")]
     [InlineData("Nt<i32>", "Option<i32>")]
@@ -1163,6 +1163,7 @@ public class ConformanceConditionTest
 
     [Theory]
     [InlineData("grow-tt-v", "struct Gt<T> {origin a, origin b}\n    Self is M\n    associate M.Item is Option<ref{b}/ref{a}/i32>\n    public let z: Option<T>\n    public let w: Option<Wk<Gt<(T, T)>{a: a, b: b}>>\nfunc k(p: ref/i32, q: ref/i32) -> i32\n    p outlives q\n    let w: Option<Gt<i32>{a: p, b: q}> = .None\n    return 0\n", "")]
+    [InlineData("grow-opt-use-v", "struct Gs<T> {origin a}\n    Self is M\n    associate M.Item is Option<ref{a}/T>\n    public let r: ref{a}/T\n    public let w: Option<Wk<Gs<Option<T>>{a}>>\nfunc use<T>(x: ref{origin q}/T) -> i32\n    let w: Option<Gs<T>{q}> = .None\n    return 0\n", "")]
     [InlineData("grow-ev-use", "contract N\n    associate Next is N\nstruct Gs<T> {origin a}\n    T is N\n    Self is M\n    associate M.Item is Option<ref{a}/T>\n    public let r: ref{a}/T\n    public let w: Option<Wk<Gs<T.(N).Next>{a}>>\nfunc use<T>(x: ref{origin q}/T) -> i32\n    T is N\n    let w: Option<Gs<T>{q}> = .None\n    return 0\n", "CyclicBinding_Kd contract")]
     public void AFormationThatGrowsThroughItsEvidenceEnds(string form, string source, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, "contract M\n    associate Item\nstruct Wk<X>\n    X is M\n    public let n: i32\n" + source, records, null);
