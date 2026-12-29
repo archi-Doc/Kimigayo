@@ -316,8 +316,9 @@ public partial class TypeDagScalingTest
     // PLAN G3285, G3417 (Binding.StatedClasses): what a callee's premises supply is read whole at its call, in one table and, for a family's clause,
     // one more that says it at each Origin applied: n premises on n Type parameters ("premises"), a chain of n Contracts below one parameter
     // ("links"), and a clause of a family whose attribute stands at n Origins ("applications") cost nodes linear in n. A callee without a clause of
-    // a family pays nothing for that rule: each application of one ("free") costs one node. At 8, 16 and 32: 589, 1,173,
-    // 2,341 premises; 22, 38, 70 links; 475, 859, 1,627 applications; 102, 110, 126 free.
+    // a family pays nothing for that rule: each further application of one ("free") costs one node, and n of them no more than n plain associated Types
+    // do ("plain"), each of which the walk of the bounds that a contract hands (Binding.HandedSignatures) reads as a declaration of its own, the family's
+    // as one. At 8, 16 and 32: 589, 1,173, 2,341 premises; 22, 38, 70 links; 475, 859, 1,627 applications; 102, 110, 126 free; 150, 206, 318 plain.
     [Theory]
     [InlineData("premises")]
     [InlineData("links")]
@@ -327,7 +328,7 @@ public partial class TypeDagScalingTest
     {
         var (w8, w16, w32) = (Work(grown, 8), Work(grown, 16), Work(grown, 32));
         Assert.True(w8 != 0 && w16 <= 2 * w8 && w32 <= 2 * w16, $"{grown}: {w8} at 8, {w16} at 16, {w32} at 32");
-        Assert.True(grown != "free" || (w16 - w8 == 8 && w32 - w16 == 16), $"{grown}: {w8} at 8, {w16} at 16, {w32} at 32");
+        Assert.True(grown != "free" || (w16 - w8 == 8 && w32 - w16 == 16 && w32 <= Work("plain", 32)), $"{w8}, {w16}, {w32} for a family, {Work("plain", 32)} for plain associated Types");
 
         // The nodes that the call of h adds to g's.
         static int Work(string grown, int n) => Nodes(grown, n, "h<") - Nodes(grown, n, "// h<");
@@ -342,15 +343,17 @@ public partial class TypeDagScalingTest
             {
                 "premises" => "contract Pr<V>: H\n    Self.(H).I is Fa<V>\n",
                 "links" => Each(static i => $"contract C{i}<V>: H\n    Self.(H).I is C{i + 1}<V>\n") + $"contract C{n}<V>: Fa<V>\n",
+                "plain" => $"contract Fam\n{Each(static i => $"    associate X{i}\n")}contract Fk<V>: Fam\n    associate M is Fa<V>\n",
                 _ => $"contract Fam\n    associate X{{origin o}}\ncontract Fk<V>: Fam\n    associate {(grown == "free" ? "M" : "Fam.X{_}")} is Fa<V>\n",
             };
             var (parameters, premises) = grown == "premises" ? (Each(static i => $", T{i}"), (Func<string, string>)(key => Each(i => $"    T{i} is Pr<{key}>\n")))
                 : (", T", grown == "links" ? Links : Applied);
-            string Inputs(string origin) => family ? Each(i => $", q{i}: ref{{origin {origin}{i}}}/i32, s{i}: ref/T.(Fam).X{{{origin}{i}}}") : string.Empty;
+            string Inputs(string origin) => family ? Each(i => $", q{i}: ref{{origin {origin}{i}}}/i32, s{i}: ref/T.(Fam).X{{{origin}{i}}}")
+                : grown == "plain" ? Each(i => $", q{i}: ref{{origin {origin}{i}}}/i32, s{i}: ref/T.(Fam).X{i}") : string.Empty;
             var c = MinimalEmissionTest.Analyze("contract H\n    associate N\n    associate I\ncontract Fa<V>: H\n    Self.(H).N is V\n" + contracts +
                 $"func h<A, B{parameters}>(k: uniq/A, v: B{Inputs("z")}) -> ()\n{premises("A")}    ()\n" +
                 $"func g<{parameters[2..]}>(w: ref{{origin c}}/i32{Inputs("e")}) -> ()\n{premises("ref{c}/i32")}    var k = w\n" +
-                $"    {call}ref{{c}}/i32, ref{{c}}/i32{parameters}>(k@uniq, w{(family ? Each(static i => $", q{i}, s{i}") : string.Empty)})\n    ()\n" +
+                $"    {call}ref{{c}}/i32, ref{{c}}/i32{parameters}>(k@uniq, w{(family || grown == "plain" ? Each(static i => $", q{i}, s{i}") : string.Empty)})\n    ()\n" +
                 "public func main() -> ()\n    return\n");
             Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
             return c.Binding.IdentityClassWork;

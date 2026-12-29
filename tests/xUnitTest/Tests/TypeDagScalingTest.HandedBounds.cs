@@ -76,8 +76,9 @@ public partial class TypeDagScalingTest
             "    var t = s@move\n    q.run<S>(m@follow@ref, t@uniq)\n    m@follow = [1, 2, 3, 4]\n    let n = t@move\npublic func main() => ()\n",
             string.Empty);
 
-    // A clause whose Contract supplies its identity n steps on, and whose member names it there: the forms are asked over what the clause hands, each Type once. The Function parts of a Type
-    // are read to a fixed depth (TyCtxt.HandedCallables), which the names of the chain reach before 32 steps; from there on each step costs the same.
+    // A clause whose Contract supplies its identity n steps on, and whose member names it there: the forms are asked over what the clause hands, each Type once. The Function parts of
+    // each prefix of the chain's names are read by a walk of their own, to a fixed depth (TyCtxt.HandedBound), so up to about 32 steps the work grows faster than the chain (1,647, 3,083 and 6,870
+    // at 8, 16 and 32); past it each step costs the same (10,808 at 48), which is what stands here.
     [Fact]
     public async Task AFormThatAClauseSuppliesByStepsIsReadOncePerStep()
     {
