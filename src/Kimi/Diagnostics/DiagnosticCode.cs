@@ -195,7 +195,7 @@ public enum DiagnosticCode
 
     // Control-flow requirements checked by control-flow analysis (SPEC 14, 5, 17).
     InvalidJumpTarget_Kd,
-    UnlabeledYieldTarget_Kd,
+    DiscardedTransferTarget_Kd,
     RequireFallthrough_Kd,
     FunctionFallthrough_Kd,
     OverlappingLabel_Kd,
