@@ -166,8 +166,8 @@ public sealed partial class Binding
     private static RegionPosition Grouped(RegionPosition into, BoundOrigin by, BoundOrigin target, OriginVariance at, PairOccurrences pairs)
         => ReferenceEquals(by, target) ? into.Join(at, pairs) : into with { Meets = MeetPosition.Join(into.Meets, by, at, pairs) };
 
-    // SPEC 15.3.4: whether a node stands in the signature of a function or accessor around it, in an input's written Type or in the written result,
-    // thus in no clause, default or body. The one test of it, for the names that a signature introduces and for the lengths that it states.
+    // SPEC 15.3.4: whether a node stands in the signature of a function or accessor around it, in an input's written Type or in a function's written
+    // result, thus in no clause, default or body. The one test of it, for the names that a signature introduces and for the lengths that it states.
     private static bool InSignature(Koto node, Koto callable)
     {
         while (node.Parent is { } parent && !ReferenceEquals(parent, callable))

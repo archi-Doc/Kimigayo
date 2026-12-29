@@ -23,13 +23,6 @@ public class SpecRevisionAnalysisTest
         var structure = Assert.IsType<StructKoto>(Assert.Single(tree.RootKoto.NestedDeclarationContainers));
         var property = Assert.IsType<PropertyKoto>(Assert.Single(structure.Members));
         var getter = property.GetAccessor(PropertyAccessorKind.Get)!;
-        if (member.Contains("->", StringComparison.Ordinal))
-        {
-            Assert.NotNull(getter.ResultType);
-            Assert.Same(getter, getter.ResultType.Parent);
-            Assert.Contains(getter.ResultType, getter.Children());
-        }
-
         var text = property.ToString();
         Parse("struct Example\n    " + text.Replace("\n", "\n    "));
         var bytes = TinyhandSerializer.Serialize(tree);
@@ -38,6 +31,8 @@ public class SpecRevisionAnalysisTest
         Assert.NotNull(restored);
         restored.OnDeserialized(tree.Compilation);
         Assert.Equal(text, Assert.Single(Assert.Single(restored.RootKoto.NestedDeclarationContainers).Members).ToString());
+        Assert.Same(property.TypeKoto, getter.ResultType);
+        Assert.DoesNotContain(getter.ResultType!, getter.Children());
     }
 
     [Theory]

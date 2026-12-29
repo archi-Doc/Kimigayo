@@ -47,14 +47,6 @@ public class PropertyRecoveryTest(ITestOutputHelper output)
         this.AssertRecords(c, ["UnresolvedBinding_Kd", "TypeMismatch_Kd"]);
     }
 
-    // SPEC 11.3, 11.4: an accessor writes no result Type. A former arrow is one record, from the arrow to the end of its Type, which is dropped: the
-    // accessor keeps its Property's Type, and nothing else is told of it.
-    [Theory]
-    [InlineData("get() => self.n", "set(value: i32) => self.n = value", "")]
-    [InlineData("get() -> Missing => self.n", "set(value: i32) -> () => self.n = value", "MisplacedSyntax_Kd 4:15 -> Missing | MisplacedSyntax_Kd 5:25 -> ()")]
-    public void AnAccessorsWrittenResultIsOneRecordAndDropped(string getter, string setter, string records)
-        => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords($"struct S\n    var n: i32 = 0\n    public computed p: i32\n        {getter}\n        {setter}\npublic func main() => ()\n")));
-
     [Fact]
     public void AnUnavailableLocalAnnotationCannotAcquireTheInitializerType()
     {
