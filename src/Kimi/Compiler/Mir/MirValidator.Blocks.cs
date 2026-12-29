@@ -13,7 +13,7 @@ namespace Kimi.Compiler.Mir;
 //   region targets (Entries, DECISIONS R5-M90).
 // - Inputs: the body's blocks, statements, terminators and scopes. Outputs: UnknownKind, StatementRange, StorageLocal, EndBorrowLocal,
 //   NeverWrite, Unterminated, TargetRange, CheckTarget, Operation, Type, Unreachable and Entry findings; an Assign's rvalue goes to
-//   MirValidator.Rvalues, a Call to MirValidator.Calls, a lending write to MirValidator.Inputs, then MirUses walks the location.
+//   MirValidator.Rvalues, a Call to MirValidator.Calls, then MirUses walks the location.
 // - Invariants: Block and Terminator return false when a successor is out of range or MirUses cannot walk a location, and Validate
 //   then runs none of Diverged, Reach, Unensured and Entries; a location outside the scopes marks the body Unscoped, and Validate then
 //   skips only Entries. Entries walks the raw scope table, which MirValidator.Tables checked, not a MirBody query that trusts validated IR.
@@ -263,7 +263,6 @@ internal sealed partial class MirValidator
                 this.Report(MirViolation.Operation); // MirMoveData carries what each operand takes into its component.
             }
 
-            this.Lend(statement);
             this.acquires = statement is
             {
                 Kind: MirStatementKind.Assign, Place: { Projection: 0, Root: >= 0 },

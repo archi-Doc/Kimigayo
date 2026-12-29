@@ -74,7 +74,7 @@ public class VirtualOverrideBindingTest(ITestOutputHelper output)
     public void AnOverrideKeepsTheOriginalBoundContractAndOtherOverloads(bool reversed)
     {
         const string Base = "open struct Base<T>\n    public virtual func read(self: objref/Self, value: ref/T) -> i32 => 1\n    public func read(self: objref/Self, value: ref/bool) -> i32 => 2\n";
-        const string Child = "open struct Middle<U> : Base<U>\nstruct Derived : Middle<i32>\n    override func read(self: objref/Self, value => renamed: ref/i32) -> i32 => 3\n";
+        const string Child = "open struct Middle<U> : Base<U>\nstruct Derived : Middle<i32>\n    override func read(self: objref/Self, value as renamed: ref/i32) -> i32 => 3\n";
         var c = MinimalEmissionTest.Analyze((reversed ? Child + Base : Base + Child) + "()");
         var implementation = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(x => x.IsOverride);
         Assert.True(c.Binding.TryGetVirtualOverride(implementation, out var selected));

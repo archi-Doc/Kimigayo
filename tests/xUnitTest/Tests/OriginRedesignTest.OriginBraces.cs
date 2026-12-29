@@ -345,7 +345,7 @@ public partial class OriginRedesignTest
     [InlineData("struct Cursor {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nfunc g(r: ref/i32) -> i32\n    let h = func [] (c: Cursor{origin k}) -> i32 => 0\n    return h(Cursor.init(r))", "InvalidOriginBinding_Kd k")]
     [InlineData("func pick<T>(a: ref{origin x}/T) -> ref{x}/T => a\nspecialize func pick<i32>(a: ref{origin x}/i32) -> ref{x}/i32 => a", "InvalidOriginBinding_Kd x")]
     [InlineData("struct Cursor {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nfunc f(a: ref/i32, k: i32 = label w: do\n    let c: Cursor{origin z} = Cursor.init(a)\n    exit to w 0\n, z: ref/i32) -> i32 => k", "DuplicateBinding_Kd z, first declaration")]
-    [InlineData("alias H => Outer{origin k}.Helpers\nstruct Outer {origin o}\n    public let r: ref{o}/i32\n    public open struct Bare\n        public init() => ()\n    public contract K\n        func take(self: ref/Self) -> i32\n    public group Helpers\n        public func n() -> i32 => 0", "InvalidOriginBinding_Kd k")]
+    [InlineData("alias H = Outer{origin k}.Helpers\nstruct Outer {origin o}\n    public let r: ref{o}/i32\n    public open struct Bare\n        public init() => ()\n    public contract K\n        func take(self: ref/Self) -> i32\n    public group Helpers\n        public func n() -> i32 => 0", "InvalidOriginBinding_Kd k")]
     [InlineData("struct Outer {origin o}\n    public let r: ref{o}/i32\n    public open struct Bare\n        public init() => ()\n    public contract K\n        func take(self: ref/Self) -> i32\n    public group Helpers\n        public func n() -> i32 => 0\ncontract Q: Outer{origin k}.K", "InvalidOriginBinding_Kd k")]
     [InlineData("struct Outer {origin o}\n    public let r: ref{o}/i32\n    public open struct Bare\n        public init() => ()\n    public contract K\n        func take(self: ref/Self) -> i32\n    public group Helpers\n        public func n() -> i32 => 0\nfunc f() -> i32\n    let e = Option<Outer{origin k}.Bare>.None\n    return 0", "InvalidOriginBinding_Kd k")]
     [InlineData("struct Cursor {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nfunc f() -> i32\n    let e = Option<(Cursor{origin k}) -> i32>.None\n    return 0", "InvalidOriginBinding_Kd k")]
@@ -1116,9 +1116,9 @@ public partial class OriginRedesignTest
         => Assert.Equal(records, Unplaced(Containers + Segments + source));
 
     [Theory]
-    [InlineData("alias A => Outer{static}.G", "")]
+    [InlineData("alias A = Outer{static}.G", "")]
     [InlineData("alias Outer{static}.In", "")]
-    [InlineData("alias A => Outer{static}.In", "InvalidTypeFormation_Kd alias")] // SPEC 18.2.1: a named target is a group.
+    [InlineData("alias A = Outer{static}.In", "InvalidTypeFormation_Kd alias")] // SPEC 18.2.1: a named target is a group.
     public void AnAliasTakesBracesOnASegment(string alias, string records)
         => Assert.Equal(records, Unplaced(alias + "\n" + Containers + "struct Outer {origin o}\n    public group G\n        public func n() -> i32 => 0\n"));
 

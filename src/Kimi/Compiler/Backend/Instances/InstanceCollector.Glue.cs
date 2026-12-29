@@ -6,7 +6,7 @@ using SemanticsKind = Kimi.Compiler.Parsing.SemanticsKind;
 namespace Kimi.Compiler.Backend;
 
 // Destruction and static edges (K package 4.5 rows 7, 9 and 10, "DropGlue"; S2-S4 X3, X6, X23, X33 (a), X34; DECISIONS R5-M60, R5-M116,
-// R8-M5), the glue of what a call destroys in place, of what a Drop's group destroys and a DropGlue item's targets.
+// R8-M5), the glue of what a call destroys, of what a Drop's group destroys and a DropGlue item's targets.
 internal sealed partial class InstanceCollector
 {
     // SPEC 16.3.2, 8.15.3, 14.10.3 (PLAN G641; DECISIONS R4-M6a): a Drop's targets at its site (the template's: its location and runtime
@@ -54,7 +54,7 @@ internal sealed partial class InstanceCollector
     private int Glue(int item, SourceRef subject, BoundType type) => this.In(item, subject, type) is { } closed ? this.GlueOf(item, subject, closed) : -1;
 
     // The DropGlue item of a closed Type, keyed by what its function reads (GlueKey), for a Type whose destruction runs or releases something
-    // (MirTypes.MayNeedDrop), a call's in-place destruction's too (SPEC 15.7.1, 16.3.2; DECISIONS R5-M116: replace's published row). -1 for
+    // (MirTypes.MayNeedDrop), a call's destruction's too (SPEC 4.9.7, 16.3.2). -1 for
     // a Type with nothing to destroy or a refused edge.
     private int GlueOf(int item, SourceRef subject, BoundType closed)
         => MirTypes.MayNeedDrop(this.types, closed, [], this.seen) ? this.AdmitType(item, subject, this.GlueKey(closed), closed, null) : -1;

@@ -72,7 +72,7 @@ public class DocumentationMarkdownTest
     [Fact]
     public void MatchesExternalNamesAndReportsUnmatchedItemsOutsideLanguageDiagnostics()
     {
-        var doc = Parse("- `value`: input\n- `by`: scale\n- `factor`: internal\n- `self`: receiver", "func scale(value: i32 ! by => factor: i32) -> i32 => value * factor");
+        var doc = Parse("- `value`: input\n- `by`: scale\n- `factor`: internal\n- `self`: receiver", "func scale(value: i32 ! by as factor: i32) -> i32 => value * factor");
         Assert.Equal(new[] { 1, 1, 0, 0 }, doc.Items.ToArray().Select(x => x.ParameterMatchCount));
         Assert.Equal(2, doc.GetDiagnostics().Count());
         Assert.All(doc.GetDiagnostics(), x => Assert.Equal('`', x.Source.SourceText[x.Span.Start + 2]));

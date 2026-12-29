@@ -65,7 +65,7 @@ public partial class VirtualOverrideContractTest(ITestOutputHelper output)
     [InlineData("objuniq")]
     public void ReferenceResultsAndRepeatedInputBindersUseTheOriginalDependency(string receiver)
     {
-        var source = "open struct Base\n    public virtual func choose(self: " + receiver + "/Self, a: ref{origin source}/i32, b: ref{source}/i32) -> ref{source}/i32 => a\nstruct Derived : Base\n    override func choose(self: " + receiver + "/Self, a => x: ref/i32, b => y: ref/i32) -> ref/i32 => x\n()";
+        var source = "open struct Base\n    public virtual func choose(self: " + receiver + "/Self, a: ref{origin source}/i32, b: ref{source}/i32) -> ref{source}/i32 => a\nstruct Derived : Base\n    override func choose(self: " + receiver + "/Self, a as x: ref/i32, b as y: ref/i32) -> ref/i32 => x\n()";
         var c = MinimalEmissionTest.Analyze(source);
         var implementation = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(x => x.IsOverride);
         var origin = implementation.Parameters[1].Type.TypeOf()!.Origin;
@@ -79,7 +79,7 @@ public partial class VirtualOverrideContractTest(ITestOutputHelper output)
     [Fact]
     public void InheritanceDoesNotHideUnrelatedBodyErrors()
     {
-        var c = MinimalEmissionTest.Analyze(Original + "override func choose(self: objref/Self, value => renamed: ref/i32) -> ref/i32\n        let independent = missing\n        return renamed\n()");
+        var c = MinimalEmissionTest.Analyze(Original + "override func choose(self: objref/Self, value as renamed: ref/i32) -> ref/i32\n        let independent = missing\n        return renamed\n()");
         Assert.Contains(c.Binding.Issues, x => x.Code == DiagnosticCode.UnresolvedBinding_Kd && x.Node is IdentifierNameKoto { IdentifierName: "missing" });
         Assert.DoesNotContain(c.Binding.Issues, x => x.Code == DiagnosticCode.UnresolvedBinding_Kd && x.Node is IdentifierNameKoto { IdentifierName: "renamed" });
     }

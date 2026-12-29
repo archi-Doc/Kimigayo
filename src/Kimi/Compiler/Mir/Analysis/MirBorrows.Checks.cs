@@ -16,8 +16,7 @@ internal sealed partial class MirBorrows
 {
     /// <summary>What an access does (A3 5's access): read, borrow shared or exclusive, Move, write, destroy, or destroy observing what the
     /// Place holds (exclusive and deep, A3 5's obs; E3 leaves it no shared cut); a reservation's activation, deep as an exclusive borrow
-    /// or, for a destroying one, shallow as a write (R4-M68), and that call's observing destruction of the old value past what the write
-    /// hits (err(destroy), E11); a destruction past the destruction walk's bound is not classified (OwnershipDepthLimit_Kd, as A4's Deep); a Call's
+    /// (R4-M68); a destruction past the destruction walk's bound is not classified (OwnershipDepthLimit_Kd, as A4's Deep); a Call's
     /// or Drop's effect on a mutable static root by A4's keys, a read or a write of the whole root, shallow (SPEC 15.6.4, 15.6.2;
     /// MirBorrows.Effects). The deep kinds (<see cref="Deep"/>) are SharedBorrow through Activate.</summary>
     private enum AccessKind : byte
@@ -30,9 +29,7 @@ internal sealed partial class MirBorrows
         Activate,
         Write,
         Destroy,
-        ActivateInPlace,
         ActivateThrough, // An activation at its parent Loans' Places on a root (SPEC 15.6.3, 15.6.7), shallow: it meets a shared Loan, no reservation (R4-M68).
-        ObservePast, // err(destroy): the Loans an observing destruction hits and the destroying activation's write does not, in every mode.
         Unclassified,
         EffectRead, // A read key: it meets a unique Loan, or one the call activates (W6).
         EffectWrite, // A write key or an unknown effect: it meets a Loan in any mode.
@@ -166,7 +163,7 @@ internal sealed partial class MirBorrows
     private bool CarrierRead(int carried, in Candidate candidate) => carried != 0 && candidate.Shared && this.sets.Contains(carried, this.loanBase + candidate.Loan);
 
     // Whether a candidate of an access's check set conflicts with it (A3 5's conflicts and hits): a write, Move, exclusive borrow,
-    // destruction or write key with any mode (err(destroy) too), a read, shared borrow or read key with a unique one, an activation with
+    // destruction or write key with any mode, a read, shared borrow or read key with a unique one, an activation with
     // one shared in the holder found (R4-M68: an exclusive Loan that hits the reservation was met where the later Borrow was formed or
     // activated, SPEC 15.6.7), and at a parent Loan's Place with a shared Loan alone: a reservation that exclusive parent hits was met so.
     private bool Conflicts(int c, int root, ReadOnlySpan<MirStep> steps, AccessKind kind, int taking)
@@ -175,7 +172,7 @@ internal sealed partial class MirBorrows
         this.Work++;
         var meets = kind switch
         {
-            AccessKind.Activate or AccessKind.ActivateInPlace => !candidate.Unique,
+            AccessKind.Activate => !candidate.Unique,
             AccessKind.ActivateThrough => this.loans[candidate.Loan].Mode == MirRefKind.Shared,
             _ => this.Unique(candidate, kind) || kind is not (AccessKind.Read or AccessKind.SharedBorrow or AccessKind.EffectRead),
         };
@@ -184,8 +181,8 @@ internal sealed partial class MirBorrows
 
     // hits(A, X, k) (A3 5, E1, E3): never where X is a raw Place borrow's Loan, its fresh anchor's, compared with no Place not derived from
     // it (SPEC 5.2.2, 15.6.2; DECISIONS R4-M156), whatever k; else within(A, X), or within(X, A) where the access is deep, or no borrow Deref
-    // of X lies below A, or it writes, destroys or activates in place a prefix of a Loan that sits in its reservation holder across borrow
-    // Derefs (E1, SPEC 15.6.7); err(destroy) hits what a deep access does and the write does not (E11). At a parent Loan's Place the access is
+    // of X lies below A, or it writes or destroys a prefix of a Loan that sits in its reservation holder across borrow
+    // Derefs (E1, SPEC 15.6.7). At a parent Loan's Place the access is
     // every parent on the root at once, through the parents' trie (MirBorrows.Activations' Through), shallow, as no steps of its own. X's
     // steps are those up to its receiver (Loan.ReceiverSteps): a Loan through an Array's element is its index call's receiver Loan, of the
     // Array, past the element's Deref too (SPEC 4.7.1, 15.6.2, 15.6.3; Through states the same).
@@ -207,22 +204,21 @@ internal sealed partial class MirBorrows
             return false;
         }
 
-        var past = kind == AccessKind.ObservePast; // The write's hits, negated.
         if (steps.Length >= loan.ReceiverSteps || Deep(kind))
         {
-            return !past;
+            return true;
         }
 
-        var route = kind is AccessKind.Write or AccessKind.Destroy or AccessKind.ActivateInPlace or AccessKind.ObservePast && this.Reserved(candidate, kind);
+        var route = kind is AccessKind.Write or AccessKind.Destroy && this.Reserved(candidate, kind);
         for (var i = steps.Length; i < loan.ReceiverSteps; i++)
         {
             if (!route && this.loanSteps[loan.Start + i].Class is MirStepClass.Shared or MirStepClass.Uniq)
             {
-                return past;
+                return false;
             }
         }
 
-        return !past;
+        return true;
     }
 
     // Whether a Loan of the check set sits in its reservation holder, where its two-phase mode is shared, as the access sees it (Unique).
