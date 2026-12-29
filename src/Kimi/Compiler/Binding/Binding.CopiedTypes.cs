@@ -6,8 +6,8 @@ namespace Kimi.Compiler;
 
 // The Types that one body Copies by Binding's decision (SPEC 3.5.2; DECISIONS BU-88).
 // - Responsibility: gathering them where Binding published each decision, for the readers that check what the builder makes of it.
-// - Inputs: each node's Type with its Adjust and its plan row's (HirTables.AdjustOf, PlanOf); the Type of the Place that an Error reads at a kept
-//   operand and that is proven Copy there (KeptCopy), whatever its form's take; a formed Closure's Storage.
+// - Inputs: each node's Type with its Adjust and its plan row's (HirTables.AdjustOf, PlanOf); the Type of the Place that an Error reads by a Copy at
+//   a kept operand (KeptCopy), whatever its form's take; a Closure's Storage.
 // - Not among them: a case site's Type, and the Copies that no node decides, an operand of a built-in integer operation and a default's
 //   copy at a call, which MirValidator judges by the operation and by the template.
 // - Prohibitions: no proof and no decision of its own.
@@ -31,8 +31,7 @@ public sealed partial class Binding
                 this.types.Add(TyCtxt.Below(type, HirTables.PlaceOf(node).Layers)!);
             }
 
-            // A failed capture leaves its Closure without a Type (SPEC 7.7.2).
-            if (type is not null && node is FunctionKoto function && ClosureDef.Of(function) is { } closure)
+            if (node is FunctionKoto function && ClosureDef.Of(function) is { } closure)
             {
                 foreach (var row in closure.Storage)
                 {

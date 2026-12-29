@@ -101,9 +101,9 @@ internal partial struct HirTables
     /// <returns>Whether the Error's form takes it as an invocation's input.</returns>
     internal static bool KeptInput(Koto kept) => PlanOf(kept).KeptInput;
 
-    /// <summary>Gets whether what the form of its Error reads at a kept operand is proven Copy (SPEC 3.5.2; <see cref="PlanRow.KeptCopy"/>).</summary>
+    /// <summary>Gets whether the read of a kept operand by the form of its Error is a Copy (SPEC 3.5.2; <see cref="PlanRow.KeptCopy"/>).</summary>
     /// <param name="kept">A kept operand of an Error.</param>
-    /// <returns>Whether it is proven there.</returns>
+    /// <returns>Whether its read is a Copy.</returns>
     internal static bool KeptCopy(Koto kept) => PlanOf(kept).KeptCopy;
 
     /// <summary>Publishes the Op, Completion, Adjust and PlaceShape columns of the source modules from the latest completed Binding pass,
@@ -727,8 +727,8 @@ internal struct PlanRow
     internal bool KeptInput;
 
     /// <summary>Whether the form reads the kept operand (<see cref="KeptAdjust"/>) and the Place read, below the operand's followed layers
-    /// (<see cref="HirPlace.Layers"/>), is of a Type that the proof at the operand gives as Copy (SPEC 3.5.2), whatever the take: a Subject
-    /// that its match borrows too. MIR reads a Place of such a Type by a Copy (Binding.CopiedTypes; DECISIONS R7-M78, BU-88). Written and cleared with <see cref="KeptAdjust"/>.</summary>
+    /// (<see cref="HirPlace.Layers"/>), is of a Copy Type (SPEC 3.5.2) by Binding's rule and the premises at the operand, whatever the take: a Subject
+    /// that its match borrows too. MIR reads such a Place by a Copy (DECISIONS R7-M78, BU-88). Written and cleared with <see cref="KeptAdjust"/>.</summary>
     internal bool KeptCopy;
 
     // An Int128 would align the row to 16 bytes; two halves keep it at 64 (56 before the kept operand's take: Unsafe.SizeOf, D-986).

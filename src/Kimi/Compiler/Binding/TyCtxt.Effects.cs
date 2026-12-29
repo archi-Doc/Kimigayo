@@ -166,8 +166,12 @@ internal sealed partial class TyCtxt
     internal sealed class CopyFacts(Binding binding, Func<BoundType, bool> premised)
     {
         private readonly Dictionary<BoundType, bool?> answers = new();
+        private readonly List<BoundType> parts = []; // Those of each Type whose answer is asked now, the innermost last.
 
         internal bool Copy(BoundType type) => this.Answer(type) == true;
+
+        // Forgets the answers: the evidence is another one now.
+        internal void Restart() => this.answers.Clear();
 
         // False: the rule says no of the Type or a part of it, and a premise that says otherwise is refused (SPEC 8.8); null: premises
         // decide it, and the door has no evidence.
@@ -175,13 +179,15 @@ internal sealed partial class TyCtxt
         {
             if (!this.answers.TryGetValue(type, out var copy))
             {
-                copy = binding.CopyGroundOf(type, out var parts) switch
+                var first = this.parts.Count;
+                copy = binding.CopyGroundOf(type, this.parts) switch
                 {
                     Binding.CopyGround.Yes => true,
                     Binding.CopyGround.No => false,
-                    Binding.CopyGround.Parts => parts.Aggregate((bool?)true, (all, part) => all & this.Answer(part)),
+                    Binding.CopyGround.Parts => this.All(first),
                     _ => null,
                 };
+                this.parts.RemoveRange(first, this.parts.Count - first);
                 copy ??= premised(type) ? true : null;
                 this.answers.Add(type, copy);
             }
@@ -192,5 +198,17 @@ internal sealed partial class TyCtxt
         // Whether a value at a position may be written through: not one behind which no exclusive layer stands, as the declarations show it or the premises
         // do, that prove a hidden part Copy (SPEC 3.5, 15.6).
         internal bool Exclusive(in OriginPlace at) => at.Exclusive && (at is not { ExclusiveLayers: 0, Hidden: { } hidden } || !this.Copy(hidden));
+
+        private bool? All(int first)
+        {
+            bool? all = true;
+            var end = this.parts.Count;
+            for (var i = first; i < end; i++)
+            {
+                all &= this.Answer(this.parts[i]);
+            }
+
+            return all;
+        }
     }
 }

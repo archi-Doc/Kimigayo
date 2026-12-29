@@ -23,11 +23,15 @@ public sealed partial class Binding
     }
 
     // SPEC 3.5.2 (DECISIONS BU-88): the one rule of Copy for every reader after Binding: Yes, No, Parts or Premises. Of a declaration it reads the
-    // opt-in that stands and judges none, which is NominalCopy's part. CopyOperationTest's table holds the two together.
-    internal CopyGround CopyGroundOf(BoundType type, out IReadOnlyList<BoundType> parts)
+    // opt-in that stands and judges none, which is NominalCopy's part. CopyOperationTest's table holds the two together. `parts` gets the parts at its end.
+    internal CopyGround CopyGroundOf(BoundType type, List<BoundType> parts)
     {
-        parts = type.Components;
         var ground = CopyByForm(type);
+        if (ground == CopyGround.Parts)
+        {
+            parts.AddRange(type.Components);
+        }
+
         if (ground != CopyGround.Declaration)
         {
             return ground != CopyGround.None ? ground : throw new InvalidOperationException($"A {type.Kind} Type has no Copy after Binding (InternalInvariant).");
@@ -41,8 +45,7 @@ public sealed partial class Binding
         }
 
         // SPEC 8.8: a condition `X is Copy` of a Type parameter asks the argument there; any other is the proof's.
-        var arguments = new BoundType[conditions.Operands.Length];
-        for (var i = 0; i < arguments.Length; i++)
+        for (var i = 0; i < conditions.Operands.Length; i++)
         {
             if (HirTables.Constraint((IsKoto)conditions.Operands[i]) is not { Kind: ConstraintKind.Contract, Subject: { Kind: BoundTypeKind.Parameter } parameter } condition ||
                 !ReferenceEquals(condition.Contract, this.Library.Copy) || this.StoredType(parameter, type) is not { } argument)
@@ -50,10 +53,9 @@ public sealed partial class Binding
                 return CopyGround.Premises;
             }
 
-            arguments[i] = argument;
+            parts.Add(argument);
         }
 
-        parts = arguments;
         return CopyGround.Parts;
     }
 

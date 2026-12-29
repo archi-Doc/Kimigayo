@@ -4,8 +4,8 @@
 // Input: that pass's decisions and syntax slots. Output: Op, Completion, Adjust and Place columns (the jump binding writes the jump
 // target rows) and the plan rows' published facts, an explicit discard's in-place destruction among them (DestroysInPlace), and
 // the take by which a kept operand's Error's form reads it whole and whether it takes it as an invocation's input (KeptAdjust and
-// KeptInput: the Adjust rule run for the Error's form, DECISIONS D-986), whether what it reads so is Copy (KeptCopy: the proof at the
-// operand), and the container occurrence of a generic container's static at each of its names (StaticOwner).
+// KeptInput: the Adjust rule run for the Error's form, DECISIONS D-986), whether what it reads so is Copy (KeptCopy: Binding's rule and
+// the premises at the operand), and the container occurrence of a generic container's static at each of its names (StaticOwner).
 // Publication is versioned and reused; it decides nothing beyond Binding's existing facts.
 // The walk is a lasting component: it holds what a node's parent gives it (the parent, its Op, the position, the capability its use needs
 // with a by-case need's decider) and passes those to the rows' rules, which read no walk state.
@@ -88,6 +88,10 @@ public sealed partial class Binding
         // The jumps a rejected labeled do's subtree holds (Keeps), one walk reused across nodes and passes.
         private TargetWalk? targets;
 
+        // The rule of Copy with the proof at one kept operand (IsKeptCopy), one door reused across operands and passes.
+        private TyCtxt.CopyFacts? keptFacts;
+        private Koto? kept;
+
         // The running publish's number, which the FormReads rows it writes carry: advanced by Binding.NextQuery at each Publish.
         private uint publication;
 
@@ -104,9 +108,9 @@ public sealed partial class Binding
             if (parentOp == HirOp.Error && position == HirPosition.Evaluated)
             {
                 this.uses.FixAdjust(node, new(HirAcquire.None, HirAdaptation.None), default); // A kept operand of an Error (Keeps), used in place.
-                // Its Error's form's take of its whole Place, whether the form takes it as an invocation's input (DECISIONS D-986) and whether what it reads is proven Copy.
+                // Its Error's form's take of its whole Place, whether the form takes it as an invocation's input (DECISIONS D-986) and whether the read is a Copy.
                 var (take, input) = FormReads.Of(binding, node, this.publication);
-                var copy = take.Reads && TyCtxt.Below(HirTables.TypeOf(node), this.Layers(node, parent, parentOp)) is { } read && binding.ProveCopy(read, node) == ConstraintProof.Proven;
+                var copy = take.Reads && this.IsKeptCopy(node, this.Layers(node, parent, parentOp));
                 ref var kept = ref HirTables.PlanFor(node, take != default || input);
                 (kept.KeptAdjust, kept.KeptInput, kept.KeptCopy) = (take, input, copy);
             }
@@ -348,6 +352,21 @@ public sealed partial class Binding
             }
 
             return layers;
+        }
+
+        // SPEC 3.5.2, 23.1.2: whether the Place that an Error's form reads at a kept operand, below the layers followed there, is of a Copy Type, by the
+        // rule and, where premises decide, by those at the operand (PlanRow.KeptCopy): a take that borrows it says nothing of that.
+        private bool IsKeptCopy(Koto kept, int layers)
+        {
+            if (TyCtxt.Below(HirTables.TypeOf(kept), layers) is not { } type)
+            {
+                return false;
+            }
+
+            this.kept = kept;
+            this.keptFacts ??= new(binding, x => binding.ProveCopy(x, this.kept!) == ConstraintProof.Proven);
+            this.keptFacts.Restart();
+            return this.keptFacts.Copy(type);
         }
     }
 }
