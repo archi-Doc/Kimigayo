@@ -796,8 +796,8 @@ public partial class TypeIdentityTest
     // dropped fact answers. fan-*: a finite chain of Contracts (Fan), the largest supply within the limit (in: its answers stand) and nine
     // small ones in one declaration (Again: out, and every other row). Labels: -v valid (refused at the limit, which 8.3.3 allows), the others invalid. recursive-*: a
     // Contract over its own argument is its declaration's error, CyclicBinding_Kd at each such Contract (SPEC 8.3.3, PLAN G2978), whose
-    // premise supplies nothing: no limit, whatever the growth (one argument, a shared one (dag), two links by turns (swing, where no clause of the two gives `U is G`: a record of its own), three Contracts in
-    // either order of their clauses (flip)).
+    // premise supplies nothing: no limit, whatever the growth (one argument, a shared one (dag), two links by turns (swing), three Contracts in
+    // either order of their clauses (flip)). No clause of these Contracts gives `T is G`, so the use's miss is a record of its own (SPEC 23.1.2).
     public static TheoryData<string, string, string> SupplyLimitRows => new()
     {
         { "fan-in-v", Fan(-2, "G") + NeedG + FanOf("T", "T"), string.Empty },
@@ -813,12 +813,12 @@ public partial class TypeIdentityTest
         { "fan-call-v", Fan(-4) + TwoBelow("Callable<() -> i32>") + NeedCall + "func f<T>(x: ref/T) -> i32\n    T is F0<T, i32>\n    " + Again + "\n    T is Two<T>\n    return need(x)\n", "AnalysisLimit_Kd: func f<T>(x: ref/T) -> i32" },
         { "fan-call-i", Fan(-4) + TwoBelow("Callable<() -> i64>") + NeedCall + "func f<T>(x: ref/T) -> i32\n    T is F0<T, i32>\n    " + Again + "\n    T is Two<T>\n    return need(x)\n", "AnalysisLimit_Kd: func f<T>(x: ref/T) -> i32" },
         { "fan-silent-v", Fan(-4) + "group K\n    public func needs<X>(x: ref/X)\n        X is G\n        ()\nstruct S<T>\n    T is F0<T, i32>\n    " + Again + "\n    T is G\n    public func a(self: ref/Self, x: ref/T) => K.needs(x)\n", "AnalysisLimit_Kd: struct S<T>" }, // the limit is the scope's that states the premise
-        { "recursive-own-i", "contract F0<A, B>\n    A is F0<Self, Option<B>>\ncontract G\n" + NeedG + FanOf("T", "T"), "CyclicBinding_Kd: contract F0<A, B>" },
-        { "recursive-dag-i", "contract F0<A, B>\n    A is F0<Self, (B, B)>\ncontract G\n" + NeedG + FanOf("T", "T"), "CyclicBinding_Kd: contract F0<A, B>" },
+        { "recursive-own-i", "contract F0<A, B>\n    A is F0<Self, Option<B>>\ncontract G\n" + NeedG + FanOf("T", "T"), "CyclicBinding_Kd: contract F0<A, B> | UnprovenConstraint_Kd: let p = needG<T>()" },
+        { "recursive-dag-i", "contract F0<A, B>\n    A is F0<Self, (B, B)>\ncontract G\n" + NeedG + FanOf("T", "T"), "CyclicBinding_Kd: contract F0<A, B> | UnprovenConstraint_Kd: let p = needG<T>()" },
         { "recursive-swing-i", Swing("A, B", "Self.(H).N.(H).N is K2<A, (Self, B)>", "U, E"), "CyclicBinding_Kd: contract K2<A, B>: H | CyclicBinding_Kd: contract K3<A, B>: H | UnprovenConstraint_Kd: return needG<U>()" },
         { "recursive-swing-param-i", Swing("A, B, C", "C is K2<A, (Self, B), Self>", "U, E, U"), "CyclicBinding_Kd: contract K2<A, B, C>: H | CyclicBinding_Kd: contract K3<A, B, C>: H | UnprovenConstraint_Kd: return needG<U>()" },
-        { "recursive-flip-i", Flip(true), "CyclicBinding_Kd: contract D0<A, B> | CyclicBinding_Kd: contract D1<A, B> | CyclicBinding_Kd: contract D2<A, B>" },
-        { "recursive-flip-back-i", Flip(false), "CyclicBinding_Kd: contract D0<A, B> | CyclicBinding_Kd: contract D1<A, B> | CyclicBinding_Kd: contract D2<A, B>" },
+        { "recursive-flip-i", Flip(true), "CyclicBinding_Kd: contract D0<A, B> | CyclicBinding_Kd: contract D1<A, B> | CyclicBinding_Kd: contract D2<A, B> | UnprovenConstraint_Kd: return needG<T>()" },
+        { "recursive-flip-back-i", Flip(false), "CyclicBinding_Kd: contract D0<A, B> | CyclicBinding_Kd: contract D1<A, B> | CyclicBinding_Kd: contract D2<A, B> | UnprovenConstraint_Kd: return needG<T>()" },
     };
 
     // A reader that finds one candidate two Contracts below the use's Type, with the second behind another premise: each has its own rule's
