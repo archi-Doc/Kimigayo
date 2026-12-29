@@ -198,7 +198,8 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.5: marks every region that Final's bodies take as its value (LocalRegion.Taken), after the last proof has named its own (Take): those that a
-    // Closure carries, and those that are read with a proof's (ReadWith), in turn; one that is taken by case joins those that its body reads by case (ValuedRegions).
+    // Closure carries, and those that are read with a proof's (ReadWith), in turn; each joins those that its body reads by value (ValuedRegions), as what it is taken as, or
+    // whether it is, can differ by Semantics case (SPEC 8.15.2; PLAN G3630).
     private void MarkTaken()
     {
         for (var i = 0; i < this.nodes.Count; i++)
@@ -233,9 +234,9 @@ public sealed partial class Binding
             this.taken.Clear();
         }
 
-        foreach (var (region, _) in this.localRegions)
+        foreach (var (region, row) in this.localRegions)
         {
-            if (!this.TakenBinders(region).IsNone)
+            if (row.Taken != 0 && !this.PairMask(region).IsNone)
             {
                 this.ValuedRegions(region.Body).Add(region);
             }

@@ -115,8 +115,8 @@ internal sealed partial class TyCtxt
     // atom): A5 chooses a derived edge's oracle by its in-edge's row, as for every row edge, and by the ends only for a containment in-edge.
     internal int MeetAtom(ExecutableBody body, int a, int b, SourceRef site) => binding.MeetAtomIn(body, a, b, site);
 
-    // SPEC 15.3.6, 15.6.5: the index of a table meet with each region of the body it names read as its value, where one is read (Binding.ReadAt), over the class's
-    // case set (B, F) (RS-6b c2a), in turn (A5's meet law); the meet itself where none is.
+    // SPEC 15.3.6, 15.6.5: the index of a table meet with each region of the body it names read as its value, where one is read (Binding.ReadOperandImage), over the
+    // class's case set (B, F) (RS-6b c2a), in turn (A5's meet law); the meet itself where none is.
     internal int ReadMeet(ExecutableBody body, int meet, BorrowPattern borrows, BorrowPattern numbers, SourceRef site)
         => binding.ReadMeetIn(body, meet, borrows, numbers, site);
 

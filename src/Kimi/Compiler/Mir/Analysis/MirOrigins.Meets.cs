@@ -8,7 +8,7 @@ namespace Kimi.Compiler.Mir;
 //   meet of them alone (ByForm), an edge u -> (g1 and ... and gn) at that edge's site and row for each choice of one bound gi per operand,
 //   judged as any edge into a Fixed node;
 //   first, the same in-edge into m read, m with each region it names read as its value in the class's case, where one is read
-//   (TyCtxt.ReadMeet, Binding.ReadAt; SPEC 15.6.5, 15.3.6; PLAN G1975, G3630), a Fixed node judged as any derived edge, a meet
+//   (TyCtxt.ReadMeet, Binding.ReadOperandImage; SPEC 15.6.5, 15.3.6; PLAN G1975, G3630), a Fixed node judged as any derived edge, a meet
 //   with a region left closed below, one region followed as any inner node; and likewise each in-edge into a region whose value left a bound out
 //   (ReadsShorter; PLAN G2297, G2267), a meet of one, but from a node with that same reading, whose own in-edges are
 //   related to it: a meet's or such a region's, and any one's that the reader took with this one, as every relation gives where none only checks it (OnlyChecked).

@@ -96,10 +96,9 @@ public sealed partial class MirOriginsTest
 
     // SPEC 15.3.6 (`a outlives (a and b)`), 15.6.5, 23.1.2 (PLAN G3240): a meet's relation to a longer meet that names each of its operands holds by its
     // form, so what is above the shorter one is asked there alone: a local's Borrow and a parameter, each refused once, at u; the same behind a
-    // chain of joins, at the relation into its last end; and in each Semantics case. `last` and `held`: the shorter meet is read as x (xS in held), its operand
-    // without a candidate, of which nothing is asked, so what the longer one is read as, (x and p), is asked of what is above it: a Closure that
-    // captures u2 holds it as xS, and without `a outlives g` it handed a borrow out as `{g}` that a does not outlive (got 77 of a freed value). There
-    // a relation is refused again at u. `walk`: what bounds vS stands beyond a chain of such meets, s0 to s2, so the walk from vS goes through it.
+    // chain of joins, at the relation into its last end; and in each Semantics case. `last`: x has no candidate, so y, which it bounds, has none
+    // either and nobody takes it: `a` owes h and p alone, not g (PLAN G3630). `held`: a Closure that captures u2 holds y as xS, so `a` owes g, where xS
+    // leads: without `a outlives g` the Closure handed a borrow out as `{g}` that a does not outlive (got 77 of a freed value). `walk`: what bounds vS stands beyond a chain of such meets, s0 to s2, so the walk from vS goes through it.
     [Theory]
     [InlineData("mfin", "z@ref", "", "UnsatisfiedOriginRelation_Kd z@ref")]
     [InlineData("mfix", "a", "", "UnprovenOriginRelation_Kd a")]
@@ -109,9 +108,9 @@ public sealed partial class MirOriginsTest
     [InlineData("join", "a", "    a outlives q\n", "")]
     [InlineData("case", "a", "", "UnprovenOriginRelation_Kd a @owner|UnprovenOriginRelation_Kd a @ref")]
     [InlineData("case", "a", "    a outlives q\n", "")]
-    [InlineData("last", "a", "    a outlives g\n", "UnprovenOriginRelation_Kd a|UnprovenOriginRelation_Kd u")]
-    [InlineData("last", "a", "    a outlives h\n", "UnprovenOriginRelation_Kd u")]
-    [InlineData("held", "a", "    a outlives h\n", "UnprovenOriginRelation_Kd u")]
+    [InlineData("last", "a", "    a outlives g\n", "UnprovenOriginRelation_Kd a")]
+    [InlineData("last", "a", "    a outlives h\n", "")]
+    [InlineData("held", "a", "    a outlives h\n", "UnprovenOriginRelation_Kd Option<K{s: origin xS, t: g}>")]
     [InlineData("held", "a", "    a outlives h\n    a outlives g\n", "")]
     [InlineData("walk", "a", "    a outlives h\n", "UnprovenOriginRelation_Kd a")]
     [InlineData("walk", "a", "    a outlives h\n    a outlives g\n", "")]
@@ -283,12 +282,13 @@ public sealed partial class MirOriginsTest
     }
 
     // SPEC 15.3.6 ("equal and solved as one"; PLAN G3984): y and w bound each other, so whether their upper bounds give them a candidate is asked of xS, the one from outside,
-    // which has none, and both read h: the Closure handed `a` out as `{g}` (77 of a freed value for 41). In `case` they read h where s is ref alone. `down`: a Closure's
+    // which has none, and both read h: the Closure handed `a` out as `{g}` (77 of a freed value for 41). In `case` they read h where s is ref alone, and xS, which leads to g, where s is owner
+    // (PLAN G3630). `down`: a Closure's
     // `{y}` leads to `{h}`, which was refused.
     [Theory]
     [InlineData("one", "", "UnprovenOriginRelation_Kd u")]
     [InlineData("one", "    h outlives g\n", "")]
-    [InlineData("case", "", "UnprovenOriginRelation_Kd u @ref")]
+    [InlineData("case", "", "UnprovenOriginRelation_Kd Option<K{s: origin xS, t: g}> @owner|UnprovenOriginRelation_Kd u @ref")]
     [InlineData("case", "    h outlives g\n", "")]
     [InlineData("down", "", "")]
     public void ACycleReadsTheSideThatItsBoundsFromOutsideGive(string form, string given, string problems)
@@ -304,7 +304,8 @@ public sealed partial class MirOriginsTest
 
     // SPEC 15.6.5 ("A region outlives its candidate ... where a Closure captures a value whose Type carries the region"), 15.3.6 ("No candidate": as if what its bounds form were its candidate; PLAN G3630):
     // a Closure that captures a value at y reads y as xS, so `a`, let into (y and xS), must outlive what xS leads to. Nothing asked it where that read left one operand, and the Closure handed `a` out as
-    // `{g}` (77 of a freed value for 41): `value` by its parameter, `capture` by u, `case` where s is ref. Nobody takes y in `none`, nor in `free`, where y has a place in one case alone and two such bounds.
+    // `{g}` (77 of a freed value for 41): `value` by its parameter, `capture` by u, `case` where s is ref, `side` where y, taken in each case,
+    // is read as xS where s is ref alone. Nobody takes y in `none`, nor in `free`, where y has a place in one case alone and two such bounds.
     [Theory]
     [InlineData("value", "", "UnprovenOriginRelation_Kd Option<K{s: origin xS, t: g}>")]
     [InlineData("value", "    a outlives g\n", "")]
@@ -312,18 +313,21 @@ public sealed partial class MirOriginsTest
     [InlineData("capture", "    a outlives g\n", "")]
     [InlineData("case", "", "UnprovenOriginRelation_Kd Option<K{s: origin xS, t: g}> @ref")]
     [InlineData("case", "    a outlives g\n", "")]
+    [InlineData("side", "", "UnprovenOriginRelation_Kd a @ref")]
+    [InlineData("side", "    a outlives m\n", "")]
     [InlineData("none", "", "")]
     [InlineData("free", "", "")]
     public void AMeetOwesTheEndsOfAnOperandThatAClosureTakes(string form, string given, string problems)
     {
-        var layer = form == "case" ? "s" : "ref";
+        var layer = form is "case" or "side" ? "s" : "ref";
         var program = "struct K {origin s, origin t}\n    s outlives t\n    public let v: ref{s}/i32\n    public let w: ref{t}/i32\n    public init(v: ref{s}/i32, w: ref{t}/i32)\n        self.v = v\n        self.w = w\n" +
-            $"func f<s/T>(a: ref/i32, g: ref/i32, h: ref/i32, q: Option<s/T>) -> {layer}{{g}}/i32\n    s is owner or ref\n    a outlives h\n{given}    var k: Option<K{{s: origin xS, t: g}}> = .None\n" +
-            $"    var cy: Option<{(form == "free" ? "s" : "ref")}{{origin y}}/i32> = .None\n    let e0: Option<ref{{y}}/ref{{xS}}/i32> = .None\n    let e1: Option<ref{{h}}/ref{{y}}/i32> = .None\n    let u: ref{{y and xS}}/i32 = a\n" +
+            $"func f<s/T>(a: ref/i32, g: ref/i32, h: ref/i32, m: ref/i32, q: Option<s/T>) -> {layer}{{g}}/i32\n    s is owner or ref\n    a outlives h\n    m outlives g\n    m outlives h\n{given}" +
+            $"    var k: {(form == "side" ? "K{s: origin xS, t: g} = K.init(v: m, w: g)" : "Option<K{s: origin xS, t: g}> = .None")}\n" +
+            $"    var cy: Option<{(form == "side" ? "((ref{origin y}/i32) -> i32, s{y}/i32)" : form == "free" ? "s{origin y}/i32" : "ref{origin y}/i32")}> = .None\n    let e0: Option<ref{{y}}/ref{{xS}}/i32> = .None\n    let e1: Option<ref{{h}}/ref{{y}}/i32> = .None\n    let u: ref{{y and xS}}/i32 = a\n" +
             (form is "none" or "free" ? "    var k2: Option<K{s: origin zS, t: g}> = .None\n    let e2: Option<ref{y}/ref{zS}/i32> = .None\n    return g\n" :
-                $"    let cc: Option<{layer}{{y}}/i32> = .None\n    let e = func [k@move, cc@move{(form == "capture" ? ", u] () -> ref{g}/i32 => u\n    return e()" : $"] (v: ref{{y and xS}}/i32) -> {layer}{{g}}/i32 => v{(form == "case" ? "@follow@s" : string.Empty)}\n    return e(u)")}\n");
+                $"    let cc: Option<{(form == "case" ? "s" : "ref")}{{y}}/i32> = .None\n    let e = func [k@move, cc@move{(form == "capture" ? ", u] () -> ref{g}/i32 => u\n    return e()" : $"] (v: ref{{y and xS}}/i32) -> {layer}{{g}}/i32 => v{(layer == "s" ? "@follow@s" : string.Empty)}\n    return e(u)")}\n");
         var c = MirBuildTest.Compile(program + Main);
-        Assert.Equal(problems, string.Join('|', form == "case" ? OriginsByCase(c) : Origins(c)));
+        Assert.Equal(problems, string.Join('|', layer == "s" ? OriginsByCase(c) : Origins(c)));
     }
 
     // SPEC 15.3.6 ("In a meet that is an upper bound, such an operand gives nothing as well: the other operands give the candidate"), 8.15.2: x0 is (a and b) where s is a borrow and b where not, so wy

@@ -1043,19 +1043,21 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6: whether `region` is on the `var` path and reads its lower bounds in the case whose borrows are `borrows` (CaseLowers).
-    private bool ReadsLowers(BoundOrigin region, BorrowPattern borrows) => this.RowIn(region, borrows).Lowers;
+    private bool ReadsLowers(BoundOrigin region, BorrowPattern borrows)
+        => this.InCase(region, borrows, static (binding, set, variable, body) => binding.CaseLowers(set, variable, body));
 
     // SPEC 15.3.6 ("equal and solved as one"): whether the variable of `region`, on the `var` path, has a candidate in the case whose borrows are `borrows`, by the side that it reads there.
     private bool HasCandidateAt(BoundOrigin region, BorrowPattern borrows)
-        => this.RowIn(region, borrows) is var row && (row.Lowers ? this.HasCandidate(region, borrows, true) : row.Upper);
+        => this.ReadsLowers(region, borrows)
+            ? this.HasCandidate(region, borrows, true)
+            : this.InCase(region, borrows, static (binding, set, variable, body) => binding.UppersGive(set, variable, body));
 
-    // The position of `region`'s variable in the case whose borrows are `borrows` (CasePosition), its direction there (CaseLowers) and whether it has a candidate
-    // by its upper bounds, where it reads them (UppersGive), over the rows alone; Unused and false off the `var` path (ReadsVarPath).
-    private (OriginVariance At, bool Lowers, bool Upper) RowIn(BoundOrigin region, BorrowPattern borrows)
+    // `ask` of the set of `region`'s variable in the case whose borrows are `borrows` (CaseSet), over the rows alone; false off the `var` path (ReadsVarPath).
+    private bool InCase(BoundOrigin region, BorrowPattern borrows, Func<Binding, int, int, Koto?, bool> ask)
     {
         if (!this.ReadsVarPath(region, this.Region(region)))
         {
-            return default;
+            return false;
         }
 
         var (body, sets, (members, variables, at)) = (this.RegionBody(region), this.caseSets.Count, this.BeginOutlivesRun());
@@ -1063,9 +1065,7 @@ public sealed partial class Binding
         {
             this.OutlivesCycles(region, body);
             var variable = this.regionVariables[region];
-            var set = this.CaseSet(region, variable, body, borrows);
-            var (position, lowers) = (this.CasePosition(set), this.CaseLowers(set, variable, body));
-            return (position, lowers, !lowers && this.UppersGive(set, variable, body));
+            return ask(this, this.CaseSet(region, variable, body, borrows), variable, body);
         }
         finally
         {

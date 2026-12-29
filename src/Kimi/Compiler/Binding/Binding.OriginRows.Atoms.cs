@@ -75,7 +75,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6 ("Each variable's other bounds are then checked against its candidate"), 15.6.5 (the owner's O-728 (A)), 8.15.2 (PLAN
-    // G1975, G2006, G2034, G3630): the index of a table meet with each region of `body` it names read as its value, where ReadAt reads one, in the Semantics case whose
+    // G1975, G2006, G2034, G3630): the index of a table meet with each operand that is a region of `body` read as its value (ReadOperandImage) in the Semantics case whose
     // borrow binders are `borrows`, over the class's cases Exact(borrows, numbers) (RS-6b c2a: a class reads its values there,
     // A5's meet law), the value a reader outside the body's chains takes for it (a Closure body, a published result, `Owned`):
     // a region variable's RegionValue, a call's open region's SourcesValue, read in turn; a region with none there stays, a raw anchor
@@ -87,7 +87,8 @@ public sealed partial class Binding
         var slice = this.OriginRows(body);
         var held = slice.Atoms[meet].Atom;
         this.readRegions.Clear();
-        var read = this.ReadAt(held, RegionCases.Exact(borrows, numbers), body);
+        var image = new ReadOperandImage(this, RegionCases.Exact(borrows, numbers), body);
+        var read = this.MeetImage(held, ref image, out _);
         return ReferenceEquals(read, held) ? meet : this.HeldAtomIn(slice, read, site);
     }
 
@@ -194,14 +195,21 @@ public sealed partial class Binding
         => kind == OriginAtomKind.Dependent || operand == OriginAtomKind.Dependent ? OriginAtomKind.Dependent
             : operand == OriginAtomKind.Fixed ? kind : OriginAtomKind.Inferred;
 
+    // SPEC 15.6.5 (PLAN G3630): the image of a meet's operand: a `var` region only in a case where a reader takes its value (TakenIn; the region outlives
+    // that value there, with a candidate or without one) or where it has a candidate (O-728 (A)); any other region with a value reads it (ReadAt).
+    private readonly struct ReadOperandImage(Binding binding, RegionCases cases, ExecutableBody body) : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom) => RegionIn(atom, body) && binding.ReadsVarPath(atom, binding.Region(atom)) &&
+            !binding.TakenIn(atom, cases.Fixed) && !binding.HasCandidateAt(atom, cases.Fixed) ? atom : binding.ReadAt(atom, cases, body);
+    }
+
     private readonly struct ReadAtImage(Binding binding, RegionCases cases, ExecutableBody body) : IOriginImage
     {
         public BoundOrigin Of(BoundOrigin atom) => binding.ReadAt(atom, cases, body);
     }
 
-    // `origin` with each region of `body` read as its value in turn (ReadMeetIn), `origin` itself where nothing is read; each region
-    // once (readRegions), so a read is linear in the regions it reaches. A `var` region is read so in a case where a reader takes its value
-    // (TakenIn: SPEC 15.6.5 has it outlive its value there, with a candidate or without one; PLAN G3630) or where it has a candidate (O-728 (A)). The split below is RegionVariable: a `let` region fixed
+    // `origin` with each region of `body` read as its candidate in turn (ReadMeetIn), `origin` itself where nothing is read; each region
+    // once (readRegions), so a read is linear in the regions it reaches. The split is RegionVariable: a `let` region fixed
     // with no candidate reads RegionValue, which gives none, so it stays (SPEC 15.3.6; 15.6.5 asks a candidate alone, the owner's
     // O-728 (A)), where a published position reads its sources, all that its values may hold (15.8.2, SourcesAbove), or, an input,
     // what leads to it (LeadsTo). A value names no region whose value names it back, so the reads end.
@@ -213,7 +221,7 @@ public sealed partial class Binding
             return this.MeetImage(origin, ref image, out _);
         }
 
-        if (!RegionIn(origin, body) || (this.ReadsVarPath(origin, this.Region(origin)) && !this.TakenIn(origin, cases.Fixed) && !this.HasCandidateAt(origin, cases.Fixed)))
+        if (!RegionIn(origin, body))
         {
             return origin;
         }
