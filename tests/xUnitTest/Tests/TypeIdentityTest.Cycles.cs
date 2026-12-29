@@ -3,6 +3,7 @@
 using Kimi;
 using Kimi.Compiler;
 using Kimi.Diagnostics;
+using Verification;
 using Xunit;
 
 namespace XunitTest;
@@ -1029,6 +1030,31 @@ public partial class TypeIdentityTest
         }
     }
 
+    // Programs for AnEmptiedCacheAnswersAsAKeptOne: every axis of PremiseWorkloads and rows of the tables above, those at a limit among them.
+    public static TheoryData<string, string> CacheRows()
+    {
+        var rows = new TheoryData<string, string>();
+        foreach (var (axis, _) in PremiseWorkloads.Axes)
+        {
+            rows.Add(axis, PremiseWorkloads.Create(axis, 8) + "public func main() => ()\n");
+        }
+
+        Add(CycleRows, CyclePrelude, "cy2", "cy2n", "ambcy", "c3d", "r4", "r4n");
+        Add(RoundBoundRows, CyclePrelude, "pq2", "xov"); // Two alone: each has 70 levels and takes seconds a pass.
+        Add(LinkRowRows, string.Empty, "fan-out-i", "fan-mate-v", "recursive-own-i");
+        Add(OneCandidateRows(), string.Empty, "member-i", "member-small-i", "signature-alone-v", "signature-alone-i", "joined-i");
+        Add(CutContradictionRows(), string.Empty, "copy-i", "small-copy-i", "copy-v", "small-copy-v", "lost-i", "nested-i");
+        return rows;
+
+        void Add(TheoryData<string, string, string> table, string prelude, params string[] names)
+        {
+            foreach (var name in names)
+            {
+                rows.Add(name, ContractChain.Expand(prelude + table.Single(x => x.Data.Item1 == name).Data.Item2 + "public func main() => ()\n"));
+            }
+        }
+    }
+
     [Theory]
     [MemberData(nameof(AskedContradictionRows))]
     public void AUseThatTakesACapabilityAsksForItsNegative(string row, string source, string records)
@@ -1040,6 +1066,28 @@ public partial class TypeIdentityTest
     [MemberData(nameof(ContradictionRows))]
     public async Task ManyPremisesOfOneTypeAnswerOrAreTheirDeclarationsLimit(string row, string source, string records)
         => await Task.Run(() => CompilationTestHelper.AssertRecordsAtLines(row, source + "public func main() => ()\n", records), TestContext.Current.CancellationToken);
+
+    // SPEC 8.3.3 Finality (DECISIONS Q95): a cache decides no answer. A program's first pass, which finds every cache empty, one that keeps what the
+    // first left, and one after an edit that changes nothing, whose revocation empties them, have one verdict and the same records, limits included.
+    [Theory]
+    [MemberData(nameof(CacheRows))]
+    public void AnEmptiedCacheAnswersAsAKeptOne(string row, string program)
+    {
+        var c = MinimalEmissionTest.Analyze(program);
+        var (verdict, records) = (c.Binding.Result.IsComplete, CompilationTestHelper.PublishedErrors(c));
+        AssertAgain("kept");
+        c.NoteSyntaxEdit(c.Kotonoha.RootKoto);
+        AssertAgain("emptied");
+
+        void AssertAgain(string caches)
+        {
+            c.Bind();
+            c.Binding.CheckStartup(OutputKind.Application);
+            c.Analyze();
+            var found = CompilationTestHelper.PublishedErrors(c);
+            Assert.True(verdict == c.Binding.Result.IsComplete && records.SequenceEqual(found), $"{row}, {caches}: {string.Join(", ", records.AsEnumerable())} became {string.Join(", ", found.AsEnumerable())}");
+        }
+    }
 
     // PLAN G881 with G881b: a query made after the pass has counted its failures fails no node. MIR's destruction analysis asks Copy
     // of `T.(Pq).Up` (pqcallv, valid) and gets Unknown, and a re-check finds the pass as it was counted.
