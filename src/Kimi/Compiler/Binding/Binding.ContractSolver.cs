@@ -2,12 +2,13 @@
 
 // ContractSolver (PlanB §4.1; DECISIONS BU-29, R7-C2a): premise derivation and evidence availability (SPEC 8.3): what the premises supply
 // for a proposition and its negation (Supply) under the request's view (ViewOf, the one derivation point); the rows they supply
-// for a subject (Enumerate) and their readers: SPEC 8.3.2's refinement row over them (PremiseRefines, the row's one
-// predicate: ProveConformance, SymbolicCapability, and the declaration queries of a parameter's indexing, iteration and arithmetic),
-// the first walk's rows (FirstRows, R7-C2c2 c2-3b: a value call's Callable Constraints, TryCallable and SelectValueCall; the bounds
+// for a subject (Enumerate) and the readers of the first walk's rows (FirstRows, R7-C2c2 c2-3b): SPEC 8.3.2's refinement row
+// (RowsRefine, the row's one predicate: PremiseRefines, for ProveConformance, SymbolicCapability and a parameter's iteration, and
+// retention's CopyPart); the same by declaration, for a parameter's indexing and arithmetic (PremiseRefinesDeclaration);
+// a value call's Callable Constraints, TryCallable and SelectValueCall; the bounds
 // of a Callable premise and of a requirement call, AvailableCallableEffects and AvailableEffectBounds; SPEC 8.3.2's Exact assumption
 // over the leaf rows for every atom and its negation, ExactAssumption, which Supply reads (c2-5b, c2-5b2); the callables a contract hands its body, retention's
-// HandedSignatures, R7-C2c2 c2-3c) and, over them, the candidate readers' rows (PremiseRows: name discovery, R7-C2c2 c2-3a); until the phase of repairs the eager derivation
+// HandedSignatures, R7-C2c2 c2-3c; and, over them, the candidate readers' rows (PremiseRows: name discovery, R7-C2c2 c2-3a); until the phase of repairs the eager derivation
 // too (ExpandContractPremises, ExpandScopeContractPremises, AddContractPremises over a Contract premise's supply, ContractSupply)
 // and the availability of a fact (AvailableConstraintFact).
 // - Inputs: the view's scope chain (ConstraintEnvironments), derived facts' source Contracts, published source states (BU-59).
@@ -144,7 +145,7 @@
 //   BuiltinBinding's `pending`, met as Provisional),
 //   AssociatedInPath and OperandContexts (pure reads).
 // - PremiseRefines' answer, and the judges' MemberOf reads (ProveConformance, RequestCapability, JudgeConstraintAtom; a read may rest
-//   on a Provisional identity table, W6, W7), reach their callers unthreaded, as Complete; PremiseRefines' walk's Completion decides
+//   on a Provisional identity table, W6, W7), reach their callers unthreaded, as Complete; the Completion of the walk (FirstRows') decides
 //   only what is kept here. No judgment answer carries Completion (R7-C2e2 e2-3b): the kept judgment answers are the capability
 //   results, which live one epoch (BU-59's staging judges a work that read a Pending state again next round), and the paths' verdicts
 //   (IsVerified, Invalid), which keep only decided verdicts and rest on published states that a later publication changes only

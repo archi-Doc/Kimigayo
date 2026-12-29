@@ -149,43 +149,37 @@ public sealed partial class Binding
             => a.ContainsParameter != b.ContainsParameter ? (a.ContainsParameter ? 1 : -1) : Order(a, b);
     }
 
-    // SPEC 8.3.2's refinement row over FirstRows' rows, those of `rows` from `start`: an available one is a refinement of `contract`. A
-    // row's Contract reference and `contract`'s are one Contract where the request's classes make their Types one Type (SPEC 8.2.3, 8.3.1:
-    // `Two<T.A, T.B>` is `Two<T.A, T.A>` under `T.A is T.B`), by the identity judge as FormAliases asks it (IdentityClasses.Same): the
-    // request is J1's form and a row is as its supply writes it (ContractTypeCore: no identity step), so they meet in the classes, never by
-    // reference (R7-C2c3 P4). Outside the class domain no table is the request's, and the same judge answers in the view of `scope`
-    // (IdentityProven): two references that differ in Origins alone, each pair proven equal. No judge is asked where a row is a refinement
-    // by itself.
-    private bool RowsRefine(List<PremiseRow> rows, int start, BindingSymbol contract, BindingScope scope, IdentityClasses? classes)
+    // SPEC 8.3.2's refinement row over the rows of `subject` (FirstRows, whose classes it returns): an available one is a refinement of
+    // `contract`. A row's Contract reference and `contract`'s are one Contract where the request's classes make their Types one Type (SPEC
+    // 8.2.3, 8.3.1: `Two<T.A, T.B>` is `Two<T.A, T.A>` under `T.A is T.B`), by the identity judge as FormAliases asks it
+    // (IdentityClasses.Same): the request is J1's form and a row is as its supply writes it (ContractTypeCore: no identity step), so they
+    // meet in the classes, never by reference (R7-C2c3 P4). Outside the class domain no table is the request's, and the same judge answers
+    // in the view of `scope` (IdentityProven): two references that differ in Origins alone, each pair proven equal. No judge is asked where
+    // a row is a refinement by itself.
+    private bool RowsRefine(BoundType subject, BindingSymbol contract, BindingScope scope, out IdentityClasses? classes)
     {
-        for (var i = start; i < rows.Count; i++)
+        var (start, refines) = (this.premiseRows.Count, false);
+        classes = this.FirstRows(subject, scope, this.premiseRows);
+        for (var i = start; !refines && i < this.premiseRows.Count; i++)
         {
-            if (rows[i] is { Available: true, Symbol: { } row } && IsRefinement(row, contract))
-            {
-                return true;
-            }
+            refines = this.premiseRows[i] is { Available: true, Symbol: { } row } && IsRefinement(row, contract);
         }
 
-        for (var i = start; HasArguments(contract) && i < rows.Count; i++)
+        for (var i = start; !refines && HasArguments(contract) && i < this.premiseRows.Count; i++)
         {
-            if (rows[i] is { Available: true, Symbol: { } row } && ReferenceEquals(row.Declaration, contract.Declaration) &&
-                (classes?.Same(row.Type!, contract.Type!) ?? this.IdentityProven(row.Type!, contract.Type!, scope, out _)))
-            {
-                return true;
-            }
+            refines = this.premiseRows[i] is { Available: true, Symbol: { } row } && ReferenceEquals(row.Declaration, contract.Declaration) &&
+                (classes?.Same(row.Type!, contract.Type!) ?? this.IdentityProven(row.Type!, contract.Type!, scope, out _));
         }
 
-        return false;
+        this.premiseRows.RemoveRange(start, this.premiseRows.Count - start);
+        return refines;
     }
 
     // SPEC 8.3.2's refinement row: the premises of `scope` supply `subject is R` for a refinement R of `contract`, by an available row
-    // (FirstRows). At a Limited reading (R(A)) an unrefined one is refused (RefuseProof: AnalysisLimit, SPEC 8.3.3; R2.1's Requests row).
+    // (RowsRefine). At a Limited reading (R(A)) an unrefined one is refused (RefuseProof: AnalysisLimit, SPEC 8.3.3; R2.1's Requests row).
     private bool PremiseRefines(BoundType subject, BindingSymbol contract, BindingScope scope)
     {
-        var start = this.premiseRows.Count;
-        var classes = this.FirstRows(subject, scope, this.premiseRows);
-        var refines = this.RowsRefine(this.premiseRows, start, contract, scope, classes);
-        this.premiseRows.RemoveRange(start, this.premiseRows.Count - start);
+        var refines = this.RowsRefine(subject, contract, scope, out var classes);
         if (!refines && this.enumerateDepth == 0)
         {
             this.ReadIdentityLimit(null, scope, classes);

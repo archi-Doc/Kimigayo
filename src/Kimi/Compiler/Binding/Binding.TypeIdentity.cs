@@ -1450,9 +1450,10 @@ public sealed partial class Binding
     // published value (its candidate, the Origin its declaration fixes, a call-fixed region read in turn), after the
     // receiver resolution; in a declaration's frame the declarations alone (DeclaredAtUse). A `var` region, a region with no value and a
     // region a nested body only names stay as they are. A read that took a value (OriginAtUse differs from SlotAtUse, the region kept)
-    // leaves the table and the walk not Complete, as an availability read that is not final in the publication does (the class header's
-    // Kept rows): the value is of a body still being bound, as every identity request in a body is made while it binds, so neither the
-    // table (ReadingOf) nor what the walk forms (KeepRows, CloseRoot) is kept, and tables reset per pass, so none outlives a value change.
+    // leaves the table, and the closure whose round builds it (CloseRoot), not Complete, as an availability read that is not final in the
+    // publication does (ContractSolver's header, Kept rows): the value is of a body still being bound, as every identity request in a body
+    // is made while it binds, so neither is kept as final (ReadingOf, FileClosure), and tables reset per pass, so none outlives a value
+    // change. The rows of a request's walk rest on no such read: the walk asks no judgment, and a reader judges them after it (RowsRefine).
     // In a body an Origin fixed around it (FixedAround) also outlives each end that is finite there (15.6.5: it "contains every point of the
     // body"; EndOutlives' rule), so it leaves a meet beside such an operand (15.2.2): `(e and s)` is s for a Borrow s of a local.
     private bool OriginsAgree(BoundOrigin? a, BoundOrigin? b, IdentityClasses classes, ref bool provisional)
