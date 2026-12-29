@@ -685,6 +685,29 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         AssertGrowsIn(rows, 2.5, static x => x.CandidateSteps);
     }
 
+    // SPEC 8.2.3, 15.2.3: n projections of n Types in one class, each named beside one Type (star) or beside the next one (chain): the graph joins
+    // each with the class's key alone, by two edges, never with one another, so its nodes and edges grow linearly in n.
+    [Theory]
+    [InlineData("star")]
+    [InlineData("chain")]
+    public void TheProjectionsOfAClassAreJoinedWithItsKeyAlone(string shape)
+    {
+        int[] sizes = [25, 50, 100, 200];
+        var rows = sizes.Select(n =>
+        {
+            var each = Enumerable.Range(0, n).ToArray();
+            return CarriedMetrics(Carried("contract Tree\n    associate N\ncontract OTree: Tree\n    Self.(Tree).N is Owned\ncontract P\n    associate X\nfunc need<X>(b: ref{origin o}/i32, w: Option<ref{o}/X>) -> i32 => 0\n" +
+                $"func f<{string.Join(", ", each.Select(static i => $"T{i}"))}, U, V>(b: ref/i32) -> i32\n" + string.Concat(each.Select(static i => $"    T{i} is P\n")) +
+                string.Concat(each.Select(i => $"    T{i}.(P).X is {(shape == "star" || i == n - 1 ? "V" : $"T{i + 1}.(P).X")}\n")) +
+                "    T0.(P).X is U\n    U is OTree\n    return need<V.(Tree).N>(b, .None)\npublic func main() => ()\n"));
+        }).ToArray();
+        output.WriteLine($"a class's projections ({shape}), n {string.Join(", ", sizes)}: {string.Join(' ', rows.Select(static x => $"{x.MaxNodes}/{x.MaxEdges}"))}");
+        foreach (var work in new long[][] { [.. rows.Select(static x => (long)x.MaxNodes)], [.. rows.Select(static x => (long)x.MaxEdges)] })
+        {
+            Assert.True(MirBorrowsTest.Grows(work[..3], 2.5) && MirBorrowsTest.Grows(work[1..], 2.5), string.Join(' ', work));
+        }
+    }
+
     // PLAN G2722 (SPEC 15.8.2, 15.3.6; the Front's review B1): c over m0 over .. over m(n-1), each a `var` region, an input at c, and a
     // Closure's result that names every m_i at a covariant position, from the top (down) or from the bottom (up): what stands above each region
     // (SourcesAbove) is read once per root and case, and a region's reading is composed of the one above it, so the requests grow linearly in n in
