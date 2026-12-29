@@ -2308,21 +2308,6 @@ public sealed partial class MirBorrowsTest
             $"func g<s2/U, V, W, F>(x: uniq/ref{{origin w}}/i32, d: s2/U, v: V, h: W, f: F) -> i32\n    s2 is {cases}\n" +
             $"    F is Callable<owner, ({input}, V, W) -> i32>\n    return 0\n{k}public func main() => ()\n"));
 
-    // The lines of `text`, parted by `|`, `indent` deep, with a Borrow at `origin` for @R, which declares it at its first place in a function.
-    private static string Lines(string text, int indent, string origin)
-        => string.Concat(Regex.Replace(text, "(?<=func [^@]*)@R", $"ref{{origin {origin}}}/i32").Replace("@R", $"ref{{{origin}}}/i32", StringComparison.Ordinal).Split('|').Select(x => $"{new string(' ', indent)}{x}\n"));
-
-    // A call by `use` of a requirement of Give<E, D, W> at a Loan of m, a write to m and then `read`; `feed`: a function that may hand it on.
-    private static string AsksARequirement(string requirement, string feed, string clauses, string use, string read)
-        => "contract Src\n    associate Item\ncontract Num\n    func num(self: ref/Self) -> i32\ncontract Take<V>\n    func take(self: uniq/Self, x: V)\ncontract Ci<X>: Src\n    func ci(x: Self.(Src).Item) -> X\n" +
-            $"contract Cv<A, B>\n    func cv(x: A, q: B) -> B\ncontract Cx<A, B>: Cv<A, B>\ncontract Cc<A, B>\n    func cc(x: A, q: B) -> B\n        B is Copy\ncontract Cn<A, B>\n    func cn(x: i32, q: B) -> B\ncontract Give<E, D, W>\n{Lines(requirement, 4, "u")}{feed}" +
-            Lines("func mid<X, W, S, T>(x: X, m: uniq{origin a}/Array<i32>, k: @R, o: ref{origin c}/i32, s: S, t: T, w: Option<W>, f: (@R) -> @R, h: (i32) -> @R)", 0, "b") +
-            $"{Asked(clauses)}    let e: ref{{a}}/Array<i32> = m@follow@ref\n{Lines(use, 4, "b")}    m@follow = [1, 2, 3, 4]\n    {read}\npublic func main() => ()\n";
-
-    // The caller's clauses, X's among them or last.
-    private static string Asked(string clauses)
-        => (clauses.Length == 0 ? string.Empty : Lines(clauses, 4, "b")) + (clauses.Contains("X is", StringComparison.Ordinal) ? string.Empty : "    X is Give<ref{a}/Array<i32>, ref{b}/i32, W>\n");
-
     // SPEC 8.3.2, 8.2.3, 15.6.4: the identity `W.(Sub).Part.(Src).Item is S` that Contracts two steps away supply ties a requirement's own S to W, an argument of its Contract: what a call
     // makes of an S may hold e, in a result of S, in a result that S gives, and through a function that hands the requirement on. (Red until Q-1783: one step away is the same.)
     [Theory]
@@ -2341,6 +2326,21 @@ public sealed partial class MirBorrowsTest
                 $"func mid<X, W, S>(x: X, m: uniq{{origin a}}/Array<i32>, q: ref{{origin u}}/Array<i32>)\n    X is Give<ref{{a}}/Array<i32>, W>\n    W is Kn<S>\n    {tie}\n" +
                 $"    let r = {call}\n    {first}\n    {then}\npublic func main() => ()\n";
     }
+
+    // The lines of `text`, parted by `|`, `indent` deep, with a Borrow at `origin` for @R, which declares it at its first place in a function.
+    private static string Lines(string text, int indent, string origin)
+        => string.Concat(Regex.Replace(text, "(?<=func [^@]*)@R", $"ref{{origin {origin}}}/i32").Replace("@R", $"ref{{{origin}}}/i32", StringComparison.Ordinal).Split('|').Select(x => $"{new string(' ', indent)}{x}\n"));
+
+    // A call by `use` of a requirement of Give<E, D, W> at a Loan of m, a write to m and then `read`; `feed`: a function that may hand it on.
+    private static string AsksARequirement(string requirement, string feed, string clauses, string use, string read)
+        => "contract Src\n    associate Item\ncontract Num\n    func num(self: ref/Self) -> i32\ncontract Take<V>\n    func take(self: uniq/Self, x: V)\ncontract Ci<X>: Src\n    func ci(x: Self.(Src).Item) -> X\n" +
+            $"contract Cv<A, B>\n    func cv(x: A, q: B) -> B\ncontract Cx<A, B>: Cv<A, B>\ncontract Cc<A, B>\n    func cc(x: A, q: B) -> B\n        B is Copy\ncontract Cn<A, B>\n    func cn(x: i32, q: B) -> B\ncontract Give<E, D, W>\n{Lines(requirement, 4, "u")}{feed}" +
+            Lines("func mid<X, W, S, T>(x: X, m: uniq{origin a}/Array<i32>, k: @R, o: ref{origin c}/i32, s: S, t: T, w: Option<W>, f: (@R) -> @R, h: (i32) -> @R)", 0, "b") +
+            $"{Asked(clauses)}    let e: ref{{a}}/Array<i32> = m@follow@ref\n{Lines(use, 4, "b")}    m@follow = [1, 2, 3, 4]\n    {read}\npublic func main() => ()\n";
+
+    // The caller's clauses, X's among them or last.
+    private static string Asked(string clauses)
+        => (clauses.Length == 0 ? string.Empty : Lines(clauses, 4, "b")) + (clauses.Contains("X is", StringComparison.Ordinal) ? string.Empty : "    X is Give<ref{a}/Array<i32>, ref{b}/i32, W>\n");
 
     // Contracts that give an associated Type of `last` two steps on, by B and by C.
     private static string Associates(string last)
