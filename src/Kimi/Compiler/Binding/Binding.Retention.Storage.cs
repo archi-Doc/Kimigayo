@@ -1242,6 +1242,7 @@ public sealed partial class Binding
             return form;
         }
 
+        self = this.OwnerTarget(self, premises);
         List<(BoundConformance Identity, BoundType Reference)> known = [];
         this.KnownConformance(self, reference, default, known);
         BoundType? one = null;
