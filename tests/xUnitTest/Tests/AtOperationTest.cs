@@ -120,7 +120,8 @@ public class AtOperationTest
     }
 
     // SPEC 15.7: the target is a destination, as that of `=` is, so the forms refuse a Temporary Value, which `@uniq` may borrow. SPEC
-    // 13.6.2: a handle operation takes a counted handle alone, and passes no pair layer. SPEC F.9.1: a Capture holds no operation.
+    // 13.6.2: a handle operation takes a counted handle alone, and passes no pair layer. SPEC F.9.1: a Capture's `@` takes `move`, `ref`
+    // or `uniq` alone.
     [Theory]
     [InlineData("func make() -> i32 => 1\nlet a = make()@exchange(2)", "InvalidAssignment_Kd: make()")]
     [InlineData("func make() -> i32 => 1\nlet a = (make())@exchange(2)", "InvalidAssignment_Kd: (make())")]
@@ -181,9 +182,8 @@ public class AtOperationTest
         => Assert.Equal(expected, Records("group G\n    public var n: i32 = 0\nstruct D\n    public init() => ()\n    drop => G.n = 1\nfunc f(x: uniq/D) " + body + Main, 1));
 
     // SPEC 13.6.3: `@downgrade` is a Library function without a body yet.
-    [Theory]
-    [InlineData("let h = 7@rc\nlet w = h@downgrade", "Unsupported_Kd: h@downgrade")]
-    public void AWeakOperationIsUnsupported(string source, string expected) => Assert.Equal(expected, Records(source, 1));
+    [Fact]
+    public void AWeakOperationIsUnsupported() => Assert.Equal("Unsupported_Kd: h@downgrade", Records("let h = 7@rc\nlet w = h@downgrade", 1));
 
     // SPEC F.3.2: the words are keywords directly after `@` alone, and a grouped target is a Type.
     [Theory]
