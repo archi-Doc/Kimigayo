@@ -369,12 +369,12 @@ public class RawPlaceAccessTest
         { Cell + "func at<s/T>(x: s/T) -> Cell\n    s is owner or ref\n    T is Owned\n    let p = Raw.allocate<i32>(1)\n    var c = Cell.init()\n    unsafe\n        Raw.initialize(p, 1)\n        c.v = .Some((*p)@uniq)\n    return c@move", string.Empty },
 
         // The example of 5.2.2. The duty is the former's alone: an exclusive borrow that arrives with an Origin of the contract
-        // has to outlive its destination, and so has the `T` that a raw Place of it holds, whose Origins no one here knows (through a Closure).
+        // has to outlive its destination.
         { Wrap + "func firstOf(p: raw/Array<i32>) -> (() -> i32)\n    unsafe\n        let list = (*p)@uniq\n        return wrap(list@follow[0]@ref)", string.Empty },
         { Wrap + "func first(list: uniq/Array<i32>) -> (() -> i32) => wrap(list@follow[0]@ref)", "UnprovenOriginRelation_Kd: list@follow[0]@ref" },
-        { "func work<T>(p: raw/T) -> ref{static}/T\n    unsafe\n        let u = (*p)@uniq\n        let v = u@follow@ref\n        let k = func [v] () -> ref{static}/T => v\n        return k()", "UnprovenOriginRelation_Kd: v" },
 
         // In a Closure that carries it, its Origin is an inferred region with no candidate (SPEC 15.6.5): no premise relates it.
+        { "func work<T>(p: raw/T) -> ref{static}/T\n    unsafe\n        let u = (*p)@uniq\n        let v = u@follow@ref\n        let k = func [v] () -> ref{static}/T => v\n        return k()", "UnprovenOriginRelation_Kd: v" },
         { "func f(p: raw/i32, owner: uniq/i32)\n    unsafe\n        let e = (*p)@uniq\n        let g = func [e@move] () -> uniq{owner}/i32 => e@move", "UnprovenOriginRelation_Kd: e@move" },
     };
 
