@@ -476,14 +476,18 @@ public partial class TypeIdentityTest
         { "dn-8", Pq + "func f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is Inner\n    need(x)\n", string.Empty },
     };
 
-    [Theory]
-    [MemberData(nameof(RoundBoundRows))]
-    public void ARequestPastTheRoundBoundIsAResourceFailure(string row, string source, string codes)
+    // A class, so a collection, of its own, as RoundBoundProgramTests is: its programs of 70 levels take minutes together, and run beside the others.
+    public sealed class RoundBoundRequestTests
     {
-        var c = MinimalEmissionTest.Analyze(ContractChain.Expand(CyclePrelude + source + "public func main() => ()\n"));
-        var found = string.Join(" ", CompilationTestHelper.PublishedErrors(c).Select(static x => x.Code).Order(StringComparer.Ordinal));
-        Assert.True(codes == found, row + ": " + found);
-        Assert.True(DiagnosticEntries.TryGet(DiagnosticCode.AnalysisLimit_Kd, out var limit) && limit.Category == DiagnosticCategory.Resource);
+        [Theory]
+        [MemberData(nameof(RoundBoundRows), MemberType = typeof(TypeIdentityTest))]
+        public void ARequestPastTheRoundBoundIsAResourceFailure(string row, string source, string codes)
+        {
+            var c = MinimalEmissionTest.Analyze(ContractChain.Expand(CyclePrelude + source + "public func main() => ()\n"));
+            var found = string.Join(" ", CompilationTestHelper.PublishedErrors(c).Select(static x => x.Code).Order(StringComparer.Ordinal));
+            Assert.True(codes == found, row + ": " + found);
+            Assert.True(DiagnosticEntries.TryGet(DiagnosticCode.AnalysisLimit_Kd, out var limit) && limit.Category == DiagnosticCategory.Resource);
+        }
     }
 
     // The Middle's C-335 re-check, whole programs (no prelude). F1, the owner's O-345 (b) (SPEC 8.3.3 Limits: whether a limit is
@@ -619,13 +623,16 @@ public partial class TypeIdentityTest
         { "g-int", Gq + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    let r: T.(Pq).Up = 1\n    return 0\npublic func main() => ()\n", string.Empty },
     };
 
-    [Theory]
-    [MemberData(nameof(RoundBoundProgramRows))]
-    public void ARoundBoundProgramHasItsRecords(string row, string source, string codes)
+    public sealed class RoundBoundProgramTests
     {
-        var c = MinimalEmissionTest.Analyze(ContractChain.Expand(source));
-        var found = string.Join(" ", CompilationTestHelper.PublishedErrors(c).Select(static x => x.Code).Order(StringComparer.Ordinal));
-        Assert.True(codes == found, row + ": " + found);
+        [Theory]
+        [MemberData(nameof(RoundBoundProgramRows), MemberType = typeof(TypeIdentityTest))]
+        public void ARoundBoundProgramHasItsRecords(string row, string source, string codes)
+        {
+            var c = MinimalEmissionTest.Analyze(ContractChain.Expand(source));
+            var found = string.Join(" ", CompilationTestHelper.PublishedErrors(c).Select(static x => x.Code).Order(StringComparer.Ordinal));
+            Assert.True(codes == found, row + ": " + found);
+        }
     }
 
     // R7-C2c2 c2-4b commit (2) (design R3.5, R4.12; SPEC 8.2.3 Cycles and Identity premises): Triage8's rows, a parameter identical
