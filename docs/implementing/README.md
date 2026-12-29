@@ -2,19 +2,19 @@
 
 The plans in this folder are implemented before the items of [PLAN](../dev/PLAN.md). Their progress is recorded on this page only. Closed: [Origin Brace Notation](<../archive/Changes/2026-11-29 Origin Brace Notation.md>) (W-700), [Expected Types and Argument Temporaries](<../archive/Changes/2026-11-15 Expected Types and Argument Temporaries.md>) (W-712), [Unlabeled Exit from Do](<../archive/Changes/2026-10-17 Unlabeled Exit from Do B.md>) (W-720), [As Naming](<../archive/Changes/2026-10-20 As Naming Syntax and Implementation Plan.md>) (W-722) and [G172 Associated Value Inference](<../archive/Changes/2026-10-20 G172 Associated Value Inference Plan.md>) (its last unit W-722). By the owner's order of 2026-12-29 the eight plans of DECISIONS Q57 have begun (DECISIONS Q82): step 1 is here, steps 2 to 4 wait in [proposals](../proposals/). The branches of Q-1585, Q-1631 and Q-1633 are written in the old notation; the tool on the branch `tool/b-rel` converts each when its work goes on.
 
-Updated: 2026-12-29 (W-723).
+Updated: 2026-12-29 (W-725).
 
 | Plan | Session | What is left |
 | --- | --- | --- |
 | [G170 PlanB](<2026-10-20 G170 Premise Dependencies and Inference PlanB.md>) | Front | Its last unit, Q-1666, by the owner's design of 2026-12-29 (DECISIONS Q95) |
-| [Published Copy Verdicts](<2026-11-03 Published Copy Verdicts Plan.md>) | Middle, Back | U4 (W-719), U3 (Q-1749, W-720) and U0, the comparison of the new rule with today's answers, are done; Q-1748: U1, being built, and U2 |
+| [Published Copy Verdicts](<2026-11-03 Published Copy Verdicts Plan.md>) | Middle, Back | U4 (W-719), U3 (Q-1749, W-720), U0, the comparison of the new rule with today's answers, and U1 (Q-1748, W-725) are done; Q-1748: U2, in review |
 | [At Operations](<2026-12-28 At Operations and Implementation Plan.md>) | Back | AT1 is done (Q-1750, W-721, DECISIONS R7-M784); AT2 to AT5 are step 2, after Accessor Result Contracts |
 
 ## 1. G170 PlanB
 
 Frozen on 2026-12-29 (DECISIONS Q83), and taken up again on the same day by the owner's own design (DECISIONS Q95).
 
-**Left** (PLAN G3285, G3490, G3500, G3573; G2467 with the first step), in the design's order: Q-1759 and Q-1482, the double Semantics and the ground that a proof shares with its conditions; Q-1760, several Origin correspondences of one Type; Q-1761, one entrance for the readers of premises; Q-1666, the declaration's table and the switch to it; Q-1762, the last measurement and check.
+**Left** (PLAN G3285, G3490, G3500; G2467 with the first step), in the design's order: Q-1759 and Q-1482, the double Semantics and the ground that a proof shares with its conditions; Q-1760, several Origin correspondences of one Type; Q-1761, one entrance for the readers of premises; Q-1666, the declaration's table and the switch to it; Q-1762, the last measurement and check.
 
 **Done:** Q-1612 with Q-1637 (W-672); Q-1609 and Q-1613 (W-678); Q-1476, the first commit of PLAN G3285 (W-685); the missing tests and the measuring tool (Q-1655, W-681), and the first check of every item.
 
