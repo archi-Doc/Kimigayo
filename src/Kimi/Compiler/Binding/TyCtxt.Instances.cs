@@ -98,7 +98,8 @@ internal sealed partial class TyCtxt
 
     // SPEC 8.2.3, 15.3.4: the binders by which the per-call Origins of the Function Types of this shape are named where two that differ in their writing alone
     // are one Type, in the order met until an edit; a Type asked past the last adds its own. An identity table takes the first that is not free in the Type
-    // (Binding.Spelled). A settled Type takes the first: it names no per-call Origin but those of the signatures around it (Kept), which nest deeper.
+    // (Binding.Spelled). A settled Type takes the first: it names no per-call Origin but those of the signatures around it, and none of these may have its
+    // settled binder (SettledImage checks it; PLAN G2963 will need a choice here too).
     internal Koto SignatureBinder(BoundType signature, int choice)
     {
         var key = (signature.Nesting, signature.Components[0].Components.Count, choice);
