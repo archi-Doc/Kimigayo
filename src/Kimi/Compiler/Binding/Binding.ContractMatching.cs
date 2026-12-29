@@ -856,8 +856,8 @@ public sealed partial class Binding
             }
 
             // SPEC 8.6.3, 9.1 (DECISIONS Q101): the two whole Signatures, as each declaration reads its own pair layers, else as written.
-            return Inputs(demanded, declared) is var read && read == ConstraintProof.Proven ? read
-                : CombineProof(read, Inputs(this.SignatureAsWritten(requirement), this.SignatureAsWritten(implementation)), false);
+            return Inputs(demanded, declared) is var read && (read == ConstraintProof.Proven || this.SignaturesAsWritten(requirement, implementation) is not var (x, y)) ? read
+                : CombineProof(read, Inputs(x, y), false);
         }
 
         ConstraintProof Inputs(FnSig demanded, FnSig declared)

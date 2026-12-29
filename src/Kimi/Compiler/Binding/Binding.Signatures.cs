@@ -364,7 +364,8 @@ public sealed partial class Binding
                     for (var k = sameHash; k >= 0; k = group[k].SameHash)
                     {
                         this.duplicateSteps++;
-                        if (this.SharesSignature(sa, new(group[k].Function), out var whole) || this.SharesSignature(this.SignatureAsWritten(fa), this.SignatureAsWritten(group[k].Function), out whole))
+                        if (this.SharesSignature(sa, new(group[k].Function), out var whole) ||
+                            (this.SignaturesAsWritten(fa, group[k].Function) is var (x, y) && this.SharesSignature(x, y, out whole)))
                         {
                             this.FailDuplicate(fa, group[k].Function, role: whole ? 0 : DefaultsOmitted);
                         }
@@ -416,7 +417,7 @@ public sealed partial class Binding
     // SPEC 9.1 (DECISIONS Q80): whether some list of parameter Types is left of both functions, of one generic count, once defaulted parameters
     // are omitted, any of them, all or none; `whole`: none need be. `reached` holds the positions of b that a list left of a's inputs so far may
     // end before, so each two inputs are compared once. An unbound input equals none, and one with a default is omitted. SPEC 7.5, 9.1, 13.5.5 (DECISIONS
-    // Q101): two whole Signatures are compared as each declaration reads its own pair layers, then as written (SignatureAsWritten).
+    // Q101): two whole Signatures are compared as each declaration reads its own pair layers, then as written (SignaturesAsWritten).
     private bool SharesSignature(FnSig a, FnSig b, out bool whole)
     {
         whole = a.GenericCount == b.GenericCount && a.InputCount == b.InputCount;
@@ -538,7 +539,7 @@ public sealed partial class Binding
 
         internal FnSig(FunctionKoto function) => this.function = function;
 
-        // A function's signature as written (SignatureAsWritten): its inputs are `written`.
+        // A function's signature as written (SignaturesAsWritten): its inputs are `written`.
         internal FnSig(FunctionKoto function, BoundType?[] written) => (this.function, this.written) = (function, written);
 
         internal FnSig(BoundAccessor accessor) => this.accessor = accessor;

@@ -33,12 +33,20 @@ public sealed partial class Binding
     private BoundType AsWritten(Koto? syntax, BindingScope scope, BoundType bound)
         => syntax is not null && HirTables.TypeOf(syntax) is not null ? this.Written(syntax, scope) : bound;
 
-    // SPEC 7.5, 9.1, 13.5.5 (PLAN G2467; DECISIONS Q101): a function's Signature as written: its parameters read in the scope that it is declared in,
-    // which holds none of its clauses, so a pair layer that one of them makes its target (WithoutOwnerLayer) stands.
-    private FnSig SignatureAsWritten(FunctionKoto function)
+    // SPEC 7.5, 9.1, 13.5.5 (PLAN G2467; DECISIONS Q101): the Signatures of two functions as written, each parameter read in the scope that its function is
+    // declared in, which holds none of the function's clauses, so a pair layer that one of them makes its target (WithoutOwnerLayer) stands; null where
+    // neither has a clause: each reads itself as written.
+    private (FnSig A, FnSig B)? SignaturesAsWritten(FunctionKoto a, FunctionKoto b)
     {
-        var scope = HirTables.Symbol(function)!.Scope;
-        return new(function, [.. function.Parameters.Select((x, i) => new FnSig(function).Input(i) is { } read ? this.AsWritten(x.Type, scope, read) : null)]);
+        return HasClause(a) || HasClause(b) ? (Read(a), Read(b)) : null;
+
+        static bool HasClause(FunctionKoto function) => function.TypeConstraints.Count != 0 || HirTables.Symbol(function)!.ConditionalDeclaration is not null;
+
+        FnSig Read(FunctionKoto function)
+        {
+            var scope = HirTables.Symbol(function)!.Scope;
+            return new(function, [.. function.Parameters.Select((x, i) => new FnSig(function).Input(i) is { } read ? this.AsWritten(x.Type, scope, read) : null)]);
+        }
     }
 
     // SPEC 8.6.3, 8.5.5 (R7-C2e2 e2-5b, design R3.2, R3.3.6): a requirement's or an implementation's signature part as written, so a
