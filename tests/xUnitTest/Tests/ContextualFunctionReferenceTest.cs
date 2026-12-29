@@ -37,7 +37,7 @@ public class ContextualFunctionReferenceTest(ITestOutputHelper output)
     [Fact]
     public void CommonOuterContextSelectsTheReferenceOnce()
     {
-        const string Source = Functions + Apply + "func apply<T, F>(value: T, action: ref/F, extra: i32 = 0) -> T\n    F is Callable<(T) -> T>\n    return value@move\n" +
+        const string Source = "alias One\nalias Two\n" + Functions + "internal group One\n    internal func apply<T, F>(value: T, action: ref/F) -> T\n        F is Callable<(T) -> T>\n        return action(value@move)\ninternal group Two\n    internal func apply<T, F>(value: T, action: ref/F, extra: i32 = 0) -> T\n        F is Callable<(T) -> T>\n        return value@move\n" +
             "require apply(action: choose, value: 41@i32) == 42 else => $abort(\"common\")";
         ScalarEmissionTest.EmitFixture("ContextualReferenceCommon", Source, string.Empty);
     }
@@ -136,7 +136,7 @@ public class ContextualFunctionReferenceTest(ITestOutputHelper output)
     [Fact]
     public void DifferingOuterReferenceContextsSelectThroughTheWinner()
     {
-        const string Source = Functions + Select + "func select<F>(action: ref/F, extra: i32 = 0) -> bool\n    F is Callable<(bool) -> bool>\n    return action(true)\n" +
+        const string Source = "alias One\nalias Two\n" + Functions + "internal group One\n    internal func select<F>(action: ref/F) -> i32\n        F is Callable<(i32) -> i32>\n        return action(41)\ninternal group Two\n    internal func select<F>(action: ref/F, extra: i32 = 0) -> bool\n        F is Callable<(bool) -> bool>\n        return action(true)\n" +
             "require select(choose) == 42 else => $abort(\"winner\")";
         var c = MinimalEmissionTest.Analyze(Source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
@@ -148,8 +148,8 @@ public class ContextualFunctionReferenceTest(ITestOutputHelper output)
     [Fact]
     public void DifferingContextsThatDoNotRankAreAmbiguous()
     {
-        var c = MinimalEmissionTest.Analyze(Functions + "func select<F>(action: ref/F, extra: i32 = 0) -> i32\n    F is Callable<(i32) -> i32>\n    return action(41)\n" +
-            "func select<F>(action: ref/F, other: i64 = 0) -> bool\n    F is Callable<(bool) -> bool>\n    return action(false)\nlet result = select(choose)");
+        var c = MinimalEmissionTest.Analyze("alias One\nalias Two\n" + Functions + "internal group One\n    internal func select<F>(action: ref/F, extra: i32 = 0) -> i32\n        F is Callable<(i32) -> i32>\n        return action(41)\n" +
+            "internal group Two\n    internal func select<F>(action: ref/F, other: i64 = 0) -> bool\n        F is Callable<(bool) -> bool>\n        return action(false)\nlet result = select(choose)");
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Contains(c.Binding.Issues, x => x.Code == DiagnosticCode.AmbiguousBinding_Kd);
         Assert.DoesNotContain(c.Binding.Issues, x => x.Code == DiagnosticCode.Unsupported_Kd);

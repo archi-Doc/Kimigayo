@@ -57,7 +57,7 @@ public class FunctionErasureRankingTest(ITestOutputHelper output)
     [Fact]
     public void TwoErasuresAllowOrdinaryDefaultRanking()
     {
-        const string Source = Common + "func apply(action: (i32) -> i32, extra: i32 = 0) -> i32 => 0\n" +
+        const string Source = "alias One\nalias Two\ninternal group One\n    internal func apply(action: (i32) -> i32) -> i32 => action(7)\ninternal group Two\n    internal func apply(action: (i32) -> i32, extra: i32 = 0) -> i32 => 0\n" +
             "require apply(func [] (x) => x) == 7 else => $abort(\"erasure\")";
         ScalarEmissionTest.EmitFixture("FunctionErasureDefaults", Source, string.Empty);
     }
@@ -75,8 +75,8 @@ public class FunctionErasureRankingTest(ITestOutputHelper output)
     [Fact]
     public void WarmExactAndErasedSelectionAllocateNothing()
     {
-        const string Source = Concrete + Common + "let action: (i32) -> i32 = func [] (x) => x\nlet result = apply(action@move)\n" +
-            "func erased(action: (i32) -> i32) -> i32 => action(1)\nfunc erased(action: (i32) -> i32, extra: i32 = 0) -> i32 => 0\nlet other = erased(func [] (x) => x)";
+        const string Source = "alias One\nalias Two\n" + Concrete + Common + "let action: (i32) -> i32 = func [] (x) => x\nlet result = apply(action@move)\n" +
+            "internal group One\n    internal func erased(action: (i32) -> i32) -> i32 => action(1)\ninternal group Two\n    internal func erased(action: (i32) -> i32, extra: i32 = 0) -> i32 => 0\nlet other = erased(func [] (x) => x)";
         var c = MinimalEmissionTest.Analyze(Source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var valid = true;
