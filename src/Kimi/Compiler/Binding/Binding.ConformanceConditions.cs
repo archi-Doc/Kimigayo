@@ -1445,8 +1445,8 @@ public sealed partial class Binding
     // SPEC 15.6.4 step 3, 8.15.2: the Semantics cases, in the binders of `use`, in which a condition that a callee states over its own binders bounds
     // the solve of a call under its binding `pairs`: those in which the call then owes it (RelationAt); null where the binding selects none.
     // Without a binding (a comparison's inputs) the condition is read at its own signature.
-    private RegionCases? BoundingCase(in OriginRelation row, CallSubstitution pairs, Koto use, in CallableInstance comparison)
-        => pairs.Binder is null ? row.Cases : this.FormationCase(ref pairs, row, use, comparison);
+    private RegionCases? BoundingCase(in OriginRelation row, in CallSubstitution pairs, Koto use, in CallableInstance comparison)
+        => pairs.Binder is null ? row.Cases : this.FormationCase(pairs, row, use, comparison);
 
     // SPEC 15.6.1, 15.3.2, 8.6.1 (the owner's O-826 (A); DECISIONS R7-M460): those that a use of `type` at `use` owes, as every use of a
     // conformance does; none for a Type that the definition there assumes, and none at a formation root of a declaration or at a conformance's
@@ -1866,9 +1866,9 @@ public sealed partial class Binding
     // asks whether the use did (LeftToBody). One that names no such region and supplies nothing is not asked: its proof stands alone.
     private bool LeavesCallable(BoundConstraint constraint, BindingScope scope, Koto use)
         => constraint is { Kind: ConstraintKind.Callable, Subject: { } held, RequiredType: { } required } && this.formingBody.IsBody &&
-            this.MemberOf(held, scope, out _, out _) is { Kind: BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Closure } subject &&
+            this.ReadLayers(this.MemberOf(held, scope, out _, out _), scope) is { Kind: BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Closure } subject &&
             (Array.Exists(this.SummaryOf(subject).Nodes, FollowedKind) || Array.Exists(this.SummaryOf(required).Nodes, FollowedKind) || this.Supplies(required, this.comparisonRows, subject)) &&
-            (subject.Kind == BoundTypeKind.Function ? new RelationWalk(this, this, use, OriginPart.Judged).Compare(new(subject), this.ContractComparison(required, this.comparisonRows))
+            (subject.Kind == BoundTypeKind.Function ? new RelationWalk(this, this, use, OriginPart.Judged).Compare(new(subject), this.ContractComparison(required, use, this.comparisonRows))
                 : this.DefinitionContractFits(subject, required, use, this.comparisonRows).Proof == ConstraintProof.Proven);
 
     // Whether the Callable condition `constraint`, not proven from the premises of `scope`, holds in its body by the rows that a use of it left there (CallableRows): each

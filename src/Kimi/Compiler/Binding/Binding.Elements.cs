@@ -151,6 +151,7 @@ public sealed partial class Binding
     // existing ref/K Reborrowed, more layers by the shared-reference row); null for a key of Type K or one whose layers never reach it.
     private BoundType? KeyBelowLayers(BoundType? written, BoundType key, BindingScope scope)
     {
+        (written, key) = (written is null ? null : this.ReadLayers(written, scope), this.ReadLayers(key, scope));
         if (written is null || this.IsSubtype(written, key))
         {
             return null;

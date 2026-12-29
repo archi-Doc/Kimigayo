@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
@@ -31,7 +32,11 @@ public sealed partial class Binding
     // included), Limit for a contravariant position whose Origins differ, whose candidate (a lower bound proven to outlive the others) this
     // search does not form: the located Unsupported_Kd until the place forms it (PLAN's contravariant-candidate row, from G1379).
     internal BoundType? PlaceCommonType(BoundType left, BoundType right, PlaceSite site, out ComparisonFailure failure)
-        => this.PlaceCommonType([left, right], site, out failure);
+    {
+        Debug.Assert(site.Site.Node is not null, "A place's parts meet at its node, in its scope's one form.");
+        (left, right) = this.InOneForm(left, right, this.ConstraintScope(site.Site.Node));
+        return this.PlaceCommonType([left, right], site, out failure);
+    }
 
     // SPEC 15.6.1: a common supertype of two Types that differ only in Origins, for a reader that needs one both fit (an equality's
     // operands): the place's common Type, which both must fit, judged once at its root, so an

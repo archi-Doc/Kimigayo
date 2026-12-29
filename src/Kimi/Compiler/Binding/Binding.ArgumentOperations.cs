@@ -271,7 +271,10 @@ public sealed partial class Binding
     // operation, or a row adapts it (AdaptedAt: its root's erasure, or its one implicit operation). The expected-result filter's one
     // reading: TryCandidateCore, ItemPartFails and ProbeValueCall.
     private bool AdmitsAt(BoundType actual, BoundType expected, Koto use, BindingScope scope)
-        => this.FitsStructuralPartAt(actual, expected, use, scope) || this.AdaptedAt(actual, expected, use, scope) is not null;
+    {
+        (actual, expected) = this.InOneForm(actual, expected, scope);
+        return this.FitsStructuralPartAt(actual, expected, use, scope) || this.AdaptedAt(actual, expected, use, scope) is not null;
+    }
 
     // SPEC 10.2, 7.7.4 (DECISIONS R7-M194): the Type a row of 10.2 other than "its complete Type" delivers for a known Type `actual` at
     // the fixed Type `expected`, probed (no operation built, nothing recorded), in the rows' order: `expected` where the root erases to
@@ -323,7 +326,10 @@ public sealed partial class Binding
     /// </summary>
     private bool AdaptInput(in ArgumentPart source, FixedPattern fixedPattern, BoundType actual, BindingScope scope, BoundMemberPath? path, BoundType? declaringType, out BoundType adapted, out ArgumentAdaptation quality, out ArgumentOperationKind kind, bool explicitBorrow = false, bool receiver = false, bool fixedExpectation = false, bool recordPair = true, bool deferAcquisition = false)
     {
-        var pattern = fixedPattern.Type;
+        // SPEC 8.2.3 Structure: the part meets its pattern, and a receiver its declaring Type, so each is read in the call's scope, an owner layer
+        // as its target; what an adapted part gives out has its layers back where it is published (AdaptedLayers).
+        var pattern = this.ReadLayers(fixedPattern.Type, scope);
+        declaringType = declaringType is null ? null : this.ReadLayers(declaringType, scope);
 
         // Rule W (DECISIONS BU-79): a Receiver Expression whose whole use its special receiver's row refuses carries BindCall's record,
         // so its lending and bare acquisition are not judged again; its Types are formed as for a lent Place (SPEC 7.3.2).

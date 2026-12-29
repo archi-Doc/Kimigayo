@@ -38,7 +38,7 @@ public sealed partial class Binding
             return OwedContract.Refused;
         }
 
-        return this.ContractFits(use, symbol, this.ContractComparison(required, rows, item), null, item, null);
+        return this.ContractFits(use, symbol, this.ContractComparison(required, use, rows, item), null, item, null);
     }
 
     // With `discover`, a signature Origin that no bound mentions yet is known too, and becomes a variable (BoundOrigins).
@@ -739,7 +739,7 @@ public sealed partial class Binding
     {
         if (this.DeclaredImage(type, substitution, scope) is { } instance)
         {
-            this.RequireInputPremises(use, type, substitution, instance, null, Contribution.Signature, callee, solved, call: null);
+            this.RequireInputPremises(use, type, substitution, this.ReadLayers(instance, scope), null, Contribution.Signature, callee, solved, call: null);
         }
     }
 

@@ -163,6 +163,10 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
     internal BoundType Premised(BindingSymbol definition, BoundType type)
         => binding.CallableContractType(type, binding.ConstraintScope(definition.Declaration));
 
+    // SPEC 13.5.5, 8.2.3: the Type of a Place of a definition's body: premised, its pair layers kept (Binding.ValueForm's rule).
+    internal BoundType ValueForm(BindingSymbol definition, BoundType type)
+        => binding.ValueForm(type, binding.ConstraintScope(definition.Declaration));
+
     // SPEC 7.3, 6.3.2: a function's parameter Type at a slot as it declares it (an accessor's self and value included), or at -1 the Type
     // its call gives (a constructor's: its object), under a call's substitution, by the substitution alone (Apply: its storage unread);
     // null past its parameters or where the substitution does not form it; a requirement's receiver whose witness is inherited, its
@@ -226,8 +230,8 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
     internal PlaceKey ErasedReceiverKey(BoundType part) => this.DestructionReceiverKey(part) with { ErasedPart = part };
 
     // SPEC 8.15: the complete Type a Type takes in one Semantics case (Binding.CaseType): each pair layer of a binder the cases name the
-    // Type of its Semantics over its direct target, other Types' components mapped by the case, a Struct's or Enum's pair-slot component
-    // kept as formed; the MIR's case views give every Type by it.
+    // Type of its Semantics over its direct target, other Types' components mapped by the case, the outermost layer that a Struct's or
+    // Enum's pair slot holds kept; the MIR's case views give every Type by it.
     internal BoundType CaseType(BoundType type, ReadOnlySpan<PairCase> cases) => binding.CaseType(type, cases);
 
     // SPEC 8.15.2 (DECISIONS R4-M246, R4-M140, R7-M208): the key of a reading in a view, the view's cases of the pair binders the

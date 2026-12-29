@@ -235,7 +235,8 @@ public sealed partial class Binding
         Dictionary<BoundOrigin, RegionRow>? rows = null; // `declared`'s, read at the first slot
         if (actual is not null && declared.CarriesOrigin && actual.CarriesOrigin)
         {
-            Match(declared, actual);
+            var (annotated, supplied) = this.InOneForm(declared, actual, scope); // as their fit does
+            Match(annotated, supplied);
         }
 
         // OmittedOrigin creates the local's declaration with the first Origin its Type omits.

@@ -195,7 +195,7 @@ public sealed partial class Binding
     // (AdaptInput).
     private bool TryPairReceiver(Koto source, in FixedPattern fixedPattern, BoundType actual, BindingScope scope, BoundType? projection, out BoundType adapted, out ArgumentOperationKind kind, bool record)
     {
-        var pattern = fixedPattern.Type;
+        var pattern = this.ReadLayers(fixedPattern.Type, scope);
         adapted = actual;
         kind = ArgumentOperationKind.Value;
         if (pattern.SafeReferent is not { } referent)

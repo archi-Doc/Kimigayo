@@ -55,7 +55,7 @@ public sealed partial class Binding
     private BoundType? Materialization(Koto part, BoundType? type, BindingScope scope)
     {
         var core = KotoHelper.UnwrapParentheses(part);
-        if (this.TemporaryAt(type) is not { } referent || DeliveredOperand(core) is not null)
+        if (this.TemporaryAt(type is null ? null : this.BelowOwnerLayers(type, scope)) is not { } referent || DeliveredOperand(core) is not null)
         {
             return null;
         }
@@ -64,7 +64,7 @@ public sealed partial class Binding
         // Only an argument's join that its call does not classify needs it (`read(do => 3)`): it goes once each is PartKind.Join.
         return IsAggregateArgument(core) || IsUnfittedLiteral(core) || (IsOperation(core) && this.IsCheckedCall(core)) || (ControlFlowExpression(core) is { } join &&
             (this.KindOf(core) == PartKind.Join ? this.OneValueAt(join, type!) : HirTables.TypeOf(core) is null && this.SurveyResult(join, scope).OneValue))
-            ? referent : null;
+            ? this.BelowOwnerLayers(referent, scope) : null;
     }
 
     // SPEC 14.9.2 step 3, 3.4.1: whether a part at `position` is or, for a join, holds among its sources other than Never at any depth an

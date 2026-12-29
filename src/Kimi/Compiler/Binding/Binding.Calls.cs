@@ -642,7 +642,7 @@ public sealed partial class Binding
             return this.RecordPending(call, BindingRequirement.MissingType, []);
         }
 
-        var result = instance.HasAbstractPart ? this.CallableContractType(instance, evaluation.Scope) : instance;
+        var result = instance.HasAbstractPart ? this.ValueForm(instance, evaluation.Scope) : instance;
         this.RequireResultPremises(selected, instance, call, solution.Pairs); // SPEC 15.3.7: the callee's result premises.
         var rests = evaluation.RestsOf(winner);
         if (rests is (var provider, var reference))

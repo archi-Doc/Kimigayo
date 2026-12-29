@@ -236,12 +236,18 @@ internal static partial class MirTypes
 
     // SPEC 8.2, 8.2.3: a Type as the body's identity premises make it (TyCtxt.Premised; itself in a body without a definition). A Type
     // without an abstract part is its own, as premises change only abstract parts (the Contract environment's rewrite of its Origins alone
-    // is not applied: no reader's answer reads Origins, MirTypes.Agree ignores them). Read by MirBody's three points where a Type enters a
-    // Place (AddLocal, Static and Selects), by MirBuilder.FollowTo's target, by Agrees, by IsNever (a call's published result) and by the validator's compared operand
-    // (MirValidator.Types, whose operands include Consts).
+    // is not applied: no reader's answer reads Origins, MirTypes.Agree ignores them). Read by Agrees, by a flow's end that is no Place's
+    // (MirFlows.End), by IsNever (a call's published result) and by the validator's compared operand (MirValidator.Types, whose operands
+    // include Consts); where a Type enters a Place, ValueForm.
     [return: NotNullIfNotNull(nameof(type))]
     internal static BoundType? Premised(TyCtxt types, MirBody body, BoundType? type)
         => type is { HasAbstractPart: true } && body.Key.Decl is { } definition ? types.Premised(definition, type) : type;
+
+    // SPEC 13.5.5, 8.2.3: the Type of a Place of the body, what it selects and follows: premised (Premised), its pair layers kept, which a
+    // Follow projection passes whatever Semantics the premises admit (TyCtxt.ValueForm). A comparison of two Types reads Premised.
+    [return: NotNullIfNotNull(nameof(type))]
+    internal static BoundType? ValueForm(TyCtxt types, MirBody body, BoundType? type)
+        => type is { HasAbstractPart: true } && body.Key.Decl is { } definition ? types.ValueForm(definition, type) : type;
 
     // SPEC 3.1.3, 8.2.3: whether a Type is Never in the body: Never itself, or an abstract Type the body's identity premises make Never (T
     // under `T is Never`; only an abstract Type takes another's head, so a concrete Type is answered by the reference test alone and costs

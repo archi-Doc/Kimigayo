@@ -66,7 +66,7 @@ public sealed partial class Binding
     // Origin of either rests on a failed entry (FormsOverFailure), that position holds and every other is compared, both ways (FitOrigin; SPEC 23.1.2).
     private bool AccessorTypeMismatch(BoundAccessor accessor)
         => accessor.TypeMismatch ??= accessor.Declaration is { } syntax && UsedType(accessor) is { } used &&
-            accessor.Property.Type is { } type && !ReferenceEquals(used, type) &&
+            accessor.Property.Type is { } type && !this.SameType(used, type, this.scopes[syntax]) &&
             (!(this.Rests(type) || this.Rests(used)) || !this.IsSubtypeAt(used, type, syntax, default) || !this.IsSubtypeAt(type, used, syntax, default)) &&
             !this.ContractType(used, this.scopes[syntax]).ContainsRested && !this.ContractType(type, this.scopes[syntax]).ContainsRested &&
             this.CheckTypeConstraints(used, this.scopes[syntax], syntax) == ConstraintProof.Proven && this.CheckTypeConstraints(type, this.scopes[syntax], syntax) == ConstraintProof.Proven;

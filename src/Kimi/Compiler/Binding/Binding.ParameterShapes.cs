@@ -201,9 +201,11 @@ public sealed partial class Binding
             (declaration is FunctionKoto && failure is BindingRequirement.ParameterShapeMismatch or BindingRequirement.ReceiverShapeMismatch) ||
             (declaration is FunctionKoto { IsAnonymous: true } literal && ClosureDef.Of(literal) is not null)));
 
-    // SPEC 7.4: the acquisition modes a parameter may require (one per admitted case) and its matching key.
+    // SPEC 7.4: the acquisition modes a parameter may require (one per admitted case) and its matching key, judged on its normalized Type
+    // (7.4.1), so an owner layer is read as its target.
     private ParameterShape ShapeOf(BoundType type, Koto function, bool sameGenerics)
     {
+        type = this.scopes.TryGetValue(function, out var scope) ? this.ReadLayers(type, scope) : type;
         switch (type.Kind)
         {
             case BoundTypeKind.Parameter when IsPairWhole(type):

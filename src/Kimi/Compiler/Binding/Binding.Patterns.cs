@@ -530,7 +530,7 @@ public sealed partial class Binding
         this.FormWrittenClauses(qualified, qualifier);
         for (var i = 0; i < qualified.Components.Count; i++)
         {
-            if (!ReferenceEquals(qualified.Components[i], expected.Components[i]))
+            if (!this.SameType(qualified.Components[i], expected.Components[i], scope))
             {
                 return null;
             }

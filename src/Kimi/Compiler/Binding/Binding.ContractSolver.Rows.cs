@@ -620,11 +620,19 @@ public sealed partial class Binding
 
         return this.LinkCuts == cuts ? classes : this.CutClasses(scope, HasTypeIdentity(scope) ? [subject] : []); // rows missing: Limited
 
-        static void Append(List<PremiseRow> into, int start, List<PremiseRow>? rows)
+        void Append(List<PremiseRow> into, int start, List<PremiseRow>? rows)
         {
             for (var r = 0; rows is not null && r < rows.Count; r++)
             {
-                AddRow(into, start, rows[r]);
+                // SPEC 8.2.3 Structure: the written fact and its reading supply one reference in this scope, even without
+                // identity premises. Keep the walk's rows as written and join availability on the read reference (AddRow).
+                var row = rows[r];
+                if (row.Symbol?.Type is { ContainsApplication: true } type)
+                {
+                    row = row with { Symbol = this.BoundContractReference(this.ReadLayers(type, scope)) };
+                }
+
+                AddRow(into, start, row);
             }
         }
     }
@@ -1054,7 +1062,7 @@ public sealed partial class Binding
         var start = this.enumerateNormalized.Count;
         for (var scope = view.Premises; scope is not null; scope = scope.Parent)
         {
-            if (scope.Constraints is not { } environment || !ReadingCanDiffer(environment.HasAssociatedProjection, typeIdentity))
+            if (scope.Constraints is not { } environment || !ReadingCanDiffer(environment.HasInterpretedPart, typeIdentity))
             {
                 continue;
             }
@@ -1063,7 +1071,7 @@ public sealed partial class Binding
             {
                 // R7-M25 (D), R7-C3 C6: a reading whose subject has no abstract part is not filed; a concrete constructed member's
                 // conformance is ResolveConformance's (never Unknown), so its row would repeat it or be a premise error.
-                if (fact is { Kind: ConstraintKind.Contract, Subject: not null, Contract: not null } && ReadingCanDiffer(fact.HasAssociatedProjection, typeIdentity) &&
+                if (fact is { Kind: ConstraintKind.Contract, Subject: not null, Contract: not null } && ReadingCanDiffer(fact.HasInterpretedPart, typeIdentity) &&
                     this.Reading(fact, view.Premises, ref after) is { Subject.HasAbstractPart: true } normalized && !ReferenceEquals(normalized, fact))
                 {
                     this.enumerateNormalized.Add((scope, fact, normalized));

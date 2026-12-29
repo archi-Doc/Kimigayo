@@ -193,11 +193,11 @@ public sealed partial class Binding
         => this.RecordedFailure(node) == BindingRequirement.Unsupported && IsErasure(actual, expected);
 
     // SPEC 10.7, 15.3.7: the whole-contract comparison ContractFits judges, its required signature opened (OpenedSignature), without an
-    // implementation signature (it solves the implementation's Origins itself): every proof, its solve's too, assumes the required
+    // implementation signature (it solves the implementation's Origins itself), read in the scope of `use` as each implementation part is (Read): every proof, its solve's too, assumes the required
     // signature's own well-formedness (the owner's (a)), and `rows` is the sink of the reader that builds it (CallableInstance.Rows; null: a
     // region conjunct is not proven).
-    private CallableInstance ContractComparison(BoundType required, List<BindingObligation>? rows, BoundType? actual = null)
-        => new(this.OpenedSignature(required, null), required.Binder, null) { Rows = rows, Supplies = this.Supplies(required, rows, actual) };
+    private CallableInstance ContractComparison(BoundType required, Koto use, List<BindingObligation>? rows, BoundType? actual = null)
+        => new(this.OpenedSignature(this.ReadLayers(required, this.ConstraintScope(use)), null), required.Binder, null) { Rows = rows, Supplies = this.Supplies(required, rows, actual) };
 
     // SPEC 7.7.4: a concrete Closure or Function Item converts to an expected common Function Type when its minimum receiver is Shared, its
     // contract fits under its conditions (DefinitionContractFits), its environment is Owned and its result contract does not
@@ -263,7 +263,7 @@ public sealed partial class Binding
         this.unformedWrites = unformedMark; // An Item that no case of its split fits fails by itself (ItemSignatureFits).
         OwnedFact owned = default;
         var independence = ConstraintProof.Proven;
-        var shape = signature is null || (!TyCtxt.StorageMatches(expected, signature) && failure.Kind != ComparisonFailureKind.Constraint); // A fit may adapt past a storage difference; a clause is owed once the members fit (Owe).
+        var shape = signature is null || (!this.StorageMeets(expected, signature, this.ConstraintScope(node)) && failure.Kind != ComparisonFailureKind.Constraint); // A fit may adapt past a storage difference; a clause is owed once the members fit (Owe).
         var proof = signature is null ? ConstraintProof.Refuted : contract.Proof;
         var held = this.readsUnboundedRegion;
         this.readsUnboundedRegion = false;
@@ -296,7 +296,7 @@ public sealed partial class Binding
             return true;
         }
 
-        (this.erasureOutcomes ??= new())[(actual, expected)] = new(part, owned);
+        this.PublishErasure(actual, expected, node, new(part, owned));
         published = part == ErasurePart.Condition ? failure
             : part != ErasurePart.Shape ? ComparisonFailure.Shape
             : proof == ConstraintProof.Unknown ? default
@@ -385,7 +385,7 @@ public sealed partial class Binding
     private BoundType? ConvertFunctionValue(Koto node, BoundType actual, BoundType expected)
     {
         if (this.RecordedFailure(node) == BindingRequirement.OriginContract || this.RestsOnErasure(node, actual, expected) ||
-            (HirTables.State(node) == BindingState.Invalid && this.ErasureOf(actual, expected) is { Part: ErasurePart.Owned or ErasurePart.Condition }))
+            (HirTables.State(node) == BindingState.Invalid && this.ErasureOf(actual, expected, node) is { Part: ErasurePart.Owned or ErasurePart.Condition }))
         {
             return null;
         }
@@ -629,11 +629,11 @@ public sealed partial class Binding
             // A declared part (or a member of one) as the compared value reads it: a Closure's in the use's scope, any other's through the
             // definition's item, container or frame (Bound).
             BoundType? Read(BoundType? declared)
-                => declared is null ? null : closure is not null ? this.ContractType(declared, this.ConstraintScope(use)) : Bound(declared);
+                => declared is null ? null : closure is not null ? this.ComparedType(declared, this.ConstraintScope(use)) : Bound(declared);
 
             BoundType? Bound(BoundType type)
                 => item is null ? this.ReferencePart(type, function, container, frame, this.ConstraintScope(use))
-                    : this.ItemType(type, item, function) is { } bound ? this.ContractType(bound, this.ConstraintScope(use)) : null;
+                    : this.ItemType(type, item, function) is { } bound ? this.ComparedType(bound, this.ConstraintScope(use)) : null;
 
             // SPEC 15.3.7, 8.1.2 (PLAN G457 (R2)): the declared part under the solution, its slots and call Origins in one pass, so an Origin that a Type argument
             // or a premise of the use names is never read as the definition's; a Closure's, and a requirement Item's (ItemType), from what the solve read.

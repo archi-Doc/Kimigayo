@@ -679,6 +679,7 @@ public class UserArithmeticOperatorTest
     private const string Negatable = "    T is Negatable\n    T.(Negatable).Output is T\n";
     private const string AddableT = "    T is Addable<T>\n    T.(Addable<T>).Output is T\n";
     private const string AddableOption = "    T is Addable<Option<i32>>\n    T.(Addable<Option<i32>>).Output is T\n";
+    private const string LayeredPair = "struct PairOf<T>\n    T is Copy\n    Self is Addable<(T, i32)>\n    associate Output is T\n    public let x: T\n    public init(x: T) => self.x = x\n    public func added(self: ref/Self, right: ref/(T, i32)) -> T => right.0\n";
     private const string LeftBox = "struct Box<T>\n    T is PrimitiveInteger\n    Self is LeftAddable<T>\n    associate LeftAddable<T>.Output is T\n    public let value: T\n    public init(value: T)\n        self.value = value\n    public func addedFrom(left: ref/T, self: ref/Self) -> T\n        return left + self.value\nfunc g<T>(x: T, b: ref/Box<T>) -> T\n    T is PrimitiveInteger\n";
 
     // SPEC 13.3.4 (PLAN G1802): the route reads row 1 (both operands built-in numeric, a numeric literal-only operand counted) before
@@ -805,6 +806,20 @@ public class UserArithmeticOperatorTest
     [InlineData("inline-i", "func f<V>(v: ref/V, n: ref{origin z}/i32) -> ()\n    V is LeftAddable<(ref{z}/i32, i32)>\n    let a = 1\n    let x = (a@ref, 2) + v\n" + MainLine, "UnsatisfiedOriginRelation_Kd: let x = (a@ref, 2) + v")]
     public void TheRightsEvidenceHoldsForTheLeftItNames(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [c3-3 b1a]", program, records);
+
+    // SPEC 15.6.1, 15.6.5 (PLAN G2467, G3250): a composite literal that its operator bound before its call is judged by its own Type where the
+    // selection read an owner layer: in an operand (type), in the literal's own part (part) or in the premise that is the evidence (right, left).
+    [Theory]
+    [InlineData("type-i", LayeredPair + "func f<t/Z>(k: t/Z, v: ref/PairOf<t/(ref{origin s}/i32)>, n: ref{origin c}/i32) -> ref{s}/i32\n    t is owner\n    return v + (n, 2)\n", "UnprovenOriginRelation_Kd: return v + (n, 2)")]
+    [InlineData("type-v", LayeredPair + "func f<t/Z>(k: t/Z, v: ref/PairOf<t/(ref{origin s}/i32)>, n: ref{origin c}/i32) -> ref{s}/i32\n    t is owner\n    c outlives s\n    return v + (n, 2)\n", "")]
+    [InlineData("part-i", LayeredPair + "func f<t/Z>(k: t/Z, v: ref/PairOf<ref{origin s}/i32>, n: t/(ref{origin c}/i32)) -> ref{s}/i32\n    t is owner\n    return v + (n, 2)\n", "UnprovenOriginRelation_Kd: return v + (n, 2)")]
+    [InlineData("part-v", LayeredPair + "func f<t/Z>(k: t/Z, v: ref/PairOf<ref{origin s}/i32>, n: t/(ref{origin c}/i32)) -> ref{s}/i32\n    t is owner\n    c outlives s\n    return v + (n, 2)\n", "")]
+    [InlineData("right-i", "func f<t/Z, V>(k: t/Z, v: ref/V, m: ref{origin s}/i32, n: ref{origin c}/i32) -> ()\n    t is owner\n    V is Addable<(t/(ref{s}/i32), i32)>\n    let x = v + (n, 2)\n", "UnprovenOriginRelation_Kd: let x = v + (n, 2)")]
+    [InlineData("right-v", "func f<t/Z, V>(k: t/Z, v: ref/V, m: ref{origin s}/i32, n: ref{origin c}/i32) -> ()\n    t is owner\n    c outlives s\n    V is Addable<(t/(ref{s}/i32), i32)>\n    let x = v + (n, 2)\n", "")]
+    [InlineData("left-i", "func f<t/Z, V>(k: t/Z, v: ref/V, m: ref{origin s}/i32, n: ref{origin c}/i32) -> ()\n    t is owner\n    V is LeftAddable<(t/(ref{s}/i32), i32)>\n    let x = (n, 2) + v\n", "UnprovenOriginRelation_Kd: let x = (n, 2) + v")]
+    [InlineData("left-v", "func f<t/Z, V>(k: t/Z, v: ref/V, m: ref{origin s}/i32, n: ref{origin c}/i32) -> ()\n    t is owner\n    c outlives s\n    V is LeftAddable<(t/(ref{s}/i32), i32)>\n    let x = (n, 2) + v\n", "")]
+    public void ALiteralThatItsOperatorBoundIsJudgedByItsOwnType(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + MainLine, records);
 
     // R7-C2 c3-3 b1a: a pair's route asks its right operand's rows (SPEC 13.3.4), which a view with final keys keeps, so n operators under n
     // Left premises over their left index each view's pairs once: linear in n (ClosureIndexWork, G882's measure).

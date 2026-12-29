@@ -239,7 +239,7 @@ internal sealed class MirBody
 
     /// <summary>Gets whether a Place of a Type admits a projection, and the Type it selects (plan 5.4): the one projection rule, which the
     /// builder interns projections by (<see cref="Project"/>, through <see cref="ProjectedType"/>) and the validator checks them against;
-    /// the part as the body's scope makes it (SPEC 8.2.3, <see cref="MirTypes.Premised"/>), the one point a projection's Type enters a Place.</summary>
+    /// the part as the body's scope makes it (SPEC 8.2.3, <see cref="MirTypes.ValueForm"/>), the one point a projection's Type enters a Place.</summary>
     /// <param name="types">The reader's Type context, whose instances' stored Types a part's Type reads.</param>
     /// <param name="type">The Type of the Place projected.</param>
     /// <param name="kind">The projection.</param>
@@ -280,7 +280,7 @@ internal sealed class MirBody
                 break;
         }
 
-        part = MirTypes.Premised(types, this, part);
+        part = MirTypes.ValueForm(types, this, part);
         return slot || part is not null;
     }
 
@@ -341,9 +341,9 @@ internal sealed class MirBody
         this.guessedSiteCount = Store(ref this.guessedSites, built.GuessedSites);
     }
 
-    // SPEC 8.2.3: a local's Type is the Type the body's scope makes it (MirTypes.Premised), the one point a local's Type enters a Place.
+    // SPEC 8.2.3: a local's Type is the Type the body's scope makes it (MirTypes.ValueForm), the one point a local's Type enters a Place.
     internal int AddLocal(TyCtxt types, in MirLocal local)
-        => Add(ref this.locals, ref this.localCount, local with { Type = MirTypes.Premised(types, this, local.Type) });
+        => Add(ref this.locals, ref this.localCount, local with { Type = MirTypes.ValueForm(types, this, local.Type) });
 
     internal int AddBlock() => Add(ref this.blocks, ref this.blockCount, new MirBlock(this.statementCount, 0, Unterminated));
 
@@ -420,7 +420,7 @@ internal sealed class MirBody
     /// <returns>The slot's Place.</returns>
     internal MirPlace Static(TyCtxt types, in MirStatic written)
     {
-        var entry = written with { Type = MirTypes.Premised(types, this, written.Type) };
+        var entry = written with { Type = MirTypes.ValueForm(types, this, written.Type) };
         var field = this.staticCount;
         for (var i = this.staticCount - 1; i >= 0; i--)
         {

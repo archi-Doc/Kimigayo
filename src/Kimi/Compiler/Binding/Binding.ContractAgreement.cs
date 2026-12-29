@@ -646,7 +646,7 @@ public sealed partial class Binding
             if (!((BoundOrigin[])x.OriginArguments).AsSpan().SequenceEqual((BoundOrigin[])y.OriginArguments) ||
                 this.AssociatedIdentity(x) is not { } left || this.AssociatedIdentity(y) is not { } right ||
                 ReferenceEquals(left.Contract, right.Contract) || !ReferenceEquals(left.Contract.Declaration, right.Contract.Declaration) ||
-                !this.MayUnify(this.ContractType(left.Contract.Type!, scope), this.ContractType(right.Contract.Type!, scope)))
+                !this.MayUnify(this.ComparedType(left.Contract.Type!, scope), this.ComparedType(right.Contract.Type!, scope)))
             {
                 continue; // SPEC 8.9.1 step 1 in this scope (8.2.3 premise consistency): the premises' ContractType forms may meet
             }

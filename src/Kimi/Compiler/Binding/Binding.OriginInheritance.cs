@@ -75,7 +75,7 @@ public sealed partial class Binding
     private bool RestatesContract(Koto at, FunctionKoto function, FunctionKoto definition, BindingScope scope, BoundType required, BoundType written, int position, ref OriginContractFact? mismatch)
     {
         (BoundOrigin Required, BoundOrigin Written)? differing = null;
-        if (this.RestatesType(this.ClassForm(required, scope, out _), this.ClassForm(written, scope, out _), function, ref differing))
+        if (this.RestatesType(this.ClassForm(this.ReadLayers(required, scope), scope, out _), this.ClassForm(this.ReadLayers(written, scope), scope, out _), function, ref differing))
         {
             return true;
         }
