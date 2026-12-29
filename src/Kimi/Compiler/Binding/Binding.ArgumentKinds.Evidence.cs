@@ -34,6 +34,12 @@ public sealed partial class Binding
     // formation proof, MIR) read the Origins the solve read; a `let` region of the part's body is read as its value (RegionValuesAt).
     private BoundType? ArgumentTypeAt(in ArgumentPart part) => BoundTypeOf(part) is { } type ? this.RegionValuesAt(type, part.Location) : null;
 
+    // SPEC 10.8, 10.5.4, 3.8: the bound Type of its own that a part, at its core, gives the variables of its position's `pattern` (InferPosition): none for
+    // an aggregate, which gives its parts', a part of Type Never, and an anonymous function at a Function Type, which gives its header's.
+    private BoundType? OwnTypeAt(in ArgumentPart core, BoundType pattern)
+        => BoundTypeOf(core) is { } own && !NeverFits(own) && this.KindOf(core) is var kind && kind != PartKind.Aggregate &&
+            (kind != PartKind.Function || pattern.Kind != BoundTypeKind.Function) ? own : null;
+
     // SPEC 15.6.1, 15.6.4 step 3, 10.5.1 (PLAN G2044, G2094, G2095): what a part proves of its input's premises by its own Type, which its
     // completion keeps, the one rule every premise reader of an argument reads (RequireInputPremises' callers). A part whose Type it formed
     // itself is well formed where it was formed, so the call proves only what the fit replaced (Evidence): a typed part, by its producer's
@@ -590,7 +596,7 @@ public sealed partial class Binding
             var kind = binding.KindOf(core);
             if (kind == PartKind.Function && core.Node! is FunctionKoto closure)
             {
-                return late || this.InferAnonymous(pattern, part.Node!, closure);
+                return late || this.InferAnonymous(pattern, part, closure);
             }
 
             switch (kind)
@@ -607,10 +613,12 @@ public sealed partial class Binding
 
                     return true;
                 default:
-                    if (this.Binding.ArgumentTypeAt(core) is not { } actual || ReferenceEquals(actual, BoundType.Never))
+                    if (binding.OwnTypeAt(core, pattern) is not { } own)
                     {
                         return true;
                     }
+
+                    var actual = binding.RegionValuesAt(own, core.Location);
 
                     // SPEC 14.9.2 step 3: a part that awaits its position is evidence as a Literal's default is, only for slots no other
                     // evidence binds, in the late pass.
@@ -623,8 +631,8 @@ public sealed partial class Binding
 
         // An anonymous function: once bound, its Type at any pattern but a Function Type (where its signature meets the pattern after
         // selection); always the Types its header writes, at a pattern with a call signature (InferClosureHeader).
-        private bool InferAnonymous(BoundType pattern, Koto part, FunctionKoto closure)
-            => (HirTables.TypeOf(closure) is not { } actual || pattern.Kind == BoundTypeKind.Function || this.InferAdapted(pattern, actual, part)) &&
+        private bool InferAnonymous(BoundType pattern, in ArgumentPart part, FunctionKoto closure)
+            => (this.Binding.OwnTypeAt(closure, pattern) is not { } actual || this.InferAdapted(pattern, actual, part)) &&
                 this.InferClosureHeader(pattern, closure);
 
         // SPEC 10.8, 10.2: a Type at the pattern of its position, through the common adaptation.
