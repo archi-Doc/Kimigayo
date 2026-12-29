@@ -44,6 +44,10 @@ public sealed partial class Binding
     // SignatureGroup's scratch: each hash's latest function in the group being linked; empty between groups (each removes its own).
     private readonly Dictionary<int, int> signatureHashes = [];
 
+    // PLAN G140, G4001: the pairs of parts that one comparison has decided, SignatureEquals' (Proven or Refuted) and, in a query of its own,
+    // FormedRelation's.
+    private readonly TypeMemo<(BoundType A, BoundType B), ConstraintProof> signaturePairs = new();
+
     // The hashes and comparisons of this run's duplicate check (SPEC 9.1).
     private int duplicateSteps;
 
@@ -55,9 +59,9 @@ public sealed partial class Binding
         => symbol is { Kind: BindingSymbolKind.Function, Declaration: FunctionKoto { IsSpecialization: false } function } &&
             new FnSig(function) is { ReceiverIndex: >= 0 } signature && signature.Input(signature.ReceiverIndex) is { } receiver ? receiver.Semantics : null;
 
-    private static bool SignatureSlotEquals(BindingSymbol? a, BindingSymbol? b, Koto aBinder, Koto bBinder)
-        => ReferenceEquals(a, b) || (a is not null && b is not null && (a.Selected is { } left && b.Selected is { } right ? SignatureEquals(left, right, aBinder, bBinder)
-            : a.Selected is null && b.Selected is null && ReferenceEquals(a.Scope.Owner, aBinder) && ReferenceEquals(b.Scope.Owner, bBinder) && a.Slot == b.Slot));
+    // SPEC 9.1: whether two declared parameters are one slot number of the two binders, or one symbol; a made selector's symbol is no other's.
+    private static bool SameSlot(BindingSymbol? a, BindingSymbol? b, Koto aBinder, Koto bBinder)
+        => ReferenceEquals(a, b) || (a is { Selected: null } && b is { Selected: null } && ReferenceEquals(a.Scope.Owner, aBinder) && ReferenceEquals(b.Scope.Owner, bBinder) && a.Slot == b.Slot);
 
     // SPEC 9.1: whether SignatureEquals compares a Type's parts; a generic parameter or a target projection is its slot alone.
     private static bool SignaturePartsCompared(BoundTypeKind kind) => kind is not (BoundTypeKind.Parameter or BoundTypeKind.TargetProjection);
@@ -97,33 +101,49 @@ public sealed partial class Binding
         => HashCode.Combine(type.Kind, type.Semantics, type.Length, type.Components.Count, SignatureSymbolBySlot(type.Kind) ? type.Symbol?.Root.Slot ?? -1 : RuntimeHelpers.GetHashCode(type.Symbol));
 
     // SPEC 9.1: whether two Types are one under their binders (`a` under `aBinder`, `b` under `bBinder`): the same layer
-    // (SameSignatureLayer) and, where SignaturePartsCompared, the same parts.
-    private static bool SignatureEquals(BoundType a, BoundType b, Koto aBinder, Koto bBinder)
+    // (SameSignatureLayer) and, where SignaturePartsCompared, the same parts. The binders are the comparison's, so a pair of parts has one
+    // answer in it and is decided once, however many places share it (signaturePairs).
+    private bool SignatureEquals(BoundType a, BoundType b, Koto aBinder, Koto bBinder)
+    {
+        var query = this.signaturePairs.Begin(this.storageVersion);
+        try
+        {
+            return this.SignatureEquals(a, b, aBinder, bBinder, query);
+        }
+        finally
+        {
+            this.signaturePairs.End(query);
+        }
+    }
+
+    private bool SignatureEquals(BoundType a, BoundType b, Koto aBinder, Koto bBinder, uint query)
     {
         if (ReferenceEquals(a, b))
         {
             return true;
         }
 
-        if (!SameSignatureLayer(a, b, aBinder, bBinder))
+        if (this.signaturePairs.TryGet((a, b), query, out var proof))
         {
-            return false;
+            return proof == ConstraintProof.Proven;
         }
 
-        for (var i = 0; SignaturePartsCompared(a.Kind) && i < a.Components.Count; i++)
+        var equal = this.SameSignatureLayer(a, b, aBinder, bBinder, query);
+        for (var i = 0; equal && SignaturePartsCompared(a.Kind) && i < a.Components.Count; i++)
         {
-            if (!SignatureEquals(a.Components[i], b.Components[i], aBinder, bBinder))
-            {
-                return false;
-            }
+            equal = this.SignatureEquals(a.Components[i], b.Components[i], aBinder, bBinder, query);
         }
 
-        return true;
+        this.signaturePairs.Set((a, b), query, equal ? ConstraintProof.Proven : ConstraintProof.Refuted);
+        return equal;
     }
+
+    private bool SignatureSlotEquals(BindingSymbol? a, BindingSymbol? b, Koto aBinder, Koto bBinder, uint query)
+        => a?.Selected is { } left && b?.Selected is { } right ? this.SignatureEquals(left, right, aBinder, bBinder, query) : SameSlot(a, b, aBinder, bBinder);
 
     // What SignatureEquals compares at one node before its parts (SignatureLayer's fields, the lengths under the binders, and the symbol:
     // by slot number where SignatureSymbolBySlot, by identity elsewhere; a Type without compared parts is decided here).
-    private static bool SameSignatureLayer(BoundType a, BoundType b, Koto aBinder, Koto bBinder)
+    private bool SameSignatureLayer(BoundType a, BoundType b, Koto aBinder, Koto bBinder, uint query)
     {
         if (a.Kind != b.Kind || a.Semantics != b.Semantics || a.Length != b.Length || !SameLengthSignature(a.LengthExpression, b.LengthExpression, aBinder, bBinder) || a.Components.Count != b.Components.Count || a.LengthArguments.Length != b.LengthArguments.Length)
         {
@@ -140,7 +160,7 @@ public sealed partial class Binding
 
         if (!SignaturePartsCompared(a.Kind))
         {
-            return SignatureSlotEquals(a.Symbol, b.Symbol, aBinder, bBinder);
+            return this.SignatureSlotEquals(a.Symbol, b.Symbol, aBinder, bBinder, query);
         }
 
         if (a.Components.Count == 0)
@@ -148,7 +168,7 @@ public sealed partial class Binding
             return a.Symbol is not null && ReferenceEquals(a.Symbol, b.Symbol);
         }
 
-        return SignatureSymbolBySlot(a.Kind) ? SignatureSlotEquals(a.Symbol, b.Symbol, aBinder, bBinder) : a.Symbol == b.Symbol;
+        return SignatureSymbolBySlot(a.Kind) ? this.SignatureSlotEquals(a.Symbol, b.Symbol, aBinder, bBinder, query) : a.Symbol == b.Symbol;
     }
 
     // SPEC 8.6.3, 8.8.2 ("with both sides normalized there"), 8.2.3: the one relation of a requirement's Type `a` with an implementation's
@@ -158,38 +178,57 @@ public sealed partial class Binding
     // storage arms, the Field's Type against the required one; O-639 (e) A4-2); SignatureEquals stays the identity its other readers ask;
     // Types that are identical as given form nothing.
     private ConstraintProof SignatureRelation(BoundType a, BoundType b, Koto aBinder, Koto bBinder, BindingScope scope, QuerySite site)
-        => SignatureEquals(a, b, aBinder, bBinder) ? ConstraintProof.Proven
-            : this.FormedRelation(this.ClassForm(a, scope, out _), this.ClassForm(b, scope, out _), aBinder, bBinder, scope, site);
+    {
+        if (this.SignatureEquals(a, b, aBinder, bBinder))
+        {
+            return ConstraintProof.Proven;
+        }
+
+        (a, b) = (this.ClassForm(a, scope, out _), this.ClassForm(b, scope, out _));
+        var (equal, formed) = (this.signaturePairs.Begin(this.storageVersion), this.signaturePairs.Begin(this.storageVersion));
+        try
+        {
+            return this.FormedRelation(a, b, aBinder, bBinder, scope, site, equal, formed);
+        }
+        finally
+        {
+            this.signaturePairs.End(formed);
+            this.signaturePairs.End(equal);
+        }
+    }
 
     // SPEC 8.6.3, 8.5.5 (R7-C2e2 e2-5b, design R1.1, R2.3, R2.10 N2 and R3.3.5): SignatureRelation of two formed Types at the
     // conformance's use `site`, SignatureEquals' walk in three values. At each node a pair identical under the binders (SignatureEquals) is Proven and not descended; a side no evidence decides
     // (R9's HeldSide: a projection that depends on a missing associated Type of the current definition or rests on a value held pending in
     // the run, ProjectionOutcome.Undecided, or a projection rested on a reached limit's record, whose record joins the proof's limit) is
     // Unknown and binds nothing; a differing layer is Refuted; the parts are conjoined (CombineProof), so a mismatched sibling of an
-    // undecided part refutes the pair.
-    private ConstraintProof FormedRelation(BoundType a, BoundType b, Koto aBinder, Koto bBinder, BindingScope scope, QuerySite site)
+    // undecided part refutes the pair. Each pair of parts is decided once a comparison, as SignatureEquals decides it (`equal`, its query; `formed`, this walk's).
+    private ConstraintProof FormedRelation(BoundType a, BoundType b, Koto aBinder, Koto bBinder, BindingScope scope, QuerySite site, uint equal, uint formed)
     {
-        if (SignatureEquals(a, b, aBinder, bBinder))
+        if (this.SignatureEquals(a, b, aBinder, bBinder, equal))
         {
             return ConstraintProof.Proven;
         }
 
+        if (this.signaturePairs.TryGet((a, b), formed, out var proof))
+        {
+            return proof;
+        }
+
         if (this.HeldSide(a, this.UndecidedProjection(a, scope, site), scope) || this.HeldSide(b, this.UndecidedProjection(b, scope, site), scope))
         {
-            return ConstraintProof.Unknown;
+            proof = ConstraintProof.Unknown;
         }
-
-        if (!SameSignatureLayer(a, b, aBinder, bBinder))
+        else
         {
-            return ConstraintProof.Refuted;
+            proof = this.SameSignatureLayer(a, b, aBinder, bBinder, equal) ? ConstraintProof.Proven : ConstraintProof.Refuted;
+            for (var i = 0; SignaturePartsCompared(a.Kind) && i < a.Components.Count && proof != ConstraintProof.Refuted; i++)
+            {
+                proof = CombineProof(proof, this.FormedRelation(a.Components[i], b.Components[i], aBinder, bBinder, scope, site, equal, formed), true);
+            }
         }
 
-        var proof = ConstraintProof.Proven;
-        for (var i = 0; SignaturePartsCompared(a.Kind) && i < a.Components.Count && proof != ConstraintProof.Refuted; i++)
-        {
-            proof = CombineProof(proof, this.FormedRelation(a.Components[i], b.Components[i], aBinder, bBinder, scope, site), true);
-        }
-
+        this.signaturePairs.Set((a, b), formed, proof);
         return proof;
     }
 
