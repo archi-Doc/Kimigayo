@@ -74,11 +74,6 @@ public sealed partial class Binding
     private static bool PositiveRequirement(BoundConstraint constraint)
         => constraint.Kind == ConstraintKind.And ? PositiveRequirement(constraint.Left!) && PositiveRequirement(constraint.Right!) : constraint.Kind is ConstraintKind.TypeIdentity or ConstraintKind.Semantics or ConstraintKind.Contract or ConstraintKind.Callable or ConstraintKind.Unresolved;
 
-    // SPEC 3.5.2, 23.1.2: whether the Place that an Error's form reads at a kept operand, below the layers followed there, is of a Copy Type, by the
-    // rule and, where premises decide, by those at the operand (PlanRow.KeptCopy): a take that borrows it says nothing of that.
-    private bool IsKeptCopy(Koto kept, int layers)
-        => TyCtxt.Below(HirTables.TypeOf(kept), layers) is { } type && new TyCtxt.CopyFacts(this, x => this.ProveCopy(x, kept) == ConstraintProof.Proven).Copy(type);
-
     // SPEC 3.5.2, 8.7.1: only the Type's own `Self is Copy` opts in; a Contract that requires Copy never does.
     private bool DeclaresCopy(BoundConstraint constraint)
         => constraint.Kind == ConstraintKind.And ? this.DeclaresCopy(constraint.Left!) || this.DeclaresCopy(constraint.Right!) : constraint.Kind == ConstraintKind.Contract && ReferenceEquals(constraint.Contract, this.Library.Copy);

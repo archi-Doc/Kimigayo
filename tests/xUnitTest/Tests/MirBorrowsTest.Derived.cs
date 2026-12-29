@@ -334,6 +334,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("func use<U>(u: uniq/U) => ()\nfunc f<T>(x: Option<T>)\n    T is PrimitiveInteger\n    var t = x@move\n    let r = t@uniq\n    let n = match t\n        .Some(5) => 1\n    use(r)\n", "ComparisonLoanConflict_Kd@6:19")]
     [InlineData("func use<U>(u: uniq/U) => ()\nfunc f<s/T>(x: s/Option<T>)\n    s is owner or uniq\n    T is Copy\n    var t = x@move\n    let r = t@uniq\n    let n = match t\n        .Some(_) => 1\n    use(r)\n", "ComparisonLoanConflict_Kd@7:19")] // The Place below a pair layer.
     [InlineData("contract D\n    associate F\nstruct Y<A>\n    A is Equatable\n    Self is D\n    associate D.F is i32\nstruct S\nfunc f<Z>(z: Z) -> i32\n    Z is Y<S>.(D).F\n    return z + missing(z)\n", "")] // A refused identity: the Place keeps Z.
+    [InlineData("func use<U>(u: uniq/U) => ()\nfunc f<T>(x: T)\n    var t = x@move\n    let z = func [t] () -> i32 => 1\n    let r = t@uniq\n    missing(t)\n    use(r)\n", "")] // A refused capture Copies nothing.
     [InlineData("func f()\n    var h = 1\n    let r = h@uniq\n    let p = h@raw/Missing\n    r@follow = 2\n", "ComparisonLoanConflict_Kd@4:13")] // z-raw-missing
     [InlineData("func f()\n    var h = 1\n    let r = h@uniq\n    let p = h@raw\n    r@follow = 2\n", "ComparisonLoanConflict_Kd@4:13")] // z-raw-ok
     public void AKeptPartIsReadAsTheCallBuilderReadsAnOperand(string source, string expected)
