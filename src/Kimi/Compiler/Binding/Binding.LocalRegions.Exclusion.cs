@@ -65,7 +65,7 @@ public sealed partial class Binding
         => RegionVariable(origin) && this.Region(origin) is { Taken: not 0 and var taken } &&
             (taken & PatternAt(this.VaryingBinders(origin.Binder!) ?? BorrowPattern.None, borrows)) != 0;
 
-    // Take in each case of `origin`'s region (VaryingBinders at its binder) where the slot `slot` is one; without a region nothing has a row to take.
+    // Take in each case of `origin`'s region (VaryingBinders at its binder) where the slot `slot` is one; of an Origin without a region nobody reads the mark.
     private void Take(BoundOrigin origin, BorrowPattern slot)
     {
         var (varying, borrows) = (RegionOperand(origin) is { } region ? this.VaryingBinders(region.Binder!) ?? BorrowPattern.None : BorrowPattern.None, BorrowPattern.None);
