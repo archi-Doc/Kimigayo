@@ -164,7 +164,7 @@ public class BlockEscapeLoanTest(ITestOutputHelper output)
         { "TemporaryHandleAnnotated", TemporaryHandle + "    let r: objref/Item = make()\n    Console.writeLine(\"\\(r.id)\")\n", "let r: objref/Item = make()", "make()", "let r: objref/Item = make()", "make()", "r.id" },
         { "TemporaryHandlePayload", TemporaryHandle + "    let r = make()@follow@ref\n    Console.writeLine(\"\\(r.id)\")\n", "let r = make()@follow@ref", "make()", "let r = make()@follow@ref", "make()@follow@ref", "r.id" },
         { "TemporaryHandleField", TemporaryHandle + "    let r = make().id@ref\n    Console.writeLine(\"\\(r@follow)\")\n", "let r = make().id@ref", "make()", "let r = make().id@ref", "make().id@ref", "r@follow" },
-        { "TemporaryHandleSlot", TemporaryHandle + "    let r = make()@ref\n    let c = r@clone\n", "let r = make()@ref", "make()", "make()@ref", "make()@ref", "r@clone" },
+        { "TemporaryHandleSlot", TemporaryHandle + "    let r = make()@ref\n    let c = r@follow@clone\n", "let r = make()@ref", "make()", "make()@ref", "make()@ref", "r@follow@clone" },
         { "ReferenceSlot", ReferenceSlot, "let q = words[0]@ref", "let q = words[0]@ref", "exit to b q@ref", "q@ref", Block(ReferenceSlot, "do\n") },
         { "TemporaryReferenceSlot", FirstText + "\npublic func main() -> ()\n    let words: Array<string> = [\"a\"]\n    let r = first(words@ref)@ref\n    Console.writeLine(r@follow)\n", "let r = first(words@ref)@ref", "first(words@ref)", "first(words@ref)@ref", "first(words@ref)@ref", "Console.writeLine(r@follow)" },
         { "TemporaryGeneric", TemporaryGeneric, "let r = make()@ref", "make()", "make()@ref", "make()@ref", "inspect(r)" },

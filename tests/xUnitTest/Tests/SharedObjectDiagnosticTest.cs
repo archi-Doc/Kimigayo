@@ -73,7 +73,7 @@ public class SharedObjectDiagnosticTest(ITestOutputHelper output)
     {
         var result = Report("func run(value: obj/i32) => value@clone");
         var error = Assert.Single(result.Diagnostics);
-        Assert.Equal("NoApplicableOverload_Kd", error.Code);
+        Assert.Equal("TypeMismatch_Kd", error.Code);
         Assert.Null(error.Repairs);
         this.CheckOutputs(result);
     }
