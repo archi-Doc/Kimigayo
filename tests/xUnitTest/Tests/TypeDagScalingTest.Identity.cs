@@ -57,9 +57,10 @@ public partial class TypeDagScalingTest
 
     // SPEC 8.3.3, Recursive Contracts (PLAN G2978): a chain of n Contracts `Ci<A>: Tree` with `Self.(Tree).Child is Ci+1<A>` is valid, and
     // closed to a ring it is one cycle, each member with its record. The walk over the declarations is iterative (n past every limit and
-    // past a stack's depth), visits each Contract and each Constraint once, and is asked once a pass.
+    // past a stack's depth), visits each Contract and each Constraint once, and is asked once a pass. The premises of each member of the chain hold
+    // all that follow it (SPEC 8.3.2, Q-1666), n x n in all, so the chain is shorter.
     [Theory]
-    [InlineData("chain", 1000)]
+    [InlineData("chain", 200)]
     [InlineData("ring", 1000)]
     public void TheRecursiveContractsAreFoundInOneLinearWalk(string shape, int n)
     {

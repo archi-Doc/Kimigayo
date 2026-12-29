@@ -597,9 +597,12 @@ public sealed partial class Binding
         var environment = target.Constraints ??= new();
         for (var scope = source; scope is not null; scope = scope.Parent)
         {
-            foreach (var fact in scope.Constraints?.DirectFacts ?? [])
+            if (scope.Constraints is { } stated)
             {
-                this.AddConstraintFact(environment, fact);
+                foreach (var fact in stated.DirectFacts)
+                {
+                    this.AddConstraintFact(environment, fact);
+                }
             }
         }
 

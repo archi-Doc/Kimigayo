@@ -140,33 +140,19 @@ public partial class TypeIdentityTest
         { "extn", Ex + "func f<T>(t: ref/T)\n    T is CyE0\n    need(t)\n", "UnprovenConstraint_Kd" },
         { "hext", Ex + "func fe<T>(dst: uniq/T, p: raw/u8)\n    T is CyE\n    return\nfunc feBad<T>(x: T) -> ()\n    T is CyE\n    var t = x@move\n    var y: i32 = 1\n    var w: ref/i32 = y@ref\n    fe<T>(t@uniq, w@raw@raw/u8)\n    y = 5\n    consume(t@move)\n", string.Empty }, // I at A4's text (15.6 Addresses: the raw argument `w@raw@raw/u8` carries y's Loan into t); V by S1-h18 and S2-h5, FIRST A3a
         { "hextbare", Ex + "func fe<T>(dst: uniq/T, p: raw/u8)\n    T is CyE0\n    return\nfunc feBad<T>(x: T) -> ()\n    T is CyE0\n    var t = x@move\n    var y: i32 = 1\n    var w: ref/i32 = y@ref\n    fe<T>(t@uniq, w@raw@raw/u8)\n    y = 5\n    consume(t@move)\n", string.Empty },
-        // u-callee's bound (G1406-19; predicted on 5e before any run): each root closes once per publication within one budget,
-        // PremiseClosureLimit rounds and re-rootings together that a re-rooting never resets, so the row stays accepted in about commit 4's
-        // time (0.015 s); 5c restarted the rounds at each re-rooting (33 x 33 rounds) and did not finish in 10 minutes. e2-7 (G1406-56,
-        // SPEC 8.3.3): fu's lookups ask no judgment of T's cut closure (neither Position nor an arithmetic Contract holds a `next` or a
-        // `getG`, so no PrimitiveInteger judgment is asked), so its result depends on no answer the limit cuts.
         { "u-callee", Mk + "func fu<T>(dst: uniq/T.(Mk).Next, p: raw/u8, src: ref/T)\n    T is Mk\n    let a = src.next()\n    let b = a.next()\n    let g = b.getG()\n    dst@follow = g(p)\n", string.Empty },
-        { "u-bad", Mk + "func fu<T>(dst: uniq/T.(Mk).Next, p: raw/u8, src: ref/T)\n    T is Mk\n    let a = src.next()\n    let b = a.next()\n    let g = b.getG()\n    dst@follow = g(p)\nfunc fuBad<T>(x: T.(Mk).Next, s: ref/T) -> ()\n    T is Mk\n    var t = x@move\n    var y: i32 = 1\n    var w: ref/i32 = y@ref\n    fu<T>(t@uniq, w@raw@raw/u8, s)\n    y = 5\n    consume(t@move)\n", "OwnershipDepthLimit_Kd" }, // e2-7 (G1406-56, G1406-53 S5, G1406-70; SPEC 8.3.3, 15.6.4, 23.1.2): a5-calllimit's xd5y; fu is valid and clean (u-callee); fuBad's call is u-con's rule: fu's retention reads T's closure past the round bound, so its contract is Deep, a resource failure at the call (OwnershipDepthLimit_Kd); Q13: the call's record is added on a rejected program, counted. `y = 5`'s conflict, which rested on the raw argument carrying y's Loan into t, went: V at `y = 5` by S1-h18 and S2-h5, FIRST A3a
-        // e2-7 (G1406-56 x1-dep; SPEC 8.7.4, 8.3.3): fu's `src.tryResolve(0)` finds HasTry's requirement, and Position's would join if T
-        // were PrimitiveInteger, so the lookup's result depends on that judgment, which T's cut closure leaves Unknown: a resource failure
-        // at fu's member, which the callee keeps where its call resolves it (G1406-54). Before, the Resolved callee hid it, and the call
-        // published a PrerequisiteUnavailable_Kd resting on a cause with no record. fuBad's call is u-con's rule (G1406-65, G1406-66,
-        // G1406-70): its Loan judgment reads fu's signature, not fu's failed body, so it is independent (SPEC 23.1.2), and fu's retention
-        // reads T's cut closure, a Deep contract: a resource failure at the call (OwnershipDepthLimit_Kd), as on dev (a5-calllimit's xd1
-        // without `let q`); Q13: records added on a rejected program, counted. `y = 5`'s conflict on its found rows went with the raw
-        // argument's Loan (V at `y = 5` by S1-h18 and S2-h5, FIRST A3a).
-        { "x1-dep", Mk + "contract HasTry\n    func tryResolve(self: ref/Self, length: isize) -> Option<isize>\nfunc fu<T>(dst: uniq/T.(Mk).Next, p: raw/u8, src: ref/T)\n    T is Mk\n    T is HasTry\n    let r = src.tryResolve(0)\n    let a = src.next()\n    let b = a.next()\n    let g = b.getG()\n    dst@follow = g(p)\nfunc fuBad<T>(x: T.(Mk).Next, s: ref/T) -> ()\n    T is Mk\n    T is HasTry\n    var t = x@move\n    var y: i32 = 1\n    var w: ref/i32 = y@ref\n    fu<T>(t@uniq, w@raw@raw/u8, s)\n    y = 5\n    consume(t@move)\n", "AnalysisLimit_Kd OwnershipDepthLimit_Kd" },
-        { "u-con", Mk + "func fu<T>(dst: uniq/T.(Mk).Next, p: raw/u8, src: ref/T)\n    T is Mk\n    return\nfunc fuBad<T>(x: T.(Mk).Next, s: ref/T) -> ()\n    T is Mk\n    var t = x@move\n    var y: i32 = 1\n    var w: ref/i32 = y@ref\n    fu<T>(t@uniq, w@raw@raw/u8, s)\n    y = 5\n    consume(t@move)\n", "OwnershipDepthLimit_Kd" }, // e2-7 (G1406-53 S4, G1406-70; SPEC 8.3.3, 15.6.4, 23.1.2): a5-calllimit's xd4y. fu's handed signatures read T's closure, which the round limit cuts: the walk keeps its found rows and the cut reading's Type is a part past the bound, so the contract is Deep (BU-274, R7-M125), a resource failure at the call (OwnershipDepthLimit_Kd; the retention walk runs after the pass, where its refusal records nothing). G at `T.(Mk).Next.(Mk).Next` hands `(raw/u8) -> T.(Mk).Next.(Mk).Next.(Mk).Up`, identical with T.(Mk).Next before the limit, so the walk finds the row through which p would reach t; the call's record is added on a rejected program, counted. `y = 5`'s conflict (p's Loan of y retained in t, which 8322a93837's whole-contract Limit lost: Q13's lost independent record) went: a raw value carries no Loan, V at `y = 5` by S1-h18 and S2-h5, FIRST A3a
-        // u-con's Q13 guard with a safe argument (ruling 80): fu takes w itself, a `ref/i32`, and w is used below `y = 5`, so the
-        // write conflicts with w's live shared Loan on y (SPEC 15.6.2; I), a record independent of fu's whole-contract Limit (23.1.2),
-        // which must not lose it.
-        { "u-con-ref", Mk + "func fu<T>(dst: uniq/T.(Mk).Next, p: ref/i32, src: ref/T)\n    T is Mk\n    return\nfunc fuBad<T>(x: T.(Mk).Next, s: ref/T) -> ()\n    T is Mk\n    var t = x@move\n    var y: i32 = 1\n    var w: ref/i32 = y@ref\n    fu<T>(t@uniq, w, s)\n    y = 5\n    consume(t@move)\n    consume(w)\n", "ComparisonLoanConflict_Kd OwnershipDepthLimit_Kd" },
+        { "u-bad", Mk + "func fu<T>(dst: uniq/T.(Mk).Next, p: raw/u8, src: ref/T)\n    T is Mk\n    let a = src.next()\n    let b = a.next()\n    let g = b.getG()\n    dst@follow = g(p)\nfunc fuBad<T>(x: T.(Mk).Next, s: ref/T) -> ()\n    T is Mk\n    var t = x@move\n    var y: i32 = 1\n    var w: ref/i32 = y@ref\n    fu<T>(t@uniq, w@raw@raw/u8, s)\n    y = 5\n    consume(t@move)\n", string.Empty },
+        // u-bad, u-con and x1-dep are VALID: a raw argument carries no Loan (SPEC 5), so nothing holds `y` at `y = 5`.
+        { "x1-dep", Mk + "contract HasTry\n    func tryResolve(self: ref/Self, length: isize) -> Option<isize>\nfunc fu<T>(dst: uniq/T.(Mk).Next, p: raw/u8, src: ref/T)\n    T is Mk\n    T is HasTry\n    let r = src.tryResolve(0)\n    let a = src.next()\n    let b = a.next()\n    let g = b.getG()\n    dst@follow = g(p)\nfunc fuBad<T>(x: T.(Mk).Next, s: ref/T) -> ()\n    T is Mk\n    T is HasTry\n    var t = x@move\n    var y: i32 = 1\n    var w: ref/i32 = y@ref\n    fu<T>(t@uniq, w@raw@raw/u8, s)\n    y = 5\n    consume(t@move)\n", string.Empty },
+        { "u-con", Mk + "func fu<T>(dst: uniq/T.(Mk).Next, p: raw/u8, src: ref/T)\n    T is Mk\n    return\nfunc fuBad<T>(x: T.(Mk).Next, s: ref/T) -> ()\n    T is Mk\n    var t = x@move\n    var y: i32 = 1\n    var w: ref/i32 = y@ref\n    fu<T>(t@uniq, w@raw@raw/u8, s)\n    y = 5\n    consume(t@move)\n", string.Empty },
+        // u-con with a safe argument: fu takes w itself, a `ref/i32`, and w is used below `y = 5`, so the write conflicts with w's live shared Loan on y (SPEC 15.6.2).
+        { "u-con-ref", Mk + "func fu<T>(dst: uniq/T.(Mk).Next, p: ref/i32, src: ref/T)\n    T is Mk\n    return\nfunc fuBad<T>(x: T.(Mk).Next, s: ref/T) -> ()\n    T is Mk\n    var t = x@move\n    var y: i32 = 1\n    var w: ref/i32 = y@ref\n    fu<T>(t@uniq, w, s)\n    y = 5\n    consume(t@move)\n    consume(w)\n", "ComparisonLoanConflict_Kd" },
         { "xd6", Mk + "func fz<T>(n: i32)\n    T is Mk\n    return\nfunc fzUse<T>(s: ref/T)\n    T is Mk\n    fz<T>(1)\n", string.Empty }, // e2-7 (G1406-70, BU-274's gate; SPEC 8.3.3, 15.6.4): a5-calllimit's xd6; fz's walk reads T's cut closure, but no input carries a Loan or an address and no output can hold one, so no check reads the part past the bound and no record is allowed
         { "xd6b", Mk + "func fz2<T>(r: ref/i32)\n    T is Mk\n    return\nfunc fz2Use<T>(s: ref/T)\n    T is Mk\n    var y: i32 = 1\n    fz2<T>(y@ref)\n    y = 2\n", string.Empty }, // e2-7 (G1406-70, BU-274's gate; SPEC 8.3.3, 15.6.4, 15.6.2): a5-calllimit's xd6b; fz2's result is Unit and it may write through no input, so no holder carries and `y = 2` meets no Loan under any retention: no record (8322a93837's whole-contract Limit gave OwnershipDepthLimit_Kd at the call)
-        { "recn", Mk + "func f<T>(t: ref/T)\n    T is Mk\n    need(t)\n", "AnalysisLimit_Kd" }, // e2-7 (G1406-53 S4, G1406-26 D1, SPEC 8.3.3; Q13 class 4, counted): Mk's `Self.(Mk).Next.(Mk).Up is Self` gives T a closure the round limit cuts, so `T is Inner` is Unknown over a Limited reading; D1 refuses that negative answer, a resource failure at the same use, where dev read the cut rows as a refutation (UnprovenConstraint_Kd). The program stays rejected
+        { "recn", Mk + "func f<T>(t: ref/T)\n    T is Mk\n    need(t)\n", "UnprovenConstraint_Kd" },
         { "recv", Mk + "func f<T>(x: ref/T.(Mk).Next.(Mk).Up)\n    T is Mk\n    T is Inner\n    need(x)\n", string.Empty },
         { "pathq", "contract Pq[70]\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\nfunc f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    return\n", string.Empty },
-        { "pathqn", "contract Pq[70]\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\nfunc f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    need(x)\n", "AnalysisLimit_Kd" },
+        { "pathqn", "contract Pq[70]\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\nfunc f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    need(x)\n", "UnprovenConstraint_Kd" },
         { "matexf", Mx + "func f<T, U>(x: ref/U.(B2).Y)\n    T is OuterA\n    U is T.(OuterA).N.(A2).X\n    needZ(x)\n", string.Empty },
         { "matexn", Mx + "func f<T, U>(x: ref/U.(B2).Y)\n    T is OuterA0\n    T.(OuterA0).N.(A20).X is U\n    needZ(x)\n", "UnprovenConstraint_Kd" },
         { "matez", Mz + "func f<T, U>(u: ref/U)\n    T is OuterB\n    T.(OuterB).N.(A3).X is U\n    needZ(u)\n", string.Empty },
@@ -342,11 +328,11 @@ public partial class TypeIdentityTest
         { "heqx", RvF + "func callIt<X, Y>(x: ref/X, p: raw/u8) -> Y\n    X is Callable<(raw/u8) -> Y>\n    return x(p)\nfunc f<T, U, W>(w: ref/W, p: raw/u8) -> T\n    U is Inner\n    W is T.(Inner).F\n    return callIt<W, T>(w, p)\n", "UnprovenConstraint_Kd UnprovenConstraint_Kd" }, // R7-C3 (review h.eqx, I; F's C2 ruling 255, Q13): T.(Inner).F needs T is Inner (8.5.2); fcn's class: the call's proof reads neither a failed premise nor the named input, its own record (23.1.2)
         { "fbn", RvF + "func callIt<X, Y>(x: ref/X, p: raw/u8) -> Y\n    X is Callable<(raw/u8) -> Y>\n    return x(p)\nfunc applyC<F, R>(f: ref/F, p: raw/u8) -> R\n    F is Callable<(raw/u8) -> R>\n        effect confined\n    return f(p)\nfunc f<T, W>(w: ref/W, p: raw/u8) -> T\n    T is Cy2\n    T.(Cy2).X.(Mid).Next is T\n    W is T.(Inner).F\n    return applyC<W, T>(w, p)\n", "UnsatisfiedEffectBound_Kd" }, // R7-C3: applyC applies (W is Callable by Inner's clause); its bound fails at `w` (SPEC 8.11.4, 10.1)
         { "fbwn", RvF + "func callIt<X, Y>(x: ref/X, p: raw/u8) -> Y\n    X is Callable<(raw/u8) -> Y>\n    return x(p)\nfunc applyC<F, R>(f: ref/F, p: raw/u8) -> R\n    F is Callable<(raw/u8) -> R>\n        effect confined\n    return f(p)\nfunc f<T, W>(w: ref/W, p: raw/u8) -> T\n    T is Inner\n    W is T.(Inner).F\n    return applyC<W, T>(w, p)\n", "UnsatisfiedEffectBound_Kd" }, // R7-C3: applyC applies (W is Callable by Inner's clause); its bound fails at `w` (SPEC 8.11.4, 10.1)
-        { "rk", RvX + "func f<T>(t: ref/T)\n    T is CyK\n    T.(CyK).X.(MidK).Next is T\n    need(t)\n", "AnalysisLimit_Kd" }, // e2-7 (G1406-53 S4, G1406-26 D1, SPEC 8.3.3; Q13 class 4, counted): the cycle supplies Mk, whose `Self.(Mk).Next.(Mk).Up is Self` gives T a closure the round limit cuts, so `T is Inner` is Unknown over a Limited reading; D1 refuses that negative answer, a resource failure at the same use, where dev read the cut rows as a refutation (UnprovenConstraint_Kd). The program stays rejected
+        { "rk", RvX + "func f<T>(t: ref/T)\n    T is CyK\n    T.(CyK).X.(MidK).Next is T\n    need(t)\n", "UnprovenConstraint_Kd" },
         { "rkv", RvX + "func f<T>(t: ref/T)\n    T is CyK\n    T.(CyK).X.(MidK).Next is T\n    T is Inner\n    need(t)\n", string.Empty },
         { "rku", RvX + "func fu<T>(dst: uniq/T.(Mk).Next, p: raw/u8, src: ref/T)\n    T is CyK\n    T.(CyK).X.(MidK).Next is T\n    let a = src.next()\n    let b = a.next()\n    let g = b.getG()\n    dst@follow = g(p)\n", string.Empty },
         { "rkx", RvX + "func f<T>(x: ref/T.(Mk).Next.(Mk).Up)\n    T is CyK\n    T.(CyK).X.(MidK).Next is T\n    T is Inner\n    need(x)\n", string.Empty },
-        { "pk", RvX + "func f<T>(x: ref/T.(Pq).Up)\n    T is CyP\n    T.(CyP).X.(MidP).Next is T\n    need(x)\n", "AnalysisLimit_Kd" },
+        { "pk", RvX + "func f<T>(x: ref/T.(Pq).Up)\n    T is CyP\n    T.(CyP).X.(MidP).Next is T\n    need(x)\n", "UnprovenConstraint_Kd" },
         { "pkv", RvX + "func f<T>(x: ref/T.(Pq).Up)\n    T is CyP\n    T.(CyP).X.(MidP).Next is T\n    return\n", string.Empty },
         { "mzc", RvY + "func f<T, U>(u: ref/U)\n    T is CyZ\n    T.(CyZ).X.(MidZ).Next is T\n    T.(A3).X is U\n    needZ(u)\n", string.Empty },
         { "mzcp", RvY + "func f<T>(x: ref/T.(A3).X)\n    T is CyZ\n    T.(CyZ).X.(MidZ).Next is T\n    needZ(x)\n", string.Empty },
@@ -406,123 +392,76 @@ public partial class TypeIdentityTest
         "contract Maker\n    associate Item\nstruct Two {origin a, origin b}\n    Self is Maker\n    associate Item is Option<ref{b}/ref{a}/i32>\n    public init() => ()\n" +
         "struct Hold<T>\n    T is Maker\n    public init() => ()\ncontract C<X>\n    X is Maker\n    associate V\n    Self.V is Hold<X>\n";
 
-    // PLAN G881 with G881b (the owner's O-321 (b); SPEC 8.3.3 Limits, 23.1.1): a request whose extension rounds pass
-    // Binding.PremiseClosureLimit is refused, and a judgment that rests on it is a resource failure, never Unknown or Refuted. Pq's
-    // path equation to a deeper projection (allowed) supplies one deeper identity a round, so `T.(Pq).Up is Inner` never ends by
-    // itself (pathqn above; before the bound it did not finish). Each row is a whole program after CyclePrelude. A declaration
-    // whose requests are refused has the limit's record, AnalysisLimit_Kd, once (SPEC 8.3.3 Limits: "reported once ... at
-    // the declaration that reaches it"), at its first refused use, and a later refused use rests on it (pq2: two uses, one record;
-    // F's ruling 206), alone (pqmix beside a proven use, pqorn, pqand, pqdn, pqodd); a bare acquisition's Copy, judged at HIR
-    // publication in a site frame at the Place it acquires (R7-C6 a), has it at that use (pqcopy, and pqcopy2's first read);
-    // a judgment other evidence proves stands and nothing is
-    // recorded (pqor, pqoro: a disjunction's Proven operand; before the bound they did not finish); a request proven within the
-    // bound is proven (pqd1, pqd2, pqcopyv); a value that is moved needs no such judgment (pqmovev, pqletv, pqrefv ask none;
-    // pqcallv's is MIR's Copy question after the pass, which keeps Unknown and fails no node; before the bound it did not finish).
-    // The owner's O-335 (a) (SPEC 10.1, 10.4): a refusal a candidate trial reads is held to the selection and settled only by the
-    // selected candidate's obligation, so a losing candidate whose `X is Inner` reaches the bound refuses nothing (xov, xovr: step 4
-    // selects the candidate without the default, in either declaration order; xov0 the same loser without Pq), and the selected one's
-    // is the limit's record at the call (xovn), also under ko's argument probe at `ko(mid(x, mkNone()))` (rf1n). rf1r (V: step 4
-    // selects the `mid` without the default) pins today's record, the limit's at `mid(` (dev's UnprovenConstraint_Kd): a held refusal
-    // nothing settles is later read as a plain Unknown, a pre-existing defect of the refusal channel, a PLAN open issue to come
-    // (board D-1180; ArgFlow ruling 176), whose unit moves rf1r to accepted. Twins of other judgments a check reads: a bare owned
-    // Place to `ref/X` asks no Copy (xbare), a signature's struct Constraint (xstruct, xstructv) and a conditional conformance's
-    // `when` premise (xcond, xcondv).
-    public static TheoryData<string, string, string> RoundBoundRows => new()
+    // SPEC 8.2.3, 8.3.3 (PLAN G881, Q-1666): Pq's path equation to a deeper projection, stated at each of the 70 levels of a finite chain of Contracts. The
+    // scope of `T is Pq` holds each once, so every question over it is answered: what the levels supply is proven at whatever depth it is written (pqd*, sp34-*,
+    // dg-*, dm-*, dn-*), and what they do not is the asker's own record, one at each (pq2). Each row is a whole program after CyclePrelude. xov*, rf1*: a
+    // losing candidate's Constraint refuses nothing (SPEC 10.1, 10.4; rf1r is VALID). pqcopy*: a bare acquisition's Copy; a value that is moved asks none
+    // (pqmovev, pqletv, pqrefv, pqcallv). xstruct*, xcond*: a signature's struct Constraint and a conditional conformance's premise.
+    public static TheoryData<string, string, string> PathEquationRows => new()
     {
         { "xov", Pq + "func pick<X, K>(x: ref/X, k: K) -> () => ()\nfunc pick<X>(x: ref/X, k: i32, tag: i32 = 0) -> ()\n    X is Inner\n    return\nfunc f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    pick(x, 0@i32)\n", string.Empty },
         { "xovr", Pq + "func pick<X>(x: ref/X, k: i32, tag: i32 = 0) -> ()\n    X is Inner\n    return\nfunc pick<X, K>(x: ref/X, k: K) -> () => ()\nfunc f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    pick(x, 0@i32)\n", string.Empty },
-        { "xovn", Pq + "func pick<X>(x: ref/X, tag: i32 = 0) -> ()\n    X is Inner\n    return\nfunc f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    pick(x)\n", "AnalysisLimit_Kd" },
+        { "xovn", Pq + "func pick<X>(x: ref/X, tag: i32 = 0) -> ()\n    X is Inner\n    return\nfunc f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    pick(x)\n", "UnprovenConstraint_Kd" },
         { "xov0", Pq + "func pick<X, K>(x: ref/X, k: K) -> () => ()\nfunc pick<X>(x: ref/X, k: i32, tag: i32 = 0) -> ()\n    X is Inner0\n    return\nfunc f<T, U>(x: ref/U)\n    U is Mid\n    pick(x, 0@i32)\n", string.Empty },
-        { "rf1r", Pq + "func mkNone<T>() -> Option<T> => .None\nfunc mid<X, R, K>(x: ref/X, o: Option<R>, k: K) -> R => $abort(\"n\")\nfunc mid<X, R>(x: ref/X, o: Option<R>, k: i32, tag: i32 = 0) -> R\n    X is Inner\n    return $abort(\"m\")\nfunc ko(y: i64) -> i32 => 1\nfunc f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    return ko(mid(x, mkNone(), 0@i32))\n", "AnalysisLimit_Kd" },
-        { "rf1n", Pq + "func mkNone<T>() -> Option<T> => .None\nfunc mid<X, R>(x: ref/X, o: Option<R>, tag: i32 = 0) -> R\n    X is Inner\n    return $abort(\"m\")\nfunc ko(y: i64) -> i32 => 1\nfunc f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    return ko(mid(x, mkNone()))\n", "AnalysisLimit_Kd" },
+        { "rf1r", Pq + "func mkNone<T>() -> Option<T> => .None\nfunc mid<X, R, K>(x: ref/X, o: Option<R>, k: K) -> R => $abort(\"n\")\nfunc mid<X, R>(x: ref/X, o: Option<R>, k: i32, tag: i32 = 0) -> R\n    X is Inner\n    return $abort(\"m\")\nfunc ko(y: i64) -> i32 => 1\nfunc f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    return ko(mid(x, mkNone(), 0@i32))\n", string.Empty },
+        { "rf1n", Pq + "func mkNone<T>() -> Option<T> => .None\nfunc mid<X, R>(x: ref/X, o: Option<R>, tag: i32 = 0) -> R\n    X is Inner\n    return $abort(\"m\")\nfunc ko(y: i64) -> i32 => 1\nfunc f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    return ko(mid(x, mkNone()))\n", "UnprovenConstraint_Kd" },
         { "xbare", Pq + "func g<X>(x: ref/X) => ()\nfunc f<T>(x: T.(Pq).Up)\n    T is Pq\n    g(x)\n", string.Empty },
-        { "xstruct", Pq + "struct Box<X>\n    X is Inner\n    var v: X\nfunc f<T>(x: ref/Box<T.(Pq).Up>)\n    T is Pq\n    return\n", "AnalysisLimit_Kd" },
+        { "xstruct", Pq + "struct Box<X>\n    X is Inner\n    var v: X\nfunc f<T>(x: ref/Box<T.(Pq).Up>)\n    T is Pq\n    return\n", "UnprovenConstraint_Kd" },
         { "xstructv", Pq + "struct Box<X>\n    X is Inner\n    var v: X\nfunc f<T>(x: ref/Box<T.(Pq).Up>)\n    T is Pq\n    T.(Pq).Next.(Pq).Next.(Pq).Up is Inner\n    return\n", string.Empty },
-        { "xcond", Pq + "contract Flag\nfunc needF<X>(x: ref/X)\n    X is Flag\n    return\nstruct Wrap<X>\n    var v: X\n    Self is Flag when X is Inner\nfunc f<T>(w: ref/Wrap<T.(Pq).Up>)\n    T is Pq\n    needF(w)\n", "AnalysisLimit_Kd" },
+        { "xcond", Pq + "contract Flag\nfunc needF<X>(x: ref/X)\n    X is Flag\n    return\nstruct Wrap<X>\n    var v: X\n    Self is Flag when X is Inner\nfunc f<T>(w: ref/Wrap<T.(Pq).Up>)\n    T is Pq\n    needF(w)\n", "UnprovenConstraint_Kd" },
         { "xcondv", Pq + "contract Flag\nfunc needF<X>(x: ref/X)\n    X is Flag\n    return\nstruct Wrap<X>\n    var v: X\n    Self is Flag when X is Inner\nfunc f<T>(w: ref/Wrap<T.(Pq).Up>)\n    T is Pq\n    T.(Pq).Next.(Pq).Next.(Pq).Up is Inner\n    needF(w)\n", string.Empty },
-        { "pq2", Pq + "func f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    need(x)\n    need(x)\n", "AnalysisLimit_Kd" },
-        { "pqmix", Pq + "func f<T, V>(x: ref/T.(Pq).Up, o: ref/V)\n    T is Pq\n    V is Other\n    needO(o)\n    need(x)\n", "AnalysisLimit_Kd" },
-        { "pqcopy", Pq + "func f<T>(x: T.(Pq).Up) -> T.(Pq).Up\n    T is Pq\n    return x\n", "AnalysisLimit_Kd" },
+        { "pq2", Pq + "func f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    need(x)\n    need(x)\n", "UnprovenConstraint_Kd UnprovenConstraint_Kd" },
+        { "pqmix", Pq + "func f<T, V>(x: ref/T.(Pq).Up, o: ref/V)\n    T is Pq\n    V is Other\n    needO(o)\n    need(x)\n", "UnprovenConstraint_Kd" },
+        { "pqcopy", Pq + "func f<T>(x: T.(Pq).Up) -> T.(Pq).Up\n    T is Pq\n    return x\n", "TransferRequired_Kd" },
         { "pqcopyv", Pq + "func f<T>(x: T.(Pq).Up) -> T.(Pq).Up\n    T is Pq\n    T.(Pq).Next.(Pq).Next.(Pq).Up is Copy\n    return x\n", string.Empty },
-        { "pqcopy2", Pq + "func f<T>(x: T.(Pq).Up) -> T.(Pq).Up\n    T is Pq\n    let y = x\n    return x\n", "AnalysisLimit_Kd" },
+        { "pqcopy2", Pq + "func f<T>(x: T.(Pq).Up) -> T.(Pq).Up\n    T is Pq\n    let y = x\n    return x\n", "TransferRequired_Kd TransferRequired_Kd" },
         { "pqor", Pq + PqNeeds + "func f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    T.(Pq).Up is Other\n    needIO(x)\n", string.Empty },
         { "pqoro", Pq + PqNeeds + "func f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    T.(Pq).Up is Other\n    needOI(x)\n", string.Empty },
-        { "pqorn", Pq + PqNeeds + "func f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    needIO(x)\n", "AnalysisLimit_Kd" },
-        { "pqand", Pq + PqNeeds + "func f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    T.(Pq).Up is Other\n    needB(x)\n", "AnalysisLimit_Kd" },
+        { "pqorn", Pq + PqNeeds + "func f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    needIO(x)\n", "UnprovenConstraint_Kd" },
+        { "pqand", Pq + PqNeeds + "func f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    T.(Pq).Up is Other\n    needB(x)\n", "UnprovenConstraint_Kd" },
         { "pqmovev", Pq + "func f<T>(x: T.(Pq).Up) -> T.(Pq).Up\n    T is Pq\n    return x@move\n", string.Empty },
         { "pqletv", Pq + "func f<T>(x: T.(Pq).Up) -> T.(Pq).Up\n    T is Pq\n    let y = x@move\n    return y@move\n", string.Empty },
         { "pqrefv", Pq + "func f<T>(x: ref/T.(Pq).Up) -> ref/T.(Pq).Up\n    T is Pq\n    return x\n", string.Empty },
         { "pqcallv", Pq + "func f<T>(x: T.(Pq).Up)\n    T is Pq\n    consume(x@move)\n", string.Empty },
         { "pqd1", Pq + "func f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    T.(Pq).Next.(Pq).Next.(Pq).Up is Inner\n    need(x)\n", string.Empty },
         { "pqd2", Pq + "func f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is Inner\n    need(x)\n", string.Empty },
-        { "pqdn", Pq + "func f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is Inner0\n    need(x)\n", "AnalysisLimit_Kd" },
-        { "pqodd", Pq + "func f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is Inner\n    need(x)\n", "AnalysisLimit_Kd" },
-        // The Middle's C-335 re-check (F1, F2). F1, the owner's O-345 (b) (R7-C2c2 c2-4b R4.13): one declaration that asks both
-        // spellings of the Type gets one verdict for both, in either order (sp34-ab, sp34-ba), and premise order changes nothing
-        // (sp34-p). F2: a member call found through Inner or Mkr at `T.Next^4.Up` or deeper (dg-*, dm-*; dev gives
-        // UnresolvedBinding_Kd), and `need(x)` at the same depths (dn-*). e2-7 (F's G1406-39, G1406-19, G1406-20; SPEC 8.2.3, 8.3.3):
-        // each is VALID (the premise path's Pq prefixes ground x's class in the first table, so a found row stands) and accepted:
-        // sp34-* and dm-* a named Q13 class 3 move against the limit's record; dg-* as the run records them, which G1406-20 allows.
+        { "pqdn", Pq + "func f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is Inner0\n    need(x)\n", "UnprovenConstraint_Kd" },
+        { "pqodd", Pq + "func f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is Inner\n    need(x)\n", "UnprovenConstraint_Kd" },
+        // sp34-*: one declaration that asks both spellings of the Type gets one verdict for both, whatever their order and the premises'.
         { "sp34-p", Pq + "func f<T>(x: ref/T.(Pq).Up)\n    T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is Inner\n    T is Pq\n    need(x)\n", string.Empty }, // G1406-39: class 3 (G1406-19, G1406-20)
         { "sp34-ab", Pq + "func f<T>(x: ref/T.(Pq).Up, z: ref/T.(Pq).Next.(Pq).Next.(Pq).Up)\n    T is Pq\n    T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is Inner\n    need(x)\n    need(z)\n", string.Empty }, // G1406-39: class 3 (G1406-19, G1406-20)
         { "sp34-ba", Pq + "func f<T>(x: ref/T.(Pq).Up, z: ref/T.(Pq).Next.(Pq).Next.(Pq).Up)\n    T is Pq\n    T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is Inner\n    need(z)\n    need(x)\n", string.Empty }, // G1406-39: class 3 (G1406-19, G1406-20)
-        { "dg-2", Pq + "func f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is Inner\n    let g = x.get()\n    return\n", string.Empty }, // G1406-39: as the run records it (G1406-20)
-        { "dg-3", Pq + "func f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is Inner\n    let g = x.get()\n    return\n", string.Empty }, // G1406-39: as the run records it (G1406-20)
-        { "dg-8", Pq + "func f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is Inner\n    let g = x.get()\n    return\n", string.Empty }, // G1406-39: as the run records it (G1406-20)
-        { "dm-2", Pq + "contract Mkr\n    func make(self: ref/Self) -> Self\nfunc f<T>(x: ref/T.(Pq).Up) -> T.(Pq).Up\n    T is Pq\n    T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is Mkr\n    return x.make()\n", string.Empty }, // G1406-39: class 3 (G1406-19, G1406-20)
-        { "dm-3", Pq + "contract Mkr\n    func make(self: ref/Self) -> Self\nfunc f<T>(x: ref/T.(Pq).Up) -> T.(Pq).Up\n    T is Pq\n    T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is Mkr\n    return x.make()\n", string.Empty }, // G1406-39: class 3 (G1406-19, G1406-20)
-        { "dm-8", Pq + "contract Mkr\n    func make(self: ref/Self) -> Self\nfunc f<T>(x: ref/T.(Pq).Up) -> T.(Pq).Up\n    T is Pq\n    T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is Mkr\n    return x.make()\n", string.Empty }, // G1406-39: class 3 (G1406-19, G1406-20)
+        { "dg-2", Pq + "func f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is Inner\n    let g = x.get()\n    return\n", string.Empty },
+        { "dg-3", Pq + "func f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is Inner\n    let g = x.get()\n    return\n", string.Empty },
+        { "dg-8", Pq + "func f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is Inner\n    let g = x.get()\n    return\n", string.Empty },
+        { "dm-2", Pq + "contract Mkr\n    func make(self: ref/Self) -> Self\nfunc f<T>(x: ref/T.(Pq).Up) -> T.(Pq).Up\n    T is Pq\n    T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is Mkr\n    return x.make()\n", string.Empty },
+        { "dm-3", Pq + "contract Mkr\n    func make(self: ref/Self) -> Self\nfunc f<T>(x: ref/T.(Pq).Up) -> T.(Pq).Up\n    T is Pq\n    T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is Mkr\n    return x.make()\n", string.Empty },
+        { "dm-8", Pq + "contract Mkr\n    func make(self: ref/Self) -> Self\nfunc f<T>(x: ref/T.(Pq).Up) -> T.(Pq).Up\n    T is Pq\n    T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is Mkr\n    return x.make()\n", string.Empty },
         { "dn-2", Pq + "func f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is Inner\n    need(x)\n", string.Empty },
         { "dn-3", Pq + "func f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is Inner\n    need(x)\n", string.Empty },
         { "dn-8", Pq + "func f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is Inner\n    need(x)\n", string.Empty },
     };
 
-    // A class, so a collection, of its own, as RoundBoundProgramTests is: its programs of 70 levels take minutes together, and run beside the others.
-    public sealed class RoundBoundRequestTests
+    // A class, so a collection, of its own, as PathEquationProgramTests is: its programs of 70 levels take minutes together, and run beside the others.
+    public sealed class PathEquationTests
     {
         [Theory]
-        [MemberData(nameof(RoundBoundRows), MemberType = typeof(TypeIdentityTest))]
-        public void ARequestPastTheRoundBoundIsAResourceFailure(string row, string source, string codes)
+        [MemberData(nameof(PathEquationRows), MemberType = typeof(TypeIdentityTest))]
+        public void APathEquationIsAnsweredAtEveryDepth(string row, string source, string codes)
         {
             var c = MinimalEmissionTest.Analyze(ContractChain.Expand(CyclePrelude + source + "public func main() => ()\n"));
             var found = string.Join(" ", CompilationTestHelper.PublishedErrors(c).Select(static x => x.Code).Order(StringComparer.Ordinal));
             Assert.True(codes == found, row + ": " + found);
-            Assert.True(DiagnosticEntries.TryGet(DiagnosticCode.AnalysisLimit_Kd, out var limit) && limit.Category == DiagnosticCategory.Resource);
         }
     }
 
-    // The Middle's C-335 re-check, whole programs (no prelude). F1, the owner's O-345 (b) (SPEC 8.3.3 Limits: whether a limit is
-    // reached never depends on spelling; R7-C2c2 c2-4b, DECISIONS R4.13: an extending request is its class's closure over the
-    // declaration's grounds): x at `T.(Pq).Up` (spm-a; asking `need(x)` twice, spm-a2), `T.Next^2.Up` (spm-b), `T.Next^4.Up` (spm-c),
-    // `T.Next^16.Up` (spm-e16), `T.Next^32.Up` (spm-e32), `T.Next^64.Up` (spm-d), spm-a beside an unused parameter spelled
-    // `T.Next^2.Up` (spm-ay), Pq1's (stride 1, the premise at 34 links) s1-a and s1-d32 (x at `T.Next^32.Up`), and the dg and dm forms
-    // without another Contract declaring the member (-solo, the premise at `T.Next^2k.Up`) are VALID (SPEC 8.2.3: the premise's path
-    // is in the grounds, each Pq prefix of it supplying its identity, so x's class joins the premise's in the first table, and a found
-    // row stands, 8.3.3) and accepted: F's G1406-19, a named Q13 class 3 move against dev, which gives them the limit's record. x's
-    // prefix requests are first walks that prove (8.3.2), so f without `need(x)` is accepted (pfx-b, pfx-e16). The body's order
-    // changes nothing (8.3.3): s1-a after a statement naming `T.Next^34` (bd-before) and before it (bd-after) are both accepted, and so
-    // is s1-a beside an unused y at `T.Next^33.Up` (s1-ay33). The owner's O-413 (a) known limit (STATUS: whether an extending request
-    // extends stays its first walk's, R7-M44) is unchanged; these programs no longer reach it. Each family's twins pin the
-    // refusal: under stride 2 a premise at an odd depth, 3 or 67 links, joins `T.Next.Up`'s class, not x's (spm-, dg-, dm-o3 and -o67),
-    // and no family's x has a premise without one (-np): INVALID (SPEC 8.2.3), x's class never closes, so the limit's record (8.3.3).
-    // Under stride 1 every depth joins x's class, so s1- and bd-o3 and -o67 are VALID: -o3 is accepted, and -o67 has the limit's
-    // record at the use, which 8.3.3 allows (F's G1406-39 and G1406-22: record selection, a Q13 class 4 move). e2-7 (G1406-26 D1;
-    // SPEC 8.2.3, 8.3.3): Bt's closure (two recursive associates) is Limited under O-532 (b); a call asking `Option<T> is Result<T, i32>` differs
-    // at known heads, an answer that reads no closure, so the clause is Refuted and excludes the call (10.1 step 5; G3390): NoApplicableOverload_Kd (bt-indep0), beside a let the closure
-    // leaves open, whose record is the limit's (bt-indep). G1406-57 (SPEC 8.5.2, 8.3.3): the fa- form reads `T.(Pq).Up.F`
-    // unqualified, so F is discovered over x's rows: at `T.Next^4.Up` it is found (fa-2, VALID, accepted); at 3 links x's class never
-    // closes (fa-o3, INVALID), so the miss is the limit's record, not a Language miss. G1406-58/-59/-60 (SPEC 8.2.3, 8.3.3): a mismatch
-    // under Pq's cut closure whose heads differ reads no closure, so it keeps its TypeMismatch_Kd: Option against Result (b1o, b1p), a literal
-    // (b1q) or a closure (f3) at Option, a closure's arity at a Function Type (f-clo); a literal at Up itself reads Up's class, so it
-    // is the limit's record (f-lit). d1v's clause is reflexive after substitution, so it is accepted. G1406-65 (SPEC 8.2.3, 10.8;
-    // acceptance moves against fe99a67df5, as dev): with U explicit no callable evidence is needed, so a choice refuses nothing and the
-    // clause's Proven stands (d1v, p2-proj, p5-joined, whose Option<T.Next^2.Up> is Option<T.Up> by Pq's own clause); p4-inferred is
-    // invalid, T in no argument, and keeps its UnboundTypeArgument_Kd; d1v-na, d1v-np, p2-na and p5-na (no U slot evidence, the
-    // subject's Member judged, R7-C2c2 c2-4) are accepted. G1406-61 (SPEC 12.3.1, 8.7.4):
-    // under Gq, Up is proven PrimitiveInteger (a Proven stands at a limit), so a floating-point literal at Up, unsigned or signed,
-    // is decided by the literal alone and keeps its TypeMismatch_Kd (g-flt, g-neg), and an integer literal is accepted (g-int);
-    // g-lim shows the limit there: a Contract that nothing supplies at Up is the limit's record.
-    public static TheoryData<string, string, string> RoundBoundProgramRows => new()
+    // The same over whole programs (no prelude; SPEC 8.2.3, 8.3.3): x at `T.(Pq).Up` and at deeper spellings of it, beside a premise 34 links deep (spm-*, pfx-*, bd-*,
+    // stride 1: s1-*), a member (dg-*, dm-*) and an associated Type (fa-*) found through a deep premise. Under stride 2 a premise at an odd depth, 3 or 67 links, is of
+    // `T.Next.Up`'s class, not x's (-o3, -o67): INVALID, as without a premise (-np); under stride 1 every depth is of x's class. bt-*: two recursive
+    // associates; `Option<T> is Result<T, i32>` differs at known heads (10.1 step 5; G3390). b1*, f3, f-clo, f-lit: a mismatch, a literal at `Up` included. d1v*, p2-*, p5-*:
+    // U explicit, no callable evidence is needed (10.8); p4-inferred: T in no argument. Gq (SPEC 12.3.1, 8.7.4): Up is PrimitiveInteger, so a floating-point
+    // literal there is a mismatch (g-flt, g-neg) and an integer one is accepted (g-int); g-lim: a Contract that nothing supplies at Up.
+    public static TheoryData<string, string, string> PathEquationProgramRows => new()
     {
         { "spm-a", "contract Inner\ncontract Pq[70]\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\nfunc need<X>(x: ref/X)\n    X is Inner\n    return\nfunc f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is Inner\n    need(x)\npublic func main() => ()\n", string.Empty },
         { "spm-a2", "contract Inner\ncontract Pq[70]\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\nfunc need<X>(x: ref/X)\n    X is Inner\n    return\nfunc f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is Inner\n    need(x)\n    need(x)\npublic func main() => ()\n", string.Empty },
@@ -545,68 +484,59 @@ public partial class TypeIdentityTest
         { "dm-2-solo", Dm(Up(4, "Mkr")), string.Empty },
         { "dm-3-solo", Dm(Up(6, "Mkr")), string.Empty },
         { "dm-8-solo", Dm(Up(16, "Mkr")), string.Empty },
-        { "spm-o3", PqProgram(2, string.Empty, 0, string.Empty, Up(3, "Inner"), "    need(x)\n"), "AnalysisLimit_Kd" },
-        { "spm-o67", PqProgram(2, string.Empty, 0, string.Empty, Up(67, "Inner"), "    need(x)\n"), "AnalysisLimit_Kd" },
-        { "spm-np", PqProgram(2, string.Empty, 0, string.Empty, string.Empty, "    need(x)\n"), "AnalysisLimit_Kd" },
+        { "spm-o3", PqProgram(2, string.Empty, 0, string.Empty, Up(3, "Inner"), "    need(x)\n"), "UnprovenConstraint_Kd" },
+        { "spm-o67", PqProgram(2, string.Empty, 0, string.Empty, Up(67, "Inner"), "    need(x)\n"), "UnprovenConstraint_Kd" },
+        { "spm-np", PqProgram(2, string.Empty, 0, string.Empty, string.Empty, "    need(x)\n"), "UnprovenConstraint_Kd" },
         { "s1-o3", PqProgram(1, string.Empty, 0, string.Empty, Up(3, "Inner"), "    need(x)\n"), string.Empty },
         { "s1-o67", PqProgram(1, string.Empty, 0, string.Empty, Up(67, "Inner"), "    need(x)\n"), string.Empty }, // V, accepted (Q13 class 3, counted)
-        { "s1-np", PqProgram(1, string.Empty, 0, string.Empty, string.Empty, "    need(x)\n"), "AnalysisLimit_Kd" },
+        { "s1-np", PqProgram(1, string.Empty, 0, string.Empty, string.Empty, "    need(x)\n"), "UnprovenConstraint_Kd" },
         { "bd-o3", PqProgram(1, Mark, 0, string.Empty, Up(3, "Inner"), "    need(x)\n    mark<T" + Next(34) + ">()\n"), string.Empty },
         { "bd-o67", PqProgram(1, Mark, 0, string.Empty, Up(67, "Inner"), "    need(x)\n    mark<T" + Next(34) + ">()\n"), string.Empty }, // V, accepted (Q13 class 3, counted)
-        { "bd-np", PqProgram(1, Mark, 0, string.Empty, string.Empty, "    need(x)\n    mark<T" + Next(34) + ">()\n"), "AnalysisLimit_Kd" },
-        { "dg-o3", Dg(Up(3, "Inner")), "AnalysisLimit_Kd" },
-        { "dg-o67", Dg(Up(67, "Inner")), "AnalysisLimit_Kd" },
-        { "dg-np", Dg(string.Empty), "AnalysisLimit_Kd" },
-        { "dm-o3", Dm(Up(3, "Mkr")), "AnalysisLimit_Kd" },
-        { "dm-o67", Dm(Up(67, "Mkr")), "AnalysisLimit_Kd" },
-        { "dm-np", Dm(string.Empty), "AnalysisLimit_Kd" },
-        { "fa-o3", Fa(Up(3, "Inner")), "AnalysisLimit_Kd" }, // G1406-57: before, UnresolvedBinding_Kd at the name (dev's too)
+        { "bd-np", PqProgram(1, Mark, 0, string.Empty, string.Empty, "    need(x)\n    mark<T" + Next(34) + ">()\n"), "UnprovenConstraint_Kd" },
+        { "dg-o3", Dg(Up(3, "Inner")), "UnresolvedBinding_Kd" },
+        { "dg-o67", Dg(Up(67, "Inner")), "UnresolvedBinding_Kd" },
+        { "dg-np", Dg(string.Empty), "UnresolvedBinding_Kd" },
+        { "dm-o3", Dm(Up(3, "Mkr")), "UnresolvedBinding_Kd" },
+        { "dm-o67", Dm(Up(67, "Mkr")), "UnresolvedBinding_Kd" },
+        { "dm-np", Dm(string.Empty), "UnresolvedBinding_Kd" },
+        { "fa-o3", Fa(Up(3, "Inner")), "UnresolvedBinding_Kd" },
         { "fa-2", Fa(Up(4, "Inner")), string.Empty },
-        { "bt-indep", "contract Bt[9]\n    associate L is Bt\n    associate R is Bt\n    associate Up\n    Self.(Bt).L.(Bt).Up is Self\n    Self.(Bt).R.(Bt).Up is Self\nfunc same<A, B>(x: ref/A, y: ref/B) -> i32\n    A is B\n    return 0\nfunc probe<T>(a: ref/T.(Bt).L.(Bt).Up, o: ref/Option<T>, r: ref/Result<T, i32>) -> i32\n    T is Bt\n    let x: ref/T.(Bt).R = a\n    return same(o, r)\npublic func main() => ()\n", "AnalysisLimit_Kd NoApplicableOverload_Kd" },
+        { "bt-indep", "contract Bt[9]\n    associate L is Bt\n    associate R is Bt\n    associate Up\n    Self.(Bt).L.(Bt).Up is Self\n    Self.(Bt).R.(Bt).Up is Self\nfunc same<A, B>(x: ref/A, y: ref/B) -> i32\n    A is B\n    return 0\nfunc probe<T>(a: ref/T.(Bt).L.(Bt).Up, o: ref/Option<T>, r: ref/Result<T, i32>) -> i32\n    T is Bt\n    let x: ref/T.(Bt).R = a\n    return same(o, r)\npublic func main() => ()\n", "NoApplicableOverload_Kd TypeMismatch_Kd" },
         { "bt-indep0", "contract Bt[9]\n    associate L is Bt\n    associate R is Bt\n    associate Up\n    Self.(Bt).L.(Bt).Up is Self\n    Self.(Bt).R.(Bt).Up is Self\nfunc same<A, B>(x: ref/A, y: ref/B) -> i32\n    A is B\n    return 0\nfunc probe<T>(o: ref/Option<T>, r: ref/Result<T, i32>) -> i32\n    T is Bt\n    return same(o, r)\npublic func main() => ()\n", "NoApplicableOverload_Kd" },
         { "b1o", Pq + "func f<T>(o: Option<T.(Pq).Up>) -> i32\n    T is Pq\n    let r: Result<i32, i32> = o@move\n    return 0\npublic func main() => ()\n", "TypeMismatch_Kd" },
         { "b1p", Pq + "func f<T>(o: ref/Option<T.(Pq).Up>) -> i32\n    T is Pq\n    let r: ref/Result<i32, i32> = o\n    return 0\npublic func main() => ()\n", "TypeMismatch_Kd" },
         { "b1q", Pq + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    let r: Option<T.(Pq).Up> = 1\n    return 0\npublic func main() => ()\n", "TypeMismatch_Kd" },
         { "f3", Pq + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    let g: Option<T.(Pq).Up> = func () => 1\n    return 0\npublic func main() => ()\n", "TypeMismatch_Kd" },
         { "f-clo", Pq + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    let g: (T.(Pq).Up) -> i32 = func (a, b) => 1\n    return 0\npublic func main() => ()\n", "TypeMismatch_Kd" },
-        { "f-lit", Pq + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    let r: T.(Pq).Up = 1\n    return 0\npublic func main() => ()\n", "AnalysisLimit_Kd" },
+        { "f-lit", Pq + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    let r: T.(Pq).Up = 1\n    return 0\npublic func main() => ()\n", "TypeMismatch_Kd" },
         { "d1v", Pq + "func need<U, T>(u: ref/U) -> i32\n    T is Pq\n    U is Option<T.(Pq).Up>\n    return 0\nfunc f<T>(o: ref/Option<T.(Pq).Up>) -> i32\n    T is Pq\n    return need<Option<T.(Pq).Up>, T>(o)\npublic func main() => ()\n", string.Empty },
         { "p2-proj", Pq + "func need<U, T>(u: ref/U) -> i32\n    T is Pq\n    U is T.(Pq).Up\n    return 0\nfunc f<T>(o: ref/T.(Pq).Up) -> i32\n    T is Pq\n    return need<T.(Pq).Up, T>(o)\npublic func main() => ()\n", string.Empty },
         { "p5-joined", Pq + "func need<U, T>(u: ref/U) -> i32\n    T is Pq\n    U is Option<T.(Pq).Up>\n    return 0\nfunc f<T>(o: ref/Option<T.(Pq).Next.(Pq).Next.(Pq).Up>) -> i32\n    T is Pq\n    return need<Option<T.(Pq).Next.(Pq).Next.(Pq).Up>, T>(o)\npublic func main() => ()\n", string.Empty },
         { "p4-inferred", Pq + "func need<U, T>(u: ref/U) -> i32\n    T is Pq\n    U is Option<T.(Pq).Up>\n    return 0\nfunc f<T>(o: ref/Option<T.(Pq).Up>) -> i32\n    T is Pq\n    return need(o)\npublic func main() => ()\n", "UnboundTypeArgument_Kd" },
-        // G1406-67 (SPEC 10.5.2, 10.8, 8.3.3): U's Callable Constraint, at T.Next^40.Up in U's class (8.2.3), gives the fixed expected
-        // call signature S = `() -> X`, and x's `() -> i32` binds X through S; X is in no parameter and S's Constraint needs no slot
-        // the call leaves unbound. t1: S past the round bound, so "X unbound" rests on the cut, the limit at the call; t1b: S inside
-        // the bound, X = i32, accepted.
-        { "t1", Called("func need<U, X, T>(u: ref/U, t: ref/T) -> i32\n    T is Pq\n    U is T.(Pq).Up\n" + Up(40, "Callable<() -> X>") + "    return 0\n", "x: ref/T.(Pq).Up, t: ref/T) -> i32", "    T.(Pq).Up is Callable<() -> i32>\n    return need(x, t)\n"), "AnalysisLimit_Kd" },
+        // SPEC 10.5.2, 10.8: U's Callable Constraint, at T.Next^40.Up in U's class (8.2.3), gives the fixed expected call signature S = `() -> X`, and x's `() -> i32` binds X
+        // through S. t1b: the Constraint one link deep.
+        { "t1", Called("func need<U, X, T>(u: ref/U, t: ref/T) -> i32\n    T is Pq\n    U is T.(Pq).Up\n" + Up(40, "Callable<() -> X>") + "    return 0\n", "x: ref/T.(Pq).Up, t: ref/T) -> i32", "    T.(Pq).Up is Callable<() -> i32>\n    return need(x, t)\n"), string.Empty },
         { "t1b", Called("func need<U, X, T>(u: ref/U, t: ref/T) -> i32\n    T is Pq\n    U is T.(Pq).Up\n" + Up(1, "Callable<() -> X>") + "    return 0\n", "x: ref/T.(Pq).Up, t: ref/T) -> i32", "    T.(Pq).Up is Callable<() -> i32>\n    return need(x, t)\n"), string.Empty },
-        // G1406-72 (SPEC 10.5.2, 10.8, 8.3.3): a Limited S is the limit's record only where a judged Callable Constraint of the callee
-        // (its subject no unbound slot) names an unbound slot in its signature. U's class never closes (Mk's), but b-pfx and b-pfx-u
-        // have no Callable Constraint, and b-pfx-z's is Z's, unbound and not judged: X's Language record, as on dev (before, the limit's,
-        // a lost independent record). s-bound's is W's, bound by `o`, and whether W is in U's class (stride 2, an odd depth) is read over
-        // a class that never closes: the limit, as t1.
+        // SPEC 10.5.2, 10.8: X is in no parameter, and no Callable Constraint of a bound slot names it: b-pfx and b-pfx-u have none, b-pfx-z's is Z's, unbound, and s-bound's is W's,
+        // whose premise is no member of U's class (stride 2, an odd depth).
         { "b-pfx", MkPfx + "func need<U, X>(u: ref/U) -> i32\n    X is Mk\n    U is X.(Mk).Next.(Mk).Up\n    return 0\nfunc f(v: ref/i32) -> i32\n    return need(v)\npublic func main() => ()\n", "UnboundTypeArgument_Kd" },
         { "b-pfx-u", MkPfx + "func need<U, X>(u: ref/U) -> i32\n    U is Mk\n    X is U.(Mk).Next\n    return 0\nfunc f<T>(t: ref/T) -> i32\n    T is Mk\n    return need(t)\npublic func main() => ()\n", "UnboundTypeArgument_Kd" },
         { "b-pfx-z", MkPfx + "func need<U, X, Z>(u: ref/U) -> i32\n    X is Mk\n    U is X.(Mk).Next.(Mk).Up\n    Z is Callable<() -> X>\n    return 0\nfunc f(v: ref/i32) -> i32\n    return need(v)\npublic func main() => ()\n", "UnboundTypeArgument_Kd" },
-        { "s-bound", Pq + "func need<U, W, X, T>(u: ref/U, t: ref/T, w: ref/Option<W>) -> i32\n    T is Pq\n    U is T.(Pq).Up\n    W is T" + Next(3) + ".(Pq).Up\n    W is Callable<() -> X>\n    return 0\nfunc f<T>(x: ref/T.(Pq).Up, t: ref/T, o: ref/Option<T" + Next(3) + ".(Pq).Up>) -> i32\n    T is Pq\n    T.(Pq).Up is Callable<() -> i32>\n    return need(x, t, o)\npublic func main() => ()\n", "AnalysisLimit_Kd" },
-        // G1406-74, G1406-75 (SPEC 10.2, 3.5.3, 10.8, 8.2.3, 8.3.3): consume's X fits neither `uniq/T.(Mk).Next` nor its terminal, so
-        // whether the terminal is a read Type (a proof over Mk's class, which never closes) is not asked: akp-nofk is accepted and
-        // ak-keep, its invalid counterpart, keeps its two independent records (before, each also the limit's at consume's call).
-        // b-pfx-zp's Callable Constraint is Z's, unbound and linked to no bound slot, so it is not judged: X's Language record (before,
-        // the limit's). t2's X is linked to U by `U is X.(Pq).Up`, so its Constraint is judged over the cut: the limit, as t1.
+        { "s-bound", Pq + "func need<U, W, X, T>(u: ref/U, t: ref/T, w: ref/Option<W>) -> i32\n    T is Pq\n    U is T.(Pq).Up\n    W is T" + Next(3) + ".(Pq).Up\n    W is Callable<() -> X>\n    return 0\nfunc f<T>(x: ref/T.(Pq).Up, t: ref/T, o: ref/Option<T" + Next(3) + ".(Pq).Up>) -> i32\n    T is Pq\n    T.(Pq).Up is Callable<() -> i32>\n    return need(x, t, o)\npublic func main() => ()\n", "UnboundTypeArgument_Kd" },
+        // ak-keep, akp-nofk's invalid counterpart: k holds t (SPEC 15.6.2). b-pfx-zp's Callable Constraint is Z's, unbound and linked to no bound slot; t2's X is linked to U by
+        // `U is X.(Pq).Up`, so its Constraint 40 links deep binds it.
         { "akp-nofk", Fk + "    let k = t@uniq\n    consume(k@move)\n", string.Empty },
-        { "ak-keep", Fk + "    let k = fk<T>(t@uniq, s)\n    consume(t@move)\n    consume(k@move)\n", "ComparisonLoanConflict_Kd OwnershipDepthLimit_Kd" },
+        { "ak-keep", Fk + "    let k = fk<T>(t@uniq, s)\n    consume(t@move)\n    consume(k@move)\n", "ComparisonLoanConflict_Kd" },
         { "b-pfx-zp", MkPfx + "func need<U, X, Z>(u: ref/U) -> i32\n    X is Mk\n    U is X.(Mk).Next.(Mk).Up\n    Z is Mk\n    Z.(Mk).Up is Callable<() -> X>\n    return 0\nfunc f(v: ref/i32) -> i32\n    return need(v)\npublic func main() => ()\n", "UnboundTypeArgument_Kd" },
-        { "t2", PqStride1 + "func need<U, X>(u: ref/U) -> i32\n    X is Pq\n    U is X.(Pq).Up\n    X" + Next(40) + ".(Pq).Up is Callable<() -> X>\n    return 0\nfunc f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    T.(Pq).Up is Callable<() -> T>\n    return need(x)\npublic func main() => ()\n", "AnalysisLimit_Kd" },
-        // G1406-68 (SPEC 10.5.2, 10.8, 8.3.3): the callee's T is bound only through S = `() -> T` against x's known call signature,
-        // T.(Pq).Up's, identical to T.Next^40.Up's only past the round bound, so "T unbound" rests on the cut: the limit at the call.
+        { "t2", PqStride1 + "func need<U, X>(u: ref/U) -> i32\n    X is Pq\n    U is X.(Pq).Up\n    X" + Next(40) + ".(Pq).Up is Callable<() -> X>\n    return 0\nfunc f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    T.(Pq).Up is Callable<() -> T>\n    return need(x)\npublic func main() => ()\n", string.Empty },
+        // SPEC 10.5.2, 10.8: the callee's T is bound only through S = `() -> T` against x's known call signature, T.(Pq).Up's, identical to T.Next^40.Up's.
         // r2 calls f itself and r2c Box's constructor from Box's Type function (a constructor's slots are its structure's, 10.8.1), so
         // the caller's T is the callee's by symbol; r2n calls a separate g, and r2m's g also carries the premise over its own A.
-        { "r2", PqStride1 + "func f<T, U>(u: ref/U, x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    U is Callable<() -> T>\n" + Up(40, "Callable<() -> T>") + "    return f(x, x)\npublic func main() => ()\n", "AnalysisLimit_Kd" },
-        { "r2n", PqStride1 + "func g<A, U>(u: ref/U, x: ref/A.(Pq).Up) -> i32\n    A is Pq\n    U is Callable<() -> A>\n    return 0\nfunc f<T, V>(v: ref/V, x: ref/T.(Pq).Up) -> i32\n    T is Pq\n" + Up(40, "Callable<() -> T>") + "    return g(x, x)\npublic func main() => ()\n", "AnalysisLimit_Kd" },
-        { "r2m", PqStride1 + "func g<A, U>(u: ref/U, x: ref/A.(Pq).Up) -> i32\n    A is Pq\n    U is Callable<() -> A>\n    A" + Next(40) + ".(Pq).Up is Callable<() -> A>\n    return 0\nfunc f<T, V>(v: ref/V, x: ref/T.(Pq).Up) -> i32\n    T is Pq\n" + Up(40, "Callable<() -> T>") + "    return g(x, x)\npublic func main() => ()\n", "AnalysisLimit_Kd" },
-        { "r2c", PqStride1 + "struct Box<T, U>\n    T is Pq\n    U is Callable<() -> T>\n" + Up(40, "Callable<() -> T>") + "    init(u: ref/U, x: ref/T.(Pq).Up) => ()\n    func make(x: ref/T.(Pq).Up) -> i32\n        let b = Box.init(x, x)\n        return 0\npublic func main() => ()\n", "AnalysisLimit_Kd" },
-        // G1516 (SPEC 10.8, 8.2.3, 8.3.3): within the round bound (the premise states T.(Pq).Up's signature directly), r2's and r2c's
+        { "r2", PqStride1 + "func f<T, U>(u: ref/U, x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    U is Callable<() -> T>\n" + Up(40, "Callable<() -> T>") + "    return f(x, x)\npublic func main() => ()\n", string.Empty },
+        { "r2n", PqStride1 + "func g<A, U>(u: ref/U, x: ref/A.(Pq).Up) -> i32\n    A is Pq\n    U is Callable<() -> A>\n    return 0\nfunc f<T, V>(v: ref/V, x: ref/T.(Pq).Up) -> i32\n    T is Pq\n" + Up(40, "Callable<() -> T>") + "    return g(x, x)\npublic func main() => ()\n", string.Empty },
+        { "r2m", PqStride1 + "func g<A, U>(u: ref/U, x: ref/A.(Pq).Up) -> i32\n    A is Pq\n    U is Callable<() -> A>\n    A" + Next(40) + ".(Pq).Up is Callable<() -> A>\n    return 0\nfunc f<T, V>(v: ref/V, x: ref/T.(Pq).Up) -> i32\n    T is Pq\n" + Up(40, "Callable<() -> T>") + "    return g(x, x)\npublic func main() => ()\n", string.Empty },
+        { "r2c", PqStride1 + "struct Box<T, U>\n    T is Pq\n    U is Callable<() -> T>\n" + Up(40, "Callable<() -> T>") + "    init(u: ref/U, x: ref/T.(Pq).Up) => ()\n    func make(x: ref/T.(Pq).Up) -> i32\n        let b = Box.init(x, x)\n        return 0\npublic func main() => ()\n", string.Empty },
+        // G1516 (SPEC 10.8, 8.2.3): with a premise that states T.(Pq).Up's signature directly, r2's and r2c's
         // self-calls bind U' := U and T' := T part by part from the caller's own `ref/T.(Pq).Up`, so both are accepted (r2-in, r2c-in, V;
         // UnboundTypeArgument_Kd before, Q13 named class 1 acceptance moves); a premise whose signature refutes U's Callable Constraint
         // leaves no applicable candidate (r2-inx, r2c-inx, I).
@@ -618,17 +548,17 @@ public partial class TypeIdentityTest
         { "d1v-np", Pq + "func need<U, T>(u: ref/Option<T.(Pq).Up>) -> i32\n    T is Pq\n    U is Option<T.(Pq).Up>\n    return 0\nfunc f<T>(o: ref/Option<T.(Pq).Up>) -> i32\n    T is Pq\n    return need<Option<T.(Pq).Up>, T>(o)\npublic func main() => ()\n", string.Empty },
         { "p2-na", Pq + "func need<U, T>() -> i32\n    T is Pq\n    U is T.(Pq).Up\n    return 0\nfunc f<T>() -> i32\n    T is Pq\n    return need<T.(Pq).Up, T>()\npublic func main() => ()\n", string.Empty },
         { "p5-na", Pq + "func need<U, T>() -> i32\n    T is Pq\n    U is Option<T.(Pq).Up>\n    return 0\nfunc f<T>() -> i32\n    T is Pq\n    return need<Option<T.(Pq).Next.(Pq).Next.(Pq).Up>, T>()\npublic func main() => ()\n", string.Empty },
-        { "g-lim", Gq + "contract Inner\nfunc need<X>(x: ref/X)\n    X is Inner\n    return\nfunc f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    need(x)\npublic func main() => ()\n", "AnalysisLimit_Kd" },
+        { "g-lim", Gq + "contract Inner\nfunc need<X>(x: ref/X)\n    X is Inner\n    return\nfunc f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    need(x)\npublic func main() => ()\n", "UnprovenConstraint_Kd" },
         { "g-flt", Gq + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    let r: T.(Pq).Up = 1.5\n    return 0\npublic func main() => ()\n", "TypeMismatch_Kd" },
         { "g-neg", Gq + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    let r: T.(Pq).Up = -1.5\n    return 0\npublic func main() => ()\n", "TypeMismatch_Kd" },
         { "g-int", Gq + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    let r: T.(Pq).Up = 1\n    return 0\npublic func main() => ()\n", string.Empty },
     };
 
-    public sealed class RoundBoundProgramTests
+    public sealed class PathEquationProgramTests
     {
         [Theory]
-        [MemberData(nameof(RoundBoundProgramRows), MemberType = typeof(TypeIdentityTest))]
-        public void ARoundBoundProgramHasItsRecords(string row, string source, string codes)
+        [MemberData(nameof(PathEquationProgramRows), MemberType = typeof(TypeIdentityTest))]
+        public void APathEquationProgramHasItsRecords(string row, string source, string codes)
         {
             var c = MinimalEmissionTest.Analyze(ContractChain.Expand(source));
             var found = string.Join(" ", CompilationTestHelper.PublishedErrors(c).Select(static x => x.Code).Order(StringComparer.Ordinal));
@@ -750,148 +680,106 @@ public partial class TypeIdentityTest
     private static readonly string Ov3Two = Ov3Same.Replace("contract C\n", "contract C2\n    associate Item\ncontract D2: C2\ncontract C\n", StringComparison.Ordinal)
         .Replace("public func main", Ov3Pair2 + "public func main", StringComparison.Ordinal);
 
-    // PLAN G881b, F's ruling 216 (SPEC 8.3.3 Limits: the limit "is reported once ... at the declaration that reaches it"; 8.2.1,
-    // 7.5): the declaration whose premise closure reaches the bound is the nearest one with a Constraint region, so a refused use in
-    // an `if`, `do`, `while` or `for` body, a match arm or a Closure (none states premises: a Closure's body is an ExecutableBody,
-    // F.9.1) is its definition's and rests on the definition's one record, at its first refused use (the review's tw-blk, tw-blk2,
-    // tw-do, tw-while with the nested use on `y`, so the record's line names the use: N1); a named function written in the body is
-    // its own declaration (tw-local: two records); a bare acquisition's Copy, judged at HIR publication in a site frame at the Place
-    // (R7-C6 a), records at its first refused use (tw-copyblk; before, with no frame open, at the declaration).
-    // Each row is a whole declaration after CyclePrelude and Pq; b0cec6e90 gave the block's, arm's or Closure's own record too.
-    // F's ruling 220 (SPEC 8.2.3, 8.8.1: a conditional conformance's scope is a constrained declaration of its own): a conformance
-    // path's requests extend the closure of the declaration whose premises it extends, so each conditional conformance has its own
-    // record (tw-cc2, tw-cc3; de975db32 gave the Type's one) and a direct conformance's are its Type's (tw-ccdir: one record).
-    public static TheoryData<string, string, string> RoundBoundDeclarationRows => new()
+    // SPEC 23.1.2 (Q-1666): each use that Pq's supply leaves unproven has its own record, in whatever body, arm, Closure, nested function or conditional conformance it stands.
+    // Each row is a whole declaration after CyclePrelude and Pq.
+    public static TheoryData<string, string, string> PathEquationUseRows => new()
     {
-        { "tw-blk", PqUses + "    need(x)\n    if true\n        need(y)\n", "AnalysisLimit_Kd: need(x)" },
-        { "tw-blk2", PqUses + "    if true\n        need(y)\n    need(x)\n", "AnalysisLimit_Kd: need(y)" },
-        { "tw-do", PqUses + "    need(x)\n    do\n        need(y)\n", "AnalysisLimit_Kd: need(x)" },
-        { "tw-while", PqUses + "    need(x)\n    while true\n        need(y)\n", "AnalysisLimit_Kd: need(x)" },
-        { "tw-for", PqUses + "    need(x)\n    for _ in 0..2\n        need(y)\n", "AnalysisLimit_Kd: need(x)" },
-        { "tw-arm", PqUses + "    need(x)\n    match 1\n        1 => need(y)\n        _ => ()\n", "AnalysisLimit_Kd: need(x)" },
-        { "tw-closure", PqUses + "    need(x)\n    let g = func () => need(y)\n", "AnalysisLimit_Kd: need(x)" },
-        { "tw-local", PqUses + "    need(x)\n    func g<U>(z: ref/U.(Pq).Up)\n        U is Pq\n        need(z)\n", "AnalysisLimit_Kd: need(x) | AnalysisLimit_Kd: need(z)" },
-        { "tw-copyblk", "func f<T>(x: T.(Pq).Up) -> T.(Pq).Up\n    T is Pq\n    if true\n        return x\n    return x\n", "AnalysisLimit_Kd: return x" },
-        { "tw-cc2", BoxWhen, "AnalysisLimit_Kd: Self is Has1 when T is Pq_70 | AnalysisLimit_Kd: Self is Has2 when T is Pq_70" },
-        { "tw-cc3", BoxWhen + "    Self is Has3 when T is Pq\n        associate Has3.Item is T.(Pq).Up\n", "AnalysisLimit_Kd: Self is Has1 when T is Pq_70 | AnalysisLimit_Kd: Self is Has2 when T is Pq_70 | AnalysisLimit_Kd: Self is Has3 when T is Pq_70" },
-        { "tw-ccdir", HasItems + "struct Box<T>\n    T is Pq\n    var v: i32\n    Self is Has1\n    associate Has1.Item is T.(Pq).Up\n    Self is Has2\n    associate Has2.Item is T.(Pq).Up\n", "AnalysisLimit_Kd: Self is Has1" },
+        { "tw-blk", PqUses + "    need(x)\n    if true\n        need(y)\n", "UnprovenConstraint_Kd: need(x) | UnprovenConstraint_Kd: need(y)" },
+        { "tw-blk2", PqUses + "    if true\n        need(y)\n    need(x)\n", "UnprovenConstraint_Kd: need(y) | UnprovenConstraint_Kd: need(x)" },
+        { "tw-do", PqUses + "    need(x)\n    do\n        need(y)\n", "UnprovenConstraint_Kd: need(x) | UnprovenConstraint_Kd: need(y)" },
+        { "tw-while", PqUses + "    need(x)\n    while true\n        need(y)\n", "UnprovenConstraint_Kd: need(x) | UnprovenConstraint_Kd: need(y)" },
+        { "tw-for", PqUses + "    need(x)\n    for _ in 0..2\n        need(y)\n", "UnprovenConstraint_Kd: need(x) | UnprovenConstraint_Kd: need(y)" },
+        { "tw-arm", PqUses + "    need(x)\n    match 1\n        1 => need(y)\n        _ => ()\n", "UnprovenConstraint_Kd: need(x) | UnprovenConstraint_Kd: 1 => need(y)" },
+        { "tw-closure", PqUses + "    need(x)\n    let g = func () => need(y)\n", "UnprovenConstraint_Kd: need(x) | UnprovenConstraint_Kd: let g = func () => need(y)" },
+        { "tw-local", PqUses + "    need(x)\n    func g<U>(z: ref/U.(Pq).Up)\n        U is Pq\n        need(z)\n", "UnprovenConstraint_Kd: need(x) | UnprovenConstraint_Kd: need(z)" },
+        { "tw-copyblk", "func f<T>(x: T.(Pq).Up) -> T.(Pq).Up\n    T is Pq\n    if true\n        return x\n    return x\n", "TransferRequired_Kd: return x" },
+        { "tw-cc2", BoxWhen, "UnprovenConstraint_Kd: Self is Has1 when T is Pq_70 | UnprovenConstraint_Kd: Self is Has2 when T is Pq_70" },
+        { "tw-cc3", BoxWhen + "    Self is Has3 when T is Pq\n        associate Has3.Item is T.(Pq).Up\n", "UnprovenConstraint_Kd: Self is Has1 when T is Pq_70 | UnprovenConstraint_Kd: Self is Has2 when T is Pq_70 | UnprovenConstraint_Kd: Self is Has3 when T is Pq_70" },
+        { "tw-ccdir", HasItems + "struct Box<T>\n    T is Pq\n    var v: i32\n    Self is Has1\n    associate Has1.Item is T.(Pq).Up\n    Self is Has2\n    associate Has2.Item is T.(Pq).Up\n", "UnprovenConstraint_Kd: Self is Has1 | UnprovenConstraint_Kd: Self is Has2" },
     };
 
     [Theory]
-    [MemberData(nameof(RoundBoundDeclarationRows))]
-    public void ADeclarationsLimitIsRecordedOnceAtItsFirstRefusedUse(string row, string source, string records)
+    [MemberData(nameof(PathEquationUseRows))]
+    public void EachUnprovenUseHasItsOwnRecord(string row, string source, string records)
         => CompilationTestHelper.AssertRecordsAtLines(row, ContractChain.Expand(CyclePrelude + Pq + source + "public func main() => ()\n"), records);
 
-    // F's ruling 222 (SPEC 8.3.3 Limits, 23.1.2): a check that reads a declaration the premise-closure limit refused rests on the
-    // limit's record and keeps none of its own (8d4e74206 gave each reader an InvalidConstraint_Kd beside the limit). ov3 is invalid
-    // (G1406-52, SPEC 8.9.2): C's own path and D's refinement give C.Item `T.Up.Z` and `T.Next.Up.Z`, never one Type in the paths'
-    // joint head scope, which holds no Contract atom, so the disagreement is both clauses' record before any condition is asked (R7-C9, F5;
-    // the limit met on the way hid it). ov3-same: with one Type the mappings are compared under both conditions, whose closure reaches
-    // the bound. e2-7 (G1406-53; Q13 class 4, counted): D's judgments are Proven within the cut,
-    // and Proven results stand (8.3.3), so D records nothing (dev's limit at `Self is D` was D's closure stopping before the proof);
-    // the agreement's refusal is at C's path `Self is C`, the declaration that reaches it. ov3-own: C's specification names no associate
-    // of Inner, an independent failure whose record stays (23.1.2); `Self is C` rests on that specification and keeps no
-    // InvalidAssociatedType_Kd of its own (PLAN G1405 with G1386's unit; Q13 rule W: one dependent record), and the agreement's refusal
-    // reaches that already-failed `Self is C` (rule W), so the specification's record is the program's one. ov3-sup: the two conditions also
-    // supply facts that cannot both hold (Ki's E is i32, Ks's string), and the conditions' proofs still reach the bound. ov3-two: a second
-    // such pair, of another Contract, reaches it too: the pairs' agreement is the Type's (8.9.2), so the program has the Type's one refusal.
-    public static TheoryData<string, string, string> RefusedDeclarationReadRows => new()
+    // SPEC 8.9.2, 8.2.3 (Q-1666): C's own path and D's refinement, each under a condition 68 or 69 links deep in Pq's chain. ov3: they give C.Item `T.Up.Z` and `T.Next.Up.Z`,
+    // never one Type, so the disagreement is both clauses' record. VALID with one Type (ov3-same), also where the two conditions cannot both hold (ov3-sup: Ki's E is i32,
+    // Ks's string) and beside a second such pair (ov3-two). ov3-own: C's specification names no associate of Inner; `Self is C` rests on that record.
+    public static TheoryData<string, string, string> DeepConditionRows => new()
     {
         { "ov3", Ov3, "IncompatibleContractImplementation_Kd: " + Ov3SelfC.Trim() + " | IncompatibleContractImplementation_Kd: " + Ov3SelfD.Trim() },
-        { "ov3-same", Ov3Same, "AnalysisLimit_Kd: " + Ov3SelfC.Trim() },
+        { "ov3-same", Ov3Same, string.Empty },
         {
             "ov3-own", Ov3.Replace("(Inner).Z\n    Self is D", "(Inner).Zz\n    Self is D", StringComparison.Ordinal),
             "UnresolvedBinding_Kd: associate C.Item is T.(Pq).Up.(Inner).Zz"
         },
-        { "ov3-sup", Ov3Sup, "AnalysisLimit_Kd: " + Ov3SelfC.Trim() + ", T is Ki" },
-        { "ov3-two", Ov3Two, "AnalysisLimit_Kd: " + Ov3SelfC.Trim() },
+        { "ov3-sup", Ov3Sup, string.Empty },
+        { "ov3-two", Ov3Two, string.Empty },
     };
 
     [Theory]
-    [MemberData(nameof(RefusedDeclarationReadRows))]
-    public void ACheckReadingARefusedDeclarationRestsOnItsLimit(string row, string source, string records)
+    [MemberData(nameof(DeepConditionRows))]
+    public void TwoPathsUnderDeepConditionsAgreeWhereTheirSpecificationsDo(string row, string source, string records)
         => CompilationTestHelper.AssertRecordsAtLines(row, ContractChain.Expand(source), records);
 
-    // G1406-18 C1 (SPEC 8.3.3 Limits, 23.1.2; twins-c5c's c5c-nc and the selection and effect twins): a reader whose answer the cut
-    // rows of a Limited reading could make negative is refused, and its check's later records rest on that limit. Each program is
-    // valid: by the grounds (8.2.3) x at `T.(Pq).Up` is x at `T.Next^k.Up` for every k, so the premise at 40 links, past the round
-    // bound, applies; the allowed outcomes are acceptance or the limit once at the use or at the declaration that reaches it (8.3.3),
-    // never a Language record from the cut rows (one failed requirement, the callee's premise, which the limit answers: 23.1.2).
-    // c5c-nc: x's one Callable premise past the
-    // bound, the not-callable record's writer refusing over the callable rows' reading (Calls.cs; G1406-64, G1406-65: PLAN G1495
-    // closes, no NotCallable_Kd beside the limit); c5c-sel: two premises within the bound and the applicable one past it
-    // (FailCallableCandidates); c5c-ef: a confined Callable premise past the bound used through a confined requirement
-    // (UnsatisfiedEffectBound_Kd). G1406-65 (the writers of a reader's miss; SPEC 8.3.3): e12-inf and e12-exp, F's Callable clause
-    // judged over x's cut rows (10.8; the judge's own Unknown, 12a (i)); e12-noexp, R bound only by F's call signature, which the
-    // cut rows hide (the unbound-slot record's writer, 12a (ii)); e7-req, Hm's requirement `get` through Up's premise (8.4; the
-    // requirement miss's writer); e1-unq, `Up.Z` naming Hz's Z unqualified (8.5.2), and e1-assoc, the
-    // qualified `.(Hz).Z`, whose late check asks the judge (Q-1774): its look-up reads the premise in its class's form, x's own Type, so
-    // both are accepted. Each -in twin has its premise within the bound and is accepted. Against dev (Q13
-    // class 3, counted, to 8.3.3): c5c-nc NotCallable_Kd, e12-inf and e12-exp UnprovenConstraint_Kd, e12-noexp UnboundTypeArgument_Kd,
-    // e1-unq UnresolvedBinding_Kd. R7-C2c3 Dec (K1; Q13, counted): e12-inf and e12-exp are accepted (class 3, both labelled V before
-    // the run): E as Dec links the premise at 40 to x's class. e7-req is accepted (PLAN G2863; class 3, counted; V: x's Type and the
-    // premise's subject are one Type, 8.2.3, so x has Hm's `get`, 8.4): f's stated Types are read before its header, which closes T, so
-    // the header's supply first reads the premise outside T's closure, in its class's form `T.(Pq).Up is Hm`, and the premise's
-    // judgment (JudgeFacts) and the use prove it there; read first inside T's closure, it was kept as written, and the judgment over
-    // the Limited closure recorded the limit at the header. e7-req-i, its adversarial twin (I: the premise at 40 gives Hn, which has
-    // no `get`): the limit at the use, never acceptance. e12-inf-i, e12-inf's adversarial twin (I: the premise gives
-    // R = bool where f's result is i32): the limit or the mismatch, never acceptance. R7-C2c3 (F's C2C3-31 item 3): c5c-nc, c5c-sel and
-    // c5c-ef stay at the limit at their use, where acceptance is possible: since K1, FirstRows does not reach a linked fact that
-    // Supply reaches (the PLAN open issue; never a Language record, never an acceptance). Their move to acceptance (Q13 class 3) is
-    // the Front's c5c-read's, the unit that removes the issue.
-    public static TheoryData<string, string, string> RefusedReadingReaderRows => new()
+    // SPEC 8.2.3, 8.3.2 (Q-1666): x at `T.(Pq).Up` is x at `T.Next^k.Up` for every k, so a premise 40 links deep speaks of it to every reader: a call of x (c5c-nc), the
+    // applicable one of three Callable premises (c5c-sel), a confined one's effect (c5c-ef), F's Callable clause and the R that only it binds (e12-*, 10.8), a requirement
+    // (e7-*, 8.4) and an associated Type (e1-*, 8.5.2). Each -in twin has its premise near x. INVALID: e12-inf-i (R = bool, where f's result is i32) and e7-req-i (the
+    // premise gives Hn, which has no `get`).
+    public static TheoryData<string, string, string> DeepPremiseRows => new()
     {
-        { "c5c-nc", Called(string.Empty, "x: ref/T.(Pq).Up) -> i32", $"    T{Next(40)}.(Pq).Up is Callable<() -> i32>\n    return x()\n"), "AnalysisLimit_Kd: return x()" }, // PLAN G1495 closes (G1406-65; Q13 class 3, counted: dev records NotCallable_Kd alone on this valid program, fe99a67df5 the limit beside it; 23.1.2, one failed requirement)
+        { "c5c-nc", Called(string.Empty, "x: ref/T.(Pq).Up) -> i32", $"    T{Next(40)}.(Pq).Up is Callable<() -> i32>\n    return x()\n"), string.Empty },
         {
             "c5c-sel", Called(
                 string.Empty,
                 "x: ref/T.(Pq).Up) -> i32",
                 $"    T{Next(2)}.(Pq).Up is Callable<() -> i32>\n    T{Next(3)}.(Pq).Up is Callable<(i32) -> i32>\n    T{Next(40)}.(Pq).Up is Callable<(bool) -> i32>\n    return x(true)\n"),
-            "AnalysisLimit_Kd: return x(true)"
+            string.Empty
         },
         {
             "c5c-ef", Called(
                 "func applyC<F>(f: ref/F, p: raw/u8) -> ()\n    F is Callable<(raw/u8) -> ()>\n        effect confined\n    f(p)\n    return\n",
                 "w: ref/T.(Pq).Up, p: raw/u8) -> ()",
                 $"    T{Next(40)}.(Pq).Up is Callable<(raw/u8) -> ()>\n        effect confined\n    applyC(w, p)\n"),
-            "AnalysisLimit_Kd: applyC(w, p)"
+            string.Empty
         },
-        { "e12-inf", Called("func call<F, R>(f: ref/F) -> R\n    F is Callable<() -> R>\n    return f()\n", "x: ref/T.(Pq).Up) -> i32", Up(40, "Callable<() -> i32>") + "    return call(x)\n"), string.Empty }, // R7-C2c3 Dec (K1; Q13 class 3, counted): V, accepted
-        { "e12-exp", Called("func call<F, R>(f: ref/F) -> R\n    F is Callable<() -> R>\n    return f()\n", "x: ref/T.(Pq).Up) -> i32", Up(40, "Callable<() -> i32>") + "    return call<T.(Pq).Up, i32>(x)\n"), string.Empty }, // R7-C2c3 Dec (K1; Q13 class 3, counted): V, accepted
-        { "e12-inf-i", Called("func call<F, R>(f: ref/F) -> R\n    F is Callable<() -> R>\n    return f()\n", "x: ref/T.(Pq).Up) -> i32", Up(40, "Callable<() -> bool>") + "    return call(x)\n"), "AnalysisLimit_Kd: return call(x)" }, // e12-inf's adversarial twin (I, SPEC 8.3.3: R = bool, f's result i32): the limit or the mismatch, never ""
-        { "e12-noexp", Called("func call<F, R>(f: ref/F) -> R\n    F is Callable<() -> R>\n    return f()\n", "x: ref/T.(Pq).Up) -> i32", Up(40, "Callable<() -> i32>") + "    let r = call(x)\n    return 0\n"), "AnalysisLimit_Kd: let r = call(x)" },
+        { "e12-inf", Called("func call<F, R>(f: ref/F) -> R\n    F is Callable<() -> R>\n    return f()\n", "x: ref/T.(Pq).Up) -> i32", Up(40, "Callable<() -> i32>") + "    return call(x)\n"), string.Empty },
+        { "e12-exp", Called("func call<F, R>(f: ref/F) -> R\n    F is Callable<() -> R>\n    return f()\n", "x: ref/T.(Pq).Up) -> i32", Up(40, "Callable<() -> i32>") + "    return call<T.(Pq).Up, i32>(x)\n"), string.Empty },
+        { "e12-inf-i", Called("func call<F, R>(f: ref/F) -> R\n    F is Callable<() -> R>\n    return f()\n", "x: ref/T.(Pq).Up) -> i32", Up(40, "Callable<() -> bool>") + "    return call(x)\n"), "NoApplicableOverload_Kd: return call(x)" },
+        { "e12-noexp", Called("func call<F, R>(f: ref/F) -> R\n    F is Callable<() -> R>\n    return f()\n", "x: ref/T.(Pq).Up) -> i32", Up(40, "Callable<() -> i32>") + "    let r = call(x)\n    return 0\n"), string.Empty },
         { "e12-inf-in", Called("func call<F, R>(f: ref/F) -> R\n    F is Callable<() -> R>\n    return f()\n", "x: ref/T.(Pq).Up) -> i32", Up(1, "Callable<() -> i32>") + "    return call(x)\n"), string.Empty },
-        { "e7-req", Called("contract Hm\n    func get(self: ref/Self) -> i32\n", "x: ref/T.(Pq).Up) -> i32", Up(40, "Hm") + "    return x.get()\n"), string.Empty }, // PLAN G2863 (Q13 class 3, counted): V, accepted; the limit at the header before
-        { "e7-req-i", Called("contract Hm\n    func get(self: ref/Self) -> i32\ncontract Hn\n    func got(self: ref/Self) -> i32\n", "x: ref/T.(Pq).Up) -> i32", Up(40, "Hn") + "    return x.get()\n"), "AnalysisLimit_Kd: return x.get()" }, // e7-req's adversarial twin (I, SPEC 8.4: no premise gives x Hm): the limit or the miss, never ""
+        { "e7-req", Called("contract Hm\n    func get(self: ref/Self) -> i32\n", "x: ref/T.(Pq).Up) -> i32", Up(40, "Hm") + "    return x.get()\n"), string.Empty },
+        { "e7-req-i", Called("contract Hm\n    func get(self: ref/Self) -> i32\ncontract Hn\n    func got(self: ref/Self) -> i32\n", "x: ref/T.(Pq).Up) -> i32", Up(40, "Hn") + "    return x.get()\n"), "UnresolvedBinding_Kd: return x.get()" },
         { "e7-req-in", Called("contract Hm\n    func get(self: ref/Self) -> i32\n", "x: ref/T.(Pq).Up) -> i32", Up(1, "Hm") + "    return x.get()\n"), string.Empty },
-        { "e1-unq", Called("contract Hz\n    associate Z\n", "x: ref/T.(Pq).Up.Z) -> i32", Up(40, "Hz") + "    return 0\n"), string.Empty }, // Q-1774 (Q13 class 3, counted): V, accepted
+        { "e1-unq", Called("contract Hz\n    associate Z\n", "x: ref/T.(Pq).Up.Z) -> i32", Up(40, "Hz") + "    return 0\n"), string.Empty },
         { "e1-unq-in", Called("contract Hz\n    associate Z\n", "x: ref/T.(Pq).Up.Z) -> i32", Up(1, "Hz") + "    return 0\n"), string.Empty },
-        { "e1-assoc", Called("contract Hz\n    associate Z\n", "x: ref/T.(Pq).Up.(Hz).Z) -> i32", Up(40, "Hz") + "    return 0\n"), string.Empty }, // Q-1774 (Q13 class 3, counted): V, accepted
+        { "e1-assoc", Called("contract Hz\n    associate Z\n", "x: ref/T.(Pq).Up.(Hz).Z) -> i32", Up(40, "Hz") + "    return 0\n"), string.Empty },
         { "e1-assoc-in", Called("contract Hz\n    associate Z\n", "x: ref/T.(Pq).Up.(Hz).Z) -> i32", Up(1, "Hz") + "    return 0\n"), string.Empty },
     };
 
     [Theory]
-    [MemberData(nameof(RefusedReadingReaderRows))]
-    public void AReaderOverACutReadingRestsOnItsLimit(string row, string source, string records)
+    [MemberData(nameof(DeepPremiseRows))]
+    public void EveryReaderMeetsAPremiseAtEveryDepth(string row, string source, string records)
         => CompilationTestHelper.AssertRecordsAtLines(row, ContractChain.Expand(source), records);
 
     // SPEC 8.3.3 Limits, 23.1.1 (Q-1666): a declaration whose scope would hold more than Binding.PremiseLimit premises has the limit's one record, whatever its uses
     // ask and whatever the order of its clauses: never an acceptance of an invalid program, nor a Language record that a premise behind the limit answers.
-    // fan-*: a finite chain of Contracts (Fan), the largest supply within the limit (in: its answers stand) and one level more (out). Labels: -v valid
+    // fan-*: a finite chain of Contracts (Fan), the largest supply within the limit (in: its answers stand) and one level more (out), whose first Contract reaches the limit by itself. Labels: -v valid
     // (refused at the limit, which 8.3.3 allows), the others invalid. recursive-*: a Contract over its own argument is its declaration's
-    // error, CyclicBinding_Kd at each such Contract (SPEC 8.3.3, PLAN G2978), and its refused clause supplies nothing, so no use meets a limit: one argument, a
+    // error, CyclicBinding_Kd at each such Contract (SPEC 8.3.3, PLAN G2978), and its refused clause supplies nothing, so no use meets a limit, and one that asks what no premise states has its own record (swing: `U is G`): one argument, a
     // shared one (dag), two links by turns (swing), three Contracts in either order of their clauses (flip).
     public static TheoryData<string, string, string> PremiseLimitRows => new()
     {
         { "fan-in-v", Fan(-1, "G") + NeedG + FanOf("T", "T"), string.Empty },
         { "fan-in-i", Fan(-1) + NeedG + FanOf("T", "T"), "UnprovenConstraint_Kd: let p = needG<T>()" },
-        { "fan-out-v", Fan(0, "G") + NeedG + FanOf("T", "T"), "AnalysisLimit_Kd: func f<T>() -> i32" },
-        { "fan-out-i", Fan(0) + NeedG + FanOf("T, S", "T", "S", "S is G"), "AnalysisLimit_Kd: func f<T, S>() -> i32" },
-        { "fan-silent-v", Fan(0) + "group K\n    public func needs<X>(x: ref/X)\n        X is G\n        ()\nstruct S<T>\n    T is F0<T, i32>\n    T is G\n    public func a(self: ref/Self, x: ref/T) => K.needs(x)\n    public func b(self: ref/Self, x: ref/T) => K.needs(x)\n", "AnalysisLimit_Kd: struct S<T> | AnalysisLimit_Kd: public func a(self: ref/Self, x: ref/T) => K.needs(x) | AnalysisLimit_Kd: public func b(self: ref/Self, x: ref/T) => K.needs(x)" }, // Q-1562 p3: a and b read the view of S, and the limit is each one's own, though its answer is proven
+        { "fan-out-v", Fan(0, "G") + NeedG + FanOf("T", "T"), "AnalysisLimit_Kd: contract F0<A, B>" },
+        { "fan-out-i", Fan(0) + NeedG + FanOf("T, S", "T", "S", "S is G"), "AnalysisLimit_Kd: contract F0<A, B>" },
+        { "fan-silent-v", Fan(0) + "group K\n    public func needs<X>(x: ref/X)\n        X is G\n        ()\nstruct S<T>\n    T is F0<T, i32>\n    T is G\n    public func a(self: ref/Self, x: ref/T) => K.needs(x)\n    public func b(self: ref/Self, x: ref/T) => K.needs(x)\n", "AnalysisLimit_Kd: contract F0<A, B>" },
         { "recursive-own-i", "contract F0<A, B>\n    A is F0<Self, Option<B>>\ncontract G\n" + NeedG + FanOf("T", "T"), "CyclicBinding_Kd: contract F0<A, B>" },
         { "recursive-dag-i", "contract F0<A, B>\n    A is F0<Self, (B, B)>\ncontract G\n" + NeedG + FanOf("T", "T"), "CyclicBinding_Kd: contract F0<A, B>" },
-        { "recursive-swing-i", Swing("A, B", "Self.(H).N.(H).N is K2<A, (Self, B)>", "U, E"), "CyclicBinding_Kd: contract K2<A, B>: H | CyclicBinding_Kd: contract K3<A, B>: H" },
-        { "recursive-swing-param-i", Swing("A, B, C", "C is K2<A, (Self, B), Self>", "U, E, U"), "CyclicBinding_Kd: contract K2<A, B, C>: H | CyclicBinding_Kd: contract K3<A, B, C>: H" },
+        { "recursive-swing-i", Swing("A, B", "Self.(H).N.(H).N is K2<A, (Self, B)>", "U, E"), "CyclicBinding_Kd: contract K2<A, B>: H | CyclicBinding_Kd: contract K3<A, B>: H | UnprovenConstraint_Kd: return needG<U>()" },
+        { "recursive-swing-param-i", Swing("A, B, C", "C is K2<A, (Self, B), Self>", "U, E, U"), "CyclicBinding_Kd: contract K2<A, B, C>: H | CyclicBinding_Kd: contract K3<A, B, C>: H | UnprovenConstraint_Kd: return needG<U>()" },
         { "recursive-flip-i", Flip(true), "CyclicBinding_Kd: contract D0<A, B> | CyclicBinding_Kd: contract D1<A, B> | CyclicBinding_Kd: contract D2<A, B>" },
         { "recursive-flip-back-i", Flip(false), "CyclicBinding_Kd: contract D0<A, B> | CyclicBinding_Kd: contract D1<A, B> | CyclicBinding_Kd: contract D2<A, B>" },
     };
@@ -1006,7 +894,7 @@ public partial class TypeIdentityTest
         Add("same-type-i", both, "func f<T, U>(x: T.X.Y) -> i32\n    T is K1\n    U is K2\n    T is U\n" + Copies);
         Add("cond-deep-i", both + Pair, "func f<T>(x: Pair<T.X.Y>) -> i32\n    T is K1\n    T is K2\n" + Copies);
         Add("nested-i", both, "struct S<T>\n    T is K1\n    public init() => ()\n    public func g(self: ref/Self, u: T.X.Y) -> i32\n        T is K2\n        let w = u !\n        return 0\n");
-        Add("declared-i", "contract H\n    associate Y\ncontract A1: H\n    Self.(H).Y is Copy\ncontract A2: H\n    Self.(H).Y is not Copy\n", "func f<T>(x: T.Y) -> i32 !\n    T is A1\n    T is A2\n" + Copies);
+        Add("declared-i", "contract H\n    associate Y\ncontract A1: H\n    Self.(H).Y is Copy\ncontract A2: H\n    Self.(H).Y is not Copy\n", "func f<T>(x: T.Y) -> i32 !\n    T is A1\n    T is A2\n    let p = x\n    let q = x\n    return 0\n"); // f's own error: its uses rest on it
         Add("move-v", both, "func f<T>(x: T.X.Y) -> i32\n    T is K1\n    T is K2\n    let p = x@move\n    return 0\n", string.Empty);
         Add("ref-v", both, "func f<T>(x: ref/T.X.Y) -> i32\n    T is K1\n    T is K2\n" + Copies, string.Empty);
         Add("case-ref-v", string.Empty, "func f<s/T>(x: s/T) -> i32\n    s is ref\n    T is not Copy\n" + Copies, string.Empty);
@@ -1034,7 +922,7 @@ public partial class TypeIdentityTest
         }
 
         Add(CycleRows, CyclePrelude, "cy2", "cy2n", "ambcy", "c3d", "r4", "r4n");
-        Add(RoundBoundRows, CyclePrelude, "pq2", "xov"); // Two alone: each has 70 levels and takes seconds a pass.
+        Add(PathEquationRows, CyclePrelude, "pq2", "xov"); // Two alone: each has 70 levels and takes seconds a pass.
         Add(PremiseLimitRows, string.Empty, "fan-out-i", "recursive-own-i");
         Add(OneCandidateRows(), string.Empty, "member-i", "signature-alone-v", "signature-alone-i", "joined-i");
         Add(ContradictionRows(), string.Empty, "copy-i", "copy-v", "lost-i", "nested-i");

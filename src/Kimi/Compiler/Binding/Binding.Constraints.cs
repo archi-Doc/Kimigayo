@@ -994,7 +994,7 @@ public sealed partial class Binding
         }
 
         var evidence = this.Supply(normalized, scope);
-        var positive = evidence.Positive;
+        var positive = evidence.Positive || (!ReferenceEquals(proposition, normalized) && this.HoldsPremise(proposition, scope)); // A premise is proven by its own assumption.
         var negative = evidence.Negative;
 
         // Always validate both operands, even when an exact compound assumption is available.

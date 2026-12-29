@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using Kimi.Compiler.Parsing;
 using Xunit;
 
 namespace XunitTest;
@@ -18,6 +19,9 @@ public partial class TypeIdentityTest
     private const string FarFlags = "contract Flag\ncontract Yes<X>\n    associate P\n    X is Flag\ncontract FarYes<X>\n    associate N is Yes<X>\ncontract No<X>\n    X is not Flag\ncontract FarNo<X>\n    associate N is No<X>\n" +
         "func needFlag<K>(k: ref/K) -> i32\n    K is Flag\n    return 0\nfunc f<A, T, V>(a: ref/A, y: ref/T.(FarYes<A>).N.(Yes<A>).P, v: ref/V) -> i32\n    T is FarYes<A>\n    V is FarNo<A>\n";
 
+    private const string Levels = "contract L0\ncontract L1: L0\n    associate X0 is L0\n    associate Y0 is L0\n    associate Z0 is L0\ncontract L2: L0\n    associate X is L1\n    associate Y is L1\n    associate Z is L1\n" +
+        "func f<T>(t: ref/T) -> i32\n    T is L2\n    return 0\n";
+
     private const string FarOwned = "contract H\n    associate Y\ncontract Holds: H\n    Self.(H).Y is Owned\ncontract Lends: H\n    Self.(H).Y is not Owned\ncontract Far\n    associate X is H\ncontract FarHolds: Far\n    Self.(Far).X is Holds\ncontract FarLends: Far\n    Self.(Far).X is Lends\n";
 
     private const string FarPayload = "contract H\n    associate Y\ncontract Payload: H\n    Self.(H).Y is ObjectPayload\ncontract NoPayload: H\n    Self.(H).Y is not ObjectPayload\ncontract Far\n    associate X is H\ncontract K1: Far\n    Self.(Far).X is Payload\ncontract K2: Far\n    Self.(Far).X is NoPayload\n" +
@@ -25,6 +29,30 @@ public partial class TypeIdentityTest
 
     private const string FarIdentity = "contract Flag\ncontract H\n    associate Y\ncontract Int: H\n    Self.(H).Y is i32\ncontract Same<Q>: H\n    Self.(H).Y is Q\ncontract Far\n    associate X is H\ncontract K1: Far\n    Self.(Far).X is Int\ncontract K2<Q>: Far\n    Self.(Far).X is Same<Q>\n" +
         "func needNoFlag<Z>(z: ref/Z) -> i32\n    Z is not Flag\n    return 0\n";
+
+    // SPEC 8.3.3 Limits: the premises of a scope are what its clauses state, a conjunction by its parts, what their Contracts state in turn, a Contract's own
+    // `Self is C`, and those of its enclosing scopes, each once; a Type that two spellings name counts by each. What an arithmetic Contract entails is none.
+    [Theory]
+    [InlineData("Room", 3, "contract Named\ncontract Shelf\n    associate Item is Named\nstruct Room<T>\n    T is Shelf and Named\n    public init() => ()\n    func find<U>(u: ref/U) -> i32\n        U is Shelf\n        T is Shelf\n        return 0\n")]
+    [InlineData("find", 5, "contract Named\ncontract Shelf\n    associate Item is Named\nstruct Room<T>\n    T is Shelf and Named\n    public init() => ()\n    func find<U>(u: ref/U) -> i32\n        U is Shelf\n        T is Shelf\n        return 0\n")]
+    [InlineData("f", 17, Levels)]
+    [InlineData("L2", 17, Levels)]
+    [InlineData("f", 5, "contract Named\ncontract Lender\n    associate View{origin a} is Named\nfunc f<T, U>(t: ref/T) -> i32\n    T is U\n    T is Lender\n    U is Lender\n    return 0\n")]
+    [InlineData("f", 3, "contract Named\ncontract Lender\n    associate View{origin a} is Named\nfunc f<T, U>(t: ref/T) -> i32\n    T is U\n    T is Lender\n    return 0\n")]
+    [InlineData("f", 1, "func f<T, R>(t: ref/T) -> i32\n    T is Addable<R>\n    return 0\n")]
+    public void EachPremiseOfAScopeCountsOnce(string declaration, int count, string source)
+    {
+        var c = MinimalEmissionTest.Analyze(source + "public func main() => ()\n");
+        Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
+        var node = KotoTree.Walk(c.Kotonoha.RootKoto).Single(x => x is FunctionKoto function ? function.Name == declaration : x is DeclarationContainerKoto container && container.Name == declaration);
+        var premises = 0;
+        for (var scope = c.Binding.ConstraintScope(node); scope is not null; scope = scope.Parent)
+        {
+            premises += scope.Constraints?.Premises ?? 0;
+        }
+
+        Assert.Equal(count, premises);
+    }
 
     // The set of a pair is what every available premise leaves. Where it is empty, whatever asks for s has the Error, also what one premise states word for
     // word (union: t's cases fall to s where t is owner), and so has the clause on s that the declaration writes; where nothing asks, a value of s/U is

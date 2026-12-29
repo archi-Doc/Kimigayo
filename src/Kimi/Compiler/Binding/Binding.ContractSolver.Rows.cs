@@ -462,26 +462,33 @@ public sealed partial class Binding
     {
         int? after = index.Serial; // The loop writes nothing but through Reading.
         var typeIdentity = HasTypeIdentity(view.Premises);
-        var start = this.enumerateNormalized.Count;
-        for (var scope = view.Premises; scope is not null; scope = scope.Parent)
+        var (start, parts) = (this.enumerateNormalized.Count, this.BeginParts());
+        try
         {
-            if (scope.Constraints is not { } environment || !ReadingCanDiffer(environment.HasAssociatedProjection, typeIdentity))
+            for (var scope = view.Premises; scope is not null; scope = scope.Parent)
             {
-                continue;
-            }
-
-            foreach (var fact in environment.Facts)
-            {
-                // R7-M25 (D), R7-C3 C6: a Contract reading whose subject has no abstract part is not filed; a concrete constructed member's
-                // conformance is ResolveConformance's (never Unknown), so its row would repeat it or be a premise error.
-                var contract = fact.Kind == ConstraintKind.Contract;
-                if (RowAtom(fact) is { Subject: { } written } && (contract ? ReadingCanDiffer(fact.HasAssociatedProjection, typeIdentity) : this.ContainsAssociatedProjection(written)) &&
-                    this.Reading(fact, view.Premises, ref after) is var normalized && !ReferenceEquals(normalized, fact) &&
-                    RowAtom(normalized) is { Subject: { } subject } && (contract ? subject.HasAbstractPart : !ReferenceEquals(subject, written)))
+                if (scope.Constraints is not { } environment || !ReadingCanDiffer(environment.HasAssociatedProjection, typeIdentity))
                 {
-                    this.enumerateNormalized.Add((scope, fact, normalized, subject));
+                    continue;
+                }
+
+                foreach (var fact in environment.Facts)
+                {
+                    // R7-M25 (D), R7-C3 C6: a Contract reading whose subject has no abstract part is not filed; a concrete constructed member's
+                    // conformance is ResolveConformance's (never Unknown), so its row would repeat it or be a premise error.
+                    var contract = fact.Kind == ConstraintKind.Contract;
+                    if (RowAtom(fact) is { Subject: { } written } && (contract ? ReadingCanDiffer(fact.HasAssociatedProjection, typeIdentity) : this.ContainsAssociatedProjection(written)) &&
+                        this.Reading(fact, view.Premises, ref after) is var normalized && !ReferenceEquals(normalized, fact) &&
+                        RowAtom(normalized) is { Subject: { } subject } && (contract ? subject.HasAbstractPart : !ReferenceEquals(subject, written)))
+                    {
+                        this.enumerateNormalized.Add((scope, fact, normalized, subject));
+                    }
                 }
             }
+        }
+        finally
+        {
+            this.EndParts(parts);
         }
 
         for (var i = start; i < this.enumerateNormalized.Count; i++)

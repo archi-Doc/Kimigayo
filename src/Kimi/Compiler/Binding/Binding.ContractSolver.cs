@@ -320,7 +320,7 @@ public sealed partial class Binding
     private Evidence Supply(BoundConstraint proposition, BindingScope scope)
     {
         var negation = this.NegateConstraint(proposition);
-        var (positive, negative) = (OneType(proposition), OneType(negation));
+        var (positive, negative) = (OneType(proposition) || this.HoldsPremise(proposition, scope), OneType(negation) || this.HoldsPremise(negation, scope));
         var typeIdentity = HasTypeIdentity(scope);
         int? serial = null; // The loop writes nothing but through Reading.
         for (var current = scope; current is not null; current = current.Parent)
@@ -330,8 +330,6 @@ public sealed partial class Binding
                 continue;
             }
 
-            positive |= this.AvailableConstraintFact(environment, proposition, out _);
-            negative |= this.AvailableConstraintFact(environment, negation, out _);
             for (var i = 0; ReadingCanDiffer(environment.HasAssociatedProjection, typeIdentity) && i < environment.UnfiledFacts.Count; i++)
             {
                 // The consult follows the relevance test (F's C2 ruling 273): only a fact read as the proposition or its negation.
@@ -375,6 +373,20 @@ public sealed partial class Binding
 
         // SPEC 8.2.3: an identity that the view's classes state, in whose form its sides are written (no identity is an unfiled fact).
         static bool OneType(BoundConstraint fact) => fact is { Kind: ConstraintKind.TypeIdentity, Subject: { } type } && ReferenceEquals(type, fact.RequiredType);
+    }
+
+    // Whether a scope of the view's chain holds `fact`, available, as it is written.
+    private bool HoldsPremise(BoundConstraint fact, BindingScope scope)
+    {
+        for (var current = scope; current is not null; current = current.Parent)
+        {
+            if (current.Constraints is { } environment && this.AvailableConstraintFact(environment, fact, out _))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Whether a row of the atom's subject speaks of `atom`, for it or, a negation's, against it. A Contract row: its Contract is the atom's or a refinement of it
@@ -761,7 +773,7 @@ public sealed partial class Binding
         var (environment, held, counted) = (scope.Constraints ??= new(), 0, 0);
         environment.ClearSupply();
         environment.SuppliedAt = (this.contractClauses, environment.DirectFacts.Count);
-        environment.Premises = 0;
+        environment.Premises = own is null ? 0 : 1; // `Self is C`
         var cut = default(BindingScope);
         for (var outer = scope.Parent; outer is not null; outer = outer.Parent)
         {
@@ -769,7 +781,7 @@ public sealed partial class Binding
             cut ??= outer.Constraints?.Cut;
         }
 
-        var site = this.OpenQuerySite(scope.Owner);
+        var (site, parts) = (this.OpenQuerySite(scope.Owner), this.BeginParts());
         try
         {
             if (own is not null)
@@ -813,6 +825,7 @@ public sealed partial class Binding
         }
         finally
         {
+            this.EndParts(parts);
             this.CloseQuerySite(site);
         }
 
@@ -826,13 +839,26 @@ public sealed partial class Binding
                     this.AddContractPremises(shape, subject, scope, premise);
                     for (; counted < environment.DerivedFacts.Count; counted++)
                     {
-                        var fact = environment.DerivedFacts[counted].Fact;
-                        environment.Premises += environment.FirstRow(fact) != counted || environment.DirectFacts.Contains(fact) || Given(fact) ? 0 : 1;
+                        environment.Premises += Counts(counted) ? 1 : 0;
                     }
 
                     cut = held + environment.Premises > PremiseLimit ? scope : null;
                 }
             }
+        }
+
+        // Whether `row` is the first to give its fact as a premise that a declaration states: one that an arithmetic Contract entails
+        // (AddArithmeticPremises) is none.
+        bool Counts(int row)
+        {
+            var fact = environment.DerivedFacts[row].Fact;
+            var first = environment.FirstRow(fact);
+            while (first >= 0 && environment.DerivedFacts[first] is { Origin: null, Fact.Kind: not ConstraintKind.Contract })
+            {
+                first = environment.NextRow(first);
+            }
+
+            return first == row && !environment.DirectFacts.Contains(fact) && !Given(fact);
         }
 
         // Whether an enclosing scope holds `fact`.

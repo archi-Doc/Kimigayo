@@ -111,7 +111,12 @@ public sealed partial class Binding
             }
         }
 
-        var emptier = beyond ? this.caseBinders!.Select(x => this.EmptyingOwner(this.ConstraintScope(definition), x.Target.WholeType!)).FirstOrDefault(x => x is not null) : null;
+        Koto? emptier = null;
+        for (var i = 0; beyond && emptier is null && i < this.caseBinders!.Count; i++)
+        {
+            emptier = this.EmptyingOwner(this.ConstraintScope(definition), this.caseBinders[i].Target.WholeType!);
+        }
+
         if (emptier is not null && !ReferenceEquals(emptier, definition))
         {
             this.AddPendingPrerequisite(definition, emptier);
