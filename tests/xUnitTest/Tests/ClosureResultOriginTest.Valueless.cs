@@ -25,6 +25,13 @@ public partial class ClosureResultOriginTest
     private const string ValuelessMaker = "struct V {origin s}\n    public var v: Option<ref{s}/i32>\n    public init() => self.v = .None\nfunc mv() -> V{origin q} => V.init()\n" +
         "func run<R, F>(f: F) -> R\n    F is Callable<() -> R>\n    return f()\n";
 
+    // A static slot of the program that keeps a borrow of fixed data.
+    private const string Shelf = "group Shelf\n    public var kept: Option<ref{static}/i32> = .None\n    public func show()\n        match Shelf.kept\n            .Some(let h) => Console.writeLine(\"\\(h@follow)\")\n" +
+        "            .None => Console.writeLine(\"none\")\nfunc keep(x: Option<ref{static}/i32>) => Shelf.kept = x\n";
+
+    private const string FixedOrNothing = Shelf + "group Fixed\n    public let limit: i32 = 41\npublic func main()\n    let s = Fixed.limit@ref\n    let find = func [s] (on: bool)\n        let nothing: Option<ref/i32> = .None\n" +
+        "        if not on\n            return nothing\n        return .Some(s)\n    keep(find(true))\n    Shelf.show()\n    keep(find(false))\n    Shelf.show()\n";
+
     // z, solved from its lower bounds, above the region of a `let` without a candidate, which is above t.
     private const string LetBelow = "var zk: C{origin z} = hz@move|let u0: Option<V{origin u}> = .None|let b: Option<ref{u}/ref{z}/i32> = .None|let a: Option<ref{t}/ref{u}/i32> = .None";
 
@@ -289,6 +296,19 @@ public partial class ClosureResultOriginTest
     [InlineData("call-i", "func g()\n    let mk = func [] () => V.init()\n    hold(mk())\n", "UnprovenConstraint_Kd: hold(mk())")]
     public void ACallSolvesTheRegionOfACovariantResult(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, ValuelessSlots + ValuelessMaker + program + "public func main() => ()\n", records);
+
+    // SPEC 15.8.2 (the owner's O-1361; DECISIONS Q110; PLAN G2663): a region without a value is no source of a result, so what a callback gives from
+    // fixed data, or as nothing, is kept.
+    [Fact]
+    public void ARegionWithoutAValueIsNoSourceOfAResult()
+        => ScalarEmissionTest.EmitFixture("ClosureResultOriginNoSource", FixedOrNothing, "41\nnone\n");
+
+    // Its neighbours, in each of which near may come out beside s: stored in a later turn (turn) or given by a callee (call).
+    [Theory]
+    [InlineData("turn-i", "    let f = func [s, near] (t: bool)\n        var n: Option<ref/i32> = .None\n        var r: Option<ref/i32> = .Some(s)\n        var i = 0\n        while i < 3\n            let m: Option<ref/i32> = .Some(s)\n            r = if t => m else => n\n            n = .Some(near)\n            i += 1\n        return r\n    keep(f(t))\n", "keep(f(t))")]
+    [InlineData("call-i", "    let f = func [s, near] (t: bool)\n        let n = some(near)\n        let m: Option<ref/i32> = .Some(s)\n        return if t => m else => n\n    keep(f(t))\n", "keep(f(t))")]
+    public void AValueThatMayComeOutIsASourceOfAResult(string form, string body, string at)
+        => CompilationTestHelper.AssertRecordsAtLines(form, Shelf + "func some(x: ref{origin q}/i32) -> Option<ref{q}/i32> => .Some(x)\nfunc g(t: bool, s: ref{static}/i32, near: ref{origin p}/i32)\n" + body + "public func main() => ()\n", "UnprovenOriginRelation_Kd: " + at);
 
     // SPEC 15.6.4, 15.8.2 (M's g1982 ruling 27): no Loan is held at the fixed Origin, so what a callee gives back over a callback's empty result
     // keeps none of the callback's input (opt, tup), nor over one of a raw Place (raw); a callback that gives its input back does (src), in one
