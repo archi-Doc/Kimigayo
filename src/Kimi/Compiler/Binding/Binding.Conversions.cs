@@ -549,7 +549,7 @@ public sealed partial class Binding
                 return Complete(conversion, operandType);
             }
 
-            if (this.BindOperationOperand(conversion, targetOperation, operandType, scope, out var taken))
+            if (this.BindOperationOperand(conversion, targetOperation, operandType, out var taken))
             {
                 return taken;
             }

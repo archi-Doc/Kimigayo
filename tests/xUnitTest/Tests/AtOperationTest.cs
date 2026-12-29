@@ -94,13 +94,18 @@ public class AtOperationTest
     [InlineData(Shapes + "var h = Shape.init()@obj\nlet o = §h@follow@exchange(Shape.init())§exchange(h@follow@uniq, Shape.init())§", "TypeMismatch_Kd: h@follow")]
     [InlineData(Properties + "var h = H.init()\nlet a = §h.c@exchange(2)§exchange(h.c@uniq, 2)§", "InvalidAssignment_Kd: h.c")]
     [InlineData(Properties + "var h = H.init()\nlet a = §h.stored@exchange(2)§exchange(h.stored@uniq, 2)§", "InvalidAssignment_Kd: h.stored")]
+    [InlineData("contract Counted\n    property item: i32 has get, set\nfunc reset<T>(x: uniq/T) -> i32\n    T is Counted\n    return §x.item@exchange(0)§exchange(x.item@uniq, 0)§" + Main, "InvalidAssignment_Kd: x.item")]
     [InlineData("struct B\n    var p: raw{own}/i32\n    public init() => self.p = null\n    public func f(self: uniq/Self) -> raw/i32 => §self.p@exchange(null)§exchange(self.p@uniq, null)§" + Main, "OwningLayerBorrow_Kd: self.p@exchange")]
+    [InlineData("func f()\n    var a: raw/i32 = null\n    let p: raw/(raw/i32) = a@raw\n    let o = §*p@exchange(null)§exchange((*p)@uniq, null)§" + Main, "UnsafeBlockRequired_Kd: *p")]
     [InlineData("var x: i32 = 1\nlet o = §x@exchange(\"a\")§exchange(x@uniq, \"a\")§", "NoApplicableOverload_Kd: x@exchange(\"a\")")]
     [InlineData(R + "func f()\n    var x = R.init(1)\n    let o = §x@exchange(x@move)§exchange(x@uniq, x@move)§" + Main, "CallReservationConflict_Kd: x")]
+    [InlineData("struct C\n    var n: i32\n    public init() => self.n = 0\n    func bump(self: uniq/Self) -> i32\n        self.n = self.n + 1\n        return self.n\n    public func f(self: uniq/Self) -> i32 => §self.n@exchange(self.bump())§exchange(self.n@uniq, self.bump())§" + Main, "CallReservationConflict_Kd: self.bump()")]
     [InlineData("var x: i32 = 1\n§x@swap(x@uniq)§swap(x@uniq, x@uniq)§", "CallReservationConflict_Kd: x@swap(x@uniq)")]
     [InlineData("var a: i32 = 1\nvar b: i32 = 2\n§a@swap(b)§swap(a@uniq, b)§", "ExclusiveBorrowRequired_Kd: b")]
     [InlineData("var a: i32 = 1\nvar b: i64 = 2\n§a@swap(b@uniq)§swap(a@uniq, b@uniq)§", "NoApplicableOverload_Kd: a@swap(b@uniq)")]
+    [InlineData(Properties + "var h = H.init()\nvar a: i32 = 5\n§a@swap(h.c@uniq)§swap(a@uniq, h.c@uniq)§", "InvalidAssignment_Kd: h.c")]
     [InlineData("func f()\n    let h = 7@rc\n    let a = h@move\n    let b = §h@clone§clone(h@ref)§" + Main, "MovedPlace_Kd: h@clone")]
+    [InlineData("func f()\n    var n: i32 = 1\n    let h = (n@ref, 1)@rc\n    let a = §h@clone§clone(h@ref)§\n    n = 2\n    let b = a@objref" + Main, "ComparisonLoanConflict_Kd: n = 2")]
     [InlineData("func f()\n    var h = 7@rc\n    let u = h@uniq\n    let a = §h@clone§clone(h@ref)§\n    u@follow = 8@rc" + Main, "ComparisonLoanConflict_Kd: h@clone")]
     [InlineData("func twice<s/T>(h: ref/(s/T)) -> s/T\n    s is obj or rc\n    return §h@clone§clone(h)§" + Main, "UnprovenConstraint_Kd: h@clone")]
     [InlineData("func f()\n    var a: i32 = 1\n    var b: i32 = 2\n    var s = a@ref\n    let o = §s@exchange(b@ref)§exchange(s@uniq, b@ref)§\n    b = 3\n    let n = o@follow" + Main, "ComparisonLoanConflict_Kd: b = 3")]
@@ -115,7 +120,7 @@ public class AtOperationTest
     }
 
     // SPEC 15.7: the target is a destination, as that of `=` is, so the forms refuse a Temporary Value, which `@uniq` may borrow. SPEC
-    // 13.6.2: a handle operation takes a counted handle alone, and passes no pair layer.
+    // 13.6.2: a handle operation takes a counted handle alone, and passes no pair layer. SPEC F.9.1: a Capture holds no operation.
     [Theory]
     [InlineData("func make() -> i32 => 1\nlet a = make()@exchange(2)", "InvalidAssignment_Kd: make()")]
     [InlineData("func make() -> i32 => 1\nlet a = (make())@exchange(2)", "InvalidAssignment_Kd: (make())")]
@@ -131,6 +136,7 @@ public class AtOperationTest
     [InlineData("func f<s/T>(node: s/(rc/T)) -> rc/T\n    s is ref or uniq\n    T is ObjectPayload\n    return node@clone" + Main, "NoApplicableOverload_Kd: node@clone")]
     [InlineData("struct clone\n    public init() => ()\nlet a = clone.init()@clone", "TypeMismatch_Kd: clone.init()@clone")]
     [InlineData("let h = 1@rc\nlet a = h@clone(2)", "NotCallable_Kd: h@clone(2)")]
+    [InlineData("let h = 1@rc\nlet f = func [h@clone] () => ()", "TransferRequired_Kd: h@clone | ExpectedSyntax_Kd: clone")]
     [InlineData("func f(r: uniq/i32, v: i32) -> i32 => r@exchange(v)" + Main, "InvalidAssignment_Kd: r")]
     [InlineData("func f(slot: uniq/(ref{origin a}/i32)) -> ()\n    var x: i32 = 1\n    var cursor = x@ref\n    cursor@swap(slot)" + Main, "UnsatisfiedOriginRelation_Kd: slot")]
     public void AnOperationRefusesAnotherOperand(string source, string expected) => Assert.Equal(expected, Records(source, 1));
@@ -167,13 +173,17 @@ public class AtOperationTest
         ScalarEmissionTest.EmitFixture("AtOperationOrder", Source, "p\nv\nv\np\nswapped 2\ndrop 1\nafter\ndrop 2\n");
     }
 
-    // SPEC 13.6.3: the operations of a Weak are Library functions without a body yet.
+    // SPEC 15.7: an update destroys nothing, so a Loan on what the destructor writes stands over it; `=` destroys the old value.
     [Theory]
-    [InlineData("let h = 7@rc\nlet w: Weak<rc/i32> = h@downgrade")]
-    [InlineData("func f(w: ref/Weak<rc/i32>) -> Weak<rc/i32> => w@clone" + Main)]
-    [InlineData("func f(w: ref/Weak<rc/i32>) -> Option<rc/i32> => w@upgrade" + Main)]
-    public void AWeakOperationIsUnsupported(string source)
-        => Assert.All(CompilationTestHelper.PublishedErrors(MinimalEmissionTest.Analyze(source)), static x => Assert.Equal("Unsupported_Kd", x.Code));
+    [InlineData("-> D\n    let r = G.n@ref\n    let o = x@follow@exchange(D.init())\n    let n = r@follow\n    return o@move", "")]
+    [InlineData("-> ()\n    let r = G.n@ref\n    x@follow = D.init()\n    let n = r@follow", "ComparisonLoanConflict_Kd: x@follow = D.init()")]
+    public void AnUpdateRunsNoDestructor(string body, string expected)
+        => Assert.Equal(expected, Records("group G\n    public var n: i32 = 0\nstruct D\n    public init() => ()\n    drop => G.n = 1\nfunc f(x: uniq/D) " + body + Main, 1));
+
+    // SPEC 13.6.3: `@downgrade` is a Library function without a body yet.
+    [Theory]
+    [InlineData("let h = 7@rc\nlet w = h@downgrade", "Unsupported_Kd: h@downgrade")]
+    public void AWeakOperationIsUnsupported(string source, string expected) => Assert.Equal(expected, Records(source, 1));
 
     // SPEC F.3.2: the words are keywords directly after `@` alone, and a grouped target is a Type.
     [Theory]

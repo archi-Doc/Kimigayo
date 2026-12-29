@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Diagnostics;
 using Kimi.Compiler.Parsing;
 using Kimi.Diagnostics;
 
@@ -26,7 +27,7 @@ public sealed partial class Binding
 
     // SPEC 13.6.2, 15.7: what an operation asks of its operand beyond the borrow of its word (BindConversion): a destination, as `=`
     // does, or a handle, taken at the fixed Type ref/H below the operand's ref and uniq layers. True where that decides the conversion.
-    private bool BindOperationOperand(ConversionKoto conversion, string word, BoundType type, BindingScope scope, out BoundType? result)
+    private bool BindOperationOperand(ConversionKoto conversion, string word, BoundType type, out BoundType? result)
     {
         result = null;
         var kind = AtWords.KindOf(word);
@@ -84,7 +85,9 @@ public sealed partial class Binding
             return this.CompleteUnselected(call, scope, this.CompleteUntyped(call, operand));
         }
 
-        var (id, argument) = OperationFunction(word, borrow.SafeReferent ?? borrow) ?? (KimiDeclarationId.Clone, borrow);
+        var taken = OperationFunction(word, borrow.SafeReferent ?? borrow);
+        Debug.Assert(taken is not null || this.IsNeverValue(operand, borrow), "An operand that the word does not take has no borrow (BindOperationOperand); only a Never value passes.");
+        var (id, argument) = taken ?? (KimiDeclarationId.Clone, borrow);
         var function = this.Library.GetSymbol(id);
         plan.Pin = new(function, null, null, Unrestricted: true, plan.PinnedTypes(borrow.SafeReferent is null ? [] : [argument]), null);
         HirTables.WriteSymbol(call.Method!, function);
