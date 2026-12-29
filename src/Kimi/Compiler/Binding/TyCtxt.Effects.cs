@@ -86,20 +86,22 @@ internal sealed partial class TyCtxt
     {
         if (definition is null)
         {
-            return this.topLevelCopies ??= Facts(binding.EffectPremises(null));
+            return this.topLevelCopies ??= this.Copies(binding.EffectPremises(null));
         }
 
         if (!this.copies.TryGetValue(definition, out var facts))
         {
-            facts = Facts(binding.EffectPremises(definition));
+            facts = this.Copies(binding.EffectPremises(definition));
             this.copies.Add(definition, facts);
         }
 
         return facts;
-
-        // SPEC 8.14, 8.15.2: proven in every Semantics case (G642).
-        CopyFacts Facts(BindingScope premises) => new(binding, type => binding.ProveCopy(type, premises, Binding.QuerySite.AfterPass) == ConstraintProof.Proven);
     }
+
+    // The same door under premises that no definition keys, those of a contract's view (Binding.WithWays): each Type is proven in every Semantics
+    // case (SPEC 8.14, 8.15.2; G642).
+    internal CopyFacts Copies(BindingScope premises)
+        => new(binding, type => binding.ProveCopy(type, premises, Binding.QuerySite.AfterPass) == ConstraintProof.Proven);
 
     // SPEC 3.5.2: the Copy facts of one body as Binding decided them at its nodes (Binding.CopiedTypes), the builder's and the validator's
     // door, a view memo (ResetViews; DECISIONS BU-88): keyed by the body's syntax, since a Closure's, an accessor's or an initializer's
@@ -186,5 +188,9 @@ internal sealed partial class TyCtxt
 
             return copy;
         }
+
+        // Whether a value at a position may be written through: not one behind which no exclusive layer stands, as the declarations show it or the premises
+        // do, that prove a hidden part Copy (SPEC 3.5, 15.6).
+        internal bool Exclusive(in OriginPlace at) => at.Exclusive && (at is not { ExclusiveLayers: 0, Hidden: { } hidden } || !this.Copy(hidden));
     }
 }

@@ -194,19 +194,14 @@ public sealed partial class Binding
     // SPEC 23.1.1, 23.1.2, 10.1 (PLAN G254c): the located limits of a selected input, judged where its operation is final and nowhere
     // else, so selection never depends on them; each limit is its owner's decision, recorded beside the Resolved source (RecordBeside),
     // whose fit the caller judges. A Reborrow whose supplied Type `supplied` no one Type carries (BareReborrowLimit on `read`, the Type
-    // the operation adapted) is the bare Reborrow rule's limit, so every other case's verdict stands (SPEC 8.15.2), and an implicit
-    // exclusive Borrow (a receiver's, SPEC 7.3) of an owning raw layer's Place is J4's record (SPEC 5.7; RecordOwningLayerBorrow). A
-    // refused acquisition's operation is not final, so its limits are never judged: each reader of the channel takes the refusal first
+    // the operation adapted) is the bare Reborrow rule's limit, so every other case's verdict stands (SPEC 8.15.2). A refused
+    // acquisition's operation is not final, so its limits are never judged: each reader of the channel takes the refusal first
     // (ExpectedAdaptation, Enums, ValueCalls; R7-M95 E4a-4).
-    private void JudgeSelectedInput(Koto source, ArgumentOperationKind kind, SemanticsKind mode, BoundType? read, BoundType? supplied)
+    private void JudgeSelectedInput(Koto source, ArgumentOperationKind kind, BoundType? read, BoundType? supplied)
     {
         if (kind == ArgumentOperationKind.Reborrow && this.BareReborrowLimit(source, read, supplied))
         {
             this.RecordBeside(source, BindingRequirement.Unsupported, [LocatedFact(source, source.Span)]);
-        }
-        else if (kind == ArgumentOperationKind.Borrow && IsExclusive(mode))
-        {
-            this.RecordOwningLayerBorrow(source, source);
         }
     }
 
@@ -237,7 +232,7 @@ public sealed partial class Binding
 
             if (recordPair)
             {
-                this.JudgeSelectedInput(node, operation, adapted.Semantics, actual, adapted); // The selected destination's; a probe adapts a call result.
+                this.JudgeSelectedInput(node, operation, actual, adapted); // The selected destination's; a probe adapts a call result.
             }
 
             ExpectedAdaptationKind? formed = operation switch

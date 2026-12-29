@@ -19,7 +19,8 @@
 // - IdentifierNameKoto and MemberAccessKoto, a name of a static with a slot per occurrence of its container: Plan, that occurrence
 //   (StaticOwner). MemberAccessKoto: Mode, whether it is a direct storage access.
 // - IndexKoto: Mode, its selection (Selection: 0 index, 1 indexUniq, 2 by case), whose decider Type is Plan in Mode 2 (CaseDecider).
-// - ConversionKoto: Mode, its ConversionBinding; Second, an object creation's call; Plan, its explicit adaptation.
+// - ConversionKoto: Mode, its ConversionBinding; Second, an object creation's call; Plan, its explicit adaptation; Flag, its HolderWrite.
+//   A Pattern's Binding (SyntaxFormKoto): Flag, its HolderWrite.
 // - IsKoto: Plan, its BoundConstraint; Second, the box of its runtime test; a conformance clause: Flag, its own verdict failed
 //   (ClauseFailed), read by Binding.CheckConformance's guard.
 // - UnaryKoto, an arithmetic operator: Plan, its BoundArithmetic. InvocationKoto: Plan, its CallPlan; a Case construction: Flag, its
@@ -155,11 +156,12 @@ internal partial struct HirTables
 
     internal static void WriteUndecidedPlacement(BinaryKoto write, bool undecided) => PlanFor(write, undecided).Mode = undecided ? (byte)1 : (byte)0;
 
-    /// <summary>Gets whether a write puts a pointer in an owning raw layer (SPEC 5.7 Writing a Field; DECISIONS R7-M195): the plan row's
-    /// Flag of an <c>=</c>, a Case construction or a Field declaration, which Binding writes at each binding of the form, false, and at
-    /// each judgment, true or false (Binding.JudgeHolderWrite), and the unsafe-context rule reads (Binding.RequiresUnsafe).</summary>
+    /// <summary>Gets whether a write puts a pointer in an owning raw layer, or an exclusive borrow lends its Place (SPEC 5.7 Writing a Field;
+    /// DECISIONS R7-M195): the plan row's Flag of an <c>=</c>, a Case construction, a Field declaration, a conversion or a Pattern's Binding,
+    /// which Binding writes at each binding of the form, false, and at each judgment, true or false (Binding.JudgeHolderWrite,
+    /// Binding.JudgeHolderBorrow), and the unsafe-context rule reads (Binding.RequiresUnsafe).</summary>
     /// <param name="node">A node.</param>
-    /// <returns>Whether it is such a write.</returns>
+    /// <returns>Whether it is such a write or borrow.</returns>
     internal static bool HolderWrite(Koto node) => IsHolderWriteClass(node) && PlanOf(node).Flag;
 
     // The writer takes its reader's class guard: HolderWrite on any other class is a broken contract.
@@ -259,6 +261,8 @@ internal partial struct HirTables
 
     internal static void WriteBasePath(BaseReferenceKoto reference, BoundMemberPath? path) => PlanFor(reference, path is not null).Plan = path;
 
-    // The classes whose plan row's Flag the slot map names HolderWrite: an `=`, an invocation (a Case construction) and a Field.
-    private static bool IsHolderWriteClass(Koto node) => node is BinaryKoto { Akind: KotoKind.Equals } or InvocationKoto or PropertyKoto;
+    // The classes whose plan row's Flag the slot map names HolderWrite: an `=`, an invocation (a Case construction), a Field, a
+    // conversion and a Pattern's Binding.
+    private static bool IsHolderWriteClass(Koto node)
+        => node is BinaryKoto { Akind: KotoKind.Equals } or InvocationKoto or PropertyKoto or ConversionKoto or SyntaxFormKoto { Akind: KotoKind.BindingPattern };
 }

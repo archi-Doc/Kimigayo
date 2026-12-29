@@ -75,7 +75,7 @@ public partial class RawPointerSyntaxTest
     [InlineData("struct S\n    let o: obj/raw{own}/i32", "InvalidOriginBinding_Kd 2:16")] // adv-heap-i
     [InlineData("struct S {origin a}\n    let r: ref{a}/raw{own}/i32", "InvalidOriginBinding_Kd 2:19")] // adv-refpointee
     [InlineData("struct Inner\n    let d: raw{own}/i32\n    public init() => self.d = null\nstruct Outer\n    let o: obj/Inner", "")] // adv-heap-v
-    [InlineData("struct A\n    let a: [2 of raw{own}/u8]", "")]
+    [InlineData("struct A\n    let a: [2 of raw{own}/u8]", "InvalidOriginBinding_Kd 2:18")]
     [InlineData("struct A\n    let a: raw{own}/u8", "")]
     public void ARawLayerStatesOnlyTheOwningMark(string declarations, string records)
         => Assert.Equal(records, LocatedCodes(declarations));

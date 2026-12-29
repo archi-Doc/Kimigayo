@@ -8,10 +8,9 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
-    // A temporary limit, not a rule (PLAN G647): the Field steps CExchangeable follows on one path (SPEC 22.6). A struct met after them
-    // is not judged, the import's located Unsupported_Kd: 32 nested C-layout structs are judged; 33, though valid, and a struct that
-    // reaches itself through a ref Field are not. Removed by the O-138 (a) checker unit (the PLAN row from D-293): SPEC 22.6 is read
-    // coinductively, so a revisit of a C-layout struct on its own path is eligible and ends the walk, and a finite nest has no limit.
+    // A temporary limit, not a rule: the C-layout structs, one in the other by value, that CExchangeable judges on one path (SPEC 22.6).
+    // A deeper one is not judged, the import's located Unsupported_Kd. It ends the walk over generic structs that hold one another at
+    // two Type arguments, 2^n Types; it goes when the walk judges each declaration once.
     private const int CLayoutFieldBound = 32;
 
     // IMPL 21.2's one final symbol table: each external symbol's first import's providing library, the reserved supply it names (Module
@@ -40,11 +39,13 @@ public sealed partial class Binding
     }
 
     // SPEC 22.6: string, dynamic collections (SPEC 4.9), object handles (obj, rc, arc; an object borrow is none), function and Closure
-    // values, and borrows of them have no C counterpart.
+    // values, and a borrow of one have no C counterpart. What lies behind a borrow of a borrow is a pointer (CExchangeable).
     private static bool HasNoCCounterpart(BoundType type)
-        => ReferenceEquals(type, BoundType.String) || type.HandleMode is not null ||
-            type.Kind is BoundTypeKind.Array or BoundTypeKind.Dictionary or BoundTypeKind.Function or BoundTypeKind.Closure or BoundTypeKind.FunctionItem ||
-            (type.SafeReferent is { } referent && HasNoCCounterpart(referent));
+    {
+        type = type.SafeReferent ?? type;
+        return ReferenceEquals(type, BoundType.String) || type.HandleMode is not null ||
+            type.Kind is BoundTypeKind.Array or BoundTypeKind.Dictionary or BoundTypeKind.Function or BoundTypeKind.Closure or BoundTypeKind.FunctionItem;
+    }
 
     // SPEC 22.6: a fixed-width integer Core or f32/f64 by width (i8/u8 share '1'); '?' for any other Type, a wrapping integer included.
     private static char ScalarCode(BoundType type)
@@ -395,18 +396,25 @@ public sealed partial class Binding
         => type.IsPointer ? 'p' :
             HasNoCCounterpart(type) ? '\0' :
             type.SafeReferent is { } referent ?
-                this.CExchangeable(referent, 0) switch { true => 'p', false => '?', null => '!' } :
+                this.CExchangeable(referent) switch { true => 'p', false => '?', null => '!' } :
             type.Kind == BoundTypeKind.Parameter ? '!' :
             ScalarCode(type);
 
-    // SPEC 22.6: whether a referent is C-exchangeable: fixed-width integer Cores and f32/f64, raw pointers, ref/uniq borrows of eligible
-    // referents, positive-length fixed arrays of eligible elements and owned C-layout structs (AdtDef.IsCLayout) with eligible prepared
-    // Fields. Null when the decision rests on a struct whose declaration or Field Type already failed, which has its own diagnostic, or
-    // on a generic parameter (PhysicalCode's '!'). The nonnull Option representation of a borrow is not yet laid out, so Option<ref/T>
-    // is not admitted. A borrow and an array step descend into a component of the Type and end with it (IMPL A.4's height); a Field step
-    // crosses a declaration, and a C-layout struct can reach itself through a ref Field, so until the O-138 (a) checker unit the Field
-    // steps of one path stop at the limit CLayoutFieldBound (false: the located Unsupported_Kd of the import).
-    private bool? CExchangeable(BoundType type, int fields)
+    // SPEC 22.6: whether the referent of a parameter's or result's borrow is C-exchangeable: a fixed-width integer Core, f32 or f64, a data
+    // pointer (raw/T, ref/T or uniq/T, whatever T is), a positive-length fixed array of eligible elements or an owned C-layout struct
+    // (AdtDef.IsCLayout) with eligible prepared Fields. Null when the decision rests on a struct whose declaration or Field Type already
+    // failed, which has its own diagnostic, or on a generic parameter (PhysicalCode's '!'). The nonnull Option representation of a borrow
+    // is not yet laid out, so Option<ref/T> is not admitted. A struct is judged again only on a longer path than before (visitedParts, one
+    // query for the referent), so a shared one costs no second walk and the order of the Fields does not move the limit CLayoutFieldBound.
+    private bool? CExchangeable(BoundType referent)
+    {
+        var query = this.visitedParts.Begin(this.storageVersion);
+        var decision = this.CExchangeable(referent, 0, query);
+        this.visitedParts.End(query);
+        return decision;
+    }
+
+    private bool? CExchangeable(BoundType type, byte fields, uint query)
     {
         this.termWalks++;
         if (type.Kind == BoundTypeKind.Primitive)
@@ -419,19 +427,14 @@ public sealed partial class Binding
             return null;
         }
 
-        if (type is { Kind: BoundTypeKind.Semantics, Components: [var referent] })
+        if (type.IsPointer || type.SafeReferent is not null)
         {
-            return type.Semantics switch
-            {
-                SemanticsKind.Raw => true,
-                SemanticsKind.Ref or SemanticsKind.Uniq => this.CExchangeable(referent, fields),
-                _ => false,
-            };
+            return true;
         }
 
         if (type is { Kind: BoundTypeKind.FixedArray, Semantics: SemanticsKind.Owner, Length: > 0, Components: [var element] })
         {
-            return this.CExchangeable(element, fields);
+            return this.CExchangeable(element, fields, query);
         }
 
         if (type.Semantics != SemanticsKind.Owner || type.Symbol is not { } symbol)
@@ -449,9 +452,15 @@ public sealed partial class Binding
             return false;
         }
 
+        if (this.visitedParts.TryGet(type, query, out var judged) && judged >= fields)
+        {
+            return true; // Any other answer has ended the walk.
+        }
+
+        this.visitedParts.Set(type, query, fields);
         for (var i = 0; i < shape.Types.Count; i++)
         {
-            if ((this.StoredType(shape.Types[i], type) is { } field ? this.CExchangeable(field, fields + 1) : null) is not true and var decision)
+            if ((this.StoredType(shape.Types[i], type) is { } field ? this.CExchangeable(field, (byte)(fields + 1), query) : null) is not true and var decision)
             {
                 return decision;
             }
