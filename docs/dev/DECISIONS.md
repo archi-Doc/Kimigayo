@@ -6088,6 +6088,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
   - Rejected: a route per consumer (69a9ee98c's payload disjunct; literal elements would need another); leaving the erasure pending
     for the bodies pass (a Closure is bound once, so it is never judged again); a leaf rule for Tuples of leaves (a narrow subset).
   - Renamed by R4-M222 (PLAN G492-a (iii), 2026-11-19): `FailsFunctionConversion` is now `ConvertFunctionValue`.
+  - An explicit adaptation is outside it (2026-12-29, Q-1764, PLAN G4019): `@` erases no function (SPEC 13.5.3, 7.7.4), so its mismatch records the Types it compared (`FailTarget`) and asks no erasure's outcome, not even that of another use of the same two Types.
 - **BU-109 An anonymous function's body context is the one fixed before its body: `BoundClosure.InfersResult`** (2026-11-06; PLAN
   G431, unit bu173; Major) SPEC 10.5.4, 14.2.2, 14.5.2. Restores BU-101's row contract (a null target row exactly at rows 9-10).
   - Rule: `BindConcreteClosure` writes `InfersResult` before the body: no written result and no fixed expectation gave the symbol a

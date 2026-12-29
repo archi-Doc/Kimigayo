@@ -1535,3 +1535,4 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G4018** (class 4: small dense rings of definitions take longer since Q-1724) to UNSETTLED_CODE UC10, whose cause it shares; its other part, `refinement` 24, did not rise (the Middle's measurement, 12-29).
   - **G2181** (class 2, a false `InternalInvariant_Kd`) by Q-1748 U1 (DECISIONS R7-M793): a rejected Attribute's declaration no longer fails the Copy of its body's operands.
   - **G1086** (a false `TransferRequired_Kd` under a failed `#Layout`): dev 5d3defad3 no longer gives it; its closing row in `FailedDeclarationUseTest` comes with Q-1748 U2.
+  - **G4019** (class 2, an internal error at `inc@((i32) -> i32)`) by Q-1764 (DECISIONS BU-107): `@` erases no function, so the written target is a Type mismatch; SPEC 13.5.3 says so.
