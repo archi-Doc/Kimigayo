@@ -335,3 +335,30 @@ public func main() => ()
 - **Today:** `nst-100-v` has 100 `UnprovenConstraint_Kd` beside the limit's record. The same before Q-1724.
 - **Cause:** at `C<j>.(CC).X.(KK).Y`, where only `associate X is KK` proves that X has a Y, the failed subject of the projection is not read as resting on the limit (Binding, constraint proofs; near PLAN G3938).
 - **Why it is not fixed:** no line can say what a ring of 100 definitions does whose Types name each other's Types; the program is refused either way.
+
+## UC19 A slot whose lifetime is the meet of two that the body leaves open
+
+- **Program:** `mir/g10-o1-idn-inv-slt-v` (under `artifacts/units/f-repairs/q1720/`), its closure (`I` holds a function over its Origin and a value at it, `C` a function alone, `give<T, U>(x: T, y: U) -> T` with `T is U`):
+
+```kimi
+let mk = func [] ()
+    let s: Option<I{static}> = .Some(I.init(sink))
+    var n: Option<I{origin u}> = .None
+    let r0 = give(n@move, s@move)
+    var b: Option<C{origin v}> = .None
+    var m: Option<I{u and v}> = .None
+    let r = m@move
+    return r@move
+```
+- **Right by SPEC:** valid (15.8.2, 15.6.5): u is `static` by the clause, v is free, so `u and v` is v, which each caller may choose. The same with `T.(Has).Item is U`, a Contract's argument and a path's condition in place of `T is U` (`g10-o1-{arg,aso,whr}-inv-slt-v`), and `mir/g11-clm-v`, where a call hands the slot on and nothing asks u or v.
+- **Today:** UnsatisfiedOriginRelation_Kd where a caller gives a short lifetime (c5578dd81d, Q-1720). dev 109d606111 refuses the five too, for the clause (UnprovenConstraint_Kd). `g11-clm-v` without its clause is accepted by both (`mir/np-clm-a np-clm-b`).
+- **Cause:** `Binding.LowersLead` puts a meet operand by operand and takes one that leads to a fixed Origin for the whole; which operand decides the meet it does not ask. For `g11-clm-v`, by reading and not traced: a call's region whose value is a meet is an end.
+- **Why it is not fixed:** no line says what a slot declared at the meet of two open lifetimes is for. It refuses only; 16 everyday closures that give a list by a call beside a clause are accepted (`ev4.list`).
+
+## UC20 Four programs of a reader about a function made one with a Closure's own parameter
+
+- **Program:** under `artifacts/units/f-repairs/q1720/`, `rv4/l-par-v` (a slot of a carrier with a function made one with the Closure's own parameter), `rv4/l-bodies-v` (the same from a Closure in a Closure), `rv4/{nn-meet,nn-meet2}-v` (a meet with a fixed Origin asked to be one with a region).
+- **Right by SPEC:** valid by their author's labels.
+- **Today:** refused, before Q-1720 too; no harm.
+- **Cause:** not traced (Binding, the proof of an identity; DECISIONS R7-M789).
+- **Why it is not fixed:** they were written to test the compiler; no line says what such a program does.
