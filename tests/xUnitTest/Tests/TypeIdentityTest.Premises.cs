@@ -80,6 +80,32 @@ public partial class TypeIdentityTest
         Assert.True(c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
     }
 
+    // PLAN G4006 (SPEC 8.2.3, 8.6.1): checking `Self is Handler<E>` forms Pipe under its own identity, whose Field is a projection that a
+    // premise rewritten by that identity names. Forming a Type reads no storage, so no such query meets another's walk (each row
+    // threw before); the event of another Type has its ordinary record at the call.
+    [Theory]
+    [InlineData("S.Target", "F is E", "self.target.handle(event@move)", "")]
+    [InlineData("S.Target", "E is F", "self.target.handle(event@move)", "")]
+    [InlineData("Array<S.Target>", "F is E", "1", "")]
+    [InlineData("S.Target", "F is E", "self.target.handle(\"x\")", "NoApplicableOverload_Kd@12")]
+    public void AStructOverItsSourcesTargetHandlesTheIdenticalEvent(string field, string identity, string body, string records)
+        => Assert.Equal(records, PremiseRecords(
+            "contract Handler<E>\n    func handle(self: ref/Self, event: E) -> i32\ncontract Source\n    associate Target\n" +
+            $"struct Pipe<S, E, F>\n    S is Source\n    S.Target is Handler<F>\n    {identity}\n    Self is Handler<E>\n    public let target: {field}\n" +
+            $"    public init(target: {field}) => self.target = target@move\n    public func handle(self: ref/Self, event: E) -> i32 => {body}\n"));
+
+    // PLAN G4006 (IMPL A.4): a Type whose stored part passes the height is recorded where its storage is read, with an identity premise beside it
+    // as without one (at the `let` before, where the identity's form was made).
+    [Theory]
+    [InlineData("")]
+    [InlineData("    F is E\n")]
+    public void AnIdentityMovesNoHeightRecord(string identity)
+        => Assert.Equal("TypeHeightLimit_Kd@44", PremiseRecords(
+            "contract HasItem\n    associate Item\nstruct D0<T>\n    Self is HasItem\n    associate HasItem.Item is (T, i32)\n" +
+            string.Concat(Enumerable.Range(1, 12).Select(static i => $"struct D{i}<T>\n    Self is HasItem\n    associate HasItem.Item is D{i - 1}<D{i - 1}<T>.Item>.Item\n")) +
+            "struct Big<A, T>\n    public let item: Option<D12<A>.Item>\nfunc f<E, F>(x: Big<D12<i32>.Item, F>, y: E) -> i32\n" + identity +
+            "    let z = x@move\n    return 1\n"));
+
     // N4: a use reading an erroneous class rests on the declaration's record, at its last clause reaching the class (two Contracts'
     // clauses form the unproven meet).
     [Fact]
