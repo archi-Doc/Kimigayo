@@ -28,7 +28,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         "contract Mark<E>\nstruct Mk<Y> {origin c}\n    Self is Copy\n    Self is Mark<ref{c}/Y>\n    public init() => ()\n";
 
     private const string Nested =
-        "func same(v: ref/i32) -> ref/i32 => v\nfunc show(v: ref/i32) => ()\n" +
+        "func same(v: ref/i32) -> ref/i32 => v\nfunc show(v: ref/i32) => ()\nfunc held<T>(v: T) => ()\n" +
         "func made(u: ref{origin i}/i32, v: ref{origin j}/i32) -> (ref{i}/i32, ref{j}/i32) -> ref{j}/i32\n    return func (y: ref{i}/i32, w: ref{j}/i32) -> ref{j}/i32 => w\n" +
         "func tied(u: ref{origin i}/i32, v: ref{origin j}/i32) -> (ref{i}/i32, ref{j}/i32) -> ref{j}/i32\n    i outlives j\n    return func (y: ref{i}/i32, w: ref{j}/i32) -> ref{j}/i32 => y\n" +
         "struct Later {origin x, origin y, origin o}\n    y outlives x\n    let out: uniq{o}/ref{x}/i32\n    public var value: ref{y}/i32\n    public init(out: uniq{o}/ref{x}/i32, value: ref{y}/i32)\n        self.out = out@move\n        self.value = value\n    drop => self.out@follow = self.value\n";
@@ -468,8 +468,8 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     }
 
     // SPEC 15.6.5: what a body nested in `f` may move between the Origins `b`, `c` and `d` that `f` declares: by its flows, what it calls and what it
-    // destroys, the callables that it converts, and those whose Type it changes at any depth. Each call is one of its own, so what a function
-    // is given at one of them does not come out of another. Bodies that call each other have one answer, whichever is asked first. A callable
+    // destroys, the callables that it converts, and those whose Type it changes at any depth; what a Type argument of a call names counts, also where no operand shows it (`held`).
+    // Each call is one of its own, so what a function is given at one of them does not come out of another. Bodies that call each other have one answer, whichever is asked first. A callable
     // that the body does not see, or that it hands on or is given back, makes a group, which `f` decides. `-` is a Closure.
     [Theory]
     [InlineData("pass", "    func pass(x: ref{b}/i32) -> ref{c}/i32 => x\n    _ = pass(p)\n", "b>c")]
@@ -490,6 +490,8 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     [InlineData("pass", "    func pass(x: ref{b}/i32, z: ref{c}/i32) -> ref{c}/i32\n        let r = x\n        let g: (ref{b}/i32) -> ref{r}/i32 = func (y: ref{b}/i32) -> ref{r}/i32 => y\n        let h = made(r, z)\n        return h(g(x), z)\n    _ = pass(p, q)\n", "{b c}")]
     [InlineData("pass", "    func pass(x: ref{b}/i32, z: ref{c}/i32) -> ref{c}/i32\n        var r = x\n        let h = made(r, z)\n        return h(r, z)\n    _ = pass(p, q)\n", "")]
     [InlineData("pass", "    func pass(x: ref{b}/i32, z: ref{c}/i32) -> ref{c}/i32\n        let r = x\n        let h = tied(r, z)\n        return h(x, z)\n    _ = pass(p, q)\n", "b>c {b c}")]
+    [InlineData("pass", "    func pass(x: ref{b}/i32) => held<ref{c}/i32>(x)\n    pass(p)\n", "b>c")]
+    [InlineData("pass", "    func pass(x: ref{b}/i32)\n        let g: (ref{b}/i32) -> () = held<ref{c}/i32>\n        g(x)\n    pass(p)\n", "b>c")]
     public void ANestedBodyFormsRelationsOfTheBodiesAroundIt(string definitions, string body, string formed)
     {
         var (c, f) = Built($"{Nested}func f(p: ref{{origin b}}/i32, q: ref{{origin c}}/i32, s: ref{{origin d}}/i32, n: i32)\n    b outlives c\n    c outlives d\n{body}");

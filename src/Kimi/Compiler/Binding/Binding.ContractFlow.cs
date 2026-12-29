@@ -1539,6 +1539,9 @@ internal sealed class ContractFlow
     /// <summary>Gets the nested definitions that a body names, of the graph of what that body forms (<see cref="Mir.MirFormed"/>); none of a contract.</summary>
     internal BindingSymbol[] Named { get; init; } = [];
 
+    /// <summary>Gets the Closures' Types that such a body has, each with its environment's as the Closure's body names it (<see cref="Named"/>).</summary>
+    internal (BoundType Closure, BoundType Environment)[] Closures { get; init; } = [];
+
     /// <summary>Gets the Types that the requirement's own clauses name, in the terms of the nodes (<see cref="Binding.ClauseTypes"/>); none of any other contract.</summary>
     internal BoundType[] Clauses { get; init; } = [];
 

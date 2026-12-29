@@ -23,6 +23,7 @@ internal sealed class MirContracts(TyCtxt types)
 {
     private readonly Dictionary<ContractFlow, ContractRow> rows = new(ReferenceEqualityComparer.Instance);
     private readonly MirFormed formed = new(types, new MirCases(types));
+    private readonly List<FlowPair> closurePairs = new(); // AddFormed's.
 
     // The rows being computed, in Tarjan's order, each with the lowest one that its computation reached and whether one asked for it open;
     // `asker` is the one whose computation asks (-1: none). Empty between questions.
@@ -186,7 +187,8 @@ internal sealed class MirContracts(TyCtxt types)
         return this.Row(this.formed.Of(program, definition));
     }
 
-    /// <summary>Adds the relations that the nested bodies form which a body names where a view of it reaches, between two Origins of that body.</summary>
+    /// <summary>Adds the relations that the nested bodies form whose callables a body has in a view (<see cref="MirFormed.Named"/>), between two Origins of that
+    /// body, and at each Type of a Closure those of its own Origins with the ones that they stand for in the Closure's body, where that one relates them.</summary>
     /// <param name="program">The program.</param>
     /// <param name="body">The body.</param>
     /// <param name="view">The view.</param>
@@ -194,7 +196,8 @@ internal sealed class MirContracts(TyCtxt types)
     internal void AddFormed(MirProgram program, MirBody body, long view, List<(BoundOrigin From, BoundOrigin To)> pairs)
     {
         this.Read(program);
-        foreach (var definition in this.formed.Named(body, view))
+        var (definitions, closures) = this.formed.Named(body, view);
+        foreach (var definition in definitions)
         {
             var row = this.Formed(program, definition);
             var origins = row.Premises.Origins;
@@ -205,6 +208,23 @@ internal sealed class MirContracts(TyCtxt types)
                     if (from != to && row.Edge(from, to) && this.Shows(origins[to], body))
                     {
                         pairs.Add((origins[from], origins[to]));
+                    }
+                }
+            }
+        }
+
+        foreach (var (closure, environment) in closures)
+        {
+            var row = this.Formed(program, closure.Symbol!);
+            types.Pair(closure, environment, OriginVariance.Covariant, this.closurePairs);
+            foreach (var (own, named, at) in this.closurePairs)
+            {
+                if (!ReferenceEquals(own, named) && this.Shows(own, body) && this.Shows(named, body) && this.Relates(row, named, body))
+                {
+                    pairs.Add(at == OriginVariance.Contravariant ? (named, own) : (own, named));
+                    if (at == OriginVariance.Invariant)
+                    {
+                        pairs.Add((named, own));
                     }
                 }
             }
@@ -298,8 +318,33 @@ internal sealed class MirContracts(TyCtxt types)
         return changed;
     }
 
-    // Whether an Origin is one of a body, not one that a signature in it chooses per call, nor a hidden part's.
-    private bool Shows(BoundOrigin origin, MirBody body) => origin.OwnedType is null && !types.IsCalleeOrigin(origin, null, body.Key.Body);
+    // Whether an Origin is one of a body, not `static`, nor one that a signature in it chooses per call, nor a hidden part's.
+    private bool Shows(BoundOrigin origin, MirBody body) => origin is { OwnedType: null, Kind: not OriginKind.Static } && !types.IsCalleeOrigin(origin, null, body.Key.Body);
+
+    // Whether a nested body forms a relation of an Origin with another one of the bodies around it, a hidden part's among them, or leaves that to a body that it does not
+    // see: only such a relation belongs to the Type of its callable (SPEC 15.6.5), where a named Origin alone bounds the value's own one and passes no Loan (SPEC 15.6).
+    private bool Relates(ContractRow row, BoundOrigin origin, MirBody body)
+    {
+        var node = row.Premises.Node(origin);
+        for (var i = 0; node >= 0 && i < row.Premises.Origins.Length; i++)
+        {
+            var other = row.Premises.Origins[i];
+            if (i != node && (row.Edge(node, i) || row.Edge(i, node)) && (other.OwnedType is not null || this.Shows(other, body)))
+            {
+                return true;
+            }
+        }
+
+        for (var group = 0; node >= 0 && group < row.Unseen.Length; group += row.Premises.GroupWords)
+        {
+            if ((row.Unseen[group + (node >> 6)] & (1UL << node)) != 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     // Drops what was read of another program, or before an edit: without one, each version has the same bodies, judgments and stage 1.
     private void Read(MirProgram program)
@@ -398,7 +443,7 @@ internal sealed class MirContracts(TyCtxt types)
     }
 
     // The calls that a contract's body makes as far as its row knows them, beside those of the callables it is handed: what the nested bodies form that
-    // it names, or that is its own; each of these meets it at the Origins that both have. One node relates to itself alone.
+    // it names, or that is its own; each of these meets it at the Origins that both have, a Closure's at those of its Type, one call for each of these. One node relates to itself alone.
     private void AddNested(ContractRow row)
     {
         var premises = row.Premises;
@@ -406,17 +451,34 @@ internal sealed class MirContracts(TyCtxt types)
         foreach (var definition in definitions.AsSpan(0, premises.Origins.Length < 2 ? 0 : definitions.Length))
         {
             var own = this.formed.Of(this.program!, definition);
-            var places = new List<HandedPlace>();
-            for (var i = 0; i < own.Origins.Length; i++)
+            foreach (var (closure, environment) in premises.Closures.Where(x => ReferenceEquals(x.Closure.Symbol, definition)).DefaultIfEmpty())
             {
-                foreach (var node in types.NodesOf(premises, own.Origins[i]))
+                row.Calls.Add(new(own, this.Meets(premises, own, closure, environment), []));
+            }
+        }
+    }
+
+    // Where what a nested body forms meets a contract that has its callable, at a Type of the Closure or, without one, by the Origins that both have.
+    private HandedPlace[] Meets(ContractFlow premises, ContractFlow own, BoundType? closure, BoundType environment)
+    {
+        var places = new List<HandedPlace>();
+        if (closure is not null)
+        {
+            types.Meet(closure, environment, OriginVariance.Covariant, own, origin => (short)premises.Node(origin), places);
+        }
+
+        for (var i = 0; i < own.Origins.Length; i++)
+        {
+            foreach (var node in types.NodesOf(premises, own.Origins[i]))
+            {
+                if (!places.Exists(x => x.Own == i && x.Node != node))
                 {
                     places.Add(new(node, (short)i, Given: true, Taken: true));
                 }
             }
-
-            row.Calls.Add(new(own, [.. places], []));
         }
+
+        return [.. places];
     }
 
     // Adds to a row what each callable that its contract hands may do, by the callable's own row, and closes it; whether that changed it.

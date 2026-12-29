@@ -12,6 +12,10 @@ namespace XunitTest;
 /// contract's rows; and a call whose receiver is by case acquires its callee in each view as the view's case admits (PLAN G13).</summary>
 public sealed partial class MirBorrowsTest
 {
+    private const string LabelJob =
+        "struct Job<F>|    public var run: F|    public init(run: F) => self.run = run@move|" +
+        "func runAll<X, F>(slots: uniq/Array<X>, job: uniq/Job<F>)|    F is Callable<uniq, (uniq/X) -> ()>|    for slot in slots@follow@uniq => job.run(slot)|";
+
     // SPEC 15.8.2, 15.6.4 (rule R, PLAN G3008): an argument that enters a Closure's call at an Origin of the environment is kept there, whatever
     // the body does with it, and a local's region is one with its candidate in a nested body. The four forms of the difference ledger
     // (exchangeBad, blockBad, holderBad, holderMovedBad), a captured parameter (slotBad, slotMovedBad), a captured local whose region is
@@ -1212,6 +1216,67 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(["stores: z@follow = 42", "held: h() CallActivationConflict_Kd"], Problems(c, program, LoanCodes));
     }
 
+    // SPEC 15.6.5, 15.6.4: a callback writes a title into each label of a list, by a requirement that gives what it takes to the labels' Contract, whose argument is at the titles' Origin.
+    // That relation of what the callback captured belongs to each Type of the Closure, so to a `var` local's, whose region is its own, to a Field's, an element's, a result's and
+    // another Closure's capture (PLAN G3982): the names may not change while a label is used. The titles are taken by a `let` and by a `var`, which gives its own region no bound.
+    [Theory]
+    [InlineData("", "var fill = @W|    each(slots, fill@uniq)")]
+    [InlineData("", "var fill = @W|    every(slots, fill@ref)")]
+    [InlineData("", "let one = @W|    var two = one@move|    var three = two@move|    each(slots, three@uniq)")]
+    [InlineData("", "let one = @W|    let other = one|    var fill = if names@follow.length > 1 => one else => other|    each(slots, fill@uniq)")]
+    [InlineData("", "let one = @W|    var fill = one|    fill = one|    each(slots, fill@uniq)")]
+    [InlineData(LabelJob, "var job = Job.init(@W)|    each(slots, job.run@uniq)")]
+    [InlineData(LabelJob, "var job = Job.init(@W)|    runAll(slots, job@uniq)")]
+    [InlineData(LabelJob, "let job = Job.init(@W)|    var step = func [job@move] (slot: uniq/X) => job.run(slot)|    each(slots, step@uniq)")]
+    [InlineData("", "var named = (@W, 1)|    each(slots, named.0@uniq)")]
+    [InlineData("", "let fill = @W|    var steps = [fill]|    for step in steps@ref => every(slots, step)")]
+    [InlineData("func given<F>(f: F) -> Option<F> => .Some(f@move)|", "var maybe = given(@W)|    match maybe@uniq|        .Some(let step) => each(slots, step)|        .None => ()")]
+    [InlineData("func noted<F>(f: F) -> F => f@move|", "var fill = noted(@W)|    each(slots, fill@uniq)")]
+    [InlineData("", "var fill = @W|    var noting = func [fill] (slot: uniq/X) => fill(slot)|    each(slots, noting@uniq)")]
+    [InlineData("", "var fill = @W|    var noting = func [fill] (slot: uniq/X)|        var mine = fill|        one(slot, mine@ref)|    each(slots, noting@uniq)")]
+    [InlineData("", "var fill = func (slot: uniq/X) => slot.put(title)|    each(slots, fill@uniq)")]
+    [InlineData("", "var fill = func [var title] (slot: uniq/X)|        var own = title|        slot.put(own)|    each(slots, fill@uniq)")]
+    [InlineData("", "func note(slot: uniq/X, value: ref{a}/string) => slot.put(value)|    var fill = func [title] (slot: uniq/X) => note(slot, title)|    each(slots, fill@uniq)")]
+    [InlineData("func putIn<X, V>(slot: uniq/X, value: V)|    X is Slot<V>|    slot.put(value@move)|", "var fill = func [title] (slot: uniq/X)|        let write: (uniq/X, ref{a}/string) -> () = putIn<X, ref{a}/string>|        write(slot, title)|    each(slots, fill@uniq)")]
+    [InlineData("func run<F>(f: uniq/F)|    F is Callable<uniq, () -> ()>|    f()|", "var into = slots@follow[0]@uniq|    var fill = func [into, title] () => into.put(title)|    run(fill@uniq)")]
+    public void WhatAClosureFormsBelongsToEachOfItsTypes(string declarations, string use)
+    {
+        string[] titles = ["let title = names@follow[0]@ref", "var title = names@follow[0]@ref|    if names@follow.length > 1 => title = names@follow[1]@ref"];
+        Assert.All(titles, title =>
+        {
+            Assert.Equal("ComparisonLoanConflict_Kd names@follow = [\"second\"]", Records(Labels(declarations, $"{title}|    {use}", "    names@follow = [\"second\"]|")));
+            Assert.Equal(string.Empty, Records(Labels(declarations, $"{title}|    {use}", string.Empty)));
+        });
+    }
+
+    // The same with two captures at two Origins of the function's own, of which the one alone changes; and a callback that writes one of them and only reads the other, which does.
+    [Theory]
+    [InlineData("b outlives a", "slot.put(note)", "ComparisonLoanConflict_Kd notes@follow = [\"second\"]")]
+    [InlineData("b outlives a", "Console.writeLine(note)", "")]
+    public void OnlyWhatAClosureFormsBelongsToItsType(string clause, string body, string expected)
+        => Assert.Equal(
+            expected,
+            Records(Labels(string.Empty, $"let title = names@follow[0]@ref|    var note = notes@follow[0]@ref|    var fill = func [title, note] (slot: uniq/X)|        slot.put(title)|        {body}|    each(slots, fill@uniq)", "    notes@follow = [\"second\"]|")
+                .Replace("/Array<string>)\n    X is", $"/Array<string>, notes: uniq{{origin b}}/Array<string>)\n    {clause}\n    X is", StringComparison.Ordinal)
+                .Replace("relabel(slots@uniq, names@uniq)", "var notes: Array<string> = [\"a note\"]\n    relabel(slots@uniq, names@uniq, notes@uniq)", StringComparison.Ordinal)));
+
+    // A callback that prints the title for each label and keeps it nowhere, alone and inside another callback: its body relates the title with nothing, so the names may change after the call.
+    [Theory]
+    [InlineData("var fill = @P")]
+    [InlineData("var print = @P|    var fill = func [print] (slot: uniq/X) => one(slot, print@ref)")]
+    [InlineData("var fill = func [title] (slot: uniq/X)|        var print = @P|        one(slot, print@ref)")]
+    public void WhatAClosureOnlyReadsIsNotRelatedByItsType(string callback)
+        => Assert.Equal(
+            string.Empty,
+            Records(Labels(string.Empty, $"let title = names@follow[0]@ref|    {callback.Replace("@P", "func [title] (slot: uniq/X) => Console.writeLine(title)", StringComparison.Ordinal)}|    each(slots, fill@uniq)", "    names@follow = [\"second\"]|")));
+
+    [Fact]
+    public void LabelsWrittenByACallbackShowTheirTitle()
+        => ScalarEmissionTest.EmitFixture(
+            "ClosureLabels",
+            Labels(string.Empty, "let title = names@follow[0]@ref|    var fill = @W|    each(slots, fill@uniq)", string.Empty),
+            "first of the names, long enough for the heap\n");
+
     // A program's Loan problems and located Unsupported_Kd in its own bodies, each with its function, subject, code and views (bit i for view
     // i), in ordinal order.
     private static string[] ViewProblems(string source)
@@ -1221,4 +1286,15 @@ public sealed partial class MirBorrowsTest
         return [.. Analyze(c).Problems.All.ToArray().Where(x => codes.Contains(x.Code) && x.Subject.Module == 0)
             .Select(x => $"{Function(c.SyntaxOf(x.Subject))}: {Line(c, x.Subject)} {x.Code} views {x.Views}").Order(StringComparer.Ordinal)];
     }
+
+    // A program that writes a title into each label of a list by `body` (`@W` the callback), then does `after`, and shows the first label.
+    private static string Labels(string declarations, string body, string after)
+        => ("contract Slot<V>|    func put(self: uniq/Self, value: V)|    func show(self: ref/Self)|struct Label {origin a}|    Self is Slot<ref{a}/string>|    public var text: Option<ref{a}/string>|" +
+            "    public init() => self.text = .None|    public func put(self: uniq/Self, value: ref{a}/string) => self.text = .Some(value)|    public func show(self: ref/Self)|" +
+            "        match self.text|            .Some(let t) => Console.writeLine(t)|            .None => ()|func one<X, F>(slot: uniq/X, fill: ref/F)|    F is Callable<(uniq/X) -> ()>|    fill(slot)|" +
+            "func each<X, F>(slots: uniq/Array<X>, fill: uniq/F)|    F is Callable<uniq, (uniq/X) -> ()>|    for slot in slots@follow@uniq => fill(slot)|" +
+            "func every<X, F>(slots: uniq/Array<X>, fill: ref/F)|    F is Callable<(uniq/X) -> ()>|    for slot in slots@follow@uniq => fill(slot)|" + declarations +
+            "func relabel<X>(slots: uniq/Array<X>, names: uniq{origin a}/Array<string>)|    X is Slot<ref{a}/string>|    " + body.Replace("@W", "func [title] (slot: uniq/X) => slot.put(title)", StringComparison.Ordinal) +
+            $"|{after}    slots@follow[0].show()|public func main()|    var names: Array<string> = [\"first of the names, long enough for the heap\"]|    var slots: Array<Label> = [Label.init()]|" +
+            "    relabel(slots@uniq, names@uniq)|").Replace('|', '\n');
 }
