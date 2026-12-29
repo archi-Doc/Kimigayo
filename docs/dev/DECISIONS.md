@@ -383,34 +383,9 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
     a generic process/build framework or test-only production mode. No compiler semantics or emitted instructions change.
     CPU polling and byte buffers add bounded verification work; completion may wait longer under load. Physical high load
     and CPU/kill/drain operational faults are not claimed reproduced.
-- **Q12 A one-hour working-time limit for design and implementation** (2026-10-30, owner; [WORKFLOW](WORKFLOW.md)
-  "Working-time limit", "Repeated reviews" and "Owner decisions"; its approval amended by Q14, its stops and records by Q27, its
-  hour for O-639 (e)'s implementation phases by Q29).
-  - The owner's draft (verbatim):
-    「・設計作業や実装作業において、エージェントの実働時間が1時間を超えたら、作業を中断する。
-    ・作業内容、課題、今後の予定を記録する。
-    ・記録を元に、作業を小さく検証可能な単位に分けた、具体的な作業計画を作成する。
-    ・オーナーに作業中断を報告し、作業計画の承認を得る。
-    ・"GO"が得られたら、分割した作業を開始する。」
-    The owner approved it with the R4 planning session's additions (「Record revised version」).
-  - Rule: as WORKFLOW states. The additions:
-    - working time is logged by each agent and summed per phase over agents and rounds, without heavy runs and waits;
-    - the stopping steps, with the findings carried over;
-    - the shape of a split unit, and no unit that makes an invalid program valid merging before the unit that
-      rejects it again;
-    - sizing before a unit starts;
-    - every session's agents and the planning session's own design work are covered, and reviews are not.
-  - Amends Q11 in two places. Both keep its counts from resetting across a split.
-    - A split unit inherits the blocking findings its split plan names, so a later finding that repeats an inherited
-      cause shares a cause with it.
-    - A unit that the limit stops after its work has already been split twice under the limit does not converge.
-    Q11's other signals stand.
-  - Reason: large units took long and did not converge; one hour fits a small unit.
-  - Rejected:
-    - elapsed time: other sessions' builds and heavy runs load the machine;
-    - resetting the clock per fix round: it lets repeated rounds escape the limit.
+- **Q12 A one-hour working-time limit for design and implementation** (2026-10-30, owner). Superseded by Q86: design, implementation and review have no time limit; the shape of a split unit is in [WORKFLOW](WORKFLOW.md#split-units). Full text at 262b619f1c.
 
-- **Q13 Done-when: acceptance and soundness exact, record selection best effort** (2026-11-02, owner; [WORKFLOW](WORKFLOW.md)
+- **Q13 Done-when: acceptance and soundness exact, record selection best effort** (amended by Q86; 2026-11-02, owner; [WORKFLOW](WORKFLOW.md)
   "Review", "Repeated reviews" and "Owner decisions"; AGENTS Diagnostics).
   - The owner's instruction (verbatim): 「ここ数日の作業を見ると、あまりに細かいところにこだわりすぎて、また、無謬にこだわりすぎて、
     袋小路に入っていると感じる。また、SPEC自体に問題があり、そのため実装作業が難渋している印象もある。ここ数日の作業を精査し、
@@ -444,7 +419,7 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
     - keeping exact suppression, with an `Unsupported_Kd` at each new form: it keeps the open family.
   - Amended by the owner's O-665 (2) (2026-12-06, in the Middle's dialog, verbatim 「規則Wの改善策 1-4を全て適用してください。」): a record added on a rejected program is classified as SPEC's own independent record or as one SPEC does not give; the latter gets a PLAN class 4 row per cause (WORKFLOW "Diagnostics scope").
 
-- **Q14 Two change classes, documents by the Coordinator, a lighter working-time approval** (2026-11-06, owner;
+- **Q14 Two change classes, documents by the Coordinator, a lighter working-time approval** (amended by Q86; 2026-11-06, owner;
   [WORKFLOW](WORKFLOW.md) "Sessions", "Documents", "Change classes", "Working-time limit" and "Repeated reviews"; AGENTS
   Implementation Design and Documentation; supersedes Q11's Full flow; amends Q5, Q12 and plan R7 RQ10; arrangement R7-M4; its
   stop counting amended by Q27, its signal of two reviews that share a cause superseded by Q47).
@@ -623,7 +598,7 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
     its "Exceptions, carried past the exit as PLAN G396" clause as a carry with no removal stage (R7's exit is now their stage);
     and X-2's "the 25 without a removal stage stay under DEC O4". R4's exit, X-1 to X-5 and the landed list stand as history.
 
-- **Q23 Short fixed-form texts, prototype-first designs, and the oracle before Ready** (2026-11-24, the owner in K's dialog,
+- **Q23 Short fixed-form texts, prototype-first designs, and the oracle before Ready** (amended by Q86; 2026-11-24, the owner in K's dialog,
   verbatim 「3案とも採用します。作業を開始してください。各セッションに意見を聞き、問題なければ適用してください。」, to the Coordinator's three
   proposals; [WORKFLOW](WORKFLOW.md) "Change classes", "Design" steps 3 and 4, "Review"; the
   [R7, R8 and R9 plan](../archive/Changes/2026-11-03%20R7%20R8%20R9%20Implementation%20Plan.md) §3.3's RP17 bullet, §9 and
@@ -703,21 +678,7 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - Rejected: (a) two windows with the sessions' refreshes (the round trip); (b) a looser limit alone (its breaks would surface inside
     windows); (c) the Coordinator's refresh with two windows (the owner chose (d)).
 
-- **Q27 Working time recorded in commits; design revisions stop a unit** (2026-12-07, owner; [WORKFLOW](WORKFLOW.md)
-  "Working-time limit", "Repeated reviews" and "Owner decisions"; amends Q12 and Q14's stop counting; its stop counting for
-  O-639 (e)'s implementation phases amended by Q29).
-  - The owner (verbatim, 2026-12-07): 「D1〜D8 は推奨どおりでお願いします」, to the Coordinator's D1 (a working-time trailer) and
-    D2 (a stop at a third design revision before an ACCEPT, counted with time stops).
-  - Rule, as WORKFLOW states: a `Working-time:` trailer on a unit's last commit and each `held/…` WIP commit, giving the values the
-    limit already uses and deciding nothing (Q5's removed overrun rule stays removed); a design stops when it needs a third
-    revision before an ACCEPT, counted over agents, rounds and design series; revision stops count with time stops; the design
-    after a revision stop starts from the required meaning. Q12's one hour stands. For units whose design starts after this
-    entry lands.
-  - Reason: after 2026-11-12 almost no stop is recorded and no working time is kept in the repository, so the limit's effect
-    cannot be measured; G1466 part 2 went through three design series and more than eight versions over five days without
-    converging, and no time stop fired: the limit bounds an attempt's cost, not its direction.
-  - Rejected: 30 minutes (each stop's record and split plan doubles); two hours (long units return); a review for every design
-    revision (its cost); records in state files only (outside Git, not found when the limit was evaluated).
+- **Q27 Working time recorded in commits; design revisions stop a unit** (2026-12-07, owner). Superseded by Q86: the third rejection holds a unit. Full text at 262b619f1c.
 
 - **Q28 Workflow improvements of 2026-12-07** (2026-12-07, owner; AGENTS "Verification and Delivery" and "Documentation",
   WORKFLOW "Documents" and "Review", VERIFICATION "Verification scope" and "Feedback and completion",
@@ -761,7 +722,7 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
     PLAN issue is removed (AGENTS's PLAN row); an open issue still keeps current facts only, citing commits and DECISIONS for history,
     and a closed one still moves to PLAN_HISTORY.
 
-- **Q29 O-639 (e)'s landing route and occupancy** (2026-12-07, the owner in K's dialog, O-671 (a) and O-672 (a), verbatim
+- **Q29 O-639 (e)'s landing route and occupancy** (amended by Q86; 2026-12-07, the owner in K's dialog, O-671 (a) and O-672 (a), verbatim
   「O-668〜O-673 は、6 問すべて推奨どおりでお願いします」; [WORKFLOW](WORKFLOW.md) "Working-time limit"; amends Q12 and Q27's stop
   counting for (e) only).
   - Rule, the (e) trunk (O-671 (a)): (e)'s units land through `claude/f-o639-trunk`. A unit joins it only after its implementation
@@ -821,7 +782,7 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - Reason: after 2026-12-11's restart the Middle's LocalRegions units (G1819, r5-case-g a, rlp, c4, G944, RS-F1a) shared files and
     landed one per window, about an hour each, while the window held every session's heavy runs.
   - Amends Q18 rule 2 ("two acceptance movers of one area when they share no file").
-- **Q33 First from zero, then by difference; the whole is checked once, in the joint test** (2026-12-23, the owner in K's dialog,
+- **Q33 First from zero, then by difference; the whole is checked once, in the joint test** (amended by Q86; 2026-12-23, the owner in K's dialog,
   verbatim 「1 一つの単位の設計・実装が一度終わる 2 その修正が必要な場合は、差分だけ設計、差分だけ実装、可能なら差分だけテストする 3 完了して、
   着地前の合同テストで全体チェックすれば良いです。」, 「最初の作業は0から。その後の設計・実装の修正作業は差分のみ。」;
   [WORKFLOW](WORKFLOW.md) "Implementation", Repairs; its AGENTS bullet replaced by the chapter Agents, Q47).
@@ -869,7 +830,7 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - R7-C2 ends in R7 with commits 3 and 5 of C2 c3-3 (`artifacts/units/r7-c2c3/`). Both landed with Q-1538 (R7-M654). Commits 4, 6, 6b, 7, 8 and 9 go to the repairs: the removal of the premises that a use supplies by naming a constrained Type in a body needs a reading of the premises by the question's Types first, or 13 VALID programs that dev accepts are lost. Until then two ways to supply a premise stand beside each other, VALID programs such as `p-c9/mem-id-1` are refused and INVALID ones such as `p-c33b/inner-dup-1` accepted. No other piece of R7 or R9 waits for it. Rejected (B): all of it in R7 (about +400 -320 in five to six landings behind one hand).
   - The formation step's Origin part (`BeginTypeFormation` -> `CheckTypeOriginRelations`, PLAN G1459), a temporary second judge of a written Type's Origins, goes in the repairs, not in R7-E5. It only adds a condition, so no invalid program is accepted by it; `f(v@ref, v@ref)` with `T is ref/i32 during a` stays refused until then. Rejected (B): its removal in R7 (a design, a review and a generated set of its own).
   - The sweep over the pair inputs (`BindSemanticsPremises`, PLAN G2207) and the three questions of a join in an argument (`ClassifiedByCall`, `ConflictWaits`, `PartDefault`, PLAN G383) stay. They are no second arrangement beside the present one: R7-M212, R7-M314 and R7-M342 removed the old side, and R7-D2 d3's design would write the sweep again in another place. Supersedes the stages "removed at R7-D2 d3" of R7-M372 for the sweep and BU-80's removal for the three. Rejected (B): both written anew in R7, without a program that changes.
-- **Q40 One line of class 1 beside R7; at R7's end all sessions repair** (2026-12-25, the owner in K's dialog, O-1187 (A), verbatim 「O-1187 A / Middle で class 1 を 1 ライン、再開してください。 / R7が完了したら、全セッションで修正作業を開始しましょう。」, and to the flow below 「OKです。R7が終了したら、全力で修正作業を行ってください。」)
+- **Q40 One line of class 1 beside R7; at R7's end all sessions repair** (amended by Q86; 2026-12-25, the owner in K's dialog, O-1187 (A), verbatim 「O-1187 A / Middle で class 1 を 1 ライン、再開してください。 / R7が完了したら、全セッションで修正作業を開始しましょう。」, and to the flow below 「OKです。R7が終了したら、全力で修正作業を行ってください。」)
   - Rule until R7's end: the Middle repairs the sixteen recorded native leaks of PLAN G3190 to G3193 (Q-1570), each piece landing alone. No other class 1 work and no search for new leaks. R7 goes first in heavy runs and windows.
   - Rule from R7's last landing, without a further question: the phase of repairs in all three sessions, in Q34's three steps. (1) Stock-taking: every program that a PLAN row names runs on the new dev, class 1 first, natively at O0 and O2; what is right is closed, what is wrong keeps its row with its cause, rows of one cause become one row. (2) What really leaks, by cause, safe code and freed memory first. (3) The refused valid spellings back, SPEC's examples and everyday forms first; an invalid program accepted without a leak goes with the cause that it shares. The rest of R9 runs beside it in one seat.
   - Landing in that phase: the build and the tests pass; a closed leak has its native test; a valid program that dev accepts and a repair refuses goes to the owner by name before it lands (Q-1570 as well); a compile time above 3 % starts its repair at once.
@@ -887,7 +848,7 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - Amended 2026-12-26 (the owner in Back's dialog, verbatim 「implementing/README.md について。計画書が完了したら、README.mdから削除して。「決まり」の 1. 同時に進めるのは 4 件までとする。 →これは私が決めるので、削除して 担当の枠（設計/実装）も、上位で配分するべきだから、削除して。」): the limit of four plans is gone, a finished plan's row leaves the README, and the README no longer states the seats; their numbers above stand until the owner gives others.
   - Reason: a plan's units stood among some hundred open issues, so no plan ended; the folder shows the stage and the order to the owner and to every session.
   - Amends Q40's order of the phase of repairs: its three steps go on in the seats left. Rejected: no seat kept for leaks, since leaks in safe code are still found.
-- **Q43 Nobody waits for a long check** (2026-12-26, the owner in Front's dialog, verbatim 「決まりを明文化して、抜けないようにする必要がある。担当エージェントと、各セッションの管理エージェント、Coordinatorすべてが対象です。」; the text in K's dialog, O-1241 (A)). [WORKFLOW](WORKFLOW.md#long-checks), Long checks, holds the rule.
+- **Q43 Nobody waits for a long check** (amended by Q86; 2026-12-26, the owner in Front's dialog, verbatim 「決まりを明文化して、抜けないようにする必要がある。担当エージェントと、各セッションの管理エージェント、Coordinatorすべてが対象です。」; the text in K's dialog, O-1241 (A)). [WORKFLOW](WORKFLOW.md#long-checks), Long checks, holds the rule.
   - **Why.** Each wait beyond five minutes makes the one who waits read the whole conversation again: five waits of one unit's agent (Q-1637) cost about two of its eight million tokens. The rule did not name the Coordinator and stood in a file outside the repository, with five minutes in one place and ten in another.
   - **What stays:** every check, and the attack by another agent, which found a worse leak in the same unit.
 - **Q44 What is in progress goes to its end; nothing new begins** (2026-12-26, 20:20, the owner in K's dialog, verbatim 「現在進行中の作業（class 1修正、漏れ修正、Implementing）は完了まで継続してください。新しい作業は開始しないで下さい。」)
@@ -910,7 +871,7 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - Not taken over from Q29: the exemption from Q12's hour.
   - End: the rules end when the notation lands on dev and the branches of that day are converted.
 
-- **Q47 AGENTS: a chapter for agents, one proposal in place of options, and shorter design rules** (2026-12-27, the owner in K's dialog; on the
+- **Q47 AGENTS: a chapter for agents, one proposal in place of options, and shorter design rules** (amended by Q86; 2026-12-27, the owner in K's dialog; on the
   Coordinator's evaluation and draft, verbatim 「AGENTS.md の変更案 推奨の内容でOKです。変更作業を開始してください。」; amends the text of Q9, Q11, Q14 and
   Q33, whose rules stand but for what is named here).
   - Adopted: AGENTS has the chapter Agents (who reviews, work by difference, the second and the third rejection, how the owner is asked, which
@@ -1032,12 +993,94 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
 - **Q77 Q-1666 lands with a limit of 65,536 premises in one scope** (2026-12-29, the owner in K's dialog, about 10:13, O-1334, verbatim 「O-1334　進めて下さい」). The plan G170's last unit makes a declaration's supply one finite list, whole before any use is judged; a scope whose list passes the limit answers `AnalysisLimit_Kd` at the declaration. **Price that the owner accepted:** three VALID programs of the common measure (120,174), one generated family of the compiler's tests (`mate-v`): a Contract `Q` with three associated Types and `Self.(Q).Up is Self.(Q).A`, and nine Contracts that each make all three the Contract below; eight steps pass. The largest scope of the library and of the milestones holds 24 premises. **Way out:** one branch goes down to the bottom, or one step less. In return 41 programs that the compiler stopped at a limit of its own are accepted. Programs: `artifacts/units/k-owner/o1334/`, `artifacts/units/f-repairs/g170c2/lost9.md`.
   - Why: which way holds for a `var` is known only after its lifetimes are chosen; to leave it open until then refuses eight other programs. For it 80 VALID programs that dev refuses since W-710 come back (PLAN G3923), and none of 5,001 opens that is INVALID. Way out: `let`, the variable's Type written, or the value given directly. It stays in PLAN with G3921 (2).
 - **Q78 A study with a time cap may go on without a question; an hour is named only where the work was measured** (2026-12-29, the owner in K's dialog, O-1335, about 10:46 「調査はそのように進めてよい。」, corrected 10:48, verbatim 「調査（O-1335）は中止。先ほどの調査の承諾は、一般的な時間の上限を設けた調査は進めてよい、という意味です。」). The study that O-1335 proposed (how often an answer "not decided" is read as a yes or a no) is cancelled and is not begun under another name. A study ends when it is answered; the cap says when it is stopped, not how long it takes. To the owner a cap is called a cap, and work without a measured length has no hour: "end not known", with the time of the next word.
-- **Q79 PROVISIONAL: a review stops a landing for harm alone, and ends after one pass** (2026-12-29, the owner in K's dialog, about 10:52, O-1336, verbatim 「O-1336（レビューの終わらせ方） 暫定的に承認します。 正式なやり方は、後で通知します。」). It holds until the owner announces the formal way; until then it goes before the blocking list of WORKFLOW, Review, whose text is not changed. **What stops a landing:** (a) safe code that runs wrong (a wrong value, freed memory), shown by a run, at any size; (b) a valid program that dev accepts is refused; (c) an internal error, or a compiler that does not end at a size that a person writes. **All else is a PLAN row by name and the unit lands:** an invalid program accepted without a wrong run found (it stays class 1 by O-808 (a)), a record on a program refused either way, slowness at a size nobody writes. **One pass of fixed content:** the difference, the common measure, at most 100 programs of the reader's own; what is found later is a new row, never a reopening, except (a). **Where readers disagree on SPEC,** dev's answer stays, the unit is not held and the owner is asked for the sentence. Unchanged: a valid name that dev accepts and a unit loses goes to the owner before it lands. Reason: of 20 refusals between 12-28 23:18 and 12-29 10:25, nine named no harm (`artifacts/units/k-owner/o1336/question.md`, sorted by the Coordinator alone); a review took 21 minutes in the median, the way from a refusal to the next word 65. Price: such programs get onto dev, and a later change can make one harmful.
+- **Q79 PROVISIONAL: a review stops a landing for harm alone, and ends after one pass** (2026-12-29, the owner, O-1336). Superseded by Q86, the formal way that it announced. Full text at 262b619f1c.
 - **Q80 Two functions that are the same once defaults are left out are a duplicate, at the declaration** (2026-12-29, the owner in K's dialog, 11:07, O-1338, verbatim 「O-1338 進めてください」, after their own question about 11:02: 「そもそも、デフォルト値で省略して同じ引数になる、同名の関数があることが問題ではないか？ そのような関数は、設計的によくない。」). SPEC 9.1 forbids two functions of one Signature and says that Constraints never distinguish Signatures; a defaulted parameter at the second one was the way round it, and then a Constraint, in the end a lifetime, chose in silence which function runs. **The rule:** a function with defaults also stands for each Signature that is left when some of its defaulted parameters are omitted; two functions of one scope that share one are an error, whatever their Constraints, results and names. **Price that the owner accepted:** the simple pair `g(x: i32)` beside `g(x: i32, y: i32 = 0)` goes too; the library and `docs/examples` have no such pair, the common measure at most 305 of 120,177 texts (a text scan); six examples of SPEC and tests of the compiler are rewritten. Way out: another name, or no default at the second function. Unit Q-1745. Rejected: a sentence in 10.1 on what a denial at one lifetime says of another (O-1337, Q-1738), which mended the choice and left the pair. Not touched: two functions whose parameters differ in pattern (PLAN G3985).
 - **Q81 Q-1727 may refuse nine valid programs of one form** (2026-12-29, the owner in K's dialog, 11:10, O-1339, verbatim 「O-1339 OK」). A function gives back its `T` first inside a callback's input and then plainly, together with a borrow of its own, and takes an unfinished `.Some(..)` whose borrow lives shorter; the nine names are in `artifacts/units/q1727/owner/price.md`, VALID .87 to .92 by blind words. They get a false error until PLAN G3966 is mended (only the first position of an expected result gives a slot its Type). Way out: the Type at the call, `watch<ref/i32>(..)`. In return 245 valid programs over 4,781 are accepted that dev refuses (PLAN G3958). If G3966 can be mended small and safely with the unit, the nine are not refused. No other name is covered.
 - **Q82 The eight plans of `docs/proposals` begin now** (2026-12-29, the owner in K's dialog, about 11:18, verbatim 「すぐにproposalsの8計画を始めて下さい。」). It takes the place of "not before the three plans" in Q57; Q57's four steps and their order stay. Step 1 moves to `docs/implementing` with this entry, and the instruction to change SPEC as its plans state is given: Unlabeled Exit (Q-1746) and As Naming (Q-1747), Front; Published Copy Verdicts (Q-1748), Middle; its U3 (Q-1749) and AT1 of At Operations (Q-1750), Back. The plans take each free seat before a repair; when what is being built of the repairs has landed, each session keeps one line of repair, so Q62 ends here. G172's last unit (Q-1724, part 1) goes on beside them.
-- **Q83 Q-1666, the last unit of the plan G170, is frozen** (2026-12-29, the owner in K's dialog, 11:16, verbatim 「Q-1666（計画書 G170 の最後の単位）は凍結。」). Nothing of it is built, joined or reviewed until the owner takes it up again. Four readings refused it; after the last GO its own lists found 15 VALID programs that dev accepts and it refuses, and a native leak in safe code that dev does not have. The report that the owner ordered, with the hope of an end and what a new start would need: [docs/frozen](<../frozen/2026-12-29 Q-1666 Premise Supply.md>). Branches: `held/f-q1666j`, `held/f-q1666-layer`, `held/f-q1666-ways`. Q70 and Q77 stay decisions, but nothing of them is in SPEC or in dev. PLAN G3285, G3490, G3500 and G2467 stay open.
-- **Q84 Q-1482 is a unit of its own** (2026-12-29, the owner in K's dialog, 12:00, O-1340, verbatim 「O-1340 始めてください」). It closes PLAN G2467, a native leak in safe code that dev has (`artifacts/units/slotuse/p/min-i` prints 0 for 7); its only repair was joined into Q-1666, which is frozen (Q83). Branch `claude/f-q1482s`, joined with today's dev and read as new, all its lists beside dev before the reading. Place: Front's one line of repair, behind Q-1719, Q-1720 and Q-1745 and behind the seats of the plans (Q82). Its price in VALID programs is not known; each that dev accepts and it refuses comes to the owner by name before it lands.
+- **Q83 Q-1666, the last unit of the plan G170, is frozen** (2026-12-29, the owner in K's dialog, 11:16, verbatim 「Q-1666（計画書 G170 の最後の単位）は凍結。」). Nothing of it is built, joined or reviewed until the owner takes it up again. Four readings refused it; after the last GO its own lists found 15 VALID programs that dev accepts and it refuses, and a native leak in safe code that dev does not have. The report that the owner ordered was handed over and left the repository on the owner's word of the same day; its text, with what a new start would need, is in commit bef48643f8. Branches: `held/f-q1666j`, `held/f-q1666-layer`, `held/f-q1666-ways`. Q70 and Q77 stay decisions, but nothing of them is in SPEC or in dev. PLAN G3285, G3490, G3500 and G2467 stay open.
+- **Q84 Q-1482 is a unit of its own** (amended by Q86; 2026-12-29, the owner in K's dialog, 12:00, O-1340, verbatim 「O-1340 始めてください」). It closes PLAN G2467, a native leak in safe code that dev has (`artifacts/units/slotuse/p/min-i` prints 0 for 7); its only repair was joined into Q-1666, which is frozen (Q83). Branch `claude/f-q1482s`, joined with today's dev and read as new, all its lists beside dev before the reading. Place: Front's one line of repair, behind Q-1719, Q-1720 and Q-1745 and behind the seats of the plans (Q82). Its price in VALID programs is not known; each that dev accepts and it refuses comes to the owner by name before it lands.
+- **Q85 What a shared path may lend exclusively: three readings of SPEC 15.5** (2026-12-26, the owner in K's dialog, O-1251, 14:50, verbatim 「O-1251 すべてA」; recorded 2026-12-29). (1) A `Loan<T>` lends what a Field of Type `T` lends; where a shared layer stands before it, Places of any Type. (2) What a callable gives back, and what it may write behind a parameter, is part of the result; the borrow that a parameter itself is, is not. (3) A shared value and a callable may be handed on as given; only the borrows on the way bound a path, `rc` and `arc` do not; `Owned` is asked under the binding that makes the two Types one; Origins agree only where the declaration makes them equal. The price that the owner saw: 8 accepted declarations fall by (1), 14 by (2), the forms named on the page by (3) (`artifacts/units/k-owner/o1251/question.md`). The text of (1) lands with Q-1734; that of (2) and (3) with the parts of Q-1585 that carry them out.
+- **Q86 The Agent Rule** (2026-12-29, the owner, about 12:40, in a session of its own for this text, verbatim 「これで決定」, to the first
+  draft of that session; AGENTS "Agent Rule", in the place of "Agents" (Q47); [WORKFLOW](WORKFLOW.md) "Sessions", "Documents",
+  "Design", "Split units", "Review", "Repeated reviews", "Owner decisions", "Open issues" and "Windows"; [UNSETTLED_CODE](../UNSETTLED_CODE.md), new). It is the formal way that the owner
+  announced with O-1336 and takes the place of Q79.
+  - The owner's order (about 12:21, verbatim): 「以下のようにAgent Ruleを決めます。AGENTS.mdのAgentの項目をAgent Ruleに変更し、内容を統合しようと
+    考えています。内容に問題があれば教えてください。」, with a draft of the owner's own; the text below is that draft with the changes of the
+    session, each of which was marked and shown.
+  - The text that the owner agreed to, without its marks:
+
+  > **言葉の意味**
+  >
+  > - 実害：safe なコードを実行すると、間違った値になる、解放済みのメモリーを使う、メモリーを解放し忘れる、異常終了する。または、コンパイラーが内部エラーを出す、終わらない。実際に動かして確かめたものだけを実害とする。
+  > - 現実的なコード：何をするプログラムかを、見つけた人が一行で書けるコード。「コンパイラーを試すため」は数えない。書けなければ非現実的とする。ただし、同じ原因で普通のコードも間違うなら、現実的として扱う。
+  >
+  > **Coordinator**
+  >
+  > - 自身では設計・レビューを行わず、各セッションに作業を割り振る。
+  > - オーナーから直接依頼された作業（計画書の作成、レビューなど）も、自身で行わず、サブエージェントに依頼する。
+  > - 自身で行うのは、着地、文書の取り込み、進み具合の返事、報告前の事実確認だけ。
+  > - 調査には時間の上限を指定できる。設計・実装・レビューには設けない。
+  > - 作業を依頼する際は、必ず「AGENTS.md の Agent Rule を読むこと」と伝える。
+  >
+  > **不具合修正**
+  > まず問題と周辺のコードを調査・理解し、根本的な解決方法を考える。そのうえで、この順に判断する。
+  >
+  > 1. 本当に修正するべき問題か。過度に長い、非常に階層が深い、過度に複雑など、非現実的なコードで、実害がなければ、`docs/UNSETTLED_CODE.md` に記録して終了する。
+  > 2. Kimigayo の言語設計上の問題か。過度に複雑な仕様が原因なら、仕様の簡素化を検討する。または、仕様を制限して実装を簡素化し、問題を修正できないか検討する。
+  > 3. SPEC の問題か。SPEC の不足や曖昧さが原因なら、SPEC の修正で解決できないか検討する。
+  >
+  > 2 か 3 に当てはまる場合は、Coordinator に連絡し、オーナーの判断を仰ぐ。ただし、曖昧さをなくすだけで、今通る正しいプログラムを一つも拒否しない SPEC の修正は、別のエージェントが確認して進め、オーナーには後で報告する。
+  >
+  > どれにも当てはまらない場合は、修正作業を開始する。
+  >
+  > - コードを追加するより、既存コードの修正で解決できないか検討する。
+  > - 追加が必要な場合も、既存コードを再利用し、追加は可能な限り少なくする。
+  > - 対症療法になる場合は、一段上で解決できないか検討する。
+  > - 同じ原因の不具合は、現実的なコードの範囲で探し、一つの規則でまとめて直す。
+  >
+  > **レビュー**
+  > 実装や修正が適切かどうか精査する。コンパイラーの穴は探そうと思えばいくらでも見つかるので、非現実的なコードまでは追わない。
+  >
+  > - 最初のレビューは、その変更を書いていない新しいエージェントが行う。見るのは、差分、共通の計測（保存してある約12万本のプログラム）、自作のプログラム100本まで。それで終える。2回目からは差分だけを見る。
+  > - その変更が起こした不具合は、次のように扱う。
+  >
+  > | | 実害あり | 実害なし |
+  > | --- | --- | --- |
+  > | 現実的 | 修正を依頼 | 修正を依頼 |
+  > | 非現実的 | 修正を依頼 | `UNSETTLED_CODE.md` に記録し、着地させる |
+  >
+  > - 変更の前から dev にある不具合では、着地を止めない。別の作業として PLAN に載せる。非現実的で実害がなければ、`UNSETTLED_CODE.md` に記録する。
+  > - 一つの不具合は、PLAN か UNSETTLED_CODE のどちらか一方に書く。UNSETTLED_CODE にあるものは、実害か現実的なコードが新しく見つからない限り、再び指摘しない。
+  > - 2回目の不合格の後は、一段上の原因を探す。3回目の不合格で作業を止め、オーナーに聞く。現実的な正しいプログラムを拒否してしまい、直せない場合も、オーナーに聞く。
+  >
+  > **オーナーへの質問**
+  > Coordinator を通す。案は一つ。短いプログラム、代償、進めてよいか、を書く。
+
+  - No attacker (the owner in the same session, about 12:58, verbatim 「それで進めて」, to the proposal 「攻撃役は置かない。穴探しは、最初のレビュー担当が
+    100本の中で行う。」): beside the first reviewer no agent looks for holes. The price that the owner was told: a hole that the 100 programs do
+    not find gets onto dev, and is fixed as separate work from PLAN when it is found. With it go the attacker of Q33's repairs, the
+    attack by another agent that Q43 kept and the attacks that plans name. Consequences, drawn by the session and not asked by name: the
+    Middle's consent (Q23) builds no three adversarial twins of its own any more, but still labels the moved programs from SPEC and runs them;
+    another area's reviewer reads its hunks and writes no programs.
+  - Superseded: Q79 whole; the limits of Q12 and Q27 (no hour for design and implementation, no stop at a third design revision, no GO after
+    a second stop, no `Working-time:` trailer), with what Q14 and Q29 say of them. The owner was told with the text that both go
+    (「設計の変更回数で止める決まりも含めて、なくなります。」). The shape of a split unit, from Q12, stays in WORKFLOW, "Split units". An hour that
+    a plan of `docs/implementing` or `docs/proposals` still names has ended too.
+  - Before a landing the owner is no longer asked about a valid program that nobody would write and that a change refuses; it is recorded
+    (told with the text). That ends the sentences of Q40 and Q84, and of a plan (At Operations), by which each refused valid program goes to
+    the owner; they hold for realistic ones that cannot be fixed.
+  - Amended: O-746 (A)'s sweep of a defect's family stays within realistic code; a member that a review finds and that dev already got wrong
+    stops no landing. Q13's three regressions stop nothing on unrealistic code without harm.
+  - Not touched, since the text does not speak of it: Q13's rules on which messages a refused program reports (an added one is counted and
+    never blocks; at the third rejection for that alone the planning session decides, not the owner); Q47's rule that a sentence of SPEC
+    which a decided feature needs goes ahead without a question, now outside the fixing of a defect only, since there a gap of SPEC goes to
+    the owner; the findings on the change itself that block (a departure from the design, a symptom fix, a wrong class).
+  - Stricter than Q79: on realistic code an invalid program newly accepted, and an independent message newly lost, are fixed before the
+    landing, harm or not; a compiler that does not end is harm at any size; memory that is not freed and a crash of the program are harm by
+    name; a defect that the change causes and that a later review finds blocks as in the first; a disputed reading of SPEC on realistic code
+    holds the unit until an independent reader has read it.
+  - Reason: repairs went round in a circle, the owner's words of 12-29: 「60分後に非現実的な穴が見つかって、修正とレビューンの永遠ループに陥るのではないか？」. A
+    program that is unrealistic and harmless is written down once and asks for no further work and no question.
 
 ## Code rules (2026-10-12)
 
@@ -10383,6 +10426,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
   - Amended by R7-M315 (PLAN G2000): a covariant meet is kept only where it holds a region of this call; one that holds another call's region or a raw anchor is opened.
   - Amended by R7-M328: E is the meet of the variable's every-case upper bounds; an expected result's lower bound and a limit only some cases require are not in E, and a variable without E has its region alone as its solution in every first solve and later run.
   - Amended by R7-M536: a Case construction's own payloads follow J2's rule, both halves of its stated limit (PLAN G943 closes).
+  - Amended by Q-1727 (W-719; closes PLAN G3958) SPEC 10.8, 15.3.6. **What bounds a waited Type slot is read from its bindings, not from the rows.** The walk (`CollectPositionNames`) names what a position without evidence holds, a Type slot only where that position WAITS (`Waits`), and what a Constraint reads: it waits until its part has given its own Type as the slot's binding (`OwnTypeAt`, which the evidence walk reads too), and a literal that a slot took whole answers by its parts, each at its place there that has an Origin; a nested call (`WasDeferred`), whose Type is never evidence, goes on waiting. A slot that an earlier solve of the call opened stays named, so that every solve opens the same ones. An Origin parameter is named by every position without evidence, as before: its value is formed anew by each solve. So a closure written in the call opens no more than the same closure in a `let`. The walk's third set, `covariant`, with the receiver's and the expected result's walks, is gone, and with it `EveryPosition` and `SlotComponentPolarity`: `AddNames` knows no polarity. A waited, unblocked slot opens when every bound it has is an upper one (`SlotSolution.BoundFromAbove`): its bindings, every one covariant (`SlotFrame.BindsCovariantly`), and, where the expected result alone gave the slot its Type (`SlotFrame.ExpectedTypes`), the declared result's positions of it, every one contravariant (`OccurrenceVariance`). Reason: the rows were a second and poorer copy of the bindings. A literal's row says that it waits also after its typed whole has bound the slot, so `fst([kr], [same(1)])` opened nothing; the bindings hold the fact for every source, with its polarity. Rejected: every position without evidence as a waiting one, also when its part is complete (b5cd00a18d: the last solve opened a slot that nobody waits for, `S.init(func .., (ovi), ..)`, and `same((n, 2))` got a region more); the same narrowing of the Origin parameters' names (`keep<T>(x: Option<ref{origin c}/T>, y: ref{c}/T)`: the last solve, which reads the completed part, no longer opened c). Rejected, each by a program that dev accepts and it refused: the bindings alone (`takeN(mk(.Some(w)), n)`: only the expected result gives T, and it records no binding until the last solve reads the completed part back); a binding that the expected result records at the reversed polarity (`mk<T>(x: Option<T>) -> (Cb<T>, Option<T>)` in an enclosing call: the first position alone recorded, so a slot opened that the second bounds from below); an expected result that never opens (`let r: (Cb<ref{n}/i32>, ref{n}/i32) = mk(.Some(w), n)`, G1862's form). Also rejected: a column in the child row (the third copy). **A value call** opens Origin parameters alone (`SolveValueCallOrigins`): it has no Type slot, since its callee's reference fixed them, and a T that its signature names is the caller's, also where a generic function calls a value of itself (`let f = rec<T>` in `rec<T>`). It ran the Type slots' half too, on a solution without a frame, which faulted there (`CheckFaulted_Kd`; before the unit only with a typed argument that names T). **Stated limit (PLAN G3966):** where the declared result names T contravariantly first and covariantly too, beside an Origin parameter, the slot stays closed, and `boq` is refused, which dev accepted.
 - **BU-224 The expected Type reaches every part of an argument, and a value at `ref/U` is one temporary borrowed once: principles A
   and B of argument flow (PLAN G924 AF-1, AF-2)** (2026-11-18; Front, Binding; Major, an acceptance mover (Q-477); the owner's
   direction of 2026-11-15 answering O-331, verbatim 「提案の方針（原則A：期待型を引数の式に下ろす、原則B：ref/U に渡す値の式は引数の位置で一時値にして1回借用する）でOKです。提案書を作成し、設計、実装を進めて下さい。SPECもそれに合わせて、修正して下さい。」, and its
@@ -31142,6 +31186,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     its call; no other allocation.
   - Amended by R7-M328: a region its call opened without an evidence candidate stays open while a bound recorded on it is not fixed in the body.
   - Amended by R7-M535: a call's region with any recorded upper bound is fixed (not only one bounded in every Semantics case); `BoundedInEveryCase` and its contract are removed.
+  - Amended by Q-1727 (W-719): J2's opening reads the expected result where it alone gave the slot its Type (`BoundFromAbove`), also where the declared result carries no Origin of its own, so `let c: Cb<ref{n}/i32> = mk(.Some(w))` is accepted as its twin with an Origin parameter is. Only a declared result that names T contravariantly alone opens it; one that also names it covariantly keeps the expected Type (PLAN G3966, `boq`). `SlotSolution.ExpectedResult` is gone.
 - **R7-M279 (removed by R7-M334; PLAN G1921; the full text is in DECISIONS at dev 0badb446f)** The `LocalRegion.Opened` mark and `FixCallRegions`' skip of a region opened beside its evidence candidate.
   - Amended by R7-M328 (the `Unevidenced` mark); removed by R7-M334.
 - **R7-M280 A weakest case with no value is read where its entries give it one; a declared Origin slot no position reaches exists in
@@ -33932,6 +33977,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Rejected:** `EvidenceNames` counting a waiting position with a typed part below it (an arm per literal form, and k stays fixed where
     a clause or a result premise bounds it); no premise-solved variable at a waiting row (a clause or a result premise still fixes k);
     the repair in `CompleteArguments` (the parameter's Type is decided before it); a second solve after the completion (O-362 (a)).
+  - Amended by Q-1727 (W-719): a Type slot opens by the same `Opens` and by `BoundFromAbove`; evidence positions are not walked. The rejected "waiting position with a typed part below it" stays rejected: the part's binding says it, not its row.
 - **R7-M393 A projection that a call binds is its binding in the well-formedness that the call owes** (Middle, 2026-12-16; Q-1288,
   D-1938; PLAN G2227's constructed half, class 1, native leaks; Major, an acceptance mover; never without R7-M392; review
   `artifacts/units/root-relations/rr2c1/c0/review.md`, attacks `rr2c1/c0/attack/attack.md`, `case-arg/attack/attack.md`) SPEC 8.2.3,
@@ -42192,6 +42238,7 @@ current plan's prefix (R7-M* during R7).
   - **Rejected:** the meet at every position (an equality is none); the first part alone, or each part whole (a slot of two Origin positions is then read at no candidate); O-1183 (A), an Origin equal to each of its parts, as a class of equal Origins or as a proof for each choice of parts (the order decided, two reviews); one way of reading for the whole candidate, by values as soon as one slot is apart (a neighbour then decides a clause that does not name it: `artifacts/units/r7-p4t2/rv-o/g3/c531-CCI-vqv-tup-d02-C`, VALID, lost; W-663 was held for it); a place between two values read so far that later bounds correct (one order accepted, the other refused); the body's value without the reference's own relations (it is stored nowhere).
   - **Amended by R7-M677:** "What the Constraints read" is one value for each Semantics case, the cases compared by proof.
   - Superseded in part by R7-M768 (Q-1638, W-710): a candidate's Constraints read no values of a slot, so "What the Constraints read", "Each condition by the slots that it names" and the outer candidate's query are gone (`ReferenceSlots.Read`, `BoundValue`, `ApartArgumentProof`, `MeetReferenceSlots`). The reading by names for the contract stands.
+  - Amended by Q-1727 (W-719) SPEC 10.8, 15.3.6. **Bindings that one evidence bound gave are one binding** (`JoinOpened`, read by `OwnPlaceOrigin`). A call opens each of its slots with a region of its own, `(E and region)` (`OpenSlotOrigin`), so two slots that one evidence bound E gave their Types stood before a reference as two bounds that differ, the limit: `Zip.init(same)` at `Zip<ref{b}/i32, ref{b}/i32>`, `run(f, lend(1))`. Where a whole row of a column has one E, its bindings are one: upper bounds and equalities their meet, which leaves each region its own bounds, lower bounds E, which outlives each. The limit for bounds of two evidences stands, and with it that for an omitted Origin of S (PLAN G2974), which is no region of an opening. Rejected: E for upper bounds too (`run(same, lend(1), lend(1), .Some(y))`, valid, is refused where y is shorter than E); no opening where a reference names the slot (a Case that waits beside it needs the region). The other half of the first form, the result of S read as a lower bound (8a0d3e919d, df2f8c5acf), is taken back: it accepted 48 INVALID programs of G2974's kind.
 - **R7-M667 One staged settle decides when a solve reads a source again** (Back, 2026-12-25; PLAN G886's drivers; the owner's O-263 (a) carried to every source; an acceptance mover) SPEC 10.8, 10.5.1, 10.1 steps 3 and 4, 6.5.2 item 2.
   - **Rule.** A source that meets an application `s/U` whose binder nothing has fixed forms nothing there and stays open. `SettleSources` (Binding.CallSlots.cs) reads each open source again while a round fixes a slot, in stages: the typed evidence; the literals' defaults; the nested calls' own Types (SPEC 10.5.1 bullet 2 in this order); the literals and joins that slots take whole; the expected result. A stage that fixes a slot sends it back to the first.
   - **Hold.** Typed evidence is compared, so its order inside a round is free. A default or an own Type binds only what nothing else bound, so its stage reads the binders as it found them: a binder that one of its sources fixes forms no other layer in that stage (`SlotFrame.Since`, `began` of the settle; read by `Selector` alone), and typed evidence reads the new layer first. An exact source (`s/T`, `s/X`, `s/i32`) still forms its own layer at once. So the arguments' order decides nothing between two kinds of source (SPEC 10.8: 'traversal order ... never'), whether the sources are arguments or parts of one Tuple literal. Two cases were left (PLAN G3353): two nested calls' own Types at one slot, where the first one read bound it, closed by R7-M748; and two literals, one of them at a layer whose fixed target is a reference.

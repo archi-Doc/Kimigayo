@@ -146,6 +146,7 @@ public sealed partial class Binding
         (this.tableAt, this.floorFill) = (NoTableKey, (0, 0, NoTableKey));
         this.signatureWalks = 0;
         this.duplicateSteps = 0;
+        this.specializationReads = 0;
         this.memberWalks = 0;
         this.unreadIdentityWork = 0;
         this.termWalks = 0;

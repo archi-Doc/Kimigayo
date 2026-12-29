@@ -7,7 +7,7 @@ namespace Kimi.Compiler;
 // Value Context (SPEC 14.2.2, 14.5.2, 14.7): whether a position uses its value, decided from its syntax and Binding's facts.
 // - Responsibility: Value Context (IsValueContext); a function or accessor body its Unit result discards (DiscardsFunctionBody); a
 //   selection whose result is required (IsResultRequiringSelection); the construct a transfer goes to (TransferTarget, DECISIONS BU-101).
-// - Inputs: the attached syntax tree, through Syntax's own rules (KotoHelper.TransfersControl, IsSelectionBody,
+// - Inputs: the attached syntax tree, through Syntax's own rules (KotoHelper.TransfersControl, LeftMessage, IsSelectionBody,
 //   IsParameterDefault), and Binding's facts: a written result Type resolved to Unit, a function's bound result Type, and whether an
 //   anonymous function's body infers it (ClosureDef.InfersResult, DECISIONS BU-109).
 // - Outputs: the four answers, read by Binding only: the jump binding, result sources and Structural Completion, bare acquisition and
@@ -22,13 +22,22 @@ public sealed partial class Binding
 {
     /// <summary>Gets the construct a transfer goes to (SPEC 14.5.2; DECISIONS BU-101): the target
     /// <see cref="KotoHelper.TransfersControl"/> resolves, when the transfer may go there, which needs that the selection or do
-    /// an unlabeled transfer targets uses its result (SPEC 14.5.2). An invalid transfer goes to none, so it is no construct's
-    /// result source and no path completes one through it (SPEC 14.9.1, 14.9.3).</summary>
+    /// an unlabeled transfer targets uses its result (SPEC 14.5.2) and that the transfer leaves no verification's message (SPEC
+    /// 17.6.3). An invalid transfer goes to none, so it is no construct's result source and no path completes one through it (SPEC
+    /// 14.9.1, 14.9.3).</summary>
     /// <param name="node">An attached node.</param>
     /// <returns>The target, or null when the transfer is invalid, and for a node that does not transfer.</returns>
     internal static Koto? TransferTarget(Koto node)
-        => KotoHelper.TransfersControl(node, out var target) && target is not null &&
-            !(node is JumpKoto { Label: null } && target is IfKoto or MatchKoto or DoKoto && !IsValueContext(target)) ? target : null;
+        => KotoHelper.TransfersControl(node, out var target) && target is not null && !DiscardsTransfer(node, target) &&
+            KotoHelper.LeftMessage(node, target) is null ? target : null;
+
+    /// <summary>Determines whether an unlabeled transfer's selection or do discards its result, which refuses the transfer (SPEC
+    /// 14.5.2).</summary>
+    /// <param name="transfer">The transfer.</param>
+    /// <param name="target">The target <see cref="KotoHelper.TransfersControl"/> resolves for it.</param>
+    /// <returns>Whether the target refuses the transfer.</returns>
+    internal static bool DiscardsTransfer(Koto transfer, Koto target)
+        => transfer is JumpKoto { Label: null } && target is IfKoto or MatchKoto or DoKoto && !IsValueContext(target);
 
     /// <summary>Determines whether a selection's result is used, without consulting its bodies.</summary>
     /// <param name="selection">The attached selection.</param>

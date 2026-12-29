@@ -130,8 +130,8 @@ public sealed partial class Binding
     };
 
     // SPEC 14.5.2, 14.9.1 (DECISIONS BU-101): the construct a transfer goes to (TransferTarget), which the jump binding writes
-    // to the jump's target row. A null row is a jump the HIR lints record as invalid (rows 9-10): it supplies no result source and its
-    // operand has no expected Type, and no transfer is built from it.
+    // to the jump's target row. A null row is a jump the HIR lints record as invalid (rows 9-10), or the verification whose message it
+    // leaves: it supplies no result source and its operand has no expected Type, and no transfer is built from it.
     private static Koto? BindTransferTarget(JumpKoto jump)
     {
         var target = TransferTarget(jump);
