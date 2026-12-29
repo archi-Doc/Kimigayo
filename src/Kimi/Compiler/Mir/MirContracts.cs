@@ -451,20 +451,29 @@ internal sealed class MirContracts(TyCtxt types)
         foreach (var definition in definitions.AsSpan(0, premises.Origins.Length < 2 ? 0 : definitions.Length))
         {
             var own = this.formed.Of(this.program!, definition);
-            foreach (var (closure, environment) in premises.Closures.Where(x => ReferenceEquals(x.Closure.Symbol, definition)).DefaultIfEmpty())
+            var calls = row.Calls.Count;
+            foreach (var at in premises.Closures)
             {
-                row.Calls.Add(new(own, this.Meets(premises, own, closure, environment), []));
+                if (ReferenceEquals(at.Key.Symbol, definition))
+                {
+                    row.Calls.Add(new(own, this.Meets(premises, own, at), []));
+                }
+            }
+
+            if (row.Calls.Count == calls)
+            {
+                row.Calls.Add(new(own, this.Meets(premises, own, null), []));
             }
         }
     }
 
     // Where what a nested body forms meets a contract that has its callable, at a Type of the Closure or, without one, by the Origins that both have.
-    private HandedPlace[] Meets(ContractFlow premises, ContractFlow own, BoundType? closure, BoundType environment)
+    private HandedPlace[] Meets(ContractFlow premises, ContractFlow own, KeyValuePair<BoundType, BoundType>? closure)
     {
         var places = new List<HandedPlace>();
-        if (closure is not null)
+        if (closure is var (type, environment))
         {
-            types.Meet(closure, environment, OriginVariance.Covariant, own, origin => (short)premises.Node(origin), places);
+            types.Meet(type, environment, OriginVariance.Covariant, own, origin => (short)premises.Node(origin), places);
         }
 
         for (var i = 0; i < own.Origins.Length; i++)

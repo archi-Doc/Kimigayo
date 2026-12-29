@@ -573,7 +573,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
             MirContracts.Close(rows, count);
             var flow = new ContractFlow([], [.. this.Origins], this.index, [], [], [0, 0], [])
             {
-                Meets = [.. this.Meets], Named = [.. this.Named], Closures = [.. this.Closures.Select(x => (x.Key, x.Value))], Handed = [.. this.Calls], State = this.State,
+                Meets = [.. this.Meets], Named = [.. this.Named], Closures = [.. this.Closures], Handed = [.. this.Calls], State = this.State,
             };
             for (var from = 0; from < count; from++)
             {
