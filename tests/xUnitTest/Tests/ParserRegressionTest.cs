@@ -735,7 +735,7 @@ public class ParserRegressionTest
     public void BodiesEndAtTheirLastWrittenToken()
     {
         const string Source = "struct S<T>\n    Self is C when T is Copy\n        public func f() => ()\n\n    // after the conformance\n" +
-            "    public computed w: i32\n        get(self: ref/Self) -> i32\n            return 1\n\n    // after the accessor block\n" +
+            "    public computed w: i32\n        get(self: ref/Self)\n            return 1\n\n    // after the accessor block\n" +
             "    public var v: i32 = 0\nfunc g(a: i32) -> i32\n    let k = match a\n        1 => 10\n        _ => 20\n\n    // after the match\n" +
             "    let h = func () -> i32\n        return 2\n\n    // after the closure\n    return k\n\n// after the function\n\n";
 
@@ -744,7 +744,7 @@ public class ParserRegressionTest
         Assert.Empty(diagnostics);
         var nodes = KotoTree.Walk(root).ToArray();
         Assert.Equal("Self is C when T is Copy\n        public func f() => ()", Text(nodes.OfType<SyntaxFormKoto>().Single(x => x.Akind == KotoKind.ConditionalConformance && x.Parent is DeclarationContainerKoto)));
-        Assert.EndsWith("i32\n        get(self: ref/Self) -> i32\n            return 1", Text(nodes.OfType<PropertyKoto>().Single(x => x.NameKoto.IdentifierName == "w")));
+        Assert.EndsWith("i32\n        get(self: ref/Self)\n            return 1", Text(nodes.OfType<PropertyKoto>().Single(x => x.NameKoto.IdentifierName == "w")));
         Assert.Equal("match a\n        1 => 10\n        _ => 20", Text(nodes.OfType<MatchKoto>().Single()));
         Assert.Equal("func () -> i32\n        return 2", Text(nodes.OfType<FunctionKoto>().Single(x => x.IsAnonymous)));
         var function = nodes.OfType<FunctionKoto>().Single(x => x.Name == "g");
@@ -1009,14 +1009,14 @@ public class ParserRegressionTest
     [InlineData("func f<T>(h: H)\n    (T, T).(C).X is Copy\n    (h).(C).X is Copy\n    T is Copy\n    ()", 1)]
     [InlineData("struct W<E>\n    var item: i32 = 0\n    public func m(self)\n        Holder.make().inner is Dog\n        E is Copy\n        ()\n", 1)]
     [InlineData("struct W<E>\n    var item: i32\n    public init(item: i32)\n        Holder.make().inner is Dog\n        E is Copy\n        self.item = item\n", 1)]
-    [InlineData("struct W<E>\n    var item: i32 = 0\n    public computed first: i32\n        get() -> i32\n            Holder.make().inner is Dog\n            return 0\n", 0)]
+    [InlineData("struct W<E>\n    var item: i32 = 0\n    public computed first: i32\n        get()\n            Holder.make().inner is Dog\n            return 0\n", 0)]
     [InlineData("struct W<E>\n    var item: i32 = 0\n    drop\n        Holder.make().inner is Dog\n        ()\n", 0)]
     [InlineData("func f(value: i32)\n    (value is Dog)\n    ()", 0)]
     [InlineData("func f(value: i32)\n    require value is Dog else => return\n    ()", 0)]
     [InlineData("func f<T>(value: T)\n    T is Copy\n    ()", 0)]
     [InlineData("struct Box<T>\n    var item: T\n    public init(item: T)\n        T is Copy\n        self.item = item\n", 0)]
     [InlineData("struct Box<T>\n    var item: T\n    drop\n        T is Copy\n        ()\n", 1)]
-    [InlineData("struct Box<T>\n    var item: T\n    public computed first: i32\n        get() -> i32\n            T is Copy\n            return 0\n", 1)]
+    [InlineData("struct Box<T>\n    var item: T\n    public computed first: i32\n        get()\n            T is Copy\n            return 0\n", 1)]
     [InlineData("struct Plain\n    var item: i32 = 0\n    public func f(self)\n        item is i32\n        ()\n", 0)]
     public void EveryBodyBeginsWithItsConstraintPrefix(string source, int unexpected)
     {

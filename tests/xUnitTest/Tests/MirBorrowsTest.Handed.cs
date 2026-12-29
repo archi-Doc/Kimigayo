@@ -430,7 +430,7 @@ public sealed partial class MirBorrowsTest
     // alone stands, and by its W z.y.w may keep n's borrow; in a method and in a getter, whose cases are its Property's.
     [Theory]
     [InlineData("func got(self: ref/Self) -> i32\n", 2)]
-    [InlineData("computed got: i32\n        get(self: ref/Self) -> i32\n", 3)]
+    [InlineData("computed got: i32\n        get(self: ref/Self)\n", 3)]
     public void AConstraintOfACalleeRelatesWhatAPathNeedsInEachCase(string member, int depth)
     {
         string At(string cases) => Records("group G\n    public let limit: i32 = 5\n    public func need<E>(d: uniq/E) -> ()\n        E is P<i32>\n        return\n" +
@@ -1473,8 +1473,8 @@ public sealed partial class MirBorrowsTest
     [InlineData("func take(self: uniq/Self, x: Self.All.Item)", true)]
     [InlineData("func nop<V>(self: ref/Self, v: V) -> i32|        V is Self.All.Item", false)]
     [InlineData("func put<V>(self: uniq/Self, v: V)|        V is Self.All.Item", true)]
-    [InlineData("property v: i32|        get() -> i32|    func see(self: ref/Self, x: ref/X) -> i32", false)]
-    [InlineData("property v: i32|        get() -> i32|        set(value: X) -> ()", true)]
+    [InlineData("property v: i32|        get()|    func see(self: ref/Self, x: ref/X) -> i32", false)]
+    [InlineData("property v: i32|        get()|        set(value: X)", true)]
     [InlineData("func at(self: ref/Self) -> ref{self}/X", false)]
     [InlineData("func at(self: uniq/Self) -> uniq{self}/X", true)]
     public void AnOwnTypeParameterMeetsItsProjectionsByOneCallOfWhatTheClausesHand(string member, bool owed)
@@ -1930,15 +1930,14 @@ public sealed partial class MirBorrowsTest
             Assert.InRange(work, 1, 24 * n);
             if (by == "Mw")
             {
-                // Each of the 2 (n + 1) columns, five paths a reading, is read once to find the circle, and with each of them held in turn all are read once (PLAN G2676, G3021); two more
-                // are read outside it. Before any is held, each column is read once more for what it owes whatever the circle publishes (PLAN G3186); no row stands so, and none is read
-                // again. The one use in a body reads once more each path that the evidence rests on, for what it supplies (SPEC 15.8.2; PLAN G3151): two of each Vi,
-                // the 2n + 1 of S beside the use's own, and that to Mw.
-                Assert.Equal((20 * (n + 1) * (n + 1)) + (24 * (n + 1)) + 2, use);
+                // Each of the 2 (n + 1) columns, five paths a reading, is read five times (SPEC 8.3.3; DECISIONS Q89): to find the circle, for what it owes whichever ways hold, for all that it owes,
+                // again as each has grown, and for what implementations take; two more are read outside it. The one use in a body reads once more each path that the evidence rests on, for what
+                // it supplies (SPEC 15.8.2; PLAN G3151): two of each Vi, the 2n + 1 of S beside the use's own, and that to Mw.
+                Assert.Equal((54 * (n + 1)) + 2, use);
             }
             else
             {
-                Assert.InRange(use, 1, 20 * (n + 1) * (n + 1));
+                Assert.InRange(use, 1, 54 * (n + 1));
             }
 
             Assert.InRange(closes, 0, 48 * n);

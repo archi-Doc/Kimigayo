@@ -648,6 +648,53 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 15.6.4 ("the relations of the declarations around the callee, and those that prove its Constraints"), 15.8.2 (PLAN G3920): what the body of `callee`, whose contract may store
+    // (MayStore), assumes beside its inputs, whose walk stops at a slot (SupplyInput), and may store by, itself or by what it calls: what the Type that declares it gives as a well-formed one
+    // (GivenClauses: the clauses of its declaration and its Containers, and the conditions of the conformances that prove their Constraints), and for each Constraint `T is C` of the callee, its
+    // block, that Type and its Containers, what each Type inside T gives so, which the members of the conformance assume. The conformances that prove the callee's own Constraints and its block's
+    // have their conditions owed by the use, which supplies them (OweMemberEvidence). Nothing is supplied for an `or`, by which no body calls, for a Type argument without a Constraint, nor for
+    // what only a borrow layer in T needs, since no conformance is a borrow's.
+    private void SupplyConditions(BindingSymbol callee, in CallSubstitution pairs, BoundType? declaring, BindingScope scope, Koto use)
+    {
+        foreach (var atom in this.MemberAtoms(callee, pairs, declaring, scope))
+        {
+            this.SupplySubjects(atom, use);
+        }
+
+        if (declaring?.Symbol?.Declaration is DeclarationContainerKoto)
+        {
+            var clauses = this.GivenClauses(declaring, use, default);
+            while (this.NextClause(declaring, ref clauses, use, default, out var clause))
+            {
+                this.FormBodyRelation(ClauseRow(use, clause) with { SupplyOnly = true });
+            }
+
+            foreach (var atom in new FormationAtomWalk(this, declaring))
+            {
+                this.SupplySubjects(this.ContractConstraint(atom, scope, null), use);
+            }
+        }
+    }
+
+    private void SupplySubjects(BoundConstraint constraint, Koto use)
+    {
+        if (constraint is { Kind: ConstraintKind.And, Left: { } left, Right: { } right })
+        {
+            this.SupplySubjects(left, use);
+            this.SupplySubjects(right, use);
+        }
+        else if (constraint is { Kind: ConstraintKind.Contract, Subject: { FormsRelation: true, StoresOrigin: true } subject })
+        {
+            foreach (var premise in new WellFormedPremises(this, subject, default, subject, null, WellFormedSubject.Supplied, null, use, default))
+            {
+                if (premise.Clause is not null)
+                {
+                    this.FormBodyRelation(WellFormedRow(premise, use) with { SupplyOnly = true });
+                }
+            }
+        }
+    }
+
     // SPEC 15.8.2 ("a callable that either calls, hands on or converts may supply, a callable by its contract"): each Function Type in `type`, the Type of an input or
     // of a place that `at` is given to, is the contract of a value that whoever takes it may call, whoever converted it, so it supplies what a call of it supplies: also an
     // assignment (PLAN G3445), after which its holder names no callable. A value that holds one by a Field supplies nothing more: it was given to it here. Each distinct part once.

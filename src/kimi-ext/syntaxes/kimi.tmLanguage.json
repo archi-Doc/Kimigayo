@@ -297,7 +297,7 @@
     "explicit-operations": {
       "patterns": [
         {
-          "match": "(@)(move|copy|follow|raw)\\b(?![/{])",
+          "match": "(@)(move|copy|follow|raw|clone|downgrade|upgrade|exchange|swap)\\b(?![/{])",
           "captures": {
             "1": { "name": "keyword.operator.explicit.kimi" },
             "2": { "name": "keyword.operator.expression.explicit.kimi" }

@@ -182,7 +182,7 @@ public sealed partial class Binding
     // SPEC 8.4.3, 8.6.3: the requirement that `binder` states with the inputs `inputs` and the result `result`, as written, compared for
     // `conformance` at its conforming Type `self` in `scope`.
     private ComparedRequirement Compared(Koto binder, ReadOnlySpan<BoundType> inputs, BoundType? result, BoundConformancePath conformance, BoundType self, BindingScope scope)
-        => new(binder, this.SignatureType(inputs, result), conformance, this.ReferenceOf(conformance.Contract, conformance.Type), self, scope);
+        => new(binder, this.SignatureType(inputs, result), conformance, this.ReferenceOf(conformance), self, scope);
 
     private BoundType SignatureType(ReadOnlySpan<BoundType> inputs, BoundType? result)
         => this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [inputs.Length == 0 ? BoundType.Unit : this.types.Tuple(inputs), result ?? BoundType.Unit]);

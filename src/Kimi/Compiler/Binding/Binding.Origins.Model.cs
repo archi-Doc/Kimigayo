@@ -1012,6 +1012,9 @@ public sealed partial class Binding
         // Whether the row is a condition of a conformance whose path was open where the use owed it (AddEvidenceRows).
         internal bool OnOpenPath { get; init; }
 
+        // SPEC 8.3.3: whether a column has the row only since a way that leads back counts there (Owed): an inherited path that fails by such rows alone is Unknown (VerifyInheritedConformance).
+        internal bool Counted { get; init; }
+
         // Whether the row is one that a Callable condition leaves to the body (Binding.CallableRows; BindingObligation.Compared): what makes a way available, and none that the way leaves (AddWays).
         internal bool Compared { get; init; }
     }

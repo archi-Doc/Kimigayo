@@ -1,7 +1,7 @@
 # Accessor Result Contracts and Implementation Plan
 
 Specification change and implementation plan — 2026-10-20; revised 2026-12-28 against dev `95974d834` (after W-706).
-State: 一部取り込み. Its §9 and the second table of its §3 are in SPEC and frozen (W-728, [INTEGRATED](../archive/INTEGRATED.md)); the rest is open and claims no support.
+State: 一部取り込み. Its §2, §3 and §9 are in SPEC and frozen (W-728 and W-730, [INTEGRATED](../archive/INTEGRATED.md)); AR5 is open.
 
 ## 1. Position
 
@@ -261,7 +261,7 @@ All are in the Front's area (Syntax, Binding, diagnostics, Hover, the extension)
 | [Introduction-Site Requirements](<../proposals/2026-10-21 Introduction-Site Requirements and Implementation Plan.md>) | `FunctionKoto.cs`, `SyntaxForm.cs` | This plan first; no shared rule |
 | [Unlabeled Exit](<../archive/Changes/2026-10-17 Unlabeled Exit from Do B.md>) | `Binding.ValueContext.cs`, another function; a row with a setter in its tests | Any order; the row is written in, or converted to, the accessor form of the day |
 | [Named Conditions](<../proposals/2026-12-26 Named Conditions and Implementation Plan.md>) | rows of `SyntaxForm.cs`, `DiagnosticRequirement.tinyhand`, `syntax.json` | Independent; the later one merges |
-| [Named Alias](<../proposals/2026-10-16 Named Alias Declarations.md>) | none | Independent |
+| [Named Alias](<2026-10-16 Named Alias Declarations.md>) | none | Independent |
 | [Published Copy Verdicts](<2026-11-03 Published Copy Verdicts Plan.md>) | none; the Copy proof of a stored getter stays | Independent |
 | Parked branches of the three plans and of the repairs | accessors in their tests | Landed before, or converted by `carry.py` |
 | PLAN G1354 (a Property's access word stays pending) | `Parser.Properties.cs` | Independent; not repaired here |

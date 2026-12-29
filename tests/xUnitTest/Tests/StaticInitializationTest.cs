@@ -133,7 +133,7 @@ public class StaticInitializationTest
         const string Source = """
             group Totals
                 public var count: i32 = 0
-                    get() -> i32
+                    get()
                         let read = func () -> i32 => storage
                         return read()
             let before = Totals.count
@@ -155,7 +155,7 @@ public class StaticInitializationTest
                 public group G
                     public var n: i32 = 1
                         get
-                        set(value: i32) -> ()
+                        set(value: i32)
                             storage = value + 10
                     public func up() => n += 1
                     public func down() => n = 2

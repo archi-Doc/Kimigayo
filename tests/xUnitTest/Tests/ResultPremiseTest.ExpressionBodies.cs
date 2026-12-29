@@ -49,10 +49,10 @@ public partial class ResultPremiseTest
     [InlineData("never", "struct H {origin a}\n    public let r: ref{a}/i32\n    public init(x: ref{a}/i32) => self.r = x\nfunc mkh(x: ref{origin s}/i32) -> H{s} => H.init(x)\n", "func g(q: ref/i32) -> ref{q}/i32", "mkh($abort(\"x\")).r", "")]
     [InlineData("argument", WrapH2, "func g(q: ref/i32) -> W{q}", "W.init(H2.init(.None))", "")]
     [InlineData("function argument", MakeH2 + WrapH2 + "func wrapw(h: H2{origin c}) -> W{c} => W.init(h@move)\n", "func g(q: ref/i32) -> W{q}", "wrapw(mk(.None))", "")]
-    [InlineData("get", Getter, "        get() -> Option<ref{a}/i32>", "H2.init(.Some(self.q)).r", "")]
+    [InlineData("get", Getter, "        get()", "H2.init(.Some(self.q)).r", "")]
     [InlineData("other", MakeH2, "func g(q: ref/i32, p: ref/i32) -> Option<ref{q}/i32>", "mk(.Some(p)).r", "UnprovenOriginRelation_Kd mk(.Some(p)).r")]
     [InlineData("local", MakeH2, "func g(n: i32, q: ref/i32) -> Option<ref{q}/i32>", "mk(.Some(n@ref)).r", "UnsatisfiedOriginRelation_Kd mk(.Some(n@ref)).r")]
-    [InlineData("get other", Getter, "        get() -> Option<ref{a}/i32>", "H2.init(.Some(self.p)).r", "UnprovenOriginRelation_Kd H2.init(.Some(self.p)).r")]
+    [InlineData("get other", Getter, "        get()", "H2.init(.Some(self.p)).r", "UnprovenOriginRelation_Kd H2.init(.Some(self.p)).r")]
     public void ASingleItemBodyFitsItsResultAsItsReturnTwin(string form, string declarations, string signature, string value, string records)
     {
         var indent = new string(' ', signature.Length - signature.TrimStart().Length + 4);

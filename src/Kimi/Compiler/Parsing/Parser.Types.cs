@@ -129,7 +129,7 @@ public static partial class Parser
         else
         {
             // A written Type outside its grammar (RecoverWrittenType) read its own suffixes, so the rest is the enclosing construct's.
-            type = ParseTypeHead(ref reader, target);
+            type = ParseTypeHead(ref reader, context);
             if (!IsRecoveredType(ref reader, type) && !delimitedTarget)
             {
                 type = ParseTypeSuffixes(ref reader, type, target);
@@ -163,8 +163,9 @@ public static partial class Parser
 
     // A Type's head (SPEC F.5): a root-qualified path, a fixed array, a Name, a primitive Type or Self, or a Semantics prefix and its
     // operand; a group is ParseAnnotatedType's. A Target's head reads the Target's inner rows.
-    private static Koto ParseTypeHead(ref TokenReader reader, bool target)
+    private static Koto ParseTypeHead(ref TokenReader reader, TypeContext context)
     {
+        var target = context is TypeContext.Target or TypeContext.TargetOperand;
         if (reader.CurrentTokenKind == TokenKind.ColonColon)
         {
             // SPEC F.5, F.9.4: "::"? TypeSegment PathSuffix*: only a TypeSegment follows '::', never a group, a fixed array, a second
@@ -224,10 +225,10 @@ public static partial class Parser
             DiagnosticKey? cause = null;
             if (!SemanticsMaskHelper.TryParse(semantics, out SemanticsKind semanticsKind))
             {
-                if (semantics.SequenceEqual(Constants.MoveOperation) || semantics.SequenceEqual(Constants.CopyOperation))
+                if (AtWords.KindOf(semantics) is var kind && (kind == AtWordKind.Acquisition || (kind == AtWordKind.Handle && context == TypeContext.Target)))
                 {
-                    // @move and @copy are operations, never Semantics prefixes (SPEC §13.5.1); the Type after the prefix is a written
-                    // Type outside its grammar.
+                    // An operation such as @move or @clone is never a Semantics prefix (SPEC §13.5.1); the Type after the prefix is a
+                    // written Type outside its grammar.
                     cause = reader.Unexpected(SyntaxForm.OperationAsSemanticsPrefix, token.Span);
                 }
 

@@ -695,12 +695,18 @@ public sealed partial class Binding
         this.PublishSourceStates();
         for (var i = 0; i < this.impls.InPass.Paths.Count; i++)
         {
-            var conformance = this.impls.InPass.Paths[i];
-            this.failedCause = null;
-            var frame = this.BeginSite(conformance.Use);
-            _ = this.VerifyConformance(conformance);
-            this.EndSite(frame);
+            _ = this.VerifyAtItsUse(this.impls.InPass.Paths[i]);
         }
+    }
+
+    // The verdict of `path` at its use as it is now, which requires none.
+    private ConstraintProof VerifyAtItsUse(BoundConformancePath path)
+    {
+        this.failedCause = null;
+        var frame = this.BeginSite(path.Use);
+        var proof = this.VerifyConformance(path);
+        this.EndSite(frame);
+        return proof;
     }
 
     // SPEC 8.6, 23.1.2: every program path's verdict with its records, after the bodies: their validation may invalidate a declaration-side
@@ -730,10 +736,12 @@ public sealed partial class Binding
 
     // SPEC 8.5.4, 8.6.1, 8.6.2 (PLAN G3096): a pass that publishes conditions judges every program path again with them, before anything reads a verdict:
     // its first verification knew none, so an inherited path was proven whatever its mapping owes at its placed conditions.
-    // An inherited path whose verdict is not the one that the columns were read by (RefusesWay) is a limit: they may owe less than it.
+    // An inherited path whose verdict is not the one that the columns were read by (PublishColumns) is a limit: they may owe less than it.
     private void SettlePublishedConformances()
     {
-        this.VerifyPublishedConformances();
+        this.WithdrawConformances();
+        this.ClearCapabilityResults();
+        this.VerifyConformances();
         foreach (var path in this.impls.InPass.Paths)
         {
             if (path.InheritedFrom is { IsVerified: true } && path.IsVerified == this.refusedWays.Contains(path))
@@ -741,13 +749,6 @@ public sealed partial class Binding
                 this.Record(path.Use, BindingRequirement.Unsupported, []);
             }
         }
-    }
-
-    private void VerifyPublishedConformances()
-    {
-        this.WithdrawConformances();
-        this.ClearCapabilityResults();
-        this.VerifyConformances();
     }
 
     private void WithdrawConformances()
@@ -865,23 +866,30 @@ public sealed partial class Binding
                             continue;
                         }
 
-                        var sameSignature = true;
                         var differentLabels = false;
                         for (var p = 0; p < sa.InputCount; p++)
                         {
-                            if (sa.Input(p) is not { } ta || sb.Input(p) is not { } tb)
-                            {
-                                sameSignature = false;
-                                break;
-                            }
-
-                            sameSignature &= this.SignatureEquals(this.ContractType(this.SubstituteContractReference(ta, members[i].Contract, out _), scope), this.ContractType(this.SubstituteContractReference(tb, members[j].Contract, out _), scope), sa.Binder, sb.Binder);
                             differentLabels |= a.Parameters[p].ExternalName != b.Parameters[p].ExternalName;
                         }
 
-                        if (sameSignature && (differentLabels || !SameGenericShape(a, b)))
+                        if ((SameSignature(sa, sb) || (this.SignaturesAsWritten(a, b) is var (wa, wb) && SameSignature(wa, wb))) && (differentLabels || !SameGenericShape(a, b)))
                         {
                             this.Record(contract, BindingRequirement.InvalidConstraint, []);
+                        }
+
+                        // SPEC 9.1: two whole Signatures (SharesSignature), at the references through which `contract` has the two.
+                        bool SameSignature(FnSig x, FnSig y)
+                        {
+                            for (var p = 0; p < x.InputCount; p++)
+                            {
+                                if (x.Input(p) is not { } ta || y.Input(p) is not { } tb ||
+                                    !this.SignatureEquals(this.ContractType(this.SubstituteContractReference(ta, members[i].Contract, out _), scope), this.ContractType(this.SubstituteContractReference(tb, members[j].Contract, out _), scope), x.Binder, y.Binder))
+                                {
+                                    return false;
+                                }
+                            }
+
+                            return true;
                         }
                     }
                 }

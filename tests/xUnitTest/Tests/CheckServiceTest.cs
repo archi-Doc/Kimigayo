@@ -233,8 +233,8 @@ public sealed partial class CheckServiceTest : IDisposable
     // SPEC 23.1.2, 11.6 (DECISIONS G52-1; G812 ruling 174): a Property whose header query failed (its Type names it) still binds its accessor
     // bodies outside its frame, so a getter's own record is reported beside the cycle's and no later phase meets an unbound body.
     [Theory]
-    [InlineData("group G\n    let n: [G.n of u8] = [0]\n        get() -> [1 of u8]\n            return storage\n", false)]
-    [InlineData("group G\n    let n: [G.n of u8] = [0]\n        get() -> [1 of u8]\n            return nosuch\n", true)]
+    [InlineData("group G\n    let n: [G.n of u8] = [0]\n        get()\n            return storage\n", false)]
+    [InlineData("group G\n    let n: [G.n of u8] = [0]\n        get()\n            return nosuch\n", true)]
     public void APropertyInACycleKeepsItsAccessorBodiesBound(string source, bool getterRecord)
     {
         var output = this.Run(this.WriteProject("Cycle", ("main.kimi", source)));

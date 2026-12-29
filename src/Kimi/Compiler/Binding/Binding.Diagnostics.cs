@@ -12,6 +12,7 @@ public sealed partial class Binding
     // SPEC 10.2.2, 10.7: no ordering is defined between an erasure and a direct match at one argument.
     private const string ErasureAmbiguityNote = "At one argument, one candidate erases the argument to a common Function Type and another takes it directly; these adaptations are incomparable (SPEC 10.2.2, 10.7)";
 
+    private const string UpdateOperandNote = "The prefix operation is the operand of the update; to apply it to the old value, group the update, as in `not (x@exchange(v))` (SPEC F.9.2)";
     private const string SharedObjectAuthorityNote = "rc and arc provide shared payload access only; even a strong count of one does not grant objuniq or uniq/Self authority";
 
     private readonly List<ProblemFact> acquisitionFacts = []; // FailAcquisition's facts, a kept scratch (AcquisitionFacts).
@@ -424,7 +425,7 @@ public sealed partial class Binding
         {
             this.RestValue(operand, rest);
         }
-        else if (value is ConversionKoto conversion && TargetOperation(ConversionTargetSyntax(conversion)) is Constants.MoveOperation or Constants.CopyOperation)
+        else if (value is ConversionKoto conversion && AtWords.KindOf(TargetOperation(ConversionTargetSyntax(conversion))) == AtWordKind.Acquisition)
         {
             this.RestValue(conversion.Left, rest);
         }
@@ -667,7 +668,9 @@ public sealed partial class Binding
             root = KotoHelper.UnwrapParentheses(root is MemberAccessKoto member ? member.Left : ((IndexKoto)root).Left);
         }
 
-        node.ReportIn(store, requirement, code, note: callNote, at: target, evidence: [target.ToString()], condition: condition);
+        // SPEC F.9.2: a prefix operation before an update is its operand, so the update of the Place alone needs a group.
+        var grouped = target is UnaryKoto prefix && this.IsBarePlace(prefix.Operand) && node.Parent is InvocationKoto { Method: TypeSemanticsKoto };
+        node.ReportIn(store, requirement, code, note: grouped ? UpdateOperandNote : callNote, at: target, evidence: [target.ToString()], condition: condition);
     }
 
     // SPEC 4.7.1, 8.9.1: an ambiguous index key's record (RecordKeyAmbiguity), at the index expression, each conformance its selection

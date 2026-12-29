@@ -52,8 +52,9 @@ public sealed class PropertyAccessorKoto : DeclarationKoto, IOriginClauseOwner
     /// <summary>Gets the custom accessor body, or <see langword="null"/> for a bodyless accessor.</summary>
     public Koto? Body { get; private set; }
 
-    /// <summary>Gets the explicitly declared result Type and Origin, if present.</summary>
-    public Koto? ReturnType { get; private set; }
+    /// <summary>Gets the Type the accessor results in, the place of a record of its result: its Property's Type for a getter
+    /// (SPEC 11.3, 11.4), <see langword="null"/> for a setter, which results in Unit. It is no child of the accessor.</summary>
+    public Koto? ResultType => this.AccessorKind == PropertyAccessorKind.Get ? (this.Parent as PropertyKoto)?.TypeKoto : null;
 
     /// <summary>Gets the explicit self parameter Type, or null when omitted. Instance accessors then use their default receiver.</summary>
     public Koto? ReceiverType { get; private set; }
@@ -78,7 +79,6 @@ public sealed class PropertyAccessorKoto : DeclarationKoto, IOriginClauseOwner
     /// <param name="modifier">The accessor access restriction.</param>
     /// <param name="accessorKind">The accessor kind.</param>
     /// <param name="body">The custom body, if present.</param>
-    /// <param name="returnType">The explicit result Type, if present.</param>
     /// <param name="hasExplicitSignature">Whether a parameter list was written.</param>
     /// <param name="receiverType">The explicit self Type, if present.</param>
     /// <param name="valueType">The setter input Type, if present.</param>
@@ -88,7 +88,6 @@ public sealed class PropertyAccessorKoto : DeclarationKoto, IOriginClauseOwner
         ModifierKind modifier,
         PropertyAccessorKind accessorKind,
         Koto? body,
-        Koto? returnType = null,
         bool hasExplicitSignature = false,
         Koto? receiverType = null,
         Koto? valueType = null)
@@ -97,13 +96,11 @@ public sealed class PropertyAccessorKoto : DeclarationKoto, IOriginClauseOwner
         this.Modifier = modifier;
         this.AccessorKind = accessorKind;
         this.Body = body;
-        this.ReturnType = returnType;
         this.HasExplicitSignature = hasExplicitSignature;
         this.ReceiverType = receiverType;
         this.ValueType = valueType;
         this.Adopt(receiverType);
         this.Adopt(valueType);
-        this.Adopt(returnType);
         this.Adopt(body);
     }
 
@@ -127,7 +124,6 @@ public sealed class PropertyAccessorKoto : DeclarationKoto, IOriginClauseOwner
     {
         this.ReceiverType = slots.Slot(this.ReceiverType);
         this.ValueType = slots.Slot(this.ValueType);
-        this.ReturnType = slots.Slot(this.ReturnType);
         this.Body = slots.Slot(this.Body);
     }
 
@@ -157,12 +153,6 @@ public sealed class PropertyAccessorKoto : DeclarationKoto, IOriginClauseOwner
             }
 
             builder.Append(')');
-        }
-
-        if (this.ReturnType is { } returnType)
-        {
-            builder.Append(" -> ");
-            returnType.WriteTo(ref builder);
         }
 
         if (OriginClauses.Get(this).Count != 0)

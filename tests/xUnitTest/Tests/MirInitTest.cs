@@ -246,7 +246,7 @@ public sealed class MirInitTest
         Assert.Equal(
             ["ReassignedLet_Kd self.value = 2 1", "ReassignedLet_Kd self.level = 2 1"],
             Problems("struct S\n    let value: i32\n    public init()\n        self.value = 1\n        self.value = 2\nstruct C\n    public var level: i32\n" +
-                "        set(self: uniq/Self, value: i32) -> ()\n            storage = value\n    public init()\n        self.level = 1\n" +
+                "        set(self: uniq/Self, value: i32)\n            storage = value\n    public init()\n        self.level = 1\n" +
                 "        self.level = 2\n"));
     }
 
@@ -349,7 +349,7 @@ public sealed class MirInitTest
     [Theory]
     [InlineData(
         "group G\n    public let limit: i32 = 7\n    public let at: isize = 1\n    public let flag: bool = true\n    public let text: i32 = 5\n" +
-        "        get() -> i32 => storage@move\nfunc id(v: i32) -> i32 => v\nfunc dflt(v: i32 = G.limit@move) -> i32 => v\n" +
+        "        get() => storage@move\nfunc id(v: i32) -> i32 => v\nfunc dflt(v: i32 = G.limit@move) -> i32 => v\n" +
         "func letv() -> i32\n    let x = G.limit@move\n    return x\nfunc retv() -> i32 => G.limit@move\nfunc arg() -> i32 => id(G.limit@move)\n" +
         "func add() -> i32 => G.limit@move + 1\nfunc cond() -> i32\n    if G.flag@move => return 1\n    return 0\n" +
         "func mat() -> i32\n    match G.limit@move\n        7 => return 1\n        _ => return 0\n" +
@@ -362,7 +362,7 @@ public sealed class MirInitTest
         "func iff() -> i32\n    let x = if G.flag => G.limit@move else => 1\n    return x\nfunc dead() -> i32\n    return 1\n    let x = G.limit@move\n",
         "(G.limit) 1 1|G.at 1 1|G.flag 1 1|G.limit 1 18|storage 1 1")]
     [InlineData(
-        "group G\n    public var n: i32 = 1\n    public var level: i32 = 1\n        get() -> i32 => storage@move\n    public func bare() -> i32 => n@move\n" +
+        "group G\n    public var n: i32 = 1\n    public var level: i32 = 1\n        get() => storage@move\n    public func bare() -> i32 => n@move\n" +
         "func read() -> i32 => G.n@move\nfunc restore() => G.n = G.n@move\nfunc update() => G.n += G.n@move\nfunc copy() -> i32 => G.n@copy\n",
         "G.n 1 3|n 1 1|storage 1 1")]
     [InlineData(
@@ -1690,7 +1690,7 @@ public sealed class MirInitTest
         "        if c => exit to l 1\n        exit to l missing\n",
         "MovedPlace_Kd s 1")]
     [InlineData(Take + "func f()\n    var t: string\n    t = missing\n    _ = once(t@move)\n", "")]
-    [InlineData("struct S\n    var a: i32\n    public computed b: i32\n        get() -> i32 => 5\n    public init()\n        self.a = self.b\n", "UninitializedPlace_Kd self.b 1")]
+    [InlineData("struct S\n    var a: i32\n    public computed b: i32\n        get() => 5\n    public init()\n        self.a = self.b\n", "UninitializedPlace_Kd self.b 1")]
     [InlineData(
         "func use(v: ref/i32) -> i32 => 1\nfunc f(c: bool) -> i32\n    var x: i32 = 1\n    let r: ref/i32 = if c => x@ref else => missing\n    x = 2\n" +
         "    return use(r)\n",
@@ -1735,7 +1735,7 @@ public sealed class MirInitTest
     [InlineData("u8\n    T is Pq\n    let z: u8 = y@move\n    var w: (S, u8) = (S.init(), 0)\n    let t = w.0@move\n    w.0 = x@move\n    let all = w@move\n    return 0\n", "")]
     [InlineData(
         "u8\n    T is Pq\n    let z: u8 = y@move\n    var s = G.init()\n    s.level = x@move\n    return s.level\nstruct G\n    public var level: u8 = 0\n" +
-        "        get() -> u8\n            return storage\n        set(value: u8) -> ()\n            storage = value\n    public init() => ()\n",
+        "        get()\n            return storage\n        set(value: u8)\n            storage = value\n    public init() => ()\n",
         "")]
     [InlineData("u8\n    T is Pq\n    let z: u8 = y@move\n    var s: S\n    s.a = x@move\n    return 0\n", "UninitializedPlace_Kd s.a = x@move 1")]
     [InlineData("u8\n    T is Pq\n    let z: u8 = y@move\n    var w: u8 = 0\n    w = x@move\n    let v = x@move\n    return v\n", "")]
@@ -1887,9 +1887,9 @@ public sealed class MirInitTest
     [InlineData(HirFormsTest.FailedSlot + "func f(d: ref/Dictionary<i32, N>)\n    let k = d[1].w@ref\n", "")] // d10
     [InlineData(HirFormsTest.FailedSlot + "struct B<T>\n    public var w: Weak<rc/N>\n    public var t: T\n    public init(w: Weak<rc/N>, t: T)\n        self.w = w@move\n        self.t = t@move\nfunc f(b: uniq/B<i32>, w: Weak<rc/N>)\n    b.w = w@move\n", "")] // d11
     [InlineData(HirFormsTest.FailedSlot + "open struct A\n    public var w: Weak<rc/N>\n    public init(w: Weak<rc/N>)\n        self.w = w@move\nstruct D : A\n    public var s: string\n    public init(w: Weak<rc/N>, s: string) : base(w@move)\n        self.s = s@move\nfunc f(d: uniq/D, w: Weak<rc/N>)\n    d.w = w@move\n", "")] // d13
-    [InlineData("struct N\n    public var w: Weak<rc/N>\n        set(self: uniq/Missing, value: Weak<rc/N>) -> ()\n            storage = value@move\n    public init(w: Weak<rc/N>) => self.w = w@move\n", "")] // d3
-    [InlineData("struct N\n    public var w: Weak<rc/N>\n        get(self: ref/Missing) -> Weak<rc/N>\n            return Kimi.Intrinsics.clone(storage@ref)\n    public init(w: Weak<rc/N>) => self.w = w@move\n", "")] // d4
-    [InlineData("struct N\n    public var w: Weak<rc/N>\n        get() -> Weak<rc/N>\n            return Kimi.Intrinsics.clone(storage@ref)\n    public init(w: Weak<rc/N>) => self.w = w@move\n", "")] // d4t
+    [InlineData("struct N\n    public var w: Weak<rc/N>\n        set(self: uniq/Missing, value: Weak<rc/N>)\n            storage = value@move\n    public init(w: Weak<rc/N>) => self.w = w@move\n", "")] // d3
+    [InlineData("struct N\n    public var w: Weak<rc/N>\n        get(self: ref/Missing)\n            return Kimi.Intrinsics.clone(storage@ref)\n    public init(w: Weak<rc/N>) => self.w = w@move\n", "")] // d4
+    [InlineData("struct N\n    public var w: Weak<rc/N>\n        get()\n            return Kimi.Intrinsics.clone(storage@ref)\n    public init(w: Weak<rc/N>) => self.w = w@move\n", "")] // d4t
     [InlineData(HirFormsTest.FailedSlot + "func f(p: (N, i32))\n    let t = p.0.s@move\n    let k = p.0.w@ref\n", "")] // c4
     [InlineData(HirFormsTest.FailedSlot + "func f<T>(t: uniq/T, w: Weak<rc/N>)\n    T is N\n    t.w = w@move\n", "")] // d14
     [InlineData(HirFormsTest.FailedSlot + "func f<T>(t: ref/T)\n    T is N\n    let k = t.w@ref\n", "")] // d15

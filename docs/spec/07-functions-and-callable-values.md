@@ -354,7 +354,7 @@ Only outer runtime locals and parameters are captured. Type names, Containers, s
 ```kimi
 group Totals
     public var count: i32 = 0
-        get() -> i32
+        get()
             let read = func () -> i32 => storage   // Valid: a static Property's storage is a static access.
             return read()
 ```

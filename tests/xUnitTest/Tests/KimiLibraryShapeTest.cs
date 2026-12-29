@@ -195,8 +195,9 @@ public partial class KimiLibraryShapeTest
         // written `#Unsupported`. Platform (SPEC 22.4.5) is cataloged on every target; OSF3b's InterruptFrame and two handler Contracts are
         // `Kimi.X86` entries (EntryFlags.X86, T's ruling 197), present on each row here (all x86-64) and absent elsewhere
         // (TheLibraryPassCompletesEveryQuery). O-412 (1)'s Array.sort(by:), which destroys `by` inside the operation, is cataloged for its
-        // row (P3). Transferable, and the six iterators whose raw storage it passes over (SPEC 15.2.4), are G124's.
-        Assert.Equal(133, KimiLibraryCatalog.Entries.Length);
+        // row (P3). Transferable, and the six iterators whose raw storage it passes over (SPEC 15.2.4), are G124's. CloneWeak, Downgrade and
+        // Upgrade are the functions of `@clone`, `@downgrade` and `@upgrade` (Q-1751).
+        Assert.Equal(136, KimiLibraryCatalog.Entries.Length);
         foreach (var entry in KimiLibraryCatalog.Entries)
         {
             Assert.NotNull(c.Library.GetSymbol(entry.Id));
@@ -209,7 +210,7 @@ public partial class KimiLibraryShapeTest
             Assert.Equal(BindingState.Resolved, symbol.Declaration.StateOf(c));
         }
 
-        Assert.Equal((133, unnamed), (registered.Count(static x => x.LibraryDeclaration is not null), registered.Count(static x => x.LibraryDeclaration is null)));
+        Assert.Equal((136, unnamed), (registered.Count(static x => x.LibraryDeclaration is not null), registered.Count(static x => x.LibraryDeclaration is null)));
     }
 
     // DECISIONS BU-112: the library's trees are compiler-owned source, fixed at build time, so they are checked here and not walked at
@@ -263,7 +264,7 @@ public partial class KimiLibraryShapeTest
         else if (declaration is FunctionKoto)
         {
             Assert.Equal(DispositionKind.Body, symbol.Definition.Kind);
-            Assert.True(HasBody(declaration));
+            Assert.NotEqual(declaration.FindAttribute(AttributeKind.Unsupported) is not null, HasBody(declaration)); // An `#Unsupported` one omits it.
         }
 
         // SPEC 22.1: a linked public declaration is defined by an internal source function of the same container, which carries the
@@ -317,7 +318,7 @@ public partial class KimiLibraryShapeTest
         // Weak itself has no members or synthesized constructor. Core.kimi is read before Intrinsics.kimi.
         var intrinsics = Assert.IsType<GroupKoto>(c.Library.MakeObj.Declaration.Parent); // Kimi.Intrinsics, makeObj's group (R8-G1 G1-5).
         var unsupported = LibraryAttributes(Library.Value, AttributeKind.Unsupported).Select(static x => x.Target).ToArray();
-        Assert.Equal(["Weak", "clone", "downgrade", "upgrade", "makeRcCyclic", "makeArcCyclic"], unsupported.Select(static x => x is FunctionKoto function ? function.Name : ((StructKoto)x).Name));
+        Assert.Equal(["Weak", "clone", "cloneWeak", "downgrade", "upgrade", "makeRcCyclic", "makeArcCyclic"], unsupported.Select(static x => x is FunctionKoto function ? function.Name : ((StructKoto)x).Name));
         foreach (var function in unsupported.OfType<FunctionKoto>())
         {
             Assert.Same(intrinsics, function.Parent);
@@ -588,8 +589,11 @@ public partial class KimiLibraryShapeTest
 
     // SPEC 4.9.3, 4.9.5, 15.7, 22.2 (R8-A1a, A1b, U1): the operations that became bodies keep the headers their compiler function rows held.
     [Theory]
-    [InlineData(KimiDeclarationId.Exchange, "public func exchange<T>(target: uniq/T ! with as value: T) -> T")]
+    [InlineData(KimiDeclarationId.Exchange, "public func exchange<T>(target: uniq/T, with as value: T) -> T")]
     [InlineData(KimiDeclarationId.Swap, "public func swap<T>(first: uniq/T, second: uniq/T) -> ()")]
+    [InlineData(KimiDeclarationId.CloneWeak, "public func cloneWeak<s/T>(value: ref/Weak<s/T>) -> Weak<s/T>\ns is rc or arc")]
+    [InlineData(KimiDeclarationId.Downgrade, "public func downgrade<s/T>(value: ref/(s/T)) -> Weak<s/T>\ns is rc or arc")]
+    [InlineData(KimiDeclarationId.Upgrade, "public func upgrade<s/T>(value: ref/Weak<s/T>) -> Option<s/T>\ns is rc or arc")]
     [InlineData(KimiDeclarationId.ArrayReserve, "public func reserve(self: uniq/Self, additional: isize)")]
     [InlineData(KimiDeclarationId.ArrayAppend, "public func append(self: uniq/Self, value: T)")]
     [InlineData(KimiDeclarationId.StorageGrowArray, "internal unsafe func growArray(handle: raw/ArrayRepr<u8>, stride: isize, minimum: isize)")]
