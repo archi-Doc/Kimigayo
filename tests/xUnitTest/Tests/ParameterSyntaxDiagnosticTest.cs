@@ -66,6 +66,7 @@ public class ParameterSyntaxDiagnosticTest(ITestOutputHelper output)
         var c = MinimalEmissionTest.Analyze("func f(first as second: i32 ! second as first: i32) => ()");
         c.Binding.ReportDiagnostics();
         Assert.Empty(c.Diagnostics.Finalize().Diagnostics);
+        Assert.Equal("DuplicateBinding_Kd", Assert.Single(DiagnosticCorpus.Check("func f(a as x: i32, b as x: i32) => ()" + Main).Diagnostics).Code);
     }
 
     [Fact]
@@ -205,6 +206,9 @@ public class ParameterSyntaxDiagnosticTest(ITestOutputHelper output)
     [InlineData("struct S\n    public func f(self as | self: ref/Self) => ()")]
     [InlineData("struct S\n    public func f(self as | self) => ()")]
     [InlineData("contract C\n    func f(self, x as | x: i32)")]
+    [InlineData("open struct B\n    public virtual func f(self: objref/Self, x: i32) => ()\nstruct S : B\n    override func f(self: objref/Self, x as | x: i32) => ()")]
+    [InlineData("func f<T>(x: T) => ()\nspecialize func f<i32>(x as | x: i32) => ()")]
+    [InlineData("group N\n    #LibraryImport(\"kernel32\", \"QueryPerformanceCounter\")\n    func read(x as | x: ref/i64) -> i32")]
     [InlineData("func f() -> i32\n    let g: (i32) -> i32 = func (| x as x) => x\n    return g(1)", SyntaxForm.FunctionExpressionParameter)]
     [InlineData("func f() -> i32\n    let g: (i32) -> i32 = func (| x as y) => y\n    return g(1)", SyntaxForm.FunctionExpressionParameter)]
     public void AClauseThatRenamesNothingIsOneRecord(string marked, SyntaxForm form = SyntaxForm.NonRenamingClause)
@@ -212,6 +216,18 @@ public class ParameterSyntaxDiagnosticTest(ITestOutputHelper output)
         var start = marked.IndexOf("| ", StringComparison.Ordinal);
         var error = Assert.Single(DiagnosticCorpus.Check(marked.Remove(start, 2) + Main).Diagnostics);
         AssertForm(error, form, new(start, marked.AsSpan(start + 2).StartsWith("self") ? 4 : 1));
+        Assert.Null(error.Repairs);
+    }
+
+    // SPEC 7.2.1: one `as` stands between the two Names, and nothing else does.
+    [Theory]
+    [InlineData("func f(x as y as z: i32) => ()", "as z", 2)]
+    [InlineData("func f(a = b: i32) => ()", "= b", 1)]
+    public void AClauseHasOneAs(string source, string marked, int length)
+    {
+        var error = Assert.Single(DiagnosticCorpus.Check(source + Main).Diagnostics);
+        Assert.Equal("ExpectedSyntax_Kd", error.Code);
+        Assert.Equal(new SourceSpan(source.IndexOf(marked, StringComparison.Ordinal), length), error.Span);
         Assert.Null(error.Repairs);
     }
 

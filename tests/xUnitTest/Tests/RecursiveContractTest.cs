@@ -124,9 +124,9 @@ public sealed partial class RecursiveContractTest
     private const string NoDw = "func noDW<V, W>(v: ref/V, w: ref/W) -> i32\n    V is not D<W>\n    return 0\n";
 
     // SPEC 10.1's `keep` pair: the first overload requires the Constraint and is strictly best (fewer defaults).
-    private const string PickMark = "func pickm<F>(f: ref/F) -> i32\n    F is Marker\n    return 1\nfunc pickm<F>(f: ref/F, tag: i32 = 0) -> i32\n    return 2\n";
+    private const string PickMark = "internal group One\n    internal func pickm<F>(f: ref/F) -> i32\n        F is Marker\n        return 1\ninternal group Two\n    internal func pickm<F>(f: ref/F, tag: i32 = 0) -> i32\n        return 2\n";
 
-    private const string PickText = "func pickt<F>(f: ref/F) -> i32\n    F is string\n    return 1\nfunc pickt<F>(f: ref/F, tag: i32 = 0) -> i32\n    return 2\n";
+    private const string PickText = "internal group One\n    internal func pickt<F>(f: ref/F) -> i32\n        F is string\n        return 1\ninternal group Two\n    internal func pickt<F>(f: ref/F, tag: i32 = 0) -> i32\n        return 2\n";
 
     private const string Runner = "contract Runner\n    func run(self: ref/Self) -> i32\n";
 
@@ -549,8 +549,8 @@ public sealed partial class RecursiveContractTest
     [InlineData("c2-5b2", "nts2", "contract KS[9]\n    associate Next is KS\n    associate Item\n    Self.(KS).Item is not string\n    func deep(self: ref/Self) -> ref/Self.(KS).Next.(KS).Item\nfunc notText<V>(v: ref/V) -> i32\n    V is not string\n    return 0\nfunc probe<T>(t: ref/T) -> i32\n    T is KS\n    let v = t.deep()\n    return notText(v)\n", "")]
     [InlineData("c2-5b2", "nts3", NegatedTexts + NotText + "func probe<T>(t: ref/T) -> i32\n    T is KS\n    let v = t.deep3()\n    return notText(v)\n", "")]
     [InlineData("c2-5b2", "nts2i", NegatedTexts + NotText + "func probe<T, U>(t: ref/U) -> i32\n    U is T\n    T is KS\n    let v = t.deep()\n    return notText(v)\n", "")]
-    [InlineData("c2-5b2", "nmr2", NegatedMarks + PickMark + "func probe<T>(t: ref/T) -> i32\n    T is NM\n    let v = t.deep()\n    return pickm(v)\n", "")]
-    [InlineData("c2-5b2", "ntr2", NegatedTexts + PickText + "func probe<T>(t: ref/T) -> i32\n    T is KS\n    let v = t.deep()\n    return pickt(v)\n", "")]
+    [InlineData("c2-5b2", "nmr2", "alias One\nalias Two\n" + NegatedMarks + PickMark + "func probe<T>(t: ref/T) -> i32\n    T is NM\n    let v = t.deep()\n    return pickm(v)\n", "")]
+    [InlineData("c2-5b2", "ntr2", "alias One\nalias Two\n" + NegatedTexts + PickText + "func probe<T>(t: ref/T) -> i32\n    T is KS\n    let v = t.deep()\n    return pickt(v)\n", "")]
     [InlineData("c2-5b2", "ncs2g", NegatedMarks + "group G\n    public func noMark<V>(v: ref/V) -> i32\n        V is not Marker\n        return 0\n" + Runner + "struct Box<T>\n    T is NM\n    Self is Runner\n    var value: T\n    public func run(self: ref/Self) -> i32\n        return 0\n    public func probe(self: ref/Self, t: ref/T) -> i32\n        let v = t.deep()\n        return G.noMark(v)\n", "")]
     [InlineData("c2-5b2", "nc2c", "contract Marker\ncontract NC[9]\n    associate Next is NC\n    associate V\n    Self.(NC).V is not Marker\n    func deep(self: ref/Self) -> ref/Self.(NC).Next.(NC).V\nfunc probe<T>(t: ref/T) -> i32\n    T is NC\n    T.(NC).Next.(NC).V is Marker\n    return 0\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) -> i32")]
     [InlineData("c2-5b2", "nm3c", NegatedMarks + "func probe<T>(t: ref/T) -> i32\n    T is NM\n    T.(NM).Next.(NM).Next.(NM).V is Marker\n    return 0\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) -> i32")]
@@ -574,10 +574,10 @@ public sealed partial class RecursiveContractTest
     [InlineData("guard", "nm2c-rev", PositiveMarks + "func probe<T>(t: ref/T) -> i32\n    T is PM\n    T.(PM).Next.(PM).V is not Marker\n    return 0\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) -> i32")]
     [InlineData("e2-7", "nts2c-rev", PositiveTexts + "func probe<T>(t: ref/T) -> i32\n    T is KP\n    T.(KP).Next.(KP).V is not string\n    return 0\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) -> i32")]
     [InlineData("guard", "nh2c", "contract Marker\ncontract H2[1]\n    associate Next is H2\n    associate V\n    Self.(H2).V is Marker\n    Self.(H2).Next.(H2).V is not Marker\n    func near(self: ref/Self) -> ref/Self.(H2).V\n    func deep(self: ref/Self) -> ref/Self.(H2).Next.(H2).V\n    func deep3(self: ref/Self) -> ref/Self.(H2).Next.(H2).Next.(H2).V\n", "InvalidConstraint_Kd: contract H2_1: H2 | ...")]
-    [InlineData("guard", "nmr2-pos", PositiveMarks + PickMark + "func probe<T>(t: ref/T) -> i32\n    T is PM\n    let v = t.deep()\n    return pickm(v)\n", "")]
-    [InlineData("guard", "nmr2n-bare", BareMarks + PickMark + "func probe<T>(t: ref/T) -> i32\n    T is NB\n    let v = t.deep()\n    return pickm(v)\n", "UnprovenConstraint_Kd: return pickm(v)")]
-    [InlineData("guard", "nmr2n-self", NegatedMarks + PickMark + "func probe<T>(t: ref/T) -> i32\n    T is NM\n    return pickm(t)\n", "UnprovenConstraint_Kd: return pickm(t)")]
-    [InlineData("guard", "ntr2n-bare", BareMarks + PickText + "func probe<T>(t: ref/T) -> i32\n    T is NB\n    let v = t.deep()\n    return pickt(v)\n", "UnprovenConstraint_Kd: return pickt(v)")]
+    [InlineData("guard", "nmr2-pos", "alias One\nalias Two\n" + PositiveMarks + PickMark + "func probe<T>(t: ref/T) -> i32\n    T is PM\n    let v = t.deep()\n    return pickm(v)\n", "")]
+    [InlineData("guard", "nmr2n-bare", "alias One\nalias Two\n" + BareMarks + PickMark + "func probe<T>(t: ref/T) -> i32\n    T is NB\n    let v = t.deep()\n    return pickm(v)\n", "UnprovenConstraint_Kd: return pickm(v)")]
+    [InlineData("guard", "nmr2n-self", "alias One\nalias Two\n" + NegatedMarks + PickMark + "func probe<T>(t: ref/T) -> i32\n    T is NM\n    return pickm(t)\n", "UnprovenConstraint_Kd: return pickm(t)")]
+    [InlineData("guard", "ntr2n-bare", "alias One\nalias Two\n" + BareMarks + PickText + "func probe<T>(t: ref/T) -> i32\n    T is NB\n    let v = t.deep()\n    return pickt(v)\n", "UnprovenConstraint_Kd: return pickt(v)")]
     [InlineData("guard", "ns0", "func probe<s/T>(value: s/T) -> i32\n    s is not object\n    return 0\n", "")]
     [InlineData("guard", "nsem-c", "contract NS[9]\n    associate Next is NS\n    associate V\n    Self.(NS).V is not object\n    func near(self: ref/Self) -> ref/Self.(NS).V\n    func deep(self: ref/Self) -> ref/Self.(NS).Next.(NS).V\n    func deep3(self: ref/Self) -> ref/Self.(NS).Next.(NS).Next.(NS).V\n", "UnresolvedBinding_Kd: Self.(NS).V is not object | ...")]
     [InlineData("guard", "b1n4-noparent", "contract Tree[9]\n    associate Child is Tree\ncontract PTree[9]: Tree\n    Self.(Tree).Child is PTree\ngroup H\n    public func twice<T>(value: T.(Tree).Child.(Tree).Child) -> (T.(Tree).Child.(Tree).Child, T.(Tree).Child.(Tree).Child)\n        T is PTree\n        return (value, value)\n", "TransferRequired_Kd: return (value, value)")]
@@ -636,7 +636,7 @@ public sealed partial class RecursiveContractTest
     // as nts2c-rev above), and a use requiring i32 is refuted (ti32-2, 10.1). rv-g-tpos1 (one link) and tw2 (an associate no clause
     // states: no evidence) are guards.
     [InlineData("g1406", "rv-g-tpos2", PositiveTexts + TextOnly + "func probe<T>(t: ref/T) -> i32\n    T is KP\n    let v = t.deep()\n    return textOnly(v)\n", "")]
-    [InlineData("g1406", "rv-g-ntr2p", PositiveTexts + PickText + "func probe<T>(t: ref/T) -> i32\n    T is KP\n    let v = t.deep()\n    return pickt(v)\n", "")]
+    [InlineData("g1406", "rv-g-ntr2p", "alias One\nalias Two\n" + PositiveTexts + PickText + "func probe<T>(t: ref/T) -> i32\n    T is KP\n    let v = t.deep()\n    return pickt(v)\n", "")]
     [InlineData("g1406", "tpos3", PositiveTexts + TextOnly + "func probe<T>(t: ref/T) -> i32\n    T is KP\n    let v = t.deep3()\n    return textOnly(v)\n", "")]
     [InlineData("g1406", "tpos2i", PositiveTexts + TextOnly + "func probe<T, U>(t: ref/U) -> i32\n    U is T\n    T is KP\n    let v = t.deep()\n    return textOnly(v)\n", "")]
     [InlineData("guard", "rv-g-tpos1", PositiveTexts + TextOnly + "func probe<T>(t: ref/T) -> i32\n    T is KP\n    let v = t.near()\n    return textOnly(v)\n", "")]

@@ -148,7 +148,7 @@ public sealed partial class Binding
     // evaluation to its settle (BeginClearParts, EndClearParts), so a chain of works whose Types share their parts walks each part once,
     // not once per work. Its fixed inputs are the declaration contexts' states, which change during a request only through the change
     // signal's writer (Invalidated: AddProblem, FailPremise), so a moved signal begins a new query; the request binds no declaration (the
-    // engine runs after declarations are bound, capabilitiesReady) and runs inside one validation step (validationStep). Only a clear
+    // engine runs after declarations are bound, ProofsAnswer) and runs inside one validation step (validationStep). Only a clear
     // answer is kept, so a failed context is read, and joins the proof (ReadFailedDeclaration), at every query. Outside a request
     // the query is 0: no part is kept. A request begun inside another ends both queries (the outer one walks on without the memo).
     private uint ClearQuery()

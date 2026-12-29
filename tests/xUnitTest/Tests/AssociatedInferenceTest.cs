@@ -126,6 +126,16 @@ public partial class AssociatedInferenceTest
     public void AnInvalidatedInferenceConsumerRestsOnItsSource()
         => Assert.Equal("1*MissingContractImplementation_Kd", DiagnosticCorpus.RecordProfile("contract P\n    associate Item\ncontract C: P\n    func read() -> Self.Item\n    func other() -> i32\nstruct S\n    Self is C\n    Self is P\n    public func read() -> i32 => 1\npublic func main() => ()\n"));
 
+    // SPEC 8.3.2, 8.6.1, 9.7.3, 23.1.2 (PLAN Q-1724): the header of S's `w` waits for E's value, which has no source, so it binds inside the check of
+    // `S is W`. Its other part is read there as a header's is before the checks: its Type (D<B>'s X is the i32 that W asks for), while the
+    // condition that its use owes, and whether a nested Type is an associated one too, are judged behind the headers, each with its own record.
+    [Theory]
+    [InlineData("value", "D<B>.(Q).X", "MissingContractImplementation_Kd: Self is Q")]
+    [InlineData("condition", "D<N>.(Q).X", "MissingContractImplementation_Kd: Self is Q | UnsatisfiedConstraint_Kd: public func w(self: ref/Self, x: D<N>.(Q).X) -> E.(Q).X => $abort(\"w\")")]
+    [InlineData("ambiguous", "D<B>.X", "AmbiguousBinding_Kd: public func w(self: ref/Self, x: D<B>.X) -> E.(Q).X => $abort(\"w\") | MissingContractImplementation_Kd: Self is Q | MissingContractImplementation_Kd: Self is W")]
+    public void AHeaderThatBindsLateIsReadAsEveryHeader(string form, string part, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, "contract K\n    func k(self: ref/Self) -> i32\ncontract Q\n    associate X\n    func a(self: ref/Self) -> Self.X\nstruct B\n    Self is K\n    public func k(self: ref/Self) -> i32 => 1\nstruct N\nstruct D<T>\n    Self is Q when T is K\n        public func a(self: ref/Self) -> i32 => 1\n    public struct X\nstruct E\n    Self is Q\ncontract W\n    func w(self: ref/Self, x: i32) -> i32\nstruct S\n    Self is W\n    public func w(self: ref/Self, x: " + part + ") -> E.(Q).X => $abort(\"w\")\npublic func main() => ()\n", records);
+
     // SPEC 8.4.3, 8.5.1, 8.5.5 (G1554): V2 is MyNum entails Addable<V2>, the identity MyNum's `Addable<Self>` names at V2
     // (ConformanceInstance), so its Output is inferred from `added` (t1) or specified unqualified (t2), and a qualifier naming no
     // conformance of V2 is the qualifier's one record while Output is still inferred (t6; t6b's `mis` keeps its own record at its

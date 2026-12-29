@@ -18,7 +18,6 @@ public sealed partial class Binding
     private int assumptionDepth; // ObligationDepth when its evaluation began: an assumption is not read through a newer obligation.
     private int assumedReads; // The assumptions read in the running coinductive step (ProvisionalReads' temporary carrier; removal: PLAN G3284).
     private CapabilityWork? capabilityConsumer;
-    private bool capabilitiesReady;
     private BindingMode capabilityMode;
     private int capabilityEpoch; // The capability results' lifecycle: ClearCapabilityResults ends each epoch.
 
@@ -209,7 +208,6 @@ public sealed partial class Binding
 
     private void ResetCapabilities(BindingMode mode)
     {
-        this.capabilitiesReady = false;
         this.capabilityMode = mode;
         this.readings.Clear();
         this.ClearClosure();
@@ -269,7 +267,7 @@ public sealed partial class Binding
 
         type = this.MemberOf(type, scope, out _, out _); // R7-C2c2 c2-4 (design R1.1): the capability judge's subject is its class's Member
 
-        if (!this.capabilitiesReady)
+        if (!this.ProofsAnswer)
         {
             if (this.running && !derivation && this.TryLeafCapability(type, intrinsic.Intrinsic, out var concrete))
             {
