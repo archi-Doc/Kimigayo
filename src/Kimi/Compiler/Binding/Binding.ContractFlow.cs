@@ -652,7 +652,7 @@ public sealed partial class Binding
             ways.Relate([.. leaders], [.. takers]);
 
             // A place leads where it is contravariant or invariant, and takes where it is covariant or invariant; the inputs and the result of a callable that is an input change sides
-            // (`turned`). One of an abstract Type is invariant unless the Type is proven Copy (CopyFacts.Exclusive).
+            // (`turned`). One of an abstract Type is invariant unless the Type is proven Copy (CopyFacts.Exclusive). Past a shared layer alone nobody writes, so a result leads nothing back there.
             void Read(BoundType part, bool turned, bool inner)
             {
                 var inputs = TyCtxt.Inputs(part);
@@ -662,11 +662,11 @@ public sealed partial class Binding
                     One(type);
                     foreach (var (name, above, at) in Standing(type))
                     {
-                        var shared = !result && !inner && (above.PastShared || (above.ExclusiveLayers == 0 && at.PastShared));
+                        var shared = !inner && (above.PastShared || (above.ExclusiveLayers == 0 && at.PastShared));
                         var exclusive = above.ExclusiveLayers > 0 || copies.Exclusive(at);
                         var gives = result ^ turned ^ (above.Variance == OriginVariance.Contravariant) ^ (at.Variance == OriginVariance.Contravariant);
-                        _ = (exclusive || !gives) && leaders.Add(name);
-                        _ = (exclusive || gives) && (shared ? late : takers).Add(name);
+                        _ = (!gives || (exclusive && !(result && shared))) && leaders.Add(name);
+                        _ = (exclusive || gives) && (shared && !result ? late : takers).Add(name);
                         _ = (result || inner) && seen.Add(name);
                     }
 
