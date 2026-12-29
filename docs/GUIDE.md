@@ -4,7 +4,7 @@ Non-normative, compressed excerpts from [SPEC.md](SPEC.md), with conventions fro
 SPEC and its chapters control language meaning; STYLE controls conventions only. This guide adds no rules.
 Examples are independent fragments. Follow the links for omitted details. Check [LIBRARY.md](LIBRARY.md) for APIs
 and [STATUS.md](STATUS.md) for compiler support. A specification rule is not a claim of implementation.
-Source revision: SPEC at `81d0a63d1` (2026-12-28).
+Source revision: SPEC at `81d0a63d1` (2026-12-28); its accessors at `191dab428` (2026-12-30).
 
 ## 1. Source and programs
 
@@ -147,7 +147,7 @@ struct Counter
     var count: i32 = 0
 
     public computed isEmpty: bool
-        get() -> bool => self.count == 0
+        get() => self.count == 0
 
     public func advance(self: uniq/Self) => self.count += 1
 
@@ -189,8 +189,9 @@ func detailOf<T>(value: ref/T) -> T.(Describe).Detail
   No `self` means a Type function. Same-name receiver overloads must share one receiver shape.
   Use separate shared/exclusive names. Groups contain static members; there is no `static` modifier.
 - Stored Properties use `let`/`var` and always state their Type; one in a `group` also needs an initializer.
-  They optionally have `get` and a narrowed `private set`. `computed p: T` requires `get() -> T`; optional
-  `set(value: U) -> ()` may take a different Type. Instance accessor receivers are always shared for get and
+  They optionally have `get` and a narrowed `private set`. `computed p: T` requires `get()`, whose result
+  is `T`; optional `set(value: U)` may take a different Type. An accessor writes no result Type, so a `->` after its
+  parameters is an error. Instance accessor receivers are always shared for get and
   exclusive for set; a written receiver can only add an Origin. Updates and consumption are functions. The result of
   a custom or computed getter is a value, never the storage: `owner.point.x = 1` is then an error.
 - Enums declare `Name` or `Name(T, U)` Cases. Construct `Outcome.Value(1)`, `Outcome<i32>.Value(1)`, or `.Value(1)`

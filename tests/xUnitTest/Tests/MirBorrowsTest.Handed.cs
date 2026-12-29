@@ -2023,15 +2023,14 @@ public sealed partial class MirBorrowsTest
             Assert.InRange(work, 1, 24 * n);
             if (by == "Mw")
             {
-                // Each of the 2 (n + 1) columns, five paths a reading, is read once to find the circle, and with each of them held in turn all are read once (PLAN G2676, G3021); two more
-                // are read outside it. Before any is held, each column is read once more for what it owes whatever the circle publishes (PLAN G3186); no row stands so, and none is read
-                // again. The one use in a body reads once more each path that the evidence rests on, for what it supplies (SPEC 15.8.2; PLAN G3151): two of each Vi,
-                // the 2n + 1 of S beside the use's own, and that to Mw.
-                Assert.Equal((20 * (n + 1) * (n + 1)) + (24 * (n + 1)) + 2, use);
+                // Each of the 2 (n + 1) columns, five paths a reading, is read five times (SPEC 8.3.3; DECISIONS Q89): to find the circle, for what it owes whichever ways hold, for all that it owes,
+                // again as each has grown, and for what implementations take; two more are read outside it. The one use in a body reads once more each path that the evidence rests on, for what
+                // it supplies (SPEC 15.8.2; PLAN G3151): two of each Vi, the 2n + 1 of S beside the use's own, and that to Mw.
+                Assert.Equal((54 * (n + 1)) + 2, use);
             }
             else
             {
-                Assert.InRange(use, 1, 20 * (n + 1) * (n + 1));
+                Assert.InRange(use, 1, 54 * (n + 1));
             }
 
             Assert.InRange(closes, 0, 48 * n);
