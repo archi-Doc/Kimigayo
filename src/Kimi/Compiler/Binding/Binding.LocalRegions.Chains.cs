@@ -956,9 +956,9 @@ public sealed partial class Binding
     // SPEC 15.8.2 ("from which the body's relations lead to no fixed or finite Origin through the inner nodes of a chain"): whether they lead from
     // `region`, of a body whose relations are complete, to an end (NodeOf) or to an Origin that rests on a failure, in some Semantics case: read in the
     // case with every borrow, as a present relation stays present. A meet is an end here also where an operand has no choice, so that 15.6.5 gives
-    // none (PLAN G2953). A relation that only checks leads as any does (LocalRegion.CheckedTargets), though ChainsOf, which candidates are read from, passes it over: from each region that the
-    // chains reach, the chains of what such a relation has below it are read in turn, each region once (CheckedSteps). So are those of the region that a slot holds: such a relation gave it no
-    // value for the slot to take, and one formed before the slot stands on that region alone.
+    // none (PLAN G2953). A relation that only checks leads as any does (LocalRegion.CheckedTargets), though ChainsOf, which candidates are read from, passes it over. So where the body has one, all
+    // that stands directly below a region, and all that the region is by its value (a meet operand by operand, as StandingBounds reads one), either leads itself or is an inner node whose own
+    // entries are read in turn, each region once (CheckedSteps). Nothing is passed over, as a caller may not choose what a relation that was passed over asks.
     private bool LowersLead(BoundOrigin region)
     {
         var (body, mask) = (this.RegionBody(region), this.PairMask(region));
@@ -985,10 +985,9 @@ public sealed partial class Binding
                     continue;
                 }
 
-                for (var k = 0; k < row.CheckedTargets?.Count; k++)
+                for (var k = 0; k < row.BelowCount + (row.CheckedTargets?.Count ?? 0); k++)
                 {
-                    var read = this.ReadTarget(row.CheckedTargets[k], body, mask);
-                    if (this.NodeOf(read, region.Body) != RelationNode.Inner || (Enter(read) && Ends(read)))
+                    if (Leads(Read(k < row.BelowCount ? row.Below(k).Origin : row.CheckedTargets![k - row.BelowCount])))
                     {
                         return true;
                     }
@@ -996,16 +995,14 @@ public sealed partial class Binding
 
                 foreach (var entry in row.Published)
                 {
-                    var read = this.ReadTarget(entry.Origin, body, mask);
-                    if (this.NodeOf(read, region.Body) == RelationNode.Inner && Enter(read) && Ends(read))
+                    var value = Read(entry.Origin);
+                    for (var k = 0; k < AtomCount(value); k++)
                     {
-                        return true;
+                        if (Leads(AtomAt(value, k)))
+                        {
+                            return true;
+                        }
                     }
-                }
-
-                for (var k = 0; k < row.BelowCount; k++)
-                {
-                    Enter(this.ReadTarget(row.Below(k).Origin, body, mask)); // in whatever case it stands: more is followed, never less
                 }
             }
 
@@ -1027,6 +1024,15 @@ public sealed partial class Binding
             scratch.Work.Add(node);
             return true;
         }
+
+        // An entry in the case with every borrow; it is entered as written too, as its values of the other cases stand there.
+        BoundOrigin Read(BoundOrigin entry)
+        {
+            Enter(entry);
+            return this.ReadTarget(entry, body, mask);
+        }
+
+        bool Leads(BoundOrigin node) => this.NodeOf(node, region.Body) != RelationNode.Inner || (Enter(node) && Ends(node));
 
         bool Ends(BoundOrigin node) => this.ChainsOf(node, node, body, mask) is { Count: not 0 } or { Resting: not null };
     }

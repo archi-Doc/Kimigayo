@@ -10,6 +10,133 @@ namespace XunitTest;
 // two raw Borrows agree by the premises alone (TwoRawBorrowsNeverAgreeByBeingAnchors).
 public partial class TypeIdentityTest
 {
+    // The everyday uses of one holder whose Origin the body infers: each row says what its program does. The statement that a record names, written before the last line, ends or changes what the
+    // holder has, and is refused.
+    private const string Everyday = """
+        group Words
+            public func size(text: ref/string) -> isize => Text.utf8(text).length
+        contract Visitor<T>
+            func visit(self: uniq/Self, item: T)
+        struct Longest {origin w}
+            Self is Visitor<ref{w}/string>
+            public var word: ref{w}/string
+            public init(word: ref{w}/string) => self.word = word
+            public func visit(self: uniq/Self, item: ref{w}/string)
+                if Words.size(item) > Words.size(self.word) => self.word = item
+        struct Page {origin w}
+            Self is Visitor<ref{w}/string>
+            public var lines: Array<ref{w}/string>
+            public init() => self.lines = []
+            public func visit(self: uniq/Self, item: ref{w}/string) => self.lines.append(item)
+        struct Dial {origin r}
+            Self is Visitor<ref{r}/i32>
+            public var last: ref{r}/i32
+            public init(first: ref{r}/i32) => self.last = first
+            public func visit(self: uniq/Self, item: ref{r}/i32) => self.last = item
+        struct Last {origin w}
+            Self is Visitor<ref{w}/string>
+            Self is Knows<ref{w}/string>
+            public var item: Option<ref{w}/string>
+            public init() => self.item = .None
+            public func visit(self: uniq/Self, item: ref{w}/string) => self.item = .Some(item)
+            public func knows(self: ref/Self, item: ref{w}/string) -> bool
+                return match self.item
+                    .Some(let old) => old == item
+                    .None => false
+        contract Knows<T>
+            func knows(self: ref/Self, item: T) -> bool
+        contract Stack<T>
+            func push(self: uniq/Self, item: T)
+            func take(self: uniq/Self) -> Option<T>
+        struct ArrayStack<T>
+            Self is Stack<T>
+            var items: Array<T>
+            public init() => self.items = []
+            public func push(self: uniq/Self, item: T) => self.items.append(item@move)
+            public func take(self: uniq/Self) -> Option<T> => self.items.pop()
+        struct Node
+            public let value: i32
+            public let children: Array<Node>
+            public init(value: i32, children: Array<Node>)
+                self.value = value
+                self.children = children@move
+        func walk<V>(words: ref{origin w}/Array<string>, visitor: uniq/V)
+            V is Visitor<ref{w}/string>
+            for word in words => visitor.visit(word)
+        func copyAll<I, V>(items: I, into: uniq/V)
+            I is Iterator
+            V is Visitor<I.(Iterator).Item>
+            var rest = items@move
+            loop
+                match rest.next()
+                    .Some(let item) => into.visit(item@move)
+                    .None => return
+        func show<V, T>(visitor: uniq/V, item: T)
+            V is Visitor<T>
+            visitor.visit(item@move)
+        func warn<V>(visitor: uniq/V, text: ref{origin t}/string)
+            V is Visitor<ref{t}/string>
+            visitor.visit(text)
+        func seenBefore<S>(store: uniq/S, word: ref{origin w}/string) -> bool
+            S is Visitor<ref{w}/string>
+            S is Knows<ref{w}/string>
+            let seen = store.knows(word)
+            store.visit(word)
+            return seen
+        func longest<I>(words: I, start: ref{origin a}/string) -> ref{a}/string
+            I is Iterator
+            I.(Iterator).Item is ref{a}/string
+            var rest = words@move
+            var best = start
+            loop
+                match rest.next()
+                    .Some(let word)
+                        if Words.size(word) > Words.size(best) => best = word
+                    .None => return best
+        func pick<T, U>(old: T, new: U, better: bool) -> T
+            T is U
+            return if better => new@move else => old@move
+        func total<S>(root: ref{origin t}/Node, stack: uniq/S) -> i32
+            S is Stack<ref{t}/Node>
+            var sum: i32 = 0
+            stack.push(root)
+            loop
+                match stack.take()
+                    .Some(let node)
+                        sum += node.value
+                        for child in node.children => stack.push(child)
+                    .None => return sum
+        public func main()
+            var fruit: Array<string> = ["pear", "strawberry", "fig"]
+            var trees: Array<string> = ["oak", "horse chestnut"]
+            let morning: i32 = 12
+            var evening: i32 = 17
+
+        """;
+
+    [Theory]
+    [InlineData("the longest word of a list, by a visitor", "var best = Longest.init(fruit[0]@ref)\nwalk(fruit@ref, best@uniq)\nConsole.writeLine(best.word)", "CallActivationConflict_Kd: fruit.clear()")]
+    [InlineData("the longest word of two lists, by one visitor", "var best = Longest.init(fruit[0]@ref)\nwalk(fruit@ref, best@uniq)\nwalk(trees@ref, best@uniq)\nConsole.writeLine(best.word)", "CallActivationConflict_Kd: trees.clear()")]
+    [InlineData("a closure that prints the longest word", "let report = func [fruit@ref] ()\n    var best = Longest.init(fruit[0]@ref)\n    walk(fruit, best@uniq)\n    Console.writeLine(best.word)\nreport()", "")]
+    [InlineData("the longest word of two lists, by their iterators", "var best = fruit[0]@ref\nbest = longest(fruit.iterate(), best)\nbest = longest(trees.iterate(), best)\nConsole.writeLine(best)", "CallActivationConflict_Kd: trees.clear()")]
+    [InlineData("a page that takes the words of a list", "var page = Page.init()\ncopyAll(fruit.iterate(), page@uniq)\nfor line in page.lines => Console.writeLine(line@follow)", "CallActivationConflict_Kd: fruit.clear()")]
+    [InlineData("the sum of a tree, by a stack of its nodes", "let tree = Node.init(1, [Node.init(2, []), Node.init(3, [Node.init(4, [])])])\nvar stack: ArrayStack<ref/Node> = ArrayStack.init()\nConsole.writeLine(\"\\(total(tree@ref, stack@uniq))\")", "")]
+    [InlineData("the words that follow themselves, by the last one seen", "var last = Last.init()\nfor word in fruit\n    if seenBefore(last@uniq, word) => Console.writeLine(word)", "")]
+    [InlineData("the longest word so far, in a `var`", "var best = fruit[0]@ref\nfor word in fruit => best = pick(best, word, Words.size(word) > Words.size(best))\nConsole.writeLine(best)", "CallActivationConflict_Kd: fruit.clear()")]
+    [InlineData("a dial that shows the last value given", "var dial = Dial.init(morning@ref)\nshow(dial@uniq, evening@ref)\nConsole.writeLine(\"\\(dial.last@follow)\")", "ComparisonLoanConflict_Kd: evening = 0")]
+    [InlineData("the last warning given", "var log = Last.init()\nwarn(log@uniq, fruit[0]@ref)\nwarn(log@uniq, trees[0]@ref)\nif log.knows(trees[0]@ref) => Console.writeLine(\"oak\")", "")]
+    public void AHolderIsUsedByAContract(string does, string body, string record)
+    {
+        var lines = body.Split('\n');
+        CompilationTestHelper.AssertRecordsAtLines(does, Everyday + Indented(lines), string.Empty);
+        if (record.Length != 0)
+        {
+            CompilationTestHelper.AssertRecordsAtLines($"{does}, changed", Everyday + Indented([.. lines[..^1], record[(record.IndexOf(": ", StringComparison.Ordinal) + 2)..], lines[^1]]), record);
+        }
+
+        static string Indented(string[] lines) => string.Concat(lines.Select(static x => $"    {x}\n"));
+    }
+
     private const string Boxes = "contract Hold<E>\n    func put(self: uniq/Self, e: E)\nstruct Box {origin c}\n    Self is Hold<ref{c}/i32>\n    public var v: ref{c}/i32\n    public init(v: ref{c}/i32) => self.v = v\n    public func put(self: uniq/Self, e: ref{c}/i32) => self.v = e\nfunc store<B, E>(b: uniq/B, e: E)\n    B is Hold<E>\n    b.put(e@move)\ncontract Sink<E>\n    func take(self: uniq/Self, e: E) -> ()\nstruct Last {origin a, origin o}\n    a outlives o\n    Self is Sink<ref{a}/i32>\n    let s: uniq{o}/ref{a}/i32\n    public init(s: uniq{o}/ref{a}/i32) => self.s = s\n    public func take(self: uniq/Self, e: ref{a}/i32) -> () => self.s@follow = e\nfunc each<F>(x: ref{origin p}/i32, cb: uniq/F) -> ()\n    F is Sink<ref{p}/i32>\n    cb.take(x)\nfunc latest<T, U>(old: T, new: U) -> U\n    T is U\n    return old@move\nstruct Cell<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\n    public func put<U>(self: uniq/Self, u: U)\n        U is T\n        self.v = u@move\ncontract Same<E>\n    func same(self: ref/Self, e: E) -> bool\nstruct Key {origin c}\n    Self is Same<ref{c}/i32>\n    public let v: ref{c}/i32\n    public init(v: ref{c}/i32) => self.v = v\n    public func same(self: ref/Self, e: ref{c}/i32) -> bool => self.v@follow == e@follow\nfunc ask<B, E>(b: ref/B, e: E) -> bool\n    B is Same<E>\n    return b.same(e@move)\n";
 
     private const string Opts = "group Fixed\n    public let ten: i32 = 10\ncontract Has\n    associate Item\nstruct Opt {origin d}\n    Self is Has\n    associate Item is Option<ref{d}/i32>\n    public init() => ()\nfunc put<J>(h: ref/J, cell: uniq/J.(Has).Item, y: Option<ref{origin b}/i32>) -> ()\n    J is Has\n    J.(Has).Item is Option<ref{b}/i32>\n    cell@follow = y\nfunc st<T>(v: T) -> Option<ref{static}/i32>\n    T is Option<ref{static}/i32>\n    return v@move\ncontract Conv<X>\n    func conv(self: ref/Self, x: X) -> Option<ref{static}/i32>\nstruct Cs\n    Self is Conv<Option<ref{static}/i32>>\n    public init() => ()\n    public func conv(self: ref/Self, x: Option<ref{static}/i32>) -> Option<ref{static}/i32> => x\nfunc sc<K, T>(k: K, v: T) -> Option<ref{static}/i32>\n    K is Conv<T>\n    return k.conv(v@move)\nfunc pair<T, U>(v: T, w: U) -> i32\n    T is Option<ref{static}/i32>\n    T is U\n    return 1\nfunc fill(c: uniq/Option<ref{origin a}/i32>, x: ref{a}/i32) -> () => c@follow = .Some(x)\nstruct S\n    public var x: i32\n    public init() => self.x = 7\n";
@@ -147,6 +274,7 @@ public partial class TypeIdentityTest
     [InlineData("nested", Give, "let j = func [] ()\n            var m: %origin v% = .None\n            let t: %static% = .Some(K.init(sink))\n            let r = give(m@move, t@move)\n            return r@move\n        return j()")]
     [InlineData("chain", Same, "var m: %origin v% = .None\n        same(n@ref, m@ref)\n        same(m@ref, s@ref)\n        return n@move")]
     [InlineData("waiting-slot", Same, "let m = n@uniq\n        put(m, s@move)\n        return n@move")]
+    [InlineData("meet", Give, "var b: %origin v% = .None\n        var m: %u and v% = .None\n        let r = give(m@move, s@move)\n        return r@move")]
     [InlineData("argument", Converts, "let g = Gv.init()\n        let r = give(g@ref, n@move, s@move)\n        return r@move")]
     [InlineData("projection", Projects, "let j: H{u} = H.init()\n        let r = give(j@ref, n@move, s@move)\n        return r@move")]
     [InlineData("condition", Swaps, "let w: W<%u%, %origin v%> = W.init()\n        return w.swap(s@move)")]

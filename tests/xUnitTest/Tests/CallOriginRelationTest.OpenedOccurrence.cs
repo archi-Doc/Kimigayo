@@ -458,6 +458,23 @@ public partial class CallOriginRelationTest
         }
     }
 
+    // SPEC 8.3.3, 15.6.1 (Q-1720's join with Q-1719): a Callable's relation that one condition left to the body proves every condition that needs it, whichever the Type's formation asked and whichever the
+    // use asks. Fail-before: every -v was refused at Held.init, while a proof found the relation by the condition that left it.
+    [Theory]
+    [InlineData("the use asks for uniq-v", "Gives", "Gives2", "G.ten@ref", "")]
+    [InlineData("the formation asks for uniq-v", "Gives2", "Gives", "G.ten@ref", "")]
+    [InlineData("the use asks for uniq-i", "Gives", "Gives2", "own[0]@ref", "UnsatisfiedOriginRelation_Kd: let n = use(w.k@ref)")]
+    [InlineData("the formation asks for uniq-i", "Gives2", "Gives", "own[0]@ref", "UnsatisfiedOriginRelation_Kd: let n = use(w.k@ref)")]
+    public void ARelationLeftToTheBodyProvesEveryConditionThatNeedsIt(string form, string held, string used, string given, string records)
+    {
+        var program = "func sink(x: ref{static}/i32) -> i32 => 1\ngroup G\n    public let ten: i32 = 10\ncontract Gives\n    func go(self: ref/Self) -> i32\ncontract Gives2\n    func go2(self: ref/Self) -> i32\n" +
+            "struct W<F, X>\n    Self is Gives when F is Callable<(X) -> i32>, X is Copy\n        public func go(self: ref/Self) -> i32 => self.f(self.x)\n" +
+            "    Self is Gives2 when F is Callable<uniq, (X) -> i32>, X is Copy\n        public func go2(self: ref/Self) -> i32 => 2\n    public let f: F\n    public let x: X\n    public init(f: F, x: X)\n        self.x = x@move\n        self.f = f@move\n" +
+            $"struct Held<K>\n    K is {held}\n    public let k: K\n    public init(k: K) => self.k = k@move\nfunc use<K>(k: ref/K) -> i32\n    K is {used}\n    return k.{(used == "Gives" ? "go" : "go2")}()\n" +
+            $"public func main()\n    let own: Array<i32> = [343, 7]\n    let s: (ref{{static}}/i32) -> i32 = sink\n    var c = {given}\n    let w = Held.init(W.init(s@move, c))\n    let n = use(w.k@ref)\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+    }
+
     // SPEC 8.8.2, 8.9.2, 10.8, 15.6.1 (DECISIONS R7-M390): the relations that proving a path's `when` condition or an alternative of an `or` needs bound no region of the call; it owes them against the solution, each way's, unless a
     // way that is Proven needs nothing. So a `var`, whose regions the body decides, proves the receiver's clause at the receiver's Origins (needed), and one that also holds a value at an unrelated Origin does not, but where another way
     // is free. `~` is the Origin of the second value. The clause stands on the receiver's Type, for an operator and a method, on the method and on a function; with no path (alternative, own) no conformance publishes a condition.
