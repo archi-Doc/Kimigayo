@@ -224,11 +224,11 @@ public sealed partial class Binding
     // one leave the same facts: what the proof read (ProofReads) and what it rests on.
     private ConstraintProof ProofInRequest(BoundType type, BindingSymbol contract, BoundConformance? selected, int candidates, BindingScope scope, QuerySite site, out BoundConformancePath? evidence)
     {
+        this.BeginProof(site); // First, as it may open the site that the key names.
         var (hold, asking) = (this.InferenceRequestOpen ? this.inferenceOpen.Hold : -1, this.openingCall is { } call ? SourceRef.Of(call) : default);
         var owing = this.owedRows.Count != 0 && this.runningSite.Node is { } use ? SourceRef.Written(this.VerdictUse(use)) : default;
         var state = new ProofState(SerialOf(scope), hold, this.originStateVersion, this.regionVersion, this.FormationRead, this.readsGiven, this.conformanceChecks != 0, this.permitClosureReceivers, asking, owing, this.formingBody);
         var key = (type, contract, scope, state);
-        this.BeginProof(site);
         if (!this.requestProofs.TryGetValue(key, out var known))
         {
             var (mark, cause) = (this.BeginAnswer(), this.failedCause);

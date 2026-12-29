@@ -962,7 +962,7 @@ public sealed partial class Binding
     private bool LowersLead(BoundOrigin region)
     {
         var (body, mask) = (this.RegionBody(region), this.PairMask(region));
-        if (Ends(region))
+        if (this.ChainsOf(region, region, body, mask) is { Count: not 0 } or { Resting: not null })
         {
             return true;
         }
@@ -1013,16 +1013,12 @@ public sealed partial class Binding
             this.ReturnRegionScratch(scratch);
         }
 
-        // Whether `node` was not read yet; it is, from here on.
-        bool Enter(BoundOrigin node)
+        void Enter(BoundOrigin node)
         {
-            if (!scratch.Reads.Add(new(node)))
+            if (scratch.Reads.Add(new(node)))
             {
-                return false;
+                scratch.Work.Add(node);
             }
-
-            scratch.Work.Add(node);
-            return true;
         }
 
         // An entry in the case with every borrow; it is entered as written too, as its values of the other cases stand there.
@@ -1032,9 +1028,12 @@ public sealed partial class Binding
             return this.ReadTarget(entry, body, mask);
         }
 
-        bool Leads(BoundOrigin node) => this.NodeOf(node, region.Body) != RelationNode.Inner || (Enter(node) && Ends(node));
-
-        bool Ends(BoundOrigin node) => this.ChainsOf(node, node, body, mask) is { Count: not 0 } or { Resting: not null };
+        // Whether `node` is no inner node alone; one that is, is read in its turn.
+        bool Leads(BoundOrigin node)
+        {
+            Enter(node);
+            return this.NodeOf(node, region.Body) != RelationNode.Inner;
+        }
     }
 
     // RegionEnds' ends as the walk keeps them, appended to `into`.
