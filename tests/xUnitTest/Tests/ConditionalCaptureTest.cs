@@ -146,12 +146,14 @@ public sealed class ConditionalCaptureTest
     public void AnIdentityThatDoesNotFixACapturedTypeGivesItNothing(string function, string codes)
         => Assert.Equal(codes, Codes(function));
 
-    // SPEC 7.7.2, 8.3.3 Limits, 23.1.2 (Q-1612): a capture whose Copy proof reads a table cut at the premises' limit is that limit's one
-    // record, at the literal, whether the premise that would prove it is written past the limit (the proof held while the body was
-    // bound, and MIR read the end's: an internal error) or none is; an entry that owes no Copy reaches no limit.
+    // SPEC 7.7.2, 8.3.3 Limits, 23.1.2 (Q-1612, Q-1753): a Copy proof found before the premises' limit stands, in MIR too: two links are one
+    // step of the identity, so 78 of them name the captured Type. A capture that rests on the cut reading itself is that limit's one record,
+    // at the literal: 79 links name another Type, and `Owned` gives no Copy. An entry that owes no Copy reaches no limit.
     [Theory]
-    [InlineData("Up is Copy", "func () -> i32", nameof(DiagnosticCode.AnalysisLimit_Kd))]
-    [InlineData("Up is Copy", "func [x] () -> i32", nameof(DiagnosticCode.AnalysisLimit_Kd))]
+    [InlineData("Up is Copy", "func () -> i32", null)]
+    [InlineData("Up is Copy", "func [x] () -> i32", null)]
+    [InlineData("Next.(Pq).Up is Copy", "func () -> i32", nameof(DiagnosticCode.AnalysisLimit_Kd))]
+    [InlineData("Next.(Pq).Up is Copy", "func [x] () -> i32", nameof(DiagnosticCode.AnalysisLimit_Kd))]
     [InlineData("Up is Owned", "func () -> i32", nameof(DiagnosticCode.AnalysisLimit_Kd))]
     [InlineData("Up is Owned", "func [x] () -> i32", nameof(DiagnosticCode.AnalysisLimit_Kd))]
     [InlineData("Up is Copy", "func [x@move] () -> i32", null)]

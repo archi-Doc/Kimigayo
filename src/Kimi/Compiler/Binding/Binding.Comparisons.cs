@@ -91,6 +91,7 @@ public sealed partial class Binding
         // SPEC 13.4, 3.8: the terminal Types are equal under the Type relation, which relates Never only to itself, or one operand is Never:
         // the right one's own Type here, as applicability fitted a Never left one to the right; a Never terminal below a layer is ordinary.
         if (!ReferenceEquals(operand, BoundType.Never) &&
+            !(left.IsPointer && this.SameStructuralPart(left, right)) && // SPEC 5.1: two pointers are compared whatever Origins their pointees name.
             !this.IsSubtype(this.RegionValuesAt(right, binary.Right), this.RegionValuesAt(left, binary.Left), out var failure))
         {
             if (this.CommonOriginType(left, right, binary, out _) is not { } common)

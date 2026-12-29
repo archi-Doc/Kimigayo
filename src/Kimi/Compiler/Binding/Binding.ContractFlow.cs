@@ -127,7 +127,7 @@ public sealed partial class Binding
         var named = this.ClauseOrigins(clauses);
         named.ForEach(x => Node(x, adds: true));
         var shown = origins.Count; // A clause is a part of the contract, so what it names is one of these.
-        var copies = new TyCtxt.CopyFacts(this, view.Premises!.SelectionView);
+        var copies = this.types.Copies(view.Premises!.SelectionView);
         var callables = Array.ConvertAll(handed.ToArray(), callable => this.CallableNodes(callable, Node, shown, meets, ClausesOf(callable), copies));
         if (unstated || origins.Count > TyCtxt.FlowBound)
         {
@@ -439,7 +439,7 @@ public sealed partial class Binding
         var (ways, member, formed, one) = (new DeclaredWays(), itself.Member!, handed is not null, new HashSet<BoundType>(ReferenceEqualityComparer.Instance));
         var forms = new Dictionary<BoundType, BoundType>(ReferenceEqualityComparer.Instance);
         var parameters = this.types.AsDeclared(member.Target, null, null); // The parameters alone: no Self and no Contract argument that a caller wrote by them.
-        var copies = new TyCtxt.CopyFacts(this, view.Premises!.SelectionView);
+        var copies = this.types.Copies(view.Premises!.SelectionView);
         var functions = this.types.HandedCallables(declared.Signature, out var past);
         if (!past.IsEmpty || !formed || this.ClauseTypes(declared.Member, view) is not { } clauses)
         {

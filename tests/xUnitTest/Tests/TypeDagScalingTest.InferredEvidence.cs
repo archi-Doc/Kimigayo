@@ -205,22 +205,26 @@ public partial class TypeDagScalingTest
         static string Doubled(string type, int n) => type.Replace("[", string.Concat(Enumerable.Repeat("Db<", n))).Replace("]", string.Concat(Enumerable.Repeat(">.(Q).Y", n)));
     }
 
-    // PLAN G3546, G3780 (SPEC 8.5.5, 8.3.2: valid; IMPL A.4): in a chain of values as long as the program, each reading the next one under a
-    // premise, no value's evidence is formed inside another's (Binding.HasImage). Formed so, each shape passes the compile stack at this length.
-    [Theory]
-    [InlineData("chain")]
-    [InlineData("turns")]
-    [InlineData("ring")]
-    [InlineData("specified")]
-    [InlineData("specified-arguments")]
-    public void ALongChainOfPremisesEntersNoEvidenceInAnother(string shape)
-        => Assert.Empty(CompilationTestHelper.BindingErrors(MinimalEmissionTest.Analyze(shape switch
-        {
-            "chain" => Verification.AssociatedInferenceWorkloads.ValueAndPremiseChain(30_000),
-            "turns" => Verification.AssociatedInferenceWorkloads.ValueAndPremiseChainInTurns(30_000),
-            "ring" => Verification.AssociatedInferenceWorkloads.ValueAndPremiseChainAboveRing(30_000),
-            "specified" => Verification.AssociatedInferenceWorkloads.SpecifiedValueChain(30_000),
-            "specified-arguments" => Verification.AssociatedInferenceWorkloads.SpecifiedValueChainInArguments(30_000),
-            _ => throw new ArgumentOutOfRangeException(nameof(shape)),
-        })));
+    // A class, so a collection, of its own, which runs beside the others (LongestCollectionsFirst).
+    public sealed class PremiseChainTests
+    {
+        // PLAN G3546, G3780 (SPEC 8.5.5, 8.3.2: valid; IMPL A.4): in a chain of values as long as the program, each reading the next one under a
+        // premise, no value's evidence is formed inside another's (Binding.HasImage). Formed so, each shape passes the compile stack at this length.
+        [Theory]
+        [InlineData("chain")]
+        [InlineData("turns")]
+        [InlineData("ring")]
+        [InlineData("specified")]
+        [InlineData("specified-arguments")]
+        public void ALongChainOfPremisesEntersNoEvidenceInAnother(string shape)
+            => Assert.Empty(CompilationTestHelper.BindingErrors(MinimalEmissionTest.Analyze(shape switch
+            {
+                "chain" => Verification.AssociatedInferenceWorkloads.ValueAndPremiseChain(30_000),
+                "turns" => Verification.AssociatedInferenceWorkloads.ValueAndPremiseChainInTurns(30_000),
+                "ring" => Verification.AssociatedInferenceWorkloads.ValueAndPremiseChainAboveRing(30_000),
+                "specified" => Verification.AssociatedInferenceWorkloads.SpecifiedValueChain(30_000),
+                "specified-arguments" => Verification.AssociatedInferenceWorkloads.SpecifiedValueChainInArguments(30_000),
+                _ => throw new ArgumentOutOfRangeException(nameof(shape)),
+            })));
+    }
 }

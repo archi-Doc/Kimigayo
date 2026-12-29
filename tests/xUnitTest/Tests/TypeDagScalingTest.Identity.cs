@@ -35,6 +35,26 @@ public partial class TypeDagScalingTest
     public void AnIdentityCycleIsFoundWithoutADepthBound(string shape)
         => Assert.Equal("1*InvalidConstraint_Kd", DiagnosticCorpus.RecordProfile(IdentitySource(shape, 70)));
 
+    // SPEC 8.3.3 (PLAN G3983): a chain of n identities that only the argument of a projection closes, itself i64, has a finite expansion: its
+    // classes are found to end in a number of rounds that does not grow with n (EndClasses), whichever premise stands first.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AChainClosedByAnArgumentEndsInLinearWork(bool back)
+    {
+        var (small, large) = (Work(back, 100), Work(back, 200));
+        Assert.True(small >= 200 && large <= 2 * small, $"{small} at 100, {large} at 200");
+
+        static int Work(bool back, int n)
+        {
+            var premises = Enumerable.Range(0, n).Select(i => $"    T{i} is Option<{(i + 1 < n ? $"T{i + 1}" : "U.(E<T0>).Out")}>\n").Append("    U.(E<T0>).Out is i64\n").Append("    U is E<T0>\n");
+            var c = MinimalEmissionTest.Analyze($"contract E<X>\n    associate Out\nfunc f<{string.Concat(Enumerable.Range(0, n).Select(static i => $"T{i}, "))}U>(v: T0) -> i32\n" +
+                string.Concat(back ? premises.Reverse() : premises) + "    return 0\npublic func main() -> ()\n    return\n");
+            Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+            return c.Binding.IdentityClassWork;
+        }
+    }
+
     // SPEC 8.3.3, Recursive Contracts (PLAN G2978): a chain of n Contracts `Ci<A>: Tree` with `Self.(Tree).Child is Ci+1<A>` is valid, and
     // closed to a ring it is one cycle, each member with its record. The walk over the declarations is iterative (n past every limit and
     // past a stack's depth), visits each Contract and each Constraint once, and is asked once a pass.
@@ -455,57 +475,61 @@ public partial class TypeDagScalingTest
         }
     }
 
-    // PLAN G881 with G881b (the owner's O-321 (b); SPEC 8.3.3 Limits, 23.1.1): the extension rounds end at
-    // Binding.PremiseClosureLimit. Pq's path equation `Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up` (allowed) supplies one deeper
-    // identity a round through row (5)'s mate, so with Inner supplied at `T` + 2k times `.(Pq).Next` + `.(Pq).Up` the request for
-    // `T.(Pq).Up is Inner` is proven (valid: SPEC 8.3.2, 8.2.3) and its mate walks grow with the cube of k (asserted within x16 per x2).
-    // e2-7 (G1406-9 to G1406-11, SPEC 8.2.3; the owner's decision of 11-27, (a); G1406-38): a closure is a function of (root, G), and
-    // one closure serves each Dec component of T(G) (R7-C2c3 k32fix: row (5) at its root walks the component's projection members),
-    // so two closures (f's for `T`, `T.(Pq).Next`, `T.(Pq).Next.(Pq).Next` and `T.(Pq).Up`; Pq's for `Self`, `Self.(Pq).Up`,
-    // `Self.(Pq).Next.(Pq).Up` and their chains) spend the budget at every k, whoever asks, and each prefix of the premise past
-    // `T.(Pq).Next.(Pq).Next` takes one round: 2 rounds more per k. A found row stands (8.3.3), so
-    // the request is proven through k = limit + 2 (spm-a's program; G1406-19, G1406-20). With Inner at the odd depth
-    // 2 (limit + 2) - 1 (invalid: the equation's stride is 2, 8.2.3) or nowhere (invalid) it is refused at the limit: the limit's one
-    // Resource record at the use, naming the limit, and no Proof or Language record. A call that does not stand at the Origins of its use is asked in
-    // the selection's view too (SPEC 10.1), a scope with closures of its own, so its rounds are made twice. They are the closures that spend the budget
-    // (at the odd depth also `T.(Pq).Next.(Pq).Up`'s, Inner's class) times the limit and the prefixes', beside those of Pq's own chain
-    // (PLAN G2978: a finite chain past the limit), which are not counted.
-    [Fact]
-    public void ExtensionRoundsEndAtTheRoundLimit()
+    // A class, so a collection, of its own, which runs beside the others (LongestCollectionsFirst).
+    public sealed class RoundLimitTests
     {
-        const int Limit = Kimi.Compiler.Binding.PremiseClosureLimit;
-        var (p4, p8, p16, edge, past) = (Proven(4), Proven(8), Proven(16), Proven(Limit + 1), Proven(Limit + 2));
-        Assert.True(p8.Rounds - p4.Rounds == 8 && p16.Rounds - p8.Rounds == 16, $"rounds {p4.Rounds}, {p8.Rounds}, {p16.Rounds}; {edge.Rounds}, {past.Rounds} past the limit");
-        Assert.True(p8.Work <= 16 * p4.Work && p16.Work <= 16 * p8.Work, $"mate work {p4.Work}, {p8.Work}, {p16.Work} at 4, 8, 16; {edge.Work} at the edge");
-        const int Odd = (2 * (Limit + 2)) - 1;
-        Refused(Source(Odd), 2 * ((2 * Limit) + (Odd - 2)));
-        Refused(Source(0), 2 * Limit);
-
-        static (long Rounds, long Work) Proven(int k)
+        // PLAN G881 with G881b (the owner's O-321 (b); SPEC 8.3.3 Limits, 23.1.1): the extension rounds end at
+        // Binding.PremiseClosureLimit. Pq's path equation `Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up` (allowed) supplies one deeper
+        // identity a round through row (5)'s mate, so with Inner supplied at `T` + 2k times `.(Pq).Next` + `.(Pq).Up` the request for
+        // `T.(Pq).Up is Inner` is proven (valid: SPEC 8.3.2, 8.2.3) and its mate walks grow with the cube of k (asserted within x16 per x2).
+        // e2-7 (G1406-9 to G1406-11, SPEC 8.2.3; the owner's decision of 11-27, (a); G1406-38): a closure is a function of (root, G), and
+        // one closure serves each Dec component of T(G) (R7-C2c3 k32fix: row (5) at its root walks the component's projection members),
+        // so two closures (f's for `T`, `T.(Pq).Next`, `T.(Pq).Next.(Pq).Next` and `T.(Pq).Up`; Pq's for `Self`, `Self.(Pq).Up`,
+        // `Self.(Pq).Next.(Pq).Up` and their chains) spend the budget at every k, whoever asks, and each prefix of the premise past
+        // `T.(Pq).Next.(Pq).Next` takes one round: 2 rounds more per k. A found row stands (8.3.3), so
+        // the request is proven through k = limit + 2 (spm-a's program; G1406-19, G1406-20). With Inner at the odd depth
+        // 2 (limit + 2) - 1 (invalid: the equation's stride is 2, 8.2.3) or nowhere (invalid) it is refused at the limit: the limit's one
+        // Resource record at the use, naming the limit, and no Proof or Language record. A call that does not stand at the Origins of its use is asked in
+        // the selection's view too (SPEC 10.1), a scope with closures of its own, so its rounds are made twice. They are the closures that spend the budget
+        // (at the odd depth also `T.(Pq).Next.(Pq).Up`'s, Inner's class) times the limit and the prefixes', beside those of Pq's own chain
+        // (PLAN G2978: a finite chain past the limit), which are not counted.
+        [Fact]
+        public void ExtensionRoundsEndAtTheRoundLimit()
         {
-            var c = MinimalEmissionTest.Analyze(Source(2 * k));
-            Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
-            return (c.Binding.IdentityRounds, c.Binding.IdentityMateWork);
-        }
+            const int Limit = Kimi.Compiler.Binding.PremiseClosureLimit;
+            var (p4, p8, p16, edge, past) = (Proven(4), Proven(8), Proven(16), Proven(Limit + 1), Proven(Limit + 2));
+            Assert.True(p8.Rounds - p4.Rounds == 8 && p16.Rounds - p8.Rounds == 16, $"rounds {p4.Rounds}, {p8.Rounds}, {p16.Rounds}; {edge.Rounds}, {past.Rounds} past the limit");
+            Assert.True(p8.Work <= 16 * p4.Work && p16.Work <= 16 * p8.Work, $"mate work {p4.Work}, {p8.Work}, {p16.Work} at 4, 8, 16; {edge.Work} at the edge");
+            const int Odd = (2 * (Limit + 2)) - 1;
+            Refused(Source(Odd), 2 * ((2 * Limit) + (Odd - 2)));
+            Refused(Source(0), 2 * Limit);
 
-        static void Refused(string source, long rounds)
-        {
-            var c = MinimalEmissionTest.Analyze(source);
-            var record = Assert.Single(CompilationTestHelper.PublishedErrors(c));
-            Assert.Equal(nameof(Kimi.DiagnosticCode.AnalysisLimit_Kd), record.Code);
-            Assert.Contains(Limit.ToString(System.Globalization.CultureInfo.InvariantCulture), record.Message, StringComparison.Ordinal);
-            Assert.Equal(source.IndexOf("need(x)", StringComparison.Ordinal), record.Span.Start);
-            Assert.True(Kimi.DiagnosticEntries.TryGet(Kimi.DiagnosticCode.AnalysisLimit_Kd, out var entry) && entry.Category == Kimi.Diagnostics.DiagnosticCategory.Resource);
-            var contracts = MinimalEmissionTest.Analyze(source[..source.IndexOf("func f<", StringComparison.Ordinal)] + "public func main() => ()\n");
-            Assert.Equal(rounds, c.Binding.IdentityRounds - contracts.Binding.IdentityRounds);
-        }
+            static (long Rounds, long Work) Proven(int k)
+            {
+                var c = MinimalEmissionTest.Analyze(Source(2 * k));
+                Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
+                return (c.Binding.IdentityRounds, c.Binding.IdentityMateWork);
+            }
 
-        // Inner supplied at `depth` of Pq's chain; 0: nowhere.
-        static string Source(int depth)
-            => ContractChain.Expand("contract Inner\ncontract Pq[70]\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\n" +
-                "func need<X>(x: ref/X)\n    X is Inner\n    return\nfunc f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n" +
-                (depth == 0 ? string.Empty : $"    T{string.Concat(Enumerable.Repeat(".(Pq).Next", depth))}.(Pq).Up is Inner\n") +
-                "    need(x)\npublic func main() -> ()\n    return\n");
+            static void Refused(string source, long rounds)
+            {
+                var c = MinimalEmissionTest.Analyze(source);
+                var record = Assert.Single(CompilationTestHelper.PublishedErrors(c));
+                Assert.Equal(nameof(Kimi.DiagnosticCode.AnalysisLimit_Kd), record.Code);
+                Assert.Contains(Limit.ToString(System.Globalization.CultureInfo.InvariantCulture), record.Message, StringComparison.Ordinal);
+                Assert.Equal(source.IndexOf("need(x)", StringComparison.Ordinal), record.Span.Start);
+                Assert.True(Kimi.DiagnosticEntries.TryGet(Kimi.DiagnosticCode.AnalysisLimit_Kd, out var entry) && entry.Category == Kimi.Diagnostics.DiagnosticCategory.Resource);
+                var contracts = MinimalEmissionTest.Analyze(source[..source.IndexOf("func f<", StringComparison.Ordinal)] + "public func main() => ()\n");
+                Assert.Equal(rounds, c.Binding.IdentityRounds - contracts.Binding.IdentityRounds);
+            }
+
+            // Inner supplied at `depth` of Pq's chain; 0: nowhere.
+            static string Source(int depth)
+                => ContractChain.Expand("contract Inner\ncontract Pq[70]\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\n" +
+                    "func need<X>(x: ref/X)\n    X is Inner\n    return\nfunc f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n" +
+                    (depth == 0 ? string.Empty : $"    T{string.Concat(Enumerable.Repeat(".(Pq).Next", depth))}.(Pq).Up is Inner\n") +
+                    "    need(x)\npublic func main() -> ()\n    return\n");
+        }
     }
 
     // PLAN G881 (design review B3): ContractSolver's row (5) work (IdentityMateWork: a class's members scanned once per table, mates
