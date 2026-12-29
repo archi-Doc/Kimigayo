@@ -1047,6 +1047,7 @@ public sealed partial class Binding
         => this.InCase(region, borrows, static (binding, set, variable, body) => binding.CaseLowers(set, variable, body));
 
     // SPEC 15.3.6 ("equal and solved as one"): whether the variable of `region`, on the `var` path, has a candidate in the case whose borrows are `borrows`, by the side that it reads there.
+    // An operand of a meet is asked so (ReadOperandImage), not by HasCandidate(region, borrows): that answers for the member alone, and yes where it has no position.
     private bool HasCandidateAt(BoundOrigin region, BorrowPattern borrows)
         => this.ReadsLowers(region, borrows)
             ? this.HasCandidate(region, borrows, true)

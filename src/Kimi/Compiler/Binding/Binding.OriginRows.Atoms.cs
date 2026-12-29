@@ -3,7 +3,7 @@
 // The C1-F4 view's atom table (2a0-D §3, D4, D7; DECISIONS R4-M101 E4, E5): an atom's identity (resolved at its use, a meet canonical),
 // its class in a body by §3's precedence, first match deciding, the part of a constructor's slice it belongs to (E4), and the index MIR
 // reads an atom by (OriginAtomIn, at a MIR site; MeetOperandIn, an operand of a table meet as the meet holds it; ReadMeetIn, a table meet
-// with its regions read as their candidates).
+// with its regions read as their values, those that ReadOperandImage reads).
 // Input: an atom, the slice it is interned in and the use or MIR site it is resolved at. Output: the atom's index in the slice's table and
 // its part (OriginRowSet.InLayer).
 // Invariants: a meet holds each Origin once, as the premise graph has it (DistinctOperands, read before an atom is interned; PLAN G2801);

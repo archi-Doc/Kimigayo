@@ -5,7 +5,7 @@
 // Input: a body as an ExecutableBody (MIR's key form, MirDefKey.Body; a Getter's or Setter's execution function names its accessor), after
 // Bind, and for an atom MIR reads the MIR site it is read at.
 // Output: OriginRows, OriginAtom (an atom's index in the body's table), MeetAtom (a canonical meet's), MeetOperand (an operand of a table
-// meet, as the meet holds it), ReadMeet (a table meet with its regions read as their candidates), ValueBinders (the binders the values
+// meet, as the meet holds it), ReadMeet (a table meet with its regions read as their values), ValueBinders (the binders the values
 // and the premises the body reads depend on, RS-6b), ClassKind (an atom's kind and value in a class, RS-6b) and UniversalRelations.
 // Every site the view publishes or takes is a SourceRef, the one way MIR names syntax (ARCH rows 29 and 90; DECISIONS R4-M113): the view
 // converts its rows' sites once and reads a MIR site's syntax itself.

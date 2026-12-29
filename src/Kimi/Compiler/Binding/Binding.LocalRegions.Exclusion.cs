@@ -198,8 +198,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.5: marks every region that Final's bodies take as its value (LocalRegion.Taken), after the last proof has named its own (Take): those that a
-    // Closure carries, and those that are read with a proof's (ReadWith), in turn; each joins those that its body reads by value (ValuedRegions), as what it is taken as, or
-    // whether it is, can differ by Semantics case (SPEC 8.15.2; PLAN G3630).
+    // Closure carries, and those that are read with a proof's (ReadWith), in turn; one that is taken by case joins those that its body reads by case (ValuedRegions).
     private void MarkTaken()
     {
         for (var i = 0; i < this.nodes.Count; i++)
@@ -234,9 +233,9 @@ public sealed partial class Binding
             this.taken.Clear();
         }
 
-        foreach (var (region, row) in this.localRegions)
+        foreach (var (region, _) in this.localRegions)
         {
-            if (row.Taken != 0 && !this.PairMask(region).IsNone)
+            if (!this.TakenBinders(region).IsNone)
             {
                 this.ValuedRegions(region.Body).Add(region);
             }
@@ -248,6 +247,21 @@ public sealed partial class Binding
     private BorrowPattern TakenBinders(BoundOrigin origin)
         => RegionVariable(origin) && this.Region(origin) is { Taken: not 0 and var taken } && this.VaryingBinders(origin.Binder!) is { } every &&
             taken != PatternsIn(every, RegionCases.Every) ? every : BorrowPattern.None;
+
+    // SPEC 8.15.2, 15.6.5 (PLAN G3630): the binders of the value that a reader takes for `origin`, a region of the body that A5 judges, where A5 relates what reaches the
+    // region to that value (MirOrigins.MeetLaw): it is an operand of a meet (`inMeet`), or it reads shorter in one of its cases (ReadsShorter). None for any other: its
+    // value holds each of its bounds, so its chains alone are judged, alike in every case.
+    private BorrowPattern TakenValueBinders(BoundOrigin origin, bool inMeet)
+    {
+        var (binders, borrows) = (this.Region(origin) is { Taken: not 0 } ? this.Table.Binders(origin) : BorrowPattern.None, BorrowPattern.None);
+        while (!inMeet && !binders.IsNone && !this.ReadsShorter(origin, borrows))
+        {
+            borrows = borrows.Next(binders);
+            binders = borrows.IsNone ? BorrowPattern.None : binders;
+        }
+
+        return binders;
+    }
 
     // SPEC 14.9.2 step 2, 15.3.6: whether one of `types`, a join's sources, names an Origin of the body being bound without a candidate.
     private bool NamesCandidateless(List<BoundType> types)

@@ -97,7 +97,7 @@ public sealed partial class MirOriginsTest
     // SPEC 15.3.6 (`a outlives (a and b)`), 15.6.5, 23.1.2 (PLAN G3240): a meet's relation to a longer meet that names each of its operands holds by its
     // form, so what is above the shorter one is asked there alone: a local's Borrow and a parameter, each refused once, at u; the same behind a
     // chain of joins, at the relation into its last end; and in each Semantics case. `last`: x has no candidate, so y, which it bounds, has none
-    // either and nobody takes it: `a` owes h and p alone, not g (PLAN G3630). `held`: a Closure that captures u2 holds y as xS, so `a` owes g, where xS
+    // either and nobody takes it: `a` owes h, which (h and p) follows from, and not g (PLAN G3630). `held`: a Closure that captures u2 holds y as xS, so `a` owes g, where xS
     // leads: without `a outlives g` the Closure handed a borrow out as `{g}` that a does not outlive (got 77 of a freed value). `walk`: what bounds vS stands beyond a chain of such meets, s0 to s2, so the walk from vS goes through it.
     [Theory]
     [InlineData("mfin", "z@ref", "", "UnsatisfiedOriginRelation_Kd z@ref")]
@@ -142,18 +142,20 @@ public sealed partial class MirOriginsTest
 
     // SPEC 8.15.2 ("Cases are never merged"), 15.6.5 (PLAN G3963): a Closure that carries y only where s is ref takes y's candidate g there alone, so what y's other bound
     // leads to it, `a`, owes `a outlives g` in that case, of which the case where s is owner says nothing; so too where s is a Container's, and in a getter,
-    // whose cases are its Property's; last, y is carried in both cases. The first three handed out `a` as `{g}` (77 of a freed value), and `a outlives g` makes each valid.
+    // whose cases are its Property's; then y is carried in both cases; last, that too, but y is an input's place alone where s is owner, so h there (PLAN G3630: a class of both
+    // cases was judged by that one). All but the fourth handed out `a` as `{g}` (77 of a freed value), and `a outlives g` makes each valid.
     [Theory]
     [InlineData("function", "s{y}/i32", "@ref")]
     [InlineData("method", "s{y}/i32", "@ref")]
     [InlineData("getter", "s{y}/i32", "@ref")]
     [InlineData("function", "ref{y}/i32", "@owner+ref")]
-    public void ACaseThatAloneTakesARegionIsJudgedAlone(string form, string carried, string cases)
+    [InlineData("function", "ref{y}/i32", "@ref", "((ref{origin y}/i32) -> i32, s{y}/i32)")]
+    public void ACaseThatAloneTakesARegionIsJudgedAlone(string form, string carried, string cases, string place = "D{origin y}")
     {
         List<string> At(string given)
         {
             var premises = $"    a outlives h\n    g outlives h\n{given}";
-            var body = "    var c0: Option<D{origin xS}> = .None\n    var c1: Option<D{origin zS}> = .None\n    var c: Option<D{origin y}> = .None\n    let b0: Option<ref{y}/ref{g}/i32> = .None\n" +
+            var body = "    var c0: Option<D{origin xS}> = .None\n    var c1: Option<D{origin zS}> = .None\n    var c: Option<" + place + "> = .None\n    let b0: Option<ref{y}/ref{g}/i32> = .None\n" +
                 "    let b1: Option<ref{y}/ref{xS and zS}/i32> = .None\n    let e1: Option<ref{h}/ref{y}/i32> = .None\n" +
                 $"    let cc: Option<{carried}> = .None\n    let u: ref{{xS and zS}}/i32 = a\n    let e = func [cc@move] (v: ref{{y}}/i32) -> s{{g}}/i32 => v@follow@s\n    return e(u)\n";
             const string Parameters = "a: ref/i32, g: ref/i32, h: ref/i32, q: Option<s/T>) -> s{g}/i32\n";
