@@ -390,9 +390,10 @@ public sealed partial class Binding
         return one;
     }
 
-    // A pair of members that the walk met, of a class (MeetClass) or of a read projection's instances (MeetRead), `exact` before it. The view counts
-    // the two as one already, so the walk only proves them apart (`unifies` false: no unifier). Whether they are one Type is the identity's answer,
-    // by its own scope (IdentityClasses.Same; SPEC 8.2.3, in a selection's view 10.1), never the walk's comparison of their Origins as objects.
+    // A pair of members that the walk met, of a class (MeetClass) or of a read projection's instances (MeetRead), `exact` before it. The walk only
+    // proves them apart (`unifies` false: no unifier). Whether they are one Type is the identity's answer in its own scope (IdentityClasses.Same):
+    // at a use by the premises (SPEC 8.2.3), in a selection's view with their Origins counted as one (10.1); never the walk's, which compares
+    // their Origins as objects.
     private bool MeetsMember(bool unifies, bool exact, BoundType first, BoundType member)
     {
         if (!unifies)

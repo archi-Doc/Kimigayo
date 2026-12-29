@@ -287,8 +287,7 @@ public class SelectionViewTest
 
     // SPEC 10.1, 8.2.3 (Q-1730, PLAN G3977): two projections that premises fix to one Type at two Origins are one class in the view, whose members are one Type there. So a projection of a
     // Type that holds them (`V.(L).C` at `W<ref{b}/i32>`) is read in the view as at the use, no candidate falls for it in silence, and the call runs the same function in either order of the
-    // declarations. The right one gives i32, as `host` does, the other string, and the call
-    // stands where nothing is expected of its result: a wrong choice is a TypeMismatch.
+    // declarations. The right one gives i32, as `host` does, the other string, and nothing is expected of the call's result: a wrong choice is a TypeMismatch.
     [Theory]
     [InlineData("argument", "(w: V, x: V.(L).C) -> i32\n    V is L\n    return 1", "(w: V, x: V.(L).C, k: i32 = 0) -> string\n    V is L\n    return \"x\"", "let r = out(w@move, q)\n    return r", "")] // step 4: fewer defaults
     [InlineData("inside a Type", "(w: V, x: Option<V.(L).C>) -> i32\n    V is L\n    return 1", "(w: V, x: Option<V.(L).C>, k: i32 = 0) -> string\n    V is L\n    return \"x\"", "let o: Option<T.(K).B> = .Some(q)\n    let r = out(w@move, o)\n    return r", "")]
@@ -309,8 +308,10 @@ public class SelectionViewTest
     [InlineData("i32", "return 1", "i32", "return out(w@move, p)", "UnprovenOriginRelation_Kd 21:24")]
     [InlineData("V.(L).C", "return x@move", "ref{b}/i32", "return out(v@move, p)", "UnprovenOriginRelation_Kd 21:12")]
     public void TwoOriginsOfOneTypeAreTwoAtTheUse(string gives, string body, string result, string use, string records)
-        => Assert.Equal((gives, records), (gives, Records(OriginFamilies + $"func out<V>(w: V, x: V.(L).C) -> {gives}\n    V is L\n    {body}\nfunc out<V>(w: V, x: V.(L).C, k: i32 = 0) -> {gives}\n    V is L\n    {body}\n" +
-            TwoOrigins("w: W<T.(K).B>, v: W<T.(K).A>, p: T.(K).A", result, use))));
+    {
+        var functions = $"func out<V>(w: V, x: V.(L).C) -> {gives}\n    V is L\n    {body}\nfunc out<V>(w: V, x: V.(L).C, k: i32 = 0) -> {gives}\n    V is L\n    {body}\n";
+        Assert.Equal((gives, records), (gives, Records(OriginFamilies + functions + TwoOrigins("w: W<T.(K).B>, v: W<T.(K).A>, p: T.(K).A", result, use))));
+    }
 
     private static string TwoOrigins(string parameters, string result, string use)
         => $"func host<T>({parameters}, s: ref{{origin a}}/i32, l: ref{{origin b}}/i32) -> {result}\n    T is K\n    T.(K).A is ref{{a}}/i32\n    T.(K).B is ref{{b}}/i32\n    {use}\npublic func main() => ()";
