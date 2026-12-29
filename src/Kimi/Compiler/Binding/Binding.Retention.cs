@@ -379,13 +379,8 @@ public sealed partial class Binding
 
                 foreach (var row in constraints.DerivedFacts)
                 {
-                    if (this.retentionFacts.Contains(row.Fact) || !this.IsHanded(constraints, row, scope))
-                    {
-                        continue;
-                    }
-
-                    steps += constraints.Holds(row.From) || row.Fact.Kind == ConstraintKind.TypeIdentity || row.Fact.Subject == row.From.Subject ? 0 : 1;
-                    if (steps > TyCtxt.FlowBound || !this.HandedPremise(constraints, row.Fact, scope, handed))
+                    if (!this.retentionFacts.Contains(row.Fact) && this.IsHanded(constraints, row, scope, ref steps) &&
+                        (steps > TyCtxt.FlowBound || !this.HandedPremise(constraints, row.Fact, scope, handed)))
                     {
                         return false;
                     }
@@ -600,13 +595,24 @@ public sealed partial class Binding
 
     // SPEC 8.3.2, 15.6.4: whether HandedSignatures reads a supplied premise. What a written one supplies, and what a handed one says of its own subject or
     // identifies, it reads. Of the premises that state one Contract reference of subjects that no identity names, one answers for all: no node speaks of the
-    // others, whose number can be 2^n (`associate L is C`, `associate R is C` at each level).
-    private bool IsHanded(ConstraintEnvironment constraints, DerivedFact row, BindingScope scope)
+    // others, whose number can be 2^n (`associate L is C`, `associate R is C` at each level). `steps`: the premises read of another subject than their source's.
+    private bool IsHanded(ConstraintEnvironment constraints, DerivedFact row, BindingScope scope, ref int steps)
     {
         var (fact, from) = (row.Fact, row.From);
-        return constraints.Holds(from) || (this.retentionContracts.Contains((from.Subject!, from.Contract!)) &&
-            (fact.Kind == ConstraintKind.TypeIdentity || fact.Subject == from.Subject || this.retentionNamedParts.Contains(this.ClassForm(from.Subject!, scope, out _)) ||
-                this.retentionOne.TryAdd(from.Contract!, from) || this.retentionOne[from.Contract!] == from));
+        if (constraints.Holds(from))
+        {
+            return true;
+        }
+
+        var handed = this.retentionContracts.Contains((from.Subject!, from.Contract!));
+        if (!handed || fact.Kind == ConstraintKind.TypeIdentity || ReferenceEquals(fact.Subject, from.Subject))
+        {
+            return handed;
+        }
+
+        handed = this.retentionNamedParts.Contains(this.ClassForm(from.Subject!, scope, out _)) || this.retentionOne.TryAdd(from.Contract!, from) || ReferenceEquals(this.retentionOne[from.Contract!], from);
+        steps += handed ? 1 : 0;
+        return handed;
     }
 
     // Every part of a Type, the subject of each projection among them, as it is and by its form in `scope`, as one that something names (IsHanded).
@@ -615,9 +621,9 @@ public sealed partial class Binding
         if (type.ContainsParameter && this.retentionNamedParts.Add(type))
         {
             this.Name(this.ClassForm(type, scope, out _), scope);
-            foreach (var part in type.Components)
+            for (var i = 0; i < type.Components.Count; i++)
             {
-                this.Name(part, scope);
+                this.Name(type.Components[i], scope);
             }
         }
     }
@@ -2087,6 +2093,8 @@ public sealed partial class Binding
         internal Subst Types { get; } = types;
 
         internal List<(BoundType Type, BoundType Form)> Identities { get; } = new();
+
+        internal List<(BoundType Type, BoundType Form)> Supplied { get; } = new();
 
         internal Dictionary<BoundType, BoundType> Forms { get; } = new(ReferenceEqualityComparer.Instance);
 

@@ -2323,6 +2323,25 @@ public sealed partial class MirBorrowsTest
     private static string Asked(string clauses)
         => (clauses.Length == 0 ? string.Empty : Lines(clauses, 4, "b")) + (clauses.Contains("X is", StringComparison.Ordinal) ? string.Empty : "    X is Give<ref{a}/Array<i32>, ref{b}/i32, W>\n");
 
+    // SPEC 8.3.2, 8.2.3, 15.6.4: the identity `W.(Sub).Part.(Src).Item is S` that Contracts two steps away supply ties a requirement's own S to W, an argument of its Contract: what a call
+    // makes of an S may hold e, in a result of S, in a result that S gives, and through a function that hands the requirement on. (Red until Q-1783: one step away is the same.)
+    [Theory]
+    [InlineData("S", "", "x.mk<S>(m@follow@ref, q)")]
+    [InlineData("ref{u}/Array<i32>", "S is Sr<ref{u}/Array<i32>>", "x.mk<S>(m@follow@ref, q)")]
+    [InlineData("ref{u}/Array<i32>", "S is Sr<ref{u}/Array<i32>>", "feed<X, W, S>(x@ref, m@follow@ref, q)")]
+    public void AnIdentityTwoContractsAwayTiesARequirementsOwnTypeParameter(string result, string tie, string call)
+    {
+        Assert.Equal("ComparisonLoanConflict_Kd m@follow = [1, 2]", Records(Lends("m@follow = [1, 2]", "let n = r@move")));
+        Assert.Equal(string.Empty, Records(Lends("let n = r@move", "m@follow = [1, 2]")));
+
+        string Lends(string first, string then)
+            => "contract Src\n    associate Item\ncontract K2<V>: Src\n    Self.(Src).Item is V\ncontract Sub\n    associate Part\ncontract Kn<V>: Sub\n    Self.(Sub).Part is K2<V>\n" +
+                $"contract Sr<T>\n    func at(self: ref/Self) -> T\ncontract Give<E, W>\n    func mk<S>(self: ref/Self, e: E, q: ref{{origin u}}/Array<i32>) -> {result}\n        W is Kn<S>\n        {tie}\n" +
+                $"func feed<X, W, S>(x: ref/X, e: ref{{origin a}}/Array<i32>, q: ref{{origin u}}/Array<i32>) -> {result}\n    X is Give<ref{{a}}/Array<i32>, W>\n    W is Kn<S>\n    {tie}\n    return x.mk<S>(e, q)\n" +
+                $"func mid<X, W, S>(x: X, m: uniq{{origin a}}/Array<i32>, q: ref{{origin u}}/Array<i32>)\n    X is Give<ref{{a}}/Array<i32>, W>\n    W is Kn<S>\n    {tie}\n" +
+                $"    let r = {call}\n    {first}\n    {then}\npublic func main() => ()\n";
+    }
+
     // Contracts that give an associated Type of `last` two steps on, by B and by C.
     private static string Associates(string last)
         => "contract Of<X>\n    func put(self: uniq/Self, x: X)\ncontract Rule<X>\n    func ok(self: ref/Self, x: ref/X) -> bool\ncontract Mv<X, Y>\n    func mv(r: uniq/Y, x: X)\ncontract Mr<X, Y>\n    func mr(r: ref/Y, x: X)\n" +

@@ -285,7 +285,8 @@ public sealed partial class MirBuildTest
     // SPEC 8.3.4, 8.8.1, 8.15.2 (PLAN G750, Q-1666): every Semantics premise at a point counts, an Invalid environment's too, and a definition whose
     // premises empty a binder's set rests on their Error: the environment's InvalidConstraint_Kd is the set's one record. Its bodies are bound in all nine
     // cases, since no case verifies them (Binding.BodyCases), and are built so (511): a conformance block member whose `when` premise excludes D's set, and
-    // every member under the struct's own emptying clauses. No part adds an ownership record, in no phase. A failed clause beside a Semantics
+    // every member under the struct's own emptying clauses. A body has the records that it has in any case, in no other phase and none of the set: put's in
+    // row 1 lets a borrow of its local out, which it does without the emptying clause too (SPEC 23.1.2). A failed clause beside a Semantics
     // premise leaves the premise: the member's binder admits owner alone (mask 1), not all nine. Rows 5 to 7 (an operator, a read and a comparison
     // through the emptied layer) were built in D's case, which P excludes, and gave InternalInvariant_Kd.
     [Theory]
@@ -296,7 +297,7 @@ public sealed partial class MirBuildTest
     [InlineData("    s is owner\n", EmptyingWhen + "/i32) -> i32\n            return x + 1\n", "Fn init 1; Fn put 511")]
     [InlineData("    s is owner\n", EmptyingWhen + "/i32) -> ()\n            let y: i32 = x\n            _ = y\n", "Fn init 1; Fn put 511")]
     [InlineData("    s is owner\n", EmptyingWhen + "/i32) -> bool\n            return x == 1\n", "Fn init 1; Fn put 511")]
-    public void ADefinitionWithAnEmptiedSetIsBuiltInAllCasesWithoutARecord(string premises, string members, string built)
+    public void ADefinitionWithAnEmptiedSetIsBuiltInAllCases(string premises, string members, string built)
     {
         var c = Compile("struct Cell<s/T>\n" + premises + "    public var v: s/T\n    public init(v: s/T) => self.v = v@move\n" + members +
             "public func main() => ()\n");
@@ -308,7 +309,8 @@ public sealed partial class MirBuildTest
         if (members.Length != 0)
         {
             c.Analyze();
-            Assert.DoesNotContain(c.Problems, static x => x.Code is DiagnosticCode.UnsatisfiedOriginRelation_Kd or DiagnosticCode.UninitializedPlace_Kd or DiagnosticCode.InternalInvariant_Kd);
+            DiagnosticCode[] own = members == EmptyingBlock ? [DiagnosticCode.UnsatisfiedOriginRelation_Kd, DiagnosticCode.ComparisonLoanConflict_Kd] : [];
+            Assert.Equal(own, c.Problems.Select(static x => x.Code).Where(static x => x != DiagnosticCode.InvalidConstraint_Kd && x != DiagnosticCode.UnresolvedBinding_Kd));
         }
     }
 

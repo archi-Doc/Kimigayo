@@ -438,6 +438,9 @@ public partial class KimiLibraryShapeTest
             ["Binding.retentionReached"] = Rule.Program,
             ["Binding.retentionWalk"] = Rule.Program,
             ["Binding.retentionForms"] = Rule.Program, // The walked Types' forms (R7-M255): one walk's set, cleared at HandedSignatures' start, so no walk reads another's (B's consent).
+            ["Binding.retentionFacts"] = Rule.Program, // The walk's premises, the Types that something names and the premise that answers for a reference: one walk's sets as retentionForms, cleared where that is.
+            ["Binding.retentionNamedParts"] = Rule.Program,
+            ["Binding.retentionOne"] = Rule.Program,
             ["Binding.retentionPositions"] = Rule.Program,
             ["Binding.retentionStored"] = Rule.Program, // StoredLayers' visits (D-933), cleared with retentionPositions.
             ["Binding.retentionSources"] = Rule.Program, // The retention sources' walk.

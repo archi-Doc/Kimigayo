@@ -181,7 +181,7 @@ public class LateConstraintEnvironmentBindingTest
             "IncompatibleContractImplementation_Kd 6:5");
 
     // f's settle fails its premise at the height limit, and the bodies' empty rank cuts the filings that this left stale: f keeps its own two
-    // records (21:6, 22:5) and gets none at the use `P<T>.(HasX).X`.
+    // records (21:6, 22:5) and gets none at the use `P<T>.(HasX).X`. Nor has P's `W<T>`: what is asked of T there rests on P's own clause (17:5; Q-1666, DECISIONS Q13).
     [Fact]
     public void ARankWithoutAFunctionCutsTheFilingsOfAFailedPremise()
     {
@@ -191,7 +191,7 @@ public class LateConstraintEnvironmentBindingTest
         AssertPlaces(
             $"contract Base\ncontract C0<X>: Base\n{chain}contract HasX\n    associate X\nstruct W<U>\n    U is Base\n    var w: i32\nstruct P<T>\n    T is C8<{Tall("T", 195)}>\n    Self is HasX\n" +
             $"    associate HasX.X is W<T>\n    var n: i32\nfunc f<T, A, B>(a: ref/A, b: ref/B, t: ref/T)\n    T is C8<{Tall("T", 195)}>\n    A is P<T>.(HasX).X\n    ()\n",
-            "TypeHeightLimit_Kd 16:1 | TypeHeightLimit_Kd 17:5 | TypeHeightLimit_Kd 19:25 | TypeHeightLimit_Kd 21:6 | TypeHeightLimit_Kd 22:5");
+            "TypeHeightLimit_Kd 16:1 | TypeHeightLimit_Kd 17:5 | TypeHeightLimit_Kd 21:6 | TypeHeightLimit_Kd 22:5");
     }
 
     // SPEC 8.2.3, 8.3.3 (DECISIONS Q70; Q-1766): a Contract whose own and inherited Constraints make Self one constructed Type, which is refuted to
@@ -218,7 +218,7 @@ public class LateConstraintEnvironmentBindingTest
     [InlineData("two parents", "MeterScale", MeterScale + "struct Foot\n    Self is FootScale\n    associate Scalable.Output is Foot\n    public func scale(self: ref/Self, by: i32) -> i32 => by\ncontract FootScale: Scalable\n    Self.(Scalable).Output is Foot\ncontract Both: MeterScale, FootScale\n", "InvalidConstraint_Kd: contract Both: MeterScale, FootScale")]
     [InlineData("the implementation is missing", "Scalable", "struct Foot\n    Self is FootScale\n    associate Scalable.Output is Foot\n    public let v: i32\ncontract FootScale: Scalable\n    Self.(Scalable).Output is Foot\nfunc twice<T>(x: ref/T) -> i32\n    T is FootScale\n    return 2\n", "MissingContractImplementation_Kd: Self is FootScale")]
     [InlineData("a number", "Scalable", "contract Number: Addable<Self>\n    Self.(Addable<Self>).Output is Self\ncontract Whole: Number\n    Self.(Addable<Self>).Output is i32\n", "InvalidConstraint_Kd: contract Whole: Number <- ")]
-    [InlineData("a library Type", "Scalable", "contract Optional\n    associate Whole is Self\n    associate Item\n    Self.(Optional).Whole is Option<Self.(Optional).Item>\n", "InvalidConstraint_Kd: contract Optional <- Self.(Optional).Whole is Option<Self.(Optional).Item>")]
+    [InlineData("a library Type", "Scalable", "contract Optional\n    associate Whole is Self\n    associate Item\n    Self.(Optional).Whole is Option<Self.(Optional).Item>\n", "InvalidConstraint_Kd: contract Optional <- associate Whole is Self; Self.(Optional).Whole is Option<Self.(Optional).Item>")] // both read a projection by `Self is Optional`
     [InlineData("a generic Type, undeclared", "Scalable", Box + BoxScale, "InvalidConstraint_Kd: contract BoxScale<T>: Scalable")]
     [InlineData("a generic Type, open by a condition", "Scalable", Box + "    Self is BoxScale<T> when T is Copy\n" + BoxScale + Both, "")]
     [InlineData("a generic Type, open by one argument", "Scalable", Box + "    Self is BoxScale<T> when T is i32\n" + BoxScale + Both, "")]

@@ -453,7 +453,7 @@ public sealed partial class Binding
         itself = itself with { Ways = ways };
         Whole(member.Declaring);
         ways.Stated.UnionWith(this.ClauseOrigins(clauses).Where(x => !Own(x)));
-        foreach (var (type, form) in named.Callee?.Identities ?? [])
+        foreach (var (type, form) in named.Callee is { } callee ? callee.Supplied.Concat(callee.Identities) : [])
         {
             if (this.Instantiated(type, declared.Member) is { } side && this.Instantiated(form, declared.Member) is { } other)
             {

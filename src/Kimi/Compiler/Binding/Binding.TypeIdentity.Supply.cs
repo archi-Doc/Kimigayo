@@ -16,6 +16,39 @@ public sealed partial class Binding
         // The Origins that the nodes' families are applied at, each as often as it stands there.
         internal IEnumerable<BoundOrigin> AppliedOrigins => this.types.Where(static type => type.Kind == BoundTypeKind.AssociatedProjection).SelectMany(static type => type.OriginArguments);
 
+        // The projections that the premises make one with a Type which names one of `stated`, for each class and each root of a chain one.
+        internal List<BoundType> Naming(IEnumerable<BoundType> stated)
+        {
+            var asked = stated.Select(this.ClassOf).ToHashSet();
+            var (names, met, found) = (new Dictionary<int, bool>(), new HashSet<(int Class, BoundType Root)>(), new List<BoundType>());
+            foreach (var type in this.types.ToArray())
+            {
+                if (type.Kind == BoundTypeKind.AssociatedProjection && Names(this.ClassOf(type)) && met.Add((this.ClassOf(type), Chain(type).Root)))
+                {
+                    found.Add(type);
+                }
+            }
+
+            return found;
+
+            bool Names(int root)
+            {
+                if (names.TryGetValue(root, out var known))
+                {
+                    return known;
+                }
+
+                names[root] = false; // A class met below itself is asked already.
+                var (shown, answer) = (this.ConstructedMember(root, -1), asked.Contains(root));
+                for (var k = 0; !answer && shown >= 0 && k < Arity(this.types[shown]); k++)
+                {
+                    answer = Names(this.ClassOf(Component(this.types[shown], k)));
+                }
+
+                return names[root] = answer;
+            }
+        }
+
         // Whether `wider`, a table of this one's premises and others, makes the same of `asked`, each a node of both, and of what a
         // constructed Type of their classes shows: no more of them one, and no other constructed.
         internal bool Agrees(IdentityClasses wider, IEnumerable<BoundType> asked)
@@ -48,6 +81,18 @@ public sealed partial class Binding
 
             return true;
         }
+    }
+
+    // The Type at the root of a subject's chain of projections, and the number of its links.
+    private static (BoundType Root, int Links) Chain(BoundType subject)
+    {
+        var links = 0;
+        for (; subject.Kind == BoundTypeKind.AssociatedProjection; links++)
+        {
+            subject = subject.Components[0];
+        }
+
+        return (subject, links);
     }
 
     // SPEC 8.3.2: what the Contract premise `premise` supplies as `scope` reads it, conjunct by conjunct, appended to `into`; the Completion of its
@@ -314,18 +359,6 @@ public sealed partial class Binding
                 }
 
                 return current is not null;
-            }
-
-            // The Type at the root of a subject's chain of projections, and the number of its links.
-            static (BoundType Root, int Links) Chain(BoundType subject)
-            {
-                var links = 0;
-                for (; subject.Kind == BoundTypeKind.AssociatedProjection; links++)
-                {
-                    subject = subject.Components[0];
-                }
-
-                return (subject, links);
             }
         }
         finally
