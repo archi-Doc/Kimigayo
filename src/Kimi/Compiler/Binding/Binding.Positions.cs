@@ -45,9 +45,14 @@ namespace Kimi.Compiler;
 /// <param name="ExclusiveLayers">How many exclusive layers stand above it in the whole Type, 2 for two or more: `uniq`, `objuniq`, and an invariant pair layer or
 /// slot of a declared Type, which can be or hold one; not `obj`, which owns its target.</param>
 /// <param name="Repeated">Whether it stands at more than one place of the Type, exclusive or not: a layer above can make it exclusive.</param>
+/// <param name="Naming">The abstract part in whose name the Origin stands; null for every other position.</param>
 internal readonly record struct OriginPlace(
-    BoundOrigin? Origin, BoundType? Hidden, OriginVariance Variance, bool Exclusive, PositionLayers Layers, BindingSymbol? Pair = null, int ExclusiveLayers = 0, bool Repeated = false)
+    BoundOrigin? Origin, BoundType? Hidden, OriginVariance Variance, bool Exclusive, PositionLayers Layers, BindingSymbol? Pair = null, int ExclusiveLayers = 0, bool Repeated = false, BoundType? Naming = null)
 {
+    /// <summary>Gets the abstract part whose value has what stands there, at its hidden position or at an Origin of its name: what is proven of the part (that it is Owned, or Copy) is proven of
+    /// both. Null for every other position.</summary>
+    internal BoundType? Part => this.Hidden ?? this.Naming;
+
     /// <summary>Gets a value indicating whether only shared layers stand there, by what the declarations show.</summary>
     internal bool Shared => (this.Layers & PositionLayers.Exclusive) == 0;
 
@@ -488,7 +493,7 @@ public sealed partial class Binding
         if (type.IsAbstract && !type.IsPairLayer)
         {
             return place == 0 ? new(null, type, OriginVariance.Covariant, true, WrittenThrough) // It may hold a layer that is written through.
-                : new(NamedArgument(type, place - 1), null, OriginVariance.Invariant, true, WrittenThrough);
+                : new(NamedArgument(type, place - 1), null, OriginVariance.Invariant, true, WrittenThrough, Naming: type);
         }
 
         if (HasOwnPosition(type) && place-- == 0)

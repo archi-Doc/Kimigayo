@@ -152,7 +152,7 @@ internal sealed partial class MirBorrows
         var counts = type is not null && types.Copies(this.body.Key.Decl).Copy(type);
         foreach (ref readonly var at in counts && !Binding.HasOwnPosition(type!) ? types.Positions(type) : [])
         {
-            counts &= at.Shared || (at.Hidden is not null && !this.IsExclusive(at));
+            counts &= at.Shared || (at.Part is not null && !this.IsExclusive(at));
         }
 
         return counts;

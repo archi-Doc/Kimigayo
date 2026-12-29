@@ -142,7 +142,8 @@ internal sealed partial class TyCtxt
     /// (CopyGroundOf), and proven under the definition's premises, resolved once (Binding.EffectPremises), where only they decide or a part is
     /// not Copy: a premise may name any composed Type, a closed one too. Each Type is answered at its first question (DECISIONS BU-88).</summary>
     /// <param name="binding">The Binding that owns the rule and proves.</param>
-    /// <param name="premises">The definition's premises.</param>
+    /// <param name="premises">The definition's premises; of a contract, whose Types are numbered (NumberedInstance) and lost the names of their Origins,
+    /// those without Origins (BindingScope.SelectionView): a Type that is Copy at some Origins holds nothing to write through at any.</param>
     internal sealed class CopyFacts(Binding binding, BindingScope premises)
     {
         private readonly Dictionary<BoundType, bool> answers = new();
@@ -166,6 +167,9 @@ internal sealed partial class TyCtxt
 
         // Whether a value at a position may be written through: not one behind which no exclusive layer stands, as the declarations show it or the premises
         // do, that prove a hidden part Copy (SPEC 3.5, 15.6).
-        internal bool Exclusive(in OriginPlace at) => at.Exclusive && (at is not { ExclusiveLayers: 0, Hidden: { } hidden } || !this.Copy(hidden));
+        internal bool Exclusive(in OriginPlace at) => at.Exclusive && !this.Copied(at);
+
+        // Whether a hidden part that is Copy stands there behind no exclusive layer.
+        internal bool Copied(in OriginPlace at) => at is { ExclusiveLayers: 0, Part: { } part } && this.Copy(part);
     }
 }

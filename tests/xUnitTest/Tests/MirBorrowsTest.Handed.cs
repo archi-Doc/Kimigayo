@@ -1331,7 +1331,7 @@ public sealed partial class MirBorrowsTest
     // SPEC 15.6.4: a projection of a fixed subject has what the subject has by itself, also where it names an Origin that each call chooses (`W.(Grp).Place{u}`): the body brings e there, and from there
     // to what the call chooses, by a callable of a clause or of an input, to the projection itself and to what an identity makes one with it. A callable that gives the place or a part of it, or
     // that has it in an input past no shared layer, by value too, leaves e at `u`, which its name has, and what came at `u` at each fixed place; one that has it
-    // past a shared layer alone does neither.
+    // past a shared layer alone and gives nothing of it and no fixed Type does neither.
     [Theory]
     [InlineData("func pick(self: ref/Self, e: E, q: @R) -> @R|    W is Grp|    W.(Grp).Place{u} is Ci<@R>", "|W.(Grp).Place{b} is Ci<@R>", "let r = x.pick(e, k)", "let n = r@follow", true)]
     [InlineData("W is Grp|func pick<Y>(self: ref/Self, e: E, q: @R, y: Y, f: (W.(Grp).Place{u}) -> @R) -> @R", "", "let r = x.pick<i32>(e, k, 3, turn<W.(Grp).Place{b}, @R>)", "let n = r@follow", true)]
@@ -1348,6 +1348,55 @@ public sealed partial class MirBorrowsTest
     public void AProjectionThatNamesWhatACallChoosesHasWhatItsSubjectHas(string requirement, string clauses, string use, string read, bool owed)
         => Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]" : string.Empty, Records(AsksARequirement(
             requirement, "contract Grp\n    associate Place{origin o}\nfunc turn<A, B>(q: A) -> B => turn<A, B>(q@move)\nfunc fill<A, B>(p: uniq/A, q: B) => ()\n", $"W is Grp{clauses}", use, read)));
+
+    // SPEC 15.6.4, 3.5: a callable that is given a Copy value by value has a copy, so what the body leaves there comes back to no one, and the caller may overwrite the line and give the value
+    // again. The premises at the call prove it, also of a scan at an Origin that each call chooses. One behind an exclusive layer, one that a callable keeps that is asked again, and one that
+    // is given back take the line.
+    [Theory]
+    [InlineData("ref/", "D", "i32", "D is Copy", "to", false)]
+    [InlineData("ref/", "Option<D>", "i32", "D is Copy", "to", false)]
+    [InlineData("", "i32", "i32", "F is Copy", "to", false)]
+    [InlineData("uniq/", "i32", "i32", "S.(Scanner).Scan{b} is Copy", "to", false)]
+    [InlineData("uniq/", "i32", "i32", "S.(Scanner).Scan{b} is Scanner", "to", true)]
+    [InlineData("uniq/", "D", "i32", "D is Copy", "to", true)]
+    [InlineData("ref/", "uniq/D", "i32", "D is Copy", "to@follow@uniq", true)]
+    [InlineData("ref/", "uniq/Array<D>", "i32", "D is Copy", "to@follow@uniq", true)]
+    [InlineData("ref/", "D", "D", "D is Copy", "to", true)]
+    public void ACopyThatACallableIsGivenLeadsNothingBack(string self, string taken, string given, string clause, string to, bool owed)
+        => Assert.Equal(owed ? "ComparisonLoanConflict_Kd line@follow = [4, 5, 6]" : string.Empty, Records(
+            "contract Finish\n    func finish(x: Self) -> i32\ncontract Scanner\n    associate Scan{origin o}\ncontract Finder<S, D>\n    S is Scanner\n" +
+            $"    func find(self: {self}Self, line: ref{{origin u}}/Array<i32>, to: {taken}) -> {given}\n        S.(Scanner).Scan{{u}} is Finish\nfunc use<T>(value: T) => ()\n" +
+            $"func show<F, S, D>(finder: {self}F, to: {taken}, line: uniq{{origin b}}/Array<i32>)\n    S is Scanner\n    S.(Scanner).Scan{{b}} is Finish\n    F is Finder<S, D>\n    {clause}\n" +
+            $"    let now: ref{{b}}/Array<i32> = line@follow@ref\n    let one = finder.find(now, {to})\n    line@follow = [4, 5, 6]\n    use(one)\n" +
+            $"    let next: ref{{b}}/Array<i32> = line@follow@ref\n    use(finder.find(next, {to}))\npublic func main() => ()\n"));
+
+    // The same without a projection: what stands at a fixed place is left there, but in a copy.
+    [Theory]
+    [InlineData("w: Option<W>", "let r = x.pick(e, w)", "let n = w", false)]
+    [InlineData("w: uniq/Option<W>", "var v = w|x.pick(e, v@uniq)", "let n = v", true)]
+    public void ACopyThatARequirementIsGivenTakesNothing(string taken, string use, string read, bool owed)
+        => Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]" : string.Empty, Records(
+            AsksARequirement($"func pick(self: ref/Self, e: E, {taken})", string.Empty, "W is Copy", use, read)));
+
+    // SPEC 15.2.3, 15.6.4: a value whose abstract Type is proven Owned carries no Loan, also none at an Origin that its Type names itself or by its subject: a number read off what a guard shows
+    // outlives the guard, and the thing may be wiped. One that is only Copy, one that nobody says anything of, and the guard itself keep it.
+    [Theory]
+    [InlineData("    Self.Num is Owned\n", "let n = lent(m).num()", "n.read()", "")]
+    [InlineData("    Self.Num is Owned and Copy\n", "let n = lent(m).num()", "n.read()", "")]
+    [InlineData("    Self.Num is Copy\n", "let n = lent(m).num()", "n.read()", "ComparisonLoanConflict_Kd m")]
+    [InlineData("", "let n = lent(m).num()", "n.read()", "ComparisonLoanConflict_Kd m")]
+    [InlineData("    Self.Num is Owned\n", "let g = lent(m)|let n = g.num()", "n.read() + g.num().read()", "ComparisonLoanConflict_Kd m")]
+    [InlineData("    Self.Num is Owned\n", "let n = lent(m).both()", "n.1.read()", "ComparisonLoanConflict_Kd m")]
+    [InlineData("", "let n = m.count()", "n.read()", "")]
+    [InlineData("", "let n = m.look()", "n.read()", "CallActivationConflict_Kd m.wipe()")]
+    public void AnOwnedPartKeepsNothingAtTheOriginsOfItsName(string shown, string use, string read, string expected)
+        => Assert.Equal(expected, Records(
+            "contract Read\n    func read(self: ref/Self) -> i32\n" +
+            $"contract Guard\n    associate Num is Read\n    associate Rest is Read\n{shown}    func num(self: ref/Self) -> Self.Num\n    func both(self: ref/Self) -> (Self.Num, Self.Rest)\n" +
+            "contract Lock\n    associate G{origin a} is Guard for uniq{a}/Self\n    associate Count{origin a} is Read and Owned\n    associate Look{origin a} is Read\n" +
+            "    func lock(self: uniq{origin a}/Self) -> Self.G{a}\n    func count(self: ref{origin a}/Self) -> Self.Count{a}\n    func look(self: ref{origin a}/Self) -> Self.Look{a}\n    func wipe(self: uniq/Self) -> ()\n" +
+            "func lent<M>(m: uniq{origin a}/M) -> M.G{a}\n    M is Lock\n    return m.lock()\n" +
+            $"func f<M>(m: uniq/M) -> i32\n    M is Lock\n    {use.Replace("|", "\n    ")}\n    m.wipe()\n    return {read}\npublic func main() => ()\n"));
 
     // SPEC 15.6.4: what the Contract of a clause supplies in several steps (`S.Nx.T is E`) relates S with E where a callable that the clause hands names S.Nx.T, in its signature or in its clauses; one that only states
     // the identity names nothing by it. `gives`: the member of the Contract; `runs`: that of the Type, whose W stands for both.
