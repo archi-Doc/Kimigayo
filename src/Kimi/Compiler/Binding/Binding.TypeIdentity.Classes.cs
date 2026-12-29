@@ -72,7 +72,7 @@ public sealed partial class Binding
         private bool meetProvisional;
         private (BoundType X, BoundType Y, int First) innermost; // the innermost walked Function pair and the start of its own entries in `correspondence`
         private bool closed; // Close ended: the congruence index holds the final partition (ClassOf reads it)
-        private int reading; // Same's meets in progress: they ask the attribute domains, which read no identity, so nothing reopens the table
+        private int reading; // the meets of its readers in progress (Reading)
         private Koto? rests; // what the first pair of Origins that Same passed because one of them rests, rests on (Rests)
         private bool freeAside; // whether two Origins that no Function Type quantifies count as one (SameButForFreeOrigins)
         private int restTest = -1; // the projection node RestingPass tests (RestingClass records it as a reader), else -1
@@ -87,6 +87,9 @@ public sealed partial class Binding
 
         // Whether the table is Complete (the memo's condition).
         internal bool Final => !this.provisional;
+
+        // Whether a reader's meet is in progress (Same, Refuted, SameButForFreeOrigins), which reads this table's lists: Binding.ReadingOf never opens it then.
+        internal bool Reading => this.reading != 0;
 
         internal int Work { get; private set; }
 
@@ -185,7 +188,7 @@ public sealed partial class Binding
 
         internal void Open(BindingScope view)
         {
-            if (this.reading != 0)
+            if (this.Reading)
             {
                 throw new InvalidOperationException("An identity table was reopened while Same read it (InternalInvariant; R7-C3a).");
             }

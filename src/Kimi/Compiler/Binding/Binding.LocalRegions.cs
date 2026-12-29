@@ -1109,7 +1109,7 @@ public sealed partial class Binding
         return FollowedKind(origin);
     }
 
-    // SPEC 15.8.2: whether `origin` is a raw anchor that `body` formed, a source that gives no bound ("a shared raw Borrow gives the published Origin
+    // SPEC 15.8.2: whether `origin` is a raw anchor that `body` formed, a source that gives no bound ("a raw Borrow gives the published Origin
     // no bound and is not judged against it"): SourcesAbove's test of what it keeps.
     private static bool RawFormedIn(BoundOrigin origin, ExecutableBody body) => origin.Kind == OriginKind.Anchor && FormedIn(origin, body);
 
@@ -1847,7 +1847,7 @@ public sealed partial class Binding
     // candidate, as a bound that is another variable is that variable, "whose own candidate is read in turn", and each bound above it is checked against
     // that where it is recorded; but not one whose candidate stands (StandsIn, asked of that candidate, so the region is requested once), as what
     // stands above that never enters the region. A `let` region with a candidate is that candidate (15.6.5), and a pending slot is none, as the chain
-    // read has them. A raw anchor the body formed is a source that gives no bound: a shared raw Borrow "gives the published Origin no bound and is
+    // read has them. A raw anchor the body formed is a source that gives no bound: a raw Borrow "gives the published Origin no bound and is
     // not judged against it" (15.8.2). The reading every consumer gets (KeepBounds: PublishedEnd, SourcesInCase, SourcesOutlive, AnchorSources,
     // FittedSource through the resolved Type, and LeadsTo's) names none beside another source, and where raw Borrows are all that leads there,
     // for each Condition they are reached under the first the walk meets, which ClosureResults publishes as the call's own region
@@ -2283,7 +2283,7 @@ public sealed partial class Binding
     // SPEC 15.8.2, 15.3.6, 8.15.2: the meet of the sources above `region` present in the case whose borrows are `borrows` (SourcesAbove), or, where that is null, of those
     // present in some case, read with every borrow, as a region above is its value there, and with none, which keeps each entry that leaves (JoinUnder): what a value compared
     // with them reads for a region that stands (SourcesImage) and a published position for a raw anchor (ClosureResults' AnchorSources, an input's too,
-    // interim until PLAN G2168); null with none, and where each stands: a shared raw Borrow "gives the published Origin no bound and is not judged
+    // interim until PLAN G2168); null with none, and where each stands: a raw Borrow "gives the published Origin no bound and is not judged
     // against it" (15.8.2).
     private BoundOrigin? SourcesInCase(BoundOrigin region, BorrowPattern? borrows, ExecutableBody body)
     {
@@ -2692,7 +2692,7 @@ public sealed partial class Binding
             var (own, outer) = (this.RegionBody(origin), this.staticCut);
             this.staticCut = false;
             var (next, cased) = this.ReadOnce(origin, own, borrows);
-            row.Varying = cased ? this.VaryingBinders(own) ?? BorrowPattern.None : BorrowPattern.None;
+            row.Varying = cased ? this.VaryingBinders(origin.Binder!) ?? BorrowPattern.None : BorrowPattern.None;
             row.Static = next is null || ReferenceEquals(next, origin) ? null : this.LeadsToStatic(next, borrows, ref row.Varying);
             if (!this.staticCut && this.TableHolds() && this.tableAt == at)
             {
@@ -4868,7 +4868,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6 (the owner's O-940 (A)): "where the upper bounds of a `var` local's covariant region, own relations aside, lead through upper
-    // bounds alone to the region of a shared Borrow of a raw Place ... and to no fixed or finite Origin, ... that region is in every rule a `let`
+    // bounds alone to the region of a Borrow of a raw Place ... and to no fixed or finite Origin, ... that region is in every rule a `let`
     // local's region whose declaration fixed no candidate". So it is published as a `let` declaration publishes its regions
     // (PublishRegionValue), and every reader reads both alike. At the start of the Final pass: each bound of the region is recorded, and no
     // candidate is read yet. In the order of the rows, so a copy finds its source's answer; a body without such a Borrow asks nothing.
@@ -4877,7 +4877,7 @@ public sealed partial class Binding
         var (saved, regions, bodies) = (this.formingBody, this.RentRegionScratch(), (HashSet<ExecutableBody>?)null);
         foreach (var origin in this.localRegions.Keys)
         {
-            if (origin is { Kind: OriginKind.Anchor, Exclusive: false } && this.Region(origin) is not null)
+            if (origin.Kind == OriginKind.Anchor && this.Region(origin) is not null)
             {
                 (bodies ??= new()).Add(origin.Body);
             }
@@ -6016,9 +6016,9 @@ public sealed partial class Binding
     private bool FixedAtCall(BoundOrigin origin) => this.Region(origin) is { FixedBy: RegionFixing.Valued or RegionFixing.Call };
 
     // RS-6b (M's ruling 2.2): the regions `body` formed that its view's row 5 reads by value (ClassifyAtom): those fixed at their calls
-    // (FixedAtCall) and those whose value differs by case (LocalRegion.ByCase). Complete after MarkGiven, so for A5 alone; a re-check may
-    // list one twice. The span is valid until a region is added. Read by OriginRows (ValueBinders' row-5 half). The library layer's part
-    // first, then the running pass's (PassPart.Find, as Region).
+    // (FixedAtCall) and those whose value differs by case (LocalRegion.ByCase); and those that a reader takes in one case and not in another
+    // (TakenBinders). Complete after MarkTaken, so for A5 alone; a re-check may list one twice. The span is valid until a region is added.
+    // Read by OriginRows (ValueBinders' row-5 half). The library layer's part first, then the running pass's (PassPart.Find, as Region).
     private ReadOnlySpan<BoundOrigin> CallRegionsFixedIn(ExecutableBody body)
         => PassPart.Find(PassPart.Parts(this.Library.Layer.Part.CallFixedRegions, this.callFixedRegions), body, out var regions) is null ? [] : CollectionsMarshal.AsSpan(regions);
 
@@ -6319,7 +6319,7 @@ public sealed partial class Binding
             if (row.OnlyChecks)
             {
                 this.RecordChecked(source, target, body);
-                this.Take(target, this.BodyFunction(body), BorrowPattern.None); // The clause was proven with the end's value, as Owned is.
+                this.Take(target, BorrowPattern.None); // The clause was proven with the end's value, as Owned is.
             }
             else if (finished && row.Stated)
             {

@@ -477,7 +477,7 @@ public sealed partial class MirBorrowsTest
     public void AnAbstractTypeHoldsOnlyWhatItsPremisesMakeIt(string row, string expected)
         => Assert.Equal(WkExpected(expected), WkRecords(row));
 
-    // Revision 4 (MirOrigins.Outlives; PLAN G824's F1): the pair (c, b) holds by z's implied premise c: b (SPEC 15.3.3), so v, the shared
+    // Revision 4 (PLAN G824's F1): the pair (c, b) holds by z's implied premise c: b (SPEC 15.3.3), so v, the shared
     // Loan on p.*, may be kept (SPEC 15.6.4) by putAny's *t, storage the body does not own, and by pickAny's result h, which f returns,
     // where v is the callee's own U (the Same forms; PLAN G935: with `v: V` neither holds a V, the owner's O-360 (a), so those forms are
     // valid, relabelled from the instantiated reading):

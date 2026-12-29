@@ -437,7 +437,7 @@ public class ArchitectureRulesTest
         "Binding.OriginInheritance.cs:CompleteImplementationOrigins=1 unchanged", // SPEC 8.13.2 (Q-1706): a layer of the original against its operand, both with the header's arguments (near SameTypeOperand's test, by reference); equal is one interned Type, so the layer is no step; a pair found unequal repeats no projection: a missing Origin at worst, no acceptance.
         "Binding.OriginInheritance.cs:RestatesType=1 formed",
         "Binding.OriginPremises.cs:Environment=2 key", // PLAN G1082: a premise session environment's key, a comparison's required signature and each enclosing one.
-        "Binding.OriginPremises.cs:AddProjectionPremises=1 key", // PLAN G2414: two projections' erasures (TyCtxt.Erase, interned) select the pair whose Origins EqualOrigins proves equal position by position; no verdict: a pair it skips gets no edge, which proves nothing. Projections identical only by an identity premise (8.2.3, equal projections of identical subjects) have different erasures and get no edge: a named limit (a valid program refused), no leak.
+        "Binding.OriginPremises.cs:Cut=1 key", // PLAN G2414, Q-1767: the atoms of projections by their erasure (TyCtxt.Erase, interned; AddAtom) give up the key whose last atom is cut. The key selects the pairs whose Origins EqualOrigins proves equal position by position; no verdict: a pair it skips gets no edge, which proves nothing.
         "Binding.OriginPremises.cs:EqualOrigins=1 sufficient", // PLAN G2414: one Type as written has equal Origins; any other pair asks the premise closure for each Origin.
         "Binding.OriginPremises.cs:PublishStatedTypes=1 unchanged", // PLAN G2863: a clause's Type as its projections denote it against the Type as written; kept only where it differs.
         "Binding.SlotProperties.cs:PairOrdinal=1 key",
@@ -743,8 +743,8 @@ public class ArchitectureRulesTest
     // Every spelling of Complete is counted (an assignment, a return, an arm, an argument, a cast), the comparison in Reading included.
     // R7-C3a: W7, the identity classes' Completion member (DECISIONS R7-M20's amendment). R7-C2e2 e2-3a: W8, ReadSourceState
     // (SourceStates.cs); W6's meets in AvailableContractPremise and AvailableConstraintFact (ContractSolver.cs); and an outermost
-    // walk's start and admission (ContractSolver.Rows.cs; G1406: their one start is EnterRows, the frame both enter; G1406-30: the one
-    // admission is WalkComplete, read by each keeper, PremiseRefines and FirstRows, and by CloseRoot for a closure's filing, so
+    // walk's start and admission (ContractSolver.Rows.cs; G1406: their one start is StartWalk, which EnterRows and CloseRoot call; G1406-30: the one
+    // admission is WalkComplete, read by the rows' keeper, FirstRows, and by CloseRoot for a closure's filing, so
     // TypeIdentity's filing reads a serial and names no Completion).
     // R7-C2c2 c2-4a (review-impl-c24a B1, a row for the review): MemberOf's Complete where the view has no identity premise (no
     // table is read); with one it gives the table's W7.

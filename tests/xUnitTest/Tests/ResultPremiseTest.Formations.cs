@@ -543,7 +543,7 @@ public partial class ResultPremiseTest
     [InlineData("func f<s/T, k/R, U, V>(z1: ref{origin b}/s{origin c}/i32, z2: ref{b}/k{origin d}/i32) -> i32\n    s is owner or ref\n    k is owner or ref\n    U is s{c}/i32\n    V is k{d}/i32\n    let w: Option<ref{b}/(U, V)> = .None\n    return 0\npublic func main() => ()\n", "")] // a-two-v (V)
     [InlineData("func f<s/T, k/R, U, V>(z1: ref{origin b}/s{origin c}/i32, z2: k{origin d}/i32) -> i32\n    s is owner or ref\n    k is owner or ref\n    U is s{c}/i32\n    V is k{d}/i32\n    let w: Option<ref{b}/(U, V)> = .None\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@ref{b}/(U, V)")] // a-two-i (I)
     [InlineData("func f<s/T, U>(x: ref{origin c}/i32, q: raw/i32) -> i32\n    s is owner or ref\n    U is s{c}/i32\n    unsafe\n        let v: uniq{c}/i32 = (*q)@uniq\n    return 0\npublic func main() => ()\n", "")] // id-raw-v (V)
-    [InlineData("func f<s/T, U>(x: ref{origin c}/i32, q: raw/i32) -> i32\n    s is owner or ref\n    U is s{c}/i32\n    U is Owned\n    unsafe\n        let v: uniq{c}/i32 = (*q)@uniq\n    return 0\npublic func main() => ()\n", "UnsatisfiedOriginRelation_Kd@(*q)@uniq")] // id-raw-i (I)
+    [InlineData("func f<s/T, U>(x: ref{origin c}/i32, q: raw/i32) -> i32\n    s is owner or ref\n    U is s{c}/i32\n    U is Owned\n    unsafe\n        let v: uniq{c}/i32 = (*q)@uniq\n    return 0\npublic func main() => ()\n", "")] // id-raw-owned-v (V)
     public void ARelationInEveryCaseIsProvenInEachByItsPremises(string program, string records) => AssertRecords(program, records);
 
     // SPEC 8.1.1, 8.15.2, 15.6.1 (PLAN G2904): a row that a pair's Semantics states over another target (`s{b}/U`, `t{r}/Option<X>`) is read

@@ -427,7 +427,7 @@ public sealed partial class Binding
             }
 
             var start = this.premiseRows.Count;
-            if (this.FirstRows(type, scope, this.premiseRows) is { Limited: true } limited)
+            if (this.FirstRows(type, scope) is { Limited: true } limited)
             {
                 subjects.Add((type, cases));
                 this.ReadIdentityLimit(use, scope, limited);
@@ -1860,7 +1860,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (this.VaryingBinders(origin.Binder) is not { } varying)
+            if (this.VaryingBinders(origin.Binder!) is not { } varying)
             {
                 return false;
             }
