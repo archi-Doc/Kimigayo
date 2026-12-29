@@ -1595,3 +1595,5 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3188** (Back, class 1, native in safe code) by Q-1754 (W-731, DECISIONS R7-M810, Q89, Q105): in a circle of conformances a way that leads back owes its conditions; the 18 natives that printed 0 for 41 are refused.
   - **G3827** (Back, class 1, native in safe code) by Q-1754 (W-731, DECISIONS R7-M810): the same circle through a requirement's own Origin; `q1754/g3827/p/e-nat` printed 50 at O0 and 0 at O2 for 41.
   - **G3808** (Back) by Q-1754 (W-731, DECISIONS R7-M810): a conformance that nothing but itself proves is refused.
+  - **G3920** (Back, class 1, native in safe code) by Q-1781 (W-731, DECISIONS R7-M813): a call inside an inner Closure may store by a relation that the declaration around the callee or a Type of its Constraint `T is C` gives, and the Closure around the caller published too few Origins (`0` for 41).
+  - **G3794** (class 1 by O-808 (a)) goes to UNSETTLED_CODE UC43: no route to harm, no ordinary program (`artifacts/units/g3920/design.md`, section 9).

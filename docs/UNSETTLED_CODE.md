@@ -1087,3 +1087,79 @@ public func main()
 - **Today:** `IncompatibleContractImplementation_Kd` at both (dev before Q-1754 too).
 - **Cause:** the failing way is not told from a way that is not proven when the declared conformance is judged.
 - **Why it is not fixed:** the program is refused rightly; the extra record names a real place of the same failure.
+
+## UC42 A call whose callee is told a relation that its body has no use for
+
+- **Program:** in a Closure inside a Closure, a call hands on a slot and a Type whose clause relates the slot's Origin to a shorter one, and the callee has no Constraint by which it could store:
+
+  ```kimi
+  struct Two {origin p, origin q}
+      p outlives q
+  func size<T>(t: ref/Option<T>) -> i32 => 0
+  func idt<T, A, Q>(t: ref/Option<T>, x: A, s: uniq/Q) => ()
+  func k(b: ref/i32, o: ref/i32) -> ref{o}/i32
+      let f = func [o, b] ()
+          var hh: Option<ref{origin h}/i32> = .None
+          var cc: Option<(ref{origin c}/i32) -> i32> = .None
+          let e0: Option<ref{b}/ref{c}/i32> = .None
+          let e: Option<ref{h and o}/ref{c}/i32> = .None
+          let w = func [e, o] (z: ref{b}/i32) -> ref{h and o}/i32
+              var y: ref{h and o}/i32 = o
+              let t: Option<Two{p: b, q: h and o}> = .None
+              idt(t@ref, z, y@uniq)
+              return y
+          return w(b)
+      return f@move()
+  ```
+
+  The same with `size(t@ref)`; with `size<Two{p: b, q: h and o}>` as a value, called; with a Constraint `T is Copy` whose `T` is `ref{h and o}/ref{b}/i32`; and with a stored predicate `(V) -> bool` whose `V` is a view `View<ref{b}/i32>{t}`. Whole programs: `artifacts/units/g3920/p/{r18-opaque,s8-opaque,s9-item,r25-eq}-i`, `artifacts/units/m-conv/p/rp-stored/v/filter-v`.
+- **Right by SPEC:** invalid (15.6.4, "whether or not the body can name them", with 15.8.2): `UnprovenOriginRelation_Kd` at `return f@move()`, for `b outlives o`. Blind labels, .86 to .88.
+- **Today:** accepted (dev f587e67bd, and with Q-1781).
+- **Cause:** `Binding.SupplyConditions` and `SupplyInput` supply what a callee may store by; these callees are told the relation and cannot use it (DECISIONS R7-M813, R7-M610).
+- **Why it is not fixed:** nothing is stored, so each program runs right (each prints 2 at O0 and O2). No line says what such a program does: a function that is given a slot, a value and a Type that relates the two, and does nothing with them. The wider rule also refuses `AContractThatStoresNothingSuppliesNothing`'s view.
+
+## UC43 A condition of a Type that rests on the conformance being verified frees its way
+
+- **Program:** `P is D2` must show `V<Bx<P>, Fr{a}, Nm{b}> is M`, whose way `MA` needs `Bx<P> is Kb`, where `Bx<T>` has the Constraint `T is D2`:
+
+  ```kimi
+  contract Kz
+      associate Wz
+  struct Nm {origin a}
+      Self is Kz
+      associate Kz.Wz is Option<ref{static}/ref{a}/i32>
+      public let u: ref{a}/i32
+  struct Fr {origin a}
+      Self is Kz
+      associate Kz.Wz is i32
+      public let u: ref{a}/i32
+  contract M
+  contract MA: M
+  contract MB: M
+  contract Kb
+  contract D2
+      associate W0 is M
+  struct V<T, A1, U>
+      Self is MA when T is Kb, A1 is Kz
+      Self is MB when U is Kz
+      public let t: Option<(T, A1, U)>
+  struct Bx<T>
+      T is D2
+      Self is Kb
+      public let x: Option<T>
+  struct P {origin a, origin b}
+      Self is D2
+      associate D2.W0 is V<Bx<Self>, Fr{a}, Nm{b}>
+      public let r: ref{a}/i32
+      public let t: ref{b}/i32
+  func onlyP<T>(t: Option<T>) -> i32
+      T is D2
+      return 0
+  func none(d: Option<P>) -> i32 => onlyP(d@move)
+  ```
+
+  With more functions and in three orders: `artifacts/units/m-conv/p/rp-g3188/d6/p/i1f-{s,o,r}`.
+- **Right by SPEC:** `none` is invalid (8.3.3, 8.6.3), `UnprovenOriginRelation_Kd` at the call for `b outlives static`: `Bx<P>`'s Constraint is the conformance being verified, so it is no evidence, only the way `MB` is left, and `P is D2` publishes that relation. Blind label .93 in three orders.
+- **Today:** accepted (dev f587e67bd, and Q-1754's f775b979e6).
+- **Cause:** the Constraints of an instance are asked by `InstanceFormation`, which does not hold the conformance pending. The mend is known, +9 lines (`artifacts/units/g3920/g3794-a.patch`, on Q-1754's rule); not run there: `ConformanceConditionTest` and compile time.
+- **Why it is not fixed:** the program was written to test the compiler, and no ordinary program of this shape was found (a wrapper with a Constraint on `T`, used in `T`'s own associated Type, that reaches one Contract by two ways, one of which needs an Origin condition). No route to harm was found (section 9 of `artifacts/units/g3920/design.md`).
