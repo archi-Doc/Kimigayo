@@ -526,12 +526,12 @@ public struct ResolvedRange
 
     /// The number of positions in the interval, `end - start`.
     public computed length: isize
-        get() -> isize
+        get()
             return self.end - self.start
 
     /// Whether the interval contains no position.
     public computed isEmpty: bool
-        get() -> bool
+        get()
             return self.start == self.end
 
     /// Creates the interval `[start, end)` that `resolve` or `tryResolve` validated: `0 <= start <= end`.

@@ -211,7 +211,7 @@ public class TypeHeightLimitTest(ITestOutputHelper output)
         [InlineData("W", 44, 0, "L41<i32>", "struct L41", true)]
         [InlineData("W", 44, 0, "L44<i32>", "struct L41", true)]
         [InlineData("Option", 41, 0, "L41<i32>", "struct L41", true)]
-        [InlineData("Option", 40, 191, "M<i32>", "struct M", true)]
+        [InlineData("Option", 40, 192, "M<i32>", "struct M", true)] // 192, not 191: `s/X` under `s is owner` is X (SPEC 13.5.5), no level of its own
         public void APathWithPremisesPastTheLimitIsRecordedAtItsClause(string wrapper, int n, int owner, string use, string refused, bool atUse)
         {
             var heir = owner > 0 ? $"open struct M<s/T> : L40<s/{Nest(wrapper, owner, "T")}>\n    s is owner\n" : string.Empty;

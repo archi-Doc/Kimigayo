@@ -259,11 +259,11 @@ public sealed partial class Binding
     // binding and `self` are in the conforming declaration's terms, which can name the same parameters (`Self is G<B>.K` in
     // `struct G<T>`): they take no reference (ContractType). As written where the image is refused (IMPL A.4's height, recorded).
     private BoundType RequirementPart(BoundType declared, BoundConformancePath conformance, BindingScope scope, BoundType self)
-        => this.DeclaredImage(declared, RequirementAt(this.ReferenceOf(conformance.Contract, conformance.Type), self), scope) ?? declared;
+        => this.DeclaredImage(declared, RequirementAt(this.ReferenceOf(conformance), self), scope) ?? declared;
 
     // The bound reference of `conformance` at its conforming Type (ReferenceOf), as the symbol that a clause of its Contract is read at.
     private BindingSymbol ReferenceAt(BoundConformancePath conformance)
-        => this.BoundContractReference(this.ReferenceOf(conformance.Contract, conformance.Type));
+        => this.BoundContractReference(this.ReferenceOf(conformance));
 
     // SPEC 8.4.3, 8.6.1: a declared conformance identity's bound reference `formal` (in its Contract's and declaration's terms) as
     // `receiver`, a Type of the declaring Type, sees it: the Self the declaration writes is the receiver and its parameters are the
@@ -364,6 +364,11 @@ public sealed partial class Binding
 
             (result, var length) = this.ContractLength(result, in q);
             completion = Meet(completion, length);
+            if (this.WithoutOwnerLayer(result, q.Scope) is var target && !ReferenceEquals(target, result))
+            {
+                return (target, completion);
+            }
+
             if (!q.Normalize || result.Kind is not (BoundTypeKind.AssociatedProjection or BoundTypeKind.Parameter or BoundTypeKind.TargetProjection or BoundTypeKind.SemanticsApplication))
             {
                 return (result, completion);

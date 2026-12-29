@@ -161,8 +161,8 @@ public sealed partial class Binding
             (IsRecovery(node, out _) || this.RecordedFailure(node) != BindingRequirement.None || this.HasUnresolvedPrerequisite(node));
 
     // SPEC 23.1.2 (PLAN G1073): the declaration part that gives a slot its Type, where Binding records that Type's failure: a
-    // parameter's written Type, an accessor parameter's annotation or Property Type; a definition's result: an accessor's executing
-    // function's written result, else its Property's Type or the Property, a function's or Closure's written result Type, else the
+    // parameter's written Type, an accessor parameter's annotation or Property Type; a definition's result: the written
+    // result Type of a function, an accessor's executing function (PropertyAccessorKoto.ResultType) or a Closure, else the
     // function; a Property's (a static's or Field's), a local's or a Pattern's declaration; a capture's, its written entry (R7-M150);
     // null for any other binding. A use or a written capture entry of a binding without a Type rests on it
     // (CompleteUntyped).
@@ -182,9 +182,7 @@ public sealed partial class Binding
 
         if (symbol is { Kind: BindingSymbolKind.Function, Declaration: FunctionKoto definition })
         {
-            return HirTables.Accessor(definition)?.Declaration is PropertyAccessorKoto executed
-                ? executed.ReturnType ?? Accessor(executed).Property.Declaration.TypeKoto!
-                : definition.ReturnType ?? definition;
+            return definition.ReturnType ?? definition;
         }
 
         if (symbol is { Kind: BindingSymbolKind.Capture, Declaration: FunctionKoto literal })

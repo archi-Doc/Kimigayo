@@ -63,7 +63,7 @@ public class Utf8ReserveEffectTest
     [InlineData("var value = Noisy.init()\n        value.item = 1")]
     public void CustomAccessorEffectsAreChecked(string operation)
     {
-        const string Accessors = "struct Noisy\n    public var item: i32 = 0\n        get(self: ref/Self) -> i32 => State.value\n        set(self: uniq/Self, value: i32) -> () => State.value = value\n";
+        const string Accessors = "struct Noisy\n    public var item: i32 = 0\n        get(self: ref/Self) => State.value\n        set(self: uniq/Self, value: i32) => State.value = value\n";
         AssertRefused(Analyze(State + Accessors, operation));
     }
 

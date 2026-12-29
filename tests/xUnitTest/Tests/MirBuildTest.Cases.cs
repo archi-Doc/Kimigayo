@@ -274,7 +274,7 @@ public sealed partial class MirBuildTest
     public void NoMemberOfAContainerBeyondTheCaseBoundIsBuilt()
     {
         var c = Compile("struct S<a/A, b/B, c/C, d/D, e/E, g/G, h/H>\n" + string.Concat("abcdegh".Select(static x => $"    {x} is owner or uniq\n")) +
-            "    var count: i32 = 1 + 2\n    computed size: i32\n        get(self: ref/Self) -> i32 => self.count + 1\n" +
+            "    var count: i32 = 1 + 2\n    computed size: i32\n        get(self: ref/Self) => self.count + 1\n" +
             "    func touch(self: ref/Self) -> i32 => self.count + 2\npublic func main() -> ()\n    ()\n");
         Assert.Equal(4, c.Binding.Issues.Count(static x => x.Code == DiagnosticCode.OwnershipCaseLimit_Kd));
         var program = c.BuildMir();
@@ -292,7 +292,7 @@ public sealed partial class MirBuildTest
     // and a comparison through the emptied layer) were built in D's case, which P excludes, and gave InternalInvariant_Kd.
     [Theory]
     [InlineData("    s is owner\n", EmptyingBlock, "Fn init 1")]
-    [InlineData("    s is owner\n    s is ref\n", "    public var n: i32 = 1 + 2\n    computed size: i32\n        get(self: ref/Self) -> i32 => self.n + 1\n", "")]
+    [InlineData("    s is owner\n    s is ref\n", "    public var n: i32 = 1 + 2\n    computed size: i32\n        get(self: ref/Self) => self.n + 1\n", "")]
     [InlineData("    s is owner and ref\n", "    public func get(self: ref/Self) -> i32 => 0\n", "")]
     [InlineData("    s is owner\n    T is Missing\n", "", "Fn init 1")]
     [InlineData("    s is owner\n", EmptyingWhen + "/i32) -> i32\n            return x + 1\n", "Fn init 1")]

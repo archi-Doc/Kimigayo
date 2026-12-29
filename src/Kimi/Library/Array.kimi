@@ -13,12 +13,12 @@ public struct Array<T>
 
     /// A shared reference to the first element, or `None` when the Array is empty.
     public computed first: Option<ref{self}/T>
-        get() -> Option<ref{self}/T>
+        get()
             return self.tryGet(0)
 
     /// A shared reference to the last element, or `None` when the Array is empty.
     public computed last: Option<ref{self}/T>
-        get() -> Option<ref{self}/T>
+        get()
             return self.tryGet(^1)
 
     /// Creates an empty Array whose capacity is at least `capacity`; a negative argument aborts and zero allocates nothing.

@@ -7,7 +7,7 @@ struct Box
 
 struct Gauge
     public var level: i32 = 0
-        set(value: i32) -> ()
+        set(value: i32)
             storage = value
     public init() => ()
 

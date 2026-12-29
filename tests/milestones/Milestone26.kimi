@@ -2,17 +2,17 @@
 struct Meter
     public var raw: i32
     public var level: i32
-        get() -> i32
+        get()
             Console.writeLine("Custom get.")
             return storage
-        set(value: i32) -> ()
+        set(value: i32)
             Console.writeLine("Custom set.")
             storage = value
     public computed doubled: i32
-        get() -> i32
+        get()
             Console.writeLine("Computed get.")
             return self.raw * 2
-        set(value: i32) -> ()
+        set(value: i32)
             Console.writeLine("Computed set.")
             self.raw = value / 2
     public init()

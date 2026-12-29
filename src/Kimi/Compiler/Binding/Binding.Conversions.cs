@@ -655,8 +655,9 @@ public sealed partial class Binding
 
         // Explicit owner targets use the same normalized numeric/identity operation.
         // Borrow and other ownership adaptations retain their separate rules.
-        var plain = syntax is not TypeSemanticsKoto { Type: not null, IsTransparentWrapper: false } explicitSemantics ||
-            (explicitSemantics.SemanticsKind == SemanticsKind.Owner && explicitSemantics.SemanticsParameter is null);
+        var owning = syntax is TypeSemanticsKoto { Type: not null, IsTransparentWrapper: false } layer &&
+            (layer.SemanticsParameter is null ? layer.SemanticsKind == SemanticsKind.Owner : !TryPairLayer(target, out _, out _)); // `owner/U`, or `s/U` that is U there
+        var plain = owning || syntax is not TypeSemanticsKoto { Type: not null, IsTransparentWrapper: false };
         var operand = KotoHelper.UnwrapParentheses(conversion.Left);
         var signed = KotoHelper.SignedNumber(operand, out _);
         var literal = signed is { IsInteger: true };
@@ -761,8 +762,7 @@ public sealed partial class Binding
 
         // SPEC 13.5.3: an explicitly written owning Semantics on an unchanged Type is the same-Type
         // acquisition, including for numeric values; it is neither a transfer nor a numeric conversion.
-        if (this.SameStructuralPart(source, target) && source.Semantics == SemanticsKind.Owner &&
-            syntax is TypeSemanticsKoto { Type: not null, IsTransparentWrapper: false, SemanticsKind: SemanticsKind.Owner, SemanticsParameter: null })
+        if (this.SameStructuralPart(source, target) && source.Semantics == SemanticsKind.Owner && owning)
         {
             return this.CompleteIdentity(conversion, source, target);
         }

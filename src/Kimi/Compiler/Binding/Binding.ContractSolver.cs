@@ -348,7 +348,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            for (var i = 0; ReadingCanDiffer(environment.HasAssociatedProjection, typeIdentity) && i < environment.UnfiledFacts.Count; i++)
+            for (var i = 0; ReadingCanDiffer(environment.ReadsView, typeIdentity) && i < environment.UnfiledFacts.Count; i++)
             {
                 // The consult follows the relevance test (F's C2 ruling 273): only a fact read as the proposition or its negation.
                 var fact = environment.UnfiledFacts[i];

@@ -14,19 +14,19 @@ public class InheritedAccessorEmissionTest
         open struct Base<T>
             public var item: i32 = 42
             public computed number: i32
-                get(self: ref/Self) -> i32 => self.item
+                get(self: ref/Self) => self.item
             public computed view: ref/i32
-                get(self: ref/Self) -> ref/i32 => self.item@ref
+                get(self: ref/Self) => self.item@ref
             public let stored: i32 = 2
-                get(self: ref/Self) -> i32 => storage + self.item
+                get(self: ref/Self) => storage + self.item
             public computed fresh: string
-                get(self: ref/Self) -> string => "fresh"
+                get(self: ref/Self) => "fresh"
         struct Leaf: Base<i64>
             public init() => ()
 
         """;
 
-    private const string Leveled = "open struct Leveled<T>\n    public var level: i32 = 1\n        get(self: ref/Self) -> i32 => storage\nstruct Leaf: Leveled<i64>\n    public init() => ()\n";
+    private const string Leveled = "open struct Leveled<T>\n    public var level: i32 = 1\n        get(self: ref/Self) => storage\nstruct Leaf: Leveled<i64>\n    public init() => ()\n";
 
     [Theory]
     [InlineData("Owner", "let x = Leaf.init()\nrequire x.number == 42 else => $abort(\"getter\")")]
@@ -67,7 +67,7 @@ public class InheritedAccessorEmissionTest
     [InlineData("Kimi.Intrinsics.makeObj(Leaf.init())", "x.number")] // U10b fix f1, Q13 (location): G1117 at the access as row 1, was x (R7-M171)
     public void ASharedGetterDoesNotProveTheSeparateExclusiveSetter(string value, string span)
     {
-        var code = "open struct Base\n    public computed number: i32\n        get(self: ref/Self) -> i32 => 42\n        set(self: uniq/Self, value: i32) -> () => ()\nstruct Leaf: Base\n    public init() => ()\nvar x = " + value + "\nx.number = 3";
+        var code = "open struct Base\n    public computed number: i32\n        get(self: ref/Self) => 42\n        set(self: uniq/Self, value: i32) => ()\nstruct Leaf: Base\n    public init() => ()\nvar x = " + value + "\nx.number = 3";
         var result = DiagnosticCorpus.Check(code);
         var record = Assert.Single(result.Diagnostics);
         Assert.Equal("Unsupported_Kd", record.Code);
@@ -90,7 +90,7 @@ public class InheritedAccessorEmissionTest
     [InlineData("Borrow", "let x = Kimi.Intrinsics.makeObj(Leaf.init())\nlet r = x@objref\nrequire r.number == 42 else => $abort(\"object getter\")")]
     [InlineData("Result", "let x = Kimi.Intrinsics.makeObj(Leaf.init())\nlet r = x.view\nrequire r == 42 else => $abort(\"object result\")")]
     [InlineData("OpenView", "let x = Kimi.Intrinsics.makeObj(Leaf.init())\nlet r = x@objref@objref/Base<i64>\nrequire r.number == 42 else => $abort(\"open view\")")]
-    [InlineData("OwnSealed", "struct Plain\n    public computed value: i32\n        get(self: ref/Self) -> i32 => 42\nlet x = Kimi.Intrinsics.makeObj(Plain.init())\nrequire x.value == 42 else => $abort(\"own getter\")")]
+    [InlineData("OwnSealed", "struct Plain\n    public computed value: i32\n        get(self: ref/Self) => 42\nlet x = Kimi.Intrinsics.makeObj(Plain.init())\nrequire x.value == 42 else => $abort(\"own getter\")")]
     [InlineData("Generic", "struct Generic<T>: Base<T>\n    public init() => ()\nfunc read<T>(x: objref/Generic<T>) -> i32 => x.number\nlet x = Kimi.Intrinsics.makeObj(Generic<bool>.init())\nrequire read(x@objref) == 42 else => $abort(\"generic getter\")")]
     public void ObjectGettersUseTheProvenPayloadProjection(string name, string body)
         => ScalarEmissionTest.EmitFixture("InheritedObjectGetter" + name, Source + body, string.Empty);

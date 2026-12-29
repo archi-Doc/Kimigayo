@@ -94,7 +94,7 @@ public partial class LayoutAttributeBindingTest
     [InlineData("#Layout(\"C\")\nstruct S<T>\n    var a: T")]
     [InlineData("#Layout(\"Kimigayo\")\nopen struct B\n#Layout(\"Kimigayo\")\nstruct S: B")]
     [InlineData("#Layout(\"Kimigayo\")\nstruct S<T>\n#Layout(\"Kimigayo\")\nstruct S<T>")]
-    [InlineData("#Layout(\"C\")\nstruct S\n    var a: i32\nstruct S\n    computed value: i32\n        get(self: ref/Self) -> i32 => 1")]
+    [InlineData("#Layout(\"C\")\nstruct S\n    var a: i32\nstruct S\n    computed value: i32\n        get(self: ref/Self) => 1")]
     [InlineData("#if false\n    #Layout(\"bad\")\n    struct S\n#Layout(\"C\")\nstruct S\n    var a: i32")]
     [InlineData("#Layout(\"C\")\nstruct S\n    var a: i32\n#if false\n    struct S\n        var b: i32")]
     public void ValidSelectedLayoutsBind(string source)

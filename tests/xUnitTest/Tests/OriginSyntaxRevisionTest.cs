@@ -65,7 +65,7 @@ public class OriginSyntaxRevisionTest
 
     [Theory]
     [InlineData("struct S\n    init(! value: ref{origin a}/i32) => ()")]
-    [InlineData("struct S\n    computed item: i32\n        get(self: ref{origin a}/Self) -> i32 => 1")]
+    [InlineData("struct S\n    computed item: i32\n        get(self: ref{origin a}/Self) => 1")]
     [InlineData("struct Pair {origin a, origin b}\n    let first: ref{a}/i32\n    let second: ref{b}/i32\nfunc f(value: Pair, source: ref/i32)\n    value.a outlives source\n    source outlives value.a\n    ()")]
     [InlineData("struct Outer {origin a}\n    public struct Inner {origin b}\nfunc f(value: Outer{static}.Inner{static})\n    ()")]
     [InlineData("func f<s/T, U>(first: s/T, second: s/U)\n    s is ref\n    ()\nlet value: i32 = 1\nf(value@ref, value@ref)")]

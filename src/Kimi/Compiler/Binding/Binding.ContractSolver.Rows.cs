@@ -467,7 +467,7 @@ public sealed partial class Binding
         {
             for (var scope = view.Premises; scope is not null; scope = scope.Parent)
             {
-                if (scope.Constraints is not { } environment || !ReadingCanDiffer(environment.HasAssociatedProjection, typeIdentity))
+                if (scope.Constraints is not { } environment || !ReadingCanDiffer(environment.ReadsView, typeIdentity))
                 {
                     continue;
                 }
@@ -477,7 +477,7 @@ public sealed partial class Binding
                     // R7-M25 (D), R7-C3 C6: a Contract reading whose subject has no abstract part is not filed; a concrete constructed member's
                     // conformance is ResolveConformance's (never Unknown), so its row would repeat it or be a premise error.
                     var contract = fact.Kind == ConstraintKind.Contract;
-                    if (RowAtom(fact) is { Subject: { } written } && (contract ? ReadingCanDiffer(fact.HasAssociatedProjection, typeIdentity) : this.ContainsAssociatedProjection(written)) &&
+                    if (RowAtom(fact) is { Subject: { } written } && ReadingCanDiffer(fact.ReadsView, contract && typeIdentity) &&
                         this.Reading(fact, view.Premises, ref after) is var normalized && !ReferenceEquals(normalized, fact) &&
                         RowAtom(normalized) is { Subject: { } subject } && (contract ? subject.HasAbstractPart : !ReferenceEquals(subject, written)))
                     {
