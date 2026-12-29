@@ -17,8 +17,8 @@ namespace Kimi.Compiler;
 //   collisionExact, collisionTop and 7.4's shared slots (shapeSharedSlots, the shape judge's own list).
 // - Invariants: false proves that the two have no unifier; true proves nothing but with collisionExact. One scratch state serves every walk,
 //   and a warm walk allocates none; the last reader of a walk with an identity clears collisionIdentity.
-// - Prohibitions: it calls back into nothing (no proof, no selection, no Type formation), so no walk starts within another; it records
-//   nothing.
+// - Prohibitions: it calls back into nothing (no proof, no selection, no Type formation) but the identity table's own answer (Same, which
+//   starts no walk), so no walk starts within another; it records nothing.
 public sealed partial class Binding
 {
     private readonly Dictionary<CollisionTerm, CollisionTerm> collisionSubstitutions = new();
@@ -37,7 +37,7 @@ public sealed partial class Binding
 
     // SPEC 8.9.1, 8.2.3 Compared attributes (O-639 (e) A2): the last MayUnify found an exact unifier: it bound no node-side term (a
     // binder's slot bound by the other side's parts is the head's own variable), took no residual or occurs-check exit, and met only
-    // compared attributes that are one object (UnifyConstructors). Set per MayUnify; read by MatchHead only. Under `identity` the residual
+    // compared attributes that are one object (UnifyConstructors) or members that the identity proves one Type (MeetsMember). Set per MayUnify; read by MatchHead only. Under `identity` the residual
     // exit is unreached (UnifyTypes binds every projection and Semantics term as a variable).
     private bool collisionExact;
 
@@ -342,10 +342,10 @@ public sealed partial class Binding
             var read = this.projectionReads[k];
             for (var i = read.Start; read.InWalk(this.collisionReads, term.Type) && i < read.End; i++)
             {
-                if (!this.UnifyTypes(first, new(this.readInstances[i], CollisionSide.None)))
+                var exact = this.collisionExact;
+                if (!this.MeetsMember(this.UnifyTypes(first, new(this.readInstances[i], CollisionSide.None)), exact, first.Type, this.readInstances[i]))
                 {
-                    this.MarksTop(first.Type, this.readInstances[i]);
-                    return false; // no unifier; a Distinct pair also marks the walk top
+                    return false;
                 }
             }
         }
@@ -390,6 +390,21 @@ public sealed partial class Binding
         return one;
     }
 
+    // A pair of members that the walk met, of a class (MeetClass) or of a read projection's instances (MeetRead), `exact` before it. The view counts
+    // the two as one already, so the walk only proves them apart (`unifies` false: no unifier). Whether they are one Type is the identity's answer,
+    // by its own scope (IdentityClasses.Same; SPEC 8.2.3, in a selection's view 10.1), never the walk's comparison of their Origins as objects.
+    private bool MeetsMember(bool unifies, bool exact, BoundType first, BoundType member)
+    {
+        if (!unifies)
+        {
+            this.MarksTop(first, member);
+            return false;
+        }
+
+        this.collisionExact = exact && (this.collisionExact || this.collisionIdentity!.Same(first, member));
+        return true;
+    }
+
     // SPEC 8.2.3 Conflict, 8.9.1 step 3 (O-639 (e) A2): a member pair that failed to unify, of a class (MeetClass) or of a read projection's
     // instances (MeetRead), each member compared with the first only (a Conflict this misses is counted), has no unifier, as A1c's: the walk
     // answers false for every caller (ContractAgreement's ReferencesRelate reads a contradictory Type head as Apart, as HeadsNeverMeet keeps a
@@ -425,13 +440,13 @@ public sealed partial class Binding
         this.collisionClassValue[root] = null;
         for (var m = identity.ConstructedMember(root, -1); m >= 0; m = identity.ConstructedMember(root, m))
         {
+            var exact = this.collisionExact;
             if (this.collisionClassValue[root] is not { } first)
             {
                 this.collisionClassValue[root] = new CollisionTerm(identity.TypeOf(m), CollisionSide.None);
             }
-            else if (!this.UnifyConstructors(first, new(identity.TypeOf(m), CollisionSide.None)))
+            else if (!this.MeetsMember(this.UnifyConstructors(first, new(identity.TypeOf(m), CollisionSide.None)), exact, first.Type, identity.TypeOf(m)))
             {
-                this.MarksTop(first.Type, identity.TypeOf(m));
                 return false; // a Conflict class has no unifier (the header), for every caller
             }
         }

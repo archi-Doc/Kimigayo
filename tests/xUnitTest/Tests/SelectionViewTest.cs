@@ -7,6 +7,8 @@ namespace XunitTest;
 // SPEC 10.1: what a selection reads and what the selected candidate owes. Each row is a program and its records, by code and position.
 public class SelectionViewTest
 {
+    private const string OriginFamilies = "contract K\n    associate A\n    associate B\ncontract L\n    associate C\nstruct W<U>\n    Self is L\n    associate L.C is U\n    public let n: i32\n    public init(v: U) => self.n = 1\n";
+
     // A clause that is Unknown leaves its candidate applicable; the selected one owes it: a direct call beside a waiting function (wait-*),
     // an operator's lone conformance (op-lone-*), the fixed construction (ctor-own-static-v), a reference in a slot and one at a written
     // Function Type (ref-*), whose record is the direct call's.
@@ -282,6 +284,36 @@ public class SelectionViewTest
             Assert.True(Records(program) == records, $"{form}, {one}: {Records(program)}");
         }
     }
+
+    // SPEC 10.1, 8.2.3 (Q-1730, PLAN G3977): two projections that premises fix to one Type at two Origins are one class in the view, whose members are one Type there. So a projection of a
+    // Type that holds them (`V.(L).C` at `W<ref{b}/i32>`) is read in the view as at the use, no candidate falls for it in silence, and the call runs the same function in either order of the
+    // declarations. The right one gives i32, as `host` does, the other string, and the call
+    // stands where nothing is expected of its result: a wrong choice is a TypeMismatch.
+    [Theory]
+    [InlineData("argument", "(w: V, x: V.(L).C) -> i32\n    V is L\n    return 1", "(w: V, x: V.(L).C, k: i32 = 0) -> string\n    V is L\n    return \"x\"", "let r = out(w@move, q)\n    return r", "")] // step 4: fewer defaults
+    [InlineData("inside a Type", "(w: V, x: Option<V.(L).C>) -> i32\n    V is L\n    return 1", "(w: V, x: Option<V.(L).C>, k: i32 = 0) -> string\n    V is L\n    return \"x\"", "let o: Option<T.(K).B> = .Some(q)\n    let r = out(w@move, o)\n    return r", "")]
+    [InlineData("a refuted clause", "(w: V, x: i32, k: i32 = 0) -> i32\n    V is L\n    return 1", "(w: V, x: i32) -> string\n    V is L\n    V.(L).C is not Copy\n    return \"x\"", "let r = out(w@move, 1)\n    return r", "")]
+    [InlineData("step 5", "(w: V, x: ref/V.(L).C) -> i32\n    V is L\n    return 1", "<X>(w: V, x: ref/X) -> i32\n    V is L\n    return 2", "return out(w@move, q@ref)", "AmbiguousBinding_Kd 21:12")]
+    [InlineData("reference", "(w: V, x: ref/V.(L).C) -> i32\n    V is L\n    return 1", "", "let g: (W<T.(K).B>, ref/T.(K).B) -> i32 = out\n    return g(w@move, q@ref)", "")] // the one function that fits
+    [InlineData("reference, step 5", "(w: V, x: ref/V.(L).C) -> i32\n    V is L\n    return 1", "<X>(w: V, x: ref/X) -> i32\n    V is L\n    return 2", "let g: (W<T.(K).B>, ref/T.(K).B) -> i32 = out\n    return g(w@move, q@ref)", "AmbiguousBinding_Kd 21:47")]
+    public void TwoOriginsOfOneTypeDropNoCandidate(string form, string right, string other, string use, string records)
+    {
+        string first = Function(right), second = Function(other), host = TwoOrigins("w: W<T.(K).B>, q: T.(K).B", "i32", use);
+        Assert.Equal((form, records, records), (form, Records(OriginFamilies + first + second + host), Records(OriginFamilies + second + first + host)));
+
+        static string Function(string text) => text.Length == 0 ? string.Empty : text[0] == '<' ? "func out<V, " + text[1..] + "\n" : "func out<V>" + text + "\n";
+    }
+
+    // SPEC 10.1, 15.6.1: at the use the two Types are two again. The selected function owes its fit there, whatever the view counted as one; no premise says that a outlives b.
+    [Theory]
+    [InlineData("i32", "return 1", "i32", "return out(w@move, p)", "UnprovenOriginRelation_Kd 21:24")]
+    [InlineData("V.(L).C", "return x@move", "ref{b}/i32", "return out(v@move, p)", "UnprovenOriginRelation_Kd 21:12")]
+    public void TwoOriginsOfOneTypeAreTwoAtTheUse(string gives, string body, string result, string use, string records)
+        => Assert.Equal((gives, records), (gives, Records(OriginFamilies + $"func out<V>(w: V, x: V.(L).C) -> {gives}\n    V is L\n    {body}\nfunc out<V>(w: V, x: V.(L).C, k: i32 = 0) -> {gives}\n    V is L\n    {body}\n" +
+            TwoOrigins("w: W<T.(K).B>, v: W<T.(K).A>, p: T.(K).A", result, use))));
+
+    private static string TwoOrigins(string parameters, string result, string use)
+        => $"func host<T>({parameters}, s: ref{{origin a}}/i32, l: ref{{origin b}}/i32) -> {result}\n    T is K\n    T.(K).A is ref{{a}}/i32\n    T.(K).B is ref{{b}}/i32\n    {use}\npublic func main() => ()";
 
     private static string Records(string program)
         => string.Join(" | ", DiagnosticCorpus.LocatedRecords(program).Select(static x => string.Join(' ', x.Split(' ').Take(2))));
