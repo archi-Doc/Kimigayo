@@ -1045,9 +1045,13 @@ public sealed partial class Binding
     // SPEC 15.3.6: whether `region` is on the `var` path and reads its lower bounds in the case whose borrows are `borrows` (CaseLowers).
     private bool ReadsLowers(BoundOrigin region, BorrowPattern borrows) => this.RowIn(region, borrows).Lowers;
 
-    // The position of `region`'s variable in the case whose borrows are `borrows` (CasePosition) and its direction there (CaseLowers), over the
-    // rows alone; Unused and false off the `var` path (ReadsVarPath).
-    private (OriginVariance At, bool Lowers) RowIn(BoundOrigin region, BorrowPattern borrows)
+    // SPEC 15.3.6 ("equal and solved as one"): whether the variable of `region`, on the `var` path, has a candidate in the case whose borrows are `borrows`, by the side that it reads there.
+    private bool HasCandidateAt(BoundOrigin region, BorrowPattern borrows)
+        => this.RowIn(region, borrows) is var row && (row.Lowers ? this.HasCandidate(region, borrows, true) : row.Upper);
+
+    // The position of `region`'s variable in the case whose borrows are `borrows` (CasePosition), its direction there (CaseLowers) and whether it has a candidate
+    // by its upper bounds, where it reads them (UppersGive), over the rows alone; Unused and false off the `var` path (ReadsVarPath).
+    private (OriginVariance At, bool Lowers, bool Upper) RowIn(BoundOrigin region, BorrowPattern borrows)
     {
         if (!this.ReadsVarPath(region, this.Region(region)))
         {
@@ -1060,7 +1064,8 @@ public sealed partial class Binding
             this.OutlivesCycles(region, body);
             var variable = this.regionVariables[region];
             var set = this.CaseSet(region, variable, body, borrows);
-            return (this.CasePosition(set), this.CaseLowers(set, variable, body));
+            var (position, lowers) = (this.CasePosition(set), this.CaseLowers(set, variable, body));
+            return (position, lowers, !lowers && this.UppersGive(set, variable, body));
         }
         finally
         {

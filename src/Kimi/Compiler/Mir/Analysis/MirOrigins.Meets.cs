@@ -7,10 +7,9 @@ namespace Kimi.Compiler.Mir;
 // - Responsibility: for each non-Fixed meet m = o1 and ... and on and each class edge u -> m whose tail is neither one of m's operands nor a
 //   meet of them alone (ByForm), an edge u -> (g1 and ... and gn) at that edge's site and row for each choice of one bound gi per operand,
 //   judged as any edge into a Fixed node;
-//   first, the same in-edge into m read, m with each region it names read as its candidate in the class's case (TyCtxt.ReadMeet; SPEC
-//   15.3.6, 15.6.5, the owner's O-728 (A); PLAN G1975), a Fixed node judged as any derived edge, a meet with a region left closed below,
-//   none where one non-Fixed operand is left alone (what outlives a meet bounds no operand of it: SPEC 15.3.6, a variable left out of a
-//   candidate "stays an operand of a meet that names it"; M's g2267 m-q13 8); and likewise each in-edge into a region whose value left a bound out
+//   first, the same in-edge into m read, m with each region it names read as its value in the class's case, where one is read
+//   (TyCtxt.ReadMeet, Binding.ReadAt; SPEC 15.6.5, 15.3.6; PLAN G1975, G3630), a Fixed node judged as any derived edge, a meet
+//   with a region left closed below, one region followed as any inner node; and likewise each in-edge into a region whose value left a bound out
 //   (ReadsShorter; PLAN G2297, G2267), a meet of one, but from a node with that same reading, whose own in-edges are
 //   related to it: a meet's or such a region's, and any one's that the reader took with this one, as every relation gives where none only checks it (OnlyChecked).
 // - Inputs: the class's row and containment edges (classEdges); the C1-F4 view's atoms, a meet's operands as the view holds them
@@ -83,18 +82,16 @@ internal sealed partial class MirOrigins
             return true;
         }
 
-        // A read meet is interned before the law takes its nodes, so one with a region left (none there) is closed below as any meet; a read
-        // that is one of the meet's operands, not Fixed, relates nothing (LeftAlone).
+        // A read meet is interned before the law takes its nodes, so one with a region left (none there) is closed below as any meet.
         this.ResetLaw(nodes);
         for (int e = 0, formed = this.classEdgeCount; e < formed; e++)
         {
             var edge = this.classEdges[e];
             var meet = this.IsMeet(edge.Head);
-            if ((meet ? !this.ByForm(edge) || this.LeftAlone(edge.Tail, borrows, edge.Site) : this.lawShorter[edge.Head]) &&
+            if ((meet ? !this.ByForm(edge) : this.lawShorter[edge.Head]) &&
                 types.ReadMeet(this.key, edge.Head, borrows, this.valueBinders, edge.Site) is var read && read != edge.Head &&
-                (meet ? !this.LeftAlone(edge.Head, borrows, edge.Site)
-                    : read != edge.Tail && (types.ReadMeet(this.key, edge.Tail, borrows, this.valueBinders, edge.Site) != read ||
-                        (types.OnlyChecked(this.slice.Atoms[edge.Head].Atom) && !this.lawShorter[edge.Tail] && !this.IsMeet(edge.Tail)))))
+                (meet || (read != edge.Tail && (types.ReadMeet(this.key, edge.Tail, borrows, this.valueBinders, edge.Site) != read ||
+                    (types.OnlyChecked(this.slice.Atoms[edge.Head].Atom) && !this.lawShorter[edge.Tail] && !this.IsMeet(edge.Tail))))))
             {
                 this.Related(edge with { Head = read });
             }
@@ -431,8 +428,8 @@ internal sealed partial class MirOrigins
 
     // Whether an edge into a meet holds by the meet's form: an operand's, or that of a meet of its operands alone (`(o and p) outlives (o and p
     // and ...)`). The head then asks nothing of its tail: each of its choices names every Origin of a choice of the shorter meet, whose own
-    // in-edges are judged there, as its read does of the shorter one's (but see LeftAlone). A walk still follows a shorter meet's edge, for
-    // what is derived beyond it bounds what is above it too.
+    // in-edges are judged there, as its read does of the shorter one's. A walk still follows a shorter meet's edge, for what is derived beyond
+    // it bounds what is above it too.
     private bool ByForm(in ClassEdge edge)
     {
         if (!this.IsMeet(edge.Head) || !this.IsMeet(edge.Tail))
@@ -449,12 +446,6 @@ internal sealed partial class MirOrigins
 
         return named == this.MeetOperands(edge.Tail);
     }
-
-    // Whether a meet is read as one of its operands alone, not Fixed: what outlives the meet bounds no operand of it, so the law asks nothing of
-    // that read, and the read of a longer meet of its operands is asked of the shorter one itself (MeetLaw).
-    private bool LeftAlone(int m, BorrowPattern borrows, SourceRef site)
-        => this.IsMeet(m) && types.ReadMeet(this.key, m, borrows, this.valueBinders, site) is var read &&
-            this.ClassKind(read, this.formedClass) != OriginAtomKind.Fixed && this.OperandOf(m, read, site);
 
     // Whether `node` is an operand of the meet m (Operands first: it may grow operandNodes).
     private bool OperandOf(int m, int node, SourceRef site)

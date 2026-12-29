@@ -3401,11 +3401,28 @@ public sealed partial class Binding
 
     // SPEC 15.3.6 ("an invariant one uses its upper bounds for the covariant candidate, else its lower bounds for the contravariant candidate"; "No candidate":
     // "read as what the row forms from them as recorded"): whether the case variable at `set`, which may read either side, reads its upper bounds: it has
-    // some there, and one of them gives it a candidate (Gives, asked of the bounds from outside the variable, as a member's own answer comes back to the variable
-    // through its fellow and finds the lower bounds; PLAN G3984), or its lower bounds give it none either.
+    // some there, and one of them gives it a candidate (UppersGive), or its lower bounds give it none either.
     private bool UsesUppers(int set, int variable, Koto? body)
     {
-        var ((start, count), uses) = (this.CaseBounds(set, variable, body), true);
+        if (this.UppersGive(set, variable, body))
+        {
+            return true;
+        }
+
+        var uses = this.CaseBounds(set, variable, body).Count != 0;
+        for (var k = set; k < this.caseSets.Count && this.caseSets[k].Set == set; k++)
+        {
+            uses &= !this.HasCandidateBy(this.caseSets[k].Member, true, this.caseSets[k].Borrows);
+        }
+
+        return uses;
+    }
+
+    // SPEC 15.3.6: whether an upper bound of the case variable at `set` gives it a candidate: Gives, asked of the bounds from outside the variable, as a member's own
+    // answer comes back to the variable through its fellow and finds the lower bounds (PLAN G3984).
+    private bool UppersGive(int set, int variable, Koto? body)
+    {
+        var (start, count) = this.CaseBounds(set, variable, body);
         for (var i = start; !this.caseSets[set].Recorded && i < start + count; i++)
         {
             if (this.Gives(this.caseBounds[i], this.caseSets[set].Member.Body, this.caseSets[set].Borrows))
@@ -3414,12 +3431,7 @@ public sealed partial class Binding
             }
         }
 
-        for (var k = set; k < this.caseSets.Count && this.caseSets[k].Set == set; k++)
-        {
-            uses &= count != 0 && !this.HasCandidateBy(this.caseSets[k].Member, true, this.caseSets[k].Borrows);
-        }
-
-        return uses;
+        return false;
     }
 
     // SPEC 15.3.6 ("counted in each Semantics case"): the position of the case variable at `set` in its case: its members' joined (RegionRow.At).

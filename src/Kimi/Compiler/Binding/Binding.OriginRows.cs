@@ -102,7 +102,7 @@ public sealed partial class Binding
     // view reads depend on. The values: the union of Table.Binders over the regions its walk carries (CarriedWalk: row 6, in turn included)
     // and over its own call regions fixed at their calls, a layer's included (CallRegionsFixedIn: row 5), never the slice's atoms, which A5
     // extends after formation. The readers of a value: each binder of the body where one of its regions is taken in one case and not in another
-    // (TakenBinders), as A5 asks that of a class's least case alone (ReadsShorter). The premises: the binders an edge of the body's own oracle
+    // (TakenBinders), as A5 asks that of a class's least case alone (ReadsShorter, ReadAt). The premises: the binders an edge of the body's own oracle
     // fixes as no borrow, whatever its rule (OriginPremiseClosure.OwnerCases), read from `relations`, that oracle, which A5 holds open for the body; none for a body with one view,
     // whose cases no binder splits. Formed at its first read, once no body is being bound, and kept on the slice (a body's table holds once
     // its slice forms; nothing Table.Binders reaches moves the region-graph version after Bind, so the walk's span stays valid). A5 reads it

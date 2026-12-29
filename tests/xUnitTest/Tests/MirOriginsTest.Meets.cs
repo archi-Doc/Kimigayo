@@ -302,6 +302,30 @@ public sealed partial class MirOriginsTest
         Assert.Equal(problems, string.Join('|', form == "case" ? OriginsByCase(c) : Origins(c)));
     }
 
+    // SPEC 15.6.5 ("A region outlives its candidate ... where a Closure captures a value whose Type carries the region"), 15.3.6 ("No candidate": as if what its bounds form were its candidate; PLAN G3630):
+    // a Closure that captures a value at y reads y as xS, so `a`, let into (y and xS), must outlive what xS leads to. Nothing asked it where that read left one operand, and the Closure handed `a` out as
+    // `{g}` (77 of a freed value for 41): `value` by its parameter, `capture` by u, `case` where s is ref. Nobody takes y in `none`, nor in `free`, where y has a place in one case alone and two such bounds.
+    [Theory]
+    [InlineData("value", "", "UnprovenOriginRelation_Kd Option<K{s: origin xS, t: g}>")]
+    [InlineData("value", "    a outlives g\n", "")]
+    [InlineData("capture", "", "UnprovenOriginRelation_Kd Option<K{s: origin xS, t: g}>")]
+    [InlineData("capture", "    a outlives g\n", "")]
+    [InlineData("case", "", "UnprovenOriginRelation_Kd Option<K{s: origin xS, t: g}> @ref")]
+    [InlineData("case", "    a outlives g\n", "")]
+    [InlineData("none", "", "")]
+    [InlineData("free", "", "")]
+    public void AMeetOwesTheEndsOfAnOperandThatAClosureTakes(string form, string given, string problems)
+    {
+        var layer = form == "case" ? "s" : "ref";
+        var program = "struct K {origin s, origin t}\n    s outlives t\n    public let v: ref{s}/i32\n    public let w: ref{t}/i32\n    public init(v: ref{s}/i32, w: ref{t}/i32)\n        self.v = v\n        self.w = w\n" +
+            $"func f<s/T>(a: ref/i32, g: ref/i32, h: ref/i32, q: Option<s/T>) -> {layer}{{g}}/i32\n    s is owner or ref\n    a outlives h\n{given}    var k: Option<K{{s: origin xS, t: g}}> = .None\n" +
+            $"    var cy: Option<{(form == "free" ? "s" : "ref")}{{origin y}}/i32> = .None\n    let e0: Option<ref{{y}}/ref{{xS}}/i32> = .None\n    let e1: Option<ref{{h}}/ref{{y}}/i32> = .None\n    let u: ref{{y and xS}}/i32 = a\n" +
+            (form is "none" or "free" ? "    var k2: Option<K{s: origin zS, t: g}> = .None\n    let e2: Option<ref{y}/ref{zS}/i32> = .None\n    return g\n" :
+                $"    let cc: Option<{layer}{{y}}/i32> = .None\n    let e = func [k@move, cc@move{(form == "capture" ? ", u] () -> ref{g}/i32 => u\n    return e()" : $"] (v: ref{{y and xS}}/i32) -> {layer}{{g}}/i32 => v{(form == "case" ? "@follow@s" : string.Empty)}\n    return e(u)")}\n");
+        var c = MirBuildTest.Compile(program + Main);
+        Assert.Equal(problems, string.Join('|', form == "case" ? OriginsByCase(c) : Origins(c)));
+    }
+
     // SPEC 15.3.6 ("In a meet that is an upper bound, such an operand gives nothing as well: the other operands give the candidate"), 8.15.2: x0 is (a and b) where s is a borrow and b where not, so wy
     // needs `y outlives b` in every case. meet-ref: a borrow of wy's own Origin at a gives `y outlives a` where s is a borrow. Labels, blind: .88, .90 / .90 (1225-m-rc).
     [Theory]
