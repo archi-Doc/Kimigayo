@@ -422,8 +422,8 @@ public class PairCaseTypeTest
     [InlineData("func get<t/Y>(p: Option<t/(i32)>, k: t/Y) -> Option<i32>\n    t is owner\n    return p\n", "")] // V: a plain slot
     [InlineData("func get<t/Y>(x: i32, k: t/Y) -> i64\n    t is owner\n    return x@t/(i64)\n", "")] // V: a conversion's target
     [InlineData("func get<t/Y>(x: bool, k: t/Y) -> i64\n    t is owner\n    return x@t/(i64)\n", "TypeMismatch_Kd 3:12")] // I
-    [InlineData("func g<t/Y>(m: t/Y, n: t/(i64)) -> i32\n    t is owner\n    return 0\nfunc call(y: ref/i64) -> ()\n    let v = g(1, y)\n", "")] // V: `n` reads `y` by value and binds no `t`
-    [InlineData("func g<t/Y>(m: t/Y, n: t/(i64)) -> i32\n    t is owner\n    return 0\nfunc call(r: ref/i32) -> ()\n    let v = g(r, 6)\n", "NoApplicableOverload_Kd 5:13")] // I: `m` alone binds `t`
+    [InlineData("func g<t/Y>(m: t/Y, n: t/(i64)) -> i32\n    t is owner\n    return 0\nfunc call(y: ref/i64) -> ()\n    let v = g(1, y)\n", "")] // V: `n` is i64 and reads `y` by value, evidence owner for `t` (SPEC 10.8)
+    [InlineData("func g<t/Y>(m: t/Y, n: t/(i64)) -> i32\n    t is owner\n    return 0\nfunc call(r: ref/i32) -> ()\n    let v = g(r, 6)\n", "NoApplicableOverload_Kd 5:13")] // I: `m` gives ref for `t`
     [InlineData("func g<t/Y>(n: t/(i64)) -> i32\n    t is owner\n    return 0\nfunc call(y: ref/i64) -> ()\n    let v = g(y)\n", "UnboundTypeArgument_Kd 5:13")] // I: nothing does
     public void AnOwnerLayerIsItsTarget(string source, string records)
     {
@@ -447,6 +447,14 @@ public class PairCaseTypeTest
     [InlineData("func k<s/T>(z: ref{origin a}/i32, t: s/T, w: raw/ref{origin b}/s{origin c}/ref{a}/i32, y: ref{b}/i32) -> ref{b}/i32\n    s is owner or uniq\n    return z\nfunc f<t/Y>(x: ref{origin a}/i32, v: t/Y, y: ref{origin b}/i32) -> ref{b}/i32\n    t is owner\n    a outlives b\n    return k(x, v@move, null, y)\n", "")] // V
     public void ACalleesLayerIsReadInTheCallersScope(string source, string records)
         => this.AnOwnerLayerIsItsTarget(source, records);
+
+    // SPEC 7.4.4, 10.8 (DECISIONS Q102), 13.5.5: what a parameter `s/U` of a pair that admits owner alone matches is evidence owner for `s`.
+    [Theory]
+    [InlineData("func f<s/T>(n: s/i64, t: s/T) -> i64\n    s is owner\n    return n\nfunc call() -> i64 => f(3@i64, 5@i32)\n", "")] // V
+    [InlineData("func f<s/T>(n: s/i64, t: T) -> i64\n    s is owner\n    return n\nfunc call() -> i64 => f(3@i64, 5@i32)\n", "UnboundTypeArgument_Kd 4:23")] // V, refused as PLAN G1453 states: `T` alone binds nothing from `5`; `s` is bound by `3`
+    [InlineData("group G\n    public func f<s/T>(n: s/i64, t: s/T) -> i64\n        s is owner\n        return n\n    public func f<s/T>(n: s/i64, t: s/T, z: i32) -> i64\n        s is owner or uniq\n        return 9\nfunc call() -> i64 => G.f(3@i64, 5@i32)\n", "")] // V: the acquisition of `n` in the two is correlated by `s`, which `3` binds
+    public void WhatAnOwnerLayerMatchesIsEvidenceOwner(string source, string records)
+        => Assert.Equal(records, Records(source));
 
     // SPEC 7.5, 8.6.3, 9.1 (DECISIONS Q101), 13.5.5: two Signatures are the same as written, so functions that differ in their clauses alone are duplicates and
     // a weaker clause still implements a requirement, or once each declaration reads the layers that it admits as owner alone as their targets.
