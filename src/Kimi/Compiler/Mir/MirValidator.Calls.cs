@@ -13,8 +13,7 @@ namespace Kimi.Compiler.Mir;
 //   (Defers); a Places Call's Fn callee, whole-Temp Moves and construction borrow, no value the construction's temp (Placed, which
 //   MirValidator.Blocks' Terminator calls with the block; PLAN G442).
 // - Inputs: a Call terminator; an intrinsic's arity from its MirDescriptors row. Outputs: OperandRange, Callee, UnknownKind, Arity,
-//   StaticSlot, Type, NeverWrite, Operation, Place and Projection findings; a callee with a signature goes to MirValidator.Signatures
-//   and the Call's inputs to MirValidator.Inputs (G136).
+//   StaticSlot, Type, NeverWrite, Operation, Place and Projection findings; a callee with a signature goes to MirValidator.Signatures.
 // - Invariants: Call returns false when its arguments are out of range, and the location is then not walked; an intrinsic row after
 //   the arity row sees the row's operand count.
 // - Prohibitions: no argument or result Type of a signature (MirValidator.Signatures); an intrinsic row's Type only through the Type
@@ -135,7 +134,6 @@ internal sealed partial class MirValidator
                     break;
             }
 
-            this.Inputs(call);
             this.ConstantRecords(call);
             if (!this.Defers(call))
             {

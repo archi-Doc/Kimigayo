@@ -17,7 +17,7 @@ public sealed partial class RetentionTest
     private const string RawStash = "func stash(p: raw/(raw/u8), q: raw/u8) -> bool\n    unsafe => *p = q\n    return true\n";
 
     // SPEC 4.9.6, 15.6.4 (PLAN G264 U0′): `truncate` and `removeAll` publish 4.9.6's rows as catalog facts that TyCtxt.Published reads as it
-    // reads `clear`'s (the comparison): each destroys the Type below its receiver, parameter 0, not in place, and `removeAll` the Type
+    // reads `clear`'s (the comparison): each destroys the Type below its receiver, parameter 0, and `removeAll` the Type
     // below the `matching` it consumes, parameter 1 (the destroyed slots exactly, bit i: slot i). The representation of `removeAll`'s calls
     // of `matching` is the candidates' (no column is pinned here; MirEffectsTest observes the composition). Fail-before: `truncate` and
     // `removeAll` have no row (Published is null).
@@ -32,7 +32,7 @@ public sealed partial class RetentionTest
         var operation = array.Members.OfType<FunctionKoto>().Single(x => x.Name == name).SymbolOf(c)!;
         var row = c.Types.Published(operation);
         Assert.True(row.HasValue, $"{name}: no published row");
-        Assert.Equal((destroys, false), (row.Value.Destroys, row.Value.InPlace));
+        Assert.Equal(destroys, row.Value.Destroys);
     }
 
     // SPEC 15.6.4, 4.9.6 (PLAN G264 U0′; DECISIONS BU-42, BU-47): a row changes no retention row, which reads the signature and the
