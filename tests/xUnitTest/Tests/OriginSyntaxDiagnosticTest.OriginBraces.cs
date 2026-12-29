@@ -176,6 +176,26 @@ public sealed partial class OriginSyntaxDiagnosticTest
     public void ALineWithoutOutlivesIsNoRelation(string program, string records)
         => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program + "\npublic func main() => ()\n")));
 
+    // SPEC F.7, F.8, 19.1, 23.1.2: under a required accessor and an associated Type stand Origin clauses alone. Each other item is one record: a directive with what it
+    // selects, a line of a body, a Constraint, an effect item and a broken clause; in excluded syntax too (19.4). The clauses beside it hold: the witness needs the first.
+    [Theory]
+    [InlineData("self outlives o", "")]
+    [InlineData("", "IncompatibleContractImplementation_Kd 6:9 Self is Cell, ")]
+    [InlineData("self outlives o\n                #if debug\n                    o outlives self", "AttachedOriginRelation_Kd 6:17 #")]
+    [InlineData("#if true\n                o outlives self\n                self outlives o", "AttachedOriginRelation_Kd 5:17 #")]
+    [InlineData("#switch\n                    #case true\n                        o outlives self\n                self outlives o", "AttachedOriginRelation_Kd 5:17 #")]
+    [InlineData("self outlives o\n                o outlive self\n                return self.v@ref", "AttachedOriginRelation_Kd 6:17 o | AttachedOriginRelation_Kd 7:17 return")]
+    [InlineData("self outlives o\n                Self is Copy\n                effect confined", "AttachedOriginRelation_Kd 6:17 Self | AttachedOriginRelation_Kd 7:17 effect")]
+    public void ARequiredAccessorTakesOriginClausesAlone(string items, string records)
+        => this.ALineWithoutOutlivesIsNoRelation(
+            "struct Outer {origin o}\n    public contract Cell\n        property item: ref{o}/i32\n            get()\n" + (items.Length == 0 ? string.Empty : "                " + items + "\n") + "    public struct Held\n        Self is Cell\n        let v: i32\n        public init(v: i32) => self.v = v\n        public computed item: ref{self}/i32\n            get() => self.v@ref",
+            records);
+
+    [Theory]
+    [InlineData("contract Source\n    associate Item{origin a, origin b}\n        #if debug\n            a outlives b\n        b outlives a\n    func other(self) -> i32", "AttachedOriginRelation_Kd 3:9 #")]
+    [InlineData("contract Source\n    #if false\n        property item: ref{self}/i32\n            get()\n                #if true\n                    static outlives self", "AttachedOriginRelation_Kd 5:17 #, excluded in this Compilation")]
+    public void ADirectiveSelectsNoOriginClauseOfAnAttachedList(string program, string records) => this.ALineWithoutOutlivesIsNoRelation(program, records);
+
     // SPEC F.10.1, 7.5, 23.1.2: where a clause may stand, a line that begins as one and has another Name in place of `outlives` is one record, no Name of it is judged and
     // the region goes on: a Constraint and a clause behind it keep their places, and what needs the relation is reported.
     // The line alone is no body that falls through. A clause with `origin` in front of it, the spelling before Q-1713, is such a line. A Property takes no clause, so
