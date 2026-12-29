@@ -555,11 +555,3 @@ let mk = func [] ()
 - **Cause:** every path gives `T` another Type, so there are 2^n Types, and the walk judges each (Binding, `CExchangeable`).
 - **Why it is not fixed:** no line can say what such a header is for: C has no generic structs. Structs without Type parameters that
   hold one another twice are judged at once.
-
-## UC22 A call whose argument reaches a Type past the height limit through a layer
-
-- **Program:** `artifacts/units/g2404/p/rh-call-v`, line 83: a call with an argument whose Type, 64 layers high, holds behind a raw layer a Type of one layer more.
-- **Right by SPEC:** valid: the call never reaches that Type as a part.
-- **Today:** one `TypeHeightLimit_Kd` at the call; no harm.
-- **Cause:** `HeldRun`'s verdict covers every Type reachable from a storage through any layer (Binding, retention at a call; was PLAN G2410).
-- **Why it is not fixed:** nobody writes a Type of 64 layers.

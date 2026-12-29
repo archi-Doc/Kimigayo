@@ -558,7 +558,7 @@ func nested(p: ref/i32) -> i32
 
 **Phantom Origins.** A slot is **Phantom** when no chain of stored Fields, including slots of nested Types bound to it, reaches a stored safe reference or a `Loan<T>` Field. It keeps its dependency, and Loans as [§15.6](#156-borrow-checking) states, but grants no validity, Copy or access. An owning raw layer's pointee counts as stored content of its Type ([§5.7](05-raw-pointers-and-unsafe-memory.md#57-owning-raw-layers)). A Type argument counts as stored where its generic declaration stores the Type parameter it binds: such a chain passes through the argument only where a chain of that declaration reaches the parameter, and there it reaches the argument's Origins that this occurrence of the parameter keeps (`s{b}/T` keeps `b` in place of the argument's outer Origin, [§8.1.2](08-generics-constraints-and-contracts.md#812-pair-reconstruction-and-origin-annotations)). Variance stays one per declaration: a slot that is Phantom in every admitted case, and a Type parameter that the declaration stores nowhere, is invariant, unless such a chain reaches it in a stored Function Type's signature; then it takes its variance like any other slot (Variance, Virtual slots and Input premises, above). A virtual slot is not storage for determining Phantom status and does not by itself remove the invariance of a Phantom slot.
 
-**`Kimi.Loan<T>`** is a zero-sized compiler-managed struct that expresses a dependency without storage. `T` must be a borrow Type with outer `ref`, `uniq`, `objref` or `objuniq`. A `Loan<T>` Field counts as storing a `T` for all slot properties and for the obligation of [§15.5](#155-exclusive-origins); it is Copy when `T` is, has no address and grants no access. `Loan<T>.init(value: T)` is safe and keeps the borrow's dependency; destroying it ends only its own responsibility. The Field also stands for storage that the value that holds it reaches by a raw pointer and whose Places no Type shows: a borrow of any Type that is given out through a borrow of that value, `{self}`, counts as formed through that borrow ([§15.5](#155-exclusive-origins)); given out under that value's own slot Origin, `{self.a}`, it does not, and the code that forms it answers for its exclusivity and for its storage ([§5.2.2](05-raw-pointers-and-unsafe-memory.md#522-borrowing-raw-places)). `Slice<T>` ([§22.1](22-core-execution-and-foreign-functions.md#221-required-kimi-declarations)), `UniqSlice<T>` (invariant, [§4.8.4](04-arrays-indexing-and-slices.md#484-views-and-uniqslice)) and `Array<T>` ([§4.5](04-arrays-indexing-and-slices.md#45-array-ownership)) take slot properties from their own rules; `Weak<S>` counts as storing an `S` ([§3.2.2](03-types-and-values.md#322-weak-references)) and `Dictionary<K, V>` as storing a `K` and a `V` ([§4.9](04-arrays-indexing-and-slices.md#49-dynamic-collections)). `ArrayIterator<T>` and `ArrayUniqIterator<T>` ([§22.2.2](22-core-execution-and-foreign-functions.md#2222-standard-adapters-and-iterators)) count as storing a `Loan<ref{source}/T>` and a `Loan<uniq{source}/T>`, `DictionaryIterator<K, V>` and `DictionaryUniqIterator<K, V>` the same with `(K, V)` for `T`, and `SliceIterator<T>` its `Slice<T>`; `source` is the Origin slot of each.
+**`Kimi.Loan<T>`** is a zero-sized compiler-managed struct that expresses a dependency without storage. `T` must be a borrow Type with outer `ref`, `uniq`, `objref` or `objuniq`. A `Loan<T>` Field counts as storing a `T` for all slot properties and on a lending path ([§15.5](#155-exclusive-origins)); it is Copy when `T` is, has no address and grants no access. `Loan<T>.init(value: T)` is safe and keeps the borrow's dependency; destroying it ends only its own responsibility. The Field also stands for storage that the value that holds it reaches by a raw pointer and whose Places no Type shows: a borrow of any Type that is given out through a borrow of that value, `{self}`, counts as formed through that borrow ([§15.5](#155-exclusive-origins)); given out under that value's own slot Origin, `{self.a}`, it does not, and the code that forms it answers for its exclusivity and for its storage ([§5.2.2](05-raw-pointers-and-unsafe-memory.md#522-borrowing-raw-places)). `Slice<T>` ([§22.1](22-core-execution-and-foreign-functions.md#221-required-kimi-declarations)), `UniqSlice<T>` (invariant, [§4.8.4](04-arrays-indexing-and-slices.md#484-views-and-uniqslice)) and `Array<T>` ([§4.5](04-arrays-indexing-and-slices.md#45-array-ownership)) take slot properties from their own rules; `Weak<S>` counts as storing an `S` ([§3.2.2](03-types-and-values.md#322-weak-references)) and `Dictionary<K, V>` as storing a `K` and a `V` ([§4.9](04-arrays-indexing-and-slices.md#49-dynamic-collections)). `ArrayIterator<T>` and `ArrayUniqIterator<T>` ([§22.2.2](22-core-execution-and-foreign-functions.md#2222-standard-adapters-and-iterators)) count as storing a `Loan<ref{source}/T>` and a `Loan<uniq{source}/T>`, `DictionaryIterator<K, V>` and `DictionaryUniqIterator<K, V>` the same with `(K, V)` for `T`, and `SliceIterator<T>` its `Slice<T>`; `source` is the Origin slot of each.
 
 ```kimi
 struct Window<T> {origin source}        // Covariant in T and source.
@@ -922,7 +922,17 @@ struct UniqView<T> {origin source}
         return self.data          // Error: a Reborrow through self stays within self.
 ```
 
-**Exclusive lending through shared access.** Safe code forms no exclusive borrow past a shared layer ([§15.6.2](#1562-place-overlap-and-conflicts)). Where a body with an unsafe context, or a foreign function, lends storage exclusively from an input, a call receiver ([§7.7.3](07-functions-and-callable-values.md#773-call-receiver)) included, through a shared layer (ref, objref, rc or arc), the referent Type of the exclusive borrow must be Proven Owned ([§15.2.3](#1523-static-and-owned)). This is an obligation of the code that forms the borrow ([§5.2.2](05-raw-pointers-and-unsafe-memory.md#522-borrowing-raw-places)): the compiler does not check it, and no contract is an error by it, since a signature does not show whether its body lends such storage or a borrow supplied independently. The obligation applies also to storage lent through a borrow held in a result or written value. An exclusive borrow supplied independently of that shared access is unaffected. A body lends a borrow when it gives the borrow, or a value that keeps its Origin, to its result, to **storage the body does not own**, which it reaches through a parameter, a capture or static storage, or to a call. It lends storage from an input through a shared layer when the exclusive borrow refers to a Place of storage that a value reached from that input past a shared layer ([§15.6.2](#1562-place-overlap-and-conflicts)), also through a raw pointer, answers for: that value's own Places, a handle's payload, or storage it owns through an owning raw layer ([§5.7](05-raw-pointers-and-unsafe-memory.md#57-owning-raw-layers)), whose values only code acting for it ends or takes and which only such code releases. The pointer through which the borrow is formed, and the write authority that an operation contract gives that pointer ([§5.2.1](05-raw-pointers-and-unsafe-memory.md#521-access-conditions)), change nothing: a Place of such storage to which a foreign function returns a pointer is still lent from the input, and an exclusive borrow is supplied independently of the shared access only when no such value answers for its storage, as for storage reached from an exclusive input through no shared layer, storage the body owns, or storage that no value owns.
+**Exclusive lending through shared access.** Where a body lends storage exclusively from an input through a shared layer (ref, objref, rc or arc), the referent Type of the exclusive borrow must be Proven Owned ([§15.2.3](#1523-static-and-owned)). This requirement applies also to storage lent through a borrow held in a result or written value, and to an exclusive borrow formed by unsafe code. An exclusive borrow supplied independently of that shared access is unaffected. A body lends a borrow when it gives the borrow, or a value that keeps its Origin, to its result, to **storage the body does not own**, which it reaches through a parameter, a capture or static storage, or to a call. It lends storage from an input through a shared layer when the exclusive borrow refers to a Place of storage that a value reached from that input past a shared layer ([§15.6.2](#1562-place-overlap-and-conflicts)), also through a raw pointer, answers for: that value's own Places, a handle's payload, or storage it owns through an owning raw layer ([§5.7](05-raw-pointers-and-unsafe-memory.md#57-owning-raw-layers)), whose values only code acting for it ends or takes and which only such code releases. The pointer through which the borrow is formed, and the write authority that an operation contract gives that pointer ([§5.2.1](05-raw-pointers-and-unsafe-memory.md#521-access-conditions)), change nothing: a Place of such storage to which a foreign function returns a pointer is still lent from the input, and an exclusive borrow is supplied independently of the shared access only when no such value answers for its storage, as for storage reached from an exclusive input through no shared layer, storage the body owns, or storage that no value owns.
+
+The requirement is judged on the contract: a function, constructor, accessor, `drop`, Closure or foreign function, a requirement included, whose result or a part of it at any depth, or storage it may write, has an exclusive layer that an input, a call receiver ([§7.7.3](07-functions-and-callable-values.md#773-call-receiver)) included, may lend past a shared layer and that none may lend through no shared layer is an error unless that layer's referent Type is proven `Owned`. Where an input may also lend that layer through no shared layer, the contract does not show lending through a shared layer. An input may also lend whole an exclusive layer that it reaches through no shared layer, as `exchange` hands it out ([§15.7](#157-whole-value-updates)); the path's lifetime bound is then that layer's own Origin. Lent whole, a layer counts for the result and for the storage of another input, not for the storage of the input that holds it: that a storage already holds a borrow does not show where a borrow written there comes from. No input is asked for lending past a shared layer into its own storage. A callable that the contract hands the callee's body (a Callable bound, a requirement of a Contract premise, a callable value that an input holds, or a virtual function of a Type that the contract names) lends whole, to the result and to any storage, an exclusive layer that its result shows and that its own contract lets none of its inputs, its call receiver included, lend; how the callable is held does not matter, since its result borrows nothing from a hidden receiver ([§8.10](08-generics-constraints-and-contracts.md#810-callable-constraints)).
+
+An input can lend an exclusive layer of a result or written storage only through a **lending path** of its Type, which provides exclusive access to a Place of the layer's referent Type, subject to the ordinary Type and Origin compatibility rules ([§15.6.1](#1561-origin-relations-and-well-formedness)). Two Types agree here where some binding of their abstract Types and length slots makes them one; only a positive identity ([§8.2.3](08-generics-constraints-and-contracts.md#823-type-identity-and-identity-premises)) or a closed Contract ([§8.7.5](08-generics-constraints-and-contracts.md#875-closed-contracts)) among the premises excludes a binding. A lending path stops at a non-owning raw layer. It follows an owning one ([§5.7](05-raw-pointers-and-unsafe-memory.md#57-owning-raw-layers)) to the storage behind it, whose Places are of the pointee Type or parts of such Places, Origins included, or of `u8`, a fixed array of `u8` or a `Slice<u8>`, which can be formed in storage of any Type. A `Loan<T>` Field ([§15.3.5](#1535-variance-loan-requirements-and-phantom-origins)) shows Places of any Type, and so does an abstract Type or a View Target that is not Sealed ([§16.3.3](16-scope-exit-and-destruction.md#1633-handles-and-object-release)), which may hold one. Crossing an owning raw layer grants no additional access authority and preserves the restrictions of every preceding shared layer; its pointee, stored content of the holding value, keeps the bound of the path to that value. This check creates no Loan.
+
+The layer's own Origin determines which of those paths meet its lifetime requirement. Sharing an Origin alone establishes no lending path.
+
+The required access, Type compatibility and lifetime must hold on the same path. Different inputs cannot supply separate parts of this proof. For example, a `uniq{p}/i32` can lend an `i32` Place, but cannot by itself lend a Place holding a `ref{p}/i32`, even when both layers of the requested result have Origin `p`.
+
+A shared layer counts only where the input's Type shows it, as `k: ref/K` or a Field `peer: ref/Buf<T>` does; one that an abstract Type or a View Target that is not Sealed may hold inside it counts as none, as inside the elements of `xs: uniq/Array<T>`, but the owning raw layer that such a Type may hold behind a shown shared layer counts, as for `k: ref/K`. A body that lends storage from an input through a shared layer where its contract does not show it, such as to a callable it is handed, meets the requirement as the obligation of the code that forms the borrow ([§5.2.2](05-raw-pointers-and-unsafe-memory.md#522-borrowing-raw-places)), and breaks its contract where it lends a borrow that its contract does not admit ([§5.2.1](05-raw-pointers-and-unsafe-memory.md#521-access-conditions)).
 
 ```kimi
 // grant(cellar: raw/u8) -> raw/u8 is a foreign import whose operation contract gives a new Place of cellar, readable and writable until cellar is released.
@@ -930,13 +940,13 @@ struct Cells {origin a}
     let cellar: raw{own}/u8
     let first: ref{a}/i32
 
-    func slot(self: ref/Self) -> uniq{self}/ref{self.a}/i32   // The declaration is valid. The body lends a slot from the shared self, and ref{self.a}/i32 is not Proven Owned: it breaks this obligation and condition 5 of §5.2.1.
+    func slot(self: ref/Self) -> uniq{self}/ref{self.a}/i32   // Valid: cellar shows Places of u8 alone, and first does not lend past the shared self. The body lends a slot from self all the same and breaks condition 5 of §5.2.1 and the obligation of §5.2.2.
         unsafe
             let p: raw/ref{self.a}/i32 = grant(self.cellar)@raw/(ref/i32)
             Raw.initialize(p, self.first)
             return (*p)@uniq             // grant's write authority exempts nothing.
 
-    func slotOf(self: ref/Self, w: uniq/ref{self.a}/i32) -> Option<uniq{self and w}/ref{self.a}/i32>   // Valid: w is supplied independently of the shared self.
+    func slotOf(self: ref/Self, w: uniq/ref{self.a}/i32) -> Option<uniq{self and w}/ref{self.a}/i32>   // Valid: w lends the layer through no shared layer; a body that lent it from self would break the obligation of §5.2.2.
         return .Some(w)
 
     func slotUniq(self: uniq/Self) -> uniq{self}/ref{self.a}/i32   // Valid: lent through the exclusive self.
@@ -944,6 +954,49 @@ struct Cells {origin a}
             let p: raw/ref{self.a}/i32 = grant(self.cellar)@raw/(ref/i32)
             Raw.initialize(p, self.first)
             return (*p)@uniq
+
+struct Config
+    let cells: ref{static}/Cells{static}
+
+func shift<T>(to: uniq/Option<uniq{origin u}/T>, from: uniq/Option<uniq{u}/T>, config: ref/Config) => to@follow = Kimi.Intrinsics.exchange(from, with: .None)   // Valid: each slot may lend the other its layer whole.
+
+func clear<T>(list: uniq/Array<uniq{origin u}/T>, config: ref/Config) => list.clear()   // Valid: config's cellar shows Places of u8 alone, and where T is u8 it is Owned.
+```
+
+```kimi
+struct Vault
+    let cells: ref{static}/Cells{static}
+
+func lendSlot(vault: ref/Vault, value: ref/ref{origin a}/i32) -> uniq{value}/ref{a}/i32 => $abort("unused")   // Valid: vault's cellar shows Places of u8 alone, and the shared value does not lend its own referent.
+```
+
+```kimi
+struct Shelf {origin a}
+    let items: raw{own}/ref{a}/i32
+
+    func item(self: ref/Self) -> uniq{self}/ref{self.a}/i32 => $abort("unused")   // Error: the shared self may lend a Place that items shows, and ref{self.a}/i32 is not proven Owned.
+
+    func put(self: ref/Self, out: uniq/Option<uniq{self}/ref{self.a}/i32>) => ()   // Error: the shared self may lend what the call writes into out.
+
+struct Walk {origin a}
+    let at: raw/ref{a}/i32
+    let loan: Loan<uniq{a}/i64>
+
+func step(walk: uniq/Walk{origin a}, shelf: ref{walk}/Shelf{a}) -> uniq{walk}/ref{a}/i32 => $abort("unused")   // Valid: loan stands for Places of any Type, so walk may lend the result through no shared layer. Without loan it is an error: the path to at stops, and only the shared shelf may lend the result.
+
+func item<T>(shelf: ref/Shelf{origin a}) -> uniq{shelf}/T => $abort("unused")   // Error: T may be bound to ref{a}/i32, so the shared shelf may lend the result, and T is not proven Owned.
+
+func ownItem<T>(shelf: ref/Shelf{origin a}) -> uniq{shelf}/T   // Valid: T is Owned.
+    T is Owned
+    return $abort("unused")
+```
+
+```kimi
+func head<T>(xs: uniq/Array<T>) -> uniq{xs}/T    // Valid: a shared layer that T may hold inside an element counts as none.
+    return xs[0]@uniq
+
+func lend<T>(t: ref/T) -> uniq{t}/T               // Error: t's shown ref may reach an owning raw layer that T may hold, and T is not proven Owned.
+    unsafe => return (*(t@follow@raw))@uniq
 ```
 
 ## 15.6. Borrow checking
