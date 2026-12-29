@@ -75,8 +75,8 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.6.4 steps 1, 3 (J2, DECISIONS BU-223; PLAN G2808 piece 3): the one step list of a call's Origin solve, after its
     // inputs' premises (CollectPositionPremises): the binder's declared relations, then the callee's result premises (AddResultBounds) or
-    // what the constructed enum's formation needs beside its clauses (CollectFormationBounds), then the Origin parameters that wait (SlotSolution.OpenWaited), then the solve (SolveCall), whose values
-    // replace the slot variables (G1128 R1.3 (e)), then J2's Type slots' half over those values (OpenWaitedSlots): the whole opening. Its
+    // what the constructed enum's formation needs beside its clauses (CollectFormationBounds), then the Origin parameters that wait (SlotSolution.OpenWaited), then the solve (SolveCall), then J2's Type
+    // slots' half over its values (OpenWaitedSlots), which then replace the slot variables that are left (G1128 R1.3 (e)): the whole opening. Its
     // callers: a candidate's solve (SolveLate) and a Case construction's (SolveConstructionOrigins; SPEC 15.6.4, 10.8.1: a
     // construction is a call; an enum carries no result premises). Each call's judgment then records the openings (RecordOpenings) and
     // fixes the call's regions after its last relation (FixCallRegions).
@@ -109,18 +109,13 @@ public sealed partial class Binding
                 this.SolveCall(solved, solution.Origins, solution.Inputs, slotValues.AsSpan(0, slotCount));
             }
 
-            // G1128: the solve's values replace the slot variables; the root rows read them, then J2 opens the waited slots over them.
-            if (solution.RestoreSlotValues(slotValues.AsSpan(0, slotCount)))
-            {
-                solution.Contribute();
-            }
+            solution.OpenWaitedSlots(slotValues.AsSpan(0, slotCount)); // J2: the Type slots' half, before the operations' Types.
+            solution.RestoreSlotValues(slotValues.AsSpan(0, slotCount)); // G1128: the solve's values replace the slot variables.
         }
         finally
         {
             this.originScratch.Return(slotValues, clearArray: true);
         }
-
-        solution.OpenWaitedSlots(); // J2: the Type slots' half, before the operations' Types.
     }
 
     // The SPEC 10.8 solve state of one candidate or one Case construction (DECISIONS BU-2): its Type, length and Origin slots and its
@@ -539,26 +534,24 @@ public sealed partial class Binding
         }
 
         // G1128 (R1.3 (e) 3): after the call's solve, each skeleton takes its variables' values (SubstituteSlotVariables) and the
-        // inference keeps them in place of its variables (SettleSlotVariables); false when no slot held a variable.
-        internal bool RestoreSlotValues(ReadOnlySpan<BoundOrigin> slotValues)
+        // inference keeps them in place of its variables (SettleSlotVariables). The root rows are not contributed again: no reader takes a root row's
+        // Type after the solve (the judgment derives it from the operation's).
+        internal void RestoreSlotValues(ReadOnlySpan<BoundOrigin> slotValues)
         {
             if (this.OriginInference is not { SlotVariableCount: > 0 } inference)
             {
-                return false;
+                return;
             }
 
-            var restored = false;
             for (var g = 0; g < Math.Min(CallSlotCount(this.Binder), this.Types.Length); g++)
             {
                 if (this.Types[g] is { } skeleton && this.Binding.SubstituteSlotVariables(skeleton, inference, slotValues) is var solved && !ReferenceEquals(solved, skeleton))
                 {
                     this.Frame.SetType(g, solved);
-                    restored = true;
                 }
             }
 
             this.Binding.SettleSlotVariables(inference, slotValues);
-            return restored;
         }
 
         // J2 (SPEC 10.5.1, 10.8, 15.3.6; the owner's O-358 (a), O-362 (a), F's ruling 3; PLAN G936, G942, G944, G441): a callee variable
@@ -575,8 +568,8 @@ public sealed partial class Binding
         // Otherwise the solution is `(E and region)`, SPEC 15.3.6's candidate with the region for the bounds not known yet, and E is kept in the candidate's openings
         // (OriginInference.Opened), which start empty at its first solve. A candidate without a waiting position (HasWaitingPosition, the rows CollectPositionNames
         // reads) reads nothing more. The Origin parameters' half runs
-        // before the solve (OpenWaited), the Type slots' half after it, over the slots' values once the solve's values replaced their
-        // variables (OpenWaitedSlots; G1128 R1.3 (f)).
+        // before the solve (OpenWaited), the Type slots' half after it, over the values of the slot variables, before these replace them
+        // (OpenWaitedSlots; G1128 R1.3 (f)).
         internal readonly void OpenWaited()
         {
             if (this.Waited() is not { } names)
@@ -602,7 +595,7 @@ public sealed partial class Binding
             names.Return(this.Binding);
         }
 
-        internal readonly void OpenWaitedSlots()
+        internal readonly void OpenWaitedSlots(ReadOnlySpan<BoundOrigin> slotValues)
         {
             if (this.Waited() is not { } waited)
             {
@@ -615,7 +608,7 @@ public sealed partial class Binding
                 if (waited.Opens(g) && this.Types[g] is { CarriesOrigin: true } solution && this.BoundFromAbove(g) && !this.FixedSlot(g))
                 {
                     var ordinal = 0;
-                    this.Frame.SetType(g, this.Binding.OpenSlotOrigins(solution, this.Call, g, 1, ref ordinal, opened));
+                    this.Frame.SetType(g, this.Binding.OpenSlotOrigins(solution, this.Call, g, 1, ref ordinal, opened, slotValues));
                 }
             }
 
