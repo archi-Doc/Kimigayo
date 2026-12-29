@@ -865,23 +865,30 @@ public sealed partial class Binding
                             continue;
                         }
 
-                        var sameSignature = true;
                         var differentLabels = false;
                         for (var p = 0; p < sa.InputCount; p++)
                         {
-                            if (sa.Input(p) is not { } ta || sb.Input(p) is not { } tb)
-                            {
-                                sameSignature = false;
-                                break;
-                            }
-
-                            sameSignature &= this.SignatureEquals(this.ContractType(this.SubstituteContractReference(ta, members[i].Contract, out _), scope), this.ContractType(this.SubstituteContractReference(tb, members[j].Contract, out _), scope), sa.Binder, sb.Binder);
                             differentLabels |= a.Parameters[p].ExternalName != b.Parameters[p].ExternalName;
                         }
 
-                        if (sameSignature && (differentLabels || !SameGenericShape(a, b)))
+                        if ((SameSignature(written: false) || SameSignature(written: true)) && (differentLabels || !SameGenericShape(a, b)))
                         {
                             this.Record(contract, BindingRequirement.InvalidConstraint, []);
+                        }
+
+                        // SPEC 9.1: the comparisons of two whole Signatures (SharesSignature), at the references through which `contract` has the two.
+                        bool SameSignature(bool written)
+                        {
+                            for (var p = 0; p < sa.InputCount; p++)
+                            {
+                                if ((written ? this.InputAsWritten(sa, p) : sa.Input(p)) is not { } ta || (written ? this.InputAsWritten(sb, p) : sb.Input(p)) is not { } tb ||
+                                    !this.SignatureEquals(this.ContractType(this.SubstituteContractReference(ta, members[i].Contract, out _), scope), this.ContractType(this.SubstituteContractReference(tb, members[j].Contract, out _), scope), sa.Binder, sb.Binder))
+                                {
+                                    return false;
+                                }
+                            }
+
+                            return true;
                         }
                     }
                 }

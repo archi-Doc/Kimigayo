@@ -75,7 +75,7 @@ public sealed partial class Binding
     // SPEC 9.1: a hash of a function's declared Signature (its generic count and ordered parameter Types), or null when a parameter Type
     // is unbound (such a Signature equals no other). Equal Signatures have equal hashes: it reads, of each parameter Type and of its
     // direct parts where SignaturePartsCompared, only what SignatureEquals compares before any part (SignatureLayer), below their pair
-    // layers, which another declaration may read as their targets (ReadBeside).
+    // layers, which a declaration may read as their targets (SharesSignature).
     private static int? SignatureHash(FnSig signature)
     {
         var hash = HashCode.Combine(signature.GenericCount, signature.InputCount);
@@ -129,27 +129,8 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 7.5, 9.1, 13.5.5: `type`, of the declaration `binder`, beside one of `other`: without each pair layer that `other` reads as its
-    // target (WithoutOwnerLayer), so a clause `t is owner` in one of two functions makes no Signature of its own.
-    private BoundType ReadBeside(BoundType type, Koto binder, Koto other)
-    {
-        while (type is { Kind: BoundTypeKind.SemanticsApplication, Symbol: { Selected: null } slot } && other is not null)
-        {
-            var pair = !ReferenceEquals(slot.Scope.Owner, binder) ? slot : HirTables.Symbol(other)?.Schema?.GenericSlots is { } slots && slot.Slot < slots.Count ? slots[slot.Slot].Symbol : null;
-            if (pair?.WholeType is not { } whole || this.PairSlotAdmitted(whole, other) != SemanticsMask.Owner)
-            {
-                break;
-            }
-
-            type = type.Components[0];
-        }
-
-        return type;
-    }
-
     private bool SignatureEquals(BoundType a, BoundType b, Koto aBinder, Koto bBinder, uint query)
     {
-        (a, b) = (this.ReadBeside(a, aBinder, bBinder), this.ReadBeside(b, bBinder, aBinder));
         if (ReferenceEquals(a, b))
         {
             return true;
@@ -237,7 +218,6 @@ public sealed partial class Binding
     // undecided part refutes the pair. Each pair of parts is decided once a comparison, as SignatureEquals decides it (`equal`, its query; `formed`, this walk's).
     private ConstraintProof FormedRelation(BoundType a, BoundType b, Koto aBinder, Koto bBinder, BindingScope scope, QuerySite site, uint equal, uint formed)
     {
-        (a, b) = (this.ReadBeside(a, aBinder, bBinder), this.ReadBeside(b, bBinder, aBinder));
         if (this.SignatureEquals(a, b, aBinder, bBinder, equal))
         {
             return ConstraintProof.Proven;
@@ -384,7 +364,7 @@ public sealed partial class Binding
                     for (var k = sameHash; k >= 0; k = group[k].SameHash)
                     {
                         this.duplicateSteps++;
-                        if (this.SharesSignature(sa, new(group[k].Function), out var whole))
+                        if (this.SharesSignature(sa, new(group[k].Function), written: false, out var whole) || this.SharesSignature(sa, new(group[k].Function), written: true, out whole))
                         {
                             this.FailDuplicate(fa, group[k].Function, role: whole ? 0 : DefaultsOmitted);
                         }
@@ -435,8 +415,9 @@ public sealed partial class Binding
 
     // SPEC 9.1 (DECISIONS Q80): whether some list of parameter Types is left of both functions, of one generic count, once defaulted parameters
     // are omitted, any of them, all or none; `whole`: none need be. `reached` holds the positions of b that a list left of a's inputs so far may
-    // end before, so each two inputs are compared once. An unbound input equals none, and one with a default is omitted.
-    private bool SharesSignature(FnSig a, FnSig b, out bool whole)
+    // end before, so each two inputs are compared once. An unbound input equals none, and one with a default is omitted. SPEC 7.5, 9.1, 13.5.5 (DECISIONS
+    // Q101): two whole Signatures are compared as each declaration reads its own pair layers and, `written`, as written (InputAsWritten).
+    private bool SharesSignature(FnSig a, FnSig b, bool written, out bool whole)
     {
         whole = a.GenericCount == b.GenericCount && a.InputCount == b.InputCount;
         if (a.GenericCount != b.GenericCount)
@@ -454,7 +435,7 @@ public sealed partial class Binding
             for (var j = count - 1; j >= 0; j--)
             {
                 // From the last position down, so that an input of a matches one of b's alone.
-                var equal = reached.Contains(j) && a.Input(i) is { } x && b.Input(j) is { } y && this.SignatureEquals(x, y, a.Binder, b.Binder);
+                var equal = reached.Contains(j) && Input(a, i) is { } x && Input(b, j) is { } y && this.SignatureEquals(x, y, a.Binder, b.Binder);
                 whole &= equal || i != j;
                 if (equal)
                 {
@@ -477,6 +458,9 @@ public sealed partial class Binding
         var shares = reached.Contains(count);
         this.ReturnSlotSet(reached);
         return shares;
+
+        BoundType? Input(FnSig signature, int index)
+            => written && this.InputAsWritten(signature, index) is { } input ? this.ContractType(input, HirTables.Symbol(signature.Function!)!.Scope) : signature.Input(index);
 
         static void OmitDefaults(FnSig signature, ref SlotSet reached)
         {

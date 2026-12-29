@@ -448,8 +448,8 @@ public class PairCaseTypeTest
     public void ACalleesLayerIsReadInTheCallersScope(string source, string records)
         => this.AnOwnerLayerIsItsTarget(source, records);
 
-    // SPEC 7.5, 8.6.3, 9.1, 13.5.5: a clause on a binder makes no Signature of its own: a layer that one declaration reads as its target is compared as
-    // that target in both, so functions that differ in their clauses alone are duplicates and a weaker clause still implements a requirement.
+    // SPEC 7.5, 8.6.3, 9.1 (DECISIONS Q101), 13.5.5: two Signatures are the same as written, so functions that differ in their clauses alone are duplicates and
+    // a weaker clause still implements a requirement, or once each declaration reads the layers that it admits as owner alone as their targets.
     [Theory]
     [InlineData("group G\n    public func g<t/Y>(x: Option<t/i32>, k: t/Y) -> i32\n        t is owner\n        return 1\n    public func g<u/Z>(x: Option<u{static}/i32>, k: u/Z) -> i32\n        u is owner or ref\n        return 2\n", "DuplicateBinding_Kd 5:17")] // I
     [InlineData("group G\n    public func g<t/Y>(x: Option<t{static}/i32>, k: t/Y) -> i32\n        t is owner or ref\n        return 1\n    public func g<u/Z>(x: Option<u/i32>, k: u/Z) -> i32\n        u is owner\n        return 2\n", "DuplicateBinding_Kd 5:17")] // I
@@ -461,6 +461,11 @@ public class PairCaseTypeTest
     [InlineData("contract C\n    func m<t/Y>(self: ref/Self, a: t/i32, k: t/Y) -> i32\n        t is owner\nstruct S\n    Self is C\n    public func m<u/Z>(self: ref/Self, a: i32, k: u/Z) -> i32\n        u is owner\n        return 1\n", "")] // V: one Type
     [InlineData("contract C\n    func m<t/Y>(self: ref/Self, a: t/i32, k: t/Y) -> i32\n        t is owner\nstruct S\n    Self is C\n    public func m<u/Z>(self: ref/Self, a: u/i64, k: u/Z) -> i32\n        u is owner or ref\n        return 1\n", "MissingContractImplementation_Kd 5:5")] // I
     [InlineData("contract C\n    func m<t/Y>(self: ref/Self, a: t/i32, k: t/Y) -> i32\n        t is owner or ref\nstruct S\n    Self is C\n    public func m<u/Z>(self: ref/Self, a: u/i32, k: u/Z) -> i32\n        u is owner\n        return 1\n", "IncompatibleContractImplementation_Kd 5:5")] // I: the clause is not proven
+    [InlineData("group G\n    public func g<t/Y>(x: Option<t/i32>, y: Option<i32>, k: t/Y) -> i32\n        t is owner\n        return 1\n    public func g<u/Z>(x: Option<i32>, y: Option<u{static}/i32>, k: u/Z) -> i32\n        u is ref\n        return 2\n", "")] // V: neither as written nor as each reads itself
+    [InlineData("group G\n    public func g<t/Y>(x: Option<t/i32>, y: Option<t/i64>, k: t/Y) -> i32\n        t is owner\n        return 1\n    public func g<u/Z>(x: Option<u{static}/i32>, y: Option<i64>, k: u/Z) -> i32\n        u is ref\n        return 2\n", "")] // V: one parameter is the same as written, the other as each reads itself, and no comparison is of both
+    [InlineData("group G\n    public func g<t/Y>(x: Option<t/i32>, y: Option<i32>, k: t/Y) -> i32\n        t is owner\n        return 1\n    public func g<u/Z>(x: Option<i32>, y: Option<u/i32>, k: u/Z) -> i32\n        u is owner\n        return 2\n", "DuplicateBinding_Kd 5:17")] // I: one list of Types
+    [InlineData("group G\n    public func g<t/Y>(x: Y, k: t/Y) -> i32\n        t is owner\n        return 1\n    public func g<u/Z>(x: u/Z, k: u/Z) -> i32\n        u is owner\n        return 2\n", "DuplicateBinding_Kd 5:17")] // I: `t/Y` is Y
+    [InlineData("contract C\n    func m<t/Y>(self: ref/Self, a: Option<t/i32>, b: Option<i32>, k: t/Y) -> i32\n        t is owner\nstruct S\n    Self is C\n    public func m<u/Z>(self: ref/Self, a: Option<i32>, b: Option<u{static}/i32>, k: u/Z) -> i32\n        u is owner or ref\n        return 1\n", "MissingContractImplementation_Kd 5:5")] // I: neither as written nor as each reads itself
     public void AClauseOnABinderMakesNoSignature(string source, string records)
         => Assert.Equal(records, Records(source));
 

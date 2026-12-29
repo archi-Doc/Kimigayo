@@ -49,7 +49,8 @@ public sealed partial class Binding
         if (!independent)
         {
             this.shapeSharedSlots.Clear();
-            if (this.SameBinding(left, right, pair.Left, pair.Right, sameGenerics))
+            if (this.SameBinding(left, right, pair.Left, pair.Right, sameGenerics) || // or as written (SPEC 9.1), where a clause of one reads its layer as the target:
+                this.SameBinding(this.InputAsWritten(new(pair.Left), pair.LeftIndex)!, this.InputAsWritten(new(pair.Right), pair.RightIndex)!, pair.Left, pair.Right, sameGenerics))
             {
                 this.CollectShapeDependencies(left, pair.Left);
                 this.CollectShapeDependencies(right, pair.Right);

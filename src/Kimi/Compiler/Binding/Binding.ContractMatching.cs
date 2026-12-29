@@ -855,6 +855,12 @@ public sealed partial class Binding
                 return ConstraintProof.Refuted;
             }
 
+            // SPEC 8.6.3, 9.1 (DECISIONS Q101): the two whole Signatures, as each declaration reads its own pair layers, else as written.
+            return Inputs(demanded, declared, written: false) is var read && read == ConstraintProof.Proven ? read : CombineProof(read, Inputs(demanded, declared, written: true), false);
+        }
+
+        ConstraintProof Inputs(FnSig demanded, FnSig declared, bool written)
+        {
             var scope = path.Scope;
             var proof = ConstraintProof.Proven;
             for (var i = 0; i < demanded.InputCount; i++)
@@ -867,7 +873,8 @@ public sealed partial class Binding
                 }
 
                 // Both inputs as written, formed under the frozen premises (SPEC 8.5.5; design R3.3.2 B1, CC-62: reqfi's identification).
-                if (this.WrittenSignaturePart(demanded, i) is not { } required || this.WrittenSignaturePart(declared, i) is not { } actual)
+                if ((written ? this.InputAsWritten(demanded, i) : this.WrittenSignaturePart(demanded, i)) is not { } required ||
+                    (written ? this.InputAsWritten(declared, i) : this.WrittenSignaturePart(declared, i)) is not { } actual)
                 {
                     proof = CombineProof(proof, this.UnreadPart(implementation.Parameters[i].Type), true);
                     continue;

@@ -33,6 +33,11 @@ public sealed partial class Binding
     private BoundType AsWritten(Koto? syntax, BindingScope scope, BoundType bound)
         => syntax is not null && HirTables.TypeOf(syntax) is not null ? this.Written(syntax, scope) : bound;
 
+    // SPEC 7.5, 9.1, 13.5.5 (PLAN G2467; DECISIONS Q101): a parameter as written where Signatures are compared so: read in the scope that the function is
+    // declared in, which holds none of its clauses, so a pair layer that one of them makes its target (WithoutOwnerLayer) stands. An accessor has no clause.
+    private BoundType? InputAsWritten(FnSig signature, int index)
+        => signature.Input(index) is { } read && signature.Function is { } function ? this.AsWritten(function.Parameters[index].Type, HirTables.Symbol(function)!.Scope, read) : signature.Input(index);
+
     // SPEC 8.6.3, 8.5.5 (R7-C2e2 e2-5b, design R3.2, R3.3.6): a requirement's or an implementation's signature part as written, so a
     // comparison reads both sides in one image: a function's parameter at `position` or its result (position InputCount); an accessor's
     // value input (1) or result (InputCount) as its declaration writes it, else as its Property's Type writes it where the part is that
@@ -108,8 +113,8 @@ public sealed partial class Binding
                 return this.Composed(bound, generic.TypeArguments, scope, this.WrittenEnvironment(generic, bound, scope));
             case ParenthesizedTypeKoto or TypeSemanticsKoto when TypeKoto.TransparentInner(syntax) is { } inner:
                 return this.Written(inner, scope); // it holds the wrapper's completed Type (CompleteOrigins)
-            case TypeSemanticsKoto { Type: { } target } when ReferenceEquals(HirTables.TypeOf(target), bound):
-                return this.Written(target, scope); // a pair layer that is its target there (WithoutOwnerLayer)
+            case TypeSemanticsKoto { Type: { } target } when ReferenceEquals(HirTables.TypeOf(target), bound): // a pair layer that is its target where it is written, read in `scope`
+                return HirTables.Symbol(syntax)?.Pair is { } pair ? this.WithoutOwnerLayer(this.PairApplication(pair, this.Written(target, scope), null), scope) : this.Written(target, scope);
             case TypeSemanticsKoto { Type: { } layer } when bound.Components.Count == 1:
                 return this.Composed(bound, [layer], scope, null);
             case MemberAccessKoto or SyntaxFormKoto { Akind: KotoKind.RootName } when bound.Symbol?.Declaration is DeclarationContainerKoto:
