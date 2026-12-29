@@ -855,6 +855,13 @@ public sealed partial class Binding
                 return ConstraintProof.Refuted;
             }
 
+            // SPEC 8.6.3, 9.1 (DECISIONS Q101): the two whole Signatures, as each declaration reads its own pair layers, else as written.
+            return Inputs(demanded, declared) is var read && (read == ConstraintProof.Proven || this.SignaturesAsWritten(requirement, implementation) is not var (x, y)) ? read
+                : CombineProof(read, Inputs(x, y), false);
+        }
+
+        ConstraintProof Inputs(FnSig demanded, FnSig declared)
+        {
             var scope = path.Scope;
             var proof = ConstraintProof.Proven;
             for (var i = 0; i < demanded.InputCount; i++)

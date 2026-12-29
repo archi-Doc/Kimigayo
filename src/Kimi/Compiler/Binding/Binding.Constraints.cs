@@ -167,11 +167,10 @@ public sealed partial class Binding
         : condition.ReadsInput ? ConstraintRole.InputCondition
         : clause.IsAssociatedConstraint ? ConstraintRole.Specification : ConstraintRole.ClosedCondition;
 
-    // J1's one test (R7-C2c2 c2-5c, CC-36 C4): a reading can differ from what is written only through an associated projection in it
-    // (`projection`: a constraint's HasAssociatedProjection, or an environment's, any of its facts') or an identity premise in the view
-    // (`typeIdentity`: HasTypeIdentity). Its readers: NormalizeProofConstraint's early return, Supply's consult (per environment) and
-    // IndexNormalized (per environment, then per fact).
-    private static bool ReadingCanDiffer(bool projection, bool typeIdentity) => projection || typeIdentity;
+    // J1's one test (R7-C2c2 c2-5c, CC-36 C4): a reading can differ from what is written only through a part of it (`readsView`: a constraint's
+    // ReadsView, or an environment's, any of its facts') or an identity premise in the view (`typeIdentity`: HasTypeIdentity). Its readers:
+    // NormalizeProofConstraint's early return, Supply's consult (per environment) and IndexNormalized (per environment, then per fact).
+    private static bool ReadingCanDiffer(bool readsView, bool typeIdentity) => readsView || typeIdentity;
 
     // A node's clause list, the one BindConstraints' passes bind (they enumerate a function's and a Container's themselves, each kind with
     // its pass filter): a function's or a Container's; none for any other node. The sweep and W read it beside ConditionalPremises, a
@@ -1044,7 +1043,7 @@ public sealed partial class Binding
     private BoundConstraint NormalizeProofConstraint(BoundConstraint constraint, BindingScope scope, out Completion completion)
     {
         completion = Completion.Complete;
-        if (!ReadingCanDiffer(constraint.HasAssociatedProjection, HasTypeIdentity(scope)))
+        if (!ReadingCanDiffer(constraint.ReadsView, HasTypeIdentity(scope)))
         {
             return constraint;
         }
