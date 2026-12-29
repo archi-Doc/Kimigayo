@@ -236,9 +236,9 @@ unit's base) and the one after it compile the same stored programs, and only the
 Without such a list each unit runs every program.
 
 - **Each unit** that can move a verdict runs all programs but the slow part before its first review.
-- **Each window** runs every program once, on the merge, beside its tests: the slow part is judged there, and the answers become those of
-  the new dev, which the next units are compared with. What moves in the slow part is handled as [WORKFLOW](WORKFLOW.md#windows) (Run)
-  states; other code alone is counted and stops nothing.
+- **Each window** runs the slow part once, on the merge, beside its tests. What moves there is handled as [WORKFLOW](WORKFLOW.md#windows)
+  (Run) states; other code alone is counted and stops nothing.
+- **After each landing** every program runs once on the new dev, whose answers the next units are compared with.
 
 **What it does not show:** a defect that dev has too, a program that the tool cannot compile (one of several modules, for example), a
 fault that only a run of the program shows, and whether an executable can be built from the LLVM text.
