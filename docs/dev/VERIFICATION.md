@@ -211,6 +211,40 @@ deadline change. The success line reports the split (`N fixtures run, M reused (
 or with entries written before run keys, means every built fixture runs. The keys do not see machine load or the inherited
 environment, so a flaky observation or deadline failure can stay hidden for up to three days (DECISIONS Q16, amended 2026-12-11).
 
+## Old/new compile check
+
+The old/new compile check (新旧コンパイル検査, DECISIONS Q92) shows what a change moves: the compiler before the change (dev, the
+unit's base) and the one after it compile the same stored programs, and only the programs whose answers differ are looked at.
+
+1. **Programs.** The list is `artifacts/units/measure/measure.jsonl`, about 120,000 programs from tests and earlier studies. No expected
+   answer stands beside a program.
+2. **Compiling.** A few compiler processes take one program after another, each with a limit of 20 seconds and a second try where it
+   hangs. An accepted program goes as far as the LLVM text: no executable is built and no program runs.
+3. **Answers.** Kept for each program: accepted or refused, the records (code, place, message), the types and relations of its contract
+   and, where it is accepted, the MIR and the LLVM text. The identifier of a test build (the hash in `@__kimi_test_artifact`) differs
+   between any two builds and is no move. Until the tool leaves it out, a difference of code alone in the 85 programs of
+   `artifacts/units/measure/det85.jsonl` counts for nothing.
+4. **Comparison.** The answers are compared with dev's, which are made once for each dev and stored. The result names each program that
+   moved: accepted to refused, refused to accepted, another outcome (such as the limit), other records, other types or relations, or
+   other code alone.
+5. **Judgement.** The author labels every moved verdict from SPEC, and the first reviewer checks the labels; other records follow
+   [WORKFLOW](WORKFLOW.md#review) (Diagnostics scope). A right move stays and is named in the design; a wrong one is a defect of the
+   change and is treated as AGENTS (Agent Rule, Review) states. Where SPEC does not decide a label, an independent reader, a sentence of
+   SPEC or the owner does ([WORKFLOW](WORKFLOW.md#design), step 5, and [Owner decisions](WORKFLOW.md#owner-decisions)).
+
+**When it runs.** The slow part is the slowest 1 % of the programs (about 1,200) and those over the limit; `measure.md` names its list.
+Without such a list each unit runs every program.
+
+- **Each unit** that can move a verdict runs all programs but the slow part before its first review.
+- **Each window** runs the slow part once, on the merge, beside its tests. What moves there is handled as [WORKFLOW](WORKFLOW.md#windows)
+  (Run) states; other code alone is counted and stops nothing.
+- **After each landing** every program runs once on the new dev, whose answers the next units are compared with.
+
+**What it does not show:** a defect that dev has too, a program that the tool cannot compile (one of several modules, for example), a
+fault that only a run of the program shows, and whether an executable can be built from the LLVM text.
+
+The command, the queue and the lists are described in `artifacts/units/measure/measure.md`.
+
 ## Specification acceptance and support boundaries
 
 Derive expected acceptance and rejection from the owning SPEC rules before selecting an implementation path. A specification-valid form that currently reports Unsupported is an implementation boundary, not a language rejection. Name and record that boundary with its PLAN owner. When implementing it, replace the temporary rejection with native acceptance and retain the independently invalid counterpart; a passing Milestone Program alone does not close neighboring implementation work.
