@@ -841,7 +841,7 @@ public sealed partial class MirBorrowsTest
                 var s = C.init(r: x@uniq)
                 let t = same(s.r@follow[0]@ref)
                 let u = s.r@follow[0]@ref
-                Kimi.Intrinsics.replace(s@uniq, with: C.init(r: y@uniq))
+                s = C.init(r: y@uniq)
                 inspect(t)
                 inspect(u)
             func dzSwapped()
@@ -850,7 +850,7 @@ public sealed partial class MirBorrowsTest
                 var s = C.init(r: x@uniq)
                 let u = s.r@follow[0]@ref
                 let t = same(s.r@follow[0]@ref)
-                Kimi.Intrinsics.replace(s@uniq, with: C.init(r: y@uniq))
+                s = C.init(r: y@uniq)
                 inspect(t)
                 inspect(u)
             """);
@@ -859,8 +859,8 @@ public sealed partial class MirBorrowsTest
             [
                 "g: self DefaultArgumentBorrow_Kd", "fc: x DefaultArgumentBorrow_Kd", "grab: a DefaultArgumentBorrow_Kd", "f2: x DefaultArgumentBorrow_Kd",
                 "both: k = 2", "joined: k = 2", "j1: x = 2", "j1Clean: x = 2", "given: k = 2", "copied: k = 2", "copiedClean: k = 2",
-                "copiedGeneric: k = 2", "called: k = 2", "copiedY: k = 2", "dz: Kimi.Intrinsics.replace(s@uniq, with: C.init(r: y@uniq))",
-                "dzSwapped: Kimi.Intrinsics.replace(s@uniq, with: C.init(r: y@uniq))",
+                "copiedGeneric: k = 2", "called: k = 2", "copiedY: k = 2", "dz: s = C.init(r: y@uniq)",
+                "dzSwapped: s = C.init(r: y@uniq)",
             ],
             Problems(c, program, DefaultCodes));
         Assert.Equal(["Anchor k@ref", "Use inspect(y)"], FactsOf(c, program, "copied"));

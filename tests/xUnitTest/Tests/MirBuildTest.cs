@@ -62,6 +62,20 @@ public sealed partial class MirBuildTest(ITestOutputHelper output)
         "    public func put(a: i32, self: ref/Self) => ()\nstruct Gauge\n    public var level: i32 = 0\n        set(value: i32) -> ()\n" +
         "            storage = value\n    public init() => ()\nfunc f(x: i32, box: ref/Box)\n    var y: i32 = 0\n    var gauge = Gauge.init()\n";
 
+    // SPEC 14.5.2: an unlabeled exit to a do builds what `exit to` builds at the same place: a Moved result, a cleanup between, a do in the
+    // do and a result that a diverging cleanup never delivers. Fail-before: the unlabeled one had no target.
+    [Theory]
+    [InlineData("func f(r: R, c: bool) -> R\n    return label a: do\n        if c => exit to a r@move\n        exit to a R.init()")]
+    [InlineData("func f(c: bool) -> i32\n    return label a: do\n        let r = R.init()\n        defer => work()\n        if c => exit to a 1\n        exit to a 2")]
+    [InlineData("func f(c: bool) -> i32\n    return label a: do\n        let v = label b: do\n            if c => exit to b 1\n            exit to b 2\n        exit to a v")]
+    [InlineData("func f() -> i32\n    return label a: do\n        defer => loop => ()\n        exit to a 1")]
+    public void AnUnlabeledExitBuildsWhatItsNamedFormBuilds(string named)
+    {
+        const string Declarations = "struct R\n    public init() => ()\n    drop => ()\nfunc work() => ()\npublic func main() => ()\n";
+        var unlabeled = Regex.Replace(named, "label [ab]: | to [ab]", string.Empty);
+        Assert.Equal(Built(Declarations + named), Built(Declarations + unlabeled));
+    }
+
     // The f-chain of the body budget (IMPL 21.3.2): each template fits (DefaultExpansionStopsAtTheLimit; InstanceCollectorTest.Rounds'
     // form), and a body's second `f12()`, whose copy of f12's default would take that body past the budget, records ExpansionLimit_Kd,
     // the builder's permanent construction record, at that call (Refused; VirtualHoverTest's GR-1a carrier).
@@ -728,7 +742,7 @@ public sealed partial class MirBuildTest(ITestOutputHelper output)
     public void AStaticsPlaceIsRootedAtTheSlotItsNameSelects()
     {
         var c = Compile("""
-            alias CS => Cache<i32>.S
+            alias CS = Cache<i32>.S
             struct Cache<T>
                 public group S
                     public var hits: i32 = 0

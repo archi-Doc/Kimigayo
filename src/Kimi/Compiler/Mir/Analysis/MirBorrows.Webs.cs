@@ -53,13 +53,7 @@ internal sealed partial class MirBorrows
         this.webbed.Clear();
         for (var i = 0; i < this.body.Locals.Length; i++)
         {
-            var stores = 0;
-            for (var store = this.referFirst[i]; this.grouped[i] && stores < 2 && store >= 0; store = this.referStores[(2 * store) + 1])
-            {
-                stores++;
-            }
-
-            if (stores > 1 && this.grouped[i])
+            if (this.stores[i] > 1 && this.grouped[i])
             {
                 this.webbed.Add(i);
             }

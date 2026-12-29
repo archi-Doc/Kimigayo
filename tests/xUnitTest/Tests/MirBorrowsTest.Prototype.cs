@@ -830,7 +830,7 @@ public sealed partial class MirBorrowsTest
                     var slot2 = z@uniq
                     var rr = slot@uniq
                     let c = rr@follow@follow@uniq
-                    Kimi.Intrinsics.replace(rr@uniq, with: slot2@uniq)
+                    rr = slot2@uniq
                     rr@follow@follow = 7
                     c@follow = 1
                 func c66()
@@ -839,7 +839,7 @@ public sealed partial class MirBorrowsTest
                     var slot = x@uniq
                     var rr = slot@uniq
                     let c = rr@follow@follow@uniq
-                    Kimi.Intrinsics.replace(rr@follow@uniq, with: z@uniq)
+                    rr@follow = z@uniq
                     rr@follow@follow = 7
                     c@follow = 1
                 func c67(s1: uniq{origin a}/i32, s2: uniq{a}/i32, s3: uniq{a}/i32)
