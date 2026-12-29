@@ -210,7 +210,9 @@ public sealed partial class Binding
         var sources = this.retentionSources;
         var undecided = Reused(ref this.retentionUndecided, inputs.Length);
         Array.Clear(undecided, 0, inputs.Length);
-        this.BeginLent(inputs.Length);
+        Array.Clear(Reused(ref this.retentionLends, inputs.Length), 0, inputs.Length);
+        this.retentionLentLayers.Clear();
+        this.retentionLendAnswers.Clear();
         foreach (var (input, kind) in this.retentionRawSources)
         {
             undecided[input].Raw |= kind ?? RetentionKind.Value; // A raw source: its own value at its own layer, else its entry's kind (BU-66, A2).

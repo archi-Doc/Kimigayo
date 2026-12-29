@@ -605,6 +605,18 @@ public sealed partial class RetentionTest
     public void ALoanFieldTiesABorrowOfAnyTypeToTheBorrowOfItsHolder(string signature, string expected)
         => Assert.Equal(expected, Declared(Bind(SharedLayer + Lenders + LoanHolders + "func f(" + signature + " => $abort(\"x\")\n"), "f").Split(", store")[0]);
 
+    // SPEC 15.6.4, 15.3.6 (PLAN G2519): a borrow of such a holder that a Field gives at a meet lasts a position where each part of the meet
+    // does, so the result keeps the read there only.
+    [Theory]
+    [InlineData("    p outlives t\n    q outlives t\n", "result {0 Content, 1 Value}")]
+    [InlineData("    p outlives t\n", "result {1 Value}")]
+    public void ABorrowOfAHolderAtAMeetTiesWhatEachPartOutlives(string clauses, string expected)
+    {
+        const string Meet = "struct Mt {origin x, origin y}\n    internal let at: ref{x and y}/Wl{x}\n";
+        const string Function = "func f(h: ref{origin u}/Mt{x: origin p, y: origin q}, y: uniq{origin t}/Bx) -> uniq{t}/Bx\n";
+        Assert.Equal(expected, Declared(Bind(SharedLayer + LoanHolders + Meet + Function + clauses + "    return y@move\n"), "f").Split(", store")[0]);
+    }
+
     // The same rule at a position (SPEC 5.7 Calls: through `{own}` a call may store what the holder's Type admits, an Origin bound):
     // a result whose `{own}` storage `x` reaches by its Origin can hold `x`'s own value, so `make` keeps it by Value; without the
     // raw layer, Content (PLAN G415's review B1). Fails on dev a788e14d5: `{0 Content, 1 Value}` with the layer.
