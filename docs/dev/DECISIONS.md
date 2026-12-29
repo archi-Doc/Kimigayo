@@ -1018,6 +1018,26 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - **Why the earlier answers no longer hold** (O-844 (A), O-943 (A), O-1251 (Q85), Q68, Q69, Q75): without the check no program without `unsafe` went wrong in a run (473 run); with `T is Owned` the same slip passed the check and printed freed memory in a safe `main`; the check refused right programs that hold no `unsafe`; and a direct write (`unsafe => self.data[i] = v`) and a borrow through a pointer variable do the same harm and were accepted all along (run by the Coordinator).
   - **Rejected:** an Error at `self.data[i]@uniq` alone, which stops one spelling of three. **Lost:** a `ref/Self` written for `uniq/Self` in such a function is not pointed out any more. Q-1734, Q-1740 and what is left of Q-1585 end.
 - **Q89 In a circle of conformances the conditions of every way are owed** (2026-12-29, the owner in K's dialog, 15:04, O-1344, verbatim 「O-1344 GO」; `artifacts/units/k-owner/o1344/question.md`). SPEC 8.3.3 promised that a way inside a circle has no remaining conditions where a finite proof shows it. The compiler does not keep that promise rightly (18 programs of safe code print 0 for 41), and to keep it takes about 1,400 lines. In its place a way that leads back always counts as one with remaining conditions. No circle is forbidden, and none ends in a limit. It replaces that part of Q71 and the limit of O-1283. **Price told to the owner:** right programs with two ways of different conditions in one circle are refused (`rp-g3188/c/every/fall`; way out, run: both ways ask for the same); none that a person would write was found. Unit Q-1754; it comes back to the Coordinator above about 150 lines or with an everyday program refused. Rejected: the long repair, which refuses `fall` as well; to leave the 18 open.
+- **Q90 AGENTS holds what every session needs; the upkeep of documents and the details of procedures stand with their owners** (2026-12-29, the
+  owner in the session "Agent Rule", before 15:28; AGENTS "Implementation Design", "Documentation" and "Verification and Delivery"; the
+  [docs map](../README.md#upkeep); [WORKFLOW](WORKFLOW.md) "Documents" and "Design"; [VERIFICATION](VERIFICATION.md#writing-tests)
+  "Writing tests").
+  - The owner (verbatim): 「AGENTS.mdを更新しました。サイズが大きいので、不要なものを削り、優先順位が低いものを他の文書に移したい。候補を挙げて」, and to the
+    nine candidates, shown with what stays, what moves and what goes: 「採用する項目 1, 2, 3, 7, 8, 9 / 非採用 4, 5, 6 / 上記で進めてください」.
+  - Adopted: (1) the table of documents, with its rules, is one table with the list of the docs map; (2) the procedure of a SPEC change is in
+    WORKFLOW, "Documents"; (3) how an open family is closed, what happens where a fix exceeds its unit and what a second related fix means are in
+    WORKFLOW, "Design" step 1, and AGENTS keeps when a local patch is allowed; (7) the lifecycle of proposals is INTEGRATED's, and that of a plan
+    being built the README's of `docs/implementing`; (8) how a test is written is VERIFICATION's, and AGENTS keeps the regression of a defect
+    fix; (9) the details of the checks are VERIFICATION's. The rule on separate commits, which (9) meant to shorten, stays whole in AGENTS: the
+    shorter form contradicted WORKFLOW (the owner was told).
+  - No rule changes. Where an entry or a PLAN row names AGENTS "Documentation" for a rule that has moved, the docs map, WORKFLOW
+    ("Documents", "Owner decisions"), INTEGRATED or the README of `docs/implementing` holds it now.
+  - Not taken (the owner): (4) the two rules on diagnostics, (5) roles, workflow and the recording of decisions, (6) the rule on core libraries;
+    they stay in AGENTS as they were. Kept without a question: the Principles, Agent Rule, the list of symptom fixes, the rule on compile time,
+    and the verification table, for Q28's reason (VERIFICATION is not loaded with every session).
+  - Told to the owner: a rule that has moved is read only where its document is opened, and changing it needs no independent review any more,
+    since only AGENTS, SPEC and IMPL need one. The docs map therefore says that its rules change only on explicit instruction.
+  - Reason: every agent reads AGENTS whole, and 39 % of it was the chapter Documentation, most of which the Coordinator alone uses.
 
   > **言葉の意味**
   >

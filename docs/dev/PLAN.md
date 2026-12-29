@@ -1,6 +1,6 @@
 # Kimigayo Compiler Plan
 
-Current plan only: position, milestone order, completion conditions, next actions and open issues. Update when position, next actions or blockers change, under [AGENTS Documentation](../../AGENTS.md#documentation). Required behavior is in [SPEC.md](../SPEC.md); implemented support is in [STATUS.md](../STATUS.md). Commits and artifacts hold unit evidence; [PLAN_HISTORY.md](../archive/PLAN_HISTORY.md) preserves selected historical summaries and is maintained only on explicit request. Items deferred by [Appendix D](../spec/appendices/D-deferred-features.md) are not planned here.
+Current plan only: position, milestone order, completion conditions, next actions and open issues. Update when position, next actions or blockers change, under the [docs map](../README.md#upkeep). Required behavior is in [SPEC.md](../SPEC.md); implemented support is in [STATUS.md](../STATUS.md). Commits and artifacts hold unit evidence; [PLAN_HISTORY.md](../archive/PLAN_HISTORY.md) preserves selected historical summaries and is maintained only on explicit request. Items deferred by [Appendix D](../spec/appendices/D-deferred-features.md) are not planned here.
 
 ## 1. Scope
 
@@ -10,11 +10,11 @@ Implement the finalized language of SPEC.md (Chapters 1–19 and 22) and the imp
 - **Origins and the Contract/type system** (§8, §15) remain complete requirements; implementation limits never narrow them.
 - **Async tasks and workers:** implementation is deferred by user instruction; the preserved plan is Appendix D. Remaining callable effect-bound integration is G78.
 - **Adopted library contracts:** channel delivery is FIFO by successful-send commit order, and remaining items are completely destroyed one at a time in reverse order (SPEC §22.3.4). Apply these when the deferred async implementation resumes. Slice `firstIndexWhere(predicate:)` remains unimplemented within the existing library support boundary.
-- **Proposal text changes** and **NativeAOT tests** need explicit instruction. Instructed intake or closure includes register updates and moves under AGENTS.
+- **Proposal text changes** and **NativeAOT tests** need explicit instruction. Instructed intake or closure includes register updates and moves under [INTEGRATED](../archive/INTEGRATED.md#proposal-lifecycle).
 
 ## 2. Working rules
 
-Work policy (commit and push per unit, a final Session per working session) is in [AGENTS.md](../../AGENTS.md); design and review in [WORKFLOW.md](WORKFLOW.md); checks and evidence in [VERIFICATION.md](VERIFICATION.md); structure rules, temporary structures and the stage ledger in [COMPILER_ARCHITECTURE.md](COMPILER_ARCHITECTURE.md). PLAN holds current work and keeps explicit blockers with their next steps. A closed §7 row is deleted, its one-line summary kept in the landing commit; [PLAN_HISTORY](../archive/PLAN_HISTORY.md#closed-open-issues) changes only on an explicit request (AGENTS' update table; the owner, 2026-11-13, superseding 2026-11-01's 「完了済みの行を PLAN_HISTORY に要約して移す」); its open remainder stays here.
+Work policy (commit and push per unit, a final Session per working session) is in [AGENTS.md](../../AGENTS.md); design and review in [WORKFLOW.md](WORKFLOW.md); checks and evidence in [VERIFICATION.md](VERIFICATION.md); structure rules, temporary structures and the stage ledger in [COMPILER_ARCHITECTURE.md](COMPILER_ARCHITECTURE.md). PLAN holds current work and keeps explicit blockers with their next steps. A closed §7 row is deleted, its one-line summary kept in the landing commit; [PLAN_HISTORY](../archive/PLAN_HISTORY.md#closed-open-issues) changes only on an explicit request (the docs map's update table; the owner, 2026-11-13, superseding 2026-11-01's 「完了済みの行を PLAN_HISTORY に要約して移す」); its open remainder stays here.
 
 ## 3. Current position
 
