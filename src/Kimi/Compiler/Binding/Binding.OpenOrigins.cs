@@ -718,6 +718,11 @@ public sealed partial class Binding
             return kept;
         }
 
+        if (!bounded && SlotVariableIndex(origin) < this.EvidenceVariableCount(call))
+        {
+            return origin; // An argument's own per-call Origin (EvidenceVariable) is a region already, shown at the argument.
+        }
+
         var region = this.SlotRegion(call, slot, ordinal++);
         return bounded ? this.Meet(opened.Open(region, origin), region) : region;
     }

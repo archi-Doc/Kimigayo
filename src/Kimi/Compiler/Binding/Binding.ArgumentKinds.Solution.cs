@@ -536,9 +536,9 @@ public sealed partial class Binding
             }
         }
 
-        // The declared result with each skeleton at its slot's places. Any other slot stays its own parameter, which names no Origin: its Type may name the
-        // callee's own as the caller's, in a recursive call. A result of another structure than the expected Type (ResultMisfits), such as a Closure at a
-        // Function Type, has no place in it: as declared.
+        // The declared result with each skeleton at its slot's places. Any other slot has its Type there with `static` for each Origin (TyCtxt.Erase), which no
+        // solve values: in a recursive call that Type may name the callee's own Origins as the caller's. A result of another structure than the expected Type
+        // (ResultMisfits), such as a Closure at a Function Type, has no place in it: as declared.
         internal readonly BoundType SkeletonResult(BoundType declared)
         {
             if (this.ResultMisfits || this.OriginInference is not { SlotVariableCount: > 0 } inference)
@@ -546,20 +546,22 @@ public sealed partial class Binding
                 return declared;
             }
 
-            var own = CallOwnSlots(this.Binder);
-            var slots = this.Binding.typeScratch.Rent(own.Count);
+            var trial = this.Binding.infer.Snapshot();
             try
             {
-                for (var g = 0; g < own.Count; g++)
+                for (var g = 0; g < CallOwnSlots(this.Binder).Count; g++)
                 {
-                    slots[g] = this.Types[g] is { } held && this.Binding.NamesSlotVariable(held, inference) ? held : HirTables.Symbol(own[g])!.Type;
+                    if (this.Types[g] is { CarriesOrigin: true } held && !this.Binding.NamesSlotVariable(held, inference))
+                    {
+                        this.Frame.SetType(g, this.Binding.types.Erase(held));
+                    }
                 }
 
-                return this.Binding.DeclaredImage(declared, SubstitutionOf(this.SlotOwner, this.DeclaringType, slots.AsSpan(0, own.Count), this.Lengths) with { Self = this.Self }, this.View) ?? declared;
+                return this.FrameType(declared) ?? declared;
             }
             finally
             {
-                this.Binding.typeScratch.Return(slots, clearArray: true);
+                this.Binding.infer.Rollback(trial);
             }
         }
 
@@ -865,7 +867,8 @@ public sealed partial class Binding
         private readonly bool ResultBounds(int slot)
         {
             if (this.ResultPattern is not { } result || this.Expected is not { CarriesOrigin: true } || this.ResultMisfits || slot >= CallOwnSlots(this.Binder).Count ||
-                OwnSlot(result, this.SlotOwner) == slot || (this.Frame.Bindings(slot) is not null && ReferenceEquals(this.FrameType(result), this.Expected)))
+                OwnSlot(result, this.SlotOwner) == slot ||
+                (this.Frame.Bindings(slot) is not null && this.FrameType(result) is { } given && this.Binding.IdentityProven(given, this.Expected, this.View, out _)))
             {
                 return false;
             }

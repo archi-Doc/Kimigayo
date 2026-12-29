@@ -102,6 +102,12 @@ public partial class ApplicabilityChainRegressionTest
         "func nameOpt<T, R>(first: Option<T>, f: (T) -> R, other: Option<R>) -> Option<R> => $abort(\"no\")\nfunc nameIn<T, R>(place: ref/Log, first: Option<T>, f: (T) -> R, other: Option<R>) -> ref{place}/Option<R> => $abort(\"no\")\n" +
         "func nameBeside<T, R>(first: Option<T>, f: (T) -> R, other: Option<R>) -> (R, T) => $abort(\"no\")\nfunc of(c: bool, main: ref/Log, spare: ref/Log, other: ref/i32) -> i32\n";
 
+    private const string Pairs = "struct Log\n    public let name: i32\n    public init(name: i32) => self.name = name\n" +
+        "func keep<s/T, X>(key: s{origin d}/T, first: Option<X>) -> (s{d}/T, Option<X>)\n    s is owner or ref\n    return $abort(\"no\")\n" +
+        "func keepOf<s/T, X>(key: s{origin d}/T, first: X, other: Option<X>) -> (s{d}/T, Option<X>)\n    s is owner or ref\n    return $abort(\"no\")\n" +
+        "func under<s/T, X>(key: s{origin d}/T, first: Option<X>) -> s{d}/Option<X>\n    s is owner or ref\n    return $abort(\"no\")\n" +
+        "func of(c: bool, count: i64, key: ref/i64, main: ref/Log, spare: ref/Log) -> i32\n    var own = Log.init(1)\n";
+
     private const string Cells = "struct Log\n    public let name: i32\n    public init(name: i32) => self.name = name\nstruct Arena\n    public let size: i32\n    public init(size: i32) => self.size = size\n    public func put<T>(self: ref/Self, first: Option<T>) -> ref{self}/Option<T> => $abort(\"no\")\n" +
         "struct Watch<T> {origin source}\n    public let owner: ref{source}/Log\n    public let last: Option<ref{source}/T>\n    public init(owner: ref{source}/Log)\n        self.owner = owner\n        self.last = .None\n" +
         "func cell<T>(arena: ref/Arena, first: Option<T>) -> ref{arena}/Option<T> => $abort(\"no\")\nfunc cellOf<T>(arena: ref/Arena, first: T, other: Option<T>) -> ref{arena}/Option<T> => $abort(\"no\")\n" +
@@ -1565,6 +1571,18 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("lent", "let k: ref/Option<ref/Log> = cell(arena, .Some(own@ref))\n    own = Log.init(2)\n    _ = look(k)", "ComparisonLoanConflict_Kd: own = Log.init(2)")]
     public void ACalleesOriginAroundAWaitingSlotLiesWithinItsRegion(string form, string statement, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, Cells + $"    {statement}\n    return own.name\n()", records);
+
+    // SPEC 8.1.2, 10.8, 15.3.6 (PLAN G3966): each place of a declared result bounds the slots beside or below a pair layer too, which has the binder that
+    // the argument fixed.
+    [Theory]
+    [InlineData("owner", "let r: (i64, Option<ref/Log>) = keep(count, .Some(main))", "")]
+    [InlineData("borrow", "let r: (ref/i64, Option<ref/Log>) = keep(key, .Some(main))", "")]
+    [InlineData("owner-around-the-slot", "let r: Option<ref/Log> = under(count, .Some(main))", "")]
+    [InlineData("borrow-around-the-slot", "let r: ref/Option<ref/Log> = under(key, .Some(main))", "")]
+    [InlineData("borrow-beside-a-selection", "let r: (ref/i64, Option<ref/Log>) = keepOf(key, main, if c => .Some(spare) else => .None)", "")]
+    [InlineData("lent", "let r: (i64, Option<ref/Log>) = keep(count, .Some(own@ref))\n    own = Log.init(2)\n    let kept = r@move", "ComparisonLoanConflict_Kd: own = Log.init(2)")]
+    public void AResultsPairLayerHasItsArgumentsBinderBesideASlot(string form, string statement, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, Pairs + $"    {statement}\n    return own.name\n()", records);
 
     // SPEC 15.3.6 (PLAN G3966): the functions alone bound the result's slot, by the Origin of their input, which has no candidate before the waiting
     // arguments: both slots share the one region, whose bounds each waiting part gives.
