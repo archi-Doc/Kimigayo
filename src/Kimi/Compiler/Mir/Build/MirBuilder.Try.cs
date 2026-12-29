@@ -22,8 +22,8 @@ internal sealed partial class MirBuilder
     // SPEC 17.3: the success path places the payload into the destination, which a Never payload never reaches (Acquire's NeverRead);
     // the failure path delivers the failure value to the target, then its check continuation joins the success path. A try opens no scope
     // of temporaries: its operand's are its outermost expression's and end with it (SPEC 3.6), as the Subject's storage does. Each path
-    // makes the Subject in its own scope, which destroys what is left of it: no Drop where the paths of a try not reached come together
-    // may read its Case (FunctionCodegen.Glue).
+    // makes the Subject in its own scope, which destroys what is left of it: no Drop stands after the join, where to the right of `and` or
+    // `or` it would read the Case of a Subject never made (FunctionCodegen.Glue).
     private void Try(MirPlace destination, TryKoto attempt)
     {
         var plan = HirTables.TryPlanOf(attempt)!;
