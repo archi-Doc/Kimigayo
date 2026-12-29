@@ -58,7 +58,8 @@ public sealed partial class Binding
     // positions' AddNames (a bit per polarity), and AddTypeClauseObligations, whose clauses' proofs walk premise environments in frames
     // above its own (DECISIONS BU-19). HasRuntimeTypeDependency, MentionsSlots and AddNames begin one query per call, its inputs (the
     // call's slots or solution and target sets) fixed, and a query begun inside one writes only its own frame, so each entry such a walk
-    // keeps equals the answer recomputing it would give (PLAN G140 U3).
+    // keeps equals the answer recomputing it would give (PLAN G140 U3). CExchangeable's value is no bit but the longest path of Fields at
+    // which it judged a struct.
     private readonly TypeMemo<BoundType, byte> visitedParts = new();
 
     // The constructed parts OperandContexts found clear, whose query spans a capability request (R7-C6 a; Binding.ConstraintOperands'

@@ -180,6 +180,86 @@ public class ConformanceConditionTest
     private const string NeedDz = "func need<D>(d: ref/D) -> i32\n    D is Dz\n    return 0\nfunc use(s: ref/Bo{a: p, b: q}, x: ref{origin p}/i32, y: ref{origin q}/i32) -> i32\n";
     private const string Ua = "    public let u: Option<ref{a}/i32>\n" + Rv;
 
+    // SPEC 8.2.3, 8.9.2 (Q-1482): Pr's conformance needs a outlives b through Kept. A proof that sees Pr through
+    // an owner layer must carry that condition to the call, just as a proof on Pr itself does.
+    private const string Keeper = "contract Keeper<O>\n    associate Kept\n    func none(self: ref/Self) -> Self.Kept\n    func give(self: ref/Self, w: Self.Kept) -> O\n" +
+        "struct Pr {origin a, origin b}\n    Self is Keeper<ref{b}/i32>\n    associate Kept is Option<ref{b}/ref{a}/i32>\n" + Fields +
+        "    public func none(self: ref/Self) -> Option<ref{b}/ref{a}/i32> => .None\n    public func give(self: ref/Self, w: Option<ref{b}/ref{a}/i32>) -> ref{b}/i32 => self.x\n" +
+        "func go<T, O>(x: ref/T, y: O) -> O\n    T is Keeper<O>\n    return x.give(x.none())\n";
+
+    private const string Pr = "Pr{a: origin a, b: origin h}";
+    private const string ReadPr = "func read<t/Z>(k: t/Z, p: ref/";
+    private const string ReadResult = ", y: ref{h}/i32) -> ref{h}/i32\n    t is ";
+    private const string ReadCall = "    return go(p, y)\n";
+    private const string Longer = "    a outlives h\n";
+
+    [Theory]
+    [InlineData(Pr)]
+    [InlineData("t/" + Pr)]
+    [InlineData("t/(t/" + Pr + ")")]
+    public void OwnerLayersPreserveTheConditionsOfTheConformance(string subject)
+    {
+        var header = Keeper + ReadPr + subject + ReadResult + "owner\n";
+        OriginRelationDiagnosticTest.AssertRecords(subject, header + Longer + ReadCall, string.Empty, null);
+        OriginRelationDiagnosticTest.AssertRecords(subject, header + ReadCall, "UnprovenOriginRelation_Kd go(p, y)", null);
+    }
+
+    [Fact]
+    public void ALayerThatAlsoAdmitsRefCannotUseItsTargetsConformanceAlone()
+        => OriginRelationDiagnosticTest.AssertRecords("owner or ref", Keeper + ReadPr + "t{origin m}/" + Pr + ReadResult + "owner or ref\n" + Longer + ReadCall, "UnprovenConstraint_Kd go(p, y)", null);
+
+    [Theory]
+    [InlineData("r@follow", "ComparisonLoanConflict_Kd a = 5")]
+    [InlineData("1", "")]
+    public void TheBorrowReturnedThroughAnOwnerLayerBlocksAWriteUntilItsLastUse(string result, string records)
+    {
+        const string Body = "func body<t/Z>(k: t/Z) -> i32\n    t is owner\n    var n: i32 = 1\n    var a: i32 = 2\n    let m = n@ref\n" +
+            "    let p = Pr.init(a@ref, m)@t\n    let r = go(p@ref, m)\n    a = 5\n    return ";
+        OriginRelationDiagnosticTest.AssertRecords(result, Keeper + Body + result + "\n", records, null);
+    }
+
+    // SPEC 8.2.3, 3.5.2 (Q-1759): the Copy of Wrap rests on Pr's conformance, whose argument may name the binder of the outer layer again: `t/W<t/U>` is `W<U>`.
+    [Theory]
+    [InlineData("ref{h}/i32")]
+    [InlineData("t/ref{h}/i32")]
+    public void AnOwnerLayerIsOffAtEveryPositionOfACopiedType(string argument)
+    {
+        var header = Keeper + "struct Wrap<T, O>\n    Self is Copy when T is Keeper<O>\n    public let n: i32\n" + ReadPr + "t/Option<Wrap<" + Pr + ", " + argument + ">>) -> i32\n    t is owner\n";
+        const string Copied = "    let c = p@follow\n    return 1\n";
+        OriginRelationDiagnosticTest.AssertRecords(argument, header + Longer + Copied, string.Empty, null);
+        OriginRelationDiagnosticTest.AssertRecords(argument, header + Copied, "UnprovenOriginRelation_Kd p@follow", null);
+    }
+
+    // SPEC 8.2.3, 8.6.1 (Q-1759; PLAN G2507): a projection reads the target of an owner layer too, with the loan that its item keeps; an associated Type written with such a layer stays as written.
+    [Theory]
+    [InlineData("r@follow", "ComparisonLoanConflict_Kd a = 5")]
+    [InlineData("1", "")]
+    public void AProjectionReadsTheTargetOfAnOwnerLayer(string result, string records)
+    {
+        var program = "contract Holder\n    associate Item\n    func item(self: ref/Self) -> Self.Item\nstruct Box {origin a}\n    Self is Holder\n    associate Item is ref{a}/i32\n" +
+            "    public let v: ref{a}/i32\n    public init(v: ref{a}/i32) => self.v = v\n    public func item(self: ref/Self) -> ref{a}/i32 => self.v\n" +
+            "contract HasItem\n    associate Item\nstruct Lt<t/Z>\n    t is owner\n    Self is HasItem\n    associate Item is t/i32\n    public let y: t/Z\n    public init(y: t/Z) => self.y = y@move\n" +
+            "func ask<T>(x: ref/T) -> T.(Holder).Item\n    T is Holder\n    return x.item()\n" +
+            "func body<t/Z>(k: t/Z) -> i32\n    t is owner\n    var a: i32 = 2\n    let v = a@ref\n    let f = Box.init(v)@t\n    let r: ref/i32 = ask(f@ref)\n" +
+            $"    a = 5\n    return {result}\n";
+        OriginRelationDiagnosticTest.AssertRecords(result, program, records, null);
+    }
+
+    // SPEC 8.2.3, 15.3.6 (Q-1759 with Q-1720): what a use leaves to its body for a Contract's argument is read from the conformance of the target of an owner layer.
+    [Theory]
+    [InlineData("    let e: Option<ref/i32> = .None\n", "")]
+    [InlineData("    let a: i32 = 1\n    let e: Option<ref/i32> = .Some(a@ref)\n", "UnprovenConstraint_Kd g(e, S.init()@t)")]
+    public void AContractArgumentIsLeftToTheBodyThroughAnOwnerLayer(string e, string records)
+    {
+        var program = "contract Holds<X>\nstruct S\n    Self is Holds<ref{static}/i32>\n    public init() => ()\nfunc g<F>(v: Option<ref{origin a0}/i32>, f: F) -> i32\n    F is Holds<ref{a0}/i32>\n    return 0\n" +
+            $"func h<t/Z>(k: t/Z) -> i32\n    t is owner\n{e}    return g(e, S.init()@t)\n";
+        OriginRelationDiagnosticTest.AssertRecords(records, program, records, null);
+    }
+
+    [Fact]
+    public void AnOriginalOwnerPairUsesItsTargetsContractPremise()
+        => OriginRelationDiagnosticTest.AssertRecords("t/Z", K + G + "func f<t/Z>(x: ref/t/Z) -> i32\n    t is owner\n    Z is K\n    return g(x)\n", string.Empty, null);
+
     // SPEC 8.6.3, 15.3.7, 15.6.1 (PLAN G2485): a conformance proves the Types that its implementation's own where clause names, which the
     // implementation's body assumes: from the Type's clauses, the conformance's `when` and the requirement's Constraints. Fail-before on
     // edf248bef: the rows that prove nothing were accepted, and a native lent past its storage.
@@ -1064,8 +1144,8 @@ public class ConformanceConditionTest
 
     // SPEC 15.3.5 "computed once per declaration ..., never by expanding instantiations. Each is the least fixed point", 8.3.3: a formation that
     // its own occurrence holds at other Origins, at the same Type or at a taller one, needs the conditions of both (`g2242/c2/p/perm`, `tall`); one that grows through it
-    // (`S<(T, T)>`, `S<T.(N).Next>`) ends, its declaration and its use valid (`grow-tt-v`, `grow-ev-v`);
-    // through a recursive Contract it ends with that Contract's record alone (SPEC 8.3.3, `grow-ev-use`).
+    // (`S<(T, T)>`, `S<Option<T>>`) ends, its declaration and its use valid (`grow-tt-v`, `grow-opt-use-v`). One that grows through a projection
+    // (`S<T.(N).Next>`) needs a recursive Contract and ends with that Contract's record alone (SPEC 8.3.3, `grow-ev-use`).
     [Theory]
     [InlineData("Nt<i32>", "T")]
     [InlineData("Nt<i32>", "Option<i32>")]
@@ -1080,6 +1160,7 @@ public class ConformanceConditionTest
 
     [Theory]
     [InlineData("grow-tt-v", "struct Gt<T> {origin a, origin b}\n    Self is M\n    associate M.Item is Option<ref{b}/ref{a}/i32>\n    public let z: Option<T>\n    public let w: Option<Wk<Gt<(T, T)>{a: a, b: b}>>\nfunc k(p: ref/i32, q: ref/i32) -> i32\n    p outlives q\n    let w: Option<Gt<i32>{a: p, b: q}> = .None\n    return 0\n", "")]
+    [InlineData("grow-opt-use-v", "struct Gs<T> {origin a}\n    Self is M\n    associate M.Item is Option<ref{a}/T>\n    public let r: ref{a}/T\n    public let w: Option<Wk<Gs<Option<T>>{a}>>\nfunc use<T>(x: ref{origin q}/T) -> i32\n    let w: Option<Gs<T>{q}> = .None\n    return 0\n", "")]
     [InlineData("grow-ev-use", "contract N\n    associate Next is N\nstruct Gs<T> {origin a}\n    T is N\n    Self is M\n    associate M.Item is Option<ref{a}/T>\n    public let r: ref{a}/T\n    public let w: Option<Wk<Gs<T.(N).Next>{a}>>\nfunc use<T>(x: ref{origin q}/T) -> i32\n    T is N\n    let w: Option<Gs<T>{q}> = .None\n    return 0\n", "CyclicBinding_Kd contract")]
     public void AFormationThatGrowsThroughItsEvidenceEnds(string form, string source, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, "contract M\n    associate Item\nstruct Wk<X>\n    X is M\n    public let n: i32\n" + source, records, null);

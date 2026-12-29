@@ -37,9 +37,8 @@ public partial class TypeDagScalingTest
             public var r: ref{s}/i32
             public var x: ((raw/ref{s}/i32, i32), (raw/ref{static}/i32, i32))
         struct SP<T>
-            internal var x: (raw{own}/i32, i32)
-            public init()
-                self.x = (null, 0)
+            internal var x: raw{own}/i32
+            public init() => self.x = null
         enum E3 {origin s}
             A(raw/ref{s}/i32, i32)
             B(raw/ref{static}/i32, i32)
@@ -112,7 +111,7 @@ public partial class TypeDagScalingTest
     }
 
     // The holder decides inside the written region (implementation review 1's N1): SP<i32> and SP<B> keep one interned part with one
-    // written Type, whose `{own}` layer steps Own and admits the holding instance's Type argument, B an exclusive reference to a
+    // written Type, a `{own}` layer, which steps Own and admits the holding instance's Type argument, B an exclusive reference to a
     // borrow, so the pair's guard is the write fact in either order of its parts.
     [Fact]
     public void AnInlinePartInsideTheWrittenRegionIsKeyedByItsHolder()

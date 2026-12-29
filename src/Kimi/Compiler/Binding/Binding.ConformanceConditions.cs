@@ -2212,7 +2212,7 @@ public sealed partial class Binding
     private bool LeavesPlaces(BoundConstraint constraint, BindingScope scope, Koto use) => this.formingBody.IsBody && constraint switch
     {
         { Kind: ConstraintKind.TypeIdentity, Subject: { } one, RequiredType: { CarriesOrigin: true } other } => this.PlacesAgree(one, other, scope, use),
-        { Kind: ConstraintKind.Contract, Subject: { } subject, Contract.Type: { CarriesOrigin: true } asked } => this.KnownConformance(subject, asked, default) is var (_, stated) &&
+        { Kind: ConstraintKind.Contract, Subject: { } subject, Contract.Type: { CarriesOrigin: true } asked } => this.KnownConformance(this.OwnerTarget(subject, scope), asked, default) is var (_, stated) &&
             this.PlacesAgree(asked, stated, scope, use) && this.ProveConstraint(this.Proposition(subject, this.BoundContractReference(stated)), scope, QuerySite.Nested) == ConstraintProof.Proven,
         _ => false,
     };
@@ -2276,7 +2276,12 @@ public sealed partial class Binding
     // owes is that walk's, and all that was read with it met again (evidenceMet) is kept for that walk alone.
     private List<OriginRelation> EvidenceRows(BoundType type, BindingSymbol contract, in EvidenceUse at)
     {
-        if (!at.Given)
+        if (at.Given)
+        {
+            // A given reference keeps all its possible paths, on the same owner target as the proof (SPEC 8.2.3, 15.6.4).
+            type = this.OwnerTarget(type, at.Scope);
+        }
+        else
         {
             this.ConformanceInput(ref type, ref contract, at.Scope);
         }

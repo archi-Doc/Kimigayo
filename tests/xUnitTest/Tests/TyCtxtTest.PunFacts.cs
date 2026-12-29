@@ -16,7 +16,7 @@ public sealed partial class TyCtxtTest
         "func keep(slot: raw/(raw/u8), value: raw/u8) => ()\n" +
         "func u()\n    var kk: u8 = 1\n    let r = kk@uniq\n    var spare: raw/u8 = r@follow@raw\n    var other: raw/u8 = null\n" +
         "    var p: raw/(raw/u8) = other@raw\n    let bytes = p@raw@raw/usize\n    unsafe => *bytes = s()@usize\n    keep(p, spare)\n    kk = 2\n" +
-        "struct Packet\n    internal var pair: (raw{own}/u8, i32)\n    public init() => self.pair = (null, 0)\n" +
+        "struct Packet\n    internal var data: raw{own}/u8\n    public init() => self.data = null\n" +
         "struct Wrap<T>\n    public var value: T\n" +
         "struct Nest\n    internal var inner: Packet\n" +
         "struct Plain\n    public var p: raw/u8\n" +
@@ -57,18 +57,18 @@ public sealed partial class TyCtxtTest
     [InlineData("u.p", "", "raw/raw/u8 Address raw/u8")] // pOver: p states none.
     [InlineData("u.other", "", "raw/u8 Address u8")]
     [InlineData("x", "", "- Exclusive u8")] // A uniq layer: its referent is Past.
-    [InlineData("b", "", "raw/u8 Own u8")] // b.pair.0: the `self` layer through no dereference (5.7 Writing a Field).
-    [InlineData("n", "", "raw/u8 Own u8")] // n.inner.pair.0 (review K3): one instance deeper, still Own.
+    [InlineData("b", "", "raw/u8 Own u8")] // b.data: the `self` layer through no dereference (5.7 Writing a Field).
+    [InlineData("n", "", "raw/u8 Own u8")] // n.inner.data (review K3): one instance deeper, still Own.
     [InlineData("pl", "", "raw/u8 Address u8")] // An unstated layer.
-    [InlineData("gg", "0 0", "raw/u8 Own u8")] // (**gg).pair.0: past two dereferenced pointers.
+    [InlineData("gg", "0 0", "raw/u8 Own u8")] // (**gg).data: past two dereferenced pointers.
     [InlineData("sb", "0", "raw/u8 Own u8")] // Through a ref borrow: as through a uniq one.
-    [InlineData("via", "0", "raw/u8 Own u8")] // (*via.p).pair.0: past via.p's own `self` layer.
+    [InlineData("via", "0", "raw/u8 Own u8")] // (*via.p).data: past via.p's own `self` layer.
     [InlineData("cell", "", "raw/i32 Own i32")] // A Case payload's `self` layer.
     [InlineData("arr", "", "raw/u8 Own u8")] // An Array element: an own step keeps no dereference.
-    [InlineData("ha", "0", "raw/u8 Own u8")] // (*ha)[i].pair.0.
+    [InlineData("ha", "0", "raw/u8 Own u8")] // (*ha)[i].data.
     [InlineData("pr", "0", "raw/u8 Own u8")] // Review Q1: a pair admitting ref or uniq: through its dereference.
     [InlineData("pd", "0", "raw/u8 Own u8")] // Review Q1: a pair admitting ref: the same.
-    [InlineData("po", "1", "raw/u8 Unsupported u8")] // Review Q2: a pair admitting owner: U2 (PathOrigin's), no stated Origin.
+    [InlineData("po", "1", "raw/u8 Unsupported u8")] // Review Q2: a pair admitting owner: U2 (Dereferences), no stated Origin.
     [InlineData("rr", "0 0", "raw/u8 Own u8")] // Review Q5: the last dereferenced pointer is the unstated raw one.
     [InlineData("hr", "0 0", "raw/u8 Own u8")] // Review Q5: the last is the ref.
     [InlineData("he", "0", "raw/u8 Own u8")] // Review Q6: an enum payload behind an unstated raw layer.
