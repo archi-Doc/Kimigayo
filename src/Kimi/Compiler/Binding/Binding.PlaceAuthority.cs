@@ -26,7 +26,7 @@ namespace Kimi.Compiler;
 // - Inputs: the bound syntax (Types, symbols, conversions), the selected index and getter calls, the pair-layer facts (PairAdmitted,
 //   PairCapability), a named root's reassignability (Reassignable) and a special receiver's authority (Receiver).
 // - Outputs: the predicates above, and the failures AccessFailure, BorrowFailure, OwnedLending (null: nothing lent),
-//   ExclusiveAcquisitionDenial (null: acquirable) and OwningLayerBorrow (null: no owning raw layer; SPEC 5.7 J4) name.
+//   ExclusiveAcquisitionDenial (null: acquirable) name.
 // - Invariants: one path computation decides writes, Moves and borrows: a query folds the Place's path once from its root (PathFold;
 //   LendFold for a borrow in a mode from a scope), each prefix's grant, writability and lending decided from its owner prefix's, never by
 //   a new query on the path (D-941); the one reading of a receiver outside the path is a node the path stops at (a getter result, a view
@@ -34,9 +34,7 @@ namespace Kimi.Compiler;
 //   (ExclusiveAccessType) takes the receiver's ReferentAuthority from the fold, so no rule queries a path again. A shared layer anywhere
 //   on a path bounds it to Read; a path's layer below a Place is its own Type's (LayerAuthority).
 // - Prohibitions: nothing here reports a diagnostic (callers record the failure AccessFailure, BorrowFailure, OwnedLending or
-//   ExclusiveAcquisitionDenial names; a selected input's owning-layer borrow is JudgeSelectedInput's, an explicit borrow's its
-//   conversion's (and its case row's) and a `uniq` match binding's its pattern's, each beside its Resolved node,
-//   RecordOwningLayerBorrow), selects a candidate or changes a Type.
+//   ExclusiveAcquisitionDenial names), selects a candidate or changes a Type.
 public sealed partial class Binding
 {
     private long pathFoldSteps;
@@ -298,7 +296,7 @@ public sealed partial class Binding
     private PathLend LentOwner(PathLend? owner, Koto receiver, BindingScope scope, bool exclusive) => owner ?? this.LendFold(receiver, scope, exclusive);
 
     // SPEC 3.4.3, 4.7.1, 4.8.2, 5.2, 13.5.5: one step of a Place's path from the leaf toward its root, the one enumeration of a path's
-    // forms that PathAuthority, PathOrigin and ContainedOrigin walk: what `source` selects, and next, the node it selects from (`source` itself at a
+    // forms that PathAuthority and ContainedOrigin walk: what `source` selects, and next, the node it selects from (`source` itself at a
     // root, a guard candidate or a special receiver). Exception (DECISIONS BU-24): PlaceOriginSource keeps its own walk, which steps a
     // UniqSlice view range selection this treats as a root and stops at a stored Field's getter result, which this steps.
     private PathStep NextPathStep(Koto source, out Koto next)

@@ -174,17 +174,17 @@ public sealed partial class RetentionTest
         "    public func item(self: uniq/Self) -> ref{self.source}/T => self.data\n";
 
     // AnOwningLayersContentIsHeldAtEveryPosition's holders (PLAN G2555's `min-t-i` and the sweep's `CT-min-i`): a struct H whose Field p
-    // holds a `{own}` layer, its Type and value completed by a row, which its constructor fills with x; an enum H whose Case Full
-    // holds one in a Tuple, which `slot` fills, and the match of `mk` reading it.
+    // is a `{own}` layer, which its constructor fills with x; an enum H whose Case Full
+    // has one beside another payload element, which `slot` fills, and the match of `mk` reading it.
     private const string OwningStruct = "struct H {origin a}\n    internal let p: ";
 
     private const string OwningInit = "\n    public init(x: ref{a}/i32)\n        unsafe\n            let q = Raw.allocate<ref{a}/i32>(1)\n" +
         "            Raw.initialize(q, x)\n            self.p = ";
 
-    private const string OwningEnum = "enum H {origin a}\n    Empty\n    Full((raw{own}/ref{a}/i32, i32))\nfunc slot(x: ref{origin a}/i32) -> H{a}\n" +
-        "    unsafe\n        let q = Raw.allocate<ref{a}/i32>(1)\n        Raw.initialize(q, x)\n        return .Full((q, 0))\n";
+    private const string OwningEnum = "enum H {origin a}\n    Empty\n    Full(raw{own}/ref{a}/i32, i32)\nfunc slot(x: ref{origin a}/i32) -> H{a}\n" +
+        "    unsafe\n        let q = Raw.allocate<ref{a}/i32>(1)\n        Raw.initialize(q, x)\n        return .Full(q, 0)\n";
 
-    private const string OwningMatch = "    match s@move\n        .Full(let t) => unsafe => return *(t.0)\n        .Empty => return w\n";
+    private const string OwningMatch = "    match s@move\n        .Full(let p, _) => unsafe => return *p\n        .Empty => return w\n";
 
     // A struct whose Field a Type argument supplies (SPEC 5.7 Calls' `Wrap`).
     private const string Wrap = "struct Wrap<E>\n    internal var value: E\n";
@@ -620,17 +620,13 @@ public sealed partial class RetentionTest
     }
 
     // SPEC 15.6.4 ("a part it holds by value"), 5.7, 15.3.5 (PLAN G2555): an owning raw layer's content is stored content of the value
-    // holding the layer wherever the layer sits, a Field, a Tuple or fixed-array element there or a Tuple Case payload, so `mk`, whose
+    // holding the layer wherever the layer sits, a Field or a payload element, so `mk`, whose
     // result can hold that content's borrow, keeps a by-value `s` by Value, and growing the array the borrow points into conflicts while the
     // result lives; the valid twin uses the result first. The Field is the guard. Fail-before on 4bb46f279: each other position kept `s`
     // only as a read (`0 Content`) and its invalid form was accepted (natively it printed 77 for 5).
     [Theory]
     [InlineData(OwningStruct + "raw{own}/ref{a}/i32" + OwningInit + "q\n", "H.init(x: arr[0]@ref)", "    unsafe => return *(s.p)\n", "arr.append(7)\n    let k = r@follow", "CallActivationConflict_Kd arr.append(7)")]
     [InlineData(OwningStruct + "raw{own}/ref{a}/i32" + OwningInit + "q\n", "H.init(x: arr[0]@ref)", "    unsafe => return *(s.p)\n", "let k = r@follow\n    arr.append(7)", "")]
-    [InlineData(OwningStruct + "(raw{own}/ref{a}/i32, i32)" + OwningInit + "(q, 0)\n", "H.init(x: arr[0]@ref)", "    unsafe => return *(s.p.0)\n", "arr.append(7)\n    let k = r@follow", "CallActivationConflict_Kd arr.append(7)")]
-    [InlineData(OwningStruct + "(raw{own}/ref{a}/i32, i32)" + OwningInit + "(q, 0)\n", "H.init(x: arr[0]@ref)", "    unsafe => return *(s.p.0)\n", "let k = r@follow\n    arr.append(7)", "")]
-    [InlineData(OwningStruct + "[1 of raw{own}/ref{a}/i32]" + OwningInit + "[q]\n", "H.init(x: arr[0]@ref)", "    unsafe => return *(s.p[0])\n", "arr.append(7)\n    let k = r@follow", "CallActivationConflict_Kd arr.append(7)")]
-    [InlineData(OwningStruct + "[1 of raw{own}/ref{a}/i32]" + OwningInit + "[q]\n", "H.init(x: arr[0]@ref)", "    unsafe => return *(s.p[0])\n", "let k = r@follow\n    arr.append(7)", "")]
     [InlineData(OwningEnum, "slot(arr[0]@ref)", OwningMatch, "arr.append(7)\n    let k = r@follow", "CallActivationConflict_Kd arr.append(7)")]
     [InlineData(OwningEnum, "slot(arr[0]@ref)", OwningMatch, "let k = r@follow\n    arr.append(7)", "")]
     public void AnOwningLayersContentIsHeldAtEveryPosition(string holder, string value, string read, string use, string records)
@@ -642,19 +638,15 @@ public sealed partial class RetentionTest
 
     // The same rule per holding instance (SPEC 5.2.1 Calls, row 13; PLAN G2555, its review's B1): a `{own}` layer admits its holder's
     // Type arguments, Cg's U besides its pointee, so a by-value `s` holding Bg's and Cg's layers, one Type at Bg<X> and Cg<X, Y>, keeps
-    // what Cg's admits in either order, as Cg alone does: the walk's state names the holder where its Type holds such a layer (HoldsHolder).
-    // `mk` returns `w`. Fail-before on 8aac78f31: the `Bg Cg` rows, Field and Tuple, kept `s` only as a read (`0 Content`; natively 77 for 5,
-    // the review's `dd-n-two-F-i`); on 4bb46f279 every Tuple row did.
+    // what Cg's admits in either order, as Cg alone does: the walk's state names the holder where its Type is such a layer (IsOwningLayer).
+    // `mk` returns `w`. Fail-before on 8aac78f31: the `Bg Cg` rows kept `s` only as a read (`0 Content`; natively 77 for 5, the review's
+    // `dd-n-two-F-i`).
     [Theory]
-    [InlineData("raw{own}/T", "Q", "Bg Cg", "arr.append(7)\n    let k = r@follow", "CallActivationConflict_Kd arr.append(7)")]
-    [InlineData("raw{own}/T", "Q", "Bg Cg", "let k = r@follow\n    arr.append(7)", "")]
-    [InlineData("raw{own}/T", "Q", "Cg Bg", "arr.append(7)\n    let k = r@follow", "CallActivationConflict_Kd arr.append(7)")]
-    [InlineData("raw{own}/T", "Q", "Cg", "arr.append(7)\n    let k = r@follow", "CallActivationConflict_Kd arr.append(7)")]
-    [InlineData("(raw{own}/T, i32)", "(Q, 0)", "Bg Cg", "arr.append(7)\n    let k = r@follow", "CallActivationConflict_Kd arr.append(7)")]
-    [InlineData("(raw{own}/T, i32)", "(Q, 0)", "Bg Cg", "let k = r@follow\n    arr.append(7)", "")]
-    [InlineData("(raw{own}/T, i32)", "(Q, 0)", "Cg Bg", "arr.append(7)\n    let k = r@follow", "CallActivationConflict_Kd arr.append(7)")]
-    [InlineData("(raw{own}/T, i32)", "(Q, 0)", "Cg", "arr.append(7)\n    let k = r@follow", "CallActivationConflict_Kd arr.append(7)")]
-    public void WhatAnOwningLayerAdmitsIsItsHoldersInEveryOrder(string field, string value, string order, string use, string records)
+    [InlineData("Bg Cg", "arr.append(7)\n    let k = r@follow", "CallActivationConflict_Kd arr.append(7)")]
+    [InlineData("Bg Cg", "let k = r@follow\n    arr.append(7)", "")]
+    [InlineData("Cg Bg", "arr.append(7)\n    let k = r@follow", "CallActivationConflict_Kd arr.append(7)")]
+    [InlineData("Cg", "arr.append(7)\n    let k = r@follow", "CallActivationConflict_Kd arr.append(7)")]
+    public void WhatAnOwningLayerAdmitsIsItsHoldersInEveryOrder(string order, string use, string records)
     {
         var holders = new Dictionary<string, (string Type, string Value)>
         {
@@ -662,10 +654,10 @@ public sealed partial class RetentionTest
         };
         var names = order.Split(' ');
         var (input, argument) = names.Length == 1 ? holders[names[0]] : ($"({string.Join(", ", names.Select(x => holders[x].Type))})", $"({string.Join(", ", names.Select(x => holders[x].Value))})");
-        var declarations = $"struct Bg<T>\n    internal let p: {field}\n    public init(x: T)\n        unsafe\n            let q = Raw.allocate<T>(1)\n" +
-            $"            Raw.initialize(q, x@move)\n            self.p = {value.Replace("Q", "q", StringComparison.Ordinal)}\nstruct Cg<T, U>\n    internal let p: {field}\n" +
+        var declarations = $"struct Bg<T>\n    internal let p: raw{{own}}/T\n    public init(x: T)\n        unsafe\n            let q = Raw.allocate<T>(1)\n" +
+            $"            Raw.initialize(q, x@move)\n            self.p = q\nstruct Cg<T, U>\n    internal let p: raw{{own}}/T\n" +
             "    public init(x: T, y: U)\n        unsafe\n            let q = Raw.allocate<U>(1)\n            Raw.initialize(q, y@move)\n" +
-            $"            self.p = {value.Replace("Q", "q@raw/T", StringComparison.Ordinal)}\nfunc mk(s: {input.Insert(input.IndexOf("{a}", StringComparison.Ordinal) + 1, "origin ")}, w: ref{{b}}/i32) -> ref{{b}}/i32 => w\n";
+            $"            self.p = q@raw/T\nfunc mk(s: {input.Insert(input.IndexOf("{a}", StringComparison.Ordinal) + 1, "origin ")}, w: ref{{b}}/i32) -> ref{{b}}/i32 => w\n";
         Assert.Equal("result {0 Value, 1 Value}", Declared(Bind(declarations), "mk"));
         Assert.Equal(records, MirBorrowsTest.Records(declarations + $"func g()\n    var j: i32 = 9\n    var arr: Array<i32> = [5, 6]\n    let r = mk({argument}, j@ref)\n    {use}\npublic func main() => ()\n"));
     }

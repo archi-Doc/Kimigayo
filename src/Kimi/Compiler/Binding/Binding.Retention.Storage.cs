@@ -34,8 +34,8 @@ namespace Kimi.Compiler;
 // catalog relates to the layer above, which no fit needs (Revision 10), so meetings that differ only there give the same fits. A state
 // is also its untie and whether the output gives no write access to it (StorageAt.Untie, NoAccess; they differ only inside a `raw{own}`
 // storage or past a Type argument), so a state is entered at most four times in an output's walk. Of the declaration's Type and
-// the holding instance, which StorageAt carries for the entries, a state names the instance where the Type holds a `raw{own}` layer
-// in its inline storage (HoldsHolder: the layer, or a Tuple or fixed array holding one), as what the layer admits is the instance's
+// the holding instance, which StorageAt carries for the entries, a state names the instance where the Type is a `raw{own}` layer
+// (IsOwningLayer), as what the layer admits is the instance's
 // (SelfAdmitted, row 13); elsewhere neither changes what the Type's entries reach.
 // Must not: judge an Origin relation (the premise closure's), decide which source a position can hold (the fits'), or read the call's
 // arguments or solved Origins.
@@ -356,7 +356,7 @@ public sealed partial class Binding
             return;
         }
 
-        var holder = at.Holder is { } instance && type.CarriesRawOrigin && this.HoldsHolder(type) ? instance : null; // Where the entries read it.
+        var holder = at.Holder is { } instance && IsOwningLayer(type) ? instance : null; // Where the entries read it.
         var visit = (at.Storage, at.Writable, at.Untie, at.NoAccess, at.Source with { Above = -1 }, type, at.Signature, holder); // The layer above is no part of the key.
         ref var seen = ref CollectionsMarshal.GetValueRefOrAddDefault(this.storageSeen, visit, out var met);
         if (!Enters(ref seen.Depth, ref met, source ? at.Depth : 0, StorageBound))
@@ -651,8 +651,8 @@ public sealed partial class Binding
 
     // A value's parts held by value (StorageWalk; `run`, its entries; HeldByValue, which meets an rc or arc payload in the input fold only,
     // Reach), walked in the same state with the Type each part's declaration writes there and the instance holding it; a Type argument,
-    // which has no address (a Loan entry), brings the output fold only targets. A `raw{own}` layer among them, or in a Tuple or fixed
-    // array among them, is walked as any part, its content read past it (RawReach).
+    // which has no address (a Loan entry), brings the output fold only targets. A `raw{own}` layer among them is walked as any part, its
+    // content read past it (RawReach).
     private void Parts(OriginPremiseEnvironment environment, BoundType type, StorageAt at, HeldRange run)
     {
         var declared = this.DeclaredRun(at.Signature, type, run, this.retentionViews.Kept);
