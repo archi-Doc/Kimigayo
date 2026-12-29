@@ -15,6 +15,7 @@ namespace XunitTest;
 public class GenericFunctionReferenceTest
 {
     private const string Identity = "func identity<T>(value: T) -> T => value@move\n";
+    private const string OpenedSlots = "func lend<V>(v: V) -> ref{static}/V => $abort(\"no\")\nfunc same<W>(m: W, n: W) -> i32 => 0\nfunc owned<W>(m: W, n: W) -> i32\n    W is Owned\n    return 0\nfunc both<X, Y>(f: (X, Y) -> i32, x: X, y: Y, o: Option<X>) -> (X, Y) => (x@move, y@move)\nfunc host(x: ref{origin a}/i32, y: ref{origin b}/i32) -> ";
     private const string Show = "func show(value: i32) -> () => Console.writeLine(\"plain\")\nfunc show<T>(value: T) -> () => Console.writeLine(\"generic\")\n";
     private const string Invoke = "func invoke<F>(action: ref/F) -> ()\n    F is Callable<(i32) -> ()>\n    action(1)\n";
     private const string Apply = "func apply<F>(action: ref/F, value: i32) -> i32\n    F is Callable<(i32) -> i32>\n    return action(value)\n";
@@ -676,6 +677,23 @@ public class GenericFunctionReferenceTest
     [InlineData("cie-ord2-v", "struct CI<A, B>\n    public let a: Option<A>\n    public let h: Option<(B) -> B>\n    public init()\n        self.a = .None\n        self.h = .None\nfunc apply<F, X, Y>(f: F, x: X, y: Y) -> i32\n    F is Callable<(X, Y) -> i32>\n    return 0\nfunc f<T>(a: T, b: T) -> i32 => 0\nfunc host(x: CI<ref{origin p}/i32, ref{origin r}/i32>, y: CI<ref{origin q}/i32, ref{origin s}/i32>) -> i32\n    p outlives static\n    r outlives static\n    s outlives static\n    return apply(f, y@move, x@move)\npublic func main() => ()\n", "Unsupported_Kd 15:18")]
     [InlineData("inf-res-v", "func fst<T>(a: ref/i32, b: T) -> T => b@move\nfunc host() -> i32\n    let f: (ref/i32, ref{static}/i32) -> ref/i32 = fst\n    return 0\npublic func main() => ()\n", "MissingOriginBinding_Kd 3:52")]
     public void AChoiceOfASlotIsTheLimitOfTheSelectedFunction(string id, string program, string records)
+        => Assert.Equal((id, records), (id, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program).Select(static x => string.Join(' ', x.Split(' ').Take(2))))));
+
+    // SPEC 10.8, 15.3.6 (PLAN G3958): slots of a call that one evidence bound gave their Types, each opened with a region of its own, bind a reference's
+    // slot once, at their meet: a part that bounds one of them further is accepted (r2o-yy-v; at the evidence's bound it would be refused) and stays in the
+    // result (rrs-y-i), and a Constraint of the reference is asked of the meet (owned-y-i: `static` alone would prove it). Bounds of two evidences (apart-v),
+    // and an omitted Origin of S beside another, which S gives for each call (p-on-let-i; PLAN G2974), stay the limit.
+    [Theory]
+    [InlineData("lit-v", "func lend<V>(v: V) -> ref{static}/V => $abort(\"no\")\nfunc f<W>(m: W) -> W => m@move\nfunc run<T>(p: (ref{static}/i32) -> T, x: T) -> () => ()\nfunc host() -> ()\n    run(f, lend(1))\npublic func main() => ()", "")]
+    [InlineData("zip-bb-v", "struct Zip<X, Y>\n    public let f: (X, Y) -> i32\n    public init(f: (X, Y) -> i32) => self.f = f@move\nfunc same<W>(m: W, n: W) -> i32 => 0\nfunc host(y: ref{origin b}/i32) -> i32\n    let z: Zip<ref{b}/i32, ref{b}/i32> = Zip.init(same)\n    return z.f(y, y)\npublic func main() => ()", "")]
+    [InlineData("r2o-yy-v", OpenedSlots + "i32\n    let r = both(same, lend(1), lend(1), .Some(y))\n    return 0\npublic func main() => ()", "")]
+    [InlineData("rrs-y-v", OpenedSlots + "(ref{a}/i32, ref{a}/i32)\n    return both(same, x, x, .Some(x))\npublic func main() => ()", "")]
+    [InlineData("rrs-y-i", OpenedSlots + "(ref{a}/i32, ref{a}/i32)\n    return both(same, x, x, .Some(y))\npublic func main() => ()", "UnprovenOriginRelation_Kd 8:12")]
+    [InlineData("owned-v", OpenedSlots + "i32\n    let r = both(owned, lend(1), lend(1), .Some(lend(2)))\n    return 0\npublic func main() => ()", "")]
+    [InlineData("owned-y-i", OpenedSlots + "i32\n    let r = both(owned, lend(1), lend(1), .Some(y))\n    return 0\npublic func main() => ()", "UnprovenConstraint_Kd 8:18")]
+    [InlineData("apart-v", OpenedSlots + "i32\n    let r = both(same, x, y, .None)\n    return 0\npublic func main() => ()", "Unsupported_Kd 8:18")]
+    [InlineData("p-on-let-i", "func on<W>(m: Option<W>, n: W) -> i32 => 0\nfunc host() -> i32\n    let h: (Option<ref/i32>, ref{static}/i32) -> i32 = on\n    return 0\npublic func main() => ()", "Unsupported_Kd 3:56")]
+    public void SlotsThatOneEvidenceBoundOpensBindAReferenceOnce(string id, string program, string records)
         => Assert.Equal((id, records), (id, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program).Select(static x => string.Join(' ', x.Split(' ').Take(2))))));
 
     // G1128 R1.3 (h) (SPEC 10.5.3, 10.8; F's G147 ruling 16): a reference has no late solve, so a slot whose bindings from S differ in
