@@ -877,7 +877,7 @@ public class ContractBindingTest
     }
 
     [Theory]
-    [InlineData("value => left", "value => right", true)]
+    [InlineData("value as left", "value as right", true)]
     [InlineData("left", "right", false)]
     public void IdentificationUsesExternalLabelsButNotInternalNames(string a, string b, bool valid)
     {

@@ -1,6 +1,6 @@
 # 取り込み済み記録一覧
 
-Open proposals live in `docs/proposals`; this register and the frozen records live in `docs/archive`. Integration into `docs/SPEC.md` and its referenced chapters is one-way: the formal specification is self-contained, does not depend on proposal or archive files, and is not copied back into them. The lifecycle rules are defined in `AGENTS.md` and summarized below.
+Open proposals live in `docs/proposals`; this register and the frozen records live in `docs/archive`. Integration into `docs/SPEC.md` and its referenced chapters is one-way: the formal specification is self-contained, does not depend on proposal or archive files, and is not copied back into them. The lifecycle rules are [below](#proposal-lifecycle).
 
 | Status | Meaning |
 | --- | --- |
@@ -18,13 +18,14 @@ Folders separate working documents from frozen ones; the document type is record
 
 | Folder | Contents | New files |
 | --- | --- | --- |
-| `docs/proposals` | Proposals that are not yet closed, whether changes or designs, including 一部取り込み. The only working folder. | Every new proposal |
-| `docs/archive/Changes` | Closed proposals with integrated content (取り込み済み), and legacy implementation records. Frozen. | Moved from `docs/proposals` when closed as 取り込み済み |
-| `docs/archive/Obsolete` | Closed documents that were not integrated (完了, 保留, withdrawn or superseded). Frozen. | Moved from `docs/proposals` when closed as 完了 |
+| `docs/proposals` | Proposals that are not yet closed, whether changes or designs, including 一部取り込み. The working folder for proposal text. | Every new proposal |
+| `docs/implementing` | Proposals that the owner has ordered built, until they close; [its README](../implementing/README.md#rules) holds the rules. | Moved from `docs/proposals` on the owner's instruction |
+| `docs/archive/Changes` | Closed proposals with integrated content (取り込み済み), and legacy implementation records. Frozen. | Moved from `docs/proposals` or `docs/implementing` when closed as 取り込み済み |
+| `docs/archive/Obsolete` | Closed documents that were not integrated (完了, 保留, withdrawn or superseded). Frozen. | Moved from `docs/proposals` or `docs/implementing` when closed as 完了 |
 | `docs/archive/Design`, `docs/archive/Decisions` | Archives of earlier design documents and decision records. Frozen. | None; record decided non-changes in `docs/SETTLED.md` |
-| `docs/archive/Sketches` | Prototype `.kimi` sources and other non-document files from before 2026-12. Frozen. | None; prototypes live on `proto/…` branches |
+| `docs/archive/Sketches` | Prototype `.kimi` sources and other non-document files from before 2026-12. Frozen. | None; prototypes live on pushed `proto/…` branches |
 
-The archive folders are siblings, so links between frozen files stay valid. Moving a file, by the relocation from `draft/` or by a closure from `docs/proposals`, rewrites only relative link targets, in the file and in files that link to it, so that each still resolves to the same file (AGENTS). This register and PLAN_HISTORY are the archive's only files that are not frozen.
+The archive folders are siblings, so links between frozen files stay valid. Moving a file, by the relocation from `draft/`, to `docs/implementing` or by a closure, rewrites only relative link targets, in the file and in files that link to it, so that each still resolves to the same file. This register and PLAN_HISTORY are the archive's only files that are not frozen.
 
 ## Changes
 
@@ -124,7 +125,7 @@ Diagnostics review clarification (2026-09-30): the frozen `Design/2026-09-29 Dia
 1. Create every dated proposal, whether a change or a design, in `docs/proposals` when explicitly instructed. Unfrozen draft content also requires explicit instructions to edit.
 2. Incorporate finalized content into `docs/SPEC.md` and its referenced chapters. Update this register in the same commit, identifying the integrated proposal sections and target specification sections or commit. Do not wait for implementation or test completion.
 3. If proposal items remain unresolved, use 一部取り込み and list both the integrated scope and the open items. Freeze the integrated scope immediately; explicit instructions may authorize edits to the remaining content only.
-4. Close the whole file when every proposal item is recorded as incorporated, rejected with a reason, or transferred to an identified separate proposal. Record closure in the same commit as the final disposition and any final specification changes; the whole file is frozen at that point. Use 取り込み済み if any item was incorporated, otherwise 完了. In the same commit, move the file from `docs/proposals` to `docs/archive/Changes` (取り込み済み) or `docs/archive/Obsolete` (完了), rewriting only relative link targets, in the file and in files that link to it, so that each still resolves to the same file. Transferred items are tracked in the destination proposal and no longer prevent closure of the source file.
+4. Close the whole file when every proposal item is recorded as incorporated, rejected with a reason, or transferred to an identified separate proposal. Record closure in the same commit as the final disposition and any final specification changes; the whole file is frozen at that point. Use 取り込み済み if any item was incorporated, otherwise 完了. In the same commit, move the file from `docs/proposals`, or from `docs/implementing` once Rule 4 of [its README](../implementing/README.md#rules) is met, to `docs/archive/Changes` (取り込み済み) or `docs/archive/Obsolete` (完了), rewriting only relative link targets, in the file and in files that link to it, so that each still resolves to the same file. Transferred items are tracked in the destination proposal and no longer prevent closure of the source file.
 5. Preserve frozen text, including typos. Append corrections and explanatory notes here, identifying the affected file and scope. Make later specification changes in the formal specification and create separate draft files for new proposals. This register remains editable for status updates and appended notes; it is not frozen with the proposal files.
 
 ### 2026-10-06: Callable effects and completion of Async intake
@@ -802,7 +803,7 @@ the Loans of a zero-length fill (the owner's answer of 2026-10-19 to the plannin
 The owner's instruction of 2026-10-20: "Commit plan B, push it to dev, and register its intake in INTEGRATED. Move plan A
 to Obsolete as superseded."
 
-- [Unlabeled Exit from Do B](../implementing/2026-10-17%20Unlabeled%20Exit%20from%20Do%20B.md): 一部取り込み (open, intake
+- [Unlabeled Exit from Do B](Changes/2026-10-17%20Unlabeled%20Exit%20from%20Do%20B.md): 一部取り込み (open, intake
   only). An unlabeled `exit` targets the innermost `for`, `while`, `loop`, `do` or Deferred Block (`do` added), chosen
   independently of label, operand, Type and context; one whose target is a `do` in Discard Context is an error, as an
   unlabeled `yield` to a discarded selection already is. Implementation starts after R9 (plan A's decision, kept). No
@@ -2415,7 +2416,7 @@ above all whether they agree with dev, source and SPEC, and correct them; change
 none of them is built or integrated, no text is frozen, and no support is claimed. Each was read by a reviewer who wrote none of it. When they are built: DECISIONS Q57.
 All three stay 一部取り込み (open).
 
-- [Unlabeled Exit from Do B](../implementing/2026-10-17%20Unlabeled%20Exit%20from%20Do%20B.md) (intake: the entry of 2026-10-20): the rule is unchanged. English, checked against dev
+- [Unlabeled Exit from Do B](Changes/2026-10-17%20Unlabeled%20Exit%20from%20Do%20B.md) (intake: the entry of 2026-10-20): the rule is unchanged. English, checked against dev
   95974d834, with units U1 to U3. It corrects that entry: the rename of `UnlabeledYieldTarget_Kd` needs no approval (DECISIONS R4-M176, BU-158); "after R9" is met, and the
   start is the owner's order; the programs that change are named by what the `exit` moves (its §3.1): an `exit` in a used `do` can also be refused, for its path or for a changed
   Type, or change its meaning without a record. Planned mapping: SPEC 14.2.2, 14.3, 14.5.2, 16.1.1; the example of 14.1 loses its label; the text of 14.1, 14.9, Chapter 15,
@@ -2458,3 +2459,55 @@ The owner's instruction (K's dialog, 2026-12-29, verbatim): 「すぐにproposal
   `2026-11-03 Published Copy Verdicts Plan.md` (no language rule; its §8) and `2026-12-28 At Operations and Implementation Plan.md` (its §3). Only relative link targets changed, in the four and in the files that link to them.
 - Their start gates ("after the three plans") and the sessions that they name are older than this order; `implementing/README.md` holds the sessions and units.
 - The other four (Named Alias, Accessor Result Contracts, Introduction-Site Requirements, Named Conditions) stay in `proposals/` until their step.
+
+## 2026-12-29 — Unlabeled `exit` from `do` (plan B) in SPEC
+
+Built by Q-1746 (W-720; DECISIONS R7-M782) on the owner's order of the same day (DECISIONS Q82). The plan was checked and closed on the same day (the next entry).
+
+| Plan | SPEC |
+| --- | --- |
+| §2.1 targets | 14.5.2, the table and the paragraph below it; 14.2.2, the row `if`, `match`, `do` |
+| §2.2 a discarded `do` | 14.3, 14.5.2 (the rule and the example); 14.2.2, a single-item body among the Discard Contexts |
+| §2.3 results, ownership and cleanup | no sentence of its own: 14.9.1 and 16.1 hold as they stand; 14.5.2 says that a refused transfer supplies no result (DECISIONS BU-101) |
+| §2.4 nesting | 14.5.2, the example; 14.1, the example of `exit 100` |
+| §2.5 Deferred Blocks | 16.1.1 |
+| §5.2 the diagnostic | `DiscardedTransferTarget_Kd`, row 10 of the lints; no sentence of SPEC names it |
+
+## 2026-12-29 — Unlabeled `exit` from `do` (plan B) closed
+
+An agent that wrote nothing of the plan or of Q-1746 went through the whole file on dev 3ea96b570 (`artifacts/units/k-owner/w720/exit-last/check.md`): 62 items, 60 met, no defect found.
+
+- `Changes/2026-10-17 Unlabeled Exit from Do B.md`: 取り込み済み (closed 2026-12-29), moved from `implementing/` with a status line added; the whole file is now frozen. Its rules are in SPEC as the entry above lists them.
+- Four wordings of SPEC differ from the plan's §7, clarifications alone: 14.2.2 (a single-item body among the Discard Contexts), 14.3 ("only a named `exit`"), 14.5.2 (a refused transfer
+  supplies no result) and 16.1.1 (`exit to`).
+- Beyond the plan: PLAN G3894, an `exit` that leaves a verification's message (DECISIONS R7-M782).
+- The two items not met hold nothing open: the owner is told of the new name `DiscardedTransferTarget_Kd` with the report on this closure, and GUIDE and SPECJ wait for an explicit order, as the plan's §8 says.
+
+## 2026-12-29 — As Naming in SPEC
+
+Built by Q-1747 (S1 in W-718, S2 to S6 in W-721; DECISIONS R7-M783) on the owner's order of the same day (DECISIONS Q82). A reader who wrote none of it checked every changed sentence
+(`artifacts/units/f-repairs/q1747/review-docs.md`). The plan stays in `implementing/` until its S7 and its last check: 一部取り込み, its §2 integrated and frozen.
+
+| Plan | SPEC |
+| --- | --- |
+| §2.1, §2.3 `as` between a parameter's Names | 7.2.1 (the clause, its two Names differ, no other use of `as`), 7.2.2 (examples), 7.3.1 (receivers), 7.7.1 (anonymous parameters), 13.8; the examples of 8.13.2, 10.1.1, 15.7 and F.6.3 |
+| §2.1, §2.3 `=` in a named alias | 1.2 (row `=`), 18.2.1 (the rule and the examples), F.6.1 with its note; the example of 22.1 |
+| §2.2 grammar | F.3.1 (`as`), F.6.1 (`AliasDeclaration`), F.6.2 and F.6.3 (`ParameterName`; `PlainParameter` in the place of `RequirementParameter` and `SpecializationParameter`) |
+| §2.4 a Body alone has `=>`; layout | 1.2 (row `=>`), F.10.1 (`Body`), F.4.3 with its two examples |
+
+- LIBRARY and STYLE change by their two arrows each; GUIDE and SPECJ in the same commit, by the owner's answer on the plan's Q3. DIAGNOSTICS has the two syntax forms (§4.4).
+- Departed from the plan in one site: its 3.1 made the parameter under a former arrow a recovery (DECISIONS R7-M783 has the reason).
+- With the reader's wording, two older sentences of 7.3.1: the receiver is the parameter whose internal Name is `self`, and every function that is no member has none. No rule moves.
+
+## 2026-12-29 — At Operations, AT1: no `replace` in SPEC
+
+Built by Q-1750 (W-721; DECISIONS R7-M784) on the owner's order of the same day (DECISIONS Q82; the owner's O-978 (A)). A reader who wrote none of it checked every changed sentence
+(`artifacts/units/q1750/rv1.md`). The plan stays in `implementing/`: 一部取り込み; `exchange` and `swap` become `@` forms with AT2.
+
+| Plan (§3.3, the part of AT1) | SPEC |
+| --- | --- |
+| The declaration `replace` goes; `P = v` replaces in place | 15.7 (the declarations and the table), 15.7.1 with its example, 22.1 |
+| `exchange` and `swap` by their signatures | 15.7 (head, Loans, the bullets), 15.7.3 |
+| The rules that named `replace` | 3.5.1, 5.7, 6.3.4 (example), 12.7.1, 15.6.2, 15.6.3 with its example, 15.6.6, 15.6.7 (example), 16.4 |
+
+- LIBRARY 5.1, STATUS and DIAGNOSTICS change with it; `docs/examples/WholeValueReplacement` and Milestone 17 are in the unit. GUIDE and SPECJ wait for the owner's order.

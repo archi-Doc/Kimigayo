@@ -93,7 +93,7 @@ public partial class EnumLocalOriginTest
     [InlineData("path", Paths + "func f(x: ref/i32) -> i32\n    let e = Outer{static}.E.Some(x)\n    return 0\n()", "UnprovenOriginRelation_Kd: let e = Outer{static}.E.Some(x)")]
     [InlineData("generic", Paths + "func f(x: ref/i32) -> i32\n    let e = Outer{static}.G.Som(1, x)\n    return 0\n()", "UnprovenOriginRelation_Kd: let e = Outer{static}.G.Som(1, x)")]
     [InlineData("opened", "alias (Outer{static})\n" + Paths + "func f(x: ref/i32) -> i32\n    let e = E.Some(x)\n    return 0\n()", "UnprovenOriginRelation_Kd: let e = E.Some(x)")]
-    [InlineData("alias", "alias H => Outer{static}.Helpers\n" + Paths + "func f(x: ref/i32) -> i32\n    let e = H.E2.So(x)\n    return 0\n()", "UnprovenOriginRelation_Kd: let e = H.E2.So(x)")]
+    [InlineData("alias", "alias H = Outer{static}.Helpers\n" + Paths + "func f(x: ref/i32) -> i32\n    let e = H.E2.So(x)\n    return 0\n()", "UnprovenOriginRelation_Kd: let e = H.E2.So(x)")]
     [InlineData("associated", Paths + "struct S1\n    Self is L\n    associate L.View is Outer{static}.E\nfunc f(x: ref/i32) -> i32\n    let e = S1.View.Some(x)\n    return 0\n()", "UnprovenOriginRelation_Kd: let e = S1.View.Some(x)")]
     [InlineData("constraint", Paths + "func f<T>(t: ref/T, x: ref/i32) -> i32\n    T is L\n    T.View is Outer{static}.E\n    let e = T.View.Some(x)\n    return 0\n()", "UnprovenOriginRelation_Kd: let e = T.View.Some(x)")]
     [InlineData("base", Paths + "open struct D : Outer{static}.Bs\n    public init(q: ref{static}/i32) : base(q) => ()\nfunc f(x: ref/i32) -> i32\n    let e = D.E3.So(x)\n    return 0\n()", "UnprovenOriginRelation_Kd: let e = D.E3.So(x)")]
@@ -161,10 +161,10 @@ public partial class EnumLocalOriginTest
     // SPEC 9.7.2, 18.2.1 (PLAN G3703): a base clause's own Origin parameter is one that no body of a use can name, and no alias carries it:
     // Gp, which D inherits, is no target (the owner's O-1292), and the path to its declaration binds the Origin in the target itself.
     [Theory]
-    [InlineData("D.Gp", "UnresolvedBinding_Kd: alias H => D.Gp | ...")]
+    [InlineData("D.Gp", "UnresolvedBinding_Kd: alias H = D.Gp | ...")]
     [InlineData("Outer{static}.B9.Gp", "")]
     public void ACaseThroughAnAliasNamesNoForeignOrigin(string target, string records)
-        => CompilationTestHelper.AssertRecordsAtLines(target, "alias H => " + target + "\n" + Bases + Derived + "func f(x: ref{origin p}/i32) -> ref{p}/i32\n    let e = H.E8.No\n    match e\n        .So(let b) => return b\n        .No => return x\n()", records);
+        => CompilationTestHelper.AssertRecordsAtLines(target, "alias H = " + target + "\n" + Bases + Derived + "func f(x: ref{origin p}/i32) -> ref{p}/i32\n    let e = H.E8.No\n    match e\n        .So(let b) => return b\n        .No => return x\n()", records);
 
     [Fact]
     public void ACaseOfAFixedPathRuns()

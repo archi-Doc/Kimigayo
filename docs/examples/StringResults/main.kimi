@@ -1,8 +1,8 @@
 public func main()
     var original = "before"
-    let selected = label work: do
+    let selected = do
         defer => original = "after"
-        exit to work (if true => original@move else => "unused")
+        exit (if true => original@move else => "unused")
     Console.writeLine(selected)
     Console.writeLine(original)
 

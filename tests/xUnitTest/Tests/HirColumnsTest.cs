@@ -120,7 +120,7 @@ public sealed class HirColumnsTest
     public void AStaticsNamePublishesItsContainersOccurrence()
     {
         const string Source = """
-            alias CS => Cache<i32>.S
+            alias CS = Cache<i32>.S
             alias Cache<bool>.S
             group G
                 public var plain: i32 = 0
@@ -513,7 +513,7 @@ public sealed class HirColumnsTest
     }
 
     // The HIR contract of a published Jump or Continue (ARCH "Binding facts for MIR"): its row holds the target it may go to, and a null
-    // row is a transfer at which Binding publishes InvalidJumpTarget_Kd or UnlabeledYieldTarget_Kd.
+    // row is a transfer at which Binding publishes InvalidJumpTarget_Kd or DiscardedTransferTarget_Kd.
     internal static bool HoldsItsTarget(JumpKoto jump)
     {
         if (HirTables.JumpTarget(jump) is { } row)
@@ -522,7 +522,7 @@ public sealed class HirColumnsTest
         }
 
         return CompilationTestHelper.BindingErrors(jump.CodeContext.Compilation)
-            .Any(x => x.Span == jump.Span && x.Code is nameof(Kimi.DiagnosticCode.InvalidJumpTarget_Kd) or nameof(Kimi.DiagnosticCode.UnlabeledYieldTarget_Kd));
+            .Any(x => x.Span == jump.Span && x.Code is nameof(Kimi.DiagnosticCode.InvalidJumpTarget_Kd) or nameof(Kimi.DiagnosticCode.DiscardedTransferTarget_Kd));
     }
 
     internal static bool IsWithin(Koto node, Koto ancestor)

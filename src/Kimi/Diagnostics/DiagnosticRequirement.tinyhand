@@ -214,6 +214,14 @@
     Description="the parameter states its Type"
     Phrase="': Type' after the parameter Name"
 
+  + Name="Syntax.NamingArrow"
+    Description="a parameter's internal Name follows 'as', an alias's target follows '=', and '=>' only introduces a body"
+    Phrase="'=>' in a naming clause"
+
+  + Name="Syntax.NonRenamingClause"
+    Description="the internal Name after 'as' differs from the external Name"
+    Phrase="'as' clause that repeats the parameter's Name"
+
   + Name="Syntax.FunctionExpressionParameter"
     Description="a function expression parameter is a plain Name and Type"
     Phrase="external Name, default value or attribute on a function expression parameter"

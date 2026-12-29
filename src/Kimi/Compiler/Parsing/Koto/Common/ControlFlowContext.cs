@@ -56,7 +56,8 @@ public static partial class KotoHelper
                 return true;
             }
 
-            if (jump is ExitKoto { Label: null } or ContinueKoto { Label: null } && IsIterationBody(parent, child))
+            if (jump is ExitKoto { Label: null } or ContinueKoto { Label: null } &&
+                (IsIterationBody(parent, child) || (jump is ExitKoto && IsDoBody(parent, child))))
             {
                 target = parent;
                 return true;
@@ -101,12 +102,29 @@ public static partial class KotoHelper
         {
             if (parent == labeled.Target)
             {
-                return IsIterationBody(parent, child) || IsSelectionBody(parent, child) ||
-                    (parent is DoKoto scoped && child == scoped.Body);
+                return IsIterationBody(parent, child) || IsSelectionBody(parent, child) || IsDoBody(parent, child);
             }
         }
 
         return false;
+    }
+
+    /// <summary>Gets the innermost verification message between a node and its target, which no transfer may leave (SPEC 17.6.3).</summary>
+    /// <param name="node">An attached node.</param>
+    /// <param name="target">The construct around the node that it transfers to; null where the lookup finds none.</param>
+    /// <returns>The message left, or null when the target is inside every message around the node.</returns>
+    internal static Koto? LeftMessage(Koto node, Koto? target)
+    {
+        var child = node;
+        for (var parent = child.Parent; parent is not null && child != target; child = parent, parent = parent.Parent)
+        {
+            if (parent is TestVerificationKoto verification && child == verification.Message)
+            {
+                return child;
+            }
+        }
+
+        return null;
     }
 
     internal static Koto UnwrapParentheses(Koto node)
@@ -141,6 +159,8 @@ public static partial class KotoHelper
     private static bool IsFunctionBody(Koto parent, Koto child)
         => (parent is FunctionKoto function && (child == function.Body || child == function.ExpressionBody)) ||
             (parent is PropertyAccessorKoto accessor && child == accessor.Body);
+
+    private static bool IsDoBody(Koto parent, Koto child) => parent is DoKoto scoped && child == scoped.Body;
 
     private static bool IsIterationBody(Koto parent, Koto child) => parent switch
     {
