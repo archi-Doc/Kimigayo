@@ -2552,6 +2552,24 @@ public class ConformanceConditionTest
         }
     }
 
+    // SPEC 8.3.3, 15.6.1 (DECISIONS Q89; `q1754/rvc/p/e1-*`, `q1754/x/e1n`): in a circle an input gives only what is owed whichever way holds. Chapter is listed by Leaf, whose own list comes back to it through Node or
+    // holds by Book, and so owes nothing, or by Name. So Book's `Hold<Chapter{p}>` does not give the `p outlives static` of its result, unless Leaf owes it too.
+    [Theory]
+    [InlineData("Far<Node{p}, Book{p}>", false)]
+    [InlineData("(Far<Node{p}, Book{p}>, ref{static}/ref{p}/i32)", true)]
+    public void AnInputInACircleGivesWhatIsOwedWhicheverWayHolds(string leaf, bool proven)
+    {
+        static string Lists(string name) => $"struct {name}<I, K>\n    Self is ByRow when I is Keyed, I.(Keyed).Key is Lister\n    Self is ByRank when K is Keyed\n";
+        static string Keyed(string name, string key) => $"struct {name} {{origin p}}\n    Self is Keyed\n    associate Keyed.Key is {key}\n";
+        var source = "contract Keyed\n    associate Key\ncontract Lister\ncontract ByRow: Lister\ncontract ByRank: Lister\nstruct Page<D>\n    D is Lister\nstruct Hold<K>\n    K is Keyed\n" + Lists("Near") + Lists("Far") +
+            Keyed("Name", "ref{static}/ref{p}/i32") + "func only<K>(k: Option<K>) -> i32\n    K is Keyed\n    return 1\nfunc of(k: Option<Book{origin q}>) -> i32 => only(k@move)\n";
+        string[] declared = [Keyed("Node", "Near<Leaf{p}, Name{p}>"), Keyed("Leaf", leaf), Keyed("Chapter", "Option<Page<Near<Leaf{p}, Name{p}>>>"), Keyed("Book", "(Hold<Chapter{p}>) -> Option<Hold<Name{p}>>")];
+        foreach (var order in new[] { declared, declared.Reverse() })
+        {
+            OriginRelationDiagnosticTest.AssertRecords(leaf, source + string.Concat(order), proven ? string.Empty : "UnprovenOriginRelation_Kd only(k@move)", null);
+        }
+    }
+
     // SPEC 8.3.3, 8.6.2, 8.9.2 (DECISIONS Q89; `q1754/own/{o5,o6,o7,o8}`, `rp-g3188/c/every/fall`): so it is where an inherited conformance fails by that alone: Panel's Edge would owe `step outlives static`, but
     // Frame owes the condition of each way (`owed`), and `P is not Widget` is not proven. One that fails for another reason, a member that the heir cannot have, is no way.
     // Whoever forms Rim<Frame{..}> owes those conditions, so a definition that takes one may assume them (SPEC 15.6.1).
@@ -2591,26 +2609,28 @@ public class ConformanceConditionTest
         }
     }
 
-    // SPEC 8.3.3, 8.6.2 (DECISIONS Q89; `rp-g3188/rv8/p/ng2-*`): Wing is Quiet only where Panel is no Widget, which stands in Frame's circle and fails by `step outlives static`, a condition of no way that leads back.
-    // So Wing waits for that verdict before its own, and the way by it is free: no use owes a condition of Label.
-    [Fact]
-    public void AnHeirWaitsForTheConformanceThatItDenies()
+    // SPEC 8.3.3, 8.6.2 (DECISIONS Q89; `rp-g3188/rv8/p/{ng2,ng3}-*`): Wing is Quiet only where Panel is no Widget, which stands in Frame's circle, so Wing waits for that verdict before its own. Where Panel's Edge would owe
+    // `step outlives static`, a condition of no way that leads back, Wing is Quiet and the way by it is free; where Panel is a Widget, Wing is not Quiet, its way is none and brings no condition of Label.
+    [Theory]
+    [InlineData("P is Quiet", "A is Cached", "{origin step} is Edging<Label{step}>")]
+    [InlineData("P is Quiet, A is Cached", "F is Shown", "{_} is Edging<Label{static}>")]
+    public void AnHeirWaitsForTheConformanceThatItDenies(string first, string second, string edge)
     {
-        const string Head = "contract Cached\n    associate Entry\nstruct Label {origin a}\n    Self is Cached\n    associate Cached.Entry is ref{static}/ref{a}/i32\ncontract Drawable\ncontract First: Drawable\ncontract Second: Drawable\n" +
+        var head = "contract Cached\n    associate Entry\nstruct Label {origin a}\n    Self is Cached\n    associate Cached.Entry is ref{static}/ref{a}/i32\ncontract Drawable\ncontract First: Drawable\ncontract Second: Drawable\n" +
             "struct Canvas<X>\n    X is Drawable\ncontract Shown\n    associate Shows\ncontract Marked<Q>\ncontract Quiet\n    associate Sign is not Marked<Self>\ncontract Edged<W>\ncontract Widget\n    associate Inner\n    associate Edge{origin step} is Edged<Self>\n" +
-            "struct Row<P, A>\n    Self is First when P is Quiet\n    Self is Second when A is Cached\nstruct Need<T>\n    Self is First when T is Shown\nstruct Edging<L>\n    Self is Edged<Base>\n    Self is Edged<Panel> when L is Cached\nstruct Tag<T>\n    Self is Marked<Wing> when T is Widget\n";
+            $"struct Row<P, A, F>\n    Self is First when {first}\n    Self is Second when {second}\n" + "struct Need<T>\n    Self is First when T is Shown\nstruct Edging<L>\n    Self is Edged<Base>\n    Self is Edged<Panel> when L is Cached\nstruct Tag<T>\n    Self is Marked<Wing> when T is Widget\n";
         string[] declared =
         [
-            "struct Frame {origin a}\n    Self is Shown\n    associate Shown.Shows is Option<Canvas<Row<Wing, Label{a}>>>\n",
-            "open struct Base\n    Self is Widget\n    associate Widget.Inner is Option<Canvas<Need<Frame{static}>>>\n    associate Widget.Edge{origin step} is Edging<Label{step}>\n",
+            "struct Frame {origin a}\n    Self is Shown\n    associate Shown.Shows is Option<Canvas<Row<Wing, Label{a}, Frame{static}>>>\n",
+            "open struct Base\n    Self is Widget\n    associate Widget.Inner is Option<Canvas<Need<Frame{static}>>>\n    associate Widget.Edge" + edge + "\n",
             "struct Panel: Base\n",
             "open struct Calm\n    Self is Quiet\n    associate Quiet.Sign is Tag<Panel>\n",
             "struct Wing: Calm\n",
         ];
         for (var i = 0; i < declared.Length; i++)
         {
-            var source = Head + string.Concat(declared[i..]) + string.Concat(declared[..i]) + "func show<X>(x: Option<X>) -> i32\n    X is Shown\n    return 1\nfunc by(f: Option<Frame{origin q}>) -> i32 => show(f@move)\n";
-            OriginRelationDiagnosticTest.AssertRecords($"{i} first", source, string.Empty, null);
+            var source = head + string.Concat(declared[i..]) + string.Concat(declared[..i]) + "func show<X>(x: Option<X>) -> i32\n    X is Shown\n    return 1\nfunc by(f: Option<Frame{origin q}>) -> i32 => show(f@move)\n";
+            OriginRelationDiagnosticTest.AssertRecords($"{first}, {i} first", source, string.Empty, null);
         }
     }
 

@@ -891,8 +891,7 @@ public sealed partial class Binding
 
             if (failed)
             {
-                // An heir that fails by what it owes in any case is no way, so the circle is read again without it; each other one is a way in it still.
-                unproven.Keys.Where(x => !this.refusedWays.Contains(x)).ToList().ForEach(static x => x.IsVerified = true);
+                Reopen(unproven); // An heir that fails by what it owes in any case is no way, so the circle is read again without it.
                 Settle(circle.Where(Read).ToHashSet());
             }
         }
@@ -953,18 +952,21 @@ public sealed partial class Binding
             }
 
             this.evidenceAwaits = [];
-            var unproven = this.Unproven([column]).Keys;
+            var unproven = this.Unproven([column]);
             if (this.evidenceAwaits.Count != 0)
             {
                 rests.UnionWith(this.evidenceAwaits); // SPEC 8.6.2: whether it holds waits for others, by a premise that owes nothing, as a denial does.
-                unproven.ToList().ForEach(static x => x.IsVerified = true);
+                Reopen(unproven);
                 return false;
             }
 
             this.evidenceForming.Remove(column);
-            this.refusedWays.UnionWith(unproven);
+            this.refusedWays.UnionWith(unproven.Keys);
             return true;
         }
+
+        // Each of `heirs` that is not refused is a way still, until it is judged again.
+        void Reopen(Dictionary<BoundConformancePath, ConstraintProof> heirs) => heirs.Keys.Where(x => !this.refusedWays.Contains(x)).ToList().ForEach(static x => x.IsVerified = true);
 
         Dictionary<EvidenceRest, int> Counts(HashSet<EvidenceRest> columns) => columns.ToDictionary(static x => x, x => Column(x).Count);
 
@@ -2520,7 +2522,7 @@ public sealed partial class Binding
             each ? left.Exists(static way => way.Rows.Count == 0) ? [] : this.Common(left.ConvertAll(static way => way.Rows), at.Use) :
             at.Every ? [.. left.SelectMany(static way => way.Rows)] : Owing(left);
         return (circle && !each ? owed.ConvertAll(static x => x with { Counted = true }) : owed,
-            !circle && left.Exists(static way => way is { Rows.Count: 0, Awaits.Count: 0 }) ? [] : (circle ? ways : left).SelectMany(static way => way.Awaits).ToHashSet());
+            !circle && left.Exists(static way => way is { Rows.Count: 0, Awaits.Count: 0 }) ? [] : (circle ? ways : left).SelectMany(static way => way.Awaits).Where(x => alone.Count == 0 || x.Depth is null).ToHashSet());
     }
 
     // SPEC 8.6.1, 8.9.2, 15.6.1 (PLAN G2658, G3186): the conformances whose paths are the ways to `type is reference`: for a use, and for what is available in a verification
