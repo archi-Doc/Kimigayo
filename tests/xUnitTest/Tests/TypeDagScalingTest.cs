@@ -261,6 +261,20 @@ public partial class TypeDagScalingTest
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
 
+    // SPEC 3.5.2 (DECISIONS BU-88): the Copy rule asks the parts of a composed Type (TyCtxt.CopyFacts), each distinct one once: the
+    // validator and the analyses meet the Copy of a Tuple doubled 40 times, 2^40 paths as a tree, so the check has a deadline and fails,
+    // never hangs.
+    [Fact]
+    public async Task TheCopyRuleAsksEachDistinctPartOnce()
+    {
+        var source = "func d<T>(t: T) -> (T, T)\n    T is Copy\n    return (t, t)\nfunc f()\n    let a0 = d(())\n" +
+            string.Concat(Enumerable.Range(1, 39).Select(static i => $"    let a{i} = d(a{i - 1})\n")) + "    let b = a39\n";
+        var cancel = TestContext.Current.CancellationToken;
+        var run = Task.Run(() => MirBuildTest.Compile(source).BuildMir(), cancel);
+        Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(60), cancel)));
+        Assert.Empty((await run).Findings);
+    }
+
     // SPEC 8.15.2, 23.1.1 (o757 C1 2b): an identity premise's per-case edges range over its slots' binders within PairBinder.CaseBound, so 40
     // mixed binders slotted in one side add one edge, not 2^40, beside the definition's CaseLimit record.
     [Fact]

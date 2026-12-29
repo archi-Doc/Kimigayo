@@ -10,6 +10,67 @@ public sealed partial class Binding
     private readonly CopyDeclarationRows copyDeclarations;
     private readonly CopyByTypeRows copyByType;
 
+    // SPEC 3.5.2: what decides whether a Type is Copy: its parts, the premises of the definition that asks, or the opt-ins of its declaration, which
+    // its form does not say. None: a kind that no value has in MIR (Open, OpenSlot).
+    internal enum CopyGround : byte
+    {
+        None,
+        No,
+        Yes,
+        Parts,
+        Premises,
+        Declaration,
+    }
+
+    // SPEC 3.5.2 (DECISIONS BU-88): the one rule of Copy for every reader after Binding: Yes, No, Parts or Premises. Of a declaration it reads the
+    // opt-in that stands and judges none; NominalCopy judges each of the same rows, a failed one too, for its cause. CopyOperationTest's table
+    // holds the two together.
+    internal CopyGround CopyGroundOf(BoundType type, out IReadOnlyList<BoundType> parts)
+    {
+        parts = type.Components;
+        var ground = CopyByForm(type);
+        if (ground != CopyGround.Declaration)
+        {
+            return ground != CopyGround.None ? ground : throw new InvalidOperationException($"A {type.Kind} Type has no Copy after Binding (InternalInvariant).");
+        }
+
+        // At most one opt-in stands: a second is refused, and neither stands.
+        var declaration = this.copyByType.TryGetValue((DeclarationContainerKoto)type.Symbol!.Declaration, out var list) ? list.Find(static x => HirTables.State(x.Clause) != BindingState.Invalid) : null;
+        if (declaration?.Premises is not { } conditions)
+        {
+            return declaration is null ? CopyGround.No : CopyGround.Yes;
+        }
+
+        // SPEC 8.8: a condition `X is Copy` of a Type parameter asks the argument there; any other is the proof's.
+        var arguments = new BoundType[conditions.Operands.Length];
+        for (var i = 0; i < arguments.Length; i++)
+        {
+            if (HirTables.Constraint((IsKoto)conditions.Operands[i]) is not { Kind: ConstraintKind.Contract, Subject: { Kind: BoundTypeKind.Parameter } parameter } condition ||
+                !ReferenceEquals(condition.Contract, this.Library.Copy) || this.StoredType(parameter, type) is not { } argument)
+            {
+                return CopyGround.Premises;
+            }
+
+            arguments[i] = argument;
+        }
+
+        parts = arguments;
+        return CopyGround.Parts;
+    }
+
+    // SPEC 3.5.2: the rule by a Type's form alone, which the proof reads too (TryLeafCapability); its other readers ask CopyGroundOf.
+    private static CopyGround CopyByForm(BoundType type) => type switch
+    {
+        { Kind: BoundTypeKind.Primitive } => type.Name == "string" ? CopyGround.No : CopyGround.Yes,
+        { Kind: BoundTypeKind.Slice or BoundTypeKind.FunctionItem } => CopyGround.Yes, // SPEC 7.7.4: an Item stores nothing.
+        { Kind: BoundTypeKind.Array or BoundTypeKind.Dictionary or BoundTypeKind.Function } => CopyGround.No, // Whatever an element is; a common Function hides what it holds.
+        { Kind: BoundTypeKind.Semantics } => type.Semantics is SemanticsKind.Ref or SemanticsKind.ObjRef or SemanticsKind.Raw ? CopyGround.Yes : CopyGround.No,
+        { IsAbstract: true } => CopyGround.Premises,
+        { Symbol.Declaration: DeclarationContainerKoto } => CopyGround.Declaration,
+        { Kind: BoundTypeKind.Tuple or BoundTypeKind.FixedArray or BoundTypeKind.Closure or BoundTypeKind.Range } => CopyGround.Parts, // A Closure's are its captures.
+        _ => CopyGround.None,
+    };
+
     // A pending atom (Provisional: its name is missing) names a Contract or a complete Type once found, both positive (SPEC 8.8.1).
     private static bool PositiveRequirement(BoundConstraint constraint)
         => constraint.Kind == ConstraintKind.And ? PositiveRequirement(constraint.Left!) && PositiveRequirement(constraint.Right!) : constraint.Kind is ConstraintKind.TypeIdentity or ConstraintKind.Semantics or ConstraintKind.Contract or ConstraintKind.Callable or ConstraintKind.Unresolved;
