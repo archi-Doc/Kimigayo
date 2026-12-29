@@ -768,8 +768,7 @@ internal sealed class OriginPremiseClosure
     /// (OwnerCase), is taken on that side, and only one named on both is tried both ways: never as both at once, since what its layer stores
     /// outlives its Origin in the borrow case and that Origin is `static` in the other. At most PairBinder.CaseBound cases are asked; a
     /// definition with more has its own limit (Binding.CheckCaseBound). A5 asks through its oracle in each view's own case, the same cases:
-    /// a refusal where some view has it (MirOrigins.AtStatic), call retention in the view it answers for (MirOrigins.Outlives). It replaces
-    /// the last closure.</summary>
+    /// a refusal where some view has it (MirOrigins.AtStatic). It replaces the last closure.</summary>
     /// <param name="node">The node.</param>
     /// <param name="condition">The pair binders that are borrows in every case the relation is required in.</param>
     /// <returns>Whether it is at `static`.</returns>

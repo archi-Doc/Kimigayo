@@ -20,9 +20,9 @@
 // lower bounds outlives each of its entries alone (the owner's O-730 (A): its candidate, or without one each fixed or finite end), so one
 // that outlives the target is enough. A5's split reads a failed carried source as its value in the Close's case (SplitValue; PLAN G1667). A
 // Close stands for a case set (B, F) (RS-6b): the cases above B that agree with B on the binders F, none for a proof (every case above B),
-// the body's ValueBinders for an A5 class (MirOrigins.Classify), every binder for one view (B's case alone: a refusal, MirOrigins.AtStatic,
-// and a call's retention, MirOrigins.Outlives; R7-M319), and
-// reads each region it judges at its value over that set, the entries present there alone (an entry with a binder of F outside B is absent),
+// the body's ValueBinders for an A5 class (MirOrigins.Classify), every binder for one view (B's case alone: a refusal,
+// MirOrigins.AtStatic; R7-M319), and reads each region it judges at its value over that set, the entries present there alone
+// (an entry with a binder of F outside B is absent),
 // where it is the first Close at its B in the Open or, for a region equated later, the Close that equated it: the walk is keyed by B alone
 // (closedConditions; R3 out, M's rs-6b ruling 23.4), so a later Close at that B with another F walks nothing new and follows only the
 // stamps it lies within, which can lose a V, never accept an I.
