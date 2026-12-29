@@ -912,6 +912,21 @@ public sealed partial class Binding
         return nodes;
     }
 
+    // Whether every node naming a Type's own value (OwnNodes) outlives a position's Origin by its closure (a layer that lends, Lends;
+    // what stands at a place, StandingBound).
+    private bool Lasts(OriginPremiseEnvironment environment, BoundType own, int[] marks, int stamp)
+    {
+        foreach (var (node, _) in this.OwnNodes(environment, own))
+        {
+            if (!environment.Closure.Outlives(node, marks, stamp))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     // O-889 (A'), until PLAN G2415 (the crossing bound read as the pointee's OwnedOrigins): whether a crossing's pointee is a nominal Type
     // OwnNodes names by its Origin arguments whose Type arguments hold an abstract part or an Origin other than those and `static`, which
     // OwnedOrigins counts (SPEC 15.2.3), or a pair layer, which OwnNodes names by its slot, whose target is such a Type argument and which

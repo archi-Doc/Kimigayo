@@ -365,7 +365,7 @@ public sealed partial class Binding
                 var lender = this.retentionLentLayers[i];
                 lends = (lender.Kind == LenderKind.Exclusive && (target is not { } referent || this.LayerHolds(referent, lender.Layer) || this.types.Punnable(referent.Part!) != Punning.No)) ||
                     (target is { } hidden && lender.Whole is { } whole && this.HoldsFrom(lender.Layer.Part, hidden with { Part = null }, this.retentionViews.Instantiated) &&
-                        this.OwnNodes(environment, position) is [var (own, _), ..] && this.Lasts(environment, lender with { Life = whole }, marks, stamp ??= this.Mark(environment, own, default, marks)));
+                        this.OwnNodes(environment, position) is [var (own, _), ..] && this.Lasts(environment, whole, marks, stamp ??= this.Mark(environment, own, default, marks)));
             }
 
             this.retentionLendAnswers.Add((input, position, cases), lends);

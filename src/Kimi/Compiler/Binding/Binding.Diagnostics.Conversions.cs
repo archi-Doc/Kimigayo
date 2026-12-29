@@ -126,32 +126,8 @@ public sealed partial class Binding
         var facts = this.report.Facts(index);
         var at = this.compilation.SyntaxOf(facts[0].Site);
         var subjectType = this.report.Constraint(facts[0]).Subject!;
-        var (kind, n) = ((OwnedMemberKind)(byte)facts[1].Value, (int)(facts[1].Value >> 8));
+        var n = (int)facts[1].Value;
         var relation = this.FactOf(index, ProblemFactKind.OriginRecord) is { } record ? this.report.Origin(record).Relation : null;
-        if (kind == OwnedMemberKind.SharedLending)
-        {
-            // SPEC 15.5 (Binding.Origins.SharedLending.cs): the exclusive layer at `at`, its referent the subject, the Origin through which
-            // the referent is not Owned where the proof's work names one, the lending input related.
-            var lender = this.FactOf(index, ProblemFactKind.Related) is { } input ? this.compilation.SyntaxOf(input.Site) : at;
-            var nonStatic = relation?.Longer;
-            var shown = nonStatic is null ? (DiagnosticOrigin?)null : OriginDisplay(nonStatic, null, node: relation?.LongerNode);
-            var referent = shown is not null ? DiagnosticTypeName(subjectType, nonStatic, Braced(nonStatic!, null, typeLevel: false, relation?.LongerNode)) : DiagnosticTypeName(subjectType);
-            var lending = "Exclusive lending through shared access requires an Owned referent (SPEC 15.5, 15.2.3); " +
-                $"input {n + 1} may lend this exclusive layer only past a shared layer, and {referent} " +
-                (shown is { } enters ? $"names the Origin {enters.Text}, which is not static" : "is not proven Owned");
-            object[] reason = shown is { } shownOrigin ? [referent, "exclusive lending through shared access", shownOrigin] : [referent, "exclusive lending through shared access", "Owned"];
-            node.ReportIn(
-                store,
-                problem.Requirement,
-                problem.Code,
-                note: lending,
-                evidence: reason,
-                related: [("input", lender, null)],
-                at: at,
-                condition: problem.Condition);
-            return;
-        }
-
         var failing = relation?.Longer;
         var borrow = this.FactOf(index, ProblemFactKind.Related) is { } source ? this.compilation.SyntaxOf(source.Site) : null;
         var closure = (FunctionKoto)subjectType.Symbol!.Declaration;
