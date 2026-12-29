@@ -139,8 +139,8 @@ internal sealed partial class TyCtxt
     }
 
     /// <summary>Whether each Type is Copy, whose destruction does nothing (SPEC 8.7.2, 16.3.3), in one definition: by Binding's rule
-    /// (CopyGroundOf), and proven under the definition's premises, resolved once (Binding.EffectPremises), where only they decide. Each Type
-    /// is answered at its first question (DECISIONS BU-88).</summary>
+    /// (CopyGroundOf), and proven under the definition's premises, resolved once (Binding.EffectPremises), where only they decide or a part is
+    /// not Copy: a premise may name any composed Type, a closed one too. Each Type is answered at its first question (DECISIONS BU-88).</summary>
     /// <param name="binding">The Binding that owns the rule and proves.</param>
     /// <param name="premises">The definition's premises.</param>
     internal sealed class CopyFacts(Binding binding, BindingScope premises)
@@ -156,7 +156,6 @@ internal sealed partial class TyCtxt
                     Binding.CopyGround.Yes => true,
                     Binding.CopyGround.No => false,
                     Binding.CopyGround.Parts when parts.All(this.Copy) => true,
-                    Binding.CopyGround.Parts when !type.HasAbstractPart => false, // Else a premise may name the composed Type.
                     _ => binding.ProveCopy(type, premises, Binding.QuerySite.AfterPass) == ConstraintProof.Proven, // SPEC 8.14, 8.15.2: per Semantics case (G642).
                 };
                 this.answers.Add(type, copy);

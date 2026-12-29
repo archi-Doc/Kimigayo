@@ -23,8 +23,7 @@ public sealed partial class Binding
     }
 
     // SPEC 3.5.2 (DECISIONS BU-88): the one rule of Copy for every reader after Binding: Yes, No, Parts or Premises. Of a declaration it reads the
-    // opt-in that stands and judges none; NominalCopy judges each of the same rows, a failed one too, for its cause. CopyOperationTest's table
-    // holds the two together.
+    // opt-in that stands and judges none, which is NominalCopy's part. CopyOperationTest's table holds the two together.
     internal CopyGround CopyGroundOf(BoundType type, out IReadOnlyList<BoundType> parts)
     {
         parts = type.Components;

@@ -53,6 +53,7 @@ public class CopyOperationTest
         "struct Item<A>\n    A is Box\n    Self is Copy when A.Item is Copy\n    public let a: A.Item\n" +
         "struct Holds<V>\n    Self is Box\n    associate Box.Item is V\nstruct Requires<A>\n    Self is Copy when A is Dup\n    public let a: A\n" +
         "struct Dups\n    Self is Dup\n    Self is Copy\nstruct Owner\n    drop => ()\n" +
+        "struct Owns<A>\n    Self is Copy when A is Owned\n    public let a: raw/A\nstruct Twos<A>\n    Self is Copy when A is [2 of i32]\n    public let a: raw/A\n" +
         "open struct Base<T>\n    public init() => ()\n    public virtual func f(self: objref/Self, x: ref/T) -> T\n        T is Copy\n        return x@follow\n";
 
     private const string Asks = "func f<T, U>(x: ";
@@ -222,6 +223,11 @@ public class CopyOperationTest
     [InlineData("struct Derived<U> : Base<(U, i32)>\n    public init() : base() => ()\n    override func f(self: objref/Self, x: ref/(U, i32)) -> (U, i32) => x@follow", "Parts", true)] // an override under its original's premises
     [InlineData("struct Derived<U> : Base<[2 of U]>\n    public init() : base() => ()\n    override func f(self: objref/Self, x: ref/[2 of U]) -> [2 of U] => x@follow", "Parts", true)]
     [InlineData("struct Derived<U> : Base<If<U>>\n    public init() : base() => ()\n    override func f(self: objref/Self, x: ref/If<U>) -> If<U> => x@follow", "Parts", true)]
+    [InlineData(Asks + "(i32, Owns<ref{origin a}/i32>)) => ()", "Parts", false)] // closed Types: a part's condition reads an Origin or a length
+    [InlineData(Asks + "(i32, Owns<ref{origin a}/i32>))\n    U is Copy\n    U is (i32, Owns<ref{a}/i32>)\n    ()", "Parts", true)]
+    [InlineData(Asks + "(i32, Owns<ref{origin a}/i32>))\n    U is Keeper<(i32, Owns<ref{a}/i32>)>\n    ()", "Parts", true)]
+    [InlineData("struct Derived {origin a} : Base<(i32, Owns<ref{a}/i32>)>\n    public init() : base() => ()\n    override func f(self: objref/Self, x: ref/(i32, Owns<ref{a}/i32>)) -> (i32, Owns<ref{a}/i32>) => x@follow", "Parts", true)]
+    [InlineData("func f<length N, U>(x: (i32, Twos<[N of i32]>))\n    U is Copy\n    U is (i32, Twos<[N of i32]>)\n    ()", "Parts", true)]
     public void TheCopyRuleGivesTheProofsAnswer(string program, string ground, bool copy)
     {
         var (c, definition, type) = CopyQuestion(program);

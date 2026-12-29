@@ -766,7 +766,7 @@ public sealed partial class Binding
     private ConstraintProof InstanceCapability(CapabilityWork work, ConstraintProof result)
         => result == ConstraintProof.Proven ? CombineProof(result, this.InstanceFormation(work.Type, work.Scope, QuerySite.Nested), true) : result;
 
-    // A use's Copy by every opt-in of its declaration, a failed one too, with the cause its reader rests on; CopyGroundOf reads the one that stands.
+    // A use's Copy by every opt-in of its declaration, a failed one too, with the cause its reader rests on.
     private ConstraintProof NominalCopy(CapabilityWork work, DeclarationContainerKoto container)
     {
         if (HirTables.Symbol(container)?.Adt is not { } shape)
