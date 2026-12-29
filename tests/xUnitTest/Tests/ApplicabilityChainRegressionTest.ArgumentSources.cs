@@ -108,6 +108,10 @@ public partial class ApplicabilityChainRegressionTest
         "func under<s/T, X>(key: s{origin d}/T, first: Option<X>) -> s{d}/Option<X>\n    s is owner or ref\n    return $abort(\"no\")\n" +
         "func of(c: bool, count: i64, key: ref/i64, main: ref/Log, spare: ref/Log) -> i32\n    var own = Log.init(1)\n";
 
+    private const string Limits = "struct Log\n    public let name: i32\nfunc pick<T, R>(first: Option<T>, f: (T) -> R, other: Option<R>) -> R => $abort(\"no\")\n" +
+        "func use(c: bool, main: ref{origin om}/Log, count: ref{origin oc}/i32, limit: ref{origin ol}/i32, other: ref{origin oo}/i32, x: ref{origin w}/i32, y: ref{origin v}/i32, " +
+        "read: (ref/Log) -> (ref/i32, ref{ol}/i32)) -> (ref{w}/i32, ref{v}/i32)\n";
+
     private const string Cells = "struct Log\n    public let name: i32\n    public init(name: i32) => self.name = name\nstruct Arena\n    public let size: i32\n    public init(size: i32) => self.size = size\n    public func put<T>(self: ref/Self, first: Option<T>) -> ref{self}/Option<T> => $abort(\"no\")\n" +
         "struct Watch<T> {origin source}\n    public let owner: ref{source}/Log\n    public let last: Option<ref{source}/T>\n    public init(owner: ref{source}/Log)\n        self.owner = owner\n        self.last = .None\n" +
         "func cell<T>(arena: ref/Arena, first: Option<T>) -> ref{arena}/Option<T> => $abort(\"no\")\nfunc cellOf<T>(arena: ref/Arena, first: T, other: Option<T>) -> ref{arena}/Option<T> => $abort(\"no\")\n" +
@@ -1583,6 +1587,15 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("lent", "let r: (i64, Option<ref/Log>) = keep(count, .Some(own@ref))\n    own = Log.init(2)\n    let kept = r@move", "ComparisonLoanConflict_Kd: own = Log.init(2)")]
     public void AResultsPairLayerHasItsArgumentsBinderBesideASlot(string form, string statement, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, Pairs + $"    {statement}\n    return own.name\n()", records);
+
+    // SPEC 10.8, 15.3.6 (PLAN G3966): each place of a slot has its own bounds in every solve of the call. The function's per-call Origin stands at the first
+    // place, which the waiting part alone bounds from above, and its fixed one at the second.
+    [Theory]
+    [InlineData("each-place", "om outlives w\n    oc outlives w\n    ol outlives v\n    oo outlives v", "")]
+    [InlineData("the-first-place's", "om outlives w\n    ol outlives v\n    oo outlives v", "UnprovenOriginRelation_Kd: return pick(.Some(main), read@move, if c => .Some((count, other)) else => .None)")]
+    [InlineData("the-second-place's", "om outlives w\n    oc outlives w\n    ol outlives v", "UnprovenOriginRelation_Kd: return pick(.Some(main), read@move, if c => .Some((count, other)) else => .None)")]
+    public void EachPlaceOfAWaitingSlotKeepsItsOwnBounds(string form, string relations, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, Limits + $"    {relations}\n    return pick(.Some(main), read@move, if c => .Some((count, other)) else => .None)\n()", records);
 
     // SPEC 15.3.6 (PLAN G3966): the functions alone bound the result's slot, by the Origin of their input, which has no candidate before the waiting
     // arguments: both slots share the one region, whose bounds each waiting part gives.

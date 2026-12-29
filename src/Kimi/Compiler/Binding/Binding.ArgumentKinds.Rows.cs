@@ -279,7 +279,7 @@ public sealed partial class Binding
 
         for (var g = CallSlotCount(solution.Binder) - 1; g >= 0; g--)
         {
-            if (waiting.Contains(g) && !slots.Contains(g) && (solution.FirstSolve || solution.KeptInference().Kept(this.SlotRegion(solution.Call, g, 0)) < 0))
+            if (waiting.Contains(g) && !slots.Contains(g) && (solution.FirstSolve || !solution.KeptInference().KeepsSlot(g)))
             {
                 waiting.Remove(g);
             }

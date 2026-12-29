@@ -537,7 +537,8 @@ public sealed partial class Binding
         }
 
         // The declared result with each skeleton at its slot's places. Any other slot has its Type there with `static` for each Origin (TyCtxt.Erase), which no
-        // solve values: in a recursive call that Type may name the callee's own Origins as the caller's. A result of another structure than the expected Type
+        // solve values: in a recursive call that Type may name the callee's own Origins as the caller's. So has the target of a pair that a waiting part binds
+        // (SlotFrame.Targets). A result of another structure than the expected Type
         // (ResultMisfits), such as a Closure at a Function Type, has no place in it: as declared.
         internal readonly BoundType SkeletonResult(BoundType declared)
         {
@@ -554,6 +555,11 @@ public sealed partial class Binding
                     if (this.Types[g] is { CarriesOrigin: true } held && !this.Binding.NamesSlotVariable(held, inference))
                     {
                         this.Frame.SetType(g, this.Binding.types.Erase(held));
+                    }
+
+                    if (this.Frame.Targets[g] is { CarriesOrigin: true } target && !this.Binding.NamesSlotVariable(target, inference))
+                    {
+                        this.Frame.SetTarget(g, this.Binding.types.Erase(target));
                     }
                 }
 

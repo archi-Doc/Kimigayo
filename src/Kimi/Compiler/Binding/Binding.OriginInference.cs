@@ -1117,6 +1117,20 @@ public sealed partial class Binding
             return null;
         }
 
+        // Whether an E is kept (Kept) at some position of the call's Type slot `slot`.
+        internal bool KeepsSlot(int slot)
+        {
+            foreach (var (region, entry, waits, _) in this.Opened)
+            {
+                if (waits && entry.Cases.IsEvery && IsSlotRegion(region, slot))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         // The index of `region`'s E (Opened), or -1.
         internal int Kept(BoundOrigin region)
         {

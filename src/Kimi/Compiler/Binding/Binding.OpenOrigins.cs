@@ -111,6 +111,9 @@ public sealed partial class Binding
 
     private static int SlotVariableIndex(BoundOrigin origin) => SlotVariableKey - origin.Slot;
 
+    // Whether `region`, one of a call's, is its region for some position of the Type slot `slot` (SlotRegion).
+    private static bool IsSlotRegion(BoundOrigin region, int slot) => (SlotRegionKey - region.Slot) >> 14 == (slot & 0x3FFF);
+
     // SPEC 14.9.2 step 2, 15.6.1 (PLAN G2947): whether an Origin is a waited part's region at an invariant position (PartRegion): the place's own
     // variable, which the part's fit equates with the Origin of the place's Type there (CallCandidate).
     private static bool IsPlaceVariable(BoundOrigin origin) => IsCallRegion(origin) && origin.Slot is <= PlaceVariableKey and > PlaceVariableKey - MaxPartRegions;
@@ -707,6 +710,7 @@ public sealed partial class Binding
     // (OriginInference.KeptInSlot); else the Origin as it is. RestoreSlotValues writes the value of each variable that stands.
     private BoundOrigin OpenSlotOrigin(BoundOrigin origin, int polarity, Koto call, int slot, ref int ordinal, OriginInference opened)
     {
+        var place = ordinal++; // Of every place of the walk, opened or not: a later solve has more bounds, so it may open a place that the first one left.
         var (variable, bounded) = (opened.SolvesSlotVariable(origin), true);
         if (polarity != 1 || !(variable || OpensAsSlotRegion(origin, polarity, call)))
         {
@@ -723,7 +727,7 @@ public sealed partial class Binding
             return origin; // An argument's own per-call Origin (EvidenceVariable) is a region already, shown at the argument.
         }
 
-        var region = this.SlotRegion(call, slot, ordinal++);
+        var region = this.SlotRegion(call, slot, place);
         return bounded ? this.Meet(opened.Open(region, origin), region) : region;
     }
 

@@ -404,7 +404,8 @@ public partial class PairAnnotationBindingTest
     // only when every typed argument is at rest (whole-chain, whole-sig), the expected result read again after an argument (exp-filled,
     // exp-chain), an argument that fixes its own layer's binder (lit-own) and a layer whose binder stays open beside one that is formed
     // (end2). The expected result fills after every argument (inv-exp: it bound the slot itself), and each of its positions gives a slot that an
-    // argument bound its bound too (inv-late, inv-sig; SPEC 15.3.6, PLAN G3966): `X` stands covariantly in `Option<X>`, so its Origin is `w`.
+    // argument bound its bound too (inv-late, inv-sig; SPEC 15.3.6, PLAN G3966): the result's `Inv<X>`, an invariant place, fixes X's
+    // Origin to `w`, and the argument's `Option<ref{q}/i32>` fits `Option<ref{w}/i32>` by `q outlives w`.
     [Theory]
     [InlineData("cross-v", "func put<s/T, u/V, t/W, Y>(a: (s{origin c}/Option<u{c}/V>, t{c}/Option<Y>, s/T), b: u/Option<t{origin d}/W>) -> i32\n    s is owner or ref\n    u is owner or ref\n    t is owner or ref\n    return 0\nfunc use(a: (Option<i32>, Option<bool>, i64), b: Option<i16>) -> i32 => put(a@move, b@move)\n", "clean")]
     [InlineData("cross-vs", "func put<s/T, u/V, t/W, Y>(a: (s/T, s{origin c}/Option<u{c}/V>, t{c}/Option<Y>), b: u/Option<t{origin d}/W>) -> i32\n    s is owner or ref\n    u is owner or ref\n    t is owner or ref\n    return 0\nfunc use(a: (i64, Option<i32>, Option<bool>), b: Option<i16>) -> i32 => put(a@move, b@move)\n", "clean")]
