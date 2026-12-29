@@ -57,7 +57,6 @@ internal enum MirViolation : byte
     // another's (Tables; SPEC 22.4.4).
     Unensured, // A static root of a Place a location accesses, other than an Opaque site's, that no staticEnsure of the body names, or, where a
     // runtime edge reaches the access, that a staticEnsure does not precede on every runtime path from the entry (G191 rule (3)).
-    Lent, // A Temp a Call takes as an input that reserves (MirCases.Reserves), written by a Ref or an Adapt and by another write (G136).
     SharedPath, // A projected Place written, destroyed in place or acquired exclusively (a Ref Uniq or TwoPhaseUniq, a PairAcquire in its
     // binder's exclusive case, an Adapt's exclusive borrow under a view) past a shared layer (MirTypes.IsSharedLayer) after its last raw
     // Deref; a default template's slot step is the slot itself, and an inline default copy is its template's check (W1 rule 1).
@@ -72,15 +71,14 @@ internal readonly record struct MirFinding(MirViolation Rule, SourceRef Subject)
 /// <summary>The one structural verifier of MIR (plan 14-5): a body's structure, locals, projections against their base Types, operands
 /// (a Copy's Type Copy by Binding's proof, but a case site's, DECISIONS BU-88), rvalues and arities, the Types values flow between
 /// (<see cref="MirTypes.Agree"/>, modulo Origins), each Adapt under every Semantics case view (<see cref="MirCases"/>), the blocks that
-/// read a Temp only diverging Calls write (G131), a Call's input temps (G136), where each region, the body or a default's copy, is
+/// read a Temp only diverging Calls write (G131), where each region, the body or a default's copy, is
 /// entered (DECISIONS R5-M90), the statics its Places access, each ensured before it on every runtime path (G191), and the shared layers
 /// a write, an in-place destruction or an exclusive acquisition passes (W1 rule 1); and over a program, the initializer each
 /// staticEnsure names and the body each default template's call and each created Closure names (G191), before any analysis reads it.
 /// It keeps its scratch, so a warm run allocates nothing.</summary>
 /// <remarks>An intrinsic's operands are checked by its row's arity (its declaration's parameters come first, a fact of the table,
 /// MirValidatorTest), staticEnsure's also as its static's slot (DECISIONS R5-M71) and testRecordValue's recorded value as a Scalar, a Value
-/// callee's against its Type's signature where that Type is a Function Type, else by its declared signature's arity only, and every Call's
-/// whole-local inputs by one write of an input that reserves and that a Ref or an Adapt writes (DECISIONS R5-M72). An owning interpolation's
+/// callee's against its Type's signature where that Type is a Function Type, else by its declared signature's arity only. An owning interpolation's
 /// hint is a store of its writer's Field, an Assign checked by its Type. A write, an in-place destruction or an exclusive acquisition passes
 /// no shared layer; a Move is A1's (DECISIONS R5-M123, R5-M139).</remarks>
 /// <param name="types">The Type context of the bodies, which interns their case Types.</param>
@@ -204,7 +202,7 @@ internal sealed partial class MirValidator(TyCtxt types)
         // Gets a value indicating whether the scope table or a location's scope cannot be walked, a Scope finding; only Entries needs them.
         internal bool Unscoped { get; private set; }
 
-        // An Opaque value exactly when the body has Opaque sites, and the writes of the Call inputs (G136).
+        // An Opaque value exactly when the body has Opaque sites.
         internal void Finish()
         {
             this.at = default;
@@ -212,8 +210,6 @@ internal sealed partial class MirValidator(TyCtxt types)
             {
                 this.Report(MirViolation.Opaque);
             }
-
-            this.Lent();
         }
 
         internal readonly void Report(MirViolation rule) => findings.Add(new(rule, body.Subject(this.at)));

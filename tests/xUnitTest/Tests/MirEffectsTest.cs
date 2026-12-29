@@ -838,7 +838,7 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
         => Assert.Equal(Expected(expected), Problems(Sink + Loud + Noisy + Witness + body + "        return .Ok(())\n"));
 
     // SPEC 4.9.6: a row's destruction is of the Type below its parameter: Dictionary clear destroys the values, insertOrReplace the
-    // unused key, also through a function item, Array clear the elements, Intrinsics.replace the old value (fail-before: the first,
+    // unused key, also through a function item, Array clear the elements (fail-before: the first,
     // through insertOrReplace's private body).
     [Theory]
     [InlineData("Dictionary<i32, i32> = [:]", "        self.table.clear()\n        _ = self.table.insertOrReplace(1, 2)\n", "")]
@@ -848,8 +848,6 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
     [InlineData("Dictionary<i32, Loud> = [:]", "        let clear = Dictionary<i32, Loud>.clear\n        clear(self.table@uniq)\n", Failed)]
     [InlineData("Array<i32> = []", "        self.table.clear()\n", "")]
     [InlineData("Array<Loud> = []", "        self.table.clear()\n", Failed)]
-    [InlineData("i32 = 0", "        Kimi.Intrinsics.replace(self.table@uniq, with: 3)\n", "")]
-    [InlineData("i32 = 0", "        Kimi.Intrinsics.replace(self.loud@uniq, with: Loud.init())\n", Failed)]
     public void ARowDestroysBelowItsParameter(string table, string body, string expected)
         => Assert.Equal(
             Expected(expected),

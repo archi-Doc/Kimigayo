@@ -72,7 +72,6 @@ public sealed partial class KimiLibrary
         this.ObjectPayload = this.GetSymbol(KimiDeclarationId.ObjectPayload)!;
         this.PrimitiveInteger = this.GetSymbol(KimiDeclarationId.PrimitiveInteger)!;
         this.Transferable = this.GetSymbol(KimiDeclarationId.Transferable)!;
-        this.Replace = this.GetSymbol(KimiDeclarationId.Replace)!;
         this.Exchange = this.GetSymbol(KimiDeclarationId.Exchange)!;
         this.Swap = this.GetSymbol(KimiDeclarationId.Swap)!;
         this.Option = this.GetSymbol(KimiDeclarationId.Option)!;
@@ -125,8 +124,6 @@ public sealed partial class KimiLibrary
 
     /// <summary>Gets the compiler-intrinsic structural eligibility for workers and confined static reads (SPEC 15.2.4).</summary>
     public BindingSymbol Transferable { get; }
-
-    public BindingSymbol Replace { get; }
 
     public BindingSymbol Exchange { get; }
 

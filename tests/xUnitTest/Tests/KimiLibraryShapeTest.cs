@@ -196,7 +196,7 @@ public partial class KimiLibraryShapeTest
         // `Kimi.X86` entries (EntryFlags.X86, T's ruling 197), present on each row here (all x86-64) and absent elsewhere
         // (TheLibraryPassCompletesEveryQuery). O-412 (1)'s Array.sort(by:), which destroys `by` inside the operation, is cataloged for its
         // row (P3). Transferable, and the six iterators whose raw storage it passes over (SPEC 15.2.4), are G124's.
-        Assert.Equal(134, KimiLibraryCatalog.Entries.Length);
+        Assert.Equal(133, KimiLibraryCatalog.Entries.Length);
         foreach (var entry in KimiLibraryCatalog.Entries)
         {
             Assert.NotNull(c.Library.GetSymbol(entry.Id));
@@ -209,7 +209,7 @@ public partial class KimiLibraryShapeTest
             Assert.Equal(BindingState.Resolved, symbol.Declaration.StateOf(c));
         }
 
-        Assert.Equal((134, unnamed), (registered.Count(static x => x.LibraryDeclaration is not null), registered.Count(static x => x.LibraryDeclaration is null)));
+        Assert.Equal((133, unnamed), (registered.Count(static x => x.LibraryDeclaration is not null), registered.Count(static x => x.LibraryDeclaration is null)));
     }
 
     // DECISIONS BU-112: the library's trees are compiler-owned source, fixed at build time, so they are checked here and not walked at
@@ -478,8 +478,7 @@ public partial class KimiLibraryShapeTest
     }
 
     // SPEC 4.9.6, 12.4.3: each published row, as TyCtxt.Published gives it to the MIR: the requirement it runs and the parameter below
-    // which, the parameter slots below which it destroys (bit i: slot i; 0: none, so a row without user code destroys nothing), whether in place,
-    // `replace` only (SPEC 15.6.3, 15.7; design A3 4.1: a `clear` destroys its target's elements and ends no child Loan), and the
+    // which, the parameter slots below which it destroys (bit i: slot i; 0: none, so a row without user code destroys nothing), and the
     // by-value Callable parameter it calls, `removeAll`'s `matching` only (PLAN G264 U0′: `truncate` destroys as `clear` does); the
     // Array mutation operations SPEC 4.9.6 gives None have that row (R6-check H4).
     [Fact]
@@ -487,19 +486,19 @@ public partial class KimiLibraryShapeTest
     {
         var c = Library.Value;
         var rows = KimiLibraryCatalog.Entries.ToArray().Where(static x => x.Row is not null)
-            .Select(x => (x.Id, Row: c.Types.Published(c.Library.GetSymbol(x.Id)!)!.Value)).Select(static x => $"{x.Id} {x.Row.Runs?.Name} {x.Row.On} {x.Row.Destroys} {x.Row.InPlace} {x.Row.Calls}");
+            .Select(x => (x.Id, Row: c.Types.Published(c.Library.GetSymbol(x.Id)!)!.Value)).Select(static x => $"{x.Id} {x.Row.Runs?.Name} {x.Row.On} {x.Row.Destroys} {x.Row.Calls}");
         Assert.Equal(
             [
-                "Replace  -1 1 True -1", "Exchange  -1 0 False -1", "Swap  -1 0 False -1", "ArrayReserve  -1 0 False -1", "ArrayAppend  -1 0 False -1", "ArrayInsert  -1 0 False -1", "ArrayPop  -1 0 False -1", "ArrayRemove  -1 0 False -1",
-                "ArrayClear  -1 1 False -1", "ArrayShrinkToFit  -1 0 False -1", "ArraySwap  -1 0 False -1", "ArrayCapacityImplementation  -1 0 False -1", "ArrayRepeatingImplementation  -1 0 False -1",
-                "TextToString format 0 0 False -1", "TextTryFormat format 0 0 False -1", "WriterWrite format 1 0 False -1", "DictionaryReserve  -1 0 False -1",
-                "DictionaryTryInsert equals 1 0 False -1", "DictionaryInsertOrReplace equals 1 2 False -1", "DictionaryRemove equals 1 0 False -1",
-                "DictionaryTryGet equals 1 0 False -1", "DictionaryClear  -1 1 False -1", "DictionaryShrinkToFit  -1 0 False -1",
-                "DictionaryIndexUniq equals 1 0 False -1", "StorageArrayCapacity  -1 0 False -1", "DictionaryStorageCapacity  -1 0 False -1",
-                "DictionaryStorageFindEntry equals 1 0 False -1", "ArrayAppendCopies  -1 0 False -1",
-                "ArrayTruncate  -1 1 False -1", "ArrayRemoveAll  -1 3 False 1", "ArrayInsertPosition  -1 0 False -1", "ArrayAppendAll  -1 0 False -1",
-                "ArrayRemovePosition  -1 0 False -1", "ArraySwapPositions  -1 0 False -1", "ArraySwapRemove  -1 0 False -1", "ArrayReverse  -1 0 False -1",
-                "ArraySortBy  -1 2 False 1",
+                "ArrayReserve  -1 0 -1", "ArrayAppend  -1 0 -1", "ArrayInsert  -1 0 -1", "ArrayPop  -1 0 -1", "ArrayRemove  -1 0 -1",
+                "ArrayClear  -1 1 -1", "ArrayShrinkToFit  -1 0 -1", "ArraySwap  -1 0 -1", "ArrayCapacityImplementation  -1 0 -1", "ArrayRepeatingImplementation  -1 0 -1",
+                "TextToString format 0 0 -1", "TextTryFormat format 0 0 -1", "WriterWrite format 1 0 -1", "DictionaryReserve  -1 0 -1",
+                "DictionaryTryInsert equals 1 0 -1", "DictionaryInsertOrReplace equals 1 2 -1", "DictionaryRemove equals 1 0 -1",
+                "DictionaryTryGet equals 1 0 -1", "DictionaryClear  -1 1 -1", "DictionaryShrinkToFit  -1 0 -1",
+                "DictionaryIndexUniq equals 1 0 -1", "StorageArrayCapacity  -1 0 -1", "DictionaryStorageCapacity  -1 0 -1",
+                "DictionaryStorageFindEntry equals 1 0 -1", "ArrayAppendCopies  -1 0 -1",
+                "ArrayTruncate  -1 1 -1", "ArrayRemoveAll  -1 3 1", "ArrayInsertPosition  -1 0 -1", "ArrayAppendAll  -1 0 -1",
+                "ArrayRemovePosition  -1 0 -1", "ArraySwapPositions  -1 0 -1", "ArraySwapRemove  -1 0 -1", "ArrayReverse  -1 0 -1",
+                "ArraySortBy  -1 2 1",
             ],
             rows);
     }
@@ -589,7 +588,6 @@ public partial class KimiLibraryShapeTest
 
     // SPEC 4.9.3, 4.9.5, 15.7, 22.2 (R8-A1a, A1b, U1): the operations that became bodies keep the headers their compiler function rows held.
     [Theory]
-    [InlineData(KimiDeclarationId.Replace, "public func replace<T>(target: uniq/T ! with => value: T) -> ()")]
     [InlineData(KimiDeclarationId.Exchange, "public func exchange<T>(target: uniq/T ! with => value: T) -> T")]
     [InlineData(KimiDeclarationId.Swap, "public func swap<T>(first: uniq/T, second: uniq/T) -> ()")]
     [InlineData(KimiDeclarationId.ArrayReserve, "public func reserve(self: uniq/Self, additional: isize)")]

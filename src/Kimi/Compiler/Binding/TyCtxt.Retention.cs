@@ -73,13 +73,12 @@
 // whole Type, every layer but a callable's, a struct's or enum's stored content included), or of a result the call forms within its
 // storage (Raw.slice); never of its own pointee. A raw result layer with an Origin retains as that borrow would. A raw layer stating
 // no Origin or `static`, in the result or in storage the call may write, unties nothing: it reaches no storage the body does not own
-// (SPEC 15.6, S2-h4); only a result position stating a non-static Origin no input reaches unties (DECISIONS BU-278). A published
-// operation that transfers values (`exchange`, `swap`, an operation of SPEC 4.6 to 4.9, keyed by declaring identity in
-// Binding.Retention.Transfers.cs) keeps, at `exchange`'s and `swap`'s outputs, a target's old value (SPEC 15.7); an operation of
-// SPEC 4.6 to 4.9 writes the store at its borrowed receiver only in the storage that receiver refers to (ReferentStores; 4.9.6).
+// (SPEC 15.6, S2-h4); only a result position stating a non-static Origin no input reaches unties (DECISIONS BU-278). An
+// operation of SPEC 4.6 to 4.9 (keyed by declaring identity in Binding.Retention.Transfers.cs) writes the store at its borrowed
+// receiver only in the storage that receiver refers to (ReferentStores; 4.9.6).
 // Content and Chain are two measures: Content what one read through the input carries (premises, step 4), Chain any chain of reads.
 // An input through which the callee's operation contract stores no value (Binding.NoStore: the catalog's rows, C-189, e.g. Raw.slice's
-// storage, SPEC 5.2 Placement, 5.6, and the value `replace` and `exchange` place in their target, 15.7; and every input a 4.9 operation
+// storage, SPEC 5.2 Placement, 5.6; and every input a 4.9 operation
 // does not write, 4.9.6, DECISIONS R7-M165) is no output: the call writes no storage through it, so it has no Writes entry and nothing
 // unties it (PLAN G780).
 // Keeps: whether the result or a storage the call may write may hold an input (MirValidator.ConstantRecords).
@@ -307,9 +306,8 @@ internal sealed class CallRetention(StorageRetention? result, OutputRetention[] 
     /// (Binding.Retention.Rows.cs). Its rows are those found within the bound; never with <see cref="IsLimit"/>.</summary>
     internal bool IsDeep { get; } = deep;
 
-    /// <summary>Gets a value indicating whether the call's writes and reads compose within it (SPEC 15.6.4: "Except for the operations whose
-    /// writes SPEC states, ... a call's writes and reads compose within the call"; PLAN G935, F's ruling 12): false for `replace`,
-    /// `exchange`, `swap`, `Raw.initialize` and the operations of SPEC 4.6 to 4.9, by declaring identity (Binding.Retention.Transfers.cs,
+    /// <summary>Gets a value indicating whether the call's writes and reads compose within it (PLAN G935, F's ruling 12): false for
+    /// `Raw.initialize` and the operations of SPEC 4.6 to 4.9, by declaring identity (Binding.Retention.Transfers.cs,
     /// StatesWrites over TransferKey's table), whose stated stores stay in their Reached entries. A5's
     /// route 1 and its declared step read it before they take any entry (MirBorrows.Reach's ReadAt, ReadDeclared).</summary>
     internal bool Composes { get; } = composes;
