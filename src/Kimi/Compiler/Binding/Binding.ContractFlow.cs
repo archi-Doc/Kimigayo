@@ -1125,12 +1125,13 @@ public sealed partial class Binding
             => node(origin, false) is >= 0 and var own && own < shown ? own : node(this.ChoiceOf(origin, callable.Binder, inner), true);
     }
 
-    // The kind and the two Types of each clause of a member's own that requires one, as its declaration states them (ClauseTypes); none where it has none, or none of them bound.
+    // The kind and the two Types of each clause of a member's own that requires one, as its declaration states them (ClauseTypes), and of each identity that the Contract of one supplies
+    // (SPEC 8.3.2); none where it has none, or none of them bound.
     private List<(ConstraintKind Kind, BoundType Subject, BoundType Required)> StatedClauses(Subst? member)
     {
         var stated = new List<(ConstraintKind, BoundType, BoundType)>();
         var clauses = StatesClauses(member) ? this.scopes.GetValueOrDefault(member!.Target.Declaration)?.Constraints : null;
-        foreach (var fact in clauses?.DirectFacts ?? [])
+        foreach (var fact in clauses?.DirectFacts.Union(clauses.DeclaredIdentityFacts).ToArray() ?? [])
         {
             if (fact.Subject is { } subject && RequiredBy(fact) is { } required)
             {

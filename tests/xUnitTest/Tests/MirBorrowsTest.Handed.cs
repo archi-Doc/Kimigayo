@@ -1543,6 +1543,26 @@ public sealed partial class MirBorrowsTest
         static string Asks(string requirement, string clauses, string use) => Records(AsksARequirement(requirement, string.Empty, clauses, use, "let n = r@move"));
     }
 
+    // SPEC 8.2.3, 8.3.2, 15.6.4: S is W's Item because the Contract of a clause says so, or one that it refines, a raw layer's target too; it stays so for whoever hands `mk` on, a requirement or a
+    // function. Where no Contract says it, S is the call's own choice.
+    [Theory]
+    [InlineData("V", "K2<S>", "S", "h.feed", true)]
+    [InlineData("V", "K3<S>", "ref{u}/i32", "h.feed", true)]
+    [InlineData("raw/V", "K2<S>", "S", "h.feed", true)]
+    [InlineData("V", "K0<S>", "S", "h.feed", false)]
+    [InlineData("V", "K2<S>", "ref{u}/i32", "pass", true)]
+    [InlineData("V", "K0<S>", "ref{u}/i32", "pass", false)]
+    public void WhatAClausesContractSuppliesIsHandedOn(string item, string tie, string result, string call, bool owed)
+    {
+        var feed = $"<X, W, S>(@Sx: ref/X, e: ref{{origin a}}/Array<i32>, q: ref{{origin u}}/i32) -> {result}\n        X is Give<ref{{a}}/Array<i32>, W>\n        W is {tie}\n        S is Sr<ref{{u}}/i32>\n";
+        Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2]" : string.Empty, Records(
+            $"contract Src\n    associate Item\ncontract K0<V>: Src\ncontract K2<V>: Src\n    Self.(Src).Item is {item}\ncontract K3<V>: K2<V>\ncontract Sr<R>\n    func at(self: ref/Self) -> R\n" +
+            $"contract Give<E, W>\n    func mk<S>(self: ref/Self, e: E, q: ref{{origin u}}/i32) -> {result}\n        W is {tie}\n        S is Sr<ref{{u}}/i32>\n" +
+            $"contract Hands\n    func feed{feed.Replace("@S", "self: ref/Self, ", StringComparison.Ordinal)}func pass{feed.Replace("@S", string.Empty, StringComparison.Ordinal).Replace("        ", "    ", StringComparison.Ordinal)}    return x.mk<S>(e, q)\n" +
+            $"func mid<X, W, S, H>(h: H, x: X, m: uniq{{origin a}}/Array<i32>, q: ref{{origin b}}/i32) -> ()\n    X is Give<ref{{a}}/Array<i32>, W>\n    W is {tie}\n    S is Sr<ref{{b}}/i32>\n    H is Hands\n" +
+            $"    let r = {call}<X, W, S>(x@ref, m@follow@ref, q)\n    m@follow = [1, 2]\n    let n = r@move\npublic func main() => ()\n"));
+    }
+
     // SPEC 15.6, 15.6.4, 3.5.2: of a value that is Copy a call is given a copy, so what the call leaves at the value's Type comes to the result and to what stands past an exclusive layer, and the
     // caller's own value takes nothing. Of two parameters that a call gives one Type, each takes as the declared signature says of it.
     [Theory]
