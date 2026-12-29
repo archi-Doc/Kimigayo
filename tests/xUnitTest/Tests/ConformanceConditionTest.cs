@@ -230,6 +230,22 @@ public class ConformanceConditionTest
         OriginRelationDiagnosticTest.AssertRecords(argument, header + Copied, "UnprovenOriginRelation_Kd p@follow", null);
     }
 
+    // SPEC 8.2.3, 8.6.1 (Q-1759; PLAN G2507): a projection reads the target of an owner layer too, with the loan that its item keeps; an associated Type written with such a layer stays as written.
+    [Theory]
+    [InlineData("r@follow", "ComparisonLoanConflict_Kd a = 5")]
+    [InlineData("1", "")]
+    public void AProjectionReadsTheTargetOfAnOwnerLayer(string result, string records)
+        => OriginRelationDiagnosticTest.AssertRecords(
+            result,
+            "contract Holder\n    associate Item\n    func item(self: ref/Self) -> Self.Item\nstruct Box {origin a}\n    Self is Holder\n    associate Item is ref{a}/i32\n" +
+            "    public let v: ref{a}/i32\n    public init(v: ref{a}/i32) => self.v = v\n    public func item(self: ref/Self) -> ref{a}/i32 => self.v\n" +
+            "contract HasItem\n    associate Item\nstruct Lt<t/Z>\n    t is owner\n    Self is HasItem\n    associate Item is t/i32\n    public let y: t/Z\n    public init(y: t/Z) => self.y = y@move\n" +
+            "func ask<T>(x: ref/T) -> T.(Holder).Item\n    T is Holder\n    return x.item()\n" +
+            "func body<t/Z>(k: t/Z) -> i32\n    t is owner\n    var a: i32 = 2\n    let v = a@ref\n    let f = Box.init(v)@t\n    let r: ref/i32 = ask(f@ref)\n" +
+            $"    a = 5\n    return {result}\n",
+            records,
+            null);
+
     [Fact]
     public void AnOriginalOwnerPairUsesItsTargetsContractPremise()
         => OriginRelationDiagnosticTest.AssertRecords("t/Z", K + G + "func f<t/Z>(x: ref/t/Z) -> i32\n    t is owner\n    Z is K\n    return g(x)\n", string.Empty, null);
