@@ -197,7 +197,7 @@ public partial class ApplicabilityChainRegressionTest
     [Theory]
     [InlineData("func identity<T>(value: T) -> T => value@move\nlet x = identity(identity(1))")]
     [InlineData("struct Box<T>\n    public let value: T\n    public init(value: T) => self.value = value@move\nfunc makeBox<T>(value: T) -> Box<T> => Box.init(value@move)\nfunc outer<T>(value: Box<T>) => ()\nouter(makeBox(1))")]
-    [InlineData("struct Box<T>\n    public let value: T\n    public init(value: T) => self.value = value@move\nfunc mk() -> Box<i32> => Box.init(1@i32)\nfunc mk(seed: i32 = 0) -> Box<i64> => Box.init(2@i64)\nfunc outer<T>(value: Box<T>) => ()\nouter(mk())")]
+    [InlineData("alias One\nalias Two\nstruct Box<T>\n    public let value: T\n    public init(value: T) => self.value = value@move\ninternal group One\n    internal func mk() -> Box<i32> => Box.init(1@i32)\ninternal group Two\n    internal func mk(seed: i32 = 0) -> Box<i64> => Box.init(2@i64)\nfunc outer<T>(value: Box<T>) => ()\nouter(mk())")]
     [InlineData("struct Box<T>\n    public let value: T\n    public init(value: T) => self.value = value@move\nlet a = Box.init(Box.init(42))")]
     public void ANestedCallAtAnUnboundSlotTakesItsOwnType(string source)
         => Assert.True(DiagnosticCorpus.Check(source).Accepted);

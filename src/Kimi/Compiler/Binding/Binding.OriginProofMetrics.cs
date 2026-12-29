@@ -86,6 +86,10 @@ internal sealed class OriginProofMetrics
     /// not counting the reads of the `var` runs (RegionValue's `var` candidate) that the close's CaseStrongest starts.</summary>
     internal long CandidateSteps { get; private set; }
 
+    /// <summary>Gets the regions that the walk over the relations which only check reads (<c>Binding.LowersLead</c>): each once for a region that a result publishes at an input, none in a body
+    /// without such a relation.</summary>
+    internal long CheckedSteps { get; private set; }
+
     /// <summary>Gets the arcs that the closures of local declarations' equalities read (<c>Binding.CloseEqualities</c>: each clause's once a round).</summary>
     internal long EqualityClauses { get; private set; }
 
@@ -179,6 +183,7 @@ internal sealed class OriginProofMetrics
         this.CarriedAdmissions = 0;
         this.ValueInReads = 0;
         this.CandidateSteps = 0;
+        this.CheckedSteps = 0;
         this.CaseSolves = 0;
         this.CallCaseSteps = 0;
         this.BinderRows = 0;
@@ -204,6 +209,8 @@ internal sealed class OriginProofMetrics
     internal void ValueInRead() => this.ValueInReads++;
 
     internal void CandidateStep() => this.CandidateSteps++;
+
+    internal void CheckedStep() => this.CheckedSteps++;
 
     internal void EqualityClause(int arcs) => this.EqualityClauses += arcs;
 

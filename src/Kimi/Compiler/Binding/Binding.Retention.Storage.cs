@@ -1249,7 +1249,8 @@ public sealed partial class Binding
         }
 
         self = this.OwnerTarget(self, premises);
-        this.KnownConformance(self, reference, default, out var known);
+        List<(BoundConformance Identity, BoundType Reference)> known = [];
+        this.KnownConformance(self, reference, default, known);
         BoundType? one = null;
         foreach (var (identity, _) in known)
         {

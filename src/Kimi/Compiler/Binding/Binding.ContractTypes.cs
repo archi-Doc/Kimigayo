@@ -71,7 +71,7 @@ public sealed partial class Binding
     // selects states, at `self` (KnownConformance), with the conformance's associated-Type bindings in it; null where `self` declares none.
     // The one reading of a handed requirement at a known Self: its record (TyCtxt.RecordOf), its clauses (AddEvidence) and the relation of
     // its Contract arguments (Binding.ConformanceArguments).
-    internal BoundType? ConformanceReference(BoundType self, BoundType reference) => this.KnownConformance(self, reference, default, out _)?.Reference;
+    internal BoundType? ConformanceReference(BoundType self, BoundType reference) => this.KnownConformance(self, reference, default)?.Reference;
 
     // SPEC 3.3.1, 8.13.3 (DECISIONS R7-M659): the view in which the back end asks, after the pass, about `self`, a Type with no abstract part, and a
     // Contract reference. Where neither names an Origin, the key is one Type and is asked as that Type, a condition as it is written. Any other key
@@ -120,25 +120,27 @@ public sealed partial class Binding
     // Origins alone may be given by refinements (`Np<A>` and `Np<C>`; 8.9.1 compares the direct ones): `known` lists every match, of which a
     // use takes any (EvidenceAt). The one lookup of ConformanceReference, HasEvidence, EvidenceAt and GivenEvidence, whose `view` reads the references that the
     // conformances state as the caller's premises give them (Seen), as it reads `reference`; no other has one.
-    private (BoundConformance Identity, BoundType Reference)? KnownConformance(BoundType self, BoundType reference, in RetentionView view, out List<(BoundConformance Identity, BoundType Reference)> known)
+    private (BoundConformance Identity, BoundType Reference)? KnownConformance(BoundType self, BoundType reference, in RetentionView view, List<(BoundConformance Identity, BoundType Reference)>? known = null)
     {
-        List<(BoundConformance Identity, BoundType Reference)> found = known = [];
         if (self.Symbol is not { } owner || this.ConformancesOf(owner) is not { } identities)
         {
             return null;
         }
 
-        var erased = this.types.Erase(reference);
+        (BoundConformance Identity, BoundType Reference)? one = null;
+        var (erased, several) = (this.types.Erase(reference), false);
         for (var i = 0; i < identities.Count; i++)
         {
             if (ReferenceEquals(identities[i].Contract.Type?.Symbol, reference.Symbol) && this.StatedReference(identities[i], self, view) is { } bound &&
                 ReferenceEquals(this.types.Erase(bound), erased))
             {
-                found.Add((identities[i], bound));
+                known?.Add((identities[i], bound));
+                one ??= (identities[i], bound);
+                several |= !ReferenceEquals(bound, one.Value.Reference);
             }
         }
 
-        return found.Count > 0 && found.TrueForAll(x => ReferenceEquals(x.Reference, found[0].Reference)) ? found[0] : null;
+        return several ? null : one;
     }
 
     // The Contract reference that `identity`, a conformance with a bound one, states at `self` (KnownConformance); null where the substitution is refused.

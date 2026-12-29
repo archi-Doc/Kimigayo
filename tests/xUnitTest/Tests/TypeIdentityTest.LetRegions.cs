@@ -74,16 +74,17 @@ public partial class TypeIdentityTest
         }
     }
 
-    // Its counterparts: two fixed Origins, two locals, a region that the body around a nested one fixes there, and the fixed operand itself.
+    // Its counterparts: two fixed Origins, two locals, a region that the body around a nested one fixes there, and the fixed operand itself. The region of the body around, and the `var` of a Closure, leave the relation to
+    // that body, where it fails (DECISIONS Q72).
     [Theory]
     [InlineData("    let m: ref{e and f}/i32 = e\n    let r = one<One{e}>(One{e}.init()@ref, m)\n    return r@follow\n", "UnprovenConstraint_Kd: let r = one<One{e}>(One{e}.init()@ref, m)")]
     [InlineData("    let x: i32 = 1\n    let y: i32 = 2\n    let s = x@ref\n    let t = y@ref\n    let m: ref{s and t}/i32 = s\n    let r = one<One{s}>(One{s}.init()@ref, m)\n    return r@follow\n", "UnprovenConstraint_Kd: let r = one<One{s}>(One{s}.init()@ref, m)")]
-    [InlineData("    let x: i32 = 1\n    let s = x@ref\n    let m: ref{e and s}/i32 = s\n    let g = func [m] () -> i32\n        let r = one<One{s}>(One{s}.init()@ref, m)\n        return r@follow\n    return g()\n", "UnprovenConstraint_Kd: let r = one<One{s}>(One{s}.init()@ref, m)")]
+    [InlineData("    let x: i32 = 1\n    let s = x@ref\n    let m: ref{e and s}/i32 = s\n    let g = func [m] () -> i32\n        let r = one<One{s}>(One{s}.init()@ref, m)\n        return r@follow\n    return g()\n", "UnprovenOriginRelation_Kd: let r = one<One{s}>(One{s}.init()@ref, m)")]
     [InlineData("    let x: i32 = 1\n    let s = x@ref\n    let g = func [s] () -> i32\n        let y: i32 = 2\n        let t = y@ref\n        let m: ref{s and t}/i32 = t\n        let r = one<One{t}>(One{t}.init()@ref, m)\n        return r@follow\n    return g()\n", "")]
     [InlineData("    let x: i32 = 1\n    let s = x@ref\n    let m: ref{e and s}/i32 = s\n    let r = one<One{e}>(One{e}.init()@ref, m)\n    return r@follow\n", "UnprovenConstraint_Kd: let r = one<One{e}>(One{e}.init()@ref, m)")]
     // A borrow of a captured value ends with the Closure's own receiver, whose Origin is resolved before the meet is judged: it is fixed around the body, no finite end (q1720/meet/a1-i, a1var-i).
     [InlineData("    let k: i32 = 1\n    let g = func [k] (x: ref/i32)\n        let s = k@ref\n        let m: ref{x and s}/i32 = x\n        return one<One{s}>(One{s}.init()@ref, m)\n    let n: i32 = 2\n    let r = g(n@ref)\n    return r@follow\n", "UnprovenConstraint_Kd: return one<One{s}>(One{s}.init()@ref, m)")]
-    [InlineData("    let k: i32 = 1\n    let g = func [k] (x: ref/i32)\n        var s = k@ref\n        let m: ref{x and s}/i32 = x\n        return one<One{s}>(One{s}.init()@ref, m)\n    let n: i32 = 2\n    let r = g(n@ref)\n    return r@follow\n", "UnprovenConstraint_Kd: return one<One{s}>(One{s}.init()@ref, m)")]
+    [InlineData("    let k: i32 = 1\n    let g = func [k] (x: ref/i32)\n        var s = k@ref\n        let m: ref{x and s}/i32 = x\n        return one<One{s}>(One{s}.init()@ref, m)\n    let n: i32 = 2\n    let r = g(n@ref)\n    return r@follow\n", "UnprovenOriginRelation_Kd: return one<One{s}>(One{s}.init()@ref, m)")]
     public void AnyOtherOperandKeepsItsPlaceInAMeet(string body, string records)
         => AssertIdentityInBody(body, "i32", records);
 

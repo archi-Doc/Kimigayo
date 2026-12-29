@@ -36,11 +36,11 @@ public class CallableSignatureSelectionTest
 
     private const string NoCall64 = "func noCall64<F>(f: ref/F) -> i32\n    F is not Callable<(i64) -> i32>\n    return 0\n";
 
-    private const string Pick = "func pick<F>(f: ref/F) -> i32\n    F is Callable<(i32) -> i32>\n    return 1\nfunc pick<F>(f: ref/F, tag: i32 = 0) -> i32\n    return 2\n";
+    private const string Pick = "internal group One\n    internal func pick<F>(f: ref/F) -> i32\n        F is Callable<(i32) -> i32>\n        return 1\ninternal group Two\n    internal func pick<F>(f: ref/F, tag: i32 = 0) -> i32\n        return 2\n";
 
-    private const string Pick64 = "func pick64<F>(f: ref/F) -> i32\n    F is Callable<(i64) -> i32>\n    return 1\nfunc pick64<F>(f: ref/F, tag: i32 = 0) -> i32\n    return 2\n";
+    private const string Pick64 = "internal group One\n    internal func pick64<F>(f: ref/F) -> i32\n        F is Callable<(i64) -> i32>\n        return 1\ninternal group Two\n    internal func pick64<F>(f: ref/F, tag: i32 = 0) -> i32\n        return 2\n";
 
-    private const string PickRef = "func pickr<F>(f: ref/F) -> i32\n    F is Callable<(ref/i32) -> i32>\n    return 1\nfunc pickr<F>(f: ref/F, tag: i32 = 0) -> i32\n    return 2\n";
+    private const string PickRef = "internal group One\n    internal func pickr<F>(f: ref/F) -> i32\n        F is Callable<(ref/i32) -> i32>\n        return 1\ninternal group Two\n    internal func pickr<F>(f: ref/F, tag: i32 = 0) -> i32\n        return 2\n";
 
     private const string NeedNot = "func needNot<F>(f: ref/F) -> i32\n    F is not Callable<(ref/i32) -> i32>\n    return 0\n";
 
@@ -52,13 +52,13 @@ public class CallableSignatureSelectionTest
     // whose second has no clause and one default more (SPEC 10.4 step 4: the first is strictly best when both apply).
     private const string B = "struct B\n    public init() => ()\n";
 
-    private const string Free = "func each<F>(f: ref/F) -> i32\n    F is Callable<ref, ";
+    private const string Free = "internal group One\n    internal func each<F>(f: ref/F) -> i32\n        F is Callable<ref, ";
 
-    private const string FreeKeep = ">\n    return 1\nfunc each<F>(f: ref/F, tag: i32 = 0) -> i32\n    return 2\n";
+    private const string FreeKeep = ">\n        return 1\ninternal group Two\n    internal func each<F>(f: ref/F, tag: i32 = 0) -> i32\n        return 2\n";
 
-    private const string Member = "    public func each<F>(f: ref/F) -> i32\n        F is Callable<ref, ";
+    private const string Member = "    public func each<F, K>(f: ref/F, k: K) -> i32\n        F is Callable<ref, ";
 
-    private const string KeepMember = "    public func each<F>(f: ref/F, tag: i32 = 0) -> i32\n        return 2\n";
+    private const string KeepMember = "    public func each<F>(f: ref/F, k: i32, tag: i32 = 0) -> i32\n        return 2\n";
 
     private const string MemberKeep = ">\n        return 1\n" + KeepMember;
 
@@ -68,7 +68,7 @@ public class CallableSignatureSelectionTest
 
     private const string GoPair = "func go<s2/T>(x: s2/T) -> i32\n";
 
-    private const string Explicit = B + "func each<U, F>(f: ref/F) -> i32\n    F is Callable<ref, (U) -> i32>\n    return 1\nfunc each<U, F>(f: ref/F, tag: i32 = 0) -> i32\n    return 2\n" + Go + "    T is Owned\n";
+    private const string Explicit = "alias One\nalias Two\n" + B + "internal group One\n    internal func each<U, F>(f: ref/F) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\ninternal group Two\n    internal func each<U, F>(f: ref/F, tag: i32 = 0) -> i32\n        return 2\n" + Go + "    T is Owned\n";
 
     // A Contract requirement `T.each` (SPEC 8.6.4): K's clause S follows `RequireK`, B's implementation's follows `RequireB`.
     private const string RequireK = "contract K\n    func each<F>(f: ref/F, n: i32) -> i32\n        F is Callable<ref, ";
@@ -328,8 +328,8 @@ public class CallableSignatureSelectionTest
     [InlineData("nd2", NotHolder + NoCall + "func probe<T>(t: ref/T) -> i32\n    T is Holder\n    let g = t.deep()\n    return noCall(g)\n", "")] // c2-5b: rejected before
     [InlineData("nd3", NotHolder + NoCall + "func probe<T>(t: ref/T) -> i32\n    T is Holder\n    let g = t.deep3()\n    return noCall(g)\n", "")] // c2-5b: rejected before
     [InlineData("nd2i", NotHolder + NoCall + "func probe<T, U>(t: ref/U) -> i32\n    U is T\n    T is Holder\n    let g = t.deep()\n    return noCall(g)\n", "")] // c2-5b: rejected before
-    [InlineData("ndr2", NotHolder + Pick + "func probe<T>(t: ref/T) -> i32\n    T is Holder\n    let g = t.deep()\n    return pick(g)\n", "")] // c2-5b: rejected before
-    [InlineData("tw17-sel", NotHolder + "func sel<F>(f: ref/F) -> i32\n    F is Callable<(i32) -> i32>\n    return 1\nfunc sel<F>(f: ref/F, tag: i32 = 0) -> i32\n    F is not Callable<(i32) -> i32>\n    return 2\n" + "func probe<T>(t: ref/T) -> i32\n    T is Holder\n    let g = t.deep()\n    return sel(g)\n", "")] // c2-5b: rejected before
+    [InlineData("ndr2", "alias One\nalias Two\n" + NotHolder + Pick + "func probe<T>(t: ref/T) -> i32\n    T is Holder\n    let g = t.deep()\n    return pick(g)\n", "")] // c2-5b: rejected before
+    [InlineData("tw17-sel", "alias One\nalias Two\n" + NotHolder + "internal group One\n    internal func sel<F>(f: ref/F) -> i32\n        F is Callable<(i32) -> i32>\n        return 1\ninternal group Two\n    internal func sel<F>(f: ref/F, tag: i32 = 0) -> i32\n        F is not Callable<(i32) -> i32>\n        return 2\n" + "func probe<T>(t: ref/T) -> i32\n    T is Holder\n    let g = t.deep()\n    return sel(g)\n", "")] // c2-5b: rejected before
     [InlineData("run-meth", "contract Leaf\n    associate F\n    Self.(Leaf).F is not Callable<(i32) -> i32>\ncontract Outer\n    associate In is Leaf\n    func inner(self: ref/Self) -> ref/Self.(Outer).In.(Leaf).F\n" + NoCall + "func probe<T>(t: ref/T) -> i32\n    T is Outer\n    let g = t.inner()\n    return noCall(g)\nstruct Box\n    public var n: i32 = 0\nstruct L\n    Self is Leaf\n    associate Leaf.F is Box\n    public var n: i32 = 0\nstruct S\n    Self is Outer\n    associate Outer.In is L\n    public var b: Box = Box.init()\n    public func inner(self: ref/Self) -> ref/Box\n        return self.b\nfunc run() -> i32\n    let s = S.init()\n    return probe<S>(s)\n", "")] // c2-5b: rejected before
     [InlineData("ncp2s", NotHolder + Apply + "func probe<T>(t: ref/T) -> i32\n    T is Holder\n    T.(Holder).Next.(Holder).F is Callable<(i32) -> i32>\n    let g = t.deep()\n    return apply(g)\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) -> i32 <- T.(Holder).Next.(Holder).F is Callable<(i32) -> i32>")] // c2-5b: class 1, accepted before
     [InlineData("ncp3s", NotHolder + Apply + "func probe<T>(t: ref/T) -> i32\n    T is Holder\n    T.(Holder).Next.(Holder).Next.(Holder).F is Callable<(i32) -> i32>\n    let g = t.deep3()\n    return apply(g)\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) -> i32 <- T.(Holder).Next.(Holder).Next.(Holder).F is Callable<(i32) -> i32>")] // c2-5b: class 1, accepted before
@@ -344,22 +344,22 @@ public class CallableSignatureSelectionTest
     [InlineData("nd2n-bare", HolderWithoutClause + NoCall + "func probe<T>(t: ref/T) -> i32\n    T is Holder\n    let g = t.deep()\n    return noCall(g)\n", "UnprovenConstraint_Kd: return noCall(g)")]
     [InlineData("nd2n-pos", Holder + NoCall + "func probe<T>(t: ref/T) -> i32\n    T is Holder\n    let g = t.deep()\n    return noCall(g)\n", "NoApplicableOverload_Kd: return noCall(g)")]
     [InlineData("nd0n-self", NotHolder + NoCall + "func probe<T>(t: ref/T) -> i32\n    T is Holder\n    return noCall(t)\n", "UnprovenConstraint_Kd: return noCall(t)")]
-    [InlineData("ndr2-pos", Holder + Pick + "func probe<T>(t: ref/T) -> i32\n    T is Holder\n    let g = t.deep()\n    return pick(g)\n", "")]
-    [InlineData("ndr2n-bare", HolderWithoutClause + Pick + "func probe<T>(t: ref/T) -> i32\n    T is Holder\n    let g = t.deep()\n    return pick(g)\n", "UnprovenConstraint_Kd: return pick(g)")]
-    [InlineData("ndr2n-sig", NotHolder + Pick64 + "func probe<T>(t: ref/T) -> i32\n    T is Holder\n    let g = t.deep()\n    return pick64(g)\n", "UnprovenConstraint_Kd: return pick64(g)")]
-    [InlineData("ndr2n-self", NotHolder + Pick + "func probe<T>(t: ref/T) -> i32\n    T is Holder\n    return pick(t)\n", "UnprovenConstraint_Kd: return pick(t)")]
+    [InlineData("ndr2-pos", "alias One\nalias Two\n" + Holder + Pick + "func probe<T>(t: ref/T) -> i32\n    T is Holder\n    let g = t.deep()\n    return pick(g)\n", "")]
+    [InlineData("ndr2n-bare", "alias One\nalias Two\n" + HolderWithoutClause + Pick + "func probe<T>(t: ref/T) -> i32\n    T is Holder\n    let g = t.deep()\n    return pick(g)\n", "UnprovenConstraint_Kd: return pick(g)")]
+    [InlineData("ndr2n-sig", "alias One\nalias Two\n" + NotHolder + Pick64 + "func probe<T>(t: ref/T) -> i32\n    T is Holder\n    let g = t.deep()\n    return pick64(g)\n", "UnprovenConstraint_Kd: return pick64(g)")]
+    [InlineData("ndr2n-self", "alias One\nalias Two\n" + NotHolder + Pick + "func probe<T>(t: ref/T) -> i32\n    T is Holder\n    return pick(t)\n", "UnprovenConstraint_Kd: return pick(t)")]
     [InlineData("ncp1s", NotHolder + Apply + "func probe<T>(t: ref/T) -> i32\n    T is Holder\n    T.(Holder).F is Callable<(i32) -> i32>\n    let g = t.near()\n    return apply(g)\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) -> i32")]
     [InlineData("ncp2-sig", NotHolder + "func probe<T>(t: ref/T) -> i32\n    T is Holder\n    T.(Holder).Next.(Holder).F is Callable<(i64) -> i32>\n    return 0\n", "")]
     [InlineData("ncp2-bare", HolderWithoutClause + Apply + "func probe<T>(t: ref/T) -> i32\n    T is Holder\n    T.(Holder).Next.(Holder).F is Callable<(i32) -> i32>\n    let g = t.deep()\n    return apply(g)\n", "")]
     [InlineData("na0", NeedNot + "func probe<G>(g: ref/G) -> i32\n    G is not Callable<(ref/i32) -> i32>\n    return needNot(g)\n", "")]
     [InlineData("na0two", NeedNot2 + "func probe<G>(g: ref/G) -> i32\n    G is not Callable<(ref/i32, ref/i32) -> i32>\n    return needNot2(g)\n", "")]
-    [InlineData("na0r", PickRef + "func probe<G>(g: ref/G) -> i32\n    G is not Callable<(ref/i32) -> i32>\n    return pickr(g)\n", "")]
+    [InlineData("na0r", "alias One\nalias Two\n" + PickRef + "func probe<G>(g: ref/G) -> i32\n    G is not Callable<(ref/i32) -> i32>\n    return pickr(g)\n", "")]
     [InlineData("na0p", NeedCall + "func probe<G>(g: ref/G) -> i32\n    G is Callable<(ref/i32) -> i32>\n    return needCall(g)\n", "")]
     [InlineData("na0i", NoCall + "func probe<G>(g: ref/G) -> i32\n    G is not Callable<(i32) -> i32>\n    return noCall(g)\n", "")]
     [InlineData("na0c", "func probe<G>(g: ref/G) -> i32\n    G is Callable<(ref/i32) -> i32>\n    G is not Callable<(ref/i32) -> i32>\n    return 0\n", "InvalidConstraint_Kd: func probe<G>(g: ref/G) -> i32")]
     [InlineData("na0n-sig", NeedNot + "func probe<G>(g: ref/G) -> i32\n    G is not Callable<(ref/i64) -> i32>\n    return needNot(g)\n", "UnprovenConstraint_Kd: return needNot(g)")]
     [InlineData("na0n-none", NeedNot + "func probe<G>(g: ref/G) -> i32\n    return needNot(g)\n", "UnprovenConstraint_Kd: return needNot(g)")]
-    [InlineData("na0rn", PickRef + "func probe<G>(g: ref/G) -> i32\n    return pickr(g)\n", "UnprovenConstraint_Kd: return pickr(g)")]
+    [InlineData("na0rn", "alias One\nalias Two\n" + PickRef + "func probe<G>(g: ref/G) -> i32\n    return pickr(g)\n", "UnprovenConstraint_Kd: return pickr(g)")]
     [InlineData("nw2i", HolderWithoutClause + NoCall + "func probe<T, U>(t: ref/T) -> i32\n    T is Holder\n    U is T\n    U.(Holder).Next.(Holder).F is not Callable<(i32) -> i32>\n    let g = t.deep()\n    return noCall(g)\n", "")]
     // SPEC 8.3.2, 8.10 (PLAN G1399): a premise over a chain of generic Contracts supplies the negation at its own Type argument.
     [InlineData("tw11-gen", "contract GHolder[9]<X>\n    associate Next is GHolder<X>\n    associate F\n    Self.(GHolder<X>).F is not Callable<(X) -> i32>\n    func deep(self: ref/Self) -> ref/Self.(GHolder<X>).Next.(GHolder<X>).F\n" + NoCall + "func probe<T>(t: ref/T) -> i32\n    T is GHolder<i32>\n    let g = t.deep()\n    return noCall(g)\nfunc probeD<T>(t: ref/T) -> i32\n    T is GHolder<i64>\n    T.(GHolder<i64>).Next.(GHolder<i64>).F is Callable<(i32) -> i32>\n    return 0\n", "")]
@@ -380,61 +380,61 @@ public class CallableSignatureSelectionTest
     // with the Callable judge's refutation), a Never result compatible (10.7); at a common Function Type its erasure's header fit decides,
     // at an open Type too (rv-ane-v, aneuo-v, opt-v: a literal at `Option<T>` fits no candidate there).
     [Theory]
-    [InlineData("fa-i", B + Free + "(B) -> i32" + FreeKeep + Go + "    let g = func (x: T) -> i32 => 1\n    return each(g@ref)\n", "UnprovenConstraint_Kd: return each(g@ref)", 0)]
-    [InlineData("fa-v", B + Free + "(B) -> i32" + FreeKeep + Go + "    let g = func (x: B) -> i32 => 1\n    return each(g@ref)\n", "", 1)]
-    [InlineData("far-v", B + Free + "(i64) -> i32" + FreeKeep + Go + "    let g = func (x: B) -> i32 => 1\n    return each(g@ref)\n", "", 2)]
-    [InlineData("clh2-i", HU + Go + "    let g = func (x: B) -> i32 => 1\n    return H<T>.each(g@ref)\n", "UnprovenConstraint_Kd: return H<T>.each(g@ref)", 0)]
-    [InlineData("sqr-v", HU + Go + "    let g = func (x: B) -> i32 => 1\n    return H<i64>.each(g@ref)\n", "", 2)]
-    [InlineData("ip-v", HU + Go + "    T is B\n    let g = func (x: B) -> i32 => 1\n    return H<T>.each(g@ref)\n", "", 1)]
-    [InlineData("ar-v", HU + Go + "    let g = func (x: B, y: i64) -> i32 => 1\n    return H<T>.each(g@ref)\n", "", 2)]
-    [InlineData("sm-v", B + "struct H<U>\n" + Member + "(ref/U) -> i32" + MemberKeep + Go + "    let g = func (x: uniq/B) -> i32 => 1\n    return H<T>.each(g@ref)\n", "", 2)]
-    [InlineData("rh-v", B + "struct H<U>\n" + Member + "(U) -> i64" + MemberKeep + Go + "    let g = func (x: B) -> i32 => 1\n    return H<T>.each(g@ref)\n", "", 2)]
-    [InlineData("ga-i", HU + "func go<T, G>(t: Option<T>, g: ref/G) -> i32\n    G is Callable<ref, (B) -> i32>\n    return H<T>.each(g)\n", "UnprovenConstraint_Kd: return H<T>.each(g)", 0)]
-    [InlineData("fi-i", HU + "func bf(x: B) -> i32 => 1\n" + Go + "    return H<T>.each(bf)\n", "UnprovenConstraint_Kd: return H<T>.each(bf)", 0)]
-    [InlineData("mi-i", B + "struct H<U>\n    public init() => ()\n    public func each<F>(self: ref/Self, f: ref/F) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\n    public func each<F>(self: ref/Self, f: ref/F, tag: i32 = 0) -> i32\n        return 2\n" + Go + "    let h = H<T>.init()\n    let g = func (x: B) -> i32 => 1\n    return h.each(g@ref)\n", "UnprovenConstraint_Kd: return h.each(g@ref)", 0)]
-    [InlineData("ct-i", B + "struct W<U, G>\n    public let k: i32\n    public init(g: ref/G)\n        G is Callable<ref, (U) -> i32>\n        self.k = 1\n    public init(g: ref/G, tag: i32 = 0) => self.k = 2\nfunc go<T, G>(t: Option<T>, g: ref/G) -> i32\n    G is Callable<ref, (B) -> i32>\n    let w = W<T, G>.init(g)\n    return w.k\n", "UnprovenConstraint_Kd: let w = W<T, G>.init(g)", 0)]
+    [InlineData("fa-i", "alias One\nalias Two\n" + B + Free + "(B) -> i32" + FreeKeep + Go + "    let g = func (x: T) -> i32 => 1\n    return each(g@ref)\n", "UnprovenConstraint_Kd: return each(g@ref)", 0)]
+    [InlineData("fa-v", "alias One\nalias Two\n" + B + Free + "(B) -> i32" + FreeKeep + Go + "    let g = func (x: B) -> i32 => 1\n    return each(g@ref)\n", "", 1)]
+    [InlineData("far-v", "alias One\nalias Two\n" + B + Free + "(i64) -> i32" + FreeKeep + Go + "    let g = func (x: B) -> i32 => 1\n    return each(g@ref)\n", "", 2)]
+    [InlineData("clh2-i", HU + Go + "    let g = func (x: B) -> i32 => 1\n    return H<T>.each(g@ref, 0@i32)\n", "UnprovenConstraint_Kd: return H<T>.each(g@ref, 0@i32)", 0)]
+    [InlineData("sqr-v", HU + Go + "    let g = func (x: B) -> i32 => 1\n    return H<i64>.each(g@ref, 0@i32)\n", "", 2)]
+    [InlineData("ip-v", HU + Go + "    T is B\n    let g = func (x: B) -> i32 => 1\n    return H<T>.each(g@ref, 0@i32)\n", "", 1)]
+    [InlineData("ar-v", HU + Go + "    let g = func (x: B, y: i64) -> i32 => 1\n    return H<T>.each(g@ref, 0@i32)\n", "", 2)]
+    [InlineData("sm-v", B + "struct H<U>\n" + Member + "(ref/U) -> i32" + MemberKeep + Go + "    let g = func (x: uniq/B) -> i32 => 1\n    return H<T>.each(g@ref, 0@i32)\n", "", 2)]
+    [InlineData("rh-v", B + "struct H<U>\n" + Member + "(U) -> i64" + MemberKeep + Go + "    let g = func (x: B) -> i32 => 1\n    return H<T>.each(g@ref, 0@i32)\n", "", 2)]
+    [InlineData("ga-i", HU + "func go<T, G>(t: Option<T>, g: ref/G) -> i32\n    G is Callable<ref, (B) -> i32>\n    return H<T>.each(g, 0@i32)\n", "UnprovenConstraint_Kd: return H<T>.each(g, 0@i32)", 0)]
+    [InlineData("fi-i", HU + "func bf(x: B) -> i32 => 1\n" + Go + "    return H<T>.each(bf, 0@i32)\n", "UnprovenConstraint_Kd: return H<T>.each(bf, 0@i32)", 0)]
+    [InlineData("mi-i", B + "struct H<U>\n    public init() => ()\n    public func each<F, K>(self: ref/Self, f: ref/F, k: K) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\n    public func each<F>(self: ref/Self, f: ref/F, k: i32, tag: i32 = 0) -> i32\n        return 2\n" + Go + "    let h = H<T>.init()\n    let g = func (x: B) -> i32 => 1\n    return h.each(g@ref, 0@i32)\n", "UnprovenConstraint_Kd: return h.each(g@ref, 0@i32)", 0)]
+    [InlineData("ct-i", B + "struct W<U, G, K>\n    public let k: i32\n    public init(g: ref/G, a: Option<K>)\n        G is Callable<ref, (U) -> i32>\n        self.k = 1\n    public init(g: ref/G, a: Option<i32>, tag: i32 = 0) => self.k = 2\nfunc go<T, G>(t: Option<T>, g: ref/G) -> i32\n    G is Callable<ref, (B) -> i32>\n    let w = W<T, G, i32>.init(g, .None)\n    return w.k\n", "UnprovenConstraint_Kd: let w = W<T, G, i32>.init(g, .None)", 0)]
     [InlineData("fx-o-i", Explicit + "    let g: (B) -> i32 = func (x: B) -> i32 => 1\n    return each<T, (B) -> i32>(g@ref)\n", "UnprovenConstraint_Kd: return each<T, (B) -> i32>(g@ref)", 0)]
     [InlineData("fx-o-v", Explicit + "    let g: (T) -> i32 = func (x: T) -> i32 => 1\n    return each<T, (T) -> i32>(g@ref)\n", "", 1)]
     [InlineData("rq-i", RequireK + "(Self) -> i32" + RequireB + "(B) -> i32" + RequireGo, "UnprovenConstraint_Kd: return T.each(g@ref, 5)", 0)]
     [InlineData("rqr-v", RequireK + "(i64) -> i32" + RequireB + "(i64) -> i32" + RequireGo, "", 2)]
-    [InlineData("ln-i", B + Free + "(ref/[4 of i32]) -> i32" + FreeKeep + "func go<length M>() -> i32\n    let g = func (x: ref/[M of i32]) -> i32 => 1\n    return each(g@ref)\n", "UnprovenConstraint_Kd: return each(g@ref)", 0)]
-    [InlineData("lnr-v", B + Free + "(ref/[4 of i32]) -> i32" + FreeKeep + "func go<length M>() -> i32\n    let g = func (x: ref/[3 of i32]) -> i32 => 1\n    return each(g@ref)\n", "", 2)]
-    [InlineData("pt-i", B + "struct H<s/U>\n    s is owner or ref\n" + Member + "(U) -> i32" + MemberKeep + GoPair + "    s2 is owner or ref\n    let g = func (y: B) -> i32 => 1\n    return H<s2/T>.each(g@ref)\n", "UnprovenConstraint_Kd: return H<s2/T>.each(g@ref)", 0)]
-    [InlineData("pt-v", B + "struct H<s/U>\n    s is owner or ref\n" + Member + "(U) -> i32" + MemberKeep + GoPair + "    s2 is owner or ref\n    let g = func (y: T) -> i32 => 1\n    return H<s2/T>.each(g@ref)\n", "", 1)]
-    [InlineData("pl-i", B + "struct H<s/U>\n    s is owner or ref or uniq\n" + Member + "(s/B) -> i32" + MemberKeep + GoPair + "    s2 is ref or uniq\n    let g = func (y: ref/B) -> i32 => 1\n    return H<s2/T>.each(g@ref)\n", "UnprovenConstraint_Kd: return H<s2/T>.each(g@ref)", 0)]
-    [InlineData("pl-v", B + "struct H<s/U>\n    s is owner or ref or uniq\n" + Member + "(s/B) -> i32" + MemberKeep + GoPair + "    s2 is ref or uniq\n    let g = func (y: s2/B) -> i32 => 1\n    return H<s2/T>.each(g@ref)\n", "", 1)]
-    [InlineData("plr-v", B + "struct H<s/U>\n    s is owner or ref or uniq\n" + Member + "(s/B) -> i32" + MemberKeep + GoPair + "    s2 is uniq\n    let g = func (y: ref/B) -> i32 => 1\n    return H<s2/T>.each(g@ref)\n", "", 2)]
-    [InlineData("ps2r-v", B + "struct H<s/U>\n" + Member + "(s/U) -> i32" + MemberKeep + GoPair + "    s2 is uniq\n    let g = func (y: ref/B) -> i32 => 1\n    return H<s2/T>.each(g@ref)\n", "", 2)]
-    [InlineData("mx-i", B + "struct H<U>\n    public func each<V, F>(f: ref/F) -> i32\n        F is Callable<ref, (U, V) -> i32>\n        return 1\n" + KeepMember + Go + "    let g = func (x: B, y: i64) -> i32 => 1\n    return H<T>.each(g@ref)\n", "UnprovenConstraint_Kd: return H<T>.each(g@ref)", 0)]
-    [InlineData("nx-i", B + "struct P2<X, Y>\n    public init() => ()\nstruct H<U>\n    public func each<V, F>(f: ref/F) -> i32\n        F is Callable<ref, (P2<U, V>) -> i32>\n        return 1\n" + KeepMember + Go + "    let g = func (x: P2<B, i64>) -> i32 => 1\n    return H<T>.each(g@ref)\n", "UnprovenConstraint_Kd: return H<T>.each(g@ref)", 0)]
+    [InlineData("ln-i", "alias One\nalias Two\n" + B + Free + "(ref/[4 of i32]) -> i32" + FreeKeep + "func go<length M>() -> i32\n    let g = func (x: ref/[M of i32]) -> i32 => 1\n    return each(g@ref)\n", "UnprovenConstraint_Kd: return each(g@ref)", 0)]
+    [InlineData("lnr-v", "alias One\nalias Two\n" + B + Free + "(ref/[4 of i32]) -> i32" + FreeKeep + "func go<length M>() -> i32\n    let g = func (x: ref/[3 of i32]) -> i32 => 1\n    return each(g@ref)\n", "", 2)]
+    [InlineData("pt-i", B + "struct H<s/U>\n    s is owner or ref\n" + Member + "(U) -> i32" + MemberKeep + GoPair + "    s2 is owner or ref\n    let g = func (y: B) -> i32 => 1\n    return H<s2/T>.each(g@ref, 0@i32)\n", "UnprovenConstraint_Kd: return H<s2/T>.each(g@ref, 0@i32)", 0)]
+    [InlineData("pt-v", B + "struct H<s/U>\n    s is owner or ref\n" + Member + "(U) -> i32" + MemberKeep + GoPair + "    s2 is owner or ref\n    let g = func (y: T) -> i32 => 1\n    return H<s2/T>.each(g@ref, 0@i32)\n", "", 1)]
+    [InlineData("pl-i", B + "struct H<s/U>\n    s is owner or ref or uniq\n" + Member + "(s/B) -> i32" + MemberKeep + GoPair + "    s2 is ref or uniq\n    let g = func (y: ref/B) -> i32 => 1\n    return H<s2/T>.each(g@ref, 0@i32)\n", "UnprovenConstraint_Kd: return H<s2/T>.each(g@ref, 0@i32)", 0)]
+    [InlineData("pl-v", B + "struct H<s/U>\n    s is owner or ref or uniq\n" + Member + "(s/B) -> i32" + MemberKeep + GoPair + "    s2 is ref or uniq\n    let g = func (y: s2/B) -> i32 => 1\n    return H<s2/T>.each(g@ref, 0@i32)\n", "", 1)]
+    [InlineData("plr-v", B + "struct H<s/U>\n    s is owner or ref or uniq\n" + Member + "(s/B) -> i32" + MemberKeep + GoPair + "    s2 is uniq\n    let g = func (y: ref/B) -> i32 => 1\n    return H<s2/T>.each(g@ref, 0@i32)\n", "", 2)]
+    [InlineData("ps2r-v", B + "struct H<s/U>\n" + Member + "(s/U) -> i32" + MemberKeep + GoPair + "    s2 is uniq\n    let g = func (y: ref/B) -> i32 => 1\n    return H<s2/T>.each(g@ref, 0@i32)\n", "", 2)]
+    [InlineData("mx-i", B + "struct H<U>\n    public func each<V, F>(f: ref/F, k: i32) -> i32\n        F is Callable<ref, (U, V) -> i32>\n        return 1\n" + KeepMember + Go + "    let g = func (x: B, y: i64) -> i32 => 1\n    return H<T>.each(g@ref, 0@i32)\n", "UnprovenConstraint_Kd: return H<T>.each(g@ref, 0@i32)", 0)]
+    [InlineData("nx-i", B + "struct P2<X, Y>\n    public init() => ()\nstruct H<U>\n    public func each<V, F>(f: ref/F, k: i32) -> i32\n        F is Callable<ref, (P2<U, V>) -> i32>\n        return 1\n" + KeepMember + Go + "    let g = func (x: P2<B, i64>) -> i32 => 1\n    return H<T>.each(g@ref, 0@i32)\n", "UnprovenConstraint_Kd: return H<T>.each(g@ref, 0@i32)", 0)]
     [InlineData("gp-v", B + "func each<V, F>(f: ref/F) -> i32\n    F is Callable<ref, (V) -> i32>\n    return 1\nfunc each<F>(f: ref/F, tag: i32 = 0) -> i32\n    return 2\n" + Go + "    let g = func (x: T) -> i32 => 1\n    return each(g@ref)\n", "", 1)]
-    [InlineData("clo2-v", B + "func each<U, F>(u: Option<U>, f: ref/F) -> i32\n    F is Callable<ref, (U) -> i32>\n    return 1\nfunc each<U, F>(u: Option<U>, f: ref/F, tag: i32 = 0) -> i32\n    return 2\n" + Go + "    let g = func (x: B) -> i32 => 1\n    let none: Option<T> = .None\n    return each(none@move, g@ref)\n", "", 2)]
-    [InlineData("wk-v", B + "struct H<U>\n    public func each<F>(f: ref/F, tag: i32 = 0) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\n    public func each<F>(f: ref/F) -> i32\n        return 2\n" + Go + "    let g = func (x: B) -> i32 => 1\n    return H<T>.each(g@ref)\n", "", 2)]
-    [InlineData("dfx-i", B + "struct H<U>\n    public func each<F>(f: ref/F, tag: i32 = 0) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\n    public func each<F>(f: ref/F, tag: i64 = 0) -> i32\n        F is Callable<ref, (B) -> i32>\n        return 2\n" + Go + "    let g = func (x: B) -> i32 => 1\n    return H<T>.each(g@ref)\n", "AmbiguousBinding_Kd: return H<T>.each(g@ref)", 0)]
-    [InlineData("dfx-v", B + "struct H<U>\n    public func each<F>(f: ref/F, tag: i32 = 0) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\n    public func each<F>(f: ref/F, tag: i64 = 0) -> i32\n        F is Callable<ref, (B) -> i32>\n        return 2\n" + Go + "    let g = func (x: B) -> i32 => 1\n    return H<i64>.each(g@ref)\n", "", 2)]
+    [InlineData("clo2-v", "alias One\nalias Two\n" + B + "internal group One\n    internal func each<U, F>(u: Option<U>, f: ref/F) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\ninternal group Two\n    internal func each<U, F>(u: Option<U>, f: ref/F, tag: i32 = 0) -> i32\n        return 2\n" + Go + "    let g = func (x: B) -> i32 => 1\n    let none: Option<T> = .None\n    return each(none@move, g@ref)\n", "", 2)]
+    [InlineData("wk-v", B + "struct H<U>\n    public func each<F>(f: ref/F, k: i32, tag: i32 = 0) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\n    public func each<F, K>(f: ref/F, k: K) -> i32\n        return 2\n" + Go + "    let g = func (x: B) -> i32 => 1\n    return H<T>.each(g@ref, 0@i32)\n", "", 2)]
+    [InlineData("dfx-i", B + "struct H<U>\n    public func each<F>(f: ref/F, k: i32, tag: i32 = 0) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\n    public func each<F, K>(f: ref/F, k: K, tag: i64 = 0) -> i32\n        F is Callable<ref, (B) -> i32>\n        return 2\n" + Go + "    let g = func (x: B) -> i32 => 1\n    return H<T>.each(g@ref, 0@i32)\n", "AmbiguousBinding_Kd: return H<T>.each(g@ref, 0@i32)", 0)]
+    [InlineData("dfx-v", B + "struct H<U>\n    public func each<F>(f: ref/F, k: i32, tag: i32 = 0) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\n    public func each<F, K>(f: ref/F, k: K, tag: i64 = 0) -> i32\n        F is Callable<ref, (B) -> i32>\n        return 2\n" + Go + "    let g = func (x: B) -> i32 => 1\n    return H<i64>.each(g@ref, 0@i32)\n", "", 2)]
     [InlineData("inc-i", B + "func each<F>(f: ref/F, a: i32, b: ref/i64) -> i32\n    F is Callable<ref, (B) -> i32>\n    return 1\nfunc each<F>(f: ref/F, a: ref/i64, b: i32) -> i32 => 2\n" + Go + "    let g = func (x: T) -> i32 => 1\n    return each(g@ref, 5, 6)\n", "AmbiguousBinding_Kd: return each(g@ref, 5, 6)", 0)]
-    [InlineData("pw-o-i", B + "struct H<U>\n    public func each<F>(f: ref/F, k: (i32) -> i32) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\n    public func each<F>(f: ref/F, k: (i32) -> i32, tag: i32 = 0) -> i32\n        return 2\n" + Go + "    T is Owned\n    let g = func (x: B) -> i32 => 1\n    return H<T>.each(g@ref, func (x: i32) -> i32 => x)\n", "UnprovenConstraint_Kd: return H<T>.each(g@ref, func (x: i32) -> i32 => x)", 0)]
+    [InlineData("pw-o-i", B + "struct H<U>\n    public func each<F, K>(f: ref/F, k: (i32) -> i32, n: K) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\n    public func each<F>(f: ref/F, k: (i32) -> i32, n: i32, tag: i32 = 0) -> i32\n        return 2\n" + Go + "    T is Owned\n    let g = func (x: B) -> i32 => 1\n    return H<T>.each(g@ref, func (x: i32) -> i32 => x, 0@i32)\n", "UnprovenConstraint_Kd: return H<T>.each(g@ref, func (x: i32) -> i32 => x, 0@i32)", 0)]
     [InlineData("er-o-v", Erasure + "    let g = func (x: B) -> i32 => 1\n    return H<T>.each(g@move)\n", "", 2)]
     [InlineData("ae-o-v", Erasure + "    return H<T>.each(func (x: B) -> i32 => 1)\n", "", 2)]
     [InlineData("ft-o-v", Erasure + "    let h: (B) -> i32 = func (x: B) -> i32 => 1\n    return H<T>.each(h@move)\n", "", 2)]
-    [InlineData("an-i", HU + Go + "    return H<T>.each(func (x: B) -> i32 => 1)\n", "UnprovenConstraint_Kd: return H<T>.each(func (x: B) -> i32 => 1)", 0)]
-    [InlineData("an-v", HU + Go + "    return H<T>.each(func (x: T) -> i32 => 1)\n", "", 1)]
-    [InlineData("anr-v", HU + Go + "    return H<B>.each(func (x: i64) -> i32 => 1)\n", "", 2)]
-    [InlineData("ano-i", B + "struct H<U>\n    public func each<F>(f: F) -> i32\n        F is Callable<owner, (U) -> i32>\n        return 1\n    public func each<F>(f: F, tag: i32 = 0) -> i32\n        return 2\n" + Go + "    return H<T>.each(func (x: B) -> i32 => 1)\n", "UnprovenConstraint_Kd: return H<T>.each(func (x: B) -> i32 => 1)", 0)]
-    [InlineData("andx-i", B + "struct H<U>\n    public func each<F>(f: ref/F, tag: i32 = 0) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\n    public func each<F>(f: ref/F, tag: i64 = 0) -> i32\n        F is Callable<ref, (B) -> i32>\n        return 2\n" + Go + "    return H<T>.each(func (x: B) -> i32 => 1)\n", "AmbiguousBinding_Kd: return H<T>.each(func (x: B) -> i32 => 1)", 0)]
-    [InlineData("andr-v", B + "struct H<U>\n    public func each<F>(f: ref/F, tag: i32 = 0) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\n    public func each<F>(f: ref/F, tag: i64 = 0) -> i32\n        F is Callable<ref, (B) -> i32>\n        return 2\n" + Go + "    return H<i64>.each(func (x: B) -> i32 => 1)\n", "", 2)]
-    [InlineData("andr2-v", B + "struct H<U>\n    public func each<F>(f: ref/F, tag: i32 = 0) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\n    public func each<F>(f: ref/F, tag: i64 = 0) -> i32\n        F is Callable<ref, (B) -> i32>\n        return 2\n" + Go + "    return H<i64>.each(func (x: i64) -> i32 => 1)\n", "", 1)]
-    [InlineData("anp-v", HU + Go + "    T is B\n    return H<T>.each(func (x: B) -> i32 => 1)\n", "", 1)]
-    [InlineData("ann-v", HU + Go + "    return H<T>.each(func (x: T) -> Never => $abort(\"no\"))\n", "", 1)]
-    [InlineData("anar-v", HU + Go + "    return H<B>.each(func (x: B, y: B) -> i32 => 1)\n", "", 2)]
-    [InlineData("anrh-v", HU + Go + "    return H<B>.each(func (x: B) -> i64 => 1)\n", "", 2)]
-    [InlineData("anrs2-i", B + "struct H<U>\n" + Member + "(i32) -> U" + MemberKeep + Go + "    return H<T>.each(func (x: i32) -> B => $abort(\"no\"))\n", "UnprovenConstraint_Kd: return H<T>.each(func (x: i32) -> B => $abort(\"no\"))", 0)]
+    [InlineData("an-i", HU + Go + "    return H<T>.each(func (x: B) -> i32 => 1, 0@i32)\n", "UnprovenConstraint_Kd: return H<T>.each(func (x: B) -> i32 => 1, 0@i32)", 0)]
+    [InlineData("an-v", HU + Go + "    return H<T>.each(func (x: T) -> i32 => 1, 0@i32)\n", "", 1)]
+    [InlineData("anr-v", HU + Go + "    return H<B>.each(func (x: i64) -> i32 => 1, 0@i32)\n", "", 2)]
+    [InlineData("ano-i", B + "struct H<U>\n    public func each<F, K>(f: F, k: K) -> i32\n        F is Callable<owner, (U) -> i32>\n        return 1\n    public func each<F>(f: F, k: i32, tag: i32 = 0) -> i32\n        return 2\n" + Go + "    return H<T>.each(func (x: B) -> i32 => 1, 0@i32)\n", "UnprovenConstraint_Kd: return H<T>.each(func (x: B) -> i32 => 1, 0@i32)", 0)]
+    [InlineData("andx-i", B + "struct H<U>\n    public func each<F>(f: ref/F, k: i32, tag: i32 = 0) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\n    public func each<F, K>(f: ref/F, k: K, tag: i64 = 0) -> i32\n        F is Callable<ref, (B) -> i32>\n        return 2\n" + Go + "    return H<T>.each(func (x: B) -> i32 => 1, 0@i32)\n", "AmbiguousBinding_Kd: return H<T>.each(func (x: B) -> i32 => 1, 0@i32)", 0)]
+    [InlineData("andr-v", B + "struct H<U>\n    public func each<F>(f: ref/F, k: i32, tag: i32 = 0) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\n    public func each<F, K>(f: ref/F, k: K, tag: i64 = 0) -> i32\n        F is Callable<ref, (B) -> i32>\n        return 2\n" + Go + "    return H<i64>.each(func (x: B) -> i32 => 1, 0@i32)\n", "", 2)]
+    [InlineData("andr2-v", B + "struct H<U>\n    public func each<F>(f: ref/F, k: i32, tag: i32 = 0) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\n    public func each<F, K>(f: ref/F, k: K, tag: i64 = 0) -> i32\n        F is Callable<ref, (B) -> i32>\n        return 2\n" + Go + "    return H<i64>.each(func (x: i64) -> i32 => 1, 0@i32)\n", "", 1)]
+    [InlineData("anp-v", HU + Go + "    T is B\n    return H<T>.each(func (x: B) -> i32 => 1, 0@i32)\n", "", 1)]
+    [InlineData("ann-v", HU + Go + "    return H<T>.each(func (x: T) -> Never => $abort(\"no\"), 0@i32)\n", "", 1)]
+    [InlineData("anar-v", HU + Go + "    return H<B>.each(func (x: B, y: B) -> i32 => 1, 0@i32)\n", "", 2)]
+    [InlineData("anrh-v", HU + Go + "    return H<B>.each(func (x: B) -> i64 => 1, 0@i32)\n", "", 2)]
+    [InlineData("anrs2-i", B + "struct H<U>\n" + Member + "(i32) -> U" + MemberKeep + Go + "    return H<T>.each(func (x: i32) -> B => $abort(\"no\"), 0@i32)\n", "UnprovenConstraint_Kd: return H<T>.each(func (x: i32) -> B => $abort(\"no\"), 0@i32)", 0)]
     [InlineData("anos-v", B + "struct H<U>\n    public func each<F, V>(f: ref/F) -> i32\n        F is Callable<ref, (U, V) -> i32>\n        return 1\n    public func each<F>(f: ref/F, tag: i32 = 0) -> i32\n        F is Callable<ref, (i64, i32) -> i32>\n        return 2\n" + Go + "    return H<B>.each(func (x: i64, y) -> i32 => 1)\n", "", 2)]
     [InlineData("anosb-v", B + "struct H<U>\n    public func each<F, V>(f: ref/F) -> i32\n        F is Callable<ref, (U, V) -> i32>\n        return 1\n    public func each<F>(f: ref/F, tag: i32 = 0) -> i32\n        F is Callable<ref, (i64, i32) -> i32>\n        return 2\n" + Go + "    return H<B>.each(func (x: i64, y: i32) -> i32 => 1)\n", "", 2)]
     [InlineData("rv-ane-v", B + "struct H<U>\n    public func each<V>(f: (U, V) -> i32) -> i32\n        return 1\n    public func each(f: (i64, i32) -> i32, tag: i32 = 0) -> i32\n        return 2\nfunc go() -> i32\n    return H<B>.each(func (x: i64, y) -> i32 => 1)\n", "", 2)]
-    [InlineData("tupr-v", B + "struct H<U>\n    public func each<F>(p: (F, i32)) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\n    public func each<F>(p: (F, i32), tag: i32 = 0) -> i32\n        return 2\n" + Go + "    return H<B>.each((func (x: i64) -> i32 => 1, 5))\n", "", 2)]
+    [InlineData("tupr-v", B + "struct H<U>\n    public func each<F, K>(p: (F, i32), k: K) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\n    public func each<F>(p: (F, i32), k: i32, tag: i32 = 0) -> i32\n        return 2\n" + Go + "    return H<B>.each((func (x: i64) -> i32 => 1, 5), 0@i32)\n", "", 2)]
     [InlineData("tup-i", B + "struct H<U>\n    public func each<F>(p: (F, i32)) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\n" + Go + "    return H<T>.each((func (x: B) -> i32 => 1, 5))\n", "UnprovenConstraint_Kd: return H<T>.each((func (x: B) -> i32 => 1, 5))", 0)]
-    [InlineData("sma-v", B + "struct H<U>\n" + Member + "(U) -> i32>\n        return 1\n    public func each<F>(f: ref/F, tag: i32 = 0) -> i32\n        F is Callable<ref, (ref/B) -> i32>\n        return 2\n" + Go + "    return H<B>.each(func (x: ref/B) -> i32 => 1)\n", "", 2)]
+    [InlineData("sma-v", B + "struct H<U>\n" + Member + "(U) -> i32>\n        return 1\n    public func each<F>(f: ref/F, k: i32, tag: i32 = 0) -> i32\n        F is Callable<ref, (ref/B) -> i32>\n        return 2\n" + Go + "    return H<B>.each(func (x: ref/B) -> i32 => 1, 0@i32)\n", "", 2)]
     [InlineData("aneuo-v", B + "struct H<U>\n    public func each<V>(f: (U, V) -> i32) -> i32\n        return 1\n    public func each(f: (B, i32) -> i32, tag: i32 = 0) -> i32\n        return 2\n" + Go + "    T is Owned\n    return H<T>.each(func (x: B, y) -> i32 => 1)\n", "", 2)]
     [InlineData("aneubo-v", B + "struct H<U>\n    public func each<V>(f: (U, V) -> i32) -> i32\n        return 1\n    public func each(f: (B, i32) -> i32, tag: i32 = 0) -> i32\n        return 2\n" + Go + "    T is Owned\n    return H<T>.each(func (x: B, y: i32) -> i32 => 1)\n", "", 2)]
     [InlineData("opt-v", "func each<T>(x: Option<T>) -> i32\n    return 1\nfunc each(x: (i32) -> i32, tag: i32 = 0) -> i32\n    return 2\nfunc go() -> i32\n    return each(func (x: i32) -> i32 => x)\n", "", 2)]

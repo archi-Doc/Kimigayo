@@ -821,7 +821,7 @@ to Obsolete as superseded."
 
 ## 2026-10-20 — As naming syntax
 
-- [As Naming Syntax and Implementation Plan](../implementing/2026-10-20%20As%20Naming%20Syntax%20and%20Implementation%20Plan.md):
+- [As Naming Syntax and Implementation Plan](Changes/2026-10-20%20As%20Naming%20Syntax%20and%20Implementation%20Plan.md):
   一部取り込み (open), registered 2026-12-26 with its revision. No section is integrated or frozen; implementation is
   unverified, and no support claim follows from this registration.
 - Revision 2026-12-26, by the owner's instruction: `external as internal` stays for parameter names, and a named alias takes
@@ -893,7 +893,7 @@ names, with the owner's package approval (R4-M74 OQ2) or under BU's planning.
   described (the causal explanation is the plan's C0 to confirm). `S5Probe.cs`'s helper chains are not G170's (no Copy-proof
   evidence; the Transferable plan §5.3). Use: PLAN G170 restated and STATUS's Types and Contracts row; the candidate plan for
   BU's planning (C0–C4).
-- [G172 Associated Value Inference](../implementing/2026-10-20%20G172%20Associated%20Value%20Inference%20Plan.md) — useful (BU).
+- [G172 Associated Value Inference](Changes/2026-10-20%20G172%20Associated%20Value%20Inference%20Plan.md) — useful (BU).
   SPEC 8.5.5's PA/PB example is rejected in both declaration orders; requirement order has no effect today, so the plan's
   order-dependent step 2 of §1 is not needed to explain the failure (whole-batch withholding is consistent with it; untested);
   `alt` is accepted with E first (D.X = E.W = `i32`) and rejected with D first; the exclusion chains' diagnostics change with
@@ -2486,7 +2486,7 @@ An agent that wrote nothing of the plan or of Q-1746 went through the whole file
 ## 2026-12-29 — As Naming in SPEC
 
 Built by Q-1747 (S1 in W-718, S2 to S6 in W-721; DECISIONS R7-M783) on the owner's order of the same day (DECISIONS Q82). A reader who wrote none of it checked every changed sentence
-(`artifacts/units/f-repairs/q1747/review-docs.md`). The plan stays in `implementing/` until its S7 and its last check: 一部取り込み, its §2 integrated and frozen.
+(`artifacts/units/f-repairs/q1747/review-docs.md`). The plan was checked and closed on the same day (the last entry of the day).
 
 | Plan | SPEC |
 | --- | --- |
@@ -2511,3 +2511,21 @@ Built by Q-1750 (W-721; DECISIONS R7-M784) on the owner's order of the same day 
 | The rules that named `replace` | 3.5.1, 5.7, 6.3.4 (example), 12.7.1, 15.6.2, 15.6.3 with its example, 15.6.6, 15.6.7 (example), 16.4 |
 
 - LIBRARY 5.1, STATUS and DIAGNOSTICS change with it; `docs/examples/WholeValueReplacement` and Milestone 17 are in the unit. GUIDE and SPECJ wait for the owner's order.
+
+## 2026-12-29 — As Naming closed
+
+An agent that wrote nothing of the plan or of Q-1747 went through the whole file on dev f3e97fbd2 (`artifacts/units/k-owner/w722/asname-last/check.md`): 91 items, 88 met, 3 not applicable, no defect found.
+
+- `Changes/2026-10-20 As Naming Syntax and Implementation Plan.md`: 取り込み済み (closed 2026-12-29), moved from `implementing/` with a status line added; the whole file is now frozen. Its rules are in SPEC as the entry of the same day above lists them.
+- After the first reading: six clause rules had no stored test (S2b); they have one now (W-722). The parser benchmarks of §5 ran beside other work and show nothing; the quiet slot of W-721 (warm and cold, all within) stands for them.
+- Departure: §3.1's `RecordRecovery` was not built (DECISIONS R7-M783).
+- GUIDE and SPECJ have the new forms already.
+
+## 2026-12-29 — G172 Associated Value Inference closed
+
+An agent that built nothing of the plan went through the whole file on dev 924990821 (`artifacts/units/k-owner/w723/g172-last/check.md`), with about 5,400 stored programs: 90 items, 78 met, 10 replaced by a decision, 1 no longer applies, 1 not met whole. No INVALID program was accepted and nothing crashed.
+
+- `Changes/2026-10-20 G172 Associated Value Inference Plan.md`: 取り込み済み (closed 2026-12-29), moved from `implementing/` with its status line changed; the whole file is now frozen. Its units: Q-1611 (W-682), Q-1655 (W-681, W-684), Q-1662 (W-687), Q-1668 (W-688), Q-1670 (W-690, W-693), Q-1694a, b, c (W-697, W-699, W-710), Q-1717 (W-710), Q-1724 (W-715, W-722).
+- Not met whole: row 78, a false `IncompatibleContractImplementation_Kd` beside a value at its limit; 15 stored programs of one form, refused either way: PLAN G3554.
+- Its cost: small dense rings of definitions take longer since Q-1724: PLAN G4018.
+- What the plan leaves as limits: PLAN G3554, G3934 to G3936, G3938, G3537, G3697, G3725, G3932, G3933, G3968, G3969, G3973, G1392, G1908, G1909, G838, G3781; UNSETTLED_CODE UC10 to UC17.

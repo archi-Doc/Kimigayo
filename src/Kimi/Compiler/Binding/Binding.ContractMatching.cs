@@ -217,12 +217,12 @@ public sealed partial class Binding
         var view = this.InferenceRequestOpen;
 
         // SPEC 23.1.2 (G1141-B2): the guard reads the check's own verdicts and its owners' facts, never another check's state of the
-        // clause or the identity: the path's records, the clause's own verdict (ClauseFailed), TypeHeight's refusal, the Duplicate group
-        // (a later member is the group's record; its first is verified), the premises and declaration contexts the check consults, and an
+        // clause or the identity: the path's records, the clause's own verdict (ClauseFailed), TypeHeight's refusal, the clause's Duplicate
+        // (one with an earlier clause it collides with has its record; any other is verified), the premises and declaration contexts the check consults, and an
         // inferred binding of the clause on an inline cycle (InlineLayouts, SPEC 6.2).
         PremiseFailure? premise = null;
         if (conformance.Invalid || HirTables.ClauseFailed(conformance.Declaration) || this.HeightRefused(conformance) ||
-            !ReferenceEquals(this.FirstDuplicateDeclaration(conformance.Declaration), conformance.Declaration) ||
+            this.IsLaterDuplicate(conformance.Declaration) ||
             (this.scopes.TryGetValue(conformance.Contract.Declaration, out var contractScope) && (premise = this.FailedContractPremise(contractScope)) is not null) ||
             this.InvalidDeclarationContext(conformance.Contract.Declaration) || this.InvalidDeclarationContext(conformance.Type.Declaration) ||
             (!this.ChecksOwnSite(conformance.Use) && (premise = this.ConsultsFailedPremise(conformance.Scope.Parent)) is not null) ||
@@ -246,9 +246,9 @@ public sealed partial class Binding
             {
                 this.ErrorFrom(context); // The failed declaration the check reads.
             }
-            else if (!ReferenceEquals(this.FirstDuplicateDeclaration(conformance.Declaration), conformance.Declaration))
+            else if (this.IsLaterDuplicate(conformance.Declaration))
             {
-                this.ErrorFrom(conformance.Use); // The repeated clause, whose record its group's is.
+                this.ErrorFrom(conformance.Use); // The later clause, whose record is its Duplicate.
             }
             else if (premise is not null)
             {
