@@ -41,19 +41,19 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
     public static TheoryData<string, string> PremisedCopies => new()
     {
         { "a bare Copy", "func f<T>(t: T) -> T\n    T is Copy\n    return t\n" },
-        { "a discarded Place", "func f<s/T>(t: s/T) -> ()\n    s is owner\n    T is Copy\n    _ = t\n" },
+        { "a Place as a statement", "func f<T>(t: T)\n    T is Copy\n    t\n" },
         { "a Scalar behind a reference", "func f<I>(r: ref/I) -> I\n    I is PrimitiveInteger\n    return r\n" },
         { "a Closure's capture", "func f<T>(t: T) -> ()\n    T is Copy\n    let c = func [t] () -> i32 => 0\n" },
         { "a Closure's body", "func f<T>(t: T) -> () -> T\n    T is Copy\n    T is Owned\n    return func [t@move] () -> T => t\n" },
         { "an accessor", "struct S<T>\n    T is Copy\n    public let a: T\n    public computed b: T\n        get() -> T => self.a\n    public init(a: T) => self.a = a@move\n" },
-        { "a constructor's initializer", "func make<T>() -> T => $abort(\"no\")\nstruct S<T>\n    T is Copy\n    public let a: (T, T) = match make<T>()\n        let x => (x, x)\n    public init() => ()\n" },
-        { "a Layer's initializer", "func make<T>() -> T => $abort(\"no\")\nstruct S<T>\n    T is Copy\n    public let a: (T, T) = match make<T>()\n        let x => (x, x)\n" },
-        { "a static", "func make<T>() -> T => $abort(\"no\")\nstruct S<T>\n    T is Copy\n    group G\n        public let a: (T, T) = match make<T>()\n            let x => (x, x)\n    public init() => ()\n" },
+        { "a constructor's initializer", "group G\n    public func make<T>() -> T => $abort(\"no\")\nstruct S<T>\n    T is Copy\n    public let a: (T, T) = match G.make<T>()\n        let x => (x, x)\n    public init() => ()\n" },
+        { "a Layer's initializer", "group G\n    public func make<T>() -> T => $abort(\"no\")\nstruct S<T>\n    T is Copy\n    public let a: (T, T) = match G.make<T>()\n        let x => (x, x)\n" },
+        { "a static", "struct Token<T>\n    Self is Copy when T is Owned\n    public let n: i32 = 0\n    public init() => ()\ngroup G\n    public let a: Token<i32> = Token<i32>.init()\n    public let b: Token<i32> = a\n" },
         { "a top-level statement", "struct Token<T>\n    Self is Copy when T is Owned\n    public let n: i32 = 0\n    public init() => ()\nlet a = Token<i32>.init()\nlet b = a\n" },
         { "a composed Type of an override's premise", "open struct Base<T>\n    public init() => ()\n    public virtual func f(self: objref/Self, x: ref/T) -> T\n        T is Copy\n        return x@follow\nstruct Derived<U> : Base<(U, i32)>\n    public init() : base() => ()\n    override func f(self: objref/Self, x: ref/(U, i32)) -> (U, i32) => x@follow\n" },
         { "a default and its copy at a call", "func make<T>() -> T => $abort(\"no\")\nfunc g<T>(t: T, v: (T, T) = (t, t)) -> ()\n    T is Copy\nfunc f<U>()\n    U is Copy\n    g(make<U>())\n" },
-        { "a compound assignment", "func f<I>(a: uniq/I, b: I)\n    I is PrimitiveInteger\n    a@follow += b\n" },
-        { "a position", "func f<I>(a: Slice<i32>, i: I, j: I) -> i32\n    I is PrimitiveInteger\n    return a[i + j]\n" },
+        { "a compound assignment", "func f<I>(a: uniq/I, b: I)\n    I is PrimitiveInteger\n    a@follow += b@move\n" },
+        { "a position", "func f<I>(a: Slice<i32>, i: I, j: I) -> i32\n    I is PrimitiveInteger\n    return a[i@move + j@move]\n" },
         { "an integer literal's Pattern", "func f<I>(o: Option<I>) -> i32\n    I is PrimitiveInteger\n    return match o@move\n        .Some(5) => 1\n        _ => 2\n" },
     };
 
@@ -1221,8 +1221,10 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
     [MemberData(nameof(PremisedCopies))]
     public void ACopyThatPremisesDecideIsReadFromItsNode(string way, string source)
     {
-        var program = MirBuildTest.Compile(source).BuildMir();
-        Assert.True(program.Findings.Count == 0, $"{way}: {string.Join("; ", program.Findings)}");
+        var c = MirBuildTest.Compile(source);
+        Assert.True(c.Binding.Result.IsComplete, $"{way}: {MinimalEmissionTest.Describe(c)}");
+        var findings = c.BuildMir().Findings;
+        Assert.True(findings.Count == 0, $"{way}: {string.Join("; ", findings)}");
     }
 
     // DECISIONS BU-88: a Copy whose Type premises prove Copy, by the analyses' door (TyCtxt.Copies), but no node of the body Copies is an Unpublished

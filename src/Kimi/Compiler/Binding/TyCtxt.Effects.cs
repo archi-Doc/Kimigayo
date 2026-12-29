@@ -11,8 +11,8 @@ namespace Kimi.Compiler;
 internal sealed partial class TyCtxt
 {
     private readonly Dictionary<BindingSymbol, CopyFacts> copies = new(); // By the definition's declaration symbol, never an instance's (a symbol is its declaration's identity, MirDefKey's), a view (ResetViews).
-    private CopyFacts? topLevelCopies; // A module's top-level statements' (definition null): the library root's premises (a view, ResetViews).
     private readonly Dictionary<SourceRef, CopyFacts> copied = new(); // By the body's syntax (MirBody.Source), a view (ResetViews).
+    private CopyFacts? topLevelCopies; // A module's top-level statements' (definition null): the library root's premises (a view, ResetViews).
     private bool callsRowsChecked; // Whether CheckCallsRows has held: the catalog's Calls rows are checked once, not at each read.
 
     // SPEC 8.11.2, 22.1, 22.6: what a function without a MIR body is, the one decider, from facts fixed when Binding is final: an
