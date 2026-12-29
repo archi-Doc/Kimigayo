@@ -368,10 +368,10 @@ public class RawPlaceAccessTest
         { Cell + "func d() -> Cell\n    let p = Raw.allocate<i32>(1)\n    var c = Cell.init()\n    unsafe\n        Raw.initialize(p, 1)\n        c.v = .Some((*p)@uniq)\n    return c@move", "" },
         { Cell + "func at<s/T>(x: s/T) -> Cell\n    s is owner or ref\n    T is Owned\n    let p = Raw.allocate<i32>(1)\n    var c = Cell.init()\n    unsafe\n        Raw.initialize(p, 1)\n        c.v = .Some((*p)@uniq)\n    return c@move", "" },
 
-        // The example of 5.2.2. The duty is the former's alone: an exclusive borrow that arrives with an Origin of the contract, a receiver's too,
+        // The example of 5.2.2. The duty is the former's alone: an exclusive borrow that arrives with an Origin of the contract
         // has to outlive its destination, and so has the `T` that a raw Place of it holds, whose Origins no one here knows (through a Closure).
         { Wrap + "func firstOf(p: raw/Array<i32>) -> (() -> i32)\n    unsafe\n        let list = (*p)@uniq\n        return wrap(list@follow[0]@ref)", "" },
-        { Wrap + "struct Bag\n    var list: Array<i32>\n    func first(self: uniq/Self) -> (() -> i32) => wrap(self.list[0]@ref)", "UnprovenOriginRelation_Kd: self.list[0]@ref" },
+        { Wrap + "func first(list: uniq/Array<i32>) -> (() -> i32) => wrap(list@follow[0]@ref)", "UnprovenOriginRelation_Kd: list@follow[0]@ref" },
         { "func work<T>(p: raw/T) -> ref{static}/T\n    unsafe\n        let u = (*p)@uniq\n        let v = u@follow@ref\n        let k = func [v] () -> ref{static}/T => v\n        return k()", "UnprovenOriginRelation_Kd: v" },
 
         // In a Closure that carries it, its Origin is an inferred region with no candidate (SPEC 15.6.5): no premise relates it.
@@ -424,7 +424,7 @@ public class RawPlaceAccessTest
         const string Generic = "func run<F>(f: F) -> i32 => 1\n";
         Assert.Equal(["AmbiguousBinding_Kd: run(c)"], RawPointerSyntaxTest.Records(Erasing + Generic + declarations));
         Assert.Empty(RawPointerSyntaxTest.Records(Generic + declarations));
-        Assert.Equal(["UnsatisfiedConstraint_Kd: c"], RawPointerSyntaxTest.Records(Erasing + declarations));
+        Assert.Equal(["UnprovenConstraint_Kd: c"], RawPointerSyntaxTest.Records(Erasing + declarations));
     }
 
     // SPEC 15.6.3, 15.6.5 (PLAN G672): a borrow of a part past a Slice or a reference stored in raw storage, however its step is

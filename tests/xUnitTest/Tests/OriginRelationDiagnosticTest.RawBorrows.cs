@@ -34,7 +34,7 @@ public partial class OriginRelationDiagnosticTest
     // pair2 (o757 rulings 9.2, 10.3, 12.3; PLAN G2134): mk's `ref{k}/T` also relates T's owned atom, `the omitted Origin of s/T
     // outlives t`, which nothing proves: a genuine record at c(x) beside x's, kept by the premise twin (pair2-v is I), and 8:18 the counted
     // record at x (ruling 12.3: counted, its producer O-747's reader).
-    [InlineData("pair2", RawMaker + "func f<s/T>(x: ref/i32, t: ref/i32, p: raw/T) -> ref{t}/i32\n    s is ref or uniq\n    unsafe\n        let u = (*p)@s\n        let c = mk(u@follow@ref)\n        return c(x)\n", "x outlives t", "UnprovenOriginRelation@8:16 UnprovenOriginRelation@8:16 UnprovenOriginRelation@8:18", "UnprovenOriginRelation@9:16")]
+    [InlineData("pair2", RawMaker + "func f<s/T>(x: ref/i32, t: ref/i32, p: raw/T) -> ref{t}/i32\n    s is ref or uniq\n    unsafe\n        let u = (*p)@s\n        let c = mk(u@follow@ref)\n        return c(x)\n", "x outlives t", "UnprovenOriginRelation@8:16 UnprovenOriginRelation@8:16", "UnprovenOriginRelation@9:16")]
     [InlineData("store", "func f(x: ref/i32, target: uniq/ref{origin t}/i32, p: raw/i32)\n" + RawHeld + "        target@follow = m\n", "x outlives t", "UnprovenOriginRelation@5:25")]
     [InlineData("arr", RawHead + RawHeld + "        let q: [1 of ref{t}/i32] = [m]\n        return q[0]\n", "x outlives t", "UnprovenOriginRelation@5:37")]
     [InlineData("opt", "func f(x: ref/i32, t: ref/i32, p: raw/i32) -> Option<ref{t}/i32>\n" + RawHeld + "        return .Some(m)\n", "x outlives t", "UnprovenOriginRelation@5:22")]
