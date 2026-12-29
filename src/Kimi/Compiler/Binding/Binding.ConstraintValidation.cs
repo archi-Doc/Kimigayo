@@ -75,6 +75,15 @@ public sealed partial class Binding
         return admitted;
     }
 
+    /// <summary>Gets the Semantics cases that a pair binder gives a body (SPEC 8.15.2): its admitted set, or each of the nine where the premises leave the
+    /// set empty, so a body always has cases. Whoever lists cases reads it; whoever asks a requirement on the Semantics reads the set
+    /// (<see cref="AdmittedSemantics"/>), whose emptiness is the Error of the premises (8.3.4).</summary>
+    /// <param name="whole">The pair's whole Type.</param>
+    /// <param name="scope">The scope whose premises apply.</param>
+    /// <returns>The cases, never None.</returns>
+    internal SemanticsMask BodyCases(BoundType whole, BindingScope scope)
+        => this.AdmittedSemantics(whole, scope) is not SemanticsMask.None and var admitted ? admitted : SemanticsMask.All;
+
     /// <summary>Tests whether a constraint speaks only about the Semantics of <paramref name="whole"/>; other premises never restrict its admitted set (SPEC 8.3).</summary>
     private static bool SemanticsPremise(BoundConstraint constraint, BoundType whole)
         => constraint.Kind switch
@@ -369,18 +378,25 @@ public sealed partial class Binding
     }
 
     // SPEC 8.3.4 (F's C2/C3 rulings 332, 333): the owner of the environment whose premises, with its enclosing scopes', empty a pair's
-    // admitted set: the outermost such scope on the chain, whose own Semantics premise the validation step proves Error (JudgeFacts), the
-    // Error's one record; null when the chain admits a case. Read before that proof runs, where EmptyingEnvironment's FailedPremise is
-    // not yet written (RecordIdentityPremiseError's RecordErrorGroups); an error path only.
+    // admitted set (AdmittedSemantics only narrows inward): the outermost such scope on the chain, whose own Semantics premise the validation step
+    // proves Error (JudgeFacts), the Error's one record; null when the chain admits a case. Read before that proof runs too (RecordErrorGroups, a definition's bound that
+    // a header demands), so a reader names it whatever its state is now; an error path only.
     private Koto? EmptyingOwner(BindingScope scope, BoundType whole)
     {
         Koto? owner = null;
         for (var current = scope; current is not null; current = current.Parent)
         {
-            if (current.Constraints is not null && this.AdmittedSemantics(whole, current) == SemanticsMask.None)
+            if (current.Constraints is null)
             {
-                owner = current.Owner;
+                continue;
             }
+
+            if (this.AdmittedSemantics(whole, current) != SemanticsMask.None)
+            {
+                break;
+            }
+
+            owner = current.Owner;
         }
 
         return owner;
@@ -1243,15 +1259,8 @@ public sealed partial class Binding
 
         // SPEC 8.1.1, 8.1.2: every admitted Semantics of `s` must form a valid Type with `U`; object-family bindings additionally need `U`
         // to be an Object Target.
-        // An empty set is the 8.3.4 Error of the environment that emptied it, its one record (ValidateConstraintEnvironments): no case
-        // forms here, so the occurrence has no cause of its own.
-        admitted = this.AdmittedSemantics(whole, scope);
+        admitted = this.BodyCases(whole, scope);
         const SemanticsMask objectFamily = SemanticsMask.Object | SemanticsMask.ObjectBorrow;
-        if (admitted == SemanticsMask.None)
-        {
-            return TypeRoleCause.None;
-        }
-
         var causes = TypeRoleCause.None;
         if (application.OriginExpression is not null || (applied.Kind == BoundTypeKind.SemanticsApplication && applied.Origin is not null))
         {

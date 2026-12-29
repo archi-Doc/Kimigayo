@@ -152,13 +152,10 @@ public class PairCaseTypeTest
         Assert.Equal(3, binders.Count);
         Assert.Equal("H", binders[0].Target.Name);
         Assert.Equal(SemanticsMask.Owner | SemanticsMask.ValueBorrow, binders[0].Admitted);
-        Assert.True(binders[0].Resolved);
         Assert.Equal("T", binders[1].Target.Name);
         Assert.Equal(SemanticsMask.Owner | SemanticsMask.Uniq, binders[1].Admitted);
-        Assert.True(binders[1].Resolved);
         Assert.Equal("V", binders[2].Target.Name);
         Assert.Equal(SemanticsMask.Owner | SemanticsMask.Rc, binders[2].Admitted);
-        Assert.True(binders[2].Resolved);
         Assert.Equal(12, PairBinder.CaseProduct(binders));
 
         // The numbers (SPEC 8.15.2, 15.6.5): the binders that mix a borrow with another Semantics in their declaring scopes, outer first.
@@ -176,16 +173,32 @@ public class PairCaseTypeTest
         Assert.Equal([BorrowPattern.None, BorrowPattern.None, BorrowPattern.OtherOf(2)], binders.Select(static x => x.Other));
     }
 
-    // SPEC 8.3.4, 8.15 (PLAN G750, C-285): a binder that admits no case makes the product 0, read before any division, even after the
-    // product saturated; the product of the others saturates as before.
+    // SPEC 8.15.2: the product of the binders' cases, saturated; a scope without a binder has one case.
     [Fact]
-    public void CaseProductIsZeroWhenABinderAdmitsNoCase()
+    public void CaseProductSaturates()
     {
-        var none = new PairBinder(null!, SemanticsMask.None, BorrowPattern.None, BorrowPattern.None);
-        var all = none with { Admitted = SemanticsMask.All };
-        Assert.Equal(0, PairBinder.CaseProduct([all, none, all]));
-        Assert.Equal(0, PairBinder.CaseProduct([.. Enumerable.Repeat(all, 30), none]));
+        var all = new PairBinder(null!, SemanticsMask.All, BorrowPattern.None, BorrowPattern.None);
+        Assert.Equal(1, PairBinder.CaseProduct([]));
+        Assert.Equal(18, PairBinder.CaseProduct([all, all with { Admitted = SemanticsMask.Owner | SemanticsMask.Ref }]));
         Assert.Equal(long.MaxValue, PairBinder.CaseProduct([.. Enumerable.Repeat(all, 30)]));
+    }
+
+    // SPEC 8.3.4, 8.15.2: a body always has cases. Where the premises empty a pair binder's set, the binder lists the nine Semantics
+    // (BodyCases), while a reader that asks a requirement on them reads the empty set (AdmittedSemantics).
+    [Theory]
+    [InlineData("    s is owner\n    s is ref\n", SemanticsMask.None, SemanticsMask.All)]
+    [InlineData("    s is owner or ref\n", SemanticsMask.Owner | SemanticsMask.Ref, SemanticsMask.Owner | SemanticsMask.Ref)]
+    [InlineData("", SemanticsMask.All, SemanticsMask.All)]
+    public void ABodyAlwaysHasCases(string premises, SemanticsMask admitted, SemanticsMask cases)
+    {
+        var c = Parse("func f<s/T>(x: s/T) -> ()\n" + premises + "    ()\n");
+        c.Bind();
+        var f = Function(c, "f");
+        var binders = new List<PairBinder>();
+        PairBinder.Collect(c.Binding, f, binders);
+        var binder = Assert.Single(binders);
+        Assert.Equal(cases, binder.Admitted);
+        Assert.Equal(admitted, c.Binding.AdmittedSemantics(binder.Target.WholeType!, c.Binding.ConstraintScope(f)));
     }
 
     // SPEC 8.15.2 (RS-1): Next walks each borrow pattern within a given one once, from None up in ascending order, then None again.

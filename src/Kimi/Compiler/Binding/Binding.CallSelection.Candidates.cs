@@ -279,7 +279,7 @@ public sealed partial class Binding
                 return true;
             }
 
-            var admitted = this.AdmittedSemantics(whole, this.ConstraintScope(solution.Function));
+            var admitted = this.BodyCases(whole, this.ConstraintScope(solution.Function));
             foreach (var mode in SemanticsOrder)
             {
                 if ((admitted & mode.ToMask()) != 0 && this.AdaptsAtLayer(part, actual, this.Form(mode, target, null), solution.View, solution.DeclaringType))

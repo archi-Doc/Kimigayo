@@ -133,7 +133,7 @@ public sealed partial class Binding
             if (cased && cases is null)
             {
                 this.readsUnboundedRegion = held;
-                return this.ReadVerdict(ConstraintProof.Error, this.NoCaseCause(Definition(at!)!, scope), null);
+                return this.ReadVerdict(ConstraintProof.Error, this.NoCaseCause(Definition(at!)!), null);
             }
 
             var varying = cased ? cases.GetValueOrDefault() : BorrowPattern.None;

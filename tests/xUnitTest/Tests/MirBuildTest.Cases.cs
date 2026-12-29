@@ -282,15 +282,14 @@ public sealed partial class MirBuildTest
         Assert.All(program.Bodies.ToArray().Where(static x => x.Source.Module == 0), static x => Assert.True(x.Key.Decl is null || x.Key.Decl.Name == "main", x.Key.ToString()));
     }
 
-    // SPEC 8.3.4, 8.8.1, 8.15.2 (PLAN G750): every Semantics premise at a point counts, an Invalid environment's too, and a binder whose
-    // premises empty its set admits no case, so its definition has no case and none of its parts is built: a conformance block member
+    // SPEC 8.3.4, 8.8.1, 8.15.2 (PLAN G750): every Semantics premise at a point counts, an Invalid environment's too, and a definition whose
+    // premises empty a binder's set rests on their Error, so none of its parts is built (EmptyingOwner; until Q-1666's switch): a conformance block member
     // whose `when` premise excludes D's set (only the struct's `init` is built, in D's case), and every member under the struct's own
     // emptying clauses; the environment's InvalidConstraint_Kd is the set's one record, and no part adds an ownership record. A failed
     // clause beside a Semantics premise leaves the premise: the member's binder admits owner alone (mask 1), not all nine. Row 2's
     // initialized Field and accessor pin only that they stay unbuilt: no base builds them (the struct's Invalid environment fails them),
-    // so CheckCaseBound's Property branch at no case is unverified; its init fails before (511 cases). Rows 5 to 7 (an operator, a read
-    // and a comparison through the emptied layer) were built in D's case, which P excludes, and gave InternalInvariant_Kd. The built
-    // bodies pin C-285's condition: no MIR body of a no-case definition.
+    // so CheckCaseBound's Property branch at an emptied set is unverified; its init fails before (511 cases). Rows 5 to 7 (an operator, a read
+    // and a comparison through the emptied layer) were built in D's case, which P excludes, and gave InternalInvariant_Kd.
     [Theory]
     [InlineData("    s is owner\n", EmptyingBlock, "Fn init 1")]
     [InlineData("    s is owner\n    s is ref\n", "    public var n: i32 = 1 + 2\n    computed size: i32\n        get(self: ref/Self) -> i32 => self.n + 1\n", "")]
@@ -299,7 +298,7 @@ public sealed partial class MirBuildTest
     [InlineData("    s is owner\n", EmptyingWhen + "/i32) -> i32\n            return x + 1\n", "Fn init 1")]
     [InlineData("    s is owner\n", EmptyingWhen + "/i32) -> ()\n            let y: i32 = x\n            _ = y\n", "Fn init 1")]
     [InlineData("    s is owner\n", EmptyingWhen + "/i32) -> bool\n            return x == 1\n", "Fn init 1")]
-    public void ABinderThatAdmitsNoCaseGivesItsDefinitionNoCase(string premises, string members, string built)
+    public void NoPartOfADefinitionWithAnEmptiedSetIsBuilt(string premises, string members, string built)
     {
         var c = Compile("struct Cell<s/T>\n" + premises + "    public var v: s/T\n    public init(v: s/T) => self.v = v@move\n" + members +
             "public func main() => ()\n");
