@@ -39,6 +39,7 @@ SPEC correctness and the native O2 run-time and allocation guarantees are constr
 # Performance and Compiler Structure
 
 - Follow [COMPILER_ARCHITECTURE](docs/dev/COMPILER_ARCHITECTURE.md) for structure, limits and allocations; its exceptions need the owner's approval. Never relax an assertion or add warm-up to pass a measurement.
+- **Compile time** is measured at every landing that changes more than documents, against the dev before it. A rise above 3 % neither holds the landing nor goes to the owner: a repair unit starts at once (DECISIONS Q34, Q40). The speed of generated code keeps its own rule ([VERIFICATION](docs/dev/VERIFICATION.md#verification-scope)).
 
 # Agent Rule
 

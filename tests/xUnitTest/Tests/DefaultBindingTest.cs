@@ -14,6 +14,7 @@ public class DefaultBindingTest
     [InlineData("do => 1")]
     [InlineData("loop => exit 1")]
     [InlineData("label choice: do => exit to choice 1")]
+    [InlineData("do => exit 1")]
     [InlineData("if true => 1 else => 2")]
     public void DefaultControlFlowUsesValueContextAndInternalTargets(string expression)
     {
@@ -28,6 +29,7 @@ public class DefaultBindingTest
     [Theory]
     [InlineData("func outer() -> i32\n    func f(x: i32 = (return 1)) => ()\n    f(3)\n    return 2", "return")]
     [InlineData("func outer()\n    loop\n        func f(x: () = (exit)) => ()\n        exit", "exit")]
+    [InlineData("func outer()\n    _ = do\n        func f(x: () = (exit)) => ()\n        exit", "exit")]
     [InlineData("func outer()\n    loop\n        func f(x: () = (continue)) => ()\n        exit", "continue")]
     [InlineData("func outer()\n    label outer: loop\n        func f(x: () = (exit to outer)) => ()\n        exit", "exit")]
     [InlineData("func f(x: i32 = (if false => return 1 else => 2)) => ()\nf(3)", "return")]

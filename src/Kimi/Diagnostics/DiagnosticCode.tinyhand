@@ -843,9 +843,10 @@
     Message="No valid target for {0}"
     Arguments="keyword:Text"
 
-  + Name="UnlabeledYieldTarget_Kd"
+  + Name="DiscardedTransferTarget_Kd"
     Category="Language"
-    Message="An unlabeled yield cannot target a discarded selection"
+    Message="An unlabeled {0} cannot target a selection or do whose result is discarded"
+    Arguments="keyword:Text"
 
   + Name="RequireFallthrough_Kd"
     Category="Language"

@@ -25,9 +25,9 @@ Never is a Type, not a Completion; it is inferred under [§14.9](#149-result-val
 ```kimi
 func clamp(value: i32) -> i32
     if value < 0 => return 0                   // Return passes through the if.
-    let size = label measure: do
-        if value > 100 => exit to measure 100  // Exit completes the do with 100.
-        exit to measure value
+    let size = do
+        if value > 100 => exit 100             // Exit completes the do with 100.
+        exit value
     return size
 ```
 
@@ -62,14 +62,14 @@ takeWide(if ready => passWide(identity(1)) else => wideRef)       // The i64 rea
 
 ### 14.2.2. Evaluation contexts and body results
 
-**Value Context** covers initializers, arguments, conditions, `match` and `for` Subjects, and operator and transfer operands. **Discard Context** covers standalone expressions and the direct expressions of indented bodies. Parentheses keep the context and expected Type. None of an expected Unit, non-use, reachability or optimization makes a Value Context a Discard Context. A Place in Discard Context is acquired by bare acquisition, as at a value position ([§3.5](03-types-and-values.md#35-copy-and-move)), and the acquired value is discarded. Discarding destroys the result at its normal lifetime; it is not a conversion to Unit, and every check still applies, including the discarded-`Result` warning ([§17.5](17-failure-handling.md#175-warnings)).
+**Value Context** covers initializers, arguments, conditions, `match` and `for` Subjects, and operator and transfer operands. **Discard Context** covers standalone expressions, the direct expressions of indented bodies and a single-item body that the table below discards. Parentheses keep the context and expected Type. None of an expected Unit, non-use, reachability or optimization makes a Value Context a Discard Context. A Place in Discard Context is acquired by bare acquisition, as at a value position ([§3.5](03-types-and-values.md#35-copy-and-move)), and the acquired value is discarded. Discarding destroys the result at its normal lifetime; it is not a conversion to Unit, and every check still applies, including the discarded-`Result` warning ([§17.5](17-failure-handling.md#175-warnings)).
 
 The direct expressions of an indented body, including the last, are discarded; **structural end arrival**, the normal completion of the body's item sequence, supplies Unit where the owner uses the body result. A single-item body follows this table; these rules are fixed before the body is checked:
 
 | Owner | Single-item expression | Result transfer |
 | --- | --- | --- |
 | Function, `get` | Return Type fixed as Unit: discard and complete with Unit; otherwise return the value | `return` |
-| `if`, `match`, `do` | Use the value in Value Context; discard it and complete with Unit in Discard Context | `yield`; named `exit` for `do` |
+| `if`, `match`, `do` | Use the value in Value Context; discard it and complete with Unit in Discard Context | `yield`; `exit` for `do` |
 | `for`, `while`, `loop` | Discard; continue the iteration | `exit` |
 | `unsafe`, `defer`, `set`, `init`, `drop` | Discard; complete with Unit | `exit` (`defer`), `return` (`set`, `init`, `drop`) |
 | `require` failure | Discard; must not continue ([§14.11](#1411-require)) | none |
@@ -121,18 +121,21 @@ _ = r                  // r: uniq/Node; r stays usable.
 
 ## 14.3. `do` and `unsafe`
 
-`do Body` is an expression that runs once, under [§14.2.2](#1422-evaluation-contexts-and-body-results). A label permits a self-targeted `exit to Label`; an unlabeled `exit` skips `do`, so an unlabeled indented `do` cannot supply a non-Unit result.
+`do Body` is an expression that runs once, under [§14.2.2](#1422-evaluation-contexts-and-body-results). An `exit` that targets it completes it with the operand ([§14.5.2](#1452-targets-and-barriers)). In Discard Context only a named `exit` may target it.
 
 `unsafe` and `defer` are statements of executable scopes. `defer` registers its Body for Scope Exit ([§16.1](16-scope-exit-and-destruction.md#161-deferred-blocks)). An **Unsafe Block** (`unsafe` with a Body; `unsafe func` is a modifier) runs at once with lexical permission for the unsafe operations of [§5](05-raw-pointers-and-unsafe-memory.md#5-raw-pointers-and-unsafe-memory) and for `noinit` ([§4.3.4](04-arrays-indexing-and-slices.md#434-noinit)), which uses the permission even when nothing is read. The permission reaches nested deferred bodies but not across Function Boundaries; an operation uses the innermost Unsafe Block. An `unsafe func` grants none inside itself ([§7.6](07-functions-and-callable-values.md#76-unsafe-functions)). An Unsafe Block is no transfer target or barrier and relaxes no Type, ownership or Loan check. One whose permission no operation uses is the warning `UnnecessaryUnsafeBlock_Kd`.
 
 ```kimi
-let result = label work: do
-    if cached() => exit to work cachedValue()
-    exit to work compute()
+let result = do
+    if cached() => exit cachedValue()
+    exit compute()
 do
     let resource = openResource()
     defer => close(resource)
     use(resource)
+label scope: do
+    if skip => exit to scope           // Ends the discarded do.
+    work()
 defer => unsafe => releaseRaw(pointer)
 unsafe
     let address = pointer@usize        // Warning: nothing needs unsafe permission.
@@ -177,11 +180,11 @@ yield to choice match mode
 | Transfer | Unlabeled target | Named target | Lookup barrier |
 | --- | --- | --- | --- |
 | `return` | function | none | `defer` |
-| `exit` | iteration or `defer` | iteration or `do` | function; named also `defer` |
+| `exit` | iteration, `do` or `defer` | iteration or `do` | function; named also `defer` |
 | `continue` | iteration | iteration | function, `defer` |
 | `yield` | `if` or `match` | `if` or `match` | function, `defer` |
 
-The nearest target is resolved first and checked afterwards; a mismatch never resumes the search. A missing or wrong-kind target is an error, and so is an unlabeled `yield` to a selection in Discard Context. A construct is a target or barrier only inside its bodies; `unsafe` and `require` are neither. A transfer targets only an enclosing construct of the same function and never crosses a function or deferred body.
+The nearest target is resolved first and checked afterwards; a mismatch never resumes the search. A missing or wrong-kind target is an error, and so is an unlabeled `yield` or `exit` whose target, a selection or a `do`, is in Discard Context. A transfer that has no target by these rules, or whose target they refuse, supplies no result. A construct is a target or barrier only inside its bodies; `unsafe` and `require` are neither. A transfer targets only an enclosing construct of the same function and never crosses a function or deferred body.
 
 **Function Boundaries** are named functions, methods, anonymous functions, Closures, specializations, accessors, `init` and `drop`. A function declared in `defer` has its own `return` target. `return` in `drop` does not skip Field destruction ([§16.3.2](16-scope-exit-and-destruction.md#1632-component-destruction)). A named function keeps its declared or default Unit result even if its body never finishes ([§7.1](07-functions-and-callable-values.md#71-declarations-bodies-and-results)).
 
@@ -193,6 +196,14 @@ else => 0
 label outer: for row in rows
     for cell in row
         if skipRow(cell) => continue to outer
+// loop
+//     do
+//         if stop() => exit         // Error: the target is the do, whose result is discarded.
+//         work()
+label worker: loop
+    do
+        if stop() => exit to worker
+        work()
 defer => exit ()     // Ends the deferred body.
 // defer => return   // Error: defer is a barrier for return.
 ```
