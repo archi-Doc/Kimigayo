@@ -11,15 +11,15 @@ namespace Kimi.Compiler.Mir;
 //   constant in range and an Integer constant its Type's canonical payload or of the widthless family MirTypes.HoldsIntegerConstant
 //   publishes, ranged by its member (Holds, G620, G644), a Length constant an isize term the body leaves open (Holds, SPEC 4.4.1), a
 //   PairAcquire only as a marked Use's whole rvalue and of its Place's pair
-//   binder, a function item constant only as an Assign's Use (G154), and a Copy, but a case site's (Views), only of a Type Binding
-//   proves Copy under the body definition's premises (its TyCtxt.Copies; DECISIONS BU-88).
+//   binder, a function item constant only as an Assign's Use (G154), and a Copy, but a case site's (Views), only of a Type that
+//   is Copy by Binding's rule or by its decision at a node of the body (TyCtxt.Copied; DECISIONS BU-88).
 // - Inputs: an Assign's rvalue with its destination's Type; each location's operands, with the positions Statement marks.
-// - Outputs: UnknownKind, OperandRange, Operation, Opaque, Arity, Discriminant, Len, Const and Binder findings; each Opaque value
+// - Outputs: UnknownKind, OperandRange, Operation, Unpublished, Opaque, Arity, Discriminant, Len, Const and Binder findings; each Opaque value
 //   counted for Finish; an rvalue whose arity holds goes to the Type tier (MirValidator.Types), which reads an
 //   aggregate's shape (MirFlows).
 // - Invariants: Rvalue returns false when its operands or its Opaque site are out of range, which MirUses then does not walk.
-// - Prohibitions: no Type agreement (MirValidator.Types), no Call rule (MirValidator.Calls) and no proof of its own: a Copy reads
-//   Binding's.
+// - Prohibitions: no Type agreement (MirValidator.Types), no Call rule (MirValidator.Calls) and no proof: a Copy reads
+//   Binding's decisions.
 internal sealed partial class MirValidator
 {
     private partial struct Checker
@@ -52,9 +52,18 @@ internal sealed partial class MirValidator
             {
                 this.Report(MirViolation.Binder);
             }
-            else if (operand.Kind == MirOperandKind.Copy && !this.byCase && this.TypeOf(operand) is { } type && !this.copies.Copy(type))
+            else if (operand.Kind == MirOperandKind.Copy && !this.byCase && this.TypeOf(operand) is { } type && this.copied.Answer(type) is not true and var copy)
             {
-                this.Report(MirViolation.Operation); // DECISIONS BU-88: Binding's proof under the definition's premises, read, never made.
+                // DECISIONS BU-88: Binding's decisions, read, never made. Without one, a built-in integer operation's abstract Type is a
+                // PrimitiveInteger's, which is Copy, and an inline default copy is its template's check, as in SharedPath.
+                if (copy == false)
+                {
+                    this.Report(MirViolation.Operation);
+                }
+                else if (!this.operates && !this.Unscoped && body.Inlining(this.at.Scope) < 0)
+                {
+                    this.Report(MirViolation.Unpublished);
+                }
             }
         }
 

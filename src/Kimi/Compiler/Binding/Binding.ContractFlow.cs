@@ -438,7 +438,7 @@ public sealed partial class Binding
         var (ways, member, formed, one) = (new DeclaredWays(), itself.Member!, handed is not null, new HashSet<BoundType>(ReferenceEqualityComparer.Instance));
         var forms = new Dictionary<BoundType, BoundType>(ReferenceEqualityComparer.Instance);
         var parameters = this.types.AsDeclared(member.Target, null, null); // The parameters alone: no Self and no Contract argument that a caller wrote by them.
-        var copies = new TyCtxt.CopyFacts(this, view.Premises!);
+        var copies = this.types.Copies(view.Premises!);
         var functions = this.types.HandedCallables(declared.Signature, out var past);
         if (!past.IsEmpty || !formed || this.ClauseTypes(declared.Member, view) is not { } clauses)
         {

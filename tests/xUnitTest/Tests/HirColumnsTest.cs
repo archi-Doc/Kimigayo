@@ -213,6 +213,25 @@ public sealed class HirColumnsTest
         Assert.True(c.Binding.KeptTargetWork > work, "the warm publish did not walk");
     }
 
+    // SPEC 3.5.2, 23.1.2: whether an Error's form reads a kept operand by a Copy is asked at each publish (PlanRow.KeptCopy), by one door reused across operands and passes.
+    [Trait("Purpose", "Allocation")]
+    [Theory]
+    [InlineData("T")]
+    [InlineData("(T, i32)")]
+    [InlineData("[2 of (T, i32)]")]
+    [InlineData("Option<T>")]
+    [InlineData("Option<(T, Option<i32>)>")]
+    public void WarmPublishOfAKeptOperandAllocatesNothing(string type)
+    {
+        var c = MinimalEmissionTest.Analyze($"func f<T>(x: {type})\n    T is Copy\n    missing(x)\n");
+        HirTables.Publish(c);
+        Assert.Equal(0, AllocationMeasurement.Measure(() =>
+        {
+            c.Binding.Bind(BindingMode.Final);
+            HirTables.Publish(c);
+        }));
+    }
+
     // The publish found no node without the facts of its Op (HirTables.Broken: a call Op its call, a match, a try and a loop their
     // Pattern plan, an expansion the calls it names), and every parsed node in the tree has an Op, a selected symbol its Res (the prepared
     // slot exactly where the parameter is read in a later default of its function), a jump the target it transfers to, and an evaluated

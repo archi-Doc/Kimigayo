@@ -10,16 +10,28 @@ function ConvertTo-KimiTestPattern([string] $Pattern, [switch] $Method) {
     return $Pattern
 }
 
+# A selection holds every nested class: Class is also Class+*, and Class.Method is also Class+*.Method.
 function Get-KimiTestAlternatives([string] $Pattern, [switch] $Method) {
     $Pattern
+    if ($Pattern.Contains('+')) { return }
     if ($Method) {
         $separator = $Pattern.LastIndexOf('.')
-        if ($separator -ge 0 -and -not $Pattern.Substring(0, $separator).EndsWith('+AllocationTests')) {
-            $Pattern.Insert($separator, '+AllocationTests')
-        }
+        if ($separator -ge 0) { $Pattern.Insert($separator, '+*') }
     }
-    elseif (-not $Pattern.EndsWith('*') -and -not $Pattern.Contains('+')) {
-        "$Pattern+*" # every nested class
+    elseif (-not $Pattern.EndsWith('*')) { "$Pattern+*" }
+}
+
+# The runner's options for the selections. It takes '*' only at the ends of a name, so a nested class's method is named as it
+# is among the discovered $Tests, Class.Method.
+function Get-KimiTestFilters([string[]] $Class, [string[]] $Method, [string[]] $Tests) {
+    foreach ($selection in $Class) {
+        foreach ($pattern in (Get-KimiTestAlternatives $selection)) { '-class'; $pattern }
+    }
+    foreach ($selection in $Method) {
+        '-method'; $selection
+        foreach ($pattern in (Get-KimiTestAlternatives $selection -Method | Select-Object -Skip 1)) {
+            foreach ($name in ($Tests -like $pattern)) { '-method'; $name }
+        }
     }
 }
 
