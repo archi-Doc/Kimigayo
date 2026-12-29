@@ -114,11 +114,11 @@ public sealed partial class Binding
     // The conditions being read as they are written (WrittenConditions): reused.
     private readonly List<BoundConstraint> writtenConditions = [];
 
-    // The keys that what is being read asked of `leading` and that are not there (IsLeading): only while PublishLeading reads.
-    private List<(BindingSymbol? Type, BindingSymbol Of)>? askedKeys;
-
     // Storage of FormCallable, empty between its calls.
     private readonly List<OriginRelation> statedCallableRows = [];
+
+    // The keys that what is being read asked of `leading` and that are not there (IsLeading): only while PublishLeading reads.
+    private List<(BindingSymbol? Type, BindingSymbol Of)>? askedKeys;
 
     // Whether a Type's given conditions are being read (GivenEvidence): a proof that forms its Contract references rests on none of them.
     private bool readsGiven;

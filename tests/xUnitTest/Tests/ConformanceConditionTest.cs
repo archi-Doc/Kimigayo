@@ -2712,8 +2712,7 @@ public class ConformanceConditionTest
     {
         foreach (var (premise, records) in new[] { (string.Empty, "UnprovenOriginRelation_Kd: return uw(t@ref)"), ("    q outlives static\n", string.Empty) })
         {
-            CompilationTestHelper.AssertRecordsAtLines(
-                $"when {premise}",
+            var source =
                 "contract Kz\n    associate Wz\nstruct Nm {origin a}\n    Self is Kz\n    associate Kz.Wz is Option<ref{static}/ref{a}/i32>\n" +
                 "    public let u: ref{a}/i32\nstruct Pz<X>\n    X is Kz\n    public let x: Option<X>\ncontract C\n    associate El\n" +
                 "    func get(self: ref/Self) -> ref{static}/i32\nstruct B {origin a}\n    Self is C\n    associate C.El is Pz<Nm{a}>\n    public let r: ref{a}/i32\n" +
@@ -2721,8 +2720,8 @@ public class ConformanceConditionTest
                 "        return self.r\ncontract M\nstruct Op<T>\n    Self is M when T is C\n    public let t: T\n    public init(t: T) => self.t = t@move\n" +
                 "contract W\n    associate E is M\nstruct Q {origin a}\n    Self is W\n    associate W.E is Op<B{a}>\n    public let r: ref{a}/i32\n" +
                 "    public init(r: ref{a}/i32) => self.r = r\nfunc uw<T>(t: ref/T) -> i32\n    T is W\n    return 1\nfunc go(x: ref{origin q}/i32) -> i32\n" +
-                premise + "    let t = Q.init(x)\n    return uw(t@ref)\npublic func main() => ()\n",
-                records);
+                premise + "    let t = Q.init(x)\n    return uw(t@ref)\npublic func main() => ()\n";
+            CompilationTestHelper.AssertRecordsAtLines($"when {premise}", source, records);
         }
     }
 
@@ -2763,16 +2762,17 @@ public class ConformanceConditionTest
     [InlineData("PA", "")]
     [InlineData("CB", "UnprovenOriginRelation_Kd: return use(s)")]
     public void ASupplyTakesNoWayFromWhatAUseOwes(string asked, string records)
-        => CompilationTestHelper.AssertRecordsAtLines(
-            asked,
+    {
+        var source =
             "contract Has\n    associate Item\ncontract Maker\n    associate Made\n    func mk(self: ref/Self) -> Self.Made\ncontract PA\ncontract CA: PA\n" +
             "contract CB: PA\nstruct Op<T>\n    T is Has\n    T.Item is PA\n    Self is CA when T.Item is PA\n    Self is CB when T is Maker\n" +
             "    public let v: Option<T>\n    public init() => self.v = .None\nstruct Pl\n    Self is PA\n    public init() => ()\nstruct Fi\n    Self is Has\n" +
             "    associate Has.Item is Pl\nstruct Sm {origin a, origin b}\n    Self is Has\n    associate Has.Item is Op<Fi>\n    Self is Maker\n" +
             "    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n    public init(x: ref{a}/i32, y: ref{b}/i32)\n        self.x = x\n        self.y = y\n" +
             "    public func mk(self: ref/Self) -> Option<ref{b}/ref{a}/i32> => .None\nfunc use<T>(t: ref/T) -> i32\n" +
-            $"    T is {asked}\n" + "    return 0\nfunc paths(p: ref/i32, q: ref/i32, s: ref/Op<Sm{a: p, b: q}>) -> i32\n    return use(s)\npublic func main() => ()\n",
-            records);
+            $"    T is {asked}\n" + "    return 0\nfunc paths(p: ref/i32, q: ref/i32, s: ref/Op<Sm{a: p, b: q}>) -> i32\n    return use(s)\npublic func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines(asked, source, records);
+    }
 
     // SPEC 8.9.2, 8.6.1 (PLAN G3186): the paths that a definition and a conformance read (EvidencePathWork) grow with the members whose reference may be the premise's, and with the
     // requirements that ask that premise, and no faster.
