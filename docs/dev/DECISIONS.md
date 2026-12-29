@@ -836,6 +836,7 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - Landing in that phase: the build and the tests pass; a closed leak has its native test; a valid program that dev accepts and a repair refuses goes to the owner by name before it lands (Q-1570 as well); a compile time above 3 % starts its repair at once.
   - Reason: the Middle's seats are free until R7 ends, since what is left of R7 waits for work already in hand; the code of the sixteen leaks is hardly touched by R7's open units.
   - Amends Q34: class 1 no longer rests whole until R7 and R9 have landed, and the repairs begin at R7's end, not at R9's. Rejected (B): the order as it stood.
+  - Amended (the owner, 2026-12-29, 13:24, verbatim 「AGENTSに追記して下さい」): the rule on a compile time above 3 % now stands in AGENTS, "Performance and Compiler Structure", and holds at every landing, not only in the phase of repairs; it was overlooked at W-719.
 - **Q41 G886 (R) and PLAN G1842's last step move to the phase of repairs; R9's exit counts the marks of R0 to R9 alone** (2026-12-25, the owner in K's dialog, O-1186, O-1188 and O-1172, all (A), verbatim 「7つとも (A) でお願いします」)
   - G886 (R), the representation of a selector-less abstract binding's split, is a unit of its own in the phase of repairs. BU-240's temporary structures stay until it lands, and a valid program such as `artifacts/units/r7-i2rest/p-r/f1n` stays the located `Unsupported_Kd` (since W-314; R7's start accepted it, which the question to the owner stated wrongly). PLAN G886's drivers land in R7 (Q-1578). Rejected (B): (R) in R7 (a design, an attack, the build and a review before R7's end).
   - PLAN G1842: a conformance check records each failed part with its proposition in the phase of repairs. Until then `RecordRefuted` stays and the second of two failures appears once the first is repaired; no verdict differs. Supersedes the stage "R7-E5 rw-id's later step" of S1's C1. Rejected (B): in R7, as a unit of its own.
@@ -14613,6 +14614,8 @@ R8-M* and R9-M* by the stage of the recording unit.
       window watches the sum.
     - Amended by R7-M36 (the owner, 2026-11-15): a timed unit is measured in its window's one slot on the window's merge, alone only
       beyond a bound.
+    - Amended by Q34 and Q40 (the owner, 2026-12-24 and 2026-12-29): a compile time above the bound starts a repair unit; it neither stops the
+      unit, nor takes it out of its window (R7-M36), nor goes to the owner.
   - RP13: prototype first for every unit; a Minor or deletion unit's prototype is its reproducer.
     - Amended by Q23 (the owner, 2026-11-24): the design is written from the prototype's diff and cites its commit and measured
       facts; the options comparison stays required.
@@ -15399,6 +15402,7 @@ R8-M* and R9-M* by the stage of the recording unit.
     the window's slot records no O0 (the O2 corpus A/B and the compile cost stay), so a slot takes about 34 minutes per B instead of
     45; O0 stays recorded at the stage exit (plan X1, §10.1 item 2). `artifacts/board/tools/rp8_window.sh run` takes `--o0` to
     record it.
+  - Amended by Q34 and Q40: for compile time see R7-M3's RP8.
 
   - Amended by K (2026-11-16, after W-229): the window's slot runs after its Session and A5 oracle, and from the window's open until
     the slot's CLOSED line no new heavy run starts. Run before the Session, the slot's drain waited for heavy runs that started
