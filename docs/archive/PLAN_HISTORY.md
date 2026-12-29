@@ -1538,3 +1538,5 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G4019** (class 2, an internal error at `inc@((i32) -> i32)`) by Q-1764 (DECISIONS BU-107): `@` erases no function, so the written target is a Type mismatch; SPEC 13.5.3 says so.
   - **G716** (O-138 (a)'s checker for C imports) by Q-1756 (DECISIONS R7-M792): an import looks through one borrow, so there is no cycle to read; what is left, the limit of 32 structs by value, is G4026.
   - **G2507** (class 3) by Q-1759 (DECISIONS R7-M794): a projection reads the target of its subject; `ConformanceConditionTest.AProjectionReadsTheTargetOfAnOwnerLayer`.
+  - **G3963** (Middle; class 1, native, dev's own) by Q-1763 (W-726, DECISIONS R7-M796): the classes of a body's cases did not tell apart who takes a region's value; in an accessor and an initializer a region's cases were not split at all.
+  - **G3573** (Front; harm, the compiler overflowed its stack on everyday code; dev's own) by Q-1765 (W-726, DECISIONS R7-M797): the judge of an atom asked for the Member of its class's Member, and two tables could name each other's Type for ever; it is read once.
