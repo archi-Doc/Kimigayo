@@ -50,21 +50,23 @@ public class ArchitectureRulesTest
     private const string PropositionContractSites =
         "Binding.AdmittedForms.cs=2;" +
         "Binding.ArithmeticDiagnostics.cs=1;" +
+        "Binding.ArithmeticOperators.cs=1;" +
         "Binding.AssociatedTypes.cs=2;" +
         "Binding.Capabilities.cs=3;" +
         "Binding.ComparisonProofs.cs=1;" +
         "Binding.ComponentSummaries.cs=1;" +
         "Binding.ConformanceConditions.Projections.cs=1;" +
         "Binding.ConformanceConditions.cs=6;" +
-        "Binding.ConstraintValidation.cs=1;" +
+        "Binding.ConstraintValidation.cs=2;" +
         "Binding.Constraints.Requirements.cs=1;" +
         "Binding.ContractCalls.cs=1;" +
-        "Binding.ContractSolver.cs=2;" +
+        "Binding.ContractSolver.cs=1;" +
         "Binding.EffectDeclarations.cs=1;" +
         "Binding.Indexers.cs=1;" +
         "Binding.InheritedConformances.cs=1;" +
         "Binding.InlineLayouts.cs=1;" +
         "Binding.ReadTypes.cs=1;" +
+        "Binding.RequirementItems.cs=1;" +
         "Binding.RequirementWitness.cs=1;" +
         "Binding.Retention.cs=3;" +
         "Binding.Sequences.cs=2";
@@ -77,17 +79,19 @@ public class ArchitectureRulesTest
         "Binding.AssociatedTypes.cs=2;" +
         "Binding.Capabilities.Facts.cs=1;" +
         "Binding.Capabilities.cs=6;" +
+        "Binding.Check.cs=1;" +
         "Binding.ComparisonProofs.cs=1;" +
         "Binding.ComponentSummaries.cs=1;" +
         "Binding.ConditionalConformances.cs=1;" +
         "Binding.ConformanceConditions.cs=5;" +
-        "Binding.ConstraintValidation.cs=8;" +
+        "Binding.ConstraintValidation.cs=10;" +
         "Binding.Constraints.Substitution.cs=1;" +
         "Binding.Constraints.cs=9;" +
         "Binding.ContractAgreement.cs=1;" +
         "Binding.ContractCalls.cs=1;" +
         "Binding.ContractMatching.cs=3;" +
-        "Binding.Contracts.cs=3;" +
+        "Binding.Contracts.cs=2;" +
+        "Binding.ExplicitAdaptations.cs=1;" +
         "Binding.Indexers.cs=1;" +
         "Binding.InheritedConformances.cs=1;" +
         "Binding.InlineLayouts.cs=1;" +
@@ -920,7 +924,7 @@ public class ArchitectureRulesTest
     //   clauses and a member's `when` conditions (ConstraintValidation.StepFive over Constraints.Substitution, ConditionalMembers), an operator's
     //   requirement and every requirement call's at Final (RequirementWitness' RequirementPremise, ComparisonProofs, ArithmeticOperators,
     //   Indexers' ConformsHere); at their own sites, a loop's two conformances (Sequences' BindUserIteration) and a projection of a body
-    //   (AssociatedTypes, Contracts' projection uses).
+    //   (AssociatedTypes, ConstraintValidation's ProveProjection). A value call of an abstract callee rests on a premise (Check's RequireValueCall), which has no Origin condition.
     // - Uses that owe nothing yet (PLAN G2242's second commit): a Type's formation (ConstraintValidation), another conformance's
     //   verification (ContractMatching, InheritedConformances), an intrinsic capability that rests on a conformance (Capabilities, ComponentSummaries).
     // - Questions: the proof's own recursion (Constraints, ConditionalConformances, ConstraintValidation's fact and closed clauses, SourceStates),
@@ -933,6 +937,9 @@ public class ArchitectureRulesTest
     //   scope. ConformanceConditions' fifth (Q-1720, DECISIONS Q72): whether a use's Contract clause holds at the reference that the one conformance states, so that only the relations of its Origins
     //   are left to the body (LeavesPlaces): the use owes them. Dispatch proves nothing again (RequirementWitness' WitnessPath).
     [InlineData("Callers of a conformance's proof", "src/Kimi/Compiler/Binding", @"\bthis\.(?:ResolveConformance|ProveConformance|ProveConstraint|ProveProposition)\(", ConformanceProofSites)]
+    // SPEC 8.3.2 (Q-1774): that proof's own evidence is positive alone, and a premise may state `not` beside it. The judge, JudgeConstraintAtom, asks for it,
+    // and everyone else asks the judge, ProveConstraint, which looks both up.
+    [InlineData("Callers of the evidence for a conformance", "src/Kimi/Compiler/Binding", @"\bthis\.ProveConformance\(", "Binding.Constraints.cs=1")]
     // PLAN G2646 (SPEC 8.6.1, 9.7.1; Binding.BoundContractReference): a question about a conformance names a reference. The compiler's own questions
     // by declaration, with any arguments: a key that the index selects by afterwards (4.7.1), an operator's operand (13.3.4), a projection's
     // rivals, each then matched by its reference (8.9.1, 8.5.1), an unread identity and a loop's witness. A written Contract asks none.

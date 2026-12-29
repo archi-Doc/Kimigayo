@@ -24,6 +24,9 @@ public sealed partial class Binding
     // step's own other checks, a self-read being no failed input; the context fails for every later check (DeclarationFailed).
     private Koto? validationStep;
 
+    // SPEC 23.1.2: the written projection whose conformance is being proven (ProveProjection).
+    private Koto? provenProjection;
+
     // FailedWrittenType's child walk, made once (FailedWrittenChild).
     private FailedWrittenChild? failedWrittenChild;
 
@@ -575,7 +578,18 @@ public sealed partial class Binding
 
         // SPEC 8.13.2, 15.6.1: a header that restates its original's contract is proven from that contract.
         var subject = this.CompletedSubject(use.Use, use.Type);
-        return CombineProof(published ? ConstraintProof.Proven : this.CheckTypeConstraints(subject, scope, site, this.RestatedBy(ProjectionDeclarationOwner(use.Use))), this.ProveConformance(subject, this.CompletedContract(use.Use, use.Contract), scope, site), true);
+        return CombineProof(published ? ConstraintProof.Proven : this.CheckTypeConstraints(subject, scope, site, this.RestatedBy(ProjectionDeclarationOwner(use.Use))), this.ProveProjection(use.Use, subject, this.CompletedContract(use.Use, use.Contract), site), true);
+    }
+
+    // SPEC 8.5.1, 23.1.2: that the subject of a written projection has the Contract it names. The projection is a part of each declaration that
+    // it stands in, so none of their failures is an input of this proof: `U.(C).X` without `U is C` is reported beside another clause of its
+    // function that failed.
+    private ConstraintProof ProveProjection(Koto use, BoundType type, BindingSymbol contract, QuerySite site)
+    {
+        this.provenProjection = use;
+        var proof = this.ProveConstraint(type, contract, this.ConstraintScope(use), site);
+        this.provenProjection = null;
+        return proof;
     }
 
     private void ValidateClosedTypeConstraints(BindingMode mode)
@@ -1292,7 +1306,7 @@ public sealed partial class Binding
                 return type.Symbol?.ObjectPayloadOptOut is null;
             }
 
-            if (this.RequestCapability(type, this.Library.ObjectPayload, scope, site) == ConstraintProof.Proven)
+            if (this.ProveConstraint(type, this.Library.ObjectPayload, scope, site) == ConstraintProof.Proven)
             {
                 return true;
             }
@@ -1308,7 +1322,7 @@ public sealed partial class Binding
             // SPEC 8.1.1, 8.5.1: only a pair's target needs evidence; an associated Type denotes a complete Type, as every other one does.
             return true;
         }
-        else if (this.RequestCapability(type, this.Library.ObjectPayload, scope, site) == ConstraintProof.Proven)
+        else if (this.ProveConstraint(type, this.Library.ObjectPayload, scope, site) == ConstraintProof.Proven)
         {
             // SPEC 8.7.3: ObjectPayload proves the pair's target a complete owner value Type.
             return true;

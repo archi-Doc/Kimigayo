@@ -356,7 +356,7 @@ public sealed partial class Binding
 
     // Binding's bare acquisition of a Place (BareAcquire) as it is: a Move there is the explicit Move a Place whose Copy is unproven needs
     // (SPEC 3.5, TransferRequired); a Place without a Type, or whose Move rests on an Error Copy proof, failed (SPEC 23.1.2; DECISIONS
-    // BU-103); a value that is not a Place is a Temporary.
+    // BU-103), and CheckTransfers records that Error at it; a value that is not a Place is a Temporary.
     private HirAcquire BareOf(Koto child)
     {
         if (!this.IsPlace(child))

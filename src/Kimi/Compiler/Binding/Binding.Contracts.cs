@@ -593,21 +593,22 @@ public sealed partial class Binding
     }
 
     // The intake of `type is contract` in `scope`, the proof's (ProveConformance) and its evidence's (Binding.ConformanceConditions): the
-    // subject is its class's Member (R7-C2c2 c2-4, design R1.1). R7-C2c2 c2-4b (design R4.12b, J1): the Contract judge's own entry is J1's
-    // intake too, since its direct callers bypass ProveProposition: the subject in its class's form in the judging view (SPEC 8.2.3,
-    // 8.3.1), and the demanded reference read by NormalizeProofConstraint's Contract arm (R7-C2c2 c2-5c: completed, then formed, as every
-    // Type of a Contract proof); the Completion unthreaded (ClassForm's contract).
+    // subject is its class's Member (R7-C2c2 c2-4, design R1.1), in its class's form in the judging view (SPEC 8.2.3, 8.3.1), and the
+    // demanded reference is read by NormalizeProofConstraint's Contract arm (R7-C2c2 c2-5c: completed, then formed, as every Type of a
+    // Contract proof); the Completion unthreaded (ClassForm's contract).
     private void ConformanceInput(ref BoundType type, ref BindingSymbol contract, BindingScope scope)
     {
         type = this.ClassForm(this.OwnerTarget(this.MemberOf(type, scope, out _, out _), scope), scope, out _);
         contract = HasArguments(contract) ? this.NormalizedContract(contract, scope, out _) : contract;
     }
 
+    // The evidence for `type is contract`, for the judge alone (JudgeConstraintAtom). Who relies on the conformance asks ProveConstraint, which
+    // finds a premise's `not` beside it (SPEC 8.3.2; ArchitectureRulesTest).
     private ConstraintProof ProveConformance(BoundType type, BindingSymbol contract, BindingScope scope, QuerySite site)
     {
         if (this.UnprovenInputRead(type, contract, scope) is { } failed)
         {
-            return this.JoinOrSettle(ConstraintProof.Error, failed, null); // R7-C3 (B1'): as ProveProposition's intake; the direct callers read the failed premises too
+            return this.JoinOrSettle(ConstraintProof.Error, failed, null); // R7-C3 (B1')
         }
 
         this.ConformanceInput(ref type, ref contract, scope);
@@ -619,10 +620,8 @@ public sealed partial class Binding
         // Refinement assumptions are input evidence, not in-progress registrations (PremiseRefines, the refinement row's one predicate).
         premise = premise || this.PremiseRefines(type, contract, scope);
 
-        // Definition evidence is still resolved so that its errors are never hidden by an assumption (PremiseJoin, by polarity). The
-        // closed world hides no Failed premise that speaks to the proposition (R7-C3, F's C2 ruling 278: the one rule at this exit too).
-        var verdict = PremiseJoin(premise, this.ConformanceEvidence(type, contract, scope, site));
-        return this.SpokenConformance(type, contract, scope, verdict);
+        // Definition evidence is still resolved so that its errors are never hidden by an assumption (PremiseJoin, by polarity).
+        return PremiseJoin(premise, this.ConformanceEvidence(type, contract, scope, site));
     }
 
     // SPEC 8.3, 8.6.1: the evidence of `type is contract` that is no premise, for ProveConformance alone: what no declaration states, else the
@@ -724,7 +723,7 @@ public sealed partial class Binding
             var use = this.ProjectionUse(i);
             this.failedCause = null;
             var frame = this.BeginSite(use.Use); // The proof's reads of other nodes (RequireConstraintInFrame).
-            this.RequireConformance(use.Use, this.ProveConformance(use.Type, use.Contract, this.ConstraintScope(use.Use), use.Use), mode, frame);
+            this.RequireConformance(use.Use, this.ProveProjection(use.Use, use.Type, use.Contract, use.Use), mode, frame);
         }
     }
 

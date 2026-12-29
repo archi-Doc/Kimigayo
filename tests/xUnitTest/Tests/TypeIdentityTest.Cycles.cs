@@ -541,10 +541,10 @@ public partial class TypeIdentityTest
         { "spm-o67", PqProgram(2, string.Empty, 0, string.Empty, Up(67, "Inner"), "    need(x)\n"), "AnalysisLimit_Kd" },
         { "spm-np", PqProgram(2, string.Empty, 0, string.Empty, string.Empty, "    need(x)\n"), "AnalysisLimit_Kd" },
         { "s1-o3", PqProgram(1, string.Empty, 0, string.Empty, Up(3, "Inner"), "    need(x)\n"), string.Empty },
-        { "s1-o67", PqProgram(1, string.Empty, 0, string.Empty, Up(67, "Inner"), "    need(x)\n"), "AnalysisLimit_Kd" }, // G1406-39: class 4, the limit at the use (G1406-22)
+        { "s1-o67", PqProgram(1, string.Empty, 0, string.Empty, Up(67, "Inner"), "    need(x)\n"), string.Empty }, // V, accepted (Q13 class 3, counted)
         { "s1-np", PqProgram(1, string.Empty, 0, string.Empty, string.Empty, "    need(x)\n"), "AnalysisLimit_Kd" },
         { "bd-o3", PqProgram(1, Mark, 0, string.Empty, Up(3, "Inner"), "    need(x)\n    mark<T" + Next(34) + ">()\n"), string.Empty },
-        { "bd-o67", PqProgram(1, Mark, 0, string.Empty, Up(67, "Inner"), "    need(x)\n    mark<T" + Next(34) + ">()\n"), "AnalysisLimit_Kd" }, // G1406-39: class 4, the limit at the use (G1406-22)
+        { "bd-o67", PqProgram(1, Mark, 0, string.Empty, Up(67, "Inner"), "    need(x)\n    mark<T" + Next(34) + ">()\n"), string.Empty }, // V, accepted (Q13 class 3, counted)
         { "bd-np", PqProgram(1, Mark, 0, string.Empty, string.Empty, "    need(x)\n    mark<T" + Next(34) + ">()\n"), "AnalysisLimit_Kd" },
         { "dg-o3", Dg(Up(3, "Inner")), "AnalysisLimit_Kd" },
         { "dg-o67", Dg(Up(67, "Inner")), "AnalysisLimit_Kd" },
@@ -858,8 +858,9 @@ public partial class TypeIdentityTest
     // (UnsatisfiedEffectBound_Kd). G1406-65 (the writers of a reader's miss; SPEC 8.3.3): e12-inf and e12-exp, F's Callable clause
     // judged over x's cut rows (10.8; the judge's own Unknown, 12a (i)); e12-noexp, R bound only by F's call signature, which the
     // cut rows hide (the unbound-slot record's writer, 12a (ii)); e7-req, Hm's requirement `get` through Up's premise (8.4; the
-    // requirement miss's writer); e1-unq, `Up.Z` naming Hz's Z unqualified (8.5.2; the associated miss's writer); e1-assoc, the
-    // qualified `.(Hz).Z`, a conformance judgment. Each -in twin has its premise within the bound and is accepted. Against dev (Q13
+    // requirement miss's writer); e1-unq, `Up.Z` naming Hz's Z unqualified (8.5.2), and e1-assoc, the
+    // qualified `.(Hz).Z`, whose late check asks the judge (Q-1774): its look-up reads the premise in its class's form, x's own Type, so
+    // both are accepted. Each -in twin has its premise within the bound and is accepted. Against dev (Q13
     // class 3, counted, to 8.3.3): c5c-nc NotCallable_Kd, e12-inf and e12-exp UnprovenConstraint_Kd, e12-noexp UnboundTypeArgument_Kd,
     // e1-unq UnresolvedBinding_Kd. R7-C2c3 Dec (K1; Q13, counted): e12-inf and e12-exp are accepted (class 3, both labelled V before
     // the run): E as Dec links the premise at 40 to x's class. e7-req is accepted (PLAN G2863; class 3, counted; V: x's Type and the
@@ -897,9 +898,9 @@ public partial class TypeIdentityTest
         { "e7-req", Called("contract Hm\n    func get(self: ref/Self) -> i32\n", "x: ref/T.(Pq).Up) -> i32", Up(40, "Hm") + "    return x.get()\n"), string.Empty }, // PLAN G2863 (Q13 class 3, counted): V, accepted; the limit at the header before
         { "e7-req-i", Called("contract Hm\n    func get(self: ref/Self) -> i32\ncontract Hn\n    func got(self: ref/Self) -> i32\n", "x: ref/T.(Pq).Up) -> i32", Up(40, "Hn") + "    return x.get()\n"), "AnalysisLimit_Kd: return x.get()" }, // e7-req's adversarial twin (I, SPEC 8.4: no premise gives x Hm): the limit or the miss, never ""
         { "e7-req-in", Called("contract Hm\n    func get(self: ref/Self) -> i32\n", "x: ref/T.(Pq).Up) -> i32", Up(1, "Hm") + "    return x.get()\n"), string.Empty },
-        { "e1-unq", Called("contract Hz\n    associate Z\n", "x: ref/T.(Pq).Up.Z) -> i32", Up(40, "Hz") + "    return 0\n"), "AnalysisLimit_Kd: func f<T>(x: ref/T.(Pq).Up.Z) -> i32" },
+        { "e1-unq", Called("contract Hz\n    associate Z\n", "x: ref/T.(Pq).Up.Z) -> i32", Up(40, "Hz") + "    return 0\n"), string.Empty }, // Q-1774 (Q13 class 3, counted): V, accepted
         { "e1-unq-in", Called("contract Hz\n    associate Z\n", "x: ref/T.(Pq).Up.Z) -> i32", Up(1, "Hz") + "    return 0\n"), string.Empty },
-        { "e1-assoc", Called("contract Hz\n    associate Z\n", "x: ref/T.(Pq).Up.(Hz).Z) -> i32", Up(40, "Hz") + "    return 0\n"), "AnalysisLimit_Kd: func f<T>(x: ref/T.(Pq).Up.(Hz).Z) -> i32" },
+        { "e1-assoc", Called("contract Hz\n    associate Z\n", "x: ref/T.(Pq).Up.(Hz).Z) -> i32", Up(40, "Hz") + "    return 0\n"), string.Empty }, // Q-1774 (Q13 class 3, counted): V, accepted
         { "e1-assoc-in", Called("contract Hz\n    associate Z\n", "x: ref/T.(Pq).Up.(Hz).Z) -> i32", Up(1, "Hz") + "    return 0\n"), string.Empty },
     };
 
@@ -1016,6 +1017,78 @@ public partial class TypeIdentityTest
 
         return rows;
     }
+
+    // SPEC 8.3.2, 8.2.3 (Q-1774): `T.X.Y is C` holds two Contracts below `T is K1`, and its negative two below `T is K2`, so no
+    // declaration states both and each use that takes C asks both itself: a use marked ` !` has its record, whichever reader it is.
+    // Each -v twin has the positive alone. The rows behind them: a class of two parameters, a condition of a conformance, a premise of an
+    // inner function, and one Contract down (declared), where the declaration's own record stands beside the use's; and the valid
+    // neighbours, which ask nothing of C (move, ref, case-ref) or ask it of another Type (other-type) or signature (several-v).
+    public static TheoryData<string, string, string> AskedContradictionRows()
+    {
+        const string Call = "Callable<ref, () -> i32>";
+        const string Pair = "struct Pair<T>\n    public let v: T\n    public init(v: T) => self.v = v@move\n    Self is Copy when T is Copy\n";
+        const string Source = "contract Reader\n    associate Part\n    func read(self: ref/Self) -> Self.Part\ncontract Source\n    associate Input is Reader\n    func open(self: ref/Self) -> Self.Input\n" +
+            "contract Counts: Reader\n    Self.Part is Copy\ncontract Owns: Reader\n    Self.Part is not Copy\ncontract Fast: Source\n    Self.Input is Counts\ncontract Safe: Source\n    Self.Input is Owns\n";
+        const string Twice = "    let part = s.open().read()\n    return (part, part) !\n";
+        var rows = new TheoryData<string, string, string>();
+        foreach (var (row, capability, parameters, body) in new[]
+        {
+            ("let", "Copy", string.Empty, "let p = x !\nlet q = x !\nreturn 0"),
+            ("part", "Copy", string.Empty, "let p = (x, 1) !\nreturn 0"),
+            ("discard", "Copy", string.Empty, "x !\nreturn 0"),
+            ("assign", "Copy", string.Empty, "var y = make<T.X.Y>()\ny = x !\nreturn 0"),
+            ("follow", "Copy", string.Empty, "let r = x@ref\nlet p = r@follow !\nreturn 0"),
+            ("member", "G", string.Empty, "return x.g() !"),
+            ("property", "G", string.Empty, "return x.tag !"),
+            ("setter", "G", string.Empty, "var y = x@move\ny.mark = 1 !\nreturn 0"),
+            ("item", "G", string.Empty, "let h = T.X.Y.g !\nreturn 0"),
+            ("operator", "Addable<i32>", string.Empty, "let p = x@move + 1 !\nreturn 0"),
+            ("negation", "Negatable", string.Empty, "let p = -(x@move) !\nreturn 0"),
+            ("projection", "G", string.Empty, "let p = make<T.X.Y.(G).Q>() !\nreturn 0"),
+            ("signature", "G", "p: ref/T.X.Y.(G).Q", "return 0"),
+            ("value", Call, string.Empty, "return x() !"),
+            ("through-ref", Call, string.Empty, "let r = x@ref\nreturn r() !"),
+            ("object-type", "ObjectPayload", "p: obj/T.X.Y", "return 0"),
+        })
+        {
+            var signature = $"func f<T>({parameters}) -> i32" + (parameters.Length == 0 ? string.Empty : " !");
+            var f = $"{signature}\n    T is K1\n    T is K2\n    let x = make<T.X.Y>()\n    {body.Replace("\n", "\n    ", StringComparison.Ordinal)}\n";
+            Add(row + "-i", Two(capability, "not " + capability), f, row == "object-type" ? "UnprovenConstraint_Kd" : "InvalidConstraint_Kd");
+            Add(row + "-v", Two(capability, "Flag"), f, string.Empty);
+        }
+
+        const string Copies = "    let p = x !\n    let q = x !\n    return 0\n";
+        const string Calls = "func f<T>(x: ref/T.X.Y) -> i32\n    T is K1\n    T is K2\n    return x() !\n";
+        var both = Two("Copy", "not Copy");
+        Add("several-i", Two(Call + " and Callable<ref, (i32) -> i32>", "not " + Call), Calls);
+        Add("several-v", Two(Call + " and Callable<ref, (i32) -> i32>", "not Callable<ref, (string) -> i32>"), Calls, string.Empty);
+        Add("real-i", Source, "func twice<S>(s: ref/S) -> (S.Input.Part, S.Input.Part)\n    S is Fast\n    S is Safe\n" + Twice);
+        Add("real-v", Source, "func twice<S>(s: ref/S) -> (S.Input.Part, S.Input.Part)\n    S is Fast\n" + Twice, string.Empty);
+        Add("same-type-i", both, "func f<T, U>(x: T.X.Y) -> i32\n    T is K1\n    U is K2\n    T is U\n" + Copies);
+        Add("cond-deep-i", both + Pair, "func f<T>(x: Pair<T.X.Y>) -> i32\n    T is K1\n    T is K2\n" + Copies);
+        Add("nested-i", both, "struct S<T>\n    T is K1\n    public init() => ()\n    public func g(self: ref/Self, u: T.X.Y) -> i32\n        T is K2\n        let w = u !\n        return 0\n");
+        Add("declared-i", "contract H\n    associate Y\ncontract A1: H\n    Self.(H).Y is Copy\ncontract A2: H\n    Self.(H).Y is not Copy\n", "func f<T>(x: T.Y) -> i32 !\n    T is A1\n    T is A2\n" + Copies);
+        Add("move-v", both, "func f<T>(x: T.X.Y) -> i32\n    T is K1\n    T is K2\n    let p = x@move\n    return 0\n", string.Empty);
+        Add("ref-v", both, "func f<T>(x: ref/T.X.Y) -> i32\n    T is K1\n    T is K2\n" + Copies, string.Empty);
+        Add("case-ref-v", string.Empty, "func f<s/T>(x: s/T) -> i32\n    s is ref\n    T is not Copy\n" + Copies, string.Empty);
+        Add("other-type-v", both, "func f<T, U>(x: T.X.Y, u: U.X.Y) -> i32\n    T is K1\n    U is K2\n" + Copies, string.Empty);
+        return rows;
+
+        static string Two(string first, string second)
+            => "contract G\n    associate Q\n    property tag: i32 has get\n    property mark: i32 has get, set\n    func g(self: ref/Self) -> i32\ncontract Flag\ncontract H\n    associate Y\ncontract H0\n    associate X is H\n" +
+                $"contract A1: H\n    Self.(H).Y is {first}\ncontract A2: H\n    Self.(H).Y is {second}\ncontract K1: H0\n    Self.(H0).X is A1\ncontract K2: H0\n    Self.(H0).X is A2\nfunc make<Z>() -> Z\n    return make<Z>()\n";
+
+        void Add(string row, string contracts, string uses, string code = "InvalidConstraint_Kd")
+        {
+            var asked = uses.Split('\n').Where(static x => x.EndsWith(" !", StringComparison.Ordinal)).Select(x => $"{code}: {x[..^2].Trim()}");
+            rows.Add(row, contracts + uses.Replace(" !\n", "\n", StringComparison.Ordinal), code.Length == 0 ? string.Empty : string.Join(" | ", asked));
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(AskedContradictionRows))]
+    public void AUseThatTakesACapabilityAsksForItsNegative(string row, string source, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(row, source + "public func main() => ()\n", records);
 
     [Theory(Timeout = 120000)]
     [MemberData(nameof(LinkRowRows))]
