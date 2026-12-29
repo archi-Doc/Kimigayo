@@ -2430,6 +2430,8 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
     [InlineData(StructP + "func f(p: ref/P)\n    missing(p.s)\n", "UnresolvedBinding_Kd", true)]
     [InlineData("func f(r: ref/i32)\n    missing(r@follow)\n", "UnresolvedBinding_Kd", false)]
     [InlineData("func f(r: ref/string)\n    missing(r@follow)\n", "UnresolvedBinding_Kd", true)]
+    [InlineData("func f<T>(r: ref/T)\n    T is Copy\n    missing(r@follow)\n", "UnresolvedBinding_Kd", false)] // Copied at its node (BU-88).
+    [InlineData("func f<T>(r: ref/T)\n    missing(r@follow)\n", "UnresolvedBinding_Kd", true)]
     [InlineData(
         "func g(n: i32, m: i32) -> i32 => n\nstruct Q\n    public var n: i32\n    public init(n: i32) => self.n = n\n" +
         "    public func m(self: ref/Self) -> i32 => g(self.n, missing)\n",
