@@ -458,16 +458,25 @@ public static partial class Parser
 
         var internalName = externalName;
         var internalNameSpan = externalNameSpan;
-        if (reader.TryConsume(TokenKind.As) && !reader.TryReadName(out internalName, out internalNameSpan))
+        var separator = reader.CurrentToken;
+        if ((reader.TryConsume(TokenKind.As) || reader.TryConsume(TokenKind.EqualsGreaterThan)) &&
+            !TryParseInternalName(ref reader, form, separator, externalName, externalNameSpan, out internalName, out internalNameSpan))
         {
             reader.SkipListItem();
             return false;
         }
 
-        // ReceiverShorthand: only a header with a receiver has it (SPEC 7.3.1), so a bare `self` elsewhere lacks its Type; a constructor
-        // has none (SPEC 7.3) and an Override reads F.6.3's OverrideDeclaration, which admits it whatever the host (6.4.1 judges that).
-        var allowsReceiverShorthand = form is (FunctionForm.Member or FunctionForm.Override or FunctionForm.Requirement or FunctionForm.Specialization) &&
-            externalName == "self" && internalName == "self";
+        // Only a header with a receiver has ReceiverShorthand (SPEC 7.3.1), so a bare `self` elsewhere lacks its Type; a constructor has
+        // none (SPEC 7.3) and an Override reads F.6.3's OverrideDeclaration, which admits it whatever the host (6.4.1 judges that).
+        var isReceiver = internalName == "self" &&
+            form is (FunctionForm.Member or FunctionForm.Override or FunctionForm.Requirement or FunctionForm.Specialization);
+        if (isReceiver && separator.Kind == TokenKind.EqualsGreaterThan)
+        {
+            // A receiver is not renamed (SPEC 7.3.1): the left Name of its former clause, reported above, names nothing.
+            (externalName, externalNameSpan) = (internalName, internalNameSpan);
+        }
+
+        var allowsReceiverShorthand = isReceiver && externalName == "self";
         Koto parameterType;
         if (reader.TryConsume(TokenKind.Colon))
         {
@@ -494,7 +503,7 @@ public static partial class Parser
         // header (ParseRequirementBody); a specialization's restated ones are Binding's requirement (SPEC 8.13.2) and an override's
         // are its header's OverrideHeader (F.6.3); the parser keeps them (PLAN G557's parameter part). A misplaced attribute already
         // reported before the list is kept here for the tree, not written on the parameter.
-        if (form == FunctionForm.Expression && (internalName != externalName || defaultValue is not null || attribute is not null))
+        if (form == FunctionForm.Expression && (separator.Kind == TokenKind.As || defaultValue is not null || attribute is not null))
         {
             reader.Unexpected(SyntaxForm.FunctionExpressionParameter, externalNameSpan);
         }
@@ -505,6 +514,38 @@ public static partial class Parser
             InternalNameSpan = internalNameSpan,
         };
         return true;
+    }
+
+    /// <summary>
+    /// Parses the internal Name after a clause's separator. A clause under <c>as</c> renames (SPEC 7.2.1); an AnonymousParameter has no
+    /// clause at all, which its own check reports. The former <c>=></c> is reported here once, and the clause is read as written.
+    /// </summary>
+    /// <returns><see langword="false"/> after an error that leaves no Name.</returns>
+    private static bool TryParseInternalName(
+        ref TokenReader reader,
+        FunctionForm form,
+        Token separator,
+        string externalName,
+        SourceSpan externalNameSpan,
+        [NotNullWhen(true)] out string? name,
+        out SourceSpan span)
+    {
+        var read = reader.TryReadName(out name, out span);
+        var renames = read && form != FunctionForm.Expression && name != externalName;
+        if (separator.Kind == TokenKind.EqualsGreaterThan)
+        {
+            // The candidate is offered only where `as` leaves a valid clause: a receiver is not renamed (SPEC 7.3.1).
+            var repairs = renames && name != "self" && reader.SameLine(externalNameSpan.End, span.Start)
+                ? reader.ReplaceToken(separator.Span, TokenKind.As.ToText())
+                : null;
+            reader.Unexpected(SyntaxForm.NamingArrow, separator.Span, repairs);
+        }
+        else if (read && !renames && form != FunctionForm.Expression)
+        {
+            reader.Unexpected(SyntaxForm.NonRenamingClause, span);
+        }
+
+        return read;
     }
 
     /// <summary>Parses the result Type after a function header's arrow; a line that ends at the arrow leaves a recovery Type.</summary>

@@ -3,6 +3,7 @@
 using Kimi;
 using Kimi.Checking;
 using Kimi.Compiler;
+using Kimi.Compiler.Parsing;
 using Kimi.Diagnostics;
 using Kimi.Lsp;
 using Xunit;
@@ -11,6 +12,8 @@ namespace XunitTest;
 
 public class ParameterSyntaxDiagnosticTest(ITestOutputHelper output)
 {
+    private const string Main = "\npublic func main() => ()\n";
+
     [Theory]
     [InlineData("func f(a: i32, ! b: i32) => ()", ",", "ArgumentBoundaryComma_Kd")]
     [InlineData("func f(a: i32 !, b: i32) => ()", ",", "ArgumentBoundaryComma_Kd")]
@@ -134,6 +137,84 @@ public class ParameterSyntaxDiagnosticTest(ITestOutputHelper output)
         }
     }
 
+    // SPEC 7.2.1: the former arrow is one record, and the candidate is offered only where `as` leaves a valid clause.
+    [Theory]
+    [InlineData("func f(by => factor: i32) -> i32 => factor", true)]
+    [InlineData("func f(by=>factor: i32) -> i32 => factor", true)]
+    [InlineData("func f(by\n    => factor: i32) -> i32 => factor", false)]
+    [InlineData("func f(by =>\n    factor: i32) -> i32 => factor", false)]
+    [InlineData("func f(x => x: i32) -> i32 => x", false)]
+    [InlineData("func f(by => self: i32) -> i32 => self\nfunc g() -> i32 => f(by: 1)", false)]
+    [InlineData("func f() -> i32\n    let g: (i32) -> i32 = func (x => x) => x\n    return g(1)", false)]
+    [InlineData("func f() -> i32\n    let g: (i32) -> i32 = func (x => y) => y\n    return g(1)", false)]
+    public void TheFormerArrowIsOneRecord(string source, bool repaired)
+    {
+        source += Main;
+        var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
+        AssertForm(error, SyntaxForm.NamingArrow, new(source.IndexOf("=>", source.Contains("func (", StringComparison.Ordinal) ? source.IndexOf("func (", StringComparison.Ordinal) : 0, StringComparison.Ordinal), 2));
+        Assert.Equal(repaired, error.Repairs is not null);
+        if (repaired)
+        {
+            var edited = UnnecessaryUnsafeBlockTest.Apply(source, Assert.Single(error.Repairs!).Edits);
+            Assert.Contains("(by as factor: i32)", edited, StringComparison.Ordinal);
+            Assert.True(DiagnosticCorpus.Check(edited).Accepted);
+        }
+    }
+
+    // SPEC 23.1.2: the parameter under a former arrow is read as written, so every other failure keeps its record.
+    [Theory]
+    [InlineData("func f(by => factor: bool) -> i32 => factor", "TypeMismatch_Kd")]
+    [InlineData("func f(by => factor: Missing) -> i32 => 0", "UnresolvedBinding_Kd")]
+    [InlineData("func f(by => factor: ref{missing}/i32) -> i32 => 0", "MissingOriginBinding_Kd")]
+    [InlineData("func f(by => factor: i32) -> i32 => factor\nfunc g() -> i32 => f(true)", "NoApplicableOverload_Kd")]
+    [InlineData("func f(by => : i32) -> i32 => 0", "ExpectedSyntax_Kd")]
+    public void TheFormerArrowHidesNoOtherFailure(string source, string other)
+        => Assert.Equal(["MisplacedSyntax_Kd", other], DiagnosticCorpus.Check(source + Main).Diagnostics.Select(static x => x.Code));
+
+    // SPEC 7.3.1: a receiver is not renamed, so a former arrow before it adds its own record to those of the plain receiver.
+    [Theory]
+    [InlineData("struct S\n    public func f(this => self: ref/Self) => ()\nfunc g(s: ref/S) => s.f()")]
+    [InlineData("struct S\n    public func f(self => self: ref/Self) => ()\nfunc g(s: ref/S) => s.f()")]
+    [InlineData("struct S\n    public func f(this => self) => ()\nfunc g(s: ref/S) => s.f()")]
+    [InlineData("contract C\n    func f(this => self: ref/Self)\nstruct S\n    Self is C\n    public func f(self) => ()")]
+    [InlineData("contract C\n    func f(self)\nstruct S\n    Self is C\n    public func f(this => self: ref/Self) => ()")]
+    [InlineData("open struct B\n    public virtual func f(self: objref/Self) => ()\nstruct S : B\n    override func f(this => self: objref/Self) => ()")]
+    [InlineData("struct S\n    public func f<T>(self, x: T) => ()\n    specialize func f<i32>(this => self: ref/Self, x: i32) => ()")]
+    [InlineData("struct S\n    public init(this => self: i32) => ()", "DuplicateBinding_Kd")]
+    [InlineData("struct S\n    public func f(this => self: ref/Self = 1) => ()", "MisplacedSyntax_Kd,TypeMismatch_Kd")]
+    [InlineData("struct S\n    public func f(this => self: Missing) => ()", "InvalidTypeFormation_Kd,UnresolvedBinding_Kd")]
+    [InlineData("struct S\n    public func f(this => self: i32) => ()", "InvalidTypeFormation_Kd")]
+    [InlineData("struct S\n    public func f(this => self: ref/Self) => ()\nfunc g(s: ref/S) => S.f(this: s)", "NoApplicableOverload_Kd")]
+    public void TheFormerArrowBeforeAReceiverIsOneRecord(string source, string others = "")
+    {
+        var plain = DiagnosticCorpus.Check(source.Replace("this => self", "self", StringComparison.Ordinal).Replace("self => self", "self", StringComparison.Ordinal) + Main);
+        Assert.Equal(others, string.Join(',', plain.Diagnostics.Select(static x => x.Code)));
+        var written = DiagnosticCorpus.Check(source + Main).Diagnostics;
+        var arrow = Assert.Single(written, x => x.Span == new SourceSpan(source.IndexOf("=> self", StringComparison.Ordinal), 2));
+        AssertForm(arrow, SyntaxForm.NamingArrow, arrow.Span!.Value);
+        Assert.Null(arrow.Repairs);
+        Assert.Equal(plain.Diagnostics.Select(static x => x.Code), written.Where(x => x != arrow).Select(static x => x.Code));
+    }
+
+    // SPEC 7.2.1, 7.3.1: a clause under `as` renames; a function expression has none, which stays its one record.
+    [Theory]
+    [InlineData("func f(x as | x: i32) => ()")]
+    [InlineData("func f(x: i32 ! y as | y: i32 = 1) => ()")]
+    [InlineData("struct S\n    public init(x as | x: i32) => ()")]
+    [InlineData("struct S\n    public func f(self, x as | x: i32) => ()")]
+    [InlineData("struct S\n    public func f(self as | self: ref/Self) => ()")]
+    [InlineData("struct S\n    public func f(self as | self) => ()")]
+    [InlineData("contract C\n    func f(self, x as | x: i32)")]
+    [InlineData("func f() -> i32\n    let g: (i32) -> i32 = func (| x as x) => x\n    return g(1)", SyntaxForm.FunctionExpressionParameter)]
+    [InlineData("func f() -> i32\n    let g: (i32) -> i32 = func (| x as y) => y\n    return g(1)", SyntaxForm.FunctionExpressionParameter)]
+    public void AClauseThatRenamesNothingIsOneRecord(string marked, SyntaxForm form = SyntaxForm.NonRenamingClause)
+    {
+        var start = marked.IndexOf("| ", StringComparison.Ordinal);
+        var error = Assert.Single(DiagnosticCorpus.Check(marked.Remove(start, 2) + Main).Diagnostics);
+        AssertForm(error, form, new(start, marked.AsSpan(start + 2).StartsWith("self") ? 4 : 1));
+        Assert.Null(error.Repairs);
+    }
+
     [Fact]
     public void BothCommasAndIndependentErrorsSurviveRecovery()
     {
@@ -178,6 +259,13 @@ public class ParameterSyntaxDiagnosticTest(ITestOutputHelper output)
             Assert.Equal(error.Display!.Range, sent.Range);
             output.WriteLine(System.Text.Json.JsonSerializer.Serialize(sent));
         }
+    }
+
+    private static void AssertForm(CheckDiagnostic error, SyntaxForm form, SourceSpan span)
+    {
+        Assert.Equal("MisplacedSyntax_Kd", error.Code);
+        Assert.Equal(DiagnosticRequirement.SyntaxOf(form).Name, Assert.Single(error.Reason!, static x => x.Kind == DiagnosticValueKind.Requirement).Value);
+        Assert.Equal(span, error.Span);
     }
 
     private static Compilation Parse(string source, string path = "parameter-syntax.kimi")

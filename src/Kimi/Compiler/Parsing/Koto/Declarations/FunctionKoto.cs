@@ -687,7 +687,9 @@ public sealed class FunctionKoto : DeclarationKoto, IOriginClauseOwner
                 builder.Append(parameter.ExternalName);
                 if (!parameter.ExternalName.Equals(parameter.InternalName, StringComparison.Ordinal))
                 {
-                    builder.Append(" as ");
+                    builder.Append(' ');
+                    builder.Append(TokenKind.As.ToText());
+                    builder.Append(' ');
                     builder.Append(parameter.InternalName);
                 }
 
