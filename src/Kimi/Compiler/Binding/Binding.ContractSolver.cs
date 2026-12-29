@@ -113,9 +113,9 @@
 // The view and its closure (DECISIONS R7-C2e1). ViewOf names the state of a scope's chain: the serial changes when an environment's
 // Version, a scope's LinkVersion or the parent's serial does (each counted at its writer). Reading is the one caller of the request
 // boundary's normalization of a fact (NormalizeProofConstraint): in the capability phase, with normalizingAssociated empty, it keeps
-// the reading per (view scope, fact) under the serial taken before the formation (the caller's, above), for
-// one publication of the source states (forgotten at the next one's start, ForgetKeptTables; emptied by ResetCapabilities), when its
-// derivation is Complete. Any other request forms its readings itself.
+// the reading per (view scope, fact, whether it closes what it asks: ClosesAsked) under the serial taken before the formation
+// (the caller's, above), for one publication of the source states (forgotten at the next one's start, ForgetKeptTables; emptied by
+// ResetCapabilities), when its derivation is Complete. Any other request forms its readings itself.
 // - Completion (C1 §5's, without Resource until f): each function of the normalization gives its answer with one; its zero is
 //   Provisional, a composite rule's answer is the meet of its parts', and only these members give Complete (W1-W8;
 //   ArchitectureRulesTest): NormalizeProofConstraint (W1); ClassForm (as MemberOf: Complete without an identity
@@ -261,7 +261,7 @@ public sealed partial class Binding
 
     // The closure's kept readings (Reading), emptied at each publication's start in the capability phase (ForgetKeptTables) and each
     // pass (ResetCapabilities), capacity kept.
-    private readonly Dictionary<(BindingScope View, BoundConstraint Fact), (int Serial, BoundConstraint Reading)> readings = new();
+    private readonly Dictionary<(BindingScope View, BoundConstraint Fact, bool Closed), (int Serial, BoundConstraint Reading)> readings = new();
 
     private BoundConstraint[] contractFactScratch = [];
     private int readingFormations;
@@ -425,7 +425,8 @@ public sealed partial class Binding
 
     // The reading of `fact` in the view `scope` denotes (the class header's closure). `serial` is the view's serial as the caller last
     // took it (null: not taken). Only a formation can write the chain, so a caller whose loop makes no other write takes it once: a
-    // formation leaves the serial it took after itself, or null where it took none.
+    // formation leaves the serial it took after itself, or null where it took none. At the request boundary the reading rests on the closures
+    // that it asks, inside a request on the base table (ClassesOf): two readings, each kept for its own askers, so none hangs on who asked first.
     private BoundConstraint Reading(BoundConstraint fact, BindingScope scope, ref int? serial)
     {
         if (!this.KeptRegion)
@@ -436,7 +437,7 @@ public sealed partial class Binding
         }
 
         var before = serial ??= SerialOf(scope);
-        var key = (scope, fact);
+        var key = (scope, fact, this.ClosesAsked);
         if (this.readings.TryGetValue(key, out var kept) && kept.Serial == before)
         {
             return kept.Reading;

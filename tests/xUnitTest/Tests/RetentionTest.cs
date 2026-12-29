@@ -1932,6 +1932,19 @@ public sealed partial class RetentionTest
             $"    var k = w\n    h<T, {Lent}, {Lent}>(k@uniq, y@follow@ref)\n    y@follow = 5\n    return k@follow\npublic func main() => ()\n")));
     }
 
+    // SPEC 8.3.3, 15.6.4 (Q-1753): what a contract's premises hand on does not hang on who read them first. Outside a request `T is Pr<Ka, Kb>` reads
+    // `T is Pr<Ka, Ka>`, inside one as written (Binding.Reading), and each is kept for its own askers. Fail-before: the check of `ref/Self` had read
+    // it outside first, the walk (Binding.HandedSignatures) then went down both spellings at every link, and `z.get()` was OwnershipDepthLimit_Kd.
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("    y@follow = 5\n", "ComparisonLoanConflict_Kd y@follow = 5")]
+    public void WhoReadThePremisesFirstDecidesNoCall(string write, string records)
+        => Assert.Equal(records, MirBorrowsTest.Records(ContractChain.Expand("contract No[5]<V>\n    associate W\n    associate X is No<Self.(No<V>).W>\n" +
+            "    Self.(No<V>).W is V\ncontract Pr<A, B>\n    associate Y is No<A>\n    associate Z is No<B>\n    Self.(Pr<A, B>).Y.(No<A>).X.(No<A>).W is B\n" +
+            "struct Pair<T, Ka, Kb>\n    T is Pr<Ka, Kb>\n    let a: Ka\n    public init(v: Kb, w: Ka) => self.a = w@move\n    public func get(self: ref/Self) -> ref/Ka => self.a@ref\n" +
+            "func g<T>(y: uniq{origin c}/i32, w: ref{c}/i32) -> i32\n    T is Pr<ref{c}/i32, ref{c}/i32>\n" +
+            $"    let z = Pair<T, ref{{c}}/i32, ref{{c}}/i32>.init(y@follow@ref, w)\n{write}    return z.get()@follow@follow\npublic func main() => ()\n")));
+
     // SPEC 15.6.4 (PLAN G3285): the supply of `T is Pr<A, B>` is past OriginsAsideBudget (cross-v above with nine levels), so a form that a callee's
     // identities give is undecided. A call that may leave no Loan anywhere rests on none: only a result that holds a Loan and a place that the callee
     // may write ask for one. Fail-before: each of the first five was Unsupported_Kd.

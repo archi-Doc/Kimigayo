@@ -282,6 +282,9 @@ public sealed partial class Binding
     private IdentityClasses? ClassesOf(BindingScope scope, ReadOnlySpan<BoundType?> asked, out Completion completion)
         => this.ClassesOf(scope, asked, cut: false, out completion);
 
+    // The request boundary, where alone a reading closes what it asks (CloseAsked): no request open, no walk, no table build.
+    private bool ClosesAsked => this.enumerateDepth == 0 && this.enumerateWalking == 0 && this.identityBuilding.Count == 0;
+
     // The reading of a request whose walk was cut (LinkRowLimit; FirstRows): ClassesOf's with the Limited bit, whatever its closures.
     private IdentityClasses? CutClasses(BindingScope scope, ReadOnlySpan<BoundType?> asked) => this.ClassesOf(scope, asked, cut: true, out _);
 
@@ -290,7 +293,7 @@ public sealed partial class Binding
         var (start, serial) = (this.identityAsked.Count, SerialOf(scope));
         try
         {
-            var limited = this.enumerateDepth == 0 && this.enumerateWalking == 0 && this.identityBuilding.Count == 0 && this.CloseAsked(scope, serial, asked, start);
+            var limited = this.ClosesAsked && this.CloseAsked(scope, serial, asked, start);
             return this.ReadingOf(scope, serial, start, limited || cut, out completion);
         }
         finally
