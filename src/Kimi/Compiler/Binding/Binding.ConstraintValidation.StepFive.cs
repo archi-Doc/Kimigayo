@@ -287,7 +287,19 @@ public sealed partial class Binding
             return false;
         }
 
-        return bindings.Opened is { } opened ? opened.EntryIn(region, null) is not null : this.FixedAtCall(region) && CasedValue(this.Region(region));
+        return bindings.Opened is { } opened ? opened.EntryIn(region, null) is not null : this.CasedAtCall(region);
+    }
+
+    // Whether `origin`, or an operand of it, is a region that its call has fixed at values that differ by case.
+    private bool CasedAtCall(BoundOrigin origin)
+    {
+        var cased = false;
+        for (var i = 0; !cased && i < AtomCount(origin); i++)
+        {
+            cased = AtomAt(origin, i) is var atom && this.FixedAtCall(atom) && CasedValue(this.Region(atom));
+        }
+
+        return cased;
     }
 
     // G944: `origin` in the case whose borrows are `borrows`, each region NamesCaseRegion finds at its value there (CaseValue).

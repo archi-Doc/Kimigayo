@@ -90,6 +90,118 @@ An entry is a heading `## UC<n> <what the code is>`, numbered by the Coordinator
 - **Cause:** `Parser.Functions.TryParseParameter` reads a former arrow before `self` as the plain receiver `self` in every specialization, since the header's form does not say whether its host has a receiver. The external Name `value` is lost, and the specialization no longer matches its original.
 - **Why it is not fixed:** nobody can say in a line what a free function names a parameter `self` for, and the spelling is one that the language no longer has. The program is refused with and without the second record; with `as` it is accepted, and a method's specialization (`this => self`) has the arrow's record alone. No harm was found in the 157 labelled programs nor in the reader's 70.
 
+## UC4 A room that asks for each guest and lets those leave who must
+
+- **Program:** a generic function over `Room` hands `each` a callback that collects guests in an `Array` of the function, then changes the room.
+
+  ```kimi
+  contract Room
+      associate Guest
+      func each<F>(self, visit: uniq/F)
+          F is Callable<uniq, (ref{self}/Guest) -> ()>
+      func leave(self: uniq/Self, guest: ref/Guest)
+
+  func close<R, F>(room: uniq/R, mustLeave: ref/F)
+      R is Room
+      R.Guest is Copy
+      F is Callable<(ref/R.Guest) -> bool>
+      let view = room@follow@ref
+      var leaving: Array<R.Guest> = []
+      var note = func [leaving@uniq, mustLeave] (guest: ref{view}/R.Guest)
+          if mustLeave(guest) => leaving.append(guest@follow@copy)
+      view.each(note@uniq)
+      for guest in leaving => room.leave(guest)
+
+  public func main() => ()
+  ```
+
+- **Right by SPEC:** valid (15.6.4, 15.6.5): `view` borrows at a region of the body, and `R.Guest` was chosen by the caller before that region began, so no `Guest` can store the borrow.
+- **Today:** `CallActivationConflict_Kd` at `room.leave(guest)`, since Q-1631 (W-724). The body alone was accepted before it. A complete program of it, with a type that is a `Room` and a call of `close`, was refused before it as well
+  (`OwnershipDepthLimit_Kd`, PLAN G664). With the room taken by value and given back (`close<R, F>(given: R, mustLeave: ref/F) -> R`) the body is accepted; a complete program of that form is refused as the other one is.
+- **Cause:** `MirBorrows.AddBarred` lets a region give an abstract Type nothing only where the region leads to no fixed Origin. The reborrow `room@follow@ref` leads to the Origin of the parameter's own `uniq`, which is fixed, though no
+  Constraint relates it with `R.Guest`.
+- **Why it is not fixed:** the owner's word (DECISIONS Q87): the code is realistic, and no complete program of it compiles in any case. A finer question about the fixed Origin was tried once (DECISIONS Q76). It refuses a valid program, so no
+  run can go wrong by it.
+
+## UC5 A requirement that builds a container of another parameter's associated Type
+
+- **Program:**
+
+  ```kimi
+  contract Grp
+      associate Place{origin o}
+
+  contract Give<E, F>
+      func pick<S>(self: ref/Self, e: E, q: ref{origin u}/i32) -> S
+          F is Grp
+          S is Array<F.(Grp).Place{u}>
+
+  func mid<X, F>(x: X, m: uniq{origin a}/Array<i32>, k: ref{origin b}/i32)
+      F is Grp
+      X is Give<ref{a}/Array<i32>, F>
+      let r = x.pick<Array<F.(Grp).Place{b}>>(m@follow@ref, k)
+      m@follow = [9, 9]
+      let n = r@move
+
+  public func main() => ()
+  ```
+
+- **Right by SPEC:** invalid (15.6.4): `S` is one with a Type that contains the projection `F.(Grp).Place{u}`, and `F` comes from the Contract reference as `E` does, so the result may hold what `e` brings; the write to `m` should be a
+  `ComparisonLoanConflict_Kd`.
+- **Today:** accepted since Q-1631 (W-724); refused before it. The same with a Tuple `(F.(Grp).Place{u}, i32)`. With the projection itself, `S is F.(Grp).Place{u}`, it is refused.
+- **Cause** (by reading): `Binding.WithWays` relates a projection with its own subject, but does not go on from the parts of a Type that a clause states to the arguments of the Contract reference that hands the requirement.
+- **Why it is not fixed:** no line says what such a program does: a result Type fixed by a clause as a container of an associated Type, with an Origin argument, of a parameter that the Contract alone has. No run shows harm: each of the 36
+  complete programs written for it is refused (`OwnershipDepthLimit_Kd`, PLAN G664).
+
+## UC6 A clause that names the longer of two Origins of one call
+
+- **Program:**
+
+  ```kimi
+  contract Vs<T>
+      func see(self: uniq/Self, v: ref{origin u}/i32, q: ref{origin w}/i32, d: Option<ref{u}/ref{w}/i32>)
+          T is ref{w}/i32
+
+  func mid<S>(m: uniq{origin a}/Array<i32>, s: uniq/S, t: ref{origin c}/i32)
+      a outlives c
+      S is Vs<ref{c}/i32>
+      let e: ref{c}/i32 = m@follow[0]@ref
+      s.see(e, t, .None)
+      m@follow = [9, 9]
+
+  public func main() => ()
+  ```
+
+- **Right by SPEC:** valid (15.6.4): the Type of `d` states that `w` outlives `u`, so a borrow at `u` can not become one at `w`, and `s`, which stores a `ref{w}/i32`, does not keep `v`.
+- **Today:** `ComparisonLoanConflict_Kd` at the write to `m`, since Q-1631 (W-724). Without `d`, or with `d` at `w` alone, it is accepted.
+- **Cause** (by reading): `Binding.ClausePlaces` lets what comes at one per-call Origin go where a clause leads from another one that a relation of the signature ties to it, whichever of the two outlives the other.
+- **Why it is not fixed:** no line says what such a program does: one call takes two borrows of its own, relates them by a third input that is there for its Type alone, and names the longer one in a clause. It refuses a valid program, so no run
+  can go wrong by it.
+
+## UC7 A chain of about 60 associated bounds, or bounds that double at each step
+
+- **Program:** (a) one step is `contract G<n><X>` with `associate A is G<n-1><X>`, from `contract G0<X>` with `func put(self: uniq/Self, x: X)`; 60 steps. (b) one step has two bounds, `associate L is G<n-1><Option<X>>` and
+  `associate R is G<n-1><Array<X>>`; 10 steps. Behind the last step `G<n>` stands
+
+  ```kimi
+  func keep<Z>(v: ref{origin u}/i32) -> ref{u}/i32
+      Z is G<n><ref{u}/i32>
+      return v
+
+  func use<Z>(m: uniq{origin a}/Array<i32>, t: ref{origin c}/i32)
+      a outlives c
+      Z is G<n><ref{c}/i32>
+      let e: ref{c}/i32 = m@follow[0]@ref
+      let r = keep<Z>(e)
+      let n = r@follow
+      m@follow = [1, 2]
+  ```
+
+- **Right by SPEC:** valid (8.3.2, 15.6.4): `keep` is given no value of `Z` in which `e` could stay, and `r` is last used before the write to `m`.
+- **Today:** a located `OwnershipDepthLimit_Kd` at the call `keep<Z>(e)` since Q-1631 (W-724); accepted before it. One step less is accepted.
+- **Cause:** the walk of the bounds (`Binding.HandedSignatures`) goes on to the associated Types of each Contract and ends at `TyCtxt.FlowBound`, 1,024 references, which (b) meets; by reading (a) meets the bound of 64 on the height of a Type.
+- **Why it is not fixed:** nobody writes 60 Contracts that hang on each other by one associated Type, or 1,024 different references from one bound. The limit is an answer, not a wrong one, and the walk has to end.
+
 ## UC8 A pair binder named `move` or `copy`
 
 - **Program:**
@@ -335,3 +447,63 @@ public func main() => ()
 - **Today:** `nst-100-v` has 100 `UnprovenConstraint_Kd` beside the limit's record. The same before Q-1724.
 - **Cause:** at `C<j>.(CC).X.(KK).Y`, where only `associate X is KK` proves that X has a Y, the failed subject of the projection is not read as resting on the limit (Binding, constraint proofs; near PLAN G3938).
 - **Why it is not fixed:** no line can say what a ring of 100 definitions does whose Types name each other's Types; the program is refused either way.
+
+## UC18 A row that a callback copies out of a table asked by a borrowed key
+
+- **Program:** a table known by its Contract alone is asked for a row by a borrowed key, a callback copies the row out, then the key is changed and the row is used.
+
+  ```kimi
+  contract Rows
+      associate Row
+
+  contract Table<K>: Rows
+      func find<R>(self: ref/Self, key: K, read: (ref/Self.(Rows).Row) -> R, other: R) -> R
+
+  func copyOut<B>(value: ref/B) -> B
+      B is Copy
+      return value@follow
+
+  func lookup<T>(table: T, key: uniq{origin k}/Array<i32>, none: T.(Rows).Row) -> T.(Rows).Row
+      T is Table<ref{k}/Array<i32>>
+      T.(Rows).Row is Copy
+      let hit = table.find(key@follow@ref, copyOut<T.(Rows).Row>, none)
+      key@follow = [3]
+      return hit
+
+  public func main() => ()
+  ```
+
+- **Right by SPEC:** invalid since Q-1631 (15.6.4: where a callable among the inputs takes a value, the body gives it, so the row may hold what came with `key`). By the letter before that sentence it was valid, and complete programs of this
+  form compiled and ran rightly (`artifacts/units/f-repairs/percall/spec-rv/q/{s4-find-r,s4-find-k,s4-collect-r,s4-stats-r}`). The compiler follows SPEC here; the entry stands for the use that is lost, not for a wrong answer.
+- **Today:** `ComparisonLoanConflict_Kd` at the write to `key`, since Q-1631 (W-724); accepted before it.
+- **Cause:** `lookup` is judged by its Contracts alone, and they do not say whether a row is a part of the table or of the key. Two tables stand behind the one `lookup`; with the one whose rows are parts of the key (`q/s4-find-r-i`) it
+  was accepted too, and printed memory already freed, in safe code.
+- **Why it is not fixed:** the owner's word (O-1348, DECISIONS Q94): the code is realistic, but the good and the bad program have one `lookup`, so both are refused or both accepted. **Way out:** the Contract takes the key at an Origin of each call, `key: ref/Array<i32>` in place of
+  `key: K` with a borrow for `K`: the good table is accepted and runs rightly (`percall/s4/out`), the bad one is refused (`percall/s4/out-i`). In the first form a callback that gives a value without an Origin, such as a number, is accepted.
+
+## UC19 A slot whose lifetime is the meet of two that the body leaves open
+
+- **Program:** `mir/g10-o1-idn-inv-slt-v` (under `artifacts/units/f-repairs/q1720/`), its closure (`I` holds a function over its Origin and a value at it, `C` a function alone, `give<T, U>(x: T, y: U) -> T` with `T is U`):
+
+```kimi
+let mk = func [] ()
+    let s: Option<I{static}> = .Some(I.init(sink))
+    var n: Option<I{origin u}> = .None
+    let r0 = give(n@move, s@move)
+    var b: Option<C{origin v}> = .None
+    var m: Option<I{u and v}> = .None
+    let r = m@move
+    return r@move
+```
+- **Right by SPEC:** valid (15.8.2, 15.6.5): u is `static` by the clause, v is free, so `u and v` is v, which each caller may choose. The same with `T.(Has).Item is U`, a Contract's argument and a path's condition in place of `T is U` (`g10-o1-{arg,aso,whr}-inv-slt-v`), and `mir/g11-clm-v`, where a call hands the slot on and nothing asks u or v.
+- **Today:** UnsatisfiedOriginRelation_Kd where a caller gives a short lifetime (c5578dd81d, Q-1720). dev 109d606111 refuses the five too, for the clause (UnprovenConstraint_Kd). `g11-clm-v` without its clause is accepted by both (`mir/np-clm-a np-clm-b`).
+- **Cause:** `Binding.LowersLead` puts a meet operand by operand and takes one that leads to a fixed Origin for the whole; which operand decides the meet it does not ask. For `g11-clm-v`, by reading and not traced: a call's region whose value is a meet is an end.
+- **Why it is not fixed:** no line says what a slot declared at the meet of two open lifetimes is for. It refuses only; 16 everyday closures that give a list by a call beside a clause are accepted (`ev4.list`).
+
+## UC20 Four programs of a reader about a function made one with a Closure's own parameter
+
+- **Program:** under `artifacts/units/f-repairs/q1720/`, `rv4/l-par-v` (a slot of a carrier with a function made one with the Closure's own parameter), `rv4/l-bodies-v` (the same from a Closure in a Closure), `rv4/{nn-meet,nn-meet2}-v` (a meet with a fixed Origin asked to be one with a region).
+- **Right by SPEC:** valid by their author's labels.
+- **Today:** refused, before Q-1720 too; no harm.
+- **Cause:** not traced (Binding, the proof of an identity; DECISIONS R7-M789).
+- **Why it is not fixed:** they were written to test the compiler; no line says what such a program does.
