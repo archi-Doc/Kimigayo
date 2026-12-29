@@ -172,7 +172,10 @@ test('colors declarations, Types and calls', () => {
   expectScope('rootgroup Program', 'Program', 'entity.name.type');
   expectScope('public computed length: isize', 'length', 'variable.other.property');
   expectScope('public computed length: isize', 'isize', 'support.type.primitive');
-  expectScope('alias Output => ::Kimi.Console', 'Output', 'entity.name.type.alias');
+  expectScope('alias Output = ::Kimi.Console', 'Output', 'entity.name.type.alias');
+  expectScope('alias Output=Kimi.Console', 'Output', 'entity.name.type.alias');
+  expectNoScope('alias Output => ::Kimi.Console', 'Output', 'entity.name.type.alias');
+  expectScope('func scale(value: i32 ! by as factor: i32) -> i32 => value * factor', 'as', 'keyword.other.naming');
   expectScope('alias Kimi.Windows', 'alias', 'storage.type.alias');
   expectScope('self.insertAt(position, value@move)', 'insertAt', 'entity.name.function.call');
   expectScope('self.insertAt(position, value@move)', 'move', 'keyword.operator.expression.explicit');
