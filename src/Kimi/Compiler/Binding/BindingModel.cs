@@ -326,10 +326,9 @@ internal readonly record struct RegionCases(BorrowPattern Fixed, BorrowPattern A
     internal BorrowPattern Beside(BorrowPattern numbers) => this.Fixed.Beside(numbers).Less(this.Absent);
 }
 
-/// <summary>A pair binder in scope of a body with its admitted set (SPEC 8.3); it is resolved into Semantics cases (SPEC 8.15) when
-/// the admitted set lies within the Semantics for which the specification defines an operation per case.</summary>
+/// <summary>A pair binder in scope of a body with the Semantics cases it gives the body (SPEC 8.15).</summary>
 /// <param name="Target">The pair's SemanticsTarget symbol, whose <c>WholeType</c> is <c>W</c>.</param>
-/// <param name="Admitted">The admitted Semantics of the binder.</param>
+/// <param name="Admitted">Its cases (<c>Binding.BodyCases</c>: the admitted set, or each of the nine where the premises empty it), never None.</param>
 /// <param name="Bit">The binder's number in every Condition and case (SPEC 8.1.2, 15.6.5, 8.15.2; DECISIONS R7-M348):
 /// <c>Of(n)</c> for the n-th binder of its chain, outer first in slot order, whose admitted set in its own declaring scope mixes a borrow
 /// with another Semantics (<see cref="MixesBorrow"/>); <see cref="BorrowPattern.All"/> for such a binder past the 64 numbers of a chain, Others included (no
@@ -355,16 +354,9 @@ internal readonly record struct PairBinder(BindingSymbol Target, SemanticsMask A
     internal BorrowPattern NotOwner(SemanticsMask admitted)
         => ((admitted & SemanticsMask.Borrow) != 0 ? this.Bit : BorrowPattern.None) | (AdmitsOther(admitted) ? this.Other : BorrowPattern.None);
 
-    /// <summary>The finite Semantics cases verified by the shared ownership engine, including object creation and acquisition
-    /// (SPEC 8.14, 8.15, 13.6.2). Case substitution does not make an otherwise illegal pair-layer operation legal.</summary>
-    internal const SemanticsMask Resolvable = SemanticsMask.All;
-
     /// <summary>The bound on the Semantics cases of one definition (SPEC 8.15, 23.1.1), a finite resource limit. Binding decides it once per
     /// definition before binding its parts (<c>Binding.CaseLimits</c>), so no body has more cases; MIR validates it.</summary>
     internal const int CaseBound = 64;
-
-    /// <summary>Gets a value indicating whether the binder is analyzed once per admitted Semantics.</summary>
-    internal bool Resolved => this.Admitted != SemanticsMask.None && (this.Admitted & ~Resolvable) == 0;
 
     /// <summary>Whether an admitted set mixes a borrow with another Semantics (SPEC 8.1.2, 15.6.5): its pair layer's outer-Origin slot
     /// exists only in its borrow cases, under the binder's bit (<c>Binding.PairSlotCondition</c>), so the binder varies the borrow patterns
@@ -385,20 +377,13 @@ internal readonly record struct PairBinder(BindingSymbol Target, SemanticsMask A
 
     /// <summary>Counts the Semantics cases of a body without overflowing the resource counter (SPEC 8.15).</summary>
     /// <param name="binders">The body's pair binders and their admitted sets.</param>
-    /// <returns>The product of the binders' admitted sets, saturated at the largest representable count; 0 when one admits none (SPEC
-    /// 8.3.4: no case), read before any division; only Binding reads 0 (<c>CheckCaseBound</c>, a case adaptation's rows): it publishes no
-    /// part of a definition with no case, so a published body's count, which MIR reads, is at least 1.</returns>
+    /// <returns>The product of the binders' cases, at least 1, saturated at the largest representable count.</returns>
     internal static long CaseProduct(IReadOnlyList<PairBinder> binders)
     {
         var product = 1L;
         for (var i = 0; i < binders.Count; i++)
         {
             var count = BitOperations.PopCount((uint)binders[i].Admitted);
-            if (count == 0)
-            {
-                return 0;
-            }
-
             product = product > long.MaxValue / count ? long.MaxValue : product * count;
         }
 
@@ -406,20 +391,15 @@ internal readonly record struct PairBinder(BindingSymbol Target, SemanticsMask A
     }
 
     /// <summary>Decodes one Semantics case of a binder set (SPEC 8.15), the one numbering of cases that Binding's case masks and case
-    /// enumeration, MIR's views (<c>MirCases.Select</c>) and every <c>case</c> fact read: case <paramref name="index"/> gives each resolved
+    /// enumeration, MIR's views (<c>MirCases.Select</c>) and every <c>case</c> fact read: case <paramref name="index"/> gives each
     /// binder, outer to inner, one admitted Semantics, the last advancing fastest, each through its admitted set in SemanticsMask order.</summary>
     /// <param name="binders">The pair binders, outer to inner (<see cref="Collect"/>).</param>
-    /// <param name="index">The case, below the product of the resolved binders' admitted sets.</param>
-    /// <param name="assignment">Filled with the case of each resolved binder, in order; its length is their number.</param>
+    /// <param name="index">The case, below <see cref="CaseProduct"/>.</param>
+    /// <param name="assignment">Filled with the case of each binder, in order; its length is their number.</param>
     internal static void Case(List<PairBinder> binders, long index, Span<PairCase> assignment)
     {
-        for (int j = assignment.Length - 1, b = binders.Count - 1; b >= 0; b--)
+        for (var b = binders.Count - 1; b >= 0; b--)
         {
-            if (!binders[b].Resolved)
-            {
-                continue;
-            }
-
             var admitted = (uint)binders[b].Admitted;
             var size = BitOperations.PopCount(admitted);
             for (var digit = index % size; digit > 0; digit--)
@@ -428,7 +408,7 @@ internal readonly record struct PairBinder(BindingSymbol Target, SemanticsMask A
             }
 
             index /= size;
-            assignment[j--] = new(binders[b].Target, (SemanticsKind)BitOperations.TrailingZeroCount(admitted)); // Mask bit i is SemanticsKind i.
+            assignment[b] = new(binders[b].Target, (SemanticsKind)BitOperations.TrailingZeroCount(admitted)); // Mask bit i is SemanticsKind i.
         }
     }
 
@@ -437,19 +417,16 @@ internal readonly record struct PairBinder(BindingSymbol Target, SemanticsMask A
     /// (G944). A binder with no number (<see cref="Bit"/> All) adds none: no number is never another binder's bit. Others: the binders that are neither
     /// a borrow nor <c>owner</c> there (<see cref="Other"/>), which MIR's views alone read.</summary>
     /// <param name="binders">The pair binders, outer to inner (<see cref="Collect"/>).</param>
-    /// <param name="assignment">The case of each resolved binder, in order (<see cref="Case"/>); empty for no case.</param>
+    /// <param name="assignment">The case of each binder, in order (<see cref="Case"/>); empty for no case.</param>
     /// <returns>The binders that are borrows in the case, and those that are neither one nor <c>owner</c>.</returns>
     internal static (BorrowPattern Borrows, BorrowPattern Others) Borrows(List<PairBinder> binders, ReadOnlySpan<PairCase> assignment)
     {
         var (borrows, others) = (BorrowPattern.None, BorrowPattern.None);
-        for (int b = 0, j = 0; b < binders.Count && j < assignment.Length; b++)
+        for (var b = 0; b < assignment.Length; b++)
         {
-            if (binders[b].Resolved)
-            {
-                var semantics = assignment[j++].Semantics;
-                borrows |= Binding.IsBorrow(semantics) && binders[b].Bit != BorrowPattern.All ? binders[b].Bit : BorrowPattern.None;
-                others |= !Binding.IsBorrow(semantics) && semantics != SemanticsKind.Owner && binders[b].Other != BorrowPattern.All ? binders[b].Other : BorrowPattern.None;
-            }
+            var semantics = assignment[b].Semantics;
+            borrows |= Binding.IsBorrow(semantics) && binders[b].Bit != BorrowPattern.All ? binders[b].Bit : BorrowPattern.None;
+            others |= !Binding.IsBorrow(semantics) && semantics != SemanticsKind.Owner && binders[b].Other != BorrowPattern.All ? binders[b].Other : BorrowPattern.None;
         }
 
         return (borrows, others);

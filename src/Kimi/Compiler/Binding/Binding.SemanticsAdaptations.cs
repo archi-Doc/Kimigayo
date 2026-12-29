@@ -646,7 +646,7 @@ public sealed partial class Binding
     // declared, SPEC 7.1, and a nested scope only adds premises), so the cases any reader selects lie within its mask.
     private BoundType AdaptationFamily(BindingSymbol pair, BoundType source, Koto value, BindingScope scope, SemanticsKind? fixedMode = null)
     {
-        var admitted = this.AdmittedSemantics(pair.WholeType!, scope) &
+        var admitted = this.BodyCases(pair.WholeType!, scope) &
             (source.Kind == BoundTypeKind.SemanticsAdaptation && ReferenceEquals(source.Symbol, pair) ? (SemanticsMask)source.Length : SemanticsMask.All);
         var children = this.RentTypes(BitOperations.PopCount((uint)admitted));
         var cases = this.adaptationCaseScratch.Rent(1);

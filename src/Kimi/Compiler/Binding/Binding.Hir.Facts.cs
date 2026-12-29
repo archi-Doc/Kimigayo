@@ -234,7 +234,7 @@ public sealed partial class Binding
     // The facts a Closure's parts are published with (HirPublisher.Parts; DECISIONS R5-M63 (1) as amended by PLAN G1110): the definition
     // this binding published and every slot of the literal stated, whatever the creation. The creation (HasFacts' Closure row) also needs
     // its own Type, which the literal's binding completes only when no slot and no environment failed.
-    private bool ClosureParts(FunctionKoto literal) => ClosureDef.Of(literal) is not null && this.SlotsStated(literal);
+    private bool ClosureParts(FunctionKoto literal) => ClosureDef.Of(literal) is not null && this.EmptyingOwner(literal) is null && this.SlotsStated(literal);
 
     // PLAN G1073 (SPEC 23.1.2): whether every slot a node declares is stated (Stated): a declared local's; a definition's result and
     // parameters (an accessor's executing function's, with its self and value; a static's or Field's Type); the bindings of a match's or a

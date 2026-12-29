@@ -41,32 +41,26 @@ public sealed partial class Binding
     {
         single = false;
         named.Clear();
-        var resolved = 0;
-        for (var i = 0; i < binders.Count; i++)
-        {
-            resolved += binders[i].Resolved ? 1 : 0;
-        }
-
-        if (cases == 0 || resolved == 0)
+        if (cases == 0 || binders.Count == 0)
         {
             return null;
         }
 
-        Span<SemanticsMask> found = stackalloc SemanticsMask[resolved];
-        var assignment = new PairCase[resolved];
+        Span<SemanticsMask> found = stackalloc SemanticsMask[binders.Count];
+        var assignment = new PairCase[binders.Count];
         var count = 0;
         for (var bits = cases; bits != 0; bits &= bits - 1)
         {
             count++;
             PairBinder.Case(binders, BitOperations.TrailingZeroCount(bits), assignment);
-            for (var j = 0; j < resolved; j++)
+            for (var j = 0; j < found.Length; j++)
             {
                 found[j] |= assignment[j].Semantics.ToMask();
             }
         }
 
         var product = 1;
-        for (var j = 0; j < resolved; j++)
+        for (var j = 0; j < found.Length; j++)
         {
             product *= BitOperations.PopCount((uint)found[j]);
         }
@@ -167,37 +161,23 @@ public sealed partial class Binding
         return false;
     }
 
-    // The product form: each resolved binder not found under all its admitted cases, by the Semantics found.
+    // The product form: each binder not found under all its cases, by the Semantics found.
     private static void AppendProduct(StringBuilder text, List<PairBinder> binders, ReadOnlySpan<SemanticsMask> found, List<PairBinder> named)
-    {
-        for (int j = 0, b = 0; b < binders.Count; b++)
-        {
-            if (!binders[b].Resolved)
-            {
-                continue;
-            }
-
-            if (found[j] != binders[b].Admitted)
-            {
-                named.Add(binders[b]);
-                AppendCaseBinder(text.Append(text.Length == 0 ? string.Empty : ", "), BinderName(binders[b].Target), found[j]);
-            }
-
-            j++;
-        }
-    }
-
-    // The list form: every case, each resolved binder by its Semantics in that case.
-    private static void AppendCases(StringBuilder text, List<PairBinder> binders, ulong cases, PairCase[] assignment, List<PairBinder> named)
     {
         for (var b = 0; b < binders.Count; b++)
         {
-            if (binders[b].Resolved)
+            if (found[b] != binders[b].Admitted)
             {
                 named.Add(binders[b]);
+                AppendCaseBinder(text.Append(text.Length == 0 ? string.Empty : ", "), BinderName(binders[b].Target), found[b]);
             }
         }
+    }
 
+    // The list form: every case, each binder by its Semantics in that case.
+    private static void AppendCases(StringBuilder text, List<PairBinder> binders, ulong cases, PairCase[] assignment, List<PairBinder> named)
+    {
+        named.AddRange(binders);
         for (var bits = cases; bits != 0; bits &= bits - 1)
         {
             PairBinder.Case(binders, BitOperations.TrailingZeroCount(bits), assignment);
