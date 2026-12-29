@@ -5355,6 +5355,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     no longer holds: a node-keyed memo would be a `NodeColumns` family (BU-220), and a library definition's facts are this
     compilation's proofs, which the frozen library's columns cannot hold. The answers are unchanged (`EffectPremises(definition)`
     depends only on `DefinitionUse(definition)`); no two definitions shared one premises node on the 44 milestones.
+  - Amended by Q-1749 (W-720, 2026-12-29, the Published Copy Verdicts Plan, U3; the owner's Q82): the Copy word of the payload metadata is deleted. No generated code or runtime text ever read it, so `ModuleCodegen.Objects` no longer asks for Copy and `ObjectCreation` has no such column (R5-M69 and R5-M110, "TyCtxt.Copy on the representative", list it; `decisions/R5-R6.md` takes no new entries, so their texts stay). The metadata is `{ Type token, size, alignment, destructor, null }`; finalization loads the destructor at offset 24. `TyCtxt.CopyFacts` has no reader in code generation. A later feature that needs the word adds it together with its reader, and asks at the key of the item, not of the representative (PLAN G2938).
 - **BU-87 A Waiting join publishes what it awaits: `ResultContext.Awaiting`** (2026-11-03; PLAN G335, scheduled by the owner after the
   joint landing, 「合同着地が完了したら、下記のOpen issuesに着手してください。」, and kept with BU on dev's joins on 2026-11-03 (PLAN G396))
   - The defect: position waiting (AwaitsFor, SPEC 14.9.2 step 3) re-walked every Waiting join a source held, down to its leaves,
