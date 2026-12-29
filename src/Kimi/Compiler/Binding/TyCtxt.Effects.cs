@@ -98,7 +98,7 @@ internal sealed partial class TyCtxt
         return facts;
     }
 
-    // The same door under premises that no definition keys, those of a contract's view (Binding.WithWays): each Type is proven in every Semantics
+    // The same door under premises that no definition keys, those of a contract's view (Binding.CopiesIn): each Type is proven in every Semantics
     // case (SPEC 8.14, 8.15.2; G642). A contract's Types are numbered (NumberedInstance) and lost the names of their Origins, so it is asked of the
     // premises without Origins (BindingScope.SelectionView): a Type that is Copy at some Origins holds nothing to write through at any.
     internal CopyFacts Copies(BindingScope premises)
