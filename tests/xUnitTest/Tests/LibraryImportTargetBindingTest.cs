@@ -742,7 +742,6 @@ public class LibraryImportTargetBindingTest
         Assert.Equal(invalid, c.Binding.Issues.Any(x => x.Code == DiagnosticCode.InvalidLibraryImport_Kd));
     }
 
-    // A program bound for a target triple (windows-x64 unless one is given), the requirement, if any, under its key.
     // S1 to S<structs>, C-layout structs: S1 holds an i32, each later one `copies` Fields of the one before.
     private static string NestedStructs(int structs, int copies)
         => CLayoutStruct("S1", "i32") + string.Concat(Enumerable.Range(2, structs - 1).Select(k => CLayoutStruct($"S{k}", [.. Enumerable.Repeat($"S{k - 1}", copies)])));
@@ -750,6 +749,7 @@ public class LibraryImportTargetBindingTest
     private static string CLayoutStruct(string name, params string[] fields)
         => $"#Layout(\"C\")\nstruct {name}\n" + string.Concat(fields.Select(static (type, i) => $"    public var f{i}: {type}\n"));
 
+    // A program bound for a target triple (windows-x64 unless one is given), the requirement, if any, under its key.
     private static Compilation AnalyzeImport(string source, string? requirement, bool combinedSupply = false, string? target = null)
     {
         var c = Compilation.CreateForTest();
