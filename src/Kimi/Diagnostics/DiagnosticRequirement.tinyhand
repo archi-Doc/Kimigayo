@@ -215,7 +215,7 @@
     Phrase="': Type' after the parameter Name"
 
   + Name="Syntax.NamingArrow"
-    Description="a parameter's internal Name follows 'as', and '=>' only introduces a body"
+    Description="a parameter's internal Name follows 'as', an alias's target follows '=', and '=>' only introduces a body"
     Phrase="'=>' in a naming clause"
 
   + Name="Syntax.NonRenamingClause"
