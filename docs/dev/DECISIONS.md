@@ -1119,6 +1119,10 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - **Why:** in two samples (4,000 and 6,000 programs) the slowest 1 % took 33 to 43 % of the time.
   - **Price:** a fault that only a slow program shows is found in the window. The owner was told that the unit then leaves it; WORKFLOW (Windows, Failure) lets its session mend it first, and the owner was told of that difference.
   - **Rejected:** a list of one program of each kind: with 12,824 programs it mostly missed the changed verdicts of three of four changes, with 24,597 those of one; a random tenth or quarter; more processes at once (8 give about 1.4 times the speed of 4, 12 about 1.6 times, at the cost of the other work on the machine); deleting the 85 programs that differ between any two builds, which are 85 of the list's 92 accepted `#Test` programs.
+- **Q93 The pair keeps its cases: proposal 1 of "Further SPEC Simplifications" is not taken** (2026-12-29, the owner in K's dialog, about 17:09, verbatim 「「追加簡略化」の案 1は採用しません。／Kimigayoの根幹です。」).
+  - **The proposal** (2.1 of that document, 2026-12-28; `artifacts/units/k-owner/simplify2/doc/`): a pair binder `<s/T>` takes a whole Type and is written only as `s/T`, with one of three clauses; `s/U`, `@s` and Origin braces on a pair go, and the body is judged once instead of once for each Semantics case. Estimated by the study: about 3,600 lines of source and about 110 PLAN rows.
+  - **Why not:** pairs are the foundation of Kimigayo. No unit and no study proposes it again. It agrees with O-777, which rejects a blanket prohibition of case-dependent pair bindings.
+  - **What follows:** the PLAN rows that it would have closed stay and are repaired in the compiler, G2467 (Q-1482, paused by the owner about 17:03) among them. The other proposals of that document are not decided by this.
 
 ## Code rules (2026-10-12)
 
