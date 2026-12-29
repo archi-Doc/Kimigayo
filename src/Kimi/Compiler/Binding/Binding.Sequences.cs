@@ -271,14 +271,14 @@ public sealed partial class Binding
         }
 
         // The entry call is bound in the loop's scope, as its next call is (BindIterationNext): its input may be the Subject Place.
-        this.projectionUses.Add((source, subject, entry));
+        this.projectionUses.Add((source, subject, entry, false));
         var loop = HirTables.Iteration(source)!.Scope;
         if ((library ? this.BindEntryRequirement(source, loop, subject, operand, entry) : this.BindEntryMember(source, loop, operand, method)) is not { } iterator)
         {
             return false;
         }
 
-        this.projectionUses.Add((source, iterator, this.Library.LendingIterator));
+        this.projectionUses.Add((source, iterator, this.Library.LendingIterator, false));
         if (this.BindIterationNext(source, iterator) is not { Components.Count: 1 } option || !ReferenceEquals(option.Symbol, this.Library.Option))
         {
             return false;

@@ -1038,6 +1038,11 @@ public sealed partial class Binding
         }
 
         var verdict = structural == ConstraintProof.Error || (positive && negative) ? ConstraintProof.Error : positive ? ConstraintProof.Proven : negative ? ConstraintProof.Refuted : ConstraintProof.Unknown;
+        if (verdict == ConstraintProof.Error && !normalized.HasError)
+        {
+            this.ScopeReads.Error ??= this.MetContradiction(normalized, scope); // SPEC 8.2.3 ("never again at uses")
+        }
+
         return this.SpokenVerdict(normalized, scope, verdict); // R7-C3 (F's C2 ruling 278): the Failed premises that speak to it
     }
 

@@ -19,13 +19,11 @@ public sealed partial class Binding
     // being verified), read by ResolveConformance alone: inside them a conformance limited by OCC-X stays Unknown.
     private int conformanceChecks;
 
-    // SPEC 23.1.2: the declaration whose own validation step runs (ValidateConstraintEnvironments), when it entered the step without a
-    // failure. A failure the step records against it (a direction contradiction, a premise error, a proof's) is no failed context for the
-    // step's own other checks, a self-read being no failed input; the context fails for every later check (DeclarationFailed).
-    private Koto? validationStep;
-
-    // SPEC 23.1.2: the written projection whose conformance is being proven (ProveProjection).
-    private Koto? provenProjection;
+    // SPEC 23.1.2: the part of a program whose own judgment runs: the declaration whose validation step runs (ValidateConstraintEnvironment),
+    // when it entered the step without a failure, or a written projection (ProveProjection). No declaration that it is or stands in is a
+    // failed input of it: neither the declaration's failure (DeclarationFailed) nor a failed premise that does not speak to what is asked
+    // (ProveConformance).
+    private Koto? judgedPart;
 
     // FailedWrittenType's child walk, made once (FailedWrittenChild).
     private FailedWrittenChild? failedWrittenChild;
@@ -268,7 +266,8 @@ public sealed partial class Binding
     // used or not. Unknown (an abstract Self too) is left to the uses' proofs, and an Error rests on another record. All are asked before one is
     // recorded, so no order of the declarations decides. Once in a pass: a Contract has one rank (HeaderRank). The error is one of the scope's
     // identity premise errors (identityRecorded), recorded beside those of its classes, so the Contract keeps its context
-    // (KeepsPremiseErrorContext): its step, which comes later, judges its other premises as in a valid view.
+    // (KeepsPremiseErrorContext): its step, which comes later, judges its other premises as in a valid view. `Self is C` is its failed premise,
+    // so what asks it in the Contract rests on that record (MetContradiction).
     private void JudgeContractSelves(BindingMode mode)
     {
         List<BindingScope>? refuted = null;
@@ -292,6 +291,9 @@ public sealed partial class Binding
             _ = this.RecordIdentityPremiseError(refuted[i], mode);
             _ = this.identityRecorded.TryAdd(refuted[i], (this.RecordedFailure(owner) == BindingRequirement.None, false, null, (this.identityClauses.Count, 0)));
             this.RecordConstraint(owner, BindingRequirement.InvalidConstraint, [], BindingState.Invalid);
+            var self = this.Proposition(this.ContractSelfType(HirTables.Symbol(owner)!), HirTables.Symbol(owner)!);
+            _ = this.AddConstraintFact(refuted[i].Constraints!, self);
+            _ = this.FailPremise(refuted[i].Constraints!, self, owner);
             this.CloseQuerySite(site);
         }
     }
@@ -336,10 +338,10 @@ public sealed partial class Binding
         // SPEC 23.1.2 (F's C2 rulings 320, 324): the direction contradictions and the identity premise error (each recorded once per pass:
         // the direction's record, identityRecorded; SPEC 8.2.3, e2-7 R3.2: its one recorder) and the facts'
         // proofs are independent: all are judged on the premises as the step found them, none reading a failure this step records against
-        // the owner as its failed context (validationStep). The contradictions then fail their pairs' own premises alone
+        // the owner as its failed context (judgedPart). The contradictions then fail their pairs' own premises alone
         // (FailDirectionPairs); their report site keeps a member from reporting them again (MetInParent), so every check reading no premise
         // of a pair is judged.
-        this.validationStep = this.RecordedFailure(scope.Owner) == BindingRequirement.None ? scope.Owner : null;
+        this.judgedPart = this.RecordedFailure(scope.Owner) == BindingRequirement.None ? scope.Owner : null;
         var state = HirTables.State(scope.Owner);
         var contradictions = this.ValidateArithmeticDirections(scope);
         // PLAN G651 a2 (F2, BU-161; IMPL 21.3.2): the identity classes form in a site frame at the owner, the record's node, where none
@@ -366,7 +368,7 @@ public sealed partial class Binding
         }
 
         changed |= state != HirTables.State(scope.Owner); // a direction's record, or a limit that a judgment reached (ReadIdentityLimit)
-        this.validationStep = null;
+        this.judgedPart = null;
         return changed;
     }
 
@@ -531,7 +533,7 @@ public sealed partial class Binding
 
     // A declaration's projection input `proof` in its frame: the declaration's requirement, what it gives the declaration's environment at
     // Final (FailInput) and, for a conditional conformance, the block's member applicability. True when a state or a premise changed.
-    private bool RecordDeclarationInput((Koto Use, BoundType Type, BindingSymbol Contract) use, Koto declaration, ConstraintProof proof, BindingMode mode, QuerySite frame)
+    private bool RecordDeclarationInput((Koto Use, BoundType Type, BindingSymbol Contract, bool Proven) use, Koto declaration, ConstraintProof proof, BindingMode mode, QuerySite frame)
     {
         var state = HirTables.State(declaration);
         bool failed;
@@ -564,7 +566,7 @@ public sealed partial class Binding
     // at Final. An Error (a failed fact) fails the premise clause it lies in. An Unknown is the declaration's own requirement: it fails no
     // premise and is named (NameUnprovenInput), so a judgment whose proof reads that input rests on the declaration's record and every
     // other judgment is in the remainder. A Refuted input gives nothing beyond its record. True when a premise newly failed.
-    private bool FailInput((Koto Use, BoundType Type, BindingSymbol Contract) use, Koto declaration, ConstraintProof proof)
+    private bool FailInput((Koto Use, BoundType Type, BindingSymbol Contract, bool Proven) use, Koto declaration, ConstraintProof proof)
     {
         if (proof is ConstraintProof.Proven or ConstraintProof.Refuted || !this.scopes.TryGetValue(declaration, out var premises) ||
             premises.Constraints is not { } environment)
@@ -635,7 +637,7 @@ public sealed partial class Binding
 
     // SPEC 8.6.1: what the subject of a projection that fixes an associated Type needs is the conformance's (PublishConformanceConditions), where the
     // projection counts (OutsideRoot), whoever writes the clause; the subject's Constraints are judged where it is written.
-    private ConstraintProof CheckProjectionInputs((Koto Use, BoundType Type, BindingSymbol Contract) use, QuerySite site)
+    private ConstraintProof CheckProjectionInputs((Koto Use, BoundType Type, BindingSymbol Contract, bool Proven) use, QuerySite site)
     {
         var scope = this.ConstraintScope(use.Use);
         var published = OutsideRoot(use.Use) is { } root && FormationEnd(root).Parent is IsKoto { IsAssociatedConstraint: true } clause &&
@@ -643,17 +645,17 @@ public sealed partial class Binding
 
         // SPEC 8.13.2, 15.6.1: a header that restates its original's contract is proven from that contract.
         var subject = this.CompletedSubject(use.Use, use.Type);
-        return CombineProof(published ? ConstraintProof.Proven : this.CheckTypeConstraints(subject, scope, site, this.RestatedBy(ProjectionDeclarationOwner(use.Use))), this.ProveProjection(use.Use, subject, this.CompletedContract(use.Use, use.Contract), site), true);
+        return CombineProof(published ? ConstraintProof.Proven : this.CheckTypeConstraints(subject, scope, site, this.RestatedBy(ProjectionDeclarationOwner(use.Use))), use.Proven ? ConstraintProof.Proven : this.ProveProjection(use.Use, subject, this.CompletedContract(use.Use, use.Contract), site), true);
     }
 
     // SPEC 8.5.1, 23.1.2: that the subject of a written projection has the Contract it names. The projection is a part of each declaration that
-    // it stands in, so none of their failures is an input of this proof: `U.(C).X` without `U is C` is reported beside another clause of its
-    // function that failed.
+    // it stands in (judgedPart), so none of their failures is an input of this proof: `U.(C).X` without `U is C` is reported beside another
+    // clause of its function that failed.
     private ConstraintProof ProveProjection(Koto use, BoundType type, BindingSymbol contract, QuerySite site)
     {
-        this.provenProjection = use;
+        this.judgedPart = use;
         var proof = this.ProveConstraint(type, contract, this.ConstraintScope(use), site);
-        this.provenProjection = null;
+        this.judgedPart = null;
         return proof;
     }
 

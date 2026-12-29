@@ -9,7 +9,7 @@ namespace Kimi.Compiler;
 public sealed partial class Binding
 {
     private readonly ScratchBuffers<ConstraintProof> conformanceProofScratch = new();
-    private readonly List<(Koto Use, BoundType Type, BindingSymbol Contract)> projectionUses = new();
+    private readonly List<(Koto Use, BoundType Type, BindingSymbol Contract, bool Proven)> projectionUses = new(); // Proven: that ValidateConformances proved it, for the pass's later checks
     private readonly List<(ForKoto Loop, BoundType Subject, BoundType Iterator, BindingSymbol Entry)> userIterations = new();
     private bool contractHeadersReady;
     private bool bindingContainerHeader; // The running BindHeader binds a Container declaration's header (ProofsAnswer).
@@ -620,6 +620,13 @@ public sealed partial class Binding
         // Refinement assumptions are input evidence, not in-progress registrations (Supply).
         premise = premise || this.Supply(this.Proposition(type, contract), scope).Positive;
 
+        // SPEC 23.1.2: what the asked proposition itself has read so far of a failed premise of a declaration that the judged part stands in is
+        // no input of it: a premise that speaks to it is read at the judge's exit (SpokenVerdict); what the evidence asks keeps its own.
+        if (this.proofNesting == 1 && this.ScopeReads.Limit is PremiseFailure { Use: { } failing } && this.judgedPart is { } part && IsWithin(part, failing))
+        {
+            this.ScopeReads.Limit = null;
+        }
+
         // Definition evidence is still resolved so that its errors are never hidden by an assumption (PremiseJoin, by polarity).
         return PremiseJoin(premise, this.ConformanceEvidence(type, contract, scope, site));
     }
@@ -716,7 +723,9 @@ public sealed partial class Binding
             var use = this.ProjectionUse(i);
             this.failedCause = null;
             var frame = this.BeginSite(use.Use); // The proof's reads of other nodes (RequireConstraintInFrame).
-            this.RequireConformance(use.Use, this.ProveProjection(use.Use, use.Type, use.Contract, use.Use), mode, frame);
+            var proof = this.ProveProjection(use.Use, use.Type, use.Contract, use.Use);
+            this.projectionUses[i] = this.projectionUses[i] with { Proven = proof == ConstraintProof.Proven };
+            this.RequireConformance(use.Use, proof, mode, frame);
         }
     }
 
