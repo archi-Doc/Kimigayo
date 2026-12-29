@@ -147,23 +147,25 @@ public class AtOperationTest
     // SPEC 15.7, 10.2: `v` is fitted to the Type of the Place, so a reference to a read Type is read there, as at `=`.
     [Fact]
     public void AnUpdateReadsAReferenceAtTheTypeOfItsPlace()
-        => ScalarEmissionTest.EmitFixture(
-            "AtOperationValueRead",
+    {
+        const string Source =
             "func store(newest: ref/i32) -> i32\n    var count: i32 = 1\n    let old = count@exchange(newest)\n    return old * 10 + count\nlet n: i32 = 2\n" +
-            "require store(n@ref) == 12 else => $abort(\"read\")\nConsole.writeLine(\"ok\")",
-            "ok\n");
+            "require store(n@ref) == 12 else => $abort(\"read\")\nConsole.writeLine(\"ok\")";
+        ScalarEmissionTest.EmitFixture("AtOperationValueRead", Source, "ok\n");
+    }
 
     // SPEC 15.7: `P` is located before the argument is evaluated, and an assignment evaluates its value first. An old value that went into a
     // Temporary Value is destroyed with it.
     [Fact]
     public void AnUpdateLocatesItsPlaceFirstAndDestroysNothing()
-        => ScalarEmissionTest.EmitFixture(
-            "AtOperationOrder",
+    {
+        const string Source =
             "func say(t: string, n: isize) -> isize\n    Console.writeLine(t)\n    return n\nstruct D\n    public let n: i32\n    public init(n: i32) => self.n = n\n" +
             "    drop => Console.writeLine(\"drop \\(self.n)\")\nfunc make() -> D => D.init(2)\nfunc see(u: (), n: i32) -> () => Console.writeLine(\"swapped \\(n)\")\n" +
             "func f()\n    var a: Array<isize> = [1, 2]\n    let o = a[say(\"p\", 0)]@exchange(say(\"v\", 5))\n    a[say(\"p\", 1)] = say(\"v\", 6)\n    require o == 1 and a[0] == 5 and a[1] == 6 else => $abort(\"order\")\n" +
-            "    var d = D.init(1)\n    see(d@swap(make()@uniq), 2)\n    Console.writeLine(\"after\")\nf()",
-            "p\nv\nv\np\nswapped 2\ndrop 1\nafter\ndrop 2\n");
+            "    var d = D.init(1)\n    see(d@swap(make()@uniq), 2)\n    Console.writeLine(\"after\")\nf()";
+        ScalarEmissionTest.EmitFixture("AtOperationOrder", Source, "p\nv\nv\np\nswapped 2\ndrop 1\nafter\ndrop 2\n");
+    }
 
     // SPEC 13.6.3: the operations of a Weak are Library functions without a body yet.
     [Theory]

@@ -48,21 +48,19 @@ public sealed partial class Binding
             return false;
         }
 
-        var adapted = !taken ? type
-            : this.ExpectedAdaptation(conversion.Left, type, this.types.Reference(SemanticsKind.Ref, handle, type.Origin), this.ConstraintScope(conversion.Left));
-        if (adapted is null)
-        {
-            this.CompleteUntyped(conversion, conversion.Left);
-        }
-        else if (!taken || adapted.Semantics != SemanticsKind.Ref || !ReferenceEquals(adapted.SafeReferent, handle))
+        if (!taken)
         {
             this.RecordFirst(conversion, BindingRequirement.TypeMismatch);
         }
-        else
+        else if (this.ExpectedAdaptation(conversion.Left, type, this.types.Reference(SemanticsKind.Ref, handle, type.Origin), this.ConstraintScope(conversion.Left)) is { } adapted)
         {
             Complete(conversion.Right, adapted);
             HirTables.WriteConversion(conversion, ConversionBinding.Identity);
             result = Complete(conversion, adapted);
+        }
+        else
+        {
+            this.CompleteUntyped(conversion, conversion.Left);
         }
 
         return true;
@@ -79,10 +77,11 @@ public sealed partial class Binding
             HirTables.WriteCallStorage(call, plan = new());
         }
 
-        if (this.BindIndependentArgument(call.ArgumentNodes[0], scope) is not { } borrow)
+        var operand = PartAt(call, 0).Node!;
+        if (this.BindIndependentArgument(operand, scope) is not { } borrow)
         {
             plan.Pin = null;
-            return this.CompleteUnselected(call, scope, this.CompleteUntyped(call, call.ArgumentNodes[0]));
+            return this.CompleteUnselected(call, scope, this.CompleteUntyped(call, operand));
         }
 
         var (id, argument) = OperationFunction(word, borrow.SafeReferent ?? borrow) ?? (KimiDeclarationId.Clone, borrow);

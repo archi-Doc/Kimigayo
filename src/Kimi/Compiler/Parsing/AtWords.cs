@@ -40,7 +40,7 @@ internal static class AtWords
         _ => SemanticsMaskHelper.TryParse(word, out SemanticsKind _) ? AtWordKind.Semantics : AtWordKind.None,
     };
 
-    /// <summary>The Semantics that a word gives its operand: its own, or the borrow that its call takes; null for any other word.</summary>
+    // The Semantics that a word gives its operand: its own, or the borrow that its call takes; null for any other word.
     internal static SemanticsKind? SemanticsOf(ReadOnlySpan<char> word) => KindOf(word) switch
     {
         AtWordKind.Handle => SemanticsKind.Ref,
