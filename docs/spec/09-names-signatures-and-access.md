@@ -212,8 +212,8 @@ public struct Example
     Self is Readable
     private var stored: i32 = 0
     public computed value: i32
-        get(self: ref/Self) -> i32 => self.stored        // Required: must be public.
-        private set(self: uniq/Self, value: i32) -> () => self.stored = value
+        get(self: ref/Self) => self.stored        // Required: must be public.
+        private set(self: uniq/Self, value: i32) => self.stored = value
 ```
 
 ## 9.5. Unqualified lookup
