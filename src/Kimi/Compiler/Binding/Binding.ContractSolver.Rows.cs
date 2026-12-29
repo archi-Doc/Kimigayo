@@ -755,13 +755,10 @@ public sealed partial class Binding
     }
 
     // An entered request's walk starts after its preparation: no request starts inside it (RowsRequest), and it starts with no
-    // identity row recorded and Complete until a read meets less (the class header's Kept rows).
+    // identity row recorded (LeaveRows) and Complete until a read meets less (the class header's Kept rows).
     private void StartWalk()
     {
         this.enumerateWalking++;
-        this.enumerateIdentities.Clear();
-        this.enumerateIdentityKeys.Clear();
-        this.enumerateJoined = 0;
         this.enumerateCut = false;
         this.enumerateCompletion = Completion.Complete;
         this.enumerateSited = false;
@@ -802,12 +799,16 @@ public sealed partial class Binding
         return (index, keep);
     }
 
-    // A request returns: its walk has ended, its enclosing request's classes are back, and the outermost one empties the request
-    // tables, the pooled link lists it lent, the extension's roots and RowJoins' keys among them (capacity kept: no row outlives its
-    // request), and drops the entries it formed unless Kept.
+    // A request returns: its walk has ended, its identity rows and deferred mates with it, its enclosing request's classes are back, and
+    // the outermost one empties the request tables, the pooled link lists it lent, the extension's roots and RowJoins' keys among them
+    // (capacity kept: no row outlives its request), and drops the entries it formed unless Kept.
     private void LeaveRows(IdentityClasses? enclosing)
     {
         this.enumerateWalking--;
+        this.enumerateIdentities.Clear();
+        this.enumerateIdentityKeys.Clear();
+        this.enumerateDeferred.Clear();
+        this.enumerateJoined = 0;
         this.enumerateClasses = enclosing;
         if (--this.enumerateDepth == 0)
         {

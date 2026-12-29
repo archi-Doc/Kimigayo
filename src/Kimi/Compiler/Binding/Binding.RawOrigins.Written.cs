@@ -10,13 +10,13 @@ namespace Kimi.Compiler;
 public sealed partial class Binding
 {
     // SPEC 3.3.2, 5.7 Origins (S1-h44, S2-h23, S2-h24; DECISIONS BU-24): a raw layer states only the owning mark, `{own}`, on a
-    // layer in inline storage (a Field's or Case payload's Type or a Tuple or fixed-array element of one): it names the holding value (Holder).
+    // layer that is the whole Type of a struct's Field or of a Case's payload element: it names the holding value (Holder).
     // Every other written Origin, any name, projection, `static` or meet, and the mark anywhere else, is one InvalidOriginBinding_Kd at the
     // layer with no name lookup; null then.
     private BoundOrigin? WrittenRawOrigin(TypeSemanticsKoto annotation, Koto use)
     {
         var entry = annotation.OriginEntries!.Items[0];
-        if (entry.Kind != OriginEntryKind.Own || StorageType(annotation) is null || !InlineStorage(annotation))
+        if (entry.Kind != OriginEntryKind.Own || StorageType(annotation) is null || !WholePart(annotation))
         {
             return this.FailOrigin(use);
         }
@@ -25,16 +25,14 @@ public sealed partial class Binding
         HirTables.WriteMeaning(entry.Value, BoundOrigin.Holder);
         return BoundOrigin.Holder;
 
-        static bool InlineStorage(Koto node)
+        static bool WholePart(Koto node)
         {
-            while (node.Parent is ParenthesizedTypeKoto or TupleTypeKoto ||
-                (node.Parent is FixedArrayTypeKoto array && ReferenceEquals(array.ElementType, node)))
+            while (node.Parent is ParenthesizedTypeKoto)
             {
                 node = node.Parent;
             }
 
-            var field = node.Parent is VariableKoto variable && ReferenceEquals(variable.TypeKoto, node);
-            return node.Parent is SyntaxFormKoto { Akind: KotoKind.EnumCase } || field;
+            return node.Parent is SyntaxFormKoto { Akind: KotoKind.EnumCase } || (node.Parent is VariableKoto variable && ReferenceEquals(variable.TypeKoto, node));
         }
     }
 

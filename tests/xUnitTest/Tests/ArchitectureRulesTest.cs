@@ -26,8 +26,8 @@ public class ArchitectureRulesTest
     private const string RawOriginRole = @"\.RawOrigin\b|\bPointer\((?:[^()]|\([^()]*\))*,";
     private const string RawOriginRoleSites = "Binding/Binding.ClosureInstances.cs=1;Binding/Binding.Conversions.Raw.cs=1;" +
         "Binding/Binding.DiagnosticTypes.cs=1;Binding/Binding.LocalRegions.Types.cs=2;" +
-        "Binding/Binding.OriginDeclarations.cs=1;Binding/Binding.OriginSummaries.cs=2;" +
-        "Binding/Binding.RawOrigins.Holder.cs=2;Binding/Binding.RawOrigins.Steps.cs=1;Binding/Binding.RawOrigins.cs=1;" +
+        "Binding/Binding.OriginDeclarations.cs=1;Binding/Binding.OriginSummaries.cs=1;" +
+        "Binding/Binding.RawOrigins.Holder.cs=1;Binding/Binding.RawOrigins.Steps.cs=1;Binding/Binding.RawOrigins.cs=1;" +
         "Binding/Binding.Storage.cs=2;Binding/Binding.TypeOrigins.cs=1;" +
         "Binding/Binding.TypeRelations.Origins.cs=1;Binding/Binding.TypeRelations.cs=2;" +
         "Binding/TyCtxt.Substitutions.cs=2;Binding/TyCtxt.cs=4";
@@ -880,9 +880,8 @@ public class ArchitectureRulesTest
     // declaration and its meet recursion. An Origin relation becomes a Binding record only through its entry points, counted at their
     // call sites whatever form constructs the relation (their declarations included): RecordOrigin with a relation (V5: the declaration
     // judge's JudgeDeclaredRelation and PublishCallRelations, over JudgeDeclarationPosition's callRelationScratch) and the Owned record's
-    // kept OriginRecord (OJ3's judged `outlives static`, R7-M123); V6, RecordResolvedOrigin, went at raw C C1b-2b; an owning layer's
-    // exclusive borrow is an access denial (OwningLayerBorrow_Kd, SPEC 5.7 J4), no Origin record. A contract record (`new(null, ...)`) and
-    // the A5 adapter's facts (Compilation.Publication) are not counted. A further site fails here until its row is reviewed.
+    // kept OriginRecord (OJ3's judged `outlives static`, R7-M123); V6, RecordResolvedOrigin, went at raw C C1b-2b. A contract
+    // record (`new(null, ...)`) and the A5 adapter's facts (Compilation.Publication) are not counted. A further site fails here until its row is reviewed.
     [InlineData("The relation judge's call sites (OJ1, OJ3, OJ4)", "src", @"\bJudgeOriginRelation\(", "Kimi/Compiler/Binding/Binding.OriginClauses.cs=2;Kimi/Compiler/Binding/Binding.OriginProof.cs=6;Kimi/Compiler/Binding/Binding.OwnedConversions.cs=1;Kimi/Compiler/Binding/Binding.TypeRelations.Walk.cs=1")]
     [InlineData("Binding's Origin relation records (V5, OJ3)", "src/Kimi/Compiler", @"\bRecordOrigin\((?![^,()]*, new\(null\b)|\bcallRelationScratch\.Add\(|\bKeep\(new OriginRecord\((?!null\b)", "Binding/Binding.CallRelations.Records.cs=2;Binding/Binding.OriginClauses.cs=2;Binding/Binding.OwnedConversions.cs=1")]
     // Who asks for an obligation's judgment in Binding: the declaration frame (OJ1), and one question about a body's row, RestsOnAnother's (PLAN G3923):
