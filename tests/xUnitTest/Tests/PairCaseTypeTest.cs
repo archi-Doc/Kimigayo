@@ -431,6 +431,23 @@ public class PairCaseTypeTest
         Assert.Equal(DiagnosticCorpus.RecordProfile(source + Main), DiagnosticCorpus.RecordProfile(source.Replace("t/(", "(", StringComparison.Ordinal) + Main));
     }
 
+    // SPEC 8.1.2, 10.8, 13.5.5, 15.6.4 step 3: a callee's layer formed under such a pair of the caller is its target too, for every reader of the call: the
+    // evidence, the parameter that an argument fits, the slot below the layer, and the relations that the layer's Type stores.
+    [Theory]
+    [InlineData("func far<s/T>(p: s/i32, k: s/T) -> s/i32\n    s is owner or uniq\n    return p@move\nfunc two<t/Y>(p: t/(i32), k: t/Y) -> t/(i32)\n    t is owner\n    return far(p, k@move)\n", "")] // V
+    [InlineData("func far<s/T>(p: s/i32, k: s/T) -> s/i32\n    s is owner or uniq\n    return p@move\nfunc two<t/Y>(p: t/(bool), k: t/Y) -> i32\n    t is owner\n    return far(p, k@move)\n", "NoApplicableOverload_Kd 6:12")] // I
+    [InlineData("func far<s/T>(p: s/i32, k: s/T) -> s/i32\n    s is owner or uniq\n    return p@move\nfunc two<t/Y>(k: t/Y) -> t/(i32)\n    t is owner\n    return far(7, k@move)\n", "")] // V: a literal
+    [InlineData("func far<s/T>(p: s/i32, k: s/T) -> s/i32\n    s is owner or uniq\n    return p@move\nfunc two<t/Y>(p: t/(i32), k: t/Y) -> i32\n    t is owner\n    let g: (t/(i32), t/Y) -> t/(i32) = far\n    return g(p, k@move)\n", "")] // V: a function reference
+    [InlineData("func far<s/T, U>(a: s/T, b: Option<s{origin o}/U>, c: U) -> i32\n    s is owner or ref\n    return 3\nfunc two<t/Y>(a: t/Y, b: Option<t/(i32)>, c: i32) -> i32\n    t is owner\n    return far(a@move, b, c)\n", "")] // V: below another Type, and the slot under it
+    [InlineData("func far<s/T, U>(a: s/T, b: s/U, c: ref/U) -> i32\n    s is owner or uniq\n    return 3\nfunc two<t/Y>(a: t/Y, b: t/Y, c: ref/Y) -> i32\n    t is owner\n    return far(a@move, b@move, c)\n", "")] // V: an original of the binding's own pair gives U its target
+    [InlineData("struct G<t/Y> {origin h}\n    t is owner or ref\n    public let y: t{h}/Y\n    public init(y: t{h}/Y) => self.y = y@move\n    public func far(self: ref/Self, p: Option<t{h}/i32>) -> i32 => 3\n    public func two(self: ref/Self, p: Option<t{h}/(i32)>) -> i32\n        t is owner\n        return self.far(p)\n", "")] // V: a member under its own clause
+    [InlineData("struct S<s/T> {origin h}\n    s is owner or ref\n    public let k: s{h}/T\n    public init(k: s{h}/T) => self.k = k@move\n    public func m<U>(self: ref/Self, x: s{origin b}/U) -> s{b}/U => x@move\nfunc get<t/Y>(o: ref/S<t/Y>, x: t/(ref{origin c}/i32)) -> ref{c}/i32\n    t is owner\n    return o.m(x)\n", "")] // V: a binder that the container fixes
+    [InlineData("struct S<s/T> {origin h}\n    s is owner or ref\n    public let k: s{h}/T\n    public init(k: s{h}/T) => self.k = k@move\n    public func m<U>(self: ref/Self, x: s{origin b}/U) -> s{b}/U => x@move\nfunc get<t/Y>(o: ref/S<t/Y>, x: t/(ref{origin c}/i32)) -> ref{static}/i32\n    t is owner\n    return o.m(x)\n", "UnprovenOriginRelation_Kd 8:12")] // I: the borrow goes through the layer
+    [InlineData("func k<s/T>(z: ref{origin a}/i32, t: s/T, w: raw/ref{origin b}/s{origin c}/ref{a}/i32, y: ref{b}/i32) -> ref{b}/i32\n    s is owner or uniq\n    return z\nfunc f<t/Y>(x: ref{origin a}/i32, v: t/Y, y: ref{origin b}/i32) -> ref{b}/i32\n    t is owner\n    return k(x, v@move, null, y)\n", "UnprovenOriginRelation_Kd 6:12")] // I: w stores ref{a}/i32 below its layer b
+    [InlineData("func k<s/T>(z: ref{origin a}/i32, t: s/T, w: raw/ref{origin b}/s{origin c}/ref{a}/i32, y: ref{b}/i32) -> ref{b}/i32\n    s is owner or uniq\n    return z\nfunc f<t/Y>(x: ref{origin a}/i32, v: t/Y, y: ref{origin b}/i32) -> ref{b}/i32\n    t is owner\n    a outlives b\n    return k(x, v@move, null, y)\n", "")] // V
+    public void ACalleesLayerIsReadInTheCallersScope(string source, string records)
+        => this.AnOwnerLayerIsItsTarget(source, records);
+
     // SPEC 7.5, 8.6.3, 9.1, 13.5.5: a clause on a binder makes no Signature of its own: a layer that one declaration reads as its target is compared as
     // that target in both, so functions that differ in their clauses alone are duplicates and a weaker clause still implements a requirement.
     [Theory]
