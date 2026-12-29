@@ -198,10 +198,8 @@ public sealed partial class Binding
             (this.formingBody, this.completedBody) = (saved, completed);
         }
 
-        foreach (var parts in failed?.GroupBy(static x => SourceRef.Written(x.Use)).Where(static x => x.All(static part => part.Rests)) ?? [])
-        {
-            this.Record(parts.First().Use, BindingRequirement.Unsupported, []); // The marked rows ask nothing of a use that is refused (PrepareOriginRows).
-        }
+        failed?.GroupBy(static x => SourceRef.Written(x.Use)).Where(static x => x.All(static part => part.Rests)).ToList()
+            .ForEach(parts => this.Record(parts.First().Use, BindingRequirement.Unsupported, [])); // The marked rows ask nothing of a use that is refused (PrepareOriginRows).
     }
 
     // SPEC 10.1, 23.1.2 (DECISIONS: G572 U2a): a call Binding synthesizes for a consumer (an iteration's entry and step, an

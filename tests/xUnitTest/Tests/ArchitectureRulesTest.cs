@@ -919,7 +919,7 @@ public class ArchitectureRulesTest
     //   which form or member applies (AdmittedForms, ArithmeticContracts, ContractAgreement, ContractCalls, Operators, ReadTypes, VirtualOverrides,
     //   AssociatedTypes' SupplyUse), a failed loop's record (Sequences' FailIterationSubject), a requirement's Item, whose call owes (RequirementItems), layout after the judgment (InlineLayouts), whether a `when` atom at a record's key is Refuted, Proven or open (Retention's
     //   AtomWays; PLAN G2677): the record assumes what each use owes, and is itself no use; which conditions of a path a late use still waits for (ConformanceConditions'
-    //   OpenConditions; PLAN G2658): the use owes what the path leaves; whether a call's contract, which names its Origins by number, knows the path of its Constraint
+    //   OpenConditions; PLAN G2658), and whether its evidence stands without a way that fails (RestsOnAnother; PLAN G3923): the use owes what the path leaves; whether a call's contract, which names its Origins by number, knows the path of its Constraint
     //   (GivenEvidence): the call has owed it; which alternatives of an `or` are proven (ConformanceConditions' AlternativeRows; PLAN G3160): the use owes what they need; which regions of a call its receiver's proof names unproven
     //   (ConformanceConditions' UnprovenRegions; SPEC 15.6.4 step 1): the call proves each proposition again at Final (RequireCallVerdicts). Constraints' ninth (Q-1638): in a selection's view, whether a contradiction is one Type's own, asked in the view's own
     //   scope. Dispatch proves nothing again (RequirementWitness' WitnessPath).

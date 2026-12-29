@@ -1679,16 +1679,16 @@ public sealed partial class Binding
         var left = failed.ConvertAll(row => this.Stamped(EvidenceRow(row, use))).ConvertAll(static row => (row.Body, row.Longer!, row.Shorter!, row.Cases)).Distinct()
             .Where(this.callableRows.ContainsKey).Select(key => (Key: key, Row: this.callableRows[key])).ToList();
         left.ForEach(x => this.callableRows.Remove(x.Key));
-        var stands = (formed is null ? [constraint!] : this.FormationAtoms(formed)).TrueForAll(atom => this.ProveConstraint(this.ContractConstraint(atom, scope, self: null), scope, use) == ConstraintProof.Proven) &&
+        var stands = this.Open((formed is null ? [constraint!] : this.FormationAtoms(formed)).ConvertAll(atom => this.ContractConstraint(atom, scope, self: null)), at).Count == 0 &&
             this.OwingRows(formed, constraint, at).TrueForAll(Holds);
         left.ForEach(x => this.callableRows.Add(x.Key, x.Row));
         return stands;
 
         // As the body's judge reads it: a closed region at the shorter end is its candidate (SPEC 15.6.5).
-        bool Holds(OriginRelation row) => Outlives(row.Longer, row.Shorter, row.Cases.Fixed) && (!row.Equality || Outlives(row.Shorter, row.Longer, row.Cases.Fixed));
+        bool Holds(OriginRelation row) => Outlives(row.Longer, row.Shorter, row.Cases) && (!row.Equality || Outlives(row.Shorter, row.Longer, row.Cases));
 
-        bool Outlives(BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition)
-            => this.JudgeOriginRelation(longer, this.PresentMeet(this.LocalRegionSources(shorter), this.RegionBody(shorter), condition) ?? shorter, use, this.formingBody, condition) == OriginJudgment.Proven;
+        bool Outlives(BoundOrigin longer, BoundOrigin shorter, RegionCases cases) => this.JudgeOriginObligation(
+            new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, longer, this.PresentMeet(this.LocalRegionSources(shorter), this.RegionBody(shorter), cases.Fixed) ?? shorter) { Body = this.formingBody, Cases = cases }, out _) == OriginJudgment.Proven;
     }
 
     // The rows of `atoms`, each once: one walk, apart from one in progress whose proof formed a Type or compared a callable.
@@ -2160,10 +2160,12 @@ public sealed partial class Binding
     }
 
     // SPEC 8.3.2, 8.8.2: the conditions of a path at `type` that nothing at `at` proves yet, each operand of a conjunction by itself.
-    private HashSet<BoundConstraint> OpenConditions(BoundConformancePath path, BoundType type, in EvidenceUse at)
+    private HashSet<BoundConstraint> OpenConditions(BoundConformancePath path, BoundType type, in EvidenceUse at) => this.Open(this.PathConditions(path, type, at)?.Premises ?? [], at);
+
+    // Those of `conditions`, a list of the caller's own, that nothing at `at` proves yet, each operand of a conjunction by itself.
+    private HashSet<BoundConstraint> Open(List<BoundConstraint> conditions, in EvidenceUse at)
     {
         HashSet<BoundConstraint> open = [];
-        var conditions = this.PathConditions(path, type, at)?.Premises ?? [];
         for (var i = 0; i < conditions.Count; i++)
         {
             if (conditions[i] is { Kind: ConstraintKind.And, Left: { } left, Right: { } right })
