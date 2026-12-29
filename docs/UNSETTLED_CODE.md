@@ -786,3 +786,31 @@ let mk = func [] ()
 - **Today:** both records stand, `AnalysisLimit_Kd` at `o` and not at `p` (Q-1748 U2). Before it: at `p`. In another order, in another block, in a Closure and in another body it stands at the use.
 - **Cause:** `Refusal.Reach` writes the record's node for a held question too, and the later question reads the kept answer without reaching the bound again.
 - **Why it is not fixed:** it needs an Error, a kept operand and a chain of more than 64 Contracts, and nobody writes that chain (with 4 to 64 no limit is met and nothing differs). No record is lost or added; no harm.
+
+## UC33 A call whose argument reaches a Type past the height limit through a layer
+
+- **Program:** `artifacts/units/g2404/p/rh-call-v`, line 83: a call with an argument whose Type, 64 layers high, holds behind a raw layer a Type of one layer more.
+- **Right by SPEC:** valid: the call never reaches that Type as a part.
+- **Today:** one `TypeHeightLimit_Kd` at the call; no harm.
+- **Cause:** `HeldRun`'s verdict covers every Type reachable from a storage through any layer (Binding, retention at a call; was PLAN G2410).
+- **Why it is not fixed:** nobody writes a Type of 64 layers.
+
+## UC34 A premise written twice in two spellings, over a chain of five Contracts
+
+- **Program:** `artifacts/units/q1753/lim/p/both5-ok`; `No<V>` with `associate W`, `associate X` and `Self.(No<V>).W is V`, five Contracts `No_<i><V>: No<V>`, each with `Self.(No<V>).X is No_<i-1><Self.(No<V>).W>`, then
+
+  ```kimi
+  contract Pr<A, B>
+      associate Y is No_5<A>
+      associate Z is No_5<B>
+      Self.(Pr<A, B>).Y.(No<A>).X.(No<A>).W is B
+  func h<T, Ka, Kb>(v: ref/Kb) -> ref/Kb
+      T is Pr<Ka, Kb>
+      T is Pr<Ka, Ka>
+      return v
+  ```
+
+- **Right by SPEC:** valid (8.2.3: the first premise makes Ka and Kb one Type, so the second says the same); a call of `h` is accepted.
+- **Today:** `OwnershipDepthLimit_Kd` at the call from five links on; three are accepted (dev b69fbed07, and d44e44683e).
+- **Cause:** `Binding.HandedSignatures` walks one Type per `ClassForm`, and two identical projections over `Pr<Ka, Kb>` and `Pr<Ka, Ka>` keep two forms (Binding.TypeIdentity.Keys, invariant 2); the walk doubles at each link and passes `TyCtxt.FlowBound`.
+- **Why it is not fixed:** nobody writes one premise twice in two spellings over such a chain; the program is refused, and no wrong value, leak or crash was found (three programs run).
