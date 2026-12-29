@@ -9,7 +9,7 @@ public group Intrinsics
     /// The discarded Take destroys the value on the target's Place itself (SPEC 5.2.3).
     #Lang("Replace")
     #CallerLocation
-    public func replace<T>(target: uniq/T ! with => value: T) -> ()
+    public func replace<T>(target: uniq/T ! with as value: T) -> ()
         let place = target@follow@raw
         unsafe
             _ = (*place)@move
@@ -17,7 +17,7 @@ public group Intrinsics
 
     /// Moves `value` into the target and returns the old value (SPEC 15.7.1).
     #Lang("Exchange")
-    public func exchange<T>(target: uniq/T ! with => value: T) -> T
+    public func exchange<T>(target: uniq/T ! with as value: T) -> T
         let place = target@follow@raw
         unsafe
             let old = (*place)@move

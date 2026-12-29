@@ -458,7 +458,7 @@ public static partial class Parser
 
         var internalName = externalName;
         var internalNameSpan = externalNameSpan;
-        if (reader.TryConsume(TokenKind.EqualsGreaterThan) && !reader.TryReadName(out internalName, out internalNameSpan))
+        if (reader.TryConsume(TokenKind.As) && !reader.TryReadName(out internalName, out internalNameSpan))
         {
             reader.SkipListItem();
             return false;
