@@ -215,7 +215,7 @@ public sealed partial class MirBorrowsTest
             "func cs(n: i32, p: raw/ref{origin a}/i32, y: i32 = label w: do\n    putr(p, n@ref)\n    exit to w 0\n) => ()\n",
         ["r6"] = "func kv<s/T>(x: s{origin b}/i32, m: s/T, y: ref{b}/i32 = x@follow@ref) -> i32\n    s is owner or uniq\n    return y@follow\n",
         ["r6g"] = "func ku2<s/T>(x: s{origin b}/i32, m: s/T, y: ref{b}/i32 = x@follow@ref) -> i32\n    s is uniq\n    return y@follow\n",
-        ["r6o"] = "func ko<s/T>(x: s{origin b}/i32, m: s/T, y: ref{b}/i32 = x@follow@ref) -> i32\n    s is owner\n    return y@follow\n",
+        ["r6o"] = "func ko<s/T>(x: s{origin b}/i32, m: s/T, y: ref{b}/i32 = x@ref) -> i32\n    s is owner\n    return y@follow\n",
         ["q6"] = "func q6<s/T>(x: s{origin b}/i32, m: s/T, y: ref{b}/i32 = x@follow@ref) -> i32\n    s is owner or ref or uniq\n" +
             "    return y@follow\n",
         ["q7"] = "func q7<s/T, t/U>(x: s{origin b}/t{b}/i32, m: s/T, n: t/U, y: ref{b}/i32 = x@follow@follow@ref) -> i32\n" +
@@ -479,7 +479,7 @@ public sealed partial class MirBorrowsTest
     [Theory]
     [InlineData("r6", "x@follow@ref UnsatisfiedOriginRelation_Kd views 1", "x@follow@ref DefaultArgumentBorrow_Kd views 3")]
     [InlineData("r6g", "x@follow@ref DefaultArgumentBorrow_Kd views 1")]
-    [InlineData("r6o", "x@follow@ref UnsatisfiedOriginRelation_Kd views 1", "x@follow@ref DefaultArgumentBorrow_Kd views 1 <- x@follow@ref")]
+    [InlineData("r6o", "x@ref UnsatisfiedOriginRelation_Kd views 1", "x@ref DefaultArgumentBorrow_Kd views 1 <- x@ref")] // x is i32 there (13.5.5)
     [InlineData("q6", "x@follow@ref UnsatisfiedOriginRelation_Kd views 1", "x@follow@ref DefaultArgumentBorrow_Kd views 5")]
     [InlineData("q7", "x@follow@follow@ref UnsatisfiedOriginRelation_Kd views 1", "x@follow@follow@ref DefaultArgumentBorrow_Kd views 15")]
     [InlineData(
