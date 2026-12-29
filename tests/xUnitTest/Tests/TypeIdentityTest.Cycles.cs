@@ -398,15 +398,15 @@ public partial class TypeIdentityTest
     // acquisition's Copy TransferRequired_Kd): xovn, pq2 (two uses), pqmix, pqorn, pqand, pqdn, pqodd, pqcopy, pqcopy2, xstruct, xcond. A
     // proof by another operand stands (pqor, pqoro), and a value that is moved asks nothing (pqmovev, pqletv, pqrefv, pqcallv). The owner's
     // O-335 (a) (SPEC 10.1, 10.4): only the selected candidate owes its premise (xov, xovr, xov0; xovn, and rf1n under ko's argument
-    // probe). rf1r is valid (step 4 selects the `mid` without the default) and refused, as it is without Pq: an open issue of the argument
-    // probe. Each row is a whole program after CyclePrelude; the bound of Binding.PremiseClosureLimit, which most met before, is history.
+    // probe). rf1r: step 4 selects the `mid` without the default, so the other's clause is not owed (R7-M768).
+    // Each row is a whole program after CyclePrelude; the bound of Binding.PremiseClosureLimit, which most met before, is history.
     public static TheoryData<string, string, string> RoundBoundRows => new()
     {
         { "xov", Pq + "func pick<X>(x: ref/X) -> () => ()\nfunc pick<X>(x: ref/X, tag: i32 = 0) -> ()\n    X is Inner\n    return\nfunc f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    pick(x)\n", string.Empty },
         { "xovr", Pq + "func pick<X>(x: ref/X, tag: i32 = 0) -> ()\n    X is Inner\n    return\nfunc pick<X>(x: ref/X) -> () => ()\nfunc f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    pick(x)\n", string.Empty },
         { "xovn", Pq + "func pick<X>(x: ref/X, tag: i32 = 0) -> ()\n    X is Inner\n    return\nfunc f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n    pick(x)\n", "UnprovenConstraint_Kd" },
         { "xov0", Pq + "func pick<X>(x: ref/X) -> () => ()\nfunc pick<X>(x: ref/X, tag: i32 = 0) -> ()\n    X is Inner0\n    return\nfunc f<T, U>(x: ref/U)\n    U is Mid\n    pick(x)\n", string.Empty },
-        { "rf1r", Pq + "func mkNone<T>() -> Option<T> => .None\nfunc mid<X, R>(x: ref/X, o: Option<R>) -> R => $abort(\"n\")\nfunc mid<X, R>(x: ref/X, o: Option<R>, tag: i32 = 0) -> R\n    X is Inner\n    return $abort(\"m\")\nfunc ko(y: i64) -> i32 => 1\nfunc f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    return ko(mid(x, mkNone()))\n", "UnprovenConstraint_Kd" },
+        { "rf1r", Pq + "func mkNone<T>() -> Option<T> => .None\nfunc mid<X, R>(x: ref/X, o: Option<R>) -> R => $abort(\"n\")\nfunc mid<X, R>(x: ref/X, o: Option<R>, tag: i32 = 0) -> R\n    X is Inner\n    return $abort(\"m\")\nfunc ko(y: i64) -> i32 => 1\nfunc f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    return ko(mid(x, mkNone()))\n", string.Empty },
         { "rf1n", Pq + "func mkNone<T>() -> Option<T> => .None\nfunc mid<X, R>(x: ref/X, o: Option<R>, tag: i32 = 0) -> R\n    X is Inner\n    return $abort(\"m\")\nfunc ko(y: i64) -> i32 => 1\nfunc f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    return ko(mid(x, mkNone()))\n", "UnprovenConstraint_Kd" },
         { "xbare", Pq + "func g<X>(x: ref/X) => ()\nfunc f<T>(x: T.(Pq).Up)\n    T is Pq\n    g(x)\n", string.Empty },
         { "xstruct", Pq + "struct Box<X>\n    X is Inner\n    var v: X\nfunc f<T>(x: ref/Box<T.(Pq).Up>)\n    T is Pq\n    return\n", "UnprovenConstraint_Kd" },
