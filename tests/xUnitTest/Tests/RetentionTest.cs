@@ -2946,11 +2946,9 @@ public sealed partial class RetentionTest
     // intrinsic's own Type parameter; Raw.initialize is on 15.6.4's list of operations whose writes do not compose). A raw input's pointee
     // is its own writable storage, which retains it as a read through it, except where the operation contract stores no value through the
     // input (SPEC 5.2 Placement, 5.6; KimiLibraryCatalog.NoStore, PLAN G780), e.g. Raw.slice's storage: no writable storage there, an
-    // unstated layer included (fail-before: rule A's untied store 0 and store 1). D-933 (SPEC 15.7, 15.6.4): `exchange` writes
-    // only its target and places `with`'s value there, so `with` is no output: its raw Field `p` is no layer the call writes, and no
-    // target's own value is kept there (fail-before, for a call that destroyed its target: `store 1: own {0 Value Chain, 1 Chain}, ...` with the target's Loans
-    // stored through `with`'s raw layer); the target, storage of `exchange`'s own T read in its own terms as Raw.initialize's (O-360 (a)),
-    // holds the placed value (store 0: Value, the Field raw source of D-933's c1).
+    // unstated layer included (fail-before: rule A's untied store 0 and store 1). `exchange` follows its signature
+    // (SPEC 15.7, 15.6.4): its target, storage of its own T read in its own terms as Raw.initialize's (O-360 (a)), holds the placed value
+    // (store 0: Value, the Field raw source of D-933's c1), and `with`, whose raw Field `p` states no Origin, is no output.
     // S2-h4 (raw-c B1b): a raw layer stating no Origin or `static`, in a result or in storage a call writes, unties nothing.
     [Theory]
     [InlineData(Lent + "let h = Kimi.Intrinsics.makeObj(Lent.init(r: x@ref))\n", "makeObj", "result {0 Value}")]
@@ -2980,7 +2978,7 @@ public sealed partial class RetentionTest
     [InlineData("let p: raw/(raw/i32) = Raw.allocate(1)\nunsafe => Raw.release(p)\n", "release", "")]
     [InlineData("let p: raw/u64 = Raw.allocate(1)\nunsafe => _ = Raw.readVolatile(p)\n", "readVolatile", "")] // The owner's C-527 Q1 (a): T is PrimitiveInteger, which can carry no Loan or address, so the result keeps no read through p (it kept "result {0 Content}").
     [InlineData("let p: raw/u64 = Raw.allocate(1)\nunsafe => Raw.writeVolatile(p, 1)\n", "writeVolatile", "")]
-    [InlineData(Pp + "var x = Pp.init(p: null)\nlet old = Kimi.Intrinsics.exchange(x@uniq, with: Pp.init(p: null))\n", "exchange", "result {0 Chain}, store 0: own {1 Value}, reached {}")] // SPEC 15.7's identity rule: the result is the target's old value (Chain); `with`'s goes to the target; no untie (S2-h4).
+    [InlineData(Pp + "var x = Pp.init(p: null)\nlet old = Kimi.Intrinsics.exchange(x@uniq, with: Pp.init(p: null))\n", "exchange", "result {0 Content, 1 Value}, store 0: own {1 Value}, reached {}")]
     public void IntrinsicsRetainAsTheirDeclarationsSay(string source, string name, string expected)
         => Assert.Equal([expected], Calls(Bind(source), name));
 
@@ -3424,12 +3422,11 @@ public sealed partial class RetentionTest
     // SPEC 15's S2-h2 and S2-h3 (raw-c B1a removed the transfer narrowing with rule A), 22.2.3, 15.7, 4.9.6: a published operation that
     // transfers values keeps nothing past a raw layer without an Origin, and at such a layer of its own output only a value the layer
     // can hold: an Iterator's `next` (a user Iterator, a LendingIterator-only one, the library's owning adapter), Array's `pop`,
-    // Dictionary's `remove` and a user `pop` keep no argument; by SPEC 15.7's identity rule (a target's old value moves, keeping what a
-    // read through the target carries), `exchange`'s result keeps its target's Chain and its target `with`'s own value, and each `swap`
-    // target keeps the other's Chain; a 4.9 operation's element storage keeps, of its arguments other than the receiver, only the added
+    // Dictionary's `remove` and a user `pop` keep no argument; by SPEC 15.7 ("Loans follow the signatures", 15.6.4), `exchange` and `swap` keep what
+    // a user's functions of their signatures do: `exchange`'s result its target's Content and `with`'s own value, its target `with`'s, and
+    // each `swap` target the other's Content; a 4.9 operation's element storage keeps, of its arguments other than the receiver, only the added
     // values (`insert`'s value, `appendAll`'s Array), no index, key, predicate or Slice of copies; construction keeps `repeating`'s own
-    // value. `exchange` over a borrow keeps its rows unchanged, not read against 15.7 here: its result's `1 Value` is a pre-existing open
-    // issue (RC-F33 item 5). A 4.9
+    // value. A 4.9
     // operation forms no row and unties nothing at an output it does not write (SPEC 4.9.6's complete published effect; PLAN G255's C4;
     // DECISIONS BU-52): an added `raw/(raw/u8)`'s pointee, a struct's Field and an enum's payload added by value (`append`,
     // `insertOrReplace`) (fail-before: `store 1: own {}, reached {} untied`, an untied pointer for what the added value addresses; before
@@ -3442,13 +3439,13 @@ public sealed partial class RetentionTest
     // (relabelled from rule A's rows).
     // S2-h4 (raw-c B1b): a raw layer stating no Origin or `static`, in a result or in storage a call writes, unties nothing.
     [Theory]
-    [InlineData("var x: raw/u8 = null\nvar y: raw/u8 = null\nKimi.Intrinsics.swap(x@uniq, y@uniq)\n", "swap", "store 0: own {1 Chain}, reached {}, store 1: own {0 Chain}, reached {}")] // SPEC 15.7's identity rule: each target takes the other's old value (Chain).
+    [InlineData("var x: raw/u8 = null\nvar y: raw/u8 = null\nKimi.Intrinsics.swap(x@uniq, y@uniq)\n", "swap", "store 0: own {1 Content}, reached {}, store 1: own {0 Content}, reached {}")]
     [InlineData(
         "func trade<T>(a: uniq/T, b: uniq/T) => ()\nvar x: raw/u8 = null\nvar y: raw/u8 = null\ntrade(x@uniq, y@uniq)\n",
         "trade",
         "store 0: own {1 Content}, reached {}, store 1: own {0 Content}, reached {}")]
-    [InlineData("var x: raw/u8 = null\nlet old = Kimi.Intrinsics.exchange(x@uniq, with: null)\n", "exchange", "result {0 Chain}, store 0: own {1 Value}, reached {}")] // SPEC 15.7's identity rule: the result is the target's old value (Chain); no untie (S2-h4).
-    [InlineData("var x: raw/i32 = null\nlet old = Kimi.Intrinsics.exchange(x@uniq, with: null)\n", "exchange", "result {0 Chain}, store 0: own {1 Value}, reached {}")] // SPEC 15.7's identity rule, over `raw/i32`; no untie (S2-h4).
+    [InlineData("var x: raw/u8 = null\nlet old = Kimi.Intrinsics.exchange(x@uniq, with: null)\n", "exchange", "result {0 Content, 1 Value}, store 0: own {1 Value}, reached {}")]
+    [InlineData("var x: raw/i32 = null\nlet old = Kimi.Intrinsics.exchange(x@uniq, with: null)\n", "exchange", "result {0 Content, 1 Value}, store 0: own {1 Value}, reached {}")]
     [InlineData("var a = 1\nvar b = 2\nvar x = a@ref\nlet old = Kimi.Intrinsics.exchange(x@uniq, with: b@ref)\n", "exchange", "result {0 Content, 1 Value}, store 0: own {0 Content, 1 Value}, reached {}")]
     [InlineData("var a: Array<raw/u8> = [null]\nlet x = a.pop()\n", "pop", "referent store 0")]
     [InlineData(
@@ -3466,7 +3463,7 @@ public sealed partial class RetentionTest
     [InlineData(
         "var x: raw/(raw/u8) = null\nlet old = Kimi.Intrinsics.exchange(x@uniq, with: null)\n",
         "exchange",
-        "result {0 Chain}, store 0: own {1 Value}, reached {}")] // SPEC 15.7's identity rule: the result is the target's old value (Chain); no untie (S2-h4).
+        "result {0 Content, 1 Value}, store 0: own {1 Value}, reached {}")]
     [InlineData("var a: Array<raw/u8> = []\nvar b: Array<raw/u8> = [null]\na.appendAll(b@move)\n", "appendAll", "store 0: own {1 Value}, reached {}, referent store 0")]
     [InlineData("var a: Array<raw/u8> = []\nlet b: Array<raw/u8> = [null]\na.appendCopies(b.slice())\n", "appendCopies", "referent store 0")]
     [InlineData("var a: Array<raw/u8> = [null]\nvar bias = 1\nlet b = bias@ref\na.sort(by: func (x, y) => b@follow)\n", "sort", "referent store 0")]
@@ -3497,15 +3494,36 @@ public sealed partial class RetentionTest
     public void ARawLayerStatingNoOriginPublishesNoRow(string source, string callee, string expected)
         => Assert.Equal(expected, string.Join(" | ", Calls(Bind(source), callee)));
 
+    // SPEC 15.6.4, 15.7 ("Loans follow the signatures"): `exchange` and `swap` publish what a user's functions of the same signatures do
+    // (fail-before: by the declarations' identities the result kept `{0 Chain}` at a raw layer, where the user's keeps `{0 Content, 1 Value}`;
+    // the last row held before too).
+    [Theory]
+    [InlineData("", "raw/u8", "null")]
+    [InlineData("", "raw/(raw/u8)", "null")]
+    [InlineData("", "(raw/i32, i32)", "(null, 1)")]
+    [InlineData(Pp, "Pp", "Pp.init(p: null)")]
+    [InlineData("", "Array<i32>", "[1]")]
+    public void AnExchangeRetainsAsAUsersFunction(string prefix, string type, string value)
+    {
+        const string Mine = "func mine<T>(target: uniq/T ! with => value: T) -> T => Kimi.Intrinsics.exchange(target, with: value@move)\n";
+        const string Trade = "func trade<T>(a: uniq/T, b: uniq/T) => Kimi.Intrinsics.swap(a, b)\n";
+        var x = $"var x: {type} = {value}\nvar y: {type} = {value}\n";
+        var mine = string.Join(" | ", Calls(Bind(prefix + Mine + x + $"let old = mine(x@uniq, with: {value})\n"), "mine"));
+        Assert.NotEmpty(mine);
+        Assert.Equal(mine, string.Join(" | ", Calls(Bind(prefix + x + $"let old = Kimi.Intrinsics.exchange(x@uniq, with: {value})\n"), "exchange")));
+        var trade = string.Join(" | ", Calls(Bind(prefix + Trade + x + "trade(x@uniq, y@uniq)\n"), "trade"));
+        Assert.Equal(trade, string.Join(" | ", Calls(Bind(prefix + x + "Kimi.Intrinsics.swap(x@uniq, y@uniq)\n"), "swap")));
+    }
+
     // SPEC 15.6.4's abstract-storage sentence (PLAN G935 c3-4; the Middle's C-370): an output states whether it was read in the callee's
-    // terms (OutputRetention.Kept), the mode TyCtxt.EntryType reads: a callee whose rows its declared signature gives (`trade`); not a
-    // published transfer operation, whose rows SPEC states (`swap`), nor a by-value input that is the kept Type itself, read
+    // terms (OutputRetention.Kept), the mode TyCtxt.EntryType reads: a callee whose rows its declared signature gives (`trade`, `swap`); not a
+    // published transfer operation, whose rows SPEC states, nor a by-value input that is the kept Type itself, read
     // instantiated (`takeT`'s x). Bound to a Scalar, `trade`'s T can carry no Loan or address, so its storages keep no read and its
     // outputs no entry (the owner's C-527 Q1 (a); before it, "0 kept, 1 kept" whatever the binding).
     [Theory]
     [InlineData("func trade<T>(a: uniq/T, b: uniq/T) => ()\nvar x: raw/u8 = null\nvar y: raw/u8 = null\ntrade(x@uniq, y@uniq)\n", "trade", "0 kept, 1 kept")]
     [InlineData("func trade<T>(a: uniq/T, b: uniq/T) => ()\nvar x: u64 = 0\nvar y: u64 = 0\ntrade(x@uniq, y@uniq)\n", "trade", "")]
-    [InlineData("var x: raw/u8 = null\nvar y: raw/u8 = null\nKimi.Intrinsics.swap(x@uniq, y@uniq)\n", "swap", "0 shown, 1 shown")]
+    [InlineData("var x: raw/u8 = null\nvar y: raw/u8 = null\nKimi.Intrinsics.swap(x@uniq, y@uniq)\n", "swap", "0 kept, 1 kept")]
     [InlineData("func takeT<T>(x: T, value: raw/u8) => ()\nvar c: raw/u8 = null\nvar v: raw/u8 = null\ntakeT(c@uniq, v)\n", "takeT", "0 shown")]
     public void AnOutputStatesWhetherItWasReadInTheCalleesTerms(string source, string callee, string expected)
         => Assert.Equal(expected, string.Join(" | ", Retentions(Bind(source), callee).Select(static x => string.Join(", ", x.Retention.Writes.ToArray().Select(static w => $"{w.Output} {(w.Kept is null ? "shown" : "kept")}")))));

@@ -489,7 +489,7 @@ public partial class KimiLibraryShapeTest
             .Select(x => (x.Id, Row: c.Types.Published(c.Library.GetSymbol(x.Id)!)!.Value)).Select(static x => $"{x.Id} {x.Row.Runs?.Name} {x.Row.On} {x.Row.Destroys} {x.Row.Calls}");
         Assert.Equal(
             [
-                "Exchange  -1 0 -1", "Swap  -1 0 -1", "ArrayReserve  -1 0 -1", "ArrayAppend  -1 0 -1", "ArrayInsert  -1 0 -1", "ArrayPop  -1 0 -1", "ArrayRemove  -1 0 -1",
+                "ArrayReserve  -1 0 -1", "ArrayAppend  -1 0 -1", "ArrayInsert  -1 0 -1", "ArrayPop  -1 0 -1", "ArrayRemove  -1 0 -1",
                 "ArrayClear  -1 1 -1", "ArrayShrinkToFit  -1 0 -1", "ArraySwap  -1 0 -1", "ArrayCapacityImplementation  -1 0 -1", "ArrayRepeatingImplementation  -1 0 -1",
                 "TextToString format 0 0 -1", "TextTryFormat format 0 0 -1", "WriterWrite format 1 0 -1", "DictionaryReserve  -1 0 -1",
                 "DictionaryTryInsert equals 1 0 -1", "DictionaryInsertOrReplace equals 1 2 -1", "DictionaryRemove equals 1 0 -1",

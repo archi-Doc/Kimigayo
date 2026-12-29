@@ -102,7 +102,7 @@ public partial class KimiLibraryShapeTest
             }
         }
 
-        Assert.Equal(36, rows); // Array.sort(by:)'s at P3.
+        Assert.Equal(34, rows); // Array.sort(by:)'s at P3.
     }
 
     // Row L5: the functions carrying `#CallerLocation` (SPEC 22.5.1) are exactly the registered symbols, named or not (R8-G1 G1-6), whose

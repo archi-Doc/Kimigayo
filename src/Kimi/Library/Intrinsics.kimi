@@ -2,7 +2,8 @@
 /// marked `#Intrinsic`. `exchange` and `swap` take and place through raw Places of their targets: each target
 /// is the complete, Initialized referent of a live exclusive borrow, readable and writable while its Loan lives, and
 /// `swap`'s two targets are disjoint (SPEC 15.7.2), so every take and placement meets the raw access conditions and
-/// the placement rule (SPEC 5.2, 5.2.1, 5.2.3). Callers are checked against SPEC 15.7, never these bodies.
+/// the placement rule (SPEC 5.2, 5.2.1, 5.2.3). A caller is checked as any function's
+/// is, against the signature (SPEC 15.6.4, 15.7).
 public group Intrinsics
     /// Moves `value` into the target and returns the old value (SPEC 15.7.1).
     #Lang("Exchange")

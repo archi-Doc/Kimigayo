@@ -26,11 +26,9 @@ public partial class KimiLibraryShapeTest
         Assert.Equal(destroys, entry.Row.Value.Destroys);
     }
 
-    // SPEC 5.2 Placement, 5.6, 15.7 (C-189): each parameter slot an operation contract stores no value through (KimiLibraryCatalog.NoStore,
-    // read by TyCtxt.NoStore) is a parameter of a contract whose calls are checked against its identity, named here: a bodiless contract,
-    // or a 15.7 declaration (`exchange`: "A call is checked against this section's rules, which belong to the declarations'
-    // identities, never against a body"), so a reordered, renamed or removed parameter, a body given to another contract or a changed row
-    // fails here first. Fail-before: KimiLibraryCatalog.NoStore does not exist; before D-933 `exchange` had no row.
+    // SPEC 5.2 Placement, 5.6 (C-189): each parameter slot an operation contract stores no value through (KimiLibraryCatalog.NoStore,
+    // read by TyCtxt.NoStore) is a parameter of a bodiless contract, named here, so a reordered, renamed or removed parameter, a body given
+    // to a contract or a changed row fails here first. Fail-before: KimiLibraryCatalog.NoStore does not exist.
     [Fact]
     public void NoStoreInputsAreIdentityContractsNamedParameters()
     {
@@ -44,14 +42,14 @@ public partial class KimiLibraryShapeTest
                 if (KimiLibraryCatalog.NoStore(symbol, i))
                 {
                     var function = Assert.IsType<FunctionKoto>(symbol!.Declaration);
-                    Assert.False(HasBody(function) && entry.Id != KimiDeclarationId.Exchange, Line(function));
+                    Assert.False(HasBody(function), Line(function));
                     Assert.InRange(i, 0, function.Parameters.Count - 1);
                     inputs.Add($"{entry.Id} {function.Parameters[i].InternalName}");
                 }
             }
         }
 
-        Assert.Equal(["Exchange value", "StorageTransferBytes source", "RawRelease storage", "RawInitialize value", "RawSlice storage", "RawReadVolatile storage"], inputs);
+        Assert.Equal(["StorageTransferBytes source", "RawRelease storage", "RawInitialize value", "RawSlice storage", "RawReadVolatile storage"], inputs);
     }
 
     // PLAN G779 (O-195 (a)): the functions code generation keeps out of line (KimiLibraryCatalog.KeepsOutOfLine) are a closed set, each

@@ -19,7 +19,7 @@ internal readonly record struct WithinRow(KimiDeclarationId Id, sbyte Within);
 // than its receiver that its element storage retains at a raw layer without an Origin (the transfer rule, Binding.Retention.Transfers.cs).
 internal readonly record struct AddedRow(KimiDeclarationId Id, byte Mask);
 
-// SPEC 5.2 Placement, 5.6, 15.7 (C-189): the inputs through which an operation contract stores no value, by parameter slot (bit i: slot
+// SPEC 5.2 Placement, 5.6 (C-189): the inputs through which an operation contract stores no value, by parameter slot (bit i: slot
 // i); Binding.NoStore's catalog half, which it unites with every input a 4.9 operation does not write (SPEC 4.9.6), read by call
 // retention (no output there, TyCtxt.Retention.cs) and A5's site 5 (no store there, MirBorrows.Calls), one meaning.
 internal readonly record struct NoStoreRow(KimiDeclarationId Id, byte Mask);
@@ -41,17 +41,15 @@ internal static partial class KimiLibraryCatalog
     ];
 
     // The operation contracts' inputs they store no value through (NoStoreRow): `slice` and `readVolatile` their storage, `initialize` its
-    // value, `release` its storage (it ends the storage, writing no Place), `transferBytes` its source (read, its values relocated),
-    // `exchange` its value, which it places in its target (SPEC 15.7: it writes only its target, by its identity's rules, never its body's);
-    // KimiLibraryShapeTest pins each row to a named parameter of a bodiless contract or a 15.7 declaration. The
+    // value, `release` its storage (it ends the storage, writing no Place), `transferBytes` its source (read, its values relocated);
+    // KimiLibraryShapeTest pins each row to a named parameter of a bodiless contract. The
     // Instruction family (IMPL 21.6) is NoStore's one id-keyed clause, every input of every member: its contract stores no value through an
     // operand (KimiLibraryShapeTest pins its raw operands to the read-only members), and its raw-operand members are declared where
     // `os == "none"`, where a catalog row would stop every hosted compilation. Removal: PLAN G1290's one per-input row.
     private static readonly NoStoreRow[] NoStoreRows =
     [
         new(KimiDeclarationId.RawSlice, 0b1), new(KimiDeclarationId.RawInitialize, 0b10), new(KimiDeclarationId.RawRelease, 0b1),
-        new(KimiDeclarationId.StorageTransferBytes, 0b10), new(KimiDeclarationId.Exchange, 0b10),
-        new(KimiDeclarationId.RawReadVolatile, 0b1),
+        new(KimiDeclarationId.StorageTransferBytes, 0b10), new(KimiDeclarationId.RawReadVolatile, 0b1),
     ];
 
     // The library functions code generation keeps out of line (`noinline`: it steers O2 inlining only and is inert at O0), a closed set, each

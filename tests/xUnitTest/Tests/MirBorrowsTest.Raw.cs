@@ -1907,10 +1907,10 @@ public sealed partial class MirBorrowsTest
     // a popped pointer whose pointee is replaced after the call (popLateBad, popLateBadX), and a chain through E, the storage the body
     // does not own (viaEBad): each `y = 5` is valid, as are the twins with the result's use before `y = 5` and viaEOk without the store
     // (getRRROk, fRRROk, unlinkROk, lend3Ok); lend3's other argument (z@ref) is kept nowhere: the written storage (h2, h1, h3) is a raw
-    // layer without an Origin, which retains nothing a call stores through it (S2-h2/h3; V, FIRST A2). By 15.7's identity rule (RC-F33)
+    // layer without an Origin, which retains nothing a call stores through it (S2-h2/h3; V, FIRST A2). By 15.7 (RC-F33)
     // `exchange`'s result and `swap`'s other target are moves of x's old value, which keeps its Loans; that value is a raw pointer, which
     // carries no Loan and no address (SPEC 5, S1-h18; S2-h5), so exchangeTwoBadX's `old` and swapTwoBad's z keep nothing of y and their use
-    // after `y = 5` is valid (I by 15.7's identity rule while raw values carried addresses, until raw C A3a; V from A3a), as their twins
+    // after `y = 5` is valid (I while raw values carried addresses, until raw C A3a; V from A3a), as their twins
     // (exchangeTwoOk, swapTwoOk) are.
     [Fact]
     public void AChainOfReadsThroughARawArgumentRetainsNothing()
