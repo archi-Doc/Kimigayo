@@ -1713,3 +1713,28 @@ public func main()
 - **Today:** `c15` accepted; `n12` `InvalidTypeFormation_Kd`; `1921` `UnresolvedBinding_Kd`.
 - **Cause:** SPEC 9.5 names no current container for a struct's own base clause, and 9.2 does not say whether a Contract is a Qualifier.
 - **Why it is not fixed:** the two structs take their base's Type argument from each other, or a struct's base has the Name of its own member. The three questions belong to the next revision of 9.5.
+
+## UC53 A meet of two lifetimes that nobody uses, over a cycle of regions
+
+- **Program** (`artifacts/units/repairs/g3630/uc/c2`): `a` is let into the shorter of two lifetimes, v and x. y and w are one lifetime on a cycle, whose members read different sides; x has no candidate.
+
+```kimi
+func f(a: ref/i32, g: ref/i32) -> i32
+    var k: Option<ref{origin x}/i32> = .None
+    let e0: Option<ref{g}/ref{x}/i32> = .None
+    var cy: Option<ref{origin y}/i32> = .None
+    var cw: Option<(ref{origin w}/i32) -> i32> = .None
+    let e1: Option<ref{y}/ref{w}/i32> = .None
+    let e5: Option<ref{w}/ref{y}/i32> = .None
+    let e6: Option<ref{w}/ref{g}/i32> = .None
+    var cv: Option<ref{origin v}/i32> = .None
+    let e7: Option<ref{v}/ref{y}/i32> = .None
+    let u: ref{v and x}/i32 = a
+    return 0
+public func main() => ()
+```
+
+- **Right by SPEC:** invalid by 15.6.5, "An operand that is an inferred region with a candidate also gives that candidate as a choice": v's candidate is y, so g, which x leads to too, and `a outlives g` is not stated.
+- **Today:** accepted since R7-M817 (Q-1786); dev 191dab428 answers `UnprovenOriginRelation_Kd` 11:31. The same with pair binders and no cycle: `artifacts/units/repairs/g3630/uc/{p1,p2,p3,p4,p5}`; the longer ones: `artifacts/units/q1723/r4/d/{E-chain-i,min-i}`, `artifacts/units/q1723/r4/k/{full,no-e3,no-u2,min,min-ph}-i`.
+- **Cause:** `HasCandidateAt` (Binding.LocalRegions.Chains.cs) asks whether the operand has a candidate less widely than the candidate is formed: a bound of it that is a member of a cycle is asked as that member (`Gives`), not as the cycle's variable, whose other member has the bound (`uc/c2`, `E-chain-i`); and it is asked in the least case of a class, as `ValueBinders` does not split by it (`uc/p*`, `min-i`, `k/*`).
+- **Why it is not fixed:** no line says what such a program does; no Closure, proof or result takes the region, so no value outlives its owner: with a reader (the return, a Closure, a copy, a freed buffer) each is refused, `artifacts/units/repairs/g3630/harm`.
