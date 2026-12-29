@@ -254,11 +254,19 @@ internal sealed partial class TyCtxt
     // Contract reference its caller has, as a call plan's is, else null; its Origins are the analyses' to relate.
     // The callers decide by what they have: an Item's call passes the Item's reference (Dispatch's Witness(item)); a comparison's
     // Requirement leaf (TyCtxt.Comparison) and the instance collector's witnesses (InstanceCollector.Witnesses, two) pass their
-    // Contract's Type, a non-generic Contract's, where only the key moves; a premise's signatures (Retention.Calls' RequirementSignatures)
-    // pass the reference of the requirement's Contract, a bound one or the declaration's own, which the key's instance binds;
+    // Contract's Type, a non-generic Contract's, where only the key moves;
     // a call-less requirement (MirEffects.Solve) and a tuple operator (MirBuilder.Calls.Comparisons), each run by declaration, pass null.
     internal Subst Synthesized(BindingSymbol requirement, BoundType self, BoundType? reference)
         => this.Intern(requirement, self, reference, [], [], [], []);
+
+    // SPEC 15.6.4, 8.6.4: a requirement on a Self as its Contract states it, for no call of it: each call chooses what its own Type and length parameters are, so each
+    // stands for itself. Without one no Type that names a parameter has an image, a clause's or the signature's (Retention.Calls' RequirementSignatures, which passes
+    // the reference of the requirement's Contract, a bound one or its own; TyCtxt.Open).
+    internal Subst AsDeclared(BindingSymbol requirement, BoundType? self, BoundType? reference)
+    {
+        var slots = requirement.Schema?.GenericSlots ?? [];
+        return this.Intern(requirement, self, reference, [.. slots.Select(static x => x.Kind == GenericSlotKind.Length ? null : x.Symbol.WholeType)], [.. slots.Select(x => x.Kind == GenericSlotKind.Length ? this.SlotLength(x.Symbol) : null)], [], []);
+    }
 
     // SPEC 4.4.1, 8.1.3: a length in the instance a substitution makes, Binding.InstanceLength, the one statement of an instance's length
     // (Compose's lengths), which a default's copy and code generation's Length constant read (MirBuilder.Instantiates and Inline,

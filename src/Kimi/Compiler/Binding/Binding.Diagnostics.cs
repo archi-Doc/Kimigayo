@@ -406,6 +406,11 @@ public sealed partial class Binding
     private BoundType? FailMismatch(Koto node, Koto at, MismatchSide actual, BoundType expected, in ComparisonFailure failure)
         => this.RestedFit(node, expected, failure) is { } rest ? this.RestValue(at, rest) : this.RecordMismatch(node, at, actual, expected, failure);
 
+    // SPEC 13.5.3, 7.7.4: the mismatch of an operand with the Type its `@` target writes, an identity of Types: an explicit adaptation
+    // erases no Function Item or Closure, so the record asks no erasure's outcome (RecordMismatch), its own or another use's.
+    private BoundType? FailTarget(ConversionKoto conversion, BoundType source, BoundType target, in ComparisonFailure failure)
+        => this.RestedFit(conversion, target, failure) is { } rest ? this.RestValue(conversion, rest) : this.RecordTypeMismatch(conversion, conversion, source, target, failure);
+
     // SPEC 8.3.3 Limits, 23.1.2: where a fit over a rested side lands, read by every route that judges one (FailMismatch, the selected
     // call's part, RestedPart): the value that failed rests on the limit's record, and so does every value it delivers, which MIR's
     // delivery reads; the outer first, so an inner value's rest stops below it. It reads value flow, the operands whose value the node
@@ -536,25 +541,6 @@ public sealed partial class Binding
         }
 
         return this.RecordNumbered(node, failure, [new(ProblemFactKind.Related, this.FactSite(target), 0)]);
-    }
-
-    // SPEC 5.7 J4: the one recorder of an exclusive borrow at a borrow-final site (an explicit borrow's conversion, its case row, a selected
-    // input's implicit Borrow, a `uniq` match binding): PlaceAuthority's verdict over the borrowed Place's stored part (OwningLayerBorrow),
-    // recorded beside `at` (RecordBeside), which stays Resolved, with the Place (`Related` role 0, "place") and what holds the layer (role 1,
-    // "layer": the stored Field's name, or the Case of a payload position, which has no Field).
-    private void RecordOwningLayerBorrow(BoundType? stored, Koto place, Koto? layer, Koto at)
-    {
-        if (this.OwningLayerBorrow(stored) is { } denial)
-        {
-            this.RecordBeside(at, denial, [new(ProblemFactKind.Related, this.FactSite(place), 0), new(ProblemFactKind.Related, this.FactSite(layer!), 1)]);
-        }
-    }
-
-    // An expression Place's: its stored part in its stored Field (PathOrigin).
-    private void RecordOwningLayerBorrow(Koto place, Koto at)
-    {
-        var path = this.PathOrigin(place);
-        this.RecordOwningLayerBorrow(path.Stored, place, path.Field?.Accessor, at);
     }
 
     // The facts of a bare Place's acquisition record in FailAcquisition's scratch (its one builder, AcquisitionFacts).
