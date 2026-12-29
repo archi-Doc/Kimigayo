@@ -38,15 +38,9 @@ public sealed partial class Binding
     // neither has a clause: each reads itself as written.
     private (FnSig A, FnSig B)? SignaturesAsWritten(FunctionKoto a, FunctionKoto b)
     {
-        return HasClause(a) || HasClause(b) ? (Read(a), Read(b)) : null;
+        return HasClause(a) || HasClause(b) ? (new(a, this), new(b, this)) : null;
 
         static bool HasClause(FunctionKoto function) => function.TypeConstraints.Count != 0 || HirTables.Symbol(function)!.ConditionalDeclaration is not null;
-
-        FnSig Read(FunctionKoto function)
-        {
-            var scope = HirTables.Symbol(function)!.Scope;
-            return new(function, [.. function.Parameters.Select((x, i) => new FnSig(function).Input(i) is { } read ? this.AsWritten(x.Type, scope, read) : null)]);
-        }
     }
 
     // SPEC 8.6.3, 8.5.5 (R7-C2e2 e2-5b, design R3.2, R3.3.6): a requirement's or an implementation's signature part as written, so a
@@ -108,28 +102,24 @@ public sealed partial class Binding
             case SyntaxFormKoto { Akind: KotoKind.RootName, Operands: [{ } operand] } when HirTables.TypeOf(operand) is not null:
                 return this.Written(operand, scope);
             case FunctionTypeKoto function when bound is { Kind: BoundTypeKind.Function, Components: [var inputs, _] }:
-                var input = function.Parameters is TupleTypeKoto list ? this.Composed(inputs, list.ElementNodes, scope, null)
-                    : inputs.Components.Count == 1 ? this.Composed(inputs, [function.Parameters], scope, null) : inputs;
-                return this.Composed(bound, [function.ReturnType], scope, null, input);
-            case TupleTypeKoto tuple:
-                return this.Composed(bound, tuple.ElementNodes, scope, null);
-            case OptionalTypeKoto optional:
-                return this.Composed(bound, [optional.Type], scope, null);
-            case FixedArrayTypeKoto array:
-                return this.Composed(bound, [array.ElementType], scope, null);
+                var input = function.Parameters is TupleTypeKoto list ? this.Composed(inputs, list, 0, scope, null)
+                    : inputs.Components.Count == 1 ? this.types.Rebuild(inputs, [this.Written(function.Parameters, scope)], inputs.Origin, (BoundOrigin[])inputs.OriginArguments) : inputs;
+                return this.Composed(bound, function, 1, scope, null, input);
+            case TupleTypeKoto or OptionalTypeKoto or FixedArrayTypeKoto:
+                return this.Composed(bound, syntax, 0, scope, null);
             case GenericsKoto generic when bound.IsWrappingInteger:
                 var argument = this.Written(generic.TypeArguments[0], scope);
                 return ReferenceEquals(argument, HirTables.TypeOf(generic.TypeArguments[0])) ? bound : this.types.Intern(BoundTypeKind.Constructed, HirTables.Symbol(generic), SemanticsKind.Owner, [argument]);
             case GenericsKoto generic:
-                return this.Composed(bound, generic.TypeArguments, scope, this.WrittenEnvironment(generic, bound, scope));
+                return this.Composed(bound, generic, 1, scope, this.WrittenEnvironment(generic, bound, scope));
             case ParenthesizedTypeKoto or TypeSemanticsKoto when TypeKoto.TransparentInner(syntax) is { } inner:
                 return this.Written(inner, scope); // it holds the wrapper's completed Type (CompleteOrigins)
             case TypeSemanticsKoto { Type: { } target } when ReferenceEquals(HirTables.TypeOf(target), bound): // a pair layer that is its target where it is written, read in `scope`
                 return HirTables.Symbol(syntax)?.Pair is { } pair ? this.WithoutOwnerLayer(this.PairApplication(pair, this.Written(target, scope), null), scope) : this.Written(target, scope);
-            case TypeSemanticsKoto { Type: { } layer } when bound.Components.Count == 1:
-                return this.Composed(bound, [layer], scope, null);
+            case TypeSemanticsKoto { Type: not null } when bound.Components.Count == 1:
+                return this.Composed(bound, syntax, 0, scope, null);
             case MemberAccessKoto or SyntaxFormKoto { Akind: KotoKind.RootName } when bound.Symbol?.Declaration is DeclarationContainerKoto:
-                return this.Composed(bound, [], scope, this.WrittenEnvironment(syntax, bound, scope));
+                return this.Composed(bound, syntax, syntax.TypeComponentCount, scope, this.WrittenEnvironment(syntax, bound, scope));
         }
 
         return bound;
@@ -171,12 +161,13 @@ public sealed partial class Binding
         throw new InvalidOperationException($"`{reference}` declares no `{associated.Name}` (InternalInvariant; SPEC 8.5.3).");
     }
 
-    // `bound` with its first components the written Types of `parts` (after `first`, a Function Type's inputs, when given) and the rest
-    // the written environment's components when one is given; itself where nothing written differs.
-    private BoundType Composed(BoundType bound, IReadOnlyList<Koto> parts, BindingScope scope, BoundType? environment, BoundType? first = null)
+    // `bound` with its first components the written Types of `syntax`'s Type components from `from` on (after `first`, a Function Type's
+    // inputs, when given) and the rest the written environment's components when one is given; itself where nothing written differs.
+    private BoundType Composed(BoundType bound, Koto syntax, int from, BindingScope scope, BoundType? environment, BoundType? first = null)
     {
         var count = bound.Components.Count;
         var offset = first is null ? 0 : 1;
+        var parts = syntax.TypeComponentCount - from;
         var components = this.RentTypes(count);
         try
         {
@@ -186,15 +177,15 @@ public sealed partial class Binding
                 components[0] = first;
             }
 
-            for (var i = 0; i < parts.Count; i++)
+            for (var i = 0; i < parts; i++)
             {
-                components[offset + i] = this.Written(parts[i], scope);
+                components[offset + i] = this.Written(syntax.TypeComponent(from + i), scope);
                 changed |= !ReferenceEquals(components[offset + i], bound.Components[offset + i]);
             }
 
-            for (var i = offset + parts.Count; i < count; i++)
+            for (var i = offset + parts; i < count; i++)
             {
-                components[i] = environment is null ? bound.Components[i] : environment.Components[i - offset - parts.Count];
+                components[i] = environment is null ? bound.Components[i] : environment.Components[i - offset - parts];
                 changed |= !ReferenceEquals(components[i], bound.Components[i]);
             }
 

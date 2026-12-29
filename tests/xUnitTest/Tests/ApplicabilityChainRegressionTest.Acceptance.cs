@@ -111,7 +111,7 @@ public partial class ApplicabilityChainRegressionTest
     private const string PairSq = PairSig + "code: i32) -> (s/T, q/V)\n" + PairBody + PairSig + "name: string) -> (s/T, q/V)\n" + PairBody + PairCall;
 
     // PLAN G2793: `s is owner or uniq` over a pair whose binder `n: s/i64` (SelArg) or the expected result through `s/T` (SelExp) fixes while a
-    // Literal waits at its target; SelTwo adds a second candidate with no Constraint. Under owner alone `n: s/i64` is `n: i64` (13.5.5) and fixes nothing.
+    // Literal waits at its target; SelTwo adds a second candidate with no Constraint. Under owner alone `n: s/i64` is `n: i64` (13.5.5), which fixes owner (Q102).
     private const string SelArg = "func g<s/T>(m: s/T, n: s/i64) -> i32\n    s is owner or uniq\n    return 0\n";
     private const string SelTwo = "alias One\nalias Two\ninternal group One\n    internal func g<s/T>(m: s/T, n: s/i64) -> i32\n        s is owner or uniq\n        return 0\ninternal group Two\n    internal func g<s/T>(m: s/T, n: s/i64, tag: i32 = 0) -> i32 => 0\n";
     private const string SelExp = "func g<s/Q, T>(m: s/Q, value: T) -> s/T\n    s is owner or uniq\n    return $abort(\"no\")\n";
@@ -245,6 +245,8 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("G2793", "n-two-arg-lit-ok", SelTwo + "func call(y: ref/i64) -> ()\n    let v = g(1, y)\n", "")]
     [InlineData("G2793", "q-two-exp-sv-ok2", "alias One\nalias Two\ninternal group One\n    internal func g<s/Q, T>(m: s/Q, value: T) -> s/T\n        s is owner or uniq\n        return $abort(\"no\")\ninternal group Two\n    internal func g<s/Q, T>(m: s/Q, value: T, tag: i32 = 0) -> s/T\n        s is owner or ref\n        return $abort(\"no\")\nfunc call(x: i32) -> ()\n    let v: ref/i32 = g(1, x)\n", "")]
     [InlineData("G2793", "r2c-two-ok", "alias One\nalias Two\ninternal group One\n    internal func g<s/T>(m: s/T, k: s/T, n: s/i64) -> i32\n        s is ref\n        return 0\ninternal group Two\n    internal func g<s/T>(m: s/T, k: s/T, n: s/i64, tag: i32 = 0) -> i32\n        s is owner or uniq\n        return 0\nfunc call(y: ref/i64) -> ()\n    let v = g(1, 2, y)\n", "")]
+    // Under owner alone `n` is i64 and reads `y` by value, evidence owner (DECISIONS Q102), so both candidates are applicable and neither is better.
+    [InlineData("G2467", "r2c-two-own", "alias One\nalias Two\ninternal group One\n    internal func g<s/T>(m: s/T, k: s/T, n: s/i64) -> i32\n        s is ref\n        return 0\ninternal group Two\n    internal func g<s/T>(m: s/T, k: s/T, n: s/i64, tag: i32 = 0) -> i32\n        s is owner\n        return 0\nfunc call(y: ref/i64) -> ()\n    let v = g(1, 2, y)\n", "AmbiguousBinding_Kd: let v = g(1, 2, y)")]
     [InlineData("guard", "m-target-lit", "func g<T>(m: T) -> i32\n    T is not PrimitiveInteger\n    return 0\nfunc call() -> ()\n    let v = g(1)\n", "UnsatisfiedConstraint_Kd: let v = g(1)")]
     // q-two-unk: where t is ref the first candidate rests on the located limit (PLAN G1933), and where t is owner `s is owner or uniq` is
     // Unknown without it, so the candidate stays Unknown in the comparison and neither is better (SPEC 8.3.3 Limits: "`P and Q`, with `P`

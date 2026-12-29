@@ -535,12 +535,12 @@ public sealed partial class Binding
         private readonly BoundAccessor? accessor;
         private readonly BoundType? functionType;
         private readonly BoundEnumCase? enumCase;
-        private readonly BoundType?[]? written;
+        private readonly Binding? writer;
 
         internal FnSig(FunctionKoto function) => this.function = function;
 
-        // A function's signature as written (SignaturesAsWritten): its inputs are `written`.
-        internal FnSig(FunctionKoto function, BoundType?[] written) => (this.function, this.written) = (function, written);
+        // A function's signature as written (SignaturesAsWritten): `writer` reads each input so.
+        internal FnSig(FunctionKoto function, Binding writer) => (this.function, this.writer) = (function, writer);
 
         internal FnSig(BoundAccessor accessor) => this.accessor = accessor;
 
@@ -557,7 +557,7 @@ public sealed partial class Binding
 
         internal BoundAccessor? Accessor => this.accessor;
 
-        internal bool IsWritten => this.written is not null;
+        internal bool IsWritten => this.writer is not null;
 
         internal int GenericCount => this.function?.GenericArguments.Count ?? 0;
 
@@ -575,7 +575,11 @@ public sealed partial class Binding
         // A function's input is its parameter symbol's Type (BindFunctionHeader's): the Type published on the parameter, or while a withheld node
         // (Withheld) keeps the header open its formed value, as Result reads the symbol's (R7-C4 design R4: a run reads the header
         // bound before its request).
-        internal BoundType? Input(int index) => this.written is { } inputs ? inputs[index] : this.enumCase is { } c ? HirTables.TypeOf(c.Payload[index]) : this.function is { } f ? DeclaredSymbols.Parameter(f, index).Type : index == 0 ? this.accessor!.Receiver : this.accessor!.Input;
+        internal BoundType? Input(int index)
+        {
+            var input = this.enumCase is { } c ? HirTables.TypeOf(c.Payload[index]) : this.function is { } f ? DeclaredSymbols.Parameter(f, index).Type : index == 0 ? this.accessor!.Receiver : this.accessor!.Input;
+            return this.writer is { } binding && input is not null ? binding.AsWritten(this.function!.Parameters[index].Type, HirTables.Symbol(this.function)!.Scope, input) : input;
+        }
 
         // SPEC 7.2.2, 9.1: whether a call may omit a function's input.
         internal bool IsDefaulted(int index) => this.function!.Parameters[index].DefaultValue is not null;

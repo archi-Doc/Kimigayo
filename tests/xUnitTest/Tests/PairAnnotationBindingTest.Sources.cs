@@ -496,7 +496,7 @@ public partial class PairAnnotationBindingTest
     // `ref/i32` at the original `owner/W` then has outer Semantics `ref` (8.1.1), which conflicts with that owner evidence in any
     // argument order (10.8) whatever the Constraint: `s is ref` (Dn1, Dn1s, Dn1r, Dn1e, Dn1j, Dn2; Ti1r, Tk2r and Ti2 through a
     // branch) and `s is owner or ref` (Dn1b), which 21b05f8b9 accepted, and `s is owner or uniq` (Dn1o, Dn1ro, Dn1jo, Dn2o and Ti1ro:
-    // the call's record; under owner alone `s/V` is V, 13.5.5, and gives `s` no evidence; Dn12, Dn12s, Dn12r by `big` and Dn11 by its result, as there). The
+    // the call's record; under owner alone `s/V` is V, 13.5.5, and what it matches is evidence owner, Q102; Dn12, Dn12s, Dn12r by `big` and Dn11 by its result, as there). The
     // twins 21b05f8b9 rejected keep their record (Ti1, Ti1o, To1, To1s, To1r); where other evidence binds `s` first (Tv1's Type
     // argument, Tv2's expected result) or every source agrees (To1v, To1p), the call stays accepted. A literal at a bare slot `s/V`
     // that only it reaches is such a source too (Ra1). Another pair's target alone (`s/U` over `t/U`) or a target with components
