@@ -56,6 +56,38 @@ internal sealed partial class TyCtxt
     private readonly Dictionary<BindingSymbol, bool> handing = new(ReferenceEqualityComparer.Instance); // Solved's answers.
     private int recordAsker = -1; // Record's asking frame (recordStack).
 
+    // SPEC 15.6.4, 7.7.4: the parts of a callable's signature that a call of it gives its caller: its result, and each input, where it may write. A Function value
+    // that is an input as it is, or past shared layers, is one that the caller gives: it calls none by it, but whoever writes one is given its inputs in turn.
+    internal static List<BoundType> Given(BoundType callable)
+    {
+        var given = new List<BoundType>();
+        Signature(callable, called: true);
+        return given;
+
+        void Signature(BoundType function, bool called)
+        {
+            Array.ForEach(Inputs(function), x => Part(x, !called));
+            Part(function.Components[1], called);
+        }
+
+        void Part(BoundType type, bool comes)
+        {
+            while (!comes && type is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Ref or SemanticsKind.ObjRef })
+            {
+                type = type.Components[0];
+            }
+
+            if (comes || type.Kind != BoundTypeKind.Function)
+            {
+                given.Add(type);
+            }
+            else
+            {
+                Signature(type, called: false);
+            }
+        }
+    }
+
     // A Callable signature's inputs: its first component's, none for `()`; the one reading of a Function Type's parameters (Binding's
     // Compose reads it too).
     internal static BoundType[] Inputs(BoundType signature)
@@ -134,6 +166,8 @@ internal sealed partial class TyCtxt
     // PLAN G2883): a function requirement's parameters and result, a Property requirement's present accessors' receiver, input and result, and
     // the declaration binding its per-call Origins (the requirement, or the accessor, else its Property), into `signatures`; whether every one
     // substitutes (false: CallRetention.Limit). An inherited requirement is read at its ancestor's own reference, so the caller hands each ancestor too.
+    // Each call of a requirement chooses what its own Type parameters are, so where its signature names one they stand for themselves (AsDeclared): only the contract
+    // of a requirement whose body the call does not see reads such a signature (Contract); every other reader stops at the limit (HandedInstances, StatedIn).
     internal bool RequirementSignatures(BoundType self, BindingSymbol contract, BindingScope scope, List<Binding.HandedCallable> signatures)
     {
         for (var i = 0; i < contract.Contract!.Requirements.Count; i++)
@@ -145,6 +179,8 @@ internal sealed partial class TyCtxt
             }
 
             var subst = this.Synthesized(requirement.Symbol, self, contract.Type);
+            subst = requirement.Symbol.Schema is { GenericSlots.Count: > 0 } && Array.Exists(this.Declared(requirement.Symbol), type => type is null || this.Apply(type, subst).Type is null)
+                ? this.AsDeclared(requirement.Symbol, self, contract.Type) : subst;
             var substituted = requirement.Symbol.Property is { } property
                 ? this.AccessorSignature(property.Getter, subst, scope, signatures) && this.AccessorSignature(property.Setter, subst, scope, signatures)
                 : this.FunctionSignature(requirement.Symbol, subst, scope, signatures);
@@ -206,6 +242,9 @@ internal sealed partial class TyCtxt
     // Callable bound acquires it (BoundedReceiver; PLAN G2296). The one predicate Retains and MirBorrows' slot mapping read; a Function
     // value, whose environment is Owned, and a function item, which has none, have no such input.
     internal bool HasReceiverInput(BoundType callee) => Closure(callee) is not null || this.BoundedReceiver(callee) is not null;
+
+    // Whether a contract of `callee` is that of the very body which runs (ErasedCallee's complement among functions): no implementation chooses a Type for it.
+    internal bool Sees(BindingSymbol callee, Subst? types) => callee.Declaration is FunctionKoto { IsRequirement: false } && this.ErasedCallee(callee, types) is null;
 
     // SPEC 15.8.2 (DECISIONS R4-M148): the environment a Closure Type's value holds as its body sees it, the one reading of every Closure
     // part of a contract input (a Closure callee's receiver, Binding.RetentionInput; one nested in an input, RetentionParts): its definition's
@@ -312,6 +351,41 @@ internal sealed partial class TyCtxt
                 {
                     Read(environment.Components[i]);
                 }
+            }
+        }
+    }
+
+    // The Function parts of a Type that stand in the signature of no other, each once: Handed's steps, but into no Function. It ends where the Type has no part past HandedBound (HandedCallables).
+    internal List<BoundType> OuterFunctions(BoundType type)
+    {
+        var (found, met) = (new List<BoundType>(), new HashSet<BoundType>(ReferenceEqualityComparer.Instance));
+        Walk(this.HandedCallables(type, out _).IsEmpty ? null : type);
+        return found;
+
+        void Walk(BoundType? part)
+        {
+            if (part is null || !met.Add(part))
+            {
+                return;
+            }
+
+            if (part.Kind == BoundTypeKind.Function)
+            {
+                found.Add(part);
+                return;
+            }
+
+            this.HandedStep(part, out var target, out var parts, out var stored, out var parent);
+            Walk(target);
+            Walk(parent);
+            for (var i = 0; i < parts?.Components.Count; i++)
+            {
+                Walk(parts.Components[i]);
+            }
+
+            for (var i = 0; i < stored.Length; i++)
+            {
+                Walk(stored[i]);
             }
         }
     }
@@ -771,10 +845,20 @@ internal sealed partial class TyCtxt
     }
 
     // The instantiated reading of a callee's contract: `view` (its premises, InstanceScope's, and the key's cases) with the callee's own
-    // identities under its instance (Binding.CalleeFormsOf), over the Types that the contract states in the callee's terms: `declared` and the
-    // signatures that it hands (retentionBounds, as HandedSignatures left them: before HandedInstances).
+    // identities under its instance (Binding.CalleeFormsOf), over the Types that the contract states in the callee's terms: `declared` and what each
+    // callable that it hands names (Binding.NamedTypes): those of retentionBounds, as HandedSignatures left them, before HandedInstances, and those that the
+    // callee's own clauses state (Stated), which are all that is read of one whose body its call does not see (Contract).
     private Binding.RetentionView InstanceView(FunctionKoto callee, ReadOnlySpan<BoundType> declared, Subst? instance, Binding.RetentionView view)
-        => new(view.Premises, view.Cases, view.Whose, binding.CalleeFormsOf(callee, [.. declared, .. this.retentionBounds.ConvertAll(static bound => bound.Signature)], instance, view.Premises!), view.Solved);
+    {
+        var (scope, forms) = (binding.ConstraintScope(callee), (Binding.CalleeForms?)null);
+        if (instance is not null && Binding.HasTypeIdentity(scope))
+        {
+            var handed = this.retentionBounds.Union(this.Stated(callee, scope) ?? []); // Null: past a limit, which its reader meets by itself.
+            forms = binding.CalleeFormsOf(scope, [.. declared, .. handed.SelectMany(x => binding.NamedTypes(x with { Member = this.Open(x.Member) }))], instance, view.Premises!);
+        }
+
+        return new(view.Premises, view.Cases, view.Whose, forms, view.Solved);
+    }
 
     // The captures that a Closure's definition states beside its declared signature (Declared), in its enclosing declaration's terms; none for a
     // function, or where it did not bind.
@@ -820,7 +904,7 @@ internal sealed partial class TyCtxt
 
         for (var i = 0; i < entries; i++)
         {
-            this.InstancePart(this.retentionBounds[i].Signature, cases);
+            Given(this.retentionBounds[i].Signature).ForEach(part => this.InstancePart(part, cases));
         }
     }
 
@@ -858,7 +942,7 @@ internal sealed partial class TyCtxt
     // callee's instance, one rule for its three callees: a call's Subst, an Item's substitution (SubstOfItem) and a Closure's context
     // (BoundType.InstanceContext; a held callee's holds the holding instance, HeldType); null for none. Its Signature and Instance are read
     // as the instance's inputs are (Instance in `view`), its Member on the Self and declaring
-    // Type (a Contract reference) that instance gives, case-free, by the substitution alone (Apply): they key the call (Intern) and hold no
+    // Type (a Contract reference) and its own arguments that instance gives, case-free, by the substitution alone (Compose): they key the call (Intern) and hold no
     // storage the record reads, so a Self past Binding's storage bound is no Limit (design-t section 2), and the requirement's record reads
     // its signature under that Self as its direct call does; false where one does not substitute (CallRetention.Limit). Every entry is in
     // the callee's terms here: the instance's own parts come after it (InstanceParts).
@@ -867,7 +951,7 @@ internal sealed partial class TyCtxt
         var handed = this.retentionBounds;
         for (var i = 0; i < handed.Count; i++)
         {
-            if (this.HandedInstance(handed[i], instance, view) is not { } entry)
+            if (handed[i].Member is { Types.IsEmpty: false } || this.HandedInstance(handed[i], instance, view) is not { } entry)
             {
                 return false;
             }
@@ -883,22 +967,9 @@ internal sealed partial class TyCtxt
     {
         var signature = this.Instance(entry.Signature, instance, view);
         var value = entry.Instance is null ? null : this.Instance(entry.Instance, instance, view);
-        var self = Key(entry.Member?.Self);
-        var declaring = Key(entry.Member?.Declaring);
-        if (signature is null || (value is null && entry.Instance is not null) || (self is null && entry.Member?.Self is not null) ||
-            (declaring is null && entry.Member?.Declaring is not null))
-        {
-            return null;
-        }
-
-        return entry with
-        {
-            Signature = signature,
-            Instance = value,
-            Member = entry.Member is { } member ? this.Intern(member.Target, self, declaring, [], [], [], []) : null,
-        };
-
-        BoundType? Key(BoundType? type) => instance is null || type is null ? type : this.Apply(type, instance).Type;
+        var member = entry.Member is null || instance is null ? entry.Member : this.Compose(entry.Member, instance).Subst;
+        return signature is null || (value is null && entry.Instance is not null) || (member is null && entry.Member is not null) ? null
+            : entry with { Signature = signature, Instance = value, Member = member };
     }
 
     // A callee's result and inputs (`inputs`) as the Types instantiate them, which its reader forms in its view (InView, InputsInView); a

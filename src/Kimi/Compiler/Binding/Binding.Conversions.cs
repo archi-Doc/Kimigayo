@@ -453,7 +453,7 @@ public sealed partial class Binding
             // undecided pair (PLAN G203 (4)).
             if (names != true && named is not null)
             {
-                return names is null ? this.RecordLocated(conversion, conversion.Right.Span) : this.FailMismatch(conversion, conversion, actual, named, ComparisonFailure.Shape);
+                return names is null ? this.RecordLocated(conversion, conversion.Right.Span) : this.FailTarget(conversion, actual, named, ComparisonFailure.Shape);
             }
 
             if (pattern.SafeReferent is not null && pattern.Origin is null && this.IsRawRooted(conversion.Left))
@@ -820,7 +820,7 @@ public sealed partial class Binding
             // conversion changes one, so a Core primitive on one side only, or another position or range Type, differs in Shape), from an
             // object handle (its payload only by @follow, 13.5.5) or from a safe reference (a Non-Copy referent is never extracted).
             case ({ Semantics: SemanticsKind.Owner } or { HandleMode: not null } or { SafeReferent: not null }, { Semantics: SemanticsKind.Owner }):
-                return this.FailMismatch(conversion, conversion, source, target, identity);
+                return this.FailTarget(conversion, source, target, identity);
 
             default:
                 return this.RecordPending(conversion, BindingRequirement.Unsupported, []);

@@ -406,6 +406,11 @@ public sealed partial class Binding
     private BoundType? FailMismatch(Koto node, Koto at, MismatchSide actual, BoundType expected, in ComparisonFailure failure)
         => this.RestedFit(node, expected, failure) is { } rest ? this.RestValue(at, rest) : this.RecordMismatch(node, at, actual, expected, failure);
 
+    // SPEC 13.5.3, 7.7.4: the mismatch of an operand with the Type its `@` target writes, an identity of Types: an explicit adaptation
+    // erases no Function Item or Closure, so the record asks no erasure's outcome (RecordMismatch), its own or another use's.
+    private BoundType? FailTarget(ConversionKoto conversion, BoundType source, BoundType target, in ComparisonFailure failure)
+        => this.RestedFit(conversion, target, failure) is { } rest ? this.RestValue(conversion, rest) : this.RecordTypeMismatch(conversion, conversion, source, target, failure);
+
     // SPEC 8.3.3 Limits, 23.1.2: where a fit over a rested side lands, read by every route that judges one (FailMismatch, the selected
     // call's part, RestedPart): the value that failed rests on the limit's record, and so does every value it delivers, which MIR's
     // delivery reads; the outer first, so an inner value's rest stops below it. It reads value flow, the operands whose value the node
