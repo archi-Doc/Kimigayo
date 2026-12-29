@@ -68,22 +68,20 @@ public partial class OriginRecoveryTest
     public void AFailedEntryRestsAndItsTypeForms(string program, string records)
         => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program + "\npublic func main() => ()\n")));
 
-    // SPEC 11.3, 23.1.2: an accessor's Type beside its Property's. Where one of them rests on a failed entry their Origins are not compared; two Types that
+    // SPEC 11.3, 23.1.2: a stored setter's Type beside its Property's. Where one of them rests on a failed entry their Origins are not compared; two Types that
     // differ in more than their Origins, at any depth, are a mismatch of their own.
     [Theory]
-    [InlineData("let x: V{nosuch}\n        get() -> i32 => 0", "MissingOriginBinding_Kd 8:21 | TypeMismatch_Kd 9:9")]
     [InlineData("var x: V{nosuch}\n        get\n        set(value: i32) => ()", "MissingOriginBinding_Kd 8:21 | TypeMismatch_Kd 10:9")]
-    [InlineData("computed x: Option<V{q}>\n        get() -> Option<V{p}> => .None", "TypeMismatch_Kd 9:9")]
-    [InlineData("let x: Option<V{nosuch}>\n        get() -> Option<i32> => .None", "MissingOriginBinding_Kd 8:28 | TypeMismatch_Kd 9:9")]
+    [InlineData("var x: Option<V{q}>\n        get\n        set(value: Option<V{p}>) => ()", "TypeMismatch_Kd 10:9")]
+    [InlineData("var x: Option<V{nosuch}>\n        get\n        set(value: Option<i32>) => ()", "MissingOriginBinding_Kd 8:28 | TypeMismatch_Kd 10:9")]
     [InlineData("var x: V{nosuch}\n        get\n        set(value: V{q}) => ()", "MissingOriginBinding_Kd 8:21")]
-    [InlineData("computed x: Option<V{nosuch}>\n        get() -> Option<V{q}> => .None", "MissingOriginBinding_Kd 8:33")]
-    [InlineData("let x: V{q}\n        get() -> V{nosuch} => storage", "MissingOriginBinding_Kd 9:20")]
-    [InlineData("let x: V{nosuch}\n        get() => storage", "MissingOriginBinding_Kd 8:21 | MissingOriginBinding_Kd 9:20")]
-    [InlineData("let x: Option<V{q}>\n        get() -> Option<V{p}> => .None", "TypeMismatch_Kd 9:9")]
-    [InlineData("computed x: Option<ref/i32>\n        get(self: ref{origin a}/Self) -> Option<ref{origin r}/i32>\n            r outlives nosuch\n            return .None", "MissingOriginBinding_Kd 10:24")]
-    [InlineData("computed x: Option<ref/i32>\n        get(self: ref{origin a}/Self) -> Option<ref{origin r}/i32>\n            r outlives a\n            a outlives r\n            return .None", "")]
-    [InlineData("computed x: (V{q}, V{q})\n        get(self: ref{origin a}/Self) -> (V{p}, V{origin r})\n            r outlives nosuch\n            return $abort(\"no\")", "TypeMismatch_Kd 9:9 | MissingOriginBinding_Kd 10:24")]
-    [InlineData("computed x: (V{q}, V{q})\n        get(self: ref{origin a}/Self) -> (V{q}, V{origin r})\n            r outlives nosuch\n            return $abort(\"no\")", "MissingOriginBinding_Kd 10:24")]
+    [InlineData("var x: Option<V{nosuch}>\n        get\n        set(value: Option<V{q}>) => ()", "MissingOriginBinding_Kd 8:28")]
+    [InlineData("var x: V{q}\n        get\n        set(value: V{nosuch}) => ()", "MissingOriginBinding_Kd 10:22")]
+    [InlineData("var x: V{nosuch}\n        get\n        set(value: V{nosuch}) => ()", "MissingOriginBinding_Kd 8:21 | MissingOriginBinding_Kd 10:22")]
+    [InlineData("var x: Option<ref{q}/i32>\n        get\n        set(value: Option<ref{origin r}/i32>)\n            r outlives nosuch\n            ()", "MissingOriginBinding_Kd 11:24")]
+    [InlineData("var x: Option<ref{q}/i32>\n        get\n        set(value: Option<ref{origin r}/i32>)\n            r outlives q\n            q outlives r\n            ()", "")]
+    [InlineData("var x: (V{q}, V{q})\n        get\n        set(value: (V{p}, V{origin r}))\n            r outlives nosuch\n            ()", "TypeMismatch_Kd 10:9 | MissingOriginBinding_Kd 11:24")]
+    [InlineData("var x: (V{q}, V{q})\n        get\n        set(value: (V{q}, V{origin r}))\n            r outlives nosuch\n            ()", "MissingOriginBinding_Kd 11:24")]
     public void AnAccessorsTypeIsComparedButForAnOriginThatRests(string property, string records)
         => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords("struct V {origin s}\n    Self is Copy\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct S {origin q, origin p}\n    public let a: ref{q}/i32\n    public let b: ref{p}/i32\n    public " + property + "\npublic func main() => ()\n").Select(static x => string.Join(' ', x.Split(' ').Take(2)))));
 

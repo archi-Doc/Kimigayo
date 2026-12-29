@@ -24,7 +24,6 @@ public class PropertyProjectionApiAccessBindingTest
     }
 
     [Theory]
-    [InlineData("get() -> S.(C).Element => 1")]
     [InlineData("get() => 1\n        set(value: S.(C).Element) => ()")]
     public void AdditionalAccessorSignaturesRetainProjectionDomains(string accessors)
     {
@@ -86,15 +85,6 @@ public class PropertyProjectionApiAccessBindingTest
     [Theory]
     [InlineData("", false)]
     [InlineData("private ", true)]
-    public void GetterResultProjectionUsesItsOwnDomain(string restriction, bool valid)
-    {
-        var c = MinimalEmissionTest.Analyze($"contract C\n    associate Element\npublic struct S\n    Self is C\n    associate C.Element is i32\npublic struct Api\n    public computed item: i32\n        {restriction}get() -> S.(C).Element => 1");
-        Check(c, valid, accessor: true);
-    }
-
-    [Theory]
-    [InlineData("", false)]
-    [InlineData("private ", true)]
     public void NormalizedReceiverProjectionUsesItsOwnDomain(string restriction, bool valid)
     {
         var c = MinimalEmissionTest.Analyze($"contract C\n    associate Element\npublic struct Api\n    Self is C\n    associate C.Element is Api\n    public computed item: i32\n        {restriction}get(self: ref/Api.(C).Element) => 1");
@@ -106,7 +96,7 @@ public class PropertyProjectionApiAccessBindingTest
     [InlineData("internal", true)]
     public void RequirementAccessorSignaturesUseTheContractDomain(string access, bool valid)
     {
-        var c = MinimalEmissionTest.Analyze($"contract C\n    associate Element\npublic struct S\n    Self is C\n    associate C.Element is i32\n{access} contract Api\n    property item: i32\n        get() -> S.(C).Element");
+        var c = MinimalEmissionTest.Analyze($"contract C\n    associate Element\npublic struct S\n    Self is C\n    associate C.Element is i32\n{access} contract Api\n    property item: i32\n        get()\n        set(value: S.(C).Element)");
         Check(c, valid, accessor: true);
     }
 
@@ -127,8 +117,8 @@ public class PropertyProjectionApiAccessBindingTest
     public void InvalidProjectionSignaturesCannotPublishConformanceWitnesses(bool inAccessor)
     {
         var header = inAccessor ? "i32" : "S.(C).Element";
-        var result = inAccessor ? "S.(C).Element" : "i32";
-        var c = MinimalEmissionTest.Analyze($"contract C\n    associate Element\npublic struct S\n    Self is C\n    associate C.Element is i32\npublic contract Required\n    property item: i32 has get\npublic struct Api\n    Self is Required\n    public computed item: {header}\n        get() -> {result} => 1");
+        var (needed, setter) = inAccessor ? (", set", "\n        set(value: S.(C).Element) => ()") : (string.Empty, string.Empty);
+        var c = MinimalEmissionTest.Analyze($"contract C\n    associate Element\npublic struct S\n    Self is C\n    associate C.Element is i32\npublic contract Required\n    property item: i32 has get{needed}\npublic struct Api\n    Self is Required\n    public computed item: {header}\n        get() => 1{setter}");
         Check(c, false, inAccessor);
         var api = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "Api");
         var required = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "Required");
@@ -145,7 +135,7 @@ public class PropertyProjectionApiAccessBindingTest
     public void RebindingAndReloadRecheckProjectionDomains(bool inAccessor, string access, bool valid)
     {
         var declaration = inAccessor
-            ? $"public computed item: i32\n        {(access == "public" ? string.Empty : access + " ")}get() -> S.(C).Element => 1"
+            ? $"public computed item: i32\n        get() => 1\n        {(access == "public" ? string.Empty : access + " ")}set(value: S.(C).Element) => ()"
             : $"{access} let item: S.(C).Element";
         var c = MinimalEmissionTest.Analyze($"contract C\n    associate Element\npublic struct S\n    Self is C\n    associate C.Element is i32\npublic struct Api\n    {declaration}");
         Check(c, valid, inAccessor);
@@ -162,15 +152,15 @@ public class PropertyProjectionApiAccessBindingTest
     public void ReplacementClearsAndRestoresPropertyVerification(bool inAccessor)
     {
         const string prefix = "contract C\n    associate Element\npublic struct S\n    Self is C\n    associate C.Element is i32\npublic struct Api\n    ";
-        var c = MinimalEmissionTest.Analyze(prefix + (inAccessor ? "public computed item: i32\n        get() -> S.(C).Element => 1" : "public let item: S.(C).Element"));
+        var c = MinimalEmissionTest.Analyze(prefix + (inAccessor ? "public computed item: i32\n        get() => 1\n        set(value: S.(C).Element) => ()" : "public let item: S.(C).Element"));
         Check(c, false, inAccessor);
         var property = Property(c);
-        var original = inAccessor ? (Koto)property.GetAccessor(PropertyAccessorKind.Get)! : property.TypeKoto!;
-        var valid = MinimalEmissionTest.Analyze(prefix + (inAccessor ? "public computed item: i32\n        get() => 1" : "public let item: i32"));
-        var replacement = inAccessor ? (Koto)Property(valid).GetAccessor(PropertyAccessorKind.Get)! : Property(valid).TypeKoto!;
+        var original = inAccessor ? (Koto)property.GetAccessor(PropertyAccessorKind.Set)! : property.TypeKoto!;
+        var valid = MinimalEmissionTest.Analyze(prefix + (inAccessor ? "public computed item: i32\n        get() => 1\n        set(value: i32) => ()" : "public let item: i32"));
+        var replacement = inAccessor ? (Koto)Property(valid).GetAccessor(PropertyAccessorKind.Set)! : Property(valid).TypeKoto!;
         var reader = new TokenReader(replacement.CodeContext, string.Empty, []);
         Koto placeholder = inAccessor
-            ? new PropertyAccessorKoto(ref reader, default, default, PropertyAccessorKind.Get, null)
+            ? new PropertyAccessorKoto(ref reader, default, default, PropertyAccessorKind.Set, null)
             : new CodeBlockKoto(replacement.CodeContext);
         ParseTestHelper.Detach(replacement, placeholder);
         Assert.True(KotoHelper.Replace(property, original, replacement));

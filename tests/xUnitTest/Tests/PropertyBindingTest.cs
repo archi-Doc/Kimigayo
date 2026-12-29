@@ -129,50 +129,39 @@ public partial class PropertyBindingTest
     private const string UnresolvedHolder = UnresolvedField + "        set(value: Missing<S>)\n            storage = value@move\n" + UnresolvedRest;
     private const string UnresolvedStandard = UnresolvedField + UnresolvedRest;
 
-    // An `x: i32` Field beside a custom accessor of another Type, and its twin (AUseOfAWronglyTypedAccessorIsJudgedAgainstItsPropertysType).
+    // An `x: i32` Field beside a custom `set` of another Type, and its twin (AUseOfAWronglyTypedAccessorIsJudgedAgainstItsPropertysType).
     private const string ClosedField = "struct HW\n    public var x: i32\n";
     private const string ClosedInit = "    public init(x: i32) => self.x = x\n";
-    private const string WrongGetter = ClosedField + "        get() -> i64\n            return 1\n" + ClosedInit;
-    private const string GenericWrongGetter = "struct HW<S>\n    S is Copy\n    public var x: S\n        get() -> i64\n            return 1\n" +
+    private const string GenericWrongSetter = "struct HW<S>\n    S is Copy\n    public var x: S\n        set(value: i64) => ()\n" +
         "    public init(x: S) => self.x = x\n";
 
     private const string WrongSetter = ClosedField + "        set(value: i64)\n            storage = 1\n" + ClosedInit;
     private const string RightGetter = ClosedField + "        get()\n            return storage\n" + ClosedInit;
 
-    // A computed `get` and a Property requirement's `get` of another Type than the Property's.
-    private const string WrongComputedGetter = "struct HG\n    public computed level: i32\n        get() -> i64 => 1\n";
-    private const string WrongRequirement = "contract HasX\n    property x: i32\n        get() -> i64\npublic func read<T>(t: T) -> i32\n    T is HasX\n    return t.x\n" +
-        "public func readb<T>(t: T) -> bool\n    T is HasX\n    return t.x\n";
-
     // Accessors of another Type whose receiver Type is missing, or with an access or receiver-shape error of their own, and one inside a
     // failed declaration context.
-    private const string AccessWrongGetter = ClosedField + "        public get() -> i64\n            return 1\n" + ClosedInit;
-    private const string ShapeWrongGetter = ClosedField + "        get(self: uniq/Self) -> i64\n            return 1\n" + ClosedInit;
+    private const string AccessWrongSetter = ClosedField + "        public set(value: i64)\n            storage = 1\n" + ClosedInit;
+    private const string ShapeWrongSetter = ClosedField + "        set(self: ref/Self, value: i64) => ()\n" + ClosedInit;
     private const string UnformedPart = "struct NC\n    public var a: i32\n    drop => ()\nstruct W<T>\n    T is Copy\n    public var t: T\n";
-    private const string UnformedGetter = UnformedPart + ClosedField + "        get() -> W<NC>\n            return storage\n" + ClosedInit;
     private const string UnformedSetter = UnformedPart + ClosedField + "        set(value: W<NC>)\n            storage = 1\n" + ClosedInit;
-    private const string MissingReceiverGetter = ClosedField + "        get(self: ref/Missing) -> i64\n            return 1\n" + ClosedInit;
     private const string MissingReceiverSetter = ClosedField + "        set(self: uniq/Missing, value: i64)\n            storage = 1\n" + ClosedInit;
-    private const string FailedContext = "struct HW<S>\n    S is Missing\n    public var x: i32\n        get() -> i64\n            return 1\n    public init(x: i32) => self.x = x\n" +
+    private const string FailedContext = "struct HW<S>\n    S is Missing\n    public var x: i32\n        set(value: i64)\n            storage = 1\n    public init(x: i32) => self.x = x\n" +
         "    public func bump(self: uniq/Self) -> ()\n";
 
-    // Dev's records beside those accessors, which a formation failure keeps (AUseOfAWronglyTypedAccessorIsJudgedAgainstItsPropertysType).
-    private const string UnformedGetterRecords = "UnsatisfiedConstraint_Kd public var x: i32;UnsatisfiedConstraint_Kd W<NC>;" +
-        "TypeMismatch_Kd return storage;ArithmeticSelection_Kd h.x += 4;TypeMismatch_Kd let v: i32 = h.x"; // the getter (a Function at its written result) and the reads `h.x` carry W<NC>: their restating records go (G1278-A, Q13)
-
+    // Dev's records beside that accessor, which a formation failure keeps (AUseOfAWronglyTypedAccessorIsJudgedAgainstItsPropertysType).
     private const string UnformedSetterRecords = "UnsatisfiedConstraint_Kd public var x: i32;UnsatisfiedConstraint_Kd W<NC>;" +
         "TypeMismatch_Kd 5;TypeMismatch_Kd h.x += 4"; // the write `h.x` carries the setter's input Type: its restating record goes (G1278-A, Q13; F's G1278-3)
 
-    // A group Property beside a custom `get` of another Type, and a bare update inside its group.
-    private const string WrongCountGetter = "group Config\n    public var count: i32 = 0\n        get() -> i64\n            return 1\n";
-    private const string BareCountUpdate = WrongCountGetter + "    public func bump() -> ()\n        count += 1\n        return\n";
+    // A group Property beside a custom `set` of another Type, and a bare update inside its group.
+    private const string WrongCountSetter = "group Config\n    public var count: i32 = 0\n        set(value: i64)\n            storage = 1\n";
+    private const string BareCountUpdate = WrongCountSetter + "    public func bump() -> ()\n        count += 1\n        return\n";
 
-    // A custom `get` of an Addable Type beside the standard `set`, so `+=` takes the user arithmetic path (TryArithmetic).
+    // A custom `set` of an Addable Type beside the standard `get`, so `+=` takes the user arithmetic path (TryArithmetic).
     private const string Counter = "struct Counter\n    Self is Addable<Counter>\n    associate Output is Counter\n    public let value: i32\n" +
         "    public init(value: i32) => self.value = value\n" +
         "    public func added(self: ref/Self, right: ref/Counter) -> Counter => Counter.init(self.value + right.value)\n    drop => ()\n";
 
-    private const string AddableWrongGetter = Counter + ClosedField + "        get() -> Counter\n            return Counter.init(1)\n" + ClosedInit;
+    private const string AddableWrongSetter = Counter + ClosedField + "        set(value: Counter)\n            storage = 1\n" + ClosedInit;
 
     // Computed Properties whose `set` takes another Type than the `get` result (AnUpdateFitsItsResultToItsPublishedDestination).
     private const string ComputedLevel = "struct HG\n    public computed level: i32\n        get() => 1\n        set(value: i64) => ()\n";
@@ -190,23 +179,22 @@ public partial class PropertyBindingTest
     [InlineData(StoredWitnessNamesItsConformance, "clean")]
     [InlineData(ComputedWitnessNamesItsConformance, "clean")]
     [InlineData(CopiedWitnessNamesItsConformance, "1*IncompatibleContractImplementation_Kd 1*UnprovenConstraint_Kd")]
-    [InlineData(WitnessNamesAContractItsTypeLacks, "1*IncompatibleContractImplementation_Kd 1*NoApplicableOverload_Kd 6*UnsatisfiedConstraint_Kd")]
+    [InlineData(WitnessNamesAContractItsTypeLacks, "1*IncompatibleContractImplementation_Kd 1*NoApplicableOverload_Kd 5*UnsatisfiedConstraint_Kd")]
     [InlineData(AccessorOfAFailedProperty, "1*InaccessibleBinding_Kd 1*IncompatibleContractImplementation_Kd")] // R7-C3 C3-1b (F's C2 rulings 284 (3), 294; DECISIONS Q13, dependent): the user of the failed witness rests
     [InlineData(FailedSetterARequirementDoesNotNeed, "1*InaccessibleBinding_Kd")]
     public void APropertyWitnessFormsNoSignature(string source, string records) => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
     // PLAN G464 (SPEC 15.6.1, 15.3.4; 11's Type contract): a Property's Type holding a Function Type is formed without the nested
-    // signature (dev: UnprovenConstraint_Kd at the Property, c1pa), so a getter whose Function result differs gets SPEC's TypeMismatch_Kd
-    // at the getter alone (c1pm; dev: only that UnprovenConstraint_Kd, DECISIONS Q13: a SPEC-required record the Unknown formation hid), as
+    // signature (dev: UnprovenConstraint_Kd at the Property, c1pa), so a stored setter whose Function input differs gets SPEC's TypeMismatch_Kd
+    // at the setter alone (c1pm; dev: only that UnprovenConstraint_Kd, DECISIONS Q13: a SPEC-required record the Unknown formation hid), as
     // its control without Origins (c1pmd). A literal in H's getter captures nothing, so it is erased
-    // whatever H's argument q is (SPEC 7.7.4; DECISIONS R7-M595; it was UnprovenConstraint_Kd): each program's twin takes the value from a
+    // whatever H's argument q is (SPEC 7.7.4; DECISIONS R7-M595; it was UnprovenConstraint_Kd): c1pa's twin takes the value from a
     // function of no Container with an Origin.
     [Theory]
     [InlineData("struct T {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\ngroup Kq\n    public func mk(r: ref{origin q}/i32) -> (Option<T{q}>) -> i32 => func [] (o) => 0\nstruct H {origin q}\n    public let r: ref{q}/i32\n    public init(r: ref{q}/i32) => self.r = r\n    public computed p: (Option<T{q}>) -> i32\n        get() => Kq.mk(self.r)\n", "clean")] // c1pa, its literal in a group's function
     [InlineData("struct T {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nstruct H {origin q}\n    public let r: ref{q}/i32\n    public init(r: ref{q}/i32) => self.r = r\n    public computed p: (Option<T{q}>) -> i32\n        get() => func [] (o) => 0\n", "clean")] // c1pa: H's argument q is no part of the literal's environment
-    [InlineData("struct T {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\ngroup Kq\n    public func mk(r: ref{origin q}/i32) -> (Option<T{q}>) -> i64 => func [] (o) => 0\nstruct H {origin q}\n    public let r: ref{q}/i32\n    public init(r: ref{q}/i32) => self.r = r\n    public computed p: (Option<T{q}>) -> i32\n        get() -> (Option<T{q}>) -> i64 => Kq.mk(self.r)\n", "1*TypeMismatch_Kd")] // c1pm, as c1pa
-    [InlineData("struct T {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nstruct H {origin q}\n    public let r: ref{q}/i32\n    public init(r: ref{q}/i32) => self.r = r\n    public computed p: (Option<T{q}>) -> i32\n        get() -> (Option<T{q}>) -> i64 => func [] (o) => 0\n", "1*TypeMismatch_Kd")] // c1pm
-    [InlineData("struct H\n    public computed p: () -> i32\n        get() -> () -> i64 => func [] () => 0\n", "1*TypeMismatch_Kd")] // c1pmd
+    [InlineData("struct T {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nstruct H {origin q}\n    public var p: (Option<T{q}>) -> i32\n        set(value: (Option<T{q}>) -> i64) => ()\n    public init(p: (Option<T{q}>) -> i32) => self.p = p@move\n", "1*TypeMismatch_Kd")] // c1pm
+    [InlineData("struct H\n    public var p: () -> i32\n        set(value: () -> i64) => ()\n    public init(p: () -> i32) => self.p = p@move\n", "1*TypeMismatch_Kd")] // c1pmd
     public void ANestedSignatureInAPropertyTypeIsNotFormedThere(string source, string records) => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
     [Theory]
@@ -227,7 +215,6 @@ public partial class PropertyBindingTest
 
     [Theory]
     [InlineData("get(self: ref/Self) => storage", true)]
-    [InlineData("get(self: ref/Self) -> i64 => 0", false)]
     [InlineData("get(self: ref/Self) => true", false)]
     [InlineData("set(self: uniq/Self, value: i32) => storage = value", true)]
     [InlineData("set(self: uniq/Self, value: i64) => ()", false)]
@@ -269,15 +256,12 @@ public partial class PropertyBindingTest
     }
 
     [Theory]
-    [InlineData("{source}", "{source}", true)]
-    [InlineData("", "{source}", true)]
-    [InlineData("{source}", "", true)]
-    [InlineData("", "", true)]
-    [InlineData("{static}", "", false)]
-    [InlineData("", "{static}", false)]
-    public void StoredAccessorOriginsMustMatchStorage(string getter, string setter, bool valid)
+    [InlineData("{source}", true)]
+    [InlineData("", true)]
+    [InlineData("{static}", false)]
+    public void StoredAccessorOriginsMustMatchStorage(string setter, bool valid)
     {
-        var c = CompilationTestHelper.ParseSuccess($"struct S {{origin source}}\n    var item: ref{{source}}/i32\n        get(self: ref/Self) -> ref{getter}/i32 => storage\n        set(self: uniq/Self, value: ref{setter}/i32) => storage = value");
+        var c = CompilationTestHelper.ParseSuccess($"struct S {{origin source}}\n    var item: ref{{source}}/i32\n        get(self: ref/Self) => storage\n        set(self: uniq/Self, value: ref{setter}/i32) => storage = value");
         Assert.Equal(valid, c.Bind().IsComplete);
     }
 
@@ -292,7 +276,7 @@ public partial class PropertyBindingTest
     [Fact]
     public void ReceiverOriginPathsRetainTheAccessorInputIdentity()
     {
-        var c = CompilationTestHelper.ParseSuccess("struct S {origin source}\n    var item: ref{source}/i32\n        get(self: ref/Self) -> ref{self.source}/i32 => storage");
+        var c = CompilationTestHelper.ParseSuccess("struct S {origin source}\n    let data: ref{source}/i32\n    computed item: ref{self.source}/i32\n        get(self: ref/Self) => self.data");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var getter = Property(c, "S", "item").Getter;
         var self = KotoTree.Walk(getter.Declaration!.ResultType!).OfType<IdentifierNameKoto>().Single(x => x.IdentifierName == "self");
@@ -620,50 +604,43 @@ public partial class PropertyBindingTest
         Assert.Equal(written, setter.ArgumentNodes);
     }
 
-    // SPEC 11.3, 11.4, 23.1.2 (PLAN G296): a use of an accessor whose `get` result or stored `set` input is not its Property's Type takes
+    // SPEC 11.3, 11.4, 23.1.2 (PLAN G296): a use of a stored accessor whose `set` input is not its Property's Type takes
     // the Property's Type, which those rules fix, and after validation rests on the declaration's TypeMismatch_Kd. A consumer that accepts
-    // that Type adds no record (updates, a generic Field, a group update by either name, reads and writes, a computed `get`, a requirement);
+    // that Type adds no record (updates, a generic Field, a group update by either name, reads and writes);
     // one that rejects it keeps its own record (dev's read the accessor's Type), as do a user arithmetic `+=`, a
     // missing or string operand, and a use through the standard accessor beside a failed one. An accessor resting on its missing receiver
     // Type rests its uses too, which record no InternalInvariant_Kd; one with an access or shape error keeps that record, its mismatch
-    // unreported (one failure per node). A `get` result or `set` input whose formation fails is no mismatch, so dev's records stay. The
+    // unreported (one failure per node). A `set` input whose formation fails is no mismatch, so dev's records stay. The
     // valid twin: a `get` of the Field's Type.
     [Theory]
-    [InlineData(WrongGetter, "var h = HW.init(x: 3)\n    h.x += 4", "TypeMismatch_Kd get() -> i64")]
-    [InlineData(WrongGetter, "var h = HW.init(x: 3)\n    h.x |= 4", "TypeMismatch_Kd get() -> i64")]
-    [InlineData(GenericWrongGetter, "var h = HW<i32>.init(x: 3)\n    h.x += 4", "TypeMismatch_Kd get() -> i64")]
+    [InlineData(WrongSetter, "var h = HW.init(x: 3)\n    h.x += 4", "TypeMismatch_Kd set(value: i64)")]
+    [InlineData(GenericWrongSetter, "var h = HW<i32>.init(x: 3)\n    h.x += 4", "TypeMismatch_Kd set(value: i64) => ()")]
     [InlineData(WrongSetter, "var h = HW.init(x: 3)\n    h.x |= 4", "TypeMismatch_Kd set(value: i64)")]
-    [InlineData(WrongCountGetter, "Config.count += 1", "TypeMismatch_Kd get() -> i64")]
-    [InlineData(WrongGetter, "var h = HW.init(x: 3)\n    let v: i32 = h.x", "TypeMismatch_Kd get() -> i64")]
+    [InlineData(WrongCountSetter, "Config.count += 1", "TypeMismatch_Kd set(value: i64)")]
+    [InlineData(WrongSetter, "var h = HW.init(x: 3)\n    let v: i32 = h.x", "TypeMismatch_Kd set(value: i64)")]
     [InlineData(WrongSetter, "var h = HW.init(x: 3)\n    let n: i32 = 4\n    h.x = n", "TypeMismatch_Kd set(value: i64)")]
-    [InlineData(WrongComputedGetter, "var h = HG.init()\n    let w: i32 = h.level", "TypeMismatch_Kd get() -> i64 => 1")]
-    [InlineData(WrongRequirement, "let u: i32 = 0", "TypeMismatch_Kd get() -> i64;TypeMismatch_Kd return t.x")]
-    [InlineData(WrongGetter, "var h = HW.init(x: 3)\n    let v: bool = h.x", "TypeMismatch_Kd get() -> i64;TypeMismatch_Kd let v: bool = h.x")]
     [InlineData(WrongSetter, "var h = HW.init(x: 3)\n    h.x = true", "TypeMismatch_Kd set(value: i64);TypeMismatch_Kd h.x = true")]
-    [InlineData(WrongGetter, "var h = HW.init(x: 3)\n    h.x += 1.5", "TypeMismatch_Kd get() -> i64;TypeMismatch_Kd 1.5")]
-    [InlineData(WrongGetter, "var h = HW.init(x: 3)\n    let b: bool = true\n    h.x += b", "TypeMismatch_Kd get() -> i64;NonNumericOperand_Kd h.x += b")] // PLAN G1356, Q13: was TypeMismatch_Kd
-    [InlineData(WrongGetter, "var h = HW.init(x: 3)\n    let s: string = h.x", "TypeMismatch_Kd get() -> i64;TypeMismatch_Kd let s: string = h.x")]
-    [InlineData(WrongGetter, "var h = HW.init(x: 3)\n    let n = h.x.nope", "TypeMismatch_Kd get() -> i64;UnresolvedBinding_Kd h.x.nope")]
-    [InlineData(WrongGetter + "public func takesBool(b: bool) -> () => ()\n", "var h = HW.init(x: 3)\n    takesBool(h.x)", "TypeMismatch_Kd get() -> i64;NoApplicableOverload_Kd takesBool(h.x)")]
+    [InlineData(WrongSetter, "var h = HW.init(x: 3)\n    h.x += 1.5", "TypeMismatch_Kd set(value: i64);TypeMismatch_Kd 1.5")]
+    [InlineData(WrongSetter, "var h = HW.init(x: 3)\n    let b: bool = true\n    h.x += b", "TypeMismatch_Kd set(value: i64);NonNumericOperand_Kd h.x += b")] // PLAN G1356, Q13: was TypeMismatch_Kd
+    [InlineData(WrongSetter, "var h = HW.init(x: 3)\n    let s: string = h.x", "TypeMismatch_Kd set(value: i64);TypeMismatch_Kd let s: string = h.x")]
+    [InlineData(WrongSetter, "var h = HW.init(x: 3)\n    let n = h.x.nope", "TypeMismatch_Kd set(value: i64);UnresolvedBinding_Kd h.x.nope")]
+    [InlineData(WrongSetter + "public func takesBool(b: bool) -> () => ()\n", "var h = HW.init(x: 3)\n    takesBool(h.x)", "TypeMismatch_Kd set(value: i64);NoApplicableOverload_Kd takesBool(h.x)")]
     [InlineData(WrongSetter, "var h = HW.init(x: 3)\n    h.x = missing", "TypeMismatch_Kd set(value: i64);UnresolvedBinding_Kd missing")]
     [InlineData(WrongSetter, "var h = HW.init(x: 3)\n    h.x = \"a\"", "TypeMismatch_Kd set(value: i64);TypeMismatch_Kd h.x = \"a\"")]
-    [InlineData(WrongGetter, "var h = HW.init(x: 3)\n    let v: i64 = h.x", "TypeMismatch_Kd get() -> i64;TypeMismatch_Kd let v: i64 = h.x")]
-    [InlineData(WrongComputedGetter, "var h = HG.init()\n    let v: bool = h.level", "TypeMismatch_Kd get() -> i64 => 1;TypeMismatch_Kd let v: bool = h.level")]
-    [InlineData(WrongGetter, "var h = HW.init(x: 3)\n    let v: bool = h.x + 1", "TypeMismatch_Kd get() -> i64;TypeMismatch_Kd let v: bool = h.x + 1")]
-    [InlineData(AddableWrongGetter, "var h = HW.init(x: 3)\n    h.x += Counter.init(2)", "TypeMismatch_Kd get() -> Counter;ArithmeticSelection_Kd h.x += Counter.init(2)")]
-    [InlineData(BareCountUpdate, "Config.bump()", "TypeMismatch_Kd get() -> i64")]
-    [InlineData(WrongGetter, "var h = HW.init(x: 3)\n    h.x += missing", "TypeMismatch_Kd get() -> i64;UnresolvedBinding_Kd missing")]
-    [InlineData(WrongGetter, "var h = HW.init(x: 3)\n    h.x += \"a\"", "TypeMismatch_Kd get() -> i64;NonNumericOperand_Kd h.x += \"a\"")] // PLAN G1356, Q13: was TypeMismatch_Kd
+    [InlineData(WrongSetter, "var h = HW.init(x: 3)\n    let v: i64 = h.x", "TypeMismatch_Kd set(value: i64);TypeMismatch_Kd let v: i64 = h.x")]
+    [InlineData(WrongSetter, "var h = HW.init(x: 3)\n    let v: bool = h.x + 1", "TypeMismatch_Kd set(value: i64);TypeMismatch_Kd let v: bool = h.x + 1")]
+    [InlineData(AddableWrongSetter, "var h = HW.init(x: 3)\n    h.x += Counter.init(2)", "TypeMismatch_Kd set(value: Counter);ArithmeticSelection_Kd h.x += Counter.init(2)")]
+    [InlineData(BareCountUpdate, "Config.bump()", "TypeMismatch_Kd set(value: i64)")]
+    [InlineData(WrongSetter, "var h = HW.init(x: 3)\n    h.x += missing", "TypeMismatch_Kd set(value: i64);UnresolvedBinding_Kd missing")]
+    [InlineData(WrongSetter, "var h = HW.init(x: 3)\n    h.x += \"a\"", "TypeMismatch_Kd set(value: i64);NonNumericOperand_Kd h.x += \"a\"")] // PLAN G1356, Q13: was TypeMismatch_Kd
     [InlineData(WrongSetter, "var h = HW.init(x: 3)\n    let v: bool = h.x", "TypeMismatch_Kd set(value: i64);TypeMismatch_Kd let v: bool = h.x")]
-    [InlineData(WrongGetter, "var h = HW.init(x: 3)\n    h.x = true", "TypeMismatch_Kd get() -> i64;TypeMismatch_Kd h.x = true")]
-    [InlineData(MissingReceiverGetter, "var h = HW.init(x: 3)\n    let w: i32 = h.x\n    h.x += 1", "TypeMismatch_Kd get(self: ref/Missing) -> i64;UnresolvedBinding_Kd Missing")]
-    [InlineData(MissingReceiverGetter, "var h = HW.init(x: 3)\n    let v: bool = h.x", "TypeMismatch_Kd get(self: ref/Missing) -> i64;UnresolvedBinding_Kd Missing;TypeMismatch_Kd let v: bool = h.x")]
+    [InlineData(MissingReceiverSetter, "var h = HW.init(x: 3)\n    let w: i32 = h.x\n    h.x += 1", "TypeMismatch_Kd set(self: uniq/Missing, value: i64);UnresolvedBinding_Kd Missing")]
+    [InlineData(MissingReceiverSetter, "var h = HW.init(x: 3)\n    let v: bool = h.x", "TypeMismatch_Kd set(self: uniq/Missing, value: i64);UnresolvedBinding_Kd Missing;TypeMismatch_Kd let v: bool = h.x")]
     [InlineData(MissingReceiverSetter, "var h = HW.init(x: 3)\n    let n: i32 = 3\n    h.x = n\n    h.x += 1", "TypeMismatch_Kd set(self: uniq/Missing, value: i64);UnresolvedBinding_Kd Missing")]
     [InlineData(ClosedField + "        get(self: ref/Missing)\n            return 1\n" + ClosedInit, "", "UnresolvedBinding_Kd Missing")]
-    [InlineData(ClosedField + "        get(self: uniq/Self) -> Missing\n            return 1\n" + ClosedInit, "", "AccessorReceiverShape_Kd get(self: uniq/Self) -> Missing;UnresolvedBinding_Kd Missing")]
-    [InlineData(AccessWrongGetter, "var h = HW.init(x: 3)\n    let w: i32 = h.x\n    h.x += 1\n    let v: bool = h.x", "InaccessibleBinding_Kd public get() -> i64;TypeMismatch_Kd let v: bool = h.x")]
-    [InlineData(ShapeWrongGetter, "var h = HW.init(x: 3)\n    let w: i32 = h.x\n    h.x += 1\n    let v: bool = h.x", "AccessorReceiverShape_Kd get(self: uniq/Self) -> i64;TypeMismatch_Kd let v: bool = h.x")]
-    [InlineData(UnformedGetter, "var h = HW.init(x: 3)\n    h.x += 4\n    let v: i32 = h.x", UnformedGetterRecords)]
+    [InlineData(ClosedField + "        set(self: ref/Self, value: Missing) => ()\n" + ClosedInit, "", "AccessorReceiverShape_Kd set(self: ref/Self, value: Missing) => ();UnresolvedBinding_Kd Missing")]
+    [InlineData(AccessWrongSetter, "var h = HW.init(x: 3)\n    let w: i32 = h.x\n    h.x += 1\n    let v: bool = h.x", "InaccessibleBinding_Kd public set(value: i64);TypeMismatch_Kd let v: bool = h.x")]
+    [InlineData(ShapeWrongSetter, "var h = HW.init(x: 3)\n    let w: i32 = h.x\n    h.x += 1\n    let v: bool = h.x", "AccessorReceiverShape_Kd set(self: ref/Self, value: i64) => ();TypeMismatch_Kd let v: bool = h.x")]
     [InlineData(UnformedSetter, "var h = HW.init(x: 3)\n    h.x = 5\n    h.x += 4", UnformedSetterRecords)]
     [InlineData(RightGetter, "var h = HW.init(x: 3)\n    h.x += 4\n    h.x |= 4\n    h.x += 1\n    let v: i32 = h.x", "")]
     public void AUseOfAWronglyTypedAccessorIsJudgedAgainstItsPropertysType(string holder, string use, string records)
@@ -679,8 +656,8 @@ public partial class PropertyBindingTest
     // context the accessor reports its own TypeMismatch_Kd; a use that accepts the Property's Type adds none, one that rejects it keeps
     // its own (before, only the latter).
     [Theory]
-    [InlineData("        self.x += 4\n        let v: i32 = self.x\n", "TypeMismatch_Kd get() -> i64")]
-    [InlineData("        let v: bool = self.x\n", "TypeMismatch_Kd get() -> i64;TypeMismatch_Kd let v: bool = self.x")]
+    [InlineData("        self.x += 4\n        let v: i32 = self.x\n", "TypeMismatch_Kd set(value: i64)")]
+    [InlineData("        let v: bool = self.x\n", "TypeMismatch_Kd set(value: i64);TypeMismatch_Kd let v: bool = self.x")]
     public void AnAccessorOfAnotherTypeInAFailedContextReportsItsOwnMismatch(string body, string records)
     {
         var c = MinimalEmissionTest.Analyze(FailedContext + body + "        return\npublic func main() -> ()\n    return\n");
@@ -692,8 +669,8 @@ public partial class PropertyBindingTest
     // an accessor's Type in which an Origin rests, position by position.
     [Trait("Purpose", "Allocation")]
     [Theory]
-    [InlineData(WrongGetter + "public func main() -> ()\n    var h = HW.init(x: 3)\n    h.x += 4\n    h.x += 1\n    let v: bool = h.x\n    return\n")]
-    [InlineData("struct S {origin q, origin p}\n    public let a: ref{q}/i32\n    public let b: ref{p}/i32\n    public computed x: (ref{q}/i32, ref{q}/i32)\n        get(self: ref{origin a}/Self) -> (ref{p}/i32, ref{origin r}/i32)\n            r outlives nosuch\n            return $abort(\"no\")\npublic func main() => ()\n")]
+    [InlineData(WrongSetter + "public func main() -> ()\n    var h = HW.init(x: 3)\n    h.x += 4\n    h.x += 1\n    let v: bool = h.x\n    return\n")]
+    [InlineData("struct S {origin q, origin p}\n    public let a: ref{q}/i32\n    public let b: ref{p}/i32\n    public var x: (ref{q}/i32, ref{q}/i32)\n        set(value: (ref{p}/i32, ref{origin r}/i32))\n            r outlives nosuch\n            ()\n    public init(a: ref{q}/i32, b: ref{p}/i32)\n        self.a = a\n        self.b = b\n        self.x = (a, a)\npublic func main() => ()\n")]
     public void UsesOfAWronglyTypedAccessorRebindWithoutAllocating(string program)
     {
         var c = MinimalEmissionTest.Analyze(program);

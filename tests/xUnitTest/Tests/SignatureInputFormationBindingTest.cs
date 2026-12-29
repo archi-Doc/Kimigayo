@@ -46,9 +46,7 @@ public class SignatureInputFormationBindingTest
     }
 
     [Theory]
-    [InlineData("get() -> Source<string>.(Origin).Item => 1", false)]
     [InlineData("get() => 1\n        set(value: Source<string>.(Origin).Item) => ()", false)]
-    [InlineData("get() -> Source<i32>.(Origin).Item => 1", true)]
     [InlineData("get() => 1\n        set(value: Source<i32>.(Origin).Item) => ()", true)]
     public void AdditionalAccessorInputsAreChecked(string accessors, bool valid)
     {

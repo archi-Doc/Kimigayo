@@ -127,14 +127,6 @@ public class SpecRevisionAnalysisTest
     public void UnreachedRegistrationDoesNotBlockAnEarlierReturn()
         => AssertValidAnalysis("func f() -> i32\n    return 1\n    defer\n        loop\n            continue");
 
-    // SPEC 11.1: a stored Property's custom getter returns exactly the Property's Type.
-    [Theory]
-    [InlineData("get(self: ref/Self) -> bool => 1", true)]
-    [InlineData("get(self: ref/Self) -> i64 => 1", true)]
-    [InlineData("get(self: ref/Self) => 1", false)]
-    public void StoredGetterResultIsExactlyThePropertyType(string getter, bool invalid)
-        => Assert.Equal(invalid, !Parse("struct Example\n    var value: i32\n        " + getter).Compilation.Bind().IsComplete);
-
     [Theory]
     [InlineData("func f()\n    #if false\n        ()")]
     [InlineData("defer\n    #if false\n        ()")]

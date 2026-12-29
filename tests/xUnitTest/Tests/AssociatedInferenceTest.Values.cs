@@ -618,7 +618,7 @@ public partial class AssociatedInferenceTest
     [InlineData("loan", "i32", "ref/GIVEN", "ref{static}/GIVEN", "", "", "")]
     [InlineData("loan-i", "i32", "ref{static}/GIVEN", "ref/GIVEN", "", "IncompatibleContractImplementation_Kd: Self is C2 when T is W{a}.K | IncompatibleContractImplementation_Kd: Self is W{a}.K", "IncompatibleContractImplementation_Kd: Self is C2 when T is W{a}.K | IncompatibleContractImplementation_Kd: Self is W{a}.K")]
     [InlineData("domain", "i32", "(GIVEN, i32)", "(GIVEN, P<GIVEN>.(Lent<GIVEN>).View{static})", GivenDomain, "", "")]
-    [InlineData("domain-i", "ref{a}/i32", "(GIVEN, i32)", "(GIVEN, P<GIVEN>.(Lent<GIVEN>).View{static})", GivenDomain, "InvalidOriginBinding_Kd: public func k(self: ref/Self) -> (GIVEN, P<GIVEN>.(Lent<GIVEN>).View{static}) => $abort(\"x\")", "InvalidOriginBinding_Kd: get() -> (GIVEN, P<GIVEN>.(Lent<GIVEN>).View{static}) | InvalidOriginBinding_Kd: public computed p: (GIVEN, P<GIVEN>.(Lent<GIVEN>).View{static})")]
+    [InlineData("domain-i", "ref{a}/i32", "(GIVEN, i32)", "(GIVEN, P<GIVEN>.(Lent<GIVEN>).View{static})", GivenDomain, "InvalidOriginBinding_Kd: public func k(self: ref/Self) -> (GIVEN, P<GIVEN>.(Lent<GIVEN>).View{static}) => $abort(\"x\")", "InvalidOriginBinding_Kd: public computed p: (GIVEN, P<GIVEN>.(Lent<GIVEN>).View{static})")]
     public void AHeaderIsComparedAgainOnceItsValueIsStoredInEveryOrder(string form, string value, string required, string written, string more, string function, string accessor)
     {
         const string Getter = "property p: REQUIRED\n            get()";
@@ -731,7 +731,7 @@ public partial class AssociatedInferenceTest
     [InlineData("requirement-set", "i32", "contract KP\n    property p: " + LimitX + " has get, set\nstruct V\n    Self is KP\n    public var p: i32\n", "Unsupported_Kd: Self is C", "")]
     [InlineData("computed", "i32", "contract KP\n    property p: i32 has get\nstruct V\n    Self is KP\n    public computed p: " + LimitX + "\n        get() => 0\n", "Unsupported_Kd: Self is C", "")]
     [InlineData("accessor", "i32", "struct V\n    public computed p: " + LimitX + "\n        get() => 0\n", "Unsupported_Kd: Self is C", "")]
-    [InlineData("accessor-i", "i32", "struct V\n    public computed p: " + LimitX + "\n        get() -> i32 => true\n", "TypeMismatch_Kd: get() -> i32 => true | Unsupported_Kd: Self is C", "TypeMismatch_Kd: get() -> i32 => true")]
+    [InlineData("accessor-i", "i32", "struct V\n    public computed p: " + LimitX + "\n        get()\n            let z: i32 = true\n            return 0\n", "TypeMismatch_Kd: let z: i32 = true | Unsupported_Kd: Self is C", "TypeMismatch_Kd: let z: i32 = true")]
     [InlineData("accessor-required", "i32", "contract KP\n    property p: " + LimitX + "\n        get()\n", "Unsupported_Kd: Self is C", "")]
     [InlineData("accessor-required-set", "i32", "contract KP\n    property p: " + LimitX + "\n        get()\n        set(value: i32)\nstruct V\n    Self is KP\n    public var p: i32\n", "Unsupported_Kd: Self is C", "")]
     [InlineData("accessor-required-i", "i32", "contract KP\n    property p: " + LimitX + "\n        get()\n    func q(self: ref/Self) -> i32\nstruct V\n    Self is KP\n    public let p: i32\n", "MissingContractImplementation_Kd: Self is KP | Unsupported_Kd: Self is C", "MissingContractImplementation_Kd: Self is KP")]

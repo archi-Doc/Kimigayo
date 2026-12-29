@@ -38,7 +38,6 @@ public class PropertyRecoveryTest(ITestOutputHelper output)
 
     [Theory]
     [InlineData("set(self: uniq/Self, value: Missing) => storage = value")]
-    [InlineData("get(self: ref/Self) -> Missing => storage")]
     [InlineData("set(self: Missing, value: i32) => storage = value")]
     public void AnUnavailableAccessorTypeKeepsItsWrittenCause(string accessor)
     {
