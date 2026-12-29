@@ -12,7 +12,7 @@ public class PropertyApiAccessBindingTest
     [Theory]
     [InlineData("struct Hidden\npublic struct Api\n    public let item: Hidden\n        private get")]
     [InlineData("struct Hidden\npublic struct Api\n    public var item: Hidden\n        private get\n        private set")]
-    [InlineData("struct Hidden\npublic struct Api\n    public computed item: Hidden\n        private get(self: ref/Self) -> Hidden => loop => ()")]
+    [InlineData("struct Hidden\npublic struct Api\n    public computed item: Hidden\n        private get(self: ref/Self) => loop => ()")]
     [InlineData("enum Hidden\n    A\npublic group Api\n    public let item: Hidden = Hidden.A\n        private get")]
     [InlineData("struct Hidden\npublic struct Api\n    public let item: (i32, [1 of Hidden])\n        private get")]
     [InlineData("struct Hidden\npublic struct Box<T>\npublic struct Api\n    public let item: Box<Hidden>\n        private get")]
@@ -74,7 +74,7 @@ public class PropertyApiAccessBindingTest
     [InlineData("public ", "")] // pr454it
     public void AnAccessorsExposingComponentIsItsOwnRecord(string access, string records)
     {
-        var source = access + "struct H\n    Self is Copy\npublic struct S\n    public computed y: i32\n        get(self: ref/Self) -> i32 => 1\n        set(self: uniq/Self, value: H) -> () => ()\n";
+        var source = access + "struct H\n    Self is Copy\npublic struct S\n    public computed y: i32\n        get(self: ref/Self) => 1\n        set(self: uniq/Self, value: H) => ()\n";
         Assert.Equal(records, string.Join('|', DiagnosticCorpus.LocatedRecords(source + "public func main() => ()\n")));
     }
 

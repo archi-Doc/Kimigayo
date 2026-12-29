@@ -60,11 +60,11 @@ public class ReceiverShorthandTest
     }
 
     [Theory]
-    [InlineData("get() -> i32 => storage", true)]
-    [InlineData("set(value: i32) -> () => storage = value", true)]
-    [InlineData("get() -> i32 => true", false)]
-    [InlineData("set(value: i64) -> () => ()", false)]
-    [InlineData("get(self: uniq/Self) -> i32 => storage", false)]
+    [InlineData("get() => storage", true)]
+    [InlineData("set(value: i32) => storage = value", true)]
+    [InlineData("get() => true", false)]
+    [InlineData("set(value: i64) => ()", false)]
+    [InlineData("get(self: uniq/Self) => storage", false)]
     public void StoredAccessorsRetainSignatureChecks(string accessor, bool valid)
     {
         var c = CompilationTestHelper.ParseSuccess($"struct S\n    var item: i32\n        {accessor}");
@@ -74,7 +74,7 @@ public class ReceiverShorthandTest
     [Fact]
     public void ComputedAccessorsBindSelfAndAcceptExplicitShapedReceivers()
     {
-        var c = CompilationTestHelper.ParseSuccess("struct S<T> {origin source}\n    var measured: i32\n    computed item: i32\n        get() -> i32 => self.measured\n        set(value: i32) -> () => self.measured = value\n    computed annotated: i32\n        get(self: ref{static}/Self) -> i32 => self.measured");
+        var c = CompilationTestHelper.ParseSuccess("struct S<T> {origin source}\n    var measured: i32\n    computed item: i32\n        get() => self.measured\n        set(value: i32) => self.measured = value\n    computed annotated: i32\n        get(self: ref{static}/Self) => self.measured");
         AssertComplete(c);
         var properties = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<PropertyKoto>().ToArray();
         var property = properties.Single(x => x.NameKoto.IdentifierName == "item").SymbolOf()!.Property!;
@@ -92,7 +92,7 @@ public class ReceiverShorthandTest
     [Fact]
     public void OmittedAccessorReceiverParticipatesInOriginsAndConformance()
     {
-        var c = CompilationTestHelper.ParseSuccess("contract C\n    func read(self) -> i32\n    property item: i32\n        get() -> i32\n        set(value: i32) -> ()\nstruct S\n    Self is C\n    public var item: i32\n        get() -> i32 => storage\n        set(value: i32) -> () => storage = value\n    public func read(self: ref/Self) -> i32 => 1\n    func view(self) -> ref{self}/Self => self");
+        var c = CompilationTestHelper.ParseSuccess("contract C\n    func read(self) -> i32\n    property item: i32\n        get()\n        set(value: i32)\nstruct S\n    Self is C\n    public var item: i32\n        get() => storage\n        set(value: i32) => storage = value\n    public func read(self: ref/Self) -> i32 => 1\n    func view(self) -> ref{self}/Self => self");
         AssertComplete(c);
         foreach (var property in KotoTree.Walk(c.Kotonoha.RootKoto).OfType<PropertyKoto>())
         {
@@ -105,7 +105,7 @@ public class ReceiverShorthandTest
     [Fact]
     public void OmittedReceiverCompletesBorrowedAccessorResults()
     {
-        var c = CompilationTestHelper.ParseSuccess("struct S {origin source}\n    var item: ref{source}/i32\n        get() -> ref{self.source}/i32 => storage\n    computed view: ref/Self\n        get() -> ref{self}/Self => self");
+        var c = CompilationTestHelper.ParseSuccess("struct S {origin source}\n    var item: ref{source}/i32\n        get() => storage\n    computed view: ref/Self\n        get() => self");
         AssertComplete(c);
         var getter = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<PropertyKoto>().Single(x => x.NameKoto.IdentifierName == "view").SymbolOf()!.Property!.Getter;
         Assert.Same(getter.Receiver, getter.Result);
@@ -115,7 +115,7 @@ public class ReceiverShorthandTest
     [Fact]
     public void WarmShorthandBindingAllocatesNothing()
     {
-        var c = CompilationTestHelper.ParseSuccess("struct S\n    var item: i32\n        get() -> i32 => storage\n        set(value: i32) -> () => storage = value\n    func view(self) -> ref/Self => self");
+        var c = CompilationTestHelper.ParseSuccess("struct S\n    var item: i32\n        get() => storage\n        set(value: i32) => storage = value\n    func view(self) -> ref/Self => self");
         AssertComplete(c);
         var allocated = AllocationMeasurement.Measure(() => c.Binding.Bind(BindingMode.Final));
         Assert.True(c.Binding.Result.IsComplete);

@@ -405,7 +405,7 @@ public sealed partial class FunctionCodegenTest
     // A Contract property a computed property's accessors witness (SPEC 8.6.4; DECISIONS R5-M93).
     private const string RequirementAccessors =
         "contract Counted\n    property count: i32 has get, set\nstruct Gauge\n    Self is Counted\n    var stored: i32 = 2\n    public computed count: i32\n" +
-        "        get() -> i32 => self.stored\n        set(value: i32) -> () => self.stored = value\n    public init() => ()\n" +
+        "        get() => self.stored\n        set(value: i32) => self.stored = value\n    public init() => ()\n" +
         "func bump<T>(x: uniq/T) -> i32\n    T is Counted\n    x.count = x.count + 1\n    return x.count\nvar gauge = Gauge.init()\nvar bad: i32 = 0\n" +
         "if bump(gauge@uniq) != 3 or gauge.count != 3 => bad = 1\nlet check = 1 / (1 - bad)\n";
 
@@ -1835,8 +1835,8 @@ public sealed partial class FunctionCodegenTest
     public void ALibraryReachesEachClosureItsBodiesMake()
     {
         var c = Analyze(
-            "struct Gauge\n    var stored: i32 = 2\n    public computed count: i32\n        get() -> i32\n" +
-            "            let f = func [] (x: i32) -> i32 => x + 1\n            return f(self.stored)\n        set(value: i32) -> ()\n" +
+            "struct Gauge\n    var stored: i32 = 2\n    public computed count: i32\n        get()\n" +
+            "            let f = func [] (x: i32) -> i32 => x + 1\n            return f(self.stored)\n        set(value: i32)\n" +
             "            let g = func [] (x: i32) -> i32 => x * 2\n            self.stored = g(value)\n    public init() => ()\n    drop\n" +
             "        let h = func [] (y: i32) -> i32 => y + 1\n        _ = h(2)\n" +
             "func apply(x: i32, f: (i32) -> i32 = func [] (y: i32) -> i32 => y + 1) -> i32 => f(x)\n" +

@@ -571,7 +571,7 @@ public sealed partial class Binding
         var saved = this.EnterEvidence(frame);
         var formsUnder = this.FormsUnder(evidence) && this.FormsUnder(actual);
         var agrees = (formsUnder || this.splitOpen) &&
-            this.ApplySemantics(evidence, target, null) is { } formed && ReferenceEquals(formed, this.ApplySemantics(actual, target, null));
+            this.LayerUnder(evidence, target, null, frame.View) is { } formed && ReferenceEquals(formed, this.LayerUnder(actual, target, null, frame.View));
         if (!formsUnder && !this.splitOpen)
         {
             this.refusedOnSplit = true;
@@ -596,15 +596,20 @@ public sealed partial class Binding
 
         if (PairBinding(frame, slot) is { } binding)
         {
-            formed = this.ApplySemantics(binding, target, origin);
+            formed = this.LayerUnder(binding, target, origin, frame.View);
             return true;
         }
 
         var saved = this.EnterEvidence(frame);
-        formed = this.ApplySemantics(evidence, target, origin);
+        formed = this.LayerUnder(evidence, target, origin, frame.View);
         this.premiseUse = saved;
         return true;
     }
+
+    // SPEC 8.1.2, 13.5.5 (PLAN G2467): the layer that a caller's `whole` forms over a callee's `target` (ApplySemantics), as the caller's scope `view`
+    // reads it (WithoutOwnerLayer), which the call's signature is read in too (DeclaredImage). `target` itself, an owner binding's, is not the caller's.
+    private BoundType? LayerUnder(BoundType whole, BoundType target, BoundOrigin? origin, BindingScope view)
+        => this.ApplySemantics(whole, target, origin) is var formed && (formed is null || ReferenceEquals(formed, target)) ? formed : this.WithoutOwnerLayer(formed, view);
 
     // SPEC 8.1.2, 10.8: the Type an application pattern forms against `actual`, in two phases whatever the order of the sources: an
     // exact source (IsExactSource) first stands as one (IsSource; false when it disagrees with the binder's other exact sources); then
@@ -763,7 +768,17 @@ public sealed partial class Binding
                     evidence,
                     relateLater,
                     IsInvariantLayer(formed, this, null, default) ? 0 : polarity) : IsOpenAtom(actual) || Misfit(pattern)
-                : this.Infer(formed, actual, binder, frame, inferOrigins, lengths, structural, evidence, relateLater, polarity);
+                : this.Infer(
+                    formed,
+                    LayerTarget(Selector(frame with { Since = 0 }, FrameSlot(binder.SlotOwner, pattern.Symbol!.Root))!, actual) ?? actual, // An original of the binding's own pair whose layer is its target here (LayerUnder).
+                    binder,
+                    frame,
+                    inferOrigins,
+                    lengths,
+                    structural,
+                    evidence,
+                    relateLater,
+                    polarity);
             if (fits)
             {
                 this.splitCarried = handed;

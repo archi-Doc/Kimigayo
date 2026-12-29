@@ -45,7 +45,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         { "a Scalar behind a reference", "func f<I>(r: ref/I) -> I\n    I is PrimitiveInteger\n    return r\n" },
         { "a Closure's capture", "func f<T>(t: T) -> ()\n    T is Copy\n    let c = func [t] () -> i32 => 0\n" },
         { "a Closure's body", "func f<T>(t: T) -> () -> T\n    T is Copy\n    T is Owned\n    return func [t@move] () -> T => t\n" },
-        { "an accessor", "struct S<T>\n    T is Copy\n    public let a: T\n    public computed b: T\n        get() -> T => self.a\n    public init(a: T) => self.a = a@move\n" },
+        { "an accessor", "struct S<T>\n    T is Copy\n    public let a: T\n    public computed b: T\n        get() => self.a\n    public init(a: T) => self.a = a@move\n" },
         { "a constructor's initializer", "group G\n    public func make<T>() -> T => $abort(\"no\")\nstruct S<T>\n    T is Copy\n    public let a: (T, T) = match G.make<T>()\n        let x => (x, x)\n    public init() => ()\n" },
         { "a Layer's initializer", "group G\n    public func make<T>() -> T => $abort(\"no\")\nstruct S<T>\n    T is Copy\n    public let a: (T, T) = match G.make<T>()\n        let x => (x, x)\n" },
         { "a static", "struct Token<T>\n    Self is Copy when T is Owned\n    public let n: i32 = 0\n    public init() => ()\ngroup G\n    public let a: Token<i32> = Token<i32>.init()\n    public let b: Token<i32> = a\n" },
@@ -2339,7 +2339,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
     {
         var c = MirBuildTest.Compile(
             "struct P\n    public var x: i32 = 0\n    public var items: Array<i32> = []\n    public init() => ()\nstruct W\n" +
-            "    public var fa: [2 of P] = [P.init(), P.init()]\n        get() -> [2 of P] => storage\n    public init() => ()\n" +
+            "    public var fa: [2 of P] = [P.init(), P.init()]\n        get() => storage\n    public init() => ()\n" +
             "func run(w: uniq/W) -> i32\n    return match (w.fa[0])\n        _ => 1\n");
         var body = c.BuildMir().Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "run");
         var ended = body.Statements.ToArray().Single(static x => x.Kind == MirStatementKind.EndBorrow).Place.Root;

@@ -138,7 +138,7 @@ public sealed partial class Binding
         }
 
         accessor.IsPresent = present;
-        accessor.Receiver = accessor.Input = accessor.Result = null;
+        accessor.Receiver = accessor.Input = null;
         if (accessor.SelfSymbol is { } self)
         {
             self.Type = null;

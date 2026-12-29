@@ -315,13 +315,13 @@ public partial class OriginPremiseCatalogTest
 
     // SPEC 11.4, 11.5, 15.6.1 (DECISIONS BU-26): a computed Property's header is its getter's result, so a use in it has the getter's
     // premises: its inputs' (R2): a header the receiver covers is well formed (ReceiverShorthandTest's program; two slots; a Property
-    // fulfilling a requirement); and its result's (R3, PLAN G214): a relation the receiver does not cover is assumed at the header and at
-    // the getter's written result, and each read proves it (PropertyBindingTest).
+    // fulfilling a requirement); and its result's (R3, PLAN G214): a relation the receiver does not cover is assumed at the header, and each
+    // read proves it (PropertyBindingTest).
     [Theory]
-    [InlineData("struct S {origin source}\n    var item: ref{source}/i32\n        get() -> ref{self.source}/i32 => storage\n    computed view: ref/Self\n        get() -> ref{self}/Self => self\n", 0)]
-    [InlineData("struct S {origin a, origin b}\n    var item: ref{a}/i32\n        get() -> ref{self.a}/i32 => storage\n    var other: ref{b}/i32\n        get() -> ref{self.b}/i32 => storage\n    computed view: ref/Self\n        get() -> ref{self}/Self => self\n", 0)]
-    [InlineData("contract C\n    property view: ref/Self\n        get() -> ref/Self\nstruct S {origin source}\n    Self is C\n    var item: ref{source}/i32\n        get() -> ref{self.source}/i32 => storage\n    public computed view: ref/Self\n        get() -> ref{self}/Self => self\n", 0)]
-    [InlineData("struct Two {origin a, origin b}\n    public let p: ref{a}/i32\n    public init(p: ref{a}/i32) => self.p = p\n    public computed y: Option<ref{a}/ref{b}/i32>\n        get() -> Option<ref{a}/ref{b}/i32> => Option.None\n", 0)]
+    [InlineData("struct S {origin source}\n    var item: ref{source}/i32\n        get() => storage\n    computed view: ref/Self\n        get() => self\n", 0)]
+    [InlineData("struct S {origin a, origin b}\n    var item: ref{a}/i32\n        get() => storage\n    var other: ref{b}/i32\n        get() => storage\n    computed view: ref/Self\n        get() => self\n", 0)]
+    [InlineData("contract C\n    property view: ref/Self\n        get()\nstruct S {origin source}\n    Self is C\n    var item: ref{source}/i32\n        get() => storage\n    public computed view: ref/Self\n        get() => self\n", 0)]
+    [InlineData("struct Two {origin a, origin b}\n    public let p: ref{a}/i32\n    public init(p: ref{a}/i32) => self.p = p\n    public computed y: Option<ref{a}/ref{b}/i32>\n        get() => Option.None\n", 0)]
     public void AComputedHeaderHasItsGettersInputPremises(string body, int unproven)
     {
         Assert.Equal(Enumerable.Repeat(nameof(DiagnosticCode.UnprovenOriginRelation_Kd), unproven), Check(body + Main).Codes);

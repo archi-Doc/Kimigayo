@@ -13,12 +13,12 @@ namespace XunitTest;
 public class PropertyRecoveryTest(ITestOutputHelper output)
 {
     [Theory]
-    [InlineData("struct", "", "get(self: ref/Self) -> i32 => storage")]
-    [InlineData("struct", "", "set(self: uniq/Self, value: i32) -> () => storage = value")]
-    [InlineData("struct", " = 7", "set(self: uniq/Self, value: i32) -> () => storage = value")]
-    [InlineData("group", "", "get() -> i32 => storage")]
-    [InlineData("group", "", "set(value: i32) -> () => storage = value")]
-    [InlineData("group", " = 7", "set(value: i32) -> () => storage = value")]
+    [InlineData("struct", "", "get(self: ref/Self) => storage")]
+    [InlineData("struct", "", "set(self: uniq/Self, value: i32) => storage = value")]
+    [InlineData("struct", " = 7", "set(self: uniq/Self, value: i32) => storage = value")]
+    [InlineData("group", "", "get() => storage")]
+    [InlineData("group", "", "set(value: i32) => storage = value")]
+    [InlineData("group", " = 7", "set(value: i32) => storage = value")]
     public void StorageUsesTheUnavailableHeaderWithoutReenteringTheBody(string owner, string initializer, string accessor)
     {
         var source = owner + " S\n    var item: Missing" + initializer + "\n        " + accessor + "\nlet wrong: i32 = true";
@@ -37,9 +37,8 @@ public class PropertyRecoveryTest(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData("set(self: uniq/Self, value: Missing) -> () => storage = value")]
-    [InlineData("get(self: ref/Self) -> Missing => storage")]
-    [InlineData("set(self: Missing, value: i32) -> () => storage = value")]
+    [InlineData("set(self: uniq/Self, value: Missing) => storage = value")]
+    [InlineData("set(self: Missing, value: i32) => storage = value")]
     public void AnUnavailableAccessorTypeKeepsItsWrittenCause(string accessor)
     {
         var c = MinimalEmissionTest.Analyze("struct S\n    var item: i32\n        " + accessor + "\nlet wrong: i32 = true");
@@ -66,7 +65,7 @@ public class PropertyRecoveryTest(ITestOutputHelper output)
     [Fact]
     public void CorrectingTheHeaderRestoresItsExistingAccessors()
     {
-        var c = MinimalEmissionTest.Analyze("struct S\n    var item: Missing\n        set(self: uniq/Self, value: i32) -> () => storage = value");
+        var c = MinimalEmissionTest.Analyze("struct S\n    var item: Missing\n        set(self: uniq/Self, value: i32) => storage = value");
         var property = Property(c);
         var original = property.Declaration.TypeKoto!;
         var donor = CompilationTestHelper.ParseSuccess("struct S\n    var item: i32");
@@ -88,7 +87,7 @@ public class PropertyRecoveryTest(ITestOutputHelper output)
     [InlineData("i32", true)]
     public void RebindingTheAccessorReusesItsDependencyStorage(string type, bool valid)
     {
-        var c = MinimalEmissionTest.Analyze("struct S\n    var item: " + type + "\n        set(self: uniq/Self, value: i32) -> () => storage = value");
+        var c = MinimalEmissionTest.Analyze("struct S\n    var item: " + type + "\n        set(self: uniq/Self, value: i32) => storage = value");
         Assert.Equal(valid, c.Binding.Result.IsComplete);
         Assert.Equal(0, AllocationMeasurement.Measure(() => c.Bind()));
         Assert.Equal(valid, c.Binding.Result.IsComplete);
@@ -97,14 +96,14 @@ public class PropertyRecoveryTest(ITestOutputHelper output)
     [Fact]
     public void ResolvedHeadersExecuteThroughBothAccessors()
     {
-        const string Source = "struct S\n    public var item: i32 = 1\n        get() -> i32 => storage\n        set(value: i32) -> () => storage = value\nvar value = S.init()\nvalue.item = 7\nConsole.writeLine(\"\\(value.item)\")";
+        const string Source = "struct S\n    public var item: i32 = 1\n        get() => storage\n        set(value: i32) => storage = value\nvar value = S.init()\nvalue.item = 7\nConsole.writeLine(\"\\(value.item)\")";
         ScalarEmissionTest.EmitFixture("PropertyRecoveryValid", Source, "7\n");
     }
 
     [Fact]
     public void PublicOutputRetainsIndependentBodyErrors()
     {
-        const string Source = "struct S\n    var item: Missing\n        set(self: uniq/Self, value: i32) -> ()\n            storage = value\n            let inside: i32 = true\nlet outside: i32 = true";
+        const string Source = "struct S\n    var item: Missing\n        set(self: uniq/Self, value: i32)\n            storage = value\n            let inside: i32 = true\nlet outside: i32 = true";
         var path = Path.GetFullPath("property-recovery.kimi");
         var c = MinimalEmissionTest.Analyze(Source, path);
         c.Binding.ReportDiagnostics();

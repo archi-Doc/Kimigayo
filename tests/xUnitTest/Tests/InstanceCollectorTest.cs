@@ -44,16 +44,16 @@ public sealed partial class InstanceCollectorTest
     private const string InMethod = CopyBox + "    public func get(self: ref/Self) -> T\n        func inner(z: T) -> T => z\n        return inner(self.value)\n" +
         Outer + "    return Box<T>.init(x).get()\n";
 
-    private const string InGetter = CopyBox + "    public computed got: T\n        get() -> T\n            func inner(z: T) -> T => z\n" +
+    private const string InGetter = CopyBox + "    public computed got: T\n        get()\n            func inner(z: T) -> T => z\n" +
         "            return inner(self.value)\n" + Outer + "    return Box<T>.init(x).got\n";
 
-    private const string InSetter = CopyBox + "    public computed put: T\n        get() -> T => self.value\n        set(value: T) -> ()\n" +
+    private const string InSetter = CopyBox + "    public computed put: T\n        get() => self.value\n        set(value: T)\n" +
         "            func inner(z: T) -> T => z\n            self.value = inner(value)\n" + Outer + "    var box = Box<T>.init(x)\n    box.put = x\n" +
         "    return box.value\n";
 
     // A Closure in a generic struct's getter and in its setter.
-    private const string AccessorClosures = CopyBox + "    public computed got: T\n        get() -> T\n            let f = func [] (y: T) -> T => y\n" +
-        "            return f(self.value)\n        set(value: T) -> ()\n            let g = func [] (y: T) -> T => y\n            self.value = g(value)\n" +
+    private const string AccessorClosures = CopyBox + "    public computed got: T\n        get()\n            let f = func [] (y: T) -> T => y\n" +
+        "            return f(self.value)\n        set(value: T)\n            let g = func [] (y: T) -> T => y\n            self.value = g(value)\n" +
         Outer + "    var box = Box<T>.init(x)\n    box.got = x\n    return box.got\n";
 
     private const string InSpecialization = CopyBox + "    public func f<U>(x: U) -> i32 => 1\n    specialize func f<i32>(x: i32) -> i32\n" +
@@ -122,8 +122,8 @@ public sealed partial class InstanceCollectorTest
 
     // A Contract property a standard witness implements by a shared borrow and a set of a Field that needs a drop, and a generic function
     // using both.
-    private const string HeldSource = "contract Held\n    property items: ref/Array<i32>\n        get() -> ref/Array<i32>\n" +
-        "        set(value: Array<i32>) -> ()\nstruct Bag\n    Self is Held\n    public var items: Array<i32>\n    public init() => self.items = []\n" +
+    private const string HeldSource = "contract Held\n    property items: ref/Array<i32>\n        get()\n" +
+        "        set(value: Array<i32>)\nstruct Bag\n    Self is Held\n    public var items: Array<i32>\n    public init() => self.items = []\n" +
         "func refill<T>(x: uniq/T) -> i32\n    T is Held\n    x.items = [1, 2]\n    let view = x.items\n    return 1\n" +
         "var bag = Bag.init()\nrequire refill(bag@uniq) == 1 else => $abort(\"held\")\n";
 
@@ -242,7 +242,7 @@ public sealed partial class InstanceCollectorTest
     private const string InClosed = "func host() -> i32\n    func pick<U>(x: U) -> U => x@move\n    return pick(1)\n" + Outer + "    _ = host()\n    return x\n";
 
     private const string InClosedGetter = "struct Fixed\n    public var value: i32\n    public init(value: i32) => self.value = value\n" +
-        "    public computed got: i32\n        get() -> i32\n            func pick<U>(x: U) -> U => x@move\n            return pick(self.value)\n" + Outer +
+        "    public computed got: i32\n        get()\n            func pick<U>(x: U) -> U => x@move\n            return pick(self.value)\n" + Outer +
         "    _ = Fixed.init(1).got\n    return x\n";
 
     // Closed functions, a generic one and a generic struct, a closure, calls only the checks reach, a computed property with both
@@ -253,8 +253,8 @@ public sealed partial class InstanceCollectorTest
         "func f(n: i32, value: i32 = if n == 0 => 1 else => g(n - 1)) -> i32 => value\n" +
         "func g(n: i32, value: i32 = if n == 0 => 2 else => f(n - 1)) -> i32 => value\n" +
         "struct Box<T>\n    public var value: T\n    public init(value: T) => self.value = value@move\n" +
-        "struct Cell\n    var stored: i32\n    public computed value: i32\n        get(self: ref/Self) -> i32 => self.stored\n" +
-        "        set(self: uniq/Self, value: i32) -> () => self.stored = value\n    public init(stored: i32) => self.stored = stored\n" +
+        "struct Cell\n    var stored: i32\n    public computed value: i32\n        get(self: ref/Self) => self.stored\n" +
+        "        set(self: uniq/Self, value: i32) => self.stored = value\n    public init(stored: i32) => self.stored = stored\n" +
         "var cell = Cell.init(3)\ncell.value = 4\nlet box = Box<i32>.init(cell.value)\nvar watch = Kimi.Time.Stopwatch.init()\n" +
         "require host() == 3 and pick(box.value) == 4 and after() == 1 and f(2) == 1 else => $abort(\"collect\")\n";
 
@@ -1787,7 +1787,7 @@ public sealed partial class InstanceCollectorTest
     {
         var (program, set) = Collect(
             "contract Shh\n    func mk(self: ref/Self) -> i32\ncontract Num\n    property count: i32 has get\n" +
-            "struct Bc<T>\n    Self is Shh when T is Owned\n        public func mk(self: ref/Self) -> i32 => 7\n    Self is Num when T is Owned\n        public computed count: i32\n            get() -> i32 => 7\n" +
+            "struct Bc<T>\n    Self is Shh when T is Owned\n        public func mk(self: ref/Self) -> i32 => 7\n    Self is Num when T is Owned\n        public computed count: i32\n            get() => 7\n" +
             "    Self is Equatable when T is Owned\n        public func equals(self: ref/Self, other: ref/Self) -> bool => true\n    public let v: T\n    public init(v: T) => self.v = v@move\n" +
             "struct Ow<T>\n    T is Owned\n    Self is Shh\n    public let v: T\n    public init(v: T) => self.v = v@move\n    public func mk(self: ref/Self) -> i32 => 7\n" +
             "open struct Bs<T>\n    Self is Negatable when T is Owned\n        associate Negatable.Output is i32\n        public func negated(self: ref/Self) -> i32 => 7\n    public let v: T\n    public init(v: T) => self.v = v@move\n" +
