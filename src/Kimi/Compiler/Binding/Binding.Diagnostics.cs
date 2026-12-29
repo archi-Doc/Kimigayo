@@ -538,25 +538,6 @@ public sealed partial class Binding
         return this.RecordNumbered(node, failure, [new(ProblemFactKind.Related, this.FactSite(target), 0)]);
     }
 
-    // SPEC 5.7 J4: the one recorder of an exclusive borrow at a borrow-final site (an explicit borrow's conversion, its case row, a selected
-    // input's implicit Borrow, a `uniq` match binding): PlaceAuthority's verdict over the borrowed Place's stored part (OwningLayerBorrow),
-    // recorded beside `at` (RecordBeside), which stays Resolved, with the Place (`Related` role 0, "place") and what holds the layer (role 1,
-    // "layer": the stored Field's name, or the Case of a payload position, which has no Field).
-    private void RecordOwningLayerBorrow(BoundType? stored, Koto place, Koto? layer, Koto at)
-    {
-        if (this.OwningLayerBorrow(stored) is { } denial)
-        {
-            this.RecordBeside(at, denial, [new(ProblemFactKind.Related, this.FactSite(place), 0), new(ProblemFactKind.Related, this.FactSite(layer!), 1)]);
-        }
-    }
-
-    // An expression Place's: its stored part in its stored Field (PathOrigin).
-    private void RecordOwningLayerBorrow(Koto place, Koto at)
-    {
-        var path = this.PathOrigin(place);
-        this.RecordOwningLayerBorrow(path.Stored, place, path.Field?.Accessor, at);
-    }
-
     // The facts of a bare Place's acquisition record in FailAcquisition's scratch (its one builder, AcquisitionFacts).
     private ReadOnlySpan<ProblemFact> AcquisitionRecord(Koto node, BindingRequirement failure, Koto place, bool @object)
     {

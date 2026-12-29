@@ -10,8 +10,8 @@ namespace Kimi.Compiler;
 // holds at its own address with each raw layer's step at the Place and the key past each (OwnLayers, over OwnParts: the storage walk's
 // by-value criterion, ByValue; PastKey); on a parameter path, each key's declared
 // counterpart (Signature) and the kept Type whose binding the declaration does not show a part lies in (OwnLayer.Kept, SPEC 15.6.4; PLAN G823).
-// Inputs: Holdings' entries and the stored parts Binding's instances keep (Instance); a path's dereference is PathOrigin's one
-// rule (Dereferenced over Reached, Binding.PlaceAuthority.Raw.cs), a `raw{own}` layer read as ReadHolder reads it (ReplaceHolder); the
+// Inputs: Holdings' entries and the stored parts Binding's instances keep (Instance); a path's dereference is the one rule of
+// Binding.PlaceAuthority.Raw.cs (Dereferences), a `raw{own}` layer read as ReadHolder reads it; the
 // declaring function's identity classes (Binding.TypeIdentity, the one judge: View).
 // Outputs: a key per Place (Types only), and per key its layers with their steps, their kept Type (Kept) and the key past each; rows are
 // listed once per walked key (Type, Written, Holder, Signature and the Loan mark: a part reached both through a Loan's Type argument and
@@ -28,8 +28,8 @@ namespace Kimi.Compiler;
 /// <summary>A Place's key, a root's or the key past a part OwnLayers lists (<see cref="OwnLayer.Past"/>; SPEC 5.7 Origins, Reading a
 /// Field, Writing a Field; C-189): Holdings' key (the kept Type there, the Type a declaration writes there, the instance holding it), and
 /// <see cref="Through"/>: the last raw, borrow or pair layer the path dereferences, as the path reads it (a `raw{own}` layer with the
-/// Origin reading gives), null where it dereferences none. The path's dereference is Binding's of that layer (Dereferenced, PathOrigin's
-/// one rule); the key holds Types only, as every MIR Type does. <see cref="Signature"/>: on a called function's parameter path
+/// Origin reading gives), null where it dereferences none. The path's dereference is Binding's of that layer (Dereferences);
+/// the key holds Types only, as every MIR Type does. <see cref="Signature"/>: on a called function's parameter path
 /// (TyCtxt.ParameterKey), the Type its declaration writes at the Place, paired by the storage walk's rule and carrier convention
 /// (StorageAt.Signature, DECISIONS BU-113: DeclaredRun, SignaturePast, Below) and, as that walk's (PLAN G935 c3-2), read in the
 /// function's view (View, SPEC 8.2.3; Binding.Retention.Declared.cs): below a part an identity premise gives a form, it is the form's
@@ -171,24 +171,24 @@ public sealed partial class Binding
 
     // SPEC 5.7 Reading a Field (C-189, S1-h44): the path's last dereferenced layer past a value of `prefix`, whose Holdings entry is
     // `entry`. A `raw{own}` layer (Holdings steps it Own with Raw: StepOf's `self`, review B5) is read as `raw/T` (ReadHolder;
-    // through a U2 path the path stays U2); any other value that dereferences (Dereferenced, PathOrigin's one rule) is the new last layer;
+    // through a U2 path the path stays U2); any other value that dereferences (Dereferences) is the new last layer;
     // past any other (an owning handle's payload, a collection's element) the path's stays.
     private BoundType? PastThrough(BoundType prefix, in Hold entry, in PlaceKey at)
     {
         if (entry.Step != HoldStep.Own || (entry.Flags & HoldFlags.Raw) == 0)
         {
-            return this.Dereferenced(prefix) is null ? at.Through : prefix;
+            return this.Dereferences(prefix) == false ? at.Through : prefix;
         }
 
-        return this.PathAt(at).Dereferences is null ? at.Through : this.ReadHolder(prefix);
+        return this.Unsettled(at) ? at.Through : this.ReadHolder(prefix);
     }
 
-    // SPEC 5.7 (C-189): a key's path dereference, PathOrigin's values: none at a root, else what its last dereferenced layer gives.
-    private RawPath PathAt(in PlaceKey at) => at.Through is { } layer && this.Dereferenced(layer) is { } reached ? reached : new(false, null);
+    // SPEC 5.7 (C-189): whether a key's path is U2: its last dereferenced layer is a pair layer that admits a case which is no borrow.
+    private bool Unsettled(in PlaceKey at) => at.Through is { } layer && this.Dereferences(layer) is null;
 
     // SPEC 5.7 Writing a Field (C-189, S1-h44: the owning mark belongs to the layer's position, not to values): a raw layer's step at its
     // Place is its Holdings step `declared` (StepOf; Own exactly for a `raw{own}` layer, review B5) on
     // every path; through a U2 path a `raw{own}` layer is Unsupported, which no reader takes for a stated Origin.
     private HoldStep LayerStep(HoldStep declared, in PlaceKey at)
-        => declared == HoldStep.Own && this.PathAt(at).Dereferences is null ? HoldStep.Unsupported : declared;
+        => declared == HoldStep.Own && this.Unsettled(at) ? HoldStep.Unsupported : declared;
 }

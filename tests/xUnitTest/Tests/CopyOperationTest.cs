@@ -117,6 +117,15 @@ public class CopyOperationTest
         Assert.Equal("copy", conversion.Right.ToString());
     }
 
+    // The same for an enum whose Case has the layer beside another payload element.
+    [Theory]
+    [InlineData("{own}", "UnsatisfiedConstraint_Kd: Self is Copy|NonCopyOperand_Kd: c@copy")]
+    [InlineData("", null)]
+    public void ASelfLayerAmongAPayloadsElementsMakesItsTypeNonCopy(string annotation, string? records)
+        => Assert.Equal(
+            records is null ? [] : records.Split('|'),
+            RawPointerSyntaxTest.Records("enum C\n    Self is Copy\n    Two(i32, raw" + annotation + "/i32)\n    None\nfunc f(c: C) -> C => c@copy"));
+
     [Fact]
     public void CopyIsNotASemanticsPrefix()
     {

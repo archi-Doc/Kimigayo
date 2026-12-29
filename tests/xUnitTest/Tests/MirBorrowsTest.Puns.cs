@@ -223,7 +223,7 @@ public sealed partial class MirBorrowsTest
         func stash(slot: raw/(raw/u8), value: raw/u8) => ()
         func keepChain(slot: raw/((raw/(raw/(raw/u8)), raw/(raw/(raw/(raw/u8))))), value: raw/u8) => ()
         struct PK<T>
-            internal var pair: (raw{own}/u8, i32)
+            internal var pair: (raw/u8, i32)
             internal var k: T
             public init(k: T)
                 self.pair = (null, 0)

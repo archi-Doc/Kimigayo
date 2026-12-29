@@ -323,8 +323,8 @@ public sealed partial class Binding
     // what its own check named (IsDerived) or direct. A Resolved node that a problem failed was resolved after it (a pending cycle's
     // binding): that problem alone is overtaken and stays out; a record beside it (an Origin record, an owning-layer borrow, a located
     // limit) is not, and may be the program's only one. True when a Resolved node published one that rejects a part of it (a located limit,
-    // RecordBeside, or a report's Defect), so the Bind is not complete (BindingResult.LimitedCount); an Origin record or an owning-layer
-    // borrow beside its node rejects none (DECISIONS BU-126; SPEC 5.7 J4).
+    // RecordBeside, or a report's Defect), so the Bind is not complete (BindingResult.LimitedCount); an Origin record beside its node
+    // rejects none (DECISIONS BU-126).
     private bool CollectIssues(Koto node, BindingMode mode)
     {
         var first = mode == BindingMode.Final ? this.FirstProblem(node) : -1;
@@ -341,7 +341,7 @@ public sealed partial class Binding
             var problem = this.report.Problem(i);
             BindingIssue issue = new(node, problem.Code) { Failure = (BindingRequirement)problem.Requirement.Kind, Problem = i };
             (this.IsDerived(node, issue) ? this.derivedIssues : this.issues).Add(issue);
-            limited |= resolved && issue.Failure is not (BindingRequirement.OriginRelation or BindingRequirement.OriginContract or BindingRequirement.OwningLayerBorrow);
+            limited |= resolved && issue.Failure is not (BindingRequirement.OriginRelation or BindingRequirement.OriginContract);
         }
 
         return limited;

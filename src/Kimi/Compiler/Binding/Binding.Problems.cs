@@ -12,17 +12,15 @@ namespace Kimi.Compiler;
 // - Outputs: a problem and its facts in the report; the node's state and, as its first failure, that problem; a node's further
 //   issues, each by its own code and condition. Record is a check's way in, and an Origin record's is RecordOrigin
 //   (Binding.CallRelations.Records.cs); a problem that sets no slot is an Origin record beside its node's slot, a problem beside its node
-//   (RecordBeside: a selected input's located limit, PLAN G254c, an exclusive borrow of an owning raw layer's Place, SPEC 5.7 J4, a
-//   try's failure path, SPEC 17.3, or a Type's height that no site takes, IMPL A.4) or a report's Defect.
+//   (RecordBeside: a selected input's located limit, PLAN G254c, a try's failure path, SPEC 17.3, or a Type's height that no site
+//   takes, IMPL A.4) or a report's Defect.
 // - Invariants: a node's failure is the problem that failed it first (KeepSlot, SlotProblem; RecordedFailure its requirement). A node
 //   without a failure has no linked problem but one that sets no slot: a pass's reset empties the report, and inside a pass a failure
 //   leaves through ClearFailure or a snapshot that saves its chain.
-//   A problem beside its node is recorded only where its borrow or operation is final: a located limit and an
-//   implicit exclusive borrow at a selected input (JudgeSelectedInput: judged once per pass, never adapted again at another Type; a
-//   candidate trial records nothing), an explicit exclusive borrow at its conversion's arm head or, for a case adaptation, at its case row,
-//   a `uniq` match binding at its position (RecordOwningLayerBorrow), a try's failure path at the try (Binding.Try: it reads the target's
-//   fixed result or the Target set before the body binds, never the expectation), a Type's height at its substitution's binder, where
-//   no site of the pass runs (RefuseHeight). So it leaves only with the pass's reset or a trial's
+//   A problem beside its node is recorded only where its operation is final: a located limit at a selected input (JudgeSelectedInput:
+//   judged once per pass, never adapted again at another Type; a candidate trial records nothing), a try's failure path at the try
+//   (Binding.Try: it reads the target's fixed result or the Target set before the body binds, never the expectation), a Type's height at
+//   its substitution's binder, where no site of the pass runs (RefuseHeight). So it leaves only with the pass's reset or a trial's
 //   snapshot, never through ClearFailure. The Final summary publishes every problem of a node (Binding.Check, CollectIssues).
 // - Prohibitions: no failure is decided and no message rendered here.
 public sealed partial class Binding
@@ -153,15 +151,13 @@ public sealed partial class Binding
     // beside any other failure of its node (SPEC 23.1.2).
     private BoundType? RecordLocated(Koto node, SourceSpan part) => this.Record(node, BindingRequirement.Unsupported, [LocatedFact(node, part)]);
 
-    // SPEC 23.1.1, 23.1.2 (PLAN G254c; SPEC 5.7 J4): a problem beside its node, which keeps its state, Type and rows: a problem that sets
+    // SPEC 23.1.1, 23.1.2 (PLAN G254c): a problem beside its node, which keeps its state, Type and rows: a problem that sets
     // no slot, so no consumer reads the node as a failed input, published as every other (CollectIssues). Its rows: a selected input's
-    // located limit (Unsupported, its Span fact), an owning-layer borrow (OwningLayerBorrow), a try's failure-path checks (Binding.Try,
-    // SPEC 17.3), an erasure's value-side record at a try's failure value (RecordErasure) and a Type's height no site takes (RefuseHeight),
-    // whose binder can be another module's: the pass lists such a node (ForeignEntry), so CountStates collects it.
+    // located limit (Unsupported, its Span fact), a try's failure-path checks (Binding.Try, SPEC 17.3), an erasure's value-side record at
+    // a try's failure value (RecordErasure) and a Type's height no site takes (RefuseHeight), whose binder can be another module's: the pass lists such a node (ForeignEntry), so CountStates collects it.
     // At condition 1 at least, so the node's own first failure, set later at 0, keeps its key; under the same requirement the node's own
     // failure is numbered past this one (BindingReport.Condition).
-    // An equal record keeps its first's (DIAGNOSTICS 4.3), so a borrow judged again at one node (another case row of one
-    // adaptation) is one record.
+    // An equal record keeps its first's (DIAGNOSTICS 4.3), so a check judged again at one node is one record.
     private void RecordBeside(Koto node, BindingRequirement failure, ReadOnlySpan<ProblemFact> facts)
     {
         if (!this.pass.Binds(node.SyntaxOwner))
@@ -437,11 +433,6 @@ public sealed partial class Binding
             case BindingRequirement.TransferRequired or BindingRequirement.DefaultArgumentMove or BindingRequirement.ExclusiveBorrowRequired when this.FactOf(index, ProblemFactKind.Related) is { Value: 0 }:
                 // Role 0, "place": the bare Place whose acquisition needs spelling (FailAcquisition), then its Reasons by position.
                 this.ReportAcquisition(node, store, index, problem);
-                break;
-            case BindingRequirement.OwningLayerBorrow when this.report.Facts(index) is [{ Kind: ProblemFactKind.Related, Value: 0 } place, { Kind: ProblemFactKind.Related, Value: 1 } layer]:
-                // Role 0, "place": the Place borrowed exclusively, by its text (a `uniq` match binding's own); role 1, "layer": the stored
-                // Field holding the owning raw layer, by its name, or the Case of a payload position (SPEC 5.7 J4; RecordOwningLayerBorrow).
-                node.ReportIn(store, problem.Requirement, problem.Code, evidence: [this.compilation.SyntaxOf(place.Site).ToString(), this.compilation.SyntaxOf(layer.Site).ToString()], condition: problem.Condition);
                 break;
             case BindingRequirement.Access when this.FactOf(index, ProblemFactKind.Related) is not null:
                 this.ReportInaccessible(node, store, index, problem);
