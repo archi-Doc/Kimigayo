@@ -1331,7 +1331,7 @@ public sealed partial class Binding
             return [new([], [at(left, scope, supplies), at(right, scope, supplies)], Kept: true)];
         }
 
-        var (subject, contract) = premise.Kind == ConstraintKind.Contract ? (this.OwnerTarget(premise.Subject!, scope), premise.Contract) : default;
+        var (subject, contract) = premise.Kind == ConstraintKind.Contract ? (premise.Subject, premise.Contract) : default;
         List<(BoundConformance Identity, BoundType Reference)> known = [];
         var asked = contract?.Type;
         var one = asked is null ? null : this.KnownConformance(subject!, asked, default, out known);

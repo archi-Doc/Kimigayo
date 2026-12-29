@@ -10,18 +10,6 @@ namespace Kimi.Compiler;
 // its state and its finality.
 public sealed partial class Binding
 {
-    // SPEC 8.2.3 Structure: a pair is its target exactly when its binder admits owner alone in this view.
-    // A Contract proof and its evidence must see the same target even in a scope without Type identity premises.
-    private BoundType OwnerTarget(BoundType type, BindingScope scope)
-    {
-        while (TryPairLayer(type, out var whole, out var target) && this.AdmittedSemantics(whole, scope) == SemanticsMask.Owner)
-        {
-            type = target;
-        }
-
-        return type;
-    }
-
     internal sealed partial class IdentityClasses(Binding binding)
     {
         internal const byte One = 0;

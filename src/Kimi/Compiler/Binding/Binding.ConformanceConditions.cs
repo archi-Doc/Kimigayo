@@ -1404,7 +1404,6 @@ public sealed partial class Binding
         try
         {
             var view = this.retentionViews.Instantiated;
-            self = this.OwnerTarget(self, scope);
             asked = this.Seen(asked, view);
             var holds = this.ProveConstraint(Atom(this.KnownConformance(self, asked, view, out _)?.Reference ?? asked), scope, QuerySite.AfterPass) == ConstraintProof.Proven;
             return this.EvidenceOf([Atom(asked)], new(scope, use, comparison, Given: true, Available: holds, PassesLoans: true));

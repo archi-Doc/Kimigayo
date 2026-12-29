@@ -218,6 +218,18 @@ public class ConformanceConditionTest
         OriginRelationDiagnosticTest.AssertRecords(result, Keeper + Body + result + "\n", records, null);
     }
 
+    // SPEC 8.2.3, 3.5.2 (Q-1759): the Copy of Wrap rests on Pr's conformance, whose argument may name the binder of the outer layer again: `t/W<t/U>` is `W<U>`.
+    [Theory]
+    [InlineData("ref{h}/i32")]
+    [InlineData("t/ref{h}/i32")]
+    public void AnOwnerLayerIsOffAtEveryPositionOfACopiedType(string argument)
+    {
+        var header = Keeper + "struct Wrap<T, O>\n    Self is Copy when T is Keeper<O>\n    public let n: i32\n" + ReadPr + "t/Option<Wrap<" + Pr + ", " + argument + ">>) -> i32\n    t is owner\n";
+        const string Copied = "    let c = p@follow\n    return 1\n";
+        OriginRelationDiagnosticTest.AssertRecords(argument, header + Longer + Copied, string.Empty, null);
+        OriginRelationDiagnosticTest.AssertRecords(argument, header + Copied, "UnprovenOriginRelation_Kd p@follow", null);
+    }
+
     [Fact]
     public void AnOriginalOwnerPairUsesItsTargetsContractPremise()
         => OriginRelationDiagnosticTest.AssertRecords("t/Z", K + G + "func f<t/Z>(x: ref/t/Z) -> i32\n    t is owner\n    Z is K\n    return g(x)\n", string.Empty, null);
