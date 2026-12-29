@@ -1009,6 +1009,11 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
     考えています。内容に問題があれば教えてください。」, with a draft of the owner's own; the text below is that draft with the changes of the
     session, each of which was marked and shown.
   - The text that the owner agreed to, without its marks:
+- **Q87 Q-1631 lands as it stands, and what it refuses goes to UNSETTLED_CODE** (2026-12-29, the owner in K's dialog, 13:59, O-1342, verbatim 「O-1342（Q-1631）／進めて下さい／／通らないコードは、unsettled行きで」; `artifacts/units/k-owner/o1342/question.md`). It ends the choice that Q76 left open: the unit's state A, without the one trial that failed.
+  - **What it gives:** 866 INVALID programs of its 6,985 are refused that dev accepts, among them the 812 leaks of its list (one prints 55 for 7 in a run, safe code), and 120 VALID ones are accepted that dev refuses; in the common measure (120,174 programs) no verdict and no record moves.
+  - **What it takes:** one form that somebody writes, a body in which a room lends its guests to a callback, collects some of them and then lets them leave (`leaving` may hold a borrow of `room`). Way out: take the room by value and give it back. A whole program of either form is refused by dev already (PLAN G664).
+  - **By this word** that form stands in UNSETTLED_CODE although it is realistic code: it gets no PLAN row and is not raised again.
+  - **Rejected:** the unit without its reading of what an unseen body may keep (the leaks stay); a ban in the language in its place (the leaks rest on three unlike things, and the coarse rule refuses the everyday callback that borrows a local).
 
   > **言葉の意味**
   >
