@@ -1554,7 +1554,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("e: ref{origin u}/Array<i32>) -> @P", "let r = x.make(l@ref)", "eat(r@move)", true)]
     [InlineData("e: uniq{origin u}/Array<i32>) -> @P", "let r = x.make(l@uniq)", "eat(r@move)", true)]
     [InlineData("e: ref{origin u}/Array<i32>) -> (@P, i32)", "let r = x.make(l@ref)", "eat(r@move)", true)]
-    [InlineData("e: ref{origin u}/Array<i32>) -> @P.(Has).It", "let r = x.make(l@ref)", "eat(r@move)", true)]
+    [InlineData("e: ref{origin u}/Array<i32>) -> @P.(In).It", "let r = x.make(l@ref)", "eat(r@move)", true)]
     [InlineData("e: ref{origin u}/Array<i32>, to: uniq/Option<@P>) -> ()", "var r = x.none(k@ref)|x.make(l@ref, r@uniq)", "eat(r@move)", true)]
     [InlineData("e: ref{origin u}/Array<i32>) -> @P", "let p = Page<F>.init(x.make(l@ref))", "eat(p@move)", true)]
     [InlineData("e: ref{origin u}/Array<i32>, o: ref{origin w}/Array<i32>) -> @P", "let r = x.make(k@ref, l@ref)", "eat(r@move)", false)]
@@ -1565,7 +1565,7 @@ public sealed partial class MirBorrowsTest
 
         string Lent(string last)
             => Records((
-                "contract Has|    associate It is Has|contract Grp|    associate Place{origin o} is Has|contract Mk<F>|    F is Grp|    func none(self: ref/Self, v: ref{origin u}/Array<i32>) -> Option<@P>|" +
+                "contract In|    associate It|contract Has|    associate It is In|contract Grp|    associate Place{origin o} is Has|contract Mk<F>|    F is Grp|    func none(self: ref/Self, v: ref{origin u}/Array<i32>) -> Option<@P>|" +
                 $"    func make(self: ref/Self, {make}|struct Page<F> {{origin z}}|    F is Grp|    public let it: F.(Grp).Place{{z}}.(Has).It|    public init(it: F.(Grp).Place{{z}}.(Has).It) => self.it = it@move|" +
                 "func eat<T>(t: T) => ()|func mid<X, F>(x: X, f: Option<F>)|    F is Grp|    X is Mk<F>|    var l: Array<i32> = [1]|    let k: Array<i32> = [2]|" +
                 $"    {call.Replace("|", "|    ", StringComparison.Ordinal)}|    {last.Replace("|", "|    ", StringComparison.Ordinal)}|public func main() => ()|").Replace("@P", "F.(Grp).Place{u}.(Has).It", StringComparison.Ordinal).Replace('|', '\n'));
