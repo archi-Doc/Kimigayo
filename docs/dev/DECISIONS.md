@@ -1149,6 +1149,10 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - **Price, told before the answer:** 2,317 stored programs (tests and generated ones), about ten lines of the library and one example of SPEC are respelled; `self.length = 100` stays safe.
   - **It ends** the question of `raw{own}/T` inside a fixed array or a Tuple (O-1352, not answered): `[256 of raw/T]` is written without a mark.
 - **Q100 Q-1757 goes on at its higher price** (2026-12-29, the owner in K's dialog, 23:10, O-1354, verbatim 「O-1354、この案で進めてください」; `artifacts/units/f-repairs/q1757/owner.md`). Beside the six compiler tests of Q96 five realistic programs are refused that dev accepts: a body takes an exclusive Borrow of a raw Place, a local holds a callback over it, a nested Closure calls it. The same programs with a shared Borrow are refused already. Way out: the Origin written once at the local, `Array<Rule{e}>`.
+- **Q101 A pair layer that is no layer makes no other Signature** (2026-12-29, the owner in K's dialog, just before midnight, O-1355, verbatim 「この案で進めてください」; `artifacts/units/k-owner/o1355/question.md`; unit Q-1482, Front).
+  - **Decision.** Where the binder of `t/i32` admits `owner` alone, `t/i32` is `i32` (SPEC 13.5.5) for the comparison of Signatures too: two functions of one name that differ by such a layer alone are duplicates, as the same pair is where nobody writes the layer. SPEC 9.1 gets the words with the unit.
+  - **What it gives:** a requirement `a: t/i32` under `t is owner` is implemented by `a: i32`.
+  - **Price, told before the answer:** 7 of 12,498 stored programs with a pair layer that dev accepts, all compiler tests; no Library file, no example of SPEC. Way out: another function name.
 
 ## Code rules (2026-10-12)
 
