@@ -1138,6 +1138,9 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
 - **Q96 A pointer conversion that leaves an Origin out takes the operand's** (2026-12-29, the owner in K's dialog, 19:13, O-1349, verbatim 「候補 3 を新しい形に変え、候補 2 は予定どおりで、進めてよいです」; `artifacts/units/k-owner/o1349/question.md`, study `artifacts/units/k-owner/simpl-raw2/page.md`). It changes (3) of Q91 for `p@raw/U` alone: an Origin that the written target leaves out is the operand's where the two pointee Types agree; forgetting it would let the caller of a function that writes through its pointer store a name too long without `unsafe`. Where the pointee Types differ (through `raw/u8`) nothing is taken over, as before; the owner was told so. Pointer `==` ignores the pointees' Origins as Q91 says. (2) of Q91 stands.
   - **Price, told before the answer:** two stored programs that read `raw/(uniq/i32)` as `raw/(uniq/(ref/i32))`; for (2) six compiler tests (`y1` to `y6`, UNSETTLED_CODE), way out: the Origin written at the borrow.
   - **Not taken:** one rule for every raw borrow (504 of 4,503 stored programs refused). Units Q-1756 and Q-1757.
+- **Q97 A study: may two finished shared Borrows of ordinary places agree as well** (2026-12-29, the owner in K's dialog, about 19:54, O-1350, verbatim 「O-1350　始めてください」; unit Q-1769, Front).
+  - **Decision.** The study begins; nothing is built before its result is with the owner. In question is the owner's own limit of Q72 (O-1330): two finished Borrows are judged by the premises alone, so `sameFirst(old.iterate(), new.iterate())` is refused and passes only with a `var` for each. Raw and exclusive Borrows, and a raw Borrow beside `static`, stay refused.
+  - **Told to the owner as its cost:** two sentences of SPEC (8.2.3; 15.6.4, step 3); what the compiler pays, which programs move and whether anything INVALID opens is the study's to say. Source: `artifacts/units/f-repairs/q1720/proposal.md`.
 
 ## Code rules (2026-10-12)
 
