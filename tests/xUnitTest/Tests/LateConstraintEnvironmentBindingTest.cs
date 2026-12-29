@@ -194,9 +194,6 @@ public class LateConstraintEnvironmentBindingTest
             "TypeHeightLimit_Kd 16:1 | TypeHeightLimit_Kd 17:5 | TypeHeightLimit_Kd 19:25 | TypeHeightLimit_Kd 21:6 | TypeHeightLimit_Kd 22:5");
     }
 
-    private static void AssertPlaces(string source, string records)
-        => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(source + "()\n").Select(static x => string.Join(' ', x.Split(' ').Take(2)))));
-
     // SPEC 8.2.3, 8.3.3 (DECISIONS Q70; Q-1766): a Contract whose own and inherited Constraints make Self one constructed Type, which is refuted to
     // conform to it with `Self is C` held pending, is a premise error at its declaration, once, used or not. A conformance through a child counts,
     // an open condition leaves the Contract standing, and a declared conformance that failed is that Type's own record. SPEC 23.1.2: the Contract keeps
@@ -233,6 +230,9 @@ public class LateConstraintEnvironmentBindingTest
         CompilationTestHelper.AssertRecordsInEveryOrder(id, program, records);
         Assert.Equal((id, records.Length == 0 ? 0 : records.Split(" | ").Length), (id, CompilationTestHelper.PublishedErrors(MinimalEmissionTest.Analyze(program)).Length));
     }
+
+    private static void AssertPlaces(string source, string records)
+        => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(source + "()\n").Select(static x => string.Join(' ', x.Split(' ').Take(2)))));
 
     private const string Meter = "contract Scalable\n    associate Output is Self\n    func scale(self: ref/Self, by: i32) -> i32\n" +
         "struct Meter\n    Self is DECLARED\n    associate Scalable.Output is Meter\n    public let v: i32\n    public func scale(self: ref/Self, by: i32) -> i32 => self.v * by\n";
