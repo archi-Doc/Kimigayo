@@ -169,7 +169,7 @@ internal sealed partial class TyCtxt
         // do, that prove a hidden part Copy (SPEC 3.5, 15.6).
         internal bool Exclusive(in OriginPlace at) => at.Exclusive && !this.Copied(at);
 
-        // Whether a hidden part that is Copy stands there behind no exclusive layer.
+        // Whether a part that is Copy, hidden or named by its Origin, stands there behind no exclusive layer.
         internal bool Copied(in OriginPlace at) => at is { ExclusiveLayers: 0, Part: { } part } && this.Copy(part);
     }
 }
