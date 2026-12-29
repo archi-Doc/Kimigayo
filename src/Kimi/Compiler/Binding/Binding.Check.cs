@@ -177,6 +177,14 @@ public sealed partial class Binding
     // One that rests on another way than the Callable's that its regions were bounded for ends in the limit (RestsOnAnother), unless a part of what it owes, its Type's formation or a Constraint, fails otherwise.
     private void JudgeOpenUses()
     {
+        foreach (var unread in this.unreadSupplies)
+        {
+            if (this.VerdictUse(unread) is var use && !this.Refused(use))
+            {
+                this.RecordPending(use, BindingRequirement.Unsupported, []); // What it supplies is not worked out (unreadSupplies).
+            }
+        }
+
         List<(Koto Use, bool Rests)>? failed = null;
         foreach (var (formed, constraint, at, owed) in this.undecidedUses)
         {

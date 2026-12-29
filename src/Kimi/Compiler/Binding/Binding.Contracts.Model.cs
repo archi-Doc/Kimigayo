@@ -365,7 +365,7 @@ public sealed class BoundConformancePath : ICheckCause
 
     // SPEC 8.6.1: the path's clause declared it again in this pass (a conjunction naming one bound reference twice, `Self is C and C`: its
     // conjuncts share the path, ImplTable.Named keeping one per clause). Written by the registrar at each direct registration
-    // (RegisterConformanceDeclaration); read on a direct root path only (ContractAgreement's DuplicateClauses).
+    // (RegisterConformanceDeclaration); read on a direct root path only (ContractAgreement's FailClauses).
     internal bool Repeated { get; set; }
 
     internal bool Invalid { get; set; }

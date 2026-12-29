@@ -308,16 +308,16 @@ public class BindingTest
     {
         var declarations = new[]
         {
-            "func f<T>(x: T) -> T => x@move",
-            "func f(x: i32, extra: i32 = 0) -> i32 => x",
-            "func f(x: i32) -> i32 => x",
+            "internal group One\n    internal func f<T>(x: T) -> T => x@move",
+            "internal group Two\n    internal func f(x: i32, extra: i32 = 0) -> i32 => x",
+            "internal group One\n    internal func f(x: i32) -> i32 => x",
         };
         if (reverse)
         {
             Array.Reverse(declarations);
         }
 
-        var compilation = CompilationTestHelper.ParseSuccess(string.Join("\n", declarations) + "\nlet result = f(1@i32)");
+        var compilation = CompilationTestHelper.ParseSuccess("alias One\nalias Two\n" + string.Join("\n", declarations) + "\nlet result = f(1@i32)");
         Assert.True(compilation.Bind().IsComplete, Describe(compilation));
         var call = Assert.Single(KotoTree.Walk(compilation.Kotonoha.RootKoto).OfType<InvocationKoto>());
         var selected = Assert.IsType<FunctionKoto>(call.SymbolOf()!.Declaration);
@@ -761,20 +761,20 @@ public class BindingTest
         join.Invoke(rows, [library, false]);
         join.Invoke(rows, [declaration, false]);
         var row = rows.GetType().GetProperty("Item", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        var first = ((Koto? Parent, Koto? Next, int Problem))row.GetValue(rows, [library])!;
-        var later = ((Koto? Parent, Koto? Next, int Problem))row.GetValue(rows, [declaration])!;
-        row.SetValue(rows, (first.Parent, (Koto?)declaration, first.Problem), [library]);
-        row.SetValue(rows, ((Koto?)library, (Koto?)null, later.Problem), [declaration]);
+        var first = ((Koto? Parent, Koto? Next, int Problem, int Role))row.GetValue(rows, [library])!;
+        var later = ((Koto? Parent, Koto? Next, int Problem, int Role))row.GetValue(rows, [declaration])!;
+        row.SetValue(rows, first with { Next = declaration }, [library]);
+        row.SetValue(rows, later with { Parent = library }, [declaration]);
         var own = (Binding.PassPart)typeof(Binding).GetField("programPart", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
         Assert.Equal((library, BindingState.Invalid), (Assert.Single(own.ForeignFailures).Node, own.ForeignFailures[0].State));
         Assert.Equal((BindingState.Resolved, BindingRequirement.Duplicate), (library.StateOf(c), library.FailureOf(c)));
-        Assert.Equal((library, declaration, first.Problem), ((Koto?, Koto?, int))row.GetValue(rows, [library])!);
+        Assert.Equal((library, declaration, first.Problem, 0), ((Koto?, Koto?, int, int))row.GetValue(rows, [library])!);
         Assert.Equal(0, HirTables.In(c.Library.Kotonoha.Syntax).Families.DuplicateDeclarations.Used);
         var order = (List<Koto>)typeof(Binding).GetField("duplicateOrder", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
         Assert.Collection(order, x => Assert.Same(library, x), x => Assert.Same(declaration, x));
         join.Invoke(rows, [library, false]); // A declaration already in a group keeps its row and its one listing.
         Assert.Equal(2, order.Count);
-        Assert.Same(library, typeof(Binding).GetMethod("FirstDuplicateDeclaration", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, [declaration]));
+        Assert.Equal(true, typeof(Binding).GetMethod("IsLaterDuplicate", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, [declaration]));
         typeof(Binding).GetMethod("CompleteDuplicateGroups", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, [0, 2]); // Every rank, DeclarationRank to BodyRank.
         c.Binding.CheckBound();
         var issues = c.Binding.Issues.Concat(c.Binding.DerivedIssues).ToArray();

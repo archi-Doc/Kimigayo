@@ -267,12 +267,12 @@ public class ClosureReceiverClassificationTest
     private const string ReaderRef = "public func main() => ()\nfunc gen(p: raw/i32)\n    var f = func [p] ()\n        unsafe => *p = 1\n    let g = f@ref\n    g()\n";
     private const string ReaderErase = "public func main() => ()\nfunc gen(p: raw/i32)\n    let g: () -> () = func [p] ()\n        unsafe => *p = 1\n    g()\n";
     private const string ReaderCallable = "public func main() => ()\nfunc run<F>(action: F)\n    F is Callable<() -> ()>\n    action()\n" + RawPoke + "    run(f@move)\n";
-    private const string ReaderSelectDefault = "public func main() => ()\n" + RunResults + RawPoke + "    let v = run(f@move)\n    let w: i32 = v\n";
+    private const string ReaderSelectDefault = "alias One\nalias Two\npublic func main() => ()\n" + RunResults + RawPoke + "    let v = run(f@move)\n    let w: i32 = v\n";
     private const string ReaderA5 = "public func main() => ()\nfunc gen(p: raw/i32)\n    var f = func [p] ()\n        unsafe => *p = 1\n    let h = f@ref\n    f()\n    let k = h\n";
-    private const string ReaderSelectMismatch = "public func main() => ()\n" + RunResults + RawPoke + "    let v = run(f@move)\n    let w: bool = v\n";
+    private const string ReaderSelectMismatch = "alias One\nalias Two\npublic func main() => ()\n" + RunResults + RawPoke + "    let v = run(f@move)\n    let w: bool = v\n";
 
-    private const string RunResults = "func run<F>(action: F) -> i32\n    F is Callable<() -> ()>\n    action()\n    return 1\n" +
-        "func run<F>(action: F, n: i32 = 0) -> bool\n    F is Callable<uniq, () -> ()>\n    var a = action@move\n    a()\n    return true\n";
+    private const string RunResults = "internal group One\n    internal func run<F>(action: F) -> i32\n        F is Callable<() -> ()>\n        action()\n        return 1\n" +
+        "internal group Two\n    internal func run<F>(action: F, n: i32 = 0) -> bool\n        F is Callable<uniq, () -> ()>\n        var a = action@move\n        a()\n        return true\n";
 
     private const string ReaderSelectAmbiguous = "public func main() => ()\nfunc run(action: () -> ()) => action()\n" +
         "func run<F>(action: F)\n    F is Callable<uniq, () -> ()>\n    var a = action@move\n    a()\n" + RawPoke + "    run(f@move)\n";
@@ -280,13 +280,13 @@ public class ClosureReceiverClassificationTest
     private const string ReaderSelectTypes = "public func main() => ()\nfunc run<F>(action: F, x: i32) -> ()\n    F is Callable<() -> ()>\n    action()\n" +
         "func run<F>(action: F, x: i64) -> ()\n    F is Callable<uniq, () -> ()>\n    var a = action@move\n    a()\n" + RawPoke + "    run(f@move, 1)\n";
 
-    private const string ReaderSelectDefaults = "public func main() => ()\nfunc run<F>(action: F, n: i32 = 0)\n    F is Callable<() -> ()>\n    action()\n" +
-        "func run<F>(action: F, s: bool = false)\n    F is Callable<uniq, () -> ()>\n    var a = action@move\n    a()\n" + RawPoke + "    run(f@move)\n";
+    private const string ReaderSelectDefaults = "alias One\nalias Two\npublic func main() => ()\ninternal group One\n    internal func run<F>(action: F, n: i32 = 0)\n        F is Callable<() -> ()>\n        action()\n" +
+        "internal group Two\n    internal func run<F>(action: F, s: bool = false)\n        F is Callable<uniq, () -> ()>\n        var a = action@move\n        a()\n" + RawPoke + "    run(f@move)\n";
 
     // M6's different-callee form (ARawWriteLeavesAClosureArgumentSharedForSelection): the `ref` Callable candidate prints "shared", the
     // `uniq` one with a default "exclusive".
-    private const string RawSelection = "func run<F>(action: F)\n    F is Callable<() -> ()>\n    Console.writeLine(\"shared\")\n" +
-        "func run<F>(action: F, n: i32 = 0)\n    F is Callable<uniq, () -> ()>\n    Console.writeLine(\"exclusive\")\n" +
+    private const string RawSelection = "alias One\nalias Two\ninternal group One\n    internal func run<F>(action: F)\n        F is Callable<() -> ()>\n        Console.writeLine(\"shared\")\n" +
+        "internal group Two\n    internal func run<F>(action: F, n: i32 = 0)\n        F is Callable<uniq, () -> ()>\n        Console.writeLine(\"exclusive\")\n" +
         "var cell: i32 = 0\nlet p = cell@raw\nlet f = func [p] ()\n    unsafe => *p = 1\nrun(f@move)\n";
 
     private const string SomeDefinitions = RawProbe + "    let c = true\n    let f = func [p, c] ()\n        unsafe\n            var q = Raw.allocate<Probe>(1)\n";

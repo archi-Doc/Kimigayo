@@ -43,7 +43,7 @@ public class FrontEndBenchmark
                 return
         func transform<length N, T>(values: [N of T]) -> [N of T]
             T is Comparable
-            require valid else return fallback
+            require valid else => return fallback
             let visit = func[values@ref, var count](x) => x
             let value = match choice
                 .Some(let x) if ready => x

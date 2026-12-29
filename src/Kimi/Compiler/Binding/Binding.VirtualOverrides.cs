@@ -667,7 +667,7 @@ public sealed partial class Binding
     // SPEC 8.2.3, 11.x (R7-C3 C-f2): a slot's Type and the override's are compared in the implementation's view, each in its form there
     // (the judge's reader, CallableContractType), then by structure with each function's own parameters corresponding (SignatureEquals).
     private bool SameOverrideType(BoundType slot, BoundType actual, Koto slotBinder, Koto actualBinder, FunctionKoto implementation)
-        => SignatureEquals(this.CallableContractType(slot, this.scopes[implementation]), this.CallableContractType(actual, this.scopes[implementation]), slotBinder, actualBinder);
+        => this.SignatureEquals(this.CallableContractType(slot, this.scopes[implementation]), this.CallableContractType(actual, this.scopes[implementation]), slotBinder, actualBinder);
 
     // SPEC 6.4.1's table, 6.4.2 (3): the override's external names and result against its slot's, two requirements, each recorded beside
     // the other. True unless the result comparison failed, the verdict the Origin completion reads (SettleVirtualOverridePremises).
