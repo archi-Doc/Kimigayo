@@ -154,7 +154,7 @@ public sealed partial class Binding
         return true;
     }
 
-    private static bool SameSpecializationArguments(ReadOnlySpan<BoundType?> left, ReadOnlySpan<BoundType?> right)
+    private bool SameSpecializationArguments(ReadOnlySpan<BoundType?> left, ReadOnlySpan<BoundType?> right)
     {
         if (left.Length != right.Length)
         {
@@ -168,7 +168,7 @@ public sealed partial class Binding
                 continue; // A length slot; compared by SameSpecializationLengths.
             }
 
-            if (left[i] is not { } a || right[i] is not { } b || !SignatureEquals(a, b, null!, null!))
+            if (left[i] is not { } a || right[i] is not { } b || !this.SignatureEquals(a, b, null!, null!))
             {
                 return false;
             }
@@ -188,7 +188,7 @@ public sealed partial class Binding
         {
             this.specializationReads++;
             var specialization = this.specializations[candidates[i]];
-            if (SameSpecializationArguments(specialization.Arguments, types) && SameSpecializationLengths(specialization.Lengths, lengths))
+            if (this.SameSpecializationArguments(specialization.Arguments, types) && SameSpecializationLengths(specialization.Lengths, lengths))
             {
                 return candidates[i];
             }
@@ -324,7 +324,7 @@ public sealed partial class Binding
                 {
                     equal &= restated.Input(p) is { } actual && target.Input(p) is { } input &&
                         this.SubstituteType(input, ordinary, arguments, lengths) is { } substituted &&
-                        SignatureEquals(substituted, actual, target.Binder, restated.Binder);
+                        this.SignatureEquals(substituted, actual, target.Binder, restated.Binder);
                 }
 
                 if (equal)
@@ -417,7 +417,7 @@ public sealed partial class Binding
             for (var i = 0; i < siblings.Count; i++)
             {
                 var previous = this.specializations[siblings[i]];
-                if (SameSpecializationArguments(previous.Arguments, arguments) && SameSpecializationLengths(previous.Lengths, lengths))
+                if (this.SameSpecializationArguments(previous.Arguments, arguments) && SameSpecializationLengths(previous.Lengths, lengths))
                 {
                     this.FailDuplicate(siblings[i], function);
                     valid = false;

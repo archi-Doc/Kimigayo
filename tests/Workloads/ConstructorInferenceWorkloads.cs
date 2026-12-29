@@ -59,7 +59,7 @@ internal static class ConstructorInferenceWorkloads
 
         return axis switch
         {
-            "ambiguous" => "struct Box<T>\n    public init(value: T, extra: i32 = 0) => ()\n    public init(value: T, flag: bool = false) => ()\nlet b = Box.init(42)",
+            "ambiguous" => "struct Box<T, U>\n    public init(value: Option<T>, other: Option<U>, extra: i32 = 0) => ()\n    public init(value: Option<U>, other: Option<T>, flag: bool = false) => ()\nlet n: Option<i32> = .None\nlet b = Box.init(n, n)",
             "unbound" => "struct Box<T>\n    public init() => ()\nlet b = Box.init()",
             "conflict" => "struct Box<T>\n    public init(first: T, second: T) => ()\nlet n: i32 = 1\nlet b = Box.init(n, true)",
             "correlation" => "struct C<T>\n    public init(value: (T, i32), code: i32) => ()\n    public init(value: ref/(i64, T), name: string) => ()\nlet x: (i64, i32) = (1, 2)\nlet c = C.init(x, 0)",
