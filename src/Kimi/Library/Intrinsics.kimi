@@ -7,7 +7,7 @@
 public group Intrinsics
     /// Moves `value` into the target and returns the old value (SPEC 15.7.1).
     #Lang("Exchange")
-    public func exchange<T>(target: uniq/T ! with => value: T) -> T
+    public func exchange<T>(target: uniq/T ! with as value: T) -> T
         let place = target@follow@raw
         unsafe
             let old = (*place)@move

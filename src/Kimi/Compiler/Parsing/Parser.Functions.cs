@@ -21,8 +21,8 @@ namespace Kimi.Compiler;
 // shorthand, what follows the list and the node's form facts; their one other selector, the prefix's `override` read once, turns a
 // Function or a Member into F.6.3's OverrideDeclaration and selects the override's rules (no Access, OverrideHeader) for every header
 // under it that is no Constructor, Specialization or Expression, so for a Requirement under `override` too (PLAN G557: F.6.2 admits
-// none). Judged elsewhere: a RequirementParameter's default and attribute (Parser.ParseRequirementBody); a SpecializationParameter's
-// attribute and default (Binding.Specializations, SPEC 8.13.2). PLAN G557's parameter part makes the requirement's rules, the
+// none). Judged elsewhere, as a PlainParameter has neither: a requirement's parameter default and attribute
+// (Parser.ParseRequirementBody); a specialization's (Binding.Specializations, SPEC 8.13.2). PLAN G557's parameter part makes the requirement's rules, the
 // specialization's default and every parameter attribute row tests here.
 // Prohibitions: a body's items belong to Parser.Blocks, the clauses after a header to Parser.Syntax.
 public static partial class Parser
@@ -44,14 +44,14 @@ public static partial class Parser
         /// modifier as this row; it takes no attribute prefix (DECISIONS R9-M4).</summary>
         Override,
 
-        /// <summary>FunctionRequirement (F.6.2): ParameterList&lt;RequirementParameter&gt;, whose defaults and attributes
+        /// <summary>FunctionRequirement (F.6.2): ParameterList&lt;PlainParameter&gt;, whose defaults and attributes
         /// Parser.ParseRequirementBody judges after the header.</summary>
         Requirement,
 
         /// <summary>ConstructorDeclaration (F.6.3): <c>init</c>, ParameterList&lt;Parameter&gt; without a receiver (SPEC 7.3), a BaseInitializer.</summary>
         Constructor,
 
-        /// <summary>SpecializationDeclaration (F.6.3): a Name, TypeArguments and SpecializationParameters without the <c>!</c> boundary,
+        /// <summary>SpecializationDeclaration (F.6.3): a Name, TypeArguments and PlainParameters without the <c>!</c> boundary,
         /// whose restated attributes and defaults Binding judges (SPEC 8.13.2).</summary>
         Specialization,
 
@@ -419,7 +419,7 @@ public static partial class Parser
 
     /// <summary>
     /// Parses one parameter: its external Name, optional internal Name, Type and default, the union of Appendix F's Parameter,
-    /// RequirementParameter, SpecializationParameter and AnonymousParameter, so a part its row's production lacks is kept for its judge.
+    /// PlainParameter and AnonymousParameter, so a part its row's production lacks is kept for its judge.
     /// The form judges an AnonymousParameter and the receiver shorthand here; the other rows' parts are judged where this file's
     /// contract names.
     /// </summary>
@@ -458,16 +458,25 @@ public static partial class Parser
 
         var internalName = externalName;
         var internalNameSpan = externalNameSpan;
-        if (reader.TryConsume(TokenKind.EqualsGreaterThan) && !reader.TryReadName(out internalName, out internalNameSpan))
+        var separator = reader.CurrentToken;
+        if ((reader.TryConsume(TokenKind.As) || reader.TryConsume(TokenKind.EqualsGreaterThan)) &&
+            !TryParseInternalName(ref reader, form, separator, externalName, externalNameSpan, out internalName, out internalNameSpan))
         {
             reader.SkipListItem();
             return false;
         }
 
-        // ReceiverShorthand: only a header with a receiver has it (SPEC 7.3.1), so a bare `self` elsewhere lacks its Type; a constructor
-        // has none (SPEC 7.3) and an Override reads F.6.3's OverrideDeclaration, which admits it whatever the host (6.4.1 judges that).
-        var allowsReceiverShorthand = form is (FunctionForm.Member or FunctionForm.Override or FunctionForm.Requirement or FunctionForm.Specialization) &&
-            externalName == "self" && internalName == "self";
+        // Only a header with a receiver has ReceiverShorthand (SPEC 7.3.1), so a bare `self` elsewhere lacks its Type; a constructor has
+        // none (SPEC 7.3) and an Override reads F.6.3's OverrideDeclaration, which admits it whatever the host (6.4.1 judges that).
+        var isReceiver = internalName == "self" &&
+            form is (FunctionForm.Member or FunctionForm.Override or FunctionForm.Requirement or FunctionForm.Specialization);
+        if (isReceiver && separator.Kind == TokenKind.EqualsGreaterThan)
+        {
+            // A receiver is not renamed (SPEC 7.3.1): the left Name of its former clause, reported above, names nothing.
+            (externalName, externalNameSpan) = (internalName, internalNameSpan);
+        }
+
+        var allowsReceiverShorthand = isReceiver && externalName == "self";
         Koto parameterType;
         if (reader.TryConsume(TokenKind.Colon))
         {
@@ -494,7 +503,7 @@ public static partial class Parser
         // header (ParseRequirementBody); a specialization's restated ones are Binding's requirement (SPEC 8.13.2) and an override's
         // are its header's OverrideHeader (F.6.3); the parser keeps them (PLAN G557's parameter part). A misplaced attribute already
         // reported before the list is kept here for the tree, not written on the parameter.
-        if (form == FunctionForm.Expression && (internalName != externalName || defaultValue is not null || attribute is not null))
+        if (form == FunctionForm.Expression && (separator.Kind == TokenKind.As || defaultValue is not null || attribute is not null))
         {
             reader.Unexpected(SyntaxForm.FunctionExpressionParameter, externalNameSpan);
         }
@@ -505,6 +514,38 @@ public static partial class Parser
             InternalNameSpan = internalNameSpan,
         };
         return true;
+    }
+
+    /// <summary>
+    /// Parses the internal Name after a clause's separator. A clause under <c>as</c> renames (SPEC 7.2.1); an AnonymousParameter has no
+    /// clause at all, which its own check reports. The former <c>=></c> is reported here once, and the clause is read as written.
+    /// </summary>
+    /// <returns><see langword="false"/> after an error that leaves no Name.</returns>
+    private static bool TryParseInternalName(
+        ref TokenReader reader,
+        FunctionForm form,
+        Token separator,
+        string externalName,
+        SourceSpan externalNameSpan,
+        [NotNullWhen(true)] out string? name,
+        out SourceSpan span)
+    {
+        var read = reader.TryReadName(out name, out span);
+        var renames = read && form != FunctionForm.Expression && name != externalName;
+        if (separator.Kind == TokenKind.EqualsGreaterThan)
+        {
+            // The candidate is offered only where `as` leaves a valid clause: a receiver is not renamed (SPEC 7.3.1).
+            var repairs = renames && name != "self" && reader.SameLine(externalNameSpan.End, span.Start)
+                ? reader.ReplaceToken(separator.Span, TokenKind.As.ToText())
+                : null;
+            reader.Unexpected(SyntaxForm.NamingArrow, separator.Span, repairs);
+        }
+        else if (read && !renames && form != FunctionForm.Expression)
+        {
+            reader.Unexpected(SyntaxForm.NonRenamingClause, span);
+        }
+
+        return read;
     }
 
     /// <summary>Parses the result Type after a function header's arrow; a line that ends at the arrow leaves a recovery Type.</summary>

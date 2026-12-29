@@ -742,7 +742,7 @@ public sealed partial class MirBuildTest(ITestOutputHelper output)
     public void AStaticsPlaceIsRootedAtTheSlotItsNameSelects()
     {
         var c = Compile("""
-            alias CS => Cache<i32>.S
+            alias CS = Cache<i32>.S
             struct Cache<T>
                 public group S
                     public var hits: i32 = 0

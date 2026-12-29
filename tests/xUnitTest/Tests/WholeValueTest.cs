@@ -183,14 +183,14 @@ public class WholeValueTest
 
     [Fact]
     public void SameSpellingFunctionKeepsOrdinaryBehavior()
-        => this.EmitsWholeUpdates("UserFunction", "func replace(x: i32 ! with => y: i32) -> i32 => x + y\nvar x: i32 = 1\nlet result = replace(x, with: x + 1)\nif x == 1 and result == 3 => Console.writeLine(\"ok\")", "ok\n");
+        => this.EmitsWholeUpdates("UserFunction", "func replace(x: i32 ! with as y: i32) -> i32 => x + y\nvar x: i32 = 1\nlet result = replace(x, with: x + 1)\nif x == 1 and result == 3 => Console.writeLine(\"ok\")", "ok\n");
 
     [Fact]
     public void AliasRetainsIntrinsicIdentity()
-        => this.EmitsWholeUpdates("Alias", "alias Standard => Kimi\nvar x: i32 = 1\n_ = Standard.Intrinsics.exchange(x@uniq, with: 2)\nif x == 2 => Console.writeLine(\"ok\")", "ok\n");
+        => this.EmitsWholeUpdates("Alias", "alias Standard = Kimi\nvar x: i32 = 1\n_ = Standard.Intrinsics.exchange(x@uniq, with: 2)\nif x == 2 => Console.writeLine(\"ok\")", "ok\n");
 
     [Theory]
-    [InlineData("Named", "alias Memory => Kimi.Intrinsics\n", "Memory.")]
+    [InlineData("Named", "alias Memory = Kimi.Intrinsics\n", "Memory.")]
     [InlineData("Opened", "alias Kimi.Intrinsics\n", "")]
     public void IntrinsicsGroupAliasesExecute(string name, string alias, string qualifier)
     {
@@ -202,7 +202,7 @@ public class WholeValueTest
 
     [Fact]
     public void SameSpellingGroupKeepsOrdinaryBehavior()
-        => this.EmitsWholeUpdates("UserGroup", "group Intrinsics\n    public func exchange(x: i32 ! with => y: i32) -> i32 => x + y\nvar x: i32 = 1\nlet result = Intrinsics.exchange(x, with: 2)\n_ = ::Kimi.Intrinsics.exchange(x@uniq, with: 4)\nif result == 3 and x == 4 => Console.writeLine(\"ok\")", "ok\n");
+        => this.EmitsWholeUpdates("UserGroup", "group Intrinsics\n    public func exchange(x: i32 ! with as y: i32) -> i32 => x + y\nvar x: i32 = 1\nlet result = Intrinsics.exchange(x, with: 2)\n_ = ::Kimi.Intrinsics.exchange(x@uniq, with: 4)\nif result == 3 and x == 4 => Console.writeLine(\"ok\")", "ok\n");
 
     [Fact]
     public void ReplacementDestructionAbortPreventsPlacement()

@@ -3505,7 +3505,7 @@ public sealed partial class RetentionTest
     [InlineData("", "Array<i32>", "[1]")]
     public void AnExchangeRetainsAsAUsersFunction(string prefix, string type, string value)
     {
-        const string Mine = "func mine<T>(target: uniq/T ! with => value: T) -> T => Kimi.Intrinsics.exchange(target, with: value@move)\n";
+        const string Mine = "func mine<T>(target: uniq/T ! with as value: T) -> T => Kimi.Intrinsics.exchange(target, with: value@move)\n";
         const string Trade = "func trade<T>(a: uniq/T, b: uniq/T) => Kimi.Intrinsics.swap(a, b)\n";
         var x = $"var x: {type} = {value}\nvar y: {type} = {value}\n";
         var mine = string.Join(" | ", Calls(Bind(prefix + Mine + x + $"let old = mine(x@uniq, with: {value})\n"), "mine"));

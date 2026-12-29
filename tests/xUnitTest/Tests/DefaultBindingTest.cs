@@ -221,7 +221,7 @@ public class DefaultBindingTest
 
     [Theory]
     [InlineData("func f(x: i32, y: i32 = x + 1) => ()")]
-    [InlineData("func f(! label => x: i32, y: i32 = x) => ()")]
+    [InlineData("func f(! label as x: i32, y: i32 = x) => ()")]
     [InlineData("func f(x: i32, y: i32 = x + 1, z: i32 = y + x) => ()")]
     [InlineData("func f<T>(x: T, y: T = x)\n    T is Copy\n    ()")]
     [InlineData("func f(x: i32, y: i32 = x) => ()\nf(1, 2)")]

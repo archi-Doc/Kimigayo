@@ -1,4 +1,4 @@
-alias Output => Kimi.Console
+alias Output = Kimi.Console
 
 struct Cell
     public let number: i32

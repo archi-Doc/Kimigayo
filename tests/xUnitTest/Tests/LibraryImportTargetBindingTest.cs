@@ -725,7 +725,7 @@ public class LibraryImportTargetBindingTest
     [Theory]
     [InlineData("value: i32", false)]
     [InlineData("! value: i32", false)]
-    [InlineData("value => local: i32", false)]
+    [InlineData("value as local: i32", false)]
     [InlineData("value: i32 = 1", true)]
     [InlineData("! value: i32 = 1", true)]
     public void ImportNameOmissionIsIndependentOfForbiddenDefaults(string parameter, bool invalid)
