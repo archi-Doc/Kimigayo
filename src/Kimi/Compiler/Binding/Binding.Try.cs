@@ -63,7 +63,7 @@ public sealed partial class Binding
         (plan.FailureType, plan.ErrorFit) = (null, default); // A reused plan keeps no earlier binding's failure path.
         if (plan.Target is not { } target)
         {
-            return; // The lint walk records the missing target, as for a written return there (KotoHelper.TransfersControl).
+            return; // The lint walk or the verification records the invalid transfer, as for a written return there (TransferTarget).
         }
 
         if (target is FunctionKoto function && RestsOnSupplier(this.symbols.GetValueOrDefault(function)?.Type, function.ReturnType))

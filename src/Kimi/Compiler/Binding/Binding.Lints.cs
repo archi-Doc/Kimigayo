@@ -467,18 +467,18 @@ public sealed partial class Binding
     }
 
     // The rows judged at one evaluated node: while true (SPEC 14.9.3), an owning write argument (SPEC 17.5, 22.10.4), a transfer's
-    // target (SPEC 14.5.2: none, or an unlabeled transfer whose selection or do discards its result), a label overlapping an enclosing one
-    // (SPEC 14.4) and the discard rows of an expression in Discard Context (SPEC 14.2.4), recorded at the expression inside its
-    // parentheses.
+    // target (SPEC 14.5.2: none, or an unlabeled transfer whose selection or do discards its result; one that leaves a verification's
+    // message is that verification's record, BindVerification), a label overlapping an enclosing one (SPEC 14.4) and the discard rows of
+    // an expression in Discard Context (SPEC 14.2.4), recorded at the expression inside its parentheses.
     private void LintNode(Koto node)
     {
         if (node is WhileKoto loop && KotoHelper.UnwrapParentheses(loop.Condition) is BoolLiteralKoto { Value: true })
         {
             this.lints.Add((node, LintRow.StaticWhileTrue, null));
         }
-        else if (KotoHelper.TransfersControl(node, out var resolved) && TransferTarget(node) is null)
+        else if (KotoHelper.TransfersControl(node, out var target) && (target is null || DiscardsTransfer(node, target)))
         {
-            this.lints.Add((node, resolved is null ? LintRow.InvalidJumpTarget : LintRow.DiscardedTransferTarget, null));
+            this.lints.Add((node, target is null ? LintRow.InvalidJumpTarget : LintRow.DiscardedTransferTarget, null));
         }
         else if (node is LabeledKoto label && Overlaps(label))
         {
