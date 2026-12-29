@@ -103,16 +103,16 @@ public sealed partial class Binding
 
     // SPEC 8.2.3, 15.6.4 step 3 (PLAN G2521): the identities that a contract of `callee` can meet, with the forms that they give the abstract Types
     // of its instance `types`; the one producer for every reading of an instance.
-    // Scopes: the constraint scope of `callee` and each that encloses it (its declaring Type's or Contract's, an enclosing function's), never
+    // Scopes: the constraint scope of the callee, `own`, and each that encloses it (its declaring Type's or Contract's, an enclosing function's), never
     // the caller's, which is `premises` (TyCtxt.InstanceScope) and reads the images alone.
     // Callables: any with a declaration and a substitution (TyCtxt.InstanceView's callers): a function, an accessor or a `drop` (visible, virtual
     // or a requirement) under its call's Subst, an Item's function under SubstOfItem, a Closure under its context, its definition's Types being
-    // `stated`. Null for one with no substitution, whose Types are its own (InView forms them in its own scope), and where those scopes identify
-    // no Type. A Function value and an abstract F have no declaration; their signature is in the terms of the scope that hands them.
+    // `stated`. None is asked for one with no substitution, whose Types are its own (InView forms them in its own scope), and where those scopes
+    // identify no Type (TyCtxt.InstanceView). A Function value and an abstract F have no declaration; their signature is in the terms of the scope that hands them.
     // Identities: each declared Type-identity fact of the scopes, then each abstract Type that the contract states with its form there
     // (StatedClasses), since what `T is C` supplies applies to every projection a query needs, however deep, and no list of facts holds
-    // it; never what a use in the body supplied (PLAN G3285). A contract states its own Types (`stated`: its inputs, its result, the
-    // signatures of what it hands), the facts' sides, each part that one of them stores (to StorageBound, and none of a Type past its
+    // it; never what a use in the body supplied (PLAN G3285). A contract states its own Types (`stated`: its inputs, its result, what
+    // the callables that it hands name), the facts' sides, each part that one of them stores (to StorageBound, and none of a Type past its
     // storage's Limit) and what a form shows, at any depth.
     // The call proves an identity whatever Origins its solve fixes: the caller's `W.(Fam).View{c}` is another application than the instance's
     // `W.(Fam).View{o1}`, and no premise of the caller names o1. So each side is read in the callee's scope, where it is written, and its
@@ -120,14 +120,8 @@ public sealed partial class Binding
     // bound to what stands there (Bind), and CalleeForm follows the bindings. Each Type is bound to its form, which is one for a class of the
     // callee's scope, never a fact's side to the other: `X.(Fam).View{z}` and `X.(Fam).View{a}` differ in an Origin alone, which no fit of an
     // abstract part tells apart, so a position that became the second would hold the first.
-    internal CalleeForms? CalleeFormsOf(Koto callee, ReadOnlySpan<BoundType> stated, Subst? types, BindingScope premises)
+    internal CalleeForms CalleeFormsOf(BindingScope own, ReadOnlySpan<BoundType> stated, Subst types, BindingScope premises)
     {
-        var own = this.ConstraintScope(callee);
-        if (types is null || !HasTypeIdentity(own))
-        {
-            return null;
-        }
-
         var forms = new CalleeForms(types);
         var (walk, seen) = (new List<(BoundType Type, int Depth)>(), new HashSet<BoundType>(ReferenceEqualityComparer.Instance));
         var met = new HashSet<(BoundType, BoundType)>();
@@ -1248,6 +1242,7 @@ public sealed partial class Binding
             return form;
         }
 
+        self = this.OwnerTarget(self, premises);
         List<(BoundConformance Identity, BoundType Reference)> known = [];
         this.KnownConformance(self, reference, default, known);
         BoundType? one = null;

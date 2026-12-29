@@ -2527,5 +2527,5 @@ An agent that built nothing of the plan went through the whole file on dev 92499
 
 - `Changes/2026-10-20 G172 Associated Value Inference Plan.md`: 取り込み済み (closed 2026-12-29), moved from `implementing/` with its status line changed; the whole file is now frozen. Its units: Q-1611 (W-682), Q-1655 (W-681, W-684), Q-1662 (W-687), Q-1668 (W-688), Q-1670 (W-690, W-693), Q-1694a, b, c (W-697, W-699, W-710), Q-1717 (W-710), Q-1724 (W-715, W-722).
 - Not met whole: row 78, a false `IncompatibleContractImplementation_Kd` beside a value at its limit; 15 stored programs of one form, refused either way: PLAN G3554.
-- Its cost: small dense rings of definitions take longer since Q-1724: PLAN G4018.
+- Its cost: small dense rings of definitions take longer since Q-1724: UNSETTLED_CODE UC10.
 - What the plan leaves as limits: PLAN G3554, G3934 to G3936, G3938, G3537, G3697, G3725, G3932, G3933, G3968, G3969, G3973, G1392, G1908, G1909, G838, G3781; UNSETTLED_CODE UC10 to UC17.
