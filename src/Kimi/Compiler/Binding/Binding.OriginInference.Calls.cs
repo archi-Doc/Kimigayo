@@ -123,7 +123,7 @@ public sealed partial class Binding
                 }
             }
 
-            var varying = this.VaryingBinders(Definition(inference.Use));
+            var varying = this.VaryingBinders(inference.Use);
             foreach (var bound in inference.Bounds)
             {
                 this.Relate(this.EndAtCall(inference, bound.Longer, bound.LongerVariable), this.EndAtCall(inference, bound.Shorter, bound.ShorterVariable), varying is null ? default : bound.Cases, false);
@@ -241,7 +241,7 @@ public sealed partial class Binding
             }
 
             this.callSolved = this.callNodes.Count;
-            var varying = this.VaryingBinders(Definition(call));
+            var varying = this.VaryingBinders(call);
             foreach (var node in this.callNodes)
             {
                 var row = this.Region(node.Region)!.ForCandidate;
