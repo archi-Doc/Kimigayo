@@ -167,58 +167,39 @@ public sealed partial class Binding
             return true;
         }
 
-        if (type.Kind is BoundTypeKind.Array or BoundTypeKind.Dictionary && kind == IntrinsicKind.Copy)
-        {
-            result = ConstraintProof.Refuted; // SPEC 4.5: Array is Non-Copy for every element Type.
-            return true;
-        }
-
         if (type.Semantics == SemanticsKind.Owner && type.Symbol?.LibraryDeclaration is KimiDeclarationId.FixedBuffer or KimiDeclarationId.WriteWindow or KimiDeclarationId.Utf8Writer)
         {
             result = ConstraintProof.Refuted; // Verified raw storage retains an exclusive external dependency.
             return true;
         }
 
-        if (type.Kind == BoundTypeKind.Slice && kind == IntrinsicKind.Copy)
+        if (kind == IntrinsicKind.Copy)
         {
-            result = ConstraintProof.Proven;
-            return true;
-        }
+            result = CopyByForm(type) switch
+            {
+                CopyGround.Yes => ConstraintProof.Proven,
+                CopyGround.No => ConstraintProof.Refuted,
 
-        if (type.Kind == BoundTypeKind.FunctionItem && kind == IntrinsicKind.Copy)
-        {
-            // SPEC 7.7.4: an Item stores nothing, so it is Copy; it is Owned when its call signature is, which the structural proof
-            // decides (OwnedForm).
-            result = ConstraintProof.Proven;
-            return true;
+                // SPEC 3.5.2 "only by opt-in": a struct or enum without a Copy declaration is not Copy, decided from the declaration alone, also
+                // while the headers are bound (G1220-1 O2). A Final pass registers every Copy declaration before its headers (BindConstraints);
+                // a Provisional one can leave a clause pending, so NominalCopy answers Unknown there.
+                CopyGround.Declaration when this.capabilityMode == BindingMode.Final && !(this.copyByType.TryGetValue((DeclarationContainerKoto)type.Symbol!.Declaration, out var copies) && copies.Count != 0)
+                    => ConstraintProof.Refuted,
+                _ => ConstraintProof.Unknown,
+            };
+            return result != ConstraintProof.Unknown;
         }
 
         if (type.Kind == BoundTypeKind.Primitive || (type.Kind == BoundTypeKind.Function && kind != IntrinsicKind.Owned))
         {
-            // A common Function Type hides what it holds: neither Copy (SPEC 3.5.2) nor Transferable (15.2.4).
-            result = type.Kind == BoundTypeKind.Function || (kind == IntrinsicKind.Copy && type.Name == "string") ? ConstraintProof.Refuted : ConstraintProof.Proven;
+            // A common Function Type hides what it holds: not Transferable (SPEC 15.2.4).
+            result = type.Kind == BoundTypeKind.Function ? ConstraintProof.Refuted : ConstraintProof.Proven;
             return true;
         }
 
         if (kind == IntrinsicKind.Transferable && type is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Rc or SemanticsKind.Raw })
         {
             result = ConstraintProof.Refuted; // SPEC 15.2.4: any reachable `rc` or raw pointer; a collection's own is exempt (StoredCount).
-            return true;
-        }
-
-        if (type.Kind == BoundTypeKind.Semantics && kind == IntrinsicKind.Copy)
-        {
-            result = type.Semantics is SemanticsKind.Ref or SemanticsKind.ObjRef or SemanticsKind.Raw ? ConstraintProof.Proven : ConstraintProof.Refuted;
-            return true;
-        }
-
-        if (kind == IntrinsicKind.Copy && this.capabilityMode == BindingMode.Final && type.Kind != BoundTypeKind.SemanticsAdaptation && !type.IsAbstract &&
-            type.Symbol?.Declaration is DeclarationContainerKoto container && !(this.copyByType.TryGetValue(container, out var copies) && copies.Count != 0))
-        {
-            // SPEC 3.5.2 "only by opt-in": a struct or enum without a Copy declaration is not Copy, decided from the declaration alone, also
-            // while the headers are bound (G1220-1 O2). A Final pass registers every Copy declaration before its headers (BindConstraints);
-            // a Provisional one can leave a clause pending, so NominalCopy answers Unknown there.
-            result = ConstraintProof.Refuted;
             return true;
         }
 
@@ -783,6 +764,7 @@ public sealed partial class Binding
     private ConstraintProof InstanceCapability(CapabilityWork work, ConstraintProof result)
         => result == ConstraintProof.Proven ? CombineProof(result, this.InstanceFormation(work.Type, work.Scope, QuerySite.Nested), true) : result;
 
+    // A use's Copy by every opt-in of its declaration, a failed one too, with the cause its reader rests on.
     private ConstraintProof NominalCopy(CapabilityWork work, DeclarationContainerKoto container)
     {
         if (HirTables.Symbol(container)?.Adt is not { } shape)
