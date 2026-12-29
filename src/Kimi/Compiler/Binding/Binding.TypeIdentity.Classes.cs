@@ -27,7 +27,7 @@ public sealed partial class Binding
         private readonly List<int> parent = new();
         private readonly List<(int A, int B)> pending = new();
         private readonly List<bool> incompleteClass = new(); // a meet resting on an Origin "no" while a declaration it read is not complete
-        private readonly List<bool> transparent = new(); // a pair application admitting exactly `owner`: its target (SPEC 8.2.3)
+        private readonly List<bool> transparent = new(); // a pair application admitting exactly `owner`: its target (SPEC 8.2.3); a Function Type over another binder than its shape's (Spelled)
         private readonly List<(BoundOrigin A, BoundOrigin B)> correspondence = new(); // the walked Function pairs' quantified Origins, by position
         private readonly List<Koto> inside = new(); // the binders of the Function Types that a part's walk is inside (Carries)
         private readonly List<(BoundType A, BoundType B)> parts = new(); // a meet's decomposition, read by its consumer and removed
@@ -2162,9 +2162,10 @@ public sealed partial class Binding
         private int ListedRoot(BoundType type)
             => this.ClassOf(type) is var root && root >= 0 && this.PremiseError(root) == One && !this.incompleteClass[root] ? root : -1;
 
-        private BoundType Target(BoundType type) => binding.OwnerTarget(type, this.scope!);
+        // The Type that a Type is read as: a pair layer admitting exactly `owner` as its target, a Function Type over its shape's binder.
+        private BoundType Target(BoundType type) => binding.Spelled(binding.OwnerTarget(type, this.scope!));
 
-        // A node is added with its subterms; a pair layer admitting exactly `owner` is its target from the start: joined with it,
+        // A node is added with its subterms; one that is read as another Type (Target) is that one from the start: joined with it, a node too,
         // and no constructor (no head, no proper part, no cycle edge).
         private int Add(BoundType type)
         {
@@ -2187,7 +2188,7 @@ public sealed partial class Binding
             this.transparent.Add(!ReferenceEquals(target, type));
             if (!ReferenceEquals(target, type))
             {
-                this.pending.Add((n, this.node[Component(type, 0)]));
+                this.pending.Add((n, this.Add(target)));
             }
 
             this.Work++;

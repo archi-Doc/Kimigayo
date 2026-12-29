@@ -61,7 +61,7 @@ internal sealed partial class TyCtxt
     private readonly Dictionary<BoundType, (BoundType Type, int Query)> settledTypes = new(); // Query: the one that alone reads it; 0, until an edit; -1, none.
     private readonly Dictionary<Subst, Subst> settledSubsts = new();
 
-    // Per nesting height and number of inputs, the binder of a settled Function Type's per-call Origins: the first Function Type syntax met.
+    // SignatureBinder's: per nesting height and number of inputs, the first Function Type syntax met.
     private readonly Dictionary<(int Nesting, int Inputs), Koto> binders = new();
     private int settling; // The Types whose parts Settled is settling now.
     private int settledQuery = 1; // The running query of Settled, or the next.
@@ -94,6 +94,19 @@ internal sealed partial class TyCtxt
     {
         this.instances.Clear();
         this.chains.Clear();
+    }
+
+    // SPEC 8.2.3, 15.3.4: the one binder by which the per-call Origins of the Function Types of this shape are named where two that differ in their writing
+    // alone are one Type: in the settled Types and in Binding's identity tables (Binding.Spelled). It holds until an edit.
+    internal Koto SignatureBinder(BoundType signature)
+    {
+        var key = (signature.Nesting, signature.Components[0].Components.Count);
+        if (!this.binders.TryGetValue(key, out var binder))
+        {
+            this.binders.Add(key, binder = signature.Binder!);
+        }
+
+        return binder;
     }
 
     // SPEC 3.3.1, 8.13.3: the Type with every Origin static, interned.
@@ -348,13 +361,7 @@ internal sealed partial class TyCtxt
     // and whose Item is a Function Type may change its height, by which its binder is chosen: a broken contract, for which it stays open.
     private BoundType SettleSignature(BoundType form)
     {
-        var key = (form.Nesting, form.Components[0].Components.Count);
-        if (!this.binders.TryGetValue(key, out var binder))
-        {
-            this.binders.Add(key, binder = form.Binder!);
-        }
-
-        this.signatures.Add((form.Binder!, binder));
+        this.signatures.Add((form.Binder!, this.SignatureBinder(form)));
         var settled = this.SettleParts(form);
         this.signatures.RemoveAt(this.signatures.Count - 1);
         if (settled.Nesting == form.Nesting)

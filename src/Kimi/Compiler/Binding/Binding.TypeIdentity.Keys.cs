@@ -278,11 +278,12 @@ public sealed partial class Binding
         }
     }
 
-    // The Type over its components' keys, whose class is asked again; the Type itself when no component's key differs.
+    // The Type over its components' keys, whose class is asked again; the Type itself when no component's key differs. A Function Type of no
+    // class, a closed one too, is keyed over its shape's binder (Spelled).
     private BoundType CongruentKey(BoundType type, IdentityClasses classes)
     {
         var count = type.Components.Count;
-        if (count == 0 || !type.ContainsParameter)
+        if (count == 0 || !(type.ContainsParameter || type.HoldsPerCall))
         {
             return type;
         }
@@ -297,18 +298,29 @@ public sealed partial class Binding
                 changed |= !ReferenceEquals(components[i], type.Components[i]);
             }
 
-            if (!changed)
-            {
-                return type;
-            }
-
-            var rebuilt = this.types.Rebuild(type, components.AsSpan(0, count), type.Origin, (BoundOrigin[])type.OriginArguments);
-            return classes.Representative(rebuilt) ?? rebuilt;
+            var rebuilt = changed ? this.types.Rebuild(type, components.AsSpan(0, count), type.Origin, (BoundOrigin[])type.OriginArguments) : type;
+            return (changed ? classes.Representative(rebuilt) : null) ?? this.Spelled(rebuilt);
         }
         finally
         {
             this.typeScratch.Return(components, clearArray: true);
         }
+    }
+
+    // SPEC 8.2.3 (Common Function Type: renaming changes nothing), 15.3.4: the per-call Origins of a signature are its own syntax's, so one Function Type
+    // has a BoundType for each writing, which no congruence joins. The identity tables read each over its shape's one binder (TyCtxt.SignatureBinder), as
+    // the settled Types are, so a key is the same in every table. A signature inside another names none of its Origins, which have no names (15.3.4), so
+    // none comes under another binder.
+    private BoundType Spelled(BoundType type)
+    {
+        var binder = type.Binder is null ? null : this.types.SignatureBinder(type);
+        if (ReferenceEquals(binder, type.Binder))
+        {
+            return type;
+        }
+
+        var restated = this.RestatedSignature(type, binder!, 0);
+        return this.types.Intern(type.Kind, null, type.Semantics, [restated.Components[0], restated.Components[1]], binder: binder);
     }
 
     // The table's part of the key: its least member per class (Representative) and the keys it keeps (cleared at Open with the rest).
