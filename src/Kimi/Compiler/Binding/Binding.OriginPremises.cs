@@ -975,7 +975,7 @@ public sealed partial class Binding
     // The law of a projection's atom, SPEC 15.2.3's first implication as a premise (PLAN G2452): each node that is an unresolved projection's atom outlives the meet of what the
     // projection's subject stores and its Origin arguments, a law of the Type that rests on no fact, so a contract has it too. And SPEC 8.2.3:
     // two projections that are one Type (EqualOrigins) have one atom, so `X(a)`'s outlives `X(b)`'s and the reverse where a == b is proven
-    // (PLAN G2414); each is compared with the atoms the graph named before it. SPEC 15.6.4: a projection at some choice of a callable
+    // (PLAN G2414); each is compared with the atoms equal to it modulo Origins that the graph named before it (AddAtom). SPEC 15.6.4: a projection at some choice of a callable
     // (Binding.ChoiceOf) may be each one that differs from it there alone, so it outlives what any of them does, and nothing leads back: a Loan at
     // one of them is none of a call that may have chosen another. Two projections of one choice are judged each alone, wider than one choice for
     // both. It takes each node of the graph once, from the first one it was not applied to, the nodes it adds included, so a subject's own
@@ -993,20 +993,19 @@ public sealed partial class Binding
             }
 
             this.AddMeetPremises(environment, node, projection.Components[0], projection.OriginArguments, OriginPremiseRule.Associated, environment.Use);
-            for (var other = 0; projection.CarriesAnyOrigin && other < node; other++)
+            for (var atom = projection.CarriesAnyOrigin ? environment.AddAtom(node, this.types.Erase(projection)) : -1; atom >= 0 && environment.Atoms[atom].Node != node; atom = environment.Atoms[atom].Next)
             {
-                if (closure.Origin(other)?.Projection is { } earlier && ReferenceEquals(this.types.Erase(projection), this.types.Erase(earlier)))
+                var other = environment.Atoms[atom].Node;
+                var earlier = closure.Origin(other)!.Projection!;
+                var (forth, back) = (this.EqualOrigins(environment, projection, earlier), this.EqualOrigins(environment, earlier, projection));
+                if (forth)
                 {
-                    var (forth, back) = (this.EqualOrigins(environment, projection, earlier), this.EqualOrigins(environment, earlier, projection));
-                    if (forth)
-                    {
-                        AddPremiseEdge(closure, node, other, OriginPremiseRule.Associated, every);
-                    }
+                    AddPremiseEdge(closure, node, other, OriginPremiseRule.Associated, every);
+                }
 
-                    if (back)
-                    {
-                        AddPremiseEdge(closure, other, node, OriginPremiseRule.Associated, every);
-                    }
+                if (back)
+                {
+                    AddPremiseEdge(closure, other, node, OriginPremiseRule.Associated, every);
                 }
             }
         }
@@ -1732,6 +1731,11 @@ public sealed partial class Binding
         // The nodes the law of a projection was applied to, in order (AddProjectionPremises).
         internal int Projections { get; set; }
 
+        // The atoms among them of the projections that hold an Origin, in order, each linked to those equal to it modulo Origins (AddAtom).
+        internal List<(int Node, BoundType Erased, int Previous, int Next)> Atoms { get; } = new();
+
+        private readonly Dictionary<BoundType, (int First, int Last)> atomsOf = new(ReferenceEqualityComparer.Instance);
+
         // A session environment's Origin state (originStateVersion) when it was built.
         internal int Version { get; set; }
 
@@ -1751,11 +1755,42 @@ public sealed partial class Binding
             this.Closure.Truncate(mark, this.Places);
             this.Places.Clear();
             (this.LocalPlaces, this.Projections) = (mark.Nodes, mark.Nodes);
+            for (var last = this.Atoms.Count - 1; last >= 0 && this.Atoms[last].Node >= mark.Nodes; last--)
+            {
+                var (_, erased, previous, _) = this.Atoms[last];
+                if (previous < 0)
+                {
+                    this.atomsOf.Remove(erased);
+                }
+                else
+                {
+                    this.Atoms[previous] = this.Atoms[previous] with { Next = -1 };
+                    this.atomsOf[erased] = (this.atomsOf[erased].First, previous);
+                }
+
+                this.Atoms.RemoveAt(last);
+            }
+        }
+
+        // Files the atom `node` of a projection behind those equal to it modulo Origins, and returns the first of them, itself where it is alone.
+        internal int AddAtom(int node, BoundType erased)
+        {
+            var (first, previous) = this.atomsOf.TryGetValue(erased, out var known) ? known : (this.Atoms.Count, -1);
+            if (previous >= 0)
+            {
+                this.Atoms[previous] = this.Atoms[previous] with { Next = this.Atoms.Count };
+            }
+
+            this.atomsOf[erased] = (first, this.Atoms.Count);
+            this.Atoms.Add((node, erased, previous, -1));
+            return first;
         }
 
         internal void Clear()
         {
             this.Closure.Clear();
+            this.Atoms.Clear();
+            this.atomsOf.Clear();
             this.Resolved.Clear();
             this.Types.Clear();
             this.Results.Clear();
