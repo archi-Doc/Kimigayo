@@ -686,8 +686,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     }
 
     // SPEC 8.2.3, 15.2.3: n projections of n Types in one class, each named beside one Type (star) or beside the next one (chain): the graph joins
-    // each with the class's key alone, by two edges, never with one another, so its nodes and edges grow linearly in n. The call reads a premise of
-    // another member of the class.
+    // each with the class's key alone, by two edges, never with one another, so its nodes and edges grow linearly in n.
     [Theory]
     [InlineData("star")]
     [InlineData("chain")]
