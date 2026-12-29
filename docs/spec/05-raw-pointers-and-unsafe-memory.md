@@ -14,7 +14,7 @@ The compiler enforces the safety model that Types and contracts express; unsafe 
 | C2 | Ownership of tracked values: transfer, Partial Move, no use after a Move | [§15.1](15-ownership-and-lifetime-analysis.md#151-initialization-and-move-analysis) |
 | C3 | Initialization of tracked Places: no read and no destruction of a Place that holds no value | [§15.1.1](15-ownership-and-lifetime-analysis.md#1511-initialization-state), [§16.3](16-scope-exit-and-destruction.md#163-destruction-declarations) |
 | C4 | The lifetimes of tracked borrows: Origins, their relations and inference, Reborrows | [§15.2](15-ownership-and-lifetime-analysis.md#152-origins) to [§15.4](15-ownership-and-lifetime-analysis.md#154-origin-completion-and-elision), [§15.6.3](15-ownership-and-lifetime-analysis.md#1563-reborrowing-and-region-splitting), [§15.6.5](15-ownership-and-lifetime-analysis.md#1565-judging-origin-relations) |
-| C5 | Access rights, shared or exclusive, as a Type gives them | [§15.1.5](15-ownership-and-lifetime-analysis.md#1515-access-operations-and-acquisition), [§13.5.5](13-operators-and-assignment.md#1355-follow), [§15.5](15-ownership-and-lifetime-analysis.md#155-exclusive-origins) |
+| C5 | Access rights, shared or exclusive, as a Type gives them | [§15.1.5](15-ownership-and-lifetime-analysis.md#1515-access-operations-and-acquisition), [§13.5.5](13-operators-and-assignment.md#1355-follow), [§15.6.2](15-ownership-and-lifetime-analysis.md#1562-place-overlap-and-conflicts) |
 | C6 | No conflict between a tracked access and a live Loan | [§15.6.2](15-ownership-and-lifetime-analysis.md#1562-place-overlap-and-conflicts) |
 | C7 | Where Loans go: into the Origins that the operations' relations name | [§15.6](15-ownership-and-lifetime-analysis.md#156-borrow-checking), [§15.6.4](15-ownership-and-lifetime-analysis.md#1564-calls) |
 | C8 | Each tracked operation of a body keeps within the body's public contract | [§8.11.3](08-generics-constraints-and-contracts.md#8113-checking-and-use), [§14.9](14-control-flow.md#149-result-validation), [§15.5](15-ownership-and-lifetime-analysis.md#155-exclusive-origins), [§15.6.1](15-ownership-and-lifetime-analysis.md#1561-origin-relations-and-well-formedness) |
@@ -29,7 +29,7 @@ The compiler enforces the safety model that Types and contracts express; unsafe 
 | U2 | Live storage: allocation, release, reallocation, and its life during a borrow | [§5.2.1](#521-access-conditions) (condition 2), [§5.6](#56-raw-storage-operations) |
 | U3 | Physical access: size and alignment | [§5.2.1](#521-access-conditions) (condition 2), [§5.4](#54-addresses-and-conversions) |
 | U4 | Valid values: initialization, representation and the conditions that a Type sets for its values | [§5.2](#52-raw-places), [§5.2.1](#521-access-conditions) (condition 2) |
-| U5 | Actual access rights: read and write authority, aliasing, exclusivity | [§5.2.1](#521-access-conditions) (conditions 3 and 4), [§5.2.2](#522-borrowing-raw-places) |
+| U5 | Actual access rights: read and write authority, aliasing, exclusivity | [§5.2.1](#521-access-conditions) (conditions 3 and 4), [§5.2.2](#522-borrowing-raw-places), [§15.5](15-ownership-and-lifetime-analysis.md#155-exclusive-origins) |
 | U6 | Untracked ownership: Take, placement, destruction, release and transfer | [§5.2.3](#523-taking-from-raw-places), [§5.6](#56-raw-storage-operations), [§5.7](#57-owning-raw-layers) |
 | U7 | Untracked dependencies: what is stored in untracked storage, read back from it or reused there | [§5.2.1](#521-access-conditions) (condition 5), [§5.2.2](#522-borrowing-raw-places) |
 | U8 | Safe values formed or given out again: borrows, Slices and owned values | [§5.2.2](#522-borrowing-raw-places), [§5.2.3](#523-taking-from-raw-places), [§5.6](#56-raw-storage-operations) |
@@ -71,7 +71,7 @@ func g()
 
 A `null` literal needs an expected raw pointer Type, or must be the operand of `@raw/U` (Typed Null Formation, [§5.4](#54-addresses-and-conversions)). Safe references (`ref`, `uniq`, `objref`, `objuniq`) are never null. A non-null raw pointer need not be valid.
 
-`==` and `!=` compare the addresses of two pointers of the same Type, or of a pointer and `null`; they read no pointee and work on null and dangling pointers. Null equals null and never equals a non-null pointer. Equal addresses imply neither equal provenance nor permission. Pointers have no ordering.
+`==` and `!=` compare the addresses of two pointers of the same Type, Origins aside, or of a pointer and `null`; they read no pointee and work on null and dangling pointers. Null equals null and never equals a non-null pointer. Equal addresses imply neither equal provenance, equal Origins nor permission. Pointers have no ordering.
 
 ```kimi
 let pointer: raw/i32 = null
@@ -149,7 +149,27 @@ Any other function that cannot keep its contract for some inputs is an unsafe fu
 
 ### 5.2.2. Borrowing raw Places
 
-`@ref`, `@uniq`, `@objref` and `@objuniq` may borrow a raw Place. The result's referent is a fresh anchor ([§3.4.2](03-types-and-values.md#342-lending-points)) for a new Loan, the only one in the result's own outer Origin. Only a `ref` or `objref` borrow may have the Origin `static` ([§15.2.3](15-ownership-and-lifetime-analysis.md#1523-static-and-owned)): a chain ([§15.6.5](15-ownership-and-lifetime-analysis.md#1565-judging-origin-relations)) that carries a `uniq` or `objuniq` one there is Refuted, and the code that forms it guarantees that no other fixed Origin to which a chain carries it is ever `static`, a Closure's result Origin and an enclosing body's region included. An exclusive reference, or a `Loan` over one, that the inputs contain in every state is evidence: its Origin, and every Origin that it outlives, is not `static`. The anchor is not compared with Places not derived from it ([§15.6.2](15-ownership-and-lifetime-analysis.md#1562-place-overlap-and-conflicts)). That the borrow's accesses meet the conditions of [§5.2.1](#521-access-conditions) while the result or any value keeping its Origin is used is the obligation of the code that forms it. Code that gives a borrow of storage reached through a raw pointer an Origin of its signature guarantees that storage for that Origin: storage reached at the Origin `a` may be lent at `b` only where the contract proves `a outlives b`. A constructor that takes the pointer from its caller, and gives the storage an Origin that no input names, cannot guarantee it: it is one that adopts a caller's pointer (Unsafe bodies keep their contracts, [§5.2.1](#521-access-conditions)). An Origin that stands only in a callable's signature keeps no Loan in the callable's value ([§15.6](15-ownership-and-lifetime-analysis.md#156-borrow-checking)), so a call of a Function value or Closure that lends storage reached through a captured raw pointer relies on a fact about its captures: the body that forms the value guarantees that storage for every later call. For `uniq` and `objuniq`, exclusivity rests on this obligation alone: no other path, including another raw pointer, accesses a Place overlapping the borrowed one. An exclusive borrow of a raw Place that a body lends through shared access must also satisfy [§15.5](15-ownership-and-lifetime-analysis.md#155-exclusive-origins). The authority to write the raw Place does not discharge this requirement.
+`@ref`, `@uniq`, `@objref` and `@objuniq` may borrow a raw Place. The result's referent is a fresh anchor ([§3.4.2](03-types-and-values.md#342-lending-points)) for a new Loan, the only one in the result's own outer Origin. Only a `ref` or `objref` borrow may have the Origin `static` ([§15.2.3](15-ownership-and-lifetime-analysis.md#1523-static-and-owned)). The code that forms a `uniq` or `objuniq` one guarantees that no chain ([§15.6.5](15-ownership-and-lifetime-analysis.md#1565-judging-origin-relations)) carries it there, whatever value an Origin of its contract, one that an omission gives ([§15.4.3](15-ownership-and-lifetime-analysis.md#1543-result-defaults)) included, a Closure's result Origin or an enclosing body's region takes. A safe line of the body or a caller can complete such a chain, and the compiler does not check it. The Origin of an exclusive reference, or of a `Loan` over one, that the inputs contain in every state, such as a `uniq/Self` receiver, is never `static`, nor is any Origin that it outlives. The anchor is not compared with Places not derived from it ([§15.6.2](15-ownership-and-lifetime-analysis.md#1562-place-overlap-and-conflicts)). That the borrow's accesses meet the conditions of [§5.2.1](#521-access-conditions) while the result or any value keeping its Origin is used is the obligation of the code that forms it. Code that gives a borrow of storage reached through a raw pointer an Origin of its signature guarantees that storage for that Origin: storage reached at the Origin `a` may be lent at `b` only where the contract proves `a outlives b`. A constructor that takes the pointer from its caller, and gives the storage an Origin that no input names, cannot guarantee it: it is one that adopts a caller's pointer (Unsafe bodies keep their contracts, [§5.2.1](#521-access-conditions)). An Origin that stands only in a callable's signature keeps no Loan in the callable's value ([§15.6](15-ownership-and-lifetime-analysis.md#156-borrow-checking)), so a call of a Function value or Closure that lends storage reached through a captured raw pointer relies on a fact about its captures: the body that forms the value guarantees that storage for every later call. For `uniq` and `objuniq`, exclusivity rests on this obligation alone: no other path, including another raw pointer, accesses a Place overlapping the borrowed one. An exclusive borrow of a raw Place that a body lends through shared access must also satisfy [§15.5](15-ownership-and-lifetime-analysis.md#155-exclusive-origins). The authority to write the raw Place does not discharge this requirement.
+
+```kimi
+// Gives a function that shows the entry whenever it is asked.
+func shower(entry: ref{static}/i32) -> (() -> i32) => func [entry] () -> i32 => entry@follow
+
+func firstOf(p: raw/Array<i32>) -> (() -> i32)
+    unsafe
+        let list = (*p)@uniq
+        return shower(list@follow[0]@ref)   // Accepted, but the obligation is broken: this carries list's Origin to `static`.
+
+func report()
+    let p = Raw.allocate<Array<i32>>(1)
+    unsafe
+        Raw.initialize(p, [7])
+        let show = firstOf(p)
+        (*p).clear()                        // No Loan conflict: the Type of show has no Origin that keeps the Loan.
+        _ = show()                          // Undefined behavior: the element is gone.
+```
+
+Where nobody writes the list any more, `shower((*p)[0]@ref)` is right.
 
 **Values stored through a supplied borrow.** When a body lends an exclusive borrow of a raw Place to a call or in its result, only the Origins of the borrow's Type keep the Loans of a value stored through it ([§15.6](15-ownership-and-lifetime-analysis.md#156-borrow-checking)). Unsafe code that later reads or takes from that storage, or gives safe code a borrow of it, meets condition 5 of [§5.2.1](#521-access-conditions) for every such value, as after a store through a raw pointer. Where a safe path to a borrowed raw Place remains that no contract shows, as `x` does in the example below, the code that forms the borrow meets that condition for every use through that path.
 
@@ -196,7 +216,7 @@ unsafe
 
 Bare `@raw` takes no Type and applies to the written slot: for `p: raw/T`, `p@raw` is `raw/raw/T`, and a referent is `r@follow@raw`. It checks like an immediately ending `@ref`, reads nothing and leaves no Loan; for a Temporary Value, the pointer is valid only while the temporary lives. In an effect summary it accesses `P` ([§8.11.2](08-generics-constraints-and-contracts.md#8112-confined)). Through a conformance, `x[k]@raw` selects `index` ([§4.7.1](04-arrays-indexing-and-slices.md#471-index-expression-resolution)) and the pointer has the authority of the reference that `index` returns ([§5.2.1](#521-access-conditions)), so a pointer that writes the element is taken through an exclusive borrow: `let u = x[k]@uniq`, then `u@follow@raw`.
 
-When `U` and the operand's pointee Type are the same after normalization (aliases expanded, and Origins proven equal treated as one), not merely of equal layout, `@raw/U` is an ordinary Copy and keeps the Origins in the pointee Type. An integer literal operand is fitted to `usize`. A conversion between raw pointer Types preserves address and provenance. No conversion reads a pointee, creates provenance or grants access; access as `U` still needs [§5.2](#52-raw-places) and [§5.2.1](#521-access-conditions).
+An Origin that `U` omits outside a nested signature is the operand's where `U` and the operand's pointee Type are the same after normalization, Origins aside, not merely of equal layout; otherwise it is inferred. An integer literal operand is fitted to `usize`. A conversion between raw pointer Types preserves address and provenance. No conversion reads a pointee, creates provenance or grants access; access as `U` still needs [§5.2](#52-raw-places) and [§5.2.1](#521-access-conditions).
 
 ```kimi
 var number: i32 = 1
@@ -212,10 +232,8 @@ r@follow += 1                 // r's Loan is live above.
 ```kimi
 func takeR2(b: ref/i32, c: ref/i32, q: raw/ref{c}/Option<ref{b}/i32>) => ()
 
-func equalPointee(b: ref/i32, k: ref/i32, c: ref/i32, p: raw/ref{b}/Option<ref{k}/i32>)
-    k outlives b
-    b outlives k
-    takeR2(b, c, p@raw/(ref/Option<ref{b}/i32>))   // Error: k and b are equal, so the pointee Types are the same and the conversion is a Copy keeping b, not c.
+func samePointee(b: ref/i32, k: ref/i32, c: ref/i32, p: raw/ref{b}/Option<ref{k}/i32>)
+    takeR2(b, c, p@raw/(ref/Option<ref{b}/i32>))   // Error: the omitted Origin is b, as in p, not c.
 ```
 
 ## 5.5. Integer addresses

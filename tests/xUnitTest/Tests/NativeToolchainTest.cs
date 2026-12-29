@@ -1506,204 +1506,212 @@ public sealed class NativeToolchainTest : IDisposable
         Assert.False(File.Exists(ArtifactPaths.Create(project, TargetProfile.Windows).Executable));
     }
 
-    // LinkAmbiguity (IMPL 20.4: an ambiguous native dependency is an error, never resolved by link order; design §1, Revisions 0-3a, its
-    // labels and base cells; fail-before: artifacts\tatara\linkambiguity-b\fail-before.txt): a symbol the link depends on, which no file
-    // loaded whole defines and two or more libraries define (each library's pick: the member its index names), fails the build before
-    // the link with one line per symbol, the record left incomplete and no executable, whatever the names (before and after kernel32
-    // and kimi_backend in name order) and at either level (rows 29, 30). Each row's libraries are Dependency's; row 22, which also has
-    // a Kind line, is AnInputInconsistentWithItsKindFailsBeforeTheLink's. LinkRoots' rows (LinkRoots design §1, Revision 1a, its labels
-    // and base cells; fail-before: artifacts\tatara\linkroots\fail-before.txt): a name a loaded member's /export: roots (31; 31b, clang's
-    // /EXPORT: of a dllexport definition: T's ruling 64), the link's own root _load_config_used (32: R-L) and a strong reference of the
-    // member that root loads (33); on the base each built, with the first library's definition.
-    [Theory]
-    [InlineData("3", "codec", "O2", "'GetLastError': defined by the libraries codec and kernel32.")]
-    [InlineData("3", "zlib", "O2", "'GetLastError': defined by the libraries kernel32 and zlib.")]
-    [InlineData("4", "codec", "O2", "'__imp_WriteFile': defined by the libraries codec and kernel32.")]
-    [InlineData("4", "zlib", "O2", "'__imp_WriteFile': defined by the libraries kernel32 and zlib.")]
-    [InlineData("6", "codec", "O2", "'__chkstk': defined by the libraries codec and kimi_backend.")]
-    [InlineData("6", "zlib", "O2", "'__chkstk': defined by the libraries kimi_backend and zlib.")]
-    [InlineData("7", "alpha", "O2", "'codec_add': defined by the libraries alpha and codec.")]
-    [InlineData("7", "zlib", "O2", "'codec_add': defined by the libraries codec and zlib.")]
-    [InlineData("8", "alpha", "O2", "'f': defined by the libraries alpha and codec.")]
-    [InlineData("15", "alpha", "O2", "'f': defined by the libraries alpha and codec.")]
-    [InlineData("17", "codec", "O2", "'codec_add': defined by the libraries codec and codec2.\nAmbiguous native symbol 'codec_sub': defined by the libraries codec and codec2.")]
-    [InlineData("23", "codec", "O2", "'__imp_VirtualProtect': defined by the libraries codec and kernel32.")]
-    [InlineData("24", "codec", "O2", "'VirtualProtect': defined by the libraries codec and kernel32.")]
-    [InlineData("24", "zlib", "O2", "'VirtualProtect': defined by the libraries kernel32 and zlib.")]
-    [InlineData("25b", "codec", "O2", "'VirtualProtect': defined by the libraries kernel32 and zlib.")]
-    [InlineData("26", "alpha", "O2", "'g': defined by the libraries alpha and codec.")]
-    [InlineData("27", "alpha", "O2", "'f': defined by the libraries alpha and codec.")]
-    [InlineData("28", "alpha", "O2", "'b': defined by the libraries alpha and codec.")]
-    [InlineData("29", "alpha", "O0", "'codec_add': defined by the libraries alpha and codec.")]
-    [InlineData("29", "alpha", "O2", "'codec_add': defined by the libraries alpha and codec.")]
-    [InlineData("30", "codec", "O0", "'__chkstk': defined by the libraries codec and kimi_backend.")]
-    [InlineData("30", "codec", "O2", "'__chkstk': defined by the libraries codec and kimi_backend.")]
-    [InlineData("31", "alpha", "O2", "'foo': defined by the libraries alpha and codec.")]
-    [InlineData("31b", "alpha", "O2", "'foo': defined by the libraries alpha and carrier.")]
-    [InlineData("32", "alpha", "O2", "'_load_config_used': defined by the libraries alpha and codec.")]
-    [InlineData("33", "alpha", "O2", "'lc_helper': defined by the libraries alpha and codec.")]
-    public async Task AnAmbiguousDependencyFailsBeforeTheLink(string row, string name, string level, string line)
+    // A class, so a collection, of its own, which runs beside the others (LongestCollectionsFirst).
+    public sealed class DependencyTests : IDisposable
     {
-        Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
-        await this.AssertFailsBeforeTheLink(await this.Dependency(row, name, level), "Ambiguous native symbol " + line);
-    }
+        private readonly NativeToolchainTest host = new();
 
-    // Kind (IMPL 20.4: a native dependency inconsistent with its declared Kind is an error; kind-design.md §1, Revision 0 with its
-    // corrections 1-3, its labels and base cells; fail-before: artifacts\tatara\linkkind\fail-before.txt): a unit the link loads (a
-    // library input that is no archive, each library's pick) that its library's Kind does not admit fails the build before the link with
-    // every line in its order (§3), the record left incomplete and no executable. Row 22 is LinkAmbiguity's (a DLL as static zlib), which
-    // gains its Kind line. k5w is row 5's object as the input itself (an import member the link loads whole); k2p is row 2 twice (two
-    // static import libraries, each defining both called symbols: a line per library naming both, and the ambiguity lines). k9's second
-    // line is NamedProvider's rule P (provider-design.md §1 row 23: K and P are two failures). On the base rows k2, k3, k5, k5w, k9 and
-    // k11 built (k9 with LLD's LNK4217 warning), k14 failed in LLD (an unknown file type), and 22 and k2p lacked their Kind lines.
-    // LinkRoots' k3x and k11lc (LinkRoots design §1, K's note): an import member loaded only through a loaded member's /export: (k3x)
-    // and code loaded only through the link's root _load_config_used (k11lc) are judged as every pick is; on the base both built.
-    // k11lcb (C-572 N2) is k11lc with its stub's member LLVM bitcode, unsupported (B) and invalid (Kind): a bitcode unit keeps class
-    // Code, so K judges it apart from B and its library gets both lines.
-    [Theory]
-    [InlineData("k2", "codec", "Native library 'codec' is declared static, but the link would load import members from it for 'codec_add'.")]
-    [InlineData("k2p", "codec", "Native library 'codec' is declared static, but the link would load import members from it for 'codec_add' and 'codec_sub'.\nNative library 'zlib' is declared static, but the link would load import members from it for 'codec_add' and 'codec_sub'.\nAmbiguous native symbol 'codec_add': defined by the libraries codec and zlib.\nAmbiguous native symbol 'codec_sub': defined by the libraries codec and zlib.")]
-    [InlineData("k3", "codec", "Native library 'codec' is declared static, but the link would load import members from it for 'GetTickCount'.")]
-    [InlineData("k5", "codec", "Native library 'codec' is declared static, but the link would load import members from it for 'codec_add'.")]
-    [InlineData("k5w", "codec", "Native library 'codec' is declared static, but its input is an import member, which the link loads whole.")]
-    [InlineData("k9", "codec", "Native library 'codec' is declared import, but its input is an object, which the link loads whole.\nNative function 'codec_add' is imported from codec, which does not define '__imp_codec_add'; codec defines 'codec_add'.")]
-    [InlineData("k11", "codec", "Native library 'codec' is declared import, but the link would load code from it for 'codec_version'.")]
-    [InlineData("k14", "codec", "Native library 'codec' is declared import, but its input is a linked image (a DLL or shared object), not a library.")]
-    [InlineData("22", "alpha", "Native library 'zlib' is declared static, but its input is a linked image (a DLL or shared object), not a library.\nAmbiguous native symbol 'codec_add': defined by the libraries alpha and codec.")]
-    [InlineData("k3x", "codec", "Native library 'codec' is declared static, but the link would load import members from it for 'GetTickCount'.")]
-    [InlineData("k11lc", "lcfg", "Native library 'lcfg' is declared import, but the link would load code from it for '_load_config_used'.")]
-    [InlineData("k11lcb", "lcfg", "Native library 'lcfg' holds LLVM bitcode that the link would load, which is not supported.\nNative library 'lcfg' is declared import, but the link would load code from it for '_load_config_used'.")]
-    public async Task AnInputInconsistentWithItsKindFailsBeforeTheLink(string row, string name, string lines)
-    {
-        Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
-        await this.AssertFailsBeforeTheLink(await this.Dependency(row, name, "O2"), lines);
-    }
+        public void Dispose() => this.host.Dispose();
 
-    // LinkRoots (IMPL 20.4: an unsupported native dependency is an error; LinkRoots design §1, Revision 1a, its labels and base cells,
-    // R-E, §2.4, §2.8 and T's ruling 67a; fail-before: artifacts\tatara\linkroots\fail-before.txt): a library whose loaded unit carries
-    // /entry: (D: lld-link keeps or replaces the program's entry by the pass that loads the unit) or is LLVM bitcode (B: LTO's code
-    // generation adds references no symbol table lists) fails the build before the link with its line, a pick's or a whole input's (34w,
-    // 34we, 35w, 35wp) alike. The unit still joins, so its own references are resolved (34x, 35x), and rule P judges its library beside
-    // the line (34p, 35p, 34w, 35wp); the /entry: name itself is not resolved (R-D: no ambiguity line for ent2, which alpha and codec
-    // define in 34). Every line of the row, AssertFailsBeforeTheLink counting each (D and B begin with "Native library '"). On the base
-    // 34 and 34we built and ran "ok", 34b built and started at ent2 (exit 11), 35 and 35w built (LTO's floor call taking the first
-    // library's), and the other rows gave only their second line. G1412 (DECISIONS T-M67): a loaded member's /subsystem: and /stack:
-    // are D tokens too, a line each (36); on the base 36 built a GUI image with a 4 MiB stack.
-    // G1394 (DECISIONS T-M68): p24b, codec.lib with an m2 defining codec_add appended after the index that names m1 only, is an archive
-    // whose symbol index does not agree with its members: its line alone, P not judging codec (T's ruling 61); on the base P's line.
-    [Theory]
-    [InlineData("34", "carrier", "Native library 'carrier' holds the linker directive '/entry:ent2' in an object that the link would load, which is not supported.")]
-    [InlineData("34b", "lcfge", "Native library 'lcfge' holds the linker directive '/entry:ent2' in an object that the link would load, which is not supported.")]
-    [InlineData("34x", "carrier", "Native library 'carrier' holds the linker directive '/entry:ent2' in an object that the link would load, which is not supported.\nAmbiguous native symbol 'zz': defined by the libraries alpha and codec.")]
-    [InlineData("34p", "carrier", "Native library 'carrier' holds the linker directive '/entry:ent2' in an object that the link would load, which is not supported.\nNative function 'carrier_g' is imported from carrier, which does not define 'carrier_g'; zeta defines 'carrier_g'.")]
-    [InlineData("34w", "carrier", "Native library 'carrier' holds the linker directive '/entry:ent2' in an object that the link would load, which is not supported.\nNative function 'carrier_g' is imported from carrier, which does not define 'carrier_g'; zeta defines 'carrier_g'.")]
-    [InlineData("34we", "carrier", "Native library 'carrier' holds the linker directive '/entry:ent2' in an object that the link would load, which is not supported.")]
-    [InlineData("35", "alpha", "Native library 'alpha' holds LLVM bitcode that the link would load, which is not supported.")]
-    [InlineData("35w", "alpha", "Native library 'alpha' holds LLVM bitcode that the link would load, which is not supported.")]
-    [InlineData("35x", "alpha", "Native library 'alpha' holds LLVM bitcode that the link would load, which is not supported.\nAmbiguous native symbol 'zz': defined by the libraries codec and zeta.")]
-    [InlineData("35p", "alpha", "Native library 'alpha' holds LLVM bitcode that the link would load, which is not supported.\nNative function 'alpha_g' is imported from alpha, which does not define 'alpha_g'; zeta defines 'alpha_g'.")]
-    [InlineData("35wp", "alpha", "Native library 'alpha' holds LLVM bitcode that the link would load, which is not supported.\nNative function 'alpha_g' is imported from alpha, which does not define 'alpha_g'; zeta defines 'alpha_g'.")]
-    [InlineData("36", "carrier", "Native library 'carrier' holds the linker directive '/stack:4194304,65536' in an object that the link would load, which is not supported.\nNative library 'carrier' holds the linker directive '/subsystem:windows' in an object that the link would load, which is not supported.")]
-    [InlineData("p24b", "codec", "Native library 'codec' is an archive whose symbol index does not agree with its members, which is not supported.")]
-    public async Task AnUnsupportedLibraryFailsBeforeTheLink(string row, string name, string lines)
-    {
-        Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
-        await this.AssertFailsBeforeTheLink(await this.Dependency(row, name, "O2"), lines);
-    }
-
-    // Kind's valid rows (kind-design.md §1): an archive's import member no loaded unit references (k4), a bare object as a static input
-    // (k6), an import library (k7), a mixed library whose loaded members are its imports (k10), a long-format import library, objects
-    // whose definitions lie in .idata sections (k12; P-K3: built from clang objects), and k5w's object as an import input (k5wi): each
-    // builds; k4 and k6 run (the others import from a codec.dll no test has).
-    [Theory]
-    [InlineData("k4", true)]
-    [InlineData("k5wi", false)]
-    [InlineData("k6", true)]
-    [InlineData("k7", false)]
-    [InlineData("k10", false)]
-    [InlineData("k12", false)]
-    public async Task AnInputConsistentWithItsKindBuilds(string row, bool runs)
-    {
-        Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
-        var project = await this.Dependency(row, "codec", "O2");
-        Assert.True(await project.Build(TestContext.Current.CancellationToken), this.console.Text);
-        Assert.True(File.Exists(ArtifactPaths.Create(project, TargetProfile.Windows).Executable));
-        if (runs)
+        // LinkAmbiguity (IMPL 20.4: an ambiguous native dependency is an error, never resolved by link order; design §1, Revisions 0-3a, its
+        // labels and base cells; fail-before: artifacts\tatara\linkambiguity-b\fail-before.txt): a symbol the link depends on, which no file
+        // loaded whole defines and two or more libraries define (each library's pick: the member its index names), fails the build before
+        // the link with one line per symbol, the record left incomplete and no executable, whatever the names (before and after kernel32
+        // and kimi_backend in name order) and at either level (rows 29, 30). Each row's libraries are Dependency's; row 22, which also has
+        // a Kind line, is AnInputInconsistentWithItsKindFailsBeforeTheLink's. LinkRoots' rows (LinkRoots design §1, Revision 1a, its labels
+        // and base cells; fail-before: artifacts\tatara\linkroots\fail-before.txt): a name a loaded member's /export: roots (31; 31b, clang's
+        // /EXPORT: of a dllexport definition: T's ruling 64), the link's own root _load_config_used (32: R-L) and a strong reference of the
+        // member that root loads (33); on the base each built, with the first library's definition.
+        [Theory]
+        [InlineData("3", "codec", "O2", "'GetLastError': defined by the libraries codec and kernel32.")]
+        [InlineData("3", "zlib", "O2", "'GetLastError': defined by the libraries kernel32 and zlib.")]
+        [InlineData("4", "codec", "O2", "'__imp_WriteFile': defined by the libraries codec and kernel32.")]
+        [InlineData("4", "zlib", "O2", "'__imp_WriteFile': defined by the libraries kernel32 and zlib.")]
+        [InlineData("6", "codec", "O2", "'__chkstk': defined by the libraries codec and kimi_backend.")]
+        [InlineData("6", "zlib", "O2", "'__chkstk': defined by the libraries kimi_backend and zlib.")]
+        [InlineData("7", "alpha", "O2", "'codec_add': defined by the libraries alpha and codec.")]
+        [InlineData("7", "zlib", "O2", "'codec_add': defined by the libraries codec and zlib.")]
+        [InlineData("8", "alpha", "O2", "'f': defined by the libraries alpha and codec.")]
+        [InlineData("15", "alpha", "O2", "'f': defined by the libraries alpha and codec.")]
+        [InlineData("17", "codec", "O2", "'codec_add': defined by the libraries codec and codec2.\nAmbiguous native symbol 'codec_sub': defined by the libraries codec and codec2.")]
+        [InlineData("23", "codec", "O2", "'__imp_VirtualProtect': defined by the libraries codec and kernel32.")]
+        [InlineData("24", "codec", "O2", "'VirtualProtect': defined by the libraries codec and kernel32.")]
+        [InlineData("24", "zlib", "O2", "'VirtualProtect': defined by the libraries kernel32 and zlib.")]
+        [InlineData("25b", "codec", "O2", "'VirtualProtect': defined by the libraries kernel32 and zlib.")]
+        [InlineData("26", "alpha", "O2", "'g': defined by the libraries alpha and codec.")]
+        [InlineData("27", "alpha", "O2", "'f': defined by the libraries alpha and codec.")]
+        [InlineData("28", "alpha", "O2", "'b': defined by the libraries alpha and codec.")]
+        [InlineData("29", "alpha", "O0", "'codec_add': defined by the libraries alpha and codec.")]
+        [InlineData("29", "alpha", "O2", "'codec_add': defined by the libraries alpha and codec.")]
+        [InlineData("30", "codec", "O0", "'__chkstk': defined by the libraries codec and kimi_backend.")]
+        [InlineData("30", "codec", "O2", "'__chkstk': defined by the libraries codec and kimi_backend.")]
+        [InlineData("31", "alpha", "O2", "'foo': defined by the libraries alpha and codec.")]
+        [InlineData("31b", "alpha", "O2", "'foo': defined by the libraries alpha and carrier.")]
+        [InlineData("32", "alpha", "O2", "'_load_config_used': defined by the libraries alpha and codec.")]
+        [InlineData("33", "alpha", "O2", "'lc_helper': defined by the libraries alpha and codec.")]
+        public async Task AnAmbiguousDependencyFailsBeforeTheLink(string row, string name, string level, string line)
         {
-            await RunsOk(ArtifactPaths.Create(project, TargetProfile.Windows).Executable);
+            Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
+            await this.host.AssertFailsBeforeTheLink(await this.host.Dependency(row, name, level), "Ambiguous native symbol " + line);
         }
-    }
 
-    // A bare short import file (row 2's import library's codec_add member alone, its bytes as llvm-lib /def writes them; C-544 PB3) is
-    // no library, whatever its Kind (T's rulings 53 and 54): LLD refuses it with its fatal(), after which Tatara refuses every later
-    // call of its process, so the step reports it before the link, as it reports an image input (k14). On a24ce9194 k2m (static) failed
-    // before the link with the whole-input Import line and k7m (import) reached LLD's fatal, as both did on 330801e63; the rows have
-    // their own theory so that a fail-before run on such a base runs them last.
-    [Theory]
-    [InlineData("k2m", "Native library 'codec' is declared static, but its input is a bare import member, not a library.")]
-    [InlineData("k7m", "Native library 'codec' is declared import, but its input is a bare import member, not a library.")]
-    public async Task AShortImportFileFailsBeforeTheLink(string row, string line)
-    {
-        Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
-        await this.AssertFailsBeforeTheLink(await this.Dependency(row, "codec", "O2"), line);
-    }
+        // Kind (IMPL 20.4: a native dependency inconsistent with its declared Kind is an error; kind-design.md §1, Revision 0 with its
+        // corrections 1-3, its labels and base cells; fail-before: artifacts\tatara\linkkind\fail-before.txt): a unit the link loads (a
+        // library input that is no archive, each library's pick) that its library's Kind does not admit fails the build before the link with
+        // every line in its order (§3), the record left incomplete and no executable. Row 22 is LinkAmbiguity's (a DLL as static zlib), which
+        // gains its Kind line. k5w is row 5's object as the input itself (an import member the link loads whole); k2p is row 2 twice (two
+        // static import libraries, each defining both called symbols: a line per library naming both, and the ambiguity lines). k9's second
+        // line is NamedProvider's rule P (provider-design.md §1 row 23: K and P are two failures). On the base rows k2, k3, k5, k5w, k9 and
+        // k11 built (k9 with LLD's LNK4217 warning), k14 failed in LLD (an unknown file type), and 22 and k2p lacked their Kind lines.
+        // LinkRoots' k3x and k11lc (LinkRoots design §1, K's note): an import member loaded only through a loaded member's /export: (k3x)
+        // and code loaded only through the link's root _load_config_used (k11lc) are judged as every pick is; on the base both built.
+        // k11lcb (C-572 N2) is k11lc with its stub's member LLVM bitcode, unsupported (B) and invalid (Kind): a bitcode unit keeps class
+        // Code, so K judges it apart from B and its library gets both lines.
+        [Theory]
+        [InlineData("k2", "codec", "Native library 'codec' is declared static, but the link would load import members from it for 'codec_add'.")]
+        [InlineData("k2p", "codec", "Native library 'codec' is declared static, but the link would load import members from it for 'codec_add' and 'codec_sub'.\nNative library 'zlib' is declared static, but the link would load import members from it for 'codec_add' and 'codec_sub'.\nAmbiguous native symbol 'codec_add': defined by the libraries codec and zlib.\nAmbiguous native symbol 'codec_sub': defined by the libraries codec and zlib.")]
+        [InlineData("k3", "codec", "Native library 'codec' is declared static, but the link would load import members from it for 'GetTickCount'.")]
+        [InlineData("k5", "codec", "Native library 'codec' is declared static, but the link would load import members from it for 'codec_add'.")]
+        [InlineData("k5w", "codec", "Native library 'codec' is declared static, but its input is an import member, which the link loads whole.")]
+        [InlineData("k9", "codec", "Native library 'codec' is declared import, but its input is an object, which the link loads whole.\nNative function 'codec_add' is imported from codec, which does not define '__imp_codec_add'; codec defines 'codec_add'.")]
+        [InlineData("k11", "codec", "Native library 'codec' is declared import, but the link would load code from it for 'codec_version'.")]
+        [InlineData("k14", "codec", "Native library 'codec' is declared import, but its input is a linked image (a DLL or shared object), not a library.")]
+        [InlineData("22", "alpha", "Native library 'zlib' is declared static, but its input is a linked image (a DLL or shared object), not a library.\nAmbiguous native symbol 'codec_add': defined by the libraries alpha and codec.")]
+        [InlineData("k3x", "codec", "Native library 'codec' is declared static, but the link would load import members from it for 'GetTickCount'.")]
+        [InlineData("k11lc", "lcfg", "Native library 'lcfg' is declared import, but the link would load code from it for '_load_config_used'.")]
+        [InlineData("k11lcb", "lcfg", "Native library 'lcfg' holds LLVM bitcode that the link would load, which is not supported.\nNative library 'lcfg' is declared import, but the link would load code from it for '_load_config_used'.")]
+        public async Task AnInputInconsistentWithItsKindFailsBeforeTheLink(string row, string name, string lines)
+        {
+            Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
+            await this.host.AssertFailsBeforeTheLink(await this.host.Dependency(row, name, "O2"), lines);
+        }
 
-    // NamedProvider (SPEC 22.6, IMPL 21.2: an import is resolved in the library it names; provider-design.md Revision 2 §1, its labels
-    // and base cells, with T's rulings 61, 62 and 65; fail-before: artifacts\tatara\provider\fail-before.txt): a declared import whose
-    // named library neither has an input the link loads whole defining its referenced form (__imp_X for an import library, X for a
-    // static one) nor picks it fails the build before the link with one line, naming the libraries that define the form and, for an
-    // import form, those that define the symbol, at every level alike (P reads the declarations, never the object: p14's only call O2
-    // removes). Row p<n> is design row n (p2i: row 2 with codec an import library); k8, k8o2, k13 and k13p are Kind's rows (design rows 5
-    // and 4), whose K2 line P replaces. On the base p2, p3, p2i and p14 at O2 built, p6 and p14 at O0 failed in LLD (an undefined
-    // codec_add), and the k rows had K2's line.
-    [Theory]
-    [InlineData("p2", "codec", "O2", "Native function 'codec_add' is imported from codec, which does not define 'codec_add'; zlib defines 'codec_add'.")]
-    [InlineData("p3", "codec", "O2", "Native function 'codec_add' is imported from codec, which does not define 'codec_add'; zlib defines 'codec_add'.")]
-    [InlineData("p2i", "codec", "O2", "Native function 'codec_add' is imported from codec, which does not define '__imp_codec_add'; zlib defines '__imp_codec_add', and zlib defines 'codec_add'.")]
-    [InlineData("k13", "codec", "O2", "Native function 'codec_add' is imported from codec, which does not define '__imp_codec_add'; zlib defines 'codec_add'.")]
-    [InlineData("k13p", "codec", "O2", "Native function 'codec_add' is imported from codec, which does not define '__imp_codec_add'; alpha and zlib define 'codec_add'.")]
-    [InlineData("k8", "codec", "O2", "Native function 'codec_add' is imported from codec, which does not define '__imp_codec_add'; codec defines 'codec_add'.")]
-    [InlineData("k8o2", "codec", "O2", "Native function 'codec_add' is imported from codec, which does not define '__imp_codec_add'; codec defines 'codec_add'.")]
-    [InlineData("p6", "codec", "O2", "Native function 'codec_add' is imported from codec, which does not define 'codec_add'.")]
-    [InlineData("p14", "codec", "O0", "Native function 'codec_add' is imported from codec, which does not define 'codec_add'.")]
-    [InlineData("p14", "codec", "O2", "Native function 'codec_add' is imported from codec, which does not define 'codec_add'.")]
-    public async Task AnImportItsLibraryDoesNotDefineFailsBeforeTheLink(string row, string name, string level, string lines)
-    {
-        Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
-        await this.AssertFailsBeforeTheLink(await this.Dependency(row, name, level), lines);
-    }
+        // LinkRoots (IMPL 20.4: an unsupported native dependency is an error; LinkRoots design §1, Revision 1a, its labels and base cells,
+        // R-E, §2.4, §2.8 and T's ruling 67a; fail-before: artifacts\tatara\linkroots\fail-before.txt): a library whose loaded unit carries
+        // /entry: (D: lld-link keeps or replaces the program's entry by the pass that loads the unit) or is LLVM bitcode (B: LTO's code
+        // generation adds references no symbol table lists) fails the build before the link with its line, a pick's or a whole input's (34w,
+        // 34we, 35w, 35wp) alike. The unit still joins, so its own references are resolved (34x, 35x), and rule P judges its library beside
+        // the line (34p, 35p, 34w, 35wp); the /entry: name itself is not resolved (R-D: no ambiguity line for ent2, which alpha and codec
+        // define in 34). Every line of the row, AssertFailsBeforeTheLink counting each (D and B begin with "Native library '"). On the base
+        // 34 and 34we built and ran "ok", 34b built and started at ent2 (exit 11), 35 and 35w built (LTO's floor call taking the first
+        // library's), and the other rows gave only their second line. G1412 (DECISIONS T-M67): a loaded member's /subsystem: and /stack:
+        // are D tokens too, a line each (36); on the base 36 built a GUI image with a 4 MiB stack.
+        // G1394 (DECISIONS T-M68): p24b, codec.lib with an m2 defining codec_add appended after the index that names m1 only, is an archive
+        // whose symbol index does not agree with its members: its line alone, P not judging codec (T's ruling 61); on the base P's line.
+        [Theory]
+        [InlineData("34", "carrier", "Native library 'carrier' holds the linker directive '/entry:ent2' in an object that the link would load, which is not supported.")]
+        [InlineData("34b", "lcfge", "Native library 'lcfge' holds the linker directive '/entry:ent2' in an object that the link would load, which is not supported.")]
+        [InlineData("34x", "carrier", "Native library 'carrier' holds the linker directive '/entry:ent2' in an object that the link would load, which is not supported.\nAmbiguous native symbol 'zz': defined by the libraries alpha and codec.")]
+        [InlineData("34p", "carrier", "Native library 'carrier' holds the linker directive '/entry:ent2' in an object that the link would load, which is not supported.\nNative function 'carrier_g' is imported from carrier, which does not define 'carrier_g'; zeta defines 'carrier_g'.")]
+        [InlineData("34w", "carrier", "Native library 'carrier' holds the linker directive '/entry:ent2' in an object that the link would load, which is not supported.\nNative function 'carrier_g' is imported from carrier, which does not define 'carrier_g'; zeta defines 'carrier_g'.")]
+        [InlineData("34we", "carrier", "Native library 'carrier' holds the linker directive '/entry:ent2' in an object that the link would load, which is not supported.")]
+        [InlineData("35", "alpha", "Native library 'alpha' holds LLVM bitcode that the link would load, which is not supported.")]
+        [InlineData("35w", "alpha", "Native library 'alpha' holds LLVM bitcode that the link would load, which is not supported.")]
+        [InlineData("35x", "alpha", "Native library 'alpha' holds LLVM bitcode that the link would load, which is not supported.\nAmbiguous native symbol 'zz': defined by the libraries codec and zeta.")]
+        [InlineData("35p", "alpha", "Native library 'alpha' holds LLVM bitcode that the link would load, which is not supported.\nNative function 'alpha_g' is imported from alpha, which does not define 'alpha_g'; zeta defines 'alpha_g'.")]
+        [InlineData("35wp", "alpha", "Native library 'alpha' holds LLVM bitcode that the link would load, which is not supported.\nNative function 'alpha_g' is imported from alpha, which does not define 'alpha_g'; zeta defines 'alpha_g'.")]
+        [InlineData("36", "carrier", "Native library 'carrier' holds the linker directive '/stack:4194304,65536' in an object that the link would load, which is not supported.\nNative library 'carrier' holds the linker directive '/subsystem:windows' in an object that the link would load, which is not supported.")]
+        [InlineData("p24b", "codec", "Native library 'codec' is an archive whose symbol index does not agree with its members, which is not supported.")]
+        public async Task AnUnsupportedLibraryFailsBeforeTheLink(string row, string name, string lines)
+        {
+            Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
+            await this.host.AssertFailsBeforeTheLink(await this.host.Dependency(row, name, "O2"), lines);
+        }
 
-    // LinkAmbiguity's valid rows (design §1): an unreferenced definition (10), one library's two definers (11, its pick the member its
-    // index names, 25a), a weak reference (16), COMDAT copies across libraries (20, 21) and an /alternatename: whose source a library
-    // defines (28's twin) are no ambiguous dependency: each builds and runs. NamedProvider's p24a (provider-design.md §1 row 24's first
-    // half): codec's m2 and m3 define codec_add and its pick, the member its index names (m3), defines it, so codec defines its import.
-    // LinkRoots' valid rows (LinkRoots design §1): 31b's carrier alone, whose loaded member defines the foo it exports (31t), one
-    // library's load configuration (33t), and an /entry: member and a bitcode member that no reference loads (34t, 35t: KR1); a loaded
-    // member carrying only admitted directives (36a; DECISIONS T-M67: /failifmismatch: and /editandcontinue list nothing). G1378:
-    // no build leaves an import library beside its executable (lld-link writes <stem>.<guid>.lib beside an image that exports a
-    // symbol, 31t's, unless /noimplib; the staged copies are in <stem>.native\).
-    [Theory]
-    [InlineData("10")]
-    [InlineData("11")]
-    [InlineData("16")]
-    [InlineData("20")]
-    [InlineData("21")]
-    [InlineData("25a")]
-    [InlineData("28t")]
-    [InlineData("p24a")]
-    [InlineData("31t")]
-    [InlineData("33t")]
-    [InlineData("34t")]
-    [InlineData("35t")]
-    [InlineData("36a")]
-    public async Task AnUnambiguousDependencyBuilds(string row)
-    {
-        Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
-        var project = await this.Dependency(row, "alpha", "O2");
-        Assert.True(await project.Build(TestContext.Current.CancellationToken), this.console.Text);
-        var paths = ArtifactPaths.Create(project, TargetProfile.Windows);
-        Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(paths.Executable)!, Path.GetFileName(paths.Stem) + ".*.lib"));
-        await RunsOk(paths.Executable);
+        // Kind's valid rows (kind-design.md §1): an archive's import member no loaded unit references (k4), a bare object as a static input
+        // (k6), an import library (k7), a mixed library whose loaded members are its imports (k10), a long-format import library, objects
+        // whose definitions lie in .idata sections (k12; P-K3: built from clang objects), and k5w's object as an import input (k5wi): each
+        // builds; k4 and k6 run (the others import from a codec.dll no test has).
+        [Theory]
+        [InlineData("k4", true)]
+        [InlineData("k5wi", false)]
+        [InlineData("k6", true)]
+        [InlineData("k7", false)]
+        [InlineData("k10", false)]
+        [InlineData("k12", false)]
+        public async Task AnInputConsistentWithItsKindBuilds(string row, bool runs)
+        {
+            Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
+            var project = await this.host.Dependency(row, "codec", "O2");
+            Assert.True(await project.Build(TestContext.Current.CancellationToken), this.host.console.Text);
+            Assert.True(File.Exists(ArtifactPaths.Create(project, TargetProfile.Windows).Executable));
+            if (runs)
+            {
+                await RunsOk(ArtifactPaths.Create(project, TargetProfile.Windows).Executable);
+            }
+        }
+
+        // A bare short import file (row 2's import library's codec_add member alone, its bytes as llvm-lib /def writes them; C-544 PB3) is
+        // no library, whatever its Kind (T's rulings 53 and 54): LLD refuses it with its fatal(), after which Tatara refuses every later
+        // call of its process, so the step reports it before the link, as it reports an image input (k14). On a24ce9194 k2m (static) failed
+        // before the link with the whole-input Import line and k7m (import) reached LLD's fatal, as both did on 330801e63; the rows have
+        // their own theory so that a fail-before run on such a base runs them last.
+        [Theory]
+        [InlineData("k2m", "Native library 'codec' is declared static, but its input is a bare import member, not a library.")]
+        [InlineData("k7m", "Native library 'codec' is declared import, but its input is a bare import member, not a library.")]
+        public async Task AShortImportFileFailsBeforeTheLink(string row, string line)
+        {
+            Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
+            await this.host.AssertFailsBeforeTheLink(await this.host.Dependency(row, "codec", "O2"), line);
+        }
+
+        // NamedProvider (SPEC 22.6, IMPL 21.2: an import is resolved in the library it names; provider-design.md Revision 2 §1, its labels
+        // and base cells, with T's rulings 61, 62 and 65; fail-before: artifacts\tatara\provider\fail-before.txt): a declared import whose
+        // named library neither has an input the link loads whole defining its referenced form (__imp_X for an import library, X for a
+        // static one) nor picks it fails the build before the link with one line, naming the libraries that define the form and, for an
+        // import form, those that define the symbol, at every level alike (P reads the declarations, never the object: p14's only call O2
+        // removes). Row p<n> is design row n (p2i: row 2 with codec an import library); k8, k8o2, k13 and k13p are Kind's rows (design rows 5
+        // and 4), whose K2 line P replaces. On the base p2, p3, p2i and p14 at O2 built, p6 and p14 at O0 failed in LLD (an undefined
+        // codec_add), and the k rows had K2's line.
+        [Theory]
+        [InlineData("p2", "codec", "O2", "Native function 'codec_add' is imported from codec, which does not define 'codec_add'; zlib defines 'codec_add'.")]
+        [InlineData("p3", "codec", "O2", "Native function 'codec_add' is imported from codec, which does not define 'codec_add'; zlib defines 'codec_add'.")]
+        [InlineData("p2i", "codec", "O2", "Native function 'codec_add' is imported from codec, which does not define '__imp_codec_add'; zlib defines '__imp_codec_add', and zlib defines 'codec_add'.")]
+        [InlineData("k13", "codec", "O2", "Native function 'codec_add' is imported from codec, which does not define '__imp_codec_add'; zlib defines 'codec_add'.")]
+        [InlineData("k13p", "codec", "O2", "Native function 'codec_add' is imported from codec, which does not define '__imp_codec_add'; alpha and zlib define 'codec_add'.")]
+        [InlineData("k8", "codec", "O2", "Native function 'codec_add' is imported from codec, which does not define '__imp_codec_add'; codec defines 'codec_add'.")]
+        [InlineData("k8o2", "codec", "O2", "Native function 'codec_add' is imported from codec, which does not define '__imp_codec_add'; codec defines 'codec_add'.")]
+        [InlineData("p6", "codec", "O2", "Native function 'codec_add' is imported from codec, which does not define 'codec_add'.")]
+        [InlineData("p14", "codec", "O0", "Native function 'codec_add' is imported from codec, which does not define 'codec_add'.")]
+        [InlineData("p14", "codec", "O2", "Native function 'codec_add' is imported from codec, which does not define 'codec_add'.")]
+        public async Task AnImportItsLibraryDoesNotDefineFailsBeforeTheLink(string row, string name, string level, string lines)
+        {
+            Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
+            await this.host.AssertFailsBeforeTheLink(await this.host.Dependency(row, name, level), lines);
+        }
+
+        // LinkAmbiguity's valid rows (design §1): an unreferenced definition (10), one library's two definers (11, its pick the member its
+        // index names, 25a), a weak reference (16), COMDAT copies across libraries (20, 21) and an /alternatename: whose source a library
+        // defines (28's twin) are no ambiguous dependency: each builds and runs. NamedProvider's p24a (provider-design.md §1 row 24's first
+        // half): codec's m2 and m3 define codec_add and its pick, the member its index names (m3), defines it, so codec defines its import.
+        // LinkRoots' valid rows (LinkRoots design §1): 31b's carrier alone, whose loaded member defines the foo it exports (31t), one
+        // library's load configuration (33t), and an /entry: member and a bitcode member that no reference loads (34t, 35t: KR1); a loaded
+        // member carrying only admitted directives (36a; DECISIONS T-M67: /failifmismatch: and /editandcontinue list nothing). G1378:
+        // no build leaves an import library beside its executable (lld-link writes <stem>.<guid>.lib beside an image that exports a
+        // symbol, 31t's, unless /noimplib; the staged copies are in <stem>.native\).
+        [Theory]
+        [InlineData("10")]
+        [InlineData("11")]
+        [InlineData("16")]
+        [InlineData("20")]
+        [InlineData("21")]
+        [InlineData("25a")]
+        [InlineData("28t")]
+        [InlineData("p24a")]
+        [InlineData("31t")]
+        [InlineData("33t")]
+        [InlineData("34t")]
+        [InlineData("35t")]
+        [InlineData("36a")]
+        public async Task AnUnambiguousDependencyBuilds(string row)
+        {
+            Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
+            var project = await this.host.Dependency(row, "alpha", "O2");
+            Assert.True(await project.Build(TestContext.Current.CancellationToken), this.host.console.Text);
+            var paths = ArtifactPaths.Create(project, TargetProfile.Windows);
+            Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(paths.Executable)!, Path.GetFileName(paths.Stem) + ".*.lib"));
+            await RunsOk(paths.Executable);
+        }
     }
 
     // T's ruling 79 (c), design §3.11: the ELF line on both start paths, from the catalog's places: the libc-free path's -e and the

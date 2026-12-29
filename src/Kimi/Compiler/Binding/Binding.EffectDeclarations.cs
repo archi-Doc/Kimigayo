@@ -137,7 +137,7 @@ public sealed partial class Binding
         // Type, at every depth and whatever its spelling (ContractSolver's FirstRows). The evidence names a row's Source: the scope
         // stating it and its written premise, or the supplied proposition where a clause or an ancestor gives the row.
         var start = this.premiseRows.Count;
-        var classes = this.FirstRows(conforming, scope, this.premiseRows);
+        var classes = this.FirstRows(conforming, scope);
         for (var r = start; r < this.premiseRows.Count; r++)
         {
             if (this.premiseRows[r] is not { Available: true, Symbol: { Contract: { } shape } contract } row)

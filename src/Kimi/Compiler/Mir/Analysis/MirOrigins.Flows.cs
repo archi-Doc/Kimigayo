@@ -15,7 +15,7 @@
 //   definition's Origins twice, by what was stored and by what the signature reads (Binding.LocalOpening.Stated: a `let` local, whose slot a nested body
 //   supplies). So a captured binding stands at the signature's Origin (TyCtxt.SignatureOrigin), with which the arguments and the result there are asked.
 //   A position that the view's case does not have (MirCases.Has) is none. Two ends that are not one form, and a position of either that is with none of
-//   the other, are a broken contract too, of MirFlows or Positions; a Type past the position limit is not asked. Never Outlives, which asks what could hold.
+//   the other, are a broken contract too, of MirFlows or Positions; a Type past the position limit is not asked.
 
 using System.Diagnostics;
 using System.Numerics;
@@ -340,7 +340,7 @@ internal sealed partial class MirOrigins
     private BoundOrigin? HeldBy(int node, BoundOrigin? value) => this.slice.Atoms[node].Atom is { Kind: OriginKind.Intersection } meet ? meet : value;
 
     // A chain of the class's edges from the longer end to the shorter one, past every node, or to a Fixed node that the premises prove longer
-    // than a Fixed node with a chain to the shorter end, asked in the view's own case as Outlives asks them.
+    // than a Fixed node with a chain to the shorter end, asked in the view's own case.
     private bool Chained(in FlowSite at, int longer, int shorter)
     {
         if (this.Follow(longer, shorter, at.Class, down: true))

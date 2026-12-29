@@ -182,7 +182,8 @@ function Invoke-Tests([string] $configuration, [string[]] $filters, [string] $ta
     Add-Step "tests $configuration $tag" $ok $detail $timer.Elapsed.TotalSeconds
 }
 
-function Test-Selection([string] $configuration, [string[]] $filters) {
+# Adds the filters of the selections to the run's.
+function Test-Selection([string] $configuration) {
     $timer = Start-Step 'test selection'
     $dll = Join-Path $repo "tests/xUnitTest/bin/$configuration/net10.0/xUnitTest.dll"
     $catalog = Join-Path $evidence 'discovered-methods.json'
@@ -192,6 +193,7 @@ function Test-Selection([string] $configuration, [string[]] $filters) {
         if ($LASTEXITCODE -ne 0) { throw "Test discovery failed; see $catalog" }
         $methods = @(Get-Content -LiteralPath $catalog -Raw | ConvertFrom-Json)
         Assert-KimiTestSelections $Class $Method $methods 'in the freshly built assembly'
+        $script:filters += @(Get-KimiTestFilters $Class $Method $methods)
         # The runner applies the actual class/method intersection and trait rules.
         & dotnet $dll -noLogo -list methods/json @filters > $selected
         if ($LASTEXITCODE -ne 0) { throw "Selected test discovery failed; see $selected" }
@@ -221,13 +223,7 @@ if (-not $failed) {
     })
 }
 $filters = @()
-foreach ($c in $Class) {
-    foreach ($pattern in (Get-KimiTestAlternatives $c)) { $filters += @('-class', $pattern) }
-}
-foreach ($m in $Method) {
-    foreach ($pattern in (Get-KimiTestAlternatives $m -Method)) { $filters += @('-method', $pattern) }
-}
-$hasTestSelection = $filters.Count -gt 0
+$hasTestSelection = $Class.Count + $Method.Count -gt 0
 if ($TestPurpose -eq 'Functional') { $filters += @('-trait-', 'Purpose=Allocation') }
 elseif ($TestPurpose -eq 'Allocation') { $filters += @('-trait', 'Purpose=Allocation') }
 
@@ -261,7 +257,7 @@ if (-not $failed -and $VerifyToolchain) {
     Add-Step 'development toolchain check' $checked $log $timer.Elapsed.TotalSeconds
     $toolchainVerification = if ($ok -and $checked) { 'passed' } else { 'failed' }
 }
-if (-not $failed -and $Mode -eq 'Unit') { Test-Selection $Configuration $filters }
+if (-not $failed -and $Mode -eq 'Unit') { Test-Selection $Configuration }
 if (-not $failed) { Invoke-Tests $Configuration $filters $(if ($Mode -eq 'Session') { 'full' } else { 'focused' }) }
 
 if (-not $failed -and $DiagnosticSnapshot) {

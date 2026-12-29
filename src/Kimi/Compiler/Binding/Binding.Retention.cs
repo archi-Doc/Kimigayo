@@ -427,7 +427,7 @@ public sealed partial class Binding
             }
 
             var start = this.premiseRows.Count;
-            if (this.FirstRows(type, scope, this.premiseRows) is { Limited: true } limited)
+            if (this.FirstRows(type, scope) is { Limited: true } limited)
             {
                 subjects.Add((type, cases));
                 this.ReadIdentityLimit(use, scope, limited);
@@ -836,13 +836,12 @@ public sealed partial class Binding
         return this.RentRetention(use);
     }
 
-    // Rents a retention computation's premise environment at `use` (BeginRetention; SPEC 15.5's fact, which registers no atoms), which
-    // EndRetention returns.
+    // Rents a retention computation's premise environment at `use`, which EndRetention returns.
     private OriginPremiseEnvironment RentRetention(Koto use)
         => this.RentPremises(use, this.formingBody) ??
             throw new InvalidOperationException($"The premise environment of a retention at `{use}` is not ready: it depends on itself (PLAN G74).");
 
-    // Resets the per-computation fields a retention computation begins with (BeginRetention; SPEC 15.5's fact), its callee among them
+    // Resets the per-computation fields a retention computation begins with (BeginRetention), its callee among them
     // (retentionCallee; null for an erased signature, whose implementation is unknown) and the scope that wrote its Types' abstract parts
     // (retentionWriter; null where no premise of a part is asked).
     private void ResetRetention(FunctionKoto? callee, BindingScope? writer)
@@ -2200,7 +2199,7 @@ public sealed partial class Binding
 
     // Whose abstract Types a retention view shows (RetentionView; SPEC 8.15.1). Instance: those of an instance, a caller's or an erased callee's,
     // each standing for one admitted binding that the code behind the call may know. Own: the reading declaration's own, whose body is checked
-    // once for every binding (SPEC 15.5's check, a specialization's bound). Kept: the same as the callee's declared Types state them (the kept
+    // once for every binding (a specialization's bound). Kept: the same as the callee's declared Types state them (the kept
     // reading, beside its instance's).
     internal enum ShownTypes : byte
     {

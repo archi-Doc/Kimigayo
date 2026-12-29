@@ -54,20 +54,8 @@ public sealed partial class Binding
     // the target.
     private BoundType? CompletePointerConversion(ConversionKoto conversion, BindingScope scope, BoundType source, BoundType target)
     {
-        // SPEC 5.4: a Copy keeps the operand's Origins; a reinterpretation keeps the target omissions for inference (13.5.1); PLAN G203 (4).
-        if (source.IsPointer && target.IsPointer && HoldsTargetOmission(target.Components[0], conversion))
-        {
-            switch (this.NamesOperand(target.Components[0], source.Components[0], conversion))
-            {
-                case null:
-                    return this.RecordLocated(conversion, conversion.Right.Span);
-                case true:
-                    // A Copy (SPEC 5.4): the operand's pointee under the target's raw Origin (TyCtxt.Rebuild, BU-24).
-                    target = this.types.Rebuild(target, [source.Components[0]], null, []);
-                    break;
-            }
-        }
-
+        // SPEC 5.4: an Origin that the target omits is the operand's where the two Types are the same, Origins aside; elsewhere it is inferred.
+        target = this.SameStructuralPart(target, source) ? this.CompleteTarget(target, source, conversion) : target;
         var operation = ExplicitAdaptationPlan.PointerOperation(source, target);
         if (operation == ConversionBinding.None)
         {
@@ -87,8 +75,9 @@ public sealed partial class Binding
     }
 
     // SPEC 5.2.2: a borrow of a raw Place recovers no owner or Loan. Its Origin is RawAnchor's, which fits every destination, a
-    // result included, an exclusive borrow's every one but `static` (SPEC 15.2.3), while its Loan is checked under the anchor. An
-    // exclusive borrow is denied only by a safe shared layer inside the pointee: no raw Origin denies an access (SPEC 5.7).
+    // result and `static` included, while its Loan is checked under the anchor: that no exclusive reference has the Origin `static` (SPEC
+    // 15.2.3) is the duty of the code that forms it. An exclusive borrow is denied only by a safe shared layer inside the pointee: no raw
+    // Origin denies an access (SPEC 5.7).
     private BoundType? BorrowRawPlace(ConversionKoto conversion, SemanticsKind semantics, BoundType referent)
     {
         if (semantics == SemanticsKind.Uniq && this.ReachedThroughShared(conversion.Left))
@@ -96,7 +85,7 @@ public sealed partial class Binding
             return this.RecordWrite(conversion, this.AccessFailure(conversion.Left, out _), conversion.Left);
         }
 
-        var borrowed = this.BorrowType(semantics, referent, this.RawAnchor(conversion));
+        var borrowed = this.types.Reference(semantics, referent, this.RawAnchor(conversion));
         Complete(conversion.Right, borrowed);
         HirTables.WriteConversion(conversion, ConversionBinding.Borrow);
         return Complete(conversion, borrowed);

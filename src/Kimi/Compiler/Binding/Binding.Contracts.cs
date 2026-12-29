@@ -616,7 +616,7 @@ public sealed partial class Binding
         // built-in rows, for an abstract T too, which ConformanceEvidence reads; it is never a Position (SPEC 3.1.1).
         var premise = contract.LibraryDeclaration is { } supplied && Array.IndexOf(PrimitiveIntegerSupplies, supplied) >= 0 && this.IsGenericInteger(type, scope, site);
 
-        // Refinement assumptions are input evidence, not in-progress registrations (PremiseRefines, the refinement row's one predicate).
+        // Refinement assumptions are input evidence, not in-progress registrations (PremiseRefines, over the refinement row's one predicate, RowsRefine).
         premise = premise || this.PremiseRefines(type, contract, scope);
 
         // Definition evidence is still resolved so that its errors are never hidden by an assumption (PremiseJoin, by polarity). The
@@ -625,7 +625,7 @@ public sealed partial class Binding
         return this.SpokenConformance(type, contract, scope, verdict);
     }
 
-    // SPEC 8.3, 8.6.1: the evidence of `type is contract` that is no premise, for ProveConformance alone: what no declaration states, else the
+    // SPEC 8.3, 8.6.1: the evidence of `type is contract` that is no premise, for ProveConformance and JudgeContractSelves alone: what no declaration states, else the
     // declared conformances (ResolveConformance). The first is the built-in row (ImplTable.Builtin, read by BuiltinConformance; SPEC 13.3.3,
     // 13.4.1, 4.6.1, 22.1), a composed comparison holding by its parts, and the closed world of a Type whose known head is no declaration, a
     // primitive, a Semantics layer, a Tuple or a callable (SPEC 8.3.2): its conformances are its intrinsic capabilities and its rows, and no

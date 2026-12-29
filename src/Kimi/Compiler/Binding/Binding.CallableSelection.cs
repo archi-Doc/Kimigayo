@@ -71,7 +71,7 @@ public sealed partial class Binding
         // The candidates are the callee's available Callable rows (TryCallable's), one per normalized signature with its weakest
         // receiver; a failure relates the row supplying that receiver by its use (PremiseUse: the written clause, else its scope's owner).
         var start = this.premiseRows.Count;
-        var classes = this.FirstRows(owner, scope, this.premiseRows);
+        var classes = this.FirstRows(owner, scope);
         var rows = this.premiseRows.Count - start;
         var candidates = this.callableCandidateScratch.Rent(rows);
         var evaluated = this.candidateScratch.Rent(rows);

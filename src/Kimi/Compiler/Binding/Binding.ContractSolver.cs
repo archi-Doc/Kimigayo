@@ -2,12 +2,14 @@
 
 // ContractSolver (PlanB §4.1; DECISIONS BU-29, R7-C2a): premise derivation and evidence availability (SPEC 8.3): what the premises supply
 // for a proposition and its negation (Supply) under the request's view (ViewOf, the one derivation point); the rows they supply
-// for a subject (Enumerate) and their readers: SPEC 8.3.2's refinement row over them (PremiseRefines, the row's one
-// predicate: ProveConformance, SymbolicCapability, and the declaration queries of a parameter's indexing, iteration and arithmetic),
-// the first walk's rows (FirstRows, R7-C2c2 c2-3b: a value call's Callable Constraints, TryCallable and SelectValueCall; the bounds
+// for a subject (Enumerate) and the readers of the first walk's rows (FirstRows, R7-C2c2 c2-3b): SPEC 8.3.2's refinement row
+// (RowsRefine, the row's one predicate: PremiseRefines, for ProveConformance, AddEvidenceRows, the capability judges (RequestCapability,
+// WithClassPremises, SymbolicCapability) and a parameter's iteration, and retention's CopyPart); the same by declaration, for a
+// parameter's indexing and arithmetic (PremiseRefinesDeclaration);
+// a value call's Callable Constraints, TryCallable and SelectValueCall; the bounds
 // of a Callable premise and of a requirement call, AvailableCallableEffects and AvailableEffectBounds; SPEC 8.3.2's Exact assumption
 // over the leaf rows for every atom and its negation, ExactAssumption, which Supply reads (c2-5b, c2-5b2); the callables a contract hands its body, retention's
-// HandedSignatures, R7-C2c2 c2-3c) and, over them, the candidate readers' rows (PremiseRows: name discovery, R7-C2c2 c2-3a); until the phase of repairs the eager derivation
+// HandedSignatures, R7-C2c2 c2-3c; and, over them, the candidate readers' rows (PremiseRows: name discovery, R7-C2c2 c2-3a); until the phase of repairs the eager derivation
 // too (ExpandContractPremises, ExpandScopeContractPremises, AddContractPremises over a Contract premise's supply, ContractSupply)
 // and the availability of a fact (AvailableConstraintFact).
 // - Inputs: the view's scope chain (ConstraintEnvironments), derived facts' source Contracts, published source states (BU-59).
@@ -43,13 +45,13 @@
 // - Invariants: innermost scope first, each environment in its order; an Invalid environment answers itself to Supply; availability
 //   is asked per fact, lazily, in the caller's order. Enumerate is a leaf of the judgment graph: its walk compares interned Types
 //   (FactStates, AssociatedIdentityMatches) and their class keys (SameClass: ClassKey reads a built table and interns) and calls no
-//   judgment, so a request demands only while it prepares its view (ClassesOf, IndexNormalized); a demand made there is a request
-//   over its own view, with its own classes (restored on return), and reads that view's written facts and keys alone; a request
-//   (PremiseRefines, FirstRows) entered from a walk is InternalInvariant.
+//   judgment, so a request demands only before it opens (ClassesOf, ReadFacts), and a closure while it prepares its entry; a demand made for a
+//   reading (readingForms) is a request over its own view, with its own classes, and reads that view's written facts and keys alone; a request
+//   (FirstRows) entered from a walk is InternalInvariant.
 //   Enumerate's request tables (memo, pools) live for one outermost request and are keyed by the view value (the scope and its
 //   serial, taken once per request), so a scope re-parented within a request is another view; a preparation that moves its own
 //   view is InternalInvariant. The caller of Reading holds its view's serial: a loop that writes the chain only through Reading
-//   (Supply's, IndexNormalized's) passes its last observation and a formation takes it again; a loop with other writes
+//   (Supply's, ReadFacts') passes its last observation and a formation takes it again; a loop with other writes
 //   (SymbolicCapability's judgments) takes one per fact. A write added to such a loop outside Reading breaks this.
 //   Rows depend on neither the order of facts or clauses nor on which check asked first (SPEC 8.3.3). Neither does a row's Source
 //   (R7-C2c2 c2-3b): it is the first available derivation's, else the first one's, in this order: the walk's steps (the
@@ -80,7 +82,7 @@
 //   on its own judgment supplies nothing; no coinduction), in at most the (link, row) pairs plus one rounds. A key never leaves the supply: no
 //   reader receives it as a Type (on a class match AppliedAssociatedContract reads the fact's own subject). Not yet supplied: a
 //   subject only a binding completes beyond Reading's one level (ProjectionSpecification; c2-4), and a leaf row's fact (a Callable
-//   fact, a negation) whose subject only its reading, not its class, makes the subject (IndexNormalized reads Contract facts; c2-4).
+//   fact, a negation) whose subject only its reading, not its class, makes the subject (ReadFacts reads Contract facts; c2-4).
 // - Closure (R7-C2e2 e2-7; SPEC 8.2.3, 8.3.3; G1406-11): a reader closes the roots it asks at entry (CloseRoot's rounds, ExtendRound,
 //   once per root and publication) over the declaration's grounds (ConstraintEnvironment.DeclaredIdentityFacts) and the root's own
 //   rows, every supply with its source (a deferred mate's walk keeps its rows: the cycle stop bounds them), the declaration's
@@ -113,9 +115,9 @@
 // The view and its closure (DECISIONS R7-C2e1). ViewOf names the state of a scope's chain: the serial changes when an environment's
 // Version, a scope's LinkVersion or the parent's serial does (each counted at its writer). Reading is the one caller of the request
 // boundary's normalization of a fact (NormalizeProofConstraint): in the capability phase, with normalizingAssociated empty, it keeps
-// the reading per (view scope, fact) under the serial taken before the formation (the caller's, above), for
-// one publication of the source states (forgotten at the next one's start, ForgetKeptTables; emptied by ResetCapabilities), when its
-// derivation is Complete. Any other request forms its readings itself.
+// the reading per (view scope, fact, whether it closes what it asks: ClosesAsked) under the serial taken before the formation
+// (the caller's, above), for one publication of the source states (forgotten at the next one's start, ForgetKeptTables; emptied by
+// ResetCapabilities), when its derivation is Complete. Any other request forms its readings itself.
 // - Completion (C1 §5's, without Resource until f): each function of the normalization gives its answer with one; its zero is
 //   Provisional, a composite rule's answer is the meet of its parts', and only these members give Complete (W1-W8;
 //   ArchitectureRulesTest): NormalizeProofConstraint (W1); ClassForm (as MemberOf: Complete without an identity
@@ -128,7 +130,7 @@
 //   AvailableConstraintFact and AvailableContractPremise (W6: the meet of every source state read; a failed or unresolved
 //   declaration context Provisional; a failed premise and a Refuted source read as the proof's limit Complete, its table keeping the
 //   limit, Not replayed below); the identity classes' Completion (W7); ReadSourceState (W8, SourceStates': a published Proven or Refuted); and
-//   an outermost walk, PremiseRefines' or FirstRows' (the meet of its availability reads, which admits its rows; R7-C2e2 e2-3a). Provisional is a
+//   an outermost walk, FirstRows' (the meet of its availability reads, which admits its rows; R7-C2e2 e2-3a). Provisional is a
 //   conservative superset of C1's: the derivation took a route not shown final in the publication (a source read Pending or in
 //   Error; a projection route past its gate; the batched route; a Callable fact; StoredType's null). Complete is final within one
 //   publication of the source states (SourceStates resets them at each), so every table kept here lives one publication.
@@ -144,7 +146,7 @@
 //   BuiltinBinding's `pending`, met as Provisional),
 //   AssociatedInPath and OperandContexts (pure reads).
 // - PremiseRefines' answer, and the judges' MemberOf reads (ProveConformance, RequestCapability, JudgeConstraintAtom; a read may rest
-//   on a Provisional identity table, W6, W7), reach their callers unthreaded, as Complete; PremiseRefines' walk's Completion decides
+//   on a Provisional identity table, W6, W7), reach their callers unthreaded, as Complete; the Completion of the walk (FirstRows') decides
 //   only what is kept here. No judgment answer carries Completion (R7-C2e2 e2-3b): the kept judgment answers are the capability
 //   results, which live one epoch (BU-59's staging judges a work that read a Pending state again next round), and the paths' verdicts
 //   (IsVerified, Invalid), which keep only decided verdicts and rest on published states that a later publication changes only
@@ -175,7 +177,7 @@
 //   request's: a Kept entry is reopened as owned by the outermost request before a pair goes in, never written into, and a later
 //   request forms it again (N3 of e2-1's merge review). Each walking round first drops the class-key pairs an earlier table filed
 //   (the view's, a previous round's or a previous root's; ViewIndex.DropClassKeys), so the round reads its own table's keys alone.
-// - Readers: a request (PremiseRefines, FirstRows) and a closure validator's read (BeginClosureRead to EndClosureRead), which is
+// - Readers: a request (FirstRows) and a closure validator's read (BeginClosureRead to EndClosureRead), which is
 //   outside any request and reads the TypeIdentity and Semantics rows. Whoever holds an entry starts no request, since a request's
 //   return drops the entries it does not keep: a request entered from a walk or from a validator's read is InternalInvariant, so a
 //   validator takes what it needs from the entry before it judges. An entry a validator's read forms is the read's: formed outside a
@@ -196,17 +198,17 @@
 //   (GroundsEntry) keeps no request's rows: a closure's first walk over it keeps its root's whole walk there (e2-7 (ii), G1406-43
 //   (3): the root's rows and the identity rows the walk recorded, ViewIndex.Walks), which a later walk over the entry replays at its
 //   memo miss on the root (Enumerate).
-// - Where: the kept region (KeptRegion, R7-M20's rule, which Reading asks and, for both keepers, PremiseRefines and FirstRows,
-//   ReadKept and PrepareRows ask), an outermost request, a preparation that formed no reading, final keys (no identity premise, or a Final
+// - Where: the kept region (KeptRegion, R7-M20's rule, which Reading asks and, for the keeper, FirstRows,
+//   ReadKept and EnterRows ask), an outermost request, a preparation that formed no reading, final keys (no identity premise, or a Final
 //   identity table), and a Complete walk: every availability read it made was Complete (W6, W8). Nested demands never read or fill
 //   the rows.
-// - Not pinned by a row (located invariants; R7-C2e2 e2-3a's implementation review and its W-224 merge review): the admission (each
-//   keeper's test of enumerateCompletion, PremiseRefines' and FirstRows') and W8's Provisional for a Pending state (ReadSourceState)
+// - Not pinned by a row (located invariants; R7-C2e2 e2-3a's implementation review and its W-224 merge review): the admission (the
+//   keeper's test of enumerateCompletion, FirstRows') and W8's Provisional for a Pending state (ReadSourceState)
 //   decide only what is kept, and only a walk inside a publication round can keep a row that differs from a fresh walk's: outside a
 //   round a Pending state stays as it is until the next publication's start, which forgets the row. Such a row is stale from the
 //   source's settling until that start: in the rest of its round, in the later rounds and in the checks that follow the rounds.
 //   What was measured, by mutation:
-//   - PremiseRefines' admission (`admit`: rows kept whatever the walk's Completion) and W8 (`w8`: an Unknown read Complete), on a
+//   - PremiseRefines' admission, then its own (`admit`: rows kept whatever the walk's Completion) and W8 (`w8`: an Unknown read Complete), on a
 //     base before FirstRows: 48 programs (the 16 coverage rows, Hello, Milestone26; cap6, cap6n, cap3b, cap9, cap10, n3b, n3c, n3d
 //     and cyc1 in both orders; twelve probes) and the Unit's classes: no record and no test differs under either mutation. The
 //     difference exists (under `admit`, ClosedConformancePrerequisiteBindingTest's cap10 with X before R answers `T is Copy` from
@@ -261,11 +263,12 @@ public sealed partial class Binding
 
     // The closure's kept readings (Reading), emptied at each publication's start in the capability phase (ForgetKeptTables) and each
     // pass (ResetCapabilities), capacity kept.
-    private readonly Dictionary<(BindingScope View, BoundConstraint Fact), (int Serial, BoundConstraint Reading)> readings = new();
+    private readonly Dictionary<(BindingScope View, BoundConstraint Fact, bool Closed), (int Serial, BoundConstraint Reading)> readings = new();
 
     private BoundConstraint[] contractFactScratch = [];
     private int readingFormations;
     private int readingStores;
+    private bool readingForms; // a reading is being formed (FormReading), so a request asked now is nested
 
     // The premises a request reads: the scope its consumer holds. A source's state and its check under way stay on the source
     // (SourceStates, BU-59).
@@ -425,35 +428,56 @@ public sealed partial class Binding
 
     // The reading of `fact` in the view `scope` denotes (the class header's closure). `serial` is the view's serial as the caller last
     // took it (null: not taken). Only a formation can write the chain, so a caller whose loop makes no other write takes it once: a
-    // formation leaves the serial it took after itself, or null where it took none.
+    // formation leaves the serial it took after itself, or null where it took none. At the request boundary the reading rests on the closures
+    // that it asks, inside a closure on the base table (ClassesOf): two readings, each kept for its own askers.
+    // What a kept one's formation read goes to no asker's proof, the first one's as little as a later one's: none hangs on who asked first.
     private BoundConstraint Reading(BoundConstraint fact, BindingScope scope, ref int? serial)
     {
         if (!this.KeptRegion)
         {
             serial = null;
-            this.readingFormations++;
-            return this.NormalizeProofConstraint(fact, scope, out _);
+            return this.FormReading(fact, scope, out _);
         }
 
         var before = serial ??= SerialOf(scope);
-        var key = (scope, fact);
+        var key = (scope, fact, this.ClosesAsked);
         if (this.readings.TryGetValue(key, out var kept) && kept.Serial == before)
         {
             return kept.Reading;
         }
 
-        this.readingFormations++;
-        var cuts = this.LinkCuts;
-        var reading = this.NormalizeProofConstraint(fact, scope, out var completion);
+        var (cuts, reads) = (this.LinkCuts, this.ScopeReads);
+        var reading = this.FormReading(fact, scope, out var completion);
         serial = SerialOf(scope);
         if (completion == Completion.Complete && serial == before && this.LinkCuts == cuts)
         {
             this.readings[key] = (before, reading);
             this.readingStores++;
+            this.ScopeReads = reads;
         }
 
         return reading;
     }
+
+    // A request asked while a reading is formed is nested: it reads written facts alone and no kept reading; a closure asked at the boundary
+    // rests on the readings formed inside it, which close nothing.
+    private BoundConstraint FormReading(BoundConstraint fact, BindingScope scope, out Completion completion)
+    {
+        var outer = this.readingForms;
+        this.readingForms = true;
+        this.readingFormations++;
+        try
+        {
+            return this.NormalizeProofConstraint(fact, scope, out completion);
+        }
+        finally
+        {
+            this.readingForms = outer;
+        }
+    }
+
+    // Whether a request asked now is an outermost one: at the request boundary (ClosesAsked) and for no reading.
+    private bool AsksOutermost => this.ClosesAsked && !this.readingForms;
 
     // `proposition` is normalized by its caller (NormalizeProofConstraint); a fact is normalized only where its environment's reading
     // can differ (ReadingCanDiffer).
@@ -708,7 +732,7 @@ public sealed partial class Binding
                 for (var f = 0; f < facts.Count; f++)
                 {
                     var (raw, fact) = facts[f];
-                    if (this.enumerateDepth != 1 && !ReferenceEquals(raw, fact))
+                    if (this.readingForms && !ReferenceEquals(raw, fact))
                     {
                         continue; // A nested demand reads the written facts and their keys alone.
                     }
@@ -816,7 +840,7 @@ public sealed partial class Binding
     // against PremiseClosureLimit's budget, the one bound.
     private void RecordLinkIdentities(List<PremiseRow> rows, BoundType link, EvidenceView view)
     {
-        if (this.enumerateDepth != 1)
+        if (this.readingForms)
         {
             return;
         }

@@ -604,7 +604,7 @@ public sealed partial class Binding
     // nothing has a published value, what it is read as (LocalRegion.GivesNothing). At contravariant positions alone, it is open with no
     // recorded lower bound: a later use relates it as the shorter end, an upper bound, which no contravariant candidate reads. **None yet**
     // (false): an open region at an invariant position, which later uses bound, or with a recorded bound that its candidate reads; and a
-    // region fixed at its call whose bounds are not complete, an exclusive raw borrow of another declaration among them, or whose value names a `var`'s region or
+    // region fixed at its call whose bounds are not complete, or whose value names a `var`'s region or
     // is not known in some case yet (LocalRegion.Unsettled), or that waits for its body's end (LocalRegion.AtCall), also where a `let` declaration fixed it: a reader takes the safe answer, undecided, and that value is complete with its body
     // (RegionBounded). The answer is a function of the region's final row (no bound is recorded on it after the call), so it is read, not stored.
     // No candidate: its binder node is bound and its bound Type names the
