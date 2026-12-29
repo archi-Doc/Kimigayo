@@ -16,7 +16,7 @@ public sealed partial class Binding
         internal const byte Limit = 1; // R7-C2c2 c2-4: the binding grounds' closure limit (PremiseClosureLimit), below every error state
         internal const byte Unsupported = 2;
         internal const byte Unproven = 3;
-        internal const byte Unbounded = 4; // no finite expansion (SPEC 8.3.3): an error, but no Refuted identity: every state above it is one
+        internal const byte Unbounded = 4; // no finite expansion (SPEC 8.3.3): a premise error (PremiseError), never a state: the class's identities hold
         internal const byte Structure = 5; // Function Types of other quantification structures: a compared attribute known to differ, no head (SPEC 8.2.3, 8.9.1 step 3)
         internal const byte Cyclic = 6; // a proper part of itself (SPEC 8.2.3)
         internal const byte Conflict = 7; // known heads or constant lengths differ
@@ -254,7 +254,7 @@ public sealed partial class Binding
         // The one finality rule (W7): a class is final unless one of its meets rests on an Origin "no" from incomplete declarations or an
         // unrentable premise environment.
         internal bool Failed(BoundType type)
-            => this.ClassOf(type) is var root && root >= 0 && this.state[root] != One && !this.incompleteClass[root];
+            => this.ClassOf(type) is var root && root >= 0 && this.PremiseError(root) != One && !this.incompleteClass[root];
 
         // The members of a Type's class in index order, appended to `into`, where the class is final and One (Same's condition: an
         // erroneous or provisional class fixes no form); nothing for a Type outside the classes (PLAN G823's key walk reads them).
@@ -401,22 +401,18 @@ public sealed partial class Binding
             var (worst, waiting, limited) = (One, false, false);
             for (var root = 0; root < this.types.Count; root++)
             {
-                if (this.head[root] < 0 || this.state[root] == One)
+                var error = this.PremiseError(root);
+                if (error == One || (parent is not null && FormedInParent(parent, root)))
                 {
-                    continue;
-                }
-
-                if (parent is not null && FormedInParent(parent, root))
-                {
-                    continue; // The parent's premises formed it first.
+                    continue; // None, or the parent's premises formed it first.
                 }
 
                 waiting |= this.incompleteClass[root];
-                worst = this.incompleteClass[root] ? worst : Math.Max(worst, this.state[root]);
-                limited |= !this.incompleteClass[root] && this.state[root] == Limit;
+                worst = this.incompleteClass[root] ? worst : Math.Max(worst, error);
+                limited |= !this.incompleteClass[root] && error == Limit;
                 if (!this.incompleteClass[root])
                 {
-                    AddGroup(groups, start, this.Group(root), this.state[root]);
+                    AddGroup(groups, start, this.Group(root), error);
                 }
             }
 
@@ -437,13 +433,13 @@ public sealed partial class Binding
             }
 
             // G1406-47: whether the parent's premises formed a class first: the parent's class of one of its members is final (complete)
-            // and holds the same state. A set test over the members, linear in the class: a class's head is its first-formed member, the
+            // and holds the same error. A set test over the members, linear in the class: a class's head is its first-formed member, the
             // walk's schedule, which no answer reads.
             bool FormedInParent(IdentityClasses outer, int at)
             {
                 for (var m = this.head[at]; m >= 0; m = this.next[m])
                 {
-                    if (outer.node.TryGetValue(this.types[m], out var p) && outer.state.Count > p && outer.state[outer.Find(p)] == this.state[at] &&
+                    if (outer.node.TryGetValue(this.types[m], out var p) && outer.state.Count > p && outer.PremiseError(outer.Find(p)) == this.PremiseError(at) &&
                         !outer.incompleteClass[outer.Find(p)])
                     {
                         return true;
@@ -617,10 +613,10 @@ public sealed partial class Binding
             this.MarkCycles();
             for (var root = 0; root < this.types.Count; root++)
             {
-                if (this.head[root] >= 0 && this.state[root] != One)
+                if (this.PremiseError(root) is not One and var error)
                 {
                     this.provisional |= this.incompleteClass[root];
-                    this.Worst = Math.Max(this.Worst, this.state[root]);
+                    this.Worst = Math.Max(this.Worst, error);
                 }
             }
 
@@ -937,8 +933,7 @@ public sealed partial class Binding
                 {
                     if (this.SameFamily(this.types[m], type))
                     {
-                        var root = this.Find(m);
-                        return this.state[root] == One && !this.incompleteClass[root] && this.FamilyMember(root) is { } member
+                        return this.ListedRoot(this.types[m]) is >= 0 and var root && this.FamilyMember(root) is { } member
                             ? binding.SubstituteStoredOrigins(member, type.Symbol!.Declaration, (BoundOrigin[])type.OriginArguments) : type;
                     }
                 }
@@ -1464,18 +1459,22 @@ public sealed partial class Binding
             }
         }
 
-        // SPEC 8.2.3 Cycles and 8.3.3 Unbounded Types: a cycle through a constructor edge. One over the constructors' components alone makes its
-        // classes Cyclic. One that enters a projection's Contract arguments makes them Unbounded where no choice of members ends their
-        // expansion (EndClasses): a class graph's edges are those of every member, but an expansion takes one. The last walk is over every edge, so Group reads it.
+        // SPEC 8.2.3 Cycles and 8.3.3 Unbounded Types: a cycle through a constructor edge. One over the constructors' components alone is a
+        // state, Cyclic: no instance meets it. One that enters a projection's Contract arguments is none: its classes have no finite expansion
+        // where no choice of members ends it (EndClasses; the graph's edges are those of every member, an expansion takes one), which the
+        // marks of the last walk, over every edge, say (PremiseError, Group).
         private void MarkCycles()
         {
             if (this.CutClasses(arguments: true))
             {
                 this.EndClasses();
                 this.CutClasses(arguments: false);
-                this.MarkClasses(Cyclic);
+                for (var root = 0; root < this.types.Count; root++)
+                {
+                    this.state[root] = Math.Max(this.state[root], this.Mark(root, Cyclic));
+                }
+
                 this.CutClasses(arguments: true);
-                this.MarkClasses(Unbounded);
             }
         }
 
@@ -1491,52 +1490,42 @@ public sealed partial class Binding
             this.finished.Clear();
             for (var n = 0; n < this.types.Count; n++)
             {
-                var ends = this.ended.Contains(n);
-                this.order.Add(ends ? 0 : -1);
+                var alone = this.head[n] < 0 || this.ended.Contains(n);
+                this.order.Add(alone ? 0 : -1);
                 this.low.Add(0);
-                this.component.Add(ends ? n : -1);
+                this.component.Add(alone ? n : -1);
                 this.cycle.Add(0);
             }
 
             var visits = 0;
             for (var start = 0; start < this.types.Count; start++)
             {
-                if (this.head[start] >= 0 && this.order[start] < 0)
+                if (this.order[start] < 0)
                 {
                     this.Visit(start, ref visits);
                     this.Walk(arguments, ref visits);
                 }
             }
 
-            return this.MarkCycleEdges();
+            this.MarkCycleEdges();
+            return CollectionsMarshal.AsSpan(this.cycle).ContainsAnyExcept((byte)0);
         }
 
-        // The classes on a marked cycle of the last walk: `state`, or the Proof row where only pair layers that may be their target mark it.
-        private void MarkClasses(byte state)
-        {
-            for (var root = 0; root < this.types.Count; root++)
-            {
-                if (this.head[root] >= 0 && this.cycle[this.component[root]] != 0)
-                {
-                    this.state[root] = Math.Max(this.state[root], this.cycle[this.component[root]] >= 2 ? state : Unproven);
-                }
-            }
-        }
+        // What the last walk's marks make of a class: `state`, or the Proof row where only pair layers that may be their target mark its cycle.
+        private byte Mark(int root, byte state) => this.cycle[this.component[root]] switch { 0 => One, 1 => Unproven, _ => state };
+
+        // The premise error that a class is where its premises stand: its state, or that its Types have no finite expansion (SPEC 8.3.3), whose
+        // identities hold all the same (SamePair and RefutedPair read the state alone). The record reads it (OwnError, Failed), and what enters a class (ListedRoot).
+        private byte PremiseError(int root) => Math.Max(this.state[root], this.Mark(root, Unbounded));
 
         // The classes with a finite expansion (Ends), the least fixpoint, so no order of premises, names or members is read. A class follows
-        // what it reaches (finished), so a round settles all but what waits for a class still open there.
+        // what it reaches (finished) and is asked over those that ended before it, so a round settles all but what waits for a class still open there.
         private void EndClasses()
         {
             for (var known = -1; known != this.ended.Count;)
             {
                 known = this.ended.Count;
-                foreach (var root in this.finished)
-                {
-                    if (!this.ended.Contains(root) && this.Ends(root))
-                    {
-                        this.ended.Add(root);
-                    }
-                }
+                this.ended.UnionWith(this.finished.Where(this.Ends));
             }
         }
 
@@ -1548,12 +1537,7 @@ public sealed partial class Binding
             var ends = false;
             for (var m = this.head[root]; m >= 0; m = this.next[m])
             {
-                var known = !this.transparent[m];
-                for (var i = 0; known && i < this.EdgeCount(m); i++)
-                {
-                    known = this.ended.Contains(this.Find(this.node[this.Edge(m, i)]));
-                }
-
+                var known = !this.transparent[m] && Enumerable.Range(0, this.EdgeCount(m)).All(i => this.ended.Contains(this.Find(this.node[this.Edge(m, i)])));
                 if (!known && (this.Constructs(m) || this.Unjoined(this.types[m])))
                 {
                     return false;
@@ -1616,10 +1600,9 @@ public sealed partial class Binding
         }
 
         // A component's internal edge lies on a cycle; one from no pair layer that may be its target (MayBeItsTarget) makes the
-        // component's mark 2. Whether there is one.
-        private bool MarkCycleEdges()
+        // component's mark 2.
+        private void MarkCycleEdges()
         {
-            var marked = false;
             for (var member = 0; member < this.types.Count; member++)
             {
                 var type = this.types[member];
@@ -1632,15 +1615,9 @@ public sealed partial class Binding
                 var mark = TryPairLayer(type, out _, out _) && MayBeItsTarget(this.Admitted(type)) ? (byte)1 : (byte)2;
                 for (var i = 0; i < Arity(type); i++)
                 {
-                    if (this.component[this.Find(this.node[Component(type, i)])] == from)
-                    {
-                        this.cycle[from] |= mark;
-                        marked = true;
-                    }
+                    this.cycle[from] |= this.component[this.Find(this.node[Component(type, i)])] == from ? mark : (byte)0;
                 }
             }
-
-            return marked;
         }
 
         // An error class's group, one premise error (SPEC 8.2.3): the class itself, or for a class on a cycle its strongly connected
@@ -1808,7 +1785,7 @@ public sealed partial class Binding
         private bool RefutedPair(BoundType a, BoundType b)
         {
             (a, b) = (this.Applied(this.Target(a)), this.Applied(this.Target(b))); // R7-C3: a family application reads as its instance
-            (a, b) = (this.Member(a) ?? a, this.Member(b) ?? b); // R7-C2c2 c2-4 (design R1.2): Member, with parameters too
+            (a, b) = (this.Scanned(this.ClassOf(a)).Member ?? a, this.Scanned(this.ClassOf(b)).Member ?? b); // R7-C2c2 c2-4 (design R1.2): with parameters too, and of a class without a finite expansion: `compared` ends the walk
             if (ReferenceEquals(a, b) || (this.ClassOf(a) is var x && x >= 0 && x == this.ClassOf(b)) || !this.compared.Add((a, b)))
             {
                 return false;
@@ -2130,9 +2107,10 @@ public sealed partial class Binding
         private SemanticsMask Admitted(BoundType application)
             => TryPairLayer(application, out var whole, out _) ? binding.AdmittedSemantics(whole, this.scope!) : SemanticsMask.All;
 
-        // The root of a Type's class where Members lists it (a final One class), else -1 (Members' and ProjectionMembers' condition).
+        // The root of a Type's class where it is final and no premise error, else -1: the one condition of whatever enters a class (its form,
+        // key and Member, Formed; its lists, Members and ProjectionMembers; a family's form), so that a walk through classes ends (design R4.1).
         private int ListedRoot(BoundType type)
-            => this.ClassOf(type) is var root && root >= 0 && this.state[root] == One && !this.incompleteClass[root] ? root : -1;
+            => this.ClassOf(type) is var root && root >= 0 && this.PremiseError(root) == One && !this.incompleteClass[root] ? root : -1;
 
         private BoundType Target(BoundType type) => binding.OwnerTarget(type, this.scope!);
 
