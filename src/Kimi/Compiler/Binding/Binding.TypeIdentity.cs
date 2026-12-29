@@ -46,7 +46,7 @@ namespace Kimi.Compiler;
 //   Type's key in a table (ClassKey: a parameter's or projection's class's least parameter or projection by a total structural order,
 //   Representative, or the Type over its components' keys; c2-4: a constructed member keys to its class's Representative, so
 //   every member's premise rows are the class's, joined with the Member's closed world by polarity), which relates only what Proven relates (a class in state One with complete meets, whatever the
-//   table's finality) and which only ContractSolver's supply reads: no reader receives a key as a Type; such a class's Member (the
+//   table's finality) and which ContractSolver's supply and the premise graph (AddKeyPremises) alone read: no reader receives a key as a Type; such a class's Member (the
 //   same scan: its constructor member as the cycle marking counts it, closed first, R7-C2c2 c2-4, c2-4b), which the atom judges take as their subject (MemberOf) and
 //   IdentityRefuted reads; whether two Types are known to differ at a corresponding position (IdentityRefuted: the classes'
 //   Refuted, SPEC 8.2.3's Refuted read by the one table their premise meets read, Meet; an abstract Type by proper parts, up to
@@ -62,7 +62,7 @@ namespace Kimi.Compiler;
 //   reads times the view's premise nodes (the reads include the premise clauses' own, so it is quadratic in the premises and linear
 //   in the uses); warm 0 B (pooled tables).
 // - Prohibitions: no premise is withheld, ranked or chosen by order, and no mode parameter; no judgment inside the closure but the
-//   attribute domains', which read no identity, and the binding grounds' held agreements (SelectedBindings' gate: HeldAgreement under
+//   attribute domains', which read no identity (an Origin's premises that ask for the table in hand get none: ReadingOf), and the binding grounds' held agreements (SelectedBindings' gate: HeldAgreement under
 //   the reader's hold, another scope's table; R7-M271), and an inherited rival's eligibility (HeadMatch's VerifyConformance: its held
 //   entry, or its verification, whose tables are other scopes' and a re-entered build of which answers nothing, ClassesOf; O-639 (e)
 //   A1e); an erroneous class proves nothing and makes its declaration's context no failed one.
@@ -513,7 +513,8 @@ public sealed partial class Binding
     // scope. The key is scanned among the scope's readings alone
     // (identityReadingHeads' chain; G1406-18 N1). Each key's table is rebuilt in place at its next read unless a build is nested in
     // another (a reader may hold it), and memoized only when Final and the serial is unchanged across its build (Keeps). A re-entered
-    // build answers nothing (Provisional).
+    // build answers nothing (Provisional), and so does a table that is not memoized and is asked for by its own reader: a meet asks for an
+    // Origin, whose premises read the view's classes (AddKeyPremises).
     private IdentityClasses? ReadingOf(BindingScope scope, int serial, int start, bool limited, out Completion completion)
     {
         var count = this.identityAsked.Count - start;
@@ -538,7 +539,7 @@ public sealed partial class Binding
         }
 
         completion = Completion.Provisional;
-        if (!this.identityBuilding.Add(scope))
+        if (kept.Classes is { Reading: true } || !this.identityBuilding.Add(scope))
         {
             return null;
         }
@@ -1456,9 +1457,11 @@ public sealed partial class Binding
     // published value (its candidate, the Origin its declaration fixes, a call-fixed region read in turn), after the
     // receiver resolution; in a declaration's frame the declarations alone (DeclaredAtUse). A `var` region, a region with no value and a
     // region a nested body only names stay as they are. A read that took a value (OriginAtUse differs from SlotAtUse, the region kept)
-    // leaves the table and the walk not Complete, as an availability read that is not final in the publication does (the class header's
-    // Kept rows): the value is of a body still being bound, as every identity request in a body is made while it binds, so neither the
-    // table (ReadingOf) nor what the walk forms (KeepRows, CloseRoot) is kept, and tables reset per pass, so none outlives a value change.
+    // leaves the table, and the closure whose round builds it (CloseRoot), not Complete, as an availability read that is not final in the
+    // publication does (ContractSolver's header, Kept rows): the value is of a body still being bound, as every identity request in a body
+    // is made while it binds, so neither is kept as final (ReadingOf, FileClosure), and tables reset per pass, so none outlives a value
+    // change. The rows of a request's walk rest on such a read through their table alone (the walk asks no judgment), which is then not Final,
+    // so they are not kept (RowsRequest).
     // In a body an Origin fixed around it (FixedAround) also outlives each end that is finite there (15.6.5: it "contains every point of the
     // body"; EndOutlives' rule), so it leaves a meet beside such an operand (15.2.2): `(e and s)` is s for a Borrow s of a local.
     private bool OriginsAgree(BoundOrigin? a, BoundOrigin? b, IdentityClasses classes, ref bool provisional)
