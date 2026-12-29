@@ -14194,6 +14194,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     and in a body that carries it an anchor is a fixed Origin with no premise (Node adds no edge). rwsb-t forms no anchor.
   - Amended by R7-M413 (PLAN G2377): the anchor rule's top seed is its own rule, I3 (`OriginPremiseRule.Anchor`), which a request that records no relation (Type identity's Origin attribute) excludes; `Top` is `static`'s alone.
   - Amended by R7-M485: a raw Borrow's region is top for its own body's requirement alone; no proof reads it.
+  - R7-M798: the three sentences that R7-M300 superseded hold again.
 - **BU-304 A value join argument ranks as one value at every Type (PLAN G814-V)** (Front, 2026-12-03; Binding; Major, an
   acceptance mover both ways (Q17 class 1 and class 3); R7 plan revision 69 class 1; design `artifacts\units\g814v\design.md`, F's
   ruling G814V-1 (`artifacts\units\g814v\f-ruling.md`); commit 5ee80cafd7; closes PLAN G814-V and G814-J) SPEC 10.4 step 1, 14.9.2
@@ -16460,10 +16461,11 @@ R8-M* and R9-M* by the stage of the recording unit.
     sited arms (it would lose the other bodies' failures); Cause facts on the call's limit record (the located `Unsupported_Kd` would
     stay); a stratum-wide "skipped" flag; a test hook lowering the storage limit.
   - **Rows.** `MirEffectsTest.ABodylessCallWithoutACategoryIsABrokenContract`, `AClosureARejectedStaticLeftWithoutABodyIsItsDependent`,
-    `ACallThroughNoCallableIsABrokenContract` and `MirOriginsTest.AnOutlivesQueryOfAnUnclassifiedViewIsABrokenContract`; only
+    `ACallThroughNoCallableIsABrokenContract` and `MirOriginsTest.AReachesQueryOfAnUnclassifiedViewIsABrokenContract`; only
     dependent `Unsupported_Kd` records on rejected programs go (Q13), none in the snapshot corpus.
   - Superseded in part by R7-M148: `MirRelation.Undecided` and M3c's Unclassed arm are removed ("Undecided is an Unclassed end
     only", "Not removed").
+  - `MirOrigins.Outlives` and `MirRelation` are gone (W-727, Q-1757): since rule R (W-642) the Loans of a slot are A5's state, and no call's retention asks a pair of Origins. The contract of an unclassified view is `BeginReaches`'s.
 - **R7-M58 X3: a capture use no consumer takes is a broken contract** (Middle, 2026-11-20; PLAN G396 (3), stream Z8, Q-561, D-909;
   Minor by the plan, a Binding file: the Front's read, ACCEPT WITH CONDITIONS, C1 taken; the Middle's acceptance of the move, 11-20)
   SPEC 4.7.1, 7.7.3, 13.7.1, 23.1.2.
@@ -32075,6 +32077,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - Amended by R7-M319 (2026-12-12): a refusal's view is one case for the oracle's reading of a carried region too ("asks the same cases view by view").
   - Amended by R7-M413 (PLAN G2377): `Origins.OriginOutlives` is the own-body fact of no anchor, shared or exclusive; I3 is the premise closure's alone (`OriginPremiseRule.Anchor`, `OriginPremiseClosure.TopOutlives`).
   - Amended by R7-M598: a callback that binds it has `UnsatisfiedOriginRelation_Kd`, the record of every other chain of the body to `static`.
+  - Superseded by R7-M798 (O-1345): the mode, the rule and the closing check are gone; "A pair input's owner case" stands.
 - **R7-M301 Two Types of no identity class are one exactly by replacement: `IdentityClasses.Same`** (Front, 2026-12-12; R7-E5 `same`, c2-ard's
   prerequisite; PLAN G1976; Q-1174, D-1819; an acceptance mover with M's RP17 consent; F's E5-84 and E5-85, design `artifacts/units/r7-e5/read-same.md`)
   SPEC 8.2.3 ("closed under replacing a Type by an identical one inside any Type"; equal projections of identical subjects, Contract
@@ -32212,6 +32215,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Moves.** Newly accepted, valid: a slot at `static` over any stored exclusive borrow, and a pair layer, a completed or a substituted layer there. Static storage over such a slot is the located `Unsupported_Kd` of a shared borrow (P42). A `return` of a local's exclusive view, whose only record was the omission, has its relation's record. **Newly accepted, invalid, held with their row:** a-closo-i, a-closat-i, fam-call-i (G1982: a Closure's inferred result without a source is published as `static`, accepted on dev with a layer or a shared reference; fam-call-i's Closure calls a safe function with a result-only Origin; fam-tup-i, fam-at-i and cf-pair-i pass on dev already).
   - **Superseded by name:** R7-M281 and R7-M283 whole; R7-M282 (the third column, `SlotRange`; the name `OrdinalSet` stays); BU-44's requirement classes, `RequirementAt` and the failing-case record (its per-case sets, their order, "no bound" and the Phantom closure stay); R7-M119's slot case, its departure (1) and `StaticExclusive` (the missing slot and the per-call facts stay); BU-272's and its revision 2's moves at `during static` (positions and variance stay); in R7-M265 and R7-M280 the representation's name; R4-M92's E3 in its reason, now SPEC 15.2.3's rule on values (`decisions/R4.md` is closed and unchanged: read E3 again when P42 opens statics, and take the `mut-*-i` rows of `review3`: today the located limit alone rejects them). O-602 (B), O-610, O-622 and O-703 have no object left.
   - **Rejected:** the requirement of every slot through every stored projection (G1466 part 2's I2, 594 lines, withdrawn with Q-1168, D-1809, R7-M293 and R7-M294); one bool for `Stored` (`Inner<i32> during a` maps an owner argument to no use, so `a` is Phantom there).
+  - R7-M798: "No value of an exclusive reference at `static` exists" is no fact of the compiler now but the duty of the code that forms a raw Borrow (SPEC 5.2.2); the rule on the spelling stands.
 
 
 - **R7-M305 A `let` region whose declaration reaches nothing has no candidate, for every reader and for good** (Middle; 2026-12-12; Major, an acceptance mover (class 1); PLAN G1974, G1544; Q-1178, D-1823;
@@ -32712,6 +32716,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     the joint program is refused exactly where one of its one-case programs is, but for Q-up-or-i and Q-low-or-i (PLAN G2013) and E-ret-v, E3-ret-v, F-o-exc-v (PLAN G834's limit, as on dev). Whole suite 53,785 tests,
     0 failed; diagnostic snapshot 0 differences; corpus oracle (1,764 programs) 0 record differences.
   - **Rejected:** `ValueIn(origin, function, request)`, Owned's one-case reader, called from A5 (its side facts would have to be saved and turned into `Limits`); the flag in `Carried`.
+  - R7-M798: the refusal that asked one case (`MirOrigins.AtStatic`) is gone; that a proof asks every case above stands.
 - **R7-M320 A use of a nested Type owes the clauses of every Type that encloses it** (PLAN G2014, class 1; Major, an acceptance mover; Q-1192, D-1837). SPEC 15.3.2, 15.3.3, 6.1.3, 6.1.4.
   - **Rule.** `NextClause` is the one enumeration of a Type's clauses: its declaration's, then each enclosing container's, innermost first, substituted with the Type's Origin arguments. The obligations, the premises and G966's constructor solve (`JoinOwnerClauses`) read it alike; a premise read without its obligation is a leak. Only a Type's own path head reads its declaration alone (`HeadConditions`).
   - **Order.** Lands after G1995: without a statement of an inferred local's Type, a Closure's body assumes what nobody proved (inner-a-i returns a borrow of a dead local).
@@ -34131,6 +34136,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     call (R7-M357's rejected half: its reason, PLAN G2154, stands; hd-g2app-i and hd-mixapp-i would leak).
   - **Amended by G2369** (184bccdfb, Q-1282, 2026-12-16; M).
   - **Amended by R7-M632** (what stands without a candidate is a value).
+  - R7-M798: `CompleteMeet` reads an exclusive raw Borrow as a shared one.
 - **R7-M396 An exclusive position keeps no borrow formed through a shared layer** (Back, 2026-12-16; class 3, valid programs accepted, the condition of PLAN G2295's fix by the Middle's ruling
   1.3, `artifacts/units/ret-hold/m-ruling.md`; Major, an acceptance mover, rejected to accepted; Q-1291, D-1941; 92d485579; the owner's O-843 (A), 2026-12-16) SPEC 15.6.2, 15.6.3, 15.6.4, 5.2.1.
   - **Rule.** Past a shared layer only shared borrows are formed, so a result or a written storage that is an exclusive borrow in every admitted case asks an input reached through one for no
@@ -34594,6 +34600,7 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
     (this entry) and `Identity` (SPEC 8.2.3: "never through that identity or what depends on it"); a definition's set-aside excludes
     `Result` (`WellFormedPremises.DefinitionProves`, R7-M417).
   - Amended by R7-M485: no proof reads I3, not Type identity alone; `AnswerRequired` is its reader, for a requirement.
+  - R7-M798: I3 holds for every anchor; `TopOutlives` and its question of `static` are gone.
 - **R7-M414 A conformance path's Origin conditions at a Type are one member** (Back, 2026-12-17; PLAN G2389; owner O-860 (A); design `ret-hold/g2389/design.md` section 6, M's read r1 ACCEPT WITH CONDITIONS).
   - **Decision.** A conformance path's Origin conditions at a Type are one member, `PathConditions` with `SupplyPremises`, in `Binding.ConformanceConditions.cs`. `PathConditions` reads the path at its declared path and Self (`DeclaredPathAt`, which Prove also reads), substitutes its column, and gives its `when` premises as atoms. `SupplyPremises` gives what the reference supplies, the family clause excluded.
     - Neither member selects or proves anything; the scope given only forms Types.
@@ -35968,6 +35975,7 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
   - **Cost:** linear for a ring of regions, each over its own region without a candidate; the ring of fixed ends is unchanged.
   - **Price** (generated valid programs of dev at the located limit, PLAN G2718): a `let` slot that is a `var` region in one Semantics case and has a value of its own in another (`LetCandidate`): 17 (`g2309/gate/review/p3/vc-*-z-*-v`, `vg-{both,down}-var-rel-q`), also where nothing asks the slot (`g2309/gate/review/p4/cl-one-s-{bare,sib,askz}-v`, `c2-{0,1}-bare-v`). Way out, run on the 17 (`g2309/gate/way3/`): `w.s == z.s`, for each slot of the declaration. The limit asks for that region in the case with every borrow (`VarEqual`): a slot with no `var` region in any case is read as itself, also where a case between has no value (`rs-7/p7f/d7-low-gap-v`, valid).
   - **Rejected:** one table row per region and case as a least fixpoint over all regions (`g2199/u1/review/table.py`): no reader needs the partition yet.
+  - R7-M798: "An exclusive raw Borrow's Origin" falls; `Stands` names every raw Borrow's region.
 - **R7-M485 Nothing is proven from the length of a raw Borrow's region; the order of a candidate's ends alone asks the body's relations** (Front, 2026-12-20; Q-1386, D-2020, W-612; PLAN G2477 step 2, class 1, native leaks; Major, an acceptance mover; step 1 is R7-M443; `artifacts/units/rawanchor/`) SPEC 5.2.2, 15.2.3, 15.3.6, 15.6.1, 15.6.5. Amends BU-303, R7-M413, R7-M98.
   - **Cause:** rule I3 (`OriginPremiseRule.Anchor`) answered two questions. The region is an inferred one that a use may narrow, so "longer than every Origin" is true of what is asked of it and false as evidence: it ordered `(ra and y)` before `(k and y)`, and a Closure returned a Borrow of a dead local (`rawanchor/p/ord-{ref,uniq}-var-i`, `fx-uniq-i`).
   - **Rule:** a relation that a body requires of the region of its own raw Borrow holds without evidence and stays the body's row, which A5 judges with the Loans the region carries. No proof reads its length. What the body's relations state of it is read by `OrderedInBody` alone, for the order of a candidate's ends (15.3.6, the owner's O-788 (A): "they are no premise"); a comparison, a Type identity and a contract read none.
@@ -35976,6 +35984,7 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
   - **Removes:** the reading "a raw Borrow answers anything" at a call's bound check, a Type's bounds, a conformance's conditions and the result premises, with the `HasAnchor` tests that worked around it.
   - **Refused since, accepted by dev and once called valid** (two unordered lower bounds; "it stays an operand of a meet that names it"): `rs-6b/cover/p/lk-v`, `rs-6b/twins-a/p/{ta5,ta6,ta11}-v`, `rawanchor/review/p/fe-{letref,letuniq}-zk-z-in-i`. Way out: write the Origin at the Borrow.
   - **Rejected:** dropping rule I3 everywhere (retention then loses Loans); keeping it for the order alone (native leaks stay); dropping a meet whose raw operand leads up (13 invalid programs accepted); the evidence as edges of every environment of the body (in a comparison it proved `z outlives k` through `z outlives ra`, `ra outlives k`; in a recursive call the caller's relations entered the callee's contract); two directed walks that read a row's other end as its value (nine valid programs lost).
+  - R7-M798: "an exclusive region never reaches an Origin at `static`" falls; that no proof reads the region's length stands.
 - **R7-M486 The exclusion's check reads the candidate's input: the case variable that the read takes, at A5's case** (Front, 2026-12-20; Q-1386, D-2020, W-612; PLAN G2420 closes, class 1, native; Major, an acceptance mover; `artifacts/units/g2420/`) SPEC 15.3.6, 15.6.5. Amends R7-M409.
   - **Cause:** the check asked with the region alone, so a bound left out of a case variable's candidate with the variable's members not passed was checked by neither (`var2-i`, `mem-i`, `mcase-i`).
   - **Rule:** what the exclusion leaves out of a variable's candidate is checked against the candidate with the input that the candidate read. `LeavesOut`, read by A5's meet law (`TyCtxt.ReadsShorter(origin, borrows)`), builds its input with `CaseTaking`, the one builder of a variable's whole bounds, which the candidate (`CaseAtoms`) reads too, over the case variable that the read takes in A5's case. A region whose value is fixed or none is its own variable.
@@ -36636,7 +36645,7 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
       loop of its own.
     - **A5.** `ValueBinders` is the binders the values **and the premises** a body's view reads depend on; the premise half is `OwnerCases`
       of the body's own oracle, which A5 opens before it forms its classes for a body with more than one view and holds to the end of Judge.
-    - **A call's retention** (`MirOrigins.Outlives`, `BelowAtStatic`) asks the premises in its view's own case, as AtStatic does.
+    - **A call's retention** (`MirOrigins.Outlives`, `BelowAtStatic`) asks the premises in its view's own case, as AtStatic does. Gone with `MirOrigins.Outlives` (Q-1757).
     - **Beyond the bound: the limit (O-678).** `Entails` has three answers (`OriginEntailment`): Proven, Unproven, and Undecided where the
       one closure fails and the parts exceed CaseBound. An undecided relation is never an Origin relation record: it rests on the CaseLimit
       record of the definition around it, or, in a signature without parts, which CheckCaseBound never bounds, it is one located
@@ -36648,6 +36657,7 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
       needs a binder to be no borrow is invisible to the joined set, so only those binders split.
     - **Rejected:** only Identity edges split (it loses oc-res-v and decl-oc-v, which dev accepts); a loop in each reader; every case binder
       of the environment (more classes, the same verdicts); an every-case identity edge beside the per-case ones (it loses id-pair-case-v).
+  - R7-M798: `AtStatic` and its case set are gone; the other readers of the split stand.
 - **R7-M361 A nested body reads a raw anchor's region only as SPEC 15.6.5 gives it** (Middle, 2026-12-14; PLAN G2164, G2167 folded in). Two halves:
   - **(V) A call region's value takes no later use's bound** (Middle, 2026-12-14; PLAN G2164; the owner's O-766 (B), O-747 (A);
   SPEC 15.3.6, 15.4.4, 15.6.5; commit 562801568). `LocalRegionSources` from a call's open region follows a met node's recorded bounds
@@ -36841,6 +36851,7 @@ edges; the call-region reading (FixedAtCall) stays.
   - Amended by R7-M377 part 1 (PLAN G2191): a followed meet operand that is a call's region (SourcesAreValue) is read by `SourcesValue(op,
     c)`, any other by the table (OperandAt, LongerRead's and CeilingRead's one read).
   - Done by R7-M490 (RS-6a c3-3): "Temporary", `CeilingRead` with `Ceiled`, the top fallback, the M_k loop and `Dominates`. `OriginProofScalingTest.ALowerFloorNeitherExactNorDominatedSearchesTheCases` is `ALowerFloorThatIsNotExactComparesEachCaseOnce`: one proof request per case.
+  - R7-M798: `AtStatic` and its case set are gone; the other readers of the split stand.
 - **R7-M367 A Close reads each region it judges at the region's value over the Close's own case set** (Back and Middle, 2026-12-14;
   RS-6b c2's fourth commit 3ea9fbd94, c2b's class edges: R2 with R4 and N4; Q-1257; M's rs-6b rulings 23, 24 and 26;
   `rs-6b/rescope-c2a/rescope.md` §3, `rs-6b/c2b/precheck.md` §6) SPEC 8.15.2, 15.3.6, 15.6.5 unchanged; an implementation contract.
@@ -36882,6 +36893,7 @@ edges; the call-region reading (FixedAtCall) stays.
   - Rejected: ungating ChainCandidate's M_k loop (a second fix at R1's level; it fails inc-v, the A5 axis with no one Origin above
     every case; c3-3 removes that fallback); splitting c2 again with a located limit for a ceiling-less up-set row (it hits I rows and
     c2b's own commit removes it); parking c2 (it loses the class-1 closings, G2175's and T6).
+  - R7-M798: `AtStatic` and its case set are gone; the other readers of the split stand.
 - **R7-M368 `RegionTable.Binders` is a stored row of the table, one per region per key (T6)** (Back, 2026-12-1x; RS-6b c2a rv4 R2,
   4a7145abc, Q-1257; M's rs-6b rulings 17.2, 17.4, 18.2, 19.3, 19.4; a representation decided by the planning session, K 20:19: no
   closed vocabulary, no structure exception) SPEC 8.15.2, 15.3.6, 15.6.5 unchanged; an implementation contract. Supersedes R7-M359's "It
@@ -41330,6 +41342,7 @@ current plan's prefix (R7-M* during R7).
     O-661 (C) do not hold at this fit. The Item's limit at the call without the row test: refuses six programs that dev accepts. The limit at the row writer: hides a broken contract of another origin (PLAN G2944).
     X solved by the call at positions of several variances: PLAN G1982 (1), blocked on G2433 and G2664 (R7-M529's rejected P4 opened 61 programs).
   - **Amended by R7-M629:** what the result's bound told a call's contract by accident is read from the supply.
+  - R7-M798: "Record" falls: such a callback is accepted.
 - **R7-M600 What a local's annotation owes at a site is formed by its declaration, whoever forms it (PLAN G2995, Front)** (2026-12-23) SPEC 15.6.1, 15.3.4, 8.2.3. Amends R7-M128 (A4-L): `localLayerSites` is `localSites`, and its layers' rule, formed by the declaration at their own site, is every site's.
   - `FormAtSite` (`Binding.TypeOrigins.cs`) is the one door of the rows that a written Type owes at its own site: a layer, a projection's subject and evidence, a nested signature's result, a family application. It forms them at once, or, inside a local's annotation, by the local's declaration over the Type that it resolves. The declaration moves the time of formation, never its site.
   - Reason: until the declaration completes, an omitted Origin is an open slot that may become a nested signature's per-call Origin, which is no Origin of the body.
@@ -41613,6 +41626,14 @@ current plan's prefix (R7-M* during R7).
   - Any Member decides, since the members of a class are one Type (`IdentityClasses.Member`). No order of premises and no choice between two Members is read.
   - It is no part of the declaration's whole list (Q-1666): with one table a view a second reading would name the same Member, and this line stays as it is.
   - **Rejected:** a guard on the Types met, or a bound on the depth (a mode of the judge for one form; a valid program would meet the bound); one order for the Members of all tables (each table holds only what its asked Type reaches, so the least of one need not be a node of another); to wait for Q-1666's one table a view (harm goes first).
+- **R7-M798 A Borrow of a raw Place has one kind: the compiler asks nowhere whether an exclusive one reaches `static`** (Front, 2026-12-29; Q-1757, W-727; the owner's O-1345, Q91 (2), and O-1349, Q96; Major, an acceptance mover) SPEC 5.2.2, 15.2.3, 15.3.6, 15.6.5, 15.8.2.
+  **Supersedes R7-M300 but its bullet "A pair input's owner case" (`OwnerCase`, `AddOwnerCase`), and in part R7-M319, R7-M395, R7-M413, R7-M484, R7-M485, R7-M598.** BU-303's three sentences that R7-M300 superseded hold again, for both modes.
+  - **Reason that no longer holds:** R7-M300 and its successors carry O-724's second half: "the compiler refuses a chain that carries an exclusive raw Borrow to `static`". The check never covered the case that matters: a function that gives its raw Borrow an Origin of its contract (`-> uniq{origin o}/T`) hands safe code a reference that the caller may use at `static`, and no body shows it. So the author carried the duty already, and the check only added a second, partial owner of it.
+  - **Rule.** A raw anchor names its Place, not its mode. Its Origin is an inferred region with no bound of its own; the body's rule I3 reads it as every other anchor. That no `uniq` or `objuniq` reference has the Origin `static` (O-724's first half) is the duty of the code that forms the Borrow. A `uniq{static}/T` written in a Type stays an error (R7-M304).
+  - **What fell:** `ExclusiveAnchorSlot`, `BoundOrigin.Exclusive`, `LentOrigin`, `LentImage`, `BorrowType`, `AnchorModes`, `BorrowPattern.Pairs`; `AtStatic` in the proof, the oracle and the premise closure with `TopOutlives`; `MirOrigins.AtStatic`, `BelowAtStatic`, `ExclusiveRaw`; `MirValidator.LendsRawShared`. No code, no vocabulary.
+  - **It turns the owner's O-1010 (A)** (R7-M484: an exclusive raw Borrow's Origin is an end like any finite Origin; the owner's O-1349, 2026-12-29 19:13, Q96). **Reason that no longer holds:** 15.6.5 gave that Origin a bound, so it was an end like any finite Origin; the bound is gone, so it is an end no more, and its region has no candidate, as a shared one's.
+  - **Moves.** Of the 6,238 stored programs of one file that write `(*name)..@uniq` or `@objuniq`, 6 are refused now (UNSETTLED_CODE UC25) and 74 are accepted now, each with the Borrow formed under `unsafe` in the body that was refused. That count leaves out `p[n]@uniq`, an implicit exclusive receiver and `(*p)@s`; the old/new compile check (117,523 programs beside dev 44cc09a38) has the same 6 and 79 accepted ones: the five more take the exclusive Borrow through such a callee, receiver or `@s`, under `unsafe`. No other program changes its MIR or its LLVM text; 470 write the region of a raw Borrow otherwise, since it has no bound. Three invalid programs that dev accepted are refused (PLAN G2477, with what was G2744). **A shape that a person may write falls too, found by the first review** (the owner's O-1354, DECISIONS Q100: go on as decided): a local holds a callback over an exclusive raw Borrow, and a nested Closure calls it (`f-repairs/q1757/rv1/p/g1-rules-list-u`, `b11-rule-var-u`, `g6-choose-u`, `g7-handed-u`, `h3-handler-u`); with a shared Borrow it was refused already. Way out: the Origin written once at the local, `var rules: Array<Rule{e}> = [ruleFor(a)]` (run for all five, `rv1/p/*-w`).
+  - **Rejected:** a mark kept for O-1010 (A) alone (a second kind of raw Borrow, kept for the six stored programs and the callback shape above, which its shared twins never had); reading both modes as an end (it would turn O-822 (B), O-848 (V) and O-940 (A)).
 - **R7-M629 What is supplied at a region of the callee's body is held by the call's result** (Q-1509, Front, 2026-12-23; PLAN G3130; Major: an acceptance mover, class 1) SPEC 15.6.4, 15.6.5, 15.8.2.
   - **Defect.** What a call's result may hold is read from the callee's contract (`Retains`). It reads a returned Closure by the environment of its definition, `t: ref/V during h.s` with h.s a region of the callee's body, and read what h.s holds from the region's bounds alone (`AddRegionMeet`, `SourcesValue`). A supply at h.s is no bound of it (15.6.5), so the result held nothing of the captured borrow, and the caller could keep it past the drop of its place in safe code (`keep-i`; accepted by dev since W-637).
   - **Why it did not show before W-637.** The fit of the callee's own result recorded a bound on h.s though the body was complete, and that bound said by accident what the supply says. R7-M598 (2) removed it, rightly: a result's fit bounds nothing in its body. R7-M605 had taught the supply to the readers of a published position alone.
