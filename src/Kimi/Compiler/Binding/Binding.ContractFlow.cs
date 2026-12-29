@@ -1155,7 +1155,7 @@ public sealed partial class Binding
             foreach (var x in nodes)
             {
                 var (gives, takes) = itself.Ways is not { } ways ? (x != u, x != u) : (names[u].Exists(n => ways.From(n.Name).Contains(flow.Origins[x])), names[u].Exists(n => n.Kept && ways.From(flow.Origins[x]).Contains(n.Name)));
-                places.Add(new(x, x, given && gives && !this.Chooses(flow.Origins[x], itself.Binder, null), taken && takes, u));
+                places.Add(new(x, x, given && gives, taken && takes, u));
                 if (given && gives && takers.Contains(x) && itself.Ways is not null)
                 {
                     flow.Relate(u, x);
@@ -1176,7 +1176,7 @@ public sealed partial class Binding
         return [.. places.Where(static x => x.Given || x.Taken)];
 
         // Whether an Origin stands there whatever a call chooses and gives, also a part of a fixed subject whose name alone has one that a call chooses: the body brings there what it has
-        // (SPEC 15.2.3), and none that knows the subject keeps elsewhere what came at that one, so nothing leads back from the part.
+        // (SPEC 15.2.3). No premise leads from the part to another Origin; a callable that has it past no shared layer does (AddGraph).
         bool Leads(short x) => flow.Origins[x] is { Kind: not OriginKind.Static } origin && !Chosen(origin, itself.Binder, null) && (itself.Ways?.Names(origin) == true || !this.Quantifies(itself, origin));
     }
 
