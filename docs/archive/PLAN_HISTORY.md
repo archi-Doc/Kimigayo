@@ -1615,3 +1615,4 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3630** (Middle, class 1, native in safe code: harm) by Q-1786 (W-732, DECISIONS R7-M817): a meet's operand is read as its value also where a reader takes that value, in each case by that case's value.
   - **G2663** by Q-1785 (W-732, the owner's O-1361, Q110): SPEC 15.8.2 says that a region without a candidate, at which no argument enters, is no source; its programs are VALID and accepted.
   - **G3739** by Q-1785 (W-732, the owner's O-1362, Q111): SPEC 8.3.3 lets a declared conformance count for the formation of its own Contract reference; its programs are VALID and accepted.
+  - **G4007** closes into G1354: one cause, the access word that stays pending while the accessors are parsed (Back, 12-30: the same body without the access word is accepted, with `public` refused).
