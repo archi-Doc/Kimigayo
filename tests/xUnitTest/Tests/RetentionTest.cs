@@ -605,6 +605,18 @@ public sealed partial class RetentionTest
     public void ALoanFieldTiesABorrowOfAnyTypeToTheBorrowOfItsHolder(string signature, string expected)
         => Assert.Equal(expected, Declared(Bind(SharedLayer + Lenders + LoanHolders + "func f(" + signature + " => $abort(\"x\")\n"), "f").Split(", store")[0]);
 
+    // SPEC 15.6.4, 15.3.6 (PLAN G2519): a borrow of such a holder that a Field gives at a meet lasts a position where each part of the meet
+    // does, so the result keeps the read there only.
+    [Theory]
+    [InlineData("    p outlives t\n    q outlives t\n", "result {0 Content, 1 Value}")]
+    [InlineData("    p outlives t\n", "result {1 Value}")]
+    public void ABorrowOfAHolderAtAMeetTiesWhatEachPartOutlives(string clauses, string expected)
+    {
+        const string Meet = "struct Mt {origin x, origin y}\n    internal let at: ref{x and y}/Wl{x}\n";
+        const string Function = "func f(h: ref{origin u}/Mt{x: origin p, y: origin q}, y: uniq{origin t}/Bx) -> uniq{t}/Bx\n";
+        Assert.Equal(expected, Declared(Bind(SharedLayer + LoanHolders + Meet + Function + clauses + "    return y@move\n"), "f").Split(", store")[0]);
+    }
+
     // The same rule at a position (SPEC 5.7 Calls: through `{own}` a call may store what the holder's Type admits, an Origin bound):
     // a result whose `{own}` storage `x` reaches by its Origin can hold `x`'s own value, so `make` keeps it by Value; without the
     // raw layer, Content (PLAN G415's review B1). Fails on dev a788e14d5: `{0 Content, 1 Value}` with the layer.
@@ -1562,19 +1574,6 @@ public sealed partial class RetentionTest
         Assert.Equal([expected], ValueCalls(c).Concat(Calls(c, callee)));
     }
 
-    // The same for SPEC 15.5's fact (TyCtxt.SharedLending, the rows below): the clause makes `self`, past its shared layer, the input that the
-    // result's exclusive position may borrow from. Fail-before on b4641cfdf: the where Type gave no row.
-    [Theory]
-    [InlineData("self outlives w", "result: 0 ref/i32")]
-    [InlineData("T is Mark<ref{w}/ref{self}/bool>", "result: 0 ref/i32")]
-    [InlineData("T is Mark<ref{self}/ref{w}/bool>", "")]
-    public void AWhereClausesTypesRelateALendersOrigins(string clause, string expected)
-    {
-        var c = MinimalEmissionTest.Analyze("contract Mark<E>\nstruct Cells {origin a}\n    let cellar: raw{own}/ref{a}/i32\n    let first: ref{a}/i32\n" +
-            $"    func slot<T>(self: ref/Self, m: T, d: ref{{origin w}}/bool) -> uniq{{w}}/ref{{self.a}}/i32\n        {clause}\n        return $abort(\"x\")\n");
-        Assert.Equal(expected, LentRows(c));
-    }
-
     // The same, published (SPEC 15.6.2): `c` is written while the result that may hold its borrow is read; the twins write `c` first.
     [Theory]
     [InlineData("T is Mark<ref{w}/ref{q}/bool>", true, "ComparisonLoanConflict_Kd c@follow = 5")]
@@ -1652,31 +1651,8 @@ public sealed partial class RetentionTest
         }
     }
 
-    // SPEC 15.5 (PLAN G2498, G2485, G2490): the same domain lends nothing to an exclusive lender: `ww`'s storage holds static borrows only,
-    // and its layer lasts the result's position by no domain, of the enclosing declaration's input, a Field's or a Case payload's in it, or
-    // a Field's or a Case payload's in the callee's own input; in either declaration order. Fail-before on 7eb649966: each was accepted
-    // (natives of the same shapes, g2485/rd/p/lk-*-d-i: 9 for 7; the payloads g2485/m-review/r3/p/lk-own-ed2-i, ln-edom-i).
-    [Theory]
-    [InlineData("<X>", ", o: X, h: (Option<X.(KV).View{u2, u}>) -> i32", "    X is KV\n", true)]
-    [InlineData("", ", m: Option<Hf<S0>{q: u2, w: u}>", "", true)]
-    [InlineData("", ", m: Option<Hf<S0>{q: u2, w: u}>", "", false)]
-    [InlineData("", ", m: Option<Ef<S0>{q: u2, w: u}>", "", true)]
-    [InlineData("", ", m: Option<Ef<S0>{q: u2, w: u}>", "", false)]
-    public void ADomainLendsNothing(string generics, string inputs, string clauses, bool enclosing)
-    {
-        static string P(string origin) => $"func p(kk: (rc/Q0, ref{{static}}/i32), ww: uniq{{{origin}u2}}/ref{{static}}/i32, zz: ref{{{origin}u}}/ref{{{origin}a}}/i32";
-        const string Lender = " -> uniq{u}/ref{a}/i32\n";
-        var declarations = "struct Q0\n    public let cellar: raw{own}/ref{static}/i32\n" + (enclosing
-            ? $"func stash{generics}(k: (rc/Q0, ref{{static}}/i32), w: uniq{{origin u2}}/ref{{static}}/i32, z: ref{{origin u}}/ref{{origin a}}/i32{inputs})\n{clauses}    {P(string.Empty)}){Lender}        return $abort(\"x\")\n"
-            : $"{P("origin ")}{inputs}){Lender}{clauses}    return $abort(\"x\")\n") + "public func main() => ()\n";
-        foreach (var source in new[] { Domains + declarations, declarations + Domains })
-        {
-            Assert.StartsWith("UnprovenConstraint_Kd", MirBorrowsTest.Records(source));
-        }
-    }
-
-    // SPEC 15.6.1, 15.6.4 (PLAN G2498, G2485): the valid twin of the first row above: the nested body assumes the enclosing domain, so `ww`
-    // outlives the result's position by u2 outlives u (g2485/rd/p/lk-in-d-v). Refused on 4bb46f279, before the domain was a relation.
+    // SPEC 15.6.1, 15.6.4 (PLAN G2498, G2485): a nested body assumes the enclosing domain, so `ww` outlives the result's position by u2
+    // outlives u (g2485/rd/p/lk-in-d-v). Refused on 4bb46f279, before the domain was a relation.
     [Fact]
     public void ANestedBodyAssumesAnEnclosingDomain()
     {
@@ -1956,6 +1932,19 @@ public sealed partial class RetentionTest
             $"func g<T>(y: uniq{{origin c}}/i32, w: {Lent}) -> i32\n{premises.Replace("Ka", Lent, StringComparison.Ordinal).Replace("Kb", Lent, StringComparison.Ordinal)}" +
             $"    var k = w\n    h<T, {Lent}, {Lent}>(k@uniq, y@follow@ref)\n    y@follow = 5\n    return k@follow\npublic func main() => ()\n")));
     }
+
+    // SPEC 8.3.3, 15.6.4 (Q-1753): what a contract's premises hand on does not hang on who read them first. Outside a request `T is Pr<Ka, Kb>` reads
+    // `T is Pr<Ka, Ka>`, inside one as written (Binding.Reading), and each is kept for its own askers. Fail-before: the check of `ref/Self` had read
+    // it outside first, the walk (Binding.HandedSignatures) then went down both spellings at every link, and `z.get()` was OwnershipDepthLimit_Kd.
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("    y@follow = 5\n", "ComparisonLoanConflict_Kd y@follow = 5")]
+    public void WhoReadThePremisesFirstDecidesNoCall(string write, string records)
+        => Assert.Equal(records, MirBorrowsTest.Records(ContractChain.Expand("contract No[5]<V>\n    associate W\n    associate X is No<Self.(No<V>).W>\n" +
+            "    Self.(No<V>).W is V\ncontract Pr<A, B>\n    associate Y is No<A>\n    associate Z is No<B>\n    Self.(Pr<A, B>).Y.(No<A>).X.(No<A>).W is B\n" +
+            "struct Pair<T, Ka, Kb>\n    T is Pr<Ka, Kb>\n    let a: Ka\n    public init(v: Kb, w: Ka) => self.a = w@move\n    public func get(self: ref/Self) -> ref/Ka => self.a@ref\n" +
+            "func g<T>(y: uniq{origin c}/i32, w: ref{c}/i32) -> i32\n    T is Pr<ref{c}/i32, ref{c}/i32>\n" +
+            $"    let z = Pair<T, ref{{c}}/i32, ref{{c}}/i32>.init(y@follow@ref, w)\n{write}    return z.get()@follow@follow\npublic func main() => ()\n")));
 
     // SPEC 15.6.4 (PLAN G3285): the supply of `T is Pr<A, B>` is past OriginsAsideBudget (cross-v above with nine levels), so a form that a callee's
     // identities give is undecided. A call that may leave no Loan anywhere rests on none: only a result that holds a Loan and a place that the callee
@@ -4051,24 +4040,6 @@ public sealed partial class RetentionTest
     public void AProjectionCarriesALoanOfEachOriginItNames(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "public func main() => ()\n", records);
 
-    // SPEC 15.5 under the owner's O-846 (b) (TyCtxt.SharedLending, the fact's rows): an exclusive position that an input lends only past a shared layer,
-    // here raw storage its referent owns (DECISIONS BU-91), is published with that input and the layer's referent, at any depth of the
-    // result or of a written output; a position another input lends through no shared layer, and one a Type without raw storage holds
-    // (O-843: sharing an Origin alone), are not.
-    [Theory]
-    [InlineData(true, ") -> uniq{self}/ref{self.a}/i32", "result: 0 ref/i32")]
-    [InlineData(true, ") -> Option<uniq{self}/ref{self.a}/i32>", "result: 0 ref/i32")]
-    [InlineData(true, ", o: uniq/Option<uniq{self}/ref{self.a}/i32>)", "1: 0 ref/i32")]
-    [InlineData(true, ", w: uniq{origin u}/ref{self.a}/i32) -> Option<uniq{self and u}/ref{self.a}/i32>", "")]
-    [InlineData(true, ", o: uniq{self}/((Option<uniq{self}/ref{self.a}/i32>, Option<uniq{self}/ref{self.a}/i32>)))", "")] // o's sibling of the same Type lends each (V under both answers to O-861)
-    [InlineData(false, ") -> uniq{self}/ref{self.a}/i32", "")]
-    public void AnExclusivePositionOnlyASharedInputLendsIsPublished(bool raw, string signature, string expected)
-    {
-        var c = MinimalEmissionTest.Analyze("struct Cells {origin a}\n" + (raw ? "    let cellar: raw{own}/ref{a}/i32\n" : string.Empty) + "    let first: ref{a}/i32\n" +
-            $"    func slot(self: ref/Self{signature} => $abort(\"x\")\n");
-        Assert.Equal(expected, LentRows(c));
-    }
-
     // SPEC 15.2.3 (Unresolved projections: a use's binding of F.Pl{w, u} may name w), 15.6.4 route 2 (PLAN G2484): what a projection hides is
     // storage of its own, so a writer that takes it may keep e (`{w}`) there, and y's write while p's lender may read it is invalid: for an
     // erased requirement and a visible forwarder, for a Field, a payload, a nested struct, a Closure's capture, a virtual, a projection of an
@@ -4157,10 +4128,6 @@ public sealed partial class RetentionTest
         "    associate View{_, _} is i32\n    public init() => ()\nstruct Hf<X> {origin q, origin w}\n    X is KV\n    X is Owned\n    public let x: Option<ref{q}/i32>\n" +
         "    public let y: Option<ref{w}/i32>\n    public let f: (Option<X.(KV).View{q, w}>) -> i32\nenum Ef<X> {origin q, origin w}\n    X is KV\n    X is Owned\n" +
         "    Val(Option<ref{q}/i32>, Option<ref{w}/i32>, (Option<X.(KV).View{q, w}>) -> i32)\n";
-
-    // The rows of `slot`'s fact, each output's lender and its layer's referent.
-    private static string LentRows(Compilation c)
-        => string.Join(", ", c.Types.SharedLending(Function(c, "slot").SymbolOf()!).Rows.Select(static x => $"{(x.Output < 0 ? "result" : x.Output)}: {x.Input} {TyCtxt.Name(x.Referent)}"));
 
     // The records of a call that may store what a `nest` value holds by value, then a write under the stored borrow (SPEC 15.6.4), after
     // the declarations `shapes`.

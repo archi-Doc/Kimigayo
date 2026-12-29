@@ -146,11 +146,13 @@ public sealed class ConditionalCaptureTest
     public void AnIdentityThatDoesNotFixACapturedTypeGivesItNothing(string function, string codes)
         => Assert.Equal(codes, Codes(function));
 
-    // SPEC 7.7.2, 8.2.3 (Q-1612, Q-1666): a capture's Copy is proven by a premise 78 links deep in the captured Type's class, and without one that states it the capture owes the
-    // transfer: at the literal, or at its entry. An entry that takes or refers owes no Copy.
+    // SPEC 7.7.2, 8.2.3 (Q-1612, Q-1666): a capture's Copy is proven by a premise 78 links deep in the captured Type's class, and without one that states it (79 links
+    // name another Type) the capture owes the transfer: at the literal, or at its entry. An entry that takes or refers owes no Copy.
     [Theory]
     [InlineData("Up is Copy", "func () -> i32", null)]
     [InlineData("Up is Copy", "func [x] () -> i32", null)]
+    [InlineData("Next.(Pq).Up is Copy", "func () -> i32", "func")]
+    [InlineData("Next.(Pq).Up is Copy", "func [x] () -> i32", "x]")]
     [InlineData("Up is Owned", "func () -> i32", "func")]
     [InlineData("Up is Owned", "func [x] () -> i32", "x]")]
     [InlineData("Up is Copy", "func [x@move] () -> i32", null)]

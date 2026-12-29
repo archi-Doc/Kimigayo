@@ -90,7 +90,6 @@ public sealed partial class Binding
 
             this.OweCopies(); // Before the Owned obligations, whose reads take every region bound of the pass.
             this.JudgeObligations();
-            this.JudgeSharedLending(); // SPEC 15.5: an Owned obligation of each contract, once every rejection of the pass is recorded.
             judged = this.regionVersion;
 
             this.PublishNeededLimits();

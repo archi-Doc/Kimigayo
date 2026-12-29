@@ -31,8 +31,8 @@
 //   depends on no order of facts, clauses or checks. A Contract row's Source decides no verdict (its reader is the editor's evidence, AvailableEffectBounds);
 //   a leaf row's is its own fact's, whose bound list (SPEC 8.11.4) is the union over the fact's Statements in that environment.
 // - A look-up is a leaf of the judgment graph: it compares interned Types and their class keys and calls no judgment. What it demands, it demands while it
-//   prepares its view (ClassesOf, IndexNormalized), as a request over its own view that reads that view's written facts and keys alone; a request entered
-//   from a look-up is InternalInvariant, and so is a preparation that moves its own view. The caller of Reading holds its view's serial: a loop that writes
+//   prepares its view (ClassesOf, IndexNormalized), and what a reading asks (FormReading) is a request over its own view that reads that view's written facts and
+//   keys alone; a request entered from a look-up is InternalInvariant, and so is a preparation that moves its own view. The caller of Reading holds its view's serial: a loop that writes
 //   the chain only through Reading passes its last observation and a formation takes it again; a loop with other writes takes one per fact.
 // - Prohibitions: no judgment, lookup, normalization or inference rule here but the request boundary's normalization of a fact, which only Reading calls (J1's
 //   canonical reading of a fact, the owner's O-1029 (A)), and of a leaf row's atom (RowStates: as the proposition's intake reads it, NormalizeProofConstraint);
@@ -157,6 +157,7 @@ public sealed partial class Binding
     private readonly List<BoundConstraint> premisePath = new(); // the premises that an availability read asks (AvailableConstraintFact)
     private int readingFormations;
     private int readingStores;
+    private bool readingForms; // a reading is being formed (FormReading), so a request asked now is nested
 
     // The premises a request reads: the scope its consumer holds. A source's state and its check under way stay on the source
     // (SourceStates, BU-59).
@@ -282,14 +283,14 @@ public sealed partial class Binding
 
     // The reading of `fact` in the view `scope` denotes (the class header's closure). `serial` is the view's serial as the caller last
     // took it (null: not taken). Only a formation can write the chain, so a caller whose loop makes no other write takes it once: a
-    // formation leaves the serial it took after itself, or null where it took none.
+    // formation leaves the serial it took after itself, or null where it took none. What a kept one's
+    // formation read goes to no asker's proof, the first one's as little as a later one's: none hangs on who asked first.
     private BoundConstraint Reading(BoundConstraint fact, BindingScope scope, ref int? serial)
     {
         if (!this.KeptRegion)
         {
             serial = null;
-            this.readingFormations++;
-            return this.NormalizeProofConstraint(fact, scope, out _);
+            return this.FormReading(fact, scope, out _);
         }
 
         var before = serial ??= SerialOf(scope);
@@ -299,16 +300,33 @@ public sealed partial class Binding
             return kept.Reading;
         }
 
-        this.readingFormations++;
-        var reading = this.NormalizeProofConstraint(fact, scope, out var completion);
+        var reads = this.ScopeReads;
+        var reading = this.FormReading(fact, scope, out var completion);
         serial = SerialOf(scope);
         if (completion == Completion.Complete && serial == before)
         {
             this.readings[key] = (before, reading);
             this.readingStores++;
+            this.ScopeReads = reads;
         }
 
         return reading;
+    }
+
+    // A request asked while a reading is formed is nested: it reads written facts alone and no kept rows, so a reading is one for all who ask.
+    private BoundConstraint FormReading(BoundConstraint fact, BindingScope scope, out Completion completion)
+    {
+        var outer = this.readingForms;
+        this.readingForms = true;
+        this.readingFormations++;
+        try
+        {
+            return this.NormalizeProofConstraint(fact, scope, out completion);
+        }
+        finally
+        {
+            this.readingForms = outer;
+        }
     }
 
     // SPEC 8.3.2: the one entrance to what the premises of `scope` supply, for the proposition and for its negation. An atom's evidence is the rows of
@@ -361,7 +379,7 @@ public sealed partial class Binding
             }
 
             this.premiseRows.RemoveRange(start, this.premiseRows.Count - start);
-            if (!stated && atom.Kind == ConstraintKind.Contract && this.enumerateDepth == 0)
+            if (!stated && atom.Kind == ConstraintKind.Contract && !this.readingForms)
             {
                 this.ReadIdentityLimit(null, scope, classes);
             }
@@ -557,7 +575,7 @@ public sealed partial class Binding
                 foreach (var (raw, fact) in CollectionsMarshal.AsSpan(index.Buckets.GetValueOrDefault((current, kind, key.Symbol, key.Type))))
                 {
                     // A row kind's bucket holds facts with a row atom alone (IndexWritten, IndexNormalized).
-                    if ((this.enumerateDepth == 1 || ReferenceEquals(raw, fact)) &&
+                    if ((!this.readingForms || ReferenceEquals(raw, fact)) &&
                         (this.FactAt(fact, subject) ?? (this.SameClass(RowAtom(fact)!.Subject!, subject) ? fact : null)) is { } stated)
                     {
                         var contract = kind == ConstraintKind.Contract ? stated.Contract : null;

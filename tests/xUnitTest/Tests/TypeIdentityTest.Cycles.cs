@@ -726,7 +726,7 @@ public partial class TypeIdentityTest
     // SPEC 8.2.3, 8.3.2 (Q-1666): x at `T.(Pq).Up` is x at `T.Next^k.Up` for every k, so a premise 40 links deep speaks of it to every reader: a call of x (c5c-nc), the
     // applicable one of three Callable premises (c5c-sel), a confined one's effect (c5c-ef), F's Callable clause and the R that only it binds (e12-*, 10.8), a requirement
     // (e7-*, 8.4) and an associated Type (e1-*, 8.5.2). Each -in twin has its premise near x. INVALID: e12-inf-i (R = bool, where f's result is i32) and e7-req-i (the
-    // premise gives Hn, which has no `get`).
+    // premise gives Hn, which has no `get`), e1-unq-i and e1-assoc-i (the premise gives Hy: x has no Hz).
     public static TheoryData<string, string, string> DeepPremiseRows => new()
     {
         { "c5c-nc", Called(string.Empty, "x: ref/T.(Pq).Up) -> i32", $"    T{Next(40)}.(Pq).Up is Callable<() -> i32>\n    return x()\n"), string.Empty },
@@ -751,10 +751,14 @@ public partial class TypeIdentityTest
         { "e12-inf-in", Called("func call<F, R>(f: ref/F) -> R\n    F is Callable<() -> R>\n    return f()\n", "x: ref/T.(Pq).Up) -> i32", Up(1, "Callable<() -> i32>") + "    return call(x)\n"), string.Empty },
         { "e7-req", Called("contract Hm\n    func get(self: ref/Self) -> i32\n", "x: ref/T.(Pq).Up) -> i32", Up(40, "Hm") + "    return x.get()\n"), string.Empty },
         { "e7-req-i", Called("contract Hm\n    func get(self: ref/Self) -> i32\ncontract Hn\n    func got(self: ref/Self) -> i32\n", "x: ref/T.(Pq).Up) -> i32", Up(40, "Hn") + "    return x.get()\n"), "UnresolvedBinding_Kd: return x.get()" },
+        { "e7-req-two", Called("contract Inner\ncontract Hm\n    func get(self: ref/Self) -> i32\n", "x: ref/T.(Pq).Up) -> i32", Up(40, "Inner") + Up(40, "Hm") + "    return x.get()\n"), string.Empty },
+        { "e7-req-need", Called("contract Inner\ncontract Hm\n    func get(self: ref/Self) -> i32\nfunc need<X>(x: ref/X)\n    X is Inner\n    return\n", "x: ref/T.(Pq).Up) -> i32", Up(40, "Inner") + Up(40, "Hm") + "    need(x)\n    return x.get()\n"), string.Empty },
         { "e7-req-in", Called("contract Hm\n    func get(self: ref/Self) -> i32\n", "x: ref/T.(Pq).Up) -> i32", Up(1, "Hm") + "    return x.get()\n"), string.Empty },
         { "e1-unq", Called("contract Hz\n    associate Z\n", "x: ref/T.(Pq).Up.Z) -> i32", Up(40, "Hz") + "    return 0\n"), string.Empty },
+        { "e1-unq-i", Called("contract Hy\ncontract Hz\n    associate Z\n", "x: ref/T.(Pq).Up.Z) -> i32", Up(40, "Hy") + "    return 0\n"), "UnresolvedBinding_Kd: func f<T>(x: ref/T.(Pq).Up.Z) -> i32" },
         { "e1-unq-in", Called("contract Hz\n    associate Z\n", "x: ref/T.(Pq).Up.Z) -> i32", Up(1, "Hz") + "    return 0\n"), string.Empty },
         { "e1-assoc", Called("contract Hz\n    associate Z\n", "x: ref/T.(Pq).Up.(Hz).Z) -> i32", Up(40, "Hz") + "    return 0\n"), string.Empty },
+        { "e1-assoc-i", Called("contract Hy\ncontract Hz\n    associate Z\n", "x: ref/T.(Pq).Up.(Hz).Z) -> i32", Up(40, "Hy") + "    return 0\n"), "UnprovenConstraint_Kd: func f<T>(x: ref/T.(Pq).Up.(Hz).Z) -> i32" },
         { "e1-assoc-in", Called("contract Hz\n    associate Z\n", "x: ref/T.(Pq).Up.(Hz).Z) -> i32", Up(1, "Hz") + "    return 0\n"), string.Empty },
     };
 

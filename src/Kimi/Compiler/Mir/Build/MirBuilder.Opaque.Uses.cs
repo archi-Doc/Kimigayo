@@ -16,7 +16,7 @@ namespace Kimi.Compiler.Mir;
 //   (Part, DECISIONS Z17): read at its own node by a FakeRead of its Place where its consumer reads it (Reads), no use where it is a
 //   Temporary's built value, else an undecided use at its Place, as a part the builder's own failed step goes below is. A derived write's
 //   right side is taken at its own node before its target's parts are evaluated (SPEC 13.7.1), so it is none of its site's uses.
-// - Inputs: the node; the published Op and Adjust, a kept operand's form's take and input (HirTables.KeptAdjust, KeptInput), each
+// - Inputs: the node; the published Op and Adjust, a kept operand's form's take and input and its Copy (HirTables.KeptAdjust, KeptInput, KeptCopy), each
 //   node's Res and symbol; the Places the builder has bound or located.
 // - Outputs: uses and their kept and enclosing counts, the use list Site reads, or the use of a part built already
 //   (SiteUses(MirPlace?)); Defaults names a default's earlier slots and Unlent an Opaque temp, neither kept; the kept operands' MIR with a
@@ -174,10 +174,11 @@ internal sealed partial class MirBuilder
     // message's view (Verification) decide by it.
     private bool Typed(MirPlace place) => this.body.TypeOf(place) is not null;
 
-    // DECISIONS Z17c (R5-M63): whether a kept part's read is its secured Copy: its form reads it whole (KeptAdjust's Reads) and it is a
-    // Place, no temp, of a Copy Type; a temp, or any other Place, stays as it is (its securing would be the consumer's taking, rule W).
-    private bool Secures(Koto part, MirPlace place) => HirTables.KeptAdjust(part).Reads && !this.IsTemp(place) &&
-        this.body.TypeOf(place) is { } type && compilation.Types.Copies(this.body.Key.Decl).Copy(type);
+    // DECISIONS Z17c (R5-M63): whether a kept part's read is its secured Copy, as Binding published it (KeptCopy), and it is a Place, no temp, of the
+    // Type so Copied: a refused identity premise can leave the node another Type than its Place has. A temp, or any other Place, stays as it is
+    // (its securing would be the consumer's taking, rule W).
+    private bool Secures(Koto part, MirPlace place) => HirTables.KeptCopy(part) && !this.IsTemp(place) &&
+        this.body.TypeOf(place) is { } type && compilation.Types.Copied(this.body.Source).Copy(type);
 
     // The use list of a new site and its kept and enclosing counts, cleared together (MirOpaque.Kept, Enclosing), so no count carries into
     // a later site.

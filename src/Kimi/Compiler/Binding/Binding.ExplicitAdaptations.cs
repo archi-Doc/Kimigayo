@@ -357,7 +357,7 @@ public sealed partial class Binding
     // its result against the written target: the operand under the target's layer, at a covariant root, and a safe borrow's referent
     // exactly (13.5.6: the written V is the stored Type), each layer below the root as the relation makes it (IsInvariantLayer). An
     // Origin-only difference is a row A5 judges at `value` (R7-O1), never a Type mismatch (SPEC 3.8); `failure` is the fit's, which the
-    // caller records. A raw pointer conversion fits nothing here (SPEC 5.4 reads it exactly), nor an upcast's operand (ObjectUpcastFits
+    // caller records. A raw pointer conversion fits nothing here (SPEC 5.4: its result is the target), nor an upcast's operand (ObjectUpcastFits
     // fits its matched base). A safe borrow's result, a value or an object Borrow's, lives within the Origin the Borrow takes in the
     // case judged (BorrowOrigin; SPEC 13.5.6, 15.6.3): its outer Origin, the operation's (13.5.1), fits that Origin at a covariant root
     // (15.3.5), first. The shorthand's is that Origin (identity). The typed case route's is the pair Place's, which each case's view
