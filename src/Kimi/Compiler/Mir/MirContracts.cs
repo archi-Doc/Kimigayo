@@ -8,7 +8,7 @@
 // Output: Flow, one row per stage-1 graph, by reference; Close, the closure of a graph's bit rows. The rows and what nested bodies form hold until an
 // edit, as stage 1 does (TyCtxt.Edits): a version without one has the same bodies and judgments, so it composes and allocates nothing.
 // Invariants: a handed callable is one more call: what is given to it at one place may come back at each place that its own row leads to; the
-// rows that ask each other are their least fixed point, whichever is asked first (Row); what enters at a meet that a declared Type stores a part at
+// rows that ask each other, or themselves, are their least fixed point, whichever is asked first (Row); what enters at a meet that a declared Type stores a part at
 // enters each slot of that Type (Enter), which no other edge is closed over.
 // Must not: judge a relation, read a body's relations or its Loans, write into TyCtxt or the program, or decide what a callable does whose
 // contract it does not know: that is a group, which each call decides (ContractRow.Unseen).
@@ -211,13 +211,14 @@ internal sealed class MirContracts(TyCtxt types)
         }
     }
 
-    /// <summary>Gets a row's rows with the pairs that the body of a call adds to them, closed, and with what enters at a stored meet.</summary>
+    /// <summary>Gets a row's rows with the pairs that the body of a call adds to them and without those that it bars, closed, and with what enters at a stored meet.</summary>
     /// <param name="row">The contract's row, which stays as it is.</param>
     /// <param name="pairs">The pairs, one node leading to the other each.</param>
+    /// <param name="barred">The pairs of which the first does not lead to the other by itself.</param>
     /// <returns>The rows, valid until the next question.</returns>
-    internal ReadOnlySpan<ulong> Decide(ContractRow row, List<(short From, short To)> pairs)
+    internal ReadOnlySpan<ulong> Decide(ContractRow row, List<(short From, short To)> pairs, List<(short From, short To)> barred)
     {
-        if (pairs.Count == 0)
+        if (pairs.Count == 0 && barred.Count == 0)
         {
             return row.Rows;
         }
@@ -229,6 +230,11 @@ internal sealed class MirContracts(TyCtxt types)
         foreach (var (from, to) in pairs)
         {
             rows[(from * premises.Words) + (to >> 6)] |= 1UL << to;
+        }
+
+        foreach (var (from, to) in barred)
+        {
+            rows[(from * premises.Words) + (to >> 6)] &= ~(1UL << to);
         }
 
         Close(rows, premises.Origins.Length);
@@ -306,7 +312,8 @@ internal sealed class MirContracts(TyCtxt types)
         }
     }
 
-    // A row, computed once outside every cycle. One that is asked for while it is computed answers with what it has; the first row of a cycle
+    // A row, computed once where it reads no row that still grows. One that is asked for while it is computed answers with what it has, and one that
+    // a call leaves to itself reads its own (LeavesToItself); the first row of a cycle, or that one alone,
     // then grows every row of it in rounds, each from what it has, until a round changes none, before it answers its asker, and all of them are
     // final. A round begins at the row that was asked last, so what one learns goes down a chain of askers in it. Rows only grow, over finitely
     // many nodes, so the rounds end. A callee that is open at HandedBound instances hands a larger one
@@ -346,7 +353,7 @@ internal sealed class MirContracts(TyCtxt types)
             return row;
         }
 
-        for (var changed = asked || stack.Count > index + 1; changed;)
+        for (var changed = asked || stack.Count > index + 1 || row.LeavesToItself; changed;)
         {
             changed = false;
             for (var i = stack.Count - 1; i >= index; i--)
@@ -433,12 +440,14 @@ internal sealed class MirContracts(TyCtxt types)
             {
                 foreach (var taken in places)
                 {
-                    changed |= given.Given && taken.Taken && own.Passes(given.Own, taken.Own, failed) && row.Add(given.Node, taken.Node);
+                    changed |= own.Gives(given) && own.Takes(taken) && own.Passes(given.Own, taken.Own, failed) && row.Add(given.Node, taken.Node);
                 }
             }
 
             changed |= row.AddUnseen(own, places, failed);
         }
+
+        changed |= row.AddClauses();
 
         if (changed)
         {
@@ -453,10 +462,15 @@ internal sealed class MirContracts(TyCtxt types)
 internal sealed class ContractRow
 {
     private readonly List<ulong> unseen;
+    private readonly List<ulong> handed = []; // `unseen` without what the requirement itself may do (AddClauses).
     private readonly List<FlowTie> ties = new();
     private readonly ulong[] edges; // Closed, of the declarations and the handed callables alone.
     private readonly ulong[] entered; // The same with what enters at a stored meet (MirContracts.Enter); `edges` itself of a contract without one.
+    // Of a requirement with clauses: ContractFlow.Links with what the handed callables add. It is `edges` without what the clauses' evidence owes: that bounds a region, so a Loan that is
+    // given follows it, but a clause passes none on by it (SPEC 15.6.4: only as far as what the reference gives relates its Types).
+    private readonly ulong[]? links;
     private ulong[] group = []; // AddUnseen's.
+    private ulong[]? linked; // Links' rows: `links` with what each group may do, closed; null until it is asked, and after a change.
     private bool tied;
 
     /// <summary>Initializes a new instance of the <see cref="ContractRow"/> class with what the declarations of a contract say.</summary>
@@ -464,6 +478,7 @@ internal sealed class ContractRow
     internal ContractRow(ContractFlow premises)
     {
         (this.Premises, this.State, this.unseen, this.edges) = (premises, premises.State, [.. premises.StatedUnseen], premises.Rows.ToArray());
+        this.links = premises.Links?.AsSpan().ToArray();
         this.entered = premises.Meets.Length > 0 ? new ulong[this.edges.Length] : this.edges;
         this.Enter();
     }
@@ -476,6 +491,9 @@ internal sealed class ContractRow
 
     /// <summary>Gets or sets a value indicating whether <see cref="Calls"/> has them.</summary>
     internal bool Read { get; set; }
+
+    /// <summary>Gets a value indicating whether what one of the calls leaves is told by the row itself (<see cref="HandedPlace.Node"/>), so by what every other call adds to it, in whichever order.</summary>
+    internal bool LeavesToItself => this.Calls.Exists(static x => Array.Exists(x.Places, static at => at.Node < 0));
 
     /// <summary>Gets what the row is worth: the least of what its own premises and the rows it composes are.</summary>
     internal FlowState State { get; private set; }
@@ -518,19 +536,36 @@ internal sealed class ContractRow
     /// <returns>Whether it may.</returns>
     internal bool Passes(int from, int to, (short From, short To)[] failed) => !failed.Contains(((short)from, (short)to)) && this.Edge(from, to);
 
+    /// <summary>Gets whether a Loan may be given to the callable at a place, one of its clauses where it leads there (<see cref="HandedPlace.Through"/>).</summary>
+    /// <param name="place">The place.</param>
+    /// <returns>Whether it may.</returns>
+    internal bool Gives(in HandedPlace place) => place.Given && (place.Through < 0 || this.Links(place.Through, place.Own));
+
+    /// <summary>Gets whether a Loan may be taken from the callable at a place, one of its clauses where that leads to what it gives there.</summary>
+    /// <param name="place">The place.</param>
+    /// <returns>Whether it may.</returns>
+    internal bool Takes(in HandedPlace place) => place.Taken && (place.Through < 0 || this.Links(place.Own, place.Through));
+
     /// <summary>Adds an edge, but none back from a stored meet to a slot of it: that one is entered
     /// after the closing (<see cref="MirContracts.Enter(ReadOnlySpan{ulong}, ContractFlow, Span{ulong})"/>), and none is closed over it.</summary>
     /// <param name="from">The node with the Loan.</param>
-    /// <param name="to">The other node.</param>
+    /// <param name="to">The other node; -1 for one that the groups tell (<see cref="AddUnseen"/>).</param>
     /// <returns>Whether the row changed.</returns>
     internal bool Add(int from, int to)
     {
-        if (this.Premises.Has(this.edges, from, to) || this.Premises.GivesBack(from, to))
+        if (to < 0 || this.Premises.GivesBack(from, to) || (this.Premises.Has(this.edges, from, to) && (this.links is null || this.Premises.Has(this.links, from, to))))
         {
             return false;
         }
 
-        this.edges[(from * this.Premises.Words) + (to >> 6)] |= 1UL << to;
+        var word = (from * this.Premises.Words) + (to >> 6);
+        this.edges[word] |= 1UL << to;
+        if (this.links is not null)
+        {
+            this.links[word] |= 1UL << to;
+            this.linked = null;
+        }
+
         return true;
     }
 
@@ -539,11 +574,32 @@ internal sealed class ContractRow
     {
         this.unseen.Clear();
         this.unseen.AddRange(this.Premises.StatedUnseen);
+        this.handed.AddRange(this.Premises.StatedUnseen);
+        this.linked = null;
+    }
+
+    /// <summary>Adds what a requirement itself may do, whose body no one sees (<see cref="ContractFlow.Itself"/>): it takes what its signature gives it and what comes from there to where its
+    /// clauses meet the body, and leaves at each Origin that a call chooses what it can bring to where one leads to it (<see cref="ContractFlow.ClausePlaces"/>).</summary>
+    /// <returns>Whether the row changed.</returns>
+    internal bool AddClauses()
+    {
+        var changed = false;
+        if (this.Premises.Itself is { } own)
+        {
+            var nodes = own.Nodes.Union(this.Premises.ClausePlaces.Where(x => this.Gives(x)).Select(static x => x.Node)).ToArray();
+            foreach (var (above, into) in own.Takers.Concat(this.Premises.ClausePlaces.Where(x => this.Takes(x)).Select(static x => (new[] { x.Node }, new[] { x.Through }))).ToArray())
+            {
+                changed |= ContractFlow.AddGroup(this.unseen, this.Premises.GroupOf(nodes, above, into));
+            }
+        }
+
+        return changed;
     }
 
     /// <summary>Adds what a handed callable's row leaves to the calls (<see cref="ContractFlow.StatedUnseen"/>), at the nodes that it meets this contract
     /// at: its group is what is given to it that comes to the group, by its own row; the nodes above are those that stand at its own, none where one
-    /// stands at no node here; what a Loan comes to is what is taken from it that its own leads to.</summary>
+    /// stands at no node here; what a Loan comes to is what is taken from it that its own leads to, and for an Origin that the callable chooses each node to which those above lead
+    /// (<see cref="HandedPlace.Node"/>), any where one of them stands at none: where nothing but that Origin itself stands above, this contract leads there itself.</summary>
     /// <param name="own">The callable's row.</param>
     /// <param name="places">Where the two meet.</param>
     /// <param name="failed">The callable's relations that fail there (<see cref="HandedCall.Failed"/>).</param>
@@ -556,18 +612,25 @@ internal sealed class ContractRow
             MirDataflow.Grow(ref this.group, this.Premises.GroupWords);
             var group = this.group.AsSpan(0, this.Premises.GroupWords);
             group.Clear();
-            var shown = true;
+            var (shown, chooses, stands) = (true, false, false);
             for (var node = 0; node < own.Premises.Origins.Length; node++)
             {
                 var gives = Has(0, node);
                 var above = Has(1, node);
                 var into = Has(2, node);
+                stands |= above && !Array.Exists(places, x => x.Own == node && x.Node < 0);
                 foreach (var place in gives || above || into ? places : [])
                 {
+                    if (place.Node < 0)
+                    {
+                        chooses |= into && place.Own == node;
+                        continue;
+                    }
+
                     var bit = 1UL << place.Node;
-                    group[place.Node >> 6] |= gives && place.Given && own.Passes(place.Own, node, failed) ? bit : 0;
+                    group[place.Node >> 6] |= gives && own.Gives(place) && own.Passes(place.Own, node, failed) ? bit : 0;
                     group[words + (place.Node >> 6)] |= above && place.Own == node ? bit : 0;
-                    group[(2 * words) + (place.Node >> 6)] |= into && place.Taken && own.Passes(node, place.Own, failed) ? bit : 0;
+                    group[(2 * words) + (place.Node >> 6)] |= into && own.Takes(place) && own.Passes(node, place.Own, failed) ? bit : 0;
                 }
 
                 shown &= !above || Array.Exists(places, x => x.Own == node);
@@ -578,9 +641,16 @@ internal sealed class ContractRow
                 group.Slice(words, words).Clear();
             }
 
-            changed |= ContractFlow.AddGroup(this.unseen, group);
+            for (var x = 0; chooses && stands && x < this.Premises.Origins.Length; x++)
+            {
+                group[(2 * words) + (x >> 6)] |= this.Premises.Origins[x].OwnedType is null && LeadsTo(x) ? 1UL << x : 0;
+            }
+
+            changed |= ContractFlow.AddGroup(this.handed, group) | ContractFlow.AddGroup(this.unseen, group);
 
             bool Has(int part, int node) => (own.unseen[start + (part * its) + (node >> 6)] & (1UL << node)) != 0;
+
+            bool LeadsTo(int x) => !Enumerable.Range(0, this.Premises.Origins.Length).Any(y => (this.group[words + (y >> 6)] & (1UL << y)) != 0 && y != x && !this.Links(y, x));
         }
 
         return changed;
@@ -600,7 +670,33 @@ internal sealed class ContractRow
     internal void Close()
     {
         MirContracts.Close(this.edges, this.Premises.Origins.Length);
+        this.linked = null;
         this.Enter();
+    }
+
+    // Whether one node leads to another by the edges and by what the callables may do that the contract hands its body, whatever a call decides of them.
+    private bool Links(int from, int to)
+    {
+        if (this.linked is null)
+        {
+            var rows = (this.links ?? this.edges).AsSpan().ToArray();
+            var words = this.Premises.Words;
+            for (var start = 0; start < this.handed.Count; start += 3 * words)
+            {
+                for (var node = 0; node < this.Premises.Origins.Length; node++)
+                {
+                    for (var i = 0; (this.handed[start + (node >> 6)] & (1UL << node)) != 0 && i < words; i++)
+                    {
+                        rows[(node * words) + i] |= this.handed[start + (2 * words) + i];
+                    }
+                }
+            }
+
+            MirContracts.Close(rows, this.Premises.Origins.Length);
+            this.linked = rows;
+        }
+
+        return this.Premises.Has(this.linked, from, to);
     }
 
     private void Enter()
