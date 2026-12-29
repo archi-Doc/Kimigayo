@@ -53,9 +53,9 @@ public sealed partial class Binding
         => conversion.Right is not TypeSemanticsKoto { ConversionOperation: not null, Type: GenericsKoto written } ? conversion.Right
             : written.TypeArguments is [var argument] ? argument : null;
 
-    // SPEC 13.5.1, 15.4.2 (From the operand): the conversions whose target's omitted Origins NamesOperand's table takes from the operand:
-    // every target but an object form's (`obj`, `rc`, `arc`, `objref`, `objuniq`; 13.6.2's payload and View Target rows are not in the
-    // table yet), whose omission is the AdaptationTarget row's located Unsupported_Kd (PLAN G203 (1)).
+    // SPEC 13.5.1, 15.4.2 (From the operand): the conversions whose target's omitted Origins NamesOperand's table, or the pointer step (5.4),
+    // takes from the operand: every target but an object form's (`obj`, `rc`, `arc`, `objref`, `objuniq`; 13.6.2's payload and View Target
+    // rows are not in the table yet), whose omission is the AdaptationTarget row's located Unsupported_Kd (PLAN G203 (1)).
     private static bool TakesOperandOrigins(ConversionKoto conversion)
         => ConversionTargetSyntax(conversion) is not TypeSemanticsKoto { Type: not null, SemanticsParameter: null } written || !IsObjectSemantics(written.SemanticsKind);
 
