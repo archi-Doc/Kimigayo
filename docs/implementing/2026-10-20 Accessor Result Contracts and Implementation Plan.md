@@ -1,7 +1,7 @@
 # Accessor Result Contracts and Implementation Plan
 
 Specification change and implementation plan — 2026-10-20; revised 2026-12-28 against dev `95974d834` (after W-706).
-State: 一部取り込み. Its §9 and the second table of its §3 are in SPEC and frozen (W-728, [INTEGRATED](../archive/INTEGRATED.md)); the rest is open and claims no support.
+State: 一部取り込み. Its §2, §3 and §9 are in SPEC and frozen (W-728 and W-730, [INTEGRATED](../archive/INTEGRATED.md)); AR5 is open.
 
 ## 1. Position
 
