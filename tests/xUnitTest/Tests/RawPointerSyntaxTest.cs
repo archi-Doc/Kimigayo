@@ -138,15 +138,14 @@ public partial class RawPointerSyntaxTest
         static bool RawOnly(BoundOrigin? origin) => origin?.Kind is OriginKind.Holder;
     }
 
-    // SPEC 13.5.1, 15.4.2, 5.4 (PLAN G203, DECISIONS R7-M147, R7-M176): a pointer conversion's target omits its borrow layers'
-    // Origins, in a local's initializer too, which come from the operand: a Copy keeps them (a4, also d3-q2 A; rev6l), a reinterpretation
-    // infers them (n3, x4, x9, k1, x4l, k1l; through a raw layer in the Core, 13.5.1, beside an Origin undecided at the use: nr-reinterp),
-    // and a `usize`, an integer literal or `null` leaves them inferred (15.3.6), in a
-    // statement, a result, a Field initializer or a default argument; an integer literal beside a pointer stays a mismatch (12.3: t3i). A
-    // Copy that keeps an Origin the destination refuses is that relation's record (x2 to ne1, x3, d3-q2 C, l1l, x6l, ne1l); a nested
-    // omission of a parameter stays its own record (a1). A written target Origin compared with one undecided at the use (a `var` region,
-    // a captured `let`, an inner target's stand-in) is the located Unsupported_Kd at the target, valid or not (G203 (4): r3-vl1, r3-vl1c,
-    // nc1, nc1var, no1, r3-vl1x, sib).
+    // SPEC 5.4, 13.5.1, 15.4.2 (the owner's O-1349): an Origin that a pointer conversion's target omits, in a local's initializer too, is the
+    // operand's where the two pointee Types are the same, Origins aside (a4, rev6l), an Origin of the operand still open at the use
+    // included (nc1, nc1var, no1, sib), so a Closure or an Owned bound reads it as declared (o-capture, o-capture-raw, o-static, o-erase).
+    // Elsewhere it is inferred: at another pointee Type (n3, x4, k1, x4l, k1l; through a raw layer in the Core, 13.5.1: nr-reinterp) and for a
+    // `usize`, an integer literal or `null` (15.3.6), in a statement, a result, a Field initializer or a default argument; an integer
+    // literal beside a pointer stays a mismatch (12.3: t3i). A destination that refuses an Origin taken so records that relation (x2 to
+    // ne1, x3, d3-q2 C, l1l, x6l, ne1l, r3-vl1, r3-vl1c, r3-vl1x, same-i), also beside a written Origin that differs from the operand's
+    // (x9); a nested omission of a parameter stays its own record (a1).
     [Theory]
     [InlineData("func take(b: ref/i32, p: raw/ref{b}/i32) => ()\nfunc f(b: ref/i32, p: raw/ref{b}/i32)\n    take(b, p@raw/ref/i32)", null)] // a4
     [InlineData("func take(b: ref/i32, p: raw/ref{b}/i32) => ()\nfunc f(b: ref/i32, p: raw/ref{b}/i32)\n    take(b, p@raw/((ref/i32)))", null)] // n1
@@ -156,7 +155,7 @@ public partial class RawPointerSyntaxTest
     [InlineData("struct Holder {origin a}\n    internal let q: raw/ref{a}/i32 = null@raw/ref/i32\n    internal init() => ()", null)] // n6
     [InlineData("func take(b: ref/i32, p: raw/ref{b}/i32 = null@raw/ref/i32) => ()\nfunc f(b: ref/i32) => take(b)", null)] // d1
     [InlineData("func takeC64(c: ref/i32, p: raw/ref{c}/i64) => ()\nfunc f(b: ref/i32, c: ref/i32, p: raw/ref{b}/i32)\n    takeC64(c, p@raw/ref/i64)", null)] // x4
-    [InlineData("func takeR(c: ref/i32, q: raw/ref{c}/Option<ref{c}/i32>) => ()\nfunc f(b: ref/i32, c: ref/i32, p: raw/ref{b}/Option<ref{b}/i32>)\n    takeR(c, p@raw/(ref/Option<ref{c}/i32>))", null)] // x9
+    [InlineData("func takeR(c: ref/i32, q: raw/ref{c}/Option<ref{c}/i32>) => ()\nfunc f(b: ref/i32, c: ref/i32, p: raw/ref{b}/Option<ref{b}/i32>)\n    takeR(c, p@raw/(ref/Option<ref{c}/i32>))", "UnprovenOriginRelation_Kd: p@raw/(ref/Option<ref{c}/i32>)")] // x9
     [InlineData("func use2<T>(x: T, y: T) => ()\nfunc f(b: ref/i32, c: ref/i32, p: raw/ref{b}/i32, s: raw/ref{c}/i64)\n    use2(p@raw/ref/i64, s)", null)] // k1
     [InlineData("struct Cursor {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nfunc sink<T>(x: T) => ()\nfunc f(b: ref/i32, c: ref/i32, p: raw/ref{b}/Option<raw/i32>)\n    var k0: Cursor{origin k} = Cursor.init(c)\n    sink(p@raw/(ref/Option<raw/i32>))", null)] // nr-reinterp
     [InlineData("func use2<T>(x: T, y: T) => ()\nfunc f(b: ref/i32, p: raw/ref{b}/i32)\n    use2(p@raw/ref/i32, p)", null)] // rev4v
@@ -173,11 +172,11 @@ public partial class RawPointerSyntaxTest
     [InlineData("func takeR2(c: ref/i32, q: raw/ref{c}/Option<ref{static}/i32>) => ()\nfunc f(b: ref/i32, c: ref/i32, p: raw/ref{b}/Option<ref{static}/i32>)\n    takeR2(c, p@raw/(ref/Option<ref{static}/i32>))", "UnprovenOriginRelation_Kd: c")] // l1d
     [InlineData("struct Cursor {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nfunc takeR2(b: ref/i32, c: ref/i32, q: raw/ref{c}/Option<ref{b}/i32>) => ()\nfunc f(b: ref/i32, c: ref/i32, p: raw/ref{b}/Option<ref{b}/i32>, k0: Cursor{origin k})\n    k outlives b\n    b outlives k\n    let p2: raw/ref{b}/Option<ref{k}/i32> = p\n    takeR2(b, c, p2@raw/(ref/Option<ref{b}/i32>))", "UnprovenOriginRelation_Kd: c")] // ne1
     [InlineData("func take(p: raw/(ref/i32)) => ()\nfunc f(b: ref/i32, p: raw/ref{b}/i32)\n    take(p@raw/ref/i32)", "MissingOriginBinding_Kd: ref/i32")] // a1
-    [InlineData("func takeR2(c: ref/i32, q: raw/ref{c}/Option<ref{static}/i32>) => ()\nfunc f(b: ref/i32, c: ref/i32, p: raw/ref{b}/Option<ref{static}/i32>)\n    var p2 = p\n    takeR2(c, p2@raw/(ref/Option<ref{static}/i32>))", "Unsupported_Kd: raw/(ref/Option<ref{static}/i32>)")] // r3-vl1
-    [InlineData("func takeR2(c: ref/i32, q: raw/ref{c}/Option<ref{static}/i32>) => ()\nfunc f(b: ref/i32, c: ref/i32, p: raw/ref{b}/Option<ref{static}/i32>)\n    let p2 = p\n    let g = func () => takeR2(c, p2@raw/(ref/Option<ref{static}/i32>))\n    g()", "Unsupported_Kd: raw/(ref/Option<ref{static}/i32>)")] // r3-vl1c
-    [InlineData("func takeR(b: ref/i32, q: raw/ref{b}/Option<ref{b}/i32>) => ()\nfunc f(b: ref/i32, p: raw/ref{b}/Option<ref{b}/i32>)\n    let p2 = p\n    let g = func () => takeR(b, p2@raw/(ref/Option<ref{b}/i32>))\n    g()", "Unsupported_Kd: raw/(ref/Option<ref{b}/i32>)")] // nc1
-    [InlineData("func takeR(b: ref/i32, q: raw/ref{b}/Option<ref{b}/i32>) => ()\nfunc f(b: ref/i32, p: raw/ref{b}/Option<ref{b}/i32>)\n    var p2 = p\n    takeR(b, p2@raw/(ref/Option<ref{b}/i32>))", "Unsupported_Kd: raw/(ref/Option<ref{b}/i32>)")] // nc1var
-    [InlineData("func takeO(b: ref/i32, q: raw/ref{b}/Option<ref{b}/i64>) => ()\nfunc f(b: ref/i32, p: raw/ref{b}/Option<ref{b}/i32>)\n    takeO(b, p@raw/(ref/Option<ref/i64>)@raw/(ref/Option<ref{b}/i64>))", "Unsupported_Kd: raw/(ref/Option<ref{b}/i64>)")] // no1
+    [InlineData("func takeR2(c: ref/i32, q: raw/ref{c}/Option<ref{static}/i32>) => ()\nfunc f(b: ref/i32, c: ref/i32, p: raw/ref{b}/Option<ref{static}/i32>)\n    var p2 = p\n    takeR2(c, p2@raw/(ref/Option<ref{static}/i32>))", "UnprovenOriginRelation_Kd: p")] // r3-vl1
+    [InlineData("func takeR2(c: ref/i32, q: raw/ref{c}/Option<ref{static}/i32>) => ()\nfunc f(b: ref/i32, c: ref/i32, p: raw/ref{b}/Option<ref{static}/i32>)\n    let p2 = p\n    let g = func () => takeR2(c, p2@raw/(ref/Option<ref{static}/i32>))\n    g()", "UnprovenOriginRelation_Kd: c")] // r3-vl1c
+    [InlineData("func takeR(b: ref/i32, q: raw/ref{b}/Option<ref{b}/i32>) => ()\nfunc f(b: ref/i32, p: raw/ref{b}/Option<ref{b}/i32>)\n    let p2 = p\n    let g = func () => takeR(b, p2@raw/(ref/Option<ref{b}/i32>))\n    g()", null)] // nc1
+    [InlineData("func takeR(b: ref/i32, q: raw/ref{b}/Option<ref{b}/i32>) => ()\nfunc f(b: ref/i32, p: raw/ref{b}/Option<ref{b}/i32>)\n    var p2 = p\n    takeR(b, p2@raw/(ref/Option<ref{b}/i32>))", null)] // nc1var
+    [InlineData("func takeO(b: ref/i32, q: raw/ref{b}/Option<ref{b}/i64>) => ()\nfunc f(b: ref/i32, p: raw/ref{b}/Option<ref{b}/i32>)\n    takeO(b, p@raw/(ref/Option<ref/i64>)@raw/(ref/Option<ref{b}/i64>))", null)] // no1
     [InlineData("func takeC(c: ref/i32, p: raw/ref{c}/i32) => ()\nfunc f(b: ref/i32, c: ref/i32, p: raw/ref{b}/i32)\n    let q = p@raw/ref/i32\n    takeC(c, q)", "UnprovenOriginRelation_Kd: c")] // x3
     [InlineData("func g(b: ref/i32, c: ref/i32, p: raw/ref{b}/i32, takeC: (ref/i32, raw/ref{c}/i32) -> ())\n    let q = p@raw/ref/i32\n    takeC(c, q)", "UnprovenOriginRelation_Kd: q")] // d3-q2 C
     [InlineData("func takeR2(c: ref/i32, q: raw/ref{c}/Option<ref{static}/i32>) => ()\nfunc f(b: ref/i32, c: ref/i32, p: raw/ref{b}/Option<ref{static}/i32>)\n    let p2 = p\n    let q = p2@raw/(ref/Option<ref{static}/i32>)\n    takeR2(c, q)", "UnprovenOriginRelation_Kd: c")] // l1l
@@ -187,9 +186,25 @@ public partial class RawPointerSyntaxTest
     [InlineData("func take(b: ref/i32, p: raw/ref{b}/i32) => ()\nfunc f(b: ref/i32, p: raw/ref{b}/i32, flag: bool)\n    let q = if flag => p@raw/ref/i32 else => p\n    take(b, q)", null)] // rev6l
     [InlineData("func use2<T>(x: T, y: T) => ()\nfunc f(b: ref/i32, c: ref/i32, p: raw/ref{b}/i32, s: raw/ref{c}/i64)\n    let n = use2(p@raw/ref/i64, s)", null)] // k1l
     [InlineData("func g(b: ref/i32, c: bool, p: raw/ref{b}/i32)\n    let q = if c => 7 else => p@raw/(ref/i32)", "TypeMismatch_Kd: 7")] // t3i
-    [InlineData("func takeR2(c: ref/i32, q: raw/ref{c}/Option<ref{static}/i32>) => ()\nfunc f(b: ref/i32, c: ref/i32, p: raw/ref{b}/Option<ref{static}/i32>)\n    var p2 = p\n    let q = p2@raw/(ref/Option<ref{static}/i32>)\n    takeR2(c, q)", "Unsupported_Kd: raw/(ref/Option<ref{static}/i32>)")] // r3-vl1x
-    [InlineData("func f(b: ref/i32, c: ref/i32, p: raw/ref{b}/Option<ref{static}/i32>)\n    var p2 = p\n    let q = p2@raw/(ref/Option<ref{static}/i32>)", "Unsupported_Kd: raw/(ref/Option<ref{static}/i32>)")] // sib
+    [InlineData("func takeR2(c: ref/i32, q: raw/ref{c}/Option<ref{static}/i32>) => ()\nfunc f(b: ref/i32, c: ref/i32, p: raw/ref{b}/Option<ref{static}/i32>)\n    var p2 = p\n    let q = p2@raw/(ref/Option<ref{static}/i32>)\n    takeR2(c, q)", "UnprovenOriginRelation_Kd: p")] // r3-vl1x
+    [InlineData("func f(b: ref/i32, c: ref/i32, p: raw/ref{b}/Option<ref{static}/i32>)\n    var p2 = p\n    let q = p2@raw/(ref/Option<ref{static}/i32>)", null)] // sib
+    [InlineData("func hand(b: ref/i32, p: raw/ref{b}/i32) -> i32\n    let q = p@raw/(ref/i32)\n    let f = func [q] () -> ref{b}/i32\n        unsafe => return *q\n    return f()@follow", null)] // o-capture
+    [InlineData("func hand(b: ref/i32, p: raw/ref{b}/i32) -> raw/ref{b}/i32\n    let q = p@raw/(ref/i32)\n    let f = func [q] () -> raw/ref{b}/i32 => q\n    return f()", null)] // o-capture-raw
+    [InlineData("func keep<T>(value: T)\n    T is Owned\n    _ = value@move\nfunc hand(p: raw/ref{static}/i32)\n    let q = p@raw/(ref/i32)\n    keep(q)", null)] // o-static
+    [InlineData("func hand(p: raw/ref{static}/i32) -> () -> bool\n    let q = p@raw/(ref/i32)\n    return func [q] () -> bool => q == null", null)] // o-erase
+    [InlineData("func put(p: raw/ref{origin a}/i32, v: ref{a}/i32)\n    unsafe => *p = v\nfunc shape(target: uniq/ref{origin a}/i32, q: ref{a}/i32)\n    var local: i32 = 7\n    var x0: ref{a}/i32 = q\n    var p = x0@raw@raw/(ref/i32)\n    var r = local@ref\n    put(p, r)\n    target@follow = x0\n    local = 2", "UnsatisfiedOriginRelation_Kd: x0@raw@raw/(ref/i32)")] // same-i
     public void APointerTargetTakesTheOperandsOrigins(string declarations, string? record)
+        => Assert.Equal(record is null ? [] : [record], Records(declarations));
+
+    // SPEC 5.1, 13.4 (the owner's O-1349): `==` and `!=` compare two pointers of the same Type, Origins aside, at any
+    // depth and with an Origin still open; another pointee Type or kind of borrow stays a mismatch.
+    [Theory]
+    [InlineData("struct Pair {origin a, origin b}\n    let left: raw/ref{a}/i32\n    let right: raw/ref{b}/i32\n    public init(left: raw/ref{a}/i32, right: raw/ref{b}/i32)\n        self.left = left\n        self.right = right\n    public func same(self: ref/Self) -> bool => self.left == self.right", null)]
+    [InlineData("func other(b: ref/i32, c: ref/i32, p: raw/raw/ref{b}/i32, q: raw/raw/ref{c}/i32) -> bool => p != q", null)]
+    [InlineData("func hand(b: ref/i32, p: raw/ref{b}/i32) -> bool => p@raw/u8@raw/(ref/i32) == p", null)]
+    [InlineData("func same(p: raw/i32, q: raw/u32) -> bool => p == q", "TypeMismatch_Kd: q")]
+    [InlineData("func same(b: ref/i32, c: uniq/i32, p: raw/ref{b}/i32, q: raw/uniq{c}/i32) -> bool => p == q", "TypeMismatch_Kd: q")]
+    public void TwoPointersAreComparedWhateverOriginsTheirPointeesName(string declarations, string? record)
         => Assert.Equal(record is null ? [] : [record], Records(declarations));
 
     // The check's records of declarations completed by an empty main, each as `code: primary span text` (SPEC 23.1).

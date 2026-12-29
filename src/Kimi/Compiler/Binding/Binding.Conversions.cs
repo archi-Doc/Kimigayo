@@ -83,9 +83,8 @@ public sealed partial class Binding
     private static bool SuppliesOrigin(Koto use, int slot, ConversionKoto conversion)
         => IsOperationOrigin(use, slot, conversion) || TakesOperandOrigins(conversion);
 
-    // SPEC 13.5.1 (PLAN G203): whether `type` holds a target omission, which only NamesOperand completes; an operand's open Origin, a
-    // local input's included, is not one. The domain of the general path's NamesOperand call and its guard, the pointer step and the typed
-    // borrow's case guard.
+    // SPEC 13.5.1 (PLAN G203): whether `type` holds a target omission, which only the conversion completes; an operand's open Origin, a
+    // local input's included, is not one. The domain of the general path's NamesOperand call and its guard, and the typed borrow's case guard.
     private static bool HoldsTargetOmission(BoundType type, ConversionKoto conversion)
     {
         if (!type.CarriesOrigin)
@@ -117,7 +116,7 @@ public sealed partial class Binding
         return false;
     }
 
-    // SPEC 5.4 (a Copy keeps the Origins), 13.5.6, 15.4.2: whether `target` names `operand`'s Type, both read at the use (RegionValuesAt;
+    // SPEC 13.5.6, 15.4.2: whether `target` names `operand`'s Type, both read at the use (RegionValuesAt;
     // DECISIONS R8-M56's readers). Each layer is compared as TyCtxt.SameExceptOrigins compares it, a raw layer's Origin exactly (BU-24;
     // the judge's SameStructuralPart), and each borrow-role Origin with the operand's: identical, the same; a target omission, taken;
     // either holding a local region or a pending atom (HasLocalRegion, as RegionalAt reads), undecided (null; PLAN G203 (4)); otherwise,

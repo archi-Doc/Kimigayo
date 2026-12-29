@@ -36,8 +36,8 @@ namespace Kimi.Compiler;
 // region has that region as an equality too (VarEqual, LetCandidate; 15.3.6 "equal and solved as one", PLAN G3149). Its
 // readers at a use: RegionValueAtUse (an Origin, at the case its judgment holds: the value where it is one Origin in every case from
 // there up, else the region; SuppliedAtUse and so OriginAtUse read through it) and RegionValuesAt (a Type),
-// RegionalAt and NamesOperand (a typed borrow's or a pointer conversion's operand
-// reading, 13.5.6, 5.4) through it. RegionValue, read through the region table (Table: Request, At, Ceiling), is the
+// RegionalAt and NamesOperand (a conversion's operand reading, 13.5.6, 15.4.2)
+// through it. RegionValue, read through the region table (Table: Request, At, Ceiling), is the
 // one reading of any local region's SPEC 15.3.6 value: a published value as published, none for a `let` region without one, a row of
 // the call-fixed column (SourcesAreValue: a call's region fixed at its call or its open region) its sources' meet in the request's least
 // case where each case of the request proves it, else the region itself (R7-M369); a call's region published at its call (R7-M395) reads

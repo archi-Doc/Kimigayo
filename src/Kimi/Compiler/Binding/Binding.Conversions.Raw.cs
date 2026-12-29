@@ -54,7 +54,7 @@ public sealed partial class Binding
     // the target.
     private BoundType? CompletePointerConversion(ConversionKoto conversion, BindingScope scope, BoundType source, BoundType target)
     {
-        // SPEC 5.4: an Origin that the target omits is the operand's where the two Types are identical except for Origins; elsewhere it is inferred.
+        // SPEC 5.4: an Origin that the target omits is the operand's where the two Types are the same, Origins aside; elsewhere it is inferred.
         target = this.SameStructuralPart(target, source) ? this.TakeOmissions(target, source, conversion) : target;
         var operation = ExplicitAdaptationPlan.PointerOperation(source, target);
         if (operation == ConversionBinding.None)
