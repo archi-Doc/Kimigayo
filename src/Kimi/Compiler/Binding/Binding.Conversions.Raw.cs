@@ -55,19 +55,7 @@ public sealed partial class Binding
     private BoundType? CompletePointerConversion(ConversionKoto conversion, BindingScope scope, BoundType source, BoundType target)
     {
         // SPEC 5.4: an Origin that the target omits is the operand's where the two Types are the same, Origins aside; elsewhere it is inferred.
-        if (this.SameStructuralPart(target, source))
-        {
-            var taken = this.TakeOmissions(target, source, conversion);
-            if (!ReferenceEquals(taken, source))
-            {
-                // SPEC 15.6.1: a Type beside the operand's owes its own relations. They were formed over the variables of the omissions, so each
-                // variable is the Origin taken for it, and a written Origin is related to a taken one.
-                _ = this.CheckTypeUse(taken, target, conversion.Right, OriginVariance.Invariant, out _);
-            }
-
-            target = taken;
-        }
-
+        target = this.SameStructuralPart(target, source) ? this.CompleteTarget(target, source, conversion) : target;
         var operation = ExplicitAdaptationPlan.PointerOperation(source, target);
         if (operation == ConversionBinding.None)
         {

@@ -191,6 +191,20 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 15.6.1: a conversion's target with the operand's Origins in its omissions (TakeOmissions) owes its own relations, as a Type written in
+    // full does. They were formed over the variables of the omissions, so each variable is the Origin taken for it, and a written Origin is related
+    // to a taken one. The operand's own Type owes nothing more. A typed borrow asks nothing here: its target is exactly the stored Type.
+    private BoundType CompleteTarget(BoundType target, BoundType operand, ConversionKoto conversion)
+    {
+        var taken = this.TakeOmissions(target, operand, conversion);
+        if (!ReferenceEquals(taken, target) && !ReferenceEquals(taken, operand))
+        {
+            _ = this.CheckTypeUse(taken, target, conversion.Right, OriginVariance.Invariant, out _);
+        }
+
+        return taken;
+    }
+
     // SPEC 8.15.2, 15.4.2: the Type `target` takes its omissions from (TakeOmissions): `operand`, unless the case route's selector layer
     // (TryAdaptationSelector: the binder and scope CheckAdaptationRows enumerates) is on `operand` alone; then the complete Type of the
     // admitted case that agrees with `target` as selection compares them (SameStructuralPart, ExplicitAdaptationPlan.Select), every Origin
@@ -707,7 +721,7 @@ public sealed partial class Binding
                 return this.RecordLocated(conversion, conversion.Right.Span);
             }
 
-            var taken = this.TakeOmissions(compared, this.AgreeingCase(compared, source, scope), conversion);
+            var taken = this.CompleteTarget(compared, this.AgreeingCase(compared, source, scope), conversion);
             target = paired ? this.types.Rebuild(target, [taken], target.Origin, (BoundOrigin[])target.OriginArguments) : taken;
             Complete(conversion.Right, target);
         }

@@ -360,6 +360,7 @@ public class ArchitectureRulesTest
         "Binding.ControlFlow.cs:SelectCommonType=1 kind",
         "Binding.Conversions.cs:BindConversion=6 formed",
         "Binding.Conversions.cs:BindConversion=2 kind",
+        "Binding.Conversions.cs:CompleteTarget=2 unchanged", // Q-1756: a target completed from its operand against both, its two inputs
         "Binding.Conversions.cs:IsNeverValue=1 kind",
         "Binding.Diagnostics.Operators.cs:ReportOperatorOperand=1 kind",
         "Binding.Diagnostics.cs:FailedCallableClause=1 record",

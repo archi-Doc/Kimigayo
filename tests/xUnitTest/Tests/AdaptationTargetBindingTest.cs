@@ -151,6 +151,18 @@ public class AdaptationTargetBindingTest
     public void AnotherTargetsOmittedOriginIsTheOperands(string declarations, params string[] records)
         => Assert.Equal(records, RawPointerSyntaxTest.Records(declarations));
 
+    // SPEC 15.6.1, 13.5.1: a target that writes one Origin and takes another from the operand is a Type of its own, whose relations the conversion owes, a
+    // layer's and a declared clause's alike: a Closure and a callee trust them in the Type of a value that they never read (RawPointerSyntaxTest has the
+    // pointer's rows).
+    [Theory]
+    [InlineData("func keep(b: ref/string, c: ref/string, p: Option<ref{b}/ref{b}/string>) -> ref{b}/string\n    b outlives c\n    let q = p@Option<ref/ref{c}/string>\n    let f = func [q, c] () -> ref{b}/string => c\n    return f()", "UnprovenOriginRelation_Kd: Option<ref/ref{c}/string>")] // opt-i: the Closure hands out c at b by what the Type of q says
+    [InlineData("func keep(b: ref/string, c: ref/string, p: Option<(i32, ref{b}/ref{b}/string)>) -> ref{b}/string\n    b outlives c\n    let q = p@Option<(i32, ref/ref{c}/string)>\n    let f = func [q, c] () -> ref{b}/string => c\n    return f()", "UnprovenOriginRelation_Kd: Option<(i32, ref/ref{c}/string)>")] // tuple-i
+    [InlineData("struct View {origin a, origin z}\n    z outlives a\n    Self is Copy\n    public let one: ref{a}/string\n    public let two: ref{z}/string\n    public init(one: ref{a}/string, two: ref{z}/string)\n        self.one = one\n        self.two = two\nfunc keep(b: ref/string, c: ref/string, p: Option<View{a: b, z: b}>) -> ref{b}/string\n    b outlives c\n    let q = p@Option<View{z: c}>\n    let f = func [q, c] () -> ref{b}/string => c\n    return f()", "UnprovenOriginRelation_Kd: Option<View{z: c}>")] // clause-i: a declared clause
+    [InlineData("func keep(b: ref/string, c: ref/string, p: Option<ref{b}/ref{b}/string>) -> ref{b}/string\n    c outlives b\n    b outlives c\n    let q = p@Option<ref/ref{c}/string>\n    let f = func [q, c] () -> ref{b}/string => c\n    return f()")] // opt-prem-v
+    [InlineData("func keep(b: ref/string, c: ref/string, p: Option<ref{b}/ref{b}/string>) -> ref{b}/string\n    b outlives c\n    let q = p@Option<ref/ref{b}/string>\n    let f = func [q, b] () -> ref{b}/string => b\n    return f()")] // same: the operand's own Type
+    public void ATargetBesideTheOperandsTypeOwesItsRelations(string declarations, params string[] records)
+        => Assert.Equal(records, RawPointerSyntaxTest.Records(declarations));
+
     // SPEC 15.4.2, 13.5.3, 8.15.2 (PLAN G203 (1), DECISIONS R7-M211): the guard records an omission no rule took only where it decides the
     // verdict, so an omission beside a plain difference keeps the general path's TypeMismatch_Kd (mml, mmo, mmx, mxp), in a local's
     // initializer and outside one.
