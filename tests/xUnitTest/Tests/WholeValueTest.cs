@@ -77,9 +77,9 @@ public class WholeValueTest
     }
 
     [Theory]
-    [InlineData("Scalar", "var x: i32 = 1\nvar y: i32 = 9\nKimi.Intrinsics.replace(x@uniq, with: 2)\nlet old = Kimi.Intrinsics.exchange(x@uniq, with: 3)\nKimi.Intrinsics.swap(x@uniq, y@uniq)\nif old == 2 and x == 9 and y == 3 => Console.writeLine(\"ok\")", "ok\n")]
+    [InlineData("Scalar", "var x: i32 = 1\nvar y: i32 = 9\nx = 2\nlet old = Kimi.Intrinsics.exchange(x@uniq, with: 3)\nKimi.Intrinsics.swap(x@uniq, y@uniq)\nif old == 2 and x == 9 and y == 3 => Console.writeLine(\"ok\")", "ok\n")]
     [InlineData("String", "var x = \"old\"\nvar y = \"other\"\nlet old = Kimi.Intrinsics.exchange(x@uniq, with: \"new\")\nKimi.Intrinsics.swap(x@uniq, y@uniq)\nConsole.writeLine(old)\nConsole.writeLine(x)\nConsole.writeLine(y)", "old\nother\nnew\n")]
-    [InlineData("ReplaceDestroy", "struct S\n    let value: i32\n    public init(value: i32) => self.value = value\n    drop\n        if self.value == 1 => Console.writeLine(\"drop 1\") else => Console.writeLine(\"drop 2\")\nvar x = S.init(1)\nKimi.Intrinsics.replace(x@uniq, with: S.init(2))\nConsole.writeLine(\"placed\")", "drop 1\nplaced\ndrop 2\n")]
+    [InlineData("ReplaceDestroy", "struct S\n    let value: i32\n    public init(value: i32) => self.value = value\n    drop\n        if self.value == 1 => Console.writeLine(\"drop 1\") else => Console.writeLine(\"drop 2\")\nvar x = S.init(1)\nx = S.init(2)\nConsole.writeLine(\"placed\")", "drop 1\nplaced\ndrop 2\n")]
     [InlineData("SwapDestroy", "struct S\n    public let value: i32\n    public init(value: i32) => self.value = value\n    drop\n        if self.value == 1 => Console.writeLine(\"drop 1\") else => Console.writeLine(\"drop 2\")\nvar x = S.init(1)\nvar y = S.init(2)\nKimi.Intrinsics.swap(x@uniq, y@uniq)\nif x.value == 2 and y.value == 1 => Console.writeLine(\"ok\")", "ok\ndrop 1\ndrop 2\n")]
     public void EmitsWholeUpdates(string name, string source, string stdout)
     {
@@ -91,7 +91,7 @@ public class WholeValueTest
     }
 
     [Theory]
-    [InlineData("Replace", "func update(x: uniq/S) => Kimi.Intrinsics.replace(x, with: S.init(2))\nvar x = S.init(1)\nupdate(x@uniq)\nif x.value == 2 => Console.writeLine(\"ok\")", "drop 1\nok\ndrop 2\n")]
+    [InlineData("Replace", "func update(x: uniq/S) => x@follow = S.init(2)\nvar x = S.init(1)\nupdate(x@uniq)\nif x.value == 2 => Console.writeLine(\"ok\")", "drop 1\nok\ndrop 2\n")]
     [InlineData("Exchange", "func update(x: uniq/S) -> S => Kimi.Intrinsics.exchange(x, with: S.init(2))\nvar x = S.init(1)\nlet old = update(x@uniq)\nif old.value == 1 and x.value == 2 => Console.writeLine(\"ok\")", "ok\ndrop 1\ndrop 2\n")]
     [InlineData("Swap", "func update(x: uniq/S, y: uniq/S) => Kimi.Intrinsics.swap(x, y)\nvar x = S.init(1)\nvar y = S.init(2)\nupdate(x@uniq, y@uniq)\nif x.value == 2 and y.value == 1 => Console.writeLine(\"ok\")", "ok\ndrop 1\ndrop 2\n")]
     public void EmitsBorrowedUpdates(string name, string body, string stdout)
@@ -102,15 +102,15 @@ public class WholeValueTest
 
     [Fact]
     public void ScalarBorrowedUpdates()
-        => this.EmitsWholeUpdates("BorrowedScalar", "func set(x: uniq/i32) => Kimi.Intrinsics.replace(x, with: 2)\nfunc take(x: uniq/i32) -> i32 => Kimi.Intrinsics.exchange(x, with: 3)\nfunc flip(x: uniq/i32, y: uniq/i32) => Kimi.Intrinsics.swap(x, y)\nvar x: i32 = 1\nvar y: i32 = 9\nset(x@uniq)\nlet old = take(x@uniq)\nflip(x@uniq, y@uniq)\nif old == 2 and x == 9 and y == 3 => Console.writeLine(\"ok\")", "ok\n");
+        => this.EmitsWholeUpdates("BorrowedScalar", "func set(x: uniq/i32) => x@follow = 2\nfunc take(x: uniq/i32) -> i32 => Kimi.Intrinsics.exchange(x, with: 3)\nfunc flip(x: uniq/i32, y: uniq/i32) => Kimi.Intrinsics.swap(x, y)\nvar x: i32 = 1\nvar y: i32 = 9\nset(x@uniq)\nlet old = take(x@uniq)\nflip(x@uniq, y@uniq)\nif old == 2 and x == 9 and y == 3 => Console.writeLine(\"ok\")", "ok\n");
 
     [Fact]
     public void LocalExclusiveBorrowUpdatesOriginalStorage()
-        => this.EmitsWholeUpdates("LocalBorrow", "var x: i32 = 1\nlet u = x@uniq/i32\nKimi.Intrinsics.replace(u, with: 2)\nlet old = Kimi.Intrinsics.exchange(u, with: 3)\nif old == 2 and x == 3 => Console.writeLine(\"ok\")", "ok\n");
+        => this.EmitsWholeUpdates("LocalBorrow", "var x: i32 = 1\nlet u = x@uniq/i32\nu@follow = 2\nlet old = Kimi.Intrinsics.exchange(u, with: 3)\nif old == 2 and x == 3 => Console.writeLine(\"ok\")", "ok\n");
 
     [Fact]
     public void OrdinaryOpenOwnerDoesNotRequireSealed()
-        => this.EmitsWholeUpdates("OpenOwner", "open struct S\n    public var value: i32 = 1\nvar x = S.init()\nx.value = 2\nKimi.Intrinsics.replace(x@uniq, with: S.init())\nif x.value == 1 => Console.writeLine(\"ok\")", "ok\n");
+        => this.EmitsWholeUpdates("OpenOwner", "open struct S\n    public var value: i32 = 1\nvar x = S.init()\nx.value = 2\nx = S.init()\nif x.value == 1 => Console.writeLine(\"ok\")", "ok\n");
 
     [Theory]
     [InlineData("i32")]
@@ -135,8 +135,8 @@ public class WholeValueTest
 
     [Theory]
     [InlineData("var x: i32 = 1\nKimi.Intrinsics.swap(x@uniq, x@uniq)")]
-    [InlineData("var x: i32\nKimi.Intrinsics.replace(x@uniq, with: 2)")]
-    [InlineData("let x: i32 = 1\nKimi.Intrinsics.replace(x@uniq, with: 2)")]
+    [InlineData("var x: i32\n_ = Kimi.Intrinsics.exchange(x@uniq, with: 2)")]
+    [InlineData("let x: i32 = 1\n_ = Kimi.Intrinsics.exchange(x@uniq, with: 2)")]
     [InlineData("var x = \"old\"\nKimi.Intrinsics.exchange(x@uniq, with: x@move)")]
     public void RejectsConflictingOrIncompleteTargets(string source)
     {
@@ -171,7 +171,7 @@ public class WholeValueTest
     [Fact]
     public void CompletePayloadReceiverUsesOrdinaryCallPath()
     {
-        var c = CompilationTestHelper.Parse("struct S\n    public func reset(self: uniq/Self) => Kimi.Intrinsics.replace(self, with: S.init())\nfunc f(x: objuniq/S) => x.reset()");
+        var c = CompilationTestHelper.Parse("struct S\n    public func reset(self: uniq/Self) => self@follow = S.init()\nfunc f(x: objuniq/S) => x.reset()");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var f = c.Kotonoha.GeneratedFunction!.Body!.Items.OfType<FunctionKoto>().Single(x => x.Name == "f");
         var call = Assert.IsType<InvocationKoto>(f.ExpressionBody);
@@ -180,7 +180,7 @@ public class WholeValueTest
 
     [Fact]
     public void NamedArgumentsUseTextualEvaluationOrder()
-        => this.EmitsWholeUpdates("NamedOrder", "var x: i32 = 1\nvar y: i32 = 9\nKimi.Intrinsics.replace(with: x + 1, target: x@uniq)\nKimi.Intrinsics.swap(second: y@uniq, first: x@uniq)\nif x == 9 and y == 2 => Console.writeLine(\"ok\")", "ok\n");
+        => this.EmitsWholeUpdates("NamedOrder", "var x: i32 = 1\nvar y: i32 = 9\n_ = Kimi.Intrinsics.exchange(with: x + 1, target: x@uniq)\nKimi.Intrinsics.swap(second: y@uniq, first: x@uniq)\nif x == 9 and y == 2 => Console.writeLine(\"ok\")", "ok\n");
 
     [Fact]
     public void SameSpellingFunctionKeepsOrdinaryBehavior()
@@ -188,31 +188,31 @@ public class WholeValueTest
 
     [Fact]
     public void AliasRetainsIntrinsicIdentity()
-        => this.EmitsWholeUpdates("Alias", "alias Standard => Kimi\nvar x: i32 = 1\nStandard.Intrinsics.replace(x@uniq, with: 2)\nif x == 2 => Console.writeLine(\"ok\")", "ok\n");
+        => this.EmitsWholeUpdates("Alias", "alias Standard => Kimi\nvar x: i32 = 1\n_ = Standard.Intrinsics.exchange(x@uniq, with: 2)\nif x == 2 => Console.writeLine(\"ok\")", "ok\n");
 
     [Theory]
     [InlineData("Named", "alias Memory => Kimi.Intrinsics\n", "Memory.")]
     [InlineData("Opened", "alias Kimi.Intrinsics\n", "")]
     public void IntrinsicsGroupAliasesExecute(string name, string alias, string qualifier)
     {
-        var source = alias + "var x: i32 = 1\nvar y: i32 = 9\n" +
-            qualifier + "replace(x@uniq, with: 2)\nlet old = " + qualifier + "exchange(x@uniq, with: 3)\n" +
+        var source = alias + "var x: i32 = 2\nvar y: i32 = 9\n" +
+            "let old = " + qualifier + "exchange(x@uniq, with: 3)\n" +
             qualifier + "swap(x@uniq, y@uniq)\nif old == 2 and x == 9 and y == 3 => Console.writeLine(\"ok\")";
         this.EmitsWholeUpdates("GroupAlias" + name, source, "ok\n");
     }
 
     [Fact]
     public void SameSpellingGroupKeepsOrdinaryBehavior()
-        => this.EmitsWholeUpdates("UserGroup", "group Intrinsics\n    public func replace(x: i32 ! with => y: i32) -> i32 => x + y\nvar x: i32 = 1\nlet result = Intrinsics.replace(x, with: 2)\n::Kimi.Intrinsics.replace(x@uniq, with: 4)\nif result == 3 and x == 4 => Console.writeLine(\"ok\")", "ok\n");
+        => this.EmitsWholeUpdates("UserGroup", "group Intrinsics\n    public func exchange(x: i32 ! with => y: i32) -> i32 => x + y\nvar x: i32 = 1\nlet result = Intrinsics.exchange(x, with: 2)\n_ = ::Kimi.Intrinsics.exchange(x@uniq, with: 4)\nif result == 3 and x == 4 => Console.writeLine(\"ok\")", "ok\n");
 
     [Fact]
     public void ReplacementDestructionAbortPreventsPlacement()
-        => ScalarEmissionTest.EmitFixture("WholeValueDestructorAbort", "struct S\n    public init() => ()\n    drop => $abort(\"drop\")\nvar x = S.init()\nKimi.Intrinsics.replace(x@uniq, with: S.init())\nConsole.writeLine(\"bad\")", string.Empty, 1, "Hello.kimi:3:13: abort KIMI_E_ABORT: drop\n");
+        => ScalarEmissionTest.EmitFixture("WholeValueDestructorAbort", "struct S\n    public init() => ()\n    drop => $abort(\"drop\")\nvar x = S.init()\nx = S.init()\nConsole.writeLine(\"bad\")", string.Empty, 1, "Hello.kimi:3:13: abort KIMI_E_ABORT: drop\n");
 
     [Fact]
     public void RebindingAndSerializationRetainUpdates()
     {
-        var c = CompilationTestHelper.Parse("var x: i32 = 1\nKimi.Intrinsics.replace(x@uniq, with: 2)\nlet old = Kimi.Intrinsics.exchange(x@uniq, with: 3)\n()");
+        var c = CompilationTestHelper.Parse("var x: i32 = 1\nx = 2\nlet old = Kimi.Intrinsics.exchange(x@uniq, with: 3)\n()");
         c = CompilationTestHelper.Reload(c);
         for (var i = 0; i < 3; i++)
         {

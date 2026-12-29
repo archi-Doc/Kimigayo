@@ -222,7 +222,7 @@ public sealed partial class MirBorrowsTest
     // Field (w9i; w9v writes another Field), a Field below a pair layer (w11i; w11v another Field) and a borrowed target Reborrowed without
     // a spelling (w12i; w12v); an exclusive argument meets the target's reservation (w13i, SPEC 15.6.7). `exchange` replaces no holder
     // (SPEC 15.6): the slot keeps the old referent's Loan beside the new one (w7v, w7j) and the old value carries it (w7i); replacing a
-    // slot meets a borrow of the slot itself (w8r, SPEC 15.7.3's example through `replace`).
+    // slot meets a borrow of the slot itself (w8r, SPEC 15.7.3's example).
     [Fact]
     public void AWholeValueUpdateActivatesItsTargets()
         => Assert.Equal(
@@ -231,10 +231,10 @@ public sealed partial class MirBorrowsTest
                 "w5a: Kimi.Intrinsics.swap(values[0]@uniq, values[1]@uniq) CallReservationConflict_Kd",
                 "w6i: Kimi.Intrinsics.replace(p@uniq, with: 2) CallActivationConflict_Kd",
                 "w6x: Kimi.Intrinsics.exchange(p@uniq, with: 2) CallActivationConflict_Kd", "w7v: a = 5", "w7i: a = 5", "w7j: b = 5",
-                "w8r: Kimi.Intrinsics.replace(slot@uniq, with: other@ref) CallActivationConflict_Kd",
-                "w9i: Kimi.Intrinsics.replace(fs[0].a@uniq, with: 3) CallActivationConflict_Kd",
-                "w11i: Kimi.Intrinsics.replace(p.a@uniq, with: 3) CallActivationConflict_Kd",
-                "w12i: Kimi.Intrinsics.replace(p, with: 3) CallActivationConflict_Kd", "w13i: bumpN(x@uniq) CallReservationConflict_Kd",
+                "w8r: slot = other@ref",
+                "w9i: Kimi.Intrinsics.exchange(fs[0].a@uniq, with: 3) CallActivationConflict_Kd",
+                "w11i: Kimi.Intrinsics.exchange(p.a@uniq, with: 3) CallActivationConflict_Kd",
+                "w12i: Kimi.Intrinsics.exchange(p, with: 3) CallActivationConflict_Kd", "w13i: bumpN(x@uniq) CallReservationConflict_Kd",
             ],
             Problems(UpdateShapes + """
                 func w5v()
@@ -255,7 +255,7 @@ public sealed partial class MirBorrowsTest
                     var p: i32 = 1
                     let r = p@ref
                     inspect(r)
-                    Kimi.Intrinsics.replace(p@uniq, with: 2)
+                    _ = Kimi.Intrinsics.exchange(p@uniq, with: 2)
                 func w6x()
                     var p: i32 = 1
                     let r = p@ref
@@ -287,37 +287,37 @@ public sealed partial class MirBorrowsTest
                     var other = Data.init()
                     var slot: ref/Data = data@ref
                     let inner = slot@ref
-                    Kimi.Intrinsics.replace(slot@uniq, with: other@ref)
+                    slot = other@ref
                     inspect(inner)
                 func w9v()
                     var fs: [2 of Pair] = [Pair.init(), Pair.init()]
                     let r = fs[0].a@ref
-                    Kimi.Intrinsics.replace(fs[0].b@uniq, with: 3)
+                    _ = Kimi.Intrinsics.exchange(fs[0].b@uniq, with: 3)
                     inspect(r)
                 func w9i()
                     var fs: [2 of Pair] = [Pair.init(), Pair.init()]
                     let r = fs[0].a@ref
-                    Kimi.Intrinsics.replace(fs[0].a@uniq, with: 3)
+                    _ = Kimi.Intrinsics.exchange(fs[0].a@uniq, with: 3)
                     inspect(r)
                 func w11v<s/T>(value: s/T, p: s/Pair)
                     s is uniq
                     let r = p@follow.a@ref
-                    Kimi.Intrinsics.replace(p.b@uniq, with: 3)
+                    _ = Kimi.Intrinsics.exchange(p.b@uniq, with: 3)
                     inspect(r)
                 func w11i<s/T>(value: s/T, p: s/Pair)
                     s is uniq
                     let r = p@follow.a@ref
-                    Kimi.Intrinsics.replace(p.a@uniq, with: 3)
+                    _ = Kimi.Intrinsics.exchange(p.a@uniq, with: 3)
                     inspect(r)
                 func w12v(p: uniq/i32)
-                    Kimi.Intrinsics.replace(p, with: 3)
+                    _ = Kimi.Intrinsics.exchange(p, with: 3)
                     let old = Kimi.Intrinsics.exchange(p, with: 4)
                 func w12i(p: uniq/i32)
                     let q = p@follow@ref
-                    Kimi.Intrinsics.replace(p, with: 3)
+                    _ = Kimi.Intrinsics.exchange(p, with: 3)
                     inspect(q)
                 func w13i()
                     var x = 1
-                    Kimi.Intrinsics.replace(x@uniq, with: bumpN(x@uniq))
+                    _ = Kimi.Intrinsics.exchange(x@uniq, with: bumpN(x@uniq))
                 """));
 }

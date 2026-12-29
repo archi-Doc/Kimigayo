@@ -154,13 +154,6 @@ public class CompilerFunctionReferenceTest
     }
 
     [Fact]
-    public void ReplacedUserValuesKeepTheirOwnDestructorLocation()
-    {
-        const string Source = "struct Value\n    public init() => ()\n    drop => $abort(\"drop\")\nvar n = Value.init()\nlet f = Kimi.Intrinsics.replace<Value>\nf(n@uniq, Value.init())";
-        ScalarEmissionTest.EmitFixture("CompilerReferenceDrop", Source, string.Empty, 1, "Hello.kimi:3:13: abort KIMI_E_ABORT: drop\n");
-    }
-
-    [Fact]
     public void NestedInputOriginsUseTheSharedCallSolver()
     {
         const string Source = "let f = Text.validateUtf8\nvar bytes: Array<u8> = [65]\nmatch f(bytes.slice(..))@move\n    .Ok(let view) => require view.length == 1 else => $abort(\"validate\")\n    .Err(_) => $abort(\"utf8\")";

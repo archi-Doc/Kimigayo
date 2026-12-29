@@ -694,23 +694,23 @@ public sealed partial class MirBorrowsTest
             let r = x@uniq
             var n = Writer.init(q: null)
             n.p = slot@raw
-            Kimi.Intrinsics.replace(r@follow@uniq, with: n@move)
+            r@follow = n@move
             inspect(x@ref)
             usep(slot)
         func replaceFieldOk()
             var o = Outer.init(q: null)
             let r = o@uniq
-            Kimi.Intrinsics.replace(r.inner@uniq, with: Writer.init(q: null))
+            r.inner = Writer.init(q: null)
             inspect(o@ref)
         func replaceElementOk()
             var a: Array<Writer> = [Writer.init(q: null)]
-            Kimi.Intrinsics.replace(a[0]@uniq, with: Writer.init(q: null))
+            a[0] = Writer.init(q: null)
             inspect(a@ref)
         func replaceValueBad(y: uniq/i32)
             let w = y@follow@ref
             var x = Writer.init(q: null)
             let r = x@uniq
-            Kimi.Intrinsics.replace(r@follow@uniq, with: Writer.init(q: w@raw@raw/u8))
+            r@follow = Writer.init(q: w@raw@raw/u8)
             y@follow = 5
             inspect(x@ref)
         func replaceDerefBad(y: uniq/i32)
@@ -719,7 +719,7 @@ public sealed partial class MirBorrowsTest
             var x = Writer.init(q: w@raw@raw/u8)
             x.p = slot@raw
             let r = x@uniq
-            Kimi.Intrinsics.replace(r@follow@uniq, with: Writer.init(q: null))
+            r@follow = Writer.init(q: null)
             y@follow = 5
             usep(slot)
             inspect(x@ref)
@@ -945,10 +945,11 @@ public sealed partial class MirBorrowsTest
     // ATruncateOrRemoveAllComposesItsElementsDestruction. Each Bad erred at `y = 5` through the composition (DECISIONS R4-M150; before it,
     // R4-M143's referent guard) or the key's dependencies until raw C A3a: the drop stores q, a raw pointer whose value carries no Loan and
     // reaches no holder (SPEC 5, S1-h18), so every row is valid (FIRST A3a, P-f), as each null twin is.
-    // D-933 (SPEC 15.7, 15.6.4): `replace` writes only its target and places `with`'s value there, never writing through it, so the
-    // target's own Loans (`x@uniq` past `r`, `o@uniq` past `r` to a Field, the element borrow) reach no storage through `with`'s raw Field:
-    // replaceDerefOk, replaceSlotOk (`with` addresses a local slot), replaceFieldOk and replaceElementOk are valid (fail-before: records at
-    // the root's storage end and the later `@ref`); replaceValueBad's placed value and replaceDerefBad's old value's drop carry only raw
+    // D-933 (SPEC 15.7, 13.7.1): a replacement, by `replace` (replaceDerefOk) or `=` (the others), writes only its target and places the
+    // new value there, never writing through it, so the target's own Loans (`x@uniq` past `r`, `o@uniq` past `r` to a Field, the element
+    // borrow) reach no storage through the value's raw Field: replaceDerefOk, replaceSlotOk (the value addresses a local slot),
+    // replaceFieldOk and replaceElementOk are valid (fail-before, by `replace`: records at the root's storage end and the later `@ref`);
+    // replaceValueBad's placed value and replaceDerefBad's old value's drop carry only raw
     // pointers, which carry no Loan (S1-h18), so both are valid from raw C A3a (until then each erred at `y@follow = 5`).
     [Theory]
     [InlineData("arrClearBad", "")] // V by S1-h18 (a raw pointer's value carries no Loan and reaches no holder), FIRST raw C A3a (P-f)
