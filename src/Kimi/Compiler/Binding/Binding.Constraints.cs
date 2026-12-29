@@ -540,7 +540,7 @@ public sealed partial class Binding
 
     // SPEC 9.3 (PLAN G2426): a body's functions' Constraints bind with their rank (HeaderRank), after the formations are published and before their
     // headers: BindConstraints' per-function work for those functions, in its own state (bindingConstraintTypes: a clause keeps its projections as
-    // written, and the scope's Contract premises are expanded before any use supplies one, ConstraintEnvironment.Declares; PLAN G2437): passes 0
+    // written; PLAN G2437): passes 0
     // and 2, their scopes' Contract premises that no demand expanded (SupplyOwnPremises), the Types that the clauses name (PublishStatedTypes),
     // what waited for the clauses (ClausesOpen: layer rows, object forms and 9.7.3's judgments, VerifyEarlyProjections; G2588 r2.4) and their
     // projections' access (ValidateConstraintProjectionAccess').

@@ -820,8 +820,6 @@ public sealed partial class Binding
                     }
                 }
             }
-
-            environment.MarkDeclared(); // R7-C2c2 c2-4b: what follows is a use's supply (ConstraintEnvironment.DeclaredIdentityFacts)
         }
         finally
         {

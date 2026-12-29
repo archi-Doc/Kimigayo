@@ -454,10 +454,10 @@ public partial class TypeDagScalingTest
 
     // SPEC 8.3.2, 8.5.2 (R7-N1 c-b, F's N1c ruling 28: K3; Q20 B1): a member access's left through a projection chain
     // `T.(C1).X.(C2).X...(CN).X`, each level's Contract supplying the next level's requirement and the last one's clause the normal form M,
-    // is evaluated under its use scope's one kept layer (BindingScope.EvaluatedPremises), so the identity classes binding 10 uses of M's
-    // Case builds are linear in N (a layer per evaluation level was quadratic: 4,260/16,100/35,540 at N = 10/20/30 for 20 uses).
+    // is evaluated under its use scope's own premises, so the identity classes that binding 10 uses of M's Case builds are linear in N (a layer
+    // per evaluation level was quadratic: 4,260/16,100/35,540 at N = 10/20/30 for 20 uses).
     [Fact]
-    public void AProjectionChainInALeftIsEvaluatedUnderOneLayer()
+    public void AProjectionChainInALeftIsEvaluatedInItsScope()
     {
         // Fails fast (ruling 29, C1): the 30 -> 60 step is checked before N = 120 is built.
         var (w30, w60) = (Work(30), Work(60));

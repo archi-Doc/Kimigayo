@@ -159,8 +159,7 @@ public sealed partial class Binding
 
     // R7-C2c2 c2-3a: the candidate readers' rows (name discovery: FindAssociated, RequirementMember): FirstRows' rows, whatever
     // their availability (a lookup is not a proof: the use is judged, SPEC 9.6, 8.5.2), with one non-Alias row per Contract
-    // (FormAliases). A candidate reader demands no Contract, so it never extends. Returns FirstRows' classes, which a miss's writer
-    // reads (G1406-64).
+    // (FormAliases). Returns FirstRows' classes, which a miss's writer reads (G1406-64).
     private IdentityClasses? PremiseRows(BoundType subject, BindingScope scope)
     {
         var start = this.premiseRows.Count;

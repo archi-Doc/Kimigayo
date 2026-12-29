@@ -330,8 +330,7 @@ public class UserArithmeticOperatorTest
     // y1d) is found where the premises first meet (x41s2 at Box, g stating nothing); x41e and x41f keep their independent 8.2.3 conflict
     // and 8.3.2 contradictory evidence. An identity supplied only at depth is a ground however deep (8.2.3): x41i's `M is Gi` makes
     // C B through Zi's clause, so its two premises are one pair, rejected at f as x41d writes it directly (G1406-49 (2)); x41w, the same
-    // depth with a pair of two operations, is valid. Pinned accepted, Closure(view)'s limit (PLAN dm1's class 1 row): y3n and y3s, both
-    // premises below the premises' Types.
+    // depth with a pair of two operations, is valid; y3n and y3s have both premises below the premises' Types.
     // R7-E5 c2-ard: one judgment per scope and pass meets every pair: two pairs at one owner are two records (d5p; d5d, whose pairs share the
     // left operand; d5o, whose pairs swap the operands), one beside the owner's other failure (e1), one pair through two spellings is one
     // (written spellings, d5s; spellings that only a supply forms, x41p by projection subjects and x41c by Contract arguments under

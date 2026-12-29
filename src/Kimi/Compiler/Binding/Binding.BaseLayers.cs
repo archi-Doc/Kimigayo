@@ -23,7 +23,6 @@ namespace Kimi.Compiler;
 // - Prohibited: a guard, depth bound or visited set in a reader; a judgment of a base here (ValidateBaseDeclaration owns them).
 public sealed partial class Binding
 {
-    private readonly List<(BoundType Type, BindingSymbol Evidence, BindingScope Scope, Koto Use)> heldSupplies = new(); // SupplyUse, SupplyHeld.
     private bool clausesBindable;
     private bool bindingLaterClauses; // BindBodyFunctionConstraints or SupplyOwnPremises runs, outside what they demand (StateClauses, BindVariable).
 

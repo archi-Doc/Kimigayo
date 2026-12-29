@@ -283,7 +283,7 @@ public sealed partial class MirBuildTest
     }
 
     // SPEC 8.3.4, 8.8.1, 8.15.2 (PLAN G750): every Semantics premise at a point counts, an Invalid environment's too, and a definition whose
-    // premises empty a binder's set rests on their Error, so none of its parts is built (EmptyingOwner; until Q-1666's switch): a conformance block member
+    // premises empty a binder's set rests on their Error, so none of its parts is built: a conformance block member
     // whose `when` premise excludes D's set (only the struct's `init` is built, in D's case), and every member under the struct's own
     // emptying clauses; the environment's InvalidConstraint_Kd is the set's one record, and no part adds an ownership record. A failed
     // clause beside a Semantics premise leaves the premise: the member's binder admits owner alone (mask 1), not all nine. Row 2's

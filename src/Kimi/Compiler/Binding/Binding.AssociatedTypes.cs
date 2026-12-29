@@ -43,8 +43,7 @@ public sealed partial class Binding
     }
 
     // SPEC 8.3.2, 8.5.2: a projection's Contract evidence, its written Contract, else the associated Type's declaring reference at the
-    // receiver; where `type is evidence` is proved (SupplyUse), that Contract supplies its premises for `type`
-    // (AddContractPremises). The former adds them to the use's scope; the evaluation (ResolvePath's EvaluateProjection) to its own layer.
+    // receiver. A use of it supplies nothing: what a conformance supplies is in the list of the scope whose premise it is.
     private static BindingSymbol ProjectionEvidence(in AssociatedSearch search, BindingSymbol? qualifier) => qualifier ?? search.Reference!;
 
     // SPEC 8.5.1 Qualification, 8.4.3, 8.11.1: the proper ancestor of the Contract `shape` that a selector's `reference` names in `scope` (its
@@ -498,7 +497,6 @@ public sealed partial class Binding
             }
         }
 
-        this.SupplyUse(type, evidence, scope, syntax);
         this.FormAtSite(type, receiver, static (binding, subject, site) => binding.FormProjectedClauses(subject, site)); // The subject, which the projection's Type does not hold.
         if (!this.formingBody.IsBody)
         {
@@ -531,45 +529,6 @@ public sealed partial class Binding
     // (FormAssociatedProjection) and the evaluation (ResolvePath's EvaluateProjection) form, before NormalizedProjection.
     private BoundType ProjectionIdentity(BoundType type, BindingSymbol associated, BindingSymbol reference)
         => this.types.Intern(BoundTypeKind.AssociatedProjection, associated, SemanticsKind.Owner, [type, reference.Type!]);
-
-    // SPEC 8.3.2: where `type is evidence` (ProjectionEvidence) is proved in `scope`, the Contract supplies its premises for `type`: only a
-    // referenced receiver's proved Contract is expanded. A function's own expansion comes first (ConstraintEnvironment.Declares): what its header, demanded
-    // before that, would supply is noted and supplied behind it (SupplyHeld; SPEC 8.3.3 Limits; PLAN G2437).
-    private void SupplyUse(BoundType type, BindingSymbol evidence, BindingScope scope, Koto use)
-    {
-        if (this.bindingConstraintTypes)
-        {
-            return;
-        }
-
-        if (this.HeaderBeforeSupply(scope))
-        {
-            this.heldSupplies.Add((type, evidence, scope, use));
-        }
-        else if (this.Proposition(type, evidence) is var premise && this.ProveConstraint(premise, scope, use) == ConstraintProof.Proven)
-        {
-            this.AddContractPremises(evidence.Contract!, type, scope, premise);
-        }
-    }
-
-    // Supplies what the header of `scope`'s function held, its own premises expanded (SupplyOwnPremises), each at its use.
-    private void SupplyHeld(BindingScope scope)
-    {
-        for (var i = 0; i < this.heldSupplies.Count; i++)
-        {
-            var (type, evidence, held, use) = this.heldSupplies[i];
-            if (ReferenceEquals(held, scope))
-            {
-                this.heldSupplies.RemoveAt(i--);
-                var site = this.OpenQuerySite(use);
-                this.SupplyUse(type, evidence, scope, use);
-                this.CloseQuerySite(site);
-            }
-        }
-    }
-
-    // Whether the header of a body's function binds in `scope`, the function's own, before its own premises are expanded.
-    private bool HeaderBeforeSupply(BindingScope scope) => !this.formingBody.IsBody && this.AwaitsSupply(scope);
 
     // Whether `scope` is a body's function's whose own premises are still to be expanded (SupplyOwnPremises).
     private bool AwaitsSupply(BindingScope scope)

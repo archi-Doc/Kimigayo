@@ -153,9 +153,7 @@ internal readonly struct ConstraintKey(ConstraintKind kind, BoundType? subject =
 
 // A scope's premises. Its state (the three fact sets, the two flags they set, Failed and the head Types) is written only by its own
 // members (Add, Supply, AddHeadType, Fail, Rewrite, Reset; ArchitectureRulesTest), each counting a change in Version, which the view's serial reads (ContractSolver.ViewOf); a head
-// scope's premise error (HeadError) only by FailHead and Reset, with no Version change; the mark of
-// the declaration's own supply (Declared) only by MarkDeclared and Reset, and the declared identity facts (DeclaredIdentityFacts) only by Add,
-// MarkDeclared and Reset; the recorded Statements only by AddStatement and Reset, with
+// scope's premise error (HeadError) only by FailHead and Reset, with no Version change; the recorded Statements only by AddStatement and Reset, with
 // no Version change, AddStatement's callers being the two writers that hold another declaration's premise under a substitution
 // (ArchitectureRulesTest): InheritVirtualConstraints (an override's inherited premises) and CompatibleRequirement (a requirement's
 // premises at Self). The other copying writers need none: a Contract's supply and inherited conformance premises copy no bounded clause
@@ -231,15 +229,6 @@ internal sealed class ConstraintEnvironment
 
     // The facts that are no identity and file no row of a subject (Binding.RowAtom), in Facts' order: what Binding.Supply reads fact by fact.
     internal List<BoundConstraint> UnfiledFacts { get; } = new();
-
-    // e2-7 (R3.4, C-e; SPEC 8.2.3's grounds): the identity facts the declaration Declares, in IdentityFacts' order: the grounds G every
-    // identity table's build walks (Binding.ClassesOver), so no build scans Declares. Invariant: it is exactly IdentityFacts
-    // filtered by Declares, kept so by the writers of Declares' inputs (Add: a new direct fact is appended, an existing fact made direct
-    // republishes; MarkDeclared republishes; Reset clears). Cost: a republish is O(|IdentityFacts|), once per mark.
-    internal List<BoundConstraint> DeclaredIdentityFacts { get; } = new();
-
-    // R7-C2c2 c2-4b (DECISIONS R4.13): the first Declared of DerivedFacts are the declaration's own supply (Declares).
-    internal int Declared { get; private set; }
 
     // Whether a body's function's own premises are expanded in the pass (Binding.SupplyOwnPremises, the one caller of MarkSupplied).
     internal bool Supplied { get; private set; }
@@ -318,7 +307,6 @@ internal sealed class ConstraintEnvironment
         }
 
         this.FileFacts();
-        this.PublishDeclared();
         if (this.stated is { } stated)
         {
             foreach (var (type, form) in stated)
@@ -370,14 +358,6 @@ internal sealed class ConstraintEnvironment
         if (this.Facts.Add(fact))
         {
             this.File(fact);
-            if (fact is { Kind: ConstraintKind.TypeIdentity, Subject: not null, RequiredType: not null })
-            {
-                this.DeclaredIdentityFacts.Add(fact); // direct, so declared, and last in IdentityFacts
-            }
-        }
-        else if (written && fact is { Kind: ConstraintKind.TypeIdentity, Subject: not null, RequiredType: not null })
-        {
-            this.PublishDeclared(); // a supplied fact made direct is now declared, at its place in IdentityFacts
         }
 
         this.Version += written ? 1 : 0;
@@ -419,8 +399,6 @@ internal sealed class ConstraintEnvironment
         }
 
         this.FileFacts();
-        this.Declared = 0;
-        this.PublishDeclared();
         this.Version++;
     }
 
@@ -438,7 +416,7 @@ internal sealed class ConstraintEnvironment
     internal bool Obtains(BoundConstraint fact)
     {
         var obtained = this.DirectFacts.Contains(fact);
-        for (var row = this.FirstRow(fact); !obtained && row >= 0 && row < this.Declared; row = this.NextRow(row))
+        for (var row = this.FirstRow(fact); !obtained && row >= 0; row = this.NextRow(row))
         {
             obtained = this.Holds(this.DerivedFacts[row].From);
         }
@@ -467,18 +445,10 @@ internal sealed class ConstraintEnvironment
         this.Version++;
     }
 
-    // The declaration's own supply ends here (ExpandScopeContractPremises' end), and its declared identity facts are published
-    // (DeclaredIdentityFacts). No Version change: no view-keyed table reads the mark.
-    internal void MarkDeclared()
-    {
-        this.Declared = this.DerivedFacts.Count;
-        this.PublishDeclared();
-    }
-
     internal void MarkSupplied() => this.Supplied = true;
 
     /// <summary>Records a Statement of a direct fact (SPEC 6.4.2 step 3): `owner` writes the premise this environment holds as `fact`.
-    /// Once: an equal Statement is already in the set. No Version change: no view-keyed table reads one, as with MarkDeclared.</summary>
+    /// Once: an equal Statement is already in the set. No Version change: no view-keyed table reads one.</summary>
     /// <param name="fact">The fact as this environment holds it.</param>
     /// <param name="owner">The declaration stating the premise.</param>
     /// <param name="written">The premise as that declaration writes it.</param>
@@ -526,8 +496,7 @@ internal sealed class ConstraintEnvironment
 
     /// <summary>Names an unproven projection input of the declaration (F's C2 ruling 255): its own requirement, whose record is the
     /// declaration's; no premise fails, the declaration keeps its context, and a proof that reads the input rests on that record. No
-    /// Version change: no view-keyed table reads the names (the judge's intake reads them, Binding.UnprovenInputRead), as with
-    /// MarkDeclared.</summary>
+    /// Version change: no view-keyed table reads the names (the judge's intake reads them, Binding.UnprovenInputRead).</summary>
     /// <param name="subject">The input's subject.</param>
     /// <param name="contract">The input's Contract.</param>
     /// <param name="owner">The declaration whose record it is.</param>
@@ -584,33 +553,14 @@ internal sealed class ConstraintEnvironment
         this.ClearRows();
         (this.SuppliedAt, this.Premises) = ((-1, 0), 0);
         this.FileFacts();
-        this.DeclaredIdentityFacts.Clear();
         this.HeadTypes?.Clear();
         this.HeadError = null;
         this.statements?.Clear();
-        this.Declared = 0;
         this.Supplied = false;
         this.FailedPremises?.Clear();
         this.UnprovenInputs?.Clear();
         this.origins?.Clear();
         this.stated?.Clear();
-    }
-
-    // R7-C2c2 c2-4b (DECISIONS R4.13): whether `fact` is a ground of the declaration's closure, the one fact a closure's round table reads
-    // (ExtendedClassesOf): written, or of the declaration's own supply; never of a use's alone. Temporary: goes with the supply of a use (Q-1666).
-    private bool Declares(BoundConstraint fact) => this.DirectFacts.Contains(fact) || (this.FirstRow(fact) is >= 0 and var row && row < this.Declared);
-
-    // Rebuilds DeclaredIdentityFacts from IdentityFacts and Declares, in IdentityFacts' order (the writers' one rebuild).
-    private void PublishDeclared()
-    {
-        this.DeclaredIdentityFacts.Clear();
-        foreach (var fact in this.IdentityFacts)
-        {
-            if (this.Declares(fact))
-            {
-                this.DeclaredIdentityFacts.Add(fact);
-            }
-        }
     }
 
     // What a fact of Facts gives beside its row: the facts read by kind, and what the grounds can hold.
