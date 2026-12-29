@@ -2458,3 +2458,16 @@ The owner's instruction (K's dialog, 2026-12-29, verbatim): 「すぐにproposal
   `2026-11-03 Published Copy Verdicts Plan.md` (no language rule; its §8) and `2026-12-28 At Operations and Implementation Plan.md` (its §3). Only relative link targets changed, in the four and in the files that link to them.
 - Their start gates ("after the three plans") and the sessions that they name are older than this order; `implementing/README.md` holds the sessions and units.
 - The other four (Named Alias, Accessor Result Contracts, Introduction-Site Requirements, Named Conditions) stay in `proposals/` until their step.
+
+## 2026-12-29 — Unlabeled `exit` from `do` (plan B) in SPEC
+
+Built by Q-1746 (W-720; DECISIONS R7-M782) on the owner's order of the same day (DECISIONS Q82). The plan stays in `implementing/` until its last check: 一部取り込み, its §2 integrated and frozen.
+
+| Plan | SPEC |
+| --- | --- |
+| §2.1 targets | 14.5.2, the table and the paragraph below it; 14.2.2, the row `if`, `match`, `do` |
+| §2.2 a discarded `do` | 14.3, 14.5.2 (the rule and the example); 14.2.2, a single-item body among the Discard Contexts |
+| §2.3 results, ownership and cleanup | no sentence of its own: 14.9.1 and 16.1 hold as they stand; 14.5.2 says that a refused transfer supplies no result (DECISIONS BU-101) |
+| §2.4 nesting | 14.5.2, the example; 14.1, the example of `exit 100` |
+| §2.5 Deferred Blocks | 16.1.1 |
+| §5.2 the diagnostic | `DiscardedTransferTarget_Kd`, row 10 of the lints; no sentence of SPEC names it |

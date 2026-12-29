@@ -1509,6 +1509,7 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3942** (Middle; class 4, new by Q-1717) by Q-1725 (W-712, DECISIONS R7-M771): a result's default waited for an input whose value had failed.
   - **G3970** (Front; class 2 by its effect, new by Q-1638) by Q-1729 (W-716, DECISIONS R7-M768): a selection wrote its view of a library declaration's scope into the frozen library; the library's pass forms every one.
   - **G3977** (Front; class 1, wrong code, new by Q-1726) by Q-1730 (W-717, DECISIONS R7-M777): the walk of a path's head compared a class's members by the unifier, so in a selection's view a candidate fell without a record and the call ran another function.
+  - **G3894** (Front; class 2, dev's own) by Q-1746 (82f96a0a26, W-720, DECISIONS R7-M782): an `exit` that leaves the message of a verification has no target, so it no longer counts for the loop or `do` around it.
   - **G2938** (Back; class 2, by reading) by Q-1749 (W-720, DECISIONS BU-88 as amended): the Copy flag of an object's payload metadata, which nothing read, is deleted.
   - **G3958** (Back; class 3) by Q-1727 (W-719, DECISIONS BU-223 as amended): literals alone at a slot, with a lent temporary among them, were refused; a waited Type slot opens now when every bound that its bindings give is an upper one.
   - **G3975** (Middle; class 1, native, dev's own) by Q-1743 (W-718, DECISIONS R7-M779): a region's row told a larger case, which reads the region by its lower bounds, the value of its upper ones.
