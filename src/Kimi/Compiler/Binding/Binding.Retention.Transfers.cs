@@ -74,8 +74,9 @@ public sealed partial class Binding
 
     // CallRetention.ReferentStores (SPEC 4.9.6; DECISIONS BU-42): under the identity key of an operation of SPEC 4.6 to 4.9, the store at
     // its receiver (an input's writable storage, never the result) when the receiver is an exclusive borrow (BorrowReferent), whose
-    // referent is that storage; a shared borrow's storage is no store, and a receiver taken by value is the callee's own. A member without a receiver (construction: its ReceiverIndex is -1, CallRetention.ResultOutput) has none, so the
-    // narrowing never reaches its result (SPEC 4.9.6, 15.6.4). The shared empty array for none.
+    // referent is that storage; a shared borrow's storage is no store, and a receiver taken by value is the callee's own. A member
+    // without a receiver (construction: its ReceiverIndex is -1, CallRetention.ResultOutput) has none, so the narrowing never reaches its
+    // result (SPEC 4.9.6, 15.6.4). The shared empty array for none.
     private int[] ReferentStores(Transfer key, BindingSymbol? callee, ReadOnlySpan<BoundType> inputs)
     {
         var receiver = callee?.ReceiverIndex ?? CallRetention.ResultOutput;

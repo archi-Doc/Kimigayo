@@ -306,8 +306,7 @@ internal sealed class CallRetention(StorageRetention? result, OutputRetention[] 
     /// (Binding.Retention.Rows.cs). Its rows are those found within the bound; never with <see cref="IsLimit"/>.</summary>
     internal bool IsDeep { get; } = deep;
 
-    /// <summary>Gets a value indicating whether the call's writes and reads compose within it (SPEC 15.6.4: "Except for the operations whose
-    /// writes SPEC states, ... a call's writes and reads compose within the call"; PLAN G935, F's ruling 12): false for
+    /// <summary>Gets a value indicating whether the call's writes and reads compose within it (PLAN G935, F's ruling 12): false for
     /// `Raw.initialize` and the operations of SPEC 4.6 to 4.9, by declaring identity (Binding.Retention.Transfers.cs,
     /// StatesWrites over TransferKey's table), whose stated stores stay in their Reached entries. A5's
     /// route 1 and its declared step read it before they take any entry (MirBorrows.Reach's ReadAt, ReadDeclared).</summary>
