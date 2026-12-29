@@ -15,8 +15,8 @@ namespace Kimi.Compiler;
 //   rule (Origins: OriginDeclaration's substitutions, then the outlives judgment both ways, SPEC 15.6.5; lengths: the normalized expression;
 //   Function Types: quantified Origins paired by position within the pair; pair heads: the admitted set, SPEC 8.3.4, an application
 //   admitting exactly `owner` being its target from its addition); cycles: the class graph's strongly connected components, its
-//   edges a constructor's components and a projection's Contract arguments (SPEC 8.3.3's expansion), Cyclic only through a
-//   constructor edge (R7-C2c2 c2-4b); a Type that is no node is in the class of the node it is congruent with (ClassOf), and two
+//   edges a constructor's components and a projection's Contract arguments (SPEC 8.3.3's expansion), an error only through a
+//   constructor edge (R7-C2c2 c2-4b): Cyclic over components alone, else no state but the premise error Unbounded, where no choice of members ends the expansion; a Type that is no node is in the class of the node it is congruent with (ClassOf), and two
 //   Types of no class are one by replacement (Same); the
 //   premise error an error class is (SPEC 8.2.3's table), recorded once per pass at the declaration whose premises first form it, one
 //   record per error group at its last own premise clause and a supplied group at its supplier (R7-C3 C3d), by one recorder, the
@@ -858,7 +858,7 @@ public sealed partial class Binding
             this.IdentityPremiseErrorRead(scope, a, b) is not null ? null : classes;
 
     // SPEC 8.2.3: `a is b` holds in the view when the two are one complete Type, or the classes of its reading make them one (Verdict's
-    // Proven); an erroneous or provisional class proves nothing. The reading is RequestClasses': over a and b where the view's chain can
+    // Proven); a provisional class, or one whose state is an error, proves nothing. The reading is RequestClasses': over a and b where the view's chain can
     // hold an identity; elsewhere no premise joins two Types, so only two that differ in Origins alone (one erased Type) can be one, each
     // pair of Origins proven equal (15.6.5, OriginsAgree), and the base table answers. `read` is the answer's reading for the limit
     // (IdentityRead): a judge that leaves the judgment unproven passes it to ReadIdentityLimit (G1406-11 C-a). It never refuses, so a
