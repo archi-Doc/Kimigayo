@@ -679,7 +679,7 @@ public class PairFollowTest
     // of a let parameter too, and the result depends on the layers 10.2 meets (an inner ref restarts it; uniq layers keep the outer one).
     [Theory]
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner or uniq\n    p@move@follow = P.init(1)", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner\n    (p@move)@follow = P.init(1)", DiagnosticCode.Unsupported_Kd)]
+    [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner\n    (p@move)@follow = P.init(1)", DiagnosticCode.TypeMismatch_Kd)] // p is P there, with no layer to follow (13.5.5)
     [InlineData("func g<s/T>(value: s/T, x: s/i32)\n    s is owner or uniq\n    x@move@follow += 1", DiagnosticCode.Unsupported_Kd)]
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner or uniq\n    let q = p@move\n    q@follow = P.init(1)", DiagnosticCode.InvalidAssignment_Kd)]
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner or ref\n    p@move@follow = P.init(1)", DiagnosticCode.SharedPathAccess_Kd)]
@@ -696,7 +696,7 @@ public class PairFollowTest
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner or uniq\n    let q = p@move\n    q@follow.v = 5", DiagnosticCode.InvalidAssignment_Kd)]
     [InlineData("func g<s/T>(value: s/T, x: s/Box<uniq{origin b}/i32>, y: uniq{b}/i32)\n    s is owner or uniq\n    x.item = y@move", DiagnosticCode.InvalidAssignment_Kd)]
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner or uniq\n    let y = p.inner@move", DiagnosticCode.ExclusivePathTake_Kd)]
-    [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner\n    let y = p.inner@move", DiagnosticCode.ExclusivePathTake_Kd)]
+    [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner\n    let y = p.inner@move", null)] // p is P there, an owned path (13.5.5)
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner or uniq\n    var q = p@move\n    let y = q.inner@move", DiagnosticCode.ExclusivePathTake_Kd)]
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner or uniq\n    let y = p.inner.s@move", DiagnosticCode.ExclusivePathTake_Kd)]
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner or uniq\n    let y = p.v@move", DiagnosticCode.ExclusivePathTake_Kd)]
