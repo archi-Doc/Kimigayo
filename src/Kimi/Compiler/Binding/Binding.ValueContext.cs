@@ -21,14 +21,14 @@ namespace Kimi.Compiler;
 public sealed partial class Binding
 {
     /// <summary>Gets the construct a transfer goes to (SPEC 14.5.2; DECISIONS BU-101): the target
-    /// <see cref="KotoHelper.TransfersControl"/> resolves, when the transfer may go there, which needs that an unlabeled yield's
-    /// selection uses its result (SPEC 14.7). An invalid transfer goes to none, so it is no construct's result source and no path
-    /// completes one through it (SPEC 14.9.1, 14.9.3).</summary>
+    /// <see cref="KotoHelper.TransfersControl"/> resolves, when the transfer may go there, which needs that the selection or do
+    /// an unlabeled transfer targets uses its result (SPEC 14.5.2). An invalid transfer goes to none, so it is no construct's
+    /// result source and no path completes one through it (SPEC 14.9.1, 14.9.3).</summary>
     /// <param name="node">An attached node.</param>
     /// <returns>The target, or null when the transfer is invalid, and for a node that does not transfer.</returns>
     internal static Koto? TransferTarget(Koto node)
         => KotoHelper.TransfersControl(node, out var target) && target is not null &&
-            !(node is YieldKoto { Label: null } && target is IfKoto or MatchKoto && !IsValueContext(target)) ? target : null;
+            !(node is JumpKoto { Label: null } && target is IfKoto or MatchKoto or DoKoto && !IsValueContext(target)) ? target : null;
 
     /// <summary>Determines whether a selection's result is used, without consulting its bodies.</summary>
     /// <param name="selection">The attached selection.</param>

@@ -89,7 +89,7 @@ public class ControlFlowConformanceTest
     [InlineData("func big() -> i64 => 1\nlet v = if true => big() else => 1")]
     [InlineData("let v = if true\n    loop => yield 1\nelse => 2")]
     [InlineData("func f()\n    label lbl: match true\n        true\n            yield to lbl\n        false => ()")]
-    [InlineData("func f()\n    loop\n        do\n            exit\n        ()")]
+    [InlineData("func f()\n    label walk: loop\n        do\n            exit to walk\n        ()")]
     [InlineData("func f()\n    require true else => loop => ()")]
     [InlineData("func f()\n    while true => exit ()")]
     [InlineData("func f(left: i32, right: i32)\n    left == right")]
@@ -127,6 +127,7 @@ public class ControlFlowConformanceTest
     [InlineData("func f()\n    while true => exit 1")]
     [InlineData("func f()\n    defer => exit 1")]
     [InlineData("func f()\n    do => exit")]
+    [InlineData("func f()\n    loop\n        do\n            exit\n        ()")]
     [InlineData("func f() => return 1")]
     [InlineData("func f()\n    label lbl: do => exit to lbl 1")]
     [InlineData("func f()\n    label lbl: loop\n        exit to lbl 1")]
@@ -154,6 +155,51 @@ public class ControlFlowConformanceTest
         c.Bind();
         c.Analyze();
         Assert.NotEmpty(CompilationTestHelper.PublishedErrors(c));
+    }
+
+    // SPEC 14.3, 14.5.2: an unlabeled exit ends the do around it where the result of that do is used, at each value position, in both
+    // Body forms, labeled or not. Fail-before: InvalidJumpTarget_Kd at the exit, or the loop around the do took it.
+    [Theory]
+    [InlineData("func f(value: i32) -> i32\n    let size = do\n        if value > 100 => exit 100\n        exit value\n    return size")]
+    [InlineData("func f()\n    let unit: () = label a: do => exit\n    _ = unit")]
+    [InlineData("func f(ready: bool) -> i32\n    return label a: do\n        if ready => exit 42\n        exit 0")]
+    [InlineData("func take(x: i32) => ()\nfunc f() => take(do => exit 3)")]
+    [InlineData("func f() -> i32 => do => exit 1")]
+    [InlineData("func f(c: bool) -> i32\n    let v = if c => do => exit 1 else => 2\n    return v")]
+    [InlineData("func f(n: i32) -> i32 => match n\n    0 => do => exit 1\n    _ => 2")]
+    [InlineData("func f(x: i32 = do => exit 3) -> i32 => x")]
+    [InlineData("func f(c: bool)\n    _ = do\n        if c => exit 1\n        exit 2")]
+    [InlineData("func f()\n    let g = func () => do => exit\n    g()")]
+    [InlineData("func f(c: bool)\n    while (do => exit c)\n        exit")]
+    [InlineData("func f(c: bool, n: i32) -> i32 => match n\n    0 if (do => exit c) => 1\n    _ => 2")]
+    [InlineData("func findPositive(values: ref/Array<i32>) -> i32\n    return label search: do\n        for value in values\n            if value > 0 => exit to search value\n        exit 0")]
+    public void AnUnlabeledExitEndsAUsedDo(string source)
+        => CompilationTestHelper.AssertRecordsAtLines(source, source + "\npublic func main() => ()\n", string.Empty);
+
+    // SPEC 14.5.2: the innermost iteration or do takes an unlabeled exit, with its path and its result source, and the search never goes on.
+    // A discarded do refuses it, a do whose result is used ends there, and the code after both and the loop around are judged with the new
+    // target; the last program was accepted before too, where its loop ended. A continue passes every do.
+    [Theory]
+    [InlineData("func f()\n    loop\n        do\n            if stop() => exit\n            work()", "DiscardedTransferTarget_Kd: if stop() => exit")]
+    [InlineData("func f()\n    loop\n        let p: i32\n        let s: () = do\n            if stop() => exit\n            p = 1\n        use(p)", "UninitializedPlace_Kd: use(p)")]
+    [InlineData("func f() -> i32\n    let x: i32 = loop\n        let s: i32 = do\n            if stop() => exit 1\n            exit 2\n    return x", "UninitializedPlace_Kd: return x")]
+    [InlineData("func f(items: ref/Array<i32>)\n    for item in items\n        let k = if item > 3 => 1 else => do => exit\n        use(k)", "TypeMismatch_Kd: let k = if item > 3 => 1 else => do => exit | NoApplicableOverload_Kd: use(k)")]
+    [InlineData("func f()\n    var n = 1\n    var m = 2\n    let w = loop\n        let v = label b: do\n            if stop() => exit n@ref\n            exit to b m@ref\n        n = 3\n        read(v)\n    read(w)", "ComparisonLoanConflict_Kd: n = 3 | UninitializedPlace_Kd: read(w)")]
+    [InlineData("func f()\n    let y = loop\n        _ = do\n            if stop() => exit some()\n            return\n        exit .None\n    _ = y", "UnresolvedBinding_Kd: exit .None")]
+    [InlineData("func f(ready: bool) -> i32\n    return do\n        if ready => exit 42\n        ()", "TypeMismatch_Kd: return do")]
+    [InlineData("func f(values: ref/Array<i32>) -> i32\n    return do\n        for value in values\n            if value > 0 => exit value\n        exit 0", "TypeMismatch_Kd: for value in values | TypeMismatch_Kd: if value > 0 => exit value")]
+    [InlineData("func f() -> i32\n    let x: i32 = loop\n        do\n            if stop() => exit 1\n            work()\n    return x", "DiscardedTransferTarget_Kd: if stop() => exit 1 | UninitializedPlace_Kd: return x")]
+    [InlineData("func f()\n    _ = do\n        let g = func () => exit\n        g()\n        exit", "InvalidJumpTarget_Kd: let g = func () => exit")]
+    [InlineData("func f() -> i32\n    let v = do => exit 42\n    return v", "")]
+    [InlineData("func f(items: ref/Array<i32>)\n    for item in items\n        let v: i32 = do\n            if item < 0 => exit 0\n            exit item\n        use(v)", "")]
+    [InlineData("func show(x: i32) -> i32 => 1\nfunc show(x: i64) -> string => \"wide\"\nfunc f() -> string\n    return loop\n        let v = label b: do\n            if stop() => exit big()\n            exit to b 1\n        exit show(v)", "")]
+    [InlineData("func f(items: ref/Array<i32>)\n    for item in items\n        let v: i32 = do\n            if item < 0 => continue\n            exit item\n        use(v)", "")]
+    [InlineData("func f(items: ref/Array<i32>)\n    for item in items\n        do\n            if item < 0 => continue\n            use(item)", "")]
+    [InlineData("func f()\n    loop\n        _ = do\n            if stop() => exit\n            work()", "")]
+    public void AnUnlabeledExitGoesToTheInnermostIterationOrDo(string source, string records)
+    {
+        const string Declarations = "func stop() -> bool => true\nfunc work() => ()\nfunc use(x: i32) => ()\nfunc read(x: ref/i32) => ()\nfunc big() -> i64 => 1\nfunc some() -> i32? => .Some(1)\n";
+        CompilationTestHelper.AssertRecordsAtLines(source, Declarations + source + "\npublic func main() => ()\n", records);
     }
 
     [Theory]

@@ -52,6 +52,7 @@ public class ControlFlowAnalysisTest
 
     [Theory]
     [InlineData("if true\n    yield 1", "An unlabeled yield cannot target a selection or do whose result is discarded")]
+    [InlineData("loop\n    do => exit", "An unlabeled exit cannot target a selection or do whose result is discarded")]
     [InlineData("loop\n    yield 1", "No valid target")]
     [InlineData("label outer: loop\n    label outer: loop\n        continue", "overlaps")]
     [InlineData("loop\n    func f()\n        exit", "No valid target")]

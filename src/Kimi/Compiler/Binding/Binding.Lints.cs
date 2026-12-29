@@ -467,7 +467,7 @@ public sealed partial class Binding
     }
 
     // The rows judged at one evaluated node: while true (SPEC 14.9.3), an owning write argument (SPEC 17.5, 22.10.4), a transfer's
-    // target (SPEC 14.5.2: none, or an unlabeled yield whose selection discards its result), a label overlapping an enclosing one
+    // target (SPEC 14.5.2: none, or an unlabeled transfer whose selection or do discards its result), a label overlapping an enclosing one
     // (SPEC 14.4) and the discard rows of an expression in Discard Context (SPEC 14.2.4), recorded at the expression inside its
     // parentheses.
     private void LintNode(Koto node)
