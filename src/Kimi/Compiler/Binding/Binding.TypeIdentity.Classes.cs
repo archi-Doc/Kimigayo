@@ -1544,6 +1544,7 @@ public sealed partial class Binding
         // Type (SPEC 8.2.3). An unjoined projection of a constructed Type must end too, since a form enters its arguments (FormClass).
         private bool Ends(int root)
         {
+            this.Work++;
             var ends = false;
             for (var m = this.head[root]; m >= 0; m = this.next[m])
             {

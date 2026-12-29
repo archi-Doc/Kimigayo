@@ -35,6 +35,26 @@ public partial class TypeDagScalingTest
     public void AnIdentityCycleIsFoundWithoutADepthBound(string shape)
         => Assert.Equal("1*InvalidConstraint_Kd", DiagnosticCorpus.RecordProfile(IdentitySource(shape, 70)));
 
+    // SPEC 8.3.3 (PLAN G3983): a chain of n identities that only the argument of a projection closes, itself i64, has a finite expansion: its
+    // classes are found to end in a number of rounds that does not grow with n (EndClasses), whichever premise stands first.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AChainClosedByAnArgumentEndsInLinearWork(bool back)
+    {
+        var (small, large) = (Work(back, 100), Work(back, 200));
+        Assert.True(small >= 200 && large <= 2 * small, $"{small} at 100, {large} at 200");
+
+        static int Work(bool back, int n)
+        {
+            var premises = Enumerable.Range(0, n).Select(i => $"    T{i} is Option<{(i + 1 < n ? $"T{i + 1}" : "U.(E<T0>).Out")}>\n").Append("    U.(E<T0>).Out is i64\n").Append("    U is E<T0>\n");
+            var c = MinimalEmissionTest.Analyze($"contract E<X>\n    associate Out\nfunc f<{string.Concat(Enumerable.Range(0, n).Select(static i => $"T{i}, "))}U>(v: T0) -> i32\n" +
+                string.Concat(back ? premises.Reverse() : premises) + "    return 0\npublic func main() -> ()\n    return\n");
+            Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+            return c.Binding.IdentityClassWork;
+        }
+    }
+
     // SPEC 8.3.3, Recursive Contracts (PLAN G2978): a chain of n Contracts `Ci<A>: Tree` with `Self.(Tree).Child is Ci+1<A>` is valid, and
     // closed to a ring it is one cycle, each member with its record. The walk over the declarations is iterative (n past every limit and
     // past a stack's depth), visits each Contract and each Constraint once, and is asked once a pass.
