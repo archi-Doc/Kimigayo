@@ -1404,6 +1404,7 @@ public sealed partial class Binding
         try
         {
             var view = this.retentionViews.Instantiated;
+            self = this.OwnerTarget(self, scope);
             asked = this.Seen(asked, view);
             var holds = this.ProveConstraint(Atom(this.KnownConformance(self, asked, view, out _)?.Reference ?? asked), scope, QuerySite.AfterPass) == ConstraintProof.Proven;
             return this.EvidenceOf([Atom(asked)], new(scope, use, comparison, Given: true, Available: holds, PassesLoans: true));
@@ -1903,7 +1904,11 @@ public sealed partial class Binding
     // owes is that walk's, and all that was read with it met again (evidenceMet) is kept for that walk alone.
     private List<OriginRelation> EvidenceRows(BoundType type, BindingSymbol contract, in EvidenceUse at)
     {
-        if (!at.Given)
+        if (at.Given)
+        {// A given reference keeps all its possible paths, on the same owner target as the proof (SPEC 8.2.3, 15.6.4).
+            type = this.OwnerTarget(type, at.Scope);
+        }
+        else
         {
             this.ConformanceInput(ref type, ref contract, at.Scope);
         }

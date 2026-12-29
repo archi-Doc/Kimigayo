@@ -1248,6 +1248,7 @@ public sealed partial class Binding
             return form;
         }
 
+        self = this.OwnerTarget(self, premises);
         this.KnownConformance(self, reference, default, out var known);
         BoundType? one = null;
         foreach (var (identity, _) in known)

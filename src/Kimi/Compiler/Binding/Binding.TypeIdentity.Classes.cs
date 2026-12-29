@@ -10,6 +10,18 @@ namespace Kimi.Compiler;
 // its state and its finality.
 public sealed partial class Binding
 {
+    // SPEC 8.2.3 Structure: a pair is its target exactly when its binder admits owner alone in this view.
+    // A Contract proof and its evidence must see the same target even in a scope without Type identity premises.
+    private BoundType OwnerTarget(BoundType type, BindingScope scope)
+    {
+        while (TryPairLayer(type, out var whole, out var target) && this.AdmittedSemantics(whole, scope) == SemanticsMask.Owner)
+        {
+            type = target;
+        }
+
+        return type;
+    }
+
     internal sealed partial class IdentityClasses(Binding binding)
     {
         internal const byte One = 0;
@@ -2060,16 +2072,7 @@ public sealed partial class Binding
         private int ListedRoot(BoundType type)
             => this.ClassOf(type) is var root && root >= 0 && this.state[root] == One && !this.incompleteClass[root] ? root : -1;
 
-        // SPEC 8.2.3's pair row: with exactly `owner` admitted, `s/V` is `V` itself.
-        private BoundType Target(BoundType type)
-        {
-            while (this.Admitted(type) == SemanticsMask.Owner)
-            {
-                type = Component(type, 0);
-            }
-
-            return type;
-        }
+        private BoundType Target(BoundType type) => binding.OwnerTarget(type, this.scope!);
 
         // A node is added with its subterms; a pair layer admitting exactly `owner` is its target from the start: joined with it,
         // and no constructor (no head, no proper part, no cycle edge).

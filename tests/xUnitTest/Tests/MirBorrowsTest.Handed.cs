@@ -419,6 +419,17 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(string.Empty, At("i32"));
     }
 
+    // SPEC 8.2.3, 15.6.4 (Q-1482): on t/S the call still gets the relation between P's two arguments from S's conformance alone.
+    [Theory]
+    [InlineData("Option<ref{b}/ref{a}/i32>", "ComparisonLoanConflict_Kd n@follow = [1, 2]")]
+    [InlineData("i32", "")]
+    public void AnOwnerLayerPreservesWhatTheConformanceRelatesAtTheCall(string bound, string expected)
+        => Assert.Equal(expected, Records(
+            "contract P<X, Y>\n    associate W\nstruct S {origin a, origin b}\n    Self is P<ref{b}/i32, ref{a}/i32>\n" +
+            $"    associate W is {bound}\n    public init() => ()\nfunc run<E, X, Y>(e: ref/E, x: uniq/X, y: Y) -> ()\n    E is P<X, Y>\n    return\n" +
+            "func go<t/Z>(k: t/Z, s: t/S{a: origin a, b: origin b}, m: ref{b}/i32, n: uniq{a}/Array<i32>) -> i32\n    t is owner\n    a outlives b\n" +
+            "    var x: ref{b}/i32 = m\n    run(s@ref, x@uniq, n@follow[0]@ref)\n    let r = x\n    n@follow = [1, 2]\n    return r@follow\npublic func main() => ()\n"));
+
     // The same where the Constraint is the condition of a conformance that the callee asks for (`g3471/p/fa-when-i`); with W i32 the same record is false (PLAN G3842).
     [Fact]
     public void AConditionOfAConformanceRelatesTheArgumentsOfItsReference()

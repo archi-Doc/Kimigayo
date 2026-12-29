@@ -180,6 +180,48 @@ public class ConformanceConditionTest
     private const string NeedDz = "func need<D>(d: ref/D) -> i32\n    D is Dz\n    return 0\nfunc use(s: ref/Bo{a: p, b: q}, x: ref{origin p}/i32, y: ref{origin q}/i32) -> i32\n";
     private const string Ua = "    public let u: Option<ref{a}/i32>\n" + Rv;
 
+    // SPEC 8.2.3, 8.9.2 (Q-1482): Pr's conformance needs a outlives b through Kept. A proof that sees Pr through
+    // an owner layer must carry that condition to the call, just as a proof on Pr itself does.
+    private const string Keeper = "contract Keeper<O>\n    associate Kept\n    func none(self: ref/Self) -> Self.Kept\n    func give(self: ref/Self, w: Self.Kept) -> O\n" +
+        "struct Pr {origin a, origin b}\n    Self is Keeper<ref{b}/i32>\n    associate Kept is Option<ref{b}/ref{a}/i32>\n" + Fields +
+        "    public func none(self: ref/Self) -> Option<ref{b}/ref{a}/i32> => .None\n    public func give(self: ref/Self, w: Option<ref{b}/ref{a}/i32>) -> ref{b}/i32 => self.x\n" +
+        "func go<T, O>(x: ref/T, y: O) -> O\n    T is Keeper<O>\n    return x.give(x.none())\n";
+
+    private const string Pr = "Pr{a: origin a, b: origin h}";
+    private const string ReadPr = "func read<t/Z>(k: t/Z, p: ref/";
+    private const string ReadResult = ", y: ref{h}/i32) -> ref{h}/i32\n    t is ";
+    private const string ReadCall = "    return go(p, y)\n";
+    private const string Longer = "    a outlives h\n";
+
+    [Theory]
+    [InlineData(Pr)]
+    [InlineData("t/" + Pr)]
+    [InlineData("t/(t/" + Pr + ")")]
+    public void OwnerLayersPreserveTheConditionsOfTheConformance(string subject)
+    {
+        var header = Keeper + ReadPr + subject + ReadResult + "owner\n";
+        OriginRelationDiagnosticTest.AssertRecords(subject, header + Longer + ReadCall, string.Empty, null);
+        OriginRelationDiagnosticTest.AssertRecords(subject, header + ReadCall, "UnprovenOriginRelation_Kd go(p, y)", null);
+    }
+
+    [Fact]
+    public void ALayerThatAlsoAdmitsRefCannotUseItsTargetsConformanceAlone()
+        => OriginRelationDiagnosticTest.AssertRecords("owner or ref", Keeper + ReadPr + "t{origin m}/" + Pr + ReadResult + "owner or ref\n" + Longer + ReadCall, "UnprovenConstraint_Kd go(p, y)", null);
+
+    [Theory]
+    [InlineData("r@follow", "ComparisonLoanConflict_Kd a = 5")]
+    [InlineData("1", "")]
+    public void TheBorrowReturnedThroughAnOwnerLayerBlocksAWriteUntilItsLastUse(string result, string records)
+    {
+        const string Body = "func body<t/Z>(k: t/Z) -> i32\n    t is owner\n    var n: i32 = 1\n    var a: i32 = 2\n    let m = n@ref\n" +
+            "    let p = Pr.init(a@ref, m)@t\n    let r = go(p@ref, m)\n    a = 5\n    return ";
+        OriginRelationDiagnosticTest.AssertRecords(result, Keeper + Body + result + "\n", records, null);
+    }
+
+    [Fact]
+    public void AnOriginalOwnerPairUsesItsTargetsContractPremise()
+        => OriginRelationDiagnosticTest.AssertRecords("t/Z", K + G + "func f<t/Z>(x: ref/t/Z) -> i32\n    t is owner\n    Z is K\n    return g(x)\n", string.Empty, null);
+
     // SPEC 8.6.3, 15.3.7, 15.6.1 (PLAN G2485): a conformance proves the Types that its implementation's own where clause names, which the
     // implementation's body assumes: from the Type's clauses, the conformance's `when` and the requirement's Constraints. Fail-before on
     // edf248bef: the rows that prove nothing were accepted, and a native lent past its storage.
