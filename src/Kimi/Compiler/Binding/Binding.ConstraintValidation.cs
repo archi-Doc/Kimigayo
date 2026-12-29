@@ -272,9 +272,12 @@ public sealed partial class Binding
 
         for (var i = 0; i < refuted?.Count; i++)
         {
+            var owner = refuted[i].Owner;
+            var site = this.OpenQuerySite(owner);
             _ = this.RecordIdentityPremiseError(refuted[i], mode);
-            _ = this.identityRecorded.TryAdd(refuted[i], (this.RecordedFailure(refuted[i].Owner) == BindingRequirement.None, false, null, (this.identityClauses.Count, 0)));
-            this.RecordConstraint(refuted[i].Owner, BindingRequirement.InvalidConstraint, [], BindingState.Invalid);
+            _ = this.identityRecorded.TryAdd(refuted[i], (this.RecordedFailure(owner) == BindingRequirement.None, false, null, (this.identityClauses.Count, 0)));
+            this.RecordConstraint(owner, BindingRequirement.InvalidConstraint, [], BindingState.Invalid);
+            this.CloseQuerySite(site);
         }
     }
 
