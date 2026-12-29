@@ -100,7 +100,7 @@ public class CopyOperationTest
     [InlineData("let n: i32 = 1\nlet m = n@owner", DiagnosticCode.BareOwningShorthand_Kd)]
     [InlineData("let text = \"a\"\nlet m = text@move@owner", DiagnosticCode.BareOwningShorthand_Kd)]
     [InlineData("let n: i32 = 1\nlet m = n@((owner))", DiagnosticCode.BareOwningShorthand_Kd)]
-    [InlineData("struct Node\n    public var v: i32 = 0\nlet h = Kimi.Intrinsics.makeObj(Node.init())\nlet g = h@obj", DiagnosticCode.TransferRequired_Kd)]
+    [InlineData("struct Node\n    public var v: i32 = 0\nlet h = Node.init()@obj\nlet g = h@obj", DiagnosticCode.TransferRequired_Kd)]
     [InlineData("struct Node\n    public var v: i32 = 0\nfunc f(h: rc/Node)\n    let g = h@rc", DiagnosticCode.TransferRequired_Kd)]
     [InlineData("struct Node\n    public var v: i32 = 0\nfunc f(h: arc/Node)\n    let g = h@arc", DiagnosticCode.TransferRequired_Kd)]
     [InlineData("struct Node\n    public var v: i32 = 0\nfunc take(h: rc/Node) => ()\nfunc f(h: rc/Node) => take(h)", DiagnosticCode.TransferRequired_Kd)]

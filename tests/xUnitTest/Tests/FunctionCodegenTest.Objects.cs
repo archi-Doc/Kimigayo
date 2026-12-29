@@ -20,13 +20,13 @@ public sealed partial class FunctionCodegenTest
         "        self.name = name@move\n        self.id = id\nstruct Empty\n    public init() => ()\n" +
         "open struct Base\n    public let legs: i32 = 4\n    protected init() => ()\nstruct Derived : Base\n    public let bark: i32 = 3\n" +
         "    public init() : base() => ()\nstruct Other : Base\n    public init() : base() => ()\n" +
-        "func exclusive(n: string) -> obj/Named => Kimi.Intrinsics.makeObj(Named.init(n@move, 1))\n" +
-        "func shared(n: string) -> rc/Named => Kimi.Intrinsics.makeRc(Named.init(n@move, 2))\n" +
-        "func atomic(n: string) -> arc/Named => Kimi.Intrinsics.makeArc(Named.init(n@move, 3))\n" +
-        "func number() -> obj/i32 => Kimi.Intrinsics.makeObj(7)\nfunc empty() -> rc/Empty => Kimi.Intrinsics.makeRc(Empty.init())\n" +
-        "func derived() -> obj/Derived => Kimi.Intrinsics.makeObj(Derived.init())\n" +
-        "func again(h: ref/(rc/Named)) -> rc/Named => Kimi.Intrinsics.clone(h)\n" +
-        "func atomicAgain(h: ref/(arc/Named)) -> arc/Named => Kimi.Intrinsics.clone(h)\n" +
+        "func exclusive(n: string) -> obj/Named => Named.init(n@move, 1)@obj\n" +
+        "func shared(n: string) -> rc/Named => Named.init(n@move, 2)@rc\n" +
+        "func atomic(n: string) -> arc/Named => Named.init(n@move, 3)@arc\n" +
+        "func number() -> obj/i32 => 7@obj\nfunc empty() -> rc/Empty => Empty.init()@rc\n" +
+        "func derived() -> obj/Derived => Derived.init()@obj\n" +
+        "func again(h: ref/(rc/Named)) -> rc/Named => h@clone\n" +
+        "func atomicAgain(h: ref/(arc/Named)) -> arc/Named => h@clone\n" +
         "func isDerived(v: objref/Base) -> bool => v is Derived\nfunc isBase(v: objref/Base) -> bool => v is Base\n" +
         "func isOther(v: objref/Base) -> bool => v is Other\nfunc notDerived(v: objref/Base) -> bool => v is not Derived\n" +
         "func read(v: objref/Named) -> i32 => v.id\nfunc legs(v: objref/Derived) -> i32\n    let b = v@objref/Base\n    return b.legs\n" +
@@ -38,8 +38,8 @@ public sealed partial class FunctionCodegenTest
         "struct Cell\n    public let value: i32\n    public init(value: i32) => self.value = value\n" +
         "open struct Base\n    public let legs: i32 = 4\n    protected init() => ()\nstruct Leaf : Base\n    public let id: i32 = 5\n" +
         "    public init() : base() => ()\nstruct Other : Base\n    public init() : base() => ()\n" +
-        "let a = Kimi.Intrinsics.makeObj(Cell.init(1))\nlet r = Kimi.Intrinsics.makeRc(Cell.init(2))\nlet s = Kimi.Intrinsics.clone(r@ref)\n" +
-        "let t = Kimi.Intrinsics.makeArc(Cell.init(3))\nlet u = Kimi.Intrinsics.clone(t@ref)\nlet leaf = Kimi.Intrinsics.makeObj(Leaf.init())\n" +
+        "let a = Cell.init(1)@obj\nlet r = Cell.init(2)@rc\nlet s = r@clone\n" +
+        "let t = Cell.init(3)@arc\nlet u = t@clone\nlet leaf = Leaf.init()@obj\n" +
         "let view = leaf@objref\nlet root = view@objref/Base\nlet make = Kimi.Intrinsics.makeObj<i32>\nlet n = make(4)\n" +
         "require a.value + r.value + s.value + t.value + u.value + n@follow == 15 else => $abort(\"values\")\n" +
         "require root.legs == 4 and view.id == 5 and root is Leaf and root is Base and not (root is Other) else => $abort(\"tests\")\n" +
@@ -60,11 +60,11 @@ public sealed partial class FunctionCodegenTest
         "struct Cell\n    public let value: i32\n    public init(value: i32) => self.value = value\n    drop => Console.writeLine(\"cell\")\n" +
         "struct Plain\n    public let value: i32 = 9\nopen struct Base\n    public let legs: i32 = 4\n    protected init() => ()\n" +
         "    drop => Console.writeLine(\"base\")\nstruct Leaf : Base\n    public let id: i32 = 5\n    public init() : base() => ()\n" +
-        "    drop => Console.writeLine(\"leaf\")\ndo\n    let a = Kimi.Intrinsics.makeObj(Cell.init(1))\n" +
-        "    let r = Kimi.Intrinsics.makeRc(Cell.init(2))\n    do\n        let s = Kimi.Intrinsics.clone(r@ref)\n" +
+        "    drop => Console.writeLine(\"leaf\")\ndo\n    let a = Cell.init(1)@obj\n" +
+        "    let r = Cell.init(2)@rc\n    do\n        let s = r@clone\n" +
         "        require s.value == 2 else => $abort(\"clone\")\n    Console.writeLine(\"clone released\")\n" +
-        "    let t = Kimi.Intrinsics.makeArc(Cell.init(3))\n    let u = Kimi.Intrinsics.clone(t@ref)\n" +
-        "    let p = Kimi.Intrinsics.makeRc(Plain.init())\n    let leaf = Kimi.Intrinsics.makeObj(Leaf.init())\n" +
+        "    let t = Cell.init(3)@arc\n    let u = t@clone\n" +
+        "    let p = Plain.init()@rc\n    let leaf = Leaf.init()@obj\n" +
         "    let root = leaf@move@obj/Base\n" +
         "    require a.value + r.value + t.value + u.value + p.value == 18 and root is Leaf else => $abort(\"values\")\n" +
         "    Console.writeLine(\"end of scope\")\nConsole.writeLine(\"done\")\n";

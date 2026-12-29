@@ -142,18 +142,18 @@ public class InheritedStorageTest
     // conflict is accepted, no read of `start` is a conflict and no check faults (DECISIONS BU-15). The rows are a write, a second
     // borrow, a read, `exchange` and early exits while a borrow lives, and a stored reference Field lent to `exchange`.
     [Theory]
-    [InlineData(Tally + "        _ = Kimi.Intrinsics.exchange(self.total@uniq, with: 5)\n", "self.total@uniq")]
+    [InlineData(Tally + "        _ = self.total@exchange(5)\n", "self.total@uniq")]
     [InlineData(Tally + "        let r = self.total@uniq/i32\n", "self.total@uniq/i32")]
-    [InlineData(Tally + "        let old = Kimi.Intrinsics.exchange(self.buffer@uniq, with: Buffer.init())\n", "self.buffer@uniq")]
+    [InlineData(Tally + "        let old = self.buffer@exchange(Buffer.init())\n", "self.buffer@uniq")]
     [InlineData(Tally + "        Audit.change(self.buffer@uniq)\n", "self.buffer@uniq")]
     [InlineData(Tally + "        let r = self.buffer@uniq\n        self.buffer = Buffer.init()\n        Audit.change(r)\n", "self.buffer@uniq")]
     [InlineData(Tally + "        let r = self.buffer@uniq\n        let s = self.buffer@uniq\n        Audit.change(r)\n        Audit.change(s)\n", "self.buffer@uniq")]
     [InlineData(Tally + "        let r = Audit.pass(self.buffer@uniq)\n        let n = Audit.read(self.buffer@ref)\n        Audit.change(r)\n", "self.buffer@uniq")]
-    [InlineData(Tally + "        let r = self.buffer@uniq\n        let old = Kimi.Intrinsics.exchange(self.buffer@uniq, with: Buffer.init())\n        Audit.change(r)\n", "self.buffer@uniq")]
+    [InlineData(Tally + "        let r = self.buffer@uniq\n        let old = self.buffer@exchange(Buffer.init())\n        Audit.change(r)\n", "self.buffer@uniq")]
     [InlineData(Tally + "        let r = self.buffer@uniq\n        if start > 0\n            return\n        Audit.change(r)\n", "self.buffer@uniq")]
     [InlineData(Tally + "        let r = self.buffer@uniq\n        let k = start + 1\n        Audit.change(r)\n", "self.buffer@uniq")]
-    [InlineData(Holder + "        let old = Kimi.Intrinsics.exchange(self.view@uniq, with: self.buffer@ref)\n", "self.view@uniq")]
-    [InlineData(Holder + "        var local = Buffer.init()\n        let old = Kimi.Intrinsics.exchange(self.view@uniq, with: local@ref)\n", "self.view@uniq")]
+    [InlineData(Holder + "        let old = self.view@exchange(self.buffer@ref)\n", "self.view@uniq")]
+    [InlineData(Holder + "        var local = Buffer.init()\n        let old = self.view@exchange(local@ref)\n", "self.view@uniq")]
     public void AConstructorsExclusiveFieldBorrowIsUnsupported(string declarations, string at)
     {
         var source = declarations + "public func main() => ()\n";
@@ -323,7 +323,7 @@ public class InheritedStorageTest
                     require self.extra == 20 else => $abort("leaf contents")
                     Console.writeLine("leaf")
             struct Other
-            let owner = Kimi.Intrinsics.makeObj(Leaf.init())
+            let owner = Leaf.init()@obj
             require owner is Leaf and owner is Base and owner is not Other else => $abort("dynamic identity")
             """;
         NativeAllocationAudit.WriteFixture("InheritedStorageObject", Source, 1, 1, 24, "leaf\nbase\n");

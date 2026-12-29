@@ -34,30 +34,30 @@ func describe(view: objref/Device) -> string
 
 func lookup() -> Option<rc/Lamp>
     match Registry.lastSeen
-        .Some(let weak) => return Kimi.Intrinsics.upgrade(weak)
+        .Some(let weak) => return weak@upgrade
         .None => return .None
 
 public func main()
     do
-        var owner = Kimi.Intrinsics.makeObj<Lamp>(Lamp.init("desk", 40))
+        var owner = Lamp.init("desk", 40)@obj
         owner.level = 30 // The custom setter runs through the owning handle.
         require owner.level == 30 and owner.isOff == false else => $abort("Property access failed")
         Console.writeLine(describe(owner@objref/Device))
-        owner = Kimi.Intrinsics.makeObj<Lamp>(Lamp.init("shelf", 25)) // Replacement destroys the desk lamp first.
+        owner = Lamp.init("shelf", 25)@obj // Replacement destroys the desk lamp first.
         require owner.isOff else => $abort("Replacement kept the old level")
         Console.writeLine(describe(owner@objref/Device))
         // The shelf lamp is destroyed at scope exit.
     do
-        let sensor = Kimi.Intrinsics.makeObj<Sensor>(Sensor.init("door"))
+        let sensor = Sensor.init("door")@obj
         Console.writeLine(describe(sensor@objref/Device))
     match lookup()
         .Some(_) => $abort("Registry was not empty")
         .None => Console.writeLine("Registry starts empty.")
     do
-        let shared = Kimi.Intrinsics.makeRc(Lamp.init("hall", 60))
-        Registry.lastSeen = .Some(Kimi.Intrinsics.downgrade(shared@ref))
+        let shared = Lamp.init("hall", 60)@rc
+        Registry.lastSeen = .Some(shared@downgrade)
         do
-            let keeper = Kimi.Intrinsics.clone(shared@ref)
+            let keeper = shared@clone
             match lookup()
                 .Some(let live) => Console.writeLine(describe(live@objref/Device))
                 .None => $abort("Live lamp failed to upgrade")

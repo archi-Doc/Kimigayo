@@ -28,14 +28,14 @@ public class StoredObjectViewTest
     [InlineData("BorrowedStruct", "struct Box\n    public let item: obj/Item\n    public init(item: obj/Item) => self.item = item@move\nfunc inspect(box: ref/Box) -> i32 => box.item.id\nlet stored = Box.init(owner@move)\nrequire inspect(stored) == 7 else => $abort(\"borrowed field\")")]
     [InlineData("BorrowedArray", "let stored: [1 of obj/Item] = [owner@move]\nfunc inspect(items: ref/[1 of obj/Item], index: isize) -> i32 => items[index].id\nrequire inspect(stored, 0) == 7 else => $abort(\"borrowed array\")")]
     public void StoredHandlesLendWithoutCopyingOrAllocating(string name, string source)
-        => NativeAllocationAudit.WriteFixture("StoredObjectView" + name, Item + "let owner = Kimi.Intrinsics.makeObj(Item.init())\n" + source, 1, 1, 20, "drop\n");
+        => NativeAllocationAudit.WriteFixture("StoredObjectView" + name, Item + "let owner = Item.init()@obj\n" + source, 1, 1, 20, "drop\n");
 
     [Theory]
     [InlineData("let moved = stored@move")]
-    [InlineData("stored.0 = Kimi.Intrinsics.makeObj(Item.init())")]
+    [InlineData("stored.0 = Item.init()@obj")]
     public void StoredViewsKeepTheirHandleSlotProtected(string conflict)
     {
-        var c = MinimalEmissionTest.Analyze(Item + "let owner = Kimi.Intrinsics.makeObj(Item.init())\nvar stored = (owner@move, 1)\nlet view = stored.0@objref\n" + conflict + "\nrequire view.id == 7 else => $abort(\"live\")");
+        var c = MinimalEmissionTest.Analyze(Item + "let owner = Item.init()@obj\nvar stored = (owner@move, 1)\nlet view = stored.0@objref\n" + conflict + "\nrequire view.id == 7 else => $abort(\"live\")");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.False(c.Analysis.IsVerified);
         Assert.DoesNotContain(c.Problems, x => x.Code == DiagnosticCode.Unsupported_Kd);
@@ -45,7 +45,7 @@ public class StoredObjectViewTest
     [Fact]
     public void DynamicViewsKeepTheirArrayProtected()
     {
-        var c = MinimalEmissionTest.Analyze(Item + "var stored: [1 of obj/Item] = [Kimi.Intrinsics.makeObj(Item.init())]\nfunc index() -> usize => 0\nlet view = stored[index()]@objref\nlet moved = stored@move\nrequire view.id == 7 else => $abort(\"live\")");
+        var c = MinimalEmissionTest.Analyze(Item + "var stored: [1 of obj/Item] = [Item.init()@obj]\nfunc index() -> usize => 0\nlet view = stored[index()]@objref\nlet moved = stored@move\nrequire view.id == 7 else => $abort(\"live\")");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.False(c.Analysis.IsVerified);
         Assert.DoesNotContain(c.Problems, x => x.Code == DiagnosticCode.Unsupported_Kd);
@@ -78,8 +78,8 @@ public class StoredObjectViewTest
             "struct Keep : Root\n    public init() : base() => ()\n";
         const string Based = "struct Other : Root\n    public init() : base() => ()\n";
         const string Unbased = "struct Other\n    public let code: i64 = 9\n    public init() => ()\n";
-        const string Program = "let k = Keep.init()\nlet first = Kimi.Intrinsics.makeObj(Other.init())\nlet five = 5@i16@obj\n" +
-            "let owner = Kimi.Intrinsics.makeObj(Item.init())\nlet stored = (owner@move, 1)\nrequire stored.0.id == 7 else => $abort(\"read\")";
+        const string Program = "let k = Keep.init()\nlet first = Other.init()@obj\nlet five = 5@i16@obj\n" +
+            "let owner = Item.init()@obj\nlet stored = (owner@move, 1)\nrequire stored.0.id == 7 else => $abort(\"read\")";
         var c = MinimalEmissionTest.Analyze(Root + Based + Item + Program);
         var initial = CompilationTestHelper.WriteIr(c);
         c.Project.ProjectFile.PackageId = "changed.identity";

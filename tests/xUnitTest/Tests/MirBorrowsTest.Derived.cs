@@ -384,7 +384,7 @@ public sealed partial class MirBorrowsTest
     // AFieldWhoseSlotFailedIsItsOwnPlace). Each row: the program, Binding's codes, the problems.
     [Theory]
     [InlineData("struct Node\n    public let w: Weak<rc/Node>\n    public let v: i32\n    public init(w: Weak<rc/Node>, v: i32)\n        self.w = w@move\n        self.v = v\n", "Unsupported_Kd Unsupported_Kd", "")]
-    [InlineData("open struct Device\n    public var level: i32\n        set(value: i32)\n            storage = value\n    protected init(level: i32)\n        self.level = level\nstruct Lamp : Device\n    public init(level: i32) : base(level) => ()\nfunc g()\n    var owner = Kimi.Intrinsics.makeObj<Lamp>(Lamp.init(40))\n    owner.level = 30\n", "Unsupported_Kd", "")]
+    [InlineData("open struct Device\n    public var level: i32\n        set(value: i32)\n            storage = value\n    protected init(level: i32)\n        self.level = level\nstruct Lamp : Device\n    public init(level: i32) : base(level) => ()\nfunc g()\n    var owner = Lamp.init(40)@obj\n    owner.level = 30\n", "Unsupported_Kd", "")]
     public void AWriteRejectedOnlyThroughALimitKeepsItsRecords(string source, string binding, string expected)
     {
         var c = MirBuildTest.Compile(Prelude + source);

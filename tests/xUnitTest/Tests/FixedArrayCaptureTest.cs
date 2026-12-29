@@ -61,8 +61,8 @@ public class FixedArrayCaptureTest
                 drop
                     if self.id == 1 => Console.writeLine("first")
                     else => Console.writeLine("second")
-            let first = Kimi.Intrinsics.makeObj(Item.init(1))
-            let second = Kimi.Intrinsics.makeObj(Item.init(2))
+            let first = Item.init(1)@obj
+            let second = Item.init(2)@obj
             let values: [2 of obj/Item] = [first@move, second@move]
             let f: () -> i32 = func [values@move] () => 7
             require f() == 7 and f() == 7 else => $abort("objects")

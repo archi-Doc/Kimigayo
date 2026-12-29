@@ -34,9 +34,9 @@ public class ObjectSlotUpdateTest
     [InlineData("arc")]
     public void AStoredPayloadViewPreventsSlotReplacement(string mode)
     {
-        var exchange = "Kimi.Intrinsics.exchange(owner@uniq, with: Item.init(2)@" + mode + ")";
+        var exchange = "owner@exchange(Item.init(2)@" + mode + ")";
         var source = Item + "\nvar owner = Item.init(1)@" + mode + "\nlet view = owner@objref\n_ = " + exchange + "\nrequire view.id == 1 else => $abort(\"view\")";
-        var c = CallReservationTest.AssertMirRecord(source, DiagnosticCode.CallActivationConflict_Kd, exchange, "borrow 9:12 owner@objref | loan 11:9 view.id == 1 | reservation 10:30 owner@uniq");
+        var c = CallReservationTest.AssertMirRecord(source, DiagnosticCode.CallActivationConflict_Kd, exchange, "borrow 9:12 owner@objref | loan 11:9 view.id == 1 | reservation 10:5 owner@uniq");
         Assert.False(c.Generate(TextWriter.Null));
     }
 
@@ -56,7 +56,7 @@ public class ObjectSlotUpdateTest
 
     private static string Source(string mode)
         => Item + "\nvar first = Item.init(1)@" + mode + "\nvar second = Item.init(2)@" + mode + "\n" +
-            "let old = Kimi.Intrinsics.exchange(first@uniq, with: Item.init(3)@" + mode + ")\n" +
-            "Kimi.Intrinsics.swap(first@uniq, second@uniq)\nsecond = old@move\n" +
+            "let old = first@exchange(Item.init(3)@" + mode + ")\n" +
+            "first@swap(second@uniq)\nsecond = old@move\n" +
             "require first.id == 2 and second.id == 1 else => $abort(\"slots\")\nConsole.writeLine(\"updated\")";
 }

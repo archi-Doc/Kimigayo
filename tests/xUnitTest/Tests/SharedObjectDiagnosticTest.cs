@@ -37,7 +37,7 @@ public class SharedObjectDiagnosticTest(ITestOutputHelper output)
     [InlineData("owner.value = 9", "owner.value")]
     [InlineData("owner.value += 1", "owner.value")]
     [InlineData("owner@follow.value = 9", "owner@follow.value")]
-    [InlineData("var other = Item.init(2)\nlet old = Kimi.Intrinsics.exchange(owner@follow@uniq, with: other@move)", "owner@follow")]
+    [InlineData("var other = Item.init(2)\nlet old = owner@follow@exchange(other@move)", "owner@follow")]
     public void CountedPayloadsGrantSharedAccessOnly(string operation, string target)
     {
         foreach (var mode in new[] { "rc", "arc" })
@@ -71,7 +71,7 @@ public class SharedObjectDiagnosticTest(ITestOutputHelper output)
     [Fact]
     public void CloningObjExplainsTheCountedHandleContract()
     {
-        var result = Report("func run(value: obj/i32) => Kimi.Intrinsics.clone(value@ref)");
+        var result = Report("func run(value: obj/i32) => value@clone");
         var error = Assert.Single(result.Diagnostics);
         Assert.Equal("NoApplicableOverload_Kd", error.Code);
         Assert.Null(error.Repairs);
@@ -115,9 +115,9 @@ public class SharedObjectDiagnosticTest(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData("var owner = Kimi.Intrinsics.makeObj(7)\nlet view = owner@objuniq")]
-    [InlineData("var owner = Kimi.Intrinsics.makeRc(7)\nlet slot = owner@uniq")]
-    [InlineData("var owner = Kimi.Intrinsics.makeArc(7)\nlet view = owner@objref")]
+    [InlineData("var owner = 7@obj\nlet view = owner@objuniq")]
+    [InlineData("var owner = 7@rc\nlet slot = owner@uniq")]
+    [InlineData("var owner = 7@arc\nlet view = owner@objref")]
     public void PayloadAuthorityDoesNotRestrictTheHandleSlot(string source)
     {
         var c = CompilationTestHelper.Parse(source);
@@ -127,7 +127,7 @@ public class SharedObjectDiagnosticTest(ITestOutputHelper output)
     [Fact]
     public void UnresolvedInputsAndIndependentErrorsKeepTheirOwnCauses()
     {
-        var missing = Assert.Single(Report("Kimi.Intrinsics.clone(missing)").Diagnostics);
+        var missing = Assert.Single(Report("missing@clone").Diagnostics);
         Assert.Equal("UnresolvedBinding_Kd", missing.Code);
         var first = Assert.Single(Report("func run(value: arc/i32) => value@objuniq").Diagnostics);
         var extended = Report("\nfunc run(value: arc/i32) => value@objuniq\nlet wrong: i32 = true");

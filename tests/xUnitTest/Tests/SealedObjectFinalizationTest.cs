@@ -27,14 +27,14 @@ public class SealedObjectFinalizationTest
         {
             "Obj", "struct Node\n    public let name: string\n    public let next: Option<obj/Node>\n" +
             "    public init(name: string, next: Option<obj/Node>)\n        self.name = name@move\n        self.next = next@move\n" +
-            "    drop => Console.writeLine(self.name)\nlet tail = Kimi.Intrinsics.makeObj(Node.init(\"tail\", Option<obj/Node>.None))\n" +
-            "let head = Kimi.Intrinsics.makeObj(Node.init(\"head\", Option<obj/Node>.Some(tail@move)))", 2, 112, "head\ntail\n"
+            "    drop => Console.writeLine(self.name)\nlet tail = Node.init(\"tail\", Option<obj/Node>.None)@obj\n" +
+            "let head = Node.init(\"head\", Option<obj/Node>.Some(tail@move))@obj", 2, 112, "head\ntail\n"
         },
         {
             "Enum", "struct Item\n    public let name: string\n    public init(name: string) => self.name = name@move\n" +
-            "    drop => Console.writeLine(self.name)\nenum List\n    Cons(Item, rc/List)\n    Nil\nlet nil = Kimi.Intrinsics.makeRc(List.Nil)\n" +
-            "let inner = Kimi.Intrinsics.makeRc(List.Cons(Item.init(\"inner\"), nil@move))\n" +
-            "let outer = Kimi.Intrinsics.makeRc(List.Cons(Item.init(\"outer\"), inner@move))", 3, 168, "inner\nouter\n"
+            "    drop => Console.writeLine(self.name)\nenum List\n    Cons(Item, rc/List)\n    Nil\nlet nil = List.Nil@rc\n" +
+            "let inner = List.Cons(Item.init(\"inner\"), nil@move)@rc\n" +
+            "let outer = List.Cons(Item.init(\"outer\"), inner@move)@rc", 3, 168, "inner\nouter\n"
         },
     };
 
@@ -83,9 +83,9 @@ public class SealedObjectFinalizationTest
                 drop => Console.writeLine("first")
             struct Second
                 drop => Console.writeLine("second")
-            let first = Kimi.Intrinsics.makeObj(First.init())
-            let second = Kimi.Intrinsics.makeRc(Second.init())
-            let clone = Kimi.Intrinsics.clone(second@ref)
+            let first = First.init()@obj
+            let second = Second.init()@rc
+            let clone = second@clone
             """;
         var c = MinimalEmissionTest.Analyze(Source);
         Assert.True(c.Generate(TextWriter.Null), MinimalEmissionTest.Describe(c));
@@ -114,8 +114,8 @@ public class SealedObjectFinalizationTest
         const string Source = """
             struct Item
                 drop => Console.writeLine("item")
-            let child = Kimi.Intrinsics.makeRc(Item.init())
-            let parent = Kimi.Intrinsics.makeObj((child@move, 7))
+            let child = Item.init()@rc
+            let parent = (child@move, 7)@obj
             """;
         NativeAllocationAudit.WriteFixture("SealedObjectNested", Source, 2, 2, 48, "item\n");
     }

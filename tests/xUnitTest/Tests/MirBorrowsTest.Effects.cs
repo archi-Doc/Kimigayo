@@ -201,8 +201,8 @@ public sealed partial class MirBorrowsTest
     [InlineData("turn-v", "func use<T>(value: ref/T) => ()\ngroup G\n    public var n: i32 = 1\n    public var m: i32 = 2\n    public func next() -> i32\n        G.n = 9\n        return 3\nfunc f(b: bool)\n    var r = G.m@ref\n    while b\n        r = G.n@ref\n        use(r)\n        G.n = 5\n", "")]
     [InlineData("uniq-i", "func use<T>(value: ref/T) => ()\ngroup G\n    public var n: i32 = 1\n    public var m: i32 = 2\n    public func next() -> i32\n        G.n = 9\n        return 3\nfunc f() -> i32\n    let r = G.n@uniq\n    let v = G.n\n    r@follow = v\n    return v\n", "10:13")]
     [InlineData("uniq-v", "func use<T>(value: ref/T) => ()\ngroup G\n    public var n: i32 = 1\n    public var m: i32 = 2\n    public func next() -> i32\n        G.n = 9\n        return 3\nfunc f() -> i32\n    let v = G.n\n    let r = G.n@uniq\n    r@follow = v\n    return G.n\n", "")]
-    [InlineData("exchange-i", "func use<T>(value: ref/T) => ()\ngroup G\n    public var n: i32 = 1\n    public var m: i32 = 2\n    public func next() -> i32\n        G.n = 9\n        return 3\nfunc f()\n    let r = G.n@ref\n    _ = Kimi.Intrinsics.exchange(G.n@uniq, with: 2)\n    use(r)\n", "10:9 CallActivationConflict_Kd")]
-    [InlineData("exchange-v", "func use<T>(value: ref/T) => ()\ngroup G\n    public var n: i32 = 1\n    public var m: i32 = 2\n    public func next() -> i32\n        G.n = 9\n        return 3\nfunc f()\n    let r = G.n@ref\n    use(r)\n    _ = Kimi.Intrinsics.exchange(G.n@uniq, with: 2)\n", "")]
+    [InlineData("exchange-i", "func use<T>(value: ref/T) => ()\ngroup G\n    public var n: i32 = 1\n    public var m: i32 = 2\n    public func next() -> i32\n        G.n = 9\n        return 3\nfunc f()\n    let r = G.n@ref\n    _ = G.n@exchange(2)\n    use(r)\n", "10:9 CallActivationConflict_Kd")]
+    [InlineData("exchange-v", "func use<T>(value: ref/T) => ()\ngroup G\n    public var n: i32 = 1\n    public var m: i32 = 2\n    public func next() -> i32\n        G.n = 9\n        return 3\nfunc f()\n    let r = G.n@ref\n    use(r)\n    _ = G.n@exchange(2)\n", "")]
     [InlineData("inputs-i", "group G\n    public var n: i32 = 1\n    public var m: i32 = 2\n    public func next() -> i32\n        G.n = 9\n        return 3\nfunc both(t: uniq/i32, v: ref/i32) => t@follow = v@follow\nfunc f() => both(G.n@uniq, G.n@ref)\n", "8:13 CallActivationConflict_Kd")]
     [InlineData("inputs-v", "group G\n    public var n: i32 = 1\n    public var m: i32 = 2\n    public func next() -> i32\n        G.n = 9\n        return 3\nfunc both(t: uniq/i32, v: ref/i32) => t@follow = v@follow\nfunc f() => both(G.n@uniq, G.m@ref)\n", "")]
     [InlineData("reserved-i", "group G\n    public var n: i32 = 1\n    public var m: i32 = 2\n    public func next() -> i32\n        G.n = 9\n        return 3\nfunc set(t: uniq/i32, v: i32) => t@follow = v\nfunc f() => set(G.n@uniq, G.next())\n", "8:27 CallReservationConflict_Kd")]
@@ -239,8 +239,8 @@ public sealed partial class MirBorrowsTest
                     public func e8b() => quiet = Quiet.init()
                     public func e8c() => limited = Limited.init()
                     public func e9() => action = func [] () => ()
-                    public func e9b() => _ = Kimi.Intrinsics.exchange(action@uniq, with: func [] () => ())
-                    public func e9w() => _ = Kimi.Intrinsics.exchange(watch@uniq, with: Watch.init())
+                    public func e9b() => _ = action@exchange(func [] () => ())
+                    public func e9w() => _ = watch@exchange(Watch.init())
                     public func e9s(g: () -> ())
                         var local: () -> () = g@move
                         let c = counter.view()
@@ -1072,12 +1072,12 @@ public sealed partial class MirBorrowsTest
                 public var counter: Counter = Counter.init()
                 public var count: i32 = 0
                 public var leaf: Leaf = Leaf.init()
-                public var handle: obj/Counter = Kimi.Intrinsics.makeObj<Counter>(Counter.init())
+                public var handle: obj/Counter = Counter.init()@obj
                 public var fn: () -> i32 = func [] () => 1
                 public let fixedFn: () -> i32 = func [] () => 2
                 public var f1: (i32) -> i32 = func [] (k: i32) => k
                 public var rec: Holder = Holder.init()
-                public var h: obj/Holder = Kimi.Intrinsics.makeObj<Holder>(Holder.init())
+                public var h: obj/Holder = Holder.init()@obj
                 public var fns: Array<() -> i32> = [func [] () => 3]
                 public var oc: obj/((i32) -> i32) = same()@obj
                 public var rcf: rc/((i32) -> i32) = same()@rc

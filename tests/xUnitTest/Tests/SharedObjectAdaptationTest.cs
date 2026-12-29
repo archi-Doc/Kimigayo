@@ -21,7 +21,7 @@ public class SharedObjectAdaptationTest
     [Fact]
     public void ObjectReborrowsKeepResultDependencies()
     {
-        var c = MinimalEmissionTest.Analyze("struct Item\n    public let id: i32 = 7\nfunc view(value: objuniq/Item) -> objref{value}/Item => value\nvar owner = Kimi.Intrinsics.makeObj(Item.init())\nlet result = view(owner@objuniq)\nrequire result.id == 7 else => $abort(\"view\")");
+        var c = MinimalEmissionTest.Analyze("struct Item\n    public let id: i32 = 7\nfunc view(value: objuniq/Item) -> objref{value}/Item => value\nvar owner = Item.init()@obj\nlet result = view(owner@objuniq)\nrequire result.id == 7 else => $abort(\"view\")");
         Assert.True(c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
         Assert.True(c.Generate(TextWriter.Null), MinimalEmissionTest.Describe(c));
     }
@@ -83,12 +83,12 @@ public class SharedObjectAdaptationTest
     // SPEC 7.3, 10.2, 15.1.5: a temporary obj lends exclusively when spelled or as a receiver, never implicitly at an argument; rc and arc
     // lend no exclusive access even for a temporary at count one.
     [Theory]
-    [InlineData("edit(Kimi.Intrinsics.makeObj(Item.init())@objuniq)\n_ = Kimi.Intrinsics.makeObj(Item.init()).bump()\nKimi.Intrinsics.makeObj(Item.init())@follow@uniq.id = 5\nbumpField(Kimi.Intrinsics.makeObj(Item.init()).id@uniq)", null, null)]
-    [InlineData("edit(Kimi.Intrinsics.makeObj(Item.init()))", "NoApplicableOverload_Kd", "edit(Kimi.Intrinsics.makeObj(Item.init()))")]
-    [InlineData("readMut(Kimi.Intrinsics.makeObj(Item.init())@follow)", "ExclusiveBorrowRequired_Kd", "Kimi.Intrinsics.makeObj(Item.init())@follow")]
-    [InlineData("edit(Kimi.Intrinsics.makeRc(Item.init())@objuniq)", "SharedPathAccess_Kd", "Kimi.Intrinsics.makeRc(Item.init())")]
-    [InlineData("Kimi.Intrinsics.makeArc(Item.init())@follow@uniq.id = 1", "SharedPathAccess_Kd", "Kimi.Intrinsics.makeArc(Item.init())@follow")]
-    [InlineData("_ = Kimi.Intrinsics.makeRc(Item.init()).bump()", "SharedPathAccess_Kd", "Kimi.Intrinsics.makeRc(Item.init())")] // R7-M171, Q13 (recode): was NoApplicableOverload_Kd at the call
+    [InlineData("edit(Item.init()@obj@objuniq)\n_ = Item.init()@obj.bump()\nItem.init()@obj@follow@uniq.id = 5\nbumpField(Item.init()@obj.id@uniq)", null, null)]
+    [InlineData("edit(Item.init()@obj)", "NoApplicableOverload_Kd", "edit(Item.init()@obj)")]
+    [InlineData("readMut(Item.init()@obj@follow)", "ExclusiveBorrowRequired_Kd", "Item.init()@obj@follow")]
+    [InlineData("edit(Item.init()@rc@objuniq)", "SharedPathAccess_Kd", "Item.init()@rc")]
+    [InlineData("Item.init()@arc@follow@uniq.id = 1", "SharedPathAccess_Kd", "Item.init()@arc@follow")]
+    [InlineData("_ = Item.init()@rc.bump()", "SharedPathAccess_Kd", "Item.init()@rc")] // R7-M171, Q13 (recode): was NoApplicableOverload_Kd at the call
     public void TemporaryHandlesLendExclusivelyOnlyWithAuthorityAndSpelling(string use, string? code, string? at)
     {
         var source = "struct Item\n    public var id: i32 = 7\n    public func bump(self: uniq/Self) -> i32\n        self.id += 1\n        return self.id\n" +
@@ -109,7 +109,7 @@ public class SharedObjectAdaptationTest
     [Fact]
     public void GetterResultHandlesAreLentSharedOnly()
     {
-        const string Source = "struct Item\n    public var id: i32 = 7\nstruct Holder\n    public computed made: rc/Item\n        get(self: ref/Self) => Kimi.Intrinsics.makeRc(Item.init())\nfunc take(v: uniq/rc/Item) -> i32 => v.id\nlet h = Holder.init()\nlet a = take(h.made@uniq)";
+        const string Source = "struct Item\n    public var id: i32 = 7\nstruct Holder\n    public computed made: rc/Item\n        get(self: ref/Self) => Item.init()@rc\nfunc take(v: uniq/rc/Item) -> i32 => v.id\nlet h = Holder.init()\nlet a = take(h.made@uniq)";
         var error = Assert.Single(DiagnosticCorpus.Check(Source).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.InvalidAssignment_Kd), "h.made"), (error.Code, Source.Substring(error.Span!.Value.Start, error.Span.Value.Length)));
     }
@@ -137,7 +137,7 @@ public class SharedObjectAdaptationTest
                 drop => Console.writeLine("drop")
             func inspect(value: objref/Item) -> i32 => value.id
             func view(value: objuniq/Item) -> objref{value}/Item => value
-            var owner = Kimi.Intrinsics.makeObj(Item.init())
+            var owner = Item.init()@obj
             let first: objref/Item = owner
             var second: objref/Item = first
             second = owner
@@ -152,7 +152,7 @@ public class SharedObjectAdaptationTest
     [Fact]
     public void ImplicitSharedViewsKeepTheirOwnersLive()
     {
-        var c = MinimalEmissionTest.Analyze("struct Item\n    public let id: i32 = 7\nlet owner = Kimi.Intrinsics.makeObj(Item.init())\nlet view: objref/Item = owner\nlet moved = owner@move\nrequire view.id == 7 else => $abort(\"live\")");
+        var c = MinimalEmissionTest.Analyze("struct Item\n    public let id: i32 = 7\nlet owner = Item.init()@obj\nlet view: objref/Item = owner\nlet moved = owner@move\nrequire view.id == 7 else => $abort(\"live\")");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.Contains(c.Problems, static x => x.Code.IsLoanConflict());
         Assert.False(c.Generate(TextWriter.Null));
@@ -161,7 +161,7 @@ public class SharedObjectAdaptationTest
     [Fact]
     public void AnAnnotationCannotBorrowAnOwnerExclusively()
     {
-        var c = CompilationTestHelper.Parse("struct Item\nvar owner = Kimi.Intrinsics.makeObj(Item.init())\nlet view: objuniq/Item = owner");
+        var c = CompilationTestHelper.Parse("struct Item\nvar owner = Item.init()@obj\nlet view: objuniq/Item = owner");
         Assert.False(c.Bind().IsComplete);
     }
 }

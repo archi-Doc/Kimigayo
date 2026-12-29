@@ -1223,8 +1223,8 @@ public sealed partial class HirFormsTest
     [InlineData(ByCaseOwnerOrUniq + "    let x = w\n    _ = x\n    var h = func [value@move] () -> ()\n        var inner = func [value] () -> ()\n            let local = value\n            _ = local\n        inner()\n" + ByCaseLive, true, "inner owned SharedBorrow,False/ExclusiveBorrow,False | h owned SharedBorrow,False/ExclusiveBorrow,False")]
     [InlineData("func tb1<s/T, r/U>(a: s/T, b: r/U) -> ()\n    s is owner or uniq\n    r is owner or uniq\n    T is Copy\n    U is Copy\n    var h = func [a, b] () -> ()\n        let la = a\n        _ = la\n        let lb = b\n        _ = lb\n" + ByCaseLive, true, "h owned SharedBorrow,False/ExclusiveBorrow,False")]
     [InlineData(ByCaseOwnerOrUniq + "    var h = func [value] () -> ()\n" + ByCaseBody + "    let u = h@uniq\n    let r = u@ref\n    u()\n    inspect(r)\n", true, "u Reborrow Ref ReferenceRead,False/None,True")]
-    [InlineData(ByCaseOwnerOrUniq + "    var h = func [value] () -> ()\n" + ByCaseBody + "    var o = Kimi.Intrinsics.makeObj(h@move)\n    let r = o@follow@ref\n    o()\n    inspect(r)\n", true, "o PayloadProjection Ref PayloadProjection,False/PayloadProjection,True")]
-    [InlineData(ByCaseOwnerOrUniq + "    var h = func [value] () -> ()\n" + ByCaseBody + "    var o = Kimi.Intrinsics.makeObj(h@move)\n    o()\n    o()\n", false, "o PayloadProjection Ref PayloadProjection,False/PayloadProjection,True | o PayloadProjection Ref PayloadProjection,False/PayloadProjection,True")]
+    [InlineData(ByCaseOwnerOrUniq + "    var h = func [value] () -> ()\n" + ByCaseBody + "    var o = h@move@obj\n    let r = o@follow@ref\n    o()\n    inspect(r)\n", true, "o PayloadProjection Ref PayloadProjection,False/PayloadProjection,True")]
+    [InlineData(ByCaseOwnerOrUniq + "    var h = func [value] () -> ()\n" + ByCaseBody + "    var o = h@move@obj\n    o()\n    o()\n", false, "o PayloadProjection Ref PayloadProjection,False/PayloadProjection,True | o PayloadProjection Ref PayloadProjection,False/PayloadProjection,True")]
     [InlineData(ByCaseOwnerOrUniq + "    var h = func [value] () -> ()\n" + ByCaseBody + "    var t = (h@move, 0)\n    let r = t@ref\n    t.0()\n    inspect(r)\n", true, "t.0 owned SharedBorrow,False/ExclusiveBorrow,False")]
     [InlineData(ByCaseOwnerOrUniq + "    var h = func [value] () -> ()\n" + ByCaseBody + "    var outer = func [var h@move] () -> ()\n        h()\n    outer()\n    outer()\n", false, "h owned SharedBorrow,False/ExclusiveBorrow,False | outer - | outer -")]
     [InlineData("func cw1f<s/T>(value: s/T, w: s/T) -> ()\n    s is ref or raw\n    T is Copy\n    let x = w\n    _ = x\n    var h = func [value@move] () -> ()\n" + ByCaseBody + ByCaseLive, false, "h -")]
@@ -1234,7 +1234,7 @@ public sealed partial class HirFormsTest
     [InlineData("func cb<F>(action: F) -> ()\n    F is Callable<() -> ()>\n    action()\n", false, "action -")]
     [InlineData(ByCaseOwnerOrUniq + ByCaseResult + "    let y = h()\n    _ = y\n", false, "h owned SharedBorrow,False/ExclusiveBorrow,False")]
     [InlineData(ByCaseOwnerOrUniq + ByCaseResult + "    let u = h@uniq\n    let y = u()\n    _ = y\n", false, "u Reborrow Ref ReferenceRead,False/None,True")]
-    [InlineData(ByCaseOwnerOrUniq + ByCaseResult + "    var o = Kimi.Intrinsics.makeObj(h@move)\n    let y = o()\n    _ = y\n", false, "o PayloadProjection Ref PayloadProjection,False/PayloadProjection,True")]
+    [InlineData(ByCaseOwnerOrUniq + ByCaseResult + "    var o = h@move@obj\n    let y = o()\n    _ = y\n", false, "o PayloadProjection Ref PayloadProjection,False/PayloadProjection,True")]
     public void AByCaseClosureCallPublishesItsSharedReceiver(string program, bool invalid, string expected)
     {
         var source = "func inspect<T>(value: ref/T) => ()\n" + program + "()\n";

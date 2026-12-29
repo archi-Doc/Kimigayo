@@ -35,12 +35,12 @@ public class CallReservationTest(ITestOutputHelper output)
     [InlineData("OldShared", "var c = Cell.init()\nlet r = c@ref\nset(c@uniq, read(r))")]
     [InlineData("Named", "var c = Cell.init()\nset(c: c@uniq, n: read(c))")]
     [InlineData("NamedOrder", "func change(c: uniq/Cell) -> i32\n    c.value = 4\n    return c.value\nvar c = Cell.init()\nset(n: change(c@uniq), c: c@uniq)\nrequire c.value == 4 else => $abort(\"order\")")]
-    [InlineData("ExplicitExchange", "var p: i32 = 1\nlet old = Kimi.Intrinsics.exchange(p@uniq, with: p + 1)")]
+    [InlineData("ExplicitExchange", "var p: i32 = 1\nlet old = p@exchange(p + 1)")]
     [InlineData("Default", "func next(c: uniq/Cell, n: i32 = c.value + 1) => c.value = n\nvar c = Cell.init()\nnext(c@uniq)\nrequire c.value == 2 else => $abort(\"default\")")]
     [InlineData("DefaultReceiver", "struct Bump\n    public var value: i32 = 1\n    public func next(self: uniq/Self, n: i32 = self.value + 1) => self.value = n\nvar c = Bump.init()\nc@uniq.next()\nrequire c.value == 2 else => $abort(\"receiver default\")")]
-    [InlineData("Payload", "var o = Kimi.Intrinsics.makeObj(Cell.init())\nset(o@follow@uniq, read(o@follow@ref))")]
-    [InlineData("PayloadMethod", "var o = Kimi.Intrinsics.makeObj(Cell.init())\no.set(read(o@follow@ref))")]
-    [InlineData("ExchangeBorrowed", "func update(c: uniq/Cell) => _ = Kimi.Intrinsics.exchange(c, with: Cell.init())\nvar c = Cell.init()\nupdate(c@uniq)")]
+    [InlineData("Payload", "var o = Cell.init()@obj\nset(o@follow@uniq, read(o@follow@ref))")]
+    [InlineData("PayloadMethod", "var o = Cell.init()@obj\no.set(read(o@follow@ref))")]
+    [InlineData("ExchangeBorrowed", "func update(c: uniq/Cell) => _ = c@follow@exchange(Cell.init())\nvar c = Cell.init()\nupdate(c@uniq)")]
     [InlineData("Disjoint", "func two(a: uniq/Cell, b: uniq/Cell)\n    a.value = 2\n    b.value = 3\nvar pair = (Cell.init(), Cell.init())\ntwo(pair.0@uniq, pair.1@uniq)")]
     [InlineData("Caught", "var c = Cell.init()\nset(c@uniq, (label scope: do => exit to scope read(c)))")]
     [InlineData("Return", "func run() -> i32\n    var c = Cell.init()\n    defer => c.value = 7\n    set(c@uniq, do => return read(c))\n    return 0\nrequire run() == 1 else => $abort(\"return\")")]
@@ -54,11 +54,11 @@ public class CallReservationTest(ITestOutputHelper output)
     [InlineData("ImplicitCallable", "func inspect<T>(value: ref/T) -> i32 => 2\nlet n: i32 = 0\nvar f = func [var n] (x: i32) -> i32\n    n += 1\n    return n + x\nrequire f@uniq(inspect(f)) == 3 else => $abort(\"callable\")")]
     [InlineData("DisjointReborrow", "func two(a: uniq/Cell, b: uniq/Cell)\n    a.value = 2\n    b.value = 3\nvar pair = (Cell.init(), Cell.init())\nlet u = pair@uniq\ntwo(u.0@uniq, u.1@uniq)")]
     [InlineData("MultipleDefaults", "func next(c: uniq/Cell, n: i32 = c.value, m: i32 = c.value + n) => c.value = m\nvar c = Cell.init()\nnext(c@uniq)\nnext(c@uniq)\nrequire c.value == 4 else => $abort(\"defaults\")")]
-    [InlineData("Object", "func put(o: objuniq/Cell, n: i32) => set(o@follow@uniq, n)\nvar o = Kimi.Intrinsics.makeObj(Cell.init())\nput(o@objuniq, read(o@follow@ref) + 1)\nrequire read(o@follow@ref) == 2 else => $abort(\"object\")")]
-    [InlineData("ObjectReborrow", "func put(o: objuniq/Cell, n: i32) => set(o@follow@uniq, n)\nvar o = Kimi.Intrinsics.makeObj(Cell.init())\nlet u = o@objuniq\nput(u@objuniq, read(u@follow@ref) + 1)\nrequire read(u@follow@ref) == 2 else => $abort(\"object reborrow\")")]
-    [InlineData("ObjectShared", "func peek(o: objref/Cell) -> i32 => read(o@follow@ref)\nfunc put(o: objuniq/Cell, n: i32) => set(o@follow@uniq, n)\nvar o = Kimi.Intrinsics.makeObj(Cell.init())\nput(o@objuniq, peek(o@objref) + 1)")]
-    [InlineData("ObjectTyped", "func put(o: objuniq/Cell, n: i32) => set(o@follow@uniq, n)\nvar o = Kimi.Intrinsics.makeObj(Cell.init())\nput((o@objuniq/Cell), read(o@follow@ref) + 1)")]
-    [InlineData("ObjectReceiver", "struct ObjCell\n    public var value: i32 = 1\n    public func put(self: objuniq/Self, n: i32)\n        let p = self@follow@uniq\n        p.value = n\nvar o = Kimi.Intrinsics.makeObj(ObjCell.init())\nlet n = (o@follow@ref).value\no@objuniq.put(n + 1)\nrequire (o@follow@ref).value == 2 else => $abort(\"object receiver\")")]
+    [InlineData("Object", "func put(o: objuniq/Cell, n: i32) => set(o@follow@uniq, n)\nvar o = Cell.init()@obj\nput(o@objuniq, read(o@follow@ref) + 1)\nrequire read(o@follow@ref) == 2 else => $abort(\"object\")")]
+    [InlineData("ObjectReborrow", "func put(o: objuniq/Cell, n: i32) => set(o@follow@uniq, n)\nvar o = Cell.init()@obj\nlet u = o@objuniq\nput(u@objuniq, read(u@follow@ref) + 1)\nrequire read(u@follow@ref) == 2 else => $abort(\"object reborrow\")")]
+    [InlineData("ObjectShared", "func peek(o: objref/Cell) -> i32 => read(o@follow@ref)\nfunc put(o: objuniq/Cell, n: i32) => set(o@follow@uniq, n)\nvar o = Cell.init()@obj\nput(o@objuniq, peek(o@objref) + 1)")]
+    [InlineData("ObjectTyped", "func put(o: objuniq/Cell, n: i32) => set(o@follow@uniq, n)\nvar o = Cell.init()@obj\nput((o@objuniq/Cell), read(o@follow@ref) + 1)")]
+    [InlineData("ObjectReceiver", "struct ObjCell\n    public var value: i32 = 1\n    public func put(self: objuniq/Self, n: i32)\n        let p = self@follow@uniq\n        p.value = n\nvar o = ObjCell.init()@obj\nlet n = (o@follow@ref).value\no@objuniq.put(n + 1)\nrequire (o@follow@ref).value == 2 else => $abort(\"object receiver\")")]
     [InlineData("LoopTransfer", "var c = Cell.init()\nvar n: i32 = 0\nwhile n < 2\n    n += 1\n    set(c@uniq, (if n == 1 => continue else => read(c)))\nrequire n == 2 else => $abort(\"continue\")")]
     [InlineData("ImplicitReceiver", "var c = Cell.init()\nc.set(read(c) + 1)\nrequire c.value == 2 else => $abort(\"implicit receiver\")")]
     public void AcceptsPreparedReads(string name, string body)
@@ -75,7 +75,7 @@ public class CallReservationTest(ITestOutputHelper output)
     [Theory]
     [InlineData("var c = Cell.init()\nset(c, c.value + 1)")]
     [InlineData("func run(c: uniq/Cell) => set(c, read(c))\nvar c = Cell.init()\nrun(c)")]
-    [InlineData("func put(o: objuniq/Cell, n: i32) => set(o@follow@uniq, n)\nvar o = Kimi.Intrinsics.makeObj(Cell.init())\nput(o, read(o@follow@ref) + 1)")]
+    [InlineData("func put(o: objuniq/Cell, n: i32) => set(o@follow@uniq, n)\nvar o = Cell.init()@obj\nput(o, read(o@follow@ref) + 1)")]
     public void RejectsImplicitExclusiveLending(string body)
     {
         var c = MinimalEmissionTest.Analyze(Cell + body);
@@ -96,10 +96,10 @@ public class CallReservationTest(ITestOutputHelper output)
     [InlineData("func both(other: ref/Cell, c: uniq/Cell) => ()\nvar c = Cell.init()\nboth(c@ref, c@uniq)")]
     [InlineData("let f = func (c: uniq/Cell, r: ref/Cell) => ()\nvar c = Cell.init()\nf(c@uniq, c@ref)")]
     [InlineData("var c = Cell.init()\nlet r = c@ref\nlet f = func [r] () => read(r)\nset(c@uniq, f())\nlet n = f()")]
-    [InlineData("var p: i32 = 1\nKimi.Intrinsics.swap(p@uniq, p@uniq)")]
-    [InlineData("var text = \"owned\"\nKimi.Intrinsics.exchange(text@uniq, with: text@move)")]
-    [InlineData("func both(o: objuniq/Cell, r: objref/Cell) => ()\nvar o = Kimi.Intrinsics.makeObj(Cell.init())\nboth(o@objuniq, o@objref)")]
-    [InlineData("func put(o: objuniq/Cell, n: i32) => ()\nvar o = Kimi.Intrinsics.makeObj(Cell.init())\nlet u = o@objuniq\nput(u@objuniq, read(o@follow@ref))")]
+    [InlineData("var p: i32 = 1\np@swap(p@uniq)")]
+    [InlineData("var text = \"owned\"\ntext@exchange(text@move)")]
+    [InlineData("func both(o: objuniq/Cell, r: objref/Cell) => ()\nvar o = Cell.init()@obj\nboth(o@objuniq, o@objref)")]
+    [InlineData("func put(o: objuniq/Cell, n: i32) => ()\nvar o = Cell.init()@obj\nlet u = o@objuniq\nput(u@objuniq, read(o@follow@ref))")]
     public void RejectsConflictsAndBoundaries(string body)
     {
         var c = MinimalEmissionTest.Analyze(Cell + body);
@@ -150,9 +150,9 @@ public class CallReservationTest(ITestOutputHelper output)
     [InlineData("var c = Cell.init()\nlet target = c@uniq\nlet second = target@follow@uniq\ntarget.set(3)\nsecond.set(2)", "target", "target.set(3)", "borrow 8:14 target@follow@uniq | loan 10:1 second")]
     [InlineData("var c = Cell.init()\nlet target = c@uniq\nlet second: uniq/Cell = target\nset(target, 3)\nsecond.set(2)", "target", "target, 3)", "borrow 8:25 target | loan 10:1 second")]
     [InlineData("var c = Cell.init()\nlet second = c@uniq\nc.set(3)\nsecond.set(2)", "c", "c.set(3)", "borrow 7:14 c@uniq | loan 9:1 second")]
-    [InlineData(ObjCell + "var o = Kimi.Intrinsics.makeObj(ObjCell.init())\nlet target = o@objuniq\nlet second = target\ntarget.put(3)\nsecond.put(2)", "target", "target.put(3)", "borrow 13:14 target | loan 15:1 second")]
-    [InlineData(ObjCell + "var o = Kimi.Intrinsics.makeObj(ObjCell.init())\nlet target = o@objuniq\nlet second = target@objuniq\ntarget.put(3)\nsecond.put(2)", "target", "target.put(3)", "borrow 13:14 target@objuniq | loan 15:1 second")]
-    [InlineData("var x: i32 = 1\nlet target = x@uniq\nlet second: uniq/i32 = target\n_ = Kimi.Intrinsics.exchange(target, with: 3)\n_ = Kimi.Intrinsics.exchange(second, with: 2)", "target", "target, with: 3)", "borrow 8:24 target | loan 10:30 second")]
+    [InlineData(ObjCell + "var o = ObjCell.init()@obj\nlet target = o@objuniq\nlet second = target\ntarget.put(3)\nsecond.put(2)", "target", "target.put(3)", "borrow 13:14 target | loan 15:1 second")]
+    [InlineData(ObjCell + "var o = ObjCell.init()@obj\nlet target = o@objuniq\nlet second = target@objuniq\ntarget.put(3)\nsecond.put(2)", "target", "target.put(3)", "borrow 13:14 target@objuniq | loan 15:1 second")]
+    [InlineData("var x: i32 = 1\nlet target = x@uniq\nlet second: uniq/i32 = target\n_ = target@follow@exchange(3)\n_ = second@follow@exchange(2)", "target", "target, with: 3)", "borrow 8:24 target | loan 10:5 second")]
     [InlineData("func run(flag: bool)\n    var c = Cell.init()\n    let target = c@uniq\n    let second: uniq/Cell = target\n    defer => second.set(2)\n    defer => target.set(3)\n    if flag => return\nrun(true)", "target", "target.set(3)", "borrow 9:29 target | loan 10:14 second")]
     public void ALiveReborrowConflictsOnceAtTheInput(string body, string input, string at, string related)
         => this.AssertOneRecord(Cell + body, "ComparisonLoanConflict_Kd", input, LoanConflict, related, at);
@@ -163,7 +163,7 @@ public class CallReservationTest(ITestOutputHelper output)
     [Theory]
     [InlineData("var c = Cell.init()\nlet target = c@uniq\nlet second: uniq/Cell = target\ntarget.set(read(second))", "target", "target.set(read", "borrow 8:25 target | loan 9:17 second")]
     [InlineData("var c = Cell.init()\nlet target = c@uniq\nlet second: uniq/Cell = target\nset(target, read(second))", "target", "target, read", "borrow 8:25 target | loan 9:18 second")]
-    [InlineData(ObjCell + "var o = Kimi.Intrinsics.makeObj(ObjCell.init())\nlet target = o@objuniq\nlet second = target\ntarget.put((second@follow@ref).value)", "target", "target.put(", "borrow 13:14 target | loan 14:13 second@follow@ref")]
+    [InlineData(ObjCell + "var o = ObjCell.init()@obj\nlet target = o@objuniq\nlet second = target\ntarget.put((second@follow@ref).value)", "target", "target.put(", "borrow 13:14 target | loan 14:13 second@follow@ref")]
     public void AReborrowEndingDuringPreparationConflictsAtTheInput(string body, string input, string at, string related)
         => this.AssertOneRecord(Cell + body, "ComparisonLoanConflict_Kd", input, LoanConflict, related, at);
 
@@ -173,7 +173,7 @@ public class CallReservationTest(ITestOutputHelper output)
     [InlineData("var c = Cell.init()\nlet target = c@uniq\nlet second = target@follow@uniq\nsecond.set(2)\ntarget.set(read(target))")]
     [InlineData("var c = Cell.init()\nlet second = c@uniq\nsecond.set(2)\nc.set(read(c))")]
     [InlineData("var c = Cell.init()\nlet target = c@uniq\nlet second: uniq/Cell = target\nsecond.set(read(second))\ntarget.set(3)")]
-    [InlineData(ObjCell + "var o = Kimi.Intrinsics.makeObj(ObjCell.init())\nlet target = o@objuniq\nlet second = target\nsecond.put(2)\ntarget.put(3)")]
+    [InlineData(ObjCell + "var o = ObjCell.init()@obj\nlet target = o@objuniq\nlet second = target\nsecond.put(2)\ntarget.put(3)")]
     public void AReborrowEndingBeforeTheCallIsAccepted(string body)
         => AssertAccepted(Cell + body);
 
@@ -234,7 +234,7 @@ public class CallReservationTest(ITestOutputHelper output)
     // no acquisition fact, PLAN G433).
     [Theory]
     [InlineData(Both + "var c = Cell.init()\nboth(c@uniq, c@uniq)", "both(c@uniq, c@uniq)", "borrow 8:14 c@uniq | loan 8:1 both(c@uniq, c@uniq) | reservation 8:6 c@uniq")]
-    [InlineData("var p: i32 = 1\nKimi.Intrinsics.swap(p@uniq, p@uniq)", "Kimi.Intrinsics.swap(p@uniq, p@uniq)", "borrow 7:30 p@uniq | loan 7:1 Kimi.Intrinsics.swap(p@uniq, p@uniq) | reservation 7:22 p@uniq")]
+    [InlineData("var p: i32 = 1\np@swap(p@uniq)", "p@swap(p@uniq)", "borrow 7:8 p@uniq | loan 7:1 p@swap(p@uniq) | reservation 7:1 p@uniq")]
     [InlineData(Change + "var c = Cell.init()\nset(c@uniq, change(c@uniq))", "change(c@uniq)", "borrow 10:5 c@uniq | loan 10:1 set(c@uniq, change(c@uniq)) | reservation 10:20 c@uniq")]
     [InlineData(Change + "var c = Cell.init()\nc.set(change(c@uniq))", "change(c@uniq)", "borrow 10:1 c | loan 10:1 c.set(change(c@uniq)) | reservation 10:14 c@uniq")]
     [InlineData(Counter + "var k = Counter.init()\nk.add(k.take())", "k.take()", "borrow 14:1 k | loan 14:1 k.add(k.take()) | reservation 14:7 k")]
@@ -271,12 +271,12 @@ public class CallReservationTest(ITestOutputHelper output)
     // the Loan, related as `borrow`: DIAGNOSTICS A6's `Reservation` is an activation's or a destruction's).
     [Fact]
     public void AMoveDuringPreparationConflictsOnceWithTheReservation()
-        => this.AssertOneRecord(Cell + "var text = \"owned\"\nKimi.Intrinsics.exchange(text@uniq, with: text@move)", "CallReservationConflict_Kd", "text", ReservationConflict, "borrow 7:26 text@uniq | loan 7:1 Kimi.Intrinsics.exchange(text@uniq, with: text@move)", "text@move");
+        => this.AssertOneRecord(Cell + "var text = \"owned\"\ntext@exchange(text@move)", "CallReservationConflict_Kd", "text", ReservationConflict, "borrow 7:1 text@uniq | loan 7:1 text@exchange(text@move)", "text@move");
 
     // The valid counterparts: distinct targets, a result kept in a separate local, and accesses before or beside the reservation.
     [Theory]
     [InlineData(Both + "var a = Cell.init()\nvar b = Cell.init()\nboth(a@uniq, b@uniq)")]
-    [InlineData("var p: i32 = 1\nvar q: i32 = 2\nKimi.Intrinsics.swap(p@uniq, q@uniq)")]
+    [InlineData("var p: i32 = 1\nvar q: i32 = 2\np@swap(q@uniq)")]
     [InlineData(Change + "var a = Cell.init()\nvar b = Cell.init()\nset(a@uniq, change(b@uniq))")]
     [InlineData(Change + "var c = Cell.init()\nlet n = change(c@uniq)\nset(c@uniq, n)")]
     [InlineData(Counter + "var k = Counter.init()\nlet n = k.take()\nk.add(n)")]
@@ -359,8 +359,8 @@ public class CallReservationTest(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData("var o = Kimi.Intrinsics.makeObj(Cell.init())\nlet r = o@objref\nlet u = r@objuniq")]
-    [InlineData("let o = Kimi.Intrinsics.makeObj(Cell.init())\nlet u = o@objuniq")]
+    [InlineData("var o = Cell.init()@obj\nlet r = o@objref\nlet u = r@objuniq")]
+    [InlineData("let o = Cell.init()@obj\nlet u = o@objuniq")]
     [InlineData("var c = Cell.init()\nlet u = c@objuniq/Cell")]
     [InlineData("func bad(c: uniq/Cell, r: ref/Cell = c@ref) => ()\nvar c = Cell.init()\nbad(c)")]
     public void RejectsPermissionAndDefaultEscapes(string body)

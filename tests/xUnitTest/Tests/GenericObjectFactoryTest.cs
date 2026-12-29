@@ -26,7 +26,7 @@ public class GenericObjectFactoryTest(ITestOutputHelper output)
             "let number = forward(7)\nlet flag = box(true)\nrequire read(number@follow@ref) == 7 and readFlag(flag@follow@ref) else => $abort(\"payload\")";
         if (independent)
         {
-            source += "\nlet first = Kimi.Intrinsics.makeObj(1)\nlet moved = first@move\nlet again = first@move";
+            source += "\nlet first = 1@obj\nlet moved = first@move\nlet again = first@move";
         }
 
         var path = Path.GetFullPath("generic-factory.kimi");
@@ -91,7 +91,7 @@ public class GenericObjectFactoryTest(ITestOutputHelper output)
                     Console.writeLine("inner")
             struct Outer<T>
                 drop
-                    let middle = Kimi.Intrinsics.makeObj(Inner<T>.init())
+                    let middle = Inner<T>.init()@obj
                     Console.writeLine("outer")
             """;
         NativeAllocationAudit.WriteFixture("GenericObjectDestructorRc" + name, Types + "\n" + root, allocations, allocations, bytes, "outer\ninner\n");
@@ -105,12 +105,12 @@ public class GenericObjectFactoryTest(ITestOutputHelper output)
             struct Marker<T>
             struct Expanding<T>
                 drop
-                    let next = Kimi.Intrinsics.makeObj(Expanding<Marker<T>>.init())
+                    let next = Expanding<Marker<T>>.init()@obj
             let root = Expanding<i32>.init()
             """;
         // The creation's temp is moved into the object, so its Drop destroys nothing and asks no glue: the one record is at the object's
         // descriptor glue, the next request (PLAN G641).
-        MinimalEmissionTest.AssertGenerationResourceLimit(Source, "Kimi.Intrinsics.makeObj(Expanding<Marker<T>>.init())");
+        MinimalEmissionTest.AssertGenerationResourceLimit(Source, "Expanding<Marker<T>>.init()@obj");
     }
 
     [Trait("Purpose", "Allocation")]
@@ -172,7 +172,7 @@ public class GenericObjectFactoryTest(ITestOutputHelper output)
                 public init(value: ref{source}/i32) => self.value = value
             func duplicate<T>(value: ref/rc/T) -> rc/T
                 T is ObjectPayload
-                return Kimi.Intrinsics.clone(value)
+                return value@clone
             let n = 7
             let copy = label result: do
                 let first = Kimi.Intrinsics.makeRc(View.init(n@ref))

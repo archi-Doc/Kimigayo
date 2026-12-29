@@ -12,8 +12,8 @@ public class SharedStringTest
     public void BorrowedWholeUpdatesTransferAndDestroyHeapBuffersExactlyOnce()
     {
         const string Source = """
-            func change(value: uniq/string) -> string => Kimi.Intrinsics.exchange(value, with: Text.toString("new"))
-            func swap(left: uniq/string, right: uniq/string) => Kimi.Intrinsics.swap(left, right)
+            func change(value: uniq/string) -> string => value@follow@exchange(Text.toString("new"))
+            func swap(left: uniq/string, right: uniq/string) => left@follow@swap(right)
             func replace(value: uniq/string) => value@follow = "replacement"
             var left = Text.toString("old")
             var right = Text.toString("other")

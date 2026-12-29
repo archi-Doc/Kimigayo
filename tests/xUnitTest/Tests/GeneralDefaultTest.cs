@@ -35,7 +35,7 @@ public class GeneralDefaultTest
     [InlineData("arc", "Arc")]
     public void PreparedSharedHandlesMayBeCloned(string mode, string factory)
     {
-        var source = "func f(x: " + mode + "/i32, y: " + mode + "/i32 = Kimi.Intrinsics.clone(x@ref)) -> i32 => x@follow + y@follow\nrequire f(3@" + mode + ") == 6 else => $abort(\"clone\")";
+        var source = "func f(x: " + mode + "/i32, y: " + mode + "/i32 = x@clone) -> i32 => x@follow + y@follow\nrequire f(3@" + mode + ") == 6 else => $abort(\"clone\")";
         NativeAllocationAudit.WriteFixture("GeneralDefaultClone" + factory, source, 1, 1, 20);
     }
 
@@ -45,7 +45,7 @@ public class GeneralDefaultTest
 
     [Fact]
     public void GenericFactoryDefaultsUseThePreparedCopy()
-        => ScalarEmissionTest.EmitFixture("GeneralDefaultGenericObject", "func f<T>(x: T, y: obj/T = Kimi.Intrinsics.makeObj(x)) -> obj/T\n    T is Copy and ObjectPayload\n    return y@move\nlet number = f(3)\nlet flag = f(true)\nrequire number@follow == 3 and flag@follow else => $abort(\"generic object\")", string.Empty);
+        => ScalarEmissionTest.EmitFixture("GeneralDefaultGenericObject", "func f<T>(x: T, y: obj/T = x@obj) -> obj/T\n    T is Copy and ObjectPayload\n    return y@move\nlet number = f(3)\nlet flag = f(true)\nrequire number@follow == 3 and flag@follow else => $abort(\"generic object\")", string.Empty);
 
     [Fact]
     public void DefaultDefersFinishBeforeCalleeCleanup()
@@ -73,7 +73,7 @@ public class GeneralDefaultTest
         [Fact]
         public void GeneralDefaultPlansAllocateNothingWarm()
         {
-            const string source = "func f(x: obj/i32 = Kimi.Intrinsics.makeObj(3), a: Array<i32> = [1, 2], d: Dictionary<i32, i32> = [1: 4]) -> i32 => x@follow + a[0] + d[1]\nrequire f() == 8 else => $abort(\"defaults\")";
+            const string source = "func f(x: obj/i32 = 3@obj, a: Array<i32> = [1, 2], d: Dictionary<i32, i32> = [1: 4]) -> i32 => x@follow + a[0] + d[1]\nrequire f() == 8 else => $abort(\"defaults\")";
             var c = MinimalEmissionTest.Analyze(source);
             Assert.True(c.Generate(TextWriter.Null), MinimalEmissionTest.Describe(c));
             var valid = true;

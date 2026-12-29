@@ -988,9 +988,9 @@ public sealed partial class RetentionTest
     public void HandleElementsAreStores()
     {
         var c = Bind("struct S {origin a}\n    public var r: ref{a}/i32\n    public init(r: ref{a}/i32) => self.r = r\nvar x = 1\n" +
-            "var e: Array<S> = []\ne.append(S.init(r: x@ref))\nvar o: Array<obj/S> = []\no.append(Kimi.Intrinsics.makeObj(S.init(r: x@ref)))\n" +
-            "var p: Array<rc/S> = []\np.append(Kimi.Intrinsics.makeRc(S.init(r: x@ref)))\n" +
-            "var q: Array<arc/S> = []\nq.append(Kimi.Intrinsics.makeArc(S.init(r: x@ref)))\n");
+            "var e: Array<S> = []\ne.append(S.init(r: x@ref))\nvar o: Array<obj/S> = []\no.append(S.init(r: x@ref)@obj)\n" +
+            "var p: Array<rc/S> = []\np.append(S.init(r: x@ref)@rc)\n" +
+            "var q: Array<arc/S> = []\nq.append(S.init(r: x@ref)@arc)\n");
         Assert.Equal(Enumerable.Repeat("store 0: own {0 Content, 1 Value}, reached {}, referent store 0", 4), Calls(c, "append"));
     }
 
@@ -2932,10 +2932,10 @@ public sealed partial class RetentionTest
     // (store 0: Value, the Field raw source of D-933's c1), and `with`, whose raw Field `p` states no Origin, is no output.
     // S2-h4 (raw-c B1b): a raw layer stating no Origin or `static`, in a result or in storage a call writes, unties nothing.
     [Theory]
-    [InlineData(Lent + "let h = Kimi.Intrinsics.makeObj(Lent.init(r: x@ref))\n", "makeObj", "result {0 Value}")]
-    [InlineData(Lent + "let h = Kimi.Intrinsics.makeRc(Lent.init(r: x@ref))\n", "makeRc", "result {0 Value}")]
-    [InlineData(Lent + "let h = Kimi.Intrinsics.makeArc(Lent.init(r: x@ref))\n", "makeArc", "result {0 Value}")]
-    [InlineData(Lent + "let h = Kimi.Intrinsics.makeRc(Lent.init(r: x@ref))\nlet c = Kimi.Intrinsics.clone(h@ref)\n", "clone", "result {0 Content}")]
+    [InlineData(Lent + "let h = Lent.init(r: x@ref)@obj\n", "makeObj", "result {0 Value}")]
+    [InlineData(Lent + "let h = Lent.init(r: x@ref)@rc\n", "makeRc", "result {0 Value}")]
+    [InlineData(Lent + "let h = Lent.init(r: x@ref)@arc\n", "makeArc", "result {0 Value}")]
+    [InlineData(Lent + "let h = Lent.init(r: x@ref)@rc\nlet c = h@clone\n", "clone", "result {0 Content}")]
     [InlineData("var x = 1\nlet p: raw/(ref/i32) = Raw.allocate(1)\nunsafe => Raw.initialize(p, x@ref)\n", "initialize", "")]
     [InlineData("let slot: raw/(raw/i32) = Raw.allocate(1)\nlet p: raw/i32 = Raw.allocate(1)\nunsafe => Raw.initialize(slot, p)\n", "initialize", "")]
     [InlineData("let p: raw/i32 = Raw.allocate(1)\nunsafe\n    let s = Raw.slice(p, 1)\n", "slice", "result {0 Value}, untied read-only")]
@@ -2945,12 +2945,12 @@ public sealed partial class RetentionTest
     [InlineData(Pp + "let s: raw/Pp = Raw.allocate(1)\nunsafe => Raw.initialize(s, Pp.init(p: null))\n", "initialize", "")] // D-933: a Field's raw layer is a raw source (SPEC 15.6.4 "a Field"; fail-before: no row).
     [InlineData("enum Ep\n    A(raw/u8)\n    B\nlet s: raw/Ep = Raw.allocate(1)\nunsafe => Raw.initialize(s, .A(null))\n", "initialize", "")] // D-933: a Case payload's (fail-before: no row).
     [InlineData(Iq + "struct Vh\n    public var f: Iq\n    public init(f: Iq) => self.f = f@move\nlet s: raw/Vh = Raw.allocate(1)\nunsafe => Raw.initialize(s, Vh.init(f: Iq.init(q: n)))\n", "initialize", "")] // D-933 C1: a Field's Field held by value is a raw source.
-    [InlineData(Iq + "struct Rh\n    public var f: rc/Iq\n    public init(f: rc/Iq) => self.f = f@move\nlet s: raw/Rh = Raw.allocate(1)\nunsafe => Raw.initialize(s, Rh.init(f: Kimi.Intrinsics.makeRc(Iq.init(q: n))))\n", "initialize", "")] // D-933 C1: past an rc, a shared layer (SPEC 15.6), none.
-    [InlineData(Iq + "let s: raw/(rc/Iq, i32) = Raw.allocate(1)\nunsafe => Raw.initialize(s, (Kimi.Intrinsics.makeRc(Iq.init(q: n)), 1))\n", "initialize", "")] // D-933 C1: the Tuple twin.
-    [InlineData(Iq + "struct Ah\n    public var f: arc/Iq\n    public init(f: arc/Iq) => self.f = f@move\nlet s: raw/Ah = Raw.allocate(1)\nunsafe => Raw.initialize(s, Ah.init(f: Kimi.Intrinsics.makeArc(Iq.init(q: n))))\n", "initialize", "")] // D-933 C1: past an arc.
-    [InlineData(Iq + "let s: raw/(arc/Iq, i32) = Raw.allocate(1)\nunsafe => Raw.initialize(s, (Kimi.Intrinsics.makeArc(Iq.init(q: n)), 1))\n", "initialize", "")] // D-933 C1: the Tuple twin.
-    [InlineData(Iq + "struct Bx<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\nstruct Gr<T>\n    public var f: rc/Bx<T>\n    public init(f: rc/Bx<T>) => self.f = f@move\nstruct Og\n    public var g: Gr<raw/u8>\n    public init(g: Gr<raw/u8>) => self.g = g@move\nlet s: raw/Og = Raw.allocate(1)\nunsafe => Raw.initialize(s, Og.init(g: Gr<raw/u8>.init(f: Kimi.Intrinsics.makeRc(Bx<raw/u8>.init(v: n)))))\n", "initialize", "")] // D-933 C1: a Field's Type argument held past an rc.
-    [InlineData(Iq + "struct Bx<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\nstruct Gr<T>\n    public var f: rc/Bx<T>\n    public init(f: rc/Bx<T>) => self.f = f@move\nlet s: raw/(Gr<raw/u8>, i32) = Raw.allocate(1)\nunsafe => Raw.initialize(s, (Gr<raw/u8>.init(f: Kimi.Intrinsics.makeRc(Bx<raw/u8>.init(v: n))), 1))\n", "initialize", "")] // D-933 C1: the Tuple twin.
+    [InlineData(Iq + "struct Rh\n    public var f: rc/Iq\n    public init(f: rc/Iq) => self.f = f@move\nlet s: raw/Rh = Raw.allocate(1)\nunsafe => Raw.initialize(s, Rh.init(f: Iq.init(q: n)@rc))\n", "initialize", "")] // D-933 C1: past an rc, a shared layer (SPEC 15.6), none.
+    [InlineData(Iq + "let s: raw/(rc/Iq, i32) = Raw.allocate(1)\nunsafe => Raw.initialize(s, (Iq.init(q: n)@rc, 1))\n", "initialize", "")] // D-933 C1: the Tuple twin.
+    [InlineData(Iq + "struct Ah\n    public var f: arc/Iq\n    public init(f: arc/Iq) => self.f = f@move\nlet s: raw/Ah = Raw.allocate(1)\nunsafe => Raw.initialize(s, Ah.init(f: Iq.init(q: n)@arc))\n", "initialize", "")] // D-933 C1: past an arc.
+    [InlineData(Iq + "let s: raw/(arc/Iq, i32) = Raw.allocate(1)\nunsafe => Raw.initialize(s, (Iq.init(q: n)@arc, 1))\n", "initialize", "")] // D-933 C1: the Tuple twin.
+    [InlineData(Iq + "struct Bx<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\nstruct Gr<T>\n    public var f: rc/Bx<T>\n    public init(f: rc/Bx<T>) => self.f = f@move\nstruct Og\n    public var g: Gr<raw/u8>\n    public init(g: Gr<raw/u8>) => self.g = g@move\nlet s: raw/Og = Raw.allocate(1)\nunsafe => Raw.initialize(s, Og.init(g: Gr<raw/u8>.init(f: Bx<raw/u8>.init(v: n)@rc)))\n", "initialize", "")] // D-933 C1: a Field's Type argument held past an rc.
+    [InlineData(Iq + "struct Bx<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\nstruct Gr<T>\n    public var f: rc/Bx<T>\n    public init(f: rc/Bx<T>) => self.f = f@move\nlet s: raw/(Gr<raw/u8>, i32) = Raw.allocate(1)\nunsafe => Raw.initialize(s, (Gr<raw/u8>.init(f: Bx<raw/u8>.init(v: n)@rc), 1))\n", "initialize", "")] // D-933 C1: the Tuple twin.
     // RC-F70, S2-h2 (raw-c L1b; before `0 Value Chain`): `Utf8Writer.destination` states no Origin, so the result retains nothing past
     // the HeapBuffer it addresses; the buffer's Loan stays through `Utf8Writer.loan`.
     [InlineData("var b = Text.heap(8)\nlet w = Text.writer(b@uniq)\n", "writer", "result {0 Value}")]
@@ -2959,7 +2959,7 @@ public sealed partial class RetentionTest
     [InlineData("let p: raw/(raw/i32) = Raw.allocate(1)\nunsafe => Raw.release(p)\n", "release", "")]
     [InlineData("let p: raw/u64 = Raw.allocate(1)\nunsafe => _ = Raw.readVolatile(p)\n", "readVolatile", "")] // The owner's C-527 Q1 (a): T is PrimitiveInteger, which can carry no Loan or address, so the result keeps no read through p (it kept "result {0 Content}").
     [InlineData("let p: raw/u64 = Raw.allocate(1)\nunsafe => Raw.writeVolatile(p, 1)\n", "writeVolatile", "")]
-    [InlineData(Pp + "var x = Pp.init(p: null)\nlet old = Kimi.Intrinsics.exchange(x@uniq, with: Pp.init(p: null))\n", "exchange", "result {0 Content, 1 Value}, store 0: own {1 Value}, reached {}")]
+    [InlineData(Pp + "var x = Pp.init(p: null)\nlet old = x@exchange(Pp.init(p: null))\n", "exchange", "result {0 Content, 1 Value}, store 0: own {1 Value}, reached {}")]
     public void IntrinsicsRetainAsTheirDeclarationsSay(string source, string name, string expected)
         => Assert.Equal([expected], Calls(Bind(source), name));
 
@@ -3420,14 +3420,14 @@ public sealed partial class RetentionTest
     // (relabelled from rule A's rows).
     // S2-h4 (raw-c B1b): a raw layer stating no Origin or `static`, in a result or in storage a call writes, unties nothing.
     [Theory]
-    [InlineData("var x: raw/u8 = null\nvar y: raw/u8 = null\nKimi.Intrinsics.swap(x@uniq, y@uniq)\n", "swap", "store 0: own {1 Content}, reached {}, store 1: own {0 Content}, reached {}")]
+    [InlineData("var x: raw/u8 = null\nvar y: raw/u8 = null\nx@swap(y@uniq)\n", "swap", "store 0: own {1 Content}, reached {}, store 1: own {0 Content}, reached {}")]
     [InlineData(
         "func trade<T>(a: uniq/T, b: uniq/T) => ()\nvar x: raw/u8 = null\nvar y: raw/u8 = null\ntrade(x@uniq, y@uniq)\n",
         "trade",
         "store 0: own {1 Content}, reached {}, store 1: own {0 Content}, reached {}")]
-    [InlineData("var x: raw/u8 = null\nlet old = Kimi.Intrinsics.exchange(x@uniq, with: null)\n", "exchange", "result {0 Content, 1 Value}, store 0: own {1 Value}, reached {}")]
-    [InlineData("var x: raw/i32 = null\nlet old = Kimi.Intrinsics.exchange(x@uniq, with: null)\n", "exchange", "result {0 Content, 1 Value}, store 0: own {1 Value}, reached {}")]
-    [InlineData("var a = 1\nvar b = 2\nvar x = a@ref\nlet old = Kimi.Intrinsics.exchange(x@uniq, with: b@ref)\n", "exchange", "result {0 Content, 1 Value}, store 0: own {0 Content, 1 Value}, reached {}")]
+    [InlineData("var x: raw/u8 = null\nlet old = x@exchange(null)\n", "exchange", "result {0 Content, 1 Value}, store 0: own {1 Value}, reached {}")]
+    [InlineData("var x: raw/i32 = null\nlet old = x@exchange(null)\n", "exchange", "result {0 Content, 1 Value}, store 0: own {1 Value}, reached {}")]
+    [InlineData("var a = 1\nvar b = 2\nvar x = a@ref\nlet old = x@exchange(b@ref)\n", "exchange", "result {0 Content, 1 Value}, store 0: own {0 Content, 1 Value}, reached {}")]
     [InlineData("var a: Array<raw/u8> = [null]\nlet x = a.pop()\n", "pop", "referent store 0")]
     [InlineData(
         RawStack + "var s = RawStack.init(items: [null])\nlet x = s.pop()\n",
@@ -3442,7 +3442,7 @@ public sealed partial class RetentionTest
         "insertOrReplace",
         "result {2 Value}, store 0: own {1 Value, 2 Value}, reached {}, referent store 0")]
     [InlineData(
-        "var x: raw/(raw/u8) = null\nlet old = Kimi.Intrinsics.exchange(x@uniq, with: null)\n",
+        "var x: raw/(raw/u8) = null\nlet old = x@exchange(null)\n",
         "exchange",
         "result {0 Content, 1 Value}, store 0: own {1 Value}, reached {}")]
     [InlineData("var a: Array<raw/u8> = []\nvar b: Array<raw/u8> = [null]\na.appendAll(b@move)\n", "appendAll", "store 0: own {1 Value}, reached {}, referent store 0")]
@@ -3486,14 +3486,14 @@ public sealed partial class RetentionTest
     [InlineData("", "Array<i32>", "[1]")]
     public void AnExchangeRetainsAsAUsersFunction(string prefix, string type, string value)
     {
-        const string Mine = "func mine<T>(target: uniq/T ! with as value: T) -> T => Kimi.Intrinsics.exchange(target, with: value@move)\n";
-        const string Trade = "func trade<T>(a: uniq/T, b: uniq/T) => Kimi.Intrinsics.swap(a, b)\n";
+        const string Mine = "func mine<T>(target: uniq/T ! with as value: T) -> T => target@follow@exchange(value@move)\n";
+        const string Trade = "func trade<T>(a: uniq/T, b: uniq/T) => a@follow@swap(b)\n";
         var x = $"var x: {type} = {value}\nvar y: {type} = {value}\n";
         var mine = string.Join(" | ", Calls(Bind(prefix + Mine + x + $"let old = mine(x@uniq, with: {value})\n"), "mine"));
         Assert.NotEmpty(mine);
-        Assert.Equal(mine, string.Join(" | ", Calls(Bind(prefix + x + $"let old = Kimi.Intrinsics.exchange(x@uniq, with: {value})\n"), "exchange")));
+        Assert.Equal(mine, string.Join(" | ", Calls(Bind(prefix + x + $"let old = x@exchange({value})\n"), "exchange")));
         var trade = string.Join(" | ", Calls(Bind(prefix + Trade + x + "trade(x@uniq, y@uniq)\n"), "trade"));
-        Assert.Equal(trade, string.Join(" | ", Calls(Bind(prefix + x + "Kimi.Intrinsics.swap(x@uniq, y@uniq)\n"), "swap")));
+        Assert.Equal(trade, string.Join(" | ", Calls(Bind(prefix + x + "x@swap(y@uniq)\n"), "swap")));
     }
 
     // SPEC 15.6.4's abstract-storage sentence (PLAN G935 c3-4; the Middle's C-370): an output states whether it was read in the callee's
@@ -3504,7 +3504,7 @@ public sealed partial class RetentionTest
     [Theory]
     [InlineData("func trade<T>(a: uniq/T, b: uniq/T) => ()\nvar x: raw/u8 = null\nvar y: raw/u8 = null\ntrade(x@uniq, y@uniq)\n", "trade", "0 kept, 1 kept")]
     [InlineData("func trade<T>(a: uniq/T, b: uniq/T) => ()\nvar x: u64 = 0\nvar y: u64 = 0\ntrade(x@uniq, y@uniq)\n", "trade", "")]
-    [InlineData("var x: raw/u8 = null\nvar y: raw/u8 = null\nKimi.Intrinsics.swap(x@uniq, y@uniq)\n", "swap", "0 kept, 1 kept")]
+    [InlineData("var x: raw/u8 = null\nvar y: raw/u8 = null\nx@swap(y@uniq)\n", "swap", "0 kept, 1 kept")]
     [InlineData("func takeT<T>(x: T, value: raw/u8) => ()\nvar c: raw/u8 = null\nvar v: raw/u8 = null\ntakeT(c@uniq, v)\n", "takeT", "0 shown")]
     public void AnOutputStatesWhetherItWasReadInTheCalleesTerms(string source, string callee, string expected)
         => Assert.Equal(expected, string.Join(" | ", Retentions(Bind(source), callee).Select(static x => string.Join(", ", x.Retention.Writes.ToArray().Select(static w => $"{w.Output} {(w.Kept is null ? "shown" : "kept")}")))));

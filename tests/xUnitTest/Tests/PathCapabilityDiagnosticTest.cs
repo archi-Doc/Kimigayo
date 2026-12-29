@@ -82,9 +82,9 @@ public class PathCapabilityDiagnosticTest
 
     // A struct Oh whose computed Properties return obj handles, one with a `set` (SPEC 11.5, 13.5.5).
     private const string GetterHandles =
-        "struct Oh\n    public init() => ()\n    public computed o: obj/Pt\n        get() => Kimi.Intrinsics.makeObj(Pt.init())\n" +
-        "    public computed so: obj/Pt\n        get() => Kimi.Intrinsics.makeObj(Pt.init())\n        set(value: obj/Pt) => ()\n" +
-        "    public computed b: obj/Bc\n        get() => Kimi.Intrinsics.makeObj(Bc.init())\n";
+        "struct Oh\n    public init() => ()\n    public computed o: obj/Pt\n        get() => Pt.init()@obj\n" +
+        "    public computed so: obj/Pt\n        get() => Pt.init()@obj\n        set(value: obj/Pt) => ()\n" +
+        "    public computed b: obj/Bc\n        get() => Bc.init()@obj\n";
 
     // Through a pair layer's owner case (D-827): implicit selections of a temporary's part, whole borrows and receivers of the temporary.
     private const string FollowWhole = Bump + "func pass<s/T>(x: s/T) -> s/T\n    s is owner or uniq\n    return x@move\nfunc mut(r: uniq/Tw) => r.v = 2\n" +
@@ -509,11 +509,11 @@ public class PathCapabilityDiagnosticTest
     [InlineData("replace", "func strs() -> [1 of string] => [\"old\"]\nfunc f()\n    strs()[0] = \"new\"\n    tw().pt = Pt.init()\n")]
     [InlineData("copy", "func f()\n    let c = Tc.init()\n    c@copy.v = 1\n    c@copy.v += 1\n")]
     [InlineData("getter_copy", "struct Gc\n    public var a: Tc = Tc.init()\n        get() => storage\n    public init() => ()\nfunc gc() -> Gc => Gc.init()\nfunc f()\n    gc().a@copy.v = 1\n    gc().a = Tc.init()\n")]
-    [InlineData("getter_value", Bump + GetterHandles + "func f()\n    var c = Oh.init().o\n    c.x = 1\n    var h = Oh.init()\n    h.so = Kimi.Intrinsics.makeObj(Pt.init())\n    _ = h.o.x\n    var d = h.b\n    d.bump()\n")]
+    [InlineData("getter_value", Bump + GetterHandles + "func f()\n    var c = Oh.init().o\n    c.x = 1\n    var h = Oh.init()\n    h.so = Pt.init()@obj\n    _ = h.o.x\n    var d = h.b\n    d.bump()\n")]
     [InlineData("move", "func f(t: Tw)\n    t@move.v = 1\n    let u = Tw.init()\n    u@move.q = 1\n")]
-    [InlineData("payload", "func f()\n    Kimi.Intrinsics.makeObj(Tw.init()).v = 1\n    Kimi.Intrinsics.makeObj(Tw.init())@follow.v = 1\n    Kimi.Intrinsics.makeObj(Tw.init())@follow = Tw.init()\n")]
+    [InlineData("payload", "func f()\n    Tw.init()@obj.v = 1\n    Tw.init()@obj@follow.v = 1\n    Tw.init()@obj@follow = Tw.init()\n")]
     [InlineData("borrow", "func f()\n    take(tw().v@uniq)\n    take(pair().0@uniq)\n    take(tw().pt.x@uniq)\n    let c = Tc.init()\n    take(c@copy.v@uniq)\n")]
-    [InlineData("receiver", Bump + "struct Bh\n    public var h: obj/Bc = Kimi.Intrinsics.makeObj(Bc.init())\n    public var c: Bc = Bc.init()\n    public init() => ()\nfunc bh() -> Bh => Bh.init()\nfunc f()\n    bh().c.bump()\n    bh().h.bump()\n")]
+    [InlineData("receiver", Bump + "struct Bh\n    public var h: obj/Bc = Bc.init()@obj\n    public var c: Bc = Bc.init()\n    public init() => ()\nfunc bh() -> Bh => Bh.init()\nfunc f()\n    bh().c.bump()\n    bh().h.bump()\n")]
     [InlineData("referent", "func f()\n    tw()@uniq@follow = Tw.init()\n    tw()@uniq@follow.v = 1\n")]
     [InlineData("follow", "func f<s/T>(x: s/T, a: s/Tw, b: s/Tw, c: s/Tw, d: s/Tw)\n    s is owner or uniq\n    a@move@follow.v = 1\n    take(b@move@follow.v@uniq)\n    _ = look(c@move@follow.v@ref)\n    d@move.v += 1\nfunc g() => f(1, tw(), tw(), tw(), tw())\n")]
     [InlineData("follow_whole", FollowWhole)]
@@ -545,8 +545,8 @@ public class PathCapabilityDiagnosticTest
     [InlineData("getter_call", Bump + GetterHandles + "func f() => Oh.init().o.x = 1\n", "InvalidAssignment_Kd Oh.init().o.x")]
     [InlineData("getter_element", Bump + GetterHandles + "func f()\n    var hs = [Oh.init()]\n    hs[0].o.x = 1\n", "InvalidAssignment_Kd hs[0].o.x")]
     [InlineData("getter_set_update", Bump + GetterHandles + "func f()\n    var h = Oh.init()\n    h.so.x += 1\n", "InvalidAssignment_Kd h.so.x")]
-    [InlineData("getter_generic", "struct Og<T>\n    public var t: T\n    public init(t: T)\n        self.t = t@move\n    public computed o: obj/Pt\n        get() => Kimi.Intrinsics.makeObj(Pt.init())\nfunc f<T>(b: uniq/Og<T>)\n    b.o.x = 1\n", "InvalidAssignment_Kd b.o.x")]
-    [InlineData("getter_self", Bump + "struct Ow\n    public init() => ()\n    public computed so: obj/Bc\n        get() => Kimi.Intrinsics.makeObj(Bc.init())\n        set(value: obj/Bc) => ()\n    public func w(self: uniq/Self) -> ()\n        self.so.v = 1\n        self.so.bump()\n", "InvalidAssignment_Kd self.so; InvalidAssignment_Kd self.so.v")]
+    [InlineData("getter_generic", "struct Og<T>\n    public var t: T\n    public init(t: T)\n        self.t = t@move\n    public computed o: obj/Pt\n        get() => Pt.init()@obj\nfunc f<T>(b: uniq/Og<T>)\n    b.o.x = 1\n", "InvalidAssignment_Kd b.o.x")]
+    [InlineData("getter_self", Bump + "struct Ow\n    public init() => ()\n    public computed so: obj/Bc\n        get() => Bc.init()@obj\n        set(value: obj/Bc) => ()\n    public func w(self: uniq/Self) -> ()\n        self.so.v = 1\n        self.so.bump()\n", "InvalidAssignment_Kd self.so; InvalidAssignment_Kd self.so.v")]
     [InlineData("let", "func f() => tw().k = 1\n", "InaccessibleBinding_Kd tw().k")]
     [InlineData("let_borrow", "func f() => take(tw().k@uniq)\n", "InvalidAssignment_Kd tw().k")]
     [InlineData("custom_borrow", "func f()\n    take(tw().q@uniq)\n    take(tw().s@uniq)\n", "InvalidAssignment_Kd tw().q; InvalidAssignment_Kd tw().s")]

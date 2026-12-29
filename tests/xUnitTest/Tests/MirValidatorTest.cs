@@ -2413,7 +2413,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         false)]
     [InlineData(
         "struct Item\n    public var id: i32\n    public init(id: i32) => self.id = id\nstruct Holder\n    public var item: rc/Item\n" +
-        "    public init(item: rc/Item) => self.item = item@move\nfunc f(h: ref/Holder)\n    let w = Kimi.Intrinsics.downgrade(h.item)\n",
+        "    public init(item: rc/Item) => self.item = item@move\nfunc f(h: ref/Holder)\n    let w = h.item@downgrade\n",
         "Unsupported_Kd",
         true)]
     [InlineData(
