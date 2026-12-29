@@ -354,9 +354,9 @@ public sealed partial class Binding
     private void JudgeCallFit(Koto call, FunctionKoto selected, in FnSig signature, ReadOnlySpan<BoundArgumentOperation> operations, int argumentCount, int index)
     {
         var operation = operations[index];
-        if (operation is { Source: { } source, ParameterType: { } mode })
+        if (operation is { Source: { } source, ParameterType: not null })
         {
-            this.JudgeSelectedInput(source, operation.Kind, mode.Semantics, operation.SourceType, operation.AdaptedType);
+            this.JudgeSelectedInput(source, operation.Kind, operation.SourceType, operation.AdaptedType);
         }
 
         if (operation is not { Source: { } at, AdaptedType: { } written, ParameterType: { } parameter })

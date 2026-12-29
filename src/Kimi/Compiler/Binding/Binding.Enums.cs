@@ -1008,7 +1008,7 @@ public sealed partial class Binding
 
             // SPEC 5.7 Writing a Field, 23.1.2 (DECISIONS R7-M195): the construction writes each payload's layers, so one putting a pointer
             // in a layer makes it need an unsafe context (JudgeHolderWrite at the construction, its first such payload deciding; a payload
-            // holding no layer writes none, WritesHolder), a failed part being no evidence (NonNullAtLayers).
+            // that is no layer writes none, a failed part being no evidence: WritesHolder).
             if (!writes)
             {
                 writes = this.JudgeHolderWrite(stored, source, use);
@@ -1038,7 +1038,7 @@ public sealed partial class Binding
 
             if (adapts)
             {
-                this.JudgeSelectedInput(source, kind, type.Semantics, actual, adaptedType);
+                this.JudgeSelectedInput(source, kind, actual, adaptedType);
             }
 
             var fits = adapts && this.FitsValueAt(adaptedType, type, source, out failure);

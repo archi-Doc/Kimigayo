@@ -355,7 +355,7 @@ public sealed partial class Binding
             for (var i = 0; i < count; i++)
             {
                 var part = this.ContractPart(type.Components[i], in q);
-                components![i] = part.Image;
+                components![i] = i == 0 && q.Normalize && type.Kind == BoundTypeKind.AssociatedProjection ? this.OwnerTarget(part.Image, q.Scope) : part.Image; // SPEC 8.2.3: its subject, as the proof reads it.
                 completion = Meet(completion, part.Completion);
                 changed |= !ReferenceEquals(components[i], type.Components[i]);
             }
