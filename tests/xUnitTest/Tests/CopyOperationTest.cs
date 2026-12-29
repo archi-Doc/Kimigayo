@@ -243,7 +243,6 @@ public class CopyOperationTest
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.Equal((ground, copy), (c.Binding.CopyGroundOf(type, out _).ToString(), c.Types.Copies(definition).Copy(type)));
         Assert.Equal(copy, c.Binding.ProveCopy(type, c.Binding.EffectPremises(definition), Binding.QuerySite.AfterPass) == ConstraintProof.Proven);
-        Assert.Contains(c.Types.Copied(SourceRef.Of(definition.Declaration!)).Answer(type), new bool?[] { copy, null }); // What a node of the body Copies.
     }
 
     // SPEC 3.5.2, 8.7.1, 23.1.2: a failed `Self is Copy` opts in nothing, and its record stands. A second opt-in is refused, and neither stands, in

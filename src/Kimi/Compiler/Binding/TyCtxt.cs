@@ -147,6 +147,17 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
         return HirPlaceKind.Value;
     }
 
+    // The Type of the Place below a count of a Type's layers, as the builder follows them (HirPlace.Layers).
+    internal static BoundType? Below(BoundType? type, int layers)
+    {
+        for (; layers > 0; layers--)
+        {
+            _ = Layer(type, out type, out _);
+        }
+
+        return type;
+    }
+
     // SPEC 23.1: a Type as diagnostics spell it, which the MIR dump writes.
     internal static string Name(BoundType type) => Binding.DiagnosticTypeName(type);
 
