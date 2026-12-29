@@ -2716,6 +2716,33 @@ public class ConformanceConditionTest
         }
     }
 
+    // SPEC 8.6.1, 8.6.3, 8.9.2 (`q1754/exc/p`): a conformance that is proven by what its own column gives is a way for the others while the columns are read, as it is after them: Label is Named by `a outlives static`, which
+    // Mark's evidence asks and its `name` states. So Label{static} frees Mark{a}'s way, and Sheet publishes nothing: a use of it owes no relation of `q`, and its own `text` has none to rest on; and where Label{a} is the only
+    // way, Sheet publishes its condition: the use owes `q outlives static` (`taken-pass-i`: else a borrow of a dead local is handed on as static).
+    [Theory]
+    [InlineData("Label{static}, Mark{a}", "Named", "", false)]
+    [InlineData("Cover, Mark{a}", "Titled", "contract Titled\n    associate Title is Named\nstruct Cover\n    Self is Titled\n    associate Titled.Title is Label{static}\n", false)]
+    [InlineData("Tag{static}, Mark{a}", "Named", "struct Tag {origin a}: Label{a}\n    public init(y: ref{a}/i32): base(y) => ()\n", false)]
+    [InlineData("Label{a}, i32", "Named", "", true)]
+    [InlineData("Tag{a}, i32", "Named", "struct Tag {origin a}: Label{a}\n    public init(y: ref{a}/i32): base(y) => ()\n", true)]
+    public void AConformanceProvenByItsOwnColumnIsAWayWhileTheColumnsAreRead(string pair, string contract, string declarations, bool owed)
+    {
+        string[] declared =
+        [
+            "contract Kept\n    associate Of\nstruct Mark {origin a}\n    Self is Kept\n    associate Kept.Of is Option<ref{static}/ref{a}/i32>\nstruct Case<X>\n    X is Kept\ncontract Named\n    associate Key\n    func name(self: ref/Self) -> ref{static}/i32\n",
+            "open struct Label {origin a}\n    Self is Named\n    associate Named.Key is Case<Mark{a}>\n    public let y: ref{a}/i32\n    public init(y: ref{a}/i32) => self.y = y\n    public func name(self: ref/Self) -> ref{static}/i32\n        a outlives static\n        return self.y\n",
+            declarations + $"contract Shown\ncontract First: Shown\ncontract Second: Shown\nstruct Pair<T, U>\n    Self is First when T is {contract}\n    Self is Second when U is Kept\nstruct Frame<X>\n    X is Shown\n",
+            "contract Page\n    associate Body\n    func text(self: ref/Self) -> ref{static}/i32\nfunc use<T>(t: ref/T) -> i32\n    T is Page\n    return 1\nfunc go(x: ref{origin q}/i32) -> i32\n    let t = Sheet.init(x)\n    return use(t@ref)\n",
+        ];
+        var sheet = $"struct Sheet {{origin a}}\n    Self is Page\n    associate Page.Body is Frame<Pair<{pair}>>\n    public let y: ref{{a}}/i32\n    public init(y: ref{{a}}/i32) => self.y = y\n    public func text(self: ref/Self) -> ref{{static}}/i32";
+        foreach (var order in new[] { declared, declared.Reverse() })
+        {
+            var source = string.Concat(order) + sheet;
+            OriginRelationDiagnosticTest.AssertRecords(pair, source + " => $abort(\"none\")\n", owed ? "UnprovenOriginRelation_Kd use(t@ref)" : string.Empty, null);
+            OriginRelationDiagnosticTest.AssertRecords(pair, source + "\n        a outlives static\n        return self.y\n", owed ? "UnprovenOriginRelation_Kd use(t@ref)" : "IncompatibleContractImplementation_Kd Self is Page", null);
+        }
+    }
+
     // SPEC 8.3.3, 8.6.1 (PLAN G3186; `rp-g3186/rv5/pd{f,r}-*`): the same where one of the two is a premise-free conformance whose argument is the signature: a use of it owes the relation, not the declarations.
     [Theory]
     [InlineData(true)]
