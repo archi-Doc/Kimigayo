@@ -222,23 +222,23 @@ public partial class ClosureResultOriginTest
         }
     }
 
-    // stored-in-a-field with a living main (PLAN G3445): z is stored through the holder and read after k. Its twin without the clause, refused above, read the ended local (0 for 41, O0 and O2).
-    [Fact]
-    public void ACallableHeldByAFieldStoresWhatItsHolderIsGiven()
-    {
-        var program = CalleeProgram("    b outlives o\n", "var bx: Bx<ref{b}/i32, ref{t}/i32, Option<ref{t}/ref{b}/i32>> = Bx.init(g@ref)\n            bx.f = giving(z, y)\n            bx.call(z, y@uniq, g)");
-        ScalarEmissionTest.EmitFixture("HeldCallable", program.Replace("public func main() => ()\n", "public func main()\n    let two = 2\n    let x = 41\n    Console.writeLine(\"\\(k(x@ref, two@ref)@follow)\")\n", StringComparison.Ordinal), "41\n");
-    }
+    // stored-in-a-field (PLAN G3445) and handed-to-a-type (PLAN G3229) with a living main: z is stored through the holder and read after k. Their twins without the clause, refused, read the ended
+    // local (0 for 41, O0 and O2).
+    [Theory]
+    [InlineData("HeldCallable", "var bx: Bx<ref{b}/i32, ref{t}/i32, Option<ref{t}/ref{b}/i32>> = Bx.init(g@ref)\n            bx.f = giving(z, y)\n            bx.call(z, y@uniq, g)")]
+    [InlineData("HeldCallableByClause", "let h5 = Ht.init(take, z@ref, y@ref, g@ref)\n            run(h5@ref, z, y@uniq, g)")]
+    public void ACallableHeldByAFieldStoresWhatItsHolderIsGiven(string name, string call)
+        => ScalarEmissionTest.EmitFixture(name, CalleeProgram("    b outlives o\n", call).Replace("public func main() => ()\n", "public func main()\n    let two = 2\n    let x = 41\n    Console.writeLine(\"\\(k(x@ref, two@ref)@follow)\")\n", StringComparison.Ordinal), "41\n");
 
-    // The same by the clause of the Type, or of a Container that encloses it, also where no other path of the program names a Callable (Binding.publishesConditions). The -v forms are
-    // VALID (PLAN G3229), refused since landing II; the record owed for -i is the relation at the return.
+    // The same by the clause of the Type, or of a Container that encloses it, also where no other path of the program names a Callable (Binding.publishesConditions). run's own clause is about
+    // the holder's Origins and y's: relations of the body that only check, which hand on what the Type's clause supplies (PLAN G3229; TypeIdentityTest.WhatAHolderIsGivenGoesOnToWhatTheBodyPublishes).
     [Theory]
     [InlineData("handed-to-a-type", "", "let h5 = Ht.init(take, z@ref, y@ref, g@ref)")]
     [InlineData("container-clause", ContainerTypes, "let h5 = Ou.init(take, z@ref, y@ref, g@ref).mk()")]
-    public void WhatATypesClauseMayCallIsRefusedAtTheCall(string form, string types, string local)
+    public void WhatATypesClauseMayCallIsSupplied(string form, string types, string local)
     {
-        CompilationTestHelper.AssertRecordsAtLines($"{form}-i", Program(string.Empty), "UnprovenConstraint_Kd: run(h5@ref, z, y@uniq, g)");
-        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program("    b outlives o\n"), "UnprovenConstraint_Kd: run(h5@ref, z, y@uniq, g)");
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-i", Program(string.Empty), "UnprovenOriginRelation_Kd: return f@move()");
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program("    b outlives o\n"), string.Empty);
 
         string Program(string premise)
         {

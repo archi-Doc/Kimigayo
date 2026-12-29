@@ -225,6 +225,29 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         }
     }
 
+    // SPEC 15.8.2, 15.3.6: n slots, each asked to be one with the next, the last with one of `static`: relations that only check, which lead from the first region to `static` (LowersLead). Where the
+    // result names the first (one), the walk reads each region once (CheckedSteps, linear); where it names every region (all), it is asked once for each, so at most quadratically. None without
+    // such a relation. n = 25 to 100, asserted.
+    [Theory]
+    [InlineData("one", 2.2)]
+    [InlineData("all", 4.5)]
+    public void RelationsThatOnlyCheckAreWalkedOncePerRegion(string form, double growth)
+    {
+        int[] sizes = [25, 50, 100];
+        var rows = sizes.Select(n =>
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var metrics = CarriedMetrics("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
+                "func same<T, U>(x: ref/T, y: ref/U)\n    T is U\n    return\npublic func main()\n    let mk = func [] ()\n" +
+                string.Concat(Enumerable.Range(0, n).Select(static i => $"        var n{i}: Option<C{{origin r{i}}}> = .None\n")) + "        let s: Option<C{static}> = .None\n" +
+                string.Concat(Enumerable.Range(0, n).Select(i => $"        same(n{i}@ref, {(i + 1 < n ? $"n{i + 1}" : "s")}@ref)\n")) +
+                $"        return {(form == "one" ? "n0@move" : $"({string.Join(", ", Enumerable.Range(0, n / 5).Select(static i => $"({string.Join(", ", Enumerable.Range(i * 5, 5).Select(static k => $"n{k}@move"))})"))})")}\n    let r = mk()\n");
+            return (metrics.CheckedSteps, Ms: watch.ElapsedMilliseconds);
+        }).ToArray();
+        output.WriteLine($"{form}, n {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        Assert.True(rows[0].CheckedSteps >= sizes[0] && MirBorrowsTest.Grows(rows.Select(static x => x.CheckedSteps).ToArray(), growth), string.Join(' ', rows));
+    }
+
     // SPEC 15.3.6, 15.4.4 (PLAN G3240): n calls against their reading order, each waiting for a `let` slot of its own that waits for the next one's result through a `var`,
     // so that a body's end has 2n waits and the last alone reads an Origin of the caller. Each call is solved once at its place and once more after the closes, whatever n is
     // (CallCaseSteps, linear), and that solve reads the chain ahead of it, whose regions have no value yet, so the steps grow at most quadratically (n = 25 to 200, asserted).
