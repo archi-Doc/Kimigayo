@@ -1525,6 +1525,29 @@ public sealed partial class MirBorrowsTest
             "contract Mk<F>|    F is Fam|    func make(self: uniq/Self, e: ref{origin u}/Array<i32>) -> F.(Fam).Place{u}|func eat<T>(t: T) => ()|" +
             $"func mid<X, F>(x: uniq/X, m: uniq{{origin a}}/Array<i32>, f: Option<F>) -> {result}|    F is Fam|    X is {contract}|    {body.Replace("|", "|    ", StringComparison.Ordinal)}|public func main() => ()|").Replace('|', '\n')));
 
+    // SPEC 15.2.3, 15.6.4: what an unresolved projection may store has an Origin of each argument that it names, those of its subject among them (`F.(Grp).Place{u}.(Has).It`): what a call lends at
+    // `u` is lent as long as a part of it is used, in the result, in a slot of the caller and in a Field, and nothing at another Origin is.
+    [Theory]
+    [InlineData("e: ref{origin u}/Array<i32>) -> @P", "let r = x.make(l@ref)", "eat(r@move)", true)]
+    [InlineData("e: uniq{origin u}/Array<i32>) -> @P", "let r = x.make(l@uniq)", "eat(r@move)", true)]
+    [InlineData("e: ref{origin u}/Array<i32>) -> (@P, i32)", "let r = x.make(l@ref)", "eat(r@move)", true)]
+    [InlineData("e: ref{origin u}/Array<i32>) -> @P.(Has).It", "let r = x.make(l@ref)", "eat(r@move)", true)]
+    [InlineData("e: ref{origin u}/Array<i32>, to: uniq/Option<@P>) -> ()", "var r = x.none(k@ref)|x.make(l@ref, r@uniq)", "eat(r@move)", true)]
+    [InlineData("e: ref{origin u}/Array<i32>) -> @P", "let p = Page<F>.init(x.make(l@ref))", "eat(p@move)", true)]
+    [InlineData("e: ref{origin u}/Array<i32>, o: ref{origin w}/Array<i32>) -> @P", "let r = x.make(k@ref, l@ref)", "eat(r@move)", false)]
+    public void WhatAProjectionsSubjectNamesIsLentWithThePart(string make, string call, string use, bool owed)
+    {
+        Assert.Equal(owed ? "ComparisonLoanConflict_Kd l = [9]" : string.Empty, Lent($"l = [9]|{use}"));
+        Assert.Equal(string.Empty, Lent($"{use}|l = [9]"));
+
+        string Lent(string last)
+            => Records((
+                "contract Has|    associate It is Has|contract Grp|    associate Place{origin o} is Has|contract Mk<F>|    F is Grp|    func none(self: ref/Self, v: ref{origin u}/Array<i32>) -> Option<@P>|" +
+                $"    func make(self: ref/Self, {make}|struct Page<F> {{origin z}}|    F is Grp|    public let it: F.(Grp).Place{{z}}.(Has).It|    public init(it: F.(Grp).Place{{z}}.(Has).It) => self.it = it@move|" +
+                "func eat<T>(t: T) => ()|func mid<X, F>(x: X, f: Option<F>)|    F is Grp|    X is Mk<F>|    var l: Array<i32> = [1]|    let k: Array<i32> = [2]|" +
+                $"    {call.Replace("|", "|    ", StringComparison.Ordinal)}|    {last.Replace("|", "|    ", StringComparison.Ordinal)}|public func main() => ()|").Replace("@P", "F.(Grp).Place{u}.(Has).It", StringComparison.Ordinal).Replace('|', '\n'));
+    }
+
     // SPEC 8.2.3, 15.6.4: where an identity makes two parameters of a requirement's own one, the body has the one's value for the other's, each place for the same one.
     // Without an identity two parameters have nothing in common.
     [Theory]

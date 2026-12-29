@@ -8,7 +8,7 @@
 // its declaration puts at each slot (GenericSlot.Layers, OriginParameter.Layers).
 // Output: Positions, in Type order: a borrow layer's, Slice's or pair layer's own Origin, then its target's; a declared Type's Origin arguments,
 // then its Type arguments', every written one, whatever the declaration does with it; an abstract part's one hidden position, then its Origin
-// arguments; every other Type's components'. None behind a raw layer or in a callable's signature. Two places with one Origin, or one abstract
+// arguments and those of the projections that its subject is (NamedArgument); every other Type's components'. None behind a raw layer or in a callable's signature. Two places with one Origin, or one abstract
 // part, are one position (OriginPlace.Joins) where everything that a reader asks of an entry agrees: a fact that it is to ask is a member of the
 // entry. A Loan at one is at both, and a store into one ends none. Many: this exclusive position stands at more than one place of the Type; whoever
 // asks whether something came from another place counts the position itself as another place. PositionMap: per position of a part, the positions of
@@ -282,13 +282,22 @@ public sealed partial class Binding
 
         if (type.IsAbstract && !type.IsPairLayer)
         {
-            return (1 + type.OriginArguments.Count, 0);
+            return (1 + NamedArguments(type), 0);
         }
 
         // A Closure's components are its captures; its Origin arguments are what its signature names, no part of the value.
         return IsWalked(type.Kind) ? ((HasOwnPosition(type) ? 1 : 0) + (type.Kind == BoundTypeKind.Closure ? 0 : type.OriginArguments.Count), type.Components.Count)
             : throw new InvalidOperationException($"`{type}` ({type.Kind}) has no row of positions (InternalInvariant).");
     }
+
+    // The number of the Origin arguments that a Type names itself: its own, then those of each projection that its subject is. SPEC 15.2.3: what an unresolved projection may
+    // store has an Origin of any of them, so a Loan at one is the part's at any depth.
+    internal static int NamedArguments(BoundType type)
+        => type.OriginArguments.Count + (type is { Kind: BoundTypeKind.AssociatedProjection, Components: [{ Kind: BoundTypeKind.AssociatedProjection } subject, ..] } ? NamedArguments(subject) : 0);
+
+    // One of them, by its number (NamedArguments).
+    private static BoundOrigin NamedArgument(BoundType type, int index)
+        => index < type.OriginArguments.Count ? type.OriginArguments[index] : NamedArgument(type.Components[0], index - type.OriginArguments.Count);
 
     // The slots of a struct's or an enum's declaration, which a Type of it gives its arguments to; null for every other Type.
     private static DeclarationSchema? DeclaredSlots(BoundType type) => type.Kind is BoundTypeKind.Nominal or BoundTypeKind.Constructed ? type.Symbol?.Schema : null;
@@ -479,7 +488,7 @@ public sealed partial class Binding
         if (type.IsAbstract && !type.IsPairLayer)
         {
             return place == 0 ? new(null, type, OriginVariance.Covariant, true, WrittenThrough) // It may hold a layer that is written through.
-                : new(type.OriginArguments[place - 1], null, OriginVariance.Invariant, true, WrittenThrough);
+                : new(NamedArgument(type, place - 1), null, OriginVariance.Invariant, true, WrittenThrough);
         }
 
         if (HasOwnPosition(type) && place-- == 0)
@@ -705,9 +714,9 @@ public sealed partial class Binding
                 this.partPairs.Add(new(one, to));
             }
 
-            for (var k = 0; k < written.OriginArguments.Count; k++)
+            for (var k = 0; k < NamedArguments(written); k++)
             {
-                this.MapOrigin(whole, written.OriginArguments[k], to);
+                this.MapOrigin(whole, NamedArgument(written, k), to);
             }
         }
     }
