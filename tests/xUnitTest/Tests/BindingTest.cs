@@ -308,16 +308,16 @@ public class BindingTest
     {
         var declarations = new[]
         {
-            "func f<T>(x: T) -> T => x@move",
-            "func f(x: i32, extra: i32 = 0) -> i32 => x",
-            "func f(x: i32) -> i32 => x",
+            "internal group One\n    internal func f<T>(x: T) -> T => x@move",
+            "internal group Two\n    internal func f(x: i32, extra: i32 = 0) -> i32 => x",
+            "internal group One\n    internal func f(x: i32) -> i32 => x",
         };
         if (reverse)
         {
             Array.Reverse(declarations);
         }
 
-        var compilation = CompilationTestHelper.ParseSuccess(string.Join("\n", declarations) + "\nlet result = f(1@i32)");
+        var compilation = CompilationTestHelper.ParseSuccess("alias One\nalias Two\n" + string.Join("\n", declarations) + "\nlet result = f(1@i32)");
         Assert.True(compilation.Bind().IsComplete, Describe(compilation));
         var call = Assert.Single(KotoTree.Walk(compilation.Kotonoha.RootKoto).OfType<InvocationKoto>());
         var selected = Assert.IsType<FunctionKoto>(call.SymbolOf()!.Declaration);

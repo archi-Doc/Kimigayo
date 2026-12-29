@@ -11,7 +11,7 @@ namespace XunitTest;
 public class ConstructorTypeInferenceTest
 {
     private const string Box = "struct Box<T>\n    public let value: T\n    public init(value: T) => self.value = value@move\n";
-    private const string UnknownPremise = "struct Box<T>\n    public var tag: i32 = 0\n    public init(value: T) => self.tag = 1\n    public init(value: T, extra: i32 = 0)\n        T is Equatable\n        self.tag = 2\nfunc make<U>(value: U) -> i32\n    let box = ";
+    private const string UnknownPremise = "struct Box<T, V>\n    public var tag: i32 = 0\n    public init(value: Option<T>, other: Option<V>) => self.tag = 1\n    public init(value: Option<T>, other: Option<T>, extra: i32 = 0)\n        T is Equatable\n        self.tag = 2\nfunc make<U>(value: Option<U>, other: Option<U>) -> i32\n    let box = ";
 
     // Own Origin slots: one a borrowed input names, one an optional input names (with a method), one no storage uses, one invariant.
     private const string Held = "struct H {origin a}\n    public let r: ref{a}/i32\n    public init(x: ref{a}/i32) => self.r = x\n";
@@ -230,7 +230,7 @@ public class ConstructorTypeInferenceTest
     [InlineData(Optional + "func g(q: ref/i32) -> H2{q} => H2.init(.Some(q))\n")]
     [InlineData(Phantom + "func g(q: ref/i32) -> P{q} => P.init()\n")]
     [InlineData(Invariant + "func g(p: ref/i32) -> U{p} => U.init(.None)\n")]
-    [InlineData("struct HS {origin a}\n    public let r: Option<ref{a}/i32>\n    public init(x: ref{a}/i32, y: i32 = 0) => self.r = .Some(x)\n    public func has(self: ref/Self) -> bool\n        return match self.r\n            .Some(_) => true\n            .None => false\n    public init(x: ref/i32) => self.r = .None\nfunc f() -> bool\n    var v: i32 = 1\n    let h = HS.init(v@ref)\n    v = 2\n    return h.has()\n")]
+    [InlineData("struct HS {origin a}\n    public let r: Option<ref{a}/i32>\n    public init(x: ref{a}/i32, y: i32) => self.r = .Some(x)\n    public func has(self: ref/Self) -> bool\n        return match self.r\n            .Some(_) => true\n            .None => false\n    public init(x: ref/i32) => self.r = .None\nfunc f() -> bool\n    var v: i32 = 1\n    let h = HS.init(v@ref)\n    v = 2\n    return h.has()\n")]
     [InlineData(Case + "func f() -> i32\n    let e = E.A($abort(\"x\"))\n    return 0\n")]
     [InlineData(Case + "func f() -> i32\n    let e = E.B\n    return 0\n")]
     [InlineData("enum Both<s2/U> {origin r}\n    s2 is owner or ref\n    Pair(s2{r}/U)\n    Nil\nfunc f(wa: i32, x: ref{origin c}/i32) -> i32\n    let t = Both<i32>.Pair(wa@move)\n    let e: Option<ref{t.r}/i32> = .Some(x)\n    return 0\n")]
@@ -367,7 +367,7 @@ public class ConstructorTypeInferenceTest
     [InlineData("struct Box<T>\n    public init(value: T) => ()\nlet box = Box.init(func () => 42)", true, "", "Box<closure () -> i32>:25", "")]
     [InlineData("struct C<T>\n    public init(x: ref/i32, y: ref/T) => ()\n    public init(x: ref/T, y: ref/T) => ()\nlet n: i32 = 42\nlet r = n@ref\nlet c = C.init(r@ref, n@ref)", false, "ConstructorSelectionChanged", "", "ConstructorSelectionChanged_Kd|Rechecking the original constructor group with C<i32> does not preserve the selected declaration|The original constructor group, including inference-rejected candidates, no longer has the same unique Best Candidate when the construction Type is fixed (SPEC 10.8)")]
     [InlineData("struct C<T>\n    public init(value: (T, i32), code: i32) => ()\n    public init(value: ref/(i64, T), name: string) => ()\nlet x: (i64, i32) = (1, 2)\nlet c = C.init(x, 0)", false, "UnprovenAcquisitionCorrelation", "", "UnprovenAcquisitionCorrelation_Kd|The required correlation for 'T' is not established across the corresponding candidates|The group contract is checked before applicability filtering; independent inputs and fixed bindings do not establish the required shared acquisition (SPEC 7.4)")]
-    [InlineData(UnknownPremise + "Box.init(value@move)\n    return box.tag", true, "", "Box<U>:53", "")]
+    [InlineData(UnknownPremise + "Box.init(value@move, other@move)\n    return box.tag", true, "", "Box<U, U>:56", "")]
     [InlineData("struct V<T, S>\n    public let k: i32\n    public init(x: ref/i32, y: ref/T, s: ref/S)\n        self.k = 0\n    public init(x: ref/T, y: ref/T, s: ref/S)\n        S is Equatable\n        self.k = 1\nfunc g<U>(x: ref/ref{origin w}/i32, y: ref/i32, u: ref/U) -> i32\n    let c = V.init(x, y, u)\n    return 0\nlet z = 0", false, "ConstructorSelectionChanged", "", "ConstructorSelectionChanged_Kd|Rechecking the original constructor group with V<i32, U> does not preserve the selected declaration|The original constructor group, including inference-rejected candidates, no longer has the same unique Best Candidate when the construction Type is fixed (SPEC 10.8)")]
     [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nstruct Pick<s2/U, t2/W, X>\n    s2 is owner or ref\n    t2 is owner or ref\n    public init(a: s2{origin q}/U, b: t2{q}/W, c: ref{q}/i32, m: ref/i32, n: ref/X) => ()\n    public init(a: s2{origin q}/U, b: t2{q}/W, c: ref{q}/i32, m: ref/X, n: ref/X, d: i32 = 0)\n        U is Eats<ref{q}/i32>\n        ()\n\nfunc k<s/T, t/V>(p: ref{origin e}/i32, x: s{origin l1}/T, w: t{origin l2}/V, y: ref{e}/s{l2}/i32, mm: ref/ref{origin u}/i32, nn: ref/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    T is Eats<ref{e}/i32>\n    T is Eats<ref{e and l2}/i32>\n    T is Eats<ref{e and l1 and l2}/i32>\n    let r = Pick.init(x@move, w@move, p, mm, nn)\n    return 0\n", true, "", "Pick<s/T, t/V, i32>:144", "")]
     public void TheFixedBindingQueryKeepsTheseRecords(string source, bool complete, string failures, string constructions, string records)
@@ -388,13 +388,13 @@ public class ConstructorTypeInferenceTest
     // strictly best with the conditional one ranked as applicable, is kept, as with the written Type.
     [Theory]
     [InlineData("Box")]
-    [InlineData("Box<U>")]
+    [InlineData("Box<U, U>")]
     public void AnUnknownPremiseThatCannotAffectTheSelectionKeepsTheConstruction(string type)
     {
-        var c = CompilationTestHelper.ParseSuccess(UnknownPremise + type + ".init(value@move)\n    return box.tag");
+        var c = CompilationTestHelper.ParseSuccess(UnknownPremise + type + ".init(value@move, other@move)\n    return box.tag");
         Assert.True(c.Bind().IsComplete);
         var call = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>().Single(x => x.CallOf()?.Target.Declaration is FunctionKoto { IsConstructor: true });
-        Assert.Single(((FunctionKoto)call.CallOf()!.Target.Declaration).Parameters);
+        Assert.Equal(2, ((FunctionKoto)call.CallOf()!.Target.Declaration).Parameters.Count);
     }
 
     [Fact]

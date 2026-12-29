@@ -406,13 +406,13 @@ public partial class CallableOriginForwardingTest
 
     private const string OptionK = "func ko(q: ref/i32, p: Option<(ref{q}/i32) -> i32>) -> i32 => 0\n\n";
 
-    private const string OptionKd = "func kd(q: ref/i32, p: Option<(ref{q}/i32) -> i32>) -> i32 => 0\n\n" +
-        "func kd(q: ref/i32, p: Option<(ref{static}/i32) -> i32>, n: i32 = 0) -> i32 => 1\n\n";
+    private const string OptionKd = "internal group One\n    internal func kd(q: ref/i32, p: Option<(ref{q}/i32) -> i32>) -> i32 => 0\n\n" +
+        "internal group Two\n    internal func kd(q: ref/i32, p: Option<(ref{static}/i32) -> i32>, n: i32 = 0) -> i32 => 1\n\n";
 
     private const string StaticOptionK = "func ks(p: Option<(ref{static}/i32) -> i32>) -> i32 => 0\n\n";
 
-    private const string DirectKd = "func kdd(q: ref/i32, f: (ref{q}/i32) -> i32) -> i32 => 0\n\n" +
-        "func kdd(q: ref/i32, f: (ref{static}/i32) -> i32, n: i32 = 0) -> i32 => 1\n\n";
+    private const string DirectKd = "internal group One\n    internal func kdd(q: ref/i32, f: (ref{q}/i32) -> i32) -> i32 => 0\n\n" +
+        "internal group Two\n    internal func kdd(q: ref/i32, f: (ref{static}/i32) -> i32, n: i32 = 0) -> i32 => 1\n\n";
 
     private const string ArrayK = "func ka(q: ref/i32, p: [2 of (ref{q}/i32) -> i32]) -> i32 => 0\n\n";
 
@@ -826,12 +826,12 @@ public partial class CallableOriginForwardingTest
     [InlineData("frsel", HPre + HStatic + Gs + KCl + "    return h(gs, 1, b)\n", "AmbiguousBinding_Kd h(gs, 1, b)")]
     [InlineData("frselctl1n", HPre + Gs + KCl + "    return h(gs, 1, b)\n", "UnprovenOriginContract_Kd gs")]
     [InlineData("t4q", "func h3(x: ref{static}/i32) -> i32 => 5\nfunc host(s: ref/i32) -> i32\n    func run(q: ref/i32, f: (ref{q}/i32) -> i32) -> i32 => 0\n    return run(s, h3)\n", "UnprovenOriginContract_Kd h3")]
-    [InlineData("kdd_bad", PlainK + DirectKd + NestedHost + "    return kdd(s, h3)\n", "UnprovenOriginContract_Kd h3")]
+    [InlineData("kdd_bad", "alias One\nalias Two\n" + PlainK + DirectKd + NestedHost + "    return kdd(s, h3)\n", "UnprovenOriginContract_Kd h3")]
     [InlineData("kt_bad", PlainK + TupleK + NestedHost + "    return kt(s, (h3, 1))\n", "UnprovenOriginContract_Kd h3")]
     [InlineData("xd_ok", PlainK + OptionK + NestedHost + "    return ko(s, .Some(h4))\n", "")]
     [InlineData("xd_bad", PlainK + OptionK + NestedHost + "    return ko(s, .Some(h3))\n", "UnprovenOriginContract_Kd h3")]
-    [InlineData("kd_ok", PlainK + OptionKd + NestedHost + "    return kd(s, .Some(h4))\n", "")]
-    [InlineData("kd_bad", PlainK + OptionKd + NestedHost + "    return kd(s, .Some(h3))\n", "UnprovenOriginContract_Kd h3")]
+    [InlineData("kd_ok", "alias One\nalias Two\n" + PlainK + OptionKd + NestedHost + "    return kd(s, .Some(h4))\n", "")]
+    [InlineData("kd_bad", "alias One\nalias Two\n" + PlainK + OptionKd + NestedHost + "    return kd(s, .Some(h3))\n", "UnprovenOriginContract_Kd h3")]
     [InlineData("ks3", PlainK + StaticOptionK + NestedHost + "    return ks(.Some(h3))\n", "")]
     [InlineData("ks4", PlainK + StaticOptionK + NestedHost + "    return ks(.Some(h4))\n", "")]
     [InlineData("xcl_ok", PlainK + OptionK + NestedHost + "    let c = func (x: ref/i32) -> i32 => 5\n    return ko(s, .Some(c@move))\n", "")]
@@ -1063,7 +1063,7 @@ public partial class CallableOriginForwardingTest
     [InlineData("r1a-inv-move", R1aApply + R1aSink + "func use()\n    let u = sink()\n    let k = func [u@move] () -> i32 => 0\n    let r = apply(k@move)\n", "UnprovenConstraint_Kd k@move")]
     [InlineData("r1a-var-late", "func run(f: () -> i32) -> i32 => 0\nfunc run<F>(f: F) -> i32 => 1\n" + R1aConstant + "func use()\n    var x: i32 = 1\n    var r = constant()\n    let c = func [r] () -> i32 => r@follow\n    let n = run(c@move)\n    r = x@ref\n", "AmbiguousBinding_Kd run(c@move)")]
     [InlineData("rv-v", "func identity<T>(value: T) -> T => value@move\n" + R1aConstant + "func use()\n    var x: i32 = 1\n    var r = constant()\n    let c = func [r] () -> i32 => r@follow\n    let v: () -> i32 = identity(c@move)\n", "UnprovenConstraint_Kd identity(c@move)")]
-    [InlineData("rv2", "func zero() -> i32 => 0\nfunc sel<T>(value: T) -> T => value@move\nfunc sel<T>(value: T, tag: i32 = 0) -> () -> i32 => zero\n" + R1aConstant + "func use()\n    var x: i32 = 1\n    var r = constant()\n    let c = func [r] () -> i32 => r@follow\n    let v: () -> i32 = sel(c@move)\n    r = x@ref\n", "UnsatisfiedConstraint_Kd sel(c@move)")]
+    [InlineData("rv2", "alias One\nalias Two\ninternal group One\n    internal func sel<T>(value: T) -> T => value@move\ninternal group Two\n    internal func zero() -> i32 => 0\n    internal func sel<T>(value: T, tag: i32 = 0) -> () -> i32 => zero\n" + R1aConstant + "func use()\n    var x: i32 = 1\n    var r = constant()\n    let c = func [r] () -> i32 => r@follow\n    let v: () -> i32 = sel(c@move)\n    r = x@ref\n", "UnsatisfiedConstraint_Kd sel(c@move)")]
     [InlineData("rv", "func identity<T>(value: T) -> T => value@move\n" + R1aConstant + "func use()\n    var x: i32 = 1\n    var r = constant()\n    let c = func [r] () -> i32 => r@follow\n    let v: () -> i32 = identity(c@move)\n    r = x@ref\n", "UnsatisfiedConstraint_Kd identity(c@move)")]
     [InlineData("rvb", "func identity<T>(value: T) -> T => value@move\n" + R1aConstant + "func use()\n    var x: i32 = 1\n    var r = constant()\n    r = x@ref\n    let c = func [r] () -> i32 => r@follow\n    let v: () -> i32 = identity(c@move)\n", "UnsatisfiedConstraint_Kd identity(c@move)")]
     public void ApplicabilityJudgesTheErasureRowsConditions(string form, string body, string records)

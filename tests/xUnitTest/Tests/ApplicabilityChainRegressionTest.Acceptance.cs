@@ -46,12 +46,14 @@ public partial class ApplicabilityChainRegressionTest
     private const string Apply2 =
         "func apply2<F, G>(f: ref/F, g: ref/G, extra: i32 = 0) -> i32\n    F is Callable<() -> ref/i32>\n    G is Callable<(i32) -> i32>\n    let r = f()\n    return g(r@follow)\n";
 
-    private const string Apply2Pair =
-        Apply2 + "func apply2<F, G>(f: ref/F, g: ref/G) -> i32 => 0\n";
+    private const string Apply2One =
+        "alias One\nalias Two\ninternal group One\n    internal func apply2<F, G>(f: ref/F, g: ref/G, extra: i32 = 0) -> i32\n        F is Callable<() -> ref/i32>\n        G is Callable<(i32) -> i32>\n        let r = f()\n        return g(r@follow)\n";
+
+    private const string Apply2Pair = Apply2One + "internal group Two\n    internal func apply2<F, G>(f: ref/F, g: ref/G) -> i32 => 0\n";
 
     private const string CommonPair =
-        "func apply<F>(action: F, other: bool = false) -> i32\n    F is Callable<owner, (i32) -> i32>\n    return action@move(42)\n" +
-        "func apply<G>(action: G, extra: i32 = 0) -> i32\n    G is Callable<owner, (i32) -> i32>\n    return 0\n";
+        "alias One\nalias Two\ninternal group One\n    internal func apply<F>(action: F, other: bool = false) -> i32\n        F is Callable<owner, (i32) -> i32>\n        return action@move(42)\n" +
+        "internal group Two\n    internal func apply<G>(action: G, extra: i32 = 0) -> i32\n        G is Callable<owner, (i32) -> i32>\n        return 0\n";
 
     // A pair layer t whose owner case Reborrows its target beside an invariant case, which Binding.Captures' interim row refuses at a written entry (PLAN G1355).
     private const string Keep = "func keep<U>(u: U) -> i32 => 0\nfunc f<s/T>(m: s/T, t: s{origin a}/uniq{origin b}/i32, w: ref{a}/i32, z: ref{b}/i32) -> ()\n    s is owner or uniq\n";
@@ -111,7 +113,7 @@ public partial class ApplicabilityChainRegressionTest
     // PLAN G2793: `s is owner` over a pair whose binder `n: s/i64` (SelArg) or the expected result through `s/T` (SelExp) fixes while a
     // Literal waits at its target; SelTwo adds a second candidate with no Constraint.
     private const string SelArg = "func g<s/T>(m: s/T, n: s/i64) -> i32\n    s is owner\n    return 0\n";
-    private const string SelTwo = SelArg + "func g<s/T>(m: s/T, n: s/i64, tag: i32 = 0) -> i32 => 0\n";
+    private const string SelTwo = "alias One\nalias Two\ninternal group One\n    internal func g<s/T>(m: s/T, n: s/i64) -> i32\n        s is owner\n        return 0\ninternal group Two\n    internal func g<s/T>(m: s/T, n: s/i64, tag: i32 = 0) -> i32 => 0\n";
     private const string SelExp = "func g<s/Q, T>(m: s/Q, value: T) -> s/T\n    s is owner\n    return $abort(\"no\")\n";
 
     // SPEC 10.1, 10.4, 12.3.3, 23.1.2 (PLAN G377, G500): beside an unbound failed argument, a misfit or a tie that reads no Type of that
@@ -241,8 +243,8 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("G2793", "n-exp-lit-sv", SelExp + "func call(x: i32) -> ()\n    let v: ref/i32 = g(1, x)\n", "NoApplicableOverload_Kd: let v: ref/i32 = g(1, x)")]
     [InlineData("G2793", "qc1-init-no", "struct Box<s/T>\n    s is owner\n    var m: s/T\n    var n: s/i64\n    public init(m: s/T, n: s/i64)\n        self.m = m@move\n        self.n = n@move\nfunc call(y: ref/i64) -> ()\n    let v = Box.init(1, y)\n", "NoApplicableOverload_Kd: let v = Box.init(1, y)")]
     [InlineData("G2793", "n-two-arg-lit-ok", SelTwo + "func call(y: ref/i64) -> ()\n    let v = g(1, y)\n", "")]
-    [InlineData("G2793", "q-two-exp-sv-ok2", SelExp + "func g<s/Q, T>(m: s/Q, value: T, tag: i32 = 0) -> s/T\n    s is owner or ref\n    return $abort(\"no\")\nfunc call(x: i32) -> ()\n    let v: ref/i32 = g(1, x)\n", "")]
-    [InlineData("G2793", "r2c-two-ok", "func g<s/T>(m: s/T, k: s/T, n: s/i64) -> i32\n    s is ref\n    return 0\nfunc g<s/T>(m: s/T, k: s/T, n: s/i64, tag: i32 = 0) -> i32\n    s is owner\n    return 0\nfunc call(y: ref/i64) -> ()\n    let v = g(1, 2, y)\n", "")]
+    [InlineData("G2793", "q-two-exp-sv-ok2", "alias One\nalias Two\ninternal group One\n    internal func g<s/Q, T>(m: s/Q, value: T) -> s/T\n        s is owner\n        return $abort(\"no\")\ninternal group Two\n    internal func g<s/Q, T>(m: s/Q, value: T, tag: i32 = 0) -> s/T\n        s is owner or ref\n        return $abort(\"no\")\nfunc call(x: i32) -> ()\n    let v: ref/i32 = g(1, x)\n", "")]
+    [InlineData("G2793", "r2c-two-ok", "alias One\nalias Two\ninternal group One\n    internal func g<s/T>(m: s/T, k: s/T, n: s/i64) -> i32\n        s is ref\n        return 0\ninternal group Two\n    internal func g<s/T>(m: s/T, k: s/T, n: s/i64, tag: i32 = 0) -> i32\n        s is owner\n        return 0\nfunc call(y: ref/i64) -> ()\n    let v = g(1, 2, y)\n", "")]
     [InlineData("guard", "m-target-lit", "func g<T>(m: T) -> i32\n    T is not PrimitiveInteger\n    return 0\nfunc call() -> ()\n    let v = g(1)\n", "UnsatisfiedConstraint_Kd: let v = g(1)")]
     // q-two-unk: where t is ref the first candidate rests on the located limit (PLAN G1933), and where t is owner `s is owner` is
     // Unknown without it, so the candidate stays Unknown in the comparison and neither is better (SPEC 8.3.3 Limits: "`P and Q`, with `P`
@@ -303,7 +305,7 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("R1e (4)", "cap1", "func run(action: () -> ()) -> i32 => 0\nfunc run(action: () -> i32) -> i32 => 1\nfunc compute() -> i32 => 3\nfunc m() -> ()\n    let v = run(func [nothere] () => compute())\n", "AmbiguousBinding_Kd: let v = run(func [nothere] () => compute())")]
     [InlineData("R1e (4)", "cap2", Apply2Pair + "func m() -> ()\n    let n = 7\n    let f = func [n] () => n@ref\n    let v = apply2(f@ref, func [nothere] (k: i32) -> i32 => k + 1)\n", "InvalidCaptureBinding_Kd: let v = apply2(f@ref, func [nothere] (k: i32) -> i32 => k + 1)")] // SPEC 10.1, 10.4 step 4: the second candidate is selected and owes nothing
     // SPEC 10.1, 23.1.2: a selected call owes its clauses also where a part failed after the selection; the one that reads the failed part alone is not judged (cap-alone-ok).
-    [InlineData("O-1228", "cap2-more", Apply2 + "func apply2<F, G>(f: ref/F, g: ref/G, extra: i32 = 0, more: i32 = 0) -> i32 => 0\n" + "func m() -> ()\n    let n = 7\n    let f = func [n] () => n@ref\n    let v = apply2(f@ref, func [nothere] (k: i32) -> i32 => k + 1)\n", "UnprovenConstraint_Kd: let v = apply2(f@ref, func [nothere] (k: i32) -> i32 => k + 1) | InvalidCaptureBinding_Kd: let v = apply2(f@ref, func [nothere] (k: i32) -> i32 => k + 1)")]
+    [InlineData("O-1228", "cap2-more", Apply2One + "internal group Two\n    internal func apply2<F, G>(f: ref/F, g: ref/G, extra: i32 = 0, more: i32 = 0) -> i32 => 0\n" + "func m() -> ()\n    let n = 7\n    let f = func [n] () => n@ref\n    let v = apply2(f@ref, func [nothere] (k: i32) -> i32 => k + 1)\n", "UnprovenConstraint_Kd: let v = apply2(f@ref, func [nothere] (k: i32) -> i32 => k + 1) | InvalidCaptureBinding_Kd: let v = apply2(f@ref, func [nothere] (k: i32) -> i32 => k + 1)")]
     [InlineData("O-1228", "cap-alone", Apply2 + "func m() -> ()\n    let n = 7\n    let f = func [n] () => n@ref\n    let v = apply2(f@ref, func [nothere] (k: i32) -> i32 => k + 1)\n", "UnprovenConstraint_Kd: let v = apply2(f@ref, func [nothere] (k: i32) -> i32 => k + 1) | InvalidCaptureBinding_Kd: let v = apply2(f@ref, func [nothere] (k: i32) -> i32 => k + 1)")]
     [InlineData("O-1228", "cap-alone-ok", "func apply2<F, G>(f: ref/F, g: ref/G, extra: i32 = 0) -> i32\n    F is Callable<() -> i32>\n    G is Callable<(i32) -> i32>\n    let r = f()\n    return g(r)\nfunc m() -> ()\n    let n = 7\n    let f = func [n] () => 1\n    let v = apply2(f@ref, func [nothere] (k: i32) -> i32 => k + 1)\n", "InvalidCaptureBinding_Kd: let v = apply2(f@ref, func [nothere] (k: i32) -> i32 => k + 1)")]
     [InlineData("O-1228", "cap-last", "func run<G>(g: (i32) -> i32, h: G) -> i32\n    G is Callable<(bool) -> i32>\n    return 1\nfunc use<Q>(q: Q, y: i32) -> i32\n    Q is Callable<(i64) -> i32>\n    let e = func [y@ref] (n: i32) -> i32 => n\n    return run(e@move, q@move)\n", "UnprovenConstraint_Kd: return run(e@move, q@move) | UnsatisfiedConstraint_Kd: return run(e@move, q@move)")]
