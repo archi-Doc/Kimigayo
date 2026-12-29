@@ -14,7 +14,7 @@ Updated: 2026-12-29 (W-725).
 
 Frozen on 2026-12-29 (DECISIONS Q83), and taken up again on the same day by the owner's own design (DECISIONS Q95).
 
-**Left** (PLAN G3285, G3490, G3500, G3573; G2467 with the first step), in the design's order: Q-1759 and Q-1482, the double Semantics and the ground that a proof shares with its conditions; Q-1760, several Origin correspondences of one Type; Q-1761, one entrance for the readers of premises; Q-1666, the declaration's table and the switch to it; Q-1762, the last measurement and check.
+**Left** (PLAN G3285, G3490, G3500; G2467 with the first step), in the design's order: Q-1759 and Q-1482, the double Semantics and the ground that a proof shares with its conditions; Q-1760, several Origin correspondences of one Type; Q-1761, one entrance for the readers of premises; Q-1666, the declaration's table and the switch to it; Q-1762, the last measurement and check.
 
 **Done:** Q-1612 with Q-1637 (W-672); Q-1609 and Q-1613 (W-678); Q-1476, the first commit of PLAN G3285 (W-685); the missing tests and the measuring tool (Q-1655, W-681), and the first check of every item.
 
