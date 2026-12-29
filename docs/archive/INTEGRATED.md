@@ -1,6 +1,6 @@
 # 取り込み済み記録一覧
 
-Open proposals live in `docs/proposals`; this register and the frozen records live in `docs/archive`. Integration into `docs/SPEC.md` and its referenced chapters is one-way: the formal specification is self-contained, does not depend on proposal or archive files, and is not copied back into them. The lifecycle rules are defined in `AGENTS.md` and summarized below.
+Open proposals live in `docs/proposals`; this register and the frozen records live in `docs/archive`. Integration into `docs/SPEC.md` and its referenced chapters is one-way: the formal specification is self-contained, does not depend on proposal or archive files, and is not copied back into them. The lifecycle rules are [below](#proposal-lifecycle).
 
 | Status | Meaning |
 | --- | --- |
@@ -18,13 +18,14 @@ Folders separate working documents from frozen ones; the document type is record
 
 | Folder | Contents | New files |
 | --- | --- | --- |
-| `docs/proposals` | Proposals that are not yet closed, whether changes or designs, including 一部取り込み. The only working folder. | Every new proposal |
-| `docs/archive/Changes` | Closed proposals with integrated content (取り込み済み), and legacy implementation records. Frozen. | Moved from `docs/proposals` when closed as 取り込み済み |
-| `docs/archive/Obsolete` | Closed documents that were not integrated (完了, 保留, withdrawn or superseded). Frozen. | Moved from `docs/proposals` when closed as 完了 |
+| `docs/proposals` | Proposals that are not yet closed, whether changes or designs, including 一部取り込み. The working folder for proposal text. | Every new proposal |
+| `docs/implementing` | Proposals that the owner has ordered built, until they close; [its README](../implementing/README.md#rules) holds the rules. | Moved from `docs/proposals` on the owner's instruction |
+| `docs/archive/Changes` | Closed proposals with integrated content (取り込み済み), and legacy implementation records. Frozen. | Moved from `docs/proposals` or `docs/implementing` when closed as 取り込み済み |
+| `docs/archive/Obsolete` | Closed documents that were not integrated (完了, 保留, withdrawn or superseded). Frozen. | Moved from `docs/proposals` or `docs/implementing` when closed as 完了 |
 | `docs/archive/Design`, `docs/archive/Decisions` | Archives of earlier design documents and decision records. Frozen. | None; record decided non-changes in `docs/SETTLED.md` |
-| `docs/archive/Sketches` | Prototype `.kimi` sources and other non-document files from before 2026-12. Frozen. | None; prototypes live on `proto/…` branches |
+| `docs/archive/Sketches` | Prototype `.kimi` sources and other non-document files from before 2026-12. Frozen. | None; prototypes live on pushed `proto/…` branches |
 
-The archive folders are siblings, so links between frozen files stay valid. Moving a file, by the relocation from `draft/` or by a closure from `docs/proposals`, rewrites only relative link targets, in the file and in files that link to it, so that each still resolves to the same file (AGENTS). This register and PLAN_HISTORY are the archive's only files that are not frozen.
+The archive folders are siblings, so links between frozen files stay valid. Moving a file, by the relocation from `draft/`, to `docs/implementing` or by a closure, rewrites only relative link targets, in the file and in files that link to it, so that each still resolves to the same file. This register and PLAN_HISTORY are the archive's only files that are not frozen.
 
 ## Changes
 
@@ -124,7 +125,7 @@ Diagnostics review clarification (2026-09-30): the frozen `Design/2026-09-29 Dia
 1. Create every dated proposal, whether a change or a design, in `docs/proposals` when explicitly instructed. Unfrozen draft content also requires explicit instructions to edit.
 2. Incorporate finalized content into `docs/SPEC.md` and its referenced chapters. Update this register in the same commit, identifying the integrated proposal sections and target specification sections or commit. Do not wait for implementation or test completion.
 3. If proposal items remain unresolved, use 一部取り込み and list both the integrated scope and the open items. Freeze the integrated scope immediately; explicit instructions may authorize edits to the remaining content only.
-4. Close the whole file when every proposal item is recorded as incorporated, rejected with a reason, or transferred to an identified separate proposal. Record closure in the same commit as the final disposition and any final specification changes; the whole file is frozen at that point. Use 取り込み済み if any item was incorporated, otherwise 完了. In the same commit, move the file from `docs/proposals` to `docs/archive/Changes` (取り込み済み) or `docs/archive/Obsolete` (完了), rewriting only relative link targets, in the file and in files that link to it, so that each still resolves to the same file. Transferred items are tracked in the destination proposal and no longer prevent closure of the source file.
+4. Close the whole file when every proposal item is recorded as incorporated, rejected with a reason, or transferred to an identified separate proposal. Record closure in the same commit as the final disposition and any final specification changes; the whole file is frozen at that point. Use 取り込み済み if any item was incorporated, otherwise 完了. In the same commit, move the file from `docs/proposals`, or from `docs/implementing` once Rule 4 of [its README](../implementing/README.md#rules) is met, to `docs/archive/Changes` (取り込み済み) or `docs/archive/Obsolete` (完了), rewriting only relative link targets, in the file and in files that link to it, so that each still resolves to the same file. Transferred items are tracked in the destination proposal and no longer prevent closure of the source file.
 5. Preserve frozen text, including typos. Append corrections and explanatory notes here, identifying the affected file and scope. Make later specification changes in the formal specification and create separate draft files for new proposals. This register remains editable for status updates and appended notes; it is not frozen with the proposal files.
 
 ### 2026-10-06: Callable effects and completion of Async intake
@@ -820,7 +821,7 @@ to Obsolete as superseded."
 
 ## 2026-10-20 — As naming syntax
 
-- [As Naming Syntax and Implementation Plan](../implementing/2026-10-20%20As%20Naming%20Syntax%20and%20Implementation%20Plan.md):
+- [As Naming Syntax and Implementation Plan](Changes/2026-10-20%20As%20Naming%20Syntax%20and%20Implementation%20Plan.md):
   一部取り込み (open), registered 2026-12-26 with its revision. No section is integrated or frozen; implementation is
   unverified, and no support claim follows from this registration.
 - Revision 2026-12-26, by the owner's instruction: `external as internal` stays for parameter names, and a named alias takes
@@ -2485,7 +2486,7 @@ An agent that wrote nothing of the plan or of Q-1746 went through the whole file
 ## 2026-12-29 — As Naming in SPEC
 
 Built by Q-1747 (S1 in W-718, S2 to S6 in W-721; DECISIONS R7-M783) on the owner's order of the same day (DECISIONS Q82). A reader who wrote none of it checked every changed sentence
-(`artifacts/units/f-repairs/q1747/review-docs.md`). The plan stays in `implementing/` until its S7 and its last check: 一部取り込み, its §2 integrated and frozen.
+(`artifacts/units/f-repairs/q1747/review-docs.md`). The plan was checked and closed on the same day (the last entry of the day).
 
 | Plan | SPEC |
 | --- | --- |
@@ -2510,3 +2511,12 @@ Built by Q-1750 (W-721; DECISIONS R7-M784) on the owner's order of the same day 
 | The rules that named `replace` | 3.5.1, 5.7, 6.3.4 (example), 12.7.1, 15.6.2, 15.6.3 with its example, 15.6.6, 15.6.7 (example), 16.4 |
 
 - LIBRARY 5.1, STATUS and DIAGNOSTICS change with it; `docs/examples/WholeValueReplacement` and Milestone 17 are in the unit. GUIDE and SPECJ wait for the owner's order.
+
+## 2026-12-29 — As Naming closed
+
+An agent that wrote nothing of the plan or of Q-1747 went through the whole file on dev f3e97fbd2 (`artifacts/units/k-owner/w722/asname-last/check.md`): 91 items, 88 met, 3 not applicable, no defect found.
+
+- `Changes/2026-10-20 As Naming Syntax and Implementation Plan.md`: 取り込み済み (closed 2026-12-29), moved from `implementing/` with a status line added; the whole file is now frozen. Its rules are in SPEC as the entry of the same day above lists them.
+- After the first reading: six clause rules had no stored test (S2b); they have one now (W-722). The parser benchmarks of §5 ran beside other work and show nothing; the quiet slot of W-721 (warm and cold, all within) stands for them.
+- Departure: §3.1's `RecordRecovery` was not built (DECISIONS R7-M783).
+- GUIDE and SPECJ have the new forms already.

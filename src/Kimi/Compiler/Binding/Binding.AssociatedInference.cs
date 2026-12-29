@@ -542,9 +542,9 @@ public sealed partial class Binding
     private void RecordInferenceProblem(BoundConformancePath path, BoundType required, InferenceProblem problem, FunctionKoto source, Koto? detail = null)
     {
         var run = this.inferenceOpen.Run!;
-        if (!run.Records)
+        if (!run.Records || run.Waits || this.GivenUp)
         {
-            return; // R7-C4: only the root's frozen run records (a held run's problems are its hold's).
+            return; // R7-C4: only the root's frozen run records (a held run's problems are its hold's), in its sources' order.
         }
 
         run.ProblemTypes.Clear();
@@ -1185,6 +1185,9 @@ public sealed partial class Binding
         // The run's last read of a value with no Type under its hold, the head of its list (Binding's inferenceReads), or -1.
         internal int ValueReads { get; set; } = -1;
 
+        // Whether a source that the run has left read a state with no answer (NextSource).
+        internal bool Waits { get; set; }
+
         internal Dictionary<AssociatedBinding, List<(AssociatedEvidence Source, BoundType Type)>> Usable { get; } = new(ReferenceEqualityComparer.Instance);
 
         internal List<AssociatedInference> RunPool { get; } = new();
@@ -1207,6 +1210,7 @@ public sealed partial class Binding
             run.Source = null;
             run.Requirement = null;
             run.ValueReads = -1;
+            run.Waits = false;
             run.Component = this.Component;
             foreach (var evidence in run.Evidence.Values)
             {
