@@ -14,7 +14,7 @@ namespace Kimi.Compiler;
 //   Unsupported, Unproven, Structure, Cyclic or Conflict from its constructed members' meets, each compared attribute decided by its domain's own
 //   rule (Origins: OriginDeclaration's substitutions, then the outlives judgment both ways, SPEC 15.6.5; lengths: the normalized expression;
 //   Function Types: quantified Origins paired by position within the pair; pair heads: the admitted set, SPEC 8.3.4, an application
-//   admitting exactly `owner` being its target from its addition); cycles: the class graph's strongly connected components, its
+//   admitting exactly `owner` being its target from its addition, and a Function Type its form over its shape's binder, Spelled); cycles: the class graph's strongly connected components, its
 //   edges a constructor's components and a projection's Contract arguments (SPEC 8.3.3's expansion), Cyclic only through a
 //   constructor edge (R7-C2c2 c2-4b); a Type that is no node is in the class of the node it is congruent with (ClassOf), and two
 //   Types of no class are one by replacement (Same); the
