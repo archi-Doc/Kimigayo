@@ -808,12 +808,12 @@ public sealed partial class Binding
     // are its specification's (ProvePlaced; SPEC 8.5.4). Last, each named signature's (StateEvidence), which no other declaration reads.
     private void PublishEvidence()
     {
-        // SPEC 8.6.1, 8.6.2: a path that its first verification leaves open may rest on what its own column gives (AwaitsConditions). It is evidence while the columns are read: a declared one is
+        // SPEC 8.6.1, 8.6.3: a path that its first verification leaves open may rest on what its own column gives (AwaitsConditions). It is evidence while the columns are read: a declared one is
         // required once they stand, an heir is judged by its own (Unproven).
         for (var i = 0; i < this.impls.InPass.Paths.Count; i++)
         {
             var path = this.impls.InPass.Paths[i];
-            if (this.VerifyAtItsUse(path) == ConstraintProof.Unknown)
+            if (path.InProgram && this.VerifyAtItsUse(path) == ConstraintProof.Unknown)
             {
                 path.IsVerified = true;
             }

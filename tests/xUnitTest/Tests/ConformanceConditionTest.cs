@@ -2725,6 +2725,8 @@ public class ConformanceConditionTest
     [InlineData("Tag{static}, Mark{a}", "Named", "struct Tag {origin a}: Label{a}\n    public init(y: ref{a}/i32): base(y) => ()\n", false)]
     [InlineData("Label{a}, i32", "Named", "", true)]
     [InlineData("Tag{a}, i32", "Named", "struct Tag {origin a}: Label{a}\n    public init(y: ref{a}/i32): base(y) => ()\n", true)]
+    [InlineData("Flag<Label{static}>, Mark{a}", "Copy", "struct Flag<T>\n    Self is Copy when T is Named\n    public let n: i32\n", false)]
+    [InlineData("Flag<Label{a}>, i32", "Copy", "struct Flag<T>\n    Self is Copy when T is Named\n    public let n: i32\n", true)]
     public void AConformanceProvenByItsOwnColumnIsAWayWhileTheColumnsAreRead(string pair, string contract, string declarations, bool owed)
     {
         string[] declared =
