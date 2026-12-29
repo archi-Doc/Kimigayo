@@ -2689,7 +2689,7 @@ public sealed partial class Binding
             var (own, outer) = (this.RegionBody(origin), this.staticCut);
             this.staticCut = false;
             var (next, cased) = this.ReadOnce(origin, own, borrows);
-            row.Varying = cased ? this.VaryingBinders(own) ?? BorrowPattern.None : BorrowPattern.None;
+            row.Varying = cased ? this.VaryingBinders(origin.Binder!) ?? BorrowPattern.None : BorrowPattern.None;
             row.Static = next is null || ReferenceEquals(next, origin) ? null : this.LeadsToStatic(next, borrows, ref row.Varying);
             if (!this.staticCut && this.TableHolds() && this.tableAt == at)
             {

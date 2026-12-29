@@ -1731,7 +1731,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (this.VaryingBinders(origin.Binder) is not { } varying)
+            if (this.VaryingBinders(origin.Binder!) is not { } varying)
             {
                 return false;
             }

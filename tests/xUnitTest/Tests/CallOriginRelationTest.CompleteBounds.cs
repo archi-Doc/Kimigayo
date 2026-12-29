@@ -393,6 +393,21 @@ public partial class CallOriginRelationTest
         string Placed(params string[] lines) => body.Replace("#", string.Concat(lines.Select(x => new string(' ', 4 * depth) + x + "\n")));
     }
 
+    // SPEC 8.15.2, 15.2.3 (PLAN G3963; `g3963/mend/p/ow-*`): an initializer without a block has its struct's scope alone, and is judged in each case of its Property as a method is:
+    // where s is ref, pick's a ends at the borrow of a temporary; where s is owner, at `static`.
+    [Theory]
+    [InlineData("var o: i32 =")]
+    [InlineData("func o(self: ref/Self) -> i32 =>")]
+    public void AnInitializerIsJudgedInEachCaseOfItsProperty(string member)
+    {
+        const string Use = "H.need(H.pick<s/T>(H.make()@s, H.limit@ref))";
+        string At(string cases) => "group H\n    public let limit: i32 = 5\n    public func make() -> i32 => 41\n    public func need<V>(v: V) -> i32\n        V is Owned\n        return 1\n" +
+            "    public func pick<s/T>(v: s{origin a}/i32, w: ref{a}/i32) -> Option<ref{a}/i32>\n        s is owner or ref\n        return .Some(w)\n" +
+            $"struct B<s/T>\n    s is {cases}\n    public {member} {Use}\n    public init() => ()\n" + Main;
+        CompilationTestHelper.AssertRecordsAtLines(member, At("owner or ref"), $"UnprovenConstraint_Kd: public {member} {Use}");
+        CompilationTestHelper.AssertRecordsAtLines(member + "-v", At("owner"), string.Empty);
+    }
+
     // SPEC 10.1, 10.8, 15.3.6 (PLAN G379 (b), G2968; the owner's O-1228 (A), O-1242 (A)): equalities bind a slot of a reference to regions that a later line still bounds, which chooses
     // no function: `T is not Owned` stands, so the reference is ambiguous whatever the later lines store (sofar-*, top-*, clo-*), and `T is not U` over Types that differ in
     // Origins alone is refuted, so the other function is selected (two-id-*). What a lone function's `T is Owned` owes is judged once the body is bound (own-reg-*).

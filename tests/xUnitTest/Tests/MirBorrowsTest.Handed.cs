@@ -357,13 +357,25 @@ public sealed partial class MirBorrowsTest
     [InlineData("T is Owned, Y is Mix", "K is Owned", "static", false)] // lu-ss-of-ab-v
     public void AConstraintOfACalleeRelatesWhatEachPathOfItsUseNeeds(string one, string other, string end, bool kept)
         => Assert.Equal(kept ? "ComparisonLoanConflict_Kd n = 7" : string.Empty, Records(
-            "contract Mix\n    associate W\nstruct S {origin a, origin b}\n    Self is Mix\n    associate Mix.W is Option<ref{b}/ref{a}/i32>\n" +
-            "    public var v: ref{a}/i32\n    public var w: ref{b}/i32\n    public init(v: ref{a}/i32, w: ref{b}/i32)\n        self.v = v\n        self.w = w\n" +
-            $"contract P<U>\ncontract A<U>: P<U>\ncontract B<U>: P<U>\nstruct D<T, K, Y, X, Z>\n    Self is A<X> when {one}\n    Self is B<Z> when {other}\n" +
-            "    public var t: Option<T>\n    public var k: Option<K>\n    public var y: Y\n    public var x: X\n    public var z: Z\n    public init(t: Option<T>, k: Option<K>, y: Y, x: X, z: Z)\n" +
-            "        self.t = t@move\n        self.k = k@move\n        self.y = y@move\n        self.x = x@move\n        self.z = z@move\nfunc need<E>(d: uniq/E) -> ()\n    E is P<i32>\n    return\n" +
+            PathsOfD(one, other) +
             $"func go(xa: ref{{origin a}}/i32) -> i32\n    let p0: Option<ref{{{end}}}/i32> = .None\n    var p = p0\n    let q0: Option<ref{{static}}/i32> = .None\n    var q = q0\n    var n = 5\n    let m = 6\n" +
             "    let y = S.init(n@ref, m@ref)\n    var z = D.init(p@move, q@move, y@move, 1, 2)\n    need(z@uniq)\n    let w = z.y.w\n    n = 7\n    return w@follow\npublic func main() => ()\n"));
+
+    // As above, where s tells which path answers (PLAN G3963; `g3963/mend/p/lu-*`): p's region is `static` where s is owner and ends at l's borrow too where s is ref, so there B's path
+    // alone stands, and by its W z.y.w may keep n's borrow; in a method and in a getter, whose cases are its Property's.
+    [Theory]
+    [InlineData("func got(self: ref/Self) -> i32\n", 2)]
+    [InlineData("computed got: i32\n        get(self: ref/Self) -> i32\n", 3)]
+    public void AConstraintOfACalleeRelatesWhatAPathNeedsInEachCase(string member, int depth)
+    {
+        string At(string cases) => Records("group G\n    public let limit: i32 = 5\n    public func need<E>(d: uniq/E) -> ()\n        E is P<i32>\n        return\n" +
+            PathsOfD("T is Owned", "K is Owned, Y is Mix") + $"struct H<s/T>\n    s is {cases}\n    public init() => ()\n    public {member}" + string.Concat(
+                ((string[])["let l = 41", "let b: ref/i32 = l@ref", "var c: Option<ref{origin y}/i32> = .Some(G.limit@ref)", "let d: Option<s{y}/i32> = .Some(b@follow@s)", "var p: Option<ref{y}/i32> = .None",
+                "let q0: Option<ref{static}/i32> = .None", "var q = q0", "var n = 5", "let m = 6", "let y0 = S.init(n@ref, m@ref)", "var z = D.init(p@move, q@move, y0@move, 1, 2)", "G.need(z@uniq)",
+                "let w = z.y.w", "n = 7", "return w@follow"]).Select(x => $"{new string(' ', 4 * depth)}{x}\n")) + "public func main() => ()\n");
+        Assert.Equal("ComparisonLoanConflict_Kd n = 7", At("owner or ref"));
+        Assert.Equal(string.Empty, At("owner"));
+    }
 
     // As above, of a Type that a requirement gives (`rp-inst/rvm/s-sf-stat-*`): Near's Key asks that A outlives b; A is X.Item at `static` and at n's borrow, so s.y may keep that borrow.
     [Theory]
@@ -1594,6 +1606,14 @@ public sealed partial class MirBorrowsTest
             $"func run<E, X, Y>(e: ref/E, {parameters}) -> ()\n    E is {asked}\n    return\n" +
             $"func go{(given.Contains("F, G", StringComparison.Ordinal) ? "<F, G>" : string.Empty)}(e: ref/{given}, m: ref{{a}}/i32, n: uniq{{a}}/Array<i32>) -> i32\n    {origins}\n" +
             $"    var x: ref{{a}}/i32 = m\n    run(e, {arguments})\n    let r = x\n    n@follow = [1, 2]\n    return r@follow\npublic func main() => ()\n");
+
+    // D states P by A's path under `one` and by B's under `other`; S's W relates its a to its b.
+    private static string PathsOfD(string one, string other)
+        => "contract Mix\n    associate W\nstruct S {origin a, origin b}\n    Self is Mix\n    associate Mix.W is Option<ref{b}/ref{a}/i32>\n" +
+            "    public var v: ref{a}/i32\n    public var w: ref{b}/i32\n    public init(v: ref{a}/i32, w: ref{b}/i32)\n        self.v = v\n        self.w = w\n" +
+            $"contract P<U>\ncontract A<U>: P<U>\ncontract B<U>: P<U>\nstruct D<T, K, Y, X, Z>\n    Self is A<X> when {one}\n    Self is B<Z> when {other}\n" +
+            "    public var t: Option<T>\n    public var k: Option<K>\n    public var y: Y\n    public var x: X\n    public var z: Z\n    public init(t: Option<T>, k: Option<K>, y: Y, x: X, z: Z)\n" +
+            "        self.t = t@move\n        self.k = k@move\n        self.y = y@move\n        self.x = x@move\n        self.z = z@move\nfunc need<E>(d: uniq/E) -> ()\n    E is P<i32>\n    return\n";
 
     private static string OpaqueLender(string declarations, string arguments, string use)
         => $"func see<T>(t: ref/T) -> i32 => 1\nfunc idt<T>(x: ref{{origin p}}/T) -> ref{{p}}/T => x\n{declarations}" +

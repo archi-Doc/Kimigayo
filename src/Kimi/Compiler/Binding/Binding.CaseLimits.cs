@@ -218,15 +218,15 @@ public sealed partial class Binding
         return PairBinder.CaseProduct(binders);
     }
 
-    // SPEC 8.15.2: the borrow patterns a judgment analyzes that reads a region of `definition` (the judgment's definition, declaring every
-    // region a Cased read takes, ValueIn; StaticOrigin), as the pair binders of the definition's cases, CaseCount's list,
+    // SPEC 8.15.2: the borrow patterns a judgment analyzes that reads a region at `at`, whatever body forms it: an accessor and an initializer, which have no function, are
+    // their Property's. They are the pair binders of the cases of the definition around it (Definition, declaring every region a Cased read takes, ValueIn), CaseCount's list,
     // whose admitted set mixes a borrow with another Semantics (PairBinder.MixesBorrow), by its number (PairBinder.Bit), or `owner` with one that is neither it
     // nor a borrow, by the other (PairBinder.Other), a binder without one excluded: each case within them (BorrowPattern.Next) is one pattern. A binder of one kind
     // alone (a borrow: slots of Condition None; `owner` or `raw`: no slot) adds none. None
     // for no definition: a read that is one Origin in every case has the one case-free judgment, under its slot's Condition (StaticOrigin;
     // 8.1.2, 15.6.5). Null outside 1..CaseBound cases, where CheckCaseBound fails the definition: no case is
     // analyzed, and the judgment rests on what it published (NoCaseCause). Within the bound there are at most 64 patterns.
-    private BorrowPattern? VaryingBinders(Koto? definition) => this.ViewPatterns(definition, [])?.Varying;
+    private BorrowPattern? VaryingBinders(Koto at) => this.ViewPatterns(Definition(at), [])?.Varying;
 
     // SPEC 8.15.2: the borrow patterns a retention view (`view`: a partial assignment of whole Semantics by target) admits for a region of
     // `definition`, over VaryingBinders' numbers, both given: the Cases that the view admits, which have of a binder that it assigns the number of
