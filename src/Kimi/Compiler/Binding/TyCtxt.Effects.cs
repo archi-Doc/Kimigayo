@@ -117,6 +117,9 @@ internal sealed partial class TyCtxt
     // SPEC 8.13.3: a body a call of a function with a substitution may run, by index (Binding.Implementation); null past the last.
     internal BindingSymbol? Implementation(BindingSymbol function, Subst? subst, int index) => binding.Implementation(function, subst, index);
 
+    // SPEC 8.13, 15.6.4: a function's verified specializations in their order, by position (Binding.SpecializationAt); null past the last.
+    internal BindingSymbol? SpecializationAt(BindingSymbol function, int index) => binding.SpecializationAt(function, index);
+
     // SPEC 8.13.2: the function whose call contract and ABI a body keeps: a specialization's original, else the function itself.
     internal BindingSymbol? Original(BindingSymbol? function) => binding.SpecializationOriginal(function) ?? function;
 
