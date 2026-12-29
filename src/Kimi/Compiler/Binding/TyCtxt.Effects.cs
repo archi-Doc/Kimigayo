@@ -156,5 +156,9 @@ internal sealed partial class TyCtxt
 
             return copy;
         }
+
+        // Whether a value at a position may be written through: not one behind which no exclusive layer stands, as the declarations show it or the premises
+        // do, that prove a hidden part Copy (SPEC 3.5, 15.6).
+        internal bool Exclusive(in OriginPlace at) => at.Exclusive && (at is not { ExclusiveLayers: 0, Hidden: { } hidden } || !this.Copy(hidden));
     }
 }
