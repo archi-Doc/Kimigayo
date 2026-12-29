@@ -16,7 +16,7 @@ namespace XunitTest;
 // constructions, D-1) are kept on `claude/a5-g216a-t2-tests` and return with U2.2; the comments below may name them.
 public partial class OriginRelationDiagnosticTest
 {
-    private const string PutT = "func put<T>(slot: uniq/T, v: T) => Kimi.Intrinsics.replace(slot, with: v@move)\n";
+    private const string PutT = "func put<T>(slot: uniq/T, v: T) => slot@follow = v@move\n";
 
     private const string MatchNoneArms = "match c\n        true => .None\n        false => .None\n";
 

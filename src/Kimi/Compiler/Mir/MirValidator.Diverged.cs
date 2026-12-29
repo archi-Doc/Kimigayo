@@ -3,7 +3,7 @@
 namespace Kimi.Compiler.Mir;
 
 // A diverging Call's destination (G131, DECISIONS R5-M33).
-// - Responsibility: each local's G131 write bits (DivergingWrite, OtherWrite; G136's follow in MirValidator.Inputs) and, for a Temp
+// - Responsibility: each local's G131 write bits (DivergingWrite, OtherWrite) and, for a Temp
 //   whose only writes are diverging Calls' destinations (Diverging), each read, move or borrow of it in a block a runtime edge reaches
 //   (Diverged, DivergedReads).
 // - Inputs: a body whose blocks were walked, with its locals' write bits. Outputs: a Diverged finding at each such location.
@@ -12,10 +12,10 @@ namespace Kimi.Compiler.Mir;
 internal sealed partial class MirValidator
 {
     private const byte DivergingWrite = 1; // A local's writes (G131): a diverging Call's destination, which MirUses does not report,
-    private const byte OtherWrite = 2; // and any write MirUses reports; G136's bits follow (MirValidator.Inputs.cs).
+    private const byte OtherWrite = 2; // and any write MirUses reports.
 
-    // Whether a local's only writes are diverging Calls' destinations (G131), whatever G136's bits say.
-    private static bool Diverging(byte writes) => (writes & (DivergingWrite | OtherWrite)) == DivergingWrite;
+    // Whether a local's only writes are diverging Calls' destinations (G131).
+    private static bool Diverging(byte writes) => writes == DivergingWrite;
 
     // G131 (DECISIONS R5-M33): a diverging Call writes no destination, so a Temp only such Calls write holds no value at run time and only
     // check-only blocks, which no runtime edge reaches, read, move or borrow it. Any other place, Never-typed or written on another path, is

@@ -34,12 +34,12 @@ public class ParameterNameDefaultTest
     }
 
     [Theory]
-    [InlineData("external => local: i32", "f(3)", true)]
-    [InlineData("external => local: i32", "f(external: 3)", true)]
-    [InlineData("external => local: i32", "f(local: 3)", false)]
-    [InlineData("! external => local: i32 = 7", "f()", true)]
-    [InlineData("! external => local: i32 = 7", "f(3)", false)]
-    [InlineData("! external => local: i32 = 7", "f(external: 3)", true)]
+    [InlineData("external as local: i32", "f(3)", true)]
+    [InlineData("external as local: i32", "f(external: 3)", true)]
+    [InlineData("external as local: i32", "f(local: 3)", false)]
+    [InlineData("! external as local: i32 = 7", "f()", true)]
+    [InlineData("! external as local: i32 = 7", "f(3)", false)]
+    [InlineData("! external as local: i32 = 7", "f(external: 3)", true)]
     public void RenamingUsesOnlyTheExternalName(string parameter, string call, bool accepted)
     {
         var c = MinimalEmissionTest.Analyze("func f(" + parameter + ") -> i32 => local\n" + call);
@@ -47,8 +47,34 @@ public class ParameterNameDefaultTest
         Assert.Equal(accepted, c.Generate(TextWriter.Null));
     }
 
+    // SPEC 7.2.1, F.6.1 to F.6.3: `external as internal` in every header with a ParameterName; its line breaks follow the delimiter
+    // rule (F.4.3), and the tree writes the clause as it was read.
     [Theory]
-    [InlineData("func f(external => local?: i32) => ()")]
+    [InlineData("struct Span\n    let start: i32\n    public init(at as first: i32) => self.start = first\n_ = Span.init(at: 3)")]
+    [InlineData("struct Meter\n    public init() => ()\n    public func read(self, by as n: i32) -> i32 => n\n_ = Meter.init().read(by: 2)")]
+    [InlineData("open struct Base\n    public init() => ()\n    public virtual func score(self: objref/Self, bonus: i32) -> i32 => bonus\nstruct Derived : Base\n    public init() => ()\n    override func score(self: objref/Self, bonus as extra: i32) -> i32 => extra")]
+    [InlineData("contract Scaler\n    func scale(self, by as factor: i32) -> i32\nstruct Double\n    Self is Scaler\n    public init() => ()\n    public func scale(self, by as amount: i32) -> i32 => amount\n_ = Double.init().scale(by: 4)")]
+    [InlineData("func pick<T>(value: T ! by as k: i32) -> i32 => k\nspecialize func pick<i32>(value as v: i32, by as j: i32) -> i32 => v + j\n_ = pick<i32>(1, by: 2)")]
+    [InlineData("group Native\n    #LibraryImport(\"kernel32\", \"QueryPerformanceCounter\")\n    public unsafe func query(count as n: raw/i64) -> i32")]
+    [InlineData("func f(aspect: i32, base1 as aspects: i32 ! limit as n: i32 = aspects) -> i32 => aspect + n\n_ = f(1, 2)")]
+    [InlineData("func f(\n    value as\n    item: i32,\n    other\n    as last: i32\n) -> i32 => item + last\n_ = f(1, other: 2)")]
+    public void AClauseRenamesInEveryNamedHeader(string source)
+    {
+        var c = MinimalEmissionTest.Analyze(source);
+        c.Binding.ReportDiagnostics();
+        Assert.Empty(c.Diagnostics.Finalize().Diagnostics);
+        var written = ParseTestHelper.Unparse(c.Kotonoha);
+        Assert.Contains(" as ", written, StringComparison.Ordinal);
+        var again = ParseTestHelper.ParseSuccess(written);
+        Assert.Equal(written, ParseTestHelper.Unparse(again));
+        Assert.Equal(Names(c.Kotonoha), Names(again));
+
+        static (string, string)[] Names(Kotonoha tree)
+            => KotoTree.Walk(tree.RootKoto).OfType<FunctionKoto>().SelectMany(static x => x.Parameters).Select(static x => (x.ExternalName, x.InternalName)).ToArray();
+    }
+
+    [Theory]
+    [InlineData("func f(external as local?: i32) => ()")]
     [InlineData("let f = func (! x: i32) => x")]
     [InlineData("struct S\n    func f(self?: ref/Self) => ()")]
     [InlineData("contract C\n    func f(x: i32 = 1)")]

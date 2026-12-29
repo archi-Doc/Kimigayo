@@ -382,7 +382,7 @@ public class RawStorageTest
     // `s = uniq` of an adaptation, once for the conversion; a dereferenced swap relates no Origin (S1-h44: both borrows refer to `raw/u8`).
     [InlineData("()\nfunc put(h: uniq/Block)\n    _ = Kimi.Intrinsics.exchange(h@follow.data@uniq, with: null)", "()", "OwningLayerBorrow_Kd: h@follow.data@uniq")]
     [InlineData("()\nfunc put(h: uniq/Block)\n    unsafe => _ = Kimi.Intrinsics.exchange(h@follow.data@uniq, with: null)", "()", "UnnecessaryUnsafeBlock_Kd: unsafe | OwningLayerBorrow_Kd: h@follow.data@uniq")]
-    [InlineData("()\nfunc put(h: uniq/Block, k: uniq/Block)\n    Kimi.Intrinsics.swap(h@follow.data@uniq, k@follow.data@uniq)\n    Kimi.Intrinsics.replace(h@follow.pair@uniq, with: (null, 1))", "()", "OwningLayerBorrow_Kd: h@follow.data@uniq | OwningLayerBorrow_Kd: k@follow.data@uniq | OwningLayerBorrow_Kd: h@follow.pair@uniq")]
+    [InlineData("()\nfunc put(h: uniq/Block, k: uniq/Block)\n    Kimi.Intrinsics.swap(h@follow.data@uniq, k@follow.data@uniq)\n    _ = Kimi.Intrinsics.exchange(h@follow.pair@uniq, with: (null, 1))", "()", "OwningLayerBorrow_Kd: h@follow.data@uniq | OwningLayerBorrow_Kd: k@follow.data@uniq | OwningLayerBorrow_Kd: h@follow.pair@uniq")]
     [InlineData("()\nfunc put(p: raw/Block)\n    unsafe\n        _ = Kimi.Intrinsics.exchange((*p).data@uniq, with: null)", "()", "OwningLayerBorrow_Kd: (*p).data@uniq")]
     [InlineData("()\nfunc put(h: uniq/Block)\n    let s = h@follow.arr.sliceUniq()", "()", "OwningLayerBorrow_Kd: h@follow.arr")]
     [InlineData("()\nstruct M\n    internal var pair: (raw{own}/u8, isize)\n    public init() => self.pair = (null, 1)\n    drop\n        let w = self.pair@uniq", "()", "OwningLayerBorrow_Kd: self.pair@uniq")]

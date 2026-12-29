@@ -151,24 +151,21 @@ public sealed partial class MirBorrowsTest
     }
 
     // SPEC 23.1.2 (R4-M153's revision 3, implementation review 3's N1): a limit record is one failure's, so independent checks at one
-    // subject keep their own records: `replace` destroys s's old value in place, whose destruction passes the bound (err(destroy): the depth
-    // limit), and its W store reaches s, whose guard a stored raw layer a Type argument supplies leaves undecided (its address taken past
-    // the shared c: Z6's named limit R6.1, the located Unsupported_Kd); s's own depth limit, at its declaration, is a third verdict's (the
-    // drop tier). At depth 10 the store's alone. Valid (SPEC 5.4, 15.6.4: c's last use ends r's Loan; G408-B design-rev3 section 2): at
-    // depth 40 replace's contract is Deep (z's `ref` lies 41 entries down), its decided Writes row (s, with) beside that part, so W
-    // reaches the store and the call's verdict joins W's Limit over Deep (the Middle's A5 ruling C4, C5): dev's three records.
+    // subject keep their own records: `s[0] = ..` destroys the old element in place, whose destruction passes the bound (err(destroy): the
+    // depth limit), and s's own depth limit, at its declaration, is another verdict's (the drop tier). Valid at each depth (SPEC 5.4,
+    // 15.6.4: c's last use ends r's Loan; s's raw layer carries nothing a write must judge, S2-h13).
     [Theory]
-    [InlineData(40, "{call} OwnershipDepthLimit_Kd|{s} OwnershipDepthLimit_Kd")] // The call's Unsupported_Kd went at A3b (V by S2-h13: s's raw layer carries nothing W must judge; R4-M147's row).
-    [InlineData(10, "")] // V by S2-h13, FIRST A3b (R4-M147's row).
+    [InlineData(40, "{write} OwnershipDepthLimit_Kd|{s} OwnershipDepthLimit_Kd")]
+    [InlineData(10, "")]
     public void IndependentChecksAtOneSubjectKeepTheirOwnRecords(int depth, string expected)
     {
         const string Wrap = "struct Wrap<E>\n    var value: E\n    public init(value: E) => self.value = value@move\n";
         var value = $"(Wrap.init(c@follow@follow@raw@raw/u8), {Nested("z@ref", depth)})";
-        var (s, call) = ($"var s = {value}", $"Kimi.Intrinsics.replace(s@uniq, with: {value})");
+        var (s, write) = ($"var s = [{value}]", $"s[0] = {value}");
         var c = CompileDepthForm(Prelude + Wrap + "func f()\n    var x = 1\n    var z = 3\n    var w: ref/i32 = x@ref\n    var r = w@uniq\n" +
-            $"    let c = r@ref\n    {s}\n    {call}\n    inspect(w)\n");
+            $"    let c = r@ref\n    {s}\n    {write}\n    inspect(w)\n");
         Assert.Equal(
-            Rows(expected.Replace("{call}", call, StringComparison.Ordinal).Replace("{s}", s, StringComparison.Ordinal)),
+            Rows(expected.Replace("{write}", write, StringComparison.Ordinal).Replace("{s}", s, StringComparison.Ordinal)),
             DepthRecords(c, Analyze(c), "f").Select(static x => $"{x.Line} {x.Code}"));
     }
 }

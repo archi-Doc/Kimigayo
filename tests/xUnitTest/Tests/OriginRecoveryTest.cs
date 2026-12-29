@@ -154,11 +154,11 @@ public partial class OriginRecoveryTest(ITestOutputHelper output)
     [InlineData("func f(x: ref/i32, y: ref{x.z}/i32) -> i32 => 0\n", "InvalidOriginBinding_Kd x.z")]
     [InlineData("func f(x: ref/i32, y: ref{w.z}/i32) -> i32 => 0\n", "InvalidOriginBinding_Kd w.z")]
     [InlineData("func f(x: ref/i32, y: ref{origin q}/i32) -> i32 => 0\n", "")]
-    [InlineData("alias H => Outer<i32>{missing}.Helpers\n" + Outer + "\n", "MissingOriginBinding_Kd missing")]
-    [InlineData("alias H => Outer<i32>.Helpers\n" + Outer + "\n", "InvalidOriginBinding_Kd alias")]
-    [InlineData("alias H => Outer<i32>{s: missing, t: static}.Helpers\nstruct Outer<T> {origin s, origin t}\n    public group Helpers\n        public func identity(value: T) -> T => value@move\n", "MissingOriginBinding_Kd missing")]
-    [InlineData("alias H => Outer<i32>{s: missing}.Helpers\nstruct Outer<T> {origin s, origin t}\n    public group Helpers\n        public func identity(value: T) -> T => value@move\n", "InvalidOriginBinding_Kd alias; MissingOriginBinding_Kd missing")]
-    [InlineData("alias H => Outer<i32>{static}.Helpers\n" + Outer + "\n", "")]
+    [InlineData("alias H = Outer<i32>{missing}.Helpers\n" + Outer + "\n", "MissingOriginBinding_Kd missing")]
+    [InlineData("alias H = Outer<i32>.Helpers\n" + Outer + "\n", "InvalidOriginBinding_Kd alias")]
+    [InlineData("alias H = Outer<i32>{s: missing, t: static}.Helpers\nstruct Outer<T> {origin s, origin t}\n    public group Helpers\n        public func identity(value: T) -> T => value@move\n", "MissingOriginBinding_Kd missing")]
+    [InlineData("alias H = Outer<i32>{s: missing}.Helpers\nstruct Outer<T> {origin s, origin t}\n    public group Helpers\n        public func identity(value: T) -> T => value@move\n", "InvalidOriginBinding_Kd alias; MissingOriginBinding_Kd missing")]
+    [InlineData("alias H = Outer<i32>{static}.Helpers\n" + Outer + "\n", "")]
     public void AnOriginInputThatFailedFirstGivesItsReaderNoRecord(string declarations, string records)
     {
         var source = declarations + "public func main() => ()\n";

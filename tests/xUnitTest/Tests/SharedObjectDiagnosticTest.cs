@@ -37,7 +37,6 @@ public class SharedObjectDiagnosticTest(ITestOutputHelper output)
     [InlineData("owner.value = 9", "owner.value")]
     [InlineData("owner.value += 1", "owner.value")]
     [InlineData("owner@follow.value = 9", "owner@follow.value")]
-    [InlineData("let old = Kimi.Intrinsics.replace(owner@follow@uniq, with: Item.init(2))", "owner@follow")]
     [InlineData("var other = Item.init(2)\nlet old = Kimi.Intrinsics.exchange(owner@follow@uniq, with: other@move)", "owner@follow")]
     public void CountedPayloadsGrantSharedAccessOnly(string operation, string target)
     {
