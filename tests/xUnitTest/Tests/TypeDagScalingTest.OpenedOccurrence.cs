@@ -101,6 +101,31 @@ public partial class TypeDagScalingTest
         }
     }
 
+    // SPEC 8.6.1, 8.9.2 (PLAN G3923; Binding.EvidenceOf): of N conformances of which each holds by the next and by a Callable of its own, compared over regions of its own, a walk of evidence asks at each whether it holds, which
+    // rests on all below, and each comparison reads what the receiver's Type gives by such a walk. A walk proves each once (ProofInRequest), so the references that the proofs of the call read grow by the square, one walk for each Callable.
+    [Fact]
+    public async Task AWalkProvesEachConformanceOfAnOpenedReceiverOnce()
+    {
+        var cancel = TestContext.Current.CancellationToken;
+        var run = Task.Run(() => new[] { 8, 16, 32, 64 }.Select(static n => Work(n, true) - Work(n, false)).ToArray(), cancel);
+        Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(60), cancel)));
+        var work = await run;
+        TestContext.Current.TestOutputHelper?.WriteLine(string.Join(", ", work));
+        Assert.True(work[0] > 0 && work[2] <= 4 * work[1] && work[3] <= 4 * work[2], string.Join(", ", work));
+
+        static int Work(int n, bool calls)
+        {
+            var c = MinimalEmissionTest.Analyze(
+                "contract Gives\nstruct Wh<F, T>\n    Self is Gives when F is Callable<(T) -> i32>\n    public let f: F\n    public let t: T\n" +
+                "struct Wr<F, G, T>\n    Self is Gives when F is Gives, G is Callable<(T) -> i32>\n    public let f: F\n    public let g: G\n    public let t: T\n" +
+                "struct V<K, X>\n    K is Gives\n    X is Copy\n    public let k: K\n    public let x: X\n    public func m(self: ref/Self, x: X) -> i32 => 1\n" +
+                $"func f(v: ref/(V<{string.Concat(Enumerable.Repeat("Wr<", n))}Wh<((ref{{origin a}}/i32) -> i32), ref{{a}}/i32>{string.Concat(Enumerable.Repeat(", ((ref{a}/i32) -> i32), ref{a}/i32>", n))}, ref{{a}}/i32>), x: ref{{a}}/i32) -> i32\n" +
+                $"    return {(calls ? "v.m(x)" : "1")}\npublic func main() => ()\n");
+            Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+            return c.Binding.ReferenceWork;
+        }
+    }
+
     // SPEC 15.3.5, 15.6.4 step 1 (DECISIONS BU-19, PLAN G492-a): the input of a call that opened its receiver stands at the call's regions, so an argument of the same Type differs from it at each
     // Origin position and its first fit fails there (FitsTypeAt). A Tuple doubled N times has 2^N of them, which each walk relates, and keeps, once for each distinct part (enteredParts, fittingParts), so the
     // relation's steps (RelationVisitWork) grow by the same step at each level, the fits of the chain's own `let`s included (ALetDagsRelationWalkStepsGrowEquallyAtEachLevel).

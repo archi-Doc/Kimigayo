@@ -1,26 +1,25 @@
 # Plans being implemented
 
-The plans in this folder are implemented before the items of [PLAN](../dev/PLAN.md). Their progress is recorded on this page only. [Origin Brace Notation](<../archive/Changes/2026-11-29 Origin Brace Notation.md>) landed with W-700 and is closed; so is [Expected Types and Argument Temporaries](<../archive/Changes/2026-11-15 Expected Types and Argument Temporaries.md>), with W-712. The simplification of SPEC (DECISIONS Q48, Q49, Q51) is complete with W-708, so the plans go on (DECISIONS Q56), with two lines of repair beside them in each session until these two have landed too, then one (DECISIONS Q62); until then their runs go first on the machine (DECISIONS Q63). Their branches (Q-1666, Q-1694c, Q-1695), and those of Q-1585, Q-1589, Q-1631 and Q-1633, are written in the old notation; the tool on the branch `tool/b-rel` converts each when its work goes on.
+The plans in this folder are implemented before the items of [PLAN](../dev/PLAN.md). Their progress is recorded on this page only. Closed: [Origin Brace Notation](<../archive/Changes/2026-11-29 Origin Brace Notation.md>) (W-700) and [Expected Types and Argument Temporaries](<../archive/Changes/2026-11-15 Expected Types and Argument Temporaries.md>) (W-712). By the owner's order of 2026-12-29 the eight plans of DECISIONS Q57 have begun (DECISIONS Q82): step 1 is here, steps 2 to 4 wait in [proposals](../proposals/). The branches of Q-1585, Q-1631 and Q-1633 are written in the old notation; the tool on the branch `tool/b-rel` converts each when its work goes on.
 
-Updated: 2026-12-29 (W-715). Neither of the two plans is complete.
+Updated: 2026-12-29 (W-719).
 
-| Order | Plan | Session | What is left |
-| --- | --- | --- | --- |
-| 1 | [G170 PlanB](<2026-10-20 G170 Premise Dependencies and Inference PlanB.md>) | Front | Q-1666, then the last check and measurement |
-| 2 | [G172](<2026-10-20 G172 Associated Value Inference Plan.md>) | Front, Middle | Q-1724, then the plan can close |
+| Plan | Session | What is left |
+| --- | --- | --- |
+| [G170 PlanB](<2026-10-20 G170 Premise Dependencies and Inference PlanB.md>) | Front | **Frozen** (DECISIONS Q83): its last unit, Q-1666 |
+| [G172](<2026-10-20 G172 Associated Value Inference Plan.md>) | Middle | Q-1724, part 1, then the plan can close |
+| [Unlabeled Exit](<2026-10-17 Unlabeled Exit from Do B.md>) | Front | Q-1746: U1 and U2 are built and reviewed now; U3 |
+| [As Naming](<2026-10-20 As Naming Syntax and Implementation Plan.md>) | Front | Q-1747: S0 and S1 are done (W-718); S2 to S6, being built, land in one window behind U2 of Unlabeled Exit; S7 |
+| [Published Copy Verdicts](<2026-11-03 Published Copy Verdicts Plan.md>) | Middle, Back | U4 is done (W-719), and U0, the comparison of the new rule with today's answers; Q-1748: U1, being built, and U2; Q-1749 (U3, Back) |
+| [At Operations](<2026-12-28 At Operations and Implementation Plan.md>) | Back | Step 1 is AT1, Q-1750; AT2 to AT5 are step 2, after Accessor Result Contracts |
 
 ## 1. G170 PlanB
 
-**Left**
+**Frozen** by the owner on 2026-12-29 (DECISIONS Q83).
 
-- **PLAN G3285, Q-1666:** its second commit, together with the third and the fourth. It is built and joined with W-708. The fault of its third refusal (a premise read through a projection was filed under one of its two names) is mended, by the owner's O-1319. Its fourth review refused it on 2026-12-29: a declaration under a premise that no Type can meet, because a Contract's own statements make `Self` a Type without that Contract, is accepted (`artifacts/units/f-repairs/g170c2/rv7.md`; no leak). By the owner's answer (DECISIONS Q70) the Contract's own check asks it once; that is built next.
-- **The end:** the last check of every item, and the last measurement.
+**Left:** Q-1666 (PLAN G3285, G3490, G3500), then the last check and measurement.
 
-**Done**
-
-- Q-1612 and the leak repair Q-1637, which it needed first (W-672); Q-1609 and Q-1613 (W-678).
-- PLAN G3285: the first commit (Q-1476, W-685). The fifth is not needed: the rule of the second covers it.
-- The missing tests and the measuring tool (Q-1655, W-681), and the first check of every item.
+**Done:** Q-1612 with Q-1637 (W-672); Q-1609 and Q-1613 (W-678); Q-1476, the first commit of PLAN G3285 (W-685); the missing tests and the measuring tool (Q-1655, W-681), and the first check of every item.
 
 ## 2. G172 Associated Value Inference
 
