@@ -21,7 +21,7 @@ public class ContainerNestingTest
 
     [Theory]
     [InlineData("struct Outer<T> {origin source}\n    public group Helpers\n        public func identity(value: T) -> T => value@move\nfunc f() -> i32\n    let result = Outer<i32>{static}.Helpers.identity(42)\n    return result")]
-    [InlineData("alias H => (Outer<i32>{static}.Helpers)\nstruct Outer<T> {origin source}\n    public group Helpers\n        public func identity(value: T) -> T => value@move\nlet x = H.identity(42)")]
+    [InlineData("alias H = (Outer<i32>{static}.Helpers)\nstruct Outer<T> {origin source}\n    public group Helpers\n        public func identity(value: T) -> T => value@move\nlet x = H.identity(42)")]
     [InlineData("contract C\nstruct Outer<T>\n    public struct Inner\n        Self is C when T is Copy\nfunc accept<T>(value: T)\n    T is C\n    ()\naccept(Outer<i32>.Inner.init())")]
     [InlineData("struct Outer\n    private struct Hidden\n    public struct Inner\n        private func use(value: Hidden) => ()")]
     [InlineData("open struct Outer\n    protected struct Inner")]
@@ -39,7 +39,7 @@ public class ContainerNestingTest
     [InlineData("struct View<T> {origin source}\n    public struct Tag {origin local}\nfunc f<T>(value: View<T>.Tag) => ()")]
     [InlineData("open struct Base<T>\n    public struct Node\nstruct Derived: Base<i32>\nfunc f(value: Derived.Node) => ()")]
     [InlineData("alias Outer<i32>.Helpers\nstruct Outer<T>\n    public group Helpers\n        public struct Tag\nfunc f(value: Tag) => ()")]
-    [InlineData("alias H => Outer<i32>.Helpers\nstruct Outer<T>\n    public group Helpers\n        public struct Tag\nfunc f(value: H.Tag) => ()")]
+    [InlineData("alias H = Outer<i32>.Helpers\nstruct Outer<T>\n    public group Helpers\n        public struct Tag\nfunc f(value: H.Tag) => ()")]
     [InlineData("alias Outer<i32>.Helpers\nalias Outer<i32>.Helpers\nstruct Outer<T>\n    public group Helpers\n        public struct Tag\nfunc f(value: Tag) => ()")]
     [InlineData("struct Family<T>\n    public contract Marker\nstruct Good\n    Self is Family<i32>.Marker\n    Self is Family<string>.Marker")]
     [InlineData("struct Family<T>\n    public contract Sink\n        func write(value: T)\nstruct Writer\n    Self is Family<i32>.Sink\n    public func write(value: i32) => ()")]
@@ -77,8 +77,8 @@ public class ContainerNestingTest
     [InlineData("struct Outer<T>\n    T is Copy\n    public struct Tag\nstruct NonCopy\nfunc f(value: Outer<NonCopy>.Tag) => ()")]
     [InlineData("struct Outer<T>\n    public group Helpers\n        public func echo(value: T) -> T => value\nlet result = Outer.Helpers.echo(1)")]
     [InlineData("alias Outer<i32>.Helpers\nalias Outer<string>.Helpers\nstruct Outer<T>\n    public group Helpers\n        public struct Tag\nfunc f(value: Tag) => ()")]
-    [InlineData("alias H => Outer<i32>.Helpers\nalias H => Outer<string>.Helpers\nstruct Outer<T>\n    public group Helpers")]
-    [InlineData("alias H => Outer<i32>.Helpers\nalias H.Tag\nstruct Outer<T>\n    public group Helpers\n        public struct Tag")]
+    [InlineData("alias H = Outer<i32>.Helpers\nalias H = Outer<string>.Helpers\nstruct Outer<T>\n    public group Helpers")]
+    [InlineData("alias H = Outer<i32>.Helpers\nalias H.Tag\nstruct Outer<T>\n    public group Helpers\n        public struct Tag")]
     [InlineData("struct Family<T>\n    public contract Marker\nstruct Bad<A, B>\n    Self is Family<A>.Marker\n    Self is Family<B>.Marker")]
     [InlineData("struct Family<T>\n    public contract Marker\nstruct Bad\n    Self is Family<i32>.Marker\n    Self is Family<i32>.Marker")]
     [InlineData("struct Family<T>\n    public contract Sink\n        func write(value: T)\nstruct Writer\n    Self is Family<i32>.Sink\n    public func write(value: string) => ()")]
@@ -138,7 +138,7 @@ public class ContainerNestingTest
     [InlineData("alias D<Plain>", false)]
     [InlineData("alias Outer.Sink", false)]
     [InlineData("alias C<i32>.m", false)]
-    [InlineData("alias K => C<i32>", false)]
+    [InlineData("alias K = C<i32>", false)]
     [InlineData("alias C<i32>\nfunc g() -> i32 => m(1)", false)]
     [InlineData("alias C<i32>\nfunc g() -> i32 => make()", false)]
     [InlineData("alias P\nfunc g() -> i32 => make()", false)]
@@ -475,7 +475,7 @@ public class ContainerNestingTest
 
     [Fact]
     public void BoundAliasKeepsFunctionEnvironment()
-        => ScalarEmissionTest.EmitFixture("ContainerNestingAlias", "alias H => Outer<i32>.Helpers\nstruct Outer<T>\n    public group Helpers\n        public func echo(value: T) -> T => value@move\nlet a = H.echo(42)\nif a == 42 => Kimi.Console.writeLine(\"ok\")", "ok\n");
+        => ScalarEmissionTest.EmitFixture("ContainerNestingAlias", "alias H = Outer<i32>.Helpers\nstruct Outer<T>\n    public group Helpers\n        public func echo(value: T) -> T => value@move\nlet a = H.echo(42)\nif a == 42 => Kimi.Console.writeLine(\"ok\")", "ok\n");
 
     [Fact]
     public void NestedEnumConstructionRetainsOuterBindings()

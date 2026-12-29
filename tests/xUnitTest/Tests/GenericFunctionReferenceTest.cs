@@ -76,7 +76,7 @@ public class GenericFunctionReferenceTest
     // SPEC 10.6: a per-call slot's reference wrapped in an anonymous function runs; each call of the anonymous function binds T.
     [InlineData("PerCallWrapped", "struct Node\n    public let v: i32\n    public init(v: i32)\n        self.v = v\n" + Identity + "let h: (ref/Node) -> ref/Node = func (value) => identity(value)\nlet n = Node.init(v: 4)\nrequire h(n@ref).v == 4 else => $abort(\"wrapped\")", "")]
     [InlineData("PerCallWrappedCallable", "func apply<F>(action: ref/F, x: ref/i32) -> ref{x}/i32\n    F is Callable<(ref/i32) -> ref/i32>\n    return action(x)\n" + Identity + "let x: i32 = 5\nrequire apply(func (value) => identity(value), x@ref)@follow == 5 else => $abort(\"callable\")", "")]
-    [InlineData("PerCallWrappedNamed", "func both<T>(first: T ! count => second: i32) -> T => first@move\nlet g: (ref/i32, i32) -> ref/i32 = func (first, second) => both(first, count: second)\nlet n: i32 = 6\nrequire g(n@ref, 1)@follow == 6 else => $abort(\"named\")", "")]
+    [InlineData("PerCallWrappedNamed", "func both<T>(first: T ! count as second: i32) -> T => first@move\nlet g: (ref/i32, i32) -> ref/i32 = func (first, second) => both(first, count: second)\nlet n: i32 = 6\nrequire g(n@ref, 1)@follow == 6 else => $abort(\"named\")", "")]
     [InlineData("PerCallWrappedExclusive", "func second<T>(count: i32, value: T) -> T => value@move\nlet s: (i32, uniq/i32) -> uniq/i32 = func (count, value) => second(count, value)\nvar n: i32 = 7\nrequire s(1, n@uniq)@follow == 7 else => $abort(\"exclusive\")", "")]
     [InlineData("PerCallWrappedTwoInputs", FirstOf + "let f: (ref/i32, ref/i32) -> ref/i32 = func (a, b) => firstOf(a, b)\nlet x: i32 = 1\nlet y: i32 = 2\nrequire f(x@ref, y@ref)@follow == 1 else => $abort(\"two\")", "")]
     [InlineData("PerCallWrappedMember", Counter + "let f: (ref/Counter, ref/i32) -> ref/i32 = func (p1, other) => Counter.pick(p1, other)\nlet c = Counter.init(value: 1)\nlet n: i32 = 4\nrequire f(c@ref, n@ref)@follow == 4 else => $abort(\"member\")", "")]
@@ -179,7 +179,7 @@ public class GenericFunctionReferenceTest
     [InlineData("Callable", "func apply<F>(action: ref/F, x: ref/i32) -> ref{x}/i32\n    F is Callable<(ref/i32) -> ref/i32>\n    return action(x)\n" + Identity + "let x: i32 = 5\nlet r = apply(identity, x@ref)", "identity", "1st", "ref/i32")]
     [InlineData("Assignment", "func first<T>(v: ref/T) -> ref/T => v\n" + Identity + "var g: (ref/i32) -> ref/i32 = first\ng = identity", "identity", "1st", "ref/i32")]
     [InlineData("SecondParameter", "func second<T>(count: i32, value: T) -> T => value@move\nlet s: (i32, uniq/i32) -> uniq/i32 = second", "second", "2nd", "uniq/i32")]
-    [InlineData("Named", "func both<T>(first: T ! count => second: i32) -> T => first@move\nlet g: (ref/i32, i32) -> ref/i32 = both", "both", "1st", "ref/i32")]
+    [InlineData("Named", "func both<T>(first: T ! count as second: i32) -> T => first@move\nlet g: (ref/i32, i32) -> ref/i32 = both", "both", "1st", "ref/i32")]
     // The elided result of S is the meet of both inputs, which the slot bound from the 1st parameter fits.
     [InlineData("TwoInputs", FirstOf + "let f: (ref/i32, ref/i32) -> ref/i32 = firstOf", "firstOf", "1st", "ref/i32")]
     [InlineData("Member", Counter + "let f: (ref/Counter, ref/i32) -> ref/i32 = Counter.pick", "Counter.pick", "2nd", "ref/i32")]

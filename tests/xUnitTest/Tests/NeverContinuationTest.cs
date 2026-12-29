@@ -174,7 +174,6 @@ public class NeverContinuationTest
     [InlineData("see(a[(return 42)]@ref)")]
     [InlineData("bump(a[(return 42)]@uniq)")]
     [InlineData("b[(return 42)].inc()")]
-    [InlineData("Kimi.Intrinsics.replace(a[(return 42)]@uniq, with: \"new\")")]
     [InlineData("let old = Kimi.Intrinsics.exchange(a[(return 42)]@uniq, with: \"new\")")]
     [InlineData("Kimi.Intrinsics.swap(a[(return 42)]@uniq, other@uniq)")]
     public void AnElementBelowADivergingKeyIsUsedAtItsElementType(string statement)
@@ -698,7 +697,7 @@ public class NeverContinuationTest
         c.ReportAnalysis();
         Assert.Equal(string.Empty, MinimalEmissionTest.Problems(c));
         Assert.Equal(
-            [nameof(DiagnosticCode.UnlabeledYieldTarget_Kd), nameof(DiagnosticCode.UnlabeledYieldTarget_Kd)],
+            [nameof(DiagnosticCode.DiscardedTransferTarget_Kd), nameof(DiagnosticCode.DiscardedTransferTarget_Kd)],
             TestDiagnostics.Of(c).Where(static x => x.Severity == DiagnosticSeverity.Error).Select(static x => x.Code));
     }
 

@@ -21,7 +21,7 @@ Source revision: SPEC at `81d0a63d1` (2026-12-28).
 - Choose top-level executable items in exactly one file **or** root-level `public func main() -> ()`.
   Libraries have neither executable top-level items nor automatic startup.
 - Kimi's direct members are open by default: `Array`, `Option`, `Console`, etc.; use `Console.writeLine(text)`.
-  At the file start, `alias A.B` opens direct members; `alias B => A.B` names a module/group qualifier.
+  At the file start, `alias A.B` opens direct members; `alias B = A.B` names a module/group qualifier.
   Aliases are file-local; external modules must be direct project dependencies. `::` starts at the compilation root.
 - Top-level variables and ordinary functions are file-local and take no access modifier. No struct, enum or group
   body can use them, and no named function can use a top-level variable. Put shared functions/data in a `group`.
@@ -100,7 +100,7 @@ A **Place** is storage, such as a local or an element. `T` (= `owner/T`) owns a 
 [Functions §7](spec/07-functions-and-callable-values.md), [control flow §14](spec/14-control-flow.md).
 
 ```kimi
-func scaled(value: i32 ! by => factor: i32 = 2) -> i32 => value * factor
+func scaled(value: i32 ! by as factor: i32 = 2) -> i32 => value * factor
 func doubled(value: i32) -> i32
     return scaled(value, by: 2)
 
@@ -113,7 +113,7 @@ let answer = do => 42
   `yield` for a value-producing `if`/`match`, or `exit to target value` for a labeled `do`.
   Group an `if` inside another's `=>` body: `if a => (if b => 1 else => 2) else => 3`.
 - `!` replaces the comma before required-name parameters. Before it, arguments may be positional or named;
-  after it, names are required. `external => internal` renames a parameter. Defaults control omission separately.
+  after it, names are required. `external as internal` renames a parameter. Defaults control omission separately.
 - `while condition`, `for item in source`, `loop` repeat; `exit` leaves a loop, `continue` advances it.
   `for`/`while` return Unit; a value-used `loop` gets its result from `exit value`.
   Labels: `label outer: loop`, `exit to outer`, `continue to outer`, `yield to choice value`. The introducer

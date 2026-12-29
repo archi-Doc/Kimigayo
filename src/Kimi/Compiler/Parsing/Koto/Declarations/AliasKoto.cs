@@ -44,7 +44,7 @@ public sealed class AliasKoto : DeclarationKoto
         if (this.Name is { } name)
         {
             builder.Append(name);
-            builder.Append(" => ");
+            builder.Append(" = ");
         }
 
         this.TargetSyntax.WriteTo(ref builder);

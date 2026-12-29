@@ -314,4 +314,10 @@ public enum SyntaxForm : ushort
 
     /// <summary>A specialization outside the source root and a group, struct or enum body: in an executable body or a Contract (SPEC 8.13.1, F.6).</summary>
     SpecializationDeclaration,
+
+    /// <summary>The former '=>' of a naming clause: 'as' precedes a parameter's internal Name (SPEC 7.2.1), '=' an alias's target (18.2.1).</summary>
+    NamingArrow,
+
+    /// <summary>An 'as' clause whose internal Name is the external one (SPEC 7.2.1).</summary>
+    NonRenamingClause,
 }

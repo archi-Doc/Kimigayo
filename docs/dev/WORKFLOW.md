@@ -25,16 +25,22 @@ This document owns who plans, designs, reviews, implements and lands a change. P
 
 ## Documents
 
-- Who edits and reviews documents is AGENTS's (Documentation, Editor). A session that needs a document change adds a row with the
-  proposed text to the board's document requests, patch-ready: per document the anchor (the exact opening words of the line it
-  follows or replaces) and the complete new text, quoting the old text where a sentence changes and holding no instruction meant for
-  the Coordinator (DECISIONS Q24). The Coordinator handles the requests when a window opens or closes and every 30 minutes. A
-  message only points at a row that needs an answer.
-- A SPEC sentence that AGENTS (Agent Rule; Documentation) allows without asking the owner is such a request too: the new text, why it is
-  needed and the programs it settles, each with its result today. An independent reader, who wrote neither the sentence nor the unit,
-  checks it against the rest of SPEC, the Principles, DECISIONS and SETTLED. It lands only when that reader accepts it, before the unit or
-  with it, and the Coordinator names it in the next report to the owner (DECISIONS Q47). The owner is asked first where it would refuse a
-  program that is accepted today and that is valid by either of the disputed readings ([Owner decisions](#owner-decisions)).
+- Who edits and reviews documents is AGENTS's (Documentation, Editor); what each document owns and when it changes is the
+  [docs map](../README.md#upkeep)'s. A session that needs a document change adds a row with the proposed text to the board's document
+  requests, patch-ready: per document the anchor (the exact opening words of the line it follows or replaces) and the complete new text,
+  quoting the old text where a sentence changes and holding no instruction meant for the Coordinator (DECISIONS Q24). The Coordinator
+  handles the requests when a window opens or closes and every 30 minutes. A message only points at a row that needs an answer.
+- **SPEC without a question.** Two kinds of sentence go into SPEC without asking the owner first, where no valid program accepted today is
+  refused: one that only removes an ambiguity (AGENTS, Agent Rule), and one that a decided feature needs, where no defect is being fixed.
+  Any other gap or improvement is reported without rewriting the rules; what suspends the unit is in [Owner decisions](#owner-decisions).
+  Each of the two is a request like any other: the new text, why it is needed and the programs it settles, each with its result today. An
+  independent reader, who wrote neither the sentence nor the unit, checks it against the rest of SPEC, the Principles, DECISIONS and
+  SETTLED. It lands only when that reader accepts it, before the unit or with it, and the Coordinator names it in the next report to the
+  owner (DECISIONS Q47). The owner is asked first where it would refuse a program that is accepted today and that is valid by either of the
+  disputed readings ([Owner decisions](#owner-decisions)).
+- **A revision of SPEC** states its rationale and how the Principles hold, and updates the affected authoritative chapters, examples, tests
+  and milestone programs together; translations, guides and history still need their own explicit scope. Pre-alpha changes need no version
+  bump.
 - A DECISIONS entry is drafted by the implementer, in a request row or in its state file (its notes on progress and the next step), and
   landed by the Coordinator in the window that lands the unit. Code and test comments cite only numbered entries: until its entry is
   numbered, a unit's comments cite the SPEC section or the owning contract, and the entry names the code sites. No commit only inserts a
@@ -82,9 +88,14 @@ This document owns who plans, designs, reviews, implements and lands a change. P
    into that decision (its callers and sibling forms) and the axes on which those paths differ, covering every input the decision reads
    (the value's Origin kinds such as `static`, its arguments, call candidates and captures); it crosses the axes pairwise into realistic
    twins labelled from SPEC before any output is read, adds the program sets generated from owner decisions on that decision, and runs
-   them on the base. The members the base gets wrong are fixed together, by one rule in the owning component; a member beyond the unit,
-   and a local patch for wrong code that cannot wait, follow AGENTS (Implementation Design). The family set joins the unit's checks and
-   the checks of every later change to that decision. The sweep is bounded by the decision and by realistic code, not by the compiler.
+   them on the base. The members the base gets wrong are fixed together, by one rule in the owning component. The family set joins the
+   unit's checks and the checks of every later change to that decision. The sweep is bounded by the decision and by realistic code, not by
+   the compiler.
+   - An open family is closed with a representation every path passes through (a Type, an IR form, a published column) or a whitelist,
+     every other operation a located `Unsupported_Kd`.
+   - If the common fix exceeds the unit, the `Unsupported_Kd` or open issue is kept and the proposed change recorded in PLAN.
+   - A second fix for a related symptom means the cause was missed: the analysis is made one level higher and both fixes are replaced.
+   - When a local patch is allowed is AGENTS's (Implementation Design).
 2. The planning session classifies the change; a reviewer who finds the class wrong reports it as a blocking finding.
 3. A Major change gets a short design as one chain: the required meaning (the SPEC rule and the forms it governs) → what the
    representation lacks or wrongly allows → the owning component that decides it → what becomes unnecessary. It lists the sites
@@ -137,7 +148,7 @@ This document owns who plans, designs, reviews, implements and lands a change. P
      review and its unit checks.
   2. **Every repair after that**, whatever asks for it (a finding, a failed check, a stop, an owner answer, a merge), is a revision round
      on the difference only:
-     - **design:** the lines of the design that the repair changes, never the design again. Where AGENTS asks to redo an analysis (a
+     - **design:** the lines of the design that the repair changes, never the design again. Where an analysis is to be redone (a
        symptom fix, a second fix of a related symptom, a second rejection), it is the analysis of that one decision, not of the unit;
      - **implementation:** the difference, by the same implementer, resumed, from the findings and its own state file;
      - **review:** the same reviewer reads the difference since the head it saw, the functions it changes, their direct callers and the
@@ -299,7 +310,8 @@ At any point, suspend the unit and ask the owner on finding:
 - a contradiction in the specification that no DECISIONS entry or owner answer settles, or a SPEC change that would refuse a valid program
   accepted today;
 - a realistic valid program that dev accepts and the change refuses, where that cannot be fixed (AGENTS, Agent Rule);
-- a significant measured slowdown of compilation or generated code;
+- a significant measured slowdown of generated code (a rise of compile time starts a repair unit instead: AGENTS, Performance and
+  Compiler Structure);
 - a way to make the specification simpler and cleaner by unifying concepts;
 - a unit that does not converge, except on record selection: about diagnostics the owner is asked only acceptance, soundness and SPEC
   questions, and the planning session decides which records a rejected program reports (DECISIONS Q13);

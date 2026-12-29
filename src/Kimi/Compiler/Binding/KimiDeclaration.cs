@@ -48,7 +48,6 @@ public enum KimiDeclarationId : byte
     Sealed,
     ObjectPayload,
     PrimitiveInteger,
-    Replace,
     Exchange,
     Swap,
     MakeObj,

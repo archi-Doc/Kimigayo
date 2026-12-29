@@ -13,8 +13,8 @@ namespace Kimi.Compiler.Mir;
 //   (IsValid) and its first step admitted by its root's Type, each Place MirUses reports (Place) and a diverging Call's destination,
 //   which it does not (MirValidator.Calls); and a Result local read only by the whole Move that delivers it into _0 (DECISIONS R4-M132).
 // - Inputs: the body's tables; each location's Places with their access, and a diverging Call's destination without one. Outputs:
-//   StaticSlot, Local, TargetRange, Scope, Opaque, Projection, UnknownKind and Place findings; a written root's write bits for G131 and G136
-//   (MirValidator.Diverged, MirValidator.Inputs); a valid Place for G191's rule of its static root (MirValidator.Statics) and for the
+//   StaticSlot, Local, TargetRange, Scope, Opaque, Projection, UnknownKind and Place findings; a written root's write bits for G131
+//   (MirValidator.Diverged); a valid Place for G191's rule of its static root (MirValidator.Statics) and for the
 //   shared layers it passes (MirValidator.SharedPaths).
 // - Invariants: Tables returns false exactly when a projection chain or an Opaque site cannot be walked, and Validate then stops; a
 //   scope chain that cannot be walked marks the body Unscoped, so Validate runs every check but Entries and SharedPath.
@@ -49,7 +49,6 @@ internal sealed partial class MirValidator
             if ((access & MirAccess.Writes) != 0 && place.Root >= 0)
             {
                 writes[place.Root] |= OtherWrite;
-                this.Write(place);
             }
 
             this.SharedPath(place, access, kind);

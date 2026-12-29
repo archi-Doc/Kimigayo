@@ -27,9 +27,9 @@ public partial class ModuleBindingTest
     [Theory]
     [InlineData("public func main() => Lib.Api.value()", true)]
     [InlineData("alias Lib.Api\npublic func main() => value()", true)]
-    [InlineData("alias A => Lib.Api\npublic func main() => A.value()", true)]
-    [InlineData("alias L => ::Lib\npublic func main() => L.Api.value()", true)]
-    [InlineData("alias A => Lib.Api\npublic func main() => Lib.A.value()", false)]
+    [InlineData("alias A = Lib.Api\npublic func main() => A.value()", true)]
+    [InlineData("alias L = ::Lib\npublic func main() => L.Api.value()", true)]
+    [InlineData("alias A = Lib.Api\npublic func main() => Lib.A.value()", false)]
     [InlineData("public func main() => ::Lib.Api.value()", true)]
     [InlineData("public func main() => Api.value()", false)]
     [InlineData("public func main() => value()", false)]
@@ -303,10 +303,10 @@ public partial class ModuleBindingTest
     [InlineData("a09t", "alias Box<i32>.T\npublic struct Box<T>\n    public init() => ()\n    public func make() -> i32 => 1\nfunc g() => ()", "UnresolvedBinding_Kd", 6, "Box<i32>.T")]
     [InlineData("a06s", "alias A.B\npublic struct A<T>\n    public group B\n        public func helper() -> i32 => 1\npublic struct A<T, U>\n    public group B\n        public func helper() -> i32 => 1\nfunc g() -> i32 => helper()", "InvalidTypeFormation_Kd", 6, "A")]
     [InlineData("m01i", "alias Missing.Inner\nfunc g() => ()", "UnresolvedBinding_Kd", 6, "Missing")]
-    [InlineData("m02i", "alias O => Missing.Inner\nfunc g() => ()", "UnresolvedBinding_Kd", 11, "Missing")]
+    [InlineData("m02i", "alias O = Missing.Inner\nfunc g() => ()", "UnresolvedBinding_Kd", 10, "Missing")]
     [InlineData("m04i", "alias Missing.Inner\npublic struct Box\n    public func make() -> i32 => 1\nfunc g() -> i32 => make()", "UnresolvedBinding_Kd", 6, "Missing")]
     [InlineData("m07i", "alias Kimi.Nope.Inner\nfunc g() => ()", "UnresolvedBinding_Kd", 6, "Kimi.Nope")]
-    [InlineData("a03i", "alias K => Kimi\nalias Output => K.Console", "UnresolvedBinding_Kd", 32, "K")]
+    [InlineData("a03i", "alias K = Kimi\nalias Output = K.Console", "UnresolvedBinding_Kd", 30, "K")]
     [InlineData("m09i", "alias Lib.Heir.Tools\nfunc g() => value()", "UnresolvedBinding_Kd", 6, "Lib.Heir.Tools")]
     [InlineData("m10i", "alias Own.Tools\nstruct Own : Lib.Base\n    public init() : base() => ()\nfunc g() => value()", "UnresolvedBinding_Kd", 6, "Own.Tools")]
     [InlineData("m10v", "alias Lib.Base.Tools\nstruct Own : Lib.Base\n    public init() : base() => ()\nfunc g() => value()", null, 0, null)]
@@ -879,8 +879,8 @@ public partial class ModuleBindingTest
     }
 
     [Theory]
-    [InlineData("alias Lib => Kimi.Console", true)]
-    [InlineData("alias Lib => ::Lib", false)]
+    [InlineData("alias Lib = Kimi.Console", true)]
+    [InlineData("alias Lib = ::Lib", false)]
     public void DependencyQualifierHidingUsesResolvedIdentity(string source, bool warns)
     {
         var c = Create(source, "public group Api");
@@ -892,7 +892,7 @@ public partial class ModuleBindingTest
     [Fact]
     public void NamedAliasKeepsDependencyDefinitionDefaults()
     {
-        var c = Create("alias A => Lib.Api\npublic func main() => A.value()", "public group Api\n    public func value() => writeLine(\"library\")", configure: (_, library) => library.Alias = ["Kimi.Console"]);
+        var c = Create("alias A = Lib.Api\npublic func main() => A.value()", "public group Api\n    public func value() => writeLine(\"library\")", configure: (_, library) => library.Alias = ["Kimi.Console"]);
         Assert.True(c.Bind().IsComplete);
         Assert.True(c.Binding.CheckStartup(OutputKind.Application).IsComplete);
         Assert.True(c.Analyze().IsVerified);

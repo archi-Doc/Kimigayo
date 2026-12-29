@@ -49,7 +49,7 @@ public class ReceiverShorthandTest
     [InlineData("struct S\n    func f(self, self) => ()")]
     [InlineData("struct S\n    func f(self = missing) => ()")]
     [InlineData("struct S\n    func f(self?) => ()")]
-    [InlineData("struct S\n    func f(! other => self) => ()")]
+    [InlineData("struct S\n    func f(! other as self) => ()")]
     [InlineData("struct S\n    init(self) => ()")]
     [InlineData("struct S\n    func f(! value) => ()")]
     public void ShorthandDoesNotRelaxOtherParameterRules(string source)

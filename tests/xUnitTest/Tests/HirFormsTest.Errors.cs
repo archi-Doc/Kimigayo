@@ -393,36 +393,47 @@ public sealed partial class HirFormsTest
     // constructs were Unresolved or `()` and Completes, with a TypeMismatch_Kd at each operand that is not Unit. SPEC 10.5.4 (DECISIONS
     // BU-109): an anonymous function's single-item body keeps the context fixed before it, so a result inferred as Unit leaves it in
     // Value Context (r21, r23, t5: valid; fail-before: row 10 at each yield beside its non-null row, and r23's `if` Diverges), while Unit
-    // written (t2) or fixed by the expected Type (t1) or the parameter (t3) discards it.
+    // written (t2) or fixed by the expected Type (t1) or the parameter (t3) discards it. An unlabeled exit to a discarded do goes by the
+    // same rule at each position that discards one (do1 to do6, T), also inside a used one (do8), and completes neither it nor a loop around
+    // it (do9); fail-before: the loop around it took it, or none (InvalidJumpTarget_Kd).
     [Theory]
-    [InlineData("func f(a: i32)\n    if a > 0\n        yield 1\n    else\n        yield 2\n", "if a > 0: Never Diverges", "UnlabeledYieldTarget_Kd 3:9, UnlabeledYieldTarget_Kd 5:9")]
-    [InlineData("func f(a: i32) -> i32\n    if a > 0\n        yield 1\n    else\n        yield 2\n", "if a > 0: Never Diverges", "UnlabeledYieldTarget_Kd 3:9, UnlabeledYieldTarget_Kd 5:9")]
-    [InlineData("func f(a: i32) -> i32\n    if a > 0\n        yield 1\n    else\n        yield 2\n    return 0\n", "if a > 0: Never Diverges", "UnlabeledYieldTarget_Kd 3:9, UnlabeledYieldTarget_Kd 5:9")]
-    [InlineData("func f(a: bool)\n    if a\n        yield ()\n    else\n        yield\n    ()\n", "if a: Never Diverges", "UnlabeledYieldTarget_Kd 3:9, UnlabeledYieldTarget_Kd 5:9")]
-    [InlineData("func f(a: i32)\n    match a\n        0 => yield 1\n        _ => yield 2\n", "match a: Never Diverges", "UnlabeledYieldTarget_Kd 3:14, UnlabeledYieldTarget_Kd 4:14")]
-    [InlineData("func f(a: i32) -> i32\n    var x: i32\n    if a > 0\n        yield 1\n    else\n        yield 2\n    return x\n", "if a > 0: Never Diverges", "UnlabeledYieldTarget_Kd 4:9, UnlabeledYieldTarget_Kd 6:9")]
-    [InlineData("func r1(a: i32)\n    label s: if a > 0\n        yield to s ()\n    else\n        yield 1\n", "if a > 0: () Completes", "UnlabeledYieldTarget_Kd 5:9")]
-    [InlineData("func r2(a: i32) -> i32\n    let v = if a > 0\n        if a > 1\n            yield 5\n        yield 1\n    else => 2\n    return v\n", "if a > 0: i32 Completes; if a > 1: () Completes", "UnlabeledYieldTarget_Kd 4:13")]
-    [InlineData("func r4(a: i32) -> i32\n    let v = if a > 0\n        if a > 1\n            yield 5\n        else\n            yield 6\n        ()\n    else => 2\n    return v\n", "if a > 0: i32 Completes; if a > 1: Never Diverges", "UnlabeledYieldTarget_Kd 4:13, UnlabeledYieldTarget_Kd 6:13")]
-    [InlineData("func r15(a: i32) -> i32\n    let v = if a > 0\n        if a > 1\n            yield \"s\"\n        yield 1\n    else => 2\n    return v\n", "if a > 0: i32 Completes; if a > 1: () Completes", "UnlabeledYieldTarget_Kd 4:13")]
-    [InlineData("func r19(a: i32) -> Array<i32>\n    let xs: Array<i32> = [1, 2]\n    if a > 0\n        yield xs\n    else\n        ()\n    return xs\n", "if a > 0: () Completes", "TransferRequired_Kd 4:15, TransferRequired_Kd 7:12, UnlabeledYieldTarget_Kd 4:9")]
+    [InlineData("func f(a: i32)\n    if a > 0\n        yield 1\n    else\n        yield 2\n", "if a > 0: Never Diverges", "DiscardedTransferTarget_Kd 3:9, DiscardedTransferTarget_Kd 5:9")]
+    [InlineData("func f(a: i32) -> i32\n    if a > 0\n        yield 1\n    else\n        yield 2\n", "if a > 0: Never Diverges", "DiscardedTransferTarget_Kd 3:9, DiscardedTransferTarget_Kd 5:9")]
+    [InlineData("func f(a: i32) -> i32\n    if a > 0\n        yield 1\n    else\n        yield 2\n    return 0\n", "if a > 0: Never Diverges", "DiscardedTransferTarget_Kd 3:9, DiscardedTransferTarget_Kd 5:9")]
+    [InlineData("func f(a: bool)\n    if a\n        yield ()\n    else\n        yield\n    ()\n", "if a: Never Diverges", "DiscardedTransferTarget_Kd 3:9, DiscardedTransferTarget_Kd 5:9")]
+    [InlineData("func f(a: i32)\n    match a\n        0 => yield 1\n        _ => yield 2\n", "match a: Never Diverges", "DiscardedTransferTarget_Kd 3:14, DiscardedTransferTarget_Kd 4:14")]
+    [InlineData("func f(a: i32) -> i32\n    var x: i32\n    if a > 0\n        yield 1\n    else\n        yield 2\n    return x\n", "if a > 0: Never Diverges", "DiscardedTransferTarget_Kd 4:9, DiscardedTransferTarget_Kd 6:9")]
+    [InlineData("func r1(a: i32)\n    label s: if a > 0\n        yield to s ()\n    else\n        yield 1\n", "if a > 0: () Completes", "DiscardedTransferTarget_Kd 5:9")]
+    [InlineData("func r2(a: i32) -> i32\n    let v = if a > 0\n        if a > 1\n            yield 5\n        yield 1\n    else => 2\n    return v\n", "if a > 0: i32 Completes; if a > 1: () Completes", "DiscardedTransferTarget_Kd 4:13")]
+    [InlineData("func r4(a: i32) -> i32\n    let v = if a > 0\n        if a > 1\n            yield 5\n        else\n            yield 6\n        ()\n    else => 2\n    return v\n", "if a > 0: i32 Completes; if a > 1: Never Diverges", "DiscardedTransferTarget_Kd 4:13, DiscardedTransferTarget_Kd 6:13")]
+    [InlineData("func r15(a: i32) -> i32\n    let v = if a > 0\n        if a > 1\n            yield \"s\"\n        yield 1\n    else => 2\n    return v\n", "if a > 0: i32 Completes; if a > 1: () Completes", "DiscardedTransferTarget_Kd 4:13")]
+    [InlineData("func r19(a: i32) -> Array<i32>\n    let xs: Array<i32> = [1, 2]\n    if a > 0\n        yield xs\n    else\n        ()\n    return xs\n", "if a > 0: () Completes", "DiscardedTransferTarget_Kd 4:9, TransferRequired_Kd 4:15, TransferRequired_Kd 7:12")]
     [InlineData("func r19c(a: i32) -> Array<i32>\n    let xs: Array<i32> = [1, 2]\n    loop\n        yield xs\n", "loop: Never Diverges", "InvalidJumpTarget_Kd 4:9, TransferRequired_Kd 4:15")]
-    [InlineData("func p12(a: i32) -> i32\n    if a > 0\n        yield 1\n    else\n        ()\n", "if a > 0: () Completes", "FunctionFallthrough_Kd 2:5, UnlabeledYieldTarget_Kd 3:9")]
+    [InlineData("func p12(a: i32) -> i32\n    if a > 0\n        yield 1\n    else\n        ()\n", "if a > 0: () Completes", "DiscardedTransferTarget_Kd 3:9, FunctionFallthrough_Kd 2:5")]
     [InlineData("func p4(a: i32)\n    label s: if a > 0\n        yield to s 1\n    else\n        ()\n", "if a > 0: () Completes", "TypeMismatch_Kd 3:20")]
     [InlineData("func p5(a: i32)\n    label s: if a > 0\n        yield to s ()\n    else\n        ()\n", "if a > 0: () Completes", "")]
     [InlineData("func r21(c: bool)\n    let g = func [c] () => if c => yield () else => ()\n    g()\n", "if c => yield (): () Completes", "")]
     [InlineData("func r23(c: bool)\n    let g = func [c] () => if c => yield () else => yield ()\n    g()\n", "if c => yield (): () Completes", "")]
     [InlineData("func t5(c: bool)\n    let g = func [c] () => match c\n        true => yield ()\n        false => ()\n    g()\n", "match c: () Completes", "")]
-    [InlineData("func t1(c: bool)\n    let g: () -> () = func [c] () => if c => yield () else => ()\n    g()\n", "if c => yield (): () Completes", "UnlabeledYieldTarget_Kd 2:46")]
-    [InlineData("func t2(c: bool)\n    let g = func [c] () -> () => if c => yield () else => ()\n    g()\n", "if c => yield (): () Completes", "UnlabeledYieldTarget_Kd 2:42")]
-    [InlineData("func run(f: () -> ()) => f()\nfunc t3(c: bool) => run(func [c] () => if c => yield () else => ())\n", "if c => yield (): () Completes", "UnlabeledYieldTarget_Kd 2:48")]
+    [InlineData("func t1(c: bool)\n    let g: () -> () = func [c] () => if c => yield () else => ()\n    g()\n", "if c => yield (): () Completes", "DiscardedTransferTarget_Kd 2:46")]
+    [InlineData("func t2(c: bool)\n    let g = func [c] () -> () => if c => yield () else => ()\n    g()\n", "if c => yield (): () Completes", "DiscardedTransferTarget_Kd 2:42")]
+    [InlineData("func run(f: () -> ()) => f()\nfunc t3(c: bool) => run(func [c] () => if c => yield () else => ())\n", "if c => yield (): () Completes", "DiscardedTransferTarget_Kd 2:48")]
+    [InlineData("func do1(c: bool)\n    do => exit\n    (label a: do => exit 1)\n    unsafe => do => exit\n    require c else => do => exit\n", "do => exit: Never Diverges; do => exit 1: Never Diverges; do => exit: Never Diverges; do => exit: Never Diverges", "DiscardedTransferTarget_Kd 2:11, DiscardedTransferTarget_Kd 3:21, DiscardedTransferTarget_Kd 4:21, DiscardedTransferTarget_Kd 5:29")]
+    [InlineData("func do2(c: bool)\n    for i in 0..3 => do => exit\n    while c => do => exit\n    defer => do => exit\n    loop => do => exit\n", "do => exit: Never Diverges; do => exit: Never Diverges; do => exit: Never Diverges; loop => do => exit: Never Diverges; do => exit: Never Diverges", "DiscardedTransferTarget_Kd 2:28, DiscardedTransferTarget_Kd 3:22, DiscardedTransferTarget_Kd 4:20, DiscardedTransferTarget_Kd 5:19")]
+    [InlineData("func do3(c: bool)\n    do => do => exit\n    if c => do => exit\n    match c\n        true => do => exit\n        false => ()\n", "do => do => exit: Never Diverges; do => exit: Never Diverges; if c => do => exit: () Completes; do => exit: Never Diverges; match c: () Completes; do => exit: Never Diverges", "DiscardedTransferTarget_Kd 2:17, DiscardedTransferTarget_Kd 3:19, DiscardedTransferTarget_Kd 5:23")]
+    [InlineData("func do4() => do => exit\nfunc do5() -> () => do => exit 1\n", "do => exit: Never Diverges; do => exit 1: Never Diverges", "DiscardedTransferTarget_Kd 1:21, DiscardedTransferTarget_Kd 2:27")]
+    [InlineData("struct T\n    public init() => do => exit\n    drop => do => exit\n    public computed w: ()\n        get(self: ref/Self) -> () => do => exit\n        set(self: uniq/Self, value: ()) -> () => do => exit\n", "do => exit: Never Diverges; do => exit: Never Diverges; do => exit: Never Diverges; do => exit: Never Diverges", "DiscardedTransferTarget_Kd 2:28, DiscardedTransferTarget_Kd 3:19, DiscardedTransferTarget_Kd 5:44, DiscardedTransferTarget_Kd 6:56")]
+    [InlineData("func run(f: () -> ()) => f()\nfunc do6()\n    let a = func () -> () => do => exit\n    let b: () -> () = func () => do => exit\n    run(func () => do => exit)\n    a()\n    b()\n", "do => exit: Never Diverges; do => exit: Never Diverges; do => exit: Never Diverges", "DiscardedTransferTarget_Kd 3:36, DiscardedTransferTarget_Kd 4:40, DiscardedTransferTarget_Kd 5:26")]
+    [InlineData("func do7()\n    let g = func () => do => exit\n    g()\n", "do => exit: () Completes", "")]
+    [InlineData("func do8(c: bool) -> i32\n    return do\n        do\n            if c => exit 1\n        exit 2\n", "do: i32 Completes; do: () Completes; if c => exit 1: () Completes", "DiscardedTransferTarget_Kd 4:21")]
+    [InlineData("func do9(c: bool)\n    loop\n        do\n            if c => exit\n", "loop: Never Diverges; do: () Completes; if c => exit: () Completes", "DiscardedTransferTarget_Kd 4:21")]
     public void AnInvalidTransferSuppliesNoSource(string source, string constructs, string records)
     {
         var c = MinimalEmissionTest.Analyze(source);
         HirTables.Publish(c);
         var nodes = Reachable(c.Kotonoha);
         Assert.All(nodes.OfType<JumpKoto>(), static x => Assert.True(HoldsItsTarget(x)));
-        Assert.Equal(constructs, string.Join("; ", nodes.Where(static x => x is IfKoto or MatchKoto or LoopKoto)
+        Assert.Equal(constructs, string.Join("; ", nodes.Where(static x => x is IfKoto or MatchKoto or LoopKoto or DoKoto)
             .Select(static x => $"{x.ToString()!.Split('\n')[0]}: {x.TypeOf()?.Name ?? "null"} {HirTables.CompletionOf(x)}")));
         Assert.Equal(records, string.Join(", ", CompilationTestHelper.BindingErrors(c).Select(x => $"{x.Code} {At(source, x.Span.Start)}").Order(StringComparer.Ordinal)));
     }
