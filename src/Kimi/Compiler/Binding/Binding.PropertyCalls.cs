@@ -378,7 +378,7 @@ public sealed partial class Binding
 
             var solution = new SlotSolution
             {
-                Binding = this, Call = call, Binder = function, Signature = signature, Origins = origins, Inputs = inputs, DeclaringType = declaringType,
+                Binding = this, Call = call, Scope = scope, Binder = function, Signature = signature, Origins = origins, Inputs = inputs, DeclaringType = declaringType,
                 Rows = rows.AsSpan(judged, count - judged),
             };
             this.JudgeSelectedCall(call, solution, operations.AsSpan(judged, count + 1 - judged), []);

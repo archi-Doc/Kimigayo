@@ -247,6 +247,53 @@ public partial class ClosureResultOriginTest
         }
     }
 
+    // SPEC 15.6.4 ("the relations of the declarations around the callee, and those that prove its Constraints"), 15.8.2 (PLAN G3920; Binding.SupplyConditions): what a callee may store by a
+    // clause that no input shows: of the Type that declares it, its Container's too (declaring-type, container), or inside the Type that the subject of a Constraint is bound to, by a clause or by
+    // a Field, where the Constraint is its own, its Type's, a Container's, its block's, or one that the evidence for it rests on; also of a Function Item, which whoever is given it may call.
+    // w is called in f, or f returns it. Fail-before: each was accepted without the clause, and safe code read the ended local (0 for 41, O0 and O2).
+    [Theory]
+    [InlineData("declaring-type", "Two{p: b, q: h and o}.gs(z, y@uniq)")]
+    [InlineData("container", "Two{p: b, q: h and o}.In.go(z, y@uniq)")]
+    [InlineData("constraint", "runs<Two{p: b, q: h and o}, ref{b}/i32, ref{h and o}/i32>(z, y@uniq)")]
+    [InlineData("constraint-by-a-field", "runs<Lay{p: b, q: h and o}, ref{b}/i32, ref{h and o}/i32>(z, y@uniq)")]
+    [InlineData("associated-type", "item<Hc{p: b, q: h and o}, ref{b}/i32, ref{h and o}/i32>(z, y@uniq)")]
+    [InlineData("constraint-of-the-type", "Ow<Hv{p: b, q: h and o}, ref{b}/i32, ref{h and o}/i32>.go(z, y@uniq)")]
+    [InlineData("constraint-of-a-container", "Ow<Hv{p: b, q: h and o}, ref{b}/i32, ref{h and o}/i32>.In.go(z, y@uniq)")]
+    [InlineData("constraint-of-a-block", "Wo<Two{p: b, q: h and o}, ref{b}/i32, ref{h and o}/i32>.gs(z, y@uniq)")]
+    [InlineData("condition-of-a-conformance", "runs<Wo<Two{p: b, q: h and o}, ref{b}/i32, ref{h and o}/i32>, ref{b}/i32, ref{h and o}/i32>(z, y@uniq)")]
+    [InlineData("item-converted", "let g: (ref{b}/i32, uniq/ref{h and o}/i32) -> () = runs<Two{p: b, q: h and o}, ref{b}/i32, ref{h and o}/i32>\n            g(z, y@uniq)")]
+    [InlineData("item-handed-on", "let g = runs<Two{p: b, q: h and o}, ref{b}/i32, ref{h and o}/i32>\n            app(g@ref, z, y@uniq)")]
+    public void WhatACalleeAssumesBesideItsInputsIsSupplied(string form, string call)
+    {
+        foreach (var (returned, end) in new[] { (false, "f@move()"), (true, "w(b)") })
+        {
+            CompilationTestHelper.AssertRecordsAtLines($"{form}-{returned}-i", ConditionProgram(string.Empty, call, returned), $"UnprovenOriginRelation_Kd: return {end}");
+            CompilationTestHelper.AssertRecordsAtLines($"{form}-{returned}-v", ConditionProgram("    b outlives o\n", call, returned), string.Empty);
+        }
+    }
+
+    // declaring-type with a living main: Two's clause lets gs store z, which is read after k. Its twin without the clause is refused above.
+    [Fact]
+    public void AMemberStoresByItsTypesClause()
+        => ScalarEmissionTest.EmitFixture(
+            "StoredByATypesClause",
+            ConditionProgram("    b outlives o\n", "Two{p: b, q: h and o}.gs(z, y@uniq)", returned: false).Replace("public func main() => ()\n", "public func main()\n    let two = 2\n    let x = 41\n    Console.writeLine(\"\\(k(x@ref, two@ref)@follow)\")\n", StringComparison.Ordinal),
+            "41\n");
+
+    // SPEC 11.3, 15.6.4: the call of a Property reads the Constraints of its Type in the scope of its use, as each other call does: here one that names an associated Type.
+    [Fact]
+    public void APropertysCallReadsItsTypesConstraintsAtItsUse()
+    {
+        const string Program =
+            "contract Sized\n    func size(self: ref/Self) -> i32\n" +
+            "contract Keeper\n    associate Kept\n    func kept(self: ref/Self) -> ref{self}/Self.Kept\n" +
+            "struct Tag {origin a}\n    Self is Sized\n    public let at: ref{a}/i32\n    public init(at: ref{a}/i32) => self.at = at\n    public func size(self: ref/Self) -> i32 => self.at@follow\n" +
+            "struct Box {origin a}\n    Self is Keeper\n    associate Kept is Tag{a}\n    public let tag: Tag{a}\n    public init(tag: Tag{a}) => self.tag = tag@move\n    public func kept(self: ref/Self) -> ref{self}/Tag{a} => self.tag@ref\n" +
+            "struct Shelf<T>\n    T is Keeper\n    T.Kept is Sized\n    public var item: T\n    public init(item: T) => self.item = item@move\n    public computed first: ref/T\n        get() -> ref/T => self.item@ref\n    public computed size: i32\n        get() -> i32 => self.item.kept().size()\n        set(value: i32) -> () => ()\n" +
+            "public func main()\n    let n = 5\n    var s = Shelf.init(Box.init(Tag.init(n@ref)))\n    s.size = 3\n    Console.writeLine(\"\\(s.first.kept().size()) \\(s.size)\")\n";
+        CompilationTestHelper.AssertRecordsAtLines("property", Program, string.Empty);
+    }
+
     // SPEC 15.8.2 ("may supply"), 15.6.4: a contract that names no place to store in and gives no Borrow back supplies nothing, though it relates b and t, whether it is called,
     // converted or handed on (Binding.MayStore), and whether its argument is a literal or a local (called-*). handed-struct, handed-pointer, handed-result and literal-* above are the
     // twins of a contract that does; handed-option that of handed-number, whose slot no Borrow fits (PLAN G3106). A literal's layer has the meet of
@@ -475,6 +522,23 @@ public partial class ClosureResultOriginTest
             "func show<E>(from: ref{origin q}/(i32, i32), to: uniq/Option<ref{q}/E>) -> () => ()\nfunc aim<E>(from: uniq{origin q}/(i32, i32), to: uniq/ref{q}/E) -> () => ()\n" +
             $"func look<E>(o: ref/Option<ref{{origin a}}/E>) -> i32 => 1\nfunc use<U, W{variables}>({parameters}) -> i32\n    W is Source\n{clauses}    var pair: (i32, i32) = (1, 2)\n" +
             $"    var kept: Option<ref/(U, W.(Source).Item)> = .None\n    {call}\n    return {result}\npublic func main() => {main}\n";
+
+    // The program of WhatACalleeAssumesBesideItsInputsIsSupplied: `call` stands in w, where z, b's value, and y, a slot at `(h and o)`, are in scope.
+    private static string ConditionProgram(string premise, string call, bool returned)
+        => "contract Gs<A, Q>\n    func gs(x: A, s: uniq/Q)\n" +
+            "contract Has\n    associate F\n" +
+            "struct Two {origin p, origin q}\n    p outlives q\n    Self is Gs<ref{p}/i32, ref{q}/i32>\n    public init() => ()\n    public func gs(x: ref{p}/i32, s: uniq/ref{q}/i32) => s@follow = x\n    public struct In\n        public init() => ()\n        public func go(x: ref{p}/i32, s: uniq/ref{q}/i32) => s@follow = x\n" +
+            "struct Lay {origin p, origin q}\n    Self is Gs<ref{p}/i32, ref{q}/i32>\n    let f: Option<ref{q}/ref{p}/i32>\n    public init() => self.f = .None\n    public func gs(x: ref{p}/i32, s: uniq/ref{q}/i32) => s@follow = x\n" +
+            "struct Hv {origin p, origin q}\n    Self is Has\n    associate Has.F is Two{p: p, q: q}\n    public init() => ()\n" +
+            "struct Hc {origin p, origin q}\n    p outlives q\n    Self is Has\n    associate Has.F is Two{p: p, q: q}\n    public init() => ()\n" +
+            "struct Ow<T, A, Q>\n    T is Has\n    T.F is Gs<A, Q>\n    public init() => ()\n    public func go(x: A, s: uniq/Q) => T.F.gs(x@move, s)\n    public struct In\n        public init() => ()\n        public func go(x: A, s: uniq/Q) => T.F.gs(x@move, s)\n" +
+            "struct Wo<T, A, Q>\n    public init() => ()\n    Self is Gs<A, Q> when T is Gs<A, Q>\n        public func gs(x: A, s: uniq/Q) => T.gs(x@move, s)\n" +
+            "func runs<T, A, Q>(x: A, s: uniq/Q)\n    T is Gs<A, Q>\n    T.gs(x@move, s)\n" +
+            "func item<T, A, Q>(x: A, s: uniq/Q)\n    T is Has\n    T.F is Gs<A, Q>\n    T.F.gs(x@move, s)\n" +
+            "func app<F, A, Q>(f: ref/F, x: A, s: uniq/Q)\n    F is Callable<(A, uniq/Q) -> ()>\n    f(x@move, s)\n" +
+            $"func k(b: ref/i32, o: ref/i32) -> ref{{o}}/i32\n{premise}    let f = func [o, b] ()\n        var hh: Option<ref{{origin h}}/i32> = .None\n        var cc: Option<(ref{{origin c}}/i32) -> i32> = .None\n" +
+            $"        let e0: Option<ref{{b}}/ref{{c}}/i32> = .None\n        let e: Option<ref{{h and o}}/ref{{c}}/i32> = .None\n        {(returned ? "return" : "let w =")} func [e, o] (z: ref{{b}}/i32) -> ref{{h and o}}/i32\n" +
+            $"            var y: ref{{h and o}}/i32 = o\n            {call}\n            return y\n{(returned ? "    let w = f@move()\n    return w(b)" : "        return w(b)\n    return f@move()")}\npublic func main() => ()\n";
 
     // The program of the two theories above: `call` stands in a nested body, where z, b's value, y, a slot at t, and g, which relates the two, are in scope.
     private static string CalleeProgram(string premise, string call)

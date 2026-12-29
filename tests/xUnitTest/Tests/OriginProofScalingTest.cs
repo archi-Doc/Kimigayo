@@ -363,13 +363,16 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // SPEC 15.8.2, 15.6.4 (PLAN G3093): a call in a nested body supplies what its callee may store by each premise of a parameter, those that an argument's own Type
     // proves included, so each premise is recorded once more at the call (RecordContractSupply), and the walks grow linearly in the n parameters: all of them
     // proving one relation (`one`), or each its own at a region of its own (`each`); also where the callee is handed to a Callable Constraint with n inputs
-    // (`handed`), or n times to one with a region of its own each time (`hand-overs`; AddHandedBy), which compares its contract once more, or given n times by `=` to a place of its own (`stored`; PLAN G3445). Each program is valid as b outlives o (n = 5 to 40, asserted).
+    // (`handed`), or n times to one with a region of its own each time (`hand-overs`; AddHandedBy), which compares its contract once more, or given n times by `=` to a place of its own (`stored`; PLAN G3445). So are the clauses inside the subjects of a callee's Constraints (PLAN G3920): n calls
+    // with one each (`constrained`), or one call with n (`constraints`). Each program is valid as b outlives o (n = 5 to 40, asserted).
     [Theory]
     [InlineData("one")]
     [InlineData("each")]
     [InlineData("handed")]
     [InlineData("hand-overs")]
     [InlineData("stored")]
+    [InlineData("constrained")]
+    [InlineData("constraints")]
     public void WhatACallSuppliesByProvenPremisesIsRecordedLinearly(string form)
     {
         int[] sizes = [5, 10, 20, 40];
@@ -392,6 +395,11 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             var (app, call) = form is "one" or "each" ? (string.Empty, $"take({arguments})")
                 : form == "stored" ? ("func made(a: ref{origin p}/i32, c: ref{origin q}/i32) -> ((ref{p}/i32, uniq/ref{q}/i32, Option<ref{q}/ref{p}/i32>) -> ()) => one\nfunc one(x: ref{origin p}/i32, s: uniq/ref{origin q}/i32, w: Option<ref{q}/ref{p}/i32>) => ()\n",
                     Each("\n            ", static i => $"let h{i}: (ref{{b}}/i32, uniq/ref{{r{i}}}/i32, Option<ref{{r{i}}}/ref{{b}}/i32>) -> ()\n            h{i} = made(z, y{i})"))
+                : form is "constrained" or "constraints" ? ("contract Gs<A, Q>\n    func gs(x: A, s: uniq/Q)\nstruct Two {origin p, origin q}\n    p outlives q\n    Self is Gs<ref{p}/i32, ref{q}/i32>\n    public init() => ()\n" +
+                    "    public func gs(x: ref{p}/i32, s: uniq/ref{q}/i32) => s@follow = x\nfunc runs<T, A, Q>(x: A, s: uniq/Q)\n    T is Gs<A, Q>\n    T.gs(x@move, s)\n" +
+                    $"func all<A, {Each(", ", static i => $"T{i}, Q{i}")}>(x: A, {Each(", ", static i => $"s{i}: uniq/Q{i}")})\n{Each(string.Empty, static i => $"    T{i} is Gs<A, Q{i}>\n")}    return\n",
+                    form == "constrained" ? Each("\n            ", static i => $"runs<Two{{p: b, q: r{i}}}, ref{{b}}/i32, ref{{r{i}}}/i32>(z, y{i}@uniq)")
+                        : $"all<ref{{b}}/i32, {Each(", ", static i => $"Two{{p: b, q: r{i}}}, ref{{r{i}}}/i32")}>(z, {Each(", ", static i => $"y{i}@uniq")})")
                 : form == "hand-overs" ? ("func one(x: ref{origin p}/i32, s: uniq/ref{origin q}/i32, w: Option<ref{q}/ref{p}/i32>) => ()\nfunc app<F, A, B, W>(f: ref/F, x: A, s: B, w: W)\n    F is Callable<(A, B, W) -> ()>\n    f(x@move, s@move, w@move)\n",
                     $"let h = one\n            {Each("\n            ", static i => $"app(h@ref, z, y{i}@uniq, g{i})")}")
                 : ($"func app<F, A, B, W>(f: ref/F, x: A, s: B, {Each(", ", static i => $"w{i}: W")})\n    F is Callable<(A, B, {Each(", ", static _ => "W")}) -> ()>\n    f(x@move, s@move, {Each(", ", static i => $"w{i}@move")})\n", $"let h = take\n            app(h@ref, {arguments})");

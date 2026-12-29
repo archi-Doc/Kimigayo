@@ -656,6 +656,50 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 15.6.4 ("the relations of the declarations around the callee, and those that prove its Constraints"), 15.8.2 (PLAN G3920): what the body of `callee`, whose contract may store
+    // (MayStore), assumes beside its inputs, whose walk stops at a slot (SupplyInput), and may store by, itself or by what it calls: the clauses of the Type that declares it, and for each
+    // Constraint `T is C`, that Type's and its Containers' too, those inside T, which the members of the conformance assume; an `or` names no such T. A borrow layer's relation is no clause: no conformance has it.
+    private void SupplyConditions(BindingSymbol callee, in CallSubstitution pairs, BoundType? declaring, BindingScope scope, Koto use)
+    {
+        foreach (var atom in this.MemberAtoms(callee, pairs, declaring, scope))
+        {
+            this.SupplySubjects(atom, use);
+        }
+
+        if (declaring?.Symbol?.Declaration is DeclarationContainerKoto)
+        {
+            var clauses = ClausesOf(declaring);
+            while (this.NextClause(declaring, ref clauses, use, default, out var clause))
+            {
+                this.FormBodyRelation(ClauseRow(use, clause) with { SupplyOnly = true });
+            }
+
+            foreach (var atom in new FormationAtomWalk(this, declaring))
+            {
+                this.SupplySubjects(this.ContractConstraint(atom, scope, null), use);
+            }
+        }
+    }
+
+    private void SupplySubjects(BoundConstraint constraint, Koto use)
+    {
+        if (constraint is { Kind: ConstraintKind.And, Left: { } left, Right: { } right })
+        {
+            this.SupplySubjects(left, use);
+            this.SupplySubjects(right, use);
+        }
+        else if (constraint is { Kind: ConstraintKind.Contract, Subject: { FormsRelation: true, StoresOrigin: true } subject })
+        {
+            foreach (var premise in new WellFormedPremises(this, subject, default, subject, null, WellFormedSubject.Supplied, null, use, default))
+            {
+                if (premise is not { Clause: null, Rule: null })
+                {
+                    this.FormBodyRelation(WellFormedRow(premise, use) with { SupplyOnly = true });
+                }
+            }
+        }
+    }
+
     // SPEC 15.8.2 ("a callable that either calls, hands on or converts may supply, a callable by its contract"): each Function Type in `type`, the Type of an input or
     // of a place that `at` is given to, is the contract of a value that whoever takes it may call, whoever converted it, so it supplies what a call of it supplies: also an
     // assignment (PLAN G3445), after which its holder names no callable. A value that holds one by a Field supplies nothing more: it was given to it here. Each distinct part once.
