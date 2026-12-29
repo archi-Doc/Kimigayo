@@ -411,13 +411,13 @@ public sealed partial class Binding
 
     private EvidenceView ViewOf(BindingScope scope) => new(scope);
 
-    // The kept tables' one phase fact: whether a table may outlive an outermost request. The capability phase (capabilitiesReady,
+    // The kept tables' one phase fact: whether a table may outlive an outermost request. The capability phase (ProofsAnswer,
     // raised once per pass after every Contract clause is bound) keeps readings, entries with their rows, identity tables and head
     // depths for one publication of the source states: PublishSourceStates asks this fact and forgets them in place at each
-    // publication's start (ForgetKeptTables). Before the phase no reading, row or head depth outlives an outermost request (the
-    // class header's Kept rows); what else was kept before it (a Kept entry's written facts and keys, a Complete identity table)
+    // publication's start (ForgetKeptTables). Before the phase, and in a Container declaration's header that binds after it, no reading,
+    // row or head depth outlives an outermost request (the class header's Kept rows); what else was kept before it (a Kept entry's written facts and keys, a Complete identity table)
     // the phase's first publication forgets.
-    private bool KeepsAcrossRequests => this.capabilitiesReady;
+    private bool KeepsAcrossRequests => this.ProofsAnswer;
 
     // R7-M20's kept region, the one rule every kept table asks (Reading's readings, ReadKept's rows): a table may outlive the
     // request, and no associated normalization is under way (its context is in no key; a ClassForm starts no request, R7-C2c2 c2-4b).

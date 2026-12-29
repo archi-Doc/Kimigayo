@@ -14,7 +14,7 @@ implementation support; formal integration requires a later instruction.
 
 **Start gate and order.** R7, which was to carry this change, ended on 2026-12-25 without it, and R9 is complete. Work
 starts when the owner moves this plan to `docs/implementing` with the instruction to change SPEC
-(DECISIONS Q42), after the [As Naming plan](../implementing/2026-10-20%20As%20Naming%20Syntax%20and%20Implementation%20Plan.md) has
+(DECISIONS Q42), after the [As Naming plan](../archive/Changes/2026-10-20%20As%20Naming%20Syntax%20and%20Implementation%20Plan.md) has
 landed: that plan changes the separators and keeps today's meaning, this one changes the meaning. Landing A also waits
 for the closer of PLAN G3309 (§4.2, Resting).
 

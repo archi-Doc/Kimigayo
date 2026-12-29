@@ -249,21 +249,21 @@ public class ConditionalMemberBindingTest
         }
     }
 
-    // SPEC 10.1 (DECISIONS: G572 U2a): an unproven candidate is compared as though applicable. The plain f(self), strictly best, is
-    // selected; a strictly best Unknown candidate is selected and its obligation fails (UnprovenConstraint_Kd); with no strictly best
+    // SPEC 10.1 (DECISIONS: G572 U2a): an unproven candidate is compared as though applicable. The plain f(self, a, b), strictly best by
+    // its fewer defaults (SPEC 10.4 step 4; the order of a and b keeps the two apart, SPEC 9.1), is selected; a strictly best Unknown candidate is selected and its obligation fails (UnprovenConstraint_Kd); with no strictly best
     // candidate the call is ambiguous (the u8 row; Q13: it was UnprovenConstraint_Kd by the deferral).
     [Theory]
-    [InlineData("public func f(self: ref/Self) -> i32 => 1\n    public func f(self: ref/Self, x: i32 = 0) -> i32\n        T is Equatable\n        return 2", true)]
-    [InlineData("public func f(self: ref/Self) -> i32\n        T is Equatable\n        return 2\n    public func f(self: ref/Self, x: i32 = 0) -> i32 => 1", false)]
-    [InlineData("public func f(self: ref/Self, x: i32 = 0) -> i32 => 1\n    public func f(self: ref/Self, x: u8 = 0) -> i32\n        T is Equatable\n        return 2", false, DiagnosticCode.AmbiguousBinding_Kd)]
+    [InlineData("public func f(self: ref/Self, a: i32, b: bool) -> i32 => 1\n    public func f(self: ref/Self, b: bool, a: i32, x: i32 = 0) -> i32\n        T is Equatable\n        return 2", true)]
+    [InlineData("public func f(self: ref/Self, a: i32, b: bool) -> i32\n        T is Equatable\n        return 2\n    public func f(self: ref/Self, b: bool, a: i32, x: i32 = 0) -> i32 => 1", false)]
+    [InlineData("public func f(self: ref/Self, a: i32, b: bool, x: i32 = 0) -> i32 => 1\n    public func f(self: ref/Self, b: bool, a: i32, x: u8 = 0) -> i32\n        T is Equatable\n        return 2", false, DiagnosticCode.AmbiguousBinding_Kd)]
     public void AnUnknownPremiseDefersOnlyASelectionItCanAffect(string members, bool selected, DiagnosticCode code = DiagnosticCode.UnprovenConstraint_Kd)
     {
-        var c = Parse("struct S<T>\n    public var v: i32 = 0\n    " + members + "\nfunc g<U>(s: ref/S<U>) -> i32 => s.f()");
+        var c = Parse("struct S<T>\n    public var v: i32 = 0\n    " + members + "\nfunc g<U>(s: ref/S<U>) -> i32 => s.f(a: 1, b: true)");
         Assert.True(c.Bind().IsComplete == selected, Describe(c));
         var call = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>());
         if (selected)
         {
-            Assert.Single(((FunctionKoto)call.CallOf()!.Target.Declaration).Parameters);
+            Assert.Equal(3, ((FunctionKoto)call.CallOf()!.Target.Declaration).Parameters.Count);
         }
         else
         {
