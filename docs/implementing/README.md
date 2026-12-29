@@ -1,6 +1,6 @@
 # Plans being implemented
 
-The plans in this folder are implemented before the items of [PLAN](../dev/PLAN.md). Their progress is recorded on this page only. Closed: [Origin Brace Notation](<../archive/Changes/2026-11-29 Origin Brace Notation.md>) (W-700) and [Expected Types and Argument Temporaries](<../archive/Changes/2026-11-15 Expected Types and Argument Temporaries.md>) (W-712). By the owner's order of 2026-12-29 the eight plans of DECISIONS Q57 have begun (DECISIONS Q82): step 1 is here, steps 2 to 4 wait in [proposals](../proposals/). The branches of Q-1585, Q-1631 and Q-1633 are written in the old notation; the tool on the branch `tool/b-rel` converts each when its work goes on.
+The plans in this folder are implemented before the items of [PLAN](../dev/PLAN.md). Their progress is recorded on this page only. Closed: [Origin Brace Notation](<../archive/Changes/2026-11-29 Origin Brace Notation.md>) (W-700), [Expected Types and Argument Temporaries](<../archive/Changes/2026-11-15 Expected Types and Argument Temporaries.md>) (W-712) and [Unlabeled Exit from Do](<../archive/Changes/2026-10-17 Unlabeled Exit from Do B.md>) (W-720). By the owner's order of 2026-12-29 the eight plans of DECISIONS Q57 have begun (DECISIONS Q82): step 1 is here, steps 2 to 4 wait in [proposals](../proposals/). The branches of Q-1585, Q-1631 and Q-1633 are written in the old notation; the tool on the branch `tool/b-rel` converts each when its work goes on.
 
 Updated: 2026-12-29 (W-720).
 
@@ -8,7 +8,6 @@ Updated: 2026-12-29 (W-720).
 | --- | --- | --- |
 | [G170 PlanB](<2026-10-20 G170 Premise Dependencies and Inference PlanB.md>) | Front | **Frozen** (DECISIONS Q83): its last unit, Q-1666 |
 | [G172](<2026-10-20 G172 Associated Value Inference Plan.md>) | Middle | Q-1724, part 1, then the plan can close |
-| [Unlabeled Exit](<2026-10-17 Unlabeled Exit from Do B.md>) | Front | U1 to U3 are done (Q-1746, W-720, DECISIONS R7-M782); the last check by somebody who did not work on it |
 | [As Naming](<2026-10-20 As Naming Syntax and Implementation Plan.md>) | Front | Q-1747: S0 and S1 are done (W-718); S2 to S6, being built, land in one window; S7 |
 | [Published Copy Verdicts](<2026-11-03 Published Copy Verdicts Plan.md>) | Middle, Back | U4 (W-719), U3 (Q-1749, W-720) and U0, the comparison of the new rule with today's answers, are done; Q-1748: U1, being built, and U2 |
 | [At Operations](<2026-12-28 At Operations and Implementation Plan.md>) | Back | Step 1 is AT1, Q-1750; AT2 to AT5 are step 2, after Accessor Result Contracts |
