@@ -69,6 +69,22 @@ public partial class TypeDagScalingTest
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
 
+    // SPEC 8.2.3, 15.6.1: a projection's subject that holds one part on 2^40 paths is formed once for its distinct parts, as a premise of a signature, at its use
+    // and in a body; as a tree the walk meets 2^40 parts, so the check has a deadline and fails, never hangs.
+    [Fact]
+    public async Task AProjectionsSubjectIsFormedOnceForItsDistinctParts()
+    {
+        const string Written = "Px<L40<ref{q}/i32>.(D).Y>.(D).Y";
+        var source = "contract D\n    associate Y\nstruct L0<X>\n    Self is D\n    associate D.Y is X\nstruct Px<X>\n    Self is D\n    associate D.Y is i32\n" +
+            string.Concat(Enumerable.Range(1, 40).Select(static k => $"struct L{k}<X>\n    Self is D\n    associate D.Y is (L{k - 1}<X>.(D).Y, L{k - 1}<X>.(D).Y)\n")) +
+            $"func f(x: ref{{origin q}}/i32, w: Option<{Written}>) -> i32 => 1\nfunc g(x: ref{{origin q}}/i32) -> i32\n    let z: Option<{Written}> = .None\n    return f(x, z)\nlet present = 1";
+        var cancel = TestContext.Current.CancellationToken;
+        var run = Task.Run(() => MinimalEmissionTest.Analyze(source), cancel);
+        Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(60), cancel)));
+        var c = await run;
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+    }
+
     // SPEC 9.1, 8.6.3 (PLAN G4001): two Types that hold one part on 2^40 paths, `T` or `U` at their ends, stand in two functions of one hash, whose
     // other inputs differ, or in a requirement and its implementation, where nothing decides the requirement's end. A comparison decides each pair of
     // parts once (SignatureEquals, FormedRelation); as a tree it meets 2^40 pairs, so the check has a deadline and fails, never hangs.

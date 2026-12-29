@@ -120,10 +120,7 @@ public sealed partial class Binding
     {
         if ((FunctionSignatureOwner(use) ?? SpecializedBy(use) ?? PropertySignatureOwner(use)) is { } signature)
         {
-            // SPEC 8.13.2, 15.6.1: a header that restates its original's contract is judged in every scope: what it writes, a specialization's Type
-            // arguments included, is proven from the original's contract (CheckProjectionInputs). No other function of a document's scope or a body is
-            // (PLAN G3020).
-            return signature is FunctionKoto { InheritsContract: false } function && !HasApiSignature(function) ? null : signature;
+            return signature;
         }
 
         var node = use;
@@ -598,18 +595,10 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.6.1: what the subject of a projection that fixes an associated Type needs is the conformance's (PublishConformanceConditions), where the
-    // projection counts (OutsideRoot), whoever writes the clause; the subject's Constraints are judged where it is written.
+    // SPEC 8.2.3: that the subject of a projection has the Contract. What the subject itself needs, its Constraints and its Origin relations, is owed
+    // where it is written, as any written Type's (JudgeOccurrence, StateDomains, DeclarationTypeRoot, AddTypeClauseObligations).
     private ConstraintProof CheckProjectionInputs((Koto Use, BoundType Type, BindingSymbol Contract) use, QuerySite site)
-    {
-        var scope = this.ConstraintScope(use.Use);
-        var published = OutsideRoot(use.Use) is { } root && FormationEnd(root).Parent is IsKoto { IsAssociatedConstraint: true } clause &&
-            HirTables.Constraint(clause)?.Kind == ConstraintKind.TypeIdentity;
-
-        // SPEC 8.13.2, 15.6.1: a header that restates its original's contract is proven from that contract.
-        var subject = this.CompletedSubject(use.Use, use.Type);
-        return CombineProof(published ? ConstraintProof.Proven : this.CheckTypeConstraints(subject, scope, site, this.RestatedBy(ProjectionDeclarationOwner(use.Use))), this.ProveConformance(subject, this.CompletedContract(use.Use, use.Contract), scope, site), true);
-    }
+        => this.ProveConformance(this.CompletedSubject(use.Use, use.Type), this.CompletedContract(use.Use, use.Contract), this.ConstraintScope(use.Use), site);
 
     private void ValidateClosedTypeConstraints(BindingMode mode)
     {

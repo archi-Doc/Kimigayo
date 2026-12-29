@@ -988,7 +988,7 @@ public sealed partial class Binding
     // the members of its nested Types assume (AddDeclarationPremises), so each use of a nested Type supplies it, as it does the
     // containers' Constraints (EndTypeFormation). The obligations and the premises read it here alike: a premise read without its
     // obligation is a leak. A Type without Origin arguments inherits no slot, and a symbol that is no container (an associated Type, a
-    // function's Item) has no container's clause; only the Type's own path head reads its declaration alone (HeadConditions, SPEC 8.2.3).
+    // function's Item) has no container's clause.
     // SPEC 15.3.2, 15.6.1, 8.5.4 (O-757 (A); DECISIONS R7-M422): after its own declaration's clauses, its formation (PublishFormations),
     // each read at the occurrence (RelationAt), its pair slots after the row (cursor.Slot). A container's formation is no condition of a
     // nested Type's use. SPEC 15.6.1, 8.6.1 (O-820 (B'), O-826 (A); DECISIONS R7-M460; PLAN G2242): last, the Origin conditions of the

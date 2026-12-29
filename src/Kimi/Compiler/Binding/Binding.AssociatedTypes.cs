@@ -369,11 +369,14 @@ public sealed partial class Binding
         var resolved = this.FormAssociatedProjection(syntax, scope, out recorded);
         if (resolved is not null && this.formingBody.IsBody && !context.Projected && StandsInExpression(syntax, context))
         {
-            this.AddTypeClauseObligations(resolved, ListOf(syntax, out var writer) is null ? syntax : writer);
+            this.AddTypeClauseObligations(resolved, OwingNode(syntax));
         }
 
         return resolved;
     }
+
+    // The node of a body's expression that owes what the projection `path` needs: the path, or for a family the node that writes its list.
+    private static Koto OwingNode(MemberAccessKoto path) => ListOf(path, out var writer) is null ? path : writer;
 
     // The projection's former. Where it forms nothing, `recorded` says where its failure is recorded, which a miss through it reads
     // (FailUnselected): the projection itself (a cycle, a family without Origins that fit it, a hidden member, an ambiguity, the limit's
@@ -388,6 +391,7 @@ public sealed partial class Binding
 
         Koto receiver = syntax.Left;
         BindingSymbol? qualifier = null;
+        Koto? written = null; // The Contract reference of `.(C)`.
         if (receiver is MemberAccessKoto { Right: ParenthesizedTypeKoto } qualified)
         {
             // F2 (SPEC 23.1.2): a `.(C)` whose Contract reference failed holds that failure, its own record or a part's
@@ -407,6 +411,7 @@ public sealed partial class Binding
             }
 
             qualifier = contract;
+            written = WrittenReference(qualified.Right);
             receiver = qualified.Left;
         }
 
@@ -499,15 +504,27 @@ public sealed partial class Binding
         }
 
         this.SupplyUse(type, evidence, scope, syntax);
-        this.FormAtSite(type, receiver, static (binding, subject, site) => binding.FormProjectedClauses(subject, site)); // The subject, which the projection's Type does not hold.
         if (!this.formingBody.IsBody)
         {
             this.writtenProjections.Add((syntax, type, evidence, this.SignatureOf(syntax))); // Its declaration's contract publishes what it uses (StateProjections).
         }
-        else if (this.publishesConditions != false)
+        else
         {
-            var (contract, premises, use) = (evidence, scope, syntax); // Captured only where a pass publishes a condition.
-            this.FormAtSite(type, receiver, (binding, subject, _) => binding.OweEvidence(subject, contract, premises, use)); // SPEC 8.6.1: a projection uses the conformance.
+            // SPEC 15.6.1: in a body the subject and the Contract reference are owed here, whole, since the projection's Type holds neither: in an
+            // expression where that Type is, so that a relation both need is one row, elsewhere each at its own node.
+            var (contract, premises, use) = (evidence, scope, syntax); // Captured in a body only.
+            var owing = StandsInExpression(syntax, this.TypeContext(syntax, scope)) ? OwingNode(syntax) : null;
+            Action<Binding, BoundType, Koto> form = (binding, part, site) => binding.AddTypeClauseObligations(part, owing ?? site);
+            this.FormAtSite(type, receiver, form);
+            if (written is not null)
+            {
+                this.FormAtSite(evidence.Type!, written, form);
+            }
+
+            if (this.publishesConditions != false)
+            {
+                this.FormAtSite(type, receiver, (binding, subject, _) => binding.OweEvidence(subject, contract, premises, use)); // SPEC 8.6.1: a projection uses the conformance.
+            }
         }
 
         this.PublishProjectionMember(syntax, associated);

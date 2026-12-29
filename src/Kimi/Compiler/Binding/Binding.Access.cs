@@ -446,7 +446,7 @@ public sealed partial class Binding
         }
     }
 
-    private void ValidateEnumProjections(BindingMode? mode = null)
+    private void ValidateEnumProjections()
     {
         for (var i = 0; i < this.projectionUses.Count; i++)
         {
@@ -457,19 +457,11 @@ public sealed partial class Binding
                 node = parent;
             }
 
-            if (node is SyntaxFormKoto { Akind: KotoKind.EnumCase, Parent: EnumKoto enumeration })
+            if (node is SyntaxFormKoto { Akind: KotoKind.EnumCase, Parent: EnumKoto enumeration } &&
+                this.InaccessibleProjection(use.Use, use.Type, use.Contract, HirTables.Symbol(enumeration)!) is { } inaccessible)
             {
-                if (mode is { } bindingMode)
-                {
-                    var proof = this.CheckTypeConstraints(use.Type, this.scopes[enumeration], node);
-                    this.RequireOutcome(node, proof, bindingMode, use.Use); // The Case's outcome is its projection's, and the enum's its Case's.
-                    this.RequireOutcome(enumeration, proof, bindingMode, node);
-                }
-                else if (this.InaccessibleProjection(use.Use, use.Type, use.Contract, HirTables.Symbol(enumeration)!) is { } inaccessible)
-                {
-                    this.RecordAccess(node, inaccessible, null);
-                    this.RecordAccessOwner(enumeration, node);
-                }
+                this.RecordAccess(node, inaccessible, null);
+                this.RecordAccessOwner(enumeration, node);
             }
         }
     }
@@ -549,8 +541,6 @@ public sealed partial class Binding
                 this.RequireOutcome(function, this.CheckTypeConstraints(use.Type, this.ConstraintScope(use.Use), function), mode, use.Use);
             }
         }
-
-        this.ValidateEnumProjections(mode);
     }
 
     // SPEC 9.4.4: a struct's or enum's own clauses expose no Contract or Type less accessible than the declaration (`domain`, its

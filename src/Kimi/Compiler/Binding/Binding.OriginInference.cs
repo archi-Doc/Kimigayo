@@ -775,6 +775,18 @@ public sealed partial class Binding
             }
 
             inference.Source = (0, relation.Syntax, relation.Equality);
+            if (relation.Rule == OriginPremiseRule.Domain && (!relation.Cases.IsEvery || BoundsNone(relation.Longer, relation.Shorter)))
+            {
+                // One over a Type parameter, or in some cases of a pair, bounds as an input's premise does (CallBound): in the cases that the
+                // call's binding `pairs` selects, an end that names the parameter's atom the call's own.
+                foreach (var row in pairs.Binder is null ? default : new RelationImages(this, pairs, new(in relation), inference.Use, inference.Comparison))
+                {
+                    this.BoundOrigins(inference, this.CallBound((relation.Longer, relation.Shorter), (row.Longer, row.Shorter), declaringType), relation.Equality, result: false, row.Cases);
+                }
+
+                continue;
+            }
+
             var longer = this.AtCall(relation.Longer, declaringType);
             var shorter = this.AtCall(relation.Shorter, declaringType);
             inference.Discover(longer, 0);
