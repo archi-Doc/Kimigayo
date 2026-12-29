@@ -419,7 +419,7 @@ public sealed partial class Binding
         {
             this.RestValue(operand, rest);
         }
-        else if (value is ConversionKoto conversion && TargetOperation(ConversionTargetSyntax(conversion)) is Constants.MoveOperation or Constants.CopyOperation)
+        else if (value is ConversionKoto conversion && AtWords.KindOf(TargetOperation(ConversionTargetSyntax(conversion))) == AtWordKind.Acquisition)
         {
             this.RestValue(conversion.Left, rest);
         }

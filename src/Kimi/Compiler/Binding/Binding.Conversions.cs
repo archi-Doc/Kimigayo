@@ -37,13 +37,9 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 13.5.1: the operation a target written as a bare word names (ConversionTargetSyntax): `move`, `copy`, `follow`, `raw` or a
-    // Semantics shorthand; null for a Type target. BindConversion's operation arms dispatch on it. The parser's IsBareOperationTarget
-    // (the grammar) and TypeSemanticsKoto.HoverOperation (hover) test the same words for their own contracts; one classification for
-    // the three is a later unification candidate.
-    private static string? TargetOperation(Koto syntax)
-        => syntax is TypeSemanticsKoto { Type: null, HasOrigin: false } bare && (bare.Identifier is Constants.MoveOperation or Constants.CopyOperation or
-            Constants.FollowOperation || SemanticsMaskHelper.TryParse(bare.Identifier, out SemanticsKind _)) ? bare.Identifier : null;
+    // SPEC 13.5.1: the operation a target written as a bare word names (ConversionTargetSyntax); null for a Type target. BindConversion's
+    // operation arms dispatch on it.
+    private static string? TargetOperation(Koto syntax) => syntax is TypeSemanticsKoto { HasOrigin: false } bare ? bare.BareOperation : null;
 
     // SPEC 13.5.1, 13.5.4, F.9.4 (R9-M39): the Type syntax a conversion's target writes. An operation target `wrap<...>` or `bits<...>`
     // holds its word and its Type arguments as written (a GenericsKoto, never a Type use): it writes its one argument U, or no Type for

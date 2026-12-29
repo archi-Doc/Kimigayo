@@ -224,7 +224,7 @@ public static partial class Parser
             DiagnosticKey? cause = null;
             if (!SemanticsMaskHelper.TryParse(semantics, out SemanticsKind semanticsKind))
             {
-                if (semantics.SequenceEqual(Constants.MoveOperation) || semantics.SequenceEqual(Constants.CopyOperation))
+                if (AtWords.KindOf(semantics) == AtWordKind.Acquisition)
                 {
                     // @move and @copy are operations, never Semantics prefixes (SPEC §13.5.1); the Type after the prefix is a written
                     // Type outside its grammar.

@@ -275,9 +275,7 @@ public static partial class Parser
             return false;
         }
 
-        var text = reader.GetSpan(token);
-        if (!text.SequenceEqual(Constants.MoveOperation) && !text.SequenceEqual(Constants.CopyOperation) &&
-            !SemanticsMaskHelper.TryParse(text, out SemanticsKind _))
+        if (AtWords.KindOf(reader.GetSpan(token)) is not (AtWordKind.Acquisition or AtWordKind.Semantics))
         {
             return false; // follow is consumed as a postfix operation before this point (SPEC 13.1).
         }
@@ -464,13 +462,8 @@ Nest:
     {
         var token = reader.CurrentToken;
         var next = reader.PeekToken(1);
-        if (!token.Kind.IsIdentifierOrContextualKeyword() || next.Kind != TokenKind.LessThan || next.Span.Start != token.Span.End)
-        {
-            return false;
-        }
-
-        var text = reader.GetSpan(token);
-        return text.SequenceEqual(Constants.WrapOperation) || text.SequenceEqual(Constants.BitsOperation);
+        return token.Kind.IsIdentifierOrContextualKeyword() && next.Kind == TokenKind.LessThan && next.Span.Start == token.Span.End &&
+            AtWords.KindOf(reader.GetSpan(token)) == AtWordKind.TypeArguments;
     }
 
     /// <summary>
@@ -480,10 +473,9 @@ Nest:
     /// </summary>
     private static Koto ParseConversionOperationTarget(ref TokenReader reader)
     {
-        var word = reader.Read();
-        var generic = ParseGenericsPostfix(ref reader, new TypeSemanticsKoto(ref reader, word));
-        var operation = reader.GetSpan(word).SequenceEqual(Constants.WrapOperation) ? Constants.WrapOperation : Constants.BitsOperation;
-        return new TypeSemanticsKoto(ref reader, generic.Span, operation, generic);
+        var word = new TypeSemanticsKoto(ref reader, reader.Read());
+        var generic = ParseGenericsPostfix(ref reader, word);
+        return new TypeSemanticsKoto(ref reader, generic.Span, word.Identifier, generic);
     }
 
     /// <summary>
@@ -493,7 +485,7 @@ Nest:
     private static bool IsFollowOperation(ref TokenReader reader)
     {
         var next = reader.PeekToken(1);
-        return next.Kind.IsIdentifierOrContextualKeyword() && reader.GetSpan(next).SequenceEqual(Constants.FollowOperation);
+        return next.Kind.IsIdentifierOrContextualKeyword() && AtWords.KindOf(reader.GetSpan(next)) == AtWordKind.Follow;
     }
 
     private static bool TryParsePostfixExpression(ref TokenReader reader, ref Koto left)
