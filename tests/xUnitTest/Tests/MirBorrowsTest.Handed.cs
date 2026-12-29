@@ -484,6 +484,29 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(string.Empty, At("i32"));
     }
 
+    // SPEC 8.2.3, 15.6.4 (Q-1482): on t/S the call still gets the relation between P's two arguments from S's conformance alone.
+    [Theory]
+    [InlineData("Option<ref{b}/ref{a}/i32>", "ComparisonLoanConflict_Kd n@follow = [1, 2]")]
+    [InlineData("i32", "")]
+    public void AnOwnerLayerPreservesWhatTheConformanceRelatesAtTheCall(string bound, string expected)
+        => Assert.Equal(expected, Records(
+            "contract P<X, Y>\n    associate W\nstruct S {origin a, origin b}\n    Self is P<ref{b}/i32, ref{a}/i32>\n" +
+            $"    associate W is {bound}\n    public init() => ()\nfunc run<E, X, Y>(e: ref/E, x: uniq/X, y: Y) -> ()\n    E is P<X, Y>\n    return\n" +
+            "func go<t/Z>(k: t/Z, s: t/S{a: origin a, b: origin b}, m: ref{b}/i32, n: uniq{a}/Array<i32>) -> i32\n    t is owner\n    a outlives b\n" +
+            "    var x: ref{b}/i32 = m\n    run(s@ref, x@uniq, n@follow[0]@ref)\n    let r = x\n    n@follow = [1, 2]\n    return r@follow\npublic func main() => ()\n"));
+
+    // SPEC 8.2.3, 16.3.3 (Q-1759): the item that a call returns at t/W keeps W's borrow, by W's conformance, and is read back through it.
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("    a = 5\n", "ComparisonLoanConflict_Kd a = 5")]
+    public void AnItemTakenThroughAnOwnerLayerKeepsWhatItBorrows(string write, string expected)
+        => Assert.Equal(expected, Records(
+            "contract Src\n    associate It\n    func get(self: ref/Self) -> Self.It\n    func rd(self: ref/Self, v: Self.It) -> i32\n" +
+            "struct W {origin a}\n    Self is Src\n    associate It is ref{a}/i32\n    public let v: ref{a}/i32\n    public init(v: ref{a}/i32) => self.v = v\n" +
+            "    public func get(self: ref/Self) -> ref{a}/i32 => self.v\n    public func rd(self: ref/Self, v: ref{a}/i32) -> i32 => v@follow\n" +
+            "func tk<T>(x: ref/T) -> T.(Src).It\n    T is Src\n    return x.get()\nfunc rd<T>(x: ref/T, v: T.(Src).It) -> i32\n    T is Src\n    return x.rd(v@move)\n" +
+            $"func f<t/Z>(k: t/Z) -> i32\n    t is owner\n    var a: i32 = 2\n    let w = W.init(a@ref)@t\n    let r = tk(w@ref)\n{write}    return rd(w@ref, r@move)\npublic func main() => ()\n"));
+
     // The same where the Constraint is the condition of a conformance that the callee asks for (`g3471/p/fa-when-i`); with W i32 the same record is false (PLAN G3842).
     [Fact]
     public void AConditionOfAConformanceRelatesTheArgumentsOfItsReference()

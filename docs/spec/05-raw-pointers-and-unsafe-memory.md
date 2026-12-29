@@ -43,9 +43,9 @@ A contract states dependencies by one rule ([§15.6.4](15-ownership-and-lifetime
 
 Undefined behavior therefore has one of these causes: an unsafe operation whose conditions do not hold, an unsafe body or a foreign implementation that breaks its contract, a platform's conformance whose promise does not hold ([§22.4.5](22-core-execution-and-foreign-functions.md#2245-platform)), a caller that breaks a stated precondition, or code in `D` that breaks a fact that `D` answers for. Where none of them holds, the fault is the compiler's or this specification's.
 
-`raw/T` is a non-owning **raw pointer** to storage for the complete Type `T`, which may itself be a pointer or reference (`raw/raw/i32`). It is Copy for every `T`; copying or destroying it does not touch the pointee. A raw layer states no Origin; one in the inline storage of a struct or enum may be declared owning, `raw{own}/T` ([§5.7](#57-owning-raw-layers)).
+`raw/T` is a non-owning **raw pointer** to storage for the complete Type `T`, which may itself be a pointer or reference (`raw/raw/i32`). It is Copy for every `T`; copying or destroying it does not touch the pointee. A raw layer states no Origin; one that is the whole Type of a struct's Field or of an enum Case's payload element may be declared owning, `raw{own}/T` ([§5.7](#57-owning-raw-layers)).
 
-Only forming a raw Place (`*p`, `p[n]`, [§5.2](#52-raw-places)), pointer arithmetic ([§5.3](#53-pointer-arithmetic-and-indexing)), calling an unsafe function, `noinit` ([§4.3.4](04-arrays-indexing-and-slices.md#434-noinit)) and a write of a source other than a `null` literal to an owning raw layer ([§5.7](#57-owning-raw-layers)) need an unsafe context; outside one, they are compile-time errors. Everything else, including `null`, `==`, `@raw`, `@raw/U` from a raw pointer, `usize` or `null`, and `@usize` from a raw pointer, needs none and needs no valid provenance. Converting an integer to a pointer is still an environment effect ([§8.11.2](08-generics-constraints-and-contracts.md#8112-confined)).
+Only forming a raw Place (`*p`, `p[n]`, [§5.2](#52-raw-places)), pointer arithmetic ([§5.3](#53-pointer-arithmetic-and-indexing)), calling an unsafe function, `noinit` ([§4.3.4](04-arrays-indexing-and-slices.md#434-noinit)) and, for an owning raw layer ([§5.7](#57-owning-raw-layers)), a write of a source other than a `null` literal and an exclusive borrow of its Place need an unsafe context; outside one, they are compile-time errors. Everything else, including `null`, `==`, `@raw`, `@raw/U` from a raw pointer, `usize` or `null`, and `@usize` from a raw pointer, needs none and needs no valid provenance. Converting an integer to a pointer is still an environment effect ([§8.11.2](08-generics-constraints-and-contracts.md#8112-confined)).
 
 ```kimi
 let bytes = pointer@raw/u8       // No unsafe context.
@@ -314,10 +314,10 @@ func example()
 
 ## 5.7. Owning raw layers
 
-A raw layer states no Origin. A raw layer in the inline storage of a struct or enum (a Field, a Tuple or fixed-array element there, a Case payload) may be declared owning with the **owning mark** `{own}`. The pointee of such an **owning raw layer**, `raw{own}/T`, of any Type, counts as stored content of the holding value for slot properties and OwnedOrigins ([§15.3.5](15-ownership-and-lifetime-analysis.md#1535-variance-loan-requirements-and-phantom-origins)), so values stored there keep their Loans in the holding value's Type ([§15.6](15-ownership-and-lifetime-analysis.md#156-borrow-checking)), and the holding struct or enum is not Copy. Braces on a raw layer anywhere else, or holding anything but `own`, are an error. The owning mark belongs to the layer's position, not to values: the layer's Place holds a `raw/T`, which a read gives (Reading a Field), a write takes (Writing a Field) and a borrow, `@raw` or binding of the Place refers to (for a local `a` with the Field `data: raw{own}/u8`, `a.data@raw` is a `raw/raw/u8`). The layer and a Tuple or fixed array holding it are Copy ([§3.5.2](03-types-and-values.md#352-copy-capability)); their Places follow Writing a Field (below) and an explicit `@move` ([§13.5.3](13-operators-and-assignment.md#1353-defined-adaptations)).
+A raw layer states no Origin. A raw layer that is the whole Type of a struct's Field, or of a payload element of an enum Case, may be declared owning with the **owning mark** `{own}`. The pointee of such an **owning raw layer**, `raw{own}/T`, of any Type, counts as stored content of the holding value for slot properties and OwnedOrigins ([§15.3.5](15-ownership-and-lifetime-analysis.md#1535-variance-loan-requirements-and-phantom-origins)), so values stored there keep their Loans in the holding value's Type ([§15.6](15-ownership-and-lifetime-analysis.md#156-borrow-checking)), and the holding struct or enum is not Copy. Braces on a raw layer anywhere else, as inside a Tuple or fixed array, or holding anything but `own`, are an error. The owning mark belongs to the layer's position, not to values: the layer's Place holds a `raw/T`, which a read gives (Reading a Field), a write takes (Writing a Field) and a borrow, `@raw` or binding of the Place refers to (for a local `a` with the Field `data: raw{own}/u8`, `a.data@raw` is a `raw/raw/u8`).
 
-- **Reading a Field.** Reading an owning raw layer gives its pointer without the owning mark, a `raw/T`. A Tuple or fixed-array Place that holds such a layer within the same holding value is read element by element: for a local `b` with the Field `pair: (raw{own}/u8, i32)`, `b.pair` is a `(raw/u8, i32)`. A slot of the Field's Type is replaced by the value's binding, as for any Field.
-- **Writing a Field.** A write to an owning raw layer's Place of a source other than a `null` literal, also as an element of an enclosing Tuple or fixed-array Place or as a Case payload, needs an unsafe context; the source of any write there is a `raw/T`, and no fit by Origins applies. An exclusive borrow of the Place (also as an argument of `exchange` or `swap`) is an error, in an unsafe context too. A Tuple or fixed-array Place that holds an owning raw layer within the same holding value is read, Moved, written and borrowed as the layer's Place is, element by element: a Move reads the layer's element and Moves the others, and a restore writes `null` in the layer's position. For a local `b` with the Field `pair: (raw{own}/u8, i32)` and a raw pointer `q`, `b.pair = (q, 1)` needs an unsafe context and `exchange(b.pair@uniq, with: (q, 1))` is an error.
+- **Reading a Field.** Reading an owning raw layer gives its pointer without the owning mark, a `raw/T`. A slot of the Field's Type is replaced by the value's binding, as for any Field.
+- **Writing a Field.** A write to an owning raw layer's Place of a source other than a `null` literal, also as a Case payload, and an exclusive borrow of the Place (also as an argument of `exchange` or `swap`, or by a match that binds a payload element exclusively) need an unsafe context; the source of any write there is a `raw/T`, and no fit by Origins applies. Safe code can write any pointer through such a borrow, so the code that forms it answers for those writes as for its own (Ownership, below).
 - **Ownership.** A write of a source other than a `null` literal to an owning raw layer gives the holding value ownership of the storage within the pointer's provenance ([§5.2](#52-raw-places)) while the layer holds that pointer, until the layer is next written or taken from or the holding value ends; the writer has that ownership to give (for example, the pointer came from `Raw.allocate` and no other value owns the storage). Meanwhile no other value owns it: only code acting for the holding value (its constructor or `drop`, or code given the value, a borrow of it or of a value holding it, or a pointer to either, also through references such code lends) releases the storage or ends or takes values placed in it, and code other than `drop` that releases it writes the layer again before the holding value is next used. The promise concerns ownership, not access paths: each access to the storage meets the conditions of [§5.2.1](#521-access-conditions) whatever pointer it uses, the written pointer and others formed before the write included, and a release meets those of `Raw.release` ([§5.6](#56-raw-storage-operations)). Breaking the promise is undefined behavior.
 
 ```kimi
@@ -341,16 +341,19 @@ struct Allocation
 ```
 
 ```kimi
-struct Packet
-    internal var pair: (raw{own}/u8, i32)
-    public init() => self.pair = (null, 0)
+struct Slot
+    internal var data: raw{own}/u8
+    public init() => self.data = null
 
-func demo(q: raw/u8) -> i32
-    var b = Packet.init()
-    let t = b.pair                // A Copy of Type (raw/u8, i32).
-    let moved = b.pair@move       // Reads the layer's element and Moves the i32.
-    b.pair = (null, 2)            // Valid: a null literal in the layer's position.
-    b.pair = (q, 3)               // Error: needs an unsafe context.
-    _ = Kimi.Intrinsics.exchange(b.pair@uniq, with: (null, 4))   // Error: an exclusive borrow of an owning raw layer's Place.
-    return t.1 + moved.1
+    /// Stores pointer and returns the pointer stored before.
+    ///
+    /// - safety: pointer is a Raw.allocate result that no other value owns.
+    public unsafe func replace(self: uniq/Self, pointer: raw/u8) -> raw/u8
+        unsafe => return Kimi.Intrinsics.exchange(self.data@uniq, with: pointer)
+
+    func demo(self: uniq/Self, q: raw/u8)
+        let old = self.data           // A Copy of Type raw/u8.
+        self.data = null              // Valid: a null literal.
+        self.data = q                 // Error: needs an unsafe context.
+        _ = Kimi.Intrinsics.exchange(self.data@uniq, with: old)   // Error: so does an exclusive borrow of the layer's Place.
 ```
