@@ -330,6 +330,11 @@ public sealed partial class Binding
     // failed clause that an Error premise is (G1418 r7), or the failed input its proof read (the cause channel). So the premise error is
     // derived exactly when every premise in error rests on another record (BindingReport.Add). A clause is a cause and never a part: the
     // owner keeps its context (KeepsPremiseErrorContext). A premise of the scope's own environment fails with its Error (FailPremise).
+    // A premise stands to be judged where the declaration obtains it directly (SPEC 8.2.3; the owner's O-1255 (A)): it is written, or a Contract
+    // that a written one names states it (Declares). One farther away is an Error where a judgment asks both polarities; a class of identical Types
+    // reads the positive rows alone, so such an identity used unasked is accepted (UNSETTLED_CODE: no Type meets both sides, nothing calls it).
+    // TEMPORARY, until the premises of a scope are whole before anything is asked (Q-1666; PLAN G4039): a premise on a pair's Semantics is judged at
+    // any distance. A use supplies it when it is bound, and what was answered before over the wider set (AdmittedSemantics) nothing asks again.
     // Whether one failed.
     private bool JudgeFacts(BindingScope scope, ConstraintEnvironment environment, ConstraintEnvironment facts, BindingMode mode, ref bool changed)
     {
@@ -337,6 +342,11 @@ public sealed partial class Binding
         var failed = false;
         foreach (var fact in facts.Facts)
         {
+            if (!facts.Declares(fact) && !(ClauseSubject(fact) is { } whole && SemanticsPremise(fact, whole)))
+            {
+                continue;
+            }
+
             if (facts.IsFailed(fact) || this.DerivedFailure(facts, fact) is not null)
             {
                 continue; // The premise's own judgment ran once; its state is Failed (here, or at its origin: ruling 282).

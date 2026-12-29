@@ -610,7 +610,8 @@ public sealed partial class Binding
             return;
         }
 
-        // SPEC 8.9.2: the pairs are the scope's available identities of one projection, each with those before it: a bucket of
+        // SPEC 8.9.2, 8.2.3: the pairs are the scope's available identities of one projection that the declaration obtains directly (Declares; one
+        // farther away is judged in its class), each with those before it: a bucket of
         // Closure(view)'s TypeIdentity row of this scope (its key is the projection's declaration and receiver). The judgment below
         // proves, and nothing proves while an entry is read (ContractSolver's Readers), so the pairs are taken first.
         this.associatedOverlapPairs.Clear();
@@ -620,7 +621,7 @@ public sealed partial class Binding
             foreach (var a in environment.Facts)
             {
                 if (a is not { Kind: ConstraintKind.TypeIdentity, Subject: { Kind: BoundTypeKind.AssociatedProjection } x, RequiredType: not null } ||
-                    !this.AvailableConstraintFact(environment, a, out _) ||
+                    !environment.Declares(a) || !this.AvailableConstraintFact(environment, a, out _) ||
                     (index ??= this.BeginClosureRead(scope)).Buckets.GetValueOrDefault((scope, ConstraintKind.TypeIdentity, SubjectKey(x).Symbol, SubjectKey(x).Type)) is not { } bucket)
                 {
                     continue;
@@ -628,7 +629,7 @@ public sealed partial class Binding
 
                 for (var j = 0; j < bucket.Count && !ReferenceEquals(bucket[j].Raw, a); j++)
                 {
-                    if (bucket[j].Raw is { RequiredType: not null } b && this.AvailableConstraintFact(environment, b, out _))
+                    if (bucket[j].Raw is { RequiredType: not null } b && environment.Declares(b) && this.AvailableConstraintFact(environment, b, out _))
                     {
                         this.associatedOverlapPairs.Add((a, b));
                     }

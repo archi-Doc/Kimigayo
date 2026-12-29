@@ -995,7 +995,8 @@ public partial class TypeIdentityTest
 
     // Contradictory evidence for a queried proposition (SPEC 8.3.2, 8.2.3) whose second half lies behind the cut: the proof is Proven by the
     // first half, so the limit is the declaration's whatever a proof answers (RefuseCut). `lost` asks by a candidate that loses (10.4 step 4),
-    // `nested` by one in an argument of an overloaded call. One valid twin (-v), whose third chain states nothing more.
+    // `nested` by one in an argument of an overloaded call. One valid twin (-v), whose third chain states nothing more. With both listed (small)
+    // the use has the one record: the halves stand two Contracts away, so the declaration obtains neither directly (O-1255 (A)).
     public static TheoryData<string, string, string> CutContradictionRows()
     {
         var rows = new TheoryData<string, string, string>();
@@ -1014,7 +1015,7 @@ public partial class TypeIdentityTest
             {
                 var asks = $"alias One\nalias Two\ncontract G\nfunc need<Z>(z: ref/Z) -> i32\n    Z is {first}\n    return 0\ninternal group One\n    internal func pick<Z>(z: ref/Z, c: i32 = 0) -> i32\n        Z is {first}\n        return 1\n" +
                     "    internal func wrap(a: i32) -> i32 => a\ninternal group Two\n    internal func pick<Z>(z: ref/Z) -> i32\n        return 2\n    internal func wrap(a: i32, b: i32 = 0) -> i32 => a\n";
-                var records = cut ? $"AnalysisLimit_Kd: {use}" : last.Length == 0 ? string.Empty : $"InvalidConstraint_Kd: func f<T>() -> i32 | InvalidConstraint_Kd: {use}";
+                var records = cut ? $"AnalysisLimit_Kd: {use}" : last.Length == 0 ? string.Empty : $"InvalidConstraint_Kd: {use}";
                 rows.Add(cut ? row : "small-" + row, Three(cut, asks, first, last, $"    let x = make<{Below}>()\n    {use}\n"), records);
             }
         }
