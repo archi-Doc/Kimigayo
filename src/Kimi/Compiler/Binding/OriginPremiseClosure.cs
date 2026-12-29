@@ -506,6 +506,22 @@ internal sealed class OriginPremiseClosure
         }
     }
 
+    /// <summary>Whether an edge `longer outlives shorter` of <paramref name="rule"/> holds in every Semantics case.</summary>
+    /// <param name="longer">The longer node.</param>
+    /// <param name="shorter">The shorter node, whose incoming edges are read.</param>
+    /// <param name="rule">The catalog rule.</param>
+    /// <returns>Whether such an edge exists.</returns>
+    internal bool HasEdge(int longer, int shorter, OriginPremiseRule rule)
+    {
+        var edge = this.firstIncoming[shorter];
+        while (edge >= 0 && !(this.edgeLonger[edge] == longer && this.edgeRule[edge] == rule && this.edgeCases[edge].IsEvery))
+        {
+            edge = this.edgeNext[edge];
+        }
+
+        return edge >= 0;
+    }
+
     /// <summary>Whether an edge of every Semantics case (no condition) has <paramref name="node"/> at its shorter end, so a closure from
     /// it under no condition reaches past it: the node's in-degree in that closure.</summary>
     /// <param name="node">The node.</param>

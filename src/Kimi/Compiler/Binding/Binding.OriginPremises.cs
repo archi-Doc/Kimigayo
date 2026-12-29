@@ -380,7 +380,7 @@ public sealed partial class Binding
         var start = this.OriginProofMetrics is null ? 0 : Stopwatch.GetTimestamp();
         var environment = this.BeginRequest(use, body, default, shorter, longer) ??
             throw new InvalidOperationException($"The premise environment of `{longer} outlives {shorter}` is not ready: its construction depends on itself (PLAN G74).");
-        var (closure, mark, ordered) = (environment.Closure, environment.Closure.Mark, ByBody(longer));
+        var (closure, mark, keyed, ordered) = (environment.Closure, environment.Closure.Mark, environment.Keyed, ByBody(longer));
         try
         {
             this.AddBodyRelations(environment, body, [longer], [shorter]);
@@ -397,7 +397,7 @@ public sealed partial class Binding
         }
         finally
         {
-            environment.Cut(mark);
+            environment.Cut(mark, keyed);
             this.EndRequest(environment);
         }
 
@@ -553,7 +553,7 @@ public sealed partial class Binding
                 this.AddPlacePremises(environment, 0);
             }
 
-            environment.Base = closure.Mark;
+            (environment.Base, environment.BaseKeyed) = (closure.Mark, environment.Keyed);
         }
 
         var edges = built ? 0 : closure.EdgeCount;
@@ -589,7 +589,7 @@ public sealed partial class Binding
 
         if (InComparison(environment.Comparison))
         {
-            environment.Cut(environment.Base);
+            environment.Cut(environment.Base, environment.BaseKeyed);
         }
 
         environment.Shorter = null;
@@ -979,9 +979,18 @@ public sealed partial class Binding
     // (Binding.ChoiceOf) may be each one that differs from it there alone, so it outlives what any of them does, and nothing leads back: a Loan at
     // one of them is none of a call that may have chosen another. Two projections of one choice are judged each alone, wider than one choice for
     // both. It takes each node of the graph once, from the first one it was not applied to, the nodes it adds included, so a subject's own
-    // projection is read in turn and a chain of n adds n edges. Its callers: the extraction, R5's walks over the nodes that a request adds, a
-    // contract's graph (FormContract), and a body's oracle over the nodes its closures add (RelateAtoms).
+    // projection is read in turn and a chain of n adds n edges, and joins each with its class in the view (AddKeyPremises). Its callers: the extraction, R5's walks
+    // over the nodes that a request adds, a contract's graph (FormContract), and a body's oracle over the nodes its closures add (RelateAtoms).
     private void AddProjectionPremises(OriginPremiseEnvironment environment)
+    {
+        do
+        {
+            this.AddProjectionLaws(environment);
+        }
+        while (this.AddKeyPremises(environment));
+    }
+
+    private void AddProjectionLaws(OriginPremiseEnvironment environment)
     {
         var (closure, every) = (environment.Closure, RegionCases.Every);
         for (; environment.Projections < closure.NodeCount; environment.Projections++)
@@ -1009,6 +1018,44 @@ public sealed partial class Binding
                 }
             }
         }
+    }
+
+    // SPEC 8.2.3, 15.2.3 (Q-1767): an unresolved projection is one Type with the key of its class in the view whose premises the graph holds
+    // (Premised; ClassKey, Origins kept), so their atoms outlive each other, however many identities stand between them. Both edges or none:
+    // a written identity gave both already (IdentityPremises), so one is looked for, at the projection's end, whose incoming edges are few;
+    // a key's are as many as its class has projections. They are of rule Identity, which identity's own Origin judgment sets aside. A class
+    // in error has no key. A graph that is extended while the view's table is being built or read, which asks for Origins, waits: the nodes
+    // from Keyed on are read at the next request. True where a node was added.
+    private bool AddKeyPremises(OriginPremiseEnvironment environment)
+    {
+        var closure = environment.Closure;
+        if (environment.Premised is not { } scope || !HasTypeIdentity(scope))
+        {
+            return false;
+        }
+
+        while (environment.Keyed < closure.NodeCount && closure.Origin(environment.Keyed)?.Projection is null)
+        {
+            environment.Keyed++;
+        }
+
+        if (environment.Keyed == closure.NodeCount || this.ClassesOf(scope, [], out _) is not { } classes)
+        {
+            return false;
+        }
+
+        var count = closure.NodeCount;
+        for (; environment.Keyed < count; environment.Keyed++)
+        {
+            if (closure.Origin(environment.Keyed)?.Projection is { } projection && this.OwnedOrigin(this.ClassKey(projection, classes)) is { } key &&
+                this.PremiseNode(environment, key) is var other && other != environment.Keyed && !closure.HasEdge(other, environment.Keyed, OriginPremiseRule.Identity))
+            {
+                AddPremiseEdge(closure, environment.Keyed, other, OriginPremiseRule.Identity, RegionCases.Every);
+                AddPremiseEdge(closure, other, environment.Keyed, OriginPremiseRule.Identity, RegionCases.Every);
+            }
+        }
+
+        return closure.NodeCount != count;
     }
 
     // SPEC 8.2.3, 15.2.2 (PLAN G2414): whether each Origin of `a` is proven equal, in every case, to the one at its position in `b`, a Type equal
@@ -1214,6 +1261,7 @@ public sealed partial class Binding
         }
 
         this.AddConstraintPremises(environment, from, null, environment.Comparison.Scope); // SPEC 8.8.2, 15.3.7: a conformance's, from its own scope.
+        environment.Premised = environment.Instance is null && from is not null ? environment.Comparison.Scope ?? this.ConstraintScope(from) : null;
         this.Assume(environment, environment.Comparison);
         this.AddProjectionPremises(environment);
     }
@@ -1736,6 +1784,12 @@ public sealed partial class Binding
 
         private readonly Dictionary<BoundType, (int First, int Last)> atomsOf = new(ReferenceEqualityComparer.Instance);
 
+        // The scope whose Constraint premises the graph holds (ExtractOriginPremises), null for a graph of none, and the nodes whose
+        // projections were joined with their classes there, in order (AddKeyPremises).
+        internal BindingScope? Premised { get; set; }
+
+        internal int Keyed { get; set; }
+
         // A session environment's Origin state (originStateVersion) when it was built.
         internal int Version { get; set; }
 
@@ -1748,13 +1802,16 @@ public sealed partial class Binding
         // The graph built as the environment's base (BeginRequest), before any request's endpoints (PLAN G1082).
         internal (int Nodes, int Edges, int Links, int Operands, int Tops) Base { get; set; }
 
-        // Cuts the graph back to `mark`, with R5's Places and the positions of the walks over the nodes (EndRequest, OrderedInBody). The
-        // closure keeps the cases and rules of the edges cut (Truncate), which only asks more.
-        internal void Cut((int Nodes, int Edges, int Links, int Operands, int Tops) mark)
+        // Keyed when the base was built: a node of the base that waited for the table has its edges from a later request, cut with it.
+        internal int BaseKeyed { get; set; }
+
+        // Cuts the graph back to `mark`, with R5's Places and the positions of the walks over the nodes (EndRequest, OrderedInBody); `keyed` is
+        // Keyed's at the mark. The closure keeps the cases and rules of the edges cut (Truncate), which only asks more.
+        internal void Cut((int Nodes, int Edges, int Links, int Operands, int Tops) mark, int keyed)
         {
             this.Closure.Truncate(mark, this.Places);
             this.Places.Clear();
-            (this.LocalPlaces, this.Projections) = (mark.Nodes, mark.Nodes);
+            (this.LocalPlaces, this.Projections, this.Keyed) = (mark.Nodes, mark.Nodes, keyed);
             for (var last = this.Atoms.Count - 1; last >= 0 && this.Atoms[last].Node >= mark.Nodes; last--)
             {
                 var (_, erased, previous, _) = this.Atoms[last];
@@ -1800,8 +1857,8 @@ public sealed partial class Binding
             this.Comparison = default;
             this.Shorter = null;
             this.Places.Clear();
-            (this.LocalPlaces, this.Projections) = (0, 0);
-            this.Base = default;
+            (this.LocalPlaces, this.Projections, this.Keyed, this.Premised) = (0, 0, 0, null);
+            (this.Base, this.BaseKeyed) = (default, 0);
         }
     }
 
