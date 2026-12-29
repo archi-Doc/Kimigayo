@@ -150,7 +150,7 @@ public sealed partial class Binding
     {
         this.DirectionSeeds++;
         var start = this.premiseRows.Count;
-        this.FirstRows(seed, scope, this.premiseRows);
+        this.FirstRows(seed, scope);
         var end = this.premiseRows.Count;
         for (var r = start; r < end; r++)
         {
@@ -228,7 +228,7 @@ public sealed partial class Binding
         for (var m = members; !met && m < this.directionSeeds.Count; m++)
         {
             var start = this.premiseRows.Count;
-            this.FirstRows(this.directionSeeds[m], parent, this.premiseRows);
+            this.FirstRows(this.directionSeeds[m], parent);
             var end = this.premiseRows.Count;
             for (var r = start; !met && r < end; r++)
             {
@@ -281,7 +281,7 @@ public sealed partial class Binding
     private PremiseRow? OppositeRow(BoundType counterpart, BoundType subject, KimiDeclarationId oppositeId, BindingScope view)
     {
         var start = this.premiseRows.Count;
-        this.FirstRows(counterpart, view, this.premiseRows);
+        this.FirstRows(counterpart, view);
         PremiseRow? found = null;
         for (var i = start; found is null && i < this.premiseRows.Count; i++)
         {

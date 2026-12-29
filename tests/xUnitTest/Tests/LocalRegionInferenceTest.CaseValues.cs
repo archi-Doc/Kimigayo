@@ -69,18 +69,18 @@ public partial class LocalRegionInferenceTest
 
     // SPEC 15.3.6, 15.6.5, 8.15.2: y is u where s is owner, and its bound `static`, of fs, stands where s is a borrow, so u, to which the bound is handed on,
     // has it in no case (HandBounds), and the body's relations, which v's lower bounds c and (u and r0) read, hand it to the premise graph
-    // (GraphCases; before, a Debug build stopped there). v is c exactly where c outlives r0.
+    // (GraphCases; before, a Debug build stopped there). v is c with the premise and without it, since u is a region without a candidate (the owner's O-1349).
     // Labels: `artifacts/units/region-solution/t1b/attack/labels4.tsv`, lowmeetpre (V 0.7, I 0.68), without what d does not read.
     [Theory]
-    [InlineData("lowmeetpre-v", "    c outlives r0\n", "")]
-    [InlineData("lowmeetpre-i", "", "UnprovenOriginRelation_Kd: let d = func [k0@move] (w: ref{c}/i32) -> ref{v}/i32 => w")]
-    public void ABoundHandedToAValueOfOtherCasesIsReadByTheBodysRelations(string form, string premise, string records)
+    [InlineData("lowmeetpre-v", "    c outlives r0\n")]
+    [InlineData("lowmeet-v", "")]
+    public void ABoundHandedToAValueOfOtherCasesIsReadByTheBodysRelations(string form, string premise)
     {
         var program = Callback + "func use(y: ref/i32) -> i32 => 0\nfunc k<s/T>(x: ref{origin c}/i32, r0: ref/i32, rp: raw/i32, fc: C, fs: (s{static}/i32) -> i32) -> i32\n    s is owner or ref\n    fc.s outlives c\n    c outlives fc.s\n" + premise +
             "    unsafe\n        let u = (*rp)@uniq\n        let cb: C{u} = C.init(use)\n        let w0: (C{origin y}, (s{y}/i32) -> i32) = (cb@move, fs@move)\n" +
             "        var k0: Option<C{origin v}> = .Some(fc@move)\n        let e: Option<ref{u and r0}/ref{v}/i32> = .None\n" +
             "        let d = func [k0@move] (w: ref{c}/i32) -> ref{v}/i32 => w\n    return 0\npublic func main() => ()\n";
-        CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+        CompilationTestHelper.AssertRecordsAtLines(form, program, string.Empty);
     }
 
     // SPEC 15.3.6 ("Each case keeps its own bounds and the premises of its proofs"), 8.15.2 (PLAN G3172): what a `let` slot's declaration fixes is formed in each Semantics case from that case
