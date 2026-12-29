@@ -195,11 +195,8 @@ public enum SyntaxForm : ushort
     /// <summary>The parameter list of a custom accessor or accessor requirement.</summary>
     AccessorParameters,
 
-    /// <summary>The result Type after an accessor's parameter list.</summary>
+    /// <summary>A result Type written on an accessor, which its Property's Type or Unit gives.</summary>
     AccessorResult,
-
-    /// <summary>A result Type other than () on a setter.</summary>
-    SetterResult,
 
     /// <summary>The value parameter of a setter.</summary>
     SetterValueParameter,

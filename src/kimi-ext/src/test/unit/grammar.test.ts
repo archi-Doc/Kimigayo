@@ -228,8 +228,8 @@ test('colors contextual keywords only in their contexts', () => {
   expectScope('    get', 'get', 'storage.type.accessor');
   expectScope('    private set', 'set', 'storage.type.accessor');
   expectScope('    private set', 'private', 'storage.modifier.access');
-  expectScope('        get(self: ref/Self) -> i32 => self.storedValue', 'get', 'storage.type.accessor');
-  expectScope('    get() -> f64', 'get', 'storage.type.accessor');
+  expectScope('        get(self: ref/Self) => self.storedValue', 'get', 'storage.type.accessor');
+  expectScope('    get()', 'get', 'storage.type.accessor');
   expectScope('    associate Iterable.IteratorType{origin source} is ArrayIterator<T>{source}', 'associate', 'storage.type.associate');
   expectScope('    T is owning', 'owning', 'storage.modifier.semantics.category');
   // Elsewhere the same words are ordinary Names.

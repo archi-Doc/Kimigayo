@@ -352,7 +352,7 @@ public class PairFollowTest
 
     // PLAN G1122: a Meter read, viewed and updated through several layers.
     private const string Meter =
-        "struct Meter\n    public var n: i32 = 0\n    public computed level: i32\n        get() -> i32 => self.n\n        set(value: i32) -> () => self.n = value\n" +
+        "struct Meter\n    public var n: i32 = 0\n    public computed level: i32\n        get() => self.n\n        set(value: i32) => self.n = value\n" +
         "    public func view(self) -> ref/Self => self\n    public func add(self: uniq/Self, k: i32) => self.n += k\n" +
         "    public func show(self) -> i32 => self.n\n    public init() => ()\n";
 
@@ -380,6 +380,16 @@ public class PairFollowTest
         "    let h = back(n@ref, one)\n    let k = back(rn@ref, one@ref)\n" +
         "    Console.writeLine(\"\\(a) \\(b) \\(c) \\(d) \\(e) \\(f) \\(h + 0) \\(k + 0)\")\n";
 
+    // SPEC 8.1.1, 13.5.5 (PLAN G2467): an argument `t/ref/i32` under `t is owner` is `ref/i32` at a pair slot, so the slot's target is i32 and its Semantics
+    // ref in the declaration as in the instance; on the layer as written the first read crashed and the second printed an address.
+    private const string OwnerSlots =
+        "struct H<s/T>\n    s is ref\n    public let n: T\n    public init(n: T) => self.n = n@move\n" +
+        "struct G<s/T, U> {origin a}\n    s is ref\n    public let v: s{a}/U\n    public init(v: s{a}/U) => self.v = v@move\n" +
+        "func target<t/Y>(p: H<t/ref{origin c}/i32>, k: t/Y) -> i32\n    t is owner\n    return p.n\n" +
+        "func applied<t/Y>(p: G<t/ref{origin c}/i32, i64>, k: t/Y) -> i64\n    t is owner\n    return p.v@follow\n" +
+        "func wide<t/Y>(x: t/i32, k: t/Y) -> i64\n    t is owner\n    return x@t/i64\n" +
+        "public func main()\n    let seven: i64 = 7\n    let h: H<ref/i32> = H<ref/i32>.init(7)\n    let g: G<ref/i32, i64> = G<ref/i32, i64>.init(seven@ref)\n    Console.writeLine(\"\\(target<i32>(h@move, 1)) \\(applied<i32>(g@move, 1)) \\(wide(7, 1))\")\n";
+
     public static TheoryData<string, string, string> Fixtures => new()
     {
         { "LayeredRow", LayeredRow, "40 40 7 7 6 6 20 20\n" },
@@ -403,6 +413,7 @@ public class PairFollowTest
         { "DeepReads", DeepReads(), "21 21 21 21\n" },
         { "Collected", Collected, "Owned elements total 6.\nBorrowed elements total 30.\nExclusive elements total 73.\n" },
         { "ObjectLayers", ObjectLayers, "22 22 33 44 13 13 66 88 13 13 42 42 13\n" },
+        { "OwnerSlots", OwnerSlots, "7 7 7\n" },
     };
 
     [Theory]
@@ -530,7 +541,7 @@ public class PairFollowTest
         "contract Loaded\n    func load(self: ref/Self) -> i32\n" +
         "struct Node\n    Self is Loaded\n    public var weight: i32\n    public init(weight: i32) => self.weight = weight\n    public func load(self: ref/Self) -> i32 => self.weight\n" +
         "struct Collection<E>\n    Self is UniqIndexable<isize>\n    associate Element is E\n    var items: Array<E>\n" +
-        "    public computed indices: ResolvedRange\n        get() -> ResolvedRange => self.items.indices\n" +
+        "    public computed indices: ResolvedRange\n        get() => self.items.indices\n" +
         "    public init(items: Array<E>) => self.items = items@move\n" +
         "    public func index(self, key: ref/isize) -> ref{self}/E => self.items[key]@ref\n" +
         "    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq{self}/E => self.items[key]@uniq\n";
@@ -627,10 +638,10 @@ public class PairFollowTest
         "struct P\n    public var v: i32\n    public var inner: Q\n    public var items: Array<i32>\n    public var coll: Collection<i32>\n" +
         "    public init(v: i32)\n        self.v = v\n        self.inner = Q.init(v)\n        self.items = [1, 2]\n        self.coll = Collection<i32>.init(items: [1, 2])\n" +
         "    public func bump(self: uniq/Self) => self.v += 1\n" +
-        "    public computed level: i32\n        get() -> i32 => self.v\n        set(value: i32) -> () => self.v = value\n" +
-        "    public var tally: i32 = 0\n        get() -> i32 => storage\n" +
-        "open struct Base\n    public var hits: i32 = 0\n    public computed bonus: i32\n        get() -> i32 => self.hits\n" +
-        "        set(value: i32) -> () => self.hits = value\n    public func peekB(self) -> i32 => self.hits\n" +
+        "    public computed level: i32\n        get() => self.v\n        set(value: i32) => self.v = value\n" +
+        "    public var tally: i32 = 0\n        get() => storage\n" +
+        "open struct Base\n    public var hits: i32 = 0\n    public computed bonus: i32\n        get() => self.hits\n" +
+        "        set(value: i32) => self.hits = value\n    public func peekB(self) -> i32 => self.hits\n" +
         "    public func bumpB(self: uniq/Self) => self.hits += 1\n    public init() => ()\n" +
         "struct D: Base\n    public var extra: i32 = 0\n    public init() : base() => ()\n";
 
@@ -668,7 +679,7 @@ public class PairFollowTest
     // of a let parameter too, and the result depends on the layers 10.2 meets (an inner ref restarts it; uniq layers keep the outer one).
     [Theory]
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner or uniq\n    p@move@follow = P.init(1)", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner\n    (p@move)@follow = P.init(1)", DiagnosticCode.Unsupported_Kd)]
+    [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner\n    (p@move)@follow = P.init(1)", DiagnosticCode.TypeMismatch_Kd)] // p is P there, with no layer to follow (13.5.5)
     [InlineData("func g<s/T>(value: s/T, x: s/i32)\n    s is owner or uniq\n    x@move@follow += 1", DiagnosticCode.Unsupported_Kd)]
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner or uniq\n    let q = p@move\n    q@follow = P.init(1)", DiagnosticCode.InvalidAssignment_Kd)]
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner or ref\n    p@move@follow = P.init(1)", DiagnosticCode.SharedPathAccess_Kd)]
@@ -685,7 +696,7 @@ public class PairFollowTest
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner or uniq\n    let q = p@move\n    q@follow.v = 5", DiagnosticCode.InvalidAssignment_Kd)]
     [InlineData("func g<s/T>(value: s/T, x: s/Box<uniq{origin b}/i32>, y: uniq{b}/i32)\n    s is owner or uniq\n    x.item = y@move", DiagnosticCode.InvalidAssignment_Kd)]
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner or uniq\n    let y = p.inner@move", DiagnosticCode.ExclusivePathTake_Kd)]
-    [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner\n    let y = p.inner@move", DiagnosticCode.ExclusivePathTake_Kd)]
+    [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner\n    let y = p.inner@move", null)] // p is P there, an owned path (13.5.5)
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner or uniq\n    var q = p@move\n    let y = q.inner@move", DiagnosticCode.ExclusivePathTake_Kd)]
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner or uniq\n    let y = p.inner.s@move", DiagnosticCode.ExclusivePathTake_Kd)]
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner or uniq\n    let y = p.v@move", DiagnosticCode.ExclusivePathTake_Kd)]
@@ -853,7 +864,7 @@ public class PairFollowTest
             "struct Node\n    public var n: i32\n    public init(n: i32) => self.n = n\n    public func get(self: ref/Self) -> i32 => self.n\n" +
             "    public func bump(self: uniq/Self) => self.n += 1\n    public func peek(self: objref/Self) -> i32 => self.n\n" +
             "    public func claim(self: objuniq/Self) -> i32 => self.n\n" +
-            "struct Gauge\n    public var level: i32 = 0\n        get() -> i32\n            return storage\n        set(value: i32) -> ()\n" +
+            "struct Gauge\n    public var level: i32 = 0\n        get()\n            return storage\n        set(value: i32)\n" +
             "            storage = value\n    public init() => ()\n" +
             "func take(x: objref/Node) -> i32 => x.n\nfunc takeU(x: objuniq/Node) -> i32 => x.n\n" +
             $"func f<s/T>(m: s/T, {parameter}) -> i32\n    {premise}\n" + body + "    return 0\npublic func main()\n    Console.writeLine(\"p\")\n");

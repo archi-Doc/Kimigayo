@@ -125,6 +125,14 @@ public sealed partial class Binding
     private BoundType ReferenceOf(BindingSymbol contract, BindingSymbol type)
         => this.ConformanceInstance(contract.Type!, this.SelfType(type)) ?? contract.Type!;
 
+    // SPEC 8.8.2: the same as `scope` reads it, before it is taken apart or named there: a layer whose binder the premises there, a `when` block's or a
+    // supplied one, admit owner alone is its target (WithoutOwnerLayer). The identity keeps the reference as the declaration's head reads it
+    // (8.6.1: a condition makes no two references one).
+    private BoundType ReferenceOf(BindingSymbol contract, BindingSymbol type, BindingScope scope)
+        => this.ReferenceOf(contract, type) is var reference && reference.ContainsPairLayer ? this.ContractType(reference, scope, normalize: false) : reference;
+
+    private BoundType ReferenceOf(BoundConformancePath path) => this.ReferenceOf(path.Contract, path.Type, path.Scope);
+
     // ContractAgreement's entry: every identity's agreement within its reference, then each Type's pairs across references (the contract's order).
     private void VerifyAgreements(BindingMode mode)
     {

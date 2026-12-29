@@ -10,15 +10,15 @@ namespace XunitTest;
 
 public class PropertyResultEmissionTest
 {
-    internal const string Holder = "struct Holder\n    public var item: Resource\n    public computed view: ref/Resource\n        get() -> ref/Resource => self.item@ref\n    public computed fresh: Resource\n        get() -> Resource => Resource.init(self.item.id + 1)\n    public init(value: Resource) => self.item = value@move\n";
+    internal const string Holder = "struct Holder\n    public var item: Resource\n    public computed view: ref/Resource\n        get() => self.item@ref\n    public computed fresh: Resource\n        get() => Resource.init(self.item.id + 1)\n    public init(value: Resource) => self.item = value@move\n";
 
     private const string EnumProperties =
         "contract Leveled\n    property level: i32 has get, set\ncontract Sized\n    property count: i32 has get\nenum Tank\n    Self is Leveled\n    Full(i32)\n" +
-        "    Empty\n    public computed level: i32\n        get() -> i32\n            return match self\n                .Full(let x) => x@follow\n" +
-        "                .Empty => 0\n        set(value: i32) -> ()\n            self@follow = if value == 0 => .Empty else => .Full(value)\nenum Slot<T>\n" +
-        "    Item(T)\n    Vacant\n    public computed view: ref/T\n        get() -> ref/T\n            return match self\n                .Item(let x) => x\n" +
-        "                .Vacant => $abort(\"vacant\")\n        set(value: T) -> () => self@follow = .Item(value@move)\n    Self is Sized when T is Copy\n" +
-        "        public computed count: i32\n            get() -> i32 => 1\n";
+        "    Empty\n    public computed level: i32\n        get()\n            return match self\n                .Full(let x) => x@follow\n" +
+        "                .Empty => 0\n        set(value: i32)\n            self@follow = if value == 0 => .Empty else => .Full(value)\nenum Slot<T>\n" +
+        "    Item(T)\n    Vacant\n    public computed view: ref/T\n        get()\n            return match self\n                .Item(let x) => x\n" +
+        "                .Vacant => $abort(\"vacant\")\n        set(value: T) => self@follow = .Item(value@move)\n    Self is Sized when T is Copy\n" +
+        "        public computed count: i32\n            get() => 1\n";
 
     [Fact]
     public void BorrowGetterRetainsItsReceiverForTheCall()
@@ -75,7 +75,7 @@ public class PropertyResultEmissionTest
     [InlineData("let t = Tank.Full(1)\nt.level = 2", "InvalidAssignment_Kd")]
     [InlineData("_ = Tank.level", "QualificationRequired_Kd")]
     [InlineData("let s = Slot<string>.Vacant\n_ = s.count", "UnsatisfiedConstraint_Kd")]
-    [InlineData("enum Clash\n    level\n    computed level: i32\n        get() -> i32 => 1\nlet n = 1", "DuplicateBinding_Kd")]
+    [InlineData("enum Clash\n    level\n    computed level: i32\n        get() => 1\nlet n = 1", "DuplicateBinding_Kd")]
     public void EnumPropertiesFollowTheStructRules(string body, string code)
         => Assert.Equal(code, string.Join(' ', DiagnosticCorpus.Check(EnumProperties + body).Diagnostics.Select(static x => x.Code)));
 
@@ -85,26 +85,26 @@ public class PropertyResultEmissionTest
 
     [Fact]
     public void GenericGetterInstantiatesItsResultAndBody()
-        => ScalarEmissionTest.EmitFixture("PropertyResultGeneric", OwnershipPropertyEmissionTest.Resource + "struct Box<T>\n    var item: T\n    public computed view: ref/T\n        get() -> ref/T => self.item@ref\n    public init(value: T) => self.item = value@move\nlet b = Box.init(Resource.init(1))\nrequire b.view.id == 1 else => $abort(\"generic\")", "1\n");
+        => ScalarEmissionTest.EmitFixture("PropertyResultGeneric", OwnershipPropertyEmissionTest.Resource + "struct Box<T>\n    var item: T\n    public computed view: ref/T\n        get() => self.item@ref\n    public init(value: T) => self.item = value@move\nlet b = Box.init(Resource.init(1))\nrequire b.view.id == 1 else => $abort(\"generic\")", "1\n");
 
     [Theory]
-    [InlineData("get() -> ref/Resource => self.item@ref")]
-    [InlineData("get(self: ref{origin source}/Self) -> ref{source}/Resource => self.item@ref")]
+    [InlineData("get() => self.item@ref")]
+    [InlineData("get(self: ref{origin source}/Self) => self.item@ref")]
     public void GetterOriginSpellingsHaveTheSameLifetime(string getter)
-        => ScalarEmissionTest.EmitFixture("PropertyResultOrigin" + (getter.Contains("self:", StringComparison.Ordinal) ? "Explicit" : "Implicit"), OwnershipPropertyEmissionTest.Resource + Holder.Replace("get() -> ref/Resource => self.item@ref", getter, StringComparison.Ordinal) + "let h = Holder.init(Resource.init(1))\nlet view = h.view\nrequire view.id == 1 else => $abort(\"origin\")", "1\n");
+        => ScalarEmissionTest.EmitFixture("PropertyResultOrigin" + (getter.Contains("self:", StringComparison.Ordinal) ? "Explicit" : "Implicit"), OwnershipPropertyEmissionTest.Resource + Holder.Replace("get() => self.item@ref", getter, StringComparison.Ordinal) + "let h = Holder.init(Resource.init(1))\nlet view = h.view\nrequire view.id == 1 else => $abort(\"origin\")", "1\n");
 
     [Fact]
     public void GetterKeepsStoredExternalOrigins()
-        => ScalarEmissionTest.EmitFixture("PropertyResultExternal", "struct View {origin a}\n    let item: ref{a}/i32\n    public computed value: ref{a}/i32\n        get() -> ref{a}/i32 => self.item\n    public init(item: ref{a}/i32) => self.item = item\nlet n: i32 = 7\nlet v = View.init(n@ref)\nlet r = v.value\nrequire r == 7 else => $abort(\"external\")", string.Empty);
+        => ScalarEmissionTest.EmitFixture("PropertyResultExternal", "struct View {origin a}\n    let item: ref{a}/i32\n    public computed value: ref{a}/i32\n        get() => self.item\n    public init(item: ref{a}/i32) => self.item = item\nlet n: i32 = 7\nlet v = View.init(n@ref)\nlet r = v.value\nrequire r == 7 else => $abort(\"external\")", string.Empty);
 
     [Fact]
     public void ExternalGetterResultDoesNotBorrowItsReceiverStorage()
-        => ScalarEmissionTest.EmitFixture("PropertyResultExternalSurvives", "struct View {origin a}\n    let item: ref{a}/i32\n    public computed value: ref{a}/i32\n        get() -> ref{a}/i32 => self.item\n    public init(item: ref{a}/i32) => self.item = item\nlet n: i32 = 7\nlet r = label result: do\n    let v = View.init(n@ref)\n    exit to result v.value\nrequire r == 7 else => $abort(\"external lifetime\")", string.Empty);
+        => ScalarEmissionTest.EmitFixture("PropertyResultExternalSurvives", "struct View {origin a}\n    let item: ref{a}/i32\n    public computed value: ref{a}/i32\n        get() => self.item\n    public init(item: ref{a}/i32) => self.item = item\nlet n: i32 = 7\nlet r = label result: do\n    let v = View.init(n@ref)\n    exit to result v.value\nrequire r == 7 else => $abort(\"external lifetime\")", string.Empty);
 
     [Fact]
     public void FixedGetterReceiverOriginMustBeSatisfied()
     {
-        const string source = "struct S\n    public computed value: i32\n        get(self: ref{static}/Self) -> i32 => 1\nlet s = S.init()\n_ = s.value";
+        const string source = "struct S\n    public computed value: i32\n        get(self: ref{static}/Self) => 1\nlet s = S.init()\n_ = s.value";
         var record = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal("UnsatisfiedOriginRelation_Kd", record.Code);
     }

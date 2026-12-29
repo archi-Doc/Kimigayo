@@ -819,11 +819,11 @@ After aliases, grouping and redundant owner prefixes are normalized, an omitted 
 | Position | Omitted Origin |
 | --- | --- |
 | Input or receiver, wherever its signature stands: its outer borrow layer, each unresolved aggregate slot, each nested borrow layer | An independent Origin each: universal in a named callable's signature, per-call in a nested one ([§15.3.4](#1534-names-scope-and-quantification)) |
-| Function result | [§15.4.3](#1543-result-defaults); an omitted whole result Type is Unit |
+| Function result; the header Type of a computed Property ([§11.4](11-properties.md#114-computed-properties)) or of a Property requirement ([§11.9](11-properties.md#119-contract-property-requirements)), as its getter's result | [§15.4.3](#1543-result-defaults); a function's omitted whole result Type is Unit |
 | Local | Inferred ([§15.4.4](#1544-locals-and-independent-type-expressions)) |
 | Field, payload, base clause, alias target, Constraint, conformance clause, an associated Type's right-hand side or formation Type; each outside a nested signature | Must be complete from explicit information |
 | Static storage | Requires `Owned` and [§11.8](11-properties.md#118-static-storage); shared layers and aggregate slots default to `static`; an exclusive layer is an error |
-| Accessor, specialization or override | The inherited contract first ([§8.13.2](08-generics-constraints-and-contracts.md#8132-inherited-contract)), for a stored accessor its storage Type ([§11.3](11-properties.md#113-accessor-functions)); otherwise a getter's result uses its receiver |
+| Accessor, specialization or override | The inherited contract first ([§8.13.2](08-generics-constraints-and-contracts.md#8132-inherited-contract)); for the `value` of a stored Property's setter, the storage Type ([§11.6](11-properties.md#116-property-types-and-origins)) |
 | Adaptation Target, test or cast target, except the per-call Origins of a Function Type in it | From the operand ([§13.5.1](13-operators-and-assignment.md#1351-forms-and-adaptation-targets), [§13.6.5](13-operators-and-assignment.md#1365-checked-casts-and-target-completion)); in `@raw/U` as [§5.4](05-raw-pointers-and-unsafe-memory.md#54-addresses-and-conversions) states |
 
 The path of a Contract reference has no completion ([§9.7.2](09-names-signatures-and-access.md#972-origins-on-paths)).

@@ -33,7 +33,7 @@ public sealed partial class InstanceCollectorTest
     private const string GroupStaticCall = "\nlet n = Box<i32>.G.s()\n";
     private const string NestedHead = "struct Outer<T>\n    public struct Inner\n        var v: isize = ";
     private const string Plain = "struct Box<T>\n    var v: isize\n    public init() => self.v = ";
-    private const string GetterHead = Plain + "0\n    public computed size: isize\n        get() -> isize";
+    private const string GetterHead = Plain + "0\n    public computed size: isize\n        get()";
     private const string Init = "\n    public init() => ()\n";
     private const string Make = "\n            func make() -> isize => " + Capacity + "\n            return make()\n";
     private const string ClosedField = "struct Box\n    var v: isize = (func [] () -> isize => Array<i32>.init(capacity: 4).capacity)()";

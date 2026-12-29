@@ -229,7 +229,7 @@ public sealed partial class Binding
             this.requirementGroups.TryGetValue(requirementUse, out var requirementGroup) && requirementGroup.Properties.Count == 1 ? requirementGroup : null;
         var declaringType = requirement is null ? this.DeclaringOccurrence(node, accessor.Property.Symbol, scope) : this.ContractType(requirement.PropertyContracts[0].Type!, scope);
 
-        // SPEC 11.3, 11.4, 23.1.2: a use of an accessor whose `get` result or stored `set` input is not its Property's Type (the
+        // SPEC 11.3, 11.4, 23.1.2: a use of an accessor whose stored `set` input is not its Property's Type (the
         // declaration's TypeMismatch_Kd) takes the Type those rules fix, so what reads the use is judged against it; once validation
         // has failed the declaration, the use rests on it (Check, CallPlan.Called).
         var mistyped = this.AccessorTypeMismatch(accessor);
@@ -240,7 +240,7 @@ public sealed partial class Binding
         // Array, Dictionary and Slice included; a requirement member selected without one stays Unsupported.
         var receiverUnsupported = requirement is null && accessor.Receiver is { } receiverType && (receiverType.SafeReferent is null || declaringType is null);
         if ((requirement is null && accessor.Declaration?.Body is null) || accessor.Result is not { } declaredResult ||
-            Signature(mistyped && accessor.Kind == PropertyAccessorKind.Get ? accessor.Property.Type! : declaredResult) is not { } result ||
+            Signature(declaredResult) is not { } result ||
             (accessor.Input is not null && inputType is null) || inputType is { CarriesAnyOrigin: true } ||
             receiverUnsupported)
         {

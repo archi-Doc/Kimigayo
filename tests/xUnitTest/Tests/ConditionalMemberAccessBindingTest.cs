@@ -157,7 +157,7 @@ public class ConditionalMemberAccessBindingTest
 
     private static string Source(bool property, string requirement, string memberAccess)
         => "internal contract Hidden\n    associate Item\npublic struct Source\n    Self is Hidden\n    associate Hidden.Item is i32\ninternal contract C\npublic struct S<T>\n    Self is C when T is " + requirement + "\n        " + memberAccess + (property
-            ? " computed value: i32\n            get(self: ref/Self) -> i32 => 1"
+            ? " computed value: i32\n            get(self: ref/Self) => 1"
             : " func value() -> i32 => 1");
 
     private static void AssertMember(Compilation c, bool property, bool valid)

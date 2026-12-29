@@ -24,7 +24,7 @@ public partial class DocumentationIntegrationTest(ITestOutputHelper output)
     [InlineData("contract C\n    /// d\n    func f(self)")]
     [InlineData("contract C\n    /// d\n    property value: i32 has get")]
     [InlineData("struct S\n    /// d\n    var value: i32 = 0")]
-    [InlineData("group G\n    /// d\n    computed value: i32\n        get() -> i32 => 0")]
+    [InlineData("group G\n    /// d\n    computed value: i32\n        get() => 0")]
     [InlineData("func f()\n    /// d\n    let value = 0")]
     [InlineData("enum E\n    /// d\n    A(i32)")]
     [InlineData("contract C\n    /// d\n    associate Item")]

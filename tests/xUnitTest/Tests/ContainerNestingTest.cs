@@ -13,7 +13,7 @@ public class ContainerNestingTest
     // PLAN G1156's declarations: a Contract `Reader` with an instance function and a Property, `Sized` with the same Property, and
     // `Gauge`, which has both as nominal members, beside `Plain`, which has neither.
     internal const string ReaderPlain = "contract Reader\n    func read(self: ref/Self) -> i32\n    property size: i32 has get\ncontract Sized\n    property size: i32 has get\n" +
-        "struct Gauge\n    Self is Reader\n    Self is Sized\n    public computed size: i32\n        get() -> i32 => 7\n    public func read(self: ref/Self) -> i32 => 3\n" +
+        "struct Gauge\n    Self is Reader\n    Self is Sized\n    public computed size: i32\n        get() => 7\n    public func read(self: ref/Self) -> i32 => 3\n" +
         "    public init() => ()\nstruct Plain\n    public init() => ()\n";
 
     private const string NestedEnum = "struct Outer<O>\n    public enum E<T>\n        A(O, T)\n        N\n        public func make() -> i32 => 0\n    public enum E2<T>\n        P(T, T)\n" +
@@ -284,7 +284,7 @@ public class ContainerNestingTest
     [InlineData("struct V\n    public init() => ()\n    public func G(self) -> i32 => 1\nstruct T\n    public group G\n        public let n: i32 = 1\nfunc f(T: V) -> i32 => T.G.n\n", "")]
     [InlineData("struct W\n    public init() => ()\nstruct V\n    public let G: W\n    public init() => self.G = W.init()\nstruct T\n    public group G\n        public group H\n            public let n: i32 = 1\nfunc f(T: V) -> i32 => T.G.H.n\n", "")]
     [InlineData("struct W\n    public init() => ()\nstruct V\n    public let G: W\n    public init() => self.G = W.init()\nstruct B<U>\n    public struct G\n        public func n() -> i32 => 1\nfunc f(B: V) -> i32 => B<i32>.G.n()\n", "")]
-    [InlineData("struct W\n    public init() => ()\nstruct V\n    public init() => ()\n    public computed G: W\n        get(self: ref/Self) -> W => W.init()\nstruct T\n    public group G\n        public group H\n            public let n: i32 = 1\nfunc f(T: ref/V) -> i32 => T.G.H.n\n", "")]
+    [InlineData("struct W\n    public init() => ()\nstruct V\n    public init() => ()\n    public computed G: W\n        get(self: ref/Self) => W.init()\nstruct T\n    public group G\n        public group H\n            public let n: i32 = 1\nfunc f(T: ref/V) -> i32 => T.G.H.n\n", "")]
     [InlineData("struct W\n    public init() => ()\nstruct V<U>\n    public let G: U\n    public init(g: U) => self.G = g@move\nstruct T\n    public group G\n        public group H\n            public let n: i32 = 1\nfunc f(T: ref/V<W>) -> i32 => T.G.H.n\n", "")]
     [InlineData("struct W\n    public init() => ()\nstruct V\n    public let G: W = W.init()\n    public init() => ()\nstruct T\n    public group G\n        public group H\n            public let n: i32 = 1\nfunc f(T: ref/V) -> i32 => T.G.H.n\n", "")]
     [InlineData("struct W\n    public let n: i32\n    public init() => self.n = 1\nstruct V\n    public init() => ()\n    public func G() -> W => W.init()\nstruct T\n    public group G\n        public let n: i32 = 1\nfunc f(T: V) -> i32 => T.G.n\n", "")]

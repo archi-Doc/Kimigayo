@@ -36,7 +36,6 @@ public sealed class BoundProperty
 public sealed class BoundAccessor
 {
     private BoundType? input;
-    private BoundType? result;
 
     internal BoundAccessor(BoundProperty property, PropertyAccessorKind kind)
     {
@@ -58,21 +57,17 @@ public sealed class BoundAccessor
 
     public BoundType? Receiver { get; internal set; }
 
-    // SPEC 11.3, 11.4 (O-639 (e) A4-2): a standard accessor's signature is its Property's Type, one fact held once: a `get` results in it
-    // and a `set` takes it (and results in Unit), read from the Property wherever its Type is published (its header's or its
+    // SPEC 11.3 (O-639 (e) A4-2): a standard `set` takes its Property's Type, read from the Property wherever it is published (its header's or its
     // initializer's, Binding.BindPropertyHeader and the variable binding), never copied, so a header bound while its initializer's Type
-    // is not yet formed (a re-entered header) holds no stale signature. A written accessor's are its bound header's (BindAccessorSignature).
+    // is not yet formed (a re-entered header) holds no stale signature. A written accessor's input is its bound header's (BindAccessorSignature).
     public BoundType? Input
     {
         get => this.IsStandard ? (this.Kind == PropertyAccessorKind.Set ? this.Property.Type : null) : this.input;
         internal set => this.input = value;
     }
 
-    public BoundType? Result
-    {
-        get => this.IsStandard ? (this.Kind == PropertyAccessorKind.Get ? this.Property.Type : BoundType.Unit) : this.result;
-        internal set => this.result = value;
-    }
+    // SPEC 11.3, 11.4: a `get` results in its Property's Type and a `set` in Unit, whatever its form.
+    public BoundType? Result => this.Kind == PropertyAccessorKind.Get ? this.Property.Type : BoundType.Unit;
 
     internal Koto Binder => (Koto?)this.Declaration ?? this.Property.Declaration;
 

@@ -263,6 +263,7 @@ public sealed partial class Binding
                 return this.HeightChecked(syntax, type);
             }
 
+            type = type is null ? null : this.WithoutOwnerLayer(type, scope); // The layer's own Origin and obligations are formed above.
             FormedTypeRows.Add(syntax, this.formingBody);
             _ = withheld && type is { } rested ? Complete(syntax, rested) : this.PublishType(syntax, type); // A held Type here is a rested form, decided above in the premises it is formed in (`scope`: an override header's are not its node's).
             this.CompleteOriginDeclaration(originDeclaration);
