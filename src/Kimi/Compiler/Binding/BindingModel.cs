@@ -648,6 +648,9 @@ public sealed class BindingSymbol
     /// <summary>Gets or sets the struct or enum that declared <c>Self is not ObjectPayload</c> for this Type: itself or an ancestor (SPEC 8.7.3), or null when the Type may be an object payload.</summary>
     internal BindingSymbol? ObjectPayloadOptOut { get; set; }
 
+    /// <summary>Gets or sets the first clause of this struct or enum that declares a conformance and did not bind, so that what it declares is not known (SPEC 8.3.2), or null.</summary>
+    internal IsKoto? OpenConformance { get; set; }
+
     /// <summary>Gets a declaration query's state in a pass (Binding.DeclQuery).</summary>
     /// <param name="kind">The query's kind.</param>
     /// <param name="pass">The pass stamp.</param>
