@@ -233,7 +233,7 @@ public sealed partial class Binding
     // the Semantics given alone (none for `owner`), and the numbers Varying, so the patterns are Cases.Fixed | f for each f within what the cases
     // may have beside it (RegionCases.Beside, BorrowPattern.Next). A number is taken only where the binder's set in the definition's scope tells it
     // apart, not by the binder's own (PairBinder.Numbers), which a member may narrow. A view's binder of no definition the region belongs to is not
-    // read (by target). (Every, None) for no definition; null outside
+    // read (by target). A node in the definition may stand for it: its scope has the same pair binders (PairBinders). (Every, None) for no definition; null outside
     // 1..CaseBound cases, as VaryingBinders: no case is analyzed, so no pattern. Read by Retention (AddRegionMeet).
     private (RegionCases Cases, BorrowPattern Varying)? ViewPatterns(Koto? definition, ReadOnlySpan<PairCase> view)
     {
