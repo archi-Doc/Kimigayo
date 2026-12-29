@@ -43,8 +43,8 @@
 // - Invariants: innermost scope first, each environment in its order; an Invalid environment answers itself to Supply; availability
 //   is asked per fact, lazily, in the caller's order. Enumerate is a leaf of the judgment graph: its walk compares interned Types
 //   (FactStates, AssociatedIdentityMatches) and their class keys (SameClass: ClassKey reads a built table and interns) and calls no
-//   judgment, so a request demands only while it prepares its view (ClassesOf, ReadFacts); a demand made there is a request
-//   over its own view, with its own classes (restored on return), and reads that view's written facts and keys alone; a request
+//   judgment, so a request demands only before it opens (ClassesOf, ReadFacts), and a closure while it prepares its entry; a demand made for a
+//   reading (readingForms) is a request over its own view, with its own classes, and reads that view's written facts and keys alone; a request
 //   (PremiseRefines, FirstRows) entered from a walk is InternalInvariant.
 //   Enumerate's request tables (memo, pools) live for one outermost request and are keyed by the view value (the scope and its
 //   serial, taken once per request), so a scope re-parented within a request is another view; a preparation that moves its own
@@ -266,6 +266,7 @@ public sealed partial class Binding
     private BoundConstraint[] contractFactScratch = [];
     private int readingFormations;
     private int readingStores;
+    private bool readingForms; // a reading is being formed (FormReading), so a request asked now is nested
 
     // The premises a request reads: the scope its consumer holds. A source's state and its check under way stay on the source
     // (SourceStates, BU-59).
@@ -426,14 +427,14 @@ public sealed partial class Binding
     // The reading of `fact` in the view `scope` denotes (the class header's closure). `serial` is the view's serial as the caller last
     // took it (null: not taken). Only a formation can write the chain, so a caller whose loop makes no other write takes it once: a
     // formation leaves the serial it took after itself, or null where it took none. At the request boundary the reading rests on the closures
-    // that it asks, inside a request on the base table (ClassesOf): two readings, each kept for its own askers, so none hangs on who asked first.
+    // that it asks, inside a closure on the base table (ClassesOf): two readings, each kept for its own askers.
+    // What a kept one's formation read goes to no asker's proof, the first one's as little as a later one's: none hangs on who asked first.
     private BoundConstraint Reading(BoundConstraint fact, BindingScope scope, ref int? serial)
     {
         if (!this.KeptRegion)
         {
             serial = null;
-            this.readingFormations++;
-            return this.NormalizeProofConstraint(fact, scope, out _);
+            return this.FormReading(fact, scope, out _);
         }
 
         var before = serial ??= SerialOf(scope);
@@ -443,18 +444,37 @@ public sealed partial class Binding
             return kept.Reading;
         }
 
-        this.readingFormations++;
-        var cuts = this.LinkCuts;
-        var reading = this.NormalizeProofConstraint(fact, scope, out var completion);
+        var (cuts, reads) = (this.LinkCuts, this.ScopeReads);
+        var reading = this.FormReading(fact, scope, out var completion);
         serial = SerialOf(scope);
         if (completion == Completion.Complete && serial == before && this.LinkCuts == cuts)
         {
             this.readings[key] = (before, reading);
             this.readingStores++;
+            this.ScopeReads = reads;
         }
 
         return reading;
     }
+
+    // A request asked while a reading is formed is nested: it reads written facts alone, so a reading rests on no other one.
+    private BoundConstraint FormReading(BoundConstraint fact, BindingScope scope, out Completion completion)
+    {
+        var outer = this.readingForms;
+        this.readingForms = true;
+        this.readingFormations++;
+        try
+        {
+            return this.NormalizeProofConstraint(fact, scope, out completion);
+        }
+        finally
+        {
+            this.readingForms = outer;
+        }
+    }
+
+    // Whether a request asked now is an outermost one: at the request boundary (ClosesAsked) and for no reading.
+    private bool AsksOutermost => this.ClosesAsked && !this.readingForms;
 
     // `proposition` is normalized by its caller (NormalizeProofConstraint); a fact is normalized only where its environment's reading
     // can differ (ReadingCanDiffer).
@@ -709,7 +729,7 @@ public sealed partial class Binding
                 for (var f = 0; f < facts.Count; f++)
                 {
                     var (raw, fact) = facts[f];
-                    if (this.enumerateDepth != 1 && !ReferenceEquals(raw, fact))
+                    if (this.readingForms && !ReferenceEquals(raw, fact))
                     {
                         continue; // A nested demand reads the written facts and their keys alone.
                     }
@@ -817,7 +837,7 @@ public sealed partial class Binding
     // against PremiseClosureLimit's budget, the one bound.
     private void RecordLinkIdentities(List<PremiseRow> rows, BoundType link, EvidenceView view)
     {
-        if (this.enumerateDepth != 1)
+        if (this.readingForms)
         {
             return;
         }

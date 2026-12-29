@@ -498,8 +498,8 @@ public partial class TypeIdentityTest
     // extends stays its first walk's, R7-M44) is unchanged; these programs no longer reach it. Each family's twins pin the
     // refusal: under stride 2 a premise at an odd depth, 3 or 67 links, joins `T.Next.Up`'s class, not x's (spm-, dg-, dm-o3 and -o67),
     // and no family's x has a premise without one (-np): INVALID (SPEC 8.2.3), x's class never closes, so the limit's record (8.3.3).
-    // Under stride 1 every depth joins x's class, so s1- and bd-o3 and -o67 are VALID: -o3 is accepted, and -o67 has the limit's
-    // record at the use, which 8.3.3 allows (F's G1406-39 and G1406-22: record selection, a Q13 class 4 move). e2-7 (G1406-26 D1;
+    // Under stride 1 every depth joins x's class, so s1- and bd-o3 and -o67 are VALID and accepted. -o67 had the limit's record at the
+    // use (G1406-39, G1406-22) only because T's closure read the premise first, as written (Q-1753; 8.3.3). e2-7 (G1406-26 D1;
     // SPEC 8.2.3, 8.3.3): Bt's closure (two recursive associates) is Limited under O-532 (b); a call asking `Option<T> is Result<T, i32>` differs
     // at known heads, an answer that reads no closure, so the clause is Refuted and excludes the call (10.1 step 5; G3390): NoApplicableOverload_Kd (bt-indep0), beside a let the closure
     // leaves open, whose record is the limit's (bt-indep). G1406-57 (SPEC 8.5.2, 8.3.3): the fa- form reads `T.(Pq).Up.F`
@@ -541,10 +541,10 @@ public partial class TypeIdentityTest
         { "spm-o67", PqProgram(2, string.Empty, 0, string.Empty, Up(67, "Inner"), "    need(x)\n"), "AnalysisLimit_Kd" },
         { "spm-np", PqProgram(2, string.Empty, 0, string.Empty, string.Empty, "    need(x)\n"), "AnalysisLimit_Kd" },
         { "s1-o3", PqProgram(1, string.Empty, 0, string.Empty, Up(3, "Inner"), "    need(x)\n"), string.Empty },
-        { "s1-o67", PqProgram(1, string.Empty, 0, string.Empty, Up(67, "Inner"), "    need(x)\n"), "AnalysisLimit_Kd" }, // G1406-39: class 4, the limit at the use (G1406-22)
+        { "s1-o67", PqProgram(1, string.Empty, 0, string.Empty, Up(67, "Inner"), "    need(x)\n"), string.Empty }, // Q-1753 (Q13 class 3): V; the limit was reached through the order of asking alone
         { "s1-np", PqProgram(1, string.Empty, 0, string.Empty, string.Empty, "    need(x)\n"), "AnalysisLimit_Kd" },
         { "bd-o3", PqProgram(1, Mark, 0, string.Empty, Up(3, "Inner"), "    need(x)\n    mark<T" + Next(34) + ">()\n"), string.Empty },
-        { "bd-o67", PqProgram(1, Mark, 0, string.Empty, Up(67, "Inner"), "    need(x)\n    mark<T" + Next(34) + ">()\n"), "AnalysisLimit_Kd" }, // G1406-39: class 4, the limit at the use (G1406-22)
+        { "bd-o67", PqProgram(1, Mark, 0, string.Empty, Up(67, "Inner"), "    need(x)\n    mark<T" + Next(34) + ">()\n"), string.Empty }, // Q-1753, as s1-o67
         { "bd-np", PqProgram(1, Mark, 0, string.Empty, string.Empty, "    need(x)\n    mark<T" + Next(34) + ">()\n"), "AnalysisLimit_Kd" },
         { "dg-o3", Dg(Up(3, "Inner")), "AnalysisLimit_Kd" },
         { "dg-o67", Dg(Up(67, "Inner")), "AnalysisLimit_Kd" },
@@ -697,9 +697,9 @@ public partial class TypeIdentityTest
     // reads its filing (0). PLAN G2863: f's stated Types are read before its header (PublishStatedTypes), which closes T, so the
     // header's use supply reads the premise `T.(Q).B.(Q).A is Inner` outside T's closure (first inside it before, kept as written) and
     // closes its Type, which files the class's member `T.(Q).B.(Q).Up` under it (S3): the header still asks `T.(Q).B.(Q).Up`, reads
-    // that filing and re-roots nothing (0 for 1). mate-v: 3 + 0 + 2 = 5 (6 without the cut: the final publication forgets the serial-1
-    // filing the validation read, and Check re-roots `T.(Q).B.(Q).Up`). The others keep the header's 1: mate-i's premise is of another
-    // class, and in mate-sel F's closure reads the premise first, as written. mate-i re-roots `T.(Q).B.(Q).Up` in serial 1 and again in
+    // that filing and re-roots nothing (0 for 1), in mate-sel too since Q-1753: a request reads the premise before it opens, whoever asks first. mate-v: 3 + 0 + 2 = 5 (6 without the cut: the final publication forgets the serial-1
+    // filing the validation read, and Check re-roots `T.(Q).B.(Q).Up`). mate-i keeps the header's 1, as its premise is of another
+    // class: it re-roots `T.(Q).B.(Q).Up` in serial 1 and again in
     // its validation's serial 2 (1 + 1): 3 + 2 + 2 = 7.
     // mate-sel (f with a Callable parameter whose effect item selects P at `T.(Q).A.(Q).B`, a projection
     // the header does not use; misplaced, SPEC 8.11.1): the selector's use supply proves its use in serial 2, re-rooting x's part in its
@@ -712,7 +712,7 @@ public partial class TypeIdentityTest
     // serial (a defect, fixed and not counted). R7-C2c3 k32fix: one closure serves each Dec component of T(G), filed under each key
     // on its members' chains with its own S3 (FileClosure), so spm's member reads that closure and no request re-roots it (0, 0).
     // PLAN G2978 (SPEC 8.3.3): Q, which required itself, is a finite chain, so the terms above, a recursive Q's, are history. A row counts
-    // what the program adds to its Contracts alone: 0, 2 and 2, measured alike with this text on the compiler before G2978 and after it.
+    // what the program adds to its Contracts alone: 0, 2 and 1 (mate-sel 2 before Q-1753, its header's).
     // `need(x)` in f's body stands alone, so it is asked at the Origins of its use (SPEC 10.1), not in the selection's view, whose closures are its own;
     // a second call in the body adds none (mate-v2).
     [Theory]
@@ -731,7 +731,7 @@ public partial class TypeIdentityTest
         { "mate-v", Mate("T.(Q).B.(Q).A"), 0, string.Empty }, // G2978: f reads filed classes alone
         { "mate-v2", Mate("T.(Q).B.(Q).A").Replace("    need(x)\n", "    need(x)\n    need(x)\n", StringComparison.Ordinal), 0, string.Empty }, // Q-1638: a second call in the body, no re-root more
         { "mate-i", Mate("T.(Q).B.(Q).B.(Q).A"), 2, "UnprovenConstraint_Kd" }, // G2978
-        { "mate-sel", MateSelector, 2, "InvalidEffectBound_Kd" }, // G2978
+        { "mate-sel", MateSelector, 1, "InvalidEffectBound_Kd" }, // G2978
         { "spm-a", Spm(0, string.Empty, "    need(x)\n"), 0, string.Empty }, // R7-C3 (C-c): keyed by its class from the start; e2-7 (G1406-20, G1406-53 S3; Q13 named class 1 acceptance move): valid by SPEC 8.2.3 and accepted, as RoundBoundProgramRows' spm-a; its one re-root was `T.Next^68.Up`'s to `T.Up`, which dev's limit stopped before (0) and k32fix's shared closure leaves none (0)
         { "spm-b", Spm(2, string.Empty, "    need(x)\n"), 0, string.Empty }, // e2-7 (G1406-20; Q13 named class 1 acceptance move): valid by SPEC 8.2.3 and accepted, as RoundBoundProgramRows' spm-b; 2 re-roots before k32fix, derived above (G1406-55 S3 (a)), 0 since
     };
@@ -859,14 +859,15 @@ public partial class TypeIdentityTest
     // judged over x's cut rows (10.8; the judge's own Unknown, 12a (i)); e12-noexp, R bound only by F's call signature, which the
     // cut rows hide (the unbound-slot record's writer, 12a (ii)); e7-req, Hm's requirement `get` through Up's premise (8.4; the
     // requirement miss's writer); e1-unq, `Up.Z` naming Hz's Z unqualified (8.5.2; the associated miss's writer); e1-assoc, the
-    // qualified `.(Hz).Z`, a conformance judgment. Each -in twin has its premise within the bound and is accepted. Against dev (Q13
+    // qualified `.(Hz).Z`, a conformance judgment. e1-unq and e1-assoc are accepted since Q-1753 (class 3, both V: x's Type and the
+    // premise's subject are one Type, 8.2.3, so x has Hz's Z); e1-unq-i and e1-assoc-i, whose premise gives Hy, stay refused. Each -in twin has its premise within the bound and is accepted. Against dev (Q13
     // class 3, counted, to 8.3.3): c5c-nc NotCallable_Kd, e12-inf and e12-exp UnprovenConstraint_Kd, e12-noexp UnboundTypeArgument_Kd,
     // e1-unq UnresolvedBinding_Kd. R7-C2c3 Dec (K1; Q13, counted): e12-inf and e12-exp are accepted (class 3, both labelled V before
     // the run): E as Dec links the premise at 40 to x's class. e7-req is accepted (PLAN G2863; class 3, counted; V: x's Type and the
-    // premise's subject are one Type, 8.2.3, so x has Hm's `get`, 8.4): f's stated Types are read before its header, which closes T, so
-    // the header's supply first reads the premise outside T's closure, in its class's form `T.(Pq).Up is Hm`, and the premise's
-    // judgment (JudgeFacts) and the use prove it there; read first inside T's closure, it was kept as written, and the judgment over
-    // the Limited closure recorded the limit at the header. e7-req-i, its adversarial twin (I: the premise at 40 gives Hn, which has
+    // premise's subject are one Type, 8.2.3, so x has Hm's `get`, 8.4), whoever asks first (Q-1753): a request reads the premise before it
+    // opens, outside T's closure, in its class's form `T.(Pq).Up is Hm`, as the premise's judgment does; read inside the closure it
+    // stays as written, for the closure alone. e7-req-two (another premise on that subject before it) and e7-req-need (the use asked
+    // after another question) had the limit on dev by their order. e7-req-i, its adversarial twin (I: the premise at 40 gives Hn, which has
     // no `get`): the limit at the use, never acceptance. e12-inf-i, e12-inf's adversarial twin (I: the premise gives
     // R = bool where f's result is i32): the limit or the mismatch, never acceptance. R7-C2c3 (F's C2C3-31 item 3): c5c-nc, c5c-sel and
     // c5c-ef stay at the limit at their use, where acceptance is possible: since K1, FirstRows does not reach a linked fact that
@@ -896,10 +897,14 @@ public partial class TypeIdentityTest
         { "e12-inf-in", Called("func call<F, R>(f: ref/F) -> R\n    F is Callable<() -> R>\n    return f()\n", "x: ref/T.(Pq).Up) -> i32", Up(1, "Callable<() -> i32>") + "    return call(x)\n"), string.Empty },
         { "e7-req", Called("contract Hm\n    func get(self: ref/Self) -> i32\n", "x: ref/T.(Pq).Up) -> i32", Up(40, "Hm") + "    return x.get()\n"), string.Empty }, // PLAN G2863 (Q13 class 3, counted): V, accepted; the limit at the header before
         { "e7-req-i", Called("contract Hm\n    func get(self: ref/Self) -> i32\ncontract Hn\n    func got(self: ref/Self) -> i32\n", "x: ref/T.(Pq).Up) -> i32", Up(40, "Hn") + "    return x.get()\n"), "AnalysisLimit_Kd: return x.get()" }, // e7-req's adversarial twin (I, SPEC 8.4: no premise gives x Hm): the limit or the miss, never ""
+        { "e7-req-two", Called("contract Inner\ncontract Hm\n    func get(self: ref/Self) -> i32\n", "x: ref/T.(Pq).Up) -> i32", Up(40, "Inner") + Up(40, "Hm") + "    return x.get()\n"), string.Empty }, // Q-1753: V; the limit at the header on dev
+        { "e7-req-need", Called("contract Inner\ncontract Hm\n    func get(self: ref/Self) -> i32\nfunc need<X>(x: ref/X)\n    X is Inner\n    return\n", "x: ref/T.(Pq).Up) -> i32", Up(40, "Inner") + Up(40, "Hm") + "    need(x)\n    return x.get()\n"), string.Empty }, // Q-1753, as e7-req-two
         { "e7-req-in", Called("contract Hm\n    func get(self: ref/Self) -> i32\n", "x: ref/T.(Pq).Up) -> i32", Up(1, "Hm") + "    return x.get()\n"), string.Empty },
-        { "e1-unq", Called("contract Hz\n    associate Z\n", "x: ref/T.(Pq).Up.Z) -> i32", Up(40, "Hz") + "    return 0\n"), "AnalysisLimit_Kd: func f<T>(x: ref/T.(Pq).Up.Z) -> i32" },
+        { "e1-unq", Called("contract Hz\n    associate Z\n", "x: ref/T.(Pq).Up.Z) -> i32", Up(40, "Hz") + "    return 0\n"), string.Empty }, // Q-1753 (Q13 class 3): V, accepted
+        { "e1-unq-i", Called("contract Hy\ncontract Hz\n    associate Z\n", "x: ref/T.(Pq).Up.Z) -> i32", Up(40, "Hy") + "    return 0\n"), "AnalysisLimit_Kd: func f<T>(x: ref/T.(Pq).Up.Z) -> i32" }, // I (SPEC 8.5.2): no premise gives x Hz
         { "e1-unq-in", Called("contract Hz\n    associate Z\n", "x: ref/T.(Pq).Up.Z) -> i32", Up(1, "Hz") + "    return 0\n"), string.Empty },
-        { "e1-assoc", Called("contract Hz\n    associate Z\n", "x: ref/T.(Pq).Up.(Hz).Z) -> i32", Up(40, "Hz") + "    return 0\n"), "AnalysisLimit_Kd: func f<T>(x: ref/T.(Pq).Up.(Hz).Z) -> i32" },
+        { "e1-assoc", Called("contract Hz\n    associate Z\n", "x: ref/T.(Pq).Up.(Hz).Z) -> i32", Up(40, "Hz") + "    return 0\n"), string.Empty }, // Q-1753 (Q13 class 3): V, accepted
+        { "e1-assoc-i", Called("contract Hy\ncontract Hz\n    associate Z\n", "x: ref/T.(Pq).Up.(Hz).Z) -> i32", Up(40, "Hy") + "    return 0\n"), "AnalysisLimit_Kd: func f<T>(x: ref/T.(Pq).Up.(Hz).Z) -> i32" }, // I (SPEC 8.5.2), as e1-unq-i
         { "e1-assoc-in", Called("contract Hz\n    associate Z\n", "x: ref/T.(Pq).Up.(Hz).Z) -> i32", Up(1, "Hz") + "    return 0\n"), string.Empty },
     };
 

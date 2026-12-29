@@ -338,6 +338,8 @@ public sealed partial class Binding
             var grounds = this.GroundsEntry(scope, view, serial);
             var own = this.enumerateIndexPool.Count != 0 ? this.enumerateIndexPool.Pop() : new(); // a later round's entry (ExtendRound)
             this.StartWalk();
+            var forms = this.readingForms;
+            this.readingForms = false; // the closure's walk reads its own entry whole, also where a reading asked for the closure
             (int Joined, int Spent, int Rooted, int Rows) closure;
             BoundType key;
             Completion completion;
@@ -377,6 +379,7 @@ public sealed partial class Binding
             }
             finally
             {
+                this.readingForms = forms;
                 this.LeaveRows(enclosing);
                 this.enumerateIndexPool.Push(own);
             }
@@ -411,7 +414,7 @@ public sealed partial class Binding
 
     // e2-7 (i) (G1406-42 (2)): the view's T(G) entry, its closures' first round (CloseRoot's preparation, before its walk starts: a
     // reading demands nested requests): the view's facts as written and under T(G)'s keys in one filing, as IndexOf files a request's
-    // entry under its table's keys, then its readings (IndexNormalized, as a request's preparation forms them). It is never a request's
+    // entry under its table's keys, then its readings (ReadFacts inside the closure's frame, so they close nothing: a closure rests on none). It is never a request's
     // entry (RowsRequest keys by its reading's table), so a closure leaves a request's Kept entry Kept. Kept for the pass
     // (ForgetKeptTables, ClearClosure) while T(G) is memoized for `serial` and every reading it formed was kept, read as IndexOf reads
     // a Kept entry (readings only in KeptRegion); otherwise formed again in place. The first proof limit its formation wrote (its
@@ -718,7 +721,7 @@ public sealed partial class Binding
     // only to the scope that asked, else its scope's own entry's. The limit their walk wrote is joined (W6, the class header's Not replayed).
     private (List<PremiseRow> Rows, List<PremiseRow>? KeyRows)? ReadKept(RowsTerms request)
     {
-        if (this.enumerateDepth != 0 || !this.KeptRegion || !request.Final)
+        if (!this.AsksOutermost || !this.KeptRegion || !request.Final)
         {
             return null;
         }
@@ -749,31 +752,28 @@ public sealed partial class Binding
     // A request enters its walk (PremiseRefines' and FirstRows' frame, which LeaveRows closes): its view's classes are the walk's,
     // it is one request deeper, and its walk starts with no identity row recorded and Complete until a read meets less (the class
     // header's Kept rows). The preparation of an outermost request whose entry is not Kept puts the view's readings into it, after which
-    // it is Kept when every reading formed was kept and the request's class keys are final (R7-C2e2-1's N1). A nested demand reads the
-    // written facts alone. The request's premises are the view it took: a demand of its preparation that moved them is a builder's broken
-    // contract. Returns the entry, whether the rows of a Complete walk may be kept (the outermost request's, in the kept region, with final
-    // keys and a preparation that formed no reading) and the enclosing request's classes.
+    // it is Kept when every reading formed was kept and the request's class keys are final (R7-C2e2-1's N1). They are formed before the
+    // request opens, at the boundary, where a reading closes what it asks: the readings Supply has there, whoever asks first (Reading).
+    // The request's premises are the view it took: a demand of its preparation that moved them is a builder's broken contract. Returns the
+    // entry, whether the rows of a Complete walk may be kept (the outermost request's, in the kept region, with final keys and a
+    // preparation that formed no reading) and the enclosing request's classes.
     private (ViewIndex Index, bool Keep, IdentityClasses? Enclosing) EnterRows(RowsTerms request)
     {
-        var enclosing = this.EnterRequest(request.Classes);
-        var index = this.IndexOf(request.View, request.Serial);
-        var outermost = this.enumerateDepth == 1;
-        var (start, formations, stores) = (this.enumerateNormalized.Count, this.readingFormations, this.readingStores);
-        if (outermost && !index.Kept)
+        var outermost = this.AsksOutermost;
+        var prepares = outermost && this.EntryOf(request.View, request.Serial) is not { Kept: true };
+        var (start, formed, stored) = (this.enumerateNormalized.Count, this.readingFormations, this.readingStores);
+        if (prepares && this.ReadFacts(request.View, request.Serial) != request.Serial)
         {
-            if (this.ReadFacts(request.View, request.Serial) != request.Serial)
-            {
-                throw new InvalidOperationException($"The preparation of the request for `{request.Subject}` moved its own view (InternalInvariant; R7-C2a).");
-            }
-
-            this.IndexNormalized(index, start);
-            index.Kept = request.Final && this.readingFormations - formations == this.readingStores - stores;
+            throw new InvalidOperationException($"The preparation of the request for `{request.Subject}` moved its own view (InternalInvariant; R7-C2a).");
         }
 
-        var keep = outermost && this.KeptRegion && request.Final && formations == this.readingFormations;
-        if (outermost)
+        (formed, stored) = (this.readingFormations - formed, this.readingStores - stored);
+        var enclosing = this.EnterRequest(request.Classes);
+        var index = this.IndexOf(request.View, request.Serial);
+        if (prepares)
         {
-            this.enumerateMemo.Clear(); // the rows a nested demand left
+            this.IndexNormalized(index, start);
+            index.Kept = request.Final && formed == stored;
         }
 
         if (request.Classes is { Limited: true })
@@ -782,7 +782,7 @@ public sealed partial class Binding
         }
 
         this.StartWalk();
-        return (index, keep, enclosing);
+        return (index, outermost && this.KeptRegion && request.Final && formed == 0, enclosing);
     }
 
     // A request's frame opens (EnterRows', CloseRoot's; LeaveRows closes it): its classes are the walk's and it is one request deeper.
@@ -899,23 +899,26 @@ public sealed partial class Binding
     }
 
     // The entry of the view value in Closure(view): when the view has none at its serial, its entry is formed in place with the written
-    // facts, owned by the outermost request until Kept. A Kept entry's readings are read only in KeptRegion (R7-M20): outside it an
-    // outermost request forms its own readings, so it forms the entry again (a nested demand reads written facts alone).
+    // facts, owned by the outermost request until Kept.
     private ViewIndex IndexOf(EvidenceView view, int serial)
     {
-        if (this.enumerateIndex.TryGetValue(view, out var index) && index.Serial == serial &&
-            (!index.Readings || this.enumerateDepth != 1 || this.KeptRegion))
+        if (this.EntryOf(view, serial) is { } entry)
         {
-            return index;
+            return entry;
         }
 
-        index ??= this.enumerateIndexPool.Count != 0 ? this.enumerateIndexPool.Pop() : new();
+        var index = this.enumerateIndex.GetValueOrDefault(view) ?? (this.enumerateIndexPool.Count != 0 ? this.enumerateIndexPool.Pop() : new());
         index.Open(serial);
         this.enumerateIndex[view] = index;
         this.enumerateOwned.Add(view);
         this.IndexWritten(index, view);
         return index;
     }
+
+    // The view's entry where one serves the asker at its serial, else null. An entry's readings are read only in KeptRegion (R7-M20):
+    // outside it an outermost request forms its own, and the entry again; a nested demand reads written facts alone, so any entry serves it.
+    private ViewIndex? EntryOf(EvidenceView view, int serial)
+        => this.enumerateIndex.TryGetValue(view, out var index) && index.Serial == serial && (!index.Readings || this.readingForms || this.KeptRegion) ? index : null;
 
     // The view's facts as written into its entry, each row's under its subject and a fact with a row atom (RowAtom) under its atom's
     // subject, then under the open table's keys (IndexClassKeys). A bucket's order is Add's, whatever the filing order of the two.
@@ -1036,7 +1039,7 @@ public sealed partial class Binding
     // The view's Contract facts whose reading can differ from them (R7-C2c2 c2-5c: ReadingCanDiffer, J1's test, per environment, then
     // per fact) as the view reads them (Reading, every reader's; a leaf row's fact is indexed as written and by its class key alone, the
     // class header's Identity), onto enumerateNormalized for IndexNormalized. A reading's own demands are nested, so they read written
-    // facts alone: the index does not depend on the order of the facts. Returns the view's serial after them.
+    // facts alone: no reading depends on the order of the facts. Returns the view's serial after them.
     private int ReadFacts(EvidenceView view, int serial)
     {
         int? after = serial; // The loop writes nothing but through Reading.
