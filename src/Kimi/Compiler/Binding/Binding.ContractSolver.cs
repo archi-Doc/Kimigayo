@@ -459,7 +459,8 @@ public sealed partial class Binding
         return reading;
     }
 
-    // A request asked while a reading is formed is nested: it reads written facts alone, so a reading rests on no other one.
+    // A request asked while a reading is formed is nested: it reads written facts alone and no kept reading; a closure asked at the boundary
+    // rests on the readings formed inside it, which close nothing.
     private BoundConstraint FormReading(BoundConstraint fact, BindingScope scope, out Completion completion)
     {
         var outer = this.readingForms;
