@@ -698,7 +698,7 @@ public class NeverContinuationTest
         c.ReportAnalysis();
         Assert.Equal(string.Empty, MinimalEmissionTest.Problems(c));
         Assert.Equal(
-            [nameof(DiagnosticCode.UnlabeledYieldTarget_Kd), nameof(DiagnosticCode.UnlabeledYieldTarget_Kd)],
+            [nameof(DiagnosticCode.DiscardedTransferTarget_Kd), nameof(DiagnosticCode.DiscardedTransferTarget_Kd)],
             TestDiagnostics.Of(c).Where(static x => x.Severity == DiagnosticSeverity.Error).Select(static x => x.Code));
     }
 

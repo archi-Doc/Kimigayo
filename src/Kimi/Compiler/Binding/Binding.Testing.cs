@@ -64,12 +64,13 @@ public sealed partial class Binding
 
             if (KotoHelper.TransfersControl(node, out var target))
             {
-                while (target is not null && !ReferenceEquals(target, this.Root))
+                var left = KotoHelper.LeftMessage(node, target);
+                while (left is not null && left != this.Root)
                 {
-                    target = target.Parent;
+                    left = KotoHelper.LeftMessage(left.Parent!, target); // A message inside this one.
                 }
 
-                if (target is null)
+                if (left is not null)
                 {
                     this.Valid = false;
                     return;

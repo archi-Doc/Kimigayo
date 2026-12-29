@@ -22,7 +22,7 @@ func process(flag: bool)
 
 No outward transfer may cross a Deferred Block ([§14.5.2](14-control-flow.md#1452-targets-and-barriers)). Inside it:
 
-- An `exit` that targets the Deferred Block itself, with no operand or one that fits Unit, ends the body, also from nested selections, `do`, `unsafe` and `require` failure bodies.
+- An `exit` that targets the Deferred Block itself, with no operand or one that fits Unit, ends the body, also from nested selections, `unsafe` and `require` failure bodies. Inside a nested `do`, an unlabeled `exit` targets that `do`; to end the Deferred Block from there, wrap its body in a labeled `do` and end that `do` with `exit to`.
 - Transfers to targets inside the body keep their meaning: an inner loop receives its `exit` and `continue`, and inner selections and `do` expressions keep their results.
 - Any other transfer to a target outside the body is an error, also in unreachable code ([§14.5.2](14-control-flow.md#1452-targets-and-barriers)); a nested function keeps its own Function Boundary.
 

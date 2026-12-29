@@ -3750,9 +3750,9 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     return 1
                 func g44c(root: uniq/Tree)
                     var cursor = root
-                    while cursor.children.length > 0
+                    label walk: while cursor.children.length > 0
                         cursor = cursor.child(label w: do
-                            if stop() => exit
+                            if stop() => exit to walk
                             exit to w 0
                         )
                     cursor.value = 1
