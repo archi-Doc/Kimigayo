@@ -824,7 +824,7 @@ After aliases, grouping and redundant owner prefixes are normalized, an omitted 
 | Field, payload, base clause, alias target, Constraint, conformance clause, an associated Type's right-hand side or formation Type; each outside a nested signature | Must be complete from explicit information |
 | Static storage | Requires `Owned` and [§11.8](11-properties.md#118-static-storage); shared layers and aggregate slots default to `static`; an exclusive layer is an error |
 | Accessor, specialization or override | The inherited contract first ([§8.13.2](08-generics-constraints-and-contracts.md#8132-inherited-contract)), for a stored accessor its storage Type ([§11.3](11-properties.md#113-accessor-functions)); otherwise a getter's result uses its receiver |
-| Adaptation Target, test or cast target, except the per-call Origins of a Function Type in it | From the operand ([§13.5.1](13-operators-and-assignment.md#1351-forms-and-adaptation-targets), [§13.6.5](13-operators-and-assignment.md#1365-checked-casts-and-target-completion)) |
+| Adaptation Target, test or cast target, except the per-call Origins of a Function Type in it | From the operand ([§13.5.1](13-operators-and-assignment.md#1351-forms-and-adaptation-targets), [§13.6.5](13-operators-and-assignment.md#1365-checked-casts-and-target-completion)); in `@raw/U` as [§5.4](05-raw-pointers-and-unsafe-memory.md#54-addresses-and-conversions) states |
 
 The path of a Contract reference has no completion ([§9.7.2](09-names-signatures-and-access.md#972-origins-on-paths)).
 

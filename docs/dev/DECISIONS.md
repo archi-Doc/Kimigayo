@@ -21166,7 +21166,7 @@ Closure row of `MirCases.Branch`).
     - a StorageLive at the entry.
   - Amended by R7-M378: in a checking build (`Compilation.PoisonsDeadStorage`) the StorageDead overwrites the local's home.
 - **R7-M176 A conversion target's omission in a local comes from the operand; the typed borrow's identity test is NamesOperand**
-  (2026-11-29; Back, Binding; R7-P9 U3b, PLAN G203 (2); Major, an acceptance mover; the Middle's A5 consent at implementation, 2026-11-30, `artifacts\units\r7p9\m-rp17-u3b\rp17.md` §7) SPEC 5.4,
+  (its pointer conversion superseded by R7-M805; 2026-11-29; Back, Binding; R7-P9 U3b, PLAN G203 (2); Major, an acceptance mover; the Middle's A5 consent at implementation, 2026-11-30, `artifacts\units\r7p9\m-rp17-u3b\rp17.md` §7) SPEC 5.4,
   13.5.1, 13.5.6, 15.3.6, 15.4.2.
   - **Target omission.** `IsTargetOmission` is an Inference Origin bound inside the target `conversion.Right`: AdaptationTarget's
     open stand-in (R7-M147) or, in a local's initializer, a Local row's variable (R4-M112). The target's own outer Origin (Slot < 0
@@ -22565,7 +22565,7 @@ Closure row of `MirCases.Branch`).
     - A non-null placeholder Method: it is a synthetic Koto under another name (R5-M9).
     - A Supports-style test of the call's form at each Method reader: a form test (AGENTS); the readers read the target.
 - **R7-M211 NamesOperand decides every conversion target's omission, per Semantics case at the selector layer; a static
-  initializer's target reads AdaptationTarget** (2026-12-03; Back, Binding; R7-P9 U8, PLAN G203 (1) case targets and (3); Major, an
+  initializer's target reads AdaptationTarget** (its row of the pointer superseded by R7-M805; 2026-12-03; Back, Binding; R7-P9 U8, PLAN G203 (1) case targets and (3); Major, an
   acceptance mover; the Middle's A5 consent CONSENT 2026-12-03, `artifacts/units/r7p9/m-consent-u8.md`) SPEC 8.14, 8.15.2, 13.5.1, 13.5.6, 15.4.2.
   - **The table.** NamesOperand (with TakeOmissions) is the one rule for a conversion target's omitted Origin, with a row per target
     kind:
@@ -25480,7 +25480,7 @@ Closure row of `MirCases.Branch`).
   - Open: g239-b accepted and g239-a's location-only `Unsupported_Kd`
     (an I program each: SE-2's Binding inference row, F's next design).
 - **R7-M147 An adaptation target's omitted Origins outside a local come from the operand; an Origin undecided at the use is the
-  located Unsupported_Kd** (2026-11-28; Back, Binding; R7-P9 U3a, PLAN G203; Major, an acceptance mover; the owner's O-559 (a), with
+  located Unsupported_Kd** (its pointer conversion superseded by R7-M805; 2026-11-28; Back, Binding; R7-P9 U3a, PLAN G203; Major, an acceptance mover; the owner's O-559 (a), with
   (b) not taken; the Middle's A5 consent C-598) SPEC 5.4, 13.5.1, 13.5.6, 15.3.6, 15.4.2.
   - **Row.** `TypePosition.AdaptationTarget` is a conversion target's row where the declaration's row is Explicit or
     InstanceStorage (default arguments and Field initializers included); Owner is the conversion. Below the target's outer layer
@@ -41701,6 +41701,17 @@ current plan's prefix (R7-M* during R7).
     an excluded `#if` arm, proven or not, where no relation is judged (way out: the same, or the line in the accessor). In a selected arm and outside a directive, a line that the Type does not prove was refused already and tells it at
     the same place as the misplaced clause; what needs the relation keeps its own record. None is newly accepted.
   - **A Name in such a line** is not looked up, as below a stored Property: `nosuch outlives static` is one misplaced clause.
+- **R7-M805 A pointer conversion takes an omitted Origin from a pointee of the same Type, a comparison of pointers reads none, and every completed target owes its relations** (2026-12-29, the owner, O-1349, Q96; unit Q-1756, W-729; Front, Binding; SPEC 5.1, 5.4, 13.4, 15.4.2; closes PLAN G3844 and the pointer half of G203 (4))
+  - **Rule.** An Origin omitted in `@raw/U` is the operand's where the two pointee Types are the same, Origins aside (`SameStructuralPart`, then `TakeOmissions`); elsewhere it is inferred. A written one stays as written. Two pointers of the same Type, Origins aside, are compared.
+  - **Why the earlier question goes.** R7-M147 and R7-M176 asked whether target and operand are the same Type, Origins included, and could not answer beside an Origin that is still open at the use (the located `Unsupported_Kd`). To take an Origin needs no such answer: no pointer conversion compares a written Origin with the operand's (a pointer is outside ownership analysis, R7-M195).
+  - **The completed Type owes its relations** (SPEC 15.6.1). They are formed over the omissions' variables before the operand is known; `CompleteTarget`, where every target but the typed borrow's takes them, then relates the target as written to the completed Type (`CheckTypeUse`, invariant), so each variable is the Origin taken for it and a written Origin that meets a taken one is related to it, by a layer or by a declared clause. A callee and a Closure trust these relations in the Type of a value that they never read, so without them safe code gave out freed text: by a pointer (`rvp2/w-run-i`), and before this unit also by a target that is no pointer, without `unsafe` (`p2w/g-run-i`). The typed borrow asks nothing: its target is the stored Type or the conversion fails (13.5.6). An object target takes no Origin here (`TakesOperandOrigins`). The operand's own Type owes nothing more: a borrow of a raw Place would else be asked for its anchor's relation (`p2w/a-taken`).
+  - **Supersedes in part** the owner's O-559 (a), R7-M147, R7-M176 and R7-M211 (its rows "a pointer `raw/U` compares U with the operand's pointee" and "every other target", which now owes the relations of what it takes); the typed borrow and the case targets keep `NamesOperand`.
+  - **What it refuses anew.** A target that omits one Origin and writes another that differs from the operand's: the omitted one was inferred and is the operand's now. Of `p: raw/ref{b}/Option<ref{b}/i32>`, `p@raw/(ref/Option<ref{c}/i32>)` is `raw/ref{b}/Option<ref{c}/i32>`:
+    - asked for at `ref{c}`, it is another Type (one compiler test, x9; no other stored program);
+    - wherever the conversion stands, also where its result is only compared with `null`, it needs `c outlives b` (`p2n/k-written-other`, `rvp2/k-call`, `rvp2/w-local-i`, `rvp2/n-unused-i`; no stored program); before, the outer Origin could be inferred as `(b and c)`.
+    - A target that is no pointer took the operand's Origin before; it owes `c outlives b` now as well (`q17take/p/opt-i`; accepted before, with harm; no stored program). Way out: the clause, or both Origins written, a borrow layer's too (`rvp2/y-both-v`).
+    - Way out for a pointer: the clause `c outlives b`, or a step through `raw/u8`, after which the Origin is inferred. Both Origins can be written only where the pointee is no borrow (`raw/View{a: c, z: c}`): the outer Origin of a borrow layer cannot be written in a target (13.5.1).
+  - **Rejected.** (1) Every omitted Origin inferred (O-1345, candidate 3 as first asked): `p@raw/(ref/i32)` at the pointer's own Type would lose its Origin. Four realistic programs fell, and a slot's address could be read with another lifetime without a step through another Type (`p2q/same-i`). (2) The pointee's Origins never compared at all: the stored program `22B37175..` was accepted, which stores a local's name in a slot that outlives it. (3) The outer Origins taken layer by layer although the Types differ below: `p@raw/(ref/i64)` of a `raw/ref{b}/i32` would keep `b`; it refused two stored programs and five test rows.
 - **R7-M629 What is supplied at a region of the callee's body is held by the call's result** (Q-1509, Front, 2026-12-23; PLAN G3130; Major: an acceptance mover, class 1) SPEC 15.6.4, 15.6.5, 15.8.2.
   - **Defect.** What a call's result may hold is read from the callee's contract (`Retains`). It reads a returned Closure by the environment of its definition, `t: ref/V during h.s` with h.s a region of the callee's body, and read what h.s holds from the region's bounds alone (`AddRegionMeet`, `SourcesValue`). A supply at h.s is no bound of it (15.6.5), so the result held nothing of the captured borrow, and the caller could keep it past the drop of its place in safe code (`keep-i`; accepted by dev since W-637).
   - **Why it did not show before W-637.** The fit of the callee's own result recorded a bound on h.s though the body was complete, and that bound said by accident what the supply says. R7-M598 (2) removed it, rightly: a result's fit bounds nothing in its body. R7-M605 had taught the supply to the readers of a published position alone.
