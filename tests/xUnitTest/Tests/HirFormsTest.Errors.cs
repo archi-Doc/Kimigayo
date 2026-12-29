@@ -643,7 +643,7 @@ public sealed partial class HirFormsTest
         Assert.DoesNotContain(Reachable(c.Kotonoha), x => Carries(x) && !(x.Parent is { } parent && HirTables.Op(parent) == HirOp.Error && HirTables.AdjustOf(x) == kept));
         Assert.Empty(HirTables.In(c.Kotonoha.Syntax).Broken!);
 
-        static bool Carries(Koto x) => HirTables.KeptAdjust(x) != default || HirTables.KeptInput(x);
+        static bool Carries(Koto x) => HirTables.KeptAdjust(x) != default || HirTables.KeptInput(x) || HirTables.KeptCopy(x);
         static string Adjust(HirAdjust adjust) => $"{adjust.Acquire}/{adjust.Adaptation}{(adjust.ExclusiveMode ? "/Exclusive" : string.Empty)}";
     }
 
@@ -666,11 +666,11 @@ public sealed partial class HirFormsTest
         Assert.NotEqual(default, recorded.Take);
         rows.Ref(unread.SyntaxId, c.Binding) = recorded;
         ref var placed = ref HirTables.PlanFor(unread, written: true);
-        (placed.KeptAdjust, placed.KeptInput) = (recorded.Take, true);
+        (placed.KeptAdjust, placed.KeptInput, placed.KeptCopy) = (recorded.Take, true, true);
         c.Binding.CheckBound();
         Assert.NotEqual(recorded.Publication, HirTables.Of(read).Families.FormReads.Get(read.SyntaxId, c.Binding).Publication); // CheckBound republished.
         Assert.Equal("missing", string.Join(" ", node.Children().Where(static x => HirTables.KeptAdjust(x).Reads).Select(static x => x.ToString())));
-        Assert.Equal((default(HirAdjust), false), (HirTables.KeptAdjust(unread), HirTables.KeptInput(unread)));
+        Assert.Equal((default(HirAdjust), false, false), (HirTables.KeptAdjust(unread), HirTables.KeptInput(unread), HirTables.KeptCopy(unread)));
     }
 
     // The resolved twins of the cr-opt-excess rows (valid; SPEC 6.5.1, 6.5.2): a Case construction Binding resolved, written `.Case` or

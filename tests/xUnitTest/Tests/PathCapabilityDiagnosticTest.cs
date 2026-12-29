@@ -180,6 +180,7 @@ public class PathCapabilityDiagnosticTest
     [InlineData("func f(v: ref/i32) => v@follow += 3", DiagnosticCode.SharedPathAccess_Kd)]
     [InlineData(S + "func f(r: ref/S) => r.n = 3", DiagnosticCode.SharedPathAccess_Kd)]
     [InlineData(S + "func f(r: ref/S) -> uniq{r}/i32 => r.n@uniq", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData(S + "func f(r: ref/S) -> uniq{r}/i32\n    unsafe => return r.n@uniq", DiagnosticCode.SharedPathAccess_Kd)] // An Unsafe Block changes no safe Place.
     [InlineData("func f(v: ref/i32) -> uniq{v}/i32 => v@follow@uniq", DiagnosticCode.SharedPathAccess_Kd)]
     [InlineData("func f(v: ref/i32) -> uniq{v}/i32 => v@follow@uniq/i32", DiagnosticCode.SharedPathAccess_Kd)]
     [InlineData(S + "func f(r: ref/S) -> uniq{r}/i32 => r.n@uniq/i32", DiagnosticCode.SharedPathAccess_Kd)]

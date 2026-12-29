@@ -747,3 +747,70 @@ let mk = func [] ()
 - **Today:** `InvalidConstraint_Kd` at `Fits` (Q-1766); accepted before it.
 - **Cause:** `Binding.JudgeContractSelves` reads `Self` in the Contract's scope, whose identity classes hold the premises around it too.
 - **Why it is not fixed:** the program is refused only where `Meter` does not declare `Fits`, and then no Type at all can conform to it, so no line says what `Fits` is for. Where the one Type declares it (`q/enc-declared-v`: a journal over a source of notes, whose `Entry` the Type `Note` declares) or the Constraint around it is not there (`q/enc-plain-v`), the program is accepted. It refuses only; no harm.
+
+## UC31 Fifty Type parameters, each the optional result of a key made of the one before
+
+- **Program** (`artifacts/units/f-repairs/g3983/rv/p/t-quad50-v`; shortened, the chain has 50 lines):
+
+  ```kimi
+  contract E<X>
+      associate Out
+  contract F<X>
+      associate Out
+  func f<T1, T2, T3, T4, U>(v: T1) -> ()
+      T3 is Option<U.(E<T2>).Out>
+      T2 is Option<U.(E<T1>).Out>
+      U.(E<T2>).Out is U.(F<T4>).Out
+      U.(E<T1>).Out is U.(F<T3>).Out
+      // ... the same up to T50, and `U is E<T1>`, `U is F<T1>` for each
+      ()
+  public func main() => ()
+  ```
+- **Right by SPEC:** valid (8.3.3, Unbounded Types; the reviewer's label): every expansion has an end.
+- **Today** (Q-1758): accepted, but `check` takes about 65 s of CPU time. dev before it took 26 s and refused it (`InvalidAssociatedType_Kd`). With 30 such lines it takes about 6 s more than an empty program, with 10 no measurable time (`f2/q30`, `f2/q10`). With 200 and with 400 (`t-quad200-v`, `t-quad400-v`) neither dev nor Q-1758 came to an end within the run's limit.
+- **Cause:** not traced; the time stands in Binding's classes of Type identity (`IdentityClasses`) and grows much faster than the chain.
+- **Why it is not fixed:** nobody writes a function with fifty Type parameters that name each other in a row. No harm.
+
+## UC32 A Type at the round bound that an Error's kept operand reads first
+
+- **Program** (`artifacts/units/q1748/u2/rv5/p/a03-kept-then-let`; `Pq_70` refines a chain of 71 Contracts, each with its associated Types over the one before):
+
+  ```kimi
+  func f<T>(o: Option<T.(Pq).Up>, p: Option<T.(Pq).Up>, c: bool) -> i32
+      T is Pq_70
+      let r: Result<i32, i32> = o@move
+      let q = p
+      return 0
+  ```
+- **Right by SPEC:** invalid for `r`'s initializer (`TypeMismatch_Kd`); the limit of the implementation is reported where the use needs the answer, at `p`.
+- **Today:** both records stand, `AnalysisLimit_Kd` at `o` and not at `p` (Q-1748 U2). Before it: at `p`. In another order, in another block, in a Closure and in another body it stands at the use.
+- **Cause:** `Refusal.Reach` writes the record's node for a held question too, and the later question reads the kept answer without reaching the bound again.
+- **Why it is not fixed:** it needs an Error, a kept operand and a chain of more than 64 Contracts, and nobody writes that chain (with 4 to 64 no limit is met and nothing differs). No record is lost or added; no harm.
+
+## UC33 A call whose argument reaches a Type past the height limit through a layer
+
+- **Program:** `artifacts/units/g2404/p/rh-call-v`, line 83: a call with an argument whose Type, 64 layers high, holds behind a raw layer a Type of one layer more.
+- **Right by SPEC:** valid: the call never reaches that Type as a part.
+- **Today:** one `TypeHeightLimit_Kd` at the call; no harm.
+- **Cause:** `HeldRun`'s verdict covers every Type reachable from a storage through any layer (Binding, retention at a call; was PLAN G2410).
+- **Why it is not fixed:** nobody writes a Type of 64 layers.
+
+## UC34 A premise written twice in two spellings, over a chain of five Contracts
+
+- **Program:** `artifacts/units/q1753/lim/p/both5-ok`; `No<V>` with `associate W`, `associate X` and `Self.(No<V>).W is V`, five Contracts `No_<i><V>: No<V>`, each with `Self.(No<V>).X is No_<i-1><Self.(No<V>).W>`, then
+
+  ```kimi
+  contract Pr<A, B>
+      associate Y is No_5<A>
+      associate Z is No_5<B>
+      Self.(Pr<A, B>).Y.(No<A>).X.(No<A>).W is B
+  func h<T, Ka, Kb>(v: ref/Kb) -> ref/Kb
+      T is Pr<Ka, Kb>
+      T is Pr<Ka, Ka>
+      return v
+  ```
+
+- **Right by SPEC:** valid (8.2.3: the first premise makes Ka and Kb one Type, so the second says the same); a call of `h` is accepted.
+- **Today:** `OwnershipDepthLimit_Kd` at the call from five links on; three are accepted (dev b69fbed07, and d44e44683e).
+- **Cause:** `Binding.HandedSignatures` walks one Type per `ClassForm`, and two identical projections over `Pr<Ka, Kb>` and `Pr<Ka, Ka>` keep two forms (Binding.TypeIdentity.Keys, invariant 2); the walk doubles at each link and passes `TyCtxt.FlowBound`.
+- **Why it is not fixed:** nobody writes one premise twice in two spellings over such a chain; the program is refused, and no wrong value, leak or crash was found (three programs run).

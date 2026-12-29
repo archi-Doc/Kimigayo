@@ -37,6 +37,26 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
 
     public static TheoryData<string> Rules => new(Enum.GetNames<MirViolation>());
 
+    // Each way in which a body Copies a Type that premises decide, and each kind of body, by one program (ACopyThatPremisesDecideIsReadFromItsNode).
+    public static TheoryData<string, string> PremisedCopies => new()
+    {
+        { "a bare Copy", "func f<T>(t: T) -> T\n    T is Copy\n    return t\n" },
+        { "a Place as a statement", "func f<T>(t: T)\n    T is Copy\n    t\n" },
+        { "a Scalar behind a reference", "func f<I>(r: ref/I) -> I\n    I is PrimitiveInteger\n    return r\n" },
+        { "a Closure's capture", "func f<T>(t: T) -> ()\n    T is Copy\n    let c = func [t] () -> i32 => 0\n" },
+        { "a Closure's body", "func f<T>(t: T) -> () -> T\n    T is Copy\n    T is Owned\n    return func [t@move] () -> T => t\n" },
+        { "an accessor", "struct S<T>\n    T is Copy\n    public let a: T\n    public computed b: T\n        get() => self.a\n    public init(a: T) => self.a = a@move\n" },
+        { "a constructor's initializer", "group G\n    public func make<T>() -> T => $abort(\"no\")\nstruct S<T>\n    T is Copy\n    public let a: (T, T) = match G.make<T>()\n        let x => (x, x)\n    public init() => ()\n" },
+        { "a Layer's initializer", "group G\n    public func make<T>() -> T => $abort(\"no\")\nstruct S<T>\n    T is Copy\n    public let a: (T, T) = match G.make<T>()\n        let x => (x, x)\n" },
+        { "a static", "struct Token<T>\n    Self is Copy when T is Owned\n    public let n: i32 = 0\n    public init() => ()\ngroup G\n    public let a: Token<i32> = Token<i32>.init()\n    public let b: Token<i32> = a\n" },
+        { "a top-level statement", "struct Token<T>\n    Self is Copy when T is Owned\n    public let n: i32 = 0\n    public init() => ()\nlet a = Token<i32>.init()\nlet b = a\n" },
+        { "a composed Type of an override's premise", "open struct Base<T>\n    public init() => ()\n    public virtual func f(self: objref/Self, x: ref/T) -> T\n        T is Copy\n        return x@follow\nstruct Derived<U> : Base<(U, i32)>\n    public init() : base() => ()\n    override func f(self: objref/Self, x: ref/(U, i32)) -> (U, i32) => x@follow\n" },
+        { "a default and its copy at a call", "func make<T>() -> T => $abort(\"no\")\nfunc g<T>(t: T, v: (T, T) = (t, t)) -> ()\n    T is Copy\nfunc f<U>()\n    U is Copy\n    g(make<U>())\n" },
+        { "a compound assignment", "func f<I>(a: uniq/I, b: I)\n    I is PrimitiveInteger\n    a@follow += b@move\n" },
+        { "a position", "func f<I>(a: Slice<i32>, i: I, j: I) -> i32\n    I is PrimitiveInteger\n    return a[i@move + j@move]\n" },
+        { "an integer literal's Pattern", "func f<I>(o: Option<I>) -> i32\n    I is PrimitiveInteger\n    return match o@move\n        .Some(5) => 1\n        _ => 2\n" },
+    };
+
     // G620's rows, each integer Type's payload bits: a signed Type's ends and one past each; an unsigned Type's 0, its maximum (-1), the
     // value 2^(N-1) (-2^(N-1)) and 2^(N-1) - 1, and outside: the value form of 2^(N-1) and of the maximum, 2^N, one below -2^(N-1); isize
     // and usize at 64 bits; 128-bit payloads; dev's no-target bound tests (C-142 N3).
@@ -585,10 +605,10 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         var c = MirBuildTest.Compile(
             "struct Node\n    public var n: i32\n    public init(n: i32) => self.n = n\n" +
             "func both<s/T, t/U, r/V>(a: s/T, b: t/U, c: r/V, o: obj/Node) -> ()\n    s is owner or uniq\n    t is owner or ref\n    r is uniq or objuniq\n" +
-            "    T is Copy\n    U is Copy\n    _ = a\n    _ = b\n    var p = o@move\n    let y = p@r\n    _ = y\n");
+            "    T is Copy\n    U is Copy\n    _ = a\n    _ = b\n    var p = o@move\n    let y = p@r\n    _ = y\n    _ = (a@follow, b@follow)\n");
         var function = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "both");
         var body = new MirBody();
-        body.Reset(new(function.SymbolOf()!, MirBodyKind.Fn), default);
+        body.Reset(new(function.SymbolOf()!, MirBodyKind.Fn), SourceRef.Of(function));
         body.AddLocal(c.Types, new(BoundType.Unit, MirLocalKind.Return, At));
         var (pa, pb) = (function.Parameters[0].Type.TypeOf()!, function.Parameters[1].Type.TypeOf()!);
         var (a, b) = (MirModelTest.Local(c.Types, body, pa, MirLocalKind.Arg), MirModelTest.Local(c.Types, body, pb, MirLocalKind.Arg));
@@ -1162,7 +1182,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         Assert.Equal(expected.Select(static x => (x, Broken.Syntax)), Validate(body).Select(static x => (x.Rule, x.Subject)));
     }
 
-    // DECISIONS BU-88 (Q8-3): a Copy operand's Type is Copy by Binding's proof under the body definition's premises (TyCtxt.Copies): a Use's
+    // DECISIONS BU-88 (Q8-3): a Copy operand's Type is Copy by Binding's rule or by its decision at a node of the body (TyCtxt.Copied): a Use's
     // Copy of a Point, which is not Copy, is an Operation finding at its syntax (fail-before: none), its twin's of an i32 none; the case
     // sites' operands are exempt: a PairAcquire's and a per-view Adapt's Copy of the pair's payload, which f's premises do not prove Copy.
     [Theory]
@@ -1192,6 +1212,45 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         Assert.False(c.Types.Copies(body.Key.Decl).Copy(types.Point) || c.Types.Copies(body.Key.Decl).Copy(body.TypeOf(layer)!)); // Under f's premises.
         MirViolation[] expected = form == "owned" ? [MirViolation.Operation] : [];
         Assert.Equal(expected.Select(static x => (x, Broken.Syntax)), Validate(body).Select(static x => (x.Rule, x.Subject)));
+    }
+
+    // DECISIONS BU-88 (SPEC 3.5.2, 8.7.1): a Copy whose Type premises decide is checked by Binding's decision at a node of the body (TyCtxt.Copied),
+    // never by a proof: every way in which a body Copies such a Type, and every kind of body, is without a finding. A default's copy at a call
+    // and an operand of a built-in integer operation have no node that decides them; the template and the operation do.
+    [Theory]
+    [MemberData(nameof(PremisedCopies))]
+    public void ACopyThatPremisesDecideIsReadFromItsNode(string way, string source)
+    {
+        var c = MirBuildTest.Compile(source);
+        Assert.True(c.Binding.Result.IsComplete, $"{way}: {MinimalEmissionTest.Describe(c)}");
+        var findings = c.BuildMir().Findings;
+        Assert.True(findings.Count == 0, $"{way}: {string.Join("; ", findings)}");
+    }
+
+    // DECISIONS BU-88: a Copy whose Type premises prove Copy, by the analyses' door (TyCtxt.Copies), but no node of the body Copies is an Unpublished
+    // finding: the Move of `t@move` made a Copy (fail-before: none, the proof said yes), and a Copy whose node's decision is taken away, of a
+    // Type parameter and of a composed Type that an identity makes Copy.
+    [Theory]
+    [InlineData("func f<T>(t: T) -> T\n    T is Copy\n    return t@move\n", true)]
+    [InlineData("func f<T>(t: T) -> T\n    T is Copy\n    return t\n", false)]
+    [InlineData("func f<T, U>(t: (T, i32), u: U) -> (T, i32)\n    U is Copy\n    U is (T, i32)\n    return t\n", false)]
+    public void ACopyThatNoNodeDecidesIsUnpublished(string source, bool moved)
+    {
+        var c = MirBuildTest.Compile(source);
+        var program = c.BuildMir();
+        Assert.Empty(program.Findings);
+        var body = program.Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "f");
+        var parameter = new MirPlace(1);
+        ref var operand = ref Unsafe.AsRef(in body.Operands[Array.FindIndex(body.Operands.ToArray(), x => x.Kind == (moved ? MirOperandKind.Move : MirOperandKind.Copy) && x.Place == parameter)]);
+        operand = MirOperand.Copy(parameter);
+        foreach (var node in KotoTree.Walk(c.Kotonoha.RootKoto).Where(static x => HirTables.AdjustOf(x).Acquire == HirAcquire.Copy))
+        {
+            HirTables.Of(node).Adjusts![node.SyntaxId] = default;
+        }
+
+        c.Types.ResetViews();
+        Assert.True(c.Types.Copies(body.Key.Decl).Copy(body.TypeOf(parameter)!));
+        Assert.Equal(MirViolation.Unpublished, Assert.Single(Validate(body, c.Types)).Rule);
     }
 
     // PLAN G2181 (SPEC 3.5.2, 23.1.2; DECISIONS BU-88): a rejected Attribute fails its declaration, and what is Copy by its form stays Copy in the
@@ -2345,6 +2404,8 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
     [InlineData(StructP + "func f(p: ref/P)\n    missing(p.s)\n", "UnresolvedBinding_Kd", true)]
     [InlineData("func f(r: ref/i32)\n    missing(r@follow)\n", "UnresolvedBinding_Kd", false)]
     [InlineData("func f(r: ref/string)\n    missing(r@follow)\n", "UnresolvedBinding_Kd", true)]
+    [InlineData("func f<T>(r: ref/T)\n    T is Copy\n    missing(r@follow)\n", "UnresolvedBinding_Kd", false)] // Copied at its node (BU-88).
+    [InlineData("func f<T>(r: ref/T)\n    missing(r@follow)\n", "UnresolvedBinding_Kd", true)]
     [InlineData(
         "func g(n: i32, m: i32) -> i32 => n\nstruct Q\n    public var n: i32\n    public init(n: i32) => self.n = n\n" +
         "    public func m(self: ref/Self) -> i32 => g(self.n, missing)\n",
@@ -2566,6 +2627,9 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
                 break;
             case MirViolation.OperandRange:
                 Assign(result, MirRvalue.Use(999), Broken);
+                break;
+            case MirViolation.Unpublished:
+                Assign(MirModelTest.Local(c.Types, body, body.TypeOf(layer)!), MirRvalue.Use(Operands(MirOperand.Copy(layer))), Broken);
                 break;
             case MirViolation.Arity:
                 Assign(pairs, MirRvalue.Aggregate(MirAggregateKind.Tuple, Operands(one), 1, tuple), Broken);

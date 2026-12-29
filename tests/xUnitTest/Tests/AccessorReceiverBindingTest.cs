@@ -137,6 +137,22 @@ public class AccessorReceiverBindingTest
         Assert.False(property.SymbolOf()!.Property!.IsVerified);
     }
 
+    // SPEC 11.3 (PLAN G3700): a receiver Type edited to one that Binding refuses gets, in the same Binding, the records of a fresh one.
+    [Theory]
+    [InlineData("var item: i32", "storage")]
+    [InlineData("computed item: i32", "1")]
+    public void AReceiverTypeEditedToARefusedOneIsRefusedAsWhenFirstWritten(string property, string value)
+    {
+        Compilation Of(string receiver) => MinimalEmissionTest.Analyze($"struct Api\n    public {property}\n        get(self: {receiver}) => {value}");
+        Koto Receiver(Compilation c) => Property(c).GetAccessor(PropertyAccessorKind.Get)!.ReceiverType!;
+        var (edited, fresh) = (Of("ref/Self"), Of("ref/(Nosuch)"));
+        var (original, replacement) = (Receiver(edited), Receiver(Of("ref/(Nosuch)")));
+        ParseTestHelper.Detach(replacement, new CodeBlockKoto(replacement.CodeContext));
+        Assert.True(KotoHelper.Replace(original.Parent!, original, replacement));
+        Assert.False(edited.Bind().IsComplete);
+        Assert.Equal(fresh.Binding.Issues.Select(x => x.Code), edited.Binding.Issues.Select(x => x.Code));
+    }
+
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void WarmAccessorReceiverChecksAllocateNothing()

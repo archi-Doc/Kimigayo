@@ -869,9 +869,9 @@ public class ClosureReceiverClassificationTest
         // - A function beside the Closure adds nothing (one capture use, 500 and 8,000 plain functions; the twin has no Closure, since
         //   any Closure's Classify would pay a store by the module): 0 B, bounded by 4 B a function either way. A store by the module's
         //   syntax ids costs eight ids a function (1 B an id: 60,000 B). So does a Closure called through its exclusive receiver (a `var`
-        //   capture, `exclusive`), whose receiver Origin no step of the Bind forms (G2348: SPEC 15.5's fact forms it only where a judgment
-        //   needs it): 0 B, bounded by 2 B a function, half of the 4 B a function the module's first atom row pays for its column's
-        //   directory (30,000 B), so the row refuses that store whatever the collector's 8 KB reading.
+        //   capture, `exclusive`), whose receiver Origin no step of the Bind forms: 0 B, bounded by 2 B a function, half of the 4 B a
+        //   function the module's first atom row pays for its column's directory (30,000 B), so the row refuses that store whatever the
+        //   collector's 8 KB reading.
         // - A capture use of one consumer adds its node's row, 32 B and a 4-byte bucket, which the table's doubling keeps under 96 B a use
         //   (4,000 and 8,000 elements of one literal, 303,136 B, 76 B a use; the twin's `c` is the Closure's body local).
         // The series opens with the large capturing program, unread: a process's first Bind of a size also pays what it keeps across

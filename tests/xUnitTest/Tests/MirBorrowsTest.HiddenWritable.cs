@@ -25,7 +25,7 @@ namespace XunitTest;
 // A stated holder whose state comes from a `ref/` parameter alone reaches what its slot addresses for reads only (SPEC 5.2.1
 // condition 3: a pointer read past a shared layer, and every pointer derived from it, has no write authority; 15.6.4's reads-only
 // sentence; 5.7 Authority: HG's `a`, bound by `peer`, caps and grants nothing; HG states no part tied to no argument, whose use is PLAN's A5/MIR
-// issue and whose declaration OwnedDefaultTest's ctor-generic row refuses, SPEC 15.5 and the owner's O-853 (I)), so the call stores nothing through
+// issue), so the call stores nothing through
 // `h.slot`: gStatedReadOk and bStatedUniqReadOk are valid, x04's class (MirBorrowsTest.RawPositions) through a holder, and rejected
 // on c56616439 (G415-N3 P1; the Front's consent twins). Where the body first gives HG's slot an address taken through a `uniq/`
 // parameter's exclusive path (gStatedWrittenBad: `value@follow@raw`), or HU's slot `w@follow@raw` (bStatedUniqWrittenOk), the call
