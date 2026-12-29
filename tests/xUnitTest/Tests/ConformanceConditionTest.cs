@@ -2706,6 +2706,75 @@ public class ConformanceConditionTest
         }
     }
 
+    // SPEC 8.6.1, 8.8.2, 15.6.4 (PLAN G3188; `rp-g3186/rv/p/aw-wh-b`, 91 for 7 where nothing owes it): Q is W by an Op<B{a}> that is M when that B is C, which needs `a outlives static`. The column of
+    // `Q is W` is read while `B is C` waits for its verification and holds nothing of that way, so a use owes by the clauses of the reference too.
+    [Fact]
+    public void AUseOwesByTheClausesOfItsReferenceWhereTheColumnWaited()
+    {
+        foreach (var (premise, records) in new[] { (string.Empty, "UnprovenOriginRelation_Kd: return uw(t@ref)"), ("    q outlives static\n", string.Empty) })
+        {
+            var source =
+                "contract Kz\n    associate Wz\nstruct Nm {origin a}\n    Self is Kz\n    associate Kz.Wz is Option<ref{static}/ref{a}/i32>\n" +
+                "    public let u: ref{a}/i32\nstruct Pz<X>\n    X is Kz\n    public let x: Option<X>\ncontract C\n    associate El\n" +
+                "    func get(self: ref/Self) -> ref{static}/i32\nstruct B {origin a}\n    Self is C\n    associate C.El is Pz<Nm{a}>\n    public let r: ref{a}/i32\n" +
+                "    public init(r: ref{a}/i32) => self.r = r\n    public func get(self: ref/Self) -> ref{static}/i32\n        a outlives static\n" +
+                "        return self.r\ncontract M\nstruct Op<T>\n    Self is M when T is C\n    public let t: T\n    public init(t: T) => self.t = t@move\n" +
+                "contract W\n    associate E is M\nstruct Q {origin a}\n    Self is W\n    associate W.E is Op<B{a}>\n    public let r: ref{a}/i32\n" +
+                "    public init(r: ref{a}/i32) => self.r = r\nfunc uw<T>(t: ref/T) -> i32\n    T is W\n    return 1\nfunc go(x: ref{origin q}/i32) -> i32\n" +
+                premise + "    let t = Q.init(x)\n    return uw(t@ref)\npublic func main() => ()\n";
+            CompilationTestHelper.AssertRecordsAtLines($"when {premise}", source, records);
+        }
+    }
+
+    // SPEC 8.6.1, 15.6.4, 15.8.2 (PLAN G3188; `rp-g3188/p/own3g`, 0 for 41 with three levels): He<F2<..>> is Go by what F2's Item needs, He<F1<..>>'s own Go, and so on to St's, which needs `a outlives b`.
+    // F0 to F2 are equally tall, so the walk of what the use owes meets Hi's conformance again at a Type as tall as before.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(6)]
+    public void AUseOwesWhatAConformanceNeedsHoweverDeepItRestsOnItself(int levels)
+    {
+        static string Held(int level) => level == 0 ? "Hi<S, A, Q>" : $"Hi<He<F{level - 1}<S, A, Q>, A, Q>, A, Q>";
+        var program =
+            "contract Go<A, Q>\n    associate W\n    func go(self: ref/Self, x: A, s: uniq/Q, w: Option<Self.W>)\nfunc run<T, A, Q>(t: ref/T, x: A, s: uniq/Q)\n" +
+            "    T is Go<A, Q>\n    t.go(x@move, s, .None)\nstruct St {origin p, origin q}\n    Self is Go<ref{p}/i32, ref{q}/i32>\n    associate W is ref{q}/ref{p}/i32\n" +
+            "    public let a: ref{p}/i32\n    public let b: ref{q}/i32\n    public init(a: ref{p}/i32, b: ref{q}/i32)\n        self.a = a\n        self.b = b\n" +
+            "    public func go(self: ref/Self, x: ref{p}/i32, s: uniq/ref{q}/i32, w: Option<ref{q}/ref{p}/i32>) => s@follow = x\ncontract Has\n    associate Item\n" +
+            "    func item(self: ref/Self) -> ref/Self.Item\ncontract PA\ncontract PB: PA\n    associate In\n    func inn(self: ref/Self) -> ref/Self.In\ncontract Pe<A, Q>: PA\n" +
+            "    associate In is Go<A, Q>\n    func inn(self: ref/Self) -> ref/Self.In\nstruct He<T, A, Q>\n    T is Has\n    public let t: T\n" +
+            "    public init(t: T, x: ref/A, q: ref/Q) => self.t = t@move\n    Self is Go<A, Q> when T.Item is Pe<A, Q>\n        associate W is ()\n" +
+            "        public func go(self: ref/Self, x: A, s: uniq/Q, w: Option<()>) => self.t.item().inn().go(x@move, s, .None)\nstruct Hi<U, A, Q>\n    Self is PA\n" +
+            "    public let u: U\n    public init(u: U, x: ref/A, q: ref/Q) => self.u = u@move\n    Self is Pe<A, Q> when U is Go<A, Q>\n        associate In is U\n" +
+            "        public func inn(self: ref/Self) -> ref/U => self.u@ref\n" +
+            string.Concat(Enumerable.Range(0, levels).Select(i => $"struct F{i}<S, A, Q>\n    Self is Has\n    associate Has.Item is {Held(i)}\n    public let h: {Held(i)}\n" +
+                $"    public init(h: {Held(i)}) => self.h = h@move\n    public func item(self: ref/Self) -> ref/{Held(i)} => self.h@ref\n"));
+        foreach (var (premise, records) in new[] { (string.Empty, "UnprovenOriginRelation_Kd: run(h, x, y@uniq)"), ("    a outlives b\n", string.Empty) })
+        {
+            var use = $"func k(x: ref{{origin a}}/i32, o: ref{{origin b}}/i32, h: ref/(He<F{levels - 1}<St{{p: a, q: b}}, ref{{a}}/i32, ref{{b}}/i32>, ref{{a}}/i32, ref{{b}}/i32>)) -> ref{{b}}/i32\n" +
+                $"{premise}    var y: ref{{b}}/i32 = o\n    run(h, x, y@uniq)\n    return y\npublic func main() => ()\n";
+            CompilationTestHelper.AssertRecordsAtLines($"{levels} {premise}", program + use, records);
+        }
+    }
+
+    // SPEC 8.9.2 (PLAN G3188; `joint3/dev2/b9/read/p/way1`): what a use supplies is read by itself, so its walk makes no way of what the use owes one that rests on itself. Op<Sm> is PA by CA, whose condition
+    // is a clause of the Type and needs nothing, and by CB, which needs `p outlives q`: PA is owed by neither, CB by the second alone.
+    [Theory]
+    [InlineData("PA", "")]
+    [InlineData("CB", "UnprovenOriginRelation_Kd: return use(s)")]
+    public void ASupplyTakesNoWayFromWhatAUseOwes(string asked, string records)
+    {
+        var source =
+            "contract Has\n    associate Item\ncontract Maker\n    associate Made\n    func mk(self: ref/Self) -> Self.Made\ncontract PA\ncontract CA: PA\n" +
+            "contract CB: PA\nstruct Op<T>\n    T is Has\n    T.Item is PA\n    Self is CA when T.Item is PA\n    Self is CB when T is Maker\n" +
+            "    public let v: Option<T>\n    public init() => self.v = .None\nstruct Pl\n    Self is PA\n    public init() => ()\nstruct Fi\n    Self is Has\n" +
+            "    associate Has.Item is Pl\nstruct Sm {origin a, origin b}\n    Self is Has\n    associate Has.Item is Op<Fi>\n    Self is Maker\n" +
+            "    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n    public init(x: ref{a}/i32, y: ref{b}/i32)\n        self.x = x\n        self.y = y\n" +
+            "    public func mk(self: ref/Self) -> Option<ref{b}/ref{a}/i32> => .None\nfunc use<T>(t: ref/T) -> i32\n" +
+            $"    T is {asked}\n" + "    return 0\nfunc paths(p: ref/i32, q: ref/i32, s: ref/Op<Sm{a: p, b: q}>) -> i32\n    return use(s)\npublic func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines(asked, source, records);
+    }
+
     // SPEC 8.9.2, 8.6.1 (PLAN G3186): the paths that a definition and a conformance read (EvidencePathWork) grow with the members whose reference may be the premise's, and with the
     // requirements that ask that premise, and no faster.
     [Theory]

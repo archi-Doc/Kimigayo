@@ -80,10 +80,13 @@ public sealed partial class Binding
         this.ownAtomRows.Clear();
         this.signatureRows.Clear(); // a pass that threw (CheckPendingCloses is the bound pass's test)
         this.undecidedUses.Clear();
+        this.unreadSupplies.Clear();
         this.completedDefaults = 0;
         this.ResetLocalRegions();
         this.obligationSet.Clear();
         this.callableRows.Clear();
+        this.owedRows.Clear();
+        this.owedKeys.Clear();
         this.contractRests.Clear();
         this.ResetCapabilities(mode);
         this.lentScopes = 0; // no store holds an answer under a lent scope now (scopeAnswers)
