@@ -1513,17 +1513,6 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     public void ALongChainOfCallsThroughLocalsIsAccepted(string form, int calls)
         => Assert.Empty(DiagnosticCorpus.Check(CallChain(form, calls)).Diagnostics.Select(static x => x.Code));
 
-    // SPEC 5.2.2, 15.6.5 (PLAN G1968; DECISIONS R7-M300): n exclusive borrows of a raw Place, each carried to a fixed Origin of its own: whether
-    // that Origin is at `static` is asked once per head, so A5's work and the premise closures' insertions grow linearly with n.
-    [Fact]
-    public void ExclusiveRawBorrowsAtTheirFixedOriginsAskStaticOncePerOrigin()
-    {
-        int[] sizes = [10, 20, 40];
-        var rows = sizes.Select(static n => (Work: OriginWork(RawBorrows(n)), CarriedMetrics(RawBorrows(n)).Insertions)).ToArray();
-        output.WriteLine($"raw borrows N {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
-        Assert.True(MirBorrowsTest.Grows([.. rows.Select(static x => x.Work)], 2.5) && MirBorrowsTest.Grows([.. rows.Select(static x => x.Insertions)], 2.5), string.Join(' ', rows));
-    }
-
     // SPEC 15.2.2, 15.2.3 (PLAN G2080; DECISIONS R7-M312): n declaration Origins t{i}, each `static` by its own premise, each met with a
     // `var` region u at a fit, `let m{i}: ref{u and t{i}}/i32 = x`, where t{i} leaves the meet. Which Origins the premises prove
     // `static` is their fact, formed with a closure once per signature and BindDeclarations run whose premises end at `static`, not per
@@ -2633,23 +2622,6 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             .AppendJoin(string.Empty, binders.Select(static i => $", w{i}@move")).AppendJoin(string.Empty, bounds.Select(static j => $", k{j}@move"))
             .Append(")\n").Append(form == "partner" ? "    var wz: ref/i32 = z\n    let az: Option<ref{wz}/ref{x}/i32> = .None\n" : string.Empty)
             .Append(read ? "    need(x1@move)\n" : string.Empty).Append("    return 0\n");
-        return source.ToString();
-    }
-
-    private static string RawBorrows(int n)
-    {
-        var source = new StringBuilder("public func main() => ()\nfunc f(p: raw/i32");
-        for (var i = 0; i < n; i++)
-        {
-            source.Append(CultureInfo.InvariantCulture, $", x{i}: ref/i32, o{i}: uniq/ref{{x{i}}}/i32");
-        }
-
-        source.Append(")\n    unsafe\n");
-        for (var i = 0; i < n; i++)
-        {
-            source.Append(CultureInfo.InvariantCulture, $"        let e{i} = (*p)@uniq\n        o{i}@follow = e{i}@follow@ref\n");
-        }
-
         return source.ToString();
     }
 

@@ -218,10 +218,10 @@ public sealed partial class Binding
 
     // SPEC 7.7.3, 15.8.2 (DECISIONS R4-M152): the Origin of a Closure call's receiver acquisition, which a result naming ρ takes: the
     // acquisition AcquireValueCallee publishes (a payload's borrow, FormPayloadReceiver; a reference callee's Reborrow through its layers);
-    // any owned callee's Borrow in the call's mode (PlaceOrigin, LentOrigin), for the Closure literal itself a Borrow of its own
+    // any owned callee's Borrow (PlaceOrigin), for the Closure literal itself a Borrow of its own
     // temporary (ClosureTemporarySlot's atom), by which the call substitutes ρ, as at a call through a named Closure.
-    private BoundOrigin ReceiverImage(InvocationKoto call, SemanticsKind receiver, in BoundArgumentOperation acquisition)
-        => acquisition.AdaptedType?.Origin ?? this.LentOrigin(this.PlaceOrigin(call.Method!), IsExclusive(receiver));
+    private BoundOrigin ReceiverImage(InvocationKoto call, in BoundArgumentOperation acquisition)
+        => acquisition.AdaptedType?.Origin ?? this.PlaceOrigin(call.Method!);
 
     // SPEC 8.10, 15.8.2: the Closure Type a callable value's calls read, the one TryCallable reads its signature from and a value call
     // declares (R4-M159): the value without its acquisition layers (CallableCore), else its normalized Callable contract Type; null for
@@ -446,7 +446,7 @@ public sealed partial class Binding
                 return CalleeOutcome.Write;
             }
 
-            var reborrow = this.BorrowType(receiver, callable, this.ReferentOrigin(call.Method!, receiverType, layers));
+            var reborrow = this.types.Reference(receiver, callable, this.ReferentOrigin(call.Method!, receiverType, layers));
             var own = layers == 1 && receiverType.Semantics == receiver && !read;
             receiverOperation = own && receiver == SemanticsKind.Ref
                 ? new(call.Method!, receiverType, null, ArgumentOperationKind.Value, ArgumentAdaptation.Exact, AdaptedType: reborrow)
@@ -825,7 +825,7 @@ public sealed partial class Binding
             return result;
         }
 
-        var image = (atoms & CallAtoms.Receiver) != 0 ? this.ReceiverImage(call, receiver, acquisition) : null;
+        var image = (atoms & CallAtoms.Receiver) != 0 ? this.ReceiverImage(call, acquisition) : null;
         var resultImage = (atoms & CallAtoms.Result) != 0 ? this.CallResultRegion(call) : null;
         var images = new PerCallImages(inputs, image, resultImage, call: call);
         var imaged = this.LacksImage(result, ownBinder, origins, images)

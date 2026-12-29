@@ -197,9 +197,6 @@ internal readonly record struct BorrowPattern
     /// <summary>Gets its binders' numbers, both of each: which cases stand above a case turns on the one that it has as on the other.</summary>
     internal BorrowPattern Whole => new(this.borrows | this.others, this.borrows | this.others);
 
-    /// <summary>Gets the numbers of its binders that have both in it, one or the other in each case.</summary>
-    internal BorrowPattern Pairs => new(this.borrows & this.others, this.borrows & this.others);
-
     /// <summary>Gets what of <paramref name="numbers"/> a case with this pattern may have beside it: neither its own numbers nor the other number of a binder
     /// that it fixes.</summary>
     /// <param name="numbers">The numbers that vary.</param>
