@@ -75,8 +75,9 @@ public sealed partial class Binding
     }
 
     // SPEC 5.2.2: a borrow of a raw Place recovers no owner or Loan. Its Origin is RawAnchor's, which fits every destination, a
-    // result included, an exclusive borrow's every one but `static` (SPEC 15.2.3), while its Loan is checked under the anchor. An
-    // exclusive borrow is denied only by a safe shared layer inside the pointee: no raw Origin denies an access (SPEC 5.7).
+    // result and `static` included, while its Loan is checked under the anchor: that no exclusive reference has the Origin `static` (SPEC
+    // 15.2.3) is the duty of the code that forms it. An exclusive borrow is denied only by a safe shared layer inside the pointee: no raw
+    // Origin denies an access (SPEC 5.7).
     private BoundType? BorrowRawPlace(ConversionKoto conversion, SemanticsKind semantics, BoundType referent)
     {
         if (semantics == SemanticsKind.Uniq && this.ReachedThroughShared(conversion.Left))
@@ -84,7 +85,7 @@ public sealed partial class Binding
             return this.RecordWrite(conversion, this.AccessFailure(conversion.Left, out _), conversion.Left);
         }
 
-        var borrowed = this.BorrowType(semantics, referent, this.RawAnchor(conversion));
+        var borrowed = this.types.Reference(semantics, referent, this.RawAnchor(conversion));
         Complete(conversion.Right, borrowed);
         HirTables.WriteConversion(conversion, ConversionBinding.Borrow);
         return Complete(conversion, borrowed);

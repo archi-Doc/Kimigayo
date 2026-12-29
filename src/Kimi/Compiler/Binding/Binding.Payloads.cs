@@ -26,7 +26,7 @@ public sealed partial class Binding
             return false;
         }
 
-        result = this.BorrowType(pattern.Semantics, view, this.PlaceOrigin(source));
+        result = this.types.Reference(pattern.Semantics, view, this.PlaceOrigin(source));
         return true;
     }
 

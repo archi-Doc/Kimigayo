@@ -474,30 +474,15 @@ public sealed partial class MirOriginsTest
         Assert.Equal([$"{nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd)} count@ref"], Origins(c));
     }
 
-    // DECISIONS R4-M154 (Revision 4; MirOrigins.Outlives' contract): the walk from an end stops at a Fixed node, its own included, so
-    // the Fixed nodes at or above c are c alone; c outlives b by z's implied premise (SPEC 15.3.3), so the pair holds; the body's Refuted
-    // store of `local@ref` into p.* (a Finite node above c, Judge's own problem) lies past c. b need not outlive c. Fail-before: a walk
-    // reaching a Fixed node read every edge of the nodes up to its index, so the Finite node joined c's bounds and the pair failed.
+    // Judge classifies every view it is given and the Loan stratum asks only those, so a question in a view Judge did not classify is a
+    // broken contract and throws, as one of another body does.
     [Fact]
-    public void AnOutlivesWalkStopsAtAFixedNode()
-    {
-        const string Source = "func f(p: uniq{origin u}/ref{origin c}/i32, z: ref{origin b}/ref{c}/i32) -> i32\n    let local = 1\n" +
-            "    p@follow = local@ref\n    return 0\n";
-        var (origins, body, _) = Judged(Source, "f");
-        var z = body.Locals.ToArray().Single(static x => x.Name == "z");
-        var (b, c, site) = (z.Type!.Origin!, z.Type!.Components[0].Origin!, body.Subject(z.Source));
-        Assert.Equal((MirRelation.Holds, MirRelation.Fails), (origins.Outlives(body, 0, c, b, site), origins.Outlives(body, 0, b, c, site)));
-    }
-
-    // The Z2 DECISIONS draft (M3c (i)): Judge classifies every view it is given and the Loan stratum queries only those, so a query of a
-    // view Judge did not classify is a broken contract and throws, as one of another body does (before Z2: an undecided pair, the call's
-    // located Unsupported_Kd).
-    [Fact]
-    public void AnOutlivesQueryOfAnUnclassifiedViewIsABrokenContract()
+    public void AReachesQueryOfAnUnclassifiedViewIsABrokenContract()
     {
         var (origins, body, _) = Judged("func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> i32 => 0\n", "f");
-        var (x, y) = (body.Locals.ToArray().Single(static l => l.Name == "x"), body.Locals.ToArray().Single(static l => l.Name == "y"));
-        var thrown = Assert.Throws<InvalidOperationException>(() => origins.Outlives(body, MirCases.Count(body), x.Type!.Origin!, y.Type!.Origin!, body.Subject(x.Source)));
+        var site = body.Subject(body.Locals.ToArray().Single(static l => l.Name == "x").Source);
+        origins.BeginReaches(body, 0, [], site);
+        var thrown = Assert.Throws<InvalidOperationException>(() => origins.BeginReaches(body, MirCases.Count(body), [], site));
         Assert.Contains("(InternalInvariant)", thrown.Message, StringComparison.Ordinal);
     }
 

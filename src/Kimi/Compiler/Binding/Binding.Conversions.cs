@@ -440,7 +440,7 @@ public sealed partial class Binding
 
             if (TryAdaptationSelector(actual, out _) && IsBorrow(pattern.Semantics))
             {
-                var borrowed = this.BorrowType(pattern.Semantics, pattern.Components[0], pattern.Origin ?? this.BorrowOrigin(conversion.Left, actual, pattern.Semantics));
+                var borrowed = this.types.Reference(pattern.Semantics, pattern.Components[0], pattern.Origin ?? this.BorrowOrigin(conversion.Left, actual, pattern.Semantics));
                 return HoldsTargetOmission(borrowed, conversion) && this.OmissionDecides(actual, borrowed, conversion)
                     ? this.RecordLocated(conversion, conversion.Right.Span) : this.BindCaseAdaptation(conversion, scope, actual, borrowed);
             }
@@ -476,7 +476,7 @@ public sealed partial class Binding
 
             if (pattern.SafeReferent is not null && pattern.Origin is null && this.LendsPlace(conversion.Left, scope, pattern.Semantics == SemanticsKind.Uniq))
             {
-                var storage = this.BorrowType(pattern.Semantics, actual, this.SlotOrigin(conversion.Left));
+                var storage = this.types.Reference(pattern.Semantics, actual, this.SlotOrigin(conversion.Left));
                 Complete(conversion.Right, storage);
                 HirTables.WriteConversion(conversion, ConversionBinding.Borrow);
                 return Complete(conversion, storage);

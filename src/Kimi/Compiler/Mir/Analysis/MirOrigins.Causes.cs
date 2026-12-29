@@ -79,8 +79,8 @@ internal sealed partial class MirOrigins
         return this.FixedOrigins(type, site, views) > 0;
     }
 
-    // Whether an atom is Fixed in every class of the views, by its kind there (ClassKind), or equal to a Fixed one there: an Inferred atom,
-    // or an exclusive raw borrow's, Finite but for its bound (AtStatic), that Pin has marked in that class. No view fails, with no class read
+    // Whether an atom is Fixed in every class of the views, by its kind there (ClassKind), or equal to a Fixed one there: an Inferred atom
+    // that Pin has marked in that class. No view fails, with no class read
     // (the contract: no atom is Fixed under no view). Invariant (RS-6b, M's rulings 4.1 and 5.1): every view of a non-empty request is
     // classified (Judge classifies each view it is given, and a run's views are among them), so the classes cover them; asserted, never a
     // fallback.
@@ -102,7 +102,7 @@ internal sealed partial class MirOrigins
             }
 
             var kind = this.ClassKind(atom, c);
-            if (kind != OriginAtomKind.Fixed && (kind == OriginAtomKind.Inferred || this.slice.Atoms[atom].Atom.Exclusive))
+            if (kind == OriginAtomKind.Inferred)
             {
                 this.Pin(c);
                 equal = atom < this.pinnedNodes && (this.pinned[atom] & (1UL << c)) != 0;

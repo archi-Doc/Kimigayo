@@ -20,9 +20,9 @@
 // lower bounds outlives each of its entries alone (the owner's O-730 (A): its candidate, or without one each fixed or finite end), so one
 // that outlives the target is enough. A5's split reads a failed carried source as its value in the Close's case (SplitValue; PLAN G1667). A
 // Close stands for a case set (B, F) (RS-6b): the cases above B that agree with B on the binders F, none for a proof (every case above B),
-// the body's ValueBinders for an A5 class (MirOrigins.Classify), every binder for one view (B's case alone: a refusal, MirOrigins.AtStatic,
-// and a call's retention, MirOrigins.Outlives; R7-M319), and
-// reads each region it judges at its value over that set, the entries present there alone (an entry with a binder of F outside B is absent),
+// the body's ValueBinders for an A5 class (MirOrigins.Classify), every binder for one view (B's case alone: a flow's chain,
+// MirOrigins.Chained; R7-M319), and reads each region it judges at its value over that set, the entries present there alone
+// (an entry with a binder of F outside B is absent),
 // where it is the first Close at its B in the Open or, for a region equated later, the Close that equated it: the walk is keyed by B alone
 // (closedConditions; R3 out, M's rs-6b ruling 23.4), so a later Close at that B with another F walks nothing new and follows only the
 // stamps it lies within, which can lose a V, never accept an I.
@@ -94,7 +94,6 @@ public sealed partial class Binding
         private int liveSize;
         private int targetNode;
         private (int Stamp, int Nodes, int Edges) closedAt = (-1, 0, 0); // The graph and closure the live condition's closure left (CloseUnder).
-        private bool? atStatic; // Per Close: whether the target is at `static` (AtStatic).
         private BorrowPattern numbers; // Per Close: F, the binders its cases take from its borrows (all: that case alone; none: a proof).
         private Koto? carrier; // Per Open: the Closure whose body carries regions (CarriedIn, the one walk); none while a body is being bound.
         private OriginPremiseEnvironment? environment;
@@ -131,7 +130,7 @@ public sealed partial class Binding
                 this.closedAt == (closure.Stamp, closure.NodeCount, closure.EdgeCount);
             this.target = target;
             this.solved.Clear();
-            (this.condition, this.keptWords, this.atStatic, this.numbers) = (borrows, 0, null, numbers);
+            (this.condition, this.keptWords, this.numbers) = (borrows, 0, numbers);
             this.kept.Clear();
             if (held)
             {
@@ -203,7 +202,7 @@ public sealed partial class Binding
 
             if (!named && source.Kind == OriginKind.Anchor && AnchorsTopIn(source, this.body))
             {
-                return OriginPremiseClosure.TopOutlives(source, this.AtStatic()); // SPEC 15.6.5, I3: an anchor of the body no premise names.
+                return true; // SPEC 15.6.5, I3: an anchor of the body no premise names.
             }
 
             // A carried region the closure did not reach is its candidate's entries; a call's region is its value's, any other region of the
@@ -330,19 +329,6 @@ public sealed partial class Binding
         // at its call that the graph names, and an enclosing one gets its shorter end alone (ValueEdge; R7-M357), its value's sources at a
         // longer end (R7-M225).
         private bool OwnFixed(BoundOrigin origin) => binding.FixedAtCall(origin) && !EnclosingAtom(origin, this.body);
-
-        // Whether the Close's target is at `static` (OriginPremiseClosure.AtStatic), asked once per Close, the live closure formed again.
-        private bool AtStatic()
-        {
-            if (this.atStatic is not { } known)
-            {
-                var k = this.live;
-                this.atStatic = known = this.environment!.Closure.AtStatic(this.targetNode, this.condition);
-                this.CloseUnder(k);
-            }
-
-            return known;
-        }
 
         // The size of `k`'s closure from the target in this Close, closing it first where no reading stated it yet: the live condition's
         // reached set is kept before the closure's stamp moves (the oracle's closures never stop early, so its reached nodes are the
