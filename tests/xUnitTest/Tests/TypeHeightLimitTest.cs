@@ -152,81 +152,89 @@ public class TypeHeightLimitTest(ITestOutputHelper output)
         Assert.Contains(records, static x => x.Code == nameof(DiagnosticCode.TypeHeightLimit_Kd));
     }
 
-    // SPEC 8.6.2, 8.8.2 (PLAN G665; its review's `h41-u`, `hgt-u41`, `hgt-u44`): L(k)'s declaring layer L0<W^(200k)<X>> passes the limit
-    // from k = 41. IMPL 21.3.2 (PLAN G651 a2, F's C8 rulings 16 (a) and 18; DECISIONS Q13): L41's base clause forms the inherited declared
-    // Self past H, so the one record is there (in the declaration's frame, F1), in either declaration order; the use reads L41, failed by
-    // that record, and rests (SPEC 23.1.2): exactly one TypeHeightLimit_Kd, never a Language record, a fault or InternalInvariant_Kd.
-    // Moved from "at the use" (dev's site-less refusal had no site of its own; BU-148's refused-composition bullet is superseded).
-    // O-639 (e) A4-2 (O-692 class (i), owner O-696 (a); PLAN G1917; DECISIONS Q13, counted): the route judges a
-    // reader of the declaration the limit refused again instead of resting it on the clause's record (SPEC 23.1.2): the call's
-    // constraint proof forms `L{k}<i32> is U`'s inherited path past H at `useU(v)`, a second TypeHeightLimit_Kd there, a record SPEC does
-    // not give.
-    [Theory]
-    [InlineData(41, 41)]
-    [InlineData(44, 41)]
-    [InlineData(44, 44)]
-    public void AUseThroughAnInheritedLayerPastTheLimitRestsOnItsClause(int n, int k)
+    // A class, so a collection, of its own, which runs beside the others (LongestCollectionsFirst). So is each class nested below; a numbered
+    // one has a part of its theory's rows.
+    public sealed class InheritedLayerTests(ITestOutputHelper output)
     {
-        var source = Heirs("W", n, "Self is U") + $"func t(v: ref/L{k}<i32>) => useU(v)\n" + Main;
-        var records = this.Compile(source).Records;
-        var call = source.IndexOf("useU(v)", StringComparison.Ordinal);
-        AssertHeightRecord(Assert.Single(records, x => x.Span.Start < call), source, "L40<", source.IndexOf("struct L41", StringComparison.Ordinal));
-        var use = Assert.Single(records, x => x.Span.Start >= call);
-        Assert.Equal((nameof(DiagnosticCode.TypeHeightLimit_Kd), call), (use.Code, use.Span.Start));
-    }
-
-    // IMPL 21.3.2 (PLAN G651 a2, F1; the design review's B3, q1-in/q1-rev/q1-41/q1-41-I): the layer whose clause forms the Type past H is
-    // refused at that clause whatever the order its heirs are declared in, and the limit stops no independent check.
-    [Theory]
-    [InlineData(false, "")]
-    [InlineData(true, "")]
-    [InlineData(false, "func bad() -> string => 1\n")]
-    public void AnInheritedLayerPastTheLimitIsRefusedAtItsClauseInEitherOrder(bool reversed, string independent)
-    {
-        var source = Heirs("W", 40, "Self is U") + (reversed ? HeirLayer(42) + HeirLayer(41) : HeirLayer(41) + HeirLayer(42)) + independent + Main;
-        var records = this.Compile(source).Records;
-        AssertHeightRecord(Assert.Single(records, static x => x.Category == DiagnosticCategory.Resource), source, "L40<", source.IndexOf("struct L41", StringComparison.Ordinal));
-        string[] want = independent.Length == 0 ? [] : [nameof(DiagnosticCode.TypeMismatch_Kd)];
-        Assert.Equal(want, records.Where(static x => x.Category != DiagnosticCategory.Resource).Select(static x => x.Code));
-    }
-
-    // SPEC 8.8.2 (PLAN G665; the Front's ruling 3, item 2): a path with premises states them at its generic declaring layer, so where that
-    // layer passes the limit the definition is refused at the first such heir's base clause, valid (`oc41-u`, `ocown-191`: Option<T> is
-    // Copy) or not (`h41-c`, `hgt-c41`, `hgt-c44`: W<T> is not); never a fault (fail-before: dev faults on all five). IMPL 21.3.2, SPEC
-    // 23.1.2 (PLAN G651 a2, F's C8 rulings 16 (a), 18, 21 and 26; DECISIONS Q13): a use reading the heir the limit made unavailable rests
-    // (moved from "and at the use" in the first four rows); M keeps its premise-error context (SPEC 8.2.3, the owner's rule), so its use is
-    // judged and forms its own instance past H, refused at its site (BU-148's reader rule): `atUse`.
-    // O-639 (e) A4-2 (O-692 class (i), owner O-696 (a); PLAN G1917; DECISIONS Q13, counted): the route judges a
-    // reader of the declaration the limit refused again instead of resting it on the clause's record (SPEC 23.1.2): the first four
-    // rows' calls form their instance past H and are refused at their site too (`atUse`), a record SPEC does not give.
-    [Theory]
-    [InlineData("W", 41, 0, "L41<i32>", "struct L41", true)]
-    [InlineData("W", 44, 0, "L41<i32>", "struct L41", true)]
-    [InlineData("W", 44, 0, "L44<i32>", "struct L41", true)]
-    [InlineData("Option", 41, 0, "L41<i32>", "struct L41", true)]
-    [InlineData("Option", 40, 192, "M<i32>", "struct M", true)] // 192, not 191: `s/X` under `s is owner` is X (SPEC 13.5.5), no level of its own
-    public void APathWithPremisesPastTheLimitIsRecordedAtItsClause(string wrapper, int n, int owner, string use, string refused, bool atUse)
-    {
-        var heir = owner > 0 ? $"open struct M<s/T> : L40<s/{Nest(wrapper, owner, "T")}>\n    s is owner\n" : string.Empty;
-        var source = Heirs(wrapper, n, "Self is U when X is Copy") + heir + $"func t(v: ref/{use}) => useU(v)\n" + Main;
-        var records = this.Compile(source).Records.Where(static x => x.Code == nameof(DiagnosticCode.TypeHeightLimit_Kd)).ToArray();
-        var at = source.IndexOf(refused, StringComparison.Ordinal);
-        AssertHeightRecord(Assert.Single(records, x => x.Span.Start > at && x.Span.Start < source.IndexOf('\n', at)), source, "L40<", at);
-        var call = source.IndexOf("useU(v)", StringComparison.Ordinal);
-        Assert.Equal(atUse ? 1 : 0, records.Count(x => x.Span.Start >= call));
-    }
-
-    // The omitted base constructor call (SPEC 6.3.3, 6.3.6; the Rev 2e delta read's pisx-40o-I): L(n-1) declares only `init(v: i32)`, so
-    // L(n)'s `init()` with no base clause selects none: an arity record past the limit (IMPL 21.3.2) as within it.
-    [Fact]
-    public void AnOmittedBaseCallPastTheLimitKeepsItsOwnRecord()
-    {
-        foreach (var n in (int[])[40, 39])
+        // SPEC 8.6.2, 8.8.2 (PLAN G665; its review's `h41-u`, `hgt-u41`, `hgt-u44`): L(k)'s declaring layer L0<W^(200k)<X>> passes the limit
+        // from k = 41. IMPL 21.3.2 (PLAN G651 a2, F's C8 rulings 16 (a) and 18; DECISIONS Q13): L41's base clause forms the inherited declared
+        // Self past H, so the one record is there (in the declaration's frame, F1), in either declaration order; the use reads L41, failed by
+        // that record, and rests (SPEC 23.1.2): exactly one TypeHeightLimit_Kd, never a Language record, a fault or InternalInvariant_Kd.
+        // Moved from "at the use" (dev's site-less refusal had no site of its own; BU-148's refused-composition bullet is superseded).
+        // O-639 (e) A4-2 (O-692 class (i), owner O-696 (a); PLAN G1917; DECISIONS Q13, counted): the route judges a
+        // reader of the declaration the limit refused again instead of resting it on the clause's record (SPEC 23.1.2): the call's
+        // constraint proof forms `L{k}<i32> is U`'s inherited path past H at `useU(v)`, a second TypeHeightLimit_Kd there, a record SPEC does
+        // not give.
+        [Theory]
+        [InlineData(41, 41)]
+        [InlineData(44, 41)]
+        [InlineData(44, 44)]
+        public void AUseThroughAnInheritedLayerPastTheLimitRestsOnItsClause(int n, int k)
         {
-            var source = HeirsWithPremise(n, Init0, Init0, (n - 1, "    public init(v: i32) => ()\n")) + Main;
-            var records = this.Compile(source).Records;
-            Assert.Equal([nameof(DiagnosticCode.NoApplicableOverload_Kd)], records.Where(static x => x.Category != DiagnosticCategory.Resource).Select(static x => x.Code));
-            Assert.Equal(n == 40 ? 1 : 0, records.Count(static x => x.Category == DiagnosticCategory.Resource));
+            var source = Heirs("W", n, "Self is U") + $"func t(v: ref/L{k}<i32>) => useU(v)\n" + Main;
+            var records = new TypeHeightLimitTest(output).Compile(source).Records;
+            var call = source.IndexOf("useU(v)", StringComparison.Ordinal);
+            AssertHeightRecord(Assert.Single(records, x => x.Span.Start < call), source, "L40<", source.IndexOf("struct L41", StringComparison.Ordinal));
+            var use = Assert.Single(records, x => x.Span.Start >= call);
+            Assert.Equal((nameof(DiagnosticCode.TypeHeightLimit_Kd), call), (use.Code, use.Span.Start));
+        }
+
+        // IMPL 21.3.2 (PLAN G651 a2, F1; the design review's B3, q1-in/q1-rev/q1-41/q1-41-I): the layer whose clause forms the Type past H is
+        // refused at that clause whatever the order its heirs are declared in, and the limit stops no independent check.
+        [Theory]
+        [InlineData(false, "")]
+        [InlineData(true, "")]
+        [InlineData(false, "func bad() -> string => 1\n")]
+        public void AnInheritedLayerPastTheLimitIsRefusedAtItsClauseInEitherOrder(bool reversed, string independent)
+        {
+            var source = Heirs("W", 40, "Self is U") + (reversed ? HeirLayer(42) + HeirLayer(41) : HeirLayer(41) + HeirLayer(42)) + independent + Main;
+            var records = new TypeHeightLimitTest(output).Compile(source).Records;
+            AssertHeightRecord(Assert.Single(records, static x => x.Category == DiagnosticCategory.Resource), source, "L40<", source.IndexOf("struct L41", StringComparison.Ordinal));
+            string[] want = independent.Length == 0 ? [] : [nameof(DiagnosticCode.TypeMismatch_Kd)];
+            Assert.Equal(want, records.Where(static x => x.Category != DiagnosticCategory.Resource).Select(static x => x.Code));
+        }
+    }
+
+    public sealed class PremisePathTests(ITestOutputHelper output)
+    {
+        // SPEC 8.8.2 (PLAN G665; the Front's ruling 3, item 2): a path with premises states them at its generic declaring layer, so where that
+        // layer passes the limit the definition is refused at the first such heir's base clause, valid (`oc41-u`, `ocown-191`: Option<T> is
+        // Copy) or not (`h41-c`, `hgt-c41`, `hgt-c44`: W<T> is not); never a fault (fail-before: dev faults on all five). IMPL 21.3.2, SPEC
+        // 23.1.2 (PLAN G651 a2, F's C8 rulings 16 (a), 18, 21 and 26; DECISIONS Q13): a use reading the heir the limit made unavailable rests
+        // (moved from "and at the use" in the first four rows); M keeps its premise-error context (SPEC 8.2.3, the owner's rule), so its use is
+        // judged and forms its own instance past H, refused at its site (BU-148's reader rule): `atUse`.
+        // O-639 (e) A4-2 (O-692 class (i), owner O-696 (a); PLAN G1917; DECISIONS Q13, counted): the route judges a
+        // reader of the declaration the limit refused again instead of resting it on the clause's record (SPEC 23.1.2): the first four
+        // rows' calls form their instance past H and are refused at their site too (`atUse`), a record SPEC does not give.
+        [Theory]
+        [InlineData("W", 41, 0, "L41<i32>", "struct L41", true)]
+        [InlineData("W", 44, 0, "L41<i32>", "struct L41", true)]
+        [InlineData("W", 44, 0, "L44<i32>", "struct L41", true)]
+        [InlineData("Option", 41, 0, "L41<i32>", "struct L41", true)]
+        [InlineData("Option", 40, 192, "M<i32>", "struct M", true)] // 192, not 191: `s/X` under `s is owner` is X (SPEC 13.5.5), no level of its own
+        public void APathWithPremisesPastTheLimitIsRecordedAtItsClause(string wrapper, int n, int owner, string use, string refused, bool atUse)
+        {
+            var heir = owner > 0 ? $"open struct M<s/T> : L40<s/{Nest(wrapper, owner, "T")}>\n    s is owner\n" : string.Empty;
+            var source = Heirs(wrapper, n, "Self is U when X is Copy") + heir + $"func t(v: ref/{use}) => useU(v)\n" + Main;
+            var records = new TypeHeightLimitTest(output).Compile(source).Records.Where(static x => x.Code == nameof(DiagnosticCode.TypeHeightLimit_Kd)).ToArray();
+            var at = source.IndexOf(refused, StringComparison.Ordinal);
+            AssertHeightRecord(Assert.Single(records, x => x.Span.Start > at && x.Span.Start < source.IndexOf('\n', at)), source, "L40<", at);
+            var call = source.IndexOf("useU(v)", StringComparison.Ordinal);
+            Assert.Equal(atUse ? 1 : 0, records.Count(x => x.Span.Start >= call));
+        }
+
+        // The omitted base constructor call (SPEC 6.3.3, 6.3.6; the Rev 2e delta read's pisx-40o-I): L(n-1) declares only `init(v: i32)`, so
+        // L(n)'s `init()` with no base clause selects none: an arity record past the limit (IMPL 21.3.2) as within it.
+        [Fact]
+        public void AnOmittedBaseCallPastTheLimitKeepsItsOwnRecord()
+        {
+            foreach (var n in (int[])[40, 39])
+            {
+                var source = HeirsWithPremise(n, Init0, Init0, (n - 1, "    public init(v: i32) => ()\n")) + Main;
+                var records = new TypeHeightLimitTest(output).Compile(source).Records;
+                Assert.Equal([nameof(DiagnosticCode.NoApplicableOverload_Kd)], records.Where(static x => x.Category != DiagnosticCategory.Resource).Select(static x => x.Code));
+                Assert.Equal(n == 40 ? 1 : 0, records.Count(static x => x.Category == DiagnosticCategory.Resource));
+            }
         }
     }
 
@@ -293,59 +301,62 @@ public class TypeHeightLimitTest(ITestOutputHelper output)
         Assert.Contains(records, x => x.Code == nameof(DiagnosticCode.TypeHeightLimit_Kd) && x.Span.Start >= start && x.Span.Start < start + at.Length);
     }
 
-    // SPEC 23.1.1, IMPL 21.3.2, A.4: a written Contract reference forms its ancestors' references, so C9's head, which writes C8 at 1,000 more
-    // layers, forms C0's past the limit: one record at the written base; the chain to C8 is accepted. The expansion of C9's premises forms it
-    // again and has its own site, C9 (a second record, before too). Fail-before: InternalInvariant_Kd at the project, none at the base.
-    [Fact]
-    public void ARefinementPastTheLimitIsRecordedAtItsWrittenBase()
+    public sealed class WrittenContractTests(ITestOutputHelper output)
     {
-        this.AssertAccepted(Refinements(8) + Main);
+        // SPEC 23.1.1, IMPL 21.3.2, A.4: a written Contract reference forms its ancestors' references, so C9's head, which writes C8 at 1,000 more
+        // layers, forms C0's past the limit: one record at the written base; the chain to C8 is accepted. The expansion of C9's premises forms it
+        // again and has its own site, C9 (a second record, before too). Fail-before: InternalInvariant_Kd at the project, none at the base.
+        [Fact]
+        public void ARefinementPastTheLimitIsRecordedAtItsWrittenBase()
+        {
+            new TypeHeightLimitTest(output).AssertAccepted(Refinements(8) + Main);
 
-        var source = Refinements(9) + Main;
-        var records = this.Compile(source).Records;
-        Assert.Equal(2, records.Length);
-        AssertHeightRecord(records[0], source, "contract C9");
-        AssertHeightRecord(records[1], source, "C8<", source.IndexOf("contract C9", StringComparison.Ordinal));
-    }
+            var source = Refinements(9) + Main;
+            var records = new TypeHeightLimitTest(output).Compile(source).Records;
+            Assert.Equal(2, records.Length);
+            AssertHeightRecord(records[0], source, "contract C9");
+            AssertHeightRecord(records[1], source, "C8<", source.IndexOf("contract C9", StringComparison.Ordinal));
+        }
 
-    // The same rule at a conformance: every Contract and the written reference are within the limit, and the Type that C0's clause gives `Item` passes it
-    // under S's reference, so the conformance clause is the site, once. Fail-before: InternalInvariant_Kd at the project.
-    [Fact]
-    public void AContractsClausePastTheLimitIsRecordedAtTheConformance()
-    {
-        var form = Refinements(7, $"    associate Item is {Tuples(1000, "X")}\n") + "struct S\n    Self is C7<{0}>\n    var n: i32\n" + Main;
-        this.AssertAccepted(form.Replace("{0}", Tuples(100, "i32"), StringComparison.Ordinal));
+        // The same rule at a conformance: every Contract and the written reference are within the limit, and the Type that C0's clause gives `Item` passes it
+        // under S's reference, so the conformance clause is the site, once. Fail-before: InternalInvariant_Kd at the project.
+        [Fact]
+        public void AContractsClausePastTheLimitIsRecordedAtTheConformance()
+        {
+            var form = Refinements(7, $"    associate Item is {Tuples(1000, "X")}\n") + "struct S\n    Self is C7<{0}>\n    var n: i32\n" + Main;
+            new TypeHeightLimitTest(output).AssertAccepted(form.Replace("{0}", Tuples(100, "i32"), StringComparison.Ordinal));
 
-        var source = form.Replace("{0}", Tuples(300, "i32"), StringComparison.Ordinal);
-        var record = Assert.Single(this.Compile(source).Records);
-        AssertHeightRecord(record, source, "Self is C7<");
-    }
+            var source = form.Replace("{0}", Tuples(300, "i32"), StringComparison.Ordinal);
+            var record = Assert.Single(new TypeHeightLimitTest(output).Compile(source).Records);
+            AssertHeightRecord(record, source, "Self is C7<");
+        }
 
-    // SPEC 23.1.1 (RefuseHeight's arm in the run): K's reference to C8 is within the limit at K's own Self and passes it at G<T>, one layer higher, in a
-    // step that opens no site: one Resource record beside G, the declaration whose Type is formed, which keeps the program from being accepted.
-    // A second check and a second Bind give the same records. IMPL 21.3.2 names `Self is K`: a site there moves the record. Fail-before:
-    // InternalInvariant_Kd at the project.
-    [Fact]
-    public void ARefusalThatNoSiteTakesIsRecordedBesideItsDeclaration()
-    {
-        static string Form(int k) => Refinements(8) + $"contract K: C8<{Tuples(k, "Self")}>\nstruct G<T>\n    Self is K\n" + Main;
-        this.AssertAccepted(Form(190));
+        // SPEC 23.1.1 (RefuseHeight's arm in the run): K's reference to C8 is within the limit at K's own Self and passes it at G<T>, one layer higher, in a
+        // step that opens no site: one Resource record beside G, the declaration whose Type is formed, which keeps the program from being accepted.
+        // A second check and a second Bind give the same records. IMPL 21.3.2 names `Self is K`: a site there moves the record. Fail-before:
+        // InternalInvariant_Kd at the project.
+        [Fact]
+        public void ARefusalThatNoSiteTakesIsRecordedBesideItsDeclaration()
+        {
+            static string Form(int k) => Refinements(8) + $"contract K: C8<{Tuples(k, "Self")}>\nstruct G<T>\n    Self is K\n" + Main;
+            new TypeHeightLimitTest(output).AssertAccepted(Form(190));
 
-        var source = Form(191);
-        var (records, accepted) = this.Compile(source);
-        Assert.False(accepted);
-        AssertHeightRecord(Assert.Single(records), source, "struct G<T>");
+            var source = Form(191);
+            var (records, accepted) = new TypeHeightLimitTest(output).Compile(source);
+            Assert.False(accepted);
+            AssertHeightRecord(Assert.Single(records), source, "struct G<T>");
 
-        var c = MinimalEmissionTest.Analyze(source);
-        c.Binding.ReportDiagnostics();
-        var first = TestDiagnostics.Of(c);
-        Assert.Equal(nameof(DiagnosticCode.TypeHeightLimit_Kd), Assert.Single(first).Code);
-        Assert.False(c.Binding.CheckBound().IsComplete);
-        c.Binding.ReportDiagnostics();
-        Assert.Equal(first, TestDiagnostics.Of(c));
-        Assert.False(c.Bind().IsComplete);
-        c.Binding.ReportDiagnostics();
-        Assert.Equal(first, TestDiagnostics.Of(c));
+            var c = MinimalEmissionTest.Analyze(source);
+            c.Binding.ReportDiagnostics();
+            var first = TestDiagnostics.Of(c);
+            Assert.Equal(nameof(DiagnosticCode.TypeHeightLimit_Kd), Assert.Single(first).Code);
+            Assert.False(c.Binding.CheckBound().IsComplete);
+            c.Binding.ReportDiagnostics();
+            Assert.Equal(first, TestDiagnostics.Of(c));
+            Assert.False(c.Bind().IsComplete);
+            c.Binding.ReportDiagnostics();
+            Assert.Equal(first, TestDiagnostics.Of(c));
+        }
     }
 
     // R7-T1 (B's ruling 14; IMPL 21.3.1; the Middle's RP17): the valid override over a doubling Type one layer within the limit
@@ -551,6 +562,27 @@ public class TypeHeightLimitTest(ITestOutputHelper output)
     // `inner` under k layers of a Tuple.
     private static string Tuples(int k, string inner) => new string('(', k) + inner + string.Concat(Enumerable.Repeat(", i32)", k));
 
+    private static void AssertInheritedPremise(ITestOutputHelper output, string row, string l0Body, string lastBody, string use, string past, string control)
+    {
+        foreach (var n in (int[])[40, 39])
+        {
+            output.WriteLine($"{row} n={n}");
+            var source = HeirsWithPremise(n, l0Body, lastBody) + string.Format(System.Globalization.CultureInfo.InvariantCulture, use, n) + Main;
+            var records = new TypeHeightLimitTest(output).Compile(source).Records;
+            var expected = n == 40 ? past : control;
+            string[] want = expected.Length == 0 ? [] : [expected];
+            Assert.Equal(want, records.Where(static x => x.Category != DiagnosticCategory.Resource).Select(static x => x.Code));
+            if (n == 40)
+            {
+                AssertHeightRecord(Assert.Single(records, static x => x.Category == DiagnosticCategory.Resource), source, "L39<", source.IndexOf("struct L40", StringComparison.Ordinal));
+            }
+            else
+            {
+                Assert.DoesNotContain(records, static x => x.Category == DiagnosticCategory.Resource);
+            }
+        }
+    }
+
     private static void AssertHeightCode(DiagnosticEntryView record) => Assert.Equal(nameof(DiagnosticCode.TypeHeightLimit_Kd), record.Code);
 
     private static void AssertHeightRecord(DiagnosticEntryView record, string source, string at, int from = 0)
@@ -585,8 +617,7 @@ public class TypeHeightLimitTest(ITestOutputHelper output)
 
     private readonly record struct DiagnosticEntryView(string Code, DiagnosticCategory Category, string Message, SourceSpan Span, string? Label);
 
-    // A class, so a collection, of its own: its rows take over two minutes, and run beside the others.
-    public sealed class InheritedPremiseTests(ITestOutputHelper output)
+    public sealed class InheritedPremiseTests1(ITestOutputHelper output)
     {
         // IMPL 21.3.2, SPEC 23.1.2 (PLAN G651 a2: F1, B1's frame, form M, R13.2, the base statement and its readers, B4, B5; F's C8 rulings 18,
         // 20, 21, 26 and 31): L(n)'s inherited path premise at its declared Self, P<W^200<W^8000<X>>> for n = 40, passes the limit, so L40's
@@ -606,37 +637,40 @@ public class TypeHeightLimitTest(ITestOutputHelper output)
         [InlineData("pisw", FieldL0, "", "func t(v: uniq/L{0}<i32>)\n    v.n = 1\n", "", "")]
         [InlineData("x-pisw", FieldL0, "", "func t(v: uniq/L{0}<i32>)\n    v.n = \"s\"\n", "TypeMismatch_Kd", "TypeMismatch_Kd")]
         [InlineData("pism", "    public var s: string = \"\"\n", "", "func t(v: L{0}<i32>) -> string => v.s@move\n", "", "")]
+        public void AnInheritedPathPremisePastTheLimitIsRecordedAtTheHeirsClause(string row, string l0Body, string lastBody, string use, string past, string control)
+            => AssertInheritedPremise(output, row, l0Body, lastBody, use, past, control);
+    }
+
+    public sealed class InheritedPremiseTests2(ITestOutputHelper output)
+    {
+        [Theory]
         [InlineData("pisp", FieldL0, "", "func t(v: ref/L{0}<i32>) -> ref/i32 => v.n\n", "", "")]
         [InlineData("x-pisf", FieldL0, "", "func t(v: ref/L{0}<i32>) -> string => v.n\n", "TypeMismatch_Kd", "TypeMismatch_Kd")]
         [InlineData("pisg", FieldL0 + "    public func get(self: ref/Self) -> i32 => self.n\n", "", "func t(v: ref/L{0}<i32>) -> i32 => v.get()\n", "", "")]
         [InlineData("pisv-t", Virtual, "", "func t(v: objref/L{0}<i32>) -> i32 => v.f()\n", "", "")]
+        public void AnInheritedPathPremisePastTheLimitIsRecordedAtTheHeirsClause(string row, string l0Body, string lastBody, string use, string past, string control)
+            => AssertInheritedPremise(output, row, l0Body, lastBody, use, past, control);
+    }
+
+    public sealed class InheritedPremiseTests3(ITestOutputHelper output)
+    {
+        [Theory]
         [InlineData("pisv-o", Virtual, "    override func f(self: objref/Self) -> i32 => 2\n", "", "", "")]
         [InlineData("pisb", "    public func f(self: ref/Self) -> i32 => 1\n", "    public func g(self: ref/Self) -> i32 => base.f()\n", "", "UnresolvedBinding_Kd", "")]
         [InlineData("pisx", Init0, "    public init() : base() => ()\n", "", "", "")]
         [InlineData("pisx-b", Init0, "    public init() : base(1) => ()\n", "", "NoApplicableOverload_Kd", "NoApplicableOverload_Kd")]
+        public void AnInheritedPathPremisePastTheLimitIsRecordedAtTheHeirsClause(string row, string l0Body, string lastBody, string use, string past, string control)
+            => AssertInheritedPremise(output, row, l0Body, lastBody, use, past, control);
+    }
+
+    public sealed class InheritedPremiseTests4(ITestOutputHelper output)
+    {
+        [Theory]
         [InlineData("x-pisg", Need, "", "func t(v: ref/L{0}<i32>) -> i32 => v.need(1)\n", "UnsatisfiedConstraint_Kd", "UnsatisfiedConstraint_Kd")]
         [InlineData("pisown", "", "    public func own(self: ref/Self) -> i32 => 1\n", "func t(v: ref/L{0}<i32>) -> i32 => v.own()\n", "", "")]
         [InlineData("x-pisown", "", Need, "func t(v: ref/L{0}<i32>) -> i32 => v.need(1)\n", "UnsatisfiedConstraint_Kd", "UnsatisfiedConstraint_Kd")]
         [InlineData("x-pism", "", "    func g(self: ref/Self) -> string => 1\n", "", "TypeMismatch_Kd", "TypeMismatch_Kd")]
         public void AnInheritedPathPremisePastTheLimitIsRecordedAtTheHeirsClause(string row, string l0Body, string lastBody, string use, string past, string control)
-        {
-            foreach (var n in (int[])[40, 39])
-            {
-                output.WriteLine($"{row} n={n}");
-                var source = HeirsWithPremise(n, l0Body, lastBody) + string.Format(System.Globalization.CultureInfo.InvariantCulture, use, n) + Main;
-                var records = new TypeHeightLimitTest(output).Compile(source).Records;
-                var expected = n == 40 ? past : control;
-                string[] want = expected.Length == 0 ? [] : [expected];
-                Assert.Equal(want, records.Where(static x => x.Category != DiagnosticCategory.Resource).Select(static x => x.Code));
-                if (n == 40)
-                {
-                    AssertHeightRecord(Assert.Single(records, static x => x.Category == DiagnosticCategory.Resource), source, "L39<", source.IndexOf("struct L40", StringComparison.Ordinal));
-                }
-                else
-                {
-                    Assert.DoesNotContain(records, static x => x.Category == DiagnosticCategory.Resource);
-                }
-            }
-        }
+            => AssertInheritedPremise(output, row, l0Body, lastBody, use, past, control);
     }
 }

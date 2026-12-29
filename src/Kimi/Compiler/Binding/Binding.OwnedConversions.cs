@@ -27,15 +27,6 @@ public sealed partial class Binding
     // BU-76, R7-M233; removed once the erasure's Owned failure is decided after the prologue).
     private List<(Koto Use, Koto Cause)>? derivedUses;
 
-    // SPEC 15.2.3, 7.7.4: the kind of the member an Owned record names, its Reason fact's row, with the member's ordinal above its byte: a
-    // Closure's capture; and SPEC 15.5's reason, exclusive lending through shared access, with the lending input's ordinal
-    // (Binding.Origins.SharedLending.cs; the owner's O-846 (R)).
-    private enum OwnedMemberKind : byte
-    {
-        Capture,
-        SharedLending,
-    }
-
     // SPEC 15.2.3, 7.7.4: the erasure decided which part failed and which member explains it (ErasesToFunction), which records an Owned
     // failure here at the converted value; a mismatch of a Closure or Item against a Function Type that RecordMismatch records always
     // follows its erasure (an explicit adaptation has none: FailTarget), so
@@ -75,40 +66,32 @@ public sealed partial class Binding
         }
 
         // ErasureSubject's member i is the Closure's capture i; a Function Item holds nothing, so its erasure never fails here.
-        this.RecordOwned(at, use, implementation, (OwnedMemberKind.Capture, i), origin, owned.Refuted, null);
+        this.RecordOwned(at, use, implementation, i, origin, owned.Refuted);
         return true;
     }
 
     // SPEC 15.2.3, 23.1 (R7-E4 E4e): the Owned record at the converted value `at`, of `use`, through the constraint family's recorder
     // (RecordConstraint: Refuted is UnsatisfiedConstraint_Kd, Unknown UnprovenConstraint_Kd): the kept `S is Owned` (Constraint); the
-    // member row (Reason: its kind, and above its byte its ordinal in the kind's numbering), whose text the adapter forms
-    // (ReportOwnedConversion); when the member names an Origin, the relation the erasure judged, `Origin outlives static` with
-    // the Origin read at the use as both its longer end and its supplier, refuted where RefutedStatic refuted it, else the engine's
-    // Unknown it kept (OriginRecord; F's ruling 47 C2); and a captured binding initialized by a Borrow of that Origin, that Borrow
-    // (Related, role 3, "origin"; SPEC 15.6.5); for SPEC 15.5's reason row, the lending input (`lender`; Related, role 0, "input"). The
-    // capture entry is syntax the adapter reads (CaptureEntryOf), never a fact.
-    private void RecordOwned(Koto at, Koto use, BoundType subject, (OwnedMemberKind Kind, int Ordinal) member, BoundOrigin? origin, bool refuted, Koto? lender)
+    // member (Reason: the ordinal of the Closure's capture), whose text the adapter forms (ReportOwnedConversion); when the member names an
+    // Origin, the relation the erasure judged, `Origin outlives static` with the Origin read at the use as both its longer end and its
+    // supplier, refuted where RefutedStatic refuted it, else the engine's Unknown it kept (OriginRecord; F's ruling 47 C2); and a captured
+    // binding initialized by a Borrow of that Origin, that Borrow (Related, role 3, "origin"; SPEC 15.6.5). The capture entry is syntax the adapter reads (CaptureEntryOf), never a fact.
+    private void RecordOwned(Koto at, Koto use, BoundType subject, int member, BoundOrigin? origin, bool refuted)
     {
         var site = this.FactSite(at);
         var proposition = this.InternConstraint(new(ConstraintKind.Contract, subject, contract: this.Library.Owned));
-        Span<ProblemFact> facts = [new(ProblemFactKind.Constraint, site, this.report.Keep(proposition)), new(ProblemFactKind.Reason, site, (long)member.Kind | ((long)member.Ordinal << 8)), default, default];
+        Span<ProblemFact> facts = [new(ProblemFactKind.Constraint, site, this.report.Keep(proposition)), new(ProblemFactKind.Reason, site, member), default, default];
         var count = 2;
         if (origin is not null)
         {
             facts[count++] = new(ProblemFactKind.OriginRecord, site, this.report.Keep(new OriginRecord(new OriginRelationFact(at, origin, origin, BoundOrigin.Static, false, null, refuted, LongerNode: this.StandInNode(origin)), null)));
         }
 
-        var captures = member.Kind == OwnedMemberKind.Capture ? ClosureDef.Of(subject)!.Captures : null;
-        var captured = captures is not null && origin is not null && captures[member.Ordinal].Source.Declaration is VariableKoto { InitializerKoto: { } initializer }
+        var captured = origin is not null && ClosureDef.Of(subject)!.Captures[member].Source.Declaration is VariableKoto { InitializerKoto: { } initializer }
             ? KotoHelper.UnwrapParentheses(initializer) : null;
         if (captured is ConversionKoto borrow && HirTables.Conversion(borrow) == ConversionBinding.Borrow && ReferenceEquals(HirTables.TypeOf(borrow)?.Origin, origin))
         {
             facts[count++] = new(ProblemFactKind.Related, this.FactSite(borrow), 3);
-        }
-
-        if (lender is not null)
-        {
-            facts[count++] = new(ProblemFactKind.Related, this.FactSite(lender), 0); // SPEC 15.5's reason row: the lending input, "input".
         }
 
         _ = this.RecordErasure(use, ConstraintFailureOf(refuted ? ConstraintProof.Refuted : ConstraintProof.Unknown), facts[..count]);
