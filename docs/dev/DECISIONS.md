@@ -1156,6 +1156,9 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
 - **Q102 The same at a call: a parameter `s/i64` whose binder admits `owner` alone is an `i64`** (2026-12-30, the owner in K's dialog, just after midnight, O-1356, verbatim 「この案で進めてください」; `artifacts/units/k-owner/o1356/question.md`; unit Q-1482, Front).
   - **Decision.** Where `s` admits `owner` alone, what is matched at a parameter `s/i64` is evidence `owner` for `s`, so a `ref/i64` there is read by value as at `n: i64`: `plus(1, y)` with `y: ref/i64` is Valid. SPEC 10.8 gets the sentence with the unit (`artifacts/units/f-blind-1225np/three/words.md`, 3).
   - **Price, told before the answer:** one program that dev accepts, as far as found, a compiler test that calls one function name of two opened groups (`q1482/p6/n-two-arg-lit-ok-l`): ambiguous, as it is today where `n: i64` is written. Way out: the group's name at the call.
+- **Q103 The longest test classes are parted, and the classes of one check run at once** (2026-12-30, the owner in K's dialog, O-1357, verbatim 「この案で進めて」; facts `artifacts/units/k-owner/o1357/facts.md`; unit Q-1778, Middle, after W-727).
+  - **Decision.** What is left of `TypeIdentityTest`, `TypeDagScalingTest` and `IntrinsicCapabilityTest` (about five minutes each, a class being one collection) goes into classes that run beside one another; a check gives its classes to one test process instead of starting one after another.
+  - **Bounds:** tests and check scripts alone, no source of the compiler; no row and no expectation goes. The times are measured after it and told to the owner.
 
 ## Code rules (2026-10-12)
 
