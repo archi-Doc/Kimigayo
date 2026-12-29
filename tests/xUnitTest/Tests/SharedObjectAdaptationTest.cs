@@ -121,9 +121,9 @@ public class SharedObjectAdaptationTest
     {
         const string Source = "struct Item\n    public var id: i32\n    public init(id: i32) => self.id = id\n    public func read(self: ref/Self) -> i32 => self.id\n    public func look(self: objref/Self) -> i32 => self.id\n    drop => Console.writeLine(\"drop\")\n" +
             "func inspect(v: objref/Item) -> i32 => v.id\nfunc pair(a: objref/Item, b: objref/Item) -> i32\n    Console.writeLine(\"call\")\n    return a.id + b.id\n" +
-            "require inspect(Kimi.Intrinsics.makeRc(Item.init(1))@objref) == 1 else => $abort(\"a\")\nConsole.writeLine(\"a\")\nrequire inspect(Kimi.Intrinsics.makeRc(Item.init(2))) == 2 else => $abort(\"b\")\nConsole.writeLine(\"b\")\n" +
-            "require Kimi.Intrinsics.makeRc(Item.init(3)).read() == 3 else => $abort(\"c\")\nConsole.writeLine(\"c\")\nrequire Kimi.Intrinsics.makeRc(Item.init(4)).look() == 4 else => $abort(\"d\")\nConsole.writeLine(\"d\")\n" +
-            "let n = Kimi.Intrinsics.makeRc(Item.init(5))@follow@ref.id\nConsole.writeLine(\"e\")\nrequire n == 5 and pair(Kimi.Intrinsics.makeRc(Item.init(6))@objref, Kimi.Intrinsics.makeRc(Item.init(7))) == 13 else => $abort(\"f\")";
+            "require inspect(Item.init(1)@rc@objref) == 1 else => $abort(\"a\")\nConsole.writeLine(\"a\")\nrequire inspect(Item.init(2)@rc) == 2 else => $abort(\"b\")\nConsole.writeLine(\"b\")\n" +
+            "require Item.init(3)@rc.read() == 3 else => $abort(\"c\")\nConsole.writeLine(\"c\")\nrequire Item.init(4)@rc.look() == 4 else => $abort(\"d\")\nConsole.writeLine(\"d\")\n" +
+            "let n = Item.init(5)@rc@follow@ref.id\nConsole.writeLine(\"e\")\nrequire n == 5 and pair(Item.init(6)@rc@objref, Item.init(7)@rc) == 13 else => $abort(\"f\")";
         SharedObjectRuntimeTest.WriteModes("TemporaryBorrows", Source, 7, 7, 140, "drop\na\ndrop\nb\ndrop\nc\ndrop\nd\ndrop\ne\ncall\ndrop\ndrop\n");
     }
 

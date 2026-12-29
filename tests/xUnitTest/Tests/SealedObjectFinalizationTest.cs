@@ -12,8 +12,8 @@ public class SealedObjectFinalizationTest
             public let next: Option<rc/Node>
             public init(next: Option<rc/Node>) => self.next = next@move
             drop => Console.writeLine("node")
-        let tail = Kimi.Intrinsics.makeRc(Node.init(Option<rc/Node>.None))
-        let head = Kimi.Intrinsics.makeRc(Node.init(Option<rc/Node>.Some(tail@move)))
+        let tail = Node.init(Option<rc/Node>.None)@rc
+        let head = Node.init(Option<rc/Node>.Some(tail@move))@rc
         """;
 
     // A Sealed payload's glue destroys its parts, whose handles release the next payload through the same glue (SPEC 16.3.2; package C

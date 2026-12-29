@@ -22,5 +22,5 @@ first@swap(second@uniq)
 if old == 11 and first == 30 and second == 20
     Output.writeLine("Exchange and swap complete.")
 
-// _ = Kimi.Intrinsics.exchange(first@uniq, with: first + 1) // Also valid: the reservation lets the argument read first.
-// Kimi.Intrinsics.swap(first@uniq, first@uniq)              // Overlapping targets.
+// _ = first@exchange(first + 1) // Also valid: the reservation lets the argument read first.
+// first@swap(first@uniq)        // Overlapping targets.

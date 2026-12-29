@@ -356,8 +356,8 @@ public class RawStorageTest
     [InlineData("()", "let w = (b.data)@uniq", "UnsafeBlockRequired_Kd: (b.data)@uniq")]
     [InlineData("()", "let w = b.data@(uniq/raw/u8)", "UnsafeBlockRequired_Kd: b.data@(uniq/raw/u8)")]
     [InlineData("()", "let w: i32 = b.data@uniq", "TypeMismatch_Kd: b.data@uniq | UnsafeBlockRequired_Kd: b.data@uniq")] // Two failures of one node (SPEC 23.1.2).
-    [InlineData("()\nfunc put(h: uniq/Block, k: uniq/Block)\n    h@follow.data@swap(k@follow.data@uniq)", "()", "UnsafeBlockRequired_Kd: h@follow.data@uniq | UnsafeBlockRequired_Kd: k@follow.data@uniq")]
-    [InlineData("()\nfunc put(p: raw/Block)\n    _ = (*p).data@exchange(null)", "()", "UnsafeBlockRequired_Kd: (*p).data@uniq | UnsafeBlockRequired_Kd: *p")]
+    [InlineData("()\nfunc put(h: uniq/Block, k: uniq/Block)\n    h@follow.data@swap(k@follow.data@uniq)", "()", "UnsafeBlockRequired_Kd: h@follow.data@swap | UnsafeBlockRequired_Kd: k@follow.data@uniq")]
+    [InlineData("()\nfunc put(p: raw/Block)\n    _ = (*p).data@exchange(null)", "()", "UnsafeBlockRequired_Kd: (*p).data@exchange | UnsafeBlockRequired_Kd: *p")]
     [InlineData("()\nstruct M\n    internal var data: raw{own}/u8\n    public init() => self.data = null\n    drop\n        let w = self.data@uniq", "()", "UnsafeBlockRequired_Kd: self.data@uniq")]
     [InlineData("()\nfunc pick<s/T>(w: s/T)\n    s is ref or uniq\n    var c = Block.init()\n    _ = c.data@s", "()", "UnsafeBlockRequired_Kd: c.data@s")]
     // A `uniq` match binding of a payload element that is a layer, of a local's `c@uniq` and a parameter's `uniq/Cell`; the other

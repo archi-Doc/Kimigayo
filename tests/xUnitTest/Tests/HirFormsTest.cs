@@ -1210,7 +1210,7 @@ public sealed partial class HirFormsTest
     // case: its CallPlan's decider (HirTables.CaseDecider) is the callee's Closure Type, its Shared acquisition is published beside the
     // Exclusive one at the same callee and Origin, and the callee's two takes stand in its two rows, the plan row's shared and the column's
     // exclusive: an owned callee borrowed (its operation default), a reference callee (`u = h@uniq`) Reborrowed at `ref`, a payload callee
-    // (`o = makeObj(h@move)`) projected at `ref`, a Tuple element's. A Closure Shared in every case (`s is ref or raw`: every case Copies,
+    // (`o = h@move@obj`) projected at `ref`, a Tuple element's. A Closure Shared in every case (`s is ref or raw`: every case Copies,
     // SPEC 8.14) or Exclusive in every case (`outer`, which calls its captured `h`: PLAN G13 (c)) has none, nor has a Callable-bound `F`
     // (no Closure Type), and a callee that supplies no Exclusive call (`ref/F`: rl3, hm4; a `let` Closure: Binding's InvalidAssignment_Kd)
     // publishes no call. The labels are SPEC's (C-487's labels.md): every row but cw1f, rl2, po2, cc2 and the Callable-bound `F` is invalid

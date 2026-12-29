@@ -24,8 +24,8 @@ public sealed partial class MirBorrowsTest
             [
                 "c3: data", "c4: data", "c4b: data", "c5: a = 3", "c5b: a = 3", "c5c: a = 3", "c6: x = 3", "c7: a = 3", "c7b: a = 3", "c8a: cursor.children",
                 "c9a: x = 3", "c9b: x = 3", "c9c: x = 3", "c9d: x = 3", "c9e: x = 3",
-                "c9e2: h.link@follow = 7", "c9f: x = 3", "c9g: r@uniq",
-                "c9m: r@uniq", "c9n: r@uniq", "c9o: r@uniq", "c9h: w",
+                "c9e2: h.link@follow = 7", "c9f: x = 3", "c9g: r@exchange",
+                "c9m: r@exchange", "c9n: r@exchange", "c9o: r@swap", "c9h: w",
                 "c9i: r@ref", "c9j: x = 3", "c9k: r", "c9l: r@uniq", "c11b: x = 3", "c12a: r", "c12b: r", "c13b: slot = y@uniq", "c13e: slot = y@uniq",
                 "c14: h"
             ],
@@ -381,7 +381,7 @@ public sealed partial class MirBorrowsTest
             [
                 "c16a: r@follow = 5", "c16b: r@follow@uniq", "c16c: r@follow = 5", "c16d: r@follow = 5", "c16e: slot@follow = 5", "c17a: data", "c17b: data",
                 "c18a: a = 3", "c18b: a = 3", "c19b: root.value = 2", "c20a: v@uniq", "c20b: v@uniq",
-                "c20c: v@uniq", "c20d: v@ref", "c20e: r@follow@uniq", "c20f: v@uniq", "c20f: v + 0", "c22a: arr[j]", "c22a: arr[j]@uniq"
+                "c20c: v@uniq", "c20d: v@ref", "c20e: r@follow@uniq", "c20f: v@uniq", "c20f: v + 0", "c22a: arr[j]", "c22a: arr[j]@exchange"
             ],
             Problems("""
                 func consume(d: Data) => ()
@@ -565,7 +565,7 @@ public sealed partial class MirBorrowsTest
             [
                 "c23b: q@follow@follow = 5", "c34b: arr[i]", "c34b: arr[i]@follow@follow = 7", "c50: q.p@follow@uniq", "c51: q", "c52: q.p@follow@uniq",
                 "c53: q", "c55: s.pa@follow = 9", "c56: q.pa@follow@uniq", "c57: rr@follow@follow = 7",
-                "c59: slot2@uniq", "c60: rr@follow@follow = 7", "c62: rr", "c63: rr@uniq", "c64: rr@uniq",
+                "c59: slot2@uniq", "c60: rr@follow@follow = 7", "c62: rr", "c63: rr@exchange", "c64: rr@swap",
                 "c66: rr@follow@follow = 7", "c68: arr[0]@follow@follow = 7",
                 "c69: arr[j]", "c69: arr[0]@follow@follow = 7", "c70: arr[j]", "c70: arr[i]", "c70: arr[i]@follow@follow = 7", "c72: m[i]",
                 "c72: m[i][0]@follow@follow = 7", "c74: p.pa@follow@follow = 7", "c75: h@follow.r@follow@follow = 7",

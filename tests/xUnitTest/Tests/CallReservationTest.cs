@@ -152,7 +152,7 @@ public class CallReservationTest(ITestOutputHelper output)
     [InlineData("var c = Cell.init()\nlet second = c@uniq\nc.set(3)\nsecond.set(2)", "c", "c.set(3)", "borrow 7:14 c@uniq | loan 9:1 second")]
     [InlineData(ObjCell + "var o = ObjCell.init()@obj\nlet target = o@objuniq\nlet second = target\ntarget.put(3)\nsecond.put(2)", "target", "target.put(3)", "borrow 13:14 target | loan 15:1 second")]
     [InlineData(ObjCell + "var o = ObjCell.init()@obj\nlet target = o@objuniq\nlet second = target@objuniq\ntarget.put(3)\nsecond.put(2)", "target", "target.put(3)", "borrow 13:14 target@objuniq | loan 15:1 second")]
-    [InlineData("var x: i32 = 1\nlet target = x@uniq\nlet second: uniq/i32 = target\n_ = target@follow@exchange(3)\n_ = second@follow@exchange(2)", "target", "target, with: 3)", "borrow 8:24 target | loan 10:5 second")]
+    [InlineData("var x: i32 = 1\nlet target = x@uniq\nlet second: uniq/i32 = target\n_ = target@follow@exchange(3)\n_ = second@follow@exchange(2)", "target@follow@exchange", "target@follow@exchange(3)", "borrow 8:24 target | loan 10:5 second@follow@exchange")]
     [InlineData("func run(flag: bool)\n    var c = Cell.init()\n    let target = c@uniq\n    let second: uniq/Cell = target\n    defer => second.set(2)\n    defer => target.set(3)\n    if flag => return\nrun(true)", "target", "target.set(3)", "borrow 9:29 target | loan 10:14 second")]
     public void ALiveReborrowConflictsOnceAtTheInput(string body, string input, string at, string related)
         => this.AssertOneRecord(Cell + body, "ComparisonLoanConflict_Kd", input, LoanConflict, related, at);
@@ -234,7 +234,7 @@ public class CallReservationTest(ITestOutputHelper output)
     // no acquisition fact, PLAN G433).
     [Theory]
     [InlineData(Both + "var c = Cell.init()\nboth(c@uniq, c@uniq)", "both(c@uniq, c@uniq)", "borrow 8:14 c@uniq | loan 8:1 both(c@uniq, c@uniq) | reservation 8:6 c@uniq")]
-    [InlineData("var p: i32 = 1\np@swap(p@uniq)", "p@swap(p@uniq)", "borrow 7:8 p@uniq | loan 7:1 p@swap(p@uniq) | reservation 7:1 p@uniq")]
+    [InlineData("var p: i32 = 1\np@swap(p@uniq)", "p@swap(p@uniq)", "borrow 7:8 p@uniq | loan 7:1 p@swap(p@uniq) | reservation 7:1 p@swap")]
     [InlineData(Change + "var c = Cell.init()\nset(c@uniq, change(c@uniq))", "change(c@uniq)", "borrow 10:5 c@uniq | loan 10:1 set(c@uniq, change(c@uniq)) | reservation 10:20 c@uniq")]
     [InlineData(Change + "var c = Cell.init()\nc.set(change(c@uniq))", "change(c@uniq)", "borrow 10:1 c | loan 10:1 c.set(change(c@uniq)) | reservation 10:14 c@uniq")]
     [InlineData(Counter + "var k = Counter.init()\nk.add(k.take())", "k.take()", "borrow 14:1 k | loan 14:1 k.add(k.take()) | reservation 14:7 k")]
@@ -271,7 +271,7 @@ public class CallReservationTest(ITestOutputHelper output)
     // the Loan, related as `borrow`: DIAGNOSTICS A6's `Reservation` is an activation's or a destruction's).
     [Fact]
     public void AMoveDuringPreparationConflictsOnceWithTheReservation()
-        => this.AssertOneRecord(Cell + "var text = \"owned\"\ntext@exchange(text@move)", "CallReservationConflict_Kd", "text", ReservationConflict, "borrow 7:1 text@uniq | loan 7:1 text@exchange(text@move)", "text@move");
+        => this.AssertOneRecord(Cell + "var text = \"owned\"\ntext@exchange(text@move)", "CallReservationConflict_Kd", "text", ReservationConflict, "borrow 7:1 text@exchange | loan 7:1 text@exchange(text@move)", "text@move");
 
     // The valid counterparts: distinct targets, a result kept in a separate local, and accesses before or beside the reservation.
     [Theory]

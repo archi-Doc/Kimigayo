@@ -4190,7 +4190,7 @@ public sealed partial class RetentionTest
     private static string[] Calls(Compilation c, string name) => [.. Retentions(c, name).Select(static x => Show(x.Retention))];
 
     private static IEnumerable<(CallPlan Call, CallRetention Retention)> Retentions(Compilation c, string name)
-        => KotoTree.Walk(c.Kotonoha.RootKoto).Where(static x => x is InvocationKoto or ForKoto).Select(x => (Node: x, Call: CallPlan.Of(c.Binding, x, 0))).Where(x => x.Call is { Kind: not CalleeKind.Value } && x.Call.Target.Name == name)
+        => KotoTree.Walk(c.Kotonoha.RootKoto).Where(static x => x is InvocationKoto or ForKoto or ConversionKoto).Select(x => (Node: x, Call: CallPlan.Of(c.Binding, x, 0))).Where(x => x.Call is { Kind: not CalleeKind.Value } && x.Call.Target.Name == name)
             .Select(x => (x.Call!, c.Types.Retains(x.Call!.Target, c.Types.SubstOf(x.Call), Definition(c.Binding, x.Node), [])));
 
     // Each Value call over its declared Callable signature, in its definition, in source order.

@@ -52,7 +52,7 @@ public class SharedObjectRuntimeTest
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void OwningModesSharePayloadMetadataButKeepTheirOwnCleanup()
-        => WriteModes("MixedModes", Item + "let exclusive = Item.init(1)@obj\nlet shared = Kimi.Intrinsics.makeRc(Item.init(2))\nlet clone = shared@clone\nrequire exclusive.value == 1 and clone.value == 2 else => $abort(\"modes\")", 2, 2, 40, "drop\ndrop\n");
+        => WriteModes("MixedModes", Item + "let exclusive = Item.init(1)@obj\nlet shared = Item.init(2)@rc\nlet clone = shared@clone\nrequire exclusive.value == 1 and clone.value == 2 else => $abort(\"modes\")", 2, 2, 40, "drop\ndrop\n");
 
     [Trait("Purpose", "Allocation")]
     [Fact]
@@ -105,5 +105,5 @@ public class SharedObjectRuntimeTest
     }
 
     internal static string ArcSource(string source)
-        => source.Replace(".makeRc(", ".makeArc(", StringComparison.Ordinal).Replace("rc/", "arc/", StringComparison.Ordinal).Replace("@rc", "@arc", StringComparison.Ordinal);
+        => source.Replace("rc/", "arc/", StringComparison.Ordinal).Replace("@rc", "@arc", StringComparison.Ordinal);
 }

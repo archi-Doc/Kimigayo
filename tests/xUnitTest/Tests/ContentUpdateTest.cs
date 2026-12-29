@@ -110,8 +110,8 @@ public class ContentUpdateTest
     // Loan identity by base (A5 S1): `=` to the base ends the child (SPEC 15.6.3), so the first row is valid.
     [Theory]
     [InlineData("slot = b")]
-    [InlineData("_ = slot@exchange(b)", "slot@uniq")]
-    [InlineData("var other = b\n    slot@swap(other@uniq)", "slot@uniq")]
+    [InlineData("_ = slot@exchange(b)", "slot@exchange")]
+    [InlineData("var other = b\n    slot@swap(other@uniq)", "slot@swap")]
     [InlineData("let target = slot@uniq\n    target@follow = b", "slot@uniq")]
     public void ExclusiveContentChildrenBlockEveryUpdate(string update, string? mir = null)
     {

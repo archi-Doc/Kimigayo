@@ -397,7 +397,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("a@swap(b@uniq)\n    b@swap(c@uniq)\n    b = one@ref", "a.0: k one; b.0: one; c.0: k one")]
     [InlineData("if flag => a@swap(b@uniq)\n    else => b@swap(c@uniq)", "a.0: k one; b.0: k one; c.0: one")]
     [InlineData("while flag\n        if flag => a@swap(b@uniq)\n        else => b@swap(c@uniq)", "a.0: k one; b.0: k one; c.0: k one")]
-    [InlineData("do\n        let q = if flag => a@uniq else => b@uniq\n        Kimi.Intrinsics.swap(q@move, c@uniq)", "a.0: k one; b.0: one; c.0: k one; q.1: k one")]
+    [InlineData("do\n        let q = if flag => a@uniq else => b@uniq\n        q@follow@swap(c@uniq)", "a.0: k one; b.0: one; c.0: k one; q.1: k one")]
 
     // A value that goes into a place which keeps its Origins: a part, an element. A Tuple has Origins for each.
     [InlineData("do\n        var e = Link.init(a@uniq)\n        e.p = b@uniq", "a.0: k one; b.0: k one; c.0: one")]

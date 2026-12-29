@@ -142,28 +142,31 @@ public class InheritedStorageTest
     // conflict is accepted, no read of `start` is a conflict and no check faults (DECISIONS BU-15). The rows are a write, a second
     // borrow, a read, `exchange` and early exits while a borrow lives, and a stored reference Field lent to `exchange`.
     [Theory]
-    [InlineData(Tally + "        _ = self.total@exchange(5)\n", "self.total@uniq")]
+    [InlineData(Tally + "        _ = self.total@exchange(5)\n", "self.total@exchange")]
     [InlineData(Tally + "        let r = self.total@uniq/i32\n", "self.total@uniq/i32")]
-    [InlineData(Tally + "        let old = self.buffer@exchange(Buffer.init())\n", "self.buffer@uniq")]
+    [InlineData(Tally + "        let old = self.buffer@exchange(Buffer.init())\n", "self.buffer@exchange")]
     [InlineData(Tally + "        Audit.change(self.buffer@uniq)\n", "self.buffer@uniq")]
     [InlineData(Tally + "        let r = self.buffer@uniq\n        self.buffer = Buffer.init()\n        Audit.change(r)\n", "self.buffer@uniq")]
     [InlineData(Tally + "        let r = self.buffer@uniq\n        let s = self.buffer@uniq\n        Audit.change(r)\n        Audit.change(s)\n", "self.buffer@uniq")]
     [InlineData(Tally + "        let r = Audit.pass(self.buffer@uniq)\n        let n = Audit.read(self.buffer@ref)\n        Audit.change(r)\n", "self.buffer@uniq")]
-    [InlineData(Tally + "        let r = self.buffer@uniq\n        let old = self.buffer@exchange(Buffer.init())\n        Audit.change(r)\n", "self.buffer@uniq")]
+    [InlineData(Tally + "        let r = self.buffer@uniq\n        let old = self.buffer@exchange(Buffer.init())\n        Audit.change(r)\n", "self.buffer@uniq", "self.buffer@exchange")]
     [InlineData(Tally + "        let r = self.buffer@uniq\n        if start > 0\n            return\n        Audit.change(r)\n", "self.buffer@uniq")]
     [InlineData(Tally + "        let r = self.buffer@uniq\n        let k = start + 1\n        Audit.change(r)\n", "self.buffer@uniq")]
-    [InlineData(Holder + "        let old = self.view@exchange(self.buffer@ref)\n", "self.view@uniq")]
-    [InlineData(Holder + "        var local = Buffer.init()\n        let old = self.view@exchange(local@ref)\n", "self.view@uniq")]
-    public void AConstructorsExclusiveFieldBorrowIsUnsupported(string declarations, string at)
+    [InlineData(Holder + "        let old = self.view@exchange(self.buffer@ref)\n", "self.view@exchange")]
+    [InlineData(Holder + "        var local = Buffer.init()\n        let old = self.view@exchange(local@ref)\n", "self.view@exchange")]
+    public void AConstructorsExclusiveFieldBorrowIsUnsupported(string declarations, params string[] at)
     {
         var source = declarations + "public func main() => ()\n";
         var expected = new List<(string, int, int)>();
-        for (var i = source.IndexOf(at, StringComparison.Ordinal); i >= 0; i = source.IndexOf(at, i + 1, StringComparison.Ordinal))
+        foreach (var text in at)
         {
-            expected.Add((nameof(DiagnosticCode.Unsupported_Kd), i, at.Length));
+            for (var i = source.IndexOf(text, StringComparison.Ordinal); i >= 0; i = source.IndexOf(text, i + 1, StringComparison.Ordinal))
+            {
+                expected.Add((nameof(DiagnosticCode.Unsupported_Kd), i, text.Length));
+            }
         }
 
-        Assert.Equal(expected, DiagnosticCorpus.Check(source).Diagnostics.Select(static x => (x.Code, x.Span!.Value.Start, x.Span.Value.Length)));
+        Assert.Equal(expected.OrderBy(static x => x.Item2), DiagnosticCorpus.Check(source).Diagnostics.Select(static x => (x.Code, x.Span!.Value.Start, x.Span.Value.Length)));
     }
 
     // SPEC 6.3.4, 16.3.1, 15.6.5: the construction and the destruction receiver are Places of their own, never a parameter: a borrow of

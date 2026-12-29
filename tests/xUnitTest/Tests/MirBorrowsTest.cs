@@ -782,8 +782,8 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                 "e14: u = qs.sliceUniq()", "e15: d[2] CallActivationConflict_Kd", "e16: ps[1].b = 3", "e17: ps = [Pair.init()]",
                 "w01: hs[1] = x@move", "w03: hs[1] = rs[2]@uniq", "w06: d[1] CallActivationConflict_Kd", "w09: vs[0][1] = rs[2]@uniq",
                 "w14: cs[0].setR(cs[1].b@ref) CallActivationConflict_Kd", "w15: hs.length", "w16: hs = [rs[2]@uniq]", "w20: m[0][0] = rs[2]@uniq",
-                "w21: hs@ref", "x01: arr@exchange([DropR.init(r: y@uniq)]) CallActivationConflict_Kd", "x02: arr@uniq",
-                "x03: var hs: Array<uniq/Pair> = [rs[0]@uniq]", "x07: hs@uniq",
+                "w21: hs@ref", "x01: arr@exchange([DropR.init(r: y@uniq)]) CallActivationConflict_Kd", "x02: arr@exchange",
+                "x03: var hs: Array<uniq/Pair> = [rs[0]@uniq]", "x07: hs@exchange",
             ],
             Problems("""
                 func touchP(value: uniq/Pair) => ()
@@ -2381,7 +2381,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     public void AReservationMeetsEachLoanOnce()
         => Assert.Equal(
             [
-                "f1: x@uniq", "f3: give(x@uniq, 1) CallActivationConflict_Kd", "f4: x += 1", "i2: x@uniq", "i4: s@uniq",
+                "f1: x@uniq", "f3: give(x@uniq, 1) CallActivationConflict_Kd", "f4: x += 1", "i2: x@uniq", "i4: s@exchange",
                 "sortView: values.sort() CallActivationConflict_Kd", "issuedDuring: takeU(arr[0]@uniq) CallReservationConflict_Kd",
                 "swapSame: p@swap(p@uniq) CallReservationConflict_Kd", "f6: giveTwo(x@uniq, x@uniq) CallReservationConflict_Kd",
             ],

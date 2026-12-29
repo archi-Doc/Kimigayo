@@ -19,17 +19,16 @@ public class StaticElementUpdateTest
     }
 
     [Theory]
-    [InlineData("Explicit", "a[0]@uniq", "a[1]@uniq")]
-    [InlineData("Literal", "a[((0x0))]@uniq", "a[(0b1)]@uniq")]
+    [InlineData("Explicit", "a[0]", "a[1]")]
+    [InlineData("Literal", "a[((0x0))]", "a[(0b1)]")]
     public void ExchangesDisjointElementsInPlace(string name, string first, string second)
         => ScalarEmissionTest.EmitFixture("StaticElementUpdate" + name, ExchangeSource(first, second), string.Empty);
 
     // SPEC 15.1.5: a directly owned element is never lent exclusively without @uniq.
-    [Theory]
-    [InlineData("a[0]", "a[1]")]
-    public void BareElementsAreNotLentExclusively(string first, string second)
+    [Fact]
+    public void ABareElementIsNotLentExclusively()
     {
-        var c = MinimalEmissionTest.Analyze(ExchangeSource(first, second));
+        var c = MinimalEmissionTest.Analyze("var a: [2 of i32] = [10, 20]\na[0]@swap(a[1])");
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.ExclusiveBorrowRequired);
         Assert.False(c.Generate(TextWriter.Null));
@@ -102,5 +101,5 @@ public class StaticElementUpdateTest
     }
 
     private static string ExchangeSource(string first, string second)
-        => "var a: [2 of i32] = [10, 20]\nlet old = Kimi.Intrinsics.exchange(" + first + ", with: a[0] + 1)\nKimi.Intrinsics.swap(" + first + ", " + second + ")\n_ = Kimi.Intrinsics.exchange(" + second + ", with: 42)\nrequire old == 10 and a[0] == 20 and a[1] == 42 else => $abort(\"value\")";
+        => "var a: [2 of i32] = [10, 20]\nlet old = " + first + "@exchange(a[0] + 1)\n" + first + "@swap(" + second + "@uniq)\n_ = " + second + "@exchange(42)\nrequire old == 10 and a[0] == 20 and a[1] == 42 else => $abort(\"value\")";
 }

@@ -38,7 +38,6 @@ public class SharedObjectBindingTest
 
     // SPEC 8.15, 13.6.2: without a premise that proves `s is rc or arc`, a generic clone is an ordinary unproven call.
     [Theory]
-    [InlineData("func dup<T>(value: ref/T) -> T => value@clone", "T")]
     [InlineData("func dup<s/T>(value: ref/(s/T)) -> s/T => value@clone", "s/T")]
     [InlineData("func dup<s/T>(value: ref/(s/T)) -> s/T\n    s is object\n    return value@clone", "s/T")]
     [InlineData("func dup<s/T>(value: ref/(s/T)) -> s/T\n    s is rc or obj\n    return value@clone", "s/T")]
@@ -63,14 +62,14 @@ public class SharedObjectBindingTest
     }
 
     [Theory]
-    [InlineData("func bad(value: rc/i32) => value@clone")]
-    [InlineData("func bad(value: arc/i32) => value@clone")]
+    [InlineData("func dup<T>(value: ref/T) -> T => value@clone")]
     [InlineData("func bad(value: obj/i32) => value@clone")]
     [InlineData("func bad(value: objref/i32) => value@clone")]
     [InlineData("func bad(value: i32) => value@clone")]
-    public void CloneRequiresAnExplicitBorrowOfACountedHandle(string source)
+    public void CloneTakesOnlyACountedHandle(string source)
     {
         var c = CompilationTestHelper.Parse(source);
         Assert.False(c.Bind().IsComplete);
+        Assert.Equal(Kimi.DiagnosticCode.TypeMismatch_Kd, Assert.Single(c.Binding.Issues).Code);
     }
 }

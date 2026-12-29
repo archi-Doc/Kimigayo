@@ -36,7 +36,7 @@ public class ObjectSlotUpdateTest
     {
         var exchange = "owner@exchange(Item.init(2)@" + mode + ")";
         var source = Item + "\nvar owner = Item.init(1)@" + mode + "\nlet view = owner@objref\n_ = " + exchange + "\nrequire view.id == 1 else => $abort(\"view\")";
-        var c = CallReservationTest.AssertMirRecord(source, DiagnosticCode.CallActivationConflict_Kd, exchange, "borrow 9:12 owner@objref | loan 11:9 view.id == 1 | reservation 10:5 owner@uniq");
+        var c = CallReservationTest.AssertMirRecord(source, DiagnosticCode.CallActivationConflict_Kd, exchange, "borrow 9:12 owner@objref | loan 11:9 view.id == 1 | reservation 10:5 owner@exchange");
         Assert.False(c.Generate(TextWriter.Null));
     }
 
