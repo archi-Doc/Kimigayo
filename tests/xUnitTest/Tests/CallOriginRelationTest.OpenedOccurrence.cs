@@ -232,15 +232,15 @@ public partial class CallOriginRelationTest
     public void ALayerOfTheReceiversTypeGivesEachRegionItsOwnOrigin(string form, string body, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, LayerTypes + "func f" + body + Main, records);
 
-    // SPEC 8.2.3, 15.6.1 (the owner's O-851 (B), DECISIONS R7-M413): a Type identity is proven from the premises alone, before a call fixes a region, so a receiver whose member or
-    // whose Type states one keeps its Origins (Binding.SelectedOccurrence), and a Contract Constraint reads no candidate of a `var`'s region. fixed-v and contract-v are valid and
-    // agree only at Origins of the call or of the body: a limit, as for the function of the same contract (function-v; PLAN G710).
+    // SPEC 8.2.3, 15.6.1 (the owner's O-851 (B), DECISIONS R7-M413): a Type identity between two finite Origins is proven from the premises alone, before a call fixes a region, so a receiver
+    // whose member or whose Type states one keeps its Origins (Binding.SelectedOccurrence). fixed-v is valid and agrees only at Origins of the call: a limit, as for the function of the same
+    // contract (function-v; PLAN G710). contract-v relates a `var`'s region, which its body judges (DECISIONS Q72; TypeIdentityTest.BodyRegions).
     [Theory]
     [InlineData("equal-v", "(k: ref/Bw<ref{origin n}/i32>, x: ref{n}/i32) -> i32\n    return k.at(x, .None)\n", "")]
     [InlineData("other-i", "(k: ref/Bw<ref{origin n}/i32>, x: ref{n}/i32, y: ref{origin d}/i32) -> i32\n    n outlives d\n    return k.at(x, .Some(y))\n", "UnprovenOriginRelation_Kd: return k.at(x, .Some(y))")]
     [InlineData("fixed-v", "(k: ref/Bw<ref{origin n}/i32>, x: ref{origin d}/i32) -> i32\n    n outlives d\n    return k.at(x, .None)\n", "UnprovenConstraint_Kd: return k.at(x, .None)")]
     [InlineData("function-v", "(k: ref{origin n}/i32, x: ref{origin d}/i32) -> i32\n    n outlives d\n    return ident(k, x)\n", "UnprovenConstraint_Kd: return ident(k, x)")]
-    [InlineData("contract-v", "(r: ref{origin w}/i32, s: uniq/ref{w}/i32) -> ()\n    var f = Kr.init(s)\n    each(r, f@uniq)\n", "UnprovenConstraint_Kd: each(r, f@uniq)")]
+    [InlineData("contract-v", "(r: ref{origin w}/i32, s: uniq/ref{w}/i32) -> ()\n    var f = Kr.init(s)\n    each(r, f@uniq)\n", "")]
     public void ATypeIdentityReadsNoOriginThatACallFixes(string form, string body, string records)
     {
         const string Types =
@@ -456,6 +456,23 @@ public partial class CallOriginRelationTest
             c.Binding.CheckStartup(OutputKind.Application);
             Assert.True((c.Analyze().IsVerified && bound) == (records.Length == 0), $"{form}: {call}, the warm pass: {MinimalEmissionTest.Describe(c)}");
         }
+    }
+
+    // SPEC 8.3.3, 15.6.1 (Q-1720's join with Q-1719): a Callable's relation that one condition left to the body proves every condition that needs it, whichever the Type's formation asked and whichever the
+    // use asks. Fail-before: every -v was refused at Held.init, while a proof found the relation by the condition that left it.
+    [Theory]
+    [InlineData("the use asks for uniq-v", "Gives", "Gives2", "G.ten@ref", "")]
+    [InlineData("the formation asks for uniq-v", "Gives2", "Gives", "G.ten@ref", "")]
+    [InlineData("the use asks for uniq-i", "Gives", "Gives2", "own[0]@ref", "UnsatisfiedOriginRelation_Kd: let n = use(w.k@ref)")]
+    [InlineData("the formation asks for uniq-i", "Gives2", "Gives", "own[0]@ref", "UnsatisfiedOriginRelation_Kd: let n = use(w.k@ref)")]
+    public void ARelationLeftToTheBodyProvesEveryConditionThatNeedsIt(string form, string held, string used, string given, string records)
+    {
+        var program = "func sink(x: ref{static}/i32) -> i32 => 1\ngroup G\n    public let ten: i32 = 10\ncontract Gives\n    func go(self: ref/Self) -> i32\ncontract Gives2\n    func go2(self: ref/Self) -> i32\n" +
+            "struct W<F, X>\n    Self is Gives when F is Callable<(X) -> i32>, X is Copy\n        public func go(self: ref/Self) -> i32 => self.f(self.x)\n" +
+            "    Self is Gives2 when F is Callable<uniq, (X) -> i32>, X is Copy\n        public func go2(self: ref/Self) -> i32 => 2\n    public let f: F\n    public let x: X\n    public init(f: F, x: X)\n        self.x = x@move\n        self.f = f@move\n" +
+            $"struct Held<K>\n    K is {held}\n    public let k: K\n    public init(k: K) => self.k = k@move\nfunc use<K>(k: ref/K) -> i32\n    K is {used}\n    return k.{(used == "Gives" ? "go" : "go2")}()\n" +
+            $"public func main()\n    let own: Array<i32> = [343, 7]\n    let s: (ref{{static}}/i32) -> i32 = sink\n    var c = {given}\n    let w = Held.init(W.init(s@move, c))\n    let n = use(w.k@ref)\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, program, records);
     }
 
     // SPEC 8.8.2, 8.9.2, 10.8, 15.6.1 (DECISIONS R7-M390): the relations that proving a path's `when` condition or an alternative of an `or` needs bound no region of the call; it owes them against the solution, each way's, unless a

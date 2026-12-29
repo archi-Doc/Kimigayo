@@ -549,12 +549,13 @@ public sealed partial class Binding
         return agreed;
     }
 
-    private static void ConformanceArguments(
+    // Whether no two parts are left unread that are not one: an abstract Type has no places, as identical projections identify neither subjects nor arguments (SPEC 8.2.3).
+    private static bool ConformanceArguments(
         List<(BoundOrigin Reference, BoundOrigin Conformance)> agreed, HashSet<(BoundType Reference, BoundType Conformance)> met, BoundType reference, BoundType conformance)
     {
         if (reference.IsAbstractType || conformance.IsAbstractType || !met.Add((reference, conformance)))
         {
-            return; // An abstract Type has no places: identical projections identify neither subjects nor arguments (SPEC 8.2.3).
+            return !(reference.IsAbstractType || conformance.IsAbstractType) || ReferenceEquals(reference, conformance);
         }
 
         if (reference.Origin is { } a && conformance.Origin is { } b)
@@ -567,10 +568,13 @@ public sealed partial class Binding
             agreed.Add((reference.OriginArguments[i], conformance.OriginArguments[i]));
         }
 
+        var whole = true;
         for (var i = 0; i < reference.Components.Count && i < conformance.Components.Count; i++)
         {
-            ConformanceArguments(agreed, met, reference.Components[i], conformance.Components[i]);
+            whole &= ConformanceArguments(agreed, met, reference.Components[i], conformance.Components[i]);
         }
+
+        return whole;
     }
 
     // A row that some use must prove: the relation of an Origin to itself or to `static` constrains none (O-829 (D) point 2).
@@ -1231,7 +1235,7 @@ public sealed partial class Binding
     {
         { Kind: ConstraintKind.And, Left: { } left, Right: { } right } => this.HasEvidence(left) && this.HasEvidence(right),
         { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } =>
-            this.KnownConformance(subject, contract.Type!, default, out _) is not null || ImplTable.Builtin(subject, contract).Kind != ImplTable.BuiltinKind.None,
+            this.KnownConformance(subject, contract.Type!, default) is not null || ImplTable.Builtin(subject, contract).Kind != ImplTable.BuiltinKind.None,
         _ => true,
     };
 
@@ -1334,7 +1338,7 @@ public sealed partial class Binding
         var (subject, contract) = premise.Kind == ConstraintKind.Contract ? (premise.Subject!, premise.Contract) : default;
         List<(BoundConformance Identity, BoundType Reference)> known = [];
         var asked = contract?.Type;
-        var one = asked is null ? null : this.KnownConformance(subject!, asked, default, out known);
+        var one = asked is null ? null : this.KnownConformance(subject!, asked, default, known);
         var declared = known.Count > 0 && !IntrinsicContract.Of(contract!.Intrinsic).Judged;
         var proof = declared ? ConstraintProof.Proven : this.ProveConstraint(premise, scope, QuerySite.AfterPass);
         if (proof == ConstraintProof.Refuted)
@@ -1689,7 +1693,8 @@ public sealed partial class Binding
     // SPEC 15.3.6, 15.6.5 (M's ruling 7 on PLAN G2278): whether no finite Origin outlives `region`, a region of `body`, in any Semantics case: the
     // body's rows are complete (RetentionState), and each bound recorded on the region and its value in each case, read in turn through the
     // body's other regions, each once, is fixed around the body. A doubt answers false: a region with neither, or with no analyzed case, a raw
-    // anchor, another declaration's Origin.
+    // anchor, another declaration's Origin. A relation that only checks (BindingObligation.OnlyChecks) is no bound here, and need not be: the answer is yes only where the region has a value that is
+    // fixed, and the body's judge relates what such a relation puts above the region to that value (LocalRegion.OnlyChecked, Taken), so a finite Origin above it is refused there.
     private bool NeverFinite(BoundOrigin region, ExecutableBody body)
     {
         if (!this.retentionComplete)

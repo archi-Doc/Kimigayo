@@ -39,6 +39,8 @@ public partial class OriginRelationDiagnosticTest
     // were the same at both has its own where a waited part differs there, or a third typed one, in any order. nested: the waited part's own call is an argument.
     // none: a part whose regions have no candidate gives the place's no choice (15.6.5), alone or beside one that has one, in both orders, from a call, a local or a case;
     // what flows into the place is related to its value (MirOrigins.Covered), and one missing relation has one record.
+    // identity-i, identity-var-*: `T is E{static}` is judged by the relations of the body (DECISIONS Q72), so what is missing is that o's Origin outlives static. A `var`'s region has no such
+    // Origin above it (E takes `ref{s}` as an input) until j goes out as p's.
     [Theory]
     [InlineData("join-v", PlaceHead + PlaceF + PlaceP + PlaceQ + PlaceHeld + "    return tell(j@move, x)\n", "")]
     [InlineData("join-i", PlaceHead + PlaceF + PlaceP + PlaceHeld + "    return tell(j@move, x)\n", "UnprovenOriginRelation@7:13")]
@@ -72,7 +74,9 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("owned-i", PlaceHead + PlaceOwned + "func f(o: Option<E>, c: bool) -> i32\n    let j = if c => o@move else => mko()\n    return 1\n", "UnprovenConstraint@9:36")]
     [InlineData("owned-swap-v", PlaceHead + PlaceOwned + "func f(o: Option<E{static}>, c: bool) -> i32\n    let j = if c => mko() else => o@move\n    return 1\n", "")]
     [InlineData("identity-v", PlaceHead + PlaceIdentity + "func f(o: Option<E{static}>, c: bool) -> i32\n    let j = if c => o@move else => mki()\n    return 1\n", "")]
-    [InlineData("identity-i", PlaceHead + PlaceIdentity + "func f(o: Option<E>, c: bool) -> i32\n    let j = if c => o@move else => mki()\n    return 1\n", "UnprovenConstraint@9:36")]
+    [InlineData("identity-i", PlaceHead + PlaceIdentity + "func f(o: Option<E>, c: bool) -> i32\n    let j = if c => o@move else => mki()\n    return 1\n", "UnprovenOriginRelation@9:36")]
+    [InlineData("identity-var-v", PlaceHead + PlaceIdentity + "func f(o: Option<E>, c: bool) -> i32\n    var j = o@move\n    j = mki()\n    return 1\n", "")]
+    [InlineData("identity-var-i", PlaceHead + PlaceIdentity + "func f(o: Option<E{origin p}>, c: bool) -> Option<E{p}>\n    var j = o@move\n    j = mki()\n    return j@move\n", "UnprovenOriginRelation@10:9")]
     [InlineData("identity-swap-v", PlaceHead + PlaceIdentity + "func f(o: Option<E{static}>, c: bool) -> i32\n    let j = if c => mki() else => o@move\n    return 1\n", "")]
     [InlineData("owned-covariant-v", PlaceHead + PlaceOwned + "func f(o: Option<ref{static}/i32>, c: bool) -> i32\n    let j = if c => o else => mko()\n    return 1\n", "")]
     [InlineData("owned-covariant-i", PlaceHead + PlaceOwned + "func f(o: Option<ref{origin p}/i32>, c: bool) -> i32\n    let j = if c => o else => mko()\n    return 1\n", "UnprovenConstraint@9:31")]
