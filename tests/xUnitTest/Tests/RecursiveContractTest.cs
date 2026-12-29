@@ -295,56 +295,19 @@ public sealed partial class RecursiveContractTest
     public void CopyReachesAProjectionWhateverItsSpelling(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", ContractChain.Expand(program + "()"), records);
 
-    // DECISIONS R7-C2e2-1 at c2-2's merge (N3 of its merge review): o1's view has no identity premise, so its Tree request keeps the
-    // view's entry; the Copy request extends, filing the facts again under its extended keys, so it reopens the entry as its own and
-    // writes nothing into the Kept entry; `T.(Tree).Other`, asked last, forms the entry again. The pairs indexed over Orders' after each
-    // request, exact: the Tree request forms the entry (24); the Copy request extends as its class's closure (R7-C2c2 c2-4b, DECISIONS
-    // R4.13), from its root and again from its re-rooted root under the declaration's table, each walking round reopening the entry
-    // before it files (74); the last request forms the entry again (84). Each publication's start forgets the Kept entries (R7-C2e2
-    // e2-3a, ForgetKeptTables), so a Kept entry of the view is formed again at its next read, 10 pairs each: the capability phase's
-    // first publication adds 10 to each program, the after-bodies one 10 where the last request left the entry Kept (the Tree requests;
-    // the Copy request's own entry went when it returned, and Supply's rows reader forms it once more for a later `V is Copy`
-    // proposition, R7-C2c2 c2-5b2, F's CC-25): 44, 94 and 104 (24, 74 and 84 without the forget). N3's observable: an
-    // extension writing into the Kept entry leaves it Kept for the last request, which then indexes nothing (104 -> 84; reopening by the
-    // table's finality did: a round with no rows builds a Final table).
-    // R7-C2c2 c2-5c (F's CC-35): IndexNormalized files the reading of a Contract fact over a projection in a view with no identity
-    // premise too (the per-fact domain; plan section 2's cost), so the view's entries index those readings beside AT2's facts: 24 more
-    // pairs in each program, (44, 94, 104) -> (68, 118, 128).
-    // R7-C2e2 e2-7 (G1406-49 (4), G1406-50; SPEC 8.2.3): the view's identity closure closes the probe's parts at its declaration, so
-    // the three programs index alike, each term over Orders' own: the requests' pairs are the Tree request's, dev's 68, and the Copy
-    // and the last request index nothing (dev's 50 and 10); one T(G) entry per view per serial (GroundsEntry), 8 more formations, 68
-    // pairs and no reading; and each later round's re-filing of `own` under its table's keys alone (ExtendRound's FileByTable), 4 more
-    // rounds filing 0, 1, 1 and 1 class-key pairs, 3: (68, 118, 128) -> (139, 139, 139). N3's observable becomes: no request extends
-    // into the view's Kept entry (each extension is the closure's, in its own entry), so the Copy and the last request add nothing to
-    // the Tree request's count. While FileByTable filed the view's facts again under their subjects (a second filing under one key),
-    // those rounds filed 40, and the programs 176. G1406-55 S3 (G1406-49 (4)): a key's closure files each abstract member of its rows
-    // under the key, so at serial 3 the request for T.(Tree).Child.(Tree).Alias, a member of T.Child.Child's rows (AT3's identity at
-    // T.Child), reads that closure: it forms no T(G) entry of its own (10 pairs) and re-roots no more (IdentityRestarts 1 -> 0). The
-    // T(G) entries are 7 formations, 58 pairs (serial 1: T, T.Child, T.Alias, T.Other, 7 each; serial 3: T.Child.Child, T.Child.Other
-    // and T, 10 each), the requests' 68 and the class-key 3 unchanged: (139, 139, 139) -> (129, 129, 129).
-    // PLAN G2588 (R7-M525): the probe, a root function, binds its header and Constraints after every step of the Container declarations,
-    // after the capability phase's publication (PublishSourceStates' ForgetKeptTables), so nothing it forms is forgotten there and formed
-    // again: dev's 98 pairs before that publication (its serial-1 T(G) entry formed once per root, four times, as nothing is Kept before
-    // the proof gate, and its requests' entries) go; after it the probe's readings form once, Kept for its roots' closures (51 pairs in
-    // its ranks' steps: 48 before the document-local cut and 3 between it and ValidateConformances' publication; 10 after that
-    // publication, dev's 31). The cut (E27-BOUND (P)) forgets the header's filings before SettlePremiseFailures, so no reading keyed by
-    // a closure the final publication forgets is formed again after it (without the cut 48 + 2 + 21). Traced by marker (ForgetKeptTables
-    // and the cut; artifacts/units/g2588/land/phases-*.txt). The decisions are the same, and N3's observable holds:
-    // (129, 129, 129) -> (61, 61, 61).
-    // PLAN G2978 (SPEC 8.3.3): Orders' Contracts are finite chains, so the numbers above are history: (24, 24, 24), measured alike with this
-    // text on the compiler before G2978 and after it. The observable is the same: the Copy and the last request add nothing.
+    // DECISIONS R7-C2e2-1, Q-1666: a request in a view reads the view's one index, which holds what the declaration's premises supply at every depth: Orders'
+    // `T is AT2` fills it at the first request, and neither the Copy request nor the last one, each of another projection, indexes a pair more.
     [Fact]
-    public void AnExtensionReopensTheViewsKeptEntryAsItsOwn()
+    public void AViewsRequestsReadItsOneIndex()
     {
         var probe = "func probe<T>(r: ref/T.(Tree).Child.(Tree).Alias, o: ref/T.(Tree).Other)\n    T is AT2\n    needsTree<T.(Tree).Child.(Tree).Alias>(r)\n";
-        var orders = Work(Orders);
-        var tree = Work(Orders + probe) - orders;
+        var tree = Work(probe);
         probe += "    needsCopy<T.(Tree).Child.(Tree).Alias>(r)\n";
-        var copy = Work(Orders + probe) - orders;
+        Assert.Equal(tree, Work(probe));
         probe += "    needsTree<T.(Tree).Other>(o)\n";
-        Assert.Equal((24, 24, 24), (tree, copy, Work(Orders + probe) - orders));
+        Assert.Equal(tree, Work(probe));
 
-        static int Work(string source) => Bind(source).Binding.ClosureIndexWork;
+        static int Work(string probe) => Bind(Orders + probe).Binding.ClosureIndexWork;
     }
 
     // G1406-17 (e2-7 R3.5 form (ii); SPEC 8.2.3's grounds include the identities `T is AT2` supplies at every depth): AT2's associate

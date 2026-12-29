@@ -218,6 +218,9 @@ internal sealed class ConstraintEnvironment
     // rests on that record (Binding.ReadIdentityLimit).
     internal BindingScope? Cut { get; private set; }
 
+    // SPEC 8.3.3 Limits: the premises that hold here and in no enclosing scope, each once and a conjunction by its parts: what the former counts.
+    internal int Premises { get; set; }
+
     // What the supply was last formed from (Binding.SupplyOpenScopes): the clauses of Contracts bound then, and this scope's written facts.
     internal (int ContractClauses, int Facts) SuppliedAt { get; set; } = (-1, 0);
 
@@ -579,7 +582,7 @@ internal sealed class ConstraintEnvironment
         this.Facts.Clear();
         this.DirectFacts.Clear();
         this.ClearRows();
-        this.SuppliedAt = (-1, 0);
+        (this.SuppliedAt, this.Premises) = ((-1, 0), 0);
         this.FileFacts();
         this.DeclaredIdentityFacts.Clear();
         this.HeadTypes?.Clear();

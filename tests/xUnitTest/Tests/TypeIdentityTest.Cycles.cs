@@ -730,12 +730,6 @@ public partial class TypeIdentityTest
 
     private const string NeedG = "func needG<X>() -> i32\n    X is G\n    return 0\n";
 
-    private const string NeedCall = "func need<X>(x: ref/X) -> i32\n    X is Callable<() -> i32>\n    return 0\n";
-
-    private const string FanMate = "contract Pr\n    associate X\n";
-
-    private const string Mates = "T is Pr\n    S is Pr\n    T.(Pr).X is M\n    S.(Pr).X is M";
-
     // The delta re-check's ov3, line for line: two paths to one conformance (D: C), C's under `T.Next^68.Up is Inner`, D's under that,
     // `T.Next^69.Up is Inner` and `T is Copy`; the agreement of C's two paths reaches the bound where their mappings are compared (G1406-53).
     private static readonly string Ov3SelfC = "    Self is C when T is Pq_70, T" + string.Concat(Enumerable.Repeat(".(Pq).Next", 68)) + ".(Pq).Up is Inner";
@@ -1041,9 +1035,9 @@ public partial class TypeIdentityTest
 
         Add(CycleRows, CyclePrelude, "cy2", "cy2n", "ambcy", "c3d", "r4", "r4n");
         Add(RoundBoundRows, CyclePrelude, "pq2", "xov"); // Two alone: each has 70 levels and takes seconds a pass.
-        Add(LinkRowRows, string.Empty, "fan-out-i", "fan-mate-v", "recursive-own-i");
-        Add(OneCandidateRows(), string.Empty, "member-i", "member-small-i", "signature-alone-v", "signature-alone-i", "joined-i");
-        Add(CutContradictionRows(), string.Empty, "copy-i", "small-copy-i", "copy-v", "small-copy-v", "lost-i", "nested-i");
+        Add(PremiseLimitRows, string.Empty, "fan-out-i", "recursive-own-i");
+        Add(OneCandidateRows(), string.Empty, "member-i", "signature-alone-v", "signature-alone-i", "joined-i");
+        Add(ContradictionRows(), string.Empty, "copy-i", "copy-v", "lost-i", "nested-i");
         return rows;
 
         void Add(TheoryData<string, string, string> table, string prelude, params string[] names)
@@ -1136,15 +1130,12 @@ public partial class TypeIdentityTest
             $"func f<T, U, V>(x: ref/T) -> i32\n    T is S1\n{last}    U is K1\n    U is K2\n    U is K3<V>\n    U.(E).El.(H).Y is Option<T>\n    return x.show()\n";
 
     // f over the first parameter's F0 premise and `premises`, asking `X is G` of `first`, then of `second`.
-    private static string FanOf(string parameters, string? first, string? second = null, string premises = "")
+    private static string FanOf(string parameters, string first, string? second = null, string premises = "")
     {
         var fanned = parameters.Split(',')[0];
         return $"func f<{parameters}>() -> i32\n    {fanned} is F0<{fanned}, i32>\n" + (premises.Length == 0 ? string.Empty : $"    {premises}\n") +
-            (first is null ? string.Empty : $"    let p = needG<{first}>()\n") + (second is null ? string.Empty : $"    let q = needG<{second}>()\n") + "    return 0\n";
+            $"    let p = needG<{first}>()\n" + (second is null ? string.Empty : $"    let q = needG<{second}>()\n") + "    return 0\n";
     }
-
-    // `what` two Contracts below its premise `A is Two<A>`, of its argument.
-    private static string TwoBelow(string what) => $"contract Two<A>\n    A is Three<A>\ncontract Three<A>\n    A is {what}\n";
 
     // The growth between two links: K2 and K3 supply each other, K3 by `clause`, at H's associate, which K0 makes Self two steps on.
     private static string Swing(string parameters, string clause, string arguments)

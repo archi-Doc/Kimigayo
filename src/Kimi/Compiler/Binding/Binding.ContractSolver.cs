@@ -520,7 +520,6 @@ public sealed partial class Binding
     // may be written as, a fact of a family's pattern being filed by its form and by no class (AddSpellings).
     private void AddRows(BoundType subject, BoundType key, EvidenceView view, ViewIndex index)
     {
-        this.premiseRowsAt.Clear();
         this.AddFactRows(subject, view, index);
         if (!ReferenceEquals(key, subject))
         {
@@ -541,6 +540,8 @@ public sealed partial class Binding
 
             this.enumerateSpellings.RemoveRange(spellings, this.enumerateSpellings.Count - spellings);
         }
+
+        this.premiseRowsAt.Clear();
     }
 
     // SPEC 8.2.3, 8.5.3: the projections that `subject` may be written as in the open table, appended to `into`: the members of its class, and it with its own
@@ -725,12 +726,14 @@ public sealed partial class Binding
     // any depth: the supply of each scope of the chain is formed anew once a clause that can add to it is bound, one of its own or a Contract's.
     private void SupplyOpenScopes(BindingScope scope)
     {
-        for (var current = scope; current is not null; current = current.Parent)
+        if (scope.Parent is { } outer)
         {
-            if (current.Constraints is { } environment ? environment.SuppliedAt != (this.contractClauses, environment.DirectFacts.Count) : current.Owner is ContractKoto)
-            {
-                this.ExpandScopeContractPremises(current);
-            }
+            this.SupplyOpenScopes(outer);
+        }
+
+        if (scope.Constraints is { } environment ? environment.SuppliedAt != (this.contractClauses, environment.DirectFacts.Count) : scope.Owner is ContractKoto)
+        {
+            this.ExpandScopeContractPremises(scope);
         }
     }
 
@@ -740,9 +743,11 @@ public sealed partial class Binding
     // first row whose clause is not refused, for an ancestor's row (no clause) stands at the subject of a Contract that supplies all that it does. No Contract supplies
     // itself again (SPEC 8.3.3), so the list ends; before the Contracts are checked (CheckRecursiveContracts) a row that comes back to its own Contract
     // supplies nothing. What a premise supplies depends on its subject and its Contract alone, so neither the order of the clauses nor a use changes the
-    // list, and an enclosing scope's is read where it stands. Limits (SPEC 8.3.3): a scope in which more than PremiseLimit premises hold, those of its
-    // enclosing scopes among them, is cut there, and its declaration has the limit's one record, whatever its uses read; one that names a cut Contract takes
-    // nothing from it and one inside a cut scope takes nothing at all: both rest on that record. PLAN G651 a2 (C1, BU-161; IMPL 21.3.2): it forms the
+    // list. An enclosing scope's list is read where it stands: what it holds supplies nothing here, but for a premise that this scope writes, whose first
+    // step says what the declaration obtains directly (Obtains). Limits (SPEC 8.3.3): a scope in which more than PremiseLimit premises hold, those of its
+    // enclosing scopes among them, each once and a conjunction by its parts, is cut there, and its declaration has the limit's one record, whatever its uses
+    // read; one that names a cut Contract takes nothing from it and one inside a cut scope takes nothing at all: both rest on that record. PLAN G651 a2 (C1,
+    // BU-161; IMPL 21.3.2): it forms the
     // premises in a site frame at the scope's owner where none is open (a caller's frame keeps them), so a Type past the limit formed there is refused at
     // the owner.
     private void ExpandScopeContractPremises(BindingScope scope)
@@ -753,13 +758,14 @@ public sealed partial class Binding
             return;
         }
 
-        var (environment, held) = (scope.Constraints ??= new(), 0);
+        var (environment, held, counted) = (scope.Constraints ??= new(), 0, 0);
         environment.ClearSupply();
         environment.SuppliedAt = (this.contractClauses, environment.DirectFacts.Count);
+        environment.Premises = 0;
         var cut = default(BindingScope);
         for (var outer = scope.Parent; outer is not null; outer = outer.Parent)
         {
-            held += outer.Constraints?.Facts.Count ?? 0;
+            held += outer.Constraints?.Premises ?? 0;
             cut ??= outer.Constraints?.Cut;
         }
 
@@ -773,13 +779,18 @@ public sealed partial class Binding
 
             foreach (var fact in environment.DirectFacts)
             {
+                environment.Premises += fact.Kind == ConstraintKind.And || Given(fact) ? 0 : 1;
+            }
+
+            foreach (var fact in environment.DirectFacts)
+            {
                 Supply(fact);
             }
 
             for (var row = 0; cut is null && row < environment.DerivedFacts.Count; row++)
             {
                 var fact = environment.DerivedFacts[row].Fact;
-                if (!environment.DirectFacts.Contains(fact) && First(row) && (this.closedContracts.Count != 0 || !Returns(row)))
+                if (!environment.DirectFacts.Contains(fact) && !Given(fact) && First(row) && (this.closedContracts.Count != 0 || !Returns(row)))
                 {
                     Supply(fact);
                 }
@@ -813,9 +824,27 @@ public sealed partial class Binding
                 if (cut is null)
                 {
                     this.AddContractPremises(shape, subject, scope, premise);
-                    cut = held + environment.Facts.Count > PremiseLimit ? scope : null;
+                    for (; counted < environment.DerivedFacts.Count; counted++)
+                    {
+                        var fact = environment.DerivedFacts[counted].Fact;
+                        environment.Premises += environment.FirstRow(fact) != counted || environment.DirectFacts.Contains(fact) || Given(fact) ? 0 : 1;
+                    }
+
+                    cut = held + environment.Premises > PremiseLimit ? scope : null;
                 }
             }
+        }
+
+        // Whether an enclosing scope holds `fact`.
+        bool Given(BoundConstraint fact)
+        {
+            var outer = scope.Parent;
+            while (outer is not null && outer.Constraints?.Facts.Contains(fact) != true)
+            {
+                outer = outer.Parent;
+            }
+
+            return outer is not null;
         }
 
         // Whether `row` is the one that its fact supplies by.
