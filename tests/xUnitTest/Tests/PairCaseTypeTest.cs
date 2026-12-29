@@ -20,6 +20,8 @@ public class PairCaseTypeTest
 
     private const string Main = "public func main() => ()\n";
 
+    private const string Slot = "struct F<s/T> {origin a}\n    s is ref\n    public let v: s{a}/T\n    public init(v: s{a}/T) => self.v = v@move\n";
+
     private const string Need = "struct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc need<T>(t: T) -> ()\n    T is Owned\n";
 
     private const string Call = "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n";
@@ -405,6 +407,59 @@ public class PairCaseTypeTest
 
         source.Append(last).Append("func k<s/T>(z: s/T, x: L0<s{origin c}/ref{origin a}/string>) -> i32\n    s is owner or ref\n    return 4\n");
         Assert.Equal(records, Records(source.ToString()));
+    }
+
+    // SPEC 8.1.1, 8.2.3 Structure, 13.5.5 (PLAN G2467): a layer `t/V` whose binder admits owner alone where a Type is written or read is V there, so
+    // each program answers as its twin that writes V: a pair slot splits V, never the layer over it. The clause stands wherever one may.
+    [Theory]
+    [InlineData(Slot + "func get<t/Y>(p: F<t/(ref{origin c}/i32)>, k: t/Y) -> ref{c}/i32\n    t is owner\n    return p.v@move\n", "UnprovenOriginRelation_Kd 7:12")] // I, a native use of a dead place on dev: the Origin that v takes is p.a, not c
+    [InlineData(Slot + "func get<t/Y>(p: F<t/(ref{origin c}/i32)>, k: t/Y) -> ref{p.a}/i32\n    t is owner\n    return p.v@move\n", "")] // V
+    [InlineData(Slot + "struct L<U>\n    U is Copy\nfunc get<t/Y, X>(p: F<t/(ref{origin c}/i32)>, k: t/Y, x: X) -> ref{c}/i32\n    X is Copy\n    t is owner\n    return p.v@move\n", "UnprovenOriginRelation_Kd 10:12")] // I: the clause stands after another
+    [InlineData(Slot + "struct S<t/Y>\n    public let k: t/Y\n    public init(k: t/Y) => self.k = k@move\n    public func get(self: ref/Self, p: F<t/(ref{origin c}/i32)>) -> ref{c}/i32\n        t is owner\n        return p.v@move\n", "UnprovenOriginRelation_Kd 10:16")] // I: a member's own clause
+    [InlineData(Slot + "contract Reads\nstruct S<t/Y>\n    public let k: t/Y\n    public init(k: t/Y) => self.k = k@move\n    Self is Reads when t is owner\n        public func get(self: ref/Self, p: F<t/(ref{origin c}/i32)>) -> ref{c}/i32 => p.v@move\n", "UnprovenOriginRelation_Kd 10:87")] // I: a when block's condition
+    [InlineData(Slot + "open struct B<t/Y>\n    public let k: t/Y\n    public init(k: t/Y) => self.k = k@move\n    public virtual func m(self: objref/Self, p: F<t/(ref{origin c}/i32)>, r: ref{c}/i32) -> ref{c}/i32\n        t is owner\n        return r\nopen struct D<t/Y>: B<t/Y>\n    public init(k: t/Y) : base(k@move) => ()\n    override func m(self: objref/Self, p: F<t/(ref{c}/i32)>, r: ref{c}/i32) -> ref{c}/i32 => p.v@move\n", "UnprovenOriginRelation_Kd 13:97")] // I: the clause that an override inherits
+    [InlineData(Slot + "func get<t/Y>(p: F<t/(ref{origin c}/i32)>, k: t/Y) -> ref{c}/i32\n    Missing is Copy\n    t is owner\n    return p.v@move\n", "UnresolvedBinding_Kd 6:5 | UnprovenOriginRelation_Kd 8:12")] // I: beside a clause that fails
+    [InlineData("func get<t/Y>(p: Option<t/(i32)>, k: t/Y) -> Option<i32>\n    t is owner\n    return p\n", "")] // V: a plain slot
+    [InlineData("func get<t/Y>(x: i32, k: t/Y) -> i64\n    t is owner\n    return x@t/(i64)\n", "")] // V: a conversion's target
+    [InlineData("func get<t/Y>(x: bool, k: t/Y) -> i64\n    t is owner\n    return x@t/(i64)\n", "TypeMismatch_Kd 3:12")] // I
+    public void AnOwnerLayerIsItsTarget(string source, string records)
+    {
+        Assert.Equal(records, Records(source));
+        Assert.Equal(DiagnosticCorpus.RecordProfile(source + Main), DiagnosticCorpus.RecordProfile(source.Replace("t/(", "(", StringComparison.Ordinal) + Main));
+    }
+
+    // SPEC 7.5, 8.6.3, 9.1, 13.5.5: a clause on a binder makes no Signature of its own: a layer that one declaration reads as its target is compared as
+    // that target in both, so functions that differ in their clauses alone are duplicates and a weaker clause still implements a requirement.
+    [Theory]
+    [InlineData("group G\n    public func g<t/Y>(x: Option<t/i32>, k: t/Y) -> i32\n        t is owner\n        return 1\n    public func g<u/Z>(x: Option<u{static}/i32>, k: u/Z) -> i32\n        u is owner or ref\n        return 2\n", "DuplicateBinding_Kd 5:17")] // I
+    [InlineData("group G\n    public func g<t/Y>(x: Option<t{static}/i32>, k: t/Y) -> i32\n        t is owner or ref\n        return 1\n    public func g<u/Z>(x: Option<u/i32>, k: u/Z) -> i32\n        u is owner\n        return 2\n", "DuplicateBinding_Kd 5:17")] // I
+    [InlineData("group G\n    public func g<t/Y>(x: Option<t/i32>, k: t/Y) -> i32\n        t is owner\n        return 1\n    public func g<u/Z>(x: Option<u{static}/i32>, k: u/Z) -> i32\n        u is ref\n        return 2\n", "DuplicateBinding_Kd 5:17")] // I
+    [InlineData("group G\n    public func g<t/Y>(x: Option<t/i32>, k: t/Y) -> i32\n        t is owner\n        return 1\n    public func g<u/Z>(x: Option<i32>, k: u/Z) -> i32\n        u is owner\n        return 2\n", "DuplicateBinding_Kd 5:17")] // I: one Type (13.5.5)
+    [InlineData("group G\n    public func g<t/Y>(x: Option<t/i32>, k: t/Y) -> i32\n        t is owner\n        return 1\n    public func g<u/Z>(x: Option<u{static}/i64>, k: u/Z) -> i32\n        u is owner or ref\n        return 2\n", "")] // V
+    [InlineData("group G\n    public func g<t/Y>(x: Option<t{static}/i32>, k: t/Y) -> i32\n        t is owner or ref\n        return 1\n    public func g<u/Z>(x: Option<i32>, k: u/Z) -> i32\n        u is owner or ref\n        return 2\n", "")] // V: where the binder is ref the two differ
+    [InlineData("contract C\n    func m<t/Y>(self: ref/Self, a: t/i32, k: t/Y) -> i32\n        t is owner\nstruct S\n    Self is C\n    public func m<u/Z>(self: ref/Self, a: u/i32, k: u/Z) -> i32\n        u is owner or ref\n        return 1\n", "")] // V: the requirement proves the weaker clause
+    [InlineData("contract C\n    func m<t/Y>(self: ref/Self, a: t/i32, k: t/Y) -> i32\n        t is owner\nstruct S\n    Self is C\n    public func m<u/Z>(self: ref/Self, a: i32, k: u/Z) -> i32\n        u is owner\n        return 1\n", "")] // V: one Type
+    [InlineData("contract C\n    func m<t/Y>(self: ref/Self, a: t/i32, k: t/Y) -> i32\n        t is owner\nstruct S\n    Self is C\n    public func m<u/Z>(self: ref/Self, a: u/i64, k: u/Z) -> i32\n        u is owner or ref\n        return 1\n", "MissingContractImplementation_Kd 5:5")] // I
+    [InlineData("contract C\n    func m<t/Y>(self: ref/Self, a: t/i32, k: t/Y) -> i32\n        t is owner or ref\nstruct S\n    Self is C\n    public func m<u/Z>(self: ref/Self, a: u/i32, k: u/Z) -> i32\n        u is owner\n        return 1\n", "IncompatibleContractImplementation_Kd 5:5")] // I: the clause is not proven
+    public void AClauseOnABinderMakesNoSignature(string source, string records)
+        => Assert.Equal(records, Records(source));
+
+    // SPEC 8.1.1, 13.5.5: a clause that is edited reads the Type again: with `t is owner` the slot holds ref/i32, with `t is owner or ref` the layer.
+    [Theory]
+    [InlineData("t is owner or ref", "t is owner", BoundTypeKind.Semantics)]
+    [InlineData("t is owner", "t is owner or ref", BoundTypeKind.SemanticsApplication)]
+    public void AnEditedClauseReadsTheTypeAgain(string before, string after, BoundTypeKind part)
+    {
+        const string Source = "func get<t/Y>(p: Option<t{static}/(ref{static}/i32)>, k: t/Y) -> i32\n    CLAUSE\n    return 1\n";
+        var c = Parse(Source.Replace("CLAUSE", before, StringComparison.Ordinal) + Main);
+        Assert.True(c.Bind().IsComplete, Describe(c));
+        var function = Function(c, "get");
+        Assert.NotEqual(part, function.Parameters[0].Type.TypeOf()!.Components[0].Kind);
+        var donor = Function(Parse(Source.Replace("CLAUSE", after, StringComparison.Ordinal) + Main), "get");
+        var clause = ParseTestHelper.Detach(donor.TypeConstraints[0], new CodeBlockKoto(donor.CodeContext));
+        Assert.True(KotoHelper.Replace(function, function.TypeConstraints[0], clause));
+        Assert.True(c.Bind().IsComplete, Describe(c));
+        Assert.Equal(part, function.Parameters[0].Type.TypeOf()!.Components[0].Kind);
     }
 
     private static string Records(string source)

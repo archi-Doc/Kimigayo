@@ -256,7 +256,7 @@ public class ArchitectureRulesTest
         "Binding.ArrayInference.cs:ArrayElementEvidence=1 kind",
         "Binding.ArrayInference.cs:BindContextualArrayLiteral=1 kind",
         "Binding.AsWritten.cs:Composed=3 unchanged",
-        "Binding.AsWritten.cs:Written=1 unchanged",
+        "Binding.AsWritten.cs:Written=2 unchanged",
         "Binding.AsWritten.cs:WrittenEnvironment=1 unchanged",
         "Binding.AsWritten.cs:WrittenProjection=1 kind",
         "Binding.AsWritten.cs:WrittenProjection=2 unchanged",
@@ -347,7 +347,7 @@ public class ArchitectureRulesTest
         "Binding.ContractSolver.cs:EnumerateMates=2 key",
         "Binding.ContractSolver.cs:SameClass=1 key",
         "Binding.ContractSolver.cs:SpokenVerdict=1 key",
-        "Binding.ContractTypes.cs:ContractTypeCore=2 unchanged",
+        "Binding.ContractTypes.cs:ContractTypeCore=3 unchanged",
         "Binding.ContractTypes.cs:InstantiatedContract=1 unchanged",
         "Binding.ContractTypes.cs:KnownConformance=1 declared", // O-869 (A), R7-M414: the Origin-free match, 8.9.1's selection key (a conformance's reference as ContractType forms it in the key's scope); goes when a record takes its conformance from the use's SelectConformance.
         "Binding.ContractTypes.cs:KnownConformance=1 representation", // O-869 (A): C12's guard, two images of one former (ContractType) in one scope, TyCtxt's interning; goes with the declared row.

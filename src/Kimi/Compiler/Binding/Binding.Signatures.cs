@@ -74,13 +74,14 @@ public sealed partial class Binding
 
     // SPEC 9.1: a hash of a function's declared Signature (its generic count and ordered parameter Types), or null when a parameter Type
     // is unbound (such a Signature equals no other). Equal Signatures have equal hashes: it reads, of each parameter Type and of its
-    // direct parts where SignaturePartsCompared, only what SignatureEquals compares before any part (SignatureLayer).
+    // direct parts where SignaturePartsCompared, only what SignatureEquals compares before any part (SignatureLayer), below their pair
+    // layers, which another declaration may read as their targets (ReadBeside).
     private static int? SignatureHash(FnSig signature)
     {
         var hash = HashCode.Combine(signature.GenericCount, signature.InputCount);
         for (var i = 0; i < signature.InputCount; i++)
         {
-            if (signature.Input(i) is not { } input)
+            if (Bare(signature.Input(i)) is not { } input)
             {
                 return null;
             }
@@ -89,11 +90,22 @@ public sealed partial class Binding
             var parts = SignaturePartsCompared(input.Kind) ? input.Components.Count : 0;
             for (var p = 0; p < parts; p++)
             {
-                hash = HashCode.Combine(hash, SignatureLayer(input.Components[p]));
+                hash = HashCode.Combine(hash, SignatureLayer(Bare(input.Components[p])!));
             }
         }
 
         return hash;
+    }
+
+    // `type` below its pair layers.
+    private static BoundType? Bare(BoundType? type)
+    {
+        while (type is { Kind: BoundTypeKind.SemanticsApplication })
+        {
+            type = type.Components[0];
+        }
+
+        return type;
     }
 
     // What SignatureEquals compares of a Type before its parts: Kind, Semantics, Length, the part count and the symbol, by slot number
@@ -117,8 +129,27 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 7.5, 9.1, 13.5.5: `type`, of the declaration `binder`, beside one of `other`: without each pair layer that `other` reads as its
+    // target (WithoutOwnerLayer), so a clause `t is owner` in one of two functions makes no Signature of its own.
+    private BoundType ReadBeside(BoundType type, Koto binder, Koto other)
+    {
+        while (type is { Kind: BoundTypeKind.SemanticsApplication, Symbol: { Selected: null } slot } && other is not null)
+        {
+            var pair = !ReferenceEquals(slot.Scope.Owner, binder) ? slot : HirTables.Symbol(other)?.Schema?.GenericSlots is { } slots && slot.Slot < slots.Count ? slots[slot.Slot].Symbol : null;
+            if (pair?.WholeType is not { } whole || this.PairSlotAdmitted(whole, other) != SemanticsMask.Owner)
+            {
+                break;
+            }
+
+            type = type.Components[0];
+        }
+
+        return type;
+    }
+
     private bool SignatureEquals(BoundType a, BoundType b, Koto aBinder, Koto bBinder, uint query)
     {
+        (a, b) = (this.ReadBeside(a, aBinder, bBinder), this.ReadBeside(b, bBinder, aBinder));
         if (ReferenceEquals(a, b))
         {
             return true;
@@ -206,6 +237,7 @@ public sealed partial class Binding
     // undecided part refutes the pair. Each pair of parts is decided once a comparison, as SignatureEquals decides it (`equal`, its query; `formed`, this walk's).
     private ConstraintProof FormedRelation(BoundType a, BoundType b, Koto aBinder, Koto bBinder, BindingScope scope, QuerySite site, uint equal, uint formed)
     {
+        (a, b) = (this.ReadBeside(a, aBinder, bBinder), this.ReadBeside(b, bBinder, aBinder));
         if (this.SignatureEquals(a, b, aBinder, bBinder, equal))
         {
             return ConstraintProof.Proven;

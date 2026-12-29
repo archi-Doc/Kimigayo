@@ -380,6 +380,16 @@ public class PairFollowTest
         "    let h = back(n@ref, one)\n    let k = back(rn@ref, one@ref)\n" +
         "    Console.writeLine(\"\\(a) \\(b) \\(c) \\(d) \\(e) \\(f) \\(h + 0) \\(k + 0)\")\n";
 
+    // SPEC 8.1.1, 13.5.5 (PLAN G2467): an argument `t/ref/i32` under `t is owner` is `ref/i32` at a pair slot, so the slot's target is i32 and its Semantics
+    // ref in the declaration as in the instance; on the layer as written the first read crashed and the second printed an address.
+    private const string OwnerSlots =
+        "struct H<s/T>\n    s is ref\n    public let n: T\n    public init(n: T) => self.n = n@move\n" +
+        "struct G<s/T, U> {origin a}\n    s is ref\n    public let v: s{a}/U\n    public init(v: s{a}/U) => self.v = v@move\n" +
+        "func target<t/Y>(p: H<t/ref{origin c}/i32>, k: t/Y) -> i32\n    t is owner\n    return p.n\n" +
+        "func applied<t/Y>(p: G<t/ref{origin c}/i32, i64>, k: t/Y) -> i64\n    t is owner\n    return p.v@follow\n" +
+        "func wide<t/Y>(x: t/i32, k: t/Y) -> i64\n    t is owner\n    return x@t/i64\n" +
+        "public func main()\n    let seven: i64 = 7\n    let h: H<ref/i32> = H<ref/i32>.init(7)\n    let g: G<ref/i32, i64> = G<ref/i32, i64>.init(seven@ref)\n    Console.writeLine(\"\\(target<i32>(h@move, 1)) \\(applied<i32>(g@move, 1)) \\(wide(7, 1))\")\n";
+
     public static TheoryData<string, string, string> Fixtures => new()
     {
         { "LayeredRow", LayeredRow, "40 40 7 7 6 6 20 20\n" },
@@ -403,6 +413,7 @@ public class PairFollowTest
         { "DeepReads", DeepReads(), "21 21 21 21\n" },
         { "Collected", Collected, "Owned elements total 6.\nBorrowed elements total 30.\nExclusive elements total 73.\n" },
         { "ObjectLayers", ObjectLayers, "22 22 33 44 13 13 66 88 13 13 42 42 13\n" },
+        { "OwnerSlots", OwnerSlots, "7 7 7\n" },
     };
 
     [Theory]
