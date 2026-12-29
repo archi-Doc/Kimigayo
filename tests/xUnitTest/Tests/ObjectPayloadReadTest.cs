@@ -11,17 +11,17 @@ namespace XunitTest;
 public class ObjectPayloadReadTest(ITestOutputHelper output)
 {
     [Theory]
-    [InlineData("Obj", "makeObj")]
-    [InlineData("Rc", "makeRc")]
-    public void CopyReadsSharePayloadProjection(string name, string factory)
+    [InlineData("Obj", "obj")]
+    [InlineData("Rc", "rc")]
+    public void CopyReadsSharePayloadProjection(string name, string mode)
     {
         var source = $$"""
-            let owner = Kimi.Intrinsics.{{factory}}(7)
+            let owner = 7@{{mode}}
             let snapshot = owner@follow
             require snapshot == 7 and owner@follow == 7 else => $abort("direct")
             let stored = (owner@move, 3)
             require stored.0@follow == 7 else => $abort("stored")
-            require Kimi.Intrinsics.{{factory}}(9)@follow == 9 else => $abort("temporary")
+            require 9@{{mode}}@follow == 9 else => $abort("temporary")
             """;
         NativeAllocationAudit.WriteFixture("ObjectPayloadRead" + name, source, 2, 2, 40);
     }

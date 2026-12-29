@@ -71,9 +71,8 @@ public class SharedObjectAdaptationTest
     [InlineData("arc")]
     public void TemporaryHandlesLendLikeOwnedPlaces(string mode)
     {
-        var factory = "make" + char.ToUpperInvariant(mode[0]) + mode[1..];
         var source = "struct Item\n    public var id: i32 = 7\n    public func read(self: ref/Self) -> i32 => self.id\n    public func look(self: objref/Self) -> i32 => self.id\n" +
-            $"func inspect(v: objref/Item) -> i32 => v.id\nfunc make() -> {mode}/Item => Kimi.Intrinsics.{factory}(Item.init())\n" +
+            $"func inspect(v: objref/Item) -> i32 => v.id\nfunc make() -> {mode}/Item => Item.init()@{mode}\n" +
             "require inspect(make()@objref) == 7 and inspect(make()) == 7 and make().read() == 7 and make().look() == 7 and make()@follow@ref.id == 7 else => $abort(\"lend\")\n" +
             $"let x = make()@follow@ref.id\nlet h = make()\nrequire x == 7 and inspect(h@move@objref) == 7 and inspect(Item.init()@{mode}@objref) == 7 else => $abort(\"more\")";
         var c = MinimalEmissionTest.Analyze(source);

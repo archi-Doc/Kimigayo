@@ -40,9 +40,9 @@ public class SharedObjectDiagnosticTest(ITestOutputHelper output)
     [InlineData("var other = Item.init(2)\nlet old = Kimi.Intrinsics.exchange(owner@follow@uniq, with: other@move)", "owner@follow")]
     public void CountedPayloadsGrantSharedAccessOnly(string operation, string target)
     {
-        foreach (var factory in new[] { "makeRc", "makeArc" })
+        foreach (var mode in new[] { "rc", "arc" })
         {
-            var text = $"struct Item\n    public var value: i32\n    public init(value: i32) => self.value = value\nvar owner = Kimi.Intrinsics.{factory}(Item.init(1))\n{operation}";
+            var text = $"struct Item\n    public var value: i32\n    public init(value: i32) => self.value = value\nvar owner = Item.init(1)@{mode}\n{operation}";
             var error = Assert.Single(Report(text).Diagnostics);
             Assert.Equal("SharedPathAccess_Kd", error.Code);
             Assert.Equal(target, text.Substring(error.Span!.Value.Start, error.Span.Value.Length));

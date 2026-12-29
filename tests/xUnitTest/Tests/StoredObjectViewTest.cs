@@ -78,7 +78,7 @@ public class StoredObjectViewTest
             "struct Keep : Root\n    public init() : base() => ()\n";
         const string Based = "struct Other : Root\n    public init() : base() => ()\n";
         const string Unbased = "struct Other\n    public let code: i64 = 9\n    public init() => ()\n";
-        const string Program = "let k = Keep.init()\nlet first = Kimi.Intrinsics.makeObj(Other.init())\nlet five = Kimi.Intrinsics.makeObj<i16>(5)\n" +
+        const string Program = "let k = Keep.init()\nlet first = Kimi.Intrinsics.makeObj(Other.init())\nlet five = 5@i16@obj\n" +
             "let owner = Kimi.Intrinsics.makeObj(Item.init())\nlet stored = (owner@move, 1)\nrequire stored.0.id == 7 else => $abort(\"read\")";
         var c = MinimalEmissionTest.Analyze(Root + Based + Item + Program);
         var initial = CompilationTestHelper.WriteIr(c);

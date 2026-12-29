@@ -49,7 +49,7 @@ public class RecursiveDefaultTest
     [InlineData("arc", "Arc")]
     public void RecursiveClonesShareOneAllocation(string mode, string factory)
     {
-        var source = "func f(n: i32, handle: " + mode + "/i32, value: " + mode + "/i32 = if n == 0 => Kimi.Intrinsics.clone(handle@ref) else => f(n - 1, Kimi.Intrinsics.clone(handle@ref))) -> " + mode + "/i32 => value@move\nlet result = f(3, Kimi.Intrinsics.make" + factory + "(7))\nrequire result@follow == 7 else => $abort(\"clone default\")";
+        var source = "func f(n: i32, handle: " + mode + "/i32, value: " + mode + "/i32 = if n == 0 => Kimi.Intrinsics.clone(handle@ref) else => f(n - 1, Kimi.Intrinsics.clone(handle@ref))) -> " + mode + "/i32 => value@move\nlet result = f(3, 7@" + mode + ")\nrequire result@follow == 7 else => $abort(\"clone default\")";
         NativeAllocationAudit.WriteFixture("RecursiveDefaultClone" + factory, source, 1, 1, 20);
     }
 

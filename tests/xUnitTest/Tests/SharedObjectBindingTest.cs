@@ -10,22 +10,22 @@ namespace XunitTest;
 public class SharedObjectBindingTest
 {
     [Theory]
-    [InlineData("Rc", "rc")]
-    [InlineData("Arc", "arc")]
-    public void StrongCreationAndExplicitHandleCloneVerify(string factory, string mode)
+    [InlineData("rc")]
+    [InlineData("arc")]
+    public void StrongCreationAndExplicitHandleCloneVerify(string mode)
     {
-        var c = MinimalEmissionTest.Analyze($"let first: {mode}/i32 = Kimi.Intrinsics.make{factory}(7)\nlet second: {mode}/i32 = Kimi.Intrinsics.clone(first@ref)");
+        var c = MinimalEmissionTest.Analyze($"let first: {mode}/i32 = 7@{mode}\nlet second: {mode}/i32 = Kimi.Intrinsics.clone(first@ref)");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.True(c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
         Assert.True(c.Generate(TextWriter.Null), MinimalEmissionTest.Describe(c));
     }
 
     [Theory]
-    [InlineData("Rc")]
-    [InlineData("Arc")]
-    public void CreationPreservesBorrowedPayloadTypes(string factory)
+    [InlineData("rc")]
+    [InlineData("arc")]
+    public void CreationPreservesBorrowedPayloadTypes(string mode)
     {
-        var c = CompilationTestHelper.Parse($"struct Item {{origin source}}\n    public let value: ref{{source}}/i32\n    public init(value: ref{{source}}/i32) => self.value = value\nlet n = 7\nlet first = Kimi.Intrinsics.make{factory}(Item.init(n@ref))\nlet second = Kimi.Intrinsics.clone(first@ref)");
+        var c = CompilationTestHelper.Parse($"struct Item {{origin source}}\n    public let value: ref{{source}}/i32\n    public init(value: ref{{source}}/i32) => self.value = value\nlet n = 7\nlet first = Item.init(n@ref)@{mode}\nlet second = Kimi.Intrinsics.clone(first@ref)");
         Assert.True(c.Bind().IsComplete, string.Join('\n', c.Binding.Issues));
     }
 
@@ -54,11 +54,11 @@ public class SharedObjectBindingTest
     }
 
     [Theory]
-    [InlineData("Rc")]
-    [InlineData("Arc")]
-    public void FactoriesRejectPayloadOptOuts(string factory)
+    [InlineData("rc")]
+    [InlineData("arc")]
+    public void ACreationRejectsAPayloadOptOut(string mode)
     {
-        var c = CompilationTestHelper.Parse($"struct Item\n    Self is not ObjectPayload\nlet value = Kimi.Intrinsics.make{factory}(Item.init())");
+        var c = CompilationTestHelper.Parse($"struct Item\n    Self is not ObjectPayload\nlet value = Item.init()@{mode}");
         Assert.False(c.Bind().IsComplete);
     }
 

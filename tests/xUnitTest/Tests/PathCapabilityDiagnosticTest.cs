@@ -165,11 +165,11 @@ public class PathCapabilityDiagnosticTest
         "    public var fn: () -> i32 = func [] () => 1\n    public let fixedFn: () -> i32 = func [] () => 2\n" +
         "    public var f1: (i32) -> i32 = func [] (k: i32) => k\n    public var rec: Holder = Holder.init()\n" +
         "    public var h: obj/Holder = Holder.init()@obj\n    public var fns: Array<() -> i32> = [func [] () => 3]\n" +
-        "    public var oc: obj/((i32) -> i32) = Kimi.Intrinsics.makeObj<(i32) -> i32>(func [] (k: i32) => k)\n" +
-        "    public var rcf: rc/((i32) -> i32) = Kimi.Intrinsics.makeRc<(i32) -> i32>(func [] (k: i32) => k)\n" +
+        "    public var oc: obj/((i32) -> i32) = same()@obj\n" +
+        "    public var rcf: rc/((i32) -> i32) = same()@rc\n" +
         "    public var guarded: i32 = 0\n        private set\n    public var custom: i32 = 0\n" +
         "        set(value: i32) => State.counter = value\n    public computed calc: i32\n        get() => 1\n" +
-        "    public computed cpt: Point\n        get() => Point.init()\n    public func glook(x: ref/i32) -> i32 => x@follow\n" +
+        "    public computed cpt: Point\n        get() => Point.init()\n    func same() -> (i32) -> i32 => func [] (k: i32) => k\n    public func glook(x: ref/i32) -> i32 => x@follow\n" +
         "    public func bump()\n";
 
     [Theory]
