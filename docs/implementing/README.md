@@ -2,7 +2,7 @@
 
 The plans in this folder are implemented before the items of [PLAN](../dev/PLAN.md). Their progress is recorded on this page only. Closed: [Origin Brace Notation](<../archive/Changes/2026-11-29 Origin Brace Notation.md>) (W-700), [Expected Types and Argument Temporaries](<../archive/Changes/2026-11-15 Expected Types and Argument Temporaries.md>) (W-712), [Unlabeled Exit from Do](<../archive/Changes/2026-10-17 Unlabeled Exit from Do B.md>) (W-720), [As Naming](<../archive/Changes/2026-10-20 As Naming Syntax and Implementation Plan.md>) (W-722) and [G172 Associated Value Inference](<../archive/Changes/2026-10-20 G172 Associated Value Inference Plan.md>) (its last unit W-722). By the owner's order of 2026-12-29 the eight plans of DECISIONS Q57 have begun (DECISIONS Q82): step 1 is here, steps 2 to 4 wait in [proposals](../proposals/). The branches of Q-1585, Q-1631 and Q-1633 are written in the old notation; the tool on the branch `tool/b-rel` converts each when its work goes on.
 
-Updated: 2026-12-29 (W-726).
+Updated: 2026-12-30 (W-727).
 
 | Plan | Session | What is left |
 | --- | --- | --- |
@@ -14,9 +14,11 @@ Updated: 2026-12-29 (W-726).
 
 Frozen on 2026-12-29 (DECISIONS Q83), and taken up again on the same day by the owner's own design (DECISIONS Q95).
 
-**Left** (PLAN G3285, G3490, G3500; G2467 with the first step), in the design's order: Q-1759 and Q-1482, the double Semantics and the ground that a proof shares with its conditions; Q-1760, several Origin correspondences of one Type (DECISIONS Q98: a Contract's law that makes them is an Error); Q-1761, one entrance for the readers of premises; Q-1666, the declaration's table and the switch to it; Q-1762, the last measurement and check.
+**Left** (PLAN G3285, G3490, G3500; G2467 with the first step), in the design's order: Q-1482, the double Semantics and the ground that a proof shares with its conditions; Q-1760, several Origin correspondences of one Type (DECISIONS Q98: a Contract's law that makes them is an Error); Q-1766, a Contract that no Type can meet (DECISIONS Q70); Q-1768, one form of Function Types; Q-1774 and Q-1777, how a use and a declaration ask the premises; Q-1666, the declaration's table and the switch to it; Q-1762, the last measurement and check.
 
-**Done:** Q-1612 with Q-1637 (W-672); Q-1609 and Q-1613 (W-678); Q-1476, the first commit of PLAN G3285 (W-685); the missing tests and the measuring tool (Q-1655, W-681), and the first check of every item.
+**Done of it:** Q-1759, the owner's commit (W-725); Q-1765 (W-726); Q-1761, one entrance for the readers of premises, and Q-1767, a projection's Origin is that of its class's key (W-727).
+
+**Done before:** Q-1612 with Q-1637 (W-672); Q-1609 and Q-1613 (W-678); Q-1476, the first commit of PLAN G3285 (W-685); the missing tests and the measuring tool (Q-1655, W-681), and the first check of every item.
 
 ## Rules
 
