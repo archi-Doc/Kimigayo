@@ -13,9 +13,9 @@ public sealed partial class MirBorrowsTest
         func usep(p: raw/u8) => ()
         struct Packet
             internal var data: raw{own}/u8
-            internal var pair: (raw{own}/u8, i32)
-            internal var arr: [2 of raw{own}/u8]
-            internal var nest: ((raw{own}/u8, i32), i32)
+            internal var pair: (raw/u8, i32)
+            internal var arr: [2 of raw/u8]
+            internal var nest: ((raw/u8, i32), i32)
             public init()
                 self.data = null
                 self.pair = (null, 0)
@@ -23,10 +23,10 @@ public sealed partial class MirBorrowsTest
                 self.nest = ((null, 1), 2)
         enum Cell
             Some(raw{own}/u8)
-            Two((raw{own}/u8, i32))
+            Two(raw{own}/u8, i32)
             None
         struct Mixed2
-            internal var mix: (raw{own}/u8, raw/u8)
+            internal var mix: (raw/u8, raw/u8)
             public init() => self.mix = (null, null)
         struct Outer
             internal var inner: Packet
@@ -195,7 +195,7 @@ public sealed partial class MirBorrowsTest
         return text.ToString();
     }
 
-    // A program whose body Copies b.pair, a Tuple enclosing a `{own}` layer, n times through no dereference, each Copy used right
+    // A program whose body Copies b.pair, a Tuple enclosing a raw layer, n times through no dereference, each Copy used right
     // after it is made (CallableRegionScalingTest.EnclosingCopiesScaleWithTheDenseTerm).
     internal static string EnclosingCopyChain(int n)
     {
@@ -208,10 +208,10 @@ public sealed partial class MirBorrowsTest
         return text.ToString();
     }
 
-    // A program whose body reads whole a Field enclosing a `{own}` layer k Tuples deep and uses the layer through the Copy's k steps
+    // A program whose body reads whole a Field enclosing a raw layer k Tuples deep and uses the layer through the Copy's k steps
     // (CallableRegionScalingTest.ADeepEnclosingReadIsWithinItsWalk).
     internal static string DeepEnclosingRead(int k)
-        => LentShapes + $"struct Deep\n    internal var t: {new string('(', k)}raw{{own}}/u8{string.Concat(Enumerable.Repeat(", i32)", k))}\n" +
+        => LentShapes + $"struct Deep\n    internal var t: {new string('(', k)}raw/u8{string.Concat(Enumerable.Repeat(", i32)", k))}\n" +
             $"    public init() => self.t = {new string('(', k)}null{string.Concat(Enumerable.Repeat(", 1)", k))}\n" +
             $"func f(fresh: raw/u8)\n    let b = Deep.init()\n    let t = b.t\n    usep(t{string.Concat(Enumerable.Repeat(".0", k))})\n";
 }

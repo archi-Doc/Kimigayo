@@ -266,7 +266,7 @@ public sealed partial class MirBorrowsTest
             func usep(p: raw/u8) => ()
             struct Packet
                 internal var data: raw{own}/u8
-                internal var pair: (raw{own}/u8, i32)
+                internal var pair: (raw/u8, i32)
                 public init()
                     self.data = null
                     self.pair = (null, 0)
@@ -286,7 +286,7 @@ public sealed partial class MirBorrowsTest
             func usep(p: raw/u8) => ()
             struct Packet
                 internal var data: raw{own}/u8
-                internal var pair: (raw{own}/u8, i32)
+                internal var pair: (raw/u8, i32)
                 public init()
                     self.data = null
                     self.pair = (null, 0)
