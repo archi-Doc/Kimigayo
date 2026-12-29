@@ -2692,7 +2692,7 @@ public sealed partial class Binding
             var (own, outer) = (this.RegionBody(origin), this.staticCut);
             this.staticCut = false;
             var (next, cased) = this.ReadOnce(origin, own, borrows);
-            row.Varying = cased ? this.VaryingBinders(own) ?? BorrowPattern.None : BorrowPattern.None;
+            row.Varying = cased ? this.VaryingBinders(origin.Binder!) ?? BorrowPattern.None : BorrowPattern.None;
             row.Static = next is null || ReferenceEquals(next, origin) ? null : this.LeadsToStatic(next, borrows, ref row.Varying);
             if (!this.staticCut && this.TableHolds() && this.tableAt == at)
             {
@@ -6016,9 +6016,9 @@ public sealed partial class Binding
     private bool FixedAtCall(BoundOrigin origin) => this.Region(origin) is { FixedBy: RegionFixing.Valued or RegionFixing.Call };
 
     // RS-6b (M's ruling 2.2): the regions `body` formed that its view's row 5 reads by value (ClassifyAtom): those fixed at their calls
-    // (FixedAtCall) and those whose value differs by case (LocalRegion.ByCase). Complete after MarkGiven, so for A5 alone; a re-check may
-    // list one twice. The span is valid until a region is added. Read by OriginRows (ValueBinders' row-5 half). The library layer's part
-    // first, then the running pass's (PassPart.Find, as Region).
+    // (FixedAtCall) and those whose value differs by case (LocalRegion.ByCase); and those that a reader takes in one case and not in another
+    // (TakenBinders). Complete after MarkTaken, so for A5 alone; a re-check may list one twice. The span is valid until a region is added.
+    // Read by OriginRows (ValueBinders' row-5 half). The library layer's part first, then the running pass's (PassPart.Find, as Region).
     private ReadOnlySpan<BoundOrigin> CallRegionsFixedIn(ExecutableBody body)
         => PassPart.Find(PassPart.Parts(this.Library.Layer.Part.CallFixedRegions, this.callFixedRegions), body, out var regions) is null ? [] : CollectionsMarshal.AsSpan(regions);
 
@@ -6319,7 +6319,7 @@ public sealed partial class Binding
             if (row.OnlyChecks)
             {
                 this.RecordChecked(source, target, body);
-                this.Take(target, this.BodyFunction(body), BorrowPattern.None); // The clause was proven with the end's value, as Owned is.
+                this.Take(target, BorrowPattern.None); // The clause was proven with the end's value, as Owned is.
             }
             else if (finished && row.Stated)
             {
