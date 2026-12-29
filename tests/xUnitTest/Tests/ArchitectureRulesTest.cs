@@ -1219,7 +1219,7 @@ public class ArchitectureRulesTest
     // (RowJoins, JoinRoot) reads class keys and numbers them, comparing no Types. G1406-30: the walk's supply instances (SupplyOf,
     // DropSupply) form ContractSupply's items (MoveNext) and split them (AddConjuncts) into a list kept by reference keys. R7-C2c2: the walk's class
     // keys (SameClass, and ClassKey and CongruentKey in Binding.TypeIdentity.Keys.cs) are walk members too, so no judgment is reached from
-    // a key: they read the built table (KeyOf, Representative) and intern (Rebuild). Q-1768: a Function Type's form over its shape's binder (Spelled) is
+    // a key: they read the built table (KeyOf, Representative) and intern (Rebuild). Q-1768: a Function Type's form over a binder of its shape (Spelled) is
     // a member too: it looks the binder up (SignatureBinder), restates the per-call Origins (RestatedSignature) and interns (Intern). R7-C2c3 (d) α: the recording's ask (Ask), its
     // answer's recorder (RecordDeclaredIdentities) and the declaration's rows at a holder (DeclaredRows) are members; they read the
     // availability of facts and Contracts (AvailableConstraintFact, AvailableContractPremise, WalkAvailable), supply instances and
@@ -1240,7 +1240,7 @@ public class ArchitectureRulesTest
             "Add", "AddConjuncts", "AddRow", "AddSupplyRows", "Applied", "AppliedAssociatedContract", "AsSpan", "Ask", "AssociatedIdentityMatches", "AvailableConstraintFact",
             "AvailableContractPremise", "ChecksOwnSite", "ClassKey", "ClauseHeads", "CongruentKey", "Constraint", "Contains", "ContractConstraint", "DeclaredRows",
             "DerivedFailure", "DropSupply", "Enumerate", "EnumerateLink", "EnumerateMates", "FactStates", "GetValueOrDefault", "HeadDepth", "Heads", "HoldsOpenLink",
-            "IndexOf", "InstantiatedContract", "Intern", "InvalidDeclarationContext", "IsContractSelf", "IsFailed", "JoinRoot", "KeyOf", "Max", "Meet", "MoveNext",
+            "IndexOf", "InstantiatedContract", "Intern", "InvalidDeclarationContext", "IsContractSelf", "IsFailed", "JoinRoot", "KeyOf", "Max", "Meet", "MoveNext", "Over",
             "ProjectionMembers", "ReadSourceState", "Rebuild", "RecordDeclaredIdentities", "RecordIdentity", "RecordLinkIdentities", "ReferenceEquals", "RemoveAt", "RemoveRange", "RentTypes", "Representative", "RestatedSignature", "Return",
             "RolePart", "RowAtom", "RowContract", "RowJoins", "RowWeight", "SameClass", "SetKey", "SignatureBinder", "Spelled", "SubjectKey", "SupplyOf", "Symbol", "TryGetValue", "UnresolvedTypeDeclarationContext",
             "WalkAvailable",
