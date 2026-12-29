@@ -1143,18 +1143,19 @@ public sealed partial class Binding
     {
         this.AddDomains(HirTables.TypeOf(((MemberAccessKoto)projection.Use).Right), Outside, signature, query);
         this.AddFormation(this.CompletedSubject(projection.Use, projection.Subject), projection.Use, query);
-        foreach (var argument in this.CompletedContract(projection.Use, projection.Contract).Type?.Components ?? [])
+        for (var (arguments, i) = (this.CompletedContract(projection.Use, projection.Contract).Type?.Components, 0); i < arguments?.Count; i++)
         {
-            this.AddFormation(argument, projection.Use, query);
+            this.AddFormation(arguments[i], projection.Use, query);
         }
     }
 
-    // Adds to `domains` the relations by which `type`, written at `use`, is well formed, once in `query` (visitedParts, a bit of its own).
+    // Adds to `domains` the relations by which `type`, written at `use`, is well formed, once in `query` (visitedParts, a bit of its own). A
+    // subject that is a projection itself is a use of its own, which states them.
     private void AddFormation(BoundType type, Koto use, uint query)
     {
         const byte Formed = 4;
         this.visitedParts.TryGet(type, query, out var met);
-        if (!type.StoresOrigin || (met & Formed) != 0)
+        if (!type.StoresOrigin || type.Kind == BoundTypeKind.AssociatedProjection || (met & Formed) != 0)
         {
             return;
         }

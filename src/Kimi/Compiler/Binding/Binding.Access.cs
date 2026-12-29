@@ -446,7 +446,9 @@ public sealed partial class Binding
         }
     }
 
-    private void ValidateEnumProjections()
+    // With `mode`, the certificate's part (SPEC 23.1.2): a Case rests on the failed part of its payload's projection, judged at its own node, and
+    // the enum on its Case, before a conformance of the enum is verified.
+    private void ValidateEnumProjections(BindingMode? mode = null)
     {
         for (var i = 0; i < this.projectionUses.Count; i++)
         {
@@ -457,8 +459,20 @@ public sealed partial class Binding
                 node = parent;
             }
 
-            if (node is SyntaxFormKoto { Akind: KotoKind.EnumCase, Parent: EnumKoto enumeration } &&
-                this.InaccessibleProjection(use.Use, use.Type, use.Contract, HirTables.Symbol(enumeration)!) is { } inaccessible)
+            if (node is not SyntaxFormKoto { Akind: KotoKind.EnumCase, Parent: EnumKoto enumeration })
+            {
+                continue;
+            }
+
+            if (mode is { } bindingMode)
+            {
+                if ((this.failedSignaturePartVisitor ??= new(this)).Find(use.Use, static (binding, part) => binding.FailsAsOccurrence(part)) is { } failed)
+                {
+                    this.RequireOutcome(node, ConstraintProof.Refuted, bindingMode, failed);
+                    this.RequireOutcome(enumeration, ConstraintProof.Refuted, bindingMode, node);
+                }
+            }
+            else if (this.InaccessibleProjection(use.Use, use.Type, use.Contract, HirTables.Symbol(enumeration)!) is { } inaccessible)
             {
                 this.RecordAccess(node, inaccessible, null);
                 this.RecordAccessOwner(enumeration, node);
@@ -532,15 +546,17 @@ public sealed partial class Binding
                 this.RecordAccess(function, inaccessible, use.Use);
             }
 
-            // What its subject needs: a header that restates its original's contract is proven beside that contract alone (CheckProjectionInputs). A header
-            // that found no original has no contract to be proven beside, so it is proven here, as is any other signature: here first, or a failed part of
-            // the subject would take the record of the subject's other needs (RecordDeclarationInput). Temporary: this proof goes when
+            // What its subject needs: a header that restates its original's contract owes it where it is written (DeclarationTypeRoot). A header that
+            // found no original restates none, so it is proven here, as is any other signature: here first, or a failed part of the subject would
+            // take the record of the subject's other needs (RecordDeclarationInput). Temporary: this proof goes when
             // RecordDeclarationInput files those needs beside the part's.
             if (!function.InheritsContract || this.AwaitingHeader(this.ConstraintScope(use.Use)) is not null)
             {
                 this.RequireOutcome(function, this.CheckTypeConstraints(use.Type, this.ConstraintScope(use.Use), function), mode, use.Use);
             }
         }
+
+        this.ValidateEnumProjections(mode);
     }
 
     // SPEC 9.4.4: a struct's or enum's own clauses expose no Contract or Type less accessible than the declaration (`domain`, its

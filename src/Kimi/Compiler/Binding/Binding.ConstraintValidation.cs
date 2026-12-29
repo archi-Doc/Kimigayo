@@ -940,8 +940,7 @@ public sealed partial class Binding
     // reader rests on: the part it rests on itself, or the node.
     private Koto? FailedPart(Koto type)
     {
-        this.JudgeOccurrence(type, this.capabilityMode); // The occurrence's one judgment, demanded by its first reader.
-        if (this.RecordedState(type) == BindingState.Invalid)
+        if (this.FailsAsOccurrence(type))
         {
             return this.UnresolvedPart(type) ?? type;
         }
@@ -955,6 +954,13 @@ public sealed partial class Binding
         }
 
         return null;
+    }
+
+    // Whether the written Type `node` failed, its own judgment demanded first (JudgeOccurrence).
+    private bool FailsAsOccurrence(Koto node)
+    {
+        this.JudgeOccurrence(node, this.capabilityMode);
+        return this.RecordedState(node) == BindingState.Invalid;
     }
 
     // SPEC 23.1.2: an unproven Definition obligation records its Language cause, a missing slot, with the binder's admitted set as its

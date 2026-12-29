@@ -512,17 +512,16 @@ public sealed partial class Binding
         {
             // SPEC 15.6.1: in a body the subject and the Contract reference are owed here, whole, since the projection's Type holds neither: in an
             // expression where that Type is, so that a relation both need is one row, elsewhere each at its own node.
-            var (contract, premises, use) = (evidence, scope, syntax); // Captured in a body only.
             var owing = StandsInExpression(syntax, this.TypeContext(syntax, scope)) ? OwingNode(syntax) : null;
-            Action<Binding, BoundType, Koto> form = (binding, part, site) => binding.AddTypeClauseObligations(part, owing ?? site);
-            this.FormAtSite(type, receiver, form);
+            this.FormAtSite(type, owing ?? receiver, static (binding, subject, site) => binding.AddTypeClauseObligations(subject, site));
             if (written is not null)
             {
-                this.FormAtSite(evidence.Type!, written, form);
+                this.FormAtSite(evidence.Type!, owing ?? written, static (binding, reference, site) => binding.AddTypeClauseObligations(reference, site));
             }
 
             if (this.publishesConditions != false)
             {
+                var (contract, premises, use) = (evidence, scope, syntax); // Captured only where a pass publishes a condition.
                 this.FormAtSite(type, receiver, (binding, subject, _) => binding.OweEvidence(subject, contract, premises, use)); // SPEC 8.6.1: a projection uses the conformance.
             }
         }
