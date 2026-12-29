@@ -724,3 +724,26 @@ let mk = func [] ()
 - **Today** (since Q-1744; accepted before it): `UnprovenOriginRelation_Kd` at the trade in the Closure.
 - **Cause:** `OutlivesVariable.Whole` asks that each bound between the members stands in every case, not that the members are one in every case; `NextOfVariable` (Binding, LocalRegions) reads it.
 - **Why it is not fixed:** no line says what the empty `seen` is for; without that line the program is accepted, and so is the ordinary form with two still empty entries that are traded (`rv1/m/real-entry-v`). A refusal, no harm.
+
+## UC30 A Contract in a generic Type whose own Constraint, not the Contract's, makes the Contract's Self one Type
+
+- **Program:** `artifacts/units/f-repairs/q1766/p/enclosing-v`, reduced:
+
+  ```kimi
+  contract Scalable
+      associate Output is Self
+  contract SameOutput<T>: Scalable
+      Self.(Scalable).Output is T
+  struct Meter
+      Self is SameOutput<Meter>
+      associate Scalable.Output is Meter
+  struct Rod<U>
+      U is Scalable
+      U.(Scalable).Output is Meter
+      public let part: U
+      public contract Fits: SameOutput<U>
+  ```
+- **Right by SPEC:** valid (8.2.3): what `Self is Fits` supplies makes `Self` the parameter `U`; that `U` is `Meter` is `Rod`'s Constraint. What is open is left to the uses of `Fits`.
+- **Today:** `InvalidConstraint_Kd` at `Fits` (Q-1766); accepted before it.
+- **Cause:** `Binding.JudgeContractSelves` reads `Self` in the Contract's scope, whose identity classes hold the premises around it too.
+- **Why it is not fixed:** the program is refused only where `Meter` does not declare `Fits`, and then no Type at all can conform to it, so no line says what `Fits` is for. Where the one Type declares it (`q/enc-declared-v`: a journal over a source of notes, whose `Entry` the Type `Note` declares) or the Constraint around it is not there (`q/enc-plain-v`), the program is accepted. It refuses only; no harm.
