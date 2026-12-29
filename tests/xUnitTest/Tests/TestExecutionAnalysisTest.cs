@@ -55,6 +55,7 @@ public class TestExecutionAnalysisTest
     [InlineData("$expect(true)")]
     [InlineData("defer => $expect(false)")]
     [InlineData("$require(true, message: (label message: do => exit to message \"message\"))")]
+    [InlineData("$expect(true, message: (do => exit \"message\"))")]
     [InlineData("$expect((if true => return else => false))")]
     [InlineData("$expect((do => return))")]
     [InlineData("$expect(false, message: $abort(\"message\"))")]
@@ -72,6 +73,7 @@ public class TestExecutionAnalysisTest
 
     [Theory]
     [InlineData("$expect(true, message: (do => return))")]
+    [InlineData("_ = do\n        $expect(true, message: (exit))\n        exit")]
     [InlineData("$expect(true,)")]
     [InlineData("$expect(condition: true)")]
     [InlineData("$expect(true, \"message\")")]
@@ -95,6 +97,17 @@ public class TestExecutionAnalysisTest
         var record = Assert.Single(TestDiagnostics.Of(c));
         Assert.Equal("InvalidTestDefinition_Kd", record.Code);
         Assert.Equal(Source.IndexOf("$expect", StringComparison.Ordinal), record.Span.Start); // 5:9
+    }
+
+    // SPEC 14.5.2, 17.6.3: an exit refused by a discarded do inside a message leaves neither, so its record is the one record.
+    [Fact]
+    public void ADiscardedDoInAMessageKeepsItsExit()
+    {
+        const string Source = "#Test\nfunc t()\n    $expect(true, message: (do\n        do => exit\n        exit \"m\"\n    ))";
+        var c = Analyze(Source);
+        c.Binding.ReportDiagnostics();
+        var record = Assert.Single(TestDiagnostics.Of(c));
+        Assert.Equal(("DiscardedTransferTarget_Kd", Source.IndexOf("exit", StringComparison.Ordinal)), (record.Code, record.Span.Start)); // 4:15
     }
 
     [Theory]

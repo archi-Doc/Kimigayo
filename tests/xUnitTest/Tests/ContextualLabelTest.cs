@@ -219,7 +219,7 @@ public class ContextualLabelTest
     [InlineData("label work: do => exit to missing: 1", "InvalidJumpTarget_Kd", "TransferOperandExpected_Kd")]
     [InlineData("label work: do => exit to missing(1)", "InvalidJumpTarget_Kd", "TransferOperandSeparation_Kd")]
     [InlineData("label work: do => yield to work: 1", "InvalidJumpTarget_Kd", "TransferOperandExpected_Kd")]
-    [InlineData("if true => yield: ()", "UnlabeledYieldTarget_Kd", "TransferOperandExpected_Kd")]
+    [InlineData("if true => yield: ()", "DiscardedTransferTarget_Kd", "TransferOperandExpected_Kd")]
     public void OperandRecoveryDoesNotHideAnIndependentTargetProblem(string source, string targetCode, string operandCode)
         => Assert.Equal(new[] { targetCode, operandCode }.Order(), Publish(source).Select(x => x.Code).Order());
 
