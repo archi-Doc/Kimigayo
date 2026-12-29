@@ -45,6 +45,9 @@ public partial class ClosureResultOriginTest
 
     private const string BuildsBk = "let h = Bk.init(bag@ref, z, y@uniq, g)";
 
+    // A Type that is Go by two ways, the first by a condition that names the callable; the second follows.
+    private const string TwoWays = $"contract Go1<A, Q, W>: Go<A, Q, W>\ncontract Go2<A, Q, W>: Go<A, Q, W>\n{Asks}struct Wp<T, A, Q, W>\n{Holds}    Self is Go1<A, Q, W> when {ByArgument}\n";
+
     // Each condition at each place where one may stand. Before, the twins without the clause of b and o were accepted, and what those up to `abdeep` read was freed (0 for 41, O0 and O2); the
     // givers of the others give no callable, by which nothing is stored.
     public static TheoryData<string, string, string, string> Givers => new()
@@ -58,7 +61,7 @@ public partial class ClosureResultOriginTest
 
         // A member that serves two paths, each of which proves the condition (SPEC 15.6.4).
         {
-            "paths", "Gv", $"contract Go1<A, Q, W>: Go<A, Q, W>\ncontract Go2<A, Q, W>: Go<A, Q, W>\n{Asks}struct Wp<T, A, Q, W>\n{Holds}    Self is Go1<A, Q, W> when {ByArgument}\n    Self is Go2<A, Q, W> when {ByArgument}\n" +
+            "paths", "Gv", $"{TwoWays}    Self is Go2<A, Q, W> when {ByArgument}\n" +
                 $"    public func go(self: ref/Self, x: A, s: uniq/Q, w: W)\n        {ByArgument}\n{Give}", AsksWp
         },
 
@@ -168,13 +171,25 @@ public partial class ClosureResultOriginTest
             "var g = f@move\n    return Host.init(g@move, x@ref).run(x)\n",
             "UnprovenOriginRelation_Kd: return Host.init(g@move, x@ref).run(x) | UnprovenConstraint_Kd: return Host.init(g@move, x@ref).run(x)");
 
+    // SPEC 15.6.4 ("what these paths bring counts only where each of them proves it"): one member serves two ways, by a source of callables and by a mark. Where the source has the mark, both
+    // hold and the member can use no callable, as the second gives none; without it the first holds alone.
+    [Theory]
+    [InlineData("    Self is Mk\n", "")]
+    [InlineData("", "UnprovenOriginRelation_Kd: return f@move()")]
+    public void WhatSeveralPathsBringIsSuppliedOnlyWhereEachBringsIt(string mark, string records)
+    {
+        const string Bag = "struct Bag {origin p, origin q}\n";
+        var source = GiverProgram(string.Empty, "Gv", $"contract Mk\n{TwoWays}    Self is Go2<A, Q, W> when T is Mk\n    public func go(self: ref/Self, x: A, s: uniq/Q, w: W) => ()\n", AsksWp);
+        CompilationTestHelper.AssertRecordsAtLines($"mark: {mark}", source.Replace(Bag, Bag + mark, StringComparison.Ordinal), records);
+    }
+
     // SPEC 8.3.2: a body that assumes an `or` can prove neither operand, as there is no case analysis, so it has a callable by none, and the use supplies none. The one operand is `gvbox`'s condition.
     [Fact]
     public void ADisjunctionHandsOnNoCallable()
         => CompilationTestHelper.AssertRecordsAtLines("or", GiverProgram(string.Empty, "Gv", $"contract Mk\nfunc callit<T, A, Q, W>(t: ref/T, x: A, s: uniq/Q, w: W)\n    {ByArgument} or Mk\n    return\n", "callit(bag@ref, z, y@uniq, g)"), string.Empty);
 
     // A use reads what may lead to a callable alone (Binding.PublishLeading): Types that grow for ever in what does not are never read (`other`, `forks`), nor where the callable relates
-    // nothing (`free`, `value`, `borrow`). One that does lead there ends in a located limit (SupplyLimit), as 2^12 ways to a callable do: each such program is VALID, and `borrow` and `wide` above are the ways out.
+    // nothing (`free`, `value`, `borrow`). One that does lead there ends in a located limit (SupplyHeight): the program is VALID, and `borrow` is the way out.
     [Theory]
     [InlineData("other", "")]
     [InlineData("forks", "")]
