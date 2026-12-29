@@ -363,7 +363,7 @@ public sealed partial class Binding
             {
                 if (!this.ProvesPlaced(path, at, row))
                 {
-                    return ConstraintProof.Refuted; // SPEC 8.6.2: the clauses on a family fail at `Self := D`: no path, and no record at D.
+                    proof = CombineProof(proof, row.Counted ? ConstraintProof.Unknown : ConstraintProof.Refuted, true); // SPEC 8.6.2: the clauses on a family fail at `Self := D`: no path, and no record at D.
                 }
             }
 
