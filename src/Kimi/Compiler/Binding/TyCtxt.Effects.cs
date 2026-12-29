@@ -12,6 +12,7 @@ internal sealed partial class TyCtxt
 {
     private readonly Dictionary<BindingSymbol, CopyFacts> copies = new(); // By the definition's declaration symbol, never an instance's (a symbol is its declaration's identity, MirDefKey's), a view (ResetViews).
     private CopyFacts? topLevelCopies; // A module's top-level statements' (definition null): the library root's premises (a view, ResetViews).
+    private readonly Dictionary<SourceRef, CopyFacts> copied = new(); // By the body's syntax (MirBody.Source), a view (ResetViews).
     private bool callsRowsChecked; // Whether CheckCallsRows has held: the catalog's Calls rows are checked once, not at each read.
 
     // SPEC 8.11.2, 22.1, 22.6: what a function without a MIR body is, the one decider, from facts fixed when Binding is final: an
@@ -85,13 +86,30 @@ internal sealed partial class TyCtxt
     {
         if (definition is null)
         {
-            return this.topLevelCopies ??= new(binding, binding.EffectPremises(null));
+            return this.topLevelCopies ??= Facts(binding.EffectPremises(null));
         }
 
         if (!this.copies.TryGetValue(definition, out var facts))
         {
-            facts = new(binding, binding.EffectPremises(definition));
+            facts = Facts(binding.EffectPremises(definition));
             this.copies.Add(definition, facts);
+        }
+
+        return facts;
+
+        // SPEC 8.14, 8.15.2: proven in every Semantics case (G642).
+        CopyFacts Facts(BindingScope premises) => new(binding, type => binding.ProveCopy(type, premises, Binding.QuerySite.AfterPass) == ConstraintProof.Proven);
+    }
+
+    // SPEC 3.5.2: the Copy facts of one body as Binding decided them at its nodes (Binding.CopiedTypes), the builder's and the validator's
+    // door, a view memo (ResetViews; DECISIONS BU-88): keyed by the body's syntax, since a Closure's, an accessor's or an initializer's
+    // body has no definition symbol of its own.
+    internal CopyFacts Copied(SourceRef body)
+    {
+        if (!this.copied.TryGetValue(body, out var facts))
+        {
+            facts = new(binding, new Binding.CopiedTypes(binding, body).Contains);
+            this.copied.Add(body, facts);
         }
 
         return facts;
@@ -138,16 +156,20 @@ internal sealed partial class TyCtxt
         this.callsRowsChecked = true;
     }
 
-    /// <summary>Whether each Type is Copy, whose destruction does nothing (SPEC 8.7.2, 16.3.3), in one definition: by Binding's rule
-    /// (CopyGroundOf), and proven under the definition's premises, resolved once (Binding.EffectPremises), where only they decide or a part is
-    /// not Copy: a premise may name any composed Type, a closed one too. Each Type is answered at its first question (DECISIONS BU-88).</summary>
-    /// <param name="binding">The Binding that owns the rule and proves.</param>
-    /// <param name="premises">The definition's premises.</param>
-    internal sealed class CopyFacts(Binding binding, BindingScope premises)
+    /// <summary>Whether each Type is Copy, whose destruction does nothing (SPEC 8.7.2, 16.3.3), in one definition or body: by Binding's
+    /// rule (CopyGroundOf), and by the door's own evidence where premises decide a Type or a part of it: a premise may name any composed Type,
+    /// a closed one too. Each Type is answered at its first question (DECISIONS BU-88).</summary>
+    /// <param name="binding">The Binding that owns the rule.</param>
+    /// <param name="premised">Whether a Type that premises decide is Copy: by the proof (Copies) or by a node's decision (Copied).</param>
+    internal sealed class CopyFacts(Binding binding, Func<BoundType, bool> premised)
     {
-        private readonly Dictionary<BoundType, bool> answers = new();
+        private readonly Dictionary<BoundType, bool?> answers = new();
 
-        internal bool Copy(BoundType type)
+        internal bool Copy(BoundType type) => this.Answer(type) == true;
+
+        // False: the rule says no of the Type or a part of it, and a premise that says otherwise is refused (SPEC 8.8); null: premises
+        // decide it, and the door has no evidence.
+        internal bool? Answer(BoundType type)
         {
             if (!this.answers.TryGetValue(type, out var copy))
             {
@@ -155,9 +177,10 @@ internal sealed partial class TyCtxt
                 {
                     Binding.CopyGround.Yes => true,
                     Binding.CopyGround.No => false,
-                    Binding.CopyGround.Parts when parts.All(this.Copy) => true,
-                    _ => binding.ProveCopy(type, premises, Binding.QuerySite.AfterPass) == ConstraintProof.Proven, // SPEC 8.14, 8.15.2: per Semantics case (G642).
+                    Binding.CopyGround.Parts => parts.Aggregate((bool?)true, (all, part) => all & this.Answer(part)),
+                    _ => null,
                 };
+                copy ??= premised(type) ? true : null;
                 this.answers.Add(type, copy);
             }
 

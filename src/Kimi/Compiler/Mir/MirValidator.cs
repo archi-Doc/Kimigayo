@@ -50,8 +50,10 @@ internal enum MirViolation : byte
     // a PairAcquire other than the operand of a Use assigned to a local's whole Place with the Uniq or TwoPhaseUniq it marks (A3 E13 (4)), a
     // marked Use of another operand, a function item constant other than the operand of an Assign's Use, the collector's site (G154), a
     // constant record other than an input of a Fn call that keeps nothing of it (ConstantRecords), or a Copy, other than a case site's
-    // operand, of a Type Binding does not prove Copy under the body definition's premises (BU-88); a Places attribute other than on a Fn
+    // operand, of a Type that is Copy under no premise (BU-88); a Places attribute other than on a Fn
     // Call each of whose operands is a Move of a whole Temp, the first the construction's exclusive borrow formed in its block (PLAN G442).
+    Unpublished, // A Copy of a Type that premises decide and no node of the body Copies (TyCtxt.Copied; BU-88): Binding decided no such Copy, or its
+    // view misses the source. Not a case site's operand, nor one of a built-in integer operation or in an inline default copy.
     StaticSlot, // A staticEnsure's operand other than an Integer constant indexing the body's statics, which MirProgram.StaticInit decodes (F10),
     // or, over the program, its static without a StaticInit body (G191); or a static's slot without its container's occurrence, or with
     // another's (Tables; SPEC 22.4.4).
@@ -69,7 +71,7 @@ internal enum MirViolation : byte
 internal readonly record struct MirFinding(MirViolation Rule, SourceRef Subject);
 
 /// <summary>The one structural verifier of MIR (plan 14-5): a body's structure, locals, projections against their base Types, operands
-/// (a Copy's Type Copy by Binding's proof, but a case site's, DECISIONS BU-88), rvalues and arities, the Types values flow between
+/// (a Copy's Type Copy by Binding's published decisions, but a case site's, DECISIONS BU-88), rvalues and arities, the Types values flow between
 /// (<see cref="MirTypes.Agree"/>, modulo Origins), each Adapt under every Semantics case view (<see cref="MirCases"/>), the blocks that
 /// read a Temp only diverging Calls write (G131), where each region, the body or a default's copy, is
 /// entered (DECISIONS R5-M90), the statics its Places access, each ensured before it on every runtime path (G191), and the shared layers
@@ -185,7 +187,7 @@ internal sealed partial class MirValidator(TyCtxt types)
         byte[] writes,
         TyCtxt types) : IMirUses
     {
-        private readonly TyCtxt.CopyFacts copies = types.Copies(body.Key.Decl); // The body definition's, resolved once per body (BU-88).
+        private readonly TyCtxt.CopyFacts copied = types.Copied(body.Source); // What the body's nodes Copy (BU-88).
         private SourceInfo at;
         private int atBlock; // The block of the location walked, which a static access records (MirValidator.Statics).
         private int opaqueValues;
@@ -197,7 +199,8 @@ internal sealed partial class MirValidator(TyCtxt types)
         private bool handing; // Whether they are such a Use's into a whole temp or a Field step, a transfer's result in transit (MirValidator.Tables' Bounded).
         private bool returning; // Whether they are a Return's, _0's one Move (MirValidator.Tables' Bounded).
         private bool propagating; // Whether they are an rvalue's that takes its Type from them (Propagates; MirValidator.Tables' Bounded).
-        private bool byCase; // Whether they are a case site's, which its views acquire (Views), the Copy rule's one exemption (BU-88).
+        private bool byCase; // Whether they are a case site's, which its views acquire (Views), exempt from the Copy rule (BU-88).
+        private bool operates; // Whether they are a BinaryOp's or a Cast's, whose abstract Type is a PrimitiveInteger's by the shape (MirTypes.Operates).
 
         // Gets a value indicating whether the scope table or a location's scope cannot be walked, a Scope finding; only Entries needs them.
         internal bool Unscoped { get; private set; }

@@ -374,6 +374,7 @@ public partial class KimiLibraryShapeTest
             ["Binding.types.chains"] = Rule.Memo, // A definition's chain of enclosing declarations (TyCtxt.Chain, R7-M153): a function of its scope chain.
             ["Binding.types.copies"] = Rule.Memo, // A definition's Copy facts, each a function of the definition and the Type proven.
             ["Binding.types.topLevelCopies"] = Rule.Memo, // The top-level statements' Copy facts (no definition), each a function of the Type proven.
+            ["Binding.types.copied"] = Rule.Memo, // A body's Copy facts, each a function of its nodes' columns, whose library rows are frozen, and the Type.
             ["Binding.types.retentions"] = Rule.Memo, // A callee's retention by callee, Subst, premise scope, region version and Closure receiver.
             ["Binding.types.contracts"] = Rule.Memo, // What the declarations say of a callee's contract, by the retentions' key and with their lifetime (Premises, PLAN G3008).
             ["Binding.types.numberedInstances"] = Rule.Memo, // A callee's Subst with a placeholder at each position: a function of the Subst, with the same lifetime.

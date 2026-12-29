@@ -564,6 +564,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
         this.ResetDispatch();
         this.copies.Clear();
         this.topLevelCopies = null;
+        this.copied.Clear();
     }
 
     // The one fold and interning of an interpolation term: the constant its operation's formatting rule (TyCtxt.Formatting.cs) gives,

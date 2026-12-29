@@ -177,7 +177,7 @@ internal sealed partial class MirBuilder
     // DECISIONS Z17c (R5-M63): whether a kept part's read is its secured Copy: its form reads it whole (KeptAdjust's Reads) and it is a
     // Place, no temp, of a Copy Type; a temp, or any other Place, stays as it is (its securing would be the consumer's taking, rule W).
     private bool Secures(Koto part, MirPlace place) => HirTables.KeptAdjust(part).Reads && !this.IsTemp(place) &&
-        this.body.TypeOf(place) is { } type && compilation.Types.Copies(this.body.Key.Decl).Copy(type);
+        this.body.TypeOf(place) is { } type && compilation.Types.Copied(this.body.Source).Copy(type);
 
     // The use list of a new site and its kept and enclosing counts, cleared together (MirOpaque.Kept, Enclosing), so no count carries into
     // a later site.
