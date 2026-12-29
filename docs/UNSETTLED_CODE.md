@@ -233,7 +233,7 @@ public func main() => ()
 - **Cause:** a function's search for an earlier declaration of its Name (`Binding.DeclareKept`, Binding.Scopes.cs) ends at the newest member of the function group and does not look behind the group.
 - **Why it is not fixed:** nobody writes one Name for a variable and two functions with a purpose; the program is refused at its first collision, and once the Name that the record shows is changed, the second collision is reported or gone. No run was found that accepts such a program (the unit's 93 programs, 9,083 stored ones).
 
-## UC10 One held fact that reads very many values of its own ring
+## UC10 A ring whose held states are evaluated again
 
 - **Program:** one step is a requirement `g<i>` of C, its implementation in B, and a struct `E<i>`; from n = 75 steps on.
 
@@ -260,6 +260,28 @@ public func main() => ()
 - **Today:** the time grows with the cube of n: 50 steps 1.5 s (before Q-1724 0.3 s), 75 4.8 s (0.3), 100 12 s (0.3), 150 53 s (1.2), 165 73 s (1.3), 180 114 s, 200 157 s (single runs beside others). 400 steps, past the state limit, end after 528 s with the limit's record, as before Q-1724 after 9.5 s. The same cause at one result Type that names n values: 2,000 of them 10 s (1.3). Since Q-1724 (7bcfa11a6f); the states are as before.
 - **Cause:** `AwaitState` (Binding, associated inference): the evaluation of a held fact names only the first state without an answer that it reads, and is made again from its start when that one is answered. So n values are n evaluations of up to n reads, for each of n holds.
 - **Why it is not fixed:** no line can say what a struct does whose 75 methods each name the associated Type of another struct that names its own. It ends. Ordinary code near it does not reach the cause: a visitor with 30, 75 and 150 methods and its heir takes the time it took before (`artifacts/units/q1724/ring/rv/vis`).
+- **Second program:** one step is a definition `R<i>` that names R(i+1), the last naming R0; n = 4, 6 and 8 steps (`--associated-inference`, `TwoValueRing`).
+
+  ```kimi
+  contract RC
+      associate X
+      associate Y
+      func a(self: ref/Self) -> Self.X
+      func b(self: ref/Self) -> Self.X
+      func c(self: ref/Self) -> Self.Y
+      func d(self: ref/Self) -> Self.Y
+  struct R0
+      Self is RC
+      public func a(self: ref/Self) -> R1.(RC).X => $abort("a")
+      public func b(self: ref/Self) -> R1.(RC).Y => $abort("b")
+      public func c(self: ref/Self) -> i32 => 0
+      public func d(self: ref/Self) -> R1.(RC).X => $abort("d")
+  ()
+  ```
+- **Right by SPEC:** valid (8.5.5: every X and Y is i32), and accepted. Wrong is the time.
+- **Today:** a warm Bind takes 1.42, 1.51 and 1.58 times what it took before Q-1724 for 4, 6 and 8 steps (8: 391 to 579 ms; 4: about 1.4 ms more), 1.18 times for 3; for 2 no clear difference. A closed chain of 24 definitions with one value each, which is refused, 1.31 times. Since Q-1724 (W-722; the merge 33b0fe5973 is as before). The states are as before; 8 steps have 41,080, which take 60,061 evaluations now. States and evaluations for 2, 3, 4 and 6 steps: 22 and 31, 99 and 148, 364 and 537, 4,122 and 6,057.
+- **Cause:** as above; here an evaluation names every state that its sources wait for at once, so a state is evaluated twice where one of them has no answer yet and once elsewhere.
+- **Why it is not fixed:** no line can say what four Types do whose methods return each other's associated Types in a circle and end in `$abort`. It ends, with the same answer, and the evaluations a state stay below 1.5 at every n measured. The nearest that somebody may write, two Types that name each other's, takes nine evaluations more. The repetition can go only with a kept run or with nesting, both rejected in R7-M788.
 
 ## UC11 A ring past the state limit whose definitions have requirements without an associated Type
 

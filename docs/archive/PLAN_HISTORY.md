@@ -1532,3 +1532,4 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
     - **G3574**: what a body hands on to a callable of a premise depended on the order of two clauses.
     - **G3575**, **G3592**, **G3604**: an own Type parameter that a Constraint ties to a place of the callee, by an identity, by a clause or through its projection; the VALID `{b02,b05,c18,z3}-v` of G3592 are accepted with it.
     - **G3355** (class 3): a projection with a form at the call had the Origins of its Contract reference besides those of the form; at a call that sees the body it has those of the form alone.
+  - **G4018** (class 4: small dense rings of definitions take longer since Q-1724) to UNSETTLED_CODE UC10, whose cause it shares; its other part, `refinement` 24, did not rise (the Middle's measurement, 12-29).
