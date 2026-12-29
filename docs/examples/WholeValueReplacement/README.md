@@ -1,6 +1,6 @@
 # Whole-value replacement
 
-[WholeValueReplacement.kimi](WholeValueReplacement.kimi) exercises ordinary
+[WholeValueReplacement.kimi](WholeValueReplacement.kimi) exercises assignment, ordinary
 Kimi.Intrinsics calls, a borrowed complete struct, immutable fields, destruction order,
 and scalar exchange/swap. Expected output:
 

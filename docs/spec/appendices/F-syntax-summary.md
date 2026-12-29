@@ -118,12 +118,11 @@ A reserved word is never a Name. A contextual keyword is a keyword only in the c
 | Reserved class | Spellings |
 | --- | --- |
 | Primitive Types | `isize` `usize` `i8` `i16` `i32` `i64` `i128` `u8` `u16` `u32` `u64` `u128` `f32` `f64` `bool` `char` `string` |
-| Bindings and functions | `let` `var` `func` |
+| Bindings and functions | `let` `var` `func` `as` |
 | Control, tests and literals | `if` `else` `case` `for` `while` `loop` `do` `match` `return` `exit` `continue` `yield` `try` `require` `defer` `is` `not` `and` `or` `true` `false` `null` |
 | Access | `public` `internal` `private` `protected` |
 | Dedicated forms | `Self` `init` `drop` `base` |
 | Compile-time selection | `switch` (only after `#`; there is no runtime switch) |
-| Reserved for future use | `as` |
 
 ### F.3.2. Contextual keywords
 
@@ -213,7 +212,7 @@ A **body** is every position where the grammar admits `IndentedList<X>`: executa
 
 - The delimiters are parentheses, brackets, Origin braces, and the angle brackets of Type arguments and generic parameters in Type positions. A comparison `<` opens no delimiter, and Type arguments in an expression never span lines ([§F.9.3](#f93-type-arguments-or-less-than)).
 - Content continued inside a delimiter is indented one level per open delimiter beyond the active body or chain level. A matching closer may align with its opening line or with the content.
-- Outside delimiters, an expression continues onto the next line only by a leading-`.` chain line ([§F.4.6](#f46-attached-lists-and-leading-dot-lines)), and a header only by a leading `->` line. A trailing binary operator or `=` does not continue a line; the incomplete expression is an error. A line that starts with a binary operator does not continue the previous line.
+- Outside delimiters, an expression continues onto the next line only by a leading-`.` chain line ([§F.4.6](#f46-attached-lists-and-leading-dot-lines)), and a header only by a leading `->` line. A trailing binary operator or `=` does not continue a line; the incomplete expression is an error. An alias's Name, `=` and the start of its target therefore share one line. A line that starts with a binary operator does not continue the previous line.
 - Inside a delimiter, and outside any body nested in it, a continuation line may start with a binary operator, which continues the expression. A leading `+` or `-` there is binary when an operand precedes it in the same element.
 - A leading `->` continues a function or accessor header only where its grammar still expects `->`, one level deeper than the header baseline. It does not change the baseline. Content of a delimiter opened on the `->` line is indented one level beyond that line. The next effective line at or above the `->` line's level starts the body or the next item.
 
@@ -222,8 +221,17 @@ let ok = (ready
     and enabled)        // Continues inside the parentheses
 let diff = (a
     - b)                // Binary subtraction
+func identity(
+    value as
+    item: i32
+) -> i32 => item        // Continues inside the parameter delimiter
 let total = first +     // Error: incomplete; a line end does not continue outside delimiters
     second
+```
+
+```kimi
+alias Output =          // Error: the line end does not continue the alias
+    Kimi.Console
 ```
 
 ### F.4.4. Header expressions and delimiter regions
@@ -349,7 +357,7 @@ AttributePrefix      := Attribute (Attribute | NEWLINE)* ("#" "if" CompileCondit
 Access               := "public" | "internal" | "private" | "protected"
                       | "protected" "internal" | "private" "protected"
 QualifiedName        := Name ("." Name)*
-AliasDeclaration     := "alias" (Name "=>")? ContainerReference
+AliasDeclaration     := "alias" (Name "=")? ContainerReference
 GroupDeclaration     := Access? "group" Name ContainerBody
 RootGroupDeclaration := Access? "rootgroup" QualifiedName ContainerBody
 StructureDeclaration := Access? "open"? "struct" Name GenericParameters? OriginHeader?
@@ -371,7 +379,7 @@ EnumCase             := Name ("(" TrailingList<Type> ")")?
 
 - At the source root, `let` and `var` items are LocalBindings; which items each Container admits, nesting, and omitted or empty Container bodies are defined in [§6.1.1](../06-declarations-and-containers.md#611-source-root-and-nested-containers). An enum body remains nonempty after selection.
 - A root `SpecializationDeclaration` targets a function in the same SourceDocument execution scope ([§8.13.1](../08-generics-constraints-and-contracts.md#8131-declaration-and-target)).
-- Aliases appear only at the source root, before other items ([§18.2](../18-modules-and-dependencies.md#182-aliases)). `=>` in an alias introduces a reference, never a Body.
+- Aliases appear only at the source root, before other items ([§18.2](../18-modules-and-dependencies.md#182-aliases)). After `alias`, a Name followed by `=` makes a named alias, and anything else is an opening target.
 - Modifier order and recognition: [§F.3.3](#f33-declaration-modifiers).
 - The `#` forms are: `#` followed by `if`, `switch` or `case` is a directive ([§F.11](#f11-compile-time-directives)); `#` followed by a Name starting with a Lu character is an Attribute; any other `#Name` is an error. Attribute placement and targets are defined in [§6.7](../06-declarations-and-containers.md#67-attributes).
 
@@ -395,9 +403,8 @@ ContractItem         := FunctionRequirement | PropertyRequirement | AssociatedTy
                       | AssociatedTypeSpecification | EffectSpecification | ConstraintClause
                       | Directive<ContractItem>
 FunctionRequirement  := "unsafe"? "func" Name GenericParameters?
-                        ParameterList<RequirementParameter> ("->" Type)?
+                        ParameterList<PlainParameter> ("->" Type)?
                         RequirementConstraints?
-RequirementParameter := ParameterName ":" Type | ReceiverShorthand
 RequirementConstraints := IndentedList<ConstraintClause | OriginRelation | EffectClause>
 EffectClause         := "effect" EffectBound
 EffectSpecification  := "effect" ContractSelector "." Name EffectBound
@@ -469,11 +476,10 @@ FunctionItem         := Expression | LocalBinding | AttributedFunctionDefinition
                       | ConstraintClause | OriginRelation | EffectClause
                       | Directive<FunctionItem>
 SpecializationDeclaration := "specialize" "func" Name TypeArguments
-                             "(" TaskSlot? TrailingList<SpecializationParameter>? ")"
+                             "(" TaskSlot? TrailingList<PlainParameter>? ")"
                              ("->" Type)? ExecutableBody
-SpecializationParameter := Name ("=>" Name)? ":" Type | ReceiverShorthand
 OverrideDeclaration  := "override" "func" Name
-                        "(" TaskSlot? TrailingList<SpecializationParameter>? ")"
+                        "(" TaskSlot? TrailingList<PlainParameter>? ")"
                         ("->" Type)? FunctionBody
 ConstructorDeclaration := Access? "init" ParameterList<Parameter> BaseInitializer? FunctionBody?   // no Body only where [§22.1](../22-core-execution-and-foreign-functions.md#221-required-kimi-declarations) allows
 BaseInitializer      := ":" "base" "(" TaskSlot? TrailingList<Argument>? ")"
@@ -482,14 +488,15 @@ ParameterList<P>     := "(" TaskSlot? (TrailingList<P> | List<P>? "!" TrailingLi
 TaskSlot             := "task" ";"
 Parameter            := Attribute* ParameterCore
 ParameterCore        := ParameterName ":" Type ("=" Initializer)? | ReceiverShorthand
-ParameterName        := Name ("=>" Name)?
+PlainParameter       := ParameterName ":" Type | ReceiverShorthand
+ParameterName        := Name ("as" Name)?
 ReceiverShorthand    := "self"
 LocalBinding         := ("let" | "var") Name (":" Type)? ("=" Initializer)?
 Initializer          := "noinit" | Expression
 ```
 
 - A function body's leading region holds ConstraintClauses (with their effect lists), OriginRelations and, in an original virtual function, EffectClauses, in any order; the grammar admits them as items, and [§7.5](../07-functions-and-callable-values.md#75-function-constraints) restricts their placement, including the misplaced-Constraint error and the accessor and destructor limits.
-- `ReceiverShorthand` is valid only where [§7.3](../07-functions-and-callable-values.md#73-receivers) allows a receiver; the `!` boundary is defined in [§7.2.1](../07-functions-and-callable-values.md#721-argument-name-boundary).
+- `ReceiverShorthand` is valid only where [§7.3](../07-functions-and-callable-values.md#73-receivers) allows a receiver; the `!` boundary is defined in [§7.2.1](../07-functions-and-callable-values.md#721-argument-name-boundary), which also requires the two Names of a ParameterName to differ.
 - Which lists admit the task slot is defined in [§24.2.1](../24-suspension-and-asynchronous-tasks.md#2421-form).
 - A BodilessFunctionDeclaration has no body and appears only where [§22.6](../22-core-execution-and-foreign-functions.md#226-foreign-function-imports) (an import) or [§22.1](../22-core-execution-and-foreign-functions.md#221-required-kimi-declarations) (a Kimi declaration without a definition) allows; a Body that holds only a leading region is a FunctionBody. Explicit specializations follow [§8.13](../08-generics-constraints-and-contracts.md#813-explicit-full-function-specialization), constructors [§6.3](../06-declarations-and-containers.md#63-constructors), and `drop` [§16.3](../16-scope-exit-and-destruction.md#163-destruction-declarations).
 - An OverrideDeclaration is valid only as a member of a derived struct, directly or in a conditional-conformance Block ([§6.4.3](../06-declarations-and-containers.md#643-calls-and-conditional-slots)), and its leading region holds no ConstraintClause or EffectClause ([§6.4.1](../06-declarations-and-containers.md#641-declarations)).
@@ -497,7 +504,7 @@ Initializer          := "noinit" | Expression
 
 ```kimi
 func find(task; value: i32 ! start: i32, end: i32) -> isize => 0
-func scale(value: f64, by => factor: f64 = 2.0) -> f64 => value * factor
+func scale(value: f64, by as factor: f64 = 2.0) -> f64 => value * factor
 
 func fill()
     unsafe
@@ -742,7 +749,7 @@ DiscardStatement := "_" "=" Expression
 TestVerification := "$" ("expect" | "require") "(" Expression ("," "message" ":" Expression)? ")"
 ```
 
-- A SingleItem contains no declaration or directive. A TestVerification is a standalone item, never an operand ([§17.6](../17-failure-handling.md#176-test-verification-operations)).
+- `=>` introduces a SingleItem and has no other use. A SingleItem contains no declaration or directive. A TestVerification is a standalone item, never an operand ([§17.6](../17-failure-handling.md#176-test-verification-operations)).
 - Body semantics and the nonempty-body rule: [§14.2](../14-control-flow.md#142-bodies-and-evaluation-contexts), [§14.2.1](../14-control-flow.md#1421-body-forms).
 
 ```kimi

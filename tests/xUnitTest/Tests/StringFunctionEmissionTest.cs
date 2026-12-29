@@ -31,7 +31,7 @@ public class StringFunctionEmissionTest
         { "Local", "public func main()\n    func local(text: string) -> string => text@move\n    Console.writeLine(local(\"local\"))", "local\n", "local=1" },
         { "Empty", Echo + "Console.writeLine(echo(\"\"))", "\n", "=1" },
         { "UnusedBody", "func unused(text: string) -> string => text@move\nConsole.writeLine(\"ok\")", "ok\n", "ok=1" },
-        { "MixedAbi", "func f(! first => a: string, gap: (), n: i8, b: string, flag: bool, last => z: string) -> string\n    if flag and n == -7\n        Console.writeLine(a)\n        Console.writeLine(b)\n        return z@move\n    return \"bad\"\nConsole.writeLine(f(last: \"z\", b: \"b\", n: -7, gap: (), first: \"a\", flag: true))", "a\nb\nz\n", "a=1;b=1;z=1;bad=0" },
+        { "MixedAbi", "func f(! first as a: string, gap: (), n: i8, b: string, flag: bool, last as z: string) -> string\n    if flag and n == -7\n        Console.writeLine(a)\n        Console.writeLine(b)\n        return z@move\n    return \"bad\"\nConsole.writeLine(f(last: \"z\", b: \"b\", n: -7, gap: (), first: \"a\", flag: true))", "a\nb\nz\n", "a=1;b=1;z=1;bad=0" },
         { "ResultArgument", Echo + "Console.writeLine(echo(if true => echo(\"a\") else => echo(\"b\")))", "a\n", "a=1;b=0" },
         { "LoopResult", Echo + "func f(text: string) -> string\n    var n = 0\n    return loop\n        n += 1\n        if n < 3 => continue\n        exit echo(text@move)\nConsole.writeLine(f(\"loop\"))", "loop\n", "loop=1" },
         { "DeferredCalls", Echo + "var n = 0\nloop\n    defer => echo(\"deferred\")\n    n += 1\n    if n < 3 => continue\n    exit", string.Empty, "deferred=3" },

@@ -81,7 +81,7 @@ public sealed class HoverImprovementsTest
     [Fact]
     public void RenamedParameterUsesItsInternalBindingAndExternalDocumentationName()
     {
-        const string source = "/// - input: The argument.\nfunc inspect(input => value: i32) => value\n";
+        const string source = "/// - input: The argument.\nfunc inspect(input as value: i32) => value\n";
         var document = Project(source);
         var external = At(document, source.LastIndexOf("input", StringComparison.Ordinal));
         var internalName = At(document, source.IndexOf("value:", StringComparison.Ordinal));

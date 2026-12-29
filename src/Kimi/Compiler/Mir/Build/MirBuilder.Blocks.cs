@@ -97,7 +97,7 @@ internal sealed partial class MirBuilder
     // The value a body or a block's last item leaves in the destination: the item as its consumer takes it, a block's own result, or the
     // container's Unit after the item as a statement where the container completes (SPEC 7.1, 14.2). As a call's input that reserves
     // (input; MirCases.Reserves), which several bodies and exits write, the value goes through a temp of its own, moved there where the
-    // container completes, as an exit's secured value is, so no Ref writes the input (A5's lent, G136; DECISIONS R5-M72). Whether the
+    // container completes, as an exit's secured value is (G136). Whether the
     // body ends in its value rather than its end arrival (SPEC 14.9.1), which its construct's End takes.
     private bool Result(MirPlace destination, Koto item, Koto container, bool input)
     {
