@@ -294,7 +294,7 @@ public partial class ClosureResultOriginTest
             "contract Keeper\n    associate Kept\n    func kept(self: ref/Self) -> ref{self}/Self.Kept\n" +
             "struct Tag {origin a}\n    Self is Sized\n    public let at: ref{a}/i32\n    public init(at: ref{a}/i32) => self.at = at\n    public func size(self: ref/Self) -> i32 => self.at@follow\n" +
             "struct Box {origin a}\n    Self is Keeper\n    associate Kept is Tag{a}\n    public let tag: Tag{a}\n    public init(tag: Tag{a}) => self.tag = tag@move\n    public func kept(self: ref/Self) -> ref{self}/Tag{a} => self.tag@ref\n" +
-            "struct Shelf<T>\n    T is Keeper\n    T.Kept is Sized\n    public var item: T\n    public init(item: T) => self.item = item@move\n    public computed first: ref/T\n        get() -> ref/T => self.item@ref\n    public computed size: i32\n        get() -> i32 => self.item.kept().size()\n        set(value: i32) -> () => ()\n" +
+            "struct Shelf<T>\n    T is Keeper\n    T.Kept is Sized\n    public var item: T\n    public init(item: T) => self.item = item@move\n    public computed first: ref/T\n        get() => self.item@ref\n    public computed size: i32\n        get() => self.item.kept().size()\n        set(value: i32) => ()\n" +
             "public func main()\n    let n = 5\n    var s = Shelf.init(Box.init(Tag.init(n@ref)))\n    s.size = 3\n    Console.writeLine(\"\\(s.first.kept().size()) \\(s.size)\")\n";
         CompilationTestHelper.AssertRecordsAtLines("property", Program, string.Empty);
     }
