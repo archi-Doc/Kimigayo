@@ -427,7 +427,7 @@ public sealed partial class Binding
             }
 
             var start = this.premiseRows.Count;
-            if (this.FirstRows(type, scope, this.premiseRows) is { Limited: true } limited)
+            if (this.FirstRows(type, scope) is { Limited: true } limited)
             {
                 subjects.Add((type, cases));
                 this.ReadIdentityLimit(use, scope, limited);

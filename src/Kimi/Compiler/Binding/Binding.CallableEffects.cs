@@ -45,7 +45,7 @@ public sealed partial class Binding
         var confined = false;
         var required = this.CallableContractType(signature, scope);
         var start = this.premiseRows.Count;
-        var classes = this.FirstRows(this.CallableContractType(type, scope), scope, this.premiseRows);
+        var classes = this.FirstRows(this.CallableContractType(type, scope), scope);
         for (var r = start; r < this.premiseRows.Count; r++)
         {
             // A Callable row's Clause is its Raw (ContractSolver's FirstRows over the index's (fact, fact) pairs); `|=` reads every row.

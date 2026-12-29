@@ -743,8 +743,8 @@ public class ArchitectureRulesTest
     // Every spelling of Complete is counted (an assignment, a return, an arm, an argument, a cast), the comparison in Reading included.
     // R7-C3a: W7, the identity classes' Completion member (DECISIONS R7-M20's amendment). R7-C2e2 e2-3a: W8, ReadSourceState
     // (SourceStates.cs); W6's meets in AvailableContractPremise and AvailableConstraintFact (ContractSolver.cs); and an outermost
-    // walk's start and admission (ContractSolver.Rows.cs; G1406: their one start is EnterRows, the frame both enter; G1406-30: the one
-    // admission is WalkComplete, read by each keeper, PremiseRefines and FirstRows, and by CloseRoot for a closure's filing, so
+    // walk's start and admission (ContractSolver.Rows.cs; G1406: their one start is StartWalk, which EnterRows and CloseRoot call; G1406-30: the one
+    // admission is WalkComplete, read by the rows' keeper, FirstRows, and by CloseRoot for a closure's filing, so
     // TypeIdentity's filing reads a serial and names no Completion).
     // R7-C2c2 c2-4a (review-impl-c24a B1, a row for the review): MemberOf's Complete where the view has no identity premise (no
     // table is read); with one it gives the table's W7.
