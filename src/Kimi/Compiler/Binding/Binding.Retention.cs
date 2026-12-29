@@ -86,9 +86,9 @@ public sealed partial class Binding
 
     // HandedFacts' answer, for each Contract reference the one premise that answers for the subjects that nothing names, and every part, with its
     // form, of the Types that an identity premise names.
-    private readonly HashSet<BoundConstraint> retentionHanded = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<BoundConstraint> retentionFacts = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<BindingSymbol, BoundConstraint> retentionOne = new(ReferenceEqualityComparer.Instance);
-    private readonly HashSet<BoundType> retentionNamed = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<BoundType> retentionNamedParts = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<BoundType> retentionReached = new(ReferenceEqualityComparer.Instance);
     private readonly List<BoundType> retentionWalk = new();
     private readonly HashSet<BoundType> retentionForms = new(ReferenceEqualityComparer.Instance);
@@ -366,7 +366,7 @@ public sealed partial class Binding
                 return false;
             }
 
-            foreach (var fact in this.retentionHanded)
+            foreach (var fact in this.retentionFacts)
             {
                 if (fact.Kind == ConstraintKind.Callable && this.AvailableConstraintFact(constraints, fact, out _))
                 {
@@ -597,9 +597,9 @@ public sealed partial class Binding
     // what the rest hands is not known.
     private bool HandedFacts(ConstraintEnvironment constraints, BindingScope scope)
     {
-        this.retentionHanded.Clear();
+        this.retentionFacts.Clear();
         this.retentionOne.Clear();
-        this.retentionNamed.Clear();
+        this.retentionNamedParts.Clear();
         for (var current = scope; current is not null; current = current.Parent)
         {
             foreach (var premise in current.Constraints?.IdentityFacts ?? [])
@@ -610,13 +610,13 @@ public sealed partial class Binding
         }
 
         var steps = 0;
-        this.retentionHanded.UnionWith(constraints.DirectFacts);
+        this.retentionFacts.UnionWith(constraints.DirectFacts);
         foreach (var (fact, from, _) in constraints.DerivedFacts)
         {
             if (!constraints.Holds(from))
             {
                 var step = fact.Subject != from.Subject;
-                if (!this.retentionHanded.Contains(from) || (step && !this.AnswersForItsReference(from, scope)))
+                if (!this.retentionFacts.Contains(from) || (step && !this.AnswersForItsReference(from, scope)))
                 {
                     continue;
                 }
@@ -627,7 +627,7 @@ public sealed partial class Binding
                 }
             }
 
-            this.retentionHanded.Add(fact);
+            this.retentionFacts.Add(fact);
         }
 
         return true;
@@ -635,13 +635,13 @@ public sealed partial class Binding
 
     // Whether something names the subject of a Contract premise, or it is the first of its reference that nothing names (HandedFacts).
     private bool AnswersForItsReference(BoundConstraint premise, BindingScope scope)
-        => this.retentionNamed.Contains(this.ClassForm(premise.Subject!, scope, out _)) ||
+        => this.retentionNamedParts.Contains(this.ClassForm(premise.Subject!, scope, out _)) ||
             (this.retentionOne.TryAdd(premise.Contract!, premise) || this.retentionOne[premise.Contract!] == premise);
 
     // Every part of a Type, the subject of each projection among them, as it is and by its form in `scope`, as one that something names (HandedFacts).
     private void Name(BoundType type, BindingScope scope)
     {
-        if (type.ContainsParameter && this.retentionNamed.Add(type))
+        if (type.ContainsParameter && this.retentionNamedParts.Add(type))
         {
             this.Name(this.ClassForm(type, scope, out _), scope);
             foreach (var part in type.Components)
