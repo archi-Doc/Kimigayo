@@ -123,36 +123,6 @@ An entry is a heading `## UC<n> <what the code is>`, numbered by the Coordinator
 - **Why it is not fixed:** the owner's word (DECISIONS Q87): the code is realistic, and no complete program of it compiles in any case. A finer question about the fixed Origin was tried once (DECISIONS Q76). It refuses a valid program, so no
   run can go wrong by it.
 
-## UC5 A requirement that builds a container of another parameter's associated Type
-
-- **Program:**
-
-  ```kimi
-  contract Grp
-      associate Place{origin o}
-
-  contract Give<E, F>
-      func pick<S>(self: ref/Self, e: E, q: ref{origin u}/i32) -> S
-          F is Grp
-          S is Array<F.(Grp).Place{u}>
-
-  func mid<X, F>(x: X, m: uniq{origin a}/Array<i32>, k: ref{origin b}/i32)
-      F is Grp
-      X is Give<ref{a}/Array<i32>, F>
-      let r = x.pick<Array<F.(Grp).Place{b}>>(m@follow@ref, k)
-      m@follow = [9, 9]
-      let n = r@move
-
-  public func main() => ()
-  ```
-
-- **Right by SPEC:** invalid (15.6.4): `S` is one with a Type that contains the projection `F.(Grp).Place{u}`, and `F` comes from the Contract reference as `E` does, so the result may hold what `e` brings; the write to `m` should be a
-  `ComparisonLoanConflict_Kd`.
-- **Today:** accepted since Q-1631 (W-724); refused before it. The same with a Tuple `(F.(Grp).Place{u}, i32)`. With the projection itself, `S is F.(Grp).Place{u}`, it is refused.
-- **Cause** (by reading): `Binding.WithWays` relates a projection with its own subject, but does not go on from the parts of a Type that a clause states to the arguments of the Contract reference that hands the requirement.
-- **Why it is not fixed:** no line says what such a program does: a result Type fixed by a clause as a container of an associated Type, with an Origin argument, of a parameter that the Contract alone has. No run shows harm: each of the 36
-  complete programs written for it is refused (`OwnershipDepthLimit_Kd`, PLAN G664).
-
 ## UC6 A clause that names the longer of two Origins of one call
 
 - **Program:**
@@ -1069,3 +1039,19 @@ public func main()
 - **Today** (dev W-728): accepted; prints 7. The same path in a parameter's Type, and `De`'s own nested struct, are refused.
 - **Cause:** a path's segment that stands before a base clause leaves its own header relation unasked (Binding, path resolution; not traced).
 - **Why it is not fixed:** one writes `Bs{p}.Mb`; no line says why the heir is named, whose relation the member cannot use. The base's own relations are asked (`g3784-a-i`, `-b-i`, refused), and the member's body believes only those.
+
+## UC59 A callable that takes a declared Type by value leads between two covariant Origins of it
+
+- **Programs:** `artifacts/units/f-repairs/percall/g4009/p/{by-val,by-tup}` and `rv2/p/ccov` (`F is Siz<Two<E>{u}>`, `size(x: A) -> i32`).
+- **Right by SPEC:** valid: 15.6.4 names invariant positions, and `u` is covariant there (a reviewer's reading, not blind).
+- **Today:** `ComparisonLoanConflict_Kd` (dev before Q-1779 too).
+- **Cause:** a value that is used up is read as one that may write at each Origin of its Type.
+- **Why it is not fixed:** a refusal without harm; no line says what a caller has of a callable that uses up a pair and gives a number while its list is written. By `ref` the same is accepted (`p/by-ref`).
+
+## UC60 A Copy premise at one Origin counts at another
+
+- **Programs:** `artifacts/units/f-repairs/percall/g4009/cop/p/nc-cross-i`: the caller states `S.(Scanner).Scan{c} is Copy` and reads a line at `b`.
+- **Right by SPEC:** invalid by the letter of 15.6.4 ("proven .. by the premises of the asking body").
+- **Today:** accepted (dev before Q-1779 too).
+- **Cause:** the premises are read without Origins where `Copy` is asked.
+- **Why it is not fixed:** no harm: a Type that is Copy at some Origins holds nothing to write through at any; no line says why a caller would know it of one line alone.

@@ -1590,3 +1590,5 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3610** (Middle, class 1) goes to UNSETTLED_CODE UC50: unrealistic, no harm (the Middle's sorting, `artifacts/units/repairs/m-class1/sort.md`).
   - **G3784** (Middle, class 1) goes to UNSETTLED_CODE UC51: unrealistic, no harm (the Middle's sorting, `artifacts/units/repairs/m-class1/sort.md`).
   - **G3443** (Middle, class 1) closes: its program is VALID by DECISIONS R7-M710 (`artifacts/units/repairs/m-class1/sort.md`).
+  - **G4009** (Middle, class 1, native in safe code) by Q-1779 (W-731, DECISIONS R7-M809): the places of a projection are those of its subject's arguments too.
+  - **G3947** (Middle, class 1, native in safe code) by Q-1779 (W-731, DECISIONS R7-M809, Q106): what an unseen body has at a fixed Origin comes to each projection of a fixed subject, and back; SPEC 15.6.4 says that the same input is included.
