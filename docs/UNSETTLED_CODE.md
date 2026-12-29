@@ -1055,3 +1055,35 @@ public func main()
 - **Today:** accepted (dev before Q-1779 too).
 - **Cause:** the premises are read without Origins where `Copy` is asked.
 - **Why it is not fixed:** no harm: a Type that is Copy at some Origins holds nothing to write through at any; no line says why a caller would know it of one line alone.
+
+## UC55 A circle of 25 conformances, each with two or more ways that lead on in it
+
+- **Programs:** `artifacts/units/rp-g3188/j709/small/sc/heirs3-{25,30,35}` and, with n ways each, `rp-g3188/rv8/p/cf16-v`.
+- **Right by SPEC:** each is decided (8.3.3); no limit is named.
+- **Today:** `heirs3-25` takes 10 s before Q-1754 and 25 s with it, `heirs3-30` 57 s and over 120 s, `heirs3-35` over 120 s on both, `cf16-v` over 60 s on both.
+- **Cause:** the ways of a circle are read along every path through it.
+- **Why it is not fixed:** no line says what 25 Types that each conform by two ways through the next one would do.
+
+## UC56 An heir that rests on a declared conformance which its own circle refuses
+
+- **Programs:** `artifacts/units/rp-g3188/j709/small/min/{m56o,m56r}-v`.
+- **Right by SPEC:** refused, by the one Error of the declared conformance (8.3.3, 8.6.2).
+- **Today:** that Error, and `Unsupported_Kd` beside it (since Q-1754).
+- **Cause:** the heir waits for a verdict that is withdrawn, and the wait ends as a form without a rule.
+- **Why it is not fixed:** generated programs; they are refused rightly, with one record too many.
+
+## UC57 Three uses of an input of a Function Type, of which one alone is owed
+
+- **Programs:** stored programs `159765BB7`, `6DF5278C9`, `76EE6DEB8`, `BD1F4882A`, `D8A3AE1A0`, `FC855A40C`.
+- **Right by SPEC:** by a blind word (.70) only the middle use is refused.
+- **Today:** all three are refused (dev before Q-1754 too).
+- **Cause:** what an input's formation gives is read for the whole signature, not for each use.
+- **Why it is not fixed:** no harm, and the programs are refused in any case; no ordinary program of the shape is known.
+
+## UC58 A second record at a declared conformance that holds by one way while another way names a failing one
+
+- **Programs:** `artifacts/units/q1754/ln/x/r-other`: `Rr` lacks a parameter; `Ry is Rum` is reported beside it.
+- **Right by SPEC:** one record, at `Rr` (23.1.2).
+- **Today:** `IncompatibleContractImplementation_Kd` at both (dev before Q-1754 too).
+- **Cause:** the failing way is not told from a way that is not proven when the declared conformance is judged.
+- **Why it is not fixed:** the program is refused rightly; the extra record names a real place of the same failure.
