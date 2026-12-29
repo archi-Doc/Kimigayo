@@ -496,6 +496,68 @@ public partial class CallOriginRelationTest
         }
     }
 
+    // The everyday form of the first row (the Coordinator's e4): a stage pushed into a pipe over references, by a `var`; the twin's stage may also hold a value at another Origin.
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("    k = n@move\n", "UnprovenOriginRelation_Kd: return p.push(k@move)")]
+    public void AStageIsPushedIntoAPipeOverReferences(string second, string expected)
+    {
+        var program = "contract Stage\nstruct Map<F, X, E>\n    Self is Stage when F is Callable<(X) -> E>\n    public let f: F\n    public let x: X\n    public let e: E\n" +
+            "struct Pipe<K>\n    K is Stage\n    public let k: K\n    public func push(self: ref/Self, k: K) -> i32 => 1\n" +
+            "func use(p: ref/Pipe<Map<((ref{origin a}/i32) -> i32), ref{a}/i32, i32>>, m: Map<((ref{a}/i32) -> i32), ref{a}/i32, i32>, n: Map<((ref{a}/i32) -> i32), ref{origin c}/i32, i32>) -> i32\n" +
+            $"    var k = m@move\n{second}    return p.push(k@move)\n{Main}";
+        CompilationTestHelper.AssertRecordsAtLines(second, program, expected);
+    }
+
+    // SPEC 8.9.2, 15.6.4 step 3 (PLAN G3923, G3921 (2)): a Type meets its Contract by a Callable or by an Origin relation, and the value of a `var` has the second way alone. The regions of the `var` serve the first before one is known to hold, so the
+    // use is at a limit; it is a fault of the program only where the relation is not known either. By an operator, whose use owes its premise beside the formation, alike. `let` in place of `var`: accepted.
+    [Theory]
+    [InlineData("var", "    p outlives q\n", "Unsupported_Kd")]
+    [InlineData("var", "", "UnprovenOriginRelation_Kd")]
+    [InlineData("let", "    p outlives q\n", "")]
+    [InlineData("let", "", "UnprovenOriginRelation_Kd")]
+    public void AUseWhoseOtherWayHoldsEndsInTheLimit(string kept, string relation, string expected)
+    {
+        const string ByCall = "ByCall when F is Callable<(X) -> i32>";
+        const string ByRead = "ByRead when R is Reader";
+        foreach (var (first, last) in new[] { (ByCall, ByRead), (ByRead, ByCall) })
+        {
+            foreach (var call in new[] { "pipe.push(k@move)", "pipe + (k@move, 2)" })
+            {
+                var program = "contract Reader\n    associate Item\nstruct Row {origin a, origin b}\n    Self is Reader\n    associate Item is ref{b}/ref{a}/i32\n    public let name: ref{a}/i32\n    public let key: ref{b}/i32\n" +
+                    "contract Stage\ncontract ByCall: Stage\ncontract ByRead: Stage\n" +
+                    $"struct Step<F, X, R>\n    Self is {first}\n    Self is {last}\n    public let f: F\n    public let x: X\n    public let r: R\n" +
+                    "struct Pipe<K>\n    K is Stage\n    Self is Addable<(K, i32)>\n    associate Output is i32\n    public let k: K\n    public func push(self: ref/Self, k: K) -> i32 => 1\n" +
+                    "    public func added(self: ref/Self, right: ref/(K, i32)) -> i32 => right.1\n" +
+                    "func use(p: ref/i32, q: ref/i32, pipe: ref/Pipe<Step<((ref{origin a}/i32) -> i32), ref{a}/i32, Row{a: p, b: q}>>, next: Step<((ref{a}/i32) -> i32), ref{origin c}/i32, Row{a: p, b: q}>) -> i32\n" +
+                    $"{relation}    {kept} k = next@move\n    return {call}\n{Main}";
+                CompilationTestHelper.AssertRecordsAtLines($"{first}, then {last}: {kept}, {relation}, {call}", program, expected.Length == 0 ? string.Empty : $"{expected}: return {call}");
+            }
+        }
+    }
+
+    // SPEC 8.9.2: a way that is itself open at the call (I is a PA in two ways, one by a relation, one over regions that have not closed) needs something yet, so the call owes the Callable of the way beside it.
+    [Theory]
+    [InlineData("    c outlives a\n", "")]
+    [InlineData("", "UnprovenOriginRelation_Kd: return mk(k@move)")]
+    public void AWayThatIsOpenFreesNoOther(string relation, string expected)
+    {
+        const string Called = "Ga when F is Callable<(X) -> i32>";
+        const string Open = "Gb when I is PA";
+        foreach (var (first, last) in new[] { (Called, Open), (Open, Called) })
+        {
+            var program = "contract HasItem\n    associate Item\ncontract Eats<E>\ncontract PA\ncontract CA: PA\ncontract CB: PA\ncontract Gives\ncontract Ga: Gives\ncontract Gb: Gives\n" +
+                "struct Two {origin p, origin q}\n    Self is HasItem\n    associate Item is ref{q}/ref{p}/i32\n    public let x: ((ref{p}/i32) -> ref{p}/i32)\n    public let y: ((ref{q}/i32) -> ref{q}/i32)\n" +
+                "struct It {origin s}\n    Self is Eats<ref{s}/i32>\n    public let y: ((ref{s}/i32) -> ref{s}/i32)\n" +
+                "struct In<T, G, X>\n    Self is CA when T is HasItem\n    Self is CB when G is Eats<X>\n    public let t: T\n    public let g: G\n    public let x: X\n" +
+                $"struct W<F, X, I>\n    Self is {first}\n    Self is {last}\n    public let f: F\n    public let x: X\n    public let i: I\n" +
+                "func mk<K>(k: K) -> i32\n    K is Gives\n    return 1\n" +
+                "func f(k0: W<((ref{origin a}/i32) -> i32), ref{a}/i32, In<Two{p: p, q: q}, It{e}, ref{a}/i32>>, k1: W<((ref{a}/i32) -> i32), ref{origin c}/i32, In<Two{p: p, q: q}, It{e}, ref{a}/i32>>, " +
+                $"u: ref{{origin p}}/i32, w: ref{{origin q}}/i32, z: ref{{origin e}}/i32) -> i32\n{relation}    var k = k0@move\n    k = k1@move\n    return mk(k@move)\n{Main}";
+            CompilationTestHelper.AssertRecordsAtLines($"{first}, then {last}: {relation}", program, expected);
+        }
+    }
+
     // SPEC 8.2.3, 8.6.1, 15.6.4 (PLAN G3250, G710): a comparison keeps the receiver's Origins at the positions that the compared Types name, and no other: X, in no compared Type, takes the argument's, by a method
     // and by an operator. evidence: the comparison is a premise of the path that proves the clause; element: the Iterator is a parameter, so its premise compares.
     [Theory]

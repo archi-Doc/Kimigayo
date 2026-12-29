@@ -575,7 +575,7 @@ public readonly record struct BindingObligation(BindingObligationKind Kind, Koto
     // The Semantics cases that require the relation (above). The region graph records it in the same cases (Binding.BoundOf).
     internal RegionCases Cases { get; init; }
 
-    // OriginRelation.OnOpenPath: a use that the Final check refuses has not the path, so the row asks nothing (PrepareOriginRows).
+    // OriginRelation.OnOpenPath: a use that the Final check refuses has not the path, so the row asks nothing (PrepareOriginRows); a Callable's row of one of several ways alike (AddWays).
     internal bool OnOpenPath { get; init; }
 
     // A Callable comparison's row (Binding.LeavesBodyRows, PLAN G492-a (ii)): its ends are read as the comparison reads them, a `let`

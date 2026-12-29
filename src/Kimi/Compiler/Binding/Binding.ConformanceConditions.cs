@@ -88,7 +88,7 @@ public sealed partial class Binding
     // (PublishConformanceConditions).
     private readonly List<(BoundConformancePath Path, BoundType Projection, BoundType? Inputs)> restingSubjects = new();
 
-    // The uses whose paths leave different conditions by what the regions of the body decide (AddEvidenceRows): what each owes is judged once they are known (JudgeOpenUses).
+    // The uses whose paths leave different conditions by what the regions of the body decide (AddEvidenceRows), and those that owe a Callable of one of several ways (AddWays): what each owes is judged once they are known (JudgeOpenUses).
     private readonly List<(BoundType? Formed, BoundConstraint? Constraint, EvidenceUse At, List<OriginRelation> Owed)> undecidedUses = new();
 
     // SPEC 8.6.2, 8.9.2 (PLAN G3127): the inherited paths that a verification which knows the pass's columns refuses: no way in them (StandsAtItsType).
@@ -1642,7 +1642,7 @@ public sealed partial class Binding
         this.statedCallableRows.Clear();
     }
 
-    // The rows that a use owes of the formation of `formed`, or else of the evidence for `constraint`. One whose paths leave different ones by what is open is kept for
+    // The rows that a use owes of the formation of `formed`, or else of the evidence for `constraint`. One whose paths leave different ones by what is open, or that owes a Callable of one of several, is kept for
     // the Final check (undecidedUses), but for a trial's, which owes nothing; what a relation of any of them may supply (SPEC 15.8.2) it supplies here, since the Type
     // that a nested body publishes reads it (RecordSupply).
     private List<OriginRelation> OwingRows(BoundType? formed, BoundConstraint? constraint, in EvidenceUse at)
@@ -1650,10 +1650,11 @@ public sealed partial class Binding
         var (enclosing, open) = (this.evidenceAwaits, this.openRows);
         (this.evidenceAwaits, this.openRows) = ([], []);
         var rows = formed is null ? this.EvidenceOf([constraint!], at) : this.FormationEvidence(formed, at);
-        if (this.evidenceAwaits.Remove(new(Undecided: true)) && this.RecordsFacts)
+        var undecided = this.evidenceAwaits.Remove(new(Undecided: true));
+        if (this.RecordsFacts && (undecided || rows.Exists(static x => x is { Compared: true, OnOpenPath: true })))
         {
             this.undecidedUses.Add((formed, constraint, at with { Late = false, Supplies = false, Closed = this.formingBody }, rows));
-            for (var i = 0; i < this.openRows.Count && !at.Stated; i++)
+            for (var i = 0; undecided && i < this.openRows.Count && !at.Stated; i++)
             {
                 this.FormBodyRelation(EvidenceRow(this.openRows[i], at.Use) with { SupplyOnly = true });
             }
@@ -1662,6 +1663,32 @@ public sealed partial class Binding
         enclosing.UnionWith(this.evidenceAwaits);
         (this.evidenceAwaits, this.openRows) = (enclosing, open);
         return rows;
+    }
+
+    // SPEC 8.9.2, 15.2.3 (PLAN G3923, G3921): whether a use whose regions have closed, which owes `owed` of the formation of `formed` or else of `constraint`, has a way by a Callable that does not hold there, while without
+    // that way its evidence is proven and all that it owes holds; null where no row fails. Which way a region's candidate has to serve is chosen before one is known to hold, so such a use is at a limit; otherwise the rows that fail are the body's judge's.
+    private bool? RestsOnAnother(BoundType? formed, BoundConstraint? constraint, in EvidenceUse at, List<OriginRelation> owed)
+    {
+        var (use, scope) = (at.Use, at.Scope);
+        var failed = owed.FindAll(row => !Holds(row));
+        if (failed.Count == 0 || failed.Exists(static row => row is not { Compared: true, OnOpenPath: true }))
+        {
+            return failed.Count == 0 ? null : false;
+        }
+
+        var left = failed.ConvertAll(row => this.Stamped(EvidenceRow(row, use))).ConvertAll(static row => (row.Body, row.Longer!, row.Shorter!, row.Cases)).Distinct()
+            .Where(this.callableRows.ContainsKey).Select(key => (Key: key, Row: this.callableRows[key])).ToList();
+        left.ForEach(x => this.callableRows.Remove(x.Key));
+        var stands = (formed is null ? [constraint!] : this.FormationAtoms(formed)).TrueForAll(atom => this.ProveConstraint(this.ContractConstraint(atom, scope, self: null), scope, use) == ConstraintProof.Proven) &&
+            this.OwingRows(formed, constraint, at).TrueForAll(Holds);
+        left.ForEach(x => this.callableRows.Add(x.Key, x.Row));
+        return stands;
+
+        // As the body's judge reads it: a closed region at the shorter end is its candidate (SPEC 15.6.5).
+        bool Holds(OriginRelation row) => Outlives(row.Longer, row.Shorter, row.Cases.Fixed) && (!row.Equality || Outlives(row.Shorter, row.Longer, row.Cases.Fixed));
+
+        bool Outlives(BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition)
+            => this.JudgeOriginRelation(longer, this.PresentMeet(this.LocalRegionSources(shorter), this.RegionBody(shorter), condition) ?? shorter, use, this.formingBody, condition) == OriginJudgment.Proven;
     }
 
     // The rows of `atoms`, each once: one walk, apart from one in progress whose proof formed a Type or compared a callable.
@@ -2028,13 +2055,13 @@ public sealed partial class Binding
 
     // SPEC 8.9.2: adds to `rows`, those of one atom or of one `or`, what `ways`, the paths to it or its alternatives, leave to the reader of `at`, and what that rests on; where
     // all are open, or the atom is (`open`), each row is marked (AddEvidenceRows). What a Callable condition needs (CallableRows) is no condition that its way leaves but what makes
-    // the way available: the use owes it, each way's, unless a way is Proven that needs nothing.
+    // the way available: the use owes it, each way's, unless a way is Proven that needs nothing, with nothing left open (Undecided: no row of a Callable is formed any more when that is judged, JudgeOpenUses). One of several ways is marked too: the use may rest on another (RestsOnAnother).
     private void AddWays(List<OriginRelation> rows, List<(List<OriginRelation> Rows, HashSet<EvidenceRest> Awaits, HashSet<BoundConstraint>? Open)> ways, bool open, in EvidenceUse at)
     {
         var reader = at;
-        if (!ways.Exists(static way => way is { Rows.Count: 0, Open: null } && Settled(way.Awaits)))
+        if (!ways.Exists(static way => way is { Rows.Count: 0, Awaits.Count: 0, Open: null }))
         {
-            ways.ForEach(way => Join(rows, way.Rows.FindAll(static x => x.Compared)));
+            ways.ForEach(way => Join(rows, way.Rows.FindAll(static x => x.Compared).ConvertAll(x => x with { OnOpenPath = x.OnOpenPath || ways.Count > 1 })));
         }
 
         ways = ways.ConvertAll(static way => way with { Rows = way.Rows.FindAll(static x => !x.Compared) });
@@ -2057,7 +2084,7 @@ public sealed partial class Binding
 
         for (var i = 0; open && i < rows.Count; i++)
         {
-            rows[i] = rows[i] with { OnOpenPath = !rows[i].Compared };
+            rows[i] = rows[i] with { OnOpenPath = !rows[i].Compared || rows[i].OnOpenPath };
         }
     }
 
