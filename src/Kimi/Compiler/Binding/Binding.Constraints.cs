@@ -1037,12 +1037,8 @@ public sealed partial class Binding
         }
 
         var verdict = structural == ConstraintProof.Error || (positive && negative) ? ConstraintProof.Error : positive ? ConstraintProof.Proven : negative ? ConstraintProof.Refuted : ConstraintProof.Unknown;
-        if (verdict == ConstraintProof.Error && !normalized.HasError)
-        {
-            this.ScopeReads.Error ??= this.MetContradiction(normalized, scope); // SPEC 8.2.3 ("never again at uses")
-        }
-
-        return this.SpokenVerdict(normalized, scope, verdict); // R7-C3 (F's C2 ruling 278): the Failed premises that speak to it
+        // R7-C3 (F's C2 ruling 278): the Failed premises that speak to it; an invalid proposition rests on its own operands (SPEC 8.2.3, "never again at uses").
+        return normalized.HasError ? verdict : this.SpokenVerdict(normalized, scope, verdict);
     }
 
     // W1 (ContractSolver's Completion): Complete with nothing to normalize, else the meet of the parts'; a Callable fact's required

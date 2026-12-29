@@ -53,7 +53,7 @@ public partial class TypeIdentityTest
             { "pair-adapt-i", Pair + $"{Head}\n{Both}    var z = x@move\n    let y = z@s\n{Late}", "InvalidConstraint_Kd: let y = z@s" },
             { "pair-follow-i", Pair + $"{Head}\n{Both}    let r = x@follow@ref\n{Late}", "InvalidConstraint_Kd: let r = x@follow@ref" },
             { "pair-need-i", Pair + $"func f<s/U, T>(x: s/U, p: {First}, q: {Second}) -> i32\n{Both}    return need(x@move)\n", "InvalidConstraint_Kd: return need(x@move)" },
-            { "pair-near-i", Pair + "func f<s/U, T>(n: i32, t: ref/T) -> i32\n    T is Rb<s/U>\n    T is Ow<s/U>\n    return n\n", "InvalidConstraint_Kd: func f<s/U, T>(n: i32, t: ref/T) -> i32 | InvalidConstraint_Kd: T is Rb<s/U> | InvalidConstraint_Kd: T is Ow<s/U>" },
+            { "pair-near-i", Pair + "func f<s/U, T>(n: i32, t: ref/T) -> i32\n    T is Rb<s/U>\n    T is Ow<s/U>\n    return n\n", "InvalidConstraint_Kd: func f<s/U, T>(n: i32, t: ref/T) -> i32" },
         };
 
         static string Two(string stated)

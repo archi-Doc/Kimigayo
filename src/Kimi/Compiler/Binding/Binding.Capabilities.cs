@@ -298,8 +298,7 @@ public sealed partial class Binding
                 this.ScopeReads.Limit ??= this.ConstraintScope(type.Rest!).FailedCause(type.Rest!);
             }
 
-            var proof = this.EndProof(this.OperandContexts(type).Invalid ? ConstraintProof.Error
-                : this.Supply(this.Proposition(type, intrinsic), scope).Positive ? ConstraintProof.Proven : ConstraintProof.Unknown);
+            var proof = this.EndProof(this.OperandContexts(type).Invalid ? ConstraintProof.Error : this.Supply(this.Proposition(type, intrinsic), scope).Verdict(scope));
 
             // SPEC 15.2.3, Unresolved projections (DECISIONS R7-M595): in a proof of `is Owned`, a projection `P.(C).A(o...)` in a call signature
             // counts as Owned also when every Origin in OwnedOrigins(P) and every `o...` is `static` (those that the signature quantifies
@@ -945,8 +944,7 @@ public sealed partial class Binding
     // its premises alone.
     private ConstraintProof SymbolicCapability(CapabilityWork work)
     {
-        var negative = false;
-        var positive = this.Supply(this.Proposition(work.Type, work.Intrinsic), work.Scope).Positive; // SPEC 8.3.2's refinement row (ContractSolver).
+        var evidence = this.Supply(this.Proposition(work.Type, work.Intrinsic), work.Scope); // SPEC 8.3.2: both polarities; ContractSolver's refinement row.
         if (TryPairLayer(work.Type, out var pair, out _))
         {
             var admitted = this.AdmittedSemantics(pair, work.Scope);
@@ -989,12 +987,9 @@ public sealed partial class Binding
                 cases = CommonVerdict(cases, proof);
             }
 
-            positive |= cases == ConstraintProof.Proven;
-            negative |= cases == ConstraintProof.Refuted;
+            evidence = new() { Positive = evidence.Positive || cases == ConstraintProof.Proven, Negative = evidence.Negative || cases == ConstraintProof.Refuted };
         }
 
-        // SPEC 10.1: evidence for and against in a selection's view may be of two Types, so it leaves the answer Unknown; what one Type's premises contradict, the
-        // proposition's own proof reads (ProveProposition) and the selected candidate owes.
-        return positive && negative ? work.Scope.ReadsNoOrigin ? ConstraintProof.Unknown : ConstraintProof.Error : positive ? ConstraintProof.Proven : negative ? ConstraintProof.Refuted : ConstraintProof.Unknown;
+        return evidence.Verdict(work.Scope);
     }
 }

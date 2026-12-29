@@ -119,9 +119,9 @@ public sealed partial class Binding
             {
                 var cases = this.TargetCases(type, scope, default);
                 return cases == SemanticsMask.None ? cases : cases == SemanticsMask.Owner ||
-                    this.ProveConstraint(type, this.Library.ObjectPayload, scope, site) == ConstraintProof.Proven ||
-                    this.ProveConstraint(type, this.Library.Sealed, scope, site) == ConstraintProof.Proven ||
-                    this.ProveConstraint(type, this.Library.PrimitiveInteger, scope, site) == ConstraintProof.Proven
+                    this.RequestCapability(type, this.Library.ObjectPayload, scope, site) == ConstraintProof.Proven ||
+                    this.RequestCapability(type, this.Library.Sealed, scope, site) == ConstraintProof.Proven ||
+                    this.RequestCapability(type, this.Library.PrimitiveInteger, scope, site) == ConstraintProof.Proven
                     ? SemanticsMask.Owner : this.AdmittedSemantics(type, scope);
             }
 
@@ -534,7 +534,7 @@ public sealed partial class Binding
     {
         var scope = this.PremiseScope(whole);
         var cases = this.ResultSemantics(whole, scope, site);
-        if (this.ProveConstraint(whole, this.Library.Copy, scope, site) != ConstraintProof.Proven)
+        if (this.RequestCapability(whole, this.Library.Copy, scope, site) != ConstraintProof.Proven)
         {
             return cases;
         }

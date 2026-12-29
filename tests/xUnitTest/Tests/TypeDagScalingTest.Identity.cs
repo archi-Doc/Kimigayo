@@ -451,18 +451,19 @@ public partial class TypeDagScalingTest
     }
 
     // SPEC 8.2.3, 8.3.2 (R7-C2c2 c2-2, Q-1666): M3's clause `Self.(Tree).Child.(Tree).Alias is Self.(Tree).Child`, supplied at every `T.(Tree).Child...`
-    // link, joins each `.(Tree).Alias` of the demand `T` + n times `.(Tree).Child.(Tree).Alias` to a shorter chain. The demand is a seed of the view's one
-    // table, so it adds nodes linear in n to a list that does not change. Valid: the demand is `T` + n times `.(Tree).Child`, which is M3, so Copy.
+    // link, joins each `.(Tree).Alias` of the demand `T` + n times `.(Tree).Child.(Tree).Alias` to a shorter chain. Each projection of the demand stands in
+    // the list of `T is M3`, so the view's one table has it already and a longer demand adds nothing. Valid: the demand is `T` + n times `.(Tree).Child`, which is
+    // M3, so Copy. `Tree` has two associated Types that are `Tree`, so 11 levels supply 2^12 premises (SPEC 8.3.3, DECISIONS Q104: 16 are past the limit).
     [Fact]
-    public void ADemandAlongAChainIsLinearInItsLinks()
+    public void ADemandAlongAChainAddsNothingToTheTable()
     {
-        var (w4, w8, w16) = (Work(4), Work(8), Work(16));
-        Assert.True(w16 - w8 <= 2 * (w8 - w4), $"{w4} at 4, {w8} at 8, {w16} at 16");
+        var (w1, w3, w5) = (Work(1), Work(3), Work(5));
+        Assert.True(w1 == w3 && w3 == w5, $"{w1} at 1, {w3} at 3, {w5} at 5");
 
         static long Work(int n)
         {
             var demand = "T" + string.Concat(Enumerable.Repeat(".(Tree).Child.(Tree).Alias", n));
-            var c = MinimalEmissionTest.Analyze(ContractChain.Expand("contract Tree[70]\n    associate Child is Tree\n    associate Alias is Tree\ncontract M3[70]: Tree, Copy\n" +
+            var c = MinimalEmissionTest.Analyze(ContractChain.Expand("contract Tree[11]\n    associate Child is Tree\n    associate Alias is Tree\ncontract M3[11]: Tree, Copy\n" +
                 "    Self.(Tree).Child is M3\n    Self.(Tree).Child.(Tree).Alias is Self.(Tree).Child\n" +
                 $"func twice<T>(value: {demand}) -> ({demand}, {demand})\n    T is M3\n    return (value, value)\npublic func main() -> ()\n    return\n"));
             Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));

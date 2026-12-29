@@ -6,8 +6,7 @@ namespace Kimi.Compiler;
 
 // Owns the facts of a constraint's operand Types: whether a part of an operand names a declaration whose context failed (Invalid) or is not
 // yet resolved (Unresolved), which a proof reads before it judges the proposition (JudgeConstraintAtom, the capability requests),
-// whether a part is an associated projection (an interned constraint's HasAssociatedProjection), and the parameters and projections
-// occurring in the operand Types (AbstractParts, the arithmetic direction check's seeds). Each walk visits a distinct part once per
+// and whether a part is an associated projection (an interned constraint's HasAssociatedProjection). Each walk visits a distinct part once per
 // query (DECISIONS BU-19). Reads binding states and their retained part causes; never binds or reports.
 public sealed partial class Binding
 {

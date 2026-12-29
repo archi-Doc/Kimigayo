@@ -189,6 +189,12 @@ public sealed partial class Binding
         internal bool Positive { get; init; }
 
         internal bool Negative { get; init; }
+
+        // Both is contradictory evidence (SPEC 8.3.2). SPEC 10.1: in a selection's view it may be of two Types, so it leaves the answer Unknown; what one Type's
+        // premises contradict, the proposition's own proof reads (ProveProposition) and the selected candidate owes.
+        internal ConstraintProof Verdict(BindingScope scope) => this.Positive
+            ? !this.Negative ? ConstraintProof.Proven : scope.ReadsNoOrigin ? ConstraintProof.Unknown : ConstraintProof.Error
+            : this.Negative ? ConstraintProof.Refuted : ConstraintProof.Unknown;
     }
 
     // C1 §5: whether an answer rests only on what is final in the pass (Complete) or not (Provisional, the zero). Internal as
@@ -435,11 +441,11 @@ public sealed partial class Binding
     // (its polarity); an identity premise of the same subject (identical through the classes, a constructed Type included), which
     // would decide every proposition about it; or an admitted-set premise on the binder of a pair layer of the subject (SPEC 8.3.4,
     // F's C2 ruling 281: `s is obj` decides `s/A`). The last two give no verdict of their own. Unless the valid facts give the verdict
-    // the speaking premises give, the answer is Error resting on the declaration's record; where none speaks, the valid facts decide.
-    // It answers the verdict at once while nothing failed (premiseFailures, the Failed state's census).
+    // the speaking premises give, the answer is Error resting on the declaration's record, and so is an Error that rests on nothing yet; where
+    // none speaks, the valid facts decide. It answers the verdict at once while nothing failed (premiseFailures, the Failed state's census).
     private ConstraintProof SpokenVerdict(BoundConstraint proposition, BindingScope scope, ConstraintProof verdict)
     {
-        if (verdict == ConstraintProof.Error || this.premiseFailures == 0)
+        if (this.premiseFailures == 0 || (verdict == ConstraintProof.Error && this.ScopeReads.Error is not null))
         {
             return verdict;
         }
@@ -470,7 +476,7 @@ public sealed partial class Binding
         }
 
         var spoken = positive ? (negative ? ConstraintProof.Error : ConstraintProof.Proven) : ConstraintProof.Refuted;
-        return failure is not null && verdict != spoken ? this.JoinOrSettle(ConstraintProof.Error, failure, null) : verdict;
+        return failure is null || (verdict == spoken && verdict != ConstraintProof.Error) ? verdict : this.JoinOrSettle(ConstraintProof.Error, failure, null);
 
         // An admitted-set premise (SemanticsPremise) on the binder of a pair layer of `type` or of one of its parts.
         static bool DecidesPairLayer(BoundConstraint premise, BoundType type)
@@ -492,54 +498,12 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.2.3, 23.1.2: the failure that contradictory evidence for a normalized proposition rests on: that of the view's premises that are the
-    // proposition or its negation, where each of them is Failed: the declaration whose premises met reported it. Null where a valid one is
-    // among them, or none is: the contradiction is the asker's own.
-    private PremiseFailure? MetContradiction(BoundConstraint proposition, BindingScope scope)
-    {
-        if (this.premiseFailures == 0)
-        {
-            return null;
-        }
-
-        var view = this.ViewOf(scope).Premises;
-        var negation = this.NegateConstraint(proposition);
-        int? serial = null;
-        PremiseFailure? met = null;
-        for (var current = view; current is not null; current = current.Parent)
-        {
-            if (current.Constraints is not { } environment)
-            {
-                continue;
-            }
-
-            foreach (var fact in environment.Facts)
-            {
-                var reading = this.Reading(fact, view, ref serial);
-                if (!this.SameProofPremise(reading, proposition) && !this.SameProofPremise(reading, negation))
-                {
-                    continue;
-                }
-
-                var failure = environment.IsFailed(fact) ? environment.FailedPremise : this.DerivedFailure(environment, fact);
-                if (failure is null)
-                {
-                    return null;
-                }
-
-                met ??= failure;
-            }
-        }
-
-        return met;
-    }
-
     // A row joins the look-up's: one row per Contract reference, and per proposition and stating scope for a leaf row. A row
     // derived again keeps the strongest availability with that derivation's Source, the earlier derivation's where they are equal
     // (the class header's Order).
     private void AddPremiseRow(PremiseRow row)
     {
-        ref var at = ref CollectionsMarshal.GetValueRefOrAddDefault(this.premiseRowsAt, row.Symbol is { } contract ? (contract, null) : (row.Clause!, row.Stated), out var met);
+        ref var at = ref CollectionsMarshal.GetValueRefOrAddDefault(this.premiseRowsAt, row.Symbol is { } contract ? (contract, null, null) : (null, row.Clause, row.Stated), out var met);
         if (!met)
         {
             at = this.premiseRows.Count;

@@ -267,7 +267,7 @@ public sealed partial class Binding
     // recorded, so no order of the declarations decides. Once in a pass: a Contract has one rank (HeaderRank). The error is one of the scope's
     // identity premise errors (identityRecorded), recorded beside those of its classes, so the Contract keeps its context
     // (KeepsPremiseErrorContext): its step, which comes later, judges its other premises as in a valid view. `Self is C` is its failed premise,
-    // so what asks it in the Contract rests on that record (MetContradiction).
+    // so what asks it in the Contract rests on that record (SpokenVerdict).
     private void JudgeContractSelves(BindingMode mode)
     {
         List<BindingScope>? refuted = null;

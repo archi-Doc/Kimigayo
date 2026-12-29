@@ -18,7 +18,7 @@ public sealed partial class Binding
     private readonly List<EvidenceView> enumerateOwned = new();
     private readonly List<(BindingScope Scope, BoundConstraint Raw, BoundConstraint Fact, BoundType At)> enumerateNormalized = new();
     private readonly List<PremiseRow> premiseRows = new(); // FirstRows' readers' rows, a stack of ranges
-    private readonly Dictionary<(object Row, BindingScope? Stated), int> premiseRowsAt = new(); // where the running look-up's rows stand (AddPremiseRow)
+    private readonly Dictionary<(BindingSymbol? Contract, BoundConstraint? Clause, BindingScope? Stated), int> premiseRowsAt = new(); // where the running look-up's rows stand (AddPremiseRow)
     private readonly List<BoundType> enumerateSpellings = new(); // AddSpellings' projections, a stack of ranges
     private Dictionary<EvidenceView, ViewIndex> enumerateIndex; // The running pass's Closure(view) entries.
     private Stack<ViewIndex> enumerateIndexPool; // The running pass's free entries.

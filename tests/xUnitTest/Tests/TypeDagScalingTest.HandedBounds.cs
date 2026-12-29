@@ -4,17 +4,18 @@ using Xunit;
 
 namespace XunitTest;
 
-/// <summary>SPEC 8.3.2, 15.6.4: the walk of the bounds that a contract hands goes on to the associated Types of each Contract, each
-/// associated declaration once per Contract reference. A Contract `G40` whose two associated Types are both `G39` has 2^40 projections in 80 declarations,
-/// so a walk of each projection would not end. Where each level doubles the references themselves, the walk ends at a bound.</summary>
+/// <summary>SPEC 8.3.2, 15.6.4: the walk of the bounds that a contract hands reads the premises of its scope, those that Contracts supply at any depth
+/// included. A Contract `Gn` whose two associated Types are both `G(n-1)` supplies 2^(n+1) premises, of which one subject answers for all that state one
+/// Contract reference and that nothing names. Where each level doubles the references themselves, the walk ends at a bound.</summary>
 public partial class TypeDagScalingTest
 {
+    // The size stays under the premise limit (SPEC 8.3.3, DECISIONS Q104): 12 levels supply 8,191 premises, 16 are past it.
     [Theory]
     [InlineData("contract Vs<Z>\n    func see(self: ref/Self, v: ref{origin u}/i32)\n        Z is @U\n", "<S, E>", "s: ref/S, ", "    S is Vs<E>\n", "s.see(e)")]
     [InlineData("func low<Z>(v: ref{origin u}/i32)\n    Z is @U\n    ()\nfunc see<Z>(v: ref{origin u}/i32)\n    Z is @U\n    low<Z>(v)\n", "<E>", "", "", "see<E>(e)")]
     public Task ABoundIsReadOncePerAssociatedDeclaration(string callee, string own, string input, string premise, string call)
     {
-        const int Size = 40;
+        const int Size = 12;
         return Ends(
             string.Concat(Enumerable.Range(1, Size).Select(static i => $"contract G{i}<X>\n    associate L is G{i - 1}<X>\n    associate R is G{i - 1}<X>\n")) +
             callee.Replace("@U", $"G{Size}<ref{{u}}/i32>", StringComparison.Ordinal) +
@@ -27,7 +28,7 @@ public partial class TypeDagScalingTest
     [Theory]
     [InlineData(6, "")]
     [InlineData(12, "OwnershipDepthLimit_Kd see<E>(e)")]
-    [InlineData(40, "OwnershipDepthLimit_Kd see<E>(e)")]
+    [InlineData(40, "AnalysisLimit_Kd contract")] // SPEC 8.3.3 Limits: G16 is the first whose premises are past the limit (DECISIONS Q104).
     public Task ABoundWhoseReferencesDoubleIsReadToALimit(int size, string records)
         => Ends(
             string.Concat(Enumerable.Range(1, size).Select(static i => $"contract G{i}<X>\n    associate L is G{i - 1}<Option<X>>\n    associate R is G{i - 1}<Array<X>>\n")) +
@@ -77,8 +78,9 @@ public partial class TypeDagScalingTest
             string.Empty);
 
     // A clause whose Contract supplies its identity n steps on, and whose member names it there: the forms are asked over what the clause hands, each Type once. The Function parts of
-    // each prefix of the chain's names are read by a walk of their own, to a fixed depth (TyCtxt.HandedBound), so up to about 32 steps the work grows faster than the chain (1,647, 3,083 and 6,870
-    // at 8, 16 and 32); past it each step costs the same (10,808 at 48), which is what stands here.
+    // each prefix of the chain's names are read by a walk of their own, to a fixed depth (TyCtxt.HandedBound), so up to about 32 steps the work grows faster than the chain (1,612 and 4,263
+    // at 16 and 32); past it each step costs the same (7,065 at 48), which is what stands here. The classes count from the walk on: each `Ci` lists what it
+    // supplies, n - i premises, once at its declaration (SPEC 8.3.2).
     [Fact]
     public async Task AFormThatAClauseSuppliesByStepsIsReadOncePerStep()
     {
@@ -86,8 +88,9 @@ public partial class TypeDagScalingTest
         long[] work = [.. new[] { 16, 32, 48 }.Select(static n =>
         {
             var c = MirBuildTest.Compile("contract G0<X>\n    func put(self: uniq/Self, x: X)\n" + Steps(n));
+            var declared = c.Binding.IdentityClassWork;
             _ = c.BuildMir();
-            return c.Binding.RetentionWork + c.Binding.TermWalkWork + c.Types.HandedWork + c.Binding.IdentityClassWork;
+            return c.Binding.RetentionWork + c.Binding.TermWalkWork + c.Types.HandedWork + c.Binding.IdentityClassWork - declared;
         })];
         Assert.True(work[0] < work[1] && MirBorrowsTest.Grows(work, 1.1), $"work {string.Join(", ", work)}");
 

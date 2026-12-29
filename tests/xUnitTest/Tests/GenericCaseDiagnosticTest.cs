@@ -447,15 +447,16 @@ public sealed class GenericCaseDiagnosticTest
         Assert.Equal([nameof(DiagnosticCode.InvalidConstraint_Kd)], DiagnosticCorpus.Check(source).Diagnostics.Select(static x => x.Code).Distinct());
     }
 
-    // SPEC 8.3.4, 8.15.2, 23.1.2 (PLAN G1740): premises that empty a set are the one Error of a definition, wherever a use supplies them: a use
-    // of `V`'s member brings `s is owner` when it is bound (E2), behind a Closure or a local function that adapted at `s`, whose body no
-    // case of the emptied set verifies (InternalInvariant_Kd before), and in a member's own signature, whose `self: ref/Self` read the
-    // emptied set as a Type without a slot (UnsatisfiedOriginRelation_Kd before). A call whose candidate's own premises empty its set reads no
-    // misfit from it (NoApplicableOverload_Kd before): the call rests on the failed candidate.
+    // SPEC 8.2.3, 8.3.4, 8.15.2, 23.1.2 (PLAN G1740, Q-1666): premises that empty a set are the one Error of a definition, recorded once: at the clause where one
+    // is stated or handed, else at the first judgment that queries the set (`z@s`). A use supplies nothing: a member of `V` brings no premise of its own,
+    // so two sides that each stand two Contracts away and that nothing queries are no Error (Holder). No body of the emptied set gives a record of its
+    // own (InternalInvariant_Kd before), nor does a member's signature, whose `self: ref/Self` read the emptied set as a Type without a slot
+    // (UnsatisfiedOriginRelation_Kd before). A call whose candidate's own premises empty its set reads no misfit from it (NoApplicableOverload_Kd
+    // before): the call rests on the failed candidate.
     [Theory]
-    [InlineData("func f<s/U, T, V>(" + FarParameters + "    V is E2<s/U>\n    var z = x@move\n    let y = z@s\n    let g = func [y@move] () -> i32\n        " + FarUse + "        return 1\n    return g@move()\n", "2*InvalidConstraint_Kd")]
-    [InlineData("func f<s/U, T, V>(" + FarParameters + "    V is E2<s/U>\n    func g(a: s/U) -> i32\n        var z = a@move\n        let y = z@s\n        _ = y@move\n        return 1\n    " + FarUse + "    return g(x@move)\n", "3*InvalidConstraint_Kd")]
-    [InlineData("struct Holder<s/U, T>\n    T is E1<s/U>\n    public let n: i32\n    public init(n: i32) => self.n = n\n    public func g<V>(self: ref/Self, x: s/U, q: ref/V.(E2<s/U>).Y.(Ow<s/U>).Q, p: ref/T.(E1<s/U>).X.(Rb<s/U>).P) -> i32\n        V is E2<s/U>\n        return 1\n", "3*InvalidConstraint_Kd")]
+    [InlineData("func f<s/U, T, V>(" + FarParameters + "    V is E2<s/U>\n    var z = x@move\n    let y = z@s\n    let g = func [y@move] () -> i32\n        " + FarUse + "        return 1\n    return g@move()\n", "1*InvalidConstraint_Kd")]
+    [InlineData("func f<s/U, T, V>(" + FarParameters + "    V is E2<s/U>\n    func g(a: s/U) -> i32\n        var z = a@move\n        let y = z@s\n        _ = y@move\n        return 1\n    " + FarUse + "    return g(x@move)\n", "1*InvalidConstraint_Kd")]
+    [InlineData("struct Holder<s/U, T>\n    T is E1<s/U>\n    public let n: i32\n    public init(n: i32) => self.n = n\n    public func g<V>(self: ref/Self, x: s/U, q: ref/V.(E2<s/U>).Y.(Ow<s/U>).Q, p: ref/T.(E1<s/U>).X.(Rb<s/U>).P) -> i32\n        V is E2<s/U>\n        return 1\n", "clean")]
     [InlineData("struct Box\n    public let v: i32\n    public init(v: i32) => self.v = v\nfunc ks<s/W>(m: s/W, n: s/Option<Box>) -> i32\n    s is owner\n    s is ref\n    return 0\nfunc call<t/U>(m: t/U, u: U, o: Option<Box>) -> i32\n    t is owner or ref\n    return ks(u@move, o@move)\n", "1*InvalidConstraint_Kd")]
     [InlineData("contract Stored<s/U>\n    s is owner\ncontract Shelf<s/U>: Stored<s/U>\n    associate Slot\ncontract Store<s/U>\n    associate Main is Shelf<s/U>\nfunc peek<s/U, S>(x: s/U, store: ref/S) -> i32\n    s is ref\n    S is Store<s/U>\n    let slot: Option<ref/S.Main.Slot> = .None\n    let view = x@ref\n    _ = view\n    return 1\n", "1*InvalidConstraint_Kd")]
     [InlineData("contract Stored<s/U>\n    s is owner\ncontract Shelf<s/U>: Stored<s/U>\n    associate Slot\ncontract Store<s/U>\n    associate Main is Shelf<s/U>\nfunc peek<s/U, S>(x: s/U, store: ref/S) -> i32\n    s is ref\n    S is Store<s/U>\n    var count: i32 = 1\n    let view = count@s\n    let slot: Option<ref/S.Main.Slot> = .None\n    return view@follow\n", "1*InvalidConstraint_Kd")]

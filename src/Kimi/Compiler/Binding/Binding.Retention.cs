@@ -83,6 +83,12 @@ public sealed partial class Binding
     // (Reach), as a set and in the order reached (the walk's list: the signature's first), and the forms in the callee's view of the
     // Types the walk has walked (its set key only, never read outside the walk), reused.
     private readonly HashSet<(BoundType Subject, BindingSymbol Contract)> retentionContracts = new();
+
+    // HandedFacts' answer, for each Contract reference the one premise that answers for the subjects that nothing names, and every part, with its
+    // form, of the Types that an identity premise names.
+    private readonly HashSet<BoundConstraint> retentionHanded = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<BindingSymbol, BoundConstraint> retentionOne = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<BoundType> retentionNamed = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<BoundType> retentionReached = new(ReferenceEqualityComparer.Instance);
     private readonly List<BoundType> retentionWalk = new();
     private readonly HashSet<BoundType> retentionForms = new(ReferenceEqualityComparer.Instance);
@@ -303,8 +309,8 @@ public sealed partial class Binding
     // in its constraint scope and those enclosing it, each available Callable fact's signature and each requirement signature of each
     // available Contract fact on its subject (TyCtxt.RequirementSignatures: those the Contract itself declares; an inherited one is its
     // ancestor's fact's, which the premises supply too), any subject: the list holds what the premises supply at every depth (SPEC 8.3.2), so also a
-    // requirement without `self`, which the Type alone calls. Then, by the premises' rows (FirstRows; R7-C2c2 c2-3c), of each Type the contract
-    // reaches: each available Contract row's requirement signatures there and each available Callable row's signature, as the Type names them (through an
+    // requirement without `self`, which the Type alone calls (HandedFacts says which of the supplied ones). Then, by the premises' rows (FirstRows;
+    // R7-C2c2 c2-3c), of each Type the contract reaches: each available Contract row's requirement signatures there and each available Callable row's signature, as the Type names them (through an
     // identity, at a family's arguments; a row of a listed fact is the fact's). The contract reaches its own Types (`signature`, its declared inputs and
     // result) and those of each signature it hands, each component at any depth (Reach): a body holds a value of a Type only from them; and the
     // Types that the clauses of a contract without a body name (`named`). The premises are a finite list (SPEC 8.3.3), so few Types have rows and the
@@ -355,7 +361,12 @@ public sealed partial class Binding
                 continue;
             }
 
-            foreach (var fact in constraints.Facts)
+            if (!this.HandedFacts(constraints, scope))
+            {
+                return false;
+            }
+
+            foreach (var fact in this.retentionHanded)
             {
                 if (fact.Kind == ConstraintKind.Callable && this.AvailableConstraintFact(constraints, fact, out _))
                 {
@@ -577,6 +588,66 @@ public sealed partial class Binding
                 return way;
             default:
                 throw new InvalidOperationException($"No rule says what a use of {atom.Kind} proved (InternalInvariant).");
+        }
+    }
+
+    // SPEC 8.3.2, 15.6.4: the premises of a scope whose callables HandedSignatures lists. A written one, what it supplies, and what a handed one says of its
+    // own subject are handed. Of the premises that state one Contract reference of subjects that no identity premise of `scope` names, one answers for
+    // all: no node speaks of the others, whose number can be 2^n (`associate L is C`, `associate R is C` at each level). False past FlowBound such steps:
+    // what the rest hands is not known.
+    private bool HandedFacts(ConstraintEnvironment constraints, BindingScope scope)
+    {
+        this.retentionHanded.Clear();
+        this.retentionOne.Clear();
+        this.retentionNamed.Clear();
+        for (var current = scope; current is not null; current = current.Parent)
+        {
+            foreach (var premise in current.Constraints?.IdentityFacts ?? [])
+            {
+                this.Name(premise.Subject!, scope);
+                this.Name(premise.RequiredType!, scope);
+            }
+        }
+
+        var steps = 0;
+        this.retentionHanded.UnionWith(constraints.DirectFacts);
+        foreach (var (fact, from, _) in constraints.DerivedFacts)
+        {
+            if (!constraints.Holds(from))
+            {
+                var step = fact.Subject != from.Subject;
+                if (!this.retentionHanded.Contains(from) || (step && !this.AnswersForItsReference(from, scope)))
+                {
+                    continue;
+                }
+
+                if (step && ++steps > TyCtxt.FlowBound)
+                {
+                    return false;
+                }
+            }
+
+            this.retentionHanded.Add(fact);
+        }
+
+        return true;
+    }
+
+    // Whether something names the subject of a Contract premise, or it is the first of its reference that nothing names (HandedFacts).
+    private bool AnswersForItsReference(BoundConstraint premise, BindingScope scope)
+        => this.retentionNamed.Contains(this.ClassForm(premise.Subject!, scope, out _)) ||
+            (this.retentionOne.TryAdd(premise.Contract!, premise) || this.retentionOne[premise.Contract!] == premise);
+
+    // Every part of a Type, the subject of each projection among them, as it is and by its form in `scope`, as one that something names (HandedFacts).
+    private void Name(BoundType type, BindingScope scope)
+    {
+        if (type.ContainsParameter && this.retentionNamed.Add(type))
+        {
+            this.Name(this.ClassForm(type, scope, out _), scope);
+            foreach (var part in type.Components)
+            {
+                this.Name(part, scope);
+            }
         }
     }
 

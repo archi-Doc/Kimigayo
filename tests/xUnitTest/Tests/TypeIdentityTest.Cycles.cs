@@ -9,8 +9,8 @@ using Xunit;
 namespace XunitTest;
 
 // PLAN G881b (SPEC 8.2.3 Cycles and grounds, 8.3.2, 8.3.3, 8.5.2, 8.10, 15.6.4): an identity cycle through a projection
-// (`T.(Cy2).X.(Mid).Next is T`) is no error, and the rows of its Types are the least fixpoint of ContractSolver's walk
-// (EnumerateClosed), whichever Type a request enters first or spells.
+// (`T.(Cy2).X.(Mid).Next is T`) is no error, and the rows of its Types are those of the scope's list under
+// their class's key (SubjectKey), whichever Type a request asks first or spells.
 public partial class TypeIdentityTest
 {
     private const string CyclePrelude =
