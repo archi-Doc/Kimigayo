@@ -65,6 +65,9 @@ internal static partial class KimiLibraryCatalog
         new(KimiDeclarationId.MakeRc),
         new(KimiDeclarationId.MakeArc),
         new(KimiDeclarationId.Clone),
+        new(KimiDeclarationId.CloneWeak),
+        new(KimiDeclarationId.Downgrade),
+        new(KimiDeclarationId.Upgrade),
         new(KimiDeclarationId.Weak, Flags: EntryFlags.ManagedRepresentation),
         // SPEC 4.9.3, 4.9.5: the Array mutation operations, Kimigayo bodies declared inside the Array struct; SPEC 4.9.6 gives `reserve`,
         // `append`, `insert`, `pop`, `remove`, `swap` and `shrinkToFit` no user-code effect and `clear` the destruction of its elements.
