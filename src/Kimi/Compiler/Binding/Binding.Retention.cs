@@ -84,8 +84,8 @@ public sealed partial class Binding
     // Types the walk has walked (its set key only, never read outside the walk), reused.
     private readonly HashSet<(BoundType Subject, BindingSymbol Contract)> retentionContracts = new();
 
-    // HandedFacts' answer, for each Contract reference the one premise that answers for the subjects that nothing names, and every part, with its
-    // form, of the Types that an identity premise names.
+    // The premises that walk has read, for each Contract reference the one that answers for the subjects that nothing names (IsHanded), and every
+    // part, with its form, of the Types that an identity premise it has read names.
     private readonly HashSet<BoundConstraint> retentionFacts = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<BindingSymbol, BoundConstraint> retentionOne = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<BoundType> retentionNamedParts = new(ReferenceEqualityComparer.Instance);
@@ -309,7 +309,7 @@ public sealed partial class Binding
     // in its constraint scope and those enclosing it, each available Callable fact's signature and each requirement signature of each
     // available Contract fact on its subject (TyCtxt.RequirementSignatures: those the Contract itself declares; an inherited one is its
     // ancestor's fact's, which the premises supply too), any subject: the list holds what the premises supply at every depth (SPEC 8.3.2), so also a
-    // requirement without `self`, which the Type alone calls (HandedFacts says which of the supplied ones). Then, by the premises' rows (FirstRows;
+    // requirement without `self`, which the Type alone calls (IsHanded says which of the supplied ones). Then, by the premises' rows (FirstRows;
     // R7-C2c2 c2-3c), of each Type the contract reaches: each available Contract row's requirement signatures there and each available Callable row's signature, as the Type names them (through an
     // identity, at a family's arguments; a row of a listed fact is the fact's). The contract reaches its own Types (`signature`, its declared inputs and
     // result) and those of each signature it hands, each component at any depth (Reach): a body holds a value of a Type only from them; and the
@@ -354,65 +354,50 @@ public sealed partial class Binding
             this.Reach(type);
         }
 
-        for (var current = scope; current is not null; current = current.Parent)
+        this.retentionFacts.Clear();
+        this.retentionOne.Clear();
+        this.retentionNamedParts.Clear();
+        var (walked, steps, read) = (0, 0, -1);
+        while (read != this.retentionFacts.Count + this.retentionContracts.Count)
         {
-            if (current.Constraints is not { } constraints)
+            // Again while what the walk read since, a name or a Contract of a reached Type, can hand another premise.
+            read = this.retentionFacts.Count + this.retentionContracts.Count;
+            for (var current = scope; current is not null; current = current.Parent)
             {
-                continue;
-            }
-
-            if (!this.HandedFacts(constraints, scope))
-            {
-                return false;
-            }
-
-            foreach (var fact in this.retentionFacts)
-            {
-                if (fact.Kind == ConstraintKind.Callable && this.AvailableConstraintFact(constraints, fact, out _))
+                if (current.Constraints is not { } constraints)
                 {
-                    this.Hand(fact.Subject!, fact, handed);
+                    continue;
                 }
-                else if (fact is { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } &&
-                    this.AvailableConstraintFact(constraints, fact, out _) && !this.HandedContract(subject, contract, scope, handed))
-                {
-                    return false;
-                }
-            }
-        }
 
-        for (var i = 0; i < this.retentionWalk.Count; i++)
-        {
-            var type = this.retentionWalk[i];
-            if (!type.ContainsParameter || !this.retentionForms.Add(this.ClassForm(type, scope, out _)))
-            {
-                // A Type rooted in no parameter has no row (a closed proposition is never a premise); one the callee's view identifies
-                // with a walked Type has its rows and signatures (SPEC 8.2.3: FirstRows reads the class's rows).
-                // The form is claimed after the skip test, so a Type the walk skips claims none (F's OE-110).
-                continue;
-            }
-
-            var start = this.premiseRows.Count;
-            this.FirstRows(type, scope);
-            var end = this.premiseRows.Count; // A nested request's range is above it and gone when the request returns.
-            try
-            {
-                for (var r = start; r < end; r++)
+                foreach (var fact in constraints.DirectFacts)
                 {
-                    var row = this.premiseRows[r];
-                    if (row is { Available: true, Symbol: { } contract } && !this.HandedContract(type, contract, scope, handed))
+                    if (!this.HandedPremise(constraints, fact, scope, handed))
                     {
                         return false;
                     }
+                }
 
-                    if (row is { Available: true, Raw: null, Clause: { Kind: ConstraintKind.Callable } clause })
+                foreach (var row in constraints.DerivedFacts)
+                {
+                    if (this.retentionFacts.Contains(row.Fact) || !this.IsHanded(constraints, row, scope))
                     {
-                        this.Hand(type, clause, handed);
+                        continue;
+                    }
+
+                    steps += constraints.Holds(row.From) || row.Fact.Kind == ConstraintKind.TypeIdentity || row.Fact.Subject == row.From.Subject ? 0 : 1;
+                    if (steps > TyCtxt.FlowBound || !this.HandedPremise(constraints, row.Fact, scope, handed))
+                    {
+                        return false;
                     }
                 }
             }
-            finally
+
+            for (; walked < this.retentionWalk.Count; walked++)
             {
-                this.premiseRows.RemoveRange(start, this.premiseRows.Count - start);
+                if (!this.HandedRows(this.retentionWalk[walked], scope, handed))
+                {
+                    return false;
+                }
             }
         }
 
@@ -591,54 +576,40 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.3.2, 15.6.4: the premises of a scope whose callables HandedSignatures lists. A written one, what it supplies, and what a handed one says of its
-    // own subject are handed. Of the premises that state one Contract reference of subjects that no identity premise of `scope` names, one answers for
-    // all: no node speaks of the others, whose number can be 2^n (`associate L is C`, `associate R is C` at each level). False past FlowBound such steps:
-    // what the rest hands is not known.
-    private bool HandedFacts(ConstraintEnvironment constraints, BindingScope scope)
+    // A premise of a scope that HandedSignatures reads, once: its callables, or the names of an identity. False as HandedContract.
+    private bool HandedPremise(ConstraintEnvironment constraints, BoundConstraint fact, BindingScope scope, List<HandedCallable> handed)
     {
-        this.retentionFacts.Clear();
-        this.retentionOne.Clear();
-        this.retentionNamedParts.Clear();
-        for (var current = scope; current is not null; current = current.Parent)
+        if (!this.retentionFacts.Add(fact) || !this.AvailableConstraintFact(constraints, fact, out _))
         {
-            foreach (var premise in current.Constraints?.IdentityFacts ?? [])
-            {
-                this.Name(premise.Subject!, scope);
-                this.Name(premise.RequiredType!, scope);
-            }
+            return true;
         }
 
-        var steps = 0;
-        this.retentionFacts.UnionWith(constraints.DirectFacts);
-        foreach (var (fact, from, _) in constraints.DerivedFacts)
+        switch (fact.Kind)
         {
-            if (!constraints.Holds(from))
-            {
-                var step = fact.Subject != from.Subject;
-                if (!this.retentionFacts.Contains(from) || (step && !this.AnswersForItsReference(from, scope)))
-                {
-                    continue;
-                }
-
-                if (step && ++steps > TyCtxt.FlowBound)
-                {
-                    return false;
-                }
-            }
-
-            this.retentionFacts.Add(fact);
+            case ConstraintKind.Callable:
+                this.Hand(fact.Subject!, fact, handed);
+                return true;
+            case ConstraintKind.TypeIdentity:
+                this.Name(fact.Subject!, scope);
+                this.Name(fact.RequiredType!, scope);
+                return true;
+            default:
+                return fact.Contract is not { } contract || this.HandedContract(fact.Subject!, contract, scope, handed);
         }
-
-        return true;
     }
 
-    // Whether something names the subject of a Contract premise, or it is the first of its reference that nothing names (HandedFacts).
-    private bool AnswersForItsReference(BoundConstraint premise, BindingScope scope)
-        => this.retentionNamedParts.Contains(this.ClassForm(premise.Subject!, scope, out _)) ||
-            (this.retentionOne.TryAdd(premise.Contract!, premise) || this.retentionOne[premise.Contract!] == premise);
+    // SPEC 8.3.2, 15.6.4: whether HandedSignatures reads a supplied premise. What a written one supplies, and what a handed one says of its own subject or
+    // identifies, it reads. Of the premises that state one Contract reference of subjects that no identity names, one answers for all: no node speaks of the
+    // others, whose number can be 2^n (`associate L is C`, `associate R is C` at each level).
+    private bool IsHanded(ConstraintEnvironment constraints, DerivedFact row, BindingScope scope)
+    {
+        var (fact, from) = (row.Fact, row.From);
+        return constraints.Holds(from) || (this.retentionContracts.Contains((from.Subject!, from.Contract!)) &&
+            (fact.Kind == ConstraintKind.TypeIdentity || fact.Subject == from.Subject || this.retentionNamedParts.Contains(this.ClassForm(from.Subject!, scope, out _)) ||
+                this.retentionOne.TryAdd(from.Contract!, from) || this.retentionOne[from.Contract!] == from));
+    }
 
-    // Every part of a Type, the subject of each projection among them, as it is and by its form in `scope`, as one that something names (HandedFacts).
+    // Every part of a Type, the subject of each projection among them, as it is and by its form in `scope`, as one that something names (IsHanded).
     private void Name(BoundType type, BindingScope scope)
     {
         if (type.ContainsParameter && this.retentionNamedParts.Add(type))
@@ -649,6 +620,44 @@ public sealed partial class Binding
                 this.Name(part, scope);
             }
         }
+    }
+
+    // The callables of a reached Type's rows (HandedSignatures). False as HandedContract.
+    private bool HandedRows(BoundType type, BindingScope scope, List<HandedCallable> handed)
+    {
+        // A Type rooted in no parameter has no row (a closed proposition is never a premise); one the callee's view identifies
+        // with a walked Type has its rows and signatures (SPEC 8.2.3: FirstRows reads the class's rows).
+        // The form is claimed after the skip test, so a Type the walk skips claims none (F's OE-110).
+        if (!type.ContainsParameter || !this.retentionForms.Add(this.ClassForm(type, scope, out _)))
+        {
+            return true;
+        }
+
+        var start = this.premiseRows.Count;
+        this.FirstRows(type, scope);
+        var end = this.premiseRows.Count; // A nested request's range is above it and gone when the request returns.
+        try
+        {
+            for (var r = start; r < end; r++)
+            {
+                var row = this.premiseRows[r];
+                if (row is { Available: true, Symbol: { } contract } && !this.HandedContract(type, contract, scope, handed))
+                {
+                    return false;
+                }
+
+                if (row is { Available: true, Raw: null, Clause: { Kind: ConstraintKind.Callable } clause })
+                {
+                    this.Hand(type, clause, handed);
+                }
+            }
+        }
+        finally
+        {
+            this.premiseRows.RemoveRange(start, this.premiseRows.Count - start);
+        }
+
+        return true;
     }
 
     // A Contract premise's requirement signatures on its subject (HandedSignatures), once per (subject, Contract), each reached;
