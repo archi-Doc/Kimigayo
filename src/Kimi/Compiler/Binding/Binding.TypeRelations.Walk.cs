@@ -576,7 +576,7 @@ public sealed partial class Binding
             }
 
             var (subParts, supParts) = (this.owner.PartsOf(sub), this.owner.PartsOf(sup));
-            for (var i = 0; i < subParts.Origins.Count; i++)
+            for (var i = this.owner.OriginsRest(sub, sup, this.Site) ? subParts.Origins.Count : 0; i < subParts.Origins.Count; i++)
             {
                 var a = subParts.Origins[i];
                 var b = supParts.Origins[i];

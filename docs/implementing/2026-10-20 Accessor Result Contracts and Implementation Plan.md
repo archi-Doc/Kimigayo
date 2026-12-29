@@ -1,7 +1,7 @@
 # Accessor Result Contracts and Implementation Plan
 
 Specification change and implementation plan — 2026-10-20; revised 2026-12-28 against dev `95974d834` (after W-706).
-Open: nothing of it is integrated or frozen, and it claims no support.
+State: 一部取り込み. Its §9 and the second table of its §3 are in SPEC and frozen (W-728, [INTEGRATED](../archive/INTEGRATED.md)); the rest is open and claims no support.
 
 ## 1. Position
 
@@ -12,7 +12,7 @@ Open: nothing of it is integrated or frozen, and it claims no support.
 - **No question is open.** The owner has decided (§9, DECISIONS Q59) that neither a computed Property nor a Property
   requirement has an `origin` clause of its own.
 - **Start gate.** R9 is complete. By the owner's order of 2026-12-28 (DECISIONS Q56, landing with W-708) the simplification of
-  SPEC comes first, then the three plans of [docs/implementing](../implementing/README.md) beside one line of repair in each
+  SPEC comes first, then the three plans of [docs/implementing](README.md) beside one line of repair in each
   session, then the open proposals in four steps; this plan is the Front's in step 2 (DECISIONS Q57; §5.2). No unit of §5 begins
   before the owner orders it built and the file moves to that folder. Until then this text changes no SPEC, source or test.
 - **Notation.** The plan is written for the end state of the simplification: a relation is `a outlives b`, and `origin` only
@@ -256,13 +256,13 @@ All are in the Front's area (Syntax, Binding, diagnostics, Hover, the extension)
 | Work | Shared | Rule |
 | --- | --- | --- |
 | Q-1703, Q-1713 (the simplification) | the start of a clause in `Parser.Properties.cs`; every test text with a relation; Q-1713's rows of a clause in a computed Property | They land first. AR1 rewrites those rows |
-| [At Operations](<../implementing/2026-12-28 At Operations and Implementation Plan.md>) | AT2 to AT4: the same test files, by a tool | One right after the other, never in one window; the second records its base anew |
+| [At Operations](<2026-12-28 At Operations and Implementation Plan.md>) | AT2 to AT4: the same test files, by a tool | One right after the other, never in one window; the second records its base anew |
 | [As Naming](<../archive/Changes/2026-10-20 As Naming Syntax and Implementation Plan.md>) | its list of spans in the test texts; rows of `SyntaxForm.cs`, `DiagnosticRequirement.tinyhand`, `syntax.json` | It lands first |
-| [Introduction-Site Requirements](<2026-10-21 Introduction-Site Requirements and Implementation Plan.md>) | `FunctionKoto.cs`, `SyntaxForm.cs` | This plan first; no shared rule |
+| [Introduction-Site Requirements](<../proposals/2026-10-21 Introduction-Site Requirements and Implementation Plan.md>) | `FunctionKoto.cs`, `SyntaxForm.cs` | This plan first; no shared rule |
 | [Unlabeled Exit](<../archive/Changes/2026-10-17 Unlabeled Exit from Do B.md>) | `Binding.ValueContext.cs`, another function; a row with a setter in its tests | Any order; the row is written in, or converted to, the accessor form of the day |
-| [Named Conditions](<2026-12-26 Named Conditions and Implementation Plan.md>) | rows of `SyntaxForm.cs`, `DiagnosticRequirement.tinyhand`, `syntax.json` | Independent; the later one merges |
-| [Named Alias](<2026-10-16 Named Alias Declarations.md>) | none | Independent |
-| [Published Copy Verdicts](<../implementing/2026-11-03 Published Copy Verdicts Plan.md>) | none; the Copy proof of a stored getter stays | Independent |
+| [Named Conditions](<../proposals/2026-12-26 Named Conditions and Implementation Plan.md>) | rows of `SyntaxForm.cs`, `DiagnosticRequirement.tinyhand`, `syntax.json` | Independent; the later one merges |
+| [Named Alias](<../proposals/2026-10-16 Named Alias Declarations.md>) | none | Independent |
+| [Published Copy Verdicts](<2026-11-03 Published Copy Verdicts Plan.md>) | none; the Copy proof of a stored getter stays | Independent |
 | Parked branches of the three plans and of the repairs | accessors in their tests | Landed before, or converted by `carry.py` |
 | PLAN G1354 (a Property's access word stays pending) | `Parser.Properties.cs` | Independent; not repaired here |
 

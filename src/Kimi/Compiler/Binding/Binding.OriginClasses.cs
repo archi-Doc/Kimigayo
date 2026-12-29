@@ -28,7 +28,6 @@
 //   inferred result (Binding.ClosureResults.cs) and Owned's static check (Binding.OwnedConversions.cs); a receiver atom (ReceiverAtom)
 //   also by a Callable Constraint's record (Binding.CallableProofs.cs, ReportCallableConstraint), an Origin contract record
 //   (Binding.Diagnostics.cs, ReportOriginContract) and a value call's receiver dependence (Binding.ValueCalls.cs, HasEnvironmentOrigin).
-//   A raw anchor's modes (AnchorModes) are read by an adaptation's fit (FitsResult) and MirValidator's check of them (LendsRawShared).
 //   The walk's regions (CarriedWalk) are read by the view's ValueBinders (Binding.OriginRows.cs; RS-6b).
 // - Invariants: AnchorsTopIn reads only the atom's Body.
 //   Each class is decided here once, by one predicate that every reader shares; only SourcesIn, CarriedIn, CarriedWalk and
@@ -156,7 +155,7 @@ public sealed partial class Binding
 
     // SPEC 15.6.1: whether a relation is Refuted in `body`: its longer end is a finite Origin local to it and its shorter end fixed in it.
     internal static bool RefutesOriginRelation(BoundOrigin longer, BoundOrigin shorter, ExecutableBody body)
-        => (BodyLocalIn(longer, body) || (longer.Exclusive && FormedIn(longer, body))) && FixedIn(shorter, body);
+        => BodyLocalIn(longer, body) && FixedIn(shorter, body);
 
     // SPEC 15.8.2, 15.3.6, 15.3.5 (PLAN G1982): whether `origin` is the fixed Origin with no premise that a Closure's inferred result publishes
     // for a region of its body (FixedResultOrigin; the kind's other producer binds a Type). The body holds with it at `static`, so what a value
@@ -172,8 +171,7 @@ public sealed partial class Binding
     // Closure result's fixed Origin (FixedByResult). No Loan is held at either, so the retention's walks ask this too.
     internal static bool IsTop(BoundOrigin origin) => origin.Kind == OriginKind.Static || FixedByResult(origin);
 
-    // SPEC 15.6.5's raw sentence, 5.2.2: whether each anchor `origin` is or meets outlives every Origin in `body`, an exclusive borrow's
-    // every one not at `static` (OriginPremiseClosure.AtStatic): an anchor `body` formed
+    // SPEC 15.6.5's raw sentence, 5.2.2: whether each anchor `origin` is or meets outlives every Origin in `body`: an anchor `body` formed
     // does (RootOf's own-body row), and so does every anchor where no body is named; in a body that carries it, an anchor is a fixed Origin
     // with no premise (no pointer on its path states an Origin, RawAnchor).
     internal static bool AnchorsTopIn(BoundOrigin origin, ExecutableBody body)
@@ -192,24 +190,6 @@ public sealed partial class Binding
         }
 
         return true;
-    }
-
-    // SPEC 5.2.2, 15.2.3: the modes of the borrows whose raw anchors `origin` is or meets, of those `body` formed (BoundOrigin.Exclusive).
-    internal static (bool Shared, bool Exclusive) AnchorModes(BoundOrigin origin, ExecutableBody body)
-    {
-        if (origin.Kind == OriginKind.Anchor)
-        {
-            return origin.Body != body ? default : (!origin.Exclusive, origin.Exclusive);
-        }
-
-        var modes = default((bool Shared, bool Exclusive));
-        for (var i = 0; i < origin.Operands.Count; i++)
-        {
-            var operand = AnchorModes(origin.Operands[i], body);
-            modes = (modes.Shared || operand.Shared, modes.Exclusive || operand.Exclusive);
-        }
-
-        return modes;
     }
 
     // SPEC 15.6.5, 10.8 (Solving), 15.3.4: whether a relation formed in `body`, `source outlives target`, bounds `target` in the region
@@ -455,8 +435,8 @@ public sealed partial class Binding
 
     // SPEC 15.6.5: a finite Origin local to `body`, a Borrow's, whose bound is the body, or a meet with one. The judge splits a meet before it
     // asks (JudgeOriginRelation; LocalRegionSources holds operands, never a meet), so a meet here hides no other operand's failure. An
-    // enclosing body's Borrow is fixed in it, a pending atom neither. No raw Borrow's anchor is one (PLAN G2477): an exclusive one's bound
-    // excludes `static` alone, so a fixed Origin is not known to outlive it (RefutesOriginRelation names it itself).
+    // enclosing body's Borrow is fixed in it, a pending atom neither. No raw Borrow's anchor is one (PLAN G2477): it is an inferred
+    // region without a candidate.
     private static bool BodyLocalIn(BoundOrigin origin, ExecutableBody body)
     {
         if (origin.Kind == OriginKind.Projection)

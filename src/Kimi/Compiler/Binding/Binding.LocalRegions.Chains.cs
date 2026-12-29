@@ -683,19 +683,19 @@ public sealed partial class Binding
     // second record arises (23.1.2).
     private RelationNode NodeOf(BoundOrigin origin, ExecutableBody body)
     {
-        // Ends: a fixed Origin (an enclosing body's region too), a Borrow's Origin, an exclusive one's of a raw Place too (a finite Origin: 15.6.5), a
-        // call's region (its value is its sources), and a pending Origin that rests on no failure. Any other inner node is followed only: a `var`
-        // region, a `let` one, a shared raw Borrow's, a local input, an open call's, an omitted Origin.
+        // Ends: a fixed Origin (an enclosing body's region too), a Borrow's Origin, a call's region (its value is its sources), and a pending
+        // Origin that rests on no failure. Any other inner node is followed only: a `var`
+        // region, a `let` one, a raw Borrow's, a local input, an open call's, an omitted Origin.
         var inner = origin.Kind != OriginKind.Intersection && InnerNodeIn(origin, body) ? RelationNode.Inner : RelationNode.None;
-        return FixedIn(origin, body) || BodyLocalIn(origin, body) || this.FixedAtCall(origin) || (inner != RelationNode.None && origin.Exclusive) ? RelationNode.End | inner
+        return FixedIn(origin, body) || BodyLocalIn(origin, body) || this.FixedAtCall(origin) ? RelationNode.End | inner
             : this.Rests(origin) ? RelationNode.None
             : inner == RelationNode.None ? RelationNode.End : inner;
     }
 
-    // SPEC 15.3.6, 5.2.2: whether `origin`, or an operand of it, is an Origin of `body` that nothing but the body's relations orders: "a region
-    // without a candidate or a finite Origin whose bound excludes only `static`", so a raw Borrow's, shared or exclusive, or a `let` region whose
-    // declaration fixed no candidate. Those relations order it (OrderedInBody). SPEC 8.15.2 (RS-7f c2, R-6 (c)): a `let` region's "without a
-    // candidate" is a fact of the case whose borrows are `borrows` (FixedWithNoCandidate); null: in some case (the union, R-6 (f)). A call's
+    // SPEC 15.3.6, 5.2.2: whether `origin`, or an operand of it, is an Origin of `body` that nothing but the body's relations orders: a region
+    // without a candidate, so a raw Borrow's or a `let` region whose declaration fixed no candidate. Those relations order it (OrderedInBody).
+    // SPEC 8.15.2 (RS-7f c2, R-6 (c)): a `let` region's "without a candidate" is a fact of the case whose borrows are `borrows`
+    // (FixedWithNoCandidate); null: in some case (the union, R-6 (f)). A call's
     // region with a value by case is none: where it has no Origin it is read as the `let` region it names (PublishCallValue), which is ordered itself.
     private bool OrderedByBody(BoundOrigin origin, ExecutableBody body, BorrowPattern? borrows)
     {
@@ -711,9 +711,9 @@ public sealed partial class Binding
             : (borrows is { } at ? this.FixedWithNoCandidate(origin, at) : this.FixedWithNoEntry(origin) || (SlotRegion(origin) && CasedValue(this.Region(origin)))) && !EnclosingAtom(origin, body);
     }
 
-    // SPEC 15.3.6: whether `origin` is a region of `body` that is without a candidate whatever its row holds, a `let` local's or a shared raw Borrow's: it
+    // SPEC 15.3.6: whether `origin` is a region of `body` that is without a candidate whatever its row holds, a `let` local's or a raw Borrow's: it
     // gives a candidate that it bounds nothing (Meets), as an operand its own ends (OwnEnds), and a published position its sources (15.8.2).
-    private bool Stands(BoundOrigin origin, ExecutableBody body, BorrowPattern? borrows) => origin.Kind != OriginKind.Intersection && !origin.Exclusive && this.OrderedByBody(origin, body, borrows);
+    private bool Stands(BoundOrigin origin, ExecutableBody body, BorrowPattern? borrows) => origin.Kind != OriginKind.Intersection && this.OrderedByBody(origin, body, borrows);
 
     // SPEC 15.6.5 ("a meet with an operand that has no choice gives none"): whether `operand`, of a meet, is a region without a candidate, which gives its own ends in
     // its place: one that stands, or a call's that its call left so (Gives).
@@ -929,10 +929,7 @@ public sealed partial class Binding
     // SPEC 15.3.6: whether `region`, read by its upper bounds in the case, has a candidate by them, so that it reads its bounds (CaseAtoms) and nothing
     // stands in its place as an operand (OwnEnds); or has no position there (AtNoPosition), so that it is no operand.
     private bool HasUpperCandidate(BoundOrigin region, BorrowPattern borrows)
-        => this.AtNoPosition(region, borrows) || this.UpperBoundsGive(region, borrows);
-
-    // SPEC 15.3.6: whether the upper bounds of `region` give it a candidate in the case, whatever its positions there.
-    private bool UpperBoundsGive(BoundOrigin region, BorrowPattern borrows) => this.HasCandidateBy(region, false, borrows) && this.CandidateLasts(region);
+        => this.AtNoPosition(region, borrows) || (this.HasCandidateBy(region, false, borrows) && this.CandidateLasts(region));
 
     // SPEC 8.1.2, 15.3.6 ("a pair layer's outer Origin is a position only in the cases where its binder is a borrow"): whether `region` has positions,
     // but none in the case whose borrows are `borrows` (RegionRow.ExistsIn).

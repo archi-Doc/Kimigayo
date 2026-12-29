@@ -353,7 +353,7 @@ public sealed partial class Binding
             // `p@follow@uniq` or `p@follow@objuniq` (a handle's `h@objuniq`) is (SharedPathAccess, or InvalidAssignment for a binding), its
             // Type formed as lent at the receiver's referent with that Borrow's Origin (FollowOrigin, an owning handle's own Place
             // included) so its call is judged; the deferring caller records it (PLAN G453 (c), (d)).
-            adapted = this.BorrowType(pattern.Semantics, lentReferent, this.FollowOrigin(source.Node!, actual));
+            adapted = this.types.Reference(pattern.Semantics, lentReferent, this.FollowOrigin(source.Node!, actual));
             return this.RequireAcquisition(source.Node!, denied, pattern.IsObjectBorrow, deferAcquisition);
         }
 
@@ -394,8 +394,7 @@ public sealed partial class Binding
         // a pair layer's weakest case; a denied exclusive receiver is the arm's above), contained in the layers and in the view they reach
         // (FollowOrigin). The object column below adapts it as it adapts a stored view (a pair terminal at an object-borrow receiver is the
         // per-case arm's above), and the result is the receiver read through the layers. A followed pair top layer publishes its admitted set
-        // as the row does (RecordLayersFollow). The view reached names its Place's Origin; the result's own mode gives its (BorrowType). PLAN
-        // G1137, G179 (5).
+        // as the row does (RecordLayersFollow). The view reached names its Place's Origin. PLAN G1137, G179 (5).
         if (receiver && !explicitBorrow && pattern is { Semantics: SemanticsKind.Ref or SemanticsKind.Uniq or SemanticsKind.ObjRef or SemanticsKind.ObjUniq, Components: [var selfType] } &&
             this.LayerBelow(actual, scope) is { } stored && this.LayersTerminal(stored, scope) is var terminal && !this.ReachesReferent(terminal, selfType) &&
             this.ObjectCases(terminal, scope, out var terminalView) != SemanticsMask.None && this.SharedReferenceThroughLayers(actual, terminal, scope, out var follows) is not null)
@@ -407,7 +406,7 @@ public sealed partial class Binding
                 return false;
             }
 
-            adapted = this.BorrowType(adapted.Semantics, adapted.Components[0], origin);
+            adapted = this.types.Reference(adapted.Semantics, adapted.Components[0], origin);
             quality = ArgumentAdaptation.CrossSemanticsBorrow;
             kind = path is null ? ArgumentOperationKind.ReferenceRead : ArgumentOperationKind.BaseBorrow;
             if (recordPair)
@@ -515,7 +514,7 @@ public sealed partial class Binding
             (projected || (pattern.Semantics == SemanticsKind.Ref && this.ReachesReferent(view, declaringType))) &&
             this.LendsObjectReceiver(source.Node!, scope, objects, pattern.Semantics == SemanticsKind.Uniq))
         {
-            adapted = this.BorrowType(pattern.Semantics, reachedBase ?? view, this.PlaceOrigin(source));
+            adapted = this.types.Reference(pattern.Semantics, reachedBase ?? view, this.PlaceOrigin(source));
             quality = ArgumentAdaptation.CrossSemanticsBorrow;
             kind = projected ? ArgumentOperationKind.BaseBorrow : ArgumentOperationKind.PayloadProjection;
             return true;
@@ -544,7 +543,7 @@ public sealed partial class Binding
             referent = actual;
             quality = ArgumentAdaptation.CrossSemanticsBorrow;
             kind = ArgumentOperationKind.Borrow;
-            adapted = this.BorrowType(target, referent, this.SlotOrigin(source.Node!));
+            adapted = this.types.Reference(target, referent, this.SlotOrigin(source.Node!));
             return true;
         }
 
@@ -560,7 +559,7 @@ public sealed partial class Binding
             this.SharedReferenceThroughLayers(actual, pattern.Components[0], scope, out var layers) is { } reference &&
             (layers > 1 || (target == SemanticsKind.Ref && actual.Semantics == SemanticsKind.Uniq)))
         {
-            adapted = this.BorrowType(target, reference.Components[0], this.FollowOrigin(source, actual, layers));
+            adapted = this.types.Reference(target, reference.Components[0], this.FollowOrigin(source, actual, layers));
             quality = ArgumentAdaptation.CrossSemanticsBorrow;
             kind = layers > 1 ? ArgumentOperationKind.ReferenceRead : ArgumentOperationKind.Reborrow;
             if (recordPair)
@@ -638,7 +637,7 @@ public sealed partial class Binding
         }
 
         var dependency = !projected && kind == ArgumentOperationKind.Reborrow ? this.PathReborrowOrigin(source, actual.Origin) : this.PlaceOrigin(source);
-        adapted = this.BorrowType(target, referent, dependency);
+        adapted = this.types.Reference(target, referent, dependency);
         return true;
     }
 
@@ -685,7 +684,7 @@ public sealed partial class Binding
             return false;
         }
 
-        adapted = this.BorrowType(pattern.Semantics, actual.Components[0], this.BorrowOrigin(source, actual, pattern.Semantics));
+        adapted = this.types.Reference(pattern.Semantics, actual.Components[0], this.BorrowOrigin(source, actual, pattern.Semantics));
         return true;
     }
 

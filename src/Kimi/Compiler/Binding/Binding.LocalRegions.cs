@@ -1109,7 +1109,7 @@ public sealed partial class Binding
         return FollowedKind(origin);
     }
 
-    // SPEC 15.8.2: whether `origin` is a raw anchor that `body` formed, a source that gives no bound ("a shared raw Borrow gives the published Origin
+    // SPEC 15.8.2: whether `origin` is a raw anchor that `body` formed, a source that gives no bound ("a raw Borrow gives the published Origin
     // no bound and is not judged against it"): SourcesAbove's test of what it keeps.
     private static bool RawFormedIn(BoundOrigin origin, ExecutableBody body) => origin.Kind == OriginKind.Anchor && FormedIn(origin, body);
 
@@ -1847,7 +1847,7 @@ public sealed partial class Binding
     // candidate, as a bound that is another variable is that variable, "whose own candidate is read in turn", and each bound above it is checked against
     // that where it is recorded; but not one whose candidate stands (StandsIn, asked of that candidate, so the region is requested once), as what
     // stands above that never enters the region. A `let` region with a candidate is that candidate (15.6.5), and a pending slot is none, as the chain
-    // read has them. A raw anchor the body formed is a source that gives no bound: a shared raw Borrow "gives the published Origin no bound and is
+    // read has them. A raw anchor the body formed is a source that gives no bound: a raw Borrow "gives the published Origin no bound and is
     // not judged against it" (15.8.2). The reading every consumer gets (KeepBounds: PublishedEnd, SourcesInCase, SourcesOutlive, AnchorSources,
     // FittedSource through the resolved Type, and LeadsTo's) names none beside another source, and where raw Borrows are all that leads there,
     // for each Condition they are reached under the first the walk meets, which ClosureResults publishes as the call's own region
@@ -2283,7 +2283,7 @@ public sealed partial class Binding
     // SPEC 15.8.2, 15.3.6, 8.15.2: the meet of the sources above `region` present in the case whose borrows are `borrows` (SourcesAbove), or, where that is null, of those
     // present in some case, read with every borrow, as a region above is its value there, and with none, which keeps each entry that leaves (JoinUnder): what a value compared
     // with them reads for a region that stands (SourcesImage) and a published position for a raw anchor (ClosureResults' AnchorSources, an input's too,
-    // interim until PLAN G2168); null with none, and where each stands: a shared raw Borrow "gives the published Origin no bound and is not judged
+    // interim until PLAN G2168); null with none, and where each stands: a raw Borrow "gives the published Origin no bound and is not judged
     // against it" (15.8.2).
     private BoundOrigin? SourcesInCase(BoundOrigin region, BorrowPattern? borrows, ExecutableBody body)
     {
@@ -2959,7 +2959,8 @@ public sealed partial class Binding
     // that set stands in the run's order whichever
     // member asks, so the row, its entries' order too, is each mate's own. A set that is a part of a split variable stands in the order of
     // the read that formed it (CaseMembers), and PositionValue reads that order (AboveCases: the first case wins), so each of its members
-    // fills its own row. A row reading its lower bounds has no mates: what a region is told to outlive is its own (ToldEnds).
+    // fills its own row. A row reading its lower bounds has no mates: what a region is told to outlive is its own (ToldEnds); that they are one
+    // the oracle reads from NextOfVariable.
     private (OriginVariance Reading, BoundOrigin? Opposite) CandidateEntries(BoundOrigin origin, BorrowPattern borrows, List<RegionEntry> into, List<BoundOrigin> mates)
     {
         var region = this.Region(origin);
@@ -3400,26 +3401,25 @@ public sealed partial class Binding
 
     // SPEC 15.3.6 ("an invariant one uses its upper bounds for the covariant candidate, else its lower bounds for the contravariant candidate"; "No candidate":
     // "read as what the row forms from them as recorded"): whether the case variable at `set`, which may read either side, reads its upper bounds: it has
-    // some there, and they give it a candidate (HasUpperCandidate of a member), or its lower bounds give it none either.
+    // some there, and one of them gives it a candidate (Gives, asked of the bounds from outside the variable, as a member's own answer comes back to the variable
+    // through its fellow and finds the lower bounds; PLAN G3984), or its lower bounds give it none either.
     private bool UsesUppers(int set, int variable, Koto? body)
     {
-        if (this.CaseBounds(set, variable, body).Count == 0)
+        var ((start, count), uses) = (this.CaseBounds(set, variable, body), true);
+        for (var i = start; !this.caseSets[set].Recorded && i < start + count; i++)
         {
-            return false;
-        }
-
-        var lower = false;
-        for (var k = set; k < this.caseSets.Count && this.caseSets[k].Set == set; k++)
-        {
-            if (this.HasUpperCandidate(this.caseSets[k].Member, this.caseSets[k].Borrows))
+            if (this.Gives(this.caseBounds[i], this.caseSets[set].Member.Body, this.caseSets[set].Borrows))
             {
                 return true;
             }
-
-            lower |= this.HasCandidateBy(this.caseSets[k].Member, true, this.caseSets[k].Borrows);
         }
 
-        return !lower;
+        for (var k = set; k < this.caseSets.Count && this.caseSets[k].Set == set; k++)
+        {
+            uses &= count != 0 && !this.HasCandidateBy(this.caseSets[k].Member, true, this.caseSets[k].Borrows);
+        }
+
+        return uses;
     }
 
     // SPEC 15.3.6 ("counted in each Semantics case"): the position of the case variable at `set` in its case: its members' joined (RegionRow.At).
@@ -4219,9 +4219,8 @@ public sealed partial class Binding
     // cycle of `root`, Tarjan's strongly connected sets over the upper bounds BoundAtoms reads, whose nodes are the regions ReadThrough
     // admits and `root`. An edge to an admitted atom not yet visited visits it; one to an open atom (on outlivesStack, so in the visit's
     // set) lowers the low link; any other atom (a fixed Origin, a region not admitted, a closed variable) marks the visit Bounded, but an
-    // own relation's, which is an edge alone (OwnEdge); and Always, where it stands in every case (RegionCases.IsEvery) and the upper bounds of the region give it a
-    // candidate (UpperBoundsGive, whose one kept answer reads what each bound gives, so no bound is asked apart; a region with no position at no borrow
-    // is not given one, unlike in HasUpperCandidate): a bound that is present gives none by itself (SPEC 15.3.6: "uses its upper bounds for the
+    // own relation's, which is an edge alone (OwnEdge); and Always, where it stands in every case (RegionCases.IsEvery) and gives a candidate
+    // (Gives, asked of the bound itself, as in UsesUppers): a bound that is present gives none by itself (SPEC 15.3.6: "uses its upper bounds for the
     // covariant candidate, else its lower bounds"). Each set closes at its root as one variable (OutlivesVariable, created fixed), its members in stack order. A root that has a variable already, a kept one (outlivesKept) included, is not visited again. A run
     // starts with an empty stack: a visit reads no candidate (BoundAtoms), so no run nests in it.
     private void OutlivesCycles(BoundOrigin root, Koto? body)
@@ -4243,7 +4242,7 @@ public sealed partial class Binding
         var (stack, atoms, own) = (this.outlivesStack, this.valueAtoms, this.outlivesStack.Count);
         this.regionVariables[region] = ~own;
         stack.Add((region, false, false, false, BorrowPattern.None, BorrowPattern.None));
-        var (low, bounded, none, leaves, split, absent, start) = (own, false, false, false, BorrowPattern.None, BorrowPattern.None, atoms.Count);
+        var (low, bounded, always, leaves, split, absent, start) = (own, false, false, false, BorrowPattern.None, BorrowPattern.None, atoms.Count);
         this.BoundAtoms(region, body, atoms);
         var end = atoms.Count;
         for (var i = start; i < end; i++)
@@ -4265,13 +4264,13 @@ public sealed partial class Binding
 
             if (!atoms[i].Own)
             {
-                (bounded, none) = (true, none || atoms[i].Cases.IsEvery);
+                (bounded, always) = (true, always || (atoms[i] is { Recorded: false, Cases.IsEvery: true } && this.Gives(atom, region.Body, BorrowPattern.None)));
             }
         }
 
         // Asked of the bounds alone: a slot that exists only where a pair is a borrow (SPEC 8.1.2) has a bound in every case too, one that its
         // declaration published (OneValue) or that an adaptation's case row recorded (FitsResult): it stands in each case the slot exists in.
-        var always = none && this.UpperBoundsGive(region, BorrowPattern.None);
+        always = always && this.CandidateLasts(region);
         atoms.RemoveRange(start, end - start);
         stack[own] = (region, bounded, always, leaves, split, absent);
         if (low != own)
@@ -4868,7 +4867,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6 (the owner's O-940 (A)): "where the upper bounds of a `var` local's covariant region, own relations aside, lead through upper
-    // bounds alone to the region of a shared Borrow of a raw Place ... and to no fixed or finite Origin, ... that region is in every rule a `let`
+    // bounds alone to the region of a Borrow of a raw Place ... and to no fixed or finite Origin, ... that region is in every rule a `let`
     // local's region whose declaration fixed no candidate". So it is published as a `let` declaration publishes its regions
     // (PublishRegionValue), and every reader reads both alike. At the start of the Final pass: each bound of the region is recorded, and no
     // candidate is read yet. In the order of the rows, so a copy finds its source's answer; a body without such a Borrow asks nothing.
@@ -4877,7 +4876,7 @@ public sealed partial class Binding
         var (saved, regions, bodies) = (this.formingBody, this.RentRegionScratch(), (HashSet<ExecutableBody>?)null);
         foreach (var origin in this.localRegions.Keys)
         {
-            if (origin is { Kind: OriginKind.Anchor, Exclusive: false } && this.Region(origin) is not null)
+            if (origin.Kind == OriginKind.Anchor && this.Region(origin) is not null)
             {
                 (bodies ??= new()).Add(origin.Body);
             }
@@ -7007,6 +7006,9 @@ public sealed partial class Binding
 
         // Whether each bound between the members stands in the case whose borrows are `borrows` (RegionCases.In of them all).
         internal bool Whole(BorrowPattern borrows) => new RegionCases(this.Split, this.Absent).In(borrows);
+
+        // Whether each stands in every case of `cases`.
+        internal bool Whole(RegionCases cases) => cases.Within(new(this.Split, this.Absent));
     }
 
     // One member's row of a case variable (CaseSet) in the case whose borrows are Borrows: its set's first row (Set) and, on that row alone,

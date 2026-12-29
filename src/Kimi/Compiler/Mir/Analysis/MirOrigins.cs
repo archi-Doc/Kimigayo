@@ -16,7 +16,7 @@
 //   the body's premises depend on, TyCtxt.ValueBinders, RS-6b rule 1), keyed by MirDefKey.Body, its
 //   fixed-fixed oracles (TyCtxt.UniversalRelations: the body's, and its layer's for the layer's part; a layer body's is its layer's,
 //   DECISIONS R7-M115); the view throws at a broken contract (DECISIONS BU-102); after Judge,
-//   its queries (Outlives, Fixed) re-form a class's edges from these (IndexClass).
+//   its queries (Fixed, Reaches) re-form a class's edges from these (IndexClass).
 // - Outputs, which Record adds with each class's views at the body's turn, before its Loan stratum (R4-M132): UnsatisfiedOriginRelation_Kd
 //   (Ownership.UnprovenOrigin) at a chain's last edge's site (a row's Site, or the Ref's statement for a containment edge), with Reason
 //   (finite source, fixed end, false) of the view's
@@ -97,7 +97,7 @@ internal sealed partial class MirOrigins(TyCtxt types, MirCases cases)
     private Binding.OriginRowSet slice = null!;
 
     /// <summary>Gets the work of the last <see cref="Judge"/> (2a0-D §6.4): node visits, edge steps, bitset and mask words, and the
-    /// oracle's Close and Outlives calls, summed over its classes; and, of the queries on its body since (Outlives, Fixed), the rows, edges
+    /// oracle's Close and Outlives calls, summed over its classes; and, of the queries on its body since (Fixed, BeginReaches), the rows, edges
     /// and nodes of the classes they re-form and index and their walks' node visits and edge steps.</summary>
     internal long Work => this.work + this.chains.Work;
 
