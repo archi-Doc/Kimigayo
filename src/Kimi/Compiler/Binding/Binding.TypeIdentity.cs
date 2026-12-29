@@ -11,12 +11,12 @@ namespace Kimi.Compiler;
 //   of the chain's written projection facts and a head scope's Types (ConstraintEnvironment.HeadTypes; O-639 (e) A1a r1.5) seeded as
 //   nodes (chain roots that join nothing, AddViewSeeds; R7-M248), closed
 //   under decomposition and congruence (a node keyed by its head, compared attributes and components' class ids); a class's state One,
-//   Unsupported, Unproven, Structure, Cyclic or Conflict from its constructed members' meets, each compared attribute decided by its domain's own
+//   Unsupported, Unproven, Unbounded, Structure, Cyclic or Conflict from its constructed members' meets, each compared attribute decided by its domain's own
 //   rule (Origins: OriginDeclaration's substitutions, then the outlives judgment both ways, SPEC 15.6.5; lengths: the normalized expression;
 //   Function Types: quantified Origins paired by position within the pair; pair heads: the admitted set, SPEC 8.3.4, an application
 //   admitting exactly `owner` being its target from its addition); cycles: the class graph's strongly connected components, its
-//   edges a constructor's components and a projection's Contract arguments (SPEC 8.3.3's expansion), Cyclic only through a
-//   constructor edge (R7-C2c2 c2-4b) and never where its expansion ends; a Type that is no node is in the class of the node it is congruent with (ClassOf), and two
+//   edges a constructor's components and a projection's Contract arguments (SPEC 8.3.3's expansion), an error only through a
+//   constructor edge (R7-C2c2 c2-4b): Cyclic over components alone, else Unbounded where no choice of members ends the expansion; a Type that is no node is in the class of the node it is congruent with (ClassOf), and two
 //   Types of no class are one by replacement (Same); the
 //   premise error an error class is (SPEC 8.2.3's table), recorded once per pass at the declaration whose premises first form it, one
 //   record per error group at its last own premise clause and a supplied group at its supplier (R7-C3 C3d), by one recorder, the

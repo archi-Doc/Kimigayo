@@ -208,10 +208,9 @@ public sealed partial class Binding
         return this.ClassForm(type, classes);
     }
 
-    // Terminates on every table: it enters each class once at a time (EnterForm). From a Type of a class ClassForm descends only into its
-    // Member's components, and a Type whose expansion never ends is of a marked class, which has no Member (MarkCycles). So a class is met again
-    // within its own formation only through a projection of a constructed Type that no binding joined, which is formed by its parts and not
-    // by its class (FormClass), though the class ends (SPEC 8.3.3): the Type met there is its class's key, as a projection's subject is.
+    // Terminates on every table (design R4.1): from a Type of a class ClassForm descends only into its Member's components (an original
+    // `s/T` has none), each a class graph edge the cycle marking marks, so a descent that met its class again would be a marked class,
+    // which has no Member; a class met again within one formation is the table's broken contract (InternalInvariant_Kd).
     private BoundType ClassForm(BoundType type, IdentityClasses classes)
     {
         if (!type.HasAbstractPart)
@@ -228,11 +227,7 @@ public sealed partial class Binding
         var root = classes.FormClass(type, out var least, out var member);
         if (member is not null)
         {
-            if (!classes.EnterForm(root))
-            {
-                return this.ClassKey(type, classes);
-            }
-
+            classes.EnterForm(root);
             try
             {
                 formed = this.FormParts(member, classes);
@@ -388,10 +383,13 @@ public sealed partial class Binding
         // (8.2.3 Identity premises), which its class would answer by itself.
         internal int FormClass(BoundType type, out BoundType? least, out BoundType? member)
         {
-            var root = this.OfConstructed(type) && !(this.node.TryGetValue(type, out var n) && this.selected.Contains(n)) ? -1 : this.ClassOf(type);
+            var root = this.Unjoined(type) ? -1 : this.ClassOf(type);
             (least, member) = root < 0 ? default : this.Scanned(type);
             return root;
         }
+
+        // A constructed subject's projection that BindingGrounds joined with no binding: of no class for a form (FormClass), which enters its parts.
+        private bool Unjoined(BoundType type) => this.OfConstructed(type) && !(this.node.TryGetValue(type, out var n) && this.selected.Contains(n));
 
         internal BoundType? FormOf(BoundType type) => this.forms.GetValueOrDefault(type);
 
@@ -403,7 +401,13 @@ public sealed partial class Binding
 
         internal void SetForm(BoundType type, BoundType formed) => this.forms[type] = formed;
 
-        internal bool EnterForm(int root) => this.forming.Add(root); // false inside the class's own formation
+        internal void EnterForm(int root)
+        {
+            if (!this.forming.Add(root))
+            {
+                throw new InvalidOperationException("A class was formed again inside its own formation (InternalInvariant; R7-C2c2 c2-4b design R4.1).");
+            }
+        }
 
         internal void LeaveForm(int root) => this.forming.Remove(root);
 

@@ -958,8 +958,8 @@ public sealed partial class Binding
     // SPEC 8.9.1 step 1 and 8.9.2 (14b) as revised, 8.3.2 (O-639 (e) A1a): two paths' heads never meet where their joint head scope is
     // contradictory: its base table (HeadClasses, nothing asked) holds a class in Conflict (known heads or constant lengths differ, 8.9.1
     // step 3; in Structure, Function Types of other quantification structures, a compared attribute of step 4, they meet), or on a cycle
-    // through a constructor (Cyclic: 8.2.3 Refuted, a proper part, O-639 (e) A3; a cycle only through pair layers that may be their target
-    // is Unproven and meets); two of its atoms of one subject cannot both hold (DisjointConformanceFacts over its own facts, which pairs
+    // through constructors (Cyclic: 8.2.3 Refuted, a proper part, O-639 (e) A3; a cycle only through pair layers that may be their target
+    // is Unproven, one through a projection's arguments Unbounded, and both meet: an instance's projection is any Type); two of its atoms of one subject cannot both hold (DisjointConformanceFacts over its own facts, which pairs
     // TypeIdentity and Semantics facts only); or a head premise over identity atoms (`or`, `not`; HeadPremise's IdentityConnective arm; a top-level `and` is split
     // into its atoms) reads Refuted under its classes (HeadReading). No case splitting: `A is i32 or u8` where A is string never meets; two
     // disjunctions whose sets share no Type meet (8.3.2: no case analysis). Its callers are AssociatedTypesAgree and AssociatedTypeAgrees,

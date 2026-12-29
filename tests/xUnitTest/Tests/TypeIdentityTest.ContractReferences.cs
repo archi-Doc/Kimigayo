@@ -66,6 +66,9 @@ public partial class TypeIdentityTest
 
     private const string TwoItems = "contract HasItem\n    associate Item\n    func a(self: ref/Self) -> Self.(HasItem).Item\n    func b(self: ref/Self) -> Self.(HasItem).Item\n";
 
+    // PLAN G3983's rows: a Contract whose result's Type its argument may hold.
+    private const string ResultOf = "contract E<X>\n    associate Out\n";
+
     // O-639 (e) A1a's rows (r8 §5.2's declarations): two paths to C through D1 and D2, K's binding Y, two references It<..>, HasMore.
     private const string PathC = "contract C\n    associate X\ncontract D1: C\ncontract D2: C\n";
 
@@ -357,6 +360,19 @@ public partial class TypeIdentityTest
     [InlineData("guard", "cyc-part", "contract C\n    associate X\nfunc f<T>(value: T) -> i32\n    T is C\n    T is Option<T.(C).X>\n    return 0\n", "InvalidConstraint_Kd: func f<T>(value: T) -> i32 <- T is C; T is Option<T.(C).X>")] // O-344 (a): Option declares no C
     [InlineData("C3", "cyc-both", "contract C\n    associate X\nfunc f<T>(value: T) -> i32\n    T is C\n    T is Option<T.(C).X>\n    T.(C).X is T\n    return 0\n", "InvalidConstraint_Kd: T.(C).X is T")]
     [InlineData("C3", "cyc-contract", "contract C\n    associate X\n    associate Y\n    Self.X is Option<Self.Y>\n    Self.Y is Option<Self.X>\nfunc f<T>(value: T) -> i32\n    T is C\n    return 0\n", "InvalidConstraint_Kd: Self.Y is Option<Self.X>")]
+    // SPEC 8.3.3 (PLAN G3983): a class ends where some choice of its members does, so a result inside its own projection's argument is no
+    // cycle, whatever the order of the premises; one that every member leads back to is, as SPEC's own example is.
+    [InlineData("Q-1758", "end-add", "func f<T>(value: ref/T, k: ref{origin a}/i64) -> ()\n    T is Addable<Option<ref{a}/i64>>\n    T.(Addable<Option<ref{a}/i64>>).Output is i64\n    ()\n", "")]
+    [InlineData("Q-1758", "end-param", ResultOf + "func f<T>(value: T) -> ()\n    T is E<Option<T>>\n    T.(E<Option<T>>).Out is T\n    ()\n", "")]
+    [InlineData("Q-1758", "end-type", ResultOf + "struct S<T>\n    T is E<Option<T>>\n    T.(E<Option<T>>).Out is T\n", "")]
+    [InlineData("Q-1758", "end-contract", ResultOf + "contract Fold: E<Option<Self>>\n    Self.(E<Option<Self>>).Out is Self\nstruct N\n    Self is Fold\n    associate E<Option<N>>.Out is N\n", "")]
+    [InlineData("Q-1758", "end-two", ResultOf + "contract D\n    associate O\nfunc f<T>(value: T) -> ()\n    T is D\n    T is E<Option<T.(D).O>>\n    T.(E<Option<T.(D).O>>).Out is T.(D).O\n    ()\n", "")]
+    [InlineData("Q-1758", "end-two-b", ResultOf + "contract D\n    associate O\nfunc f<T>(value: T) -> ()\n    T.(E<Option<T.(D).O>>).Out is T.(D).O\n    T is E<Option<T.(D).O>>\n    T is D\n    ()\n", "")]
+    [InlineData("Q-1758", "end-args", ResultOf + "contract F<X>\n    associate R\nfunc f<T, Y, W>(value: T) -> ()\n    Y is F<W>\n    T is E<Option<Y.(F<W>).R>>\n    T.(E<Option<Y.(F<W>).R>>).Out is Y.(F<W>).R\n    ()\n", "")]
+    [InlineData("Q-1758", "end-given", ResultOf + "func f<T, U, W>(value: T) -> ()\n    U is E<T>\n    T is Option<U.(E<T>).Out>\n    U.(E<T>).Out is W\n    ()\n", "")]
+    [InlineData("Q-1758", "end-own", ResultOf + "struct Own<T>\n    T is Option<Own<T>.(E<T>).Out>\n    Self is E<T>\n    associate E<T>.Out is i64\n", "")]
+    [InlineData("Q-1758", "end-none", ResultOf + "func f<T, U>(value: T) -> ()\n    U is E<T>\n    T is Option<U.(E<T>).Out>\n    ()\n", "InvalidConstraint_Kd: T is Option<U.(E<T>).Out>")]
+    [InlineData("Q-1758", "end-both", ResultOf + "contract F<X>\n    associate R\nfunc f<T, U, Y>(value: T) -> ()\n    U is E<T>\n    Y is F<T>\n    T is Option<U.(E<T>).Out>\n    U.(E<T>).Out is Y.(F<T>).R\n    ()\n", "InvalidConstraint_Kd: U.(E<T>).Out is Y.(F<T>).R")]
     // R7-C3 C3d (PLAN G830, G797): one record per error group at the last own premise clause with a Type in it: a cycle through a nested
     // Type's enclosing argument, at a Type declaration, through a supplied Constraint joined by the declaration's own premise, and the Proof
     // row's cycle through an owner-admitting pair; each with its valid twin.
@@ -382,6 +398,13 @@ public partial class TypeIdentityTest
     // reference with Type arguments (mut-ref, own-ref: O-639 (e) A3); mut-ok's (invalid) rests on Tb's own agreement, still held.
     [InlineData("A1a", "path2-a", PathK + "struct S<A>\n    A is K\n    Self is D1 when A is K1\n        associate C.X is A.(K).Y\n    Self is D2 when A is K2\n        associate C.X is i32\n", "IncompatibleContractImplementation_Kd: Self is D1 when A is K1 | IncompatibleContractImplementation_Kd: Self is D2 when A is K2")]
     [InlineData("A1a", "path2-b", PathK + "struct S<T>\n    Self is D1 when T is Marker\n        associate C.X is string\n    Self is D2 when T is i32\n        associate C.X is u8\n", "IncompatibleContractImplementation_Kd: Self is D1 when T is Marker | IncompatibleContractImplementation_Kd: Self is D2 when T is i32")]
+    // SPEC 8.2.3, 8.9.1 step 1 (PLAN G3983): two heads never meet only where a Type is a proper part of itself, never where a projection's
+    // arguments alone lead back: `S<Option<i32>, Option<i32>, G>` with `G.(E<Option<i32>>).Out` i32 holds both of path-none's.
+    [InlineData("Q-1758", "path-end", ResultOf + PathC + "struct S<T, U>\n    Self is D1 when T is E<Option<U>>, T.(E<Option<U>>).Out is i32\n        associate C.X is string\n    Self is D2 when T is E<Option<U>>, U is i32\n        associate C.X is i64\n", "IncompatibleContractImplementation_Kd: Self is D1 when T is E<Option<U>>, T.(E<Option<U>>).Out is i32 | IncompatibleContractImplementation_Kd: Self is D2 when T is E<Option<U>>, U is i32")]
+    [InlineData("Q-1758", "path-box", ResultOf + PathC + "struct Box<W, Q>\n    Self is E<Option<Q>>\n    associate E<Option<Q>>.Out is i32\nstruct S<T, U, V>\n    Self is D1 when V is Box<T, U>.(E<Option<U>>).Out\n        associate C.X is string\n    Self is D2 when U is i32\n        associate C.X is i64\n", "IncompatibleContractImplementation_Kd: Self is D1 when V is Box<T, U>.(E<Option<U>>).Out | IncompatibleContractImplementation_Kd: Self is D2 when U is i32")]
+    [InlineData("Q-1758", "path-box-when", ResultOf + PathC + "struct Box<W, Q>\n    Self is E<Option<Q>> when W is Copy\n        associate E<Option<Q>>.Out is i32\nstruct S<T, U, V>\n    Self is D1 when T is Copy, V is Box<T, U>.(E<Option<U>>).Out\n        associate C.X is string\n    Self is D2 when U is V\n        associate C.X is i64\n", "IncompatibleContractImplementation_Kd: Self is D1 when T is Copy, V is Box<T, U>.(E<Option<U>>).Out | IncompatibleContractImplementation_Kd: Self is D2 when U is V")]
+    [InlineData("Q-1758", "path-none", ResultOf + PathC + "struct S<T, B, U>\n    Self is D1 when U is E<T>, B is T\n        associate C.X is string\n    Self is D2 when U is E<B>, T is Option<U.(E<B>).Out>\n        associate C.X is i64\n", "IncompatibleContractImplementation_Kd: Self is D1 when U is E<T>, B is T | IncompatibleContractImplementation_Kd: Self is D2 when U is E<B>, T is Option<U.(E<B>).Out>")]
+    [InlineData("Q-1758", "path-part", ResultOf + PathC + "struct S<A, B, U>\n    Self is D1 when U is E<A>, A is Option<B>\n        associate C.X is string\n    Self is D2 when U is E<B>, B is Option<A>\n        associate C.X is i64\n", "")]
     [InlineData("A1a", "path2-d", PathK + "struct S3<A>\n    A is K2\n    Self is D1 when A is Marker\n        associate C.X is A.(K).Y\n    Self is D2 when A is Describe\n        associate C.X is i32\n", "IncompatibleContractImplementation_Kd: Self is D1 when A is Marker | IncompatibleContractImplementation_Kd: Self is D2 when A is Describe")]
     [InlineData("A1a", "a1a-vs", More + "struct V<S>\n    Self is HasItem when S is HasItem\n        associate HasItem.Item is S.(HasItem).Item\n    Self is HasMore when S is HasMore\n        associate HasMore.Elem is S.(HasMore).Elem\n", "IncompatibleContractImplementation_Kd: Self is HasItem when S is HasItem | IncompatibleContractImplementation_Kd: Self is HasMore when S is HasMore")]
     [InlineData("A1a", "a1a-vs-r", More + "struct V<S>\n    Self is HasItem when S is HasItem\n        associate HasItem.Item is S.(HasItem).Item\n    Self is HasMore when S is HasMore\n        associate HasItem.Item is S.(HasItem).Item\n        associate HasMore.Elem is S.(HasMore).Elem\n", "")]

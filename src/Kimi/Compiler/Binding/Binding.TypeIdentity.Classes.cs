@@ -16,9 +16,10 @@ public sealed partial class Binding
         internal const byte Limit = 1; // R7-C2c2 c2-4: the binding grounds' closure limit (PremiseClosureLimit), below every error state
         internal const byte Unsupported = 2;
         internal const byte Unproven = 3;
-        internal const byte Structure = 4; // Function Types of other quantification structures: a compared attribute known to differ, no head (SPEC 8.2.3, 8.9.1 step 3)
-        internal const byte Cyclic = 5;
-        internal const byte Conflict = 6; // known heads or constant lengths differ
+        internal const byte Unbounded = 4; // no finite expansion (SPEC 8.3.3): an error, but no Refuted identity: every state above it is one
+        internal const byte Structure = 5; // Function Types of other quantification structures: a compared attribute known to differ, no head (SPEC 8.2.3, 8.9.1 step 3)
+        internal const byte Cyclic = 6; // a proper part of itself (SPEC 8.2.3)
+        internal const byte Conflict = 7; // known heads or constant lengths differ
 
         private readonly Dictionary<BoundType, int> node = new(ReferenceEqualityComparer.Instance);
         private readonly Dictionary<int, int> signatures = new();
@@ -59,8 +60,8 @@ public sealed partial class Binding
         private readonly List<int> component = new();
         private readonly List<int> open = new();
         private readonly List<byte> cycle = new();
-        private readonly List<int> finished = new(); // the walk's classes in the order it left them: each after what it reaches, but for classes still open
-        private readonly HashSet<int> ended = new(); // the classes with a finite expansion (EndClasses), which the next walk leaves out
+        private readonly List<int> finished = new(); // the walk's classes in the order it left them, each after what it reaches but for classes still open
+        private readonly HashSet<int> ended = new(); // the classes with a finite expansion, once EndClasses asked: a walk leaves them out
         private readonly List<(int Root, int Member, int Component)> stack = new();
         private readonly HashSet<BoundType> groupSeen = new(ReferenceEqualityComparer.Instance); // InGroup's, TypesWith's (R7-C3 C3d) and ProperPart's walk
         private readonly List<BoundType> groupWalk = new();
@@ -1463,58 +1464,72 @@ public sealed partial class Binding
             }
         }
 
-        // SPEC 8.2.3 Cycles and 8.3.3 Unbounded Types: a class without a finite expansion (EndClasses) on a cycle through a constructor edge is
-        // Cyclic; one that is so only through pair layers that may be their target (MayBeItsTarget) is the Proof row. The class graph (Edge: a
-        // constructor's components, Arity, and a projection's Contract arguments) is cut into strongly connected components by an iterative
-        // Tarjan walk, linear in nodes plus edges, with no depth bound. Its edges are every member's, so a cycle may lead through a member that no
-        // expansion enters: where one is marked, the classes that end are closed beforehand and the others walked again.
+        // SPEC 8.2.3 Cycles and 8.3.3 Unbounded Types: a cycle through a constructor edge. One over the constructors' components alone makes its
+        // classes Cyclic. One that enters a projection's Contract arguments makes them Unbounded where no choice of members ends their
+        // expansion (EndClasses): a class graph's edges are those of every member, but an expansion takes one. The last walk is over every edge, so Group reads it.
         private void MarkCycles()
         {
-            do
+            if (this.CutClasses(arguments: true))
             {
-                this.order.Clear();
-                this.low.Clear();
-                this.component.Clear();
-                this.cycle.Clear();
-                this.finished.Clear();
-                for (var n = 0; n < this.types.Count; n++)
-                {
-                    var ends = this.ended.Contains(n);
-                    this.order.Add(ends ? 0 : -1);
-                    this.low.Add(0);
-                    this.component.Add(ends ? n : -1);
-                    this.cycle.Add(0);
-                }
+                this.EndClasses();
+                this.CutClasses(arguments: false);
+                this.MarkClasses(Cyclic);
+                this.CutClasses(arguments: true);
+                this.MarkClasses(Unbounded);
+            }
+        }
 
-                var visits = 0;
-                for (var start = 0; start < this.types.Count; start++)
+        // The class graph (Edge: a constructor's components, Arity, and, with `arguments`, a projection's Contract arguments), without the classes
+        // known to end, cut into strongly connected components by an iterative Tarjan walk, linear in nodes plus edges, with no depth bound.
+        // Whether a constructor's edge lies on a cycle (MarkCycleEdges).
+        private bool CutClasses(bool arguments)
+        {
+            this.order.Clear();
+            this.low.Clear();
+            this.component.Clear();
+            this.cycle.Clear();
+            this.finished.Clear();
+            for (var n = 0; n < this.types.Count; n++)
+            {
+                var ends = this.ended.Contains(n);
+                this.order.Add(ends ? 0 : -1);
+                this.low.Add(0);
+                this.component.Add(ends ? n : -1);
+                this.cycle.Add(0);
+            }
+
+            var visits = 0;
+            for (var start = 0; start < this.types.Count; start++)
+            {
+                if (this.head[start] >= 0 && this.order[start] < 0)
                 {
-                    if (this.head[start] >= 0 && this.order[start] < 0)
-                    {
-                        this.Visit(start, ref visits);
-                        this.Walk(ref visits);
-                    }
+                    this.Visit(start, ref visits);
+                    this.Walk(arguments, ref visits);
                 }
             }
-            while (this.MarkCycleEdges() && this.EndClasses());
 
+            return this.MarkCycleEdges();
+        }
+
+        // The classes on a marked cycle of the last walk: `state`, or the Proof row where only pair layers that may be their target mark it.
+        private void MarkClasses(byte state)
+        {
             for (var root = 0; root < this.types.Count; root++)
             {
                 if (this.head[root] >= 0 && this.cycle[this.component[root]] != 0)
                 {
-                    this.state[root] = Math.Max(this.state[root], this.cycle[this.component[root]] >= 2 ? Cyclic : Unproven);
+                    this.state[root] = Math.Max(this.state[root], this.cycle[this.component[root]] >= 2 ? state : Unproven);
                 }
             }
         }
 
-        // Whether some class of the last walk is found to have a finite expansion (Ends): the least fixpoint, so no order of premises, names or
-        // members is read. A class follows what it reaches (finished), so one round settles all but what waits for a class still open there.
-        private bool EndClasses()
+        // The classes with a finite expansion (Ends), the least fixpoint, so no order of premises, names or members is read. A class follows
+        // what it reaches (finished), so a round settles all but what waits for a class still open there.
+        private void EndClasses()
         {
-            var known = this.ended.Count;
-            for (var before = -1; before != this.ended.Count;)
+            for (var known = -1; known != this.ended.Count;)
             {
-                before = this.ended.Count;
+                known = this.ended.Count;
                 foreach (var root in this.finished)
                 {
                     if (!this.ended.Contains(root) && this.Ends(root))
@@ -1523,33 +1538,27 @@ public sealed partial class Binding
                     }
                 }
             }
-
-            return this.ended.Count != known;
         }
 
-        // SPEC 8.3.3's expansion of a class over the classes known to end: it is its constructed member (each of them, for a class in error), and
-        // only a class that has none is entered by the Contract arguments of a projection, any one of its members (8.2.3: they are one Type).
+        // Whether a class ends over the classes known to end: every constructed member does, or, where it has none, one member: they are one
+        // Type (SPEC 8.2.3). An unjoined projection of a constructed Type must end too, since a form enters its arguments (FormClass).
         private bool Ends(int root)
         {
-            var constructed = this.ConstructedMember(root, -1) >= 0;
             var ends = false;
-            for (var m = this.head[root]; m >= 0 && (constructed || !ends); m = this.next[m])
+            for (var m = this.head[root]; m >= 0; m = this.next[m])
             {
-                if (this.transparent[m] || this.Constructs(m) != constructed)
+                var known = !this.transparent[m];
+                for (var i = 0; known && i < this.EdgeCount(m); i++)
                 {
-                    continue;
+                    known = this.ended.Contains(this.Find(this.node[this.Edge(m, i)]));
                 }
 
-                ends = true;
-                for (var i = 0; ends && i < this.EdgeCount(m); i++)
-                {
-                    ends = this.ended.Contains(this.Find(this.node[this.Edge(m, i)]));
-                }
-
-                if (constructed && !ends)
+                if (!known && (this.Constructs(m) || this.Unjoined(this.types[m])))
                 {
                     return false;
                 }
+
+                ends |= known;
             }
 
             return ends;
@@ -1562,7 +1571,7 @@ public sealed partial class Binding
             this.stack.Add((root, this.head[root], 0));
         }
 
-        private void Walk(ref int visits)
+        private void Walk(bool arguments, ref int visits)
         {
             while (this.stack.Count != 0)
             {
@@ -1586,7 +1595,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                if (at >= this.EdgeCount(member))
+                if (at >= this.EdgeCount(member) || !(arguments || this.Constructs(member)))
                 {
                     this.stack[^1] = (root, this.next[member], 0);
                     continue;
@@ -1606,7 +1615,7 @@ public sealed partial class Binding
         }
 
         // A component's internal edge lies on a cycle; one from no pair layer that may be its target (MayBeItsTarget) makes the
-        // component Cyclic. Whether there is one.
+        // component's mark 2. Whether there is one.
         private bool MarkCycleEdges()
         {
             var marked = false;
