@@ -2,11 +2,11 @@
 open struct Device
     public let name: string
     public var level: i32
-        set(value: i32) -> ()
+        set(value: i32)
             require value >= 0 and value <= 100 else => $abort("Level out of range")
             storage = value
     public computed isOff: bool
-        get() -> bool => self.level == 0
+        get() => self.level == 0
     protected init(name: string, level: i32)
         self.name = name@move
         self.level = level

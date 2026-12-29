@@ -214,7 +214,7 @@ A **body** is every position where the grammar admits `IndentedList<X>`: executa
 - Content continued inside a delimiter is indented one level per open delimiter beyond the active body or chain level. A matching closer may align with its opening line or with the content.
 - Outside delimiters, an expression continues onto the next line only by a leading-`.` chain line ([§F.4.6](#f46-attached-lists-and-leading-dot-lines)), and a header only by a leading `->` line. A trailing binary operator or `=` does not continue a line; the incomplete expression is an error. An alias's Name, `=` and the start of its target therefore share one line. A line that starts with a binary operator does not continue the previous line.
 - Inside a delimiter, and outside any body nested in it, a continuation line may start with a binary operator, which continues the expression. A leading `+` or `-` there is binary when an operand precedes it in the same element.
-- A leading `->` continues a function or accessor header only where its grammar still expects `->`, one level deeper than the header baseline. It does not change the baseline. Content of a delimiter opened on the `->` line is indented one level beyond that line. The next effective line at or above the `->` line's level starts the body or the next item.
+- A leading `->` continues a function header only where its grammar still expects `->`, one level deeper than the header baseline. It does not change the baseline. Content of a delimiter opened on the `->` line is indented one level beyond that line. The next effective line at or above the `->` line's level starts the body or the next item.
 
 ```kimi
 let ok = (ready
@@ -519,11 +519,11 @@ func f(x: i32 = noinit) => x       // Error: noinit is only for a local var
 StoredPropertyDeclaration := Access? ("let" | "var") Name ":" Type ("=" Initializer)?
                              IndentedList<StoredAccessor>?
 ComputedDeclaration  := Access? "computed" Name ":" Type
-                        IndentedList<OriginRelation | CustomAccessor>
+                        IndentedList<CustomAccessor>
 StoredAccessor       := Access? ("get" | "set") | CustomAccessor
 CustomAccessor       := Access? (GetterSignature | SetterSignature) AccessorBody
-GetterSignature      := "get" "(" AccessorReceiver? ")" "->" Type
-SetterSignature      := "set" "(" (AccessorReceiver ",")? "value" ":" Type ")" "->" UnitType
+GetterSignature      := "get" "(" AccessorReceiver? ")"
+SetterSignature      := "set" "(" (AccessorReceiver ",")? "value" ":" Type ")"
 AccessorReceiver     := "self" ":" Type
 AccessorBody         := Body<FunctionItem>
 PropertyRequirement  := "property" Name ":" Type
@@ -537,11 +537,11 @@ Each accessor occurs at most once, in either order. Accessor rules, omitted rece
 
 ```kimi
 struct Account
-    var balance: i32 = 0
+    public var balance: i32 = 0
         get
         private set
     computed doubled: i32
-        get(self: ref/Self) -> i32 => self.balance * 2
+        get(self: ref/Self) => self.balance * 2
 
 contract Named
     property name: string has get

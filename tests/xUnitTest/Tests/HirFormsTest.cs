@@ -591,8 +591,8 @@ public sealed partial class HirFormsTest
             struct Meter
                 public var raw: i32 = 2
                 public computed doubled: i32
-                    get() -> i32 => self.raw * 2
-                    set(value: i32) -> () => self.raw = value / 2
+                    get() => self.raw * 2
+                    set(value: i32) => self.raw = value / 2
                 public init() => ()
                 public func bump(self: uniq/Self) => self.raw += 1
                 public func level(self) -> i32 => self.raw
@@ -746,8 +746,8 @@ public sealed partial class HirFormsTest
             struct Meter
                 public var n: i32 = 0
                 public computed doubled: i32
-                    get() -> i32 => self.n * 2
-                    set(self: uniq/Self, value: i32) -> () => self.n = value / 2
+                    get() => self.n * 2
+                    set(self: uniq/Self, value: i32) => self.n = value / 2
                 public init() => ()
                 public func look(self) -> i32 => self.n
                 public func bump(self: uniq/Self) => self.n += 1
@@ -901,7 +901,7 @@ public sealed partial class HirFormsTest
     public void AccessorsConstructorsAndBuiltinFormsArePublished()
     {
         const string Source = "open struct Counter\n    protected var count: i32 = 0\n    protected init() => ()\nstruct Tally : Counter\n    var extra: i32 = 1\n" +
-            "group Api\n    public computed item: i32\n        get() -> i32 => 1\n        set(value: i32) -> ()\n            _ = value\n" + CopyPropertyEmissionTest.Meter +
+            "group Api\n    public computed item: i32\n        get() => 1\n        set(value: i32)\n            _ = value\n" + CopyPropertyEmissionTest.Meter +
             "let tally = Tally.init()\nApi.item = 5\nvar meter = Meter.init()\nmeter.level = Api.item\nvar values: Array<i32> = [1, 2, 3]\nlet empty = values.isEmpty\n" +
             "let capacity = values.capacity\nlet span = values[0..2]\nvar total: isize = 0\nfor i in values.indices\n    total += i\nConsole.writeLine(\"n=\\(capacity)\")\n" +
             "let some: Option<i32> = .Some(5)\n";

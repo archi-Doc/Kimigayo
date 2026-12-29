@@ -167,7 +167,7 @@ public sealed partial class Binding
             }
         }
 
-        var arguments = this.ReferenceOf(conformance.Contract, conformance.Type).Components;
+        var arguments = this.ReferenceOf(conformance).Components;
         for (var i = 0; i < arguments.Count; i++)
         {
             this.AddTypePremises(environment, arguments[i], OriginPremiseRule.Associated);

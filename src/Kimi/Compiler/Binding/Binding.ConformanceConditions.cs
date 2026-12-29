@@ -622,7 +622,7 @@ public sealed partial class Binding
             }
 
             // As its comparisons read it (AddConformingPremises): a refinement's reference names the conforming Type by the Contract's Self.
-            var reference = this.ReferenceOf(path.Contract, path.Type);
+            var reference = this.ReferenceOf(path);
             PublishWellFormed(path, reference);
             PublishWellFormed(path, this.ContractType(reference, path.Scope));
             PublishNamed(path);

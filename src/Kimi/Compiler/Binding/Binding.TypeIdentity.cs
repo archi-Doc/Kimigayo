@@ -14,9 +14,9 @@ namespace Kimi.Compiler;
 //   Unsupported, Unproven, Structure, Cyclic or Conflict from its constructed members' meets, each compared attribute decided by its domain's own
 //   rule (Origins: OriginDeclaration's substitutions, then the outlives judgment both ways, SPEC 15.6.5; lengths: the normalized expression;
 //   Function Types: quantified Origins paired by position within the pair; pair heads: the admitted set, SPEC 8.3.4, an application
-//   admitting exactly `owner` being its target from its addition); cycles: the class graph's strongly connected components, its
-//   edges a constructor's components and a projection's Contract arguments (SPEC 8.3.3's expansion), Cyclic only through a
-//   constructor edge (R7-C2c2 c2-4b); a Type that is no node is in the class of the node it is congruent with (ClassOf), and two
+//   admitting exactly `owner` being its target from its addition, and a Function Type its form over a binder of its shape, Spelled); cycles: the class graph's strongly connected components, its
+//   edges a constructor's components and a projection's Contract arguments (SPEC 8.3.3's expansion), an error only through a
+//   constructor edge (R7-C2c2 c2-4b): Cyclic over components alone, else no state but the premise error Unbounded, where no choice of members ends the expansion; a Type that is no node is in the class of the node it is congruent with (ClassOf), and two
 //   Types of no class are one by replacement (Same); the
 //   premise error an error class is (SPEC 8.2.3's table), recorded once per pass at the declaration whose premises first form it, one
 //   record per error group at its last own premise clause and a supplied group at its supplier (R7-C3 C3d), by one recorder, the
@@ -74,11 +74,12 @@ public sealed partial class Binding
     private readonly Dictionary<BindingScope, (int Serial, IdentityClasses Classes, ICheckCause? Limit)> identityClasses = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<BindingScope, (int Serial, IdentityClasses Classes, ICheckCause? Limit)> identityGrounds = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<BindingScope> identityBuilding = new(ReferenceEqualityComparer.Instance);
-    // A scope's recorded premise error, written by the validation step (RecordIdentityPremiseError, the one recorder) before its first
-    // record, once per pass: whether it is the owner's failure (the owner had none before it), whether an own class reached the closure
-    // limit, and the site of its first record when the owner rests on its records (R7-C3 C3d: no record at the owner and no failure of
-    // its own; an own clause or the supplier, the owner's published cause, written as its identity rest, and the owner's own checks are
-    // its readers), else null; and its own premise clauses holding a group record, a range of identityClauses (HoldsGroupRecord).
+    // A scope's recorded premise error, written by the validation step (RecordIdentityPremiseError, the one recorder of the classes' errors)
+    // and by JudgeContractSelves (a Contract that the Type its Self is does not meet) before the first record, once per pass: whether it is
+    // the owner's failure (the owner had none before it), whether an own class reached the closure limit, and the site of its first record
+    // when the owner rests on its records (R7-C3 C3d: no record at the owner and no failure of its own; an own clause or the supplier, the
+    // owner's published cause, written as its identity rest, and the owner's own checks are its readers), else null; and its own premise
+    // clauses holding a group record, a range of identityClauses (HoldsGroupRecord).
     private readonly Dictionary<BindingScope, (bool Own, bool Limited, Koto? Site, (int Start, int Count) Clauses)> identityRecorded = new(ReferenceEqualityComparer.Instance);
     private readonly List<(int Group, byte State)> identityGroups = new(); // OwnError's own error groups (R7-C3 C3d), a stack of ranges
     private readonly List<Koto> identityClauses = new(); // identityRecorded's clause ranges, reused between passes
@@ -282,6 +283,9 @@ public sealed partial class Binding
     private IdentityClasses? ClassesOf(BindingScope scope, ReadOnlySpan<BoundType?> asked, out Completion completion)
         => this.ClassesOf(scope, asked, cut: false, out completion);
 
+    // The request boundary, where alone a reading closes what it asks (CloseAsked): no request open, no walk, no table build.
+    private bool ClosesAsked => this.enumerateDepth == 0 && this.enumerateWalking == 0 && this.identityBuilding.Count == 0;
+
     // The reading of a request whose walk was cut (LinkRowLimit; FirstRows): ClassesOf's with the Limited bit, whatever its closures.
     private IdentityClasses? CutClasses(BindingScope scope, ReadOnlySpan<BoundType?> asked) => this.ClassesOf(scope, asked, cut: true, out _);
 
@@ -290,7 +294,7 @@ public sealed partial class Binding
         var (start, serial) = (this.identityAsked.Count, SerialOf(scope));
         try
         {
-            var limited = this.enumerateDepth == 0 && this.enumerateWalking == 0 && this.identityBuilding.Count == 0 && this.CloseAsked(scope, serial, asked, start);
+            var limited = this.ClosesAsked && this.CloseAsked(scope, serial, asked, start);
             return this.ReadingOf(scope, serial, start, limited || cut, out completion);
         }
         finally
@@ -857,7 +861,7 @@ public sealed partial class Binding
             this.IdentityPremiseErrorRead(scope, a, b) is not null ? null : classes;
 
     // SPEC 8.2.3: `a is b` holds in the view when the two are one complete Type, or the classes of its reading make them one (Verdict's
-    // Proven); an erroneous or provisional class proves nothing. The reading is RequestClasses': over a and b where the view's chain can
+    // Proven); a provisional class, or one whose state is an error, proves nothing. The reading is RequestClasses': over a and b where the view's chain can
     // hold an identity; elsewhere no premise joins two Types, so only two that differ in Origins alone (one erased Type) can be one, each
     // pair of Origins proven equal (15.6.5, OriginsAgree), and the base table answers. `read` is the answer's reading for the limit
     // (IdentityRead): a judge that leaves the judgment unproven passes it to ReadIdentityLimit (G1406-11 C-a). It never refuses, so a
@@ -1435,6 +1439,12 @@ public sealed partial class Binding
         this.identityParts.RemoveRange(parts, this.identityParts.Count - parts);
         return cause;
     }
+
+    // SPEC 8.2.3 ("never again at uses"), 23.1.2: whether two applications of one associated Type read a class whose premise error is recorded: no
+    // equivalent says which of their Origins answer each other, so what these owe rests on that record.
+    private bool OriginsRest(BoundType a, BoundType b, QuerySite site)
+        => this.identityRecorded.Count != 0 && a.Kind == BoundTypeKind.AssociatedProjection && ReferenceEquals(a.Symbol, b.Symbol) && site.Node is { } at &&
+            this.IdentityPremiseErrorRead(this.ConstraintScope(at), a, b) is not null;
 
     // A judgment's read of an erroneous class or failed input (IdentityPremiseErrorRead) is its proof's limit.
     private void ReadIdentityPremiseError(BindingScope scope, BoundType a, BoundType? b = null)

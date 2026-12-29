@@ -7,7 +7,7 @@ using Kimi.Diagnostics;
 namespace Kimi.Compiler;
 
 // A Property and its accessors (SPEC 11, Appendix F.7): the declaration, the inline accessor list, the accessor block, and one accessor's
-// header, parameters, result and body.
+// header, parameters and body.
 // Input: a reader after the Property keyword, with the prefix pending, and the Declaration Container the Property is declared in. Output:
 // a PropertyKoto with its accessors, or null after an error.
 // Invariants: SPEC 11.1's initializer column is judged here alone: a computed Property or requirement takes none, and a static stored
@@ -176,10 +176,6 @@ public static partial class Parser
     private static bool ParsePropertyAccessorBlock(ref TokenReader reader, PropertyKoto property)
     {
         var unavailableAccessor = false;
-
-        // SPEC 15.3.3: the clauses of a computed Property and of a requirement precede its accessors; a stored Property owns none. An accessor ends
-        // them, one with an unavailable modifier too; a line that is no accessor does not.
-        var leading = property.DeclarationKind is PropertyDeclarationKind.Computed or PropertyDeclarationKind.Requirement;
         var blockStart = reader.CurrentTokenRange;
         reader.Advance();
         while (reader.CanRead)
@@ -196,23 +192,13 @@ public static partial class Parser
 
             if (IsOriginRelationStart(ref reader))
             {
-                var relation = ParseOriginRelation(ref reader);
-                if (leading)
-                {
-                    OriginClauses.Add(property, relation);
-                }
-                else
-                {
-                    // The misplaced clause is not a relation of the Property; Binding judges only the clauses kept.
-                    relation.Unexpected(SyntaxForm.OriginClause);
-                }
-
+                // SPEC 15.3.3: a Property owns no clause, an accessor its own.
+                ParseOriginRelation(ref reader).Unexpected(SyntaxForm.OriginClause);
                 continue;
             }
 
             if (ScanHeaderModifiers(ref reader, HeaderWord.AccessorIntroducer) == HeaderScan.Reported)
             {
-                leading = false;
                 unavailableAccessor = true;
                 SkipItemForRecovery(ref reader);
                 continue;
@@ -224,7 +210,6 @@ public static partial class Parser
                 continue;
             }
 
-            leading = false;
             ParseAccessor(ref reader, property, header);
         }
 
@@ -242,27 +227,20 @@ public static partial class Parser
         AccessorParameters? parameters = reader.CurrentTokenKind == TokenKind.OpenParenthesis ? ParseAccessorParameters(ref reader, accessorKind) : null;
         var hasSignature = parameters is not null;
 
-        var returnType = ParseAccessorReturnType(ref reader);
-        if (hasSignature && returnType is null)
+        if (reader.CurrentTokenKind == TokenKind.MinusGreaterThan)
         {
-            reader.Expect(SyntaxForm.AccessorResult);
-        }
-
-        if (accessorKind == PropertyAccessorKind.Set && returnType is not null &&
-            returnType is not TupleTypeKoto { ElementNodes.Count: 0 })
-        {
-            // The recovery keeps the setter's Unit result, so its body is checked as a setter body.
-            returnType.Unexpected(SyntaxForm.SetterResult);
-            returnType = new TupleTypeKoto(ref reader, returnType.Span, []);
+            // An accessor writes no result (SPEC 11.3, 11.4): the Type is read for its extent alone.
+            var arrow = reader.Read().Span;
+            var end = IsExpressionBoundary(ref reader) ? arrow.End : ParseType(ref reader, TypeContext.Type).Span.End;
+            reader.Unexpected(SyntaxForm.AccessorResult, SourceSpan.FromBounds(arrow.Start, end));
         }
 
         var accessor = new PropertyAccessorKoto(
             ref reader,
-            SourceSpan.FromBounds(header.Start, Math.Max(parameters?.End ?? accessorToken.Span.End, returnType?.Span.End ?? accessorToken.Span.End)),
+            SourceSpan.FromBounds(header.Start, parameters?.End ?? accessorToken.Span.End),
             header.Modifier,
             accessorKind,
             null,
-            returnType,
             hasSignature,
             parameters?.ReceiverType,
             parameters?.ValueType)
@@ -280,9 +258,9 @@ public static partial class Parser
             body = property.IsContractRequirement && block.Items.Count == 0 ? null : block;
         }
 
-        // An accessor that needs a signature, or that carries a result Type or a body, lacks its parameter list right after the keyword.
+        // An accessor that needs a signature, or that carries a body, lacks its parameter list right after the keyword.
         if (!hasSignature &&
-            (returnType is not null || body is not null || property.IsContractRequirement || property.DeclarationKind == PropertyDeclarationKind.Computed))
+            (body is not null || property.IsContractRequirement || property.DeclarationKind == PropertyDeclarationKind.Computed))
         {
             reader.Missing(SyntaxForm.AccessorParameters, accessorToken.Span.End);
         }
@@ -372,23 +350,6 @@ CloseParameters:
         reader.RestoreRegion(region);
 
         return new(receiverType, valueType, names, Math.Max(end, close.End));
-    }
-
-    private static Koto? ParseAccessorReturnType(ref TokenReader reader)
-    {
-        if (reader.CurrentTokenKind != TokenKind.MinusGreaterThan)
-        {
-            return null;
-        }
-
-        var arrow = reader.Read().Span;
-        if (IsExpressionBoundary(ref reader))
-        {
-            reader.Diagnostic.Add(arrow, DiagnosticCode.MissingReturnType_Kd);
-            return new ErrorKoto(ref reader, arrow) { Cause = reader.Diagnostic.LastError };
-        }
-
-        return ParseType(ref reader, TypeContext.Type);
     }
 
     /// <summary>The header of one accessor: an optional access modifier and the get or set keyword.</summary>

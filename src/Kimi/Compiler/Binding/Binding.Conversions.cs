@@ -53,9 +53,9 @@ public sealed partial class Binding
         => conversion.Right is not TypeSemanticsKoto { ConversionOperation: not null, Type: GenericsKoto written } ? conversion.Right
             : written.TypeArguments is [var argument] ? argument : null;
 
-    // SPEC 13.5.1, 15.4.2 (From the operand): the conversions whose target's omitted Origins NamesOperand's table takes from the operand:
-    // every target but an object form's (`obj`, `rc`, `arc`, `objref`, `objuniq`; 13.6.2's payload and View Target rows are not in the
-    // table yet), whose omission is the AdaptationTarget row's located Unsupported_Kd (PLAN G203 (1)).
+    // SPEC 13.5.1, 15.4.2 (From the operand): the conversions whose target's omitted Origins NamesOperand's table, or the pointer step (5.4),
+    // takes from the operand: every target but an object form's (`obj`, `rc`, `arc`, `objref`, `objuniq`; 13.6.2's payload and View Target
+    // rows are not in the table yet), whose omission is the AdaptationTarget row's located Unsupported_Kd (PLAN G203 (1)).
     private static bool TakesOperandOrigins(ConversionKoto conversion)
         => ConversionTargetSyntax(conversion) is not TypeSemanticsKoto { Type: not null, SemanticsParameter: null } written || !IsObjectSemantics(written.SemanticsKind);
 
@@ -83,9 +83,8 @@ public sealed partial class Binding
     private static bool SuppliesOrigin(Koto use, int slot, ConversionKoto conversion)
         => IsOperationOrigin(use, slot, conversion) || TakesOperandOrigins(conversion);
 
-    // SPEC 13.5.1 (PLAN G203): whether `type` holds a target omission, which only NamesOperand completes; an operand's open Origin, a
-    // local input's included, is not one. The domain of the general path's NamesOperand call and its guard, the pointer step and the typed
-    // borrow's case guard.
+    // SPEC 13.5.1 (PLAN G203): whether `type` holds a target omission, which only the conversion completes; an operand's open Origin, a
+    // local input's included, is not one. The domain of the general path's NamesOperand call and its guard, and the typed borrow's case guard.
     private static bool HoldsTargetOmission(BoundType type, ConversionKoto conversion)
     {
         if (!type.CarriesOrigin)
@@ -117,7 +116,7 @@ public sealed partial class Binding
         return false;
     }
 
-    // SPEC 5.4 (a Copy keeps the Origins), 13.5.6, 15.4.2: whether `target` names `operand`'s Type, both read at the use (RegionValuesAt;
+    // SPEC 13.5.6, 15.4.2: whether `target` names `operand`'s Type, both read at the use (RegionValuesAt;
     // DECISIONS R8-M56's readers). Each layer is compared as TyCtxt.SameExceptOrigins compares it, a raw layer's Origin exactly (BU-24;
     // the judge's SameStructuralPart), and each borrow-role Origin with the operand's: identical, the same; a target omission, taken;
     // either holding a local region or a pending atom (HasLocalRegion, as RegionalAt reads), undecided (null; PLAN G203 (4)); otherwise,
@@ -190,6 +189,20 @@ public sealed partial class Binding
             this.originScratch.Return(arguments, clearArray: true);
             this.typeScratch.Return(components, clearArray: true);
         }
+    }
+
+    // SPEC 15.6.1: a conversion's target with the operand's Origins in its omissions (TakeOmissions) owes its own relations, as a Type written in
+    // full does. They were formed over the variables of the omissions, so each variable is the Origin taken for it, and a written Origin is related
+    // to a taken one. The operand's own Type owes nothing more. A typed borrow asks nothing here: its target is exactly the stored Type.
+    private BoundType CompleteTarget(BoundType target, BoundType operand, ConversionKoto conversion)
+    {
+        var taken = this.TakeOmissions(target, operand, conversion);
+        if (!ReferenceEquals(taken, target) && !ReferenceEquals(taken, operand))
+        {
+            _ = this.CheckTypeUse(taken, target, conversion.Right, OriginVariance.Invariant, out _);
+        }
+
+        return taken;
     }
 
     // SPEC 8.15.2, 15.4.2: the Type `target` takes its omissions from (TakeOmissions): `operand`, unless the case route's selector layer
@@ -642,8 +655,9 @@ public sealed partial class Binding
 
         // Explicit owner targets use the same normalized numeric/identity operation.
         // Borrow and other ownership adaptations retain their separate rules.
-        var plain = syntax is not TypeSemanticsKoto { Type: not null, IsTransparentWrapper: false } explicitSemantics ||
-            (explicitSemantics.SemanticsKind == SemanticsKind.Owner && explicitSemantics.SemanticsParameter is null);
+        var owning = syntax is TypeSemanticsKoto { Type: not null, IsTransparentWrapper: false } layer &&
+            (layer.SemanticsParameter is null ? layer.SemanticsKind == SemanticsKind.Owner : !TryPairLayer(target, out _, out _)); // `owner/U`, or `s/U` that is U there
+        var plain = owning || syntax is not TypeSemanticsKoto { Type: not null, IsTransparentWrapper: false };
         var operand = KotoHelper.UnwrapParentheses(conversion.Left);
         var signed = KotoHelper.SignedNumber(operand, out _);
         var literal = signed is { IsInteger: true };
@@ -708,7 +722,7 @@ public sealed partial class Binding
                 return this.RecordLocated(conversion, conversion.Right.Span);
             }
 
-            var taken = this.TakeOmissions(compared, this.AgreeingCase(compared, source, scope), conversion);
+            var taken = this.CompleteTarget(compared, this.AgreeingCase(compared, source, scope), conversion);
             target = paired ? this.types.Rebuild(target, [taken], target.Origin, (BoundOrigin[])target.OriginArguments) : taken;
             Complete(conversion.Right, target);
         }
@@ -748,8 +762,7 @@ public sealed partial class Binding
 
         // SPEC 13.5.3: an explicitly written owning Semantics on an unchanged Type is the same-Type
         // acquisition, including for numeric values; it is neither a transfer nor a numeric conversion.
-        if (this.SameStructuralPart(source, target) && source.Semantics == SemanticsKind.Owner &&
-            syntax is TypeSemanticsKoto { Type: not null, IsTransparentWrapper: false, SemanticsKind: SemanticsKind.Owner, SemanticsParameter: null })
+        if (this.SameStructuralPart(source, target) && source.Semantics == SemanticsKind.Owner && owning)
         {
             return this.CompleteIdentity(conversion, source, target);
         }

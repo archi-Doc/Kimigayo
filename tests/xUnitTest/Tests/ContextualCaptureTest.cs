@@ -33,7 +33,7 @@ public class ContextualCaptureTest
     [InlineData(Counter + "    public func take(self) -> i32\n        let read = func () => self.count\n        return read()\n", "self")]
     [InlineData(Counter + "    public func reader(self: ref/Self) -> () -> i32\n        return func () => self.count\n", "self")]
     [InlineData(Counter + "    public func nested(self: ref/Self) -> i32\n        let outer = func () => (func () => self.count)()\n        return outer()\n", "self")]
-    [InlineData("struct Box\n    public var item: i32\n        set(self: uniq/Self, value: i32) -> ()\n            let read = func () => value + 1\n            storage = read()\n    public init(item: i32) => self.item = item\n", "value")]
+    [InlineData("struct Box\n    public var item: i32\n        set(self: uniq/Self, value: i32)\n            let read = func () => value + 1\n            storage = read()\n    public init(item: i32) => self.item = item\n", "value")]
     [InlineData("struct Res\n    public var id: i32\n    public init(id: i32) => self.id = id\n    drop\n        let show = func () => self.id\n        Console.writeLine(\"\\(show())\")\n", "self")]
     public void AnOmittedCaptureListNeverCapturesAContextualBinding(string declarations, string name)
     {
@@ -289,11 +289,11 @@ public class ContextualCaptureTest
     // SPEC 7.7.2 (DECISIONS R4-M117, item 11): a static Property's storage is static storage, so a Closure or a nested function in its
     // accessor reads, writes and borrows it as a static access, never a capture; an instance Property's storage is never captured.
     [Theory]
-    [InlineData("group Totals\n    public let limit: i32 = 5\n        get() -> i32\n            let read = func () -> i32 => storage\n            return read()\n", null, null)]
-    [InlineData("group Totals\n    public var level: i32 = 0\n        get() -> i32 => 1\n        set(value: i32) -> ()\n            var write = func [] () => storage = 3\n            write()\n", null, null)]
-    [InlineData("group Totals\n    public var count: i32 = 0\n        get() -> i32\n            func helper() -> i32 => storage\n            return helper()\n", null, null)]
-    [InlineData("group Totals\n    public var count: i32 = 0\n        get() -> i32\n            let read = func () -> i32\n                let r = storage@ref\n                return r@follow\n            return read()\n", null, null)]
-    [InlineData("struct S\n    public init() => ()\n    public var w: i32 = 0\n        get() -> i32\n            let read = func () -> i32 => storage\n            return read()\n", nameof(BindingRequirement.Capture), "storage")]
+    [InlineData("group Totals\n    public let limit: i32 = 5\n        get()\n            let read = func () -> i32 => storage\n            return read()\n", null, null)]
+    [InlineData("group Totals\n    public var level: i32 = 0\n        get() => 1\n        set(value: i32)\n            var write = func [] () => storage = 3\n            write()\n", null, null)]
+    [InlineData("group Totals\n    public var count: i32 = 0\n        get()\n            func helper() -> i32 => storage\n            return helper()\n", null, null)]
+    [InlineData("group Totals\n    public var count: i32 = 0\n        get()\n            let read = func () -> i32\n                let r = storage@ref\n                return r@follow\n            return read()\n", null, null)]
+    [InlineData("struct S\n    public init() => ()\n    public var w: i32 = 0\n        get()\n            let read = func () -> i32 => storage\n            return read()\n", nameof(BindingRequirement.Capture), "storage")]
     public void AStaticPropertysStorageIsAStaticAccessInsideItsAccessor(string declarations, string? failure, string? at)
     {
         var c = CompilationTestHelper.ParseSuccess(declarations + "public func main() => ()\n", "Hello.kimi");

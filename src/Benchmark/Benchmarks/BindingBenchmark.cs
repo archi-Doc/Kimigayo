@@ -61,7 +61,7 @@ public class BindingBenchmark
             }
             else if (this.Scenario == "Properties")
             {
-                source.Append("struct S").Append(i).Append("\n    Self is C\n    public var view: i32\n    public var item: i32\n        get(self: ref/Self) -> i32 => storage\n        set(self: uniq/Self, value: i32) -> () => storage = value\n");
+                source.Append("struct S").Append(i).Append("\n    Self is C\n    public var view: i32\n    public var item: i32\n        get(self: ref/Self) => storage\n        set(self: uniq/Self, value: i32) => storage = value\n");
             }
             else if (this.Scenario == "Origins")
             {

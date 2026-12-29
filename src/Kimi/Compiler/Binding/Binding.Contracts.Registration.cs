@@ -94,6 +94,10 @@ public sealed partial class Binding
                     HirTables.WriteClauseFailed(use, true);
                 }
             }
+            else if (constraint.Kind is ConstraintKind.Unresolved or ConstraintKind.Error)
+            {
+                type.OpenConformance ??= this.MissingRequirementName(use) ?? use;
+            }
         }
     }
 
@@ -154,12 +158,14 @@ public sealed partial class Binding
         var own = type.Schema!.GenericSlots.Count == 0 || premises.Operands.Length == 0;
         if (own || HirTables.Constraint(target) is not { Kind: ConstraintKind.Contract or ConstraintKind.Unresolved } head)
         {
+            type.OpenConformance ??= this.MissingRequirementName(target) ?? target;
             this.Record(syntax, BindingRequirement.InvalidConstraint, !own && this.FailedInput(this.MissingRequirementName(target) ?? target) is { } failed ? [failed] : []);
             return;
         }
 
         if (head.Kind == ConstraintKind.Unresolved)
         {
+            type.OpenConformance ??= this.MissingRequirementName(target) ?? target;
             return; // A pending Contract reference (SPEC 9.2, 9.5) registers nothing yet; the pending loop leaves the conformance and its Type pending (PendingDeclaration).
         }
 
@@ -273,6 +279,11 @@ public sealed partial class Binding
         direct.Repeated = ReferenceEquals(direct.Identity.DirectClause, use); // a registration fact, not a duplicate decision (FailClauses)
         direct.Identity.DirectClause = use; // the last direct clause. Duplicates and collisions are ContractAgreement's (VerifyCollisions).
         var shape = contract.Contract!;
+        if (this.DeclarationFailed(contract.Declaration))
+        {
+            type.OpenConformance ??= contract.Declaration; // Its ancestors are those that bound (SPEC 8.4.3).
+        }
+
         for (var i = 0; i < shape.Ancestors.Count; i++)
         {
             this.impls.Register(type, shape.Ancestors[i], contract, use, scope, premises);

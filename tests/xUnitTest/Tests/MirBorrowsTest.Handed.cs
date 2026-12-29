@@ -430,7 +430,7 @@ public sealed partial class MirBorrowsTest
     // alone stands, and by its W z.y.w may keep n's borrow; in a method and in a getter, whose cases are its Property's.
     [Theory]
     [InlineData("func got(self: ref/Self) -> i32\n", 2)]
-    [InlineData("computed got: i32\n        get(self: ref/Self) -> i32\n", 3)]
+    [InlineData("computed got: i32\n        get(self: ref/Self)\n", 3)]
     public void AConstraintOfACalleeRelatesWhatAPathNeedsInEachCase(string member, int depth)
     {
         string At(string cases) => Records("group G\n    public let limit: i32 = 5\n    public func need<E>(d: uniq/E) -> ()\n        E is P<i32>\n        return\n" +
@@ -1473,8 +1473,8 @@ public sealed partial class MirBorrowsTest
     [InlineData("func take(self: uniq/Self, x: Self.All.Item)", true)]
     [InlineData("func nop<V>(self: ref/Self, v: V) -> i32|        V is Self.All.Item", false)]
     [InlineData("func put<V>(self: uniq/Self, v: V)|        V is Self.All.Item", true)]
-    [InlineData("property v: i32|        get() -> i32|    func see(self: ref/Self, x: ref/X) -> i32", false)]
-    [InlineData("property v: i32|        get() -> i32|        set(value: X) -> ()", true)]
+    [InlineData("property v: i32|        get()|    func see(self: ref/Self, x: ref/X) -> i32", false)]
+    [InlineData("property v: i32|        get()|        set(value: X)", true)]
     [InlineData("func at(self: ref/Self) -> ref{self}/X", false)]
     [InlineData("func at(self: uniq/Self) -> uniq{self}/X", true)]
     public void AnOwnTypeParameterMeetsItsProjectionsByOneCallOfWhatTheClausesHand(string member, bool owed)
@@ -2157,6 +2157,34 @@ public sealed partial class MirBorrowsTest
     [InlineData("struct Table\n    public var slots: [4 of i32]\n    public init() => self.slots = [0, 0, 0, 0]\n    public func place(self: uniq/Self, index: ref/i32) -> uniq/i32 => self.slots[index@follow]@uniq\nfunc heldPlace()\n    var table = Table.init()\n    var index: i32 = 1\n    let place = table.place(index@ref)\n    index = 2\n    place@follow = 7\n")] // spec-heldplace-omitted-v
     public void ASharedInputOrAnOriginFreePlaceLendsNothing(string source, string expected = "")
         => Assert.Equal(expected, Records(source + "public func main() => ()\n"));
+
+    // SPEC 15.5 ("supplied independently"), 15.6.2, 5.2.2: a contract may show an exclusive borrow beside an input that holds storage past a shared
+    // layer; what an unsafe body lends there is its author's obligation, and no contract is refused by it (DECISIONS Q88). The borrow is the
+    // caller's: a callback's, held, handed on and written through beside a `ref/` or an `rc/`; what an `exchange` takes out; SPEC's `step`. What
+    // is written there is kept: x, written while the place that holds its borrow is read, is refused.
+    [Theory]
+    [InlineData(Rack + RackPick + RackMain + "    let r = pick(rack@ref, once@uniq)\n    r@follow = x@ref\n    _ = r@follow@follow\n")]
+    [InlineData(Rack + RackPick + RackMain + "    let r = pick(rack@ref, once@uniq)\n    r@follow = x@ref\n    x = 9\n    _ = place@follow\n", "ComparisonLoanConflict_Kd x = 9")]
+    [InlineData(Rack + "func pick<F>(k: ref{origin u}/(rc/Rack{origin a}), f: uniq/F) -> uniq{u}/ref{a}/i32\n    F is Callable<uniq, () -> Option<uniq{u}/ref{a}/i32>>\n    return unwrap(f())\n" + RackMain + "    let shared = Rack.init(one@ref)@rc\n    let r = pick(shared@ref, once@uniq)\n    r@follow = x@ref\n    _ = r@follow@follow\n")]
+    [InlineData(Rack + RackFill + RackMain + "    fill(rack@ref, once@uniq, x@ref)\n    _ = place@follow\n")]
+    [InlineData(Rack + RackFill + RackMain + "    fill(rack@ref, once@uniq, x@ref)\n    x = 9\n    _ = place@follow\n", "ComparisonLoanConflict_Kd x = 9")]
+    [InlineData(Rack + "func take<T, K>(slot: uniq/Option<uniq{origin u}/T>, k: ref{origin r}/K) -> Option<uniq{r}/T>\n    u outlives r\n    return Kimi.Intrinsics.exchange(slot, with: .None)\n" + RackMain + "    var held: Option<uniq/ref/i32> = once()\n    let r = unwrap(take(held@uniq, rack@ref))\n    r@follow = x@ref\n    _ = r@follow@follow\n")]
+    [InlineData("struct Walk {origin a}\n    let at: raw/ref{a}/i32\n    let loan: Loan<uniq{a}/i64>\nstruct Shelf {origin a}\n    let items: raw{own}/ref{a}/i32\nfunc step(walk: uniq{origin u}/Walk{origin a}, shelf: ref{u}/Shelf{a}) -> uniq{u}/ref{a}/i32 => $abort(\"no\")\npublic func main() => ()\n")]
+    [InlineData("func lend<T>(t: ref/T) -> uniq{t}/T\n    unsafe => return (*(t@follow@raw))@uniq\npublic func main() => ()\n")]
+    public void AnExclusiveBorrowGivenBesideASharedInputIsTheCallers(string source, string expected = "")
+        => Assert.Equal(expected, Records(source));
+
+    // The programs above: a rack with a cellar, two ways to ask a callback for a place beside it, and a `main` whose callback gives `place`.
+    private const string Rack = "func unwrap<T>(o: Option<T>) -> T\n    match o@move\n        .Some(let v) => return v@move\n        .None => $abort(\"none\")\nstruct Rack {origin a}\n" +
+        "    internal let first: ref{a}/i32\n    internal let spare: raw{own}/ref{a}/i32\n    public init(first: ref{a}/i32)\n        self.first = first\n        self.spare = null\n";
+
+    private const string RackPick = "func pick<F>(k: ref{origin u}/Rack{origin a}, f: uniq/F) -> uniq{u}/ref{a}/i32\n    F is Callable<uniq, () -> Option<uniq{u}/ref{a}/i32>>\n    return unwrap(f())\n";
+
+    private const string RackFill = "func ask<F>(k: ref{origin u}/Rack{origin a}, f: uniq/F) -> Option<uniq{u}/ref{a}/i32>\n    F is Callable<uniq, () -> Option<uniq{u}/ref{a}/i32>>\n    return f()\n" +
+        "func fill<F>(k: ref{origin u}/Rack{origin a}, f: uniq/F, w: ref{a}/i32)\n    F is Callable<uniq, () -> Option<uniq{u}/ref{a}/i32>>\n    let r = unwrap(ask(k, f))\n    r@follow = w\n";
+
+    private const string RackMain = "public func main()\n    let one: i32 = 1\n    var x: i32 = 7\n    let rack = Rack.init(one@ref)\n    var place = one@ref\n    var spot: Option<uniq/ref/i32> = .Some(place@uniq)\n" +
+        "    var once = func [var spot@move] () => Kimi.Intrinsics.exchange(spot@uniq, with: .None)\n";
 
     // The lent-place family's declarations: Hr's borrow forms no ref/i32 in a body; At lends *s as a ref/G place (Ao in an Option, Ou through
     // an output), Mk as what a P hides, through which Pu writes.

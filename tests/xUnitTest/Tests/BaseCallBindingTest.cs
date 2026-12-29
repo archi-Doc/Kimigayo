@@ -55,15 +55,15 @@ public class BaseCallBindingTest
     [Fact]
     public void AGetterBodyIsADerivedInstanceBody()
     {
-        var c = MinimalEmissionTest.Analyze(Accessors("get() -> i32 => base.read() + 1"));
+        var c = MinimalEmissionTest.Analyze(Accessors("get() => base.read() + 1"));
         ScalarEmissionTest.WriteFixture("BaseCallGetter", CompilationTestHelper.WriteIr(c), string.Empty);
     }
 
     // SPEC 6.4.4, 11.3.1 (DECISIONS BU-53): a setter's body takes its uniq/Self as lexical self, a Closure in a getter's body through its
     // explicit self capture.
     [Theory]
-    [InlineData("get() -> i32 => 0\n        set(value: i32) -> ()\n            let n = base.read(value)")]
-    [InlineData("get() -> i32\n            let operation = func[self]() -> i32 => base.read() + 1\n            return operation()")]
+    [InlineData("get() => 0\n        set(value: i32)\n            let n = base.read(value)")]
+    [InlineData("get()\n            let operation = func[self]() -> i32 => base.read() + 1\n            return operation()")]
     public void AccessorBodiesTakeTheAccessorsSelf(string accessors)
     {
         var c = MinimalEmissionTest.Analyze(Accessors(accessors));
@@ -97,8 +97,8 @@ public class BaseCallBindingTest
     [InlineData("func f(self: ref/Self, n: i32 = base.read()) -> i32 => n", "OutsideBody", "instance body")]
     [InlineData("func f(self: ref/Self) -> i32 => base.value()", "NotInstanceFunction", "use Type qualification for receiverless functions")]
     [InlineData("func f(self: ref/Self) -> i32 => base()", "NotCall", "base.name(arguments)")]
-    [InlineData("group Settings\n        computed limit: i32\n            get() -> i32 => base.read()", "NoReceiver", "derived instance function")]
-    [InlineData("computed again: i32\n        get() -> i32\n            let operation = func() -> i32 => base.read()\n            return operation()", "NoSelfCapture", "explicit self capture")]
+    [InlineData("group Settings\n        computed limit: i32\n            get() => base.read()", "NoReceiver", "derived instance function")]
+    [InlineData("computed again: i32\n        get()\n            let operation = func() -> i32 => base.read()\n            return operation()", "NoSelfCapture", "explicit self capture")]
     public void HeadersAndNonInstanceTargetsDoNotAcquireBaseValues(string declaration, string cause, string expected)
     {
         var c = MinimalEmissionTest.Analyze("open struct Base\n    public let value: i32 = 7\n    public func read(self: ref/Self) -> i32 => 1\nstruct Derived : Base\n    " + declaration + "\n()");
@@ -139,7 +139,7 @@ public class BaseCallBindingTest
     [InlineData(true)]
     public void WarmBaseCallsReuseAllPlans(bool getter)
     {
-        var c = MinimalEmissionTest.Analyze(getter ? Accessors("get() -> i32 => base.read() + 1") : Source);
+        var c = MinimalEmissionTest.Analyze(getter ? Accessors("get() => base.read() + 1") : Source);
         Assert.True(c.Generate(TextWriter.Null), MinimalEmissionTest.Describe(c));
         var valid = true;
         Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete));

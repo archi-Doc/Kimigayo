@@ -2421,7 +2421,7 @@ All three stay 一部取り込み (open).
   start is the owner's order; the programs that change are named by what the `exit` moves (its §3.1): an `exit` in a used `do` can also be refused, for its path or for a changed
   Type, or change its meaning without a record. Planned mapping: SPEC 14.2.2, 14.3, 14.5.2, 16.1.1; the example of 14.1 loses its label; the text of 14.1, 14.9, Chapter 15,
   16.2 and Appendix F stay.
-- [Accessor Result Contracts and Implementation Plan](../proposals/2026-10-20%20Accessor%20Result%20Contracts%20and%20Implementation%20Plan.md) (registered with this entry; it had
+- [Accessor Result Contracts and Implementation Plan](../implementing/2026-10-20%20Accessor%20Result%20Contracts%20and%20Implementation%20Plan.md) (registered with this entry; it had
   none of its own): the owner's rule of 2026-10-20 (commit e307e9f924), a getter and a setter write no result. Checked against dev 95974d834: the Origin rules that SPEC states
   by now are gone, the placement of clauses was one question to the owner (its §9; answered on the same day, DECISIONS Q59: a Property has no clause of its own), and the SPEC text, what falls, the units AR0 to AR5 and the migration are written anew; the
   wrong number "PLAN G174" is gone. Planned mapping: its §2.1 and §2.2 → SPEC 3.4, 11.1, 11.3, 11.3.1, 11.4, 11.6, 11.9, 15.4.2, F.4.3, F.7 and the examples of 6.5.1, 7.7.2,
@@ -2529,3 +2529,34 @@ An agent that built nothing of the plan went through the whole file on dev 92499
 - Not met whole: row 78, a false `IncompatibleContractImplementation_Kd` beside a value at its limit; 15 stored programs of one form, refused either way: PLAN G3554.
 - Its cost: small dense rings of definitions take longer since Q-1724: UNSETTLED_CODE UC10.
 - What the plan leaves as limits: PLAN G3554, G3934 to G3936, G3938, G3537, G3697, G3725, G3932, G3933, G3968, G3969, G3973, G1392, G1908, G1909, G838, G3781; UNSETTLED_CODE UC10 to UC17.
+
+## 2026-12-30 — Accessor Result Contracts: a Property has no Origin clause, in SPEC
+
+Built by Q-1752 AR1 (W-728; DECISIONS R7-M804) on the owner's answer O-1316 (DECISIONS Q59) and the order of 2026-12-29 (Q82). The plan stays open: 一部取り込み, its §9 and the second table of its §3 integrated and frozen. The accessor
+results (§2.1 to §2.3 and the first table of §3) are not in SPEC yet; they come with AR2 to AR4.
+
+| Plan | SPEC |
+| --- | --- |
+| §9 the owner's decision; §3, second table, first row | 11.6: the words on a computed Property's own clauses go |
+| §9; §3, second table, second row | 15.3.3: which declarations hold their clauses below them, and which take none |
+| §9; §3, second table, third row | F.7, `ComputedDeclaration` |
+
+The file moved from `proposals/` to `implementing/` with this entry (step 2 of DECISIONS Q57, by the owner's order Q82); only relative link targets and its state line changed.
+
+## 2026-12-30 — Accessor Result Contracts: an accessor writes no result, in SPEC
+
+Built by Q-1752, AR2 to AR4 (W-730; DECISIONS R7-M814) on the owner's orders (DECISIONS Q57, Q82). A reader who wrote none of it checked every changed sentence (`artifacts/units/q1752/spec-rv.md`). The plan stays 一部取り込み until AR5, its §2, §3 and §9 integrated and frozen.
+
+| Plan | SPEC |
+| --- | --- |
+| §2.1 rule 1, no result is written | 11.3, first sentence; 11.3.1 (`get(self: ref{static}/Self)`) |
+| §2.1 rules 2 and 3, what the results are | 3.4; 11.1, the table; 11.3, first sentence; 11.4, the header Type; 11.9, `has get` and `has set` |
+| §2.1 rule 4, nothing is inferred from a body | no sentence of its own: 11.3 states the result, and 7.1 speaks of named functions |
+| §2.1 rule 5, inputs stay written | 11.3, second sentence; 11.6, a stored setter's `value` and the inputs of the others |
+| §2.1 rule 6, bodies are unchanged | no change: 11.3, 14.2, 14.9 |
+| §3, how an omitted Origin is completed | 11.4; 15.4.2, two rows |
+| §2.2 grammar | F.7 (`GetterSignature`, `SetterSignature`); F.4.3 |
+| §3, the examples | 6.5.1, 7.7.2, 9.4.6, 11.1, 11.2.2, 11.3, 11.3.1, 11.3.3, 11.4, 11.9, 13.7.1, F.7 |
+
+- Four sentences are worded otherwise than in the plan's §3, clarifications alone: 11.3, 11.9 and the two rows of 15.4.2. The clauses below a Property (§3, second table; §9) came with AR1.
+- DIAGNOSTICS has the record of a former arrow (§4.3); STATUS loses the known limit of PLAN G1916. GUIDE, SETTLED and SPECJ wait for the owner's word (§8).

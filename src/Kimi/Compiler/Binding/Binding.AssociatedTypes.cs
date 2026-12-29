@@ -898,7 +898,7 @@ public sealed partial class Binding
         var (apart, meets, unsupported, other, count) = (false, false, false, -1, 1);
         for (var i = start; i < end; i++)
         {
-            var (candidate, reference) = (candidates[i], this.ReferenceOf(candidates[i].Contract, type));
+            var (candidate, reference) = (candidates[i], this.ReferenceOf(candidates[i].Contract, type, scope)); // As the clause reads its qualifier.
             if (qualifier is not null && !ReferenceEquals(reference.Symbol, qualifier.Symbol))
             {
                 continue;

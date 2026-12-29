@@ -18,10 +18,10 @@ public sealed partial class HirFormsTest
     internal const string FailedSlot = "struct N\n    public var w: Weak<rc/N>\n    public var s: string\n    public init(w: Weak<rc/N>, s: string)\n" +
         "        self.w = w@move\n        self.s = s@move\n";
 
-    internal const string CustomSet = "struct N\n    public var w: Weak<rc/N>\n        set(value: Weak<rc/N>) -> ()\n            storage = value@move\n" +
+    internal const string CustomSet = "struct N\n    public var w: Weak<rc/N>\n        set(value: Weak<rc/N>)\n            storage = value@move\n" +
         "    public var s: string\n    public init(w: Weak<rc/N>, s: string)\n        self.w = w@move\n        self.s = s@move\n";
 
-    internal const string CustomGet = "struct N\n    public var w: Weak<rc/N>\n        get() -> Weak<rc/N>\n            return Kimi.Intrinsics.clone(storage)\n" +
+    internal const string CustomGet = "struct N\n    public var w: Weak<rc/N>\n        get()\n            return Kimi.Intrinsics.clone(storage)\n" +
         "    public var s: string\n    public init(w: Weak<rc/N>, s: string)\n        self.w = w@move\n        self.s = s@move\n";
 
     // PLAN G1895's functions (SPEC 8.3.3, 23.1.1): Pq's path equation makes the class of `T.(Pq).Up` infinite under `T is Pq`, so f's bounded
@@ -47,7 +47,7 @@ public sealed partial class HirFormsTest
         "    var n: Node = Node.init(w@move, 1, 2)\n    let r = n.v@uniq\n    let k = g(u@move, n.x)\n    r@follow = 2\n    return k\n";
 
     // DECISIONS Z27's review twins (z27ir): a base struct whose `level` has a custom `set`, beside a part to move, name.
-    private const string SetLevel = "open struct Device\n    public var name: string\n    public var level: i32\n        set(value: i32) -> ()\n" +
+    private const string SetLevel = "open struct Device\n    public var name: string\n    public var level: i32\n        set(value: i32)\n" +
         "            storage = value\n    protected init(name: string, level: i32)\n        self.name = name@move\n        self.level = level\n";
 
     // The Z17c design review's cr-opt-excess rows (B6; SPEC 6.5.1, 15.6.7): an Option construction, its statement appended.
@@ -64,11 +64,11 @@ public sealed partial class HirFormsTest
         struct Tally
             public var n: i32 = 0
             public var item: i32 = 0
-                get(self: ref{static}/Self) -> i32 => storage
-                set(self: uniq/Self, value: i32) -> () => storage = value
+                get(self: ref{static}/Self) => storage
+                set(self: uniq/Self, value: i32) => storage = value
             public var count: i32 = 0
-                get() -> i32 => storage
-                set(value: i32) -> () => storage = value
+                get() => storage
+                set(value: i32) => storage = value
             public init() => ()
             public func viewStatic(self: ref{static}/Self) -> ref{static}/i32 => self.n@ref
         open struct Base
@@ -311,12 +311,12 @@ public sealed partial class HirFormsTest
     [Theory]
     [InlineData("func f()\n    var x: i32 = 0\n    x = \"a\"\n", "x = \"a\"", "Assign Name Error Temporary/None")]
     [InlineData(
-        "struct C\n    public var count: i32 = 0\n    public computed doubled: i32\n        get() -> i32 => self.count * 2\n" +
-        "        set(value: i32) -> () => self.count = value / 2\n    public init() => ()\nfunc h(c: uniq/C)\n    c.doubled = \"a\"\n",
+        "struct C\n    public var count: i32 = 0\n    public computed doubled: i32\n        get() => self.count * 2\n" +
+        "        set(value: i32) => self.count = value / 2\n    public init() => ()\nfunc h(c: uniq/C)\n    c.doubled = \"a\"\n",
         "c.doubled = \"a\"",
         "Assign Call Error Temporary/None")]
     [InlineData(
-        "struct In\n    public var v: i32 = 0\n    public init() => ()\nstruct B\n    public computed inner: In\n        get() -> In => In.init()\n" +
+        "struct In\n    public var v: i32 = 0\n    public init() => ()\nstruct B\n    public computed inner: In\n        get() => In.init()\n" +
         "    public init() => ()\nfunc h(b: uniq/B)\n    b.inner.v = \"a\"\n",
         "b.inner.v = \"a\"",
         "Error Syntax Literal None/None")]
@@ -340,7 +340,7 @@ public sealed partial class HirFormsTest
     [Theory]
     [InlineData("func f()\n    var x: i32 = 0\n    x += missing\n", "x += missing", "CompoundAssign True False")]
     [InlineData(
-        "struct HG\n    public computed level: i32\n        get() -> i32 => 1\n        set(value: i64) -> () => ()\nfunc f()\n    var h = HG.init()\n" +
+        "struct HG\n    public computed level: i32\n        get() => 1\n        set(value: i64) => ()\nfunc f()\n    var h = HG.init()\n" +
         "    h.level += missing\n",
         "h.level += missing",
         "CompoundAssign True False")]
@@ -422,7 +422,7 @@ public sealed partial class HirFormsTest
     [InlineData("func do2(c: bool)\n    for i in 0..3 => do => exit\n    while c => do => exit\n    defer => do => exit\n    loop => do => exit\n", "do => exit: Never Diverges; do => exit: Never Diverges; do => exit: Never Diverges; loop => do => exit: Never Diverges; do => exit: Never Diverges", "DiscardedTransferTarget_Kd 2:28, DiscardedTransferTarget_Kd 3:22, DiscardedTransferTarget_Kd 4:20, DiscardedTransferTarget_Kd 5:19")]
     [InlineData("func do3(c: bool)\n    do => do => exit\n    if c => do => exit\n    match c\n        true => do => exit\n        false => ()\n", "do => do => exit: Never Diverges; do => exit: Never Diverges; if c => do => exit: () Completes; do => exit: Never Diverges; match c: () Completes; do => exit: Never Diverges", "DiscardedTransferTarget_Kd 2:17, DiscardedTransferTarget_Kd 3:19, DiscardedTransferTarget_Kd 5:23")]
     [InlineData("func do4() => do => exit\nfunc do5() -> () => do => exit 1\n", "do => exit: Never Diverges; do => exit 1: Never Diverges", "DiscardedTransferTarget_Kd 1:21, DiscardedTransferTarget_Kd 2:27")]
-    [InlineData("struct T\n    public init() => do => exit\n    drop => do => exit\n    public computed w: ()\n        get(self: ref/Self) -> () => do => exit\n        set(self: uniq/Self, value: ()) -> () => do => exit\n", "do => exit: Never Diverges; do => exit: Never Diverges; do => exit: Never Diverges; do => exit: Never Diverges", "DiscardedTransferTarget_Kd 2:28, DiscardedTransferTarget_Kd 3:19, DiscardedTransferTarget_Kd 5:44, DiscardedTransferTarget_Kd 6:56")]
+    [InlineData("struct T\n    public init() => do => exit\n    drop => do => exit\n    public computed w: ()\n        get(self: ref/Self) => do => exit\n        set(self: uniq/Self, value: ()) => do => exit\n", "do => exit: Never Diverges; do => exit: Never Diverges; do => exit: Never Diverges; do => exit: Never Diverges", "DiscardedTransferTarget_Kd 2:28, DiscardedTransferTarget_Kd 3:19, DiscardedTransferTarget_Kd 5:38, DiscardedTransferTarget_Kd 6:50")]
     [InlineData("func run(f: () -> ()) => f()\nfunc do6()\n    let a = func () -> () => do => exit\n    let b: () -> () = func () => do => exit\n    run(func () => do => exit)\n    a()\n    b()\n", "do => exit: Never Diverges; do => exit: Never Diverges; do => exit: Never Diverges", "DiscardedTransferTarget_Kd 3:36, DiscardedTransferTarget_Kd 4:40, DiscardedTransferTarget_Kd 5:26")]
     [InlineData("func do7()\n    let g = func () => do => exit\n    g()\n", "do => exit: () Completes", "")]
     [InlineData("func do8(c: bool) -> i32\n    return do\n        do\n            if c => exit 1\n        exit 2\n", "do: i32 Completes; do: () Completes; if c => exit 1: () Completes", "DiscardedTransferTarget_Kd 4:21")]
@@ -628,9 +628,9 @@ public sealed partial class HirFormsTest
     [InlineData("struct P\n    public var a: i32 = 1\n    public init() => ()\nfunc f(p: P) -> i32\n    return p.missing\n", "p.missing", "")]
     [InlineData(SetLevel + "struct Lamp : Device\n    public init(name: string, level: i32) : base(name@move, level) => ()\nfunc g()\n    var owner = Lamp.init(\"desk\", 40)\n    let n = owner.name@move\n    owner.level = 30\n", "owner.level", "owner Unset/None input")]
     [InlineData("struct R\n    public let a: i32\n    public var b: i32\n    public init(a: i32, b: i32)\n        self.a = a\n        self.b = b\nfunc f() -> i32\n    var x = R.init(1, 2)\n    x.a = 3\n    return x.b\n", "x.a", "")]
-    [InlineData("struct P\n    public var s: string\n    public var n: i32\n    public computed p: i32\n        get() -> i32 => self.n\n    public init(s: string, n: i32)\n        self.s = s@move\n        self.n = n\nfunc g()\n    var x = P.init(\"s\", 1)\n    let a = x.s@move\n    x.p += 1\n", "x.p", "x Unset/None input")]
+    [InlineData("struct P\n    public var s: string\n    public var n: i32\n    public computed p: i32\n        get() => self.n\n    public init(s: string, n: i32)\n        self.s = s@move\n        self.n = n\nfunc g()\n    var x = P.init(\"s\", 1)\n    let a = x.s@move\n    x.p += 1\n", "x.p", "x Unset/None input")]
     [InlineData("struct R\n    public let a: i32\n    public var b: i32\n    public init(a: i32, b: i32)\n        self.a = a\n        self.b = b\nfunc f() -> i32\n    var x = R.init(1, 2)\n    x.a += 1\n    return x.b\n", "x.a", "")]
-    [InlineData("struct Device\n    public var name: string\n    public let level: i32\n        get() -> i32 => storage\n    public init(name: string, level: i32)\n        self.name = name@move\n        self.level = level\nfunc g()\n    var owner = Device.init(\"desk\", 40)\n    let n = owner.name@move\n    owner.level += 1\n", "owner.level", "owner Unset/None input")]
+    [InlineData("struct Device\n    public var name: string\n    public let level: i32\n        get() => storage\n    public init(name: string, level: i32)\n        self.name = name@move\n        self.level = level\nfunc g()\n    var owner = Device.init(\"desk\", 40)\n    let n = owner.name@move\n    owner.level += 1\n", "owner.level", "owner Unset/None input")]
     public void AKeptOperandCarriesItsErrorsFormsTakeAndInput(string source, string text, string facts)
     {
         var kept = new HirAdjust(HirAcquire.None, HirAdaptation.None);
@@ -643,7 +643,7 @@ public sealed partial class HirFormsTest
         Assert.DoesNotContain(Reachable(c.Kotonoha), x => Carries(x) && !(x.Parent is { } parent && HirTables.Op(parent) == HirOp.Error && HirTables.AdjustOf(x) == kept));
         Assert.Empty(HirTables.In(c.Kotonoha.Syntax).Broken!);
 
-        static bool Carries(Koto x) => HirTables.KeptAdjust(x) != default || HirTables.KeptInput(x);
+        static bool Carries(Koto x) => HirTables.KeptAdjust(x) != default || HirTables.KeptInput(x) || HirTables.KeptCopy(x);
         static string Adjust(HirAdjust adjust) => $"{adjust.Acquire}/{adjust.Adaptation}{(adjust.ExclusiveMode ? "/Exclusive" : string.Empty)}";
     }
 
@@ -666,11 +666,11 @@ public sealed partial class HirFormsTest
         Assert.NotEqual(default, recorded.Take);
         rows.Ref(unread.SyntaxId, c.Binding) = recorded;
         ref var placed = ref HirTables.PlanFor(unread, written: true);
-        (placed.KeptAdjust, placed.KeptInput) = (recorded.Take, true);
+        (placed.KeptAdjust, placed.KeptInput, placed.KeptCopy) = (recorded.Take, true, true);
         c.Binding.CheckBound();
         Assert.NotEqual(recorded.Publication, HirTables.Of(read).Families.FormReads.Get(read.SyntaxId, c.Binding).Publication); // CheckBound republished.
         Assert.Equal("missing", string.Join(" ", node.Children().Where(static x => HirTables.KeptAdjust(x).Reads).Select(static x => x.ToString())));
-        Assert.Equal((default(HirAdjust), false), (HirTables.KeptAdjust(unread), HirTables.KeptInput(unread)));
+        Assert.Equal((default(HirAdjust), false, false), (HirTables.KeptAdjust(unread), HirTables.KeptInput(unread), HirTables.KeptCopy(unread)));
     }
 
     // The resolved twins of the cr-opt-excess rows (valid; SPEC 6.5.1, 6.5.2): a Case construction Binding resolved, written `.Case` or
@@ -707,7 +707,7 @@ public sealed partial class HirFormsTest
     [InlineData("struct Q\n    public var n: Missing = 1\n    public var m: i32\n    public init(m: i32)\n        self.m = m\n", "")]
     [InlineData("group G\n    public let s: i32 = missing\nfunc f() -> i32\n    return G.s\n", "missing")]
     [InlineData("group G\n    public let s: i32\nfunc f() -> i32\n    return G.s\n", "Error")]
-    [InlineData("group G\n    public computed x: i32\n        get() -> i32 => 1\nfunc f() -> i32\n    return G.x\n", "")]
+    [InlineData("group G\n    public computed x: i32\n        get() => 1\nfunc f() -> i32\n    return G.x\n", "")]
     public void EveryFailureFactRestsOnItsCauses(string source, string fact)
     {
         var c = MinimalEmissionTest.Analyze(source, output: OutputKind.Library);
@@ -747,12 +747,12 @@ public sealed partial class HirFormsTest
     [InlineData(CustomGet, "storage", "Name - Field None Unset")]
     [InlineData(CustomGet + "func f(n: N)\n    let t = n.s@move\n    let k = n.w\n", "n.w", "Error - Value None Unset")]
     [InlineData(
-        "struct N\n    public var w: Weak<rc/N>\n    public computed c: Weak<rc/N>\n        get() -> Weak<rc/N> => Kimi.Intrinsics.clone(self.w@ref)\n" +
+        "struct N\n    public var w: Weak<rc/N>\n    public computed c: Weak<rc/N>\n        get() => Kimi.Intrinsics.clone(self.w@ref)\n" +
         "    public init(w: Weak<rc/N>) => self.w = w@move\nfunc f(n: N)\n    let k = n.c@ref\n",
         "n.c",
         "Error - Value None Unset")]
     [InlineData(
-        "struct N\n    public var w: Weak<rc/N>\n        set(self: uniq/Missing, value: Weak<rc/N>) -> ()\n            storage = value@move\n" +
+        "struct N\n    public var w: Weak<rc/N>\n        set(self: uniq/Missing, value: Weak<rc/N>)\n            storage = value@move\n" +
         "    public init(w: Weak<rc/N>) => self.w = w@move\n",
         "storage",
         "Error - Value Temporary Unset")]

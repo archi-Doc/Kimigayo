@@ -13,8 +13,8 @@ public class StructCaptureTest
             public let text: string
             public var number: i32
             public computed twice: i32
-                get(self: ref/Self) -> i32 => self.number * 2
-                set(self: uniq/Self, value: i32) -> () => self.number = value / 2
+                get(self: ref/Self) => self.number * 2
+                set(self: uniq/Self, value: i32) => self.number = value / 2
             public init(text: string, number: i32)
                 self.text = text@move
                 self.number = number

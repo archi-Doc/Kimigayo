@@ -84,7 +84,7 @@ public class ClosureReceiverClassificationTest
     }
 
     private const string Places = "func bump(x: uniq/i32) => x@follow += 50\nstruct Counter\n    public var value: i32 = 0\n" +
-        "    public computed level: i32\n        get() -> i32 => self.value\n        set(value: i32) -> () => self.value = value\n" +
+        "    public computed level: i32\n        get() => self.value\n        set(value: i32) => self.value = value\n" +
         "    public func add(self: uniq/Self, n: i32) => self.value = self.value + n\n    public func read(self: ref/Self) -> i32 => self.value\n" +
         "struct ObjCell\n    public var value: i32 = 1\n    public func put(self: objuniq/Self, n: i32)\n        let p = self@follow@uniq\n        p.value = n\n" +
         "    public func set(self: uniq/Self, n: i32) => self.value = n\n" +
@@ -139,7 +139,7 @@ public class ClosureReceiverClassificationTest
     public void AnExclusiveUseOfAPlaceReachedFromACaptureIsAnExclusiveCall(string body, bool exclusive)
         => AssertCallReceiver(Places + body + "        return 0\n    let v = f()\n", exclusive);
 
-    private const string CustomGet = "struct W\n    public var q: i32 = 0\n        get() -> i32 => storage\n    public var v: i32 = 0\n    public init() => ()\n";
+    private const string CustomGet = "struct W\n    public var q: i32 = 0\n        get() => storage\n    public var v: i32 = 0\n    public init() => ()\n";
 
     // SPEC 13.7.1, 13.7.2, 11.5, 7.7.3 (D-818): the final target of `=` or a compound assignment whose `set` is standard is the
     // Field's Place even where the Property's `get` is custom (the target's own getter is not called; an update reads the old value by
@@ -869,9 +869,9 @@ public class ClosureReceiverClassificationTest
         // - A function beside the Closure adds nothing (one capture use, 500 and 8,000 plain functions; the twin has no Closure, since
         //   any Closure's Classify would pay a store by the module): 0 B, bounded by 4 B a function either way. A store by the module's
         //   syntax ids costs eight ids a function (1 B an id: 60,000 B). So does a Closure called through its exclusive receiver (a `var`
-        //   capture, `exclusive`), whose receiver Origin no step of the Bind forms (G2348: SPEC 15.5's fact forms it only where a judgment
-        //   needs it): 0 B, bounded by 2 B a function, half of the 4 B a function the module's first atom row pays for its column's
-        //   directory (30,000 B), so the row refuses that store whatever the collector's 8 KB reading.
+        //   capture, `exclusive`), whose receiver Origin no step of the Bind forms: 0 B, bounded by 2 B a function, half of the 4 B a
+        //   function the module's first atom row pays for its column's directory (30,000 B), so the row refuses that store whatever the
+        //   collector's 8 KB reading.
         // - A capture use of one consumer adds its node's row, 32 B and a 4-byte bucket, which the table's doubling keeps under 96 B a use
         //   (4,000 and 8,000 elements of one literal, 303,136 B, 76 B a use; the twin's `c` is the Closure's body local).
         // The series opens with the large capturing program, unread: a process's first Bind of a size also pays what it keeps across

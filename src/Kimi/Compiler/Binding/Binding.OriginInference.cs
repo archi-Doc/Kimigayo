@@ -604,7 +604,7 @@ public sealed partial class Binding
         }
 
         var (patternParts, actualParts) = (this.PartsOf(pattern), this.PartsOf(actual));
-        for (var i = 0; i < Math.Min(patternParts.Origins.Count, actualParts.Origins.Count); i++)
+        for (var i = result && this.OriginsRest(pattern, actual, site) ? patternParts.Origins.Count : 0; i < Math.Min(patternParts.Origins.Count, actualParts.Origins.Count); i++)
         {
             var variance = this.OriginArgumentVariance(pattern, i);
             this.AddOriginBound(inference, patternParts.Origins[i], actualParts.Origins[i], ComposePolarity(polarity, variance), RegionCases.Every, result, known);

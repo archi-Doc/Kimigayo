@@ -12,6 +12,10 @@ namespace XunitTest;
 
 public class PropertyParseTest
 {
+    // A struct of two borrows, whose Property gives the first as the second's Origin.
+    private const string Two = "struct Two {origin a, origin b}\n    let x: ref{a}/i32\n    let y: ref{b}/i32\n    public init(x: ref{a}/i32, y: ref{b}/i32)\n        self.x = x\n        self.y = y\n    public computed first: ref{b}/i32\n";
+    private const string Moved = "        get()\n            a outlives b\n            return self.x\n";
+
     [Theory]
     [InlineData("i32")]
     [InlineData("#Type i32")]
@@ -120,12 +124,12 @@ public class PropertyParseTest
         var source = """
             struct Dimensions
                 computed Area: i32
-                    get(self: ref/Self) -> i32 => width * height
+                    get(self: ref/Self) => width * height
 
                 var Percentage: i32 = 0
-                    get(self: ref/Self) -> i32 => storage
+                    get(self: ref/Self) => storage
 
-                    private set(self: uniq/Self, value: i32) -> ()
+                    private set(self: uniq/Self, value: i32)
                         storage = clamp(value, 0, 100)
 
                 var Count: i32
@@ -196,6 +200,20 @@ public class PropertyParseTest
             structure.Members.Cast<PropertyKoto>().Select(x => x.NameKoto.IdentifierName));
     }
 
+    // SPEC 11.6, 15.3.3, F.7: a Property takes no Origin clause, a computed one and a requirement as little as a stored one: each below it is misplaced, whether the
+    // Type proves the relation or not, and what needs it is judged without it; in an excluded arm too, where no relation is judged.
+    // The accessor takes the clause: its body and result have the relation, and each read proves it.
+    [Theory]
+    [InlineData(Two + "        a outlives b\n        get() => self.x", "MisplacedSyntax_Kd 8:9 a outlives b | UnprovenOriginRelation_Kd 9:18 self.x")]
+    [InlineData("struct Two {origin a, origin b}\n    a outlives b\n    let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\n    public computed first: ref{b}/i32\n        a outlives b\n        get() => self.x", "MisplacedSyntax_Kd 6:9 a outlives b")]
+    [InlineData("contract Source\n    property item: ref{self}/i32\n        static outlives self\n        get()", "MisplacedSyntax_Kd 3:9 static outlives self")]
+    [InlineData("struct Two {origin a, origin b}\n    let x: ref{a}/i32\n    let y: ref{b}/i32\n    #if false\n        public computed first: ref{b}/i32\n            a outlives b\n            get() => self.x", "MisplacedSyntax_Kd 6:13 a outlives b, excluded in this Compilation")]
+    [InlineData("contract Source\n    property item: ref{self}/i32\n        get()\n            static outlives self", "")]
+    [InlineData(Two + Moved + "func pick(p: ref/i32, q: ref/i32) -> ref{q}/i32\n    p outlives q\n    let t: Two{a: p, b: q} = Two.init(p, q)\n    return t.first", "")]
+    [InlineData(Two + Moved + "func pick(p: ref/i32, q: ref/i32) -> ref{q}/i32\n    let t: Two{a: p, b: q} = Two.init(p, q)\n    return t.first", "UnprovenOriginRelation_Kd 13:12 t, ")]
+    public void APropertyTakesNoOriginClauseButItsAccessorDoes(string program, string records)
+        => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program + "\npublic func main() => ()\n")));
+
     [Fact]
     public void RoundTripsAndSerializesPropertyAccessors()
     {
@@ -205,8 +223,8 @@ public class PropertyParseTest
                     get
                     private set
                 var Clamped: i32
-                    get(self: ref/Self) -> i32 => storage
-                    private set(self: uniq/Self, value: i32) -> ()
+                    get(self: ref/Self) => storage
+                    private set(self: uniq/Self, value: i32)
                         storage = value
             """;
         var (kotonoha, _, diagnostics) = ParseStruct(source);
@@ -222,7 +240,7 @@ public class PropertyParseTest
 
         Assert.Equal(expected, actual);
         Assert.Contains("public var Count: i32 = 0", actual);
-        Assert.Contains("set(self: uniq/Self, value: i32) -> ()", actual);
+        Assert.Contains("set(self: uniq/Self, value: i32)", actual);
         var structure = Assert.IsType<StructKoto>(Assert.Single(restoredKotonoha.RootKoto.NestedDeclarationContainers));
         var properties = structure.Members.Select(Assert.IsType<PropertyKoto>).ToArray();
         Assert.Equal(2, properties.Length);

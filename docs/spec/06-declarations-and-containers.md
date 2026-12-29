@@ -399,7 +399,7 @@ enum Color
     Green
     // var shade: i32 = 0             // Error: an enum has no Fields.
     public computed name: string      // Implements Named.name.
-        get() -> string
+        get()
             return match self
                 .Red => "red"
                 .Green => "green"

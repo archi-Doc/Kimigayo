@@ -107,15 +107,15 @@ public class AdaptationTargetBindingTest
     // that relation's record (esc1, escr, esc3r: UnprovenOriginRelation_Kd at the returned conversion). A selector layer on the operand
     // alone takes b in every case of a second binder below it: twv is accepted and twi is the relation's record (dev gave
     // InternalInvariant_Kd on both). A case target whose pair binder admits one Semantics has that head (8.2.3), which no Type
-    // represents yet (PLAN G1696, G1008: its result `s/U` would mismatch the head at a fit), so its omission is the guard's located
-    // Unsupported_Kd at the target until G1696 or G1008 lands: ctv, mctr, ctra and nest (V; nest's acceptance is withdrawn by B's
-    // ruling on U8's ctv fix) and cti (I); n2m and n2mi below are in this domain too. A static initializer's target is
+    // represents yet but for owner, where `s/U` is U (13.5.5, Q-1482: ctv, mctr and n2m are accepted, cti and n2mi are the relation's
+    // record). For another one (PLAN G1696, G1008: its result `s/U` would mismatch the head at a fit) its omission is the guard's located
+    // Unsupported_Kd at the target until G1696 or G1008 lands: ctra and nest (V; nest's acceptance is withdrawn by B's ruling on U8's ctv fix). A static initializer's target is
     // an AdaptationTarget too, so s3, s4c and sb (its static stores a Borrow, 11.8) are accepted, and an object target's omission there is the row's located
     // Unsupported_Kd, as in every other context (sobj V; sobjw writes the Origin and is accepted; G203 (1)'s object row). Per case
     // (8.15.2), a case without an operation is the case route's TypeMismatch_Kd at the conversion, and the definition proof owes no
     // MissingOriginBinding_Kd for the target's omission, which 15.4.2 completes From the operand (n2r, n2ro, n2r2, n2mr). A target that
     // keeps a pair layer of the selector's own binder below its compared U, so that AgreeingCase finds no agreeing case while every case
-    // has an operation, is the located Unsupported_Kd at the target (n2m V, n2mi I: G203 (1)'s residue, removed when AgreeingCase
+    // has an operation, is the located Unsupported_Kd at the target (G203 (1)'s residue, removed when AgreeingCase
     // compares the case-mapped target with the case-mapped operand).
     [Theory]
     [InlineData("func takeO(c: ref/i32, o: Option<ref{c}/i32>) => ()\nfunc f(b: ref/i32, o: Option<ref{b}/i32>)\n    takeO(b, o@Option<ref/i32>)")] // rev7v
@@ -142,13 +142,27 @@ public class AdaptationTargetBindingTest
     [InlineData("func keep<T>(x: T) => ()\nfunc g<s/T>(c: ref/i32, x: s/Option<s{c}/i32>, m: s/T)\n    s is owner or ref\n    keep(x@s/Option<s/i32>)", "TypeMismatch_Kd: x@s/Option<s/i32>")] // n2ro
     [InlineData("func keep<T>(x: T) => ()\nfunc g<s/T, t/U>(c: ref/i32, x: s/Option<t{c}/i32>, m: s/T, n: t/U)\n    s is ref\n    t is owner or ref\n    keep(x@s/Option<t/i32>)", "TypeMismatch_Kd: x@s/Option<t/i32>")] // n2r2
     [InlineData("func keep<T>(x: T) => ()\nfunc g<s/T>(b: ref/i32, c: ref/i32, x: s/(Option<s{c}/i32>, ref{b}/i32), m: s/T)\n    s is owner or ref\n    keep(x@s/(Option<s/i32>, ref/i32))", "TypeMismatch_Kd: x@s/(Option<s/i32>, ref/i32)")] // n2mr
-    [InlineData("func keep<T>(x: T) => ()\nfunc g<s/T>(b: ref/i32, c: ref/i32, x: s/(Option<s{c}/i32>, ref{b}/i32), m: s/T)\n    s is owner\n    keep(x@s/(Option<s/i32>, ref/i32))", "Unsupported_Kd: s/(Option<s/i32>, ref/i32)")] // n2m
-    [InlineData("func g<s/T>(b: ref/i32, c: ref/i32, x: s/(Option<s{c}/i32>, ref{b}/i32), m: s/T) -> s/(Option<s{c}/i32>, ref{c}/i32)\n    s is owner\n    return x@s/(Option<s/i32>, ref/i32)", "Unsupported_Kd: s/(Option<s/i32>, ref/i32)")] // n2mi
-    [InlineData("func g<s/T>(b: ref/i32, c: ref/i32, p: Option<ref{b}/i32>, m: s/T) -> Option<ref{b}/i32>\n    s is owner\n    return p@s/Option<ref/i32>", "Unsupported_Kd: s/Option<ref/i32>")] // ctv
-    [InlineData("func g<s/T>(b: ref/i32, c: ref/i32, p: Option<ref{b}/i32>, m: s/T) -> Option<ref{c}/i32>\n    s is owner\n    return p@s/Option<ref/i32>", "Unsupported_Kd: s/Option<ref/i32>")] // cti
-    [InlineData("func g<s/T>(b: ref/i32, x: s/Option<ref{b}/i32>, m: s/T) -> Option<ref{b}/i32>\n    s is owner\n    return x@s/Option<ref/i32>", "Unsupported_Kd: s/Option<ref/i32>")] // mctr
+    [InlineData("func keep<T>(x: T) => ()\nfunc g<s/T>(b: ref/i32, c: ref/i32, x: s/(Option<s{c}/i32>, ref{b}/i32), m: s/T)\n    s is owner\n    keep(x@s/(Option<s/i32>, ref/i32))")] // n2m
+    [InlineData("func g<s/T>(b: ref/i32, c: ref/i32, x: s/(Option<s{c}/i32>, ref{b}/i32), m: s/T) -> s/(Option<s{c}/i32>, ref{c}/i32)\n    s is owner\n    return x@s/(Option<s/i32>, ref/i32)", "UnprovenOriginRelation_Kd: x@s/(Option<s/i32>, ref/i32)")] // n2mi
+    [InlineData("func g<s/T>(b: ref/i32, c: ref/i32, p: Option<ref{b}/i32>, m: s/T) -> Option<ref{b}/i32>\n    s is owner\n    return p@s/Option<ref/i32>")] // ctv
+    [InlineData("func g<s/T>(b: ref/i32, c: ref/i32, p: Option<ref{b}/i32>, m: s/T) -> Option<ref{c}/i32>\n    s is owner\n    return p@s/Option<ref/i32>", "UnprovenOriginRelation_Kd: p@s/Option<ref/i32>")] // cti
+    [InlineData("func g<s/T>(b: ref/i32, x: s/Option<ref{b}/i32>, m: s/T) -> Option<ref{b}/i32>\n    s is owner\n    return x@s/Option<ref/i32>")] // mctr
     [InlineData("func take(b: ref/i32, q: ref/Option<ref{b}/i32>) => ()\nfunc g<s/T>(b: ref/i32, p: Option<ref{b}/i32>, m: s/T)\n    s is ref\n    take(b, p@s/Option<ref/i32>)", "Unsupported_Kd: s/Option<ref/i32>")] // ctra
     public void AnotherTargetsOmittedOriginIsTheOperands(string declarations, params string[] records)
+        => Assert.Equal(records, RawPointerSyntaxTest.Records(declarations));
+
+    // SPEC 15.6.1, 13.5.1: a target that writes one Origin and takes another from the operand is a Type of its own, whose relations the conversion owes, a
+    // layer's and a declared clause's alike: a Closure and a callee trust them in the Type of a value that they never read (RawPointerSyntaxTest has the
+    // pointer's rows).
+    [Theory]
+    [InlineData("func keep(b: ref/string, c: ref/string, p: Option<ref{b}/ref{b}/string>) -> ref{b}/string\n    b outlives c\n    let q = p@Option<ref/ref{c}/string>\n    let f = func [q, c] () -> ref{b}/string => c\n    return f()", "UnprovenOriginRelation_Kd: Option<ref/ref{c}/string>")] // opt-i: the Closure hands out c at b by what the Type of q says
+    [InlineData("func keep(b: ref/string, c: ref/string, p: Option<(i32, ref{b}/ref{b}/string)>) -> ref{b}/string\n    b outlives c\n    let q = p@Option<(i32, ref/ref{c}/string)>\n    let f = func [q, c] () -> ref{b}/string => c\n    return f()", "UnprovenOriginRelation_Kd: Option<(i32, ref/ref{c}/string)>")] // tuple-i
+    [InlineData("struct View {origin a, origin z}\n    z outlives a\n    Self is Copy\n    public let one: ref{a}/string\n    public let two: ref{z}/string\n    public init(one: ref{a}/string, two: ref{z}/string)\n        self.one = one\n        self.two = two\nfunc keep(b: ref/string, c: ref/string, p: Option<View{a: b, z: b}>) -> ref{b}/string\n    b outlives c\n    let q = p@Option<View{z: c}>\n    let f = func [q, c] () -> ref{b}/string => c\n    return f()", "UnprovenOriginRelation_Kd: Option<View{z: c}>")] // clause-i: a declared clause
+    [InlineData("func keep(b: ref/string, c: ref/string, p: Option<ref{b}/ref{b}/string>) -> ref{b}/string\n    c outlives b\n    b outlives c\n    let q = p@Option<ref/ref{c}/string>\n    let f = func [q, c] () -> ref{b}/string => c\n    return f()")] // opt-prem-v
+    [InlineData("func keep(b: ref/string, c: ref/string, p: Option<ref{b}/ref{b}/string>) -> ref{b}/string\n    b outlives c\n    let q = p@Option<ref/ref{b}/string>\n    let f = func [q, b] () -> ref{b}/string => b\n    return f()")] // same: the operand's own Type
+    [InlineData("func hold<s/T>(b: ref/string, c: ref/string, x: s/Option<ref{b}/ref{b}/string>, m: s/T)\n    s is owner\n    b outlives c\n    _ = x@Option<ref/ref{c}/string>", "UnprovenOriginRelation_Kd: Option<ref/ref{c}/string>")] // pair-i: an operand under a pair layer, its agreeing case
+    [InlineData("func hold(b: ref/string, c: ref/string, p: Option<ref{b}/ref{b}/string>)\n    b outlives c\n    _ = p@Option<ref{c}/ref{c}/string>")] // both-v: the way out, both Origins written
+    public void ATargetBesideTheOperandsTypeOwesItsRelations(string declarations, params string[] records)
         => Assert.Equal(records, RawPointerSyntaxTest.Records(declarations));
 
     // SPEC 15.4.2, 13.5.3, 8.15.2 (PLAN G203 (1), DECISIONS R7-M211): the guard records an omission no rule took only where it decides the

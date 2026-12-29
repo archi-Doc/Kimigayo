@@ -625,7 +625,7 @@ public sealed partial class Binding
         return this.SpokenConformance(type, contract, scope, verdict);
     }
 
-    // SPEC 8.3, 8.6.1: the evidence of `type is contract` that is no premise, for ProveConformance alone: what no declaration states, else the
+    // SPEC 8.3, 8.6.1: the evidence of `type is contract` that is no premise, for ProveConformance and JudgeContractSelves alone: what no declaration states, else the
     // declared conformances (ResolveConformance). The first is the built-in row (ImplTable.Builtin, read by BuiltinConformance; SPEC 13.3.3,
     // 13.4.1, 4.6.1, 22.1), a composed comparison holding by its parts, and the closed world of a Type whose known head is no declaration, a
     // primitive, a Semantics layer, a Tuple or a callable (SPEC 8.3.2): its conformances are its intrinsic capabilities and its rows, and no
@@ -866,23 +866,30 @@ public sealed partial class Binding
                             continue;
                         }
 
-                        var sameSignature = true;
                         var differentLabels = false;
                         for (var p = 0; p < sa.InputCount; p++)
                         {
-                            if (sa.Input(p) is not { } ta || sb.Input(p) is not { } tb)
-                            {
-                                sameSignature = false;
-                                break;
-                            }
-
-                            sameSignature &= this.SignatureEquals(this.ContractType(this.SubstituteContractReference(ta, members[i].Contract, out _), scope), this.ContractType(this.SubstituteContractReference(tb, members[j].Contract, out _), scope), sa.Binder, sb.Binder);
                             differentLabels |= a.Parameters[p].ExternalName != b.Parameters[p].ExternalName;
                         }
 
-                        if (sameSignature && (differentLabels || !SameGenericShape(a, b)))
+                        if ((SameSignature(sa, sb) || (this.SignaturesAsWritten(a, b) is var (wa, wb) && SameSignature(wa, wb))) && (differentLabels || !SameGenericShape(a, b)))
                         {
                             this.Record(contract, BindingRequirement.InvalidConstraint, []);
+                        }
+
+                        // SPEC 9.1: two whole Signatures (SharesSignature), at the references through which `contract` has the two.
+                        bool SameSignature(FnSig x, FnSig y)
+                        {
+                            for (var p = 0; p < x.InputCount; p++)
+                            {
+                                if (x.Input(p) is not { } ta || y.Input(p) is not { } tb ||
+                                    !this.SignatureEquals(this.ContractType(this.SubstituteContractReference(ta, members[i].Contract, out _), scope), this.ContractType(this.SubstituteContractReference(tb, members[j].Contract, out _), scope), x.Binder, y.Binder))
+                                {
+                                    return false;
+                                }
+                            }
+
+                            return true;
                         }
                     }
                 }

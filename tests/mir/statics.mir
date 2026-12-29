@@ -22,227 +22,227 @@ setter level.Set @23
   _0: () return @23
   _1: uniq/Device arg self @23
   _2: i32 arg value @23
-  _3: bool temp @28 s1
-  _4: Never temp @31 s1
-  _5: () temp @35 s1
-  _6: i32 temp (Assigned) @36 s1
-  s1: lexical in s0 @26
-  must not complete bb3 from bb1 @31
+  _3: bool temp @27 s1
+  _4: Never temp @30 s1
+  _5: () temp @34 s1
+  _6: i32 temp (Assigned) @35 s1
+  s1: lexical in s0 @25
+  must not complete bb3 from bb1 @30
   bb0:
-      StorageLive(_3) @28 s1
-    * _3 = Ge(copy _2, const 0_i32) proven @28 s1
-      switch copy _3 [0: bb1, otherwise: bb2] @28 s1
+      StorageLive(_3) @27 s1
+    * _3 = Ge(copy _2, const 0_i32) proven @27 s1
+      switch copy _3 [0: bb1, otherwise: bb2] @27 s1
   bb1:
-      StorageDead(_3) @28 s1
-      StorageLive(_4) @31 s1
-    * _4 = intrinsic Abort(const "range") -> ! check bb3 @31 s1
+      StorageDead(_3) @27 s1
+      StorageLive(_4) @30 s1
+    * _4 = intrinsic Abort(const "range") -> ! check bb3 @30 s1
   bb2:
-      StorageDead(_3) @28 s1
-      StorageLive(_5) @35 s1
-      StorageLive(_6) @36 s1
-    * _6 = copy _2 @37 s1
-      (*_1).0 = move _6 @35 s1
-      _5 = const () @35 s1
-      StorageDead(_6) @36 s1
-      StorageDead(_5) @35 s1
-      _0 = const () @26 s1
+      StorageDead(_3) @27 s1
+      StorageLive(_5) @34 s1
+      StorageLive(_6) @35 s1
+    * _6 = copy _2 @36 s1
+      (*_1).0 = move _6 @34 s1
+      _5 = const () @34 s1
+      StorageDead(_6) @35 s1
+      StorageDead(_5) @34 s1
+      _0 = const () @25 s1
       StorageDead(_2) @23
       StorageDead(_1) @23
-      return @26
+      return @25
   bb3:
-      StorageDead(_4) @31 s1
-      unreachable @27 s1
-getter doubled.Get @41
-  _0: i32 return @41
-  _1: ref/Device arg self @41
+      StorageDead(_4) @30 s1
+      unreachable @26 s1
+getter doubled.Get @40
+  _0: i32 return @40
+  _1: ref/Device arg self @40
   bb0:
-    * _0 = Mul(copy (*_1).0, const 2_i32) @43
-      StorageDead(_1) @41
-      return @43
-fn describe @48
-  _0: i32 return @51
-  _1: objref/Device arg self @49
+    * _0 = Mul(copy (*_1).0, const 2_i32) @41
+      StorageDead(_1) @40
+      return @41
+fn describe @46
+  _0: i32 return @49
+  _1: objref/Device arg self @47
   bb0:
-    * _0 = copy (*_1).0 @52
-      StorageDead(_1) @49
-      return @52
-fn init @55
-  _0: Device return (Receiver) @55
-  _1: i32 arg level @56
-  _2: () temp @57
-  _3: () temp @58 s1
-  _4: i32 temp (Assigned) @59 s1
-  s1: lexical in s0 @57
+    * _0 = copy (*_1).0 @50
+      StorageDead(_1) @47
+      return @50
+fn init @53
+  _0: Device return (Receiver) @53
+  _1: i32 arg level @54
+  _2: () temp @55
+  _3: () temp @56 s1
+  _4: i32 temp (Assigned) @57 s1
+  s1: lexical in s0 @55
   bb0:
-      StorageLive(_2) @57
-      StorageLive(_3) @58 s1
-      StorageLive(_4) @59 s1
-    * _4 = copy _1 @62 s1
-      _0.0 = move _4 @58 s1
-      _3 = const () @58 s1
-      StorageDead(_4) @59 s1
-      StorageDead(_3) @58 s1
-      _2 = const () @57 s1
-      Deliver(_0) @55 s1
-      StorageDead(_2) @57
-      StorageDead(_1) @56
-      return @57
-fn init @65
-  _0: Lamp return (Receiver) @65
-  _1: () temp @69
-  _2: () temp @69
+      StorageLive(_2) @55
+      StorageLive(_3) @56 s1
+      StorageLive(_4) @57 s1
+    * _4 = copy _1 @60 s1
+      _0.0 = move _4 @56 s1
+      _3 = const () @56 s1
+      StorageDead(_4) @57 s1
+      StorageDead(_3) @56 s1
+      _2 = const () @55 s1
+      Deliver(_0) @53 s1
+      StorageDead(_2) @55
+      StorageDead(_1) @54
+      return @55
+fn init @63
+  _0: Lamp return (Receiver) @63
+  _1: () temp @67
+  _2: () temp @67
   bb0:
-      StorageLive(_1) @69
-    * _0.base1 = init(const 1_i32) -> bb1 @66
+      StorageLive(_1) @67
+    * _0.base1 = init(const 1_i32) -> bb1 @64
   bb1:
-      StorageLive(_2) @69
-    * _2 = const () @69
-      StorageDead(_2) @69
-      _1 = const () @69
-      Deliver(_0) @65
+      StorageLive(_2) @67
+    * _2 = const () @67
+      StorageDead(_2) @67
+      _1 = const () @67
+      Deliver(_0) @63
+      StorageDead(_1) @67
+      return @67
+fn describe @68
+  _0: i32 return @71
+  _1: objref/Lamp arg self @69
+  _2: i32 temp @73
+  _3: objref/Lamp temp @75
+  _4: objref/Device temp @75
+  bb0:
+      StorageLive(_2) @73
+      StorageLive(_3) @75
+    * _3 = &(*_1): objref/Lamp @75
+      StorageLive(_4) @75
+      _4 = move _3 as objref/Device (Upcast) proven @75
+      _2 = describe(move _4) -> bb1 @73
+  bb1:
+      _0 = Add(move _2, const 1_i32) @72
+      StorageDead(_4) @75
+      StorageDead(_3) @75
+      StorageDead(_2) @73
       StorageDead(_1) @69
-      return @69
-fn describe @70
-  _0: i32 return @73
-  _1: objref/Lamp arg self @71
-  _2: i32 temp @75
-  _3: objref/Lamp temp @77
-  _4: objref/Device temp @77
+      return @72
+staticinit count @79
+  _0: i32 return @79
   bb0:
-      StorageLive(_2) @75
-      StorageLive(_3) @77
-    * _3 = &(*_1): objref/Lamp @77
-      StorageLive(_4) @77
-      _4 = move _3 as objref/Device (Upcast) proven @77
-      _2 = describe(move _4) -> bb1 @75
-  bb1:
-      _0 = Add(move _2, const 1_i32) @74
-      StorageDead(_4) @77
-      StorageDead(_3) @77
-      StorageDead(_2) @75
-      StorageDead(_1) @71
-      return @74
-staticinit count @81
-  _0: i32 return @81
-  bb0:
-    * _0 = const 0_i32 @84
-      return @84
-setter count.Set @85
-  _0: () return @85
-  _1: i32 arg value @85
-  _2: () temp @88
-  _3: i32 temp (Assigned) @89
-  _4: () temp @89
+    * _0 = const 0_i32 @82
+      return @82
+setter count.Set @83
+  _0: () return @83
+  _1: i32 arg value @83
+  _2: () temp @85
+  _3: i32 temp (Assigned) @86
+  _4: () temp @86
   static0: count: i32 mut
   bb0:
-      StorageLive(_2) @88
-      StorageLive(_3) @89
-    * _3 = Add(copy _1, const 1_i32) @90
-      StorageLive(_4) @89
-      _4 = intrinsic StaticEnsure(const 0_isize) -> bb1 @89
+      StorageLive(_2) @85
+      StorageLive(_3) @86
+    * _3 = Add(copy _1, const 1_i32) @87
+      StorageLive(_4) @86
+      _4 = intrinsic StaticEnsure(const 0_isize) -> bb1 @86
   bb1:
-      static0 = move _3 @88
-      _2 = const () @88
-      StorageDead(_4) @89
-      StorageDead(_3) @89
-      StorageDead(_2) @88
-      _0 = const () @88
-      StorageDead(_1) @85
-      return @88
-fn top-level#0 @93
-  _0: () return @93
-  s1: lexical in s0 @94
+      static0 = move _3 @85
+      _2 = const () @85
+      StorageDead(_4) @86
+      StorageDead(_3) @86
+      StorageDead(_2) @85
+      _0 = const () @85
+      StorageDead(_1) @83
+      return @85
+fn top-level#0 @90
+  _0: () return @90
+  s1: lexical in s0 @91
   bb0:
-      _0 = const () @94 s1
-      return @94
-fn use @95
-  _0: i32 return @98
-  _1: uniq/Device arg device @96
-  _2: () temp @100 s1
-  _3: uniq/Device temp @102 s1
-  _4: () temp @105 s1
-  _5: () temp @106 s1
-  _6: uniq/i32 temp @105 s1
-  _7: i32 temp @111 s1
-  _8: i32 temp @112 s1
-  _9: i32 temp @113 s1
-  _10: ref/Device temp @114 s1
-  _11: () temp @116 s1
-  _12: () temp @119 s1
-  _13: i32 temp (Result) @95
-  s1: lexical in s0 @99
+      _0 = const () @91 s1
+      return @91
+fn use @92
+  _0: i32 return @95
+  _1: uniq/Device arg device @93
+  _2: () temp @97 s1
+  _3: uniq/Device temp @99 s1
+  _4: () temp @102 s1
+  _5: () temp @103 s1
+  _6: uniq/i32 temp @102 s1
+  _7: i32 temp @108 s1
+  _8: i32 temp @109 s1
+  _9: i32 temp @110 s1
+  _10: ref/Device temp @111 s1
+  _11: () temp @113 s1
+  _12: () temp @116 s1
+  _13: i32 temp (Result) @92
+  s1: lexical in s0 @96
   static0: hits: i32 mut
   static1: limit: i32
   bb0:
-      StorageLive(_2) @100 s1
-      StorageLive(_3) @102 s1
-    * _3 = &uniq two-phase (*_1): uniq/Device @102 s1
-      _2 = level.Set(move _3, const 30_i32) -> bb1 @100 s1
+      StorageLive(_2) @97 s1
+      StorageLive(_3) @99 s1
+    * _3 = &uniq two-phase (*_1): uniq/Device @99 s1
+      _2 = level.Set(move _3, const 30_i32) -> bb1 @97 s1
   bb1:
-      StorageDead(_3) @102 s1
-      StorageDead(_2) @100 s1
-      StorageLive(_4) @105 s1
-      StorageLive(_5) @106 s1
-    * _5 = intrinsic StaticEnsure(const 0_isize) -> bb2 @106 s1
+      StorageDead(_3) @99 s1
+      StorageDead(_2) @97 s1
+      StorageLive(_4) @102 s1
+      StorageLive(_5) @103 s1
+    * _5 = intrinsic StaticEnsure(const 0_isize) -> bb2 @103 s1
   bb2:
-      StorageLive(_6) @105 s1
-      _6 = &uniq two-phase static0: uniq/i32 @105 s1
-      (*_6) = Add(copy (*_6), const 1_i32) @105 s1
-      _4 = const () @105 s1
-      StorageDead(_6) @105 s1
-      StorageDead(_5) @106 s1
-      StorageDead(_4) @105 s1
-      StorageLive(_7) @111 s1
-      StorageLive(_8) @112 s1
-      StorageLive(_9) @113 s1
-      StorageLive(_10) @114 s1
-    * _10 = &(*_1): ref/Device @114 s1
-      _9 = doubled.Get(move _10) -> bb3 @113 s1
+      StorageLive(_6) @102 s1
+      _6 = &uniq two-phase static0: uniq/i32 @102 s1
+      (*_6) = Add(copy (*_6), const 1_i32) @102 s1
+      _4 = const () @102 s1
+      StorageDead(_6) @102 s1
+      StorageDead(_5) @103 s1
+      StorageDead(_4) @102 s1
+      StorageLive(_7) @108 s1
+      StorageLive(_8) @109 s1
+      StorageLive(_9) @110 s1
+      StorageLive(_10) @111 s1
+    * _10 = &(*_1): ref/Device @111 s1
+      _9 = doubled.Get(move _10) -> bb3 @110 s1
   bb3:
-      StorageLive(_11) @116 s1
-      _11 = intrinsic StaticEnsure(const 1_isize) -> bb4 @116 s1
+      StorageLive(_11) @113 s1
+      _11 = intrinsic StaticEnsure(const 1_isize) -> bb4 @113 s1
   bb4:
-      _8 = Add(move _9, copy static1) @112 s1
-      StorageLive(_12) @119 s1
-      _12 = intrinsic StaticEnsure(const 0_isize) -> bb5 @119 s1
+      _8 = Add(move _9, copy static1) @109 s1
+      StorageLive(_12) @116 s1
+      _12 = intrinsic StaticEnsure(const 0_isize) -> bb5 @116 s1
   bb5:
-      _7 = Add(move _8, copy static0) @111 s1
-      goto bb10 check bb11 @110 s1
+      _7 = Add(move _8, copy static0) @108 s1
+      goto bb10 check bb11 @107 s1
   bb6:
-      return @95
+      return @92
   bb7:
-      _0 = move _13 @95
-      goto bb6 @95
+      _0 = move _13 @92
+      goto bb6 @92
   bb8:
-      StorageDead(_1) @96
-      goto bb7 @95
+      StorageDead(_1) @93
+      goto bb7 @92
   bb9:
-      StorageDead(_12) @119 s1
-      StorageDead(_11) @116 s1
-      StorageDead(_10) @114 s1
-      StorageDead(_9) @113 s1
-      StorageDead(_8) @112 s1
-      StorageDead(_7) @111 s1
-      goto bb8 @95
+      StorageDead(_12) @116 s1
+      StorageDead(_11) @113 s1
+      StorageDead(_10) @111 s1
+      StorageDead(_9) @110 s1
+      StorageDead(_8) @109 s1
+      StorageDead(_7) @108 s1
+      goto bb8 @92
   bb10:
-      _13 = move _7 @110 s1
-      goto bb9 @110 s1
+      _13 = move _7 @107 s1
+      goto bb9 @107 s1
   bb11:
-      StorageDead(_12) @119 s1
-      StorageDead(_11) @116 s1
-      StorageDead(_10) @114 s1
-      StorageDead(_9) @113 s1
-      StorageDead(_8) @112 s1
-      StorageDead(_7) @111 s1
-      StorageDead(_1) @96
-      unreachable @99
-fn tally @122
-  _0: () return @122
-  _1: () temp @123
+      StorageDead(_12) @116 s1
+      StorageDead(_11) @113 s1
+      StorageDead(_10) @111 s1
+      StorageDead(_9) @110 s1
+      StorageDead(_8) @109 s1
+      StorageDead(_7) @108 s1
+      StorageDead(_1) @93
+      unreachable @96
+fn tally @119
+  _0: () return @119
+  _1: () temp @120
   bb0:
-      StorageLive(_1) @123
-    * _1 = count.Set(const 2_i32) -> bb1 @123
+      StorageLive(_1) @120
+    * _1 = count.Set(const 2_i32) -> bb1 @120
   bb1:
-      StorageDead(_1) @123
-      _0 = const () @123
-      return @123
+      StorageDead(_1) @120
+      _0 = const () @120
+      return @120

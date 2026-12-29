@@ -164,7 +164,7 @@ public sealed partial class OriginSyntaxDiagnosticTest
     [InlineData("contract K<X>\nstruct S {origin a}\n    Self is K<ref{origin r}/i32>\n    r == a\n    public let v: ref{a}/i32", "ExpectedSyntax_Kd 4:5 r")]
     [InlineData("contract C\n    func f(self: ref/Self, x: ref{origin a}/i32, y: ref{origin b}/i32) -> i32\n        a == b", "ExpectedSyntax_Kd 3:9 a")]
     [InlineData("contract C\n    associate Item{origin a, origin b}\n        a == b", "AttachedOriginRelation_Kd 3:9 a")]
-    [InlineData("struct S\n    let v: i32\n    public computed p: i32\n        get(self: ref{origin a}/Self) -> i32\n            a == static\n            return self.v", "UnresolvedBinding_Kd 5:13 a | UnresolvedBinding_Kd 5:18 static")]
+    [InlineData("struct S\n    let v: i32\n    public computed p: i32\n        get(self: ref{origin a}/Self)\n            a == static\n            return self.v", "UnresolvedBinding_Kd 5:13 a | UnresolvedBinding_Kd 5:18 static")]
     [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> i32\n    a == b\n    b == a\n    return 0", "UnresolvedBinding_Kd 2:5 a | UnresolvedBinding_Kd 2:10 b | UnresolvedBinding_Kd 3:5 b | UnresolvedBinding_Kd 3:10 a")]
     [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> i32\n    a == b\n    let n: i32 = true\n    return n", "UnresolvedBinding_Kd 2:5 a | UnresolvedBinding_Kd 2:10 b | TypeMismatch_Kd 3:18 true")]
     [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32)\n    a > b\n    ()", "UnresolvedBinding_Kd 2:5 a | UnresolvedBinding_Kd 2:9 b")]
@@ -178,7 +178,8 @@ public sealed partial class OriginSyntaxDiagnosticTest
 
     // SPEC F.10.1, 7.5, 23.1.2: where a clause may stand, a line that begins as one and has another Name in place of `outlives` is one record, no Name of it is judged and
     // the region goes on: a Constraint and a clause behind it keep their places, and what needs the relation is reported.
-    // The line alone is no body that falls through. A clause with `origin` in front of it, the spelling before Q-1713, is such a line.
+    // The line alone is no body that falls through. A clause with `origin` in front of it, the spelling before Q-1713, is such a line. A Property takes no clause, so
+    // below it the one behind the line is misplaced.
     [Theory]
     [InlineData("func pick<T>(a: ref/T, b: ref/T, c: ref/T) -> ref{a}/T\n    b outlive a\n    T is Copy\n    c outlives b\n    return c", "ExpectedSyntax_Kd 2:7 outlive | UnprovenOriginRelation_Kd 5:12 c")]
     [InlineData("func pick<T>(a: ref/T, b: ref/T) -> ref{a}/T\n    T iss Copy\n    b outlives a\n    return b", "ExpectedSyntax_Kd 2:7 iss")]
@@ -187,14 +188,14 @@ public sealed partial class OriginSyntaxDiagnosticTest
     [InlineData("struct S {origin a, origin b}\n    origin a outlives b\n    public let v: ref{a}/i32\n    public let w: ref{b}/i32", "ExpectedSyntax_Kd 2:5 origin")]
     [InlineData("struct Ends {origin a, origin b}\n    a outlive b\n    public let first: ref{a}/i32\n    public let last: ref{b}/i32\n    public init(first: ref{a}/i32, last: ref{b}/i32)\n        self.first = first\n        self.last = last\n    public func both(self: ref/Self) -> ref{b}/i32 => self.first", "ExpectedSyntax_Kd 2:5 a | UnprovenOriginRelation_Kd 8:55 self.first")]
     [InlineData("contract Picks\n    func pick(self: ref/Self, a: ref/i32, b: ref/i32) -> ref{a}/i32\n        b outlive a", "ExpectedSyntax_Kd 3:9 b")]
-    [InlineData("struct Cell {origin x, origin y}\n    x outlives y\n    let v: ref{x}/i32\n    computed w: ref{y}/i32\n        x outlive y\n        x outlives y\n        get(self: ref/Self) -> ref{y}/i32 => self.v", "ExpectedSyntax_Kd 5:9 x")]
+    [InlineData("struct Cell {origin x, origin y}\n    x outlives y\n    let v: ref{x}/i32\n    computed w: ref{y}/i32\n        x outlive y\n        x outlives y\n        get(self: ref/Self) => self.v", "ExpectedSyntax_Kd 5:9 x | MisplacedSyntax_Kd 6:9 x outlives y")]
     public void ABrokenClauseIsOneRecord(string program, string records) => this.ALineWithoutOutlivesIsNoRelation(program, records);
 
-    // SPEC 11.1, 15.3.3: an accessor ends the region of a Property's clauses, one with an unavailable modifier too; a line that is no accessor does not open it again.
+    // SPEC 11.1, 15.3.3: a clause below a Property is misplaced behind an accessor too, behind one with an unavailable modifier and behind a line that is no accessor.
     [Theory]
     [InlineData("        abstract get => 1\n        a outlives b", "UnavailableFeature_Kd 6:9 abstract | MisplacedSyntax_Kd 7:9 a outlives b")]
-    [InlineData("        get(self: ref/Self) -> ref{b}/i32 => self.x\n        a outlive b\n        a outlives b", "ExpectedSyntax_Kd 7:9 a | MisplacedSyntax_Kd 8:9 a outlives b")]
-    public void AnAccessorEndsTheClausesOfItsProperty(string accessors, string records)
+    [InlineData("        get(self: ref/Self) => self.x\n        a outlive b\n        a outlives b", "ExpectedSyntax_Kd 7:9 a | MisplacedSyntax_Kd 8:9 a outlives b")]
+    public void AClauseBehindAnAccessorIsMisplaced(string accessors, string records)
         => this.ALineWithoutOutlivesIsNoRelation("struct S {origin a, origin b}\n    a outlives b\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\n    public computed y: ref{b}/i32\n" + accessors, records);
 
     // SPEC F.10.1, 23.1.2: a line that is no Origin expression is a statement: its tree stays and is judged, and the Name behind it is one record.

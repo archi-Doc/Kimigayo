@@ -195,16 +195,13 @@ public enum SyntaxForm : ushort
     /// <summary>The parameter list of a custom accessor or accessor requirement.</summary>
     AccessorParameters,
 
-    /// <summary>The result Type after an accessor's parameter list.</summary>
+    /// <summary>A result Type written on an accessor, which its Property's Type or Unit gives.</summary>
     AccessorResult,
-
-    /// <summary>A result Type other than () on a setter.</summary>
-    SetterResult,
 
     /// <summary>The value parameter of a setter.</summary>
     SetterValueParameter,
 
-    /// <summary>An Origin clause after an accessor or an executable item, or under a stored Property, an enum Case or a local, which own none.</summary>
+    /// <summary>An Origin clause after an executable item, or under a Property, an enum Case or a local, which own none.</summary>
     OriginClause,
 
     /// <summary>A Constraint prefix after an executable item, or in a destructor's or an accessor's body, which takes none.</summary>

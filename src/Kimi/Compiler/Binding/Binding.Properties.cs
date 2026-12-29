@@ -30,7 +30,7 @@ public sealed partial class Binding
         {
             if (parent is PropertyAccessorKoto accessor)
             {
-                return ReferenceEquals(node, accessor.ReceiverType) || ReferenceEquals(node, accessor.ValueType) || ReferenceEquals(node, accessor.ReturnType) ? accessor : null;
+                return ReferenceEquals(node, accessor.ReceiverType) || ReferenceEquals(node, accessor.ValueType) ? accessor : null;
             }
 
             if (parent is PropertyKoto property)
@@ -52,20 +52,15 @@ public sealed partial class Binding
     private static bool AccessorReceiverShapeMismatch(BoundAccessor accessor)
         => accessor.Receiver is { } receiver && receiver.Semantics != (accessor.Kind == PropertyAccessorKind.Get ? SemanticsKind.Ref : SemanticsKind.Uniq);
 
-    // The Type an accessor's use takes: a `get` result or a stored `set` input; none for a computed `set`.
-    private static BoundType? UsedType(BoundAccessor accessor)
-        => accessor.Kind == PropertyAccessorKind.Get ? accessor.Result : accessor.Property.IsStored ? accessor.Input : null;
+    // SPEC 11.3: the written Type in which a stored `set` restates its Property's, its input's.
+    private static Koto? RestatedType(BoundAccessor accessor) => accessor.Property.IsStored ? accessor.Declaration!.ValueType : null;
 
-    // SPEC 11.3: the written Type in which a stored accessor restates its Property's.
-    private static Koto? RestatedType(BoundAccessor accessor)
-        => !accessor.Property.IsStored ? null : accessor.Kind == PropertyAccessorKind.Set ? accessor.Declaration!.ValueType : accessor.Declaration!.ReturnType;
-
-    // SPEC 11.3, 11.4: the Type an accessor's use takes, a `get` result or a stored `set` input, is its Property's Type. A mismatch is
-    // judged between formed Types only (one whose formation fails or that holds a value a limit left open judges nothing), once per pass, so the
-    // declaration check that reports it (ValidateAccessor) and the uses that take the Property's Type instead (BindPropertyCall) agree. Where an
-    // Origin of either rests on a failed entry (FormsOverFailure), that position holds and every other is compared, both ways (FitOrigin; SPEC 23.1.2).
+    // SPEC 11.3: the Type that a stored `set` takes is its Property's Type. A mismatch is judged between formed Types only (one whose formation
+    // fails or that holds a value a limit left open judges nothing), once per pass, so the declaration check that reports it (ValidateAccessor) and
+    // the uses that take the Property's Type instead (BindPropertyCall) agree. Where an Origin of either rests on a failed entry (FormsOverFailure),
+    // that position holds and every other is compared, both ways (FitOrigin; SPEC 23.1.2).
     private bool AccessorTypeMismatch(BoundAccessor accessor)
-        => accessor.TypeMismatch ??= accessor.Declaration is { } syntax && UsedType(accessor) is { } used &&
+        => accessor.TypeMismatch ??= accessor is { Property.IsStored: true, Declaration: { } syntax, Input: { } used } &&
             accessor.Property.Type is { } type && !ReferenceEquals(used, type) &&
             (!(this.Rests(type) || this.Rests(used)) || !this.IsSubtypeAt(used, type, syntax, default) || !this.IsSubtypeAt(type, used, syntax, default)) &&
             !this.ContractType(used, this.scopes[syntax]).ContainsRested && !this.ContractType(type, this.scopes[syntax]).ContainsRested &&
@@ -197,7 +192,6 @@ public sealed partial class Binding
             }
         }
 
-        accessor.Result = syntax!.ReturnType is { } result ? this.BindType(result, scope) : accessor.Kind == PropertyAccessorKind.Get ? property.Type : BoundType.Unit;
         accessor.SignatureSymbol!.Type = accessor.Result;
     }
 
@@ -220,7 +214,6 @@ public sealed partial class Binding
         this.CompleteOriginDeclaration(declaration);
         accessor.Receiver = (syntax.ReceiverType is null ? null : HirTables.TypeOf(syntax.ReceiverType)) ?? accessor.Receiver;
         accessor.Input = (syntax.ValueType is null ? null : HirTables.TypeOf(syntax.ValueType)) ?? accessor.Input;
-        accessor.Result = (syntax.ReturnType is null ? null : HirTables.TypeOf(syntax.ReturnType)) ?? accessor.Result;
         accessor.SignatureSymbol!.Type = accessor.Result;
         if (accessor.SelfSymbol is { } self)
         {
@@ -376,7 +369,7 @@ public sealed partial class Binding
 
         if (!accessor.IsStandard && this.AccessorTypeMismatch(accessor))
         {
-            this.RecordTypeMismatch(syntax!, syntax!, UsedType(accessor)!, accessor.Property.Type!, ComparisonFailure.Shape);
+            this.RecordTypeMismatch(syntax!, syntax!, accessor.Input!, accessor.Property.Type!, ComparisonFailure.Shape);
             return ConstraintProof.Error;
         }
 
@@ -385,7 +378,6 @@ public sealed partial class Binding
             // Header failures leave the operation unavailable, not a disproven receiver or conformance.
             var missing = accessor.Receiver is null ? syntax.ReceiverType : null;
             missing ??= accessor.Kind == PropertyAccessorKind.Set && accessor.Input is null ? syntax.ValueType : null;
-            missing ??= accessor.Result is null ? syntax.ReturnType : null;
             if (missing is not null)
             {
                 this.CompleteDependent(syntax, missing);
@@ -399,7 +391,7 @@ public sealed partial class Binding
             return ConstraintProof.Error;
         }
 
-        if (property.Type is null || accessor.Result is null || UnresolvedTypeDeclarationContext(property.Declaration))
+        if (property.Type is null || UnresolvedTypeDeclarationContext(property.Declaration))
         {
             return ConstraintProof.Unknown;
         }
@@ -408,7 +400,7 @@ public sealed partial class Binding
         // constraints fail. Validate before publishing a Property certificate.
         var scope = syntax is null ? this.DeclarationScope(property.Symbol) : this.scopes[syntax];
         var site = (Koto?)syntax ?? property.Declaration; // The accessor's declaration judges its Types (QuerySite).
-        var formation = CombineProof(this.CheckTypeConstraints(property.Type, scope, site), this.CheckTypeConstraints(accessor.Result, scope, site), true);
+        var formation = this.CheckTypeConstraints(property.Type, scope, site);
         if (accessor.Input is { } inputType)
         {
             formation = CombineProof(formation, this.CheckTypeConstraints(inputType, scope, site), true);
@@ -429,27 +421,14 @@ public sealed partial class Binding
             return ConstraintProof.Proven;
         }
 
-        var compared = accessor.Kind == PropertyAccessorKind.Get ? accessor.Result : accessor.Input;
-        if (compared is null)
+        if (accessor is { Kind: PropertyAccessorKind.Set, Input: null })
         {
             return ConstraintProof.Unknown;
-        }
-
-        if (accessor.Kind == PropertyAccessorKind.Set && !ReferenceEquals(accessor.Result, BoundType.Unit))
-        {
-            this.RecordTypeMismatch(syntax!, syntax!, accessor.Result!, BoundType.Unit, ComparisonFailure.Shape);
-            return ConstraintProof.Error;
         }
 
         var domain = property.Declaration.IsContractRequirement ? HirTables.Symbol(property.Symbol.Scope.Owner)! : accessor.SignatureSymbol!;
         // SPEC 9.4.4: each accessor component is its own part (one problem each).
         var exposed = false;
-        if (this.InaccessibleType(accessor.Result, domain, domain) is { } result)
-        {
-            this.RecordAccess(syntax!, result, syntax!.ReturnType);
-            exposed = true;
-        }
-
         if (accessor.Input is { } input && this.InaccessibleType(input, domain, domain) is { } value)
         {
             this.RecordAccess(syntax!, value, syntax!.ValueType);
@@ -495,7 +474,7 @@ public sealed partial class Binding
             }
         }
 
-        return accessor.Result is { } stated ? Complete(syntax, stated) : this.CompleteUntyped(syntax, syntax.ReturnType, accessor.Property.Declaration.TypeKoto, accessor.Property.Declaration);
+        return accessor.Result is { } stated ? Complete(syntax, stated) : this.CompleteUntyped(syntax, accessor.Property.Declaration.TypeKoto, accessor.Property.Declaration);
     }
 
     // SPEC 11.3, 23.1.2: a receiver rejected under an accessor's wrongly shaped written receiver, but accepted under the shape

@@ -54,7 +54,7 @@ public class NamedArgumentBoundaryTest
     [InlineData("struct S\n    func f(self, self as x: i32) => ()")]
     [InlineData("let f = func (! x: i32) => x")]
     [InlineData("let f: (! i32) -> i32")]
-    [InlineData("struct S\n    property x: i32\n        get(! self: ref/Self) -> i32 => 0")]
+    [InlineData("struct S\n    property x: i32\n        get(! self: ref/Self) => 0")]
     [InlineData("specialize func f<i32>(! x: i32) => ()")]
     [InlineData("func f<! T>() => ()")]
     [InlineData("enum E\n    Item(! i32)")]

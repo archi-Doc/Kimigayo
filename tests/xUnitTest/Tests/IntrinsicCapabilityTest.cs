@@ -257,7 +257,7 @@ public class IntrinsicCapabilityTest
     [Fact]
     public void ComputedMembersDoNotContributeStorage()
     {
-        var c = CompilationTestHelper.ParseSuccess("struct S\n    Self is Copy\n    computed text: string\n        get(self: ref/Self) -> string => \"text\"\nfunc inspect(x: S) => ()");
+        var c = CompilationTestHelper.ParseSuccess("struct S\n    Self is Copy\n    computed text: string\n        get(self: ref/Self) => \"text\"\nfunc inspect(x: S) => ()");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var f = Function(c, "inspect");
         Assert.Equal(ConstraintProof.Proven, c.Binding.ProveCopy(f.Parameters[0].Type.TypeOf()!, f));
@@ -611,63 +611,92 @@ public class IntrinsicCapabilityTest
     // of its own (one record a declaration, a closure being its definition's); a finite growth captures (the form's valid twin).
     [InlineData("C6", "g200-cap", GrowingCopy + Endless + Keep + "func hold(x: G<W<i32>>) -> ()\n    let f = func () => keep(x@ref)\n    return\n", "Resource: let f = func () => keep(x@ref)")]
     [InlineData("C6", "g200-cap2", GrowingCopy + Endless + Keep + "func hold(x: G<W<i32>>) -> ()\n    let f = func () => keep(x@ref)\n    let g = func () => keep(x@ref)\n    return\n", "Resource: let f = func () => keep(x@ref)")]
-    // F's ruling 216's reading for a block (SPEC 8.3.3, BindingScope.Declaration): a read in an `if` body is its definition's, so it
-    // rests on the definition's one record. A block and a closure are each their own capability scope, which evaluates the chain again:
-    // the height limit inside a proof is the declaration's refusal (RefuseProof, F's C8 ruling 5 (b1)), so the later scope rests on it.
-    [InlineData("C6", "g200-blk", GrowingCopy + Endless + "func inspect(x: G<W<i32>>) -> ()\n    let a = x\n    if true\n        let b = x\n    return\n", "Resource: let a = x")]
-    [InlineData("C6", "g200-capfin", GrowingCopy + GrowingThree + "func keep(v: ref/G<W1<i32>>) => ()\nfunc hold(x: G<W1<i32>>) -> ()\n    let f = func () => keep(x@ref)\n    let g = func () => keep(x@ref)\n    return\n", "")]
-    [InlineData("guard", "g200-fin", GrowingCopy + "struct V\n    Self is Has\n    associate Has.Out is i32\nstruct W<X>\n    Self is Has\n    associate Has.Out is G<V>\nfunc inspect(x: G<W<i32>>) -> ()\n    let a = x\n    let b = x\n    return\n", "")]
-    // SPEC 8.3.3 Limits and Finality (R7-C6 a): a growth that ends is proven, whichever proof meets the larger instance first; the
-    // proof's own guard answered Unknown at the second growth step, by the order in which the proofs met the instances.
-    [InlineData("C6", "g200-grow3", GrowingCopy + GrowingThree + Dup, "")]
-    [InlineData("C6", "g200-grow3-ab", GrowingCopy + GrowingThree + DupSecond + Dup, "")]
-    [InlineData("C6", "g200-grow3-ba", GrowingCopy + GrowingThree + Dup + DupSecond, "")]
-    // SPEC 3.5, 8.3.3 (F's C8 ruling 7: a Copy query is asked only where a judgment needs its answer, from that judgment's site): a
-    // moved enum payload needs no Copy, so no judgment rests on the limit (valid); a Copy opt-in over the endless Type is the limit's
-    // record at its clause (SPEC 3.5.2: its stored Types must be Copy), and a function reading the Type keeps its own (one a
-    // declaration, in either order).
-    [InlineData("C6", "s-opt-V", GrowingCopy + Endless + "func f(x: G<W<i32>>) -> Option<G<W<i32>>>\n    return .Some(x@move)\n", "")]
-    // SPEC 3.5 (B1; F's C8 ruling 29 C2): a moved payload needs no Copy, so a construction over a moved payload whose Type's Copy opt-in
-    // failed keeps no Language record of its own; the opt-in keeps its record (dev added InvalidConstraint_Kd at the construction).
-    [InlineData("C6", "e-move-bad-I", "struct V2\n    Self is Copy\n    public var s: string = \"\"\n    public init() => ()\nfunc f(b: V2) -> Option<V2>\n    return .Some(b@move)\n", "UnsatisfiedConstraint_Kd: Self is Copy")]
-    [InlineData("C6", "r-epay-V", GrowingCopy + Endless + "enum E\n    A(G<W<i32>>)\n    B\nfunc mk(x: G<W<i32>>) -> E\n    return .A(x@move)\n", "")]
-    [InlineData("C6", "r-scopy-R", GrowingCopy + Endless + CopyOptIn, "Resource: Self is Copy")]
-    [InlineData("C6", "r-ecopy-R", GrowingCopy + Endless + "enum E\n    Self is Copy\n    A(G<W<i32>>)\n", "Resource: Self is Copy")]
-    [InlineData("C6", "r-sfun-R", GrowingCopy + Endless + CopyOptIn + Reads, "Resource: Self is Copy | Resource: let a = x")]
-    [InlineData("C6", "r-funs-R", GrowingCopy + Endless + Reads + CopyOptIn, "Resource: Self is Copy | Resource: let a = x")]
-    // SPEC 3.5, 8.3.3, 23.1.2 (BU-134's dependents rule): `@copy` needs proven Copy, so its judgment rests on the limit's record and
-    // keeps no Language record of its own.
-    // SPEC 14.2.2, 17.5.3, 8.3.3: a discarded construction's lint asks whether its Type is proven Copy after the pass; the question is
-    // no judgment, so its limit records nothing (valid; the Type is not proven Copy).
-    [InlineData("C6", "s-dlint-V", GrowingCopy + Endless + "func f(x: G<W<i32>>) -> ()\n    Option.Some(x@move)\n    return\n", "")]
-    [InlineData("C6", "r-copyx-R", GrowingCopy + Endless + "func f(x: G<W<i32>>) -> ()\n    let a = x@copy\n    return\n", "Resource: let a = x@copy")]
-    // SPEC 8.3.3 Limits, 23.1.2 (F's C8 ruling 9 D1): a judgment's proof reaching the limit records at the judgment's own site and its
-    // Language records rest on it: K's `T is Copy` at a Field's Type; a group's stored Property's Owned (SPEC 11.8), whose projection grows
-    // through a conformance binding that uses itself.
-    [InlineData("C6", "t-kfield-R", GrowingCopy + Endless + "struct K<T>\n    T is Copy\n    var v: i32\nstruct M\n    var k: K<G<W<i32>>>\n", "Resource: var k: K<G<W<i32>>>")]
-    [InlineData("C6", "t-static-R", OwnedChain + "group Config\n    public var b: Option<Box<W<i32>>> = .None\n", "Resource: public var b: Option<Box<W<i32>>> = .None")]
-    // SPEC 15.1.6 (F's C8 ruling 9 D2): a part of an owned Subject or iteration item is transferred with its responsibility, so no Copy
-    // is asked and nothing rests on the limit (valid); a Place Subject or a borrowed iteration is borrowed (the twins, valid).
-    [InlineData("C6", "t-patmove-V", GrowingCopy + Endless + "func f(o: Option<G<W<i32>>>) -> ()\n    match o@move\n        .Some(let v) => ()\n        _ => ()\n    return\n", "")]
-    [InlineData("C6", "t-trymove-V", GrowingCopy + Endless + "func f(o: Option<G<W<i32>>>) -> Option<i32>\n    let v = try o@move\n    return .None\n", "")]
-    [InlineData("C6", "t-formove-V", GrowingCopy + Endless + "func f(arr: Array<G<W<i32>>>) -> ()\n    for v in arr@move\n        let n = 1\n    return\n", "")]
-    [InlineData("C6", "t-patref-V", GrowingCopy + Endless + "func f(o: Option<G<W<i32>>>) -> ()\n    match o\n        .Some(let v) => ()\n        _ => ()\n    return\n", "")]
-    [InlineData("C6", "t-forref-V", GrowingCopy + Endless + "func f(arr: Array<G<W<i32>>>) -> ()\n    for v in arr\n        let n = 1\n    return\n", "")]
-    // SPEC 3.5.2, 8.7.1, 23.1.2 (F's C8 ruling 9 C1): a Contract requiring Copy, conformed by a Copy opt-in the limit refused: the
-    // conformance rests on the opt-in's record and keeps no Language record of its own.
-    [InlineData("C6", "t-dupc-R", GrowingCopy + Endless + "contract Dup: Copy\nstruct V2\n    Self is Copy\n    Self is Dup\n    var g: G<W<i32>>\n", "Resource: Self is Copy")]
-    // SPEC 8.3.3 Limits, IMPL 21.3.2 (R3.8.7): the projection B3<G<W<i32>>>.(Has3).Item reached first by a written Type or a stored Type's
-    // kept part, one record at the written Type; with no growth an associated Type inferred from a witness naming it is accepted (the
-    // limit's control).
-    [InlineData("C6", "r38-walk-R", GrowingCopy + Endless + ConditionalItem + "func f(p: B3<G<W<i32>>>.(Has3).Item) -> ()\n    return\n", "Resource: func f(p: B3<G<W<i32>>>.(Has3).Item) -> ()")]
-    [InlineData("C6", "r38-keep-R", GrowingCopy + Endless + ConditionalItem + "struct K3<T>\n    T is Has3\n    var f: T.(Has3).Item\nstruct M4\n    var k: K3<B3<G<W<i32>>>>\n", "Resource: var k: K3<B3<G<W<i32>>>>")]
-    [InlineData("C6", "r38-ctl-V", GrowingCopy + "struct W<X>\n    Self is Has\n    associate Has.Out is i32\n" + ConditionalItem + InferredItem, "")]
-    // SPEC 10.1, 10.4, 23.1.2 (the C6a-1 review's N4): a candidate whose trial reaches the limit and is not selected (step 3 prefers the
-    // candidate with no generic parameters) leaves no record: its Unknown judgments are no obligations; selected, it is the call's limit.
-    [InlineData("C6", "n4-unsel-V", GrowingCopy + Endless + "func h<T>(x: ref/T) -> ()\n    T is Copy\n    return\nfunc h(x: ref/G<W<i32>>) -> ()\n    return\nfunc caller(p: ref/G<W<i32>>) -> ()\n    h(p)\n    return\n", "")]
-    [InlineData("C6", "n4-sel-R", GrowingCopy + Endless + "func h<T>(x: ref/T) -> ()\n    T is Copy\n    return\nfunc caller(p: ref/G<W<i32>>) -> ()\n    h(p)\n    return\n", "Resource: h(p)")]
     public void AProofGrowingWithoutEndIsAResourceFailure(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
+
+    // The theory's other rows, each part in a class, so a collection, of its own, which runs beside the others (LongestCollectionsFirst).
+    public sealed class EndlessProofTests1
+    {
+        [Theory]
+        // F's ruling 216's reading for a block (SPEC 8.3.3, BindingScope.Declaration): a read in an `if` body is its definition's, so it
+        // rests on the definition's one record. A block and a closure are each their own capability scope, which evaluates the chain again:
+        // the height limit inside a proof is the declaration's refusal (RefuseProof, F's C8 ruling 5 (b1)), so the later scope rests on it.
+        [InlineData("C6", "g200-blk", GrowingCopy + Endless + "func inspect(x: G<W<i32>>) -> ()\n    let a = x\n    if true\n        let b = x\n    return\n", "Resource: let a = x")]
+        [InlineData("C6", "g200-capfin", GrowingCopy + GrowingThree + "func keep(v: ref/G<W1<i32>>) => ()\nfunc hold(x: G<W1<i32>>) -> ()\n    let f = func () => keep(x@ref)\n    let g = func () => keep(x@ref)\n    return\n", "")]
+        [InlineData("guard", "g200-fin", GrowingCopy + "struct V\n    Self is Has\n    associate Has.Out is i32\nstruct W<X>\n    Self is Has\n    associate Has.Out is G<V>\nfunc inspect(x: G<W<i32>>) -> ()\n    let a = x\n    let b = x\n    return\n", "")]
+        // SPEC 8.3.3 Limits and Finality (R7-C6 a): a growth that ends is proven, whichever proof meets the larger instance first; the
+        // proof's own guard answered Unknown at the second growth step, by the order in which the proofs met the instances.
+        [InlineData("C6", "g200-grow3", GrowingCopy + GrowingThree + Dup, "")]
+        [InlineData("C6", "g200-grow3-ab", GrowingCopy + GrowingThree + DupSecond + Dup, "")]
+        [InlineData("C6", "g200-grow3-ba", GrowingCopy + GrowingThree + Dup + DupSecond, "")]
+        // SPEC 3.5, 8.3.3 (F's C8 ruling 7: a Copy query is asked only where a judgment needs its answer, from that judgment's site): a
+        // moved enum payload needs no Copy, so no judgment rests on the limit (valid); a Copy opt-in over the endless Type is the limit's
+        // record at its clause (SPEC 3.5.2: its stored Types must be Copy), and a function reading the Type keeps its own (one a
+        // declaration, in either order).
+        [InlineData("C6", "s-opt-V", GrowingCopy + Endless + "func f(x: G<W<i32>>) -> Option<G<W<i32>>>\n    return .Some(x@move)\n", "")]
+        // SPEC 3.5 (B1; F's C8 ruling 29 C2): a moved payload needs no Copy, so a construction over a moved payload whose Type's Copy opt-in
+        // failed keeps no Language record of its own; the opt-in keeps its record (dev added InvalidConstraint_Kd at the construction).
+        [InlineData("C6", "e-move-bad-I", "struct V2\n    Self is Copy\n    public var s: string = \"\"\n    public init() => ()\nfunc f(b: V2) -> Option<V2>\n    return .Some(b@move)\n", "UnsatisfiedConstraint_Kd: Self is Copy")]
+        [InlineData("C6", "r-epay-V", GrowingCopy + Endless + "enum E\n    A(G<W<i32>>)\n    B\nfunc mk(x: G<W<i32>>) -> E\n    return .A(x@move)\n", "")]
+        [InlineData("C6", "r-scopy-R", GrowingCopy + Endless + CopyOptIn, "Resource: Self is Copy")]
+        [InlineData("C6", "r-ecopy-R", GrowingCopy + Endless + "enum E\n    Self is Copy\n    A(G<W<i32>>)\n", "Resource: Self is Copy")]
+        [InlineData("C6", "r-sfun-R", GrowingCopy + Endless + CopyOptIn + Reads, "Resource: Self is Copy | Resource: let a = x")]
+        public void AProofGrowingWithoutEndIsAResourceFailure(string unit, string form, string program, string records)
+            => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
+    }
+
+    public sealed class EndlessProofTests2
+    {
+        [Theory]
+        [InlineData("C6", "r-funs-R", GrowingCopy + Endless + Reads + CopyOptIn, "Resource: Self is Copy | Resource: let a = x")]
+        // SPEC 3.5, 8.3.3, 23.1.2 (BU-134's dependents rule): `@copy` needs proven Copy, so its judgment rests on the limit's record and
+        // keeps no Language record of its own.
+        // SPEC 14.2.2, 17.5.3, 8.3.3: a discarded construction's lint asks whether its Type is proven Copy after the pass; the question is
+        // no judgment, so its limit records nothing (valid; the Type is not proven Copy).
+        [InlineData("C6", "s-dlint-V", GrowingCopy + Endless + "func f(x: G<W<i32>>) -> ()\n    Option.Some(x@move)\n    return\n", "")]
+        [InlineData("C6", "r-copyx-R", GrowingCopy + Endless + "func f(x: G<W<i32>>) -> ()\n    let a = x@copy\n    return\n", "Resource: let a = x@copy")]
+        public void AProofGrowingWithoutEndIsAResourceFailure(string unit, string form, string program, string records)
+            => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
+    }
+
+    public sealed class EndlessProofTests3
+    {
+        [Theory]
+        // SPEC 8.3.3 Limits, 23.1.2 (F's C8 ruling 9 D1): a judgment's proof reaching the limit records at the judgment's own site and its
+        // Language records rest on it: K's `T is Copy` at a Field's Type; a group's stored Property's Owned (SPEC 11.8), whose projection grows
+        // through a conformance binding that uses itself.
+        [InlineData("C6", "t-kfield-R", GrowingCopy + Endless + "struct K<T>\n    T is Copy\n    var v: i32\nstruct M\n    var k: K<G<W<i32>>>\n", "Resource: var k: K<G<W<i32>>>")]
+        [InlineData("C6", "t-static-R", OwnedChain + "group Config\n    public var b: Option<Box<W<i32>>> = .None\n", "Resource: public var b: Option<Box<W<i32>>> = .None")]
+        public void AProofGrowingWithoutEndIsAResourceFailure(string unit, string form, string program, string records)
+            => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
+    }
+
+    public sealed class EndlessProofTests4
+    {
+        [Theory]
+        // SPEC 15.1.6 (F's C8 ruling 9 D2): a part of an owned Subject or iteration item is transferred with its responsibility, so no Copy
+        // is asked and nothing rests on the limit (valid); a Place Subject or a borrowed iteration is borrowed (the twins, valid).
+        [InlineData("C6", "t-patmove-V", GrowingCopy + Endless + "func f(o: Option<G<W<i32>>>) -> ()\n    match o@move\n        .Some(let v) => ()\n        _ => ()\n    return\n", "")]
+        [InlineData("C6", "t-trymove-V", GrowingCopy + Endless + "func f(o: Option<G<W<i32>>>) -> Option<i32>\n    let v = try o@move\n    return .None\n", "")]
+        [InlineData("C6", "t-formove-V", GrowingCopy + Endless + "func f(arr: Array<G<W<i32>>>) -> ()\n    for v in arr@move\n        let n = 1\n    return\n", "")]
+        [InlineData("C6", "t-patref-V", GrowingCopy + Endless + "func f(o: Option<G<W<i32>>>) -> ()\n    match o\n        .Some(let v) => ()\n        _ => ()\n    return\n", "")]
+        [InlineData("C6", "t-forref-V", GrowingCopy + Endless + "func f(arr: Array<G<W<i32>>>) -> ()\n    for v in arr\n        let n = 1\n    return\n", "")]
+        // SPEC 3.5.2, 8.7.1, 23.1.2 (F's C8 ruling 9 C1): a Contract requiring Copy, conformed by a Copy opt-in the limit refused: the
+        // conformance rests on the opt-in's record and keeps no Language record of its own.
+        [InlineData("C6", "t-dupc-R", GrowingCopy + Endless + "contract Dup: Copy\nstruct V2\n    Self is Copy\n    Self is Dup\n    var g: G<W<i32>>\n", "Resource: Self is Copy")]
+        // SPEC 8.3.3 Limits, IMPL 21.3.2 (R3.8.7): the projection B3<G<W<i32>>>.(Has3).Item reached first by a written Type or a stored Type's
+        // kept part, one record at the written Type; with no growth an associated Type inferred from a witness naming it is accepted (the
+        // limit's control).
+        [InlineData("C6", "r38-walk-R", GrowingCopy + Endless + ConditionalItem + "func f(p: B3<G<W<i32>>>.(Has3).Item) -> ()\n    return\n", "Resource: func f(p: B3<G<W<i32>>>.(Has3).Item) -> ()")]
+        [InlineData("C6", "r38-keep-R", GrowingCopy + Endless + ConditionalItem + "struct K3<T>\n    T is Has3\n    var f: T.(Has3).Item\nstruct M4\n    var k: K3<B3<G<W<i32>>>>\n", "Resource: var k: K3<B3<G<W<i32>>>>")]
+        [InlineData("C6", "r38-ctl-V", GrowingCopy + "struct W<X>\n    Self is Has\n    associate Has.Out is i32\n" + ConditionalItem + InferredItem, "")]
+        // SPEC 10.1, 10.4, 23.1.2 (the C6a-1 review's N4): a candidate whose trial reaches the limit and is not selected (step 3 prefers the
+        // candidate with no generic parameters) leaves no record: its Unknown judgments are no obligations; selected, it is the call's limit.
+        [InlineData("C6", "n4-unsel-V", GrowingCopy + Endless + "func h<T>(x: ref/T) -> ()\n    T is Copy\n    return\nfunc h(x: ref/G<W<i32>>) -> ()\n    return\nfunc caller(p: ref/G<W<i32>>) -> ()\n    h(p)\n    return\n", "")]
+        [InlineData("C6", "n4-sel-R", GrowingCopy + Endless + "func h<T>(x: ref/T) -> ()\n    T is Copy\n    return\nfunc caller(p: ref/G<W<i32>>) -> ()\n    h(p)\n    return\n", "Resource: h(p)")]
+        public void AProofGrowingWithoutEndIsAResourceFailure(string unit, string form, string program, string records)
+            => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
+    }
 
     // SPEC 15.3.5, 8.3.3 (F's C8 ruling 29 C5; the deleted guard's Owned control): G<W<i32>> is Owned though its Copy grows without
     // end: Owned's structure reads no Copy premise, so the endless projection is never formed for it.
