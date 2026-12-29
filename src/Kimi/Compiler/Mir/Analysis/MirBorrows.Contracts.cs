@@ -427,9 +427,27 @@ internal sealed partial class MirBorrows
     }
 
     // Whether AddBarred asked of a member, and whether the answer leads it to a fixed Origin.
-    private bool Asked(int member) => this.groupEnds.Exists(x => x.Member == member);
+    private bool Asked(int member)
+    {
+        var asked = false;
+        for (var i = 0; !asked && i < this.groupEnds.Count; i++)
+        {
+            asked = this.groupEnds[i].Member == member;
+        }
 
-    private bool Leads(int member) => this.groupPairs.Exists(x => x.From == member);
+        return asked;
+    }
+
+    private bool Leads(int member)
+    {
+        var leads = false;
+        for (var i = 0; !leads && i < this.groupPairs.Count; i++)
+        {
+            leads = this.groupPairs[i].From == member;
+        }
+
+        return leads;
+    }
 
     // What a node of a contract stands for in this body, as AddGroupEnds has it; for an Origin that the call leaves its callee, what the call's operands have at each place of it, each a
     // choice, and any Origin where none is shown.
@@ -460,7 +478,7 @@ internal sealed partial class MirBorrows
                     this.AddGiven(node, at, there.OwnedType is null ? there : BoundOrigin.Static); // A hidden part's own is fixed here.
                     if (this.groupEnds.Count == at)
                     {
-                        this.groupEnds.Add((node, at, null));
+                        this.groupEnds.Add((node, at, null)); // It names an Origin of another callable alone: any one, or a region would be read as fixed.
                     }
                 }
             }

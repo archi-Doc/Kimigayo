@@ -166,7 +166,6 @@ public sealed partial class Binding
         try
         {
             this.retentionPast.AddRange(this.types.HandedSubjects);
-            this.retentionUnformed = false;
             this.retentionViews = (callee is null ? default : new(this.ConstraintScope(callee), KeptCases(callee, types, view.Cases), ShownTypes.Kept), view);
             this.ResetRetention(callee, view.Premises);
             environment = this.RentRetention(use);
@@ -214,7 +213,7 @@ public sealed partial class Binding
             for (var edge = 0; edge < environment.Closure.EdgeCount; edge++)
             {
                 // SPEC 15.2.3 (rule R, T1): what a projection that is placed at `static` stores is no Borrow at any Origin it names, so none of
-                // them is placed there with it. One that has a form stores what the form does (AddFormPremises; PLAN G3355), so its reference adds nothing,
+                // them is placed there with it. One that has a form stores what the form does (AddFormPremises), so its reference adds nothing,
                 // but where no one sees the body that runs: that may choose a Type for it with an Origin of its own, which this law alone relates to those
                 // of the reference. A conformance fixes the reference; the projection's own Origin arguments it binds for every choice, so a callable may choose
                 // them at each call (`t: uniq/Self.View{o}, v: ref{origin o}/i32`), and what comes at one of them may stand in the form.
@@ -243,7 +242,7 @@ public sealed partial class Binding
             // projection holds may be such a place itself, and no exit shows it (unread).
             var keeps = exits.Contains(true);
             var deep = keeps && (this.AnyCarries(this.retentionPast) || this.retentionLimit);
-            flow.State = unread || (keeps && (this.retentionUnsupported || this.retentionUnformed)) ? FlowState.Limited : deep ? FlowState.Deep : FlowState.Whole;
+            flow.State = unread || (keeps && this.retentionUnsupported) ? FlowState.Limited : deep ? FlowState.Deep : FlowState.Whole;
             // SPEC 15.6.4: a clause passes a Loan as far as what it gives relates its Types; what its evidence owes beyond that is no such relation.
             flow.Links = clauses.Count > 0 ? new ulong[flow.Rows.Length] : null;
             var declared = flow.Itself is null ? null : handed[^1].Ways;
@@ -486,7 +485,7 @@ public sealed partial class Binding
             Function(callable.Signature, callable);
         }
 
-        return itself with { Member = formed ? member : null };
+        return formed ? itself : itself with { Member = null, Ways = null };
 
         bool Own(BoundOrigin origin) => this.OwnParameter(parameters, origin) is not null;
 
@@ -1070,7 +1069,7 @@ public sealed partial class Binding
             if (!this.Quantifies(callable, origin) && !Chosen(origin, callable.Binder, null) && Shown(origin, null) is var at && !nodes.Contains(at))
             {
                 nodes.Add(at);
-                takers.AddRange(callable.Ways?.Fixed.GetValueOrDefault(origin, true) != false ? [([at], [at])] : []);
+                takers.Add(([at], [at]));
             }
         }
 
@@ -1118,11 +1117,11 @@ public sealed partial class Binding
     // SPEC 15.6.4: how a requirement meets the body that no one sees besides its signature: by each Origin that a call of it chooses, a Type parameter of its own and
     // a projection of one among them (HandedPlace.Through), as far as its graph leads. What comes at the chosen one is given to the body at each Origin to which it
     // leads. Where the requirement gives its result or may write, the body leaves at the chosen one each Loan that it can bring to an Origin which leads there, by a
-    // premise or by a callable that the contract hands it, whether or not a clause names that Origin (PLAN G3517, G3518). No Loan rests at the one that leads.
+    // premise or by a callable that the contract hands it, whether or not a clause names that Origin. No Loan rests at the one that leads.
     //
     // A name that is fixed whatever the call gives (`F is Self.(Hd).H`), also where a call gives that very Type for a Type parameter, meets it there only as the declared signature relates the
     // two (DeclaredWays): a pair that only what the call gives brings there counts nowhere. The rows have what the ways lead to beside the premises.
-    // Not seen yet (PLAN G3575): an identity that a clause's Contract supplies, and one of a requirement that is handed on.
+    // Not seen yet (PLAN G3632): an identity that a clause's Contract supplies, and one of a requirement that is handed on.
     private HandedPlace[] ClausePlaces(ReadOnlySpan<HandedCallable> handed, CallableFlow[] callables, ReadOnlySpan<BoundType> inputs, BoundType result, ContractFlow flow)
     {
         var (itself, places, chosen) = (handed[^1], new List<HandedPlace>(), new Dictionary<short, (bool Given, bool Taken)>());

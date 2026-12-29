@@ -228,7 +228,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     // another call of the callee has there. That a Constraint of the callee makes two places one (`K is Mark<ref{w}/T>`, whose evidence is
     // of another place) is no edge here: what the callee calls through it states it. What the conformance that proves the Constraint relates is one (8.6.1;
     // the owner's O-1214 (A)): `Mk<Y>{c}` is `Mark<ref{c}/Y>` where Y outlives c, which relates what the call asks there too, `ref{w}/T` (O-1258 (A)), and
-    // `Mn`'s relates nothing. A projection that has a form names the form's place (PLAN G3355): no other Origin of its Contract reference comes there.
+    // `Mn`'s relates nothing. A projection that has a form names the form's place: no other Origin of its Contract reference comes there.
     [Theory]
     [InlineData("func g<T>(x: T) -> T => x@move\n", "(v: Option<Zp<ref{origin a}/i32>{origin b}>)", "g(v@move)", "#0 #1; #0 #1 | #1>#0")]
     [InlineData("func g<T, U>(x: T, y: U) => ()\n", "(v: ref{origin a}/i32, w: ref{a}/i32)", "g(v, w)", "#0; #1;  | ")]

@@ -117,7 +117,6 @@ public sealed partial class Binding
     // rows are composed by its record (Binding.Retention.Handed.cs).
     private bool retentionErased;
     private bool retentionLimit; // Whether a walk of the computation was incomplete (CallRetention.Limit).
-    private bool retentionUnformed; // Whether a side of a premise that the computation read does not form at its instance.
     private bool retentionUnsupported; // Whether the computation read a Limited premise table (PremiseClassesOf; CallRetention.Unsupported).
     private BoundOrigin?[] retentionLocals = []; // BarFinite's answers by node, reused.
     private OriginAtomKind[] retentionNodeKinds = [];
@@ -319,7 +318,7 @@ public sealed partial class Binding
     // fixpoint, PLAN G881, G881b; a row of a written
     // fact is the fact's, listed above). The contract reaches its own Types (`signature`, its declared inputs and result) and those of each signature it hands, each
     // component at any depth (Reach): a body holds a value of a Type only from them. A requirement without `self` needs no value: it is called by the
-    // Type alone, so the contract reaches the associated Types of each Contract that bounds a reached Type too (HandedAssociated; PLAN G3440), and the
+    // Type alone, so the contract reaches the associated Types of each Contract that bounds a reached Type too (HandedAssociated), and the
     // Types that the clauses of a contract without a body name (`named`). A Type reached only through a handed signature
     // whose projection chain repeats an associated declaration (Recurs: `associate Next is Mk`) is not walked, a subject just below an
     // own recursing Type included (an own `T.(Mk).Next.(Mk).Next` skips `T.(Mk).Next.(Mk).Next.(Mk).F`): its rows are those of its

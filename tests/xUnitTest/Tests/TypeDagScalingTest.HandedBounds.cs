@@ -4,7 +4,7 @@ using Xunit;
 
 namespace XunitTest;
 
-/// <summary>PLAN G3440 (Q-1631; SPEC 8.3.2, 15.6.4): the walk of the bounds that a contract hands goes on to the associated Types of each Contract, each
+/// <summary>SPEC 8.3.2, 15.6.4: the walk of the bounds that a contract hands goes on to the associated Types of each Contract, each
 /// associated declaration once per Contract reference. A Contract `G40` whose two associated Types are both `G39` has 2^40 projections in 80 declarations,
 /// so a walk of each projection would not end. Where each level doubles the references themselves, the walk ends at a bound.</summary>
 public partial class TypeDagScalingTest
@@ -38,7 +38,7 @@ public partial class TypeDagScalingTest
             records);
 
     // A clause that forms a cycle of Contracts has its record at the declaration (SPEC 8.3.3) and supplies nothing to the walk, which follows `T.Next.Next...` no further: it ends at once, by no
-    // bound, and the call adds no record (`f-repairs/percall/port/p/mk1*`: more than two minutes, or a located limit beside the error).
+    // bound, and the call adds no record.
     [Theory]
     [InlineData("contract Mk\n    associate Next is Mk\n    associate Up\n    Self.(Mk).Next.(Mk).Up is Self\n", "CyclicBinding_Kd contract")]
     [InlineData("contract Mk\n    associate Next is Mk\n    associate Up\n    Self.(Mk).Next.(Mk).Up is Self\n    associate G\n    Self.(Mk).G is Callable<(raw/u8) -> Self.(Mk).Up>\n", "CyclicBinding_Kd contract")]
@@ -48,7 +48,7 @@ public partial class TypeDagScalingTest
             contracts + "func see<T>(r: ref/i32)\n    T is Mk\n    return\nfunc use<T>(s: ref/T)\n    T is Mk\n    var y: i32 = 1\n    see<T>(y@ref)\n    y = 2\npublic func main() => ()\n",
             records);
 
-    // One requirement with `size` clauses that each lead a projection to a Type parameter of its own (PLAN G3517): each pair of a node and what a call chooses is asked once, by one closure.
+    // One requirement with `size` clauses that each lead a projection to a Type parameter of its own: each pair of a node and what a call chooses is asked once, by one closure.
     [Theory]
     [InlineData(8)]
     [InlineData(96)]
@@ -76,18 +76,19 @@ public partial class TypeDagScalingTest
             "    var t = s@move\n    q.run<S>(m@follow@ref, t@uniq)\n    m@follow = [1, 2, 3, 4]\n    let n = t@move\npublic func main() => ()\n",
             string.Empty);
 
-    // A clause whose Contract supplies its identity n steps on, and whose member names it there (PLAN G3440): the forms are asked over what the clause hands, each Type once.
+    // A clause whose Contract supplies its identity n steps on, and whose member names it there: the forms are asked over what the clause hands, each Type once. The Function parts of a Type
+    // are read to a fixed depth (TyCtxt.HandedCallables), which the names of the chain reach before 32 steps; from there on each step costs the same.
     [Fact]
     public async Task AFormThatAClauseSuppliesByStepsIsReadOncePerStep()
     {
         await Ends(Steps(32), "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]");
-        long[] work = [.. new[] { 8, 16, 32 }.Select(static n =>
+        long[] work = [.. new[] { 16, 32, 48 }.Select(static n =>
         {
             var c = MirBuildTest.Compile("contract G0<X>\n    func put(self: uniq/Self, x: X)\n" + Steps(n));
             _ = c.BuildMir();
             return c.Binding.RetentionWork + c.Binding.TermWalkWork + c.Types.HandedWork + c.Binding.IdentityClassWork;
         })];
-        Assert.True(work[0] < work[1] && MirBorrowsTest.Grows(work, 2), $"work {string.Join(", ", work)}");
+        Assert.True(work[0] < work[1] && MirBorrowsTest.Grows(work, 1.1), $"work {string.Join(", ", work)}");
 
         static string Steps(int n)
         {
