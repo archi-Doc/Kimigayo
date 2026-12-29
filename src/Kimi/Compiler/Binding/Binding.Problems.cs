@@ -154,7 +154,8 @@ public sealed partial class Binding
     // SPEC 23.1.1, 23.1.2 (PLAN G254c): a problem beside its node, which keeps its state, Type and rows: a problem that sets
     // no slot, so no consumer reads the node as a failed input, published as every other (CollectIssues). Its rows: a selected input's
     // located limit (Unsupported, its Span fact), a try's failure-path checks (Binding.Try, SPEC 17.3), an erasure's value-side record at
-    // a try's failure value (RecordErasure) and a Type's height no site takes (RefuseHeight), whose binder can be another module's: the pass lists such a node (ForeignEntry), so CountStates collects it.
+    // a try's failure value (RecordErasure) and a Type's height no site takes (RefuseHeight), whose binder can be another module's: the
+    // pass lists such a node (ForeignEntry), so CountStates collects it.
     // At condition 1 at least, so the node's own first failure, set later at 0, keeps its key; under the same requirement the node's own
     // failure is numbered past this one (BindingReport.Condition).
     // An equal record keeps its first's (DIAGNOSTICS 4.3), so a check judged again at one node is one record.

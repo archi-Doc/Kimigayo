@@ -347,15 +347,15 @@ public sealed partial class Binding
             case SyntaxFormKoto { Akind: KotoKind.BindingPattern } binding when HirTables.Symbol(binding) is { } symbol:
                 // SPEC 15.1.6: a whole-Subject binding of a reference-valued Subject copies that reference and never selects the
                 // internal slot. Exclusive access to an owned part of the Subject lends the Subject Place itself, which a getter result
-                // cannot lend exclusively (SPEC 15.1.5, 11.5): the binding is an error, never a shared binding. SPEC 5.7: an exclusive
-                // binding of a payload element that is an owning raw layer is a borrow of its Place, final here (JudgeHolderBorrow). Its
-                // Type and its guard candidate's are formed from the position once the match's Patterns are bound (FormBindingTypes).
+                // cannot lend exclusively (SPEC 15.1.5, 11.5): the binding is an error, never a shared binding. Its Type and its guard
+                // candidate's are formed from the position once the match's Patterns are bound (FormBindingTypes).
                 symbol.BindsReference = reach.Access != PatternAccessMode.Owned || (parent < 0 && plan.Mode != SubjectMode.ByValue);
                 if (reach is { Access: PatternAccessMode.Exclusive, OwnedPart: true } && IsGetterResult(plan.Syntax.Expression))
                 {
                     this.Record(binding, BindingRequirement.InvalidAssignment, []);
                 }
 
+                // SPEC 5.7 Writing a Field: an exclusive binding of a payload element that is an owning raw layer borrows its Place, final here.
                 HirTables.WriteHolderWrite(binding, reach.Access == PatternAccessMode.Exclusive && parent >= 0 &&
                     plan.PositionStorage[parent].Source is SyntaxFormKoto { Akind: KotoKind.CasePattern } owner && HirTables.Symbol(owner) is { EnumCase: { } holder } &&
                     WrittenType(holder.Payload[element]) is { } declared && IsOwningLayer(declared));
