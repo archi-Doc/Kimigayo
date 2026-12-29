@@ -1123,6 +1123,10 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - **The proposal** (2.1 of that document, 2026-12-28; `artifacts/units/k-owner/simplify2/doc/`): a pair binder `<s/T>` takes a whole Type and is written only as `s/T`, with one of three clauses; `s/U`, `@s` and Origin braces on a pair go, and the body is judged once instead of once for each Semantics case. Estimated by the study: about 3,600 lines of source and about 110 PLAN rows.
   - **Why not:** pairs are the foundation of Kimigayo. No unit and no study proposes it again. It agrees with O-777, which rejects a blanket prohibition of case-dependent pair bindings.
   - **What follows:** the PLAN rows that it would have closed stay and are repaired in the compiler, G2467 (Q-1482, paused by the owner about 17:03) among them. The other proposals of that document are not decided by this.
+- **Q94 A key that is lent through a Type parameter stays lent while a copied row may name it** (2026-12-29, the owner in K's dialog, about 17:38, O-1348, verbatim 「進めてください」; `artifacts/units/k-owner/o1348/question.md`; Q-1631, beside Q87).
+  - **What falls:** a function that asks `table.find(key@follow@ref, copyOut<..>, none)` under `T is Table<ref{k}/Array<i32>>`, keeps the row and then changes the key. dev accepts it, and over a table with rows of its own it runs rightly (`found 30`).
+  - **Why:** the very same function over a table whose rows are parts of the key reads freed memory in safe code (`found 648548832`, run on dev W-721). One text and one contract have one verdict, so both are refused (SPEC 15.6.4, the sentence on a callable among the inputs past a shared layer).
+  - **Way out:** one word in the Contract, `key: ref/Array<i32>` in the place of `key: K`; the right twin is accepted and the wrong one refused. The form stands in UNSETTLED_CODE (UC18) and is not raised again.
 
 ## Code rules (2026-10-12)
 
