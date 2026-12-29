@@ -81,8 +81,8 @@ public partial class TypeIdentityTest
     }
 
     // PLAN G4006 (SPEC 8.2.3, 8.6.1): checking `Self is Handler<E>` forms Pipe under its own identity, whose Field is a projection that a
-    // premise rewritten by that identity names. Forming a Type reads no storage, so no such query meets another's walk (the first three rows
-    // threw before); the event of another Type keeps its record at the call.
+    // premise rewritten by that identity names. Forming a Type reads no storage, so no such query meets another's walk (each row
+    // threw before); the event of another Type has its ordinary record at the call.
     [Theory]
     [InlineData("S.Target", "F is E", "self.target.handle(event@move)", "")]
     [InlineData("S.Target", "E is F", "self.target.handle(event@move)", "")]
