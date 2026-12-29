@@ -143,7 +143,7 @@ public sealed partial class MirOriginsTest
 
     // SPEC 8.15.2 ("Cases are never merged"), 15.6.5 (PLAN G3963): a Closure that carries y only where s is ref takes y's candidate g there alone, so what y's other bound
     // leads to it, `a`, owes `a outlives g` in that case, of which the case where s is owner says nothing; so too where s is a Container's, and in a getter,
-    // whose cases are its Property's; last, y is carried in both cases. The first three handed out `a` as `{g}` (77 of a freed value for 5), and `a outlives g` makes each valid.
+    // whose cases are its Property's; last, y is carried in both cases. The first three handed out `a` as `{g}` (77 of a freed value), and `a outlives g` makes each valid.
     [Theory]
     [InlineData("function", "s{y}/i32", "@ref")]
     [InlineData("method", "s{y}/i32", "@ref")]
