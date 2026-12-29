@@ -47,7 +47,6 @@ public class NestedCollectionTest
     [InlineData("ArrayPop", "var values = [[1: 2]]\nlet entry = values.pop()", 2, 320)]
     [InlineData("TupleMove", "let values = ([1: 2], [3: 4])\nlet first = values.0@move", 2, 192)]
     [InlineData("TuplePartialReplace", "var values = ([1: 2], [3: 4])\nlet first = values.0@move\nvalues = ([5: 6], [7: 8])", 4, 384)]
-    [InlineData("BorrowedReplace", "var values = [[1: 2]]\nfunc change(value: uniq/Dictionary<i32, i32>) => Kimi.Intrinsics.replace(value, with: [3: 4])\nchange(values[0]@uniq)", 3, 416)]
     [InlineData("BorrowedAssignment", "var values = [[1: 2]]\nfunc change(value: uniq/Dictionary<i32, i32>) => value@follow = [3: 4]\nchange(values[0]@uniq)", 3, 416)]
     [InlineData("ArrayOwnIteration", "let values = [[1: 2], [3: 4]]\nfor value in values@move => require value.length == 1 else => $abort(\"value\")", 3, 416)]
     [Trait("Purpose", "Allocation")]

@@ -38,14 +38,14 @@ public class StaticElementUpdateTest
     [Theory]
     [InlineData("Nested", "var a: [2 of ([2 of i32], bool)] = [([1, 2], true), ([3, 4], false)]\nKimi.Intrinsics.swap((a[0].0)[1]@uniq, a[1].0[0]@uniq)\nrequire a[0].0[1] == 3 and a[1].0[0] == 2 else => $abort(\"value\")")]
     [InlineData("Retained", "var a: [2 of i32] = [1, 2]\nlet left = a[0]@uniq\nlet right = a[1]@uniq\nKimi.Intrinsics.swap(left, right)\nrequire a[0] == 2 and a[1] == 1 else => $abort(\"value\")")]
-    [InlineData("Call", "func change(value: uniq/i32) => Kimi.Intrinsics.replace(value, with: 42)\nvar a: [2 of i32] = [1, 2]\nchange(a[1]@uniq)\nrequire a[0] == 1 and a[1] == 42 else => $abort(\"value\")")]
+    [InlineData("Call", "func change(value: uniq/i32) => value@follow = 42\nvar a: [2 of i32] = [1, 2]\nchange(a[1]@uniq)\nrequire a[0] == 1 and a[1] == 42 else => $abort(\"value\")")]
     [InlineData("FieldArray", "struct Box\n    public var data: [2 of i32] = [1, 2]\nvar box = Box.init()\nKimi.Intrinsics.swap(box.data[0]@uniq, box.data[1]@uniq)\nrequire box.data[0] == 2 and box.data[1] == 1 else => $abort(\"value\")")]
     [InlineData("MixedRoot", "var a: [2 of i32] = [1, 2]\nvar b: i32 = 3\nKimi.Intrinsics.swap(a[0]@uniq, b@uniq)\nrequire a[0] == 3 and b == 1 else => $abort(\"value\")")]
     public void PreservesStaticPathsAcrossStorageAndCalls(string name, string source)
         => ScalarEmissionTest.EmitFixture("StaticElementUpdate" + name, source, string.Empty);
 
     [Theory]
-    [InlineData("Remaining", "func work()\n    var a: [2 of Resource] = [Resource.init(1), Resource.init(2)]\n    let taken = a[0]@move\n    Kimi.Intrinsics.replace(a[1]@uniq, with: Resource.init(3))\n    defer => Console.writeLine(\"defer\")\nwork()", "second\ndefer\nfirst\nnew\n")]
+    [InlineData("Remaining", "func work()\n    var a: [2 of Resource] = [Resource.init(1), Resource.init(2)]\n    let taken = a[0]@move\n    a[1] = Resource.init(3)\n    defer => Console.writeLine(\"defer\")\nwork()", "second\ndefer\nfirst\nnew\n")]
     [InlineData("EarlyReturn", "func work() -> Resource\n    var a: [2 of Resource] = [Resource.init(1), Resource.init(2)]\n    defer => Console.writeLine(\"defer\")\n    return Kimi.Intrinsics.exchange(a[0]@uniq, with: Resource.init(3))\nlet result = work()\nConsole.writeLine(\"received\")", "defer\nsecond\nnew\nreceived\nfirst\n")]
     [InlineData("SiblingMove", "var a: [2 of Resource] = [Resource.init(1), Resource.init(2)]\nlet held = a[1]@ref\nlet taken = a[0]@move\nrequire held.id == 2 else => $abort(\"value\")\nConsole.writeLine(\"observed\")", "observed\nfirst\nsecond\n")]
     [InlineData("SharedRead", "let a: [2 of i32] = [1, 2]\nlet value = a[0]@ref\nread(value)", "")]
@@ -55,25 +55,25 @@ public class StaticElementUpdateTest
     [Fact]
     public void AbortingReplacementDestroysOldValueBeforePlacement()
     {
-        const string Source = "struct Resource\n    public let id: i32\n    public init(id: i32)\n        self.id = id\n        Console.writeLine(\"constructed\")\n    drop\n        if self.id == 1\n            Console.writeLine(\"destroying old\")\n            $abort(\"drop\")\n        Console.writeLine(\"bad new cleanup\")\nvar a: [1 of Resource] = [Resource.init(1)]\ndefer => Console.writeLine(\"bad defer\")\nKimi.Intrinsics.replace(a[0]@uniq, with: Resource.init(2))\nConsole.writeLine(\"bad continuation\")";
+        const string Source = "struct Resource\n    public let id: i32\n    public init(id: i32)\n        self.id = id\n        Console.writeLine(\"constructed\")\n    drop\n        if self.id == 1\n            Console.writeLine(\"destroying old\")\n            $abort(\"drop\")\n        Console.writeLine(\"bad new cleanup\")\nvar a: [1 of Resource] = [Resource.init(1)]\ndefer => Console.writeLine(\"bad defer\")\na[0] = Resource.init(2)\nConsole.writeLine(\"bad continuation\")";
         ScalarEmissionTest.EmitFixture("StaticElementUpdateDestructorAbort", Source, "constructed\nconstructed\ndestroying old\n", 1, "Hello.kimi:9:13: abort KIMI_E_ABORT: drop\n");
     }
 
     [Theory]
     [InlineData("var a: [2 of i32] = [1, 2]\nKimi.Intrinsics.swap(a[0]@uniq, a[((0x0))]@uniq)")]
-    [InlineData("var a: [2 of i32] = [1, 2]\nlet held = a[0]@ref\nKimi.Intrinsics.replace(a[0]@uniq, with: 3)\nread(held)")]
+    [InlineData("var a: [2 of i32] = [1, 2]\nlet held = a[0]@ref\na[0] = 3\nread(held)")]
     [InlineData("var a: [2 of i32] = [1, 2]\nlet held = a[1]@ref\nKimi.Intrinsics.swap(a[0]@uniq, a[1]@uniq)\nread(held)")]
-    [InlineData("var a: [2 of i32] = [1, 2]\nlet held = a@ref\nKimi.Intrinsics.replace(a[0]@uniq, with: 3)\nlet n = held[0]")]
-    [InlineData("var a: [2 of Resource] = [Resource.init(1), Resource.init(2)]\nlet taken = a[0]@move\nKimi.Intrinsics.replace(a[0]@uniq, with: Resource.init(3))")]
+    [InlineData("var a: [2 of i32] = [1, 2]\nlet held = a@ref\na[0] = 3\nlet n = held[0]")]
+    [InlineData("var a: [2 of Resource] = [Resource.init(1), Resource.init(2)]\nlet taken = a[0]@move\n_ = Kimi.Intrinsics.exchange(a[0]@uniq, with: Resource.init(3))")]
     [InlineData("var a: [2 of Resource] = [Resource.init(1), Resource.init(2)]\nKimi.Intrinsics.exchange(a[0]@uniq, with: a[0]@move)")]
     [InlineData("var a: [2 of Resource] = [Resource.init(1), Resource.init(2)]\nlet taken = a[0]@move\nlet borrowed = a@ref")]
     [InlineData("var a: [2 of Resource] = [Resource.init(1), Resource.init(2)]\nlet taken = a[0]\nlet borrowed = a@ref")]
-    [InlineData("let a: [2 of i32] = [1, 2]\nKimi.Intrinsics.replace(a[0]@uniq, with: 3)")]
-    [InlineData("let a: [2 of i32] = [1, 2]\nKimi.Intrinsics.replace(a[0], with: 3)")]
-    [InlineData("let a: [2 of i32] = [1, 2]\nKimi.Intrinsics.replace(a[0]@uniq/i32, with: 3)")]
+    [InlineData("let a: [2 of i32] = [1, 2]\n_ = Kimi.Intrinsics.exchange(a[0]@uniq, with: 3)")]
+    [InlineData("let a: [2 of i32] = [1, 2]\n_ = Kimi.Intrinsics.exchange(a[0], with: 3)")]
+    [InlineData("let a: [2 of i32] = [1, 2]\n_ = Kimi.Intrinsics.exchange(a[0]@uniq/i32, with: 3)")]
     [InlineData("struct Holder\n    public var items: [2 of Resource] = [Resource.init(1), Resource.init(2)]\n    drop => Console.writeLine(\"holder\")\nvar owner = Holder.init()\nlet taken = owner.items[0]@move")]
-    [InlineData("var a: [2 of i32]\nKimi.Intrinsics.replace(a[0]@uniq, with: 3)")]
-    [InlineData("var a: [2 of Resource] = [Resource.init(1), Resource.init(2)]\nlet all = a@move\nKimi.Intrinsics.replace(a[0]@uniq, with: Resource.init(3))")]
+    [InlineData("var a: [2 of i32]\n_ = Kimi.Intrinsics.exchange(a[0]@uniq, with: 3)")]
+    [InlineData("var a: [2 of Resource] = [Resource.init(1), Resource.init(2)]\nlet all = a@move\n_ = Kimi.Intrinsics.exchange(a[0]@uniq, with: Resource.init(3))")]
     [InlineData("var a: [2 of Resource] = [Resource.init(1), Resource.init(2)]\nlet borrowed = a[0]@uniq\nlet taken = *borrowed")]
     [InlineData("var a: [2 of i32] = [1, 2]\nlet i: isize = 0\nKimi.Intrinsics.swap(a[i]@uniq, a[1]@uniq)")]
     [InlineData("var a: [2 of i32] = [1, 2]\nKimi.Intrinsics.swap(a[0 + 0]@uniq, a[1]@uniq)")]
@@ -103,5 +103,5 @@ public class StaticElementUpdateTest
     }
 
     private static string ExchangeSource(string first, string second)
-        => "var a: [2 of i32] = [10, 20]\nlet old = Kimi.Intrinsics.exchange(" + first + ", with: a[0] + 1)\nKimi.Intrinsics.swap(" + first + ", " + second + ")\nKimi.Intrinsics.replace(" + second + ", with: 42)\nrequire old == 10 and a[0] == 20 and a[1] == 42 else => $abort(\"value\")";
+        => "var a: [2 of i32] = [10, 20]\nlet old = Kimi.Intrinsics.exchange(" + first + ", with: a[0] + 1)\nKimi.Intrinsics.swap(" + first + ", " + second + ")\n_ = Kimi.Intrinsics.exchange(" + second + ", with: 42)\nrequire old == 10 and a[0] == 20 and a[1] == 42 else => $abort(\"value\")";
 }

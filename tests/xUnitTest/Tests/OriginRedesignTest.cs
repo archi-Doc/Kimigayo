@@ -100,7 +100,7 @@ public partial class OriginRedesignTest
     [InlineData("struct W<T> {origin s}\n    s outlives s\n    let item: View<T>{s}")]
     [InlineData("enum E<T> {origin s}\n    s outlives s\n    Some(View<T>{s})\n    None")]
     [InlineData("struct S<T> {origin s}\n    associate C.Element is View<T>{s}\n        s outlives s")]
-    [InlineData("alias Helpers => Family{static}.Helpers")]
+    [InlineData("alias Helpers = Family{static}.Helpers")]
     [InlineData("contract C\n    func f<T>(self, x: View<T>) -> View<T>{x.source}\n        x.source outlives static")]
     [InlineData("struct S {origin s}\n    computed value: ref{s}/i32\n        get(self: ref/Self) -> ref{s}/i32\n            s outlives self\n            return getValue()")]
     public void DeclarationRelationsRoundTrip(string source)

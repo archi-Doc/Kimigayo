@@ -38,7 +38,7 @@ public class ObjectCreationAdaptationTest(ITestOutputHelper output)
     [InlineData("arc")]
     public void ExistingContainerAliasesKeepTargetIdentity(string mode)
     {
-        var source = $"alias A => Types\ngroup Types\n    public struct Payload\n        public let value: i32 = 9\nlet h = A.Payload.init()@{mode}/Types.Payload\nrequire h.value == 9 else => $abort(\"alias\")";
+        var source = $"alias A = Types\ngroup Types\n    public struct Payload\n        public let value: i32 = 9\nlet h = A.Payload.init()@{mode}/Types.Payload\nrequire h.value == 9 else => $abort(\"alias\")";
         NativeAllocationAudit.WriteFixture("ObjectCreationAlias" + mode, source, 1, 1, 20);
     }
 

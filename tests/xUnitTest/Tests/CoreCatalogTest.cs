@@ -156,16 +156,16 @@ public class CoreCatalogTest
     [InlineData("", "Kimi.Intrinsics.")]
     [InlineData("", "::Kimi.Intrinsics.")]
     [InlineData("", "Intrinsics.")]
-    [InlineData("alias Memory => Kimi.Intrinsics\n", "Memory.")]
+    [InlineData("alias Memory = Kimi.Intrinsics\n", "Memory.")]
     [InlineData("alias Kimi.Intrinsics\n", "")]
     [InlineData("let Intrinsics = 0\n", "::Kimi.Intrinsics.")]
     public void OwnershipOperationsKeepIdentityThroughQualifiedAndAliasLookup(string prefix, string qualifier)
     {
         var c = Compilation.CreateForTest();
-        var source = prefix + "var x: i32 = 1\nvar y: i32 = 2\n" + qualifier + "replace(x@uniq, with: 3)\n" +
+        var source = prefix + "var x: i32 = 1\nvar y: i32 = 2\n" +
             qualifier + "exchange(x@uniq, with: 4)\n" + qualifier + "swap(x@uniq, y@uniq)\n" + qualifier + "makeObj(5)";
         c.Kotonoha.CreateCodeContext().Parse(c.Kotonoha.RootKoto, source);
-        var expected = new[] { c.Library.Replace, c.Library.Exchange, c.Library.Swap, c.Library.MakeObj };
+        var expected = new[] { c.Library.Exchange, c.Library.Swap, c.Library.MakeObj };
         for (var iteration = 0; iteration < 3; iteration++)
         {
             Assert.True(c.Bind().IsComplete, string.Join('\n', c.Binding.Issues));
@@ -180,11 +180,9 @@ public class CoreCatalogTest
     }
 
     [Theory]
-    [InlineData("Kimi.replace(x, with: 2)")]
     [InlineData("Kimi.exchange(x, with: 2)")]
     [InlineData("Kimi.swap(x, y)")]
     [InlineData("Kimi.makeObj(1)")]
-    [InlineData("replace(x, with: 2)")]
     [InlineData("exchange(x, with: 2)")]
     [InlineData("swap(x, y)")]
     [InlineData("makeObj(1)")]
@@ -193,5 +191,17 @@ public class CoreCatalogTest
         var c = Compilation.CreateForTest();
         c.Kotonoha.CreateCodeContext().Parse(c.Kotonoha.RootKoto, "var x: i32 = 1\nvar y: i32 = 2\n" + expression);
         Assert.False(c.Bind().IsComplete);
+    }
+
+    // SPEC 15.7: `P = v` is the one form that replaces a value in place, so the library declares no function for it.
+    [Theory]
+    [InlineData("Kimi.Intrinsics.replace(x@uniq, with: 2)")]
+    [InlineData("let f = Kimi.Intrinsics.replace<i32>")]
+    public void NoLibraryFunctionReplacesAValueInPlace(string statement)
+    {
+        var c = Compilation.CreateForTest();
+        c.Kotonoha.CreateCodeContext().Parse(c.Kotonoha.RootKoto, "var x: i32 = 1\n" + statement);
+        Assert.False(c.Bind().IsComplete);
+        Assert.Equal(DiagnosticCode.UnresolvedBinding_Kd, Assert.Single(c.Binding.Issues).Code);
     }
 }

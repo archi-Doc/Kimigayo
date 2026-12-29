@@ -956,7 +956,7 @@ public sealed partial class MirBorrowsTest
     // addresses w (y's Loan), so `y@follow = 5` is valid whether the layer is a Tuple element (tupleBad), a Field (fieldBad), a Case
     // payload (payloadBad), a nested Field (nestedBad), a generic struct's own Field (genericBad), a Field of its Type argument
     // (argumentBad), past an rc or arc payload (the rc/arc Field and Tuple forms, a Type argument held past an rc), or a local cell read
-    // after the write (localCellBad); each null twin stays valid. `replace` placing the value in its target (replacedFieldBad: the placed
+    // after the write (localCellBad); each null twin stays valid. `=` placing the value in its target (replacedFieldBad: the placed
     // value's Loans are kept, SPEC 15.6 Holders) keeps only raw pointers, which carry no Loan and no address (SPEC 5, S1-h18; S2-h5), so it
     // is valid from raw C A3a (FIRST A3a; it erred at `y@follow = 5` until then by 15.6 Addresses), as its twin replacedFieldOk is
     // (the Middle's RP17 on Q-586, N1u and X4). w's address enters the value by a body write, as in quietFieldOk: a constructor given it
@@ -1117,7 +1117,7 @@ public sealed partial class MirBorrowsTest
                     let r = x@uniq
                     var v = Inq.init(q: null)
                     v.q = w@raw@raw/u8
-                    Kimi.Intrinsics.replace(r@follow@uniq, with: v@move)
+                    r@follow = v@move
                     y@follow = 5
                     usep(x.q)
                 func replacedFieldOk(y: uniq/i32)
@@ -1126,14 +1126,14 @@ public sealed partial class MirBorrowsTest
                     let r = x@uniq
                     var v = Inq.init(q: null)
                     v.q = w@raw@raw/u8
-                    Kimi.Intrinsics.replace(r@follow@uniq, with: v@move)
+                    r@follow = v@move
                     usep(x.q)
                     y@follow = 5
                 func replacedFieldCtorBad(y: uniq/i32)
                     let w = y@follow@ref
                     var x = Inq.init(q: null)
                     let r = x@uniq
-                    Kimi.Intrinsics.replace(r@follow@uniq, with: Inq.init(q: w@raw@raw/u8))
+                    r@follow = Inq.init(q: w@raw@raw/u8)
                     usep(x.q)
                     y@follow = 5
                 """));
@@ -1907,10 +1907,10 @@ public sealed partial class MirBorrowsTest
     // a popped pointer whose pointee is replaced after the call (popLateBad, popLateBadX), and a chain through E, the storage the body
     // does not own (viaEBad): each `y = 5` is valid, as are the twins with the result's use before `y = 5` and viaEOk without the store
     // (getRRROk, fRRROk, unlinkROk, lend3Ok); lend3's other argument (z@ref) is kept nowhere: the written storage (h2, h1, h3) is a raw
-    // layer without an Origin, which retains nothing a call stores through it (S2-h2/h3; V, FIRST A2). By 15.7's identity rule (RC-F33)
+    // layer without an Origin, which retains nothing a call stores through it (S2-h2/h3; V, FIRST A2). By 15.7 (RC-F33)
     // `exchange`'s result and `swap`'s other target are moves of x's old value, which keeps its Loans; that value is a raw pointer, which
     // carries no Loan and no address (SPEC 5, S1-h18; S2-h5), so exchangeTwoBadX's `old` and swapTwoBad's z keep nothing of y and their use
-    // after `y = 5` is valid (I by 15.7's identity rule while raw values carried addresses, until raw C A3a; V from A3a), as their twins
+    // after `y = 5` is valid (I while raw values carried addresses, until raw C A3a; V from A3a), as their twins
     // (exchangeTwoOk, swapTwoOk) are.
     [Fact]
     public void AChainOfReadsThroughARawArgumentRetainsNothing()

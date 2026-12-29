@@ -1022,77 +1022,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         Assert.Empty(findings);
     }
 
-    // G136 (DECISIONS R5-M72): A5 reads the Place a Ref lends into a Call's input temp flow-insensitively (MirBorrows.lent), so each body
-    // of an if, a match and a do builds its value for an input that reserves (MirCases.Reserves) in a temp of its own, moved into
-    // the input temp, as an exit's secured value is: the golden's program is valid (a match, an if and a destroying replace; a do of exits
-    // and a do of an if; a labeled if's yield; a try; a receiver; a Value callee), and with each move into chosen's input temps replaced by
-    // the Ref it moves (the earlier shape) each input temp is a Lent finding at it. A shared input does not reserve, so its two Refs are
-    // not checked.
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void AnInputThatReservesHasOneWriteWhereARefWritesIt(bool direct)
-    {
-        var c = MirBuildTest.Compile(File.ReadAllText(DiagnosticCorpus.RepositoryPath("tests", "mir", "calls.kimi")));
-        var program = c.BuildMir();
-        Assert.Empty(program.Findings);
-        var bodies = program.Bodies.ToArray();
-        var shared = bodies.Single(static x => x.Key.Decl?.Name == "shared");
-        Assert.Equal(2, shared.Statements.ToArray().Count(static x => x.Rvalue is { Kind: MirRvalueKind.Ref, Op: (byte)MirRefKind.Shared }));
-        var body = bodies.Single(static x => x.Key.Decl?.Name == "chosen");
-        var statements = body.Statements.ToArray();
-        var refs = statements.Where(static x => x.Rvalue.Kind == MirRvalueKind.Ref).ToDictionary(static x => x.Place.Root, static x => x.Rvalue);
-        var inputs = new List<SourceRef>();
-        for (var i = 0; i < statements.Length; i++)
-        {
-            if (statements[i] is { Kind: MirStatementKind.Assign, Rvalue: { Kind: MirRvalueKind.Use } use } statement &&
-                body.Operands[use.Start] is { Kind: MirOperandKind.Move, Place.Projection: 0 } moved && refs.TryGetValue(moved.Place.Root, out var lent))
-            {
-                inputs.Add(body.Subject(body.Locals[statement.Place.Root].Source));
-                Unsafe.AsRef(in body.Statements[i]) = direct ? statement with { Rvalue = lent } : statement;
-            }
-        }
-
-        Assert.Equal(6, inputs.Count); // Two bodies for each of three calls.
-        Assert.Equal(direct ? inputs.Distinct().Select(static x => (MirViolation.Lent, x)) : [], Validate(body, c.Types).Select(static x => (x.Rule, x.Subject)));
-    }
-
-    // R5-M72 (its first review's B1): an input that does not reserve, an obj/Base or an objref/Base, is not checked, though a conditional's
-    // Adapts of a pair layer write it twice: a moved obj/Base and a borrowed objref/Base. The call is a local's initializer, where the
-    // qualifier's omitted Origin is a local region (SPEC 15.3.6); in an expression statement it is MissingOriginBinding_Kd (PLAN G10), and
-    // the conversion rests on it and writes no Adapt (E3e ruling 15 (b)).
-    [Theory]
-    [InlineData("obj", "@move")]
-    [InlineData("objref", "")]
-    public void AnInputThatDoesNotReserveIsNotChecked(string semantics, string transfer)
-    {
-        var c = MirBuildTest.Compile("open struct Base\n    public let value: i32 = 9\nstruct Derived: Base\n    public init() => ()\n" +
-            $"func own(x: {semantics}/Base) -> () => ()\nfunc probe<s/T>(flag: bool, a: s/Derived, b: s/Derived) -> ()\n    s is obj\n" +
-            $"    let done = own(if flag => a{transfer}@{semantics}/Base else => b{transfer}@{semantics}/Base)\n");
-        Assert.Empty(c.Binding.Issues);
-        var program = c.BuildMir();
-        var body = program.Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "probe");
-        Assert.Equal(2, body.Statements.ToArray().Count(static x => x.Rvalue.Kind == MirRvalueKind.Adapt));
-        Assert.Empty(program.Findings);
-    }
-
-    // R5-M72: a default whose template Binding rejected (here a call beyond the case bound, OwnershipCaseLimit_Kd) is an Opaque value over
-    // the prepared slots before it, whose writes are derived, so the slot an exclusive Ref writes and the call takes is not checked.
-    [Fact]
-    public void AnOpaqueSitesRootIsNotALentFinding()
-    {
-        var binders = string.Concat("abcdegh".Select(static x => $"    {x} is owner or uniq\n"));
-        var c = MirBuildTest.Compile("func f<a/A, b/B, c/C, d/D, e/E, g/G, h/H>(pa: a/A, pb: b/B, pc: c/C, pd: d/D, pe: e/E, pg: g/G, ph: h/H, " +
-            "k: i32 = 1) -> i32\n" + binders + "    return k\nfunc main()\n    var n: i32 = 1\n    _ = f(n, n@uniq, n, n, n, n, n)\n");
-        Assert.Contains(c.Binding.Issues, static x => x.Code == Kimi.DiagnosticCode.OwnershipCaseLimit_Kd);
-        var program = c.BuildMir();
-        var body = program.Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "main");
-        var slot = body.Statements.ToArray().Single(static x => x.Rvalue is { Kind: MirRvalueKind.Ref, Op: (byte)MirRefKind.TwoPhaseUniq }).Place.Root;
-        Assert.Contains(body.OpaqueUses.ToArray(), x => x.Root == slot);
-        Assert.Empty(program.Findings);
-    }
-
-    // PLAN G2011 (SPEC 12.4.3, 15.6.7): a construction's insertion (a Places Call) is no invocation, so its operands are no inputs (Lent):
+    // PLAN G2011 (SPEC 12.4.3, 15.6.7): a construction's insertion (a Places Call) is no invocation, so its operands are no inputs:
     // a Dictionary literal entry's value joining exclusive references, which each body's Ref writes into the temp the insertion moves, is
     // valid (an if, a nested if, a labelled if, a match, an objuniq join); where a later entry Reborrows a joined reference while the
     // first entry's child is live, A5's Loan conflict there is the one record.
@@ -1108,26 +1038,6 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
             $"func f(c: bool, d: bool, u: {type}, u2: {type}, u3: {type}, u4: {type}) -> ()\n    let j = {literal}\n";
         var c = MinimalEmissionTest.Analyze(source, output: OutputKind.Library);
         MirTargetSide.Check(c, conflict is null ? [] : [(Kimi.DiagnosticCode.ComparisonLoanConflict_Kd, new SyntaxLocation(conflict, Length: 1))]);
-    }
-
-    // PLAN G2011: a construction's insertion has one input, its construction's exclusive borrow (MirUses.Inputs), so a borrow temp that two
-    // Refs write is still a Lent finding: here the second entry's insertion takes the first entry's borrow temp, which the second entry's
-    // Ref writes again.
-    [Fact]
-    public void AnInsertionsConstructionBorrowIsItsInput()
-    {
-        var c = MirBuildTest.Compile("func f() -> ()\n    let j = [1: 1, 2: 2]\n");
-        var program = c.BuildMir();
-        Assert.Empty(program.Findings);
-        var body = program.Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "f");
-        var calls = body.Blocks.ToArray().Select(static x => x.Terminator).Where(static x => x.Places).ToArray();
-        Assert.Equal(2, calls.Length);
-        var (first, second) = (body.Operands[calls[0].Start].Place, body.Operands[calls[1].Start].Place);
-        var statements = body.Statements.ToArray();
-        var formed = Array.FindIndex(statements, x => x is { Kind: MirStatementKind.Assign, Rvalue.Kind: MirRvalueKind.Ref } && x.Place == second);
-        Unsafe.AsRef(in body.Statements[formed]) = statements[formed] with { Place = first };
-        Unsafe.AsRef(in body.Operands[calls[1].Start]) = MirOperand.Move(first);
-        Assert.Equal([(MirViolation.Lent, body.Subject(body.Locals[first.Root].Source))], Validate(body, c.Types).Select(static x => (x.Rule, x.Subject)));
     }
 
     // PLAN G2011 (its review's C1): a malformed insertion without operands has no input (MirUses.Inputs reads none past them), so the
@@ -2586,9 +2496,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         var shape = MirModelTest.Local(c.Types, body, types.Shape);
         var array = MirModelTest.Local(c.Types, body, types.Array);
         var reference = MirModelTest.Local(c.Types, body, c.Types.Reference(SemanticsKind.Ref, BoundType.I32));
-        var exclusive = c.Types.Reference(SemanticsKind.Uniq, BoundType.I32);
-        var parameter = broken == MirViolation.Lent ? exclusive : BoundType.I32;
-        var function = MirModelTest.Local(c.Types, body, c.Types.Reference(SemanticsKind.Ref, c.Types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [c.Types.Tuple([parameter]), BoundType.I32]))); // The callee, borrowed (BU-88).
+        var function = MirModelTest.Local(c.Types, body, c.Types.Reference(SemanticsKind.Ref, c.Types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [c.Types.Tuple([BoundType.I32]), BoundType.I32]))); // The callee, borrowed (BU-88).
         var flag = MirModelTest.Local(c.Types, body, BoundType.Boolean, MirLocalKind.Temp);
         if (broken == MirViolation.Local)
         {
@@ -2687,11 +2595,6 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
             case MirViolation.NeverWrite: // R5-M38: an operator's value, which no whitelisted writer gives, into a Temp of Type Never.
                 var never = MirModelTest.Local(c.Types, body, BoundType.Never, MirLocalKind.Temp);
                 Assign(never, MirRvalue.Unary(MirUnaryOp.Neg, Operands(MirOperand.Copy(never)), false), Broken);
-                break;
-            case MirViolation.Lent: // G136: the Value call's input, a Temp of an exclusive Type that a Ref writes, written again.
-                input = MirOperand.Move(new(body.AddLocal(c.Types, new(exclusive, MirLocalKind.Temp, Broken))));
-                Assign(input.Place, MirRvalue.Ref(MirRefKind.Uniq, x, exclusive));
-                Assign(input.Place, MirRvalue.Ref(MirRefKind.Uniq, x, exclusive));
                 break;
             case MirViolation.Unensured: // G191: a static no staticEnsure of the body names.
                 Push(MirStatementKind.FakeRead, body.Static(c.Types, new(c.Types.StaticSlot(types.Function, null), BoundType.Boolean, false)), Broken);

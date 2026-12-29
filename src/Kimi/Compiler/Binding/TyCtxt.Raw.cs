@@ -23,9 +23,9 @@ internal sealed partial class TyCtxt
     internal static bool RawPart(BoundType? container) => container is { Semantics: Parsing.SemanticsKind.Owner } &&
         (container.Kind is BoundTypeKind.Tuple or BoundTypeKind.FixedArray || AdtDef.IsStruct(container));
 
-    // SPEC 5.2 Placement, 5.6, 15.7, 4.9.6 (C-189; DECISIONS R7-M165): whether the operation contract stores no value through its parameter
+    // SPEC 5.2 Placement, 5.6, 4.9.6 (C-189; DECISIONS R7-M165): whether the operation contract stores no value through its parameter
     // slot `input`, numbered as Signature numbers it (the catalog's NoStoreRow: `slice` its storage, `initialize` its value, `release` its
-    // storage, `transferBytes` its source, `replace` and `exchange` their value; and a 4.9 operation's every input but its receiver);
+    // storage, `transferBytes` its source; and a 4.9 operation's every input but its receiver);
     // false for every other callee and slot: another function with a body, a foreign import, a missing row. Binding.NoStore's answer,
     // published. Static; allocates nothing.
     internal static bool NoStore(BindingSymbol? callee, int input) => Binding.NoStore(callee, input);

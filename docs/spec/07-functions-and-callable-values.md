@@ -51,7 +51,7 @@ func grow(items: uniq/Array<i32>, extra: Array<i32>)
 
 The parameter list of a named function, constructor or Contract function requirement may contain one `!` in place of a comma. Ordinary parameters before it accept positional or named arguments; those after it need their external names. Without `!`, every ordinary parameter accepts both. The left section may be empty; the right one needs at least one ordinary parameter; a receiver may stand in either section but does not count, so `(! self)` and `(self !)` are invalid. A trailing comma may end only the whole list, never touch `!`. The suffixes `name?` and `name!` are errors. A task slot ([§24.2](24-suspension-and-asynchronous-tasks.md#242-task-slots)) precedes both sections: `func pause(task; ! delay: Time.Duration)`.
 
-`external => internal: T` renames a parameter in either section; renaming alone does not make the name required. External names are unique across the whole list, including the receiver; internal names follow [§9.3](09-names-signatures-and-access.md#93-local-scopes-and-contextual-names).
+An **`as` clause**, `external as internal: T`, renames a parameter in either section: callers write `external`, and the declaration binds `internal`. A parameter with one Name uses it for both. As in the imports of other languages, `X as Y` makes `Y` the local name of `X`. The two Names differ: `x as x` is an error; write `x`. Renaming alone does not make the name required. `as` has no other use: it is no alias separator, no cast and no part of an expression, Pattern or Type. External names are unique across the whole list, including the receiver; internal names follow [§9.3](09-names-signatures-and-access.md#93-local-scopes-and-contextual-names).
 
 No other list has a boundary, and specialization and override headers write none. Foreign declarations allow it but no defaults ([§22.6](22-core-execution-and-foreign-functions.md#226-foreign-function-imports)).
 
@@ -59,17 +59,21 @@ No other list has a boundary, and specialization and override headers write none
 
 Let `N` be the number of ordinary parameters and `K` the number before the boundary (`K = N` without one); the receiver and the task slot count in neither. Parameter `i`, from zero, may be supplied positionally exactly when `i < K` ([§10.1.1](10-overload-resolution-and-inference.md#1011-argument-matching)). The ordered external names and `K` form the **argument-name contract**; Types, receiver position and defaults are not part of it, so `(self ! x: i32)` and `(! self, x: i32)` have the same contract. Specialization headers inherit it ([§8.13.2](08-generics-constraints-and-contracts.md#8132-inherited-contract)). It affects applicability, not overload identity or ranking ([§9.1](09-names-signatures-and-access.md#91-signatures)).
 
-A parameter with `= default` may be omitted; one without needs an argument on either side of the boundary. Defaulted parameters may precede required ones, which callers then name. A call uses the name contract and defaults of the statically selected declaration, never those of an override or specialization; calls through Contract requirements follow [§8.4.2](08-generics-constraints-and-contracts.md#842-function-requirements). A function value has no names or defaults: its calls supply every parameter positionally ([§7.7](#77-function-expressions)).
+A parameter with `= default` may be omitted; one without needs an argument on either side of the boundary. Omission also gives a function further Signatures, by which two functions of one scope may be duplicates ([§9.1](09-names-signatures-and-access.md#91-signatures)). Defaulted parameters may precede required ones, which callers then name. A call uses the name contract and defaults of the statically selected declaration, never those of an override or specialization; calls through Contract requirements follow [§8.4.2](08-generics-constraints-and-contracts.md#842-function-requirements). A function value has no names or defaults: its calls supply every parameter positionally ([§7.7](#77-function-expressions)).
 
 ```kimi
-func scale(value: i32 ! by => factor: i32 = 1) -> i32 => value * factor
+func scale(value: i32 ! by as factor: i32 = 1) -> i32 => value * factor
 func options(mode: i32 = 0 ! count: i32) => ()
+func flexible(by as factor: i32) -> i32 => factor
+func capped(! count as n: i32 = 2, limit: i32 = n) -> i32 => limit   // A default uses the internal name n.
+func same(x as x: i32) -> i32 => x                                   // Error: the `as` clause does not rename; write x: i32.
 
 scale(3, by: 4)
 scale(3, factor: 4)   // Error: factor is the internal name.
 scale(3, 4)           // Error: by requires its name.
 options(count: 3)     // mode uses its default.
 options(3)            // Error: 3 supplies mode, and count is missing.
+flexible(4)           // Valid: renaming alone requires no label.
 ```
 
 ### 7.2.3. Default evaluation
@@ -106,23 +110,24 @@ func laterParameter(a: ref/i32, k: i32 = label w: do
 
 ### 7.3.1. Instance functions and receiver Types
 
-A function declared directly in a struct or enum, or a Contract function requirement, is an **instance function** exactly when one parameter's internal Name is `self`; otherwise it is a **Type function**. At most one `self` is allowed; it may stand at any position after the task slot ([§24.2.1](24-suspension-and-asynchronous-tasks.md#2421-form)) and cannot be renamed or have a default.
+A function declared directly in a struct or enum, or a Contract function requirement, is an **instance function** exactly when one parameter's internal Name is `self`; otherwise it is a **Type function**. At most one parameter has the internal Name `self`: the receiver. It may stand at any position after the task slot ([§24.2.1](24-suspension-and-asynchronous-tasks.md#2421-form)) and has neither an `as` clause nor a default.
 
 The receiver's normalized Type is `S/Self` for one concrete Semantics `S` other than `raw`: `Self`, `ref/Self`, `uniq/Self`, `obj/Self`, `rc/Self`, `arc/Self`, `objref/Self` or `objuniq/Self`, under the ordinary Type formation rules (object Semantics need `Self` to be an ObjectPayload). Origin braces follow the ordinary parameter rules. Any other receiver Type is an error: `raw/Self`, a generic Semantics `s/Self` whether or not `s` is constrained, extra reference layers such as `ref/(ref/Self)`, or another target. Virtual functions use object-borrow receivers ([§6.4.1](06-declarations-and-containers.md#641-declarations)).
 
-Local named functions, groups and rootgroups have no receiver: a parameter named `self` there is an ordinary parameter. The enclosing function's contextual `self` is not visible inside a local named function, which captures nothing.
+Every other function (at the source root, local, or in a group or rootgroup) has no receiver: a parameter whose internal Name is `self` is an ordinary parameter there. The enclosing function's contextual `self` is not visible inside a local named function, which captures nothing.
 
 **Shorthand.** A bare `self` means `self: ref/Self`, fixed before the body is checked. It is allowed only at the receiver position of an instance function, including Contract requirements and full specializations; every other parameter of a named function or constructor needs a Type. Accessor receivers have their own shorthand ([§11.3](11-properties.md#113-accessor-functions)).
 
 ```kimi
 struct Meter
     var measured: i32 = 0
-    func read(self) -> i32 => self.measured           // ref/Self
-    func update(self: uniq/Self, value: i32) => self.measured = value
+    public func read(self) -> i32 => self.measured    // ref/Self
+    public func update(self: uniq/Self, value: i32) => self.measured = value
     func total(self) -> i32
         func helper(self: ref/Meter) -> i32 => 1      // Valid: an ordinary parameter.
         return helper(self)
     // func f<s/T>(self: s/Self) => ()                // Error: generic receiver Semantics.
+    // func peek(this as self: ref/Self) -> i32 => 0  // Error: the receiver cannot be renamed.
 
 var meter = Meter.init()
 let shown = meter.read()     // Shared receiver: implicit borrow.
@@ -313,7 +318,7 @@ let reader = read        // Error: an unsafe function is not a value.
 
 ### 7.7.1. Syntax and inference
 
-An anonymous function is `func`, an optional Capture List, parameters, an optional result annotation and a body (grammar: [§F.9](appendices/F-syntax-summary.md#f9-expressions)). There is no bare `(x) => x` form, and there are no labels, defaults, `!` boundaries or generic anonymous functions. It has a task slot exactly when its header writes one ([§24.2.1](24-suspension-and-asynchronous-tasks.md#2421-form)). Every parameter needs an argument, and calls are positional.
+An anonymous function is `func`, an optional Capture List, parameters, an optional result annotation and a body (grammar: [§F.9](appendices/F-syntax-summary.md#f9-expressions)). There is no bare `(x) => x` form, and there are no labels, `as` clauses, defaults, `!` boundaries or generic anonymous functions. It has a task slot exactly when its header writes one ([§24.2.1](24-suspension-and-asynchronous-tasks.md#2421-form)). Every parameter needs an argument, and calls are positional.
 
 An omitted parameter Type needs a fixed expected call signature ([§10.5.2](10-overload-resolution-and-inference.md#1052-call-signatures)), which supplies the Types aligned after any task slot; where there is one, an Origin that a written input omits ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)) is the one it has there, once its slots are solved ([§10.8](10-overload-resolution-and-inference.md#108-generic-argument-inference)). Parameter Types are never inferred from the body or later uses. An omitted result Type comes from that expectation, as the expected Type of what the body gives, or, once the parameters are fixed, from the body. Either way the Origins and Loans of the result are those that the body gives ([§15.8.2](15-ownership-and-lifetime-analysis.md#1582-closure-dependencies)); whether they fit the expected result is judged where the two signatures are compared ([§10.7](10-overload-resolution-and-inference.md#107-callable-signature-compatibility)). A written result Type is the function's own contract, which the body proves. A body's result is never evidence for an enclosing call's Type slots, pair parameters or length slots: the anonymous function is an argument checked against the expected Type ([§10.5.1](10-overload-resolution-and-inference.md#1051-argument-kinds)), and a completed Closure Type bound to a slot fills no other slot ([§10.8](10-overload-resolution-and-inference.md#108-generic-argument-inference)). Its fit still bounds that call's Origins ([§10.8](10-overload-resolution-and-inference.md#108-generic-argument-inference), [§15.6.1](15-ownership-and-lifetime-analysis.md#1561-origin-relations-and-well-formedness)). A `try` failure supplies no result Type candidate ([§17.3](17-failure-handling.md#173-try-propagation)); success values are never wrapped.
 
@@ -323,6 +328,7 @@ Creation evaluates only the captures. A call runs the body under its own Functio
 let twice = func (value: i32) => value * 2              // Result: i32.
 let positive: (i32) -> bool = func (value) => value > 0
 let invalid = func (value) => value * 2                 // Error: no fixed input signature.
+let renamed = func (x as y: i32) => y * 2               // Error: an anonymous parameter has no `as` clause.
 
 func pick(p: ref/i32)
     let same: (ref{p}/i32) -> ref{p}/i32 = func [] (x: ref/i32) -> ref{p}/i32 => x   // Valid: x's Origin is p.

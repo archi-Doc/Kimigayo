@@ -1,6 +1,6 @@
 # G172 Associated Value Inference Plan
 
-Status: 一部取り込み (open; selected implementation plan, no specification integration or implementation).
+Status: 取り込み済み (closed 2026-12-29; dispositions in `docs/archive/INTEGRATED.md`). Before: 一部取り込み (open; selected implementation plan, no specification integration or implementation).
 Request: 2026-10-20. The owner adopted the [G170 PlanB](2026-10-20%20G170%20Premise%20Dependencies%20and%20Inference%20PlanB.md),
 then requested several G172 solutions, independent designs and review, comparison and a selected plan. The owner
 also requested revision and evaluation of the supplied `2026-10-20 G170 Associated Value Scheduling Plan.md`.

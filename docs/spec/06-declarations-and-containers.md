@@ -249,7 +249,7 @@ struct Tally
         self.count = start                                // First placement.
         self.total = 0
         self.count = self.count + 1                       // Replacement of an initialized var Field.
-        Kimi.Intrinsics.replace(self.total@uniq, with: 5) // Exclusive borrow of an initialized Field.
+        _ = Kimi.Intrinsics.exchange(self.total@uniq, with: 5) // Exclusive borrow of an initialized Field.
 ```
 
 ### 6.3.5. Completion and failure
@@ -260,7 +260,7 @@ A constructor body returns Unit. Every reachable successful exit must have a com
 
 After merging, one zero-parameter constructor is synthesized exactly when no constructor is selected (even a private one), every own Field has an initializer, and, with a base, the omitted base clause selects a base constructor. No memberwise constructor exists.
 
-The base selection is ordinary selection with no arguments, made from the derived declaration ([§9.4.3](09-names-signatures-and-access.md#943-protected-receivers)) under its Constraints. If no candidate applies or the selection is ambiguous, there is no implicit constructor and the Type stays valid. If a condition that the selected candidate owes is not Proven, there is no implicit constructor and constructing the Type is an error. Synthesis does not depend on the validity of initializers. The synthesized constructor has the Type's effective access and behaves as `init() => ()`. The Kimi Types listed in [§22.1](22-core-execution-and-foreign-functions.md#221-required-kimi-declarations) have only their declared constructors.
+The base selection is ordinary selection with no arguments, made from the derived declaration ([§9.4.3](09-names-signatures-and-access.md#943-protected-receivers)) under its Constraints. If no candidate applies, there is no implicit constructor and the Type stays valid. If a condition that the selected candidate owes is not Proven, there is no implicit constructor and constructing the Type is an error. Synthesis does not depend on the validity of initializers. The synthesized constructor has the Type's effective access and behaves as `init() => ()`. The Kimi Types listed in [§22.1](22-core-execution-and-foreign-functions.md#221-required-kimi-declarations) have only their declared constructors.
 
 ```kimi
 public open struct Counter
@@ -270,10 +270,9 @@ public open struct Counter
 public struct Tally : Counter        // Synthesized public init() calls the protected base constructor.
 
 public open struct Choice
-    public init(first: i32 = 1) => ()
-    public init(second: bool = true) => ()
+    public init(first: i32) => ()
 
-public struct Picked : Choice        // Valid; the base selection is ambiguous, so no constructor.
+public struct Picked : Choice        // Valid; no constructor of Choice applies without arguments, so Picked has none.
 // let picked = Picked.init()       // Error: Picked has no constructor.
 ```
 

@@ -38,10 +38,9 @@ internal sealed partial class TyCtxt
         => HirTables.Symbol(callee.Scope.Owner)?.LibraryDeclaration is KimiDeclarationId.Position or KimiDeclarationId.PositionRange;
 
     // SPEC 4.9.6, 12.4.3: an operation's published row in MIR terms (KimiLibraryCatalog.Row): the requirement it runs on the Type below
-    // parameter On, the parameter slots below which it destroys (bit i: slot i, 0 for none), whether it destroys its one target in place
-    // (`replace`), and the by-value Callable parameter it calls through a shared borrow, -1 for none (`removeAll`; its destruction is a
-    // Destroys slot); null for an operation without a row.
-    internal (BindingSymbol? Runs, int On, int Destroys, bool InPlace, int Calls)? Published(BindingSymbol operation)
+    // parameter On, the parameter slots below which it destroys (bit i: slot i, 0 for none), and the by-value Callable parameter
+    // it calls through a shared borrow, -1 for none (`removeAll`; its destruction is a Destroys slot); null for an operation without a row.
+    internal (BindingSymbol? Runs, int On, int Destroys, int Calls)? Published(BindingSymbol operation)
     {
         if (KimiLibraryCatalog.Row(operation) is not { } row)
         {
@@ -54,7 +53,7 @@ internal sealed partial class TyCtxt
         }
 
         var requirement = row.Runs is { } runs ? this.OwnRequirement(runs) : null; // The one its Contract declares, not an inherited one.
-        return (requirement, row.On, row.Destroys, row.InPlace, row.Calls);
+        return (requirement, row.On, row.Destroys, row.Calls);
     }
 
     // R4-M22: the confined obligations of the latest pass (Binding.EffectObligations), appended to a caller-owned list.
@@ -157,5 +156,9 @@ internal sealed partial class TyCtxt
 
             return copy;
         }
+
+        // Whether a value at a position may be written through: not one behind which no exclusive layer stands, as the declarations show it or the premises
+        // do, that prove a hidden part Copy (SPEC 3.5, 15.6).
+        internal bool Exclusive(in OriginPlace at) => at.Exclusive && (at is not { ExclusiveLayers: 0, Hidden: { } hidden } || !this.Copy(hidden));
     }
 }
