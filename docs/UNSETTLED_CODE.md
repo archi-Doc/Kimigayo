@@ -1738,3 +1738,26 @@ public func main() => ()
 - **Today:** accepted since R7-M817 (Q-1786); dev 191dab428 answers `UnprovenOriginRelation_Kd` 11:31. The same with pair binders and no cycle: `artifacts/units/repairs/g3630/uc/{p1,p2,p3,p4,p5}`; the longer ones: `artifacts/units/q1723/r4/d/{E-chain-i,min-i}`, `artifacts/units/q1723/r4/k/{full,no-e3,no-u2,min,min-ph}-i`.
 - **Cause:** `HasCandidateAt` (Binding.LocalRegions.Chains.cs) asks whether the operand has a candidate less widely than the candidate is formed: a bound of it that is a member of a cycle is asked as that member (`Gives`), not as the cycle's variable, whose other member has the bound (`uc/c2`, `E-chain-i`); and it is asked in the least case of a class, as `ValueBinders` does not split by it (`uc/p*`, `min-i`, `k/*`).
 - **Why it is not fixed:** no line says what such a program does; no Closure, proof or result takes the region, so no value outlives its owner: with a reader (the return, a Closure, a copy, a freed buffer) each is refused, `artifacts/units/repairs/g3630/harm`.
+
+## UC84 A full circle of Types whose conformances each ask for all the others
+
+- **Program:** `n` Types and `n` Contracts; each Type states `n` ways to its conformance, one for each other Type of the circle:
+
+  ```kimi
+  struct F0<T0, T1, T2, T3>
+      Self is M0_0 when T0 is K1
+      Self is M0_1 when T1 is K2
+      Self is M0_2 when T2 is K3
+      Self is M0_3 when T3 is Kz
+      public let t: Option<(T0, T1, T2, T3)>
+  struct P0 {origin a}
+      Self is K0
+      associate K0.W is F0<P1{a}, P2{a}, P3{a}, Nm{a}>
+      public let x: ref{a}/i32
+  ```
+
+  and the same for `F1`, `P1` and so on. The whole programs: `artifacts/units/rp-g3188/rv8/p/cf{4,8,10,12,16}-v`.
+- **Right by SPEC:** 8.3.3 refuses them since Q-1754 (in a circle every way's conditions are owed), in any time: SPEC sets no bound.
+- **Today:** refused as SPEC says (`UnsatisfiedOriginRelation_Kd`), but the time grows by a factor with the size (dev 9f8c375e8, one run each beside other work; about 4.5 s of each is the start): 4 Types 4.7 s, 8: 7.7 s, 10: 10.2 s, 12: 16.6 s, 16: more than 60 s. A ladder of 60 Types (`ld60-v`) takes 9.9 s. It grew so before Q-1754 too.
+- **Cause:** not traced. It is not the number of times that a circle is read: that is linear since Q-1754 (16n + 1, `ACircleReadsEachConformanceAFixedNumberOfTimes`).
+- **Why it is not fixed:** what a program with eight Types does whose conformances each ask for all the others cannot be said in a line. Time alone; no wrong value and no internal error was seen.
