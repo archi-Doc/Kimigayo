@@ -8,7 +8,7 @@ namespace Kimi.Compiler;
 
 // Binding's own judgment of declared Origin relations (SPEC 15.3.3, 15.3.6, 15.6.1, 15.6.5; DECISIONS BU-26, R4-M101, R7-M66): once
 // per pass, after the bodies, the clauses of each completed declaration that proof alone does not establish, then the declaration rows.
-// - Responsibility: ValidateOriginRelations judges a clause that proof alone does not establish, a computed Property's or an associated
+// - Responsibility: ValidateOriginRelations judges a clause that proof alone does not establish, an associated
 //   Type specification's, over FailedDeclaredRelation (JudgeDeclaredRelation); and it forms the own clauses' rows of each written Type formed in a declaration
 //   frame at its root (DeclarationTypeRoot, AddTypeClauseObligations); PublishFormations, after the declaration headers and before every
 //   body (PLAN G2426), decides which declaration rows are a struct's or enum's published formation (FormationOwner; SPEC 15.3.2, 15.3.3,
@@ -219,7 +219,7 @@ public sealed partial class Binding
             node.Parent is not TypeKoto && (node.Parent is null || !FormedTypeRows.Contains(node.Parent)) &&
             this.TypeContext(node, this.ConstraintScope(node)).Position is not (TypePosition.Parameter or TypePosition.Result));
 
-    // SPEC 15.3.3: the clauses of each completed declaration that proof alone does not establish, a computed Property's or an associated Type
+    // SPEC 15.3.3: the clauses of each completed declaration that proof alone does not establish, an associated Type
     // specification's, in declaration order (JudgeDeclaredRelation). Then the declaration's rows, JudgeDeclarationRows.
     private void ValidateOriginRelations()
     {
@@ -272,7 +272,7 @@ public sealed partial class Binding
     // assumes it where the Type is assumed well formed, the Type's own members (R1) included. SPEC 8.6.1 (O-820 (B'), O-833 (A); DECISIONS
     // R7-M460): the same walk forms a conformance's roots, its associated specifications and its bound reference, whose own rows leave
     // the obligations, its column's (PublishConformanceConditions), never a formation's. A closed row and a family's stay this judge's
-    // (JudgeDeclarationRows), as does a computed Property's clause (JudgeDeclaredRelation). Run after the
+    // (JudgeDeclarationRows). Run after the
     // declaration headers and before every body (BindDeclarations; PLAN G2426); the walk repeats while a formation grew, since a holder's
     // rows read its stored Types' formations. Rule W (O-774 (A)): while the walk builds them no formation is a premise (FormationPublished),
     // so every remaining condition is computed from the declarations' public premises, whatever the Field order; the walk ends because a
