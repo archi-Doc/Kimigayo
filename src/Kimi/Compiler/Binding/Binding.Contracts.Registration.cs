@@ -279,6 +279,11 @@ public sealed partial class Binding
         direct.Repeated = ReferenceEquals(direct.Identity.DirectClause, use); // a registration fact, not a duplicate decision (FailClauses)
         direct.Identity.DirectClause = use; // the last direct clause. Duplicates and collisions are ContractAgreement's (VerifyCollisions).
         var shape = contract.Contract!;
+        if (this.DeclarationFailed(contract.Declaration))
+        {
+            type.OpenConformance ??= contract.Declaration; // Its ancestors are those that bound (SPEC 8.4.3).
+        }
+
         for (var i = 0; i < shape.Ancestors.Count; i++)
         {
             this.impls.Register(type, shape.Ancestors[i], contract, use, scope, premises);

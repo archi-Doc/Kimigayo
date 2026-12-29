@@ -543,8 +543,8 @@ public sealed partial class Binding
         return false;
     }
 
-    // SPEC 8.3.2 Closed world, 23.1.2: the answer where no way is Proven or open. A clause of the Type, or of a base whose conformances it inherits, that did
-    // not bind may declare any conformance, so the answer rests on it, whose record is there; else what an undecided reference leaves open is Unknown.
+    // SPEC 8.3.2 Closed world, 23.1.2: the answer where no way is Proven or open. What the Type, or a base whose conformances it inherits, declares and did
+    // not bind (OpenConformance) may give any conformance, so the answer rests on it, whose record is there; else what an undecided reference leaves open is Unknown.
     private ConstraintProof NoWay(BoundType type, BindingSymbol contract, BoundConformance? selected, BindingScope scope)
     {
         var open = type.Symbol!.OpenConformance;
