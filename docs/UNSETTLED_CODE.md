@@ -555,3 +555,32 @@ let mk = func [] ()
 - **Cause:** every path gives `T` another Type, so there are 2^n Types, and the walk judges each (Binding, `CExchangeable`).
 - **Why it is not fixed:** no line can say what such a header is for: C has no generic structs. Structs without Type parameters that
   hold one another twice are judged at once.
+
+## UC23 A condition of a Type that a premise names through a Type parameter
+
+- **Program:**
+
+  ```kimi
+  contract Maker
+      associate Item
+  struct Two {origin a, origin b}
+      Self is Maker
+      associate Item is Option<ref{b}/ref{a}/i32>
+      public init() => ()
+  struct Hold<T>
+      T is Maker
+      public init() => ()
+  func run<Q>(k: ref/Hold<Q>, x: uniq/ref{origin b}/i32, y: ref{origin a}/i32)
+      Q is Maker
+      Q is Two{a: a, b: b}
+      x@follow = y
+  public func main() => ()
+  ```
+- **Right by SPEC:** valid by the author's reading (.75, no blind word; 8.2.3, 8.6.1, 15.6.1): `Q` and `Two{a: a, b: b}` are one Type, so
+  what `Hold<Two{..}>` gives, `a outlives b`, `Hold<Q>` gives too.
+- **Today** (dev b69fbed07 and Q-1765 alike): `UnprovenOriginRelation_Kd` at `x@follow = y`; with
+  `k: ref/Hold<Two{a: origin a, b: origin b}>` in place of the two premises it is accepted.
+- **Cause:** what a signature gives by a Type's conformance conditions is read at the Type as written, before the premise makes `Q` that
+  Type (Binding, the premises of a declaration). It may turn by itself with Q-1666's list.
+- **Why it is not fixed:** no line says why a function would name a Struct with its two Origins by a premise on a Type parameter and not
+  write it in the signature; it is a refusal, no harm, and `a outlives b` written out is the way.
