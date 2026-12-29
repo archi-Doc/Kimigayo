@@ -155,6 +155,11 @@ public sealed partial class Binding
         this.RequireWhereTypes(call, selected, solution.Pairs, solution.Scope, solved);
         var pairs = solution.Pairs;
         this.FormCallClauses(call, selected, solution.Signature, operations, SubstitutionOf(OriginBinder(selected), solution.DeclaringType, pairs.Types, pairs.Lengths, solution.Origins, solution.Inputs, call) with { Self = pairs.Self }, solved);
+        if (stores)
+        {
+            this.SupplyConditions(HirTables.Symbol(selected)!, pairs, solution.DeclaringType, solution.Scope, call);
+        }
+
         this.CollectFitBounds(operations, argumentCount);
     }
 

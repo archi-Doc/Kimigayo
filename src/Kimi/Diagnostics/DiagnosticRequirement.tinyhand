@@ -280,7 +280,11 @@
 
   + Name="Syntax.OperationAsSemanticsPrefix"
     Description="a Semantics prefix names a Semantics"
-    Phrase="'move' or 'copy' as a Semantics prefix"
+    Phrase="operation such as 'move' or 'clone' as a Semantics prefix"
+
+  + Name="Syntax.UpdateArgument"
+    Description="'@exchange' and '@swap' take one Expression in parentheses, without a label"
+    Phrase="one argument in parentheses, without a label or a comma, after '@exchange' or '@swap'"
 
   + Name="Syntax.AdaptationOrigin"
     Description="the adaptation infers the Origins of its layers"

@@ -40,6 +40,15 @@ public static class Constants
     /// <summary>The postfix follow operation written after <c>@</c> (SPEC §13.5.5); an ordinary Name elsewhere.</summary>
     public const string FollowOperation = "follow";
 
+    /// <summary>The handle operations written after <c>@</c> (SPEC §13.6.2, §13.6.3); ordinary Names elsewhere.</summary>
+    public const string CloneOperation = "clone";
+    public const string DowngradeOperation = "downgrade";
+    public const string UpgradeOperation = "upgrade";
+
+    /// <summary>The whole-value updates written after <c>@</c> with one argument (SPEC §15.7); ordinary Names elsewhere.</summary>
+    public const string ExchangeOperation = "exchange";
+    public const string SwapOperation = "swap";
+
     /// <summary>The wrapping conversion written as <c>@wrap&lt;U&gt;</c> (SPEC §13.5.4); an ordinary Name elsewhere.</summary>
     public const string WrapOperation = "wrap";
 
