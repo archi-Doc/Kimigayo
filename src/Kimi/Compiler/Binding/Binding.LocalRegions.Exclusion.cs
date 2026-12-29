@@ -228,10 +228,10 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.15.2, 15.6.5: the pair binders of the definition of `origin`, a region that is taken in one case and not in another (TakenIn), so that A5 judges
+    // SPEC 8.15.2, 15.6.5: the pair binders of the definition of `origin`, a region variable that is taken in one case and not in another (TakenIn), so that A5 judges
     // its body in each of its cases (ValueBinders); none for a region that is taken in every case or in none.
     private BorrowPattern TakenBinders(BoundOrigin origin)
-        => this.Region(origin) is { Taken: not 0 and var taken } && this.VaryingBinders(origin.Binder!) is { } every &&
+        => RegionVariable(origin) && this.Region(origin) is { Taken: not 0 and var taken } && this.VaryingBinders(origin.Binder!) is { } every &&
             taken != PatternsIn(every, RegionCases.Every) ? every : BorrowPattern.None;
 
     // SPEC 14.9.2 step 2, 15.3.6: whether one of `types`, a join's sources, names an Origin of the body being bound without a candidate.
