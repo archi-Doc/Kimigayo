@@ -424,6 +424,31 @@ public sealed partial class Binding
         return new(entries, row.Reading, row.Meet);
     }
 
+    // SPEC 15.6.5 ("Regions that their own body solves as one variable are one fixed Origin"), 8.15.2: the next region
+    // of the variable that `region` is one of, past the last the first, where it is one variable in every case of `cases` (Whole), else `region` itself: a nested
+    // body that has each outlive its next has them equal. A `let` region that a later use alone makes one with another is no member (ReadThrough). Read once
+    // no body is being bound, so the members' order stays.
+    private BoundOrigin NextOfVariable(BoundOrigin region, RegionCases cases)
+    {
+        if (!this.ReadsVarPath(region, this.Region(region)))
+        {
+            return region;
+        }
+
+        var (members, variables, at) = this.BeginOutlivesRun();
+        try
+        {
+            this.OutlivesCycles(region, this.RegionBody(region));
+            var run = this.outlivesVariables[this.regionVariables[region]];
+            var next = this.outlivesMembers.IndexOf(region, run.Start, run.Count) + 1;
+            return !run.Whole(cases) ? region : this.outlivesMembers[next < run.Start + run.Count ? next : run.Start];
+        }
+        finally
+        {
+            this.EndOutlivesRun(members, variables, at);
+        }
+    }
+
     private ReadOnlySpan<RegionEntry> FloorEntries((int Block, int Start, int Length) range)
         => range.Length == 0 ? default : new(this.floorBlocks[range.Block], range.Start, range.Length);
 
@@ -743,6 +768,8 @@ public sealed partial class Binding
         internal BoundOrigin? Ceiling(BoundOrigin region, RegionCases cases) => this.Request(region, cases).Ceiling;
 
         internal RegionFloor Floor(BoundOrigin region, BorrowPattern least) => binding.FloorOf(region, least);
+
+        internal BoundOrigin NextOfVariable(BoundOrigin region, RegionCases cases) => binding.NextOfVariable(region, cases);
 
         internal BorrowPattern Binders(BoundOrigin region)
         {
