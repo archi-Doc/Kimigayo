@@ -1574,3 +1574,19 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3898** (Front, closed by Back; class 2) by Q-1752 (W-730, DECISIONS R7-M814): a getter's written projection with an unproven relation gave an internal error beside its mismatch. A getter writes no result now.
   - **G1916** (Front, closed by Back; class 4, the owner's O-695 (a)) by Q-1752 (W-730, DECISIONS R7-M814): a getter's written result was compared with a Property Type that rests on a limit. A getter writes no result now; the extra record itself was gone before (dev 3ea96b570).
   - **G3897** (Front, closed by Back; class 3) by Q-1752 (W-730, DECISIONS R7-M814): a getter's clause did not reach a condition in its Property's header, so a projection or a constrained Type there was refused. The header is the getter's result and has its clauses now.
+  - **G2943** (Middle, class 1) goes to UNSETTLED_CODE UC45: unrealistic, no harm (the Middle's sorting, `artifacts/units/repairs/m-class1/sort.md`).
+  - **G3172** (Middle, class 1) goes to UNSETTLED_CODE UC45: unrealistic, no harm (the Middle's sorting, `artifacts/units/repairs/m-class1/sort.md`).
+  - **G3173** (Middle, class 1) goes to UNSETTLED_CODE UC45: unrealistic, no harm (the Middle's sorting, `artifacts/units/repairs/m-class1/sort.md`).
+  - **G3185** (Middle, class 1) goes to UNSETTLED_CODE UC45: unrealistic, no harm (the Middle's sorting, `artifacts/units/repairs/m-class1/sort.md`).
+  - **G3716** (Middle, class 1) goes to UNSETTLED_CODE UC45: unrealistic, no harm (the Middle's sorting, `artifacts/units/repairs/m-class1/sort.md`).
+  - **G3236** (Middle, class 1) goes to UNSETTLED_CODE UC45: unrealistic, no harm (the Middle's sorting, `artifacts/units/repairs/m-class1/sort.md`).
+  - **G3167** (Middle, class 1) goes to UNSETTLED_CODE UC45: unrealistic, no harm (the Middle's sorting, `artifacts/units/repairs/m-class1/sort.md`; its page held it VALID, a blind reader INVALID at .62).
+  - **G3556** (Middle, class 1) goes to UNSETTLED_CODE UC46: unrealistic, no harm (the Middle's sorting, `artifacts/units/repairs/m-class1/sort.md`).
+  - **G3578** (Middle, class 1) goes to UNSETTLED_CODE UC46: unrealistic, no harm (the Middle's sorting, `artifacts/units/repairs/m-class1/sort.md`).
+  - **G3232** (Middle, class 1) goes to UNSETTLED_CODE UC47: unrealistic, no harm (the Middle's sorting, `artifacts/units/repairs/m-class1/sort.md`).
+  - **G3413** (Middle, class 1) goes to UNSETTLED_CODE UC48: unrealistic, no harm (the Middle's sorting, `artifacts/units/repairs/m-class1/sort.md`).
+  - **G3627** (Middle, class 1) goes to UNSETTLED_CODE UC49: unrealistic, no harm (the Middle's sorting, `artifacts/units/repairs/m-class1/sort.md`).
+  - **G3228** (Middle, class 1) goes to UNSETTLED_CODE UC49: unrealistic, no harm (the Middle's sorting, `artifacts/units/repairs/m-class1/sort.md`).
+  - **G3610** (Middle, class 1) goes to UNSETTLED_CODE UC50: unrealistic, no harm (the Middle's sorting, `artifacts/units/repairs/m-class1/sort.md`).
+  - **G3784** (Middle, class 1) goes to UNSETTLED_CODE UC51: unrealistic, no harm (the Middle's sorting, `artifacts/units/repairs/m-class1/sort.md`).
+  - **G3443** (Middle, class 1) closes: its program is VALID by DECISIONS R7-M710 (`artifacts/units/repairs/m-class1/sort.md`).
