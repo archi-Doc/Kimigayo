@@ -324,6 +324,7 @@ public sealed partial class Binding
         this.VerifyConformances();
         this.VerifyEarlyProjections();
         this.SettleVirtualOverridePremises(); // R7-C2c2 c2-4: a refuted inherited condition fails the override (SPEC 6.4.3).
+        this.JudgeContractSelves(); // SPEC 8.2.3: over verified conformances, before a premise `T is C` is judged, which rests on its record.
         _ = this.SettlePremiseFailures(mode, DeclarationRank, DeclarationRank);
         this.PublishConformanceConditions(); // SPEC 8.6.1: over formed bindings and premises, before any body's use (PLAN G2242).
 
