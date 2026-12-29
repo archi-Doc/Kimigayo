@@ -26,6 +26,21 @@ An entry is a heading `## UC<n> <what the code is>`, numbered by the Coordinator
 
 ## Entries
 
+## UC3 The former arrow before `self` in a specialization of a free function
+
+- **Program:**
+
+  ```kimi
+  func pick<T>(value as self: T) -> i32 => 1
+  specialize func pick<i32>(value => self: i32) -> i32 => self
+  public func main() => ()
+  ```
+
+- **Right by SPEC:** invalid. `=>` is no part of a parameter (SPEC 7.2.1, F.6.3 `ParameterName`), so the compiler should answer with one `MisplacedSyntax_Kd` at the arrow.
+- **Today:** that record at 2:33 and a second one, `IncompatibleContractImplementation_Kd` at 2:17 (b4d5ee09c2; caused by Q-1747, S2b 421391c84c).
+- **Cause:** `Parser.Functions.TryParseParameter` reads a former arrow before `self` as the plain receiver `self` in every specialization, since the header's form does not say whether its host has a receiver. The external Name `value` is lost, and the specialization no longer matches its original.
+- **Why it is not fixed:** nobody can say in a line what a free function names a parameter `self` for, and the spelling is one that the language no longer has. The program is refused with and without the second record; with `as` it is accepted, and a method's specialization (`this => self`) has the arrow's record alone. No harm was found in the 157 labelled programs nor in the reader's 70.
+
 ## UC8 A pair binder named `move` or `copy`
 
 - **Program:**

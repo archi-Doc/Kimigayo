@@ -463,8 +463,8 @@ Conflicting views, Windows and adapters prevent mutation, movement, growth and d
 
 | Function | Guarantee |
 | --- | --- |
-| `replace<T>(target: uniq/T ! with => value: T) -> ()` | Destroys the old value in its original slot, then stores the new value. |
-| `exchange<T>(target: uniq/T ! with => value: T) -> T` | Stores the new value and returns the old value. |
+| `replace<T>(target: uniq/T ! with as value: T) -> ()` | Destroys the old value in its original slot, then stores the new value. |
+| `exchange<T>(target: uniq/T ! with as value: T) -> T` | Stores the new value and returns the old value. |
 | `swap<T>(first: uniq/T, second: uniq/T) -> ()` | Exchanges two values. |
 
 Targets must contain complete values; these operations do not repair uninitialized storage. They impose no Copy, Owned or Sealed constraint. Conflicting targets are rejected under ordinary Loan and non-overlap rules.

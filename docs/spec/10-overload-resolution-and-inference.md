@@ -87,7 +87,7 @@ func conjunction<s/T>(p: ref{static}/i32, x: s{origin o}/T) -> i32
 - Explicit arguments are evaluated in source order, then the defaults in parameter order ([§7.2.3](07-functions-and-callable-values.md#723-default-evaluation)). A function-value call passes all arguments positionally.
 
 ```kimi
-func scale(value: i32 ! by => factor: i32) -> i32 => value * factor
+func scale(value: i32 ! by as factor: i32) -> i32 => value * factor
 scale(by: 4, value: 3) // by is evaluated before value.
 
 func configure(! mode: i32 = 0, count: i32 = 1) => ()

@@ -56,7 +56,7 @@ Every fixed array `[N of T]`, for every element Type and length, including a len
 
 Array is Owned when `T` is, and Dictionary when `K` and `V` are. The keyword `string` denotes the built-in UTF-8 string Type: literals, interpolation, comparison and `Utf8Format`, no concatenation operator ([§13.3.2](13-operators-and-assignment.md#1332-strings-and-raw-pointers)).
 
-**Placement.** Opening `Kimi` makes its groups visible, never their members ([§18.2.3](18-modules-and-dependencies.md#1823-default-aliases)). An alias such as `alias Memory => Kimi.Intrinsics` keeps the declarations' identities. There are no root-level names such as `Kimi.replace` or `Kimi.writeLine`. Built-in operations such as `$abort` and `$tryWrite` belong to no group.
+**Placement.** Opening `Kimi` makes its groups visible, never their members ([§18.2.3](18-modules-and-dependencies.md#1823-default-aliases)). An alias such as `alias Memory = Kimi.Intrinsics` keeps the declarations' identities. There are no root-level names such as `Kimi.replace` or `Kimi.writeLine`. Built-in operations such as `$abort` and `$tryWrite` belong to no group.
 
 ```kimi
 let watch = Time.Stopwatch.init()      // Time is visible through the default alias.

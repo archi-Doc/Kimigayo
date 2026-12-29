@@ -1636,8 +1636,8 @@ These `Kimi.Intrinsics` declarations ([§22.1](22-core-execution-and-foreign-fun
 
 ```kimi
 group Intrinsics    // Kimi.Intrinsics
-    public func replace<T>(target: uniq/T ! with => value: T) -> ()
-    public func exchange<T>(target: uniq/T ! with => value: T) -> T
+    public func replace<T>(target: uniq/T ! with as value: T) -> ()
+    public func exchange<T>(target: uniq/T ! with as value: T) -> T
     public func swap<T>(first: uniq/T, second: uniq/T) -> ()
 ```
 

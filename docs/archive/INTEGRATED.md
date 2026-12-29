@@ -2481,3 +2481,19 @@ An agent that wrote nothing of the plan or of Q-1746 went through the whole file
   supplies no result) and 16.1.1 (`exit to`).
 - Beyond the plan: PLAN G3894, an `exit` that leaves a verification's message (DECISIONS R7-M782).
 - The two items not met hold nothing open: the owner is told of the new name `DiscardedTransferTarget_Kd` with the report on this closure, and GUIDE and SPECJ wait for an explicit order, as the plan's §8 says.
+
+## 2026-12-29 — As Naming in SPEC
+
+Built by Q-1747 (S1 in W-718, S2 to S6 in W-721; DECISIONS R7-M783) on the owner's order of the same day (DECISIONS Q82). A reader who wrote none of it checked every changed sentence
+(`artifacts/units/f-repairs/q1747/review-docs.md`). The plan stays in `implementing/` until its S7 and its last check: 一部取り込み, its §2 integrated and frozen.
+
+| Plan | SPEC |
+| --- | --- |
+| §2.1, §2.3 `as` between a parameter's Names | 7.2.1 (the clause, its two Names differ, no other use of `as`), 7.2.2 (examples), 7.3.1 (receivers), 7.7.1 (anonymous parameters), 13.8; the examples of 8.13.2, 10.1.1, 15.7 and F.6.3 |
+| §2.1, §2.3 `=` in a named alias | 1.2 (row `=`), 18.2.1 (the rule and the examples), F.6.1 with its note; the example of 22.1 |
+| §2.2 grammar | F.3.1 (`as`), F.6.1 (`AliasDeclaration`), F.6.2 and F.6.3 (`ParameterName`; `PlainParameter` in the place of `RequirementParameter` and `SpecializationParameter`) |
+| §2.4 a Body alone has `=>`; layout | 1.2 (row `=>`), F.10.1 (`Body`), F.4.3 with its two examples |
+
+- LIBRARY and STYLE change by their two arrows each; GUIDE and SPECJ in the same commit, by the owner's answer on the plan's Q3. DIAGNOSTICS has the two syntax forms (§4.4).
+- Departed from the plan in one site: its 3.1 made the parameter under a former arrow a recovery (DECISIONS R7-M783 has the reason).
+- With the reader's wording, two older sentences of 7.3.1: the receiver is the parameter whose internal Name is `self`, and every function that is no member has none. No rule moves.
