@@ -885,11 +885,17 @@ public class ConstraintBindingTest
     [InlineData("struct W<U>\n    Box<U>.(C).X is Copy\n    U is D\n    public var item: i32\n", "")]
     [InlineData("func f<U>(value: U)\n    S.(C).X is U.(C).X\n    ()\n", "InvalidConstraint_Kd@S.(C).X is U.(C).X UnprovenConstraint_Kd@U.(C).X")] // R7-C3 C3-1b (F's C2 rulings 284 (3), 287; DECISIONS Q13, code): `U.(C).X`'s input `U is C` is unproven, its own record (ruling 255)
     [InlineData("func f<U>(value: U)\n    S.(C).X is Box<U>.(C).X\n    ()\n", "InvalidConstraint_Kd@S.(C).X is Box<U>.(C).X UnprovenConstraint_Kd@Box<U>.(C).X")] // Q-1774 (Q13, added): as the row before
-    // SPEC 23.1.2 (Q-1774): a projection in a header or a body is a part of each declaration around it, so its missing `U is C` is reported beside the clause of one that failed; where that clause may be `U is C` itself, it rests on it.
+    // SPEC 23.1.2 (Q-1774): a projection in a header or a body is a part of each declaration around it, so its missing `U is C` is reported beside the clause of one that failed.
     [InlineData("func f<U>(value: U, y: ref/U.(C).X)\n    Nope is Copy\n    ()\n", "UnprovenConstraint_Kd@U.(C).X UnresolvedBinding_Kd@Nope")]
     [InlineData("func f<U>(value: U)\n    Nope is Copy\n    let y: Option<U.(C).X> = .None\n", "UnresolvedBinding_Kd@Nope UnprovenConstraint_Kd@U.(C).X")]
     [InlineData("struct W<U>\n    Nope is Copy\n    let y: Option<U.(C).X>\n    public init() => self.y = .None\n    public func m<V>(self: ref/Self, v: ref/V.(C).X)\n        ()\n", "UnresolvedBinding_Kd@Nope UnprovenConstraint_Kd@U.(C).X UnprovenConstraint_Kd@V.(C).X")]
-    [InlineData("func f<U>(value: U, y: ref/U.(C).X)\n    U is Nope\n    ()\n", "UnresolvedBinding_Kd@Nope")]
+    [InlineData("func f<U>(value: U, y: ref/U.(C).X)\n    U is Nope\n    ()\n", "UnprovenConstraint_Kd@U.(C).X UnresolvedBinding_Kd@Nope")]
+    // The same in an identity premise beside a refuted or a misspelt clause: a failed premise that the reading of the identity met is none of the projection's.
+    [InlineData("func f<U, V>(u: U, v: V)\n    U.(C).X is V.(C).X\n    V is C\n    S is D\n    ()\n", "UnprovenConstraint_Kd@U.(C).X InvalidConstraint_Kd@S is D")]
+    [InlineData("func f<U, V, W>(u: U, v: V, w: W)\n    U.(C).X is V.(C).X\n    V is C\n    W is Nope\n    ()\n", "UnprovenConstraint_Kd@U.(C).X UnresolvedBinding_Kd@Nope")]
+    // SPEC 8.2.3, 23.1.2 (Q-1774; Q13, added): a method's premises that contradict each other are reported beside a failure of the struct; a Contract's own supply rests on its failed clause.
+    [InlineData("struct W<U>\n    Nope is Copy\n    public init() => ()\n    public func m<V>(self: ref/Self, v: ref/V)\n        V is D\n        V is S\n        ()\n", "UnresolvedBinding_Kd@Nope InvalidConstraint_Kd")]
+    [InlineData("contract K: C\n    Nope is Copy\n    func m(self: ref/Self, v: ref/Self.(C).X)\n", "UnresolvedBinding_Kd@Nope")]
     [InlineData("func f<U>(value: U)\n    (U, i32).(C).X is Copy\n    U is D\n    ()\n", "ExpectedSyntax_Kd@i32")] // G507: the expression parser's record (Q13)
     [InlineData("func f<U>(value: U)\n    ().(C).X is Copy\n    U is D\n    ()\n", "UnresolvedBinding_Kd@()")] // G507: Binding forms no Unit-head Type (Q13)
     public void OneInvalidSubjectIsOneRecord(string declaration, string expected)

@@ -1025,7 +1025,7 @@ public partial class TypeIdentityTest
     // SPEC 8.3.2, 8.2.3 (Q-1774): `T.X.Y is C` holds two Contracts below `T is K1`, and its negative two below `T is K2`, so no
     // declaration states both and each use that takes C asks both itself: a use marked ` !` has its record, whichever reader it is.
     // Each -v twin has the positive alone. The rows behind them: a class of two parameters, a condition of a conformance, a premise of an
-    // inner function, and one Contract down (declared), where the declaration's own record stands beside the use's; and the valid
+    // inner function, and one Contract down (declared), where the declaration that states both has the one record; and the valid
     // neighbours, which ask nothing of C (move, ref, case-ref) or ask it of another Type (other-type) or signature (several-v).
     public static TheoryData<string, string, string> AskedContradictionRows()
     {
@@ -1068,10 +1068,12 @@ public partial class TypeIdentityTest
         Add("several-v", Two(Call + " and Callable<ref, (i32) -> i32>", "not Callable<ref, (string) -> i32>"), Calls, string.Empty);
         Add("real-i", Source, "func twice<S>(s: ref/S) -> (S.Input.Part, S.Input.Part)\n    S is Fast\n    S is Safe\n" + Twice);
         Add("real-v", Source, "func twice<S>(s: ref/S) -> (S.Input.Part, S.Input.Part)\n    S is Fast\n" + Twice, string.Empty);
+        Add("loop-i", Two("Iterable", "not Iterable"), "func f<T>(x: ref/T.X.Y) -> i32\n    T is K1\n    T is K2\n    for e in x => () !\n    return 0\n");
         Add("same-type-i", both, "func f<T, U>(x: T.X.Y) -> i32\n    T is K1\n    U is K2\n    T is U\n" + Copies);
         Add("cond-deep-i", both + Pair, "func f<T>(x: Pair<T.X.Y>) -> i32\n    T is K1\n    T is K2\n" + Copies);
         Add("nested-i", both, "struct S<T>\n    T is K1\n    public init() => ()\n    public func g(self: ref/Self, u: T.X.Y) -> i32\n        T is K2\n        let w = u !\n        return 0\n");
-        Add("declared-i", "contract H\n    associate Y\ncontract A1: H\n    Self.(H).Y is Copy\ncontract A2: H\n    Self.(H).Y is not Copy\n", "func f<T>(x: T.Y) -> i32 !\n    T is A1\n    T is A2\n" + Copies);
+        Add("declared-i", "contract H\n    associate Y\ncontract A1: H\n    Self.(H).Y is Copy\ncontract A2: H\n    Self.(H).Y is not Copy\n", "func f<T>(x: T.Y) -> i32 !\n    T is A1\n    T is A2\n" + Copies.Replace(" !", string.Empty, StringComparison.Ordinal));
+        Add("declared-call-i", string.Empty, "contract G\ncontract H\n    associate Y\ncontract A: H !\n    Self.(H).Y is G\n    Self.(H).Y is not G\nfunc need<Z>(z: ref/Z)\n    Z is G\n    ()\nfunc f<T>(x: ref/T.Y)\n    T is A\n    need(x)\n");
         Add("move-v", both, "func f<T>(x: T.X.Y) -> i32\n    T is K1\n    T is K2\n    let p = x@move\n    return 0\n", string.Empty);
         Add("ref-v", both, "func f<T>(x: ref/T.X.Y) -> i32\n    T is K1\n    T is K2\n" + Copies, string.Empty);
         Add("case-ref-v", string.Empty, "func f<s/T>(x: s/T) -> i32\n    s is ref\n    T is not Copy\n" + Copies, string.Empty);

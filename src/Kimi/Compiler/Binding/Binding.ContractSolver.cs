@@ -565,6 +565,48 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 8.2.3, 23.1.2: the failure that contradictory evidence for a normalized proposition rests on: that of the view's premises that are the
+    // proposition or its negation, where each of them is Failed: the declaration whose premises met reported it. Null where a valid one is
+    // among them, or none is: the contradiction is the asker's own.
+    private PremiseFailure? MetContradiction(BoundConstraint proposition, BindingScope scope)
+    {
+        if (this.premiseFailures == 0)
+        {
+            return null;
+        }
+
+        var view = this.ViewOf(scope).Premises;
+        var negation = this.NegateConstraint(proposition);
+        int? serial = null;
+        PremiseFailure? met = null;
+        for (var current = view; current is not null; current = current.Parent)
+        {
+            if (current.Constraints is not { } environment)
+            {
+                continue;
+            }
+
+            foreach (var fact in environment.Facts)
+            {
+                var reading = this.Reading(fact, view, ref serial);
+                if (!this.SameProofPremise(reading, proposition) && !this.SameProofPremise(reading, negation))
+                {
+                    continue;
+                }
+
+                var failure = environment.IsFailed(fact) ? environment.FailedPremise : this.DerivedFailure(environment, fact);
+                if (failure is null)
+                {
+                    return null;
+                }
+
+                met ??= failure;
+            }
+        }
+
+        return met;
+    }
+
     // The walk's stacks: the chain of the subject being walked, its active prefixes and its links' class mates (Enumerate).
     private readonly List<BoundType> enumerateChain = new();
     private readonly List<(BoundType Prefix, int Reach)> enumerateActive = new();
