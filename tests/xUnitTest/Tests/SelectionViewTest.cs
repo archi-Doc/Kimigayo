@@ -313,6 +313,26 @@ public class SelectionViewTest
         Assert.Equal((gives, records), (gives, Records(OriginFamilies + functions + TwoOrigins("w: W<T.(K).B>, v: W<T.(K).A>, p: T.(K).A", result, use))));
     }
 
+    // SPEC 10.1 (Q-1730): in the view the condition `U is X` of P2<T.(K).A, T.(K).B> holds, so the function without a default is the best. It owes the identity at the use, where no premise proves
+    // it: a record in either order of the declarations, never the other function.
+    [Fact]
+    public void AConformancesConditionOverTwoOriginsIsOwedAtTheUse()
+    {
+        const string Held = OriginFamilies + "contract G\n    associate C\nstruct P2<U, X>\n    Self is G when U is X\n        associate G.C is X\n    public init(u: U) => ()\n";
+        const string Best = "func pick<V>(v: V) -> V.(G).C\n    V is G\n    return $abort(\"1\")\n", Other = "func pick<V>(v: V, tag: i32 = 0) -> ref{static}/i32 => $abort(\"2\")\n";
+        var host = TwoOrigins("p: T.(K).A", "ref{b}/i32", "return pick(P2<T.(K).A, T.(K).B>.init(p))");
+        Assert.Equal(("NoApplicableOverload_Kd 25:12", "NoApplicableOverload_Kd 25:12"), (Records(Held + Best + Other + host), Records(Held + Other + Best + host)));
+    }
+
+    // SPEC 7.4, 10.5.1 (Q-1730): `same` has two applicable functions, so its call gives V no Type of its own, and the pair of `out` is not proven to agree before the call; so at one Origin too.
+    [Fact]
+    public void ANestedCallOfTwoFunctionsProvesNoAcquisition()
+    {
+        const string Same = "func same<V>(w: V, x: V.(L).C) -> V\n    V is L\n    return w@move\nfunc same<V>(w: V, x: V.(L).C, k: i32 = 0) -> V\n    V is L\n    return w@move\n";
+        const string Out = "func out<V>(w: V, x: V.(L).C) -> i32\n    V is L\n    return 1\nfunc out<V>(w: V, x: V.(L).C, k: i32 = 0) -> i32\n    V is L\n    return 2\n";
+        Assert.Equal("UnprovenAcquisitionCorrelation_Kd 27:12", Records(OriginFamilies + Same + Out + TwoOrigins("w: W<T.(K).B>, q: T.(K).B", "i32", "return out(same(w@move, q), q)")));
+    }
+
     private static string TwoOrigins(string parameters, string result, string use)
         => $"func host<T>({parameters}, s: ref{{origin a}}/i32, l: ref{{origin b}}/i32) -> {result}\n    T is K\n    T.(K).A is ref{{a}}/i32\n    T.(K).B is ref{{b}}/i32\n    {use}\npublic func main() => ()";
 

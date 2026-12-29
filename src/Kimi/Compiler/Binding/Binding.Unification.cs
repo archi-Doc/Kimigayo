@@ -391,9 +391,10 @@ public sealed partial class Binding
     }
 
     // A pair of members that the walk met, of a class (MeetClass) or of a read projection's instances (MeetRead), `exact` before it. The walk only
-    // proves them apart (`unifies` false: no unifier). Whether they are one Type is the identity's answer in its own scope (IdentityClasses.Same):
-    // at a use by the premises (SPEC 8.2.3), in a selection's view with their Origins counted as one (10.1); never the walk's, which compares
-    // their Origins as objects.
+    // proves them apart (`unifies` false: no unifier). Whether they are one Type is the identity's answer (IdentityClasses.Same), never the walk's,
+    // which compares their Origins as objects: in a closed table by the premises of its scope (SPEC 8.2.3), in a selection's view with their Origins
+    // counted as one (10.1). While a table closes, the members of a class count as one, and a class whose Origins are not proven equal is its
+    // premises' record. A joint head scope has no such record: two paths that may meet agree there by both paths' premises (8.9.2).
     private bool MeetsMember(bool unifies, bool exact, BoundType first, BoundType member)
     {
         if (!unifies)
