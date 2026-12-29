@@ -18,8 +18,8 @@ public class AtOperationTest
     private const string R = "struct R\n    public let n: i32\n    public init(n: i32) => self.n = n\n";
     private const string Shapes = "open struct Shape\n    public init() => ()\nstruct Dot: Shape\n    public init() : base() => ()\n";
     private const string Properties =
-        "struct H\n    var n: i32\n    public computed c: i32\n        get() -> i32 => self.n\n        set(value: i32) -> () => self.n = value\n" +
-        "    public var stored: i32\n        get\n        set(value: i32) -> () => storage = value\n    public init()\n        self.n = 1\n        self.stored = 1\n";
+        "struct H\n    var n: i32\n    public computed c: i32\n        get() => self.n\n        set(value: i32) => self.n = value\n" +
+        "    public var stored: i32\n        get\n        set(value: i32) => storage = value\n    public init()\n        self.n = 1\n        self.stored = 1\n";
 
     // The form is read to the end where it stands: a postfix chain and a division after it, a prefix operation before it.
     [Theory]
@@ -35,7 +35,7 @@ public class AtOperationTest
     [InlineData("let h = 7@arc\nlet a: arc/i32 = §h@clone§clone(h@ref)§")]
     [InlineData("func make() -> rc/i32 => 7@rc\nlet a = §make()@clone§clone(make()@ref)§")]
     [InlineData("struct Tree\n    let root: rc/i32\n    public init() => self.root = 1@rc\n    public func share(self: ref/Self) -> rc/i32 => §self.root@clone§clone(self.root@ref)§" + Main)]
-    [InlineData("struct H\n    let h: rc/i32\n    public computed handle: ref/(rc/i32)\n        get() -> ref/(rc/i32) => self.h@ref\n    public init() => self.h = 1@rc\nlet x = H.init()\nlet a = §x.handle@clone§clone(x.handle)§")]
+    [InlineData("struct H\n    let h: rc/i32\n    public computed handle: ref/(rc/i32)\n        get() => self.h@ref\n    public init() => self.h = 1@rc\nlet x = H.init()\nlet a = §x.handle@clone§clone(x.handle)§")]
     [InlineData("func share(nodes: ref/Array<rc/i32>) -> Array<rc/i32>\n    var out: Array<rc/i32> = []\n    for node in nodes => out.append(§node@clone§clone(node@copy)§)\n    return out@move" + Main)]
     [InlineData("func share(nodes: ref/Array<ref{origin a}/(rc/i32)>) -> Array<rc/i32>\n    var out: Array<rc/i32> = []\n    for node in nodes => out.append(§node@clone§clone<rc/i32>(node)§)\n    return out@move" + Main)]
     [InlineData("func f(h: uniq/(rc/i32)) -> rc/i32\n    let a = §h@clone§clone<rc/i32>(h)§\n    h@follow = 2@rc\n    return a@move" + Main)]
