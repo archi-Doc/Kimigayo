@@ -141,6 +141,11 @@ public sealed partial class Binding
     // Whether a Type's first position is its own layer's: a borrow layer, or a Slice.
     internal static bool HasOwnPosition(BoundType type) => type.Kind == BoundTypeKind.Slice || HasBorrowLayer(type);
 
+    // The number of the Origin arguments that a Type names itself: its own, then those of each projection that its subject is. SPEC 15.2.3: what an unresolved projection may
+    // store has an Origin of any of them, so a Loan at one is the part's at any depth.
+    internal static int NamedArguments(BoundType type)
+        => type.OriginArguments.Count + (type is { Kind: BoundTypeKind.AssociatedProjection, Components: [{ Kind: BoundTypeKind.AssociatedProjection } subject, ..] } ? NamedArguments(subject) : 0);
+
     // Whether a Type has too many positions to list, which is not to have none.
     internal bool PastPositionLimit(BoundType? type) => type is not null && this.PositionsOf(type).IsPast;
 
@@ -290,12 +295,7 @@ public sealed partial class Binding
             : throw new InvalidOperationException($"`{type}` ({type.Kind}) has no row of positions (InternalInvariant).");
     }
 
-    // The number of the Origin arguments that a Type names itself: its own, then those of each projection that its subject is. SPEC 15.2.3: what an unresolved projection may
-    // store has an Origin of any of them, so a Loan at one is the part's at any depth.
-    internal static int NamedArguments(BoundType type)
-        => type.OriginArguments.Count + (type is { Kind: BoundTypeKind.AssociatedProjection, Components: [{ Kind: BoundTypeKind.AssociatedProjection } subject, ..] } ? NamedArguments(subject) : 0);
-
-    // One of them, by its number (NamedArguments).
+    // One of the Origin arguments that a Type names itself, by its number (NamedArguments).
     private static BoundOrigin NamedArgument(BoundType type, int index)
         => index < type.OriginArguments.Count ? type.OriginArguments[index] : NamedArgument(type.Components[0], index - type.OriginArguments.Count);
 
