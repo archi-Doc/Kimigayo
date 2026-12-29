@@ -14,8 +14,8 @@ public sealed class KimiLibraryConcurrencyTest
 {
     // s11, r3b, h9 and s7c: the empty program, Milestones 26, 27, 30, 31, 32 and 35, every one-file docs/examples program,
     // KimiLibraryShapeTest.HopChainProgram (which resolves projections through frozen paths, where it formed hop chains, the one writer U3's
-    // Revision 3 fixed, until R7-C6 c c-4 deleted them) and IterateProgram, each Checked and Analyzed on eight threads at once over one
-    // library (Of), twice.
+    // Revision 3 fixed, until R7-C6 c c-4 deleted them), IterateProgram and the programs of KimiLibraryShapeTest.Selections, each Checked and
+    // Analyzed on eight threads at once over one library (Of), twice.
     // No run throws (no reading compilation reaches a frozen object's refusal or a library node's compilation), each program's records
     // equal its sequential run's, and the frozen library is unchanged:
     // its nodes and published columns (FrozenDump), every store of its layer as a reading compilation lists them (w1's dump: the base
@@ -74,12 +74,12 @@ public sealed class KimiLibraryConcurrencyTest
         "var values: [2 of string] = [\"a\", \"b\"]\nvar t = values[..]\nrequire touch(t@ref) == 1 else => $abort(\"touch\")\nConsole.writeLine(values[0])\n";
 
     // The empty program, six milestones, every one-file program of docs/examples (Hello, Ranges and Utf8Formatting among them),
-    // KimiLibraryShapeTest.HopChainProgram and IterateProgram.
+    // KimiLibraryShapeTest.HopChainProgram, IterateProgram and the programs of KimiLibraryShapeTest.Selections.
     private static string[] Programs()
     {
         var examples = Directory.GetDirectories(DiagnosticCorpus.RepositoryPath("docs", "examples")).Select(static x => Directory.GetFiles(x, "*.kimi"))
             .Where(static x => x.Length == 1).Select(static x => File.ReadAllText(x[0]));
         var milestones = new[] { 26, 27, 30, 31, 32, 35 }.Select(static x => Repository.ReadText("tests", "milestones", $"Milestone{x}.kimi"));
-        return [string.Empty, .. milestones, .. examples, KimiLibraryShapeTest.HopChainProgram, IterateProgram];
+        return [string.Empty, .. milestones, .. examples, KimiLibraryShapeTest.HopChainProgram, IterateProgram, .. KimiLibraryShapeTest.Selections.Select(static x => x.Source)];
     }
 }

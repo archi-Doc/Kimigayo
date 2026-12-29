@@ -4,6 +4,7 @@ using System.Collections;
 using System.Reflection;
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Compiler.Target;
 using Xunit;
 
 namespace XunitTest;
@@ -13,6 +14,23 @@ namespace XunitTest;
 // B1 steps, k4).
 public partial class KimiLibraryShapeTest
 {
+    internal const string TwoPicks = "func pick<T>(value: ref/T) -> i32\n    T is not Owned\n    return 1\nfunc pick<T>(value: ref/T, tag: i32 = 0) -> string => \"two\"\n";
+
+    // SPEC 10.1 "Selection reads no Origin": one program for each place that judges in a selection's view (BindingScope.SelectionView), each with a
+    // library declaration of its own there, whose scope the view asks what the declaration states (DeclarationProves).
+    internal static readonly (string Place, string Source)[] Selections =
+    [
+        ("a call", TwoPicks + "func use(x: ref/Option<i32>) -> string\n    let r = pick(x)\n    return r@move\n"),
+        ("a function reference", "func pick<T>(value: ref/T) -> i32\n    T is Owned\n    return 1\nfunc use() -> i32\n    let f: (ref/Result<i32, i32>) -> i32 = pick\n    return 0\n"),
+        ("a Function Item", TwoPicks + "func use() -> string\n    let f = Intrinsics.makeRc<i32>\n    let r = pick(f)\n    return r@move\n"),
+        ("a call in an argument", TwoPicks + "func take(x: i32) -> i32 => x\nfunc take(x: string, tag: i32 = 0) -> string => x@move\nfunc use(x: ref/FromEnd<i32>) -> string\n    let r = take(pick(x))\n    return r@move\n"),
+        ("a value call's argument", TwoPicks + "func use<F>(f: F, x: ref/RangeIterator<i32>) -> i32\n    F is Callable<(string) -> i32>\n    return f(pick(x))\n"),
+        ("an operator's conformance", "struct M<T>\n    Self is Addable<i64>\n    Self is Addable<i32> when T is Owned\n        associate Addable<i32>.Output is i32\n        public func added(self: ref/Self, right: ref/i32) -> i32 => 1\n    associate Addable<i64>.Output is string\n    public let v: T\n    public init(v: T) => self.v = v@move\n    public func added(self: ref/Self, right: ref/i64) -> string => \"two\"\nfunc use(v: Range<i32, i32>, k: i32) -> i32\n    let m = M.init(v@move)\n    return m + k\n"),
+        ("an operator's other operand", "func pick<T>(value: ref/T) -> i32\n    T is not Owned\n    return 1\nfunc pick<T>(value: ref/T, tag: i32 = 0) -> i64 => 2\nstruct M\n    Self is Addable<i64>\n    associate Addable<i64>.Output is i32\n    public init() => ()\n    public func added(self: ref/Self, right: ref/i64) -> i32 => 1\nfunc use(x: ref/ArrayOwningIterator<i32>) -> i32 => M.init() + pick(x)\n"),
+        ("an index's conformance", "struct Row<T>\n    Self is Indexable<i64>\n    Self is Indexable<i32> when T is Owned\n        associate Indexable<i32>.Element is i32\n        public func index(self: ref/Self, key: ref/i32) -> ref{self}/i32 => self.n@ref\n    associate Indexable<i64>.Element is string\n    let n: i32\n    let s: string\n    public let t: T\n    public init(t: T)\n        self.n = 1\n        self.s = \"a\"\n        self.t = t@move\n    public func index(self: ref/Self, key: ref/i64) -> ref{self}/string => self.s@ref\nfunc use(r: ref/Row<ClosedRange<i32, i32>>, k: i32) -> i32 => r[k]\n"),
+        ("a requirement item", "contract Eats<A>\n    func show(self: ref/Self, x: ref/A) -> i32\nfunc at<M, F>(m: ref/M, g: F) -> i32\n    F is Callable<(ref/M, ref/ClosedRangeIterator<i32>) -> i32>\n    return 1\nfunc use<X>(x: ref/X) -> i32\n    X is Eats<ClosedRangeIterator<i32>>\n    return at(x, X.show)\n"),
+    ];
+
     // e1 (D-4; O-U2-4, the Front's C-380 16:55; C-380 F3 (b)): after the empty program's Bind every non-Not constraint of the layer's level
     // (PLAN G949 Stage 2 U4), the library pass's, has its negation (a Not constraint's is its operand, never stored). Before U2b a negation
     // was formed only where a pass used it.
@@ -36,5 +54,40 @@ public partial class KimiLibraryShapeTest
             .Distinct<SourceDocument>(ReferenceEqualityComparer.Instance).ToArray();
         Assert.NotEmpty(documents);
         Assert.All(documents, x => Assert.True(names.Contains(x), $"{x.Path} has no logical name in the memo"));
+    }
+
+    // e3 (PLAN G3970): a selection leaves the frozen library as the empty program does, in whichever place it judges (Selections), so no row
+    // that compares the layer rests on which compilation of the process came first: no field of a frozen object is written and none is added,
+    // nor does the layer's dump differ. Before the fix each program formed the view of its own library scope, but for the index and the
+    // requirement item, which ask none. A scope over the library's that its pass did not form is refused where it would be formed: the root's
+    // view is taken away for that. On a library of its own.
+    [Fact]
+    public void ASelectionWritesNoFrozenObject()
+    {
+        var library = KimiLibrary.Freeze(Unfrozen(TargetTriple.Parse(TargetProfile.Windows.Target), debugAndSetting: false));
+        var reader = BoundOver(library, string.Empty);
+        var (layer, fields) = (LibraryLayer.Dump(reader), FieldSnapshot(reader));
+        var written = new List<string>();
+        foreach (var (place, source) in Selections)
+        {
+            BoundOver(library, source);
+            var after = FieldSnapshot(reader);
+            written.AddRange(FieldChanges(fields, after).Select(x => $"{place}: {x}"));
+            fields = after;
+        }
+
+        Assert.Empty(written);
+        SameLayer("the selections", layer, LibraryLayer.Dump(BoundOver(library, string.Empty)), library.Layer.TypeCount);
+        var scope = reader.Binding.ConstraintScope(library.Kotonoha.RootKoto);
+        typeof(BindingScope).GetField("selectionView", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(scope, null);
+        Assert.Contains("PLAN G3970", Assert.Throws<InvalidOperationException>(() => scope.SelectionView).Message, StringComparison.Ordinal);
+    }
+
+    private static Compilation BoundOver(KimiLibrary library, string source)
+    {
+        var c = CompilationTestHelper.Parse(source);
+        c.UseLibrary(library);
+        Assert.True(c.Bind().IsComplete);
+        return c;
     }
 }

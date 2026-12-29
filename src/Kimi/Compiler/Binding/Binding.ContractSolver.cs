@@ -316,14 +316,15 @@ public sealed partial class Binding
         return true;
     }
 
-    // O28 (PLAN G949 S1-1, E7): every scope of the pass's modules, and the scopes of the pass view's base paths (a path's, its head's,
+    // O28 (PLAN G949 S1-1, E7): every scope of the pass's modules, with its view for selection, which this step forms where no selection has
+    // (a program's asks any declaration's, DeclarationProves; PLAN G3970), and the scopes of the pass view's base paths (a path's, its head's,
     // which CompleteHeads filled before, and its requirements' premises), denote their current view, so a later pass's read of one of
     // their view serials writes nothing.
     private void SettleViewSerials()
     {
         foreach (var scope in this.scopes.Values.In(this.pass))
         {
-            SerialOf(scope);
+            SerialOf(scope.SelectionView); // Its Parent's, the scope's, first.
         }
 
         for (var p = 0; p < this.impls.InPass.Paths.Count; p++)
