@@ -1033,7 +1033,7 @@ public sealed partial class Binding
 
                     var at = Stated(origin);
                     var leaves = !inner && Leaves(place, i == inputs.Length);
-                    var taken = (leaves || (keeps && !inner && Keeps(place, i == inputs.Length))) && callable.Ways?.Fixed.GetValueOrDefault(origin, true) != false && (place.Layers & PositionLayers.Argument) == 0;
+                    var taken = (leaves || (keeps && !inner && Keeps(place, i == inputs.Length))) && callable.Ways?.Fixed.GetValueOrDefault(origin, true) != false;
                     if (at < 0 && leaves && !chosen.Contains(origin))
                     {
                         chosen.Add(origin);
