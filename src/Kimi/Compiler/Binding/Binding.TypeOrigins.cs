@@ -1158,11 +1158,14 @@ public sealed partial class Binding
 
     // SPEC 15.3.2, 15.3.4: the storage of a struct or an enum, its base Type included, and each of its other Constraints name public Origins alone: an
     // Origin that a conformance clause declares and no relation fixed is hidden there, whether it is written or a completed Type brings it. The record
-    // stands at the Origin written, else at the innermost written Type whose completed Type names it, on which the stored part rests.
+    // stands at the Origin written, else at the innermost written Type whose completed Type names it. Judged once every relation of the declarations stands,
+    // which a base and a Constraint are bound before. A stored part keeps its Type with an Origin that is not known in its place (SPEC 23.1.2), so that
+    // whoever reads the part rests at that position alone.
     // An associated Type's specification is none of these: it names what is visible. Made with the first such Origin (OmittedOrigin): without one,
     // no Type is asked.
     private sealed class HiddenOrigins(Binding binding) : KotoVisitor
     {
+        private readonly Dictionary<BoundOrigin, BoundOrigin> unknown = new(ReferenceEqualityComparer.Instance); // What stands for each hidden one of a part.
         private DeclarationContainerKoto container = null!;
         private bool brings; // Whether the completed Type around the visited node names one, or none is around it.
         private Koto? named; // The part refused last among the visited ones of a node.
@@ -1216,21 +1219,17 @@ public sealed partial class Binding
                 }
             }
 
-            if (declaration is StructKoto { BaseClause: { } clause } && this.Names(clause))
+            if (declaration is StructKoto { BaseClause: { } clause })
             {
-                binding.SetRecordedState(clause, BindingState.Invalid); // It keeps its Type, which its own check binds again, and is no stored part (Substitute).
+                this.JudgePart(clause);
             }
 
             var members = new StoredSyntax(declaration);
             while (members.MoveNext())
             {
-                if (members.Syntax is { } stored && this.Names(stored))
+                if (members.Syntax is { } stored && this.JudgePart(stored) is { } type && members.Member is PropertyKoto property)
                 {
-                    WriteCompletion(stored, null); // It has no Type for any reader.
-                    if (members.Member is PropertyKoto property)
-                    {
-                        HirTables.Symbol(property)!.Type = null;
-                    }
+                    HirTables.Symbol(property)!.Type = type;
                 }
             }
         }
@@ -1246,16 +1245,28 @@ public sealed partial class Binding
             return hides;
         }
 
-        private bool Names(Koto part)
+        // The Type that a refused part has from here on, or null for one that stands as it is.
+        private BoundType? JudgePart(Koto part)
         {
             this.named = null;
             this.Visit(part);
-            if (this.named is { } refused && !ReferenceEquals(refused, part))
+            if (this.named is null || HirTables.TypeOf(part) is not { } written || binding.CompleteProjections(written, this.container) is not { } type)
             {
-                binding.Rest(part, RestRole.Read, refused);
+                return null;
             }
 
-            return this.named is not null;
+            this.unknown.Clear();
+            foreach (var origin in binding.SummaryOf(type).Nodes)
+            {
+                if (origin.Kind == OriginKind.ConstraintSet)
+                {
+                    this.unknown[origin] = binding.OriginAtom(this.named, OriginKind.Unbound, 0);
+                }
+            }
+
+            type = binding.KeepOccurrence(type, this.unknown);
+            HirTables.WriteMeaning(part, type);
+            return type;
         }
 
         private void Refuse(Koto part)

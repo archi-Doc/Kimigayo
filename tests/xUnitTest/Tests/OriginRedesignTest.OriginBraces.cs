@@ -710,6 +710,22 @@ public partial class OriginRedesignTest
     [InlineData("contract M<X>\n    associate Out\nstruct Q\n    Self is M<Cur{origin p}>\n    associate Out is Cur{p}\n    public init() => ()\n    public func same(x: Self.Out) -> Self.Out => x@move", "")]
     public void ACompletedStoredTypeNamesNoHiddenOrigin(string source, string records) => Assert.Equal(records, Placed(source));
 
+    // SPEC 23.1.2: the refused part keeps its Type but for that Origin, so every other position is judged as beside an Origin that is not declared at all (`m`),
+    // and what is right has no record.
+    [Theory]
+    [InlineData("struct Q\n    Self is M<Cur{origin p}>\n    associate Out is Cur{p}\n    public var x: Option<Cur{$}>\n    public init() => self.x = .None\n    public func put(self: uniq/Self, c: Cur{p}) => self.x = .Some(c)", "@ 6:30 | TransferRequired_Kd 8:67")]
+    [InlineData("public struct Q\n    Self is M<Cur{origin p}>\n    associate Out is Cur{p}\n    public var x: Option<(Cur{$}, Tag)>\n    public init() => self.x = .None", "InaccessibleBinding_Kd 6:19 | @ 6:31")]
+    [InlineData("struct Q\n    Self is M<Cur{origin p}>\n    associate Out is Cur{p}\n    public let x: Option<(Cur{$}, Q)>", "InvalidInlineLayout_Kd 3:1 | @ 6:31")]
+    [InlineData("struct Q\n    Self is M<Cur{origin p}>\n    associate Out is Cur{p}\n    public var x: (i32, Option<Cur{$}>)\n    public init() => self.x = (0, .None)", "@ 6:36")]
+    [InlineData("struct Q\n    Self is M<Cur{origin p}>\n    associate Out is Cur{p}\n    public var x: Option<Cur{$}>\n    public init() => self.x = .None\ngroup G\n    public var q: Q = Q.init()", "@ 6:30")]
+    public void APartWithAHiddenOriginIsJudgedAtEveryOtherPosition(string members, string records)
+    {
+        foreach (var (name, code) in (ReadOnlySpan<(string, string)>)[("p", "InvalidOriginBinding_Kd"), ("m", "MissingOriginBinding_Kd")])
+        {
+            Assert.Equal(records.Replace("@", code), Placed("contract M<X>\n    associate Out\n" + members.Replace("$", name) + "\nstruct Tag\n    public init() => ()"));
+        }
+    }
+
     // A rebind forms each refused part again and refuses it alike, in storage that the first pass left.
     [Trait("Purpose", "Allocation")]
     [Fact]

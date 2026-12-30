@@ -461,7 +461,8 @@ public sealed partial class Binding
         }
     }
 
-    // `type`, a Type of what a call opened for its receiver (OpenOccurrence), with the receiver's Origin at each region of `kept`, linear in its distinct parts (partForms).
+    // `type` with the Origin that `kept` has for each of its own, linear in its distinct parts (partForms): a Type of what a call opened for its receiver
+    // (OpenOccurrence), with the receiver's Origin at each region; a refused stored part's (HiddenOrigins).
     private BoundType KeepOccurrence(BoundType type, Dictionary<BoundOrigin, BoundOrigin> kept)
     {
         var query = this.partForms.Begin(this.storageVersion);
