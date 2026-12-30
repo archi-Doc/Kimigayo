@@ -646,11 +646,12 @@ public sealed partial class Binding
         var (parts, met, functions) = (new List<BoundType> { this.InView(signature[part], stated) }, new HashSet<BoundType>(ReferenceEqualityComparer.Instance), new List<BoundType>());
         for (var i = 0; i < parts.Count; i++)
         {
-            foreach (var hidden in Outer(parts[i], BoundTypeKind.AssociatedProjection).FindAll(x => met.Add(x) && Array.Exists(this.NamedOrigins(x).ToArray(), asked.Quantifies)))
+            var named = this.scopes.GetValueOrDefault(requirement.Binder!)?.Constraints is { HasTypeIdentity: true } ? Outer(parts[i], BoundTypeKind.Parameter) : [];
+            foreach (var hidden in Outer(parts[i], BoundTypeKind.AssociatedProjection).FindAll(x => Array.Exists(this.NamedOrigins(x).ToArray(), asked.Quantifies)).Concat(named).Where(met.Add).ToArray())
             {
                 var form = this.InView(hidden, stated);
-                parts.AddRange(form.Kind == BoundTypeKind.AssociatedProjection ? [] : [form]);
-                functions.AddRange(form.Kind == BoundTypeKind.AssociatedProjection ? Outer(Image(hidden), BoundTypeKind.Function) : []);
+                parts.AddRange(form.IsAbstractType ? [] : [form]);
+                functions.AddRange(form.IsAbstractType ? Outer(Image(hidden), BoundTypeKind.Function) : []);
             }
         }
 

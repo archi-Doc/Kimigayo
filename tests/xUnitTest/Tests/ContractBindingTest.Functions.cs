@@ -135,6 +135,15 @@ public partial class ContractBindingTest
     [InlineData("p: () -> FAM.(Grp).Place{u}")]
     public void ItOwesItWhateverSpellsThePlace(string inputs) => AssertShown("Work<T>{x: x, o: o}", Finder, inputs, inputs, "ref{u}/i32", "ref{y}/Array<i32>", string.Empty, Refused);
 
+    // So may a Type parameter of the requirement's own that a clause of it makes the place.
+    [Fact]
+    public void AnOwnTypeParameterMayBeThePlace()
+    {
+        var program = ShownProgram("Work<T>{x: x, o: o}", Finder, "p: ref/S", "p: ref/S", "ref{u}/i32", "ref{y}/Array<i32>", string.Empty).Replace("func show(", "func show<S>(", StringComparison.Ordinal);
+        program = program.Replace("struct First<T>", "        S is F.(Grp).Place{u}\nstruct First<T>", StringComparison.Ordinal).Replace("        $abort", "        S is Work<T>{x: y, o: u}\n        $abort", StringComparison.Ordinal);
+        CompilationTestHelper.AssertRecordsAtLines("S", program, Refused);
+    }
+
     [Theory]
     [InlineData("Work<T>{x: x, o: o} and Has", Refused)]
     [InlineData("Has and Work<T>{x: x, o: o}", Refused)]
