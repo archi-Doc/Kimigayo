@@ -10,7 +10,7 @@ Updated: 2026-12-30 (W-735).
 | [Published Copy Verdicts](<2026-11-03 Published Copy Verdicts Plan.md>) | Middle, Back | U0 to U4 are done (W-719, W-720, W-725, W-729; DECISIONS R7-M793, R7-M802); U2 is built without the plan's step and rows (R7-M802 says why). The last check is done (`artifacts/units/k-owner/plan-check/copy.md`); left are its four small items |
 | [At Operations](<2026-12-28 At Operations and Implementation Plan.md>) | Back | AT1 (Q-1750, W-721, DECISIONS R7-M784) and AT2 (Q-1751, W-731, R7-M820, R7-M821: the five forms stand beside the functions) and AT3 (Q-1802, W-735: tests, examples, benchmark programs and `Array.kimi` write the forms, and SPEC names them alone) are done; then AT4 (Q-1803, the functions go) and AT5 |
 | [Named Alias](<2026-10-16 Named Alias Declarations.md>) | Front | Step 3, begun beside step 2, for no function that landing A changes is touched by it: landing A (Q-1787: syntax, declaration, lookup, SPEC), then landing B (Q-1788: Type targets). The owner's answers DECISIONS Q107 to Q109 depart from its 2.7 |
-| [Named Conditions](<2026-12-26 Named Conditions and Implementation Plan.md>) | Middle | Step 3, begun on 2026-12-30 (DECISIONS Q57, Q82), before the unit NB6 of Named Alias: first the map of its units against today's dev (Q-1800), then its units |
+| [Named Conditions](<2026-12-26 Named Conditions and Implementation Plan.md>) | Middle | Step 3, begun on 2026-12-30 (DECISIONS Q57, Q82), before the unit NB6 of Named Alias: the map of its units is made (Q-1800); U1 (Q-1804, a restructuring) and U4a (Q-1805, `is` through value references) are being built, then U2 to U5 with SPEC (U7) in one landing, then U8. DECISIONS Q116 departs from its `CastTarget` |
 
 ## 1. G170 PlanB
 
