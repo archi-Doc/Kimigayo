@@ -8,9 +8,8 @@ using Xunit;
 namespace XunitTest;
 
 /// <summary>A5's per-part guard (SPEC 15.6.4, 5.7 Calls, 15.3.5; docs/dev/DECISIONS.md R4-M147): a call writes past a holder only where a
-/// part of it may be an exclusive reference to storage that may hold a Loan, a struct's or enum's Type argument giving Loan facts only and
-/// an owning raw layer's content read on the instance holding it; from raw C A3b no other raw layer carries a Loan (SPEC 15.6, S2-h13),
-/// so no store is left undecided by a raw layer (MirWrites.Limit and its located Unsupported_Kd went).</summary>
+/// part of it may be an exclusive reference to storage that may hold a Loan, a struct's or enum's Type argument giving Loan facts only; no
+/// raw layer carries a Loan (SPEC 15.6, S2-h13), so no store is left undecided by a raw layer.</summary>
 public sealed partial class MirBorrowsTest
 {
     // A3's listed loss P13, decided per part (DECISIONS R4-M147, which removed R4-M73's body hold): a generic loop over a local Array<T>,
@@ -532,7 +531,7 @@ public sealed partial class MirBorrowsTest
 
             struct RetW
                 public var q: raw/u8
-                public init(q: raw/u8) => self.q = q
+                public init(q: raw/u8) => unsafe => self.q = q
             func mkRetW(q: raw/u8) -> RetW => RetW.init(q: q)
             func fmkT<T, E>(dst: uniq/T, p: E, mk: (E) -> T) -> ()
                 return
@@ -767,7 +766,7 @@ public sealed partial class MirBorrowsTest
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
                 var x = PlainR.init()
-                x.p = slot@raw
+                unsafe => x.p = slot@raw
                 var o = PlainR.init()
                 fReq(Bx.init(item: x@move), o@uniq, w@raw@raw/u8)
                 usep(slot)
@@ -997,15 +996,15 @@ public sealed partial class MirBorrowsTest
     {
         var c = MirBuildTest.Compile(Prelude + """
             struct ErasedBag<T>
-                var data: raw{own}/u8
+                var data: raw/u8
                 public init() => self.data = null
                 public func put(self: uniq/Self, value: T) => ()
             struct TypedBag<T>
-                var data: raw{own}/T
+                var data: raw/T
                 public init() => self.data = null
                 public func put(self: uniq/Self, value: T) => ()
             struct KeepPhantom {origin o}
-                var data: raw{own}/u8
+                var data: raw/u8
                 public init(anchor: ref{o}/i32) => self.data = null
                 public func aim(self: uniq/Self, anchor: uniq{o}/ref{o}/i32) => ()
                 public func put(self: uniq/Self, value: ref{o}/i32) => ()
@@ -1137,11 +1136,11 @@ public sealed partial class MirBorrowsTest
     }
 
     // SPEC 5.2.1 Calls, 15.6.4 (S1-h11, S2-h2; B1a removed the write fact, S1-h12 and S1-h16): a raw layer without an Origin that a
-    // declaration writes at any depth below the holder retains nothing, as the holder's own layer does (direct), a result or storage
-    // holding a value through a raw layer only at an owning raw layer's pointee, so a call storing a borrow in the holder keeps no Loan and
+    // declaration writes at any depth below the holder retains nothing, as the holder's own layer does (direct), no result or storage
+    // holding a value through a raw layer, so a call storing a borrow in the holder keeps no Loan and
     // `z = 5` is accepted: beside a supplied argument (pairM), in a user enum's payload (enumHeld), a Tuple in a Type argument (tupleWrap),
     // a nested holder (deeper), a pair slot's argument (pairSlot) and its application `s/U` (hpu), and outside
-    // a stored part, an Array element of a Field (hold2) and a `{own}` pointee's `raw/u8` content (selfBuf); as where the parameter's
+    // a stored part, an Array element of a Field (hold2) and a raw pointee's `raw/u8` content (selfBuf); as where the parameter's
     // Type expression writes it over a Loan-free pointee (supplied, pairM2, pu, wrap).
     [Fact]
     public void ARawLayerADeclarationWritesRetainsNothing()
@@ -1215,7 +1214,7 @@ public sealed partial class MirBorrowsTest
                 public init() => self.items = [null]
                 public func put<T>(self: uniq/Self, value: T) => ()
             struct SB
-                var data: raw{own}/(raw/u8)
+                var data: raw/(raw/u8)
                 public init() => self.data = null
                 public func put<T>(self: uniq/Self, value: T) => ()
             func direct()

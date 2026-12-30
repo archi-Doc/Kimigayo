@@ -3947,8 +3947,8 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing, so x's replacement keeps short's Loan nowhere).
     [InlineData(
         "struct WriterI\n    public var p: raw/(raw/i32)\n    public var q: raw/i32\n    public init(q: raw/i32)\n" +
-        "        self.p = null\n        self.q = q\n    drop\n        unsafe => *self.p = self.q\nfunc bad(p: raw/(raw/i32)) -> i32\n" +
-        "    var short = 2\n    let r: ref/i32 = short@ref\n    var x = WriterI.init(q: null)\n    x.q = r@follow@raw\n    x.p = p\n" +
+        "        self.p = null\n        unsafe => self.q = q\n    drop\n        unsafe => *self.p = self.q\nfunc bad(p: raw/(raw/i32)) -> i32\n" +
+        "    var short = 2\n    let r: ref/i32 = short@ref\n    var x = WriterI.init(q: null)\n    unsafe => x.q = r@follow@raw\n    x.p = p\n" +
         "    x = WriterI.init(q: null)\n    short = 3\n    return 0\n",
         "")]
     [InlineData(
@@ -4212,10 +4212,10 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     }
 
     // V16: A5 on a program version it checked before allocates nothing: its sets, tables, call rows (an intrinsic's too), a raw Ref's
-    // and a `{own}` layer's reads (selfRead's beside a Loan, ownStepOnly's alone), a Chain row's closure and the dataflow keep their
+    // and a raw layer's reads (selfRead's beside a Loan, ownStepOnly's alone), a Chain row's closure and the dataflow keep their
     // storage. The record count is the form's precondition, not the allocation assertion: 7 from raw C A3a, whose raw pointer value
     // carries no Loan and no address (SPEC 5, S1-h18; S2-h5), so addressed's `y = 2` went (V, FIRST A3a; p = w@raw kept w's holder used
-    // until then). selfRead's `y = 2` stays until A3b: p, a Copy of b's `{own}` layer, still carries b's state (V by S1-h26 and
+    // until then). selfRead's `y = 2` stays until A3b: p, a Copy of b's raw layer, still carries b's state (V by S1-h26 and
     // S2-h13, ra2f's class; ST-2), and went at A3b: 6.
     [Trait("Purpose", "Allocation")]
     [Fact]

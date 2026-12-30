@@ -18,11 +18,11 @@ public sealed partial class MirBorrowsTest
             public var p: raw/Cel
             public var view: ref{a}/Cel
             public init(p: raw/Cel, r: ref{a}/Cel)
-                self.p = p
+                unsafe => self.p = p
                 self.view = r
         struct Pinned
             public var p: raw/Cel
-            public init(p: raw/Cel) => self.p = p
+            public init(p: raw/Cel) => unsafe => self.p = p
             drop => ()
         struct OwnCel {origin a}
             public var cel: Cel
@@ -42,14 +42,14 @@ public sealed partial class MirBorrowsTest
             public var p: raw/Cel
             public var view: ref{a}/Cel
             public init(p: raw/Cel, r: ref{a}/Cel)
-                self.p = p
+                unsafe => self.p = p
                 self.view = r
                 unsafe => self.view = (*self.p)@ref
         struct PinUniq {origin a}
             public var p: raw/Cel
             public var w: uniq{a}/Cel
             public init(p: raw/Cel, w: uniq{a}/Cel)
-                self.p = p
+                unsafe => self.p = p
                 self.w = w
                 unsafe => self.w = (*self.p)@uniq
         struct Lent {origin a}
@@ -77,7 +77,7 @@ public sealed partial class MirBorrowsTest
                 seeCel(m.view)
             func ownMoved(r0: ref/Cel)
                 var h = OwnCel.init(r0)
-                h.p = h.cel@raw
+                unsafe => h.p = h.cel@raw
                 unsafe => h.view = (*h.p)@ref
                 let m = h@move
                 seeCel(m.view)
@@ -133,7 +133,7 @@ public sealed partial class MirBorrowsTest
     // by a raw pointer carries only its new Loan: `p = s@raw` carries no Loan and reaches no holder (SPEC 5, S1-h18; S2-h5), and the anchor
     // recovers no owner or Loan (5.2.2), so parentThroughRaw's `x.n = 3` is valid from raw C A3a (its record until then rested on s's
     // address and the Reborrow's parent position past `(*p)`). Where a raw Place's storage is reached through an own step, the Move of its
-    // owner is no Loan conflict (anchoredStore's `{own}` storage, anchoredPayload's object payload; SPEC 5.2.1: a pointer formed
+    // owner is no Loan conflict (anchoredStore's raw storage, anchoredPayload's object payload; SPEC 5.2.1: a pointer formed
     // through an own step has no Loan, raw-c A1).
     [Fact]
     public void PlacesDerivedFromTheAnchorAndSafeBorrowsStillConflict()
@@ -149,7 +149,7 @@ public sealed partial class MirBorrowsTest
                     seeCel(m.view)
                 func derivedWrite(r0: ref/Cel)
                     var h = OwnCel.init(r0)
-                    h.p = h.cel@raw
+                    unsafe => h.p = h.cel@raw
                     unsafe
                         let v = (*h.p)@uniq
                         let w = v@follow@ref
@@ -171,7 +171,7 @@ public sealed partial class MirBorrowsTest
                         setI(e)
                 func anchoredPayload()
                     var h = ObjPin.init(Cel.init()@obj)
-                    h.p = h.o@follow@raw
+                    unsafe => h.p = h.o@follow@raw
                     unsafe
                         let v = (*h.p)@ref
                         let m = h@move

@@ -22,7 +22,7 @@ internal static class KernelSources
             init(next: usize, end: usize, screen: raw/u16)
                 self.next = next
                 self.end = end
-                self.screen = screen
+                unsafe => self.screen = screen
                 self.cell = 0
                 self.ticks = 0
 

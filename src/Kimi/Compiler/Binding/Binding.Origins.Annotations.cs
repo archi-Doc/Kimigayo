@@ -628,8 +628,7 @@ public sealed partial class Binding
         }
 
         this.StateAround(variable); // As BindVariable's demand.
-        return this.WrittenLocalType(annotation, local.Scope) is { } written && this.SummaryOf(written) is var origins &&
-            !Omits(origins.Nodes, annotation) && !Omits(origins.RawNodes, annotation);
+        return this.WrittenLocalType(annotation, local.Scope) is { } written && !Omits(this.SummaryOf(written).Nodes, annotation);
 
         static bool Omits(BoundOrigin[] origins, Koto annotation)
         {
@@ -1053,7 +1052,7 @@ public sealed partial class Binding
     // null: before Final every deferred atom, at Final a refuted one.
     private BoundOrigin? DeferredAtomIn(BoundType type)
     {
-        if (!type.CarriesAnyOrigin)
+        if (!type.CarriesOrigin)
         {
             return null;
         }

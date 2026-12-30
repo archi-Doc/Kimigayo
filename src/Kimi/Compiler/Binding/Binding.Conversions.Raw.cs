@@ -46,12 +46,11 @@ public sealed partial class Binding
 
         Complete(conversion.Right, borrowed);
         HirTables.WriteConversion(conversion, ConversionBinding.Address);
-        return Complete(conversion, this.types.Pointer(stored, null));
+        return Complete(conversion, this.types.Pointer(stored));
     }
 
     // SPEC 5.4, 5.5: a pointer converts to another pointer Type or usize, and usize to a pointer, by the adaptation table's Pointer row
-    // (ExplicitAdaptationPlan.PointerOperation, CheckAdaptationCase). SPEC 5.7 (S1-h44): no operand states a raw Origin, so the result is
-    // the target.
+    // (ExplicitAdaptationPlan.PointerOperation, CheckAdaptationCase); the result is the target.
     private BoundType? CompletePointerConversion(ConversionKoto conversion, BindingScope scope, BoundType source, BoundType target)
     {
         // SPEC 5.4: an Origin that the target omits is the operand's where the two Types are the same, Origins aside; elsewhere it is inferred.

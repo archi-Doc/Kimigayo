@@ -46,9 +46,9 @@ public partial class OriginRedesignTest
         Assert.Equal((form, types), (form, string.Join(", ", function.Parameters.Select(static x => x.Type).Append(function.ReturnType!).Select(x => c.Binding.HoverTypeName(x.TypeOf()!)))));
     }
 
-    // SPEC 5.7: an owning raw layer shows its mark. A constructor's receiver is `self`, and an inferred region its place: no name.
+    // SPEC 5.7: a raw layer shows no Origin. A constructor's receiver is `self`, and an inferred region its place: no name.
     [Theory]
-    [InlineData("struct B {origin b}\n    let data: raw{own}/ref{b}/u8", "data", "raw{own}/ref{b}/u8")]
+    [InlineData("struct B {origin b}\n    let data: raw/ref{b}/u8", "data", "raw/ref{b}/u8")]
     [InlineData("func f(x: ref/i32) -> i32\n    let v = S.init(x)\n    return v.v@follow", "v", "S{<inference origin at 5:5>}")]
     [InlineData("func f(x: ref/i32) -> i32\n    let v: S{x} = S.init(x)\n    return v.v@follow", "v", "S{x}")]
     public void HoverShowsTheOriginsOfAVariable(string source, string name, string type)

@@ -17,7 +17,7 @@ public sealed partial class MirDropTest
     // the audit counts one allocation, one release and one byte per value. It follows each program, so a body the program names comes
     // first among the bodies of that name.
     private const string Counted = "struct Counted\n    let name: string\n    let data: raw/u8\n    public init(name: string)\n" +
-        "        self.name = name@move\n        self.data = Raw.allocate<u8>(1)\n    drop\n        Console.writeLine(self.name)\n" +
+        "        self.name = name@move\n        unsafe => self.data = Raw.allocate<u8>(1)\n    drop\n        Console.writeLine(self.name)\n" +
         "        unsafe => Raw.release(self.data)\nfunc consume(c: Counted) => ()\n";
 
     // The verdicts in class order; Elide, which writes nothing, belongs to every class.

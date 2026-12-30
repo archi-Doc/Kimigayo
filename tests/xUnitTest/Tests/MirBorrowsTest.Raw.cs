@@ -36,7 +36,7 @@ public sealed partial class MirBorrowsTest
         func usep<T>(p: raw/T) => ()
         struct RawBox {origin a}
             public var p: raw/ref{a}/i32
-            public init(p: raw/ref{a}/i32) => self.p = p
+            public init(p: raw/ref{a}/i32) => unsafe => self.p = p
         func storeRaw(b: uniq/RawBox{origin a}, x: ref{a}/i32)
             unsafe => Raw.initialize(b.p, x)
         func storeRawV(b: RawBox{origin a}, x: ref{a}/i32)
@@ -49,11 +49,11 @@ public sealed partial class MirBorrowsTest
             unsafe => Raw.initialize(b.p, x)
         struct Cursor<T>
             public var p: raw/T
-            public init(p: raw/T) => self.p = p
+            public init(p: raw/T) => unsafe => self.p = p
         func setC(c: uniq/Cursor<ref{origin a}/i32>, x: ref{a}/i32)
             unsafe => Raw.initialize(c.p, x)
         struct Buf<T>
-            internal var data: raw{own}/T
+            internal var data: raw/T
             internal var length: isize
             public init(capacity: isize)
                 unsafe => self.data = Raw.allocate<T>(capacity)
@@ -70,12 +70,12 @@ public sealed partial class MirBorrowsTest
             public var p: raw/ref{a}/i32
             public init(r: ref{a}/i32, p: raw/ref{a}/i32)
                 self.r = r
-                self.p = p
+                unsafe => self.p = p
         func make(r: ref{origin a}/i32) -> Hid{a}
             let cell: raw/ref{a}/i32 = Raw.allocate(1)
             return Hid.init(r: r, p: cell)
         func fill(h: uniq/Hid{origin a})
-            h.p = Raw.allocate(1)
+            unsafe => h.p = Raw.allocate(1)
         func addr(v: uniq/i64) -> raw/i64 => v@follow@raw
         func deref2(p: raw/ref{origin a}/i32) -> ref{a}/i32
             unsafe => return *p
@@ -92,7 +92,7 @@ public sealed partial class MirBorrowsTest
             public var h: obj/Cell
             public init(h: obj/Cell) => self.h = h@move
         struct Store
-            internal var data: raw{own}/i32
+            internal var data: raw/i32
             public init()
                 unsafe => self.data = Raw.allocate<i32>(1)
             drop
@@ -110,7 +110,7 @@ public sealed partial class MirBorrowsTest
             public var q: raw/u8
             public init(q: raw/u8)
                 self.p = null
-                self.q = q
+                unsafe => self.q = q
         func writeVia(x: Plain)
             unsafe => *x.p = x.q
         func writeViaRef(x: uniq/Plain)
@@ -229,7 +229,7 @@ public sealed partial class MirBorrowsTest
 
     // SPEC 5.7 Calls, 15.6, 15.6.4 (G160 (a), (c), (d); D6, D10; DECISIONS R4-M116 S2): a result whose Type stores a raw Field stating no
     // Origin is tied to no argument (a hidden pointer, condition 5), so such a holder's pointer reaches storage the body does not own. V
-    // from B1a (S2-h2: a result or storage holds a value through a raw layer only at an owning raw layer's pointee; S2-h3: a raw argument
+    // from B1a (S2-h2: no result or storage holds a value through a raw layer that no Field declares; S2-h3: a raw argument
     // retains nothing): a call storing through such a raw Field keeps nothing there, by uniq (byUniq), by value (byValue), past two uniq
     // layers (twoLayers' `x = 5`), in a Tuple holder (inTuple) and through a cursor built from w@raw (cursorLive), so each is valid.
     // twoLayers' `var b` (the call's store of what a read through the outer layer carries, b's Loan, into the untied cell) went at raw C
@@ -306,7 +306,7 @@ public sealed partial class MirBorrowsTest
                     var w: ref/i32 = y@ref
                     var slot: raw/u8 = null
                     var x = Plain.init(q: w@raw@raw/u8)
-                    x.p = slot@raw
+                    unsafe => x.p = slot@raw
                     writeVia(x@move)
                     y = 5
                     usep(slot)
@@ -315,7 +315,7 @@ public sealed partial class MirBorrowsTest
                     var w: ref/i32 = y@ref
                     var slot: raw/u8 = null
                     var x = Plain.init(q: null)
-                    x.p = slot@raw
+                    unsafe => x.p = slot@raw
                     writeVia2(x@move, w@raw@raw/u8)
                     y = 5
                     usep(slot)
@@ -332,7 +332,7 @@ public sealed partial class MirBorrowsTest
                     var w: ref/i32 = y@ref
                     var slot: raw/u8 = null
                     var x = Writer.init(q: w@raw@raw/u8)
-                    x.p = slot@raw
+                    unsafe => x.p = slot@raw
                     consumeW(x@move)
                     y = 5
                     usep(slot)
@@ -341,7 +341,7 @@ public sealed partial class MirBorrowsTest
                     var w: ref/i32 = y@ref
                     var slot: raw/u8 = null
                     var x = Writer.init(q: w@raw@raw/u8)
-                    x.p = slot@raw
+                    unsafe => x.p = slot@raw
                     consume(x@move)
                     y = 5
                     usep(slot)
@@ -350,7 +350,7 @@ public sealed partial class MirBorrowsTest
                     var w: ref/i32 = y@ref
                     var slot: raw/u8 = null
                     var x = Writer.init(q: w@raw@raw/u8)
-                    x.p = slot@raw
+                    unsafe => x.p = slot@raw
                     var a: Array<Writer> = []
                     a.append(x@move)
                     consume(a@move)
@@ -361,7 +361,7 @@ public sealed partial class MirBorrowsTest
                     var w: ref/i32 = y@ref
                     var slot: raw/u8 = null
                     var x = Plain.init(q: null)
-                    x.p = slot@raw
+                    unsafe => x.p = slot@raw
                     writeO(.Some(x@move), w@raw@raw/u8)
                     y = 5
                     usep(slot)
@@ -370,7 +370,7 @@ public sealed partial class MirBorrowsTest
                     var w: ref/i32 = y@ref
                     var slot: raw/u8 = null
                     var x = Plain.init(q: null)
-                    x.p = slot@raw
+                    unsafe => x.p = slot@raw
                     writeBP(Bx.init(item: x@move), w@raw@raw/u8)
                     y = 5
                     usep(slot)
@@ -379,7 +379,7 @@ public sealed partial class MirBorrowsTest
                     var w: ref/i32 = y@ref
                     var slot: raw/u8 = null
                     var x = Plain.init(q: null)
-                    x.p = slot@raw
+                    unsafe => x.p = slot@raw
                     var a: Array<Plain> = []
                     a.append(x@move)
                     writeA(a@move, w@raw@raw/u8)
@@ -397,7 +397,7 @@ public sealed partial class MirBorrowsTest
                     var w: ref/i32 = y@ref
                     var slot: raw/u8 = null
                     var x = Plain.init(q: null)
-                    x.p = slot@raw
+                    unsafe => x.p = slot@raw
                     writeG(Bx.init(item: x@move), w@raw@raw/u8)
                     usep(slot)
                     y = 5
@@ -406,7 +406,7 @@ public sealed partial class MirBorrowsTest
                     var w: ref/i32 = y@ref
                     var slot: raw/u8 = null
                     var x = Plain.init(q: null)
-                    x.p = slot@raw
+                    unsafe => x.p = slot@raw
                     writeBP(Bx.init(item: x@move), w@raw@raw/u8)
                     usep(slot)
                     y = 5
@@ -415,7 +415,7 @@ public sealed partial class MirBorrowsTest
                     var w: ref/i32 = y@ref
                     var slot: raw/u8 = null
                     var x = Outer.init(inner: Plain.init(q: w@raw@raw/u8))
-                    x.inner.p = slot@raw
+                    unsafe => x.inner.p = slot@raw
                     writeDeep(x@move)
                     usep(slot)
                     y = 5
@@ -431,7 +431,7 @@ public sealed partial class MirBorrowsTest
                     var w: ref/i32 = y@ref
                     var slot: raw/u8 = null
                     var x = Plain.init(q: null)
-                    x.p = slot@raw
+                    unsafe => x.p = slot@raw
                     writeVia(x@move)
                     y = 5
                     usep(slot)
@@ -440,7 +440,7 @@ public sealed partial class MirBorrowsTest
                     var w: ref/i32 = y@ref
                     var slot: raw/u8 = null
                     var x = Writer.init(q: null)
-                    x.p = slot@raw
+                    unsafe => x.p = slot@raw
                     consume(x@move)
                     y = 5
                     usep(slot)
@@ -450,8 +450,8 @@ public sealed partial class MirBorrowsTest
     // that argument's own value, so a raw layer without an Origin that the call writes through it never keeps the keeper's Loan, and
     // `usep(slot)` is valid (keeperOk, keeperTupOk, as uBad's `usep(slot)`). Safe storage that can hold a part or a borrow formed through
     // the argument keeps its Loans, and a stated layer retains as its borrow would (5.7 Calls, PLAN G339). V from B1a (S2-h3: a raw
-    // argument retains nothing; S2-h2: a raw layer is no borrow in what may retain it, and a result holds a value through a raw layer only
-    // at an owning raw layer's pointee): a keeper reached past a dereference (keeperBorrowedBad) or behind a borrow a by-value argument
+    // argument retains nothing; S2-h2: a raw layer is no borrow in what may retain it, and a result holds no value through a raw
+    // layer): a keeper reached past a dereference (keeperBorrowedBad) or behind a borrow a by-value argument
     // holds (keeperChainBad), another argument's raw storage (keeperOtherBad) and a raw result (keeperResultBad) keep nothing, so each is
     // valid. So is keeperTupResultBad, whose raw result x carries no Loan (V by S2-h13, FIRST A3b; ST-2's E clause ends).
     [Fact]
@@ -535,7 +535,7 @@ public sealed partial class MirBorrowsTest
                     var cell: raw/u8 = null
                     var slot: raw/(raw/u8) = cell@raw
                     var a: Array<E3> = []
-                    a.append(.A(slot@raw))
+                    unsafe => a.append(.A(slot@raw))
                     put(slot, w@raw@raw/u8)
                     usep(cell)
                     y = 5
@@ -545,7 +545,7 @@ public sealed partial class MirBorrowsTest
                     var cell: raw/u8 = null
                     var slot: raw/(raw/u8) = cell@raw
                     var a: Array<E3> = []
-                    a.append(.A(slot@raw))
+                    unsafe => a.append(.A(slot@raw))
                     put(slot, w@raw@raw/u8)
                     y = 5
                     usep(cell)
@@ -555,7 +555,7 @@ public sealed partial class MirBorrowsTest
                     var cell: raw/u8 = null
                     var slot: raw/(raw/u8) = cell@raw
                     var d: Dictionary<i32, E3> = [:]
-                    _ = d.insertOrReplace(1, .A(slot@raw))
+                    unsafe => _ = d.insertOrReplace(1, .A(slot@raw))
                     put(slot, w@raw@raw/u8)
                     usep(cell)
                     y = 5
@@ -565,7 +565,7 @@ public sealed partial class MirBorrowsTest
                     var cell: raw/u8 = null
                     var slot: raw/(raw/u8) = cell@raw
                     var d: Dictionary<i32, E3> = [:]
-                    _ = d.insertOrReplace(1, .A(slot@raw))
+                    unsafe => _ = d.insertOrReplace(1, .A(slot@raw))
                     put(slot, w@raw@raw/u8)
                     y = 5
                     usep(cell)
@@ -575,7 +575,7 @@ public sealed partial class MirBorrowsTest
                     var cell: raw/u8 = null
                     var slot: raw/(raw/u8) = cell@raw
                     var x = P3.init()
-                    x.p = slot@raw
+                    unsafe => x.p = slot@raw
                     var a: Array<P3> = []
                     a.append(x@move)
                     put(slot, w@raw@raw/u8)
@@ -587,7 +587,7 @@ public sealed partial class MirBorrowsTest
                     var cell: raw/u8 = null
                     var slot: raw/(raw/u8) = cell@raw
                     var x = P3.init()
-                    x.p = slot@raw
+                    unsafe => x.p = slot@raw
                     var a: Array<P3> = []
                     a.append(x@move)
                     put(slot, w@raw@raw/u8)
@@ -723,7 +723,7 @@ public sealed partial class MirBorrowsTest
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
                 var x = Plain.init(q: w@raw@raw/u8)
-                x.p = slot@raw
+                unsafe => x.p = slot@raw
                 writeVia(x@move)
                 usep(slot)
                 y = 5
@@ -732,7 +732,7 @@ public sealed partial class MirBorrowsTest
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
                 var x = Plain.init(q: w@raw@raw/u8)
-                x.p = slot@raw
+                unsafe => x.p = slot@raw
                 writeViaRef(x@uniq)
                 usep(slot)
                 y = 5
@@ -741,7 +741,7 @@ public sealed partial class MirBorrowsTest
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
                 var x = Writer.init(q: w@raw@raw/u8)
-                x.p = slot@raw
+                unsafe => x.p = slot@raw
                 consume(x@move)
                 usep(slot)
                 y = 5
@@ -750,7 +750,7 @@ public sealed partial class MirBorrowsTest
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
                 var x = Writer.init(q: w@raw@raw/u8)
-                x.p = slot@raw
+                unsafe => x.p = slot@raw
                 var a: Array<Writer> = []
                 a.append(x@move)
                 consume(a@move)
@@ -761,7 +761,7 @@ public sealed partial class MirBorrowsTest
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
                 var x = Plain.init(q: null)
-                x.p = slot@raw
+                unsafe => x.p = slot@raw
                 writeVia2(x@move, w@raw@raw/u8)
                 usep(slot)
                 y = 5
@@ -770,7 +770,7 @@ public sealed partial class MirBorrowsTest
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
                 var x = Outer.init(inner: Plain.init(q: null))
-                x.inner.p = slot@raw
+                unsafe => x.inner.p = slot@raw
                 writeDeepQ(x@move, w@raw@raw/u8)
                 usep(slot)
                 y = 5
@@ -779,7 +779,7 @@ public sealed partial class MirBorrowsTest
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
                 var x = Plain.init(q: null)
-                x.p = slot@raw
+                unsafe => x.p = slot@raw
                 let e: E2 = .B(x@move)
                 writeE(e@move, w@raw@raw/u8)
                 usep(slot)
@@ -789,7 +789,7 @@ public sealed partial class MirBorrowsTest
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
                 var x = Plain.init(q: null)
-                x.p = slot@raw
+                unsafe => x.p = slot@raw
                 writeO(.Some(x@move), w@raw@raw/u8)
                 usep(slot)
                 y = 5
@@ -798,7 +798,7 @@ public sealed partial class MirBorrowsTest
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
                 var b = Bx.init(item: Plain.init(q: null))
-                b.item.p = slot@raw
+                unsafe => b.item.p = slot@raw
                 writeG(b@move, w@raw@raw/u8)
                 usep(slot)
                 y = 5
@@ -807,7 +807,7 @@ public sealed partial class MirBorrowsTest
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
                 var b = Bx.init(item: Plain.init(q: null))
-                b.item.p = slot@raw
+                unsafe => b.item.p = slot@raw
                 writeBP(b@move, w@raw@raw/u8)
                 usep(slot)
                 y = 5
@@ -816,7 +816,7 @@ public sealed partial class MirBorrowsTest
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
                 var x = Plain.init(q: null)
-                x.p = slot@raw
+                unsafe => x.p = slot@raw
                 var a: Array<Plain> = []
                 a.append(x@move)
                 writeA(a@move, w@raw@raw/u8)
@@ -831,13 +831,13 @@ public sealed partial class MirBorrowsTest
         Assert.True(analyzed.Accepts, MinimalEmissionTest.Problems(analyzed));
     }
 
-    // SPEC 5.7 Reading a Field, 5.2.1 (G184, `{own}`): a pointer read from a `{own}` Field gives a pointer without an Origin,
+    // SPEC 5.7 Reading a Field, 5.2.1 (G184): a pointer read from a raw Field gives a pointer without an Origin,
     // which carries no Loan and reaches no holder (SPEC 5, S1-h18, h26), so a Loan pushed into the buffer and read back through it, directly
     // or through a borrow of the buffer, keeps nothing live: direct and throughRef are valid, with undefined behavior by condition 5 (V,
     // FIRST raw C A3a; F8, each erred at `y = 5` until then); a dead buffer is valid; the Loan the buffer keeps is checked while it lives
     // (live, I by B1a's Calls).
     [Fact]
-    public void ADuringSelfLayerKeepsItsOwnLoanOnly()
+    public void ARawFieldKeepsItsHoldersLoanOnly()
         => Assert.Equal(
             ["live: y = 5"],
             Problems(RawShapes + """
@@ -971,13 +971,13 @@ public sealed partial class MirBorrowsTest
                     public var q: raw/u8
                     public init(q: raw/u8)
                         self.p = null
-                        self.q = q
+                        unsafe => self.q = q
                 enum Eq
                     A(raw/u8)
                     B
                 struct Inq
                     public var q: raw/u8
-                    public init(q: raw/u8) => self.q = q
+                    public init(q: raw/u8) => unsafe => self.q = q
                 struct Nq
                     public var inner: Inq
                     public init(q: raw/u8) => self.inner = Inq.init(q: q)
@@ -986,7 +986,7 @@ public sealed partial class MirBorrowsTest
                     public var q: raw/u8
                     public init(v: T, q: raw/u8)
                         self.v = v@move
-                        self.q = q
+                        unsafe => self.q = q
                 struct G2q<T>
                     public var v: T
                     public init(v: T) => self.v = v@move
@@ -1095,7 +1095,7 @@ public sealed partial class MirBorrowsTest
                     let w = y@follow@ref
                     var cell = Inq.init(q: null)
                     var v = Inq.init(q: null)
-                    v.q = w@raw@raw/u8
+                    unsafe => v.q = w@raw@raw/u8
                     unsafe => Raw.initialize(cell@raw, v@move)
                     y@follow = 5
                     inspect(cell@ref)
@@ -1103,7 +1103,7 @@ public sealed partial class MirBorrowsTest
                     let w = y@follow@ref
                     var cell = Inq.init(q: null)
                     var v = Inq.init(q: null)
-                    v.q = w@raw@raw/u8
+                    unsafe => v.q = w@raw@raw/u8
                     unsafe => Raw.initialize(cell@raw, v@move)
                     y@follow = 5
                 func localCellCtorBad(y: uniq/i32)
@@ -1116,7 +1116,7 @@ public sealed partial class MirBorrowsTest
                     var x = Inq.init(q: null)
                     let r = x@uniq
                     var v = Inq.init(q: null)
-                    v.q = w@raw@raw/u8
+                    unsafe => v.q = w@raw@raw/u8
                     r@follow = v@move
                     y@follow = 5
                     usep(x.q)
@@ -1125,7 +1125,7 @@ public sealed partial class MirBorrowsTest
                     var x = Inq.init(q: null)
                     let r = x@uniq
                     var v = Inq.init(q: null)
-                    v.q = w@raw@raw/u8
+                    unsafe => v.q = w@raw@raw/u8
                     r@follow = v@move
                     usep(x.q)
                     y@follow = 5
@@ -1233,13 +1233,13 @@ public sealed partial class MirBorrowsTest
                     public init() => self.q = null
                 struct Box
                     public var q: raw/i32
-                    public init(q: raw/i32) => self.q = q
+                    public init(q: raw/i32) => unsafe => self.q = q
                 struct Writer
                     public var p: raw/(raw/u8)
                     public var q: raw/u8
                     public init(q: raw/u8)
                         self.p = null
-                        self.q = q
+                        unsafe => self.q = q
                     public func flush(self: uniq/Self)
                         unsafe => *self.p = self.q
                     drop
@@ -1249,7 +1249,7 @@ public sealed partial class MirBorrowsTest
                     public var q: raw/u8
                     public init(q: raw/u8)
                         self.p = null
-                        self.q = q
+                        unsafe => self.q = q
                     public func peek(self: ref/Self)
                         unsafe => *self.p = self.q
                 struct RW {origin a}
@@ -1297,10 +1297,11 @@ public sealed partial class MirBorrowsTest
                     let r = y@ref
                     let p = r@follow@raw
                     var s = Cell.init()
-                    let old = s.q@exchange(p)
-                    s.q = null
-                    y = 5
-                    usep(old)
+                    unsafe
+                        let old = s.q@exchange(p)
+                        s.q = null
+                        y = 5
+                        usep(old)
                 func exchangeRawBoxOk()
                     var y: i32 = 1
                     let r = y@ref
@@ -1396,7 +1397,7 @@ public sealed partial class MirBorrowsTest
                     let w = y@follow@ref
                     var slot: raw/u8 = null
                     var x = Writer.init(q: null)
-                    x.p = slot@raw
+                    unsafe => x.p = slot@raw
                     var h = (x@uniq, w@raw@raw/u8)
                     let rr = h@uniq
                     rr@follow.0@follow.flush()
@@ -1454,7 +1455,7 @@ public sealed partial class MirBorrowsTest
                     var y: i32 = 1
                     let v = y@ref
                     var x = RW.init(r: v)
-                    x.p = slot@raw
+                    unsafe => x.p = slot@raw
                     var h = (x@uniq, v)
                     h.0@follow.flush()
                     y = 5
@@ -1465,7 +1466,7 @@ public sealed partial class MirBorrowsTest
                     var y: i32 = 1
                     let v = y@ref
                     var x = RW.init(r: v)
-                    x.p = slot@raw
+                    unsafe => x.p = slot@raw
                     var h = (x@uniq, 0)
                     h.0@follow.flush()
                     y = 5
@@ -1476,7 +1477,7 @@ public sealed partial class MirBorrowsTest
                     var y: i32 = 1
                     let v = y@ref
                     var x = RW.init(r: v)
-                    x.p = slot@raw
+                    unsafe => x.p = slot@raw
                     var h = (x@uniq, v)
                     let rr = h@uniq
                     rr@follow.0@follow.flush()
@@ -1490,7 +1491,7 @@ public sealed partial class MirBorrowsTest
                     var q: i32 = 3
                     let u = q@ref
                     var x = RW.init(r: v)
-                    x.p = slot@raw
+                    unsafe => x.p = slot@raw
                     var x2 = RW.init(r: u)
                     var h = (x@uniq, v)
                     var h2 = (x2@uniq, u)
@@ -1508,7 +1509,7 @@ public sealed partial class MirBorrowsTest
                     var q: i32 = 3
                     let u = q@ref
                     var x = RW.init(r: v)
-                    x.p = slot@raw
+                    unsafe => x.p = slot@raw
                     var x2 = RW.init(r: u)
                     var h = (x@uniq, v)
                     var rr = h@uniq
@@ -1522,14 +1523,14 @@ public sealed partial class MirBorrowsTest
     // Place enclosing a raw layer inline (also inside a nested Tuple) is read element by element and carries its owner's own-step
     // entry (enclosingCopy, enclosingOnly, arrayCopy, nestedCopy); a Borrow of a layer's Place or of an enclosing one issues its Loan, and a read through it is placed by its exact lent position (layerRef, enclosingRef; arrayRef
     // reads none), carrying its parents whole (SPEC 15.6 Holders): layerRef's read carries y's Loan, which b holds, into the generic
-    // call; under the owner's O-529 (a) that Loan is b's own `{own}` content and ends with b, which ends first, so y's end
+    // call; under the owner's O-529 (a) that Loan is b's own and ends with b, which ends first, so y's end
     // conflicts only where b outlives y and is used after it (layerOutlived; the Middle's ruling on G415-N3 b2's stop, 11-28, which
     // supersedes Z5-R1's layerRef label; I by SPEC 15.6 Liveness: r, a borrow of b's raw part b.data, carries a Loan on a Place overlapping
     // b, so using r uses b, raw-c ruling 88), not where b outlives y unused after it (layerEnded, the dropless twin of the Front's
     // dropAfterEndBad: Buf declares no `drop`, so its end observes no Loan, SPEC 15.6.6; V, a family-1 acceptance move under O-529 (a));
     // a Borrow of the holder, a read of the layer through it, a read of an element and of a scalar beside the layer are precise.
     [Fact]
-    public void ACopyOrBorrowOfADuringSelfLayersEnclosingPlaceIsPrecise()
+    public void ACopyOrBorrowOfARawFieldsEnclosingPlaceIsPrecise()
     {
         var c = MirBuildTest.Compile(Prelude + RawShapes + """
             struct Arrs
@@ -1639,7 +1640,7 @@ public sealed partial class MirBorrowsTest
     public void AnEnclosingPlacesCopyOrMoveCarriesItsLayer(string id, string lines, string expected)
         => Assert.Equal(OwnStepExpected(id, expected), OwnStepProblems(id, lines));
 
-    // Z5-R2's B1 (SPEC 5.7's Origin table, 15.6 Holders): a reference stored beside the owner of a `{own}` layer in the same root
+    // Z5-R2's B1 (SPEC 5.7's Origin table, 15.6 Holders): a reference stored beside the owner of a raw layer in the same root
     // keeps its exact lender, whatever reads the owner's layer (an enclosing Copy, ex2; the layer's own read, q12, ex2p, q12w), and a raw
     // pointer to the reference's own position (rv1: `tt.1@raw`) carries no Loan (SPEC 5, S1-h18): nothing conflicts while x is used, and
     // the valid programs are accepted. q12's `d` went at A3b (p = `tt.0.pair.0`, a raw pointer, carries no Loan: V by S2-h13).
@@ -1652,7 +1653,7 @@ public sealed partial class MirBorrowsTest
     public void AReferenceBesideALayerKeepsItsLender(string id, string lines, string expected)
         => Assert.Equal(OwnStepExpected(id, expected), OwnStepProblems(id, lines));
 
-    // Z5-R1 (SPEC 15.6 Holders, 5.7 Reading a Field through a dereference, 5.2.1 (3); G1276; G1301): a read of a `{own}` layer or
+    // Z5-R1 (SPEC 15.6 Holders, 5.7 Reading a Field through a dereference, 5.2.1 (3); G1276; G1301): a read of a raw layer or
     // of an enclosing Place through a dereference carries its layer, the content of what the dereference goes through, and a raw pointer
     // read there carries no Loan and reaches no holder (SPEC 5, S1-h18, h26: Reading a Field gives a pointer without an Origin): V-h18, so
     // the owner's Move, write or Borrow under it records nothing where the read value is a raw pointer no one dereferences (the rows whose
@@ -1791,13 +1792,13 @@ public sealed partial class MirBorrowsTest
     [InlineData("ist", "")] // I until raw C A3a; V by S1-h18 (x, a raw pointer read past the call's result or reference, carries no Loan), FIRST raw C A3a (design §4.1)
     [InlineData("vst", "")] // V: ist with h dead at `b@move`
     [InlineData("rbc3v", "")] // V: a Reborrow chain, x dead at `b@move`
-    [InlineData("vws", "UnsafeBlockRequired_Kd: b.data = fresh")] // I by SPEC 5.7 h31 (a write of a non-null source to an owning raw layer's Place outside an unsafe context), an independent record
+    [InlineData("vws", "UnsafeBlockRequired_Kd: b.data = fresh")] // I by SPEC 5.7 (a write of a non-null source to a raw layer of a Field outside an unsafe context), an independent record
     public void ALayerReadThroughACallsResultCarriesNoRawLoan(string id, string records)
         => Assert.Equal(records.Length == 0 ? [] : records.Split(" | "), RawPointerSyntaxTest.Records(LentShapes + PickR + UnplacedReads[id]));
 
     // G1301 U1d (its design section 3, Store cycles; Revision 2d R2, Revision 2e Note 1): borrows stored from one another round a loop
     // through an owning handle's payload keep their own spans, their stores outside the cycle with the cycle's open candidate (SPEC 6.2
-    // permits the reach; 15.6 Holders, 5.7). The read x is Node's `data: raw{own}/u8`, a raw pointer whose value carries no Loan
+    // permits the reach; 15.6 Holders, 5.7). The read x is Node's `data: raw/u8`, a raw pointer whose value carries no Loan
     // and reaches no holder (SPEC 5, S1-h18, h26), so neither h@move (cyo) nor k@move (cyw) conflicts while x is used: both are valid
     // from raw C A3a (FIRST A3a; until then cyo erred by h's closed, direct own-step entry and cyw by the cycle's open candidate), as cyov,
     // with x dead at the move, is.
@@ -1839,7 +1840,7 @@ public sealed partial class MirBorrowsTest
         Assert.Empty(Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd]));
     }
 
-    // V16 (SPEC 5.2.1; raw-c A1, M3; raw C A3a): a view that reads a `{own}` layer N times holds no Loan (each read gives a raw
+    // V16 (SPEC 5.2.1; raw-c A1, M3; raw C A3a): a view that reads a raw layer N times holds no Loan (each read gives a raw
     // pointer, which carries none, S1-h18, h26), so it runs no stratum: it makes no Loan set at any N (equal bytes), and its work grows
     // linearly (a work bound; the own-step entries and the address pre-pass went at A3a).
     [Fact]
@@ -1900,7 +1901,7 @@ public sealed partial class MirBorrowsTest
     }
 
     // SPEC 15.6.4 (raw C plan B1a; DECISIONS R4-M131 Q4 (a), BU-40, R4-M138): V from B1a (S2-h3: a raw argument retains nothing, however
-    // many raw layers it has; S2-h2: a result or storage holds a value through a raw layer only at an owning raw layer's pointee): no chain
+    // many raw layers it has; S2-h2: no result or storage holds a value through a raw layer that no Field declares): no chain
     // of reads through a raw argument is retained, so a pointee two or more raw reads deep keeps no Loan when a holder on the way is
     // replaced after the call: a result two raw layers below the argument (getRRRRepl, also through a reference, getRFRRepl), a raw slot
     // written from them (fRRRRepl), the written argument read through itself (unlinkRBad), a lent result three raw layers deep (lend3Repl),
@@ -1957,12 +1958,11 @@ public sealed partial class MirBorrowsTest
     public void ABareRawLeavesNoLoan()
         => Assert.Empty(Problems("func rawWrite()\n    var h = 1\n    let p = h@raw\n    h = 2\n    _ = p == null\n"));
 
-    // SPEC 15.6.4, 5.7, 5.2 (PLAN G415; DECISIONS BU-91): an owning raw layer's pointee is stored content of the holding value, so a borrow
-    // `at` forms within the storage a receiver holds through a `{own}` raw layer, punned to another Type than its pointee's, keeps
-    // the receiver's Loan: each errs at the free while the result lives (punRefUse also at `b@uniq`; punStoreUse through a stored local,
-    // punHolderAssign in the holder's own Tuple). Rule R (SPEC 15.6.4, the signature alone; DECISIONS Q34): `at`'s result has self's
-    // Origin (15.4.3 rule 1), so it carries the receiver's Loan whatever `at` borrows, and a raw layer stating no Origin (IntBuf, unpunned,
-    // and PunNo, punned) is no exception: intUse and punNoUse err too. Fails on dev a788e14d5: the pun forms are valid.
+    // SPEC 15.6.4, 5.7, 5.2 (PLAN G415): a borrow that `at` forms within the storage behind a raw layer of its receiver, punned to another
+    // Type than its pointee's, keeps the receiver's Loan: each errs at the free while the result lives (punRefUse also at `b@uniq`;
+    // punStoreUse through a stored local, punHolderAssign in the holder's own Tuple). Rule R (SPEC 15.6.4, the signature alone; DECISIONS
+    // Q34): `at`'s result has self's Origin (15.4.3 rule 1), so it carries the receiver's Loan whatever `at` borrows, unpunned (IntBuf) and
+    // punned (PunNo) alike: intUse and punNoUse err too. Fails on dev a788e14d5: the pun forms are valid.
     [Fact]
     public void ABorrowFormedInPunnedRawStorageKeepsItsInput()
     {
@@ -1979,7 +1979,7 @@ public sealed partial class MirBorrowsTest
                     unsafe => Raw.release(self.p)
                     self.p = null
             struct PunBuf
-                internal var buffer: raw{own}/u8
+                internal var buffer: raw/u8
                 public init()
                     unsafe
                         self.buffer = Raw.allocate<u8>(4)
@@ -2061,7 +2061,7 @@ public sealed partial class MirBorrowsTest
             Problems(Source));
     }
 
-    // The same rule at a position (PLAN G415's review B1; DECISIONS BU-91): `make`'s result holds `{own}` storage that `x` reaches
+    // The same rule at a position (PLAN G415's review B1; DECISIONS BU-91): `make`'s result holds raw storage that `x` reaches
     // by its Origin, so it keeps `big`'s Loan: posUse errs at `big = 3` while `h` lives, posOk writes after its last use. Fails on dev
     // a788e14d5: posUse valid.
     [Fact]
@@ -2071,7 +2071,7 @@ public sealed partial class MirBorrowsTest
             Problems("""
                 struct HolderA {origin a}
                     public var r: ref{a}/i32
-                    public var buffer: raw{own}/u8
+                    public var buffer: raw/u8
                     public init(r: ref{a}/i32)
                         self.r = r
                         unsafe => self.buffer = Raw.allocate<u8>(8)
@@ -2385,7 +2385,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("r3SibAddrArrUseBad", P1Sibling + "|p1PutArr(t.1@uniq, z@ref)|z = 3|inspect(t@ref)", "z = 3")]
     [InlineData("r3SibAddrWholeBad", P1Sibling + "|p1PutArrT2(t@uniq, z@ref)|z = 3", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     [InlineData("r3SibAddrDerefBad", P1Sibling + "|p1PutRR(t.0@uniq, z@ref)|z = 3", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
-    [InlineData("r3StatedCellBad", P1Cell + "|var c = P1Cell<raw/(ref/i32)>.init(a@ref, h@raw)|c.put(z@ref)|z = 3", "")] // V: `var y` from B1a (S2-h2: c holds h, its owning layer's pointee, but nothing through h's raw layer); `var a` and `z = 3` from B1b (S2-h4: no untie of init's unstated raw layer gives c storage the body does not own, and c is unused after z = 3).
+    [InlineData("r3StatedCellBad", P1Cell + "|var c = P1Cell<raw/(ref/i32)>.init(a@ref, h@raw)|c.put(z@ref)|z = 3", "")] // V: `var y` from B1a (S2-h2: c holds h, but nothing through h's raw layer); `var a` and `z = 3` from B1b (S2-h4: no untie of init's unstated raw layer gives c storage the body does not own, and c is unused after z = 3).
     [InlineData("r3StatedCellOk", P1Cell + "|var c = P1Cell<ref/i32>.init(a@ref, x@raw)|c.put(z@ref)|z = 3", "")]
     [InlineData("r3StatedSubOk", P1Sub + "|c.put(z@ref)|z = 3", "")]
     [InlineData("r3StatedSubUseBad", P1Sub + "|c.put(z@ref)|z = 3|inspect(t@ref)", "")] // V by S1-h18 (the stated layer's pointee is reached through a raw pointer that carries no Loan; its lent position went), FIRST raw C A3a (stops-c2 group B); I by C1b's formation record if it states a raw Origin (S1-h33)
@@ -2400,23 +2400,22 @@ public sealed partial class MirBorrowsTest
     [InlineData("p1rOwnStepAddrBad", P1Addr + "|var arr: Array<uniq/(raw/(ref/i32))> = [h@uniq]|p1Put7(arr@uniq, z@ref)|z = 3", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     // h read from a parameter past a shared layer: its pointee keeps the parameter's Origin o, so the store of z's borrow is refuted at the
     // read (UnsatisfiedOriginRelation_Kd), and h is still a node through the Array element's Borrow layer.
-    [InlineData("p1rOwnStepShLoanBad", "var z: i32 = 2|let r = s@ref|var h: raw/(ref/i32) = r@follow@follow|var arr: Array<uniq/(raw/(ref/i32))> = [h@uniq]|p1Put7(arr@uniq, z@ref)|z = 3", "r@follow@follow UnsatisfiedOriginRelation_Kd", "s: uniq/(raw/ref{origin o}/i32)")] // I (the refuted relation at the read stays); `var h` and `z = 3` go: V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
-    [InlineData("p1rOwnStepParamBad", "var z: i32 = 2|var h: raw/(ref/i32) = s@follow|var arr: Array<uniq/(raw/(ref/i32))> = [h@uniq]|p1Put7(arr@uniq, z@ref)|z = 3", "s@follow UnsatisfiedOriginRelation_Kd", "s: ref/(raw/ref{origin o}/i32)")] // I (the refuted relation at the read stays); `var h` and `z = 3` go: V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
+    [InlineData("p1rOwnStepShLoanBad", "var z: i32 = 2|let r = s@ref|var h: raw/(ref/i32) = r@follow@follow|var arr: Array<uniq/(raw/(ref/i32))> = [h@uniq]|p1Put7(arr@uniq, z@ref)|z = 3", "r@follow@follow UnsatisfiedOriginRelation_Kd", "s: uniq/(raw/ref{origin o}/i32)")] // I (the refuted relation at the read stays); `var h` and `z = 3` go: V by S2-h2/h3 (a raw layer retains nothing that a call stores through it), FIRST A2.
+    [InlineData("p1rOwnStepParamBad", "var z: i32 = 2|var h: raw/(ref/i32) = s@follow|var arr: Array<uniq/(raw/(ref/i32))> = [h@uniq]|p1Put7(arr@uniq, z@ref)|z = 3", "s@follow UnsatisfiedOriginRelation_Kd", "s: ref/(raw/ref{origin o}/i32)")] // I (the refuted relation at the read stays); `var h` and `z = 3` go: V by S2-h2/h3 (a raw layer retains nothing that a call stores through it), FIRST A2.
     // P1-d's row: a holder d past the bound beside h. p1St2 relates none of its Origins, so the call passes nothing and records nothing (SPEC
     // 15.6.4). d's record is its destruction's, which passes the bound of the destruction walk: a Resource limit (IMPL 21.3.2).
-    [InlineData("p1dProbe", "var h: raw/(ref/i32) = s@follow|var arr: Array<uniq/(raw/(ref/i32))> = [h@uniq]|var d = (w, " + P1Nest + ")|var t = (arr@uniq, d@uniq)|p1St2(t@uniq)", "var d = (w, " + P1Nest + ") OwnershipDepthLimit_Kd", "s: ref/(raw/ref{origin o}/i32), w: uniq{origin k}/i32")] // `var h`, `var arr` and `var d` go: V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
+    [InlineData("p1dProbe", "var h: raw/(ref/i32) = s@follow|var arr: Array<uniq/(raw/(ref/i32))> = [h@uniq]|var d = (w, " + P1Nest + ")|var t = (arr@uniq, d@uniq)|p1St2(t@uniq)", "var d = (w, " + P1Nest + ") OwnershipDepthLimit_Kd", "s: ref/(raw/ref{origin o}/i32), w: uniq{origin k}/i32")] // `var h`, `var arr` and `var d` go: V by S2-h2/h3 (a raw layer retains nothing that a call stores through it), FIRST A2.
     public void AStoreWritesUnownedStorageOnlyPastWhatNoSharedLayerReaches(string id, string lines, string expected, string parameters = "")
         => Assert.Equal(OwnStepExpected(id, expected), P1Problems(id, parameters, lines));
 
-    // SPEC 15.6.4 as S2-h2 and h3 revise it (raw C plan B1a; design B1d §3 and §5): a raw layer is no borrow, in an argument or in what
-    // may retain it, so a result or storage holds a value through a raw layer only at an owning raw layer's pointee, and a raw argument
-    // retains nothing, however many raw layers it has. The argument's own value is still retained by storage that can hold a value of its
-    // Type, but from raw C A3a a raw pointer's value carries no Loan (S1-h18; adv2 and rc-lent-i, FIRST A3a), an owning layer's pointee is
-    // stored content (I12, adv3) and a Loan Field keeps its Loan (I2); a whole read of storage a call wrote through a `uniq` Tuple holding
-    // a raw layer reads no raw Loan (readWhole, from G338's StatedForms with its `q` stating no Origin, raw C C1b-2b). The stated rows
-    // (ST-3: mk, rc-stated-u, rc-stated-s) went with C1b-2b: a raw layer states no Origin but the owning mark (SPEC 5.7, S1-h44). The
-    // whole programs of B1d's twins, each with every record its complete check publishes at its line and column, labelled from S2's text
-    // before any run.
+    // SPEC 15.6.4 as S2-h2 and h3 revise it (raw C plan B1a; design B1d §3 and §5): a raw layer is no borrow, in an argument or in what may
+    // retain it, so no result or storage holds a value through a raw layer that no Field declares, and a raw argument retains nothing, however many raw layers it
+    // has. The argument's own value is still retained by storage that can hold a value of its Type, but from raw C A3a a raw pointer's
+    // value carries no Loan (S1-h18; adv2 and rc-lent-i, FIRST A3a), a holder has the Loans that its Type names behind a raw layer (I12,
+    // adv3) and a Loan Field keeps its Loan (I2); a whole read of storage a call wrote through a `uniq` Tuple holding a raw layer reads no
+    // raw Loan (readWhole, from G338's StatedForms with its `q` stating no Origin, raw C C1b-2b). The stated rows (ST-3: mk, rc-stated-u,
+    // rc-stated-s) went with C1b-2b: a raw layer states no Origin (SPEC 5.7, S1-h44). The whole programs of B1d's twins, each with every
+    // record its complete check publishes at its line and column, labelled from S2's text before any run.
     [Theory]
     [InlineData("v1", "")] // V (G1648; S2-h2): zs's elements are raw layers stating no Origin, so the loop's writes keep nothing in zs, and the Subject Loan lives only while the Iterator does (14.6.2). A2: 2:5.
     [InlineData("v2", "")] // V (V1 in a Closure; S2-h2): 3:9 goes. A2: 3:9, 5:13 Unsupported_Kd (the Closure's named limit on its by-reference `for` slot, gone with SPEC 7.7.3's raw rule).
@@ -2431,7 +2430,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("adv4", "")] // V (S2-h2; B1d review B5 (i)): no sentence retains a raw value past a borrow, and raw/u8 states no Origin. A2: 9:5, 10:5.
     [InlineData("adv4D2", "")] // V (S2-h2; B5 (i)): adv4 at depth 2. A2: 10:5, 11:5.
     [InlineData("rcRawRef", "")] // V (S2-h2): p is a raw argument whose layer states no Origin, so out's referent keeps nothing through it, the Origin inside its pointee included. A2: 10:5.
-    [InlineData("rcRawFit", "")] // V (S2-h2): s, a (raw/u8, i32), cannot hold a ref/i32, and its raw element holds a value only at an owning raw layer's pointee. A2: 8:5.
+    [InlineData("rcRawFit", "")] // V (S2-h2): s, a (raw/u8, i32), cannot hold a ref/i32, and its raw element holds no value. A2: 8:5.
     [InlineData("rcAll1", "")] // V (S2-h2, h4): stS retains nothing through t.0's raw layer stating no Origin, and c2 cannot hold v; r, which may hold v through t.1, is unused after y = 5. Before B1b's A5 reader fix 12:5 (PastEntry's All fallback past the Address layer, M's raw-c ruling 57 item 4).
     [InlineData("i5V", "")] // V (14.6.2; 15.6.4, S2-h2; 15.3.5): next writes only its iterator, through a raw layer stating no Origin that adds no reach and a Loan Field that has no address, and zs, which carries y's Loan, is unused after y = 3. FIRST C1d: 9:5 and 9:13 went (PLAN G1742's route).
     [InlineData("i5Late", "9:5")] // I at 9:5 (15.6): z reaches zs, so zs carries y's Loan and is read after y = 3; the read conflicts with nothing (14.6.2, as i5V).
@@ -2442,12 +2441,12 @@ public sealed partial class MirBorrowsTest
     [InlineData("baseRemV", "")] // V, as elemLoan, the raw layer in the base clause Holder<raw/E>. FIRST C1d (15:10 before).
     [InlineData("elemLoanBad", "14:5")] // I at 14:5 (15.3.5: Loan.init keeps the borrow's dependency while it is used at 15).
     [InlineData("i2Raw", "4:5")] // I at 4:5 (I2; 15.6.4): ArrayUniqIterator's UniqRemainder keeps zs's Loan by its Loan Field, never by a raw layer, and it is used after the append.
-    [InlineData("i12", "33:5")] // I at 33:5 (S1-h11, h14; 15.3.5): Buffer's owning layer's pointee is stored content holding x's Loan, used after x = 2.
+    [InlineData("i12", "33:5")] // I at 33:5 (S1-h11, h14; 15.3.5): Buffer's Type names x's Loan behind its raw layer, used after x = 2.
     [InlineData("adv1", "9:5")] // I at 9:5 (15.6.4): target's `ref{anchor}/i32` keeps anchor's Loan by its Origin, beside the raw element.
     [InlineData("adv2", "")] // I at 8:5 until A3a (S2-h2's own-value sentence: slot's referent keeps value's own value, the address of w); V from A3a (S1-h18, S2-h5: that value carries no Loan and no address), FIRST A3a.
     [InlineData("rcLent", "")] // V (S2-h2, h3): res holds a raw/u8 only as a shared referent's content, and get writes nothing through r.
     [InlineData("rcLentI", "")] // I at 10:5 until A3a (the address of w, S2-h2's own-value sentence: get stores h.0 through r into cell); V from A3a (S1-h18, S2-h5: `w@raw@raw/u8` carries nothing), FIRST A3a.
-    [InlineData("adv3", "12:5")] // I at 12:5 (S1-h11 Calls; 15.3.5): Own<ref/i32>'s owning layer's pointee is stored content, so put may keep v in o.
+    [InlineData("adv3", "12:5")] // I at 12:5 (S1-h11 Calls; 15.3.5): Own<ref/i32> names the Origin behind its raw layer, so put may keep v in o.
     [InlineData("x10", "4:5; 4:5")] // V (S2's X10; 15.6.4): kept by the Origin retention of LentItem{step}, not by a raw layer (B1d S3; PLAN open row).
     [InlineData("b1b1", "")] // V from S2-h4 (B1b): m, a Raw.allocate result, is no longer untied; O-60's reach (R4-M183) sent `*m = w` to E until A3a, which removes the exposed holders (S1-h18, S2-h31: a write through m retains nothing). FIRST A3a.
     [InlineData("b1b2", "")] // As b1b1, through mk's raw result. FIRST A3a.
@@ -2847,7 +2846,7 @@ public sealed partial class MirBorrowsTest
         func p1PutAr(a: ref/(Array<raw/ref{origin o}/i32>), v: ref{o}/i32) => ()
         func p1PutR2(p: uniq/ref{origin o}/i32, v: ref{o}/i32) => ()
         struct P1Cell<T> {origin o}
-            internal var slot: raw{own}/T
+            internal var slot: raw/T
             internal let keep: Loan<ref{o}/i32>
             public init(k: ref{o}/i32, s: raw/T)
                 self.keep = Loan.init(k)
@@ -2860,7 +2859,7 @@ public sealed partial class MirBorrowsTest
     // The raw C corpus's i15-view twins' Buffer, BufferView and makeBuffer (lines 1-51).
     private const string I15Buffer = """
         public struct Buffer<T>
-            internal var data: raw{own}/T
+            internal var data: raw/T
             internal var length: isize
             let capacity: isize
 
@@ -2897,7 +2896,7 @@ public sealed partial class MirBorrowsTest
             let length: isize
 
             internal init(buffer: ref{source}/Buffer<T>)
-                self.data = buffer.data
+                unsafe => self.data = buffer.data
                 self.length = buffer.length
                 self.loan = Loan.init(buffer)
 
@@ -2961,7 +2960,7 @@ public sealed partial class MirBorrowsTest
                     r = s
                     s = t
                 let x = r@follow.0
-                b.plain = (fresh, 2)
+                unsafe => b.plain = (fresh, 2)
                 usep(x)
             """,
         ["cyp"] = """
@@ -3216,8 +3215,9 @@ public sealed partial class MirBorrowsTest
 
             func g()
                 var b = Bare.init()
-                for z in b.arr@uniq
-                    z@follow = null
+                unsafe
+                    for z in b.arr@uniq
+                        z@follow = null
                 let first = b.arr[0]
 
             public func main() => g()
@@ -3271,8 +3271,9 @@ public sealed partial class MirBorrowsTest
             func g()
                 var b = Bare.init()
                 let r = b@uniq
-                for z in r@follow.arr@uniq
-                    z@follow = null
+                unsafe
+                    for z in r@follow.arr@uniq
+                        z@follow = null
                 let first = b.arr[0]
 
             public func main() => g()
@@ -3508,7 +3509,7 @@ public sealed partial class MirBorrowsTest
             """,
         ["i12"] = """
             public struct Buffer<T>
-                internal let data: raw{own}/T
+                internal let data: raw/T
                 internal var length: isize
                 let capacity: isize
 
@@ -3602,7 +3603,7 @@ public sealed partial class MirBorrowsTest
             """,
         ["adv3"] = """
             struct Own<T>
-                var data: raw{own}/T
+                var data: raw/T
                 public init() => self.data = null
 
             func put<T>(o: uniq/Own<T>, v: T) => ()
@@ -3806,7 +3807,7 @@ public sealed partial class MirBorrowsTest
                 public let data: raw/i32
                 public init(target: ref{o}/i32)
                     self.loan = Loan.init(target)
-                    self.data = target@follow@raw
+                    unsafe => self.data = target@follow@raw
             func peek()
                 var x: i32 = 1
                 let ring = Ring.init(target: x@ref)
@@ -3886,7 +3887,7 @@ public sealed partial class MirBorrowsTest
                 let p: raw/i32
                 public init(target: ref{a}/i32)
                     self.loan = Loan.init(target)
-                    self.p = target@follow@raw
+                    unsafe => self.p = target@follow@raw
                 public func get(self: ref/Self) -> ref{a}/i32
                     unsafe => return (*self.p)@ref
             func slotGet()
