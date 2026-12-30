@@ -70,7 +70,6 @@ public class ConstantLengthBindingTest
     [InlineData("let N = true\nlet row: [N of u8]")]
     [InlineData("group Dimensions\n    public let N: i32 = 4\n        get() => storage\nfunc f(row: [Dimensions.N of u8]) => ()")]
     [InlineData("group Dimensions\n    public let N: i32 = M\n    public let M: i32 = N\nfunc f(row: [Dimensions.N of u8]) => ()")]
-    [InlineData("struct S\n    let N: i32\n    func f(self: ref/Self)\n        let row: [self.N of u8]")]
     public void NonconstantOrInvalidArithmeticCannotFormLengths(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -86,6 +85,7 @@ public class ConstantLengthBindingTest
     [InlineData("group Dimensions\n    private let N: isize = 4\nfunc f(row: [Dimensions.N of u8]) => ()", "Dimensions.N", "InaccessibleBinding_Kd")]
     [InlineData("group Dimensions\n    public let N: i32 = 4\n        private get\nfunc f(row: [Dimensions.N of u8]) => ()", "Dimensions.N", "InaccessibleBinding_Kd")]
     [InlineData("struct S\n    let N: i32\n    func f(self: ref/Self)\n        let row: [N of u8]", "N", "QualificationRequired_Kd")]
+    [InlineData("struct S\n    let N: i32\n    func f(self: ref/Self)\n        let row: [self.N of u8]", "self.N", "UnresolvedBinding_Kd")]
     public void UnavailableLengthNamesKeepTheLookupCause(string source, string text, string code)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -117,13 +117,18 @@ public class ConstantLengthBindingTest
 
     // SPEC F.5 (ConstantName): a length names its constant by Names alone, in all three positions: with Type arguments, an Origin list, a group or `Self`
     // on its path it is no length, one record at the length beside those that the path's own parts have. A group and an operator stand around a name.
+    // Such a path needs no Origin (SPEC 9.7.2), but each outer Type argument that it leaves out must be the environment's (9.7.1).
     [Theory]
     [InlineData("func f() -> ()\n    let N: isize = 3\n    let a = [N of 0]\n", "")]
     [InlineData("func f() -> ()\n    let N: isize = 3\n    let a = [(((N))) of 0]\n", "")]
     [InlineData("func f() -> ()\n    let N: isize = 3\n    let a = [(GG.N + 1) of 0]\n    let b: [(-GG.N + N) of i32] = [1]\n", "")]
     [InlineData("func f() -> ()\n    let a = [::GG.N of 0]\n    let b: [::GG.N of i32] = [1, 2]\n", "")]
     [InlineData("func f() -> i32 => g<Outer.Helpers.N>()\n", "")]
+    [InlineData("func f() -> ()\n    let a = [Outer.Helpers.N of 0]\n    let b = [(Outer.Helpers.N + 1) of 0]\n    let c: [Outer.Helpers.N of i32] = [1]\n", "")]
+    [InlineData("struct W\n    public let b: [Outer.Helpers.N of i32]\n    public init() => $abort(\"\")\n", "")]
     [InlineData("func f<length M>() -> i32 => g<M>()\n", "")]
+    [InlineData("func f() -> ()\n    let a = [Box.Helpers.N of 0]\n", "InvalidTypeFormation_Kd 2:14 Box, ")]
+    [InlineData("func f() -> i32 => g<Box.Helpers.N>()\n", "NoApplicableOverload_Kd 1:20 g<Box.Helpers.N>(), g | InvalidTypeFormation_Kd 1:22 Box, ")]
     [InlineData("func f() -> ()\n    let a = [Box<i32>.Helpers.N of 0]\n", "InvalidTypeFormation_Kd 2:14 Box<i32>.Helpers.N")]
     [InlineData("func f() -> ()\n    let a = [Outer{static}.Helpers.N of 0]\n", "InvalidTypeFormation_Kd 2:14 Outer{static}.Helpers.N")]
     [InlineData("func f() -> ()\n    let a = [(Outer{static}.Helpers.N) of 0]\n", "InvalidTypeFormation_Kd 2:14 (Outer{static}.Helpers.N)")]
@@ -145,6 +150,49 @@ public class ConstantLengthBindingTest
     [InlineData("func f() -> ()\n    let a: [(Box<i32>.Helpers.N + 1) of i32] = [1]\n", "ExpectedSyntax_Kd 2:17 <")]
     public void ALengthTakesOnlyNames(string source, string records) => AssertLengthRecords(source, records);
 
+    // SPEC 4.2, 9.6: a path in a length is a Type path alone, in every place of a length: a variable of its first Name is not seen, whether the variable has
+    // the member or not, and a failed path is the Type path's. An initializer names its constant as any expression does, so both of its paths are read.
+    [Theory]
+    [InlineData("    let a: [GG.N of i32] = [1, 2]\n", "")]
+    [InlineData("    let a = [GG.N of 0]\n", "")]
+    [InlineData("    let a = [(GG.N + 1) of GG.N]\n", "AmbiguousBinding_Kd 7:28 GG.N")]
+    [InlineData("    let a = g<GG.N>()\n", "")]
+    [InlineData("    func h(a: [GG.N of i32]) -> i32 => a[0]\n    let a = h([1, 2])\n", "")]
+    [InlineData("    let a: Option<[2 of i32]> = .None\n    match a\n        Option<[GG.N of i32]>.Some(let b) => ()\n        .None => ()\n", "")]
+    [InlineData("    let a: [GG.M of i32] = [1]\n", "UnresolvedBinding_Kd 7:13 GG.M")]
+    [InlineData("    let a = g<GG.M>()\n", "NoApplicableOverload_Kd 7:13 g<GG.M>(), g | UnresolvedBinding_Kd 7:15 GG.M")]
+    [InlineData("    let v = V.init()\n    let a: [v.N of i32] = [1, 2, 3]\n", "UnresolvedBinding_Kd 8:13 v.N")]
+    [InlineData("    let v = V.init()\n    let a = [v.N of 0]\n", "UnresolvedBinding_Kd 8:14 v.N")]
+    [InlineData("    let a: [VV.N of i32] = [1, 2]\n    let VV = V.init()\n", "InvalidTypeFormation_Kd 7:13 VV.N")]
+    [InlineData("    let n: isize = GG.N\n    let a = [n of 0]\n", "AmbiguousBinding_Kd 7:20 GG.N | InvalidTypeFormation_Kd 8:14 n")]
+    public void APathInALengthSeesNoVariable(string body, string records)
+        => AssertLengthRecords("struct V\n    public let N: isize = 3\n    public let M: isize = 1\n    public init() => ()\nfunc f() -> ()\n    let GG = V.init()\n" + body + "group VV\n    public var N: isize = 2\n", records);
+
+    // A variable whose initializer calls the function with the length beside it: its header asks for no Type of the variable.
+    [Fact]
+    public void ALengthBesideAVariableOfItsGroupsNameRuns()
+        => ScalarEmissionTest.EmitFixture("ConstantLengthBesideVariable", "group Config\n    public let size: isize = 4\nstruct Settings\n    public let name: string\n    public init(name: string) => self.name = name@move\nfunc first() -> string\n    let Config = load([1, 2, 3, 4])\n    func load(chunk: [Config.size of i32]) -> Settings => Settings.init(\"\\(chunk[0])\")\n    return Config.name@move\nfunc generic() -> string\n    let Config = load([1, 2, 3, 4])\n    func load<T>(chunk: [Config.size of T]) -> Settings\n        T is Copy\n        return Settings.init(\"b\")\n    return Config.name@move\nfunc view() -> i32\n    let data: Array<i32> = [1, 2, 3, 4, 5]\n    let Config = find(data, [2, 3, 4, 5])\n    func find(source: ref/Array<i32>, chunk: [Config.size of i32]) -> Slice<i32>{source} => source.slice()\n    return Config[1]\nfunc pick(n: i32, p: ref/i32) -> ref{p}/i32 => p\nfunc number() -> i32\n    let x: i32 = 5\n    let Config = pick(sum([1, 2, 3, 4]), x@ref)\n    func sum(chunk: [Config.size of i32]) -> i32 => chunk[0]\n    return Config@follow\npublic func main() => Console.writeLine(\"\\(first()) \\(generic()) \\(view()) \\(number())\")\n", "1 b 2 5\n");
+
+    // SPEC 4.2, 6.5.2: a length in a Case Pattern's Type argument is a length as in every other Type: its Names are the ones outside the Pattern (14.8.2),
+    // and one that is no length fails as it does there. The Pattern's Type must equal the matched one.
+    [Theory]
+    [InlineData("N", "")]
+    [InlineData("(M - 1)", "")]
+    [InlineData("GG.N", "")]
+    [InlineData("::GG.N", "")]
+    [InlineData("(L + 1)", "")]
+    [InlineData("M", "InvalidPattern_Kd 6:9 Option<[M of i32]>.Some(let N)")]
+    [InlineData("p", "InvalidPattern_Kd 6:9 Option<[p of i32]>.Some(let N) | InvalidTypeFormation_Kd 6:17 p")]
+    [InlineData("nosuch", "InvalidPattern_Kd 6:9 Option<[nosuch of i32]>.Some(let N) | UnresolvedBinding_Kd 6:17 nosuch")]
+    [InlineData("GG.M", "InvalidPattern_Kd 6:9 Option<[GG.M of i32]>.Some(let N) | UnresolvedBinding_Kd 6:17 GG.M")]
+    [InlineData("N + 0", "InvalidPattern_Kd 6:9 Option<[N + 0 of i32]>.Some(let N) | MisplacedSyntax_Kd 6:17 N + 0")]
+    public void ALengthInACasePatternIsReadAsInEveryType(string length, string records)
+        => AssertLengthRecords($"func f<length L>(p: isize, a: Option<[2 of i32]>, b: Option<[(L + 1) of i32]>) -> i32\n    let N: isize = 2\n    let M = N + 1\n    match {(length == "(L + 1)" ? "b" : "a")}\n        .None => return 0\n        Option<[{length} of i32]>.Some(let N) => return 1\n", records);
+
+    [Fact]
+    public void ACasePatternsLengthRuns()
+        => ScalarEmissionTest.EmitFixture("ConstantLengthCasePattern", "group Window\n    public let size: isize = 2\nfunc first<length N>(found: Option<[N of i32]>, other: i32) -> i32\n    match found\n        Option<[N of i32]>.Some(let row) => return row[0]\n        .None => return other\npublic func main()\n    let size = 3\n    let found: Option<[3 of i32]> = .Some([3, 4, 5])\n    match found\n        Option<[size of i32]>.Some(let row) => Console.writeLine(\"\\(row[2]) \\(row.length)\")\n        .None => ()\n    let pair: Option<[2 of i32]> = .Some([6, 7])\n    match pair\n        Option<[Window.size of i32]>.Some(let row) => Console.writeLine(\"\\(row[1]) \\(first(pair, 8)) \\(first<2>(.None, 8))\")\n        .None => ()", "5 3\n7 6 8\n");
+
     // SPEC 23.1.2: a length whose name failed rests on that name's record, in a group too, and under an operator whose other operand stands or rests on a
     // name of its own; an operand or a name that is by itself no length leaves the verdict to the length.
     [Theory]
@@ -157,10 +205,6 @@ public class ConstantLengthBindingTest
     [InlineData("func f() -> ()\n    let a: [(1 - (-nosuch)) of i32] = [1]\n", "UnresolvedBinding_Kd 2:20 nosuch")]
     [InlineData("func f() -> ()\n    let a = take([(nosuch + 1) of 0])\nfunc take(a: [2 of i32]) -> i32 => 0\n", "UnresolvedBinding_Kd 2:20 nosuch")]
     [InlineData("func f() -> ()\n    let a = take([(PP.P + 1) of 0])\nfunc take(a: [2 of i32]) -> i32 => 0\ngroup PP\n    private let P: isize = 2\n", "InaccessibleBinding_Kd 2:20 PP.P, inaccessible declaration 'P'")]
-    [InlineData("func f() -> ()\n    let a = [Outer.Helpers.N of 0]\n", "Unsupported_Kd 2:14 Outer.Helpers")]
-    [InlineData("func f() -> ()\n    let a = [(Outer.Helpers.N + 1) of 0]\n", "Unsupported_Kd 2:15 Outer.Helpers")]
-    [InlineData("func f() -> ()\n    let a: [Outer.Helpers.N of i32] = [1]\n", "Unsupported_Kd 2:13 Outer.Helpers")]
-    [InlineData("struct W\n    public let b: [Outer.Helpers.N of i32]\n    public init() => $abort(\"\")\n", "Unsupported_Kd 2:20 Outer.Helpers")]
     [InlineData("func f() -> ()\n    let m: Nosuch = 3\n    let a = [m of 0]\n", "UnresolvedBinding_Kd 2:12 Nosuch")]
     [InlineData("func f() -> i32\n    let m: Nosuch = 3\n    return g<m>()\n", "UnresolvedBinding_Kd 2:12 Nosuch | NoApplicableOverload_Kd 3:12 g<m>(), g")]
     [InlineData("func f() -> i32 => g<HH.N>()\ngroup HH\n    public let N: Nosuch = 3\n", "NoApplicableOverload_Kd 1:20 g<HH.N>(), g | UnresolvedBinding_Kd 3:19 Nosuch")]
