@@ -165,7 +165,8 @@ public partial class TypeDagScalingTest
     }
 
     // SPEC 8.3.3: whether a limit is reached never depends on the order of checks. Each definition of a chain asks the next one's conformance, which is
-    // verified on the way where it is not yet: a verification counts its own proofs, so a chain longer than ProofLimit is accepted in both orders.
+    // verified on the way where it is not yet: a verification counts its own proofs, so a chain longer than ProofLimit is accepted in both orders. It
+    // keeps the table from one proof to the next, though, so beside the limit the order can still decide (UNSETTLED_CODE, Q-1842's review row 1).
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
