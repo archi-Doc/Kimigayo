@@ -155,17 +155,21 @@ public sealed class NamedConditionTest
     [InlineData("func f(o: Option<Job>)\n    require o@move as job else\n        check(o)\n        return\n    look(job)")]
     [InlineData("func f(o: Option<Job>)\n    require o@move as job else => return\n    check(o)", "MovedPlace_Kd: o")]
     [InlineData("struct Desk\n    public var last: Option<Job> = .None\nfunc f(desk: uniq/Desk)\n    if desk.last@move as job => look(job)", "ExclusivePathTake_Kd: desk.last@move")]
+    [InlineData("struct Desk\n    public var last: Option<Job>\n    public init(last: Option<Job>) => self.last = last@move\n    drop => ()\nfunc f(o: Option<Job>)\n    var desk = Desk.init(o@move)\n    if desk.last@move as job\n        look(job)\n        desk.last = .None")]
+    [InlineData("struct Desk\n    public var last: Option<Job>\n    public init(last: Option<Job>) => self.last = last@move\n    drop => ()\nfunc f(o: Option<Job>)\n    var desk = Desk.init(o@move)\n    if desk.last@move as job => look(job)", "MovedPlace_Kd: var desk = Desk.init(o@move)")]
     public void AMovedOperandIsWholeWhereItsTermFails(string declarations, params string[] records)
         => Assert.Equal(records, Records(Jobs + declarations));
 
     // SPEC 15.6.2, 14.10.2: the Loan of a term's Subject ends where the term fails and with the last use of its name; a temporary ends with the
-    // condition, so no name keeps a borrow of one past it.
+    // condition, so no name keeps a borrow of one past it. P of `P@move`, whole where the term fails, keeps there the Loans that its Type holds.
     [Theory]
     [InlineData("func f(jobs: uniq/Array<Job>)\n    if jobs.tryGetUniq(0) as job => look(job)\n    else => jobs.append(Job.init(5))")]
     [InlineData("func f(jobs: uniq/Array<Job>)\n    if jobs.tryGetUniq(0) as job\n        look(job)\n        jobs.append(Job.init(5))")]
     [InlineData("func f(jobs: uniq/Array<Job>)\n    if jobs.tryGetUniq(0) as job\n        jobs.append(Job.init(5))\n        look(job)", "ComparisonLoanConflict_Kd: jobs")]
     [InlineData("func make() -> Array<Job> => [Job.init(1)]\nfunc f()\n    if make().tryGet(0) as job and job.id > 2 => Console.writeLine(\"old\")")]
     [InlineData("func make() -> Array<Job> => [Job.init(1)]\nfunc f()\n    if make().tryGet(0) as job => look(job)", "ComparisonLoanConflict_Kd: make()")]
+    [InlineData("func f(jobs: uniq/Array<Job>)\n    let view: Option<uniq/Job> = jobs.tryGetUniq(0)\n    if view@move as job => look(job)\n    else => jobs.append(Job.init(5))")]
+    [InlineData("struct Guard {origin q}\n    let jobs: uniq{q}/Array<Job>\n    public init(jobs: uniq{q}/Array<Job>) => self.jobs = jobs\n    drop => ()\nfunc f(jobs: uniq/Array<Job>)\n    let held: Option<Guard> = .Some(Guard.init(jobs))\n    if held@move as guard => ()\n    else => jobs.append(Job.init(5))", "ComparisonLoanConflict_Kd: jobs")]
     [InlineData("func f(o: ref/Option<Job>, other: ref/Job) -> ref{o}/Job\n    other outlives o\n    return if o as job => job else => other")]
     public void ALoanEndsWithItsTermsEdge(string declarations, params string[] records)
         => Assert.Equal(records, Records(Jobs + declarations));

@@ -134,6 +134,27 @@ public sealed partial class MirDropTest
             "a\nb\nother\ng\nitem\nitem\nok\nnone\nother\nitem\nitem\nerr\n", 9
         },
 
+        // SPEC 14.10.2, 16.3.2: a term tests P of `P@move` in place and moves it whole, so where the term fails P is as whole as before: what the
+        // program puts into it there, through a borrow, a member or `@exchange`, or behind a `while` that ends so, is destroyed with P, and a
+        // struct with a destructor that gets its Field back where the term holds is whole on both ways. In f, P is destroyed under its flag.
+        {
+            "OpenMovedPlaces", "f", @"^drop _\d+ -> bb\d+ \[flag f\d+\]", 1,
+            "func some(c: bool, name: string) -> Option<Counted>\n    if c => return .Some(Counted.init(name@move))\n    return .None\n" +
+            "func fill(slot: uniq/Option<Counted>, name: string) => slot@follow = .Some(Counted.init(name@move))\n" +
+            "struct Desk\n    public var last: Option<Counted>\n    public init(last: Option<Counted>) => self.last = last@move\n" +
+            "    public func refill(self: uniq/Self) => self.last = .Some(Counted.init(\"desk\"))\n" +
+            "struct Kept\n    public var last: Option<Counted>\n    public init(last: Option<Counted>) => self.last = last@move\n" +
+            "    drop => Console.writeLine(\"kept\")\nfunc f(c: bool)\n    var slot = some(c, \"a\")\n    if slot@move as x => consume(x@move)\n" +
+            "    else => fill(slot@uniq, \"b\")\n    Console.writeLine(\"end\")\nfunc field(c: bool)\n    var desk = Desk.init(some(c, \"c\"))\n" +
+            "    if desk.last@move as x => consume(x@move)\n    else => desk.refill()\nfunc turns(c: bool)\n    var slot = some(c, \"d\")\n" +
+            "    while slot@move as x\n        Console.writeLine(\"turn\")\n        slot = .None\n    fill(slot@uniq, \"e\")\n" +
+            "func swap(c: bool)\n    var slot = some(c, \"m\")\n    require slot@move as x else\n" +
+            "        let old = slot@exchange(.Some(Counted.init(\"n\")))\n        return\n" +
+            "func back(c: bool)\n    var kept = Kept.init(some(c, \"g\"))\n    if kept.last@move as x => kept.last = some(true, \"h\")\n" +
+            "f(true)\nf(false)\nfield(true)\nfield(false)\nturns(true)\nturns(false)\nswap(true)\nswap(false)\nback(true)\nback(false)\n",
+            "a\nend\nend\nb\nc\ndesk\nturn\nd\ne\ne\nm\nn\ng\nkept\nh\nkept\n", 11
+        },
+
         // SPEC 16.3.2 (DECISIONS R5-M100): each layer's remaining parts by its own state: a derived struct whose nested Field's Field and
         // base's Field are moved on one path and the whole on the other, so the own bits of the value, its Field and its base are flags;
         // its own Fields last to first (z, then inner's remaining second), then its base's remaining d.
