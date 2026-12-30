@@ -252,10 +252,13 @@ public static partial class Parser
         {
             body = ParseSingleBodyItem(ref reader);
         }
+        else if (property.IsContractRequirement)
+        {
+            ParseAttachedOriginBlock(ref reader, accessor); // RequiredSignature := .. OriginClauses? (SPEC F.7).
+        }
         else if (reader.TrySkipSeparatorsTo(TokenKind.StartBlock))
         {
-            var block = ParseFunctionBlock(ref reader, null, accessor);
-            body = property.IsContractRequirement && block.Items.Count == 0 ? null : block;
+            body = ParseFunctionBlock(ref reader, null, accessor);
         }
 
         // An accessor that needs a signature, or that carries a body, lacks its parameter list right after the keyword.

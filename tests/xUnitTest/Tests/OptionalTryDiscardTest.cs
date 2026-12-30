@@ -50,6 +50,51 @@ public partial class OptionalTryDiscardTest
         ScalarEmissionTest.EmitFixture("OptionalTry" + name, source + "\nConsole.writeLine(\"ok\")", "ok\n");
     }
 
+    // SPEC 3.6, 17.3, 16.2.1 (PLAN G3608): a try opens no scope of temporaries: its operand's live to the end of the outermost expression
+    // around it, on both paths, so what the payload lends lives as long; the Subject keeps none of them.
+    [Theory]
+    [InlineData("Argument", "func run() -> Result<i32, string> => .Ok(two(try Mark.init(\"op\").ok(), say(\"say\")))\n", "say\nend op\nok 2\n")]
+    [InlineData("Payload", "func run() -> Result<i32, string> => .Ok(two(take(try Mark.init(\"op\").make(\"payload\"), 1), say(\"say\")))\n", "in take\nend payload\nsay\nend op\nok 2\n")]
+    [InlineData("Failure", "func run() -> Result<i32, string>\n    defer => Console.writeLine(\"deferred\")\n    return .Ok(take(Mark.init(\"1\"), try Mark.init(\"2\").bad()))\n", "end 2\nend 1\ndeferred\nerr bad\n")]
+    [InlineData("Two", "func run() -> Result<i32, string> => .Ok(two(try Mark.init(\"a\").ok(), try Mark.init(\"b\").ok()))\n", "end b\nend a\nok 2\n")]
+    [InlineData("And", "func both(first: bool) -> Result<bool, string>\n    let k = first and (try Mark.init(\"op\").yes()) and so(\"say\")\n    return .Ok(k)\nfunc run() -> Result<i32, string>\n    Console.writeLine(if try both(true) => \"1\" else => \"0\")\n    Console.writeLine(if try both(false) => \"1\" else => \"0\")\n    return .Ok(1)\n", "say\nend op\n1\n0\nok 1\n")]
+    [InlineData("Overwrite", "func run() -> Result<i32, string>\n    var mark = Mark.init(\"old\")\n    mark = try Mark.init(\"op\").make(\"payload\")\n    Console.writeLine(\"next\")\n    return .Ok(1)\n", "end old\nend op\nnext\nend payload\nok 1\n")]
+    [InlineData("Match", "func run() -> Result<i32, string>\n    match try Mark.init(\"op\").text()\n        \"op\" => Console.writeLine(\"word\")\n        _ => Console.writeLine(\"other\")\n    Console.writeLine(\"next\")\n    return .Ok(1)\n", "word\nend op\nnext\nok 1\n")]
+    [InlineData("For", "func run() -> Result<i32, string>\n    for n in try Bag.init().list() => Console.writeLine(\"\\(n)\")\n    Console.writeLine(\"next\")\n    return .Ok(1)\n", "1\n2\nend bag\nnext\nok 1\n")]
+    [InlineData("Lent", "func run() -> Result<i32, string>\n    show(try Mark.init(\"a page of text\").text())\n    return .Ok(1)\n", "a page of text\nend a page of text\nok 1\n")]
+    public void OperandsTemporariesEndWithTheOutermostExpression(string name, string run, string expected)
+    {
+        const string Marks =
+            "struct Mark\n    let name: string\n    public init(name: string) => self.name = name@move\n" +
+            "    drop => Console.writeLine(\"end \\(self.name)\")\n    public func ok(self: ref/Self) -> Result<i32, string> => .Ok(1)\n" +
+            "    public func bad(self: ref/Self) -> Result<i32, string> => .Err(\"bad\")\n" +
+            "    public func yes(self: ref/Self) -> Result<bool, string> => .Ok(true)\n" +
+            "    public func make(self: ref/Self, name: string) -> Result<Mark, string> => .Ok(Mark.init(name@move))\n" +
+            "    public func text(self: ref/Self) -> Result<ref{self}/string, string> => .Ok(self.name@ref)\nstruct Bag\n" +
+            "    let items: Array<i32>\n    public init() => self.items = [1, 2]\n    drop => Console.writeLine(\"end bag\")\n" +
+            "    public func list(self: ref/Self) -> Result<ref{self}/Array<i32>, string> => .Ok(self.items@ref)\n" +
+            "func say(text: string) -> i32\n    Console.writeLine(text)\n    return 1\n" +
+            "func so(text: string) -> bool => say(text@move) == 1\nfunc show(text: ref/string) => Console.writeLine(text)\n" +
+            "func two(a: i32, b: i32) -> i32 => a + b\nfunc take(mark: Mark, n: i32) -> i32\n    Console.writeLine(\"in take\")\n" +
+            "    return n\n";
+        const string Main = "public func main()\n    match run()\n        .Ok(let n) => Console.writeLine(\"ok \\(n)\")\n        .Err(let e) => Console.writeLine(\"err \\(e)\")\n";
+        EmitChecked("OptionalTryOperand" + name, Marks + run + Main, expected);
+    }
+
+    // SPEC 3.6, 15.6.6: the operand's temporary, whose drop reads the borrow it holds, is alive where the same expression borrows anew.
+    [Theory]
+    [InlineData("    return .Ok(two(try Hold.init(list@ref).first(), grow(list@uniq)))", "CallActivationConflict_Kd@10:53")]
+    [InlineData("    let k = try Hold.init(list@ref).first()\n    return .Ok(two(k, grow(list@uniq)))", "")]
+    public void OperandsTemporaryHoldsItsLoanToTheEndOfTheExpression(string statement, string records)
+    {
+        const string Hold =
+            "struct Hold {origin o}\n    let list: ref{o}/Array<i32>\n    public init(list: ref{o}/Array<i32>) => self.list = list\n" +
+            "    drop => Console.writeLine(\"end\")\n    public func first(self: ref/Self) -> Result<i32, string> => .Ok(self.list[0])\n" +
+            "func grow(list: uniq/Array<i32>) -> i32 => 7\nfunc two(a: i32, b: i32) -> i32 => a + b\nfunc run() -> Result<i32, string>\n" +
+            "    var list: Array<i32> = [1, 2]\n";
+        Assert.Equal(records, LocalOriginClauseTest.Records(Hold + statement, "Library"));
+    }
+
     [Theory]
     [InlineData("func run() -> i32? => .Some(try 1)")]
     [InlineData("func run() -> i32? => .Some(try .None)")]
