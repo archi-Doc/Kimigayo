@@ -120,11 +120,11 @@ public sealed partial class Binding
     private static bool CarriesResultPremises(FunctionKoto function) => AssumedResult(CalleeDefinition(function)) is { StoresOrigin: true };
 
     // SPEC 15.6.5, 15.6.4 step 3 (RS-6h c3): a result premise bounds the call's solve only in its cases stated in the call's terms, which
-    // the walk under the call's binding (`frame`) gives. The callee's own walk states a Condition and a Type parameter's owned atom in the
-    // callee's terms, so there neither a conditional premise nor one over an atom bounds the solve, and the selected call's obligation
+    // the walk under the call's binding (`frame`) gives. The callee's own walk states a Condition and what a Type argument gives (an end without a pattern end)
+    // in the callee's terms, so there neither a conditional premise nor one over such an Origin bounds the solve, and the selected call's obligation
     // (FormResultPremises) keeps it.
     private static bool BoundsCallSolve(in WellFormedPremise premise, BoundType? frame)
-        => frame is not null || (premise.Cases.Fixed.IsNone && !HoldsOwnedAtom(premise.Value) && !HoldsOwnedAtom(premise.Substituted));
+        => frame is not null || (premise.Cases.Fixed.IsNone && premise.Stored is not null && premise.Outer is not null);
 
     // R2' (SPEC 15.3.6; DECISIONS BU-99): a position that gives no evidence, a Signature leaf row or a default the call uses, makes each
     // Origin parameter of the callee that its instantiated Type `type` names a variable of the solve, which its premises then bound from above.
@@ -230,18 +230,16 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.4 step 3, 15.3.6 (PLAN G2130, G2105): a premise as a call's solve bounds it. A pattern end (Longer, Outer: the callee's
-    // terms) is the call's through `owner`, a member's declaring occurrence (AtCall); an own end, read inside a slot's solution (Value,
-    // Substituted: no pattern end), is the call's own Origin, which in recursion is the same object as the callee's; inside a bound
-    // projection the stored end is the callee's where the projection names it (WellFormedPremise.Stored). A pattern end naming a Type
-    // parameter's owned atom is the callee's atom, which no substitution maps (OwnedMeet maps it only at the use: G2134's design §10, the
-    // call's fixed bound), so the call reads its own end there.
+    // terms) is the call's through `owner`, a member's declaring occurrence (AtCall); an own end (Value, Substituted: no pattern end), read inside a
+    // slot's solution or given by a Type argument (NextOperand), is the call's own Origin, which in recursion is the same object as the callee's; inside a
+    // bound projection the stored end is the callee's where the projection names it (WellFormedPremise.Stored). A shorter end that is a meet of both stays
+    // the callee's, unknown to the solve (KnownToInference), so it bounds nothing (SPEC 15.3.6: a meet on the right is never split).
     private (BoundOrigin Longer, bool LongerOwn, BoundOrigin Shorter, bool ShorterOwn) CallBound(in WellFormedPremise premise, BoundType? owner)
         => this.CallBound((premise.Stored, premise.Outer), (premise.Value, premise.Substituted), owner);
 
-    // The same of a relation that the callee states over `declared`, whose image at the use is `own`.
+    // The same of a relation that the callee states over `declared`, whose image at the use is `own`: an end that a Type argument gives is null there.
     private (BoundOrigin Longer, bool LongerOwn, BoundOrigin Shorter, bool ShorterOwn) CallBound(in (BoundOrigin? Longer, BoundOrigin? Shorter) declared, in (BoundOrigin Longer, BoundOrigin Shorter) own, BoundType? owner)
-        => (declared.Longer is { } longer && !HoldsOwnedAtom(longer) ? this.AtCall(longer, owner) : own.Longer, declared.Longer is null || HoldsOwnedAtom(declared.Longer),
-            declared.Shorter is { } shorter && !HoldsOwnedAtom(shorter) ? this.AtCall(shorter, owner) : own.Shorter, declared.Shorter is null || HoldsOwnedAtom(declared.Shorter));
+        => (declared.Longer is { } longer ? this.AtCall(longer, owner) : own.Longer, declared.Longer is null, declared.Shorter is { } shorter ? this.AtCall(shorter, owner) : own.Shorter, declared.Shorter is null);
 
     // An end that a member's declaration writes, of an input's or a result's premise or of a declared relation, as its use sees it (a call
     // of the member; an inherited definition's contract, BindContractOrigin): the container's stored Origins are the images that the Type
@@ -302,13 +300,14 @@ public sealed partial class Binding
         var type = HirTables.Symbol(function)!.Type!;
         foreach (var premise in new WellFormedPremises(this, type, frame is null ? default : pairs, frame ?? type, null, WellFormedSubject.Bounds, CalleeDefinition(function), inference.Use, inference.Comparison))
         {
+            var bound = this.CallBound(premise, declaringType);
             if (BoundsCallSolve(premise, frame))
             {
-                var bound = this.CallBound(premise, declaringType);
                 inference.Source = (0, inference.Binder, premise.Equality);
                 this.BoundOrigins(inference, bound, premise.Equality, result: premise.Rule != OriginPremiseRule.Evidence, premise.Cases); // A conformance's condition shortens, as an input's, and never fails the solve.
-                AddPremiseClause(inference, premise, bound);
             }
+
+            AddPremiseClause(inference, premise, bound);
         }
 
         inference.Source = default;
