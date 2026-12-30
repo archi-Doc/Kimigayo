@@ -8,13 +8,13 @@ namespace XunitTest;
 
 public class CompilerFunctionReferenceTest
 {
-    // SPEC 10.5.3, 13.6.3: explicit pair arguments bind both clone overloads. The expected signature selects the strong one.
+    // SPEC 10.5.3: explicit pair arguments bind both overloads. The expected signature selects one.
     [Theory]
     [InlineData("let f", DiagnosticCode.AmbiguousBinding_Kd)]
-    [InlineData("let f: (ref/(rc/i32)) -> rc/i32")]
-    public void CloneReferenceNeedsItsExpectedSignature(string declaration, params DiagnosticCode[] records)
+    [InlineData("let f: (ref/(rc/i32)) -> i32")]
+    public void AnOverloadedReferenceNeedsItsExpectedSignature(string declaration, params DiagnosticCode[] records)
     {
-        var c = MinimalEmissionTest.Analyze(declaration + " = Kimi.Intrinsics.clone<rc/i32>");
+        var c = MinimalEmissionTest.Analyze("func pick<s/T>(value: ref/(s/T)) -> i32\n    s is rc or arc\n    return 1\nfunc pick<s/T>(value: ref/Option<s/T>) -> i32\n    s is rc or arc\n    return 2\n" + declaration + " = pick<rc/i32>");
         Assert.Equal(records.Length == 0, c.Accepts);
         Assert.Equal(records, c.Binding.Issues.Select(static x => x.Code));
     }
@@ -64,20 +64,12 @@ public class CompilerFunctionReferenceTest
         => ScalarEmissionTest.EmitFixture("CompilerReferenceString", source, "ok\n");
 
     [Theory]
-    [InlineData("Object", "let f: (i32) -> obj/i32 = Kimi.Intrinsics.makeObj\nlet value = f(42)\nrequire value@follow == 42 else => $abort(\"object\")")]
-    [InlineData("Rc", "let f = Kimi.Intrinsics.makeRc<i32>\nlet value = f(42)\nrequire value@follow == 42 else => $abort(\"rc\")")]
-    [InlineData("Arc", "let f: (i32) -> arc/i32 = Kimi.Intrinsics.makeArc\nlet value = f(42)\nrequire value@follow == 42 else => $abort(\"arc\")")]
     [InlineData("Text", "let f: (ref/i32) -> string = Text.toString\nlet n = 42\nrequire f(n@ref) == \"42\" else => $abort(\"format\")")]
     [InlineData("Heap", "let f = Text.heap\nlet buffer = f(0)")]
     [InlineData("ArrayAppend", "let f: (uniq/Array<i32>, i32) -> () = Array<i32>.append\nvar a: Array<i32> = []\nf(a@uniq, 42)\nrequire a[0] == 42 else => $abort(\"append\")")]
     [InlineData("ArrayPop", "let f = Array<i32>.pop\nvar a: Array<i32> = [42]\nmatch f(a@uniq)\n    .Some(let n) => require n == 42 else => $abort(\"pop\")\n    .None => $abort(\"none\")")]
-    [InlineData("Exchange", "let f = Kimi.Intrinsics.exchange<i32>\nvar n = 7\nrequire f(n@uniq, 42) == 7 and n == 42 else => $abort(\"exchange\")")]
-    [InlineData("Swap", "let f: (uniq/string, uniq/string) -> () = Kimi.Intrinsics.swap\nvar a = \"a\"\nvar b = \"b\"\nf(a@uniq, b@uniq)\nrequire a == \"b\" and b == \"a\" else => $abort(\"swap\")")]
     [InlineData("ArrayReserve", "let reserve = Array<string>.reserve\nlet clear = Array<string>.clear\nlet shrink = Array<string>.shrinkToFit\nvar a: Array<string> = [\"a\"]\nreserve(a@uniq, 8)\nclear(a@uniq)\nshrink(a@uniq)\nrequire a.length == 0 else => $abort(\"clear\")")]
     [InlineData("ZeroAppend", "let f = Array<()>.append\nvar a: Array<()> = []\nf(a@uniq, ())\nrequire a.length == 1 else => $abort(\"unit\")")]
-    [InlineData("ZeroExchange", "let f = Kimi.Intrinsics.exchange<()>\nvar n = ()\nf(n@uniq, ())")]
-    [InlineData("StringExchange", "let f: (uniq/string, string) -> string = Kimi.Intrinsics.exchange\nvar n = \"old\"\nlet old = f(n@uniq, \"new\")\nrequire old == \"old\" and n == \"new\" else => $abort(\"exchange\")")]
-    [InlineData("Clone", "let f: (ref/(rc/i32)) -> rc/i32 = Kimi.Intrinsics.clone\nlet a = Kimi.Intrinsics.makeRc(42)\nlet b = f(a@ref)\nrequire b@follow == 42 else => $abort(\"clone\")")]
     [InlineData("Fixed", "let f = Text.fixed<4>\nvar a: [4 of u8] = [4 of 0]\nlet b = f(a@uniq)")]
     [InlineData("ArrayOrder", "let insert = Array<i32>.insert<isize>\nlet remove = Array<i32>.remove<isize>\nlet swap = Array<i32>.swap<isize, isize>\nvar a: Array<i32> = [1, 2]\ninsert(a@uniq, 1, 3)\nswap(a@uniq, 0, 2)\nrequire remove(a@uniq, 1) == 3 and a[0] == 2 else => $abort(\"array\")")]
     [InlineData("ArrayString", "let remove = Array<string>.remove<isize>\nvar a: Array<string> = [\"a\"]\nrequire remove(a@uniq, 0) == \"a\" else => $abort(\"remove\")")]
@@ -143,8 +135,8 @@ public class CompilerFunctionReferenceTest
         => NativeAllocationAudit.WriteFixture("CompilerReferenceEmpty", "let f = Raw.allocate<u8>\nlet g: (isize) -> raw/u8 = f\nlet h = g@move", 0, 0, 0);
 
     [Theory]
-    [InlineData("Exchange", "let f = Kimi.Intrinsics.exchange<Value>\nlet previous = f(n@uniq, Value.init())")]
-    [InlineData("Swap", "let f = Kimi.Intrinsics.swap<Value>\nvar other = Value.init()\nf(n@uniq, other@uniq)")]
+    [InlineData("Exchange", "let previous = n@exchange(Value.init())")]
+    [InlineData("Swap", "var other = Value.init()\nn@swap(other@uniq)")]
     public void ZeroSizedUpdatesPreserveDestruction(string name, string update)
     {
         const string Prefix = "struct Value\n    public init() => ()\n    drop => Console.writeLine(\"drop\")\nvar n = Value.init()\n";
@@ -169,7 +161,7 @@ public class CompilerFunctionReferenceTest
     [Theory]
     [Trait("Purpose", "Allocation")]
     [InlineData("let f: (isize) -> raw/u8 = Raw.allocate\nlet p = f(2)\nunsafe => Raw.release(p)\nlet show: (ref/string) -> () = Console.writeLine\nshow(\"ok\")")]
-    [InlineData("let f = Kimi.Intrinsics.makeRc<i32>\nlet value = f(42)\nlet show = Text.toString<i32>\n_ = show(value@follow)")]
+    [InlineData("let value = 42@rc\nlet show = Text.toString<i32>\n_ = show(value@follow)")]
     [InlineData("let f = Array<string>.append\nvar a: Array<string> = []\nf(a@uniq, \"a\")\nlet clear = Array<string>.clear\nclear(a@uniq)")]
     public void WarmAdaptersReuseTheirPhysicalEntries(string source)
     {

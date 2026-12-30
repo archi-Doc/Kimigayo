@@ -2929,7 +2929,7 @@ public sealed partial class RetentionTest
     // input (SPEC 5.2 Placement, 5.6; KimiLibraryCatalog.NoStore, PLAN G780), e.g. Raw.slice's storage: no writable storage there, an
     // unstated layer included (fail-before: rule A's untied store 0 and store 1). `exchange` follows its signature
     // (SPEC 15.7, 15.6.4): its target, storage of its own T read in its own terms as Raw.initialize's (O-360 (a)), holds the placed value
-    // (store 0: Value, the Field raw source of D-933's c1), and `with`, whose raw Field `p` states no Origin, is no output.
+    // (store 0: Value, the Field raw source of D-933's c1), and `value`, whose raw Field `p` states no Origin, is no output.
     // S2-h4 (raw-c B1b): a raw layer stating no Origin or `static`, in a result or in storage a call writes, unties nothing.
     [Theory]
     [InlineData(Lent + "let h = Lent.init(r: x@ref)@obj\n", "makeObj", "result {0 Value}")]
@@ -3404,14 +3404,14 @@ public sealed partial class RetentionTest
     // transfers values keeps nothing past a raw layer without an Origin, and at such a layer of its own output only a value the layer
     // can hold: an Iterator's `next` (a user Iterator, a LendingIterator-only one, the library's owning adapter), Array's `pop`,
     // Dictionary's `remove` and a user `pop` keep no argument; by SPEC 15.7 ("Loans follow the signatures", 15.6.4), `exchange` and `swap` keep what
-    // a user's functions of their signatures do: `exchange`'s result its target's Content and `with`'s own value, its target `with`'s, and
+    // a user's functions of their signatures do: `exchange`'s result its target's Content and `value`'s own value, its target `value`'s, and
     // each `swap` target the other's Content; a 4.9 operation's element storage keeps, of its arguments other than the receiver, only the added
     // values (`insert`'s value, `appendAll`'s Array), no index, key, predicate or Slice of copies; construction keeps `repeating`'s own
     // value. A 4.9
     // operation forms no row and unties nothing at an output it does not write (SPEC 4.9.6's complete published effect; PLAN G255's C4;
     // DECISIONS BU-52): an added `raw/(raw/u8)`'s pointee, a struct's Field and an enum's payload added by value (`append`,
     // `insertOrReplace`) (fail-before: `store 1: own {}, reached {} untied`, an untied pointer for what the added value addresses; before
-    // C4, `0 Chain store 1`); `exchange`'s `with` is no output at all (KimiLibraryCatalog.NoStore, SPEC 15.7;
+    // C4, `0 Chain store 1`); `exchange`'s `value` is no output at all (KimiLibraryCatalog.NoStore, SPEC 15.7;
     // IntrinsicsRetainAsTheirDeclarationsSay). A 4.9 operation writes its receiver's store only in the storage the receiver refers to
     // (`referent store 0`, DECISIONS BU-42); construction, `exchange`, `swap`, an Iterator's `next` and a user `trade` or `pop` have no
     // such store. `trade<T>(a: uniq/T, b: uniq/T)`, a user twin of `swap`, follows its declared signature (PLAN G935, the owner's O-360
