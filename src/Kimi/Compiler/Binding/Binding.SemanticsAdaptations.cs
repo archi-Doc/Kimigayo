@@ -55,7 +55,7 @@ public sealed partial class Binding
     /// <param name="type">The complete Type.</param>
     /// <param name="scope">The available premises.</param>
     /// <param name="site">Where its capability queries are asked from (QuerySite; PLAN G651 a1).</param>
-    /// <returns>A conservative set of outer Semantics.</returns>
+    /// <returns>A conservative set of outer Semantics; None where a part of it reads a set that admits no case, over which each requirement is an Error (SPEC 8.3.4).</returns>
     internal SemanticsMask ResultSemantics(BoundType type, BindingScope scope, QuerySite site)
     {
         if (type.Kind != BoundTypeKind.SemanticsAdaptation)
@@ -65,12 +65,13 @@ public sealed partial class Binding
                 var admitted = this.AdmittedSemantics(whole, scope);
                 // Applying owner to another target is transparent; its result can itself be a borrow or handle.
                 return (admitted & SemanticsMask.Owner) != 0 && this.AppliesToOther(type, scope)
-                    ? (admitted & ~SemanticsMask.Owner) | this.ResultSemantics(target, scope, site) : admitted;
+                    ? this.ResultSemantics(target, scope, site) is not SemanticsMask.None and var owned ? (admitted & ~SemanticsMask.Owner) | owned : SemanticsMask.None : admitted;
             }
 
             if (type.IsAbstract)
             {
-                return this.TargetCases(type, scope, default) == SemanticsMask.Owner ||
+                var cases = this.TargetCases(type, scope, default);
+                return cases == SemanticsMask.None ? cases : cases == SemanticsMask.Owner ||
                     this.RequestCapability(type, this.Library.ObjectPayload, scope, site) == ConstraintProof.Proven ||
                     this.RequestCapability(type, this.Library.Sealed, scope, site) == ConstraintProof.Proven ||
                     this.RequestCapability(type, this.Library.PrimitiveInteger, scope, site) == ConstraintProof.Proven
@@ -83,7 +84,13 @@ public sealed partial class Binding
         var result = SemanticsMask.None;
         for (var i = 0; i < type.Components.Count; i++)
         {
-            result |= this.ResultSemantics(type.Components[i], scope, site);
+            var part = this.ResultSemantics(type.Components[i], scope, site);
+            if (part == SemanticsMask.None)
+            {
+                return part;
+            }
+
+            result |= part;
         }
 
         return result;
@@ -178,7 +185,7 @@ public sealed partial class Binding
         ? this.ResultSemantics(binding, this.PremiseScope(binding), QuerySite.Nested) != SemanticsMask.Owner
         : binding.IsAbstract;
 
-    // SPEC 8.1.1, 8.2.3 (Rd3): the cases a pair target alone takes from its pair, the selected case or else its binder's admitted set; in
+    // SPEC 8.1.1, 8.2.3 (Rd3): the cases a pair target alone takes from its pair, the selected case or else its binder's admitted set, empty included; in
     // the owner case it is `W` itself, an owner Type (`t is owner` alone makes U owner). All for any other Type, whose premises alone fix
     // its outer Semantics. ResultSemantics, CanSelectIdentity and TransformFamily's owner case read it.
     private SemanticsMask TargetCases(BoundType type, BindingScope scope, ReadOnlySpan<PairCase> cases)
@@ -193,10 +200,11 @@ public sealed partial class Binding
     // Short adaptations select the output mode with the input case; a fixed mode maps every input case. The cases are the binder's
     // admitted set at the adaptation (SPEC 8.3.4, 8.15.2: a conditional member's or block's premises included), not at its declaration,
     // within a family source's own cases. A family never reaches a scope wider than where it was formed (result and parameter Types are
-    // declared, SPEC 7.1, and a nested scope only adds premises), so the cases any reader selects lie within its mask.
+    // declared, SPEC 7.1), and a scope's premises stand before anything in it is formed (ExpandContractPremises, SupplyOwnPremises), so the cases any
+    // reader selects lie within its mask: a nested scope only adds premises, and one whose clauses empty the set sees no local of an outer one.
     private BoundType AdaptationFamily(BindingSymbol pair, BoundType source, Koto value, BindingScope scope, SemanticsKind? fixedMode = null)
     {
-        var admitted = this.AdmittedSemantics(pair.WholeType!, scope) &
+        var admitted = this.BodyCases(pair.WholeType!, scope) &
             (source.Kind == BoundTypeKind.SemanticsAdaptation && ReferenceEquals(source.Symbol, pair) ? (SemanticsMask)source.Length : SemanticsMask.All);
         var children = this.RentTypes(BitOperations.PopCount((uint)admitted));
         var cases = this.adaptationCaseScratch.Rent(1);
@@ -378,7 +386,7 @@ public sealed partial class Binding
         if (this.IsAbstractBinding(whole))
         {
             var selector = this.types.Selector(whole);
-            var admitted = this.ResultSemantics(whole, this.PremiseScope(whole), QuerySite.Nested) & (SemanticsMask)family.Length;
+            var admitted = CasesOf(this.ResultSemantics(whole, this.PremiseScope(whole), QuerySite.Nested)) & (SemanticsMask)family.Length;
             var children = this.RentTypes(BitOperations.PopCount((uint)admitted));
             try
             {

@@ -282,24 +282,22 @@ public sealed partial class MirBuildTest
         Assert.All(program.Bodies.ToArray().Where(static x => x.Source.Module == 0), static x => Assert.True(x.Key.Decl is null || x.Key.Decl.Name == "main", x.Key.ToString()));
     }
 
-    // SPEC 8.3.4, 8.8.1, 8.15.2 (PLAN G750): every Semantics premise at a point counts, an Invalid environment's too, and a binder whose
-    // premises empty its set admits no case, so its definition has no case and none of its parts is built: a conformance block member
-    // whose `when` premise excludes D's set (only the struct's `init` is built, in D's case), and every member under the struct's own
-    // emptying clauses; the environment's InvalidConstraint_Kd is the set's one record, and no part adds an ownership record. A failed
-    // clause beside a Semantics premise leaves the premise: the member's binder admits owner alone (mask 1), not all nine. Row 2's
-    // initialized Field and accessor pin only that they stay unbuilt: no base builds them (the struct's Invalid environment fails them),
-    // so CheckCaseBound's Property branch at no case is unverified; its init fails before (511 cases). Rows 5 to 7 (an operator, a read
-    // and a comparison through the emptied layer) were built in D's case, which P excludes, and gave InternalInvariant_Kd. The built
-    // bodies pin C-285's condition: no MIR body of a no-case definition.
+    // SPEC 8.3.4, 8.8.1, 8.15.2 (PLAN G750, Q-1666): every Semantics premise at a point counts, an Invalid environment's too, and a definition whose
+    // premises empty a binder's set rests on their Error: the environment's InvalidConstraint_Kd is the set's one record. Its bodies are bound in all nine
+    // cases, since no case verifies them (Binding.BodyCases), and are built so (511): a conformance block member whose `when` premise excludes D's set, and
+    // every member under the struct's own emptying clauses. A body has the records that it has in any case, in no other phase and none of the set: put's in
+    // row 1 lets a borrow of its local out, which it does without the emptying clause too (SPEC 23.1.2). A failed clause beside a Semantics
+    // premise leaves the premise: the member's binder admits owner alone (mask 1), not all nine. Rows 5 to 7 (an operator, a read and a comparison
+    // through the emptied layer) were built in D's case, which P excludes, and gave InternalInvariant_Kd.
     [Theory]
-    [InlineData("    s is owner\n", EmptyingBlock, "Fn init 1")]
-    [InlineData("    s is owner\n    s is ref\n", "    public var n: i32 = 1 + 2\n    computed size: i32\n        get(self: ref/Self) => self.n + 1\n", "")]
-    [InlineData("    s is owner and ref\n", "    public func get(self: ref/Self) -> i32 => 0\n", "")]
+    [InlineData("    s is owner\n", EmptyingBlock, "Fn init 1; Fn put 511")]
+    [InlineData("    s is owner\n    s is ref\n", "    public var n: i32 = 1 + 2\n    computed size: i32\n        get(self: ref/Self) => self.n + 1\n", "Fn init 511; Getter size.Get 511")]
+    [InlineData("    s is owner and ref\n", "    public func get(self: ref/Self) -> i32 => 0\n", "Fn init 511; Fn get 511")]
     [InlineData("    s is owner\n    T is Missing\n", "", "Fn init 1")]
-    [InlineData("    s is owner\n", EmptyingWhen + "/i32) -> i32\n            return x + 1\n", "Fn init 1")]
-    [InlineData("    s is owner\n", EmptyingWhen + "/i32) -> ()\n            let y: i32 = x\n            _ = y\n", "Fn init 1")]
-    [InlineData("    s is owner\n", EmptyingWhen + "/i32) -> bool\n            return x == 1\n", "Fn init 1")]
-    public void ABinderThatAdmitsNoCaseGivesItsDefinitionNoCase(string premises, string members, string built)
+    [InlineData("    s is owner\n", EmptyingWhen + "/i32) -> i32\n            return x + 1\n", "Fn init 1; Fn put 511")]
+    [InlineData("    s is owner\n", EmptyingWhen + "/i32) -> ()\n            let y: i32 = x\n            _ = y\n", "Fn init 1; Fn put 511")]
+    [InlineData("    s is owner\n", EmptyingWhen + "/i32) -> bool\n            return x == 1\n", "Fn init 1; Fn put 511")]
+    public void ADefinitionWithAnEmptiedSetIsBuiltInAllCases(string premises, string members, string built)
     {
         var c = Compile("struct Cell<s/T>\n" + premises + "    public var v: s/T\n    public init(v: s/T) => self.v = v@move\n" + members +
             "public func main() => ()\n");
@@ -308,10 +306,11 @@ public sealed partial class MirBuildTest
         Assert.Empty(program.Findings);
         var bodies = program.Bodies.ToArray().Where(static x => x.Source.Module == 0 && x.Key.Decl is { Name: not "main" });
         Assert.Equal(built, string.Join("; ", bodies.Select(static x => $"{x.Key.Kind} {x.Key.Decl!.Name} {string.Join(", ", x.Binders.Select(static b => (int)b.Admitted))}")));
-        if (built.Length == 0 || members.Length != 0)
+        if (members.Length != 0)
         {
             c.Analyze();
-            Assert.DoesNotContain(c.Problems, static x => x.Code is DiagnosticCode.UnsatisfiedOriginRelation_Kd or DiagnosticCode.UninitializedPlace_Kd or DiagnosticCode.InternalInvariant_Kd);
+            DiagnosticCode[] own = members == EmptyingBlock ? [DiagnosticCode.UnsatisfiedOriginRelation_Kd, DiagnosticCode.ComparisonLoanConflict_Kd] : [];
+            Assert.Equal(own, c.Problems.Select(static x => x.Code).Where(static x => x != DiagnosticCode.InvalidConstraint_Kd && x != DiagnosticCode.UnresolvedBinding_Kd));
         }
     }
 

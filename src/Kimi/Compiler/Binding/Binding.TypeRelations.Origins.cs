@@ -86,8 +86,8 @@ public sealed partial class Binding
         binding ??= this;
         var scope = AdmittedScope(selector, binding.RelationScope(use, comparison));
         // An owner application preserves the target's borrow Origin, not the application's conditional slot.
-        var semantics = type.Kind == BoundTypeKind.SemanticsAdaptation ? binding.ResultSemantics(type, scope, site)
-            : binding.AdmittedSemantics(whole, scope);
+        var semantics = type.Kind == BoundTypeKind.SemanticsAdaptation ? CasesOf(binding.ResultSemantics(type, scope, site))
+            : binding.BodyCases(whole, scope);
         return (semantics & SemanticsMask.Borrow) == 0;
     }
 

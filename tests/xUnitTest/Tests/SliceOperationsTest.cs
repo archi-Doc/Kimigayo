@@ -28,6 +28,10 @@ public class SliceOperationsTest
         "match tryTail(words)\n    .Some(let rest) => Console.writeLine(rest[0])\n    .None => $abort(\"generic tail\")\n" +
         "match tryTail(words[1..])\n    .Some(let rest)\n        require rest.isEmpty else => $abort(\"tail of one\")\n    .None => $abort(\"tail of one none\")\n" +
         "match tryTail(words[2..])\n    .Some(_) => $abort(\"empty tail\")\n    .None => Console.writeLine(\"None for an empty tail.\")\n" +
+        "match s.firstIndexWhere(func (n) => n@follow > 25)\n    .Some(let i) => require i == 1 else => $abort(\"first\")\n    .None => $abort(\"no first\")\n" +
+        "match s.firstIndexWhere(func (n) => n@follow > 90)\n    .Some(_) => $abort(\"above 90\")\n    .None => Console.writeLine(\"None above 90.\")\n" +
+        "func isLast(word: ref/string) -> bool => word == \"Last text.\"\n" +
+        "match words.firstIndexWhere(isLast)\n    .Some(let i) => require i == 1 else => $abort(\"last word\")\n    .None => $abort(\"no last word\")\n" +
         "Console.writeLine(\"ok\")";
 
     // SPEC 4.8.3, 14.6.2: every mode enumerates the shared elements through the Slice's own entries; a range selection is
@@ -60,5 +64,13 @@ public class SliceOperationsTest
 
     [Fact]
     public void Executes()
-        => ScalarEmissionTest.EmitFixture("SliceOperations", Operations, "None for 10.\nEnd boundary is not an element.\nNone for split 5.\nNone for 2..=5.\nNone for resolved.\nLast text.\nLast text.\nNone for an empty tail.\nok\n");
+        => ScalarEmissionTest.EmitFixture("SliceOperations", Operations, "None for 10.\nEnd boundary is not an element.\nNone for split 5.\nNone for 2..=5.\nNone for resolved.\nLast text.\nLast text.\nNone for an empty tail.\nNone above 90.\nok\n");
+
+    // SPEC 4.8.2, 8.10: the predicate takes a shared reference to the element, whatever T is, and returns bool.
+    [Theory]
+    [InlineData("func even(n: ref/i32) -> bool => n@follow % 2 == 0", "clean")]
+    [InlineData("func even(n: i32) -> bool => n % 2 == 0", "1*NoApplicableOverload_Kd")]
+    [InlineData("func even(n: ref/i32) -> i32 => n@follow % 2", "1*NoApplicableOverload_Kd")]
+    public void APredicateTakesAReference(string rule, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(rule + "\nfunc go(xs: Slice<i32>) -> Option<isize> => xs.firstIndexWhere(even)"));
 }

@@ -154,13 +154,10 @@ public class PairCaseTypeTest
         Assert.Equal(3, binders.Count);
         Assert.Equal("H", binders[0].Target.Name);
         Assert.Equal(SemanticsMask.Owner | SemanticsMask.ValueBorrow, binders[0].Admitted);
-        Assert.True(binders[0].Resolved);
         Assert.Equal("T", binders[1].Target.Name);
         Assert.Equal(SemanticsMask.Owner | SemanticsMask.Uniq, binders[1].Admitted);
-        Assert.True(binders[1].Resolved);
         Assert.Equal("V", binders[2].Target.Name);
         Assert.Equal(SemanticsMask.Owner | SemanticsMask.Rc, binders[2].Admitted);
-        Assert.True(binders[2].Resolved);
         Assert.Equal(12, PairBinder.CaseProduct(binders));
 
         // The numbers (SPEC 8.15.2, 15.6.5): the binders that mix a borrow with another Semantics in their declaring scopes, outer first.
@@ -178,16 +175,32 @@ public class PairCaseTypeTest
         Assert.Equal([BorrowPattern.None, BorrowPattern.None, BorrowPattern.OtherOf(2)], binders.Select(static x => x.Other));
     }
 
-    // SPEC 8.3.4, 8.15 (PLAN G750, C-285): a binder that admits no case makes the product 0, read before any division, even after the
-    // product saturated; the product of the others saturates as before.
+    // SPEC 8.15.2: the product of the binders' cases, saturated; a scope without a binder has one case.
     [Fact]
-    public void CaseProductIsZeroWhenABinderAdmitsNoCase()
+    public void CaseProductSaturates()
     {
-        var none = new PairBinder(null!, SemanticsMask.None, BorrowPattern.None, BorrowPattern.None);
-        var all = none with { Admitted = SemanticsMask.All };
-        Assert.Equal(0, PairBinder.CaseProduct([all, none, all]));
-        Assert.Equal(0, PairBinder.CaseProduct([.. Enumerable.Repeat(all, 30), none]));
+        var all = new PairBinder(null!, SemanticsMask.All, BorrowPattern.None, BorrowPattern.None);
+        Assert.Equal(1, PairBinder.CaseProduct([]));
+        Assert.Equal(18, PairBinder.CaseProduct([all, all with { Admitted = SemanticsMask.Owner | SemanticsMask.Ref }]));
         Assert.Equal(long.MaxValue, PairBinder.CaseProduct([.. Enumerable.Repeat(all, 30)]));
+    }
+
+    // SPEC 8.3.4, 8.15.2: a body always has cases. Where the premises empty a pair binder's set, the binder lists the nine Semantics
+    // (BodyCases), while a reader that asks a requirement on them reads the empty set (AdmittedSemantics).
+    [Theory]
+    [InlineData("    s is owner\n    s is ref\n", SemanticsMask.None, SemanticsMask.All)]
+    [InlineData("    s is owner or ref\n", SemanticsMask.Owner | SemanticsMask.Ref, SemanticsMask.Owner | SemanticsMask.Ref)]
+    [InlineData("", SemanticsMask.All, SemanticsMask.All)]
+    public void ABodyAlwaysHasCases(string premises, SemanticsMask admitted, SemanticsMask cases)
+    {
+        var c = Parse("func f<s/T>(x: s/T) -> ()\n" + premises + "    ()\n");
+        c.Bind();
+        var f = Function(c, "f");
+        var binders = new List<PairBinder>();
+        PairBinder.Collect(c.Binding, f, binders);
+        var binder = Assert.Single(binders);
+        Assert.Equal(cases, binder.Admitted);
+        Assert.Equal(admitted, c.Binding.AdmittedSemantics(binder.Target.WholeType!, c.Binding.ConstraintScope(f)));
     }
 
     // SPEC 8.15.2 (RS-1): Next walks each borrow pattern within a given one once, from None up in ascending order, then None again.
@@ -498,15 +511,15 @@ public class PairCaseTypeTest
     [InlineData("contract Only<w/Z>\n    w is owner\ncontract Part<V>\n    func part(self: ref/Self) -> V\ncontract Sub<w/Z>: Part<Z>\n    w is owner or ref\n    func tag(self: ref/Self) -> i32\nstruct S<s/T, X> {origin c}\n    public let r: ref{c}/i32\n    public init(r: ref{c}/i32) => self.r = r\n    Self is Sub<s{static}/(ref{c}/i32)> when X is Only<s/T>\n        public func part(self: ref/Self) -> i32 => 7\n        public func tag(self: ref/Self) -> i32 => 1\n", "Unsupported_Kd 11:5")] // V
     [InlineData("contract Only<w/Z>\n    w is owner\ncontract Part<V>\n    func part(self: ref/Self) -> V\ncontract Sub<w/Z>: Part<Z>\n    w is owner or ref\n    func tag(self: ref/Self) -> i32\nstruct S<s/T, X> {origin c}\n    X is Only<s/T>\n    public let r: ref{c}/i32\n    public init(r: ref{c}/i32) => self.r = r\n    Self is Sub<s{static}/(ref{c}/i32)>\n    public func part(self: ref/Self) -> ref{c}/i32 => self.r\n    public func tag(self: ref/Self) -> i32 => 1\n", "Unsupported_Kd 12:5")] // I: the declaration's own
     [InlineData("contract Only<w/Z>\n    w is owner\ncontract Part<V>\n    func part(self: ref/Self) -> V\ncontract Sub<w/Z>: Part<Z>\n    w is owner or ref\n    func tag(self: ref/Self) -> i32\nstruct S<s/T, X> {origin c}\n    X is Only<s/T>\n    public let r: ref{c}/i32\n    public init(r: ref{c}/i32) => self.r = r\n    Self is Sub<s{static}/(ref{c}/i32)>\n    public func part(self: ref/Self) -> i32 => 7\n    public func tag(self: ref/Self) -> i32 => 1\n", "Unsupported_Kd 12:5")] // V
-    [InlineData("contract Only<w/Z>\n    w is owner\ncontract Part<V>\n    func part(self: ref/Self) -> V\ncontract Sub<w2/Z>: Part<Z>\n    w2 is owner or ref\ncontract D<t/Y>: Sub<t{static}/ref{static}/i32>\n    t is owner\nfunc ask<P, t/Y>(p: ref/P, k: ref/Y) -> ref{static}/i32\n    t is owner\n    P is D<t/Y>\n    return p.part()\nstruct Tag\n    Self is Only<bool>\n    public init() => ()\nstruct W\n    Self is D<bool>\n    public init() => ()\n    public func part(self: ref/Self) -> i32 => 7\nfunc go()\n    let w = W.init()\n    let b = true\n    let r = ask<W, bool>(w@ref, b@ref)\n    Console.writeLine(\"got \\(r@follow)\")\n", "Unsupported_Kd 7:1 | AmbiguousBinding_Kd 12:12 | Unsupported_Kd 17:5")] // I: a Contract's own parent; this and the next four were an internal error
-    [InlineData("contract Only<w/Z>\n    w is owner\ncontract Part<V>\n    func part(self: ref/Self) -> V\ncontract Sub<w2/Z>: Part<Z>\n    w2 is owner or ref\ncontract D<t/Y>: Sub<t{static}/ref{static}/i32>\n    t is owner\nfunc ask<P, t/Y>(p: ref/P, k: ref/Y) -> i32\n    t is owner\n    P is D<t/Y>\n    return p.part()\nstruct Tag\n    Self is Only<bool>\n    public init() => ()\nstruct W\n    Self is D<bool>\n    public init() => ()\n    public func part(self: ref/Self) -> i32 => 7\nfunc go()\n    let w = W.init()\n    let b = true\n    let r = ask<W, bool>(w@ref, b@ref)\n    Console.writeLine(\"got \\(r)\")\n", "Unsupported_Kd 7:1 | AmbiguousBinding_Kd 12:12 | Unsupported_Kd 17:5")] // V
+    [InlineData("contract Only<w/Z>\n    w is owner\ncontract Part<V>\n    func part(self: ref/Self) -> V\ncontract Sub<w2/Z>: Part<Z>\n    w2 is owner or ref\ncontract D<t/Y>: Sub<t{static}/ref{static}/i32>\n    t is owner\nfunc ask<P, t/Y>(p: ref/P, k: ref/Y) -> ref{static}/i32\n    t is owner\n    P is D<t/Y>\n    return p.part()\nstruct Tag\n    Self is Only<bool>\n    public init() => ()\nstruct W\n    Self is D<bool>\n    public init() => ()\n    public func part(self: ref/Self) -> i32 => 7\nfunc go()\n    let w = W.init()\n    let b = true\n    let r = ask<W, bool>(w@ref, b@ref)\n    Console.writeLine(\"got \\(r@follow)\")\n", "Unsupported_Kd 7:1 | Unsupported_Kd 17:5")] // I: a Contract's own parent; this and the next four were an internal error
+    [InlineData("contract Only<w/Z>\n    w is owner\ncontract Part<V>\n    func part(self: ref/Self) -> V\ncontract Sub<w2/Z>: Part<Z>\n    w2 is owner or ref\ncontract D<t/Y>: Sub<t{static}/ref{static}/i32>\n    t is owner\nfunc ask<P, t/Y>(p: ref/P, k: ref/Y) -> i32\n    t is owner\n    P is D<t/Y>\n    return p.part()\nstruct Tag\n    Self is Only<bool>\n    public init() => ()\nstruct W\n    Self is D<bool>\n    public init() => ()\n    public func part(self: ref/Self) -> i32 => 7\nfunc go()\n    let w = W.init()\n    let b = true\n    let r = ask<W, bool>(w@ref, b@ref)\n    Console.writeLine(\"got \\(r)\")\n", "Unsupported_Kd 7:1 | Unsupported_Kd 17:5")] // V
     [InlineData("contract Only<w/Z>\n    w is owner\ncontract Part<V>\n    func part(self: ref/Self) -> V\ncontract Sub<w2/Z>: Part<Z>\n    w2 is owner or ref\ncontract D<t/Y, X>: Sub<t{static}/ref{static}/i32>\n    X is Only<t/Y>\nstruct Tag\n    Self is Only<bool>\n    public init() => ()\nstruct W\n    Self is D<bool, Tag>\n    public init() => ()\n    public func part(self: ref/Self) -> i32 => 7\n", "Unsupported_Kd 7:1 | Unsupported_Kd 13:5")] // V: a supplied premise
     [InlineData("contract Only<w/Z>\n    w is owner\ncontract Part<V>\n    func part(self: ref/Self) -> V\ncontract Sub<w2/Z>: Part<Z>\n    w2 is owner or ref\ncontract D<t/Y>: Sub<t{static}/ref{static}/i32>\n    t is owner\ncontract E<t/Y>: D<t/Y>\n    t is owner\nstruct W\n    Self is E<bool>\n    public init() => ()\n    public func part(self: ref/Self) -> i32 => 7\n", "Unsupported_Kd 7:1 | Unsupported_Kd 9:1 | Unsupported_Kd 12:5")] // V: a Contract below it
     [InlineData("contract Only<w/Z>\n    w is owner\ncontract Part<V>\n    func part(self: ref/Self) -> V\ncontract Sub<w2/Z>: Part<Z>\n    w2 is owner or ref\ncontract D<t/Y>: Sub<t{static}/ref{static}/i32>\n    t is owner\nopen struct W\n    Self is D<bool>\n    public init() => ()\n    public func part(self: ref/Self) -> i32 => 7\nstruct X : W\n    public init(): base() => ()\nfunc need<T>(t: ref/T) -> i32\n    T is Part<i32>\n    return t.part()\nfunc f(x: ref/X) -> i32 => need(x)\n", "Unsupported_Kd 7:1 | Unsupported_Kd 10:5 | NoApplicableOverload_Kd 18:28")] // V: an heir of the conforming struct
-    [InlineData("contract Only<w/Z>\n    w is owner\ncontract Part<V>\n    func part(self: ref/Self) -> V\ncontract Sub<w2/Z>: Part<Z>\n    w2 is owner or ref\ncontract D<t/Y>: Sub<t{static}/ref{static}/i32>\n    t is owner\nfunc ask<P, t/Y>(p: ref/P, k: ref/Y) -> ref{static}/i32\n    t is owner\n    P is D<t/Y>\n    return p.part()\n", "Unsupported_Kd 7:1 | AmbiguousBinding_Kd 12:12")] // I: no Type conforms; the use finds two parents
-    [InlineData("contract Only<w/Z>\n    w is owner\ncontract Part<V>\n    func part(self: ref/Self) -> V\ncontract Sub<w2/Z>: Part<Z>\n    w2 is owner or ref\ncontract D<t/Y>: Sub<t{static}/ref{static}/i32>\n    t is owner\nfunc ask<P, t/Y>(p: ref/P, k: ref/Y) -> i32\n    t is owner\n    P is D<t/Y>\n    return p.part()\n", "Unsupported_Kd 7:1 | AmbiguousBinding_Kd 12:12")] // V
-    [InlineData("contract Only<w/Z>\n    w is owner\ncontract Part<V>\n    func part(self: ref/Self) -> V\ncontract Sub<w2/Z>: Part<Z>\n    w2 is owner or ref\ncontract D<t/Y, X>: Sub<t{static}/ref{static}/i32>\n    X is Only<t/Y>\nfunc ask<P, t/Y, X>(p: ref/P, k: ref/Y) -> ref{static}/i32\n    X is Only<t/Y>\n    P is D<t/Y, X>\n    return p.part()\n", "Unsupported_Kd 7:1 | AmbiguousBinding_Kd 12:12")] // I: a supplied premise
-    [InlineData("contract Only<w/Z>\n    w is owner\ncontract Part<V>\n    func part(self: ref/Self) -> V\ncontract Sub<w2/Z>: Part<Z>\n    w2 is owner or ref\ncontract D<t/Y, X>: Sub<t{static}/ref{static}/i32>\n    X is Only<t/Y>\nfunc ask<P, t/Y, X>(p: ref/P, k: ref/Y) -> i32\n    X is Only<t/Y>\n    P is D<t/Y, X>\n    return p.part()\n", "Unsupported_Kd 7:1 | AmbiguousBinding_Kd 12:12")] // V
+    [InlineData("contract Only<w/Z>\n    w is owner\ncontract Part<V>\n    func part(self: ref/Self) -> V\ncontract Sub<w2/Z>: Part<Z>\n    w2 is owner or ref\ncontract D<t/Y>: Sub<t{static}/ref{static}/i32>\n    t is owner\nfunc ask<P, t/Y>(p: ref/P, k: ref/Y) -> ref{static}/i32\n    t is owner\n    P is D<t/Y>\n    return p.part()\n", "Unsupported_Kd 7:1")] // I: no Type conforms
+    [InlineData("contract Only<w/Z>\n    w is owner\ncontract Part<V>\n    func part(self: ref/Self) -> V\ncontract Sub<w2/Z>: Part<Z>\n    w2 is owner or ref\ncontract D<t/Y>: Sub<t{static}/ref{static}/i32>\n    t is owner\nfunc ask<P, t/Y>(p: ref/P, k: ref/Y) -> i32\n    t is owner\n    P is D<t/Y>\n    return p.part()\n", "Unsupported_Kd 7:1")] // V
+    [InlineData("contract Only<w/Z>\n    w is owner\ncontract Part<V>\n    func part(self: ref/Self) -> V\ncontract Sub<w2/Z>: Part<Z>\n    w2 is owner or ref\ncontract D<t/Y, X>: Sub<t{static}/ref{static}/i32>\n    X is Only<t/Y>\nfunc ask<P, t/Y, X>(p: ref/P, k: ref/Y) -> ref{static}/i32\n    X is Only<t/Y>\n    P is D<t/Y, X>\n    return p.part()\n", "Unsupported_Kd 7:1")] // I: a supplied premise
+    [InlineData("contract Only<w/Z>\n    w is owner\ncontract Part<V>\n    func part(self: ref/Self) -> V\ncontract Sub<w2/Z>: Part<Z>\n    w2 is owner or ref\ncontract D<t/Y, X>: Sub<t{static}/ref{static}/i32>\n    X is Only<t/Y>\nfunc ask<P, t/Y, X>(p: ref/P, k: ref/Y) -> i32\n    X is Only<t/Y>\n    P is D<t/Y, X>\n    return p.part()\n", "Unsupported_Kd 7:1")] // V
     [InlineData("contract Only<w/Z>\n    w is owner\ncontract Part<V>\n    func part(self: ref/Self) -> V\ncontract Sub<w2/Z>: Part<Z>\n    w2 is owner or ref\ncontract D<t/Y>: Sub<t{static}/i32>\n    t is owner\nstruct W\n    Self is D<bool>\n    public init() => ()\n    public func part(self: ref/Self) -> i32 => 7\n", "")] // V, no limit: the target is an owner Type, which no split takes apart
     [InlineData("contract Get<u/V>\n    u is owner or ref\n    func get(self: ref/Self) -> u{static}/V\ncontract Sub<w/Z>: Get<w/Z>\n    w is owner or ref\ncontract D<t/Y>: Sub<t{static}/ref{static}/i32>\n    t is owner\nfunc ask<P, t/Y>(p: ref/P, k: ref/Y) -> i32\n    t is owner\n    P is D<t/Y>\n    return 1\n", "")] // V: the parent takes the reference whole
     [InlineData("contract Part<V>\n    func part(self: ref/Self) -> V\ncontract D<t/Y>: Part<t{static}/ref{static}/i32>\n    t is owner\nstruct W\n    Self is D<bool>\n    public init() => ()\n    public func part(self: ref/Self) -> ref{static}/i32 => $abort(\"no\")\n", "")] // V: no parent above the parent

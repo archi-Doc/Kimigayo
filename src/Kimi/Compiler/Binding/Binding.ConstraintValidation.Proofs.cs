@@ -72,7 +72,7 @@ public sealed partial class Binding
     // (candidateTrials), held unsettled (Refusal.Settle), so the trial's judgment is the Unknown 10.1 ranks; the trial frame carries it
     // to its selection as its other facts (CloseTrial), which takes it per candidate (TakeTrialRefusal) and settles only the selected
     // candidate's, whose Unknown judgments are its obligations (SettleSelected). A cause, not payload: it decides the call's failure. A cut
-    // supply's is the declaration's and not held back (RefuseCut).
+    // list's is its declaration's own (ExpandScopeContractPremises).
     private (Refusal Held, long Epoch)? trialRefusal;
 
     // The innermost open frame's epoch (0: none) and the monotonic counter that issues them, never reused (design-r2 Amendment 5), and
@@ -446,7 +446,7 @@ public sealed partial class Binding
     }
 
     // A part's own first proof limit inside the proof in progress: a kept formation's (W6; ContractSolver's Not replayed: the kept
-    // rows' walk, EnumerateClosed, and an identity table's build, ClassesOf); a conjunction's independent part takes its own by JoinPart.
+    // rows' look-up, FirstRows, and an identity table's build, ClassesOf); a conjunction's independent part takes its own by JoinPart.
     // The proof's earlier limit is set aside for the part (SetAsideLimit, which returns it) and joined after it (TakeOwnLimit, which
     // returns the part's own), so the proof ends with the limit the part's own writes would leave; the table keeps the formation's, and
     // each read of it joins it (ScopeReads.Limit ??= it).
@@ -553,8 +553,8 @@ public sealed partial class Binding
     // its request answers Unknown, as without the analysis (PLAN G651 U2 gives the after-run queries their outcome). Returns the
     // record's node (Refusal.Use) once the run has recorded it (settled here or earlier: Refusal.Recorded), which a check failing on
     // the refused reading rests on (rule W, RecordTypeMismatch); null while it is held (a candidate trial's, a proof's limit: no node
-    // state rests on a refusal that may be dropped, G1406-16 C4) and after the pass. Its callers are ReadIdentityLimit, RefuseCut (a supply
-    // cut at LinkRowLimit, which then records it whatever the proof or the trial answers), TypeHeightLimit and ContractTypeCore's closed
+    // state rests on a refusal that may be dropped, G1406-16 C4) and after the pass. Its callers are ReadIdentityLimit, ExpandScopeContractPremises (a scope
+    // past PremiseLimit, which then records it whatever the proof or the trial answers), TypeHeightLimit and ContractTypeCore's closed
     // read past PremiseClosureLimit (ReadIdentityLimit's third exception) alone (ArchitectureRulesTest).
     private Koto? RefuseProof(BindingScope scope, BindingRequirement limit)
     {
@@ -605,7 +605,7 @@ public sealed partial class Binding
     {
         this.trialRefusal = null;
         this.failedCause = null;
-        this.validationStep = null; // A faulted Bind leaves no validation step marked for the next one.
+        this.judgedPart = null; // A faulted Bind leaves no check marked for the next one.
         Array.Clear(this.proofScopes);
         this.failedUnknown = null;
         this.trialUnknown = null;
@@ -785,7 +785,7 @@ public sealed partial class Binding
             return true;
         }
 
-        // The record at Use, whatever the proof in progress answers and whichever candidate is selected (RefuseCut).
+        // The record at Use, whatever the proof in progress answers and whichever candidate is selected (a cut list's, ExpandScopeContractPremises).
         internal void Record()
         {
             binding.RecordNumbered(this.Use, limit, []); // Beside another bound's analysis limit at the node (its Reason fact).
