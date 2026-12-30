@@ -10,19 +10,17 @@
 internal group Storage
     /// The shared Loan of its `source` slot and the untaken contiguous elements; it does not own them.
     internal struct RefRemainder<E> {origin source}
-        internal let storage: raw/E
+        internal let storage: Raw.Ref<E>{source}
         internal var position: isize = 0
         internal var count: isize
-        internal let loan: Loan<ref{source}/E>
 
         /// Starts at the first of `count` elements.
         ///
         /// - safety: `storage` addresses them in what `source` covers, with read authority, and the function that
         ///   returns this remainder states `source` as the parent borrow it was given (SPEC 5.2.1, 15.6.3).
         internal init(storage: raw/E, count: isize)
-            self.storage = storage
+            unsafe => self.storage = Raw.lend(storage)
             self.count = count
-            self.loan = Loan<ref{source}/E>.init()
 
     /// The parent Loan of its `source` slot and exclusive access to the untaken contiguous elements: `storage` addresses
     /// the first of them and `count` counts them.
@@ -226,7 +224,7 @@ internal group Storage
         // `count > 0` bounds both steps: the remainder's storage holds `position + count` elements.
         state.position = (position@Wrapping<isize> + 1@Wrapping<isize>)@isize
         state.count = (state.count@Wrapping<isize> - 1@Wrapping<isize>)@isize
-        unsafe => return .Some(state.storage[position]@ref)
+        unsafe => return .Some(state.storage.pointer[position]@ref)
 
     /// Splits the first untaken element off as a child Loan and advances the exclusive remainder.
     internal func splitFirst<E>(state: uniq/UniqRemainder<E>) -> Option<uniq{state.source}/E>

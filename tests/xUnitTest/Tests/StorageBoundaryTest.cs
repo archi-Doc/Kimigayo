@@ -208,7 +208,7 @@ public class StorageBoundaryTest
                 public func first(values: {{semantics}}/Array<i32>) -> i32
                     var state = Storage.{{operation}}(values)
                     unsafe
-                        let item = state.storage[0]@{{semantics}}
+                        let item = state.storage{{(exclusive ? string.Empty : ".pointer")}}[0]@{{semantics}}
                         return item
             """;
         CompilationTestHelper.UseEditedLibrary(c, x => x.Kotonoha.CreateCodeContext().Parse(x.Kotonoha.RootKoto, helper));
