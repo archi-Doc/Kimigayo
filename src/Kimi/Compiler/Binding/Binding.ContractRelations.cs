@@ -622,7 +622,8 @@ public sealed partial class Binding
     }
 
     // SPEC 8.6.3 (Loans that a caller is not told of): where the contract graph of an implementation (FormContract) passes Loans from one Origin to another, and that of its requirement, which is all that a caller of it
-    // has, does not, the first owes to outlive the second. Where the requirement's own graph is past a limit, so is each call of it, and nothing is asked.
+    // has, does not, the first owes to outlive the second. Where the requirement's own graph is past a limit, so is each call of it, and nothing is asked; nor is it where the
+    // implementation's is, which no caller of the requirement needs, unless a projection in an input hides from the caller what lies past the bound.
     private void OweLoans(BoundConformancePath path, in BoundWitness witness)
     {
         var (requirement, function, self) = (witness.Requirement.Declaration, witness.Implementation, this.ConformanceSelf(path));
@@ -631,7 +632,9 @@ public sealed partial class Binding
         var runs = this.types.Premises(function, null, function, []);
         if (asked.State != FlowState.Whole || runs.State != FlowState.Whole)
         {
-            _ = asked.State == FlowState.Whole && path.IsVerified ? this.RecordNumbered(path.Use, BindingRequirement.Unsupported, []) : null;
+            var hidden = asked.State == FlowState.Whole && (runs.State == FlowState.Deep || runs.Origins.IsEmpty) && path.IsVerified &&
+                Enumerable.Range(0, asked.Inputs).Any(i => Array.Exists(this.Positions(asked.Type(i)).ToArray(), static x => x.Naming is not null));
+            _ = hidden ? this.RecordNumbered(path.Use, BindingRequirement.Unsupported, []) : null;
             return;
         }
 
@@ -649,8 +652,8 @@ public sealed partial class Binding
                 if (this.Positions(asked.Type(at))[x].Naming is null && asked.Nodes(at)[x] is >= 0 and var node && runs.Nodes(at)[y] is >= 0 and var there &&
                     runs.Origins[there] is { Kind: not OriginKind.Static } origin && (origin.OwnedType is not { } part || this.types.Carries(part, function)))
                 {
-                    // A projection in the result has what the result has at each Origin that it names; no other part of the result does.
-                    places.Add((node, there, at >= 0, runs.Exit(at, y), at >= 0 ? [] : [.. this.NamedOrigins(asked.Origins[node].OwnedType)]));
+                    // What the call leaves shows in its result, and in an input past an exclusive layer. A projection in the result has what the result has at each Origin that it names; no other part of it does.
+                    places.Add((node, there, at >= 0, runs.Exit(at, y) && (at < 0 || this.Positions(runs.Type(at))[y].ExclusiveLayers > 0), at >= 0 ? [] : [.. this.NamedOrigins(asked.Origins[node].OwnedType)]));
                 }
             }
         }
@@ -674,13 +677,23 @@ public sealed partial class Binding
     // alone holds the implementation's body has made, whose own relations are proven.
     private bool HidesLoans(FunctionKoto requirement)
     {
-        var hides = this.scopes.GetValueOrDefault(requirement)?.Constraints is { HasTypeIdentity: true };
+        var hides = false;
+        if (this.scopes.GetValueOrDefault(requirement)?.Constraints is { HasTypeIdentity: true } clauses)
+        {
+            foreach (var fact in clauses.DirectFacts)
+            {
+                hides |= fact.Kind == ConstraintKind.TypeIdentity && (Names(fact.Subject) || Names(fact.RequiredType));
+            }
+        }
+
         for (var i = 0; !hides && i < requirement.Parameters.Count; i++)
         {
-            hides = CallableCore(this.ParameterOf(new FnSig(requirement), i)) is { CarriesOrigin: true, HasAbstractPart: true };
+            hides = Names(CallableCore(this.ParameterOf(new FnSig(requirement), i)));
         }
 
         return hides;
+
+        static bool Names(BoundType? type) => type is { CarriesOrigin: true, HasAbstractPart: true };
     }
 
     // Where a Loan at each node of a contract may stand after a call for one who does not see what runs, whatever the call decides: by the graph; by each callable of which it does not know the contract, the

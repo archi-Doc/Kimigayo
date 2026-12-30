@@ -110,6 +110,7 @@ public partial class ContractBindingTest
     [InlineData(Finder, Place, "ref{u}/i32", "ref{y}/Array<i32>", "", Refused)]
     [InlineData(Finder, Lent, "ref{u}/i32", "ref{y}/Array<i32>", "", "")]
     [InlineData(Finder, Place, "i32", "ref{y}/Array<i32>", "", "")]
+    [InlineData(Finder, "p: Shelf<FAM>{u}", "i32", "ref{y}/Array<i32>", "", "")]
     [InlineData("(ref{o}/i32) -> ref{x}/i32", Lent, "ref{u}/i32", "ref{y}/Array<i32>", "", "")]
     [InlineData("(ref{o}/i32) -> ref{x}/i32", Lent, "E", "ref{y}/i32", "", RefusedKey)]
     [InlineData("(ref{o}/i32) -> ref{x}/i32", "p: uniq/FAM.(Grp).Place{u}", "E", "ref{y}/i32", "", "")]
@@ -179,6 +180,37 @@ public partial class ContractBindingTest
         var inputs = Place + ", s: " + beside.Replace("$P", "FAM.(Grp).Place{u}", StringComparison.Ordinal);
         AssertShown("Work<T>{x: x, o: o}", "(ref{o}/i32) -> ref{x}/i32", inputs.Replace("$E", "E", StringComparison.Ordinal), inputs.Replace("$E", "ref{y}/i32", StringComparison.Ordinal), "E", "ref{y}/i32", string.Empty, records);
     }
+
+    // What passes them on need not be a function: a loan of a row's cell is well formed only where the key's Origin outlives it, which no caller of the row's projection sees.
+    [Theory]
+    [InlineData("ref{d}/i32", "IncompatibleContractImplementation_Kd: Self is Reads<Table>")]
+    [InlineData("i32", "")]
+    public void AFormThatATypeNeedsIsNoSecretEither(string result, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(result, """
+            contract Cells
+                associate Cell{origin a}
+            struct Key {origin b}
+                Self is Cells
+                associate Cell{_} is ref{b}/i32
+                public let one: ref{b}/i32
+            struct Lend<V> {origin d}
+                V is Cells
+                public let at: Option<ref{d}/V.Cell{d}>
+            contract Rows
+                associate Row{origin a} is Cells
+            struct Table
+                Self is Rows
+                associate Row{origin a} is Key{a}
+            contract Reads<F>
+                F is Rows
+                func read(self: ref/Self, key: ref{origin e}/i32, row: Lend<F.Row{e}>{origin d}) -> $result
+            struct Reader
+                Self is Reads<Table>
+                public init() => ()
+                public func read(self: ref/Self, key: ref{origin e}/i32, row: Lend<Key{e}>{origin d}) -> $result => $abort("unused")
+            public func main() => ()
+
+            """.Replace("$result", result, StringComparison.Ordinal), records);
 
     // Each requirement of a conformance has its record, also beside one that fails otherwise.
     [Fact]
