@@ -425,12 +425,31 @@ public sealed class OriginParameter(string name, int slot, BoundOrigin origin, S
     }
 }
 
+/// <summary>An associated projection that a declaration's storage has (<see cref="DeclarationSchema.Kept"/>), with what a <see cref="GenericSlot"/> says of a Type argument.</summary>
+/// <param name="Projection">The projection, over the declaration's own parameters.</param>
+/// <param name="Variance">Its variance in the storage.</param>
+/// <param name="Layers">What stands above it there.</param>
+internal record struct KeptProjection(BoundType Projection, OriginVariance Variance, PositionLayers Layers);
+
 /// <summary>Shared ordered generic and Origin binders for one declaration.</summary>
 public sealed class DeclarationSchema(GenericSlot[] slots, OriginParameter[] origins)
 {
     public IReadOnlyList<GenericSlot> GenericSlots { get; } = slots;
 
     public IReadOnlyList<OriginParameter> Origins { get; } = origins;
+
+    // SPEC 15.3.5, 15.6 (PLAN G4072): each associated projection that the declaration's storage has, also in the declared Types that it stores, over the declaration's own
+    // parameters. For Loans each is one more Type argument, after the declared ones: it stands where the storage puts it and is at an instance what the projection is there. One that
+    // a callable's signature alone names is none. Found by the slot fixed point (Binding.AccumulateLayers), in the order of the first meeting; empty until the conformances
+    // stand (Binding.KeepProjections).
+    internal List<KeptProjection> Kept { get; } = [];
+
+    // Whether the storage leads to more of them than the limit, as declared Types do that grow with each step, or has a Type of a declaration that does: none is kept then, and a
+    // contract that has a Type of the declaration is no whole one (Binding.Grows).
+    internal bool IsKeptPast { get; set; }
+
+    // Whether the storage has any, kept or not.
+    internal bool Keeps => this.IsKeptPast || this.Kept.Count > 0;
 }
 
 /// <summary>Immutable Origin expression. Identity belongs to its binder, or to the root occurrence of the Borrow it names
