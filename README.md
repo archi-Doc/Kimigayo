@@ -222,6 +222,11 @@ copy its tools, build and test the backend library, and build and install `tatar
 ./src/backend/windows-x64/setup.ps1 -LlvmRoot 'C:/path/to/clang+llvm-22.1.8-x86_64-pc-windows-msvc'
 ```
 
+Without `-LlvmRoot`, setup and `scripts/build-kimi.ps1` look in the checkout's `artifacts/llvm/`. The folder
+`clang+llvm-22.1.8-x86_64-pc-windows-msvc` there is used as it is; else the archive's `.tar.xz` there is checked against the SHA-256
+in `profile.json` and extracted there (about 4 GB); with neither they ask for the path, or stop where no console is there to answer.
+They download nothing. A path may stand in quotation marks.
+
 Setup builds `tatara.dll` from the archive's `lib` and `include`, so it also needs Visual Studio's C++ x64 tools, a Windows SDK
 and the DIA SDK that Visual Studio installs ([src/Tatara](src/Tatara/README.md)). It writes no file whose installed copy already has
 the same SHA-256, so an unchanged rerun writes nothing.
@@ -268,8 +273,9 @@ For a permanent setting, open Windows **Environment Variables**, edit your user
 ## Development and verification
 
 To publish the Windows x64 NativeAOT Release `kimi.exe`, run
-`./scripts/build-kimi.ps1 -LlvmRoot 'C:/path/to/clang+llvm-22.1.8-x86_64-pc-windows-msvc'` (the extracted archive setup uses;
-a relative path uses the current directory). It requires the .NET SDK, Visual Studio's C++ x64 tools and the DIA SDK, and
+`./scripts/build-kimi.ps1`, or `./scripts/build-kimi.ps1 -LlvmRoot 'C:/path/to/clang+llvm-22.1.8-x86_64-pc-windows-msvc'` (a relative
+path uses the current directory) where the archive is not in `artifacts/llvm/` ([as for setup](#toolchain-windows-x64)).
+It requires the .NET SDK, Visual Studio's C++ x64 tools and the DIA SDK, and
 writes to `artifacts/packages/kimi/win-x64/` with debug symbols and XML documentation disabled. The published folder is
 `Kimi.exe` alone: it links Tatara on the static UCRT, and the script checks that product (one file, no CRT DLL import,
 `kimi toolchain verify` reporting this checkout's Tatara).

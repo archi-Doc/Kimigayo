@@ -264,7 +264,7 @@ warm without one; the library pass alone (U2). The comparison of the old proof w
 ## 6. Schedule and dependencies
 
 - **Not before** the SPEC simplification (Q-1701 to Q-1707 and Q-1713) and the three plans of [docs/implementing](README.md) have landed (the owner's order of
-  2026-12-28). Its place against [At Operations](2026-12-28%20At%20Operations%20and%20Implementation%20Plan.md), which waits for the same, is the owner's to state. When the owner orders it built, this file moves to `docs/implementing`.
+  2026-12-28). Its place against [At Operations](../archive/Changes/2026-12-28%20At%20Operations%20and%20Implementation%20Plan.md), which waits for the same, is the owner's to state. When the owner orders it built, this file moves to `docs/implementing`.
 - The number Q-1608 in PLAN G406 is this plan's; no part of it has begun.
 - U0 reads the sites again on that day's base. The names in §1 and §4 may have moved; the rule (one rule, published answers, no proof in the builder and the validator) stays.
 - G375 (repeated records of a failed signature), G382 and G79 (a setter's input bound again) are works of their own: their records may change.
