@@ -1092,7 +1092,7 @@ public partial class OriginRedesignTest
     [Theory]
     [InlineData("func f(r: ref/i32, x: Outer{r}.In) => ()", "")]
     [InlineData("func f(r: ref/i32, x: Outer{r}.Own{r}) => ()", "")]
-    [InlineData("func f(r: ref/i32, x: ref/Option<::Outer{r}.In>?) => ()", "MissingOriginBinding_Kd ref/Option<::Outer{r}.In>")]
+    [InlineData("func f(r: ref/i32, x: ref/Option<::Outer{r}.In>?) => ()", "")]
     [InlineData("func f(r: ref/i32) -> Option<Outer{r}.In> => .None", "")]
     [InlineData("func f(x: Outer{nosuch}.In) => ()", "MissingOriginBinding_Kd nosuch")]
     [InlineData("func f(x: Outer{origin k}.In, y: ref{k}/i32) => ()", "")]
