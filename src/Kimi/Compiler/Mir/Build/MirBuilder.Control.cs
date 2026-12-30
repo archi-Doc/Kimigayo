@@ -185,35 +185,15 @@ internal sealed partial class MirBuilder
     // SPEC 16.2, 14.9.1, 14.10.3 (DECISIONS R4-M176): a target body's end, after its value (a value end) or its end arrival, leaves the
     // scopes the target opened around it through the drop tree of where it goes on, as a transfer of the same kind does (Inline): an
     // iteration's to its next iteration (Continue); one that completes, or a value end, to its delivery (Target.Ending; the edge Joins),
-    // a Never value for the checks only (R4-M62); an end arrival that does not complete to the target's Check for the checks only. Where
-    // it goes on to no block, it is cleaned up inline: a function's end that completes before a return built its return block (Reach)
-    // returns there, and any other is a non-value end its owner ends (Close; a function's, Body). The scopes stay open for the body's
-    // owner to remove (Pop). Where the target's consumer takes its value-less paths apart (Target.Wants), a value end whose value has
-    // no value path (TakeLeft) goes on at the target's Apart, not its delivery, which it does not join, and the value-less paths the
-    // value's own form left leave the scopes through the Apart's drop tree, so their cleanups are checked on their own path (SPEC
-    // 14.10.3, 16.1.2).
+    // a Never value's reached by the checks only (R4-M62); an end arrival that does not complete to the target's Check. Where it goes on
+    // to no block, it is cleaned up inline: a function's end that completes before a return built its return block (Reach) returns
+    // there, and any other is a non-value end its owner ends (Close; a function's, Body). The scopes stay open for the body's owner to
+    // remove (Pop).
     private void EndAt(Koto body, bool value)
     {
         var target = this.targets[^1];
-        var rest = this.TakeLeft(body);
-        if (rest.Block >= 0)
-        {
-            this.body.Terminate(rest.Block, MirTerminator.Goto(this.Exit(target.At.Depth, this.Aside(this.targets.Count - 1)), this.Info(body)));
-        }
-
         var joins = target.Continue < 0 && (Completes(body) || value);
-        var valueless = joins && value && target.Wants && rest.Valueless;
-        var delivery = valueless ? this.Aside(this.targets.Count - 1) : target.Ending.Continuation;
-        int next;
-        if (target.Continue >= 0)
-        {
-            next = target.Continue;
-        }
-        else
-        {
-            next = joins ? delivery : target.Check;
-        }
-
+        var next = target.Continue >= 0 ? target.Continue : joins ? target.Ending.Continuation : target.Check;
         var entry = this.Inline(target.At.Depth, next);
         if (next < 0 && Completes(body))
         {
@@ -223,7 +203,7 @@ internal sealed partial class MirBuilder
         {
             this.ends.Add((this.current, this.Info(body)));
         }
-        else if (joins && !valueless)
+        else if (joins)
         {
             this.Joins(entry, body);
         }

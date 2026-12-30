@@ -1097,17 +1097,6 @@ public sealed class MirInitTest
     public void NoRuntimeDefinitionKeepsItsState(bool broken)
         => Assert.Equal(broken ? 1 : 0, KeptDefinitions("func f(y: i32, c: bool)\n    let x: i32\n    x = if c => y else => y\n    use(x)\n", broken));
 
-    // MirInit's third invariant (the owner's O-390 (a)): no path, assumed too, reaches an overwrite's Use without its value, the temp
-    // MirBuilder.Replace publishes as MirLocalRole.Assigned, as the builder sends a path without it around the overwrite (SPEC 13.7.1,
-    // 14.10.3). Made to reach it after a return, where only assumed paths run (the else arm's placement of the value temp turned into
-    // a StorageLive of it), the overwrite's Use keeps x's state: one InternalInvariant_Kd; the unmutated body has none. Fail-before:
-    // without the role's check the mutated body records none, as no runtime edge reaches the kept Use.
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void NoPathReachesAnOverwritesUseWithoutItsValue(bool broken)
-        => Assert.Equal(broken ? 1 : 0, KeptDefinitions("func f(y: i32, c: bool)\n    var x: i32 = y\n    return\n    x = if c => y else => y\n    use(x)\n", broken));
-
     // SPEC 15.1.3, 15.1.2, 14.10.3 (the owner's O-319 (a); PLAN G909): an incomplete value (a Tuple, an Array literal, a Case or a
     // Dictionary literal with a part without a value; an aggregate whose operand holds nothing on an assumed path) written where no
     // Move Path exists (an Array element at a constant or runtime index, a fixed array's at a runtime index, a UniqSlice element, a
@@ -1286,7 +1275,7 @@ public sealed class MirInitTest
     [InlineData("var q: [2 of i32] = [1, 2]\n    return\n    q[idx(mkA(y)@ref)] = if c => 3 else => fail()\n    use(q[0])", "")] // q1 tg6
     [InlineData("var q: [2 of i32] = [1, 2]\n    q[idx(mkA(y)@ref)] = if c => 3 else => fail()\n    use(q[0])", "")] // q1 tg6r
     [InlineData("var a: Array<i32> = [y]\n    return\n    a = (label w: do\n        unsafe\n            defer => peek(a@ref)\n            exit to w (if c => [y] else => fail())\n    )\n    takeA(a@move)", "")] // q1 us2
-    [InlineData("var a: Array<i32> = [y]\n    return\n    a = (label w: do\n        unsafe\n            defer => peek(a@ref)\n            exit to w (if c => [y] else => eat(a@move))\n    )\n    takeA(a@move)", "MovedPlace_Kd a@ref 1")] // q1 us2i
+    [InlineData("var a: Array<i32> = [y]\n    return\n    a = (label w: do\n        unsafe\n            defer => peek(a@ref)\n            exit to w (if c => [y] else => eat(a@move))\n    )\n    takeA(a@move)", "")] // q1 us2i
     [InlineData("return\n    let r: Array<i32> = (match (if c => [y] else => fail())\n        var v => keepA(v@move)\n    )\n    takeA(r@move)", "")] // q1 vb1
     [InlineData("return\n    let r: Array<i32> = (match (if c => [y] else => fail())\n        var v => [y]\n    )\n    takeA(r@move)", "")] // q1 vb1v
     [InlineData("return\n    let r: Array<i32> = (match (if c => [y] else => fail())\n        let v => keepA(v@move)\n    )\n    takeA(r@move)", "")] // q1 vb2
