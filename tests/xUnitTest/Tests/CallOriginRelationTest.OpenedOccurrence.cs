@@ -82,7 +82,7 @@ public partial class CallOriginRelationTest
             "    public init(f: F, v: X)\n        self.f = f@move\n        self.v = v\n    public func put(self: uniq/Self, v: X) => self.v = v\n    public func run(self: ref/Self) -> R => self.f(self.v)\n" +
             "struct Twin<A, B>\n    A is B\n" + PairMembers +
             "contract Reads<X>\n    func read(self: ref/Self, x: X) -> i32\nstruct It {origin a}\n    Self is Reads<ref{a}/i32>\n    public let kept: ref{a}/i32\n    public init(kept: ref{a}/i32) => self.kept = kept\n" +
-            "    public func read(self: ref/Self, x: ref{a}/i32) -> i32 => x@follow\nstruct Desk<A, B>\n    A is Reads<B>\n" + Pair +
+            "    public func read(self: ref/Self, x: ref{a}/i32) -> i32 => x@follow\nstruct Desk<A, B>\n    A is Reads<B>\n" + PairMembers +
             "contract Told\nstruct Wrap<F, X, R>\n    Self is Told when F is Callable<(X) -> R>\n    public let f: F\n    public var v: X\n    public let r: R\n    public init(f: F, v: X, r: R)\n        self.f = f@move\n        self.v = v@move\n        self.r = r@move\n" +
             "struct Shelf<T>\n    T is Told\n    public var kept: T\n    public computed size: i32\n        get() => 1\n    public init(kept: T) => self.kept = kept@move\n    public func count(self: ref/Self) -> i32 => 2\n" +
             "func use(f: ((ref{origin e}/i32) -> ref{e}/i32), v: ref{e}/i32, w: ref{e}/i32, far: ref{origin b}/i32) -> ref{e}/i32\n" + body + Main,
