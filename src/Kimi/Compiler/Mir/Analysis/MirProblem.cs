@@ -71,7 +71,7 @@ internal readonly record struct MirProblem(
 /// member is 0 or -1: Body 0 is a body and -1 is <see cref="MirProblem.NoBody"/>.</summary>
 internal enum MirRecordClass
 {
-    /// <summary>A construction record (MirProgram.Report): an Unsupported form, the default expansion limit or a broken HIR contract.</summary>
+    /// <summary>A construction record (MirProgram.Report): an Unsupported form, the default expansion limit or a broken HIR or IR contract.</summary>
     Construction = -2,
 
     /// <summary>A collection record (InstanceCollector's, through MirProgram.Report): a capability gap, a limit, a layout failure or a broken
