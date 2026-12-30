@@ -94,10 +94,9 @@ public sealed partial class Binding
 
     internal long IdentityKeyWork { get; private set; }
 
-    // A row of an identity table (ClassesOver; SPEC 8.2.3's grounds): the identity premise `Fact` and its Source, which its availability
-    // is read by. A fact of a view's chain names its environment (Environment: read there, as every premise is, AvailableConstraintFact);
-    // one that StatedClasses says names none and is read with its Availability.
-    private readonly record struct IdentityRow(BoundConstraint Fact, ConstraintEnvironment? Environment, BindingSymbol? Source, IsKoto? Origin, Completion Availability);
+    // A row of an identity table (ClassesOver; SPEC 8.2.3's grounds): the identity premise `Fact`. A fact of a view's chain names its environment
+    // (Environment: read there, as every premise is, AvailableConstraintFact); one that StatedClasses says stands and names none.
+    private readonly record struct IdentityRow(BoundConstraint Fact, ConstraintEnvironment? Environment);
 
     // SPEC 8.2.3: whether a Type-identity premise of any subject is available in `scope` or an enclosing scope (HasTypeIdentity).
     internal static bool HasTypeIdentity(BindingScope scope)
@@ -352,7 +351,7 @@ public sealed partial class Binding
             }
             else
             {
-                classes.Premise(rows[r].Fact.Subject!, rows[r].Fact.RequiredType!, rows[r].Availability);
+                classes.Premise(rows[r].Fact.Subject!, rows[r].Fact.RequiredType!, Completion.Complete);
             }
         }
 
@@ -370,8 +369,8 @@ public sealed partial class Binding
 
     // A view's rows (ClassesOf): each TypeIdentity fact of its chain, in the chain's order (innermost scope first, each environment in
     // its order), read in its environment, so the view's table holds every available
-    // identity premise of its chain in that order (ApplyIdentityPremise). Appended to identityRows; the caller removes its range. A row
-    // with an Environment gives no Availability of its own (e2-7 fact (e)): its availability is the fact's, read where it is applied.
+    // identity premise of its chain in that order (ApplyIdentityPremise). Appended to identityRows; the caller removes its range.
+    // Its availability is the fact's, read where it is applied (e2-7 fact (e)).
     private void AddViewRows(BindingScope scope)
     {
         for (var current = scope; current is not null; current = current.Parent)
@@ -383,7 +382,7 @@ public sealed partial class Binding
 
             foreach (var fact in environment.IdentityFacts)
             {
-                this.identityRows.Add(new(fact, environment, null, null, default));
+                this.identityRows.Add(new(fact, environment));
             }
         }
     }
@@ -530,10 +529,6 @@ public sealed partial class Binding
             this.identityBuilding.Remove(scope);
         }
     }
-
-    // An implementation limit (F's ruling 10; DECISIONS R7-M306): the facts that StatedClasses says and the nodes of its tables, past which a reading of them
-    // is not decided. Temporary: it leaves with the second table (PLAN Q-1666, part c).
-    internal const int OriginsAsideBudget = 1 << 12;
 
     // The verdict of `classes`, its caller's table over `a` and `b` in `scope` (ClassesOf), on `a is b`: Same (a class in state One);
     // where they leave it unproven, the premise error's read and the reading for the limit (IdentityRead). Each caller answers a

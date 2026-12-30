@@ -433,7 +433,6 @@ public partial class KimiLibraryShapeTest
             ["Binding.enumerateIndexPool"] = Rule.Program, // The running part's free epoch index entries (EnumerateIndex's, returned at the epoch's end).
             ["Binding.programPart.EnumerateIndexPool"] = Rule.Program, // The same pool, the program pass's part's.
             ["Binding.identityStated"] = Rule.Program, // StatedClasses' table for the callee asked last, opened anew at each call (PLAN G3285).
-            ["Binding.identityJoined"] = Rule.Program, // The one that it is held against, in the same form.
             ["Binding.retentionContracts"] = Rule.Program, // HandedSignatures' walk.
             ["Binding.retentionReached"] = Rule.Program,
             ["Binding.retentionWalk"] = Rule.Program,

@@ -95,8 +95,6 @@ public sealed partial class Binding
 
         internal int Work { get; private set; }
 
-        internal int Nodes => this.types.Count; // OriginsAsideBudget's count (Binding.StatedClasses)
-
         // G1406-11 C-a: whether this is a Limited reading's table (Binding.ReadingOf, its one writer by MarkLimited: a scope of the
         // view cut at its limit, Binding.CutAt, or a head's cut table, Binding.HeadClasses); its judgment's writer refuses an answer left Unknown over it
         // (ReadIdentityLimit) and its Refuted answers false (Binding.IdentityRefuted). Open clears it.

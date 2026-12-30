@@ -1897,7 +1897,7 @@ public sealed partial class RetentionTest
     }
 
     // The same rule by the premises alone, whatever h's body says (its body is empty): v may be stored in k where they make Ka and Kb one, and only
-    // there (Binding.StatedClasses: what a subject said before supplies is left unread only where that is shown to lose and to join nothing). A
+    // there (Binding.StatedClasses). A
     // Contract that supplies itself again is an error at its declaration (SPEC 8.3.3), so the deep supplies are chains (ContractChain).
     [Theory]
     [InlineData("contract Pr<A, B>: H\n    Self.(H).I is Fa<A>\n    Self.(H).J is Fb<B>\n", "    T is Pr<Ka, Kb>\n", "")] // two-v: two Types
@@ -1946,19 +1946,41 @@ public sealed partial class RetentionTest
             "func g<T>(y: uniq{origin c}/i32, w: ref{c}/i32) -> i32\n    T is Pr<ref{c}/i32, ref{c}/i32>\n" +
             $"    let z = Pair<T, ref{{c}}/i32, ref{{c}}/i32>.init(y@follow@ref, w)\n{write}    return z.get()@follow@follow\npublic func main() => ()\n")));
 
-    // SPEC 15.6.4 (PLAN G3285): the supply of `T is Pr<A, B>` is past OriginsAsideBudget (cross-v above with nine levels), so a form that a callee's
-    // identities give is undecided. A call that may leave no Loan anywhere rests on none: only a result that holds a Loan and a place that the callee
-    // may write ask for one. Fail-before: each of the first five was Unsupported_Kd.
+    // SPEC 15.6.4 (PLAN G3285, G3490): beside a premise that supplies a long chain (cross9 above) a call keeps what its signature says: nothing in the first
+    // five, r in a result or a place that the callee may write in the last two. Fail-before: the last two were Unsupported_Kd, past a budget of the facts.
     [Theory]
     [InlineData("func see<T, A, B>(a: ref/A, b: ref/B, r: ref/i32)\n    T is Pr<A, B>\n    return\n", "    see<T, A, B>(a, b, y@ref)\n    y = 2\n", "")]
     [InlineData("func see<T, A, B>(t: ref/T, a: ref/A, b: ref/B, r: ref/i32)\n    T is Pr<A, B>\n    return\n", "    see<T, A, B>(s, a, b, y@ref)\n    y = 2\n", "")]
     [InlineData("func see<T, A, B>(t: ref/T, a: ref/A, b: ref/B, r: ref/i32) -> i32\n    T is Pr<A, B>\n    return r@follow\n", "    let n = see<T, A, B>(s, a, b, y@ref)\n    y = n\n", "")]
     [InlineData("func bump<T, A, B>(t: ref/T, a: ref/A, b: ref/B, r: uniq/i32)\n    T is Pr<A, B>\n    r@follow = 2\n", "    bump<T, A, B>(s, a, b, y@uniq)\n    y = 3\n", "")]
     [InlineData("struct Log\n    public var n: i32\n    public init() => self.n = 0\n    public func add<T, A, B>(self: uniq/Self, t: ref/T, a: ref/A, b: ref/B)\n        T is Pr<A, B>\n        self.n = self.n + 1\n", "    var log = Log.init()\n    log.add<T, A, B>(s, a, b)\n    log.add<T, A, B>(s, a, b)\n", "")]
-    [InlineData("func pick<T, A, B>(a: ref/A, b: ref/B, r: ref/i32) -> ref{r}/i32\n    T is Pr<A, B>\n    return r\n", "    let k = pick<T, A, B>(a, b, y@ref)\n    let n = k@follow\n    y = n\n", "Unsupported_Kd pick<T, A, B>(a, b, y@ref)")] // valid; its result holds the Loan
-    [InlineData("func put<T, A, B>(a: ref/A, b: ref/B, d: uniq/ref{origin o}/i32, r: ref{o}/i32)\n    T is Pr<A, B>\n    d@follow = r\n", "    var h = z\n    put<T, A, B>(a, b, h@uniq, y@ref)\n    y = 2\n    let n = h@follow\n", "Unsupported_Kd put<T, A, B>(a, b, h@uniq, y@ref); ComparisonLoanConflict_Kd y = 2")] // invalid
-    public void ACallThatMayKeepNothingRestsOnNoUndecidedForm(string callee, string body, string records)
+    [InlineData("func pick<T, A, B>(a: ref/A, b: ref/B, r: ref/i32) -> ref{r}/i32\n    T is Pr<A, B>\n    return r\n", "    let k = pick<T, A, B>(a, b, y@ref)\n    let n = k@follow\n    y = n\n", "")]
+    [InlineData("func put<T, A, B>(a: ref/A, b: ref/B, d: uniq/ref{origin o}/i32, r: ref{o}/i32)\n    T is Pr<A, B>\n    d@follow = r\n", "    var h = z\n    put<T, A, B>(a, b, h@uniq, y@ref)\n    y = 2\n    let n = h@follow\n", "ComparisonLoanConflict_Kd y = 2")]
+    public void ACallBesideALongChainKeepsWhatItsSignatureSays(string callee, string body, string records)
         => Assert.Equal(records, MirBorrowsTest.Records(ContractChain.Expand($"{TwoKeys}{Crossed}[9]{CrossedEnd}{callee}func use<T, A, B>(s: ref/T, a: ref/A, b: ref/B, z: ref/i32)\n    T is Pr<A, B>\n    var y: i32 = 1\n{body}public func main() => ()\n")));
+
+    // SPEC 8.5.3, 15.6.4 (PLAN G3490): a family's clause is read where the callee applies the family, `values` times at `parameters` Origins of their own each,
+    // and joins Ka and Kb only where one application is Kb's too. Fail-before: every call was Unsupported_Kd, for the clause was said at each choice of the Origins.
+    [Theory]
+    [InlineData(5, 1, false)]
+    [InlineData(5, 1, true)]
+    [InlineData(3, 5, false)]
+    [InlineData(3, 5, true)]
+    public void AFamilysClauseIsReadAtEachApplication(int parameters, int values, bool joins)
+    {
+        const string Lent = "ref{c}/i32";
+        static string Each(int count, Func<int, string> part) => string.Concat(Enumerable.Range(0, count).Select(part));
+        string At(string origin, int value) => $"T.(Fam).X{{{string.Join(", ", Enumerable.Range(value * parameters, parameters).Select(i => $"{origin}{i}"))}}}";
+        string Inputs(string origin) => $"{Each(values, i => $", s{i}: ref/{At(origin, i)}")}{Each(values * parameters, i => $", q{i}: ref{{origin {origin}{i}}}/i32")}";
+        string Premises(string a, string b, string origin) => $"    T is Pq<{a}>\n{(joins ? $"    {At(origin, values - 1)} is Fb<{b}>\n" : string.Empty)}";
+        Assert.Equal(joins ? "ComparisonLoanConflict_Kd y@follow = 5" : string.Empty, MirBorrowsTest.Records(
+            $"{TwoKeys}contract Fam\n    associate X{{{string.Join(", ", Enumerable.Range(0, parameters).Select(static i => $"origin o{i}"))}}}\n" +
+            $"contract Pq<A>: Fam\n    associate Fam.X{{{string.Join(", ", Enumerable.Repeat("_", parameters))}}} is Fa<A>\n" +
+            $"func h<T, Ka, Kb>(k: uniq/Ka, v: Kb{Inputs("z")}) -> ()\n{Premises("Ka", "Kb", "z")}    ()\n" +
+            $"func g<T>(y: uniq{{origin c}}/i32, w: {Lent}{Inputs("e")}) -> i32\n{Premises(Lent, Lent, "e")}    var k = w\n" +
+            $"    h<T, {Lent}, {Lent}>(k@uniq, y@follow@ref{Each(values, static i => $", s{i}")}{Each(values * parameters, static i => $", q{i}")})\n" +
+            "    y@follow = 5\n    return k@follow\npublic func main() => ()\n"));
+    }
 
     // SPEC 15.6.4, 8.2.3 (R7-M697): a callable that is handed on lends by its own signature at the Types that its premises make one, at any depth.
     // `look` takes `ref/Slot<A>`: past the shared layer nothing is kept, so y is free where Slot<A> only gives what it holds (ho-abs-v), and where it
