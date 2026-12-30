@@ -2484,7 +2484,7 @@ public sealed partial class MirBorrowsTest
             $"    F is Callable<owner, ({input}, V, W) -> i32>\n    return 0\n{k}public func main() => ()\n"));
 
     // SPEC 8.3.2, 8.2.3, 15.6.4: the identity `W.(Sub).Part.(Src).Item is S` that Contracts two steps away supply ties a requirement's own S to W, an argument of its Contract: what a call
-    // makes of an S may hold e, in a result of S, in a result that S gives, and through a function that hands the requirement on. (Red until Q-1783: one step away is the same.)
+    // makes of an S may hold e, in a result of S, in a result that S gives, and through a function that hands the requirement on.
     [Theory]
     [InlineData("S", "", "x.mk<S>(m@follow@ref, q)")]
     [InlineData("ref{u}/Array<i32>", "S is Sr<ref{u}/Array<i32>>", "x.mk<S>(m@follow@ref, q)")]
