@@ -83,7 +83,11 @@ public sealed class PatternPlan
 {
     public bool IsCurrent { get; internal set; }
 
-    public MatchKoto Syntax { get; internal set; } = null!;
+    /// <summary>Gets the Subject's expression: a match's, or a for loop's step call.</summary>
+    public Koto Expression { get; private set; } = null!;
+
+    /// <summary>Gets the construct of the plan, the parent of its Subject's expression: the plan's scope, records and Subject Place name it.</summary>
+    public Koto Owner => this.Expression.Parent!;
 
     public MatchCoverage Coverage { get; internal set; }
 
@@ -129,10 +133,10 @@ public sealed class PatternPlan
         _ => null,
     };
 
-    internal void Reset(MatchKoto? syntax)
+    internal void Reset(Koto? expression)
     {
-        this.Syntax = syntax!;
-        this.IsCurrent = syntax is not null;
+        this.Expression = expression!;
+        this.IsCurrent = expression is not null;
         this.Coverage = default;
         this.Invalid = false;
         this.SubjectBorrow = this.SubjectType = null;
