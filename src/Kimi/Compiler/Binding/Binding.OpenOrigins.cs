@@ -489,7 +489,7 @@ public sealed partial class Binding
     };
 
     // Whether an argument of the method `callee` can shorten an Origin of its receiver's Type: a parameter beside the receiver, or a clause, names a slot of the
-    // declaring Type, or the callee states a relation, which may bound one slot by another. Any other occurrence keeps the receiver's Origins, which the receiver's fit alone gives.
+    // declaring Type, or the callee states a relation, or assumes one of its result (SPEC 15.6.1), which may bound one slot by another. Any other occurrence keeps the receiver's Origins, which the receiver's fit alone gives.
     // Its limit: a slot that the receiver's own borrow names (`self: ref{s}/Self`), or that a fixed expected result bounds at an invariant position (15.3.6), could be
     // shorter than the receiver's Origin, and such a call is refused though the function that writes the receiver's Type out is accepted (PLAN G3250).
     private bool NamesOccurrence(FunctionKoto callee, DeclarationContainerKoto container, int receiver)
@@ -516,6 +516,18 @@ public sealed partial class Binding
             }
         }
 
+        if (CarriesResultPremises(callee) && HirTables.Symbol(callee)!.Type is { } result && Names(result))
+        {
+            var definition = CalleeDefinition(callee);
+            foreach (var premise in new WellFormedPremises(this, result, default, result, null, WellFormedSubject.NamedResult, definition, definition, default))
+            {
+                if (NamesSlot(premise.Substituted) || (premise.Equality && NamesSlot(premise.Value)))
+                {
+                    return true;
+                }
+            }
+        }
+
         return false;
 
         bool Named(BoundConstraint? clause)
@@ -525,13 +537,26 @@ public sealed partial class Binding
         {
             foreach (var origin in this.NamedOrigins(type))
             {
-                if (origin.Kind == OriginKind.Parameter && origin.Binder is DeclarationContainerKoto)
+                if (NamesSlot(origin))
                 {
                     return true;
                 }
             }
 
             return type is not null && this.MentionsSlots(type, container, slots);
+        }
+
+        static bool NamesSlot(BoundOrigin origin)
+        {
+            for (var i = 0; i < origin.Operands.Count; i++)
+            {
+                if (NamesSlot(origin.Operands[i]))
+                {
+                    return true;
+                }
+            }
+
+            return origin.Kind == OriginKind.Parameter && origin.Binder is DeclarationContainerKoto;
         }
     }
 
