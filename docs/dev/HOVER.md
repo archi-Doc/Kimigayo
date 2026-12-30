@@ -107,7 +107,7 @@ The user owns manual VS Code inspection of font size, wrapping, headings and sou
 
 ## Responsiveness measurements
 
-Run `dotnet src/Benchmark/bin/Release/net10.0/Benchmark.dll --hover` on an otherwise idle local machine. Workloads shared
+Run `dotnet src/Benchmark/bin/Release/net11.0/Benchmark.dll --hover` on an otherwise idle local machine. Workloads shared
 with regressions include short and long comments, the maximum admitted comment, 60,000 effect characters, a shared
 identity DAG and a wide identity tree, each across four independent configurations. Fixed conditions: 32 warm-ups,
 seven samples, 64 initial requests or 10,000 repeated requests per sample; history uses all 256 admitted edits.
