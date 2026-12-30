@@ -1827,3 +1827,4 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G1158** by Q-1773 (W-749, DECISIONS R7-M858): `OwnLayers`, `PlaceKeys` and `HoldStep.Unsupported` are gone.
   - **G1366** by Q-1773 (W-749, DECISIONS R7-M858): `MirTypes.HoldsLoans` is gone, so one publisher is left, `Binding.CanCarryLoan`.
   - **G3133** by Q-1845 (W-749): `BindSchemas`, which gives each Type its `Self`, gives the `self` of a constructor and of a destructor its Type too, so a constructor's Constraint Clause names a slot of its Type through `self` as its inputs and its body do (SPEC 7.5, 15.3.1; `artifacts/units/g2476/p/{c1-v,c2-v,c3-v}`).
+  - **G772** with G3154 (harm: internal errors on valid programs) by Q-1816 (W-750, DECISIONS R7-M838): a clause that names a pair layer's target is read in the layer's Type.
