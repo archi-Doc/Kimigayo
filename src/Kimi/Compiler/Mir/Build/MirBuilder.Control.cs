@@ -192,8 +192,13 @@ internal sealed partial class MirBuilder
     private void EndAt(Koto body, bool value)
     {
         var target = this.targets[^1];
-        var joins = target.Continue < 0 && (Completes(body) || value);
-        var next = target.Continue >= 0 ? target.Continue : joins ? target.Ending.Continuation : target.Check;
+        var joins = target.Continue < 0 && (Completes(body) || (value && !IsNeverForm(body)));
+        var next = target.Continue;
+        if (next < 0)
+        {
+            next = joins ? target.Ending.Continuation : target.Check;
+        }
+
         var entry = this.Inline(target.At.Depth, next);
         if (next < 0 && Completes(body))
         {
