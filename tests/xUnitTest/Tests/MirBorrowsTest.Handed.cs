@@ -1666,6 +1666,37 @@ public sealed partial class MirBorrowsTest
         }
     }
 
+    // SPEC 8.2.3, 15.6.4: an own S that a clause makes one with a place at an Origin that the call chooses reads as that place, as the place itself and a tuple of it do. A picker gives back a key of
+    // the list, by the view that the caller's function makes of it, or by a function that the place has with it: the caller lends the list for as long as it uses the key.
+    [Theory]
+    [InlineData("<S>", "q: ref{origin u}/i32, f: (@E) -> S) -> ref{u}/i32", "S is @P", "return f(e).it", "let r = x.pick<@P>(e, k, f@move)", "(@E) -> @P")]
+    [InlineData("<S>", "q: uniq/ref{origin u}/i32, f: (@E) -> S) -> ()", "S is @P", "q@follow = f(e).it", "var r: ref{b}/i32 = k|    x.pick<@P>(e, r@uniq, f@move)", "(@E) -> @P")]
+    [InlineData("<S, G>", "q: ref{origin u}/i32, f: ref/G) -> ref{u}/i32", "S is @P|        G is (@E) -> S", "return f(e).it", "let r = x.pick<@P, (@E) -> @P>(e, k, f@ref)", "(@E) -> @P")]
+    [InlineData("<S>", "q: ref{origin u}/i32, f: (ref{u}/i32) -> S) -> ref{u}/i32", "S is @P", "return f(q).first(e)", "let r = x.pick<@P>(e, k, f@move)", "(ref{b}/i32) -> @P")]
+    [InlineData("", "q: ref{origin u}/i32, f: (ref{u}/i32) -> @P) -> ref{u}/i32", "", "return f(q).first(e)", "let r = x.pick(e, k, f@move)", "(ref{b}/i32) -> @P")]
+    [InlineData("<S>", "q: ref{origin u}/i32, f: (ref{u}/i32) -> S) -> ref{u}/i32", "S is (@P, i32)", "let p = f(q)|        return p.0.first(e)", "let r = x.pick<(@P, i32)>(e, k, f@move)", "(ref{b}/i32) -> (@P, i32)")]
+    public void AnOwnTypeParameterReadsAsThePlaceThatItIs(string own, string inputs, string clauses, string body, string call, string handed)
+    {
+        const string Write = "    m@follow = [91, 92]|    let next: Array<i32> = [55, 56]|";
+        const string Read = "    let n = r@follow|";
+        var made = $"Row{{x: a, o: b}}.init({(handed.StartsWith("(@E)", StringComparison.Ordinal) ? "y@follow[0]@ref" : "y")}, func(z: ref{{a}}/Array<i32>) -> ref{{b}}/i32 => z@follow[0]@ref)";
+        var maker = At($"func(y: {handed[1..handed.IndexOf(')', StringComparison.Ordinal)]}) -> {handed[(handed.IndexOf('>', StringComparison.Ordinal) + 2)..]} => ", "a", "Row{x: a, o: b}") + (handed.Contains("(@P", StringComparison.Ordinal) ? $"({made}, 0)" : made);
+        Assert.Equal("ComparisonLoanConflict_Kd m@follow = [91, 92]", Records(Source(Write + Read)));
+        Assert.Equal(string.Empty, Records(Source(Read + Write)));
+        ScalarEmissionTest.EmitFixture($"OwnParameterIsAPlace{own.Length}{inputs.Length}{clauses.Length}", Source(Read + Write), string.Empty);
+
+        string Source(string use)
+            => ("contract Grp|    associate Place{origin o}|struct Row {origin x, origin o}|    public let it: ref{o}/i32|    public let first: (ref{x}/Array<i32>) -> ref{o}/i32|" +
+                "    public init(it: ref{o}/i32, first: (ref{x}/Array<i32>) -> ref{o}/i32)|        self.it = it|        self.first = first@move|struct Rows {origin x}|    Self is Grp|    associate Place{origin o} is Row{x: x, o: o}|" +
+                $"contract Give<E, F>|    F is Grp|    func pick{own}(self: ref/Self, e: E, {inputs}|        {clauses}|".Replace("@E", "E", StringComparison.Ordinal).Replace("@P", "F.(Grp).Place{u}", StringComparison.Ordinal) +
+                At($"struct First {{origin x}}|    Self is Give<@E, Rows{{x}}>|    public init() => ()|    public func pick{own}(self: ref/Self, e: @E, {inputs}|        {clauses}|        {body}|", "x", "Row{x: x, o: u}") +
+                At($"func mid<X, F>(x: X, m: uniq{{origin a}}/Array<i32>, k: ref{{origin b}}/i32, f: {handed}) -> i32|    F is Grp|    X is Give<@E, F>|    let e: @E = m@follow@ref|    {call}|{use}    return n|", "a", "F.(Grp).Place{b}") +
+                $"func go(m: uniq{{origin a}}/Array<i32>, k: ref{{origin b}}/i32) -> i32|    a outlives b|    return mid<First{{a}}, Rows{{a}}>(First{{a}}.init(), m@move, k, {maker})|" +
+                "public func main()|    var list: Array<i32> = [7, 8]|    let key: i32 = 1|    require go(list@uniq, key@ref) == 7 else => $abort(\"key\")|").Replace('|', '\n');
+
+        static string At(string text, string origin, string place) => text.Replace("@E", $"ref{{{origin}}}/Array<i32>", StringComparison.Ordinal).Replace("@P", place, StringComparison.Ordinal);
+    }
+
     // SPEC 15.6.4, 6.4.1: a virtual function whose body the call does not see keeps what it is given in the arguments of its receiver's Type, with a clause of its own as without one: its
     // contract has no other to ask of itself. An Origin that each call chooses comes to none of them but by a clause.
     [Theory]
