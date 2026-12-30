@@ -288,8 +288,8 @@ public sealed partial class RecursiveContractTest
             $"contract Rc\n    associate Item\n{next}    Self.(Rc).Item is {item}\n" +
             (more.Length == 0 ? string.Empty : "contract Sc\n    associate Item\n    associate Next is Rc\n    Self.(Sc).Item is Option<Self.(Sc).Next.(Rc).Item>\n");
         var cancel = TestContext.Current.CancellationToken;
-        var run = Task.Run(() => Assert.All(uses, use => CompilationTestHelper.AssertRecordsAtLines(
-            form, contracts + use.Replace("(Peer)", more.Length == 0 ? "(Rc)" : "(Sc)", StringComparison.Ordinal) + "public func main() => ()\n", "CyclicBinding_Kd: contract Rc" + more)), cancel);
+        var programs = uses.Select(x => contracts + x.Replace("(Peer)", more.Length == 0 ? "(Rc)" : "(Sc)", StringComparison.Ordinal) + "public func main() => ()\n").ToArray();
+        var run = Task.Run(() => Assert.All(programs, x => CompilationTestHelper.AssertRecordsAtLines(form, x, "CyclicBinding_Kd: contract Rc" + more)), cancel);
         Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(60), cancel)));
         await run;
     }
