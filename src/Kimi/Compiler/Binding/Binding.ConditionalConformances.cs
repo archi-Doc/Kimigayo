@@ -623,22 +623,8 @@ public sealed partial class Binding
             return this.ErrorFrom(failed);
         }
 
-        this.BeginProof(site); // The conditions are a clause list, judged clause by clause as any other (JudgeClause; G351a).
         Span<BoundOrigin> single = [BoundOrigin.Static];
-        var result = ConstraintProof.Proven;
-        ClauseFact? conditions = null;
-        for (var i = 0; i < premises.Operands.Length; i++)
-        {
-            var condition = (IsKoto)premises.Operands[i];
-            var written = HirTables.Constraint(condition);
-            var judged = this.JudgeClause(condition, written, written is null ? null : this.ContractConstraint(this.SubstituteConstraint(written, OccurrenceOf(type, single)), scope, null), scope, default);
-            conditions = FirstAtVerdict(conditions, judged with { Order = i });
-            result = CombineProof(result, judged.Outcome, true);
-        }
-
-        var verdict = this.EndProof(result);
-        this.LeaveClause(conditions, result);
-        return verdict;
+        return this.CheckConstraints(premises.OperandList, OccurrenceOf(type, single), scope, site, body: default(ExecutableBody)); // The agreement of a body selects no path (SPEC 8.2.3).
     }
 
     // SPEC 8.8.2 "a proof of P for the substituted arguments": a condition at `type`'s arguments in `scope`, as ProveConditionalPremises
