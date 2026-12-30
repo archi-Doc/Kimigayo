@@ -482,8 +482,9 @@ public class ArchitectureRulesTest
         "Binding.Retention.Storage.cs:StorageWalk=1 key",
         "Binding.Retention.cs:ConformanceArguments=1 sufficient", // Q-1720: an abstract part agrees as written; any other form of it is left to the judge
         "Binding.Retention.cs:DeclaredPart=1 key",
-        "Binding.Retention.cs:Answers=2 key", // Q-1666, SPEC 15.6.4: the one subject that answers for all at a Contract reference
-        "Binding.Retention.cs:HandedRows=1 key", // Q-1666, SPEC 8.5.3: a row that a family's law states at an application, not at its own subject
+        "Binding.Retention.cs:Answers=1 key", // Q-1666, SPEC 15.6.4: the one subject that answers for all at a Contract reference
+        "Binding.Retention.cs:HandedApplications=1 key", // Q-1840, SPEC 8.5.4: two applications of one family of one interned subject; one below another subject is met there
+        "Binding.Retention.cs:Name=1 key", // Q-1840: the interned part, once in the table of what is named
         "Binding.Retention.cs:IsHanded=1 key", // Q-1666: the interned subject and the premise of one list's rows; a like one read twice costs a step alone
         "Binding.RuntimeTypeTests.cs:BindRuntimeTypeTest=1 kind",
         "Binding.SemanticsAdaptations.cs:AdaptedType=1 kind",
@@ -784,7 +785,7 @@ public class ArchitectureRulesTest
     // And (xii) SPEC 8.3.2's bounds of what something names (Retention.cs, Name and
     // Named): a subject and the Types that a clause names are met by their forms in the callee's scope, in the walk's set key only.
     // A further reader fails here until its row is reviewed.
-    [InlineData("Readers of a class's form", "src/Kimi/Compiler", @"\b(?:ClassForm|NormalizedForm)\(", "Binding/Binding.AssociatedInference.cs=1;Binding/Binding.AssociatedTypes.Specification.cs=1;Binding/Binding.CallSlots.cs=3;Binding/Binding.CallableContracts.cs=2;Binding/Binding.CallableSelection.cs=1;Binding/Binding.CandidateEvaluation.cs=2;Binding/Binding.Constraints.cs=5;Binding/Binding.Contracts.cs=1;Binding/Binding.ControlFlow.cs=1;Binding/Binding.Conversions.cs=1;Binding/Binding.Expressions.cs=3;Binding/Binding.MemberLookup.cs=1;Binding/Binding.OriginInheritance.cs=2;Binding/Binding.ResolvePath.cs=1;Binding/Binding.Retention.Storage.cs=1;Binding/Binding.Retention.cs=3;Binding/Binding.Signatures.cs=2;Binding/Binding.SlotProperties.cs=1;Binding/Binding.Structs.cs=1;Binding/Binding.TypeIdentity.Keys.cs=5;Binding/Binding.TypeRelations.Walk.cs=2;Binding/Binding.ValueCalls.cs=1;Binding/Binding.Variables.cs=1")]
+    [InlineData("Readers of a class's form", "src/Kimi/Compiler", @"\b(?:ClassForm|NormalizedForm)\(", "Binding/Binding.AssociatedInference.cs=1;Binding/Binding.AssociatedTypes.Specification.cs=1;Binding/Binding.CallSlots.cs=3;Binding/Binding.CallableContracts.cs=2;Binding/Binding.CallableSelection.cs=1;Binding/Binding.CandidateEvaluation.cs=2;Binding/Binding.Constraints.cs=5;Binding/Binding.Contracts.cs=1;Binding/Binding.ControlFlow.cs=1;Binding/Binding.Conversions.cs=1;Binding/Binding.Expressions.cs=3;Binding/Binding.MemberLookup.cs=1;Binding/Binding.OriginInheritance.cs=2;Binding/Binding.ResolvePath.cs=1;Binding/Binding.Retention.Storage.cs=1;Binding/Binding.Retention.cs=2;Binding/Binding.Signatures.cs=2;Binding/Binding.SlotProperties.cs=1;Binding/Binding.Structs.cs=1;Binding/Binding.TypeIdentity.Keys.cs=5;Binding/Binding.TypeRelations.Walk.cs=2;Binding/Binding.ValueCalls.cs=1;Binding/Binding.Variables.cs=1")]
     // H11b-0 B0 (RP6): an Origin declaration's state is private; its formation alone names `Forming`, file by file, each occurrence
     // forming the declaration it names (the type's file: the member and its contract's three mentions). Every other read is one of
     // OriginDeclaration's read members, so the readers of a declaration, a failed one included, are those members' callers. R7-O2 A4-L:
