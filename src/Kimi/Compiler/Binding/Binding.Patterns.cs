@@ -93,7 +93,7 @@ public sealed partial class Binding
             this.matchPlans.Add(match, plan);
         }
 
-        plan.Reset(match);
+        plan.Reset(match.Expression);
         this.matches.Add(match, plan);
     }
 
@@ -147,7 +147,7 @@ public sealed partial class Binding
     {
         // An Unresolved match is bound again, such as when a use rebinds the declaration it initializes: the plan is this binding's.
         var plan = this.matches[match];
-        plan.Reset(match);
+        plan.Reset(match.Expression);
         var subject = plan.SubjectType = this.BindNode(match.Expression, scope);
         subject = this.AcquireSubject(match, match.Expression, subject, out var borrow, out var mode);
         plan.SubjectBorrow = borrow;
@@ -350,7 +350,7 @@ public sealed partial class Binding
                 // cannot lend exclusively (SPEC 15.1.5, 11.5): the binding is an error, never a shared binding. Its Type and its guard
                 // candidate's are formed from the position once the match's Patterns are bound (FormBindingTypes).
                 symbol.BindsReference = reach.Access != PatternAccessMode.Owned || (parent < 0 && plan.Mode != SubjectMode.ByValue);
-                if (reach is { Access: PatternAccessMode.Exclusive, OwnedPart: true } && IsGetterResult(plan.Syntax.Expression))
+                if (reach is { Access: PatternAccessMode.Exclusive, OwnedPart: true } && IsGetterResult(plan.Expression))
                 {
                     this.Record(binding, BindingRequirement.InvalidAssignment, []);
                 }
@@ -590,7 +590,7 @@ public sealed partial class Binding
             // a position below selects a part, acquired without a proof (AcquireBinding).
             var plan = row!;
             var failed = plan.PositionStorage.Count != 0 && plan.PositionStorage[0].MatchedType is { } subject &&
-                !this.ReadSubjectTypeVerdict(plan, plan.PositionStorage[0].Source, subject, this.ConstraintScope(plan.Syntax));
+                !this.ReadSubjectTypeVerdict(plan, plan.PositionStorage[0].Source, subject, this.ConstraintScope(plan.Owner));
             if (failed)
             {
                 plan.Coverage = new(MatchCoverageState.Invalid);
@@ -609,7 +609,7 @@ public sealed partial class Binding
                 // SPEC 14.8.4: the reason a match lacks as a Reason, its Case's declaration index plus one packed above its byte (0 for
                 // none; R7-E3 E3c-2). B1 none: this runs once, after the positions' checks, which fail positions, never the match.
                 var coverage = plan.Coverage;
-                this.Record(plan.Syntax, BindingRequirement.NonExhaustiveMatch, [new(ProblemFactKind.Reason, SourceRef.Of(plan.Syntax), (long)coverage.Requirement | ((long)(coverage.CaseIndex + 1) << 8))]);
+                this.Record(plan.Owner, BindingRequirement.NonExhaustiveMatch, [new(ProblemFactKind.Reason, SourceRef.Of(plan.Owner), (long)coverage.Requirement | ((long)(coverage.CaseIndex + 1) << 8))]);
             }
 
             // Publish coverage warnings only after all Pattern Type checks have completed.
