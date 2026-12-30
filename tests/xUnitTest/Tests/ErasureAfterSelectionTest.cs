@@ -176,13 +176,12 @@ public class ErasureAfterSelectionTest
     // owner's O-37 rows, invalid while rule A retained the receiver. A raw result (w01; w06, its twin stating `static`, went with raw C
     // C1b-2b, S1-h44, as w01's own `static` did), a Function Item (w02), a
     // result with no raw layer (w03) and a raw layer the call writes through a parameter (w05) convert too. So does a Closure whose input d
-    // lies past StorageBound (DeepDS; eraBad, eraArgBad: the located limit until the graph of the contract was asked, DECISIONS Q117). The graph is
-    // a lower bound where a part past HandedBound hands a callable: with a node of the result and no edge from the receiver to it, the dependence is
-    // undecided, the located Unsupported_Kd at the Closure's signature (limBad). A Closure that gives the address of what an owner in its
+    // lies past StorageBound (DeepDS; eraBad, eraArgBad: the located limit until the graph of the contract was asked) or holds a Function value past
+    // HandedBound (deep-function): what the graph leaves unread there hides no Origin below the receiver's own. A Closure that gives the address of what an owner in its
     // environment keeps behind a raw layer converts (own-address), alone or beside run<F> (own-address-q: ambiguous); one that gives a borrow of it,
-    // of its own or through a captured Closure, a struct or an arm, depends on the receiver: no erasure (own-first, own-lone), and run<F> is
-    // selected (own-q, own-nest, own-view, own-arm, own-heap); so by a captured function value (own-value), a Callable bound (own-bound), a requirement
-    // (own-contract) and an associated Type with an Origin (own-associate).
+    // of its own or through a captured Closure, a struct or an arm, depends on the receiver: no erasure (own-first, own-lone; own-associate, by an
+    // associated Type with an Origin, beside own-associate-item, whose Type has none and converts), and run<F> is selected (own-q, own-nest, own-view,
+    // own-arm, own-heap; own-value, own-bound and own-contract by a captured function value, a Callable bound and a requirement).
     [Theory]
     [InlineData("t09", "func f(p: raw/i32) -> raw/i32\n    let g: () -> raw/i32 = func () -> raw/i32 => p\n    return g()\n", "")] // V from B1a (S1-h12, S2-h2/h3)
     [InlineData("e01", "func run(g: () -> raw/i32) -> i32 => 0\nfunc f(p: raw/i32) -> i32\n    return run(func () -> raw/i32 => p)\n", "")] // V from B1a (S1-h12, S2-h2/h3)
@@ -195,7 +194,7 @@ public class ErasureAfterSelectionTest
     [InlineData("e08", "func call<s/T>(v: s/T, f: (s/T) -> s/T) -> s/T => f(v@move)\nfunc g(x: ref/i32, p: raw/i32) -> raw/i32 => call(p, func (w) => w)\n", "")] // V from B1a (S1-h12, S2-h2/h3)
     [InlineData("eraBad", DeepDS + "func f() -> i32\n    let g: (DS) -> (raw/i16, i64) = func (d: DS) -> (raw/i16, i64) => (null, 0)\n    return 0\n", "")]
     [InlineData("eraArgBad", DeepDS + "func run(g: (DS) -> (raw/i16, i64)) -> i32 => 0\nfunc f() -> i32\n    return run(func (d: DS) -> (raw/i16, i64) => (null, 0))\n", "")]
-    [InlineData("limBad", DeepOpen + "((ref/i32) -> ref/i32)" + DeepClose + "func f(x: ref{static}/i32) -> i32\n    let g: (DS) -> ref{static}/i32 = func [x] (d: DS) => x\n    return 0\n", "Unsupported_Kd (d: DS)")]
+    [InlineData("deep-function", DeepOpen + "((ref/i32) -> ref/i32)" + DeepClose + "func f(x: ref{static}/i32) -> i32\n    let g: (DS) -> ref{static}/i32 = func [x] (d: DS) => x\n    return 0\n", "")]
     [InlineData("w01", "func f() -> raw/i32\n    let g: () -> raw/i32 = func () -> raw/i32 => null\n    return g()\n", "")]
     [InlineData("w02", "func h(q: raw/i32) -> raw/i32 => q\nfunc f(p: raw/i32) -> raw/i32\n    let g: (raw/i32) -> raw/i32 = h\n    return g(p)\n", "")]
     [InlineData("w03", "func f(n: i32) -> i32\n    let g: () -> i32 = func () -> i32 => n\n    return g()\n", "")]
@@ -211,10 +210,24 @@ public class ErasureAfterSelectionTest
     [InlineData("own-value", RunRef + "func k(g: (ref/i32) -> ref/i32) -> i32\n    let n: i32 = 3\n    let c = func [g@move, n] () => g(n@ref)\n    return run(c@move)\n", "")]
     [InlineData("own-bound", RunRef + "func k<G>(g: G) -> i32\n    G is Callable<(ref/i32) -> ref/i32>\n    G is Owned\n    let n: i32 = 3\n    let c = func [g@move, n] () => g(n@ref)\n    return run(c@move)\n", "")]
     [InlineData("own-contract", "contract Shows\n    func view(self: ref/Self) -> ref/i32\n" + RunRef + "func k<T>(t: T) -> i32\n    T is Shows\n    T is Owned\n    let c = func [t@move] () => t.view()\n    return run(c@move)\n", "")]
-    [InlineData("own-associate", "contract Lends\n    associate View{origin a}\n    func view(self: ref/Self) -> Self.View{self}\n" + RunRef + "func k<T>(t: T) -> i32\n    T is Lends\n    T is Owned\n    let c = func [t@move] () => t.view()\n    return run(c@move)\n", "")]
+    [InlineData("own-associate", "contract Lends\n    associate View{origin a}\n    func view(self: ref/Self) -> Self.View{self}\n    associate Item\n    func item(self: ref/Self) -> Self.Item\nfunc pick<R>(f: () -> R) -> i32 => 0\nfunc k<T>(t: T) -> i32\n    T is Lends\n    T is Owned\n    let c = func [t@move] () => t.view()\n    return pick(c@move)\n", "NoApplicableOverload_Kd pick(c@move)")]
+    [InlineData("own-associate-item", "contract Lends\n    associate View{origin a}\n    func view(self: ref/Self) -> Self.View{self}\n    associate Item\n    func item(self: ref/Self) -> Self.Item\nfunc pick<R>(f: () -> R) -> i32 => 0\nfunc k<T>(t: T) -> i32\n    T is Lends\n    T is Owned\n    let c = func [t@move] () => t.item()\n    return pick(c@move)\n", "")]
     [InlineData("own-heap", "func run(f: () -> Slice<u8>) -> i32 => 0\nfunc run<F>(f: F) -> i32 => 1\nfunc k() -> i32\n    let o = Text.heap(8)\n    let c = func [o@move] () => o.bytes()\n    return run(c@move)\n", "")]
     public void AClosureWhoseResultRetainsNoReceiverIsErased(string form, string source, string records)
         => AssertRecords(form, source, records);
+
+    // The contract of a Closure with more than TyCtxt.FlowBound places has no graph, so whether its result depends on the receiver is undecided: the
+    // located limit; a result that holds no Loan is asked nothing.
+    [Theory]
+    [InlineData(1000, "ref{static}/i32", "x", "")]
+    [InlineData(1025, "ref{static}/i32", "x", "Unsupported_Kd")]
+    [InlineData(1025, "i32", "x@follow", "")]
+    public void AContractPastTheBoundOfItsGraphIsTheLocatedLimit(int places, string result, string value, string code)
+    {
+        var type = $"({string.Join(", ", Enumerable.Repeat("ref/i32", places))})";
+        var source = $"func f(x: ref{{static}}/i32) -> i32\n    let g: ({type}) -> {result} = func [x] (d: {type}) => {value}\n    return 0\npublic func main() => ()\n";
+        Assert.Equal(code, string.Join("; ", DiagnosticCorpus.Check(source).Diagnostics.Select(static x => x.Code)));
+    }
 
     // The program's records, each `Code text` in report order ("; " between them), with a startup body.
     private static CheckDiagnostic[] AssertRecords(string form, string source, string records)
