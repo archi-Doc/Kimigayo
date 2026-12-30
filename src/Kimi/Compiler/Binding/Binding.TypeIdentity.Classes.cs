@@ -803,9 +803,9 @@ public sealed partial class Binding
 
         // A node's components (SPEC 8.2.3's Structure): a pair layer's one component is its target (TryPairLayer), so the original `s/T`
         // is the application of `s` to its target; any other Type's are its Components. Every component walk of a node reads these.
-        private static int Arity(BoundType type) => TryPairLayer(type, out _, out _) ? 1 : type.Components.Count;
+        internal static int Arity(BoundType type) => TryPairLayer(type, out _, out _) ? 1 : type.Components.Count;
 
-        private static BoundType Component(BoundType type, int i) => TryPairLayer(type, out _, out var target) ? target : type.Components[i];
+        internal static BoundType Component(BoundType type, int i) => TryPairLayer(type, out _, out var target) ? target : type.Components[i];
 
         // SPEC 8.2.3's pair row: a pair layer whose admitted set includes `owner` may be its target itself (PairHead, ProperPart,
         // MarkCycleEdges). An empty set (8.3.4's Error, 8.3.1's contradictory evidence) admits no `owner`; PairHead decides it first.

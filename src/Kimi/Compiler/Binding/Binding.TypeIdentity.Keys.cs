@@ -260,20 +260,14 @@ public sealed partial class Binding
     // without a component, is `s` applied to its target (8.1.2, 8.2.3): under `T is X` its form is `s{o}/X`, of its own outer Origin.
     private BoundType FormParts(BoundType type, IdentityClasses classes)
     {
-        if (type.Components.Count == 0 && TryPairLayer(type, out _, out var target))
-        {
-            var part = this.ClassForm(target, classes);
-            return ReferenceEquals(part, target) ? type : this.PairApplication(type.Symbol!, part, this.OuterOrigin(type));
-        }
-
-        var count = type.Components.Count;
+        var count = IdentityClasses.Arity(type);
         var components = this.RentTypes(count);
         try
         {
             var changed = false;
             for (var i = 0; i < count; i++)
             {
-                var part = type.Components[i];
+                var part = IdentityClasses.Component(type, i);
                 components[i] = i == 0 && type.Kind == BoundTypeKind.AssociatedProjection ? this.ClassKey(part, classes) : this.ClassForm(part, classes);
                 changed |= !ReferenceEquals(components[i], part);
             }
@@ -285,7 +279,9 @@ public sealed partial class Binding
                 return type;
             }
 
-            return this.WithContext(this.types.Rebuild(type, components.AsSpan(0, count), type.Origin, (BoundOrigin[])type.OriginArguments), context);
+            return type.Components.Count < count
+                ? this.PairApplication(type.Symbol!, components[0], this.OuterOrigin(type))
+                : this.WithContext(this.types.Rebuild(type, components.AsSpan(0, count), type.Origin, (BoundOrigin[])type.OriginArguments), context);
         }
         finally
         {
