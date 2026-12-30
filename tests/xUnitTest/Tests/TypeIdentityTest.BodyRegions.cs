@@ -216,6 +216,7 @@ public partial class TypeIdentityTest
     [InlineData("a Contract's argument, the keeper outside", "var kept = Kept.init()", "var d = Drawer.init(kept@uniq, b)\nd.put(b)", "out = kept.last")]
     [InlineData("a function as a value", "", "let m: (ref{origin t}/i32, ref{origin u}/i32) -> ref{t}/i32 = cast\nout = .Some(m(a, b))", "")]
     [InlineData("a function as a value, which writes", "var best = far[1]@ref", "let m: (uniq/ref{origin t}/i32, ref{origin u}/i32) -> () = put\nm(best@uniq, b)", "out = .Some(best)")]
+    [InlineData("one branch makes the pair, the other casts", "", "b = far[1]@ref\nif far[0] == 1\n    let s = Same.init(a, b)\n    out = .Some(s.give())\nelse\n    b = near[0]@ref\n    out = .Some(cast(a, b))", "")]
     [InlineData("one var twice, in a Closure", "", "let mk = func [b] ()\n    var b2 = b\n    return Same.init(b2, b2)\nout = .Some(mk().give())", "")]
     [InlineData("one name for both", "", "out = .Some(twin(a, b).give())", "")]
     public void ATypeThatABodyFormsIsJudgedWithTheBody(string does, string before, string body, string after)
@@ -230,6 +231,17 @@ public partial class TypeIdentityTest
 
         static string Indented(string lines, int by) => lines.Length == 0 ? lines : string.Concat(lines.Split('\n').Select(x => $"{new string(' ', by)}{x}\n"));
     }
+
+    // The same where the lender is written, not ended: one branch makes the pair, the other casts, and the list grows after the last read of the cast, or before it.
+    [Theory]
+    [InlineData("Console.writeLine(\"\\(x@follow)\")\n        list.append(9)", "")]
+    [InlineData("list.append(9)\n        Console.writeLine(\"\\(x@follow)\")", "CallActivationConflict_Kd: list.append(9)")]
+    public void ALenderIsWrittenBesideABranchThatFormsTheType(string last, string record)
+        => CompilationTestHelper.AssertRecordsAtLines(
+            last,
+            Formed + "public func main()\n    var list: Array<i32> = [343, 7]\n    let far: Array<i32> = [5, 6]\n    var a = far[0]@ref\n    var b = list[1]@ref\n    if far.length == 1\n" +
+            $"        let s = Same.init(a, b)\n        Console.writeLine(\"\\(s.give()@follow)\")\n    else\n        let x = cast(a, b)\n        {last}\n    Console.writeLine(\"\\(list.length)\")\n",
+            record);
 
     // The everyday forms: a reader that holds a list and a page, and a fold that is given a generic step by its name.
     [Theory]
