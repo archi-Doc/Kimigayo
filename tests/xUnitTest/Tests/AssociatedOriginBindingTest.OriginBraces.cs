@@ -152,13 +152,38 @@ public partial class AssociatedOriginBindingTest
             $"\nfunc f<T>(x: ref{{origin a}}/i32, y: ref{{origin b}}/i32, v: T.(L).X{{{applied}}}) -> i32\n    T is L\n    return 0\n"));
 
     // SPEC 8.5.4, 23.1.2: an application inside a stored Type is judged at the node that writes its list. One that fails has its one record there, and what
-    // holds it rests; one that holds leaves the limit at the Type that the projection withholds.
+    // holds it rests; one that holds leaves none: what the subject of the projection needs is owed at each use of the struct (AWithheldSubjectIsOwedAtTheUse).
     [Theory]
     [InlineData("", "Option<Host<ref{e}/i32>{b}.LentItem{c}>", "InvalidOriginBinding_Kd Host<ref{e}/i32>{b}.LentItem{c}")]
     [InlineData("", "(Host<ref{e}/i32>{b}.LentItem{c}, i32)", "InvalidOriginBinding_Kd Host<ref{e}/i32>{b}.LentItem{c}")]
-    [InlineData("    e outlives c\n", "Option<Host<ref{e}/i32>{b}.LentItem{c}>", "Unsupported_Kd Option<Host<ref{e}/i32>{b}.LentItem{c}>")]
+    [InlineData("    e outlives c\n", "Option<Host<ref{e}/i32>{b}.LentItem{c}>", "")]
     public void AWithheldTypeNamesTheListThatFailed(string clause, string type, string records)
         => Assert.Equal(records, Unplaced("contract Lend\n    associate LentItem{origin step} for uniq{step}/Self\nstruct Host<T> {origin a}\n    a outlives static\n    Self is Lend\n    associate Lend.LentItem{_} is T\n    public init() => ()\nstruct S {origin b, origin e, origin c}\n" + clause + $"    public let x: {type}\n"));
+
+    // SPEC 8.6.1, 15.3.3: the subject `Host{b}` needs `b outlives static`, which the Field's Type does not show: the borrow that the struct is made with ends
+    // too early, or is one of a static.
+    [Theory]
+    [InlineData("near[0]@ref", "ComparisonLoanConflict_Kd@let near: Array<i32> = [7, 8]|UnsatisfiedOriginRelation_Kd@near[0]@ref")]
+    [InlineData("Config.limit@ref", "")]
+    public void AWithheldSubjectIsOwedAtTheUse(string lender, string records)
+        => ResultPremiseTest.AssertRecords(
+            "contract Lend\n    associate LentItem{origin step} for uniq{step}/Self\nstruct Host<T> {origin a}\n    a outlives static\n    Self is Lend\n    associate Lend.LentItem{_} is T\n    public init() => ()\n" +
+            "group Config\n    public let limit: i32 = 9\nstruct Shelf {origin b, origin e, origin c}\n    e outlives c\n    public let x: Option<Host<ref{e}/i32>{b}.LentItem{c}>\n    public let name: ref{b}/i32\n    public let step: ref{c}/i32\n" +
+            "    public init(name: ref{b}/i32, last: ref{e}/i32, step: ref{c}/i32)\n        self.x = .Some(last)\n        self.name = name\n        self.step = step\n    public func lasting(self: ref/Self) -> ref{static}/i32 => self.name\n" +
+            "public func main()\n    let far: Array<i32> = [3, 4]\n    var kept: ref/i32 = far[0]@ref\n    do\n        let near: Array<i32> = [7, 8]\n        let s = Shelf.init($, far[0]@ref, far[1]@ref)\n        kept = s.lasting()\n    Console.writeLine(\"\\(kept@follow)\")\n".Replace("$", lender),
+            records);
+
+    // SPEC 8.5.2, 23.1.2: a clause names a projection as written, whose Type holds its subject: what the subject needs is one record. A name that fails
+    // holds nothing, and the subject's relation is a failure of its own beside it.
+    [Theory]
+    [InlineData("Window{data: q, frame: p}.Item", "UnprovenOriginRelation_Kd Option<Window{data: q, frame: p}.Item>, ")]
+    [InlineData("Window{data: q, frame: p}.(Src).Item", "UnprovenOriginRelation_Kd Option<Window{data: q, frame: p}.(Src).Item>, ")]
+    [InlineData("Window{data: q, frame: p}.Nope", "UnprovenOriginRelation_Kd Window{data: q, frame: p},  | UnresolvedBinding_Kd Window{data: q, frame: p}.Nope")]
+    [InlineData("Window{data: q, frame: p}.(Src).Nope", "UnprovenOriginRelation_Kd Window{data: q, frame: p},  | UnresolvedBinding_Kd Window{data: q, frame: p}.(Src).Nope")]
+    [InlineData("Window{data: p, frame: q}.(Src).Item", "")]
+    public void AClausesProjectionOwesItsSubjectOnce(string projection, string records)
+        => Assert.Equal(records, Unplaced("contract Src\n    associate Item\nstruct Window {origin data, origin frame}\n    data outlives frame\n    Self is Src\n    associate Src.Item is i32\n" +
+            $"contract Family\n    associate V{{origin p, origin q}} is Option<{projection}>\n        p outlives q\n"));
 
     // SPEC 15.4.1, 15.3.4, 8.13.2: a projection is judged with the Origins that its declaration gives the slots of its subject, also where that declaration
     // completes them after its clauses or its original's contract: here the result of a Function Type, which follows that Type's own input.
