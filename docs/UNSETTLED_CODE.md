@@ -2893,4 +2893,12 @@ public func main()
 - **Right by SPEC:** valid (8.6.1, 13.5.5): with `t` an owner both parents are `Mark<i32>`.
 - **Today:** `Unsupported_Kd` at the Contract since Q-1836 (W-748), accepted before.
 - **Cause:** the limit of DECISIONS R7-M855, rule 3: the parents are bound before the clause that makes the pair its target, and the limit does not ask whether both readings give the same parents.
-- **Why it is not fixed:** nobody can say in one line what a Contract is for that takes one parent twice, over a pair and over its target. No harm.
+- **Why it is not fixed:** nobody can say in one line what a Contract is for that takes one parent twice, over a pair and over its target. Way out: the parent written once, `Two<i32>` (run). No harm.
+
+## UC203 A pair whose written target differs from the pair's own in an Origin alone, given to a function that asks for a borrow
+
+- **Program:** `artifacts/units/q1816/rv/p/a5-ask-other-loan`: `v: s{origin b}/ref{d}/string` beside `like: s/T`, with `T is ref{a}/string` and `s is owner or ref`, then `shared(v@move)` with `func shared<s2/U>(v: s2/U)`, `s2 is ref`. Of the same kind `artifacts/units/q1816/o/ask-ref-written-clause` and a3, a5 of `artifacts/units/q1816/rv/p/i51`, whose target is the pair's own.
+- **Right by SPEC:** open for the first (two Types that differ in an Origin alone have one structure, 8.1.1, so the owner case is the pair's own and `s2 is ref` is not proven; a reader who takes them for two Types finds it proven); the others are INVALID by both readers (8.2.3, 8.3.4).
+- **Today:** `UnprovenConstraint_Kd` since Q-1816 (W-750), accepted before.
+- **Cause:** a pair's target is read in the layer's Type (DECISIONS R7-M838), so an application over it admits what `s` admits.
+- **Why it is not fixed:** the clause that makes the target a borrow leaves `s is owner` no use here. Way out: `s is ref`. No harm.

@@ -88,10 +88,6 @@ public sealed partial class Binding
     private static bool StoresConcreteExclusive(BoundType stored)
         => stored is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Uniq or SemanticsKind.ObjUniq, Components.Count: 1 };
 
-    // A pair layer applied to a target (`s/X`, a Semantics application of one component), whose owner case's plan is the target's own
-    // (ReborrowedType's recursion); the original `s/T` and a family have none, so their Reborrow never limits.
-    private static bool AppliesToTarget(BoundType stored) => stored is { Kind: BoundTypeKind.SemanticsApplication, Components: [_] };
-
     // SPEC 3.5.1, 10.2.2, 8.14: whether a node is a bare Place whose bare acquisition may Reborrow in its own Semantics, at a bare
     // acquisition position (StoredReborrow) and at a fixed expected Type it fits alike: one storing `uniq/T` or `objuniq/T`, or a pair layer
     // of any form (TryAdaptationSelector), whose per-case plan the adaptation reads once (ReborrowedType). The Type is tested before the
@@ -111,8 +107,8 @@ public sealed partial class Binding
     // layers that reach the Place `node` under `cases` (ReachOf; the merged walk would meet slots only a Copy case has):
     // - a stored `uniq/T` or `objuniq/T` whose plan Reborrows (the caller's BareAcquire): its Origin;
     // - a pair layer whose plan (BareAcquisition) Reborrows the layer itself in an exclusive admitted case: its outer-Origin slot; and where
-    //   its owner case's target Reborrows, that target replaced by the target's own Reborrow Type under `cases` extended by the owner case
-    //   (BareAcquisition's recursion, in nested scratch); the stored Type where nothing is shortened;
+    //   its owner case's target, one not the pair's own (AppliesToOther), Reborrows, that target replaced by its own Reborrow Type under
+    //   `cases` extended by the owner case (BareAcquisition's recursion, in nested scratch); the stored Type where nothing is shortened;
     // - the limit: an owner case Reborrowing its target under a binder that also admits an invariant Semantics (InvariantAdmitted, SPEC
     //   15.3.5), whose case keeps that target exactly, so no one Type carries the Reborrow once a reach shortens the target: `limit` is
     //   Possible whatever the reach (a fact of the Type and plan, which G721's row (1) reads: Binding.Captures) and Shortened where this
@@ -141,9 +137,14 @@ public sealed partial class Binding
 
         var result = (reborrow & mask & (SemanticsMask.Uniq | SemanticsMask.ObjUniq)) != 0 && this.OuterOrigin(stored) is { } slot
             ? this.Shortened(stored, slot, reach ?? this.ReachOf(node, cases)) : null;
-        if ((reborrow & mask & SemanticsMask.Owner) == 0 || !AppliesToTarget(stored))
+        if ((reborrow & mask & SemanticsMask.Owner) == 0 || stored.Kind != BoundTypeKind.SemanticsApplication)
         {
-            return result;
+            return result; // The original `s/T` and a family name no target.
+        }
+
+        if (!this.AppliesToOther(stored, this.ConstraintScope(node)))
+        {
+            return result ?? stored; // The whole `W`, an owner Type in its owner case (8.1.1): no layer of it is Reborrowed there.
         }
 
         var target = stored.Components[0];
@@ -182,7 +183,7 @@ public sealed partial class Binding
     // or `objuniq/T` supplies a reference and never limits.
     private bool BareReborrowLimit(Koto place, BoundType? read, BoundType? supplied)
     {
-        if (supplied is null || read is null || !TryAdaptationSelector(supplied, out _) || !AppliesToTarget(read))
+        if (supplied is null || read is null || !TryAdaptationSelector(supplied, out _) || !this.AppliesToOther(read, this.ConstraintScope(place)))
         {
             return false;
         }
