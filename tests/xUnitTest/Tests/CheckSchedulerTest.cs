@@ -356,6 +356,203 @@ public sealed class CheckSchedulerTest : IDisposable
         Assert.Same(exception, (await harness.CheckAsync()).Failure);
     }
 
+    // SPEC 23.4: a project file that does not load is the state of its project: the units it had stay, and each reports the load's failure
+    // in place of its sources' lists; mended, everything returns.
+    [Fact]
+    public async Task AProjectFileThatBreaksKeepsItsUnits()
+    {
+        var project = this.WriteProject("App");
+        var source = this.PathOf("App/Main.kimi");
+        await using var harness = new SchedulerHarness();
+        harness.At(0).Open(project, File.ReadAllText(project));
+        harness.At(1).Open(source, "test error");
+        harness.At(251);
+        await harness.RunCheckAsync();
+        var units = harness.Session.Units.Keys.ToHashSet();
+        Assert.Equal([UnitKind.Product, UnitKind.Test], units.Select(static x => x.Kind).Order());
+
+        harness.At(300).Change(project, 2, "OutputKind=");
+        harness.At(550);
+        await harness.RunCheckAsync();
+        Assert.Equal(units, harness.Session.Units.Keys.ToHashSet());
+        Assert.Equal(["ProjectLoadFailed_Kd"], Codes(Assert.Single(await harness.PublishesAsync(project))));
+        Assert.Empty(Codes((await harness.PublishesAsync(source))[^1]));
+
+        harness.At(600).Change(project, 3, File.ReadAllText(project));
+        harness.At(850);
+        await harness.RunCheckAsync();
+        Assert.Equal(units, harness.Session.Units.Keys.ToHashSet());
+        Assert.Empty(Codes((await harness.PublishesAsync(project))[^1]));
+        Assert.Equal(["Fake_Kd"], Codes((await harness.PublishesAsync(source))[^1]));
+    }
+
+    // SPEC 23.4: a project that does not load keeps its units while a search reaches it, also as a dependency alone: closing its last source
+    // does not take the load's error away.
+    [Fact]
+    public async Task ABrokenDependencyKeepsItsLoadErrorWhenItsLastSourceCloses()
+    {
+        await using var harness = await this.OpenAppAndLibAsync("fine");
+        var library = this.PathOf("Lib/Lib.kimiproj");
+        File.WriteAllText(library, "OutputKind=");
+        harness.At(300).Watched(library);
+        harness.At(550);
+        await harness.RunCheckAsync();
+        Assert.Equal(["ProjectLoadFailed_Kd"], Codes(Assert.Single(await harness.PublishesAsync(library))));
+
+        harness.At(600).Close(this.PathOf("Lib/Lib.kimi"));
+        harness.At(850);
+        await harness.RunCheckAsync();
+        Assert.Contains(harness.Session.Units.Keys, key => key.Owner == SourceIdentity.FromPath(library) && key.Kind == UnitKind.Product);
+        Assert.Single(await harness.PublishesAsync(library));
+    }
+
+    // SPEC 23.4: a project that comes to contain an open source takes it: the source's implicit unit and its list go, the project's come.
+    [Fact]
+    public async Task AProjectThatContainsALoneSourceTakesItsPlace()
+    {
+        var source = this.PathOf("App/Main.kimi");
+        Directory.CreateDirectory(Path.GetDirectoryName(source)!);
+        await using var harness = new SchedulerHarness();
+        harness.At(0).Open(source, "error");
+        harness.At(250);
+        await harness.RunCheckAsync();
+        Assert.Equal(SourceIdentity.FromPath(source), Assert.Single(harness.Session.Units.Keys).Owner);
+
+        var project = this.WriteProject("App");
+        harness.At(300).Watched(project);
+        harness.At(550);
+        await harness.RunCheckAsync();
+        Assert.Equal(SourceIdentity.FromPath(project), Assert.Single(harness.Session.Units.Keys).Owner);
+        Assert.Equal([1, 0, 1], (await harness.PublishesAsync(source)).Select(static x => Codes(x).Length));
+    }
+
+    // SPEC 23.4: a project file beside an open source that does not load reports itself, and leaves the source's membership undetermined, so
+    // the source forms no implicit project.
+    [Fact]
+    public async Task ABrokenProjectFileBesideASourceFormsNoImplicitUnit()
+    {
+        var project = this.WriteProject("App");
+        File.WriteAllText(project, "OutputKind=");
+        var source = this.PathOf("App/Main.kimi");
+        await using var harness = new SchedulerHarness();
+        harness.At(0).Open(source, "error");
+        harness.At(250);
+        await harness.RunCheckAsync();
+        Assert.Equal(new(SourceIdentity.FromPath(project), UnitKind.FailedRoot, string.Empty), Assert.Single(harness.Session.Units.Keys));
+        Assert.Equal(["ProjectLoadFailed_Kd"], Codes(Assert.Single(await harness.PublishesAsync(project))));
+        Assert.Empty(await harness.PublishesAsync(source));
+    }
+
+    // SPEC 23.4: when the last #Test is removed, the Test unit goes, and with it the list that it alone reported.
+    [Fact]
+    public async Task ARemovedLastTestRetiresTheTestUnitAndItsList()
+    {
+        await using var harness = new SchedulerHarness();
+        harness.Session.Runner = static (_, _, plan, source, _) =>
+        {
+            var path = plan.Key.Owner.Value;
+            var presence = source.ReadSource(path).Text!.Contains("test", StringComparison.Ordinal) ? TestPresence.Yes : TestPresence.No;
+            CheckDiagnostic[] records = plan.Mode == CheckMode.Test ? [Fake("test", 0, default)] : [];
+            return new(CheckOutcome.Completed, records.Length == 0, presence, records, [new(path, true)]);
+        };
+        var path = this.PathOf("A.kimi");
+        harness.At(0).Open(path, "test");
+        harness.At(250);
+        await harness.RunCheckAsync();
+        Assert.Contains(harness.Session.Units.Keys, static x => x.Kind == UnitKind.Test);
+        Assert.Equal(["Fake_Kd"], Codes(Assert.Single(await harness.PublishesAsync(path))));
+
+        harness.At(300).Change(path, 2, "fine");
+        harness.At(550);
+        await harness.RunCheckAsync();
+        Assert.Equal(UnitKind.Product, Assert.Single(harness.Session.Units.Keys).Kind);
+        Assert.Empty(Codes((await harness.PublishesAsync(path))[^1]));
+    }
+
+    // SPEC 23.4: a project listing that changes between the search and its adoption refuses the search's record: no unit comes or goes, a
+    // unit that the search does not plan gets no list, and one that it plans reports. The next search decides.
+    [Fact]
+    public async Task ARefusedSearchChangesNoUnitAndItsPlannedUnitsReport()
+    {
+        await using var harness = new SchedulerHarness();
+        var closed = this.PathOf("A.kimi");
+        var kept = this.PathOf("B.kimi");
+        var added = this.PathOf("C.kimi");
+        File.WriteAllText(closed, "error error");
+        harness.At(0).Open(closed, "error");
+        harness.At(1).Open(kept, "error");
+        harness.At(251);
+        await harness.RunCheckAsync();
+        var units = harness.Session.Units.Keys.ToHashSet();
+
+        harness.At(300).Close(closed);
+        harness.At(301).Change(kept, 2, "error error");
+        harness.At(302).Open(added, "error");
+        harness.At(552);
+        await harness.RunCheckAsync(beforeAdoption: () => harness.At(560).Watched(this.PathOf("App.kimiproj")));
+        Assert.Equal(units, harness.Session.Units.Keys.ToHashSet());
+        Assert.Single(await harness.PublishesAsync(closed));
+        Assert.Equal([1, 2], (await harness.PublishesAsync(kept)).Select(static x => Codes(x).Length));
+        Assert.Empty(await harness.PublishesAsync(added));
+
+        harness.At(810);
+        await harness.RunCheckAsync();
+        Assert.Equal([1, 0], (await harness.PublishesAsync(closed)).Select(static x => Codes(x).Length));
+        Assert.Equal([1], (await harness.PublishesAsync(added)).Select(static x => Codes(x).Length));
+    }
+
+    // SPEC 23.4: a project file that changes after the base keeps its project's former load for this run's search, so a project that is still
+    // reached but no longer needed goes in this run, with its lists.
+    [Fact]
+    public async Task AProjectNoLongerNeededGoesWhileItsFileIsPending()
+    {
+        await using var harness = await this.OpenAppAndLibAsync("error");
+        var library = this.PathOf("Lib/Lib.kimiproj");
+        var source = this.PathOf("Lib/Lib.kimi");
+        Assert.Equal(["Fake_Kd"], Codes(Assert.Single(await harness.PublishesAsync(source))));
+
+        harness.At(300).Close(source);
+        harness.At(550);
+        await harness.RunCheckAsync(beforeCommit: () => harness.At(560).Watched(library));
+        Assert.DoesNotContain(harness.Session.Units.Keys, key => key.Owner == SourceIdentity.FromPath(library));
+        Assert.Empty(Codes((await harness.PublishesAsync(source))[^1]));
+    }
+
+    // SPEC 23.4: shutdown and the end of the input end a run that waits for its commit and one that checks a unit; nothing more is sent
+    // than shutdown's answer.
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task AnEndDuringARunEndsItWithoutFurtherOutput(bool shutdown, bool checking)
+    {
+        await using var harness = new SchedulerHarness();
+        harness.At(0).Open(this.PathOf("A.kimi"), "error");
+        harness.At(250);
+        await harness.RunCheckAsync(block: checking, whileBlocked: checking ? End : null, beforeCommit: checking ? null : End);
+        Assert.Equal(shutdown ? 9 : 1, (await harness.FramesAsync())[^1].GetProperty("id").GetInt32());
+        if (shutdown)
+        {
+            harness.Message("{\"jsonrpc\":\"2.0\",\"method\":\"exit\"}");
+        }
+
+        Assert.True(harness.Session.Exited);
+        Assert.Equal(shutdown ? 0 : 1, harness.Session.ExitCode);
+
+        void End()
+        {
+            if (shutdown)
+            {
+                harness.Message("{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"shutdown\"}");
+            }
+            else
+            {
+                harness.Session.Process(EndOfInput.Instance, harness.Now);
+            }
+        }
+    }
+
     [Fact]
     public void UnreadableInputsAreNotReportedAsAbsent()
     {
@@ -365,6 +562,24 @@ public sealed class CheckSchedulerTest : IDisposable
         Assert.False(DiskReader.ReadListing(path, InputKey.SourcePattern).Established);
         Assert.True(DiskReader.ReadFile(this.PathOf("missing.kimi")).Absent);
         Assert.Empty(DiskReader.ReadListing(this.PathOf("missing"), InputKey.SourcePattern).Names!);
+    }
+
+    private static string?[] Codes(JsonElement publish)
+        => publish.GetProperty("diagnostics").EnumerateArray().Select(static x => x.GetProperty("code").GetString()).ToArray();
+
+    // App depends on Lib, and a source of each is open and checked.
+    private async Task<SchedulerHarness> OpenAppAndLibAsync(string text)
+    {
+        this.WriteProject("App", "Dependencies={Lib={PackageId=\"lib\" PackageVersion=\"1\" Project=\"../Lib/Lib.kimiproj\"}}");
+        this.WriteProject("Lib", "PackageId=\"lib\" PackageVersion=\"1\"");
+        var source = this.PathOf("Lib/Lib.kimi");
+        File.WriteAllText(source, text);
+        var harness = new SchedulerHarness();
+        harness.At(0).Open(this.PathOf("App/Main.kimi"), "fine");
+        harness.At(1).Open(source, text);
+        harness.At(251);
+        await harness.RunCheckAsync();
+        return harness;
     }
 
     private string WriteProject(string name, string settings = "")
@@ -379,7 +594,7 @@ public sealed class CheckSchedulerTest : IDisposable
     private string PathOf(string name) => Path.Combine(this.directory, name);
 
     /// <summary>Drives one session on the test thread; the worker runs on the thread pool and its products are pumped in order.</summary>
-    private sealed class SchedulerHarness : IAsyncDisposable
+    internal sealed class SchedulerHarness : IAsyncDisposable
     {
         private readonly Channel<object> posted = Channel.CreateUnbounded<object>();
         private readonly MemoryStream output = new();
@@ -427,20 +642,25 @@ public sealed class CheckSchedulerTest : IDisposable
         public void Close(string path)
             => this.Message($"{{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didClose\",\"params\":{{\"textDocument\":{{\"uri\":\"{LspTestClient.Uri(path)}\"}}}}}}");
 
+        public void Watched(string path)
+            => this.Message($"{{\"jsonrpc\":\"2.0\",\"method\":\"workspace/didChangeWatchedFiles\",\"params\":{{\"changes\":[{{\"uri\":\"{LspTestClient.Uri(path)}\",\"type\":2}}]}}}}");
+
         /// <summary>Runs the started check to completion, which ends without a failure, processing its products as the state owner would.</summary>
         /// <param name="block">Whether the first unit waits until <paramref name="whileBlocked"/> ran.</param>
         /// <param name="whileBlocked">State-owner steps taken while the first unit runs.</param>
         /// <param name="beforeCommit">State-owner steps taken before re-validation is committed.</param>
+        /// <param name="beforeAdoption">State-owner steps taken before the search is adopted.</param>
         /// <returns>A task that completes after <see cref="CheckDone"/>.</returns>
-        public async Task RunCheckAsync(bool block = false, Action? whileBlocked = null, Action? beforeCommit = null)
-            => Assert.Null((await this.CheckAsync(block, whileBlocked, beforeCommit)).Failure);
+        public async Task RunCheckAsync(bool block = false, Action? whileBlocked = null, Action? beforeCommit = null, Action? beforeAdoption = null)
+            => Assert.Null((await this.CheckAsync(block, whileBlocked, beforeCommit, beforeAdoption)).Failure);
 
         /// <summary>Runs the started check to completion, processing its products as the state owner would.</summary>
         /// <param name="block">Whether the first unit waits until <paramref name="whileBlocked"/> ran.</param>
         /// <param name="whileBlocked">State-owner steps taken while the first unit runs.</param>
         /// <param name="beforeCommit">State-owner steps taken before re-validation is committed.</param>
+        /// <param name="beforeAdoption">State-owner steps taken before the search is adopted.</param>
         /// <returns>The run's <see cref="CheckDone"/>.</returns>
-        public async Task<CheckDone> CheckAsync(bool block = false, Action? whileBlocked = null, Action? beforeCommit = null)
+        public async Task<CheckDone> CheckAsync(bool block = false, Action? whileBlocked = null, Action? beforeCommit = null, Action? beforeAdoption = null)
         {
             var check = this.started ?? throw new InvalidOperationException("No check was started.");
             this.started = null;
@@ -459,6 +679,10 @@ public sealed class CheckSchedulerTest : IDisposable
                 if (item is CommitRequest)
                 {
                     beforeCommit?.Invoke();
+                }
+                else if (item is DerivationDone)
+                {
+                    beforeAdoption?.Invoke();
                 }
 
                 this.Session.Process(item, this.Now);

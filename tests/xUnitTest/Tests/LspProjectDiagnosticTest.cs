@@ -442,6 +442,61 @@ public sealed class LspProjectDiagnosticTest : IDisposable
         Assert.DoesNotContain(client.Received, x => LspTestClient.IsLog(x, $"{library} (Product"));
     }
 
+    // SPEC 23.4: a document of two projects has one list, in which an error of both stands once beside an error of one; when a project goes,
+    // the other's list stays.
+    [Fact]
+    public async Task ADocumentOfTwoProjectsHasOneMergedList()
+    {
+        const string Linux = "x86_64-unknown-linux-musl";
+        const string Source = "func one() -> i32 => true\n#if linux\n    func two() -> i32 => true\n";
+        var project = this.WriteProject("App", ("main.kimi", Source));
+        var other = this.PathOf("App", "Other.kimiproj");
+        File.WriteAllText(other, $"OutputKind=\"Library\" Targets={{\"{Linux}\"}}");
+        var main = this.PathOf("App", "main.kimi");
+        await using var client = new LspTestClient();
+        await client.InitializeAsync();
+        await client.OpenAsync(main, Source);
+        await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{project} (Product {TargetProfile.Windows.Target}): Completed"));
+        await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{other} (Product {Linux}): Completed"));
+        var lists = await ListsAsync(client, main);
+        Assert.Equal([0, 2], lists[^1]);
+
+        File.Delete(other);
+        await client.NotifyAsync("workspace/didChangeWatchedFiles", $"{{\"changes\":[{{\"uri\":\"{LspTestClient.Uri(other)}\",\"type\":3}}]}}");
+        await client.PublishAsync(main);
+        lists = await ListsAsync(client, main);
+        Assert.Equal([0], lists[^1]);
+    }
+
+    // SPEC 23.4: when the project file names another target, the unit of the former target goes, and its list with it.
+    [Fact]
+    public async Task ARewrittenTargetRetiresItsUnitAndItsList()
+    {
+        const string Linux = "x86_64-unknown-linux-musl";
+        const string Source = "#if windows\n    func one() -> i32 => true\n";
+        var project = this.WriteProject("App", ("main.kimi", Source));
+        var main = this.PathOf("App", "main.kimi");
+        await using var client = new LspTestClient();
+        await client.InitializeAsync();
+        await client.OpenAsync(main, Source);
+        await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{project} (Product {TargetProfile.Windows.Target}): Completed"));
+
+        this.WriteProject("App", ("main.kimi", Source), $"Targets={{\"{Linux}\"}}");
+        await client.NotifyAsync("workspace/didChangeWatchedFiles", $"{{\"changes\":[{{\"uri\":\"{LspTestClient.Uri(project)}\",\"type\":2}}]}}");
+        await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{project} (Product {Linux}): Completed"));
+        var lists = await ListsAsync(client, main);
+        Assert.Equal([[1], []], lists);
+    }
+
+    // The start lines of each list sent for a document so far; the answer to a request follows every list of the results adopted before it.
+    private static async Task<int[][]> ListsAsync(LspTestClient client, string path)
+    {
+        await client.HoverAsync(path, 0, 0);
+        return client.Received.Where(x => LspTestClient.IsPublish(x, LspTestClient.Uri(path)))
+            .Select(static x => x.GetProperty("params").GetProperty("diagnostics").EnumerateArray()
+                .Select(static y => y.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32()).ToArray()).ToArray();
+    }
+
     private string PathOf(params string[] parts) => Path.Combine([this.directory, .. parts]);
 
     private string WriteProject(string name, (string File, string Text) source, string settings = "", string dependencies = "")

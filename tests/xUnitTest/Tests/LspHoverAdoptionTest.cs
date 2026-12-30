@@ -147,6 +147,44 @@ public sealed class LspHoverAdoptionTest
         Assert.Equal(JsonValueKind.Null, (await h.Hover()).ValueKind);
     }
 
+    // SPEC 23.4: a project file that changes after the base keeps its project's former load for this run's search, so the search decides a
+    // document of another project, whose Hover comes without the notice "previous" while the next check is due.
+    [Fact]
+    public async Task AnotherProjectsPendingFileLeavesTheHoverCurrent()
+    {
+        const string Settings = "OutputKind=\"Library\" Targets={\"x86_64-pc-windows-msvc\"}";
+        var directory = Directory.CreateTempSubdirectory("kimi-hover-").FullName;
+        try
+        {
+            var edited = Path.Combine(Directory.CreateDirectory(Path.Combine(directory, "Edited")).FullName, "Edited.kimiproj");
+            var other = Directory.CreateDirectory(Path.Combine(directory, "Other")).FullName;
+            File.WriteAllText(edited, Settings);
+            File.WriteAllText(Path.Combine(other, "Other.kimiproj"), Settings);
+            var source = SourceIdentity.FromPath(Path.Combine(other, "Main.kimi"));
+            await using var h = new CheckSchedulerTest.SchedulerHarness();
+            h.Session.Runner = (_, _, _, _, _) => new(CheckOutcome.Completed, true, TestPresence.No, DiagnosticResult.Empty) { Hover = Facts(source, "struct Sample\n") };
+            h.At(0).Open(edited, Settings);
+            h.At(1).Open(source.Value, "struct Sample\n");
+            h.At(251);
+            await h.RunCheckAsync();
+
+            h.At(300).Change(edited, 2, Settings + " ");
+            h.At(550);
+            await h.RunCheckAsync(beforeCommit: () => h.At(560).Change(edited, 3, Settings));
+            Assert.NotNull(h.Session.Deadline);
+            h.Message($"{{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"textDocument/hover\",\"params\":{{\"textDocument\":{{\"uri\":\"{source.ToUri()}\"}},\"position\":{{\"line\":0,\"character\":8}}}}}}");
+            var hover = LspTestClient.HoverText((await h.FramesAsync())[^1].GetProperty("result"));
+            Assert.DoesNotContain(HoverRenderer.PreviousNotice, hover);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    private static HoverSnapshot Facts(SourceIdentity source, string text, SourceSpan? span = null, ConstraintProof copy = ConstraintProof.Proven)
+        => new([]) { Documents = new Dictionary<SourceIdentity, HoverDocument> { [source] = new(new(source.Value, text), [new(span ?? new(7, 6), new([new("Type", "App", "struct Sample", [], [])], Copy: copy))]) } };
+
     private sealed class Harness : IAsyncDisposable
     {
         private readonly MemoryStream output = new();
@@ -206,11 +244,10 @@ public sealed class LspHoverAdoptionTest
 
         internal void Complete(int index, SourceSpan? span = null, ConstraintProof copy = ConstraintProof.Proven, CheckOutcome outcome = CheckOutcome.Completed, bool missing = false)
         {
-            var data = new HoverDocument(new(this.source.Value, this.text), [new(span ?? new(7, 6), new([new("Type", "App", "struct Sample", [], [])], Copy: copy))]);
             var result = new UnitResult
             {
                 Key = this.keys[index],
-                Output = new(outcome, true, TestPresence.No, DiagnosticResult.Empty) { Hover = missing ? null : new([]) { Documents = new Dictionary<SourceIdentity, HoverDocument> { [this.source] = data } } },
+                Output = new(outcome, true, TestPresence.No, DiagnosticResult.Empty) { Hover = missing ? null : Facts(this.source, this.text, span, copy) },
                 Inputs = [new(InputKey.File(this.source), this.session.Store.Find(InputKey.File(this.source))!.Revision, null)],
                 Reports = [],
             };
