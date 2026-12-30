@@ -441,158 +441,208 @@ fn unfinished @201
 fn cut @217
   _0: Slice<i32> return @222
   _1: ref/Array<i32> arg values @218
-  _2: ref/Array<i32> temp @227
-  _3: isize temp @227
-  _4: isize temp @231
-  _5: isize temp @227
-  _6: Never temp @232
-  _7: isize temp @227
-  _8: bool temp @227
-  _9: isize temp @227
-  _10: Never temp @227
-  _11: raw/i32 temp @227
-  _12: raw/i32 temp @227
+  _2: Kimi.Range<Kimi.FromEnd<isize>, isize> var part @228 s1
+  _3: Kimi.FromEnd<isize> temp @239 s1
+  _4: Never temp @241 s1
+  _5: Slice<i32> temp @246 s1
+  _6: ref/Array<i32> temp @246 s1
+  _7: isize temp @246 s1
+  _8: isize temp @246 s1
+  _9: Kimi.ResolvedRange temp @246 s1
+  _10: isize temp @246 s1
+  _11: isize temp @246 s1
+  _12: bool temp @246 s1
+  _13: isize temp @246 s1
+  _14: Never temp @246 s1
+  _15: raw/i32 temp @246 s1
+  _16: raw/i32 temp @246 s1
+  _17: Slice<i32> temp (Result) @217
+  s1: lexical in s0 @227
   bb0:
-      StorageLive(_2) @227
-    * _2 = &(*_1): ref/Array<i32> @227
-      StorageLive(_3) @227
-      _3 = len((*_1)) @227
-      StorageLive(_4) @231
-      _4 = const 1_i32 as isize (Integer) proven @231
-      StorageLive(_5) @227
-      _5 = Sub(copy _3, copy _4) proven @230
-      StorageLive(_6) @232
-      _6 = intrinsic Abort(const "stop") -> ! check bb1 @232
+      StorageLive(_2) @228 s1
+      StorageLive(_3) @239 s1
+    * _3 = fromEnd<isize>(const 1_isize) -> bb1 @239 s1
   bb1:
-      StorageLive(_7) @227
-      StorageLive(_8) @227
-      StorageLive(_9) @227
-      _8 = Le(const 0_isize, copy _5) proven @227
-      switch copy _8 [1: bb3, otherwise: bb2] @227
+      StorageLive(_4) @241 s1
+      _4 = intrinsic Abort(const "stop") -> ! check bb2 @241 s1
   bb2:
-      _10 = intrinsic Fail(const "KIMI_E_INDEX_BOUNDS") -> ! @227
+      _2 = between<Kimi.FromEnd<isize>, isize>(move _3, move _4) -> bb3 @238 s1
   bb3:
-      _8 = Le(copy _5, copy _7) proven @227
-      switch copy _8 [1: bb4, otherwise: bb2] @227
+      StorageDead(_4) @241 s1
+      StorageDead(_3) @239 s1
+      StorageLive(_5) @246 s1
+      StorageLive(_6) @246 s1
+    * _6 = &(*_1): ref/Array<i32> @246 s1
+      StorageLive(_7) @246 s1
+      _7 = len((*_1)) @246 s1
+      StorageLive(_8) @246 s1
+      _8 = len((*_1)) @246 s1
+      StorageLive(_9) @246 s1
+      _9 = resolvedRange<Kimi.Range<Kimi.FromEnd<isize>, isize>>(copy _2, copy _8) -> bb4 @246 s1
   bb4:
-      _8 = Le(copy _7, copy _3) proven @227
-      switch copy _8 [1: bb5, otherwise: bb2] @227
+      StorageLive(_10) @246 s1
+      _10 = copy _9.0 @246 s1
+      StorageLive(_11) @246 s1
+      _11 = copy _9.1 @246 s1
+      StorageLive(_12) @246 s1
+      StorageLive(_13) @246 s1
+      _12 = Le(const 0_isize, copy _10) proven @246 s1
+      switch copy _12 [1: bb6, otherwise: bb5] @246 s1
   bb5:
-      _9 = Sub(copy _7, copy _5) proven @227
-      StorageLive(_11) @227
-      StorageLive(_12) @227
-      switch copy _9 [0: bb7, otherwise: bb6] @227
+      _14 = intrinsic Fail(const "KIMI_E_INDEX_BOUNDS") -> ! @246 s1
   bb6:
-      _12 = storage((*_1)) @227
-      _11 = Add(copy _12, copy _5) proven @227
-      goto bb8 @227
+      _12 = Le(copy _10, copy _11) proven @246 s1
+      switch copy _12 [1: bb7, otherwise: bb5] @246 s1
   bb7:
-      _11 = const 0_raw/i32 @227
-      goto bb8 @227
+      _12 = Le(copy _11, copy _7) proven @246 s1
+      switch copy _12 [1: bb8, otherwise: bb5] @246 s1
   bb8:
-      _0 = intrinsic RawSlice<i32>(move _11, copy _9, move _2) -> bb9 @227
+      _13 = Sub(copy _11, copy _10) proven @246 s1
+      StorageLive(_15) @246 s1
+      StorageLive(_16) @246 s1
+      switch copy _13 [0: bb10, otherwise: bb9] @246 s1
   bb9:
-      StorageDead(_12) @227
-      StorageDead(_11) @227
-      StorageDead(_9) @227
-      StorageDead(_8) @227
-      StorageDead(_7) @227
-      StorageDead(_6) @232
-      StorageDead(_5) @227
-      StorageDead(_4) @231
-      StorageDead(_3) @227
-      StorageDead(_2) @227
+      _16 = storage((*_1)) @246 s1
+      _15 = Add(copy _16, copy _10) proven @246 s1
+      goto bb11 @246 s1
+  bb10:
+      _15 = const 0_raw/i32 @246 s1
+      goto bb11 @246 s1
+  bb11:
+      _5 = intrinsic RawSlice<i32>(move _15, copy _13, move _6) -> bb12 @246 s1
+  bb12:
+      goto bb18 check bb19 @245 s1
+  bb13:
+      return @217
+  bb14:
+      _0 = move _17 @217
+      goto bb13 @217
+  bb15:
+      StorageDead(_1) @218
+      goto bb14 @217
+  bb16:
+      StorageDead(_2) @228 s1
+      goto bb15 @217
+  bb17:
+      StorageDead(_16) @246 s1
+      StorageDead(_15) @246 s1
+      StorageDead(_13) @246 s1
+      StorageDead(_12) @246 s1
+      StorageDead(_11) @246 s1
+      StorageDead(_10) @246 s1
+      StorageDead(_9) @246 s1
+      StorageDead(_8) @246 s1
+      StorageDead(_7) @246 s1
+      StorageDead(_6) @246 s1
+      StorageDead(_5) @246 s1
+      goto bb16 @217
+  bb18:
+      _17 = move _5 @245 s1
+      goto bb17 @245 s1
+  bb19:
+      StorageDead(_16) @246 s1
+      StorageDead(_15) @246 s1
+      StorageDead(_13) @246 s1
+      StorageDead(_12) @246 s1
+      StorageDead(_11) @246 s1
+      StorageDead(_10) @246 s1
+      StorageDead(_9) @246 s1
+      StorageDead(_8) @246 s1
+      StorageDead(_7) @246 s1
+      StorageDead(_6) @246 s1
+      StorageDead(_5) @246 s1
+      StorageDead(_2) @228 s1
       StorageDead(_1) @218
       unreachable @227
-fn settled @236
-  _0: bool return @239
-  _1: bool arg a @237
-  _2: bool arg b @238
-  _3: bool var both @241 s1
-  _4: bool temp @244 s1
-  _5: bool temp @247 s1
-  _6: bool temp @248 s1
-  _7: bool temp (Result) @236
-  s1: lexical in s0 @240
-  bb0:
-      StorageLive(_3) @241 s1
-      StorageLive(_4) @244 s1
-    * _4 = copy _1 @244 s1
-      switch copy _4 [0: bb2, otherwise: bb1] @244 s1
-  bb1:
-      _3 = copy _2 @245 s1
-      goto bb3 @245 s1
-  bb2:
-      _3 = copy _4 @243 s1
-      goto bb3 @243 s1
-  bb3:
-      StorageDead(_4) @244 s1
-      StorageLive(_5) @247 s1
-      StorageLive(_6) @248 s1
-    * _6 = copy _3 @248 s1
-      switch copy _6 [0: bb4, otherwise: bb5] @248 s1
-  bb4:
-      _5 = copy _1 @249 s1
-      goto bb6 @249 s1
-  bb5:
-      _5 = copy _6 @247 s1
-      goto bb6 @247 s1
-  bb6:
-      goto bb12 check bb13 @246 s1
-  bb7:
-      return @236
-  bb8:
-      _0 = move _7 @236
-      goto bb7 @236
-  bb9:
-      StorageDead(_2) @238
-      StorageDead(_1) @237
-      goto bb8 @236
-  bb10:
-      StorageDead(_3) @241 s1
-      goto bb9 @236
-  bb11:
-      StorageDead(_6) @248 s1
-      StorageDead(_5) @247 s1
-      goto bb10 @236
-  bb12:
-      _7 = move _5 @246 s1
-      goto bb11 @246 s1
-  bb13:
-      StorageDead(_6) @248 s1
-      StorageDead(_5) @247 s1
-      StorageDead(_3) @241 s1
-      StorageDead(_2) @238
-      StorageDead(_1) @237
-      unreachable @240
-fn diverge @250
-  _0: Never return @251
-  _1: () temp @253
-  _2: () temp @254 s1
+fn settled @249
+  _0: bool return @252
+  _1: bool arg a @250
+  _2: bool arg b @251
+  _3: bool var both @254 s1
+  _4: bool temp @257 s1
+  _5: bool temp @260 s1
+  _6: bool temp @261 s1
+  _7: bool temp (Result) @249
   s1: lexical in s0 @253
   bb0:
-    * goto bb1 @252
+      StorageLive(_3) @254 s1
+      StorageLive(_4) @257 s1
+    * _4 = copy _1 @257 s1
+      switch copy _4 [0: bb2, otherwise: bb1] @257 s1
   bb1:
-      goto bb2 check bb3 @252
+      _3 = copy _2 @258 s1
+      goto bb3 @258 s1
   bb2:
-      StorageLive(_1) @253
-      StorageLive(_2) @254 s1
-    * _2 = const () @254 s1
-      StorageDead(_2) @254 s1
-      _1 = const () @253 s1
-      StorageDead(_1) @253
-      goto bb1 @253
+      _3 = copy _4 @256 s1
+      goto bb3 @256 s1
   bb3:
-      unreachable @252
-fn neverConverted @255
-  _0: () return @255
-  _1: Never temp @256
-  _2: Never temp @257
+      StorageDead(_4) @257 s1
+      StorageLive(_5) @260 s1
+      StorageLive(_6) @261 s1
+    * _6 = copy _3 @261 s1
+      switch copy _6 [0: bb4, otherwise: bb5] @261 s1
+  bb4:
+      _5 = copy _1 @262 s1
+      goto bb6 @262 s1
+  bb5:
+      _5 = copy _6 @260 s1
+      goto bb6 @260 s1
+  bb6:
+      goto bb12 check bb13 @259 s1
+  bb7:
+      return @249
+  bb8:
+      _0 = move _7 @249
+      goto bb7 @249
+  bb9:
+      StorageDead(_2) @251
+      StorageDead(_1) @250
+      goto bb8 @249
+  bb10:
+      StorageDead(_3) @254 s1
+      goto bb9 @249
+  bb11:
+      StorageDead(_6) @261 s1
+      StorageDead(_5) @260 s1
+      goto bb10 @249
+  bb12:
+      _7 = move _5 @259 s1
+      goto bb11 @259 s1
+  bb13:
+      StorageDead(_6) @261 s1
+      StorageDead(_5) @260 s1
+      StorageDead(_3) @254 s1
+      StorageDead(_2) @251
+      StorageDead(_1) @250
+      unreachable @253
+fn diverge @263
+  _0: Never return @264
+  _1: () temp @266
+  _2: () temp @267 s1
+  s1: lexical in s0 @266
   bb0:
-      StorageLive(_1) @256
-      StorageLive(_2) @257
-    * _2 = diverge() -> ! check bb1 @257
+    * goto bb1 @265
   bb1:
-      StorageDead(_2) @257
-      StorageDead(_1) @256
-      unreachable @256
+      goto bb2 check bb3 @265
+  bb2:
+      StorageLive(_1) @266
+      StorageLive(_2) @267 s1
+    * _2 = const () @267 s1
+      StorageDead(_2) @267 s1
+      _1 = const () @266 s1
+      StorageDead(_1) @266
+      goto bb1 @266
+  bb3:
+      unreachable @265
+fn neverConverted @268
+  _0: () return @268
+  _1: Never temp @269
+  _2: Never temp @270
+  bb0:
+      StorageLive(_1) @269
+      StorageLive(_2) @270
+    * _2 = diverge() -> ! check bb1 @270
+  bb1:
+      StorageDead(_2) @270
+      StorageDead(_1) @269
+      unreachable @269

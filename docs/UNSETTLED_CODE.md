@@ -2210,3 +2210,17 @@ public func main() => ()
 - **Today:** accepted since Q-1775; `UnprovenConstraint_Kd` before it. The plainer spellings stay refused (`both-alone-i`, `fn-both-i`, `own-mirror-alone-i`).
 - **Cause:** the two orders stand at different parts only, and `Covered` is not asked across parts. The old record came from the capture that Q-1775 ends: it took the part of o for a pattern.
 - **Why it is not fixed:** nobody can say what a part gives that asks the same part again. No struct can conform to such a Contract on any compiler (`box-tu-first-i`, `box-tu-plain-i`), so no program that uses it runs. What a function over it meets besides stands in PLAN G4071, point 4.
+
+## UC115 A Function Type whose result names only the Origin that is the meet of two omitted ones
+- **Program:** `let g: Option<() -> M3{s: origin k}> = .None`, where `M3` makes `s` equal to `(a and b)` and both are omitted (`artifacts/units/m-conv/p/ob/d1/gone-rv/p6/n/m-ms-{0,i}-{tos,need}-v`).
+- **Right by SPEC:** valid; `k` is `static` there.
+- **Today:** a use that needs `k` to be `static` is refused. dev before Q-1793 refused the `need` pair too and ended in an internal error on the `tos` pair.
+- **Cause:** the Origin of such a result is not read as `static`.
+- **Why it is not fixed:** a wrong refusal, no harm; no line says what such a program does.
+
+## UC116 A Type parameter that both boundaries of a range give, where one of them is of Type Never
+- **Program:** `func span<S>(r: Range<S, S>)`, called as `span(n..(return 9))` (`artifacts/units/f-repairs/faults/b/p/{c8-gen-v,c8-wait-q}`).
+- **Right by SPEC:** valid by the author's label: `n` gives `S`.
+- **Today:** `TypeMismatch_Kd` at the Never; before Q-1793 `UnboundTypeArgument_Kd` at the call, as its waiting sibling `span(n..mk())` has on both.
+- **Cause:** the parameter takes no evidence from the boundary that has a Type while the other has none.
+- **Why it is not fixed:** no harm; no line says what the program does.
