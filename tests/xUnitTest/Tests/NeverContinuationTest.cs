@@ -593,8 +593,9 @@ public class NeverContinuationTest
         }
     }
 
-    // SPEC 14.10.3 (DECISIONS Q123): a body of Type Never completes no construct of another Type, whether it is written `=> return x` or ends
-    // behind a `return x` on a line of its own, so beside an arm that gives its value behind a stop it does not reach the construct's end:
+    // SPEC 14.10.3 (DECISIONS Q123): a source of Type Never completes no construct of another Type, whether a body is written `=> return x`,
+    // ends behind a `return x` on a line of its own or yields a value that never comes, a `yield fail()` or a loop's `exit fail()`
+    // (Target.Delivery), so beside an arm that gives its value behind a stop it does not reach the construct's end:
     // an overwrite whose value Moves the target, a let, a match arm, a reference pointed elsewhere (fail-before: a record in the first
     // spelling alone). Where no arm completes, the construct is of Type Never itself and each arm is a way on, so what one of them lacks or
     // Moved counts, in both spellings; and so does a Never part of a Tuple, which is not of Type Never. Each body has no record without its
@@ -603,6 +604,9 @@ public class NeverContinuationTest
     [InlineData("    var t = \"t\"\n    t = if c\n        $abort(\"x\")\n        yield same(t@move)\n    else => return 0\n    return len(t@move)\n", "")]
     [InlineData("    var t = \"t\"\n    t = if c\n        $abort(\"x\")\n        yield same(t@move)\n    else\n        return 0\n    return len(t@move)\n", "")]
     [InlineData("    var t = \"t\"\n    t = if c => fail() else\n        $abort(\"x\")\n        yield same(t@move)\n    return len(t@move)\n", "")]
+    [InlineData("    var t = \"t\"\n    t = if c\n        $abort(\"x\")\n        yield same(t@move)\n    else\n        yield fail()\n    return len(t@move)\n", "")]
+    [InlineData("    var t = \"t\"\n    t = loop\n        if c\n            $abort(\"x\")\n            exit same(t@move)\n        exit fail()\n    return len(t@move)\n", "")]
+    [InlineData("    let v = if c\n        $abort(\"x\")\n        yield 80\n    else\n        yield (return 100)\n    return v\n", "")]
     [InlineData("    let v = if c\n        $abort(\"x\")\n        yield 80\n    else => return 100\n    return v\n", "")]
     [InlineData("    let v = if c\n        $abort(\"x\")\n        yield 80\n    else\n        return 100\n    return v\n", "")]
     [InlineData("    let v = match o\n        .Some(let n)\n            $abort(\"x\")\n            yield n\n        .None => return 0\n    return v\n", "")]
@@ -611,7 +615,7 @@ public class NeverContinuationTest
     [InlineData("    var v: i32\n    if c\n        $abort(\"x\")\n        v = 80\n    else\n        return 100\n    return v\n", "UninitializedPlace_Kd v")]
     [InlineData("    if c\n        eat(s@move)\n        return 0\n    else\n        $abort(\"x\")\n        ()\n    eat(s@move)\n    return 1\n", "MovedPlace_Kd s")]
     [InlineData("    let v = if c\n        $abort(\"x\")\n        yield (1, 2)\n    else => (1, (return 2))\n    return v.1\n", "UninitializedPlace_Kd v.1")]
-    public void ABodyOfTypeNeverCompletesNoOtherConstruct(string body, string records)
+    public void ASourceOfTypeNeverCompletesNoOtherConstruct(string body, string records)
     {
         var reached = string.Join('\n', body.Split('\n').Where(static x => !x.Contains("$abort", StringComparison.Ordinal)));
         foreach (var (source, expected) in new[] { (reached, string.Empty), (body, records) })
