@@ -210,7 +210,7 @@ public class PropertyParseTest
     [InlineData("struct Two {origin a, origin b}\n    let x: ref{a}/i32\n    let y: ref{b}/i32\n    #if false\n        public computed first: ref{b}/i32\n            a outlives b\n            get() => self.x", "MisplacedSyntax_Kd 6:13 a outlives b, excluded in this Compilation")]
     [InlineData("contract Source\n    property item: ref{self}/i32\n        get()\n            static outlives self", "")]
     [InlineData(Two + Moved + "func pick(p: ref/i32, q: ref/i32) -> ref{q}/i32\n    p outlives q\n    let t: Two{a: p, b: q} = Two.init(p, q)\n    return t.first", "")]
-    [InlineData(Two + Moved + "func pick(p: ref/i32, q: ref/i32) -> ref{q}/i32\n    let t: Two{a: p, b: q} = Two.init(p, q)\n    return t.first", "UnprovenOriginRelation_Kd 13:12 t, ")]
+    [InlineData(Two + Moved + "func pick(p: ref/i32, q: ref/i32) -> ref{q}/i32\n    let t: Two{a: p, b: q} = Two.init(p, q)\n    return t.first", "UnprovenOriginRelation_Kd 13:12 t.first")]
     public void APropertyTakesNoOriginClauseButItsAccessorDoes(string program, string records)
         => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program + "\npublic func main() => ()\n")));
 

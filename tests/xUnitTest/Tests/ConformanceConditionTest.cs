@@ -651,10 +651,10 @@ public class ConformanceConditionTest
         }
     }
 
-    // The loop's entry call keeps z's Origins (Binding.NamesOccurrence, SPEC 15.6.4 step 1): intoIterator states no relation itself, and `a outlives b` comes with its result's Type alone. So the
-    // late path's evidence is owed at them, at the loop.
+    // SPEC 14.6.2, 15.6.4 step 1, 15.6.1: the loop's entry opens z's Type as the call of intoIterator by its name does (Binding.NamesOccurrence), whose result's Type needs `a outlives b`. So the
+    // late path's evidence is owed at the slots of that call, and what fails is the use that needs an item at b.
     [Theory]
-    [InlineData("", "UnprovenOriginRelation_Kd for e in z@move")]
+    [InlineData("", "UnprovenOriginRelation_Kd r")]
     [InlineData("    q outlives b\n", "")]
     public void ALoopOwesWhatALatePathLeaves(string given, string records)
     {
@@ -1948,20 +1948,19 @@ public class ConformanceConditionTest
     [InlineData("a result", "func f(x: ref{origin u}/i32, y: ref{origin v}/i32) -> (Zi{p: u, q: v}.(Srt).It, ref{v}/i32)\n    return (1, x)\n", "f(x, y).1")]
     [InlineData("a Field", "struct Hp {origin a, origin b}\n    public let w: Zi{p: a, q: b}.(Srt).It\n    public let x: Option<ref{a}/i32>\n    public let y: Option<ref{b}/i32>\nfunc f(h: Option<Hp{a: u, b: v}>, x: ref{origin u}/i32, y: ref{origin v}/i32) -> ref{v}/i32\n    return x\n", "f(.None, x, y)")]
     [InlineData("a binding", "contract Oc\n    associate Ob\nstruct Bn {origin a, origin b}\n    Self is Oc\n    associate Oc.Ob is Zi{p: a, q: b}.(Srt).It\n    public let x: Option<ref{a}/i32>\n    public let y: Option<ref{b}/i32>\nstruct Nd<T>\n    T is Oc\n    public let v: Option<T>\nfunc f(h: Option<Nd<Bn{a: u, b: v}>>, x: ref{origin u}/i32, y: ref{origin v}/i32) -> ref{v}/i32\n    return x\n", "f(.None, x, y)")]
-    [InlineData("a getter's result", "struct Cp {origin a, origin b}\n    public let x: Option<ref{a}/i32>\n    public let y: ref{b}/i32\n    public init(x: ref{a}/i32, y: ref{b}/i32)\n        self.x = .Some(x)\n        self.y = y\n    public computed c: (Zi{p: a, q: b}.(Srt).It, ref{b}/i32)\n        get() => (1, self.y)\n", "Cp.init(x, y).c.1", "Cp.init(x, y)")]
-    [InlineData("a getter's result over an argument", "struct Zb<T> {origin o}\n    Self is Srt\n    associate Srt.It is i32\n    associate Srt.Jt is Option<ref{o}/T>\n    public let x: Option<T>\n    public let y: Option<ref{o}/i32>\nstruct Cp {origin a, origin b}\n    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n    public init(x: ref{a}/i32, y: ref{b}/i32)\n        self.x = x\n        self.y = y\n    public computed c: (Zb<ref{a}/i32>{b}.(Srt).It, ref{b}/i32)\n        get() => (1, self.x)\n", "Cp.init(x, y).c.1", "Cp.init(x, y)")]
+    [InlineData("a getter's result", "struct Cp {origin a, origin b}\n    public let x: Option<ref{a}/i32>\n    public let y: ref{b}/i32\n    public init(x: ref{a}/i32, y: ref{b}/i32)\n        self.x = .Some(x)\n        self.y = y\n    public computed c: (Zi{p: a, q: b}.(Srt).It, ref{b}/i32)\n        get() => (1, self.y)\n", "Cp.init(x, y).c.1")]
+    [InlineData("a getter's result over an argument", "struct Zb<T> {origin o}\n    Self is Srt\n    associate Srt.It is i32\n    associate Srt.Jt is Option<ref{o}/T>\n    public let x: Option<T>\n    public let y: Option<ref{o}/i32>\nstruct Cp {origin a, origin b}\n    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n    public init(x: ref{a}/i32, y: ref{b}/i32)\n        self.x = x\n        self.y = y\n    public computed c: (Zb<ref{a}/i32>{b}.(Srt).It, ref{b}/i32)\n        get() => (1, self.x)\n", "Cp.init(x, y).c.1")]
     [InlineData("the subject's own formation", "struct Nx<T>\n    T is Srt\n    Self is Srt\n    associate Srt.It is i32\n    associate Srt.Jt is i32\n    public let v: Option<T>\nfunc f(w: Nx<Zi{p: u, q: v}>.(Srt).It, " + Uv, "f(1, x, y)")]
-    public void AWrittenProjectionIsAUseOfItsConformance(string form, string declarations, string call, string owed = "")
+    public void AWrittenProjectionIsAUseOfItsConformance(string form, string declarations, string call)
     {
         foreach (var given in new[] { string.Empty, "    p outlives q\n" })
         {
-            OriginRelationDiagnosticTest.AssertRecords($"{form} {given}", $"{Zi}{declarations}func esc(x: ref{{origin p}}/i32, y: ref{{origin q}}/i32) -> ref{{q}}/i32\n{given}    return {call}\n", given.Length != 0 ? string.Empty : "UnprovenOriginRelation_Kd " + (owed.Length == 0 ? call : owed), null);
+            OriginRelationDiagnosticTest.AssertRecords($"{form} {given}", $"{Zi}{declarations}func esc(x: ref{{origin p}}/i32, y: ref{{origin q}}/i32) -> ref{{q}}/i32\n{given}    return {call}\n", given.Length != 0 ? string.Empty : "UnprovenOriginRelation_Kd " + call, null);
         }
 
-        // SPEC 15.6.4 step 3, 10.8: an Origin of the callee's own signature takes the condition as a bound, so v is the meet of p and q here; the
-        // Origins of a getter's receiver are the construction's, which that call has fixed.
-        var records = owed.Length == 0 ? string.Empty : "UnprovenOriginRelation_Kd " + owed;
-        OriginRelationDiagnosticTest.AssertRecords(form, $"{Zi}{declarations}func esc(x: ref{{origin p}}/i32, y: ref{{origin q}}/i32) -> i32\n    let r = {call}\n    return r@follow\n", records, null);
+        // SPEC 15.6.4 step 3, 10.8: an Origin of the callee's own signature takes the condition as a bound, so v is the meet of p and q here, and
+        // so does a slot of the Type of a getter's receiver (15.6.4 step 1).
+        OriginRelationDiagnosticTest.AssertRecords(form, $"{Zi}{declarations}func esc(x: ref{{origin p}}/i32, y: ref{{origin q}}/i32) -> i32\n    let r = {call}\n    return r@follow\n", string.Empty, null);
     }
 
     // SPEC 15.3.4: a nested signature's result is a Type of the declaration that contains it, which proves what its projection uses.
