@@ -426,7 +426,7 @@ public sealed partial class Binding
         }
 
         var type = this.SubjectType(receiver, receiverSymbol, scope, this.TypeContext(receiver, scope) with { Projected = true });
-        if (InAliasTarget(syntax, scope))
+        if (AliasAround(syntax, scope) is not null)
         {
             // SPEC 18.2.1 (O-1292): a target names no projection, a family's application (ApplyFamily) included. Its Contract and
             // its receiver are bound as every Type argument there, for the failures written in them, and no associated Type is searched. The miss

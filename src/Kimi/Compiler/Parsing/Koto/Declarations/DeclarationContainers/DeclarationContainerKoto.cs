@@ -809,6 +809,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
         if (named)
         {
             reader.Document(alias, reader.PreviousSyntaxEnd);
+            reader.Hover(alias, name);
             Parser.JudgeProtectedPlacement(alias, this);
         }
 

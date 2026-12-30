@@ -180,15 +180,16 @@ public sealed partial class Binding
     {
         for (var i = 0; i < structure.NestedContainers.Count; i++)
         {
-            var nested = structure.NestedContainers[i];
-
-            // Any inherited Type member reserves the name (Qualifier: every Type member but a pair binder, which no struct declares).
-            // SPEC 6.1, 9.6: the later is the nested Container, related to the inherited declaration; the struct fails with it, and its
-            // record rests on the member's (Cause; SPEC 23.1.2).
-            if (this.LookupMember(baseType, nested.Name, scope, LookupRole.Qualifier).Member is { } inherited)
+            if (Reserves(structure.NestedContainers[i], structure.NestedContainers[i].Name))
             {
-                this.RecordNumbered(nested, BindingRequirement.Duplicate, [new(ProblemFactKind.Related, this.FactSite(inherited.Declaration), 0)]);
-                this.RecordNumbered(structure, BindingRequirement.Duplicate, this.FailedInput(nested) is { } input ? [input] : []);
+                return false;
+            }
+        }
+
+        for (var i = 0; i < structure.Members.Count; i++)
+        {
+            if (structure.Members[i] is AliasKoto { Name: { } name } alias && Reserves(alias, name))
+            {
                 return false;
             }
         }
@@ -218,6 +219,21 @@ public sealed partial class Binding
         }
 
         return true;
+
+        // Any inherited Type member reserves its name for a nested Container or alias (Qualifier: every Type member but a pair binder, which no
+        // struct declares). SPEC 6.1, 9.7.1: the later is the nested declaration, related to the inherited one; the struct fails with it, and
+        // its record rests on the member's (Cause; SPEC 23.1.2).
+        bool Reserves(Koto nested, string name)
+        {
+            if (this.LookupMember(baseType, name, scope, LookupRole.Qualifier).Member is not { } inherited)
+            {
+                return false;
+            }
+
+            this.RecordNumbered(nested, BindingRequirement.Duplicate, [new(ProblemFactKind.Related, this.FactSite(inherited.Declaration), 0)]);
+            this.RecordNumbered(structure, BindingRequirement.Duplicate, this.FailedInput(nested) is { } input ? [input] : []);
+            return true;
+        }
     }
 
     // SPEC 9.6: the member of a member access, selected and published. Where it selects none, `recorded` says where the failure is

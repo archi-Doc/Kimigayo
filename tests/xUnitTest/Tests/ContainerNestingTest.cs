@@ -21,7 +21,7 @@ public class ContainerNestingTest
 
     [Theory]
     [InlineData("struct Outer<T> {origin source}\n    public group Helpers\n        public func identity(value: T) -> T => value@move\nfunc f() -> i32\n    let result = Outer<i32>{static}.Helpers.identity(42)\n    return result")]
-    [InlineData("alias H = (Outer<i32>{static}.Helpers)\nstruct Outer<T> {origin source}\n    public group Helpers\n        public func identity(value: T) -> T => value@move\nlet x = H.identity(42)")]
+    [InlineData("alias H = Outer<i32>{static}.Helpers\nstruct Outer<T> {origin source}\n    public group Helpers\n        public func identity(value: T) -> T => value@move\nlet x = H.identity(42)")]
     [InlineData("contract C\nstruct Outer<T>\n    public struct Inner\n        Self is C when T is Copy\nfunc accept<T>(value: T)\n    T is C\n    ()\naccept(Outer<i32>.Inner.init())")]
     [InlineData("struct Outer\n    private struct Hidden\n    public struct Inner\n        private func use(value: Hidden) => ()")]
     [InlineData("open struct Outer\n    protected struct Inner")]

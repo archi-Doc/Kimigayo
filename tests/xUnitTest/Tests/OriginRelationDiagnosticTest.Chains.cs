@@ -87,7 +87,7 @@ public partial class OriginRelationDiagnosticTest
         { Conformed + "struct D {origin a}\n    Self is K<C{origin x}>\n    x outlives zz\n    public let c: ref{a}/C{x}\n", [], "x outlives zz", "x outlives a\n    a outlives x", [] },
         { Conformed + "enum E {origin a}\n    Self is K<C{origin x}>\n    x outlives zz\n    One(ref{a}/C{x})\n    Two\n", [], "x outlives zz", "x outlives a\n    a outlives x", [] },
         {
-            "alias H = (Outer<(ref{static}/C{static}, Missing)>{static}.Helpers)\n" + Cell +
+            "alias H = Outer<(ref{static}/C{static}, Missing)>{static}.Helpers\n" + Cell +
             "struct Outer<T> {origin source}\n    public group Helpers\n        public func identity(value: T) -> T => value@move\n", [], "Missing", "i32", []
         },
 

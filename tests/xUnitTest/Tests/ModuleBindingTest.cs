@@ -296,7 +296,7 @@ public partial class ModuleBindingTest
     // its first failing component: `Box<i32>.T` at `T`, a formal parameter, which is no member a later component finds (18.2.1: formal
     // parameters are not opened), recorded at the path, as every Type use's missing last component is (UnselectedTypeSite). A group reached
     // through a failed qualifier rests on the qualifier's record (a06s). A missing qualifier is the failing component (m01i, m02i, m07i;
-    // a03i: no alias resolves a target, 18.2.1): the record and the node the alias rests on are the one walk's (F's ruling N1-13 B1). The
+    // a03i: no alias resolves an opening target, 18.2.1): the record and the node the alias rests on are the one walk's (F's ruling N1-13 B1). The
     // alias rests on that record, and a use resting on the alias records nothing (F's ruling N1-2 C2: m04i). A member inherited in another
     // module, or from its struct, is missing (the owner's O-1292: m09i, m10i); the last row names its declaration.
     [Theory]
@@ -306,7 +306,8 @@ public partial class ModuleBindingTest
     [InlineData("m02i", "alias O = Missing.Inner\nfunc g() => ()", "UnresolvedBinding_Kd", 10, "Missing")]
     [InlineData("m04i", "alias Missing.Inner\npublic struct Box\n    public func make() -> i32 => 1\nfunc g() -> i32 => make()", "UnresolvedBinding_Kd", 6, "Missing")]
     [InlineData("m07i", "alias Kimi.Nope.Inner\nfunc g() => ()", "UnresolvedBinding_Kd", 6, "Kimi.Nope")]
-    [InlineData("a03i", "alias K = Kimi\nalias Output = K.Console", "UnresolvedBinding_Kd", 30, "K")]
+    [InlineData("a03v", "alias K = Kimi\nalias Output = K.Console", null, 0, null)]
+    [InlineData("a03i", "alias K = Kimi\nalias K.Console", "UnresolvedBinding_Kd", 21, "K")]
     [InlineData("m09i", "alias Lib.Heir.Tools\nfunc g() => value()", "UnresolvedBinding_Kd", 6, "Lib.Heir.Tools")]
     [InlineData("m10i", "alias Own.Tools\nstruct Own : Lib.Base\n    public init() : base() => ()\nfunc g() => value()", "UnresolvedBinding_Kd", 6, "Own.Tools")]
     [InlineData("m10v", "alias Lib.Base.Tools\nstruct Own : Lib.Base\n    public init() : base() => ()\nfunc g() => value()", null, 0, null)]
@@ -878,15 +879,16 @@ public partial class ModuleBindingTest
         }
     }
 
+    // SPEC 18.4.1: a root alias takes no reference name, not even for the module that it names; its uses rest on that record.
     [Theory]
-    [InlineData("alias Lib = Kimi.Console", true)]
-    [InlineData("alias Lib = ::Lib", false)]
-    public void DependencyQualifierHidingUsesResolvedIdentity(string source, bool warns)
+    [InlineData("alias Lib = Kimi.Console\npublic func main() => Lib.writeLine(\"x\")")]
+    [InlineData("alias Lib = ::Lib\npublic func main() => Lib.Api.value()")]
+    [InlineData("alias Kimi = Lib.Api\npublic func main() => Kimi.Console.writeLine(\"x\")")]
+    public void ARootAliasTakesNoReferenceName(string source)
     {
-        var c = Create(source, "public group Api");
-        Assert.True(c.Bind().IsComplete);
-        c.Binding.ReportDiagnostics();
-        Assert.Equal(warns, TestDiagnostics.Of(c, "root.kimi").Any(x => x.Code == nameof(DiagnosticCode.HiddenNamedAlias_Kd)));
+        var c = Create(source, "public group Api\n    public func value() => ()");
+        Assert.False(c.Bind().IsComplete);
+        Assert.Equal("DuplicateBinding_Kd", Assert.Single(c.Binding.Issues).Code.ToString());
     }
 
     [Fact]

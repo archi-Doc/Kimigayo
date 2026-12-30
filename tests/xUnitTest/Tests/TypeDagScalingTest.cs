@@ -618,6 +618,43 @@ public partial class TypeDagScalingTest
         }
     }
 
+    // SPEC 9.5, 18.2.1: a chain of named aliases, each found while the one before it is searched, searches each target once, nested to the
+    // chain's length with no stack failure: the Type walks' member steps are linear in it.
+    [Fact]
+    public void ANamedAliasChainIsSearchedOnce()
+    {
+        var work = new[] { 32, 64, 128 }.Select(static length => Work(length)).ToArray();
+        Assert.True(work[0] > 0 && work[2] - work[1] <= (2 * (work[1] - work[0])) + 64, string.Join(' ', work));
+
+        static int Work(int length)
+        {
+            var aliases = string.Concat(Enumerable.Range(0, length).Select(static i => $"    public alias A{i} = G.A{i + 1}\n"));
+            var c = CompilationTestHelper.ParseSuccess($"group G\n{aliases}    public alias A{length} = Kimi.Console\nfunc f() -> () => G.A0.writeLine(\"x\")\n");
+            Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
+            return c.Binding.NameWalkWork;
+        }
+    }
+
+    // SPEC 8.5.5, 13.6.4, 18.2.2: a ladder of named aliases, each naming the one below twice in its arguments, is a DAG: discovery (DiscoverAlias) and
+    // the search for a written Origin (ImportedOrigin) walk each alias once. As a tree either meets 2^40 aliases, so the check has a deadline
+    // and fails, never hangs. The Origin that the lowest one writes is found (`static`).
+    [Theory]
+    [InlineData("i32", null)]
+    [InlineData("ref{static}/i32", "InvalidTypeFormation_Kd")]
+    public async Task ALadderOfNamedAliasesIsWalkedOnce(string lowest, string? record)
+    {
+        var ladder = string.Concat(Enumerable.Range(1, 40).Select(static i => $"alias A{i} = Box<A{i - 1}.N, A{i - 1}.N>.G\n"));
+        var source = $"struct Box<T, U>\n    public group G\n        public struct N\nalias A0 = Box<{lowest}, i32>.G\n{ladder}" +
+            "contract C\n    associate Item\n    func get(self: ref/Self) -> Self.Item\nstruct S\n    Self is C\n    public func get(self: ref/Self) -> i32 => 1\n    func names(value: ref/A40.N) -> i32 => 1\n" +
+            "open struct Animal\nfunc f(x: objref/Animal) -> bool => x is A40.N\n";
+        var cancel = TestContext.Current.CancellationToken;
+        var c = CompilationTestHelper.ParseSuccess(source);
+        var run = Task.Run(() => c.Bind(), cancel);
+        Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(60), cancel)));
+        Assert.Equal(record is null, (await run).IsComplete);
+        Assert.Equal(record is null ? [] : [record], c.Binding.Issues.Select(static x => x.Code.ToString()));
+    }
+
     // SPEC 8.8.2 (PLAN G665): an inherited path's scope and conditions read its declared path's premises at the declared Self composed at
     // registration, so on a deep-heir chain of a conditional conformance with a use at every level the premise steps are linear in its depth.
     [Fact]

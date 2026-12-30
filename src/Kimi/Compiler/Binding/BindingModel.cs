@@ -51,6 +51,7 @@ public enum BindingSymbolKind : byte
     EnumCase,
     PatternCandidate,
     Capture,
+    Alias,
 }
 
 /// <summary>Classifies normalized semantic types.</summary>

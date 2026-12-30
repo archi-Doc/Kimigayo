@@ -384,13 +384,13 @@ public sealed partial class Binding
         {
             var candidates = default(TypeCandidates);
             this.AddTypeCandidates(ref candidates, MemberTypes(candidate.Scope, fact.Name), fact.Scope, fact.Role, fact.Arity, fact.At);
-            if (candidates.Ambiguous || candidates.Match is not { } match)
+            if (candidates.Ambiguous || candidates.Match is null)
             {
                 return;
             }
 
             selected = true;
-            candidate = match;
+            candidate = candidates.Declared!;
         }
 
         var verified = selected ? RepairConditionSet.Selection : RepairConditionSet.None;
@@ -412,9 +412,9 @@ public sealed partial class Binding
             return null;
         }
 
-        if (InBaseClause(use))
+        if (InBaseClause(use) || this.FoundByNames(use))
         {
-            return null; // A base clause never searches its own base layers, including its arguments.
+            return null; // A base clause never searches its own base layers, including its arguments; an alias's target is found without any.
         }
 
         return this.InheritedDeclaration(structure, name, scope, role) is { } member

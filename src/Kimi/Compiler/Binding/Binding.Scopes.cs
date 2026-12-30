@@ -129,7 +129,7 @@ public sealed partial class Binding
 
         // SPEC 9.2, 9.1, 4.4.1: a kind's namespace, and whether it is a formal parameter of the scope's declaration (BindingScope.Parameters).
         var values = kind is not (BindingSymbolKind.Container or BindingSymbolKind.Type or BindingSymbolKind.AssociatedType or BindingSymbolKind.TypeParameter or
-            BindingSymbolKind.SemanticsTarget or BindingSymbolKind.SemanticsParameter);
+            BindingSymbolKind.SemanticsTarget or BindingSymbolKind.SemanticsParameter or BindingSymbolKind.Alias);
         var parameter = kind is BindingSymbolKind.TypeParameter or BindingSymbolKind.SemanticsTarget or BindingSymbolKind.SemanticsParameter or BindingSymbolKind.LengthParameter;
         var members = values ? scope.Values : scope.Types;
         var declared = parameter ? scope.AddParameters() : scope.Parameters;

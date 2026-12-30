@@ -334,8 +334,8 @@ public sealed partial class Binding
         var projected = projection is not null ? this.BindAssociatedProjection(projection, scope, this.TypeContext(projection, scope), out projectionRecorded) : null;
         if (path.Symbol is null && projected is null)
         {
-            // A qualifier that names no Type is reported by the call as missing or inaccessible (BindCall).
-            recorded = path.Recorded ?? projectionRecorded;
+            // A qualifier that names no Type is reported by the call as missing or inaccessible (BindCall), or rests on what its lookup read.
+            recorded = path.Recorded ?? projectionRecorded ?? (this.ReadFailed(member.Left) ? member.Left : null);
             return null;
         }
 

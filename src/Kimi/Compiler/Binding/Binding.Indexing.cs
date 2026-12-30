@@ -494,11 +494,13 @@ public sealed partial class Binding
             case LengthParameterKoto parameter:
                 this.Declare(node, parameter.Identifier, BindingSymbolKind.LengthParameter, node, scope).Type = BoundType.ISize;
                 break;
-            case AliasKoto alias when alias.Modifier != ModifierKind.NoModifier || scope.Parent is not null:
-                this.Record(alias, BindingRequirement.Unsupported, []); // Until a named alias is a symbol of its scope (Q-1787, step 3).
-                return;
             case AliasKoto alias:
                 this.aliases.Add(alias);
+                if (alias.Name is { } aliasName)
+                {
+                    this.Declare(node, aliasName, BindingSymbolKind.Alias, node, scope); // SPEC 9.1: a Type-namespace kind of its own.
+                }
+
                 break;
         }
 

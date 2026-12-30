@@ -23,16 +23,21 @@ public sealed partial class Binding
         => node is DeclarationContainerKoto declaration && earlier is { Kind: BindingSymbolKind.Type, Declaration: DeclarationContainerKoto other } &&
             declaration.TokenKind == other.TokenKind && declaration.GenericParameterNodes.Count != other.GenericParameterNodes.Count;
 
-    // A stack-local summary of one lookup stage; its answer is Match, Ambiguous and Import.
+    // A stack-local summary of one lookup stage; its answer is Match, Ambiguous and Import. An alias is a candidate as it stands (Declared) and is
+    // kept as its target with itself as the import; one without a target (Failed) ends the stage, and the use rests on it.
     private struct TypeCandidates
     {
         internal BindingSymbol? First;
+        internal BindingSymbol? Failed;
         internal BindingSymbol? Kept;
+        internal BindingSymbol? Declared;
         internal bool Several;
         internal bool NonGeneric;
         internal AliasImport Witness;
         internal bool BeforeMember;
         internal bool CaseSeen;
+
+        internal readonly bool Ends => this.First is not null || this.Failed is not null;
 
         internal readonly BindingSymbol? Match => this.Exact ? null : this.Kept;
 
@@ -56,21 +61,36 @@ public sealed partial class Binding
         var omitted = arity is Omitted or OmittedBeforeMember;
         result.BeforeMember = arity == OmittedBeforeMember;
         var member = result.BeforeMember && head is not null ? MemberAfter(use) : null;
-        var based = head is not null && InBaseHead(use); // SPEC 6.2.2: the first name reads no derivation, a later one no access (BarredBase asks it).
+        var based = head is not null && this.FoundByNames(use); // SPEC 6.2.2: the first name reads no derivation, a later one no access (BarredBase asks it).
         for (var candidate = head; candidate is not null; candidate = candidate.Next)
         {
-            if (!HasLookupRole(candidate, role) || !((based && use is MemberAccessKoto) || this.Accessible(candidate, scope, underived: based)))
+            var alias = candidate.Declaration as AliasKoto;
+            if (alias is not null && AliasAround(use!, scope) is { Name: null })
+            {
+                continue; // SPEC 18.2.1: an opening target reads no alias.
+            }
+
+            // SPEC 9.4.1: a base clause stands, for access, outside its struct's own body.
+            var from = alias is not null && InBaseClause(use!) ? scope.Parent! : scope;
+            if (!this.HasLookupRole(candidate, role) || !((based && use is MemberAccessKoto) || this.Accessible(candidate, from, underived: based)))
             {
                 continue;
             }
 
-            result.First ??= candidate;
-            if (member is not null && !result.CaseSeen)
+            var selected = alias is null ? candidate : this.AliasTarget(alias);
+            if (selected is null)
             {
-                result.CaseSeen = this.CaseIn(candidate, member);
+                result.Failed ??= candidate;
+                continue;
             }
 
-            var count = candidate.GenericArity;
+            result.First ??= selected;
+            if (member is not null && !result.CaseSeen)
+            {
+                result.CaseSeen = this.CaseIn(selected, member);
+            }
+
+            var count = selected.GenericArity;
             // An omitted list prefers own arity zero within this stage; otherwise one distinct generic reference must remain.
             // Evidence never reopens lookup.
             if (omitted && count == 0 && !result.NonGeneric)
@@ -85,14 +105,15 @@ public sealed partial class Binding
                 continue;
             }
 
-            var same = ReferenceEquals(result.Kept, candidate); // Its imports' environments are compared where the reference forms (ImportEnvironment).
+            var same = ReferenceEquals(result.Declared, candidate); // Its imports' environments are compared where the reference forms (ImportEnvironment).
             if (result.Kept is not null && !same)
             {
                 result.Several = true;
             }
 
-            result.Witness = same ? this.MergeWitness(result.Witness, import) : import;
-            result.Kept = candidate;
+            var taken = alias is null ? import : ImportOf(alias, import);
+            result.Witness = same ? this.MergeWitness(result.Witness, taken) : taken;
+            (result.Kept, result.Declared) = (selected, candidate);
         }
     }
 

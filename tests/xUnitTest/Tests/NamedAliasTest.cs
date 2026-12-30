@@ -10,6 +10,12 @@ namespace XunitTest;
 
 public class NamedAliasTest
 {
+    private const string Other = "struct Other<U>\n    public group G\n        public struct N\n            public var u: i32\n        public func size(value: U) -> i32 => 1\n";
+
+    private const string Family = "struct Family<T>\n    public group Helpers\n        public alias Sizes = Other<T>.G\n        public alias Own = Near\n        public group Near\n            public func take(value: T) -> i32 => 2\n";
+
+    private const string Widgets = "group Widgets\n    public open struct Window\n        public func size() -> i32 => 3\n";
+
     [Theory]
     [InlineData("Console.writeLine(\"Hello\")")]
     [InlineData("Kimi.Console.writeLine(\"Hello\")")]
@@ -19,7 +25,10 @@ public class NamedAliasTest
     [InlineData("alias O = Kimi.Console\nO.writeLine(\"Hello\")")]
     [InlineData("alias O = ::Kimi.Console\nO.writeLine(\"Hello\")")]
     [InlineData("alias K = Kimi\nK.Console.writeLine(\"Hello\")")]
-    [InlineData("alias O = Kimi.Console\nalias O = ::Kimi.Console\nO.writeLine(\"Hello\")")]
+    [InlineData("alias K = Kimi\nalias O = K.Console\nO.writeLine(\"Hello\")")]
+    [InlineData("public alias O = Kimi.Console\n::O.writeLine(\"Hello\")")]
+    [InlineData("O.writeLine(\"Hello\")\nalias O = Kimi.Console")]
+    [InlineData("group G\n    public alias O = Kimi.Console\nG.O.writeLine(\"Hello\")")]
     public void AliasesPreserveOutputIdentityAndEmission(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -38,7 +47,6 @@ public class NamedAliasTest
     [InlineData("Kimi.writeLine(\"x\")")]
     [InlineData("Core.writeLine(\"x\")")]
     [InlineData("alias A = Kimi.Console\nwriteLine(\"x\")")]
-    [InlineData("alias K = Kimi\nalias A = K.Console")]
     [InlineData("alias A = Kimi.Copy")]
     [InlineData("alias A = Kimi.Option<i32>")]
     [InlineData("alias A = Kimi.Console.writeLine")]
@@ -51,10 +59,9 @@ public class NamedAliasTest
     [InlineData("alias A = Kimi\nalias A = Kimi.Console")]
     [InlineData("alias A = Kimi.Console\nlet x = A")]
     [InlineData("alias A = Kimi.Console\nlet x: A")]
-    [InlineData("alias A = Kimi.Console\n::A.writeLine(\"x\")")]
+    [InlineData("alias A = Kimi.Console\nalias A = ::Kimi.Console")]
+    [InlineData("group G\n    alias A = Kimi.Console\nG.A.writeLine(\"x\")")]
     [InlineData("group Kimi")]
-    [InlineData("public alias A = Kimi.Console")]
-    [InlineData("group G\n    alias A = Kimi.Console")]
     public void InvalidAliasesAndRemovedNamesAreRejected(string source)
     {
         var c = Parse(source);
@@ -109,11 +116,11 @@ public class NamedAliasTest
     }
 
     // SPEC 18.2.1 (the owner's O-1292): each component of a target after the first is a direct member of the one before it, in the target's
-    // Type arguments too. An inherited member, an associated Type (by its Contract, by its Name or as a family's application) and a Name
-    // that only another alias opens are errors there: one record, at the first such component (a projection by its Contract with its
-    // Name), and a use of what the alias opens rests on it. `declared` is the path that names the declaration itself. An opening and a
-    // named alias read one rule; a configured one is ModuleBindingTest's. `named`: the record of a named one where it differs: its target
-    // keeps its `::` (its scopes may hide a root's name), so the record shows it, as in any other Type.
+    // Type arguments too. An inherited member, an associated Type (by its Contract, by its Name or as a family's application) and, for an
+    // opening one, a Name that only another alias opens are errors there: one record, at the first such component (a projection by its
+    // Contract with its Name), and a use of what the alias opens rests on it. `declared` is the path that names the declaration itself. An
+    // opening and a named alias read one rule; a configured one is ModuleBindingTest's. `named`: the records of a named one where they
+    // differ: its target resolves in its scope with its document's openings, and keeps its `::`, which the record shows as in any other Type.
     [Theory]
     [InlineData("D.G", "UnresolvedBinding_Kd D.G", "Base.G")]
     [InlineData("::D.G", "UnresolvedBinding_Kd D.G", "::Base.G", "UnresolvedBinding_Kd ::D.G")]
@@ -128,15 +135,15 @@ public class NamedAliasTest
     [InlineData("Box<Kimi.Array<i32>.(Kimi.Iterable).IteratorType{static}>.G", "UnresolvedBinding_Kd Kimi.Array<i32>.(Kimi.Iterable).IteratorType", "Box<Kimi.ArrayIterator<i32>{static}>.G")]
     [InlineData("Box<(Kimi.Array<i32>.(Kimi.Iterable).IteratorType{static}) -> i32>.G", "UnresolvedBinding_Kd Kimi.Array<i32>.(Kimi.Iterable).IteratorType", "Box<(Kimi.ArrayIterator<i32>{static}) -> i32>.G")]
     [InlineData("Box<(Kimi.Array<i32>.(Kimi.Iterable).IteratorType{static}, i32)>.G", "UnresolvedBinding_Kd Kimi.Array<i32>.(Kimi.Iterable).IteratorType", "Box<(Kimi.ArrayIterator<i32>{static}, i32)>.G")]
-    [InlineData("Shown.G", "UnresolvedBinding_Kd Shown", "Names.Shown.G")]
-    [InlineData("Box<Shown>.G", "UnresolvedBinding_Kd Shown", "Box<Names.Shown>.G")]
+    [InlineData("Shown.G", "UnresolvedBinding_Kd Shown", "Names.Shown.G", "")]
+    [InlineData("Box<Shown>.G", "UnresolvedBinding_Kd Shown", "Box<Names.Shown>.G", "")]
     public void ATargetNamesDirectMembersAlone(string target, string record, string declared, string? named = null)
     {
         const string declarations = "contract C\n    associate Item\nopen struct Base\n    public group G\n        public func one() -> i32 => 1\n    public group Mid\n        public group G\n            public func one() -> i32 => 2\n    public struct N\n" +
             "struct D: Base\nstruct S\n    Self is C\n    associate C.Item is Base\nopen struct Box<T>\n    public group G\n        public func one() -> i32 => 3\n    public open struct In\n        public group G\n            public func one() -> i32 => 4\nstruct Heir: Box<i32>\n" +
             "group Names\n    public struct Shown\n        public group G\n            public func one() -> i32 => 5\n";
         Assert.Equal([record], Records(target, "one()"));
-        Assert.Equal([named ?? record], Records("X = " + target, "0"));
+        Assert.Equal(named is "" ? [] : [named ?? record], Records("X = " + target, "0"));
         Assert.Empty(Records(declared, "one()"));
         Assert.Empty(Records("X = " + declared, "X.one()"));
 
@@ -200,31 +207,97 @@ public class NamedAliasTest
     }
 
     [Fact]
-    public void AliasesDoNotLeakAcrossDocumentsAndRegenerationRebindsTargets()
+    public void ARootAliasIsTheProjectsAndRegenerationRebindsTargets()
     {
         var c = Parse("alias A = G\nalias O = Kimi.Console\nO.writeLine(\"first\")");
         Assert.False(c.Binding.Bind(BindingMode.Provisional).IsComplete);
         c.Kotonoha.AddSource(new SourceDocument("Generated.kimi", "group G\nConsole.writeLine(\"generated\")"));
         Assert.True(c.Bind().IsComplete, Describe(c));
-        c.Kotonoha.AddSource(new SourceDocument("Other.kimi", "O.writeLine(\"error\")"));
-        Assert.False(c.Bind().IsComplete);
+        c.Kotonoha.AddSource(new SourceDocument("Other.kimi", "O.writeLine(\"other\")"));
+        Assert.True(c.Bind().IsComplete, Describe(c));
     }
 
+    // SPEC 9.2, 9.4 to 9.6, 18.2.1: a named alias is found where its scope is searched, as every declaration of the Type namespace is, and has the
+    // roles of its target: a group's or a Kotonoha's. An opening target reads none.
     [Theory]
-    [InlineData("alias A = Kimi.Console\ngroup A", true)]
-    [InlineData("alias Kimi = Kimi.Console", true)]
-    [InlineData("alias Kimi = Kimi", false)]
-    [InlineData("alias A = A\ngroup A", false)]
-    [InlineData("alias A = Kimi.Console\ngroup G\n    group A", false)]
-    [InlineData("alias A = Missing\ngroup A", false)]
-    [InlineData("alias A = Kimi\nalias A = Kimi.Console\ngroup A", false)]
-    public void OnlyDistinctValidRootHidingWarns(string source, bool warns)
-    {
-        var c = Parse(source);
-        c.Bind();
-        c.Binding.ReportDiagnostics();
-        Assert.Equal(warns, TestDiagnostics.Of(c, "Aliases.kimi").Any(x => x.Code == nameof(DiagnosticCode.HiddenNamedAlias_Kd)));
-    }
+    [InlineData("struct-v", "struct App\n    alias Output = Kimi.Console\n    public func run() -> () => Output.writeLine(\"x\")\n", "")]
+    [InlineData("chain-v", "func f() -> () => Out.writeLine(\"x\")\nalias Out = K.Console\nalias K = Kimi\n", "")]
+    [InlineData("nearer-v", "alias Output = Kimi.Time\ngroup App\n    alias Output = Kimi.Console\n    func f() -> () => Output.writeLine(\"x\")\n", "")]
+    [InlineData("root-path-v", "alias Output = Kimi.Console\ngroup App\n    alias Output = Kimi.Time\n    func f() -> () => ::Output.writeLine(\"x\")\n", "")]
+    [InlineData("root-target-v", "group A\n    group Console\n    public alias Output = ::Kimi.Console\nfunc f() -> () => A.Output.writeLine(\"x\")\n", "")]
+    [InlineData("outside-i", "group App\n    alias Output = Kimi.Console\nfunc f() -> () => App.Output.writeLine(\"x\")\n", "InaccessibleBinding_Kd: func f() -> () => App.Output.writeLine(\"x\")")]
+    [InlineData("inherited-v", "open struct Page\n    public alias Output = Kimi.Console\nstruct Cover : Page\nfunc f() -> () => Cover.Output.writeLine(\"x\")\n", "")]
+    [InlineData("inherited-bare-i", "open struct Page\n    public alias Output = Kimi.Console\nstruct Cover : Page\n    func f() -> () => Output.writeLine(\"x\")\n", "QualificationRequired_Kd: func f() -> () => Output.writeLine(\"x\")")]
+    [InlineData("protected-v", "open struct Page\n    protected alias Output = Kimi.Console\nstruct Cover : Page\n    func f() -> () => Page.Output.writeLine(\"x\")\n    func g() -> () => Cover.Output.writeLine(\"x\")\n", "")]
+    [InlineData("protected-i", "open struct Page\n    protected alias Output = Kimi.Console\nfunc f() -> () => Page.Output.writeLine(\"x\")\n", "InaccessibleBinding_Kd: func f() -> () => Page.Output.writeLine(\"x\")")]
+    [InlineData("group-is-no-core-v", "struct Point\n    public var x: i32\ngroup G\n    alias Point = Kimi.Console\n    func f(p: Point) -> i32 => p.x\n    func g() -> () => Point.writeLine(\"x\")\n", "")]
+    [InlineData("no-fallback-i", "alias Console = Log\ngroup Log\n    public func line(level: i32) -> () => ()\nfunc f() -> () => Console.writeLine(\"x\")\n", "UnresolvedBinding_Kd: func f() -> () => Console.writeLine(\"x\")")]
+    [InlineData("opened-v", "alias Left\ngroup Left\n    public alias Output = Kimi.Console\nfunc f() -> () => Output.writeLine(\"x\")\n", "")]
+    [InlineData("opened-two-i", "alias Left\nalias Right\ngroup Left\n    public alias Output = Kimi.Console\ngroup Right\n    public alias Output = Kimi.Console\nfunc f() -> () => Output.writeLine(\"x\")\n", "AmbiguousBinding_Kd: func f() -> () => Output.writeLine(\"x\")")]
+    [InlineData("opening-reads-none-i", "alias K.Console\nalias K = Kimi\nfunc f() -> () => writeLine(\"x\")\n", "UnresolvedBinding_Kd: alias K.Console")]
+    [InlineData("beside-an-opened-one-v", "alias Family<i32>.Helpers\nalias H = Family<i32>.Helpers\nstruct Other<U>\n    public group G\n        public struct N\n            public var u: i32\n        public func size(value: U) -> i32 => 1\nstruct Family<T>\n    public group Helpers\n        public alias Sizes = Other<T>.G\n        public alias Own = Near\n        public group Near\n            public func take(value: T) -> i32 => 2\nfunc f() -> i32 => H.Own.take(1) + Own.take(1)\n", "")]
+    public void ANamedAliasIsFoundAsADeclarationOfItsScope(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsInEveryOrder(form, program + "public func main() => ()\n", records);
+
+    // SPEC 9.7.1: an alias stands for its target with the bindings of the path through which it was found: a written qualifier's, a base
+    // layer's, an opened container's, or its own scope's parameters.
+    [Theory]
+    [InlineData("own-parameter-v", Other + "struct Outer<T>\n    public alias H = Other<T>.G\nfunc f() -> i32 => Outer<i32>.H.size(1)\n", "")]
+    [InlineData("own-parameter-i", Other + "struct Outer<T>\n    public alias H = Other<T>.G\nfunc f() -> i32 => Outer<i32>.H.size(\"a\")\n", "NoApplicableOverload_Kd: func f() -> i32 => Outer<i32>.H.size(\"a\")")]
+    [InlineData("own-group-v", "struct Outer<T>\n    public group G\n        public func size(value: T) -> i32 => 1\n    public alias H = G\nfunc f() -> i32 => Outer<i32>.H.size(1)\n", "")]
+    [InlineData("one-name-twice-i", "struct Box<K, V>\n    public group G\n        public func pair(a: K, b: V) -> i32 => 1\nstruct Outer<T>\n    public alias H = Box<T, T>.G\nfunc f() -> i32 => Outer<i32>.H.pair(1, 2)\nfunc g() -> i32 => Outer<i32>.H.pair(1, \"a\")\n", "NoApplicableOverload_Kd: func g() -> i32 => Outer<i32>.H.pair(1, \"a\")")]
+    [InlineData("own-body-i", Other + "struct Node<T>\n    alias H = Other<T>.G\n    alias Deep = Other<Node<T>>.G\n    func one(value: T) -> i32 => H.size(value@move)\n    func two(value: Node<T>) -> i32 => Deep.size(value@move)\n    func three(value: Node<T>) -> i32 => H.size(value@move)\n", "NoApplicableOverload_Kd: func three(value: Node<T>) -> i32 => H.size(value@move)")]
+    [InlineData("through-an-opening-v", "alias Family<i32>.Helpers\nstruct Other<U>\n    public group G\n        public struct N\n            public var u: i32\n        public func size(value: U) -> i32 => 1\nstruct Family<T>\n    public group Helpers\n        public alias Sizes = Other<T>.G\n        public alias Own = Near\n        public group Near\n            public func take(value: T) -> i32 => 2\nfunc f() -> i32 => Sizes.size(1) + Own.take(1)\nfunc g(value: Sizes.N) -> i32 => value.u\nfunc h(value: Other<i32>.G.N) -> i32 => g(value@move)\n", "")]
+    [InlineData("through-an-opening-i", "alias Family<i32>.Helpers\nstruct Other<U>\n    public group G\n        public struct N\n            public var u: i32\n        public func size(value: U) -> i32 => 1\nstruct Family<T>\n    public group Helpers\n        public alias Sizes = Other<T>.G\n        public alias Own = Near\n        public group Near\n            public func take(value: T) -> i32 => 2\nfunc f() -> i32 => Sizes.size(\"a\")\nfunc g() -> i32 => Own.take(\"a\")\n", "NoApplicableOverload_Kd: func f() -> i32 => Sizes.size(\"a\") | NoApplicableOverload_Kd: func g() -> i32 => Own.take(\"a\")")]
+    [InlineData("through-two-openings-i", "alias Family<i32>.Helpers\nalias Family<string>.Helpers\nstruct Other<U>\n    public group G\n        public struct N\n            public var u: i32\n        public func size(value: U) -> i32 => 1\nstruct Family<T>\n    public group Helpers\n        public alias Sizes = Other<T>.G\n        public alias Own = Near\n        public group Near\n            public func take(value: T) -> i32 => 2\nfunc f() -> i32 => Sizes.size(1)\n", "AmbiguousBinding_Kd: func f() -> i32 => Sizes.size(1)")]
+    [InlineData("through-one-opening-twice-v", "alias Family<i32>.Helpers\nalias ::Family<i32>.Helpers\nstruct Other<U>\n    public group G\n        public struct N\n            public var u: i32\n        public func size(value: U) -> i32 => 1\nstruct Family<T>\n    public group Helpers\n        public alias Sizes = Other<T>.G\n        public alias Own = Near\n        public group Near\n            public func take(value: T) -> i32 => 2\nfunc f() -> i32 => Sizes.size(1)\n", "")]
+    [InlineData("base-layer-v", Other + "open struct Base<T>\n    public alias H = Other<T>.G\nopen struct Mid<U> : Base<(U, U)>\nstruct D<V> : Mid<V>\nfunc f() -> i32 => D<i32>.H.size((1, 2))\n", "")]
+    [InlineData("base-layer-i", Other + "open struct Base<T>\n    public alias H = Other<T>.G\nstruct D : Base<i32>\nfunc f() -> i32 => D.H.size(\"a\")\n", "NoApplicableOverload_Kd: func f() -> i32 => D.H.size(\"a\")")]
+    [InlineData("chain-v", "struct Outer<T>\n    public group Mid\n        public group G\n            public func size(value: T) -> i32 => 1\n    alias B = Mid\n    public alias A = B.G\nalias M = Outer<string>.Mid\nalias N = M.G\nfunc f() -> i32 => Outer<i32>.A.size(1) + ::N.size(\"a\")\n", "")]
+    [InlineData("origin-v", "struct Holder<T> {origin data}\n    var x: ref{data}/T\n    group G\n        public func one(value: ref{data}/T) -> i32 => 1\n    alias H = G\n    func f(value: ref{data}/T) -> i32 => H.one(value)\n", "")]
+    public void AnAliasHasTheBindingsOfItsPath(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsInEveryOrder(form, program + "public func main() => ()\n", records);
+
+    // SPEC 6.2.2, 9.4.1, 9.5 (DECISIONS Q108): a base clause may name an alias of its own struct. It is found by names alone, before any base
+    // layer is asked; the alias itself is judged by them. For access the clause stands outside the struct's body.
+    [Theory]
+    [InlineData("own-v", Widgets + "struct Main : Kit.Window\n    internal alias Kit = Widgets\nfunc f() -> i32 => Main.size()\n", "")]
+    [InlineData("own-path-v", Widgets + "struct Main : Main.Kit.Window\n    internal alias Kit = Widgets\nfunc f() -> i32 => Main.size()\n", "")]
+    [InlineData("own-chain-v", Widgets + "struct Main : Kit.Window\n    internal alias Kit = Near\n    alias Near = Widgets\nfunc f() -> i32 => Main.size()\n", "")]
+    [InlineData("own-private-i", Widgets + "struct Main : Kit.Window\n    alias Kit = Widgets\n", "UnresolvedBinding_Kd: struct Main : Kit.Window")]
+    [InlineData("own-private-path-i", Widgets + "struct Main : Main.Kit.Window\n    alias Kit = Widgets\n", "InaccessibleBinding_Kd: struct Main : Main.Kit.Window")]
+    [InlineData("own-private-argument-i", Widgets + "open struct Box<T>\nstruct Main : Box<Kit.Window>\n    alias Kit = Widgets\n", "UnresolvedBinding_Kd: struct Main : Box<Kit.Window>")]
+    [InlineData("own-stopped-i", "group Widgets\n    public open struct Window\n        public group Widgets\n        public func size() -> i32 => 3\nstruct Main : Kit.Window\n    internal alias Kit = Widgets\n", "QualificationRequired_Kd: internal alias Kit = Widgets")]
+    [InlineData("later-private-i", Widgets + "group Toolkit\n    alias Kit = Widgets\nstruct Main : Toolkit.Kit.Window\n", "InaccessibleBinding_Kd: struct Main : Toolkit.Kit.Window")]
+    [InlineData("later-internal-v", Widgets + "group Toolkit\n    internal alias Kit = Widgets\nstruct Main : Toolkit.Kit.Window\nfunc f() -> i32 => Main.size()\n", "")]
+    [InlineData("circle-i", "struct A : K.X\nalias K = L\nalias L = K\n", "CyclicBinding_Kd: *")]
+    public void ABaseClauseNamesAnAlias(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsInEveryOrder(form, program + "public func main() => ()\n", records);
+
+    // SPEC 9.1, 9.4.4, 9.7.1, 18.4.1, 23.1.2: what an alias itself fails has one record, and a use that needs its target rests on it. A Type as a
+    // target is not supported yet (Q-1788).
+    [Theory]
+    [InlineData("two-equal-i", "alias O = Kimi.Console\nalias O = Kimi.Console\nfunc f() -> () => O.writeLine(\"x\")\n", "DuplicateBinding_Kd: alias O = Kimi.Console")]
+    [InlineData("two-other-i", "alias O = Kimi.Console\nalias O = Kimi.Time\nfunc f() -> () => O.writeLine(\"x\")\nfunc g(value: O.Duration) -> () => ()\n", "DuplicateBinding_Kd: *")]
+    [InlineData("one-missing-i", "alias O = Kimi.Console\nalias O = Missing.A\nfunc f() -> () => O.writeLine(\"x\")\n", "DuplicateBinding_Kd: * | UnresolvedBinding_Kd: alias O = Missing.A")]
+    [InlineData("beside-a-group-i", "alias G = G\ngroup G\n    public func f() -> () => ()\nfunc g() -> () => G.f()\n", "DuplicateBinding_Kd: *")]
+    [InlineData("beside-another-arity-i", "alias Box = Kimi.Console\nstruct Box<T>\nfunc f(value: Box<i32>) -> () => Box.writeLine(\"x\")\n", "DuplicateBinding_Kd: *")]
+    [InlineData("ancestor-group-i", "open struct Page\n    public alias Output = Kimi.Console\nstruct Cover : Page\n    group Output\n", "DuplicateBinding_Kd: group Output")]
+    [InlineData("ancestor-alias-i", "open struct Page\n    public group Output\nstruct Cover : Page\n    alias Output = Kimi.Console\n", "DuplicateBinding_Kd: alias Output = Kimi.Console")]
+    [InlineData("ancestor-private-v", "open struct Page\n    alias Output = Kimi.Console\nstruct Cover : Page\n    alias Output = Kimi.Console\n    func f() -> () => Output.writeLine(\"x\")\n", "")]
+    [InlineData("self-i", "alias A = A\nfunc f() -> () => A.x()\n", "CyclicBinding_Kd: alias A = A")]
+    [InlineData("circle-i", "alias A = B\nalias B = A.X\nfunc f() -> () => A.x()\nfunc g() -> () => B.x()\n", "CyclicBinding_Kd: *")]
+    [InlineData("own-argument-i", "struct Box<T>\n    public group G\n        public struct N\nalias A = Box<A.N>.G\nfunc f(value: A.N) -> () => ()\n", "CyclicBinding_Kd: alias A = Box<A.N>.G")]
+    [InlineData("missing-i", "alias Console = Missing.Console\nfunc f() -> () => Console.line(1)\nfunc g(value: Console.Nope) -> () => ()\n", "UnresolvedBinding_Kd: alias Console = Missing.Console")]
+    [InlineData("inaccessible-i", "group A\n    group Hidden\n        public func one() -> i32 => 1\nalias H = A.Hidden\nfunc f() -> i32 => H.one()\n", "InaccessibleBinding_Kd: alias H = A.Hidden")]
+    [InlineData("missing-member-i", "alias O = Kimi.Console\nfunc f() -> () => O.nope()\nfunc g(value: O.Nope) -> () => ()\n", "UnresolvedBinding_Kd: func f() -> () => O.nope() | UnresolvedBinding_Kd: func g(value: O.Nope) -> () => ()")]
+    [InlineData("wider-i", "group App\n    group Hidden\n    public alias Shown = Hidden\n", "InaccessibleBinding_Kd: public alias Shown = Hidden")]
+    [InlineData("wider-argument-i", Other + "struct Hidden\npublic alias H = Other<Hidden>.G\n", "InaccessibleBinding_Kd: public alias H = Other<Hidden>.G")]
+    [InlineData("between-v", "alias Near = Kimi.Console\npublic alias Out = Near\nfunc f() -> () => Out.writeLine(\"x\")\n", "")]
+    [InlineData("type-i", "alias Id = i64\nfunc f(value: Id) -> Id => value\nlet a: [2 of Id] = [1, 2]\n", "Unsupported_Kd: alias Id = i64")]
+    [InlineData("grouped-type-i", "alias H = (G)\ngroup G\n    public func one() -> i32 => 1\nfunc f() -> i32 => H.one()\n", "Unsupported_Kd: alias H = (G)")]
+    public void AnAliasHasItsOwnRecord(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsInEveryOrder(form, program + "public func main() => ()\n", records);
 
     [Fact]
     public void OrdinaryCoreGroupAndExplicitStagesKeepTheirMeaning()
@@ -252,8 +325,8 @@ public class NamedAliasTest
     [InlineData("alias A = Kimi.Console\ngroup A\nA.writeLine(\"x\")", false)]
     [InlineData("alias A = G\ngroup G\n    private func f() => ()\nA.f()", false)]
     [InlineData("alias A = G\ngroup G\n    public func f() => ()\nA.f()", true)]
-    [InlineData("alias A = G\nalias Open\ngroup G\n    public func f() => ()\ngroup Open\n    public group A\n        public func f() => ()\nA.f()", false)]
-    [InlineData("alias G = G\ngroup G\n    public func f() => ()\nG.f()", true)]
+    [InlineData("alias A = G\nalias Open\ngroup G\n    public func f() => ()\ngroup Open\n    public group A\n        public func f() => ()\nA.f()", true)]
+    [InlineData("alias G = G\ngroup G\n    public func f() => ()\nG.f()", false)]
     [InlineData("#if false\nalias A = Missing\nalias A = Kimi.Console\nA.writeLine(\"x\")", true)]
     [InlineData("alias O = Kimi.Console\nstruct S\n    public func writeLine(self: ref/Self, text: string) => ()\nfunc call(O: ref/S) => O.writeLine(\"x\")", false)]
     public void LookupRetainsAccessStagesAndBothNamespaces(string source, bool valid)
@@ -279,7 +352,7 @@ public class NamedAliasTest
     [Fact]
     public void WarmAliasResolutionAllocatesNothing()
     {
-        var c = Parse("alias O = Kimi.Console\nalias O = ::Kimi.Console\nalias Kimi.Console\nO.writeLine(\"a\")\nwriteLine(\"b\")");
+        var c = Parse("alias K = Kimi\nalias O = K.Console\nalias Kimi.Console\nO.writeLine(\"a\")\nwriteLine(\"b\")");
         Assert.True(c.Bind().IsComplete, Describe(c));
         Assert.Equal(0, AllocationMeasurement.Measure(() => c.Bind()));
     }
