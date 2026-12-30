@@ -7,6 +7,7 @@ using Kimi.Compiler;
 using Kimi.Compiler.Backend;
 using Kimi.Compiler.Mir;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -26,14 +27,14 @@ namespace XunitTest;
 /// nothing, valid.</summary>
 public sealed class G950KeptPathTest
 {
-    // The library's generic swap erased at a declared Function Type (SPEC 10.5.3, 7.7.4) over a Type: the Back's program for row K1-K.
-    private const string Swap = "let action: (uniq/{0}, uniq/{0}) -> () = ::Kimi.Intrinsics.swap\n";
+    // The library's generic append erased at a declared Function Type (SPEC 10.5.3, 7.7.4) over a Type: the Back's program for row K1-K.
+    private const string Append = "let action: (uniq/Array<{0}>, {0}) -> () = Array<{0}>.append\n";
 
     // capacity91's records (R7-T1): the height refusal at the requesting call, the local's glue past the type-driven height cap.
     private static readonly DiagnosticCode[] Refused = [DiagnosticCode.GenerationResourceLimit_Kd, DiagnosticCode.TypeHeightLimit_Kd];
 
     // The programs the class writes: Bad, row M4's (the focused re-review), whose record rests on a library callee's A4 summary, and
-    // PLAN G951 U2-K's: X3 (MirBuildTest's) and swap at u8 and at 70 nested arrays; R7-T1's refused library instance (capacity91: a chain
+    // PLAN G951 U2-K's: X3 (MirBuildTest's) and append at u8 and at 70 nested arrays; R7-T1's refused library instance (capacity91: a chain
     // of 19 distinct functions whose last makes an Array<Box^91<T>> at T = Box^8100<i32>, refused in Array.initCapacity, whose local
     // uniq/Array<...> passes IMPL A.4's height), its valid twin at u8 and capacity91 after X3's collector-first Stopwatch.start (C-536 C1).
     private static readonly Dictionary<string, string> Own = new(StringComparer.Ordinal)
@@ -44,8 +45,8 @@ public sealed class G950KeptPathTest
         ["x1"] = MirAnalysisTest.LazySource("X1"),
         ["x2"] = MirAnalysisTest.LazySource("X2"),
         ["x3"] = MirBuildTest.StopwatchAction,
-        ["swap"] = string.Format(Swap, "u8"),
-        ["swap70"] = string.Format(Swap, string.Concat(Enumerable.Repeat("[1 of ", 70)) + "u8" + new string(']', 70)),
+        ["append"] = string.Format(Append, "u8"),
+        ["append70"] = string.Format(Append, string.Concat(Enumerable.Repeat("[1 of ", 70)) + "u8" + new string(']', 70)),
         ["capacity"] = "let a = Array<u8>.init(capacity: 1)\n",
         ["capacity91"] = InstanceCollectorTest.DeepSource("capacity91"),
         ["capacity91x3"] = InstanceCollectorTest.DeepSource("capacity91") + MirBuildTest.StopwatchAction,
@@ -103,13 +104,12 @@ public sealed class G950KeptPathTest
     // a longer sequence equals a fresh pipeline, with the library's bodies at their fixed ordinals in each: (a) a library body demanded
     // in one version and not in the next ones, then again; (c) the library's generic instances across versions, and a library generic
     // function refused at one Type and collected at another; (d) an edit that removes the caller that demanded library bodies.
-    // Labels (SPEC, before any output): Hello, X3, the milestones and swap at u8 valid; swap at 70 nested [1 of ...] valid
-    // (SPEC 10.5.3, 7.7.4; no rule bounds a Type's nesting), rejected by Layout's inline depth, GenerationResourceLimit_Kd at swap's
-    // local (R7-T1; before, the storage bound's located Unsupported_Kd, PLAN G128).
+    // Labels (SPEC, before any output): Hello, X3, the milestones and append at u8 valid; append at 70 nested [1 of ...] valid
+    // (SPEC 10.5.3, 7.7.4; no rule bounds a Type's nesting), rejected by Layout's inline depth, GenerationResourceLimit_Kd (R7-T1).
     [Theory]
     [InlineData("example/Hello x3 example/Hello warm x3")]
     [InlineData("milestone/Milestone26 milestone/Milestone31 milestone/Milestone26 warm")]
-    [InlineData("swap70 swap swap70 swap")]
+    [InlineData("append70 append append70 append")]
     [InlineData("milestone/Milestone27 example/Hello milestone/Milestone27")]
     public void EveryVersionOfASequenceEqualsAFreshPipeline(string sequence)
     {
@@ -227,6 +227,7 @@ public sealed class G950KeptPathTest
         var program = c.BuildMir();
         var body = program.Bodies.ToArray().First(x => x.Source.IsLibrary && x.Key.Decl?.Name == name);
         program.Findings.Add(new(MirViolation.Callee, body.Source));
+        program.Found(program.Findings.Count - 1);
         body.HasFinding = true;
         Assert.Contains(new Problem(DiagnosticCode.InternalInvariant_Kd, body.Source), c.Problems);
         var segment = program.LibrarySegment;
@@ -236,8 +237,9 @@ public sealed class G950KeptPathTest
     }
 
     // Row M2-e (G950-R's M2 on the library check's root range; M-B6): a finding of a library walk body in the library segment's
-    // findings is published by every kept version again, at the same index. The seam puts the finding in the library prefix as the
-    // validator's library pass would (MirProgram's libraryFindings). Milestone27 valid.
+    // findings stands in every kept version again, at the same index, and so does its construction record, which publication reads
+    // (DECISIONS R5-M185). The seam puts both in the library segment as the validator's library pass would (MirProgram's libraryFindings
+    // and libraryRecords). Milestone27 valid.
     [Fact]
     public void ALibraryFindingIsPublishedByEveryKeptVersion()
     {
@@ -249,10 +251,14 @@ public sealed class G950KeptPathTest
         program.Findings.Insert(0, new(MirViolation.Callee, body.Source));
         var prefix = typeof(MirProgram).GetField("libraryFindings", BindingFlags.Instance | BindingFlags.NonPublic)!;
         prefix.SetValue(program, (int)prefix.GetValue(program)! + 1);
+        var records = typeof(MirProgram).GetField("libraryRecords", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        ((MirReport.Kept)records.GetValue(program)!).Add(
+            new(DiagnosticCode.InternalInvariant_Kd, DiagnosticRequirement.ControlFlow, body.Source, (int)MirRecordClass.Construction, MirProblem.NoBodyViews), []);
         MirFinding[] first = [.. program.Findings];
         Finish(c, OutputKind.Application);
         var later = builder.Build(SyntaxTable.LibraryModule + 1);
         Assert.Equal(first, later.Findings);
+        Assert.Single(later.Records(MirRecordClass.Construction), x => x.Code == DiagnosticCode.InternalInvariant_Kd && x.Subject == body.Source);
         Assert.Same(body, later.LibraryBodies[^1]);
     }
 

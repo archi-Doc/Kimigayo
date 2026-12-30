@@ -273,7 +273,7 @@ internal sealed partial class InstanceCollector
     }
 
     // K 4.5 row 8 (DECISIONS R5-M74, R5-M111): a creation's target, its payload's object descriptor, admitted with the payload's layout
-    // verdict (InstanceCollector.Objects.cs): a creation intrinsic's, an Item of its function's, a case adaptation's that creates.
+    // verdict (InstanceCollector.Objects.cs): a creation intrinsic's, a case adaptation's that creates.
     private int Descriptor(int item, SourceRef subject, BoundType payload)
         => this.AdmitType(item, subject, new(MonoKind.ObjectDescriptor, default, null, null, 0, null), payload, null);
 
