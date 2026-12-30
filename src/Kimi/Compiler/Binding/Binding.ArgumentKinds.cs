@@ -728,7 +728,7 @@ public sealed partial class Binding
     }
 
     // The independent Type of a written range boundary: Start or End when omitted, the read Type of a typed one, or null for a
-    // literal-only one.
+    // literal-only one and for one of Type Never, which supplies none (SPEC 4.6.1).
     private BoundType? IndependentRangeBoundary(Koto? boundary, BoundType omitted)
     {
         if (boundary is null)
@@ -737,7 +737,8 @@ public sealed partial class Binding
         }
 
         var syntax = KotoHelper.UnwrapParentheses(boundary);
-        return IsLiteralOnlyPosition(syntax) || HirTables.TypeOf(syntax) is not { } actual ? null : this.ReadTypeReferent(actual, syntax) ?? actual;
+        return IsLiteralOnlyPosition(syntax) || HirTables.TypeOf(syntax) is not { } actual || ReferenceEquals(actual, BoundType.Never) ? null
+            : this.ReadTypeReferent(actual, syntax) ?? actual;
     }
 
     // A literal-only boundary beside a typed one: that boundary's integer Type, or its T for FromEnd<T>, else i32 (SPEC 4.6.2).
