@@ -10,7 +10,7 @@ namespace Kimi.Compiler;
 //   Name (CaseQualifier: F.10.3 makes a qualified Pattern Name a Case reference); `OmittedBeforeMember` is an expression's member-access
 //   left, ¶2 when the member after it (MemberAfter) is a Case of some admitted candidate of the stage, else ¶1's zero.
 // - Outputs: the stage's answer, Match, Ambiguous and Import, read where the stage ends (SelectedPath, ResolveMember,
-//   EvaluateRootPath, the Qualify repair); First only says the stage is populated.
+//   the Qualify repair); First only says the stage is populated.
 // - Invariants: candidates are counted after the role and access filter; a stage settles once.
 // - Prohibitions: arguments, the expected Type and declaration order never decide; no caller re-judges the answer.
 public sealed partial class Binding
@@ -79,7 +79,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            var selected = alias is null ? candidate : this.AliasTarget(alias);
+            var selected = this.Handed(candidate);
             if (selected is null)
             {
                 result.Failed ??= candidate;
@@ -118,6 +118,9 @@ public sealed partial class Binding
             (result.Kept, result.Declared) = (selected, candidate);
         }
     }
+
+    // What lookup hands on for a declaration: a named alias's target (null where it has none), any other itself.
+    private BindingSymbol? Handed(BindingSymbol candidate) => candidate.Declaration is AliasKoto alias ? this.AliasTarget(alias) : candidate;
 
     // SPEC 9.7 ¶2 "before a Case reference": `name` is a Case of the enum `candidate` declares (its scope's Value row, as the Case role
     // admits it).

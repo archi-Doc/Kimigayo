@@ -46,6 +46,8 @@ public class ContainerNestingTest
     [InlineData("struct View<T> {origin source}\n    public struct Tag\nfunc f<T>(value: View<T>{origin v}.Tag) => ()")]
     [InlineData("struct View<T> {origin source}\n    public struct Tag {origin local}\nfunc f<T>(value: View<T>{origin v}.Tag{origin t}) => ()")]
     [InlineData("struct Outer<T>\n    public struct Tag\nfunc f(value: ::Outer<i32>.Tag) => ()")]
+    [InlineData("struct Outer<T>\n    public group Rows\n        public struct Row\ngroup App\n    group Outer\n    func f(value: ::Outer<i32>.Rows.Row) => ()")] // Each part of a root path is the root's, whatever stands nearer.
+    [InlineData("open struct Base\n    public struct Node\nstruct Derived: Base\nfunc f(value: ::Derived.Node) => ()")]
     [InlineData("struct Family<T>\n    public contract Marker\nstruct S<T>\n    Self is Family<T>.Marker\nfunc accept<T>(x: T)\n    T is Family<i32>.Marker\n    ()\naccept(S<i32>.init())")]
     public void BindsNestedDeclarations(string source)
     {

@@ -891,6 +891,18 @@ public partial class ModuleBindingTest
         Assert.Equal("DuplicateBinding_Kd", Assert.Single(c.Binding.Issues).Code.ToString());
     }
 
+    // SPEC 9.4, 18.2.1: a dependency's alias is found by its path as each member of it, by its own access, also over a dependency of the dependency.
+    [Theory]
+    [InlineData("public alias Api = Inner\npublic group Inner\n    public func value() -> i32 => 1", null, true)]
+    [InlineData("internal alias Api = Inner\npublic group Inner\n    public func value() -> i32 => 1", null, false)]
+    [InlineData("public alias Api = Child.Inner", "public group Inner\n    public func value() -> i32 => 1", true)]
+    public void ADependencysAliasIsAMemberOfIt(string library, string? child, bool expected)
+    {
+        var c = Create("alias Mine = Lib.Api\npublic func main()\n    let x = Mine.value() + Lib.Api.value()", library, child);
+        Assert.Equal(expected, c.Bind().IsComplete);
+        Assert.Equal(expected ? [] : ["InaccessibleBinding_Kd", "InaccessibleBinding_Kd"], c.Binding.Issues.Select(static x => x.Code.ToString()));
+    }
+
     [Fact]
     public void NamedAliasKeepsDependencyDefinitionDefaults()
     {

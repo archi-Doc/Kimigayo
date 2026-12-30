@@ -226,25 +226,20 @@ public sealed partial class Binding
             return null;
         }
 
-        // SPEC 9.7.1: an alias gives its own Type (`aliased`), and a written qualifier binds the scope that the alias stands in.
-        var (alias, aliased) = (this.NamedAliasOf(syntax), environment);
-        if (alias is not null)
-        {
-            (symbol, parent, environment) = (HirTables.Symbol(alias)!, alias.Parent as DeclarationContainerKoto, null);
-        }
-        else if (ReferenceEquals(environment?.Symbol, symbol) && own.IsEmpty)
+        var alias = this.NamedAliasOf(syntax);
+        if (alias is null && ReferenceEquals(environment?.Symbol, symbol) && own.IsEmpty)
         {
             return environment;
         }
 
-        if (!this.PathEnvironment(syntax, symbol, parent, scope, context, ref environment))
+        if (!this.PathEnvironment(syntax, symbol, scope, context, ref environment))
         {
             return null;
         }
 
         if (alias is not null)
         {
-            return this.MemberType(aliased!, environment);
+            return environment; // The alias's Type, as its path binds it.
         }
 
         if (inherited is not { GenericSlots.Count: > 0 } and not { Origins.Count: > 0 })
@@ -272,9 +267,9 @@ public sealed partial class Binding
         return this.FormReference(symbol, own, (BoundType[])environment.Components, (BoundOrigin[])environment.OriginArguments);
     }
 
-    // SPEC 9.7.1: the environment that a reference's written qualifier gives `symbol`, declared in `parent`; the given one stands where the reference
-    // writes none. False where it fails, with its record.
-    private bool PathEnvironment(Koto syntax, BindingSymbol symbol, DeclarationContainerKoto? parent, BindingScope scope, TypeBindingContext context, ref BoundType? environment)
+    // SPEC 9.7.1: what a reference's written qualifier gives `symbol` (QualifierEnvironment); the given one stands where the reference writes none.
+    // False where it fails, with its record.
+    private bool PathEnvironment(Koto syntax, BindingSymbol symbol, BindingScope scope, TypeBindingContext context, ref BoundType? environment)
     {
         if (ContainerPath(syntax) is not MemberAccessKoto member)
         {
@@ -297,7 +292,7 @@ public sealed partial class Binding
                 return false;
             }
 
-            environment = this.QualifierEnvironment(environment, symbol, container, parent, scope, syntax, out var ended);
+            environment = this.QualifierEnvironment(environment, symbol, container, scope, syntax, UseRow(UseNode(syntax)), out var ended);
             if (ended is not null)
             {
                 this.CompleteDependent(syntax, ended); // SPEC 23.1.2 (rule W): a layer's own clause gave no Type.
@@ -307,8 +302,7 @@ public sealed partial class Binding
         else if (qualifier is null && HirTables.LookupOf(UseNode(member.Left)) == PathEnd.Projection && HirTables.TypeOf(UseNode(member.Left)) is { Symbol: { } formed } projected)
         {
             // SPEC 9.6, 8.5.2 (PLAN G724 (b)): after a projection the qualifier is its formed normal form (BindAssociatedProjection).
-            var selected = ReferenceEquals(formed.Declaration, parent) ? default : this.LookupMember(projected, symbol.Name, scope, LookupRole.Qualifier);
-            environment = ReferenceEquals(formed.Declaration, parent) ? projected : ReferenceEquals(selected.Member, symbol) ? selected.DeclaringType : null;
+            environment = this.QualifierEnvironment(projected, symbol, formed.Declaration, scope, syntax, LookupRole.Qualifier, out _);
         }
 
         return true;
@@ -345,20 +339,25 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 6.1.3, 9.6: a qualified nested Type's environment from its qualifier's Type: the qualifier when it declares the nested Type, else
-    // the declaring Type (a base layer's, substituted) of the member the qualifier's lookup selects in the row the use's path selected it in,
-    // or none, with the base clause at which that lookup `ended` (EndingClause).
-    private BoundType? QualifierEnvironment(BoundType qualifier, BindingSymbol symbol, DeclarationContainerKoto container, DeclarationContainerKoto? parent, BindingScope scope, Koto use, out Koto? ended)
+    // SPEC 6.1.3, 9.6, 9.7.1: what a path's qualifier, a Type of `container`, gives the component `symbol`: for a nested Container the Type that declares
+    // it, the qualifier or a base layer's (substituted), of the member that the qualifier's lookup selects in `role`; for one that a named alias
+    // gives (NamedAliasOf), the alias's own Type with that of the scope it stands in. None where the lookup selects another, with the base
+    // clause at which it `ended` (EndingClause). The one map of a path to its environment, for a Type as bound (PathEnvironment) and as
+    // written (WrittenEnvironment).
+    private BoundType? QualifierEnvironment(BoundType qualifier, BindingSymbol symbol, Koto container, BindingScope scope, Koto use, LookupRole role, out Koto? ended)
     {
         ended = null;
-        if (ReferenceEquals(container, parent))
+        var alias = this.NamedAliasOf(use);
+        var declared = alias is null ? symbol : HirTables.Symbol(alias)!;
+        var environment = qualifier;
+        if (!ReferenceEquals(container, declared.Declaration.Parent))
         {
-            return qualifier;
+            var selected = this.LookupMember(qualifier, declared.Name, scope, role);
+            ended = EndingClause(selected);
+            environment = ReferenceEquals(selected.Member, declared) ? selected.DeclaringType : null;
         }
 
-        var selected = this.LookupMember(qualifier, symbol.Name, scope, UseRow(UseNode(use)));
-        ended = EndingClause(selected);
-        return ReferenceEquals(selected.Member, symbol) ? selected.DeclaringType : null;
+        return alias is null || environment is null ? environment : this.MemberType(this.AliasType(alias)!, environment);
     }
 
     private BoundType? BindContainerQualifier(Koto syntax, BindingSymbol symbol, BindingScope scope, TypeBindingContext context)
