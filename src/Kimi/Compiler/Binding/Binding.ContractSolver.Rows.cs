@@ -28,7 +28,7 @@ public sealed partial class Binding
     // header's Kept rows): emptied at each publication's start in the capability phase (ForgetKeptTables), by each outermost request's
     // return before it and each pass (ClearClosure), capacity kept (ForgetHeads); the rows themselves are their entry's (ViewIndex.Rows).
     private readonly Dictionary<BindingSymbol, int> enumerateHeads = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<(BoundContract Shape, BoundType Root, BindingScope Scope), (int Start, int Count)> enumerateSupplies = new();
+    private readonly Dictionary<(BoundContract Shape, BoundType Root, BindingScope Scope), (int Start, int Count, PremiseFailure? Refused)> enumerateSupplies = new();
     private readonly List<(int Ancestor, BoundContract Declaration, BoundConstraint? Conjunct, IsKoto? Clause)> enumerateSupplied = new(); // their ranges' items
     private readonly List<List<PremiseRow>> enumeratePool = new();
     private readonly List<PremiseRow> premiseRows = new(); // FirstRows' and PremiseRows' readers' rows, a stack of ranges

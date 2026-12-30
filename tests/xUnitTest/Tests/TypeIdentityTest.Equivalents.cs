@@ -18,6 +18,22 @@ public partial class TypeIdentityTest
     private const string Joiner = "contract Joiner\n    associate Out{origin a, origin b}\n    func join(self: ref/Self, x: ref{origin a}/Array<i32>, y: ref{origin b}/Array<i32>) -> Self.(Joiner).Out{a, b}\n";
     private const string LongerFirst = "    if x.length < y.length\n        let r = j.join(y, x)\n        return r@move\n    return j.join(x, y)\n";
 
+    // Pickers that hand on: turned once more in a struct (Swap), for one number twice (Once), a slot's own (Slot). What Either gives is one of the two, whatever their order.
+    private const string Handed = Mirror + "contract Asks<U>: Picker\n    U is Picker\n    associate Picker.Out{origin o, origin p} is U.(Picker).Out{o, p}\n" +
+        "contract Either: Picker\n    associate Picker.Out{origin o, origin p} is Self.(Picker).Out{o and p, o and p}\ncontract Once<U>: Picker\n    U is Picker\n    associate Picker.Out{origin o, _} is U.(Picker).Out{o, o}\n" +
+        "struct Swap<T>\n    public var value: T\n    public init(value: T) => self.value = value@move\n    Self is Picker when T is Picker\n        associate Picker.Out{origin o, origin p} is T.(Picker).Out{p, o}\n" +
+        "        public func pick(self: ref/Self, x: ref{origin a}/i32, y: ref{origin b}/i32) -> T.(Picker).Out{b, a} => self.value.pick(y, x)\n" +
+        "struct Slot<T>\n    Self is Picker\n    associate Picker.Out{_, _} is T\n    let make: () -> T\n    public init(make: () -> T) => self.make = make@move\n" +
+        "    public func pick(self: ref/Self, x: ref{origin a}/i32, y: ref{origin b}/i32) -> T => self.make()\n" +
+        "contract Nest<U>: Picker\n    U is Picker\n    associate Picker.Out{origin o, origin p} is Slot<U.(Picker).Out{o, p}>.(Picker).Out{o, p}\n";
+
+    // Pickers that another Type gives for each number: a law whose subject names the law's own Origin.
+    private const string Parts = Handed + "contract Holder\n    associate Part{origin q} is Picker\n    func part(self: ref/Self, x: ref{origin q}/i32) -> Self.(Holder).Part{q}\n" +
+        "contract Straight<U>: Picker\n    U is Holder\n    associate Picker.Out{origin o, origin p} is U.(Holder).Part{o}.(Picker).Out{o, p}\n" +
+        "contract Turned<U>: Picker\n    U is Holder\n    associate Picker.Out{origin o, origin p} is U.(Holder).Part{o}.(Picker).Out{p, o}\n" +
+        "contract Mirrored<X>: Holder\n    X is Picker\n    associate Holder.Part{_} is Mirror<X>\n" +
+        "contract Rack\n    associate Row{origin r}\ncontract Const<L>: Picker\n    associate Picker.Out{_, _} is L\ncontract Lines<X>: Holder\n    X is Rack\n    associate Holder.Part{origin q} is Const<X.(Rack).Row{q}>\n";
+
     [Theory]
     [InlineData(
         Joiner + "contract AnyOrder: Joiner\n    associate Joiner.Out{origin o, origin p} is Self.(Joiner).Out{p, o}\n" +
@@ -152,4 +168,57 @@ public partial class TypeIdentityTest
         "func g<T>(p: ref{origin e}/i32, u: ref{origin f}/i32, x: ref/T.(Fam).X{f, e}) -> ()\n    T is One\n    T is Two\n    T is Three\n    h<T>(x, u, p)\n    ()\n",
         "UnprovenConstraint_Kd@11 UnprovenConstraint_Kd@16")]
     public void AUseOfRefusedPremisesHasNoRecordOfTheirCause(string source, string records) => Assert.Equal(records, PremiseRecords(source));
+
+    // SPEC 8.2.3, 15.3.5 (PLAN G4021): what laws make of `T.Out{a, b}` is their equivalent read to its end, one Type through every chain, ring and order of
+    // declaration, which every reader takes; what they make of the turned pair is another.
+    [Theory]
+    [InlineData("T, U, V", "T is Mirror<U>;U is Mirror<V>;V is Picker", "V.(Picker).Out{a, b}", "V.(Picker).Out{b, a}")]
+    [InlineData("V, T, U", "V is Picker;U is Mirror<V>;T is Mirror<U>", "V.(Picker).Out{a, b}", "V.(Picker).Out{b, a}")]
+    [InlineData("C, T, E, B, D", "T is Mirror<B>;B is Mirror<C>;C is Mirror<D>;D is Mirror<E>;E is Picker", "E.(Picker).Out{a, b}", "E.(Picker).Out{b, a}")]
+    [InlineData("T, U", "T is Mirror<U>;U is Mirror<T>", "U.(Picker).Out{b, a}", "U.(Picker).Out{a, b}")]
+    [InlineData("T, U, V", "T is Once<U>;U is Mirror<V>;V is Picker", "V.(Picker).Out{a, a}", "V.(Picker).Out{b, b}")]
+    [InlineData("T, X", "X is Picker;T is Asks<Swap<X>>", "X.(Picker).Out{b, a}", "X.(Picker).Out{a, b}")] // Through a struct's binding, which gives no form of its own.
+    [InlineData("T, X", "X is Picker;T is Mirror<Swap<Swap<X>>>", "X.(Picker).Out{b, a}", "X.(Picker).Out{a, b}")]
+    [InlineData("T, U", "T is Nest<U>", "U.(Picker).Out{a, b}", "U.(Picker).Out{b, a}")] // A binding whose Type names the law's own Origins.
+    [InlineData("T, U, V, W", "V is Mirror<W>;W is U;T is V;U is Either;T is Picker", "T.(Picker).Out{b, a}", "T.(Picker).Out{a, a}")] // The equivalent that covers both orders, in each table of the view.
+    [InlineData("U, Z, T, Y", "Z is Mirror<Y>;Y is T;Z is U;Y is Either;T is Picker", "U.(Picker).Out{a, b}", "U.(Picker).Out{b, b}")]
+    [InlineData("T, Y, Z, U", "T is Z;Y is Picker;T is Mirror<U>;U is Y;U is Mirror<Z>;Z is Either", "Y.(Picker).Out{b, a}", "Y.(Picker).Out{a, a}")]
+    public void LawsGiveTheirEquivalentReadToItsEnd(string parameters, string premises, string right, string wrong)
+        => AssertPicked(Handed, parameters, premises, right, wrong);
+
+    // The same natively: a picker of a mirror gives the two numbers in their order, through a premise's Types and through a struct's binding.
+    [Fact]
+    public void APickerOfAMirrorGivesTheNumbersInTheirOrder()
+    {
+        const string Program = Handed + "struct First\n    Self is Picker\n    associate Picker.Out{origin o, _} is ref{o}/i32\n    public init() => ()\n    public func pick(self: ref/Self, x: ref{origin a}/i32, y: ref{origin b}/i32) -> ref{a}/i32 => x\n" +
+            "struct Last\n    Self is Mirror<First>\n    associate Picker.Out{_, origin p} is ref{p}/i32\n    public init() => ()\n    public func pick(self: ref/Self, x: ref{origin a}/i32, y: ref{origin b}/i32) -> ref{b}/i32 => y\n" +
+            "struct Again\n    Self is Mirror<Last>\n    associate Picker.Out{origin o, _} is ref{o}/i32\n    public init() => ()\n    public func pick(self: ref/Self, x: ref{origin a}/i32, y: ref{origin b}/i32) -> ref{a}/i32 => x\n" +
+            "func pick<T, U, V>(t: ref/T, x: ref{origin a}/i32, y: ref{origin b}/i32) -> V.(Picker).Out{a, b}\n    T is Mirror<U>\n    U is Mirror<V>\n    V is Picker\n    let r = t.pick(x, y)\n    return r@move\n" +
+            "public func main()\n    let x: i32 = 3\n    let y: i32 = 7\n    let r = pick<Again, Last, First>(Again.init()@ref, x@ref, y@ref)\n    let s = Swap.init(First.init())\n    let q = s.pick(x@ref, y@ref)\n" +
+            "    Console.writeLine(\"\\(r@follow) \\(q@follow)\")\n";
+        ScalarEmissionTest.EmitFixture("TypeIdentityPickerOfAMirror", Program, "3 7\n");
+    }
+
+    // SPEC 8.5.3, 8.5.4 (PLAN G4048): a law holds at every Origin of its own parameters alone. Where its subject names one (`U.Part{o}.Out{o, p}`), it speaks of the
+    // part of that Origin, so what the part of x gives is no gift of the part of y; and what one part is by a premise is said of it alone.
+    [Theory]
+    [InlineData("T, V, U", "T is Turned<U>;V is Straight<U>", "U.(Holder).Part{a}.(Picker).Out{b, a}", "V.(Picker).Out{b, a}")] // Took a part of x for one of y: a freed number was read.
+    [InlineData("T, U", "T is Straight<U>", "U.(Holder).Part{a}.(Picker).Out{a, b}", "U.(Holder).Part{b}.(Picker).Out{a, b}")]
+    [InlineData("T, U, X", "T is Straight<U>;U is Mirrored<X>", "X.(Picker).Out{b, a}", "X.(Picker).Out{a, b}")]
+    [InlineData("T, U, X", "T is Turned<U>;U is Mirrored<X>", "X.(Picker).Out{a, b}", "X.(Picker).Out{b, a}")]
+    [InlineData("T, U, X", "X is Rack;U is Lines<X>;T is Straight<U>", "X.(Rack).Row{a}", "X.(Rack).Row{b}")]
+    [InlineData("T, X", "X is Rack;T is Lines<X>", "X.(Rack).Row{a}", "X.(Rack).Row{b}", "t.part(x).pick(x, y)")]
+    [InlineData("T, X", "T is Holder;X is Picker;T.(Holder).Part{a} is Mirror<X>", "X.(Picker).Out{b, a}", "X.(Picker).Out{a, b}", "t.part(x).pick(x, y)")]
+    [InlineData("T, U, R", "T is Straight<U>;U.(Holder).Part{a} is R;U.(Holder).Part{b} is R", "R.(Picker).Out{a, b}", "R.(Picker).Out{b, a}")] // Two parts that a premise makes one Type.
+    public void ALawWhoseSubjectNamesItsOriginSpeaksOfThatOne(string parameters, string premises, string right, string wrong, string call = "t.pick(x, y)")
+        => AssertPicked(Parts, parameters, premises, right, wrong, call);
+
+    // `t.pick(x, y)` is of the Type `right` for the premises, and not of the Type `wrong`.
+    private static void AssertPicked(string laws, string parameters, string premises, string right, string wrong, string call = "t.pick(x, y)")
+    {
+        var clauses = string.Concat(premises.Split(';').Select(static x => $"    {x}\n"));
+        string Records(string type) => PremiseRecords($"{laws}func f<{parameters}>(t: ref/T, x: ref{{origin a}}/i32, y: ref{{origin b}}/i32) -> {type}\n{clauses}    let r = {call}\n    return r@move\n");
+        Assert.Matches(@"^UnprovenOriginRelation_Kd@(\d+)(?: UnprovenOriginRelation_Kd@\1)*$", Records(wrong));
+        Assert.Equal(string.Empty, Records(right));
+    }
 }
