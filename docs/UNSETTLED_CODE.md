@@ -1758,7 +1758,7 @@ public func main() => ()
 
   and the same for `F1`, `P1` and so on. The whole programs: `artifacts/units/rp-g3188/rv8/p/cf{4,8,10,12,16}-v`.
 - **Right by SPEC:** 8.3.3 refuses them since Q-1754 (in a circle every way's conditions are owed), in any time: SPEC sets no bound.
-- **Today:** refused as SPEC says (`UnsatisfiedOriginRelation_Kd`), but the time grows by a factor with the size (dev 9f8c375e8, one run each beside other work; about 4.5 s of each is the start): 4 Types 4.7 s, 8: 7.7 s, 10: 10.2 s, 12: 16.6 s, 16: more than 60 s. A ladder of 60 Types (`ld60-v`) takes 9.9 s. It grew so before Q-1754 too.
+- **Today:** refused as SPEC says (`UnsatisfiedOriginRelation_Kd`), but the time grows by a factor with the size (dev 9f8c375e8, one run each beside other work; about 4.5 s of each is the start): 4 Types 4.7 s, 8: 7.7 s, 10: 10.2 s, 12: 16.6 s, 16: 257 s. A ladder of 60 Types (`ld60-v`) takes 9.9 s. It grew so before Q-1754 too.
 - **Cause:** not traced. It is not the number of times that a circle is read: that is linear since Q-1754 (16n + 1, `ACircleReadsEachConformanceAFixedNumberOfTimes`).
 - **Why it is not fixed:** what a program with eight Types does whose conformances each ask for all the others cannot be said in a line. Time alone; no wrong value and no internal error was seen.
 
@@ -1769,3 +1769,11 @@ public func main() => ()
 - **Today:** refused with two true records, the argument's and the call's own (dev before Q-1770 too).
 - **Cause:** both rest on the same relation, and neither reads the other's failure.
 - **Why it is not fixed:** no harm, each record is true, and the programs were made to test the compiler.
+
+## UC86 A result Type that only a premise makes Unit
+
+- **Programs:** `artifacts/units/q1790/rv/{f1-premise-unit-v,h1-premise-function-block-v}`: a Constraint states `T.(Has).Item is ()`, and the body of a getter or of a function whose result is `T.(Has).Item` discards its last value.
+- **Right by SPEC:** valid (14.2.2, 8.2.3): the result is Unit by the premise.
+- **Today:** refused; `T.(Has).Item` is not taken for Unit there (dev before Q-1790 too).
+- **Cause:** whether a body's result is Unit is asked of the Type as written, not through the premises.
+- **Why it is not fixed:** a generic step whose result Type is fixed as () by a Constraint; the one who writes the Constraint can write `()` as the result. A refusal without harm.
