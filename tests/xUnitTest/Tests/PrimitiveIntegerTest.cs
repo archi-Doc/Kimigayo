@@ -82,13 +82,20 @@ public class PrimitiveIntegerTest
         Assert.Equal(errors, string.Join(" | ", TestDiagnostics.Of(c).Where(static x => x.Severity == DiagnosticSeverity.Error).Select(static x => $"{x.Code} {x.Text}")));
     }
 
-    // SPEC 10.2.2: a Type argument constrained to PrimitiveInteger is inferred as the referent, and the argument is read.
-    [Fact]
-    public void AReferenceArgumentInfersTheIntegerType()
-    {
-        var c = MinimalEmissionTest.Analyze("func keep<T>(value: T) -> T\n    T is PrimitiveInteger\n    return value\nlet n = 1\nlet x: i32 = keep(n@ref)");
-        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-    }
+    // SPEC 3.5.3, 10.2.2: at a read Type, T or Wrapping<T> under the Constraint, the evidence is what the argument's reference layers end in
+    // (PLAN G3952), and the argument is read; a layer below another Type is none, and the widths of two arguments still agree.
+    [Theory]
+    [InlineData("T", "ref/i32", "keep(n)", "clean")]
+    [InlineData("Wrapping<T>", "ref/Wrapping<u32>", "keep(n)", "clean")]
+    [InlineData("Wrapping<T>", "uniq/Wrapping<u32>", "keep(n)", "clean")]
+    [InlineData("Wrapping<T>", "ref/Wrapping<u32>", "keep(n@ref)", "clean")]
+    [InlineData("Wrapping<T>", "ref/u32", "keep(n)", "1*NoApplicableOverload_Kd")]
+    [InlineData("Option<Wrapping<T>>", "Option<ref/Wrapping<u32>>", "keep(n)", "1*NoApplicableOverload_Kd")]
+    [InlineData("Wrapping<T>", "ref/Wrapping<u32>", "both(n, m)", "clean")]
+    [InlineData("Wrapping<T>", "ref/Wrapping<u64>", "both(n, m)", "1*NoApplicableOverload_Kd")]
+    public void AReferenceArgumentInfersTheIntegerType(string parameter, string argument, string call, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
+            $"func keep<T>(value: {parameter})\n    T is PrimitiveInteger\n    return\nfunc both<T>(a: {parameter}, b: {parameter})\n    T is PrimitiveInteger\n    return\nfunc go(n: {argument}, m: Wrapping<u32>) => {call}"));
 
     [Fact]
     public void WideDivisionIsDiagnosedForTheInstance()
