@@ -12,7 +12,7 @@ public class AbstractLayerTest
         "struct Entry<s/W> {origin q}\n    public let item: s/W\n    public let home: Option<s{q}/Box>\n" +
         "    public init(item: s/W, near: ref{q}/i32)\n        self.item = item@move\n        self.home = .None\n" +
         "struct Cell<s/W> {origin q}\n    public let item: s/W\n    public let box: s{q}/Box\n" +
-        "    public init(item: s/W, box: s{q}/Box)\n        self.item = item@move\n        self.box = box@move\n" +
+        "    public init(item: s/W, box: s{q}/Box)\n        self.item = item@move\n        self.box = box@move\n    public func give(self: Self) -> s{q}/Box => self.box@move\n" +
         "struct Desk<s/W> {origin q}\n    public let cell: Cell<s/W>{q}\n    public init(cell: Cell<s/W>{q}) => self.cell = cell@move\n" +
         "func use<E>(e: E) -> i32 => 1\nfunc fits<s/W>(m: s/W, home: Option<s{origin w}/Box>) -> i32 => 1\n";
 
@@ -28,6 +28,16 @@ public class AbstractLayerTest
 
     private const string Stored = "struct P<s/W> {origin q}\n    public let n: Option<s{q}/Box>\n    public init(k: ref{q}/i32) => self.n = .None\n" +
         "struct It<s/W> {origin q}\n    Self is Holder\n    associate Element is s{q}/Box\n    public init(k: ref{q}/i32) => ()\nfunc two<s/W>(m: s/W, o: Option<s{origin w}/Box>) -> i32 => 0\n";
+
+    private const string Calls = "func put<s/W>(m: s/W, n: (s/Box) -> i32, k: s/Box) -> i32 => n(k@move)\nfunc pair<T>(x: T, y: T) -> (T, T) => (x@move, y@move)\n" +
+        "func two<s/W>(m: s/W, n: (s/Box, s/Box)) -> i32 => 2\n" +
+        "func itemU<t/U>(m: Option<t/U>, u: U, k: Cell<U>{origin w}) -> i32\n    t is owner or ref\n    let f = put<U>\n    return f(u@move, func (x) => 3, k@move.give())\n" +
+        "func callE<T>(k: ref/T, u: T.Element, x: Cell<T.Element>{origin w}, y: Cell<T.Element>{w}) -> i32\n    T is Holder\n    return put(u@move, func (x) => 4, x@move.give()) + 1\n" +
+        "func twoU<t/U>(m: Option<t/U>, u: U, x: Cell<U>{origin w}, y: Cell<U>{w}) -> i32\n    t is owner or ref\n    return two(u@move, pair(x@move.give(), y@move.give()))\n" +
+        "public func main()\n    let i = 5\n    let b = Box.init(8)\n    let p: Option<i32> = .None\n    let q: Option<ref/(ref/i32)> = .None\n    let num = Num.init()\n    let look = Look.init(i@ref)\n" +
+        "    Console.writeLine(\"\\(itemU(p@move, 1, Cell.init(6, Box.init(7))))\")\n    Console.writeLine(\"\\(itemU(q@move, i@ref, Cell.init(i@ref, b@ref)))\")\n" +
+        "    Console.writeLine(\"\\(callE(num@ref, 1, Cell.init(6, Box.init(1)), Cell.init(6, Box.init(2))))\")\n    Console.writeLine(\"\\(callE(look@ref, i@ref, Cell.init(i@ref, b@ref), Cell.init(i@ref, b@ref)))\")\n" +
+        "    let r: Option<i32> = .None\n    Console.writeLine(\"\\(twoU(r@move, 1, Cell.init(6, Box.init(3)), Cell.init(6, Box.init(4))))\")\n    Console.writeLine(\"end\")\n";
 
     // One body for each abstract Type T. The layers of an Entry hold q, the Loan of `c`, which `s{q}/Box` names (15.6.5): the Entry is used
     // before the write of `c` or after it, and is returned with the caller's Loan or with a local's. Its slot fits `s/Box` beside a T, not
@@ -117,5 +127,14 @@ public class AbstractLayerTest
             "    Console.writeLine(\"\\(d.cell.box.v) \\(d.cell.item) \\(e.cell.box.v) \\(e.cell.item@follow) \\(f.cell.box.v) \\(g.cell.box.v) \\(h.cell.box.v) \\(h.cell.item@follow)\")\n" +
             "    b = Box.init(9)\n    Console.writeLine(\"\\(b.v) \\(label(5, 6)) \\(label(i@ref, 6)) \\(item(num@ref, 11, i@ref)) \\(item(look@ref, i@ref, i@ref)@follow)\")\n";
         ScalarEmissionTest.EmitFixture("AbstractLayer", Program, "7 6 8 5 10 8 8 3\n9 4 4 11 5\n");
+    }
+
+    // SPEC 10.5, 16.2: the calls that an unformed layer once refused: a Function Item's and a function's with a Closure at `(s/Box) -> i32`, and
+    // two layers of one inferred Type. An owned Box has its one drop where the instance is i32, the caller's own at `ref/i32`.
+    [Fact]
+    public void ACallAtALayerOverAnAbstractTypeExecutes()
+    {
+        var program = (Layered + Associated + Calls).Replace("=> self.v = v\n", "=> self.v = v\n    drop => Console.writeLine(\"drop \\(self.v)\")\n", StringComparison.Ordinal);
+        ScalarEmissionTest.EmitFixture("AbstractLayerCalls", program, "drop 7\n3\n3\ndrop 1\ndrop 2\n5\n5\ndrop 4\ndrop 3\n2\nend\ndrop 8\n");
     }
 }
