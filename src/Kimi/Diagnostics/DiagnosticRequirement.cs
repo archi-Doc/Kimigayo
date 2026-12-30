@@ -11,8 +11,7 @@ namespace Kimi.Diagnostics;
 /// its row in the requirement table. Invariant: the one kind enumeration of its partition, which the ownership analysis records
 /// as its failure kind. Prohibitions: no copy or mapping in an analysis; a member is removed with its last producer, and none
 /// is added without the owner's approval (PD21; DepthLimit: DECISIONS R4-M153;
-/// PlatformStatic: the owner's O-495 (a), the Tatara plan's decision 46; SpecializationBound: a planning decision under the owner's O-894 (B),
-/// O-896 (2), K 12-18 00:31).</summary>
+/// PlatformStatic: the owner's O-495 (a), the Tatara plan's decision 46).</summary>
 public enum OwnershipRequirement : byte
 {
     UninitializedUse,
@@ -47,10 +46,6 @@ public enum OwnershipRequirement : byte
 
     // SPEC 22.4.5 (the Tatara plan's decision 45): a platform member and every function it calls access no static storage (A4 on MIR).
     PlatformStatic,
-
-    // SPEC 8.13.2 (the owner's O-894 (B), O-896 (2), O-897 (A)): a specialization's body gives its result, writes or lends no argument
-    // beyond what its original's contract, read with every generic slot abstract, lets that output retain (A5 on MIR).
-    SpecializationBound,
 }
 
 /// <summary>The requirement kinds of the Binding partition: the Kind of a requirement named <c>Binding.&lt;Kind&gt;</c>, each with its

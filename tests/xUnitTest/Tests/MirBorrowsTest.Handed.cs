@@ -454,21 +454,36 @@ public sealed partial class MirBorrowsTest
             "func go<X>(x: ref/X) -> i32\n    X is Lend\n    let m: i32 = 5\n    var n: i32 = 7\n    let q0: Option<ref{static}/i32> = .None\n    var q = q0\n    let k: Option<ref/i32> = .Some(n@ref)\n" +
             $"    var s = Near.init(x.item(q, k), m@ref)\n    run(s@{borrow})\n    let w = s.y\n    n = 8\n    return w@follow\npublic func main() => ()\n"));
 
-    // As above, without an exclusive borrow (`f-repairs/specbound/p4/{q-org,e-day}-*`): Rel's Z publishes `p outlives q`, so its Y, a Cu{q}, may hold what t's p borrows. A specialization
-    // may use the relation in its body; the limit that it meets today leaves the caller's record.
+    // As above, without an exclusive borrow (`f-repairs/specbound/p4/{q-org,e-day}-*`): Rel's Z publishes `p outlives q`, so its Y, a Cu{q}, may hold what t's p borrows. Where Rel itself states
+    // it, a specialization may use the relation in its body (SPEC 8.13.2), and the caller keeps what it gives, also through a function that knows no Rel (`p3/{e-res,e-rmd}-*`).
     [Theory]
-    [InlineData("func pick<T>(t: ref/T, n: T.Y) -> T.Y\n    T is Two\n    return n@move", "pick(t@ref, Cu.init(k@ref))", "")]
-    [InlineData("func pick<T>(t: ref/T) -> T.Y\n    T is Two\n    return $abort(\"no\")\nspecialize func pick<Rel>(t: ref/Rel) -> Cu => Cu.init(t.x)", "pick(t@ref)", "Unsupported_Kd Cu.init(t.x)")]
-    public void AnAssociatedTypeOfACalleesConstraintMayHoldWhatOutlivesIt(string pick, string call, string limit)
+    [InlineData("", "func pick<T>(t: ref/T, n: T.Y) -> T.Y\n    T is Two\n    return n@move", "pick(t@ref, Cu.init(k@ref))")]
+    [InlineData("    p outlives q\n", "func pick<T>(t: ref/T) -> T.Y\n    T is Two\n    return $abort(\"no\")\nspecialize func pick<Rel>(t: ref/Rel) -> Cu => Cu.init(t.x)", "pick(t@ref)")]
+    [InlineData("    p outlives q\n", "func pick<T>(t: ref/T) -> T.Y\n    T is Two\n    return $abort(\"no\")\nspecialize func pick<Rel>(t: ref/Rel) -> Cu => Cu.init(t.x)\nfunc mid<S>(t: ref/S) -> S.Y\n    S is Two\n    return pick(t)", "mid(t@ref)")]
+    public void AnAssociatedTypeOfACalleesConstraintMayHoldWhatOutlivesIt(string stated, string pick, string call)
     {
         string At(string use) => Records(
             "struct Cu {origin c}\n    Self is Copy\n    public let v: ref{c}/i32\n    public init(v: ref{c}/i32) => self.v = v\ncontract Two\n    associate Y\n    associate Z\n" +
-            "struct Rel {origin p, origin q}\n    Self is Two\n    associate Two.Y is Cu{q}\n    associate Two.Z is ref{q}/ref{p}/i32\n    public let x: ref{p}/i32\n    public let y: ref{q}/i32\n" +
+            "struct Rel {origin p, origin q}\n" + stated + "    Self is Two\n    associate Two.Y is Cu{q}\n    associate Two.Z is ref{q}/ref{p}/i32\n    public let x: ref{p}/i32\n    public let y: ref{q}/i32\n" +
             $"    public init(x: ref{{p}}/i32, y: ref{{q}}/i32)\n        self.x = x\n        self.y = y\n{pick}\nfunc g(values: uniq/Array<i32>) -> i32\n    let k: i32 = 5\n" +
             $"    let t = Rel.init(values@follow[0]@ref, k@ref)\n    let b = {call}\n    {use}\n    return n\npublic func main() => ()\n");
-        Assert.Equal((limit + "; ComparisonLoanConflict_Kd values@follow = [91]").TrimStart(';', ' '), At("values@follow = [91]\n    let n = b.v@follow"));
-        Assert.Equal(limit, At("let n = b.v@follow\n    values@follow = [91]"));
+        Assert.Equal(("ComparisonLoanConflict_Kd values@follow = [91]", string.Empty), (At("values@follow = [91]\n    let n = b.v@follow"), At("let n = b.v@follow\n    values@follow = [91]")));
     }
+
+    // SPEC 15.6.4, 8.3.2 (DECISIONS Q114; `g3471/ow/ob/r10/g{c,f,w}-*`, `q1617/or/*`): an `or` of the callee relates nothing, since no body can call a requirement by it, nor does a specialization's
+    // take a relation from it (8.13.2); a conjunction relates what each of its parts does. Mark needs `a outlives b`.
+    [Theory]
+    [InlineData("Mark", true)]
+    [InlineData("K9 and Mark", true)]
+    [InlineData("Mark or No", false)]
+    [InlineData("Mark or Mz", false)]
+    public void AnAlternativeOfACalleesConstraintRelatesNothing(string clause, bool kept)
+        => Assert.Equal(kept ? "ComparisonLoanConflict_Kd m = 99" : string.Empty, Records(
+            "contract K\n    associate Item\nstruct S {origin a, origin b}\n    Self is K\n    associate K.Item is Option<ref{b}/ref{a}/i32>\n    public var x: ref{a}/i32\n    public var y: ref{b}/i32\n" +
+            "    public init(x: ref{a}/i32, y: ref{b}/i32)\n        self.x = x\n        self.y = y\ncontract Mark\ncontract Mz\ncontract No\ncontract K9\n" +
+            "struct Wy<Y>\n    Self is Mark when Y is K\n    Self is Mz when Y is K\n    Self is K9\n    public var y: Y\n    public init(y: Y) => self.y = y@move\n" +
+            $"func mv<X>(d: uniq/X) -> ()\n    X is {clause}\n    return\nfunc go() -> i32\n    let k = 5\n    var m = 7\n    var d = Wy.init(S.init(m@ref, k@ref))\n    mv(d@uniq)\n    let p = d.y.y\n    m = 99\n    return p@follow\n" +
+            "public func main() => ()\n"));
 
     // The owner's O-1214 (A), its second program (`rp-inst/cl/cl-join-none-v`): Pair<A, B> is Pair<V, V> at the call, by a Type argument of the call alone, and no condition of Same relates
     // the two, so x keeps no Loan of n.

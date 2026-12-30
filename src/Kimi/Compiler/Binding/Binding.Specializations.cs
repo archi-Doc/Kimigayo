@@ -427,7 +427,7 @@ public sealed partial class Binding
                 entry.Original = original!;
                 this.specializations.Add(function, entry);
                 siblings.Add(function);
-                this.StateConditions(function); // Beside the clauses of the original, which CompleteImplementationOrigins has copied.
+                this.OweConditions(function); // By the clauses of the original, which CompleteImplementationOrigins has copied.
             }
         }
 
@@ -532,44 +532,12 @@ public sealed partial class Binding
     private bool SatisfiesInheritedConstraints(FunctionKoto function, FunctionKoto definition, BoundType?[] arguments, BoundLength?[] lengths)
     {
         var constraints = this.CheckConstraints(definition.TypeConstraints, new CallSubstitution(definition, arguments, lengths), this.scopes[function], function);
-        if (constraints == ConstraintProof.Unknown && NamesHeaderOrigin(arguments, function))
-        {
-            // SPEC 8.13.2 (PLAN G863): the original admits only the bindings its Constraints allow, so an undecided Constraint over
-            // the header's universal Origins is a premise of the body, which nothing states yet: a located limit. The gate reads
-            // the arguments, not the proof: an Unknown proof publishes no fact naming the Origin it rests on (only a Callable
-            // comparison's CallableUnknown), so an Unknown of another cause at such an argument is the limit too (still rejected,
-            // without its Proof evidence) until the proof names its cause or the Constraint becomes a premise (G863's remainder).
-            _ = this.TakeUnknownFact();
-            this.Record(function, BindingRequirement.Unsupported, []);
-        }
-        else if (constraints != ConstraintProof.Proven)
+        if (constraints != ConstraintProof.Proven)
         {
             _ = constraints == ConstraintProof.Unknown ? this.FailUnprovenConstraint(function, this.TakeUnknownFact(), BindingState.Unresolved) : this.RecordConstraint(function, constraints, [], BindingState.Invalid);
         }
 
         return constraints == ConstraintProof.Proven;
-
-        // Whether an argument's Origins (its Origin summary's nodes) name one of the header's: a universal input or a parameter's Origin.
-        bool NamesHeaderOrigin(BoundType?[] arguments, FunctionKoto function)
-        {
-            foreach (var argument in arguments)
-            {
-                if (argument is null)
-                {
-                    continue;
-                }
-
-                foreach (var origin in this.SummaryOf(argument).Nodes)
-                {
-                    if (ReferenceEquals(origin.Declaration, function))
-                    {
-                        return true;
-                    }
-                }
-            }
-
-            return false;
-        }
     }
 
     internal sealed class Specialization(BoundType?[] arguments, BoundLength?[] lengths)

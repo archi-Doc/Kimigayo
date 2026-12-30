@@ -47,10 +47,9 @@ public sealed partial class Binding
     // carries an address, never a Loan; and a part with no Origin and no abstract part at or below
     // it (a scalar, an Origin-free aggregate), by the owner's O-867 (A) and O-944 (A): a `u64` carries no Loan, whatever it was formed from.
     // Without that arm, revision 2 refused valid programs dev accepts
-    // (t-restart/out/r2-vs-r1.txt), each on its string-interpolation line (the library writer's record). A rule, no debt of the old record's:
-    // the check of a specialization reads it too (SPEC 8.13.2; MirBorrows.Inputs). A composed value's part of this kind
+    // (t-restart/out/r2-vs-r1.txt), each on its string-interpolation line (the library writer's record). A composed value's part of this kind
     // holds nothing of the composition (Bring, Links); an input's own part is its own value (a raw source's address) and links as any part.
-    internal static bool HoldsNoLoan(BoundType part) => part.IsPointer || (!part.CarriesOrigin && !part.HasAbstractPart);
+    private static bool HoldsNoLoan(BoundType part) => part.IsPointer || (!part.CarriesOrigin && !part.HasAbstractPart);
 
     // What a value keeps after `reads` reads (design-t 5.4's read): one read moves Below to In and Deep to Below and Deep. A written
     // storage keeps one level (design-t 14.3): the storages past its layers are the record's other entries, so a read through it keeps none.
@@ -662,7 +661,7 @@ public sealed partial class Binding
 
     // Beside another Type (`other`, read in `others`: the same part as another declaration states it), each part comes with its counterpart
     // there, as Sites pairs two forms of one Type: the entries of one index; below a part the other side leaves open, the open part itself
-    // (StatedPlace.Inside), and where the two forms do not pair, none (TyCtxt.StatedParts, SPEC 8.13.2).
+    // (StatedPlace.Inside), and where the two forms do not pair, none.
     private (int Start, int Count, bool Cut) Parts(BoundType declared, RetentionView view, BoundType? other = null, RetentionView others = default)
     {
         if (this.retentionPartRuns.TryGetValue((declared, view, other), out var known))
@@ -672,7 +671,7 @@ public sealed partial class Binding
 
         this.retentionPartDepths.Clear();
         var start = this.retentionPartList.Count;
-        Walk(new(declared, 0, other, other is null ? StatedPlace.None : StatedPlace.Writable, Lends: true), 0);
+        Walk(new(declared, 0, other, StatedPlace.None, Lends: true), 0);
         known = (start, this.retentionPartList.Count - start, Past(this.retentionPartDepths, StorageBound));
         this.retentionPartRuns.Add((declared, view, other), known);
         return known;
@@ -701,12 +700,10 @@ public sealed partial class Binding
             for (var i = run.Start; i < run.End; i++)
             {
                 var entry = this.retentionHeld[i];
-                var layer = entry.Step is HoldStep.Shared or HoldStep.Exclusive;
-                if (entry.Part is { } part && (this.HeldByValue(type, entry) || layer))
+                if (entry.Part is { } part && (this.HeldByValue(type, entry) || entry.Step is HoldStep.Shared or HoldStep.Exclusive))
                 {
                     var counterpart = open ? beside : theirs.End - theirs.Start == run.End - run.Start ? this.retentionHeld[theirs.Start + i - run.Start].Part : null;
-                    var writable = layer ? entry.Step == HoldStep.Exclusive : (entry.Flags & HoldFlags.ReadOnly) == 0;
-                    var below = beside is null ? StatedPlace.None : (writable ? place & StatedPlace.Writable : StatedPlace.None) | (open ? StatedPlace.Inside : StatedPlace.None);
+                    var below = open ? StatedPlace.Inside : StatedPlace.None;
                     below |= cases && !(borrow && entry.Step == HoldStep.Shared) ? StatedPlace.Cased : place & StatedPlace.Cased;
                     Walk(new(part, this.HeldByValue(type, entry) ? reads : Math.Min(reads + 1, 2), counterpart, below, lends && entry.Step != HoldStep.Shared && (entry.Flags & HoldFlags.ReadOnly) == 0), depth + 1);
                 }
@@ -899,3 +896,17 @@ public sealed partial class Binding
     // Stored: its Type as the call binds it, a written storage's the one that the row gives (null: the Abstract entry, or no counterpart).
     private readonly record struct ComposedValue(BoundType? Declared, int Callable, StorageRetention? Row, BoundType? Stored);
 }
+
+/// <summary>Where a stated part lies (Binding.Parts beside another Type): below a part that the other statement leaves open, and (Cased)
+/// below a pair layer as some of its Semantics cases alone show it (SPEC 8.15.2).</summary>
+[Flags]
+internal enum StatedPlace : byte
+{
+    None = 0,
+    Inside = 1,
+    Cased = 2,
+}
+
+/// <summary>A part of a declared Type: its Type, how many reads lead to it (Binding.Parts), its counterpart in another statement of the Type (null:
+/// none), where it lies, and whether it lends (no shared layer or ReadOnly payload lies above it: the composition's lent places).</summary>
+internal readonly record struct StatedPart(BoundType Part, int Reads, BoundType? Other, StatedPlace Place, bool Lends);

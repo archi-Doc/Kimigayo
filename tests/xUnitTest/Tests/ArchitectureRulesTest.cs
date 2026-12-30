@@ -541,8 +541,6 @@ public class ArchitectureRulesTest
         "TyCtxt.ContractFlow.cs:AddRunning=1 key", // PLAN G3008: a stated requirement is told by its symbol and its Self as written; under an identity premise by its symbol alone.
         "TyCtxt.Formatting.cs:FormatBound=5 kind",
         "TyCtxt.Instances.cs:EraseParts=1 representation", // R7-P7b-2 commit 2 (design-b2a D): a held instance against Self, both erased.
-        "TyCtxt.Retention.Callables.cs:LeavesCallable=1 unchanged", // The walk marks a part that it left past its depth by the walked Type itself (StatedParts).
-        "TyCtxt.Retention.Callables.cs:Opens=1 declared", // PLAN G2475: one open part as the two signatures state it, erased; stated otherwise it is the limit.
         "TyCtxt.Retention.Calls.cs:Inputs=1 kind",
         "TyCtxt.Retention.Calls.cs:InstancePart=1 key", // PLAN G2301: the list's scan of its Signatures (T1's instantiated Handed scan, moved before the computation).
         "TyCtxt.Retention.Calls.cs:RecordOf=1 key", // G2401 (design-t 13.2): a bound's entry is the one whose Instance is not its Signature (Binding.Hand), the list's own Types, no verdict.
@@ -752,7 +750,6 @@ public class ArchitectureRulesTest
     // MemberOf, which the Contract judge, the capability judge, JudgeConstraintAtom's other arms and ContractTypeCore's (E) arm read;
     // IdentityClasses.Member's other reader is Refuted; R7-C3 C7: the capability works' key reads it once more (JudgedCapabilityKey, the
     // subject the judge judged). The well-formedness walk reads none (G2871): the instance it is given is ContractTypeCore's answer.
-    // PLAN G3093 (R7-M610): LeavesCallable reads it once, as JudgeConstraintAtom's Callable arm does, so that what a use leaves to its body and supplies is of the callable that the judge compared.
     // A further reader fails here until its row is reviewed.
     [InlineData("Readers of a class's Member", "src/Kimi/Compiler", @"\bMemberOf\(", "Binding/Binding.Capabilities.cs=2;Binding/Binding.ConformanceConditions.cs=1;Binding/Binding.Constraints.cs=1;Binding/Binding.ContractTypes.cs=1;Binding/Binding.Contracts.cs=1;Binding/Binding.TypeIdentity.Keys.cs=1")]
     // R7-C2c2 c2-4b (design R4.12b, R4.12c; ClassForm's contract in Keys.cs): an identity class's one form reaches Types only through

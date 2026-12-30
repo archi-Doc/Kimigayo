@@ -2,7 +2,7 @@
 
 // Owns the old record of call retention (SPEC 15.6.4; design A3 4.3, C1+C8): which outputs of a call may retain which arguments. A5 follows
 // Loans by Binding.ContractFlow since rule R (DECISIONS R7-M634); until PLAN G3008 deletes the record, it is read by a Closure's receiver
-// independence, MirValidator.Calls (Clears) and, as a function's own (OwnRetains), the check of a specialization (SPEC 8.13.2).
+// independence and MirValidator.Calls (Clears).
 // Input: a callee with its call Subst, or a Value callee operand's Type (the callee's acquisition, CallPlan.ReceiverOperation's AdaptedType
 // where Binding publishes one, else CallPlan.CalleeType; read below its acquisition layers, Binding.CallableCore) with the
 // Callable signature it declares (CallPlan.DeclaredSignature, DECISIONS R4-M41), or a destroyed part whose `drop` is unknown; the calling
@@ -384,30 +384,6 @@ internal sealed class CallRetention(StorageRetention? result, OutputRetention[] 
         }
 
         return true;
-    }
-
-    /// <summary>How an output holds an input: the result's record, or the Own and All rows of the write at the output, as
-    /// <see cref="Keeps"/> reads them, joined; nothing where the call writes none. The Limit is read by no caller.</summary>
-    /// <param name="input">The input slot.</param>
-    /// <param name="output"><see cref="ResultOutput"/> or the written input's slot.</param>
-    /// <returns>The unconditioned kinds, and whether a pair row names the input there.</returns>
-    internal (RetentionKind Kinds, bool Paired) At(int input, int output)
-    {
-        if (output == ResultOutput)
-        {
-            return this.Result.At(input);
-        }
-
-        foreach (var written in this.Writes)
-        {
-            if (written.Output == output)
-            {
-                var (own, all) = (written.Own.At(input), written.All.At(input));
-                return (own.Kinds | all.Kinds, own.Paired || all.Paired);
-            }
-        }
-
-        return (RetentionKind.None, false);
     }
 
     /// <summary>This record with a row-less call receiver input at 0, every input one slot later (SPEC 8.10, 15.6.4; design-t 13.2): the

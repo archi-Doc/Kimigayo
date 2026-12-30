@@ -96,7 +96,7 @@ public class ImplementationResultOriginTest(ITestOutputHelper output)
     [InlineData("a layer dropped under the input's own, valid", Pair + "x: ref/s{origin b}/i32, z: ref{b}/i32" + AtOwner + "x: ref/i32, z: ref/i32) -> ref/i32 => z", null)]
     [InlineData("the result restated by the input", Pair + "x: s{origin b}/ref{origin c}/i32, z: ref{b}/i32" + AtOwner + "x: ref/i32, z: ref/i32) -> ref{x}/i32 => x", "UnprovenOriginContract_Kd")]
     [InlineData("a claimed relation", Pair + "x: s{origin b}/ref{origin c}/i32, z: ref{b}/i32" + AtOwner + "x: ref/i32, z: ref/i32) -> ref/i32\n        x outlives z\n        return z", "UnprovenOriginContract_Kd")]
-    [InlineData("a specialization", Special + "x", "Unsupported_Kd UnprovenOriginRelation_Kd")] // The limit: its retention bound at the original's abstract layer (R7-M448), a check of its own.
+    [InlineData("a specialization", Special + "x", "UnprovenOriginRelation_Kd")]
     [InlineData("a specialization, valid", Special + "z", null)]
     [InlineData("two tied names", TiedOverride + " => y", "UnprovenOriginRelation_Kd")]
     [InlineData("two tied names, the slot", TiedOverride + " => x.b", "UnprovenOriginRelation_Kd")]

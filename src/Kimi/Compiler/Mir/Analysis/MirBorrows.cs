@@ -1,6 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-// Owns A5's Loan stratum (SPEC 15.6 to 15.8, 7.2.3, 8.13.2; PLAN G3008; DECISIONS R4-M57, R4-M66) per body and Semantics case view: a Loan stands at
+// Owns A5's Loan stratum (SPEC 15.6 to 15.8, 7.2.3; PLAN G3008; DECISIONS R4-M57, R4-M66) per body and Semantics case view: a Loan stands at
 // the positions that it entered, a value takes those at the positions of its own Type, and a call moves one along the graph of its contract alone.
 // Input: a validated body, its dataflow (MirDataflow, begun) and move paths (MirMoveData, built), the selected view (MirCases); the value flows of
 // its locations (MirFlows); what a contract allows (MirContracts); what A2's groups destroy (MirProgram.Drops); published rows (TyCtxt.Published);
@@ -14,7 +14,7 @@
 // - where a Loan can stand: MirBorrows.Reaching (the positions and their slots), Webs (a local that several whole stores fill), Lists (the slots
 //   that an exclusive position leads to), Relations (where a Loan goes on to while a relation lasts);
 // - what a location does with them: Solve (the view's loop), Loans (what it issues), Deliveries and Contracts (the graph of each body that runs
-//   there, a CallFlow), Carrying (the transfer), Endings (what a destruction in place ends), Inputs (the markers of a specialization's inputs);
+//   there, a CallFlow), Carrying (the transfer), Endings (what a destruction in place ends);
 // - what a check meets: Holders and Liveness (who is live), Readings (the slots of a holder), Accesses, Activations and Effects (what the location
 //   does to a Place), CheckSets and Candidates (the Loans met), Checks (whether two conflict), Defaults (a default template's own rules), Locations
 //   (the driver of these);
@@ -44,8 +44,7 @@ internal sealed partial class MirBorrows(TyCtxt types, MirDataflow flow, MirMove
     private MirOrigins origins = null!; // The Origin stratum that judged the body, whose causes and classes rule W reads.
     private long view;
     private ulong views;
-    private int loanBase; // The element of Loan 0: after the per-local markers and Loose (MirBorrows.Inputs).
-    private int carried; // The marked inputs, whose own slots are those after E (MirBorrows.Inputs); 0 in a body without a specialization bound.
+    private int loanBase; // The element of Loan 0: after the per-local markers.
 
     /// <summary>What a local's marker, element <see cref="Markers"/> plus the local, is: the role table of the per-local markers (R4-M70),
     /// by the local's role (<see cref="MarkerOf"/>).</summary>
@@ -53,7 +52,6 @@ internal sealed partial class MirBorrows(TyCtxt types, MirDataflow flow, MirMove
     {
         None,
         Guard, // A guard candidate H's γ_H (E7): on the Loans issued into H; at H's EndBorrow a value that keeps it escapes (err(ended)).
-        Input, // A marked input's (MirBorrows.Inputs): at each of its positions at the entry, carried as any element; checked at its outputs.
     }
 
     /// <summary>Gets the work of the runs (A3 6.2): the pre-pass's walks, transfers, both problems' slot joins, the holders of each point
@@ -70,7 +68,6 @@ internal sealed partial class MirBorrows(TyCtxt types, MirDataflow flow, MirMove
     private Marker MarkerOf(int local) => this.body.Locals[local].Role switch
     {
         MirLocalRole.GuardCandidate => Marker.Guard,
-        _ when this.carried > 0 && this.inputOf[local] >= 0 => Marker.Input,
         _ => Marker.None,
     };
 

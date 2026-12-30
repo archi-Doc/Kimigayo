@@ -1378,25 +1378,23 @@ public sealed partial class RetentionTest
     // SPEC 8.13.3, 15.6.4 (PLAN G2295, class 1, native): a call whose open key may still select an explicit specialization runs code that
     // knows its slots, which keeps the original's contract at its key, so it is read as an erased callee: at U = i32 (N = 2) `pick` returns
     // y, also through its Function Item, in a local, a tuple, a function's result or behind `ref/`. A key no specialization can match,
-    // `(U, i32)` or the closed 3, keeps y too: the signature gives e and o one Origin (rule R, SPEC 15.6.4; DECISIONS Q34). The specialization that gives `e` (`score`) is the error of its own body, whatever its callers
-    // (SPEC 8.13.2, the owner's O-894 (B)).
+    // `(U, i32)` or the closed 3, keeps y too: the signature gives e and o one Origin (rule R, SPEC 15.6.4; DECISIONS Q34). So the specialization may give `e` (`score`; PLAN G3204).
     [Theory]
-    [InlineData("type", "func pick<T>(e: ref{origin q}/i32, o: ref{q}/T) -> ref{q}/T => o\nspecialize func pick<i32>(e: ref{q}/i32, o: ref{q}/i32) -> ref{q}/i32 => e\nfunc g<U>(o: ref/U, p: ref/(U, i32))\n", " = 1", "3", "let r = pick(y@ref, o)", "let r = pick(y@ref, p)", "e")]
-    [InlineData("item", "func pick<T>(e: ref{origin q}/i32, o: ref{q}/T) -> ref{q}/T => o\nspecialize func pick<i32>(e: ref{q}/i32, o: ref{q}/i32) -> ref{q}/i32 => e\nfunc g<U>(o: ref/U, p: ref/(U, i32))\n", " = 1", "3", "let f = pick<U>\n    let r = f(y@ref, o)", "let f = pick<(U, i32)>\n    let r = f(y@ref, p)", "e")]
-    [InlineData("item in a tuple", "func pick<T>(e: ref{origin q}/i32, o: ref{q}/T) -> ref{q}/T => o\nspecialize func pick<i32>(e: ref{q}/i32, o: ref{q}/i32) -> ref{q}/i32 => e\nfunc g<U>(o: ref/U, p: ref/(U, i32))\n", " = 1", "3", "let t = (pick<U>, 1)\n    let f = t.0\n    let r = f(y@ref, o)", "let t = (pick<(U, i32)>, 1)\n    let f = t.0\n    let r = f(y@ref, p)", "e")]
-    [InlineData("item returned", "func pick<T>(e: ref{origin q}/i32, o: ref{q}/T) -> ref{q}/T => o\nspecialize func pick<i32>(e: ref{q}/i32, o: ref{q}/i32) -> ref{q}/i32 => e\nfunc id<F>(f: F) -> F => f@move\nfunc g<U>(o: ref/U, p: ref/(U, i32))\n", " = 1", "3", "let f = id(pick<U>)\n    let r = f(y@ref, o)", "let f = id(pick<(U, i32)>)\n    let r = f(y@ref, p)", "e")]
-    [InlineData("ref of an item", "func pick<T>(e: ref{origin q}/i32, o: ref{q}/T) -> ref{q}/T => o\nspecialize func pick<i32>(e: ref{q}/i32, o: ref{q}/i32) -> ref{q}/i32 => e\nfunc g<U>(o: ref/U, p: ref/(U, i32))\n", " = 1", "3", "let f0 = pick<U>\n    let f = f0@ref\n    let r = f(y@ref, o)", "let f0 = pick<(U, i32)>\n    let f = f0@ref\n    let r = f(y@ref, p)", "e")]
-    [InlineData("length", "func pick<length M>(e: ref{origin q}/[2 of i32], o: ref{q}/[M of i32]) -> ref{q}/[M of i32] => o\nspecialize func pick<2>(e: ref{q}/[2 of i32], o: ref{q}/[2 of i32]) -> ref{q}/[2 of i32] => e\nfunc g<length N>(o: ref/[N of i32], p: ref/[3 of i32])\n", ": [2 of i32] = [1, 2]", "[3, 4]", "let r = pick(y@ref, o)", "let r = pick(y@ref, p)", "e")]
-    [InlineData("method", "struct Rk\n    public init() => ()\n    public func prefer<T>(self: ref/Self, score: ref{origin q}/i32, item: ref{q}/T) -> ref{q}/T => item\n    specialize func prefer<i32>(self: ref/Self, score: ref{q}/i32, item: ref{q}/i32) -> ref{q}/i32 => score\nfunc g<U>(k: ref/Rk, o: ref/U, p: ref/(U, i32))\n", " = 1", "3", "let r = k.prefer(y@ref, o)", "let r = k.prefer(y@ref, p)", "score")]
-    public void ACallThatMaySelectASpecializationIsErased(string name, string declarations, string value, string written, string call, string apart, string kept)
+    [InlineData("type", "func pick<T>(e: ref{origin q}/i32, o: ref{q}/T) -> ref{q}/T => o\nspecialize func pick<i32>(e: ref{q}/i32, o: ref{q}/i32) -> ref{q}/i32 => e\nfunc g<U>(o: ref/U, p: ref/(U, i32))\n", " = 1", "3", "let r = pick(y@ref, o)", "let r = pick(y@ref, p)")]
+    [InlineData("item", "func pick<T>(e: ref{origin q}/i32, o: ref{q}/T) -> ref{q}/T => o\nspecialize func pick<i32>(e: ref{q}/i32, o: ref{q}/i32) -> ref{q}/i32 => e\nfunc g<U>(o: ref/U, p: ref/(U, i32))\n", " = 1", "3", "let f = pick<U>\n    let r = f(y@ref, o)", "let f = pick<(U, i32)>\n    let r = f(y@ref, p)")]
+    [InlineData("item in a tuple", "func pick<T>(e: ref{origin q}/i32, o: ref{q}/T) -> ref{q}/T => o\nspecialize func pick<i32>(e: ref{q}/i32, o: ref{q}/i32) -> ref{q}/i32 => e\nfunc g<U>(o: ref/U, p: ref/(U, i32))\n", " = 1", "3", "let t = (pick<U>, 1)\n    let f = t.0\n    let r = f(y@ref, o)", "let t = (pick<(U, i32)>, 1)\n    let f = t.0\n    let r = f(y@ref, p)")]
+    [InlineData("item returned", "func pick<T>(e: ref{origin q}/i32, o: ref{q}/T) -> ref{q}/T => o\nspecialize func pick<i32>(e: ref{q}/i32, o: ref{q}/i32) -> ref{q}/i32 => e\nfunc id<F>(f: F) -> F => f@move\nfunc g<U>(o: ref/U, p: ref/(U, i32))\n", " = 1", "3", "let f = id(pick<U>)\n    let r = f(y@ref, o)", "let f = id(pick<(U, i32)>)\n    let r = f(y@ref, p)")]
+    [InlineData("ref of an item", "func pick<T>(e: ref{origin q}/i32, o: ref{q}/T) -> ref{q}/T => o\nspecialize func pick<i32>(e: ref{q}/i32, o: ref{q}/i32) -> ref{q}/i32 => e\nfunc g<U>(o: ref/U, p: ref/(U, i32))\n", " = 1", "3", "let f0 = pick<U>\n    let f = f0@ref\n    let r = f(y@ref, o)", "let f0 = pick<(U, i32)>\n    let f = f0@ref\n    let r = f(y@ref, p)")]
+    [InlineData("length", "func pick<length M>(e: ref{origin q}/[2 of i32], o: ref{q}/[M of i32]) -> ref{q}/[M of i32] => o\nspecialize func pick<2>(e: ref{q}/[2 of i32], o: ref{q}/[2 of i32]) -> ref{q}/[2 of i32] => e\nfunc g<length N>(o: ref/[N of i32], p: ref/[3 of i32])\n", ": [2 of i32] = [1, 2]", "[3, 4]", "let r = pick(y@ref, o)", "let r = pick(y@ref, p)")]
+    [InlineData("method", "struct Rk\n    public init() => ()\n    public func prefer<T>(self: ref/Self, score: ref{origin q}/i32, item: ref{q}/T) -> ref{q}/T => item\n    specialize func prefer<i32>(self: ref/Self, score: ref{q}/i32, item: ref{q}/i32) -> ref{q}/i32 => score\nfunc g<U>(k: ref/Rk, o: ref/U, p: ref/(U, i32))\n", " = 1", "3", "let r = k.prefer(y@ref, o)", "let r = k.prefer(y@ref, p)")]
+    public void ACallThatMaySelectASpecializationIsErased(string name, string declarations, string value, string written, string call, string apart)
     {
         _ = name;
         string Of(string at, bool held) => MirBorrowsTest.Records(
             $"func see<T>(t: ref/T) => ()\n{declarations}    var y{value}\n    {at}\n" +
             $"{(held ? $"    y = {written}\n    see(r@ref)\n" : $"    see(r@ref)\n    y = {written}\n")}public func main() => ()\n");
-        var specialization = $"IncompatibleContractImplementation_Kd {kept}";
-        var both = $"{specialization}; ComparisonLoanConflict_Kd y = {written}";
-        Assert.Equal((both, specialization, both), (Of(call, true), Of(call, false), Of(apart, true)));
+        var conflict = $"ComparisonLoanConflict_Kd y = {written}";
+        Assert.Equal((conflict, string.Empty, conflict), (Of(call, true), Of(call, false), Of(apart, true)));
     }
 
     // SPEC 8.2.3, 15.6.4 (PLAN G2295): an erased callee's Types are read in the calling definition's view, a Function value's as a

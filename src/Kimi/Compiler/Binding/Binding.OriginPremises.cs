@@ -1214,6 +1214,21 @@ public sealed partial class Binding
             var signature = node is FunctionKoto or FunctionTypeKoto or PropertyAccessorKoto ? node : HeaderGetter(node, previous);
             if (signature is not null)
             {
+                var header = signature is FunctionKoto specialized && this.specializations.TryGetValue(specialized, out var entry) ? entry : null;
+                if (header is not null && previous is not null && IsSpecializationArgument((FunctionKoto)signature, previous))
+                {
+                    this.AddHeaderPremises(environment, signature, header);
+                    continue;
+                }
+
+                foreach (var argument in header?.Arguments ?? [])
+                {
+                    if (argument is not null)
+                    {
+                        this.AddTypePremises(environment, argument, OriginPremiseRule.Input); // SPEC 8.13.2: well-formed, also where no input shows it.
+                    }
+                }
+
                 // A Function Type quantifies well-formed inputs just as a declaration does. Their intrinsic
                 // relations are assumptions only while checking that signature, never in the enclosing body.
                 for (var i = 0; i < InputCount(signature); i++)
@@ -1267,6 +1282,33 @@ public sealed partial class Binding
         environment.Premised = environment.Instance is null && from is not null ? environment.Comparison.Scope ?? this.ConstraintScope(from) : null;
         this.Assume(environment, environment.Comparison);
         this.AddProjectionPremises(environment);
+    }
+
+    // SPEC 8.13.2 (DECISIONS Q135): what stands at a specialization's Type arguments, where its header proves what the conformances need that it uses (OweConditions): the clauses that it inherits, and the
+    // well-formedness of its arguments and of its original's signature before its projections are resolved, but for what a conformance that such a Type is formed by needs.
+    private void AddHeaderPremises(OriginPremiseEnvironment environment, Koto signature, Specialization header)
+    {
+        var original = header.Original.Declaration;
+        foreach (var argument in header.Arguments)
+        {
+            Add(argument, null);
+        }
+
+        for (var i = 0; i < InputCount(signature); i++)
+        {
+            Add(this.BoundInputType(signature, i), this.BoundInputType(original, i));
+        }
+
+        Add(AssumedResult(signature), AssumedResult(original));
+        this.AddDeclarationPremises(environment, this.originDeclarations.TryGetValue(signature, out var inherited) ? inherited.Relations : default);
+
+        void Add(BoundType? type, BoundType? written)
+        {
+            if (type is not null && written is not { NamesAssociatedProjection: true })
+            {
+                this.AddTypePremises(environment, type, OriginPremiseRule.Input, OriginPremiseRules.Of(OriginPremiseRule.Evidence));
+            }
+        }
     }
 
     // R5, SPEC 15.6.1, 15.6.5, a request's alone (BeginRequest): the well-formedness of a borrow of a complete local Place, the body's
@@ -1597,9 +1639,9 @@ public sealed partial class Binding
     // `rule`, each Type entered once per environment and instance; a Type slot's item names no Origin the graph holds. A nested Function
     // Type adds none: its inputs' well-formedness is that signature's premise, proven at each call (RequireInputPremises; DECISIONS
     // R4-M137), and its result is judged where it is written (SPEC 15.3.4, 15.6.1; DECISIONS R4-M162).
-    private void AddTypePremises(OriginPremiseEnvironment environment, BoundType type, OriginPremiseRule rule)
+    private void AddTypePremises(OriginPremiseEnvironment environment, BoundType type, OriginPremiseRule rule, OriginPremiseRules except = default)
     {
-        foreach (var premise in new InputPremises(this, type, environment.Types, environment.Instance, ref environment.At, environment.Comparison))
+        foreach (var premise in new InputPremises(this, type, environment.Types, environment.Instance, ref environment.At, environment.Comparison, except))
         {
             if (premise.Longer is { } longer)
             {

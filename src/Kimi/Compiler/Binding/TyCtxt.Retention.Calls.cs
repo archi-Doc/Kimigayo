@@ -22,14 +22,6 @@ internal sealed partial class TyCtxt
     // checked, Complete afterwards, so a read while a body binds is kept apart from the whole-body one (DECISIONS: G570).
     private readonly Dictionary<RetentionKey, CallRetention> retentions = new();
 
-    // SPEC 8.13.2's bound of a verified specialization's body (Binding.SpecializationBound), per specialization, with the same lifetime: it
-    // is a record of the memo above; with the stated Types its check reads (Binding.StatedSignature) and the two questions it asks
-    // (Binding.Keeps, StatedParts).
-    private readonly Dictionary<BindingSymbol, SpecializationBound?> specializationBounds = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<(BindingSymbol Function, int Slot), BoundType?> statedSignatures = new();
-    private readonly Dictionary<(Binding.Specialization Key, StatedPart Value, bool Lent, StatedPart Place), StatedFit> statedFits = new();
-    private readonly Dictionary<(BoundType Type, BindingSymbol Function, BindingSymbol Others, BoundType Other, PairCase[] Cases), StatedPart[]> statedParts = new();
-
     // Record's fixpoint (PLAN G2301): the records being computed, in Tarjan's order (recordStack), each one's frame while it is computed
     // (recordAt), and the frame whose computation asks (recordAsker; -1: none). Empty between queries; cleared with the memo.
     private readonly List<RecordFrame> recordStack = new();
@@ -119,46 +111,10 @@ internal sealed partial class TyCtxt
             : this.ContractRetains(callee, subst, premises, cases, null, this.Solved(callee, subst));
     }
 
-    // A function's public contract as its own body reads it (Binding.ShownTypes.Own; SPEC 8.15.1), no call's: what a specialization's bound reads of its
-    // original (Binding.SpecializationBound), and A5 of a callee whose result a specialization's body takes (MirBorrows.Handed).
+    // A function's public contract as its own body reads it (Binding.ShownTypes.Own; SPEC 8.15.1), no call's: the tests of the record alone read it, and it goes
+    // with the record (PLAN G3008).
     internal CallRetention OwnRetains(BindingSymbol function)
         => this.Record(this.ContractKey(function, null, null, new(binding.ConstraintScope(function.Declaration), [], Binding.ShownTypes.Own)), null);
-
-    // SPEC 8.13.2: a verified specialization's retention bound, which A5 checks its body against (Binding.SpecializationBound); null for
-    // any other function. Memoized per specialization.
-    internal SpecializationBound? SpecializationBound(BindingSymbol? function)
-    {
-        if (binding.SpecializationOriginal(function) is null)
-        {
-            return null;
-        }
-
-        if (!this.specializationBounds.TryGetValue(function!, out var bound))
-        {
-            this.specializationBounds[function!] = bound = binding.SpecializationBound(function);
-        }
-
-        return bound;
-    }
-
-    internal StatedFit Keeps(SpecializationBound bound, StatedPart value, bool lent, StatedPart place)
-    {
-        var asked = (bound.Key, value with { Reads = 0, Place = value.Place & StatedPlace.Inside }, lent, place with { Reads = 0, Place = place.Place & StatedPlace.Inside });
-        ref var fit = ref CollectionsMarshal.GetValueRefOrAddDefault(this.statedFits, asked, out var known);
-        return known ? fit : this.statedFits[asked] = binding.Keeps(bound, value, lent, place);
-    }
-
-    internal StatedFit Converts(BoundType value, bool lent, BoundType place, ReadOnlySpan<PairCase> cases) => binding.Converts(null, value, lent, place, this.CasesOf(place, cases));
-
-    internal BoundType? StatedSignature(BindingSymbol function, int slot)
-        => this.statedSignatures.TryGetValue((function, slot), out var type) ? type : this.statedSignatures[(function, slot)] = binding.StatedSignature(function, slot);
-
-    // Two statements' parts in a Semantics case, keyed by the cases of the binders the two Types read (CasesOf).
-    internal StatedPart[] StatedParts(BindingSymbol function, BoundType type, BindingSymbol others, BoundType other, ReadOnlySpan<PairCase> cases)
-    {
-        var asked = (type, function, others, other, Cases: this.CasesOf(type, other, cases));
-        return this.statedParts.TryGetValue(asked, out var parts) ? parts : this.statedParts[asked] = binding.StatedParts(function, type, others, other, asked.Cases);
-    }
 
     // SPEC 15.6.4, 8.4 (β′, DECISIONS R4-M154): the erased signatures of the requirements that a Contract itself declares, on a Self, each
     // `(inputs) -> result` with Self and the Contract reference's bindings substituted, in the terms of the code at `scope` (Binding.CallerType;
@@ -414,10 +370,6 @@ internal sealed partial class TyCtxt
         this.numberedInstances.Clear();
         this.contracts.Clear();
         this.statedCallables.Clear();
-        this.specializationBounds.Clear();
-        this.statedSignatures.Clear();
-        this.statedFits.Clear();
-        this.statedParts.Clear();
         this.handedCallables.Clear();
         this.handing.Clear();
         binding.ForgetRecords();
