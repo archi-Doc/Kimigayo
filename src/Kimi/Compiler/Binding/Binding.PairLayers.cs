@@ -219,12 +219,12 @@ public sealed partial class Binding
     // p@follow@uniq; an exclusive receiver needs the weakest admitted Write capability. SPEC 9.6.1: a receiver whose member a base
     // declares (`projection`, the base, as for a receiver through a reference layer: AdaptInput) is the layer's target, where member
     // selection found that base, and lends the base subobject (PLAN G1122). A receiver below further layers is the through-layers row's
-    // (AdaptInput).
-    private bool TryPairReceiver(Koto source, in FixedPattern fixedPattern, BoundType actual, BindingScope scope, BoundType? projection, out BoundType adapted, out ArgumentOperationKind kind, bool record)
+    // (AdaptInput). Its class is the worst admitted case's (13.5.5, 10.2.2; an argument's: no receiver is ranked): a stored `ref/U` is
+    // Copied as it stands (Exact), an owned Place is borrowed and a `uniq/U` Reborrowed shared (Cross-Semantics).
+    private bool TryPairReceiver(Koto source, in FixedPattern fixedPattern, BoundType actual, BindingScope scope, BoundType? projection, out BoundType adapted, out ArgumentAdaptation quality, out ArgumentOperationKind kind, bool record)
     {
         var pattern = fixedPattern.Type;
-        adapted = actual;
-        kind = ArgumentOperationKind.Value;
+        (adapted, quality, kind) = (actual, ArgumentAdaptation.Exact, ArgumentOperationKind.Value);
         if (pattern.SafeReferent is not { } referent)
         {
             return false;
@@ -241,6 +241,7 @@ public sealed partial class Binding
         if (projection is not null || (!fixedPattern.NamesOpenSlot && this.ReachesReferent(target, referent)))
         {
             adapted = this.types.Reference(pattern.Semantics, projection ?? target, this.PairOrigin(source, actual, admitted));
+            quality = admitted == SemanticsMask.Ref ? ArgumentAdaptation.Exact : ArgumentAdaptation.CrossSemanticsBorrow;
             kind = projection is null ? ArgumentOperationKind.Borrow : ArgumentOperationKind.BaseBorrow;
         }
         else

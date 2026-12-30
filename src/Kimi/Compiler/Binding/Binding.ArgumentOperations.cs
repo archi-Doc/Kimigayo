@@ -497,9 +497,8 @@ public sealed partial class Binding
         // SPEC 7.3, 9.6.1, 10.2: a receiver or a fixed ref/U argument through one pair layer (several are the through-layers row's
         // below), a receiver projected to the base declaring its member as every receiver is; an exclusive borrow of an owned argument
         // keeps its explicit spelling (SPEC 15.1.5).
-        if ((receiver || pattern.Semantics == SemanticsKind.Ref) && this.TryPairReceiver(source, fixedPattern, actual, scope, reachedBase, out adapted, out kind, recordPair))
+        if ((receiver || pattern.Semantics == SemanticsKind.Ref) && this.TryPairReceiver(source, fixedPattern, actual, scope, reachedBase, out adapted, out quality, out kind, recordPair))
         {
-            quality = ArgumentAdaptation.CrossSemanticsBorrow;
             return true;
         }
 

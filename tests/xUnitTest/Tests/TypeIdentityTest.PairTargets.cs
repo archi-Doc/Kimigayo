@@ -11,7 +11,9 @@ public partial class TypeIdentityTest
 {
     private const string PairTargets = "struct Point\n    public var x: i32\n    public init(x: i32) => self.x = x\n    public func twice(self: ref/Self) -> i32 => self.x * 2\n" +
         "    public func grow(self: uniq/Self) => self.x += 10\nenum Light\n    Off\n    On(i32)\nopen struct Animal\n    public var legs: i32\n    public init(legs: i32) => self.legs = legs\n" +
-        "struct Dog : Animal\n    public init() : base(4) => ()\nfunc through<W>(w: ref{origin o}/W) -> ref{o}/W => w@move\n";
+        "struct Dog : Animal\n    public init() : base(4) => ()\nfunc through<W>(w: ref{origin o}/W) -> ref{o}/W => w@move\n" +
+        "func look(x: ref/Array<i32>) -> i32 => 1\nfunc look<W>(x: ref/W) -> i32 => 2\nstruct Tool<T>\n    public init() => ()\n" +
+        "    public func look(self: ref/Self, x: ref/T) -> i32 => 1\n    public func look<W>(self: ref/Self, x: ref/W) -> i32 => 2\n";
 
     // Fail-before: a false error at the use, CheckFaulted_Kd for the iteration and InternalInvariant_Kd for `a + 1`; `-a` alone was read.
     [Theory]
@@ -64,6 +66,21 @@ public partial class TypeIdentityTest
     public void ABarePairLayerIsBorrowedAtAnOpenReference(string signature, string premises, string body, string codes)
         => Assert.Equal(codes, PairTargetCodes($"func f<s/T>{signature}\n    {premises}\n    {body}\n"));
 
+    // SPEC 13.5.5, 10.2.2, 10.4 step 1: a pair layer ranks by its worst admitted case. A stored `ref/X` is Copied as it stands, Exact, so it prefers
+    // `ref/X` to `ref/W`, as a plain `ref/X` does; an owned Place's borrow and a `uniq/X`'s shared Reborrow are of the slot borrow's class, and `ref/X`
+    // beside `ref/(s/X)` is ambiguous (fail-before: `s is ref`, Tool's in every form).
+    [Theory]
+    [InlineData("(a: s/Array<i32>, like: s/T) -> i32", "s is ref", "return look(a)", "")]
+    [InlineData("(a: s/T) -> i32", "s is ref\n    T is Array<i32>", "return look(a)", "")]
+    [InlineData("(a: s/T, tool: ref/Tool<T>) -> i32", "s is ref", "return tool.look(a)", "")]
+    [InlineData("(a: s/T, tool: ref/Tool<T>) -> i32", "s is uniq", "return tool.look(a)", "AmbiguousBinding_Kd")]
+    [InlineData("(a: s/Array<i32>, like: s/T) -> i32", "s is uniq", "return look(a)", "AmbiguousBinding_Kd")]
+    [InlineData("(a: s/Array<i32>, like: s/T) -> i32", "s is ref or uniq", "return look(a)", "AmbiguousBinding_Kd")]
+    [InlineData("(a: s/Array<i32>, like: s/T) -> i32", "s is owner or ref", "return look(a)", "AmbiguousBinding_Kd")]
+    [InlineData("(a: s/Array<i32>, like: s/T) -> i32", "s is value or valueborrow", "return look(a@follow@ref)", "")]
+    public void APairLayerRanksByItsWorstAdmittedCase(string signature, string premises, string body, string codes)
+        => Assert.Equal(codes, PairTargetCodes($"func f<s/T>{signature}\n    {premises}\n    {body}\n"));
+
     [Fact]
     public void NamedPairTargetsExecute()
     {
@@ -74,11 +91,12 @@ public partial class TypeIdentityTest
             "func level<s/T>(light: s/T) -> i32\n    s is ref\n    T is Light\n    return match light\n        .On(let x) => x\n        .Off => 0\n" +
             "func legs<s/T>(pet: s/T) -> i32\n    s is ref or uniq\n    T is obj/Animal\n    return if pet is Dog => pet.legs else => 0\n" +
             "func change<s/T, t/U>(items: s/T, point: t/U)\n    s is uniq\n    T is Array<i32>\n    t is uniq\n    U is Point\n    items.append(9)\n    items[0] = 5\n    point.x = 5\n    point.grow()\n" +
+            "func pick<s/T>(items: s/T, same: s/Array<i32>) -> i32\n    s is ref\n    T is Array<i32>\n    return look(items) * 10 + look(same)\n" +
             "var v: Array<i32> = [1, 2, 3]\nvar p = Point.init(1)\nvar n = 5\nvar pet: obj/Animal = Dog.init()@obj@obj/Animal\nlet two = (3, 4)\nlet light = Light.On(7)\n" +
             "change(v@uniq, p@uniq)\n" +
             "Console.writeLine(\"\\(total(v@ref)) \\(total(v@uniq)) \\(total(v@move)) \\(p.twice())\")\n" +
-            "Console.writeLine(\"\\(sum(two@ref)) \\(next(n@uniq)) \\(next(n)) \\(level(light@ref)) \\(legs(pet@ref)) \\(legs(pet@uniq))\")";
-        ScalarEmissionTest.EmitFixture("TypeIdentityPairTargets", Source, "519 519 519 30\n7 -4 -4 7 4 4\n");
+            "Console.writeLine(\"\\(sum(two@ref)) \\(next(n@uniq)) \\(next(n)) \\(level(light@ref)) \\(legs(pet@ref)) \\(legs(pet@uniq)) \\(pick(v@ref, v@ref))\")";
+        ScalarEmissionTest.EmitFixture("TypeIdentityPairTargets", Source, "519 519 519 30\n7 -4 -4 7 4 4 11\n");
     }
 
     // The form of a pair layer over a named target is interned once: a warm rebind of its uses allocates nothing.
