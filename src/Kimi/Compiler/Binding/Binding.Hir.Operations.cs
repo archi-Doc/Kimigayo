@@ -219,7 +219,8 @@ public sealed partial class Binding
                 return HirPosition.Replaced;
             }
 
-            var form = this.FormPosition(node, parent, parentOp, position & ~HirPosition.Covered);
+            // What a group holds is covered as the group is: `(g@follow)()` calls the callable that `g@follow()` does.
+            var form = this.FormPosition(node, parent, parentOp, parent is ParenthesizedKoto ? position : position & ~HirPosition.Covered);
             return parentOp != HirOp.Error || (form == HirPosition.Evaluated && this.Keeps(node, parent!)) ? form : HirPosition.Replaced;
         }
 
