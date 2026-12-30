@@ -14,6 +14,7 @@ public sealed partial class Binding
     private readonly List<BoundEnumCase?> storedCases = new();
     private readonly List<BoundType> enumPayloadTypes = new();
     private readonly TypeMemo<BoundType, BoundType?> completedParts = new(); // CompleteProjections' results.
+    private HiddenOrigins? hiddenOrigins; // PrepareStorage's walk, one per Binding; none before a conformance clause declares an Origin (OmittedOrigin).
 
     // The stored Types of a struct or enum instance: its declaration's base, Fields and Case payloads under the instance's
     // substitution. They are substituted once per pass after PrepareStorage refilled the declaration, and on every request before; an
@@ -494,6 +495,11 @@ public sealed partial class Binding
         }
 
         this.storedFields.Clear(); // The step's scratch is empty at its end (PLAN G949 S1-e's rule).
+        foreach (var container in this.storageDeclarations)
+        {
+            this.hiddenOrigins?.Judge(container);
+        }
+
         this.ValidateEnumProjections();
     }
 

@@ -22,7 +22,7 @@ public partial class KimiLibraryShapeTest
     [
         ("a call", TwoPicks + "func use(x: ref/Option<i32>) -> string\n    let r = pick(x)\n    return r@move\n"),
         ("a function reference", "func pick<T>(value: ref/T) -> i32\n    T is Owned\n    return 1\nfunc use() -> i32\n    let f: (ref/Result<i32, i32>) -> i32 = pick\n    return 0\n"),
-        ("a Function Item", TwoPicks + "func use() -> string\n    let f = Intrinsics.makeRc<i32>\n    let r = pick(f)\n    return r@move\n"),
+        ("a Function Item", TwoPicks + "func use() -> string\n    let f = Raw.allocate<i32>\n    let r = pick(f)\n    return r@move\n"),
         ("a call in an argument", TwoPicks + "func take(x: i32) -> i32 => x\nfunc take(x: string, tag: i32 = 0) -> string => x@move\nfunc use(x: ref/FromEnd<i32>) -> string\n    let r = take(pick(x))\n    return r@move\n"),
         ("a value call's argument", TwoPicks + "func use<F>(f: F, x: ref/RangeIterator<i32>) -> i32\n    F is Callable<(string) -> i32>\n    return f(pick(x))\n"),
         ("an operator's conformance", "struct M<T>\n    Self is Addable<i64>\n    Self is Addable<i32> when T is Owned\n        associate Addable<i32>.Output is i32\n        public func added(self: ref/Self, right: ref/i32) -> i32 => 1\n    associate Addable<i64>.Output is string\n    public let v: T\n    public init(v: T) => self.v = v@move\n    public func added(self: ref/Self, right: ref/i64) -> string => \"two\"\nfunc use(v: Range<i32, i32>, k: i32) -> i32\n    let m = M.init(v@move)\n    return m + k\n"),

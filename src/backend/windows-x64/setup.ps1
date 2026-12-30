@@ -6,7 +6,7 @@
 # imports one; PLAN G1175, G1231), and an existing root's DLLs stay. The last step checks the root (check-toolchain.ps1).
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)] [string] $LlvmRoot,
+    [ValidateNotNullOrEmpty()] [string] $LlvmRoot,
     [string] $ToolchainRoot = ''
 )
 $ErrorActionPreference = 'Stop'
@@ -15,6 +15,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '../../Tatara/identity.ps1')
 $ToolchainRoot = Resolve-KimiToolchainRoot $ToolchainRoot
 $profile = Read-KimiWindowsProfile
+$LlvmRoot = Get-KimiLlvmRoot $LlvmRoot
 $source = Join-Path $LlvmRoot 'bin'
 if (-not (Test-Path -LiteralPath $source -PathType Container)) {
     throw "LLVM bin not found: $source. Pass -LlvmRoot <the LLVM $($profile.llvmVersion) archive, extracted> (its bin, lib and include)."

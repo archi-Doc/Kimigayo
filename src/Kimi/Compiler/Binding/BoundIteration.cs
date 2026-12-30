@@ -42,6 +42,7 @@ internal sealed class BoundIteration
 
     internal InvocationKoto Next { get; }
 
+    // The decomposition written as a match, its plan's Owner: a record shows a Borrow of the item's own Place by its text.
     internal MatchKoto Match { get; }
 
     internal IdentifierNameKoto Item { get; }

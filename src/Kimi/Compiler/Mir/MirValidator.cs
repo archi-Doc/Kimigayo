@@ -63,8 +63,8 @@ internal enum MirViolation : byte
     // Deref; a default template's slot step is the slot itself, and an inline default copy is its template's check (W1 rule 1).
 }
 
-/// <summary>A validator finding: its rule and the syntax of its statement, terminator or local, else the body's. The build reports it
-/// as <c>InternalInvariant_Kd</c>.</summary>
+/// <summary>A validator finding: its rule and the syntax of its statement, terminator or local, else the body's. The build records it
+/// as <c>InternalInvariant_Kd</c> (<see cref="MirProgram.Found"/>).</summary>
 /// <param name="Rule">The rule.</param>
 /// <param name="Subject">The syntax.</param>
 internal readonly record struct MirFinding(MirViolation Rule, SourceRef Subject);

@@ -6,18 +6,18 @@ namespace Kimi.Compiler.Backend;
 
 // The handle operations of FunctionCodegen (IMPL 21.1.3, SPEC 13.6.1-13.6.4, 16.3.3, 22.5.1; R5 plans C6a, C6b; DECISIONS R5-M74, R5-M110,
 // R5-M112), the intrinsic rows whose writer is Create, Clone or Test, and an owning handle's release, its glue row (Release). A creation
-// (makeObj, makeRc, makeArc, an Item of their function called or erased, and a case adaptation whose case creates, Creation) calls its
-// payload descriptor's factory, the target of its site (ModuleCodegen.Factory), with the static control value of the result handle's
-// counting (ObjectRuntime.InitialControl: obj 0, rc and arc 2), and a clone the runtime's retain of the result handle's counting, which
-// allocates nothing; both are routine rows (FunctionCodegen.Intrinsics' Routine), at their call's location (SPEC 22.5.1: an allocation or a
-// count failure reports the invoking expression, through a function value that call). A runtime Type test compares the object of an object
-// borrow, its header (Header), with its target's number in the module (ModuleCodegen.Token of the target's identity in the item's
-// instance); a target on no Generated descriptor's chain is false without a call: SPEC 13.6.4 admits a struct target only, which an
-// object supports exactly when it is its Dynamic Type or a base on that Type's chain, every runtime object comes from a Generated
-// creation, whose chain is numbered, and the tokens are module-local (IMPL 21.1.3). An object borrow is its payload's address, so its
-// Deref is a borrow's (FunctionCodegen.Places) and an upcast keeps its value (FunctionCodegen.Casts). A call through a virtual slot
-// (SPEC 6.4.3; DECISIONS R5-M114) calls the slot's entry in the virtual table of its receiver's object: the header, the descriptor
-// there, its table at ObjectRuntime.TableOffset (EntryOf), the one callee value the slot makes.
+// (makeObj, makeRc, makeArc, and a case adaptation whose case creates, Creation) calls its payload descriptor's factory, the target of its
+// site (ModuleCodegen.Factory), with the static control value of the result handle's counting (ObjectRuntime.InitialControl: obj 0, rc and
+// arc 2), and a clone the runtime's retain of the result handle's counting, which allocates nothing; both are routine rows
+// (FunctionCodegen.Intrinsics' Routine), at their call's location (SPEC 22.5.1: an allocation or a count failure reports the invoking
+// expression). A runtime Type test compares the object of an object borrow, its header (Header), with its target's number in the module
+// (ModuleCodegen.Token of the target's identity in the item's instance); a target on no Generated descriptor's chain is false without a
+// call: SPEC 13.6.4 admits a struct target only, which an object supports exactly when it is its Dynamic Type or a base on that Type's
+// chain, every runtime object comes from a Generated creation, whose chain is numbered, and the tokens are module-local (IMPL 21.1.3). An
+// object borrow is its payload's address, so its Deref is a borrow's (FunctionCodegen.Places) and an upcast keeps its value
+// (FunctionCodegen.Casts). A call through a virtual slot (SPEC 6.4.3; DECISIONS R5-M114) calls the slot's entry in the virtual table of its
+// receiver's object: the header, the descriptor there, its table at ObjectRuntime.TableOffset (EntryOf), the one callee value the slot
+// makes.
 internal sealed partial class FunctionCodegen
 {
     // SPEC 13.6.2: a creation's routine (above) and its slot-less value; null, with InternalInvariant_Kd, for a target that is no descriptor

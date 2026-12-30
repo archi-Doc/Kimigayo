@@ -91,6 +91,32 @@ public partial class ApplicabilityChainRegressionTest
         "func takeBoth(v: (Reader<ref{origin e}/i32>, Option<ref{e}/i32>), y: ref{e}/i32) -> i32 => 0\n" +
         "func take(r: Reader<ref{origin e}/i32>, y: ref{e}/i32) -> i32 => 0\nfunc takeValue(v: Option<ref{origin e}/i32>, y: ref{e}/i32) -> i32 => 0\nfunc f(c: bool, r: ref/i32, w: ref/i32, n: ref/i32, h: Cell<ref{origin p}/i32>, i: Cell<ref{n}/i32>) -> i32\n";
 
+    private const string ResultPlaces = "func three<T>(x: Option<T>, o: ref{origin q}/i32) -> (Reader<T>, Option<T>, ref{q}/i32) => $abort(\"no\")\nfunc turned<T>(x: Option<T>, o: ref{origin q}/i32) -> (Option<T>, Reader<T>, ref{q}/i32) => $abort(\"no\")\n" +
+        "func readers<T>(x: Option<T>, y: T) -> (Reader<T>, Reader<T>) => $abort(\"no\")\nfunc none<T>() -> (Reader<T>, Reader<T>) => $abort(\"no\")\n" +
+        "func opt<T>(v: T) -> Option<T> => .Some(v@move)\nfunc given(r: Reader<ref{origin e}/i32>, y: ref{e}/i32) -> ref{e}/i32 => y\n" + SlotBounds;
+
+    private const string Handlers = "struct Log\n    public let name: i32\nstruct Handler<T>\n    public let target: T\n    public let run: (T) -> i32\n    public init(target: T, run: (T) -> i32)\n        self.target = target@move\n        self.run = run@move\n" +
+        "func write(log: ref/Log) -> i32 => log.name\nfunc apart(a: ref/Log, b: ref/Log) -> i32 => a.name - b.name\n";
+
+    private const string Names = Handlers + "func nameOf(log: ref/Log) -> ref/i32 => log.name@ref\nfunc nameOr<T, R>(first: Option<T>, f: (T) -> R, g: (T) -> R, other: Option<R>) -> R => $abort(\"no\")\n" +
+        "func nameOpt<T, R>(first: Option<T>, f: (T) -> R, other: Option<R>) -> Option<R> => $abort(\"no\")\nfunc nameIn<T, R>(place: ref/Log, first: Option<T>, f: (T) -> R, other: Option<R>) -> ref{place}/Option<R> => $abort(\"no\")\n" +
+        "func nameBeside<T, R>(first: Option<T>, f: (T) -> R, other: Option<R>) -> (R, T) => $abort(\"no\")\nfunc of(c: bool, main: ref/Log, spare: ref/Log, other: ref/i32) -> i32\n";
+
+    private const string Pairs = "struct Log\n    public let name: i32\n    public init(name: i32) => self.name = name\n" +
+        "func keep<s/T, X>(key: s{origin d}/T, first: Option<X>) -> (s{d}/T, Option<X>)\n    s is owner or ref\n    return $abort(\"no\")\n" +
+        "func keepOf<s/T, X>(key: s{origin d}/T, first: X, other: Option<X>) -> (s{d}/T, Option<X>)\n    s is owner or ref\n    return $abort(\"no\")\n" +
+        "func under<s/T, X>(key: s{origin d}/T, first: Option<X>) -> s{d}/Option<X>\n    s is owner or ref\n    return $abort(\"no\")\n" +
+        "func of(c: bool, count: i64, key: ref/i64, main: ref/Log, spare: ref/Log) -> i32\n    var own = Log.init(1)\n";
+
+    private const string Limits = "struct Log\n    public let name: i32\nfunc pick<T, R>(first: Option<T>, f: (T) -> R, other: Option<R>) -> R => $abort(\"no\")\n" +
+        "func use(c: bool, main: ref{origin om}/Log, count: ref{origin oc}/i32, limit: ref{origin ol}/i32, other: ref{origin oo}/i32, x: ref{origin w}/i32, y: ref{origin v}/i32, " +
+        "read: (ref/Log) -> (ref/i32, ref{ol}/i32)) -> (ref{w}/i32, ref{v}/i32)\n";
+
+    private const string Cells = "struct Log\n    public let name: i32\n    public init(name: i32) => self.name = name\nstruct Arena\n    public let size: i32\n    public init(size: i32) => self.size = size\n    public func put<T>(self: ref/Self, first: Option<T>) -> ref{self}/Option<T> => $abort(\"no\")\n" +
+        "struct Watch<T> {origin source}\n    public let owner: ref{source}/Log\n    public let last: Option<ref{source}/T>\n    public init(owner: ref{source}/Log)\n        self.owner = owner\n        self.last = .None\n" +
+        "func cell<T>(arena: ref/Arena, first: Option<T>) -> ref{arena}/Option<T> => $abort(\"no\")\nfunc cellOf<T>(arena: ref/Arena, first: T, other: Option<T>) -> ref{arena}/Option<T> => $abort(\"no\")\n" +
+        "func watch<T>(owner: ref{origin q}/Log, first: Option<T>) -> Watch<T>{q} => $abort(\"no\")\nfunc look(c: ref/Option<ref{origin e}/Log>) -> i32 => 0\nfunc of(c: bool, arena: ref/Arena, main: ref/Log, spare: ref/Log) -> i32\n    var own = Log.init(1)\n";
+
     private const string ReferenceCases = "func identity<T>(value: T) -> T => value@move\nfunc kr1(x: ref/Option<i64>) -> i32 => 0\nfunc kb1(x: ref/i64) -> i32 => 0\nfunc w(n: ref/i64, m: i64) -> i32\n";
 
     private const string ExpectedReferents = "struct Box<T>\n    public let value: T\n    public init(value: T) => self.value = value@move\nfunc wrap<T>(value: T) -> Box<T> => Box.init(value@move)\nfunc inspectBox(box: ref/Box<i64>) -> () => ()\nfunc w() -> i32\n";
@@ -1494,9 +1520,11 @@ public partial class ApplicabilityChainRegressionTest
         CompilationTestHelper.AssertRecordsAtLines(form, SlotBounds + $"    let z = {call}\n    return byv(z@move)\n()", $"ComparisonLoanConflict_Kd: let z = {call}");
     }
 
-    // SPEC 10.8, 15.3.6 ("a result reverses the bound"; PLAN G3958, G1862): the expected result alone gives the slot its Type; where the declared
-    // result names it only contravariantly, that Type is an upper bound that meets the waiting argument's. Named covariantly too, the slot keeps the
-    // expected Type, which the waiting argument must outlive, in a call that itself waits the enclosing call's own region.
+    // SPEC 10.8, 15.3.6 ("a result reverses the bound"; PLAN G3966, G3958, G1862): each position of the declared result bounds the Origin that stands
+    // there, beside the arguments: a contravariant one from above, a covariant one from below. The waiting argument's bound is an upper one too, so an Origin
+    // that has a lower one keeps the expected Type's, which the argument must outlive, in a call that itself waits the enclosing call's own region. A
+    // nested call that is typed by itself is solved first and takes no bound of the enclosing one (15.6.4 step 3). An Origin that nothing bounds before the
+    // waiting argument (`omitted-alone`) is the call's region alone, which that argument's Loans enter.
     [Theory]
     [InlineData("upper", "let a: Reader<ref{n}/i32> = reader(.Some(w))", "")]
     [InlineData("lower", "let a: Option<ref{n}/i32> = value(.Some(w))", "UnprovenOriginRelation_Kd: let a: Option<ref{n}/i32> = value(.Some(w))")]
@@ -1507,8 +1535,95 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("upper-nested", "let a = take(reader(.Some(w)), n)", "")]
     [InlineData("upper-and-lower-nested", "let a = takeBoth(both(.Some(w)), n)", "")]
     [InlineData("lower-nested", "let a = takeValue(value(.Some(w)), n)", "")]
-    public void AnExpectedResultBoundsASlotFromAboveWhereEveryPositionIsContravariant(string form, string statement, string records)
-        => CompilationTestHelper.AssertRecordsAtLines(form, SlotBounds + $"    {statement}\n    return 0\n()", records);
+    [InlineData("upper-at-a-typed-argument", "let o: Option<ref{w}/i32> = .Some(w)\n    let a: Reader<ref{n}/i32> = reader(o)", "")]
+    [InlineData("a-bound-of-each-kind", "let a: (Reader<ref{n}/i32>, Option<ref{w and n}/i32>, ref{n}/i32) = three(.Some(w), n)", "")]
+    [InlineData("a-bound-of-each-kind-turned", "let a: (Option<ref{w and n}/i32>, Reader<ref{n}/i32>, ref{n}/i32) = turned(.Some(w), n)", "")]
+    [InlineData("beside-an-omitted-origin", "let a: (Reader<ref{w and n}/i32>, Reader<ref/i32>) = readers(.Some(w), r)", "")]
+    [InlineData("omitted-alone", "var v: i32 = 5\n    let a: Option<ref/i32> = value(.Some(v@ref))\n    _ = byv(a)\n    v = 6", "")]
+    [InlineData("omitted-alone-and-lent", "var v: i32 = 5\n    let a: Option<ref/i32> = value(.Some(v@ref))\n    v = 6\n    _ = byv(a)", "ComparisonLoanConflict_Kd: v = 6")]
+    [InlineData("no-argument", "let a: (Reader<ref{n}/i32>, Reader<ref{w and n}/i32>) = none()", "")]
+    [InlineData("upper-nested-and-given-back", "let a: ref{n}/i32 = given(reader(.Some(w)), n)", "")]
+    [InlineData("upper-nested-typed-by-itself", "let a: ref{n}/i32 = given(reader(opt(w)), n)", "UnprovenOriginRelation_Kd: let a: ref{n}/i32 = given(reader(opt(w)), n)")]
+    public void EachPositionOfAnExpectedResultGivesItsBound(string form, string statement, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, ResultPlaces + $"    {statement}\n    return 0\n()", records);
+
+    // SPEC 10.8, 15.3.6 (PLAN G3966): a value kept beside a function of it. The function's Type accepts any region and the value outlives the one that the
+    // expected Type names, so the slot takes that region; a value that does not outlive it is refused at the argument.
+    [Theory]
+    [InlineData("either-value", "func of(quiet: bool, main: ref/Log, spare: ref/Log) -> Handler<ref/Log>\n    if quiet\n        return Handler.init(spare, write)\n    return Handler.init(main, write)", "")]
+    [InlineData("function", "func of(log: ref/Log, title: ref/string) -> Handler<ref/Log> => Handler.init(log, write)", "")]
+    [InlineData("method", "struct App {origin l}\n    public let log: ref{l}/Log\n    public func handler(self: ref/Self) -> Handler<ref/Log> => Handler.init(self.log, Logs.show)\ngroup Logs\n    public func show(log: ref/Log) -> i32 => log.name", "")]
+    [InlineData("array", "func of(main: ref/Log, spare: ref/Log) -> i32\n    let table: Array<Handler<ref{main and spare}/Log>> = [Handler.init(main, write), Handler.init(spare, write)]\n    return 0", "")]
+    [InlineData("argument", "func add(table: uniq/Array<Handler<ref{origin t}/Log>>, log: ref{origin l}/Log)\n    l outlives t\n    let h: Handler<ref{t}/Log> = Handler.init(log, write)\n    table.append(h@move)", "")]
+    [InlineData("comparer", "struct Nearer<T>\n    public let pivot: T\n    public let distance: (T, T) -> i32\nfunc nearerTo<T>(pivot: T, distance: (T, T) -> i32) -> Nearer<T> => $abort(\"no\")\nfunc order(logs: ref/Array<Log>, pivot: ref/Log) -> Nearer<ref/Log> => nearerTo(pivot, apart)", "")]
+    [InlineData("callback", "func job<T>(on: T, run: (T) -> i32) -> ((T) -> i32, T) => (run@move, on@move)\nfunc of(main: ref/Log, spare: ref/Log) -> ((ref{main and spare}/Log) -> i32, ref{main and spare}/Log) => job(main, write)", "")]
+    [InlineData("pair", "func any<W>(w: W) -> i32 => 1\nfunc keep<s/T>(x: s/T) -> Handler<s/T> => Handler.init(x@move, any)\nfunc of(log: ref/Log, title: ref/string) -> Handler<ref/Log> => keep(log)", "")]
+    [InlineData("method-of-a-generic", "struct Store<K>\n    public let key: K\n    public func handler<U>(self: ref/Self, value: U, run: (U) -> i32) -> (Handler<U>, ref{self}/K) => (Handler.init(value@move, run@move), self.key@ref)\nfunc of(s: ref/Store<i32>, a: ref/Log) -> (Handler<ref{a and s}/Log>, ref{s}/i32) => s.handler(a, write)", "")]
+    [InlineData("another-value", "func of(main: ref/Log, spare: ref/Log) -> Handler<ref{spare}/Log> => Handler.init(main, write)", "UnprovenOriginRelation_Kd: func of(main: ref/Log, spare: ref/Log) -> Handler<ref{spare}/Log> => Handler.init(main, write)")]
+    public void AValueIsKeptBesideAFunctionOfItForTheExpectedRegion(string form, string declarations, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, Handlers + declarations + "\n()", records);
+
+    // SPEC 10.8, 15.3.6, 15.6.4 step 3 (PLAN G3966): a declared result that holds the slot's Type under the callee's own Origin, `ref{arena}/Option<T>`, asks that
+    // the slot's Origin outlives it. That fixes nothing in the slot: the waiting argument's Loans enter the slot's region, and the callee's Origin lies within it.
+    [Theory]
+    [InlineData("value", "let k: ref/Option<ref/Log> = cell(arena, .Some(main))", "")]
+    [InlineData("none", "let k: ref/Option<ref/Log> = cell(arena, .None)", "")]
+    [InlineData("selection", "let k: ref/Option<ref/Log> = cell(arena, if c => .Some(main) else => .Some(spare))", "")]
+    [InlineData("selection-beside-a-value", "let k: ref/Option<ref/Log> = cellOf(arena, main, if c => .Some(spare) else => .None)", "")]
+    [InlineData("method", "let k: ref/Option<ref/Log> = arena.put(.Some(main))", "")]
+    [InlineData("origin-argument", "let k: Watch<ref/Log> = watch(main, .Some(spare))", "")]
+    [InlineData("lent", "let k: ref/Option<ref/Log> = cell(arena, .Some(own@ref))\n    own = Log.init(2)\n    _ = look(k)", "ComparisonLoanConflict_Kd: own = Log.init(2)")]
+    public void ACalleesOriginAroundAWaitingSlotLiesWithinItsRegion(string form, string statement, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, Cells + $"    {statement}\n    return own.name\n()", records);
+
+    // SPEC 8.1.2, 10.8, 15.3.6 (PLAN G3966): each place of a declared result bounds the slots beside or below a pair layer too, which has the binder that
+    // the argument fixed.
+    [Theory]
+    [InlineData("owner", "let r: (i64, Option<ref/Log>) = keep(count, .Some(main))", "")]
+    [InlineData("borrow", "let r: (ref/i64, Option<ref/Log>) = keep(key, .Some(main))", "")]
+    [InlineData("owner-around-the-slot", "let r: Option<ref/Log> = under(count, .Some(main))", "")]
+    [InlineData("borrow-around-the-slot", "let r: ref/Option<ref/Log> = under(key, .Some(main))", "")]
+    [InlineData("borrow-beside-a-selection", "let r: (ref/i64, Option<ref/Log>) = keepOf(key, main, if c => .Some(spare) else => .None)", "")]
+    [InlineData("lent", "let r: (i64, Option<ref/Log>) = keep(count, .Some(own@ref))\n    own = Log.init(2)\n    let kept = r@move", "ComparisonLoanConflict_Kd: own = Log.init(2)")]
+    public void AResultsPairLayerHasItsArgumentsBinderBesideASlot(string form, string statement, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, Pairs + $"    {statement}\n    return own.name\n()", records);
+
+    // SPEC 15.3.6, 15.6.5 (PLAN G3966): the waiting `Box.init(.None)` gives y a value: its result's exclusive layer around `ref{q}` fixes the call's inner region at q, and y lies
+    // within the outer one, which the layer bounds by q. So w, whose a is not known to outlive q, does not fit a later Type that names y. A `.None` alone gives y no bound.
+    [Theory]
+    [InlineData("cell-beside-a-call", "let b: (Option<D{origin y}>, Box<Option<s{y}/ref{q}/i32>>) = (.None, Box.init(.None))\n    let e: Box<Option<s{y}/ref{q}/i32>> = Box.init(.Some(w@move))", "UnprovenOriginRelation_Kd: let e: Box<Option<s{y}/ref{q}/i32>> = Box.init(.Some(w@move))")]
+    [InlineData("option-beside-a-call", "let b: (Option<D{origin y}>, Box<Option<s{y}/ref{q}/i32>>) = (.None, Box.init(.None))\n    let e: Option<s{y}/ref{q}/i32> = .Some(w@move)", "UnprovenOriginRelation_Kd: let e: Option<s{y}/ref{q}/i32> = .Some(w@move)")]
+    [InlineData("cell", "let b: Option<D{origin y}> = .None\n    let e: Box<Option<s{y}/ref{q}/i32>> = Box.init(.Some(w@move))", "")]
+    [InlineData("option-through-a-local", "let b: Option<D{origin y}> = .None\n    let v = Option<s{a}/ref{q}/i32>.Some(w@move)\n    let e: Option<s{y}/ref{q}/i32> = v@move", "")]
+    public void AWaitingCallGivesALocalsRegionAValue(string form, string statements, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, "struct D {origin s}\n    public let v: ref{s}/i32\nstruct Box<X>\n    public let item: X\n    public init(item: X) => self.item = item@move\nfunc f<s/T>(q: ref/i32, w: s{origin a}/ref{q}/i32) -> ()\n    s is owner or uniq\n    " + statements + "\n()", records);
+
+    // SPEC 10.8, 15.3.6 (PLAN G3966): each place of a slot has its own bounds in every solve of the call. The function's per-call Origin stands at the first
+    // place, which the waiting part alone bounds from above, and its fixed one at the second.
+    [Theory]
+    [InlineData("each-place", "om outlives w\n    oc outlives w\n    ol outlives v\n    oo outlives v", "")]
+    [InlineData("the-first-place's", "om outlives w\n    ol outlives v\n    oo outlives v", "UnprovenOriginRelation_Kd: return pick(.Some(main), read@move, if c => .Some((count, other)) else => .None)")]
+    [InlineData("the-second-place's", "om outlives w\n    oc outlives w\n    ol outlives v", "UnprovenOriginRelation_Kd: return pick(.Some(main), read@move, if c => .Some((count, other)) else => .None)")]
+    public void EachPlaceOfAWaitingSlotKeepsItsOwnBounds(string form, string relations, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, Limits + $"    {relations}\n    return pick(.Some(main), read@move, if c => .Some((count, other)) else => .None)\n()", records);
+
+    // SPEC 15.3.6 (PLAN G3966): the functions alone bound the result's slot, by the Origin of their input, which has no candidate before the waiting
+    // arguments: both slots share the one region, whose bounds each waiting part gives.
+    [Theory]
+    [InlineData("two-functions", "let name = nameOr(.Some(main), nameOf, nameOf, .Some(other))\n    return name@follow")]
+    [InlineData("two-functions-beside-a-selection", "let name = nameOr(.Some(main), nameOf, nameOf, if c => .Some(other) else => .None)\n    return name@follow")]
+    [InlineData("function-in-a-result", "let names: Option<ref/i32> = nameOpt(.Some(main), nameOf, .Some(other))\n    let kept: Option<ref{main and other}/i32> = names@move\n    return 0")]
+    [InlineData("function-in-a-cell", "let names: ref/Option<ref/i32> = nameIn(spare, .Some(main), nameOf, .Some(other))\n    return 0")]
+    [InlineData("function-in-a-pair", "let named: (ref/i32, ref/Log) = nameBeside(.Some(main), nameOf, if c => .Some(other) else => .None)\n    return 0")]
+    public void ASlotThatFunctionsOfAWaitingValueBoundSharesItsRegion(string form, string statements)
+        => CompilationTestHelper.AssertRecordsAtLines(form, Names + $"    {statements}\n()", string.Empty);
+
+    // SPEC 10.8, 15.3.6 (PLAN G3966): the waiting constructor's result bounds Z from below by the outer call's own region.
+    [Fact]
+    public void AWaitingConstructorsResultBoundsItsSlotByTheOuterCallsRegion()
+        => CompilationTestHelper.BindSuccess("struct Sf<T, R>\n    public let call: (T) -> R\n    public init(call: (T) -> R) => self.call = call@move\nfunc idw<W>(m: W) -> W => m@move\nfunc mf<W, V>(m: W, o: Sf<W, V>) -> V => o.call(m@move)\n" +
+            "func ro<X, Z, R>(f: (X, Sf<Z, R>) -> R, g: Sf<Z, R>, x: X, z: Z, r: R) -> R => f(x@move, g@move)\n" +
+            "func g(x: ref{origin a}/i32) -> i32\n    var v: i32 = 5\n    let t = ro(mf, Sf.init(idw), v@ref, x, x)\n    let n = t@follow\n    v = 6\n    return n\n()");
 
     // SPEC 10.5.3, 10.8, 3.6 (Q-1727): a value of a generic function called in that function's own body has no Type slot to open: the T of its
     // signature is the caller's own, which a waiting argument names as any fixed Type, a typed argument beside it or none.
@@ -1519,4 +1634,38 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("kept", "n: ref{origin e}/i32, b: Array<T>", "ref{e}/i32", "let r = f(5, [])\n    _ = r + 1\n    return n", "ComparisonLoanConflict_Kd: let r = f(5, [])")]
     public void AValueCallOfTheEnclosingGenericFunctionOpensNoTypeSlot(string form, string parameters, string result, string body, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, $"func rec<T>({parameters}) -> {result}\n    let f = rec<T>\n    let z: i32 = 0\n    {body}\n()", records);
+
+    // SPEC 10.8 (each Origin of a slot's solution is its own variable), 15.3.6 (PLAN G4056): the functions alone bound the name's slot, by the Origins of
+    // their inputs, so its variable has no value before the waiting arguments and stands in the Type of `.Some(m)`. The other counter gives the first slot
+    // a second Type in the later solve, which has more variables then, and none is that one. The result holds the name and the last value, no counter.
+    // A signature that a later solve alone brings (the numbered reader) has its variable behind the slots' ones.
+    [Theory]
+    [InlineData("two-functions", "om od", "pick(a, .Some(b), .Some(m), nameOf, near, .Some(d))", "")]
+    [InlineData("two-functions-the-name's", "od", "pick(a, .Some(b), .Some(m), nameOf, near, .Some(d))", "UnprovenOriginRelation_Kd: return r")]
+    [InlineData("two-functions-the-last's", "om", "pick(a, .Some(b), .Some(m), nameOf, near, .Some(d))", "UnprovenOriginRelation_Kd: return r")]
+    [InlineData("several-places-of-the-first-slot", "om od", "pick((a, b), .Some((b, a)), .Some(m), nameOf, near, .Some(d))", "")]
+    [InlineData("a-closure-behind", "om od", "most(a, .Some(b), .Some(m), nameOf, near, func (l) => l.name@ref, .Some(d))", "")]
+    [InlineData("a-closure-behind-the-name's", "od", "most(a, .Some(b), .Some(m), nameOf, near, func (l) => l.name@ref, .Some(d))", "UnprovenOriginRelation_Kd: return r")]
+    [InlineData("method", "om od", "desk.pick(a, .Some(b), .Some(m), nameOf, near, .Some(d))", "")]
+    [InlineData("two-places-of-one-variable-first", "ot od", "pick(a, .Some(b), .Some((m, n, t)), tagOf, tagTo, .Some(d))", "")]
+    [InlineData("two-places-of-one-variable-first-the-tag's", "od", "pick(a, .Some(b), .Some((m, n, t)), tagOf, tagTo, .Some(d))", "UnprovenOriginRelation_Kd: return r")]
+    [InlineData("a-signature-of-a-later-solve", "om od", "late(.Some(m), nameOf, near, .Some(d), numbered(1, nameOf), .Some(n)).0", "")]
+    [InlineData("a-signature-of-a-later-solve-the-last's", "od", "late(.Some(m), nameOf, near, .Some(d), numbered(1, nameOf), .Some(n)).0", "UnprovenOriginRelation_Kd: return r")]
+    public void APlaceOfASlotIsOneVariableInEverySolveOfItsCall(string form, string outliving, string call, string records)
+    {
+        const string declarations = "struct Log\n    public let name: i32\nstruct Tag\n    public let label: i32\n" +
+            "func nameOf(log: ref/Log) -> ref/i32 => log.name@ref\nfunc near(log: ref/Log) -> ref/i32 => log.name@ref\n" +
+            "func tagOf(p: (ref{origin o}/Log, ref{o}/Log, ref{origin z}/Tag)) -> ref{z}/i32 => p.2.label@ref\n" +
+            "func tagTo(p: (ref{origin o}/Log, ref{o}/Log, ref{origin z}/Tag)) -> ref{z}/i32 => p.2.label@ref\n" +
+            "func pick<S, T, R>(count: S, other: Option<S>, first: Option<T>, f: (T) -> R, g: (T) -> R, last: Option<R>) -> R => $abort(\"no\")\n" +
+            "func most<S, T, R>(count: S, other: Option<S>, first: Option<T>, f: (T) -> R, g: (T) -> R, h: (T) -> R, last: Option<R>) -> R => $abort(\"no\")\n" +
+            "func numbered<U>(n: U, f: (ref/Log) -> ref/i32) -> (U, (ref/Log) -> ref/i32) => (n@move, f@move)\n" +
+            "func late<T, R, N, V, Q>(first: Option<T>, f: (T) -> R, g: (T) -> R, last: Option<R>, more: (N, (V) -> Q), second: Option<V>) -> (R, Q) => $abort(\"no\")\n" +
+            "struct Desk\n    public func pick<S, T, R>(self: ref/Self, count: S, other: Option<S>, first: Option<T>, f: (T) -> R, g: (T) -> R, last: Option<R>) -> R => $abort(\"no\")\n" +
+            "func use(desk: ref/Desk, a: ref{origin oa}/i64, b: ref{origin ob}/i64, m: ref{origin om}/Log, n: ref{origin on}/Log, t: ref{origin ot}/Tag, d: ref{origin od}/i32, x: ref{origin w}/i32) -> ref{w}/i32\n";
+        var relations = string.Concat(outliving.Split(' ').Select(static x => $"    {x} outlives w\n"));
+        var program = declarations + relations + $"    let r = {call}\n    return r\n()";
+        CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+        Assert.Equal(records.Length == 0 ? 0 : 1, CompilationTestHelper.PublishedErrors(MinimalEmissionTest.Analyze(program)).Length);
+    }
 }

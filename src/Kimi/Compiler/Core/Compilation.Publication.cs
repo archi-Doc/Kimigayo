@@ -5,14 +5,12 @@
 // generation's records take too (DECISIONS R5-M65).
 // Input: the program of the latest Analyze: its report's MirReport.Merged problems (its construction and collection records among them,
 // MirRecordClass, R6-check H3-1; the analyses' problems), their members' bodies, binders and views, their merged facts, the C1-F4 rows a
-// Relation fact names (TyCtxt.OriginRows) and, for a Binding cause, Binding.RestingCauses at its site (DECISIONS R5-M186); and its
-// validator findings.
+// Relation fact names (TyCtxt.OriginRows) and, for a Binding cause, Binding.RestingCauses at its site (DECISIONS R5-M186).
 // Output: adapter calls only (DiagnosticCollection.ReportLocation, Koto.ReportIn and Koto.ReportDerivedIn, in the store Core's store
 // decision gives the subject, StoreOf); no table of its own.
-// Invariants: PublishMirRecords publishes every merged problem through Publish, then each finding as InternalInvariant_Kd located in the
-// ControlFlow requirement (DECISIONS R5-M156, R5-M185): the rows Compilation.Problems gives, in its order. A record without facts is a
-// code alone, so its location is its subject (DIAGNOSTICS 4.1, DECISIONS R4-M71): the records of two nodes at one location, such as
-// the siblings a for expansion synthesizes with its span, are one problem. Publish maps one merged problem (design 3.1-3.4): Located (a
+// Invariants: PublishMirRecords publishes every merged problem through Publish (DECISIONS R5-M156, R5-M185): the rows Compilation.Problems
+// gives, in its order. A record without facts is a code alone, so its location is its subject (DIAGNOSTICS 4.1, DECISIONS R4-M71): the
+// records of two nodes at one location, such as the siblings a for expansion synthesizes with its span, are one problem. Publish maps one merged problem (design 3.1-3.4): Located (a
 // record class without facts, or a code of category Unsupported, Resource or Internal without Arguments) by its location, which carries
 // no fact; any other, a record with facts included (R7-T1: a problem's facts publish whatever its class, as the collector records the
 // typed fact where it fails), at its subject with its Ordinal as the condition; KeyOf is the key either form records, so a Cause names
@@ -210,8 +208,8 @@ public partial class Compilation
         return arity == 2 ? (required, limit) : (limit, null);
     }
 
-    // The rows of the latest Analyze (Compilation.Problems' order): every merged problem through Publish, then each validator finding as
-    // InternalInvariant_Kd located in the ControlFlow requirement; none before an analysis and after invalidation.
+    // The rows of the latest Analyze (Compilation.Problems' order): every merged problem through Publish; none before an analysis and
+    // after invalidation.
     private void PublishMirRecords()
     {
         if (this.mir is not { } program)
@@ -222,11 +220,6 @@ public partial class Compilation
         for (var i = 0; i < program.Problems.Merged.Length; i++)
         {
             this.Publish(program, i);
-        }
-
-        foreach (var finding in program.Findings)
-        {
-            this.Locate(DiagnosticRequirement.ControlFlow, DiagnosticCode.InternalInvariant_Kd, finding.Subject);
         }
     }
 

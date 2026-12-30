@@ -781,7 +781,7 @@ public class ArchitectureRulesTest
     // 315), J4 a slot's bindings agree (CallSlots.cs: the evidence at Infer's head and the kept binding in its
     // bound-slot branch; J4's parameter side, a pattern's Type parameter that is no slot of the solve, a nested callee's enclosing
     // parameter: R7-C3, F's C2 rulings 276 (1), 278), and (ii) a use's binding
-    // input (Expressions.cs: the expected and the bound Type; Variables.cs; Conversions.cs: a conversion's written target,
+    // input (Expressions.cs: the expected and the bound Type, and the expected one a transfer's failed operand was bound at, PLAN G4058; Variables.cs; Conversions.cs: a conversion's written target,
     // BindConversionTarget, PLAN G1240; ControlFlow.cs: a join's common-Type sources, SelectCommonType's intake, PLAN G1226), and
     // (iii) a member step's receiver (R7-N1 c-b: MemberLookup.cs, QualifierSelection's
     // receiver Type; ResolvePath.cs, EvaluateProjection's normal form), and (v) a storage walk's reading of a projection at a by-value position (AssociatedTypes.Specification.cs:
@@ -802,7 +802,7 @@ public class ArchitectureRulesTest
     // And (xii) SPEC 8.3.2's bounds of what something names (Retention.cs, Name and
     // Named): a subject and the Types that a clause names are met by their forms in the callee's scope, in the walk's set key only.
     // A further reader fails here until its row is reviewed.
-    [InlineData("Readers of a class's form", "src/Kimi/Compiler", @"\b(?:ClassForm|NormalizedForm)\(", "Binding/Binding.AssociatedInference.cs=1;Binding/Binding.AssociatedTypes.Specification.cs=1;Binding/Binding.CallSlots.cs=3;Binding/Binding.CallableContracts.cs=2;Binding/Binding.CallableSelection.cs=1;Binding/Binding.CandidateEvaluation.cs=2;Binding/Binding.Constraints.cs=5;Binding/Binding.Contracts.cs=1;Binding/Binding.ControlFlow.cs=1;Binding/Binding.Conversions.cs=1;Binding/Binding.Expressions.cs=2;Binding/Binding.MemberLookup.cs=1;Binding/Binding.OriginInheritance.cs=2;Binding/Binding.ResolvePath.cs=1;Binding/Binding.Retention.Storage.cs=1;Binding/Binding.Retention.cs=3;Binding/Binding.Signatures.cs=2;Binding/Binding.SlotProperties.cs=1;Binding/Binding.Structs.cs=1;Binding/Binding.TypeIdentity.Keys.cs=5;Binding/Binding.TypeRelations.Walk.cs=2;Binding/Binding.ValueCalls.cs=1;Binding/Binding.Variables.cs=1")]
+    [InlineData("Readers of a class's form", "src/Kimi/Compiler", @"\b(?:ClassForm|NormalizedForm)\(", "Binding/Binding.AssociatedInference.cs=1;Binding/Binding.AssociatedTypes.Specification.cs=1;Binding/Binding.CallSlots.cs=3;Binding/Binding.CallableContracts.cs=2;Binding/Binding.CallableSelection.cs=1;Binding/Binding.CandidateEvaluation.cs=2;Binding/Binding.Constraints.cs=5;Binding/Binding.Contracts.cs=1;Binding/Binding.ControlFlow.cs=1;Binding/Binding.Conversions.cs=1;Binding/Binding.Expressions.cs=3;Binding/Binding.MemberLookup.cs=1;Binding/Binding.OriginInheritance.cs=2;Binding/Binding.ResolvePath.cs=1;Binding/Binding.Retention.Storage.cs=1;Binding/Binding.Retention.cs=3;Binding/Binding.Signatures.cs=2;Binding/Binding.SlotProperties.cs=1;Binding/Binding.Structs.cs=1;Binding/Binding.TypeIdentity.Keys.cs=5;Binding/Binding.TypeRelations.Walk.cs=2;Binding/Binding.ValueCalls.cs=1;Binding/Binding.Variables.cs=1")]
     // H11b-0 B0 (RP6): an Origin declaration's state is private; its formation alone names `Forming`, file by file, each occurrence
     // forming the declaration it names (the type's file: the member and its contract's three mentions). Every other read is one of
     // OriginDeclaration's read members, so the readers of a declaration, a failed one included, are those members' callers. R7-O2 A4-L:
@@ -1225,6 +1225,7 @@ public class ArchitectureRulesTest
     // written subjects (AssociatedIdentityMatches), and keep the asked holders in a list searched by reference (IndexOf). R7-Y4 e: a
     // clause's bound constraint is read through its row accessor (HirTables.Constraint), which reads the plan row and judges nothing.
     // R7-Y4 k15: a node's bound symbol is read through its row accessor (HirTables.Symbol), which reads the row and judges nothing.
+    // PLAN G3606: a supply instance leaves out a clause that forms a cycle of Contracts, found by its place in the source (SourceRef.Written), which only names it.
     [Fact]
     public void EnumeratesWalkCallsNoJudgment()
     {
@@ -1237,12 +1238,12 @@ public class ArchitectureRulesTest
         string[] allowed =
         [
             "Add", "AddConjuncts", "AddRow", "AddSupplyRows", "Applied", "AppliedAssociatedContract", "AsSpan", "Ask", "AssociatedIdentityMatches", "AvailableConstraintFact",
-            "AvailableContractPremise", "ChecksOwnSite", "ClassKey", "ClauseHeads", "CongruentKey", "Constraint", "Contains", "ContractConstraint", "DeclaredRows",
+            "AvailableContractPremise", "ChecksOwnSite", "ClassKey", "ClauseHeads", "ClauseOver", "CongruentKey", "Constraint", "Contains", "ContractConstraint", "DeclaredRows",
             "DerivedFailure", "DropSupply", "Enumerate", "EnumerateLink", "EnumerateMates", "FactStates", "GetValueOrDefault", "HeadDepth", "Heads", "HoldsOpenLink",
             "IndexOf", "InstantiatedContract", "Intern", "InvalidDeclarationContext", "IsContractSelf", "IsFailed", "JoinRoot", "KeyOf", "Max", "Meet", "MoveNext", "Over",
             "ProjectionMembers", "ReadSourceState", "Rebuild", "RecordDeclaredIdentities", "RecordIdentity", "RecordLinkIdentities", "ReferenceEquals", "RemoveAt", "RemoveRange", "RentTypes", "Representative", "RestatedSignature", "Return",
             "RolePart", "RowAtom", "RowContract", "RowJoins", "RowWeight", "SameClass", "SetKey", "SignatureBinder", "Spelled", "SubjectKey", "SupplyOf", "Symbol", "TryGetValue", "UnresolvedTypeDeclarationContext",
-            "WalkAvailable",
+            "WalkAvailable", "Written",
         ];
         var members = new[] { "Binding.ContractSolver.cs", "Binding.TypeIdentity.Keys.cs" }
             .Select(static x => File.ReadAllText(Path.Combine(Repository.Root, "src/Kimi/Compiler/Binding", x)))

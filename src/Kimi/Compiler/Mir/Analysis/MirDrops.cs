@@ -23,7 +23,8 @@
 // order per body, so a subtree's flags are one range.
 // Invariants: a body the table marks has an Error problem in MirReport (R6-check IC, MirAnalysisTest): the one of its code at its subject in
 // the body, or for an inline copy's, which Problem does not add, its template's of that code and subject (R4-M69), or MirReport's
-// InternalInvariant_Kd (a merge naming another requirement); generation's gate reads the mark. The mark names no report index, so a kept
+// InternalInvariant_Kd (a merge naming another requirement), or none for a broken contract of an incomplete Binding
+// (MirReport.BindingIncomplete); generation's gate reads the mark. The mark names no report index, so a kept
 // library segment's marks stay valid when its problems are replayed at another index (PLAN G950).
 // A Drop only check edges reach (SPEC 14.10.3) with a Move Path gets the group of what it would destroy from its assumed paths, by the
 // same rules but flagless (check-only code has no flags, R4-M6a), so the instance collector reads it; one without a Move Path has none.

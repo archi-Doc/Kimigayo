@@ -2568,3 +2568,26 @@ An agent that built nothing of the plan went through the whole file on dev 191da
 - `Changes/2026-10-20 Accessor Result Contracts and Implementation Plan.md`: 取り込み済み (closed 2026-12-30), moved from `implementing/` with its status line changed; the whole file is now frozen. Its rules are in SPEC as the two entries of the same day above list them. Its units: Q-1752 AR1 (W-728), AR2 to AR4 (W-730), Q-1790 (W-733; PLAN G3909).
 - GUIDE and SETTLED show the new form (DECISIONS Q113). SPECJ still shows the old one; it waits for the owner's order.
 - Left, older than the plan, no harm: PLAN G4049 (a getter's clause is judged more strictly than a method's), G3908 and G1354; UNSETTLED_CODE UC85.
+
+## 2026-12-30 — At Operations: SPEC names the `@` forms alone
+
+Laid with Q-1802, AT3 (W-735), for the forms that Q-1751, AT2, built (W-731; DECISIONS R7-M820, R7-M821), on the owner's orders (DECISIONS Q53, Q82). A reader who wrote none of it checked every changed sentence (`artifacts/units/at3/spec-rv.md`). The plan stays 一部取り込み until AT5; its §2 and §3 are integrated and frozen.
+
+| Plan | SPEC |
+| --- | --- |
+| §2.1, §2.2 rule 1, §3.1, §3.4: the forms, the words and their extent | 13.5, 13.5.1 to 13.5.3, 13.5.7; F.3.2, F.9.2, F.9.4 |
+| §2.2 rules 2, 6, 7, §3.2: `@clone`, `@downgrade`, `@upgrade`, `Weak<s/T>.cyclic(build)` | 13.6.2, 13.6.3; 3.2.2, 3.5.2 |
+| §2.2 rules 3 to 6, §3.3: `P@exchange(v)`, `P@swap(q)` | 15.7, 15.7.1 to 15.7.3; 15.6.7 |
+| §2.2 rule 8: the group goes | 22.1 |
+| §3.5, single sentences and examples | 1.2, 3.4.3, 3.5, 4.7.4, 4.8.5, 5.7, 6.3.4, 8.7.3, 8.11.2, 10.2, 12.2, 12.7.1, 15.1.3, 15.1.5, 15.2.3, 15.2.4, 15.6.3, 16.3.1, 16.4, 17.4.1, 22.5.2 |
+
+- Two rows of §3.5 have no sentence left: 3.5.1 (no borrow destroys in place since AT1, DECISIONS R7-M784) and 15.5 (its rule went with DECISIONS Q88).
+- Worded otherwise than in the plan's §3, clarifications alone: 13.5.7 (allocation of an object or by `@downgrade`), 13.6.2 (a pair layer is not followed), 15.7 (the Place of an owning raw layer needs an unsafe context; `T` with its Origins).
+
+## 2026-12-30 — At Operations closed
+
+An agent that built nothing of the plan went through §2, §3, §7 and §8 row by row (`artifacts/units/at5/check.md`), with 16 programs of its own. No sentence of SPEC is missing and no verdict or output was wrong; four test rows were missing (added since: 85ce2fcbd2).
+
+- `Changes/2026-12-28 At Operations and Implementation Plan.md`: 取り込み済み (closed 2026-12-30), moved from `implementing/` with a status line added; the whole file is now frozen. Its rules are in SPEC as the entries of 2026-12-29 (AT1) and 2026-12-30 above list them. Its units: Q-1750 AT1 (W-721; DECISIONS R7-M784; PLAN G2609, G1710), Q-1751 AT2 (W-731; R7-M820, R7-M821), Q-1802 AT3 (W-735), Q-1803 AT4 (W-739; R7-M828), Q-1829 AT5, its closing check and four test rows (W-741).
+- Otherwise than the plan: AT2, AT3 and AT4 landed in three windows, not in one. Milestones 39 and 41 have no native run, for a limit refuses them. The MIR of a call of `replace` beside its assignment was not compared; natives stand for it.
+- Left: the operations over a `Weak` and `cyclic` are `Unsupported_Kd` until PLAN P41; G4005, G4050 and a sentence of G907. SETTLED, GUIDE and SPECJ wait for the owner's order.

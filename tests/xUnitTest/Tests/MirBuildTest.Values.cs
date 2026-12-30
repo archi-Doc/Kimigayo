@@ -498,9 +498,12 @@ public sealed partial class MirBuildTest
     // iterator symbol, a write of an interpolation, a tuple operator's conforming Type, R5-M75; since PLAN G396 (3) Z1 a plain call's
     // operations covering its parameters, a member access's metadata form, an array literal's array Type) is published Error and recorded
     // as InternalInvariant_Kd at it, with an Opaque value in its place, which the validator accepts, never a fault. A node Binding rejected
-    // that lacks the same fact is an Error derived from its error, without a record.
-    [Fact]
-    public void AResolvedNodeWithoutItsFactsIsABrokenContract()
+    // that lacks the same fact is an Error derived from its error, without a record, and its program's report keeps no broken contract
+    // (MirReport.BindingIncomplete).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AResolvedNodeWithoutItsFactsIsABrokenContract(bool rejected)
     {
         var c = Compile(
             "func one() -> i32 => 1\nfunc called() -> i32 => one()\nfunc rejected() -> i32 => one()\nstruct Pair\n    Self is UniqIndexable<isize>\n" +
@@ -526,8 +529,12 @@ public sealed partial class MirBuildTest
         var text = nodes.OfType<InterpolatedStringKoto>().Single();
         Assert.Equal((2, 2), (calls.Length, indexes.Length));
         HirTables.PlanFor(call, written: false).Plan = null; // After Binding the facts go missing; CheckBound publishes them as they are.
-        HirTables.PlanFor(calls[1], written: false).Plan = null;
-        typeof(Binding).GetMethod("RecordFirst", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, [calls[1], BindingRequirement.TypeMismatch, false]); // Rejected by Binding as well.
+        if (rejected)
+        {
+            HirTables.PlanFor(calls[1], written: false).Plan = null;
+            typeof(Binding).GetMethod("RecordFirst", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, [calls[1], BindingRequirement.TypeMismatch, false]); // Rejected by Binding as well.
+        }
+
         HirTables.PlanFor(c.Binding.IndexerCall(indexes[0], exclusive: false)!, written: false).Plan = null;
         HirTables.PlanFor(c.Binding.ViewRangeCall(indexes[1])!, written: false).Plan = null;
         HirTables.Of(local).Symbols[local.SyntaxId] = null;
@@ -553,11 +560,13 @@ public sealed partial class MirBuildTest
         var program = c.BuildMir();
         Koto[] broken = [call, indexes[0], indexes[1], local, closure, adaptation, loop, text, order, paired, member, literal];
         Assert.Empty(program.Findings);
-        Assert.All(broken.Append(calls[1]), static x => Assert.Equal(HirOp.Error, HirTables.Op(x)));
+        Assert.All(broken, static x => Assert.Equal(HirOp.Error, HirTables.Op(x)));
+        Assert.Equal(rejected, HirTables.Op(calls[1]) == HirOp.Error);
+        Assert.Equal(rejected, !c.Binding.Result.IsComplete);
         Assert.Equal(broken, HirTables.Of(call).Broken!); // The publisher's list: the resolved nodes without their facts, not the rejected one.
         // Each is recorded once; a use of a broken node's result (the name of the broken `let x`) is not this contract's subject.
         var internals = program.Records(MirRecordClass.Construction).Where(static x => x.Code == DiagnosticCode.InternalInvariant_Kd).Select(static x => x.Subject).ToArray();
-        Assert.All(broken, x => Assert.Single(internals, y => y == SourceRef.Of(x)));
+        Assert.All(broken, x => Assert.Equal(rejected ? 0 : 1, internals.Count(y => y == SourceRef.Of(x))));
         Assert.DoesNotContain(SourceRef.Of(calls[1]), program.Records(MirRecordClass.Construction).Select(static x => x.Subject));
     }
 
@@ -565,27 +574,30 @@ public sealed partial class MirBuildTest
     // TypeSource, so a node declaring one without it (a function's result, a parameter, also of a definition Binding rejected, a let's
     // local, a match's or a for loop's binding, a Closure's parameter or result) is published Error and recorded as InternalInvariant_Kd at it, never a fault; a default
     // template is built only beside its definition's Body (a twin keeps its own). A read of a broken slot is a broken contract too, at the
-    // read (PLAN G396 (3) Z1, F's C2 ruling 310): the use of the broken `let x`, whose local no build binds.
-    [Fact]
-    public void ASlotOfNoTypeWithoutItsFailedFactIsABrokenContract()
+    // read (PLAN G396 (3) Z1, F's C2 ruling 310): the use of the broken `let x`, whose local no build binds. Where Binding rejected a
+    // definition the report keeps none of them (MirReport.BindingIncomplete).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ASlotOfNoTypeWithoutItsFailedFactIsABrokenContract(bool rejected)
     {
         var c = Compile(
             "func result() -> i32 => 1\nfunc param(x: i32, n: i32 = 1) -> i32 => x\nfunc kept(x: i32, n: i32 = 1) -> i32 => x\n" +
-            "open struct B\n    public virtual func other(self: objref/Self) -> i32 => 1\nstruct D : B\n    override func guarded(self: objref/Self, x: i32) -> i32 => x\n" +
+            $"open struct B\n    public virtual func {(rejected ? "other" : "guarded")}(self: objref/Self, x: i32) -> i32 => 1\nstruct D : B\n    override func guarded(self: objref/Self, x: i32) -> i32 => x\n" +
             "func local() -> i32\n    let x = 1\n    return x\n" +
             "func pick(o: Option<i32>) -> i32\n    match o\n        .Some(let v) => return v\n        _ => return 0\n" +
             "func sum(values: ref/Array<i32>) -> i32\n    var total = 0\n    for value in values\n        total += value\n    return total\n" +
-            "func closures() -> i32\n    let p = func [] (v: i32) -> i32 => v\n    let r = func [] () -> i32 => 1\n    return p(1) + r()\n");
+            $"func closures() -> i32\n    let p = func [] (v: i32) -> i32 => v\n    let r = func [] () -> i32 => 1\n    return {(rejected ? "p(1) + r()" : "1")}\n"); // A4 throws at a call of a broken one in a complete compilation (BU-102).
         var nodes = KotoTree.Walk(c.Kotonoha.RootKoto).ToArray();
         var literals = nodes.OfType<FunctionKoto>().Where(static x => x.IsAnonymous).ToArray();
-        var functions = nodes.OfType<FunctionKoto>().Where(static x => !x.IsAnonymous).ToDictionary(static x => x.Name);
+        var functions = nodes.OfType<FunctionKoto>().Where(static x => !x.IsAnonymous && !x.IsVirtual).ToDictionary(static x => x.Name);
         var local = nodes.OfType<VariableKoto>().Single(static x => x.ToString().StartsWith("let x", StringComparison.Ordinal));
         var match = nodes.OfType<MatchKoto>().Single();
         var loop = nodes.OfType<ForKoto>().Single();
         var read = nodes.OfType<IdentifierNameKoto>().Single(x => x.Parent is ReturnKoto && ReferenceEquals(HirTables.Symbol(x), HirTables.Symbol(local)));
         HirTables.Symbol(functions["result"])!.Type = null; // After Binding the Types go with no cause recorded; CheckBound publishes them.
         c.Binding.ParameterSymbol(functions["param"], 0).Type = null;
-        c.Binding.ParameterSymbol(functions["guarded"], 1).Type = null; // Rejected by Binding (no inherited slot to override, SPEC 6.4.2).
+        c.Binding.ParameterSymbol(functions["guarded"], 1).Type = null; // Rejected by Binding where no inherited slot is there to override (SPEC 6.4.2).
         HirTables.Symbol(local)!.Type = null;
         PatternPlan.Of(c.Binding, match)!.Positions.Single(static x => x.BodySymbol is not null).BodySymbol!.Type = null;
         PatternPlan.Of(c.Binding, loop)!.Positions.Single(static x => x.BodySymbol is not null).BodySymbol!.Type = null;
@@ -594,10 +606,11 @@ public sealed partial class MirBuildTest
         c.Binding.CheckBound();
         var program = c.BuildMir();
         Koto[] broken = [functions["result"], functions["param"], functions["guarded"], local, match, loop, literals[0], literals[1]];
+        Assert.Equal(rejected, !c.Binding.Result.IsComplete);
         Assert.Empty(program.Findings);
         Assert.All(broken, static x => Assert.Equal(HirOp.Error, HirTables.Op(x)));
         Assert.Equal(
-            broken.Append(read).Select(SourceRef.Of).OrderBy(static x => x.Id),
+            rejected ? [] : broken.Append(read).Select(SourceRef.Of).OrderBy(static x => x.Id),
             program.Records(MirRecordClass.Construction).Where(static x => x.Code == DiagnosticCode.InternalInvariant_Kd).Select(static x => x.Subject).OrderBy(static x => x.Id));
         var templates = program.Bodies.ToArray().Where(static x => x.Key.Kind == MirBodyKind.DefaultTemplate).Select(static x => x.Key.Decl!.Name);
         Assert.Equal(["kept"], templates);

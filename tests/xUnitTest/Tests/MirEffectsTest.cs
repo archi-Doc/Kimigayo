@@ -1247,7 +1247,7 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
     // reads whose callee has no MIR body, no published row and no Bodyless category (here: a program holding the caller alone, so
     // H.helper's body is withheld) is InternalInvariant_Kd at the call in its view, its class Derived (before Z2: no record there, the
     // obligation over it Unsupported_Kd); in an incomplete compilation (an unrelated function Binding rejects) the same call rests on
-    // Binding's records, no record (TyCtxt.BindingComplete). The solve meeting an owing definition without a body throws (BU-102's form:
+    // Binding's records, no record (MirReport.BindingIncomplete, which the builder states). The solve meeting an owing definition without a body throws (BU-102's form:
     // the check ends as CheckFaulted_Kd; before Z2: the obligation's located Unsupported_Kd).
     [Fact]
     public void ABodylessCallWithoutACategoryIsABrokenContract()
@@ -1271,6 +1271,7 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
             var caller = c.BuildMir().VersionBodies.ToArray().Single(static x => x.Key.Decl?.Name == "caller");
             var cases = new MirCases(c.Types);
             var (flow, held) = (new MirDataflow(new MirReach(), cases), new MirProgram());
+            held.Problems.BindingIncomplete = !c.Types.BindingComplete;
             var effects = new MirEffects(c.Types, cases, flow);
             effects.BeginLibrary();
             effects.BeginProgram();

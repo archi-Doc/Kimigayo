@@ -125,6 +125,11 @@ public sealed partial class Binding
         return false;
     }
 
+    // SPEC 15.4.2, row 1: whether an Origin omitted at `context` is one that a named callable's signature has for itself below the outer layer of an
+    // input: a nested borrow layer's or an aggregate slot's, in a specialization's Type argument too.
+    private static bool WithinNamedInput(in TypeBindingContext context)
+        => context is { Position: TypePosition.Parameter, Direct: false, Owner: FunctionKoto { IsAnonymous: false } or PropertyAccessorKoto };
+
     // The `specialize func` in whose header's Type arguments a node lies (the nearest enclosing function), or null.
     private static FunctionKoto? SpecializedBy(Koto node)
     {
@@ -822,8 +827,7 @@ public sealed partial class Binding
             return BoundOrigin.Static;
         }
 
-        if (aggregateSlot >= 0 && context.Position == TypePosition.Parameter &&
-            context.Owner is FunctionKoto { IsAnonymous: false } or PropertyAccessorKoto)
+        if (WithinNamedInput(context))
         {
             var slots = HirTables.Symbol(context.Owner)!.AggregateInputOrigins ??= new();
             foreach (var slot in slots)
@@ -842,17 +846,6 @@ public sealed partial class Binding
             };
             slots.Add(origin);
             return origin;
-        }
-
-        if (context is { Position: TypePosition.Parameter, Direct: false, Owner: FunctionKoto { IsSpecialization: true } })
-        {
-            // SPEC 8.13.2, 15.4.2 (PLAN G863): an omitted borrow layer in a specialization's Type argument, or nested in a restated
-            // input (where T's binding or the original's written layer puts one, which this probe cannot read before the target), is
-            // the inherited contract's, which the input row above cannot give (an input's nested layer is an error): a located limit
-            // until a Type argument position of its own completes it. A restated input whose target is found inherits the layer
-            // instead (CompleteImplementationOrigins rebinds it).
-            this.Record(use, BindingRequirement.Unsupported, []);
-            return null;
         }
 
         if (context.Position == TypePosition.Parameter && context.Direct)
@@ -910,9 +903,8 @@ public sealed partial class Binding
             if (SpecializedBy(context.Owner) is not null)
             {
                 // SPEC 8.13.2, 15.4.2 (PLAN G863): a Function Type result in a specialization's Type argument that no input of its own
-                // gives is the call's T-Origin, not a default (the key excludes Origins): the borrow layer's located limit above. Removed
-                // with it when the Type argument has a TypePosition of its own (PLAN G863's remainder), which TypeContext decides once
-                // instead of this syntax walk (SpecializedBy).
+                // gives is the call's T-Origin, not a default (the key excludes Origins): a located limit until the Type argument has a
+                // TypePosition of its own (PLAN G863's remainder), which TypeContext decides once instead of this syntax walk (SpecializedBy).
                 this.Record(use, BindingRequirement.Unsupported, []);
                 return null;
             }
@@ -934,6 +926,7 @@ public sealed partial class Binding
         {
             // SPEC 15.3.4: an Origin that a conformance clause declares and no relation fixes: the conformance is declared for every choice of it, and in its
             // Type or block it is one fixed Origin that no caller substitutes.
+            this.hiddenOrigins ??= new(this);
             return this.OriginAtom(use, OriginKind.ConstraintSet, aggregateSlot, ((IdentifierNameKoto)use).IdentifierName);
         }
 

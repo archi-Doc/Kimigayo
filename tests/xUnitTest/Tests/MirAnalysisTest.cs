@@ -394,6 +394,18 @@ public sealed class MirAnalysisTest
             report.All.ToArray());
     }
 
+    // DECISIONS R5-M151: over an incomplete Binding the report drops a broken contract and keeps every other problem, at its index; the next
+    // version's report (Clear) keeps both until the builder says so again.
+    [Fact]
+    public void AnIncompleteBindingsReportDropsABrokenContract()
+    {
+        var report = new MirReport { BindingIncomplete = true };
+        var broken = new MirProblem(DiagnosticCode.InternalInvariant_Kd, DiagnosticRequirement.Ownership(OwnershipRequirement.Internal), new(0, 5), 0, 0b01);
+        Assert.Equal([-1, 0], new[] { report.Add(broken), report.Add(new(DiagnosticCode.MovedPlace_Kd, Moved, new(0, 5), 0, 0b01)) });
+        report.Clear();
+        Assert.Equal(0, report.Add(broken));
+    }
+
     // DECISIONS R4-M132 (rule W; R4-M96 per report, DIAGNOSTICS §4.3): a merged problem is derived exactly when every report of it is, its
     // Cause facts (their tail) the union of the reports' causes: a derived problem meeting a direct report becomes direct and stays so, two
     // derived reports keep their causes once each, the first's span moved after another problem's facts, so the other problem keeps its own.
@@ -614,14 +626,15 @@ public sealed class MirAnalysisTest
     // R6-check H3-2 (Q-R4-2): every analysis InternalInvariant_Kd names Ownership.Internal (MirReport's defects and Merged's disagreement
     // record, A5's broken contracts, A1's broken invariants at a runtime location (DRV-N8, S2-N1); the C1-F4 view throws at its own,
     // DECISIONS BU-102), so the disagreement record never disagrees again: each site of the code in the analyses states that requirement
-    // before it in its block, and a new site joins this list after review.
+    // before it in its block, and a new site joins this list after review. MirReport.cs names the code once more: Add reads it
+    // (MirReport.BindingIncomplete).
     [Fact]
     public void EveryAnalysisInternalInvariantNamesOwnershipInternal()
     {
         var code = new Regex(@"DiagnosticCode\.InternalInvariant_Kd");
         var pinned = new Regex(@"OwnershipRequirement\.Internal\)[^}]*?DiagnosticCode\.InternalInvariant_Kd");
         Assert.Equal(
-            ["MirBorrows.Reports.cs 1 1", "MirEffects.cs 1 1", "MirInit.cs 1 1", "MirReport.Merged.cs 1 1", "MirReport.cs 1 1"],
+            ["MirBorrows.Reports.cs 1 1", "MirEffects.cs 1 1", "MirInit.cs 1 1", "MirReport.Merged.cs 1 1", "MirReport.cs 2 1"],
             Directory.EnumerateFiles(Path.Combine(Repository.Root, "src/Kimi/Compiler/Mir/Analysis"), "*.cs")
                 .Select(x => (Name: Path.GetFileName(x), Text: File.ReadAllText(x))).Where(x => code.IsMatch(x.Text))
                 .Select(x => $"{x.Name} {code.Count(x.Text)} {pinned.Count(x.Text)}").Order(StringComparer.Ordinal));

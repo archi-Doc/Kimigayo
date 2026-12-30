@@ -418,12 +418,12 @@ public sealed partial class Binding
         }
 
         // Whether a known signature that OpenKnownOrigins returned was instantiated by this call: its Origin summary names one of the call's
-        // evidence variables (the published list EvidenceVariableCount counts; none minted, none named). An argument's own Type never names
+        // slot variables up to its last evidence variable (EvidenceVariableCount; none minted, none named). An argument's own Type never names
         // a slot variable of the call it is passed to, so this is "the instantiation changed the signature" without comparing Types.
         internal bool Instantiates(BoundType instantiated)
             => this.Binding.EvidenceVariableCount(this.Frame.Node) > 0 && this.Binding.NamesSlotVariable(instantiated, this.EvidenceInference());
 
-        // The call's inference with its evidence variables counted as its first slot variables (OpenSlotVariables counts them again).
+        // The call's inference with its evidence variables counted as slot variables (OpenSlotVariables counts them again).
         internal OriginInference EvidenceInference()
         {
             var inference = this.BeginInference();
@@ -773,7 +773,7 @@ public sealed partial class Binding
                     // SPEC 10.8 (O-854 (I)), 10.7, 15.3.6: the known signature's per-call Origins are instantiated in this comparison as the
                     // call's evidence variables (OpenKnownOrigins, the slot bindings' one form), so every position of the comparison, a
                     // part without a slot (fit by 10.7) included, bounds them at its polarity under the ordinary rules; the slots read them
-                    // only as bounds (BecomesSlotVariable). They are the call's first slot variables (OpenSlotVariables), counted here.
+                    // only as bounds (BecomesSlotVariable). They are slot variables of the call (OpenSlotVariables), counted here.
                     binding.CollectOriginInference(matched, instantiated, this.EvidenceInference(), this.Frame.Node, known: quantifier);
                     this.CollectSignaturePremises(callee, instantiated, known);
                 }

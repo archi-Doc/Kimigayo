@@ -943,7 +943,7 @@ public sealed partial class InstanceCollectorTest
 
     // R7-T1 (R1.2), DECISIONS R5-M151, BU-38: the collector's one reading of a substitution's cause at a site (Formed) makes the instance
     // for Formed and refuses the request otherwise. Incomplete, a substitution that does not complete, is a broken contract, which the
-    // collector's one record path keeps only where TyCtxt.BindingComplete holds: in an incomplete compilation it may rest on a part Binding
+    // report keeps only in a complete compilation (MirReport.BindingIncomplete): in an incomplete one it may rest on a part Binding
     // rejected, a dependent without a record; no source reaches it in a complete one, so it is read directly here. HeightLimit is a use in
     // MirReport's limit table, made in the collector's run alone, its TypeHeightLimit_Kd at the run's end
     // (AHeightPastTheLimitIsAResourceRecordAtItsFormingSite): read here, outside a run, it is a broken contract that throws (PLAN G651 U2b,
@@ -1450,25 +1450,6 @@ public sealed partial class InstanceCollectorTest
         Assert.Empty(Calls(program, set, "Fn nested [Base<i32>]"));
     }
 
-    // K 4.5 rows 5, 8, 12 and 13 (VirtualGenericDispatchTest's factory Item): an Item of a handle operation's function runs what its call
-    // does, so in an instance it is the descriptor of its payload where it is made, called and erased, and that VTable holds the bodies
-    // the instance's object dispatches to.
-    [Fact]
-    public void AFactoryItemIsItsPayloadsDescriptorInTheInstance()
-    {
-        var (program, set) = Collect(VirtualGenericDispatchTest.Hierarchy + "func build<T>() -> obj/Leaf<T>\n    T is Owned\n" +
-            "    let factory = Kimi.Intrinsics.makeObj<Leaf<T>>\n    return factory(Leaf<T>.init())\nlet a = build<i32>()\n" +
-            "let erased: (Leaf<string>) -> obj/Leaf<string> = Kimi.Intrinsics.makeObj<Leaf<string>>\nlet b = erased(Leaf<string>.init())\n" +
-            "require a.nested() == 132 and b.nested() == 132 else => $abort(\"factory item\")\n");
-        Assert.Empty(program.Records(MirRecordClass.Collection));
-        Assert.Equal(
-            ["ObjectDescriptor Leaf<i32>", "ObjectDescriptor Leaf<i32>"],
-            Calls(program, set, "Fn build [i32]").Where(static x => x.StartsWith("Object", StringComparison.Ordinal)));
-        Assert.Equal(["ObjectDescriptor Leaf<string>"], Targets(program, set, "ItemAdapter function item Kimi.Intrinsics.makeObj<Leaf<string>>"));
-        Assert.Equal(["Fn read [Leaf<i32>]", "Fn nested [Base<i32>]"], Targets(program, set, "VTable Leaf<i32>"));
-        Assert.Equal(["Fn read [Leaf<string>]", "Fn nested [Base<string>]"], Targets(program, set, "VTable Leaf<string>"));
-    }
-
     // K 4.5 row 8, SPEC 13.6.2, 8.14 (DECISIONS R5-M111): a case adaptation whose instance's case creates an object is a creation, its
     // payload's descriptor, one for the obj and rc instances; its owner instance, an identity, has none.
     [Fact]
@@ -1591,18 +1572,6 @@ public sealed partial class InstanceCollectorTest
         (program, set) = Collect(Huge + "func f(x: ref/(rc/Huge)) -> rc/Huge => x@clone\n");
         Assert.Empty(program.Records(MirRecordClass.Collection));
         Assert.Empty(Targets(program, set, "Fn f"));
-    }
-
-    // K 4.5 rows 8, 12 (DECISIONS R5-M74): an Item of a function without a MIR body runs what its call does, what its intrinsic's row names
-    // (a creation's payload descriptor, at the Item and at its Value call; Text.writer's row until R8-W2 b2-1 made it a body).
-    [Fact]
-    public void ABodylessFunctionsItemIsWhatItsCallRuns()
-    {
-        var (program, set) = Collect("struct P\n    public var v: i32\n    public init(v: i32) => self.v = v\n" +
-            "func f() -> rc/P\n    let make = Kimi.Intrinsics.makeRc<P>\n    return make(P.init(1))\nfunc g() -> rc/P => P.init(2)@rc\n");
-        Assert.Empty(program.Records(MirRecordClass.Collection));
-        var descriptor = Assert.Single(Targets(program, set, "Fn g"), static x => x.StartsWith("Object", StringComparison.Ordinal));
-        Assert.Equal([descriptor, descriptor], Targets(program, set, "Fn f").Where(static x => x.StartsWith("Object", StringComparison.Ordinal)));
     }
 
     // K 4.5 rows 2, 12 and 13 (DECISIONS R5-M136): an intrinsic's Type argument is read only where its row reads one
@@ -2785,7 +2754,7 @@ public sealed partial class InstanceCollectorTest
     [InlineData(
         "func make() -> " + Huge + " => $abort(\"x\")\nfunc get() -> () -> " + Huge + " => make\n",
         "OversizedLayout_Kd " + Huge + "|OversizedLayout_Kd make")] // The result's record at its result Type (settled (a)).
-    [InlineData("func swap() -> (uniq/" + Huge + ", " + Huge + ") -> " + Huge + " => Kimi.Intrinsics.exchange\n", "OversizedLayout_Kd Kimi.Intrinsics.exchange")]
+    [InlineData("func put() -> (uniq/Array<" + Huge + ">, " + Huge + ") -> () => Array<" + Huge + ">.append\n", "OversizedLayout_Kd Array<" + Huge + ">.append")]
     [InlineData("func huge() -> (isize) -> raw/" + Huge + " => Raw.allocate\n", "OversizedLayout_Kd Raw.allocate")]
     [InlineData(
         "func huge() -> raw/" + Huge + "\n    let f = Raw.allocate<" + Huge + ">\n    return f(1)\n",

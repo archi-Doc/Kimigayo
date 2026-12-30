@@ -1,0 +1,54 @@
+/// The functions that the `@` operations name (SPEC 13.6.2, 13.6.3, 15.7): object creation, handle operations and whole-value updates. A
+/// program writes the operation; no Name reaches these functions. The compiler implements those marked `#Intrinsic`. `exchange` and
+/// `swap` take and place through raw Places of their targets: each target is the complete, Initialized referent of a live exclusive
+/// borrow, readable and writable while its Loan lives, and `swap`'s two targets are disjoint (SPEC 15.7.2), so every take and placement
+/// meets the raw access conditions and the placement rule (SPEC 5.2, 5.2.1, 5.2.3). An operation is checked as a call of its function
+/// is, against the signature (SPEC 15.6.4, 15.7).
+internal group Operations
+    /// Moves `value` into the target and returns the old value (SPEC 15.7.1).
+    #Lang("Exchange")
+    internal func exchange<T>(target: uniq/T, value: T) -> T
+        let place = target@follow@raw
+        unsafe
+            let old = (*place)@move
+            Raw.initialize(place, value@move)
+            return old@move
+
+    /// Exchanges the two targets' values (SPEC 15.7.1).
+    #Lang("Swap")
+    internal func swap<T>(first: uniq/T, second: uniq/T) -> ()
+        let one = first@follow@raw
+        let other = second@follow@raw
+        unsafe
+            let held = (*one)@move
+            Raw.initialize(one, (*other)@move)
+            Raw.initialize(other, held@move)
+
+    #Lang("MakeObj")
+    #Intrinsic("MakeObj")
+    internal func makeObj<T>(value: T) -> obj/T
+        T is ObjectPayload
+    #Lang("MakeRc")
+    #Intrinsic("MakeRc")
+    internal func makeRc<T>(value: T) -> rc/T
+        T is ObjectPayload
+    #Lang("MakeArc")
+    #Intrinsic("MakeArc")
+    internal func makeArc<T>(value: T) -> arc/T
+        T is ObjectPayload
+    #Lang("Clone")
+    #Intrinsic("Clone")
+    internal func clone<s/T>(value: ref/(s/T)) -> s/T
+        s is rc or arc
+    #Lang("CloneWeak")
+    #Unsupported
+    internal func cloneWeak<s/T>(value: ref/Weak<s/T>) -> Weak<s/T>
+        s is rc or arc
+    #Lang("Downgrade")
+    #Unsupported
+    internal func downgrade<s/T>(value: ref/(s/T)) -> Weak<s/T>
+        s is rc or arc
+    #Lang("Upgrade")
+    #Unsupported
+    internal func upgrade<s/T>(value: ref/Weak<s/T>) -> Option<s/T>
+        s is rc or arc

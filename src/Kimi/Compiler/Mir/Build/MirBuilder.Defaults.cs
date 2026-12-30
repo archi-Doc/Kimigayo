@@ -107,10 +107,9 @@ internal sealed partial class MirBuilder
     // (every slot, its arguments), or an Opaque value reading those slots where its template failed (no record), the body budget refuses
     // the copy (Refuses: the call's Resource record) or the call's substitution does not form it (Instantiates, decided before a copy is
     // written: a height refusal, which the innermost site records (PLAN G651 U2b R1), no record of its own, as a failed template's; Incomplete,
-    // read as the collector reads it (DECISIONS R5-M151; PLAN G651 U2c): a broken contract at the call in a complete compilation
-    // (Invariant: InternalInvariant_Kd), else a dependent of Binding's records (no record); over storage Binding rejected or past its
-    // storage bound the copy is built, as the written call is, DECISIONS R4-M139, PLAN G396 (3)). A default that does not complete
-    // reaches no later default and no callee at run time (SPEC 15.6.7); building goes on for the checks.
+    // a broken contract at the call (Invariant; PLAN G651 U2c); over storage Binding rejected or past its storage bound the copy is
+    // built, as the written call is, DECISIONS R4-M139, PLAN G396 (3)). A default that does not complete reaches no later default and no
+    // callee at run time (SPEC 15.6.7); building goes on for the checks.
     private void Defaults(CallPlan call, BindingSymbol function, Subst? subst, int start, Koto node)
     {
         foreach (ref readonly var omitted in call.DefaultArguments)
@@ -121,7 +120,6 @@ internal sealed partial class MirBuilder
             var limit = template is { Body: { } copy, Recursive: false } && this.Refuses(copy.Statements.Length, node);
             var formation = !limit && template is { Body: { } made, Recursive: false, Failed: false } && subst is not null
                 ? this.Instantiates(made, subst) : TyCtxt.Formation.Formed;
-            var broken = formation == TyCtxt.Formation.Incomplete && compilation.Types.BindingComplete;
             var at = this.arguments.Count;
             var completes = Completes(decl.Expression);
             if (!template.Recursive && (template.Body is null || template.Failed || limit || formation != TyCtxt.Formation.Formed))
@@ -132,7 +130,7 @@ internal sealed partial class MirBuilder
                     this.SiteUse(new(this.arguments[start + MirCallee.Position(function, i)].Place.Root));
                 }
 
-                if (broken)
+                if (formation == TyCtxt.Formation.Incomplete)
                 {
                     this.Invariant(node, slot, completes);
                 }

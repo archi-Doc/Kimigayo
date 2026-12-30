@@ -32,7 +32,7 @@ public sealed partial class KimiLibrary
             Read("DictionaryStorage.kimi"),
             Read("Storage.kimi"),
             Read("Raw.kimi"),
-            Read("Intrinsics.kimi"),
+            Read("Operations.kimi"),
             Read("Formatting.kimi"),
             Read("Test.kimi"),
             Read("Platform.kimi"),
