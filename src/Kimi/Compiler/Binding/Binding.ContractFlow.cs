@@ -308,24 +308,6 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.6.5: the names by which a Closure or a nested function's Item has Origins of the bodies around it, where it is handed on too: those of its signature in `view` that no call of it
-    // chooses and that no Origin argument of its Type states, for such a one stands in the Type of each value.
-    private BoundOrigin[] NamesAround(HandedCallable callable, RetentionView view)
-    {
-        if (callable.Row != HandedRow.Visible || CallableCore(callable.Instance) is not { Symbol: { } definition } core || !this.types.IsNested(definition) ||
-            (core.Kind == BoundTypeKind.Closure ? this.ClosureDefinitionSignature(core) : this.FunctionItemSignature(core)) is not { } declared)
-        {
-            return [];
-        }
-
-        var signature = this.InView(declared, view);
-        Koto?[] binders = [definition.Declaration, .. this.types.HandedCallables(signature, out _).ToArray().Select(static x => x.Binder)];
-        var stated = ClosureDef.Of(core)?.EnvironmentType!.OriginArguments ?? [];
-        return [.. this.CallableOrigins(signature).Except(stated).Where(x => x is { OwnedType: null, Kind: not OriginKind.Static } && !Chosen(x))];
-
-        bool Chosen(BoundOrigin origin) => (origin.Binder is { } binder && binders.Contains(binder)) || origin.Operands.Any(Chosen);
-    }
-
     // The Types that a member's own clauses name, as `member` instantiates them, in `view` and in the clauses' order: the subject and the required Type, the
     // Contract reference or the Callable bound's signature of each that requires a Type; null where one does not substitute: the contract is then a located limit
     // (ContractFlow.PastNodes). A clause whose subject did not bind has its record and states nothing.
@@ -1079,6 +1061,24 @@ public sealed partial class Binding
         }
 
         return origins;
+    }
+
+    // SPEC 15.6.5: the names by which a Closure or a nested function's Item has Origins of the bodies around it, where it is handed on too: those of its signature in `view` that no call of it
+    // chooses and that no Origin argument of its Type states, for such a one stands in the Type of each value.
+    private BoundOrigin[] NamesAround(HandedCallable callable, RetentionView view)
+    {
+        if (callable.Row != HandedRow.Visible || CallableCore(callable.Instance) is not { Symbol: { } definition } core || !this.types.IsNested(definition) ||
+            (core.Kind == BoundTypeKind.Closure ? this.ClosureDefinitionSignature(core) : this.FunctionItemSignature(core)) is not { } declared)
+        {
+            return [];
+        }
+
+        var signature = this.InView(declared, view);
+        Koto?[] binders = [definition.Declaration, .. this.types.HandedCallables(signature, out _).ToArray().Select(static x => x.Binder)];
+        var stated = ClosureDef.Of(core)?.EnvironmentType!.OriginArguments ?? [];
+        return [.. this.CallableOrigins(signature).Except(stated).Where(x => x is { OwnedType: null, Kind: not OriginKind.Static } && !Chosen(x))];
+
+        bool Chosen(BoundOrigin origin) => (origin.Binder is { } binder && binders.Contains(binder)) || origin.Operands.Any(Chosen);
     }
 
     // SPEC 15.6.4, a body that the call does not see: the nodes of a callable's whole signature, the signatures inside it included, without the
