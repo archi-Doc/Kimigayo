@@ -30,7 +30,7 @@ public class NestedValueCallOriginTest
         new Kimigayo(console).Render(new(check.Diagnostics, check.Sources), string.Empty);
         Assert.Contains("requires the borrow n@ref outlives static, which is false", console.Text, StringComparison.Ordinal);
         var identity = SourceIdentity.FromPath(check.Sources[error.Source].Path);
-        var sent = Assert.Single(WorkspaceCheck.Place(check, [identity], identity, true)[identity]);
+        var sent = Assert.Single(DiagnosticPlacement.Place(check, [identity], identity, true)[identity]);
         Assert.Equal((error.Code, error.Display!.Range), (sent.Code, sent.Range));
     }
 

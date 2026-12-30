@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Checking;
+using Kimi.Csp;
 using Kimi.Diagnostics;
 using Kimi.Lsp;
 using Xunit;
@@ -83,13 +84,13 @@ public sealed class LspInputTest
         var output = new CheckOutput(CheckOutcome.Completed, false, TestPresence.No, diagnostics, sources);
 
         // SPEC 23.4: distinct problems of one result never merge; a record outside a recorded input moves to the project file.
-        var reports = WorkspaceCheck.Place(output, [clean, broken, clean, builtIn], project);
+        var reports = DiagnosticPlacement.Place(output, [clean, broken, clean, builtIn], project);
         Assert.Equal(3, reports.Count);
         Assert.Empty(reports[clean]);
         Assert.Equal(["first", "second", "second"], reports[broken].Select(static x => x.Message));
         Assert.Equal(["built-in\nat compiler://src/Kimi/Core.kimi:3:1", "unlocated"], reports[project].Select(static x => x.Message));
         Assert.All(reports[project], static x => Assert.Equal(default, x.Range));
-        Assert.Same(reports[clean], WorkspaceCheck.Place(new(CheckOutcome.Completed, true, TestPresence.No, DiagnosticResult.Empty), [clean], project)[clean]);
+        Assert.Same(reports[clean], DiagnosticPlacement.Place(new(CheckOutcome.Completed, true, TestPresence.No, DiagnosticResult.Empty), [clean], project)[clean]);
 
         static CheckDiagnostic Record(string code, string message, int source, SourceRange? range)
             => new(code, DiagnosticSeverity.Error, DiagnosticCategory.Language, message, source, range is null ? null : new SourceSpan(0, 1)) { Display = range is null ? null : new(range, []) };
@@ -114,7 +115,7 @@ public sealed class LspInputTest
         };
         var output = new CheckOutput(CheckOutcome.Completed, false, TestPresence.No, [record], sources);
 
-        var diagnostic = Assert.Single(WorkspaceCheck.Place(output, [main], project, accepted)[main]);
+        var diagnostic = Assert.Single(DiagnosticPlacement.Place(output, [main], project, accepted)[main]);
         var builtIn = "prerequisite: compiler://src/Kimi/Core.kimi:2:5";
         if (accepted)
         {
@@ -135,7 +136,7 @@ public sealed class LspInputTest
         LspDiagnostic At(int line, string message) => new(new(new(line, 0), new(line, 1)), 1, "A_Kd", "kimigayo", message);
 
         // The product unit sends one "shared" and the test unit two: two remain, in range and contributor order.
-        var merged = WorkspaceCheck.Merge([[At(0, "shared"), At(1, "product")], [At(0, "shared"), At(0, "shared"), At(1, "test")]]);
+        var merged = DiagnosticPlacement.Merge([[At(0, "shared"), At(1, "product")], [At(0, "shared"), At(0, "shared"), At(1, "test")]]);
         Assert.Equal(["shared", "shared", "product", "test"], merged.Select(static x => x.Message));
     }
 

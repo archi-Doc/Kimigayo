@@ -7,6 +7,7 @@ using System.Threading.Channels;
 using Kimi;
 using Kimi.Checking;
 using Kimi.Compiler;
+using Kimi.Csp;
 using Kimi.Diagnostics;
 using Kimi.Lsp;
 using Xunit;

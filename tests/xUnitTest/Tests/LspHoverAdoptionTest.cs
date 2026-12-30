@@ -4,6 +4,7 @@ using System.Buffers;
 using System.Text.Json;
 using Kimi.Checking;
 using Kimi.Compiler;
+using Kimi.Csp;
 using Kimi.Diagnostics;
 using Kimi.Lsp;
 using Xunit;
@@ -239,7 +240,7 @@ public sealed class LspHoverAdoptionTest
             }
 
             var project = new LoadedProject { Path = this.owner, Members = [this.source], ProductMembers = testOnly ? [] : [this.source], HasTestSources = testOnly };
-            this.session.Process(new DerivationDone { NewProjects = [project], Reached = [this.owner], Record = new(), Required = new(this.keys), KeepOwners = [], TestSourceOwners = testOnly ? [this.owner] : [] }, 0);
+            this.session.Process(new DerivationDone { NewProjects = [project], Reached = [this.owner], Record = new(), Required = new(this.keys), KeepOwners = [] }, 0);
         }
 
         internal void Complete(int index, SourceSpan? span = null, ConstraintProof copy = ConstraintProof.Proven, CheckOutcome outcome = CheckOutcome.Completed, bool missing = false)
@@ -249,7 +250,7 @@ public sealed class LspHoverAdoptionTest
                 Key = this.keys[index],
                 Output = new(outcome, true, TestPresence.No, DiagnosticResult.Empty) { Hover = missing ? null : Facts(this.source, this.text, span, copy) },
                 Inputs = [new(InputKey.File(this.source), this.session.Store.Find(InputKey.File(this.source))!.Revision, null)],
-                Reports = [],
+                View = new PlacedResult([], []),
             };
             this.session.Process(new UnitDone(result), 0);
         }

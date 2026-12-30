@@ -3,7 +3,7 @@
 using System.Runtime.InteropServices;
 using Kimi.Checking;
 
-namespace Kimi.Lsp;
+namespace Kimi.Csp;
 
 /// <summary>Reads disk inputs as observations (SPEC 23.2.1): absence, content or the failure kind and message.</summary>
 internal static class DiskReader

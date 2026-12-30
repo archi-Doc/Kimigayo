@@ -103,7 +103,7 @@ public class CommonAnonymousContextTest(ITestOutputHelper output)
         var identity = SourceIdentity.FromPath(path);
         foreach (var related in new[] { false, true })
         {
-            var sent = WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity];
+            var sent = DiagnosticPlacement.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity];
             Assert.Equal(result.Diagnostics.Length, sent.Length);
             Assert.All(sent, error => Assert.Contains("expected i32, found bool", error.Message, StringComparison.Ordinal));
             output.WriteLine(System.Text.Json.JsonSerializer.Serialize(sent));
@@ -174,7 +174,7 @@ public class CommonAnonymousContextTest(ITestOutputHelper output)
         var identity = SourceIdentity.FromPath(path);
         foreach (var related in new[] { false, true })
         {
-            var placed = WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity];
+            var placed = DiagnosticPlacement.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity];
             Assert.Equal(result.Diagnostics.Length, placed.Length);
             var sent = Assert.Single(placed, x => x.Message.Contains(error.Label!, StringComparison.Ordinal));
             Assert.Equal(error.Display!.Range, sent.Range);
@@ -206,7 +206,7 @@ public class CommonAnonymousContextTest(ITestOutputHelper output)
         var identity = SourceIdentity.FromPath(path);
         foreach (var related in new[] { false, true })
         {
-            var sent = Assert.Single(WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity]);
+            var sent = Assert.Single(DiagnosticPlacement.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity]);
             Assert.Contains("closure requires owner; Callable requires ref", sent.Message, StringComparison.Ordinal);
             output.WriteLine(System.Text.Json.JsonSerializer.Serialize(sent));
         }

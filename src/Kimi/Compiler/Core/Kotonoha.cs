@@ -18,6 +18,7 @@
 // the internal-invariant form.
 
 using Arc.Collections;
+using Kimi.Checking;
 using Kimi.Compiler.Lexing;
 using Kimi.Compiler.Parsing;
 using Kimi.Diagnostics;
@@ -263,7 +264,7 @@ public sealed partial class Kotonoha
             {
                 (this.documentationSources ??= new()).Add(documentation);
             }
-            catch (Exception ex) when (this.Compilation.CollectHover && Compilation.OptionalHoverFailure(ex))
+            catch (Exception ex) when (this.Compilation.CollectHover && HoverLimits.OptionalHoverFailure(ex))
             {
                 this.Compilation.RecordDocumentationFailure(documentation.Source, ex.Message);
             }

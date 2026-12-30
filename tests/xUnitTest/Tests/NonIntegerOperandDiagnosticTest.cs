@@ -283,7 +283,7 @@ public sealed class NonIntegerOperandDiagnosticTest(ITestOutputHelper output)
         var identity = SourceIdentity.FromPath(path);
         foreach (var capability in new[] { false, true })
         {
-            var sent = WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, capability)[identity];
+            var sent = DiagnosticPlacement.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, capability)[identity];
             Assert.Equal(2, sent.Length);
             for (var i = 0; i < sent.Length; i++)
             {
@@ -330,7 +330,7 @@ public sealed class NonIntegerOperandDiagnosticTest(ITestOutputHelper output)
         var identity = SourceIdentity.FromPath(path);
         foreach (var related in new[] { false, true })
         {
-            var placed = WorkspaceCheck.Place(
+            var placed = DiagnosticPlacement.Place(
                 new(CheckOutcome.Completed, false, TestPresence.No, result),
                 [identity],
                 identity,
