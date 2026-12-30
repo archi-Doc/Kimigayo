@@ -1075,9 +1075,9 @@ public sealed partial class Binding
                 var type = this.InView(i < inputs.Length ? inputs[i] : function.Components[1], view); // A Field's callable is written as its declaration states it.
                 var (first, ends) = (meets.Count, new List<short>());
                 past |= !inner && this.PastPositionLimit(type);
-                foreach (ref readonly var place in this.Positions(type))
+                foreach (var (origin, place) in this.PlacesIn(type, view))
                 {
-                    if (this.PlaceOrigin(place) is not { } origin || this.Quantifies(callable, origin))
+                    if (this.Quantifies(callable, origin))
                     {
                         continue;
                     }
@@ -1102,8 +1102,7 @@ public sealed partial class Binding
                     }
                 }
 
-                var forms = new Dictionary<short, short[]>();
-                this.AddStoredMeets(type, Stored, meets);
+                this.AddStoredMeets(type, Stated, meets);
                 var stored = meets[first..];
                 takers.AddRange(ends.Select(static x => (new[] { x }, new[] { x })));
                 for (var end = 0; end < ends.Count; end++)
@@ -1111,20 +1110,7 @@ public sealed partial class Binding
                     ends.AddRange(stored.Where(x => x.Slots.Contains(ends[end])).Select(static x => x.Node).Except(ends).ToArray());
                 }
 
-                takers.AddRange(stored.Where(x => Array.Exists(x.Slots, ends.Contains)).Select(x => (x.Slots, new[] { x.Node }.Concat(forms.GetValueOrDefault(x.Node, [])).ToArray())));
-                nodes.AddRange(forms.Values.SelectMany(static x => x).Except(nodes).ToArray());
-
-                // SPEC 8.2.3, 15.6.4: a part that a Type stores is the Type that an identity makes it, as a part that the signature shows is: the callable has its Origins there.
-                short Stored(BoundOrigin origin)
-                {
-                    var at = Stated(origin);
-                    if (at >= 0 && origin.Projection is { } part && this.FormIn(part, view) is { } form)
-                    {
-                        forms[at] = [.. this.PlaceOrigins(form).Select(Stated).Where(static x => x >= 0)];
-                    }
-
-                    return at;
-                }
+                takers.AddRange(stored.Where(x => Array.Exists(x.Slots, ends.Contains)).Select(static x => (x.Slots, new[] { x.Node })));
             }
 
             short Stated(BoundOrigin origin) => Chosen(origin, callable.Binder, function.Binder) ? (short)-1 : Shown(origin, function.Binder);
@@ -1393,7 +1379,7 @@ public sealed partial class Binding
     // The associated projections that a handed callable's signature or a clause of it names, those that its Types store and those of each callable that they hand among them, each once.
     private List<BoundType> NamedProjections(HandedCallable callable, RetentionView view)
     {
-        var (named, read, stored) = (new List<BoundType>(), new HashSet<BoundType>(ReferenceEqualityComparer.Instance), new HashSet<BoundType>(ReferenceEqualityComparer.Instance));
+        var (named, read) = (new List<BoundType>(), new HashSet<BoundType>(ReferenceEqualityComparer.Instance));
         List<BoundType> types = [callable.Signature, .. this.ClauseTypes(callable.Member, view) ?? []];
         foreach (var type in types.ToArray())
         {
@@ -1403,17 +1389,20 @@ public sealed partial class Binding
             }
         }
 
-        for (var i = 0; i < types.Count; i++)
+        foreach (var type in types)
         {
-            Walk(types[i]);
-            this.AddStoredMeets(types[i], Stored, []);
+            Walk(type);
+            foreach (ref readonly var place in this.PastPositionLimit(type) ? [] : this.Positions(type))
+            {
+                Walk(place.Hidden);
+            }
         }
 
         return named;
 
-        void Walk(BoundType type)
+        void Walk(BoundType? type)
         {
-            if (!read.Add(type))
+            if (type is null || !read.Add(type))
             {
                 return;
             }
@@ -1428,16 +1417,23 @@ public sealed partial class Binding
                 Walk(type.Components[i]);
             }
         }
+    }
 
-        short Stored(BoundOrigin origin)
+    // Each place of a Type with the Origin there. SPEC 8.2.3, 15.6.4: what the Type stores at a projection is the Type that an identity of the view makes it, as a part that a signature shows is: what
+    // stands in that form stands at the place too.
+    private List<(BoundOrigin Origin, OriginPlace Place)> PlacesIn(BoundType type, RetentionView view)
+    {
+        var places = new List<(BoundOrigin, OriginPlace)>();
+        foreach (var place in this.Positions(type).ToArray())
         {
-            if (origin.Projection is { } part && stored.Add(part))
+            if (this.PlaceOrigin(place) is { } origin)
             {
-                types.Add(part);
+                places.Add((origin, place));
+                places.AddRange(this.PlaceOrigins(place.Hidden is { } part ? this.FormIn(part, view) : null).Select(x => (x, place)));
             }
-
-            return 0;
         }
+
+        return places;
     }
 
     // The Type that a view gives an abstract part; null where the part stays itself.
