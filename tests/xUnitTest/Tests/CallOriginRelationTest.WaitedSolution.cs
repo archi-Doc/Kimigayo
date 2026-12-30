@@ -987,14 +987,33 @@ public partial class CallOriginRelationTest
         AssertEachIsNeeded(form, callee + LogReaders, call, gives, outlive);
     }
 
-    // SPEC 23.1.2: a call that fails for a reason of its own (nothing binds S) has that one record; the closure that reads the slot, which no solution of the call ever fixes, adds none.
-    [Fact]
-    public void ACallThatFailsLeavesNoRecordAtAClosureOfItsWaitingSlot()
+    // SPEC 10.8, 15.3.5, 15.3.6 (PLAN G4065; blind .85): `.Some(m)` places T's Origin at a covariant position, as a binding does, so T is m's Origin beside a reader handed in that asks for a shorter one,
+    // and the kept reader reads that alone, whether the sample waits or stands in a local with its Type. A result kept with its Type written bounds T from below as well and gives the shorter one back.
+    // `waits` was accepted before, at the reader's Origin; the others guard.
+    [Theory]
+    [InlineData("waits", "    let r = keepReader(.Some(m), f@move)\n    return r@move\n", "UnprovenOriginRelation_Kd: return r@move")]
+    [InlineData("typed", "    let o: Option<ref{om}/Log> = .Some(m)\n    let r = keepReader(o, f@move)\n    return r@move\n", "UnprovenOriginRelation_Kd: return r@move")]
+    [InlineData("written", "    let r: Reader<ref{s}/Log> = keepReader(.Some(m), f@move)\n    return r@move\n", "")]
+    [InlineData("direct", "    return keepReader(.Some(m), f@move)\n", "")]
+    public void AReaderKeptWithASampleReadsWhatTheSampleGives(string form, string body, string records)
     {
-        const string Call = "    let r = pick(.Some(m), func (x) => x.name@ref, nameOf, .Some(d), .None)";
-        const string Program = "func pick<S, T, R>(first: Option<T>, f: (T) -> R, g: (T) -> R, other: Option<R>, p: Option<S>) -> R => $abort(\"no\")\n" + LogReaders +
-            "func use(m: ref/Log, d: ref/i32) -> i32\n" + Call + "\n    return 0\n" + Main;
-        CompilationTestHelper.AssertRecordsAtLines("unbound", Program, "UnboundTypeArgument_Kd: " + Call.Trim());
+        var program = "struct Log\n    public let name: i32\nstruct Reader<T>\n    public let run: (T) -> i32\n    public init(run: (T) -> i32) => self.run = run@move\n" +
+            "func keepReader<T>(sample: Option<T>, run: (T) -> i32) -> Reader<T> => Reader.init(run@move)\n" +
+            "func back(m: ref{origin om}/Log, y: ref{origin s}/i32, f: (ref{s}/Log) -> i32) -> Reader<ref{s}/Log>\n    om outlives s\n" + body + Main;
+        CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+    }
+
+    // SPEC 23.1.2: a call that fails for a reason of its own (nothing binds S) has that one record; the closure that reads the slot, which no solution of the call ever fixes, adds none: neither a limit
+    // nor, where it gives its input's name at an Origin of the body, a relation, though the body states what m would owe. Fail-before (the second): UnprovenOriginRelation_Kd in the closure beside it.
+    [Theory]
+    [InlineData("func (x) => x.name@ref", "m: ref/Log, d: ref/i32) -> i32\n")]
+    [InlineData("func (x) -> ref{w}/i32 => x.name@ref", "m: ref{origin om}/Log, d: ref/i32, near: ref{origin w}/i32) -> i32\n    om outlives w\n")]
+    public void ACallThatFailsLeavesNoRecordAtAClosureOfItsWaitingSlot(string closure, string header)
+    {
+        var call = "    let r = pick(.Some(m), " + closure + ", nameOf, .Some(d), .None)";
+        var program = "func pick<S, T, R>(first: Option<T>, f: (T) -> R, g: (T) -> R, other: Option<R>, p: Option<S>) -> R => $abort(\"no\")\n" + LogReaders +
+            "func use(" + header + call + "\n    return 0\n" + Main;
+        CompilationTestHelper.AssertRecordsAtLines(closure, program, "UnboundTypeArgument_Kd: " + call.Trim());
     }
 
     private const string LogReaders = "struct Log\n    public let name: i32\n    public init(name: i32) => self.name = name\nfunc nameOf(log: ref/Log) -> ref/i32 => log.name@ref\nfunc near(log: ref/Log) -> ref/i32 => log.name@ref\n" +

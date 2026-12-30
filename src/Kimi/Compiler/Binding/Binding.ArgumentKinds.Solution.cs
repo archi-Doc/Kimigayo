@@ -76,7 +76,7 @@ public sealed partial class Binding
     // SPEC 15.3.6, 15.6.4 steps 1, 3 (J2, DECISIONS BU-223; PLAN G2808 piece 3): the one step list of a call's Origin solve, after its
     // inputs' premises (CollectPositionPremises): the binder's declared relations, then the callee's result premises (AddResultBounds) or
     // what the constructed enum's formation needs beside its clauses (CollectFormationBounds), then the Origin parameters that wait (SlotSolution.OpenWaited), then the solve (SolveCall), whose values
-    // replace the slot variables (G1128 R1.3 (e)): the whole opening. Its
+    // replace the slot variables (G1128 R1.3 (e)): the whole opening, but for the Type slots that a part waits for, which open before it (OpenSlotVariables). Its
     // callers: a candidate's solve (SolveLate) and a Case construction's (SolveConstructionOrigins; SPEC 15.6.4, 10.8.1: a
     // construction is a call; an enum carries no result premises). Each call's judgment then records the openings (RecordOpenings) and
     // fixes the call's regions after its last relation (FixCallRegions).

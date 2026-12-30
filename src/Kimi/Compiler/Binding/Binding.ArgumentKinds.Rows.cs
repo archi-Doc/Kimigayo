@@ -251,7 +251,7 @@ public sealed partial class Binding
     // candidate's positions without evidence name, a Type slot g at index g, an Origin parameter k at CallSlotCount + k and a per-call
     // input i at CallSlotCount + CallOriginCount + i (SPEC 15.3.4: both are abstract Origins of the callee, the call's fresh regions), in
     // one walk of the retained rows: a Signature leaf row, or a Signature root without child rows, names every variable it holds into
-    // `waiting` (a pair layer's outer Origin only where the call binds the pair to a borrow: PLAN G2905). `blocked` is O-368 (a)'s set,
+    // `waiting`, but a Type slot that stands only where its fit bounds the slot from below, as in a function's parameter (AddNames) (a pair layer's outer Origin only where the call binds the pair to a borrow: PLAN G2905). `blocked` is O-368 (a)'s set,
     // narrowed to J2's variables (G944). A variable in `waiting` and not in `blocked` (WaitedNames) is one that a bound the solve does not
     // see in every case bounds as well as those it holds, which the candidate opens as a region of the call (SlotSolution.OpenWaited).
     // A Type slot is so only by a position that waits (Waits), and in a later solve once an earlier one opened it (KeepsSlot), so that every solve of the call opens
