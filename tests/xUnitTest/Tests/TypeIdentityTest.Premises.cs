@@ -152,6 +152,26 @@ public partial class TypeIdentityTest
             "func take<S>(f: (S.(Items).Item) -> bool)\n    S is Items\n    S.(Items).Item is i32\n    ()\n" +
             $"func give<S>()\n    S is Items\n    S.(Items).Item is i32\n    {body}\n"));
 
+    // PLAN G4058 (SPEC 8.2.3, Compared attributes): two holders that premises make one, over parts («P») whose Origins are not proven equal, are
+    // the declaration's one error, and a value of the first keeps its own part (before, its Type took the other's part: an internal error).
+    // Where the Origins are stated equal the parts are one Type.
+    [Theory]
+    [InlineData("(«P», i32)", "(«v», 1)")]
+    [InlineData("((«P», i32), i32)", "((«v», 1), 2)")]
+    [InlineData("Array<«P»>", "[«v»]")]
+    [InlineData("Option<«P»>", ".Some(«v»)")]
+    public void AHolderKeepsItsPartOfAnUnprovenOrigin(string holder, string value)
+    {
+        Assert.Equal("UnprovenConstraint_Kd@3", PremiseRecords(Program(string.Empty, "first")));
+        Assert.Equal(string.Empty, PremiseRecords(Program("    a outlives b\n    b outlives a\n", "second")));
+
+        string Program(string relations, string part)
+            => $"func give<T, U>(second: ref{{origin b}}/i32, first: ref{{origin a}}/U) -> {Of("ref{a}/U")}\n    T is {Of("ref{a}/U")}\n    T is {Of("ref{b}/i32")}\n{relations}" +
+                $"    let k: {Of("ref{a}/U")} = {value.Replace("«v»", part, StringComparison.Ordinal)}\n    return k@move\n";
+
+        string Of(string part) => holder.Replace("«P»", part, StringComparison.Ordinal);
+    }
+
     // SPEC 8.8.2: a conditional conformance's conditions are its scope's premises. Their error is the scope's one record; the
     // conformance's own proof judges the conditions as in a valid view, so its target adds no second record.
     [Theory]

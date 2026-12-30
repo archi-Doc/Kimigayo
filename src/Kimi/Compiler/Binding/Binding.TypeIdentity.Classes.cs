@@ -2163,7 +2163,7 @@ public sealed partial class Binding
             => this.ClassOf(type) is var root && root >= 0 && this.PremiseError(root) == One && !this.incompleteClass[root] ? root : -1;
 
         // The Type that a Type is read as: a pair layer admitting exactly `owner` as its target, a Function Type its form (Spelled).
-        private BoundType Target(BoundType type) => binding.Spelled(binding.OwnerTarget(type, this.scope!));
+        internal BoundType Target(BoundType type) => binding.Spelled(binding.OwnerTarget(type, this.scope!));
 
         // A node is added with its subterms; one that is read as another Type (Target) is that one from the start: joined with it, a node too,
         // and no constructor (no head, no proper part, no cycle edge).

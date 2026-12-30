@@ -232,6 +232,13 @@ public sealed partial class Binding
             try
             {
                 formed = this.FormParts(member, classes);
+                if (classes.Worst != IdentityClasses.One && classes.Target(type) is { IsAbstractType: false } written &&
+                    this.FormParts(written, classes) is var own && !own.Components.SequenceEqual(formed.Components))
+                {
+                    // SPEC 8.2.3, Compared attributes: a part whose Origins are not proven equal to the Member's part's is of an erroneous class, which leaves
+                    // each as written. A constructed Type over such a part keeps its own, so no value is given a Type that its parts do not have.
+                    formed = own;
+                }
             }
             finally
             {
