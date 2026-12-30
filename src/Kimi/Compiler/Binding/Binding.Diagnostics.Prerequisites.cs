@@ -277,8 +277,8 @@ public sealed partial class Binding
     // the guess rule counts as unresolved. A node rejected without such a cause (Binding.Rejected) rests on its own record: a failure
     // Binding recorded at it, a recovery's syntax Error, a malformed char literal's lexical Error (CharLiteralKoto.Cause), an admitted
     // misfit's value on its write's fit failure (failed: the write, MisfitWrite). A Place Binding resolved whose acquisition failed, its
-    // Move resting on an Error Copy proof (HirAcquire.Failed, DECISIONS BU-103), rests on the unresolved mark: Binding records that
-    // proof's failure at the Type's declaration, not at the use (DECISIONS Z16). The row reads a resolved node's Failed, which of
+    // Move resting on an Error Copy proof (HirAcquire.Failed, DECISIONS BU-103), rests on the unresolved mark until CheckTransfers records
+    // that Error at it, after the publication (DECISIONS Z16). The row reads a resolved node's Failed, which of
     // BU-103's three kinds only the Error Copy proof gives (no Type leaves a node unresolved; a failed Pattern Type check rests on its
     // Pattern's record); a fourth kind revisits it. False at a node nothing rejected and Binding recorded no cause for.
     private bool RestingSource(Koto node, out Koto? failed, out DiagnosticKey own)
@@ -799,8 +799,8 @@ public sealed partial class Binding
     }
 
     // SPEC 23.1.2, 10.5.1 (AGENTS Diagnostics; PLAN G924, ruling 115 B2; G812 rulings 163-164): whether an input's own record, or the
-    // record it rests on, is reported (ReportedRecord). The one test of dependence on an input: EndAwait and a split call's completion
-    // (CompleteOnSplit) read it of a part, and nothing is allocated. A record's derivation walks its inputs by AddInputKeys.
+    // record it rests on, is reported (ReportedRecord). The one test of dependence on an input: EndAwait
+    // reads it of a part, and nothing is allocated. A record's derivation walks its inputs by AddInputKeys.
     private bool FailureReported(Koto node) => this.ReportedRecord(node) is not null;
 
     // Whether a node has no failure of its own and rests on a reported record (FailureReported): a reader of it rests on it (rule W).

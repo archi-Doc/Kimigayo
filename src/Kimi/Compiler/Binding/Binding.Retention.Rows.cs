@@ -28,7 +28,7 @@ public sealed partial class Binding
     private readonly List<BoundType> retentionPremiseForms = new(); // FormRun's forms of one Type, emptied before it returns.
     private readonly HashSet<BoundType> retentionFormed = new(ReferenceEqualityComparer.Instance); // InForm's walk, call scratch emptied before it returns (PLAN G949 S1-e).
     private readonly List<BoundType> retentionArguments = new(); // The contract's instantiated inputs, per computation.
-    private readonly HashSet<(HoldAt At, HeldIn In, int Storage)> retentionMet = new();
+    private readonly HashSet<(BoundType Type, HeldIn In, int Storage)> retentionMet = new();
     private readonly Dictionary<(int Target, OriginPremiseRules Excluded), (int Start, int Count)> retentionClosures = new();
     private readonly List<int> retentionClosureNodes = new();
     private readonly List<RetentionKind[]> retentionKinds = new();
@@ -155,9 +155,9 @@ public sealed partial class Binding
         }
     }
 
-    // Whether an entry passes a holding walk on to a part holding its own Type (Hold.PassesOn, which MirTypes.HoldsLoans reads alone, with
-    // Binding's narrowing Holds Its, or Owned, whose hidden values carry no Loan): every other entry is a layer, an erased or abstract part
-    // or a part no Type states, which may carry a Loan or an address itself. The hold walk's Loans fact (Held) and CanCarryLoan read it.
+    // Whether an entry passes a holding walk on to a part holding its own Type (Hold.PassesOn, narrowed to Holds Its, or Owned, whose
+    // hidden values carry no Loan): every other entry is a layer, an erased or abstract part or a part no Type states, which may carry a
+    // Loan or an address itself. The hold walk's Loans fact (Held) and CanCarryLoan read it.
     private static bool Passes(in Hold entry) => entry.PassesOn && entry.Holds is HoldContent.Its or HoldContent.Owned;
 
     // SPEC 15.6.4 (DECISIONS R4-M154): the records of the contract being computed. The result is one storage, every position of its Type
@@ -167,10 +167,10 @@ public sealed partial class Binding
     // reaches one of the input's sources that the position can hold (CanHold), and by what the output's hold walk keeps (Held from its
     // holds, the result's whole Type or each position the storage walk names for input j, DECISIONS BU-52; each position once per
     // HeldIn, BU-35, BU-40; and HiddenFills at an abstract part that is no position, BU-225): a raw source's own value (an input holding
-    // a raw layer by value) at a raw layer the output may write, not lent (a raw layer stating no Origin among them: SPEC 15.6.4, "the
+    // a raw layer by value) at a raw layer the output may write, not lent (SPEC 15.6.4, "the
     // argument's own value ... is retained only by a result or storage that can hold a value of its Type"), and where a callable may
-    // retain it at an abstract part (DECISIONS BU-66); no walk goes past a raw layer stating no Origin, and none unties (SPEC 15.6, S2-h4).
-    // A result position stating a non-static Origin no input reaches, outside a `raw{own}` storage, unties the result, with its mode
+    // retain it at an abstract part (DECISIONS BU-66); no walk goes past a raw layer, and none unties (SPEC 15.6, S2-h4).
+    // A result position stating a non-static Origin no input reaches unties the result, with its mode
     // (R1, R2; DECISIONS BU-278). A result the call forms within a raw parameter's storage
     // (`within`) retains that argument's own value. The transfer key by declaring identity
     // also gives the stores written only where the receiver refers (ReferentStores). The work is one closure per node a target names, each
@@ -249,7 +249,7 @@ public sealed partial class Binding
         this.StorageWalk(environment, result, StorageAt.Output(ResultStorage, writable: true) with { Signature = this.SignatureResult });
         this.Restore(site);
         var kept = this.Kept(inputs.Length);
-        var whole = (new HoldAt(result, null, null, this.SignatureResult), ResultStorage);
+        var whole = ((BoundType?)result, ResultStorage);
         this.Hold(CallRetention.ResultOutput, new(in whole));
         if (within >= 0)
         {
@@ -517,7 +517,7 @@ public sealed partial class Binding
         var kinds = this.retentionKinds[storage];
         var known = this.Hidden(hidden, kinds.Length);
         var reads = this.CanCarryLoan(bound) ? RetentionKind.Value | RetentionKind.Content | RetentionKind.Chain : RetentionKind.Value;
-        var run = this.HeldRun(bound, null, null, this.retentionViews.Instantiated, out _);
+        var run = this.HeldRun(bound, this.retentionViews.Instantiated, out _);
         var root = this.LayerReads(run); // The binding's root as a position of `bound` (KeepsRead): an exclusive borrow keeps a read only where it lends.
         this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);
         var brought = this.Bring(environment, storage, hidden, bound, this.Excluded(storage, excluded), excluded); // What the handed callables give the binding's root, under the same bound.
@@ -574,12 +574,10 @@ public sealed partial class Binding
     // (Holdings' entries that pass a walk on, Passes), is a borrow, a raw pointer, a callable value other than a Function Item or a value
     // of an abstract Type: an entry that does not pass on (a borrow or raw layer, an erased environment, an abstract part) or a part
     // Binding did not bind (it may be any Type). A concrete Closure carries what its captures hold (Holdings' Closure row; SPEC 3.2.1,
-    // 15.8.2; the owner's C-527 Q2 (b)); a Function Item and a Scalar hold no entry. It folds the same SPEC 15.6 predicate as
-    // MirTypes.HoldsLoans' Loan fact, which Binding does not read (MIR); HoldsLoans keeps its own walk for its modes and its write fact.
-    // They disagree only at a part Binding did not bind (HoldsLoans: no Loan; here: carries, failing closed); PLAN's open issue: one
-    // publisher, TyCtxt, that both read. It decides no Loan, holder or write. At Binding's Limit it answers true and makes the contract
-    // the Limit (retentionLimit, as Parts). A walk over a Type's storage, it has no bound (G408B-9 R1, G408B-16): each Type is
-    // walked once per query (retentionCarried), so a recursive Type ends; its repeat adds nothing its first meeting lacks.
+    // 15.8.2; the owner's C-527 Q2 (b)); a Function Item and a Scalar hold no entry. It decides no Loan, holder or write. At Binding's
+    // Limit it answers true and makes the contract the Limit (retentionLimit, as Parts). A walk over a Type's storage, it has no bound
+    // (G408B-9 R1, G408B-16): each Type is walked once per query (retentionCarried), so a recursive Type ends; its repeat adds nothing its
+    // first meeting lacks.
     private bool CanCarryLoan(BoundType type)
     {
         this.retentionCarried.Clear();
@@ -651,7 +649,7 @@ public sealed partial class Binding
             this.retentionHoldParts.Add(type);
         }
 
-        var run = this.HeldRun(type, null, null, new(null, cases), out var whole);
+        var run = this.HeldRun(type, new(null, cases), out var whole);
         complete &= whole;
         whole &= this.retentionHoldSeen.Count <= StorageBound;
         for (var i = run.Start; whole && i < run.End; i++)
@@ -687,7 +685,7 @@ public sealed partial class Binding
             return false;
         }
 
-        var run = this.HeldRun(type, null, null, new(null, cases), out var whole);
+        var run = this.HeldRun(type, new(null, cases), out var whole);
         complete &= whole;
         var carries = !whole;
         for (var i = run.Start; !carries && i < run.End; i++)
@@ -700,7 +698,7 @@ public sealed partial class Binding
         return carries;
     }
 
-    // Whether input i is a raw pointer or holds a raw layer stating no Origin by value (a hold-walk source, retentionRawSources; RawSource).
+    // Whether input i is a raw pointer or holds a raw layer by value (a hold-walk source, retentionRawSources; RawSource).
     private bool RawInput(int input)
     {
         foreach (var (raw, _) in this.retentionRawSources)
@@ -894,7 +892,7 @@ public sealed partial class Binding
     // gated here; RetentionTest.AResultOrStorageThatMayRetainAnArgumentsOriginKeepsEveryPartItCanHold's mk2o, putSo); in HiddenKinds' fill,
     // also HiddenKinds' rows in the callee's terms. Read by both readers of such a source: UnnamedKinds and FilledKinds.
     private bool MayRetain(RetentionKind[] kinds, int storage, int input)
-        => kinds[input] != RetentionKind.None || this.retentionNamed[(storage * this.retentionArguments.Count) + input] || !this.retentionArguments[input].CarriesAnyOrigin;
+        => kinds[input] != RetentionKind.None || this.retentionNamed[(storage * this.retentionArguments.Count) + input] || !this.retentionArguments[input].CarriesOrigin;
 
     // The hold walk's kinds of the walk made (retentionKept, one array per storage, none set), for the computation's input count.
     private List<RetentionKind[]> Kept(int inputs)
@@ -995,7 +993,7 @@ public sealed partial class Binding
     // OutputRetention.Handed (SPEC 15.6.4 "or where a callable the instantiated contract hands the callee's body ... through its result
     // or its writes"; PLAN G935, C-370, the owner's O-398 (a)): each kept Type the output's walk met (storageKept) that a callable the
     // callee's declaration hands its body (retentionHanded's Declared) writes, by
-    // the write test (Writes), erased as TyCtxt.EntryType names it; input-agnostic. One Writes walk per (kept Type,
+    // the write test (Writes), erased as a Reached entry names it; input-agnostic. One Writes walk per (kept Type,
     // callable) until one writes it; none where the contract hands no callable; an array only where one does.
     private BoundType[] HandedTypes()
     {
@@ -1226,17 +1224,17 @@ public sealed partial class Binding
     }
 
     // An output's hold walk (Held from each of its holds: the result's whole Type, or each position of input j's storages the storage walk
-    // emits with the Type its declaration writes there and the instance holding it, DECISIONS BU-52; each position once per HeldIn and
+    // emits, DECISIONS BU-52; each position once per HeldIn and
     // storage) and what it keeps, by storage (retentionKept; C-352: the rows of a raw layer belong to the storage holding it, never to
     // every storage of the output): at a raw layer the output may write, not lent, the raw sources' own values (Held), and at an abstract
     // part the walk met at no position rule 3's fill alone, in the Abstract storage (HiddenFills; BU-225). It unties
     // nothing: a raw layer reaches no storage the body does not own (SPEC 15.6, S2-h4).
-    private void Hold(int output, ReadOnlySpan<(HoldAt At, int Storage)> holds)
+    private void Hold(int output, ReadOnlySpan<(BoundType? Type, int Storage)> holds)
     {
         this.retentionMet.Clear();
-        foreach (var (at, storage) in holds)
+        foreach (var (type, storage) in holds)
         {
-            this.Held(at, output, storage, HeldIn.Storage);
+            this.Held(type, output, storage, HeldIn.Storage);
         }
 
         this.HiddenFills(output);
@@ -1248,41 +1246,35 @@ public sealed partial class Binding
 
     // SPEC 15.6.4, 5.7 Calls (DECISIONS R4-M116 items 2 and 5, R-B2, BU-30, BU-35, BU-40), the hold walk: a position of `output` the call may
     // write or lend, a hold (Hold's: the result's whole Type, or a position of input j's writable storage) or a position below one, in
-    // `storage` (the hold's: a value stored at a position brings its whole Type there), with `written`, the Type a struct's Field or an enum's
-    // Case payload declares there while it is a Tuple, a fixed array or a raw layer (Written; null elsewhere: off a declaration, or below a
-    // Type parameter or another part it does not write inline), the instance holding it there (`holder`, whose case a declared slot's step
-    // reads, SPEC 15.3.5; DECISIONS BU-44), and where it is met (`held`): Lent below a borrow in the result (BorrowReferent: a borrow layer, a pair
+    // `storage` (the hold's: a value stored at a position brings its whole Type there), and where it is met (`held`): Lent below a borrow in the result (BorrowReferent: a borrow layer, a pair
     // layer admitting only borrows, a Slice's or UniqSlice's elements), Dependency in a Type argument that is no part by value (ByValue: a
-    // Loan entry, row 3b), whose layers give nothing. Each raw source of an input other than `output` is kept at a `raw{own}` layer or
-    // a pair layer's raw case, which state no Origin the closure judges, and an input at an abstract part only where the computation is an
+    // Loan entry, row 3b), whose layers give nothing. Each raw source of an input other than `output` is kept at a raw layer or
+    // a pair layer's raw case, and an input at an abstract part only where the computation is an
     // erased callee's (HiddenFill: rule 3, DECISIONS BU-66; a handed callable's by its composed record, Bring; no premise makes an abstract
-    // part such storage); at a raw layer without
-    // an Origin the output may write, not lent, each raw source by its own value (SPEC 15.6.4, "the argument's own value ... is retained
+    // part such storage); at a raw layer
+    // that the output may write, not lent, each raw source by its own value (SPEC 15.6.4, "the argument's own value ... is retained
     // only by a result or storage that can hold a value of its Type"), at a lent one nothing (the call writes nothing there, and a borrow's
-    // referent is no stored content, 15.3.5); a pointer is never part of its own pointee. A raw layer steps by StepOf (its Origin,
-    // DECISIONS BU-24); none unties (SPEC 15.6, S2-h4).
+    // referent is no stored content, 15.3.5); a pointer is never part of its own pointee. A raw layer unties none (SPEC 15.6, S2-h4).
     // A value stored at a writable position brings its whole Type (BU-1), so the walk goes below every layer that
-    // stores (IsCallable), as RetentionParts' writable positions do, and into a struct's or enum's stored content, never past a raw layer stating no Origin (no borrow: past it no
-    // storage is retained, SPEC 15.6.4). What a position gives depends on its Type, `written`, its holder, `held` and `storage` alone and
+    // stores (IsCallable), as RetentionParts' writable positions do, and into a struct's or enum's stored content, never past a raw layer (no borrow: past it no
+    // storage is retained, SPEC 15.6.4). What a position gives depends on its Type, `held` and `storage` alone and
     // only accumulates, so each position is walked once per HeldIn, storage and output (retentionMet): the work is linear in the
     // distinct positions per storage, not in the paths to them through the interned Types (V16). A struct or enum whose storage is a Limit, a
     // growing one among them (PrepareTypeStorage's limits, DECISIONS BU-12), makes the contract CallRetention.Limit; Rejected storage is
     // walked as far as it substitutes (Readable, BU-36), and a part that does not (null) holds nothing.
-    private void Held(in HoldAt at, int output, int storage, HeldIn held)
+    private void Held(BoundType? at, int output, int storage, HeldIn held)
     {
-        if (at.Type is not { } type)
+        if (at is not { } type)
         {
             return; // A part that does not substitute (BU-36).
         }
 
-        var written = Written(at.Written);
-        var holder = written is null ? null : at.Holder;
-        if (!this.retentionMet.Add((new(type, written, holder), held, storage)))
+        if (!this.retentionMet.Add((type, held, storage)))
         {
             return;
         }
 
-        var run = this.HeldRun(type, written, holder, this.retentionViews.Instantiated, out var complete);
+        var run = this.HeldRun(type, this.retentionViews.Instantiated, out var complete);
         if (!complete)
         {
             this.retentionLimit = true;
@@ -1315,16 +1307,16 @@ public sealed partial class Binding
         var below = held == HeldIn.Storage && output == CallRetention.ResultOutput && refers ? HeldIn.Lent : held;
         if (type.Symbol?.LibraryDeclaration == KimiDeclarationId.UniqSlice)
         {
-            this.retentionLimit |= !this.StoredRun(type, holder, this.retentionViews.Instantiated); // Its raw Field, until PLAN G416 U3b reads entries.
+            this.retentionLimit |= !this.StoredRun(type, this.retentionViews.Instantiated); // Its raw Field, until PLAN G416 U3b reads entries.
             run.End = this.retentionHeld.Count;
         }
 
         for (var i = run.Start; i < run.End; i++)
         {
             var part = this.retentionHeld[i];
-            if ((part.Flags & HoldFlags.Raw) != 0 && part.Step == HoldStep.Address)
+            if (part.Step == HoldStep.Address)
             {
-                continue; // A raw layer stating no Origin: no borrow, so past it no storage is retained (SPEC 15.6.4).
+                continue; // A raw layer: no borrow, so past it no storage is retained (SPEC 15.6.4).
             }
 
             var next = part.Step == HoldStep.Loan && !this.ByValue(type, part) ? HeldIn.Dependency : below;
@@ -1334,7 +1326,7 @@ public sealed partial class Binding
             }
             else
             {
-                this.Held(new(part.Part, part.Written, part.Holder), output, storage, next);
+                this.Held(part.Part, output, storage, next);
             }
         }
 
@@ -1370,7 +1362,7 @@ public sealed partial class Binding
     {
         for (var i = 0; i < type.Components.Count; i++)
         {
-            this.Held(new(this.RetentionType(type.Components[i]), null, null), output, storage, held);
+            this.Held(this.RetentionType(type.Components[i]), output, storage, held);
         }
     }
 }

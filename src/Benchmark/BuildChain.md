@@ -8,12 +8,12 @@ Every run is a new process, `dotnet Kimi.dll build ...`, created inside a Window
 ## Command
 
 The series builds no compiler: it takes built Release `Kimi.dll` folders (`dotnet build Kimigayo.slnx -c Release`, then
-`src/Kimi/bin/Release/net10.0` of each checkout) and copies each into the run's folder under a neutral name (`c/A`, `c/B`).
+`src/Kimi/bin/Release/net11.0` of each checkout) and copies each into the run's folder under a neutral name (`c/A`, `c/B`).
 
 ```
-dotnet src/Benchmark/bin/Release/net10.0/Benchmark.dll --build-chain <name> <folder A> [--rounds 20]
-dotnet src/Benchmark/bin/Release/net10.0/Benchmark.dll --build-chain <name> <folder A> <folder B> [--rounds 20]
-dotnet src/Benchmark/bin/Release/net10.0/Benchmark.dll --build-chain <name> <folder A> --tatara [--rounds 20]
+dotnet src/Benchmark/bin/Release/net11.0/Benchmark.dll --build-chain <name> <folder A> [--rounds 20]
+dotnet src/Benchmark/bin/Release/net11.0/Benchmark.dll --build-chain <name> <folder A> <folder B> [--rounds 20]
+dotnet src/Benchmark/bin/Release/net11.0/Benchmark.dll --build-chain <name> <folder A> --tatara [--rounds 20]
 ```
 
 - One folder: each row runs A `rounds` times.

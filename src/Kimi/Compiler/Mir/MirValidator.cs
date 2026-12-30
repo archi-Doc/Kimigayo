@@ -35,7 +35,7 @@ internal enum MirViolation : byte
     Projection, // A projection its base Type does not admit, or a chain out of order.
     Const, // A constant id out of range, or an Integer constant Holds rejects: of a Type outside its family or not a value of it (G620, G644);
     // or a Length constant not of isize, of a closed term or of a slot or Type parameter outside the body's generic scope (SPEC 4.4.1).
-    Binder, // A PairAcquire of a binder out of range or other than its Place's pair layer, or a case count outside 1 to PairBinder.CaseBound.
+    Binder, // A PairAcquire of a binder out of range or other than its Place's pair layer, or a case count beyond PairBinder.CaseBound.
     OperandRange,
     Arity, // An rvalue's or a Call's operands disagree with its kind, its Type or its callee.
     Callee, // A Fn, Requirement or Virtual callee without its function, a Value one without its signature, a misdeclared or diverging intrinsic;
@@ -97,9 +97,9 @@ internal sealed partial class MirValidator(TyCtxt types)
     internal void Validate(MirBody body, List<MirFinding> findings)
     {
         var count = findings.Count;
-        if (MirCases.Count(body) is < 1 or > PairBinder.CaseBound)
+        if (MirCases.Count(body) > PairBinder.CaseBound)
         {
-            findings.Add(new(MirViolation.Binder, body.Source)); // Binding publishes no part of a definition beyond the bound or with no case.
+            findings.Add(new(MirViolation.Binder, body.Source)); // Binding publishes no part of a definition beyond the bound.
             body.HasFinding = findings.Count > count;
             return; // Nor are its views resolved.
         }

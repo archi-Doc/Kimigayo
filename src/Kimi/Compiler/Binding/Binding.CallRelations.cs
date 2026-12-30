@@ -380,7 +380,7 @@ public sealed partial class Binding
         var (start, positionStart) = (parts.Count, positions.Count);
         var walk = new RelationWalk(this, this, at, this.comparisonFacts, parts, positions, OriginPart.Everywhere);
         var (adapted, expected) = walk.Form(written, parameter, default);
-        if ((!adapted.RelatesOrigin || !expected.RelatesOrigin) && !adapted.CarriesRawOrigin && !expected.CarriesRawOrigin)
+        if (!adapted.RelatesOrigin || !expected.RelatesOrigin)
         {
             return;
         }

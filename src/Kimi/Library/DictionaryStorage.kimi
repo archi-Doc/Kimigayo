@@ -5,9 +5,8 @@ group DictionaryStorage
     #Lang("DictionaryStorageHandle")
     #Layout("C")
     internal struct Handle
-        // The slot storage the Dictionary owns (SPEC 5.7). A pointer read from this Field past a shared layer has no
-        // write authority (SPEC 5.2.1).
-        public var buffer: raw{own}/u8
+        // The slot storage the Dictionary owns (SPEC 5.7).
+        public var buffer: raw/u8
         public var used: isize
         public var capacity: isize
         public var length: isize

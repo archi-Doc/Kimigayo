@@ -15,9 +15,9 @@ $ErrorActionPreference = 'Stop'
 $repository = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
 $Output = [IO.Path]::GetFullPath($Output)
 New-Item -ItemType Directory -Force -Path $Output | Out-Null
-$tests = Join-Path $repository "tests\xUnitTest\bin\$Configuration\net10.0\xUnitTest.dll"
-$kimi = Join-Path $repository "tests\xUnitTest\bin\$Configuration\net10.0\Kimi.dll"
-$tatara = Join-Path $repository "tests\xUnitTest\bin\$Configuration\net10.0\tatara.dll"
+$tests = Join-Path $repository "tests\xUnitTest\bin\$Configuration\net11.0\xUnitTest.dll"
+$kimi = Join-Path $repository "tests\xUnitTest\bin\$Configuration\net11.0\Kimi.dll"
+$tatara = Join-Path $repository "tests\xUnitTest\bin\$Configuration\net11.0\tatara.dll"
 $checkout = @("Checkout at the start: $(git -C $repository rev-parse HEAD)", '', '``` git status --porcelain') + @(git -C $repository status --porcelain) + '```'
 
 # The DLL's identity, read in a child process so this process maps no tatara.dll; the build copies it only from a checkout that has it.

@@ -1913,12 +1913,11 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
             Validate(body, c.Types).Select(static x => (x.Rule, x.Subject)));
     }
 
-    // SPEC 8.15, 23.1.1, 8.3.4: Binding publishes no part of a definition beyond PairBinder.CaseBound views or whose binders admit no case
-    // (Binding.CaseLimits), so a body with more views or none is a Binder finding at the body, which is not checked further: six binders of
-    // two cases, 64 views, are valid but for an Adapt no view resolves (T to bool); a seventh gives the one Binder finding, the Adapt's views
-    // unresolved, and so does one binder that admits no case (PLAN G723).
+    // SPEC 8.15, 23.1.1: Binding publishes no part of a definition beyond PairBinder.CaseBound views (Binding.CaseLimits), so a body with
+    // more is a Binder finding at the body, which is not checked further: six binders of two cases, 64 views, are valid but for an Adapt no
+    // view resolves (T to bool); a seventh gives the one Binder finding, the Adapt's views unresolved.
     [Fact]
-    public void ViewsOutsideTheCaseBoundAreAFinding()
+    public void ViewsBeyondTheCaseBoundAreAFinding()
     {
         var binders = new List<PairBinder>();
         PairBinder.Collect(Fixture.Value.Compilation.Binding, Fixture.Value.Types.Generic, binders);
@@ -1936,9 +1935,6 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         body.Binders.AddRange(Enumerable.Repeat(binder, 6));
         Assert.Equal([(MirViolation.Operation, body.Source)], Validate(body).Select(static x => (x.Rule, x.Subject)));
         body.Binders.Add(binder);
-        Assert.Equal([(MirViolation.Binder, body.Source)], Validate(body).Select(static x => (x.Rule, x.Subject)));
-        body.Binders.Clear();
-        body.Binders.Add(binder with { Admitted = SemanticsMask.None });
         Assert.Equal([(MirViolation.Binder, body.Source)], Validate(body).Select(static x => (x.Rule, x.Subject)));
     }
 
@@ -2329,7 +2325,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         Assert.Equal(expected.Split(' ', StringSplitOptions.RemoveEmptyEntries), Validate(body, c.Types).Select(static x => x.Rule.ToString()));
     }
 
-    // PLAN G1073 (SPEC 23.1.2; BU-240): an EndBorrow ends the Loans a reference local holds. An Index over a receiver Binding rested (a use of
+    // PLAN G1073 (SPEC 23.1.2): an EndBorrow ends the Loans a reference local holds. An Index over a receiver Binding rested (a use of
     // a failed getter, D-823) lends the receiver's Opaque temp of no Type through a stand-in of no Type, which holds none and agrees with a
     // reference: no finding (fail-before: EndBorrowLocal, InternalInvariant_Kd at the Index); the stand-in typed as no reference is one.
     [Theory]

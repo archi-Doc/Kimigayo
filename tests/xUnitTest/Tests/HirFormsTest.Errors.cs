@@ -24,10 +24,9 @@ public sealed partial class HirFormsTest
     internal const string CustomGet = "struct N\n    public var w: Weak<rc/N>\n        get()\n            return storage@clone\n" +
         "    public var s: string\n    public init(w: Weak<rc/N>, s: string)\n        self.w = w@move\n        self.s = s@move\n";
 
-    // PLAN G1895's functions (SPEC 8.3.3, 23.1.1): Pq's path equation makes the class of `T.(Pq).Up` infinite under `T is Pq`, so f's bounded
-    // premise closure reaches its limit at its first judgment of that Type against `u8`, `let z: u8 = y@move` (AnalysisLimit_Kd), and each
-    // later judgment rests on that one refusal (ReadIdentityLimit).
-    internal const string Pq = "contract Pq[70]\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\n" +
+    // PLAN G1895's functions (SPEC 8.3.3, 23.1.1): Pq is past the limit (AnalysisLimit_Kd at its declaration), so under `T is Pq` each judgment of
+    // `T.(Pq).Up` against `u8` rests on that one refusal (ReadIdentityLimit).
+    internal const string Pq = ContractChain.PastLimit +
         "func f<T>(x: T.(Pq).Up, y: T.(Pq).Up, c: bool) -> ";
 
     // The callees of the Keeps rows (ARejectedNodeKeepsWhatItsFormEvaluatesOnEveryPath).
@@ -469,8 +468,8 @@ public sealed partial class HirFormsTest
         Assert.Equal((HirOp.Error, derived, derived), (HirTables.Op(late), HirTables.AdjustOf(late), HirTables.PlanOf(late).Adjust));
     }
 
-    // SPEC 23.1.2 (DECISIONS BU-103, BU-110): a consumed Place whose acquisition failed is published Failed: a Param whose Move rests on
-    // an Error Copy proof, a group of a typeless alias; an Error node's folds to its derived value (Temporary, None; R4-M109), a name of a
+    // SPEC 23.1.2 (DECISIONS BU-103, BU-110): a consumed Place whose acquisition failed is published Failed: a group of a typeless alias; a Param
+    // whose Move rests on an Error Copy proof is that proof's Error (CheckTransfers, R7-M849: its record is derived here); an Error node's folds to its derived value (Temporary, None; R4-M109), a name of a
     // typeless local among them, which is an Error since Z16 (HasFacts' Name row: a name needs its Type), discarded or not. Fail-before:
     // each was the column's default (Unset, None). SPEC 15.1.6 (F's C8 ruling 24, superseding BU-110's Error rule for a transferred
     // Subject or item): a part of an owned Subject or iteration item is transferred with its responsibility, so it Moves and no Copy is
@@ -491,12 +490,12 @@ public sealed partial class HirFormsTest
         var c = MinimalEmissionTest.Analyze(Source);
         HirTables.Publish(c);
         var rows = Reachable(c.Kotonoha)
-            .Where(static x => x.ToString() == "t.5" || HirTables.AdjustOf(x).Acquire == HirAcquire.Failed ||
+            .Where(static x => x.ToString() == "t.5" || (x.ToString() == "b" && HirTables.Op(x) == HirOp.Error) || HirTables.AdjustOf(x).Acquire == HirAcquire.Failed ||
                 HirTables.PlanOf(x).Adjust.Acquire == HirAcquire.Failed)
             .Select(static x => $"{x} {HirTables.Op(x)} {HirTables.AdjustOf(x).Acquire} {HirTables.PlanOf(x).Adjust.Acquire}");
         string[] expected =
         [
-            "b Name Failed Unset", "t.5 Error Temporary Unset", "(z) Group Failed Unset",
+            "b Error Temporary Unset", "t.5 Error Temporary Unset", "(z) Group Failed Unset",
         ];
         Assert.Equal(expected, rows);
         var items = Reachable(c.Kotonoha).Where(static x => x.ToString() is "let v" or "e" or "p" or "j" or "o" or "u" && HirTables.Op(x) == HirOp.Syntax)

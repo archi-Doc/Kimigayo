@@ -55,7 +55,6 @@ public enum DiagnosticCode
     CompileTimeCaseFallbackMustBeLast_Kd,
     DuplicateCompileTimeCaseFallback_Kd,
     DeclarationOrderWarning_Kd,
-    HiddenNamedAlias_Kd,
     // Reserved for required constant evaluation; runtime arithmetic uses Abort reason codes.
     DuplicateModifier_Kd,
     DuplicatePropertyAccessor_Kd,

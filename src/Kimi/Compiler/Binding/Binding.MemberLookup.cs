@@ -178,17 +178,21 @@ public sealed partial class Binding
 
     private bool ValidateInheritedNames(StructKoto structure, BoundType baseType, BindingScope scope)
     {
-        for (var i = 0; i < structure.NestedContainers.Count; i++)
+        foreach (var entry in scope.Types)
         {
-            var nested = structure.NestedContainers[i];
-
-            // Any inherited Type member reserves the name (Qualifier: every Type member but a pair binder, which no struct declares).
-            // SPEC 6.1, 9.6: the later is the nested Container, related to the inherited declaration; the struct fails with it, and its
-            // record rests on the member's (Cause; SPEC 23.1.2).
-            if (this.LookupMember(baseType, nested.Name, scope, LookupRole.Qualifier).Member is { } inherited)
+            var nested = entry.Value;
+            while (nested.Next is { } earlier)
             {
-                this.RecordNumbered(nested, BindingRequirement.Duplicate, [new(ProblemFactKind.Related, this.FactSite(inherited.Declaration), 0)]);
-                this.RecordNumbered(structure, BindingRequirement.Duplicate, this.FailedInput(nested) is { } input ? [input] : []);
+                nested = earlier;
+            }
+
+            // Any inherited Type member reserves the name (Qualifier: every Type member but a pair binder, which no struct declares) against a
+            // nested Container and an alias, whatever its arity. SPEC 9.7.1: the later is the nested one, related to the inherited declaration;
+            // the struct fails with it, and its record rests on the member's (Cause; SPEC 23.1.2).
+            if (this.LookupMember(baseType, entry.Key, scope, LookupRole.Qualifier).Member is { } inherited)
+            {
+                this.RecordNumbered(nested.Declaration, BindingRequirement.Duplicate, [new(ProblemFactKind.Related, this.FactSite(inherited.Declaration), 0)]);
+                this.RecordNumbered(structure, BindingRequirement.Duplicate, this.FailedInput(nested.Declaration) is { } input ? [input] : []);
                 return false;
             }
         }
@@ -248,7 +252,7 @@ public sealed partial class Binding
             case LeftReading.Value:
                 if (this.ValueSideMember(member, name, scope) is not { } valueSide)
                 {
-                    recorded = this.EmptyingEnvironment(scope)?.Use; // The access rests on the emptied set's record (RestOnEmptiedSet).
+                    recorded = member; // The access rests on the emptied set's record (RestOnEmptiedSet).
                     return null;
                 }
 
@@ -403,9 +407,9 @@ public sealed partial class Binding
         var receiverType = this.BindNode(member.Left, scope);
         this.ReceiverElement(member.Left, receiverType, this.ReceiverThroughLayers(member.Left, receiverType));
         var side = this.ReceiverMember(member, name, scope, receiverType, out var emptied);
-        if (emptied)
+        if (emptied is not null)
         {
-            this.RestOnEmptiedSet(member, scope);
+            this.RestOnEmptiedSet(member, emptied, scope);
             return null;
         }
 
@@ -413,10 +417,10 @@ public sealed partial class Binding
     }
 
     // SPEC 9.6, 3.4.3: a member of a receiver Type: at the referent of each safe value-reference layer, the payload of an object handle
-    // or view and the target of a qualifying pair layer; `emptied` when it rests on an emptied admitted set.
-    private SideSelection ReceiverMember(MemberAccessKoto member, string name, BindingScope scope, BoundType? receiverType, out bool emptied)
+    // or view and the target of a qualifying pair layer; `emptied` is the whole of the pair layer whose emptied admitted set it rests on.
+    private SideSelection ReceiverMember(MemberAccessKoto member, string name, BindingScope scope, BoundType? receiverType, out BoundType? emptied)
     {
-        emptied = false;
+        emptied = null;
         BindingSymbol? valueMember = null;
         MemberSelection valueSelection = default;
         while (true)
@@ -449,7 +453,7 @@ public sealed partial class Binding
 
             if (followed == SemanticsMask.None)
             {
-                emptied = true;
+                _ = TryPairLayer(receiverType, out emptied, out _);
                 return default;
             }
 
@@ -696,7 +700,7 @@ public sealed partial class Binding
             var scope = this.scopes[symbol.Declaration];
             for (var candidate = (values ? scope.Values : scope.Types).GetValueOrDefault(name); candidate is not null; candidate = candidate.Next)
             {
-                if (!HasLookupRole(candidate, role))
+                if (!this.HasLookupRole(candidate, role))
                 {
                     continue;
                 }

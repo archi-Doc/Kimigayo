@@ -14,7 +14,7 @@ namespace Kimi.Compiler;
 //   owner, the next in-flight owner's (InferCtxt's owners: an owner is pushed while a checked part is queried at its open Type).
 // - Outputs: an interned Type that may hold atoms (BoundTypeKind.OpenSlot, interned per slot symbol and owner level by TyCtxt.OpenSlot;
 //   LengthOperation.OpenSlot by TyCtxt.OpenSlotLength), summarized by BoundType.ContainsOpenSlot; null only where the substitution forms
-//   no Type (the candidate's Unformed or Pending outcome, never the raw pattern).
+//   no Type (the candidate's Pending outcome, never the raw pattern).
 // - The rule (stated once; ArgFlow ruling 148, K's D-1117): an atom names a slot that no evidence binds. While candidates are compared it
 //   holds against any part and binds nothing, in every fit and every agreement it meets; two parts meeting one atom, or a part holding it,
 //   are the selected candidate's checks, made when each waiting part takes its own Type. In SPEC 10.4 step 2 a Type holding an atom is
@@ -38,7 +38,7 @@ namespace Kimi.Compiler;
 // - The place rule (SPEC 10.5.1, 10.8; design v3-A 11.8.3 and its Rev, ArgFlow rulings 159 and 160): a checked part that is not a
 //   nested call (a literal form, a Dictionary literal one while its position forms its Type, a join, a leading-dot Case, an awaited
 //   anonymous function or function reference) whose place is a bare atom holds there and binds nothing; it is completed after
-//   selection (PlacedAtOpenSlot, read at FitArgumentPart's entry and by FitsPosition's hold, PLAN G814 R); at an open Function Type an
+//   selection (PlacedAtOpenSlot, read at FitArgument's entry and by FitsPosition's hold, PLAN G814 R); at an open Function Type an
 //   awaited anonymous function's header fit holds only at the atom (ClosureSignatureFits, SPEC 10.8's recursive parts). Its
 //   place is the owner temporary's Type for an owner value by its form, else the position's Type; an atom has no borrow value's outer
 //   Semantics for the place only (HasBorrowSemantics answers no, so the place at `ref/T°` is `T°`), the after-selection check reading

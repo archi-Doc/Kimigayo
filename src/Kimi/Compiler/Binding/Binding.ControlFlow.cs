@@ -244,14 +244,10 @@ public sealed partial class Binding
         }
         else if (structural.CanComplete(body))
         {
-            // DIAGNOSTICS §4.4, SPEC 23.1.2: the completion of a body the parser supplied is a guess: it is no Unit result, for an inferred
-            // Target Result Type or a known one, and the join rests on that body.
-            var guess = IsRecovery(body, out _);
-            this.AddSource(context, null, guess ? null : BoundType.Unit);
-            if (guess)
-            {
-                context.RestOn(body);
-            }
+            // DIAGNOSTICS §4.4, SPEC 23.1.2: the completion of a body the parser supplied is a guess, no Unit result: that body is a failed
+            // source, as one that names nothing is (BU-78), for an inferred Target Result Type or a known one.
+            var refused = IsRecovery(body, out _);
+            this.AddSource(context, refused ? body : null, refused ? null : BoundType.Unit);
         }
     }
 
@@ -447,10 +443,10 @@ public sealed partial class Binding
         if (context.Outcome == JoinOutcome.Dependent)
         {
             // SPEC 14.9.2, 23.1.2 (DECISIONS BU-79): a Dependent join keeps its Outcome and has no record; where a source supplied a
-            // candidate and none pends, it completes with its formed Type, which its consumers check, unless that Type holds an open mark
-            // (BU-240) or would make it a Never value (IsNeverValue: the Expression Type is Never only when every source is, which its
+            // candidate and none pends, it completes with its formed Type, which its consumers check, unless that Type
+            // would make it a Never value (IsNeverValue: the Expression Type is Never only when every source is, which its
             // failed part is not known to be); otherwise it rests on its cause.
-            type = suppliedValue && common is { ContainsOpen: false } && !this.IsNeverValue(node, common) && !context.Pending ? common : null;
+            type = suppliedValue && common is not null && !this.IsNeverValue(node, common) && !context.Pending ? common : null;
         }
         else if (context.Outcome != JoinOutcome.Conflict && !context.Pending)
         {

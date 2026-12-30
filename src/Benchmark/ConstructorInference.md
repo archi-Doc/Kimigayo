@@ -3,7 +3,7 @@
 After the whole-solution Release build, run:
 
 ```powershell
-dotnet src/Benchmark/bin/Release/net10.0/Benchmark.dll --constructor-inference > artifacts/benchmarks/constructor-inference.json
+dotnet src/Benchmark/bin/Release/net11.0/Benchmark.dll --constructor-inference > artifacts/benchmarks/constructor-inference.json
 ```
 
 Inputs are shared with `ConstructorInferenceReuseTest`. Each case uses a fresh Compilation, then 32 warm-up binds and seven samples of 64 binds. Collection is outside each sample. Cold measurements include preparation, parsing and the first Bind in a process whose runtime and bundled library have been prepared; they are not cold-process or disk timings.

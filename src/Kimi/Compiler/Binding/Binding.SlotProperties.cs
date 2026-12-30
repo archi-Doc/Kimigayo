@@ -397,7 +397,7 @@ public sealed partial class Binding
     // SPEC 15.3.5 (Fixed points), 8.2.3 (PLAN G2270): a stored Type as its declaration reads it, the one Type the slot walks read: each
     // associated projection that a premise of `scope`, the declaration's own, identifies with another Type (a fixed right-hand side, a
     // child Contract's `associate`, an identity Constraint; SPEC 8.5.3, 8.5.4) is that Type, its class's form there (ClassForm), and any
-    // other stays a projection. So a slot's properties are the declaration's, never an instance's. A Type parameter stays as written, an
+    // other stays a projection; a layer over one is formed from that Type (FormedOver). So a slot's properties are the declaration's, never an instance's. A Type parameter stays as written, an
     // occurrence of its own slot. It is formed whole, not where a walk meets it, for the readers that ask a composite: the premise scan of a
     // Function Type's input (InputPremises), and a nested slot's use by its pair binder's argument (NestedUse).
     private BoundType StoredForm(BoundType type, BindingScope scope)
@@ -418,7 +418,7 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.5, 15.6 (PLAN G4072): what a Type that the declaration of `owner` stores is at `owner` (KeptType), without raw Origins, and as the declaration `reader`, which has
+    // SPEC 15.3.5, 15.6 (PLAN G4072): what a Type that the declaration of `owner` stores is at `owner` (KeptType), and as the declaration `reader`, which has
     // `owner` in its storage, reads it (StoredForm), where there is one; null where it names no Type. `owner` stands, so its Constraints hold there, and a projection has the form
     // that its Self's conformance states whatever Origins its conditions name (KnownForm).
     private BoundType? KeptForm(BoundType stored, BoundType owner, Koto? reader)
@@ -428,7 +428,7 @@ public sealed partial class Binding
             return stored;
         }
 
-        var kept = this.KeptType(stored, owner) is { } part ? this.WithoutRawOrigins(this.KnownForm(part, this.scopes[owner.Symbol!.Declaration])) : null;
+        var kept = this.KeptType(stored, owner) is { } part ? this.KnownForm(part, this.scopes[owner.Symbol!.Declaration]) : null;
         return kept is null || reader is null ? kept : this.StoredForm(kept, this.scopes[reader]);
     }
 
@@ -460,6 +460,7 @@ public sealed partial class Binding
             }
 
             formed = this.types.Rebuild(type, components.AsSpan(0, count), type.Origin, (BoundOrigin[])type.OriginArguments);
+            formed = type.Stands is { } selected ? this.FormedOver(formed, selected, this.StoredForm(selected, scope, query)) : formed;
         }
         finally
         {

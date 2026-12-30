@@ -133,14 +133,21 @@ public sealed partial class Binding
     // readers are the entries of a Type into a scope: where it is written (BindType, and Written for a Signature as written), where it is read there
     // (ContractTypeCore) and where a call forms a callee's layer under the caller's pair (LayerUnder). A Type written in an outer scope, where the binder
     // is open, is read again in one whose premises hold more: a member's or a requirement's (DeclaredImage), a conformance path's reference (ReferenceOf),
-    // a premise (ReadsView). What a slot took apart before that stays so: LimitSplits records it, but in a base or a parent bound before a supplied
-    // premise it does not yet.
+    // a premise (ReadsView), a base's argument (ComputeInheritedConformances). What a slot took apart before that stays so: LimitSplits records it, and
+    // ReadsParentsOtherwise a conformance whose parents were taken from it.
     private BoundType WithoutOwnerLayer(BoundType type, BindingScope scope)
         => type.Kind == BoundTypeKind.SemanticsApplication && this.IsItsTarget(type, scope, out var target) ? target : type;
 
-    // Whether a Type is a pair layer that is its target in this view: its binder admits owner alone.
+    // SPEC 8.1.1, 8.2.3: whether a Type is an application `s/U` to a target other than the pair's own in this view. There the owner case is U,
+    // whose own outer layer shows. Over the pair's own target, U of its structure here (no Origin decides a layer, and a local's regions differ),
+    // the layer is the whole `W`: s is its outer Semantics in every case, since in the owner case T is `W` itself, an owner Type.
+    private bool AppliesToOther(BoundType type, BindingScope scope)
+        => type is { Kind: BoundTypeKind.SemanticsApplication, Symbol: { } pair, Components: [var target] } && !(pair.Type is { } own && this.SameStructuralPart(target, this.CallableContractType(own, scope)));
+
+    // Whether a Type is a pair layer that is its target in this view: its binder admits owner alone, or the premises prove what it is bound to an owner
+    // Type (`X is ObjectPayload`, `t is owner` of a bare `U`; ResultSemantics).
     private bool IsItsTarget(BoundType type, BindingScope scope, out BoundType target)
-        => TryPairLayer(type, out var whole, out target) && this.AdmittedSemantics(whole, scope) == SemanticsMask.Owner;
+        => TryPairLayer(type, out var whole, out target) && this.ResultSemantics(whole, scope, QuerySite.Nested) == SemanticsMask.Owner;
 
     /// <summary>Gets the object Semantics a Type takes in every case and the View Target they share (SPEC 3.4.3, 8.1.1, 8.15.2): a
     /// concrete object handle's or borrow's own, and a pair layer's admitted set where it lies in the object family, each case an object
@@ -219,12 +226,12 @@ public sealed partial class Binding
     // p@follow@uniq; an exclusive receiver needs the weakest admitted Write capability. SPEC 9.6.1: a receiver whose member a base
     // declares (`projection`, the base, as for a receiver through a reference layer: AdaptInput) is the layer's target, where member
     // selection found that base, and lends the base subobject (PLAN G1122). A receiver below further layers is the through-layers row's
-    // (AdaptInput).
-    private bool TryPairReceiver(Koto source, in FixedPattern fixedPattern, BoundType actual, BindingScope scope, BoundType? projection, out BoundType adapted, out ArgumentOperationKind kind, bool record)
+    // (AdaptInput). Its class is the worst admitted case's (13.5.5, 10.2.2; an argument's: no receiver is ranked): a stored `ref/U` is
+    // Copied as it stands (Exact), an owned Place is borrowed and a `uniq/U` Reborrowed shared (Cross-Semantics).
+    private bool TryPairReceiver(Koto source, in FixedPattern fixedPattern, BoundType actual, BindingScope scope, BoundType? projection, out BoundType adapted, out ArgumentAdaptation quality, out ArgumentOperationKind kind, bool record)
     {
         var pattern = fixedPattern.Type;
-        adapted = actual;
-        kind = ArgumentOperationKind.Value;
+        (adapted, quality, kind) = (actual, ArgumentAdaptation.Exact, ArgumentOperationKind.Value);
         if (pattern.SafeReferent is not { } referent)
         {
             return false;
@@ -238,9 +245,10 @@ public sealed partial class Binding
             return false;
         }
 
-        if (projection is not null || (!fixedPattern.NamesOpenSlot && this.ReceiverTarget(target, referent, scope)))
+        if (projection is not null || (!fixedPattern.NamesOpenSlot && this.ReachesReferent(target, referent)))
         {
             adapted = this.types.Reference(pattern.Semantics, projection ?? target, this.PairOrigin(source, actual, admitted));
+            quality = admitted == SemanticsMask.Ref ? ArgumentAdaptation.Exact : ArgumentAdaptation.CrossSemanticsBorrow;
             kind = projection is null ? ArgumentOperationKind.Borrow : ArgumentOperationKind.BaseBorrow;
         }
         else
@@ -255,11 +263,6 @@ public sealed partial class Binding
 
         return true;
     }
-
-    // The followed target is the declared receiver Type: what it reaches (ReachesReferent), or one Type with it in the view (SPEC 8.2.3,
-    // Verdict's Proven; PLAN G772's premised pair target).
-    private bool ReceiverTarget(BoundType target, BoundType declared, BindingScope scope)
-        => this.ReachesReferent(target, declared) || this.IdentityProven(target, declared, scope, out _);
 
     // SPEC 15.1.6, 14.6.2: a bare Subject Place that is a qualifying pair layer is followed like a borrow value, through
     // every further qualifying layer (s/(t/U)). The Subject is a reference to the terminal target in the weakest mode over

@@ -33,7 +33,8 @@ internal sealed partial class TyCtxt
     private readonly Dictionary<BoundType, List<(int[] At, BoundType Part)>> numberedParts = new(ReferenceEqualityComparer.Instance); // One Numbered's, by the numbers there.
     private readonly List<FlowPair> contractPairs = new(); // Meet's scratch.
 
-    // Stage 1's graphs (Premises), with the lifetime of the retentions beside it (ResetRetentions), and each Subst's numbered one (null: past
+    // Stage 1's graphs (Premises), with the lifetime of the retentions beside it (ResetRetentions) and their key, so one that a read forms
+    // while a body binds (Binding.ReceiverIndependence) is kept apart from the whole-body one that A5 reads; and each Subst's numbered one (null: past
     // FlowBound) with the Origin that the Subst has behind each number.
     private readonly Dictionary<RetentionKey, ContractFlow> contracts = new();
     private readonly Dictionary<Subst, (Subst? Numbered, List<BoundOrigin?>? Behind)> numberedInstances = new(ReferenceEqualityComparer.Instance);
@@ -108,7 +109,7 @@ internal sealed partial class TyCtxt
             var handed = new HandedCall[callables.Length]; // No lambda: it would cost every later question.
             for (var i = 0; i < handed.Length; i++)
             {
-                handed[i] = this.CallOf(flow, callables[i], view);
+                handed[i] = this.CallOf(flow, callables[i].Callable, callables[i].Places, view);
             }
 
             (flow.Handed, flow.Unread) = (handed, null);
@@ -297,7 +298,10 @@ internal sealed partial class TyCtxt
     private static BindingScope OwnScope(BindingScope scope, Koto declaration)
         => new(scope.Owner, scope.Declaration) { Constraints = ReferenceEquals(scope.Owner, declaration) ? scope.Constraints : null };
 
-    private HandedCall CallOf(ContractFlow flow, Binding.HandedCallable callable, Binding.RetentionView view)
+    // SPEC 15.6.4: a callable that a call gives, whose own contract is known, as one more call that the body makes: a Loan goes into it where the signature asked for
+    // (the bound's, a requirement's at the bound `Self`) takes one, through it as its own contract leads, and out of it only where the signature asked for lets any
+    // callable leave one (`shown`, Binding.CallableNodes).
+    private HandedCall CallOf(ContractFlow flow, Binding.HandedCallable callable, CallableFlow shown, Binding.RetentionView view)
     {
         var own = callable.Function is { } member && (callable.Row != Binding.HandedRow.Visible || Binding.StatesClauses(member))
             ? this.Contract(member.Target, this.HeldCase(member, view.Cases), null, view.Premises!, view.Cases) : this.ValueContract(callable.Instance!, callable.Signature, view.Premises!, view.Cases);
@@ -318,6 +322,7 @@ internal sealed partial class TyCtxt
         }
 
         this.Meet(callable.Signature.Components[1], own.Type(ContractFlow.Result), OriginVariance.Contravariant, own, Stated, places);
+        places = places.ConvertAll(x => x with { Taken = x.Taken && Takes(x.Node) });
         foreach (var (name, node) in callable.Names ?? [])
         {
             var at = own.Node(name) is >= 0 and var there ? there : throw new InvalidOperationException($"`{name.Name}` of a handed callable has no node in its own contract (InternalInvariant).");
@@ -328,6 +333,8 @@ internal sealed partial class TyCtxt
         this.TakeChosen(flow, callable, chosen, places, view);
         places.AddRange(clauses);
         return new(own, [.. places], []);
+
+        bool Takes(short node) => node < flow.Origins.Length ? shown.Takers.Exists(x => Array.IndexOf(x.Into, node) >= 0) : shown.Chosen.Contains(chosen[node - flow.Origins.Length]);
 
         short Stated(BoundOrigin origin)
         {
@@ -491,7 +498,7 @@ internal sealed partial class TyCtxt
             {
                 this.retentionBounds.Clear();
                 this.retentionSubjects.Clear();
-                var stated = erased || binding.HandedSignatures(declaration, this.StatedScope(callee), this.Declared(callee), [], this.retentionBounds, this.retentionSubjects, Binding.KeptCases(declaration, types, key.View.Cases));
+                var stated = erased || binding.HandedSignatures(this.StatedScope(callee), this.Declared(callee), [], this.retentionBounds, this.retentionSubjects, Binding.KeptCases(declaration, types, key.View.Cases));
                 var view = this.InstanceView(declaration, declaration.IsDestructor ? [AdtDef.ReceiverType(binding, declaration)!] : this.Declared(callee), types, key.View);
                 if (stated && this.HandedInstances(types, view))
                 {
@@ -563,7 +570,7 @@ internal sealed partial class TyCtxt
             flow = ContractFlow.PastStorage;
             if (this.SignatureFormed(closure.Symbol!) && binding.ClosureDefinitionSignature(closure) is { } signature &&
                 this.ClosureEnvironment(closure) is { } environment &&
-                binding.HandedSignatures(definition, this.StatedScope(closure.Symbol!), this.Declared(closure.Symbol!), [], this.retentionBounds, this.retentionSubjects, Binding.KeptCases(definition, instance, key.View.Cases)))
+                binding.HandedSignatures(this.StatedScope(closure.Symbol!), this.Declared(closure.Symbol!), [], this.retentionBounds, this.retentionSubjects, Binding.KeptCases(definition, instance, key.View.Cases)))
             {
                 var view = this.InstanceView(definition, [.. this.Declared(closure.Symbol!), .. this.DefinitionEnvironment(definition)], instance, key.View);
                 if (this.HandedInstances(instance, view))
@@ -690,7 +697,7 @@ internal sealed partial class TyCtxt
         {
             var found = new List<Binding.HandedCallable>();
             var premises = declaration is FunctionKoto ? OwnScope(scope, declaration) : scope;
-            stated = binding.HandedSignatures(declaration, premises, [], binding.NamedTypes(premises), found, [], []) ? [.. found] : null;
+            stated = binding.HandedSignatures(premises, [], binding.NamedTypes(premises), found, [], []) ? [.. found] : null;
             this.statedCallables.Add(scope, stated);
         }
 

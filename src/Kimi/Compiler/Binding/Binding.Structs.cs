@@ -312,7 +312,7 @@ public sealed partial class Binding
         // The kept slot is read and written first: a later column write may carve a page and move the arena it points into.
         var receiver = SpecialReceiverRows.Slot(function) ??= new("self", BindingSymbolKind.Parameter, function, scope) { Slot = ReceiverSlot };
         receiver.Scope = scope;
-        receiver.Type = (scope.Parent is { } parent ? HirTables.Symbol(parent.Owner) : null)?.Type;
+        receiver.Type = null; // BindSchemas sets it.
         if (!scope.Values.TryAdd("self", receiver))
         {
             // SPEC 9.3: the written `self` repeats the implicit receiver, which declares at the function itself (no first node). Numbered:
@@ -338,8 +338,8 @@ public sealed partial class Binding
         var projected = projection is not null ? this.BindAssociatedProjection(projection, scope, this.TypeContext(projection, scope), out projectionRecorded) : null;
         if (path.Symbol is null && projected is null)
         {
-            // A qualifier that names no Type is reported by the call as missing or inaccessible (BindCall).
-            recorded = path.Recorded ?? projectionRecorded;
+            // A qualifier that names no Type is reported by the call as missing or inaccessible (BindCall), or rests on what its lookup read.
+            recorded = path.Recorded ?? projectionRecorded ?? (this.ReadFailed(member.Left) ? member.Left : null);
             return null;
         }
 
@@ -443,7 +443,7 @@ public sealed partial class Binding
             this.implicitConstructorDecisions.TryGetValue(structure, out var decision); // None: Selected, the zero.
             return decision.Outcome switch
             {
-                OmittedBaseOutcome.NoBaseConstructor or OmittedBaseOutcome.NoneApplicable or OmittedBaseOutcome.Ambiguous =>
+                OmittedBaseOutcome.NoBaseConstructor or OmittedBaseOutcome.NoneApplicable =>
                     this.RecordConstructorAbsence(node, BindingRequirement.MissingName, type, (ConstructorAbsence)decision.Outcome, null, structure.BaseClause),
                 OmittedBaseOutcome.Unproven => this.RecordConstructorAbsence(node, BindingRequirement.UnprovenConstraint, type, ConstructorAbsence.Unproven, decision.Cause, structure.BaseClause),
                 OmittedBaseOutcome.Dependent when decision.Cause is { } cause => this.CompleteDependent(node, recorded = cause),
@@ -457,7 +457,7 @@ public sealed partial class Binding
             return this.CompleteDependent(node, recorded = premise);
         }
 
-        if (HasTypeIdentity(scope) && this.ReadIdentityLimit(node, scope, this.ClassesOf(scope, [type], out _)))
+        if (HasTypeIdentity(scope) && this.ReadIdentityLimit(node, scope, this.ClassesOf(scope, out _)))
         {
             return null;
         }
@@ -513,7 +513,7 @@ public sealed partial class Binding
             }
         }
 
-        if (absence is ConstructorAbsence.NoBaseConstructor or ConstructorAbsence.NoneApplicable or ConstructorAbsence.Ambiguous or ConstructorAbsence.Unproven)
+        if (absence is ConstructorAbsence.NoBaseConstructor or ConstructorAbsence.NoneApplicable or ConstructorAbsence.Unproven)
         {
             // The decision is made once, from the derived declaration, so its Types are the declaration's own.
             var clause = part!;
@@ -536,12 +536,7 @@ public sealed partial class Binding
                 return;
             }
 
-            var reason = absence switch
-            {
-                ConstructorAbsence.NoBaseConstructor => $"{baseName} has no constructor",
-                ConstructorAbsence.NoneApplicable => $"no constructor of {baseName} applies without arguments",
-                _ => $"more than one constructor of {baseName} applies without arguments",
-            };
+            var reason = absence == ConstructorAbsence.NoBaseConstructor ? $"{baseName} has no constructor" : $"no constructor of {baseName} applies without arguments";
             node.ReportIn(store, problem.Requirement, problem.Code, note: $"{name} has no constructor: {omitted} selects none, since {reason} (SPEC 6.3.6)", related: [("declaration", clause, "omitted base clause")]);
         }
         else if (absence == ConstructorAbsence.MissingInitializer)
@@ -561,13 +556,12 @@ public sealed partial class Binding
 
     // SPEC 6.3.6, 22.1: why a construction or base call has no constructor (the absence's Reason row): an omitted base clause's outcome
     // (OmittedBaseOutcome's rows), a Field without an initializer, a Type whose representation the compiler manages, or a Type that
-    // declares none. The first four rows are OmittedBaseOutcome's by value (the omitted base's record converts its outcome), so a new
+    // declares none. The first three rows are OmittedBaseOutcome's by value (the omitted base's record converts its outcome), so a new
     // OmittedBaseOutcome row that is an absence adds its row here; no switch maps them, since a switch over an enum needs a discard arm.
     private enum ConstructorAbsence : byte
     {
         NoBaseConstructor = (byte)OmittedBaseOutcome.NoBaseConstructor,
         NoneApplicable = (byte)OmittedBaseOutcome.NoneApplicable,
-        Ambiguous = (byte)OmittedBaseOutcome.Ambiguous,
         Unproven = (byte)OmittedBaseOutcome.Unproven,
         MissingInitializer = 16,
         CompilerManaged,

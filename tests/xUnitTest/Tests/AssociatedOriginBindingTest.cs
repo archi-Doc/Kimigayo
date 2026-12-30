@@ -141,10 +141,10 @@ public partial class AssociatedOriginBindingTest
     public void ANameAndItsOriginsFailApart(string type, string records)
         => Assert.Equal(records, Unplaced(Families + $"func f<T, U>(x: ref{{origin a}}/i32, y: {type}) -> i32\n    T is L\n    T is Source\n    return 0\n"));
 
-    // SPEC 5.7, 23.1.2: a raw layer in storage states `own` alone, whatever its operand's own failure.
+    // SPEC 5.7, 23.1.2: a raw layer takes no braces, whatever its operand's own failure.
     [Theory]
     [InlineData("raw{o}/Nosuch", "InvalidOriginBinding_Kd raw{o}/Nosuch | UnresolvedBinding_Kd Nosuch")]
-    [InlineData("raw{own}/Nosuch", "UnresolvedBinding_Kd Nosuch")]
+    [InlineData("raw/Nosuch", "UnresolvedBinding_Kd Nosuch")]
     public void ARawLayersOriginFailsApartFromItsOperand(string type, string records)
         => Assert.Equal(records, Unplaced($"struct H {{origin o}}\n    public let v: {type}\n    public let w: ref{{o}}/i32\n"));
 

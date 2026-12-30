@@ -29,10 +29,6 @@ public enum OriginKind : byte
     // destination like static (SPEC 15.6.5). Ownership analysis checks the borrow's Loan and those derived from it under the anchor.
     Anchor,
 
-    // SPEC 5.7 (DECISIONS BU-24): `self` on a raw layer in inline storage, the holding value; only in declared Field and payload
-    // Types, never in an instance's stored Types; every read replaces it (Binding.ReadHolder).
-    Holder,
-
     // SPEC 15.3.4 (DECISIONS BU-100): the Origin that a conformance clause declares and no relation fixes, its Binder and Name the written Name's. A
     // fixed Origin about which only its declaration's clauses say anything: no caller, conformance or nested signature substitutes it, and storage
     // and the Type's other Constraints reject it.
@@ -485,8 +481,6 @@ public sealed class BoundOrigin
     /// <summary>Gets the value input carrying this Origin; distinct from its inference slot.</summary>
     public int InputIndex { get; internal init; }
 
-    internal static BoundOrigin Holder { get; } = new(OriginKind.Holder, name: "self");
-
     // SPEC 15.2.3, 15.3.4 (DECISIONS BU-73, R7-M561): what a Type as a borrow layer stores it (Binding.StoredSignature, its one writer) holds in the
     // place of each per-call Origin. It is `static` to every relation and every meet, which read the Kind, but no Origin that a Type stores:
     // the stored walk (StoredOrigins) leaves it out and gives a written `static`, and it bounds no region (HeldAlone). An identity of Types
@@ -639,8 +633,10 @@ internal enum TypePosition : byte
     InstanceStorage,
     StaticStorage,
 
-    // SPEC 15.4.2 ("Adaptation Target: From the operand"), 13.5.1: a conversion's target outside a local's declaration; Owner is the conversion.
-    AdaptationTarget,
+    // SPEC 15.4.2: a written Type that takes the Origins it omits from a given Type at the same position: a conversion's target outside a local's
+    // declaration, from the operand (13.5.1; Owner is the conversion), or a Type argument in a Case Pattern, from the matched Type (6.5.2; Owner is
+    // the Case reference).
+    Given,
 
     // SPEC 15.3.6, 15.4.2 (PLAN G2771): a Type written in an expression of an executable body (a function's or an accessor's), outside a
     // local and a Pattern; Owner is the expression it parameterizes or qualifies (Binding.IntroducingExpression). Every reader reads it as

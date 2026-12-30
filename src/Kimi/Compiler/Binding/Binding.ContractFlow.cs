@@ -12,7 +12,8 @@ internal enum FlowState : byte
     /// <summary>It has every edge.</summary>
     Whole,
 
-    /// <summary>A walk of it stopped at the depth limit: its edges are a lower bound, and its reader reports the limit.</summary>
+    /// <summary>A walk of it stopped at the depth limit: its edges are a lower bound, and its reader reports the limit; but whether a Closure's
+    /// result depends on its receiver asks for the receiver's own Origin alone and no state (Binding.ReceiverIndependence).</summary>
     Deep,
 
     /// <summary>It has no edge that a reader may rest on: its reader reports the form as unsupported.</summary>
@@ -158,7 +159,7 @@ public sealed partial class Binding
             return flow; // One node relates to itself alone: no premise and no callable is asked.
         }
 
-        var known = new List<HandedCallable>();
+        var known = new List<(HandedCallable Callable, CallableFlow Places)>();
         var unseen = new List<(HandedCallable Callable, CallableFlow Places)>();
         for (var i = 0; i < callables.Length; i++)
         {
@@ -170,7 +171,7 @@ public sealed partial class Binding
             }
             else if (callables[i].Nodes.Length >= 2)
             {
-                known.Add(handed[i] with { Names = names[i] });
+                known.Add((handed[i] with { Names = names[i] }, callables[i]));
             }
         }
 
@@ -467,7 +468,8 @@ public sealed partial class Binding
         itself = itself with { Ways = ways };
         Whole(member.Declaring);
         ways.Stated.UnionWith(this.ClauseOrigins(clauses).Where(x => !Own(x)));
-        foreach (var (type, form) in named.Callee?.Identities ?? [])
+        List<(BoundType Type, BoundType Form)> said = named.Callee is { } callee ? [.. callee.Supplied, .. callee.Identities] : [];
+        foreach (var (type, form) in said)
         {
             if (this.Instantiated(type, declared.Member) is { } side && this.Instantiated(form, declared.Member) is { } other)
             {
@@ -1179,7 +1181,7 @@ public sealed partial class Binding
     {
         var stated = new List<(ConstraintKind, BoundType, BoundType)>();
         var clauses = member?.Declaration is FunctionKoto { TypeConstraints.Count: > 0 } function ? this.scopes.GetValueOrDefault(function)?.Constraints : null;
-        foreach (var fact in clauses?.DirectFacts.Union(clauses.DeclaredIdentityFacts).ToArray() ?? [])
+        foreach (var fact in clauses?.DirectFacts.Union(clauses.IdentityFacts.Where(clauses.Obtains)).ToArray() ?? [])
         {
             if (fact.Subject is { } subject && RequiredBy(fact) is { } required)
             {
@@ -1453,9 +1455,9 @@ public sealed partial class Binding
                 named.Add(type);
             }
 
-            for (var i = 0; i < type.Components.Count; i++)
+            for (var i = 0; type.Named(i) is { } part; i++)
             {
-                Walk(type.Components[i]);
+                Walk(part);
             }
         }
     }
@@ -1528,7 +1530,7 @@ public sealed partial class Binding
         }
 
         var start = this.retentionHeld.Count;
-        this.StoredHoldings(type, null, this.retentionHeld);
+        this.StoredHoldings(type, this.retentionHeld);
         for (var i = start; i < this.retentionHeld.Count; i++)
         {
             if (this.retentionHeld[i] is not { Step: not HoldStep.Loan, Part: { HasAbstractPart: true } part })
@@ -1720,7 +1722,7 @@ internal sealed class ContractFlow
 
     /// <summary>Gets or sets the callables that the contract hands its body, as its Types name them, those whose own contract is known apart, with the
     /// reading they are in, until they are asked for (<see cref="TyCtxt.Handed(ContractFlow)"/>).</summary>
-    internal (Binding.HandedCallable[] Known, (Binding.HandedCallable Callable, CallableFlow Places)[] Unseen, Binding.RetentionView View)? Unread { get; set; }
+    internal ((Binding.HandedCallable Callable, CallableFlow Places)[] Known, (Binding.HandedCallable Callable, CallableFlow Places)[] Unseen, Binding.RetentionView View)? Unread { get; set; }
 
     /// <summary>Gets or sets the same, once asked for.</summary>
     internal HandedCall[] Handed { get; set; } = [];
