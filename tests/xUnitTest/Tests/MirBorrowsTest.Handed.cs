@@ -2757,19 +2757,30 @@ public sealed partial class MirBorrowsTest
     [InlineData("associate Cup{origin a}|associate Tap{origin a} is Pours<Self.(Office<B>).Cup{a}, B>|associate Hand{origin a} is Out<B, Self.(Office<B>).Cup{a}>", "", "B", "", "let c = T.(Office<@>).Tap{static}.pour(v@move)|T.(Office<@>).Hand{static}.put(k, c@move)", "")] // two laws that meet at an application which nothing names
     public void ALawIsReadAtEachApplicationThatSomethingNames(string office, string desk, string slot, string clause, string put, string named)
     {
-        Assert.Equal("ComparisonLoanConflict_Kd y@follow = [8, 9]", Records(Lends("y@follow[0]@ref")));
-        Assert.Equal(string.Empty, Records(Lends("first")));
+        Assert.Equal("ComparisonLoanConflict_Kd y@follow = [8, 9]", Records(LendsByALaw(office, desk, slot, clause, put, named, "y@follow[0]@ref")));
+        Assert.Equal(string.Empty, Records(LendsByALaw(office, desk, slot, clause, put, named, "first")));
+    }
 
-        string Lends(string value)
-        {
-            var (own, given) = slot == "K" ? (", K", ", ref{c}/i32") : (string.Empty, string.Empty);
-            return "contract Out<A, B>\n    func put(k: uniq/A, v: B) -> ()\ncontract Pours<A, B>\n    func pour(v: B) -> A\ncontract Box\n    associate Hand\n" +
-                $"contract Slot<B>\n    associate Tag\n    associate Hand is Out<Self.(Slot<B>).Tag, B>\ncontract Desk<B>\n{Lines(desk, 4, "a")}contract Office<B>\n{Lines(office, 4, "a")}" +
-                $"func write<T{own}, B>(t: ref{{origin o}}/T, k: uniq/{slot}, v: B) -> ()\n    T is Office<B>\n{Lines(clause, 4, "a")}{Lines(put, 4, "a")}".Replace("@>", "B>", StringComparison.Ordinal) +
-                "func late<T>(t: ref{origin o}/T, first: ref{origin c}/i32, y: uniq{c}/Array<i32>) -> i32\n    T is Office<ref{c}/i32>\n" +
-                (named.Length == 0 ? string.Empty : $"    {named.Replace("@>", "ref{c}/i32>", StringComparison.Ordinal)} is ref{{c}}/i32\n") +
-                $"    var k = first\n    write<T{given}, ref{{c}}/i32>(t, k@uniq, {value})\n    y@follow = [8, 9]\n    return k@follow\npublic func main() => ()\n";
-        }
+    // SPEC 8.5.4: a law whose family has a formation condition (`for`) hands nothing at an application that the premises do not form, for no body can name it: a Loan given to `write` ends with it.
+    [Theory]
+    [InlineData("", "return", "", "")]
+    [InlineData("T.(Office<@>).Mark is Owned", "T.(Office<@>).Hand{static}.put(k, v@move)", "T.(Office<@>).Mark is Owned\n    ", "ComparisonLoanConflict_Kd y@follow = [8, 9]")]
+    public void ALawHandsNothingAtAnApplicationThatCannotBeFormed(string clause, string put, string given, string records)
+        => Assert.Equal(
+            records,
+            Records(LendsByALaw(
+                "associate Mark|associate Tag{origin a}|associate Hand{origin a} is Out<Self.(Office<B>).Tag{a}, B> for ref{a}/Self.(Office<B>).Mark", string.Empty, "T.(Office<@>).Tag{static}", clause, put, given + "T.(Office<@>).Tag{static}", "y@follow[0]@ref")));
+
+    // A Loan that `write` is given with `value` and may put into `k` by a law of Office or Desk, whose own statements are `office` and `desk`; `late` says that `named` is the slot's Type.
+    private static string LendsByALaw(string office, string desk, string slot, string clause, string put, string named, string value)
+    {
+        var (own, given) = slot == "K" ? (", K", ", ref{c}/i32") : (string.Empty, string.Empty);
+        return "contract Out<A, B>\n    func put(k: uniq/A, v: B) -> ()\ncontract Pours<A, B>\n    func pour(v: B) -> A\ncontract Box\n    associate Hand\n" +
+            $"contract Slot<B>\n    associate Tag\n    associate Hand is Out<Self.(Slot<B>).Tag, B>\ncontract Desk<B>\n{Lines(desk, 4, "a")}contract Office<B>\n{Lines(office, 4, "a")}" +
+            $"func write<T{own}, B>(t: ref{{origin o}}/T, k: uniq/{slot}, v: B) -> ()\n    T is Office<B>\n{Lines(clause, 4, "a")}{Lines(put, 4, "a")}".Replace("@>", "B>", StringComparison.Ordinal) +
+            "func late<T>(t: ref{origin o}/T, first: ref{origin c}/i32, y: uniq{c}/Array<i32>) -> i32\n    T is Office<ref{c}/i32>\n" +
+            (named.Length == 0 ? string.Empty : $"    {named.Replace("@>", "ref{c}/i32>", StringComparison.Ordinal)} is ref{{c}}/i32\n") +
+            $"    var k = first\n    write<T{given}, ref{{c}}/i32>(t, k@uniq, {value})\n    y@follow = [8, 9]\n    return k@follow\npublic func main() => ()\n";
     }
 
     // The lines of `text`, parted by `|`, `indent` deep, with a Borrow at `origin` for @R, which declares it at its first place in a function.
