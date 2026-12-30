@@ -1,0 +1,116 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using Xunit;
+
+namespace XunitTest;
+
+/// <summary>SPEC 8.1.2, 8.2.3 (DECISIONS R7-M841; PLAN G3363, G3364, G3374): a pair's layer over an abstract Type is a Type of its own, the
+/// same for a Type parameter, a caller's pair target, an associated Type and an associated family.</summary>
+public class AbstractLayerTest
+{
+    private const string Layered = "struct Box\n    public let v: i32\n    public init(v: i32) => self.v = v\n" +
+        "struct Entry<s/W> {origin q}\n    public let item: s/W\n    public let home: Option<s{q}/Box>\n" +
+        "    public init(item: s/W, near: ref{q}/i32)\n        self.item = item@move\n        self.home = .None\n" +
+        "struct Cell<s/W> {origin q}\n    public let item: s/W\n    public let box: s{q}/Box\n" +
+        "    public init(item: s/W, box: s{q}/Box)\n        self.item = item@move\n        self.box = box@move\n" +
+        "struct Desk<s/W> {origin q}\n    public let cell: Cell<s/W>{q}\n    public init(cell: Cell<s/W>{q}) => self.cell = cell@move\n" +
+        "func use<E>(e: E) -> i32 => 1\nfunc fits<s/W>(m: s/W, home: Option<s{origin w}/Box>) -> i32 => 1\n";
+
+    private const string Associated = "contract Holder\n    associate Element\ncontract Lender\n    associate Lent{origin o} for ref{o}/Self\n" +
+        "    func lend(self: ref{origin o}/Self) -> Self.Lent{o}\nstruct Num\n    Self is Holder\n    associate Element is i32\n    public init() => ()\n" +
+        "struct Look {origin a}\n    Self is Holder\n    associate Element is ref{a}/i32\n    public let r: ref{a}/i32\n    public init(r: ref{a}/i32) => self.r = r\n" +
+        "struct Seen\n    Self is Lender\n    associate Lent{origin o} is ref{o}/i32\n    public var n: i32\n    public init(n: i32) => self.n = n\n" +
+        "    public func lend(self: ref{origin o}/Self) -> Self.Lent{o} => self.n@ref\n";
+
+    private const string Turn = "func turnU<t/U>(m: Option<t/U>, x: Cell<U>{origin w}) -> Desk<U>{w}\n    t is owner or ref\n    return Desk.init(x@move)\n" +
+        "func turnE<T>(k: ref/T, x: Cell<T.Element>{origin w}) -> Desk<T.Element>{w}\n    T is Holder\n    return Desk.init(x@move)\n" +
+        "func turnL<T>(k: ref{origin a}/T, x: Cell<T.Lent{a}>{origin w}) -> Desk<T.Lent{a}>{w}\n    T is Lender\n    return Desk.init(x@move)\n";
+
+    // One body for each abstract Type T. The layers of an Entry hold q, the Loan of `c`, which `s{q}/Box` names (15.6.5): the Entry is used
+    // before the write of `c` or after it, and is returned with the caller's Loan or with a local's. Its slot fits `s/Box` beside a T, not
+    // beside the Entry of another Type Y, and a written `Entry<T>` takes a T and no `ref/T`.
+    [Theory]
+    [InlineData("<X>(m: i32, x: X, y: X", "", "X")]
+    [InlineData("<t/U>(m: Option<t/U>, x: U, y: U", "    t is owner or ref\n", "U")]
+    [InlineData("<T>(m: ref/T, x: T.Element, y: T.Element", "    T is Holder\n", "T.Element")]
+    [InlineData("<T>(m: ref{origin a}/T, x: T.Lent{a}, y: T.Lent{a}", "    T is Lender\n", "T.Lent{a}")]
+    public void ALayerIsOneTypePerAbstractType(string header, string premise, string type)
+    {
+        const string Entry = "    var c = 2\n    let e = Entry.init(x@move, c@ref)\n";
+        Check("inferred", ") -> i32", Entry + "    let r = use(e@move)\n    c = 3\n    return r + c\n", string.Empty);
+        Check("written after", ") -> i32", Entry + "    c = 3\n    return use(e@move)\n", "ComparisonLoanConflict_Kd: c = 3");
+        Check("fits", ") -> i32", Entry + "    return fits(y@move, e.home@move)\n", string.Empty);
+        Check("another", ", other: Y) -> i32", Entry.Replace("x@move", "other@move", StringComparison.Ordinal) + "    return fits(y@move, e.home@move)\n", "NoApplicableOverload_Kd: return fits(y@move, e.home@move)");
+        Check("explicit", ") -> i32", $"    let c = 2\n    let e = Entry<{type}>.init(x@move, c@ref)\n    return use(e@move)\n", string.Empty);
+        Check("borrowed", ") -> i32", $"    let c = 2\n    let e = Entry<{type}>.init(x@ref@ref, c@ref)\n    return use(e@move)\n", $"NoApplicableOverload_Kd: let e = Entry<{type}>.init(x@ref@ref, c@ref)");
+        Check("returned", $", c: ref{{origin w}}/i32) -> Entry<{type}>{{w}}", "    return Entry.init(x@move, c)\n", string.Empty);
+        Check("local", $", c: ref{{origin w}}/i32) -> Entry<{type}>{{w}}", "    let d = 2\n    return Entry.init(x@move, d@ref)\n", "UnsatisfiedOriginRelation_Kd: return Entry.init(x@move, d@ref)");
+
+        void Check(string form, string rest, string body, string records)
+            => CompilationTestHelper.AssertRecordsAtLines($"{type} {form}", Layered + Associated + "func call" + (form == "another" ? header.Replace(">(", ", Y>(", StringComparison.Ordinal) : header) + rest + "\n" + premise + body + "()", records);
+    }
+
+    // A Type without Origins keeps the layer's own ones: at i32 the layer is Box, at `ref/i32` it is `ref/Box` and holds its Loan (8.1.2, 15.6.5).
+    // A premise that equates the abstract Type with another, or that proves it owner, moves the layer with it (8.2.3, 8.4.4, 13.5.5).
+    [Theory]
+    [InlineData("u-loan", "public func main()\n    var b = Box.init(8)\n    let i = 5\n    let q: Option<ref/(ref/i32)> = .None\n    let e = turnU(q@move, Cell.init(i@ref, b@ref))\n    b = Box.init(9)\n    Console.writeLine(\"\\(e.cell.box.v)\")\n", "ComparisonLoanConflict_Kd: b = Box.init(9)")]
+    [InlineData("e-loan", "public func main()\n    let n = 5\n    var b = Box.init(8)\n    let look = Look.init(n@ref)\n    let e = turnE(look@ref, Cell.init(n@ref, b@ref))\n    b = Box.init(9)\n    Console.writeLine(\"\\(e.cell.box.v)\")\n", "ComparisonLoanConflict_Kd: b = Box.init(9)")]
+    [InlineData("l-loan", "public func main()\n    var b = Box.init(8)\n    let z = Seen.init(3)\n    let e = turnL(z@ref, Cell.init(z@ref.lend(), b@ref))\n    b = Box.init(9)\n    Console.writeLine(\"\\(e.cell.box.v)\")\n", "ComparisonLoanConflict_Kd: b = Box.init(9)")]
+    [InlineData("l-item", "public func main()\n    let b = Box.init(8)\n    var z = Seen.init(3)\n    let e = turnL(z@ref, Cell.init(z@ref.lend(), b@ref))\n    z = Seen.init(4)\n    Console.writeLine(\"\\(e.cell.item@follow)\")\n", "ComparisonLoanConflict_Kd: z = Seen.init(4)")]
+    [InlineData("u-owner", "func f(b: ref/Box)\n    let p: Option<i32> = .None\n    let e = turnU(p@move, Cell.init(6, b))\n", "NoApplicableOverload_Kd: let e = turnU(p@move, Cell.init(6, b))")]
+    [InlineData("e-owner", "func f(b: ref/Box)\n    let k = Num.init()\n    let e = turnE(k@ref, Cell.init(6, b))\n", "NoApplicableOverload_Kd: let e = turnE(k@ref, Cell.init(6, b))")]
+    [InlineData("e-ref", "func f(n: ref/i32)\n    let k = Look.init(n)\n    let e = turnE(k@ref, Cell.init(n, Box.init(7)))\n", "NoApplicableOverload_Kd: let e = turnE(k@ref, Cell.init(n, Box.init(7)))")]
+    [InlineData("equal", "func f<T, V>(k: ref/T, x: T.Element, y: V, c: ref/i32) -> i32\n    T is Holder\n    T.Element is V\n    return fits(y@move, Entry.init(x@move, c).home@move)\n", "")]
+    [InlineData("equal-i", "func f<T, V>(k: ref/T, x: T.Element, y: V, c: ref/i32) -> i32\n    T is Holder\n    return fits(y@move, Entry.init(x@move, c).home@move)\n", "NoApplicableOverload_Kd: return fits(y@move, Entry.init(x@move, c).home@move)")]
+    [InlineData("closed", "func f<T>(k: ref/T, x: T.Element, c: ref/i32) -> Option<Box>\n    T is Holder\n    T.Element is i32\n    return Entry.init(x@move, c).home@move\n", "")]
+    [InlineData("closed-i", "func f<T>(k: ref/T, x: T.Element, c: ref/i32) -> Option<Box>\n    T is Holder\n    return Entry.init(x@move, c).home@move\n", "TypeMismatch_Kd: return Entry.init(x@move, c).home@move")]
+    [InlineData("payload", "func f<T>(k: ref/T, x: T.Element, c: ref/i32) -> Option<Box>\n    T is Holder\n    T.Element is ObjectPayload\n    return Entry.init(x@move, c).home@move\n", "")]
+    [InlineData("owner", "func f<t/U>(m: Option<t/U>, x: U, c: ref/i32) -> Option<Box>\n    t is owner\n    return Entry.init(x@move, c).home@move\n", "")]
+    [InlineData("owner-i", "func f<t/U>(m: Option<t/U>, x: U, c: ref/i32) -> Option<Box>\n    t is owner or ref\n    return Entry.init(x@move, c).home@move\n", "TypeMismatch_Kd: return Entry.init(x@move, c).home@move")]
+    [InlineData("nested", "func hand<T>(k: ref/T, x: T.Element, h: Option<Entry<T.Element>{origin w}>) -> i32\n    T is Holder\n    return 1\nfunc f<T>(k: ref/T, x: T.Element, y: T.Element, c: ref/i32) -> i32\n    T is Holder\n    return hand(k, y@move, .Some(Entry.init(x@move, c)))\n", "")]
+    [InlineData("nested-i", "func hand<T>(k: ref/T, x: T.Element, h: Option<Entry<T.Element>{origin w}>) -> i32\n    T is Holder\n    return 1\nfunc f<T, K>(k: ref/T, o: ref/K, x: T.Element, y: K.Element, c: ref/i32) -> i32\n    T is Holder\n    K is Holder\n    return hand(o, y@move, .Some(Entry.init(x@move, c)))\n", "NoApplicableOverload_Kd: return hand(o, y@move, .Some(Entry.init(x@move, c)))")]
+    [InlineData("moved", "func f<T>(k: ref/T, x: T.Element, c: ref/i32) -> i32\n    T is Holder\n    let e = Entry.init(x@move, c)\n    let a = use(e@move)\n    return use(e@move)\n", "MovedPlace_Kd: return use(e@move)")]
+    [InlineData("closure", "func f<T>(k: ref/T, x: T.Element, c: ref/i32) -> i32\n    T is Holder\n    let e = Entry.init(x@move, c)\n    let g = func [e@ref] () -> i32 => 1\n    return g()\n", "")]
+    public void ALayerFollowsWhatItsAbstractTypeIs(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, Layered + Associated + Turn + program + (program.Contains("func main", StringComparison.Ordinal) ? string.Empty : "()"), records);
+
+    // PLAN G3363, G3364, G3374: a Struct's Fields, its associated Type and a signature that form a layer over a caller's pair target or an
+    // associated Type; the first program is G3374's. Each had a CheckFaulted_Kd or a PrerequisiteUnavailable_Kd without a cause.
+    [Theory]
+    [InlineData("tgt", "func label<t/U>(like: t/U, x: U) -> i32\n    t is owner or ref\n    let c = 2\n    let e = Entry.init(x@move, c@ref)\n    return c\npublic func main() => Console.writeLine(\"\\(label(5, 6))\")\n", "")]
+    [InlineData("2e-s3", "func call<T>(x: T.Element, c: ref/i32) -> i32\n    T is Holder\n    return two(x@move, P<T.Element>.init(c).n@move)\n()", "")]
+    [InlineData("2e-s4", "func call<T, R>(x: T.Element, y: R.Element, c: ref/i32) -> i32\n    T is Holder\n    R is Holder\n    return two(x@move, P<R.Element>.init(c).n@move)\n()", "NoApplicableOverload_Kd: return two(x@move, P<R.Element>.init(c).n@move)")]
+    [InlineData("2u-s3", "func call<t/U>(m: t/U, x: U, c: ref/i32) -> i32\n    t is owner or ref\n    return two(x@move, P<U>.init(c).n@move)\n()", "")]
+    [InlineData("2u-s4", "func call<t/U, r/V>(m: t/U, x: U, n: r/V, y: V, c: ref/i32) -> i32\n    t is owner or ref\n    r is owner or ref\n    return two(x@move, P<V>.init(c).n@move)\n()", "NoApplicableOverload_Kd: return two(x@move, P<V>.init(c).n@move)")]
+    [InlineData("4-e2", "func g<t/U>(m: t/U, x: U, f: Option<It<U>{origin j}.Element>) -> i32\n    t is owner or ref\n    return 0\nfunc call(a: i32) -> i32 => g(a@ref, 1, .None)\n()", "")]
+    [InlineData("4-e2-i", "func g<t/U>(m: t/U, x: U, f: Option<It<U>{origin j}.Element>) -> i32\n    t is owner or ref\n    return 0\nfunc call(a: i32, b: Option<ref/Box>) -> i32 => g(a@ref, 1, b)\n()", "NoApplicableOverload_Kd: func call(a: i32, b: Option<ref/Box>) -> i32 => g(a@ref, 1, b)")]
+    [InlineData("4-e3", "func g<T>(m: T, x: T.Element, f: Option<It<T.Element>{origin j}.Element>) -> i32\n    T is Holder\n    return 0\nfunc call() -> i32 => g(Num.init(), 1, .None)\n()", "")]
+    [InlineData("4-h8", "func res<t/U>(m: t/U, k: ref{origin j}/i32) -> Option<It<U>{j}.Element>\n    t is owner or ref\n    return .None\nfunc call(a: i32) -> i32\n    let o: Option<Box> = res(a@ref, a@ref)\n    return 0\n()", "")]
+    [InlineData("4-h8-i", "func res<t/U>(m: t/U, k: ref{origin j}/i32) -> Option<It<U>{j}.Element>\n    t is owner or ref\n    return .None\nfunc call(a: i32) -> i32\n    let o: Option<bool> = res(a@ref, a@ref)\n    return 0\n()", "NoApplicableOverload_Kd: let o: Option<bool> = res(a@ref, a@ref)")]
+    public void ALayerOverAnAbstractTypeIsStoredAndNamed(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, Layered + Associated + "struct P<s/W> {origin q}\n    public let n: Option<s{q}/Box>\n    public init(k: ref{q}/i32) => self.n = .None\n" +
+            "struct It<s/W> {origin q}\n    Self is Holder\n    associate Element is s{q}/Box\n    public init(k: ref{q}/i32) => ()\nfunc two<s/W>(m: s/W, o: Option<s{origin w}/Box>) -> i32 => 0\n" + program, records);
+
+    // A message names the layer by the Type that its caller wrote, without the Origins that no use of it can write.
+    [Theory]
+    [InlineData("func f<T>(k: ref{origin a}/T, c: ref/i32) -> i32\n    T is Lender\n    let e = Entry.init(k.lend(), c)", "T.Lent/Box")]
+    [InlineData("func f<T>(k: ref{origin a}/(T.Element), c: ref/i32) -> i32\n    T is Holder\n    T.Element is Lender\n    let e = Entry.init(k.lend(), c)", "T.Element.Lent/Box")]
+    [InlineData("func f<t/U>(m: Option<t/U>, x: U, c: ref/i32) -> i32\n    t is owner or ref\n    let e = Entry.init(x@move, c)", "U/Box")]
+    [InlineData("func f<X>(x: X, c: ref/i32) -> i32\n    let e = Entry.init(x@move, c)", "X/Box")]
+    public void AMessageNamesTheLayerByItsAbstractType(string program, string layer)
+    {
+        var error = Assert.Single(CompilationTestHelper.PublishedErrors(MinimalEmissionTest.Analyze(Layered + Associated + program + "\n    let b: Option<bool> = e.home@move\n    return 0\n()")));
+        Assert.Equal((nameof(Kimi.DiagnosticCode.TypeMismatch_Kd), $"expected Option<bool>, found Option<{layer}>"), (error.Code, error.Label));
+    }
+
+    // Each instance forms its layer from what the abstract Type is there: Box at i32, `ref/Box` at `ref/i32`; the writes after the last use are valid.
+    [Fact]
+    public void ALayerOverAnAbstractTypeExecutes()
+        => ScalarEmissionTest.EmitFixture("AbstractLayer", Layered + Associated + Turn +
+            "func label<t/U>(like: t/U, x: U) -> i32\n    t is owner or ref\n    var c = 2\n    let e = Entry.init(x@move, c@ref)\n    let r = use(e@move)\n    c = 3\n    return r + c\n" +
+            "func item<T>(k: ref/T, x: T.Element, c: ref/i32) -> T.Element\n    T is Holder\n    return Entry.init(x@move, c).item@move\n" +
+            "public func main()\n    let i = 5\n    var b = Box.init(8)\n    let p: Option<i32> = .None\n    let q: Option<ref/(ref/i32)> = .None\n    let num = Num.init()\n    let look = Look.init(i@ref)\n    let seen = Seen.init(3)\n" +
+            "    let d = turnU(p@move, Cell.init(6, Box.init(7)))\n    let e = turnU(q@move, Cell.init(i@ref, b@ref))\n    let f = turnE(num@ref, Cell.init(6, Box.init(10)))\n    let g = turnE(look@ref, Cell.init(i@ref, b@ref))\n    let h = turnL(seen@ref, Cell.init(seen@ref.lend(), b@ref))\n" +
+            "    Console.writeLine(\"\\(d.cell.box.v) \\(d.cell.item) \\(e.cell.box.v) \\(e.cell.item@follow) \\(f.cell.box.v) \\(g.cell.box.v) \\(h.cell.box.v) \\(h.cell.item@follow)\")\n" +
+            "    b = Box.init(9)\n    Console.writeLine(\"\\(b.v) \\(label(5, 6)) \\(label(i@ref, 6)) \\(item(num@ref, 11, i@ref)) \\(item(look@ref, i@ref, i@ref)@follow)\")\n", "7 6 8 5 10 8 8 3\n9 4 4 11 5\n");
+}

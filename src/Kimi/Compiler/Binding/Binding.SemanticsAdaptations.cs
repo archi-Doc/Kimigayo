@@ -66,6 +66,7 @@ public sealed partial class Binding
         Target,
         Origin,
         Apply,
+        Select,
     }
 
     /// <summary>Gets the pair selector of a layer or finite result-Type family.</summary>
@@ -194,10 +195,9 @@ public sealed partial class Binding
         return -1;
     }
 
-    // SPEC 8.1.2: whether an abstract binding is its own selector, the symbol its applications and families over other targets name: a
-    // pair's original or application names its pair, a Type parameter itself. A pair target alone or an unresolved projection has none, so
-    // no Type over another target is formed under it (ApplySemantics, SubstituteFamily; PLAN G886: its representation is the remainder).
-    private static bool HasOwnSelector(BoundType binding) => binding.Kind == BoundTypeKind.Parameter || binding.Semantics == SemanticsKind.Parameter;
+    // SPEC 8.1.2: whether a binding has a selector, the symbol its applications and families over other targets name (TyCtxt.Selector): every
+    // abstract Type has one, so nothing is left unformed (ApplySemantics, SubstituteFamily) and what BU-240 judges case by case never arises.
+    private static bool HasOwnSelector(BoundType binding) => binding.IsAbstract;
 
     // DECISIONS BU-240 (temporary with BoundTypeKind.Open; G812 ruling 159): whether one of the Types holds the open formed Type's mark,
     // which an inference slot takes from its marked position below a split call's completion (OpenForm), the one former of marks.
@@ -736,8 +736,9 @@ public sealed partial class Binding
         return application;
     }
 
-    // Only Apply forms nothing (null), for a case whose binding forms no Type; Target and Origin map every case.
-    private BoundType? TransformFamily(BoundType family, FamilyTransform operation, BoundOrigin? origin = null, BoundType? target = null)
+    // Only Apply and Select form nothing (null), for a case whose binding forms no Type; Target and Origin map every case. Select reads the case
+    // Type as the binding of `selector`, whose family is `target` (FamilyUnder).
+    private BoundType? TransformFamily(BoundType family, FamilyTransform operation, BoundOrigin? origin = null, BoundType? target = null, BindingSymbol? selector = null)
     {
         var children = this.RentTypes(family.Components.Count);
         var cases = this.adaptationCaseScratch.Rent(1);
@@ -753,6 +754,7 @@ public sealed partial class Binding
                     var formed = operation switch
                     {
                         FamilyTransform.Target => this.DirectTarget(child),
+                        FamilyTransform.Select => this.FamilyUnder(target!, selector!, child) is { } selected ? this.CaseType(selected, cases.AsSpan(0, 1)) : null,
                         FamilyTransform.Origin => IsBorrow(child.Semantics) || child.IsAbstract ? this.WithOrigins(child, origin, (BoundOrigin[])child.OriginArguments) : child,
                         // A pair target alone whose case is owner is `W` itself (TargetCases): the case forms the target itself.
                         _ when child.IsAbstractType && this.TargetCases(child, this.PremiseScope(child), cases.AsSpan(0, 1)) == SemanticsMask.Owner
@@ -791,12 +793,13 @@ public sealed partial class Binding
     };
 
     // SPEC 8.1.2: a pair's `s/U` for an abstract binding: the pair's own target gives its original, with the occurrence's slot where it
-    // is not the pair's `o` (AnnotatedOriginal); any other target an application, a plain type parameter's binding (no whole) included.
+    // is not the pair's `o` (AnnotatedOriginal), and a made target the Type that it was made for, with its Origins (BoundType.Targeted); any
+    // other target an application, a plain type parameter's binding (no whole) included.
     // The one maker of an application: a written Type (BindTypeStructure), a substitution (ApplySemantics), a family
     // (FamilyApplication) and `x@s` (BindSemanticsAdaptation) read it; `x@s` with a borrow case makes its own.
     private BoundType PairApplication(BindingSymbol pair, BoundType target, BoundOrigin? origin)
-        => pair.WholeType is { } original && ReferenceEquals(target, pair.Type)
-            ? this.AnnotatedOriginal(original, ReferenceEquals(origin, this.OuterOrigin(original)) ? null : origin)
+        => pair.WholeType is { } original && target.Kind == BoundTypeKind.TargetProjection && ReferenceEquals(target.Symbol, pair)
+            ? this.AnnotatedOriginal(target.Components is [var carrying] ? carrying : original, ReferenceEquals(origin, this.OuterOrigin(original)) ? null : origin)
             : this.types.Intern(BoundTypeKind.SemanticsApplication, pair, SemanticsKind.Parameter, [target], origin: origin);
 
     // SPEC 8.1.2: an occurrence of a pair's original under its binding, annotated with `origin` (`s{b}/T`): the binding with that
@@ -804,48 +807,12 @@ public sealed partial class Binding
     private BoundType AnnotatedOriginal(BoundType binding, BoundOrigin? origin)
         => origin is not null && this.HasOuterSlot(binding) ? this.WithOrigins(binding, origin, (BoundOrigin[])binding.OriginArguments) : binding;
 
-    private BoundType? SubstituteFamilyArgument(BoundType family, in CallSubstitution substitution, BoundType whole)
-    {
-        // A slot the slot owner's own or chain column does not bind is the declaring Type's (CallSubstitution.Slot), whose occurrence then
-        // takes each case in turn.
-        var selector = family.Symbol!.Root;
-        var slot = substitution.Slot(selector, out _);
-        var declaring = substitution.OwnsSlot(substitution.ColumnSlot(selector)) ? null : substitution.Declaring;
-        var slots = declaring is null ? substitution.Types : (BoundType[])declaring.Components;
-        var children = this.RentTypes(whole.Components.Count);
-        var caseArguments = this.typeScratch.Rent(slots.Length);
-        var cases = this.adaptationCaseScratch.Rent(1);
-        slots.CopyTo(caseArguments);
-        try
-        {
-            var count = 0;
-            foreach (var mode in SemanticsOrder)
-            {
-                if (((SemanticsMask)whole.Length).Contains(mode))
-                {
-                    cases[0] = new(whole.Symbol!, mode);
-                    caseArguments[slot] = whole.Components[count];
-                    var caseSlots = caseArguments.AsSpan(0, slots.Length);
-                    var caseSubstitution = declaring is null ? substitution with { Types = caseSlots }
-                        : substitution with { Declaring = this.types.Rebuild(declaring, caseSlots!, declaring.Origin, (BoundOrigin[])declaring.OriginArguments) };
-                    if (this.Substitute(family, caseSubstitution) is not { } child)
-                    {
-                        return null;
-                    }
-
-                    children[count++] = this.CaseType(child, cases.AsSpan(0, 1));
-                }
-            }
-
-            return this.TypeFamily(whole.Symbol!, (SemanticsMask)whole.Length, children.AsSpan(0, count));
-        }
-        finally
-        {
-            this.adaptationCaseScratch.Return(cases, clearArray: true);
-            this.typeScratch.Return(caseArguments, clearArray: true);
-            this.typeScratch.Return(children, clearArray: true);
-        }
-    }
+    // SPEC 13.5.1, 8.1.2: a family of `selector`, its cases formed already, under the selector's binding `whole`: the case of `whole`, and case by
+    // case where `whole` is a family itself. The formed cases may be the selector's application (TypeFamily), which `whole` applies as any application.
+    private BoundType? FamilyUnder(BoundType family, BindingSymbol selector, BoundType whole)
+        => whole.Kind == BoundTypeKind.SemanticsAdaptation ? this.TransformFamily(whole, FamilyTransform.Select, target: family, selector: selector)
+            : family.Kind == BoundTypeKind.SemanticsAdaptation ? this.SubstituteFamily(family, whole)
+            : TryPairLayer(family, out var formed, out var target) && ReferenceEquals(formed, selector.WholeType) ? this.ApplySemantics(whole, target, family.Origin) : family;
 
     private BoundType? SubstituteFamily(BoundType family, BoundType whole)
     {

@@ -572,7 +572,7 @@ public sealed class BindingSymbol
 
     // The generic parameter (a Contract's Self included) that a made selector's Type is rooted at (BoundType.AtomRoot), which has the slot and
     // the scope that the selector is read in; any other symbol is its own.
-    internal BindingSymbol Root => this.Selected?.AtomRoot?.Symbol ?? this;
+    internal BindingSymbol Root => this.Selected?.AtomRoot?.Symbol?.Root ?? this;
 
     // The stored shape of a struct or enum declaration, refilled by each pass.
     internal AdtDef? Adt { get; set; }
@@ -607,7 +607,7 @@ public sealed class BindingSymbol
 
     internal BindingScope Scope
     {
-        get => this.Selected is null ? field : this.Root.Scope;
+        get => this.Selected?.AtomRoot is null ? field : this.Root.Scope;
         set;
     }
 
@@ -1156,6 +1156,10 @@ public sealed class BoundType : IEquatable<BoundType?>
     /// among the Components in order; null where none is. Computed once at construction from the Components' roots, so a chain or a
     /// shared part is walked once per interned Type, never per reader.</summary>
     internal BoundType? AtomRoot => this.atomRoot;
+
+    // SPEC 8.1.1, 8.1.2: the abstract Type that a made target (TyCtxt.TargetOf) is the direct target of, with the Origins that it was formed with;
+    // null for any other Type.
+    internal BoundType? Targeted => this.Kind != BoundTypeKind.TargetProjection ? null : this.Components is [var carrying] ? carrying : this.Symbol!.Selected;
 
     /// <summary>Gets a value indicating whether an instance may make this Type another (SPEC 8.15.1: a generic body holds for every Type,
     /// length and Origin binding): it has an abstract part (<see cref="HasAbstractPart"/>) or a length that a length parameter names, an

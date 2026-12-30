@@ -297,6 +297,7 @@ public class ArchitectureRulesTest
         "Binding.CallSlots.cs:IsSource=1 kind",
         "Binding.CallSlots.cs:LayerTarget=1 finding", // PLAN G898 (D-next): two pairs' wholes compared as written where one single-Semantics head is one layer
         "Binding.CallSlots.cs:LayerUnder=1 unchanged", // the target itself, an owner binding's
+        "Binding.CallSubstitution.cs:LayerBinding=1 unchanged", // the selector's own Type, which no slot of the substitution reaches
         "Binding.CallableContracts.cs:CompareCallableContracts=1 declared",
         "Binding.CallableEffects.cs:CheckCallableEffectUses=2 key",
         "Binding.CallableEffects.cs:CollectCallableEffectUses=2 key",
@@ -349,7 +350,7 @@ public class ArchitectureRulesTest
         "Binding.ContractSolver.cs:EnumerateMates=2 key",
         "Binding.ContractSolver.cs:SameClass=1 key",
         "Binding.ContractSolver.cs:SpokenVerdict=1 key",
-        "Binding.ContractTypes.cs:ContractTypeCore=3 unchanged",
+        "Binding.ContractTypes.cs:ContractTypeCore=4 unchanged",
         "Binding.ContractTypes.cs:InstantiatedContract=1 unchanged",
         "Binding.ContractTypes.cs:KnownConformance=1 declared", // O-869 (A), R7-M414: the Origin-free match, 8.9.1's selection key (a conformance's reference as ContractType forms it in the key's scope); goes when a record takes its conformance from the use's SelectConformance.
         "Binding.ContractTypes.cs:KnownConformance=1 representation", // O-869 (A): C12's guard, two images of one former (ContractType) in one scope, TyCtxt's interning; goes with the declared row.
@@ -501,7 +502,7 @@ public class ArchitectureRulesTest
         "Binding.RuntimeTypeTests.cs:BindRuntimeTypeTest=3 kind",
         "Binding.SemanticsAdaptations.cs:AdaptedType=1 kind",
         "Binding.SemanticsAdaptations.cs:FamilyApplication=1 unchanged",
-        "Binding.SemanticsAdaptations.cs:PairApplication=1 unchanged",
+        "Binding.SemanticsAdaptations.cs:FamilyUnder=1 unchanged",
         "Binding.SemanticsAdaptations.cs:SplitIndex=1 key",
         "Binding.Sequences.cs:BeginIterationStep=1 formed",
         "Binding.ShapeEvidence.cs:SameArgumentEvidence=1 kind",
@@ -526,7 +527,7 @@ public class ArchitectureRulesTest
         "Binding.TypeRelations.cs:CompatibleSignature=1 unchanged",
         "Binding.TypeRelations.cs:RequiredResult=1 unchanged",
         "Binding.TypeRelations.cs:SelectorBinding=1 unchanged",
-        "Binding.TypeRelations.cs:SubstituteTypeCore=2 unchanged",
+        "Binding.TypeRelations.cs:SubstituteTypeCore=1 unchanged",
         "Binding.Types.cs:BindTypeStructure=1 kind",
         "Binding.Unification.cs:ReadPartForm=1 key", // O-639 (e) A4-2 (b): a walk's read instances counted distinct (interned)
         "Binding.ValueCalls.cs:BindValueCall=1 kind",

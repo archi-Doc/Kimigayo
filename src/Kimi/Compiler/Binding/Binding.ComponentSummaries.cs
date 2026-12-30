@@ -874,7 +874,8 @@ public sealed partial class Binding
         {
             if (pair is { Kind: BoundTypeKind.TargetProjection, Symbol.Kind: BindingSymbolKind.SemanticsTarget } or { Kind: BoundTypeKind.SemanticsApplication } &&
                 ContainerSlot(subject.Symbol!.Declaration, pair.Symbol!.Root) is >= 0 and var slot && slot < subject.Components.Count &&
-                !OwnFormal(summary, subject.Components[slot]) && this.OuterSemanticsUnknown(subject.Components[slot]))
+                (pair.Symbol!.Selected is { } selected ? this.StoredType(selected, subject) : subject.Components[slot]) is { } whole &&
+                !OwnFormal(summary, whole) && this.OuterSemanticsUnknown(whole))
             {
                 this.AddSite(summary, stored);
                 return;

@@ -159,7 +159,15 @@ public sealed partial class Binding
             {
                 // SPEC 5.7: a raw layer shows its owning mark.
                 var group = current.Components[0].Kind == BoundTypeKind.Function;
-                Emit(current.Kind == BoundTypeKind.Semantics ? current.Semantics.ToText() : current.Symbol?.Pair?.Name ?? current.Symbol?.Name ?? current.Name);
+                if (current.Kind == BoundTypeKind.Semantics)
+                {
+                    Emit(current.Semantics.ToText());
+                }
+                else
+                {
+                    Selector(current.Symbol!);
+                }
+
                 Braces(current.Origin ?? current.RawOrigin);
                 Emit(group ? "/(" : "/", current.Components[0], group ? ")" : null);
                 return;
@@ -167,7 +175,9 @@ public sealed partial class Binding
 
             if (current.Kind == BoundTypeKind.SemanticsAdaptation)
             {
-                Emit("case ", current.Symbol?.Pair?.Name ?? current.Symbol?.Name, " { ");
+                Emit("case ");
+                Selector(current.Symbol!);
+                Emit(" { ");
                 var index = 0;
                 foreach (var mode in SemanticsOrder)
                 {
@@ -299,6 +309,25 @@ public sealed partial class Binding
             }
 
             Braces(complete ? current.Origin : null);
+        }
+
+        // SPEC 8.1.2: the selector of a layer or a family: a pair's binder, or the abstract Type that a made one stands for (TyCtxt.Selector), a
+        // projection without the Origins it was written with, of which the selector knows none.
+        void Selector(BindingSymbol selector)
+        {
+            if (selector.Selected is not { } selected)
+            {
+                Emit(selector.Pair?.Name ?? selector.Name);
+                return;
+            }
+
+            var start = parts.Count;
+            for (; selected is { Kind: BoundTypeKind.AssociatedProjection, Components: [var subject, ..] }; selected = subject)
+            {
+                parts.Insert(start, new("." + selected.Name, depth));
+            }
+
+            parts.Insert(start, new(selected, depth));
         }
 
         // SPEC 15.3.1: an Origin in the braces of the word or name before it. An ordinary display writes the one the record names, once.

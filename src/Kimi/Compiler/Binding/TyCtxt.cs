@@ -450,8 +450,10 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
         => whole is { IsPointer: true, RawOrigin: not null } ? this.Pointer(whole.Components[0]) : whole;
 
     // SPEC 8.1.2, 8.2.3 (PLAN G886): the selector of an abstract binding `whole`, the symbol that every layer formed under it names: a pair
-    // layer's own Symbol (its pair, or the selector that it names already); a Type parameter's is made here, one per Type over both levels.
+    // layer's own Symbol (its pair, or the selector that it names already); an abstract Type's is made here, one per Type over both levels.
     // It has a pair binder's shape: WholeType is the Type, Type its direct target; it has no slot, since what binds the Type binds it.
+    // The Type is taken without its Origins: an occurrence's annotation is its own slot's (AnnotatedOriginal), and no Origin decides an outer
+    // Semantics, so the layers over `T.Lent{a}` and `T.Lent{b}`, which copy neither, share a head.
     internal BindingSymbol Selector(BoundType whole)
     {
         if (whole.IsPairLayer)
@@ -459,17 +461,34 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
             return whole.Symbol!;
         }
 
-        var root = whole.Symbol!;
-        var selected = root.WholeType!; // An occurrence's annotation is its own slot's (AnnotatedOriginal).
+        whole = this.Unrested(whole);
+        var selected = whole.Kind == BoundTypeKind.Parameter ? whole.Symbol!.WholeType! : whole.Kind == BoundTypeKind.TargetProjection ? whole.Symbol!.Type! : this.Erase(whole);
+        var root = selected.AtomRoot?.Symbol!.Root;
         var levels = Binding.PassPart.Interned(library, library.Layer.Selectors, this.selectors);
         if (Binding.PassPart.Find(levels, selected, out var selector) is null)
         {
-            selector = new(root.Name, BindingSymbolKind.TypeParameter, root.Declaration, root.Scope) { Selected = selected, SelfOf = root.SelfOf, Slot = -1, WholeType = selected };
-            selector.Type = this.Parameter(root.Name, BoundTypeKind.TargetProjection, selector);
+            selector = new(selected.Name, BindingSymbolKind.TypeParameter, root?.Declaration ?? selected.Symbol!.Scope.Owner!, (root ?? selected.Symbol!).Scope)
+            {
+                Selected = selected,
+                SelfOf = selected.Kind == BoundTypeKind.Parameter ? root!.SelfOf : null,
+                Slot = -1,
+                WholeType = selected,
+            };
+            selector.Type = this.Parameter(selected.Name, BoundTypeKind.TargetProjection, selector);
             levels.Open.Add(selected, selector);
         }
 
         return selector!;
+    }
+
+    // SPEC 8.1.1: the direct target of an abstract binding, its selector's. An instance can make the binding an owner Type, its own target, so a
+    // target holds the Origins that the binding holds below its outer slot (`T.Lent{a}`; BoundType.Targeted), of which the selector names none.
+    internal BoundType TargetOf(BoundType whole)
+    {
+        whole = this.Unrested(whole);
+        var selector = this.Selector(whole);
+        whole = whole.Origin is null ? whole : this.Rebuild(whole, (BoundType[])whole.Components, null, (BoundOrigin[])whole.OriginArguments);
+        return whole.CarriesAnyOrigin ? this.Intern(BoundTypeKind.TargetProjection, selector, SemanticsKind.Owner, [whole]) : selector.Type!;
     }
 
     // The same Type with these components, Origin and Origin arguments, every other part kept, a raw layer's Origin included: the one form

@@ -820,6 +820,7 @@ public sealed partial class Binding
             return;
         }
 
+        type = OccurrenceOf(type);
         if (type.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection)
         {
             for (var i = 0; i < schema.GenericSlots.Count; i++)
@@ -878,6 +879,18 @@ public sealed partial class Binding
                 : Under(own, AtSlot(reached)) is var at && OriginPlace.Holds(at) ? at : at & Signed;
     }
 
+    // SPEC 8.1.1, 8.1.2: what a part is an occurrence of: a made target (TyCtxt.TargetOf) of a projection is one of the projection, which an instance
+    // can make an owner Type, its own target; the target of a parameter names its slot already (BindingSymbol.Root).
+    private static BoundType OccurrenceOf(BoundType type)
+    {
+        while (type.Targeted is { Kind: not BoundTypeKind.Parameter } whole)
+        {
+            type = whole;
+        }
+
+        return type;
+    }
+
     // A part's own layer, reached by one edge of the walk: its occurrence of a slot and its Origin (G1466b). Each edge walks it, revisits
     // included, so the layer's positions need no bit of visitedParts' state: the joins are idempotent. `outer` is where the edge stores
     // the layer's outer Origin (SPEC 8.1.1), never above `position`.
@@ -891,6 +904,7 @@ public sealed partial class Binding
 
         // SPEC 8.1.1, 15.3.5 (DECISIONS BU-272): an occurrence of a Type parameter, the whole Parameter (`s/T`) or a pair's bare target
         // (`T`), joins the slot's variance and Position; an `s/U` carries the symbol too but is no occurrence of the argument (8.1.2).
+        type = OccurrenceOf(type);
         if (type.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection)
         {
             for (var i = 0; i < schema.GenericSlots.Count; i++)

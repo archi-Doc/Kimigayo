@@ -156,7 +156,7 @@ public sealed partial class Binding
         var count = 0;
         for (var i = 0; i < frame.Types.Length; i++)
         {
-            count += (frame.Types[i] is null ? 0 : 1) + (frame.Selectors[i] is null ? 0 : 1);
+            count += (frame.Types[i] is null ? 0 : 1) + (frame.Selectors[i] is null ? 0 : 1) + (frame.Targets[i] is null ? 0 : 1);
         }
 
         return count;
@@ -190,6 +190,11 @@ public sealed partial class Binding
     // (SourcedLayer), never evidence, so an owner binding of the outer layer is no layer, even above a reference.
     private static bool IsExactSource(BoundType application, Koto function, SlotFrame frame)
     {
+        if (application.Symbol!.Selected is not null)
+        {
+            return false; // A layer over a pair's target or a projection of the callee is no evidence: what the evidence tells binds a slot.
+        }
+
         var target = application.Components[0];
         if (target is { Kind: BoundTypeKind.Parameter, Symbol: { Kind: not BindingSymbolKind.SemanticsTarget } bare })
         {
@@ -435,10 +440,10 @@ public sealed partial class Binding
 
         this.termWalks++;
         if (pattern is { Kind: BoundTypeKind.SemanticsApplication, Symbol: { } selector, Components: [var target] } &&
-            FrameSlot(function, selector.Root) is >= 0 and var slot && Selector(frame, slot) is not null)
+            FrameSlot(function, selector.Root) >= 0 && this.LayerBinding(selector, function, frame) is not null)
         {
             return this.FormedApplication(target, function, frame) is { } formedTarget &&
-                this.FormedUnder(frame, slot, formedTarget, pattern.Origin, out var formed) ? formed : null;
+                this.FormedUnder(frame, function, selector, formedTarget, pattern.Origin, out var formed) ? formed : null;
         }
 
         var components = this.RentTypes(count);
@@ -480,7 +485,7 @@ public sealed partial class Binding
         var literal = part is { } argument && this.KindOf(argument) == PartKind.Literal;
         if (literal && pattern is { Kind: BoundTypeKind.Parameter, Symbol: { Kind: BindingSymbolKind.SemanticsTarget, Type: { } original } pair } &&
             FrameSlot(function, pair) is >= 0 and var own && own < frame.Types.Length && frame.Types[own] is null &&
-            this.FormedUnder(frame, own, original, pattern.Origin, out var fixedForm))
+            this.FormedUnder(frame, function, pair, original, pattern.Origin, out var fixedForm))
         {
             formed.Add(own);
             return fixedForm;
@@ -497,7 +502,7 @@ public sealed partial class Binding
         }
 
         if (pattern.Kind == BoundTypeKind.SemanticsApplication && FrameSlot(function, pattern.Symbol!.Root) is >= 0 and var slot &&
-            (literal || !IsExactSource(pattern, function, frame)) && this.FormedUnder(frame, slot, fitted, pattern.Origin, out var formedType))
+            (literal || !IsExactSource(pattern, function, frame)) && this.FormedUnder(frame, function, pattern.Symbol!, fitted, pattern.Origin, out var formedType))
         {
             formed.Add(slot);
             return formedType;
@@ -519,7 +524,7 @@ public sealed partial class Binding
         if (pattern is { Kind: BoundTypeKind.SemanticsApplication, Symbol: { } selector, Components: [var target] } &&
             FrameSlot(function, selector.Root) is >= 0 and var slot && slot < frame.Types.Length)
         {
-            return Selector(frame, slot) is null || this.HasOpenApplication(target, function, frame);
+            return this.LayerBinding(selector, function, frame) is null || this.HasOpenApplication(target, function, frame);
         }
 
         for (var i = 0; i < pattern.Components.Count; i++)
@@ -582,21 +587,22 @@ public sealed partial class Binding
         return agrees;
     }
 
-    // SPEC 8.1.2, 10.8, 8.3.4: `s/target` formed under pair slot `slot`'s binder (ApplySemantics); false while no source has fixed it. One
-    // meaning each (PremiseScope): the slot's stored binding is the Type every phase substitutes, so it forms as that Type is; while the
-    // slot is unbound, its selector evidence is a source's outer Semantics at this call, so it forms under the premises at the solve's
-    // node (EnterEvidence), as IsSource compares it. `formed` is null where the binder forms no Type (Unformed, BU-240).
-    private bool FormedUnder(SlotFrame frame, int slot, BoundType target, BoundOrigin? origin, out BoundType? formed)
+    // SPEC 8.1.2, 10.8, 8.3.4: `s/target` formed under what the frame binds the callee's `selector` to (LayerBinding, ApplySemantics); false while
+    // no source has fixed it. One meaning each (PremiseScope): a slot's stored binding, and the image of a Type that a made selector stands for,
+    // is the Type every phase substitutes, so it forms as that Type is; while the slot is unbound, its selector evidence is a source's outer
+    // Semantics at this call, so it forms under the premises at the solve's node (EnterEvidence), as IsSource compares it. `formed` is null
+    // where the binder forms no Type (Unformed, BU-240).
+    private bool FormedUnder(SlotFrame frame, Koto function, BindingSymbol selector, BoundType target, BoundOrigin? origin, out BoundType? formed)
     {
         formed = null;
-        if (Selector(frame, slot) is not { } evidence)
+        if (this.LayerBinding(selector, function, frame) is not { } evidence)
         {
             return false;
         }
 
-        if (PairBinding(frame, slot) is { } binding)
+        if (selector.Selected is not null || PairBinding(frame, FrameSlot(function, selector)) is not null)
         {
-            formed = this.LayerUnder(binding, target, origin, frame.View);
+            formed = this.LayerUnder(evidence, target, origin, frame.View);
             return true;
         }
 
@@ -605,6 +611,14 @@ public sealed partial class Binding
         this.premiseUse = saved;
         return true;
     }
+
+    // SPEC 8.1.2, 10.8: what forms the layers of the callee's `selector` in a frame: what its slot's binder is known by (Selector), or, for a made
+    // selector, the image of the Type that it stands for under the frame's bindings; null while a slot of that Type is open. The columns of a
+    // substitution are read by the other LayerBinding (Binding.CallSubstitution.cs).
+    private BoundType? LayerBinding(BindingSymbol selector, Koto function, SlotFrame frame)
+        => selector.Selected is not { } selected ? FrameSlot(function, selector) is >= 0 and var slot ? Selector(frame, slot) : null
+            : this.DeclaredImage(selected, SubstitutionOf(function, null, frame.Types, frame.Lengths) with { Framed = true, Targets = frame.Targets }, frame.View) is { ContainsOpenSlot: false } image
+                ? image : null;
 
     // SPEC 8.1.2, 13.5.5 (PLAN G2467): the layer that a caller's `whole` forms over a callee's `target` (ApplySemantics), as the caller's scope `view`
     // reads it (WithoutOwnerLayer), which the call's signature is read in too (DeclaredImage). `target` itself, an owner binding's, is not the caller's.
@@ -634,7 +648,7 @@ public sealed partial class Binding
         }
 
         frame = exact ? frame with { Since = 0 } : frame; // An exact source forms its own layer at once.
-        return !this.FormedUnder(frame, slot, target, pattern.Origin, out formed) || formed is not null; // Unformed (BU-240): the part fails and the call is Unsupported.
+        return !this.FormedUnder(frame, function, selector, target, pattern.Origin, out formed) || formed is not null; // Unformed (BU-240): the part fails and the call is Unsupported.
     }
 
     // SPEC 10.8, 8.1.2: the actual an occurrence of a pair's original binds its slot with: null when it disagrees with the binder's
@@ -739,10 +753,10 @@ public sealed partial class Binding
 
             // SPEC 10.5.3 (PLAN G1747): S's part tells a reference the Semantics of a binder that no exact source has told, the part's
             // own layer or owner; a layer over a layer (`s/(ref/i32)` at `ref/(ref/i32)`) and an abstract Type tell none.
-            if (formed is null && reference && Tells(actual) && Tells(target) && (actual.Kind != BoundTypeKind.Semantics || target.Kind != BoundTypeKind.Semantics))
+            if (formed is null && reference && pattern.Symbol!.Selected is null && Tells(actual) && Tells(target) && (actual.Kind != BoundTypeKind.Semantics || target.Kind != BoundTypeKind.Semantics))
             {
                 frame.SetSelector(FrameSlot(binder.SlotOwner, pattern.Symbol!.Root), actual);
-                _ = this.FormedUnder(frame, FrameSlot(binder.SlotOwner, pattern.Symbol!.Root), target, pattern.Origin, out formed);
+                _ = this.FormedUnder(frame, binder.SlotOwner, pattern.Symbol!, target, pattern.Origin, out formed);
             }
 
             if (formed is null)
@@ -770,7 +784,7 @@ public sealed partial class Binding
                     IsInvariantLayer(formed, this, null, default) ? 0 : polarity) : IsOpenAtom(actual) || Misfit(pattern)
                 : this.Infer(
                     formed,
-                    LayerTarget(Selector(frame with { Since = 0 }, FrameSlot(binder.SlotOwner, pattern.Symbol!.Root))!, actual) ?? actual, // An original of the binding's own pair whose layer is its target here (LayerUnder).
+                    LayerTarget(this.LayerBinding(pattern.Symbol!, binder.SlotOwner, frame with { Since = 0 })!, actual) ?? actual, // An original of the binding's own pair whose layer is its target here (LayerUnder).
                     binder,
                     frame,
                     inferOrigins,
