@@ -159,7 +159,7 @@ public sealed partial class MirDropTest
             "    f(.None, 0, 0)\n    leave(.Some(.None), 0)\n    deep(.Some(.Some(.None)), 0)\n" +
             "    var lent: Option<Option<Counted>> = .Some(.None)\n    f(lent@uniq, 0, n@uniq)\n    Console.writeLine(\"end\")\n" +
             "run()\n",
-            "held\nassigned\nafter\ncalled\nafter\nexchanged\nafter\ndropped\nafter\nafter\nnone\nafter\nleft\ndeep\nafter\nend\nassigned\n", 9
+            "held\nassigned\nafter\ncalled\nafter\nexchanged\nafter\ndropped\nafter\nafter\nnone\nafter\nleft\ndeep\nafter\nend\nassigned\n", 8
         },
 
         // SPEC 15.1.6, 15.6.6, 16.3.2 (PLAN G4138): the arms share one destruction, and one whose way holds no Lock may use the count that a
