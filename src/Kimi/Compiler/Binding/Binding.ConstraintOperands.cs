@@ -37,7 +37,7 @@ public sealed partial class Binding
 
     // Whether a walk's query of `table` meets a part for the first time in a state, one bit: a walk whose effect at a part depends on a
     // small state as well keeps the visits of each state apart. A leaf is cheaper to answer again than to record.
-    private static bool FirstVisit(TypeMemo<BoundType, byte> table, BoundType part, uint query, byte state)
+    private static bool FirstVisit(TypeMemo<BoundType, ushort> table, BoundType part, uint query, ushort state)
     {
         if (part.Components.Count == 0)
         {
@@ -50,7 +50,7 @@ public sealed partial class Binding
             return false;
         }
 
-        table.Set(part, query, (byte)(met | state));
+        table.Set(part, query, (ushort)(met | state));
         return true;
     }
 
@@ -356,5 +356,5 @@ public sealed partial class Binding
     private bool FirstVisit(BoundType part, uint query) => FirstVisit(this.visitedParts, part, query, 1);
 
     // The same in a state, one bit of visitedParts.
-    private bool FirstVisit(BoundType part, uint query, byte state) => FirstVisit(this.visitedParts, part, query, state);
+    private bool FirstVisit(BoundType part, uint query, ushort state) => FirstVisit(this.visitedParts, part, query, state);
 }

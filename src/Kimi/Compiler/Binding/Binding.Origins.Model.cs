@@ -289,14 +289,13 @@ public enum StoragePosition : byte
 /// <summary>What else than shared layers stands at a position (SPEC 15.6.3, 15.6.4; PLAN G3008), of a Type or of a slot of a declaration: joined over
 /// every occurrence, so one only adds.</summary>
 [Flags]
-public enum PositionLayers : byte
+public enum PositionLayers : ushort
 {
     /// <summary>Shared layers alone, or none.</summary>
     None = 0,
 
-    /// <summary>A layer that is written through: `uniq`, `objuniq`, `raw`, a pair layer that some case of its binder makes no shared one, or an abstract
-    /// part, which may hold one; or what the declaration does not show, which may be one: what an instance puts in a projection, or what a stored Closure
-    /// holds.</summary>
+    /// <summary>A layer that is written through: `uniq`, `objuniq`, a pair layer that some case of its binder makes no shared one, or an abstract part, which may
+    /// hold one; or what the declaration does not show, which may be one (Concealed). A raw layer has Written alone, which a shared layer above it takes away.</summary>
     Exclusive = 1,
 
     /// <summary>The outermost layer above the position that lends or shares is a shared one (`ref`, `objref`, `rc`, `arc`, a Slice): nothing is written past
@@ -321,8 +320,12 @@ public enum PositionLayers : byte
     Gives = 64,
 
     /// <summary>One way to it is written through and past no shared layer first, so a callable that is given the whole may write there (SPEC 15.6.4; PLAN
-    /// G3404). It stands beside Exclusive; without it, every such layer above the position stands past a shared one, whatever other ways lead to it.</summary>
+    /// G3404). Without it, every such layer above the position stands past a shared one, whatever other ways lead to it.</summary>
     Written = 128,
+
+    /// <summary>One way leads through what the declaration does not show, what an instance puts in a projection or what a stored Closure holds: it may store all that
+    /// the projection names, whatever the declarations of its subject and arguments do with it (SPEC 15.6; PLAN G4072).</summary>
+    Concealed = 256,
 }
 
 /// <summary>A declared slot; a pair consumes one argument and retains its whole type.</summary>

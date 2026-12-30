@@ -62,7 +62,10 @@ public class DeclaredOriginSlotTest
         "struct Rows<C> {origin w}\n    C is Keeper\n    let r: ref{w}/C\n    let p: raw/C.Kept\nstruct Twin<s/T> {origin w}\n    s is ref or uniq\n    let r: ref{w}/s/T\n    let p: raw/s/T\n" +
         "struct Pr<s/T> {origin w}\n    s is ref or uniq\n    let p: Option<s{w}/T>\n" +
         "open struct Idle<X>\n    public init() => ()\nopen struct Heir {origin w, origin k} : Idle<ref{w}/ref{k}/i32>\n    public init() : base() => ()\n" +
-        "struct Grand {origin w, origin k} : Heir{w: w, k: k}\n    public init() : base() => ()\nstruct Leaf {origin w, origin k}\n    let r: ref{w}/Bare<ref{k}/i32>\n";
+        "struct Grand {origin w, origin k} : Heir{w: w, k: k}\n    public init() : base() => ()\nstruct Leaf {origin w, origin k}\n    let r: ref{w}/Bare<ref{k}/i32>\n" +
+        "struct Tray {origin w, origin k}\n    Self is Keeper\n    associate Kept is uniq{w}/ref{k}/i32\n    associate Cell{origin q} is ref{q}/i32\n    let r: ref{w}/ref{k}/i32\n" +
+        "struct Ear {origin k}\n    Self is Keeper\n    associate Kept is ref{k}/i32\n    associate Cell{origin q} is ref{q}/i32\n    let f: (ref{k}/i32) -> ()\n" +
+        "struct Row<T>\n    T is Keeper\n    let s: Option<Shelf<T>>\nstruct Look<T> {origin w}\n    T is Keeper\n    let r: ref{w}/T.Kept\n";
 
     [Theory]
     [InlineData("public struct View<T> {origin source}\n    private let data: ref{buffer}/T\n", "buffer", "header", "{origin source}")]
@@ -309,16 +312,16 @@ public class DeclaredOriginSlotTest
     [InlineData("v: Duo<ref{origin a}/i32>{origin b}", "uniq uniq!")]
     [InlineData("v: ref{origin b}/Cord<ref{origin a}/i32>{origin d}", "shared uniq uniq")]
     [InlineData("v: Cel<ref{origin a}/i32>", "uniq!")]
-    [InlineData("v: ref{origin b}/Cel<ref{origin a}/i32>", "shared uniq")]
-    [InlineData("v: ref{origin b}/Outer<ref{origin a}/i32>", "shared uniq")]
+    [InlineData("v: ref{origin b}/Cel<ref{origin a}/i32>", "shared shared")]
+    [InlineData("v: ref{origin b}/Outer<ref{origin a}/i32>", "shared shared")]
     [InlineData("v: ref{origin b}/Marker<ref{origin a}/i32>", "shared uniq")]
-    [InlineData("v: ref{origin b}/Bare<ref{origin a}/i32>", "shared uniq")]
-    [InlineData("v: ref{origin b}/Raws<ref{origin a}/i32>", "shared uniq")]
-    [InlineData("v: Lean<ref{origin a}/i32>{origin b}", "shared uniq")]
-    [InlineData("v: ref{origin b}/Slack<ref{origin a}/i32>{origin d}", "shared shared uniq")]
+    [InlineData("v: ref{origin b}/Bare<ref{origin a}/i32>", "shared shared")]
+    [InlineData("v: ref{origin b}/Raws<ref{origin a}/i32>", "shared shared")]
+    [InlineData("v: Lean<ref{origin a}/i32>{origin b}", "shared shared")]
+    [InlineData("v: ref{origin b}/Slack<ref{origin a}/i32>{origin d}", "shared shared shared")]
     [InlineData("v: Heir", "uniq! uniq!")]
     [InlineData("v: Grand", "uniq! uniq!")]
-    [InlineData("v: Leaf", "shared uniq")]
+    [InlineData("v: Leaf", "shared shared")]
     [InlineData("v: ref{origin b}/Shelf<Key{origin a}>", "shared uniq")]
     [InlineData("v: ref{origin c}/Lent<Key{origin a}>{origin b}", "shared uniq uniq")]
     [InlineData("v: ref{origin c}/Pr<ref{origin d}/ref{origin a}/i32>{origin b}", "shared uniq shared shared")]
@@ -342,6 +345,11 @@ public class DeclaredOriginSlotTest
     [InlineData("v: ref{origin b}/Stock<ref{origin a}/i32>", "shared shared!")]
     [InlineData("v: ref{origin b}/Pick<ref{origin e}/i32, ref{origin a}/i32>", "shared shared shared!")]
     [InlineData("v: ref{origin b}/Told<ref{origin a}/i32>", "shared shared")]
+    [InlineData("v: Ear{origin a}", "none")]
+    [InlineData("v: Shelf<Ear{origin a}>", "uniq!")]
+    [InlineData("v: Row<Ear{origin a}>", "uniq!")]
+    [InlineData("v: Look<Ear{origin a}>{origin b}", "shared uniq")]
+    [InlineData("v: Look<Tray{w: origin c, k: origin a}>{origin b}", "shared uniq uniq")]
     public void ADeclarationSaysWhatStandsAtASlot(string parameter, string places)
     {
         var c = CompilationTestHelper.BindSuccess($"{SlotDeclarations}func f<s/U, r/V, K>({parameter}) -> i32\n    s is ref or uniq\n    r is ref\n    K is Keeper\n    return 1\n{Main}");
@@ -353,7 +361,8 @@ public class DeclaredOriginSlotTest
     // layer. A slot joins its ways: that one of them is exclusive, a signature's or `obj/`'s variance or one past a shared layer, makes the inline one no
     // such way (`Reads`, `Mid`), however deep the declarations nest; one above the shared layer is such a way for what stands past it, which is replaced with it (`Far`, `Mut`, `Bare`); a signature that gives a value at an Origin
     // of its call writes itself (`Lend`). A raw layer of a Field is such a way as a `uniq` is, whatever stands beside it (`Cur`, `Slack`, `Pen`, `Slot`; a pair and a
-    // projection behind it: `Twin`, `Rows`), but not past a shared layer (`Tip`, `Lean`, `Past`).
+    // projection behind it: `Twin`, `Rows`), but not past a shared layer (`Tip`, `Lean`, `Past`). What an instance puts in a projection stands where the projection does,
+    // whatever its subject's own Fields do with an Origin (`Shelf`, `Row` of `Tray` and `Ear`; PLAN G4072).
     [Theory]
     [InlineData("v: Both{origin a}", "written")]
     [InlineData("v: Out{origin a}", "written")]
@@ -395,6 +404,10 @@ public class DeclaredOriginSlotTest
     [InlineData("v: ref{origin b}/Crate<ref{origin a}/i32>", "- -")]
     [InlineData("v: Heap<ref{origin a}/i32>{origin b}", "- written")]
     [InlineData("v: Reader{origin a}", "taken")]
+    [InlineData("v: Shelf<Tray{w: origin b, k: origin a}>", "written written")]
+    [InlineData("v: Row<Tray{w: origin b, k: origin a}>", "written written")]
+    [InlineData("v: Shelf<Ear{origin a}>", "written")]
+    [InlineData("v: Look<Tray{w: origin c, k: origin a}>{origin b}", "- - -")]
     public void OneWayIsWrittenThroughAndPastNoSharedLayer(string parameter, string places)
     {
         var c = CompilationTestHelper.BindSuccess($"{SlotDeclarations}func f<K>({parameter}) -> i32\n    K is Keeper\n    return 1\n{Main}");

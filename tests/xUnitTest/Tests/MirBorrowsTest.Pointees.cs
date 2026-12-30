@@ -164,6 +164,38 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(string.Empty, Cells(Main(Read, "()")));
     }
 
+    // SPEC 15.6.2: past a shared layer a raw one is no exclusive reference. A page shows its own text and gives somebody's notes to be read, while both are used.
+    [Fact]
+    public void ARawLayerPastASharedOneIsNoExclusiveReference()
+        => Assert.Equal(string.Empty, Cells("""
+            public func main()
+                let a = "a \(1)"
+                let all = Notes<ref/string>.init(a@ref)
+                var p = Page.init("own \(2)", a@ref, all@ref)
+                let notes = notesOf(p@uniq)
+                Console.writeLine(p.shown@follow)
+                Console.writeLine(notes.first()@follow@follow)
+            struct Notes<T>
+                let data: raw/T
+                public init(first: T)
+                    unsafe
+                        self.data = Raw.allocate<T>(1)
+                        Raw.initialize(self.data, first@move)
+                public func first(self: ref/Self) -> ref{self}/T
+                    unsafe => return (*self.data)@ref
+            struct Page {origin w}
+                public let own: string
+                public var shown: ref{w}/string
+                public let notes: ref{w}/Notes<ref{w}/string>
+                public init(own: string, shown: ref{w}/string, notes: ref{w}/Notes<ref{w}/string>)
+                    self.own = own@move
+                    self.shown = shown
+                    self.notes = notes
+            func notesOf(p: uniq{w}/Page{origin w}) -> ref{w}/Notes<ref{w}/string>
+                p.shown = p.own@ref
+                return p.notes
+            """));
+
     // A read-only view of somebody else's elements is compared with a value that ends before the view gives an element again. The declaration of a `raw/T` beside
     // a `Loan` does not say that the view only reads, so `mine` may stand in it, whose text ends (6:9); a `Raw.Ref` says it.
     [Theory]

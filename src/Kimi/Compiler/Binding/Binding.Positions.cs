@@ -53,8 +53,9 @@ internal readonly record struct OriginPlace(
     /// both. Null for every other position.</summary>
     internal BoundType? Part => this.Hidden ?? this.Naming;
 
-    /// <summary>Gets a value indicating whether only shared layers stand there, by what the declarations show.</summary>
-    internal bool Shared => (this.Layers & PositionLayers.Exclusive) == 0;
+    /// <summary>Gets a value indicating whether only shared layers stand there, by what the declarations show: a raw layer past a shared one is none that is written
+    /// through (SPEC 15.6.2), a `uniq` is one at any depth.</summary>
+    internal bool Shared => (this.Layers & (PositionLayers.Exclusive | PositionLayers.Written)) == 0;
 
     /// <summary>Gets a value indicating whether a value has a Loan that stands there: not at what the declarations name in the signature of a stored
     /// callable alone, which no storage has. A call still passes Loans on at it.</summary>
@@ -322,13 +323,14 @@ public sealed partial class Binding
 
     // What stands at a place of a part, `inner` in the part, below `outer`: the outermost layer that lends or shares stays, and past a shared one nothing is
     // Written. What stands in an argument that only a signature names, only that signature names; what only a signature in it names stands where the
-    // argument stands.
+    // argument stands, and is held there where one way to the argument is Concealed.
     private static PositionLayers Under(PositionLayers outer, PositionLayers inner)
     {
         const PositionLayers first = PositionLayers.BelowShared | PositionLayers.BelowExclusive;
         var under = outer | ((outer & first) == PositionLayers.None ? inner : inner & ~first);
         under &= (under & PositionLayers.BelowShared) == PositionLayers.None ? under : ~PositionLayers.Written;
-        return !OriginPlace.Holds(outer) ? outer : OriginPlace.Holds(inner) ? under : under & ~(WrittenThrough | PositionLayers.Named);
+        return !OriginPlace.Holds(outer) ? outer : OriginPlace.Holds(inner) ? under
+            : (outer & PositionLayers.Concealed) != 0 ? under | PositionLayers.Named : under & ~(WrittenThrough | PositionLayers.Named);
     }
 
     // What a declaration puts above an argument of its slot (SPEC 15.6), by the ways to it that its storage shows: one past an exclusive layer
@@ -336,7 +338,7 @@ public sealed partial class Binding
     // A signature that names the slot stays beside them (Named); where it alone does, it is all there is.
     private static PositionLayers AtSlot(PositionLayers slot)
     {
-        var kept = slot & WrittenThrough;
+        var kept = slot & (WrittenThrough | PositionLayers.Concealed);
         kept |= (slot & PositionLayers.Signature) != 0 ? (slot & Signed) | PositionLayers.Named : PositionLayers.None;
         return (slot & PositionLayers.BelowExclusive) != 0 ? kept | PositionLayers.BelowExclusive
             : (slot & PositionLayers.Inline) != 0 ? kept
@@ -787,7 +789,7 @@ public sealed partial class Binding
             {
                 Variance = at,
                 Exclusive = position.Exclusive || at == OriginVariance.Invariant,
-                Layers = Under(this.Layers, position.Layers),
+                Layers = Under(this.Layers, position.Layers) & ~PositionLayers.Concealed, // No reader of a position asks it.
                 ExclusiveLayers = Math.Min(this.ExclusiveLayers + position.ExclusiveLayers, 2),
             };
         }

@@ -60,11 +60,11 @@ public sealed partial class Binding
     // call's slots or solution and target sets) fixed, and a query begun inside one writes only its own frame, so each entry such a walk
     // keeps equals the answer recomputing it would give (PLAN G140 U3). CExchangeable's value is no bit but the longest path of Fields at
     // which it judged a struct.
-    private readonly TypeMemo<BoundType, byte> visitedParts = new();
+    private readonly TypeMemo<BoundType, ushort> visitedParts = new();
 
     // The constructed parts OperandContexts found clear, whose query spans a capability request (R7-C6 a; Binding.ConstraintOperands'
     // ClearQuery): the one table whose query is not one walk's, its fixed inputs the declaration contexts' states during the request.
-    private readonly TypeMemo<BoundType, byte> clearParts = new();
+    private readonly TypeMemo<BoundType, ushort> clearParts = new();
 
     // The query number after a query's: the one step every query-stamped memo advances by (TypeMemo.Begin, StructuralCompletion.Clear;
     // R7-N5 B6b, the Front's C6), the HIR publisher's publication number (FormReads, DECISIONS D-986) and the prerequisite walks' number
