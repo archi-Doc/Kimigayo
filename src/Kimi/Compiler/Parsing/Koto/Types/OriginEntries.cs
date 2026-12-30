@@ -14,11 +14,8 @@ public enum OriginEntryKind : byte
     /// <summary>A declaration <c>origin a</c>, whose value is its Name.</summary>
     Declaration = 2,
 
-    /// <summary>The owning mark <c>own</c> of a raw layer (SPEC 5.7), whose value is that word and no Origin.</summary>
-    Own = 4,
-
     /// <summary>An unused parameter <c>_</c> of an associated Type's specification (SPEC 8.5.4), whose value is that token and no Origin.</summary>
-    Unused = 8,
+    Unused = 4,
 }
 
 /// <summary>One entry of a written Origin list.</summary>

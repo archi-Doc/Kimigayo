@@ -124,9 +124,6 @@ public sealed partial class Binding
     // layer its reach adds is its own region (BindingTypeOf).
     private static bool InfersStoredType(Koto declaration) => declaration is VariableKoto || IsMutableDeclaration(declaration);
 
-    // A Type's own Origin layer, resolved or still raw: the one read of the raw role for the region walks of this file (LocalRegionPart).
-    private static BoundOrigin? OwnOrigin(BoundType type) => type.Origin ?? type.RawOrigin;
-
     private BoundOrigin? CarrierPart(BoundType type, BoundOrigin origin, Koto use, uint query)
     {
         if (this.RegionCarrier(type.Origin, origin, use) is { } own)
@@ -160,12 +157,12 @@ public sealed partial class Binding
 
     private bool LocalRegionPart(BoundType type, uint query)
     {
-        if (!type.CarriesAnyOrigin || type.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem)
+        if (!type.CarriesOrigin || type.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem)
         {
             return false;
         }
 
-        if (OwnOrigin(type) is { } origin && HasLocalRegion(origin))
+        if (type.Origin is { } origin && HasLocalRegion(origin))
         {
             return true;
         }
@@ -432,7 +429,7 @@ public sealed partial class Binding
         }
 
         read = type;
-        if (type.CarriesAnyOrigin && type.Kind is not (BoundTypeKind.Function or BoundTypeKind.FunctionItem))
+        if (type.CarriesOrigin && type.Kind is not (BoundTypeKind.Function or BoundTypeKind.FunctionItem))
         {
             var parts = this.PartsOf(type);
             var components = this.RentTypes(parts.Types.Count);
@@ -521,7 +518,7 @@ public sealed partial class Binding
 
     private BoundType ResolveLocalResultPart(BoundType root, BoundType type, ExecutableBody body, uint query)
     {
-        if (!type.CarriesAnyOrigin)
+        if (!type.CarriesOrigin)
         {
             return type;
         }
@@ -543,10 +540,6 @@ public sealed partial class Binding
             }
 
             var origin = type.Origin is { } outer ? At(type, null, outer) : null;
-            if (type.RawOrigin is { } raw)
-            {
-                origin = Noted(raw, reading.Resolve(raw));
-            }
 
             return this.RebuildParts(type, this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, arguments.AsSpan(0, type.OriginArguments.Count)), components.AsSpan(0, parts.Types.Count), arguments.AsSpan(0, parts.Origins.Count));
         }

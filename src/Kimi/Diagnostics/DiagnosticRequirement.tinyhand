@@ -182,6 +182,10 @@
     Description="a Container is declared where Containers nest"
     Phrase="Container declaration"
 
+  + Name="Syntax.AliasDeclaration"
+    Description="'alias Name = Target' stands at the source root or in a group or struct, 'alias Path' at the source root"
+    Phrase="alias declaration"
+
   + Name="Syntax.SpecializationDeclaration"
     Description="a specialization is declared at the source root or in a group, struct or enum body"
     Phrase="specialization declaration"

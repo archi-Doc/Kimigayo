@@ -296,7 +296,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     public void ASignatureThatLeavesItsSlotUnboundIsJudgedAtItsOtherParts(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "()", records);
 
-    // SPEC 10.5, 10.8 (PLAN G886): a known signature is a source as an argument's Type is: it is read again once another part of it,
+    // SPEC 10.5, 10.8 (DECISIONS R7-M667): a known signature is a source as an argument's Type is: it is read again once another part of it,
     // another signature or an argument fixes the binder of a layer it met, in either order.
     [Theory]
     [InlineData("sig-one-v", "func apply<F, s/T, X>(f: ref/F) -> i32\n    s is owner or ref\n    F is Callable<(s/Option<X>, s/T) -> i32>\n    return 0\nfunc g(a: Option<i32>, b: i64) -> i32 => 0\nfunc use() -> i32 => apply(g)\n", "clean")]

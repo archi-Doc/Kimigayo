@@ -169,7 +169,8 @@ public sealed partial class Binding
         // Written with SourceNodes by AddSource alone; a source's Type there is replaced as its join decides (BindWaitedSources, DecideWaiting).
         internal List<BoundType?> Sources { get; } = new();
 
-        // Each source's node beside its Type: the body or transfer operand that supplies it, or null for a structural Unit.
+        // Each source's node beside its Type: the body or transfer operand that supplies it, or null for a structural Unit alone,
+        // whose Type stands from the start.
         internal List<Koto?> SourceNodes { get; } = new();
 
         internal bool Pending { get; set; }

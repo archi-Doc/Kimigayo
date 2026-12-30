@@ -799,8 +799,8 @@ public sealed partial class Binding
     }
 
     // SPEC 23.1.2, 10.5.1 (AGENTS Diagnostics; PLAN G924, ruling 115 B2; G812 rulings 163-164): whether an input's own record, or the
-    // record it rests on, is reported (ReportedRecord). The one test of dependence on an input: EndAwait and a split call's completion
-    // (CompleteOnSplit) read it of a part, and nothing is allocated. A record's derivation walks its inputs by AddInputKeys.
+    // record it rests on, is reported (ReportedRecord). The one test of dependence on an input: EndAwait
+    // reads it of a part, and nothing is allocated. A record's derivation walks its inputs by AddInputKeys.
     private bool FailureReported(Koto node) => this.ReportedRecord(node) is not null;
 
     // Whether a node has no failure of its own and rests on a reported record (FailureReported): a reader of it rests on it (rule W).

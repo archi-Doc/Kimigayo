@@ -35,8 +35,7 @@ public sealed partial class Binding
     // SPEC 7.4.4, 10.5.1, 12.4.1, 12.4.3 (DECISIONS BU-43, G980): a literal argument's parts, each classified as an argument at its own
     // position, where its call completes a waiting callable in it: a Tuple or array literal's elements, a Dictionary literal's keys and
     // values (entry by entry, key first). LiteralPartCount is their number, -1 for any other form; LiteralPart gives part `index` and
-    // the `child` it is checked at (LiteralPartChild): the component of the aggregate's Type (ExpectedChild's index, the ComponentPath
-    // step of WaitingWithin and Within), a Tuple element's its index, an array element's 0, a key's 0 and a value's 1. It is not the
+    // the `child` it is checked at (LiteralPartChild): the component of the aggregate's Type (ExpectedChild's index), a Tuple element's its index, an array element's 0, a key's 0 and a value's 1. It is not the
     // walks' child position (IndexedChildren, AddIndexedChild: by index for arrays). The one definition of the forms the part walks
     // (TakeWaiting, the fit, the preparation, the completion) and the part path (PartHolder, CallableTarget) pass.
     private static int LiteralPartCount(Koto node) => node switch

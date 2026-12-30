@@ -15,8 +15,8 @@ namespace Kimi.Compiler;
 // Input: a reader at an item's start. Output: the pending prefix in the reader, which the item takes (TokenReader.TakeContext), and where
 // its written header starts (TokenReader.HeaderPosition); whether an unavailable declaration header was recognized, which its caller skips;
 // an attribute chain's nodes; and the protected-placement judgment (SPEC 9.4.1, 19.4): the Syntax-requirement record at the function's
-// SignatureSpan or the binding's Name (else at the declaration), written by JudgeProtectedPlacement at its five sites (a Container, a
-// Property, an accessor, a function and the root group) once the declaration has taken its prefix; and the virtual/override admission (SPEC 6.4.1,
+// SignatureSpan or the binding's Name (else at the declaration), written by JudgeProtectedPlacement at its six sites (a Container, a
+// Property, an accessor, a function, a named alias and the root group) once the declaration has taken its prefix; and the virtual/override admission (SPEC 6.4.1,
 // 19.4): InvalidVirtualDeclaration_Kd under the Syntax requirement at the dispatch modifier, a record on complete syntax and no recovery,
 // with its record's key published on the function (FunctionKoto.VirtualAdmission), written by JudgeVirtualAdmission at the two
 // named-function sites (a Container's func item, ParseFunctionItem) once the body is parsed.
@@ -118,7 +118,7 @@ public static partial class Parser
     }
 
     /// <summary>Rejects the pending access word before an item whose production has no Access (Appendix F; SPEC 6.1.1, 9.3), such as
-    /// an alias, a root function other than <c>public main</c>, a local function or binding, a Contract requirement, a <c>drop</c>, a
+    /// an opening alias, a root function other than <c>public main</c>, a local function or binding, a Contract requirement, a <c>drop</c>, a
     /// Case, an <c>associate</c>, a specialization, or a Constraint, Origin relation or effect clause. The written word is misplaced
     /// where it stands (the first one of a two-word form), once, and is dropped: nothing is recovered, so no node holds an access word
     /// its production does not take and no later check judges it. Called before the item takes the prefix.</summary>
@@ -140,7 +140,7 @@ public static partial class Parser
     /// the function's signature, the binding's Name or the Container's word. The access word stays and nothing is recovered, so the
     /// declaration and its uses are checked as written, in selected and excluded syntax alike. Called once the declaration has taken its
     /// prefix.</summary>
-    /// <param name="declaration">A Container, function, Property, binding or accessor, which takes an access word (an inline or a requirement
+    /// <param name="declaration">A Container, function, Property, binding, named alias or accessor, which takes an access word (an inline or a requirement
     /// accessor takes none: RejectAccessorModifier).</param>
     /// <param name="host">The container whose items include the declaration.</param>
     internal static void JudgeProtectedPlacement(DeclarationKoto declaration, DeclarationContainerKoto host)
@@ -151,6 +151,7 @@ public static partial class Parser
             FunctionKoto function => function.Modifier,
             VariableKoto variable => variable.Modifier,
             PropertyAccessorKoto accessor => accessor.Modifier,
+            AliasKoto alias => alias.Modifier,
             _ => ModifierKind.NoModifier,
         }).ExtractAccessibilityModifiers();
 
@@ -177,6 +178,7 @@ public static partial class Parser
         {
             FunctionKoto { SignatureSpan.Length: > 0 } function => function.SignatureSpan,
             VariableKoto variable => variable.NameKoto.Span,
+            AliasKoto alias => alias.NameSpan,
             _ => null,
         };
         declaration.Report(DiagnosticRequirement.Syntax, DiagnosticCode.ProtectedPlacement_Kd, declaring, span: span);

@@ -646,7 +646,7 @@ public class RuntimeTypeTest
     }
 
     // A written Origin selected through an alias is the test's InvalidTypeFormation_Kd. Raw C C1b-2b (SPEC 5.7, S1-h44; record
-    // selection): a raw layer stating an Origin other than the owning mark is one InvalidOriginBinding_Kd at the layer, on which the
+    // selection): a raw layer stating an Origin is one InvalidOriginBinding_Kd at the layer, on which the
     // test's record rests (SPEC 23.1.2).
     [Theory]
     [InlineData("ref{static}/i32", DiagnosticCode.InvalidTypeFormation_Kd)]
@@ -680,7 +680,7 @@ public class RuntimeTypeTest
     [InlineData("alias H = Box<raw{static}/i32>.Helpers", "H.Inner", "InvalidOriginBinding_Kd: raw{static}/i32")]
     [InlineData("alias Box<raw{static}/i32>.Helpers", "Slot<Inner>", "InvalidOriginBinding_Kd: raw{static}/i32")]
     [InlineData("alias Box<raw{static}/i32>.Helpers\nalias Box<raw{static}/i32>.Helpers", "Inner", "InvalidOriginBinding_Kd: raw{static}/i32 | InvalidOriginBinding_Kd: raw{static}/i32")]
-    [InlineData("alias H = Box<raw{static}/i32>.Helpers\nalias H = Box<raw{static}/i32>.Helpers", "H.Inner", "InvalidOriginBinding_Kd: raw{static}/i32 | InvalidOriginBinding_Kd: raw{static}/i32")]
+    [InlineData("alias H = Box<raw{static}/i32>.Helpers\nalias H = Box<raw{static}/i32>.Helpers", "H.Inner", "InvalidOriginBinding_Kd: raw{static}/i32 | DuplicateBinding_Kd: alias H = Box<raw{static}/i32>.Helpers | InvalidOriginBinding_Kd: raw{static}/i32")]
     public void NamedNestedAndMergedAliasTargetsKeepTheSelectedWitness(string aliases, string target, string records)
     {
         var c = CompilationTestHelper.ParseSuccess($"{aliases}\nstruct Box<T>\n    public group Helpers\n        public struct Inner\nstruct Slot<T>\nstruct Animal\nfunc f(x: objref/Animal) -> bool => x is not {target}");

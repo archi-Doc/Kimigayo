@@ -69,23 +69,6 @@ public sealed partial class Binding
         return this.EndProof(proof);
     }
 
-    // SPEC 3.5.2, 8.7.2, 8.7.3: what a set of outer Semantics, other than owner alone, states of an intrinsic capability of a layer
-    // whatever its target: a shared or raw layer Copies and an exclusive or object layer does not; a Sealed or ObjectPayload Type has
-    // an owner case. DECISIONS BU-240 (temporary, removed with (R)): read by the case set of a binding that forms no Type alone
-    // (SplitCases); a formed pair layer is judged over its admitted cases by the engine (the owner's O-417 (a)), which gives these
-    // verdicts case by case.
-    private static ConstraintProof LayerEvidence(IntrinsicKind intrinsic, SemanticsMask mask)
-    {
-        const SemanticsMask copy = SemanticsMask.Ref | SemanticsMask.ObjRef | SemanticsMask.Raw;
-        const SemanticsMask nonCopy = SemanticsMask.Uniq | SemanticsMask.ObjUniq | SemanticsMask.Object;
-        return intrinsic switch
-        {
-            IntrinsicKind.Copy => (mask & ~copy) == 0 ? ConstraintProof.Proven : (mask & ~nonCopy) == 0 ? ConstraintProof.Refuted : ConstraintProof.Unknown,
-            IntrinsicKind.Sealed or IntrinsicKind.ObjectPayload when (mask & SemanticsMask.Owner) == 0 => ConstraintProof.Refuted,
-            _ => ConstraintProof.Unknown,
-        };
-    }
-
     // SPEC 15.2.4, 3.3.1: the View Target whose Sealed Transferable needs of an object layer beside the target's own Transferable, one
     // rule for a concrete and an abstract target: only a Sealed one proves the payload complete, and a base-object view refutes. Null for
     // every other Type and judgment.
@@ -930,11 +913,6 @@ public sealed partial class Binding
             var type = this.StoredType(shape.Types[i], work.Type);
             var proof = this.FailedStoredType(shape.Types[i], type) is { } failed ? this.ErrorFrom(failed)
                 : type is null ? ConstraintProof.Unknown : this.ProveConstraint(type, work.Intrinsic, work.Scope, QuerySite.Nested);
-            if (work.Intrinsic.Intrinsic == IntrinsicKind.Copy && type is not null && IsOwningLayer(type))
-            {
-                proof = ConstraintProof.Refuted; // SPEC 5.7: a `raw{own}` layer makes its Type non-Copy.
-            }
-
             result = CombineProof(result, proof, true);
         }
 

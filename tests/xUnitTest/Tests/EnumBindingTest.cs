@@ -377,7 +377,7 @@ public class EnumBindingTest
         Assert.Contains(KotoTree.Walk(c.Kotonoha.RootKoto), x => c.Binding.TryGetEnumConstruction(x, out _));
     }
 
-    // SPEC 6.5.2 item 2, 10.8 ("Once `s` is bound, such a layer is formed"; PLAN G886): a payload at an application whose binder another
+    // SPEC 6.5.2 item 2, 10.8 ("Once `s` is bound, such a layer is formed"; DECISIONS R7-M667): a payload at an application whose binder another
     // payload fixes, before or after it, by its Type or by its literal's default, is read again, as a call's argument
     // (PairAnnotationBindingTest.ASourceIsReadAgainOnceItsLayerIsFormed).
     [Theory]

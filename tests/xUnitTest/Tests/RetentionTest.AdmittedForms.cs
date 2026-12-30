@@ -261,7 +261,7 @@ public sealed partial class RetentionTest
     {
         var layer = $"ref{{{origins.Split("origin ")[1]}}}/i32";
         var program = $"func nop(n: i32) => ()\nstruct Sh {{origin {origins}}}\n    public let p: ref{{e}}/i32\n    public let q: {layer}\n" +
-            $"    public init(p: ref{{e}}/i32, q: {layer})\n        self.p = p\n        self.q = q\n" +
+            $"    public init(p: ref{{e}}/i32, q: {layer})\n        self.p = p\n        unsafe => self.q = q\n" +
             $"    public func put(self: ref/Self, s: uniq/ref{{origin c}}/i32, {inputs})\n        {clauses}\n        s@follow = x\n" +
             $"func use(w: ref{{origin a}}/i32, z: ref{{origin d}}/i32)\n    a outlives d\n    let loc: i32 = 5\n    var v: i32 = 1\n    var s: ref/i32 = loc@ref\n    Sh.init({holder}).put(s@uniq, {arguments})\n";
         Assert.Equal("ComparisonLoanConflict_Kd v = 2", Ordered(program, "v = 2", "see(s)", "    "));

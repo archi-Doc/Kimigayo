@@ -204,15 +204,12 @@ public sealed partial class Binding
     {
         if (ContainerPath(syntax) is not MemberAccessKoto member || HirTables.TypeOf(member.Left) is not { } qualifierType ||
             this.Written(member.Left, scope) is not { } qualifier || ReferenceEquals(qualifier, qualifierType) ||
-            bound.Symbol!.Declaration is not DeclarationContainerKoto declaration ||
             (HirTables.Symbol(member.Left) ?? qualifierType.Symbol)?.Declaration is not DeclarationContainerKoto container)
         {
             return null;
         }
 
-        var parent = declaration.Parent as DeclarationContainerKoto;
-        return ReferenceEquals(container, parent) ? qualifier
-            : this.QualifierEnvironment(this.SelfType(HirTables.Symbol(container)!), bound.Symbol, container, parent, scope, syntax, out _) is { } declared
-                ? this.StoredType(declared, qualifier) : throw new InvalidOperationException($"`{qualifier}` selects no `{bound.Symbol.Name}` (InternalInvariant; SPEC 9.6).");
+        return this.QualifierEnvironment(this.SelfType(HirTables.Symbol(container)!), bound.Symbol!, container, scope, syntax, UseRow(UseNode(syntax)), out _) is { } declared
+            ? this.StoredType(declared, qualifier) : throw new InvalidOperationException($"`{qualifier}` selects no `{bound.Symbol!.Name}` (InternalInvariant; SPEC 9.6).");
     }
 }
