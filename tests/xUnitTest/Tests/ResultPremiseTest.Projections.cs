@@ -22,8 +22,8 @@ public partial class ResultPremiseTest
     [InlineData("a Contract reference", "func h(x: ref{origin p}/i32, y: ref{origin q}/i32, w: Option<Px<Option<Win{a: p, b: q}>>.(Kx<Option<Win{a: p, b: q}>>).Item>) -> Option<ref{q}/i32> => .Some(x)\n", "h(x, y, .None)")]
     [InlineData("a result", "func h(x: ref{origin p}/i32, y: ref{origin q}/i32) -> (Option<ref{q}/i32>, Option<Win{a: p, b: q}.(Src).Item>) => (.Some(x), .None)\n", "h(x, y).0")]
     [InlineData("a method", "", "k.take(.None)", "k", "    public func take(self: uniq/Self, w: Option<Win{a: p, b: q}.(Src).Item>) -> Option<ref{q}/i32> => self.x\n")]
-    [InlineData("a computed Property", "", "k.got.1", "k", "    public computed got: (Option<Win{a: p, b: q}.(Src).Item>, Option<ref{q}/i32>)\n        get() => (.None, self.x)\n")]
-    [InlineData("a layer in a computed Property", "", "k.got.1", "k", "    public computed got: (Option<Slice<ref{p}/i32>{q}.(Indexable<isize>).Element>, Option<ref{q}/i32>)\n        get() => (.None, self.x)\n")]
+    [InlineData("a computed Property", "", "k.got.1", null, "    public computed got: (Option<Win{a: p, b: q}.(Src).Item>, Option<ref{q}/i32>)\n        get() => (.None, self.x)\n")]
+    [InlineData("a layer in a computed Property", "", "k.got.1", null, "    public computed got: (Option<Slice<ref{p}/i32>{q}.(Indexable<isize>).Element>, Option<ref{q}/i32>)\n        get() => (.None, self.x)\n")]
     [InlineData("a requirement", "contract Op\n    func h(self: ref/Self, x: ref{origin p}/i32, y: ref{origin q}/i32, w: Option<Win{a: p, b: q}.(Src).Item>) -> Option<ref{q}/i32>\nstruct Pl\n    Self is Op\n    public init() => ()\n    public func h(self: ref/Self, x: ref{origin p}/i32, y: ref{origin q}/i32, w: Option<Win{a: p, b: q}.(Src).Item>) -> Option<ref{q}/i32> => .Some(x)\n", "Pl.init().h(x, y, .None)")]
     public void AWrittenProjectionIsAPremiseOfItsSignature(string form, string declared, string use, string? at = null, string member = "")
     {
