@@ -378,8 +378,13 @@ public sealed partial class Binding
             var valid = true;
             for (var i = 0; i < definition.Parameters.Count; i++)
             {
-                var pattern = BindContractType(this.ParameterOf(new FnSig(definition), i)!);
-                if (pattern is null)
+                if (this.ParameterOf(new FnSig(definition), i) is not { } input)
+                {
+                    failed ??= definition.Parameters[i].Type; // The original's own Type failed: the header rests on it, as on its result below.
+                    continue;
+                }
+
+                if (BindContractType(input) is not { } pattern)
                 {
                     valid &= failed is not null;
                     continue;
