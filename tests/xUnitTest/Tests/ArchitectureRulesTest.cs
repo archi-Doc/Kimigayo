@@ -1191,7 +1191,8 @@ public class ArchitectureRulesTest
             new[] { "BoundType..cctor=4", "BoundType.CreatePrimitives=1", "BoundType.CreateWrappingScalars=1", "TyCtxt.Intern=1", "TyCtxt.Parameter=1" }, sites);
     }
 
-    // R7-C2a, Q-1666: the look-up of a subject's rows is a leaf of the judgment graph (Binding.ContractSolver.cs's contract). Its members call exactly
+    // R7-C2a, Q-1666, Q-1854: the look-up of a subject's rows calls no judgment (Binding.ContractSolver.cs's contract) but the one question what a pair layer is, which the
+    // table asks (IdentityClasses.Target, below ProjectionMembers, OneClass and ClassKey) while neither the entry nor the rows are open (AddRows). Its members call exactly
     // the names listed here, none of which proves, resolves a binding, normalizes or requests a capability (ProveConformance, ProveConstraint,
     // ResolveAssociated, NormalizeProof*, ClassForm, RequestCapability). A new callee is read for judgments before it joins the list. FirstRows,
     // Supply and the indexes are the request boundary (Binding.ContractSolver.Rows.cs), not the look-up. A fact is confirmed at its key by FactAt
@@ -1204,12 +1205,12 @@ public class ArchitectureRulesTest
     {
         string[] walk =
         [
-            "AddRows", "AddFactRows", "AddPremiseRow", "AddSpellings", "AvailableContractPremise", "AvailableConstraintFact", "StandingPremise", "SameClass", "SubjectKey", "ClassKey", "CongruentKey", "Spelled", "RowAtom",
+            "AddRows", "FindFacts", "AddFactRow", "AddPremiseRow", "AddSpellings", "AvailableContractPremise", "AvailableConstraintFact", "StandingPremise", "SameClass", "SubjectKey", "ClassKey", "CongruentKey", "Spelled", "RowAtom",
         ];
         string[] allowed =
         [
-            "Add", "AddFactRows", "AddPremiseRow", "AddSpellings", "Applied", "AsSpan", "AvailableConstraintFact", "AvailableContractPremise", "ChecksOwnSite", "ClassKey", "Clear",
-            "Combine", "CongruentKey", "Contains", "Erase", "FactAt", "FirstRow", "GetValueOrDefault", "GetValueRefOrAddDefault", "Holds", "IndexOf", "Intern", "InvalidDeclarationContext", "IsContractSelf",
+            "Add", "AddFactRow", "AddPremiseRow", "AddSpellings", "Applied", "AsSpan", "AvailableConstraintFact", "AvailableContractPremise", "ChecksOwnSite", "ClassKey", "Clear",
+            "Combine", "CongruentKey", "Contains", "Erase", "FactAt", "FindFacts", "FirstRow", "GetValueOrDefault", "GetValueRefOrAddDefault", "Holds", "IndexOf", "Intern", "InvalidDeclarationContext", "IsContractSelf",
             "IsFailed", "KeyOf", "Meet", "NextRow", "OneClass", "Over", "ProjectionDepth", "ProjectionMembers", "ReadSourceState", "Rebuild", "ReferenceEquals", "RefusedSupply", "RemoveRange", "RentTypes", "Representative",
             "RestatedSignature", "Return", "RowAtom", "SameClass", "SetKey", "SignatureBinder", "Spelled", "StandingPremise", "SubjectKey", "Symbol", "UnresolvedTypeDeclarationContext", "WalkAvailable",
         ];

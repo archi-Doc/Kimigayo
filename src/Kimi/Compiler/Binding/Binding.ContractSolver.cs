@@ -30,9 +30,10 @@
 //   the facts' subjects (ViewIndex.Add); the subject's rows before its class key's. A row met again keeps the first available one's Source (AddPremiseRow), so it
 //   depends on no order of facts, clauses or checks. A Contract row's Source decides no verdict (its reader is the editor's evidence, AvailableEffectBounds);
 //   a leaf row's is its own fact's, whose bound list (SPEC 8.11.4) is the union over the fact's Statements in that environment.
-// - A look-up is a leaf of the judgment graph: it compares interned Types and their class keys and calls no judgment. What it demands, it demands while it
-//   prepares its view (ClassesOf, IndexNormalized), and what a reading asks (FormReading) is a request over its own view that reads that view's written facts and
-//   keys alone; a request entered from a look-up is InternalInvariant, and so is a preparation that moves its own view. The caller of Reading holds its view's serial: a loop that writes
+// - A look-up calls no judgment while its entry or its rows are open. What it demands, it demands while it prepares its view (ClassesOf, IndexNormalized), what a
+//   reading asks (FormReading) being a request over its own view that reads that view's written facts and keys alone, and while it compares what it found (AddRows),
+//   where the one question is what a pair layer is (IdentityClasses.Target). A request entered from the rows or from a closure validator's read is
+//   InternalInvariant, and so is a preparation that moves its own view. The caller of Reading holds its view's serial: a loop that writes
 //   the chain only through Reading passes its last observation and a formation takes it again; a loop with other writes takes one per fact.
 // - Prohibitions: no judgment, lookup, normalization or inference rule here but the request boundary's normalization of a fact, which only Reading calls (J1's
 //   canonical reading of a fact, the owner's O-1029 (A)), and of a leaf row's atom (RowStates: as the proposition's intake reads it, NormalizeProofConstraint);
@@ -182,6 +183,10 @@ public sealed partial class Binding
 
         internal BindingScope? Stated { get; init; }
     }
+
+    // A fact that a look-up found under a key (`Raw` as `Scope` holds it, `Fact` as the entry reads it, then as it states `Type`, null where it does not); without a
+    // scope, a Contract's own Self.
+    private readonly record struct FoundFact(BoundType Type, BindingScope? Scope, BoundConstraint? Raw, BoundConstraint? Fact);
 
     // Supply's answer: whether the valid premises supply the proposition (Positive) and its negation (Negative).
     private readonly struct Evidence
@@ -550,20 +555,18 @@ public sealed partial class Binding
         }
     }
 
-    // The rows of `subject` in the view, appended to premiseRows, each once (AddPremiseRow): a Contract's own Self row, then each fact of the chain that
-    // states it (FactAt), as written or as the view reads it, or whose atom's subject is of its class. A nested demand reads the written facts and their keys
-    // alone (the leaf rule), so an entry that an outermost request prepared serves it too. Each is a row with its Source: a Contract fact its Contract's,
-    // a fact of another row kind (RowKinds: a leaf kind's, a negation's) a leaf row.
-    private void AddFactRows(BoundType subject, (int Chain, BoundType Type) key, EvidenceView view, ViewIndex index)
+    // The facts that the view's entry holds under `key`, for `type`, appended to foundFacts: a Contract's own Self first, then those of the chain, innermost
+    // scope first. A nested demand reads the written facts and their keys alone (the leaf rule), so an entry that an outermost request prepared serves it too.
+    private void FindFacts(BoundType type, (int Chain, BoundType Type) key, EvidenceView view, ViewIndex index)
     {
-        if (IsContractSelf(subject) && subject.Symbol!.SelfOf is { } self)
+        if (IsContractSelf(type) && type.Symbol!.SelfOf is not null)
         {
-            this.AddPremiseRow(new(self, this.WalkAvailable(this.AvailableContractPremise(self, self, out var selfRead), selfRead)));
+            this.foundFacts.Add(new(type, null, null, null));
         }
 
         for (var current = view.Premises; current is not null; current = current.Parent)
         {
-            if (current.Constraints is not { } environment)
+            if (current.Constraints is null)
             {
                 continue;
             }
@@ -572,29 +575,28 @@ public sealed partial class Binding
             {
                 foreach (var (raw, fact) in CollectionsMarshal.AsSpan(index.Buckets.GetValueOrDefault((current, kind, key.Chain, key.Type))))
                 {
-                    // A row kind's bucket holds facts with a row atom alone (IndexWritten, IndexNormalized).
-                    if ((!this.readingForms || ReferenceEquals(raw, fact)) &&
-                        (this.FactAt(fact, subject) ?? (this.SameClass(RowAtom(fact)!.Subject!, subject) ? fact : null)) is { } stated)
+                    if (!this.readingForms || ReferenceEquals(raw, fact))
                     {
-                        var contract = kind == ConstraintKind.Contract ? stated.Contract : null;
-                        var available = this.WalkAvailable(this.AvailableConstraintFact(environment, raw, out var factRead), factRead) &&
-                            (contract is null || this.WalkAvailable(this.AvailableContractPremise(contract, environment.Own, out var contractRead), contractRead));
-                        this.AddPremiseRow(new(contract, available) { Clause = contract is null ? stated : null, Raw = raw, Stated = current });
+                        this.foundFacts.Add(new(type, current, raw, fact));
                     }
                 }
             }
         }
     }
 
-    // The rows of `subject` by every way in which the view's entry holds them: under its own key, under its class's (`key`), and as each projection that it
-    // may be written as, a fact of a family's pattern being filed by its form and by no class (AddSpellings).
+    // The rows of `subject`, appended to premiseRows, each once (AddPremiseRow), by every way in which the view's entry holds them: under its own key, under its
+    // class's (`key`), and as each projection that it may be written as, a fact of a family's pattern being filed by its form and by no class (AddSpellings). Each
+    // is a fact that states the Type (FactAt), or whose atom's subject is of its class, and a row with its Source: a Contract fact its Contract's, a fact of
+    // another row kind (RowKinds: a leaf kind's, a negation's) a leaf row. The comparison may ask what a pair layer is, a request of its own
+    // (IdentityClasses.Target), so it stands between the walk of the entry and the rows: neither is open while it runs.
     private void AddRows(BoundType subject, BoundType key, EvidenceView view, ViewIndex index)
     {
+        var start = this.foundFacts.Count;
         var own = this.SubjectKey(subject);
-        this.AddFactRows(subject, own, view, index);
+        this.FindFacts(subject, own, view, index);
         if (this.enumerateClasses is { } classes && this.SubjectKey(subject, classes) is var named && (named != own || !ReferenceEquals(key, subject)))
         {
-            this.AddFactRows(key, named, view, index);
+            this.FindFacts(key, named, view, index);
         }
 
         if (index.Patterns)
@@ -605,14 +607,50 @@ public sealed partial class Binding
             {
                 if (this.enumerateSpellings[i] is { Kind: BoundTypeKind.AssociatedProjection } spelling)
                 {
-                    this.AddFactRows(spelling, this.SubjectKey(spelling), view, index);
+                    this.FindFacts(spelling, this.SubjectKey(spelling), view, index);
                 }
             }
 
             this.enumerateSpellings.RemoveRange(spellings, this.enumerateSpellings.Count - spellings);
         }
 
+        var end = this.foundFacts.Count;
+        for (var i = start; i < end; i++)
+        {
+            // A row kind's bucket holds facts with a row atom alone (IndexWritten, IndexNormalized).
+            if (this.foundFacts[i] is { Fact: { } fact, Type: var type } found)
+            {
+                this.foundFacts[i] = found with { Fact = this.FactAt(fact, type) ?? (this.SameClass(RowAtom(fact)!.Subject!, type) ? fact : null) };
+            }
+        }
+
+        this.enumerateWalking++; // No request starts while rows are added (RowsRequest).
+        for (var i = start; i < end; i++)
+        {
+            this.AddFactRow(this.foundFacts[i]);
+        }
+
+        this.enumerateWalking--;
+        this.foundFacts.RemoveRange(start, end - start);
         this.premiseRowsAt.Clear();
+    }
+
+    // The row of what FindFacts found and the comparison left: a Contract's own Self, or `Fact` as it states the Type; none where it does not.
+    private void AddFactRow(FoundFact found)
+    {
+        if (found.Scope is not { } scope)
+        {
+            var self = found.Type.Symbol!.SelfOf!;
+            this.AddPremiseRow(new(self, this.WalkAvailable(this.AvailableContractPremise(self, self, out var selfRead), selfRead)));
+        }
+        else if (found.Fact is { } stated)
+        {
+            var environment = scope.Constraints!;
+            var contract = stated.Kind == ConstraintKind.Contract ? stated.Contract : null;
+            var available = this.WalkAvailable(this.AvailableConstraintFact(environment, found.Raw!, out var factRead), factRead) &&
+                (contract is null || this.WalkAvailable(this.AvailableContractPremise(contract, environment.Own, out var contractRead), contractRead));
+            this.AddPremiseRow(new(contract, available) { Clause = contract is null ? stated : null, Raw = found.Raw, Stated = scope });
+        }
     }
 
     // SPEC 8.2.3, 8.5.3: the projections that `subject` may be written as in the open table, appended to `into`: the members of its class, and it with its own
