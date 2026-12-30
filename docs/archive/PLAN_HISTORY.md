@@ -1709,3 +1709,54 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G2396** (harm: an internal error; valid programs refused) by Q-1818 (W-745, DECISIONS R7-M839): a solve reads each relation of a Type as a layer, operand by operand. What the row and Q-1807's page left open is accepted now (`artifacts/units/g2396/blind.md`).
   - **G1354** (class 3) with its everyday form G4007 by Q-1826 (W-745): a declaration takes its prefix and hands it to its node (`VariableKoto` gets the `TokenContext`, as `FunctionKoto` and the Containers do), and a Property's prefix no longer waits while its accessors are read.
   - **G4072** (harm: safe code read freed memory) by Q-1815 (W-745, DECISIONS R7-M847, Q128; the owner's O-1378): what a Field `C.Item` keeps, and where, is judged as one Type argument more.
+  - **G3731**: no harm. Every `unsafe` body of its programs is improper by SPEC 5.2.1 (condition 5) or 5.2.3 (`artifacts/units/f-repairs/g3731/harm.md`); SPEC says so since W-746 (DECISIONS Q130), and the unit Q-1819 ended without a landing.
+  - **G3399**: cured before W-744; its program, written in today's notation, is accepted (`artifacts/units/next/p/none-cov-v`, run by the Coordinator on dev b018c958d, 12-30).
+  - **G4049** by Q-1806 (W-746, DECISIONS R7-M836): an accessor's call opens its receiver's Origins as a method's does; a getter's clause has the method's verdict.
+  - **G1003** by Q-1806 (W-746, DECISIONS R7-M836): a call also opens where its callee assumes a relation of its result, at either end; a method, a getter and a function by name have one verdict.
+  - **G2989** by Q-1806 (W-746, DECISIONS R7-M836): the name of a conditional Property judges nothing; its accessor's call does.
+  - **G4068** by Q-1832 (W-746): a Case Pattern's written Type argument is compared by Type identity (SPEC 6.5.2, item 3; 8.2.3): two spellings of a Function Type, two Names or two Origins that a premise makes one.
+  - **G4061** by Q-1833 (W-746, DECISIONS R7-M843): a plain member of a local whose struct holds a function over a borrow has the verdict of the function with the same clause, a getter and a changed `var` too (`artifacts/units/g4068/q*/`, `artifacts/units/g4049/lost/p/min-*`).
+  - **G4093** by Q-1831 (W-746, DECISIONS R7-M842, Q122): an ordinary valid length no longer ends in `CheckFaulted_Kd`.
+  - **G3859** by Q-1831 (W-746, DECISIONS R7-M842, Q122): a length that names a group beside an outer local is built (`artifacts/units/simplify-nested/again/p/{h09,h10,b04,b05}`).
+  - **G3687** by Q-1831 (W-746, DECISIONS R7-M842, Q122): `artifacts/units/simplify-nested/{sw/p/{B08,B13,G06},rf/p/{t18,x08}}` are accepted; H03, H06, F10 there are in an old notation.
+  - **G3875** by Q-1831 (W-746, DECISIONS R7-M842, Q122): its eleven programs and `simp/rows/rv/m1/dp-con-v` are accepted.
+  - **G2497** by Q-1831 (W-746, DECISIONS R7-M842, Q122): no program shows its limit any more; the code that served it stands in G3869.
+  - **G2051** (harm: an internal error) by Q-1824 (W-746): `LateType` judged a failed part that supplies no Type as one that does not fit; a choice, a Tuple or a list that holds a failed part rests on that part's record now (BU-79, rule W).
+  - **G2298, its `let` half** (harm: an internal error on valid programs) by Q-1823, step A (W-746, DECISIONS R7-M845): the part taken out of a `let` holder is what the premise says. Its `var` half stands in G2300, with G2299.
+  - **G3632** (harm: safe code read freed memory) by Q-1828 (W-746, DECISIONS R7-M854): a contract is read once more at each choice of its Origins at which an identity names a place of it.
+  - **G3437** (harm) by Q-1828 (W-746, DECISIONS R7-M854): a member of a Type parameter is read at the choice that the premise names (`artifacts/units/m-conv/p/repairs/gua/rd/p/{rdm,rdi}-i` refused, their twins accepted).
+  - **G1592** (Q-1805, W-746): the second copy of the Origin rule is deleted; nothing had read its result since R6-check H10b, and the test has no result that carries an Origin.
+  - **G3905, G3903, G3906, G2528, G3868, G3020** (its rest is UC52) by Q-1716 (W-746, DECISIONS R7-M816, Q126; no harm known): what the subject of a projection needs is stated where it is written, and no Origin clause chooses a path.
+  - **G3892** by Q-1716 (W-746): an input whose projection needs a relation is accepted, in a function and a `specialize` alike (`artifacts/units/f-repairs/q1716/p/simp/q1703/rv/p5/n-rn-cd-p` and its like); its own program `spec-pjown-v` stands in UC39 (UNSETTLED_CODE).
+  - **G3800** by Q-1716 (W-746): its header is valid: what `W<ref{y.s}/i32>{x.s}.(C).Item` needs is a premise of the method, as of a function (15.6.1), and each call proves it. `artifacts/units/f-repairs/q1716/g3800/use-same` is accepted (dev refused it), `use-short`, whose lender ends, is refused at the lender. A second binding gives the first one's answer: 729 programs bound three times and once more with a source added, 0 moved, on dev f51722958 and on the unit's head 22109ec24d (`artifacts/units/f-repairs/q1716/rv1/twice/`; no program is known that moves, so this shows no more than that). The method form stands in `AWrittenProjectionIsAPremiseOfItsSignature` ("a method"), the second binding in `ApplicationStatesPublishedRelations`.
+  - Closed by the second study of Back's rows (W-747; every program run on dev W-745, 12-30; `artifacts/units/b-rows2/verdicts.tsv`):
+    - **G514**: `loc-i` UnprovenOriginContract 5:56, `u2-i` 4:16: the right code at the right place. t3b, t3q and r11b have no program (its own words).
+    - **G912**: own `g912-alias-i` (the row's program): one record, InvalidTypeFormation 1:16.
+    - **G1111**: own `g1111-arr200-v`: one GenerationResourceLimit 2:5 for the 200 levels (136 records when the row was written).
+    - **G1991**: `tj4n`, `tj5`, `tj5c`, `tj5n` accepted.
+    - **G2210**: its programs are gone; mine of its words (own `g2210-own{6,12,20}-v`, `T is D<n><i32>.(Has).Item`, `T` asked for Owned): 4.6 s of CPU at 6, 12 and 20, as an empty program (12.6 s at 11 when the row was written).
+    - **G2259**: `e-pair`, `c-pair-premise` accepted.
+    - **G2327**: `dag-12`, `dag-20`, `dag-26`: 4.6, 4.5, 4.5 s of CPU, as an empty program (over 60 s when the row was written).
+    - **G2487**: `sh-fn-v` accepted.
+    - **G2524**: `kp-int-0-v` to `kp-int-3-v` accepted.
+    - **G2525**: `args-wla-v` accepted.
+    - **G2531**: `blind-b2/04` (the row's call) accepted.
+    - **G2552**: own `g2552-lits-v` accepted; `blind-b2/01`, the same form, is VALID .85 by a blind reader: close, SPEC's sentence stays with the Coordinator's list.
+    - **G2624**: `s-call32`, `64`, `128`: 4.6, 4.3, 5.4 s of CPU, an empty program 4.3 (7.9 at 128 when the row was written).
+    - **G2966**: `idst-v`, `fw-as-v` accepted.
+    - **G2983**: `hc-fun-i` (VALID in spite of its name) and `hc-case-i` accepted.
+    - **G3054**: `wr-two-exp` accepted.
+    - **G3215**: `t2-t-inv-v` accepted; `153-arg-cap-v`, `158-arg-nolow-v` are refused by the owner's O-1124 (A).
+    - **G3238**: `e1-turned-v`, `e4-v`, `row-above-v`, `sp-hz4-146` accepted.
+    - **G3265**: `hs1` ends with TypeHeightLimit 48:17, the limit that the row asks for.
+    - **G3306**: `omit-blk-v` accepted, `omit-blk-i` UC 8:22.
+    - **G3400**: `assoc-v`, `assoc2-v`, `cl-item-typed-v` accepted.
+    - **G3428**: `cy-arg-qp-i` AmbiguousBinding 30:12, the answer that the row calls right; `item-pq`, `item-qp` are gone: close, the sentence of SPEC 10.1 stays a question.
+    - **G3456**: `pair-one-v`, `pair-open-v` accepted.
+    - **G3516**: `u05-past`, `t4-use`: CyclicBinding 1:1 alone (a recursive Contract is an error now).
+    - **G3617**: `fq-both-v` accepted once its slot is written in today's words (`Cast{a: a, b: b and step}`).
+    - **G3801**: `fa-fn`, `fa-let`: MissingOriginBinding 7:25 alone; `fa-specom` two of that code; `dv-a` UC 21:17 alone (that is G3802's).
+    - **G3823**: `lim-spec-om-v`, `lim-opt-om-v` accepted; the other two names are gone.
+    - **G3955**: `g-only-owner`, `typed`, `plain-T`, `explicit` accepted.
+    - **G2027**: its program is INVALID (blind .93).
+  - **G2476**: no defect (W-747; `artifacts/units/g2476/study.md`): `res-v` is INVALID since rule R (SPEC 15.6.4's own example `pick`); with an Origin for each input dev accepts it.
