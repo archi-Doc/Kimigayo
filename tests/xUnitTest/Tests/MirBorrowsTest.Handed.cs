@@ -1770,6 +1770,70 @@ public sealed partial class MirBorrowsTest
         string At(string origin) => place.Replace("@", origin, StringComparison.Ordinal);
     }
 
+    // SPEC 8.2.3, 15.6.4: a requirement that a contract hands its body is read once more at each choice of its Origins at which a clause names a place: one of its signature, of a clause of its own or
+    // of what its Types store. A picker makes a view of the list by the caller's function, has the family find the key in it and gives that back: the caller lends the list for as long as it uses the key.
+    [Theory]
+    [InlineData("(p: @P{origin o}) -> ref{o}/i32", "p.it", "(v@move)")]
+    [InlineData("<T>(p: T, q: ref{origin o}/i32) -> ref{o}/i32|        T is Self.(Grp).Place{o}", "p.it", "<Q.(Grp).Place{u}>(v@move, q)")]
+    [InlineData("(q: ref/i32, p: @P{q}) -> ref{q}/i32", "p.it", "(q, v@move)")]
+    [InlineData("(p: @P{(o and n)}, a: ref{origin o}/i32, b: ref{origin n}/i32) -> ref{(o and n)}/i32", "p.it", "(v@move, q, q)")]
+    [InlineData("(p: Held<Self>{origin o}) -> ref{o}/i32", "p.at.it", "(Held<Q>{u}.init(v@move))")]
+    public void ARequirementIsReadAtEachPlaceThatAClauseNames(string find, string found, string call)
+    {
+        const string Write = "    m@follow = [91, 92]|    let next: Array<i32> = [55, 56]|";
+        const string Read = "    let n = r@follow|";
+        const string Known = "Q.(Grp).Place{u} is D";
+        Picks("D", "View{b}", "Q", "D", Known, "K", "Q", string.Empty);
+        Picks("D", "View{b}", "Q", "Q.(Grp).Place{u}", Known, "K", "Q", string.Empty);
+        Picks("F", "Views", "S, Q", "S", "S is F.(Grp).Place{w}|        S is Q.(Grp).Place{u}", "F", "K, Q", ", k"); // One Type that two families have.
+
+        // `given`: the Contract's Type parameter; `own`: the picker's; `made`: what the function makes; `tie`: the clauses that name the place; `more`: the argument at w.
+        void Picks(string given, string image, string own, string made, string tie, string at, string types, string more)
+        {
+            var head = given == "F" ? "    F is Grp|" : string.Empty;
+            Assert.Equal("ComparisonLoanConflict_Kd m@follow = [91, 92]", Records(Source(Write + Read)));
+            Assert.Equal(string.Empty, Records(Source(Read + Write)));
+            if (made == "D")
+            {
+                ScalarEmissionTest.EmitFixture($"RequirementAtAPlace{find.Length}", Source(Read + Write), string.Empty);
+            }
+
+            string Source(string use)
+                => ($"contract Grp|    associate Place{{origin o}}|    func key{find.Replace("@P", "Self.Place", StringComparison.Ordinal)}|struct View {{origin o}}|    public let it: ref{{o}}/i32|    public init(it: ref{{o}}/i32) => self.it = it|" +
+                    "struct Held<Q> {origin o}|    Q is Grp|    public let at: Q.(Grp).Place{o}|    public init(at: Q.(Grp).Place{o}) => self.at = at@move|struct Views|    Self is Grp|    associate Place{origin o} is View{o}|    public init() => ()|" +
+                    $"    public func key{find.Replace("@P", "View", StringComparison.Ordinal).Replace("<Self>", "<Views>", StringComparison.Ordinal)}|        return {found}|contract Give<E, {given}>|{head}    {Pick("E")}" +
+                    $"struct First<{given}> {{origin x}}|{head}    Self is Give<ref{{x}}/Array<i32>, {given}>|    public init() => ()|    public {Pick("ref{x}/Array<i32>")}        let v: Q.(Grp).Place{{u}} = f(e)|        return Q.key{call}|" +
+                    "func mid<X, F, Q, K>(x: X, m: uniq{origin a}/Array<i32>, k: ref{origin b}/i32, f: (ref{a}/Array<i32>) -> K) -> i32|    F is Grp|    Q is Grp|    K is F.(Grp).Place{b}|    K is Q.(Grp).Place{b}|" +
+                    $"    X is Give<ref{{a}}/Array<i32>, {at}>|    let r = x.pick<{types}>(m@follow@ref, k{more}, f@move)|{use}    return n|func go(m: uniq{{origin a}}/Array<i32>, k: ref{{origin b}}/i32) -> i32|    a outlives b|" +
+                    $"    return mid<First<{image}>{{a}}, Views, Views, View{{b}}>(First<{image}>{{a}}.init(), m@move, k, func(y: ref{{a}}/Array<i32>) -> View{{b}} => View{{b}}.init(y@follow[0]@ref))|" +
+                    "public func main()|    var list: Array<i32> = [7, 8]|    let one: i32 = 1|    require go(list@uniq, one@ref) == 7 else => $abort(\"key\")|").Replace('|', '\n');
+
+            string Pick(string list) => $"func pick<{own}>(self: ref/Self, e: {list}, {(more.Length > 0 ? "p: ref{origin w}/i32, " : string.Empty)}q: ref{{origin u}}/i32, f: ({list}) -> {made}) -> ref{{u}}/i32|        Q is Grp|        {tie}|";
+        }
+    }
+
+    // SPEC 8.2.3, 15.6.4: the premise of the function called names the Type of a guard at the Origin that it locks at, so what the guard gives out is what the table was given: the caller lends the list for it.
+    [Theory]
+    [InlineData("ref{@}/i32")]
+    [InlineData("Option<ref{@}/i32>")]
+    [InlineData("(ref{@}/i32, ref{static}/i32)")]
+    public void AMemberGivesAtThePlaceThatItsPremiseNames(string value)
+    {
+        const string Write = "    h@follow = []|";
+        const string Read = "    let n = took(r@move)|";
+        Assert.Equal("ComparisonLoanConflict_Kd h@follow = []", Records(Source(Write + Read)));
+        Assert.Equal(string.Empty, Records(Source(Read + Write)));
+
+        string Source(string use)
+            => ("contract Table|    associate Guard{origin a}|    func lock(self: ref/Self, x: ref{origin a}/i32) -> Self.Guard{a}|struct Held<T> {origin a}|    let t: ref{a}/i32|    public let v: T|" +
+                "    public init(t: ref{a}/i32, v: T)|        self.t = t|        self.v = v@move|    public func out(self: Self) -> T => self.v@move|func took<T>(t: T) -> i32 => 1|" +
+                $"func found<M>(m: ref/M, x: ref{{origin a}}/i32, w: ref{{origin b}}/i32) -> {At("b")}|    M is Table|    M.Guard{{a}} is Held<{At("b")}>{{a}}|    return m.lock(x).out()|" +
+                $"func run<M>(m: ref/M, h: uniq{{origin o}}/Array<i32>, k: ref{{o}}/i32) -> i32|    M is Table|    M.Guard{{o}} is Held<{At("o")}>{{o}}|    let r = found(m, h@follow[0]@ref, k)|{use}    return n|" +
+                "public func main() => ()|").Replace('|', '\n');
+
+        string At(string origin) => value.Replace("@", origin, StringComparison.Ordinal);
+    }
+
     // SPEC 15.6.4: a builder puts two things in a pair and gives the part that a key names. Where it makes one of them out of the list, by a callable of its clauses, the part may lend the list;
     // where both are given to it, it lends nothing of the list, which it is only shown.
     [Theory]

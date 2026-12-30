@@ -128,7 +128,7 @@ public sealed partial class Binding
         var named = this.ClauseOrigins(clauses);
         named.ForEach(x => Node(x, adds: true));
         var shown = origins.Count; // A clause is a part of the contract, so what it names is one of these.
-        var callables = Array.ConvertAll(handed.ToArray(), callable => this.CallableNodes(callable, Node, shown, meets, ClausesOf(callable), copies));
+        var callables = Array.ConvertAll(handed.ToArray(), callable => this.CallableNodes(callable, Node, shown, meets, ClausesOf(callable), copies, view));
         if (unstated || origins.Count > TyCtxt.FlowBound)
         {
             return ContractFlow.PastNodes;
@@ -838,6 +838,61 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 15.6.4: the members that a contract hands its body, once more at each choice of the Origins that each call of one chooses at which an identity of the contract (`view`) proves a projection
+    // that its signature, a clause of it or a Type stored in one of its Types names another Type: with the chosen Origins everywhere in it, and no longer as quantified. One choice is read alone, so
+    // each projection is asked once, one that a choice made among them. A callable value quantifies no Origin that a projection names (SPEC 15.3.4).
+    internal List<HandedCallable> AtChoices(List<HandedCallable> handed, RetentionView view)
+    {
+        var (proven, more) = (this.ProvenProjections(view), new List<HandedCallable>());
+        foreach (var callable in proven.Count == 0 ? [] : handed)
+        {
+            var (read, asked) = (new List<HandedCallable> { callable }, new HashSet<BoundType>(ReferenceEqualityComparer.Instance));
+            for (var i = 0; callable.Member is not null && i < read.Count; i++)
+            {
+                foreach (var part in this.NamedProjections(read[i], view))
+                {
+                    foreach (var one in asked.Add(part) && proven.TryGetValue(this.types.Erase(part), out var alike) ? alike : [])
+                    {
+                        if (Choice(part, one, callable.Binder) is { Count: > 0 } chosen)
+                        {
+                            read.Add(this.AtChoice(read[i], chosen, view));
+                        }
+                    }
+                }
+            }
+
+            more.AddRange(read[1..]);
+        }
+
+        return more;
+    }
+
+    // What each call chooses for the Origins of `part` that `binder` quantifies, that it be `one`, which differs from it in Origins alone; null where another Origin is unlike too.
+    private static Dictionary<BoundOrigin, BoundOrigin>? Choice(BoundType part, BoundType one, Koto? binder)
+    {
+        var (chosen, met) = (new Dictionary<BoundOrigin, BoundOrigin>(ReferenceEqualityComparer.Instance), new HashSet<(BoundType, BoundType)>());
+        return Fits(part, one) ? chosen : null;
+
+        bool Fits(BoundType from, BoundType to)
+        {
+            var fits = from.Origin is null || Fit(from.Origin, to.Origin!);
+            for (var i = 0; fits && i < from.OriginArguments.Count; i++)
+            {
+                fits = Fit(from.OriginArguments[i], to.OriginArguments[i]);
+            }
+
+            for (var i = 0; fits && i < from.Components.Count; i++)
+            {
+                fits = !met.Add((from.Components[i], to.Components[i])) || Fits(from.Components[i], to.Components[i]);
+            }
+
+            return fits;
+        }
+
+        bool Fit(BoundOrigin from, BoundOrigin to) => ReferenceEquals(from, to) || (from.Operands.Count > 0 ? from.Operands.All(x => Fit(x, to))
+            : NamesPerCall(from, binder) && (chosen.TryAdd(from, to) || ReferenceEquals(chosen[from], to)));
+    }
+
     private static bool Chosen(BoundOrigin? origin, Koto? binder, Koto? inner) => NamesPerCall(origin, binder) || NamesPerCall(origin, inner);
 
     // Whether what a callable is given at a position of its signature may come out of a call of it there: by the result, or by what it may write in an input.
@@ -1057,7 +1112,7 @@ public sealed partial class Binding
     // around it. A signature past the position limit shows no place, so each node takes what any has.
     // `clauses`: the Origins that its own clauses name (ClauseOrigins, LinkedOrigins), at which it has nodes and takes, since a clause may make one of them the
     // Origin that a call chooses.
-    private CallableFlow CallableNodes(HandedCallable callable, Func<BoundOrigin, bool, short> node, int shown, List<StoredMeet> meets, List<BoundOrigin> clauses, TyCtxt.CopyFacts copies)
+    private CallableFlow CallableNodes(HandedCallable callable, Func<BoundOrigin, bool, short> node, int shown, List<StoredMeet> meets, List<BoundOrigin> clauses, TyCtxt.CopyFacts copies, RetentionView view)
     {
         var (nodes, takers, chosen, past) = (new List<short>(), new List<(short[] Above, short[] Into)>(), new List<BoundOrigin>(), false);
         var keeps = callable.Instance is not { Kind: BoundTypeKind.Function };
@@ -1103,7 +1158,8 @@ public sealed partial class Binding
                     }
                 }
 
-                this.AddStoredMeets(type, Stated, meets);
+                var forms = new Dictionary<short, short[]>();
+                this.AddStoredMeets(type, Stored, meets);
                 var stored = meets[first..];
                 takers.AddRange(ends.Select(static x => (new[] { x }, new[] { x })));
                 for (var end = 0; end < ends.Count; end++)
@@ -1111,7 +1167,20 @@ public sealed partial class Binding
                     ends.AddRange(stored.Where(x => x.Slots.Contains(ends[end])).Select(static x => x.Node).Except(ends).ToArray());
                 }
 
-                takers.AddRange(stored.Where(x => Array.Exists(x.Slots, ends.Contains)).Select(static x => (x.Slots, new[] { x.Node })));
+                takers.AddRange(stored.Where(x => Array.Exists(x.Slots, ends.Contains)).Select(x => (x.Slots, new[] { x.Node }.Concat(forms.GetValueOrDefault(x.Node, [])).ToArray())));
+                nodes.AddRange(forms.Values.SelectMany(static x => x).Except(nodes).ToArray());
+
+                // SPEC 8.2.3, 15.6.4: a part that a Type stores is the Type that an identity makes it, as a part that the signature shows is: the callable has its Origins there.
+                short Stored(BoundOrigin origin)
+                {
+                    var at = Stated(origin);
+                    if (at >= 0 && origin.Projection is { } part && this.FormIn(part, view) is { } form)
+                    {
+                        forms[at] = [.. this.PlaceOrigins(form).Select(Stated).Where(static x => x >= 0)];
+                    }
+
+                    return at;
+                }
             }
 
             short Stated(BoundOrigin origin) => Chosen(origin, callable.Binder, function.Binder) ? (short)-1 : Shown(origin, function.Binder);
@@ -1339,6 +1408,89 @@ public sealed partial class Binding
             ? this.types.Rebuild(part, [.. part.Components.Select(x => this.AtChoice(x, named, binder, inner))], At(part.Origin), [.. part.OriginArguments.Select(x => At(x)!)]) : part;
 
         BoundOrigin? At(BoundOrigin? origin) => Chosen(origin, binder, inner) ? this.types.Choice(Array.IndexOf(named, origin) + 1) : origin;
+    }
+
+    // A handed member with the Origins `chosen` for some that each call of it chooses, beside those that a choice before gave it.
+    private HandedCallable AtChoice(HandedCallable callable, Dictionary<BoundOrigin, BoundOrigin> chosen, RetentionView view)
+    {
+        var member = callable.Member!;
+        var (origins, inputs) = (Column(member.Origins, OriginKind.Parameter), Column(member.Inputs, OriginKind.Input));
+        return callable with { Signature = this.InView(this.SubstituteSignature(callable.Signature, callable.Binder!, inputs, origins), view), Member = this.types.At(member, origins, inputs) };
+
+        BoundOrigin[] Column(ReadOnlySpan<BoundOrigin> given, OriginKind kind)
+        {
+            var column = new BoundOrigin[Math.Max(given.Length, chosen.Keys.Where(x => x.Kind == kind).Select(static x => x.Slot + 1).Append(0).Max())];
+            for (var i = 0; i < column.Length; i++)
+            {
+                var own = this.OriginAtom(callable.Binder!, kind, i);
+                column[i] = chosen.GetValueOrDefault(own, i < given.Length ? given[i] : own);
+            }
+
+            return column;
+        }
+    }
+
+    // The associated projections that the identities of a contract name, as its view shows them, by their Types without Origins (AtChoices).
+    private Dictionary<BoundType, List<BoundType>> ProvenProjections(RetentionView view)
+    {
+        var proven = new Dictionary<BoundType, List<BoundType>>(ReferenceEqualityComparer.Instance);
+        foreach (var (type, _) in view.Callee?.Identities ?? [])
+        {
+            if (type.Kind == BoundTypeKind.AssociatedProjection && this.Instantiated(type, view.Callee!.Types) is { Kind: BoundTypeKind.AssociatedProjection } image)
+            {
+                image = this.types.Rebuild(image, [.. image.Components.Select(x => this.InView(x, view))], image.Origin, [.. image.OriginArguments]);
+                (proven.TryGetValue(this.types.Erase(image), out var alike) ? alike : proven[this.types.Erase(image)] = []).Add(image);
+            }
+        }
+
+        return proven;
+    }
+
+    // The associated projections that a handed callable's signature or a clause of it names, those that its Types store among them, each once. A Function Type has no position and so
+    // stores none itself (AddStoredMeets): each of its inputs and its result is asked for.
+    private List<BoundType> NamedProjections(HandedCallable callable, RetentionView view)
+    {
+        var (named, read, stored) = (new List<BoundType>(), new HashSet<BoundType>(ReferenceEqualityComparer.Instance), new HashSet<BoundType>(ReferenceEqualityComparer.Instance));
+        List<BoundType> types = [callable.Signature, .. this.ClauseTypes(callable.Member, view) ?? []];
+        for (var i = 0; i < types.Count; i++)
+        {
+            Walk(types[i]);
+            this.AddStoredMeets(types[i], Stored, []);
+        }
+
+        return named;
+
+        void Walk(BoundType type)
+        {
+            if (!read.Add(type))
+            {
+                return;
+            }
+
+            if (type.Kind == BoundTypeKind.AssociatedProjection)
+            {
+                named.Add(type);
+            }
+
+            for (var i = 0; i < type.Components.Count; i++)
+            {
+                Walk(type.Components[i]);
+                if (type.Kind == BoundTypeKind.Function)
+                {
+                    types.Add(type.Components[i]);
+                }
+            }
+        }
+
+        short Stored(BoundOrigin origin)
+        {
+            if (origin.Projection is { } part && stored.Add(part))
+            {
+                types.Add(part);
+            }
+
+            return 0;
+        }
     }
 
     // The Type that a view gives an abstract part; null where the part stays itself.
