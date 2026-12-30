@@ -249,7 +249,7 @@ internal sealed class MirAnalysis
     }
 
     // Whether a body is a nested function's or a Closure's, whose relations count in the bodies that name it (SPEC 15.6.4).
-    private bool IsNested(MirBody body) => body.Key is { Kind: MirBodyKind.Fn or MirBodyKind.Closure, Decl: { } definition } && MirFormed.IsNested(this.types, definition);
+    private bool IsNested(MirBody body) => body.Key is { Kind: MirBodyKind.Fn or MirBodyKind.Closure, Decl: { } definition } && this.types.IsNested(definition);
 
     // Steps 1 and 2 of each body built since the last step, in build order (the version's: the library step steps the library list's);
     // a lookup in step 2 appends a body the loop reaches, so A2's table holds each body the loop has passed (MirDropTable.Holds).
