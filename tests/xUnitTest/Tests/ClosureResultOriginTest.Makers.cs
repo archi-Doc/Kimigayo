@@ -37,6 +37,21 @@ public partial class ClosureResultOriginTest
 
     private const string Keep = "func keep<T>(x: T) -> T => x@move\n";
 
+    // A Closure whose maker relates its signature: InputCall by its input, SlotCall by a local of its body; CALL calls it or hands it on.
+    private const string InputHead = "func hand(f: (ref{q}/i32) -> ref{q}/i32, b: ref{origin q}/i32) -> ref{q}/i32 => f(b)\n" + MainUnit +
+        "func k(z: ref/i32, x: ref/i32, y: ref/i32) -> ref{z}/i32\n    x outlives z\n";
+
+    private const string InputCall = "    let make = func [] (p: ref/i32)\n        return func [] (b: ref{p}/i32) -> ref{p}/i32 => b\n    let g = make(x)\n    return CALL\n";
+
+    private const string SlotHead = "struct Inv {origin s}\n    public var f: Option<(ref{s}/i32) -> ref{s}/i32>\n    public init() => self.f = .None\n" + MainUnit +
+        "func apply(f: (uniq/ref{q}/i32, uniq/ref{p}/i32) -> i32, c: uniq/ref{origin q}/i32, b: uniq/ref{origin p}/i32) -> i32 => f(c, b)\n" +
+        "func k(z: ref/i32, x: ref/i32, y: ref/i32) -> ref{z}/i32\n    x outlives z\n";
+
+    private const string SlotCall =
+        "    let make = func [x] ()\n        var w: Option<Inv{origin v}> = .None\n        let e: Option<ref{x}/ref{v}/i32> = .None\n" +
+        "        return func [w@move] (a: uniq/ref{v}/i32, c: uniq/ref{x}/i32) -> i32\n            c@follow = a@follow\n            return 0\n" +
+        "    let g = make()\n    var c0: ref{x}/i32 = x\n    var y1 = y\n    let r = CALL\n    return c0\n";
+
     // A Closure that keeps its argument in a captured binding and gives the one before (PLAN G2664).
     private const string HeldRegion = "struct V {origin s}\n    public var v: Option<ref{s}/i32>\n    public init() => self.v = .None\nfunc mv() -> V{origin q} => V.init()\n";
 
@@ -404,6 +419,17 @@ public partial class ClosureResultOriginTest
         "UnsatisfiedConstraint_Kd a")]
     public void AReturnedClosureKeepsItsImagesAtACallableProofOrAnErasure(string form, string source, string mir, string? published)
         => AssertSides(form, source, mir, published);
+
+    // SPEC 7.7.4, 15.3.4, 15.8.2 (DECISIONS R4-M159): a returned Closure that is handed to a Function Type input gives it the signature that its call has here, whose Origins
+    // are its maker's call's, never those of its maker's body: the arguments beside it are judged as those of the direct call. The capture of SlotCall is not Owned,
+    // which the Function Type alone needs.
+    [Theory]
+    [InlineData(InputHead + "    y outlives x\n" + InputCall, "hand(g@move, y)", "g(y)", "", "")]
+    [InlineData(InputHead + InputCall, "hand(g@move, y)", "g(y)", "", "UnprovenOriginRelation_Kd y")]
+    [InlineData(SlotHead + "    y outlives x\n" + SlotCall, "apply(g@move, y1@uniq, c0@uniq)", "g(y1@uniq, c0@uniq)", "UnprovenConstraint_Kd g@move", "")]
+    [InlineData(SlotHead + SlotCall, "apply(g@move, y1@uniq, c0@uniq)", "g(y1@uniq, c0@uniq)", "UnprovenConstraint_Kd g@move; ", "UnprovenOriginRelation_Kd y1@uniq")]
+    public void AReturnedClosureHandedToAFunctionTypeIsReadAsItIsCalled(string source, string handed, string called, string captured, string records)
+        => Assert.Equal((captured + records, records), (Records(source.Replace("CALL", handed)), Records(source.Replace("CALL", called))));
 
     // SPEC 15.4.3 rule 3, 15.6.1, 10.7: `Callable<() -> ref/i32>` has no borrowed input, so its omitted result Origin is `static`, and a
     // result over the maker's ρ (q2, q6) or input (q3, q9) would have to outlive it. The Origin part of that Callable compatibility is
