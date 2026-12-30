@@ -1190,8 +1190,7 @@ internal sealed partial class TyCtxt
 
     // Handed's step predicate (G408B-4 C-B1), the one place naming the forms of a part at which Handed's body asks: whether the part is a
     // callable it lists (a Function, or a Closure with a bound environment, G408B-11), and the parts below it: a pair layer's target alone
-    // (`target`), none below such a Closure, else the components of the part (`parts`), its stored parts and its parent (StoredParts,
-    // TyCtxt.Raw.cs).
+    // (`target`), none below such a Closure, else the components of the part (`parts`), its stored Types and its base (Storage).
     private bool HandedStep(BoundType type, out BoundType? target, out BoundType? parts, out ReadOnlySpan<BoundType?> stored, out BoundType? parent)
     {
         if (Binding.TryPairLayer(type, out _, out target))
@@ -1204,7 +1203,9 @@ internal sealed partial class TyCtxt
         target = null;
         var held = ClosureDef.Of(type)?.EnvironmentType is not null;
         parts = held ? null : type;
-        stored = this.StoredParts(type, out parent);
+        var storage = AdtDef.IsStruct(type) || AdtDef.IsEnum(type) ? this.Storage(type) : null;
+        parent = storage?.Base;
+        stored = AdtDef.IsEnum(type) ? storage!.Cases : storage?.Fields;
         return held || type.Kind == BoundTypeKind.Function;
     }
 

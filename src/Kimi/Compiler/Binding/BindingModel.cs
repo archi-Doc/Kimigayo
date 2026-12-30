@@ -721,13 +721,8 @@ public sealed class BoundType : IEquatable<BoundType?>
     // The integer Type whose representation a wrapping integer Scalar shares (SPEC 3.1.1); the Type itself otherwise.
     private readonly BoundType underlying;
 
-    // The layer's stated Origin, one slot whose role the Semantics decides (DECISIONS BU-24): a raw layer's raw Origin (RawOrigin), any
-    // other layer's Origin (Origin). Each role is read only through its getter.
-    private readonly BoundOrigin? origin;
-
     // Whole-subtree summaries, computed once at construction (see the constructor).
     private readonly bool carriesOrigin;
-    private readonly bool carriesRawOrigin;
     private readonly bool keepsPointer;
     private readonly bool storesOrigin;
     private readonly bool storesWritten; // StoresOrigin without abstract Types' owned atoms: what RelatesOrigin reads.
@@ -758,13 +753,12 @@ public sealed class BoundType : IEquatable<BoundType?>
         this.Semantics = semantics;
         this.Components = components ?? [];
         this.Length = length;
-        // DECISIONS BU-24: the slot's role is the layer's. Holder only in the raw role.
-        if (!this.IsPointer && origin?.Kind is OriginKind.Holder)
+        if (this.IsPointer && origin is not null)
         {
-            throw new InvalidOperationException($"An Origin of kind {origin.Kind} is no Origin of a {semantics} layer.");
+            throw new InvalidOperationException("A raw layer states no Origin (SPEC 5.7).");
         }
 
-        this.origin = origin;
+        this.Origin = origin;
         this.OriginArguments = originArguments ?? [];
         this.LengthExpression = lengthExpression;
         this.LengthArguments = lengthArguments ?? [];
@@ -773,15 +767,14 @@ public sealed class BoundType : IEquatable<BoundType?>
         this.underlying = this;
 
         // Components are complete before interning, so these summaries are exact and never revisited.
-        var raw = this.IsPointer && origin is not null;
-        var found = (origin is not null && !raw) || originArguments is { Length: > 0 };
-        var slot = found || raw || kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection;
+        var found = origin is not null || originArguments is { Length: > 0 };
+        var slot = found || kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection;
         var parameter = kind is BoundTypeKind.Parameter or BoundTypeKind.SemanticsAdaptation;
         var original = kind == BoundTypeKind.Parameter && symbol?.Kind == BindingSymbolKind.SemanticsTarget;
         BindingSymbol[] pair = [];
         var written = found || original;
         var stores = written || kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection or BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection;
-        var layer = (origin is not null && !raw) || original || kind is BoundTypeKind.SemanticsApplication or BoundTypeKind.SemanticsAdaptation;
+        var layer = origin is not null || original || kind is BoundTypeKind.SemanticsApplication or BoundTypeKind.SemanticsAdaptation;
         var relation = originArguments is { Length: > 0 } || (original && origin is not null); // `s{b}/T`: T is its symbol, no component.
         var abstractPart = this.IsAbstract;
         var subjectOnly = kind is BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection;
@@ -805,7 +798,6 @@ public sealed class BoundType : IEquatable<BoundType?>
             varies |= components[i].IdentityVaries;
             nesting = Math.Max(nesting, components[i].Nesting);
             found |= components[i].carriesOrigin;
-            raw |= components[i].carriesRawOrigin;
             pointer |= holds && components[i].keepsPointer;
             stores |= components[i].storesOrigin;
             written |= components[i].storesWritten;
@@ -833,7 +825,6 @@ public sealed class BoundType : IEquatable<BoundType?>
         if (instanceContext is { Declaring: { } held } && ReferenceEquals(instanceContext.Target, symbol))
         {
             found |= held.carriesOrigin;
-            raw |= held.carriesRawOrigin;
             slot |= held.carriesOriginOrSlot;
             parameter |= held.containsParameter;
             pair = MergeBinders(pair, held.pairLayerBinders);
@@ -863,7 +854,6 @@ public sealed class BoundType : IEquatable<BoundType?>
         }
 
         this.carriesOrigin = found;
-        this.carriesRawOrigin = raw;
         this.keepsPointer = pointer;
         this.storesOrigin = stores;
         this.storesWritten = written;
@@ -946,8 +936,8 @@ public sealed class BoundType : IEquatable<BoundType?>
 
     public BoundLength? LengthExpression { get; }
 
-    /// <summary>Gets the Origin of a borrow, handle, Slice, pair or Parameter layer; never a raw layer's (its <see cref="RawOrigin"/>).</summary>
-    public BoundOrigin? Origin => this.IsPointer ? null : this.origin;
+    /// <summary>Gets the Origin of a borrow, handle, Slice, pair or Parameter layer; a raw layer states none (SPEC 5.7).</summary>
+    public BoundOrigin? Origin { get; }
 
     public IReadOnlyList<BoundOrigin> OriginArguments { get; }
 
@@ -1011,19 +1001,9 @@ public sealed class BoundType : IEquatable<BoundType?>
     // Function Item length bindings use declaration slots; Type slots are null. Components contain only actual Types.
     internal BoundLength?[] LengthArguments { get; } = [];
 
-    /// <summary>Gets the Origin a raw layer states (SPEC 5.7; null: unstated); null on any other layer (DECISIONS BU-24).</summary>
-    internal BoundOrigin? RawOrigin => this.IsPointer ? this.origin : null;
-
     /// <summary>Gets a value indicating whether this Type or any nested component carries an Origin (<see cref="Origin"/>).</summary>
     /// <remarks>Lets Origin-only traversals skip complete Origin-free subtrees in constant time.</remarks>
     internal bool CarriesOrigin => this.carriesOrigin;
-
-    /// <summary>Gets a value indicating whether a raw layer of this subtree states an Origin (<see cref="RawOrigin"/>).</summary>
-    internal bool CarriesRawOrigin => this.carriesRawOrigin;
-
-    /// <summary>Gets a value indicating whether this subtree carries any written Origin, a raw layer's included: the gates that ask
-    /// whether a use must instantiate, wait for or compare Origins at all read it (DECISIONS BU-24).</summary>
-    internal bool CarriesAnyOrigin => this.carriesOrigin || this.carriesRawOrigin;
 
     /// <summary>Gets a value indicating whether a Field of this declared Type keeps a raw pointer (SPEC 5.7): it is a raw layer, or a Tuple, a
     /// fixed array or an <c>Option</c> with one at any depth of these three.</summary>
@@ -1052,7 +1032,7 @@ public sealed class BoundType : IEquatable<BoundType?>
     internal bool RelatesOrigin => this.storesWritten || this.carriesOrigin;
 
     /// <summary>Gets a value indicating whether this Type's parts as PartsOf reads them (its own, and its held row: a held context's
-    /// instance or its own frame, TyCtxt.OwnFrame) carry an Origin, a raw layer's included, a Type Parameter or a pair's target (SPEC
+    /// instance or its own frame, TyCtxt.OwnFrame) carry an Origin, a Type Parameter or a pair's target (SPEC
     /// 8.1.1).</summary>
     /// <remarks>Requirement accumulation only reads those two, so everything else is skippable.</remarks>
     internal bool CarriesOriginOrSlot => this.carriesOriginOrSlot;
@@ -1113,7 +1093,7 @@ public sealed class BoundType : IEquatable<BoundType?>
     // carries none of that function's. The gate of the readers that enter such a definition or judge what it names again: CarryPart,
     // JudgeCopiedCaptures, FixedAtoms and the three that owe a proof of Owned to the body's end (DecideErasure, CompleteFunctionItem,
     // RequireObjectErasure).
-    internal bool MayNameOrigin => this.CarriesAnyOrigin || this.containsNested;
+    internal bool MayNameOrigin => this.CarriesOrigin || this.containsNested;
 
     // DECISIONS BU-240 (temporary with BoundTypeKind.Open): whether this subtree holds a position a split binding decides.
     internal bool ContainsOpen => this.containsOpen;

@@ -185,8 +185,6 @@ public sealed partial class Binding
         }
 
         var bound = this.BindNode(binary.Left, scope, context);
-        // SPEC 5.7 Writing a Field (h31; DECISIONS R7-M195): the source of a write to an owning raw layer's Place is a `raw/T`, no fit
-        // by Origins applying: its destination Type is the Left's read Type, no Origin at the layer (ReadHolder).
         var left = !assignment ? this.ReadReferent(binary.Left, bound) : kind != KotoKind.Equals ? this.UpdateOperand(binary, bound)
             : bound;
         // SPEC 15.1.6 (R7-E4 rulings 8, 9, 15): an `=` that names a reference binding's mode (ReferenceBindingAssignment's one decision: an

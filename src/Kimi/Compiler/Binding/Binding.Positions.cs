@@ -398,7 +398,7 @@ public sealed partial class Binding
     private BoundType? GeneralForm(BoundType type)
     {
         var places = new OwnPlaces(this);
-        var general = places.Part(this.WithoutRawOrigins(type)!, OriginVariance.Covariant);
+        var general = places.Part(type, OriginVariance.Covariant);
         return places.Count > TyCtxt.FlowBound ? null : general;
     }
 

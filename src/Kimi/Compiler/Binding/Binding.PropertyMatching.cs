@@ -117,13 +117,10 @@ public sealed partial class Binding
         {
             var signature = new FnSig(implementation);
             if (selection.DeclaringType is null || this.WrittenSignaturePart(signature, signature.InputCount + 1) is not { } storageType || // the Field, as written
-                this.PartTypeIn(storageType, selection.DeclaringType, scope) is not { } stored)
+                this.PartTypeIn(storageType, selection.DeclaringType, scope) is not { } field)
             {
                 return this.UnreadPart(implementation.Property.Declaration.TypeKoto); // An early answer (R2.1): every later part reads the Field's Type.
             }
-
-            // SPEC 5.7 Reading and Writing a Field: a bridge reads and writes the Field's Place as `raw/T`, whatever layer it holds.
-            var field = this.ReadHolder(stored);
 
             var getter = requirement.Kind == PropertyAccessorKind.Get;
             var held = this.heldPairs; // The held sink's mark (RestsOnHeld): a bridge fit that read a held pair is Unknown.

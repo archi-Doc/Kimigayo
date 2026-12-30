@@ -157,10 +157,9 @@ public sealed partial class Binding
 
             if (current.Kind is BoundTypeKind.Semantics or BoundTypeKind.SemanticsApplication && current.Components.Count == 1)
             {
-                // SPEC 5.7: a raw layer shows its owning mark.
                 var group = current.Components[0].Kind == BoundTypeKind.Function;
                 Emit(current.Kind == BoundTypeKind.Semantics ? current.Semantics.ToText() : current.Symbol?.Pair?.Name ?? current.Symbol?.Name ?? current.Name);
-                Braces(current.Origin ?? current.RawOrigin);
+                Braces(current.Origin);
                 Emit(group ? "/(" : "/", current.Components[0], group ? ")" : null);
                 return;
             }
@@ -398,7 +397,7 @@ public sealed partial class Binding
         }
 
         // An input's Origin has a text only where its binder has that input: a function reference's own (ReferenceSlots.None) shows its place.
-        if (origin.Kind is OriginKind.Parameter or OriginKind.Holder || (origin.Kind == OriginKind.ConstraintSet && !IsPlaceApart(origin)) ||
+        if (origin.Kind == OriginKind.Parameter || (origin.Kind == OriginKind.ConstraintSet && !IsPlaceApart(origin)) ||
             (origin.Kind == OriginKind.Input && (origin.Occurrence is not null || (uint)origin.InputIndex < (uint)InputCount(origin.Binder!))))
         {
             return Braced(origin, null, typeLevel: true, null);

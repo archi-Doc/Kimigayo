@@ -14,9 +14,10 @@ namespace Kimi.Compiler;
 // - Prohibitions: no stored fact, no access verdict, no message text.
 public sealed partial class Binding
 {
-    // The declared Type of a component of a declared Type: a Tuple's or fixed array's (InlinePart) or an Option's payload; null for any other.
+    // The declared Type of a component of a declared Type: a Tuple's, a fixed array's or an Option's payload; null for any other.
     private static BoundType? DeclaredPart(BoundType? declared, int position)
-        => declared?.Symbol?.LibraryDeclaration == KimiDeclarationId.Option ? declared.Components[0] : InlinePart(declared, position);
+        => declared is { Kind: BoundTypeKind.Tuple } && (uint)position < (uint)declared.Components.Count ? declared.Components[position]
+            : declared is { Kind: BoundTypeKind.FixedArray } or { Symbol.LibraryDeclaration: KimiDeclarationId.Option } ? declared.Components[0] : null;
 
     // The declared Type of a payload element of a Case at a position of the Type `declared`: an Option's is the component of that Type, any other's
     // is what its declaration writes.

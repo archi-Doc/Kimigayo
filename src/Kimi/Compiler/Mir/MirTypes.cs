@@ -315,7 +315,7 @@ internal static partial class MirTypes
     // Symbol, lengths and arity are equal and the Closure contexts the same (TyCtxt.SameContext: a held instance modulo its Origins).
     private static bool AgreeShallow(TyCtxt types, BoundType left, BoundType right)
     {
-        if ((!left.CarriesAnyOrigin && !right.CarriesAnyOrigin) || left.Kind != right.Kind || left.Semantics != right.Semantics ||
+        if ((!left.CarriesOrigin && !right.CarriesOrigin) || left.Kind != right.Kind || left.Semantics != right.Semantics ||
             !ReferenceEquals(left.Symbol, right.Symbol))
         {
             return false;

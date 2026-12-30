@@ -113,8 +113,8 @@ public sealed partial class Binding
     }
 
     // SPEC 13.5.6, 15.4.2: whether `target` names `operand`'s Type, both read at the use (RegionValuesAt;
-    // DECISIONS R8-M56's readers). Each layer is compared as TyCtxt.SameExceptOrigins compares it, a raw layer's Origin exactly (BU-24;
-    // the judge's SameStructuralPart), and each borrow-role Origin with the operand's: identical, the same; a target omission, taken;
+    // DECISIONS R8-M56's readers). Each layer is compared as TyCtxt.SameExceptOrigins compares it (the judge's
+    // SameStructuralPart), and each Origin with the operand's: identical, the same; a target omission, taken;
     // either holding a local region or a pending atom (HasLocalRegion, as RegionalAt reads), undecided (null; PLAN G203 (4)); otherwise,
     // they differ. A pair that differs decides (`&`): no reading of an undecided pair makes the Types equal. Equal Origins are
     // identity: the interner keeps a binder only with its `Input` Origin.
@@ -286,8 +286,7 @@ public sealed partial class Binding
     }
 
     // SPEC 13.5.3: @move of a Place of Type Never keeps its Move (IsNeverValue; SPEC 14.10.3: x@move Moves x on an assumed path),
-    // whose Type alone makes it supply no normal completion (SPEC 14.9.3). SPEC 5.7: a Move of a `raw{own}` layer's Place is a read, so
-    // `type` is the Place's read Type (ReadHolder).
+    // whose Type alone makes it supply no normal completion (SPEC 14.9.3).
     private BoundType? CompleteTransfer(ConversionKoto conversion, BoundType type, BindingScope scope)
     {
         // SPEC 6.3.4: a special receiver's part may give up no Non-Copy value (Receiver).
@@ -721,7 +720,7 @@ public sealed partial class Binding
         // second site, a selecting conversion) and the route that judges the conversion takes none: it selects, so the case route judges
         // each case by Select's rows, taking nothing; or its written pair differs, which the general path judges as written, not per case.
         // Elsewhere the route's own verdict stands: a case without an operation is its TypeMismatch_Kd, and a written pair that agrees is
-        // Identity with the omission inferred (a raw layer's Origin fit).
+        // Identity with the omission inferred.
         var selects = TryAdaptationSelector(target, out _) || TryAdaptationSelector(source, out _);
         if (HoldsTargetOmission(target, conversion) && (selects || (general && !this.SameStructuralPart(source, target))) &&
             this.OmissionDecides(source, target, conversion))

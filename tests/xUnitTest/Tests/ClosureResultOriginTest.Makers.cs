@@ -450,7 +450,7 @@ public partial class ClosureResultOriginTest
     // Raw-layer positions (problem-draft §4.5; SPEC 5.7, 15.6.5): a raw layer's image of the maker's input or receiver is returned or
     // stored; with no Origin stated every image fits (a16, a18_gen, a19), and a stated one is the layer's own error (below).
     // a18_gen stores the image through the Type argument raw/i32 the result's Type expression writes, bounded by its pointee i32;
-    // a18_raw_input_store, its filed form, stores it in Holder.p, a raw Field without an Origin: no owning raw layer, so it retains
+    // a18_raw_input_store, its filed form, stores it in Holder.p, a raw Field, which retains
     // nothing (S2-h2), and no call stores through a pointer of its own there (S2-h3; S1-h16 removes 5.7 Calls), so `local = 2` is
     // valid: V, FIRST A2 (O-609's S2 supersedes O-528 (a)).
     // The returned or stored image is a raw pointer, which carries no Loan (S2-h13), so the bad rows' Loan conflict at the local's (a20:

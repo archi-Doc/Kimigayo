@@ -1333,7 +1333,7 @@ public sealed partial class Binding
         }
 
         var start = this.retentionHeld.Count;
-        this.StoredHoldings(type, null, this.retentionHeld);
+        this.StoredHoldings(type, this.retentionHeld);
         for (var i = start; i < this.retentionHeld.Count; i++)
         {
             if (this.retentionHeld[i] is not { Step: not HoldStep.Loan, Part: { HasAbstractPart: true } part })

@@ -4,15 +4,14 @@ using Xunit;
 
 namespace XunitTest;
 
-/// <summary>A call's result at its raw layers (SPEC 15.6.4 and 5.7 Calls as S2 h3 revises them, raw C plan unit A2): a call stores
-/// nothing through a pointer of its own at a raw layer without an Origin of its result, so a result holds a value through a raw layer
-/// only at an owning raw layer's pointee, and a raw layer the result's Type expression writes or its declaration states (a Tuple or
-/// array element, an Option payload, a Type argument an instance's Field holds, a nominal Type's Field or Case payload) keeps nothing
-/// of the call's inputs in storage the body does not own, whether the result is used, discarded or passed on. A safe layer of the
-/// result (a `uniq` or `ref` layer) keeps what it carries while the result is used (kr2u). A layer behind a borrow in the result is
-/// lent, not written. A record Binding's raw retention gives stays until S2 h2 removes it (B1a: prc2Bad's `o`). The rows are the
-/// unit's coverage table, each labelled from SPEC (I invalid, V valid) before any run, with the records the head gives (SPEC
-/// 23.1.2).</summary>
+/// <summary>A call's result at its raw layers (SPEC 15.6.4 and 5.7 Calls as S2 h3 revises them, raw C plan unit A2): a call stores nothing
+/// through a pointer of its own at a raw layer of its result, so a result holds no value through a raw layer, and a raw layer the result's
+/// Type expression writes or its declaration states (a Tuple or array element, an Option payload, a Type argument an instance's Field
+/// holds, a nominal Type's Field or Case payload) keeps nothing of the call's inputs in storage the body does not own, whether the result
+/// is used, discarded or passed on. A safe layer of the result (a `uniq` or `ref` layer) keeps what it carries while the result is used
+/// (kr2u). A layer behind a borrow in the result is lent, not written. A record Binding's raw retention gives stays until S2 h2 removes it
+/// (B1a: prc2Bad's `o`). The rows are the unit's coverage table, each labelled from SPEC (I invalid, V valid) before any run, with the
+/// records the head gives (SPEC 23.1.2).</summary>
 public sealed partial class MirBorrowsTest
 {
     private const string ErasedPick = "contract K\n    func pick(self: ref/Self, e: uniq{origin b}/i32, o: ref{origin q}/i32) -> ref{q}/i32\n";
@@ -28,7 +27,7 @@ public sealed partial class MirBorrowsTest
     // SPEC 5.6's Buffer and BufferView in S1 E12's text (the raw C corpus's e12-buffer and e12-view).
     private const string E12Buffer = """
         public struct Buffer<T>
-            internal let data: raw{own}/T
+            internal let data: raw/T
             internal var length: isize
             let capacity: isize
 
@@ -265,7 +264,7 @@ public sealed partial class MirBorrowsTest
         ["prc2Bad"] = """
             func usep(p: raw/u8) => ()
             struct Packet
-                internal var data: raw{own}/u8
+                internal var data: raw/u8
                 internal var pair: (raw/u8, i32)
                 public init()
                     self.data = null
@@ -285,7 +284,7 @@ public sealed partial class MirBorrowsTest
         ["prc2vBad"] = """
             func usep(p: raw/u8) => ()
             struct Packet
-                internal var data: raw{own}/u8
+                internal var data: raw/u8
                 internal var pair: (raw/u8, i32)
                 public init()
                     self.data = null

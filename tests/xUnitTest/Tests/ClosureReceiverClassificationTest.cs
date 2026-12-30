@@ -208,8 +208,8 @@ public class ClosureReceiverClassificationTest
     // environment, through a raw Place it reaches or through the address of a Place it reaches, one derived from such a pointer (a
     // displacement, a raw pointer conversion), or one a body local, a mixed local, a by-reference `for` slot or a Pattern binding holds;
     // a write, a Take, an in-place destruction, an exclusive borrow, `Raw.initialize`, a volatile write (5.6) or a foreign import's call;
-    // a pair layer raw in its one admitted case or in one of two (8.15.2). Each `false` row's `let` call is valid, and in that Shared call
-    // the access is undefined behavior (5.2.1 condition 3), which no row runs. The environment binding that holds the pointer is not past
+    // a pair layer raw in its one admitted case or in one of two (8.15.2). Each `false` row's `let` call is valid, and the
+    // pointer keeps its authority in that Shared call (7.7.3); no row runs. The environment binding that holds the pointer is not past
     // the raw layer: assigning it or borrowing it exclusively uses the environment, so each `true` row's `let` call is invalid.
     [Theory]
     [InlineData(RawProbe + "    let f = func [p] () => unsafe => consume((*p)@move)\n    f()\n", false)]
@@ -255,7 +255,7 @@ public class ClosureReceiverClassificationTest
 
     // SPEC 7.7.3, 8.10, 10.4 step 4: a Closure whose only access is a write through a raw pointer read from its environment is Shared, so
     // the `ref` Callable candidate applies beside the `uniq` one and step 4 selects it (it uses no default): the program runs it. The
-    // Closure is never called, so no run reaches its write, which is undefined behavior in a Shared call (5.2.1 condition 3).
+    // Closure is never called.
     [Fact]
     public void ARawWriteLeavesAClosureArgumentSharedForSelection()
         => ScalarEmissionTest.EmitFixture("ClosureReceiverRawSelection", RawSelection, "shared\n");

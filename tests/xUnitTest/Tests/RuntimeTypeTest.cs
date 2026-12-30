@@ -405,7 +405,7 @@ public class RuntimeTypeTest
     }
 
     // A written Origin selected through an alias is the test's InvalidTypeFormation_Kd. Raw C C1b-2b (SPEC 5.7, S1-h44; record
-    // selection): a raw layer stating an Origin other than the owning mark is one InvalidOriginBinding_Kd at the layer, on which the
+    // selection): a raw layer stating an Origin is one InvalidOriginBinding_Kd at the layer, on which the
     // test's record rests (SPEC 23.1.2).
     [Theory]
     [InlineData("ref{static}/i32", DiagnosticCode.InvalidTypeFormation_Kd)]

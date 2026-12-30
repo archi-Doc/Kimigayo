@@ -63,8 +63,8 @@ public sealed partial class MirBorrowsTest
     // written into the receiver's other holders: each is valid. Its twin that uses the elements after `y = 5` errs there only where the
     // elements carry a Loan (safeElemBad, exclusive references: `t = q@ref`); the raw elements (`n@raw`, `w@raw@raw/u8`) carry no Loan and
     // no address from raw C A3a (SPEC 5, S1-h18; S2-h5), so arrNode1Bad, arrNodeAppendBad, rawPairBad, appendMiddleBad, arrSwapBad,
-    // dictInsertBad, fixedSliceBad and appendParamBad (a receiver reaching E) are valid (FIRST A3a; each erred at `y = 5` until then). V from B1a (S2-h2: a result or storage holds a value
-    // through a raw layer only at an owning raw layer's pointee; S2-h3: a raw argument retains nothing): pop's result holds nothing
+    // dictInsertBad, fixedSliceBad and appendParamBad (a receiver reaching E) are valid (FIRST A3a; each erred at `y = 5` until then). V from B1a (S2-h2: no result or storage holds a value
+    // through a raw layer; S2-h3: a raw argument retains nothing): pop's result holds nothing
     // through its raw layers (pop2Bad, reserveLateBad), and a user function's store through a raw argument retains nothing
     // (userWriteBad), so each is valid.
     [Fact]

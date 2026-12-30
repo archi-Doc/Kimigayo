@@ -211,7 +211,7 @@ public sealed partial class Binding
         var start = this.retentionHeld.Count;
         declared = declared is null ? null : this.Selected(declared, type);
         if (Same(declared, type) &&
-            (this.HeldRun(this.BodySees(declared!) ?? declared!, null, null, this.retentionViews.Kept, out var complete) is var held && (!complete || held.End - held.Start != run.End - run.Start)))
+            (this.HeldRun(this.BodySees(declared!) ?? declared!, this.retentionViews.Kept, out var complete) is var held && (!complete || held.End - held.Start != run.End - run.Start)))
         {
             this.retentionHeld.RemoveRange(start, this.retentionHeld.Count - start);
         }

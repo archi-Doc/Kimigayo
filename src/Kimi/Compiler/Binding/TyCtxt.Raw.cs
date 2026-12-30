@@ -2,11 +2,9 @@
 
 namespace Kimi.Compiler;
 
-// The raw layers an instance stores, read after Binding over Raw Origins (Binding.RawOrigins.cs) and its instance storage
-// (Binding.Storage.cs; SPEC 5.7, 5.2.1 condition 3; DECISIONS BU-24, BU-41; R4's constraint 2): which parts of a raw Place are raw Places
+// What is read after Binding of raw Places and of an instance's storage (Binding.Storage.cs; SPEC 5.2; R4's constraint 2): which parts of a raw Place are raw Places
 // (RawPart), an operation's no-store inputs (NoStore), normalized identity with Origins equal (SameStructuralPart), the nonnull Option's
-// Some Case (NonnullSome, PLAN U8's), the stored parts through which a walk reaches the instance storing a layer (StoredParts,
-// retention's) and an instance's stored Types (Storage), and SPEC 5.2's punnable set (Punnable, its one owner), which call retention
+// Some Case (NonnullSome, PLAN U8's), an instance's stored Types (Storage), and SPEC 5.2's punnable set (Punnable, its one owner), which call retention
 // reads (Binding.Lends).
 internal sealed partial class TyCtxt
 {
@@ -81,32 +79,12 @@ internal sealed partial class TyCtxt
             Parsing.SemanticsKind.Obj or Parsing.SemanticsKind.Rc or Parsing.SemanticsKind.Arc or Parsing.SemanticsKind.ObjRef or
             Parsing.SemanticsKind.ObjUniq ? library.OptionSome : -1;
 
-    // SPEC 5.2, 3.8, 15.6.1 (C-189): normalized Type identity with Origins treated as equal, raw Origins included: the structural part of a
+    // SPEC 5.2, 3.8, 15.6.1 (C-189): normalized Type identity with Origins treated as equal: the structural part of a
     // fit (Binding's relation walk, every Origin binding equal, no Never root rule), symmetric; reads no premise. Total, O(size of the
     // smaller Type), allocates nothing. Must not stand for a fit (FitsStructuralPartAt keeps Never's root rule).
     internal bool SameStructuralPart(BoundType a, BoundType b) => binding.SameStructuralPart(a, b);
 
-    // SPEC 5.7, 5.2.1 condition 3 (DECISIONS BU-24, BU-41): a struct's or enum's stored parts under its substitution with the raw Origins
-    // it gives, `self` as Holder, by part (a struct's Fields, an enum's Case payload Tuples), its base in `parent`; empty for any other
-    // Type. AdtDef's FieldType, CaseTypes and Base are these WithoutRawOrigins, null exactly where they are. A walk reaches through them
-    // the instance that stores a raw layer as the holding value's substitution makes it, and reads that layer only through Holdings on
-    // that instance, never its Origin otherwise, so no premise, obligation or row names Holder (design-final §13 A2). Binding's one
-    // substitution per instance and pass, an instance first reached after Binding substituted on that first read; a warm read allocates
-    // nothing.
-    internal ReadOnlySpan<BoundType?> StoredParts(BoundType instance, out BoundType? parent)
-    {
-        if (!AdtDef.IsStruct(instance) && !AdtDef.IsEnum(instance))
-        {
-            parent = null;
-            return [];
-        }
-
-        var storage = this.Storage(instance);
-        parent = storage.PartsBase;
-        return storage.Parts;
-    }
-
     // SPEC 8.15: an instance's stored Types, Binding's one substitution per instance and pass (Binding.Instance): the one entry to them
-    // outside Binding, which AdtDef's instance readers and StoredParts read.
+    // outside Binding, which AdtDef's instance readers and retention read.
     internal AdtDef.InstanceStorage Storage(BoundType instance) => binding.Instance(instance);
 }

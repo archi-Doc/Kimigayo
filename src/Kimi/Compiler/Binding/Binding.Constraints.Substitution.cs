@@ -18,7 +18,7 @@ public sealed partial class Binding
             constraint.Kind,
             this.RewriteOrigins(constraint.Subject!, declaration),
             constraint.RequiredType is { } required ? this.RewriteOrigins(required, declaration) : null,
-            constraint.Contract?.Type is { CarriesAnyOrigin: true } reference ? this.BoundContractReference(this.RewriteOrigins(reference, declaration)) : constraint.Contract,
+            constraint.Contract?.Type is { CarriesOrigin: true } reference ? this.BoundContractReference(this.RewriteOrigins(reference, declaration)) : constraint.Contract,
             constraint.Mask)),
     };
 

@@ -10,18 +10,18 @@ namespace XunitTest;
 // Middle's named programs and the design reviews' forms (Q1-Q7).
 public sealed partial class TyCtxtTest
 {
-    // pOver (I): the pun target's own layers with their step and pointee (a raw layer states no Origin but the owning mark, S1-h44).
+    // pOver (I): the pun target's own layers with their step and pointee (a raw layer states no Origin, S1-h44).
     private const string StatedSource =
         "func s() -> raw/u8\n    return Raw.allocate<u8>(8)\n" +
         "func keep(slot: raw/(raw/u8), value: raw/u8) => ()\n" +
         "func u()\n    var kk: u8 = 1\n    let r = kk@uniq\n    var spare: raw/u8 = r@follow@raw\n    var other: raw/u8 = null\n" +
         "    var p: raw/(raw/u8) = other@raw\n    let bytes = p@raw@raw/usize\n    unsafe => *bytes = s()@usize\n    keep(p, spare)\n    kk = 2\n" +
-        "struct Packet\n    internal var data: raw{own}/u8\n    public init() => self.data = null\n" +
+        "struct Packet\n    internal var data: raw/u8\n    public init() => self.data = null\n" +
         "struct Wrap<T>\n    public var value: T\n" +
         "struct Nest\n    internal var inner: Packet\n" +
         "struct Plain\n    public var p: raw/u8\n" +
-        "struct Via\n    internal var p: raw{own}/Packet\n" +
-        "enum Cell\n    Some(raw{own}/i32)\n    None\n" +
+        "struct Via\n    internal var p: raw/Packet\n" +
+        "enum Cell\n    Some(raw/i32)\n    None\n" +
         "enum Ev\n    A(Packet)\n    B\n" +
         "contract HasItem\n    associate Item\n" +
         "struct Src\n    Self is HasItem\n    associate HasItem.Item is raw/u8\n" +
@@ -67,8 +67,6 @@ public sealed partial class TyCtxtTest
         {
             Assert.True(t.SameStructuralPart(form, form)); // Reflexive without a reference test (review N2: the walk discharges it).
         }
-
-        Same(true, AdtDef.FieldType(c.Types, p["b"], 0)!, c.Types.StoredParts(p["b"], out _)[0]!); // AdtDef's view, kept part.
     }
 
     [Fact]

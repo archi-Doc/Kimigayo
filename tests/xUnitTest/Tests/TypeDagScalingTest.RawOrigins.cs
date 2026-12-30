@@ -6,7 +6,7 @@ using Xunit;
 
 namespace XunitTest;
 
-/// <summary>PLAN G307's Binding part (DECISIONS BU-58): the raw-Origin views A5 and MirValidator read and the Binding walks over a
+/// <summary>PLAN G307's Binding part (DECISIONS BU-58): the views A5 and MirValidator read and the Binding walks over a
 /// written Type decide each distinct part once per call. Each row's DAG is 40 deep, so a walk that re-visits shared parts meets 2^40
 /// paths, a hang the runner's timeout reports, while the DAG walk takes milliseconds; the rows build their Types through TyCtxt.</summary>
 public partial class TypeDagScalingTest
@@ -28,7 +28,7 @@ public partial class TypeDagScalingTest
 
     // PLAN G492-a (ii): MirTypes.Agree, the validator's Type agreement, over T_{k+1} = (T_k, T_k) and U_{k+1} = (U_k, U_k), whose leaves
     // differ only in their Origin (a `let` local's opened Type against its value's): each distinct pair is decided once per call, and a
-    // warm call allocates nothing (the pair set keeps its capacity). CarrierOf over T_40, which carries no Holder, visits each distinct
+    // warm call allocates nothing (the pair set keeps its capacity). CarrierOf over T_40, which carries no Unbound Origin, visits each distinct
     // part once.
     [Fact]
     [Trait("Purpose", "Allocation")]
@@ -36,8 +36,8 @@ public partial class TypeDagScalingTest
     {
         var c = MirBuildTest.Compile("public func main() => ()\n");
         var types = c.Types;
-        var t = types.Pointer(BoundType.I32, BoundOrigin.Static);
-        var u = types.Pointer(BoundType.I32, BoundOrigin.Holder);
+        var t = types.Reference(SemanticsKind.Ref, BoundType.I32, BoundOrigin.Static);
+        var u = types.Reference(SemanticsKind.Ref, BoundType.I32);
         var w = types.Tuple([BoundType.I32, BoundType.Boolean]);
         for (var k = 0; k < 40; k++)
         {
@@ -47,61 +47,29 @@ public partial class TypeDagScalingTest
         Assert.True(Kimi.Compiler.Mir.MirTypes.Agree(types, t, u));
         Assert.False(Kimi.Compiler.Mir.MirTypes.Agree(types, t, w));
         Assert.Equal(0, AllocationMeasurement.Measure(() => Kimi.Compiler.Mir.MirTypes.Agree(types, t, u)));
-        Assert.Null(c.Binding.CarrierOf(t, BoundOrigin.Holder, c.Kotonoha.RootKoto));
-    }
-
-    // WithoutRawOrigins, AdtDef's view of an instance's kept parts, over D<T_40> with `struct D<T> { x: T }`: the kept Field is T_40
-    // itself and AdtDef's is its erased twin E_{k+1} = (E_k, E_k), E_0 = `raw/i32`.
-    [Fact]
-    public void AnInstancesKeptPartIsErasedOncePerPart()
-    {
-        var c = MirBuildTest.Compile("struct D<T>\n    public var x: T\npublic func main() => ()\n");
-        var types = c.Types;
-        var t = types.Pointer(BoundType.I32, BoundOrigin.Static);
-        var e = types.Pointer(BoundType.I32);
-        for (var k = 0; k < 40; k++)
-        {
-            t = types.Tuple([t, t]);
-            e = types.Tuple([e, e]);
-        }
-
-        var symbol = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<StructKoto>().Single(static x => x.Name == "D").SymbolOf()!;
-        var d = types.Intern(BoundTypeKind.Constructed, symbol, SemanticsKind.Owner, [t]);
-        Assert.Same(t, types.StoredParts(d, out _)[0]);
-        Assert.Same(e, AdtDef.FieldType(c.Types, d, 0));
-        Assert.Same(e, c.Binding.WithoutRawOrigins(t));
+        Assert.Null(c.Binding.CarrierOf(t, new BoundOrigin(OriginKind.Unbound), c.Kotonoha.RootKoto));
     }
 
     // A closed projection writes a Tuple DAG of 2^n positions from O(n) text (ProjectionChain): Bind (TypeAccessCovers,
-    // CollectSlotEdges), the kept part and the written Type Holdings publishes down the written DAG (Hold.Written) are linear in n,
-    // and the leaf steps by its declared layer. The raw leaves reach Binding's raw-Origin walks (AccumulateSlots,
-    // SubstituteStoredOrigins), each distinct part once per call too (PLAN G309).
+    // CollectSlotEdges) and the stored part are linear in n
+    // (PLAN G309).
     [Theory]
-    [InlineData("i32", 40, "")]
-    [InlineData("raw/i32", 40, "Address")]
-    public void AWrittenProjectionDagIsWalkedOncePerPart(string leaf, int size, string step)
+    [InlineData("i32", 40)]
+    [InlineData("raw/i32", 40)]
+    public void AWrittenProjectionDagIsWalkedOncePerPart(string leaf, int size)
     {
         var c = MirBuildTest.Compile(ProjectionChain(leaf, size));
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var holder = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "pv").Parameters[1].Type.TypeOf()!;
-        var kept = c.Types.StoredParts(holder, out _)[1]!;
-        var path = new int[size];
+        var kept = AdtDef.FieldType(c.Types, holder, 1)!;
         for (var k = 0; k < size; k++)
         {
-            var written = TyCtxtTest.HeldWritten(c, holder, 1, path.AsSpan(0, k))!;
-            Assert.Equal((BoundTypeKind.Tuple, BoundTypeKind.Tuple), (written.Kind, kept.Kind));
-            Assert.Same(written.Components[0], written.Components[1]);
+            Assert.Equal(BoundTypeKind.Tuple, kept.Kind);
             Assert.Same(kept.Components[0], kept.Components[1]);
             kept = kept.Components[0];
         }
 
-        var entries = new List<Hold>();
-        if (TyCtxtTest.HeldWritten(c, holder, 1, path) is { } writtenLeaf)
-        {
-            _ = c.Binding.Holdings(kept, writtenLeaf, holder, entries);
-        }
-
-        Assert.Equal(step, entries.Count == 0 ? string.Empty : entries[0].Step.ToString());
+        Assert.Equal(leaf, Binding.DiagnosticTypeName(kept));
     }
 
     // The same DAG as the argument of a declaration that stores its parameter nowhere, Marker<T> (SPEC 15.3.5; PLAN G1466): the
@@ -116,7 +84,7 @@ public partial class TypeDagScalingTest
         var c = MirBuildTest.Compile(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var holder = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "pv").Parameters[1].Type.TypeOf()!;
-        var kept = c.Types.StoredParts(holder, out _)[1]!;
+        var kept = AdtDef.FieldType(c.Types, holder, 1)!;
         Assert.Equal((BoundTypeKind.Constructed, BoundTypeKind.Tuple), (kept.Kind, kept.Components[0].Kind));
     }
 

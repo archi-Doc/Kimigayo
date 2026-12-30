@@ -509,7 +509,7 @@ public sealed partial class Binding
                 var source = PartAt(call!, i);
                 var met = this.waitingParts.Count;
                 var fit = this.PartTypeIn(enumeration.Payload[i], formed, scope) is { } stored
-                    ? this.FitArgumentPart(source, this.ReadHolder(stored), scope, source.Location, out _) : CandidateApplicability.Pending;
+                    ? this.FitArgumentPart(source, stored, scope, source.Location, out _) : CandidateApplicability.Pending;
                 var index = PayloadSlot(formed, enumeration, i);
                 this.WaitingWithin(met, index);
 
@@ -979,13 +979,11 @@ public sealed partial class Binding
         for (var i = 0; i < payload.Length; i++)
         {
             var source = PartAt((InvocationKoto)use, i).Node!;
-            if (this.PartTypeIn(payload[i], result, scope) is not { } stored)
+            if (this.PartTypeIn(payload[i], result, scope) is not { } type)
             {
                 this.CompleteUntyped(use, payload[i]); // SPEC 23.1.2: a declared Type that failed here (KeptType) has its own record, on which the construction rests.
                 return false;
             }
-
-            var type = this.ReadHolder(stored); // SPEC 5.7: a Case holding `raw{own}` is constructed through no dereference.
 
             // SPEC 10.5.1: a payload checked against the expected Type that a probe prepared (a nested call or Case awaiting its call) is
             // checked at its payload Type, settled or not; any other settled payload is bound at it below (its independent binding with

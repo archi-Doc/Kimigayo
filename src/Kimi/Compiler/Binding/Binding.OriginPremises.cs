@@ -871,7 +871,7 @@ public sealed partial class Binding
             }
 
             var reference = this.Instantiated(constraints.Stated(contract.Type!), types);
-            if (types is not null && reference is not null && this.Instantiated(subject, types) is { CarriesAnyOrigin: true } self)
+            if (types is not null && reference is not null && this.Instantiated(subject, types) is { CarriesOrigin: true } self)
             {
                 var view = self.HasAbstractPart ? this.retentionViews.Instantiated.Premises! : this.EffectPremises(null);
                 this.AddDeclarationPremises(environment, CollectionsMarshal.AsSpan(this.GivenEvidence(self, reference, view, environment.Use, environment.Comparison)));
@@ -1003,7 +1003,7 @@ public sealed partial class Binding
             }
 
             this.AddMeetPremises(environment, node, projection.Components[0], projection.OriginArguments, OriginPremiseRule.Associated, environment.Use);
-            for (var atom = projection.CarriesAnyOrigin ? environment.AddAtom(node, this.types.Erase(projection)) : -1; atom >= 0 && environment.Atoms[atom].Node != node; atom = environment.Atoms[atom].Next)
+            for (var atom = projection.CarriesOrigin ? environment.AddAtom(node, this.types.Erase(projection)) : -1; atom >= 0 && environment.Atoms[atom].Node != node; atom = environment.Atoms[atom].Next)
             {
                 var other = environment.Atoms[atom].Node;
                 var earlier = closure.Origin(other)!.Projection!;

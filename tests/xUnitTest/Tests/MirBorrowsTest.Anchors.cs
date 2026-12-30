@@ -133,7 +133,7 @@ public sealed partial class MirBorrowsTest
     // by a raw pointer carries only its new Loan: `p = s@raw` carries no Loan and reaches no holder (SPEC 5, S1-h18; S2-h5), and the anchor
     // recovers no owner or Loan (5.2.2), so parentThroughRaw's `x.n = 3` is valid from raw C A3a (its record until then rested on s's
     // address and the Reborrow's parent position past `(*p)`). Where a raw Place's storage is reached through an own step, the Move of its
-    // owner is no Loan conflict (anchoredStore's `{own}` storage, anchoredPayload's object payload; SPEC 5.2.1: a pointer formed
+    // owner is no Loan conflict (anchoredStore's raw storage, anchoredPayload's object payload; SPEC 5.2.1: a pointer formed
     // through an own step has no Loan, raw-c A1).
     [Fact]
     public void PlacesDerivedFromTheAnchorAndSafeBorrowsStillConflict()

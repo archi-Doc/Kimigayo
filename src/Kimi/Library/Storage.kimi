@@ -4,8 +4,8 @@
 // unsafe obligations (SPEC 5.2.2).
 // Borrowed results depend on the remainder's source, never on the state borrow or slot. The exclusive variant of each
 // borrowing operation has its own Name, borrowStorageUniq (SPEC 7.4). A remainder's `storage` addresses elements in
-// what `source` covers. A shared remainder's `storage` comes through the shared borrow `source` names, so it and every
-// pointer derived from it have no write authority (SPEC 5.2.1). Array element storage is raw storage (SPEC 3.4); a
+// what `source` covers. Nothing is written through a shared remainder's `storage` or a pointer derived from it, for `source` names a shared
+// borrow (SPEC 5.6). Array element storage is raw storage (SPEC 3.4); a
 // pointer to it, read from `ArrayRepr.data` or from a remainder's `storage`, has IMPL 21.1.3's `Array<T>` guarantee.
 internal group Storage
     /// The shared Loan of its `source` slot and the untaken contiguous elements; it does not own them.
@@ -38,8 +38,7 @@ internal group Storage
             self.count = count
             self.loan = Loan<uniq{source}/E>.init()
 
-    /// Lends an Array's elements (IMPL 21.1.3): `ArrayRepr.data`, read past `value`'s shared layer, has no write
-    /// authority (SPEC 5.2.1).
+    /// Lends an Array's elements (IMPL 21.1.3), which are only read through the remainder's `Raw.Ref` (SPEC 5.6).
     internal func borrowStorage<E>(value: ref/Array<E>) -> RefRemainder<E>{value}
         let handle = value@follow@raw@raw/ArrayRepr<E>
         unsafe => return RefRemainder<E>.init((*handle).data, (*handle).length)
@@ -49,8 +48,7 @@ internal group Storage
     internal func borrowStorage<E, length N>(value: ref/[N of E]) -> RefRemainder<E>{value}
         return RefRemainder<E>.init(value@follow@raw@raw/E, value.length)
 
-    /// Transfers an exclusive borrow of an Array to its untaken elements; `ArrayRepr.data`, read past no shared layer,
-    /// has write authority (SPEC 5.2.1).
+    /// Transfers an exclusive borrow of an Array to its untaken elements, which may be written while that Loan is live (SPEC 5.2.1).
     internal func borrowStorageUniq<E>(value: uniq/Array<E>) -> UniqRemainder<E>{value}
         let handle = value@follow@raw@raw/ArrayRepr<E>
         unsafe => return UniqRemainder<E>.init((*handle).data, (*handle).length)
@@ -117,15 +115,14 @@ internal group Storage
             self.count = count
             self.loan = Loan<uniq{source}/(K, V)>.init()
 
-    /// Lends a Dictionary's live entries: `Handle.buffer`, read past `value`'s shared layer, has no write authority
-    /// (SPEC 5.2.1).
+    /// Lends a Dictionary's live entries, which are only read through the remainder's `storage`.
     internal func borrowStorage<K, V>(value: ref/Dictionary<K, V>) -> DictionaryRefRemainder<K, V>{value}
         K is Equatable
         let handle = value@follow@raw@raw/DictionaryStorage.Handle
         unsafe => return DictionaryRefRemainder<K, V>.init((*handle).buffer, (*handle).head, (*handle).length)
 
-    /// Transfers an exclusive borrow of a Dictionary to its live entries; `Handle.buffer`, read past no shared layer,
-    /// has write authority (SPEC 5.2.1).
+    /// Transfers an exclusive borrow of a Dictionary to its live entries, whose values may be written while that Loan is
+    /// live (SPEC 5.2.1).
     internal func borrowStorageUniq<K, V>(value: uniq/Dictionary<K, V>) -> DictionaryUniqRemainder<K, V>{value}
         K is Equatable
         let handle = value@follow@raw@raw/DictionaryStorage.Handle
@@ -138,7 +135,7 @@ internal group Storage
     /// releases the storage (SPEC 5.7).
     #Layout("C")
     internal struct DictionaryOwnedRemainder<K, V>
-        internal var buffer: raw{own}/(K, V)
+        internal var buffer: raw/(K, V)
         internal var used: isize
         internal var capacity: isize
         internal var length: isize
@@ -413,16 +410,15 @@ internal group Storage
                 FixedOwnedRemainder<E, [N of E]>.init(self.length, self@move))
 
     /// The one component of an `Array<T>`, under IMPL 21.1.3's Handles, reached by the raw conversion of SPEC 5.4.
-    /// `data` states `self` because the Array owns the storage it addresses (SPEC 5.7).
+    /// The Array owns the storage that `data` addresses (SPEC 5.7).
     #Lang("ArrayRepr")
     #Layout("C")
     internal struct ArrayRepr<T>
-        internal var data: raw{own}/T
+        internal var data: raw/T
         internal var length: isize
         internal var capacity: isize
 
-    /// The one component of a `Slice<T>`, under IMPL 21.1.3's Handles. A Slice owns no elements (SPEC 4.8.1), so `data`
-    /// states no `self`.
+    /// The one component of a `Slice<T>`, under IMPL 21.1.3's Handles. A Slice owns no elements (SPEC 4.8.1).
     #Lang("SliceRepr")
     #Layout("C")
     internal struct SliceRepr<T>
@@ -430,8 +426,8 @@ internal group Storage
         internal var length: isize
 
     /// The words a `WriteWindow` reaches through its `state`: the Fields `Text.FixedBuffer` and `Text.HeapBuffer` both
-    /// begin with, in their order (`KimiLibraryShapeTest.RuntimeLayoutsAreFixed` pins them). A window owns no bytes, so
-    /// `data` states no `self`. `WriteWindow` writes `length` and `validated` through these words and keeps
+    /// begin with, in their order (`KimiLibraryShapeTest.RuntimeLayoutsAreFixed` pins them). A window owns no bytes.
+    /// `WriteWindow` writes `length` and `validated` through these words and keeps
     /// `0 <= validated <= length <= capacity`; the buffers' bodies rely on it.
     #Layout("C")
     internal struct BufferRepr
@@ -441,7 +437,7 @@ internal group Storage
         internal var validated: isize
 
     /// The one component of a `string`, under IMPL 21.1.3's Handles. A string owns its bytes only for release kind 1,
-    /// and a literal's are owned by no value (SPEC 3.1.2), so `data` states no `self`. This struct and the runtime's
+    /// and a literal's are owned by no value (SPEC 3.1.2). This struct and the runtime's
     /// `RuntimeAbi.String`, whose hand-written IR reads the same words, are a lasting pair.
     #Layout("C")
     internal struct StringRepr

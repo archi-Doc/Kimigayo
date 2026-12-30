@@ -241,7 +241,7 @@ public sealed partial class Binding
         var receiverUnsupported = requirement is null && accessor.Receiver is { } receiverType && (receiverType.SafeReferent is null || declaringType is null);
         if ((requirement is null && accessor.Declaration?.Body is null) || accessor.Result is not { } declaredResult ||
             Signature(declaredResult) is not { } result ||
-            (accessor.Input is not null && inputType is null) || inputType is { CarriesAnyOrigin: true } ||
+            (accessor.Input is not null && inputType is null) || inputType is { CarriesOrigin: true } ||
             receiverUnsupported)
         {
             if (!(receiverUnsupported && receiver is not null && HirTables.TypeOf(receiver) is { } shapedActual && this.ReceiverRestsOnAccessorShape(node, accessor, receiver, shapedActual, declaringType, null, scope, false)))

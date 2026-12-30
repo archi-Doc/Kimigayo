@@ -1,6 +1,6 @@
 // UTF-8 formatting declarations (SPEC 22.9, 22.10): Console.writeStdout is a compiler implementation (#Intrinsic); the
-// buffers, windows, the adapter, the Text operations and Console.writeLine are bodies here. Only an owning raw Field,
-// `HeapBuffer.data`, owns the storage it addresses (SPEC 5.7).
+// buffers, windows, the adapter, the Text operations and Console.writeLine are bodies here. Of their raw Fields only
+// `HeapBuffer.data` addresses storage that its value owns (SPEC 5.7).
 public struct BufferFull
     Self is Copy
     public init() => ()
@@ -330,7 +330,7 @@ public group Text
     #Lang("HeapBuffer")
     public struct HeapBuffer
         Self is BufferWriter
-        var data: raw{own}/u8
+        var data: raw/u8
         public var capacity: isize
             private set
         public var length: isize

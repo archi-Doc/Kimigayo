@@ -23,16 +23,11 @@ public sealed partial class OriginSyntaxDiagnosticTest
     [InlineData("Pair{x, §b§: y}", "MisplacedSyntax_Kd", "Unexpected Origin slot Name")]
     [InlineData("Pair{b: y, §x§}", "ExpectedSyntax_Kd", "Expected Origin slot Name")]
     [InlineData("Pair{b: y, §x§, z}", "ExpectedSyntax_Kd", "Expected Origin slot Name")]
-    [InlineData("ref{§own§}/T", "ExpectedSyntax_Kd", "Expected Name")]
-    [InlineData("Slice<T>{§own§}", "ExpectedSyntax_Kd", "Expected Name")]
-    [InlineData("Slice<T>{a and §own§}", "ExpectedSyntax_Kd", "Expected Name")]
     [InlineData("Slice<T>{(a and §origin§)}", "ExpectedSyntax_Kd", "Expected Name")]
-    [InlineData("Slice<T>{§own§.x}", "ExpectedSyntax_Kd", "Expected Name")]
-    [InlineData("Slice<T>{origin §own§}", "ExpectedSyntax_Kd", "Expected Name")]
     [InlineData("Slice<T>{origin §origin§}", "ExpectedSyntax_Kd", "Expected Name")]
     [InlineData("raw{§_§}/T", "ExpectedSyntax_Kd", "Expected Name")]
     [InlineData("ref{a, §b§}/T", "DuplicateBorrowOrigin_Kd", null)]
-    [InlineData("raw{own, §a§}/T", "DuplicateBorrowOrigin_Kd", null)]
+    [InlineData("raw{a, §b§}/T", "DuplicateBorrowOrigin_Kd", null)]
     [InlineData("ref{§x: a§}/T", "MisplacedSyntax_Kd", "Unexpected Origin slot Name")]
     [InlineData("owner§{a}§/T", "BorrowOriginSemantics_Kd", null)]
     [InlineData("obj§{a}§/T", "BorrowOriginSemantics_Kd", null)]
@@ -50,7 +45,7 @@ public sealed partial class OriginSyntaxDiagnosticTest
     [InlineData("A.B{a}§/§U", "ExpectedSyntax_Kd", null)]
     [InlineData("i32{a}§/§U", "ExpectedSyntax_Kd", null)]
     [InlineData("Outer{§_§}.In", "ExpectedSyntax_Kd", "Expected Name")]
-    [InlineData("Outer{§own§}.In{b}", "ExpectedSyntax_Kd", "Expected Name")]
+    [InlineData("Outer{origin§}§.In{b}", "ExpectedSyntax_Kd", "Expected Name")]
     [InlineData("Outer{a}.In{b §c§}", "ExpectedSyntax_Kd", "Expected '}'")]
     [InlineData("Outer{a}§{b}§.In", "DuplicateBorrowOrigin_Kd", null)]
     [InlineData("Outer{a}§<§T>.In", "ExpectedSyntax_Kd", null)]
@@ -66,7 +61,7 @@ public sealed partial class OriginSyntaxDiagnosticTest
     [InlineData("struct S {origin§}§", "Expected Name")]
     [InlineData("struct S {origin §_§}", "Expected Name")]
     [InlineData("struct S {origin §static§}", "Expected Name")]
-    [InlineData("struct S {origin §own§}", "Expected Name")]
+    [InlineData("struct S {origin §origin§}", "Expected Name")]
     [InlineData("struct S {origin a, §b§}", "Expected Origin declaration 'origin Name'")]
     [InlineData("struct S {§a§, origin b}", "Expected Origin declaration 'origin Name'")]
     [InlineData("struct S {§a§}", "Expected Origin declaration 'origin Name'")]
@@ -74,8 +69,6 @@ public sealed partial class OriginSyntaxDiagnosticTest
     [InlineData("struct S {§owns§}", "Expected Origin declaration 'origin Name'")]
     [InlineData("struct S {§origins§}", "Expected Origin declaration 'origin Name'")]
     [InlineData("enum E {§a§}\n    None", "Expected Origin declaration 'origin Name'")]
-    [InlineData("struct S {§own§}", "Expected Origin declaration 'origin Name'")]
-    [InlineData("struct S {§own§, origin a}", "Expected Origin declaration 'origin Name'")]
     [InlineData("struct S {§static§, origin a}", "Expected Origin declaration 'origin Name'")]
     [InlineData("struct S {§_§}", "Expected Origin declaration 'origin Name'")]
     [InlineData("struct S {§_§, _, origin a}", "Expected Origin declaration 'origin Name'")]
@@ -144,15 +137,14 @@ public sealed partial class OriginSyntaxDiagnosticTest
     public void AnAliasTakesNoBody(string marked, string code)
         => Assert.Equal(code, Assert.Single(Parse(marked.Replace("§", string.Empty, StringComparison.Ordinal)).Diagnostics.Finalize(rejected: true).Diagnostics).Code);
 
-    // SPEC 15.3.4, F.8: `own` and `origin` name no Origin in a relation either, also in parentheses.
+    // SPEC 15.3.4, F.8: `origin` names no Origin in a relation either, also in parentheses.
     [Theory]
-    [InlineData("a outlives §own§")]
-    [InlineData("§own§ outlives a")]
-    [InlineData("(§own§) outlives a")]
-    [InlineData("a outlives (§own§ and a)")]
-    [InlineData("a outlives a.§own§")]
+    [InlineData("a outlives §origin§")]
     [InlineData("§origin§ outlives a")]
-    public void ARelationNamesNoOriginOwn(string clause) => OneRecord("func f(x: ref{origin a}/i32)\n    " + clause + "\n    return", "ExpectedSyntax_Kd", "Expected Name");
+    [InlineData("(§origin§) outlives a")]
+    [InlineData("a outlives (§origin§ and a)")]
+    [InlineData("a outlives a.§origin§")]
+    public void ARelationNamesNoOriginOrigin(string clause) => OneRecord("func f(x: ref{origin a}/i32)\n    " + clause + "\n    return", "ExpectedSyntax_Kd", "Expected Name");
 
     // SPEC 15.3.3, 23.1.2, F.3.2: `outlives` alone makes a line an Origin clause. A line with another operator is what it is anywhere: a statement in a body, and
     // no item of a struct, a requirement or an associated Type. No Name of it is an Origin there, and an independent failure is reported beside it.
@@ -239,14 +231,14 @@ public sealed partial class OriginSyntaxDiagnosticTest
     [InlineData("contract C\n    associate X{§step§} is Copy", "Expected Origin declaration 'origin Name'")]
     [InlineData("contract C\n    associate X{§_§}", "Expected Origin declaration 'origin Name'")]
     [InlineData("contract C\n    associate X{§_§} is Copy", "Expected Origin declaration 'origin Name'")]
-    [InlineData("contract C\n    associate X{origin a, §own§}", "Expected Origin declaration 'origin Name'")]
+    [InlineData("contract C\n    associate X{origin a, §b§}", "Expected Origin declaration 'origin Name'")]
     [InlineData("contract C\n    associate X{§s: origin a§}", "Expected Origin declaration 'origin Name'")]
     [InlineData("contract C\n    associate X{origin§}§", "Expected Name")]
     [InlineData("contract C\n    associate X{origin a, §a.b§}", "Expected Origin declaration 'origin Name'")]
     [InlineData("struct S\n    associate C.X{§}§ is i32", "Expected Name")]
     [InlineData("struct S\n    associate C.X{§step§} is i32", "Expected Name")]
     [InlineData("struct S\n    associate C.X{§s: step§} is i32", "Expected Name")]
-    [InlineData("struct S\n    associate X{_, §own§} is i32", "Expected Name")]
+    [InlineData("struct S\n    associate X{_, §a§} is i32", "Expected Name")]
     [InlineData("struct S\n    associate (C).X{§s: _§} is i32", "Expected Name")]
     [InlineData("contract D: C\n    associate C.X{§step§} is i32", "Expected Name")]
     public void FamilyBracesAreOneRecord(string marked, string message) => OneRecord(marked, "ExpectedSyntax_Kd", message);
@@ -263,7 +255,7 @@ public sealed partial class OriginSyntaxDiagnosticTest
     // SPEC F.9.1: braces in an expression are a segment's, before "."; a path's Name alone takes them.
     [Theory]
     [InlineData("C{§}§.init(r)", "ExpectedSyntax_Kd", "Expected Name")]
-    [InlineData("C{§own§}.init(r)", "ExpectedSyntax_Kd", "Expected Name")]
+    [InlineData("C{origin§}§.init(r)", "ExpectedSyntax_Kd", "Expected Name")]
     [InlineData("C{§_§}.init(r)", "ExpectedSyntax_Kd", "Expected Name")]
     [InlineData("C{r §s§}.init(r)", "ExpectedSyntax_Kd", "Expected '}'")]
     [InlineData("C{r}§{r}§.init(r)", "DuplicateBorrowOrigin_Kd", null)]
@@ -332,7 +324,7 @@ public sealed partial class OriginSyntaxDiagnosticTest
 
     [Theory]
     [InlineData("contract P: C\n    effect C.take§{§a} confined")]
-    [InlineData("contract P: C\n    effect O{§own§}.C.take confined")]
+    [InlineData("contract P: C\n    effect O{origin§}§.C.take confined")]
     public void AnEffectItemKeepsItsBracesToItsSegments(string marked) => OneRecord(marked, "ExpectedSyntax_Kd", null);
 
     [Theory]

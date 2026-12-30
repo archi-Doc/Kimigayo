@@ -103,7 +103,7 @@ public sealed partial class Binding
     // Whether `type`'s form as its contract states it (StatedType) can give another row than `type` as written: it names a projection, and an Origin or
     // an input whose atom one is (BoundType.AtomRoot). Another Type's form may name one through an identity premise, but where that premise holds, its
     // closed subject's binding names `static` alone, whose relations all hold (SPEC 15.2.3).
-    private static bool NamesStatedType(BoundType type) => type.NamesAssociatedProjection && (type.CarriesAnyOrigin || type.AtomRoot is not null);
+    private static bool NamesStatedType(BoundType type) => type.NamesAssociatedProjection && (type.CarriesOrigin || type.AtomRoot is not null);
 
     // Whether a scope is the view of a key that names an Origin (KeyScope): its readers settle each Type and rule out by a head alone.
     private bool IsKeyView(BindingScope scope) => ReferenceEquals(scope, this.keyView);

@@ -14,13 +14,13 @@ namespace XunitTest;
 public class RawPlaceAccessTest
 {
     // SPEC 5.7's Lens, whose slot keeps a shared Loan, its exclusive twin ULens (each `at` states no Origin, S1-h44), a struct pointee
-    // and a `{own}` holder.
+    // and a holder of a raw Field.
     internal const string Lenses = "struct P\n    public var f: i32\n    public init() => self.f = 0\n" +
         "struct Lens<T> {origin source}\n    internal let loan: Loan<ref{source}/T>\n    internal let at: raw/T\n" +
         "    internal init(target: ref{source}/T, at: raw/T)\n        unsafe => self.at = at\n        self.loan = Loan.init(target)\n" +
         "struct ULens<T> {origin source}\n    internal let loan: Loan<uniq{source}/T>\n    internal let at: raw/T\n" +
         "    internal init(target: uniq{source}/T, at: raw/T)\n        unsafe => self.at = at\n        self.loan = Loan.init(target)\n" +
-        "struct B\n    internal var data: raw{own}/i32\n    public init() => self.data = null\n";
+        "struct B\n    internal var data: raw/i32\n    public init() => self.data = null\n";
 
     private const string Resource = "struct Resource\n    public var value: i32\n    public init(value: i32) => self.value = value\n    drop => Console.writeLine(\"drop\")\n";
     private const string View = "struct View {origin source}\n    public let item: ref{source}/Resource\n    public init(item: ref{source}/Resource) => self.item = item\n";
@@ -542,7 +542,7 @@ public class RawPlaceAccessTest
     // SPEC 5.7 (Authority; DECISIONS BU-24, the owner's 「静的な権限判定をやめる (推奨)」): no access through a raw pointer is a
     // compile-time error for the Origin it states. A write, Take, in-place destruction or exclusive borrow through a pointer whose Origin
     // keeps only shared Loans (a Lens's `at`, which states no Origin, beside its shared Loan, a `ref` input's Origin, `choose`'s meet, a
-    // typed path through a shared borrow, a pair follow admitting `ref`) is undefined behavior by condition 3 of SPEC 5.2.1, not an
+    // typed path through a shared borrow, a pair follow admitting `ref`) is bounded by the conditions of SPEC 5.2.1, at run time: no
     // error; reads, shared borrows and exclusive Origins stay valid as before. (ULens' rows, whose contrast was its stated exclusive
     // Origin, went with raw C C1b-2b: S1-h44.)
     [Theory]
@@ -569,11 +569,11 @@ public class RawPlaceAccessTest
     [InlineData("func f<s/T>(x: s/T) -> raw/T\n    s is ref or uniq\n    return x@follow@raw")]
     [InlineData("func f<s/T>(x: s/i32)\n    s is uniq\n    let p = x@follow@raw\n    unsafe => *p = 1")]
     [InlineData("func f<s/T>(x: s/i32) -> i32\n    s is ref or uniq\n    let p = x@follow@raw\n    unsafe => return *p")]
-    public void NoRawOriginDeniesAnAccess(string declarations)
+    public void NoRawLayerDeniesAnAccess(string declarations)
         => Assert.Empty(RawPointerSyntaxTest.Records(Lenses + declarations));
 
     // SPEC 15.6.2: a safe shared layer inside a pointee still grants Read only: the write through the pointee's `ref` Field is denied by
-    // that layer, not by a raw Origin.
+    // that layer, not by the raw one.
     [Fact]
     public void ASafeSharedLayerInsideAPointeeStillDenies()
         => Assert.Equal(
@@ -581,15 +581,15 @@ public class RawPlaceAccessTest
             RawPointerSyntaxTest.Records("struct Q {origin s}\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\n" +
                 "func f(a: ref/i32, p: raw/Q{a})\n    unsafe => (*p).r@follow = 1"));
 
-    // SPEC 5.7 (Reading a Field), 5.4 (`P@raw`), 13.5.5: a `{own}` read or a typed path through a pair follow admitting a non-borrow
-    // case gives a raw value that states no Origin, as through a borrow (NoRawOriginDeniesAnAccess, APairFollowWriteAdmittingOnlyBorrowsIsAccepted).
+    // SPEC 5.7 (Reading a Field), 5.4 (`P@raw`), 13.5.5: a read of a raw Field or a typed path through a pair follow admitting a non-borrow
+    // case gives a raw value that states no Origin, as through a borrow (NoRawLayerDeniesAnAccess, APairFollowWriteAdmittingOnlyBorrowsIsAccepted).
     [Theory]
     [InlineData("func f<s/T>(x: s/B) -> raw/i32\n    s is value or ref\n    return x.data")]
     [InlineData("func f<s/T>(x: s/T) -> raw/T\n    s is value or valueborrow\n    return x@follow@raw")]
     public void APairFollowReadStatesNoOrigin(string declarations)
         => Assert.Empty(RawPointerSyntaxTest.Records(Lenses + declarations));
 
-    // A `{own}` Field written through a pair follow admitting only borrows. The old analysis read no Field through a pair layer
+    // A raw Field written through a pair follow admitting only borrows. The old analysis read no Field through a pair layer
     // (its located Unsupported_Kd at `data`); that went with the MIR deciding acceptance (R6-check H5; H3b T15, 1a, the owner
     // 2026-11-03): check accepts the program with no record, and a Library build whose main reaches every function generates f's
     // instance for each case.

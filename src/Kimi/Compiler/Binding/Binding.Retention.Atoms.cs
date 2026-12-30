@@ -62,20 +62,16 @@ public sealed partial class Binding
 
     // BU-1's fresh value at a layer (PLAN G993, G935): a value a call stores anew brings its whole Type, so what lies past one of its entries
     // is new too past a part held by value (ByValue), an own step (an owning handle's payload, rc and arc included: a fresh handle brings
-    // a new payload; an object's; a collection's elements) and a raw layer's pointee where FreshPast passes the layer (a fresh pointer
-    // stating no Origin or `self` may address storage the call allocates); never past a borrow, whose referent is no storage
-    // the call makes (none is valid during the borrow's Origin), a raw layer stating a borrow's Origin, a callable, or an erased or
-    // abstract part. WriteWalk reads it for "writes a value of T"; HiddenWritableBelow is "writes what T hides".
+    // a new payload; an object's; a collection's elements) and a raw layer's pointee (a fresh pointer
+    // may address storage the call allocates); never past a borrow, whose referent is no storage
+    // the call makes (none is valid during the borrow's Origin), a callable, or an erased or abstract part. WriteWalk reads it for "writes a value of T"; HiddenWritableBelow is "writes what T hides".
     private bool FreshBelow(BoundType type, in Hold entry)
-        => this.FreshPast(type, entry.Step) && (this.ByValue(type, entry) || entry.Step == HoldStep.Own || (entry.Flags & HoldFlags.Raw) != 0);
+        => this.FreshPast(type) && (this.ByValue(type, entry) || entry.Step == HoldStep.Own || (entry.Flags & HoldFlags.Raw) != 0);
 
     // The layer half of FreshBelow, which the atom walk reads too (RetentionWalk, RetentionParts: an occurrence below a written invariant
-    // position is writable past a layer only where a fresh value passes it, BU-1 narrowed by PLAN G993): no callable, no borrow, and no
-    // raw layer but at the steps Own (`self`) and Address (no Origin) (`step`, the layer's at its position): a layer stating a borrow's
-    // Origin addresses only storage that Origin covers (SPEC 5.7), which is no part of a value the call stores anew.
-    private bool FreshPast(BoundType type, HoldStep step)
-        => !IsCallable(type) && this.BorrowReferent(type, out _, out _) is null &&
-            (!type.IsPointer || step is HoldStep.Own or HoldStep.Address);
+    // position is writable past a layer only where a fresh value passes it, BU-1 narrowed by PLAN G993): no callable and no
+    // borrow.
+    private bool FreshPast(BoundType type) => !IsCallable(type) && this.BorrowReferent(type, out _, out _) is null;
 
     // A borrow of storage a value of the Type refers to, with its outer Origin and referent: a ref, uniq, objref or objuniq layer; a
     // pair layer whose binder admits only those, a borrow in each admitted case, its slot the outer Origin (SPEC 8.1.2) and exclusive when
@@ -202,7 +198,7 @@ public sealed partial class Binding
             var written = this.SignaturePast(at.Signature, type, default);
             var below = at with
             {
-                Writable = (here.Writable && this.FreshPast(type, default)) || (at.Writable && exclusive), Carried = at.Carried || here.Writable, Layer = slot ?? at.Layer, Signature = written,
+                Writable = (here.Writable && this.FreshPast(type)) || (at.Writable && exclusive), Carried = at.Carried || here.Writable, Layer = slot ?? at.Layer, Signature = written,
                 HiddenWritable = at.HiddenWritable && this.HiddenWritableBelow(type, default),
             };
             below = below with { Lent = Lends(below, at.Lent || exclusive) };
@@ -252,15 +248,14 @@ public sealed partial class Binding
     // Types store nothing, and where the scope that wrote it (retentionWriter) leaves it no Origin: the form an identity gives it names none
     // (SPEC 8.2.3), or it conforms to a closed Contract, whose Types state none (SPEC 8.7.4, 8.7.5).
     private bool StatesOrigins(BoundType type)
-        => type.IsAbstractType && this.InView(type, this.retentionViews.Instantiated) is var form && (form.CarriesAnyOrigin || form.HasAbstractPart) &&
+        => type.IsAbstractType && this.InView(type, this.retentionViews.Instantiated) is var form && (form.CarriesOrigin || form.HasAbstractPart) &&
             !this.IsReadType(form, this.retentionWriter!, QuerySite.Nested);
 
     // The walk below a Type's own layer at a position of `variance` (RetentionWalk): its components, writable and shared as RetentionWalk
     // states; a Closure's components are its environment as its body sees it (TyCtxt.ClosureEnvironment, DECISIONS R4-M148; one that does
-    // not substitute is the contract's Limit), never past a raw layer outside a callable (its step here is Address: no Origin a raw layer
-    // states is a borrow's). A raw input's walk starts here, past its own layer's atom (RetentionInput). A raw layer of an input not past a
-    // shared layer is classified by RawSource (a raw source, retentionRawSources, or a layer stating an Origin as it is read; SPEC 15.6.4
-    // at the raw source, DECISIONS BU-66; a call writes through none past one, 5.2.1), and so is one a struct or enum there holds as a part
+    // not substitute is the contract's Limit), never past a raw layer outside a callable. A raw input's walk starts here, past its own layer's atom (RetentionInput). A raw layer of an input not past a
+    // shared layer is one of its raw sources where it is held by value (RawSource, retentionRawSources; SPEC 15.6.4
+    // at the raw source, DECISIONS BU-66; past a shared layer a call stores no value that has a Loan, 5.2.1 condition 5), and so is one a struct or enum there holds as a part
     // of its value (StoredLayers).
     private void RetentionParts(BoundType type, RetentionAtom at, OriginVariance variance, bool callable)
     {
@@ -275,7 +270,7 @@ public sealed partial class Binding
         {
             if (at.Input >= 0)
             {
-                this.RawSource(type, at);
+                this.RawSource(at);
             }
 
             return; // A raw layer: no borrow, so its pointee gives no atom, carrier or raw source (SPEC 15.6.4).
@@ -284,7 +279,7 @@ public sealed partial class Binding
         var past = at.Shared || shared;
         var below = at with
         {
-            Layer = layer, Writable = !inside && ((at.Writable && !shared) || (writable && this.FreshPast(type, default))), Carried = !inside && (at.Carried || writable), Shared = past,
+            Layer = layer, Writable = !inside && ((at.Writable && !shared) || (writable && this.FreshPast(type))), Carried = !inside && (at.Carried || writable), Shared = past,
             HiddenWritable = at.HiddenWritable && !callable && !at.Shared && this.HiddenWritableBelow(type, default),
         };
         below = below with { Lent = Lends(below, at.Lent || (borrow && exclusive)) };
@@ -296,7 +291,7 @@ public sealed partial class Binding
 
         if (!inside && (!past || (below.Layer is null && type.HasAbstractPart)) && at.Input >= 0 && (AdtDef.IsStruct(type) || AdtDef.IsEnum(type)))
         {
-            this.StoredLayers(type, null, null, below);
+            this.StoredLayers(type, below);
         }
 
         if (!inside && type.HasAbstractPart && (AdtDef.IsStruct(type) || AdtDef.IsEnum(type)) && GivesForms(this.retentionViews.Instantiated))
@@ -319,7 +314,7 @@ public sealed partial class Binding
 
         this.retentionStoredDepth++;
         var start = this.retentionHeld.Count;
-        this.StoredHoldings(type, null, this.retentionHeld);
+        this.StoredHoldings(type, this.retentionHeld);
         for (var i = start; i < this.retentionHeld.Count; i++)
         {
             if (this.retentionHeld[i] is { Step: not HoldStep.Loan, Part: { HasAbstractPart: true } part })
@@ -339,13 +334,12 @@ public sealed partial class Binding
     }
 
     // A raw layer input `at.Input` holds at a position past no shared layer, the one classification every reader of the raw sources reads
-    // (G147 rulings 39 and 44). A layer stating an Origin as it is read there (ReadOrigin) retains as the borrow that Origin belongs to
-    // would (SPEC 15.6.4, 5.7), which the walk's atoms name: it is never a raw source. A layer stating none is one of the input's raw
+    // (G147 rulings 39 and 44): one of the input's raw
     // sources, held by its own value, where the input holds the position by value (SPEC 15.6.4 at the raw source, DECISIONS BU-66); past a
     // borrow it is none, since a raw layer is no borrow and retains nothing there.
-    private void RawSource(BoundType layer, in RetentionAtom at)
+    private void RawSource(in RetentionAtom at)
     {
-        if (!at.Shared && at.Kind == RetentionKind.Value && this.ReadOrigin(layer, at) is null)
+        if (!at.Shared && at.Kind == RetentionKind.Value)
         {
             this.retentionRawSources.Add((at.Input, RetentionKind.Value));
         }
@@ -360,14 +354,14 @@ public sealed partial class Binding
     // classified as its components' are (RawSource). Each Type once per position (retentionStored, which also ends a recursive Type's walk,
     // e.g. `Tree { kids: Array<Tree> }`, so the walk is linear in the distinct parts). The Origins of the layers are the instance's Origin
     // arguments, which the walk's atoms name already; at Binding's Limit the contract is the Limit, as the hold walk's.
-    private void StoredLayers(BoundType type, BoundType? written, BoundType? holder, in RetentionAtom at)
+    private void StoredLayers(BoundType type, in RetentionAtom at)
     {
         if (!this.retentionStored.Add((type, at)))
         {
             return;
         }
 
-        var run = this.HeldRun(type, written, holder, this.retentionViews.Instantiated, out var complete);
+        var run = this.HeldRun(type, this.retentionViews.Instantiated, out var complete);
         this.retentionLimit |= !complete;
         for (var i = run.Start; i < run.End; i++)
         {
@@ -376,7 +370,7 @@ public sealed partial class Binding
                 var held = at with { Shared = at.Shared || (entry.Flags & HoldFlags.ReadOnly) != 0 };
                 if (part is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Raw })
                 {
-                    this.RawSource(part, held);
+                    this.RawSource(held);
                 }
                 else
                 {
@@ -385,7 +379,7 @@ public sealed partial class Binding
                         this.StoredOccurrences(referent, at with { Writable = false, Layer = this.OuterOrigin(part), Shared = true, Signature = null, HiddenWritable = false });
                     }
 
-                    this.StoredLayers(part, entry.Written, entry.Holder, held);
+                    this.StoredLayers(part, held);
                 }
             }
         }
@@ -419,13 +413,6 @@ public sealed partial class Binding
             this.StoredOccurrences(this.RetentionType(type.Components[i]), at);
         }
     }
-
-    // SPEC 5.7 ("Reading a Field"): the Origin a raw layer of an input states as it is read at its position: a `raw{own}` layer
-    // (IsOwningLayer) the holder's, which past a dereference is the Origin of the nearest borrow above it
-    // (`at.Layer`) and by value none; any other layer its own Origin, none for a raw layer (SPEC 5.7: it states no Origin, whoever
-    // writes it).
-    private BoundOrigin? ReadOrigin(BoundType layer, in RetentionAtom at)
-        => IsOwningLayer(layer) ? (at.Kind == RetentionKind.Value ? null : at.Layer) : layer.Origin;
 
     // A Closure part of a contract input as its body sees it (TyCtxt.ClosureEnvironment, DECISIONS R4-M148): its environment, read at every
     // Closure part, the call receiver's (RetentionInput) and a nested one's (RetentionParts); one that does not substitute is the

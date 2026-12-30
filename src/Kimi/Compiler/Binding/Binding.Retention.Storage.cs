@@ -11,20 +11,19 @@ namespace Kimi.Compiler;
 // hold walk, DECISIONS BU-52) and the input fold into an input's sources (Binding.Retention.Sources.cs, Source), over a value's entries
 // (Holdings), which the fits read too; Binding.Retention.Rows.cs reads the storages into StorageRetentions.
 // Inputs: the contract's instantiated inputs and result, its premise environment's nodes (Binding.Retention.cs), and the stored parts
-// Binding's instances keep (Instance), with each raw layer's step its entry's (Holdings: StepOf).
+// Binding's instances keep (Instance).
 // Outputs: per walk, the storages (the root, Own; the Abstract one, what an abstract part hides, at each hiding part's ReachedNode; one per
 // contract Type past an exclusive layer, keyed for its Origin-erased Type), each position's node and the Type its fit reads (Value
 // tests: the position's Type; no Type: any value) and its untie (R1, R2: the
-// walk's state, Writable, ReadOnly past a layer not written, None inside a `raw{own}` storage, lowered by its own layer's step where
+// walk's state, Writable, ReadOnly past a layer not written, lowered by its own layer's step where
 // its own value states a non-static Origin, else None), every Origin occurrence's node (Content targets), and for an input's walk each
-// position with the Type its declaration writes there, the instance holding it and its storage (storageHolds: where the hold walk
+// position with its storage (storageHolds: where the hold walk
 // starts, in that storage, so a by-value input's Fields, payloads and elements reach it as a borrowed input's referent does) and each
 // abstract part whose hidden storage it writes at no position (storageHidden: rule 3's fill alone).
 // Invariants: a position is storage the call may write: a part a value of the storage holds by value (Tuple and fixed-array elements, a
-// struct's Fields and base, an enum's payloads, a Closure's environment bindings and what a `raw{own}` layer admits, Admitted; never
-// what lies past a raw layer stating no Origin, which is no borrow, SPEC 15.6.4), the layer of a borrow, pair or raw layer, an abstract
-// part and a callable. What a part hides (an abstract part's storage; what a value a `raw{own}` layer's AnyOf content holds may refer
-// to) is the Abstract storage, written wherever an input's walk meets the part (HiddenWritable), whether or not the part is a
+// struct's Fields and base, an enum's payloads, a Closure's environment bindings; never
+// what lies past a raw layer, which is no borrow, SPEC 15.6.4), the layer of a borrow, pair or raw layer, an abstract
+// part and a callable. What an abstract part hides is the Abstract storage, written wherever an input's walk meets the part (HiddenWritable), whether or not the part is a
 // position (PLAN G963). Past an exclusive borrow, pair layer admitting one or UniqSlice lies another storage; past a shared one, what a
 // stored value brings (Content targets) but no position there: its parts are positions of a storage of their own, as the result's are (Whole,
 // StoredWalk; PLAN G2641). Each state emits once and is walked
@@ -32,10 +31,8 @@ namespace Kimi.Compiler;
 // a state first; a Type whose storage is past Binding's limits (a growing recursive Type) is the Limit. A state is StorageAt less the
 // layer above (BU-108): that layer decides only whether the next one joins a path (Related), and a layer left out is one the premise
 // catalog relates to the layer above, which no fit needs (Revision 10), so meetings that differ only there give the same fits. A state
-// is also its untie (StorageAt.Untie, which differs only inside a `raw{own}` storage or past a shared layer), so a state is entered at
-// most three times in an output's walk. Of the declaration's Type and the holding instance, which StorageAt carries for the entries, a
-// state names the instance where the Type is a `raw{own}` layer (IsOwningLayer), as what the layer admits is the instance's
-// (SelfAdmitted, row 13); elsewhere neither changes what the Type's entries reach.
+// is also its untie (StorageAt.Untie, which differs only past a shared layer), so a state is entered at
+// most twice in an output's walk.
 // Must not: judge an Origin relation (the premise closure's), decide which source a position can hold (the fits'), or read the call's
 // arguments or solved Origins.
 // The walk's two by-value criteria: a part held by value (HeldByValue, an rc or arc payload's included) for the input fold's parts, which
@@ -60,7 +57,7 @@ public sealed partial class Binding
     // null for any value), the Content targets (every Origin occurrence's node), an input's holds and its hidden parts; reused.
     private readonly List<BoundType?> storageTypes = new();
     private readonly Dictionary<BoundType, int> storageOf = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<(int Storage, bool Writable, RetentionUntie Untie, SourceAt Source, BoundType Type, BoundType? Signature, BoundType? Holder), (int Depth, int Layer)> storageSeen = new();
+    private readonly Dictionary<(int Storage, bool Writable, RetentionUntie Untie, SourceAt Source, BoundType Type, BoundType? Signature), (int Depth, int Layer)> storageSeen = new();
     private readonly HashSet<(int Storage, BoundType Type, BoundType? Signature, PositionReads Reads)> storageTargeted = new();
     private readonly List<(int Storage, int Node, BoundType? Type, BoundType? Signature, RetentionUntie Untie, PositionReads Reads)> storagePositions = new(); // Untie: the position's (Position), which only the result's walk reads (ResultStorage, RetentionRows); None at every other emit site.
     private readonly HashSet<int> storageBorrowed = new(); // The storages the walk entered past a borrow or pair layer (R's exclusion, Storages).
@@ -70,7 +67,7 @@ public sealed partial class Binding
     private readonly HashSet<BoundType> storageKept = new(ReferenceEqualityComparer.Instance); // The kept abstract Types the output's walk met (Written's Handed).
     private readonly List<BoundType> storageOwn = new(); // The Own roots' Types the output's walk entered (Past), erased: Written's OwnTypes.
     private readonly Dictionary<BoundType, int> storageResultSeen = new(ReferenceEqualityComparer.Instance); // ResultLeaves' walk: the Types met, once each (value 0).
-    private readonly List<(HoldAt At, int Storage)> storageHolds = new();
+    private readonly List<(BoundType? Type, int Storage)> storageHolds = new();
     private readonly List<BoundType> storageHidden = new();
     private readonly List<(BoundType Referent, StorageAt At)> storageStored = new(); // Where the walk stopped at a shared layer of a value stored at a position (Past): StoredWalk goes on there.
     private readonly List<(int Slot, int Carried)> storageCarried = new(); // Per storage that holds such a value, the one of what that value carries (StoredWalk), joined into it (Storages).
@@ -194,7 +191,7 @@ public sealed partial class Binding
             }
 
             var start = this.retentionHeld.Count;
-            this.StoredHoldings(type, null, this.retentionHeld);
+            this.StoredHoldings(type, this.retentionHeld);
             for (var k = start; k < this.retentionHeld.Count; k++)
             {
                 State(this.retentionHeld[k].Part, depth + 1);
@@ -282,16 +279,11 @@ public sealed partial class Binding
     private static bool Dereference(in Hold entry)
         => entry.Step is HoldStep.Shared or HoldStep.Exclusive && (entry.Flags & HoldFlags.Raw) == 0;
 
-    // Whether an entry is raw storage a value holds: the content a `raw{own}` layer addresses, which holds a value of any Type in the
-    // fits (SPEC 5.7, 5.2: raw storage holds what is written there, a punned Place any punnable Type over its bytes). A raw layer stating no
-    // Origin holds nothing (SPEC 15.6.4: no result or storage holds a value through it but at an owning raw layer's pointee).
-    private static bool RawStorage(in Hold entry) => (entry.Flags & HoldFlags.Raw) != 0 && entry.Step == HoldStep.Own;
-
-    // Through no shared layer (SPEC 5.2.1 condition 3: a pointer read past a shared layer has no write authority): the walk's one per-layer
+    // Through no shared layer (SPEC 5.2.1 condition 5: past one a body stores only values that have no Loan): the walk's one per-layer
     // predicate, whether the call may write past a layer of this step (VisitStep), Past's `written`.
     private static bool StepWrites(HoldStep step) => step != HoldStep.Shared;
 
-    // R2's state below a layer: ReadOnly past one the walk does not write (StepWrites); None stays None (inside a `raw{own}` storage).
+    // R2's state below a layer: ReadOnly past one the walk does not write (StepWrites); None, an input fold's, stays None.
     private static RetentionUntie UntieBelow(RetentionUntie untie, bool written) => written || untie == RetentionUntie.None ? untie : RetentionUntie.ReadOnly;
 
     // An entry's step as the walk's predicates read it (VisitStep, Steps, Lent): an rc or arc handle's payload (HoldFlags.ReadOnly) Shared.
@@ -366,14 +358,13 @@ public sealed partial class Binding
             return;
         }
 
-        var holder = at.Holder is { } instance && IsOwningLayer(type) ? instance : null; // Where the entries read it.
-        var visit = (at.Storage, at.Writable, at.Untie, at.Source with { Above = -1 }, type, at.Signature, holder); // The layer above is no part of the key.
+        var visit = (at.Storage, at.Writable, at.Untie, at.Source with { Above = -1 }, type, at.Signature); // The layer above is no part of the key.
         ref var seen = ref CollectionsMarshal.GetValueRefOrAddDefault(this.storageSeen, visit, out var met);
         if (!Enters(ref seen.Depth, ref met, source ? at.Depth : 0, StorageBound))
         {
             if (!met)
             {
-                var past = this.BodyRun(type, at.Written, at.Holder, this.retentionViews.Instantiated, out _);
+                var past = this.BodyRun(type, this.retentionViews.Instantiated, out _);
                 if (!this.Asks(at, past))
                 {
                     this.storageSeen.Remove(visit); // Past the bound, asking nothing (Asks): no state.
@@ -387,9 +378,9 @@ public sealed partial class Binding
 
         var layer = met ? seen.Layer : -1; // `seen` is read no more: the walk below inserts.
         var (named, bound) = (false, this.Parametric(at.Signature));
-        var run = this.BodyRun(type, at.Written, at.Holder, this.retentionViews.Instantiated, out var complete);
+        var run = this.BodyRun(type, this.retentionViews.Instantiated, out var complete);
         this.retentionLimit |= !complete && at.Storage != NoStorage;
-        var step = this.VisitStep(type, run); // Once per visit, before the position: Position, Reach and RawReach read it.
+        var step = this.VisitStep(type, run); // Once per visit, before the position: Position and Reach read it.
         var reads = at.Targets >= 0 ? this.Reads(type, run) : PositionReads.Any;
         var whole = this.Whole(at.Storage);
         if (at.Targets >= 0)
@@ -397,7 +388,7 @@ public sealed partial class Binding
             named = this.Position(environment, type, at, step, reads);
             if (!whole && !bound)
             {
-                this.storageHolds.Add((new(type, at.Written, at.Holder, at.Signature), at.Storage)); // A hidden binding's layers add no reach (SPEC 15.6.4).
+                this.storageHolds.Add((type, at.Storage)); // A hidden binding's layers add no reach (SPEC 15.6.4).
             }
 
             // The root of a binding of the callee's kept Type in this storage; in the result's, where the result holds it by value or a
@@ -456,12 +447,13 @@ public sealed partial class Binding
 
     // What a Type's entries reach, by the first: a pair layer's one reading, until U3b reads its cases (G416 D2); what a borrow refers to
     // and, for the output fold, an rc or arc handle (Past, written where the layer's step, VisitStep's, StepWrites: a shared layer, its
-    // payload no position); what a raw layer reaches as RawReach reads it (a `raw{own}` layer's content, in both folds); its parts held
+    // payload no position); past a raw layer nothing in either fold, for it is no borrow (SPEC 15.6.4: "a raw argument retains nothing, however
+    // many raw layers it has"); its parts held
     // by value (Parts; in the input fold an rc or arc payload's too, an own step, SPEC 15.6.2, 15.6.4; PLAN G2082); an abstract part or a
     // callable, nothing.
     private void Reach(OriginPremiseEnvironment environment, BoundType type, StorageAt at, HeldRange run, HoldStep step, int layer)
     {
-        var below = at with { Written = null, Holder = null, Depth = at.Depth + 1, Signature = null };
+        var below = at with { Depth = at.Depth + 1, Signature = null };
         if (TryPairLayer(type, out _, out var target))
         {
             var written = this.SignaturePast(at.Signature, type, default);
@@ -480,11 +472,7 @@ public sealed partial class Binding
         }
 
         var first = this.retentionHeld[run.Start];
-        if ((first.Flags & HoldFlags.Raw) != 0)
-        {
-            this.RawReach(environment, type, at, run, step);
-        }
-        else if (first.Step is HoldStep.Shared or HoldStep.Exclusive)
+        if (first.Step is HoldStep.Shared or HoldStep.Exclusive)
         {
             var written = this.SignaturePast(at.Signature, type, first);
             this.Borrowed(this.Past(environment, first.Part!, at.Targets, StepWrites(step), layer, below with { Signature = written }));
@@ -493,15 +481,15 @@ public sealed partial class Binding
         {
             this.Past(environment, first.Part!, at.Targets, StepWrites(step), layer: -1, below with { Signature = this.SignaturePast(at.Signature, type, first) });
         }
-        else if (first.Step is not (HoldStep.Abstract or HoldStep.Erased))
+        else if (first.Step is not (HoldStep.Address or HoldStep.Abstract or HoldStep.Erased))
         {
             this.Parts(environment, type, at, run);
         }
     }
 
-    // The step of a Type's own layer (SPEC 5.2.1 condition 3, 5.7; DECISIONS BU-278), evaluated once per visit (StorageWalk; `run`, its
-    // entries) for the position's untie and what the walk goes past it to (Position, Reach, RawReach): a pair layer's is Exclusive where it
-    // is invariant (admits an exclusive case), else Shared; a raw layer's its entry's (StepOf); an rc or arc handle's Shared (EntryStep);
+    // The step of a Type's own layer (DECISIONS BU-278), evaluated once per visit (StorageWalk; `run`, its
+    // entries) for the position's untie and what the walk goes past it to (Position, Reach): a pair layer's is Exclusive where it
+    // is invariant (admits an exclusive case), else Shared; an rc or arc handle's Shared (EntryStep);
     // any other Type's its first entry's (a borrow's Shared or Exclusive), Inline where it has none.
     private HoldStep VisitStep(BoundType type, HeldRange run)
     {
@@ -515,77 +503,7 @@ public sealed partial class Binding
             return HoldStep.Inline;
         }
 
-        var first = this.retentionHeld[run.Start];
-        return (first.Flags & HoldFlags.Raw) != 0 ? first.Step : EntryStep(first);
-    }
-
-    // A raw layer, by its entry's step (`step`, VisitStep's; SPEC 5.2.1 condition 3, 5.7), which its holding instance decides wherever the
-    // walk meets it (SPEC 5.7's positions: a Field, a Tuple or fixed-array element there, a Case payload; 15.6.4 "a Tuple element, an
-    // Option payload, a Field or a Type argument included"; PLAN G583; the walk meets the layers a value holds at its own address by
-    // ByValue). Past a `raw{own}` layer (Own) its content, stored content of the holding value (SPEC 5.7,
-    // 15.3.5), a part the holder holds by value beside the layer, so at the layer's own depth: for the output fold what it admits
-    // (Admitted); for the input fold each Type it states, in the holder's state (OwnContent). Past any other (Address, a layer stating no
-    // Origin) neither fold walks anything: it is no borrow, so what lies past it, a raw argument's pointee included, is no storage of the
-    // output and no source (SPEC 15.6.4: "a raw argument retains nothing, however many raw layers it has").
-    private void RawReach(OriginPremiseEnvironment environment, BoundType type, StorageAt at, HeldRange run, HoldStep step)
-    {
-        if (step != HoldStep.Own)
-        {
-            return;
-        }
-
-        var signature = this.SignaturePast(at.Signature, type, this.retentionHeld[run.Start]);
-        var below = at with { Written = null, Holder = null, Signature = signature };
-        if (at.Storage == NoStorage)
-        {
-            this.OwnContent(environment, run, below with { Signature = null });
-            return;
-        }
-
-        this.Admitted(environment, run, below);
-    }
-
-    // A `raw{own}` layer's content (row 13's entries) for the input fold: each Type it states, read as a part the holder holds by value
-    // in the holder's state (SPEC 5.7: stored content of the holding value; 15.6.4 "a part it holds by value"), whatever position of the
-    // holder the layer is at. The AnyOf entry states no Type.
-    private void OwnContent(OriginPremiseEnvironment environment, HeldRange run, StorageAt at)
-    {
-        for (var i = run.Start; i < run.End; i++)
-        {
-            this.StorageWalk(environment, this.retentionHeld[i].Part, at);
-        }
-    }
-
-    // What a `raw{own}` layer of a stored part admits (row 13's entries, SPEC 5.2.1 Calls, 15.6.4), for the output fold: its pointee and each
-    // Type it states in the same storage; an AnyOf entry, the write fact: any value at each Origin argument's node (a position of no Type), in the
-    // Abstract storage, what such a value may refer to, wherever the walk meets the layer (HiddenWritable), and in the same storage where
-    // the walk writes it (a by-value holder's own content is the callee's; PLAN G963), inside the holder's own storage, so in untie None (R1:
-    // the holder's own content unties no result; O-529 (a)). The input fold reads that content as parts the holder holds by value
-    // (OwnContent).
-    private void Admitted(OriginPremiseEnvironment environment, HeldRange run, StorageAt at)
-    {
-        at = at with { Untie = RetentionUntie.None };
-        for (var i = run.Start; i < run.End; i++)
-        {
-            if (this.retentionHeld[i].Holds != HoldContent.AnyOf)
-            {
-                this.StorageWalk(environment, this.retentionHeld[i].Part, i == run.Start ? at : at with { Signature = Below(at.Signature, null) });
-                continue;
-            }
-
-            var arguments = this.HiddenWritable(at) ? AnyOfOrigins(this.retentionHeld[i].Holder!) : [];
-            for (var j = 0; j < arguments.Count; j++)
-            {
-                var node = this.PremiseNode(environment, arguments[j]);
-                this.storagePositions.Add((AbstractStorage, node, null, null, RetentionUntie.None, PositionReads.Any));
-                this.storageTargets.Add((AbstractStorage, node, null, null, PositionReads.Any));
-                if (at.Targets >= 0)
-                {
-                    this.storagePositions.Add((at.Storage, node, null, null, RetentionUntie.None, PositionReads.Any)); // The holder's own content: the callee's own where it is (PLAN G963).
-                    this.storageTargets.Add((at.Storage, node, null, at.Signature, PositionReads.Any));
-                }
-            }
-        }
+        return EntryStep(this.retentionHeld[run.Start]);
     }
 
     // What a layer refers to. For the output fold: the storage past it where the call may write through it (the root from before the
@@ -644,7 +562,7 @@ public sealed partial class Binding
     // what the values stored in a slot carry (StoredWalk; the one storage of no Type past the fixed ones).
     private bool Whole(int storage) => storage == ResultStorage || (storage > ResultStorage && this.storageTypes[storage] is null);
 
-    // Whether what a part hides (an abstract part's storage, what a value an AnyOf content holds may refer to) is storage the call may
+    // Whether what an abstract part hides is storage the call may
     // write: in every state of an output's walk from a storage the call writes (an input's, or the result's walked as an Own root,
     // ResultWrites, kept for its Limit and `deep` reads alone until the main result walk publishes every bound root of the result:
     // PLAN open issue, F's RC-F18 item 2), which meets none past a shared layer, whether or not the part is a position (SPEC 15.6.4 route 2;
@@ -653,9 +571,8 @@ public sealed partial class Binding
     private bool HiddenWritable(in StorageAt at) => at.Storage != NoStorage && !this.Whole(at.Storage);
 
     // A value's parts held by value (StorageWalk; `run`, its entries; HeldByValue, which meets an rc or arc payload in the input fold only,
-    // Reach), walked in the same state with the Type each part's declaration writes there and the instance holding it; a Type argument,
-    // which has no address (a Loan entry), brings the output fold only targets. A `raw{own}` layer among them is walked as any part, its
-    // content read past it (RawReach).
+    // Reach), walked in the same state; a Type argument,
+    // which has no address (a Loan entry), brings the output fold only targets.
     private void Parts(OriginPremiseEnvironment environment, BoundType type, StorageAt at, HeldRange run)
     {
         var declared = this.DeclaredRun(at.Signature, type, run);
@@ -665,11 +582,7 @@ public sealed partial class Binding
             if (this.HeldByValue(type, part))
             {
                 var signature = this.DeclaredPart(at.Signature, declared, run, i);
-                var holder = type.Kind == BoundTypeKind.Closure ? at.Holder : part.Holder; // A binding lies in the storage holding the Closure.
-                var below = at with
-                {
-                    Written = part.Written, Holder = holder, Depth = at.Depth + 1, Signature = signature,
-                };
+                var below = at with { Depth = at.Depth + 1, Signature = signature };
                 if (at.Storage > ResultStorage && !this.Whole(at.Storage) && this.Parametric(signature) && !this.Parametric(at.Signature))
                 {
                     below = below with { Storage = this.StorageOf(signature!) }; // The T part of a mixed storage: its own entry (PLAN G935 R1.2).
@@ -679,7 +592,7 @@ public sealed partial class Binding
             }
             else if (part.Step == HoldStep.Loan && part.Part is { } argument)
             {
-                var held = this.HeldRun(argument, null, null, this.retentionViews.Instantiated, out _);
+                var held = this.HeldRun(argument, this.retentionViews.Instantiated, out _);
                 var reads = this.LayerReads(held);
                 this.retentionHeld.RemoveRange(held.Start, held.End - held.Start);
                 this.Targets(environment, argument, at.Targets, at.Signature, reads);
@@ -690,7 +603,7 @@ public sealed partial class Binding
     }
 
     // A position: its Value tests, one per node naming the Type's own layer or its Origin arguments (an abstract part's carrier node), each
-    // with the Type its fit reads (the position's own; SPEC 5.7: a `raw{own}` layer reads as itself, what it admits being its entries')
+    // with the Type its fit reads (the position's own)
     // and the walked signature's declared Type there, and its own Origins as targets; whether a node names it. The storage an abstract part hides is the visit's (StorageWalk). A position in the binding of the callee's kept abstract
     // Type (Hides) is tested in the callee's terms (Binding.Retention.Rows.cs, Storages), so it has no target: the binding's Origins are
     // the caller's. Each test is with its untie (the visit's state lowered by the layer's step, where OwnNodes says the node's value states
@@ -760,7 +673,7 @@ public sealed partial class Binding
             return;
         }
 
-        var run = this.BodyRun(type, null, null, this.retentionViews.Instantiated, out _);
+        var run = this.BodyRun(type, this.retentionViews.Instantiated, out _);
         var leaf = true;
         for (var i = run.Start; i < run.End; i++)
         {
@@ -1032,7 +945,7 @@ public sealed partial class Binding
     // admitting only borrows, a Slice or a UniqSlice).
     private bool Refers(BoundType type)
     {
-        var run = this.HeldRun(type, null, null, this.retentionViews.Instantiated, out _);
+        var run = this.HeldRun(type, this.retentionViews.Instantiated, out _);
         var refers = run.End > run.Start;
         for (var i = run.Start; refers && i < run.End; i++)
         {
@@ -1043,8 +956,7 @@ public sealed partial class Binding
         return refers;
     }
 
-    // What a run's layer refers to, through which a borrow of it is formed (SPEC 15.6.3; a raw layer stating an Origin retains as the borrow
-    // that Origin belongs to would, SPEC 5.7), and whether it is exclusive (invariant in its referent, SPEC 15.3.5: a pair layer by any
+    // What a run's layer refers to, through which a borrow of it is formed (SPEC 15.6.3), and whether it is exclusive (invariant in its referent, SPEC 15.3.5: a pair layer by any
     // admitted case); null for any other. The entry, which Holds reads as its question; a pair layer's is its first, Owned where the object
     // of any admitted case may be a derived one (HoldContent.Owned).
     private Hold? Referent(HeldRange run, out bool exclusive)
@@ -1066,7 +978,7 @@ public sealed partial class Binding
     // Referent of a Type's own layer, read in `view`: null for a Type with no borrow layer and for a referent Binding did not bind.
     private Hold? BorrowLayer(BoundType type, RetentionView view, out bool exclusive)
     {
-        var run = this.BodyRun(type, null, null, view, out _);
+        var run = this.BodyRun(type, view, out _);
         var layer = this.Referent(run, out exclusive);
         this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);
         return layer;
@@ -1107,10 +1019,10 @@ public sealed partial class Binding
     // and removes it, each entry read in `view` (ViewEntries). At Binding's Limit, none, and false:
     // the verdict of a struct's or enum's storage is asked here, its one reader (PLAN G1854). Pure in its parameters: it reads no
     // retentionViews and sets no retentionLimit.
-    private HeldRange HeldRun(BoundType type, BoundType? written, BoundType? holder, RetentionView view, out bool complete)
+    private HeldRange HeldRun(BoundType type, RetentionView view, out bool complete)
     {
         var start = this.retentionHeld.Count;
-        complete = !this.Holdings(type, written, holder, this.retentionHeld) || this.Readable(type, this.PrepareTypeStorage(type));
+        complete = !this.Holdings(type, this.retentionHeld) || this.Readable(type, this.PrepareTypeStorage(type));
         this.retentionHeld.RemoveRange(start, complete ? 0 : this.retentionHeld.Count - start);
         this.ViewEntries(start, view);
         return new(start, this.retentionHeld.Count);
@@ -1122,13 +1034,13 @@ public sealed partial class Binding
     // Compose's links too.
     private HeldRange FormRun(BoundType type, RetentionView view, out bool complete)
     {
-        var run = this.HeldRun(type, null, null, view, out complete);
+        var run = this.HeldRun(type, view, out complete);
         if (view.Premises is { } premises)
         {
             this.PremiseForms(type, premises, this.retentionPremiseForms);
             foreach (var form in this.retentionPremiseForms)
             {
-                this.retentionHeld.Add(new(form, HoldStep.Inline, HoldContent.Its, default, null, null));
+                this.retentionHeld.Add(new(form, HoldStep.Inline, HoldContent.Its, default));
             }
 
             this.retentionPremiseForms.Clear();
@@ -1138,19 +1050,19 @@ public sealed partial class Binding
     }
 
     // HeldRun of a value a contract reads as its body sees it (BodySees); a Closure whose environment does not substitute is the Limit.
-    private HeldRange BodyRun(BoundType type, BoundType? written, BoundType? holder, RetentionView view, out bool complete)
+    private HeldRange BodyRun(BoundType type, RetentionView view, out bool complete)
     {
         var sees = this.BodySees(type);
         this.retentionLimit |= sees is null;
-        return this.HeldRun(sees ?? type, written, holder, view, out complete);
+        return this.HeldRun(sees ?? type, view, out complete);
     }
 
     // HeldRun's sibling over a struct's or enum's stored entries (StoredHoldings), appended to retentionHeld and read in `view`
     // (ViewEntries); false at Binding's Limit.
-    private bool StoredRun(BoundType type, BoundType? holder, RetentionView view)
+    private bool StoredRun(BoundType type, RetentionView view)
     {
         var start = this.retentionHeld.Count;
-        this.StoredHoldings(type, holder, this.retentionHeld);
+        this.StoredHoldings(type, this.retentionHeld);
         var complete = this.Readable(type, this.PrepareTypeStorage(type));
         this.ViewEntries(start, view);
         return complete;
@@ -1280,7 +1192,7 @@ public sealed partial class Binding
     }
 
     // A run's entries from `start` in `view` (HeldRun, StoredRun): each part as the view forms it (InView). An abstract entry's Part is the Type
-    // that was asked, read already; Written and Holder stay the declaration's.
+    // that was asked, read already.
     private void ViewEntries(int start, RetentionView view)
     {
         this.CaseEntries(this.retentionHeld, start, view.Cases);
@@ -1326,16 +1238,15 @@ public sealed partial class Binding
     }
 
     // The walk's state at a Type (StorageWalk; DECISIONS R4-M154, r2.3). For the output fold: the storage (-1 before the root, NoStorage
-    // in an input fold's walk) and whether the call writes there; the Type the stored part's declaration writes there and the instance
-    // holding it (what a `raw{own}` layer admits); the depth; the walked signature's declared Type at the position (Signature,
+    // in an input fold's walk) and whether the call writes there; the depth; the walked signature's declared Type at the position (Signature,
     // DECISIONS BU-113: inside the binding of an abstract Type of the walked function's own declaration that abstract Type, Below; in a
     // Closure's environment the binding's own Type, its declared one, as a struct's Field has its own, SPEC 15.8.2, BU-60, PLAN G2464; null
     // inside another Type parameter's image and below a part whose declared counterpart differs), and whether the walk is already inside
     // that kept Type's binding (Bound: below its root, whose storage takes the callee's-terms rows, storageBound); and the walk's untie (Untie, R2:
-    // Writable from an output's root, ReadOnly past a layer the walk does not write, Past; None inside a `raw{own}` storage, Admitted;
+    // Writable from an output's root, ReadOnly past a layer the walk does not write, Past;
     // an input fold's None, unread). For the input fold, its own state (Source).
     private readonly record struct StorageAt(
-        int Storage, bool Writable, BoundType? Written, BoundType? Holder, int Depth, SourceAt Source, RetentionUntie Untie,
+        int Storage, bool Writable, int Depth, SourceAt Source, RetentionUntie Untie,
         BoundType? Signature = null, bool Bound = false)
     {
         // The storage a visit in this state names positions and targets of: the written storage of an output's walk, whose state is
@@ -1343,17 +1254,11 @@ public sealed partial class Binding
         internal int Targets => this.Writable && this.Storage >= 0 ? this.Storage : -1;
 
         // An output's walk from a storage.
-        internal static StorageAt Output(int storage, bool writable) => new(storage, writable, null, null, 0, new(-1, Held: false, -1, 0), RetentionUntie.Writable);
+        internal static StorageAt Output(int storage, bool writable) => new(storage, writable, 0, new(-1, Held: false, -1, 0), RetentionUntie.Writable);
 
         // An input fold's walk from input `input`'s own value.
-        internal static StorageAt Input(int input) => new(NoStorage, false, null, null, 0, new(input, Held: true, -1, 0), RetentionUntie.None);
+        internal static StorageAt Input(int input) => new(NoStorage, false, 0, new(input, Held: true, -1, 0), RetentionUntie.None);
     }
-
-    // A position of the hold walk as its declaration states it (Hold, Held; storageHolds): the Type there, the Type a struct's Field or
-    // an enum's Case payload declares there while it is a Tuple, a fixed array or a raw layer (Written), the instance holding it
-    // (Holder, whose case a declared slot's step reads), and the walked signature's declared Type there (Signature, as StorageAt's:
-    // DECISIONS BU-113; null where none pairs). A Type of null is storage no Type states.
-    private readonly record struct HoldAt(BoundType? Type, BoundType? Written, BoundType? Holder, BoundType? Signature = null);
 
     // The input fold's state at a Type (StorageAt): the input (-1 in an output's walk), whether the Type is held by value from the input or
     // reached through a layer, the node of the layer above (Related), the path's id (its reduced prefix, Revision 10) and whether a layer above
