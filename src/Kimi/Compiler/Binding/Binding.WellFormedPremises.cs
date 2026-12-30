@@ -114,7 +114,7 @@ public sealed partial class Binding
         internal BindingSymbol? Layer { get; init; } // The clause's own, or the pair whose own layer stores the relation (OriginRelation.Layer).
 
         // The stored end in the callee's terms, or null: an end read without a pattern end is the callee's where the bound projection names it
-        // (Names). Only a call's solve asks (CallBound), whose binding still holds the callee's Origin; the walk itself names none,
+        // (Names). Only a solve asks, a call's (CallBound) and a construction's (JoinOwnerBounds), whose binding still holds the callee's Origin; the walk itself names none,
         // since its rows after the solve would skip a pattern end that the definition proves, though it is the caller's in a recursive call.
         internal BoundOrigin? Stored => this.Longer ?? (this.Projection is { } projection && Names(projection, this.Value) ? this.Value : null);
 
