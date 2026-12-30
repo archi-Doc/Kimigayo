@@ -1,0 +1,63 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using Xunit;
+
+namespace XunitTest;
+
+// SPEC 8.2.3, 15.3.6, 15.4.4, 15.6.5 (PLAN G2298): a premise says what a part of a holder is at the holder's Origin; the holder stands in a `let`, whose Type names the local's own region.
+public partial class TypeIdentityTest
+{
+    // Known states what its part is; Case leaves it to the bodies that use it.
+    private const string PartKinds = """
+        contract Kind
+            associate Part{origin s}
+            func size(part: Self.Part{s}, y: ref{origin s}/i32) -> i32
+        struct Word
+            Self is Kind
+            associate Part{origin s} is ref{s}/i32
+            public func size(part: ref{origin s}/i32, y: ref{s}/i32) -> i32 => part@follow
+        struct Case<P> {origin a}
+            P is Kind
+            public let part: P.(Kind).Part{a}
+            public init(part: P.(Kind).Part{a}) => self.part = part@move
+        struct Known<P> {origin a}
+            P is Kind
+            P.(Kind).Part{a} is ref{a}/i32
+            public let part: P.(Kind).Part{a}
+            public init(part: P.(Kind).Part{a}) => self.part = part@move
+        func read(r: ref/i32) -> i32 => r@follow
+        func ever(r: ref{static}/i32) -> i32 => r@follow
+
+        """;
+
+    // Takes the part out of the holder and reads it, gives it back or hands it to the part's own function; what is then asked of it at `static` is refused, for the holder's Origin is a.
+    [Theory]
+    [InlineData("Case", "read(d.part@move)", "i32", "")]
+    [InlineData("Case", "d.part@move", "ref{a}/i32", "")]
+    [InlineData("Case", "P.size(d.part@move, y)", "i32", "")]
+    [InlineData("Known", "P.size(d.part@move, y)", "i32", "")]
+    [InlineData("Case", "ever(d.part@move)", "i32", "UnprovenOriginRelation_Kd: return ever(d.part@move)")]
+    [InlineData("Known", "ever(d.part@move)", "i32", "UnprovenOriginRelation_Kd: return ever(d.part@move)")]
+    [InlineData("Case", "d.part@move", "ref{static}/i32", "UnprovenOriginRelation_Kd: return d.part@move")]
+    public void APartTakenOutOfALetIsWhatThePremiseSays(string holder, string result, string type, string records)
+    {
+        var program = PartKinds +
+            $"func open<P>(c: {holder}<P>{{origin a}}, y: ref{{a}}/i32) -> {type}\n    P is Kind\n    P.(Kind).Part{{a}} is ref{{a}}/i32\n    let d = c@move\n    return {result}\n" +
+            $"public func main()\n    let n = 7\n    let r = open<Word>({holder}<Word>.init(n@ref), n@ref)\n";
+        CompilationTestHelper.AssertRecordsAtLines($"{holder}: {result}", program, records);
+    }
+
+    // SPEC 15.6.1, 15.6.4: x0 makes the call's Origin z `static`, where V{z, static} has another form, X{static}. The fit of x1 is still judged between the two Types that applicability compared, by their Origins.
+    [Theory]
+    [InlineData("{e}", "V{e, static}", "{origin e}", "UnprovenOriginRelation_Kd: h<T>(x0, x1, q)")]
+    [InlineData("{static}", "V{static, static}", "{static}", "")]
+    [InlineData("{static}", "X{static}", "{static}", "")]
+    public void ACallJudgesTheTypesThatApplicabilityCompared(string first, string second, string third, string records)
+    {
+        const string Kinds = "contract Fam\n    associate X{origin a}\n    associate V{origin a, origin b}\n    associate Z{origin a}\n" +
+            "contract Full: Fam\n    associate Fam.X{origin o} is Self.(Fam).V{o, o}\n    associate Fam.Z{_} is Self.(Fam).X{static}\n" +
+            "func h<T>(x0: ref/T.(Fam).Z{z}, x1: ref/T.(Fam).V{z, static}, q: ref{origin z}/i32) -> ()\n    T is Full\n    ()\n";
+        var program = Kinds + $"func g<T>(x0: ref/T.(Fam).Z{first}, x1: ref/T.(Fam).{second}, q: ref{third}/i32) -> ()\n    T is Full\n    h<T>(x0, x1, q)\npublic func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines($"{second} at {third}", program, records);
+    }
+}
