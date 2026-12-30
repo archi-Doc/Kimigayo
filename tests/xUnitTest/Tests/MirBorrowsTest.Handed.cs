@@ -2771,6 +2771,28 @@ public sealed partial class MirBorrowsTest
             Records(LendsByALaw(
                 "associate Mark|associate Tag{origin a}|associate Hand{origin a} is Out<Self.(Office<B>).Tag{a}, B> for ref{a}/Self.(Office<B>).Mark", string.Empty, "T.(Office<@>).Tag{static}", clause, put, given + "T.(Office<@>).Tag{static}", "y@follow[0]@ref")));
 
+    // SPEC 8.5.3, 8.5.4: a family of two Origins that the parts of another family mirror. Its laws are read at some 600 applications, each once, whatever a law calls its parameters: matched
+    // again under each of their names, they passed the bound, and the call of `straight`, which gives the second of two numbers, was a limit.
+    [Theory]
+    [InlineData("    let n = r@follow\n    y = 8\n", "")]
+    [InlineData("    y = 8\n    let n = r@follow\n", "ComparisonLoanConflict_Kd y = 8")]
+    public void AMirroredFamilyBelowAFamilyStaysWithinTheBound(string end, string records)
+        => Assert.Equal(records, Records(
+            "contract Picker\n    associate Out{origin a, origin b}\n    func pick(self: ref/Self, x: ref{origin a}/i32, y: ref{origin b}/i32) -> Self.(Picker).Out{a, b}\n" +
+            "contract Mirror<U>: Picker\n    U is Picker\n    associate Picker.Out{origin o, origin p} is U.(Picker).Out{p, o}\n" +
+            "contract Holder\n    associate Part{origin q} is Picker\n    func part(self: ref/Self, x: ref{origin q}/i32) -> Self.(Holder).Part{q}\n" +
+            "contract Straight<U>: Picker\n    U is Holder\n    associate Picker.Out{origin o, origin p} is U.(Holder).Part{o}.(Picker).Out{o, p}\n" +
+            "contract Mirrored<X>: Holder\n    X is Picker\n    associate Holder.Part{_} is Mirror<X>\n" +
+            "func straight<T, U, X>(t: ref/T, x: ref{origin a}/i32, y: ref{origin b}/i32) -> X.(Picker).Out{b, a}\n    T is Straight<U>\n    U is Mirrored<X>\n    let r = t.pick(x, y)\n    return r@move\n" +
+            "struct First\n    Self is Picker\n    associate Picker.Out{origin o, _} is ref{o}/i32\n    public init() => ()\n" +
+            "    public func pick(self: ref/Self, x: ref{origin a}/i32, y: ref{origin b}/i32) -> ref{a}/i32 => x\n" +
+            "struct Last\n    Self is Mirror<First>\n    associate Picker.Out{_, origin p} is ref{p}/i32\n    public init() => ()\n" +
+            "    public func pick(self: ref/Self, x: ref{origin a}/i32, y: ref{origin b}/i32) -> ref{b}/i32 => y\n" +
+            "struct Hall\n    Self is Mirrored<First>\n    associate Holder.Part{_} is Last\n    public init() => ()\n    public func part(self: ref/Self, x: ref{origin q}/i32) -> Last => Last.init()\n" +
+            "struct Plain\n    Self is Straight<Hall>\n    associate Picker.Out{_, origin p} is ref{p}/i32\n    public init() => ()\n" +
+            "    public func pick(self: ref/Self, x: ref{origin a}/i32, y: ref{origin b}/i32) -> ref{b}/i32 => y\n" +
+            $"public func main() -> ()\n    var y: i32 = 7\n    let x: i32 = 3\n    let r = straight<Plain, Hall, First>(Plain.init()@ref, x@ref, y@ref)\n{end}"));
+
     // A Loan that `write` is given with `value` and may put into `k` by a law of Office or Desk, whose own statements are `office` and `desk`; `late` says that `named` is the slot's Type.
     private static string LendsByALaw(string office, string desk, string slot, string clause, string put, string named, string value)
     {

@@ -575,6 +575,17 @@ public sealed partial class Binding
             return true;
         }
 
+        var start = this.familyParameters.Count;
+        this.Number(fact);
+        var names = (BoundType?[])[fact.Kind == ConstraintKind.TypeIdentity || constraints.Holds(fact) ? fact.Subject : null, RequiredBy(fact)];
+        var read = this.ReadPremise(fact, [.. names.OfType<BoundType>().Select(constraints.Stated)], start, scope, handed);
+        this.retentionFacts.Add(fact);
+        return read;
+    }
+
+    // Gives the parameters of the families that `fact` names those of the walk, in the order in which they stand (familyParameters, familyOrigins).
+    private void Number(BoundConstraint fact)
+    {
         var (start, forming) = (this.familyParameters.Count, this.formingBody);
         this.formingBody = default; // As ClauseOver. The subject's first family has the first parameters, so laws below one family agree on it.
         foreach (var origin in (BoundOrigin[])[.. Enumerable.Reverse(this.NamedOrigins(fact.Subject).ToArray()), .. this.NamedOrigins(RequiredBy(fact))])
@@ -587,10 +598,6 @@ public sealed partial class Binding
         }
 
         this.formingBody = forming;
-        var names = (BoundType?[])[fact.Kind == ConstraintKind.TypeIdentity || constraints.Holds(fact) ? fact.Subject : null, RequiredBy(fact)];
-        var read = this.ReadPremise(fact, [.. names.OfType<BoundType>().Select(constraints.Stated)], start, scope, handed);
-        this.retentionFacts.Add(fact);
-        return read;
     }
 
     // What a premise names (a supplied one is about its subject and does not name it), and its callables, once, at the Origins that stand behind `start` for
@@ -613,21 +620,28 @@ public sealed partial class Binding
 
         if (law)
         {
-            var parts = new HashSet<BoundType>(ReferenceEqualityComparer.Instance);
-            foreach (var type in (BoundType?[])[fact.Subject, RequiredBy(fact)])
+            // One that is a law but for the names of its parameters is read, for it may meet another there, but applies nowhere that the law does not.
+            this.Number(fact);
+            var form = this.familyParameters.Count == start ? fact : this.ConstraintAt(fact, this.familyParameters[start].Binder!, [], this.FamilyImages(start));
+            this.LeaveFamily(start);
+            if (!this.retentionLaws.Exists(x => ReferenceEquals(x.Form, form)))
             {
-                if (type is not null)
+                var parts = new HashSet<BoundType>(ReferenceEqualityComparer.Instance);
+                foreach (var type in (BoundType?[])[fact.Subject, RequiredBy(fact)])
                 {
-                    this.Parts(type, scope, parts.Add);
+                    if (type is not null)
+                    {
+                        this.Parts(type, scope, parts.Add);
+                    }
                 }
-            }
 
-            if (!parts.All(x => this.MayForm(x, scope)))
-            {
-                return true; // No body names what the law speaks of there.
-            }
+                if (!parts.All(x => this.MayForm(x, scope)))
+                {
+                    return true; // No body names what the law speaks of there.
+                }
 
-            this.retentionLaws.AddRange(parts.Where(x => x.Kind == BoundTypeKind.AssociatedProjection && x.OriginArguments.Any(this.NamesFamilyParameter)).Select(x => new HandedLaw(fact, names, x)));
+                this.retentionLaws.AddRange(parts.Where(x => x.Kind == BoundTypeKind.AssociatedProjection && x.OriginArguments.Any(this.NamesFamilyParameter)).Select(x => new HandedLaw(fact, form, names, x)));
+            }
         }
 
         foreach (var type in names)
@@ -645,7 +659,7 @@ public sealed partial class Binding
 
     // SPEC 8.5.3, 8.5.4: a law read at each application that something names of a family that it speaks of: a named projection of the same subject gives the
     // parameters that stand in the law's part the Origins that stand there. A family below another one is met when the law has been read at that one's
-    // application, whose projections name it. False as HandedContract, or past SupplyLimit of them (`applied`): laws that permute their parameters name
+    // application, whose projections name it. False as HandedContract, or past SupplyLimit readings (`applied`): laws that permute their parameters name
     // n! applications.
     private bool HandedApplications(HandedLaw law, BindingScope scope, List<HandedCallable> handed, ref int applied)
     {
@@ -669,9 +683,13 @@ public sealed partial class Binding
                 }
             }
 
-            if (one && other && (++applied > SupplyLimit || !this.ReadPremise(law.Fact, law.Names, start, scope, handed)))
+            if (one && other)
             {
-                return false;
+                var read = this.retentionFacts.Count;
+                if (!this.ReadPremise(law.Fact, law.Names, start, scope, handed) || (applied += this.retentionFacts.Count - read) > SupplyLimit)
+                {
+                    return false;
+                }
             }
 
             this.LeaveFamily(start);
@@ -2243,9 +2261,9 @@ public sealed partial class Binding
     // that followed it need not end.
     private sealed record EvidenceSupply(BoundConformance Identity, int Height, EvidenceSupply? Outer);
 
-    // A law as HandedSignatures' walk has read it: the Types that it names, a family's projection in it at a parameter, and how many of the Types named at
-    // that part's form without Origins it has met (HandedApplications).
-    private sealed record HandedLaw(BoundConstraint Fact, BoundType[] Names, BoundType Part)
+    // A law as HandedSignatures' walk has read it; it with its own numbers for its parameters (Number); the Types that it names; a family's projection in it at
+    // a parameter; and how many of the Types named at that part's form without Origins it has met (HandedApplications).
+    private sealed record HandedLaw(BoundConstraint Fact, BoundConstraint Form, BoundType[] Names, BoundType Part)
     {
         internal int Read { get; set; }
     }
