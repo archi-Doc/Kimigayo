@@ -103,11 +103,12 @@ public sealed partial class Binding
     // or a requirement) under its call's Subst, an Item's function under SubstOfItem, a Closure under its context, its definition's Types being
     // `stated`. None is asked for one with no substitution, whose Types are its own (InView forms them in its own scope), and where those scopes
     // identify no Type (TyCtxt.InstanceView). A Function value and an abstract F have no declaration; their signature is in the terms of the scope that hands them.
-    // Identities: each declared Type-identity fact of the scopes, then each abstract Type that the contract states with its form there
-    // (StatedClasses), since what `T is C` supplies applies to every projection a query needs, however deep, and no list of facts holds
-    // it; never what a use in the body supplied (PLAN G3285). A contract states its own Types (`stated`: its inputs, its result, what
+    // Identities: each Type-identity fact that a declaration of the scopes obtains directly (ConstraintEnvironment.Obtains), then each abstract Type
+    // that the contract states with its form there (StatedClasses): one farther away names Types that the contract does not state. A contract states its own Types (`stated`: its inputs, its result, what
     // the callables that it hands name), the facts' sides, each part that one of them stores (to StorageBound, and none of a Type past its
     // storage's Limit) and what a form shows, at any depth.
+    // Supplied: what the premises at any depth say besides of a Type that the contract states, `W.(Sub).Part.(Src).Item is S` (IdentityClasses.Naming): of a
+    // handed requirement they are names of its contract too (WithWays); the contract itself states no such projection, and no other reader has them.
     // The call proves an identity whatever Origins its solve fixes: the caller's `W.(Fam).View{c}` is another application than the instance's
     // `W.(Fam).View{o1}`, and no premise of the caller names o1. So each side is read in the callee's scope, where it is written, and its
     // image in `premises`. The images are one Type, so they are one at each same place below a common constructor too: an abstract part is
@@ -121,12 +122,14 @@ public sealed partial class Binding
         var met = new HashSet<(BoundType, BoundType)>();
         for (var scope = own; scope is not null; scope = scope.Parent)
         {
-            for (var i = 0; scope.Constraints is { } constraints && i < constraints.DeclaredIdentityFacts.Count; i++)
+            for (var i = 0; scope.Constraints is { } constraints && i < constraints.IdentityFacts.Count; i++)
             {
-                var (subject, required) = (constraints.DeclaredIdentityFacts[i].Subject!, constraints.DeclaredIdentityFacts[i].RequiredType!);
-                forms.Identities.Add((subject, required));
-                State(subject, 0);
-                State(required, 0);
+                if (constraints.IdentityFacts[i] is { Subject: { } subject, RequiredType: { } required } fact && constraints.Obtains(fact))
+                {
+                    forms.Identities.Add((subject, required));
+                    State(subject, 0);
+                    State(required, 0);
+                }
             }
         }
 
@@ -168,6 +171,7 @@ public sealed partial class Binding
             }
         }
 
+        forms.Supplied.AddRange((classes?.Naming(asked) ?? []).Where(type => !asked.Contains(type)).Select(type => (type, Form(type))));
         return forms;
 
         BoundType Form(BoundType type) => this.ClassForm(this.ContractType(type, own), classes!);
@@ -440,10 +444,10 @@ public sealed partial class Binding
     // Whether the premises of the use supply Copy for an abstract part (SPEC 3.5, 15.6.4 route 2; PLAN G2560). In a Copy value every exclusive
     // layer lies below a shared borrow, through which nothing is written, or past a raw layer, which adds no reach, so the part reaches no
     // storage that a call may write; its own slot stays a position. Asked of the part itself, never of the Type that carries it (a carrier
-    // that is Copy may have a projection that is not). An abstract part is Copy only by a premise, so its rows alone are read (RowsRefine): no
+    // that is Copy may have a projection that is not). An abstract part is Copy only by a premise, so its rows alone are read (Supply): no
     // Type is formed, and a limit they were cut at leaves the part as it was. The premises are those of the scope that wrote the part
     // (an instance's: retentionWriter), so a callable gives one answer where it is called and where it is handed.
-    private bool CopyPart(BoundType part, BindingScope scope) => this.RowsRefine(part, this.Library.Copy, scope, out _);
+    private bool CopyPart(BoundType part, BindingScope scope) => this.Supply(this.Proposition(part, this.Library.Copy), scope).Positive;
 
     // What a Type's entries reach, by the first: a pair layer's one reading, until U3b reads its cases (G416 D2); what a borrow refers to
     // and, for the output fold, an rc or arc handle (Past, written where the layer's step, VisitStep's, StepWrites: a shared layer, its

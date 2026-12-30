@@ -226,7 +226,7 @@ public sealed partial class Binding
             return operand;
         }
 
-        var admitted = this.AdmittedSemantics(whole, scope);
+        var admitted = this.BodyCases(whole, scope);
         foreach (var mode in SemanticsOrder)
         {
             if (admitted.Contains(mode) && this.CaseType(operand, [new(operand.Symbol!, mode)]) is var complete && this.SameStructuralPart(complete, target))
@@ -391,7 +391,7 @@ public sealed partial class Binding
                 return Complete(conversion, reference.Components[0]);
             }
 
-            if (TryPairLayer(reference, out _, out _))
+            if (TryPairLayer(reference, out var followed, out _))
             {
                 // SPEC 13.5.5: a pair layer is followed only when its admitted set lies in value or valueborrow.
                 if (this.FollowablePair(reference, scope, out var pairTarget) is not { } admitted)
@@ -401,7 +401,7 @@ public sealed partial class Binding
 
                 if (admitted == SemanticsMask.None)
                 {
-                    return this.RestOnEmptiedSet(conversion, scope);
+                    return this.RestOnEmptiedSet(conversion, followed, scope);
                 }
 
                 this.pairFollows[conversion] = admitted;
