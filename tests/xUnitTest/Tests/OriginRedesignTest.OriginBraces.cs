@@ -806,25 +806,20 @@ public partial class OriginRedesignTest
     [InlineData("struct S {origin s}\n    public let v: ref{t}/i32", "MissingOriginBinding_Kd")]
     public void ABraceHeaderDeclaresItsSlots(string source, string codes) => Assert.Equal(codes, Codes(source));
 
-    // SPEC 15.3.4: no Origin is named `own` or `origin`, so no slot is; a Name that begins so is free, but a header declares it. A
+    // SPEC 15.3.4: no Origin is named `origin`, so no slot is; a Name that begins so is free, and so is `own`, but a header declares it. A
     // Contract takes no header, whatever its braces hold.
     [Theory]
     [InlineData("struct H {own}", "ExpectedSyntax_Kd")]
-    [InlineData("struct H {owns}", "ExpectedSyntax_Kd")]
-    [InlineData("struct H {origin own}", "ExpectedSyntax_Kd")]
-    [InlineData("struct H {origin owns}", "")]
+    [InlineData("struct H {origin own}", "")]
     [InlineData("struct H {origin}", "ExpectedSyntax_Kd")]
     [InlineData("struct H {origins}", "ExpectedSyntax_Kd")]
     [InlineData("struct H {origin origin}", "ExpectedSyntax_Kd")]
     [InlineData("struct H {origin origins}", "")]
     [InlineData("enum H {own}\n    None", "ExpectedSyntax_Kd")]
-    [InlineData("enum H {owns}\n    None", "ExpectedSyntax_Kd")]
-    [InlineData("enum H {origin own}\n    None", "ExpectedSyntax_Kd")]
-    [InlineData("enum H {origin owns}\n    None", "")]
+    [InlineData("enum H {origin own}\n    None", "")]
     [InlineData("contract H {own}", "ExpectedSyntax_Kd")]
-    [InlineData("contract H {owns}", "ExpectedSyntax_Kd")]
     [InlineData("contract H", "")]
-    public void NoSlotIsNamedOwn(string source, string codes) => Assert.Equal(codes, Codes(source));
+    public void NoSlotIsNamedOrigin(string source, string codes) => Assert.Equal(codes, Codes(source));
 
     // SPEC 15.3.2, 23.1.2: a refused entry is the header's one record: the names that the header writes stay slots, and a check of the slots'
     // number rests on it.
@@ -849,11 +844,11 @@ public partial class OriginRedesignTest
     }
 
     [Theory]
-    [InlineData("struct S {own}\nfunc f(x: ref/i32, y: S{x}) => ()", "ExpectedSyntax_Kd")]
+    [InlineData("struct S {1}\nfunc f(x: ref/i32, y: S{x}) => ()", "ExpectedSyntax_Kd")]
     [InlineData("struct S {}\nfunc f(x: ref/i32, y: S{x}) => ()", "ExpectedSyntax_Kd")]
-    [InlineData("struct S<T> {own}\nfunc f(x: ref/i32, y: S<i32>{x}) => ()", "ExpectedSyntax_Kd")]
-    [InlineData("struct S {origin a}\n    public let v: ref{a}/i32\nstruct S {own}", "ExpectedSyntax_Kd")]
-    [InlineData("struct S {own}\nstruct U\nfunc f(x: ref/i32, y: U{x}) => ()", "ExpectedSyntax_Kd InvalidOriginBinding_Kd")]
+    [InlineData("struct S<T> {1}\nfunc f(x: ref/i32, y: S<i32>{x}) => ()", "ExpectedSyntax_Kd")]
+    [InlineData("struct S {origin a}\n    public let v: ref{a}/i32\nstruct S {1}", "ExpectedSyntax_Kd")]
+    [InlineData("struct S {1}\nstruct U\nfunc f(x: ref/i32, y: U{x}) => ()", "ExpectedSyntax_Kd InvalidOriginBinding_Kd")]
     [InlineData("struct S {origin a, 1}\nstruct S {origin a, origin b}\nfunc f(x: ref/i32, y: S{x, x}, z: S{a: x, b: x}) => ()", "ExpectedSyntax_Kd InvalidOriginBinding_Kd")]
     [InlineData("struct S {origin a, origin b}\nstruct S {origin a, 1}\nfunc f(x: ref/i32, y: S{x, x}, z: S{a: x, b: x}) => ()", "ExpectedSyntax_Kd InvalidOriginBinding_Kd")]
     public void ACheckOfTheSlotsRestsOnARefusedHeader(string source, string codes) => Assert.Equal(codes, Codes(source));

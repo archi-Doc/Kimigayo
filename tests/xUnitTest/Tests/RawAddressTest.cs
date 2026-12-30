@@ -182,7 +182,7 @@ public class RawAddressTest
         var c = MinimalEmissionTest.Analyze(Point + "public func main()\n    " + body);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var address = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FieldKoto>().Single(static x => x.NameKoto.IdentifierName == "address");
-        Assert.Null(address.TypeOf()!.RawOrigin);
+        Assert.Equal("raw/i32", Text(address.TypeOf()!));
     }
 
     private static string Text(BoundType type)

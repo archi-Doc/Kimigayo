@@ -499,7 +499,7 @@ public sealed partial class Binding
             {
                 var source = PartAt(call!, i);
                 var fit = this.PartTypeIn(enumeration.Payload[i], formed, scope) is { } stored
-                    ? this.FitArgument(source, this.ReadHolder(stored), scope, source.Location, out _) : CandidateApplicability.Pending;
+                    ? this.FitArgument(source, stored, scope, source.Location, out _) : CandidateApplicability.Pending;
 
                 // Only a misfit fails the check (Rd1); a payload whose Type is not yet known (Pending), or whose declared Type failed
                 // here, keeps it, as at a call argument.
@@ -520,11 +520,6 @@ public sealed partial class Binding
 
     private BoundType? BindEnumConstruction(Koto use, Koto reference, in ConstructionTarget target, InvocationKoto? call, BindingScope scope, BoundType? expected)
     {
-        if (call is not null)
-        {
-            HirTables.WriteHolderWrite(call, false); // SPEC 5.7: each binding writes the fact, false until its judgment (CompletePayloads).
-        }
-
         var symbol = target.Case;
         var enumeration = symbol.EnumCase!;
         if (reference is MemberAccessKoto && expected is not null && this.dependentChecks.TryGetValue((SourceRef.Written(use), expected), out var queried) &&
@@ -968,17 +963,14 @@ public sealed partial class Binding
         BoundType?[] adapted,
         SlotSet settled)
     {
-        var writes = false;
         for (var i = 0; i < payload.Length; i++)
         {
             var source = PartAt((InvocationKoto)use, i).Node!;
-            if (this.PartTypeIn(payload[i], result, scope) is not { } stored)
+            if (this.PartTypeIn(payload[i], result, scope) is not { } type)
             {
                 this.CompleteUntyped(use, payload[i]); // SPEC 23.1.2: a declared Type that failed here (KeptType) has its own record, on which the construction rests.
                 return false;
             }
-
-            var type = this.ReadHolder(stored); // SPEC 5.7: a Case holding `raw{own}` is constructed through no dereference.
 
             // SPEC 10.5.1: a payload checked against the expected Type that a probe prepared (a nested call or Case awaiting its call) is
             // checked at its payload Type, settled or not; any other settled payload is bound at it below (its independent binding with
@@ -1001,15 +993,6 @@ public sealed partial class Binding
 
             this.acquisitionFailure = null;
             var completed = fit == CandidateApplicability.Error ? null : this.PropagateBound(source, type) ?? this.BindNode(source, scope, type);
-
-            // SPEC 5.7 Writing a Field, 23.1.2 (DECISIONS R7-M195): the construction writes each payload's layers, so one putting a pointer
-            // in a layer makes it need an unsafe context (JudgeHolderWrite at the construction, its first such payload deciding; a payload
-            // that is no layer writes none, a failed part being no evidence: WritesHolder).
-            if (!writes)
-            {
-                writes = this.JudgeHolderWrite(stored, source, use);
-            }
-
             if (completed is null || this.PartFailed(source) ||
                 (type.Kind == BoundTypeKind.Function && completed is { Kind: BoundTypeKind.Closure or BoundTypeKind.FunctionItem } &&
                 !this.ErasePart(source, completed, type)))

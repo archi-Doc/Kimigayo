@@ -64,8 +64,7 @@ internal static partial class KimiLibraryCatalog
     internal static PublishedRow? Row(BindingSymbol? symbol)
         => symbol?.LibraryDeclaration is { } id && Index(ImplementationOf(id) ?? id) is >= 0 and var index ? Definitions[index].Row : null;
 
-    // SPEC 5.6, 5.7 (D14): the parameter whose argument's raw Origin, as stated before its fit, the operation's result Origin lies
-    // within (WithinRows); -1 for none.
+    // SPEC 5.6 (D14): the parameter within whose argument's storage the operation forms its result (WithinRows); -1 for none.
     internal static int Within(BindingSymbol? symbol)
     {
         foreach (var row in WithinRows)

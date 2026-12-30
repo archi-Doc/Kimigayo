@@ -19,7 +19,7 @@ public class LoanFieldTest
     // A holder of a raw pointer into what its Loan Field names, which lends a Type that no Type of the holder shows (PLAN G2594).
     private const string Window = "func inspect<T>(value: ref/T) => ()\nfunc consume<T>(value: T) => ()\nstruct Key\n    internal let p: raw/(Array<i64>)\n    public init() => self.p = null\n" +
         "struct Window {origin a}\n    internal let at: raw/(Array<i64>)\n    internal let loan: Loan<uniq{a}/Key>\n" +
-        "    public init(x: uniq{a}/Key)\n        self.at = x@follow.p\n        self.loan = Loan.init(x)\n" +
+        "    public init(x: uniq{a}/Key)\n        unsafe => self.at = x@follow.p\n        self.loan = Loan.init(x)\n" +
         "    public func items(self: uniq/Self) -> uniq{self}/Array<i64>\n        unsafe => return (*self.at)@uniq\n" +
         "    public func take(self: ref/Self) -> uniq{self}/Array<i64>\n        unsafe => return (*self.at)@uniq\n" +
         "    public func takeOwn(self: ref/Self) -> uniq{self.a}/Array<i64>\n        unsafe => return (*self.at)@uniq\n";
@@ -155,7 +155,7 @@ public class LoanFieldTest
     public void ABorrowAtTheHoldersSlotOriginIsNotTiedToTheHolder(string mode)
         => Assert.Empty(DiagnosticCorpus.Check(
             $"func inspect<T>(value: ref/T) => ()\nstruct Key\n    internal let p: raw/(Array<i64>)\n    public init() => self.p = null\nstruct Rows {{origin a}}\n    internal let at: raw/(Array<i64>)\n    internal let loan: Loan<{mode}{{a}}/Key>\n" +
-            $"    public init(x: {mode}{{a}}/Key)\n        self.at = x@follow.p\n        self.loan = Loan.init(x)\n" +
+            $"    public init(x: {mode}{{a}}/Key)\n        unsafe => self.at = x@follow.p\n        self.loan = Loan.init(x)\n" +
             $"    public func next(self: uniq/Self) -> Option<{mode}{{self.a}}/Array<i64>>\n        unsafe => return .Some((*self.at)@{mode})\n" +
             $"public func main()\n    var key = Key.init()\n    var rows = Rows.init(key@{mode})\n    let x = rows.next()\n    let y = rows.next()\n    inspect(x)\n    inspect(y)\n").Diagnostics);
 
@@ -242,9 +242,9 @@ public class LoanFieldTest
     // as for a direct row; else by what a read through the argument carries. So a local that the argument borrows at a shorter Origin ends freely.
     // Fail-before: every row was refused, a ComparisonLoanConflict on the local.
     [Theory]
-    [InlineData("func inspect<T>(value: ref/T) => ()\nfunc consume<T>(value: T) => ()\nstruct Bx\n    internal let p: raw{own}/i64\n    public init() => self.p = null\ncontract Lend\n    func lend(self: ref/Self, w: Option<ref{origin x}/Self>) -> ref{x}/i32\nstruct Vv {origin a}\n    Self is Lend\n    public let r: ref{a}/i32\n    public init(r: ref{a}/i32) => self.r = r\n    public func lend(self: ref/Self, w: Option<ref{origin x}/Self>) -> ref{x}/i32 => self.r\nfunc f<T>(h: ref/Option<uniq{origin e}/Bx>, v: T, p: ref{e}/i32) -> ref{e}/i32\n    T is Lend\n    return p\nfunc carry<T>(o: T, p: ref{origin e}/i32) -> ref{e}/i32\n    T is Lend\n    let w0: Option<uniq{e}/Bx> = .None\n    return f(w0@ref, o@move, p)\npublic func main()\n    let one: i32 = 1\n    Console.writeLine(\"\\(carry(Vv.init(one@ref), one@ref)@follow)\")\n")] // a local behind a shared borrow of no name, with a requirement that lends
-    [InlineData("func inspect<T>(value: ref/T) => ()\nfunc consume<T>(value: T) => ()\nstruct Bx\n    internal let p: raw{own}/i64\n    public init() => self.p = null\ncontract Lend\n    func lend(self: ref/Self) -> ref{self}/i32\nstruct Vv {origin a}\n    Self is Lend\n    public let r: ref{a}/i32\n    public init(r: ref{a}/i32) => self.r = r\n    public func lend(self: ref/Self) -> ref{self}/i32 => self.r\nfunc f<T>(h: ref/Option<uniq{origin e}/ArrayIterator<i64>{e}>, v: T, p: ref{e}/i32) -> ref{e}/i32\n    T is Lend\n    return p\nfunc carry<T>(o: T, p: ref{origin e}/i32) -> ref{e}/i32\n    T is Lend\n    let w0: Option<uniq{e}/ArrayIterator<i64>{e}> = .None\n    return f(w0@ref, o@move, p)\npublic func main()\n    let one: i32 = 1\n    Console.writeLine(\"\\(carry(Vv.init(one@ref), one@ref)@follow)\")\n")] // a library iterator in it
-    [InlineData("group P1436c\n    contract Lend\n        func lend(self: ref/Self, w: Option<ref{origin x}/Self>) -> ref{x}/i32\n    struct Vv {origin a}\n        Self is Lend\n        public let r: ref{a}/i32\n        public init(r: ref{a}/i32) => self.r = r\n        public func lend(self: ref/Self, w: Option<ref{origin x}/Self>) -> ref{x}/i32 => self.r\n    struct Bx\n        internal let p: raw{own}/i64\n        public init()\n            self.p = null\n    struct Ob<T>\n        public let x: T\n        public init(x: T) => self.x = x@move\n    func carry<T>(o: T, p: ref{origin e}/i32, w8: Option<ref{e}/(T)>) -> ref{e}/i32\n        T is Lend\n        let w0: Option<uniq{e}/Bx> = .None\n        let g = func [w0@move] (v: T, p: ref{e}/i32) -> ref{e}/i32\n            return v.lend(.None)\n        return g(o@move, p)\n    public func run() -> i32\n        let short: i32 = 7\n        let one: i32 = 1\n        let d = carry(Vv.init(short@ref), one@ref, .None)\n        return d@follow\npublic func main() => Console.writeLine(\"read \\(P1436c.run())\")\n")] // a Closure's environment
+    [InlineData("func inspect<T>(value: ref/T) => ()\nfunc consume<T>(value: T) => ()\nstruct Bx\n    internal let p: raw/i64\n    public init() => self.p = null\ncontract Lend\n    func lend(self: ref/Self, w: Option<ref{origin x}/Self>) -> ref{x}/i32\nstruct Vv {origin a}\n    Self is Lend\n    public let r: ref{a}/i32\n    public init(r: ref{a}/i32) => self.r = r\n    public func lend(self: ref/Self, w: Option<ref{origin x}/Self>) -> ref{x}/i32 => self.r\nfunc f<T>(h: ref/Option<uniq{origin e}/Bx>, v: T, p: ref{e}/i32) -> ref{e}/i32\n    T is Lend\n    return p\nfunc carry<T>(o: T, p: ref{origin e}/i32) -> ref{e}/i32\n    T is Lend\n    let w0: Option<uniq{e}/Bx> = .None\n    return f(w0@ref, o@move, p)\npublic func main()\n    let one: i32 = 1\n    Console.writeLine(\"\\(carry(Vv.init(one@ref), one@ref)@follow)\")\n")] // a local behind a shared borrow of no name, with a requirement that lends
+    [InlineData("func inspect<T>(value: ref/T) => ()\nfunc consume<T>(value: T) => ()\nstruct Bx\n    internal let p: raw/i64\n    public init() => self.p = null\ncontract Lend\n    func lend(self: ref/Self) -> ref{self}/i32\nstruct Vv {origin a}\n    Self is Lend\n    public let r: ref{a}/i32\n    public init(r: ref{a}/i32) => self.r = r\n    public func lend(self: ref/Self) -> ref{self}/i32 => self.r\nfunc f<T>(h: ref/Option<uniq{origin e}/ArrayIterator<i64>{e}>, v: T, p: ref{e}/i32) -> ref{e}/i32\n    T is Lend\n    return p\nfunc carry<T>(o: T, p: ref{origin e}/i32) -> ref{e}/i32\n    T is Lend\n    let w0: Option<uniq{e}/ArrayIterator<i64>{e}> = .None\n    return f(w0@ref, o@move, p)\npublic func main()\n    let one: i32 = 1\n    Console.writeLine(\"\\(carry(Vv.init(one@ref), one@ref)@follow)\")\n")] // a library iterator in it
+    [InlineData("group P1436c\n    contract Lend\n        func lend(self: ref/Self, w: Option<ref{origin x}/Self>) -> ref{x}/i32\n    struct Vv {origin a}\n        Self is Lend\n        public let r: ref{a}/i32\n        public init(r: ref{a}/i32) => self.r = r\n        public func lend(self: ref/Self, w: Option<ref{origin x}/Self>) -> ref{x}/i32 => self.r\n    struct Bx\n        internal let p: raw/i64\n        public init()\n            self.p = null\n    struct Ob<T>\n        public let x: T\n        public init(x: T) => self.x = x@move\n    func carry<T>(o: T, p: ref{origin e}/i32, w8: Option<ref{e}/(T)>) -> ref{e}/i32\n        T is Lend\n        let w0: Option<uniq{e}/Bx> = .None\n        let g = func [w0@move] (v: T, p: ref{e}/i32) -> ref{e}/i32\n            return v.lend(.None)\n        return g(o@move, p)\n    public func run() -> i32\n        let short: i32 = 7\n        let one: i32 = 1\n        let d = carry(Vv.init(short@ref), one@ref, .None)\n        return d@follow\npublic func main() => Console.writeLine(\"read \\(P1436c.run())\")\n")] // a Closure's environment
     public void AComposedValueIsKeptOnlyWhereItsWholePathLasts(string source)
         => Assert.Empty(DiagnosticCorpus.Check(source).Diagnostics);
 
@@ -271,8 +271,8 @@ public class LoanFieldTest
     public void AGuardsLendIsTiedToTheBorrowOfTheGuard(string field, string initial, string use, string? code)
     {
         var diagnostics = DiagnosticCorpus.Check(
-            "func end<T>(value: T) => ()\nstruct Mutex\n    internal let data: raw{own}/i64\n    public init() => self.data = null\n" +
-            $"struct Guard {{origin s}}\n    internal let mutex: {field}\n    internal let at: raw/i64\n    public init(m: ref{{s}}/Mutex)\n        self.at = m.data@raw/u8@raw/i64\n        self.mutex = {initial}\n" +
+            "func end<T>(value: T) => ()\nstruct Mutex\n    internal let data: raw/i64\n    public init() => self.data = null\n" +
+            $"struct Guard {{origin s}}\n    internal let mutex: {field}\n    internal let at: raw/i64\n    public init(m: ref{{s}}/Mutex)\n        unsafe => self.at = m.data@raw/u8@raw/i64\n        self.mutex = {initial}\n" +
             "    public func value(self: uniq/Self) -> uniq{self}/i64\n        unsafe => return (*self.at)@uniq\n" +
             "    public func look(self: ref/Self) -> ref{self}/i64\n        unsafe => return (*self.at)@ref\n" +
             "public func main()\n    let m = Mutex.init()\n    var g = Guard.init(m@ref)\n    " + use).Diagnostics;
@@ -380,7 +380,7 @@ public class LoanFieldTest
                 let length: isize
                 public init(values: ref{source}/[3 of T])
                     self.loan = Loan<ref{source}/T>.init(values[0]@ref)
-                    self.data = values[0]@raw@raw/()
+                    unsafe => self.data = values[0]@raw@raw/()
                     self.length = 3
                 public func get(self: ref/Self, index: isize) -> ref{source}/T
                     require 0 <= index and index < self.length else => $abort("index")

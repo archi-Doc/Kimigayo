@@ -193,24 +193,18 @@ public sealed partial class Binding
         return false;
     }
 
-    // The atoms of Closures a value call's result names in its Origin positions, raw layers included (SPEC 15.8.2, 5.7; DECISIONS R4-M152,
+    // The atoms of Closures a value call's result names in its Origin positions (SPEC 15.8.2; DECISIONS R4-M152,
     // R4-M159): its callee Closure's call receiver ρ and call result, each of which the call substitutes, and F1's residue, an atom of
     // another Closure that does not enclose the call, which no image reached (a broken contract, R7-M53): a Closure value returned from its
     // maker's call reads that call's images through its Type's Origin arguments (ClosureSignature), so only a value that reached the call
-    // without passing its maker's call could still name one. The atoms of its Origin summary's Nodes and RawNodes
+    // without passing its maker's call could still name one. The atoms of its Origin summary's Nodes
     // (Binding.OriginSummaries), a meet's operands each a node.
     private CallAtoms CallAtomsOf(BoundType type, FunctionKoto closure, Koto call)
     {
-        var summary = this.SummaryOf(type);
         var atoms = CallAtoms.None;
-        for (var i = 0; i < summary.Nodes.Length; i++)
+        foreach (var node in this.SummaryOf(type).Nodes)
         {
-            atoms |= CallAtomOf(summary.Nodes[i], closure, call);
-        }
-
-        for (var i = 0; i < summary.RawNodes.Length; i++)
-        {
-            atoms |= CallAtomOf(summary.RawNodes[i], closure, call);
+            atoms |= CallAtomOf(node, closure, call);
         }
 
         return atoms;
