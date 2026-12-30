@@ -22,7 +22,7 @@ namespace Kimi.Compiler;
 //   nothing, and what misses it rests on its Contract's record (FailedClauseRead). The record is the Contract's premise error, so it keeps its
 //   context (SPEC 8.2.3; KeepsPremiseErrorContext): what else it states holds in it and for each use.
 // - Invariants: asked once per BindConstraints, after every Contract clause is bound and before a declaration's premises are supplied
-//   (ExpandContractPremises). Every cycle of edges holds a refused Constraint, so a supply read through FailedClauseRead (Supplied, a
+//   (ExpandContractPremises). Every cycle of edges holds a refused Constraint, so a supply read through FailedClauseRead (a
 //   scope's supply, a clause list) is finite.
 //   The declarations alone decide: no limit, no proof and no normalized Type. Linear in the ancestors and the Constraints; the walk is
 //   iterative, with no depth. A refused parent is no ancestor, so a cycle of edges holds a Constraint. Call scratch in pooled fields,

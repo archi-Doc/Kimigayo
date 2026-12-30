@@ -85,7 +85,7 @@ public sealed partial class Binding
     private readonly HashSet<(BoundType Subject, BindingSymbol Contract)> retentionContracts = new();
 
     // The premises that walk has read, for each Contract reference the one that answers for the subjects that nothing names (IsHanded), and every
-    // part, with its form, of the Types that an identity premise it has read names.
+    // part, with its form, of the Types that it has read (Name).
     private readonly HashSet<BoundConstraint> retentionFacts = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<BindingSymbol, BoundConstraint> retentionOne = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<BoundType> retentionNamedParts = new(ReferenceEqualityComparer.Instance);
@@ -349,19 +349,19 @@ public sealed partial class Binding
         this.retentionReached.Clear();
         this.retentionWalk.Clear();
         this.retentionForms.Clear();
-        foreach (var type in (BoundType[])[.. signature, .. named])
-        {
-            this.Reach(type);
-        }
-
         this.retentionFacts.Clear();
         this.retentionOne.Clear();
         this.retentionNamedParts.Clear();
+        foreach (var type in (BoundType[])[.. signature, .. named])
+        {
+            this.Reach(type, scope);
+        }
+
         var (walked, steps, read) = (0, 0, -1);
-        while (read != this.retentionFacts.Count + this.retentionContracts.Count)
+        while (read != this.retentionNamedParts.Count + this.retentionContracts.Count)
         {
             // Again while what the walk read since, a name or a Contract of a reached Type, can hand another premise.
-            read = this.retentionFacts.Count + this.retentionContracts.Count;
+            read = this.retentionNamedParts.Count + this.retentionContracts.Count;
             for (var current = scope; current is not null; current = current.Parent)
             {
                 if (current.Constraints is not { } constraints)
@@ -571,7 +571,8 @@ public sealed partial class Binding
         }
     }
 
-    // A premise of a scope that HandedSignatures reads, once: its callables, or the names of an identity. False as HandedContract.
+    // A premise of a scope that HandedSignatures reads, once: what it names, and its callables. A supplied one is about its subject and does not name it.
+    // False as HandedContract.
     private bool HandedPremise(ConstraintEnvironment constraints, BoundConstraint fact, BindingScope scope, List<HandedCallable> handed)
     {
         if (!this.retentionFacts.Add(fact) || !this.AvailableConstraintFact(constraints, fact, out _))
@@ -579,23 +580,26 @@ public sealed partial class Binding
             return true;
         }
 
-        switch (fact.Kind)
+        foreach (var type in (BoundType?[])[fact.Kind == ConstraintKind.TypeIdentity || constraints.Holds(fact) ? fact.Subject : null, RequiredBy(fact)])
         {
-            case ConstraintKind.Callable:
-                this.Hand(fact.Subject!, fact, handed);
-                return true;
-            case ConstraintKind.TypeIdentity:
-                this.Name(fact.Subject!, scope);
-                this.Name(fact.RequiredType!, scope);
-                return true;
-            default:
-                return fact.Contract is not { } contract || this.HandedContract(fact.Subject!, contract, scope, handed);
+            if (type is not null)
+            {
+                this.Name(constraints.Stated(type), scope);
+            }
         }
+
+        if (fact.Kind == ConstraintKind.Callable)
+        {
+            this.Hand(fact.Subject!, fact, scope, handed);
+        }
+
+        return fact is not { Kind: ConstraintKind.Contract, Contract: { } contract } || this.HandedContract(fact.Subject!, contract, scope, handed);
     }
 
     // SPEC 8.3.2, 15.6.4: whether HandedSignatures reads a supplied premise. What a written one supplies, and what a handed one says of its own subject or
-    // identifies, it reads. Of the premises that state one Contract reference of subjects that no identity names, one answers for all: no node speaks of the
-    // others, whose number can be 2^n (`associate L is C`, `associate R is C` at each level). `steps`: the premises read of another subject than their source's.
+    // identifies, it reads. Each subject that a Type which the walk has read names (Name) answers for itself; of the others, one answers for all at a
+    // Contract reference: no node speaks of them, and their number can be 2^n (`associate L is C`, `associate R is C` at each level). `steps`: the
+    // premises read of another subject than their source's.
     private bool IsHanded(ConstraintEnvironment constraints, DerivedFact row, BindingScope scope, ref int steps)
     {
         var (fact, from) = (row.Fact, row.From);
@@ -615,7 +619,8 @@ public sealed partial class Binding
         return handed;
     }
 
-    // Every part of a Type, the subject of each projection among them, as it is and by its form in `scope`, as one that something names (IsHanded).
+    // Every part of a Type that the walk reads, a premise's (HandedPremise) or one that the contract reaches (Reach), the subject of each projection among
+    // them, as it is and by its form in `scope`: something names it (IsHanded).
     private void Name(BoundType type, BindingScope scope)
     {
         if (type.ContainsParameter && this.retentionNamedParts.Add(type))
@@ -654,7 +659,7 @@ public sealed partial class Binding
 
                 if (row is { Available: true, Raw: null, Clause: { Kind: ConstraintKind.Callable } clause })
                 {
-                    this.Hand(type, clause, handed);
+                    this.Hand(type, clause, scope, handed);
                 }
             }
         }
@@ -683,7 +688,7 @@ public sealed partial class Binding
 
         for (var i = start; i < handed.Count; i++)
         {
-            this.Reach(handed[i].Signature!);
+            this.Reach(handed[i].Signature!, scope);
         }
 
         return true;
@@ -692,10 +697,10 @@ public sealed partial class Binding
     // SPEC 8.10, 15.6.4 (design-t 13.2): a Callable premise's signature on its subject F (HandedSignatures), reached, as one entry whose
     // Declared and Signature have the call receiver at parameter 0, read once from the fact's mask (CallableReceiver): `uniq/F` or `ref/F`,
     // F itself under `owner`; then the signature's parameters. Its Instance is F, the value the receiver acquires.
-    private void Hand(BoundType subject, BoundConstraint fact, List<HandedCallable> handed)
+    private void Hand(BoundType subject, BoundConstraint fact, BindingScope scope, List<HandedCallable> handed)
     {
         handed.Add(this.HandedCallableOf(subject, fact.RequiredType!, fact.Mask));
-        this.Reach(fact.RequiredType!);
+        this.Reach(fact.RequiredType!, scope);
     }
 
     // The entry of the callable `subject` under a Callable condition's signature and mask: a premise's (Hand) and that of an atom of the evidence (AddEvidence).
@@ -1042,15 +1047,16 @@ public sealed partial class Binding
 
     // The Types a contract's Type reaches, each component at any depth (a projection's base among them), into retentionReached and the
     // walk's list (HandedSignatures).
-    private void Reach(BoundType type)
+    private void Reach(BoundType type, BindingScope scope)
     {
         if (this.retentionReached.Add(type))
         {
+            this.Name(type, scope);
             this.retentionWalk.Add(type);
             for (var i = 0; i < type.Components.Count; i++)
             {
                 var component = type.Components[i];
-                this.Reach(component);
+                this.Reach(component, scope);
             }
         }
     }

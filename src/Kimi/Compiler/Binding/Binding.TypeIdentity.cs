@@ -313,8 +313,7 @@ public sealed partial class Binding
     // Invariants: one refusal a declaration and limit, recorded once and only while the pass produces; a Proven answer read beside a
     // Limited reading stands, and past a head's bound nothing is recorded for it; a cut scope's declaration has its record already, whatever its uses
     // read (ExpandScopeContractPremises), so here a node only comes to rest on that record. Prohibited: a reader or search step
-    // refusing (FirstRows, PremiseRows, TryCallable, RequirementMember, FindAssociated), except the retention verdict's one, HandedSignatures' in-pass refusal over a Limited reading (G1406-65 11b; the contract carries the cut as a part
-    // past the bound, G1406-70), and ContractTypeCore's Member arm and ProjectionSpecification's route
+    // refusing (FirstRows, PremiseRows, TryCallable, RequirementMember, FindAssociated), except ContractTypeCore's Member arm and ProjectionSpecification's route
     // over a closed table whose own-selection read passed PremiseClosureLimit (RefuseProof at the query's or reading scope; the owner's
     // O-652 (a); the route since O-639 (e) A4-2); a choice between valid alternatives
     // refusing (its later verdict refuses); a Language record beside the refusal for the same answer. ArchitectureRulesTest's "Callers

@@ -2601,6 +2601,27 @@ public sealed partial class MirBorrowsTest
                 $"    let r = {call}\n    {first}\n    {then}\nfunc eat<V>(v: V) => ()\npublic func main() => ()\n";
     }
 
+    // SPEC 8.3.2, 15.6.4: of two shelves of one Contract, a book that the second one's Clerk, whom its Type alone calls, puts away is kept at the place given to him. What names the second
+    // shelf is the signature, a clause, or a clause of a Contract that a clause names, near or far: a shelf that is named answers for itself, not the first one for both.
+    [Theory]
+    [InlineData("S, D", "S is Library<@>|D is Library<@>", "D", "D.(Library<@>).Main.(Shelf<@>).Place", "w")]
+    [InlineData("S, D, W", "S is Library<@>|D is Library<@>|W is Slot<D.(Library<@>).Main.(Shelf<@>).Place>", "D", "W", "w.slot()")]
+    [InlineData("T", "T is Town<@>", "T.(Town<@>).South", "T.(Town<@>).Cart", "w.slot()")]
+    [InlineData("T", "T is Land<@>", "T.(Land<@>).Capital.(Town<@>).South", "T.(Land<@>).Capital.(Town<@>).Cart", "w.slot()")]
+    public void AShelfThatSomethingNamesAnswersForItself(string types, string clauses, string side, string place, string at)
+    {
+        Assert.Equal("ComparisonLoanConflict_Kd y@follow = [8, 9]", Records(Lends("y@follow[0]@ref")));
+        Assert.Equal(string.Empty, Records(Lends("o")));
+
+        string Lends(string book)
+            => "contract Shelf<B>\n    associate Place\n    associate Clerk is Puts<Self.(Shelf<B>).Place, B>\ncontract Puts<A, B>\n    func put(k: uniq/A, v: B) -> ()\ncontract Library<B>\n    associate Main is Shelf<B>\n" +
+                "contract Slot<X>\n    func slot(self: uniq/Self) -> uniq{self}/X\ncontract Town<B>\n    associate North is Library<B>\n    associate South is Library<B>\n" +
+                "    associate Cart is Slot<Self.(Town<B>).South.(Library<B>).Main.(Shelf<B>).Place>\ncontract Land<B>\n    associate Capital is Town<B>\n" +
+                $"func lend<{types}, B>(w: uniq/{place}, v: B)\n    {clauses}\n    {side}.(Library<@>).Main.(Shelf<@>).Clerk.put({at}, v@move)\n".Replace("@>", "B>", StringComparison.Ordinal).Replace("|", "\n    ", StringComparison.Ordinal) +
+                ($"func late<{types}>(y: uniq{{origin c}}/Array<i32>, o: ref{{c}}/i32, w: uniq/{place})\n    {clauses}\n    {side}.(Library<@>).Main.(Shelf<@>).Place is ref{{c}}/i32\n    lend<{types}, ref{{c}}/i32>(w, {book})\n".Replace("@>", "ref{c}/i32>", StringComparison.Ordinal) +
+                $"    y@follow = [8, 9]\n    let n = {at}@follow@follow\npublic func main() => ()\n").Replace("|", "\n    ", StringComparison.Ordinal);
+    }
+
     // The lines of `text`, parted by `|`, `indent` deep, with a Borrow at `origin` for @R, which declares it at its first place in a function.
     private static string Lines(string text, int indent, string origin)
         => string.Concat(Regex.Replace(text, "(?<=func [^@]*)@R", $"ref{{origin {origin}}}/i32").Replace("@R", $"ref{{{origin}}}/i32", StringComparison.Ordinal).Split('|').Select(x => $"{new string(' ', indent)}{x}\n"));
