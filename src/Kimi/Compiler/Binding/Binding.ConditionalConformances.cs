@@ -599,6 +599,20 @@ public sealed partial class Binding
         return proof == ConstraintProof.Refuted;
     }
 
+    // Whether no use has any path of the conformance at this Type, so that a selection leaves it out (SPEC 4.7.1 step 1, 8.8.2).
+    private bool Unavailable(BoundConformance identity, BoundType type, BindingScope scope)
+    {
+        foreach (var path in this.impls.PathsOf(identity))
+        {
+            if (!this.Unavailable(path, type, scope))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     // SPEC 8.6.2, 8.9.2 (PLAN G3127): whether a use can rest on the path at all, by the question of the use's own proof (ResolveConformance): an inherited one that
     // the heir cannot have gives it no evidence, so it frees none. A definition still counts it (Unavailable) and assumes less. It leaves what is read as it is, too.
     // A column is read before any verification can know it, so what waits for one is a way (PublishColumns).
