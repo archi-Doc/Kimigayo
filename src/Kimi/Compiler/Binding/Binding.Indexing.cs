@@ -39,7 +39,7 @@ public sealed partial class Binding
     // The executable body the walk is in (SPEC 15.3.4; Binding.ExecutableBodies.cs), with the value Binding enters it with: a function's
     // own body (FunctionBody: a module's top-level statements' included), a default template's (f, i), an accessor body (AccessorBody) or
     // a Property's initializer (InitializerBody); none in a Type's declaration. Entered where a body begins (EnterIndexBody) and restored
-    // by a Body step after its subtree. IndexNode records it as a local's declaring body, DeclareFunction as a named function's.
+    // by a Body step after its subtree. IndexNode records it as a local's declaring body, DeclareFunction as a named function's, KeptScope as a scope's (BindingScope.Body).
     private ExecutableBody indexBody;
 
     // An entry of the walk: a context, in which a node's row runs (Index; Pattern, a match arm's Pattern and its subtree: pattern
