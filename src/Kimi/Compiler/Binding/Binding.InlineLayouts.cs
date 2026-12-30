@@ -393,8 +393,8 @@ public sealed partial class Binding
     // projection of one, proven in the node's scope to conform to the step's Contract. An unproven step, or a pending step over a
     // constructed subject, is a dependent of the node's own requirement error (an instance's obligations make each substituted step
     // formable). The parts are finitely many: an unbounded formable path repeats a Contract that supplies a conformance of a projection
-    // of Self to itself, and such a Contract is refused at its declaration (SPEC 8.3.3; CheckRecursiveContracts), its context failed here:
-    // the premise error that would keep it (KeepsPremiseErrorContext) is found by a later step.
+    // of Self to itself, and such a Contract is refused at its declaration (SPEC 8.3.3; CheckRecursiveContracts), whose refused
+    // Constraint supplies nothing (SupplyOf).
     private void AddInlinePart(InlineSummary summary, BoundType part)
     {
         if (summary.Parts.Contains(part))

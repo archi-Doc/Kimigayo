@@ -1686,3 +1686,7 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3996** goes to UNSETTLED_CODE, UC106 (`artifacts/units/b-rows/study.md`, Back, 12-30, dev 28b0d3469).
   - **G4051** goes to UNSETTLED_CODE, UC107 (`artifacts/units/b-rows/study.md`, Back, 12-30, dev 28b0d3469).
   - **G3711** goes to UNSETTLED_CODE, UC108 (`artifacts/units/b-rows/study.md`, Back, 12-30, dev 28b0d3469).
+  - **G3606** (class 2, harm: the check did not end) by Q-1810 (W-742, DECISIONS R7-M832): a recursive Contract with an identity on its own next one, used by a function, a struct or a Contract, ends with `CyclicBinding_Kd` at the Contract alone. A link's walk read the refused Constraint without asking (each question about the projection named a Type one link longer), and the Contract's context changed in the middle of the pass (`InternalInvariant_Kd` in a Field, a `when`, a result, a call). Shown by `artifacts/units/q1795/rows/w/g3606-{g,c}` and the 210 forms of `artifacts/units/g3606/pl-0{0,1,2}.lst`; guard: `RecursiveContractTest.AUseOfARecursiveContractEndsAndRestsOnItsRecord`.
+  - **G4048** (harm, native) by Q-1775 (W-743, DECISIONS R7-M835, rule 1): a law whose subject names its Origin speaks of that one.
+  - **G4021** by Q-1775 with Q-1776 (W-743, DECISIONS R7-M835, rule 2): the form of an application is read to its end; 718 internal errors of the unit's lists end. Its three programs whose result is returned at once go to G4071.
+  - **G4028** goes into G4071, as its first point (Q-1775, W-743).
