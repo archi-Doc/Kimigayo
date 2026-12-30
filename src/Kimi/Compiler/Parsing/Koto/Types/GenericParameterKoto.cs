@@ -24,6 +24,14 @@ public sealed class GenericParameterKoto : TypeKoto
     /// <inheritdoc/>
     public override string? SemanticsParameter { get; }
 
+    /// <summary>Gets the Constraint Clauses of the slot's declaration, those written on its slots first (SPEC 8.2.1).</summary>
+    internal IReadOnlyList<Koto> DeclarationConstraints => this.Parent switch
+    {
+        FunctionKoto function => function.TypeConstraints,
+        DeclarationContainerKoto container => container.ConstraintNodes,
+        _ => [],
+    };
+
     /// <inheritdoc/>
     public override SemanticsKind SemanticsKind => this.SemanticsParameter is null ? SemanticsKind.Owner : SemanticsKind.Parameter;
 
@@ -37,5 +45,24 @@ public sealed class GenericParameterKoto : TypeKoto
         }
 
         builder.Append(this.Identifier);
+        var clauses = this.DeclarationConstraints;
+        var word = TokenKind.Is;
+        for (var i = 0; i < clauses.Count; i++)
+        {
+            if (this.Holds(clauses[i]))
+            {
+                builder.AppendSpace();
+                builder.Append(word.ToText());
+                builder.AppendSpace();
+                ((IsKoto)clauses[i]).Right.WriteTo(ref builder);
+                word = TokenKind.And;
+            }
+        }
     }
+
+    /// <summary>Gets whether a clause of the declaration is written on this slot.</summary>
+    /// <param name="clause">The clause.</param>
+    /// <returns><see langword="true"/> for one of this slot's.</returns>
+    internal bool Holds(Koto clause)
+        => clause is IsKoto { IsSlotConstraint: true, Left: IdentifierNameKoto subject } && subject.IdentifierName == this.Identifier;
 }

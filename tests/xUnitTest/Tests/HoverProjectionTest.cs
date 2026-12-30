@@ -362,12 +362,17 @@ public sealed partial class HoverProjectionTest
         }
     }
 
-    [Fact]
-    public void ParameterSupplementRetainsItsDeclarationConstraints()
+    [Theory]
+    [InlineData("func copied<T>(x: T) -> T\n    T is Copy\n    return x\n", "T", "func copied<T>(x: T) -> T\n    T is Copy")]
+    [InlineData("func copied<T is Copy and Owned>(x: T) -> T => x\n", "T is Copy and Owned", "func copied<T is Copy and Owned>(x: T) -> T")]
+    [InlineData("struct copied<T is Copy>\n    public init() => ()\n", "T is Copy", "struct copied<T is Copy>")]
+    public void ParameterSupplementRetainsItsDeclarationConstraints(string text, string slot, string declaration)
     {
-        const string text = "func copied<T>(x: T) -> T\n    T is Copy\n    return x\n";
-        var parameter = Assert.Single(At(Project(text), text.IndexOf("<T>", StringComparison.Ordinal) + 1).Declarations);
+        var snapshot = Project(text);
+        var parameter = Assert.Single(At(snapshot, text.IndexOf("<T", StringComparison.Ordinal) + 1).Declarations);
+        Assert.Equal(slot, parameter.Header);
         Assert.Contains("T is Copy", parameter.Details);
+        Assert.Equal(declaration, Assert.Single(At(snapshot, text.IndexOf("copied", StringComparison.Ordinal)).Declarations).Header.Replace("\r\n", "\n", StringComparison.Ordinal));
     }
 
     // SPEC 8.2.3 (PLAN G202): a projection's receiver names the pair target's own Type whatever `s` admits, so it hovers as the target.

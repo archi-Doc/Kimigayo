@@ -86,7 +86,7 @@ public class FuncDeclarationParseTest
     }
 
     // SPEC 8.2.1, F.5: a slot's requirement is a Constraint Clause of the declaration for each operand of its top `and`, each at its own part, before
-    // the body's.
+    // the body's; the writers join them again on the slot.
     [Theory]
     [InlineData("A and B and C", "T is A", "B", "C")]
     [InlineData("A or B", "T is A or B")]
@@ -112,8 +112,20 @@ public class FuncDeclarationParseTest
             Assert.Equal([.. parts, "U is D", "U.Item is D"], clauses.Select(x => source.Substring(x.Span.Start, x.Span.Length)));
             Assert.Equal(parts.Length, clauses.Count(static x => x.IsSlotConstraint));
             Assert.All(clauses[..parts.Length], x => Assert.Equal((true, "T", slot.Span), (x.IsSlotConstraint, ((IdentifierNameKoto)x.Left).IdentifierName, x.Left.Span)));
+            var text = Unparse(tree);
+            Assert.Contains($"<U, T is {requirement}>", text, StringComparison.Ordinal);
+            Assert.Equal(text, Unparse(ParseSuccess(text)));
         }
     }
+
+    // A clause on a slot is no item of a body: a declaration without another prints none.
+    [Theory]
+    [InlineData("func f<T is Copy>(x: T) -> T => x")]
+    [InlineData("func f<F is Copy>(f: F) -> i32\n    F is Callable<() -> i32>\n        effect confined\n    return 1")]
+    [InlineData("struct S<T is Copy and D, U is T>")]
+    [InlineData("contract C<T is Copy>\n    func f<U is T>(x: U)")]
+    public void ASlotsRequirementIsWrittenOnTheSlotAlone(string source)
+        => Assert.Equal(source, Unparse(ParseSuccess(source)).Replace("\r\n", "\n", StringComparison.Ordinal).Trim());
 
     [Theory]
     [InlineData("owner", SemanticsKind.Owner)]

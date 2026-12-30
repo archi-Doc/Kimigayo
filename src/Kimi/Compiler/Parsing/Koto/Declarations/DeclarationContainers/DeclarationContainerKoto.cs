@@ -92,6 +92,9 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
 
     private List<IsKoto>? typeConstraints;
 
+    // Whether the body states a Constraint: those of the slots stand first in the list (SPEC 8.2.1).
+    private bool HasRegionConstraints => this.typeConstraints is [.., { IsSlotConstraint: false }];
+
     private Koto[]? bases;
 
     /// <summary>Gets the written base type or parent contracts.</summary>
@@ -457,12 +460,15 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
         }
 
         OriginClauses.Write(this, ref builder, false);
-        if (this.typeConstraints is { Count: > 0 } typeConstraints)
+        if (this.HasRegionConstraints)
         {
-            foreach (var constraint in typeConstraints)
+            foreach (var constraint in this.TypeConstraints)
             {
-                this.WriteTypeConstraintTo(constraint, ref builder);
-                builder.AppendLine();
+                if (!constraint.IsSlotConstraint)
+                {
+                    this.WriteTypeConstraintTo(constraint, ref builder);
+                    builder.AppendLine();
+                }
             }
 
             if (this.kotoList is { Count: > 0 })
@@ -617,7 +623,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
     {
         this.WriteTo(ref builder);
         var containers = this.NestedContainers;
-        if (this.typeConstraints is not { Count: > 0 } && this.kotoList is not { Count: > 0 } && containers.Count == 0 && OriginClauses.Get(this).Count == 0)
+        if (!this.HasRegionConstraints && this.kotoList is not { Count: > 0 } && containers.Count == 0 && OriginClauses.Get(this).Count == 0)
         {
             return;
         }
@@ -635,8 +641,11 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
         {
             foreach (var constraint in this.typeConstraints)
             {
-                WriteSeparator(ref builder, ref hasPrevious);
-                this.WriteTypeConstraintTo(constraint, ref builder);
+                if (!constraint.IsSlotConstraint)
+                {
+                    WriteSeparator(ref builder, ref hasPrevious);
+                    this.WriteTypeConstraintTo(constraint, ref builder);
+                }
             }
         }
 
