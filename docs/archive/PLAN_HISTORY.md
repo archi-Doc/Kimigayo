@@ -1725,3 +1725,4 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G2298, its `let` half** (harm: an internal error on valid programs) by Q-1823, step A (W-746, DECISIONS R7-M845): the part taken out of a `let` holder is what the premise says. Its `var` half stands in G2300, with G2299.
   - **G3632** (harm: safe code read freed memory) by Q-1828 (W-746, DECISIONS R7-M854): a contract is read once more at each choice of its Origins at which an identity names a place of it.
   - **G3437** (harm) by Q-1828 (W-746, DECISIONS R7-M854): a member of a Type parameter is read at the choice that the premise names (`artifacts/units/m-conv/p/repairs/gua/rd/p/{rdm,rdi}-i` refused, their twins accepted).
+  - **G1592** (Q-1805, W-746): the second copy of the Origin rule is deleted; nothing had read its result since R6-check H10b, and the test has no result that carries an Origin.
