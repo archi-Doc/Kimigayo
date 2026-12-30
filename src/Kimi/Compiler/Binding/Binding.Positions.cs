@@ -18,7 +18,7 @@
 // that agree modulo Origins (MirTypes.Agree), each position of one with each of the other at a common place: a relation, for places that are one
 // position in one Type may be several in the other (a `let` local opens a shared part once, a reassignable one at each place).
 // Invariants: each position of either Type is in a pair. What a declaration keeps is read only once the conformances stand (keptReady), and of no Type that grows without
-// end by it (Grows), which is read as if its declaration kept nothing. A Type without a place of its own has its list from its parts' lists, which are formed first;
+// end by it (Grows), which is read as if its declaration kept nothing: a list that meets one is short, which a contract asks (TypePositions.IsShort). A Type without a place of its own has its list from its parts' lists, which are formed first;
 // one with a place of its own by one walk from the whole down, which carries what stands above each part (AbovePart), takes a part's list that is
 // there and forms none. Pairs and maps are found by the same walk, which asks parts' lists only where the whole has a layer that states no Origin, to
 // count those before a part (Below). No walk goes into a part without a position (HasPosition), and each takes a shared part once more where it
@@ -131,9 +131,9 @@ public sealed partial class Binding
     private TypePositions?[] typePositions = []; // By BoundType.Id.
     private ulong[] held = []; // By BoundType.Id, of a Type without a place of its own: twice the version, and one more where it has a position.
     private int rowsFormed;
-    private int growths; // How many Types have been found to grow (Grows): an answer that a Type does not is asked again once there is one more.
+    private readonly List<BoundType> reached = []; // What a walk of Grows has met, one's inside another's after it.
 
-    /// <summary>Gets the parts that the walks forming the lists have taken, a whole among its parts; a list that is there already costs none.</summary>
+    /// <summary>Gets the parts that the walks forming the lists have taken, a whole among its parts, and those of Grows; a list that is there already costs none.</summary>
     internal long PositionWork { get; private set; }
 
     /// <summary>Gets the pairs of parts that the walks of the pairings and of the maps have taken.</summary>
@@ -370,33 +370,91 @@ public sealed partial class Binding
             : (slot & PositionLayers.BelowShared) != 0 ? kept | PositionLayers.BelowShared : slot;
     }
 
-    // SPEC 15.3.5, 15.6 (PLAN G4072): the declaration of a Type where it keeps a projection (DeclarationSchema.Kept), each one more part of the Type, after its components; null for
-    // every other Type, for one that grows (Grows), and before the conformances stand.
-    private DeclarationSchema? KeptSlots(BoundType type)
-        => this.keptReady && DeclaredSlots(type) is { Kept.Count: > 0 } schema && !this.Grows(type, 0) ? schema : null;
+    // SPEC 15.3.5, 15.6 (PLAN G4072): the declaration of a Type where it has projections to keep (DeclarationSchema.Keeps); null for every other Type, and before the conformances stand.
+    private DeclarationSchema? Keeper(BoundType type) => this.keptReady && DeclaredSlots(type) is { Keeps: true } schema ? schema : null;
 
-    // Whether what declarations keep leads from a Type to ever new ones, `kept` steps below the Type that is asked. No value of such a Type is generated: its storage has no end
-    // either. One that is met again leads to nothing new.
-    private bool Grows(BoundType type, int kept)
+    // The same where the Type has what its declaration keeps, each one more part of it, after its components: not where it grows.
+    private DeclarationSchema? KeptSlots(BoundType type) => this.Keeper(type) is { } schema && !this.Grows(type) ? schema : null;
+
+    // SPEC 15.6, 8.15.3 (PLAN G4072): whether what declarations keep leads from a declared Type to ever new ones: to a kept part that is higher than a key may be, to more Types that
+    // keep something than there may be keys of one definition, or to a declaration that says so itself (DeclarationSchema.IsKeptPast). It is asked of the Type's general form, so
+    // two Types that differ in their Origins alone have one answer, and the same parts; and each leads to no more Types than that form does, so every walk ends. One that grows is
+    // read as if its declaration kept nothing, and a list that meets it says that it is short (TypePositions.IsShort).
+    private bool Grows(BoundType type)
     {
         var row = this.RowOf(type);
-        if (row.GrowthVersion != this.positionsVersion || (!row.Grows && row.GrowthsSeen != this.growths))
+        if (row.GrowthVersion != this.positionsVersion)
         {
-            (row.GrowthVersion, row.GrowthsSeen, row.Grows) = (this.positionsVersion, this.growths, kept == KeptLimit || DeclaredSlots(type) is { IsKeptPast: true });
-            for (var i = 0; !row.Grows && i < PlacesOf(type).Parts; i++)
-            {
-                row.Grows = this.Grows(Part(type, i), kept);
-            }
-
-            for (var i = 0; !row.Grows && DeclaredSlots(type) is { } schema && i < schema.Kept.Count; i++)
-            {
-                row.Grows = this.Grows(this.KeptParts(type, schema)[i], kept + 1);
-            }
-
-            this.growths += row.Grows ? 1 : 0;
+            var general = this.GeneralForm(type);
+            var grows = general is null || (ReferenceEquals(general, type) ? this.LeadsOn(type) : this.Grows(general));
+            (row.GrowthVersion, row.Grows) = (this.positionsVersion, grows);
         }
 
         return row.Grows;
+    }
+
+    // A Type with an Origin of its own at every place where one stands, whatever stands there: one form for all Types that differ in their Origins alone, each of which is an image of
+    // it. Null for a Type with too many places, which counts as one that grows.
+    private BoundType? GeneralForm(BoundType type)
+    {
+        var places = new OwnPlaces(this);
+        var general = places.Part(this.WithoutRawOrigins(type)!, OriginVariance.Covariant);
+        return places.Count > TyCtxt.FlowBound ? null : general;
+    }
+
+    // Grows of a Type in its general form, by one walk over what is reached from it, which a chain of kept parts makes long, not deep. Where that does not grow, what a Type
+    // among it reaches is a part of it: each that is its own general form is noted. Any other is asked by its form, which may lead to more.
+    private bool LeadsOn(BoundType type)
+    {
+        var (start, kept, grows) = (this.reached.Count, 0, false);
+        var query = this.visitedParts.Begin(this.storageVersion);
+        try
+        {
+            Reach(type);
+            for (var next = start; !grows && next < this.reached.Count; next++)
+            {
+                this.PositionWork++;
+                var part = this.reached[next];
+                for (var i = 0; i < PlacesOf(part).Parts; i++)
+                {
+                    Reach(Part(part, i));
+                }
+
+                if (this.Keeper(part) is { } schema)
+                {
+                    grows = schema.IsKeptPast || ++kept > TyCtxt.KeyCountLimit;
+                    for (var i = 0; !grows && i < schema.Kept.Count; i++)
+                    {
+                        grows = this.KeptParts(part, schema)[i].Height > TyCtxt.KeyHeightLimit;
+                        Reach(this.KeptParts(part, schema)[i]);
+                    }
+                }
+            }
+
+            for (var i = start; !grows && i < this.reached.Count; i++)
+            {
+                if (this.Keeper(this.reached[i]) is not null && ReferenceEquals(this.GeneralForm(this.reached[i]), this.reached[i]))
+                {
+                    (this.RowOf(this.reached[i]).GrowthVersion, this.RowOf(this.reached[i]).Grows) = (this.positionsVersion, false);
+                }
+            }
+
+            return grows;
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+            this.reached.RemoveRange(start, this.reached.Count - start);
+        }
+
+        void Reach(BoundType part)
+        {
+            if (!this.visitedParts.TryGet(part, query, out _))
+            {
+                this.visitedParts.Set(part, query, 1);
+                this.reached.Add(part);
+            }
+        }
     }
 
     // How many parts a Type has: those that it names itself, then what its declaration keeps.
@@ -405,7 +463,8 @@ public sealed partial class Binding
     private BoundType PartOf(BoundType type, int index)
         => this.KeptSlots(type) is { } schema && index >= type.Components.Count ? this.KeptParts(type, schema)[index - type.Components.Count] : Part(type, index);
 
-    // What the projections that the declaration keeps are at a Type of it.
+    // What the projections that the declaration keeps are at a Type of it. Every borrow layer in one states its Origin, as a declaration's Types and a use's arguments do (SPEC 15.4;
+    // MissingOriginBinding_Kd): only a borrow that MIR makes for itself states none, the outermost layer of a whole. So a walk keeps its note of a part that is met in itself (WalkPart).
     private BoundType[] KeptParts(BoundType type, DeclarationSchema schema)
     {
         var row = this.RowOf(type);
@@ -482,7 +541,7 @@ public sealed partial class Binding
     private bool HasPosition(BoundType type)
     {
         var (own, parts) = PlacesOf(type);
-        if (own > 0 || this.KeptSlots(type) is not null)
+        if (own > 0 || this.Keeper(type) is not null)
         {
             return true;
         }
@@ -729,6 +788,7 @@ public sealed partial class Binding
 
     private void WalkKept(BoundType type, in AbovePart at)
     {
+        this.forming.Row.IsShort |= this.Keeper(type) is not null && this.Grows(type);
         for (var i = PlacesOf(type).Parts; i < this.PartsIn(type); i++)
         {
             this.WalkPart(this.PartOf(type, i), this.Below(at, type, i));
@@ -751,6 +811,7 @@ public sealed partial class Binding
         this.walked[(type.Id, at)] = again;
         if (type.Id < this.typePositions.Length && this.typePositions[type.Id] is { IsPast: false } listed && listed.Version == this.positionsVersion)
         {
+            row.IsShort |= listed.IsShort;
             foreach (ref readonly var position in listed.Positions)
             {
                 this.forming.Add(at.Lift(position));
@@ -949,6 +1010,18 @@ public sealed partial class Binding
     // A declared Type whose part is mapped: its declaration's own Type, the instance and the view's cases that it reads.
     private readonly record struct MappedInstance(BoundType Self, BoundType Type, PairCase[] Cases);
 
+    // GeneralForm's rewrite: a numbered Origin at each place, by their order. One that a call of a part chooses is no place of the Type.
+    private struct OwnPlaces(Binding binding) : IPartRewrite
+    {
+        internal int Count { get; private set; }
+
+        public BoundOrigin Origin(BoundOrigin origin, OriginVariance variance, int place = -1) => origin.IsPerCall ? origin : binding.types.Placeholder(this.Count++, atStatic: false);
+
+        public BoundType Part(BoundType part, OriginVariance variance, in PartSite at = default)
+            => !part.RelatesOrigin || this.Count > TyCtxt.FlowBound ? part
+                : part.Kind == BoundTypeKind.Parameter ? binding.OpenPart(part, variance, ref this) : binding.RebuildEachPart(part, variance, ref this);
+    }
+
     // A stored part's map: where each of its positions' runs begins in Items; its arrays are kept across passes.
     private struct PartMap
     {
@@ -1064,14 +1137,15 @@ public sealed partial class Binding
 
         internal ulong KeptVersion { get; set; }
 
-        internal bool Grows { get; set; } // Of the version GrowthVersion.
+        internal bool Grows { get; set; } // Binding.Grows, of the version GrowthVersion.
 
         internal ulong GrowthVersion { get; set; }
 
-        internal int GrowthsSeen { get; set; } // Binding.growths when Grows was found.
-
         // Whether the Type has more positions than the limit; its list is then not one to read.
         internal bool IsPast { get; set; }
+
+        // Whether a Type in it grows (Binding.Grows), so that no position shows what its declaration keeps.
+        internal bool IsShort { get; set; }
 
         // Whether a position stands at two places: only then do the positions of a component not stand together, in its order.
         internal bool Joined { get; set; }
@@ -1091,7 +1165,7 @@ public sealed partial class Binding
 
         internal void Clear(int parts)
         {
-            (this.mapCount, this.Count, this.Unstated, this.IsPast, this.Joined, this.IsPlaced) = (0, 0, 0, false, false, false);
+            (this.mapCount, this.Count, this.Unstated, this.IsPast, this.IsShort, this.Joined, this.IsPlaced) = (0, 0, 0, false, false, false, false);
             if (this.runs.Length <= parts)
             {
                 this.runs = new int[parts + 1];

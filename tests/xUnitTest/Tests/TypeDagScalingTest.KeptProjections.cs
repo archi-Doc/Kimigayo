@@ -16,7 +16,7 @@ public partial class TypeDagScalingTest
     [InlineData("deep")]
     public void StoredProjectionsAreWalkedOnceEach(string shape)
     {
-        int[] counts = [7, 14, 28, 56];
+        int[] counts = shape == "deep" ? [14, 28, 56, 112] : [7, 14, 28, 56];
         var (steps, times) = (new long[counts.Length], new long[counts.Length]);
         for (var i = 0; i < counts.Length; i++)
         {
@@ -41,7 +41,7 @@ public partial class TypeDagScalingTest
         {
             "wide" => (Lines(static i => $"    associate I{i}\n"), string.Empty, $"Desk<Fill{{w}}>"),
             "nested" => ("    associate I1\n", Lines(static i => $"struct Tray{i}<C>\n    C is Work\n    public let item: {(i == 1 ? "Desk" : $"Tray{i - 1}")}<C>\n"), $"Tray{n}<Fill{{w}}>"),
-            _ => ("    associate I1\n", Lines(static i => $"struct Step{i} {{origin w}}\n{Work}    associate Work.I1 is Desk<{(i == 1 ? "Fill" : $"Step{i - 1}")}{{w}}>\n    let line: ref{{w}}/string\n"), $"Desk<Step{n}{{w}}>"),
+            _ => ("    associate I1\n", Lines(static i => $"struct Step{i} {{origin w}}\n{Work}    associate Work.I1 is Option<rc/Desk<{(i == 1 ? "Fill" : $"Step{i - 1}")}{{w}}>>\n    let line: ref{{w}}/string\n"), $"Desk<Step{n}{{w}}>"),
         };
         var fields = shape == "wide" ? Lines(static i => $"    public let item{i}: C.I{i}\n") : "    public let item: C.I1\n";
         var given = shape == "wide" ? Lines(static i => $"    associate Work.I{i} is ref{{w}}/string\n") : "    associate Work.I1 is ref{w}/string\n";

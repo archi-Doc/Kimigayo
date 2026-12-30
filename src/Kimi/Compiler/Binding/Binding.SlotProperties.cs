@@ -16,7 +16,7 @@ public sealed partial class Binding
     // What a raw layer puts below it: written through where no shared layer comes first, and only there (SPEC 15.6.2), so without Exclusive.
     private const PositionLayers BelowRaw = PositionLayers.Written | PositionLayers.BelowExclusive;
 
-    // How many kept projections (DeclarationSchema.Kept) a walk goes into one below the other, before the Types there count as ones that grow without end.
+    // How many kept projections the walk of a declaration's storage (LayersPart) goes into one below the other, before the declaration keeps none (KeepNone).
     private const int KeptLimit = 64;
 
     private readonly List<SlotPropertyWork> activeSlotWorks = new();

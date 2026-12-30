@@ -447,6 +447,9 @@ public sealed class DeclarationSchema(GenericSlot[] slots, OriginParameter[] ori
     // Whether the storage leads to more of them than the limit, as declared Types do that grow with each step, or has a Type of a declaration that does: none is kept then, and a
     // contract that has a Type of the declaration is no whole one (Binding.Grows).
     internal bool IsKeptPast { get; set; }
+
+    // Whether the storage has any, kept or not.
+    internal bool Keeps => this.IsKeptPast || this.Kept.Count > 0;
 }
 
 /// <summary>Immutable Origin expression. Identity belongs to its binder, or to the root occurrence of the Borrow it names

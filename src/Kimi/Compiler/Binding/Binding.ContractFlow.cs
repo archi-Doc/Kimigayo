@@ -99,7 +99,7 @@ public sealed partial class Binding
         for (var i = 0; i <= inputs.Length; i++)
         {
             var type = i < inputs.Length ? inputs[i] : result;
-            unread |= this.keptAsked && this.Grows(type, 0); // SPEC 15.6: no position shows what its declarations keep.
+            unread |= this.PositionsOf(type).IsShort; // SPEC 15.6: no position shows what a declaration in it keeps.
             foreach (ref readonly var place in this.Positions(type))
             {
                 if (place.Exclusive)
@@ -862,7 +862,6 @@ public sealed partial class Binding
             for (var to = 0; to < at.Length; to++)
             {
                 closure.Close(at[to], -1, new(BorrowPattern.All), excluded);
-                this.OriginProofMetrics?.ContractClosure();
                 for (var from = 0; from < at.Length; from++)
                 {
                     if (closure.Reached(at[from]))

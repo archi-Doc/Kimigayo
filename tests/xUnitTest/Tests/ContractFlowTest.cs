@@ -775,6 +775,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     [Theory]
     [InlineData("(g: ref/Level<Two<i32>>, n: ref/i32)", "Limited")]
     [InlineData("(m: ref/i32, n: ref/i32) -> Option<Level<Two<i32>>>", "Limited")]
+    [InlineData("(g: ref/(One, Array<Level<Two<i32>>>), n: ref/i32)", "Limited")]
     [InlineData("(g: ref/Level<One>, n: ref/i32)", "Whole")]
     public void AContractWithATypeThatGrowsIsLimited(string signature, string state)
     {

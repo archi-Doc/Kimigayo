@@ -410,25 +410,165 @@ public sealed partial class MirBorrowsTest
         """)]
     public void ACallMayLeaveALoanAtAStoredProjection(string conflict, string source) => Assert.Equal(conflict, Cells(source));
 
-    // A Type whose storage leads to ever new projections keeps none of them (Binding.Grows): its value has no end, and the limits that say so stand alone.
-    [Fact]
-    public void ATypeThatStoresEverNewProjectionsReachesItsLimits() => Assert.Equal("2:5 GenerationResourceLimit_Kd; 2:5 OwnershipDepthLimit_Kd; 2:15 OwnershipDepthLimit_Kd; 3:26 OwnershipDepthLimit_Kd", Cells("""
-        public func main()
-            let top = Grow<Fill<i32>>.init(.None)
-            Console.writeLine(if top.isEmpty() => "empty" else => "full")
-        contract Work
-            associate Item
-        struct Two<X>
-            public let one: X
-        struct Fill<X>
-            Self is Work
-            associate Work.Item is Option<rc/Grow<Fill<Two<X>>>>
-        struct Grow<C>
-            C is Work
-            let item: C.Item
-            public init(item: C.Item) => self.item = item@move
-            public func isEmpty(self: ref/Self) -> bool => true
-        """));
+    // What only a destruction reads is read: an item whose `drop` shows its line, and a holder whose own `drop` shows its item. The line is written anew, or has ended, before the
+    // holder is destroyed (4:5); in the twin it is not.
+    [Theory]
+    [InlineData("Loud{w}", "Loud{w}.init(line)", "", "line = \"other \\(2)\"", "4:5")]
+    [InlineData("Loud{w}", "Loud{w}.init(line)", "", "()", "")]
+    [InlineData("ref{w}/string", "line", "    drop => C.show(self.sample@ref)\n", "line = \"other \\(2)\"", "4:5")]
+    [InlineData("ref{w}/string", "line", "    drop => C.show(self.sample@ref)\n", "()", "")]
+    public void AStoredProjectionIsReadByADestruction(string sample, string made, string drop, string then, string conflict)
+        => Assert.Equal(conflict, Cells($$"""
+            public func main()
+                var line = "line \(1)"
+                let kept = sampledBy(line@ref)
+                {{then}}
+            contract Check
+                associate Sample
+                func show(sample: ref/Sample) -> ()
+            struct ByLine {origin w}
+                Self is Check
+                associate Check.Sample is {{sample}}
+                let isGood: (ref{w}/string) -> bool
+                public init(isGood: (ref{w}/string) -> bool) => self.isGood = isGood@move
+                public func show(sample: ref/{{sample}}) -> () => ()
+            struct Sampled<C>
+                C is Check
+                let check: C
+                let sample: C.Sample
+                public init(check: C, sample: C.Sample)
+                    self.check = check@move
+                    self.sample = sample@move
+            {{drop}}struct Loud {origin w}
+                let line: ref{w}/string
+                public init(line: ref{w}/string) => self.line = line
+                drop => Console.writeLine(self.line)
+            func isEmpty(line: ref/string) -> bool => line@follow == ""
+            func sampledBy(line: ref{origin w}/string) -> Sampled<ByLine{w}> => Sampled<ByLine{w}>.init(ByLine{w}.init(isEmpty), {{made}})
+            """));
+
+    // SPEC 8.15.3: a chain of 70 works, each a borrow of the next, has an end, and whether a Type leads to one is a fact of the Type: asked first at the top of the chain (`look`) or in
+    // its middle, each link has the text at the end, which is read through all of them. In the twin `line` is written anew before (74:5).
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(35, false)]
+    [InlineData(0, true)]
+    [InlineData(35, true)]
+    public void AChainOfStoredProjectionsIsReadToItsEnd(int first, bool late)
+    {
+        const int last = 70;
+        string Lines(int count, Func<int, string> line) => string.Concat(Enumerable.Range(0, count).Select(line));
+        var source = "public func main()\n    var line = \"first \\(1)\"\n" + Lines(last + 1, static i => $"    let l{last - i} = Link<Step{last - i}>.Of({(i == 0 ? "line" : $"l{last - i + 1}")}@ref)\n") +
+            $"    {(late ? "line = \"second \\(2)\"" : "()")}\n    look(l{first}@ref)\n    let x0 = l0@ref\n" + Lines(last, static i => $"    let x{i + 1} = match x{i}\n        .Of(let next) => next@follow\n") +
+            $"    match x{last}\n        .Of(let shown) => Console.writeLine(shown@follow)\nfunc look(value: ref/Link<Step{first}>) => ()\ncontract Work\n    associate Item\nenum Link<C>\n    C is Work\n    Of(C.Item)\n" +
+            Lines(last + 1, static i => $"struct Step{i} {{origin w, origin d}}\n    Self is Work\n    associate Work.Item is {(i == last ? "ref{w}/string" : $"ref{{d}}/Link<Step{i + 1}{{w: w, d: d}}>")}\n    let isGood: (ref{{w}}/string) -> bool\n");
+        Assert.Equal(late ? "74:5" : string.Empty, Cells(source));
+    }
+
+    // A Type whose storage leads to ever new projections keeps none of them (Binding.Grows): one that is higher at each step, and one of 1,260 that are no higher, past the count of
+    // keys. The limits that say so of its value stand alone.
+    [Theory]
+    [InlineData("i32", "Two<X>", "struct Fill<X>")]
+    [InlineData("i32, bool, bool, bool, i32, bool, bool, bool, bool, i32, bool, bool, bool, bool, bool, bool, i32, bool, bool, bool, bool, bool, bool, bool, bool", "B, C, D, A, F, G, H, I, E, K, L, M, N, O, P, J, R, S, T, U, V, W, X, Y, Q", "struct Fill<A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y>")]
+    public void ATypeThatStoresEverNewProjectionsReachesItsLimits(string given, string next, string fill)
+        => Assert.Equal("2:5 GenerationResourceLimit_Kd; 2:5 OwnershipDepthLimit_Kd; 2:15 OwnershipDepthLimit_Kd; 3:26 OwnershipDepthLimit_Kd", Cells($$"""
+            public func main()
+                let top = Grow<Fill<{{given}}>>.init(.None)
+                Console.writeLine(if top.isEmpty() => "empty" else => "full")
+            contract Work
+                associate Item
+            struct Two<X>
+                public let one: X
+            {{fill}}
+                Self is Work
+                associate Work.Item is Option<rc/Grow<Fill<{{next}}>>>
+            struct Grow<C>
+                C is Work
+                let item: C.Item
+                public init(item: C.Item) => self.item = item@move
+                public func isEmpty(self: ref/Self) -> bool => true
+            """));
+
+    // One Type but for its Origins may be many: what a node has beside it and below it changes their places. Three of them make six Types, and `last` is read at the third step, where
+    // it stands at the first place (8:5); in the twin it is written anew after that.
+    [Theory]
+    [InlineData("last = \"new \\(4)\"", "()", "8:5")]
+    [InlineData("()", "last = \"new \\(4)\"", "")]
+    public void AStoredProjectionMayChangeThePlacesOfOrigins(string before, string after, string conflict)
+        => Assert.Equal(conflict, Cells($$"""
+            public func main()
+                let one = "one \(1)"
+                let two = "two \(2)"
+                var last = "last \(3)"
+                let n3 = Node<Turn>.init(last@ref, .None, .None)
+                let n2 = Node<Turn>.init(two@ref, .Some(n3@ref), .None)
+                let n1 = Node<Turn>.init(one@ref, .Some(n2@ref), .None)
+                {{before}}
+                let x2 = match n1.next
+                    .Some(let next) => next
+                    .None => $abort("none")
+                let x3 = match x2.next
+                    .Some(let next) => next
+                    .None => $abort("none")
+                Console.writeLine(x3.line)
+                {{after}}
+            contract Kind
+                associate Line
+                associate Next
+                associate Other
+            struct Turn {origin a, origin b, origin c, origin d}
+                Self is Kind
+                associate Kind.Line is ref{a}/string
+                associate Kind.Next is ref{d}/Node<Turn{a: b, b: c, c: a, d: d}>
+                associate Kind.Other is ref{d}/Node<Turn{a: b, b: a, c: c, d: d}>
+                let isGood: (ref{a}/string, ref{b}/string, ref{c}/string) -> bool
+            struct Node<K>
+                K is Kind
+                public let line: K.Line
+                public let next: Option<K.Next>
+                public let other: Option<K.Other>
+                public init(line: K.Line, next: Option<K.Next>, other: Option<K.Other>)
+                    self.line = line@move
+                    self.next = next@move
+                    self.other = other@move
+            """));
+
+    // Eight Origins of which one side changes two and the other turns all are 40,320 Types, and 41 that turn in circles of 2, 3, 5, 7, 11 and 13 are 30,030: past the limit such a Type
+    // grows (Binding.GeneralForm), whatever stands at a place, so one with `static` at the last flows as any other. The programs are valid.
+    [Theory]
+    [InlineData(8)]
+    [InlineData(2, 3, 5, 7, 11, 13)]
+    public void OriginsThatChangePlacesWithoutEndGrow(params int[] circles)
+    {
+        var count = circles.Sum();
+        var starts = circles.Select((_, i) => circles[..i].Sum()).ToArray();
+        string Places(Func<int, string> origin) => string.Join(", ", Enumerable.Range(0, count).Select(i => $"a{i}: {origin(i)}"));
+        var turned = Places(i => Array.FindLastIndex(starts, x => x <= i) is var c ? $"a{starts[c] + ((i - starts[c] + 1) % circles[c])}" : string.Empty);
+        var held = $"Node<Fill{{{Places(i => i < count - 1 ? $"a{i}" : "static")}}}>";
+        var given = $"Node<Fill{{{Places(i => i < count - 1 ? $"origin a{i}" : "static")}}}>";
+        Assert.Equal(string.Empty, Cells($$"""
+            public func main() => ()
+            contract Kind
+                associate Left
+                associate Right
+            struct Fill {{{string.Join(", ", Enumerable.Range(0, count).Select(static i => $"origin a{i}"))}}}
+                Self is Kind
+                associate Kind.Left is Option<rc/Node<Fill{{{Places(static i => $"a{(i < 2 ? 1 - i : i)}")}}}>>
+                associate Kind.Right is Option<rc/Node<Fill{{{turned}}}>>
+                let lines: ({{string.Join(", ", Enumerable.Range(0, count).Select(static i => $"ref{{a{i}}}/string"))}})
+            struct Node<K>
+                K is Kind
+                public let kind: K
+                public let left: K.Left
+                public let right: K.Right
+            func pass(node: Node<Fill{{{Places(static i => $"origin a{i}")}}}>, line: ref{a0}/string) -> Node<Fill{{{Places(static i => $"a{i}")}}}> => node@move
+            func again(node: {{given}}, line: ref{a0}/string) -> {{held}}
+                var held = node@move
+                let other = held@move
+                held = other@move
+                return pass(held@move, line)
+            """));
+    }
 
     // What `start` opens is written with a line that ends at the end of the block; `shown` is read inside it or after it.
     private static string WrittenLate(string inside, string outside) => $$"""

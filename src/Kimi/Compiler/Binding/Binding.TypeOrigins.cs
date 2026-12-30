@@ -886,7 +886,7 @@ public sealed partial class Binding
             }
         }
 
-        if (alone is null && declared is { Kept.Count: > 0 } or { IsKeptPast: true })
+        if (alone is null && declared is { Keeps: true })
         {
             this.keptAsked = true;
             if (kept == KeptLimit || declared.IsKeptPast)
