@@ -884,7 +884,7 @@ public sealed partial class Binding
                 this.MapOrigin(whole, written.Origin ?? outer, this.Stand(this.takers, part, at, 0));
             }
 
-            var layer = cased is { } selected ? selected != SemanticsKind.Owner : filled is { Kind: BoundTypeKind.Semantics } or { IsPairLayer: true };
+            var layer = cased is { } selected ? selected != SemanticsKind.Owner : filled is { Kind: BoundTypeKind.Semantics or BoundTypeKind.KeptPointer } or { IsPairLayer: true };
             this.MapWritten(whole, target, layer ? Part(part, 0) : part, layer ? this.Below(this.takers, at, part, 0) : at);
             return;
         }
