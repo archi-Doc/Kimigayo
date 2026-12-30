@@ -932,9 +932,11 @@ public sealed partial class Binding
 
     // SPEC 15.6.4, 8.1.2 (PLAN G457 (R2)): that part of a named function's Item as `call`, the Item's binding with the call's solution, gives it in one pass and
     // the calling code at `scope` reads it, as a named call's (CallType): the formed signature has read a call Origin of the function's own body as that body's.
+    // In that signature's form (TryCallable; SPEC 8.2.3, PLAN G4089): what the call fitted there, a Tuple literal at a `T` that a premise makes a Tuple, is completed at one Type with it.
     // Null for any other callable value, and for a requirement's Item, whose Self the pass does not hold yet (PLAN G2852).
     private BoundType? ItemPartImage(Koto? binder, in CallSubstitution pairs, in CallSubstitution call, int i, BindingScope scope)
-        => binder is FunctionKoto { IsRequirement: false } && this.WrittenItemPart(binder, pairs, i) is { } written ? this.DeclaredImage(written, call, scope) : null;
+        => binder is FunctionKoto { IsRequirement: false } && this.WrittenItemPart(binder, pairs, i) is { } written && this.DeclaredImage(written, call, scope) is { } image
+            ? this.CallableContractType(image, scope) : null;
 
     // A value call instantiates the same nested input/signature Origins and result premises as an ordinary call.
     // The selected contract supplies structure; Origin relations are checked after solving, at their supplying values. A waiting part,

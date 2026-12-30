@@ -152,6 +152,43 @@ public partial class TypeIdentityTest
             "func take<S>(f: (S.(Items).Item) -> bool)\n    S is Items\n    S.(Items).Item is i32\n    ()\n" +
             $"func give<S>()\n    S is Items\n    S.(Items).Item is i32\n    {body}\n"));
 
+    // PLAN G4089 (SPEC 8.2.3, 7.3): the same at a kept function, whose every call completes its argument at the Type in which the call has fitted it (before: an
+    // internal error at each literal of parts, a refusal at each function that has a name).
+    [Theory]
+    [InlineData("(i32, bool)", "(1, true)", "(true, 1)", "TypeMismatch_Kd", "NoApplicableOverload_Kd")]
+    [InlineData("[2 of i32]", "[1, 2]", "[1, 2, 3]", "TypeMismatch_Kd", "Unsupported_Kd")]
+    [InlineData("((i32) -> i32, i32)", "(same, 1)", "(wide, 1)", "NoApplicableOverload_Kd", "NoApplicableOverload_Kd")]
+    [InlineData("(i32, bool)", "(if flag => (1, true) else => (2, false))", "(if flag => (1, true) else => (false, 2))", "TypeMismatch_Kd", "TypeMismatch_Kd")]
+    [InlineData("(i32) -> i32", "same", "wide", "TypeMismatch_Kd", "NoApplicableOverload_Kd")]
+    [InlineData("(i32) -> i32", "kept", "other", "TypeMismatch_Kd", "NoApplicableOverload_Kd")]
+    [InlineData("(i32) -> i32", "func (x) => x", "func (x, y) => x", "TypeMismatch_Kd", "TypeMismatch_Kd")]
+    [InlineData("Option<i32>", ".Some(1)", ".Some(true)", "TypeMismatch_Kd", "UnresolvedBinding_Kd")]
+    public void AKeptFunctionTakesItsArgumentAsItsPremiseMakesIt(string type, string value, string wrong, string misfit, string missing)
+    {
+        foreach (var part in new[] { "T", "S.(Items).Item" })
+        {
+            Assert.Equal(string.Empty, PremiseRecords(Program(part, value, $"{part} is {type}")));
+            Assert.Equal(misfit + "@16", PremiseRecords(Program(part, wrong, $"{part} is {type}")));
+            Assert.Equal($"{missing}@15 {missing}@16", string.Join(' ', PremiseRecords(Program(part, value, "()")).Split(' ').Distinct())); // The caller states no premise.
+        }
+
+        string Program(string part, string second, string premise)
+            => "contract Items\n    associate Item\nfunc same(x: i32) -> i32 => x\nfunc wide(x: bool) -> i32 => 1\n" +
+                $"func take<T, S>(v: {part})\n    S is Items\n    ()\nfunc give<T, S>(flag: bool)\n    S is Items\n    {premise}\n" +
+                $"    let kept = func (x: i32) -> i32 => x + 1\n    let other = func (x: bool) -> i32 => 1\n    let s = take<T, S>\n    ()\n    s({value})\n    s({second})\n";
+    }
+
+    // PLAN G4089 (SPEC 8.2.3, 15.6.1, 15.6.4): what a row written there lends owes the Origin that the premise names; a requirement's Item takes such a row as before.
+    [Theory]
+    [InlineData("keep<R>", "((n, 1))", "")]
+    [InlineData("keep<R>", "((m@ref, 1))", "UnsatisfiedOriginRelation_Kd@10")]
+    [InlineData("S.put", "(s, (n, 1))", "")]
+    [InlineData("S.put", "(s, (m@ref, 1))", "UnsatisfiedOriginRelation_Kd@10")]
+    public void ARowLentToAKeptFunctionOwesTheOriginOfItsPremise(string function, string arguments, string records)
+        => Assert.Equal(records, PremiseRecords(
+            "contract Sink<R>\n    func put(self: ref/Self, row: R) -> R\nfunc keep<R>(row: R) -> R => row@move\nfunc look<S, R>(s: ref/S, n: ref{origin a}/i32) -> R\n" +
+            $"    S is Sink<R>\n    R is (ref{{a}}/i32, i32)\n    let m: i32 = 7\n    let k = {function}\n    ()\n    return k{arguments}\n"));
+
     // PLAN G4058 (SPEC 8.2.3, Compared attributes): two holders that premises make one, over parts («P») whose Origins are not proven equal, are
     // the declaration's one error, and a value of the first keeps its own part (before, its Type took the other's part: an internal error).
     // Where the Origins are stated equal the parts are one Type.
