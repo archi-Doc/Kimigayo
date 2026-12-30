@@ -810,15 +810,13 @@ public sealed partial class Binding
             }
 
             context.Sources[i] = this.SuppliedType(source);
-            if (context.Sources[i] is null && this.PartFailed(source))
+            if (!fits && this.PartFailed(source))
             {
-                context.RestOn(this.RestInput(source)); // U1.6h site 6: a source, waited or bound, that fails when its join decides is its cause, not pending.
-            }
-            else
-            {
-                context.Pending |= context.Sources[i] is null;
+                context.RestOn(this.RestInput(source)); // U1.6h site 6: a source, waited or bound, that fails when its join decides is its cause, not pending,
+                continue; // and no misfit, also where it supplies a Type: a nested join that rests on a failed source has the others' (PLAN G2051).
             }
 
+            context.Pending |= context.Sources[i] is null;
             failed ??= fits ? null : context.Sources[i];
         }
 
