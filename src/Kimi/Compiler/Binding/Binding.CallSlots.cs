@@ -147,7 +147,7 @@ public sealed partial class Binding
     private static BoundType? PairBinding(SlotFrame frame, int slot) => frame.Types[slot] is { } binding && !IsOpenAtom(binding) ? binding : null;
 
     // Whether a Type shows its outer Semantics by its form: no open slot, abstract Type or application of a pair.
-    private static bool Tells(BoundType type) => !IsOpenAtom(type) && !type.IsAbstractType && !HasOwnSelector(type);
+    private static bool Tells(BoundType type) => !IsOpenAtom(type) && !type.IsAbstract;
 
     // The slots a source has fixed: bound, or a pair binder known by its selector evidence. No reading unbinds one within its solve, so the
     // count is SettleSources' measure of progress.
@@ -209,12 +209,6 @@ public sealed partial class Binding
 
         return target is { Components.Count: 0, ContainsParameter: false, HasAbstractPart: false };
     }
-
-    // SPEC 10.8: whether an application is an exact source (IsExactSource) of a binder whose sources gave selector evidence, which
-    // IsSource compares its typed part with; a binder fixed before any evidence has none, and its part is judged with the layer open.
-    private static bool IsEvidencedSource(BoundType application, Koto owner, SlotFrame frame)
-        => FrameSlot(owner, application.Symbol!.Root) is >= 0 and var slot && slot < frame.Types.Length && frame.Selectors[slot] is not null &&
-            IsExactSource(application, owner, frame);
 
     // SPEC 8.1.2: a pattern below its pair layers, in its own terms: what it matches where every binder is an owner.
     private static BoundType BelowLayers(BoundType pattern)
@@ -429,8 +423,7 @@ public sealed partial class Binding
     // family; an owner binding gives the target) over the callee's target, which is formed first: a caller's pair is never formed again
     // under the callee's bindings (a recursive call), and Origin matching never meets an unformed application (MatchInputOrigins). An
     // application whose s is still unknown is kept as it is.
-    // Null where a binding forms no Type (Unformed, BU-240): the part fails and the call is Unsupported.
-    private BoundType? FormedApplication(BoundType pattern, Koto function, SlotFrame frame)
+    private BoundType FormedApplication(BoundType pattern, Koto function, SlotFrame frame)
     {
         var count = pattern.Components.Count;
         if (!pattern.HasAbstractPart || count == 0)
@@ -442,8 +435,7 @@ public sealed partial class Binding
         if (pattern is { Kind: BoundTypeKind.SemanticsApplication, Symbol: { } selector, Components: [var target] } &&
             FrameSlot(function, selector.Root) >= 0 && this.LayerBinding(selector, function, frame) is not null)
         {
-            return this.FormedApplication(target, function, frame) is { } formedTarget &&
-                this.FormedUnder(frame, function, selector, formedTarget, pattern.Origin, out var formed) ? formed : null;
+            return this.FormedUnder(frame, function, selector, this.FormedApplication(target, function, frame), pattern.Origin)!;
         }
 
         var components = this.RentTypes(count);
@@ -452,13 +444,8 @@ public sealed partial class Binding
             var changed = false;
             for (var i = 0; i < count; i++)
             {
-                if (this.FormedApplication(pattern.Components[i], function, frame) is not { } component)
-                {
-                    return null;
-                }
-
-                components[i] = component;
-                changed |= !ReferenceEquals(component, pattern.Components[i]);
+                components[i] = this.FormedApplication(pattern.Components[i], function, frame);
+                changed |= !ReferenceEquals(components[i], pattern.Components[i]);
             }
 
             return changed ? this.types.Rebuild(pattern, components.AsSpan(0, count), pattern.Origin, (BoundOrigin[])pattern.OriginArguments) : pattern;
@@ -479,13 +466,12 @@ public sealed partial class Binding
     // source and an occurrence of the original whose Type is still open alike (a borrowed temporary under ref), and binds only what no
     // evidence binds. Each layer it forms adds its slot to `formed`, which FixedPattern.Of leaves out of the open slots: a formed layer
     // is in the caller's terms, whatever symbol its binder has.
-    // Null where a binding forms no Type (Unformed, BU-240).
-    private BoundType? FittedPattern(BoundType pattern, Koto function, SlotFrame frame, ArgumentPart? part, ref SlotSet formed)
+    private BoundType FittedPattern(BoundType pattern, Koto function, SlotFrame frame, ArgumentPart? part, ref SlotSet formed)
     {
         var literal = part is { } argument && this.KindOf(argument) == PartKind.Literal;
         if (literal && pattern is { Kind: BoundTypeKind.Parameter, Symbol: { Kind: BindingSymbolKind.SemanticsTarget, Type: { } original } pair } &&
             FrameSlot(function, pair) is >= 0 and var own && own < frame.Types.Length && frame.Types[own] is null &&
-            this.FormedUnder(frame, function, pair, original, pattern.Origin, out var fixedForm))
+            this.FormedUnder(frame, function, pair, original, pattern.Origin) is { } fixedForm)
         {
             formed.Add(own);
             return fixedForm;
@@ -496,13 +482,9 @@ public sealed partial class Binding
             return pattern;
         }
 
-        if (this.FittedPattern(target, function, frame, part, ref formed) is not { } fitted)
-        {
-            return null;
-        }
-
+        var fitted = this.FittedPattern(target, function, frame, part, ref formed);
         if (pattern.Kind == BoundTypeKind.SemanticsApplication && FrameSlot(function, pattern.Symbol!.Root) is >= 0 and var slot &&
-            (literal || !IsExactSource(pattern, function, frame)) && this.FormedUnder(frame, function, pattern.Symbol!, fitted, pattern.Origin, out var formedType))
+            (literal || !IsExactSource(pattern, function, frame)) && this.FormedUnder(frame, function, pattern.Symbol!, fitted, pattern.Origin) is { } formedType)
         {
             formed.Add(slot);
             return formedType;
@@ -545,11 +527,8 @@ public sealed partial class Binding
     // of a slot nothing has fixed becomes the slot's selector evidence, and every other one must agree with it, whichever comes first:
     // both form the same layer over one `target` under the premises at the solve's node (ApplySemantics, EnterEvidence: a conditional
     // member's premise included; an owner source forms the target itself, so owner evidence is
-    // compared as any other is; a binding that forms none, a pair target alone, agrees only with itself outside a split's run: a
-    // Language verdict, no Unformed fact (F's O1 (a)), which only refuses the candidate (refusedOnSplit: never dropped so that another
-    // wins, SPEC 10.1, G812 ruling 141, ClassifySelection); a run of a split check compares its case's layer). A slot bound with no
-    // selector evidence was fixed before any evidence (explicit Type arguments, a construction's
-    // fixed slots): its binder is not inferred, so nothing is compared. Never supplies no evidence, nor does an outer Type's
+    // compared as any other is). A slot bound with no selector evidence was fixed before any evidence (explicit Type arguments, a
+    // construction's fixed slots): its binder is not inferred, so nothing is compared. Never supplies no evidence, nor does an outer Type's
     // open slot, which is unknown, neither an owner nor a borrow (Binding.OpenSlots).
     private bool IsSource(SlotFrame frame, int slot, BoundType actual, BoundType target)
     {
@@ -574,42 +553,31 @@ public sealed partial class Binding
         }
 
         var saved = this.EnterEvidence(frame);
-        var formsUnder = this.FormsUnder(evidence) && this.FormsUnder(actual);
-        var agrees = (formsUnder || this.splitOpen) &&
-            this.LayerUnder(evidence, target, null, frame.View) is { } formed && ReferenceEquals(formed, this.LayerUnder(actual, target, null, frame.View));
-        if (!formsUnder && !this.splitOpen)
-        {
-            this.refusedOnSplit = true;
-            this.splitRefusals++;
-        }
-
+        var agrees = ReferenceEquals(this.LayerUnder(evidence, target, null, frame.View), this.LayerUnder(actual, target, null, frame.View));
         this.premiseUse = saved;
         return agrees;
     }
 
-    // SPEC 8.1.2, 10.8, 8.3.4: `s/target` formed under what the frame binds the callee's `selector` to (LayerBinding, ApplySemantics); false while
+    // SPEC 8.1.2, 10.8, 8.3.4: `s/target` formed under what the frame binds the callee's `selector` to (LayerBinding, ApplySemantics); null while
     // no source has fixed it. One meaning each (PremiseScope): a slot's stored binding, and the image of a Type that a made selector stands for,
     // is the Type every phase substitutes, so it forms as that Type is; while the slot is unbound, its selector evidence is a source's outer
-    // Semantics at this call, so it forms under the premises at the solve's node (EnterEvidence), as IsSource compares it. `formed` is null
-    // where the binder forms no Type (Unformed, BU-240).
-    private bool FormedUnder(SlotFrame frame, Koto function, BindingSymbol selector, BoundType target, BoundOrigin? origin, out BoundType? formed)
+    // Semantics at this call, so it forms under the premises at the solve's node (EnterEvidence), as IsSource compares it.
+    private BoundType? FormedUnder(SlotFrame frame, Koto function, BindingSymbol selector, BoundType target, BoundOrigin? origin)
     {
-        formed = null;
         if (this.LayerBinding(selector, function, frame) is not { } evidence)
         {
-            return false;
+            return null;
         }
 
         if (selector.Selected is not null || PairBinding(frame, FrameSlot(function, selector)) is not null)
         {
-            formed = this.LayerUnder(evidence, target, origin, frame.View);
-            return true;
+            return this.LayerUnder(evidence, target, origin, frame.View);
         }
 
         var saved = this.EnterEvidence(frame);
-        formed = this.LayerUnder(evidence, target, origin, frame.View);
+        var formed = this.LayerUnder(evidence, target, origin, frame.View);
         this.premiseUse = saved;
-        return true;
+        return formed;
     }
 
     // SPEC 8.1.2, 10.8: what forms the layers of the callee's `selector` in a frame: what its slot's binder is known by (Selector), or, for a made
@@ -622,8 +590,8 @@ public sealed partial class Binding
 
     // SPEC 8.1.2, 13.5.5 (PLAN G2467): the layer that a caller's `whole` forms over a callee's `target` (ApplySemantics), as the caller's scope `view`
     // reads it (WithoutOwnerLayer), which the call's signature is read in too (DeclaredImage). `target` itself, an owner binding's, is not the caller's.
-    private BoundType? LayerUnder(BoundType whole, BoundType target, BoundOrigin? origin, BindingScope view)
-        => this.ApplySemantics(whole, target, origin) is var formed && (formed is null || ReferenceEquals(formed, target)) ? formed : this.WithoutOwnerLayer(formed, view);
+    private BoundType LayerUnder(BoundType whole, BoundType target, BoundOrigin? origin, BindingScope view)
+        => this.ApplySemantics(whole, target, origin) is var formed && ReferenceEquals(formed, target) ? formed : this.WithoutOwnerLayer(formed, view);
 
     // SPEC 8.1.2, 10.8: the Type an application pattern forms against `actual`, in two phases whatever the order of the sources: an
     // exact source (IsExactSource) first stands as one (IsSource; false when it disagrees with the binder's other exact sources); then
@@ -648,7 +616,8 @@ public sealed partial class Binding
         }
 
         frame = exact ? frame with { Since = 0 } : frame; // An exact source forms its own layer at once.
-        return !this.FormedUnder(frame, function, selector, target, pattern.Origin, out formed) || formed is not null; // Unformed (BU-240): the part fails and the call is Unsupported.
+        formed = this.FormedUnder(frame, function, selector, target, pattern.Origin);
+        return true;
     }
 
     // SPEC 10.8, 8.1.2: the actual an occurrence of a pair's original binds its slot with: null when it disagrees with the binder's
@@ -673,9 +642,9 @@ public sealed partial class Binding
     }
 
     // SPEC 10.8 Solving: whether evidence agrees with what stands at a pair's bare target in structure and Semantics (Origins are judged
-    // after selection); none agrees with a pair whose binding forms no target (DirectTarget, BU-240).
-    private bool AgreeAtTarget(BoundType? target, BoundType actual)
-        => target is not null && (ReferenceEquals(target, actual) || (this.FitsStructuralPart(actual, target) && this.FitsStructuralPart(target, actual)));
+    // after selection).
+    private bool AgreeAtTarget(BoundType target, BoundType actual)
+        => ReferenceEquals(target, actual) || (this.FitsStructuralPart(actual, target) && this.FitsStructuralPart(target, actual));
 
     // With `evidence`, the actual is a known call signature (SPEC 10.5, 10.8): an argument's, or the parts an anonymous header writes.
     // Its structure and Semantics are evidence, and its Origins are not compared: applicability judges no Origin part (SPEC 15.6.1),
@@ -721,7 +690,7 @@ public sealed partial class Binding
             var whole = arguments[projectionSlot];
             if (part is not null && (whole is not null || frame.Targets[projectionSlot] is not null))
             {
-                return this.AgreeAtTarget(whole is null ? frame.Targets[projectionSlot] : this.DirectTarget(whole), part) || Misfit(pattern);
+                return this.AgreeAtTarget(whole is null ? frame.Targets[projectionSlot]! : this.DirectTarget(whole), part) || Misfit(pattern);
             }
 
             if (part is { ContainsOpenSlot: false } && !HasArrayLengthHole(part))
@@ -736,16 +705,7 @@ public sealed partial class Binding
         {
             // SPEC 8.1.2: matched as the Type it forms (SourcedLayer): a layer, in the caller's terms, by its target against the actual's
             // part below the same layer; an owner binding's target, in the callee's terms, or a family as the Type it is.
-            // DECISIONS BU-240 (G812 rulings 104 C-E5, 106 C-I1): in a structural walk each compared split layer is its own part of a split
-            // search. What lies below it is compared with the part its case formed, so the layers below are handed its reads
-            // (CarrySplitPart) until they fit; a sibling layer is handed nothing.
             var target = pattern.Components[0];
-            var handed = this.splitCarried;
-            if (structural)
-            {
-                this.EnterSplitPart();
-            }
-
             if (!this.SourcedLayer(pattern, actual, binder.SlotOwner, frame, out var formed))
             {
                 return false;
@@ -756,7 +716,7 @@ public sealed partial class Binding
             if (formed is null && reference && pattern.Symbol!.Selected is null && Tells(actual) && Tells(target) && (actual.Kind != BoundTypeKind.Semantics || target.Kind != BoundTypeKind.Semantics))
             {
                 frame.SetSelector(FrameSlot(binder.SlotOwner, pattern.Symbol!.Root), actual);
-                _ = this.FormedUnder(frame, binder.SlotOwner, pattern.Symbol!, target, pattern.Origin, out formed);
+                formed = this.FormedUnder(frame, binder.SlotOwner, pattern.Symbol!, target, pattern.Origin);
             }
 
             if (formed is null)
@@ -765,12 +725,7 @@ public sealed partial class Binding
                 return true;
             }
 
-            if (structural)
-            {
-                this.CarrySplitPart(this.splitPartStamp);
-            }
-
-            var fits = IsFormedLayer(formed, target)
+            return IsFormedLayer(formed, target)
                 ? LayerTarget(formed, actual) is { } below ? this.Infer(
                     target,
                     below,
@@ -793,12 +748,6 @@ public sealed partial class Binding
                     evidence,
                     relateLater,
                     polarity);
-            if (fits)
-            {
-                this.splitCarried = handed;
-            }
-
-            return fits;
         }
 
         // SPEC 3.1.1: the wrapping Scalar Wrapping<u8> is the instance of the pattern Wrapping<T>, so T is inferred from
@@ -970,19 +919,14 @@ public sealed partial class Binding
         }
 
         // SPEC 7.4.4: a length or a part that misfits fails the match (Misfit), and the parts after it still bind their slots (TryCandidate).
-        // Each is a place (AtPlace).
-        var (start, place) = (this.refusedPlaces, this.EvidenceMark);
         var matches = lengths && pattern.Kind == BoundTypeKind.FixedArray
             ? actual.Length < 0 || InferLengthSlot(this.LengthOf(pattern), this.LengthOf(actual)) || MisfitLength(this.LengthOf(pattern))
             : pattern.Length == actual.Length && ReferenceEquals(pattern.LengthExpression, actual.LengthExpression);
-        _ = this.AtPlace(place, matches);
         for (var i = 0; i < pattern.LengthArguments.Length; i++)
         {
             var required = pattern.LengthArguments[i];
             var supplied = actual.LengthArguments[i];
-            place = this.EvidenceMark;
-            var same = ReferenceEquals(required, supplied) || (required is not null && supplied is not null && lengths && InferLengthSlot(required, supplied));
-            matches &= this.AtPlace(place, same);
+            matches &= ReferenceEquals(required, supplied) || (required is not null && supplied is not null && lengths && InferLengthSlot(required, supplied));
         }
 
         for (var i = 0; i < patternParts.Origins.Count; i++)
@@ -999,7 +943,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < patternParts.Types.Count; i++)
             {
-                matches &= this.AtPlace(this.EvidenceMark, this.Infer(
+                matches &= this.Infer(
                     patternParts.Types[i],
                     actualParts.Types[i],
                     binder,
@@ -1009,11 +953,7 @@ public sealed partial class Binding
                     structural,
                     evidence,
                     relateLater,
-                    this.ComponentPolarity(pattern, i, polarity, default)));
-                if (this.splitOpen && this.refusedPlaces != start)
-                {
-                    break; // A run of a split search: refused, and blamed on what this part read (RestsOnSplitCases); no later part is read.
-                }
+                    this.ComponentPolarity(pattern, i, polarity, default));
             }
         }
         finally

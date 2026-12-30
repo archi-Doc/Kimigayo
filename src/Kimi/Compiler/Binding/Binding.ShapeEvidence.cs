@@ -398,17 +398,15 @@ public sealed partial class Binding
         }
 
         // SPEC 8.1.2, 10.8: a part of a result as the fill matches it (Infer, SourcedLayer): a pair layer as it forms under the binder the
-        // frame fixed (FormedUnder), each by itself, so that one that forms no Type hides no other part. Without an expected result a layer
-        // whose binder is open gives its target: the result that fills the target fixes the binder. It decides no Unknown, so it writes none.
+        // frame fixed (FormedUnder), each by itself. Without an expected result a layer
+        // whose binder is open gives its target: the result that fills the target fixes the binder.
         BoundType Layer(BoundType type, BoundType? expected, FunctionKoto function, SlotFrame frame)
         {
             while (type.Kind == BoundTypeKind.SemanticsApplication && FrameSlot(CallSlotOwner(function), type.Symbol!.Root) >= 0)
             {
                 var target = type.Components[0];
-                var mark = this.unformedWrites;
-                var bound = this.FormedUnder(frame, CallSlotOwner(function), type.Symbol!, target, type.Origin, out var formed);
-                this.unformedWrites = mark;
-                if (formed is null ? bound || expected is not null : !ReferenceEquals(formed, target))
+                var formed = this.FormedUnder(frame, CallSlotOwner(function), type.Symbol!, target, type.Origin);
+                if (formed is null ? expected is not null : !ReferenceEquals(formed, target))
                 {
                     return formed ?? type;
                 }

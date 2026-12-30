@@ -11,7 +11,7 @@ namespace Kimi.Compiler;
 //   selected call's from its plan), its one application (Substitute, to a Type or an Origin; a clause's is SubstituteConstraint), to a
 //   Type in a substitution query of its own, which owns the height refusal, and the image of a declared Type under it (DeclaredImage).
 //   The substitution core (Binding.TypeRelations: SubstitutePart, SubstituteTypeCore, SubstituteSlotOrigin, AtomImage;
-//   SubstituteFamilyArgument, SubstituteLength) reads the value, never its columns as separate parameters.
+//   SubstituteLength) reads the value, never its columns as separate parameters.
 // - Inputs: a candidate's solution (SlotSolution.Substitution), a selected call's plan, a function reference's arguments, a witness
 //   comparison's solved images; for a binder's own substitution (a container's clauses at an occurrence of its Type, SubstituteType's
 //   slots), the binder's columns alone, with the conforming Type where a Contract's declaration is read for one.

@@ -142,11 +142,11 @@ public sealed partial class Binding
 
     // SPEC 8.1.1: the direct target of a pair binder's binding: a family's case by case, a layer's target, an abstract Type's made target
     // (TyCtxt.TargetOf; a pair original's is its projection), and a value Type or an owner-proven abstract Type itself.
-    private BoundType? DirectTarget(BoundType whole)
+    private BoundType DirectTarget(BoundType whole)
     {
         if (whole.Kind == BoundTypeKind.SemanticsAdaptation)
         {
-            return this.TransformFamily(whole, FamilyTransform.Target);
+            return this.TransformFamily(whole, FamilyTransform.Target)!;
         }
 
         if (whole.Kind is BoundTypeKind.Semantics or BoundTypeKind.SemanticsApplication)

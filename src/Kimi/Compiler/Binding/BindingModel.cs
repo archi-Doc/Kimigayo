@@ -75,12 +75,6 @@ public enum BoundTypeKind : byte
     Dictionary,
     FunctionItem,
 
-    // DECISIONS BU-240 (temporary, removed with BU-240's representation (R); the owner's O-428 (a), G812 ruling 143): the canonical case's Type
-    // (its one component) at a position a split binding decides, formed only by a split call's completion (Binding.OpenForm); every
-    // check that reads it rests, as rule W's failed part does. Never a node's published Type (the split call's completion unmarks what
-    // it publishes, CompleteOnSplit; the HIR publisher lists one that holds it as Broken, InternalInvariant_Kd).
-    Open,
-
     // PLAN G924 AF-3b v3-A (the owner's O-499 (a)): an open atom, the slot Symbol of the candidate at owner level Length, which no
     // evidence binds at an open position (Binding.OpenSlots: OpenType forms it, TyCtxt.OpenSlot interns it). No components, no Origin;
     // never a Parameter: identical only to itself, and nothing binds it. Never a node's published Type (the HIR publisher's Broken check).
@@ -566,7 +560,7 @@ public sealed class BindingSymbol
 
     internal BoundType? WholeType { get; set; }
 
-    // SPEC 8.1.2, 8.2.3 (PLAN G886): the abstract Type that a layer selector stands for, whose outer Semantics the layers that name it take
+    // SPEC 8.1.2, 8.2.3 (DECISIONS R7-M841): the abstract Type that a layer selector stands for, whose outer Semantics the layers that name it take
     // (TyCtxt.Selector, its one maker); null for every declared symbol, a pair's included, which is the selector of its own layers.
     internal BoundType? Selected { get; init; }
 
@@ -732,7 +726,6 @@ public sealed class BoundType : IEquatable<BoundType?>
     private readonly BindingSymbol[] pairLayerBinders = [];
     private readonly bool containsFamily;
     private readonly bool containsNested;
-    private readonly bool containsOpen;
     private readonly bool containsOpenSlot;
     private readonly bool containsRested;
     private readonly bool hasAbstractPart;
@@ -784,7 +777,6 @@ public sealed class BoundType : IEquatable<BoundType?>
         var instance = lengthExpression is { IsConstant: false };
         var family = kind == BoundTypeKind.SemanticsAdaptation;
         var nested = kind == BoundTypeKind.Closure || (kind == BoundTypeKind.FunctionItem && symbol is { Scope.Owner: not DeclarationContainerKoto });
-        var open = kind == BoundTypeKind.Open;
         var openSlot = kind == BoundTypeKind.OpenSlot || lengthExpression is { ContainsOpenSlot: true };
         var rested = kind == BoundTypeKind.RestedProjection;
         var height = instanceContext is null ? 0 : instanceContext.Height + 1;
@@ -807,7 +799,6 @@ public sealed class BoundType : IEquatable<BoundType?>
             pair = MergeBinders(pair, components[i].pairLayerBinders);
             family |= components[i].containsFamily;
             nested |= components[i].containsNested;
-            open |= components[i].containsOpen;
             openSlot |= components[i].containsOpenSlot;
             rested |= components[i].containsRested;
             abstractPart |= components[i].hasAbstractPart;
@@ -879,7 +870,6 @@ public sealed class BoundType : IEquatable<BoundType?>
         this.pairLayerBinders = this.IsPairLayer && !Mentions(pair, symbol!) ? [symbol!, .. pair] : pair;
         this.containsFamily = family;
         this.containsNested = nested;
-        this.containsOpen = open;
         this.containsOpenSlot = openSlot;
         this.containsRested = rested;
         this.hasAbstractPart = abstractPart;
@@ -1101,9 +1091,6 @@ public sealed class BoundType : IEquatable<BoundType?>
     // JudgeCopiedCaptures, FixedAtoms and the three that owe a proof of Owned to the body's end (DecideErasure, CompleteFunctionItem,
     // RequireObjectErasure).
     internal bool MayNameOrigin => this.CarriesAnyOrigin || this.containsNested;
-
-    // DECISIONS BU-240 (temporary with BoundTypeKind.Open): whether this subtree holds a position a split binding decides.
-    internal bool ContainsOpen => this.containsOpen;
 
     // PLAN G924 AF-3b v3-A (Binding.OpenSlots): whether this subtree holds an open atom, of a Type or of a length (BoundLength.OpenSlot).
     internal bool ContainsOpenSlot => this.containsOpenSlot;

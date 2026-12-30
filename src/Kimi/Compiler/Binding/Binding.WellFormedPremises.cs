@@ -310,9 +310,8 @@ public sealed partial class Binding
             while (OwnSlot(pattern) && TryPairLayer(pattern, out _, out var target) && this.pairs.Binder is not null &&
                 this.binding.LayerBinding(pattern!.Symbol!, this.pairs, this.binding.RelationScope(this.use, this.comparison)!) is { } whole)
             {
-                var formed = this.binding.LayerUnder(whole, target, pattern.Origin, this.binding.RelationScope(this.use, this.comparison)!);
-                pattern = formed ?? pattern;
-                if (!ReferenceEquals(formed, target))
+                pattern = this.binding.LayerUnder(whole, target, pattern.Origin, this.binding.RelationScope(this.use, this.comparison)!);
+                if (!ReferenceEquals(pattern, target))
                 {
                     break;
                 }

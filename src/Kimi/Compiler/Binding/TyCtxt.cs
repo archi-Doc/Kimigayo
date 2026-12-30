@@ -449,7 +449,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
     internal BoundType PairBinding(BoundType whole)
         => whole is { IsPointer: true, RawOrigin: not null } ? this.Pointer(whole.Components[0]) : whole;
 
-    // SPEC 8.1.2, 8.2.3 (PLAN G886): the selector of an abstract binding `whole`, the symbol that every layer formed under it names: a pair
+    // SPEC 8.1.2, 8.2.3 (DECISIONS R7-M841): the selector of an abstract binding `whole`, the symbol that every layer formed under it names: a pair
     // layer's own Symbol (its pair, or the selector that it names already); an abstract Type's is made here, one per Type over both levels.
     // It has a pair binder's shape: WholeType is the Type, Type its direct target; it has no slot, since what binds the Type binds it.
     // The Type is taken without its Origins: an occurrence's annotation is its own slot's (AnnotatedOriginal), and no Origin decides an outer
@@ -509,10 +509,6 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
             type.Rest);
 
     internal BoundType Tuple(ReadOnlySpan<BoundType> elements) => this.Intern(BoundTypeKind.Tuple, null, SemanticsKind.Owner, elements);
-
-    // DECISIONS BU-240 (temporary with BoundTypeKind.Open): the canonical case's Type `formed` marked open, with its outer Semantics and
-    // Origin (a raw layer's stays in the formed Type alone), so a Function Type whose input it is keeps its per-call binder.
-    internal BoundType Open(BoundType formed) => this.Intern(BoundTypeKind.Open, null, formed.Semantics, [formed], origin: formed.Origin);
 
     // PLAN G924 AF-3b v3-A (Binding.OpenSlots): the open atom of Type slot `slot` of the candidate at owner level `level`, one per pair.
     internal BoundType OpenSlot(BindingSymbol slot, int level) => this.Intern(BoundTypeKind.OpenSlot, slot, SemanticsKind.Owner, [], level);
