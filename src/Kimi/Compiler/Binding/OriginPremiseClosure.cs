@@ -58,7 +58,7 @@ internal enum OriginPremiseRule : byte
     OwnerCase,
 
     /// <summary>R6: a Type identity's Origin image (SPEC 8.2.3, 15.2.3; Binding.IdentityPremises): every judgment follows it but identity's
-    /// own Origin judgment (Binding.OriginOutlivesAt), which excludes it.</summary>
+    /// own Origin judgment (Binding.OriginOutlivesRead), which excludes it.</summary>
     Identity,
 
     /// <summary>SPEC 15.3.6, 15.6.5: a local region equals its value in a body's oracle that reads it so, its own or one carrying it

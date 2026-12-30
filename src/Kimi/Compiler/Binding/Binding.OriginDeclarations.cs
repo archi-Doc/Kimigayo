@@ -1087,6 +1087,10 @@ public sealed partial class Binding
     // use's Type arguments select need not name the Origins that it relates (once a use's substitution has resolved an application,
     // no call of the callable can see its domain). A step of the signature's stated clauses (StateInOrder); a Closure literal's parts stay
     // abstract in the one body that forms it.
+    // SPEC 15.6.1, 8.2.3 (PLAN G3905): so is what each projection that the signature writes needs (writtenProjections), which the Type that it
+    // resolves to need not name: the domain of its own application and the well-formedness of its subject and of its Contract reference's
+    // arguments (the walk by which a call owes an input's), where the projection counts outside every nested result (OutsideRoot). A header that
+    // restates its original's contract states nothing of its own: it takes the original's relations (CompleteImplementationOrigins).
     private void StateDomains(Koto signature)
     {
         this.domains.Clear();
@@ -1107,6 +1111,14 @@ public sealed partial class Binding
                     this.AddDomains(WhereType(fact), Outside, signature, query);
                 }
             }
+
+            foreach (var projection in this.writtenProjections)
+            {
+                if (ReferenceEquals(projection.Signature, signature) && StatesPremise(projection) && OutsideRoot(projection.Use) is not null)
+                {
+                    this.AddProjectionPremises(projection, signature, query);
+                }
+            }
         }
         finally
         {
@@ -1118,6 +1130,35 @@ public sealed partial class Binding
             var declaration = this.FormationDeclaration(signature);
             declaration.Forming.Relations.Add(domain with { Longer = this.ResolveOrigin(domain.Longer, declaration), Shorter = this.ResolveOrigin(domain.Shorter, declaration), Rule = OriginPremiseRule.Domain });
             this.originStateVersion++;
+        }
+    }
+
+    // Adds to `domains` what `projection` needs where it is written (StateDomains), each distinct Type of a signature once.
+    private void AddProjectionPremises(in (Koto Use, BoundType Subject, BindingSymbol Contract, Koto? Signature) projection, Koto signature, uint query)
+    {
+        this.AddDomains(HirTables.TypeOf(((MemberAccessKoto)projection.Use).Right), Outside, signature, query);
+        this.AddFormation(this.CompletedSubject(projection.Use, projection.Subject), projection.Use, query);
+        for (var (arguments, i) = (this.CompletedContract(projection.Use, projection.Contract).Type?.Components, 0); i < arguments?.Count; i++)
+        {
+            this.AddFormation(arguments[i], projection.Use, query);
+        }
+    }
+
+    // Adds to `domains` the relations by which `type`, written at `use`, is well formed, once in `query` (visitedParts, a bit of its own). A
+    // subject that is a projection itself is a use of its own, which states them.
+    private void AddFormation(BoundType type, Koto use, uint query)
+    {
+        const byte Formed = 4;
+        this.visitedParts.TryGet(type, query, out var met);
+        if (!type.StoresOrigin || type.Kind == BoundTypeKind.AssociatedProjection || (met & Formed) != 0)
+        {
+            return;
+        }
+
+        this.visitedParts.Set(type, query, (byte)(met | Formed));
+        foreach (var premise in new WellFormedPremises(this, type, default, type, null, WellFormedSubject.Requirement, null, use, default))
+        {
+            this.domains.Add(new(premise.Value, premise.Substituted, premise.Equality, premise.Clause ?? use, premise.Cases, Layer: premise.Layer));
         }
     }
 

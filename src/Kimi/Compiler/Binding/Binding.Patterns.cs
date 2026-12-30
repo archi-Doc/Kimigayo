@@ -491,7 +491,8 @@ public sealed partial class Binding
         this.FormWrittenClauses(qualified, qualifier);
         for (var i = 0; i < qualified.Components.Count; i++)
         {
-            if (!ReferenceEquals(qualified.Components[i], expected.Components[i]))
+            // SPEC 6.5.2 item 3, 8.2.3: a written argument equals the matched Type's where the two are one Type at the match.
+            if (!this.IdentityProven(qualified.Components[i], expected.Components[i], scope, out _))
             {
                 return null;
             }

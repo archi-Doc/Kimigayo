@@ -1550,7 +1550,7 @@ public sealed partial class Binding
         return read;
     }
 
-    // The path head's Origin clause (AssociatedTypes.Specification's HeadConditions; O-639 (e) A2): one way of the judgment in a
+    // What a declaration's own scope proves of its Origins (SummaryCapability; O-639 (e) A2): one way of the judgment in a
     // declaration's frame, its ends read through the declarations at `owner` (DeclaredAtUse: chains, meets and projections resolved).
     private bool OriginOutlivesAt(BoundOrigin? longer, BoundOrigin? shorter, Koto owner, ref bool provisional)
         => longer is null || shorter is null || ReferenceEquals(longer, shorter) ? ReferenceEquals(longer, shorter)

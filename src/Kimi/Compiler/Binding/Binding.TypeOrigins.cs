@@ -433,21 +433,15 @@ public sealed partial class Binding
             // SPEC 6.1.3, 15.3.3, 15.6.1: a written Type in a body's expression (a Type argument, a conversion's or a test's target) is
             // formed here, once: by the node that binds its Origins, else, where a qualifier gave them, by the path's node, not by its
             // transparent wrapper or object layer. A path's qualifier is a part of what the path forms, which its use states (a path's
-            // Type, above; a construction, FormCallClauses; a member's, TypeSideMember; a projection's subject). A projection or a family's
+            // Type, above; a construction, FormCallClauses; a member's, TypeSideMember). A part of a projection's subject or Contract reference
+            // (Projected) is formed with them (FormAssociatedProjection). A projection or a family's
             // application owes at its own node, wherever it stands, what it resolves to (BindAssociatedProjection). A local's annotation and
             // a nested signature's result are formed whole by their own entries (AddTypeClauseObligations), over the resolved Type, which
             // holds no argument of a subject that a projection drops, and a signature's input is its premise.
             if ((completes || (!objectLayer && TypeKoto.TransparentInner(use) is null)) && !QualifiesPath(use) &&
-                StandsInExpression(use, context))
+                !context.Projected && StandsInExpression(use, context))
             {
-                if (context.Projected)
-                {
-                    this.FormProjectedClauses(target, use);
-                }
-                else
-                {
-                    this.FormWrittenClauses(target, use);
-                }
+                this.FormWrittenClauses(target, use);
             }
         }
 
