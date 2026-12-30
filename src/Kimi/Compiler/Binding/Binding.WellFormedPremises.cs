@@ -119,8 +119,9 @@ public sealed partial class Binding
         internal (BoundOrigin? Longer, BoundOrigin? Outer) Given { get; init; }
 
         // The stored end in the callee's terms, or null: an end read without a pattern end is the callee's where the bound projection names it
-        // (Names). Only a solve asks, a call's (CallBound) and a construction's (JoinOwnerBounds), whose binding still holds the callee's Origin; the walk itself names none,
-        // since its rows after the solve would skip a pattern end that the definition proves, though it is the caller's in a recursive call.
+        // (Names). Only a solve's bounds ask, whose binding still holds the callee's Origin: the walk itself for them (NextOperand, MoveNext), a call's
+        // (CallBound) and a construction's (JoinOwnerBounds). For every other subject the walk names none, since its rows after the solve would skip a
+        // pattern end that the definition proves, though it is the caller's in a recursive call.
         internal BoundOrigin? Stored => this.Longer ?? (this.Projection is { } projection && Names(projection, this.Value) ? this.Value : null);
 
         // SPEC 8.2.3, 15.2.3 (PLAN G2227): whether a bound projection, or a projection its subject goes through, names `end` or an operand of it as
@@ -558,6 +559,7 @@ public sealed partial class Binding
             }
 
             var stated = this.StatedLayer(frame.Pattern, row, operand);
+            Debug.Assert(stated is not null || frame.Pattern?.Symbol is null, "A part with a pattern states each relation that its Type states (InternalInvariant).");
             this.EnterLayer(stated?.Shorter, read.Shorter, read.Condition, null, frame.Type, row.Syntax);
             if (read.Stored is null)
             {

@@ -461,4 +461,22 @@ public partial class LocalOriginClauseTest
     [InlineData("input-i", "contract Src\n    associate It\n    associate Jt\nstruct Host<s/T> {origin h}\n    s is ref or uniq\n    Self is Src\n    associate Src.It is i32\n    associate Src.Jt is ref{h}/s/T\n    public let z: ref{h}/i32\nstruct Need<U>\n    U is Src\n    public let n: i32\nstruct Cond<s/T> {origin b}\n    s is ref or uniq\n    public let y: ref{b}/i32\n    public init(y: ref{b}/i32, f: Option<Need<Host<s/T>{b}>>) => self.y = y\nfunc number(p: ref{origin a}/i32, q: ref{origin b}/i32) -> ref{a}/i32\n    let d = Cond<ref{b}/i32>.init(p, .None)\n    return d.y\n", "UnprovenOriginRelation_Kd: return d.y")]
     public void AConditionOverAPairsOriginBoundsWhatTheUseGave(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
+
+    // SPEC 8.2.3, 10.8, 15.3.6 (PLAN G4060): an Origin that a constructor declares and a projection of its input names is the constructor's own, so it bounds no slot of
+    // the construction, as in a call, while what the projection's binding stores beside it does; the call relates it. The first two are accepted on 3b585eaba, and with
+    // the projection resolved alone (f670969672) they ended in CheckFaulted_Kd; the third is refused there.
+    [Theory]
+    [InlineData("ref{y}/T.(Viewed).View{p}", "z", "    c outlives d\n", "")]
+    [InlineData("Hold<T.(Viewed).View{p}>{y}", "z", "    c outlives d\n", "")]
+    [InlineData("ref{y}/T.(Viewed).View{p}", "a", "", "")]
+    [InlineData("ref{y}/T.(Viewed).View{p}", "z", "", "UnprovenOriginRelation_Kd: let look = Look<Zi{b}>.init(z, a, .None)")]
+    [InlineData("Hold<T.(Viewed).View{p}>{y}", "z", "", "UnprovenOriginRelation_Kd: let look = Look<Zi{b}>.init(z, a, .None)")]
+    public void AConstructorsOriginInAProjectionIsItsOwn(string held, string tag, string premise, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(
+            held + " " + tag,
+            "struct Hold<U> {origin o}\n    public let first: ref{o}/U\n    public init(first: ref{o}/U) => self.first = first\ncontract Viewed\n    associate View{origin v}\n" +
+            "struct Zi {origin t}\n    Self is Viewed\n    associate Viewed.View{origin v} is (ref{v}/i32, ref{t}/i32)\n    public let x: ref{t}/i32\n" +
+            "struct Look<T> {origin y}\n    T is Viewed\n    public let mark: ref{y}/i32\n    public init(tag: ref{origin p}/i32, mark: ref{y}/i32, held: Option<" + held + ">) => self.mark = mark\n" +
+            "func keep(z: ref{origin c}/i32, a: ref{origin d}/i32, k: ref{origin b}/i32) -> ref{d}/i32\n" + premise + "    b outlives d\n    let look = Look<Zi{b}>.init(" + tag + ", a, .None)\n    return look.mark\n" + Main,
+            records);
 }
