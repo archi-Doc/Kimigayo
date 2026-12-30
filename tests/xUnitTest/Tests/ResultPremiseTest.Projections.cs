@@ -45,8 +45,9 @@ public partial class ResultPremiseTest
     {
         foreach (var written in new[] { "Slice<ref{p}/i32>{q}", "Slice<ref{p}/i32>{q}.(Indexable<isize>).Element" })
         {
-            OriginRelationDiagnosticTest.AssertRecords(written, $"struct Hold {{origin p, origin q}}\n    public let x: Option<ref{{p}}/i32>\n    public let y: Option<ref{{q}}/i32>\n    public init()\n        self.x = .None\n        self.y = .None\n" +
-                $"    public computed got: Option<() -> {written}>\n        get()\n{clause}            return .None\n", records, null);
+            var source = $"struct Hold {{origin p, origin q}}\n    public let x: Option<ref{{p}}/i32>\n    public let y: Option<ref{{q}}/i32>\n    public init()\n        self.x = .None\n        self.y = .None\n" +
+                $"    public computed got: Option<() -> {written}>\n        get()\n{clause}            return .None\n";
+            OriginRelationDiagnosticTest.AssertRecords(written, source, records, null);
         }
     }
 
