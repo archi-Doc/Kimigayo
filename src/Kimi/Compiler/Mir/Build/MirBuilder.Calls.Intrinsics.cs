@@ -45,11 +45,12 @@ internal sealed partial class MirBuilder
     // (MirUses), without storage, whose markers the statement's other paths would end without beginning (SPEC 3.6).
     private MirPlace Unwritten(Koto node) => new(this.body.AddLocal(compilation.Types, new(BoundType.Never, MirLocalKind.Temp, this.Info(node, local: true))));
 
-    // SPEC 13.6.4: a runtime Type test is the intrinsic typeTest of a shared view of the handle's payload and the target Type's token, and
-    // `is not` is its negation, the Not of its result (as a `!=` call's); the Never value has no payload to view, so it tests nothing.
+    // SPEC 13.6.4: a runtime Type test is the intrinsic typeTest of a shared view of the payload of the handle its operand selects (Place, below
+    // the layers followed) and the target Type's token, and `is not` is its negation, the Not of its result (as a `!=` call's); the Never value
+    // has no payload to view, so it tests nothing.
     private void TypeTest(MirPlace destination, IsKoto test)
     {
-        var handle = HirTables.AdjustOf(test.Left).Acquire == HirAcquire.Temporary ? this.Value(test.Left) : this.Place(test.Left);
+        var handle = this.Place(test.Left);
         if (!this.IsNever(handle))
         {
             var start = this.arguments.Count;
