@@ -34,7 +34,7 @@ public partial class LocalOriginClauseTest
 
     private const string Main = "public func main() => ()\n";
 
-    private const string AliasOuter = "alias H = (Outer<i32>{static}.Helpers)\n" +
+    private const string AliasOuter = "alias H = Outer<i32>{static}.Helpers\n" +
         "struct Outer<T> {origin source}\n    public group Helpers\n        public func keep(value: ref{source}/i32) -> ref{source}/i32 => value\n";
 
     // Exclusive storage of a borrow makes `s` invariant; `t` is the outer, covariant slot.

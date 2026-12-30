@@ -72,12 +72,12 @@ public sealed partial class Binding
     internal bool FitsStructuralPartAt(BoundType actual, BoundType expected, Koto use, BindingScope scope)
         => NeverFits(actual) || new RelationWalk(this, this, use, OriginPart.Everywhere, scope).Fits(actual, expected);
 
-    // The same fit, with the walk's failure and the components down to it where it does not hold (ComponentPath; none where it holds).
-    internal bool FitsStructuralPartAt(BoundType actual, BoundType expected, Koto use, BindingScope scope, out ComparisonFailure failure, out ComponentPath failed)
+    // The same fit, with the walk's failure where it does not hold.
+    internal bool FitsStructuralPartAt(BoundType actual, BoundType expected, Koto use, BindingScope scope, out ComparisonFailure failure)
     {
         var walk = new RelationWalk(this, this, use, OriginPart.Everywhere, scope);
         var fits = NeverFits(actual) || walk.Fits(actual, expected);
-        (failure, failed) = fits ? default : (walk.Failure, walk.FailedComponents);
+        failure = fits ? default : walk.Failure;
         return fits;
     }
 

@@ -10,7 +10,7 @@ namespace Kimi.Compiler;
 //   Name (CaseQualifier: F.10.3 makes a qualified Pattern Name a Case reference); `OmittedBeforeMember` is an expression's member-access
 //   left, ¶2 when the member after it (MemberAfter) is a Case of some admitted candidate of the stage, else ¶1's zero.
 // - Outputs: the stage's answer, Match, Ambiguous and Import, read where the stage ends (SelectedPath, ResolveMember,
-//   EvaluateRootPath, the Qualify repair); First only says the stage is populated.
+//   the Qualify repair); First only says the stage is populated.
 // - Invariants: candidates are counted after the role and access filter; a stage settles once.
 // - Prohibitions: arguments, the expected Type and declaration order never decide; no caller re-judges the answer.
 public sealed partial class Binding
@@ -23,16 +23,21 @@ public sealed partial class Binding
         => node is DeclarationContainerKoto declaration && earlier is { Kind: BindingSymbolKind.Type, Declaration: DeclarationContainerKoto other } &&
             declaration.TokenKind == other.TokenKind && declaration.GenericParameterNodes.Count != other.GenericParameterNodes.Count;
 
-    // A stack-local summary of one lookup stage; its answer is Match, Ambiguous and Import.
+    // A stack-local summary of one lookup stage; its answer is Match, Ambiguous and Import. An alias is a candidate as it stands (Declared) and is
+    // kept as its target with itself as the import; one without a target (Failed) ends the stage, and the use rests on it.
     private struct TypeCandidates
     {
         internal BindingSymbol? First;
+        internal BindingSymbol? Failed;
         internal BindingSymbol? Kept;
+        internal BindingSymbol? Declared;
         internal bool Several;
         internal bool NonGeneric;
         internal AliasImport Witness;
         internal bool BeforeMember;
         internal bool CaseSeen;
+
+        internal readonly bool Ends => this.First is not null || this.Failed is not null;
 
         internal readonly BindingSymbol? Match => this.Exact ? null : this.Kept;
 
@@ -56,21 +61,38 @@ public sealed partial class Binding
         var omitted = arity is Omitted or OmittedBeforeMember;
         result.BeforeMember = arity == OmittedBeforeMember;
         var member = result.BeforeMember && head is not null ? MemberAfter(use) : null;
-        var based = head is not null && InBaseHead(use); // SPEC 6.2.2: the first name reads no derivation, a later one no access (BarredBase asks it).
+        // SPEC 6.2.2: a path that is found by its names reads no access of a later name, and a base clause's first name never reads a derivation.
+        var path = head is null ? null : NamedBy(use);
+        var finding = this.FoundByNames(path);
         for (var candidate = head; candidate is not null; candidate = candidate.Next)
         {
-            if (!HasLookupRole(candidate, role) || !((based && use is MemberAccessKoto) || this.Accessible(candidate, scope, underived: based)))
+            var alias = candidate.Declaration as AliasKoto;
+            if (alias is not null && AliasAround(use!, scope) is { Name: null })
+            {
+                continue; // SPEC 18.2.1: an opening target reads no alias.
+            }
+
+            if (!this.HasLookupRole(candidate, role) ||
+                !(use is MemberAccessKoto ? finding || this.Accessible(candidate, AccessScope(candidate, use, scope))
+                    : this.Accessible(candidate, AccessScope(candidate, use!, scope), underived: finding || path is StructKoto)))
             {
                 continue;
             }
 
-            result.First ??= candidate;
-            if (member is not null && !result.CaseSeen)
+            var selected = this.Handed(candidate);
+            if (selected is null)
             {
-                result.CaseSeen = this.CaseIn(candidate, member);
+                result.Failed ??= candidate;
+                continue;
             }
 
-            var count = candidate.GenericArity;
+            result.First ??= selected;
+            if (member is not null && !result.CaseSeen)
+            {
+                result.CaseSeen = this.CaseIn(selected, member);
+            }
+
+            var count = selected.GenericArity;
             // An omitted list prefers own arity zero within this stage; otherwise one distinct generic reference must remain.
             // Evidence never reopens lookup.
             if (omitted && count == 0 && !result.NonGeneric)
@@ -85,20 +107,24 @@ public sealed partial class Binding
                 continue;
             }
 
-            var same = ReferenceEquals(result.Kept, candidate); // Its imports' environments are compared where the reference forms (ImportEnvironment).
+            var same = ReferenceEquals(result.Declared, candidate); // Its imports' environments are compared where the reference forms (ImportEnvironment).
             if (result.Kept is not null && !same)
             {
                 result.Several = true;
             }
 
-            result.Witness = same ? this.MergeWitness(result.Witness, import) : import;
-            result.Kept = candidate;
+            var taken = alias is null ? import : ImportOf(alias, import);
+            result.Witness = same ? this.MergeWitness(result.Witness, taken) : taken;
+            (result.Kept, result.Declared) = (selected, candidate);
         }
     }
+
+    // What lookup hands on for a declaration: a named alias's target (null where it has none), any other itself.
+    private BindingSymbol? Handed(BindingSymbol candidate) => candidate.Declaration is AliasKoto alias ? this.AliasTarget(alias) : candidate;
 
     // SPEC 9.7 ¶2 "before a Case reference": `name` is a Case of the enum `candidate` declares (its scope's Value row, as the Case role
     // admits it).
     private bool CaseIn(BindingSymbol candidate, string name)
         => candidate.Declaration is EnumKoto && this.scopes.TryGetValue(candidate.Declaration, out var members) &&
-            members.Values.TryGetValue(name, out var value) && HasLookupRole(value, LookupRole.EnumCase);
+            members.Values.TryGetValue(name, out var value) && this.HasLookupRole(value, LookupRole.EnumCase);
 }

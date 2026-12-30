@@ -18,13 +18,6 @@ public sealed partial class Binding
 
     internal bool MeasureCallInference { get; set; }
 
-    /// <summary>Gets the runs of checks judged in combinations of split cases so far (RestsOnSplitCases), which a scaling check reads.</summary>
-    internal long SplitCaseRuns => this.splitCaseRuns;
-
-    /// <summary>Gets the formations of the open formed Type so far (OpenMarked: each declared component formed below its mark), which a
-    /// scaling check reads.</summary>
-    internal long OpenMarkedWork => this.openMarkedFormations;
-
     /// <summary>Gets the Type heads compared so far by the scan that finds a reference pair's head (TypeHeadScope), which a scaling check
     /// reads.</summary>
     internal long TypeHeadWork => this.typeHeadScans;

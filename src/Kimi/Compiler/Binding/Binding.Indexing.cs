@@ -497,6 +497,11 @@ public sealed partial class Binding
                 break;
             case AliasKoto alias:
                 this.aliases.Add(alias);
+                if (alias.Name is { } aliasName)
+                {
+                    this.Declare(node, aliasName, BindingSymbolKind.Alias, node, scope); // SPEC 9.1: a Type-namespace kind of its own.
+                }
+
                 break;
         }
 

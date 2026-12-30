@@ -71,12 +71,6 @@ public sealed partial class Binding
     {
         var candidates = default(TypeCandidates);
         var documentAliases = use.CodeContext.SourceDocument is { } document ? this.aliasesByDocument.GetValueOrDefault(document) : null;
-        if (use.CodeContext.SourceDocument is { } source &&
-            this.namedAliases.TryGetValue((source, name), out var named) && HirTables.State(named.Declaration!) != BindingState.Invalid)
-        {
-            this.AddTypeCandidates(ref candidates, this.AliasTarget(named.Declaration!), scope, role, arity, use, named);
-        }
-
         Koto? failed = null;
         for (var i = 0; documentAliases is not null && i < documentAliases.Count; i++)
         {
@@ -89,7 +83,7 @@ public sealed partial class Binding
             }
         }
 
-        if (candidates.First is not null)
+        if (candidates.Ends)
         {
             return this.SelectedPath(candidates, use, step);
         }
@@ -101,7 +95,7 @@ public sealed partial class Binding
             this.AddTypeCandidates(ref candidates, target is null ? null : MemberTypes(target, name), scope, role, arity, use, import);
         }
 
-        return candidates.First is not null ? this.SelectedPath(candidates, use, step) : this.ImportMiss(use, failed);
+        return candidates.Ends ? this.SelectedPath(candidates, use, step) : this.ImportMiss(use, failed);
     }
 
     // SPEC 9.5 stages 5 and 6 in the Value namespace: one stage's sources together (9.5.1). A use holds one imported environment, so two

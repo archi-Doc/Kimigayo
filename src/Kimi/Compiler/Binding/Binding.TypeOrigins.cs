@@ -221,6 +221,18 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 8.1.1, 8.1.2: what a part is an occurrence of: a made target (TyCtxt.TargetOf) of a projection is one of the projection, which an instance
+    // can make an owner Type, its own target; the target of a parameter names its slot already (BindingSymbol.Root).
+    private static BoundType OccurrenceOf(BoundType type)
+    {
+        while (type is { Kind: BoundTypeKind.TargetProjection, Stands: { Kind: not BoundTypeKind.Parameter } whole })
+        {
+            type = whole;
+        }
+
+        return type;
+    }
+
     private BoundType WithOrigins(BoundType type, BoundOrigin? origin, ReadOnlySpan<BoundOrigin> arguments)
         => type.Kind == BoundTypeKind.SemanticsAdaptation ? this.TransformFamily(type, FamilyTransform.Origin, origin)!
             : this.types.Rebuild(type, (BoundType[])type.Components, origin, arguments);
@@ -832,6 +844,7 @@ public sealed partial class Binding
             return;
         }
 
+        type = OccurrenceOf(type);
         AddLayers(type, schema, above, ref changed);
         if (type.Kind == BoundTypeKind.AssociatedProjection)
         {
@@ -987,6 +1000,7 @@ public sealed partial class Binding
 
         // SPEC 8.1.1, 15.3.5 (DECISIONS BU-272): an occurrence of a Type parameter, the whole Parameter (`s/T`) or a pair's bare target
         // (`T`), joins the slot's variance and Position; an `s/U` carries the symbol too but is no occurrence of the argument (8.1.2).
+        type = OccurrenceOf(type);
         if (type.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection)
         {
             for (var i = 0; i < schema.GenericSlots.Count; i++)
@@ -1045,6 +1059,8 @@ public sealed partial class Binding
         {
             return;
         }
+
+        type = OccurrenceOf(type); // What stands in a made target stands in what it is the target of, as SlotLayer reads its own layer.
 
         // A Type may carry fewer or more arguments than its declaration while a pass is
         // still completing; only the slots the declaration actually owns carry requirements.
