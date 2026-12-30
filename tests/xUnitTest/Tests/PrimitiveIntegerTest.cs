@@ -107,8 +107,8 @@ public class PrimitiveIntegerTest
         const string Same = Fixed + "func mix<T>(v: Wrapping<T>, n: T) -> i32\n    T is PrimitiveInteger\n    return 2\n";
         Assert.Equal("clean", DiagnosticCorpus.RecordProfile(Every + "func go(h: ref/Wrapping<u32>, n: ref/i64) -> string => mix(h, n)"));
         Assert.Equal("clean", DiagnosticCorpus.RecordProfile(Every + "func go(h: Wrapping<u32>, n: ref/i64) -> string => mix(h, n)"));
-        Assert.Equal("1*NoApplicableOverload_Kd", DiagnosticCorpus.RecordProfile(Same + "func go(h: ref/Wrapping<u32>) -> i32 => mix(h, 1)"));
-        Assert.Equal("1*NoApplicableOverload_Kd", DiagnosticCorpus.RecordProfile(Same + "func go(h: Wrapping<u32>) -> i32 => mix(h, 1)"));
+        Assert.Equal("1*AmbiguousBinding_Kd", DiagnosticCorpus.RecordProfile(Same + "func go(h: ref/Wrapping<u32>) -> i32 => mix(h, 1)"));
+        Assert.Equal("1*AmbiguousBinding_Kd", DiagnosticCorpus.RecordProfile(Same + "func go(h: Wrapping<u32>) -> i32 => mix(h, 1)"));
     }
 
     [Fact]
