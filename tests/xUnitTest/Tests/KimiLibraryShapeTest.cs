@@ -738,7 +738,7 @@ public partial class KimiLibraryShapeTest
     // Code generation addresses these records' stored Fields by name, in this order, and runs their drop; a record without Fields stays
     // zero-sized.
     [Theory]
-    [InlineData("Storage.RefRemainder", "internal struct RefRemainder<E> {origin source}\ninternal let storage: raw/E\ninternal var position: isize = 0\ninternal var count: isize\ninternal let loan: Loan<ref{source}/E>")]
+    [InlineData("Storage.RefRemainder", "internal struct RefRemainder<E> {origin source}\ninternal let storage: Raw.Ref<E>{source}\ninternal var position: isize = 0\ninternal var count: isize")]
     [InlineData("Storage.UniqRemainder", "internal struct UniqRemainder<E> {origin source}\ninternal var storage: raw/E\ninternal var count: isize\ninternal let loan: Loan<uniq{source}/E>")]
     [InlineData("ArrayOwningIterator", "public struct ArrayOwningIterator<T>\nvar array: Storage.ArrayRepr<T>\nvar position: isize = 0\nvar count: isize\ndrop")]
     [InlineData("Storage.DictionaryRefRemainder", "internal struct DictionaryRefRemainder<K, V> {origin source}\ninternal let storage: raw/u8\ninternal var link: isize\ninternal var count: isize\ninternal let loan: Loan<ref{source}/(K, V)>")]
@@ -827,6 +827,7 @@ public partial class KimiLibraryShapeTest
     [InlineData("UniqSlice<i32>", ConstraintProof.Proven)]
     [InlineData("UniqSlice<rc/Shared>", ConstraintProof.Refuted)]
     [InlineData("ArrayIterator<i32>", ConstraintProof.Proven)]
+    [InlineData("ArrayIterator<rc/Shared>", ConstraintProof.Refuted)]
     [InlineData("ArrayUniqIterator<i32>", ConstraintProof.Proven)]
     [InlineData("ArrayOwningIterator<i32>", ConstraintProof.Proven)]
     [InlineData("ArrayOwningIterator<rc/Shared>", ConstraintProof.Refuted)]
@@ -842,6 +843,21 @@ public partial class KimiLibraryShapeTest
     [InlineData("Utf8Writer", ConstraintProof.Refuted)]
     public void TheLibrarysTypesAreTransferableByTheirStorage(string type, ConstraintProof expected)
         => Assert.Equal(expected, CompilationTestHelper.Transferable("struct Shared\n", type));
+
+    // SPEC 15.3.5 (PLAN G3612): a shared iterator counts as storing a `Loan<ref{source}/T>` or a Slice, so it fits a shorter Origin of its elements, but not one
+    // below an exclusive layer of theirs; an exclusive iterator, a `Loan<uniq{source}/T>`, fits none.
+    [Theory]
+    [InlineData("ArrayIterator<ref{#}/i32>", "")]
+    [InlineData("SliceIterator<ref{#}/i32>", "")]
+    [InlineData("DictionaryIterator<i32, ref{#}/i32>", "")]
+    [InlineData("ArrayIterator<uniq{u}/ref{#}/i32>", "UnprovenOriginRelation_Kd")]
+    [InlineData("ArrayUniqIterator<ref{#}/i32>", "UnprovenOriginRelation_Kd")]
+    public void ASharedIteratorFitsAShorterElementOrigin(string type, string expected)
+    {
+        var given = type.Replace("#", "static", StringComparison.Ordinal).Replace("{u}", "{origin u}", StringComparison.Ordinal);
+        var source = $"func shorter(it: {given}{{origin s}}, y: ref{{origin q}}/i32) -> {type.Replace('#', 'q')}{{s}} => it@move\npublic func main() => ()\n";
+        Assert.Equal(expected, string.Join(' ', DiagnosticCorpus.Check(source).Diagnostics.Select(static x => x.Code)));
+    }
 
     // SPEC 22.1: Case order is the tag (Some/Ok = 0, None/Err = 1) that lowering and the runtime construct and test; the
     // conditional Copy clause is each Type's Copy set.

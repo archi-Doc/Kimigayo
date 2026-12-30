@@ -1,6 +1,6 @@
-/// Operations on raw storage (SPEC 5.6). `allocate` is safe; `release`, `initialize`, `slice`, `readVolatile` and `writeVolatile`
-/// carry the obligations their contracts state. Elements are taken and destroyed with `@move` on raw Places (SPEC 5.2.3), and none
-/// of these operations is an environment effect (SPEC 8.11.2).
+/// Operations on raw storage (SPEC 5.6). `allocate` is safe; `release`, `initialize`, `slice`, `lend`, `readVolatile` and
+/// `writeVolatile` carry the obligations their contracts state. Elements are taken and destroyed with `@move` on raw Places
+/// (SPEC 5.2.3), and none of these operations is an environment effect (SPEC 8.11.2).
 public group Raw
     /// Allocates raw storage for `count` elements; it holds no value.
     ///
@@ -39,6 +39,12 @@ public group Raw
     #Lang("RawSlice")
     #Intrinsic("RawSlice")
     public unsafe func slice<T>(storage: raw/T, length: isize) -> Slice<T>{origin s}
+    /// Keeps `storage` as a pointer into storage that is borrowed for `s` and only read, without reading it; the caller fixes
+    /// the result Origin `s`. `storage` may be any pointer, null included.
+    ///
+    /// - safety: for `s`, each Place read through the result's `pointer`, or through a pointer derived from it, is live and
+    ///   holds a complete value when it is read, and nothing writes it (SPEC 5.6).
+    public unsafe func lend<T>(storage: raw/T) -> Ref<T>{origin s} => Ref<T>.init(storage)
     /// Reads the value of `T` at `storage` with a volatile access (SPEC 5.6), which the compiler never merges, removes,
     /// duplicates, splits further or reorders with another volatile access.
     ///
@@ -56,3 +62,19 @@ public group Raw
     #Intrinsic("VolatileWrite")
     public unsafe func writeVolatile<T>(storage: raw/T, value: T)
         T is PrimitiveInteger
+
+    /// A pointer into storage that is borrowed for `source` and only read, where neither a `ref` nor a Slice can state the
+    /// borrow: the nodes of another value's tree, or elements whose number is kept elsewhere. It counts as a `ref{source}/T`.
+    public struct Ref<T> {origin source}
+        Self is Copy
+        let loan: Loan<ref{source}/T>
+        let address: raw/()
+
+        /// The pointer that `lend` was given. It is read past the receiver's shared layer, so it and every pointer derived from
+        /// it have no write authority (SPEC 5.2.1).
+        public computed pointer: raw/T
+            get() => self.address@raw/T
+
+        internal init(storage: raw/T)
+            self.loan = Loan<ref{source}/T>.init()
+            self.address = storage@raw/()
