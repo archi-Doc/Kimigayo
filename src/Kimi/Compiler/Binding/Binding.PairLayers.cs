@@ -138,9 +138,10 @@ public sealed partial class Binding
     private BoundType WithoutOwnerLayer(BoundType type, BindingScope scope)
         => type.Kind == BoundTypeKind.SemanticsApplication && this.IsItsTarget(type, scope, out var target) ? target : type;
 
-    // Whether a Type is a pair layer that is its target in this view: its binder admits owner alone.
+    // Whether a Type is a pair layer that is its target in this view: its binder admits owner alone, or the premises prove what it is bound to an owner
+    // Type (`X is ObjectPayload`, `t is owner` of a bare `U`; ResultSemantics).
     private bool IsItsTarget(BoundType type, BindingScope scope, out BoundType target)
-        => TryPairLayer(type, out var whole, out target) && this.AdmittedSemantics(whole, scope) == SemanticsMask.Owner;
+        => TryPairLayer(type, out var whole, out target) && this.ResultSemantics(whole, scope, QuerySite.Nested) == SemanticsMask.Owner;
 
     /// <summary>Gets the object Semantics a Type takes in every case and the View Target they share (SPEC 3.4.3, 8.1.1, 8.15.2): a
     /// concrete object handle's or borrow's own, and a pair layer's admitted set where it lies in the object family, each case an object

@@ -369,6 +369,14 @@ public sealed partial class Binding
                 result = this.WithContext(result, this.types.MapHeld(type, image));
             }
 
+            // SPEC 8.1.2: what the made selector stands for may be another Type by a premise of this scope.
+            if (type.Stands is { } selected)
+            {
+                (var stands, var read) = this.ContractPart(selected, in q);
+                completion = Meet(completion, read);
+                result = this.FormedOver(result, selected, stands);
+            }
+
             (result, var length) = this.ContractLength(result, in q);
             completion = Meet(completion, length);
             if (this.WithoutOwnerLayer(result, q.Scope) is var target && !ReferenceEquals(target, result))

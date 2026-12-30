@@ -167,7 +167,7 @@ public class AnonymousArgumentInferenceTest(ITestOutputHelper output)
         Assert.NotNull(closure.ClosureOf());
     }
 
-    // SPEC 10.5.4, 10.8 (PLAN G886): the parts a header writes are sources as a known signature's are, read again once another part of the
+    // SPEC 10.5.4, 10.8 (DECISIONS R7-M667): the parts a header writes are sources as a known signature's are, read again once another part of the
     // header, another header or an argument fixes the binder of a layer they met, in either order.
     [Theory]
     [InlineData("head-one-v", "func apply<F, s/T, X>(f: ref/F) -> i32\n    s is owner or ref\n    F is Callable<(s/Option<X>, s/T) -> i32>\n    return 0\nfunc use() -> i32 => apply(func (a: Option<i32>, b: i64) -> i32 => 0)\n", "clean")]

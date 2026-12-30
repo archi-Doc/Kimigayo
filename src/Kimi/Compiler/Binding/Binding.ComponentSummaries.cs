@@ -844,23 +844,11 @@ public sealed partial class Binding
 
         for (var i = 0; i < node.StaticLayers.Count; i++)
         {
-            if (this.Image(node.StaticLayers[i], subject) is { } image)
+            if (this.StoredType(node.StaticLayers[i], subject) is { } image)
             {
                 this.AddStatic(summary, image);
             }
         }
-    }
-
-    // A part of a node's summary under a Subject. The summary is a kept fact, so its mapping belongs to no trial that walks it first: a
-    // formation that forms none under a layer (DECISIONS BU-240; `s/Box<t/X>` at an unknown `t`) counts no write there and reads no case of an
-    // open search (InSplitCase).
-    private BoundType? Image(BoundType part, BoundType subject)
-    {
-        var trial = (this.splitOpen, this.unformedWrites);
-        this.splitOpen = false;
-        var mapped = this.StoredType(part, subject);
-        (this.splitOpen, this.unformedWrites) = trial;
-        return mapped;
     }
 
     // A node's part mapped through its Subject (StoredType) and walked by the reader (P, P'). Option 2 (owner, 2026-10-21) on a part based
@@ -874,7 +862,8 @@ public sealed partial class Binding
         {
             if (pair is { Kind: BoundTypeKind.TargetProjection, Symbol.Kind: BindingSymbolKind.SemanticsTarget } or { Kind: BoundTypeKind.SemanticsApplication } &&
                 ContainerSlot(subject.Symbol!.Declaration, pair.Symbol!.Root) is >= 0 and var slot && slot < subject.Components.Count &&
-                !OwnFormal(summary, subject.Components[slot]) && this.OuterSemanticsUnknown(subject.Components[slot]))
+                (pair.Symbol!.Selected is { } selected ? this.StoredType(selected, subject) : subject.Components[slot]) is { } whole &&
+                !OwnFormal(summary, whole) && this.OuterSemanticsUnknown(whole))
             {
                 this.AddSite(summary, stored);
                 return;
@@ -886,7 +875,7 @@ public sealed partial class Binding
             }
         }
 
-        if (this.Image(part.Type, subject) is { } mapped)
+        if (this.StoredType(part.Type, subject) is { } mapped)
         {
             this.Enter(summary, mapped, part.Intrinsic, stored, query, signature || part.Signature);
         }

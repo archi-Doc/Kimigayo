@@ -397,7 +397,7 @@ public sealed partial class Binding
     // SPEC 15.3.5 (Fixed points), 8.2.3 (PLAN G2270): a stored Type as its declaration reads it, the one Type the slot walks read: each
     // associated projection that a premise of `scope`, the declaration's own, identifies with another Type (a fixed right-hand side, a
     // child Contract's `associate`, an identity Constraint; SPEC 8.5.3, 8.5.4) is that Type, its class's form there (ClassForm), and any
-    // other stays a projection. So a slot's properties are the declaration's, never an instance's. A Type parameter stays as written, an
+    // other stays a projection; a layer over one is formed from that Type (FormedOver). So a slot's properties are the declaration's, never an instance's. A Type parameter stays as written, an
     // occurrence of its own slot. It is formed whole, not where a walk meets it, for the readers that ask a composite: the premise scan of a
     // Function Type's input (InputPremises), and a nested slot's use by its pair binder's argument (NestedUse).
     private BoundType StoredForm(BoundType type, BindingScope scope)
@@ -460,6 +460,7 @@ public sealed partial class Binding
             }
 
             formed = this.types.Rebuild(type, components.AsSpan(0, count), type.Origin, (BoundOrigin[])type.OriginArguments);
+            formed = type.Stands is { } selected ? this.FormedOver(formed, selected, this.StoredForm(selected, scope, query)) : formed;
         }
         finally
         {

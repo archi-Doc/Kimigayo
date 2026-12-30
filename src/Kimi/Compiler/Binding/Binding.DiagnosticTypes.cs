@@ -137,10 +137,9 @@ public sealed partial class Binding
 
         void ShowForm(BoundType current)
         {
-            if (current is { Kind: BoundTypeKind.Open or BoundTypeKind.RestedProjection, Components: [var formed] })
+            if (current is { Kind: BoundTypeKind.RestedProjection, Components: [var formed] })
             {
-                // DECISIONS BU-240: a position a split binding decides shows the canonical case's Type; a rested projection shows its
-                // projection as written (SPEC 8.2.3; the owner's O-690 (a)).
+                // A rested projection shows its projection as written (SPEC 8.2.3; the owner's O-690 (a)).
                 Show(formed);
                 return;
             }
@@ -158,7 +157,15 @@ public sealed partial class Binding
             if (current.Kind is BoundTypeKind.Semantics or BoundTypeKind.SemanticsApplication && current.Components.Count == 1)
             {
                 var group = current.Components[0].Kind == BoundTypeKind.Function;
-                Emit(current.Kind == BoundTypeKind.Semantics ? current.Semantics.ToText() : current.Symbol?.Pair?.Name ?? current.Symbol?.Name ?? current.Name);
+                if (current.Kind == BoundTypeKind.Semantics)
+                {
+                    Emit(current.Semantics.ToText());
+                }
+                else
+                {
+                    Selector(current.Symbol!);
+                }
+
                 Braces(current.Origin);
                 Emit(group ? "/(" : "/", current.Components[0], group ? ")" : null);
                 return;
@@ -166,7 +173,9 @@ public sealed partial class Binding
 
             if (current.Kind == BoundTypeKind.SemanticsAdaptation)
             {
-                Emit("case ", current.Symbol?.Pair?.Name ?? current.Symbol?.Name, " { ");
+                Emit("case ");
+                Selector(current.Symbol!);
+                Emit(" { ");
                 var index = 0;
                 foreach (var mode in SemanticsOrder)
                 {
@@ -298,6 +307,25 @@ public sealed partial class Binding
             }
 
             Braces(complete ? current.Origin : null);
+        }
+
+        // SPEC 8.1.2: the selector of a layer or a family: a pair's binder, or the abstract Type that a made one stands for (TyCtxt.Selector), a
+        // projection without the Origins it was written with, of which the selector knows none.
+        void Selector(BindingSymbol selector)
+        {
+            if (selector.Selected is not { } selected)
+            {
+                Emit(selector.Pair?.Name ?? selector.Name);
+                return;
+            }
+
+            var start = parts.Count;
+            for (; selected is { Kind: BoundTypeKind.AssociatedProjection, Components: [var subject, ..] }; selected = subject)
+            {
+                parts.Insert(start, new("." + selected.Name, depth));
+            }
+
+            parts.Insert(start, new(selected, depth));
         }
 
         // SPEC 15.3.1: an Origin in the braces of the word or name before it. An ordinary display writes the one the record names, once.
