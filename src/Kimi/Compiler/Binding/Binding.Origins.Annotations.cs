@@ -950,7 +950,7 @@ public sealed partial class Binding
         // first assignments infer it (temporary: PLAN G2976).
         var unread = (context.Position == TypePosition.Expression && BracedName(use) is not null) || (AnnotatedLocal(use) is not null && this.Declares(use));
         this.Record(use, unread ? BindingRequirement.Unsupported : BindingRequirement.MissingOrigin, []);
-        return null;
+        return unread ? null : this.OriginOverFailure(use, scope);
 
         // SPEC 15.4.4 (R7-O2 O2-F): the slot's provisional Origin over its default `basis` (static, or the borrowed inputs' meet): with a
         // deferred row, the meet with its pending atom, which Final reads as `static` once proven (CompletedOrigin).
