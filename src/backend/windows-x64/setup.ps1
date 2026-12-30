@@ -15,7 +15,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '../../Tatara/identity.ps1')
 $ToolchainRoot = Resolve-KimiToolchainRoot $ToolchainRoot
 $profile = Read-KimiWindowsProfile
-if (-not $LlvmRoot) { $LlvmRoot = Get-KimiLlvmRoot }
+$LlvmRoot = Get-KimiLlvmRoot $LlvmRoot
 $source = Join-Path $LlvmRoot 'bin'
 if (-not (Test-Path -LiteralPath $source -PathType Container)) {
     throw "LLVM bin not found: $source. Pass -LlvmRoot <the LLVM $($profile.llvmVersion) archive, extracted> (its bin, lib and include)."

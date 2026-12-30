@@ -8,11 +8,13 @@ function Resolve-KimiToolchainRoot([string] $ToolchainRoot = '') {
     return [IO.Path]::GetFullPath($ToolchainRoot, (Get-Location).ProviderPath)
 }
 
-# The LLVM root for a caller that passed no -LlvmRoot: the pinned release archive's folder directly in the checkout's artifacts/llvm.
-# A folder that is there is taken by its name (src/Tatara/build.ps1 checks the version); else the archive's .tar.xz there is checked
-# (profile.json's llvmArchiveSha256) and extracted, by Windows' tar.exe, under another name that is moved last, so an interrupted
-# extraction is never taken for the folder and the next one removes it.
-function Get-KimiLlvmRoot([string] $Directory = (Join-Path $PSScriptRoot '../../../artifacts/llvm')) {
+# The LLVM root for a script's -LlvmRoot. A path is taken without the quotation marks and blanks around it (Explorer's "Copy as path").
+# Without one it is the pinned release archive's folder directly in the checkout's artifacts/llvm, taken by its name
+# (src/Tatara/build.ps1 checks the version); else the archive's .tar.xz there is checked (profile.json's llvmArchiveSha256) and
+# extracted, by Windows' tar.exe, under another name that is moved last, so an interrupted extraction is never taken for the folder and
+# the next run removes it; a run beside a live one stops instead. With neither, a person at a console is asked for the path.
+function Get-KimiLlvmRoot([string] $LlvmRoot, [string] $Directory = (Join-Path $PSScriptRoot '../../../artifacts/llvm')) {
+    if ($LlvmRoot) { return $LlvmRoot.Trim([char[]] ' "') }
     $profile = Read-KimiWindowsProfile
     $version = $profile.llvmVersion
     $Directory = [IO.Path]::GetFullPath($Directory)
@@ -21,19 +23,32 @@ function Get-KimiLlvmRoot([string] $Directory = (Join-Path $PSScriptRoot '../../
     if (-not (Test-Path -LiteralPath $root -PathType Container)) {
         $archive = "$root.tar.xz"
         if (-not (Test-Path -LiteralPath $archive -PathType Leaf)) {
-            throw "LLVM $version not found: $Directory has neither the folder $name nor $name.tar.xz. Pass -LlvmRoot <the LLVM $version release archive, extracted>."
+            $missing = "LLVM $version not found: $Directory has neither the folder $name nor $name.tar.xz. Pass -LlvmRoot <the LLVM $version release archive, extracted>."
+            # Read-Host would wait on a redirected input and fails under -NonInteractive: neither has a person to ask.
+            try { $answer = [Console]::IsInputRedirected ? '' : (Read-Host "$missing`nLlvmRoot") }
+            catch [Management.Automation.PSInvalidOperationException] { $answer = '' }
+            if (-not $answer) { throw $missing }
+            return Get-KimiLlvmRoot $answer
         }
         $hash = Get-KimiSha256 $archive
         if ($hash -cne $profile.llvmArchiveSha256) {
             throw "LLVM $version archive SHA-256 mismatch, nothing extracted: $archive; expected=$($profile.llvmArchiveSha256); actual=$hash"
         }
-        Write-Host "Extracting LLVM $version (about 4 GB) from $archive"
-        $partial = "$root.partial"
-        if (Test-Path -LiteralPath $partial) { Remove-Item -LiteralPath $partial -Recurse -Force }
-        New-Item -ItemType Directory -Path $partial | Out-Null
-        & (Join-Path $env:SystemRoot 'System32/tar.exe') -xf $archive -C $partial --strip-components=1
-        if ($LASTEXITCODE -ne 0) { throw "LLVM extraction failed with exit code ${LASTEXITCODE}: $archive" }
-        Move-KimiFile $partial $root
+        # An extraction is live while this file is open. tar.exe inherits it, so Windows closes and deletes it when both are gone, also
+        # when they are killed.
+        try { $live = [IO.FileStream]::new("$root.lock", 'Create', 'Write', 'Inheritable', 1, [IO.FileOptions]::DeleteOnClose) }
+        catch [IO.IOException] { throw "Another run is extracting LLVM $version, nothing changed: $root. Run this again when that one has ended." }
+        try {
+            if (Test-Path -LiteralPath $root -PathType Container) { return Get-KimiLlvmRoot -Directory $Directory } # The other run has just ended.
+            Write-Host "Extracting LLVM $version (about 4 GB) from $archive"
+            $partial = "$root.partial"
+            if (Test-Path -LiteralPath $partial) { Remove-Item -LiteralPath $partial -Recurse -Force }
+            New-Item -ItemType Directory -Path $partial | Out-Null
+            & (Join-Path $env:SystemRoot 'System32/tar.exe') -xf $archive -C $partial --strip-components=1
+            if ($LASTEXITCODE -ne 0) { throw "LLVM extraction failed with exit code ${LASTEXITCODE}: $archive" }
+            Move-KimiFile $partial $root
+        }
+        finally { $live.Dispose() }
     }
     Write-Host "Using LLVM $version in $root"
     return $root
