@@ -557,6 +557,7 @@ public sealed partial class Binding
 
         BoundOrigin Noted(BoundOrigin named, BoundOrigin value)
         {
+            value = this.ReachedSources(named, value, body);
             this.NoteSupplies(named, value, body);
             return value;
         }
