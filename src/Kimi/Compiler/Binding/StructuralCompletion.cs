@@ -241,6 +241,8 @@ internal sealed class StructuralCompletion(Binding binding, Func<Koto, bool>? is
                 return result.Normal && verification.Message is { } message ? this.Merge(result, this.Visit(message) with { Normal = false }) : result;
             case IsKoto { IsRuntimeTest: true } test:
                 return this.Visit(test.Left);
+            case SyntaxFormKoto { Akind: KotoKind.NamedTerm } term:
+                return this.Visit(term.Operands[0]);
             case BinaryKoto { Akind: KotoKind.And or KotoKind.Or } logical:
                 result = this.Visit(logical.Left);
                 return result.Normal ? this.Merge(result, this.Visit(logical.Right)) : result;

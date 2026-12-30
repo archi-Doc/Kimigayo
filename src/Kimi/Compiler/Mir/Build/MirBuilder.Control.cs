@@ -5,9 +5,10 @@ using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler.Mir;
 
-// Control flow (SPEC 14): selections, iterations, do and require, their conditions, the bodies whose values they take and the joins
-// after them; where a body's continuation ends is its HIR Completion, and where a construct's non-value end goes on is whether it is
-// a Never form (SPEC 14.10.3). Transfers, their targets and the joins' edges are MirBuilder.Transfers.cs's.
+// Control flow (SPEC 14): selections, iterations, do and require, their conditions, named ones included (SPEC 14.10: Chain), the bodies
+// whose values they take and the joins after them; where a body's continuation ends is its HIR Completion, and where a construct's
+// non-value end goes on is whether it is a Never form (SPEC 14.10.3). Transfers, their targets and the joins' edges are
+// MirBuilder.Transfers.cs's.
 internal sealed partial class MirBuilder
 {
     // Whether a node's evaluation can complete normally (its HIR Completion).
@@ -39,9 +40,11 @@ internal sealed partial class MirBuilder
         {
             var then = this.body.AddBlock();
             var next = this.body.AddBlock();
+            var names = this.scopes.Count;
             var test = this.Test(conditional.Branches[i].Condition, next, then);
             this.Enter(then, test);
             this.Arm(conditional.Branches[i].Body, input);
+            this.Pop(names);
             this.Enter(next, test);
         }
 
@@ -81,9 +84,11 @@ internal sealed partial class MirBuilder
         this.body.Terminate(this.current, MirTerminator.Goto(head, this.Info(loop)));
         var after = this.Open(loop, destination, head);
         this.current = head;
+        var names = this.scopes.Count;
         var test = this.Test(loop.Condition, done, start);
         this.Enter(start, test);
         this.Iterate(loop.Body);
+        this.Pop(names);
         this.Enter(done, test);
         if (Completes(loop.Condition))
         {
@@ -110,12 +115,16 @@ internal sealed partial class MirBuilder
     // its row says no runtime path from its entry may reach its end (SPEC 14.11), which A3 checks. The failure body, a single item or a
     // block, is the scope its defers register in (SPEC 14.2, 16.1), cleaned up before its end, as a function's or a match arm's body is.
     // Its row names the nodes Binding guessed its completion rests on (DECISIONS R5-M186), asked only where it can complete: its HIR
-    // Completion is the guess rule's own structural completion, which rests on no guess where it cannot complete.
+    // Completion is the guess rule's own structural completion, which rests on no guess where it cannot complete. The names of its condition,
+    // which the failure body does not hold, go on in the enclosing block behind it (SPEC 14.10.1).
     private void Require(RequireKoto require)
     {
         var fail = this.body.AddBlock();
         var pass = this.body.AddBlock();
+        var depth = this.scopes.Count;
         var test = this.Test(require.Condition, fail, pass);
+        var names = this.scopes.Count > depth ? this.scopes[depth] : default;
+        this.Pop(depth);
         this.Enter(fail, test);
         var failure = this.OpenScope(block: true);
         this.Statement(require.ElseBody);
@@ -129,11 +138,20 @@ internal sealed partial class MirBuilder
 
         this.body.AddMustNotComplete(new(fail, this.current, SourceRef.Of(require.ElseBody), start, this.body.GuessedSites.Length - start));
         this.Enter(pass, test);
+        this.Extend(names);
     }
 
-    // SPEC 14.2.3, 3.6: evaluate a condition once, clean its temporaries, then branch; Enter ends the bool's storage in each successor.
-    private MirPlace Test(Koto condition, int whenFalse, int whenTrue)
+    // SPEC 14.2.3, 3.6: evaluate a condition once, clean its temporaries, then branch; Enter ends the bool's storage in each successor. One
+    // that names a term branches at each term and leaves no bool, and its names' scope, above the scopes open here, to its construct.
+    private MirPlace? Test(Koto condition, int whenFalse, int whenTrue)
     {
+        if (KotoHelper.NamesTerm(condition))
+        {
+            this.Chain(condition, whenFalse);
+            this.body.Terminate(this.current, MirTerminator.Goto(whenTrue, this.Info(condition)));
+            return null;
+        }
+
         var tested = this.OpenScope(block: false);
         var test = this.Hold(BoundType.Boolean, condition);
         var temporaries = this.OpenScope(block: false);
@@ -145,6 +163,104 @@ internal sealed partial class MirBuilder
         this.Branch(test, condition, whenFalse, whenTrue);
         this.CloseScope(tested, clean: false);
         return test;
+    }
+
+    // SPEC 14.10.2: the terms of a condition left to right, each `E` once, its names in a scope of their own, which stays open where all of them
+    // hold; a term that does not hold goes on where the condition is false.
+    private void Chain(Koto condition, int whenFalse)
+    {
+        var names = this.OpenScope(block: true);
+        var temporaries = this.OpenScope(block: false);
+        this.Term(condition, whenFalse, names);
+        this.CloseScope(temporaries);
+    }
+
+    // SPEC 14.10.2: one term, or the terms that an `and` joins. Where it does not hold, the condition's temporaries and then its names are cleaned
+    // up as they stand there, through the drop tree of where the condition is false; so no Drop stands behind a join that a path without the
+    // value reaches. A term that a failure replaced is its derived bool, and its names are derived locals.
+    private void Term(Koto term, int whenFalse, int names)
+    {
+        switch (HirTables.Op(term))
+        {
+            case HirOp.Logical when term is BinaryKoto { Akind: KotoKind.And } and:
+                this.Term(and.Left, whenFalse, names);
+                this.Term(and.Right, whenFalse, names);
+                break;
+            case HirOp.Match when term is SyntaxFormKoto:
+                this.NamedTerm(term, whenFalse, names);
+                break;
+            default:
+                var test = this.Hold(BoundType.Boolean, term);
+                this.Assign(test, term);
+                this.Made(test);
+                var pass = this.body.AddBlock();
+                this.Branch(test, term, this.Exit(names, whenFalse), pass);
+                this.current = pass;
+                this.DerivedNames(term);
+                break;
+        }
+    }
+
+    // SPEC 14.10.1, 14.10.2, 15.1.6: `E as x` tests its Subject by its plan as a match's first arm does, then binds the payload, in the names'
+    // scope. `P@move` is tested in P, which the Subject takes where the term holds; the tested Places are then the Subject's.
+    private void NamedTerm(Koto term, int whenFalse, int names)
+    {
+        var plan = PatternPlan.Of(compilation.Binding, term)!;
+        var moved = plan.MovedPlace is { } place && HirTables.AdjustOf(place).Acquire == HirAcquire.Move ? place : null; // A refused Move is `E`'s derived value.
+        var subject = moved is null ? this.HoldSubject(plan.SubjectBorrow ?? plan.SubjectType, plan.Expression) : this.Place(moved);
+        var start = this.selected.Count;
+        CollectionsMarshal.SetCount(this.selected, start + plan.Positions.Count);
+        var miss = this.body.AddBlock();
+        this.Pattern(plan, 0, subject, start, miss);
+        this.body.Terminate(miss, MirTerminator.Goto(this.Exit(names, whenFalse), this.Info(term)));
+        if (moved is not null)
+        {
+            var mark = this.located.Count;
+            this.located.Add((moved, subject)); // P, evaluated once.
+            var taken = this.HoldSubject(plan.SubjectType, plan.Expression);
+            CollectionsMarshal.SetCount(this.located, mark);
+            for (var i = start; i < this.selected.Count; i++)
+            {
+                this.selected[i] = this.Within(this.selected[i], subject, taken);
+            }
+        }
+
+        this.Bind(plan, 0, start);
+        CollectionsMarshal.SetCount(this.selected, start);
+    }
+
+    // SPEC 23.1.2: the value of a condition that names a term, which a refused construct or `and` keeps (KeptParts): whether it holds. Its names
+    // end with it, and what follows reads them as derived locals: the refused `and`'s right operand, the block behind a refused `require`.
+    private MirPlace Condition(Koto condition)
+    {
+        var value = this.Hold(BoundType.Boolean, condition);
+        var names = this.scopes.Count;
+        var fail = this.body.AddBlock();
+        var join = this.body.AddBlock();
+        this.Chain(condition, fail);
+        this.Use(value, MirOperand.Const(this.body.Const(new(MirConstKind.Bool, BoundType.Boolean, 1))), condition);
+        this.CloseScope(names);
+        this.body.Terminate(this.current, MirTerminator.Goto(join, this.Info(condition)));
+        this.current = fail;
+        this.Use(value, MirOperand.Const(this.body.Const(new(MirConstKind.Bool, BoundType.Boolean))), condition);
+        this.body.Terminate(this.current, MirTerminator.Goto(join, this.Info(condition)));
+        this.current = join;
+        this.DerivedNames(condition);
+        return this.Made(value);
+    }
+
+    // SPEC 23.1.2: the names of a condition's terms, each a derived local of its Type; one that Binding gave no Type rests on its term.
+    private void DerivedNames(Koto condition)
+    {
+        for (; condition is BinaryKoto { Akind: KotoKind.And } and; condition = and.Left)
+        {
+            this.DerivedNames(and.Right);
+        }
+
+        if (condition is SyntaxFormKoto { Akind: KotoKind.NamedTerm } term && HirTables.Symbol(term.Operands[1]) is { Type: not null } name)
+        {
+            this.DerivedLocal(name, term.Operands[1]);
+        }
     }
 
     // The branch on a tested bool; a condition that does not complete has no value, and the checks continue into both successors.

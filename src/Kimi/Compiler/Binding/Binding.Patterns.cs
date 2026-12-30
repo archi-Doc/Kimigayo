@@ -216,6 +216,49 @@ public sealed partial class Binding
         return this.FinishResult(match, resultContext);
     }
 
+    // SPEC 14.10.1: `E as x` holds where `E`, an Option also behind safe references, is Some, and binds the payload as the arm `.Some(let x)`
+    // of `match E` does, by its Subject, layers, positions and acquisition. Its plan has those two positions and no arm, so no coverage. A
+    // term that fails names nothing: its name rests on it, or on its failed operand.
+    private BoundType? BindNamedTerm(SyntaxFormKoto term, BindingScope scope)
+    {
+        var (expression, name) = (term.Operands[0], term.Operands[1]);
+        var plan = this.matches[term];
+        plan.Reset(expression);
+        var bound = this.BindNode(expression, scope);
+        var subject = this.AcquireSubject(term, expression, bound, out var borrow, out var mode);
+        (plan.SubjectType, plan.SubjectBorrow, plan.Mode) = (bound, borrow, mode);
+        plan.MovedPlace = KotoHelper.UnwrapParentheses(expression) is ConversionKoto transfer && HirTables.Conversion(transfer) == ConversionBinding.Transfer &&
+            this.IsBarePlace(transfer.Left) ? transfer.Left : null;
+        if (name is SyntaxFormKoto { Operands.Length: > 1 })
+        {
+            this.MarkPatternTree(name, term, scope);
+            return this.RecordPending(term, BindingRequirement.Unsupported, []); // A checked cast, `E as x: T` (SPEC 13.6.5).
+        }
+
+        if (subject is null)
+        {
+            this.MarkPatternTree(name, expression, scope);
+            return this.CompleteUntyped(term, expression);
+        }
+
+        var reach = new PatternReach(PatternAccessMode.Owned, null, OwnedPart: mode == SubjectMode.ByValue);
+        var option = this.SelectLayers(plan, subject, structural: true, scope, ref reach, out var layers);
+        if (!ReferenceEquals(option.Symbol, this.Library.Option))
+        {
+            this.RecordTypeMismatch(term, expression, bound!, new(null, MismatchForm.Option), ComparisonFailure.Shape);
+            this.MarkPatternTree(name, term, scope);
+            return null;
+        }
+
+        // The test of a Place that the term moves from reads it where the Move does, so a failure of both is one record.
+        var some = new BoundPattern(plan.MovedPlace ?? term, subject, BoundPatternKind.Case, -1, 0, 2, Case: AdtDef.Case(option, this.Library.OptionSome));
+        plan.PositionStorage.Add(some with { AccessMode = reach.Access, ImplicitFollows = layers, OwnedPart = reach.OwnedPart, SelectedType = option, Dependency = reach.Origin });
+        this.BindPattern(name, option.Components[0], scope, plan, 0, 0, reach);
+        this.FormBindingTypes(plan, term, expression, this.BorrowsInPlace(expression, subject) ? null : subject);
+        this.AcquireReferenceBindings(plan); // Before the later terms and the Body, which state the name's atoms.
+        return Complete(term, BoundType.Boolean);
+    }
+
     // SPEC 15.1.6 subject rule: the Subject mode is the access that the Subject Place grants to its first layer that
     // is not a safe reference. Reference layers that are all uniq/objuniq give Exclusive, and a ref/objref layer, or a
     // shared layer on the path of a bare Place, bounds the mode to Shared; a qualifying pair layer (LayerBelow) gives the weakest

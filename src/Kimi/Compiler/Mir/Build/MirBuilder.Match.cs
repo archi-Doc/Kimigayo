@@ -106,6 +106,18 @@ internal sealed partial class MirBuilder
         return test;
     }
 
+    // A part of a Place as the same part of another Place of its Type.
+    private MirPlace Within(MirPlace part, MirPlace whole, MirPlace other)
+    {
+        if (part == whole)
+        {
+            return other;
+        }
+
+        var step = this.body.Projections[part.Projection];
+        return this.body.Project(compilation.Types, this.Within(part with { Projection = step.Prefix }, whole, other), step.Kind, step.Arg, step.Position);
+    }
+
     // SPEC 14.8.1: a position's tests on the Place it selects, after its implicit follows: a Literal's comparison of the value (a string's
     // inspected through a shared borrow, SPEC 13.4), a Case's discriminant, then its payloads or a Tuple's elements, outside inward and left
     // to right; a mismatch goes on to the next arm. Whether it tested anything.

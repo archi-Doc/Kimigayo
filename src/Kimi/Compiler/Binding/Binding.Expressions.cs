@@ -649,6 +649,8 @@ public sealed partial class Binding
                 return this.BindTry(attempt, scope);
             case MatchKoto match:
                 return this.BindMatch(match, scope, expected);
+            case SyntaxFormKoto { Akind: KotoKind.NamedTerm } term:
+                return this.BindNamedTerm(term, scope);
             case IfKoto conditional:
                 var conditionalResult = this.BeginResult(conditional, scope, expected);
                 for (var i = 0; i < conditional.Branches.Count; i++)

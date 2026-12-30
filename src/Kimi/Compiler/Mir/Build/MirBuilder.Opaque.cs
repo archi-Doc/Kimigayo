@@ -16,7 +16,8 @@ namespace Kimi.Compiler.Mir;
 //   callers, so a new producer needs a reviewed row).
 // - The producers and the fact each reads:
 //   - a variable, a failed acquisition or Pattern binding, a construct's value (Blocks, Values, Match): HirOp.Error at the node, or
-//     HirAcquire.Failed at the acquired node (DECISIONS Z16), Opaque;
+//     HirAcquire.Failed at the acquired node (DECISIONS Z16), Opaque; so the names of a condition, where it or what keeps it is an Error
+//     (Control's DerivedNames);
 //   - a write whose target designates an Error (DerivedWrite): HirOp.Error at the Place the target designates (Z16), Derived over its
 //     target's parts (TargetUses), and its right side's undecided take, a site at its node (DECISIONS Z27), Derived;
 //   - an update's computed value whose route rests over a typed target (Update): the write's undecided placement, a failure fact

@@ -7,11 +7,16 @@ using Xunit;
 
 namespace XunitTest;
 
-// Named conditions (SPEC 14.10): where `as` names a term, the scope of its name, and the records of both. ControlFlowRevisionParseTest has
-// their trees and the syntax corpus (tests/diagnostics/syntax.json) the misplaced forms.
+// Named conditions (SPEC 14.10): where `as` names a term, the scope of its name, what a term binds, moves and cleans up, and the records of
+// both. ControlFlowRevisionParseTest has their trees, the syntax corpus (tests/diagnostics/syntax.json) the misplaced forms, and
+// tests/mir/conditions.kimi their MIR.
 public sealed class NamedConditionTest
 {
     private const string Find = "func find(id: i32) -> Option<i32> => if id > 0 => .Some(id) else => .None\n";
+    private const string Jobs = "struct Job\n    public let id: i32\n    public init(id: i32) => self.id = id\n    drop => Console.writeLine(\"gone \\(self.id)\")\n" +
+        "func open(id: i32) -> Option<Job> => if id > 0 => .Some(Job.init(id)) else => .None\nfunc look(job: ref/Job) => Console.writeLine(\"see \\(job.id)\")\n" +
+        "func check(slot: ref/Option<Job>) => Console.writeLine(if slot as job => \"holds \\(job.id)\" else => \"empty\")\n";
+
     private const string Pets = "open struct Animal\n    public var legs: i32 = 4\nstruct Dog : Animal\n    public var age: i32 = 1\n    public init(age: i32) => self.age = age\n";
 
     // SPEC 14.10.1, 14.11, 9.3: a name is visible in the later terms of its condition and in the Body of an `if`'s clause or a `while`, or
@@ -53,7 +58,7 @@ public sealed class NamedConditionTest
     [Theory]
     [InlineData("func f() -> i32\n    if missing(1) as n => return n + 1\n    return 0", "UnresolvedBinding_Kd: missing")]
     [InlineData("func f() -> i32\n    if find(1) as n => return n + missing\n    return 0", "UnresolvedBinding_Kd: missing")]
-    [InlineData("func f(p: objref/Animal) -> i32\n    if p as dog: objref/Dog and dog.age > 2 => return dog.age\n    return p.legs")]
+    [InlineData("func f(p: objref/Animal) -> i32\n    if p as dog: objref/Dog and dog.age > 2 => return dog.age\n    return p.legs", "Unsupported_Kd: p as dog: objref/Dog")]
     public void ATermsPartsAreCheckedOnTheirOwn(string declarations, params string[] records)
         => Assert.Equal(records, Records(Find + Pets + declarations));
 
@@ -86,7 +91,7 @@ public sealed class NamedConditionTest
         for (var i = 0; i < 2; i++)
         {
             c.Bind();
-            Assert.Equal([DiagnosticCode.Unsupported_Kd], c.Binding.Issues.Select(static x => x.Code));
+            Assert.Empty(c.Binding.Issues);
             var condition = Condition(c.Kotonoha.RootKoto);
             var (term, bare) = (condition.Right, Condition(plain.RootKoto).Right);
             ParseTestHelper.Detach(bare, new CodeBlockKoto(bare.CodeContext));
@@ -100,13 +105,108 @@ public sealed class NamedConditionTest
         static BinaryKoto Condition(Koto root) => Assert.IsType<BinaryKoto>(Assert.Single(KotoTree.Walk(root).OfType<IfKoto>(), static x => x.Branches[0].Condition is BinaryKoto { Akind: KotoKind.And }).Branches[0].Condition);
     }
 
-    // The records beside the limit that a well placed term still is, one at the term.
-    private static string[] Records(string declarations)
+    // SPEC 14.10.1, 15.1.6: the operand is an Option, also behind safe references, and the name has the Type that `.Some(let x)` of a `match`
+    // over the same operand gives: a bare Place is borrowed, in its own mode where it holds a `uniq`, and a value or `P@move` is transferred.
+    [Theory]
+    [InlineData("o: Option<Job>", "o", "ref/Job")]
+    [InlineData("o: Option<Job>", "o@move", "Job")]
+    [InlineData("o: Option<Job>", "(o@move)", "Job")]
+    [InlineData("o: Option<i32>", "o", "ref/i32")]
+    [InlineData("o: ref/Option<Job>", "o", "ref/Job")]
+    [InlineData("o: uniq/Option<Job>", "o", "uniq/Job")]
+    [InlineData("o: uniq/Option<Job>", "o@move", "uniq/Job")]
+    [InlineData("o: Option<uniq/Job>", "o@move", "uniq/Job")]
+    [InlineData("o: Option<ref/Job>", "o", "ref/ref/Job")]
+    [InlineData("o: (Option<Job>, i32)", "o.0", "ref/Job")]
+    [InlineData("n: i32", "open(n)", "Job")]
+    [InlineData("n: i32", "find(n)", "i32")]
+    [InlineData("o: Option<Option<i32>>", "o@move", "Option<i32>")]
+    public void ANameIsBoundAsAPayloadIs(string parameter, string operand, string type)
     {
-        var records = RawPointerSyntaxTest.Records(declarations);
-        var limits = records.Where(static x => x.StartsWith("Unsupported_Kd: ", StringComparison.Ordinal)).ToArray();
-        Assert.All(limits, static x => Assert.Contains(" as ", x, StringComparison.Ordinal));
-        Assert.Equal(limits.Distinct(StringComparer.Ordinal), limits);
-        return [.. records.Where(x => !limits.Contains(x, StringComparer.Ordinal))];
+        foreach (var form in new[] { $"if {operand} as x => ()", $"match {operand}\n        .Some(let x) => ()\n        .None => ()" })
+        {
+            var c = CompilationTestHelper.BindSuccess($"{Find}{Jobs}func f({parameter})\n    {form}");
+            var name = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<SyntaxFormKoto>(), static x => x.Akind == KotoKind.BindingPattern && x.Operands[0].ToString() == "x");
+            Assert.Equal(type, System.Text.RegularExpressions.Regex.Replace(name.SymbolOf()!.Type!.ToString()!, @"\{[^}]*\}", string.Empty));
+        }
     }
+
+    // SPEC 14.10.1, 23.1.2: any other operand is one record at it, on which the name and its uses rest; `not a as x` names a bool.
+    [Theory]
+    [InlineData("func f(n: i32) -> i32\n    if n as x and x > 2 => return x\n    return 0", "TypeMismatch_Kd: n")]
+    [InlineData("func f(r: Result<i32, i32>) -> i32\n    require r as x else => return 0\n    return x", "TypeMismatch_Kd: r")]
+    [InlineData("func f(o: Option<i32>) -> i32\n    while not o as x => return x\n    return 0", "TypeMismatch_Kd: not o")]
+    [InlineData("func fail() -> Never => $abort(\"no\")\nfunc f() -> i32\n    if fail() as x => return x\n    return 0", "TypeMismatch_Kd: fail()")]
+    [InlineData("func f(job: Job)\n    if job@move as x and x.id > 2 => look(x)\n    else => look(job)", "TypeMismatch_Kd: job@move")]
+    [InlineData("func f(n: raw/Option<i32>) -> i32\n    if n as x => return 1\n    return 0", "TypeMismatch_Kd: n")]
+    public void AnOperandIsAnOption(string declarations, params string[] records)
+        => Assert.Equal(records, Records(Find + Jobs + declarations));
+
+    // SPEC 14.10.2, 14.10.3: `P@move` transfers P where its term holds, so P is whole where the term fails, and may be Moved wherever it has held:
+    // behind the construct, in an `else` that a later term reaches, at the next test of a `while`. Each invalid row stands behind its valid twin.
+    [Theory]
+    [InlineData("func f(o: Option<Job>)\n    if o@move as job => look(job)\n    else => check(o)")]
+    [InlineData("func f(o: Option<Job>)\n    if o@move as job => look(job)\n    check(o)", "MovedPlace_Kd: o")]
+    [InlineData("func f(o: Option<Job>)\n    if o@move as job and job.id > 5 => look(job)\n    else => check(o)", "MovedPlace_Kd: o")]
+    [InlineData("func f(o: Option<Job>)\n    if o@move as job => look(job)\n    else if o@move as job => look(job)")]
+    [InlineData("func f(o: Option<Job>)\n    if o@move as job and job.id > 5 => look(job)\n    else if o@move as job => look(job)", "MovedPlace_Kd: o")]
+    [InlineData("func f(o: Option<Job>)\n    var slot = o@move\n    while slot@move as job => slot = open(job.id - 1)\n    check(slot)")]
+    [InlineData("func f(o: Option<Job>)\n    while o@move as job => look(job)", "MovedPlace_Kd: o")]
+    [InlineData("func f(o: Option<Job>)\n    require o@move as job else\n        check(o)\n        return\n    look(job)")]
+    [InlineData("func f(o: Option<Job>)\n    require o@move as job else => return\n    check(o)", "MovedPlace_Kd: o")]
+    [InlineData("struct Desk\n    public var last: Option<Job> = .None\nfunc f(desk: uniq/Desk)\n    if desk.last@move as job => look(job)", "ExclusivePathTake_Kd: desk.last@move")]
+    public void AMovedOperandIsWholeWhereItsTermFails(string declarations, params string[] records)
+        => Assert.Equal(records, Records(Jobs + declarations));
+
+    // SPEC 15.6.2, 14.10.2: the Loan of a term's Subject ends where the term fails and with the last use of its name; a temporary ends with the
+    // condition, so no name keeps a borrow of one past it.
+    [Theory]
+    [InlineData("func f(jobs: uniq/Array<Job>)\n    if jobs.tryGetUniq(0) as job => look(job)\n    else => jobs.append(Job.init(5))")]
+    [InlineData("func f(jobs: uniq/Array<Job>)\n    if jobs.tryGetUniq(0) as job\n        look(job)\n        jobs.append(Job.init(5))")]
+    [InlineData("func f(jobs: uniq/Array<Job>)\n    if jobs.tryGetUniq(0) as job\n        jobs.append(Job.init(5))\n        look(job)", "ComparisonLoanConflict_Kd: jobs")]
+    [InlineData("func make() -> Array<Job> => [Job.init(1)]\nfunc f()\n    if make().tryGet(0) as job and job.id > 2 => Console.writeLine(\"old\")")]
+    [InlineData("func make() -> Array<Job> => [Job.init(1)]\nfunc f()\n    if make().tryGet(0) as job => look(job)", "ComparisonLoanConflict_Kd: make()")]
+    [InlineData("func f(o: ref/Option<Job>, other: ref/Job) -> ref{o}/Job\n    other outlives o\n    return if o as job => job else => other")]
+    public void ALoanEndsWithItsTermsEdge(string declarations, params string[] records)
+        => Assert.Equal(records, Records(Jobs + declarations));
+
+    // SPEC 23.1.2: a failed part of a condition, or a construct refused as a whole, is one record of its own. The names of the other terms keep
+    // their Types where they are used, and a Move in a term that still stands is judged.
+    [Theory]
+    [InlineData("func f()\n    if missing() and open(2) as job => look(job)", "UnresolvedBinding_Kd: missing")]
+    [InlineData("func f()\n    if open(1) as a and missing(a) and open(a.id) as b\n        look(a)\n        look(b)", "UnresolvedBinding_Kd: missing")]
+    [InlineData("func f()\n    while open(1) as a and missing() => look(a)", "UnresolvedBinding_Kd: missing")]
+    [InlineData("func f()\n    require open(1) as a and missing() else => return\n    look(a)", "UnresolvedBinding_Kd: missing")]
+    [InlineData("func f(o: Option<Job>)\n    if o@move as job and missing() => look(job)\n    check(o)", "UnresolvedBinding_Kd: missing", "MovedPlace_Kd: o")]
+    [InlineData("func f(o: Option<Job>) -> i32\n    let n: i32 = if o@move as job and job.id > 1 => \"two\" else => 1\n    check(o)\n    return n", "TypeMismatch_Kd: if o@move as job and job.id > 1 => \"two\" else => 1", "MovedPlace_Kd: o")]
+    [InlineData("func f(ready: bool) -> i32\n    let n: i32 = if ready => 1\n    else if open(3) as job and job.id > 1 => \"two\"\n    else => 1\n    return n", "TypeMismatch_Kd: if ready => 1\n    else if open(3) as job and job.id > 1 => \"two\"\n    else => 1")]
+    [InlineData("func f() -> i32\n    let n: i32 = while open(3) as job => look(job)\n    return n", "TypeMismatch_Kd: while open(3) as job => look(job)")]
+    [InlineData("func f(o: Option<Job>)\n    require o@move as job else => ()\n    look(job)\n    check(o)", "RequireFallthrough_Kd: ()", "MovedPlace_Kd: o")]
+    [InlineData("func f()\n    require missing() and open(2) as job else => ()\n    look(job)", "UnresolvedBinding_Kd: missing", "RequireFallthrough_Kd: ()")]
+    public void AFailureBesideATermIsOneRecord(string declarations, params string[] records)
+        => Assert.Equal(records, Records(Jobs + declarations));
+
+    // SPEC 14.10.2, 16.2.1: where a term fails, the condition's temporaries go in reverse order and then the names, before the `else` or the failure
+    // body; where all hold, the names of an `if` and a `while` go with the Body, and those of a `require` with the block, in its order.
+    [Theory]
+    [InlineData(
+        "Clauses",
+        "func run(a: i32, b: i32)\n    if Job.init(8).id > a and open(a) as x and Job.init(9).id > b and open(b) as y => Console.writeLine(\"both\")\n    else if open(a + 1) as z => look(z)\n    else => Console.writeLine(\"none\")\nrun(1, 2)\nrun(1, 0)\nrun(-1, 0)",
+        "gone 9\ngone 8\nboth\ngone 2\ngone 1\ngone 9\ngone 8\ngone 1\nsee 2\ngone 2\ngone 8\nnone\n")]
+    [InlineData(
+        "Loop",
+        "var n = 4\nlabel outer: loop\n    n -= 1\n    while open(n) as job\n        if open(job.id - 2) as low\n            look(low)\n            n -= 1\n            continue\n        exit to outer\nConsole.writeLine(\"end\")",
+        "see 1\ngone 1\ngone 3\ngone 2\nend\n")]
+    [InlineData(
+        "Require",
+        "func run(id: i32)\n    let first = Job.init(9)\n    defer => Console.writeLine(\"late\")\n    require open(1) as a and open(id) as b else\n        Console.writeLine(\"no\")\n        return\n    let last = Job.init(8)\n    defer => look(b)\n    Console.writeLine(\"yes\")\nrun(2)\nrun(0)",
+        "yes\nsee 2\ngone 8\ngone 2\ngone 1\nlate\ngone 9\ngone 1\nno\nlate\ngone 9\n")]
+    [InlineData(
+        "Moves",
+        "struct Desk\n    public var last: Option<Job>\n    public init(last: Option<Job>) => self.last = last@move\nfunc run(id: i32)\n    var desk = Desk.init(open(id))\n    if desk.last@move as job and job.id > 1 => look(job)\n    else => Console.writeLine(\"no\")\n    desk.last = open(id + 1)\n    if (desk.last@move) as job => look(job)\n    else => check(desk.last)\nrun(2)\nrun(1)\nrun(-1)",
+        "see 2\ngone 2\nsee 3\ngone 3\ngone 1\nno\nsee 2\ngone 2\nno\nempty\n")]
+    public void ConditionsCleanUpInOrder(string name, string source, string expected)
+        => ScalarEmissionTest.EmitFixture("NamedCondition" + name, Jobs + source, expected);
+
+    private static string[] Records(string declarations) => RawPointerSyntaxTest.Records(declarations);
 }

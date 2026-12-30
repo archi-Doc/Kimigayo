@@ -383,6 +383,8 @@ public sealed partial class Binding
                 stack.Reverse(loopStart);
                 return;
             case SyntaxFormKoto { Akind: KotoKind.NamedTerm } term:
+                this.IndexMatch(term, term.Operands[0]);
+
                 // One misplaced outside every condition, such as another language's cast `x as T`, names nothing.
                 stack.Push(new(term.Operands[1], scope, KotoHelper.ConditionOwner(term) is null ? IndexEntryKind.ResetOnly : IndexEntryKind.Pattern));
                 stack.Push(new(term.Operands[0], scope, IndexEntryKind.Index)); // Popped first.

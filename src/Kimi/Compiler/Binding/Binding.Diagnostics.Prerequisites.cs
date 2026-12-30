@@ -551,8 +551,8 @@ public sealed partial class Binding
     private bool BuiltOn(Koto parent, Koto place)
         => IsGroup(parent) || (this.NextPathStep(parent, out var next) is not (PathStep.Root or PathStep.Candidate or PathStep.Receiver) && ReferenceEquals(next, place));
 
-    // Whether a match or `for` takes `node` as its Subject (SPEC 15.1.6), as its consumer takes it (Grouped,
-    // R4-M145), and holds it by borrow, in place: by its plan's mode for a match (PatternPlan.Of, as HIR's Subject rule reads it; a loop
+    // Whether a match, a named term or `for` takes `node` as its Subject (SPEC 15.1.6), as its consumer takes it (Grouped, R4-M145), and
+    // holds it by borrow, in place: by its plan's mode for a match or a term (PatternPlan.Of, as HIR's Subject rule reads it; a loop
     // step's synthetic match has none, its decomposition holding `next()`'s item by value), by the loop's own (HirTables.Mode) for a `for`.
     // CompleteDependent's walk stops short of it; since the walk climbs only groups and Place steps (BuiltOn), a mode other than ByValue
     // is a Subject Place borrowed in place.
@@ -561,7 +561,7 @@ public sealed partial class Binding
         var taken = Grouped(node);
         return taken.Parent switch
         {
-            MatchKoto match => ReferenceEquals(taken, match.Expression) && PatternPlan.Of(this, match) is { Mode: not SubjectMode.ByValue },
+            MatchKoto or SyntaxFormKoto { Akind: KotoKind.NamedTerm } => PatternPlan.Of(this, taken.Parent) is { Mode: not SubjectMode.ByValue } plan && ReferenceEquals(taken, plan.Expression),
             ForKoto loop => ReferenceEquals(taken, loop.Iterable) && HirTables.Mode(loop) != SubjectMode.ByValue,
             _ => false,
         };

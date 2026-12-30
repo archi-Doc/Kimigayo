@@ -1,6 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-// The Adjust column's rule (Binding.Hir.Adjust) for a match or for (SPEC 15.1.6): how its Subject is acquired or borrowed in place, and how
+// The Adjust column's rule (Binding.Hir.Adjust) for a match, a named term or a for (SPEC 15.1.6): how its Subject is acquired or borrowed in place, and how
 // each Pattern binding its plan borrows or acquires designates its Place; given to AdjustChildren's record of the uses.
 
 using Kimi.Compiler.Parsing;

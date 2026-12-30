@@ -73,7 +73,7 @@ internal enum HirOp : byte
     Block,
     Let,
     If,
-    Match,
+    Match, // A match, or a named term (SPEC 14.10.1): a bool by one Pattern, whose name its condition binds.
     Loop,
     While,
     For,

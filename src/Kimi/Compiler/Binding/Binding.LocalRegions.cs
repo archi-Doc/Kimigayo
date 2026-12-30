@@ -334,14 +334,15 @@ public sealed partial class Binding
 
     // The region owners, one row each, and each one's declaring part, the node a use within is "the one being declared" (LocalRegionOf;
     // ruling G922-34): every local, every Pattern binding (a BindingPattern form) and every for slot (a name a ForKoto declares, never its
-    // Iterable) is its own; a Subject borrowed in place (SPEC 15.1.6) is owned by its match or for construct and declared by its Subject,
-    // the match's Expression or the for construct's Iterable. Any other declaration owns no region: null.
+    // Iterable) is its own; a Subject borrowed in place (SPEC 15.1.6) is owned by its match, named term or for construct and declared by its
+    // Subject, the match's Expression, the term's operand or the for construct's Iterable. Any other declaration owns no region: null.
     internal static Koto? DeclaringPart(Koto declaration)
         => declaration switch
         {
             VariableKoto or SyntaxFormKoto { Akind: KotoKind.BindingPattern } => declaration,
             IdentifierNameKoto { Parent: ForKoto loop } when !ReferenceEquals(loop.Iterable, declaration) => declaration,
             MatchKoto match => match.Expression,
+            SyntaxFormKoto { Akind: KotoKind.NamedTerm } term => term.Operands[0],
             ForKoto loop => loop.Iterable,
             _ => null,
         };

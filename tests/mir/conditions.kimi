@@ -1,0 +1,26 @@
+struct Job
+    public let id: i32
+    public init(id: i32) => self.id = id
+    drop => ()
+
+func open(id: i32) -> Option<Job> => if id > 0 => .Some(Job.init(id)) else => .None
+
+func clauses(slot: Option<Job>) -> i32
+    if open(1) as a and a.id > 2 and open(a.id) as b => return b.id
+    else if slot as c => return c.id
+    return 0
+
+func repeats()
+    while open(1) as a
+        if a.id > 2 => exit
+
+func behind(id: i32) -> i32
+    let first = Job.init(id)
+    require open(1) as a and open(2) as b else => return 0
+    return b.id
+
+func moves(slot: Option<Job>)
+    if slot@move as a => ()
+    else => _ = slot@move
+
+public func main() => ()

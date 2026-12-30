@@ -30,6 +30,10 @@ internal sealed partial class MirBuilder
             case HirOp.Require:
                 this.Require((RequireKoto)item);
                 break;
+            case HirOp.Error when item is RequireKoto refused:
+                this.Evaluated(item);
+                this.DerivedNames(refused.Condition); // The enclosing block holds them, whatever its `require` came to.
+                break;
             case HirOp.Defer:
                 this.Register(Cleanup.Defer, -1, item, this.lexical);
                 break;
