@@ -349,9 +349,9 @@ public sealed partial class Binding
             // Unknown (SPEC 15.3.6, PerCallCallables). A Function Item's Origin conditions, its clauses and result premises, are
             // proven from the required contract and belong to that Origin part (SPEC 15.3.7).
             // The Unknown's comparison failure joins the proof as its U fact (design-r2 Amendment 4).
-            // The comparison is made in the scope's own body, whoever asks and when (JudgedAt, JudgedBody), as an Owned proof is.
+            // The comparison is made in the scope's own body, whoever asks and when (JudgedAt, BindingScope.Body), as an Owned proof is.
             ComparisonFailure failure;
-            var saved = this.EnterBody(this.JudgedBody(scope));
+            var saved = this.EnterBody(scope.Body);
             try
             {
                 if (subject.Kind is BoundTypeKind.FunctionItem or BoundTypeKind.Closure)

@@ -2222,7 +2222,7 @@ public sealed partial class Binding
     // relation that its comparison leaves is one that still stands, so that A5 judges it.
     private bool LeftToBody(BoundConstraint constraint, BindingScope scope)
     {
-        if (this.callableRows.Count == 0 || this.JudgedBody(scope) is not { IsBody: true } body)
+        if (this.callableRows.Count == 0 || scope.Body is not { IsBody: true } body)
         {
             return false;
         }
