@@ -324,7 +324,8 @@ public sealed partial class MirBorrowsTest
     // What a call may leave at a stored projection by its contract alone: the example that a check keeps beside itself, the line at either of two Origins that the item names,
     // and one in the open slot of an abstract style, at an Origin that the page shows past a Slice as well. The line ends before the holder is read.
     [Theory]
-    [InlineData("5:9", """
+    [InlineData(
+        """
         public func main()
             let good = "good \(0)"
             var counted = Counted<ByLine>.init(ByLine.init(isEmpty), good@ref)
@@ -350,8 +351,10 @@ public sealed partial class MirBorrowsTest
         func ask(counted: uniq/Counted<ByLine{origin w}>, line: ref{w}/string) -> bool
             counted.sample = line
             return counted.check.isGood(line)
-        """)]
-    [InlineData("6:9", """
+        """,
+        "5:9")]
+    [InlineData(
+        """
         public func main()
             let one = "one \(1)"
             let two = "two \(2)"
@@ -378,8 +381,10 @@ public sealed partial class MirBorrowsTest
                 self.owner = owner@move
                 self.item = item@move
         func lay(desk: uniq/Desk<Either{a: origin a, b: origin b}>, line: ref{a and b}/string) -> () => desk.item = line
-        """)]
-    [InlineData("7:9", """
+        """,
+        "6:9")]
+    [InlineData(
+        """
         func run<S>(style: ref/S) -> ()
             S is Style
             let first = "first \(1)"
@@ -407,8 +412,9 @@ public sealed partial class MirBorrowsTest
             let me = page@move
             style.write(me.slot@move, line)
         public func main() => ()
-        """)]
-    public void ACallMayLeaveALoanAtAStoredProjection(string conflict, string source) => Assert.Equal(conflict, Cells(source));
+        """,
+        "7:9")]
+    public void ACallMayLeaveALoanAtAStoredProjection(string source, string conflict) => Assert.Equal(conflict, Cells(source));
 
     // What only a destruction reads is read: an item whose `drop` shows its line, and a holder whose own `drop` shows its item. The line is written anew, or has ended, before the
     // holder is destroyed (4:5); in the twin it is not.

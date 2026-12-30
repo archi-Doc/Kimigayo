@@ -128,10 +128,10 @@ public sealed partial class Binding
     private readonly List<int> formedFrom = []; // MapWritten, and PairParts' unlike parts: the positions of the whole that a part of its own form names.
     private readonly List<int> formedTo = []; // MapWritten: the part's.
     private readonly List<int> ordinals = []; // i at i, which the map of a part whose positions stand together reads.
+    private readonly List<BoundType> reached = []; // What a walk of Grows has met, one's inside another's after it.
     private TypePositions?[] typePositions = []; // By BoundType.Id.
     private ulong[] held = []; // By BoundType.Id, of a Type without a place of its own: twice the version, and one more where it has a position.
     private int rowsFormed;
-    private readonly List<BoundType> reached = []; // What a walk of Grows has met, one's inside another's after it.
 
     /// <summary>Gets the parts that the walks forming the lists have taken, a whole among its parts, and those of Grows; a list that is there already costs none.</summary>
     internal long PositionWork { get; private set; }
@@ -320,6 +320,29 @@ public sealed partial class Binding
     // The slots of a struct's or an enum's declaration, which a Type of it gives its arguments to; null for every other Type.
     private static DeclarationSchema? DeclaredSlots(BoundType type) => type.Kind is BoundTypeKind.Nominal or BoundTypeKind.Constructed ? type.Symbol?.Schema : null;
 
+    // What stands at a place of a part, `inner` in the part, below `outer`: the outermost layer that lends or shares stays, and past a shared one nothing is
+    // Written. What stands in an argument that only a signature names, only that signature names; what only a signature in it names stands where the
+    // argument stands.
+    private static PositionLayers Under(PositionLayers outer, PositionLayers inner)
+    {
+        const PositionLayers first = PositionLayers.BelowShared | PositionLayers.BelowExclusive;
+        var under = outer | ((outer & first) == PositionLayers.None ? inner : inner & ~first);
+        under &= (under & PositionLayers.BelowShared) == PositionLayers.None ? under : ~PositionLayers.Written;
+        return !OriginPlace.Holds(outer) ? outer : OriginPlace.Holds(inner) ? under : under & ~(WrittenThrough | PositionLayers.Named);
+    }
+
+    // What a declaration puts above an argument of its slot (SPEC 15.6), by the ways to it that its storage shows: one past an exclusive layer
+    // first decides; then one with no layer first, below which the argument's own layers count; past a shared layer first is then each one.
+    // A signature that names the slot stays beside them (Named); where it alone does, it is all there is.
+    private static PositionLayers AtSlot(PositionLayers slot)
+    {
+        var kept = slot & WrittenThrough;
+        kept |= (slot & PositionLayers.Signature) != 0 ? (slot & Signed) | PositionLayers.Named : PositionLayers.None;
+        return (slot & PositionLayers.BelowExclusive) != 0 ? kept | PositionLayers.BelowExclusive
+            : (slot & PositionLayers.Inline) != 0 ? kept
+            : (slot & PositionLayers.BelowShared) != 0 ? kept | PositionLayers.BelowShared : slot;
+    }
+
     // The part of an instance that a Type which its declaration writes names: an own parameter, or the target of an own pair, or a projection that it keeps; -1 for none.
     private int ArgumentOf(in MappedInstance whole, BoundType? written)
     {
@@ -345,29 +368,6 @@ public sealed partial class Binding
         }
 
         return index;
-    }
-
-    // What stands at a place of a part, `inner` in the part, below `outer`: the outermost layer that lends or shares stays, and past a shared one nothing is
-    // Written. What stands in an argument that only a signature names, only that signature names; what only a signature in it names stands where the
-    // argument stands.
-    private static PositionLayers Under(PositionLayers outer, PositionLayers inner)
-    {
-        const PositionLayers first = PositionLayers.BelowShared | PositionLayers.BelowExclusive;
-        var under = outer | ((outer & first) == PositionLayers.None ? inner : inner & ~first);
-        under &= (under & PositionLayers.BelowShared) == PositionLayers.None ? under : ~PositionLayers.Written;
-        return !OriginPlace.Holds(outer) ? outer : OriginPlace.Holds(inner) ? under : under & ~(WrittenThrough | PositionLayers.Named);
-    }
-
-    // What a declaration puts above an argument of its slot (SPEC 15.6), by the ways to it that its storage shows: one past an exclusive layer
-    // first decides; then one with no layer first, below which the argument's own layers count; past a shared layer first is then each one.
-    // A signature that names the slot stays beside them (Named); where it alone does, it is all there is.
-    private static PositionLayers AtSlot(PositionLayers slot)
-    {
-        var kept = slot & WrittenThrough;
-        kept |= (slot & PositionLayers.Signature) != 0 ? (slot & Signed) | PositionLayers.Named : PositionLayers.None;
-        return (slot & PositionLayers.BelowExclusive) != 0 ? kept | PositionLayers.BelowExclusive
-            : (slot & PositionLayers.Inline) != 0 ? kept
-            : (slot & PositionLayers.BelowShared) != 0 ? kept | PositionLayers.BelowShared : slot;
     }
 
     // SPEC 15.3.5, 15.6 (PLAN G4072): the declaration of a Type where it has projections to keep (DeclarationSchema.Keeps); null for every other Type, and before the conformances stand.
