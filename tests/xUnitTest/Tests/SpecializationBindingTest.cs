@@ -205,7 +205,7 @@ public partial class SpecializationBindingTest
     // pair's argument, under `T is Owned` (Z7: an Origin-free raw layer is Owned); a call writes any Origin). The Middle's rows
     // (G888 Tn, C-340): the valid twins of the rejected forms (a parameter beside it, nested, a Function Type input, the original's
     // binder, the `?` spelling, `T is Owned`, a raw layer's Type argument); a written Origin argument the bound Type does not use
-    // (T52). From raw C C1b-2b a raw layer states no Origin but the owning mark (SPEC 5.7, S1-h44): R27 and T56, which stated one,
+    // (T52). From raw C C1b-2b a raw layer states no Origin (SPEC 5.7, S1-h44): R27 and T56, which stated one,
     // went with that rule.
     private const string Box = "struct Box {origin source}\n    public let value: ref{source}/i32\n    public init(value: ref{source}/i32) => self.value = value\nstruct W {origin source}\n    public let data: uniq{source}/i32\n    public init(data: uniq{source}/i32) => self.data = data\nstruct Wrap<T>\n    public let inner: T\n    public init(inner: T) => self.inner = inner@move\nfunc f<T>(x: ref/T) -> i32 => 0\n";
 
@@ -315,7 +315,7 @@ public partial class SpecializationBindingTest
     // Origin-carrying argument still meets the target search, the inherited Constraints (q1i: q1n's Origin-free control) and the one
     // key. The review's rows (G888 Xn): a borrow's at a Function Type input (X19: any variance); the Origin-free twin X24 under a
     // refuted inherited Constraint, and at a fixed array, undecided until PLAN G715 (b) (the Constraint's record). Each row lists its
-    // records' nodes in source order. From raw C C1b-2b a raw layer states no Origin but the owning mark (SPEC 5.7, S1-h44): PLAN G888's
+    // records' nodes in source order. From raw C C1b-2b a raw layer states no Origin (SPEC 5.7, S1-h44): PLAN G888's
     // rows stating a raw layer's Origin went with that rule (each such layer is one InvalidOriginBinding_Kd,
     // ARawLayerStatesOnlyTheOwningMark); R16 states a pointee's slot. A restated callback (the callback rows): another Origin written where
     // the Type argument's stands, and the signature's own omission where the original writes `static` or a name.
@@ -381,9 +381,9 @@ public partial class SpecializationBindingTest
     // gives its own record beside it (SPEC 23.1.2): the located limit where the key argument has an argument of its own (e2, s2; e1, nested
     // under a borrow, which its twin accepts, has that limit alone: O-956 (A)) or the value comes from a call (c2), and the Language error
     // where an input is given whole to a result that the original, its slots abstract, keeps nothing of it in (b2). SPEC 5.7, 15.3.2 (G888
-    // R18): `self` on a raw layer of a Type argument is no owning mark, an error at each layer, in the argument and the restated input; the
+    // R18): `self` on a raw layer of a Type argument is an error at each layer, in the argument and the restated input; the
     // header's closedness verdict rests on the failed argument (SPEC 23.1.2), as T50's.
-    // SPEC 5.7 (G888 T50): a written raw Origin is one atom, so a meet is invalid at each layer that writes it.
+    // SPEC 5.7 (G888 T50): a raw layer takes no braces, so a meet is invalid at each layer that writes it.
     [Theory]
     [InlineData("q1n C-331", "contract Marker\nfunc tr<T>(x: ref/T) -> i32\n    T is Marker\n    return 0\nspecialize func tr<Box>(x: ref/Box) -> i32 => 1", "UnsatisfiedConstraint_Kd: specialize func tr<Box>(x: ref/Box) -> i32 => 1")] // O-344 (a): Box declares no Marker, Refuted whatever its uncompleted Origins
     [InlineData("C3 i5", "func w<T>(d: uniq/T) -> i32 => 0\nspecialize func w<W{static}>(d: uniq/W) -> i32 => 1", "IncompatibleContractImplementation_Kd: specialize func w<W{static}>(d: uniq/W) -> i32 => 1")]

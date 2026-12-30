@@ -165,7 +165,7 @@ public sealed partial class MirBorrowsTest
         ["pPlainViewBad"] = """
             struct Plain
                 public var p: raw/u8
-                public init(p: raw/u8) => self.p = p
+                public init(p: raw/u8) => unsafe => self.p = p
             struct Wrap<T>
                 public var value: T
             func viaRawPlain(slot: raw/Plain, value: raw/u8) => ()
@@ -183,7 +183,7 @@ public sealed partial class MirBorrowsTest
             #Layout("C")
             struct PlainC
                 public var p: raw/u8
-                public init(p: raw/u8) => self.p = p
+                public init(p: raw/u8) => unsafe => self.p = p
             func viaFirst(slot: raw/PlainC, value: raw/u8) => ()
             func pPlainFirstBad()
                 var kk: u8 = 1
@@ -341,7 +341,7 @@ public sealed partial class MirBorrowsTest
         ["pWrapViewOk"] = """
             struct Plain
                 public var p: raw/u8
-                public init(p: raw/u8) => self.p = p
+                public init(p: raw/u8) => unsafe => self.p = p
             struct Wrap<T>
                 public var value: T
             func viaRawWrap(slot: raw/Wrap<raw/u8>, value: raw/u8) => ()
@@ -535,7 +535,7 @@ public sealed partial class MirBorrowsTest
                 var other: raw/u8 = null
                 var q: raw/(raw/u8) = other@raw
                 var pq = PQ.init()
-                pq.p = q@raw
+                unsafe => pq.p = q@raw
                 let bytes = conv2(pq@move)
                 unsafe => *bytes = s()@usize
                 keep(q, spare)
@@ -556,7 +556,7 @@ public sealed partial class MirBorrowsTest
         ["pWrapViewBad"] = """
             struct Plain
                 public var p: raw/u8
-                public init(p: raw/u8) => self.p = p
+                public init(p: raw/u8) => unsafe => self.p = p
             struct Wrap<T>
                 public var value: T
             func viaRawWrap(slot: raw/Wrap<raw/u8>, value: raw/u8) => ()
@@ -573,7 +573,7 @@ public sealed partial class MirBorrowsTest
         ["pPlainViewDeclBad"] = """
             struct Plain
                 public var p: raw/u8
-                public init(p: raw/u8) => self.p = p
+                public init(p: raw/u8) => unsafe => self.p = p
             struct Wrap<T>
                 public var value: T
             func viaRawPlain(slot: raw/Plain, value: raw/u8) => ()
@@ -590,7 +590,7 @@ public sealed partial class MirBorrowsTest
         ["pPlainDeclBad"] = """
             struct Plain
                 public var p: raw/u8
-                public init(p: raw/u8) => self.p = p
+                public init(p: raw/u8) => unsafe => self.p = p
             struct Wrap<T>
                 public var value: T
             func viaPlain(w: uniq/Plain, value: raw/u8) => ()
@@ -607,7 +607,7 @@ public sealed partial class MirBorrowsTest
         ["pPlainDeclOk"] = """
             struct Plain
                 public var p: raw/u8
-                public init(p: raw/u8) => self.p = p
+                public init(p: raw/u8) => unsafe => self.p = p
             struct Wrap<T>
                 public var value: T
             func viaPlain(w: uniq/Plain, value: raw/u8) => ()
@@ -651,7 +651,7 @@ public sealed partial class MirBorrowsTest
             #Layout("C")
             struct PlainC
                 public var p: raw/u8
-                public init(p: raw/u8) => self.p = p
+                public init(p: raw/u8) => unsafe => self.p = p
             func viaPast(slot: raw/(raw/PlainC), value: raw/u8) => ()
             func pPlainPastBad()
                 var kk: u8 = 1
@@ -1517,10 +1517,10 @@ public sealed partial class MirBorrowsTest
     [InlineData("pPlainFirstBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("fPastLoanFreeBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("qPastHopRawBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
-    [InlineData("kLoanHoldConvBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST B1a.
+    [InlineData("kLoanHoldConvBad", "")] // V by S2-h2/h3 (a raw layer retains nothing that a call stores through it), FIRST B1a.
     [InlineData("xParamUntrackedBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
-    [InlineData("fPastLoanFreeOk", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
-    [InlineData("kLoanHoldConvOk", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
+    [InlineData("fPastLoanFreeOk", "")] // V by S2-h2/h3 (a raw layer retains nothing that a call stores through it), FIRST A2.
+    [InlineData("kLoanHoldConvOk", "")] // V by S2-h2/h3 (a raw layer retains nothing that a call stores through it), FIRST A2.
     [InlineData("xParamOk", "")] // V, must stay accepted
     [InlineData("sSpanOk", "")] // V, must stay accepted
     [InlineData("sHBufOk", "")] // V, must stay accepted
@@ -1546,8 +1546,8 @@ public sealed partial class MirBorrowsTest
     [InlineData("pPlainDeclBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("pPlainDeclOk", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("lChainH3Bad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
-    [InlineData("qTwoHopBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
-    [InlineData("pPlainPastBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
+    [InlineData("qTwoHopBad", "")] // V by S2-h2/h3 (a raw layer retains nothing that a call stores through it), FIRST A2.
+    [InlineData("pPlainPastBad", "")] // V by S2-h2/h3 (a raw layer retains nothing that a call stores through it), FIRST A2.
     [InlineData("zEnumTupPtrOk", "")] // V, review F1: an Option part is no raw Place; the row raw/u8 stores only a u8
     [InlineData("zFnTupPtrOk", "")] // V, review F1: a Function part designates nothing
     [InlineData("zEnumTupMixOk", "")] // V, review F1: no storage the body does not own through the row raw/u8
@@ -1599,24 +1599,24 @@ public sealed partial class MirBorrowsTest
     [InlineData("jHidWholeScalarOk", "")] // V, as jHidWholeRefOk over owner Scalar bytes
     [InlineData("jGenCalleeBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("jShowPartScalarBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
-    [InlineData("twoTupleSlotBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
+    [InlineData("twoTupleSlotBad", "")] // V by S2-h2/h3 (a raw layer retains nothing that a call stores through it), FIRST A2.
     [InlineData("twoTupleSlotOk", "")] // V, its oneLayer twin (the next layer u8)
-    [InlineData("twoTupleTwoBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
+    [InlineData("twoTupleTwoBad", "")] // V by S2-h2/h3 (a raw layer retains nothing that a call stores through it), FIRST A2.
     [InlineData("twoTuplePunBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
-    [InlineData("h1OptSlotBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
+    [InlineData("h1OptSlotBad", "")] // V by S2-h2/h3 (a raw layer retains nothing that a call stores through it), FIRST A2.
     [InlineData("h1OptSlotOk", "")] // V
-    [InlineData("h1TupUniqSlotBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
+    [InlineData("h1TupUniqSlotBad", "")] // V by S2-h2/h3 (a raw layer retains nothing that a call stores through it), FIRST A2.
     [InlineData("h1TupUniqSlotOk", "")] // V
     [InlineData("h1TupSharedOk", "")] // V, a shared borrow: no write past it
-    [InlineData("h1DispTupBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
+    [InlineData("h1DispTupBad", "")] // V by S2-h2/h3 (a raw layer retains nothing that a call stores through it), FIRST A2.
     [InlineData("h1DispTupOk", "")] // V
-    [InlineData("h1MixTupleBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
+    [InlineData("h1MixTupleBad", "")] // V by S2-h2/h3 (a raw layer retains nothing that a call stores through it), FIRST A2.
     [InlineData("h1MixTupleOk", "")] // V
-    [InlineData("h1MixStaticBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
-    [InlineData("h1Mix3Bad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
+    [InlineData("h1MixStaticBad", "")] // V by S2-h2/h3 (a raw layer retains nothing that a call stores through it), FIRST A2.
+    [InlineData("h1Mix3Bad", "")] // V by S2-h2/h3 (a raw layer retains nothing that a call stores through it), FIRST A2.
     [InlineData("h1Mix3Ok", "")] // V
-    [InlineData("h1Mix3OnlyBorrowBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
-    [InlineData("xPairRawDeclBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
+    [InlineData("h1Mix3OnlyBorrowBad", "")] // V by S2-h2/h3 (a raw layer retains nothing that a call stores through it), FIRST A2.
+    [InlineData("xPairRawDeclBad", "")] // V by S2-h2/h3 (a raw layer retains nothing that a call stores through it), FIRST A2.
     [InlineData("xPairRawU8Ok", "")] // V, its twin: past s's layer the parameter's Type expression admits only a u8 (oneLayer)
     public void TheFirstStepReadsAtTheReadingPathsType(string form, string expected)
     {

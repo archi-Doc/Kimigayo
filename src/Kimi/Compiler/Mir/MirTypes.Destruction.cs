@@ -86,7 +86,7 @@ internal static partial class MirTypes
     /// <summary>Walks what destroying a value of a Type does (SPEC 16.3), the one walk of its inline storage that drop elaboration and the
     /// effect summaries share. It reports each part that runs or releases something: an abstract Type (its instance decides), an owning
     /// handle, a Function value (its environment), a string, an Array or a Dictionary, a struct that declares a drop (whose destructor body
-    /// alone destroys its parts, R4-M6b), and as Deep a part past depth 32 (Bound, the holding walks' too); it walks on into the components
+    /// alone destroys its parts, R4-M6b), and as Deep a part past depth 32 (Bound); it walks on into the components
     /// of a Tuple, fixed array, Closure, Array or Dictionary, a struct's Fields and base and an enum's Case payloads (<see cref="Parts"/>: a
     /// fixed array of constant length 0 has none, SPEC 4.1, so it destroys nothing whatever its element is); a Field or Case Binding
     /// did not substitute (null; <see cref="AdtDef.CaseTypes"/>) destroys nothing, a dependent of Binding's rejection. References, raw

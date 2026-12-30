@@ -261,8 +261,7 @@ test('colors Origin braces', () => {
     assert.deepEqual(covering(kimi, header, name, occurrence).flatMap(token => token.scopes), ['source.kimi']);
   }
   expectScope('struct Join<T> {origin left, origin right}', 'origin', 'keyword.other.origin', 1);
-  expectScope('let tail: raw{own}/T', 'raw', 'storage.modifier.semantics');
-  expectScope('let tail: raw{own}/T', 'own', 'keyword.other.origin');
+  expectNoScope('let tail: ref{own}/T', 'own', 'keyword');
   expectScope('func f(x: s{self}/T)', '/', 'punctuation.separator.semantics');
   expectScope('func f(x: ref{(a and b)}/T)', '/', 'punctuation.separator.semantics');
   expectScope('func f(x: s{self}/T)', 'self', 'variable.language.self');
@@ -327,7 +326,6 @@ test('colors directives, Attributes, explicit operations and Composition Root op
   expectScope('first@swap(second@uniq)', 'swap', 'keyword.operator.expression.explicit');
   expectNoScope('let copied = shelf.clone', 'clone', 'keyword');
   expectScope('let pointer = address@raw/u8', 'raw', 'storage.modifier.semantics');
-  expectScope('let pointer = address@raw{own}/u8', 'raw', 'storage.modifier.semantics');
   expectScope('let wide = self@u128', 'u128', 'support.type.primitive');
   expectScope('let wide = self@u128', '@', 'keyword.operator.explicit');
 });

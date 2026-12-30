@@ -217,13 +217,6 @@ public sealed partial class Binding
         // outside its parameters' walks are in a site frame at the function whatever frame the demander holds, so a Type past the limit
         // formed there is refused at the function.
         var frame = this.BeginSite(function);
-        // The indexing pass only had the nominal shell. A constructor's or destructor's header, whose inputs may name a slot through it
-        // (`ref{self.t}/..`), and its body see the complete Self, including its Type parameters and Origins, just as an explicit receiver does.
-        if (this.SpecialReceiver(function) is { } special && HirTables.Symbol(symbol.Scope.Owner) is { Schema: not null } owner)
-        {
-            special.Type = this.DeclarationSelf(owner);
-        }
-
         var header = this.PrepareVirtualHeaderPremises(function, scope); // An override's inputs and result bind under its header layer.
         this.EndSite(frame);
         if (this.originDeclarations.GetValueOrDefault(function) is { Filed: false })

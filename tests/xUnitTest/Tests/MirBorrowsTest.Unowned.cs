@@ -24,7 +24,7 @@ public sealed partial class MirBorrowsTest
             public var q: raw/u8
             public init(q: raw/u8)
                 self.p = null
-                self.q = q
+                unsafe => self.q = q
             public func flush(self: uniq/Self) => unsafe => *self.p = self.q
         struct Lf {origin a}
             public var value: i32 = 0
@@ -143,13 +143,13 @@ public sealed partial class MirBorrowsTest
     {
         const string Made = "    let w{0} = y@follow@ref\n    var x{0} = WriterF.init(q: w{0}@raw@raw/u8)\n";
         const string Reset = "    x{0} = WriterF.init(q: null)\n";
-        const string Call = "«N:" + Made + "    x{0}.p = slot@raw\n    x{0}.flush()\n" + Reset + "»";
+        const string Call = "«N:" + Made + "    unsafe => x{0}.p = slot@raw\n    x{0}.flush()\n" + Reset + "»";
         const string NoSlot = "«N:" + Made + "    x{0}.flush()\n" + Reset + "»";
-        const string Inline = "«N:" + Made + "    x{0}.p = slot@raw\n    unsafe => *x{0}.p = x{0}.q\n" + Reset + "»";
-        const string LocalQ = "«N:    var v{0}: u8 = 0\n    var x{0} = WriterF.init(q: v{0}@raw)\n    x{0}.p = slot@raw\n    x{0}.flush()\n" + Reset + "»";
+        const string Inline = "«N:" + Made + "    unsafe => x{0}.p = slot@raw\n    unsafe => *x{0}.p = x{0}.q\n" + Reset + "»";
+        const string LocalQ = "«N:    var v{0}: u8 = 0\n    var x{0} = WriterF.init(q: v{0}@raw)\n    unsafe => x{0}.p = slot@raw\n    x{0}.flush()\n" + Reset + "»";
         const string TwoHop = "«N:    let w{0} = y@follow@ref\n    var hop{0}: raw/u8 = w{0}@raw@raw/u8\n    var x{0} = WriterF.init(q: hop{0}@raw@raw/u8)\n" +
-            "    x{0}.p = slot@raw\n    x{0}.flush()\n" + Reset + "»";
-        const string First = "    let wf = y0@follow@ref\n    var xf = WriterF.init(q: wf@raw@raw/u8)\n    xf.p = slot@raw\n    xf.flush()\n" +
+            "    unsafe => x{0}.p = slot@raw\n    x{0}.flush()\n" + Reset + "»";
+        const string First = "    let wf = y0@follow@ref\n    var xf = WriterF.init(q: wf@raw@raw/u8)\n    unsafe => xf.p = slot@raw\n    xf.flush()\n" +
             "    xf = WriterF.init(q: null)\n" + Call;
         const string WriteY = "    y@follow = 5\n";
         const string Sneak = "func sneak(slot: uniq/((«N:uniq{{q}}/Option<ref{{q}}/i32>, »i32)), y: uniq{origin q}/Lf{q}) -> () => ()\n";

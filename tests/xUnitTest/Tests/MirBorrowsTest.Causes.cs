@@ -312,7 +312,7 @@ public sealed partial class MirBorrowsTest
     // (F-H-9's class; R4-M108's Opaque limit ended).
     [InlineData("j-bad", "bad: let local: i32 = 1 <- local@ref")]
     [InlineData("m-write4", "w4: x = 2 <- x@ref")]
-    // `var r` V from B1a (S2-h2: Holder.p, a raw layer without an owning mark, retains nothing, and Holder.r carries only r's Loans), so
+    // `var r` V from B1a (S2-h2: Holder.p, a raw layer, retains nothing, and Holder.r carries only r's Loans), so
     // local's Loan is kept only by h through the Refuted store into slot: `let local = 1` is derived from that relation (I).
     [InlineData("chain-through-e", "chainViaE: let local = 1 <- h")]
     // Until rule R each stayed independent: a holder was one set of Loans, so a pair, an aggregate argument or a call's result counted as

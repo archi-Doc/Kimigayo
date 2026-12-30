@@ -229,7 +229,7 @@ public sealed partial class Binding
     private BoundType? BindImplicitSetterInput(BoundProperty property, BoundAccessor setter, BindingScope scope)
     {
         var syntax = property.Declaration.TypeKoto!;
-        if (property.Type is { } completed && !completed.CarriesAnyOrigin)
+        if (property.Type is { } completed && !completed.CarriesOrigin)
         {
             return completed;
         }

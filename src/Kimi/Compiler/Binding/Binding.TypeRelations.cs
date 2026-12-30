@@ -216,7 +216,7 @@ public sealed partial class Binding
     // abstract part, BoundLength.HasAbstractPart).
     private BoundType? SubstitutePart(BoundType type, in CallSubstitution substitution, uint query)
     {
-        if (substitution.Lengths.IsEmpty && !type.HasAbstractPart && !type.CarriesAnyOrigin)
+        if (substitution.Lengths.IsEmpty && !type.HasAbstractPart && !type.CarriesOrigin)
         {
             return type;
         }
@@ -268,11 +268,10 @@ public sealed partial class Binding
 
         if (bound && type.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection)
         {
-            // SPEC 8.1.2: an original `s/T` denotes the pair's binding (TyCtxt.PairBinding), its projection `T` the direct target, which
+            // SPEC 8.1.2: an original `s/T` denotes the pair's binding, its projection `T` the direct target, which
             // evidence can fix while the pair is unbound (CallSubstitution.Target).
             var projected = whole is null ? substitution.Target(type)
-                : type.Kind == BoundTypeKind.TargetProjection ? this.DirectTarget(whole)
-                : type.Symbol is { Kind: BindingSymbolKind.SemanticsTarget } ? this.types.PairBinding(whole) : whole;
+                : type.Kind == BoundTypeKind.TargetProjection ? this.DirectTarget(whole) : whole;
             return projected is not null && type.Origin is { } replacement ? this.AnnotatedOriginal(projected, this.SubstituteSlotOrigin(replacement, substitution)) : projected;
         }
 
@@ -349,12 +348,7 @@ public sealed partial class Binding
             // SPEC 8.1.1, 8.1.2: every `o` of the binder's pairs, as an outer Origin, a meet operand or an Origin argument, is bound
             // through its Type argument.
             var origin = type.Origin is { } outer ? this.SubstituteSlotOrigin(outer, substitution) : null;
-            if (type.RawOrigin is { } raw)
-            {
-                origin = this.SubstituteSlotOrigin(raw, substitution);
-            }
-
-            changed |= !ReferenceEquals(origin, type.Origin ?? type.RawOrigin);
+            changed |= !ReferenceEquals(origin, type.Origin);
             for (var i = 0; i < parts.Origins.Count; i++)
             {
                 origins[i] = this.SubstituteSlotOrigin(parts.Origins[i], substitution);
