@@ -998,6 +998,24 @@ public sealed partial class Binding
     // Condition is raw, as WellFormedLayer's: under All it is no premise in any case, and a reader that owes the clause takes RequiredCondition.
     private bool NextClause(BoundType type, ref ClauseCursor cursor, Koto use, in CallableInstance comparison, out OriginRelation clause)
     {
+        while (this.NextRow(type, ref cursor, out var row))
+        {
+            var found = this.RelationAt(OccurrenceOf(type, [BoundOrigin.Static]), row, cursor.Slot, use, comparison, out clause, out var next);
+            cursor.Slot = next;
+            if (found)
+            {
+                return true;
+            }
+        }
+
+        clause = cursor.Next < (cursor.Evidence?.Count ?? 0) ? cursor.Evidence![cursor.Next++] : default;
+        return clause.Syntax is not null;
+    }
+
+    // The next of the relations that the declarations of NextClause's clauses state, as declared: the row before it again while its reader has left a part
+    // of it to read (the cursor's Slot).
+    private bool NextRow(BoundType type, ref ClauseCursor cursor, out OriginRelation row)
+    {
         for (; cursor.Declaration is { } declaration; cursor = cursor with { Declaration = Enclosing(declaration), Next = 0, Slot = 0 })
         {
             if (!this.originDeclarations.TryGetValue(declaration, out var stated) || !stated.Completed)
@@ -1006,20 +1024,16 @@ public sealed partial class Binding
             }
 
             var formation = ReferenceEquals(declaration, type.Symbol!.Declaration) ? stated.FormationRows : default;
-            while (cursor.Slot != 0 || cursor.Next < stated.Relations.Length + formation.Length)
+            if (cursor.Slot != 0 || cursor.Next < stated.Relations.Length + formation.Length)
             {
-                var (i, slot) = cursor.Slot == 0 ? (cursor.Next++, 0) : (cursor.Next - 1, cursor.Slot);
-                var found = this.RelationAt(OccurrenceOf(type, [BoundOrigin.Static]), i < stated.Relations.Length ? stated.Relations[i] : formation[i - stated.Relations.Length], slot, use, comparison, out clause, out var next);
-                cursor.Slot = next;
-                if (found)
-                {
-                    return true;
-                }
+                var i = cursor.Slot == 0 ? cursor.Next++ : cursor.Next - 1;
+                row = i < stated.Relations.Length ? stated.Relations[i] : formation[i - stated.Relations.Length];
+                return true;
             }
         }
 
-        clause = cursor.Next < (cursor.Evidence?.Count ?? 0) ? cursor.Evidence![cursor.Next++] : default;
-        return clause.Syntax is not null;
+        row = default;
+        return false;
 
         Koto? Enclosing(Koto declaration)
             => OccurrenceOrigins(type, [BoundOrigin.Static]).Length != 0 && declaration is DeclarationContainerKoto { Parent: DeclarationContainerKoto { IsRoot: false } container } ? container : null;
