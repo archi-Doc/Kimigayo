@@ -48,6 +48,8 @@ public partial class TypeIdentityTest
     [InlineData("(a: s/T) -> i32", "s is ref or uniq", "Array<i32>", "return a[\"x\"]", "TypeMismatch_Kd")]
     [InlineData("(a: s/T, c: s/Array<i32>) -> s/T", "s is ref or uniq", "Array<i32>", "return c@move", "UnprovenOriginRelation_Kd")]
     [InlineData("(a: s{origin b}/T, c: s/T) -> s/T", "s is ref or uniq", "Array<i32>", "return a@move", "UnprovenOriginRelation_Kd")]
+    [InlineData("(x: ref{origin a}/i32, v: s{origin b}/T)", "s is owner or uniq", "uniq{a}/Array<i32>", "let g = func [v@move] () -> i32 => 1", "")]
+    [InlineData("(x: ref{origin a}/i32, v: s{origin b}/T)", "s is owner or uniq", "uniq{a}/Array<i32>", "var o = v@move\n    let g = func [o] () -> isize => o.length\n    o.append(1)\n    _ = g()", "ComparisonLoanConflict_Kd")]
     public void ANamedPairTargetKeepsItsLayersCapabilityAndLoan(string signature, string premises, string target, string body, string codes)
     {
         signature = signature.StartsWith('<') ? "<s/T, " + signature[1..] : "<s/T>" + signature;
