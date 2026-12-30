@@ -357,9 +357,10 @@ public partial class OriginRelationDiagnosticTest
             null);
 
     // G103 R1 option C (SPEC 14.9.2, 23.1.2; DECISIONS BU-79): a Dependent join one of whose sources supplied a candidate, with none
-    // pending, completes with the Type it formed, so the checks that read it report their own records: the result's (P10, and D1 above
-    // a nested join resting on its failed part), the operator's (T3) and the double move's (T7). D1v is D1's valid twin. A join whose
-    // sources supply no candidate (P1n, P11) or whose Type is its annotation's (P1f) keeps the names' records alone. An enclosing join is
+    // pending, completes with the Type it formed, so the checks that read it report their own records: the result's (P10, L6 of typed parts,
+    // and N3 above a nested join resting on its failed part), the operator's (T3) and the double move's (T7). D1v is D1's valid twin. A join
+    // whose sources supply no candidate (P1n, P11; in D1 and L1 to L5 literals, or values with no Type but their own (step 3), stand beside
+    // the failed one) or whose Type is its annotation's (P1f) keeps the names' records alone. An enclosing join is
     // such a reader (R7-I2 g-3): the nested join supplies it the Type it formed, at which a literal sibling is checked (N1, N1n: no
     // record beside the failed source's) and with which a typed sibling conflicts at the enclosing join (N2); its own formed Type is read
     // as any join's (N3), and under a call it waits for the parameter Type, which the nested join's typed source does not fit (N4).
@@ -367,7 +368,13 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("P10", "func f(c: bool, x: bool) -> i32\n    let v = if c => undefinedName else => x\n    return v\n", "TypeMismatch_Kd v; UnresolvedBinding_Kd undefinedName")]
     [InlineData("T3", "func f(c: bool) -> i32\n    return (if c => undefinedName else => 1) + true\n", "NonNumericOperand_Kd (if c => undefinedName else => 1) + true; UnresolvedBinding_Kd undefinedName")]
     [InlineData("T7", "func take(v: string) -> i32 => 0\nfunc f(c: bool, s: string) -> i32\n    return other + (if c => take(s@move) + take(s@move) else => missing)\n", "MovedPlace_Kd s; UnresolvedBinding_Kd missing; UnresolvedBinding_Kd other")]
-    [InlineData("D1", "func f(c: bool, d: bool) -> bool\n    let v = if c => (if d => 1 else => missing) else => missing2\n    return v\n", "TypeMismatch_Kd v; UnresolvedBinding_Kd missing; UnresolvedBinding_Kd missing2")]
+    [InlineData("D1", "func f(c: bool, d: bool) -> bool\n    let v = if c => (if d => 1 else => missing) else => missing2\n    return v\n", "UnresolvedBinding_Kd missing; UnresolvedBinding_Kd missing2")]
+    [InlineData("L1", "func f(c: bool) -> i64\n    let v = if c => 0 else => missing\n    return v\n", "UnresolvedBinding_Kd missing")]
+    [InlineData("L2", "func f(c: bool) -> i64\n    let v = if c => (1, 2) else => missing\n    return v.0\n", "UnresolvedBinding_Kd missing")]
+    [InlineData("L3", "func make<T>(v: T) -> T => v@move\nfunc f(c: bool) -> i64\n    let v = if c => make(1) else => missing\n    return v\n", "UnresolvedBinding_Kd missing")]
+    [InlineData("L4", "func f(c: bool) -> i64\n    let v = func [] (d: bool) => if d => 1 else => missing\n    return v(c)\n", "UnresolvedBinding_Kd missing")]
+    [InlineData("L5", "func f(c: bool, d: bool) -> i64\n    let v = if c => 1 else => (if d => 2 else => missing)\n    return v\n", "UnresolvedBinding_Kd missing")]
+    [InlineData("L6", "func f(c: bool, x: i64) -> bool\n    let v = if c => (x, x) else => missing\n    return v.1\n", "TypeMismatch_Kd v.1; UnresolvedBinding_Kd missing")]
     [InlineData("D1v", "func f(c: bool, d: bool) -> i32\n    let v = if c => (if d => 1 else => 2) else => 3\n    return v\n", "")]
     [InlineData("N1", "func f(c: bool, d: bool, x: i64)\n    let v = if c => (if d => x else => missing) else => 1\n", "UnresolvedBinding_Kd missing")]
     [InlineData("N1n", "func f(c: bool, d: bool, t: (i64, i32))\n    let v = if c => (if d => t.0 else => null) else => 1\n", "UnresolvedBinding_Kd null")]
@@ -382,10 +389,11 @@ public partial class OriginRelationDiagnosticTest
 
     // SPEC 14.9.1, 14.9.2, 23.1.2 (DECISIONS BU-78): a body that the parser refused is no source of its join, which rests on it: the join has
     // the Type that its other sources formed, so the check of a later line that reads it reports its own record, as beside an unknown name (P10).
-    // Where the other arm leaves, no source supplies a candidate, and the independent failure of a later line stands as before.
+    // Where the other arm leaves or has a literal alone, no source supplies a candidate, and a later line reports its independent failures alone.
     [Theory]
     [InlineData("a match's arm", "func rule(level: i32) -> i32\n    let strict = match level\n        0 => true\n        else => false\n    return strict\n", "ExpectedSyntax_Kd: else => false | TypeMismatch_Kd: return strict")]
     [InlineData("an if's else", "func limit(size: i32) => ()\nfunc rule(level: i32)\n    let strict = if level == 0 => true else false\n    limit(strict)\n", "ExpectedSyntax_Kd: let strict = if level == 0 => true else false | NoApplicableOverload_Kd: limit(strict)")]
+    [InlineData("a literal alone", "func rule(level: i32, sizes: ref/Array<i32>) -> isize\n    let count = match level\n        0 => 0\n        else => sizes.length\n    return count\n", "ExpectedSyntax_Kd: else => sizes.length")]
     [InlineData("the other arm leaves", "func rule(level: i32) -> i32\n    match level\n        0 => return 1\n        else => 5\n    let text = \"a\"\n    let other: i32 = text\n    return other\n", "ExpectedSyntax_Kd: else => 5 | TypeMismatch_Kd: let other: i32 = text")]
     public void ABodyThatTheParserRefusedIsNoSourceOfItsJoin(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "()", records);

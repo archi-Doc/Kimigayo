@@ -518,6 +518,9 @@ public sealed partial class Binding
             common = this.JudgeOwn(node, context, out rooted);
         }
 
+        // SPEC 14.9.2 step 3, 23.1.2 (DECISIONS BU-78): a source's own Type (ownTypeParts) is no candidate, and stands only where steps 1 and
+        // 2 give no Type, which a failed source leaves unknown.
+        context.Pending |= context.Cause is not null && this.ownTypeParts.Count > own;
         this.CloseOwnTypes(own);
 
         if (rooted)

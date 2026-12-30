@@ -445,7 +445,7 @@ public sealed partial class Binding
         }
 
         context.DecideRest();
-        BoundType? type = null; // None while a source waits for its call (Pending).
+        BoundType? type = null; // None while a source waits for its call, or where its own Type stands beside a failed one (Pending).
         if (context.Outcome == JoinOutcome.Dependent)
         {
             // SPEC 14.9.2, 23.1.2 (DECISIONS BU-79): a Dependent join keeps its Outcome and has no record; where a source supplied a
