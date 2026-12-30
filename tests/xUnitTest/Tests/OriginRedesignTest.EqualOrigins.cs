@@ -259,6 +259,24 @@ public partial class OriginRedesignTest
             Slotted + "open struct Base\n    public init() => ()\n    public virtual func get(self: objref/Self, x: V, y: ref/i32) -> V{origin r}\n        " + lines + "\n        $abort(\"base\")\n" +
             "struct Leaf : Base\n    public init() : base() => ()\n    override func get(self: objref/Self, x: V, y: ref/i32) -> " + restated + " => $abort(\"leaf\")"));
 
+    // SPEC 15.3.3, 15.3.6 (PLAN G3836): a local's braces that name the Origin which the declaration makes equal to a meet leave the meet's operands to what the
+    // value gives, as omitted braces do; the name is then the meet of those, no longer than either.
+    [Theory]
+    [InlineData("ref{p}/i32", "    let b: Best{origins} = Best.init(x, y, x)\n    let k: ref{r}/i32 = b.best\n    return x", "")]
+    [InlineData("ref{(p and q)}/i32", "    let b: Best{origins} = Best.init(x, y, y)\n    let k: ref{r}/i32 = b.best\n    return k", "")]
+    [InlineData("ref{p}/i32", "    let b: Best{origins} = Best.init(x, y, y)\n    let k: ref{r}/i32 = b.best\n    return k", "UnprovenOriginRelation_Kd")]
+    [InlineData("ref{p}/i32", "    var n = 5\n    let b: Best{origins} = Best.init(x, n@ref, y)\n    let k: ref{r}/i32 = b.best\n    n = 6\n    let z = k@follow\n    return x", "ComparisonLoanConflict_Kd")]
+    public void ALocalNamesTheOriginThatItsTypeMakesEqualToAMeet(string result, string body, string codes)
+    {
+        const string Best = "struct Best {origin a, origin b, origin s}\n    s outlives (a and b)\n    (a and b) outlives s\n    public let left: ref{a}/i32\n    public let right: ref{b}/i32\n    public let best: ref{s}/i32\n" +
+            "    public init(left: ref{a}/i32, right: ref{b}/i32, best: ref{s}/i32)\n        self.left = left\n        self.right = right\n        self.best = best\n";
+        foreach (var origins in new[] { "{s: origin r}", "{a: origin c, b: origin d, s: origin r}" })
+        {
+            var source = Best + $"func f(x: ref{{origin p}}/i32, y: ref{{origin q}}/i32) -> {result}\n" + body.Replace("{origins}", origins, StringComparison.Ordinal);
+            Assert.Equal(codes, Codes(source));
+        }
+    }
+
     // SPEC 11.4, 8.6.1, 5.4, 10.1: the value of a set stands in a computed Property's Type, for a conformance clause's Origin in storage, in a pointer's
     // pointee and in the Constraint that the selected candidate owes. The selection itself reads no Origin: `C is not (ref{x}/i32)` is Refuted at any `ref/i32`.
     [Theory]
