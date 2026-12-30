@@ -128,6 +128,10 @@ public partial class AssociatedOriginDomainTest
         "contract KT\n    associate Vs{origin a}\n        a outlives static\nstruct T0\n    Self is KT\n    associate Vs{_} is i32\n    public init() => ()\n" +
         "func g<X>(x: ref{origin q}/i32, o: X, m: Option<X.(KT).Vs{q}>) -> ref{static}/i32\n    X is KT\n    return x\n",
         "    w outlives static\n    return g(x, T0.init(), .None)\n")]
+    [InlineData(
+        "contract Has\n    associate Item\nstruct Tag {origin a, origin m}\n    a outlives m\n    Self is Has\n    associate Has.Item is i32\n    public let u: (ref{a}/i32, ref{m}/i32)\n" +
+        "struct Hold<U>\n    U is Has\n    public let i: Option<U.(Has).Item>\n",
+        "    let v: Option<Hold<Tag{a: q, m: w}>> = .None\n    return $abort(\"x\")\n")]
     public void AUseInsideABodyOwesTheDomain(string declarations, string body) => OwesTheClause(declarations, body);
 
     // SPEC 15.6.4 (PLAN G2583): a callee may store `x` where `s` is, since its domain relates them, so the call's record keeps the borrow of `c` that `t`
@@ -189,6 +193,12 @@ public partial class AssociatedOriginDomainTest
         $"func u({Inputs}) -> ref{{w}}/i32\n    q outlives w\n    return g(x, dw, S2.init(), Mk<ref{{w}}/ref{{q}}/bool>.init())\n")]
     [InlineData($"{Handler}func u(x: ref/i32, dw: ref/bool) -> i32\n    let h = make(S0.init(), x, dw)\n    return 0\n")] // The domain of a result's declared Type: a row that the Type states (PLAN G2396).
     [InlineData($"{Handler}func u({Inputs}) -> ref{{q and w}}/bool\n    let h = make(S0.init(), x, dw)\n    return h.near\n")]
+    [InlineData(
+        "contract Src\n    associate Item\n    func get(self: ref/Self) -> Self.Item\nstruct R {origin a, origin b}\n    a outlives b\n    Self is Src\n    associate Src.Item is ref{b}/i32\n    public let x: ref{a}/i32\n" +
+        "    public let y: ref{b}/i32\n    public init(x: ref{a}/i32, y: ref{b}/i32)\n        self.x = x\n        self.y = y\n    public func get(self: ref/Self) -> ref{a}/i32 => self.x\n" +
+        "func none<T>(t: ref/T) -> Option<T.(Src).Item>\n    T is Src\n    return .None\nfunc read<T>(t: ref/T) -> T.(Src).Item\n    T is Src\n    return t.get()\n" +
+        "func u(x: ref{origin m}/i32, w: ref{origin q}/i32) -> Option<ref{q}/i32>\n    m outlives q\n    let s = R.init(x, w)\n    let v = none(s@ref)\n    return v\n" +
+        "func t(p: ref/i32, q: ref/i32, s: ref/R{a: p, b: q}) -> ref{q}/i32\n    p outlives q\n    return read(s)\n")]
     public void ACallsSolutionTakesTheDomainsItOwes(string declarations)
         => Assert.Equal(string.Empty, MirBorrowsTest.Records($"{Viewed}{declarations}public func main() => ()\n"));
 

@@ -258,7 +258,7 @@ public sealed partial class Binding
     // that every operand outlives (`(a and b) outlives c`; a meet at a clause's longer end is its operands already, AddStaticClause): the sets are
     // formed again after a meet's new arcs, a round only where a meet is an end. Answers the number of ends n; equalityState then holds each end's set
     // (the first n) and each set's value (the next n): the first of its ends by Precedes that no other of them is part of (a meet with an operand in its
-    // own set gives no value), a local's open slot aside; -1 where there is none.
+    // own set gives no value), a local's open slot and a meet of one aside; -1 where there is none.
     private int CloseEqualitySets(OriginDeclaration declaration)
     {
         var n = this.equalityEnds.Count;
@@ -310,7 +310,7 @@ public sealed partial class Binding
         for (var i = 0; i < n; i++)
         {
             var at = index[answer[i]];
-            if (!(declaration.IsLocal && this.equalityEnds[i].Kind == OriginKind.Unbound) && !this.HoldsMember(this.equalityEnds[i], answer, answer[i]) &&
+            if (!(declaration.IsLocal && Dependent(this.equalityEnds[i])) && !this.HoldsMember(this.equalityEnds[i], answer, answer[i]) &&
                 (at < 0 || Precedes(this.equalityEnds[i], this.equalityEnds[at], declaration)))
             {
                 index[answer[i]] = i;
