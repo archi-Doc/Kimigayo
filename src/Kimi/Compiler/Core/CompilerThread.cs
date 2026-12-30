@@ -5,8 +5,8 @@
 // site's work on a pooled compiler thread while its caller waits, and makes every compiler thread (Create: the pool's,
 // AllocationMeasurement's, the tests'). Input: a state, a static work and the caller's ExecutionContext. Output: the work's result,
 // or its exception rethrown on the caller with its original stack. Invariants: a site on a compiler thread runs inline; a warm hop
-// allocates nothing, whether its waits end in their spin or really block, so every wait state exists from its construction (a
-// SemaphoreSlim, the pool's monitor; ManualResetEventSlim and Lock create theirs at the first wait that blocks, G580); the pool
+// allocates nothing, whether its waits end in their spin or really block; the runtime makes the state of a blocking wait once for each
+// thread and each object waited on, a few hundred bytes, at the first wait that blocks (G580; .NET 11's monitor); the pool
 // grows to the peak number of concurrent callers and never shrinks, and sequential hops reuse one
 // worker; workers are background threads started without a context, and a job runs under its caller's captured context, else
 // under the worker's own start context, so nothing a job sets stays on its worker; a job's references are cleared before its worker

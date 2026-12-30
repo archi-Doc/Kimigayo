@@ -9,7 +9,7 @@ $ErrorActionPreference = 'Stop'
 # Keep a separate manifest entry point, with one native build implementation in the compiler.
 # Backend bootstrap and native test oracles do not depend on this wrapper.
 $manifestPath = [IO.Path]::GetFullPath($Manifest)
-if (-not $Compiler) { $Compiler = Join-Path $PSScriptRoot "../../Kimi/bin/$Configuration/net10.0/Kimi.dll" }
+if (-not $Compiler) { $Compiler = Join-Path $PSScriptRoot "../../Kimi/bin/$Configuration/net11.0/Kimi.dll" }
 $Compiler = (Resolve-Path -LiteralPath $Compiler).Path
 $arguments = @('build', '--Manifest', $manifestPath)
 $output = if ([IO.Path]::GetExtension($Compiler) -ieq '.dll') { & dotnet $Compiler @arguments 2>&1 | Out-String }

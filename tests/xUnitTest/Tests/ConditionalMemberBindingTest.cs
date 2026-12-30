@@ -396,6 +396,24 @@ public class ConditionalMemberBindingTest
         }
     }
 
+    // SPEC 8.8.2, 10.1, 11.3 (PLAN G2989): a conditional Property is judged by its accessor's call, as a function of the block is by its own. late: `b`'s region, which the condition
+    // reads, is solved behind the Closure's body: by `static` alone, or by the parameter's Origin too. refuted, unknown: the receiver's own Type argument decides; a refuted
+    // function is no candidate of its name (10.1), so its record is the selection's. Dev f51722958 refused the first; the others are guards.
+    [Theory]
+    [InlineData("late", "func f(p: ref{static}/i32, n: ref/i32)\n    var b = p\n    let g = func [b] () -> i32\n        let s = S.init(some(.Some(b)))\n        return CALL\n    let r = g()\n    b = p\n", "Owned", "")]
+    [InlineData("late, not static", "func f(p: ref{static}/i32, n: ref/i32)\n    var b = p\n    let g = func [b] () -> i32\n        let s = S.init(some(.Some(b)))\n        return CALL\n    let r = g()\n    b = n\n", "Owned", "UnprovenConstraint_Kd: return CALL")]
+    [InlineData("proven", "func f(s: ref/S<i32>) -> i32\n    return CALL\n", "Copy", "")]
+    [InlineData("refuted", "func f(s: ref/S<Array<i32>>) -> i32\n    return CALL\n", "Copy", "UnsatisfiedConstraint_Kd: return CALL")]
+    [InlineData("unknown", "func f<T>(s: ref/S<T>) -> i32\n    return CALL\n", "Copy", "UnprovenConstraint_Kd: return CALL")]
+    public void AConditionalPropertyIsJudgedByItsAccessorsCall(string form, string body, string condition, string records)
+    {
+        var types = $"contract Mark\nstruct S<T>\n    public let v: T\n    public init(v: T) => self.v = v@move\n    Self is Mark when T is {condition}\n        public computed prop: i32\n            get() => 3\n        public func take(self: ref/Self) -> i32 => 3\n" +
+            "func some(x: Option<ref{origin q}/i32>) -> ref{q}/i32\n    return match x\n        .Some(let v) => v\n        .None => $abort(\"none\")\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, types + body.Replace("CALL", "s.prop", StringComparison.Ordinal) + "public func main() => ()\n", records.Replace("CALL", "s.prop", StringComparison.Ordinal));
+        records = records.Replace("UnsatisfiedConstraint_Kd", "NoApplicableOverload_Kd", StringComparison.Ordinal);
+        CompilationTestHelper.AssertRecordsAtLines($"{form}: function", types + body.Replace("CALL", "s.take()", StringComparison.Ordinal) + "public func main() => ()\n", records.Replace("CALL", "s.take()", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void RegisteringTheBlockDoesNotAssumeItsConformance()
     {

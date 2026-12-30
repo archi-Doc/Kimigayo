@@ -196,7 +196,9 @@ internal static class AllocationMeasurement
     // the allocation contexts, then MeasuredOperations hops on one worker, each reading that worker's counter. Every other measured
     // hop pauses its caller before it and its work before the reading, 1 ms, past both waits' spin, so that the caller's and the
     // worker's waits really block in the window, as well as end in the spin (G580). The result is the caller's allocation over the
-    // hops and the worker's between its first and last reading; no repeated or retried window. It needs an isolated collection
+    // hops and the worker's between its first and last reading, in the first window without any, else in the last of MaximumWindows: the
+    // runtime makes the state of a wait once, at whichever hop first blocks or contends (a few hundred bytes for a thread and a lock, .NET 11),
+    // while what a hop allocates is in every window. It needs an isolated collection
     // (AllocationIsolationCollection): another test's hop could take the worker between two hops, and the measurement then fails
     // ("two workers").
     internal static (long Caller, long Worker) MeasureHops()
@@ -241,19 +243,25 @@ internal static class AllocationMeasurement
             CompilerThread.Run(0, Reading);
         }
 
-        RetireAllocationContext();
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        var first = CompilerThread.Run(0, Reading);
-        var last = first;
-        for (var i = 1; i < MeasuredOperations; i++)
+        (long Caller, long Worker) allocated = default;
+        for (var window = 0; window == 0 || (window < MaximumWindows && allocated != default); window++)
         {
-            var pause = i % 2;
-            Pause(pause);
-            last = CompilerThread.Run(pause, Reading);
+            RetireAllocationContext();
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var first = CompilerThread.Run(0, Reading);
+            var last = first;
+            for (var i = 1; i < MeasuredOperations; i++)
+            {
+                var pause = i % 2;
+                Pause(pause);
+                last = CompilerThread.Run(pause, Reading);
+            }
+
+            allocated = (GC.GetAllocatedBytesForCurrentThread() - before, last.Allocated - first.Allocated);
+            _ = first.Worker == last.Worker ? 0 : throw new InvalidOperationException("The hops ran on two workers.");
         }
 
-        var caller = GC.GetAllocatedBytesForCurrentThread() - before;
-        return first.Worker == last.Worker ? (caller, last.Allocated - first.Allocated) : throw new InvalidOperationException("The hops ran on two workers.");
+        return allocated;
 
         static (int Worker, long Allocated) Reading(int pause)
         {
