@@ -650,7 +650,7 @@ let mk = func [] ()
       associate Picker.Out{origin o, origin p} is Self.(Picker).Out{p, o}
   public func main() => ()
   ```
-  (2) an equivalent that stands in no clause (`b/p/shift-three-v`, `d/rest-cover-v`), or that covers the two when it is read from one of them only, so that the order of the clauses decides (`rv/p/ord-last-213-v` is refused, `ord-last-123-v`, the same three clauses in another order, accepted), and (3) no equivalent, where neither side stands at Origin parameters alone (`d/rest-static-i`):
+  (2) an equivalent that stands in no clause (`b/p/shift-three-v`, `d/rest-cover-v`), and (3) no equivalent, where neither side stands at Origin parameters alone (`d/rest-static-i`):
 
   ```kimi
   contract Fam
@@ -667,7 +667,7 @@ let mk = func [] ()
   ```
 - **Right by SPEC** (8.2.3, Equivalents; the author's labels): (1) valid: `o` and `p` are proven equal by the clauses of `Out`. (2) `Shift` is valid: `Y{o, p}` is `Y{p, q}` for every Origin, so `Y{static, static}` is an equivalent. (3) `Half` is an Error: `Y{o, static}` is `Y{static, o}` for every `o`, and nothing covers both.
 - **Today** (Q-1760): (1) and (2) have `UnprovenConstraint_Kd` at the Contract, `Half` has none. dev before Q-1760 accepted all three; it refused already the program of (1) with `Out{origin o, _} is ref{o}/i32` and `Out{_, origin p} is ref{p}/i32` in place of the last clause (`b/p/law-equal-elem-v`).
-- **Cause:** (1) the Origin clauses of an associated Type are read where a binding or an application is formed (`associate Rows.Cell{origin o, origin p} is ref{p}/ref{o}/i32` with `a outlives b` is accepted), not where two Origins are compared for equality (`Binding.OriginsAgree` at the Contract's scope). (2), (3) `IdentityClasses.Covered` reads the members of the one class, not what follows from them at other Origins; it puts the arguments of one application in the place of the other's parameters, not the other way round too where both stand at parameters; and it asks only where one application stands at Origin parameters alone.
+- **Cause:** (1) the Origin clauses of an associated Type are read where a binding or an application is formed (`associate Rows.Cell{origin o, origin p} is ref{p}/ref{o}/i32` with `a outlives b` is accepted), not where two Origins are compared for equality (`Binding.OriginsAgree` at the Contract's scope). (2), (3) `IdentityClasses.Covered` reads the members of the one class, not what follows from them at other Origins; and it asks only where one application stands at Origin parameters alone.
 - **Why it is not fixed:** no line says what such a Contract is for: two Origins that are always equal are one Origin (`Out{origin k}`), and an associated Type that is itself at every shifted Origin names none. (1) and (2) only refuse; (3) relates no more than the clause says. No harm.
 
 ## UC29 A bound repeated in one Semantics case between two regions that are one in every case
@@ -2135,3 +2135,78 @@ public func main() => ()
 - **Today:** `OwnershipDepthLimit_Kd` at the call for all four, since Q-1797 (W-741, DECISIONS R7-M827); before it the valid ones were accepted and `h128-i` was `ComparisonLoanConflict_Kd`. Chains of 6, 28 and 32 names are accepted.
 - **Cause:** in the contract of a body that no one sees, each name reads as the projection that a clause makes it one with, so the last name holds the whole chain.
 - **Why it is not fixed:** nobody writes a chain of more than 32 names, each the item of the last; the refusal is located, and nothing runs wrong.
+
+## UC91 A line of a table that is a cell of the same line, through a struct that hands the line on
+
+- **Program:** (`artifacts/units/f-repairs/q1775/b/s/sr-con-1-2-v`; the same with two, three and six `Slot`s: `sr-con-2-3-v`, `sr-con-3-2-v`, `sr-con-6-3-v`)
+
+  ```kimi
+  contract Row
+      associate Cell{origin l, origin p}
+  contract Grid
+      associate L0{origin o, origin p} is Row
+  struct Slot<T>
+      public var value: T
+      Self is Grid when T is Grid
+          associate Grid.L0{origin o, origin p} is T.(Grid).L0{p, o}
+  contract By<V>: Grid
+      V is Grid
+      associate Grid.L0{origin o, origin p} is V.(Grid).L0{o, p}.(Row).Cell{p, o}
+  func f<T>(v: T.(Grid).L0{origin x, origin y}) -> Slot<T>.(Grid).L0{x, y}.(Row).Cell{y, x}
+      T is Grid
+      T is By<Slot<T>>
+      let r = v@move
+      return r@move
+  ```
+- **Right by SPEC:** valid (8.2.3; blind .78): the result is `By`'s law with o = x and p = y, and by Cycles a Type that a projection's subject contains is no error.
+- **Today:** `TypeMismatch_Kd` at the `return` since Q-1775; accepted before it.
+- **Cause:** T's line is a cell of the line of `Slot<T>`, which is T's line with the Origins exchanged, and so on without an end. The form of a Type is read to its end now; one whose parts lead back to it reads as itself, so the two spellings keep two forms.
+- **Why it is not fixed:** nobody can say what a table is whose line is a cell of that same line. The function has no body that a program could give a value to; no run shows harm. Of the 28 VALID programs of this shape in the unit's list, 16 were `InternalInvariant_Kd` on dev 3b585eaba and refused by a record since dev 28b0d3469; 4 of them are accepted now and 12 stay refused.
+
+## UC110 A picker with a law about its own result, given back under the name of the picker that it mirrors, where one Type has two names
+
+- **Program:** (`artifacts/units/f-repairs/q1775/ab/p8/g8-even-2173-v`; the same cause in `g8-even-483-v`, `g8-even-513-v`, `g8-even-524-v`, `g8-meet-1297-v`)
+
+  ```kimi
+  contract Picker
+      associate Out{origin a, origin b}
+      func pick(self: ref/Self, x: ref{origin a}/i32, y: ref{origin b}/i32) -> Self.(Picker).Out{a, b}
+  contract Mirror<U>: Picker
+      U is Picker
+      associate Picker.Out{origin o, origin p} is U.(Picker).Out{p, o}
+  contract Law: Picker
+      associate Picker.Out{origin o, origin p} is Self.(Picker).Out{p, o}
+      associate Picker.Out{origin o, origin p} is Self.(Picker).Out{o and p, o and p}
+  func f<U, T, Y>(w: ref/T, x: ref{origin a}/i32, y: ref{origin b}/i32) -> U.(Picker).Out{a, b}
+      U is Picker
+      Y is U
+      T is Mirror<Y>
+      T is Law
+      let r = w.pick(x, y)
+      return r@move
+  ```
+- **Right by SPEC:** valid (8.2.3, Equivalents; the label is computed, not blind): T's result is U's for the turned pair, and by `Law` the same for either order.
+- **Today:** `UnprovenOriginRelation_Kd` at the `return` since Q-1775; accepted before it.
+- **Cause:** that U's result is one for either order follows from T's law read from U's side, which no reader does (PLAN G4071). dev accepted it only through the second name: the same program with one name for U (`ab/uc/one-name-v`) is refused by dev too.
+- **Way out:** state the result as the picker's own, `-> T.(Picker).Out{a, b}` (`ab/uc/*-own-v`, all five accepted).
+- **Why it is not fixed:** no line says what such a program does for its user: a picker that states a law of its own, mirrors another, and is handed back as that other, which also has a second name. No run shows harm.
+
+## UC112 A holder each of whose parts asks the holder's own part, turned
+
+- **Program:** (`artifacts/units/f-repairs/q1775/rv3/p/alone-tu-i`; `hold-tu-i` alike)
+
+  ```kimi
+  contract Picker
+      associate Out{origin a, origin b}
+  contract Holder
+      associate Part{origin q} is Picker
+  contract Turned<U>: Picker
+      U is Holder
+      associate Picker.Out{origin o, origin p} is U.(Holder).Part{o}.(Picker).Out{p, o}
+  contract Tower: Holder
+      associate Holder.Part{_} is Turned<Self>
+  ```
+- **Right by SPEC:** invalid (8.2.3, Premise errors): by the law the part of q gives for (o, p) what the part of o gives for (p, o), and that is what the part of q gives for (p, o): two orders of one result are one, and no equivalent says so.
+- **Today:** accepted since Q-1775; `UnprovenConstraint_Kd` before it. The plainer spellings stay refused (`both-alone-i`, `fn-both-i`, `own-mirror-alone-i`).
+- **Cause:** the two orders stand at different parts only, and `Covered` is not asked across parts. The old record came from the capture that Q-1775 ends: it took the part of o for a pattern.
+- **Why it is not fixed:** nobody can say what a part gives that asks the same part again. No struct can conform to such a Contract on any compiler (`box-tu-first-i`, `box-tu-plain-i`), so no program that uses it runs. What a function over it meets besides stands in PLAN G4071, point 4.

@@ -37,7 +37,8 @@ Assert-Failure { Get-KimiLlvmToolIdentity $PSCommandPath $expected -AllowUnpinne
 Assert-Failure { Get-KimiLlvmToolIdentity (Join-Path $PSScriptRoot 'missing-tool.exe') $expected -AllowUnpinnedToolchain } 'Cannot obtain LLVM version'
 
 # Setup's writes: Test-KimiSameFile (a missing or different destination is written, an equal one is not) and
-# Move-KimiFile (one move over an existing destination, retried while another handle briefly holds it, bounded when the hold lasts).
+# Move-KimiFile (one move over an existing destination, retried while another handle briefly holds it, bounded when the hold lasts);
+# then Get-KimiLlvmRoot's choice and extraction, on a stand-in archive under a stand-in catalog.
 Add-Type -TypeDefinition 'public static class KimiHold { public static void ReleaseAfter(System.IDisposable handle, int milliseconds) { System.Threading.Tasks.Task.Delay(milliseconds).ContinueWith(_ => handle.Dispose()); } }'
 $directory = Join-Path ([IO.Path]::GetTempPath()) ('kimi-toolchain-policy-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $directory | Out-Null
@@ -60,6 +61,43 @@ try {
     try { Assert-Failure { Move-KimiFile $source $destination } 'denied' }
     finally { $held.Dispose() }
     if ([IO.File]::ReadAllText($destination) -cne 'new' -or [IO.File]::ReadAllText($source) -cne 'newer') { throw 'A failed move changed a file' }
+
+    # A path is taken without the quotation marks and blanks around it.
+    foreach ($given in 'C:\LLVM 22\root', '"C:\LLVM 22\root"', ' "C:\LLVM 22\root" ') {
+        if ((Get-KimiLlvmRoot $given) -cne 'C:\LLVM 22\root') { throw "The path was not taken from: $given" }
+    }
+    # Neither an archive nor its folder: no directory, an empty one, a copy deeper down (probe) and another version, which may stay. An
+    # empty answer at the console stops; without a console nothing is read, not even a path waiting in the input.
+    function Read-Host { return '' }
+    $llvm = [IO.Path]::GetFullPath((Join-Path $directory 'llvm'))
+    $name = "clang+llvm-$expected-x86_64-pc-windows-msvc"
+    $root = Join-Path $llvm $name
+    $catalog = [pscustomobject]@{ llvmVersion = $expected; llvmArchiveSha256 = '' }
+    function Read-KimiWindowsProfile { return $catalog }
+    Assert-Failure { Get-KimiLlvmRoot -Directory $llvm } "LLVM $expected not found: $llvm has neither"
+    foreach ($other in '', "probe/$name/bin", 'clang+llvm-99.7.4-x86_64-pc-windows-msvc') {
+        New-Item -ItemType Directory -Path (Join-Path $llvm $other) | Out-Null
+        Assert-Failure { Get-KimiLlvmRoot -Directory $llvm } "LLVM $expected not found: $llvm has neither"
+    }
+    $stopped = 'C:\llvm' | & (Get-Process -Id $PID).Path -NoProfile -Command ". '$PSScriptRoot/toolchain.ps1'; Get-KimiLlvmRoot -Directory '$llvm'" 2>&1 | Out-String
+    if ($LASTEXITCODE -ne 1 -or $stopped -notlike "*LLVM $($profile.llvmVersion) not found*") { throw "Without a console it did not stop: $stopped" }
+    # The archive of another hash extracts nothing; the pinned one replaces an interrupted extraction's leftover, but not a live
+    # extraction's folder. The folder is then used without the archive.
+    [IO.File]::WriteAllText((Join-Path $llvm "probe/$name/bin/tool"), 'whole')
+    & (Join-Path $env:SystemRoot 'System32/tar.exe') -cJf "$root.tar.xz" -C (Join-Path $llvm 'probe') $name
+    if ($LASTEXITCODE -ne 0) { throw 'The stand-in archive was not made' }
+    Assert-Failure { Get-KimiLlvmRoot -Directory $llvm } 'archive SHA-256 mismatch, nothing extracted'
+    if ((Test-Path -LiteralPath $root) -or (Test-Path -LiteralPath "$root.partial")) { throw 'An archive of another hash was extracted' }
+    $catalog.llvmArchiveSha256 = Get-KimiSha256 "$root.tar.xz"
+    New-Item -ItemType Directory -Path "$root.partial/left" | Out-Null
+    $held = [IO.File]::Open("$root.lock", [IO.FileMode]::Create, [IO.FileAccess]::Write, [IO.FileShare]::None)
+    try { Assert-Failure { Get-KimiLlvmRoot -Directory $llvm } "Another run is extracting LLVM $expected, nothing changed" }
+    finally { $held.Dispose() }
+    if (-not (Test-Path -LiteralPath "$root.partial/left") -or (Test-Path -LiteralPath $root)) { throw 'A second run changed a live extraction' }
+    if ((Get-KimiLlvmRoot -Directory $llvm) -cne $root -or [IO.File]::ReadAllText((Join-Path $root 'bin/tool')) -cne 'whole' -or
+        (Test-Path -LiteralPath (Join-Path $root 'left')) -or (Test-Path -LiteralPath "$root.partial")) { throw 'The archive was not extracted whole' }
+    Remove-Item -LiteralPath "$root.tar.xz"
+    if ((Get-KimiLlvmRoot -Directory $llvm) -cne $root -or (Test-Path -LiteralPath "$root.lock")) { throw 'The extracted folder was not used, or its lock stayed' }
 }
 finally { Remove-Item -LiteralPath $directory -Recurse -Force }
-Write-Output 'Toolchain policy tests passed (matching, mismatching, prerelease, warning, unreadable and failed probes; same-file and replacing moves).'
+Write-Output 'Toolchain policy tests passed (matching, mismatching, prerelease, warning, unreadable and failed probes; same-file and replacing moves; the LLVM root found, extracted or refused).'

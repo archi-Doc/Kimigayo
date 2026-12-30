@@ -20,7 +20,7 @@ The archive fetch is one composite action, `.github/actions/llvm-archive`, which
 the Windows job runs it on a toolchain-cache miss, the `kimi` job on every run. A red `kimi` job is the Back's to
 answer; a break from a `src/Tatara`-only change is found at the next `main` push, not in its window. The job checks the
 runner's SDK (setup-dotnet 10.0.x), not a local one.
-Update the archive version and digest together with an adopted profile change. Logs, source manifests and result records are uploaded even
+The archive's version and SHA-256 are `profile.json`'s `llvmVersion` and `llvmArchiveSha256`; change them together. Logs, source manifests and result records are uploaded even
 when a later step fails. A configured lane is not evidence of a successful hosted run; inspect that run's results.
 
 ## Verification scope
@@ -181,8 +181,10 @@ tests `check-toolchain.ps1` and takes no `-Configuration` (it runs no compiler);
 (never written; a hard link needs the toolchain's volume) and whose `installation.json` is a copy, the only file the rows
 change.
 
-`scripts/build-kimi.ps1 -LlvmRoot <the pinned archive, extracted>` publishes `kimi.exe` with Tatara linked in and checks the
-product (CI's `kimi` job runs it on every `main` push; a unit changing the script or `Kimi.csproj`'s publish items runs it under
+`scripts/build-kimi.ps1 [-LlvmRoot <the pinned archive, extracted>]` publishes `kimi.exe` with Tatara linked in and checks the
+product. Without `-LlvmRoot` it and `setup.ps1` use the pinned archive's folder in the checkout's `artifacts/llvm`, else check the
+`.tar.xz` there against `profile.json`'s `llvmArchiveSha256` and extract it, else ask for the path at a console, or stop without
+one: `toolchain.ps1`'s `Get-KimiLlvmRoot` (CI's `kimi` job runs it on every `main` push; a unit changing the script or `Kimi.csproj`'s publish items runs it under
 the tooling row, with the NativeAOT instruction in its brief); its product check includes a build of `docs/examples/Hello` by the
 published `Kimi.exe` (exactly 14 bytes, empty stderr, exit 0). Tatara's objects embed the archive's absolute path, so the bytes of `tatara.dll`
 and `kimi.exe` depend on where the archive is extracted: byte comparisons and start-cost runs extract it at one path.

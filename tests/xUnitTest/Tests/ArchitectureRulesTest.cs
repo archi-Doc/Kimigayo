@@ -1224,6 +1224,7 @@ public class ArchitectureRulesTest
     // written subjects (AssociatedIdentityMatches), and keep the asked holders in a list searched by reference (IndexOf). R7-Y4 e: a
     // clause's bound constraint is read through its row accessor (HirTables.Constraint), which reads the plan row and judges nothing.
     // R7-Y4 k15: a node's bound symbol is read through its row accessor (HirTables.Symbol), which reads the row and judges nothing.
+    // PLAN G3606: a supply instance leaves out a clause that forms a cycle of Contracts, found by its place in the source (SourceRef.Written), which only names it.
     [Fact]
     public void EnumeratesWalkCallsNoJudgment()
     {
@@ -1236,12 +1237,12 @@ public class ArchitectureRulesTest
         string[] allowed =
         [
             "Add", "AddConjuncts", "AddRow", "AddSupplyRows", "Applied", "AppliedAssociatedContract", "AsSpan", "Ask", "AssociatedIdentityMatches", "AvailableConstraintFact",
-            "AvailableContractPremise", "ChecksOwnSite", "ClassKey", "ClauseHeads", "CongruentKey", "Constraint", "Contains", "ContractConstraint", "DeclaredRows",
+            "AvailableContractPremise", "ChecksOwnSite", "ClassKey", "ClauseHeads", "ClauseOver", "CongruentKey", "Constraint", "Contains", "ContractConstraint", "DeclaredRows",
             "DerivedFailure", "DropSupply", "Enumerate", "EnumerateLink", "EnumerateMates", "FactStates", "GetValueOrDefault", "HeadDepth", "Heads", "HoldsOpenLink",
             "IndexOf", "InstantiatedContract", "Intern", "InvalidDeclarationContext", "IsContractSelf", "IsFailed", "JoinRoot", "KeyOf", "Max", "Meet", "MoveNext", "Over",
             "ProjectionMembers", "ReadSourceState", "Rebuild", "RecordDeclaredIdentities", "RecordIdentity", "RecordLinkIdentities", "ReferenceEquals", "RemoveAt", "RemoveRange", "RentTypes", "Representative", "RestatedSignature", "Return",
             "RolePart", "RowAtom", "RowContract", "RowJoins", "RowWeight", "SameClass", "SetKey", "SignatureBinder", "Spelled", "SubjectKey", "SupplyOf", "Symbol", "TryGetValue", "UnresolvedTypeDeclarationContext",
-            "WalkAvailable",
+            "WalkAvailable", "Written",
         ];
         var members = new[] { "Binding.ContractSolver.cs", "Binding.TypeIdentity.Keys.cs" }
             .Select(static x => File.ReadAllText(Path.Combine(Repository.Root, "src/Kimi/Compiler/Binding", x)))
