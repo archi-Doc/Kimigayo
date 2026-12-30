@@ -15,8 +15,6 @@ public readonly record struct BoundRuntimeTypeTest(BoundType OperandType, BoundT
 {
     /// <summary>Gets a value indicating whether evaluation requires shared access, without acquiring an owned operand value.</summary>
     public bool RequiresSharedAccess => true;
-
-    internal BoundType? SharedType { get; init; }
 }
 
 public sealed partial class Binding
@@ -123,14 +121,7 @@ public sealed partial class Binding
             return null;
         }
 
-        // SPEC 15.6.3: the shared view of a borrowed operand is contained in the operand and the layers reaching it; of a handle, its Place's.
-        var origin = ReferenceEquals(operand, BoundType.Never) ? null : operand.Origin is null ? this.PlaceOrigin(test.Left) : this.ReferentOrigin(test.Left, operand);
-        var runtimeTest = plan with
-        {
-            SharedType = ReferenceEquals(operand, BoundType.Never) ? null :
-                this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.ObjRef, [operand.Components[0]], origin: origin),
-        };
-        HirTables.WriteRuntimeTest(test, runtimeTest);
+        HirTables.WriteRuntimeTest(test, plan);
         return Complete(test, BoundType.Boolean);
     }
 

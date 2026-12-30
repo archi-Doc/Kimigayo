@@ -49,7 +49,7 @@ internal sealed partial class MirBuilder
     // `is not` is its negation, the Not of its result (as a `!=` call's); the Never value has no payload to view, so it tests nothing.
     private void TypeTest(MirPlace destination, IsKoto test)
     {
-        var handle = HirTables.AdjustOf(test.Left).Acquire == HirAcquire.Temporary ? this.Value(test.Left) : this.Place(test.Left);
+        var handle = this.Place(test.Left);
         if (!this.IsNever(handle))
         {
             var start = this.arguments.Count;
