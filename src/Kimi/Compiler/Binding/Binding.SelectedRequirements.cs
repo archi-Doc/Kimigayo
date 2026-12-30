@@ -11,7 +11,8 @@ public sealed partial class Binding
     // only while it is this one's, by its plan: unbound (a `for` entry's, built through EntryCallee) or pinned with a requirement group,
     // and only while it fits the span and argument count. `written`: the conformance to `contract` that the declaration of `self` writes and
     // whose requirement an operator calls, null for any other call. The operand is the receiver of that call, so the call opens the Origins of `self` as a
-    // method's does (SPEC 13.3.4, 15.6.4 step 1; OpenOccurrence), where the counterpart, its reference at the opened Type, names one of them.
+    // method's does (SPEC 13.3.4, 15.6.4 step 1; OpenOccurrence), where the counterpart, its reference at the opened Type, names one of them, or where the member that
+    // the conformance maps the requirement to would open them by its name (NamesOccurrence).
     private InvocationKoto BindSelectedRequirement(Koto root, InvocationKoto? call, ReadOnlySpan<Koto> arguments, BoundType self, BindingSymbol contract, BoundConformance? written, BindingSymbol requirement, Koto? receiver, BindingScope scope, bool tupleOperator = false)
     {
         if (call is null || (HirTables.CallStorage(call) is { } cached && cached.Pin?.Requirements is null) || !call.Span.Equals(root.Span) ||
@@ -31,7 +32,8 @@ public sealed partial class Binding
         HirTables.WriteMeaning(call, null);
         HirTables.WriteSymbol(call, null);
         var occurrence = self;
-        if (written is not null && this.OpenOccurrence(self, call, OriginVariance.Covariant, null, written) is var opened && this.ReferenceAt(written.Contract, opened, opened) is { } reference && !ReferenceEquals(reference, contract))
+        if (written is not null && this.OpenOccurrence(self, call, OriginVariance.Covariant, null, written) is var opened && this.ReferenceAt(written.Contract, opened, opened) is { } reference &&
+            (!ReferenceEquals(reference, contract) || (this.ConformanceMember(written, requirement, self, scope, root, out _).Member is { } mapped && this.NamesOccurrence(mapped))))
         {
             (occurrence, contract) = (opened, reference);
         }
