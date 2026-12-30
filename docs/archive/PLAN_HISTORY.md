@@ -1839,3 +1839,7 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G4095** by Q-1835 (W-750, DECISIONS Q124, R7-M848): an Origin omitted in a Case Pattern's written argument is the matched Type's at the same position (`artifacts/units/g4095/p*/`).
   - **G4133** (harm: a value was never destroyed) by Q-1843 (W-751, DECISIONS R7-M859): a value put into a case-tested Subject through an exclusive name was never destroyed where the arm that found the Case had left before the join.
   - **G4138** (never a row of PLAN; an everyday valid program refused) by Q-1843 (W-751, DECISIONS R7-M859): an arm whose Case holds nothing could not use the lock beside an arm that keeps the payload and goes on (`match one(queue@uniq)`, `.Some(_) => ()`, `.None => queue.jobs.append(..)`).
+  - **G3380** by Q-1849 (W-751, DECISIONS R7-M860): `Slice.firstIndexWhere` is declared.
+  - **G3824** by Q-1849 (W-751, DECISIONS R7-M860): a stored setter's `value` is one Type with its Property's by the relation both ways.
+  - **G3952** by Q-1849 (W-751, DECISIONS R7-M860): at `Wrapping<T>` the evidence is what the argument's reference layers end in.
+  - **G4132** by Q-1849 (W-751, DECISIONS R7-M860): a slot read in one candidate is one evidence where nothing is read.
