@@ -405,15 +405,7 @@ public sealed partial class Binding
                     if (payload is null)
                     {
                         plan.Invalid = true;
-                        if (this.HasFailureCauses(selected.Payload[i]))
-                        {
-                            this.MarkPatternTree(children[i], selected.Payload[i], outer); // SPEC 23.1.2 (R7-N6, G52): its declared Type failed.
-                        }
-                        else
-                        {
-                            this.Record(children[i], BindingRequirement.InvalidPattern, []);
-                        }
-
+                        this.MarkPatternTree(children[i], selected.Payload[i], outer); // SPEC 23.1.2 (R7-N6, G52): its declared Type failed, there or in this instance (KeptType).
                         unread ??= children[i];
                     }
                 }

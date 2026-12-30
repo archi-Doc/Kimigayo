@@ -90,6 +90,17 @@ public sealed class FailedDeclarationUseTest
             declarations + "func f(l: ref/Leaf) -> string => l.v\nfunc g(l: ref/Base) -> string => l.v\npublic func main() => ()\n",
             "TypeMismatch_Kd: func f(l: ref/Leaf) -> string => l.v | TypeMismatch_Kd: func g(l: ref/Base) -> string => l.v | " + record);
 
+    // SPEC 6.5.2, 8.3, 23.1.2 (PLAN G3255): a Case whose payload's Type fails in its instance, here an associated Type that the implementation
+    // misspells or does not give, rests on that failure, constructed or matched; an unknown name inside the payload is its own.
+    [Theory]
+    [InlineData("    associate Item is i23\n", "func f(n: i32) -> Option<Count.(Source).Item> => .Some(n)\n", "UnresolvedBinding_Kd: associate Item is i23")]
+    [InlineData("", "func f(n: i32) -> Option<Count.(Source).Item> => .Some(n)\n", "AssociatedTypeInferenceFailed_Kd: Self is Source")]
+    [InlineData("    associate Item is i23\n", "func f(o: Option<Count.(Source).Item>) -> i32\n    return match o\n        .Some(let v) => 1\n        .None => 0\n", "UnresolvedBinding_Kd: associate Item is i23")]
+    [InlineData("    associate Item is i23\n", "func f() -> Option<Count.(Source).Item>\n    return .Some(missing)\n", "UnresolvedBinding_Kd: associate Item is i23 | UnresolvedBinding_Kd: return .Some(missing)")]
+    [InlineData("    associate Item is i32\n", "func f(n: i32) -> Option<Count.(Source).Item> => .Some(n)\nfunc g(o: Option<Count.(Source).Item>) -> i32\n    return match o\n        .Some(let v) => v\n        .None => 0\n", "")]
+    public void ACaseRestsOnThePayloadTypeThatFailsInItsInstance(string binding, string use, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(use, "contract Source\n    associate Item\nstruct Count\n    Self is Source\n" + binding + use + "public func main() => ()\n", records);
+
     // SPEC 23.1.2, 15.6.2 (PLAN G1280): an operator that rests on a failed operand reads its other one, so what that one conflicts with is reported.
     [Theory]
     [InlineData("G.v + n")]
