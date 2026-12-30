@@ -1729,3 +1729,34 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3905, G3903, G3906, G2528, G3868, G3020** (its rest is UC52) by Q-1716 (W-746, DECISIONS R7-M816, Q126; no harm known): what the subject of a projection needs is stated where it is written, and no Origin clause chooses a path.
   - **G3892** by Q-1716 (W-746): an input whose projection needs a relation is accepted, in a function and a `specialize` alike (`artifacts/units/f-repairs/q1716/p/simp/q1703/rv/p5/n-rn-cd-p` and its like); its own program `spec-pjown-v` stands in UC39 (UNSETTLED_CODE).
   - **G3800** by Q-1716 (W-746): its header is valid: what `W<ref{y.s}/i32>{x.s}.(C).Item` needs is a premise of the method, as of a function (15.6.1), and each call proves it. `artifacts/units/f-repairs/q1716/g3800/use-same` is accepted (dev refused it), `use-short`, whose lender ends, is refused at the lender. A second binding gives the first one's answer: 729 programs bound three times and once more with a source added, 0 moved, on dev f51722958 and on the unit's head 22109ec24d (`artifacts/units/f-repairs/q1716/rv1/twice/`; no program is known that moves, so this shows no more than that). The method form stands in `AWrittenProjectionIsAPremiseOfItsSignature` ("a method"), the second binding in `ApplicationStatesPublishedRelations`.
+  - Closed by the second study of Back's rows (W-747; every program run on dev W-745, 12-30; `artifacts/units/b-rows2/verdicts.tsv`):
+    - **G514**: `loc-i` UnprovenOriginContract 5:56, `u2-i` 4:16: the right code at the right place. t3b, t3q and r11b have no program (its own words).
+    - **G912**: own `g912-alias-i` (the row's program): one record, InvalidTypeFormation 1:16.
+    - **G1111**: own `g1111-arr200-v`: one GenerationResourceLimit 2:5 for the 200 levels (136 records when the row was written).
+    - **G1991**: `tj4n`, `tj5`, `tj5c`, `tj5n` accepted.
+    - **G2210**: its programs are gone; mine of its words (own `g2210-own{6,12,20}-v`, `T is D<n><i32>.(Has).Item`, `T` asked for Owned): 4.6 s of CPU at 6, 12 and 20, as an empty program (12.6 s at 11 when the row was written).
+    - **G2259**: `e-pair`, `c-pair-premise` accepted.
+    - **G2327**: `dag-12`, `dag-20`, `dag-26`: 4.6, 4.5, 4.5 s of CPU, as an empty program (over 60 s when the row was written).
+    - **G2487**: `sh-fn-v` accepted.
+    - **G2524**: `kp-int-0-v` to `kp-int-3-v` accepted.
+    - **G2525**: `args-wla-v` accepted.
+    - **G2531**: `blind-b2/04` (the row's call) accepted.
+    - **G2552**: own `g2552-lits-v` accepted; `blind-b2/01`, the same form, is VALID .85 by a blind reader: close, SPEC's sentence stays with the Coordinator's list.
+    - **G2624**: `s-call32`, `64`, `128`: 4.6, 4.3, 5.4 s of CPU, an empty program 4.3 (7.9 at 128 when the row was written).
+    - **G2966**: `idst-v`, `fw-as-v` accepted.
+    - **G2983**: `hc-fun-i` (VALID in spite of its name) and `hc-case-i` accepted.
+    - **G3054**: `wr-two-exp` accepted.
+    - **G3215**: `t2-t-inv-v` accepted; `153-arg-cap-v`, `158-arg-nolow-v` are refused by the owner's O-1124 (A).
+    - **G3238**: `e1-turned-v`, `e4-v`, `row-above-v`, `sp-hz4-146` accepted.
+    - **G3265**: `hs1` ends with TypeHeightLimit 48:17, the limit that the row asks for.
+    - **G3306**: `omit-blk-v` accepted, `omit-blk-i` UC 8:22.
+    - **G3400**: `assoc-v`, `assoc2-v`, `cl-item-typed-v` accepted.
+    - **G3428**: `cy-arg-qp-i` AmbiguousBinding 30:12, the answer that the row calls right; `item-pq`, `item-qp` are gone: close, the sentence of SPEC 10.1 stays a question.
+    - **G3456**: `pair-one-v`, `pair-open-v` accepted.
+    - **G3516**: `u05-past`, `t4-use`: CyclicBinding 1:1 alone (a recursive Contract is an error now).
+    - **G3617**: `fq-both-v` accepted once its slot is written in today's words (`Cast{a: a, b: b and step}`).
+    - **G3801**: `fa-fn`, `fa-let`: MissingOriginBinding 7:25 alone; `fa-specom` two of that code; `dv-a` UC 21:17 alone (that is G3802's).
+    - **G3823**: `lim-spec-om-v`, `lim-opt-om-v` accepted; the other two names are gone.
+    - **G3955**: `g-only-owner`, `typed`, `plain-T`, `explicit` accepted.
+    - **G2027**: its program is INVALID (blind .93).
+  - **G2476**: no defect (W-747; `artifacts/units/g2476/study.md`): `res-v` is INVALID since rule R (SPEC 15.6.4's own example `pick`); with an Origin for each input dev accepts it.
