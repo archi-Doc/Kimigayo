@@ -84,11 +84,12 @@ public sealed partial class Binding
     // Types the walk has walked (its set key only, never read outside the walk), reused.
     private readonly HashSet<(BoundType Subject, BindingSymbol Contract)> retentionContracts = new();
 
-    // The premises that walk has read, for each Contract reference the one that answers for the subjects that nothing names (IsHanded), and every
+    // The premises that walk has read, for each Contract reference the subject that answers for those that nothing names (Answers), and every
     // part, with its form, of the Types that it has read (Name).
     private readonly HashSet<BoundConstraint> retentionFacts = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<BindingSymbol, BoundConstraint> retentionOne = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<BindingSymbol, BoundType> retentionOne = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<BoundType> retentionNamedParts = new(ReferenceEqualityComparer.Instance);
+    private readonly List<(BoundType Subject, BindingSymbol Contract)> retentionApplied = new(); // The premises that it has read of an application of a family, by the family's law.
     private readonly HashSet<BoundType> retentionReached = new(ReferenceEqualityComparer.Instance);
     private readonly List<BoundType> retentionWalk = new();
     private readonly HashSet<BoundType> retentionForms = new(ReferenceEqualityComparer.Instance);
@@ -354,16 +355,17 @@ public sealed partial class Binding
         this.retentionFacts.Clear();
         this.retentionOne.Clear();
         this.retentionNamedParts.Clear();
+        this.retentionApplied.Clear();
         foreach (var type in (BoundType[])[.. signature, .. named])
         {
             this.Reach(type, scope);
         }
 
         var (walked, steps, read) = (0, 0, -1);
-        while (read != this.retentionNamedParts.Count + this.retentionContracts.Count)
+        while (read != this.retentionNamedParts.Count + this.retentionContracts.Count + this.retentionWalk.Count)
         {
-            // Again while what the walk read since, a name or a Contract of a reached Type, can hand another premise.
-            read = this.retentionNamedParts.Count + this.retentionContracts.Count;
+            // Again while what the walk read since, a name, a Contract of a reached Type or a Type of an application, can hand another premise.
+            read = this.retentionNamedParts.Count + this.retentionContracts.Count + this.retentionWalk.Count;
             for (var current = scope; current is not null; current = current.Parent)
             {
                 if (current.Constraints is not { } constraints)
@@ -395,6 +397,11 @@ public sealed partial class Binding
                 {
                     return false;
                 }
+            }
+
+            foreach (var (subject, contract) in this.retentionApplied)
+            {
+                this.ReachSupplied(subject, contract, scope);
             }
         }
 
@@ -599,9 +606,7 @@ public sealed partial class Binding
     }
 
     // SPEC 8.3.2, 15.6.4: whether HandedSignatures reads a supplied premise. What a written one supplies, and what a handed one says of its own subject or
-    // identifies, it reads. Each subject that a Type which the walk has read names (Name) answers for itself; of the others, one answers for all at a
-    // Contract reference: no node speaks of them, and their number can be 2^n (`associate L is C`, `associate R is C` at each level). `steps`: the
-    // premises read of another subject than their source's.
+    // identifies, it reads; what one says of another subject, where the handed one's subject answers (Answers). `steps`: the premises read so.
     private bool IsHanded(ConstraintEnvironment constraints, DerivedFact row, BindingScope scope, ref int steps)
     {
         var (fact, from) = (row.Fact, row.From);
@@ -616,9 +621,31 @@ public sealed partial class Binding
             return handed;
         }
 
-        handed = this.retentionNamedParts.Contains(this.ClassForm(from.Subject!, scope, out _)) || this.retentionOne.TryAdd(from.Contract!, from) || ReferenceEquals(this.retentionOne[from.Contract!], from);
+        handed = this.Answers(from.Subject!, from.Contract!, scope);
         steps += handed ? 1 : 0;
         return handed;
+    }
+
+    // Whether what a premise `subject is contract` supplies of other subjects is read: each subject that a Type which the walk has read names (Name) answers for
+    // itself; of the others, one answers for all at a Contract reference: no node speaks of them, and their number can be 2^n (`associate L is C`,
+    // `associate R is C` at each level).
+    private bool Answers(BoundType subject, BindingSymbol contract, BindingScope scope)
+        => this.retentionNamedParts.Contains(this.ClassForm(subject, scope, out _)) || this.retentionOne.TryAdd(contract, subject) || ReferenceEquals(this.retentionOne[contract], subject);
+
+    // SPEC 8.5.3, 8.3.2: a law of a family stands in the list at the family's own Origins, and so does what its premise supplies. Where the law says `contract` of an
+    // application `type` (HandedRows), that is read at the application: the walk goes on to the associated Types there, whose rows the laws give in turn.
+    private void ReachSupplied(BoundType type, BindingSymbol contract, BindingScope scope)
+    {
+        var shape = contract.Contract!;
+        for (var i = 0; i < shape.AssociatedTypes.Count && this.Answers(type, contract, scope); i++)
+        {
+            var associated = shape.AssociatedTypes[i];
+            var there = this.types.Intern(BoundTypeKind.AssociatedProjection, associated.Symbol, SemanticsKind.Owner, [type, contract.Type!], originArguments: this.AssociatedParameters(associated.Symbol.Declaration));
+            if (shape.Declares(associated) && this.retentionReached.Add(there))
+            {
+                this.retentionWalk.Add(there);
+            }
+        }
     }
 
     // Every part of a Type that the walk reads, a premise's (HandedPremise) or one that the contract reaches (Reach), the subject of each projection among
@@ -657,6 +684,12 @@ public sealed partial class Binding
                 if (row is { Available: true, Symbol: { } contract } && !this.HandedContract(type, contract, scope, handed))
                 {
                     return false;
+                }
+
+                if (row is { Available: true, Symbol: { } given, Raw.Subject: { } law } && !ReferenceEquals(law, type) && this.IsFamilyPattern(law))
+                {
+                    this.Name(given.Type!, scope);
+                    this.retentionApplied.Add((type, given));
                 }
 
                 if (row is { Available: true, Raw: null, Clause: { Kind: ConstraintKind.Callable } clause })
