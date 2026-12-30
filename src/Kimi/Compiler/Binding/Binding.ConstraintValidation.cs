@@ -585,6 +585,18 @@ public sealed partial class Binding
         return this.PremiseClause(use.Use, declaration) is { } clause && HirTables.Constraint(clause) is { } premise && this.FailPremise(environment, premise, declaration);
     }
 
+    // Whether a node stands in a clause, below its declaration, that a cycle refused.
+    private bool StandsInCycle(Koto node)
+    {
+        var current = node.Parent;
+        while (current is not null and not DeclarationContainerKoto && this.RecordedFailure(current) != BindingRequirement.Cycle)
+        {
+            current = current.Parent;
+        }
+
+        return current is not null and not DeclarationContainerKoto;
+    }
+
     // Whether an input's Error rests on the cycle that `declaration` itself forms, which fails no premise of it (FailRecursive): what the input
     // misses is the declaration's requirement, as an Unknown one is, and no failed fact.
     private bool RestsOnCycleOf(Koto declaration) => ReferenceEquals(this.failedCause?.Use, declaration) && this.RecordedFailure(declaration) == BindingRequirement.Cycle;
@@ -647,10 +659,10 @@ public sealed partial class Binding
 
     // SPEC 8.5.1, 23.1.2: that the subject of a written projection has the Contract it names. The projection is a part of each declaration that
     // it stands in (judgedPart), so none of their failures is an input of this proof: `U.(C).X` without `U is C` is reported beside another
-    // clause of its function that failed.
+    // clause of its function that failed. A base clause that is a cycle by what it names (InheritsItself) is refused for the projection itself, which rests on it.
     private ConstraintProof ProveProjection(Koto use, BoundType type, BindingSymbol contract, QuerySite site)
     {
-        this.judgedPart = use;
+        this.judgedPart = this.StandsInCycle(use) ? null : use;
         var proof = this.ProveConstraint(type, contract, this.ConstraintScope(use), site);
         this.judgedPart = null;
         return proof;
