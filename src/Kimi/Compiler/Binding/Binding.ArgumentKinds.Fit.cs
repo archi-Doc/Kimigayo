@@ -148,7 +148,7 @@ public sealed partial class Binding
         return fit == CandidateApplicability.Waiting ? CandidateApplicability.Applicable : fit;
     }
 
-    // A boundary of a mixed range, both of which are written.
+    // A boundary of a mixed range, both of which are written; one of Type Never fits any S or E (SPEC 4.6.1).
     private CandidateApplicability ProbeRangeBoundary(Koto boundary, BoundType expected, BindingScope scope)
     {
         if (IsUnfittedLiteral(boundary))
@@ -158,8 +158,8 @@ public sealed partial class Binding
 
         var syntax = KotoHelper.UnwrapParentheses(boundary);
         return HirTables.TypeOf(syntax) is not { } actual ? CandidateApplicability.Pending :
-            ReferenceEquals(this.ReadTypeReferent(actual, syntax) ?? actual, expected) ? CandidateApplicability.Applicable
-            : CandidateApplicability.Inapplicable;
+            ReferenceEquals(actual, BoundType.Never) || ReferenceEquals(this.ReadTypeReferent(actual, syntax) ?? actual, expected)
+                ? CandidateApplicability.Applicable : CandidateApplicability.Inapplicable;
     }
 
     // SPEC 10.5.1, 10.5.4, 14.9.2 (DECISIONS BU-43): a join its call classifies fits position by position, each position taking the parts

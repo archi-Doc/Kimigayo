@@ -177,7 +177,7 @@ public sealed partial class Binding
     // slot (BindValueCall), so its bare-parameter result reads as itself.
     private BoundType ExpectedResultRead(in SlotSolution solution, BoundType pattern, BoundType expected)
         => this.ExpectedTypeOf(expected) is var referent && !ReferenceEquals(referent, expected) &&
-            OwnerResult(pattern is { Kind: BoundTypeKind.Parameter, IsPairLayer: false } ? solution.Type(pattern) ?? pattern : pattern) ? referent : expected;
+            OwnerResult(solution.Frame.IsSet && pattern is { Kind: BoundTypeKind.Parameter, IsPairLayer: false } ? solution.Type(pattern) ?? pattern : pattern) ? referent : expected;
 
     // SPEC 15.3.6 ("so does, beside the arguments, the fit of the call's result to a fixed expected Type"; "a result reverses the bound"): each place of the
     // declared result, `pattern`, bounds the Origin that stands there, the callee's own or one inside a slot (SlotSolution.SkeletonResult), by the expected

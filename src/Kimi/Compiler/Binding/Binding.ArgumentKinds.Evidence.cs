@@ -1323,13 +1323,12 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 7.7.4, 10.5: a Function Item or a concrete Closure meets a common Function Type pattern through its call signature, as
+    // SPEC 7.7.4, 10.5: a Function Item or a concrete Closure meets a common Function Type pattern through its call signature as its
+    // value reads it (ClosureSignature, DECISIONS R4-M159: the definition's names regions of its maker's body), as
     // evidence; the conversion itself is judged by applicability (ErasureSignatureFits) and once the call is selected
     // (ErasesToFunction). Any other Type, or any Type at another pattern, as it is.
     private BoundType SignatureAtFunction(BoundType pattern, BoundType actual)
-        => pattern.Kind != BoundTypeKind.Function ? actual
-            : this.FunctionItemSignature(actual) ?? (ClosureDef.Of(actual) is { } closure ? closure.Signature ?? throw new InvalidOperationException(
-                "A Closure value's definition has no Signature (InternalInvariant): one without (a failed slot) is only its own body's receiver (ClosureDef.Of).") : actual);
+        => pattern.Kind != BoundTypeKind.Function ? actual : this.ClosureSignature(actual) ?? this.FunctionItemSignature(actual) ?? actual;
 
     // What an adapted Type's evidence reads of the part it comes from (SlotSolution.InferFrom): the node whose known call signature binds
     // a Function pattern (none for a position of several parts) and whether it only supplies relations (a nested call checked against

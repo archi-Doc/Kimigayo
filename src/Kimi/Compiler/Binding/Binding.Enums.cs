@@ -447,7 +447,7 @@ public sealed partial class Binding
     // SPEC 6.5.2, 10.5.1, 10.2 (PLAN G924 AF-3b; design-casepath 2): whether a Case construction that awaits its call checks at an
     // expected Type, as a query that writes nothing (Binding.ArgumentKinds.Checked): at the construction's expected result (U at
     // `ref/U`, 10.8.1) its target (CaseAt, QualifiedEnumAt), its arguments (CaseTakes), its result formed from the fixed slots
-    // (FixConstructionSlots, FormConstruction) and fitted structurally, and each payload fitted at its payload Type (PayloadTypeAt,
+    // (FixConstructionSlots, FormConstruction) and fitted structurally, and each payload fitted at its payload Type (PartTypeIn,
     // FitArgument: a payload awaiting its own call recurses through the memo). Origin relations, the payloads' own errors and the
     // Constraints are judged by the selected candidate's completion (SPEC 10.1, 15.6.1). A Case construction is an owner value.
     private CheckedVerdict FitConstructionAt(Koto node, BoundType expected, BindingScope scope)
@@ -498,9 +498,11 @@ public sealed partial class Binding
             for (var i = 0; i < enumeration.Payload.Length; i++)
             {
                 var source = PartAt(call!, i);
-                var fit = this.FitArgument(source, this.PayloadTypeAt(enumeration.Payload[i], formed, scope, out _), scope, source.Location, out _);
+                var fit = this.PartTypeIn(enumeration.Payload[i], formed, scope) is { } stored
+                    ? this.FitArgument(source, this.ReadHolder(stored), scope, source.Location, out _) : CandidateApplicability.Pending;
 
-                // Only a misfit fails the check (Rd1); a payload whose Type is not yet known (Pending) keeps it, as at a call argument.
+                // Only a misfit fails the check (Rd1); a payload whose Type is not yet known (Pending), or whose declared Type failed
+                // here, keeps it, as at a call argument.
                 if (fit == CandidateApplicability.Inapplicable)
                 {
                     return false;
@@ -970,7 +972,14 @@ public sealed partial class Binding
         for (var i = 0; i < payload.Length; i++)
         {
             var source = PartAt((InvocationKoto)use, i).Node!;
-            var type = this.PayloadTypeAt(payload[i], result, scope, out var stored);
+            if (this.PartTypeIn(payload[i], result, scope) is not { } stored)
+            {
+                this.CompleteUntyped(use, payload[i]); // SPEC 23.1.2: a declared Type that failed here (KeptType) has its own record, on which the construction rests.
+                return false;
+            }
+
+            var type = this.ReadHolder(stored); // SPEC 5.7: a Case holding `raw{own}` is constructed through no dereference.
+
             // SPEC 10.5.1: a payload checked against the expected Type that a probe prepared (a nested call or Case awaiting its call) is
             // checked at its payload Type, settled or not; any other settled payload is bound at it below (its independent binding with
             // no expected Type would publish other Origins: Kimi's `.Ok(WriteWindow.init(..))`, AF-3b phase 2).
@@ -1061,14 +1070,6 @@ public sealed partial class Binding
         }
 
         return true;
-    }
-
-    // SPEC 6.5.2, 5.7: a payload's Type in the constructed Type `result`: its stored Type there (`stored`), with a Case holding
-    // `raw{own}` constructed through no dereference.
-    private BoundType PayloadTypeAt(Koto payload, BoundType result, BindingScope scope, out BoundType stored)
-    {
-        stored = this.PartTypeIn(payload, result, scope)!;
-        return this.ReadHolder(stored);
     }
 
     private void CompleteEnumAcquisitions()
