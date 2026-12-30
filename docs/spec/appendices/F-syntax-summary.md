@@ -143,7 +143,6 @@ This table is exhaustive.
 | `effect` `confined` | `effect` when it starts an item and is followed on the same line by `confined`, or, in a Contract item, by a ContractSelector; `confined` only after `effect`. Effect items are valid in a requirement's Constraint region, a Contract `EffectSpecification`, a Callable effect list and the leading region of an original virtual function body ([§8.11.1](../08-generics-constraints-and-contracts.md#8111-declarations)). |
 | `outlives` `static` | `outlives` between the OriginExpression with which an item begins and a token that begins an OriginAtom (a Name, `static` or `(`): there the item is an OriginRelation. `static` as an OriginAtom. |
 | `origin` | At the start of an OriginDeclaration inside an OriginHeader, OriginBraces or SpecificationParameterList ([§F.8](#f8-origins)). |
-| `own` | The only entry of OriginBraces on a raw layer, the owning mark ([§5.7](../05-raw-pointers-and-unsafe-memory.md#57-owning-raw-layers)). Inside any other OriginBraces it is an error; elsewhere it is a Name. |
 | `owner` `ref` `uniq` `obj` `rc` `arc` `objref` `objuniq` `raw` | In Semantics positions: Types, requirements, CallableReceiver, Capture operations and adaptation targets. Elsewhere they are Names, such as a Field `raw`. |
 | `value` `valueborrow` `object` `objectborrow` `borrow` `owning` `reference` | As a SemanticsCategory in a requirement. |
 | `move` `copy` `follow` `clone` `downgrade` `upgrade` `exchange` `swap` `wrap` `bits` | Immediately after `@`; `wrap` and `bits` only when directly followed by `<`, with no whitespace or comment between them; `exchange` and `swap` with or without a following `(`. |
@@ -344,7 +343,8 @@ let byte: [4 of u8].(Indexable<isize>).Element = 7   // u8: a fixed array is a p
 
 ```ebnf
 SourceUnit           := ItemList<SourceItem>?
-SourceItem           := AliasDeclaration | Declaration | ExecutableItem | Directive<SourceItem>
+SourceItem           := OpeningAlias | NamedAliasDeclaration | Declaration | ExecutableItem
+                      | Directive<SourceItem>
 Declaration          := AttributePrefix? UnattributedDeclaration | OverrideDeclaration
 UnattributedDeclaration := GroupDeclaration | RootGroupDeclaration | StructureDeclaration
                       | EnumDeclaration | ContractDeclaration | FunctionDefinition
@@ -357,7 +357,8 @@ AttributePrefix      := Attribute (Attribute | NEWLINE)* ("#" "if" CompileCondit
 Access               := "public" | "internal" | "private" | "protected"
                       | "protected" "internal" | "private" "protected"
 QualifiedName        := Name ("." Name)*
-AliasDeclaration     := "alias" (Name "=")? ContainerReference
+OpeningAlias         := "alias" ContainerReference
+NamedAliasDeclaration := Access? "alias" Name "=" (Type | ContainerReference)
 GroupDeclaration     := Access? "group" Name ContainerBody
 RootGroupDeclaration := Access? "rootgroup" QualifiedName ContainerBody
 StructureDeclaration := Access? "open"? "struct" Name GenericParameters? OriginHeader?
@@ -365,7 +366,7 @@ StructureDeclaration := Access? "open"? "struct" Name GenericParameters? OriginH
 BaseClause           := ":" InheritanceReference
 InheritanceReference := ContainerPath
 ContainerBody        := IndentedList<ContainerItem>?
-ContainerItem        := Declaration | ConstraintClause | OriginRelation
+ContainerItem        := Declaration | NamedAliasDeclaration | ConstraintClause | OriginRelation
                       | AssociatedTypeSpecification | ConditionalConformance
                       | Directive<ContainerItem>
 EnumDeclaration      := Access? "enum" Name GenericParameters? OriginHeader?
@@ -379,7 +380,7 @@ EnumCase             := Name ("(" TrailingList<Type> ")")?
 
 - At the source root, `let` and `var` items are LocalBindings; which items each Container admits, nesting, and omitted or empty Container bodies are defined in [§6.1.1](../06-declarations-and-containers.md#611-source-root-and-nested-containers). An enum body remains nonempty after selection.
 - A root `SpecializationDeclaration` targets a function in the same SourceDocument execution scope ([§8.13.1](../08-generics-constraints-and-contracts.md#8131-declaration-and-target)).
-- Aliases appear only at the source root, before other items ([§18.2](../18-modules-and-dependencies.md#182-aliases)). After `alias`, a Name followed by `=` makes a named alias, and anything else is an opening target.
+- An opening alias appears only at the source root, before every item but a named alias ([§18.2.1](../18-modules-and-dependencies.md#1821-forms-and-targets)). After `alias`, a Name followed by `=` makes a named alias, and anything else is an opening target.
 - Modifier order and recognition: [§F.3.3](#f33-declaration-modifiers).
 - The `#` forms are: `#` followed by `if`, `switch` or `case` is a directive ([§F.11](#f11-compile-time-directives)); `#` followed by a Name starting with a Lu character is an Attribute; any other `#Name` is an error. Attribute placement and targets are defined in [§6.7](../06-declarations-and-containers.md#67-attributes).
 
@@ -553,7 +554,7 @@ contract Named
 OriginHeader      := "{" TrailingList<OriginDeclaration> "}"
 OriginBraces      := "{" TrailingList<OriginEntry> "}"
 OriginEntry       := (Name ":")? OriginItem
-OriginItem        := OriginDeclaration | OriginExpression | "own"
+OriginItem        := OriginDeclaration | OriginExpression
 OriginDeclaration := "origin" Name
 OriginExpression  := OriginAtom ("and" OriginAtom)*
 OriginAtom        := Name ("." Name)? | "static" | "(" OriginExpression ")"
@@ -562,7 +563,7 @@ OriginClauses     := IndentedList<OriginRelation>
 ```
 
 - An OriginHeader follows the generic parameters of a struct or enum and the Name of an associated-Type declaration. OriginBraces follow a Semantics word or pair binder ([§3.3.2](../03-types-and-values.md#332-nested-semantics-and-origin-annotations)), a TypeSegment ([§15.3.1](../15-ownership-and-lifetime-analysis.md#1531-origin-braces)), an associated-Type name in a reference ([§8.5.4](../08-generics-constraints-and-contracts.md#854-origin-parameters)) or, in an expression, a segment that denotes a Type ([§F.9.1](#f91-productions)); an associated-Type specification uses a SpecificationParameterList ([§F.6.2](#f62-contracts-requirements-and-conformance)).
-- `Name ":"` entries are only for multi-slot Types, OriginDeclarations only where [§15.3.4](../15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification) permits them, and `own` only as the one entry on a raw layer where [§5.7](../05-raw-pointers-and-unsafe-memory.md#57-owning-raw-layers) permits it. A Contract's own segment and an enum's own segment in a Case reference take no OriginBraces; the Containers before them keep theirs. No segment of a Case Pattern's qualifier ([§F.10](#f10-statements-bodies-and-patterns)) takes any. Types inside Type arguments keep theirs.
+- `Name ":"` entries are only for multi-slot Types, OriginDeclarations only where [§15.3.4](../15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification) permits them. A raw layer takes no OriginBraces ([§5.7](../05-raw-pointers-and-unsafe-memory.md#57-raw-pointers-that-a-value-keeps)). A Contract's own segment and an enum's own segment in a Case reference take no OriginBraces; the Containers before them keep theirs. No segment of a Case Pattern's qualifier ([§F.10](#f10-statements-bodies-and-patterns)) takes any. Types inside Type arguments keep theirs.
 - An intersection inside braces needs no grouping. Relation operands take full OriginExpressions.
 - OriginRelations are declaration metadata, attached one level below their owner or placed in a leading region ([§15.3.3](../15-ownership-and-lifetime-analysis.md#1533-declaration-attached-relations), [§7.5](../07-functions-and-callable-values.md#75-function-constraints)).
 

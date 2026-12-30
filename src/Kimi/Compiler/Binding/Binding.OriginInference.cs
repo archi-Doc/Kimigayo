@@ -492,9 +492,10 @@ public sealed partial class Binding
     private bool GivesNoPolarity(OriginInference inference, BoundOrigin parameter, BoundOrigin value)
         => inference.SolvesSlotVariable(value) && !inference.SolvesSlotVariable(parameter) && this.EvidenceOf(value) is not null;
 
-    // SPEC 15.3.6: whether `end` is an Origin that the annotation of the local that `use` initializes omits, which the initializer gives a value.
+    // SPEC 15.3.6: whether `end` is an Origin that the annotation of the local that `use` initializes omits, which the initializer gives a value; a Name in an input
+    // of a Function Type there is none, which the initializer's value has to take as it stands (OpensAsLocalInput).
     private bool OmittedByDestination(BoundOrigin end, Koto use)
-        => end is { Kind: OriginKind.Inference, Open: false } && this.OpenInitializer(end, use) is not null && !this.InitializerForms(end);
+        => end is { Kind: OriginKind.Inference, Open: false } && this.OpenInitializer(end, use) is not null && !this.InitializerForms(end) && !this.OpensAsLocalInput(end, use);
 
     // A clean solve state for `binder`'s solve at `use` (OriginInference.Use, Binder), from the pool or new.
     private OriginInference RentInference(Koto use, Koto binder)
@@ -562,7 +563,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.5: the polarity (1, -1 or 0) of part `index` of `type` (PartsOf's numbering) at `polarity`, the one composition of the
     // walks over an Origin solve's positions (CollectOriginInference, Infer, OpenSlotOrigins): 0 below a layer the comparison
-    // judges invariant (IsInvariantLayer; an Open mark's layer included, until BU-240 removes Open), else the part's PartVariance read in
+    // judges invariant (IsInvariantLayer), else the part's PartVariance read in
     // the same comparison (B's rulings (z14), (z15) 3). A formed layer's target is not a part: its caller asks IsInvariantLayer (Infer).
     private int ComponentPolarity(BoundType type, int index, int polarity, in CallableInstance comparison)
         => IsInvariantLayer(type, this, null, comparison) ? 0 : ComposePolarity(polarity, this.PartVariance(type, index, this, null, comparison));
@@ -797,6 +798,22 @@ public sealed partial class Binding
             }
 
             inference.Source = (0, relation.Syntax, relation.Equality);
+            if (relation.Rule == OriginPremiseRule.Domain && (!relation.Cases.IsEvery || NamesArgument(relation.Longer) || NamesArgument(relation.Shorter)))
+            {
+                // One over a Type parameter or a pair bounds as an input's premise does (NextOperand, CallBound; DECISIONS R7-M839): in the cases
+                // that the call's binding `pairs` selects, each operand of the longer end by itself, one that a Type argument gives by its image.
+                for (var i = 0; pairs.Binder is not null && i < (relation.Equality ? 1 : AtomCount(relation.Longer)); i++)
+                {
+                    var stated = relation.Equality ? relation : relation with { Longer = AtomAt(relation.Longer, i) };
+                    foreach (var row in new RelationImages(this, pairs, new(in stated), inference.Use, inference.Comparison))
+                    {
+                        this.BoundOrigins(inference, this.CallBound((Callee(stated.Longer), Callee(stated.Shorter)), (row.Longer, row.Shorter), declaringType), relation.Equality, result: false, row.Cases);
+                    }
+                }
+
+                continue;
+            }
+
             var longer = this.AtCall(relation.Longer, declaringType);
             var shorter = this.AtCall(relation.Shorter, declaringType);
             inference.Discover(longer, 0);
@@ -830,6 +847,19 @@ public sealed partial class Binding
         }
 
         inference.Source = default;
+
+        static BoundOrigin? Callee(BoundOrigin end) => end.GivenByArgument ? null : end;
+
+        static bool NamesArgument(BoundOrigin end)
+        {
+            var names = false;
+            for (var i = 0; i < AtomCount(end) && !names; i++)
+            {
+                names = AtomAt(end, i).GivenByArgument;
+            }
+
+            return names;
+        }
     }
 
     // SPEC 15.3.6 (DECISIONS BU-221): of `lowers` in their order, the lower bound proven to outlive every other: each one proven to outlive

@@ -505,15 +505,11 @@ public sealed partial class Binding
     // and its Contract reference's included (SummaryOf), and the owned atom of each abstract part (a projection's subject, a chain's step).
     private bool PartsFixedAround(BoundType type, ExecutableBody body)
     {
-        var summary = this.SummaryOf(type);
-        foreach (var nodes in (ReadOnlySpan<BoundOrigin[]>)[summary.Nodes, summary.RawNodes])
+        foreach (var node in this.SummaryOf(type).Nodes)
         {
-            foreach (var node in nodes)
+            if (!this.FixedAround(node, body))
             {
-                if (!this.FixedAround(node, body))
-                {
-                    return false;
-                }
+                return false;
             }
         }
 

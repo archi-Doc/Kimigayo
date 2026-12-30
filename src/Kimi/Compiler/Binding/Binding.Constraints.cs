@@ -57,6 +57,9 @@ public sealed partial class Binding
     public ConstraintProof Prove(BoundConstraint constraint, Koto binder, ReadOnlySpan<BoundType?> arguments, Koto context)
         => this.ProveConstraint(this.SubstituteConstraint(constraint, new CallSubstitution(binder, arguments)), this.ConstraintScope(context), context);
 
+    internal static bool IsSelfConstraint(IsKoto clause)
+        => clause.Left is IdentifierNameKoto { IdentifierName: "Self" };
+
     // The scope a node's names and premises are judged in: its nearest enclosing scope, where a match arm's body is in its pattern's
     // scope (SPEC 14.8.2).
     internal BindingScope ConstraintScope(Koto node)
@@ -129,9 +132,6 @@ public sealed partial class Binding
             AddConjuncts(into, constraint.Right!);
         }
     }
-
-    private static bool IsSelfConstraint(IsKoto clause)
-        => clause.Left is IdentifierNameKoto { IdentifierName: "Self" };
 
     // SPEC 7.5, 8.5.2: the base of a subject's projection chain (`T` of `T.(C).X.(D).Y`), below transparent wrappers; the subject itself
     // when it is no projection. Its published symbol is the root of a subject that formed no Type.
@@ -1002,7 +1002,7 @@ public sealed partial class Binding
             // R7-C3 (C7; J1): the written atom is checked for its operands' contexts only; the judge forms at its own intake, so judging it
             // again would be the normalized judgment twice (two outermost requests per projection-input proof).
             _ => !ReferenceEquals(proposition, normalized) && this.OperandContexts(proposition).Invalid ? ConstraintProof.Error
-                : this.LeftAtUse(normalized, scope) ? ConstraintProof.Proven : this.JudgeConstraintAtom(normalized, scope),
+                : this.JudgeConstraintAtom(normalized, scope),
         };
         if (structural != ConstraintProof.Error && normalized.Kind is ConstraintKind.And or ConstraintKind.Or or ConstraintKind.Not &&
             ClauseSubject(normalized) is { } whole && SemanticsPremise(normalized, whole))

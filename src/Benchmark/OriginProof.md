@@ -3,7 +3,7 @@
 After a whole-solution Release build, run in isolation:
 
 ```powershell
-dotnet src/Benchmark/bin/Release/net10.0/Benchmark.dll --origin-proof > artifacts/benchmarks/origin-proof.json
+dotnet src/Benchmark/bin/Release/net11.0/Benchmark.dll --origin-proof > artifacts/benchmarks/origin-proof.json
 ```
 
 Use a fresh filename for each report. `OriginProofWorkloads` (shared with `OriginProofScalingTest`) supplies thirteen families

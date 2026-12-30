@@ -1765,7 +1765,7 @@ public sealed partial class Binding
                 for (var i = 0; i < parts.Types.Count; i++)
                 {
                     var at = ComposeVariance(polarity, this.PartVariance(type, i, this, null, default));
-                    if (parts.Types[i].CarriesAnyOrigin && this.FirstVisit(parts.Types[i], query, (byte)(1 << (int)at)))
+                    if (parts.Types[i].CarriesOrigin && this.FirstVisit(parts.Types[i], query, (byte)(1 << (int)at)))
                     {
                         Collect(parts.Types[i], at);
                     }

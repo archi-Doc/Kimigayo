@@ -135,6 +135,7 @@ public class UseLookupTest
     // projection's base is spelled without the group (h03); `(P).(C).Item` is a syntax error (RequirementTypeParsingTest).
     [InlineData("group G\n    public struct S\n        public let n: i32 = 0\nfunc f(v: (G).S) -> i32 => 0", "UnresolvedBinding_Kd G")]
     [InlineData("contract C\n    associate Item\nfunc f(v: (C).Item) -> i32 => 0", "UnresolvedBinding_Kd C")]
+    [InlineData("func f(v: ::Missing.Part) -> i32 => 0", "UnresolvedBinding_Kd Missing")] // At its failing step, as without the `::`.
     [InlineData(Projected + "func f(v: P.(C).Item) -> i32 => v", "")]
     public void ARoleFollowsItsPosition(string source, string records) => this.AUseIsResolvedOnceInItsRow(source, records);
 
@@ -364,6 +365,8 @@ public class UseLookupTest
     [InlineData("contract C<T>\n    associate Item\nenum M\n    A\n    B(i32)\n    public func f(self) -> i32 => 1\nstruct S\n    Self is C<i32>\n    associate C<i32>.Item is M\nfunc g() -> i32 => S.(C<i32>).Item.Z.f()\n", "UnresolvedBinding_Kd S.(C<i32>).Item.Z.f")]
     [InlineData("enum E<T>\n    A\n    B(T)\nfunc g(e: E<i32>) -> i32 => match e\n    E<i32>.B(let n) => n\n    E.A => 0\n", "")]
     [InlineData("group G\n    public enum M\n        A\n        B(i32)\nfunc g(m: G.M) -> i32 => match m\n    G.M.B(let n) => n\n    G.M.A => 0\n", "")]
+    [InlineData("contract C\n    associate Item\nstruct S\n    Self is C\n    associate C.Item is P\nstruct P\n    public struct Inner\n    public struct Inner<V>\nfunc g(x: S.(C).Item.Inner) -> i32 => 0\n", "")]
+    [InlineData("contract C\n    associate Item\nstruct S\n    Self is C\n    associate C.Item is P\nstruct P\n    public struct Inner<V>\n    public struct Inner\nfunc g(x: S.(C).Item.Inner) -> i32 => 0\n", "")] // Of two arities of one Name the use's own list selects, in either order.
     public void AProjectionMemberIsFormedAfterTheLeftsReading(string source, string records) => this.AUseIsResolvedOnceInItsRow(source, records);
 
     // PLAN G728 (SPEC 9.7.3, 9.7.1 step 3, 8.8.2): a nested Type named through a Core qualifier whose applied Type also has an associated
@@ -650,7 +653,7 @@ public class UseLookupTest
     [InlineData("func h(a: ref/::Kimi.Never) -> i32 => a.v", "1*UnresolvedBinding_Kd")]
     [InlineData("func use() -> ()\n    let a = Never()\n    ()", "1*UnresolvedBinding_Kd")]
     [InlineData("func h(a: Never<i32>) -> () => ()", "1*InvalidTypeFormation_Kd")]
-    [InlineData("alias N = Kimi.Never\nfunc f() -> () => ()", "1*InvalidTypeFormation_Kd")]
+    [InlineData("alias N = Kimi.Never\nfunc f() -> () => ()", "1*Unsupported_Kd")]
     public void NeverIsAKimiDeclarationFoundByOrdinaryLookup(string source, string records) => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
     [Fact]
@@ -681,6 +684,7 @@ public class UseLookupTest
     [InlineData("struct S\n    var h: i32 = 0\n    public init() => ()\nfunc f(s: ref/S) -> i32 => s.h\n", "InaccessibleBinding_Kd 4:28 s.h, inaccessible declaration 'h'")] // u1, m2
     [InlineData("struct S\n    public var h: i32 = 0\n    public init() => ()\nfunc f(s: ref/S) -> i32 => s.h\n", "")] // u1t
     [InlineData("group G\n    struct N\nfunc f(n: ref/G.N) -> () => ()\n", "InaccessibleBinding_Kd 3:15 G.N, inaccessible declaration 'N'")] // u2
+    [InlineData("group G\n    struct N\nfunc f(n: ref/::G.N) -> () => ()\n", "InaccessibleBinding_Kd 3:17 G.N, inaccessible declaration 'N'")] // As u2, from the root.
     [InlineData("group G\n    public struct N\nfunc f(n: ref/G.N) -> () => ()\n", "")] // u2t
     [InlineData("group G\n    struct N\n        public struct M\nfunc f(m: ref/G.N.M) -> () => ()\n", "InaccessibleBinding_Kd 4:15 G.N, inaccessible declaration 'N'")] // u6
     [InlineData("group G\n    public struct N\n        public struct M\nfunc f(m: ref/G.N.M) -> () => ()\n", "")] // u6t

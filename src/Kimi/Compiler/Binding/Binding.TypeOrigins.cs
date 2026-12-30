@@ -221,6 +221,18 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 8.1.1, 8.1.2: what a part is an occurrence of: a made target (TyCtxt.TargetOf) of a projection is one of the projection, which an instance
+    // can make an owner Type, its own target; the target of a parameter names its slot already (BindingSymbol.Root).
+    private static BoundType OccurrenceOf(BoundType type)
+    {
+        while (type is { Kind: BoundTypeKind.TargetProjection, Stands: { Kind: not BoundTypeKind.Parameter } whole })
+        {
+            type = whole;
+        }
+
+        return type;
+    }
+
     private BoundType WithOrigins(BoundType type, BoundOrigin? origin, ReadOnlySpan<BoundOrigin> arguments)
         => type.Kind == BoundTypeKind.SemanticsAdaptation ? this.TransformFamily(type, FamilyTransform.Origin, origin)!
             : this.types.Rebuild(type, (BoundType[])type.Components, origin, arguments);
@@ -311,10 +323,10 @@ public sealed partial class Binding
                 var at = new UseScope(use);
                 if (type.Kind == BoundTypeKind.SemanticsApplication && !context.Direct && context.Position is not (TypePosition.Local or TypePosition.Result) &&
                     !(context.Position == TypePosition.Parameter && this.PairSlotCases(type, ref at, default) != SlotPresence.Never) &&
-                    !(context is { Position: TypePosition.AdaptationTarget, Owner: ConversionKoto conversion } && SuppliesOrigin(use, -1, conversion)))
+                    !(context.Position == TypePosition.Given && SuppliesOrigin(use, -1, context.Owner)))
                 {
                     // Definition proof must show this position needs no borrow Origin. A Local, a Result, an input whose layer is a borrow in
-                    // some case and a conversion that supplies the Origin complete it by their rows (SPEC 15.4.2; 8.1.2: `s/U` follows the
+                    // some case and a Given row whose owner supplies the Origin complete it by their rows (SPEC 15.4.2; 8.1.2: `s/U` follows the
                     // position rules symbolically).
                     return type;
                 }
@@ -352,13 +364,14 @@ public sealed partial class Binding
             // A conditional pair slot exists only in admitted borrow cases. Its payload keeps its own Origins
             // in every case, but value/object cases impose no outlives relation to an inactive outer slot. A nested signature's input (an
             // anonymous function's or a Function Type's parameter) forms none: its well-formedness is a premise of that signature (R2) and
-            // an obligation of each call (RequireInputPremises), never a relation of the body it is written in (SPEC 15.3.4, 15.6.1).
+            // an obligation of each call (RequireInputPremises), never a relation of the body it is written in (SPEC 15.3.4, 15.6.1), but for
+            // a part of a projection (Projected), which no call can see: it is owed outside that signature (OutsideInputs).
             // A transparent wrapper returns its inner node's Type, whose well-formedness that node formed: it forms the relation only
             // when it supplies the outer Origin itself (SPEC 23.1.2: one requirement, one record), and a layer whose wrapper supplies its
             // outer Origin (none written, SuppressOuter) has none to relate. This is the one site rule of a layer's rows (PLAN G412);
             // when they are formed is FormAtSite's.
             if (origin is not null && (supplied || TypeKoto.TransparentInner(use) is null) &&
-                context is not { Position: TypePosition.Parameter, Owner: FunctionKoto { IsAnonymous: true } or FunctionTypeKoto })
+                context is not { Position: TypePosition.Parameter, Owner: FunctionKoto { IsAnonymous: true } or FunctionTypeKoto, Projected: false })
             {
                 // SPEC 8.1.2, 15.6.4: a direct borrowed input of a struct, or a pair layer whose outer slot is active only for a borrow
                 // binding, guarantees its own stored Origins outlive the borrow: each call judges them as the instantiated input's
@@ -374,15 +387,9 @@ public sealed partial class Binding
         }
         else if (type is { IsPointer: true })
         {
-            // SPEC 5.7: a raw layer states the Origin it writes (WrittenRawOrigin) or none, and forms no borrow Origin.
             if (written)
             {
-                if (this.WrittenRawOrigin(annotation!, use) is not { } raw)
-                {
-                    return null;
-                }
-
-                type = this.types.Pointer(type.Components[0], raw);
+                return this.Record(use, BindingRequirement.InvalidOrigin, []); // SPEC 5.7: a raw layer states no Origin; its entries are not looked up.
             }
         }
         else
@@ -439,21 +446,15 @@ public sealed partial class Binding
             // SPEC 6.1.3, 15.3.3, 15.6.1: a written Type in a body's expression (a Type argument, a conversion's or a test's target) is
             // formed here, once: by the node that binds its Origins, else, where a qualifier gave them, by the path's node, not by its
             // transparent wrapper or object layer. A path's qualifier is a part of what the path forms, which its use states (a path's
-            // Type, above; a construction, FormCallClauses; a member's, TypeSideMember; a projection's subject). A projection or a family's
+            // Type, above; a construction, FormCallClauses; a member's, TypeSideMember). A part of a projection's subject or Contract reference
+            // (Projected) is formed with them (FormAssociatedProjection). A projection or a family's
             // application owes at its own node, wherever it stands, what it resolves to (BindAssociatedProjection). A local's annotation and
             // a nested signature's result are formed whole by their own entries (AddTypeClauseObligations), over the resolved Type, which
             // holds no argument of a subject that a projection drops, and a signature's input is its premise.
             if ((completes || (!objectLayer && TypeKoto.TransparentInner(use) is null)) && !QualifiesPath(use) &&
-                StandsInExpression(use, context))
+                !context.Projected && StandsInExpression(use, context))
             {
-                if (context.Projected)
-                {
-                    this.FormProjectedClauses(target, use);
-                }
-                else
-                {
-                    this.FormWrittenClauses(target, use);
-                }
+                this.FormWrittenClauses(target, use);
             }
         }
 
@@ -584,7 +585,7 @@ public sealed partial class Binding
     // refused keeps its record, which a binding would clear, and is what each use of it is (UnknownOrigin); `own` and `_` name none. Null when the atom
     // failed otherwise (its own record), but where the Type forms with an Origin that rests on that record too (FormsOverFailure).
     private BoundOrigin? WrittenOrigin(in OriginEntry entry, BindingScope scope)
-        => (entry.Kind is OriginEntryKind.Own or OriginEntryKind.Unused ? null :
+        => (entry.Kind == OriginEntryKind.Unused ? null :
                 entry.Kind == OriginEntryKind.Declaration && !this.Declares(entry.Value) ? this.UnknownOrigin(entry.Value as IdentifierNameKoto) : this.BindOrigin(entry.Value, scope)) ??
             this.OriginOverFailure(entry.Value, scope);
 
@@ -609,7 +610,7 @@ public sealed partial class Binding
     };
 
     // SPEC 23.1.2: the Origins written on `syntax`, which formed no Type: none depends on that failure, so each that this binding of the node left
-    // unbound binds here, its failure its own; a raw layer's is judged with its layer (WrittenRawOrigin). A list that the gate refused (Unread) is
+    // unbound binds here, its failure its own; a raw layer's braces are its own error, as on one that forms. A list that the gate refused (Unread) is
     // not read.
     private void BindLeftOrigins(Koto syntax, BindingScope scope)
     {
@@ -620,7 +621,7 @@ public sealed partial class Binding
 
         if (syntax is TypeSemanticsKoto { HasOrigin: true, SemanticsKind: SemanticsKind.Raw } raw)
         {
-            this.WrittenRawOrigin(raw, raw);
+            this.Record(raw, BindingRequirement.InvalidOrigin, []);
             return;
         }
 
@@ -843,6 +844,7 @@ public sealed partial class Binding
             return;
         }
 
+        type = OccurrenceOf(type);
         AddLayers(type, schema, above, ref changed);
         if (type.Kind == BoundTypeKind.AssociatedProjection)
         {
@@ -998,6 +1000,7 @@ public sealed partial class Binding
 
         // SPEC 8.1.1, 15.3.5 (DECISIONS BU-272): an occurrence of a Type parameter, the whole Parameter (`s/T`) or a pair's bare target
         // (`T`), joins the slot's variance and Position; an `s/U` carries the symbol too but is no occurrence of the argument (8.1.2).
+        type = OccurrenceOf(type);
         if (type.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection)
         {
             for (var i = 0; i < schema.GenericSlots.Count; i++)
@@ -1056,6 +1059,8 @@ public sealed partial class Binding
         {
             return;
         }
+
+        type = OccurrenceOf(type); // What stands in a made target stands in what it is the target of, as SlotLayer reads its own layer.
 
         // A Type may carry fewer or more arguments than its declaration while a pass is
         // still completing; only the slots the declaration actually owns carry requirements.

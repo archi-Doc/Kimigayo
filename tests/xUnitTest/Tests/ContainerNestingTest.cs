@@ -21,7 +21,7 @@ public class ContainerNestingTest
 
     [Theory]
     [InlineData("struct Outer<T> {origin source}\n    public group Helpers\n        public func identity(value: T) -> T => value@move\nfunc f() -> i32\n    let result = Outer<i32>{static}.Helpers.identity(42)\n    return result")]
-    [InlineData("alias H = (Outer<i32>{static}.Helpers)\nstruct Outer<T> {origin source}\n    public group Helpers\n        public func identity(value: T) -> T => value@move\nlet x = H.identity(42)")]
+    [InlineData("alias H = Outer<i32>{static}.Helpers\nstruct Outer<T> {origin source}\n    public group Helpers\n        public func identity(value: T) -> T => value@move\nlet x = H.identity(42)")]
     [InlineData("contract C\nstruct Outer<T>\n    public struct Inner\n        Self is C when T is Copy\nfunc accept<T>(value: T)\n    T is C\n    ()\naccept(Outer<i32>.Inner.init())")]
     [InlineData("struct Outer\n    private struct Hidden\n    public struct Inner\n        private func use(value: Hidden) => ()")]
     [InlineData("open struct Outer\n    protected struct Inner")]
@@ -46,6 +46,8 @@ public class ContainerNestingTest
     [InlineData("struct View<T> {origin source}\n    public struct Tag\nfunc f<T>(value: View<T>{origin v}.Tag) => ()")]
     [InlineData("struct View<T> {origin source}\n    public struct Tag {origin local}\nfunc f<T>(value: View<T>{origin v}.Tag{origin t}) => ()")]
     [InlineData("struct Outer<T>\n    public struct Tag\nfunc f(value: ::Outer<i32>.Tag) => ()")]
+    [InlineData("struct Outer<T>\n    public group Rows\n        public struct Row\ngroup App\n    group Outer\n    func f(value: ::Outer<i32>.Rows.Row) => ()")] // Each part of a root path is the root's, whatever stands nearer.
+    [InlineData("open struct Base\n    public struct Node\nstruct Derived: Base\nfunc f(value: ::Derived.Node) => ()")]
     [InlineData("struct Family<T>\n    public contract Marker\nstruct S<T>\n    Self is Family<T>.Marker\nfunc accept<T>(x: T)\n    T is Family<i32>.Marker\n    ()\naccept(S<i32>.init())")]
     public void BindsNestedDeclarations(string source)
     {

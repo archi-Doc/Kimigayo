@@ -398,7 +398,7 @@ public sealed partial class Binding
     private BoundType? GeneralForm(BoundType type)
     {
         var places = new OwnPlaces(this);
-        var general = places.Part(this.WithoutRawOrigins(type)!, OriginVariance.Covariant);
+        var general = places.Part(type, OriginVariance.Covariant);
         return places.Count > TyCtxt.FlowBound ? null : general;
     }
 
@@ -851,6 +851,15 @@ public sealed partial class Binding
         this.givers.End();
     }
 
+    // The Type that decides a written layer in the instance: the argument of an own pair or Type parameter, with the outer Origin that the declaration gives it, or what the projection
+    // that a made selector stands for (SPEC 8.1.2) is there, kept or not: its layer writes its Origin. Null for none.
+    private BoundType? FilledAt(in MappedInstance whole, BoundType pair, out BoundOrigin? outer)
+    {
+        var argument = pair.NamesAssociatedProjection ? -1 : this.ArgumentOf(whole, pair);
+        outer = argument >= 0 ? this.OuterOrigin(whole.Self.Components[argument]) : null;
+        return argument >= 0 ? whole.Type.Components[argument] : pair.NamesAssociatedProjection ? this.KeptPart(pair, whole.Type, reader: null) : null;
+    }
+
     // The one walk of a written Type: the positions of `part`, which stands at `at` in the stored part, over `written`, any Type that the declaration writes over
     // its own parameters, of which `part` is the Type in the instance. An own parameter's are its argument's, or behind the argument's layer for a pair's
     // target; a pair layer's own position is its argument's layer's, where the instance has that layer (a pair slot keeps one in every case, which its
@@ -867,16 +876,15 @@ public sealed partial class Binding
         this.PairingWork++;
         var argument = this.ArgumentOf(whole, written);
         if ((argument < 0 || this.PartOf(whole.Type, argument).IsPairLayer) &&
-            TryPairLayer(written, out var pair, out var target) && this.ArgumentOf(whole, pair) is >= 0 and var layered)
+            TryPairLayer(written, out var pair, out var target) && this.FilledAt(whole, pair, out var outer) is { } filled)
         {
-            var filled = whole.Type.Components[layered];
             var cased = filled.IsPairLayer && !part.IsPairLayer ? PairCase.Of(whole.Cases, filled.Symbol!)?.Semantics : null;
             if (cased is { } semantics ? IsBorrow(semantics) : HasBorrowLayer(filled))
             {
-                this.MapOrigin(whole, written.Origin ?? this.OuterOrigin(whole.Self.Components[layered]), this.Stand(this.takers, part, at, 0));
+                this.MapOrigin(whole, written.Origin ?? outer, this.Stand(this.takers, part, at, 0));
             }
 
-            var layer = cased is { } selected ? selected != SemanticsKind.Owner : filled is { Kind: BoundTypeKind.Semantics } or { IsPairLayer: true };
+            var layer = cased is { } selected ? selected != SemanticsKind.Owner : filled is { Kind: BoundTypeKind.Semantics or BoundTypeKind.KeptPointer } or { IsPairLayer: true };
             this.MapWritten(whole, target, layer ? Part(part, 0) : part, layer ? this.Below(this.takers, at, part, 0) : at);
             return;
         }

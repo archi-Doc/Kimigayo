@@ -346,7 +346,6 @@ public partial class ImplicitBaseCallTest
             : (call.FailureOf() switch
             {
                 BindingRequirement.NoApplicableCandidate => OmittedBaseOutcome.NoneApplicable,
-                BindingRequirement.Ambiguous => OmittedBaseOutcome.Ambiguous,
                 BindingRequirement.UnprovenConstraint => OmittedBaseOutcome.Unproven,
                 BindingRequirement.None => OmittedBaseOutcome.Dependent,
                 var failure => throw new InvalidOperationException($"The bound base call failed with {failure}."),

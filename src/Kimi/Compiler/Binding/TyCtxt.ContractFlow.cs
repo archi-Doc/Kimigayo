@@ -33,7 +33,8 @@ internal sealed partial class TyCtxt
     private readonly Dictionary<BoundType, List<(int[] At, BoundType Part)>> numberedParts = new(ReferenceEqualityComparer.Instance); // One Numbered's, by the numbers there.
     private readonly List<FlowPair> contractPairs = new(); // Meet's scratch.
 
-    // Stage 1's graphs (Premises), with the lifetime of the retentions beside it (ResetRetentions), and each Subst's numbered one (null: past
+    // Stage 1's graphs (Premises), with the lifetime of the retentions beside it (ResetRetentions) and their key, so one that a read forms
+    // while a body binds (Binding.ReceiverIndependence) is kept apart from the whole-body one that A5 reads; and each Subst's numbered one (null: past
     // FlowBound) with the Origin that the Subst has behind each number.
     private readonly Dictionary<RetentionKey, ContractFlow> contracts = new();
     private readonly Dictionary<Subst, (Subst? Numbered, List<BoundOrigin?>? Behind)> numberedInstances = new(ReferenceEqualityComparer.Instance);
@@ -108,7 +109,7 @@ internal sealed partial class TyCtxt
             var handed = new HandedCall[callables.Length]; // No lambda: it would cost every later question.
             for (var i = 0; i < handed.Length; i++)
             {
-                handed[i] = this.CallOf(flow, callables[i], view);
+                handed[i] = this.CallOf(flow, callables[i].Callable, callables[i].Places, view);
             }
 
             (flow.Handed, flow.Unread) = (handed, null);
@@ -271,6 +272,10 @@ internal sealed partial class TyCtxt
             ? this.AsDeclared(member.Target, member.Self, member.Declaring) : member;
     }
 
+    // A member at a choice of the Origins that each call of it chooses, its declared ones and its inputs'.
+    internal Subst At(Subst member, BoundOrigin[] origins, BoundOrigin[] inputs)
+        => this.Intern(member.Target, member.Self, member.Declaring, member.Types, member.Lengths, origins, inputs);
+
     // A requirement that its own contract hands its body as its Contract states it, for no call of it: its declared signature, each Type parameter of its own for itself.
     internal Binding.HandedCallable AsDeclared(in Binding.HandedCallable itself)
     {
@@ -289,7 +294,10 @@ internal sealed partial class TyCtxt
         return atoms[number];
     }
 
-    private HandedCall CallOf(ContractFlow flow, Binding.HandedCallable callable, Binding.RetentionView view)
+    // SPEC 15.6.4: a callable that a call gives, whose own contract is known, as one more call that the body makes: a Loan goes into it where the signature asked for
+    // (the bound's, a requirement's at the bound `Self`) takes one, through it as its own contract leads, and out of it only where the signature asked for lets any
+    // callable leave one (`shown`, Binding.CallableNodes).
+    private HandedCall CallOf(ContractFlow flow, Binding.HandedCallable callable, CallableFlow shown, Binding.RetentionView view)
     {
         var own = callable.Function is { } member && (callable.Row != Binding.HandedRow.Visible || Binding.StatesClauses(member))
             ? this.Contract(member.Target, this.HeldCase(member, view.Cases), null, view.Premises!, view.Cases) : this.ValueContract(callable.Instance!, callable.Signature, view.Premises!, view.Cases);
@@ -310,10 +318,13 @@ internal sealed partial class TyCtxt
         }
 
         this.Meet(callable.Signature.Components[1], own.Type(ContractFlow.Result), OriginVariance.Contravariant, own, Stated, places);
+        places = places.ConvertAll(x => x with { Taken = x.Taken && Takes(x.Node) });
         var clauses = this.MeetClauses(flow, callable, own, places, view);
         this.TakeChosen(flow, callable, chosen, places, view);
         places.AddRange(clauses);
         return new(own, [.. places], []);
+
+        bool Takes(short node) => node < flow.Origins.Length ? shown.Takers.Exists(x => Array.IndexOf(x.Into, node) >= 0) : shown.Chosen.Contains(chosen[node - flow.Origins.Length]);
 
         short Stated(BoundOrigin origin)
         {
@@ -579,12 +590,14 @@ internal sealed partial class TyCtxt
             this.AddStated(part, binding.ConstraintScope(part.Symbol!.Declaration), view);
         }
 
+        List<Binding.HandedCallable> read = [.. handed.Select((x, i) => (i < unseen ? x : x with { Row = this.RowOf(x) }) with { Member = this.Open(x.Member) })];
+        read.AddRange(binding.AtChoices(read, view));
         if (callee is { } itself)
         {
-            handed.Add(itself);
+            read.Add(itself with { Row = this.RowOf(itself), Member = this.Open(itself.Member) });
         }
 
-        return [.. handed.Select((x, i) => (i < unseen ? x : x with { Row = this.RowOf(x) }) with { Member = this.Open(x.Member) })];
+        return [.. read];
     }
 
     // The callee of a contract as one that it hands its body: its whole signature, whose per-call Origins `binder` binds; `value`: the Function Type that the

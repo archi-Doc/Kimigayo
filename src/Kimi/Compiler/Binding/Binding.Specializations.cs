@@ -381,15 +381,13 @@ public sealed partial class Binding
 
             // SPEC 8.13.2: a Type argument's Origins are the ones each call of the original supplies, the header's universal input
             // Origins at that argument (TypeContext), or ones bound inside it; any other Origin the argument's bound Type states adds
-            // an Origin restriction (independent of the Origin's own well-formedness, SPEC 15.2.3): a raw layer's too (SPEC 5.7: it
-            // states which storage the pointer addresses), in any variance position (a Function Type's input included) and whatever
+            // an Origin restriction (independent of the Origin's own well-formedness, SPEC 15.2.3), in any variance position (a Function Type's input included) and whatever
             // spells it (one reached through a completed projection included).
             for (var i = 0; i < arguments.Length; i++)
             {
                 if (arguments[i] is { } argument)
                 {
-                    var summary = this.SummaryOf(argument);
-                    valid &= Unwritten(summary.Nodes, function, function.GenericArguments[i]) && Unwritten(summary.RawNodes, function, function.GenericArguments[i]);
+                    valid &= Unwritten(this.SummaryOf(argument).Nodes, function, function.GenericArguments[i]);
                 }
             }
 
@@ -552,9 +550,6 @@ public sealed partial class Binding
         return constraints == ConstraintProof.Proven;
 
         // Whether an argument's Origins (its Origin summary's nodes) name one of the header's: a universal input or a parameter's Origin.
-        // Raw layers' nodes stay out, though a Constraint may be undecided over one (`T is Owned` reads a raw layer's Origin, SPEC
-        // 15.2.3): the limit stands for a header that may be valid, and a raw node of a header's argument is never the call's (SPEC
-        // 15.4.2 completes no raw Origin), so that header is invalid whichever record is selected and keeps the Constraint's.
         bool NamesHeaderOrigin(BoundType?[] arguments, FunctionKoto function)
         {
             foreach (var argument in arguments)

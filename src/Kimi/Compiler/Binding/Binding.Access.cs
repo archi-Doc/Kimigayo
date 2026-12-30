@@ -33,6 +33,7 @@ public sealed partial class Binding
             FunctionKoto function => function.Modifier,
             PropertyAccessorKoto accessor => accessor.Modifier.ExtractAccessibilityModifiers() != ModifierKind.NoModifier ? accessor.Modifier : ((PropertyKoto)accessor.Parent!).Modifier,
             VariableKoto variable => variable.Modifier,
+            AliasKoto alias => alias.Modifier,
             _ => ModifierKind.Public,
         }).ExtractAccessibilityModifiers();
 
@@ -248,26 +249,6 @@ public sealed partial class Binding
         this.RecordNumbered(subject, BindingRequirement.Access, part is null ? facts[..1] : facts);
     }
 
-    // SPEC 6.2.2, 9.4: a base is found whatever the access of its path's later names, which is asked once the clause's parts are bound (BindType):
-    // the first component that the clause may not use has the record, and every later one and the clause rest on it. Null for any other Type.
-    private Koto? BarredBase(Koto clause, BindingScope scope)
-    {
-        if (clause.Parent is not StructKoto structure || !ReferenceEquals(structure.BaseClause, clause) || UseNode(clause) is not { } site ||
-            this.PublishedPath(site, HirTables.LookupOf(site)).Symbol is not { } found || this.Accessible(found, scope))
-        {
-            return null;
-        }
-
-        while (ContainerPath(site) is MemberAccessKoto { Left: { } left } && EnclosingAccessDeclaration(found) is { } outer && !this.Accessible(outer, scope))
-        {
-            (site, found) = (left, outer);
-        }
-
-        site = ContainerPath(site);
-        this.RecordAccess(site, found, null);
-        return site;
-    }
-
     // SPEC 9.4.1-9.4.4, 23.1.2 (rule W): the owner of a clause, base clause or enum case whose access failed (`part`, its RecordAccess
     // first) fails only because of it: its own Access record names that part as its cause, so it derives, and what reads the owner finds
     // it failed. A Cause and no part of the owner (RestOnPart), which every other failure of the owner would read as its input too (a
@@ -446,6 +427,8 @@ public sealed partial class Binding
         }
     }
 
+    // With `mode`, the certificate's part (SPEC 23.1.2): a Case rests on the failed part of its payload's projection, judged at its own node, and
+    // the enum on its Case, before a conformance of the enum is verified.
     private void ValidateEnumProjections(BindingMode? mode = null)
     {
         for (var i = 0; i < this.projectionUses.Count; i++)
@@ -457,19 +440,23 @@ public sealed partial class Binding
                 node = parent;
             }
 
-            if (node is SyntaxFormKoto { Akind: KotoKind.EnumCase, Parent: EnumKoto enumeration })
+            if (node is not SyntaxFormKoto { Akind: KotoKind.EnumCase, Parent: EnumKoto enumeration })
             {
-                if (mode is { } bindingMode)
+                continue;
+            }
+
+            if (mode is { } bindingMode)
+            {
+                if ((this.failedSignaturePartVisitor ??= new(this)).Find(use.Use, static (binding, part) => binding.FailsAsOccurrence(part)) is { } failed)
                 {
-                    var proof = this.CheckTypeConstraints(use.Type, this.scopes[enumeration], node);
-                    this.RequireOutcome(node, proof, bindingMode, use.Use); // The Case's outcome is its projection's, and the enum's its Case's.
-                    this.RequireOutcome(enumeration, proof, bindingMode, node);
+                    this.RequireOutcome(node, ConstraintProof.Refuted, bindingMode, failed);
+                    this.RequireOutcome(enumeration, ConstraintProof.Refuted, bindingMode, node);
                 }
-                else if (this.InaccessibleProjection(use.Use, use.Type, use.Contract, HirTables.Symbol(enumeration)!) is { } inaccessible)
-                {
-                    this.RecordAccess(node, inaccessible, null);
-                    this.RecordAccessOwner(enumeration, node);
-                }
+            }
+            else if (this.InaccessibleProjection(use.Use, use.Type, use.Contract, HirTables.Symbol(enumeration)!) is { } inaccessible)
+            {
+                this.RecordAccess(node, inaccessible, null);
+                this.RecordAccessOwner(enumeration, node);
             }
         }
     }
@@ -488,6 +475,13 @@ public sealed partial class Binding
                         this.RecordAccess(this.nodes[i], inaccessible, null); // The premise is the block's, outside the member's syntax.
                     }
                 }
+            }
+
+            // SPEC 9.4.4: a named alias's API signature is its target with the arguments that it binds.
+            if (this.nodes[i] is AliasKoto { Name: not null } alias && this.AliasTarget(alias) is { } target && HirTables.TypeOf(alias) is { } aliased &&
+                HirTables.Symbol(alias) is { } name && (this.AccessCovers(target, name, name) ? this.InaccessibleType(aliased, name, name) : target) is { } exposed)
+            {
+                this.RecordAccess(alias, exposed, alias.TargetSyntax);
             }
 
             if (this.nodes[i] is DeclarationContainerKoto container && HirTables.Symbol(container) is { } domain && container is StructKoto or EnumKoto)
@@ -540,11 +534,11 @@ public sealed partial class Binding
                 this.RecordAccess(function, inaccessible, use.Use);
             }
 
-            // What its subject needs: a header that restates its original's contract is proven beside that contract alone (CheckProjectionInputs). A header
-            // that found no original has no contract to be proven beside, so it is proven here, as is any other signature: here first, or a failed part of
-            // the subject would take the record of the subject's other needs (RecordDeclarationInput). Temporary: this proof goes when
+            // What its subject needs: a nested signature and a header that restates its original's contract owe it where it is written (DeclarationTypeRoot).
+            // A header that found no original restates none, so it is proven here, as is any other signature: here first, or a failed part of the
+            // subject would take the record of the subject's other needs (RecordDeclarationInput). Temporary: this proof goes when
             // RecordDeclarationInput files those needs beside the part's.
-            if (!function.InheritsContract || this.AwaitingHeader(this.ConstraintScope(use.Use)) is not null)
+            if (FormationEnd(use.Use).Parent is not FunctionTypeKoto && (!function.InheritsContract || this.AwaitingHeader(this.ConstraintScope(use.Use)) is not null))
             {
                 this.RequireOutcome(function, this.CheckTypeConstraints(use.Type, this.ConstraintScope(use.Use), function), mode, use.Use);
             }

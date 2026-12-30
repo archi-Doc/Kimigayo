@@ -38,7 +38,7 @@ internal partial struct HirTables
     internal HirAdjust[]? Adjusts;
     internal HirPlace[]? Places;
     internal List<DefaultDecl>? Defaults; // The parameter defaults the latest publish evaluated, in walk order: the MIR's default templates.
-    internal List<Koto>? Broken; // The nodes the latest publish found breaking a HIR contract: failure facts without their causes (Binding.FailureFact, RestingCauses), a Type holding a split's mark, or a Place where HirPlaceKind admits none (Binding.PlaceAdmitted).
+    internal List<Koto>? Broken; // The nodes the latest publish found breaking a HIR contract: failure facts without their causes (Binding.FailureFact, RestingCauses), a Type holding an open atom or a rested projection, or a Place where HirPlaceKind admits none (Binding.PlaceAdmitted).
     internal NodeColumns Families; // Binding's private node families, read and written only by their accessors (DECISIONS BU-220).
 
     /// <summary>The plan rows from 1 to <see cref="PlanCount"/>; a node gets one at its first plan write and keeps it across passes.</summary>
@@ -360,8 +360,8 @@ internal struct NodeColumns
     internal PagedColumn<PatternPlan?> MatchPlans; // Kept: the plan object a match keeps across rebinds (Binding.Patterns.cs).
     internal PagedColumn<Binding.Refusal?> Refusals; // Kept: the refusal a refused analysis's site holds (Binding.ConstraintValidation.Proofs.cs).
     internal PagedColumn<Binding.TypeRoleCause> FormationCauses; // Kept: a pair occurrence's Language formation causes, emptied at each Final check (Binding.ConstraintValidation.cs).
-    internal StampedColumn<Binding.AliasTargetRow, Binding.PassCounter> AliasTargets; // Pass: an alias's found target and its formation's state (Binding.Aliases.cs).
-    internal StampedColumn<Binding.AliasImport, Binding.PassCounter> ImportedContainers; // Pass: the alias import a qualifier's head selected (Binding.Aliases.cs).
+    internal StampedColumn<Binding.AliasTargetRow, Binding.PassCounter> AliasTargets; // Pass: an alias's target, the states of its search and its formation (Binding.Aliases.cs).
+    internal StampedColumn<Binding.AliasImport, Binding.PassCounter> ImportedContainers; // Pass: the alias import a path's component selected (Binding.Aliases.cs).
     internal StampedColumn<Koto?, Binding.PassCounter> FailingSteps; // Pass: the step a use's published failing (Unresolved, Ambiguous, Refused) lookup failed at, where it is not the use (Binding.ResolvePath.cs).
     internal StampedColumn<(Binding.QualificationFact Value, Binding.QualificationFact Type), Binding.PassCounter> QualificationStops; // Work: a use's provisional qualification stop in each namespace, read by the resolver's miss, the running pass's working state, released at the freeze (Binding.Qualification.cs).
     internal StampedColumn<SemanticsMask, Binding.PassCounter> PairFollows; // Pass: the admitted set of the pair layer a @follow node follows (Binding.PairLayers.cs).
@@ -648,9 +648,11 @@ internal struct NodeColumns
         this.SpecializationsByOriginal.MoveTo(ref target.SpecializationsByOriginal, from, to);
         this.OverrideEntries.MoveTo(ref target.OverrideEntries, from, to);
         this.AssociatedInference.MoveTo(ref target.AssociatedInference, from, to);
-        if (this.OriginAtoms.Get(from) is { } atoms && Array.FindAll(atoms, static x => x is { Kind: not OriginKind.Input }) is { Length: > 0 } kept)
+        this.OriginAtoms.MoveTo(ref target.OriginAtoms, from, to);
+        if (target.OriginAtoms.Get(to) is { } atoms && Array.Exists(atoms, static x => x is { Kind: OriginKind.Input }))
         {
-            target.OriginAtoms.Ref(to) = kept; // A signature's per-call Origins stand at places of its inputs' syntax (BoundOrigin.Occurrence), so an edit's bind forms them anew.
+            // A signature's per-call Origins stand at places of its inputs' syntax (BoundOrigin.Occurrence), so an edit's bind forms them anew.
+            target.OriginAtoms.Ref(to) = Array.FindAll(atoms, static x => x is { Kind: not OriginKind.Input });
         }
 
         this.OpenOrigins.MoveTo(ref target.OpenOrigins, from, to);

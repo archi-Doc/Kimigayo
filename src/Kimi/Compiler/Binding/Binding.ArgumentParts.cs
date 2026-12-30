@@ -138,10 +138,10 @@ public sealed partial class Binding
 
     // The pair-layer and object-form facts: a prepared Type has neither (the contract), so it answers as the callees' first Type tests
     // do (the actual, no adaptation).
-    private bool TryPairReceiver(in ArgumentPart part, in FixedPattern fixedPattern, BoundType actual, BindingScope scope, BoundType? projection, out BoundType adapted, out ArgumentOperationKind kind, bool record)
+    private bool TryPairReceiver(in ArgumentPart part, in FixedPattern fixedPattern, BoundType actual, BindingScope scope, BoundType? projection, out BoundType adapted, out ArgumentAdaptation quality, out ArgumentOperationKind kind, bool record)
     {
-        (adapted, kind) = (actual, ArgumentOperationKind.Value);
-        return part.Node is { } node && this.TryPairReceiver(node, fixedPattern, actual, scope, projection, out adapted, out kind, record);
+        (adapted, quality, kind) = (actual, ArgumentAdaptation.Exact, ArgumentOperationKind.Value);
+        return part.Node is { } node && this.TryPairReceiver(node, fixedPattern, actual, scope, projection, out adapted, out quality, out kind, record);
     }
 
     private bool TryPayloadProjection(in ArgumentPart part, BoundType pattern, BoundType actual, BindingScope scope, out BoundType result)
@@ -153,14 +153,6 @@ public sealed partial class Binding
     // The binder's steps over a part; a prepared input arrives resolved, awaits nothing and takes no step.
     private bool PrepareArgument(in ArgumentPart part, BindingScope scope, FunctionGroup group, bool callableContext)
         => part.Node is not { } node || this.PrepareArgument(node, scope, group, callableContext);
-
-    private void PrepareWaitingCases(in ArgumentPart part, BindingScope scope)
-    {
-        if (part.Node is { } node)
-        {
-            this.PrepareWaitingCases(node, scope);
-        }
-    }
 
     private void CompleteUnselectedPart(in ArgumentPart part, InvocationKoto call, BindingScope scope)
     {

@@ -92,7 +92,7 @@ public class AtOperationTest
     [InlineData(Properties + "var h = H.init()\nlet a = h.c@exchange(2)", "InvalidAssignment_Kd: h.c")]
     [InlineData(Properties + "var h = H.init()\nlet a = h.stored@exchange(2)", "InvalidAssignment_Kd: h.stored")]
     [InlineData("contract Counted\n    property item: i32 has get, set\nfunc reset<T>(x: uniq/T) -> i32\n    T is Counted\n    return x.item@exchange(0)" + Main, "InvalidAssignment_Kd: x.item")]
-    [InlineData("struct B\n    var p: raw{own}/i32\n    public init() => self.p = null\n    public func f(self: uniq/Self) -> raw/i32 => self.p@exchange(null)" + Main, "UnsafeBlockRequired_Kd: self.p@exchange")]
+    [InlineData("struct B\n    var p: raw/i32\n    public init() => self.p = null\n    public func f(self: uniq/Self) -> raw/i32 => self.p@exchange(null)" + Main, "UnsafeBlockRequired_Kd: self.p@exchange")]
     [InlineData("func f()\n    var a: raw/i32 = null\n    let p: raw/(raw/i32) = a@raw\n    let o = *p@exchange(null)" + Main, "UnsafeBlockRequired_Kd: *p")]
     [InlineData("var x: i32 = 1\nlet o = x@exchange(\"a\")", "NoApplicableOverload_Kd: x@exchange(\"a\")")]
     [InlineData("func f()\n    var a: i32 = 1\n    var r = a@uniq\n    let o = r@exchange(5)" + Main, "NoApplicableOverload_Kd: r@exchange(5)")]

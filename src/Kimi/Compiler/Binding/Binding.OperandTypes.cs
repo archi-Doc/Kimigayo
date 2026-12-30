@@ -135,7 +135,7 @@ public sealed partial class Binding
     // Types of its typed parts stand at their places wherever they agree with `terminal` in structure (PlaceType).
     private BoundType? OriginsAside(Koto operand, BoundType? terminal)
     {
-        if (terminal is not { CarriesAnyOrigin: true })
+        if (terminal is not { CarriesOrigin: true })
         {
             return terminal;
         }
@@ -195,7 +195,7 @@ public sealed partial class Binding
         var rightWaits = second is not null && !shift && right is null && this.Deferred(second);
         if (!leftWaits && !rightWaits)
         {
-            if (right is not null && ReferenceEquals(decision.ExpectedOperand, second) && decision.Counterpart is { CarriesAnyOrigin: false } counterpart)
+            if (right is not null && ReferenceEquals(decision.ExpectedOperand, second) && decision.Counterpart is { CarriesOrigin: false } counterpart)
             {
                 right = this.ReadReferent(second!, this.BindNode(second!, scope, counterpart)); // Its misfit there is its own record.
             }

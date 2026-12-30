@@ -15,8 +15,7 @@ namespace Kimi.Compiler;
 //   count (OriginPart) and the row sink of a reader of a comparison's region conjuncts (CallableInstance.Rows: its root comparisons
 //   take it, a nested one inherits its enclosing comparison's; none: such a conjunct is not proven).
 // - Outputs: whether the relation holds and, when it does not, its first failure where the walk found it (ComparisonFailure), which the
-//   reader that records the failure takes from the walk that decided, with the components down to the failure that ended it
-//   and whether it is that part's own shape (ComponentPath); a recording root's walk (FitsTypeAt's, CheckTypeUse's, JudgeCallFit's) also
+//   reader that records the failure takes from the walk that decided; a recording root's walk (FitsTypeAt's, CheckTypeUse's, JudgeCallFit's) also
 //   keeps one fact per failing position (comparisonFacts, design-r2 Amendment 1 A2), one RelationPart per part it walks outside every
 //   Callable comparison and one RelationPosition per differing Origin position of such a part, in walk order, from which its reader
 //   forms its rows without walking again (DECISIONS R7-M234); a relation of shared parts that it meets again adds a part alone
@@ -128,69 +127,6 @@ public sealed partial class Binding
             this with { Path = this.Path | ((ulong)step << (8 * this.Depth)), Depth = (byte)(this.Depth + 1) };
     }
 
-    // SPEC 3.8: the components from a walk's root down to its failure, outside Function Types: one byte per component (n + 1), the
-    // outermost lowest: a Tuple's element, a constructed Type's argument, an array's element, a layer's target. None (0) where the
-    // failure is the root's own; a Function Type's comparison publishes none below it (its members are ComparisonFailure.Path's).
-    // The path holds the eight outermost steps (a deeper one is shifted out), and a component beyond the 254th publishes none
-    // below it. Shape: the failure is the own shape of the part the steps reach (SameShape: its kind, Semantics, symbol, lengths or
-    // arity), not a failure inside it; a path that loses a step loses it (G812 ruling 116).
-    internal readonly record struct ComponentPath(ulong Path, bool Shape)
-    {
-        // A failure at the root's own shape.
-        internal static readonly ComponentPath AtShape = new(0, true);
-
-        // The path as the enclosing part sees it: within its component `index`.
-        internal ComponentPath Within(int index)
-            => index >= 0xFF ? default : new((this.Path << 8) | (uint)(index + 1), this.Shape && (this.Path >> 56) == 0);
-
-        // The path as the part `outer` names sees it: within each of `outer`'s steps, its innermost first.
-        internal ComponentPath Within(ComponentPath outer)
-        {
-            var steps = 0;
-            for (var rest = outer.Path; rest != 0; rest >>= 8)
-            {
-                steps++;
-            }
-
-            var path = this;
-            for (var k = steps - 1; k >= 0; k--)
-            {
-                path = path.Within((int)((outer.Path >> (8 * k)) & 0xFF) - 1);
-            }
-
-            return path;
-        }
-
-        // The part of `type`, a Type whose formation gave the compared shape, that the path names (false: none): its component at
-        // each step, as far as formation keeps the components in their positions (a Tuple, a constructed Type, an array, a written
-        // layer; not a pair application, whose case decides whether it is a layer). A failure at the shape of a part that formation
-        // keeps is that shape's, which no binding changes (G812 ruling 116): the part forms no Type (`member` null).
-        internal bool Names(BoundType type, out BoundType? member)
-        {
-            member = type;
-            var path = this.Path;
-            for (; path != 0 && KeepsComponents(member); path >>= 8)
-            {
-                var step = (int)(byte)path;
-                if (step == 0 || step > member.Components.Count)
-                {
-                    member = null;
-                    return false;
-                }
-
-                member = member.Components[step - 1];
-            }
-
-            var shape = path == 0 && this.Shape && KeepsComponents(member);
-            var named = shape || !ReferenceEquals(member, type);
-            member = shape || !named ? null : member;
-            return named;
-        }
-
-        private static bool KeepsComponents(BoundType type)
-            => type.Kind is BoundTypeKind.Tuple or BoundTypeKind.Constructed or BoundTypeKind.Array or BoundTypeKind.FixedArray or BoundTypeKind.Semantics;
-    }
-
     // SPEC 15.6.1, 23.1.2 (DECISIONS R7-M234): one part of a recording root's walk outside every Callable comparison, as a walk rooted
     // at it would answer it: the pair in the fit's orientation with its variance composed down to it (SPEC 15.3.5), whether the relation
     // holds there, whether a position in it leaves its row although it held (fitLeavesRows), its first failure (a structural one where the
@@ -268,7 +204,6 @@ public sealed partial class Binding
         private ComparisonFailure limit; // the first limit of the Callable comparison being walked (PastLimit)
         private bool ended;
         private int comparisons; // the Callable comparisons run so far (RelateOnce)
-        private ComponentPath components;
         private bool formed; // whether the root's pair was formed (J3: only the root forms; its parts are parts of formed Types)
         private bool metOpenSlot;
         private bool scoped; // whether the root is a comparison's (CallableInstance.Scope)
@@ -302,10 +237,6 @@ public sealed partial class Binding
 
         // The first failure of the walk's last false answer.
         internal readonly ComparisonFailure Failure => this.facts is { } kept && kept.Count > this.start ? kept[this.start] : this.failure;
-
-        // The components down to the failure that ended the walk's last false answer (ComponentPath): a failure the walk went on
-        // past (a recording root's, outside every Callable comparison) adds no step.
-        internal readonly ComponentPath FailedComponents => this.components;
 
         // PLAN G924 AF-3b v3-A (ArgFlow ruling 151 B-a): whether the walk held a part against an open atom (Binding.OpenSlots), which an
         // identity question reads: such a pair holds for a fit and is identical for none (SPEC 10.8 Unbound slots). A reference-equal
@@ -457,7 +388,7 @@ public sealed partial class Binding
         {
             var (sub, sup) = Oriented(actual, expected, variance);
             var key = (sub, sup, variance == OriginVariance.Invariant);
-            var free = this.part == OriginPart.Everywhere || (!sub.CarriesAnyOrigin && !sup.CarriesAnyOrigin);
+            var free = this.part == OriginPart.Everywhere || (!sub.CarriesOrigin && !sup.CarriesOrigin);
             var once = (free || this.part == OriginPart.Structural) && sub.Components.Count != 0 && !this.Discharged(sub, sup);
             if (once && this.owner.fittingParts.TryGet(key, this.fitQuery, out var under) && under.Same(instance))
             {
@@ -515,9 +446,9 @@ public sealed partial class Binding
             this.owner.relationVisits++;
             var (sub, sup) = Oriented(actual, expected, variance);
             var invariant = variance == OriginVariance.Invariant;
-            if (this.Discharged(sub, sup) || sub.Kind == BoundTypeKind.Open || sup.Kind == BoundTypeKind.Open)
+            if (this.Discharged(sub, sup))
             {
-                return true; // DECISIONS BU-240 (rule W): a position a split binding decides holds without a record, judged case by case.
+                return true;
             }
 
             if (IsOpenAtom(sub) || IsOpenAtom(sup))
@@ -543,7 +474,6 @@ public sealed partial class Binding
             if (sub.Kind == BoundTypeKind.Primitive || sup.Kind == BoundTypeKind.Primitive || !this.SameShape(sub, sup))
             {
                 _ = this.End(instance, actual, expected);
-                this.components = ComponentPath.AtShape; // The failure is this part's own shape.
                 return false;
             }
 
@@ -645,7 +575,6 @@ public sealed partial class Binding
                 }
 
                 _ = !this.ended && this.Keep(this.failure, instance);
-                this.components = default;
                 return false;
             }
 
@@ -653,8 +582,7 @@ public sealed partial class Binding
             for (var i = 0; i < actualParts.Types.Count; i++)
             {
                 // SPEC 15.3.5: a part's variance is PartVariance's, the canonical table, read in this walk's relation context (`use`,
-                // `instance`), composed with this position's; an Open mark's parts are never walked (Relate stops on it) (B's rulings
-                // (m), (z15)).
+                // `instance`), composed with this position's (B's rulings (m), (z15)).
                 var position = ComposeVariance(variance, this.owner.PartVariance(sub, i, this.binding, this.use, instance));
                 if (position != OriginVariance.Invariant && this.part != OriginPart.Everywhere && KeepsQuantification(sub, i) &&
                     !this.owner.OneButForFreeOrigins(subParts.Types[i], supParts.Types[i], this.owner.RelationScope(this.use, instance) ?? this.owner.ModuleScope(sub.Symbol!.Declaration)))
@@ -674,7 +602,7 @@ public sealed partial class Binding
 
                 if (!fits && instance.Scope is { } scope && (this.owner.HeldSide(sub, false, scope) || this.owner.HeldSide(sup, false, scope)))
                 {
-                    (fits, this.failure, this.components) = (true, default, default); // SPEC 8.2.3, 8.3.3 Limits: they differ in Origins alone, and what each names is not known.
+                    (fits, this.failure) = (true, default); // SPEC 8.2.3, 8.3.3 Limits: they differ in Origins alone, and what each names is not known.
                 }
 
                 if (!fits)
@@ -682,7 +610,6 @@ public sealed partial class Binding
                     holds = false;
                     if (!this.Goes(instance))
                     {
-                        this.components = this.components.Within(i);
                         return false;
                     }
                 }
@@ -753,7 +680,6 @@ public sealed partial class Binding
         private bool Fail(in ComparisonFailure failure)
         {
             this.failure = failure;
-            this.components = default;
             return false;
         }
 
@@ -766,7 +692,6 @@ public sealed partial class Binding
         private bool Keep(in ComparisonFailure failure, in CallableInstance instance)
         {
             this.failure = failure;
-            this.components = default;
             if (!this.Goes(instance))
             {
                 return false;

@@ -114,12 +114,12 @@ internal sealed partial class TyCtxt
     // Whether two Types agree in every part of their own layer but their Origin and Origin arguments, which each identity compares in
     // its own way (exactly, modulo open Origins, except omitted ones). The Name is a primitive's whole layer (SPEC 3.1, 3.8: `i32` and
     // `i64`, `Wrapping<T>` and `T` differ), and a part of any other layer its Symbol or Kind already decides; their contexts are one
-    // (SameContext). A raw layer's Origin is compared here: no identity treats it as open, omitted or inferred (DECISIONS BU-24).
+    // (SameContext).
     internal bool SameExceptOrigins(BoundType a, BoundType b)
         => a.Kind == b.Kind && ReferenceEquals(a.Symbol, b.Symbol) && a.Name == b.Name && a.Semantics == b.Semantics && a.Length == b.Length &&
             ReferenceEquals(a.LengthExpression, b.LengthExpression) && this.SameContext(a, b) &&
             a.LengthArguments.AsSpan().SequenceEqual(b.LengthArguments) && a.Components.Count == b.Components.Count &&
-            a.OriginArguments.Count == b.OriginArguments.Count && ReferenceEquals(a.RawOrigin, b.RawOrigin);
+            a.OriginArguments.Count == b.OriginArguments.Count;
 
     // SPEC 6.1.3, 8.13.1, 8.13.3 (DECISIONS R7-M153, BU-60): the one producer of a holder's instance from an instance of a definition
     // nested in it at any depth (Chain), or of the function whose closed key selects the holder (Implementation: a specialization

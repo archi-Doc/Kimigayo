@@ -10,7 +10,7 @@ A directive selects whole items of the list that contains it:
 
 | Surrounding list | Items a directive may select |
 | --- | --- |
-| SourceDocument root | Source declarations, source-local aliases and the executable items allowed there |
+| SourceDocument root | Source declarations, opening aliases and the executable items allowed there |
 | group, rootgroup, struct body | The Container items allowed by that kind |
 | enum body | Enum Cases, functions, computed members, Constraints, associated-Type specifications |
 | contract body | Requirements, associated-Type declarations, Constraints |
@@ -136,7 +136,7 @@ Excluded syntax receives every source check of selected syntax and no semantic c
 - **Checked everywhere:** encoding, tokens, layout and grammar; modifier, Attribute and directive placement; nonempty bodies ([§14.2.1](14-control-flow.md#1421-body-forms)); placement rules (below); Condition validation.
 - **Checked only in selected syntax:** selection, Names, Types, ownership, Attribute resolution, count and uniqueness rules, declaration merging, documentation association and all later compilation.
 
-Placement rules are judged in source order before selection, over selected and excluded items alike: aliases precede ordinary declarations and executable items ([§18.2.1](18-modules-and-dependencies.md#1821-forms-and-targets)), and Constraints and Origin clauses stay in a leading region ([§7.5](07-functions-and-callable-values.md#75-function-constraints), [§11.6](11-properties.md#116-property-types-and-origins), [§15.3.3](15-ownership-and-lifetime-analysis.md#1533-declaration-attached-relations)). A directive is not an item; the items in its targets and arms count by their own kinds. Count and uniqueness rules, such as no duplicate declarations and at least one enum Case, apply after selection to selected items only. The nonempty-body rule is a source rule: a body whose items are all excluded remains valid.
+Placement rules are judged in source order before selection, over selected and excluded items alike: opening aliases precede every item but named aliases ([§18.2.1](18-modules-and-dependencies.md#1821-forms-and-targets)), and Constraints and Origin clauses stay in a leading region ([§7.5](07-functions-and-callable-values.md#75-function-constraints), [§11.6](11-properties.md#116-property-types-and-origins), [§15.3.3](15-ownership-and-lifetime-analysis.md#1533-declaration-attached-relations)). A directive is not an item; the items in its targets and arms count by their own kinds. Count and uniqueness rules, such as no duplicate declarations and at least one enum Case, apply after selection to selected items only. The nonempty-body rule is a source rule: a body whose items are all excluded remains valid.
 
 Source checks read no Condition value, so a lexical, grammar, placement or Condition error in a non-generated SourceDocument occurs in every Compilation of its module; a diagnostic in excluded syntax has the same code and primary location as in selected syntax. Excluded syntax contributes no declaration, item, Constraint or Attribute.
 

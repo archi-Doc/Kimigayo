@@ -173,36 +173,30 @@ public sealed partial class Binding
     // ItemForm's closing: `declared` with each Origin that `function`'s signature quantifies as `closed`; `open`: its Containers' too.
     private BoundType ClosedDeclaration(BoundType declared, FunctionKoto function, BoundOrigin closed, bool open)
     {
-        var summary = this.SummaryOf(declared);
-        var bound = summary.Nodes.Length + summary.RawNodes.Length;
-        if (bound == 0)
+        var nodes = this.SummaryOf(declared).Nodes;
+        if (nodes.Length == 0)
         {
             return declared;
         }
 
-        var own = this.originScratch.Rent(bound);
-        var images = this.originScratch.Rent(bound);
+        var own = this.originScratch.Rent(nodes.Length);
+        var images = this.originScratch.Rent(nodes.Length);
         try
         {
             var body = EnclosingBody(function);
-            var count = Collect(summary.RawNodes, Collect(summary.Nodes, 0));
+            var count = 0;
+            foreach (var atom in nodes)
+            {
+                if (atom is { Kind: not (OriginKind.Static or OriginKind.Intersection), Binder: not FunctionTypeKoto, Declaration: { } declaration } &&
+                    (IsWithin(declaration, function) || (open && declaration is DeclarationContainerKoto && IsWithin(function, declaration) && (body is null || !IsWithin(body, declaration)))))
+                {
+                    own[count++] = atom;
+                }
+            }
+
             images.AsSpan(0, count).Fill(closed);
             return count == 0 ? declared
                 : this.SubstituteSignature(declared, function, new PerCallImages([], null, null, own.AsSpan(0, count), images.AsSpan(0, count)));
-
-            int Collect(BoundOrigin[] nodes, int count)
-            {
-                foreach (var atom in nodes)
-                {
-                    if (atom is { Kind: not (OriginKind.Static or OriginKind.Intersection), Binder: not FunctionTypeKoto, Declaration: { } declaration } &&
-                        (IsWithin(declaration, function) || (open && declaration is DeclarationContainerKoto && IsWithin(function, declaration) && (body is null || !IsWithin(body, declaration)))))
-                    {
-                        own[count++] = atom;
-                    }
-                }
-
-                return count;
-            }
         }
         finally
         {
