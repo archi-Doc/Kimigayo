@@ -1769,3 +1769,10 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G2599** by Q-1773 (W-748, DECISIONS R7-M858): each instance's stored Types are kept once.
   - **G1158** by Q-1773 (W-748, DECISIONS R7-M858): `OwnLayers`, `PlaceKeys` and `HoldStep.Unsupported` are gone.
   - **G1366** by Q-1773 (W-748, DECISIONS R7-M858): `MirTypes.HoldsLoans` is gone, so one publisher is left, `Binding.CanCarryLoan`.
+  - **G3363** by Q-1822 (W-748, DECISIONS R7-M841): its programs are accepted, their INVALID twins (`2u-s4`, `2e-s4`) are refused.
+  - **G3364** by Q-1822 (W-748, DECISIONS R7-M841): as G3363.
+  - **G3374** by Q-1822 (W-748, DECISIONS R7-M841): as G3363; the regression of valid programs is gone.
+  - **G886** by Q-1822 (W-748, DECISIONS R7-M841): the split that no Type formed is gone; what is left for a Constraint on a pair's target is G4140.
+  - **G1183** by Q-1822 (W-748, DECISIONS R7-M841): `f(u0@move, mk2(mk6()), stop())` gives `UnboundTypeArgument_Kd` at `mk6()` (`artifacts/units/g3374/q/g1183-i`).
+  - **G1350** by Q-1822 (W-748, DECISIONS R7-M841): the call with one part that fails at the layer has that part's record, as over a Type parameter (`artifacts/units/g3374/q/g1350-{i,x,c}`).
+  - **G1019** by Q-1822 (W-748, DECISIONS R7-M841): its programs have the records of their closed twins (`artifacts/units/g3374/q/g1019-{xd2,xd2o,wr1,wr1o}`).

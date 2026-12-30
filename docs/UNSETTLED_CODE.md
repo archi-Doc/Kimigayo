@@ -2487,3 +2487,29 @@ public func main()
 - **Today:** `Unsupported_Kd` at the specialization. Before Q-1773 it was accepted where the owner's raw Field had the mark `raw{own}`, and refused so where it had none.
 - **Cause:** what a specialization keeps is still asked of the old retention (`Binding.SpecializationBound`; PLAN G3008), which sees nothing behind a raw layer.
 - **Why it is not fixed:** nobody can say in one line what a specialization over a view of a view, or over this chain of holders, is for. No harm. With `Raw.Ref<X>{a}` in the place of the two Fields it is accepted, and so are the 18 plainer forms that were tried with the two Fields apart or none (`s.list`, `s2.list`).
+
+## UC117 An overloaded call whose first candidate fits only through a pair whose `s` the argument does not tell
+- **Program:** (`artifacts/units/g3374/lab/h-plain`)
+  ```kimi
+  struct Box
+      public init() => ()
+  func h<s/W>(m: s/W, n: s/Box) -> i32
+      s is owner or raw
+      return 0
+  func h<X, Y>(m: X, n: Y) -> i32
+      return 1
+  func call<X>(u: X, b: Box) -> i32 => h(u@move, b@move)
+  ```
+  The same with a function as the second argument (`lab/take-plain`: `take(u@move, put3<X>)` beside `take<Z, F>(z: Z, f: F)`) and with a literal (`lab/g-one`).
+- **Right by SPEC:** open. `s` is the outer Semantics of `X`, which no premise fixes, so whether `Box` fits `s/Box` is unproven. By 10.8 such a fit does not hold and the candidate drops out: `h<X, Y>` is the call's. By 10.1 an unproven candidate is "never dropped": the call is ambiguous. A blind reader took the second for three of four such calls (.75 to .78) and was split on the fourth.
+- **Today:** the second candidate is selected (dev d883725b0), and since Q-1822 also where a caller's pair target stands for `X` (it was `Unsupported_Kd`). The same calls are ambiguous where the type of the first argument is known (`lab/take-i32`) or the first candidate has no pair (`lab/h-W`).
+- **Cause:** `IsSource` (Binding.CallSlots.cs) compares the two layers that the evidence forms and refuses the part where they are two Types; it knows no "unproven".
+- **Why it is not fixed:** nobody writes two functions of one name of which one is for a pair whose Semantics the caller leaves open. No harm is known: the function that is selected takes its arguments as they are.
+
+## UC201 A caller's premise on one application of a family, asked by a callee's layer over that family
+
+- **Program:** `artifacts/units/g3374/mend/p/{ln-call-v,ln-all-v}`: the caller states `Y.Lent{c} is ref{c}/i32`; the callee has a layer `s/..` over `T.Lent{a}`.
+- **Right by SPEC:** valid (the author's label).
+- **Today:** `NoApplicableOverload_Kd`, a false Language record; `PrerequisiteUnavailable_Kd` before Q-1822.
+- **Cause:** a layer's selector is made for the family without its Origins, where no declaration but a premise says the Type (DECISIONS R7-M841).
+- **Why it is not fixed:** contrived; the selector would have to keep the Origins of a family's application, two heads for one Semantics. No harm.
