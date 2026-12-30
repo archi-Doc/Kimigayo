@@ -40,6 +40,145 @@ public sealed class MirPublicationTest
     public static TheoryData<byte, string, string> SiteFacts
         => [.. FactRows.Value.Where(static x => x.Related is not null).SelectMany(static x => x.Kinds.Select(k => ((byte)k, MirAnalysisTest.Names(x.Related![0]).Single(), x.Related![1])))];
 
+    // The programs of ARejectedPartHasNoBrokenContract: what each has wrong with its SPEC rule, its text and its records.
+    public static TheoryData<string, string, string> RejectedParts => new()
+    {
+        {
+            "three counters are set at once (13.7.1)",
+            """
+            func reset() -> i32
+                var a = 0
+                var b = 0
+                var c = 0
+                a = b = c = 1
+                return a + b + c
+            public func main() => ()
+            """,
+            "TypeMismatch_Kd: a = b = c = 1"
+        },
+        {
+            "a label stands before a declaration (14.4)",
+            """
+            func f() -> i32
+                label start: let n = 1
+                return n
+            public func main() => ()
+            """,
+            "LabelTargetExpected_Kd: label start: let n = 1"
+        },
+        {
+            "an item's associated Type is mistyped (9.7)",
+            """
+            contract Source
+                associate Item
+            struct Count
+                Self is Source
+                associate Item is i23
+            func use(x: Option<Count.(Source).Item>) -> Option<i32>
+                let y = try x@move
+                return .Some(1)
+            public func main() => ()
+            """,
+            "UnresolvedBinding_Kd: associate Item is i23"
+        },
+        {
+            "a digit too many follows the target (F.9.1)",
+            """
+            struct Counter
+                public var stored: i32
+                public var count: i32
+                    get() => self.stored
+                    set(value: i32) => self.stored = value
+            func f(counter: uniq/Counter)
+                ((counter.count) 2) += 1
+            public func main() => ()
+            """,
+            "ExpectedSyntax_Kd: ((counter.count) 2) += 1"
+        },
+        {
+            "a struct says twice what its end does (6.1.2)",
+            """
+            struct File
+                var n: i32
+                public init() => self.n = 1
+                drop => Console.writeLine("closed")
+                drop => Console.writeLine("closed again")
+            public func main() => ()
+            """,
+            "DuplicateBinding_Kd: drop => Console.writeLine(\"closed again\")"
+        },
+        {
+            "a drop stands in a conformance's block (8.8.1)",
+            """
+            contract Closable
+            struct Handle<T>
+                var value: T
+                public init(value: T) => self.value = value@move
+                Self is Closable when T is Copy
+                    drop => Console.writeLine("closed")
+            public func main() => ()
+            """,
+            "InvalidConstraint_Kd: drop => Console.writeLine(\"closed\")"
+        },
+        {
+            "the base is not open (6.2.2)",
+            """
+            struct Animal
+                public init() => ()
+                public func age(self) -> i32 => 1
+            struct Dog : Animal
+                public init() : base() => ()
+                public func next(self) -> i32 => self.age() + 1
+            public func main() => ()
+            """,
+            "InvalidTypeFormation_Kd: struct Dog : Animal"
+        },
+        {
+            "a tag's two conformances to one Contract (8.9.1)",
+            """
+            contract Keyed
+                associate Key
+            struct Tag<N, V>
+                public init() => ()
+                Self is Keyed when N is i32
+                    associate Keyed.Key is V
+                Self is Keyed when N is string
+                    associate Keyed.Key is i32
+            struct Cell<Q>
+                Q is Keyed
+                public var key: Q.Key
+                public init(key: Q.Key) => self.key = key@move
+            func store<S, N>(cell: uniq/S, key: i32)
+                N is i32
+                S is Cell<Tag<N, i32>>
+                cell@follow.key = key
+            public func main() => ()
+            """,
+            "DuplicateBinding_Kd: Self is Keyed when N is string"
+        },
+        {
+            "a directive among a match's arms (19.1, 9.5)",
+            """
+            func sign(number: i32) -> i32
+                match numbr
+                    #if os == "windows"
+                        _ => 1
+            public func main() => ()
+            """,
+            "UnresolvedBinding_Kd: match numbr | MisplacedSyntax_Kd: #if os == \"windows\""
+        },
+        {
+            "an endless loop has an exit (14.9.2)",
+            """
+            func serve(stopped: bool)
+                let done: Never = loop
+                    if stopped => exit 1
+            public func main() => ()
+            """,
+            "TypeMismatch_Kd: if stopped => exit 1"
+        },
+    };
+
     // Design 3.2: a located problem (a record class, or a code of category Unsupported, Resource or Internal without Arguments) is keyed by
     // its location, so one at each sibling of a for expansion is one record at the loop.
     [Fact]
@@ -176,6 +315,15 @@ public sealed class MirPublicationTest
         var error = Assert.Single(Errors(c));
         Assert.Equal(("InternalInvariant_Kd", "return total"), (error.Code, error.Text));
     }
+
+    // SPEC 23.1.2 (DECISIONS R5-M151; PLAN G1475, G1793, G3273, G3760): in a program that Binding rejects, a broken contract that MIR meets
+    // rests on the rejected part, so only Binding's record is published. One everyday program a kind of construction record, validator
+    // finding and A1's broken invariant (RejectedParts), each with a published InternalInvariant_Kd beside its record before
+    // MirReport.BindingIncomplete.
+    [Theory]
+    [MemberData(nameof(RejectedParts))]
+    public void ARejectedPartHasNoBrokenContract(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
     // Design 3.3 (DIAGNOSTICS' A6 fact tables, SiteFacts; Z21): a fact naming a site is a related location with its role and wording.
     [Theory]

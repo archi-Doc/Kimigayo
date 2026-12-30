@@ -126,8 +126,8 @@ internal sealed class MirProgram
     /// <summary>Gets the version's row of the demand table.</summary>
     internal Phase Demands { get; private set; } = Phase.Sealed;
 
-    /// <summary>Gets the validator's findings, which Compilation's <c>PublishMirRecords</c> publishes as <c>InternalInvariant_Kd</c> after
-    /// the merged problems (DECISIONS R5-M185): the library segment's first, its program pass's included, then the program's.</summary>
+    /// <summary>Gets the validator's findings, each a construction record of the report too (<see cref="Found"/>): the library segment's
+    /// first, its program pass's included, then the program's.</summary>
     internal List<MirFinding> Findings { get; } = [];
 
     /// <summary>Gets the records and problems of this version: the construction and collection records (<see cref="Report"/>) and the
@@ -301,16 +301,26 @@ internal sealed class MirProgram
     /// <summary>Records a construction or collection record at its location, a ControlFlow problem of every view, once per class, code and
     /// location however many bodies or items meet it (MirReport's key).</summary>
     /// <param name="site">The syntax.</param>
-    /// <param name="code">For construction an Unsupported form, the expansion limit or a broken HIR contract (DECISIONS R4-M61); for
+    /// <param name="code">For construction an Unsupported form, the expansion limit or a broken HIR or IR contract (DECISIONS R4-M61); for
     /// collection a code of the checked set's records (InstanceCollector).</param>
     /// <param name="recordClass">The record's class, its body value.</param>
     /// <param name="facts">Its facts: a collection record's typed fact where it fails (the collector's height limit, R7-T1), or none.</param>
     internal void Report(SourceRef site, DiagnosticCode code, MirRecordClass recordClass = MirRecordClass.Construction, ReadOnlySpan<ProblemFact> facts = default)
         => this.Problems.Add(new(code, DiagnosticRequirement.ControlFlow, site, (int)recordClass, MirProblem.NoBodyViews), facts);
 
+    /// <summary>Records the validator's latest findings: each broken IR contract a construction record at its subject.</summary>
+    /// <param name="from">The index in <see cref="Findings"/> of the first one.</param>
+    internal void Found(int from)
+    {
+        for (; from < this.Findings.Count; from++)
+        {
+            this.Report(this.Findings[from].Subject, DiagnosticCode.InternalInvariant_Kd);
+        }
+    }
+
     /// <summary>Gets the rows of a record class in the order they were first recorded, the one path to them: the construction records, an
     /// Unsupported form's <c>Unsupported_Kd</c> (plan 6.2), the expansion limit's <c>ExpansionLimit_Kd</c> (Resource) and a
-    /// broken HIR contract's <c>InternalInvariant_Kd</c>, or the collection records of the checked set; enumerating allocates nothing.</summary>
+    /// broken HIR or IR contract's <c>InternalInvariant_Kd</c>, or the collection records of the checked set; enumerating allocates nothing.</summary>
     /// <param name="recordClass">The class.</param>
     /// <returns>The rows.</returns>
     internal RecordRows Records(MirRecordClass recordClass) => new(this.Problems, recordClass);
