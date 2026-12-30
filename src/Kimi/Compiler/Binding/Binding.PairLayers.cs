@@ -133,8 +133,8 @@ public sealed partial class Binding
     // readers are the entries of a Type into a scope: where it is written (BindType, and Written for a Signature as written), where it is read there
     // (ContractTypeCore) and where a call forms a callee's layer under the caller's pair (LayerUnder). A Type written in an outer scope, where the binder
     // is open, is read again in one whose premises hold more: a member's or a requirement's (DeclaredImage), a conformance path's reference (ReferenceOf),
-    // a premise (ReadsView). What a slot took apart before that stays so: LimitSplits records it, but in a base or a parent bound before a supplied
-    // premise it does not yet.
+    // a premise (ReadsView), a base's argument (ComputeInheritedConformances). What a slot took apart before that stays so: LimitSplits records it, and
+    // ReadsParentsOtherwise a conformance whose parents were taken from it.
     private BoundType WithoutOwnerLayer(BoundType type, BindingScope scope)
         => type.Kind == BoundTypeKind.SemanticsApplication && this.IsItsTarget(type, scope, out var target) ? target : type;
 

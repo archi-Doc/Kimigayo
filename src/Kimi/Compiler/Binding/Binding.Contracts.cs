@@ -819,6 +819,11 @@ public sealed partial class Binding
                     // The Contract is the location: its base references are read only where BuildContract binds them (R7-N2a).
                     this.RecordAccess(contract, shape.Ancestors[i], null);
                 }
+
+                if (this.ReadsParentsOtherwise(shape.Ancestors[i], shape.Symbol, scope))
+                {
+                    this.Record(contract, BindingRequirement.Unsupported, []);
+                }
             }
 
             foreach (var members in shape.MembersByName.Values)

@@ -377,7 +377,9 @@ public partial class CallOriginRelationTest
                 string.Concat(Enumerable.Range(0, n).Select(i => $"    let r{i} = {call}\n")) + Main);
             Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
             var valid = true;
-            var allocated = AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete);
+
+            // Under load one allocation of up to 6.8 KB may stand in a window beside the calls' (PLAN G4017): a count that is compared is the least of three windows.
+            var allocated = Enumerable.Range(0, conditions ? 3 : 1).Min(_ => AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete));
             Assert.True(valid);
             return allocated;
         }
