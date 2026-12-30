@@ -1968,22 +1968,25 @@ public sealed partial class RetentionTest
     }
 
     // SPEC 15.6.4, 8.2.3 (R7-M697): a callable that is handed on lends by its own signature at the Types that its premises make one, at any depth.
-    // `look` takes `ref/Slot<A>`: past the shared layer nothing is kept, so y is free where Slot<A> only gives what it holds (ho-abs-v), and where it
-    // takes an A too (`takes`), the signature relates s with y, whether or not a body does it (in-two-i). in-nine-i and its valid twin have a second
-    // premise beside it, the crossed chain of nine levels: what in-twok-i had from a Contract that supplied itself, an error at its declaration now.
+    // `look` takes `ref/Slot<A>`: past the shared layer nothing is kept, also where Slot<A> has a function that takes an A (`takes`), for a Function value only
+    // hands on what it is given (DECISIONS Q130, BU-313). Through `uniq/Slot<A>` a callable may leave y in the slot, whether or not a body does it (un-two-i).
+    // The rows of nine have a second premise beside it, the crossed chain of nine levels: what in-twok-i had from a Contract that supplied itself, an error
+    // at its declaration now.
     [Theory]
-    [InlineData("ho-abs-v", false, false, "")]
-    [InlineData("in-two-i", true, false, "ComparisonLoanConflict_Kd y@follow = 5")]
-    [InlineData("ho-nine-v", false, true, "")]
-    [InlineData("in-nine-i", true, true, "ComparisonLoanConflict_Kd y@follow = 5")]
-    public void AHandedCallableLendsByItsSignatureAtEveryDepth(string name, bool takes, bool beside, string records)
+    [InlineData("ho-abs-v", "ref", false, false, "")]
+    [InlineData("in-two-v", "ref", true, false, "")]
+    [InlineData("un-two-i", "uniq", false, false, "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("ho-nine-v", "ref", false, true, "")]
+    [InlineData("in-nine-v", "ref", true, true, "")]
+    [InlineData("un-nine-i", "uniq", true, true, "ComparisonLoanConflict_Kd y@follow = 5")]
+    public void AHandedCallableLendsByItsSignatureAtEveryDepth(string name, string layer, bool takes, bool beside, string records)
     {
         var (more, given, premise) = beside ? (", U, C, D", ", U, C, D", "    U is Pr<C, D>\n") : (string.Empty, string.Empty, string.Empty);
         var found = MirBorrowsTest.Records(ContractChain.Expand($"{TwoKeys}{(beside ? $"{Crossed}[9]{CrossedEnd}" : string.Empty)}contract Pq<A, B>: H\n" +
             "    Self.(H).I is Fa<A>\n    Self.(H).I.(H).I is Fa<A>\n    Self.(H).I.(H).I is Fb<B>\nstruct Slot<V>\n    public var v: V\n" +
             (takes ? "    public let f: (V) -> i32\n    public init(v: V, f: (V) -> i32)\n        self.v = v@move\n        self.f = f@move\n" : "    public init(v: V) => self.v = v@move\n") +
-            $"func look<T, A, B{more}>(x: ref/Slot<A>, y: B) -> ()\n    T is Pq<A, B>\n{premise}    return\n" +
-            "func call<F, A, B>(x: uniq/Slot<A>, y: B, set: F) -> ()\n    F is Callable<(ref/Slot<A>, B) -> ()>\n    set(x@follow@ref, y@move)\n" +
+            $"func look<T, A, B{more}>(x: {layer}/Slot<A>, y: B) -> ()\n    T is Pq<A, B>\n{premise}    return\n" +
+            $"func call<F, A, B>(x: uniq/Slot<A>, y: B, set: F) -> ()\n    F is Callable<({layer}/Slot<A>, B) -> ()>\n    set(x@follow@{layer}, y@move)\n" +
             $"func use<T, A{more}>(s: uniq/Slot<A>, y: uniq{{origin c}}/i32)\n    T is Pq<A, ref{{c}}/i32>\n{premise}    call(s, y@follow@ref, look<T, A, ref{{c}}/i32{given}>)\n" +
             "    y@follow = 5\npublic func main() => ()\n"));
         Assert.True(records == found, $"{name}: {found}");
