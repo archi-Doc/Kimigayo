@@ -12,8 +12,8 @@ public class SealedObjectFinalizationTest
             public let next: Option<rc/Node>
             public init(next: Option<rc/Node>) => self.next = next@move
             drop => Console.writeLine("node")
-        let tail = Kimi.Intrinsics.makeRc(Node.init(Option<rc/Node>.None))
-        let head = Kimi.Intrinsics.makeRc(Node.init(Option<rc/Node>.Some(tail@move)))
+        let tail = Node.init(Option<rc/Node>.None)@rc
+        let head = Node.init(Option<rc/Node>.Some(tail@move))@rc
         """;
 
     // A Sealed payload's glue destroys its parts, whose handles release the next payload through the same glue (SPEC 16.3.2; package C
@@ -27,14 +27,14 @@ public class SealedObjectFinalizationTest
         {
             "Obj", "struct Node\n    public let name: string\n    public let next: Option<obj/Node>\n" +
             "    public init(name: string, next: Option<obj/Node>)\n        self.name = name@move\n        self.next = next@move\n" +
-            "    drop => Console.writeLine(self.name)\nlet tail = Kimi.Intrinsics.makeObj(Node.init(\"tail\", Option<obj/Node>.None))\n" +
-            "let head = Kimi.Intrinsics.makeObj(Node.init(\"head\", Option<obj/Node>.Some(tail@move)))", 2, 112, "head\ntail\n"
+            "    drop => Console.writeLine(self.name)\nlet tail = Node.init(\"tail\", Option<obj/Node>.None)@obj\n" +
+            "let head = Node.init(\"head\", Option<obj/Node>.Some(tail@move))@obj", 2, 112, "head\ntail\n"
         },
         {
             "Enum", "struct Item\n    public let name: string\n    public init(name: string) => self.name = name@move\n" +
-            "    drop => Console.writeLine(self.name)\nenum List\n    Cons(Item, rc/List)\n    Nil\nlet nil = Kimi.Intrinsics.makeRc(List.Nil)\n" +
-            "let inner = Kimi.Intrinsics.makeRc(List.Cons(Item.init(\"inner\"), nil@move))\n" +
-            "let outer = Kimi.Intrinsics.makeRc(List.Cons(Item.init(\"outer\"), inner@move))", 3, 168, "inner\nouter\n"
+            "    drop => Console.writeLine(self.name)\nenum List\n    Cons(Item, rc/List)\n    Nil\nlet nil = List.Nil@rc\n" +
+            "let inner = List.Cons(Item.init(\"inner\"), nil@move)@rc\n" +
+            "let outer = List.Cons(Item.init(\"outer\"), inner@move)@rc", 3, 168, "inner\nouter\n"
         },
     };
 
@@ -48,7 +48,7 @@ public class SealedObjectFinalizationTest
         // SPEC 16.3.3 (DECISIONS R5-M112, R5-M145): the payload's destructor runs once and its one allocation is released once, natively;
         // the handle glue's direct release is FunctionCodegenTest.AHandlesGlueReleasesItsObject's (R5-M12).
         var source = "struct Item\n    public let value: i32 = 7\n    drop => Console.writeLine(\"drop\")\n" +
-            $"let owner = Kimi.Intrinsics.make{factory}(Item.init())\nrequire owner.value == 7 else => $abort(\"payload\")";
+            $"let owner = Item.init()@{factory.ToLowerInvariant()}\nrequire owner.value == 7 else => $abort(\"payload\")";
         NativeAllocationAudit.WriteFixture("SealedObjectDirect" + factory, source, 1, 1, 20, "drop\n");
     }
 
@@ -62,7 +62,7 @@ public class SealedObjectFinalizationTest
     [InlineData("Arc", "\"value\"", -2, 40)]
     public void TrivialAndStringPayloadsKeepTheirDistinctCleanup(string factory, string value, int drop, int bytes)
     {
-        var source = $"let owner = Kimi.Intrinsics.make{factory}({value})";
+        var source = $"let owner = {value}@{factory.ToLowerInvariant()}";
         NativeAllocationAudit.WriteFixture("SealedObjectPayload" + factory + (drop == -1 ? "Trivial" : "String"), source, 1, 1, bytes);
     }
 
@@ -72,7 +72,7 @@ public class SealedObjectFinalizationTest
     [InlineData("Rc")]
     [InlineData("Arc")]
     public void ZeroSizeStillDestroysTheLogicalPayload(string factory)
-        => NativeAllocationAudit.WriteFixture("SealedObjectZero" + factory, "struct Item\n    drop => Console.writeLine(\"zero\")\n" + $"let owner = Kimi.Intrinsics.make{factory}(Item.init())", 1, 1, 16, "zero\n");
+        => NativeAllocationAudit.WriteFixture("SealedObjectZero" + factory, "struct Item\n    drop => Console.writeLine(\"zero\")\n" + $"let owner = Item.init()@{factory.ToLowerInvariant()}", 1, 1, 16, "zero\n");
 
     [Trait("Purpose", "Allocation")]
     [Fact]
@@ -83,9 +83,9 @@ public class SealedObjectFinalizationTest
                 drop => Console.writeLine("first")
             struct Second
                 drop => Console.writeLine("second")
-            let first = Kimi.Intrinsics.makeObj(First.init())
-            let second = Kimi.Intrinsics.makeRc(Second.init())
-            let clone = Kimi.Intrinsics.clone(second@ref)
+            let first = First.init()@obj
+            let second = Second.init()@rc
+            let clone = second@clone
             """;
         var c = MinimalEmissionTest.Analyze(Source);
         Assert.True(c.Generate(TextWriter.Null), MinimalEmissionTest.Describe(c));
@@ -114,8 +114,8 @@ public class SealedObjectFinalizationTest
         const string Source = """
             struct Item
                 drop => Console.writeLine("item")
-            let child = Kimi.Intrinsics.makeRc(Item.init())
-            let parent = Kimi.Intrinsics.makeObj((child@move, 7))
+            let child = Item.init()@rc
+            let parent = (child@move, 7)@obj
             """;
         NativeAllocationAudit.WriteFixture("SealedObjectNested", Source, 2, 2, 48, "item\n");
     }

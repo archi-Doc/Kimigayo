@@ -368,7 +368,7 @@ public sealed partial class MirBorrowsTest
     [Theory]
     [InlineData("compound", "    x += {1}\n    p.b += x\n")]
     [InlineData("assign", "    p.b = x + {0}\n")]
-    [InlineData("swap", "    Kimi.Intrinsics.swap(q.a@uniq, q.b@uniq)\n    p.b += q.a\n")]
+    [InlineData("swap", "    q.a@swap(q.b@uniq)\n    p.b += q.a\n")]
     [InlineData("match", "    match o\n        .Some(let n) if n > {0} => p.b += 1\n        _ => ()\n")]
     public void AnF8UpdatesWorkGrowsLinearly(string variant, string each)
     {
@@ -384,7 +384,7 @@ public sealed partial class MirBorrowsTest
     public void AWarmF8UpdateAllocatesNothing()
     {
         var c = MirBuildTest.Compile(Prelude + UpdateChainHead + "    x += 1\n    p.b += x\n    x += 1\n    p.b += 1\n    p.b = x\n" +
-            "    Kimi.Intrinsics.swap(q.a@uniq, q.b@uniq)\n    match o\n        .Some(let n) if n > 0 => p.b += 1\n        _ => ()\n    inspect(r)\n");
+            "    q.a@swap(q.b@uniq)\n    match o\n        .Some(let n) if n > 0 => p.b += 1\n        _ => ()\n    inspect(r)\n");
         var program = c.BuildMir();
         var stratum = new Stratum(c.Types);
         Assert.Equal(0, AllocationMeasurement.Measure(() => stratum.Run(program)));

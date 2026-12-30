@@ -43,7 +43,7 @@ func chosen(flag: bool, n: i32) -> i32
         true => a@uniq
         false => b@uniq
     ), n)
-    _ = Kimi.Intrinsics.exchange(if flag => a@uniq else => b@uniq, with: n)
+    _ = (if flag => a@uniq else => b@uniq)@follow@exchange(n)
     return a + b
 func exited(flag: bool, n: i32) -> i32
     var a: i32 = 1

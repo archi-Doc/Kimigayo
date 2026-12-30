@@ -20,16 +20,16 @@ public sealed partial class FunctionCodegenTest
         "        self.name = name@move\n        self.id = id\n    drop => Console.writeLine(\"res\")\n" +
         "struct Mark\n    public init() => ()\n    drop => Console.writeLine(\"mark\")\n" +
         "struct Quad\n    Self is Copy\n    public let a: i64 = 1\n    public let b: i64 = 2\n    public let c: i64 = 3\n    public let d: i64 = 4\n" +
-        "func exchangeQuad(t: uniq/Quad, v: Quad) -> Quad => Kimi.Intrinsics.exchange(t, with: v)\n" +
-        "func exchangeRes(t: uniq/Res, v: Res) -> Res => Kimi.Intrinsics.exchange(t, with: v@move)\n" +
-        "func exchangeMark(t: uniq/Mark) -> Mark => Kimi.Intrinsics.exchange(t, with: Mark.init())\n" +
-        "func exchangeBig(t: uniq/Big, v: Big) -> Big => Kimi.Intrinsics.exchange(t, with: v@move)\n" +
-        "func exchangeInt(t: uniq/i32, v: i32) -> i32 => Kimi.Intrinsics.exchange(t, with: v)\n" +
-        "func exchangeFlag(t: uniq/bool) -> bool => Kimi.Intrinsics.exchange(t, with: false)\n" +
-        "func exchangeText(t: uniq/string) -> string => Kimi.Intrinsics.exchange(t, with: \"new\")\n" +
-        "func swapInt(a: uniq/i32, b: uniq/i32) => Kimi.Intrinsics.swap(a, b)\n" +
-        "func swapBig(a: uniq/Big, b: uniq/Big) => Kimi.Intrinsics.swap(a, b)\n" +
-        "func swapUnit(a: uniq/(), b: uniq/()) => Kimi.Intrinsics.swap(a, b)\n" +
+        "func exchangeQuad(t: uniq/Quad, v: Quad) -> Quad => t@follow@exchange(v)\n" +
+        "func exchangeRes(t: uniq/Res, v: Res) -> Res => t@follow@exchange(v@move)\n" +
+        "func exchangeMark(t: uniq/Mark) -> Mark => t@follow@exchange(Mark.init())\n" +
+        "func exchangeBig(t: uniq/Big, v: Big) -> Big => t@follow@exchange(v@move)\n" +
+        "func exchangeInt(t: uniq/i32, v: i32) -> i32 => t@follow@exchange(v)\n" +
+        "func exchangeFlag(t: uniq/bool) -> bool => t@follow@exchange(false)\n" +
+        "func exchangeText(t: uniq/string) -> string => t@follow@exchange(\"new\")\n" +
+        "func swapInt(a: uniq/i32, b: uniq/i32) => a@follow@swap(b)\n" +
+        "func swapBig(a: uniq/Big, b: uniq/Big) => a@follow@swap(b)\n" +
+        "func swapUnit(a: uniq/(), b: uniq/()) => a@follow@swap(b)\n" +
         "func exchangeItem(t: uniq/Res, v: Res) -> Res\n    let f = Kimi.Intrinsics.exchange<Res>\n    return f(t, v@move)\n" +
         "func swapItem(a: uniq/Big, b: uniq/Big)\n    let f = Kimi.Intrinsics.swap<Big>\n    f(a, b)\n" +
         "func total(values: ref/[3 of i64]) -> i64\n    var sum: i64 = 0\n    for v in values => sum += v\n    return sum\n" +
@@ -49,10 +49,10 @@ public sealed partial class FunctionCodegenTest
             "struct Res\n    public let name: string\n    public let id: i64\n    public init(name: string, id: i64)\n" +
             "        self.name = name@move\n        self.id = id\n    drop => Console.writeLine(self.name)\n" +
             "var a = Res.init(\"first\", 1)\na = Res.init(\"second\", 2)\nConsole.writeLine(\"replaced\")\n" +
-            "do\n    let old = Kimi.Intrinsics.exchange(a@uniq, with: Res.init(\"third\", 3))\n    require old.id == 2 else => $abort(\"old\")\n" +
-            "var b = Res.init(\"fourth\", 4)\nKimi.Intrinsics.swap(a@uniq, b@uniq)\nrequire a.id == 4 and b.id == 3 else => $abort(\"swap\")\n" +
-            "var x: i32 = 1\nvar y: i32 = 2\nKimi.Intrinsics.swap(x@uniq, y@uniq)\nlet z = Kimi.Intrinsics.exchange(x@uniq, with: x + 5)\n" +
-            "var s = \"s\"\nlet t = Kimi.Intrinsics.exchange(s@uniq, with: \"u\")\nlet f = Kimi.Intrinsics.swap<i32>\nf(x@uniq, y@uniq)\n" +
+            "do\n    let old = a@exchange(Res.init(\"third\", 3))\n    require old.id == 2 else => $abort(\"old\")\n" +
+            "var b = Res.init(\"fourth\", 4)\na@swap(b@uniq)\nrequire a.id == 4 and b.id == 3 else => $abort(\"swap\")\n" +
+            "var x: i32 = 1\nvar y: i32 = 2\nx@swap(y@uniq)\nlet z = x@exchange(x + 5)\n" +
+            "var s = \"s\"\nlet t = s@exchange(\"u\")\nlet f = Kimi.Intrinsics.swap<i32>\nf(x@uniq, y@uniq)\n" +
             "let items: [3 of i64] = [1, 2, 3]\nvar sum: i64 = 0\nfor v in items => sum += v\n" +
             "require x == 1 and y == 7 and z == 2 and sum == 6 else => $abort(\"values\")\n" +
             "Console.writeLine(t)\nConsole.writeLine(s)\n",

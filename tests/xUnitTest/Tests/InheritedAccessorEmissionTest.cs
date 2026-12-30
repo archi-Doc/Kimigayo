@@ -64,7 +64,7 @@ public class InheritedAccessorEmissionTest
 
     [Theory]
     [InlineData("Leaf.init()", "x.number")]
-    [InlineData("Kimi.Intrinsics.makeObj(Leaf.init())", "x.number")] // U10b fix f1, Q13 (location): G1117 at the access as row 1, was x (R7-M171)
+    [InlineData("Leaf.init()@obj", "x.number")] // U10b fix f1, Q13 (location): G1117 at the access as row 1, was x (R7-M171)
     public void ASharedGetterDoesNotProveTheSeparateExclusiveSetter(string value, string span)
     {
         var code = "open struct Base\n    public computed number: i32\n        get(self: ref/Self) => 42\n        set(self: uniq/Self, value: i32) => ()\nstruct Leaf: Base\n    public init() => ()\nvar x = " + value + "\nx.number = 3";
@@ -84,28 +84,28 @@ public class InheritedAccessorEmissionTest
     }
 
     [Theory]
-    [InlineData("Owner", "let x = Kimi.Intrinsics.makeObj(Leaf.init())\nrequire x.number == 42 else => $abort(\"object getter\")")]
-    [InlineData("Rc", "let x = Kimi.Intrinsics.makeRc(Leaf.init())\nrequire x.number == 42 else => $abort(\"shared getter\")")]
-    [InlineData("Arc", "let x = Kimi.Intrinsics.makeArc(Leaf.init())\nrequire x.number == 42 else => $abort(\"shared getter\")")]
-    [InlineData("Borrow", "let x = Kimi.Intrinsics.makeObj(Leaf.init())\nlet r = x@objref\nrequire r.number == 42 else => $abort(\"object getter\")")]
-    [InlineData("Result", "let x = Kimi.Intrinsics.makeObj(Leaf.init())\nlet r = x.view\nrequire r == 42 else => $abort(\"object result\")")]
-    [InlineData("OpenView", "let x = Kimi.Intrinsics.makeObj(Leaf.init())\nlet r = x@objref@objref/Base<i64>\nrequire r.number == 42 else => $abort(\"open view\")")]
-    [InlineData("OwnSealed", "struct Plain\n    public computed value: i32\n        get(self: ref/Self) => 42\nlet x = Kimi.Intrinsics.makeObj(Plain.init())\nrequire x.value == 42 else => $abort(\"own getter\")")]
-    [InlineData("Generic", "struct Generic<T>: Base<T>\n    public init() => ()\nfunc read<T>(x: objref/Generic<T>) -> i32 => x.number\nlet x = Kimi.Intrinsics.makeObj(Generic<bool>.init())\nrequire read(x@objref) == 42 else => $abort(\"generic getter\")")]
+    [InlineData("Owner", "let x = Leaf.init()@obj\nrequire x.number == 42 else => $abort(\"object getter\")")]
+    [InlineData("Rc", "let x = Leaf.init()@rc\nrequire x.number == 42 else => $abort(\"shared getter\")")]
+    [InlineData("Arc", "let x = Leaf.init()@arc\nrequire x.number == 42 else => $abort(\"shared getter\")")]
+    [InlineData("Borrow", "let x = Leaf.init()@obj\nlet r = x@objref\nrequire r.number == 42 else => $abort(\"object getter\")")]
+    [InlineData("Result", "let x = Leaf.init()@obj\nlet r = x.view\nrequire r == 42 else => $abort(\"object result\")")]
+    [InlineData("OpenView", "let x = Leaf.init()@obj\nlet r = x@objref@objref/Base<i64>\nrequire r.number == 42 else => $abort(\"open view\")")]
+    [InlineData("OwnSealed", "struct Plain\n    public computed value: i32\n        get(self: ref/Self) => 42\nlet x = Plain.init()@obj\nrequire x.value == 42 else => $abort(\"own getter\")")]
+    [InlineData("Generic", "struct Generic<T>: Base<T>\n    public init() => ()\nfunc read<T>(x: objref/Generic<T>) -> i32 => x.number\nlet x = Generic<bool>.init()@obj\nrequire read(x@objref) == 42 else => $abort(\"generic getter\")")]
     public void ObjectGettersUseTheProvenPayloadProjection(string name, string body)
         => ScalarEmissionTest.EmitFixture("InheritedObjectGetter" + name, Source + body, string.Empty);
 
     [Theory]
-    [InlineData("var x = Kimi.Intrinsics.makeObj(Leaf.init())\nlet r = x.view\nx.item = 0\n_ = r")]
-    [InlineData("let x = Kimi.Intrinsics.makeObj(Leaf.init())\nlet r = x.view\nlet moved = x@move\n_ = r")]
-    [InlineData("var x = Kimi.Intrinsics.makeObj(Leaf.init())\nlet r = x.view\nx = Kimi.Intrinsics.makeObj(Leaf.init())\n_ = r")]
+    [InlineData("var x = Leaf.init()@obj\nlet r = x.view\nx.item = 0\n_ = r")]
+    [InlineData("let x = Leaf.init()@obj\nlet r = x.view\nlet moved = x@move\n_ = r")]
+    [InlineData("var x = Leaf.init()@obj\nlet r = x.view\nx = Leaf.init()@obj\n_ = r")]
     public void ObjectGetterResultsRetainTheirOriginalObjectLoan(string body)
         => Assert.Equal("ComparisonLoanConflict_Kd", Assert.Single(DiagnosticCorpus.Check(Source + body).Diagnostics).Code);
 
     [Trait("Purpose", "Allocation")]
     [Theory]
     [InlineData("Leaf.init()")]
-    [InlineData("Kimi.Intrinsics.makeObj(Leaf.init())")]
+    [InlineData("Leaf.init()@obj")]
     public void SharedGetterPlansAreReused(string value)
     {
         var c = MinimalEmissionTest.Analyze(Source + "let x = " + value + "\n_ = x.number\nlet r = x.view\n_ = r");

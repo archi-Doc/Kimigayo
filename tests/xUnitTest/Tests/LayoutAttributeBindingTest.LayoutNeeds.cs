@@ -99,15 +99,15 @@ public partial class LayoutAttributeBindingTest
         ("slice", "func f(s: Slice<X>) -> i32 => s[0].n\n", "InvalidCLayout_Kd s[0].n"),
         ("array", "func f(a: ref/Array<X>) -> i32 => a[0].n\n", "InvalidCLayout_Kd a[0].n"),
         ("displace", "func f(p: raw/X) -> raw/X\n    var q = p\n    unsafe\n        q = p + 1\n    return q\n", "InvalidCLayout_Kd p + 1"),
-        ("swap", "func f(a: uniq/X, b: uniq/X)\n    Kimi.Intrinsics.swap(a, b)\n", "InvalidCLayout_Kd Kimi.Intrinsics.swap(a, b)"),
+        ("swap", "func f(a: uniq/X, b: uniq/X)\n    a@follow@swap(b)\n", "InvalidCLayout_Kd a@follow@swap(b)"),
         (
             "assign",
             "func f(a: uniq/Option<X>)\n    a@follow = .None\n",
             "InvalidCLayout_Kd .None|InvalidCLayout_Kd a@follow = .None"),
         (
             "exchange",
-            "func f(a: uniq/Option<X>)\n    let old = Kimi.Intrinsics.exchange(a, with: .None)\n",
-            "InvalidCLayout_Kd let old|InvalidCLayout_Kd .None|InvalidCLayout_Kd Kimi.Intrinsics.exchange(a, with: .None)"),
+            "func f(a: uniq/Option<X>)\n    let old = a@follow@exchange(.None)\n",
+            "InvalidCLayout_Kd let old|InvalidCLayout_Kd .None|InvalidCLayout_Kd a@follow@exchange(.None)"),
         ("dictionary", "func f(d: ref/Dictionary<i32, X>) -> i32\n    let r = d[1]@ref\n    return 0\n", "InvalidCLayout_Kd d[1]@ref"),
         // SPEC 4.6.1, 8.15.3 (G597): a view whose start boundary is Start starts at the storage, projecting no element; a written
         // start, whatever its value, is that element's offset.
