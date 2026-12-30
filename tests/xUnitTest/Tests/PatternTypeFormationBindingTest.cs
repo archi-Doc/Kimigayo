@@ -68,6 +68,17 @@ public class PatternTypeFormationBindingTest
             "func f<T, U, V>(o: Option<" + matched + ">)\n    T is U\n    match o\n        Option<" + written + ">.Some(_) => ()\n        .None => ()\npublic func main() => ()\n",
             same ? string.Empty : "InvalidPattern_Kd: Option<" + written + ">.Some(_) => ()");
 
+    // SPEC 6.5.2 item 3, 8.2.3, 15.2.2: the same for an Origin: under `a outlives b` the meet `{a and b}` is b, the matched one; without the premise
+    // it is another. Fail-before: InvalidPattern_Kd with the premise too.
+    [Theory]
+    [InlineData("    a outlives b\n", "")]
+    [InlineData("", "InvalidPattern_Kd: Option<ref{a and b}/i32>.Some(let n) => return n@follow")]
+    public void AWrittenCaseArgumentsOriginIsTheMatchedOne(string premise, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(
+            premise,
+            "func read(x: ref{origin a}/i32, o: Option<ref{origin b}/i32>) -> i32\n" + premise + "    match o@move\n        Option<ref{a and b}/i32>.Some(let n) => return n@follow\n        .None => return x@follow\npublic func main() => ()\n",
+            records);
+
     // A payload's form, run.
     [Fact]
     public void APayloadsFormIsMatchedAtRunTime()

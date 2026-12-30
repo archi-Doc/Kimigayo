@@ -53,6 +53,7 @@ public class AtOperationTest
     [InlineData("func put<T>(p: uniq/T, v: T) -> T => p@follow@exchange(v@move)\nvar x: i32 = 1\nlet o = put(x@uniq, 2)")]
     [InlineData("func f()\n    var x: i32 = 1\n    var g = func [x@uniq] () -> i32 => x@follow@exchange(2)\n    let o = g()" + Main)]
     [InlineData("func f()\n    var a: i32 = 1\n    var b: i32 = 2\n    var r = a@uniq\n    let o = r@exchange(b@uniq)\n    r@follow = 5\n    o@follow = 6" + Main)]
+    [InlineData("func f()\n    var a: i32 = 1\n    var r = a@uniq\n    let o = r@follow@exchange(5)" + Main)]
     [InlineData("struct Queue\n    var pending: Array<i32>\n    var done: Array<Array<i32>>\n    public init()\n        self.pending = []\n        self.done = []\n    public func flush(self: uniq/Self) -> ()\n        self.done.append(self.pending@exchange([]))" + Main)]
     [InlineData("func parse(n: i32) -> Option<i32> => .Some(n)\nfunc advance(current: uniq/i32) -> Option<i32> => .Some(current@follow@exchange(try parse(2)))" + Main)]
 
@@ -94,6 +95,7 @@ public class AtOperationTest
     [InlineData("struct B\n    var p: raw{own}/i32\n    public init() => self.p = null\n    public func f(self: uniq/Self) -> raw/i32 => self.p@exchange(null)" + Main, "UnsafeBlockRequired_Kd: self.p@exchange")]
     [InlineData("func f()\n    var a: raw/i32 = null\n    let p: raw/(raw/i32) = a@raw\n    let o = *p@exchange(null)" + Main, "UnsafeBlockRequired_Kd: *p")]
     [InlineData("var x: i32 = 1\nlet o = x@exchange(\"a\")", "NoApplicableOverload_Kd: x@exchange(\"a\")")]
+    [InlineData("func f()\n    var a: i32 = 1\n    var r = a@uniq\n    let o = r@exchange(5)" + Main, "NoApplicableOverload_Kd: r@exchange(5)")]
     [InlineData(R + "func f()\n    var x = R.init(1)\n    let o = x@exchange(x@move)" + Main, "CallReservationConflict_Kd: x")]
     [InlineData("struct C\n    var n: i32\n    public init() => self.n = 0\n    func bump(self: uniq/Self) -> i32\n        self.n = self.n + 1\n        return self.n\n    public func f(self: uniq/Self) -> i32 => self.n@exchange(self.bump())" + Main, "CallReservationConflict_Kd: self.bump()")]
     [InlineData("var x: i32 = 1\nx@swap(x@uniq)", "CallReservationConflict_Kd: x@swap(x@uniq)")]
