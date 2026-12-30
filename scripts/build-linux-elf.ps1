@@ -1,5 +1,5 @@
 # Builds the Linux ELF programs CI's linux-elf job runs (Tatara B7b9, design §3.13; a development and CI script, never a test).
-# With the built src/Kimi/bin/<Configuration>/net10.0/Kimi.dll it copies tests/linux-elf's sources (each program folder's *.kimi,
+# With the built src/Kimi/bin/<Configuration>/net11.0/Kimi.dll it copies tests/linux-elf's sources (each program folder's *.kimi,
 # *.kimiproj and native/*.c, never a local build's output) to a work folder and there:
 # - compiles each native/<stem>.c with the toolchain's clang for x86_64-unknown-linux-musl and archives it as native/<stem>.a by a copy
 #   of the toolchain's llvm-lib.exe named llvm-ar.exe in the work folder, never in toolchain\ (B7b7 ruling 7a);
@@ -19,7 +19,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-$compiler = Join-Path $repo "src/Kimi/bin/$Configuration/net10.0/Kimi.dll"
+$compiler = Join-Path $repo "src/Kimi/bin/$Configuration/net11.0/Kimi.dll"
 if (-not (Test-Path -LiteralPath $compiler -PathType Leaf)) { throw "No compiler $compiler" }
 $toolchain = Join-Path $repo 'toolchain'
 $linux = 'x86_64-unknown-linux-musl'

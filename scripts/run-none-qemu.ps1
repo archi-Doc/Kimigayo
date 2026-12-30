@@ -1,7 +1,7 @@
 # Boot each x86_64-unknown-none program of an expectations file under QEMU and Limine and judge its serial output and its end
 # (Tatara B9h, design 3.9). A development step, never a test and no CI job: QEMU and Limine are downloads (design decision 34).
 # Inputs: the expectations file (-Expectations: the tools' SHA-256 pins, the timeout and the rows, each with its sources relative to
-# the file's folder, its level, its expected serial text and its end), the built src/Kimi/bin/<Configuration>/net10.0/Kimi.dll (run
+# the file's folder, its level, its expected serial text and its end), the built src/Kimi/bin/<Configuration>/net11.0/Kimi.dll (run
 # with dotnet; this script builds no compiler), QEMU for Windows (-QemuRoot) and Limine's binary release (-LimineRoot); relative
 # paths resolve against the repository root.
 # Outputs: artifacts/verify/none-qemu/<yyyyMMdd-HHmmss>/ with tools.json, results.json and one folder per row (project, esp, vars.fd,
@@ -24,7 +24,7 @@ $LimineRoot = [IO.Path]::GetFullPath($LimineRoot, $repo)
 $Expectations = [IO.Path]::GetFullPath($Expectations, $repo)
 $expected = Get-Content -LiteralPath $Expectations -Raw | ConvertFrom-Json
 $programs = Split-Path -Parent $Expectations
-$compiler = Join-Path $repo "src/Kimi/bin/$Configuration/net10.0/Kimi.dll"
+$compiler = Join-Path $repo "src/Kimi/bin/$Configuration/net11.0/Kimi.dll"
 if (-not (Test-Path -LiteralPath $compiler -PathType Leaf)) { throw "The compiler is not built: $compiler" }
 $utf8 = [Text.UTF8Encoding]::new($false)
 

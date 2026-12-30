@@ -5,7 +5,7 @@ After a whole-solution Release build, run from the repository root, without othe
 ```powershell
 $env:DOTNET_TieredCompilation = '0'
 [Diagnostics.Process]::GetCurrentProcess().ProcessorAffinity = [IntPtr][long]4026531840 # CPU 28 to 31; the child inherits it
-dotnet src/Benchmark/bin/Release/net10.0/Benchmark.dll --associated-inference > artifacts/benchmarks/<folder>/associated-inference.json
+dotnet src/Benchmark/bin/Release/net11.0/Benchmark.dll --associated-inference > artifacts/benchmarks/<folder>/associated-inference.json
 ```
 
 `tests/Workloads/AssociatedInferenceWorkloads.cs` supplies both regression and measurement inputs. Ten axes vary declarations, requirements, overload candidates, nominal depth, shared Type graphs, converging refinement paths, external projection chains, refused chains, bound references of one Contract and unrelated edits. Each axis has three sizes and explicit/inferred variants: 60 inputs in total. Depth and shared graphs use 2/4/6 levels; the other axes use 1/8/24 items. Two axes need a word:

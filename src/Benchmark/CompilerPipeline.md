@@ -116,7 +116,7 @@ In an isolated checkout, restore dependencies and follow repository verification
 ```powershell
 dotnet restore Kimigayo.slnx
 ./scripts/verify.ps1 -Mode Session -Name compiler-pipeline
-dotnet src/Benchmark/bin/Release/net10.0/Benchmark.dll --compiler-pipeline-check
+dotnet src/Benchmark/bin/Release/net11.0/Benchmark.dll --compiler-pipeline-check
 ```
 
 The check runs every input repeatedly. It verifies nonempty IR from stage 6,
@@ -134,7 +134,7 @@ git rev-parse HEAD > (Join-Path $run 'commit.txt')
 git status --porcelain=v1 > (Join-Path $run 'status.txt')
 git diff --binary HEAD > (Join-Path $run 'changes.patch')
 dotnet --info > (Join-Path $run 'dotnet-info.txt')
-dotnet src/Benchmark/bin/Release/net10.0/Benchmark.dll --compiler-pipeline > (Join-Path $run 'phases.json') 2> (Join-Path $run 'phases.stderr.log')
+dotnet src/Benchmark/bin/Release/net11.0/Benchmark.dll --compiler-pipeline > (Join-Path $run 'phases.json') 2> (Join-Path $run 'phases.stderr.log')
 if ($LASTEXITCODE -ne 0) { throw 'Compiler phase measurement failed; retain the logs.' }
 ```
 
@@ -149,7 +149,7 @@ $report.results | Where-Object { $_.size -eq 128 -and $_.shape -eq 'Branching' }
 Optional whole-pipeline BenchmarkDotNet distribution/GC measurement:
 
 ```powershell
-dotnet src/Benchmark/bin/Release/net10.0/Benchmark.dll --filter '*CompilerPipelineBenchmark*' --artifacts $run
+dotnet src/Benchmark/bin/Release/net11.0/Benchmark.dll --filter '*CompilerPipelineBenchmark*' --artifacts $run
 ```
 
 Keep raw results and failed-run logs. A diff does not preserve untracked source

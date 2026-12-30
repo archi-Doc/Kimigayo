@@ -331,9 +331,9 @@ Run from the repository root in PowerShell:
 ```powershell
 dotnet build Kimigayo.slnx -c Release --no-restore
 $env:DOTNET_TieredCompilation = '0'
-dotnet src/Benchmark/bin/Release/net10.0/Benchmark.dll --documentation-markdown artifacts/benchmarks/documentation-markdown/comparison.json
-dotnet src/Benchmark/bin/Release/net10.0/Benchmark.dll --documentation-markdown diagnostics artifacts/benchmarks/documentation-markdown/diagnostics.json
-dotnet src/Benchmark/bin/Release/net10.0/Benchmark.dll --documentation-markdown paired artifacts/benchmarks/documentation-markdown/dm4-baseline-binaries/Kimi.dll artifacts/benchmarks/documentation-markdown/paired.json
+dotnet src/Benchmark/bin/Release/net11.0/Benchmark.dll --documentation-markdown artifacts/benchmarks/documentation-markdown/comparison.json
+dotnet src/Benchmark/bin/Release/net11.0/Benchmark.dll --documentation-markdown diagnostics artifacts/benchmarks/documentation-markdown/diagnostics.json
+dotnet src/Benchmark/bin/Release/net11.0/Benchmark.dll --documentation-markdown paired artifacts/benchmarks/documentation-markdown/dm4-baseline-binaries/Kimi.dll artifacts/benchmarks/documentation-markdown/paired.json
 ```
 
 For the last command, preserve a Release build of commit `4c53331` **with its DLL
@@ -427,7 +427,7 @@ Reproduce after a Release build:
 
 ```powershell
 $env:DOTNET_TieredCompilation = '0'
-dotnet src/Benchmark/bin/Release/net10.0/Benchmark.dll --documentation-markdown output artifacts/benchmarks/documentation-markdown/dm5-output.json
+dotnet src/Benchmark/bin/Release/net11.0/Benchmark.dll --documentation-markdown output artifacts/benchmarks/documentation-markdown/dm5-output.json
 ```
 
 The switch retains all prior conformance/difference tests, adds 320 exact official
