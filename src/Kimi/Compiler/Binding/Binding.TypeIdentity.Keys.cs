@@ -23,7 +23,7 @@ public sealed partial class Binding
             return 0;
         }
 
-        var c = Depth(x).CompareTo(Depth(y));
+        var c = ProjectionDepth(x).CompareTo(ProjectionDepth(y));
         c = c != 0 ? c : ((int)x.Kind).CompareTo((int)y.Kind);
         c = c != 0 ? c : SymbolOrder(x.Symbol, y.Symbol);
         c = c != 0 ? c : ((int)x.Semantics).CompareTo((int)y.Semantics);
@@ -43,14 +43,16 @@ public sealed partial class Binding
         c = c != 0 ? c : x.Length.CompareTo(y.Length);
         return c != 0 ? c : string.CompareOrdinal(x.Name, y.Name);
 
-        static int Depth(BoundType type) => type.Kind switch
-        {
-            BoundTypeKind.AssociatedProjection => 1 + Depth(type.Components[0]),
-            BoundTypeKind.RestedProjection => Depth(type.Components[0]), // ranks where its projection ranks (O-690 (a))
-            _ => 0,
-        };
         static int OriginOrder(BoundOrigin? a, BoundOrigin? b) => a is null || b is null ? (b is null).CompareTo(a is null) : CompareOrigins(a, b);
     }
+
+    // How many projections stand on a Type's first subject.
+    private static int ProjectionDepth(BoundType type) => type.Kind switch
+    {
+        BoundTypeKind.AssociatedProjection => 1 + ProjectionDepth(type.Components[0]),
+        BoundTypeKind.RestedProjection => ProjectionDepth(type.Components[0]), // ranks where its projection ranks (O-690 (a))
+        _ => 0,
+    };
 
     private static int SymbolOrder(BindingSymbol? a, BindingSymbol? b)
     {
@@ -95,7 +97,7 @@ public sealed partial class Binding
     // table, Provisional). A Member whose operand contexts are unresolved (a concrete prerequisite still pending) stands for nothing
     // yet: the Type itself is judged, Unknown as before (UnresolvedCapabilityProofBindingTest's pending `Target`). ContractTypeCore's
     // (E) arm meets the Completion (W4); the judges (ProveConformance, RequestCapability, JudgeConstraintAtom's other arms) read it
-    // unthreaded, as PremiseRefines' (ContractSolver's header), until PLAN G3284 carries Completion through the judgments' answers.
+    // unthreaded (ContractSolver's header), until PLAN G3284 carries Completion through the judgments' answers.
     // `table`: the table the Member was read in (O-639 (e) A1c), so non-null wherever the Member differs from `type`: ContractTypeCore's
     // (E) arm hands it to SelectedBindings' gate, so exclusion reads the view's identity. The Type is asked as the view's body reads it, a
     // `let` region as its value (RegionValuesAt; SPEC 15.3.6, 15.6.5; PLAN G2298), as IdentityProven asks it: a premise names the value's Origin.
@@ -109,7 +111,7 @@ public sealed partial class Binding
         }
 
         var read = this.RegionValuesAt(type, JudgedAt(scope));
-        if (this.ClassesOf(scope, [read], out completion) is not { } classes)
+        if (this.ClassesOf(scope, out completion) is not { } classes)
         {
             return type;
         }
@@ -150,7 +152,7 @@ public sealed partial class Binding
     //   receiver Type, in the use's view, and EvaluateProjection's normal form, in the left evaluation's view (its kept layer); each form
     //   is read by its step alone. (vi), SPEC 15.6.4's handed callables (Binding.Retention: HandedSignatures; O-639 (e) S1-R):
     //   which reached Type the walk walks, one per form in the callee's view; the form is the walk's set key only, so the walk skips
-    //   same-form duplicates and the signatures Recurs leaves out for an identical Type. (vii), SPEC 8.5.5's evidence in a path's head
+    //   same-form duplicates. (vii), SPEC 8.5.5's evidence in a path's head
     //   (Binding.AssociatedInference's HeadForm, in the head the evidence is formed in; O-639 (e) AD): the extraction walk, InferredEvidence's
     //   pairing and an inferred binding's stored representative (SameEvidence). (viii), SPEC 15.3.5's storage of a declaration
     //   (Binding.SlotProperties: StoredForm; PLAN G2270), in the declaration's scope: the slot walks read each stored projection's form, a
@@ -163,8 +165,8 @@ public sealed partial class Binding
     //   TargetProjection and array-length-hole branches compare as written (open issue D-779, PLAN G999: rv.hd-dec). Any other reader
     //   compares Types as written.
     // - Readings: each judgment reads its pair formed in its one view (J1's request and facts, J3's two sides, J4's binding and
-    //   evidence); Enumerate's row (2) Contract references are not formed (SupplyOf reads with normalize off: the producer rule
-    //   below) and meet J1's formed request through J2 (RowsRefine: IdentityClasses.Same in the request's classes, R7-C2c3 P4),
+    //   evidence); a supplied Contract reference is not formed (ContractSupply reads with normalize off: the producer rule
+    //   below) and meet J1's formed request through J2 (RowStates: IdentityClasses.Same in the request's classes, R7-C2c3 P4),
     //   never by a second comparison; a first binding reads Types as given; a pattern's decomposition reads them as given, which is
     //   sound only where its evidence is formed (an unformed header is the open issue); a reader of a published Type forms what it
     //   reads in its own view.
@@ -203,7 +205,7 @@ public sealed partial class Binding
     private BoundType AbstractClassForm(BoundType type, BindingScope scope, out Completion completion)
     {
         type = this.RegionValuesAt(type, JudgedAt(scope));
-        if (this.ClassesOf(scope, [type], out completion) is not { } classes)
+        if (this.ClassesOf(scope, out completion) is not { } classes)
         {
             return type;
         }
@@ -371,7 +373,6 @@ public sealed partial class Binding
                 var start = this.projectionMembers.Count;
                 for (var m = this.head[root]; m >= 0; m = this.next[m])
                 {
-                    binding.IdentityMateWork++;
                     if (this.types[m].Kind == BoundTypeKind.AssociatedProjection)
                     {
                         this.projectionMembers.Add(this.types[m]);

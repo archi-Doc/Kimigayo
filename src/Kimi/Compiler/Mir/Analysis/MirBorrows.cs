@@ -33,7 +33,8 @@ namespace Kimi.Compiler.Mir;
 /// <param name="moves">The move paths, built for the body.</param>
 /// <param name="cases">The Semantics case views, a view of the body selected.</param>
 /// <param name="effects">A4, whose last run's key rows the effect rule reads.</param>
-internal sealed partial class MirBorrows(TyCtxt types, MirDataflow flow, MirMoveData moves, MirCases cases, MirEffects effects)
+/// <param name="init">A1, which says where a part that a Drop observes may be (MirBorrows.Holders).</param>
+internal sealed partial class MirBorrows(TyCtxt types, MirDataflow flow, MirMoveData moves, MirCases cases, MirEffects effects, MirInit init)
 {
     private const int Escaped = 0; // E's slot, spot and holder: the storage that the caller sees.
     private const int Markers = 0; // The element of local 0's marker: local L's is Markers + L, which its role decides (Marker).

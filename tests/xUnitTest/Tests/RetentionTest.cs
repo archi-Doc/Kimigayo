@@ -1880,7 +1880,7 @@ public sealed partial class RetentionTest
     }
 
     // The same rule by the premises alone, whatever h's body says (its body is empty): v may be stored in k where they make Ka and Kb one, and only
-    // there (Binding.StatedClasses: what a subject said before supplies is left unread only where that is shown to lose and to join nothing). A
+    // there (Binding.StatedClasses). A
     // Contract that supplies itself again is an error at its declaration (SPEC 8.3.3), so the deep supplies are chains (ContractChain).
     [Theory]
     [InlineData("contract Pr<A, B>: H\n    Self.(H).I is Fa<A>\n    Self.(H).J is Fb<B>\n", "    T is Pr<Ka, Kb>\n", "")] // two-v: two Types
@@ -1892,7 +1892,8 @@ public sealed partial class RetentionTest
     [InlineData("contract Lo[9]<V>: H\n    Self.(H).N is V\n    Self.(H).I is Lo<V>\ncontract Ro[9]<X, Y>: H\n    Self.(H).N is X\n    Self.(H).I is Ro<Y, X>\ncontract Pr<A, B>: H\n    Self.(H).I is Lo<A>\n    Self.(H).J is Ro<A, B>\n", "    T is Pr<Ka, Kb>\n", "")] // loop-v: the same at two Types
     [InlineData("contract F0<V>\n    associate L is F1<V>\n    associate R is F1<V>\ncontract F1<V>\n    associate L is F2<V>\n    associate R is F2<V>\ncontract F2<V>\n    associate L is F3<V>\n    associate R is F3<V>\ncontract F3<V>\n    associate L is F4<V>\n    associate R is F4<V>\ncontract F4<V>\n    associate L is F5<V>\n    associate R is F5<V>\ncontract F5<V>\n    associate L is F6<V>\n    associate R is F6<V>\ncontract F6<V>\n    associate L is F7<V>\n    associate R is F7<V>\ncontract F7<V>\n    associate L is F8<V>\n    associate R is F8<V>\ncontract F8<V>\n    associate L is F9<V>\n    associate R is F9<V>\ncontract F9<V>\n    associate L is F10<V>\n    associate R is F10<V>\ncontract F10<V>\n    associate L is F11<V>\n    associate R is F11<V>\ncontract F11<V>\n    associate Z\n    Self.(F11<V>).Z is V\ncontract Pr<A, B>: H\n    Self.(H).I is Fa<A>\n    Self.(H).I is Fb<B>\n    Self.(H).J is F0<i32>\n", "    T is Pr<Ka, Kb>\n", "ComparisonLoanConflict_Kd y@follow = 5")] // wide-i: beside 2^12 premises
     [InlineData("contract F0<V>\n    associate L is F1<V>\n    associate R is F1<V>\ncontract F1<V>\n    associate L is F2<V>\n    associate R is F2<V>\ncontract F2<V>\n    associate L is F3<V>\n    associate R is F3<V>\ncontract F3<V>\n    associate L is F4<V>\n    associate R is F4<V>\ncontract F4<V>\n    associate L is F5<V>\n    associate R is F5<V>\ncontract F5<V>\n    associate L is F6<V>\n    associate R is F6<V>\ncontract F6<V>\n    associate L is F7<V>\n    associate R is F7<V>\ncontract F7<V>\n    associate L is F8<V>\n    associate R is F8<V>\ncontract F8<V>\n    associate L is F9<V>\n    associate R is F9<V>\ncontract F9<V>\n    associate L is F10<V>\n    associate R is F10<V>\ncontract F10<V>\n    associate L is F11<V>\n    associate R is F11<V>\ncontract F11<V>\n    associate Z\n    Self.(F11<V>).Z is V\ncontract Pr<A, B>: H\n    Self.(H).I is Fa<A>\n    Self.(H).L is Fb<B>\n    Self.(H).J is F0<i32>\n", "    T is Pr<Ka, Kb>\n", "")] // wide-v
-    [InlineData(Crossed + "[6]" + CrossedEnd, "    T is Pr<Ka, Kb>\n", "")] // cross-v: two ways into one chain, a step apart (nine levels are past OriginsAsideBudget: PLAN G3285)
+    [InlineData(Crossed + "[6]" + CrossedEnd, "    T is Pr<Ka, Kb>\n", "")] // cross-v: two ways into one chain, a step apart
+    [InlineData(Crossed + "[9]" + CrossedEnd, "    T is Pr<Ka, Kb>\n", "")] // cross9: the same over nine levels (R7-M697; PLAN G3490)
     [InlineData("contract Ch[9]: H\n    Self.(H).J is Self.(H).I.(H).J\n    Self.(H).I is Ch\ncontract Lo[9]<V>: H\n    Self.(H).N is V\n    Self.(H).I is Lo<V>\ncontract Pr<A, B>: H\n    Self.(H).I is Ch\n    Self.(H).I is Fa<A>\n    Self.(H).I.(H).I is Lo<B>\n", "    T is Pr<Ka, Kb>\n", "")] // tail-v: a head that differs from its later links
     [InlineData("contract Ch[9]: H\n    Self.(H).J is Self.(H).I.(H).J\n    Self.(H).I is Ch\ncontract Lo[9]<V>: H\n    Self.(H).N is V\n    Self.(H).I is Lo<V>\ncontract Pr<A, B>: H\n    Self.(H).I is Ch\n    Self.(H).I is Fa<A>\n    Self.(H).I.(H).I is Lo<B>\n    Self.(H).I.(H).I.(H).I.(H).N is A\n", "    T is Pr<Ka, Kb>\n", "ComparisonLoanConflict_Kd y@follow = 5")] // tail-i
     [InlineData("contract No[9]<V>\n    associate W\n    associate X is No<Self.(No<V>).W>\n    Self.(No<V>).W is V\ncontract Pr<A, B>\n    associate Y is No<A>\n    associate Z is No<B>\n", "    T is Pr<Ka, Kb>\n", "")] // node-v: one Contract spelled anew at each link
@@ -1928,19 +1929,66 @@ public sealed partial class RetentionTest
             "func g<T>(y: uniq{origin c}/i32, w: ref{c}/i32) -> i32\n    T is Pr<ref{c}/i32, ref{c}/i32>\n" +
             $"    let z = Pair<T, ref{{c}}/i32, ref{{c}}/i32>.init(y@follow@ref, w)\n{write}    return z.get()@follow@follow\npublic func main() => ()\n")));
 
-    // SPEC 15.6.4 (PLAN G3285): the supply of `T is Pr<A, B>` is past OriginsAsideBudget (cross-v above with nine levels), so a form that a callee's
-    // identities give is undecided. A call that may leave no Loan anywhere rests on none: only a result that holds a Loan and a place that the callee
-    // may write ask for one. Fail-before: each of the first five was Unsupported_Kd.
+    // SPEC 15.6.4 (PLAN G3285, G3490): beside a premise that supplies a long chain (cross9 above) a call keeps what its signature says: nothing in the first
+    // five, r in a result or a place that the callee may write in the last two. Fail-before: the last two were Unsupported_Kd, past a budget of the facts.
     [Theory]
     [InlineData("func see<T, A, B>(a: ref/A, b: ref/B, r: ref/i32)\n    T is Pr<A, B>\n    return\n", "    see<T, A, B>(a, b, y@ref)\n    y = 2\n", "")]
     [InlineData("func see<T, A, B>(t: ref/T, a: ref/A, b: ref/B, r: ref/i32)\n    T is Pr<A, B>\n    return\n", "    see<T, A, B>(s, a, b, y@ref)\n    y = 2\n", "")]
     [InlineData("func see<T, A, B>(t: ref/T, a: ref/A, b: ref/B, r: ref/i32) -> i32\n    T is Pr<A, B>\n    return r@follow\n", "    let n = see<T, A, B>(s, a, b, y@ref)\n    y = n\n", "")]
     [InlineData("func bump<T, A, B>(t: ref/T, a: ref/A, b: ref/B, r: uniq/i32)\n    T is Pr<A, B>\n    r@follow = 2\n", "    bump<T, A, B>(s, a, b, y@uniq)\n    y = 3\n", "")]
     [InlineData("struct Log\n    public var n: i32\n    public init() => self.n = 0\n    public func add<T, A, B>(self: uniq/Self, t: ref/T, a: ref/A, b: ref/B)\n        T is Pr<A, B>\n        self.n = self.n + 1\n", "    var log = Log.init()\n    log.add<T, A, B>(s, a, b)\n    log.add<T, A, B>(s, a, b)\n", "")]
-    [InlineData("func pick<T, A, B>(a: ref/A, b: ref/B, r: ref/i32) -> ref{r}/i32\n    T is Pr<A, B>\n    return r\n", "    let k = pick<T, A, B>(a, b, y@ref)\n    let n = k@follow\n    y = n\n", "Unsupported_Kd pick<T, A, B>(a, b, y@ref)")] // valid; its result holds the Loan
-    [InlineData("func put<T, A, B>(a: ref/A, b: ref/B, d: uniq/ref{origin o}/i32, r: ref{o}/i32)\n    T is Pr<A, B>\n    d@follow = r\n", "    var h = z\n    put<T, A, B>(a, b, h@uniq, y@ref)\n    y = 2\n    let n = h@follow\n", "Unsupported_Kd put<T, A, B>(a, b, h@uniq, y@ref); ComparisonLoanConflict_Kd y = 2")] // invalid
-    public void ACallThatMayKeepNothingRestsOnNoUndecidedForm(string callee, string body, string records)
+    [InlineData("func pick<T, A, B>(a: ref/A, b: ref/B, r: ref/i32) -> ref{r}/i32\n    T is Pr<A, B>\n    return r\n", "    let k = pick<T, A, B>(a, b, y@ref)\n    let n = k@follow\n    y = n\n", "")]
+    [InlineData("func put<T, A, B>(a: ref/A, b: ref/B, d: uniq/ref{origin o}/i32, r: ref{o}/i32)\n    T is Pr<A, B>\n    d@follow = r\n", "    var h = z\n    put<T, A, B>(a, b, h@uniq, y@ref)\n    y = 2\n    let n = h@follow\n", "ComparisonLoanConflict_Kd y = 2")]
+    public void ACallBesideALongChainKeepsWhatItsSignatureSays(string callee, string body, string records)
         => Assert.Equal(records, MirBorrowsTest.Records(ContractChain.Expand($"{TwoKeys}{Crossed}[9]{CrossedEnd}{callee}func use<T, A, B>(s: ref/T, a: ref/A, b: ref/B, z: ref/i32)\n    T is Pr<A, B>\n    var y: i32 = 1\n{body}public func main() => ()\n")));
+
+    // SPEC 8.5.3, 15.6.4 (PLAN G3490): a family's clause is read where the callee applies the family, `values` times at `parameters` Origins of their own each,
+    // and joins Ka and Kb only where one application is Kb's too. Fail-before: every call was Unsupported_Kd, for the clause was said at each choice of the Origins.
+    [Theory]
+    [InlineData(5, 1, false)]
+    [InlineData(5, 1, true)]
+    [InlineData(3, 5, false)]
+    [InlineData(3, 5, true)]
+    public void AFamilysClauseIsReadAtEachApplication(int parameters, int values, bool joins)
+    {
+        const string Lent = "ref{c}/i32";
+        static string Each(int count, Func<int, string> part) => string.Concat(Enumerable.Range(0, count).Select(part));
+        string At(string origin, int value) => $"T.(Fam).X{{{string.Join(", ", Enumerable.Range(value * parameters, parameters).Select(i => $"{origin}{i}"))}}}";
+        string Inputs(string origin) => $"{Each(values, i => $", s{i}: ref/{At(origin, i)}")}{Each(values * parameters, i => $", q{i}: ref{{origin {origin}{i}}}/i32")}";
+        string Premises(string a, string b, string origin) => $"    T is Pq<{a}>\n{(joins ? $"    {At(origin, values - 1)} is Fb<{b}>\n" : string.Empty)}";
+        Assert.Equal(joins ? "ComparisonLoanConflict_Kd y@follow = 5" : string.Empty, MirBorrowsTest.Records(
+            $"{TwoKeys}contract Fam\n    associate X{{{string.Join(", ", Enumerable.Range(0, parameters).Select(static i => $"origin o{i}"))}}}\n" +
+            $"contract Pq<A>: Fam\n    associate Fam.X{{{string.Join(", ", Enumerable.Repeat("_", parameters))}}} is Fa<A>\n" +
+            $"func h<T, Ka, Kb>(k: uniq/Ka, v: Kb{Inputs("z")}) -> ()\n{Premises("Ka", "Kb", "z")}    ()\n" +
+            $"func g<T>(y: uniq{{origin c}}/i32, w: {Lent}{Inputs("e")}) -> i32\n{Premises(Lent, Lent, "e")}    var k = w\n" +
+            $"    h<T, {Lent}, {Lent}>(k@uniq, y@follow@ref{Each(values, static i => $", s{i}")}{Each(values * parameters, static i => $", q{i}")})\n" +
+            "    y@follow = 5\n    return k@follow\npublic func main() => ()\n"));
+    }
+
+    // SPEC 15.6.4, 8.2.3 (R7-M697): a callable that is handed on lends by its own signature at the Types that its premises make one, at any depth.
+    // `look` takes `ref/Slot<A>`: past the shared layer nothing is kept, also where Slot<A> has a function that takes an A (`takes`), for a Function value only
+    // hands on what it is given (DECISIONS Q130, BU-313). Through `uniq/Slot<A>` a callable may leave y in the slot, whether or not a body does it (un-two-i).
+    // The rows of nine have a second premise beside it, the crossed chain of nine levels: what in-twok-i had from a Contract that supplied itself, an error
+    // at its declaration now.
+    [Theory]
+    [InlineData("ho-abs-v", "ref", false, false, "")]
+    [InlineData("in-two-v", "ref", true, false, "")]
+    [InlineData("un-two-i", "uniq", false, false, "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("ho-nine-v", "ref", false, true, "")]
+    [InlineData("in-nine-v", "ref", true, true, "")]
+    [InlineData("un-nine-i", "uniq", true, true, "ComparisonLoanConflict_Kd y@follow = 5")]
+    public void AHandedCallableLendsByItsSignatureAtEveryDepth(string name, string layer, bool takes, bool beside, string records)
+    {
+        var (more, given, premise) = beside ? (", U, C, D", ", U, C, D", "    U is Pr<C, D>\n") : (string.Empty, string.Empty, string.Empty);
+        var found = MirBorrowsTest.Records(ContractChain.Expand($"{TwoKeys}{(beside ? $"{Crossed}[9]{CrossedEnd}" : string.Empty)}contract Pq<A, B>: H\n" +
+            "    Self.(H).I is Fa<A>\n    Self.(H).I.(H).I is Fa<A>\n    Self.(H).I.(H).I is Fb<B>\nstruct Slot<V>\n    public var v: V\n" +
+            (takes ? "    public let f: (V) -> i32\n    public init(v: V, f: (V) -> i32)\n        self.v = v@move\n        self.f = f@move\n" : "    public init(v: V) => self.v = v@move\n") +
+            $"func look<T, A, B{more}>(x: {layer}/Slot<A>, y: B) -> ()\n    T is Pq<A, B>\n{premise}    return\n" +
+            $"func call<F, A, B>(x: uniq/Slot<A>, y: B, set: F) -> ()\n    F is Callable<({layer}/Slot<A>, B) -> ()>\n    set(x@follow@{layer}, y@move)\n" +
+            $"func use<T, A{more}>(s: uniq/Slot<A>, y: uniq{{origin c}}/i32)\n    T is Pq<A, ref{{c}}/i32>\n{premise}    call(s, y@follow@ref, look<T, A, ref{{c}}/i32{given}>)\n" +
+            "    y@follow = 5\npublic func main() => ()\n"));
+        Assert.True(records == found, $"{name}: {found}");
+    }
 
     // SPEC 8.5.3 (PLAN G3435): a clause of a family binds its own name for the family's Origin, in the arguments of its Contract too, so that Buf conforms
     // and use's r names what `lend` borrowed. Fail-before: Buf was refused.
@@ -2234,14 +2282,14 @@ public sealed partial class RetentionTest
     // DECISIONS R7-M306 (F's ruling 1, item 4): the states the Origins-aside classes drop add no record of their own: a program answers as
     // its twin with slot spelled as y (`spelled`). A conflicting class, of f's premises or only with Origins set aside (two applications of
     // one family bound apart, true in no instance), leaves f uncallable. A class Unproven by its Origins keeps its one record, and the
-    // write conflicts as in the twin. Past the closure limit (Z's clause grows) the write conflicts under the premise (fail-before: not)
+    // write conflicts as in the twin. Under Z's path equation (limit) the write conflicts under the premise
     // and without it, for both projections are `ref{a}/i32` at SK (rule R, SPEC 15.6.4; PLAN G3192: accepted before).
     [Theory]
     [InlineData("conflict", "struct SK {origin a}\n    Self is K<ref{static}/i32>\n    associate K<ref{static}/i32>.Y is ref{a}/i32\n    let q: ref{a}/i32\n    public init(q: ref{a}/i32) => self.q = q\n", "func f<X, V>(slot: uniq/X.(K<V>).Y, w: ref/X, v: V, u: ref{origin o}/i32, y: X.(K<ref{o}/i32>).Y)\n    X is K<V>\n    X is K<ref{o}/i32>\n    V is ref{o}/i32\n    V is i32\n    ()\n", "func g()\n", "let w = SK.init(z@ref)\n    f(h@uniq, w@ref, st(), st(), y@ref)", "K<ref{o}/i32>", "InvalidConstraint_Kd V is i32; NoApplicableOverload_Kd f(h@uniq, w@ref, st(), st(), y@ref)")]
     [InlineData("aside-conflict", "contract C\n    associate A{origin c}\nstruct SK {origin a}\n    Self is C\n    associate C.A{_} is i32\n    Self is K<i32>\n    associate K<i32>.Y is ref{a}/i32\n    Self is K<string>\n    associate K<string>.Y is ref{a}/i32\n    let q: ref{a}/i32\n    public init(q: ref{a}/i32) => self.q = q\n", "func f<X, V>(slot: uniq/X.(K<V>).Y, w: ref/X, v: V, u: ref{origin o}/i32, t: ref{origin p}/i32, y: X.(K<i32>).Y)\n    X is C\n    X.(C).A{o} is i32\n    X.(C).A{p} is V\n    X is K<i32>\n    X is K<V>\n    V is string\n    ()\n", "func g()\n", "let w = SK.init(z@ref)\n    f(h@uniq, w@ref, \"s\", st(), st(), y@ref)", "K<string>", "NoApplicableOverload_Kd f(h@uniq, w@ref, \"s\", st(), st(), y@ref)")]
     [InlineData("unproven", "struct SK {origin a}\n    Self is K<ref{static}/i32>\n    associate K<ref{static}/i32>.Y is ref{a}/i32\n    let q: ref{a}/i32\n    public init(q: ref{a}/i32) => self.q = q\n", "func f<X, V>(slot: uniq/X.(K<V>).Y, w: ref/X, v: V, u: ref{origin o}/i32, t: ref{origin p}/i32, y: X.(K<ref{o}/i32>).Y)\n    X is K<V>\n    X is K<ref{o}/i32>\n    V is ref{o}/i32\n    V is ref{p}/i32\n    ()\n", "func g()\n", "let w = SK.init(z@ref)\n    f(h@uniq, w@ref, st(), st(), st(), y@ref)", "K<ref{o}/i32>", "UnprovenConstraint_Kd V is ref{p}/i32; ComparisonLoanConflict_Kd y = 3")]
-    [InlineData("limit", "contract Pq[70]\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\nstruct SK<Q> {origin a}\n    Self is K<(ref{static}/i32, Q)>\n    associate K<(ref{static}/i32, Q)>.Y is ref{a}/i32\n    let q: ref{a}/i32\n    public init(q: ref{a}/i32) => self.q = q\n", "func f<X, V, Z>(slot: uniq/X.(K<(V, Z.(Pq).Up)>).Y, w: ref/X, v: V, u: ref{origin o}/i32, n: ref/Z, up: ref/Z.(Pq).Up, y: X.(K<(ref{o}/i32, Z.(Pq).Up)>).Y)\n    Z is Pq\n    X is K<(V, Z.(Pq).Up)>\n    X is K<(ref{o}/i32, Z.(Pq).Up)>\n    V is ref{o}/i32\n    slot@follow = y@move\n", "func g<Z>(n: ref/Z, up: ref/Z.(Pq).Up)\n    Z is Pq\n", "let w = SK<Z.(Pq).Up>.init(z@ref)\n    f(h@uniq, w@ref, st(), st(), n, up, y@ref)", "K<(ref{o}/i32, Z.(Pq).Up)>", "OwnershipDepthLimit_Kd f(h@uniq, w@ref, st(), st(), n, up, y@ref); ComparisonLoanConflict_Kd y = 3")]
-    [InlineData("limit-n", "contract Pq[70]\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\nstruct SK<Q> {origin a}\n    Self is K<(ref{static}/i32, Q)>\n    associate K<(ref{static}/i32, Q)>.Y is ref{a}/i32\n    let q: ref{a}/i32\n    public init(q: ref{a}/i32) => self.q = q\n", "func f<X, V, Z>(slot: uniq/X.(K<(V, Z.(Pq).Up)>).Y, w: ref/X, v: V, u: ref{origin o}/i32, n: ref/Z, up: ref/Z.(Pq).Up, y: X.(K<(ref{o}/i32, Z.(Pq).Up)>).Y)\n    Z is Pq\n    X is K<(V, Z.(Pq).Up)>\n    X is K<(ref{o}/i32, Z.(Pq).Up)>\n    ()\n", "func g<Z>(n: ref/Z, up: ref/Z.(Pq).Up)\n    Z is Pq\n", "let w = SK<Z.(Pq).Up>.init(z@ref)\n    f(h@uniq, w@ref, st(), st(), n, up, y@ref)", "K<(V, Z.(Pq).Up)>", "OwnershipDepthLimit_Kd f(h@uniq, w@ref, st(), st(), n, up, y@ref); ComparisonLoanConflict_Kd y = 3")]
+    [InlineData("limit", "contract Pq[70]\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\nstruct SK<Q> {origin a}\n    Self is K<(ref{static}/i32, Q)>\n    associate K<(ref{static}/i32, Q)>.Y is ref{a}/i32\n    let q: ref{a}/i32\n    public init(q: ref{a}/i32) => self.q = q\n", "func f<X, V, Z>(slot: uniq/X.(K<(V, Z.(Pq).Up)>).Y, w: ref/X, v: V, u: ref{origin o}/i32, n: ref/Z, up: ref/Z.(Pq).Up, y: X.(K<(ref{o}/i32, Z.(Pq).Up)>).Y)\n    Z is Pq\n    X is K<(V, Z.(Pq).Up)>\n    X is K<(ref{o}/i32, Z.(Pq).Up)>\n    V is ref{o}/i32\n    slot@follow = y@move\n", "func g<Z>(n: ref/Z, up: ref/Z.(Pq).Up)\n    Z is Pq\n", "let w = SK<Z.(Pq).Up>.init(z@ref)\n    f(h@uniq, w@ref, st(), st(), n, up, y@ref)", "K<(ref{o}/i32, Z.(Pq).Up)>", "ComparisonLoanConflict_Kd y = 3")]
+    [InlineData("limit-n", "contract Pq[70]\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\nstruct SK<Q> {origin a}\n    Self is K<(ref{static}/i32, Q)>\n    associate K<(ref{static}/i32, Q)>.Y is ref{a}/i32\n    let q: ref{a}/i32\n    public init(q: ref{a}/i32) => self.q = q\n", "func f<X, V, Z>(slot: uniq/X.(K<(V, Z.(Pq).Up)>).Y, w: ref/X, v: V, u: ref{origin o}/i32, n: ref/Z, up: ref/Z.(Pq).Up, y: X.(K<(ref{o}/i32, Z.(Pq).Up)>).Y)\n    Z is Pq\n    X is K<(V, Z.(Pq).Up)>\n    X is K<(ref{o}/i32, Z.(Pq).Up)>\n    ()\n", "func g<Z>(n: ref/Z, up: ref/Z.(Pq).Up)\n    Z is Pq\n", "let w = SK<Z.(Pq).Up>.init(z@ref)\n    f(h@uniq, w@ref, st(), st(), n, up, y@ref)", "K<(V, Z.(Pq).Up)>", "ComparisonLoanConflict_Kd y = 3")]
     public void AStateTheOriginsAsideClassesDropAddsNoRecord(string name, string holder, string function, string caller, string call, string spelled, string records)
     {
         _ = name;

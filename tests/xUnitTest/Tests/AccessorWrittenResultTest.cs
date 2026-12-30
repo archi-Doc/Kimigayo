@@ -31,6 +31,26 @@ public class AccessorWrittenResultTest
     [InlineData("contract Has\n    associate Item\nstruct W<T>\n    T is Has\n    T.(Has).Item is i32\n    let n: i32\n    public init(n: i32) => self.n = n\n    public computed x: T.(Has).Item\n        get() => self.n\n")]
     public void AGettersResultIsItsPropertysType(string program) => AssertRecords(program, string.Empty);
 
+    // SPEC 11.3, 3.8 (PLAN G3824): a stored setter takes its Property's Type, the relation both ways: two texts of one Function Type quantify their own
+    // omitted Origins, and two Origins that the Type's clauses make one are one; a wider or a narrower Type is another.
+    [Theory]
+    [InlineData("(ref/string) -> bool", "(ref/string) -> bool", "b outlives a", true)]
+    [InlineData("(ref/string) -> bool", "(uniq/string) -> bool", "b outlives a", false)]
+    [InlineData("(ref/string) -> bool", "(ref{static}/string) -> bool", "b outlives a", false)]
+    [InlineData("(ref{static}/string) -> bool", "(ref/string) -> bool", "b outlives a", false)]
+    [InlineData("ref{a}/i32", "ref{b}/i32", "a outlives b\n    b outlives a", true)]
+    [InlineData("ref{a}/i32", "ref{b}/i32", "b outlives a", false)]
+    public void AStoredSettersInputIsItsPropertysType(string type, string input, string clauses, bool one)
+        => Assert.Equal(one ? "clean" : "1*TypeMismatch_Kd", DiagnosticCorpus.RecordProfile($"struct S {{origin a, origin b}}\n    {clauses}\n    let x: ref{{a}}/ref{{b}}/i32\n    public var f: {type}\n        set(value: {input}) => ()\n    public init(x: ref{{a}}/ref{{b}}/i32, f: {type})\n        self.x = x\n        self.f = f@move\n"));
+
+    // SPEC 11.3, 15.3.4: such a setter is called where its input names no Origin but those that a Function Type in it quantifies.
+    [Theory]
+    [InlineData("(ref/string) -> bool", "func (t) => t == \"a\"", "")]
+    [InlineData("Option<(ref/i32) -> ()>", ".Some(func (n) => ())", "")]
+    [InlineData("(ref/string) -> bool", "func (n: ref/i32) => true", "TypeMismatch_Kd 5:29 func (n: ref/i32) => true")]
+    public void ASetterTakesAFunctionOverBorrows(string type, string value, string records)
+        => AssertRecords($"struct S\n    public var f: {type}\n        set(value: {type}) => storage = value@move\n    public init(f: {type}) => self.f = f@move\nfunc go(s: uniq/S) => s.f = {value}\n", records);
+
     // SPEC 11.3, 14.2.2, 14.9.2: a setter, and a getter whose header is Unit, written so or by a projection, discards what its body reads and completes with Unit;
     // an operand of `return` must fit Unit. A header that nothing makes Unit takes the value.
     [Theory]

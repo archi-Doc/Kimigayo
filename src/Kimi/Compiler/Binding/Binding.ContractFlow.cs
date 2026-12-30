@@ -447,7 +447,8 @@ public sealed partial class Binding
         itself = itself with { Ways = ways };
         Whole(member.Declaring);
         ways.Stated.UnionWith(this.ClauseOrigins(clauses).Where(x => !Own(x)));
-        foreach (var (type, form) in named.Callee?.Identities ?? [])
+        List<(BoundType Type, BoundType Form)> said = named.Callee is { } callee ? [.. callee.Supplied, .. callee.Identities] : [];
+        foreach (var (type, form) in said)
         {
             if (this.Instantiated(type, declared.Member) is { } side && this.Instantiated(form, declared.Member) is { } other)
             {
@@ -1139,7 +1140,7 @@ public sealed partial class Binding
     {
         var stated = new List<(ConstraintKind, BoundType, BoundType)>();
         var clauses = StatesClauses(member) ? this.scopes.GetValueOrDefault(member!.Target.Declaration)?.Constraints : null;
-        foreach (var fact in clauses?.DirectFacts.Union(clauses.DeclaredIdentityFacts).ToArray() ?? [])
+        foreach (var fact in clauses?.DirectFacts.Union(clauses.IdentityFacts.Where(clauses.Obtains)).ToArray() ?? [])
         {
             if (fact.Subject is { } subject && RequiredBy(fact) is { } required)
             {

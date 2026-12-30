@@ -61,7 +61,8 @@ internal enum MirDropVerdict : byte
 /// <param name="Depth">The depth below the dropped Place.</param>
 /// <param name="Step">The step from the parent row's Place: Field, Base (one depth), ConstIndex or Downcast; unused at depth 0.</param>
 /// <param name="Arg">The step's argument.</param>
-internal readonly record struct MirDropRow(int Block, ulong Views, MirDropVerdict Verdict, int Flag, int Depth, MirProjectionKind Step, int Arg);
+/// <param name="Path">Its Move Path's number, the same in each build of the body's paths; -1 where no view of the group has one.</param>
+internal readonly record struct MirDropRow(int Block, ulong Views, MirDropVerdict Verdict, int Flag, int Depth, MirProjectionKind Step, int Arg, int Path);
 
 /// <summary>A point where drop flags change (DECISIONS R4-M6a): when the location completes (a terminator on its runtime successor edge;
 /// Index -1 is the body's entry), the flags [First, First + Count) are set or cleared, in the views given. Flags start clear.</summary>
@@ -522,7 +523,7 @@ internal sealed class MirDrops(TyCtxt typeContext, MirMoveData moves, MirCases c
                 this.flagged[flag] = true;
             }
 
-            this.table.Rows.Add(new(block, views, verdict, flag, node.Depth, step.Kind, step.Arg));
+            this.table.Rows.Add(new(block, views, verdict, flag, node.Depth, step.Kind, step.Arg, node.Path));
         }
 
         this.Merge(block, start);
@@ -547,7 +548,7 @@ internal sealed class MirDrops(TyCtxt typeContext, MirMoveData moves, MirCases c
         return false;
     }
 
-    // A group equal but for its views to the Drop's previous group is merged into it (R4-M6a); lookups are by view (MirDropTable.Group).
+    // A group equal but for its views, and for a Move Path that a reference case lacks, to the Drop's previous group is merged into it (R4-M6a); lookups are by view (MirDropTable.Group).
     private void Merge(int block, int start)
     {
         var rows = CollectionsMarshal.AsSpan(this.table.Rows);
@@ -556,7 +557,7 @@ internal sealed class MirDrops(TyCtxt typeContext, MirMoveData moves, MirCases c
         var same = last >= 0 && (last + count == start || rows[last + count].Depth == 0);
         for (var i = 0; same && i < count; i++)
         {
-            same = rows[last + i] with { Views = 0 } == rows[start + i] with { Views = 0 };
+            same = rows[last + i] with { Views = 0, Path = 0 } == rows[start + i] with { Views = 0, Path = 0 };
         }
 
         if (!same)
@@ -567,7 +568,7 @@ internal sealed class MirDrops(TyCtxt typeContext, MirMoveData moves, MirCases c
 
         for (var i = 0; i < count; i++)
         {
-            rows[last + i] = rows[last + i] with { Views = rows[last + i].Views | rows[start + i].Views };
+            rows[last + i] = rows[last + i] with { Views = rows[last + i].Views | rows[start + i].Views, Path = Math.Max(rows[last + i].Path, rows[start + i].Path) };
         }
 
         this.table.Rows.RemoveRange(start, count);

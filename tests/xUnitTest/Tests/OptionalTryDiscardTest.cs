@@ -42,6 +42,7 @@ public partial class OptionalTryDiscardTest
     [InlineData("Option", "func source() -> i32? => .Some(7)\nfunc run() -> i32? => .Some((try source()) + 1)\nmatch run()\n    .Some(let n) => require n == 8 else => $abort(\"value\")\n    .None => $abort(\"none\")")]
     [InlineData("None", "func source() -> i32? => .None\nfunc run() -> bool?\n    let n = try source()\n    $abort(\"continued\")\nmatch run()\n    .Some(_) => $abort(\"some\")\n    .None => ()")]
     [InlineData("Result", "func source() -> Result<i32, i32> => .Err(9)\nfunc run() -> Result<bool, i32>\n    let n = try source()\n    return .Ok(n == 1)\nmatch run()\n    .Ok(_) => $abort(\"ok\")\n    .Err(let n) => require n == 9 else => $abort(\"error\")")]
+    [InlineData("Read", "func source(n: ref/i32) -> Result<i32, ref{n}/i32> => if n@follow > 5 => .Err(n) else => .Ok(1)\nfunc run(n: ref/i32) -> Result<bool, i32> => .Ok((try source(n)) == 1)\nlet few = 3\nlet many = 9\nmatch run(few@ref)\n    .Ok(let b) => require b else => $abort(\"value\")\n    .Err(_) => $abort(\"few\")\nmatch run(many@ref)\n    .Ok(_) => $abort(\"many\")\n    .Err(let n) => require n == 9 else => $abort(\"error\")")]
     [InlineData("Discard", "func source() -> Result<i32, i32> => .Ok(1)\nfunc run() -> Result<(), i32>\n    _ = try source()\n    return .Ok(())\n_ = run()\n_ = \"destroy\"")]
     public void ExecutesBothPaths(string name, string source)
     {
@@ -147,6 +148,11 @@ public partial class OptionalTryDiscardTest
     [InlineData("rv-nest-i", "Library", "func source() -> Result<Option<i32>, string> => .Ok(.Some(1))\nfunc run() -> Result<i32, string> => .Ok(try try source())", "InvalidTryReturn_Kd@2:42")]
     [InlineData("rv-badret-i", "Library", "func source() -> i32? => .Some(1)\nfunc run() -> Missing => try source()", "UnresolvedBinding_Kd@2:15")]
     [InlineData("rv-clolit-i", "Library", "func getOpt() -> Option<i32> => .Some(1)\nfunc run()\n    let f = func ()\n        let x = try getOpt()\n        return 1", "InvalidTryReturn_Kd@4:17")]
+    [InlineData("errread-v", "Library", "func source(n: ref/i32) -> Result<i32, ref{n}/i32> => .Err(n)\nfunc run(n: ref/i32) -> Result<i32, i32> => .Ok(try source(n))", "")] // PLAN G1983: the value read of a read Type (SPEC 3.5.3).
+    [InlineData("errread-gen-v", "Library", "func source<T>(n: uniq/T) -> Result<i32, uniq{n}/T> => .Err(n)\nfunc run<T>(n: uniq/T) -> Result<i32, T>\n    T is PrimitiveInteger\n    return .Ok(try source(n))", "")]
+    [InlineData("errread-clo-v", "Library", "func source(n: ref/i32) -> Result<i32, ref{n}/i32> => .Err(n)\nfunc go(job: () -> Result<i32, i32>) => ()\nfunc run()\n    let n = 1\n    go(func () => .Ok(try source(n@ref)))", "")]
+    [InlineData("errread-wide-i", "Library", "func source(n: ref/i32) -> Result<i32, ref{n}/i32> => .Err(n)\nfunc run(n: ref/i32) -> Result<i32, i64> => .Ok(try source(n))", "TypeMismatch_Kd@2:49")]
+    [InlineData("errread-text-i", "Library", "func source(n: ref/string) -> Result<i32, ref{n}/string> => .Err(n)\nfunc run(n: ref/string) -> Result<i32, string> => .Ok(try source(n))", "TypeMismatch_Kd@2:55")]
     [InlineData("errborrow-i", "Library", "func fail() -> Result<i32, string> => .Err(\"e\")\nfunc run() -> Result<i32, ref/string> => .Ok(try fail())", "TypeMismatch_Kd@2:46")]
     [InlineData("errerase-both-i", "Library", "func fail<E>(error: E) -> Result<i32, E> => .Err(error@move)\nfunc run(text: string) -> Result<string, () -> ()>\n    let c = func [text@ref] () => ()\n    return .Ok(try fail(c@move))", "TypeMismatch_Kd@4:12|UnsatisfiedConstraint_Kd@4:16")]
     [InlineData("errcond-both-i", "Library", "func leak1(q: ref/i32) -> Option<ref{static}/ref{q}/i32>\n    return .None\nfunc fail<E>(error: E) -> Result<i32, E> => .Err(error@move)\nfunc run() -> Result<string, (ref/i32) -> Option<ref{static}/ref{static}/i32>> => .Ok(try fail(leak1))", "TypeMismatch_Kd@4:83|UnprovenOriginContract_Kd@4:87")]

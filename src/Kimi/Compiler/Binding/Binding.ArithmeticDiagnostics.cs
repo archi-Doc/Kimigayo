@@ -8,17 +8,14 @@ namespace Kimi.Compiler;
 
 // Binding.ArithmeticDiagnostics: SPEC 13.3's arithmetic records. Responsibility: the typed facts of a fixed provider route's failed
 // selection and of an explicitly declared conformance's ineligibility (13.3.3), and SPEC 13.3.4's direction contradiction
-// (ValidateArithmeticDirections). Inputs of the direction check, for a scope with premises of its own: every parameter or projection
-// occurring in an available premise of its view's chain (AbstractParts; written, or until the phase of repairs one level from a written Contract premise),
-// their premises as ContractSolver's rows (FirstRows), the opposite premise likewise (OppositeRow), the pair by Binding.TypeIdentity's
+// (ValidateArithmeticDirections). Inputs of the direction check, for a scope with premises of its own: the subjects of the available premises of
+// its view's chain that state a binary arithmetic Contract, written or supplied at any depth (Binding.Supply's list), their rows (ContractSolver's
+// FirstRows), the opposite premise likewise (OppositeRow), the pair by Binding.TypeIdentity's
 // judge (IdentityProven), and the parent's view for the report site (MetInParent). Output: one ArithmeticDirection record per pair up to
 // identity at the owner, once per pass (the report's record), with both premises' uses, and the pairs met, whose own written premises the step
 // fails (FailDirectionPairs). Invariant: a function of the view and
-// its parent's, whatever the premises' order, side or spelling, and at every depth the rows reach. Prohibitions: no premise taken from the
-// facts (they give the seeds only), no identity rule of its own, and no premise failed but the pair's own. Limits, until PLAN G3284's
-// Closure(view) publishes the view's premises at every depth
-// (PLAN dm1's class 1 row; it removes the seed rule): a pair whose two Types occur in no premise of the chain, only inside Contracts'
-// clauses below the premises' Types (y3n, y3s; after the phase of repairs also y3d), and an identity supplied only at depth, no ground of the judge (x41i).
+// its parent's, whatever the premises' order, side, spelling or depth. Prohibitions: no premise taken from the
+// facts (they give the seeds only), no identity rule of its own, and no premise failed but the pair's own.
 public sealed partial class Binding
 {
     private readonly List<BoundType> directionSeeds = new(); // ValidateArithmeticDirections' seeds, a stack of ranges
@@ -68,8 +65,8 @@ public sealed partial class Binding
     }
 
     // SPEC 13.3.4 under 8.2.3 and 8.3.2 (PLAN G882, x41n): the premises of a pair are rows. A scope with premises of its own takes as
-    // seeds every parameter or projection occurring in an available premise of its view's chain (AbstractParts: one walk, each part once,
-    // before any request), one per class key; each seed's available arithmetic rows (FirstRows: at every depth, through its identity
+    // seeds the subjects of its view's available premises that state a binary arithmetic Contract, one per class key, before
+    // any request; each seed's available arithmetic rows (FirstRows, through its identity
     // class) are a pair's first premise (ValidateArithmeticRows). A scope with none examines nothing: its view is its parent's. The
     // contradiction is reported once, at the scope where its premises first meet (SPEC 8.2.3): a pair its parent's view holds is the
     // parent's (MetInParent), as a premise error's class its parent's table holds is (IdentityClasses.OwnError). R7-E5 c2-ard (SPEC 13.3.4,
@@ -90,10 +87,9 @@ public sealed partial class Binding
         // The check's site is its owner (a site frame, Binding.TypeHeight's inputs: an environment's owner), so a Type its requests form
         // past the height limit is refused there; what it reads explains no outcome of the owner (BeginSite).
         var frame = this.BeginSite(scope.Owner);
-        var classes = this.RequestClasses(scope, null); // before the query: a build of the view's classes may begin queries of its own
+        var classes = this.RequestClasses(scope); // before the query: a build of the view's classes may begin queries of its own
         var start = this.directionSeeds.Count;
         var query = this.visitedParts.Begin(this.storageVersion);
-        var unique = start;
         try
         {
             for (var stating = scope; stating is not null; stating = stating.Parent)
@@ -105,23 +101,13 @@ public sealed partial class Binding
 
                 foreach (var fact in environment.Facts)
                 {
-                    if (this.AvailableConstraintFact(environment, fact, out _))
+                    // One request per class key, the requests' own (RequestKey): mates of one identity class have that class's rows (PLAN G881's row (5)).
+                    if (fact is { Kind: ConstraintKind.Contract, Subject: { } subject } && ArithmeticContractSyntax.Identity(fact.Contract) is not (null or KimiDeclarationId.Negatable) &&
+                        this.AvailableConstraintFact(environment, fact, out _) && this.RequestKey(subject, classes) is var key && !this.visitedParts.TryGet(key, query, out _))
                     {
-                        this.AbstractParts(fact, query, this.directionSeeds);
+                        this.visitedParts.Set(key, query, 1);
+                        this.directionSeeds.Add(subject);
                     }
-                }
-            }
-
-            // One request per class key, the requests' own (RequestKey): mates of one identity class have that class's rows (PLAN G881's
-            // row (5)), so the seeds are kept once per key (a second state bit of the same query).
-            for (var i = start; i < this.directionSeeds.Count; i++)
-            {
-                var key = this.RequestKey(this.directionSeeds[i], classes);
-                this.visitedParts.TryGet(key, query, out var met);
-                if ((met & 2) == 0)
-                {
-                    this.visitedParts.Set(key, query, (byte)(met | 2));
-                    this.directionSeeds[unique++] = this.directionSeeds[i];
                 }
             }
         }
@@ -130,8 +116,8 @@ public sealed partial class Binding
             this.visitedParts.End(query);
         }
 
-        var first = this.directionPairs.Count;
-        for (var i = start; i < unique; i++)
+        var (first, end) = (this.directionPairs.Count, this.directionSeeds.Count);
+        for (var i = start; i < end; i++)
         {
             this.ValidateArithmeticRows(this.directionSeeds[i], scope, first);
         }

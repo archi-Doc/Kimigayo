@@ -394,7 +394,7 @@ public sealed partial class Binding
     // constructed subject, is a dependent of the node's own requirement error (an instance's obligations make each substituted step
     // formable). The parts are finitely many: an unbounded formable path repeats a Contract that supplies a conformance of a projection
     // of Self to itself, and such a Contract is refused at its declaration (SPEC 8.3.3; CheckRecursiveContracts), whose refused
-    // Constraint supplies nothing (SupplyOf).
+    // Constraint supplies nothing (FailedClauseRead).
     private void AddInlinePart(InlineSummary summary, BoundType part)
     {
         if (summary.Parts.Contains(part))

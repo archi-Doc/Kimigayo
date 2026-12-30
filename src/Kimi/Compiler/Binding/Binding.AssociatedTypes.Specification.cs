@@ -717,7 +717,7 @@ public sealed partial class Binding
     // it or sets Excluded, so the Limited bit reaches OpenOn:
     // - each Semantics atom: kept where the view admits only Semantics within the atom's set (AdmittedSemantics, fixed per scope, 8.3.4;
     //   a closed subject admits its own Semantics alone, as ProveProposition's closed arm reads it), Excluded where they share none, else
-    //   Open.
+    //   Open, a view that admits none included (the Error of who asks it, 8.3.4).
     // An Origin clause of the member's declaration is none of them: every path of the Type shares it, and it is the member's own formation, which
     // the place that writes the member owes (StateDomains, AddTypeClauseObligations; SPEC 15.6.1).
     private HeadMatchKind HeadConditions(BindingScope head, BoundType member, IdentityClasses classes, HeadMatchKind kind, ref bool pending)
@@ -738,10 +738,10 @@ public sealed partial class Binding
             }
 
             var admitted = whole.IsAbstract ? this.AdmittedSemantics(whole, view) : whole.Semantics.ToMask(); // a closed subject: its own Semantics
-            if ((admitted & ~fact.Mask) != 0)
+            if (admitted == SemanticsMask.None || (admitted & ~fact.Mask) != 0)
             {
-                kind &= ~HeadMatchKind.Matched; // an admitted Semantics outside the atom's set: not proven
-                kind |= (admitted & fact.Mask) == 0 ? HeadMatchKind.Excluded : 0; // none inside it: the path does not apply
+                kind &= ~HeadMatchKind.Matched; // an admitted Semantics outside the atom's set, or none at all: not proven
+                kind |= admitted != SemanticsMask.None && (admitted & fact.Mask) == 0 ? HeadMatchKind.Excluded : 0; // none inside it: the path does not apply
             }
         }
 
@@ -1379,7 +1379,7 @@ public sealed partial class Binding
             }
         }
 
-        if ((HasTypeIdentity(scope) ? this.ClassesOf(scope, [receiver], out _) : this.ClassesOf(scope, [], out _)) is not { } classes)
+        if (this.ClassesOf(scope, out _) is not { } classes)
         {
             return new(null, null, true, null, default, Completion.Provisional); // a re-entered build answers nothing (ClassesOf's contract)
         }
