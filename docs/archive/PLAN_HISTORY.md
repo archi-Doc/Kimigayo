@@ -1850,3 +1850,5 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3372** by Q-1825 (W-752, DECISIONS R7-M862): a handed function's per-call Origin is missing only where nothing but S's own input would name it.
   - **G3406** by Q-1825 (W-752, DECISIONS R7-M862): a handed function's per-call Origin is missing only where nothing but S's own input would name it.
   - **G3030** by Q-1825 (W-752, DECISIONS R7-M862): a handed function's per-call Origin is missing only where nothing but S's own input would name it.
+  - **G3982** (harm: safe code read freed memory) by Q-1784 (W-753, DECISIONS R7-M815): a nested body's contract is its own signature and what its body forms, wherever its callable goes; with it the forms `artifacts/units/repairs/g3982/s3/h/{hand-var-i,handlet-var-i,two-var-i}`, `s3/n/{cons-wrap-i,inclo-i}`, `bread/p/{inner-hand-i,inner-fn-i}`.
+  - **G3545** (harm) by Q-1784 (W-753, DECISIONS R7-M815): what a body forms belongs to each Type of its Closure, so a store from a capture is read at the regions of the `var` that is handed on.
