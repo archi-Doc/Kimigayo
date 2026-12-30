@@ -8,21 +8,57 @@ function Resolve-KimiToolchainRoot([string] $ToolchainRoot = '') {
     return [IO.Path]::GetFullPath($ToolchainRoot, (Get-Location).ProviderPath)
 }
 
+# The LLVM root for a caller that passed no -LlvmRoot: the pinned release archive's folder directly in the checkout's artifacts/llvm.
+# A folder that is there is taken by its name (src/Tatara/build.ps1 checks the version); else the archive's .tar.xz there is checked
+# (profile.json's llvmArchiveSha256) and extracted, by Windows' tar.exe, under another name that is moved last, so an interrupted
+# extraction is never taken for the folder and the next one removes it.
+function Get-KimiLlvmRoot([string] $Directory = (Join-Path $PSScriptRoot '../../../artifacts/llvm')) {
+    $profile = Read-KimiWindowsProfile
+    $version = $profile.llvmVersion
+    $Directory = [IO.Path]::GetFullPath($Directory)
+    $name = "clang+llvm-$version-x86_64-pc-windows-msvc"
+    $root = Join-Path $Directory $name
+    if (-not (Test-Path -LiteralPath $root -PathType Container)) {
+        $archive = "$root.tar.xz"
+        if (-not (Test-Path -LiteralPath $archive -PathType Leaf)) {
+            throw "LLVM $version not found: $Directory has neither the folder $name nor $name.tar.xz. Pass -LlvmRoot <the LLVM $version release archive, extracted>."
+        }
+        $hash = Get-KimiSha256 $archive
+        if ($hash -cne $profile.llvmArchiveSha256) {
+            throw "LLVM $version archive SHA-256 mismatch, nothing extracted: $archive; expected=$($profile.llvmArchiveSha256); actual=$hash"
+        }
+        Write-Host "Extracting LLVM $version (about 4 GB) from $archive"
+        $partial = "$root.partial"
+        if (Test-Path -LiteralPath $partial) { Remove-Item -LiteralPath $partial -Recurse -Force }
+        New-Item -ItemType Directory -Path $partial | Out-Null
+        & (Join-Path $env:SystemRoot 'System32/tar.exe') -xf $archive -C $partial --strip-components=1
+        if ($LASTEXITCODE -ne 0) { throw "LLVM extraction failed with exit code ${LASTEXITCODE}: $archive" }
+        Move-KimiFile $partial $root
+    }
+    Write-Host "Using LLVM $version in $root"
+    return $root
+}
+
 # Whether a destination already holds the source's bytes (SHA-256). Setup never writes such a destination, so an unchanged rerun
 # writes nothing a running process holds.
 function Test-KimiSameFile([string] $Source, [string] $Destination) {
     return (Test-Path -LiteralPath $Destination -PathType Leaf) -and (Get-KimiSha256 $Destination) -ceq (Get-KimiSha256 $Source)
 }
 
-# Replaces a destination by a file with one move (MoveFileEx: the destination is never absent). Windows briefly holds a just-written
-# file (on-access scanning, indexing), so a denial or sharing violation is retried with a doubling wait below one second in total, as
-# ArtifactFiles.Replace does; any other failure, or one that outlasts the retries, is thrown.
+# Replaces a destination by a file with one move (MoveFileEx: the destination is never absent), or moves a directory to an absent
+# destination. Windows briefly holds a just-written file (on-access scanning, indexing), so a denial (error 5 for a directory) or
+# sharing violation is retried with a doubling wait below one second in total, as ArtifactFiles.Replace does; any other failure, or one
+# that outlasts the retries, is thrown.
 function Move-KimiFile([string] $Source, [string] $Destination) {
     for ($delay = 1; ; $delay *= 2) {
-        try { [IO.File]::Move($Source, $Destination, $true); return }
+        try {
+            if (Test-Path -LiteralPath $Source -PathType Container) { [IO.Directory]::Move($Source, $Destination) }
+            else { [IO.File]::Move($Source, $Destination, $true) }
+            return
+        }
         catch {
             $failure = $_.Exception.GetBaseException()
-            $transient = $failure -is [UnauthorizedAccessException] -or ($failure -is [IO.IOException] -and ($failure.HResult -band 0xFFFF) -in 32, 33)
+            $transient = $failure -is [UnauthorizedAccessException] -or ($failure -is [IO.IOException] -and ($failure.HResult -band 0xFFFF) -in 5, 32, 33)
             if ($delay -gt 512 -or -not $transient -or (Test-Path -LiteralPath $Destination -PathType Container)) { throw }
             Start-Sleep -Milliseconds $delay
         }
