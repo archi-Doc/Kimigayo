@@ -7,6 +7,7 @@ using Kimi.Compiler;
 using Kimi.Compiler.Backend;
 using Kimi.Compiler.Mir;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -226,6 +227,7 @@ public sealed class G950KeptPathTest
         var program = c.BuildMir();
         var body = program.Bodies.ToArray().First(x => x.Source.IsLibrary && x.Key.Decl?.Name == name);
         program.Findings.Add(new(MirViolation.Callee, body.Source));
+        program.Found(program.Findings.Count - 1);
         body.HasFinding = true;
         Assert.Contains(new Problem(DiagnosticCode.InternalInvariant_Kd, body.Source), c.Problems);
         var segment = program.LibrarySegment;
@@ -235,8 +237,9 @@ public sealed class G950KeptPathTest
     }
 
     // Row M2-e (G950-R's M2 on the library check's root range; M-B6): a finding of a library walk body in the library segment's
-    // findings is published by every kept version again, at the same index. The seam puts the finding in the library prefix as the
-    // validator's library pass would (MirProgram's libraryFindings). Milestone27 valid.
+    // findings stands in every kept version again, at the same index, and so does its construction record, which publication reads
+    // (DECISIONS R5-M185). The seam puts both in the library segment as the validator's library pass would (MirProgram's libraryFindings
+    // and libraryRecords). Milestone27 valid.
     [Fact]
     public void ALibraryFindingIsPublishedByEveryKeptVersion()
     {
@@ -248,10 +251,14 @@ public sealed class G950KeptPathTest
         program.Findings.Insert(0, new(MirViolation.Callee, body.Source));
         var prefix = typeof(MirProgram).GetField("libraryFindings", BindingFlags.Instance | BindingFlags.NonPublic)!;
         prefix.SetValue(program, (int)prefix.GetValue(program)! + 1);
+        var records = typeof(MirProgram).GetField("libraryRecords", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        ((MirReport.Kept)records.GetValue(program)!).Add(
+            new(DiagnosticCode.InternalInvariant_Kd, DiagnosticRequirement.ControlFlow, body.Source, (int)MirRecordClass.Construction, MirProblem.NoBodyViews), []);
         MirFinding[] first = [.. program.Findings];
         Finish(c, OutputKind.Application);
         var later = builder.Build(SyntaxTable.LibraryModule + 1);
         Assert.Equal(first, later.Findings);
+        Assert.Single(later.Records(MirRecordClass.Construction), x => x.Code == DiagnosticCode.InternalInvariant_Kd && x.Subject == body.Source);
         Assert.Same(body, later.LibraryBodies[^1]);
     }
 
