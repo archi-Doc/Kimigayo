@@ -1697,6 +1697,50 @@ public sealed partial class MirBorrowsTest
         static string At(string text, string origin, string place) => text.Replace("@E", $"ref{{{origin}}}/Array<i32>", StringComparison.Ordinal).Replace("@P", place, StringComparison.Ordinal);
     }
 
+    // SPEC 8.2.3, 15.6.4: a projection of a Type that a requirement's own parameters alone make up is the call's choice as they are, by its own name or by that of a parameter that is one with it. One
+    // part of the Contract's makes it no choice, for no clause says which part the projection is.
+    [Theory]
+    [InlineData("Kv<Y, Q>", false)]
+    [InlineData("Kv<D, Q>", true)]
+    [InlineData("Kv<Y, Kv<Q, D>>", true)]
+    public void AProjectionOfATypeOfOwnParametersIsTheCallsChoice(string subject, bool owed)
+    {
+        foreach (var (result, tie, last) in new[] { ("Z.(Srg<K>).Item", string.Empty, "i32"), ("S", "|{0}S is Z.(Srg<K>).Item", "S") })
+        {
+            var clauses = $"Z is {subject}|{{0}}Z is Srg<K>{tie}";
+            Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2]" : string.Empty, Records((
+                Pairs + $"contract Give<E, D>|    func mk<S, Q, Z, K, Y>(self: ref/Self, e: E) -> {result}|        {string.Format(clauses, "        ")}|" +
+                $"func mid<X, D, S, Q, Z, K, Y>(x: X, m: uniq{{origin a}}/Array<i32>)|    X is Give<ref{{a}}/Array<i32>, D>|    {string.Format(clauses, "    ")}|" +
+                $"    let e: ref{{a}}/Array<i32> = m@follow@ref|    let r = x.mk<{last}, Q, Z, K, Y>(e)|    m@follow = [1, 2]|    let n = r@move|public func main() => ()|").Replace('|', '\n')));
+        }
+    }
+
+    // SPEC 15.6.4: a builder puts two things in a pair and gives the part that a key names. Where it makes one of them out of the list, by a callable of its clauses, the part may lend the list;
+    // where both are given to it, it lends nothing of the list, which it is only shown.
+    [Theory]
+    [InlineData("", "|        Y is Make<@E>", "Y.make(e)", "", true)]
+    [InlineData(", y: Y", "", "y@move", ", Seen{a}.init(s)", false)]
+    public void APartOfAPairThatABuilderMakesLendsWhatItIsMadeOf(string input, string clause, string made, string given, bool owed)
+    {
+        var source = (Pairs + "contract Make<E>|    func make(e: E) -> Self|contract Num|    func num(self: ref/Self) -> i32|struct Seen {origin o}|    Self is Num|    Self is Make<ref{o}/Array<i32>>|    let it: ref{o}/Array<i32>|" +
+            "    public init(it: ref{o}/Array<i32>) => self.it = it|    public func num(self: ref/Self) -> i32 => self.it@follow[0]|    public func make(e: ref{o}/Array<i32>) -> Seen{o} => Seen.init(e)|" +
+            "group Parts|    public func taken<P, K>(p: P, key: K) -> P.(Srg<K>).Item|        P is Srg<K>|        return p@move.part(key@move)|    public func numOf<T>(t: T) -> i32|        T is Num|        return t.num()|" +
+            Mk("contract Give<E>|    func", "E") + Mk("struct First {origin x}|    Self is Give<ref{x}/Array<i32>>|    public init() => ()|    public func", "ref{x}/Array<i32>") +
+            $"        let z: Z = Kv<Y, Q>.init({made}, q@move)|        return Parts.taken<Z, K>(z@move, key@move)|" +
+            $"func mid<X, Q, Z, K, Y>(x: X, m: uniq{{origin a}}/Array<i32>, q: Q, key: K{input}) -> i32|    X is Give<ref{{a}}/Array<i32>>|    Z is Kv<Y, Q>|    Z is Srg<K>|    Z.(Srg<K>).Item is Num" +
+            $"{clause.Replace("        ", "    ", StringComparison.Ordinal).Replace("@E", "ref{a}/Array<i32>", StringComparison.Ordinal)}|    let e: ref{{a}}/Array<i32> = m@follow@ref|" +
+            $"    let r = x.mk<Q, Z, K, Y>(e, q@move, key@move{(input.Length == 0 ? string.Empty : ", y@move")})|    m@follow = [91, 92]|    let next: Array<i32> = [55, 56]|    return Parts.numOf(r@move)|" +
+            $"func go(m: uniq{{origin a}}/Array<i32>, s: ref{{a}}/Array<i32>) -> i32 => mid<First{{a}}, i32, Kv<Seen{{a}}, i32>, i32, Seen{{a}}>(First{{a}}.init(), m@move, 5, 0{given})|" +
+            "public func main()|    var list: Array<i32> = [7, 8]|    let spare: Array<i32> = [3, 4]|    require go(list@uniq, spare@ref) == 3 else => $abort(\"part\")|").Replace('|', '\n');
+        Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [91, 92]" : string.Empty, Records(source));
+        if (!owed)
+        {
+            ScalarEmissionTest.EmitFixture("RequirementPairPart", source, string.Empty);
+        }
+
+        string Mk(string head, string list) => $"{head} mk<Q, Z, K, Y>(self: ref/Self, e: {list}, q: Q, key: K{input}) -> Z.(Srg<K>).Item|        Z is Kv<Y, Q>|        Z is Srg<K>{clause.Replace("@E", list, StringComparison.Ordinal)}|";
+    }
+
     // SPEC 15.6.4, 6.4.1: a virtual function whose body the call does not see keeps what it is given in the arguments of its receiver's Type, with a clause of its own as without one: its
     // contract has no other to ask of itself. An Origin that each call chooses comes to none of them but by a clause.
     [Theory]
@@ -2389,6 +2433,11 @@ public sealed partial class MirBorrowsTest
 
     private const string RackFill = "func ask<F>(k: ref{origin u}/Rack{origin a}, f: uniq/F) -> Option<uniq{u}/ref{a}/i32>\n    F is Callable<uniq, () -> Option<uniq{u}/ref{a}/i32>>\n    return f()\n" +
         "func fill<F>(k: ref{origin u}/Rack{origin a}, f: uniq/F, w: ref{a}/i32)\n    F is Callable<uniq, () -> Option<uniq{u}/ref{a}/i32>>\n    let r = unwrap(ask(k, f))\n    r@follow = w\n";
+
+    // A pair whose first part is the Item of Srg<i32> and whose second part is that of Srg<bool>.
+    private const string Pairs =
+        "contract Srg<T>|    associate Item|    func part(self: Self, key: T) -> Self.Item|struct Kv<A, B>|    Self is Srg<i32>|    Self is Srg<bool>|    associate Srg<i32>.Item is A|    associate Srg<bool>.Item is B|    var a: A|    var b: B|" +
+        "    public init(a: A, b: B)|        self.a = a@move|        self.b = b@move|    public func part(self: Self, key: i32) -> A => self.a@move|    public func part(self: Self, key: bool) -> B => self.b@move|";
 
     private const string RackMain = "public func main()\n    let one: i32 = 1\n    var x: i32 = 7\n    let rack = Rack.init(one@ref)\n    var place = one@ref\n    var spot: Option<uniq/ref/i32> = .Some(place@uniq)\n" +
         "    var once = func [var spot@move] () => Kimi.Intrinsics.exchange(spot@uniq, with: .None)\n";
