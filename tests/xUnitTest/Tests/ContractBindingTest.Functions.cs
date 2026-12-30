@@ -185,6 +185,16 @@ public partial class ContractBindingTest
         CompilationTestHelper.AssertRecordsAtLines(self + result, program.Replace("$body", body, StringComparison.Ordinal), records);
     }
 
+    // SPEC 23.1: the record names the requirement and both Origins.
+    [Theory]
+    [InlineData(Finder, "ref{u}/i32", "ref{y}/Array<i32>", "a function in the 4th parameter requires self.y outlives u, which show does not state")]
+    [InlineData("(ref{o}/i32) -> ref{x}/i32", "E", "ref{y}/i32", "a function in the 4th parameter requires u outlives self.y, which show does not state")]
+    public void ARefusedImplementationNamesBothOrigins(string function, string result, string given, string reason)
+    {
+        var error = Assert.Single(DiagnosticCorpus.Check(ShownProgram("Work<T>{x: x, o: o}", function, Place, Place, result, given, string.Empty)).Diagnostics);
+        Assert.Equal((nameof(DiagnosticCode.IncompatibleContractImplementation_Kd), reason, "requirement"), (error.Code, error.Label, Assert.Single(error.Related!).Role));
+    }
+
     private static void AssertShown(string place, string function, string requirement, string member, string result, string given, string premise, string records)
         => CompilationTestHelper.AssertRecordsAtLines(place + function + requirement + result + premise, ShownProgram(place, function, requirement, member, result, given, premise), records);
 

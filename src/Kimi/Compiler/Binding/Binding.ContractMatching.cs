@@ -571,7 +571,7 @@ public sealed partial class Binding
                 var selection = match.Selection;
                 var (error, failed) = (this.ScopeReads.Error, this.failedCause);
                 (this.ScopeReads.Error, this.failedCause) = (null, null); // This requirement's own.
-                var (compatibility, bound) = this.CompatibleRequirement(conformance, function, (FunctionKoto)selected.Declaration, self, scope, selection);
+                var (compatibility, bound, failure) = this.CompatibleRequirement(conformance, function, (FunctionKoto)selected.Declaration, self, scope, selection);
                 var limiting = compatibility == ConstraintProof.Error && (this.ScopeReads.Error ?? this.failedCause) is { Use: { } cause } &&
                     this.RestHolding(cause, static (binding, node) => binding.LimitRecord(node)) is not null;
                 (this.ScopeReads.Error, this.failedCause) = (error ?? this.ScopeReads.Error, failed ?? this.failedCause);
@@ -584,10 +584,12 @@ public sealed partial class Binding
                 if (compatibility is ConstraintProof.Error or ConstraintProof.Refuted)
                 {
                     // SPEC 8.11.4: an implementation's bounded Callable clause the requirement's premises do not declare (Related, role 0)
-                    // and the requirement (role 1); any other incompatibility names the requirement alone.
-                    var incompatible = bound is null
-                        ? Invalid(BindingRequirement.IncompatibleImplementation, [Rel(function)])
-                        : Invalid(BindingRequirement.IncompatibleImplementation, [new(ProblemFactKind.Related, this.FactSite(bound), 0), Rel(function)]);
+                    // and the requirement (role 1); the requirement and the Origin condition that fails (SPEC 15.3.7); any other names the requirement alone.
+                    var incompatible = Invalid(
+                        BindingRequirement.IncompatibleImplementation,
+                        bound is not null ? [new(ProblemFactKind.Related, this.FactSite(bound), 0), Rel(function)]
+                            : failure.IsCondition ? [Rel(function), this.OriginFact(conformance.Use, new(null, this.ContractFact(conformance.Use, failure, conformance.Use)))]
+                            : [Rel(function)]);
                     proof = CombineProof(proof, incompatible, true);
                     continue;
                 }
@@ -921,9 +923,9 @@ public sealed partial class Binding
         => this.InvalidDeclarationContext(requirement.Binder) || this.InvalidDeclarationContext(implementation.Binder);
 
     // An implementation's compatibility with a requirement, and with a Refuted verdict the first of the implementation's bounded Callable
-    // clauses its requirement's premises refute (SPEC 8.11.4; an Unknown effect answer is the limit's, 8.3.3), a value the verdict
-    // carries: a return without a verdict carries none.
-    private (ConstraintProof Proof, IsKoto? Bound) CompatibleRequirement(BoundConformancePath conformance, FunctionKoto requirement, FunctionKoto implementation, BoundType self, BindingScope scope, MemberSelection selection)
+    // clauses its requirement's premises refute (SPEC 8.11.4; an Unknown effect answer is the limit's, 8.3.3), or else the condition that its
+    // comparison fails, both values the verdict carries: a return without a verdict carries none.
+    private (ConstraintProof Proof, IsKoto? Bound, ComparisonFailure Failure) CompatibleRequirement(BoundConformancePath conformance, FunctionKoto requirement, FunctionKoto implementation, BoundType self, BindingScope scope, MemberSelection selection)
     {
         // As a Property's (VerifyPropertyRequirement): a header that waited for a value while it was bound or identified completes here.
         // What a header read is no cause of this verdict.
@@ -933,12 +935,12 @@ public sealed partial class Binding
         (this.ScopeReads.Error, this.failedCause) = (error, failed);
         if (((implementation.Modifier & ModifierKind.Unsafe) != 0 && (requirement.Modifier & ModifierKind.Unsafe) == 0) || !this.ConformanceAccessible(conformance, implementation))
         {
-            return (ConstraintProof.Refuted, null); // SPEC 8.6.3: the implementation's own fault, whatever a value is that its header names.
+            return (ConstraintProof.Refuted, null, default); // SPEC 8.6.3: the implementation's own fault, whatever a value is that its header names.
         }
 
         if (this.SuppliesNoEvidence(new(requirement), new(implementation)))
         {
-            return (ConstraintProof.Error, null); // It rests on the failed declaration (ReadFailedDeclaration).
+            return (ConstraintProof.Error, null, default); // It rests on the failed declaration (ReadFailedDeclaration).
         }
 
         var identity = new BoundRequirement(HirTables.Symbol(requirement)!, conformance.Contract);
@@ -957,6 +959,7 @@ public sealed partial class Binding
         var rests = default((int Rank, ICheckCause? Limit));
         var outer = this.SetAsideLimit(); // An enclosing conjunction's (VerifyInheritedConformance), joined at the end.
         IsKoto? bound = null;
+        var failure = default(ComparisonFailure);
         try
         {
             for (var i = 0; i < requirement.TypeConstraints.Count; i++)
@@ -995,6 +998,7 @@ public sealed partial class Binding
                 ? OwedContract.Rests
                 : this.CompareCallableContracts(demanded, new(implementation), premises, conformance, self, selection.DeclaringType, arguments, origins, inputs, selection.Path);
             proof = this.JoinPart(proof, compared.Proof, ref rests);
+            failure = compared.Failure;
             var substitution = SubstitutionOf(implementation, selection.DeclaringType, arguments.AsSpan(0, requirement.GenericArguments.Count), default, origins, inputs);
             for (var i = 0; i < implementation.TypeConstraints.Count; i++)
             {
@@ -1055,7 +1059,7 @@ public sealed partial class Binding
             this.originScratch.Return(origins, clearArray: true);
         }
 
-        return (proof, bound);
+        return (proof, bound, failure);
     }
 
     private void MatchResultOrigins(BoundType pattern, BoundType expected, Koto binder, Span<BoundOrigin> origins, Span<BoundOrigin> inputs)

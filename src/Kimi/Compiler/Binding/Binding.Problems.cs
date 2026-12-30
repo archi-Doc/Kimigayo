@@ -359,6 +359,9 @@ public sealed partial class Binding
             case BindingRequirement.InvalidAssociatedType or BindingRequirement.IncompatibleImplementation when this.FactOf(index, ProblemFactKind.Instance) is not null:
                 this.ReportDisagreement(node, store, index, problem);
                 break;
+            case BindingRequirement.IncompatibleImplementation when this.FactOf(index, ProblemFactKind.OriginRecord) is { } condition:
+                this.ReportUnmetCondition(node, store, index, problem, this.report.Origin(condition).Contract!.Value);
+                break;
             case BindingRequirement.IncompatibleImplementation when this.FactOf(index, ProblemFactKind.Related) is not null:
                 this.ReportCallablePremise(node, store, index, problem);
                 break;
