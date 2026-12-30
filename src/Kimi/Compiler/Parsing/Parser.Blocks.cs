@@ -421,6 +421,19 @@ public static partial class Parser
         };
     }
 
+    /// <summary>Whether an alias declaration starts here (SPEC F.6.1): <c>alias</c> before a Name or <c>::</c>, which no expression
+    /// and no Case has there.</summary>
+    /// <param name="reader">The token reader.</param>
+    /// <returns><see langword="true"/> at an alias declaration.</returns>
+    internal static bool IsAliasStart(ref TokenReader reader)
+        => reader.CurrentTokenKind == TokenKind.Alias && (reader.PeekKind(1).IsIdentifierOrContextualKeyword() || reader.PeekKind(1) == TokenKind.ColonColon);
+
+    /// <summary>Whether <c>alias Name = Target</c> starts here, in its form or in the one with the former arrow.</summary>
+    /// <param name="reader">The token reader.</param>
+    /// <returns><see langword="true"/> at a named alias.</returns>
+    internal static bool IsNamedAliasStart(ref TokenReader reader)
+        => IsAliasStart(ref reader) && reader.PeekKind(2) is TokenKind.Equals or TokenKind.EqualsGreaterThan;
+
     // Whether a declaration follows an executable item's modifiers: the header table's introducers (Appendix F.6.1), a Container
     // word and `func` only where their declaration starts, and a SpecializationDeclaration's `specialize func` (F.6.3).
     // `rootgroup` is answered apart from the table, as before R9-F6-10, though SPEC F.3.2 makes it a declaration introducer: its arm
@@ -592,6 +605,12 @@ public static partial class Parser
         {
             // No Container nests in an executable block (SPEC 6.1.1); the declaration is skipped with its body.
             OmitDeclaration(ref reader, reader.Unexpected(token.Kind == TokenKind.Extension ? SyntaxForm.ExtensionDeclaration : SyntaxForm.ContainerDeclaration, token.Span));
+            return true;
+        }
+
+        if (IsAliasStart(ref reader))
+        {
+            OmitDeclaration(ref reader, reader.Unexpected(SyntaxForm.AliasDeclaration, token.Span)); // No executable body takes an alias (SPEC F.6.1).
             return true;
         }
 

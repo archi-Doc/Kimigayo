@@ -434,7 +434,7 @@ public sealed partial class Binding
         }
 
         var type = this.SubjectType(receiver, receiverSymbol, scope, this.TypeContext(receiver, scope) with { Projected = true });
-        if (InAliasTarget(syntax, scope))
+        if (AliasAround(syntax, scope) is not null)
         {
             // SPEC 18.2.1 (O-1292): a target names no projection, a family's application (ApplyFamily) included. Its Contract and
             // its receiver are bound as every Type argument there, for the failures written in them, and no associated Type is searched. The miss
@@ -484,8 +484,17 @@ public sealed partial class Binding
                 return null;
             }
 
-            this.PublishProjectionMember(syntax, nested);
-            return this.BindContainerReference(syntax, nested, scope, this.TypeContext(syntax, scope), []) is { } nestedType ? Complete(syntax.Right, nestedType) : null;
+            // A named alias of the normal form gives its target, as at every path's step.
+            var candidates = default(TypeCandidates);
+            this.AddTypeCandidates(ref candidates, nested, scope, LookupRole.Qualifier, 0, syntax);
+            if ((candidates.Match ?? candidates.First) is not { } selected)
+            {
+                recorded = candidates.Failed?.Declaration;
+                return null;
+            }
+
+            this.PublishProjectionMember(syntax, selected, candidates.Import);
+            return this.BindContainerReference(syntax, selected, scope, this.TypeContext(syntax, scope), []) is { } nestedType ? Complete(syntax.Right, nestedType) : null;
         }
 
         if (this.UnappliedFamily(syntax, associated.Declaration))
@@ -529,7 +538,7 @@ public sealed partial class Binding
             }
         }
 
-        this.PublishProjectionMember(syntax, associated);
+        this.PublishProjectionMember(syntax, associated, default);
         if (!ReferenceEquals(receiver, syntax.Left))
         {
             this.PublishType(syntax.Left, type);
