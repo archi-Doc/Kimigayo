@@ -201,13 +201,10 @@ internal sealed partial class MirBuilder
         {
             if (plan.Positions[i] is { BodySymbol: { } symbol, Source: var binding })
             {
-                var type = symbol.Type; // None where Binding failed it (PLAN G1073).
                 var adjust = HirTables.AdjustOf(binding);
-                var place = this.selected[start + i];
-                var mutable = Binding.Reassignable(symbol);
-                var local = this.Live(this.body.AddLocal(compilation.Types, new(type, MirLocalKind.Var, this.Info(binding, local: true), mutable, symbol.Name)), this.lexical);
-                var value = adjust.Acquire == HirAcquire.Failed ? MirOperand.Move(this.Opaque(binding, type))
-                    : this.Acquire(adjust, place, type, input: false, binding, new(local));
+                var local = this.Local(symbol, binding);
+                var value = adjust.Acquire == HirAcquire.Failed ? MirOperand.Move(this.Opaque(binding, symbol.Type))
+                    : this.Acquire(adjust, this.selected[start + i], symbol.Type, input: false, binding, new(local));
                 this.Use(new(local), value, binding);
                 this.locals[symbol] = local;
             }
