@@ -1727,9 +1727,9 @@ public sealed partial class Binding
                 return hole;
             }
 
-            for (var i = 0; i < type.Components.Count; i++)
+            for (var i = 0; type.Named(i) is { } part; i++)
             {
-                if (this.FirstVisit(type.Components[i], query) && Hole(type.Components[i], query) is { } inner)
+                if (this.FirstVisit(part, query) && Hole(part, query) is { } inner)
                 {
                     return inner;
                 }

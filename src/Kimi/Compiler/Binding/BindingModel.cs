@@ -838,7 +838,7 @@ public sealed class BoundType : IEquatable<BoundType?>
             inputs |= ConstraintDependence.Inputs;
         }
 
-        var projection = kind == BoundTypeKind.AssociatedProjection;
+        var projection = kind == BoundTypeKind.AssociatedProjection || symbol?.Selected is { namesAssociatedProjection: true };
         inputs |= PartInputs(this.OriginArguments, this.Components, ref projection);
         if ((TyCtxt.HeldType(this) ?? frame) is { } row)
         {
@@ -1148,6 +1148,9 @@ public sealed class BoundType : IEquatable<BoundType?>
     // target (TyCtxt.TargetOf) with the Origins that it was formed with; null for any other Type.
     internal BoundType? Stands => this is { Kind: BoundTypeKind.TargetProjection, Components: [var carrying] } ? carrying : this.Symbol?.Selected;
 
+    // The Types that a reader of projections finds in this one, numbered: its components, then the one that it Stands for; null past the last.
+    internal BoundType? Named(int index) => index < this.Components.Count ? this.Components[index] : index == this.Components.Count ? this.Stands : null;
+
     /// <summary>Gets a value indicating whether an instance may make this Type another (SPEC 8.15.1: a generic body holds for every Type,
     /// length and Origin binding): it has an abstract part (<see cref="HasAbstractPart"/>) or a length that a length parameter names, an
     /// array's or an Item's (SPEC 4.4), at any depth. Premises, projections and dispatch read HasAbstractPart: a premise changes only an
@@ -1164,7 +1167,7 @@ public sealed class BoundType : IEquatable<BoundType?>
     internal ConstraintDependence NamedInputs => this.namedInputs;
 
     /// <summary>Gets a value indicating whether this Type or a part Binding.PartsOf reads, its held row's included, is an associated
-    /// projection: the input Binding.DependentType counts while that projection is unresolved.</summary>
+    /// projection, or a layer over one (Stands): the input Binding.DependentType counts while that projection is unresolved.</summary>
     internal bool NamesAssociatedProjection => this.namesAssociatedProjection;
 
     /// <summary>Gets the static mode of an obj, rc or arc handle; null for any other Type.</summary>

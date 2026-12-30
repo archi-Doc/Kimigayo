@@ -585,7 +585,7 @@ public sealed partial class Binding
     // substitution are read by the other LayerBinding (Binding.CallSubstitution.cs).
     private BoundType? LayerBinding(BindingSymbol selector, Koto function, SlotFrame frame)
         => selector.Selected is not { } selected ? FrameSlot(function, selector) is >= 0 and var slot ? Selector(frame, slot) : null
-            : this.DeclaredImage(selected, SubstitutionOf(function, null, frame.Types, frame.Lengths) with { Framed = true, Targets = frame.Targets }, frame.View) is { ContainsOpenSlot: false } image
+            : this.SelectedImage(selected, SubstitutionOf(function, null, frame.Types, frame.Lengths) with { Framed = true, Targets = frame.Targets }, frame.View) is { ContainsOpenSlot: false } image
                 ? image : null;
 
     // SPEC 8.1.2, 13.5.5 (PLAN G2467): the layer that a caller's `whole` forms over a callee's `target` (ApplySemantics), as the caller's scope `view`

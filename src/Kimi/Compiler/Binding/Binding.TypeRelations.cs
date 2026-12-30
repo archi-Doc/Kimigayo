@@ -237,13 +237,16 @@ public sealed partial class Binding
 
     // SPEC 8.1.2: whether the substitution binds the parameter or the selector that `type`, a parameter, a target, a layer or a family, names, and
     // its binding: a declared symbol's is its slot's argument (null: not solved), a made selector's (TyCtxt.Selector) the image of the abstract
-    // Type that it stands for, in the same one pass, for a target with the Origins that it carries (BoundType.Stands).
+    // Type that it stands for, in the same one pass, for a target with the Origins that it carries (BoundType.Stands). A projection is read as what its
+    // Self states (KnownForm) before a layer is formed under it, which names no Origin of it: so neither an instance's stored part (KeptType) nor a settled
+    // Type (TyCtxt.Settled) holds a layer over one, and no walk that completes a projection forms one.
     private bool SelectorBinding(BoundType type, in CallSubstitution substitution, uint query, out BoundType? binding)
     {
         var symbol = type.Symbol!;
         var stands = type.Stands;
         var slot = substitution.Slot(symbol.Root, out var column);
-        binding = stands is { } selected ? this.SubstitutePart(selected, substitution, query) : (uint)slot < (uint)column.Length ? column[slot] : null;
+        binding = stands is not { } selected ? (uint)slot < (uint)column.Length ? column[slot] : null
+            : this.SubstitutePart(selected, substitution, query) is { } image ? this.KnownForm(image) : null;
         return slot >= 0 || !ReferenceEquals(binding, stands);
     }
 

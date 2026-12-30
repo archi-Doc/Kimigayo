@@ -1199,12 +1199,21 @@ public sealed partial class Binding
     private BoundType KnownForm(BoundType type, BindingScope premises)
         => type.NamesAssociatedProjection ? new KnownRewrite(this, premises, new(ReferenceEqualityComparer.Instance)).Part(type, OriginVariance.Covariant) : type;
 
+    // SPEC 8.1.2: what a made selector stands for under a substitution (SelectorBinding, SelectedImage) is read so too, with no premise: the selector names no Origin, and none decides
+    // an outer Semantics; a path that a use rests on holds there, whether or not this reading can prove it.
+    private BoundType KnownForm(BoundType type) => type.NamesAssociatedProjection ? this.KnownForm(type, this.EffectPremises(null)) : type;
+
     private BoundType KnownPart(BoundType type, BindingScope premises, KnownRewrite parts)
     {
         var form = this.RebuildEachPart(type, OriginVariance.Covariant, ref parts);
-        if (form is not { Kind: BoundTypeKind.AssociatedProjection, Symbol: { } associated, Components: [{ Symbol: not null } self, var reference] })
+        if (form is not { Kind: BoundTypeKind.AssociatedProjection, Symbol: { } associated, Components: [var self, var reference] })
         {
             return form;
+        }
+
+        if (self.Symbol is null)
+        {
+            return this.ProjectionSpecification(form, premises, QuerySite.Nested) is { Subject: null, Type: { } item } ? item : form; // A built-in one declares none.
         }
 
         self = this.OwnerTarget(self, premises);

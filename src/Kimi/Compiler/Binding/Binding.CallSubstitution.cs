@@ -136,8 +136,12 @@ public sealed partial class Binding
     {
         var slot = substitution.Slot(selector.Root, out var column);
         return selector.Selected is not { } selected ? (uint)slot < (uint)column.Length ? column[slot] : null
-            : this.DeclaredImage(selected, substitution, reader) is var image && (slot >= 0 || !ReferenceEquals(image, selected)) ? image : null;
+            : this.SelectedImage(selected, substitution, reader) is var image && (slot >= 0 || !ReferenceEquals(image, selected)) ? image : null;
     }
+
+    // SPEC 8.1.2: the image of the Type `selected` that a made selector stands for, the one that its Self's declaration states (KnownForm) first, read in `reader`.
+    private BoundType? SelectedImage(BoundType selected, in CallSubstitution substitution, BindingScope reader)
+        => this.Substitute(selected, substitution) is { } image ? this.ContractType(this.KnownForm(image), reader) : null;
 
     // One outermost application is one query of the substitution table, the value fixed, so a part shared within the Type is substituted
     // once (DECISIONS BU-19).

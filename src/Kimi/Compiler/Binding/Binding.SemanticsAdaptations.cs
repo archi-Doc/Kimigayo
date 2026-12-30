@@ -363,7 +363,8 @@ public sealed partial class Binding
             : TryPairLayer(family, out var formed, out var target) && ReferenceEquals(formed, selector.WholeType) ? this.ApplySemantics(whole, target, family.Origin) : family;
 
     // SPEC 8.1.2: `type`, a layer, a target or a family of a made selector with its parts formed, where the Type `selected` that the selector stands for
-    // (BoundType.Stands) is `stands`: formed from that; itself where the two are one.
+    // (BoundType.Stands) is `stands`: formed from that; itself where the two are one. Asked by the readings that take a projection for the Type that a
+    // premise identifies it with: a query's (ContractTypeCore) and a declaration's (StoredForm). A substitution forms it as it goes (SelectorBinding).
     private BoundType FormedOver(BoundType type, BoundType selected, BoundType stands)
         => ReferenceEquals(stands, selected) ? type : type.Kind switch
         {

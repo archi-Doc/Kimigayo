@@ -369,8 +369,7 @@ public sealed partial class Binding
                 result = this.WithContext(result, this.types.MapHeld(type, image));
             }
 
-            // SPEC 8.1.2: a layer, a target or a family of a made selector is formed again where the Type that the selector stands for is another
-            // Type here: a projection's binding is found by this query, not by the substitution that closed its subject.
+            // SPEC 8.1.2: what the made selector stands for may be another Type by a premise of this scope.
             if (type.Stands is { } selected)
             {
                 (var stands, var read) = this.ContractPart(selected, in q);
