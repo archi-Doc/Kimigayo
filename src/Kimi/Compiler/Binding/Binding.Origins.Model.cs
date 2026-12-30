@@ -823,7 +823,9 @@ internal readonly struct CallableInstance
 // infers; Member judges them once the member is known.
 // Projected: the Type stands in a projection's subject or Contract reference, which the projection's Type does not hold (SPEC 8.2.3).
 // Inputs: the inputs of the Function Type whose result the Type is, as formed so far, since no node keeps a withheld one's (InputLoan).
-internal readonly record struct TypeBindingContext(TypePosition Position, Koto Owner, int Slot = 0, bool Direct = false, bool SuppressOuter = false, bool CallQualifier = false, bool Projected = false, BoundType? Inputs = null)
+// InExpression: the Type stands in an expression outside a local (SPEC 15.3.6, 15.4.4: a body, a Property's initializer, a default, a base call) or in a
+// length (9.7.2), whichever row completes what it omits.
+internal readonly record struct TypeBindingContext(TypePosition Position, Koto Owner, int Slot = 0, bool Direct = false, bool SuppressOuter = false, bool CallQualifier = false, bool Projected = false, BoundType? Inputs = null, bool InExpression = false)
 {
     internal TypeBindingContext Nested => this with { Direct = false, SuppressOuter = false };
 }

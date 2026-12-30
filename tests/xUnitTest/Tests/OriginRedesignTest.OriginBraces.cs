@@ -745,8 +745,8 @@ public partial class OriginRedesignTest
         Assert.Equal(first, c.Binding.Issues.ToArray());
     }
 
-    // SPEC 9.7.2, 15.4.2: a path's segment that goes on by its base clause completes its own slots at the path's position; a Pattern's and a default
-    // argument's qualifier leaves them to its use, as an expression's does (14.8.1). `$` stands for Based.
+    // SPEC 9.7.2, 15.4.2: a path's segment that goes on by its base clause completes its own slots at the path's position; in a Pattern, in every
+    // expression (a body, a Property's initializer, a default, a base call; 15.3.6, 15.4.4) and in a length it leaves them to its use. `$` stands for Based.
     [Theory]
     [InlineData("$struct P\n    public let m: He.Mark", "MissingOriginBinding_Kd 12:19")]
     [InlineData("$struct P {origin s}\n    public var m: Option<He.Mark>\n    public init() => self.m = .None\n    public func put(self: uniq/Self, m: ref/El{s}.Mark) => self.m = .Some(m@follow)\nfunc f(p: ref/P) -> i32\n    match p.m\n        .Some(let m) => return m.r@follow\n        .None => return 0", "MissingOriginBinding_Kd 12:26 | TransferRequired_Kd 14:75")]
@@ -760,6 +760,10 @@ public partial class OriginRedesignTest
     [InlineData("$func run<F>(f: ref/F) -> i32\n    F is Callable<(He.Mark) -> i32>\n    let n = 7\n    return f(El.Mark.init(n@ref))\nfunc show(m: He.Mark) -> i32 => m.r@follow\nfunc go() -> i32 => run(show@ref)", "")]
     [InlineData("$func out(f: (El.Mark) -> ref{static}/i32) -> ref{static}/i32\n    let n = 7\n    return f(El.Mark.init(n@ref))\nfunc give(m: He{static}.Mark) -> ref{static}/i32 => m.r\nfunc go() -> ref{static}/i32 => out(give)", "UnprovenOriginContract_Kd 15:37")]
     [InlineData("$func f(k: ref/El.Kind, j: El.Kind = He.Kind.No) -> i32\n    match k\n        He.Kind.So(let r) => return r@follow\n        He.Kind.No => return 0", "")]
+    [InlineData("$struct P\n    public var k: El{static}.Kind = He.Kind.No\n    public init() => ()\ngroup G\n    public let n: i32 = G.size(He.Kind.So(G.num()@ref))\n    public func size(k: El.Kind) -> i32 => 1\n    public func num() -> i32 => 7", "")]
+    [InlineData("$struct P\n    public var k: He.Kind = He.Kind.No\n    public init() => ()", "MissingOriginBinding_Kd 12:19")]
+    [InlineData("$open struct Kp\n    public init(k: El.Kind) => ()\nstruct P : Kp\n    public init() : base(He.Kind.No) => ()", "")]
+    [InlineData("open struct Bx\n    public group Lim\n        public let max: isize = 3\n    public init() => ()\nopen struct By {origin d} : Bx\n    public let r: ref{d}/i32\n    public init(r: ref{d}/i32) : base() => self.r = r\nstruct P\n    public var c: [By.Lim.max of i32] = [1, 2, 3]\n    public init() => ()\nfunc f(c: [By.Lim.max of i32]) -> i32 => c[0]", "")]
     [InlineData("$open struct Hi {origin d} : El{d}\n    public var last: Option<Self.Mark>\n    public init() : base() => self.last = .None\n    public func put(self: uniq/Self, m: Hi{d}.Mark) -> () => self.last = .Some(m@move)\n    public func set(self: uniq/Self, m: Hi.Mark) -> () => self.last = .Some(m@move)", "UnprovenOriginRelation_Kd 15:77")]
     [InlineData("open struct Duo<A, B> {origin c}\n    public init() => ()\n    public struct Mark\n        public let a: A\n        public let b: B\n        public let r: ref{c}/i32\nopen struct Twice<K> {origin t} : Duo<K, K>{t}\n    public init() : base() => ()\nopen struct Thrice<K> {origin e} : Twice<K>{e}\n    public init() : base() => ()\nfunc f<K>(m: Twice<K>.Mark) -> K => m.b@move\nfunc g(m: Thrice<i32>.Mark) -> i32 => m.r@follow + m.a", "")]
     [InlineData("open struct El\n    public enum Kind\n        One\n        Two\n    public init() => ()\nopen struct He {origin d} : El\n    public let r: ref{d}/i32\n    public init(r: ref{d}/i32) : base() => self.r = r\nstruct P\n    public let k: He.Kind", "MissingOriginBinding_Kd 10:19")]

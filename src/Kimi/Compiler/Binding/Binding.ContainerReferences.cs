@@ -192,7 +192,7 @@ public sealed partial class Binding
     {
         var own = ((DeclarationContainerKoto)symbol.Declaration).GenericParameterNodes.Count;
         var arguments = own == 0 ? default : ((BoundType[])(supplied ?? this.SelfType(symbol)).Components).AsSpan(0, own);
-        var type = this.BindContainerReference(syntax, symbol, scope, this.QualifierContext(syntax, scope), arguments);
+        var type = this.BindContainerReference(syntax, symbol, scope, this.TypeContext(syntax, scope), arguments);
         if (type is not null && BracedName(syntax) is { } written)
         {
             type = this.FillSlots(type, written, syntax, scope); // SPEC 15.3.1: `Gen{r}.init(r)`; a slot that the list leaves is inferred.
@@ -208,14 +208,6 @@ public sealed partial class Binding
         }
 
         return type;
-    }
-
-    // SPEC 6.5.2, 14.8.1, 15.4.4: the position of a construction's or a Case's qualifier. A default argument's and a Pattern's is an expression's: the
-    // use gives every slot that the path omits.
-    private TypeBindingContext QualifierContext(Koto qualifier, BindingScope scope)
-    {
-        var context = this.TypeContext(qualifier, scope);
-        return context.Position == TypePosition.Explicit ? context with { Position = TypePosition.Expression } : context;
     }
 
     private BoundType? BindContainerReference(Koto syntax, BindingSymbol symbol, BindingScope scope, TypeBindingContext context, ReadOnlySpan<BoundType> own)
@@ -289,7 +281,7 @@ public sealed partial class Binding
         {
             // SPEC 15.3.1, 15.4.2: a segment that leads on by its base clause completes its own slots, which no slot of the nested Type states: at the
             // path's position, but in an expression, whose use completes them (PLAN G2771).
-            environment = container is StructKoto && !ReferenceEquals(container, (this.NamedAliasOf(syntax) ?? symbol.Declaration).Parent) && context.Position != TypePosition.Expression
+            environment = container is StructKoto && !ReferenceEquals(container, (this.NamedAliasOf(syntax) ?? symbol.Declaration).Parent) && !context.InExpression
                 ? this.BindType(member.Left, scope, context with { SuppressOuter = false })
                 : this.BindContainerQualifier(member.Left, qualifier, scope, context);
             if (environment is null)

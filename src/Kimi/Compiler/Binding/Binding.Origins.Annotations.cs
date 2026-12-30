@@ -244,6 +244,11 @@ public sealed partial class Binding
     {
         for (var current = syntax; current.Parent is { } parent; current = parent)
         {
+            if (parent is FixedArrayTypeKoto array ? ReferenceEquals(array.Length, current) : parent is GenericsKoto && current is MemberAccessKoto && this.IsLengthArgument(current, scope))
+            {
+                return this.DeclarationContext(parent, scope) with { InExpression = true };
+            }
+
             if (parent is FunctionTypeKoto signature)
             {
                 for (var i = 0; !ReferenceEquals(signature.ReturnType, current) && i < InputCount(signature); i++)
@@ -266,7 +271,7 @@ public sealed partial class Binding
             {
                 if (ReferenceEquals(accessor.Body, current))
                 {
-                    return new(TypePosition.Expression, IntroducingExpression(syntax));
+                    return new(TypePosition.Expression, IntroducingExpression(syntax), InExpression: true);
                 }
 
                 return ReferenceEquals(accessor.ReceiverType, current) || ReferenceEquals(accessor.ValueType, current)
@@ -281,24 +286,27 @@ public sealed partial class Binding
                     return new(TypePosition.Result, function);
                 }
 
+                var expression = ReferenceEquals(function.BaseInitializer, current);
                 for (var i = 0; i < function.Parameters.Count; i++)
                 {
                     if (ReferenceEquals(function.Parameters[i].Type, current))
                     {
                         return new(TypePosition.Parameter, function, i, true);
                     }
+
+                    expression |= ReferenceEquals(function.Parameters[i].DefaultValue, current);
                 }
 
                 if (ReferenceEquals(function.Body, current) || ReferenceEquals(function.ExpressionBody, current))
                 {
-                    return new(TypePosition.Expression, IntroducingExpression(syntax));
+                    return new(TypePosition.Expression, IntroducingExpression(syntax), InExpression: true);
                 }
 
                 // SPEC 8.13.2, 15.4.2 ("Accessor or specialization: the inherited contract first"): a specialization's Type argument
                 // is the original's T, whose Origins each call supplies: an omitted aggregate slot is the header's universal input
                 // Origin, which the restated contract then inherits (CompleteImplementationOrigins); none is written
                 // (PrepareSpecializations' Unwritten). It is no parameter: InputIndex stays -1.
-                return IsSpecializationArgument(function, current) ? new(TypePosition.Parameter, function, -1) : new(TypePosition.Explicit, function);
+                return IsSpecializationArgument(function, current) ? new(TypePosition.Parameter, function, -1) : new(TypePosition.Explicit, function, InExpression: expression);
             }
 
             if (parent is VariableKoto variable)
@@ -308,7 +316,9 @@ public sealed partial class Binding
                     return new(TypePosition.Result, getter);
                 }
 
-                return new(variable is PropertyKoto ? scope.Owner is GroupKoto ? TypePosition.StaticStorage : TypePosition.InstanceStorage : TypePosition.Local, variable);
+                return variable is PropertyKoto
+                    ? new(scope.Owner is GroupKoto ? TypePosition.StaticStorage : TypePosition.InstanceStorage, variable, InExpression: ReferenceEquals(variable.InitializerKoto, current))
+                    : new(TypePosition.Local, variable);
             }
         }
 
