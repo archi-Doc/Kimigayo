@@ -405,15 +405,7 @@ public sealed partial class Binding
                     if (payload is null)
                     {
                         plan.Invalid = true;
-                        if (this.HasFailureCauses(selected.Payload[i]))
-                        {
-                            this.MarkPatternTree(children[i], selected.Payload[i], outer); // SPEC 23.1.2 (R7-N6, G52): its declared Type failed.
-                        }
-                        else
-                        {
-                            this.Record(children[i], BindingRequirement.InvalidPattern, []);
-                        }
-
+                        this.MarkPatternTree(children[i], selected.Payload[i], outer); // SPEC 23.1.2 (R7-N6, G52): its declared Type failed, there or in this instance (KeptType).
                         unread ??= children[i];
                     }
                 }
@@ -505,7 +497,8 @@ public sealed partial class Binding
         this.FormWrittenClauses(qualified, qualifier);
         for (var i = 0; i < qualified.Components.Count; i++)
         {
-            if (!ReferenceEquals(qualified.Components[i], expected.Components[i]))
+            // SPEC 6.5.2 item 3, 8.2.3: a written argument equals the matched Type's where the two are one Type at the match.
+            if (!this.IdentityProven(qualified.Components[i], expected.Components[i], scope, out _))
             {
                 return null;
             }

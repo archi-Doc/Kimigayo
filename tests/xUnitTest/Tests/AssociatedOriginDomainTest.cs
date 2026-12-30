@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using Kimi.Compiler;
 using Xunit;
 
 namespace XunitTest;
@@ -14,17 +15,31 @@ public partial class AssociatedOriginDomainTest
     public void RequirementPublishesOriginConditions(string source)
         => Assert.True(MinimalEmissionTest.Analyze(source).Binding.Result.IsComplete);
 
+    // SPEC 8.6.1, 15.6.1: what the family of a written application needs is a premise of the signature, stated beside it or not: the body assumes it, and
+    // each use proves it.
     [Theory]
-    [InlineData("a outlives b", true)]
-    [InlineData("a outlives b\n    b outlives a", true)]
-    [InlineData("", false)]
-    [InlineData("b outlives a", false)]
-    public void ApplicationMustProvePublishedRelations(string relation, bool valid)
+    [InlineData("    a outlives b\n")]
+    [InlineData("")]
+    public void ApplicationStatesPublishedRelations(string relation)
     {
-        var source = Related + "func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> S.(C).Item{a, b}\n    " + relation + "\n    return y";
-        var c = MinimalEmissionTest.Analyze(source);
-        Assert.Equal(valid, c.Binding.Result.IsComplete);
-        Assert.Equal(valid, c.Bind().IsComplete);
+        foreach (var given in new[] { "    p outlives q\n", string.Empty })
+        {
+            var source = Related + "func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> S.(C).Item{a, b}\n" + relation + "    return y\n" +
+                "func g(x: ref{origin p}/i32, y: ref{origin q}/i32) -> ref{q}/i32\n" + given + "    return f(x, y)";
+            source += "\npublic func main() => ()\n";
+            string[] records = given.Length != 0 ? [] : ["UnprovenOriginRelation_Kd f(x, y)"];
+            var c = MinimalEmissionTest.Analyze(source);
+            Assert.Equal(records, Records(c));
+            c.Bind(); // Bound again, the premises are stated again.
+            c.Analyze();
+            Assert.Equal(records, Records(c));
+        }
+
+        static string[] Records(Compilation c)
+        {
+            Assert.True(c.Binding.Result.IsComplete);
+            return [.. c.Problems.Select(x => $"{x.Code} {c.SyntaxOf(x.Subject)}")];
+        }
     }
 
     [Fact]

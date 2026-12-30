@@ -50,6 +50,9 @@ public sealed partial class Binding
     // (AddContractPremises). The former adds them to the use's scope; the evaluation (ResolvePath's EvaluateProjection) to its own layer.
     private static BindingSymbol ProjectionEvidence(in AssociatedSearch search, BindingSymbol? qualifier) => qualifier ?? search.Reference!;
 
+    // The node of a body's expression that owes what the projection `path` needs: the path, or for a family the node that writes its list.
+    private static Koto OwingNode(MemberAccessKoto path) => ListOf(path, out var writer) is null ? path : writer;
+
     // SPEC 8.5.1 Qualification, 8.4.3, 8.11.1: the proper ancestor of the Contract `shape` that a selector's `reference` names in `scope` (its
     // associate clause's or its effect item's; a Contract is not its own ancestor), compared as two references are (SameConformanceType);
     // `matches` counts them, none selected where several do. A struct's or an enum's selector names the conformances it declares and
@@ -372,7 +375,7 @@ public sealed partial class Binding
         var resolved = this.FormAssociatedProjection(syntax, scope, out recorded);
         if (resolved is not null && this.formingBody.IsBody && !context.Projected && StandsInExpression(syntax, context))
         {
-            this.AddTypeClauseObligations(resolved, ListOf(syntax, out var writer) is null ? syntax : writer);
+            this.AddTypeClauseObligations(resolved, OwingNode(syntax));
         }
 
         return resolved;
@@ -391,6 +394,7 @@ public sealed partial class Binding
 
         Koto receiver = syntax.Left;
         BindingSymbol? qualifier = null;
+        Koto? written = null; // The Contract reference of `.(C)`.
         if (receiver is MemberAccessKoto { Right: ParenthesizedTypeKoto } qualified)
         {
             // F2 (SPEC 23.1.2): a `.(C)` whose Contract reference failed holds that failure, its own record or a part's
@@ -410,6 +414,7 @@ public sealed partial class Binding
             }
 
             qualifier = contract;
+            written = WrittenReference(qualified.Right);
             receiver = qualified.Left;
         }
 
@@ -502,15 +507,26 @@ public sealed partial class Binding
         }
 
         this.SupplyUse(type, evidence, scope, syntax);
-        this.FormAtSite(type, receiver, static (binding, subject, site) => binding.FormProjectedClauses(subject, site)); // The subject, which the projection's Type does not hold.
         if (!this.formingBody.IsBody)
         {
             this.writtenProjections.Add((syntax, type, evidence, this.SignatureOf(syntax))); // Its declaration's contract publishes what it uses (StateProjections).
         }
-        else if (this.publishesConditions != false)
+        else
         {
-            var (contract, premises, use) = (evidence, scope, syntax); // Captured only where a pass publishes a condition.
-            this.FormAtSite(type, receiver, (binding, subject, _) => binding.OweEvidence(subject, contract, premises, use)); // SPEC 8.6.1: a projection uses the conformance.
+            // SPEC 15.6.1: in a body the subject and the Contract reference are owed here, whole, since the projection's Type holds neither: in an
+            // expression where that Type is, so that a relation both need is one row, elsewhere each at its own node.
+            var owing = StandsInExpression(syntax, this.TypeContext(syntax, scope)) ? OwingNode(syntax) : null;
+            this.FormAtSite(type, owing ?? receiver, static (binding, subject, site) => binding.AddTypeClauseObligations(subject, site));
+            if (written is not null)
+            {
+                this.FormAtSite(evidence.Type!, owing ?? written, static (binding, reference, site) => binding.AddTypeClauseObligations(reference, site));
+            }
+
+            if (this.publishesConditions != false)
+            {
+                var (contract, premises, use) = (evidence, scope, syntax); // Captured only where a pass publishes a condition.
+                this.FormAtSite(type, receiver, (binding, subject, _) => binding.OweEvidence(subject, contract, premises, use)); // SPEC 8.6.1: a projection uses the conformance.
+            }
         }
 
         this.PublishProjectionMember(syntax, associated);

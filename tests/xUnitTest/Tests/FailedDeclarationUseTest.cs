@@ -72,6 +72,10 @@ public sealed class FailedDeclarationUseTest
     [InlineData("group G\n    #Foo\n    public computed v: i32\n        get() => 1\nfunc f() -> i64 => G.v@i64\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
     [InlineData("struct Meter\n    var hits: i32\n    public init() => self.hits = 0\n    public computed reading: i32\n        get(self: uniq/Self) => self.hits\npublic func main()\n    var meter = Meter.init()\n    let b = meter.reading == 0\n    let c = 0 < meter.reading\n", nameof(DiagnosticCode.AccessorReceiverShape_Kd))]
     [InlineData("group G\n    #Foo\n    public computed text: string\n        get() => \"a\"\npublic func main()\n    if G.text == \"x\"\n        ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
+    // PLAN G3831 (SPEC 7.7.2, 7.7.4): a Closure given at a Function Type captures a local whose Type is written and whose initializer failed: what its
+    // conversion asks of the capture rests on that initializer.
+    [InlineData("func run(f: () -> i32) -> i32 => f()\nfunc f(n: ref/i32) -> i32\n    let limit: ref/i32 = maxx(n)\n    return run(func [limit] () => limit@follow + 1)\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
+    [InlineData("func pick(n: ref/i32) -> ref/i32 => n\nfunc run(f: () -> i32) -> i32 => f()\nfunc f(n: ref/i32) -> i32\n    let limit: ref/i32 = pick(n, 2)\n    return run(func [limit] () => limit@follow + 1)\npublic func main() => ()\n", nameof(DiagnosticCode.NoApplicableOverload_Kd))]
     public void UsesOfAFailedDeclarationRestOnIt(string source, string code)
     {
         var records = DiagnosticCorpus.Check(source).Diagnostics;
@@ -89,6 +93,17 @@ public sealed class FailedDeclarationUseTest
             record,
             declarations + "func f(l: ref/Leaf) -> string => l.v\nfunc g(l: ref/Base) -> string => l.v\npublic func main() => ()\n",
             "TypeMismatch_Kd: func f(l: ref/Leaf) -> string => l.v | TypeMismatch_Kd: func g(l: ref/Base) -> string => l.v | " + record);
+
+    // SPEC 6.5.2, 8.3, 23.1.2 (PLAN G3255): a Case whose payload's Type fails in its instance, here an associated Type that the implementation
+    // misspells or does not give, rests on that failure, constructed or matched; an unknown name inside the payload is its own.
+    [Theory]
+    [InlineData("    associate Item is i23\n", "func f(n: i32) -> Option<Count.(Source).Item> => .Some(n)\n", "UnresolvedBinding_Kd: associate Item is i23")]
+    [InlineData("", "func f(n: i32) -> Option<Count.(Source).Item> => .Some(n)\n", "AssociatedTypeInferenceFailed_Kd: Self is Source")]
+    [InlineData("    associate Item is i23\n", "func f(o: Option<Count.(Source).Item>) -> i32\n    return match o\n        .Some(let v) => 1\n        .None => 0\n", "UnresolvedBinding_Kd: associate Item is i23")]
+    [InlineData("    associate Item is i23\n", "func f() -> Option<Count.(Source).Item>\n    return .Some(missing)\n", "UnresolvedBinding_Kd: associate Item is i23 | UnresolvedBinding_Kd: return .Some(missing)")]
+    [InlineData("    associate Item is i32\n", "func f(n: i32) -> Option<Count.(Source).Item> => .Some(n)\nfunc g(o: Option<Count.(Source).Item>) -> i32\n    return match o\n        .Some(let v) => v\n        .None => 0\n", "")]
+    public void ACaseRestsOnThePayloadTypeThatFailsInItsInstance(string binding, string use, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(use, "contract Source\n    associate Item\nstruct Count\n    Self is Source\n" + binding + use + "public func main() => ()\n", records);
 
     // SPEC 23.1.2, 15.6.2 (PLAN G1280): an operator that rests on a failed operand reads its other one, so what that one conflicts with is reported.
     [Theory]

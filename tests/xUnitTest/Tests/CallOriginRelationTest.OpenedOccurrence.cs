@@ -59,6 +59,36 @@ public partial class CallOriginRelationTest
         }
     }
 
+    // SPEC 15.6.4 steps 1 and 3, 15.6.1, 8.2.3 (PLAN G4061): a use of a member proves the clauses of its receiver's Type again, over the regions of the local that holds the
+    // value also where the member names no slot of the Type, so nothing opens: a Callable bound, an identity, a Contract's argument or a path's condition leaves its relation to the body, whose
+    // judge refuses a borrow of a local that was put in (-i) and another input's (far-i).
+    [Theory]
+    [InlineData("let-v", "    let t = Kept.init(f@move, v)\n    return t.run()\n", "")]
+    [InlineData("var-v", "    var t = Kept.init(f@move, v)\n    t.v = w\n    return t.run()\n", "")]
+    [InlineData("var-i", "    var t = Kept.init(f@move, v)\n    let own = 5\n    t.v = own@ref\n    return t.run()\n", "UnsatisfiedOriginRelation_Kd: return t.run()")]
+    [InlineData("getter-v", "    var t = Kept.init(f@move, v)\n    t.v = w\n    return t.out\n", "")]
+    [InlineData("getter-i", "    var t = Kept.init(f@move, v)\n    let own = 5\n    t.v = own@ref\n    return t.out\n", "UnsatisfiedOriginRelation_Kd: return t.out")]
+    [InlineData("exclusive-v", "    var t = Kept.init(f@move, v)\n    t.put(w)\n    return t.run()\n", "")]
+    [InlineData("exclusive-i", "    var t = Kept.init(f@move, v)\n    let own = 5\n    t.put(own@ref)\n    return v\n", "UnsatisfiedOriginRelation_Kd: t.put(own@ref)")]
+    [InlineData("far-i", "    var t = Kept.init(f@move, v)\n    t.v = far\n    return t.run()\n", "UnprovenOriginRelation_Kd: return t.run()")]
+    [InlineData("identity-v", "    var t = Twin.init(v, w)\n    let n = t.count() + t.size\n    return v\n", "")]
+    [InlineData("argument-v", "    var t = Desk.init(It.init(v), w)\n    let n = t.count() + t.size\n    return v\n", "")]
+    [InlineData("condition-v", "    var t = Shelf.init(Wrap.init(f@move, v, w))\n    let n = t.count() + t.size\n    return v\n", "")]
+    [InlineData("condition-i", "    var t = Shelf.init(Wrap.init(f@move, v, w))\n    let own = 5\n    t.kept.v = own@ref\n    let n = t.count()\n    return v\n", "UnsatisfiedOriginRelation_Kd: let n = t.count()")]
+    public void AMemberOwesTheClausesOfItsReceiversType(string form, string body, string records)
+    {
+        const string declarations =
+            "struct Kept<F, X, R>\n    F is Callable<(X) -> R>\n    X is Copy\n    public let f: F\n    public var v: X\n    public computed out: R\n        get() => self.f(self.v)\n" +
+            "    public init(f: F, v: X)\n        self.f = f@move\n        self.v = v\n    public func put(self: uniq/Self, v: X) => self.v = v\n    public func run(self: ref/Self) -> R => self.f(self.v)\n" +
+            "struct Twin<A, B>\n    A is B\n" + PairMembers +
+            "contract Reads<X>\n    func read(self: ref/Self, x: X) -> i32\nstruct It {origin a}\n    Self is Reads<ref{a}/i32>\n    public let kept: ref{a}/i32\n    public init(kept: ref{a}/i32) => self.kept = kept\n" +
+            "    public func read(self: ref/Self, x: ref{a}/i32) -> i32 => x@follow\nstruct Desk<A, B>\n    A is Reads<B>\n" + PairMembers +
+            "contract Told\nstruct Wrap<F, X, R>\n    Self is Told when F is Callable<(X) -> R>\n    public let f: F\n    public var v: X\n    public let r: R\n    public init(f: F, v: X, r: R)\n        self.f = f@move\n        self.v = v@move\n        self.r = r@move\n" +
+            "struct Shelf<T>\n    T is Told\n    public var kept: T\n    public computed size: i32\n        get() => 1\n    public init(kept: T) => self.kept = kept@move\n    public func count(self: ref/Self) -> i32 => 2\n" +
+            "func use(f: ((ref{origin e}/i32) -> ref{e}/i32), v: ref{e}/i32, w: ref{e}/i32, far: ref{origin b}/i32) -> ref{e}/i32\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, declarations + body + Main, records);
+    }
+
     // SPEC 15.6.4 step 1, 15.2.1 (PLAN G2252): a slot of a method's own Type is a fresh region of the call, not the receiver's Origin.
     [Theory]
     [InlineData("method-v", true, "r0.pick(o, p)", "")]
@@ -627,6 +657,9 @@ public partial class CallOriginRelationTest
         => origins.Aggregate(inputs, static (text, x) => text.IndexOf($"{{{x}}}", StringComparison.Ordinal) is var i and >= 0 ? text.Insert(i + 1, "origin ") : text);
 
     // It compares its own Origin where a clause names Eats or HasItem, Wh where its evidence does.
+    private const string PairMembers =
+        "    public let a: A\n    public let b: B\n    public computed size: i32\n        get() => 1\n    public init(a: A, b: B)\n        self.a = a@move\n        self.b = b@move\n    public func count(self: ref/Self) -> i32 => 2\n";
+
     private const string Compared =
         "contract HasOther\ncontract HasItem\n    associate Item\ncontract Eats<E>\n    func eat(self: ref/Self, e: E) -> i32\n" +
         "struct It {origin s}\n    Self is Copy\n    Self is Eats<ref{s}/i32>\n    Self is HasItem\n    associate Item is ref{s}/i32\n    public let y: ref{s}/i32\n    public init(y: ref{s}/i32) => self.y = y\n" +
