@@ -1159,7 +1159,7 @@ public sealed partial class Binding
     // SPEC 15.3.2, 15.3.4: the storage of a struct or an enum, its base Type included, and each of its other Constraints name public Origins alone: an
     // Origin that a conformance clause declares and no relation fixed is hidden there, whether it is written or a completed Type brings it. The record
     // stands at the Origin written, else at the innermost written Type whose completed Type names it. Judged once every relation of the declarations stands,
-    // which a base and a Constraint are bound before. A stored part keeps its Type with an Origin that is not known in its place (SPEC 23.1.2), so that
+    // which a base, a payload and a Constraint are bound before. A stored part keeps its Type with an Origin that is not known in its place (SPEC 23.1.2), so that
     // whoever reads the part rests at that position alone.
     // An associated Type's specification is none of these: it names what is visible. Made with the first such Origin (OmittedOrigin): without one,
     // no Type is asked.
@@ -1184,7 +1184,7 @@ public sealed partial class Binding
             var judged = around && !within && !silent ? HirTables.TypeOf(node) : null;
             if (judged is not null)
             {
-                this.brings = Array.Exists(binding.SummaryOf(binding.CompleteProjections(judged, this.container) ?? judged).Nodes, Hides);
+                this.brings = Array.Exists(binding.SummaryOf(this.Completed(judged)).Nodes, Hides);
             }
 
             node.VisitChildren(this);
@@ -1245,16 +1245,20 @@ public sealed partial class Binding
             return hides;
         }
 
+        // A Type with a projection that names none (its record is told elsewhere) is asked as it is written.
+        private BoundType Completed(BoundType type) => binding.CompleteProjections(type, this.container) ?? type;
+
         // The Type that a refused part has from here on, or null for one that stands as it is.
         private BoundType? JudgePart(Koto part)
         {
             this.named = null;
             this.Visit(part);
-            if (this.named is null || HirTables.TypeOf(part) is not { } written || binding.CompleteProjections(written, this.container) is not { } type)
+            if (this.named is null || HirTables.TypeOf(part) is not { } written)
             {
                 return null;
             }
 
+            var type = this.Completed(written);
             this.unknown.Clear();
             foreach (var origin in binding.SummaryOf(type).Nodes)
             {
