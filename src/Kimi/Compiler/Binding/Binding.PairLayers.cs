@@ -139,10 +139,10 @@ public sealed partial class Binding
         => type.Kind == BoundTypeKind.SemanticsApplication && this.IsItsTarget(type, scope, out var target) ? target : type;
 
     // SPEC 8.1.1, 8.2.3: whether a Type is an application `s/U` to a target other than the pair's own in this view. There the owner case is U,
-    // whose own outer layer shows. Over the pair's own target, U identical with T, the layer is the whole `W`, as the original `s/T` is: s is its
-    // outer Semantics in every case, since in the owner case T is `W` itself, an owner Type.
+    // whose own outer layer shows. Over the pair's own target, U of its structure here (no Origin decides a layer, and a local's regions differ),
+    // the layer is the whole `W`: s is its outer Semantics in every case, since in the owner case T is `W` itself, an owner Type.
     private bool AppliesToOther(BoundType type, BindingScope scope)
-        => type is { Kind: BoundTypeKind.SemanticsApplication, Symbol: { } pair, Components: [var target] } && !(pair.Type is { } own && this.IdentityProven(own, target, scope, out _));
+        => type is { Kind: BoundTypeKind.SemanticsApplication, Symbol: { } pair, Components: [var target] } && !(pair.Type is { } own && this.SameStructuralPart(target, this.CallableContractType(own, scope)));
 
     // Whether a Type is a pair layer that is its target in this view: its binder admits owner alone.
     private bool IsItsTarget(BoundType type, BindingScope scope, out BoundType target)
