@@ -146,7 +146,7 @@ This table is exhaustive.
 | `own` | The only entry of OriginBraces on a raw layer, the owning mark ([§5.7](../05-raw-pointers-and-unsafe-memory.md#57-owning-raw-layers)). Inside any other OriginBraces it is an error; elsewhere it is a Name. |
 | `owner` `ref` `uniq` `obj` `rc` `arc` `objref` `objuniq` `raw` | In Semantics positions: Types, requirements, CallableReceiver, Capture operations and adaptation targets. Elsewhere they are Names, such as a Field `raw`. |
 | `value` `valueborrow` `object` `objectborrow` `borrow` `owning` `reference` | As a SemanticsCategory in a requirement. |
-| `move` `copy` `follow` `wrap` `bits` | Immediately after `@`; `wrap` and `bits` only when directly followed by `<`, with no whitespace or comment between them. |
+| `move` `copy` `follow` `clone` `downgrade` `upgrade` `exchange` `swap` `wrap` `bits` | Immediately after `@`; `wrap` and `bits` only when directly followed by `<`, with no whitespace or comment between them; `exchange` and `swap` with or without a following `(`. |
 | `abort` `tryWrite` `expect` `require` `message` | After `$`, the next token is a Composition Root operation name, matched by spelling even when it is a reserved word ([§13.8](../13-operators-and-assignment.md#138-reserved-syntax-and-the-composition-root)). `message` is the argument label of `$expect` and `$require`. |
 | `noinit` | As the entire unparenthesized Initializer after `=`; there it is never a Name, and it is valid only as [§4.3.4](../04-arrays-indexing-and-slices.md#434-noinit) allows. |
 | `of` `length` | `of` after an ArrayLength in `[N of T]` and `[N of value]`; `length` at the start of a GenericParameter. |
@@ -682,6 +682,7 @@ Earlier rows bind more tightly. The grammar of [§F.9.1](#f91-productions) encod
 | --- | --- |
 | `flags & mask == 0` | `(flags & mask) == 0` |
 | `-x@i64` | `(-x)@i64` |
+| `not x@exchange(v)` | `(not x)@exchange(v)`, an error: `not x` is no Place |
 | `*p@raw` | `(*p)@raw`, the address of the pointee |
 | `r@follow.x` | `(r@follow).x` |
 | `try x@move * 2` | `(try (x@move)) * 2` |
@@ -711,7 +712,8 @@ let g = (x@Box<i32>) + 1 // Grouped: + could begin an operand
 ### F.9.4. Adaptation targets
 
 ```ebnf
-ClosedTarget     := "move" | "copy" | BuiltinSemantics          // not followed by "/" or OriginBraces
+ClosedTarget     := "move" | "copy" | "clone" | "downgrade" | "upgrade" | BuiltinSemantics   // not followed by "/" or OriginBraces
+                  | ("exchange" | "swap") "(" Expression ")"   // one Expression: no label and no comma after it
                   | (Semantics OriginBraces? "/")* DelimitedTarget
 OpenTarget       := "wrap" TypeArguments | "bits" TypeArguments
                   | (Semantics OriginBraces? "/")* "::"? TypeSegment PathSuffix* "?"*
@@ -720,7 +722,7 @@ DelimitedTarget  := UnitType | "(" Type ")" | TupleType | "[" ArrayLength "of" T
 ```
 
 - Postfix suffixes (`.`, a call, an index, `@follow`) follow only a ClosedTarget. After an OpenTarget, `(` and `[` are syntax errors and `.` continues the qualified Type head; write `(x@T).name`, `(f@T)()` and `(a@T)[0]`.
-- After `@`, a Name or BuiltinSemantics word followed by `/`, or by OriginBraces and then `/`, is a Semantics prefix, whatever the whitespace, so `a@T / b` names the target `T/b` and `x@s{a}/T` writes an Origin on the outer chain ([§13.5.1](../13-operators-and-assignment.md#1351-forms-and-adaptation-targets)). `move`, `copy` and `follow` are never names, and `follow` is never a target; a `/` after `move` or `copy` is a syntax error and after `follow` it is division. An ungrouped target takes no outer Function Type arrow; OriginBraces close themselves, so `x@Self.LentItem{a}` needs no grouping. A bare `raw` is the address operation ([§5.4](../05-raw-pointers-and-unsafe-memory.md#54-addresses-and-conversions)). The meaning of each form is defined in [§13.5.1](../13-operators-and-assignment.md#1351-forms-and-adaptation-targets).
+- After `@`, a Name or BuiltinSemantics word followed by `/`, or by OriginBraces and then `/`, is a Semantics prefix, whatever the whitespace, so `a@T / b` names the target `T/b` and `x@s{a}/T` writes an Origin on the outer chain ([§13.5.1](../13-operators-and-assignment.md#1351-forms-and-adaptation-targets)). `move`, `copy`, `follow`, `clone`, `downgrade`, `upgrade`, `exchange` and `swap` are never names there, and `follow` is never a target; a `/` after `move`, `copy`, `clone`, `downgrade` or `upgrade` is a syntax error, and after `follow` or the `)` of `@exchange` and `@swap` it is division. An ungrouped target takes no outer Function Type arrow; OriginBraces close themselves, so `x@Self.LentItem{a}` needs no grouping. A bare `raw` is the address operation ([§5.4](../05-raw-pointers-and-unsafe-memory.md#54-addresses-and-conversions)). The meaning of each form is defined in [§13.5.1](../13-operators-and-assignment.md#1351-forms-and-adaptation-targets).
 
 ```kimi
 let n = tasks@uniq.length         // Closed target: the postfix chain continues

@@ -376,7 +376,7 @@ public sealed partial class MirBorrowsTest
                 T is SetQ
                 var y: i32 = 1
                 var w: ref/i32 = y@ref
-                var old = Kimi.Intrinsics.exchange(x, with: fresh@move)
+                var old = x@follow@exchange(fresh@move)
                 old.setQ(w@raw@raw/u8)
                 consume(old@move)
                 y = 5
@@ -417,7 +417,7 @@ public sealed partial class MirBorrowsTest
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
                 var a: Array<rc/T> = []
-                a.append(Kimi.Intrinsics.makeRc(T.make(p: slot@raw, q: w@raw@raw/u8)))
+                a.append(T.make(p: slot@raw, q: w@raw@raw/u8)@rc)
                 a.clear()
                 consume(a@move)
                 usep(slot)
@@ -429,7 +429,7 @@ public sealed partial class MirBorrowsTest
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
                 var a: Array<rc/T> = []
-                a.append(Kimi.Intrinsics.makeRc(T.make(p: slot@raw, q: w@raw@raw/u8)))
+                a.append(T.make(p: slot@raw, q: w@raw@raw/u8)@rc)
                 a.clear()
                 consume(a@move)
                 y = 5

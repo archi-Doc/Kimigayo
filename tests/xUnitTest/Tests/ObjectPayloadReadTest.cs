@@ -11,17 +11,17 @@ namespace XunitTest;
 public class ObjectPayloadReadTest(ITestOutputHelper output)
 {
     [Theory]
-    [InlineData("Obj", "makeObj")]
-    [InlineData("Rc", "makeRc")]
-    public void CopyReadsSharePayloadProjection(string name, string factory)
+    [InlineData("Obj", "obj")]
+    [InlineData("Rc", "rc")]
+    public void CopyReadsSharePayloadProjection(string name, string mode)
     {
         var source = $$"""
-            let owner = Kimi.Intrinsics.{{factory}}(7)
+            let owner = 7@{{mode}}
             let snapshot = owner@follow
             require snapshot == 7 and owner@follow == 7 else => $abort("direct")
             let stored = (owner@move, 3)
             require stored.0@follow == 7 else => $abort("stored")
-            require Kimi.Intrinsics.{{factory}}(9)@follow == 9 else => $abort("temporary")
+            require 9@{{mode}}@follow == 9 else => $abort("temporary")
             """;
         NativeAllocationAudit.WriteFixture("ObjectPayloadRead" + name, source, 2, 2, 40);
     }
@@ -31,7 +31,7 @@ public class ObjectPayloadReadTest(ITestOutputHelper output)
     {
         const string Source = """
             func read() -> (i32, bool)
-                let owner = Kimi.Intrinsics.makeObj((7, true))
+                let owner = (7, true)@obj
                 return owner@follow
             let snapshot = read()
             require snapshot.0 == 7 and snapshot.1 else => $abort("snapshot")
@@ -46,7 +46,7 @@ public class ObjectPayloadReadTest(ITestOutputHelper output)
             func read<T>(value: objref/T) -> T
                 T is ObjectPayload and Sealed and Copy
                 return value@follow
-            var owner = Kimi.Intrinsics.makeObj(7)
+            var owner = 7@obj
             require read(owner@objref) == 7 else => $abort("generic")
             let exclusive = owner@objuniq
             require exclusive@follow == 7 else => $abort("exclusive")
@@ -62,7 +62,7 @@ public class ObjectPayloadReadTest(ITestOutputHelper output)
     public void NonCopyPayloadNeedsABorrowWithoutATransferRepair(bool borrow)
     {
         var path = Path.GetFullPath("object-payload-read.kimi");
-        var source = "let owner = Kimi.Intrinsics.makeObj(\"text\")\nlet value = owner@follow" + (borrow ? "@ref" : string.Empty) + "\nConsole.writeLine(value)";
+        var source = "let owner = \"text\"@obj\nlet value = owner@follow" + (borrow ? "@ref" : string.Empty) + "\nConsole.writeLine(value)";
         var c = MinimalEmissionTest.Analyze(source, path);
 
         // The bare read is Binding's TransferRequired_Kd (R6-check H1, DECISIONS BU-84), so only the borrow completes Binding.
@@ -121,7 +121,7 @@ public class ObjectPayloadReadTest(ITestOutputHelper output)
     [Fact]
     public void ReadingDoesNotBypassExclusiveLoans()
     {
-        var c = MinimalEmissionTest.Analyze("var owner = Kimi.Intrinsics.makeObj(7)\nlet view = owner@objuniq\nlet snapshot = owner@follow\n_ = view@move");
+        var c = MinimalEmissionTest.Analyze("var owner = 7@obj\nlet view = owner@objuniq\nlet snapshot = owner@follow\n_ = view@move");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.Contains(c.Problems, static x => x.Code.IsLoanConflict());
         Assert.DoesNotContain(c.Problems, static x => x.Code == DiagnosticCode.Unsupported_Kd);
@@ -132,7 +132,7 @@ public class ObjectPayloadReadTest(ITestOutputHelper output)
     [Fact]
     public void AnObjuniqViewReachedThroughASharedPathLendsNoExclusiveReceiver()
     {
-        var source = "struct Counter\n    public var n: i32 = 0\n    public func bump(self: uniq/Self) => self.n += 1\nvar h = Kimi.Intrinsics.makeObj(Counter.init())\nlet u = h@objuniq\nlet r = u@ref\nr@follow.bump()";
+        var source = "struct Counter\n    public var n: i32 = 0\n    public func bump(self: uniq/Self) => self.n += 1\nvar h = Counter.init()@obj\nlet u = h@objuniq\nlet r = u@ref\nr@follow.bump()";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.False(c.Generate(TextWriter.Null));
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
@@ -144,7 +144,7 @@ public class ObjectPayloadReadTest(ITestOutputHelper output)
     [Fact]
     public void WarmPayloadReadPlansAllocateNothing()
     {
-        var c = MinimalEmissionTest.Analyze("let owner = Kimi.Intrinsics.makeRc(7)\nrequire owner@follow == 7 else => $abort(\"read\")");
+        var c = MinimalEmissionTest.Analyze("let owner = 7@rc\nrequire owner@follow == 7 else => $abort(\"read\")");
         Assert.True(c.Generate(TextWriter.Null), MinimalEmissionTest.Describe(c));
         var valid = true;
         Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Analyze().IsVerified));

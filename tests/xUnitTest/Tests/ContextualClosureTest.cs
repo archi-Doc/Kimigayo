@@ -26,7 +26,7 @@ public class ContextualClosureTest(ITestOutputHelper output)
     public void AnObjectCaptureOfAnExpectedFunctionTypeIsReleasedOnce()
     {
         const string Source = "struct Item\n    public let id: i32 = 7\n    drop => Console.writeLine(\"drop\")\n" +
-            "let owner = Kimi.Intrinsics.makeObj(Item.init())\nlet f: () -> i32 = func [owner@move] () => owner.id\n" +
+            "let owner = Item.init()@obj\nlet f: () -> i32 = func [owner@move] () => owner.id\n" +
             "require f() == 7 and f() == 7 else => $abort(\"capture\")";
         NativeAllocationAudit.WriteFixture("ContextualClosureObject", Source, 1, 1, 20, "drop\n");
     }

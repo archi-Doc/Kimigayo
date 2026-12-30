@@ -24,15 +24,15 @@ public sealed partial class MirBorrowsTest
             [
                 "c3: data", "c4: data", "c4b: data", "c5: a = 3", "c5b: a = 3", "c5c: a = 3", "c6: x = 3", "c7: a = 3", "c7b: a = 3", "c8a: cursor.children",
                 "c9a: x = 3", "c9b: x = 3", "c9c: x = 3", "c9d: x = 3", "c9e: x = 3",
-                "c9e2: h.link@follow = 7", "c9f: x = 3", "c9g: r@uniq",
-                "c9m: r@uniq", "c9n: r@uniq", "c9o: r@uniq", "c9h: w",
+                "c9e2: h.link@follow = 7", "c9f: x = 3", "c9g: r@exchange",
+                "c9m: r@exchange", "c9n: r@exchange", "c9o: r@swap", "c9h: w",
                 "c9i: r@ref", "c9j: x = 3", "c9k: r", "c9l: r@uniq", "c11b: x = 3", "c12a: r", "c12b: r", "c13b: slot = y@uniq", "c13e: slot = y@uniq",
                 "c14: h"
             ],
             Problems("""
                 func consume(d: Data) => ()
                 func pass(v: uniq/i32) -> uniq{v}/i32 => v
-                func steal(slot: uniq/uniq{origin a}/i32, value: uniq{a}/i32) -> uniq{a}/i32 => Kimi.Intrinsics.exchange(slot, with: value)
+                func steal(slot: uniq/uniq{origin a}/i32, value: uniq{a}/i32) -> uniq{a}/i32 => slot@follow@exchange(value)
                 func take(v: uniq/i32) => ()
                 struct LR {origin a}
                     Self is Copy
@@ -223,7 +223,7 @@ public sealed partial class MirBorrowsTest
                     var y = 2
                     var r = x@uniq
                     let c = r@follow@uniq
-                    let old = Kimi.Intrinsics.exchange(r@uniq, with: y@uniq)
+                    let old = r@exchange(y@uniq)
                     old@follow = 7
                     inspect(c)
                 func c9m()
@@ -232,7 +232,7 @@ public sealed partial class MirBorrowsTest
                     var z = 3
                     var r = x@uniq
                     let c = r@follow@uniq
-                    let old = Kimi.Intrinsics.exchange(r@uniq, with: y@uniq)
+                    let old = r@exchange(y@uniq)
                     r = z@uniq
                     old@follow = 7
                     inspect(c)
@@ -241,7 +241,7 @@ public sealed partial class MirBorrowsTest
                     var y = 2
                     var r = x@uniq
                     let c = r@follow@uniq
-                    let old = Kimi.Intrinsics.exchange(r@uniq, with: y@uniq)
+                    let old = r@exchange(y@uniq)
                     old@follow = 3
                     c@follow = 4
                 func c9o()
@@ -250,7 +250,7 @@ public sealed partial class MirBorrowsTest
                     var r = x@uniq
                     var s = y@uniq
                     let c = r@follow@uniq
-                    Kimi.Intrinsics.swap(r@uniq, s@uniq)
+                    r@swap(s@uniq)
                     s@follow = 3
                     c@follow = 4
                 func c9h()
@@ -381,7 +381,7 @@ public sealed partial class MirBorrowsTest
             [
                 "c16a: r@follow = 5", "c16b: r@follow@uniq", "c16c: r@follow = 5", "c16d: r@follow = 5", "c16e: slot@follow = 5", "c17a: data", "c17b: data",
                 "c18a: a = 3", "c18b: a = 3", "c19b: root.value = 2", "c20a: v@uniq", "c20b: v@uniq",
-                "c20c: v@uniq", "c20d: v@ref", "c20e: r@follow@uniq", "c20f: v@uniq", "c20f: v + 0", "c22a: arr[j]", "c22a: arr[j]@uniq"
+                "c20c: v@uniq", "c20d: v@ref", "c20e: r@follow@uniq", "c20f: v@uniq", "c20f: v + 0", "c22a: arr[j]", "c22a: arr[j]@exchange"
             ],
             Problems("""
                 func consume(d: Data) => ()
@@ -534,7 +534,7 @@ public sealed partial class MirBorrowsTest
                     var z = 3
                     var arr: [2 of uniq/i32] = [x@uniq, y@uniq]
                     let c = arr[i]@follow@uniq
-                    let old = Kimi.Intrinsics.exchange(arr[j]@uniq, with: z@uniq)
+                    let old = arr[j]@exchange(z@uniq)
                     old@follow = 7
                     inspect(c)
                 func c22b()
@@ -543,7 +543,7 @@ public sealed partial class MirBorrowsTest
                     var z = 3
                     var arr: [2 of uniq/i32] = [x@uniq, y@uniq]
                     let c = arr[0]@follow@uniq
-                    let old = Kimi.Intrinsics.exchange(arr[1]@uniq, with: z@uniq)
+                    let old = arr[1]@exchange(z@uniq)
                     old@follow = 7
                     inspect(c)
                 """));
@@ -565,12 +565,12 @@ public sealed partial class MirBorrowsTest
             [
                 "c23b: q@follow@follow = 5", "c34b: arr[i]", "c34b: arr[i]@follow@follow = 7", "c50: q.p@follow@uniq", "c51: q", "c52: q.p@follow@uniq",
                 "c53: q", "c55: s.pa@follow = 9", "c56: q.pa@follow@uniq", "c57: rr@follow@follow = 7",
-                "c59: slot2@uniq", "c60: rr@follow@follow = 7", "c62: rr", "c63: rr@uniq", "c64: rr@uniq",
+                "c59: slot2@uniq", "c60: rr@follow@follow = 7", "c62: rr", "c63: rr@exchange", "c64: rr@swap",
                 "c66: rr@follow@follow = 7", "c68: arr[0]@follow@follow = 7",
                 "c69: arr[j]", "c69: arr[0]@follow@follow = 7", "c70: arr[j]", "c70: arr[i]", "c70: arr[i]@follow@follow = 7", "c72: m[i]",
                 "c72: m[i][0]@follow@follow = 7", "c74: p.pa@follow@follow = 7", "c75: h@follow.r@follow@follow = 7",
                 "c77: slot@follow = 5", "c79: slot@follow = 5",
-                "c80: h = Kimi.Intrinsics.makeRc(HRD.init(r: slot2@uniq))", "c81: q@follow@follow = 5", "c84: rr = slot2@uniq CallReservationConflict_Kd",
+                "c80: h = HRD.init(r: slot2@uniq)@rc", "c81: q@follow@follow = 5", "c84: rr = slot2@uniq CallReservationConflict_Kd",
                 "c85: rr = slot2@uniq CallReservationConflict_Kd", "c86: c@follow = 1", "c87: slot@follow = 5", "c88: arr[j]", "c88: arr[j]@follow = 7",
                 "c90: slot@follow = 5", "c91: t = TTD.init(r: slot2@uniq, c: t.r@follow@follow@uniq)", "c94: slot@follow@uniq"
             ],
@@ -809,7 +809,7 @@ public sealed partial class MirBorrowsTest
                     var slot2 = z@uniq
                     var rr = slot@uniq
                     let c = rr@follow@follow@uniq
-                    let old = Kimi.Intrinsics.exchange(rr@uniq, with: slot2@uniq)
+                    let old = rr@exchange(slot2@uniq)
                     old@follow@follow = 7
                     c@follow = 1
                 func c64()
@@ -820,7 +820,7 @@ public sealed partial class MirBorrowsTest
                     var rr = slot@uniq
                     var rr2 = slot2@uniq
                     let c = rr@follow@follow@uniq
-                    Kimi.Intrinsics.swap(rr@uniq, rr2@uniq)
+                    rr@swap(rr2@uniq)
                     rr2@follow@follow = 7
                     c@follow = 1
                 func c65()
@@ -955,10 +955,10 @@ public sealed partial class MirBorrowsTest
                     var z = 3
                     var slot = x@uniq
                     var slot2 = z@uniq
-                    var h = Kimi.Intrinsics.makeRc(HR.init(r: slot@uniq))
-                    let h2 = Kimi.Intrinsics.clone(h@ref)
+                    var h = HR.init(r: slot@uniq)@rc
+                    let h2 = h@clone
                     let c = h@follow.r@follow@follow@ref
-                    h = Kimi.Intrinsics.makeRc(HR.init(r: slot2@uniq))
+                    h = HR.init(r: slot2@uniq)@rc
                     inspect(h2@follow.r@follow@follow@ref)
                     inspect(c)
                 func c79()
@@ -966,9 +966,9 @@ public sealed partial class MirBorrowsTest
                     var z = 3
                     var slot = x@uniq
                     var slot2 = z@uniq
-                    var h = Kimi.Intrinsics.makeRc(HR.init(r: slot@uniq))
+                    var h = HR.init(r: slot@uniq)@rc
                     let c = h@follow.r@follow@follow@ref
-                    h = Kimi.Intrinsics.makeRc(HR.init(r: slot2@uniq))
+                    h = HR.init(r: slot2@uniq)@rc
                     slot@follow = 5
                     inspect(c)
                 func c80()
@@ -976,10 +976,10 @@ public sealed partial class MirBorrowsTest
                     var z = 3
                     var slot = x@uniq
                     var slot2 = z@uniq
-                    var h = Kimi.Intrinsics.makeRc(HRD.init(r: slot@uniq))
-                    let h2 = Kimi.Intrinsics.clone(h@ref)
+                    var h = HRD.init(r: slot@uniq)@rc
+                    let h2 = h@clone
                     let c = h@follow.r@follow@follow@ref
-                    h = Kimi.Intrinsics.makeRc(HRD.init(r: slot2@uniq))
+                    h = HRD.init(r: slot2@uniq)@rc
                     inspect(c)
                 func c81(q: uniq/uniq{origin a}/i32, out: uniq/uniq{a}/i32, s2: uniq/uniq{a}/i32)
                     var q2 = q
@@ -1093,7 +1093,7 @@ public sealed partial class MirBorrowsTest
                 "c38j: cur.inner", "c38k: hh.inner = s2", "c39h: item", "c39ij: h", "c40g: refs[j] = s3 CallReservationConflict_Kd", "c41d: x = 5",
                 "c41g: x = 5", "c41i: split(x@uniq, s.r@follow@ref) CallActivationConflict_Kd", "c41k: s.p = t2@uniq", "c41m: item.count = 5",
                 "c41n: s.n = 5", "c41p: x = 5", "c42c: u", "c100c: r", "c105: x = 5",
-                "c106: Kimi.Intrinsics.exchange(cur@uniq, with: b) CallReservationConflict_Kd", "c112: reset(values@uniq) CallActivationConflict_Kd",
+                "c106: cur@exchange(b) CallReservationConflict_Kd", "c112: reset(values@uniq) CallActivationConflict_Kd",
                 "c120: r@follow@uniq", "c122: stashT(h@uniq, r@follow@uniq) CallActivationConflict_Kd", "c124: r@follow@uniq",
                 "c127: s.n = 5",
             ],
@@ -1316,7 +1316,7 @@ public sealed partial class MirBorrowsTest
                 func c106(a: uniq/H, b: uniq/H) -> i32
                     var cur = a
                     let first = cur.inner.takeWith(label w: do
-                        let old = Kimi.Intrinsics.exchange(cur@uniq, with: b)
+                        let old = cur@exchange(b)
                         exit to w 0
                     )
                     return first

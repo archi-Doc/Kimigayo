@@ -53,7 +53,7 @@ public class SharedReborrowTest
                 public let value: i32
                 public init(value: i32) => self.value = value
                 drop => Console.writeLine("drop")
-            var owner = Kimi.Intrinsics.makeObj<Item>(Item.init(42))
+            var owner = Item.init(42)@obj
             let value = (owner@move, 1)
             match value
                 (let view, let tag) if (view@follow@objref).value == 42 and tag == 1

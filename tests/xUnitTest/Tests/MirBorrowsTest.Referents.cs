@@ -361,7 +361,7 @@ public sealed partial class MirBorrowsTest
                 var y: i32 = 1
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
-                var o: obj/WLeaf = Kimi.Intrinsics.makeObj<WLeaf>(WLeaf.init(q: w@raw@raw/u8))
+                var o: obj/WLeaf = WLeaf.init(q: w@raw@raw/u8)@obj
                 o.p = slot@raw
                 var b: obj/WBase = o@move@obj/WBase
                 var a: Array<obj/WBase> = []
@@ -374,7 +374,7 @@ public sealed partial class MirBorrowsTest
                 var y: i32 = 1
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
-                var o: obj/WLeaf = Kimi.Intrinsics.makeObj<WLeaf>(WLeaf.init(q: w@raw@raw/u8))
+                var o: obj/WLeaf = WLeaf.init(q: w@raw@raw/u8)@obj
                 o.p = slot@raw
                 var b: obj/WBase = o@move@obj/WBase
                 var a: Array<obj/WBase> = []
@@ -387,7 +387,7 @@ public sealed partial class MirBorrowsTest
                 var y: i32 = 1
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
-                var o: obj/WLeaf = Kimi.Intrinsics.makeObj<WLeaf>(WLeaf.init(q: w@raw@raw/u8))
+                var o: obj/WLeaf = WLeaf.init(q: w@raw@raw/u8)@obj
                 o.p = slot@raw
                 var a: Array<obj/WLeaf> = []
                 a.append(o@move)
@@ -556,7 +556,7 @@ public sealed partial class MirBorrowsTest
                 var y: i32 = 1
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
-                var o: obj/WLeaf = Kimi.Intrinsics.makeObj<WLeaf>(WLeaf.init(q: w@raw@raw/u8))
+                var o: obj/WLeaf = WLeaf.init(q: w@raw@raw/u8)@obj
                 o.p = slot@raw
                 var b: obj/WBase = o@move@obj/WBase
                 var a: Array<obj/WBase> = [b@move]

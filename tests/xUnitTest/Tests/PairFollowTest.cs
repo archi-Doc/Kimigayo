@@ -284,8 +284,8 @@ public class PairFollowTest
         "    let v = writeLayer(a@objuniq, b@objuniq)\n" +
         "    let o = ownedLayer(Node.init(5)@obj, Node.init(6)@obj)\n    let q = ownedLayer(Node.init(7)@rc, Node.init(8)@rc)\n" +
         "    let k = borrowedLayer(a@objref, b@objref)\n    let j = borrowedLayer(a@objuniq, b@objuniq)\n" +
-        "    var e = Kimi.Intrinsics.makeObj<(i32) -> i32>(func [] (i: i32) => i + 1)\n" +
-        "    var f = Kimi.Intrinsics.makeObj<(i32) -> i32>(func [] (i: i32) => i + 41)\n" +
+        "    let next: (i32) -> i32 = func [] (i: i32) => i + 1\n    let far: (i32) -> i32 = func [] (i: i32) => i + 41\n" +
+        "    var e = next@move@obj\n    var f = far@move@obj\n" +
         "    let c = callLayer(e@objref, f@objref)\n    let d = callLayer(e@objuniq, f@objuniq)\n" +
         "    let t = capturedLayer(a@objref, b@objref)\n" +
         "    Console.writeLine(\"\\(x) \\(u) \\(z) \\(w) \\(v) \\(b.n) \\(o) \\(q) \\(k) \\(j) \\(c) \\(d) \\(t)\")\n";

@@ -7,7 +7,7 @@ struct Square : Shape
     override func area(self: objref/Self) -> i32 => base.area() * self.size
 func measure(shape: objref/Shape) -> i32 => shape.area()
 func make() -> i32
-    let square = Kimi.Intrinsics.makeObj<Square>(Square.init(3))
+    let square = Square.init(3)@obj
     let view = square@objref/Shape
     let total = measure(view) + measure(square@objref/Shape)
     let moved: obj/Shape = square@move@obj/Shape

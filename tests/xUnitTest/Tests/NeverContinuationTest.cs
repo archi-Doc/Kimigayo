@@ -174,8 +174,8 @@ public class NeverContinuationTest
     [InlineData("see(a[(return 42)]@ref)")]
     [InlineData("bump(a[(return 42)]@uniq)")]
     [InlineData("b[(return 42)].inc()")]
-    [InlineData("let old = Kimi.Intrinsics.exchange(a[(return 42)]@uniq, with: \"new\")")]
-    [InlineData("Kimi.Intrinsics.swap(a[(return 42)]@uniq, other@uniq)")]
+    [InlineData("let old = a[(return 42)]@exchange(\"new\")")]
+    [InlineData("a[(return 42)]@swap(other@uniq)")]
     public void AnElementBelowADivergingKeyIsUsedAtItsElementType(string statement)
     {
         var source = Elements + statement + "\n    return 0\n";
