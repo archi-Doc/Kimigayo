@@ -143,6 +143,12 @@ public sealed partial class Binding
         // no class (G1406-59: a written form's side, Binding.IdentityRead).
         internal static bool Known(BoundType type) => !type.IsAbstract && !type.IsPairLayer && type.Kind is not (BoundTypeKind.Open or BoundTypeKind.OpenSlot);
 
+        // A node's components (SPEC 8.2.3's Structure): a pair layer's one component is its target (TryPairLayer), so the original `s/T`
+        // is the application of `s` to its target; any other Type's are its Components. Every component walk of a node reads these.
+        internal static int Arity(BoundType type) => TryPairLayer(type, out _, out _) ? 1 : type.Components.Count;
+
+        internal static BoundType Component(BoundType type, int i) => TryPairLayer(type, out _, out var target) ? target : type.Components[i];
+
         // SPEC 8.3.3's expansion step on a Type (the class graph's edges, EdgeCount and Edge): a constructor's
         // components (Arity and Component, a pair layer's one component its target) and a projection's Contract arguments (its Contract
         // reference's components; never its subject); an abstract Type of another kind has none.
@@ -800,12 +806,6 @@ public sealed partial class Binding
         // A family node: an associated projection applied at its own declaration's Origin parameters, in order (a clause's subject).
         private static bool IsFamily(BoundType type)
             => type is { Kind: BoundTypeKind.AssociatedProjection, OriginArguments.Count: > 0 } && UniversalAssociatedArguments(type);
-
-        // A node's components (SPEC 8.2.3's Structure): a pair layer's one component is its target (TryPairLayer), so the original `s/T`
-        // is the application of `s` to its target; any other Type's are its Components. Every component walk of a node reads these.
-        internal static int Arity(BoundType type) => TryPairLayer(type, out _, out _) ? 1 : type.Components.Count;
-
-        internal static BoundType Component(BoundType type, int i) => TryPairLayer(type, out _, out var target) ? target : type.Components[i];
 
         // SPEC 8.2.3's pair row: a pair layer whose admitted set includes `owner` may be its target itself (PairHead, ProperPart,
         // MarkCycleEdges). An empty set (8.3.4's Error, 8.3.1's contradictory evidence) admits no `owner`; PairHead decides it first.
