@@ -248,6 +248,21 @@ public sealed partial class Binding
         => RegionVariable(origin) && this.Region(origin) is { Taken: not 0 and var taken } && this.VaryingBinders(origin.Binder!) is { } every &&
             taken != PatternsIn(every, RegionCases.Every) ? every : BorrowPattern.None;
 
+    // SPEC 8.15.2, 15.6.5 (PLAN G3630): the binders of the value that a reader takes for `origin`, a region of the body that A5 judges, where A5 relates what reaches the
+    // region to that value (MirOrigins.MeetLaw): it is an operand of a meet (`inMeet`), or it reads shorter in one of its cases (ReadsShorter). None for any other: its
+    // value holds each of its bounds, so its chains alone are judged, alike in every case.
+    private BorrowPattern TakenValueBinders(BoundOrigin origin, bool inMeet)
+    {
+        var (binders, borrows) = (this.Region(origin) is { Taken: not 0 } ? this.Table.Binders(origin) : BorrowPattern.None, BorrowPattern.None);
+        while (!inMeet && !binders.IsNone && !this.ReadsShorter(origin, borrows))
+        {
+            borrows = borrows.Next(binders);
+            binders = borrows.IsNone ? BorrowPattern.None : binders;
+        }
+
+        return binders;
+    }
+
     // SPEC 14.9.2 step 2, 15.3.6: whether one of `types`, a join's sources, names an Origin of the body being bound without a candidate.
     private bool NamesCandidateless(List<BoundType> types)
     {

@@ -337,6 +337,31 @@ public sealed partial class HoverProjectionTest
         Assert.Equal("Implicit result: ()", function.Details);
     }
 
+    // SPEC 11.3, 11.3.1, 11.9: an accessor writes no result, so the header shows none; the details state what each takes and gives, for a requirement,
+    // its implementation and a use of it alike.
+    [Fact]
+    public void CustomAccessorsStateTheirReceiverInputAndResult()
+    {
+        const string text = "struct Resource\n    public init() => ()\ncontract Replaceable\n    property item: ref/Resource\n        get()\n        set(value: Resource)\n" +
+            "struct Shelf\n    Self is Replaceable\n    var held: Resource\n    public init(held: Resource) => self.held = held@move\n" +
+            "    public computed item: ref/Resource\n        get() => self.held@ref\n        set(value: Resource) => self.held = value@move\nfunc put(shelf: uniq/Shelf) => shelf.item = Resource.init()\n";
+        var snapshot = Project(text);
+        var requirement = Property(text.IndexOf("item:", StringComparison.Ordinal));
+        var implementation = Property(text.LastIndexOf("item:", StringComparison.Ordinal));
+        Assert.Equal(("property item: ref/Resource\n    get()\n    set(value: Resource)", Details("default access", "Self")), requirement);
+        Assert.Equal(("public computed item: ref/Resource\n    get()\n    set(value: Resource)", Details("public", "Shelf")), implementation);
+        Assert.Equal(implementation, Property(text.IndexOf("item =", StringComparison.Ordinal)));
+
+        static string Details(string access, string self)
+            => $"Type: ref{{self}}/Resource\nget: {access}; receiver: ref{{self}}/{self}; result: ref{{self}}/Resource\nset: {access}; receiver: uniq{{self}}/{self}; input: Resource; result: ()";
+
+        (string Header, string? Details) Property(int offset)
+        {
+            var declaration = Assert.Single(At(snapshot, offset).Declarations);
+            return (declaration.Header.Replace("\r\n", "\n", StringComparison.Ordinal), declaration.Details?.Replace("\r\n", "\n", StringComparison.Ordinal));
+        }
+    }
+
     [Fact]
     public void ParameterSupplementRetainsItsDeclarationConstraints()
     {

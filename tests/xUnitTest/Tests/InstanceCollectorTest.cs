@@ -1829,7 +1829,7 @@ public sealed partial class InstanceCollectorTest
     // K 4.5 row 3, S2-S4 X14: a standard property witness's operations are items keyed by the Field, the erased Self and the operation, whose
     // requirement signatures agree with the key's; a set drops the Field's old value, so its item targets the Field Type's glue. The key's
     // signature (StorageSignature, the one statement the agreement and the shim's function read) is the requirement's in the instance:
-    // `set(self: uniq/Self, value: Array<i32>) -> ()` and `get(self: ref/Self) -> ref/Array<i32>` (SPEC 11.3.1) on Bag.
+    // `set(self: uniq/Self, value: Array<i32>)`, which gives Unit, and `get(self: ref/Self)`, which gives `ref/Array<i32>` (SPEC 11.3, 11.3.1), on Bag.
     [Fact]
     public void AStandardPropertyWitnessIsItsFieldsShim()
     {
