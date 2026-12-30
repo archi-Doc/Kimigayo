@@ -137,11 +137,11 @@ public static partial class KotoHelper
         return node;
     }
 
-    // SPEC 14.10.1: the construct whose condition holds a named term, by itself or, misplaced, under another operator or parentheses
-    // (NamesTerm's search from the other end); null for a term misplaced anywhere else.
+    // SPEC 14.10.1: the construct whose condition holds a named term, by itself or, misplaced, under an `or`, a `not` or parentheses
+    // (NamesTerm's search from the other end); null for a term misplaced anywhere else, a value that names nothing.
     internal static Koto? ConditionOwner(Koto term)
     {
-        while (term.Parent is BinaryKoto or UnaryKoto or ParenthesizedKoto)
+        while (term.Parent is BinaryKoto { Akind: KotoKind.And or KotoKind.Or } or UnaryKoto { Akind: KotoKind.Not } or ParenthesizedKoto)
         {
             term = term.Parent;
         }
@@ -154,7 +154,7 @@ public static partial class KotoHelper
         };
     }
 
-    // SPEC 14.10.1: whether a condition names a term, one that another operator, such as `or`, or parentheses misplace included.
+    // SPEC 14.10.1: whether a condition names a term, one that an `or`, a `not` or parentheses misplace included.
     internal static bool NamesTerm(Koto condition)
     {
         while (true)
@@ -163,13 +163,13 @@ public static partial class KotoHelper
             {
                 case SyntaxFormKoto { Akind: KotoKind.NamedTerm }:
                     return true;
-                case UnaryKoto unary:
-                    condition = unary.Operand;
+                case UnaryKoto { Akind: KotoKind.Not } not:
+                    condition = not.Operand;
                     break;
-                case BinaryKoto binary when !NamesTerm(binary.Right):
-                    condition = binary.Left;
+                case BinaryKoto { Akind: KotoKind.And or KotoKind.Or } logical when !NamesTerm(logical.Right):
+                    condition = logical.Left;
                     break;
-                case BinaryKoto:
+                case BinaryKoto { Akind: KotoKind.And or KotoKind.Or }:
                     return true;
                 default:
                     return false;

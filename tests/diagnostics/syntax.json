@@ -1341,5 +1341,13 @@
   { "Name": "named-term-var", "Source": "func find(id: i32) -> Option<i32> => .Some(id)\nfunc f() -> i32\n    if find(1) as var n => return n\n    return 0\npublic func main() => ()\n", "Intended": "a named term takes a Name; 'as var x' is deferred (SPEC Appendix D.3), and the Name after it is still declared",
     "Records": [ { "Code": "ExpectedSyntax_Kd", "Form": "Name", "At": "var n", "Length": 3, "Found": "var" } ] },
   { "Name": "named-term-underscore", "Source": "func find(id: i32) -> Option<i32> => .Some(id)\nfunc f() -> bool\n    if find(1) as _ => return true\n    return false\npublic func main() => ()\n", "Intended": "'_' is no Name (SPEC 2.5)",
-    "Records": [ { "Code": "ExpectedSyntax_Kd", "Form": "Name", "At": "_ =>", "Length": 1, "Found": "_" } ] }
+    "Records": [ { "Code": "ExpectedSyntax_Kd", "Form": "Name", "At": "_ =>", "Length": 1, "Found": "_" } ] },
+  { "Name": "cast-in-condition", "Source": "func f(x: i32, limit: i64) -> i32\n    if x as i64 > limit => return 1\n    return 0\npublic func main() => ()\n", "Intended": "'as' takes a Name at the terms of a condition (SPEC F.10.2) and a primitive Type's word is none; the comparison behind it adds no record",
+    "Records": [ { "Code": "ExpectedSyntax_Kd", "Form": "Name", "At": "i64 >", "Length": 3, "Found": "i64" } ] },
+  { "Name": "cast-as-dictionary-key", "Source": "func f(id: i32) => _ = [id as i64: \"a\"]\npublic func main() => ()\n", "Intended": "a cast's Type has no Type of its own, so the ':' behind it is the entry's (SPEC 12.4.3)",
+    "Records": [ { "Code": "MisplacedSyntax_Kd", "Form": "NamedTermPosition", "At": "as i64", "Length": 2 } ] },
+  { "Name": "cast-before-less", "Source": "func f(x: i32, limit: i64) -> bool => x as i64 < limit\npublic func main() => ()\n", "Intended": "a primitive Type takes no arguments, so the '<' behind a cast compares",
+    "Records": [ { "Code": "MisplacedSyntax_Kd", "Form": "NamedTermPosition", "At": "as i64", "Length": 2 } ] },
+  { "Name": "cast-without-type", "Source": "func f(x: i32)\n    let a = x as\npublic func main() => ()\n", "Intended": "a line that ends at the 'as' is that one problem",
+    "Records": [ { "Code": "MisplacedSyntax_Kd", "Form": "NamedTermPosition", "At": "x as", "Skip": 2, "Length": 2 } ] }
 ]

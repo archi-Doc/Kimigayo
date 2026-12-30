@@ -427,9 +427,9 @@ public static partial class Parser
             var whole = ContinueExpression(ref reader, condition, 0);
             for (var rest = ReferenceEquals(whole, condition) ? null : condition; rest is not null;)
             {
-                // Another operator, such as `or`, took the terms as its operand: each named one stands under it.
+                // Another operator, such as `or`, took the terms as its operand: each named one stands under it, one record a term.
                 var and = rest is BinaryKoto { Akind: KotoKind.And } pair ? pair : null;
-                if ((and?.Right ?? rest) is SyntaxFormKoto { Akind: KotoKind.NamedTerm } term)
+                if ((and?.Right ?? rest) is SyntaxFormKoto { Akind: KotoKind.NamedTerm } term && reader.CodeContext.RecoveryCause(term) is null)
                 {
                     var at = new SourceSpan(term.Operands[1].Span.Start, TokenKind.As.ToText().Length);
                     reader.CodeContext.RecordRecovery(term, reader.Unexpected(SyntaxForm.NamedTermPosition, at));
@@ -446,7 +446,7 @@ public static partial class Parser
         }
     }
 
-    // ConditionTerm := NamedTerm | NotExpression, NamedTerm := BitOr "as" Name (":" Type)? (F.10.2).
+    // ConditionTerm := Comparison | NamedTerm, NamedTerm := BitOr "as" Name (":" Type)? (F.10.2).
     private static Koto ParseConditionTerm(ref TokenReader reader)
     {
         var term = ParseRequiredExpression(ref reader, ComparisonBindingPower + 1);
@@ -467,7 +467,7 @@ public static partial class Parser
         }
 
         var name = misplaced is null ? ParseName(ref reader) : ParseMisplacedName(ref reader);
-        Koto[] parts = reader.TryConsume(TokenKind.Colon) ? [name, ParseType(ref reader, TypeContext.Type)] : [name];
+        Koto[] parts = name is not TypeKoto && reader.TryConsume(TokenKind.Colon) ? [name, ParseType(ref reader, TypeContext.Type)] : [name];
         cause ??= (name as ErrorKoto)?.Cause ?? (parts[^1] as ErrorKoto)?.Cause;
         var binding = new SyntaxFormKoto(ref reader, SourceSpan.FromBounds(token.Span.Start, parts[^1].Span.End), KotoKind.BindingPattern, token.Kind.ToText(), parts, ": ");
         var term = new SyntaxFormKoto(ref reader, SourceSpan.FromBounds(operand.Span.Start, binding.Span.End), KotoKind.NamedTerm, string.Empty, [operand, binding], " ");
@@ -480,10 +480,20 @@ public static partial class Parser
     }
 
     // What a misplaced `as` is followed by: a Name, or the Type of another language's cast, such as `x as i64`, which the Error at the `as`
-    // explains.
+    // explains, as it explains that nothing follows. A primitive Type takes no arguments, so a `<` behind it compares.
     private static Koto ParseMisplacedName(ref TokenReader reader)
     {
+        if (IsExpressionBoundary(ref reader))
+        {
+            return reader.NewErrorKoto();
+        }
+
         var token = reader.CurrentToken;
+        if (token.Kind.IsPrimitiveType())
+        {
+            return ParseOptionalSuffix(ref reader, new TypeSemanticsKoto(ref reader, reader.Read()));
+        }
+
         var type = ParseType(ref reader, TypeContext.Type);
         return token.Kind.IsIdentifierOrContextualKeyword() && type.Span == token.Span && IdentifierNameKoto.TryCreate(ref reader, token, out var name) ? name : type;
     }

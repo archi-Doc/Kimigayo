@@ -27,6 +27,7 @@ public sealed class NamedConditionTest
     [InlineData("func f() -> i32\n    if find(1) as n => return n\n    return n", "UnresolvedBinding_Kd: n")]
     [InlineData("func f() -> i32\n    var i = 3\n    while i > 0 and find(i) as n\n        i -= n\n    return i")]
     [InlineData("func f() -> i32\n    while find(1) as n => return n\n    return n", "UnresolvedBinding_Kd: n")]
+    [InlineData("func f(x: i32) -> i32\n    if find(1) as n == x => return n\n    return 0", "MisplacedSyntax_Kd: as", "UnresolvedBinding_Kd: n")]
     [InlineData("func f() -> i32\n    require not false and find(1) as n else => return 0\n    return n")]
     [InlineData("func f(n: i32) -> i32\n    do\n        require find(n) as n else => return n\n        return n")]
     [InlineData("func f() -> i32\n    require find(1) as n\n    else\n        let g = func () -> i32 => n\n        return g()\n    return n", "UnresolvedBinding_Kd: n")]
@@ -56,8 +57,9 @@ public sealed class NamedConditionTest
     public void ATermsPartsAreCheckedOnTheirOwn(string declarations, params string[] records)
         => Assert.Equal(records, Records(Find + Pets + declarations));
 
-    // SPEC 14.10.1, 23.1.2: a misplaced `as` is one record, whatever another language's cast writes after it. A term in a condition still
-    // declares its name, once for each condition; one anywhere else declares none, so two casts to one Type repeat nothing.
+    // SPEC 14.10.1, 23.1.2: a misplaced `as` is one record, whatever another language's cast writes after it. A term that an `or`, a `not` or
+    // parentheses misplace in a condition still declares its name, once for each condition; one anywhere else is a value and declares none, so
+    // two casts to one Type repeat nothing.
     [Theory]
     [InlineData("func f(x: i32) -> i64\n    let n = x as i64\n    return n", 1)]
     [InlineData("func f(p: objref/Animal, q: objref/Animal)\n    let a = p as Dog\n    let b = q as Dog", 2)]
@@ -65,7 +67,9 @@ public sealed class NamedConditionTest
     [InlineData("func f(o: Option<i32>) => _ = o as Option<i64>", 1)]
     [InlineData("func f(x: i32, y: i32) -> i64 => (x as i64) + (y as i64)", 2)]
     [InlineData("func f() -> i32\n    if (find(1) as n) => return n\n    if not (find(2) as n) or n > 2 => return 0\n    while (find(3) as n) => return n\n    return 0", 3)]
-    [InlineData("func f(x: i32) -> i32\n    if find(1) as n == x => return n\n    return 0", 1)]
+    [InlineData("func f(x: i32) -> i32\n    if find(1) as n == x => return 1\n    return 0", 1)]
+    [InlineData("func f(p: objref/Animal, q: objref/Animal) -> i32\n    if (p as Dog).age > 1 and (q as Dog).age > 2 => return 1\n    return 0", 2)]
+    [InlineData("func f(p: objref/Animal, q: objref/Animal) -> i32\n    require (p as Dog).age > 1 else => return 0\n    require (q as Dog).age > 2 else => return 0\n    return 1", 2)]
     [InlineData("func f(ready: bool) -> i32\n    require find(1) as n and find(2) as m or ready else => return 0\n    return n + m", 2)]
     public void AMisplacedTermIsOneRecord(string declarations, int count)
         => Assert.Equal(Enumerable.Repeat("MisplacedSyntax_Kd: as", count), Records(Find + Pets + declarations));
