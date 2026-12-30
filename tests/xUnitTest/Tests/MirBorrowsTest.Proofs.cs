@@ -104,7 +104,7 @@ public sealed partial class MirBorrowsTest
                     public var xo: obj/Cell = State.makeXo()
                     public func makeXo() -> obj/Cell
                         log = Counter.init()
-                        return Kimi.Intrinsics.makeObj<Cell>(Cell.init())
+                        return Cell.init()@obj
                     public func useXo() -> i32 => State.xo@follow.x
                     public func peekX(c: ref/Counter) -> i32 => 1
                     public func withX(k: i32 = State.peekX(State.x@ref)) => ()

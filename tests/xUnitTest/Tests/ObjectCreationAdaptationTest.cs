@@ -70,7 +70,7 @@ public class ObjectCreationAdaptationTest(ITestOutputHelper output)
     [Fact]
     public void FactoryInferenceAndFunctionItemsRemainIndependent()
     {
-        const string Source = "func makeObj(value: bool) -> bool => value\nlet fromApi: obj/i64 = Kimi.Intrinsics.makeObj(1)\nlet factory = Kimi.Intrinsics.makeObj<i32>\nlet fromItem = factory(2)\nlet explicitWidth = 3@i64@obj\nlet intrinsic = 4@obj\nrequire fromApi@follow == 1 and fromItem@follow == 2 and explicitWidth@follow == 3 and intrinsic@follow == 4 else => $abort(\"factories\")";
+        const string Source = "func makeObj(value: bool) -> bool => value\nlet fromApi: obj/i64 = 1@i64@obj\nlet factory = Kimi.Intrinsics.makeObj<i32>\nlet fromItem = factory(2)\nlet explicitWidth = 3@i64@obj\nlet intrinsic = 4@obj\nrequire fromApi@follow == 1 and fromItem@follow == 2 and explicitWidth@follow == 3 and intrinsic@follow == 4 else => $abort(\"factories\")";
         NativeAllocationAudit.WriteFixture("ObjectCreationFactories", Source, 4, 4, 88);
     }
 

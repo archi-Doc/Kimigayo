@@ -17,7 +17,7 @@ public class IntoIterableContractTest
 
     private const string Drain =
         "struct Drain<T>\n    Self is Iterator\n    associate Iterator.Item is T\n    var first: Option<T>\n" +
-        "    public init(a: T) => self.first = .Some(a@move)\n    public func next(self: uniq/Self) -> Option<T> => Kimi.Intrinsics.exchange(self.first@uniq, with: .None)\n";
+        "    public init(a: T) => self.first = .Some(a@move)\n    public func next(self: uniq/Self) -> Option<T> => self.first@exchange(.None)\n";
 
     private const string ConcreteSource =
         Counter +
@@ -48,7 +48,7 @@ public class IntoIterableContractTest
         // Ordinary Contracts use the same complete-Type binding rule as Iterator.
         var user = MinimalEmissionTest.Analyze(
             "public contract Source\n    associate Item\n    func next(self: uniq/Self) -> Option<Self.Item>\n" +
-            "struct Pass<T>\n    Self is Source\n    associate Source.Item is T\n    var first: Option<T>\n    public func next(self: uniq/Self) -> Option<T> => Kimi.Intrinsics.exchange(self.first@uniq, with: .None)");
+            "struct Pass<T>\n    Self is Source\n    associate Source.Item is T\n    var first: Option<T>\n    public func next(self: uniq/Self) -> Option<T> => self.first@exchange(.None)");
         Assert.True(user.Binding.Result.IsComplete, MinimalEmissionTest.Describe(user));
     }
 

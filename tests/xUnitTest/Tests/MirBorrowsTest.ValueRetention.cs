@@ -21,7 +21,7 @@ public sealed partial class MirBorrowsTest
             public func make<E>(link: uniq{origin a}/uniq{origin b}/E) -> HeldCell<E>{a}
                 return HeldCell<E>.init(link: link@follow@follow@uniq)
             public func swapOut<E>(link: uniq{origin a}/E, with: E) -> (E, uniq{a}/E)
-                let old = Kimi.Intrinsics.exchange(link, with: with@move)
+                let old = link@follow@exchange(with@move)
                 return (old@move, link)
         func passBoth(item: (uniq{origin l}/uniq{origin q}/i32, uniq{origin p}/uniq{q}/i32)) -> (uniq{l}/uniq{q}/i32, uniq{p}/uniq{q}/i32)
             return item@move

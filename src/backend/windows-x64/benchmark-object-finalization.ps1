@@ -19,7 +19,7 @@ foreach ($modeName in $Mode) {
         $workRoot = Join-Path $root $program
         $source = Join-Path $repo "src/Benchmark/Kimi/Rc$workload.kimi"
         if ($modeName -eq 'Arc') {
-            $text = [IO.File]::ReadAllText($source).Replace('makeRc(', 'makeArc(').Replace('rc/', 'arc/')
+            $text = [IO.File]::ReadAllText($source).Replace('rc/', 'arc/').Replace('@rc', '@arc')
             $source = Join-Path $root "$program.kimi"
             [IO.File]::WriteAllText($source, $text, [Text.UTF8Encoding]::new($false))
         }

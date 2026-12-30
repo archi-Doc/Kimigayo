@@ -138,8 +138,8 @@ struct Marker
 
 In `drop`, `self` has exclusive access equivalent to `uniq/Self` for access and Loan checks, like the construction receiver ([§6.3.4](06-declarations-and-containers.md#634-the-construction-receiver)). It is a destruction receiver, not an ordinary borrow value or an owner, and cannot be Copied or Moved.
 
-- The whole receiver cannot be an assignment, exchange or swap target, or be passed as `uniq/Self`, including to methods and setters.
-- Initialized fields follow ordinary permissions, and no field can be Moved out: the receiver is not an owned struct Place ([§11.2.2](11-properties.md#1122-field-paths-and-partial-moves)), and a referent reached through exclusive access is never left Moved ([§15.1.3](15-ownership-and-lifetime-analysis.md#1513-move-paths-and-partial-move)). To take a field's value, use `Kimi.Intrinsics.exchange` or `swap` ([§15.7](15-ownership-and-lifetime-analysis.md#157-whole-value-updates)) or a Type-specific operation.
+- The whole receiver cannot be the target of an assignment, `@exchange` or `@swap`, or be passed as `uniq/Self`, including to methods and setters.
+- Initialized fields follow ordinary permissions, and no field can be Moved out: the receiver is not an owned struct Place ([§11.2.2](11-properties.md#1122-field-paths-and-partial-moves)), and a referent reached through exclusive access is never left Moved ([§15.1.3](15-ownership-and-lifetime-analysis.md#1513-move-paths-and-partial-move)). To take a field's value, use `@exchange` or `@swap` ([§15.7](15-ownership-and-lifetime-analysis.md#157-whole-value-updates)) or a Type-specific operation.
 - `self@ref` is an ordinary `ref/Self` whose Origin ends within the `drop` body. It may be passed to helpers but cannot be captured, stored or returned.
 - The destruction receiver cannot become an `obj`, `rc` or `arc` handle or an object view (`objref`, `objuniq`), be stored for later use, or escape.
 
@@ -155,7 +155,7 @@ struct Connection
         Audit.inspect(whole)              // Allowed: a helper borrow.
         // let later = func [whole] () => Audit.inspect(whole) // Error: captures the destruction receiver.
         Audit.observe(self.buffer@ref)    // Shared borrow of an initialized field.
-        let old = Kimi.Intrinsics.exchange(self.buffer@uniq, with: Buffer.init())
+        let old = self.buffer@exchange(Buffer.init())
         Audit.release(old@move)
 ```
 
@@ -217,7 +217,7 @@ let job = func [first@move, second@move] () => ()
 // Destroying job destroys second, then first.
 ```
 
-**Objects under destruction.** Runtime dispatch, Type tests and checked casts need a handle or object view, which the destruction receiver cannot become ([§16.3.1](#1631-destruction-receiver)), so none of them applies to the object being destroyed. `upgrade` of a Weak to that object returns `None` ([§13.6.3](13-operators-and-assignment.md#1363-weak-references)). Destruction holds an exclusive Loan on the destroyed storage until it completes, as a call holds its `uniq` receiver; any other access to that storage, including through a static Field, is a Loan conflict. So in mutable static storage, replacing a value whose destruction has unknown effects ([§16.3.3](#1633-handles-and-object-release)), such as one of a common Function Type, by `=` is an error, and so is calling a value of a common Function Type in place, since the call's effects are unknown while it holds a Loan on that storage ([§15.6.4](15-ownership-and-lifetime-analysis.md#1564-calls)); use `Kimi.Intrinsics.exchange` ([§15.7](15-ownership-and-lifetime-analysis.md#157-whole-value-updates)), which stores the new value and returns the old one. No further check applies to calls in `drop`: a foreign function or a Function value is checked only by the ordinary Origin, Loan and static-effect rules. Violating these restrictions through a raw pointer is undefined behavior ([§5](05-raw-pointers-and-unsafe-memory.md#5-raw-pointers-and-unsafe-memory)).
+**Objects under destruction.** Runtime dispatch, Type tests and checked casts need a handle or object view, which the destruction receiver cannot become ([§16.3.1](#1631-destruction-receiver)), so none of them applies to the object being destroyed. `@upgrade` of a Weak to that object returns `None` ([§13.6.3](13-operators-and-assignment.md#1363-weak-references)). Destruction holds an exclusive Loan on the destroyed storage until it completes, as a call holds its `uniq` receiver; any other access to that storage, including through a static Field, is a Loan conflict. So in mutable static storage, replacing a value whose destruction has unknown effects ([§16.3.3](#1633-handles-and-object-release)), such as one of a common Function Type, by `=` is an error, and so is calling a value of a common Function Type in place, since the call's effects are unknown while it holds a Loan on that storage ([§15.6.4](15-ownership-and-lifetime-analysis.md#1564-calls)); use `@exchange` ([§15.7](15-ownership-and-lifetime-analysis.md#157-whole-value-updates)), which stores the new value and returns the old one. No further check applies to calls in `drop`: a foreign function or a Function value is checked only by the ordinary Origin, Loan and static-effect rules. Violating these restrictions through a raw pointer is undefined behavior ([§5](05-raw-pointers-and-unsafe-memory.md#5-raw-pointers-and-unsafe-memory)).
 
 ```kimi
 struct File
@@ -235,6 +235,6 @@ func tick()
     Events.onStart()                      // Valid: no effect conflicts with a Loan on immutable static storage.
     // Events.onTick = func [] () => ()   // Error: destroying the old value could run code that uses Events.onTick.
     // Events.onTick()                    // Error: the called code could replace Events.onTick.
-    let old = Kimi.Intrinsics.exchange(Events.onTick@uniq, with: func [] () => ())
+    let old = Events.onTick@exchange(func [] () => ())
     old()                                 // Valid: old is a local.
 ```
