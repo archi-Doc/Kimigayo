@@ -111,6 +111,9 @@ public sealed partial class Binding
 
     private static int SlotVariableIndex(BoundOrigin origin) => SlotVariableKey - origin.Slot;
 
+    // Whether `region`, one of a call's, is its region for some position of the Type slot `slot` (SlotRegion).
+    private static bool IsSlotRegion(BoundOrigin region, int slot) => (SlotRegionKey - region.Slot) >> 14 == (slot & 0x3FFF);
+
     // SPEC 14.9.2 step 2, 15.6.1 (PLAN G2947): whether an Origin is a waited part's region at an invariant position (PartRegion): the place's own
     // variable, which the part's fit equates with the Origin of the place's Type there (CallCandidate).
     private static bool IsPlaceVariable(BoundOrigin origin) => IsCallRegion(origin) && origin.Slot is <= PlaceVariableKey and > PlaceVariableKey - MaxPartRegions;
@@ -461,7 +464,8 @@ public sealed partial class Binding
         }
     }
 
-    // `type`, a Type of what a call opened for its receiver (OpenOccurrence), with the receiver's Origin at each region of `kept`, linear in its distinct parts (partForms).
+    // `type` with the Origin that `kept` has for each of its own, linear in its distinct parts (partForms): a Type of what a call opened for its receiver
+    // (OpenOccurrence), with the receiver's Origin at each region; a refused stored part's (HiddenOrigins).
     private BoundType KeepOccurrence(BoundType type, Dictionary<BoundOrigin, BoundOrigin> kept)
     {
         var query = this.partForms.Begin(this.storageVersion);
@@ -674,7 +678,7 @@ public sealed partial class Binding
             return type;
         }
 
-        var origin = type.Origin is { } outer && OpensAsSlotRegion(outer, polarity, call) ? this.OpenSlotOrigin(outer, this.SlotRegion(call, slot, ordinal++), opened) : type.Origin;
+        var origin = type.Origin is { } outer ? this.OpenSlotOrigin(outer, polarity, call, slot, ref ordinal, opened) : null;
         var parts = this.PartsOf(type);
         var components = this.RentTypes(parts.Types.Count);
         var origins = this.originScratch.Rent(parts.Origins.Count);
@@ -683,9 +687,7 @@ public sealed partial class Binding
             var changed = !ReferenceEquals(origin, type.Origin);
             for (var i = 0; i < parts.Origins.Count; i++)
             {
-                var own = OriginArgumentPolarity(type, i, polarity, this);
-                origins[i] = own == 1 && OpensAsSlotRegion(parts.Origins[i], own, call)
-                    ? this.OpenSlotOrigin(parts.Origins[i], this.SlotRegion(call, slot, ordinal++), opened) : parts.Origins[i];
+                origins[i] = this.OpenSlotOrigin(parts.Origins[i], OriginArgumentPolarity(type, i, polarity, this), call, slot, ref ordinal, opened);
                 changed |= !ReferenceEquals(origins[i], parts.Origins[i]);
             }
 
@@ -704,8 +706,31 @@ public sealed partial class Binding
         }
     }
 
-    // An opened slot Origin: the evidence's bound, kept in the candidate's openings, met with its region.
-    private BoundOrigin OpenSlotOrigin(BoundOrigin bound, BoundOrigin region, OriginInference opened) => this.Meet(opened.Open(region, bound), region);
+    // An Origin of a waited slot at a position of `polarity`: where it opens, the evidence's bound, a slot variable's the variable, kept in the candidate's
+    // openings and met with its region, or the region alone where nothing bounds the variable from above; what a variable that takes no more upper bounds keeps
+    // (OriginInference.KeptInSlot); else the Origin as it is. RestoreSlotValues writes the value of each variable that stands.
+    private BoundOrigin OpenSlotOrigin(BoundOrigin origin, int polarity, Koto call, int slot, ref int ordinal, OriginInference opened)
+    {
+        var place = ordinal++; // Of every place of the walk, opened or not: a later solve has more bounds, so it may open a place that the first one left.
+        var (variable, bounded) = (opened.SolvesSlotVariable(origin), true);
+        if (polarity != 1 || !(variable || OpensAsSlotRegion(origin, polarity, call)))
+        {
+            return origin;
+        }
+
+        if (variable && opened.KeptInSlot(origin, out bounded) is { } kept)
+        {
+            return kept;
+        }
+
+        if (!bounded && this.StandsFor(origin) is { Occurrence: not null })
+        {
+            return origin; // An argument's own per-call Origin (EvidenceVariable) is a region already, shown at the argument.
+        }
+
+        var region = this.SlotRegion(call, slot, place);
+        return bounded ? this.Meet(opened.Open(region, origin), region) : region;
+    }
 
     private BoundOrigin OpenOrigin(Koto source, int key, bool localInput = false)
     {
