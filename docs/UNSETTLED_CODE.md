@@ -2953,3 +2953,30 @@ public func main()
 - **Today:** `UnprovenConstraint_Kd` since Q-1816 (W-750), accepted before.
 - **Cause:** a pair's target is read in the layer's Type (DECISIONS R7-M838), so an application over it admits what `s` admits.
 - **Why it is not fixed:** the clause that makes the target a borrow leaves `s is owner` no use here. Way out: `s is ref`. No harm.
+
+## UC208 An implementation that is shown a family's place nested deeper than 32 levels, or one that borrows its function beside a function for such places
+
+- **Programs, 1:** `artifacts/units/q1814/again/p/deepline-l` (34 Options around a borrow), `artifacts/units/q1814/again/p/growplace-l`:
+
+  ```kimi
+  struct Grow<T> {origin o}
+      public let one: ref{o}/T
+      public let more: Option<ref{o}/Grow<(T, T)>{o}>
+  struct Fam {origin x}
+      Self is Grp
+      associate Place{origin o} is Grow<i32>{o}
+  // and a Type that implements `func pick(.., p: ref/F.(Grp).Place{u}) -> ref{u}/i32` for Fam
+  ```
+  **Right by SPEC:** valid; no function stands in either. **Today:** `Unsupported_Kd` at the implementing Type's `Self is ..` since R7-M834 (Q-1814); accepted before. **Cause:** the contract graph of the implementation is past the limit of 32 levels (`TyCtxt.HandedBound`), as at each call of it by its own name.
+- **Programs, 2:** `artifacts/units/q1814/x/p/{gvc,gvm,gvkc,gvkm}-{gives,takes}-r`: "a turner gives the key that a place's function gives back"; the place is `Copy`, for it borrows its function, and the caller gives a function besides that gives such a place or takes one by `uniq`:
+
+  ```kimi
+  contract Grp
+      associate Place{origin o} is Copy for ref{o}/Self
+  contract Turn<E, F>
+      F is Grp
+      func turn(self: ref/Self, q: ref{origin u}/i32, f: ref{u}/F, s: () -> Option<F.(Grp).Place{u}>, p: ref/F.(Grp).Place{u}) -> E
+  // First gives `p.f@follow(q)`, where Place holds a `ref{o}/((ref{o}/i32) -> ref{x}/i32)`
+  ```
+  **Right by SPEC:** valid; its caller is told by the function `s` (dev refuses the harm in the body). **Today:** `IncompatibleContractImplementation_Kd` at `Self is Turn<..>` since R7-M834. **Cause:** of a place that a caller may know to be `Copy`, `Binding.LoansOf` counts nothing that comes to the Origins that it names, not even by such a function.
+- **Why it is not fixed:** nobody nests a Type 33 levels in a family that an implementation is shown, nor gives a turner both a borrowed function and a maker of such borrows. The first limit is located; in the second, `s` or the `Copy` can go.
