@@ -2875,3 +2875,22 @@ public func main()
 - **Today:** `Unsupported_Kd` at the specialization. Before Q-1773 it was accepted where the owner's raw Field had the mark `raw{own}`, and refused so where it had none.
 - **Cause:** what a specialization keeps is still asked of the old retention (`Binding.SpecializationBound`; PLAN G3008), which sees nothing behind a raw layer.
 - **Why it is not fixed:** nobody can say in one line what a specialization over a view of a view, or over this chain of holders, is for. No harm. With `Raw.Ref<X>{a}` in the place of the two Fields it is accepted, and so are the 18 plainer forms that were tried with the two Fields apart or none (`s.list`, `s2.list`).
+
+## UC202 A Contract with two parents, one over a pair and one over its target, narrowed to owner alone
+
+- **Program:** `artifacts/units/f-repairs/last/rv/p/p-marks-v` (`p-dia-v`, `c-marks-v` alike):
+
+  ```kimi
+  contract Mark<V>
+  contract Two<w/Z>: Mark<w/Z>, Mark<Z>
+      w is owner or ref
+  contract D<t/Y>: Two<t{static}/i32>
+      t is owner
+  struct W
+      Self is D<bool>
+      public init() => ()
+  ```
+- **Right by SPEC:** valid (8.6.1, 13.5.5): with `t` an owner both parents are `Mark<i32>`.
+- **Today:** `Unsupported_Kd` at the Contract since Q-1836 (W-748), accepted before.
+- **Cause:** the limit of DECISIONS R7-M855, rule 3: the parents are bound before the clause that makes the pair its target, and the limit does not ask whether both readings give the same parents.
+- **Why it is not fixed:** nobody can say in one line what a Contract is for that takes one parent twice, over a pair and over its target. No harm.
