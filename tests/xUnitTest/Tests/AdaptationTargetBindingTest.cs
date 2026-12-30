@@ -17,7 +17,7 @@ public class AdaptationTargetBindingTest
     [InlineData("T is Payload", "contract Payload: ObjectPayload\n")]
     public void ObjectPayloadProvesThePairTargetsValueRole(string premise, string declarations)
     {
-        var source = declarations + "func box<s/T>(value: T) -> obj/T\n    s is object\n    " + premise + "\n    return Kimi.Intrinsics.makeObj(value@move)";
+        var source = declarations + "func box<s/T>(value: T) -> obj/T\n    s is object\n    " + premise + "\n    return value@move@obj";
         var c = CompilationTestHelper.Parse(source);
         Assert.True(c.Bind().IsComplete, Describe(c));
         Assert.True(CompilationTestHelper.Reload(c).Bind().IsComplete);
@@ -28,7 +28,7 @@ public class AdaptationTargetBindingTest
     [InlineData("s is objectborrow")]
     public void ObjectTargetEvidenceAloneDoesNotProveAValuePayload(string premise)
     {
-        var c = CompilationTestHelper.Parse("func box<s/T>(value: T) -> obj/T\n    " + premise + "\n    return Kimi.Intrinsics.makeObj(value@move)");
+        var c = CompilationTestHelper.Parse("func box<s/T>(value: T) -> obj/T\n    " + premise + "\n    return value@move@obj");
         Assert.False(c.Bind().IsComplete);
         Assert.Contains(c.Binding.Issues, x => x.Code == DiagnosticCode.UnprovenConstraint_Kd);
         Assert.DoesNotContain(c.Binding.Issues, x => x.Code == DiagnosticCode.Unsupported_Kd);

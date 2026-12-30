@@ -30,8 +30,8 @@ public class BorrowAcquisitionTest
 
     private const string Getter = "struct G\n    public init() => ()\n    public computed p: H\n        get() => H.init()\n";
 
-    private const string Handles = "struct Q\n    public init() => ()\n    public computed r: rc/H\n        get() => Kimi.Intrinsics.makeRc(H.init())\n" +
-        "    public computed o: obj/H\n        get() => Kimi.Intrinsics.makeObj(H.init())\nfunc make() -> rc/H => Kimi.Intrinsics.makeRc(H.init())\n";
+    private const string Handles = "struct Q\n    public init() => ()\n    public computed r: rc/H\n        get() => H.init()@rc\n" +
+        "    public computed o: obj/H\n        get() => H.init()@obj\nfunc make() -> rc/H => H.init()@rc\n";
 
     private const string Lender = "struct P\n    public var x: i32 = 0\n    public init() => ()\nfunc t(x: objuniq/P) -> () => ()\n";
 
@@ -58,7 +58,7 @@ public class BorrowAcquisitionTest
     [InlineData("TupleElement", Bump + "var number: i32 = 1\nlet r = number@uniq\nlet pair = (r, 1)\nbump(pair.0)\nrequire number == 2 else => $abort(\"tuple\")")]
     [InlineData("FixedArrayElement", Bump + "var a: i32 = 1\nvar b: i32 = 5\nvar refs: [2 of uniq/i32] = [a@uniq, b@uniq]\nlet first = refs[0]\nbump(first)\nlet second: uniq/i32 = refs[1]\nbump(second)\nbump(refs[1])\n_ = refs[0]\nrequire a == 2 and b == 7 else => $abort(\"array\")")]
     [InlineData("Field", Bump + "struct Holder {origin source}\n    public var link: uniq{source}/i32\n    public init(link: uniq{source}/i32)\n        self.link = link@move\nfunc touch(holder: uniq/Holder)\n    let link = holder.link\n    bump(link)\n    bump(holder.link)\nvar number: i32 = 1\nvar holder = Holder.init(number@uniq)\ntouch(holder@uniq)\nrequire number == 3 else => $abort(\"field\")")]
-    [InlineData("ObjectHandle", "struct Counter\n    var value: i32 = 0\n    public func add(self: uniq/Self, n: i32) => self.value = self.value + n\n    public func read(self: ref/Self) -> i32 => self.value\nvar owner = Kimi.Intrinsics.makeObj(Counter.init())\ndo\n    let target = owner@objuniq\n    let second = target\n    second.add(2)\n    target.add(3)\nrequire owner.read() == 5 else => $abort(\"objuniq\")")]
+    [InlineData("ObjectHandle", "struct Counter\n    var value: i32 = 0\n    public func add(self: uniq/Self, n: i32) => self.value = self.value + n\n    public func read(self: ref/Self) -> i32 => self.value\nvar owner = Counter.init()@obj\ndo\n    let target = owner@objuniq\n    let second = target\n    second.add(2)\n    target.add(3)\nrequire owner.read() == 5 else => $abort(\"objuniq\")")]
     [InlineData("CaptureReborrow", "var number: i32 = 1\nlet r = number@uniq\nlet view: ref/i32 = r\nlet reader = func [view] () -> i32 => view@follow\nlet snapshot = reader()\nvar bump = func [r] () => r@follow += 1\nbump()\nbump()\nrequire snapshot == 1 and number == 3 else => $abort(\"reborrow\")")]
     [InlineData("CaptureMove", "var number: i32 = 1\nlet r = number@uniq\nvar bump = func [r@move] () => r@follow += 1\nbump()\nbump()\nrequire number == 3 else => $abort(\"move\")")]
     [InlineData("CaptureSharedSlot", "var number: i32 = 1\nlet reader = func [number@ref] () -> i32 => number@follow\nrequire reader() == 1 else => $abort(\"ref\")\nnumber += 1\nrequire number == 2 else => $abort(\"after\")")]
@@ -373,10 +373,10 @@ public class BorrowAcquisitionTest
     [InlineData("func f() -> i32\n    let count: i32 = 0\n    var next = func [var count] () -> i32\n        count += 1\n        return count\n    var r = next@ref\n    let ur = r@uniq\n    return ur()\n", "InvalidAssignment_Kd ur")]
     [InlineData("func f<F>(g: uniq/F) -> i32\n    F is Callable<uniq, () -> i32>\n    let r = g@ref\n    return r()\n", "InvalidAssignment_Kd r")]
     [InlineData("func f() -> i32\n    var g = func () -> i32 => 2\n    let p = g@raw\n    return p()\n", "NotCallable_Kd p()")]
-    [InlineData("func f() -> i32\n    let o = Kimi.Intrinsics.makeObj(func () -> i32 => 2)\n    let ro = o@ref\n    return ro()\n", "")]
-    [InlineData("func f() -> i32\n    var o = Kimi.Intrinsics.makeObj(func () -> i32 => 2)\n    let uo = o@uniq\n    return uo()\n", "")]
-    [InlineData("func f() -> i32\n    var r = Kimi.Intrinsics.makeRc(func () -> i32 => 2)\n    let ur = r@uniq\n    return ur()\n", "")]
-    [InlineData("func f() -> i32\n    let count: i32 = 0\n    var next = func [var count] () -> i32\n        count += 1\n        return count\n    var o = Kimi.Intrinsics.makeObj(next@move)\n    let uo = o@uniq\n    return uo()\n", "Unsupported_Kd uo")]
+    [InlineData("func f() -> i32\n    let o = (func () -> i32 => 2)@obj\n    let ro = o@ref\n    return ro()\n", "")]
+    [InlineData("func f() -> i32\n    var o = (func () -> i32 => 2)@obj\n    let uo = o@uniq\n    return uo()\n", "")]
+    [InlineData("func f() -> i32\n    var r = (func () -> i32 => 2)@rc\n    let ur = r@uniq\n    return ur()\n", "")]
+    [InlineData("func f() -> i32\n    let count: i32 = 0\n    var next = func [var count] () -> i32\n        count += 1\n        return count\n    var o = next@move@obj\n    let uo = o@uniq\n    return uo()\n", "Unsupported_Kd uo")]
     [InlineData("func f() -> i32\n    let n: i32 = 7\n    let g = func [n] () => n@ref\n    let r = g@ref\n    let rr = r@ref\n    let v = rr()\n    let moved = g@move\n    return v\n", "ComparisonLoanConflict_Kd g")]
     public void AValueCalleeIsAcquiredThroughEveryReferenceLayer(string body, string records)
         => this.AValueCallsAcquisitionAndRelationsAreEachRecorded(body, records);
@@ -416,7 +416,7 @@ public class BorrowAcquisitionTest
     [InlineData(Lent + Getter + "func k(g: G) -> ()\n    g.p.bump()\n", "NoApplicableOverload_Kd g.p.bump()")]
     [InlineData(Lent + Getter + "func k(g: G) -> ()\n    g.p@uniq.bump()\n", "InvalidAssignment_Kd g.p")]
     [InlineData(Lent + Handles + "func k(g: Q) -> ()\n    g.r.bump()\n    g.o.bump()\n    make().bump()\n", "SharedPathAccess_Kd g.r; InvalidAssignment_Kd g.o; SharedPathAccess_Kd make()")] // G1591, Q13 (recode): was NoApplicableOverload_Kd g.o.bump()
-    [InlineData(Lent + Handles + "func k(g: Q) -> ()\n    g.r.poke()\n    g.o.poke()\n    make().poke()\n    Kimi.Intrinsics.makeObj(H.init()).poke()\n", "SharedPathAccess_Kd g.r; InvalidAssignment_Kd g.o; SharedPathAccess_Kd make()")] // G1591 + D-1573, pinned by R7-E4 E4a-5
+    [InlineData(Lent + Handles + "func k(g: Q) -> ()\n    g.r.poke()\n    g.o.poke()\n    make().poke()\n    H.init()@obj.poke()\n", "SharedPathAccess_Kd g.r; InvalidAssignment_Kd g.o; SharedPathAccess_Kd make()")] // G1591 + D-1573, pinned by R7-E4 E4a-5
     [InlineData(Lent + "func k(h: ref/H) -> ()\n    take(h.n)\n", "SharedPathAccess_Kd h.n")]
     [InlineData(Lent + "func k(h: ref/H) -> ()\n    take(h.n@uniq)\n", "SharedPathAccess_Kd h.n")]
     [InlineData(Lent + "func k() -> ()\n    let q: i32 = 1\n    take(q)\n", "InvalidAssignment_Kd q")]

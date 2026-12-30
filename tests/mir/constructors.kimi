@@ -14,8 +14,8 @@ struct Plain
 func make() -> i32
     let leaf = Leaf.init("a", 2)
     let plain = Plain.init()
-    let shared = Kimi.Intrinsics.makeObj<Leaf>(Leaf.init("b", 3))
-    let counted = Kimi.Intrinsics.makeRc(Plain.init())
+    let shared = Leaf.init("b", 3)@obj
+    let counted = Plain.init()@rc
     return leaf.extra + plain.x
 enum Two
     Both(string, string)

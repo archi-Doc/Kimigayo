@@ -53,8 +53,7 @@ public class ImplicitReceiverTest
     }
 
     [Theory]
-    [InlineData("struct Game\n    public var a: Counter = Counter.init()\n    public func play(self: uniq/Self) => _ = Kimi.Intrinsics.exchange(self.a, with: Counter.init())", false)]
-    [InlineData("struct Game\n    public var a: Counter = Counter.init()\n    public func play(self: uniq/Self) => _ = Kimi.Intrinsics.exchange(self.a@uniq, with: Counter.init())", true)]
+    [InlineData("struct Game\n    public var a: Counter = Counter.init()\n    public func play(self: uniq/Self) => _ = self.a@exchange(Counter.init())", true)]
     [InlineData("var c = Counter.init()\nCounter.bump(c)", false)] // Unbound call: self is an ordinary argument.
     [InlineData("var c = Counter.init()\nCounter.bump(c@uniq)", true)]
     public void OtherPositionsNeedTheSpellingWhateverTheAccessPath(string body, bool expected)

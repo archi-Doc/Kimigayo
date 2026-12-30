@@ -23,7 +23,7 @@ public class ObjectRuntimeFieldReadTest(ITestOutputHelper output)
                 drop => Console.writeLine("drop")
             func make() -> obj/Item
                 Console.writeLine("make")
-                return Kimi.Intrinsics.makeObj(Item.init())
+                return Item.init()@obj
             let first = make()
             require first.id == 7 else => $abort("id")
             let copy = first.pair
@@ -42,7 +42,7 @@ public class ObjectRuntimeFieldReadTest(ITestOutputHelper output)
     [InlineData("owner.id += 1")]
     public void ImmutableOwnersRejectDirectWrites(string operation)
     {
-        var text = "struct Item\n    public var id: i32 = 7\nlet owner = Kimi.Intrinsics.makeObj(Item.init())\n" + operation;
+        var text = "struct Item\n    public var id: i32 = 7\nlet owner = Item.init()@obj\n" + operation;
         var path = Path.GetFullPath("object-field-write.kimi");
         var c = MinimalEmissionTest.Analyze(text, path);
         Assert.False(c.Binding.Result.IsComplete);
@@ -69,7 +69,7 @@ public class ObjectRuntimeFieldReadTest(ITestOutputHelper output)
     [Fact]
     public void DirectReadsRespectAnOutstandingExclusiveView()
     {
-        var c = MinimalEmissionTest.Analyze("struct Item\n    public let id: i32 = 7\nvar owner = Kimi.Intrinsics.makeObj(Item.init())\nlet view = owner@objuniq\nrequire owner.id == 7 else => $abort(\"read\")\n_ = view@move");
+        var c = MinimalEmissionTest.Analyze("struct Item\n    public let id: i32 = 7\nvar owner = Item.init()@obj\nlet view = owner@objuniq\nrequire owner.id == 7 else => $abort(\"read\")\n_ = view@move");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.Contains(c.Problems, static x => x.Code.IsLoanConflict());
         Assert.False(c.Generate(TextWriter.Null));
@@ -79,7 +79,7 @@ public class ObjectRuntimeFieldReadTest(ITestOutputHelper output)
     [Fact]
     public void WarmOwnedFieldAnalysisAllocatesNothing()
     {
-        var c = MinimalEmissionTest.Analyze("struct Item\n    public let id: i32 = 7\nlet owner = Kimi.Intrinsics.makeObj(Item.init())\nrequire owner.id == 7 else => $abort(\"id\")");
+        var c = MinimalEmissionTest.Analyze("struct Item\n    public let id: i32 = 7\nlet owner = Item.init()@obj\nrequire owner.id == 7 else => $abort(\"id\")");
         Assert.True(c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
         Assert.Equal(0, AllocationMeasurement.Measure(() =>
         {
@@ -93,7 +93,7 @@ public class ObjectRuntimeFieldReadTest(ITestOutputHelper output)
     [Fact]
     public void AFieldBorrowProtectsTheOwnerFromTransfer()
     {
-        var c = MinimalEmissionTest.Analyze("struct Item\n    public let id: i32 = 7\nlet owner = Kimi.Intrinsics.makeObj(Item.init())\nlet field = owner.id@ref\nlet moved = owner@move\nrequire field == 7 else => $abort(\"field\")");
+        var c = MinimalEmissionTest.Analyze("struct Item\n    public let id: i32 = 7\nlet owner = Item.init()@obj\nlet field = owner.id@ref\nlet moved = owner@move\nrequire field == 7 else => $abort(\"field\")");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.Contains(c.Problems, static x => x.Code.IsLoanConflict());
         Assert.False(c.Generate(TextWriter.Null));

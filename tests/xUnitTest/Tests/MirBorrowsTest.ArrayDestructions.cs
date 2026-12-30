@@ -1257,7 +1257,7 @@ public sealed partial class MirBorrowsTest
             var spare: raw/u8 = r@follow@raw
             var other: raw/u8 = null
             var q: raw/(raw/u8) = other@raw
-            var o: obj/NLeaf = Kimi.Intrinsics.makeObj<NLeaf>(NLeaf.init())
+            var o: obj/NLeaf = NLeaf.init()@obj
             o.p = q@raw@raw/usize
             var b: obj/NBase = o@move@obj/NBase
             _ = b@move
@@ -1270,7 +1270,7 @@ public sealed partial class MirBorrowsTest
             var other: raw/u8 = null
             var q: raw/(raw/u8) = other@raw
             var junk: usize = 0
-            var o: obj/NLeaf = Kimi.Intrinsics.makeObj<NLeaf>(NLeaf.init())
+            var o: obj/NLeaf = NLeaf.init()@obj
             o.p = junk@raw
             var b: obj/NBase = o@move@obj/NBase
             _ = b@move

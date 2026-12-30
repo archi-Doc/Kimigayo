@@ -17,10 +17,10 @@ Output.writeLine("Replacement installed.")
 var first: i32 = 10
 var second: i32 = 30
 first = first + 1 // The right side is evaluated before the old value is destroyed.
-let old = Kimi.Intrinsics.exchange(first@uniq, with: 20)
-Kimi.Intrinsics.swap(first@uniq, second@uniq)
+let old = first@exchange(20)
+first@swap(second@uniq)
 if old == 11 and first == 30 and second == 20
     Output.writeLine("Exchange and swap complete.")
 
-// _ = Kimi.Intrinsics.exchange(first@uniq, with: first + 1) // Also valid: the reservation lets the argument read first.
-// Kimi.Intrinsics.swap(first@uniq, first@uniq)              // Overlapping targets.
+// _ = first@exchange(first + 1) // Also valid: the reservation lets the argument read first.
+// first@swap(first@uniq)        // Overlapping targets.

@@ -191,7 +191,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
             public init(r: uniq{c}/T) => self.r = r
         func putBox(box: uniq/Box2<ref{origin a}/i32>{origin c}, value: ref{a}/i32) => box.r@follow = value
         func takeOut(p: uniq{origin d}/(Option<uniq{origin a}/S{a}>))
-            match Kimi.Intrinsics.exchange(p@follow@uniq, with: .None)
+            match p@follow@exchange(.None)
                 .Some(let q) => q.r = q.n@ref
                 .None => ()
         func keepOut(p: uniq{origin d}/(Option<uniq{origin a}/S{a}>)) => ()
@@ -500,11 +500,11 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
             [
                 "a1: ps[0].b += 1 PlacementActivationConflict_Kd", "a2: ps[0].b = 5", "a3: ps[1].b += 1 PlacementActivationConflict_Kd",
                 "a5: ps[0].b@uniq",
-                "a6: Kimi.Intrinsics.exchange(ps[0].b@uniq, with: 3) CallActivationConflict_Kd",
+                "a6: ps[0].b@exchange(3) CallActivationConflict_Kd",
                 "a7: ts[0].1 += 1 PlacementActivationConflict_Kd", "a8: ps[0].b += 1 PlacementActivationConflict_Kd",
                 "a9: vs[0][1] += 1 PlacementActivationConflict_Kd", "a10: fs[j].b += 1 PlacementActivationConflict_Kd",
                 "a11: ts[j].1 += 1 PlacementActivationConflict_Kd", "a12: m[j][1] += 1 PlacementActivationConflict_Kd",
-                "a13: Kimi.Intrinsics.swap(ps[0].a@uniq, ps[0].b@uniq) CallReservationConflict_Kd", "a14: ps[0]", "a14: ps[0].b@uniq",
+                "a13: ps[0].a@swap(ps[0].b@uniq) CallReservationConflict_Kd", "a14: ps[0]", "a14: ps[0].b@uniq",
                 "a15: fs[j]", "a15: fs[j].b@uniq", "a16: fs[0].b += 1 PlacementActivationConflict_Kd",
                 "a17: m[0][0].b += 1 PlacementActivationConflict_Kd", "a18: hs[0].b += 1 PlacementActivationConflict_Kd",
                 "r16: ts[0].1.b += 1 PlacementActivationConflict_Kd", "r18: fs[i].b += 1 PlacementActivationConflict_Kd",
@@ -536,7 +536,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                 func a6()
                     var ps: Array<Pair> = [Pair.init(), Pair.init()]
                     let r = ps[0].a@ref
-                    _ = Kimi.Intrinsics.exchange(ps[0].b@uniq, with: 3)
+                    _ = ps[0].b@exchange(3)
                     inspect(r)
                 func a7()
                     var ts: Array<(i32, i32)> = [(1, 2)]
@@ -569,7 +569,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     inspect(r)
                 func a13()
                     var ps: Array<Pair> = [Pair.init(), Pair.init()]
-                    Kimi.Intrinsics.swap(ps[0].a@uniq, ps[0].b@uniq)
+                    ps[0].a@swap(ps[0].b@uniq)
                 func a14()
                     var ps: Array<Pair> = [Pair.init(), Pair.init()]
                     let u = ps[0].a@uniq
@@ -775,15 +775,15 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
         => Assert.Equal(
             [
                 "e01: hs[1] = rs[2]@uniq", "e02: hs[0] = rs[2]@uniq",
-                "e03: Kimi.Intrinsics.exchange(hs[1]@uniq, with: rs[2]@uniq) CallActivationConflict_Kd", "e04: hs = [rs[2]@uniq]",
-                "e05: Kimi.Intrinsics.exchange(hs@uniq, with: [rs[2]@uniq]) CallActivationConflict_Kd", "e06: hs[1]@follow.b = 5", "e07: hs[1]",
+                "e03: hs[1]@exchange(rs[2]@uniq) CallActivationConflict_Kd", "e04: hs = [rs[2]@uniq]",
+                "e05: hs@exchange([rs[2]@uniq]) CallActivationConflict_Kd", "e06: hs[1]@follow.b = 5", "e07: hs[1]",
                 "e07: hs[1] = rs[2]@uniq", "e08: hs[1]", "e08: hs[1] = rs[2]@uniq", "e09: ts[1].1 += 1 PlacementActivationConflict_Kd",
                 "e10: hs[1] = rs[2]@uniq", "e11: g[0][1] = rs[4]@uniq", "e12: m[1] = [rs[2]@uniq]", "e13: u[1] CallActivationConflict_Kd",
                 "e14: u = qs.sliceUniq()", "e15: d[2] CallActivationConflict_Kd", "e16: ps[1].b = 3", "e17: ps = [Pair.init()]",
                 "w01: hs[1] = x@move", "w03: hs[1] = rs[2]@uniq", "w06: d[1] CallActivationConflict_Kd", "w09: vs[0][1] = rs[2]@uniq",
                 "w14: cs[0].setR(cs[1].b@ref) CallActivationConflict_Kd", "w15: hs.length", "w16: hs = [rs[2]@uniq]", "w20: m[0][0] = rs[2]@uniq",
-                "w21: hs@ref", "x01: Kimi.Intrinsics.exchange(arr@uniq, with: [DropR.init(r: y@uniq)]) CallActivationConflict_Kd", "x02: arr@uniq",
-                "x03: var hs: Array<uniq/Pair> = [rs[0]@uniq]", "x07: hs@uniq",
+                "w21: hs@ref", "x01: arr@exchange([DropR.init(r: y@uniq)]) CallActivationConflict_Kd", "x02: arr@exchange",
+                "x03: var hs: Array<uniq/Pair> = [rs[0]@uniq]", "x07: hs@exchange",
             ],
             Problems("""
                 func touchP(value: uniq/Pair) => ()
@@ -819,7 +819,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     var rs: [5 of Pair] = [Pair.init(), Pair.init(), Pair.init(), Pair.init(), Pair.init()]
                     var hs: Array<uniq/Pair> = [rs[0]@uniq, rs[1]@uniq]
                     let r = hs[0]@follow.a@ref
-                    _ = Kimi.Intrinsics.exchange(hs[1]@uniq, with: rs[2]@uniq)
+                    _ = hs[1]@exchange(rs[2]@uniq)
                     inspect(r)
                 func e04()
                     var rs: [5 of Pair] = [Pair.init(), Pair.init(), Pair.init(), Pair.init(), Pair.init()]
@@ -831,7 +831,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     var rs: [5 of Pair] = [Pair.init(), Pair.init(), Pair.init(), Pair.init(), Pair.init()]
                     var hs: Array<uniq/Pair> = [rs[0]@uniq, rs[1]@uniq]
                     let r = hs[0]@follow.a@ref
-                    _ = Kimi.Intrinsics.exchange(hs@uniq, with: [rs[2]@uniq])
+                    _ = hs@exchange([rs[2]@uniq])
                     inspect(r)
                 func e06()
                     var rs: [5 of Pair] = [Pair.init(), Pair.init(), Pair.init(), Pair.init(), Pair.init()]
@@ -923,7 +923,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     var rs: [5 of Pair] = [Pair.init(), Pair.init(), Pair.init(), Pair.init(), Pair.init()]
                     var hs: [2 of uniq/Pair] = [rs[0]@uniq, rs[1]@uniq]
                     let r = hs[0]@follow.a@ref
-                    _ = Kimi.Intrinsics.exchange(hs[1]@uniq, with: rs[2]@uniq)
+                    _ = hs[1]@exchange(rs[2]@uniq)
                     inspect(r)
                 func v04()
                     var rs: [5 of Pair] = [Pair.init(), Pair.init(), Pair.init(), Pair.init(), Pair.init()]
@@ -1124,14 +1124,14 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     var y = 2
                     var arr: Array<DropR> = [DropR.init(r: x@uniq)]
                     let c = arr[0].r@follow@ref
-                    _ = Kimi.Intrinsics.exchange(arr@uniq, with: [DropR.init(r: y@uniq)])
+                    _ = arr@exchange([DropR.init(r: y@uniq)])
                     inspect(c)
                 func x02()
                     var x = 1
                     var y = 2
                     var arr: Array<DropR> = [DropR.init(r: x@uniq)]
                     let q = arr[0].r@follow@uniq
-                    _ = Kimi.Intrinsics.exchange(arr@uniq, with: [DropR.init(r: y@uniq)])
+                    _ = arr@exchange([DropR.init(r: y@uniq)])
                     inspect(q@follow)
                 func x03()
                     var rs: [5 of Pair] = [Pair.init(), Pair.init(), Pair.init(), Pair.init(), Pair.init()]
@@ -1153,7 +1153,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     var rs: [5 of Pair] = [Pair.init(), Pair.init(), Pair.init(), Pair.init(), Pair.init()]
                     var hs: Array<uniq/Pair> = [rs[0]@uniq, rs[1]@uniq]
                     let q = hs[0]@follow@uniq
-                    _ = Kimi.Intrinsics.exchange(hs@uniq, with: [rs[2]@uniq])
+                    _ = hs@exchange([rs[2]@uniq])
                     touchP(q)
                 """));
 
@@ -1655,20 +1655,20 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                 func appended()
                     var x = 1
                     var e: Array<rc/S> = []
-                    e.append(Kimi.Intrinsics.makeRc(S.init(r: x@ref)))
+                    e.append(S.init(r: x@ref)@rc)
                     x = 2
                     inspect(e@ref)
                 func appendedRead()
                     var x = 1
                     var e: Array<rc/S> = []
-                    e.append(Kimi.Intrinsics.makeRc(S.init(r: x@ref)))
+                    e.append(S.init(r: x@ref)@rc)
                     inspect(x@ref)
                     inspect(e@ref)
                 func writtenBefore()
                     var x = 1
                     var e: Array<rc/S> = []
                     x = 2
-                    e.append(Kimi.Intrinsics.makeRc(S.init(r: x@ref)))
+                    e.append(S.init(r: x@ref)@rc)
                     inspect(e@ref)
                 """));
 
@@ -1770,7 +1770,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     var w2 = x2@ref
                     var s1 = w1@uniq
                     var s2 = w2@uniq
-                    Kimi.Intrinsics.swap(s1@uniq, s2@uniq)
+                    s1@swap(s2@uniq)
                     w2 = x1@ref
                     inspect(w1@follow)
                 func escapes(q: uniq/ref{origin a}/i32)
@@ -2091,25 +2091,25 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     let v = y@follow
                 func cloned()
                     var x = 1
-                    let owner = Kimi.Intrinsics.makeRc(S.init(r: x@ref))
-                    let c = Kimi.Intrinsics.clone(owner@ref)
+                    let owner = S.init(r: x@ref)@rc
+                    let c = owner@clone
                     _ = owner@move
                     inspect(c@ref)
                 func clonedPayload()
                     var x = 1
-                    let owner = Kimi.Intrinsics.makeRc(S.init(r: x@ref))
-                    let c = Kimi.Intrinsics.clone(owner@ref)
+                    let owner = S.init(r: x@ref)@rc
+                    let c = owner@clone
                     _ = owner@move
                     x = 5
                     inspect(c@ref)
                 func made()
                     var x = 1
-                    let h = Kimi.Intrinsics.makeObj(S.init(r: x@ref))
+                    let h = S.init(r: x@ref)@obj
                     x = 2
                     inspect(h@ref)
                 func madeArc()
                     var x = 1
-                    let h = Kimi.Intrinsics.makeArc(S.init(r: x@ref))
+                    let h = S.init(r: x@ref)@arc
                     x = 2
                     inspect(h@ref)
                 """));
@@ -2331,7 +2331,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     public void AReservationIsSharedUntilItsActivation()
         => Assert.Equal(
             [
-                "r10b: tasks.remove(0) CallReservationConflict_Kd", "r10d: Kimi.Intrinsics.swap(p@uniq, p@uniq) CallReservationConflict_Kd",
+                "r10b: tasks.remove(0) CallReservationConflict_Kd", "r10d: p@swap(p@uniq) CallReservationConflict_Kd",
                 "r28a: two(a@uniq, a@ref) CallActivationConflict_Kd", "r28d: a@ref", "r28d: two(r, a@ref) CallActivationConflict_Kd",
                 "r31b: r31a(x@uniq, x@uniq) CallReservationConflict_Kd",
                 "sorted: values.sort() CallActivationConflict_Kd",
@@ -2339,7 +2339,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
             Problems("""
                 func r10a()
                     var p: i32 = 1
-                    _ = Kimi.Intrinsics.exchange(p@uniq, with: p + 1)
+                    _ = p@exchange(p + 1)
                 func r10b()
                     var tasks: Array<Task> = []
                     tasks.append(tasks.remove(0))
@@ -2348,7 +2348,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     tasks.insert(tasks.length, Task.init(value: 9))
                 func r10d()
                     var p: i32 = 0
-                    Kimi.Intrinsics.swap(p@uniq, p@uniq)
+                    p@swap(p@uniq)
                 func r28a()
                     var a = Pair.init()
                     two(a@uniq, a@ref)
@@ -2362,7 +2362,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     var a = Pair.init()
                     let r = a@uniq
                     two(r, a@ref)
-                func r31a(a: uniq/i32, b: uniq/i32) => Kimi.Intrinsics.swap(a, b)
+                func r31a(a: uniq/i32, b: uniq/i32) => a@follow@swap(b)
                 func r31b()
                     var x = 1
                     r31a(x@uniq, x@uniq)
@@ -2381,9 +2381,9 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     public void AReservationMeetsEachLoanOnce()
         => Assert.Equal(
             [
-                "f1: x@uniq", "f3: give(x@uniq, 1) CallActivationConflict_Kd", "f4: x += 1", "i2: x@uniq", "i4: s@uniq",
+                "f1: x@uniq", "f3: give(x@uniq, 1) CallActivationConflict_Kd", "f4: x += 1", "i2: x@uniq", "i4: s@exchange",
                 "sortView: values.sort() CallActivationConflict_Kd", "issuedDuring: takeU(arr[0]@uniq) CallReservationConflict_Kd",
-                "swapSame: Kimi.Intrinsics.swap(p@uniq, p@uniq) CallReservationConflict_Kd", "f6: giveTwo(x@uniq, x@uniq) CallReservationConflict_Kd",
+                "swapSame: p@swap(p@uniq) CallReservationConflict_Kd", "f6: giveTwo(x@uniq, x@uniq) CallReservationConflict_Kd",
             ],
             Problems("""
                 func giveTwo(a: uniq/i32, b: uniq/i32) => ()
@@ -2410,7 +2410,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                 func i4()
                     var s: Array<i32> = [1]
                     let k = s@uniq
-                    _ = Kimi.Intrinsics.exchange(s@uniq, with: [2])
+                    _ = s@exchange([2])
                     inspect(k)
                 func sortView()
                     var values: Array<i32> = [3, 1]
@@ -2422,7 +2422,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     arr.append(takeU(arr[0]@uniq))
                 func swapSame()
                     var p = 1
-                    Kimi.Intrinsics.swap(p@uniq, p@uniq)
+                    p@swap(p@uniq)
                 func f6()
                     var x = 1
                     giveTwo(x@uniq, x@uniq)
@@ -2654,7 +2654,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
             [
                 "e36h: cur = b CallReservationConflict_Kd", "e38a: r = y@uniq CallReservationConflict_Kd",
                 "e38b: cur.inner = i2@uniq CallReservationConflict_Kd", "e38c: cur@follow = H.init(inner: i2@uniq) CallReservationConflict_Kd",
-                "e38g: Kimi.Intrinsics.exchange(cur@uniq, with: b) CallReservationConflict_Kd", "e38i: arr[j] = z@uniq CallReservationConflict_Kd",
+                "e38g: cur@exchange(b) CallReservationConflict_Kd", "e38i: arr[j] = z@uniq CallReservationConflict_Kd",
                 "e107: p@follow = h2@uniq CallReservationConflict_Kd",
             ],
             Problems("""
@@ -2669,7 +2669,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     var x = 1
                     var y = 2
                     var r = x@uniq
-                    _ = Kimi.Intrinsics.exchange(r@follow@uniq, with: label w: do
+                    _ = r@follow@exchange(label w: do
                         r = y@uniq
                         exit to w 5
                     )
@@ -2724,7 +2724,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                 func e38g(a: uniq/H, b: uniq/H) -> i32
                     var cur = a
                     let first = cur.inner.takeWith(label w: do
-                        _ = Kimi.Intrinsics.exchange(cur@uniq, with: b)
+                        _ = cur@exchange(b)
                         exit to w 0
                     )
                     return first
@@ -2733,7 +2733,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     var y = 2
                     var z = 3
                     var arr: [2 of uniq/i32] = [x@uniq, y@uniq]
-                    _ = Kimi.Intrinsics.exchange(arr[0]@follow@uniq, with: label w: do
+                    _ = arr[0]@follow@exchange(label w: do
                         arr[1] = z@uniq
                         exit to w 5
                     )
@@ -2743,7 +2743,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     var y = 2
                     var z = 3
                     var arr: [2 of uniq/i32] = [x@uniq, y@uniq]
-                    _ = Kimi.Intrinsics.exchange(arr[i]@follow@uniq, with: label w: do
+                    _ = arr[i]@follow@exchange(label w: do
                         arr[j] = z@uniq
                         exit to w 5
                     )

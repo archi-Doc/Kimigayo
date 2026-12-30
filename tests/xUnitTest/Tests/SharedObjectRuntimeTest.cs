@@ -20,9 +20,9 @@ public class SharedObjectRuntimeTest
                 public init(value: i32) => self.value = value
                 drop => Console.writeLine("drop")
             do
-                let first = Kimi.Intrinsics.makeRc(Item.init(7))
+                let first = Item.init(7)@rc
                 do
-                    let second = Kimi.Intrinsics.clone(first@ref)
+                    let second = first@clone
                     require second.value == 7 and second is Item else => $abort("clone")
                 Console.writeLine("alive")
                 require first.value == 7 else => $abort("owner")
@@ -36,13 +36,13 @@ public class SharedObjectRuntimeTest
     public void RcResultsOutliveTheirSourceSlotsAndReplacementReleasesTheOldOwner()
     {
         const string Source = Item + """
-            func duplicate(value: ref/rc/Item) -> rc/Item => Kimi.Intrinsics.clone(value)
+            func duplicate(value: ref/rc/Item) -> rc/Item => value@clone
             let retained = label selected: do
-                let local = Kimi.Intrinsics.makeRc(Item.init(7))
+                let local = Item.init(7)@rc
                 exit to selected duplicate(local@ref)
             var current = retained@move
             require current.value == 7 else => $abort("escaped slot")
-            current = Kimi.Intrinsics.makeRc(Item.init(9))
+            current = Item.init(9)@rc
             require current.value == 9 else => $abort("replacement")
             Console.writeLine("replaced")
             """;
@@ -52,7 +52,7 @@ public class SharedObjectRuntimeTest
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void OwningModesSharePayloadMetadataButKeepTheirOwnCleanup()
-        => WriteModes("MixedModes", Item + "let exclusive = Kimi.Intrinsics.makeObj(Item.init(1))\nlet shared = Kimi.Intrinsics.makeRc(Item.init(2))\nlet clone = Kimi.Intrinsics.clone(shared@ref)\nrequire exclusive.value == 1 and clone.value == 2 else => $abort(\"modes\")", 2, 2, 40, "drop\ndrop\n");
+        => WriteModes("MixedModes", Item + "let exclusive = Item.init(1)@obj\nlet shared = Item.init(2)@rc\nlet clone = shared@clone\nrequire exclusive.value == 1 and clone.value == 2 else => $abort(\"modes\")", 2, 2, 40, "drop\ndrop\n");
 
     [Trait("Purpose", "Allocation")]
     [Fact]
@@ -71,7 +71,7 @@ public class SharedObjectRuntimeTest
     [InlineData(false)]
     public void RcRetainChecksTheMaximumBeforeUpdating(bool maximum)
     {
-        const string Source = "let first = Kimi.Intrinsics.makeRc(7)\nlet second = Kimi.Intrinsics.clone(first@ref)\nConsole.writeLine(\"retained\")";
+        const string Source = "let first = 7@rc\nlet second = first@clone\nConsole.writeLine(\"retained\")";
         var c = MinimalEmissionTest.Analyze(Source);
         var ir = CompilationTestHelper.WriteIr(c);
         const string InitialControl = "store i64 %controlValue, ptr %control, align 8";
@@ -85,7 +85,7 @@ public class SharedObjectRuntimeTest
     [Fact]
     public void RcGeneratedTransitionsCheckBeforeRetentionAndPublishZeroBeforeFinalization()
     {
-        var ir = CompilationTestHelper.WriteIr(MinimalEmissionTest.Analyze("let value = Kimi.Intrinsics.makeRc(7)\nlet copy = Kimi.Intrinsics.clone(value@ref)"));
+        var ir = CompilationTestHelper.WriteIr(MinimalEmissionTest.Analyze("let value = 7@rc\nlet copy = value@clone"));
         var clone = ir[ir.IndexOf("define internal void @__kimi_clone_rc(", StringComparison.Ordinal)..];
         clone = clone[..clone.IndexOf("\n}", StringComparison.Ordinal)];
         Assert.Contains("%maximum = icmp eq i64 %old, -2\n  br i1 %maximum, label %overflow, label %retain\nretain:\n  %next = add i64 %old, 2\n  store i64 %next, ptr %control", clone, StringComparison.Ordinal);
@@ -105,5 +105,5 @@ public class SharedObjectRuntimeTest
     }
 
     internal static string ArcSource(string source)
-        => source.Replace(".makeRc(", ".makeArc(", StringComparison.Ordinal).Replace("rc/", "arc/", StringComparison.Ordinal);
+        => source.Replace("rc/", "arc/", StringComparison.Ordinal).Replace("@rc", "@arc", StringComparison.Ordinal);
 }
