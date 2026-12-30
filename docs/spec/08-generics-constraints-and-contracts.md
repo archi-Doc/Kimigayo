@@ -21,7 +21,7 @@ Before splitting, aliases, projections with a selected binding ([§8.2.3](#823-t
 | `ref`, `uniq` | Complete Referent Type; `uniq` also needs exclusive acquisition and Loans | yes |
 | `obj`, `rc`, `arc` | Object Target ([§8.7.3](#873-objectpayload)) | none |
 | `objref`, `objuniq` | Object Target | yes |
-| `raw` | Complete pointee Type; no lifetime guarantee | none ([§5.7](05-raw-pointers-and-unsafe-memory.md#57-owning-raw-layers)) |
+| `raw` | Complete pointee Type; no lifetime guarantee | none ([§5.7](05-raw-pointers-and-unsafe-memory.md#57-raw-pointers-that-a-value-keeps)) |
 
 A missing outer Origin erases no payload dependency: in `ref{b}/View<i32>{v}`, `v` belongs to the inner Type.
 
