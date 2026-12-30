@@ -99,6 +99,7 @@ A reading aid, sorted alphabetically. The linked section owns each definition.
 | Property | A stored `let`/`var` member or a computed member. | [§11.1](../11-properties.md#111-property-kinds) |
 | Punned Place | A transient Place of a punnable, positive-sized Type (an `owner` Scalar, a raw pointer, or a Tuple or fixed array of punnable Types) over bytes that Initialized Places hold. | [§5.2](../05-raw-pointers-and-unsafe-memory.md#52-raw-places) |
 | Raw pointer / raw Place | A `raw/T` address / `*p`, `p[n]` or a part of one, designating a Place at its address. | [§5](../05-raw-pointers-and-unsafe-memory.md#5-raw-pointers-and-unsafe-memory), [§5.2](../05-raw-pointers-and-unsafe-memory.md#52-raw-places) |
+| `Raw.Ref<T>` | A struct that keeps a pointer into storage that is borrowed and only read; it counts as a `ref{source}/T`. | [§5.6](../05-raw-pointers-and-unsafe-memory.md#56-raw-storage-operations) |
 | Raw storage | Storage, such as an allocation or a dynamic collection's element storage, that declares no Place for the values placed in it. | [§3.4](../03-types-and-values.md#34-places-and-storage) |
 | Read / Write / Take | The capabilities of a Place: observe; initialize or replace; extract. | [§3.4](../03-types-and-values.md#34-places-and-storage) |
 | Read Type / Value read | A Scalar, position or range Type / the implicit Copy of the terminal value of safe `ref`/`uniq` layers where a read Type is required. | [§3.5.3](../03-types-and-values.md#353-value-read) |

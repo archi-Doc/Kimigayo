@@ -85,11 +85,6 @@ public sealed partial class Binding
         => ConstraintAt(node) is { } clause && (DeclaresConformance(clause) ||
             (IsSelfConstraint(clause) && clause.Parent is SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Parent: StructKoto or EnumKoto }));
 
-    // SPEC 15.3.2, 15.3.4: whether the Type at `node` names public Origins alone, so no other that a conformance clause declares: in storage, the base Type
-    // included, and in every other Constraint of a struct or an enum. An associated Type's specification is none: it names what is visible.
-    private static bool NamesPublicOrigins(Koto node)
-        => StorageType(node) is not null || (ConstraintAt(node) is { Parent: StructKoto or EnumKoto } clause && !clause.IsAssociatedConstraint && !IsSelfConstraint(clause));
-
     private static IsKoto? ConstraintAt(Koto node)
     {
         var parent = node.Parent;
@@ -239,7 +234,7 @@ public sealed partial class Binding
         BoundTypeKind.Semantics or BoundTypeKind.SemanticsApplication when IsInvariantLayer(type, binding, use, comparison) => OriginVariance.Invariant,
         BoundTypeKind.Function when type.Components.Count == 2 && component == 0 => OriginVariance.Contravariant,
         BoundTypeKind.Constructed when type.Symbol?.Schema is { } schema && component < schema.GenericSlots.Count => schema.GenericSlots[component].OriginVariance,
-        BoundTypeKind.FunctionItem or BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection => OriginVariance.Invariant,
+        BoundTypeKind.FunctionItem or BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection or BoundTypeKind.KeptPointer => OriginVariance.Invariant,
         _ => OriginVariance.Covariant,
     };
 

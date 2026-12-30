@@ -676,3 +676,10 @@ internal group StringBytes
 #Unsupported
 public struct Weak<s/T>
     s is rc or arc
+
+    /// Creates an object whose payload may hold a `Weak` to it (SPEC 13.6.2).
+    #Unsupported
+    public func cyclic<F>(build: F) -> s/T
+        T is ObjectPayload
+        T is Owned
+        F is Callable<owner, (Weak<s/T>) -> T>

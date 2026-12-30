@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Diagnostics;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -8,7 +9,8 @@ namespace Kimi.Compiler;
 // step 3; R7-O1 d, which replaced the six-valued visit).
 // Responsibility: each relation a well-formed part assumes and each use proves: every Origin a borrow layer stores below it outlives that
 // layer's Origin (a pair layer's slot in its binder's borrow cases: WellFormedLayer, StoredSlot), and each declared clause of its Types,
-// substituted with the Origins of its occurrence, in the order the walk meets them. A signature part is walked as the premise is formed:
+// substituted with the Origins of its occurrence, in the order the walk meets them; for the bounds of a solve each clause is read as such a
+// layer (NextRelation) and each longer meet by its operands (NextOperand). A signature part is walked as the premise is formed:
 // never into a nested Function Type above a borrow layer (AddResultPremises), and below one into a held Function Type's closed signature
 // (StoredSignature), in a whole-contract comparison too (EnterStored; PLAN G1337); beside an Evidence
 // position's own Type, which is well formed, only where the fit replaced an Origin, below a raw Borrow's own layer, which its formation does
@@ -24,7 +26,8 @@ namespace Kimi.Compiler;
 // pattern is the Type at the use, in one set of terms), the Type it stands for at the use (the pattern itself or its instance as
 // ContractType forms it or, for a construction's bounds, as substituted, not the class form of the use's view, which also replaces a
 // projection that no binding resolves; PLAN G2227, G2871. Two entries hand that form still, whose relation the identity's premises prove as
-// they prove the atom's: a root comparison's result, RelationWalk.Compare, and the bounds of a value call's solve, BindValueCall), the
+// they prove the atom's: a root comparison's result, RelationWalk.Compare, and a value call, BindValueCall: its solve's bounds and a named function's
+// parts, ItemPartImage), the
 // argument's own Type beside it, the subject (WellFormedSubject, with the definition whose signature it is of, if any), the use, and the Callable comparison the
 // walk is made in, its solve's bounds included, whose scope gives a pair layer's cases (RelationScope; default outside one).
 // Output: WellFormedPremise items, a stored relation or a clause; the entries consume them (Binding.ResultPremises.cs): a whole-contract
@@ -113,9 +116,13 @@ public sealed partial class Binding
 
         internal BindingSymbol? Layer { get; init; } // The clause's own, or the pair whose own layer stores the relation (OriginRelation.Layer).
 
+        // The callee's names of the ends that a Type argument gives, whose images alone a solve reads (NextOperand).
+        internal (BoundOrigin? Longer, BoundOrigin? Outer) Given { get; init; }
+
         // The stored end in the callee's terms, or null: an end read without a pattern end is the callee's where the bound projection names it
-        // (Names). Only a call's solve asks (CallBound), whose binding still holds the callee's Origin; the walk itself names none,
-        // since its rows after the solve would skip a pattern end that the definition proves, though it is the caller's in a recursive call.
+        // (Names). Only a solve's bounds ask, whose binding still holds the callee's Origin: the walk itself for them (NextOperand, MoveNext), a call's
+        // (CallBound) and a construction's (JoinOwnerBounds). For every other subject the walk names none, since its rows after the solve would skip a
+        // pattern end that the definition proves, though it is the caller's in a recursive call.
         internal BoundOrigin? Stored => this.Longer ?? (this.Projection is { } projection && Names(projection, this.Value) ? this.Value : null);
 
         // SPEC 8.2.3, 15.2.3 (PLAN G2227): whether a bound projection, or a projection its subject goes through, names `end` or an operand of it as
@@ -141,8 +148,6 @@ public sealed partial class Binding
         internal bool Covered { get; init; } // Above a layer, whether the argument part's own well-formedness covers the Type's declared relations (TypeClauses).
 
         internal int Step { get; set; }
-
-        internal int Operand { get; set; } // The next operand of the meet that the step reads by operands (Premise).
     }
 
     // A walk's parts (WellFormedPremises.Parts) as a `foreach`.
@@ -172,9 +177,11 @@ public sealed partial class Binding
         private readonly uint query;
         private WellFormedFrame[] frames;
         private int depth;
+        private (WellFormedPremise Premise, int Next, int Count) formed; // The premise that a solve reads operand by operand (NextOperand).
 
-        // The borrow layer whose stored walk runs: its Origin in the pattern and at the use, the cases it exists in, the pair it is the own layer of, its query.
-        private (BoundOrigin? Outer, BoundOrigin Substituted, BorrowPattern Condition, BindingSymbol? Pair, uint Query) layer;
+        // The layer whose stored walk runs: its Origin in the pattern and at the use, the cases it exists in, the pair it is the own layer of, its query;
+        // for one that a Type's clause states (NextRelation), that Type and the clause.
+        private (BoundOrigin? Outer, BoundOrigin Substituted, BorrowPattern Condition, BindingSymbol? Pair, uint Query, BoundType? Stating, Koto? Clause) layer;
 
         internal WellFormedPremises(
             Binding binding, BoundType? pattern, in CallSubstitution pairs, BoundType type, BoundType? argument, WellFormedSubject subject, Koto? definition, Koto use, in CallableInstance comparison)
@@ -209,17 +216,32 @@ public sealed partial class Binding
 
         public bool MoveNext()
         {
-            while (this.depth > 0)
+            while (true)
             {
-                ref var frame = ref this.frames[this.depth - 1];
-                if ((frame.Stored ? this.NextStored(ref frame) : this.NextPart(ref frame)) &&
-                    (this.subject != WellFormedSubject.Bounds || !HoldsAsDeclared(this.Current.Longer, this.Current.Outer, this.Current.Equality)))
+                while (this.formed.Next < this.formed.Count)
                 {
-                    return true;
+                    if (this.NextOperand())
+                    {
+                        return true;
+                    }
+                }
+
+                if (this.depth == 0)
+                {
+                    return false;
+                }
+
+                ref var frame = ref this.frames[this.depth - 1];
+                if (frame.Stored ? this.NextStored(ref frame) : this.NextPart(ref frame))
+                {
+                    if (this.subject != WellFormedSubject.Bounds)
+                    {
+                        return true;
+                    }
+
+                    this.formed = (this.Current, 0, this.Current is { Rule: null, Stored: { } longer } ? AtomCount(longer) : 1);
                 }
             }
-
-            return false;
         }
 
         // Ends the enumeration's queries: its last layer's, if any, then its own.
@@ -421,6 +443,38 @@ public sealed partial class Binding
             return (published ? stated : InComparison(this.comparison) && !this.binding.formingBody.IsBody) ? null : this.binding.OwedEvidence(type, new(this.binding.RelationScope(this.use, this.comparison)!, this.use, this.comparison, Stated: stated));
         }
 
+        // SPEC 15.3.6, 15.2.2, 8.1.1 (PLAN G2396): the next operand of the formed premise as a solve reads it, unless it holds as declared: a longer meet
+        // that the callee states, or that a bound projection forms of its own Origin argument and its subject's Origin, is its operands, one premise each; a
+        // shorter one is read whole. An end that a Type argument gives (GivenByArgument) has no end of the callee, only its image at the use. So each longer
+        // end is the callee's or the use's, never of both. A meet of a signature holds outer Origins alone (SPEC 15.4.3), so the image of an operand is a
+        // pair's. A conformance's condition states the callee's ends alone (NextPart), and its reader maps them.
+        private bool NextOperand()
+        {
+            var premise = this.formed.Premise;
+            if (this.formed.Count > 1)
+            {
+                var atom = AtomAt(premise.Stored!, this.formed.Next);
+                premise = premise.Longer is null ? premise with { Value = atom } : premise with { Longer = atom, Value = this.pairs.Binder is null ? atom : this.binding.Substitute(atom, this.pairs) };
+            }
+
+            this.formed.Next++;
+            if (HoldsAsDeclared(premise.Longer, premise.Outer, premise.Equality))
+            {
+                return false;
+            }
+
+            if (premise.Rule is null)
+            {
+                var given = (Longer: ByArgument(premise.Longer), Outer: ByArgument(premise.Outer));
+                premise = premise with { Longer = given.Longer is null ? premise.Longer : null, Outer = given.Outer is null ? premise.Outer : null, Given = given };
+            }
+
+            this.Current = premise;
+            return true;
+
+            static BoundOrigin? ByArgument(BoundOrigin? end) => end is { GivenByArgument: true } ? end : null;
+        }
+
         // One step of a part above a borrow layer: its Type's next clause, in the pattern part's terms (the same clause of the pattern
         // part; none inside a slot's solution) and the use's, unless a comparison's definition proves it without its result premise, then
         // the stored walk of the layer it forms at the use, then its components; whether the step formed an item. The layer is the one the
@@ -434,6 +488,11 @@ public sealed partial class Binding
         private bool NextPart(ref WellFormedFrame frame)
         {
             var pattern = frame.Pattern;
+            if (this.subject == WellFormedSubject.Bounds && this.binding.NextRow(frame.Type, ref frame.Clauses, out var row))
+            {
+                return this.NextRelation(ref frame, row); // After the last row NextClause gives the conditions alone.
+            }
+
             if (this.binding.NextClause(frame.Type, ref frame.Clauses, this.use, this.comparison, out var clause))
             {
                 if (clause.Rule == OriginPremiseRule.Evidence)
@@ -468,13 +527,7 @@ public sealed partial class Binding
                 var at = new UseScope(this.use);
                 if (PartCount(shape) != 0 && this.binding.OuterOrigin(shape) is not null && this.binding.WellFormedLayer(frame.Type, ref at, this.comparison) is { } formed)
                 {
-                    if (this.layer.Query != 0)
-                    {
-                        this.binding.wellFormedParts.End(this.layer.Query); // The previous layer's stored walk has ended.
-                    }
-
-                    var outer = pattern is null ? null : this.binding.OuterOrigin(pattern);
-                    this.layer = (outer, formed.Outer, this.Case(formed.Condition), OwnLayer(frame.Type), this.binding.wellFormedParts.Begin(this.binding.storageVersion));
+                    this.EnterLayer(pattern is null ? null : this.binding.OuterOrigin(pattern), formed.Outer, formed.Condition, OwnLayer(frame.Type), null, null);
                     var evidence = frame.Argument;
                     if (evidence is not null && this.binding.OuterOrigin(evidence) is { } own &&
                         (this.binding.EndsAtAnchor(own, this.use) || (frame.Variance == OriginVariance.Contravariant && !this.SameAtUse(own, formed.Outer, this.layer.Condition))))
@@ -490,6 +543,65 @@ public sealed partial class Binding
 
             this.EnterComponent(ref frame, step - 1);
             return false;
+        }
+
+        // SPEC 15.6.1, 15.6.4 step 3, 15.3.6 (PLAN G2396): one step over `row`, a relation that the part's Type states, for the bounds of a solve: it is a layer,
+        // whose Origin is the shorter end and which stores the longer one. Each operand of that end (the cursor's Slot) is read as below a borrow layer, the
+        // callee's part beside the use's: what an owned atom's Type argument stores by the stored walk, any other Origin by itself. So each Origin of
+        // `OwnedOrigins(A) outlives o` is the callee's or the use's by its place in A, and no meet of both is formed.
+        private bool NextRelation(ref WellFormedFrame frame, in OriginRelation row)
+        {
+            Debug.Assert(!row.Equality, "A Type states each relation one way (SPEC 15.3.3; InternalInvariant).");
+            var operand = frame.Clauses.Slot;
+            frame.Clauses.Slot = operand + 1 < AtomCount(row.Longer) ? operand + 1 : 0;
+            if (this.StatedLayer(frame.Type, row, operand) is not { } read)
+            {
+                return false;
+            }
+
+            var stated = this.StatedLayer(frame.Pattern, row, operand);
+            Debug.Assert(stated is not null || frame.Pattern?.Symbol is null, "A part with a pattern states each relation that its Type states (InternalInvariant).");
+            this.EnterLayer(stated?.Shorter, read.Shorter, read.Condition, null, frame.Type, row.Syntax);
+            if (read.Stored is null)
+            {
+                return this.Premise(ref frame, stated?.Longer, read.Longer, null, BorrowPattern.None);
+            }
+
+            this.EnterStored(stated?.Stored, read.Stored, null, signature: false, frame.Projection); // The frame moves.
+            return false;
+        }
+
+        // The layer that `row` states at `type`, an occurrence of its declaration: the shorter end, the operand `operand` of the longer one, for an owned atom the
+        // Type whose Origins it stands for, and the raw Condition. None where the arguments select no case of the row (FormationCase), for a pair's own layer,
+        // which its argument forms (LayerArgument) and the walk meets as that part, and without an occurrence.
+        private readonly (BoundOrigin Shorter, BoundOrigin Longer, BoundType? Stored, BorrowPattern Condition)? StatedLayer(BoundType? type, in OriginRelation row, int operand)
+        {
+            if (type?.Symbol is null)
+            {
+                return null;
+            }
+
+            var occurrence = OccurrenceOf(type, [BoundOrigin.Static]);
+            if (this.binding.FormationCase(ref occurrence, row, this.use, this.comparison) is not { } cases || LayerArgument(row, occurrence) is not null)
+            {
+                return null;
+            }
+
+            var longer = AtomAt(row.Longer, operand);
+            var stored = longer.OwnedType is { } owned && this.binding.Substitute(owned, occurrence) is { } substituted ? this.binding.CompleteProjections(substituted, occurrence.Binder) : null;
+            return longer.IsOwned && stored is null ? null // A projection the completion leaves with no Type rests on that failure's record.
+                : (this.binding.OwnedMeet(this.binding.Substitute(row.Shorter, occurrence), occurrence, this.use, this.comparison), this.binding.Substitute(longer, occurrence), stored, cases.Fixed);
+        }
+
+        // Begins the query of a layer's stored walk; the one before it has ended.
+        private void EnterLayer(BoundOrigin? outer, BoundOrigin substituted, BorrowPattern? condition, BindingSymbol? pair, BoundType? stating, Koto? clause)
+        {
+            if (this.layer.Query != 0)
+            {
+                this.binding.wellFormedParts.End(this.layer.Query);
+            }
+
+            this.layer = (outer, substituted, this.Case(condition), pair, this.binding.wellFormedParts.Begin(this.binding.storageVersion), stating, clause);
         }
 
         // The part `i` of a part above a borrow layer, or the part's end after the last.
@@ -587,27 +699,20 @@ public sealed partial class Binding
         // Forms the premise that `longer`, stored in the Type of `frame`, outlives the layer's Origin (`value`, the layer's at the use),
         // unless it is held: it holds by itself; `kept`, the argument's Origin at the same position, satisfies it (SameAtUse), since the
         // argument's Type is well formed and the fit, judged on its own, makes its outer Origin outlive the substituted one (NextPart gives
-        // no `kept` where it does not); or the result's definition proves it without its result premise. A meet that a bound projection
-        // forms of its own Origin argument and its subject's Origin is read operand by operand, the step once for each: it outlives the layer's
-        // Origin where each operand does (SPEC 15.2.2), and each is the callee's or the caller's (WellFormedPremise.Stored).
+        // no `kept` where it does not); or the result's definition proves it without its result premise. A relation that a Type states is never left out
+        // so: the call takes it whatever premise proves it, as a selected call takes its clauses (WellFormedSubject), and among the definition's
+        // premises it stands under a rule of its own too (PremiseRule; SPEC 8.5.4), so it would prove itself.
         private bool Premise(ref WellFormedFrame frame, BoundOrigin? longer, BoundOrigin value, BoundOrigin? kept, BorrowPattern condition)
         {
-            if (longer is null && kept is null && value.Operands.Count != 0 && frame.Projection is { } projection && WellFormedPremise.Names(projection, value))
-            {
-                var operands = value.Operands;
-                value = operands[frame.Operand++];
-                (frame.Step, frame.Operand) = frame.Operand < operands.Count ? (frame.Step - 1, frame.Operand) : (frame.Step, 0);
-            }
-
             condition |= this.layer.Condition;
             if ((longer is not null && this.layer.Outer is { } outer && HeldAlone(longer, outer)) || HeldAlone(value, this.layer.Substituted) ||
                 (kept is not null && this.SameAtUse(value, kept, condition)) ||
-                (longer is not null && this.layer.Outer is { } shorter && this.DefinitionProves(longer, shorter, condition)))
+                (longer is not null && this.layer is { Outer: { } shorter, Stating: null } && this.DefinitionProves(longer, shorter, condition)))
             {
                 return false;
             }
 
-            this.Current = new(longer, this.layer.Outer, value, this.layer.Substituted, new(condition), frame.Type, null, Equality: false) { Projection = frame.Projection, Layer = this.layer.Pair };
+            this.Current = new(longer, this.layer.Outer, value, this.layer.Substituted, new(condition), this.layer.Stating ?? frame.Type, this.layer.Clause, Equality: false) { Projection = frame.Projection, Layer = this.layer.Pair };
             return true;
         }
 

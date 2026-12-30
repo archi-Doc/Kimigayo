@@ -53,7 +53,8 @@ public sealed partial class Binding
         => this.erasureOutcomes is { } outcomes && outcomes.TryGetValue((actual, expected), out var outcome) ? outcome : null;
 
     // SPEC 15.4.4: a failed erasure of a local's whole initializer is judged at the annotation's Type as declared, while the declaration's own record
-    // reads the Type its Origins resolved to (ResolveInitializerOrigins, InferLocalOrigins). Its outcome goes from the pair `judged` to the
+    // reads the Type its Origins resolved to (ResolveInitializerOrigins, InferLocalOrigins); a transfer's operand is judged at its target's result
+    // in its form (SPEC 8.2.3), while the record names it as written. Its outcome goes from the pair `judged` to the
     // pair `resolved`, so an outcome has one key. A part's outcome, or a nested declaration's, is read before that and stays.
     private void HandErasure((BoundType? Actual, BoundType? Expected) judged, (BoundType? Actual, BoundType? Expected) resolved)
     {

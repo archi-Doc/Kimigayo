@@ -61,7 +61,7 @@ public sealed partial class Binding
             // or item reached by no layer has in its Subject Place, or the slot met with the borrows reached so far.
             var slot = this.PairSlot(type, admitted, out var met);
             var dependency = slot is null && reach.Origin is null && reach.OwnedPart
-                ? this.OriginAtom(plan.Syntax, OriginKind.Projection, 0) : this.MeetLayer(reach.Origin, slot, shared: !met);
+                ? this.OriginAtom(plan.Owner, OriginKind.Projection, 0) : this.MeetLayer(reach.Origin, slot, shared: !met);
             var shared = (admitted & SemanticsMask.Ref) != 0 || reach.Access == PatternAccessMode.Shared;
             reach = new(shared ? PatternAccessMode.Shared : PatternAccessMode.Exclusive, dependency, reach.OwnedPart && (admitted & SemanticsMask.Owner) != 0);
             type = target;

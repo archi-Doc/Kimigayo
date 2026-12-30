@@ -259,13 +259,31 @@ public partial class OriginRedesignTest
             Slotted + "open struct Base\n    public init() => ()\n    public virtual func get(self: objref/Self, x: V, y: ref/i32) -> V{origin r}\n        " + lines + "\n        $abort(\"base\")\n" +
             "struct Leaf : Base\n    public init() : base() => ()\n    override func get(self: objref/Self, x: V, y: ref/i32) -> " + restated + " => $abort(\"leaf\")"));
 
+    // SPEC 15.3.3, 15.3.6 (PLAN G3836): a local's braces that name the Origin which the declaration makes equal to a meet leave the meet's operands to what the
+    // value gives, as omitted braces do; the name is then the meet of those, no longer than either.
+    [Theory]
+    [InlineData("ref{p}/i32", "    let b: Best{origins} = Best.init(x, y, x)\n    let k: ref{r}/i32 = b.best\n    return x", "")]
+    [InlineData("ref{(p and q)}/i32", "    let b: Best{origins} = Best.init(x, y, y)\n    let k: ref{r}/i32 = b.best\n    return k", "")]
+    [InlineData("ref{p}/i32", "    let b: Best{origins} = Best.init(x, y, y)\n    let k: ref{r}/i32 = b.best\n    return k", "UnprovenOriginRelation_Kd")]
+    [InlineData("ref{p}/i32", "    var n = 5\n    let b: Best{origins} = Best.init(x, n@ref, y)\n    let k: ref{r}/i32 = b.best\n    n = 6\n    let z = k@follow\n    return x", "ComparisonLoanConflict_Kd")]
+    public void ALocalNamesTheOriginThatItsTypeMakesEqualToAMeet(string result, string body, string codes)
+    {
+        const string Best = "struct Best {origin a, origin b, origin s}\n    s outlives (a and b)\n    (a and b) outlives s\n    public let left: ref{a}/i32\n    public let right: ref{b}/i32\n    public let best: ref{s}/i32\n" +
+            "    public init(left: ref{a}/i32, right: ref{b}/i32, best: ref{s}/i32)\n        self.left = left\n        self.right = right\n        self.best = best\n";
+        foreach (var origins in new[] { "{s: origin r}", "{a: origin c, b: origin d, s: origin r}" })
+        {
+            var source = Best + $"func f(x: ref{{origin p}}/i32, y: ref{{origin q}}/i32) -> {result}\n" + body.Replace("{origins}", origins, StringComparison.Ordinal);
+            Assert.Equal(codes, Codes(source));
+        }
+    }
+
     // SPEC 11.4, 8.6.1, 5.4, 10.1: the value of a set stands in a computed Property's Type, for a conformance clause's Origin in storage, in a pointer's
     // pointee and in the Constraint that the selected candidate owes. The selection itself reads no Origin: `C is not (ref{x}/i32)` is Refuted at any `ref/i32`.
     [Theory]
     [InlineData("struct Box {origin h}\n    public let x: ref{h}/i32\n    public let v: i32\n    public init(x: ref{h}/i32)\n        self.x = x\n        self.v = 1\n    public computed n: ref{h}/i32\n        get(self: ref{origin a}/Self)\n            h outlives a\n            a outlives h\n            return self.v@ref", "")]
     [InlineData("struct Box {origin h}\n    public let x: ref{h}/i32\n    public let v: i32\n    public init(x: ref{h}/i32)\n        self.x = x\n        self.v = 1\n    public computed n: ref{h}/i32\n        get(self: ref{origin a}/Self)\n            h outlives a\n            return self.v@ref", "UnprovenOriginRelation_Kd")]
     [InlineData("contract K<T>\nstruct H {origin h}\n    Self is K<ref{origin n}/i32>\n    n outlives h\n    h outlives n\n    public let v: ref{n}/i32\n    public init(v: ref{h}/i32) => self.v = v", "")]
-    [InlineData("contract K<T>\nstruct H {origin h}\n    Self is K<ref{origin n}/i32>\n    n outlives h\n    public let v: ref{n}/i32\n    public init(v: ref{h}/i32) => self.v = v", "InvalidOriginBinding_Kd UnprovenOriginRelation_Kd")]
+    [InlineData("contract K<T>\nstruct H {origin h}\n    Self is K<ref{origin n}/i32>\n    n outlives h\n    public let v: ref{n}/i32\n    public init(v: ref{h}/i32) => self.v = v", "InvalidOriginBinding_Kd")]
     [InlineData("func take(b: ref/i32, c: ref/i32, q: raw/ref{c}/Option<ref{b}/i32>) => ()\nfunc f(b: ref/i32, k: ref/i32, p: raw/ref{b}/Option<ref{k}/i32>)\n    k outlives b\n    b outlives k\n    take(b, b, p@raw/(ref/Option<ref{b}/i32>))", "")]
     [InlineData("func take(b: ref/i32, c: ref/i32, q: raw/ref{c}/Option<ref{b}/i32>) => ()\nfunc f(b: ref/i32, k: ref/i32, c: ref/i32, p: raw/ref{b}/Option<ref{k}/i32>)\n    k outlives b\n    b outlives k\n    take(b, c, p@raw/(ref/Option<ref{b}/i32>))", "UnprovenOriginRelation_Kd")]
     [InlineData("struct Inv<T>\n    public let g: Option<(T) -> T>\nfunc host(a: Inv<ref{origin p}/i32>, b: Inv<ref{origin q}/i32>, e: ref{p}/i32) -> i32 => k(a@move, b@move, e@ref)\nfunc k<C>(a: Inv<ref{origin x}/i32>, b: Inv<ref{origin y}/i32>, t: ref/C) -> i32\n    C is not (ref{x}/i32)\n    x outlives y\n    y outlives x\n    return 0\nfunc k<D, U, V>(a: Inv<ref{origin x}/U>, b: Inv<ref{origin y}/V>, t: ref/D) -> i32 => 1", "")]

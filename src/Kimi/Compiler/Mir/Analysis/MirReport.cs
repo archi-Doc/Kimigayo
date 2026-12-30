@@ -19,7 +19,10 @@
 // facts included, and ORs the views; merged problems name one requirement, and a disagreement is a recording rule's defect, reported as
 // one InternalInvariant_Kd problem at the subject, as is a Cause fact whose Value is neither -1 nor an index in All (H3-2 N2), which no
 // producer writes (rule W's causes are indices Add returned). Every analysis InternalInvariant_Kd names Ownership.Internal (these defects
-// and A5's broken contracts). ProblemFact.MergeCauses is the one home of the derived-problem rule, for both reports, and Add calls it: a problem with Cause facts (its tail) is derived (rule
+// and A5's broken contracts). A broken contract presupposes a complete Binding (BindingIncomplete; DECISIONS R5-M151): Add, the way
+// of every record from the MIR build to the collection, a validator finding's included, keeps none of an incomplete one (the disagreement
+// that Merged finds between two kept records rests on no fact of Binding and does not come here).
+// ProblemFact.MergeCauses is the one home of the derived-problem rule, for both reports, and Add calls it: a problem with Cause facts (its tail) is derived (rule
 // W, SPEC 15.6.5, R4-M132), and a merged problem is derived exactly when every report it groups is, its causes their union (a direct report drops the first's Cause tail; a derived one adds its new causes). Merged, the view
 // publication reads (MirReport.Merged.cs; R4-M11, R6-check H3-2), has one merged problem per code, subject, Reason and class, in the order
 // of its first member, with its members (indices in All), its facts (its first member's but their Cause tail, then by the rule above
@@ -62,6 +65,12 @@ internal sealed partial class MirReport
     private readonly Kept held = new(); // The open round's problems with their facts (Begin).
     private int? round; // The body value of the open round's problems (Begin), or none.
 
+    /// <summary>Gets or sets a value indicating whether Binding rejected a part of the version's program (the opposite of
+    /// TyCtxt.BindingComplete, which the builder states once per version and a Clear resets): a broken contract may then rest on that part,
+    /// which no recording rule can name, so Add takes it for the dependent of Binding's record and drops it (SPEC 23.1.2; DECISIONS
+    /// R5-M151). The cost: a defect in an independent part stays unseen until Binding completes.</summary>
+    internal bool BindingIncomplete { get; set; }
+
     /// <summary>Gets the problems in the order they were first added.</summary>
     internal ReadOnlySpan<MirProblem> All => CollectionsMarshal.AsSpan(this.problems);
 
@@ -76,10 +85,15 @@ internal sealed partial class MirReport
     /// when every report of it is, its Cause facts their union (R4-M132).</summary>
     /// <param name="problem">The problem.</param>
     /// <param name="facts">Its facts, kept for a new problem, of which only the Cause facts merge.</param>
-    /// <returns>The problem's index in <see cref="All"/>, the first problem's on a merge; -1 for a defect and a problem an
-    /// open round holds (<see cref="Begin"/>).</returns>
+    /// <returns>The problem's index in <see cref="All"/>, the first problem's on a merge; -1 for a defect, a problem an
+    /// open round holds (<see cref="Begin"/>) and a broken contract of an incomplete Binding (<see cref="BindingIncomplete"/>).</returns>
     internal int Add(in MirProblem problem, ReadOnlySpan<ProblemFact> facts = default)
     {
+        if (this.BindingIncomplete && problem.Code == DiagnosticCode.InternalInvariant_Kd)
+        {
+            return -1;
+        }
+
         if (problem.Body == this.round)
         {
             this.held.Add(problem, facts);
@@ -127,7 +141,7 @@ internal sealed partial class MirReport
     /// <summary>Removes every problem and least use, keeping the storage.</summary>
     internal void Clear()
     {
-        (this.isMerged, this.round, this.unflushed, this.flushed) = (false, null, false, false);
+        (this.isMerged, this.round, this.unflushed, this.flushed, this.BindingIncomplete) = (false, null, false, false, false);
         this.held.Clear(0);
         this.limits.Clear();
         this.roundLimits.Clear();

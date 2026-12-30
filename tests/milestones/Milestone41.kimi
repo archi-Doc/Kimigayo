@@ -38,7 +38,7 @@ public func main()
             .Some(_) => $abort("Upgrade succeeded while Building")
             .None => Console.writeLine("Upgrade fails while Building.")
         return Node.init(weak@move, 3)
-    let node = Kimi.Intrinsics.makeRcCyclic(build) // Publishes Alive with the first strong.
+    let node = Weak<rc/Node>.cyclic(build) // Publishes Alive with the first strong.
     match node.selfWeak@upgrade
         .Some(let live)
             require live.value == 3 else => $abort("Self weak reached another node")

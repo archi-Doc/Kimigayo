@@ -379,7 +379,7 @@ public sealed partial class Binding
                 return ConstraintProof.Proven;
             }
 
-            if (!TyCtxt.StorageMatches(proposition.RequiredType, signature))
+            if (!this.SameStructuralPart(proposition.RequiredType!, signature, JudgedAt(scope), scope, out _))
             {
                 // SPEC 8.3.2, 10.7: only a known difference from the required signature, as compatibility compares it (a Never result
                 // fits any; Origins by subtyping, 15.6.1, never a difference, so both sides with every Origin static), refutes.

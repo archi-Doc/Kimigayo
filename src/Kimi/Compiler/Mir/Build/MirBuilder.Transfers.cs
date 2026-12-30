@@ -278,7 +278,7 @@ internal sealed partial class MirBuilder
     }
 
     // The current block's edge into the innermost construct's join, which it marks Joined: a completing or value end, an implicit
-    // completion on a runtime path or a for's exhaustion, as a delivery is (Transfer).
+    // completion or a for's exhaustion, as a delivery is (Transfer).
     private void Joins(in MirTerminator edge)
     {
         this.body.Terminate(this.current, edge);

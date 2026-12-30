@@ -205,8 +205,8 @@ public partial class OriginRelationDiagnosticTest
     // SPEC 15.3.4, 15.6.1 (PLAN G216): an omitted Origin of a borrow layer nested in an anonymous function's or a local Function Type's
     // parameter is a body variable, and that input's well-formedness is a premise of the signature and an obligation of each call, never
     // of the evaluating body: G216's h1 and h2, a Closure body that needs the premise, a Function Type annotation and a named function's
-    // Function Type parameter writing the Origin, each called, are valid. In a named signature the omission is MissingOriginBinding_Kd
-    // (15.4.2). Beside an unrelated Binding error each keeps only its own record (SPEC 23.1.2). Each call proves the premise also where
+    // Function Type parameter writing the Origin, each called, are valid. In a named signature the omission is an Origin of the
+    // input's own (15.4.2). Beside an unrelated Binding error each keeps only its own record (SPEC 23.1.2). Each call proves the premise also where
     // every input is written (BU's 2c-9 review, B1; SPEC 15.6.4 step 3): a Function Type annotation's call whose result is kept past the
     // block of `short` lets `keep` outlive it (the Loan conflict; valid called in one scope; beside a Binding error A5 publishes it too,
     // direct until A6 2g-1: R6-check H5, DECISIONS R5-M184; H3b T51), and a named function's written Function Type parameter, whose input
@@ -217,8 +217,8 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("func g() -> i32\n    let h = func [] (p: ref/(ref/i32)) -> ref/i32 => p@follow\n    let x = 5\n    let y = x@ref\n    return h(y@ref)@follow\n", "")]
     [InlineData("func g() -> i32\n    let f: (ref/(ref/i32)) -> i32 = func (value) => value@follow@follow\n    let n = 7\n    let view = n@ref\n    return f(view@ref)\n", "")]
     [InlineData("func g(a: ref/i32, cb: (ref/ref{a}/i32) -> i32) -> i32 => cb(a@ref)\n", "")]
-    [InlineData("func g(p: ref/(ref/i32)) -> i32 => 0\n", "MissingOriginBinding_Kd ref/i32")]
-    [InlineData("func g(p: ref/(ref/i32)) -> i32 => 0\nfunc m() -> i32\n    let b: bool = 3\n    return 0\n", "MissingOriginBinding_Kd ref/i32; TypeMismatch_Kd 3")]
+    [InlineData("func g(p: ref/(ref/i32)) -> i32 => 0\n", "")]
+    [InlineData("func g(p: ref/(ref/i32)) -> i32 => 0\nfunc m() -> i32\n    let b: bool = 3\n    return 0\n", "TypeMismatch_Kd 3")]
     [InlineData("func g() -> i32\n    let h = func [] (p: ref/(ref/i32)) -> i32 => 1\n    let b: bool = 3\n    return 0\n", "TypeMismatch_Kd 3")]
     [InlineData(KeepHead + "    let short = 2\n    let sq = short@ref\n    let f: " + WrittenInputs + " = " + WrittenClosure + "\n    keep = f(lr2@ref, sq)\n    return keep@follow\n", "")]
     [InlineData(KeepHead + "    if true\n        let short = 2\n        let sq = short@ref\n        let f: " + WrittenInputs + " = " + WrittenClosure + "\n        keep = f(lr2@ref, sq)\n    return keep@follow\n", "ComparisonLoanConflict_Kd let short = 2")]
@@ -342,7 +342,7 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("c_stated", G1379Sink + "func g(a: Sink<ref{origin p}/i32>, b: Sink<ref{origin q}/i32>) -> i32\n    let arr: Array<Sink<ref{p}/i32>> = [a@move, b@move]\n    return 0\n", "UnprovenOriginRelation@5:49")]
     [InlineData("c_stated_v", G1379Sink + "func g(a: Sink<ref{origin p}/i32>, b: Sink<ref{origin q}/i32>) -> i32\n    p outlives q\n    let arr: Array<Sink<ref{p}/i32>> = [a@move, b@move]\n    return 0\n", "")]
     [InlineData("c1s", G1379Sink + "func g(a: Sink<ref{origin p}/i32>, b: Sink<ref{p}/i32>) -> i32\n    let arr = [a@move, b@move]\n    return 0\n", "")]
-    [InlineData("p1", "func g<s/T>(w: s/T, a: Option<s/i32>, b: Option<s{origin r}/i32>) -> i32\n    s is ref or uniq\n    let arr = [a@move, b@move]\n    return 0\n", "MissingOriginBinding@1:31")]
+    [InlineData("p1", "func g<s/T>(w: s/T, a: Option<s/i32>, b: Option<s{origin r}/i32>) -> i32\n    s is ref or uniq\n    let arr = [a@move, b@move]\n    return 0\n", "")]
     [InlineData("p1s", "func g<s/T>(w: s/T, a: Option<s{origin r}/i32>, b: Option<s{r}/i32>) -> i32\n    s is ref or uniq\n    let arr = [a@move, b@move]\n    return 0\n", "")]
     [InlineData("g050d", Twice + Idg + "func k(gv1: (i64) -> i64) -> i32\n    let fs: Array<(i64) -> i64> = [idg, func [] (v) => v, gv1@move, twice]\n    return 0\n", "")]
     [InlineData("cv3_d", WeakPayloadHead + "    let a: Array<Option<ref{r}/ref{q}/i32>> = [Option.Some(v), Option.None]\n    return r\n", "UnprovenOriginRelation@2:25 UnprovenOriginRelation@2:60")]

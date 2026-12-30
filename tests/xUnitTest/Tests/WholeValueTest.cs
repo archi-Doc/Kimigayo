@@ -173,25 +173,6 @@ public class WholeValueTest
         => this.EmitsWholeUpdates("UserFunction", "func replace(x: i32 ! with as y: i32) -> i32 => x + y\nvar x: i32 = 1\nlet result = replace(x, with: x + 1)\nif x == 1 and result == 3 => Console.writeLine(\"ok\")", "ok\n");
 
     [Fact]
-    public void AliasRetainsIntrinsicIdentity()
-        => this.EmitsWholeUpdates("Alias", "alias Standard = Kimi\nvar x: i32 = 1\n_ = x@exchange(2)\nif x == 2 => Console.writeLine(\"ok\")", "ok\n");
-
-    [Theory]
-    [InlineData("Named", "alias Memory = Kimi.Intrinsics\n", "Memory.")]
-    [InlineData("Opened", "alias Kimi.Intrinsics\n", "")]
-    public void IntrinsicsGroupAliasesExecute(string name, string alias, string qualifier)
-    {
-        var source = alias + "var x: i32 = 2\nvar y: i32 = 9\n" +
-            "let old = " + qualifier + "exchange(x@uniq, with: 3)\n" +
-            qualifier + "swap(x@uniq, y@uniq)\nif old == 2 and x == 9 and y == 3 => Console.writeLine(\"ok\")";
-        this.EmitsWholeUpdates("GroupAlias" + name, source, "ok\n");
-    }
-
-    [Fact]
-    public void SameSpellingGroupKeepsOrdinaryBehavior()
-        => this.EmitsWholeUpdates("UserGroup", "group Intrinsics\n    public func exchange(x: i32 ! with as y: i32) -> i32 => x + y\nvar x: i32 = 1\nlet result = Intrinsics.exchange(x, with: 2)\n_ = x@exchange(4)\nif result == 3 and x == 4 => Console.writeLine(\"ok\")", "ok\n");
-
-    [Fact]
     public void ReplacementDestructionAbortPreventsPlacement()
         => ScalarEmissionTest.EmitFixture("WholeValueDestructorAbort", "struct S\n    public init() => ()\n    drop => $abort(\"drop\")\nvar x = S.init()\nx = S.init()\nConsole.writeLine(\"bad\")", string.Empty, 1, "Hello.kimi:3:13: abort KIMI_E_ABORT: drop\n");
 

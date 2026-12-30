@@ -39,7 +39,7 @@ This table is the only list of required Kimi declarations (names relative to `Ki
 | `Indexable<Key>`, `UniqIndexable<Key>: Indexable<Key>` | `associate Element`; `index(self: ref/Self, key: ref/Key) -> ref{self}/Element`; `indexUniq(self: uniq/Self, key: ref/Key) -> uniq{self}/Element`; `receiver[key]` designates the referent of the returned reference ([§4.7.1](04-arrays-indexing-and-slices.md#471-index-expression-resolution)) |
 | Standard iterators | `ArrayIterator<T>`, `ArrayUniqIterator<T>`, `ArrayOwningIterator<T>`, `FixedArrayOwningIterator<T, A>`, `SliceIterator<T>`, `DictionaryIterator<K, V>`, `DictionaryUniqIterator<K, V>`, `DictionaryOwningIterator<K, V>`, `RangeIterator<T>`, `ClosedRangeIterator<T>` ([§22.2.2](#2222-standard-adapters-and-iterators)) |
 | `Iteration` group | `OwningIterator<I>`, `BorrowingIterator<I>`, `owning`, `borrowing` ([§22.2.2](#2222-standard-adapters-and-iterators)) |
-| `Raw` group | `allocate`, `release`, `initialize`, `slice`, `readVolatile`, `writeVolatile` ([§5.6](05-raw-pointers-and-unsafe-memory.md#56-raw-storage-operations)) |
+| `Raw` group | `allocate`, `release`, `initialize`, `slice`, `lend`, `readVolatile`, `writeVolatile`, `Ref<T> {origin source}` ([§5.6](05-raw-pointers-and-unsafe-memory.md#56-raw-storage-operations)) |
 | `Async` group | `Cancelled`, `SendFailure`, `Raced` (arities 2–4), `Sender<T>`, `Receiver<T>`, `run`, `sleep`, `checkpoint`, `shield`, `join`, `joinOk`, `race`, `each`, `eachReceived`, `pipe`, `offload`, `offloadEach` ([§22.3](#223-asynchronous-tasks)) |
 | `Console` group | `writeLine` ([§22.7](#227-console-output)) |
 | `Time` group | `Duration`, `Stopwatch` ([§22.8](#228-time)) |

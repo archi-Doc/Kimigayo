@@ -418,12 +418,12 @@ public sealed partial class Binding
         }
 
         // Whether a known signature that OpenKnownOrigins returned was instantiated by this call: its Origin summary names one of the call's
-        // evidence variables (the published list EvidenceVariableCount counts; none minted, none named). An argument's own Type never names
+        // slot variables up to its last evidence variable (EvidenceVariableCount; none minted, none named). An argument's own Type never names
         // a slot variable of the call it is passed to, so this is "the instantiation changed the signature" without comparing Types.
         internal bool Instantiates(BoundType instantiated)
             => this.Binding.EvidenceVariableCount(this.Frame.Node) > 0 && this.Binding.NamesSlotVariable(instantiated, this.EvidenceInference());
 
-        // The call's inference with its evidence variables counted as its first slot variables (OpenSlotVariables counts them again).
+        // The call's inference with its evidence variables counted as slot variables (OpenSlotVariables counts them again).
         internal OriginInference EvidenceInference()
         {
             var inference = this.BeginInference();
@@ -773,7 +773,7 @@ public sealed partial class Binding
                     // SPEC 10.8 (O-854 (I)), 10.7, 15.3.6: the known signature's per-call Origins are instantiated in this comparison as the
                     // call's evidence variables (OpenKnownOrigins, the slot bindings' one form), so every position of the comparison, a
                     // part without a slot (fit by 10.7) included, bounds them at its polarity under the ordinary rules; the slots read them
-                    // only as bounds (BecomesSlotVariable). They are the call's first slot variables (OpenSlotVariables), counted here.
+                    // only as bounds (BecomesSlotVariable). They are slot variables of the call (OpenSlotVariables), counted here.
                     binding.CollectOriginInference(matched, instantiated, this.EvidenceInference(), this.Frame.Node, known: quantifier);
                     this.CollectSignaturePremises(callee, instantiated, known);
                 }
@@ -1360,13 +1360,12 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 7.7.4, 10.5: a Function Item or a concrete Closure meets a common Function Type pattern through its call signature, as
+    // SPEC 7.7.4, 10.5: a Function Item or a concrete Closure meets a common Function Type pattern through its call signature as its
+    // value reads it (ClosureSignature, DECISIONS R4-M159: the definition's names regions of its maker's body), as
     // evidence; the conversion itself is judged by applicability (ErasureSignatureFits) and once the call is selected
     // (ErasesToFunction). Any other Type, or any Type at another pattern, as it is.
     private BoundType SignatureAtFunction(BoundType pattern, BoundType actual)
-        => pattern.Kind != BoundTypeKind.Function ? actual
-            : this.FunctionItemSignature(actual) ?? (ClosureDef.Of(actual) is { } closure ? closure.Signature ?? throw new InvalidOperationException(
-                "A Closure value's definition has no Signature (InternalInvariant): one without (a failed slot) is only its own body's receiver (ClosureDef.Of).") : actual);
+        => pattern.Kind != BoundTypeKind.Function ? actual : this.ClosureSignature(actual) ?? this.FunctionItemSignature(actual) ?? actual;
 
     // What an adapted Type's evidence reads of the part it comes from (SlotSolution.InferFrom): the node whose known call signature binds
     // a Function pattern (none for a position of several parts) and whether it only supplies relations (a nested call checked against

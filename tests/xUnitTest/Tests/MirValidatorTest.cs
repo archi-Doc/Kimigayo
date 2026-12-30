@@ -2395,8 +2395,8 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
     // DECISIONS Z17 (B3): an Opaque site's undecided use at a projected Place through a shared layer (a failed call's kept part through a
     // ref parameter's or a ref self's Deref, a Slice's Index or an rc payload) is judged at its root by every rule but A1's
     // (MirDescriptors.Judged), so SharedPath reads no write through the layer: no finding and no InternalInvariant_Kd beside Binding's
-    // records, also beside a limit on a valid program (the function downgrade; the form @downgrade is a call of its operand's written
-    // borrow, so its site names the borrow's temp). A group let's static kept is undecided at its Place, and one located is
+    // records. The operand of an `@` operation is a written borrow, so a refused one's site names the borrow's temp (the limit of
+    // @downgrade on a valid program). A group let's static kept is undecided at its Place, and one located is
     // read by a FakeRead after its ensure (rule (2)), no use. A kept Copy part the form reads is secured by its Copy, an ordinary read, so
     // its site names the temp (DECISIONS Z17c; fail-before: the projected Place), while a non-Copy part stays undecided at its Place,
     // through each layer (a ref parameter's and a ref self's Deref, a Slice's Index, an rc payload).
@@ -2412,11 +2412,6 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         "    public func m(self: ref/Self) -> i32 => g(self.n, missing)\n",
         "UnresolvedBinding_Kd UnresolvedBinding_Kd",
         false)]
-    [InlineData(
-        "struct Item\n    public var id: i32\n    public init(id: i32) => self.id = id\nstruct Holder\n    public var item: rc/Item\n" +
-        "    public init(item: rc/Item) => self.item = item@move\nfunc f(h: ref/Holder)\n    let w = Kimi.Intrinsics.downgrade(h.item)\n",
-        "Unsupported_Kd",
-        true)]
     [InlineData(
         "struct Item\n    public var id: i32\n    public init(id: i32) => self.id = id\nstruct Holder\n    public var item: rc/Item\n" +
         "    public init(item: rc/Item) => self.item = item@move\nfunc f(h: ref/Holder)\n    let w = h.item@downgrade\n",

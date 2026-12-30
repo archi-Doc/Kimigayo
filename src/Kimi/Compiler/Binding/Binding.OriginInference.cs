@@ -95,11 +95,17 @@ public sealed partial class Binding
 
     // SPEC 15.3.6 (the owner's O-835 (A)): the clause of a premise that a declared Type publishes at a call, `bound` (CallBound), in every
     // case, for the solve's CloseStatics (OriginInference.StaticClauses); an own end is none but `static` or a slot variable.
+    // A pair's `o` stands by the callee's name of it too, beside the call's other end, by which a fit to it relates the clause (CallFitRow).
     private static void AddPremiseClause(OriginInference inference, in WellFormedPremise premise, (BoundOrigin Longer, bool LongerOwn, BoundOrigin Shorter, bool ShorterOwn) bound)
     {
         if (premise.Clause is not null && premise.Cases.IsEvery && (!bound.LongerOwn || inference.NamesSlotVariable(bound.Longer)) && (!bound.ShorterOwn || bound.Shorter.Kind == OriginKind.Static || inference.NamesSlotVariable(bound.Shorter)))
         {
             AddStaticClause(inference.StaticClauses, bound.Longer, bound.Shorter, premise.Equality, premise.Clause);
+        }
+
+        if (premise is { Clause: not null, Cases.IsEvery: true, Given: ({ IsOwned: false }, null or { IsOwned: false }) or (null, { IsOwned: false }) })
+        {
+            AddStaticClause(inference.StaticClauses, premise.Given.Longer ?? bound.Longer, premise.Given.Outer ?? bound.Shorter, premise.Equality, premise.Clause);
         }
     }
 
@@ -140,7 +146,7 @@ public sealed partial class Binding
         => longer is not null && shorter is not null && OriginOutlives(longer, shorter) && (!equality || OriginOutlives(shorter, longer));
 
     // Whether an Origin is or holds an abstract Type's owned atom (SPEC 15.2.3; OwnedOrigin), itself or a meet's operand: a fixed Origin of
-    // the use (BoundOrigins, the solves, CallBound).
+    // the use (BoundOrigins, the solves).
     private static bool HoldsOwnedAtom(BoundOrigin origin)
     {
         if (origin.IsOwned)
@@ -252,7 +258,7 @@ public sealed partial class Binding
     // that every operand outlives (`(a and b) outlives c`; a meet at a clause's longer end is its operands already, AddStaticClause): the sets are
     // formed again after a meet's new arcs, a round only where a meet is an end. Answers the number of ends n; equalityState then holds each end's set
     // (the first n) and each set's value (the next n): the first of its ends by Precedes that no other of them is part of (a meet with an operand in its
-    // own set gives no value), a local's open slot aside; -1 where there is none.
+    // own set gives no value), a local's open slot and a meet of one aside; -1 where there is none.
     private int CloseEqualitySets(OriginDeclaration declaration)
     {
         var n = this.equalityEnds.Count;
@@ -304,7 +310,7 @@ public sealed partial class Binding
         for (var i = 0; i < n; i++)
         {
             var at = index[answer[i]];
-            if (!(declaration.IsLocal && this.equalityEnds[i].Kind == OriginKind.Unbound) && !this.HoldsMember(this.equalityEnds[i], answer, answer[i]) &&
+            if (!(declaration.IsLocal && Dependent(this.equalityEnds[i])) && !this.HoldsMember(this.equalityEnds[i], answer, answer[i]) &&
                 (at < 0 || Precedes(this.equalityEnds[i], this.equalityEnds[at], declaration)))
             {
                 index[answer[i]] = i;
@@ -499,11 +505,12 @@ public sealed partial class Binding
         return inference;
     }
 
-    // Returns a solve state clean: Begin's reset, its openings and its failure, and no node.
+    // Returns a solve state clean: Begin's reset, its openings, its failure and no node.
     private void ReturnInference(OriginInference inference)
     {
         this.BeginOriginInference(inference);
         inference.Opened.Clear();
+        inference.Reopens = false;
         inference.Failure = default;
         inference.Use = null!;
         inference.Binder = null!;
@@ -638,11 +645,16 @@ public sealed partial class Binding
             return;
         }
 
+        // SPEC 15.3.6 (PLAN G1862): a position's polarity is the direction of the bound it gives; a result reverses the bound, so its
+        // contravariant positions are covariant (1), and the lower bound its covariant positions give makes no variable contravariant (0).
+        // An Origin inside a slot takes no polarity from the result (10.8), but for an equality (3). A callee variable bounded by an evidence
+        // variable takes none from that bound (GivesNoPolarity).
+        var given = this.GivesNoPolarity(inference, parameter, value) ? 0 : sign == 0 ? 3 : !result ? (sign > 0 ? 1 : 2) : sign < 0 && !inference.SolvesSlotVariable(parameter) ? 1 : 0;
         if (present is not { } cases)
         {
             // SPEC 8.1.2 (PLAN G2454): a slot that no admitted case has is no operand and gives no bound; the variable is named at the
             // polarity its bound would give.
-            inference.Discover(parameter, this.GivesNoPolarity(inference, parameter, value) ? 0 : sign == 0 ? 3 : !result ? (sign > 0 ? 1 : 2) : sign < 0 ? 1 : 0);
+            inference.Discover(parameter, given);
             return;
         }
 
@@ -652,12 +664,10 @@ public sealed partial class Binding
             return;
         }
 
-        // SPEC 15.3.6 (PLAN G1862): a position's polarity is the direction of the bound it gives; a result reverses the bound, so its
-        // contravariant positions are covariant (1), and the lower bound its covariant positions give makes no variable contravariant (0).
         // A binding's Origin that the solve values (PLAN G2342: an evidence Function Type's per-call Origin) is a variable at the
-        // reverse of each bound; a callee variable bounded by an evidence variable takes no polarity from that bound (GivesNoPolarity).
+        // reverse of each bound.
         var variable = inference.SolvesSlotVariable(value);
-        inference.Discover(parameter, this.GivesNoPolarity(inference, parameter, value) ? 0 : sign == 0 ? 3 : !result ? 2 : sign < 0 ? 1 : 0);
+        inference.Discover(parameter, given);
         if ((sign >= 0) != result || sign == 0)
         {
             inference.Add(value, parameter, variable, true, cases);
@@ -914,7 +924,7 @@ public sealed partial class Binding
 
         // Each bound with its source (SPEC 15.6.1): the comparison's member whose position collected it (a parameter n + 1, the result
         // ComparisonFailure.ResultStep), else its Clause, the declared clause or, for a premise that the binder's result publishes, the
-        // binder itself (IsResultPremise); neither, an argument's or an expected result's bound of a call. Its Cases are those of the pair
+        // binder itself (IsResultPremise), or, for a bound that the expected result gives, the call; neither, an argument's bound of a call. Its Cases are those of the pair
         // binders that it holds in (SPEC 15.6.5, 8.15.2: PairSlotCondition), a comparison's the Condition alone (Add). A bound's cases are
         // the union of its entries' (Add), so it exists in every case exactly when one entry does. It bounds both of its ends: the shorter from
         // above, the longer from below.
@@ -1009,7 +1019,7 @@ public sealed partial class Binding
         internal bool AsksPlace { get; set; }
 
         // Whether this run follows the candidate's first solve in its evaluation, so Opened holds each region's E (Open); written with
-        // the openings' reset (OpenWaited, the one writer).
+        // the openings' reset (OpenWaitedSlots, the one writer; false in a state just rented).
         internal bool Reopens { get; set; }
 
         // The Function Type pairs the collection is inside (CollectOriginInference, the one writer); empty between collections.
@@ -1019,7 +1029,8 @@ public sealed partial class Binding
         // for a call's solve. Its bounds and premises, collected alike, are read by a solve of its own (SolveComparison).
         internal CallableInstance Comparison { get; set; }
 
-        // The source of the bounds being added, set by their producer around its collection (ContractFits, CollectDeclaredRelations).
+        // The source of the bounds being added, set by their producer around its collection (ContractFits, CollectDeclaredRelations, AddResultBounds,
+        // CollectExpectedResult).
         internal (byte Member, Koto? Clause, bool Equality) Source { get; set; }
 
         // The first bound a comparison's failed solve could not satisfy (ContractFits), or the located limit when a
@@ -1110,6 +1121,20 @@ public sealed partial class Binding
             }
 
             return null;
+        }
+
+        // Whether an E is kept (Kept) at some position of the call's Type slot `slot`.
+        internal bool KeepsSlot(int slot)
+        {
+            foreach (var (region, entry, waits, _) in this.Opened)
+            {
+                if (waits && entry.Cases.IsEvery && IsSlotRegion(region, slot))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         // The index of `region`'s E (Opened), or -1.
@@ -1330,6 +1355,25 @@ public sealed partial class Binding
         // binder, not given, that no argument's evidence fixes or bounds from below (polarity 0, named by a premise, a clause or
         // the expected result alone, or 1; SlotSolution.OpenWaited): the one shape test of an opening.
         internal bool Openable((BoundOrigin Origin, int Polarity) variable) => variable.Polarity is 0 or 1 && IsOwnVariable(variable.Origin, this.Binder);
+
+        // J2 inside a slot whose bindings are covariant (SPEC 15.3.6): what the slot variable `variable` keeps; null where it takes the bound of the part that waits as
+        // well, `above` where it has another upper one. A partner fixes it ("a cycle of `outlives` relations" is an equality), and under lower bounds alone it is the
+        // one that they are or the solve's value of several ("No candidate": "read as what the row forms from them as recorded"). A lower bound that is another
+        // variable of the solve fixes nothing: it takes its own value from this one.
+        internal BoundOrigin? KeptInSlot(BoundOrigin variable, out bool above)
+        {
+            (above, var below) = (false, (BoundOrigin?)null);
+            foreach (var bound in this.Bounds)
+            {
+                above |= ReferenceEquals(bound.Shorter, variable);
+                if (ReferenceEquals(bound.Longer, variable) && !bound.ShorterVariable)
+                {
+                    below = below is null || ReferenceEquals(below, bound.Shorter) ? bound.Shorter : variable;
+                }
+            }
+
+            return !above ? below : this.NextPartner(variable, 0, out _) >= 0 ? variable : null;
+        }
 
         // Whether `origin` is a variable of this solve: the binder's own (IsOwnVariable), or a call's slot variable it values
         // (SolvesSlotVariable): the one test of Discover, the solver's Resolve and NamesVariable.

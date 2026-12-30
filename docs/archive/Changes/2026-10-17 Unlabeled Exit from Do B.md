@@ -368,7 +368,7 @@ The twin is a help and not the truth. In two cases it is known to be another pro
 | --- | --- | --- |
 | [Named Conditions](<../../implementing/2026-12-26 Named Conditions and Implementation Plan.md>) | Chapter 14 (other sections: §14.2.3, §14.6.1, §14.9, §14.10); `Binding.ValueContext.cs`, `StructuralCompletion.cs` | Better first: U2 is small, and that plan rewrites these files. |
 | [Accessor Result Contracts](<2026-10-20 Accessor Result Contracts and Implementation Plan.md>) | `DiscardsFunctionBody` in `Binding.ValueContext.cs`, another function | Any. The setter row of §6.2 is written in the accessor form of that day. |
-| [At Operations](<../../implementing/2026-12-28 At Operations and Implementation Plan.md>) | The diagnostic catalog | Any |
+| [At Operations](<2026-12-28 At Operations and Implementation Plan.md>) | The diagnostic catalog | Any |
 | [As Naming Syntax](<2026-10-20 As Naming Syntax and Implementation Plan.md>), [Named Alias Declarations](<../../implementing/2026-10-16 Named Alias Declarations.md>), [Introduction-Site Requirements](<../../proposals/2026-10-21 Introduction-Site Requirements and Implementation Plan.md>), [Published Copy Verdicts](<../../implementing/2026-11-03 Published Copy Verdicts Plan.md>) | Nothing but the catalog and large test classes | Any |
 
 U2 moves acceptance, so it takes the Front's place for such a unit in its window ([WORKFLOW](../../dev/WORKFLOW.md#windows)).

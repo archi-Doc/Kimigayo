@@ -187,7 +187,7 @@ public sealed partial class Binding
                         // PLAN G515: the trial's own comparison failure (its row's); no proof runs again to explain it (AGENTS Diagnostics). A
                         // structural one keeps its failing pair, at which the record's dependence is read (OE-419).
                         var trial = evaluated[fault].ReferenceFailure.Contract;
-                        var contract = bound && (TyCtxt.StorageMatches(required, actual) || trial.Kind == ComparisonFailureKind.Shape) ? trial : ComparisonFailure.Shape;
+                        var contract = bound && (trial.Kind == ComparisonFailureKind.Shape || this.SameStructuralPart(required, actual, use, scope, out _)) ? trial : ComparisonFailure.Shape;
                         return this.FailMismatch(use, use, actual, required, contract);
                     }
                 }
@@ -470,7 +470,7 @@ public sealed partial class Binding
     // are apart. `HoldsInput`: a slot holds an input Origin of S (InputOrigins), in its place or in a binding of an equality; SPEC 10.8's rule judges it, not the limit.
     private (OriginVariance Differs, bool HoldsInput) PlaceReferenceSlots(Koto use, FunctionKoto function, SlotFrame frame, BoundType required)
     {
-        var comparison = this.ContractComparison(required, null);
+        var comparison = this.ContractComparison(required, use, null);
         var (slots, strongest, holdsInput, apart, inputs) = (new ReferenceSlots(this, use, comparison), OriginVariance.Unused, false, false, comparison.Expected!.Components[0]);
         for (var i = 0; i < function.GenericArguments.Count; i++)
         {
@@ -793,7 +793,7 @@ public sealed partial class Binding
     private OwedContract ReferenceContract(Koto use, BindingSymbol symbol, BoundType required, BoundType? container, SlotFrame frame)
     {
         var rows = this.comparisonRows.Count;
-        var owed = this.ContractFits(use, symbol, this.ContractComparison(required, this.comparisonRows), container, null, frame);
+        var owed = this.ContractFits(use, symbol, this.ContractComparison(required, use, this.comparisonRows), container, null, frame);
         this.DropComparisonRows(rows);
         return owed;
     }

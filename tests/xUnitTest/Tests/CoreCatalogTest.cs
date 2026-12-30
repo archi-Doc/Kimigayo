@@ -71,16 +71,16 @@ public class CoreCatalogTest
     public void DeclarationOrderDoesNotChangeRecognizedIdentities()
     {
         var c = Compilation.CreateForTest();
-        BindingSymbol? makeObj = null;
+        BindingSymbol? writeLine = null;
         CompilationTestHelper.UseEditedLibrary(c, x =>
         {
-            makeObj = x.MakeObj;
+            writeLine = x.WriteLine;
             Assert.IsType<List<DeclarationContainerKoto>>(x.Kotonoha.RootKoto.NestedContainers).Reverse();
-            Assert.IsType<List<Koto>>(((DeclarationContainerKoto)makeObj.Declaration.Parent!).Members).Reverse(); // Kimi.Intrinsics
+            Assert.IsType<List<Koto>>(((DeclarationContainerKoto)writeLine.Declaration.Parent!).Members).Reverse(); // Kimi.Console
         });
-        c.Kotonoha.CreateCodeContext().Parse(c.Kotonoha.RootKoto, "let value = Kimi.Intrinsics.makeObj(42)");
+        c.Kotonoha.CreateCodeContext().Parse(c.Kotonoha.RootKoto, "Console.writeLine(\"x\")");
         Assert.True(c.Bind().IsComplete, string.Join('\n', c.Binding.Issues));
-        Assert.Same(makeObj, c.Library.MakeObj);
+        Assert.Same(writeLine, c.Library.WriteLine);
     }
 
     [Fact]
@@ -129,7 +129,7 @@ public class CoreCatalogTest
         var c = Compilation.CreateForTest();
         Assert.False(c.Diagnostics.HasSyntaxErrors(c.Library.Kotonoha));
         Assert.True(c.Bind().IsComplete);
-        foreach (var symbol in new[] { c.Library.MakeObj, c.Library.GetSymbol(KimiDeclarationId.Clone)! })
+        foreach (var symbol in new[] { c.Library.GetSymbol(KimiDeclarationId.MakeObj)!, c.Library.GetSymbol(KimiDeclarationId.Clone)! })
         {
             var declaration = Assert.IsType<FunctionKoto>(symbol.Declaration);
             Assert.Null(declaration.Body);
@@ -152,56 +152,19 @@ public class CoreCatalogTest
         Assert.Same(copy, c.Library.Copy);
     }
 
+    // SPEC 13.6.2, 13.6.3, 15.7: only the `@` operations reach their Library functions. One record says so, at the Name that finds nothing or
+    // no declaration that the program may use.
     [Theory]
-    [InlineData("", "Kimi.Intrinsics.")]
-    [InlineData("", "::Kimi.Intrinsics.")]
-    [InlineData("", "Intrinsics.")]
-    [InlineData("alias Memory = Kimi.Intrinsics\n", "Memory.")]
-    [InlineData("alias Kimi.Intrinsics\n", "")]
-    [InlineData("let Intrinsics = 0\n", "::Kimi.Intrinsics.")]
-    public void OwnershipOperationsKeepIdentityThroughQualifiedAndAliasLookup(string prefix, string qualifier)
+    [InlineData("let h = makeObj(1)", "UnresolvedBinding_Kd: makeObj")]
+    [InlineData("let h = Kimi.makeObj(1)", "UnresolvedBinding_Kd: Kimi.makeObj")]
+    [InlineData("let w = Kimi.downgrade(1@rc)", "UnresolvedBinding_Kd: Kimi.downgrade")]
+    [InlineData("var x = 1\nlet y = Kimi.Intrinsics.exchange(x@uniq, with: 2)", "UnresolvedBinding_Kd: Kimi.Intrinsics.exchange")]
+    [InlineData("var x = 1\nlet y = Kimi.Operations.exchange(x@uniq, 2)", "InaccessibleBinding_Kd: Kimi.Operations")]
+    [InlineData("let h = Kimi.Operations.makeObj(1)", "InaccessibleBinding_Kd: Kimi.Operations")]
+    [InlineData("alias Kimi.Operations\nlet h = makeObj(1)", "InaccessibleBinding_Kd: Kimi.Operations")]
+    public void NoNameReachesAnOperation(string source, string record)
     {
-        var c = Compilation.CreateForTest();
-        var source = prefix + "var x: i32 = 1\nvar y: i32 = 2\n" +
-            qualifier + "exchange(x@uniq, with: 4)\n" + qualifier + "swap(x@uniq, y@uniq)\n" + qualifier + "makeObj(5)";
-        c.Kotonoha.CreateCodeContext().Parse(c.Kotonoha.RootKoto, source);
-        var expected = new[] { c.Library.Exchange, c.Library.Swap, c.Library.MakeObj };
-        for (var iteration = 0; iteration < 3; iteration++)
-        {
-            Assert.True(c.Bind().IsComplete, string.Join('\n', c.Binding.Issues));
-            var calls = c.Kotonoha.GeneratedFunction!.Body!.Items.OfType<InvocationKoto>().ToArray();
-            Assert.Equal(expected.Length, calls.Length);
-            for (var i = 0; i < expected.Length; i++)
-            {
-                Assert.Same(expected[i], calls[i].CallOf()!.Target);
-                Assert.Equal("Intrinsics", Assert.IsType<GroupKoto>(expected[i].Declaration.Parent).Name);
-            }
-        }
-    }
-
-    [Theory]
-    [InlineData("Kimi.exchange(x, with: 2)")]
-    [InlineData("Kimi.swap(x, y)")]
-    [InlineData("Kimi.makeObj(1)")]
-    [InlineData("exchange(x, with: 2)")]
-    [InlineData("swap(x, y)")]
-    [InlineData("makeObj(1)")]
-    public void DefaultAliasDoesNotExposeOwnershipFunctionsAtTheRoot(string expression)
-    {
-        var c = Compilation.CreateForTest();
-        c.Kotonoha.CreateCodeContext().Parse(c.Kotonoha.RootKoto, "var x: i32 = 1\nvar y: i32 = 2\n" + expression);
-        Assert.False(c.Bind().IsComplete);
-    }
-
-    // SPEC 15.7: `P = v` is the one form that replaces a value in place, so the library declares no function for it.
-    [Theory]
-    [InlineData("Kimi.Intrinsics.replace(x@uniq, with: 2)")]
-    [InlineData("let f = Kimi.Intrinsics.replace<i32>")]
-    public void NoLibraryFunctionReplacesAValueInPlace(string statement)
-    {
-        var c = Compilation.CreateForTest();
-        c.Kotonoha.CreateCodeContext().Parse(c.Kotonoha.RootKoto, "var x: i32 = 1\n" + statement);
-        Assert.False(c.Bind().IsComplete);
-        Assert.Equal(DiagnosticCode.UnresolvedBinding_Kd, Assert.Single(c.Binding.Issues).Code);
+        var error = Assert.Single(CompilationTestHelper.PublishedErrors(MinimalEmissionTest.Analyze(source)));
+        Assert.Equal(record, $"{error.Code}: {source.Substring(error.Span.Start, error.Span.Length)}");
     }
 }

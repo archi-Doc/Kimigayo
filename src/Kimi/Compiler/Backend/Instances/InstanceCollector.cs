@@ -8,7 +8,7 @@
 // version's, since its runs follow the version's library step and MirProgram cleared the program store where the version started
 // (PLAN G951 U2-K-b, F18); the root range (Source.Module below it,
 // not a mode), every body of it built before the version's first run (the collector's range within the builder's); TyCtxt (Instantiates, Settled,
-// Key, Apply, InstanceLength, BindingComplete, Implementation, Witness, Comparison, OwnRequirement, Published, Bodyless, Signature,
+// Key, Apply, InstanceLength, Implementation, Witness, Comparison, OwnRequirement, Published, Bodyless, Signature,
 // SubstOfClosure, SubstOfItem, Synthesized, Applies, Imports, SignatureSite); MirCases (Views, an item's view for a PairLayer's case,
 // an Adapt's AdaptSource and Operation); MirUses; MirTypes.MayNeedDrop; DropGlue.Destroyed, Level and Parts; AdtDef.FindField; VTableDef;
 // MirProgram.StaticInit; the Target and Need columns of the intrinsic rows; LayoutNeeds; the capability table; the
@@ -91,9 +91,9 @@
 // contract). A run that throws leaves nothing to resume: the version's next run drops the round it left open and starts the version
 // again, never resuming over a partially replayed item. A body a lookup built and the collector then refused (no item's) may end
 // unstepped, so the bodies unstepped at the end are neither the eager build's nor a rerun's (R9-M14: MirProgram.Keeps and hover read it).
-// Records (DECISIONS R5-M151): every record goes through one path (Report). A broken contract is InternalInvariant_Kd where Binding is
-// complete; in an incomplete compilation a fact the collector reads may be undecided because it rests on a part Binding rejected, which the
-// collector cannot name, so the record is that error's dependent and is dropped (SPEC 23.1.2); the edge is refused all the same.
+// Records (DECISIONS R5-M151): every record goes through one path (Report). A broken contract is InternalInvariant_Kd, which the report
+// keeps in a complete compilation only (MirReport.BindingIncomplete): in an incomplete one a fact the collector reads may be undecided
+// because it rests on a part Binding rejected; the edge is refused all the same.
 // Location (K 4.9): a record's subject is the cause's site, moved out of inlined library defaults to the outermost omitting call, else the
 // root-module site the admission chain first reached; code generation's records take the same rule. A record's declaration is the body
 // that holds its subject (Declaration; an import's own).
@@ -332,15 +332,7 @@ internal sealed partial class InstanceCollector
         return this.Formed(cause, item, subject, subject) ? instance : null;
     }
 
-    // SPEC 23.1.2, DIAGNOSTICS rules 1 and 9 (DECISIONS R5-M151, amending BU-38's guard): the collector's one record path, with the record's
-    // facts (a height limit's value, R7-T1). A broken contract, InternalInvariant_Kd, presupposes a complete Binding; in an incomplete
-    // compilation it may rest on a part Binding rejected, which the collector cannot name, so it is that error's dependent, without a record.
-    // Every other record is kept.
+    // DIAGNOSTICS rules 1 and 9 (DECISIONS R5-M151): the collector's one record path, with the record's facts (a height limit's value, R7-T1).
     private void Report(DiagnosticCode code, SourceRef subject, ReadOnlySpan<ProblemFact> facts = default)
-    {
-        if (code != DiagnosticCode.InternalInvariant_Kd || this.types.BindingComplete)
-        {
-            this.program!.Report(subject, code, MirRecordClass.Collection, facts);
-        }
-    }
+        => this.program!.Report(subject, code, MirRecordClass.Collection, facts);
 }

@@ -187,6 +187,7 @@ public sealed partial class Binding
         this.evidenceQuery = 0;
         this.contractHeadersReady = false;
         this.conformancesDecided = false;
+        (this.keptReady, this.keptAsked) = (false, false);
         (this.bindingConstraintTypes, this.bindingLaterClauses) = (false, false);
         this.heldSupplies.Clear();
         this.impls.Begin(this.storageVersion, this.pass); // Every identity and path is stale (DECISIONS BU-220); the pass view is the pass's.
@@ -730,7 +731,8 @@ public sealed partial class Binding
             var use = this.ProjectionUse(i);
             this.failedCause = null;
             var frame = this.BeginSite(use.Use); // The proof's reads of other nodes (RequireConstraintInFrame).
-            this.RequireConformance(use.Use, this.ProveConformance(use.Type, use.Contract, this.ConstraintScope(use.Use), use.Use), mode, frame);
+            this.BeginProof(use.Use); // One judgment: an Unknown that a failed input leaves open rests on its record (EndProof).
+            this.RequireConformance(use.Use, this.EndProof(this.ProveConformance(use.Type, use.Contract, this.ConstraintScope(use.Use), use.Use)), mode, frame);
         }
     }
 

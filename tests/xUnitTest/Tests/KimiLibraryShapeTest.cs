@@ -52,10 +52,10 @@ public partial class KimiLibraryShapeTest
     private static readonly (KimiDeclarationId Id, string Shape)[] CompilerFunctionShapes =
     [
         (KimiDeclarationId.TestTempDirectory, "public func tempDirectory() -> string"),
-        (KimiDeclarationId.MakeObj, "public func makeObj<T>(value: T) -> obj/T\nT is ObjectPayload"),
-        (KimiDeclarationId.MakeRc, "public func makeRc<T>(value: T) -> rc/T\nT is ObjectPayload"),
-        (KimiDeclarationId.MakeArc, "public func makeArc<T>(value: T) -> arc/T\nT is ObjectPayload"),
-        (KimiDeclarationId.Clone, "public func clone<s/T>(value: ref/(s/T)) -> s/T\ns is rc or arc"),
+        (KimiDeclarationId.MakeObj, "internal func makeObj<T>(value: T) -> obj/T\nT is ObjectPayload"),
+        (KimiDeclarationId.MakeRc, "internal func makeRc<T>(value: T) -> rc/T\nT is ObjectPayload"),
+        (KimiDeclarationId.MakeArc, "internal func makeArc<T>(value: T) -> arc/T\nT is ObjectPayload"),
+        (KimiDeclarationId.Clone, "internal func clone<s/T>(value: ref/(s/T)) -> s/T\ns is rc or arc"),
         (KimiDeclarationId.ArrayWithCapacity, "public init(! capacity: isize)"),
         (KimiDeclarationId.ArrayRepeating, "public init(! repeating: T, count: isize)\nT is Copy"),
         (KimiDeclarationId.StorageTransferBytes, "internal unsafe func transferBytes(destination: raw/u8, source: raw/u8, count: isize)"),
@@ -314,33 +314,20 @@ public partial class KimiLibraryShapeTest
         var registered = c.Library.RegisteredSymbols.ToArray().ToHashSet();
         Visit(c.Library.Kotonoha.RootKoto);
 
-        // SPEC 13.6.2-3, 22.1: Weak clone shares its name with the strong intrinsic. Each other Weak operation is alone in its group.
-        // Weak itself has no members or synthesized constructor. Core.kimi is read before Intrinsics.kimi.
-        var intrinsics = Assert.IsType<GroupKoto>(c.Library.MakeObj.Declaration.Parent); // Kimi.Intrinsics, makeObj's group (R8-G1 G1-5).
+        // SPEC 13.6.3, 22.1: `Weak`, its one function, and the three functions of the `@` operations over a `Weak` handle, each alone under its name.
+        var operations = Assert.IsType<GroupKoto>(c.Library.GetSymbol(KimiDeclarationId.MakeObj)!.Declaration.Parent);
+        var weak = Assert.IsType<StructKoto>(c.Library.GetSymbol(KimiDeclarationId.Weak)?.Declaration);
         var unsupported = LibraryAttributes(Library.Value, AttributeKind.Unsupported).Select(static x => x.Target).ToArray();
-        Assert.Equal(["Weak", "clone", "cloneWeak", "downgrade", "upgrade", "makeRcCyclic", "makeArcCyclic"], unsupported.Select(static x => x is FunctionKoto function ? function.Name : ((StructKoto)x).Name));
+        Assert.Equal(["Weak", "cyclic", "cloneWeak", "downgrade", "upgrade"], unsupported.Select(static x => x is FunctionKoto function ? function.Name : ((StructKoto)x).Name));
         foreach (var function in unsupported.OfType<FunctionKoto>())
         {
-            Assert.Same(intrinsics, function.Parent);
             Assert.False(function.IsSpecialization || HasBody(function) || function.FindAttribute(AttributeKind.Intrinsic) is not null, Line(function));
-            var overloads = intrinsics.Members.OfType<FunctionKoto>().Where(x => x.Name == function.Name);
-            if (function.Name == "clone")
-            {
-                Assert.Equal([c.Library.GetSymbol(KimiDeclarationId.Clone)!.Declaration, function], overloads.Cast<Koto>());
-                const string Header = "public func clone<s/T>(value: ref/Weak<s/T>) -> Weak<s/T>\ns is rc or arc";
-                Assert.Equal(Header, HeaderLines(function, Header));
-            }
-            else
-            {
-                Assert.Same(function, Assert.Single(overloads));
-            }
+            Assert.Same(function.Name == "cyclic" ? weak : operations, function.Parent);
+            Assert.Same(function, Assert.Single(((DeclarationContainerKoto)function.Parent!).Members.OfType<FunctionKoto>(), x => x.Name == function.Name));
         }
 
-        var weak = Assert.IsType<StructKoto>(unsupported[0]);
-        Assert.Same(weak, c.Library.GetSymbol(KimiDeclarationId.Weak)?.Declaration);
-        Assert.Empty(weak.Members);
+        Assert.Same(unsupported[0], weak);
         Assert.Null(weak.SynthesizedConstructor);
-        Assert.DoesNotContain(KotoTree.Walk(weak), x => x.SymbolOf(c) is { Kind: BindingSymbolKind.Function });
 
         void Visit(DeclarationContainerKoto container)
         {
@@ -589,11 +576,11 @@ public partial class KimiLibraryShapeTest
 
     // SPEC 4.9.3, 4.9.5, 15.7, 22.2 (R8-A1a, A1b, U1): the operations that became bodies keep the headers their compiler function rows held.
     [Theory]
-    [InlineData(KimiDeclarationId.Exchange, "public func exchange<T>(target: uniq/T, with as value: T) -> T")]
-    [InlineData(KimiDeclarationId.Swap, "public func swap<T>(first: uniq/T, second: uniq/T) -> ()")]
-    [InlineData(KimiDeclarationId.CloneWeak, "public func cloneWeak<s/T>(value: ref/Weak<s/T>) -> Weak<s/T>\ns is rc or arc")]
-    [InlineData(KimiDeclarationId.Downgrade, "public func downgrade<s/T>(value: ref/(s/T)) -> Weak<s/T>\ns is rc or arc")]
-    [InlineData(KimiDeclarationId.Upgrade, "public func upgrade<s/T>(value: ref/Weak<s/T>) -> Option<s/T>\ns is rc or arc")]
+    [InlineData(KimiDeclarationId.Exchange, "internal func exchange<T>(target: uniq/T, value: T) -> T")]
+    [InlineData(KimiDeclarationId.Swap, "internal func swap<T>(first: uniq/T, second: uniq/T) -> ()")]
+    [InlineData(KimiDeclarationId.CloneWeak, "internal func cloneWeak<s/T>(value: ref/Weak<s/T>) -> Weak<s/T>\ns is rc or arc")]
+    [InlineData(KimiDeclarationId.Downgrade, "internal func downgrade<s/T>(value: ref/(s/T)) -> Weak<s/T>\ns is rc or arc")]
+    [InlineData(KimiDeclarationId.Upgrade, "internal func upgrade<s/T>(value: ref/Weak<s/T>) -> Option<s/T>\ns is rc or arc")]
     [InlineData(KimiDeclarationId.ArrayReserve, "public func reserve(self: uniq/Self, additional: isize)")]
     [InlineData(KimiDeclarationId.ArrayAppend, "public func append(self: uniq/Self, value: T)")]
     [InlineData(KimiDeclarationId.StorageGrowArray, "internal unsafe func growArray(handle: raw/ArrayRepr<u8>, stride: isize, minimum: isize)")]
@@ -751,7 +738,7 @@ public partial class KimiLibraryShapeTest
     // Code generation addresses these records' stored Fields by name, in this order, and runs their drop; a record without Fields stays
     // zero-sized.
     [Theory]
-    [InlineData("Storage.RefRemainder", "internal struct RefRemainder<E> {origin source}\ninternal let storage: raw/E\ninternal var position: isize = 0\ninternal var count: isize\ninternal let loan: Loan<ref{source}/E>")]
+    [InlineData("Storage.RefRemainder", "internal struct RefRemainder<E> {origin source}\ninternal let storage: Raw.Ref<E>{source}\ninternal var position: isize = 0\ninternal var count: isize")]
     [InlineData("Storage.UniqRemainder", "internal struct UniqRemainder<E> {origin source}\ninternal var storage: raw/E\ninternal var count: isize\ninternal let loan: Loan<uniq{source}/E>")]
     [InlineData("ArrayOwningIterator", "public struct ArrayOwningIterator<T>\nvar array: Storage.ArrayRepr<T>\nvar position: isize = 0\nvar count: isize\ndrop")]
     [InlineData("Storage.DictionaryRefRemainder", "internal struct DictionaryRefRemainder<K, V> {origin source}\ninternal let storage: raw/u8\ninternal var link: isize\ninternal var count: isize\ninternal let loan: Loan<ref{source}/(K, V)>")]
@@ -840,6 +827,7 @@ public partial class KimiLibraryShapeTest
     [InlineData("UniqSlice<i32>", ConstraintProof.Proven)]
     [InlineData("UniqSlice<rc/Shared>", ConstraintProof.Refuted)]
     [InlineData("ArrayIterator<i32>", ConstraintProof.Proven)]
+    [InlineData("ArrayIterator<rc/Shared>", ConstraintProof.Refuted)]
     [InlineData("ArrayUniqIterator<i32>", ConstraintProof.Proven)]
     [InlineData("ArrayOwningIterator<i32>", ConstraintProof.Proven)]
     [InlineData("ArrayOwningIterator<rc/Shared>", ConstraintProof.Refuted)]
@@ -855,6 +843,21 @@ public partial class KimiLibraryShapeTest
     [InlineData("Utf8Writer", ConstraintProof.Refuted)]
     public void TheLibrarysTypesAreTransferableByTheirStorage(string type, ConstraintProof expected)
         => Assert.Equal(expected, CompilationTestHelper.Transferable("struct Shared\n", type));
+
+    // SPEC 15.3.5 (PLAN G3612): a shared iterator counts as storing a `Loan<ref{source}/T>` or a Slice, so it fits a shorter Origin of its elements, but not one
+    // below an exclusive layer of theirs; an exclusive iterator, a `Loan<uniq{source}/T>`, fits none.
+    [Theory]
+    [InlineData("ArrayIterator<ref{#}/i32>", "")]
+    [InlineData("SliceIterator<ref{#}/i32>", "")]
+    [InlineData("DictionaryIterator<i32, ref{#}/i32>", "")]
+    [InlineData("ArrayIterator<uniq{u}/ref{#}/i32>", "UnprovenOriginRelation_Kd")]
+    [InlineData("ArrayUniqIterator<ref{#}/i32>", "UnprovenOriginRelation_Kd")]
+    public void ASharedIteratorFitsAShorterElementOrigin(string type, string expected)
+    {
+        var given = type.Replace("#", "static", StringComparison.Ordinal).Replace("{u}", "{origin u}", StringComparison.Ordinal);
+        var source = $"func shorter(it: {given}{{origin s}}, y: ref{{origin q}}/i32) -> {type.Replace('#', 'q')}{{s}} => it@move\npublic func main() => ()\n";
+        Assert.Equal(expected, string.Join(' ', DiagnosticCorpus.Check(source).Diagnostics.Select(static x => x.Code)));
+    }
 
     // SPEC 22.1: Case order is the tag (Some/Ok = 0, None/Err = 1) that lowering and the runtime construct and test; the
     // conditional Copy clause is each Type's Copy set.

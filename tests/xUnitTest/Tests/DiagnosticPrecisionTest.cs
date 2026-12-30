@@ -15,6 +15,9 @@ public class DiagnosticPrecisionTest
         "public open struct ZOpenPlain\n    public let x: i32\n\n    public struct Inner\n        public let y: i32\n" +
         "#Unsupported\npublic struct ZDer : ZOpenPlain\n    public let w: i32\n";
 
+    // `#Unsupported` functions over a handle's Type, which a user's group is gathered with.
+    private const string Handles = "public group HandleUses\n    #Unsupported\n    public func downgrade<s/T>(value: ref/(s/T)) -> Weak<s/T>\n        s is rc or arc\n    #Unsupported\n    public func upgrade<s/T>(value: ref/Weak<s/T>) -> Option<s/T>\n        s is rc or arc\n    #Unsupported\n    public func makeRcCyclic<T, F>(build: F) -> rc/T\n        T is ObjectPayload\n        T is Owned\n        F is Callable<owner, (Weak<rc/T>) -> T>\n";
+
     private const string Payload = "struct P\n    public var v: i32\n    public init(v: i32) => self.v = v\n";
 
     public static TheoryData<string> MutationNames => [.. DiagnosticCorpus.Mutations.Select(static x => x.Name)];
@@ -50,7 +53,7 @@ public class DiagnosticPrecisionTest
     [Theory]
     [InlineData("struct S\n    public let v: [2 of i32]\n    public init() => self.v = [1, 2]\nfunc set(s: uniq/S)\n    s.v[0] = 5\npublic func main() => ()", "InvalidAssignment_Kd", "s.v[0]")]
     [InlineData("func f(w: Weak<i32>) -> i32 => 0\npublic func main() => ()", "Unsupported_Kd", "Weak")]
-    [InlineData("public func main()\n    let r = Kimi.Intrinsics.nothing(1)", "UnresolvedBinding_Kd", "Kimi.Intrinsics.nothing")]
+    [InlineData("public func main()\n    let r = Kimi.Raw.nothing(1)", "UnresolvedBinding_Kd", "Kimi.Raw.nothing")]
     [InlineData("func f(w: Missing<i32>) -> i32 => 0\npublic func main() => ()", "UnresolvedBinding_Kd", "Missing")]
     [InlineData("public func main()\n    let w: Option<Missing> = .None", "UnresolvedBinding_Kd", "Missing")]
     [InlineData("public func main()\n    var w: Missing = .None\n    w = .Some(1)", "UnresolvedBinding_Kd", "Missing")]
@@ -213,7 +216,7 @@ public class DiagnosticPrecisionTest
     public void ExplicitCopyPayloadsNeedNoAcquisitionDiagnostic(string name, string function, string result)
     {
         var source = Payload.Replace("struct P\n", "struct P\n    Self is Copy\n", StringComparison.Ordinal) + function +
-            "\nlet owner = Kimi.Intrinsics.makeObj(P.init(7))\nrequire " + result + " == 7 else => $abort(\"copy\")";
+            "\nlet owner = P.init(7)@obj\nrequire " + result + " == 7 else => $abort(\"copy\")";
         Assert.Empty(CompilationTestHelper.PublishedErrors(MinimalEmissionTest.Analyze(source)));
         ScalarEmissionTest.EmitFixture("ObjectPayloadPrecision" + name, source, string.Empty);
     }
@@ -443,79 +446,36 @@ public class DiagnosticPrecisionTest
 
     // SPEC 22.1, 13.6.2, 13.6.3, 23.1.1, 23.1.2 (R8-G1-3b's coverage table; each row is named by its program): where a use of a
     // declaration this implementation does not support is reported, and what a program that only names one beside it keeps. The
-    // library writes `downgrade`, `upgrade`, `makeRcCyclic`, `makeArcCyclic` and `Weak` with `#Unsupported`, and Binding's use
-    // verdict (Supported) refuses each use outside them at its Name.
+    // library writes `Weak`, its `cyclic` and the functions of `@clone`, `@downgrade` and `@upgrade` over it with `#Unsupported`, and
+    // Binding's use verdict (Supported) refuses each use outside them at its Name.
     [Theory]
-    // At their SPEC label on the base: a use by a call, a Type name, a value, a generic argument, a member of an alias, a length.
-    [InlineData("e1x", "let r = Kimi.Intrinsics.makeRc(1)\nlet w = Kimi.Intrinsics.downgrade(r)\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 2:9")]
-    [InlineData("e7x", "let w = Kimi.Intrinsics.upgrade(1)\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:9")]
+    // At their SPEC label on the base: a use by a form, a Type name, a generic argument, a call of a member.
+    [InlineData("e1x", "let r = 1@rc\nlet w = r@downgrade\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 2:9")]
+    [InlineData("e7x", "let w = 1@upgrade\nConsole.writeLine(\"ok\")\n", "TypeMismatch_Kd 1:9")]
     [InlineData("r08x", "func f(w: ref/Weak<rc/i32>) => ()\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:15")]
-    [InlineData("r09x", "let r = Kimi.Intrinsics.makeRc(1)\nlet w = Kimi.Intrinsics.downgrade(r@ref)\nlet u = Kimi.Intrinsics.upgrade(w@ref)\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 2:9", "Unsupported_Kd 3:9")]
-    [InlineData("r14x", "alias M = Kimi.Intrinsics\nlet r = M.makeRc(1)\nlet w = M.downgrade(r@ref)\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 3:9")]
-    [InlineData("r17x", "let r = Kimi.Intrinsics.makeRc(1)\nlet w = Kimi.Intrinsics.downgrade(r@ref)\nlet z: i32 = \"s\"\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 2:9", "TypeMismatch_Kd 3:14")]
-    [InlineData("r18x", "let w = Kimi.Intrinsics.downgrade(missing@ref)\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:9", "UnresolvedBinding_Kd 1:35")]
-    [InlineData("r19x", "let r = Kimi.Intrinsics.makeRc(1)\nlet w = Kimi.Intrinsics.downgrade(r@ref)\nlet n: i32 = w\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 2:9")]
+    [InlineData("r09x", "let r = 1@rc\nlet w = r@downgrade\nlet u = w@upgrade\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 2:9")]
+    [InlineData("r17x", "let r = 1@rc\nlet w = r@downgrade\nlet z: i32 = \"s\"\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 2:9", "TypeMismatch_Kd 3:14")]
+    [InlineData("r18x", "let w = missing@downgrade\nConsole.writeLine(\"ok\")\n", "UnresolvedBinding_Kd 1:9")]
+    [InlineData("r19x", "let r = 1@rc\nlet w = r@downgrade\nlet n: i32 = w\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 2:9")]
     [InlineData("g01x", "func f(a: ref/Array<Weak<rc/i32>>) => ()\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:21")]
-    [InlineData("g02x", "let f = Kimi.Intrinsics.downgrade\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:9")]
     [InlineData("g03x", "func keep(w: ref/Weak<rc/i32>) -> i32 => 1\nlet n = keep(1)\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:18")]
-    [InlineData("g04x", "func make(r: ref/(rc/i32)) -> Weak<rc/i32> => Kimi.Intrinsics.downgrade(r)\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:31", "Unsupported_Kd 1:47")]
-    [InlineData("g05x", "func g<T>(r: ref/(rc/T)) -> i32\n    T is ObjectPayload\n    let w = Kimi.Intrinsics.downgrade(r)\n    return 1\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 3:13")]
-    [InlineData("g07x", "struct Node\n    public let selfWeak: Weak<rc/Node>\n    public init(selfWeak: Weak<rc/Node>)\n        self.selfWeak = selfWeak@move\n\nlet build = func [] (weak: Weak<rc/Node>) -> Node\n    let before = Kimi.Intrinsics.upgrade(weak)\n    return Node.init(weak@move)\nlet node = Kimi.Intrinsics.makeRcCyclic(build)\nlet after = Kimi.Intrinsics.upgrade(node.selfWeak)\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 2:26", "Unsupported_Kd 3:27", "Unsupported_Kd 6:28", "Unsupported_Kd 7:18", "Unsupported_Kd 9:12", "Unsupported_Kd 10:13")]
-    [InlineData("g11x", "func f(w: ref/Weak<rc/i32>) -> i32\n    let c = Kimi.Intrinsics.clone(w)\n    return 1\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:15")]
-    [InlineData("h05x", "let f = Kimi.Intrinsics.downgrade<rc/i32>\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:9")]
-    [InlineData("h13x", "func make(w: i32) -> i32 => w\nlet n = Kimi.Intrinsics.makeRcCyclic(make)\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 2:9")]
-    [InlineData("j01x", "func apply<T>(f: T) -> i32 => 1\nlet n = apply(Kimi.Intrinsics.downgrade)\n", "Unsupported_Kd 2:15")]
+    [InlineData("g04x", "func make(r: ref/(rc/i32)) -> Weak<rc/i32> => r@downgrade\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:31", "Unsupported_Kd 1:47")]
+    [InlineData("g05x", "func g<T>(r: ref/(rc/T)) -> i32\n    T is ObjectPayload\n    let w = r@downgrade\n    return 1\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 3:13")]
+    [InlineData("g07x", "struct Node\n    public let selfWeak: Weak<rc/Node>\n    public init(selfWeak: Weak<rc/Node>)\n        self.selfWeak = selfWeak@move\n\nlet build = func [] (weak: Weak<rc/Node>) -> Node\n    let before = weak@upgrade\n    return Node.init(weak@move)\nlet node = Weak<rc/Node>.cyclic(build)\nlet after = node.selfWeak@upgrade\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 2:26", "Unsupported_Kd 3:27", "Unsupported_Kd 6:28", "Unsupported_Kd 9:12")]
+    [InlineData("c01x", "let n = Weak<rc/i32>.cyclic(func [] (weak) => 1)\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:9")]
+    [InlineData("g11x", "func f(w: ref/Weak<rc/i32>) -> i32\n    let c = w@clone\n    return 1\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:15")]
     [InlineData("p03x", "func f(w: ref/Weak<rc/i32>) -> i32 => 1\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:15")]
     [InlineData("p04x", "func f(w: (Weak<rc/i32>)) -> i32 => 1\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:12")]
-    [InlineData("l01x", "func f(a: ref/[Kimi.Intrinsics.downgrade of i32]) => ()\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:16")]
-    [InlineData("q04x", "let r = Kimi.Intrinsics.makeRc(1)\nlet w = ::Kimi.Intrinsics.downgrade(r@ref)\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 2:9")]
     [InlineData("f02x", "func f(x: Weak<rc/i32>.(Iterator).Item) -> i32 => 1\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:11")]
     // Valid: no `#Unsupported` declaration is used (a user `Weak`, excluded syntax, the strong `clone`, a mixed group's other winner).
-    [InlineData("e1v/g12v", "let r = Kimi.Intrinsics.makeRc(1)\nlet c = Kimi.Intrinsics.clone(r@ref)\nConsole.writeLine(\"ok\")\n")]
+    [InlineData("e1v/g12v", "let r = 1@rc\nlet c = r@clone\nConsole.writeLine(\"ok\")\n")]
     [InlineData("r13v", "struct Weak\n    public let x: i32\n    public init(x: i32)\n        self.x = x\nfunc g(w: ref/Weak) -> i32 => w.x\nlet v = Weak.init(x: 2)\nConsole.writeLine(\"\\(g(v@ref))\")\n")]
     [InlineData("g06v", "#if false\nfunc f(w: ref/Weak<rc/i32>) => ()\nConsole.writeLine(\"ok\")\n")]
     [InlineData("i07v", "alias A\nalias B\ngroup A\n    public func pick(value: bool) -> i32 => 1\ngroup B\n    public func pick(value: i32) -> i32 => value\nlet f: (i32) -> i32 = pick\nConsole.writeLine(\"ok\")\n")]
     [InlineData("i08v", "alias B\nalias A\ngroup A\n    public func pick(value: bool) -> i32 => 1\ngroup B\n    public func pick(value: i32) -> i32 => value\nlet f: (i32) -> i32 = pick\nConsole.writeLine(\"ok\")\n")]
-    [InlineData("i10v", "alias Kimi.Intrinsics\nalias Mine\ngroup Mine\n    public func makeRcCyclic(build: (i32) -> i32) -> i32 => build(1)\nlet n = makeRcCyclic(func [] (x: i32) -> i32 => x)\nConsole.writeLine(\"ok\")\n")]
-    [InlineData("i12v", "alias Mine\nalias Kimi.Intrinsics\ngroup Mine\n    public func makeRcCyclic(build: (i32) -> i32) -> i32 => build(1)\nlet n = makeRcCyclic(func [] (x: i32) -> i32 => x)\nConsole.writeLine(\"ok\")\n")]
     // Invalid by another rule, where no `#Unsupported` declaration is selected: the records are that rule's.
-    [InlineData("g10x", "let r = Kimi.Intrinsics.makeRc(1)\nlet w = Kimi.downgrade(r@ref)\nConsole.writeLine(\"ok\")\n", "UnresolvedBinding_Kd 2:9")]
     [InlineData("g13x", "alias W = Weak\nfunc f(w: ref/W<rc/i32>) => ()\nConsole.writeLine(\"ok\")\n", "UnresolvedBinding_Kd 1:11 x4", "UnresolvedBinding_Kd 2:15 x1")]
-    [InlineData("g14x", "alias D = Kimi.Intrinsics.downgrade\nConsole.writeLine(\"ok\")\n", "UnresolvedBinding_Kd 1:11 x25")]
-    // Moved by R8-G1-3b-2 to `ParameterShapeMismatch_Kd` at the use: the library's declared `downgrade<s/T>(value: ref/(s/T))` and
-    // Mine's `downgrade(value: i32)` gathered at the alias stage fail SPEC 9.5.1's check (7.4.3: an original s/T overlaps every key;
-    // 7.4.4 step 3), so every use is an error and no candidate is selected. R8's mixed groups are i09x-i12v and the hook's u rows.
-    [InlineData("h07v", "alias Kimi.Intrinsics\nalias Mine\ngroup Mine\n    public func downgrade(value: i32) -> i32 => value\nlet n = downgrade(1)\nConsole.writeLine(\"ok\")\n", "ParameterShapeMismatch_Kd 5:9")]
-    [InlineData("h09v", "alias Mine\nalias Kimi.Intrinsics\ngroup Mine\n    public func downgrade(value: i32) -> i32 => value\nlet n = downgrade(1)\nConsole.writeLine(\"ok\")\n", "ParameterShapeMismatch_Kd 5:9")]
-    [InlineData("i03v", "alias Kimi.Intrinsics\nalias Mine\ngroup Mine\n    public func downgrade(value: i32) -> i32 => value\nlet f: (i32) -> i32 = downgrade\nConsole.writeLine(\"ok\")\n", "ParameterShapeMismatch_Kd 5:23")]
-    [InlineData("i04v", "alias Mine\nalias Kimi.Intrinsics\ngroup Mine\n    public func downgrade(value: i32) -> i32 => value\nlet f: (i32) -> i32 = downgrade\nConsole.writeLine(\"ok\")\n", "ParameterShapeMismatch_Kd 5:23")]
-    [InlineData("i01x", "alias Kimi.Intrinsics\nalias Mine\ngroup Mine\n    public func downgrade(value: i32) -> i32 => value\nlet n = downgrade(\"x\")\nConsole.writeLine(\"ok\")\n", "ParameterShapeMismatch_Kd 5:9")]
-    [InlineData("i02x", "alias Mine\nalias Kimi.Intrinsics\ngroup Mine\n    public func downgrade(value: i32) -> i32 => value\nlet n = downgrade(\"x\")\nConsole.writeLine(\"ok\")\n", "ParameterShapeMismatch_Kd 5:9")]
-    [InlineData("h08x", "alias Kimi.Intrinsics\nalias Mine\ngroup Mine\n    public func downgrade(value: i32) -> i32 => value\nlet r = makeRc(1)\nlet w = downgrade(r@ref)\nConsole.writeLine(\"ok\")\n", "ParameterShapeMismatch_Kd 6:9")]
-    [InlineData("h10x", "alias Mine\nalias Kimi.Intrinsics\ngroup Mine\n    public func downgrade(value: i32) -> i32 => value\nlet r = makeRc(1)\nlet w = downgrade(r@ref)\nConsole.writeLine(\"ok\")\n", "ParameterShapeMismatch_Kd 6:9")]
-    [InlineData("i05x", "alias Kimi.Intrinsics\nalias Mine\ngroup Mine\n    public func downgrade(value: i32) -> i32 => value\nlet f = downgrade<rc/i32>\nConsole.writeLine(\"ok\")\n", "ParameterShapeMismatch_Kd 5:9")]
-    [InlineData("i06x", "alias Mine\nalias Kimi.Intrinsics\ngroup Mine\n    public func downgrade(value: i32) -> i32 => value\nlet f = downgrade<rc/i32>\nConsole.writeLine(\"ok\")\n", "ParameterShapeMismatch_Kd 5:9")]
-    [InlineData("n01x", "alias Kimi.Intrinsics\nalias Mine\ngroup Mine\n    public func downgrade(value: i32) -> i32 => value\nfunc outer<T>(v: T) -> i32 => 1\nlet r = makeRc(1)\nlet n = outer(downgrade(r@ref))\nConsole.writeLine(\"ok\")\n", "ParameterShapeMismatch_Kd 7:15")]
-    [InlineData("n02x", "alias Mine\nalias Kimi.Intrinsics\ngroup Mine\n    public func downgrade(value: i32) -> i32 => value\nfunc outer<T>(v: T) -> i32 => 1\nlet r = makeRc(1)\nlet n = outer(downgrade(r@ref))\nConsole.writeLine(\"ok\")\n", "ParameterShapeMismatch_Kd 7:15")]
-    // R8 with the library's `downgrade` (the rev 4 review's twins, N4): a user `downgrade` whose position-0 parameter is absent,
-    // Object-keyed or Value-keyed and Shared gathers with `downgrade<s/T>(value: ref/(s/T))` (SPEC 7.4.4 step 1), so selection decides:
-    // the library's winner or item is the use (one `Unsupported_Kd`), the user's winner none, also through a GenericsKoto callee
-    // (tw11v, tw12v), a nested call (tw10x) and a parenthesized item (tw20x); a Value-keyed Exclusive one fails 9.5.1 (tw07x). tw16v:
-    // `upgrade(value: i32)` does not overlap `ref/Weak<s/T>`.
-    [InlineData("tw01x", "alias Kimi.Intrinsics\nalias Mine\ngroup Mine\n    public func downgrade(value: ref/i32) -> i32 => 1\nlet r = makeRc(1)\nlet w = downgrade(r@ref)\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 6:9")]
-    [InlineData("tw02x", "alias Mine\nalias Kimi.Intrinsics\ngroup Mine\n    public func downgrade(value: ref/i32) -> i32 => 1\nlet r = makeRc(1)\nlet w = downgrade(r@ref)\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 6:9")]
-    [InlineData("tw03v", "alias Kimi.Intrinsics\nalias Mine\ngroup Mine\n    public func downgrade(value: ref/i32) -> i32 => 1\nlet k: i32 = 5\nlet n = downgrade(k@ref)\nConsole.writeLine(\"ok\")\n")]
-    [InlineData("tw04v", "alias Mine\nalias Kimi.Intrinsics\ngroup Mine\n    public func downgrade(value: ref/i32) -> i32 => 1\nlet k: i32 = 5\nlet n = downgrade(k@ref)\nConsole.writeLine(\"ok\")\n")]
-    [InlineData("tw05x", "alias Kimi.Intrinsics\nalias Mine\ngroup Mine\n    public func downgrade() -> i32 => 1\nlet r = makeRc(1)\nlet w = downgrade(r@ref)\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 6:9")]
-    [InlineData("tw06v", "alias Kimi.Intrinsics\nalias Mine\ngroup Mine\n    public func downgrade() -> i32 => 1\nlet n = downgrade()\nConsole.writeLine(\"ok\")\n")]
-    [InlineData("tw07x", "alias Kimi.Intrinsics\nalias Mine\ngroup Mine\n    public func downgrade(value: uniq/i32) -> i32 => 1\nvar k: i32 = 5\nlet n = downgrade(k@uniq)\nConsole.writeLine(\"ok\")\n", "ParameterShapeMismatch_Kd 6:9")]
-    [InlineData("tw08x", "alias Kimi.Intrinsics\nalias Mine\ngroup Mine\n    public func downgrade(value: rc/i32) -> i32 => 1\nlet r = makeRc(1)\nlet w = downgrade(r@ref)\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 6:9")]
-    [InlineData("tw09x", "alias Kimi.Intrinsics\nalias Mine\ngroup Mine\n    public func downgrade(value: ref/i32) -> i32 => 1\nlet f = downgrade<rc/i32>\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 5:9")]
-    [InlineData("tw10x", "alias Mine\nalias Kimi.Intrinsics\ngroup Mine\n    public func downgrade(value: ref/i32) -> i32 => 1\nfunc outer<T>(v: T) -> i32 => 1\nlet r = makeRc(1)\nlet n = outer(downgrade(r@ref))\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 7:15")]
-    [InlineData("tw11v", "alias Kimi.Intrinsics\nalias Mine\ngroup Mine\n    public func downgrade<T>(value: ref/T) -> i32 => 1\nlet k: i32 = 5\nlet n = downgrade<i32>(k@ref)\nConsole.writeLine(\"ok\")\n")]
-    [InlineData("tw12v", "alias Mine\nalias Kimi.Intrinsics\ngroup Mine\n    public func downgrade<T>(value: ref/T) -> i32 => 1\nlet k: i32 = 5\nlet n = downgrade<i32>(k@ref)\nConsole.writeLine(\"ok\")\n")]
-    [InlineData("tw16v", "alias Kimi.Intrinsics\nalias Mine\ngroup Mine\n    public func upgrade(value: i32) -> i32 => value\nlet n = upgrade(1)\nConsole.writeLine(\"ok\")\n")]
-    [InlineData("tw20x", "alias Kimi.Intrinsics\nalias Mine\ngroup Mine\n    public func downgrade(value: ref/i32) -> i32 => 1\nlet f = (downgrade<rc/i32>)\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 5:10")]
+    [InlineData("g14x", "alias D = Kimi.Raw.allocate\nConsole.writeLine(\"ok\")\n", "UnresolvedBinding_Kd 1:11 x17")]
     // The class F3 belongs to (N2): programs the base accepted only because the library lacked a required declaration (SPEC 22.1),
     // now rejected by the rule that reads it: 9.5.1's gathered-group check above, or 9.7's Type ambiguity (tw18x: `Weak<i32>` has
     // two arity-1 candidates, Kimi.Weak and Mine.Weak); 9.7's arity filter keeps an arity-0 `Weak` valid (tw19v).
@@ -528,24 +488,15 @@ public class DiagnosticPrecisionTest
     [InlineData("g08x", "struct Weak\n    public let x: i32\nfunc f(w: ref/Kimi.Weak<rc/i32>) => ()\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 3:15")]
     [InlineData("g09x", "func f(w: ref/::Kimi.Weak<rc/i32>) => ()\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:17")]
     [InlineData("g15x", "alias W = Kimi.Weak\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:11 x9")]
-    [InlineData("h01x", "alias Kimi.Intrinsics\nlet r = makeRc(1)\nlet w = downgrade(r@ref)\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 3:9")]
-    [InlineData("h02x", "alias Kimi.Intrinsics\nlet f = downgrade\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 2:9")]
     [InlineData("h03x", "alias Kimi.Weak<rc/i32>\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:7")]
     [InlineData("h04x", "let w = Weak<rc/i32>.init()\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:9")]
-    [InlineData("h11x", "alias Kimi.Intrinsics\nlet f = downgrade<rc/i32>\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 2:9")]
-    // i09x, i11x: the call selects no candidate, so its literal's body is checked, unpublished (PLAN R1e, CheckUnselectedClosure):
-    // `Node.init(v: 1)` names no constructor (SPEC 6: no memberwise constructor), the body's own record (F's ruling R1E-6).
-    [InlineData("i09x", "alias Kimi.Intrinsics\nalias Mine\nstruct Node\n    public let v: i32\ngroup Mine\n    public func makeRcCyclic(build: (i32, i32) -> i32) -> i32 => build(1, 2)\nlet node = makeRcCyclic(func [] (weak) -> Node => Node.init(v: 1))\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 7:12", "UnresolvedBinding_Kd 7:51")]
-    [InlineData("i11x", "alias Mine\nalias Kimi.Intrinsics\nstruct Node\n    public let v: i32\ngroup Mine\n    public func makeRcCyclic(build: (i32, i32) -> i32) -> i32 => build(1, 2)\nlet node = makeRcCyclic(func [] (weak) -> Node => Node.init(v: 1))\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 7:12", "UnresolvedBinding_Kd 7:51")]
-    [InlineData("j02x", "alias Kimi.Intrinsics\nfunc apply<T>(f: T) -> i32 => 1\nlet n = apply(downgrade)\n", "Unsupported_Kd 3:15")]
-    [InlineData("k01x", "alias Kimi.Intrinsics\nlet n = upgrade(1)\n", "Unsupported_Kd 2:9")]
     [InlineData("q02x", "func f(x: Kimi.Weak<rc/i32>.Foo) -> i32 => 1\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:11")]
     [InlineData("q03x", "func f(x: ::Kimi.Weak<rc/i32>.Foo) -> i32 => 1\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:13")]
     [InlineData("f01x", "func f(x: Kimi.Weak<rc/i32>.(Iterator).Item) -> i32 => 1\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:11")]
     // Moved by R8-G1-3b-2 to `UnresolvedBinding_Kd`: a function is no Type (SPEC 9.2), so none is used and the Name is missing.
-    [InlineData("t01x", "func f(x: Kimi.Intrinsics.downgrade) -> i32 => 1\nConsole.writeLine(\"ok\")\n", "UnresolvedBinding_Kd 1:11")]
-    [InlineData("w01x", "func work<length N>() -> i32 => 1\nlet n = work<Kimi.Intrinsics.downgrade>()\nConsole.writeLine(\"ok\")\n", "NoApplicableOverload_Kd 2:9", "UnresolvedBinding_Kd 2:14")]
-    [InlineData("w02x", "func work<length N>() -> i32 => 1\nlet f: () -> i32 = work<Kimi.Intrinsics.downgrade>\nConsole.writeLine(\"ok\")\n", "UnresolvedBinding_Kd 2:25")]
+    [InlineData("t01x", "func f(x: Kimi.Raw.allocate) -> i32 => 1\nConsole.writeLine(\"ok\")\n", "UnresolvedBinding_Kd 1:11")]
+    [InlineData("w01x", "func work<length N>() -> i32 => 1\nlet n = work<Kimi.Raw.allocate>()\nConsole.writeLine(\"ok\")\n", "NoApplicableOverload_Kd 2:9", "UnresolvedBinding_Kd 2:14")]
+    [InlineData("w02x", "func work<length N>() -> i32 => 1\nlet f: () -> i32 = work<Kimi.Raw.allocate>\nConsole.writeLine(\"ok\")\n", "UnresolvedBinding_Kd 2:25")]
     // Recorded as the base has them: h12x's other records are its own errors.
     [InlineData("h06x", "func f<T>(x: T) -> i32\n    T is Weak<rc/i32>\n    return 1\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 2:10")]
     // A failed requirement that holds an unsupported form is that one limit (SPEC 23.1.1; PLAN G2437): the requirement (c-typ) and the
@@ -575,7 +526,6 @@ public class DiagnosticPrecisionTest
     // The same in a body's function, bound with its rank (PLAN G2437): c-pnn, c-pnc.
     [InlineData("c-pnn", "contract Mark\ncontract K<W>\ncontract H<W>\n    associate Item\nfunc outer() -> i32\n    func f<s/T, X>(x: s/T, u: Option<X>, q: ref/((s/T, ref/i32) -> ref/i32)) -> i32\n        s is owner or ref\n        T is Mark\n        X is K<ref{q}/i32>\n        return 0\n    return 0\npublic func main() => ()\n", "Unsupported_Kd 6:68")]
     [InlineData("c-pnc", "contract Mark\ncontract K<W>\ncontract H<W>\n    associate Item\nfunc outer() -> i32\n    func f<s/T, X>(x: s/T, u: Option<X>) -> i32\n        s is owner or ref\n        T is Mark\n        X is Copy and H<(s/T, ref/i32) -> ref/i32>\n        X.Item is Mark\n        return 0\n    return 0\npublic func main() => ()\n", "Unsupported_Kd 9:43")]
-    [InlineData("h12x", "func ident<T>(x: T) -> T => x\nlet n = Kimi.Intrinsics.makeRcCyclic(ident)\n", "TransferRequired_Kd 1:29", "Unsupported_Kd 2:9", "UnboundTypeArgument_Kd 2:38")]
     public void UnsupportedDeclarationUsesAreLocated(string row, string source, params string[] expected)
     {
         // A row naming a record's span (` xN`, F's ruling N1-13 C1) is compared with it.
@@ -620,6 +570,56 @@ public class DiagnosticPrecisionTest
     [InlineData("u06x", "public group ZF\n    #Unsupported\n    public func zf(v: i32) -> i32 => v\n", "alias Mine\nalias Kimi.ZF\ngroup Mine\n    public func zf(v: bool) -> i32 => 1\nlet n = zf(1)\n", "Unsupported_Kd 5:9")]
     [InlineData("u07x", "public group ZF\n    #Unsupported\n    public func zf(v: i32) -> i32 => v\n", "alias Kimi.ZF\nalias Mine\ngroup Mine\n    public func zf(v: bool) -> i32 => 1\nlet f: (i32) -> i32 = zf\n", "Unsupported_Kd 5:23")]
     [InlineData("u08v", "public group ZF\n    #Unsupported\n    public func zf(v: i32) -> i32 => v\n", "alias Kimi.ZF\nalias Mine\ngroup Mine\n    public func zf(v: bool) -> i32 => 1\nlet f: (bool) -> i32 = zf\n")]
+    [InlineData("g02x", Handles, "let f = Kimi.HandleUses.downgrade\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:9")]
+    [InlineData("r14x", Handles, "alias M = Kimi.HandleUses\nlet f = M.downgrade\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 2:9")]
+    [InlineData("h05x", Handles, "let f = Kimi.HandleUses.downgrade<rc/i32>\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:9")]
+    [InlineData("h13x", Handles, "func make(w: i32) -> i32 => w\nlet n = Kimi.HandleUses.makeRcCyclic(make)\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 2:9")]
+    [InlineData("j01x", Handles, "func apply<T>(f: T) -> i32 => 1\nlet n = apply(Kimi.HandleUses.downgrade)\n", "Unsupported_Kd 2:15")]
+    [InlineData("l01x", Handles, "func f(a: ref/[Kimi.HandleUses.downgrade of i32]) => ()\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:16")]
+    [InlineData("i10v", Handles, "alias Kimi.HandleUses\nalias Mine\ngroup Mine\n    public func makeRcCyclic(build: (i32) -> i32) -> i32 => build(1)\nlet n = makeRcCyclic(func [] (x: i32) -> i32 => x)\nConsole.writeLine(\"ok\")\n")]
+    [InlineData("i12v", Handles, "alias Mine\nalias Kimi.HandleUses\ngroup Mine\n    public func makeRcCyclic(build: (i32) -> i32) -> i32 => build(1)\nlet n = makeRcCyclic(func [] (x: i32) -> i32 => x)\nConsole.writeLine(\"ok\")\n")]
+    // Moved by R8-G1-3b-2 to `ParameterShapeMismatch_Kd` at the use: `HandleUses`' `downgrade<s/T>(value: ref/(s/T))` and
+    // Mine's `downgrade(value: i32)` gathered at the alias stage fail SPEC 9.5.1's check (7.4.3: an original s/T overlaps every key;
+    // 7.4.4 step 3), so every use is an error and no candidate is selected. R8's mixed groups are i09x-i12v and the hook's u rows.
+    [InlineData("h07v", Handles, "alias Kimi.HandleUses\nalias Mine\ngroup Mine\n    public func downgrade(value: i32) -> i32 => value\nlet n = downgrade(1)\nConsole.writeLine(\"ok\")\n", "ParameterShapeMismatch_Kd 5:9")]
+    [InlineData("h09v", Handles, "alias Mine\nalias Kimi.HandleUses\ngroup Mine\n    public func downgrade(value: i32) -> i32 => value\nlet n = downgrade(1)\nConsole.writeLine(\"ok\")\n", "ParameterShapeMismatch_Kd 5:9")]
+    [InlineData("i03v", Handles, "alias Kimi.HandleUses\nalias Mine\ngroup Mine\n    public func downgrade(value: i32) -> i32 => value\nlet f: (i32) -> i32 = downgrade\nConsole.writeLine(\"ok\")\n", "ParameterShapeMismatch_Kd 5:23")]
+    [InlineData("i04v", Handles, "alias Mine\nalias Kimi.HandleUses\ngroup Mine\n    public func downgrade(value: i32) -> i32 => value\nlet f: (i32) -> i32 = downgrade\nConsole.writeLine(\"ok\")\n", "ParameterShapeMismatch_Kd 5:23")]
+    [InlineData("i01x", Handles, "alias Kimi.HandleUses\nalias Mine\ngroup Mine\n    public func downgrade(value: i32) -> i32 => value\nlet n = downgrade(\"x\")\nConsole.writeLine(\"ok\")\n", "ParameterShapeMismatch_Kd 5:9")]
+    [InlineData("i02x", Handles, "alias Mine\nalias Kimi.HandleUses\ngroup Mine\n    public func downgrade(value: i32) -> i32 => value\nlet n = downgrade(\"x\")\nConsole.writeLine(\"ok\")\n", "ParameterShapeMismatch_Kd 5:9")]
+    [InlineData("h08x", Handles, "alias Kimi.HandleUses\nalias Mine\ngroup Mine\n    public func downgrade(value: i32) -> i32 => value\nlet r = 1@rc\nlet w = downgrade(r@ref)\nConsole.writeLine(\"ok\")\n", "ParameterShapeMismatch_Kd 6:9")]
+    [InlineData("h10x", Handles, "alias Mine\nalias Kimi.HandleUses\ngroup Mine\n    public func downgrade(value: i32) -> i32 => value\nlet r = 1@rc\nlet w = downgrade(r@ref)\nConsole.writeLine(\"ok\")\n", "ParameterShapeMismatch_Kd 6:9")]
+    [InlineData("i05x", Handles, "alias Kimi.HandleUses\nalias Mine\ngroup Mine\n    public func downgrade(value: i32) -> i32 => value\nlet f = downgrade<rc/i32>\nConsole.writeLine(\"ok\")\n", "ParameterShapeMismatch_Kd 5:9")]
+    [InlineData("i06x", Handles, "alias Mine\nalias Kimi.HandleUses\ngroup Mine\n    public func downgrade(value: i32) -> i32 => value\nlet f = downgrade<rc/i32>\nConsole.writeLine(\"ok\")\n", "ParameterShapeMismatch_Kd 5:9")]
+    [InlineData("n01x", Handles, "alias Kimi.HandleUses\nalias Mine\ngroup Mine\n    public func downgrade(value: i32) -> i32 => value\nfunc outer<T>(v: T) -> i32 => 1\nlet r = 1@rc\nlet n = outer(downgrade(r@ref))\nConsole.writeLine(\"ok\")\n", "ParameterShapeMismatch_Kd 7:15")]
+    [InlineData("n02x", Handles, "alias Mine\nalias Kimi.HandleUses\ngroup Mine\n    public func downgrade(value: i32) -> i32 => value\nfunc outer<T>(v: T) -> i32 => 1\nlet r = 1@rc\nlet n = outer(downgrade(r@ref))\nConsole.writeLine(\"ok\")\n", "ParameterShapeMismatch_Kd 7:15")]
+    // R8 with `HandleUses`' `downgrade` (the rev 4 review's twins, N4): a user `downgrade` whose position-0 parameter is absent,
+    // Object-keyed or Value-keyed and Shared gathers with `downgrade<s/T>(value: ref/(s/T))` (SPEC 7.4.4 step 1), so selection decides:
+    // the library's winner or item is the use (one `Unsupported_Kd`), the user's winner none, also through a GenericsKoto callee
+    // (tw11v, tw12v), a nested call (tw10x) and a parenthesized item (tw20x); a Value-keyed Exclusive one fails 9.5.1 (tw07x). tw16v:
+    // `upgrade(value: i32)` does not overlap `ref/Weak<s/T>`.
+    [InlineData("tw01x", Handles, "alias Kimi.HandleUses\nalias Mine\ngroup Mine\n    public func downgrade(value: ref/i32) -> i32 => 1\nlet r = 1@rc\nlet w = downgrade(r@ref)\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 6:9")]
+    [InlineData("tw02x", Handles, "alias Mine\nalias Kimi.HandleUses\ngroup Mine\n    public func downgrade(value: ref/i32) -> i32 => 1\nlet r = 1@rc\nlet w = downgrade(r@ref)\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 6:9")]
+    [InlineData("tw03v", Handles, "alias Kimi.HandleUses\nalias Mine\ngroup Mine\n    public func downgrade(value: ref/i32) -> i32 => 1\nlet k: i32 = 5\nlet n = downgrade(k@ref)\nConsole.writeLine(\"ok\")\n")]
+    [InlineData("tw04v", Handles, "alias Mine\nalias Kimi.HandleUses\ngroup Mine\n    public func downgrade(value: ref/i32) -> i32 => 1\nlet k: i32 = 5\nlet n = downgrade(k@ref)\nConsole.writeLine(\"ok\")\n")]
+    [InlineData("tw05x", Handles, "alias Kimi.HandleUses\nalias Mine\ngroup Mine\n    public func downgrade() -> i32 => 1\nlet r = 1@rc\nlet w = downgrade(r@ref)\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 6:9")]
+    [InlineData("tw06v", Handles, "alias Kimi.HandleUses\nalias Mine\ngroup Mine\n    public func downgrade() -> i32 => 1\nlet n = downgrade()\nConsole.writeLine(\"ok\")\n")]
+    [InlineData("tw07x", Handles, "alias Kimi.HandleUses\nalias Mine\ngroup Mine\n    public func downgrade(value: uniq/i32) -> i32 => 1\nvar k: i32 = 5\nlet n = downgrade(k@uniq)\nConsole.writeLine(\"ok\")\n", "ParameterShapeMismatch_Kd 6:9")]
+    [InlineData("tw08x", Handles, "alias Kimi.HandleUses\nalias Mine\ngroup Mine\n    public func downgrade(value: rc/i32) -> i32 => 1\nlet r = 1@rc\nlet w = downgrade(r@ref)\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 6:9")]
+    [InlineData("tw09x", Handles, "alias Kimi.HandleUses\nalias Mine\ngroup Mine\n    public func downgrade(value: ref/i32) -> i32 => 1\nlet f = downgrade<rc/i32>\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 5:9")]
+    [InlineData("tw10x", Handles, "alias Mine\nalias Kimi.HandleUses\ngroup Mine\n    public func downgrade(value: ref/i32) -> i32 => 1\nfunc outer<T>(v: T) -> i32 => 1\nlet r = 1@rc\nlet n = outer(downgrade(r@ref))\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 7:15")]
+    [InlineData("tw11v", Handles, "alias Kimi.HandleUses\nalias Mine\ngroup Mine\n    public func downgrade<T>(value: ref/T) -> i32 => 1\nlet k: i32 = 5\nlet n = downgrade<i32>(k@ref)\nConsole.writeLine(\"ok\")\n")]
+    [InlineData("tw12v", Handles, "alias Mine\nalias Kimi.HandleUses\ngroup Mine\n    public func downgrade<T>(value: ref/T) -> i32 => 1\nlet k: i32 = 5\nlet n = downgrade<i32>(k@ref)\nConsole.writeLine(\"ok\")\n")]
+    [InlineData("tw16v", Handles, "alias Kimi.HandleUses\nalias Mine\ngroup Mine\n    public func upgrade(value: i32) -> i32 => value\nlet n = upgrade(1)\nConsole.writeLine(\"ok\")\n")]
+    [InlineData("tw20x", Handles, "alias Kimi.HandleUses\nalias Mine\ngroup Mine\n    public func downgrade(value: ref/i32) -> i32 => 1\nlet f = (downgrade<rc/i32>)\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 5:10")]
+    [InlineData("h02x", Handles, "alias Kimi.HandleUses\nlet f = downgrade\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 2:9")]
+    [InlineData("h11x", Handles, "alias Kimi.HandleUses\nlet f = downgrade<rc/i32>\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 2:9")]
+    // i09x, i11x: the call selects no candidate, so its literal's body is checked, unpublished (PLAN R1e, CheckUnselectedClosure):
+    // `Node.init(v: 1)` names no constructor (SPEC 6: no memberwise constructor), the body's own record (F's ruling R1E-6).
+    [InlineData("i09x", Handles, "alias Kimi.HandleUses\nalias Mine\nstruct Node\n    public let v: i32\ngroup Mine\n    public func makeRcCyclic(build: (i32, i32) -> i32) -> i32 => build(1, 2)\nlet node = makeRcCyclic(func [] (weak) -> Node => Node.init(v: 1))\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 7:12", "UnresolvedBinding_Kd 7:51")]
+    [InlineData("i11x", Handles, "alias Mine\nalias Kimi.HandleUses\nstruct Node\n    public let v: i32\ngroup Mine\n    public func makeRcCyclic(build: (i32, i32) -> i32) -> i32 => build(1, 2)\nlet node = makeRcCyclic(func [] (weak) -> Node => Node.init(v: 1))\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 7:12", "UnresolvedBinding_Kd 7:51")]
+    [InlineData("j02x", Handles, "alias Kimi.HandleUses\nfunc apply<T>(f: T) -> i32 => 1\nlet n = apply(downgrade)\n", "Unsupported_Kd 3:15")]
+    [InlineData("h12x", Handles, "func ident<T>(x: T) -> T => x\nlet n = Kimi.HandleUses.makeRcCyclic(ident)\n", "TransferRequired_Kd 1:29", "Unsupported_Kd 2:9", "UnboundTypeArgument_Kd 2:38")]
     [InlineData("u10v", "public group ZF\n    #Unsupported\n    public func zf(v: i32) -> i32 => v\n    #Unsupported\n    public func zu() -> i32 => zf(1)\n", "func f(v: ref/i32) => ()\n")]
     public void AnUnsupportedDeclarationIsRefusedWhereItIsHandedOn(string row, string library, string source, params string[] expected)
     {

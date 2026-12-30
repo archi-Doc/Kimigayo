@@ -334,6 +334,7 @@ public sealed partial class Binding
             _ = this.SettlePremiseFailures(mode, DeclarationRank, DeclarationRank); // A premise over a value that failed fails with it.
         }
 
+        this.KeepProjections();
         this.FillVTables();
         this.CompleteImplicitConstructors();
         this.PrepareSpecializations(DeclarationRank, DeclarationRank); // SPEC 8.13.2: each inherits its original's clauses, which are complete from here on.
@@ -494,7 +495,7 @@ public sealed partial class Binding
         this.ValidateOriginRelations();
         this.ValidateAssociatedApplications();
         this.ValidateCopyDeclarations(mode);
-        this.ValidateStorageOrigins();
+        this.ValidateStaticStorage();
         this.ValidateApiAccess(mode);
         // Base constraints need capability evidence; propagate failures before certificates.
         this.ValidateBaseDeclarations(mode);

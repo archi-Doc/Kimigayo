@@ -3,7 +3,7 @@
 // Owns the targets of the object items of the checked set (R5 package K 4.3, F 4.2-4.3; SPEC 6.4, 13.6.2, 16.3.3; IMPL 21.1.3; S2-S4 X5;
 // DECISIONS R5-M62, R5-M74, R5-M77, R5-M153): a created payload's object descriptor and the VTable of its struct, in an item's instance, and
 // by the same slot rule whether a closed root is a Library's output root (a Closure's or a body-declared function's never is).
-// Input: an ObjectDescriptor item, which a creation (MakeObj, MakeRc, MakeArc, or an Item of their functions) admitted with its payload's
+// Input: an ObjectDescriptor item, which a creation (MakeObj, MakeRc, MakeArc) admitted with its payload's
 // layout verdict (InstanceCollector.Edges.cs); VTableDef (slots and implementations), AdtDef.Base and TyCtxt.Applies on the representative
 // (a root's: its receiver's Self).
 // Output: a descriptor's targets: its payload's glue (the finalizer's destruction of the actual Type, SPEC 16.3.3) and, when the payload's

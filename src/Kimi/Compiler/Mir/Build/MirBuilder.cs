@@ -133,6 +133,8 @@ internal sealed partial class MirBuilder(Compilation compilation)
             this.named = this.program.LibraryBodies.Length; // The kept library list's bodies had their program pass.
         }
 
+        // The version's premise of a broken contract; the library segment, which later versions keep, rests on its own frozen pass.
+        this.program.Problems.BindingIncomplete = !compilation.Types.BindingComplete;
         for (var pass = 0; pass < 2; pass++)
         {
             foreach (var module in compilation.SourceModules)
@@ -319,10 +321,12 @@ internal sealed partial class MirBuilder(Compilation compilation)
         {
             var body = this.program.Bodies[this.named++];
             var site = compilation.Types.OpenBodySite(body.Source);
+            var found = this.program.Findings.Count;
             ReadOnlySpan<SiteMark> marks;
             try
             {
                 this.validator.Validate(this.program, body);
+                this.program.Found(found);
             }
             finally
             {
@@ -519,7 +523,9 @@ internal sealed partial class MirBuilder(Compilation compilation)
 
         this.ends.Clear();
         this.body = this.program.End(); // The stored body, which the validator marks and a default's copies read.
+        var found = this.program.Findings.Count;
         this.validator.Validate(this.body, this.program.Findings);
+        this.program.Found(found);
     }
 
     // IMPL 21.3.2 (DECISIONS R4-M176): the body budget both expansions consult where a copy would begin: a default's template copy, of its

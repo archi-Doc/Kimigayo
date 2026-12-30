@@ -116,6 +116,99 @@ public partial class TypeIdentityTest
             "func f<T, U>(first: ref{origin a}/U, second: ref{origin b}/i32, c: T.(K1).C, d: T.(K2).D) -> ref{a}/U\n" +
             "    T is K1\n    T is K2\n    T.(K1).A is T.(K2).B\n    T.(K1).C is ref{a}/U\n    T.(K2).D is ref{b}/i32\n    return c\n"));
 
+    // PLAN G4058 (SPEC 8.2.3, 7.7.4, 10.5.4, 10.7): a signature written over a projection («I») that a premise makes i32 is the expected one
+    // where the same signature over i32 is, at a function literal and at a named function; a failed erasure has its own record, at the value
+    // or at a `let` that keeps it (before: a Type mismatch at the literal, an internal error at the `let`).
+    [Theory]
+    [InlineData("(«I») -> bool", "func (v: «I») -> bool => v > 0", "")]
+    [InlineData("(«I») -> bool", "func (v: i32) -> bool => v > 0", "")]
+    [InlineData("(i32) -> bool", "func (v: «I») -> bool => v > 0", "")]
+    [InlineData("((«I») -> bool) -> «I»", "func (keep: («I») -> bool) -> «I» => 1", "")]
+    [InlineData("(«I») -> bool", "func (v: i64) -> bool => v > 0", "TypeMismatch_Kd")]
+    [InlineData("(«I») -> bool", "func (v: «I») -> bool => v > limit@follow", "UnprovenConstraint_Kd")]
+    [InlineData("(ref{origin a}/«I», ref{origin b}/«I») -> ref{a}/«I»", "func (x: ref/«I», y: ref/«I») -> ref{y}/«I» => y", "UnprovenOriginContract_Kd")]
+    [InlineData("(ref{origin a}/«I», ref{origin b}/«I») -> ref{a}/«I»", "second<S>", "UnprovenOriginContract_Kd")]
+    public void AWrittenSignatureIsComparedAsItsPremisesMakeIt(string expected, string value, string record)
+    {
+        foreach (var body in new[] { $"    return {value}\n", $"    let k = {value}\n    return k\n" })
+        {
+            var program = "contract Items\n    associate Item\nfunc second<S>(x: ref/«I», y: ref/«I») -> ref{y}/«I»\n    S is Items\n    «I» is i32\n    return y\n" +
+                $"func give<S>(limit: ref/i32) -> {expected}\n    S is Items\n    «I» is i32\n{body}";
+            var line = program.Count(static x => x == '\n');
+            Assert.Equal(record.Length == 0 ? string.Empty : $"{record}@{line}", PremiseRecords(program.Replace("«I»", "S.(Items).Item", StringComparison.Ordinal)));
+        }
+    }
+
+    // PLAN G4058 (SPEC 8.2.3, 10.5): the same at a parameter whose signature is written over the projection: a named function, and a function
+    // literal kept in a `let`, fits it as one written there does (before: a Type mismatch at the argument).
+    [Theory]
+    [InlineData("take<S>(fine)", "")]
+    [InlineData("take<S>(func (v: i32) -> bool => true)", "")]
+    [InlineData("let k = func (v: i32) -> bool => true\n    take<S>(k)", "")]
+    [InlineData("take<S>(wide)", "NoApplicableOverload_Kd@12")]
+    public void AFunctionFitsAParameterWrittenOverAPremise(string body, string records)
+        => Assert.Equal(records, PremiseRecords(
+            "contract Items\n    associate Item\nfunc fine(v: i32) -> bool => true\nfunc wide(v: i64) -> bool => true\n" +
+            "func take<S>(f: (S.(Items).Item) -> bool)\n    S is Items\n    S.(Items).Item is i32\n    ()\n" +
+            $"func give<S>()\n    S is Items\n    S.(Items).Item is i32\n    {body}\n"));
+
+    // PLAN G4089 (SPEC 8.2.3, 7.3): the same at a kept function, whose every call completes its argument at the Type in which the call has fitted it (before: an
+    // internal error at each literal of parts, a refusal at each function that has a name).
+    [Theory]
+    [InlineData("(i32, bool)", "(1, true)", "(true, 1)", "TypeMismatch_Kd", "NoApplicableOverload_Kd")]
+    [InlineData("[2 of i32]", "[1, 2]", "[1, 2, 3]", "TypeMismatch_Kd", "Unsupported_Kd")]
+    [InlineData("((i32) -> i32, i32)", "(same, 1)", "(wide, 1)", "NoApplicableOverload_Kd", "NoApplicableOverload_Kd")]
+    [InlineData("(i32, bool)", "(if flag => (1, true) else => (2, false))", "(if flag => (1, true) else => (false, 2))", "TypeMismatch_Kd", "TypeMismatch_Kd")]
+    [InlineData("(i32) -> i32", "same", "wide", "TypeMismatch_Kd", "NoApplicableOverload_Kd")]
+    [InlineData("(i32) -> i32", "kept", "other", "TypeMismatch_Kd", "NoApplicableOverload_Kd")]
+    [InlineData("(i32) -> i32", "func (x) => x", "func (x, y) => x", "TypeMismatch_Kd", "TypeMismatch_Kd")]
+    [InlineData("Option<i32>", ".Some(1)", ".Some(true)", "TypeMismatch_Kd", "UnresolvedBinding_Kd")]
+    public void AKeptFunctionTakesItsArgumentAsItsPremiseMakesIt(string type, string value, string wrong, string misfit, string missing)
+    {
+        foreach (var part in new[] { "T", "S.(Items).Item" })
+        {
+            Assert.Equal(string.Empty, PremiseRecords(Program(part, value, $"{part} is {type}")));
+            Assert.Equal(misfit + "@16", PremiseRecords(Program(part, wrong, $"{part} is {type}")));
+            Assert.Equal($"{missing}@15 {missing}@16", string.Join(' ', PremiseRecords(Program(part, value, "()")).Split(' ').Distinct())); // The caller states no premise.
+        }
+
+        string Program(string part, string second, string premise)
+            => "contract Items\n    associate Item\nfunc same(x: i32) -> i32 => x\nfunc wide(x: bool) -> i32 => 1\n" +
+                $"func take<T, S>(v: {part})\n    S is Items\n    ()\nfunc give<T, S>(flag: bool)\n    S is Items\n    {premise}\n" +
+                $"    let kept = func (x: i32) -> i32 => x + 1\n    let other = func (x: bool) -> i32 => 1\n    let s = take<T, S>\n    ()\n    s({value})\n    s({second})\n";
+    }
+
+    // PLAN G4089 (SPEC 8.2.3, 15.6.1, 15.6.4): what a row written there lends owes the Origin that the premise names; a requirement's Item takes such a row as before.
+    [Theory]
+    [InlineData("keep<R>", "((n, 1))", "")]
+    [InlineData("keep<R>", "((m@ref, 1))", "UnsatisfiedOriginRelation_Kd@10")]
+    [InlineData("S.put", "(s, (n, 1))", "")]
+    [InlineData("S.put", "(s, (m@ref, 1))", "UnsatisfiedOriginRelation_Kd@10")]
+    public void ARowLentToAKeptFunctionOwesTheOriginOfItsPremise(string function, string arguments, string records)
+        => Assert.Equal(records, PremiseRecords(
+            "contract Sink<R>\n    func put(self: ref/Self, row: R) -> R\nfunc keep<R>(row: R) -> R => row@move\nfunc look<S, R>(s: ref/S, n: ref{origin a}/i32) -> R\n" +
+            $"    S is Sink<R>\n    R is (ref{{a}}/i32, i32)\n    let m: i32 = 7\n    let k = {function}\n    ()\n    return k{arguments}\n"));
+
+    // PLAN G4058 (SPEC 8.2.3, Compared attributes): two holders that premises make one, over parts («P») whose Origins are not proven equal, are
+    // the declaration's one error, and a value of the first keeps its own part (before, its Type took the other's part: an internal error).
+    // Where the Origins are stated equal the parts are one Type.
+    [Theory]
+    [InlineData("(«P», i32)", "(«v», 1)")]
+    [InlineData("((«P», i32), i32)", "((«v», 1), 2)")]
+    [InlineData("Array<«P»>", "[«v»]")]
+    [InlineData("Option<«P»>", ".Some(«v»)")]
+    public void AHolderKeepsItsPartOfAnUnprovenOrigin(string holder, string value)
+    {
+        Assert.Equal("UnprovenConstraint_Kd@3", PremiseRecords(Program(string.Empty, "first")));
+        Assert.Equal(string.Empty, PremiseRecords(Program("    a outlives b\n    b outlives a\n", "second")));
+
+        string Program(string relations, string part)
+            => $"func give<T, U>(second: ref{{origin b}}/i32, first: ref{{origin a}}/U) -> {Of("ref{a}/U")}\n    T is {Of("ref{a}/U")}\n    T is {Of("ref{b}/i32")}\n{relations}" +
+                $"    let k: {Of("ref{a}/U")} = {value.Replace("«v»", part, StringComparison.Ordinal)}\n    return k@move\n";
+
+        string Of(string part) => holder.Replace("«P»", part, StringComparison.Ordinal);
+    }
+
     // SPEC 8.8.2: a conditional conformance's conditions are its scope's premises. Their error is the scope's one record; the
     // conformance's own proof judges the conditions as in a valid view, so its target adds no second record.
     [Theory]

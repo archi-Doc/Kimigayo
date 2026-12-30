@@ -72,8 +72,6 @@ public sealed partial class KimiLibrary
         this.ObjectPayload = this.GetSymbol(KimiDeclarationId.ObjectPayload)!;
         this.PrimitiveInteger = this.GetSymbol(KimiDeclarationId.PrimitiveInteger)!;
         this.Transferable = this.GetSymbol(KimiDeclarationId.Transferable)!;
-        this.Exchange = this.GetSymbol(KimiDeclarationId.Exchange)!;
-        this.Swap = this.GetSymbol(KimiDeclarationId.Swap)!;
         this.Option = this.GetSymbol(KimiDeclarationId.Option)!;
         this.Result = this.GetSymbol(KimiDeclarationId.Result)!;
         this.Iterator = this.GetSymbol(KimiDeclarationId.Iterator)!;
@@ -95,7 +93,6 @@ public sealed partial class KimiLibrary
         this.ClosedRange = this.GetSymbol(KimiDeclarationId.ClosedRange)!;
         this.ResolvedRange = this.GetSymbol(KimiDeclarationId.ResolvedRange)!;
         this.WriteLine = this.GetSymbol(KimiDeclarationId.WriteLine)!;
-        this.MakeObj = this.GetSymbol(KimiDeclarationId.MakeObj)!;
         this.Abort = this.CreateAbort();
         this.DefaultAliases = Array.ConvertAll(Compilation.RequiredAliases, path => new Compilation.DefaultAlias(path, Compilation.ParseConfiguredPath(this.Kotonoha, "compiler://configuration", path)!));
         this.Restore();
@@ -124,10 +121,6 @@ public sealed partial class KimiLibrary
 
     /// <summary>Gets the compiler-intrinsic structural eligibility for workers and confined static reads (SPEC 15.2.4).</summary>
     public BindingSymbol Transferable { get; }
-
-    public BindingSymbol Exchange { get; }
-
-    public BindingSymbol Swap { get; }
 
     public BindingSymbol Option { get; }
 
@@ -183,9 +176,6 @@ public sealed partial class KimiLibrary
 
     /// <summary>Gets the designated ResolvedRange Type (SPEC 4.6.2).</summary>
     public BindingSymbol ResolvedRange { get; }
-
-    /// <summary>Gets the implemented concrete object factory, independently of the incomplete ownership family.</summary>
-    public BindingSymbol MakeObj { get; }
 
     internal BindingScope Scope { get; }
 

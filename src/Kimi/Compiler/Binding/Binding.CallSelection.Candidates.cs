@@ -337,17 +337,25 @@ public sealed partial class Binding
     // slot (BindValueCall), so its bare-parameter result reads as itself.
     private BoundType ExpectedResultRead(in SlotSolution solution, BoundType pattern, BoundType expected)
         => this.ExpectedTypeOf(expected) is var referent && !ReferenceEquals(referent, expected) &&
-            OwnerResult(pattern is { Kind: BoundTypeKind.Parameter, IsPairLayer: false } ? solution.Type(pattern) ?? pattern : pattern) ? referent : expected;
+            OwnerResult(solution.Frame.IsSet && pattern is { Kind: BoundTypeKind.Parameter, IsPairLayer: false } ? solution.Type(pattern) ?? pattern : pattern) ? referent : expected;
 
-    // SPEC 10.8, 15.3.6 ("a result reverses the bound"): a call's expected result, as ExpectedResultRead reads it, as evidence for its
-    // callee's Origins: the direct match (MatchResultOrigins) and the result's bounds (CollectOriginInference, result). The one reading
-    // of both call forms (InferExpectedResult, SolveValueCallOrigins).
-    private void CollectExpectedResult(ref SlotSolution solution, BoundType pattern, BoundType read, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Koto node)
+    // SPEC 15.3.6 ("so does, beside the arguments, the fit of the call's result to a fixed expected Type"; "a result reverses the bound"): each place of the
+    // declared result, `pattern`, bounds the Origin that stands there, the callee's own or one inside a slot (SlotSolution.SkeletonResult), by the expected
+    // result as ExpectedResultRead reads it, in both call forms (SolveLate, SolveValueCallOrigins). The use is the bounds' source, for the result "gives these
+    // Origins no further position" (10.8; PlaceSlotVariables).
+    private void CollectExpectedResult(OriginInference inference, BoundType pattern, BoundType read)
     {
-        this.MatchResultOrigins(pattern, read, solution.Binder, origins, inputs);
-        if (pattern.CarriesOrigin)
+        inference.Source = (0, inference.Use, false);
+        this.slotCollectMemo = this.slotCollectTable;
+        try
         {
-            this.CollectOriginInference(pattern, read, solution.BeginInference(), node, result: true);
+            this.CollectOriginInference(pattern, read, inference, inference.Use, result: true);
+        }
+        finally
+        {
+            this.slotCollectMemo = null;
+            this.slotCollectTable.Clear();
+            inference.Source = default;
         }
     }
 
@@ -469,8 +477,8 @@ public sealed partial class Binding
             }
 
             // SPEC 10.1 step 4, 15.6.1: the expected result, matched as inputs are in the terms of the receiver's container (CallMemberPattern),
-            // whose abstract binder must not become a rigid call-site lifetime constraint; its Origins are matched and collected, and
-            // their relations to the completed result are judged at the destination.
+            // whose abstract binder must not become a rigid call-site lifetime constraint; its Origins are matched here and collected once the
+            // slots are solved (SolveLate), and their relations to the completed result are judged at the destination.
             if (expected is not null && this.ResultPattern(function) is { } returned)
             {
                 solution.ResultPattern = this.CallMemberPattern(returned, declaringType);
@@ -482,7 +490,7 @@ public sealed partial class Binding
             this.SettleTrial(ref solution, ref sources, ref refused);
             if (solution.ResultPattern is { } resultRead)
             {
-                this.CollectExpectedResult(ref solution, resultRead, solution.Expected!, origins, inputs, frame.Node);
+                this.MatchResultOrigins(resultRead, solution.Expected!, function, origins, inputs);
             }
 
             if (refused is not null)
@@ -908,6 +916,11 @@ public sealed partial class Binding
         }
 
         solution.OpenSlotVariables(); // G1128: before the rows read the slots.
+        if (solution.ResultPattern is { } declared && solution.SkeletonResult(declared) is { CarriesOrigin: true } result)
+        {
+            this.CollectExpectedResult(solution.BeginInference(), result, solution.Expected!); // After the slots' bindings: a bound that both give is the binding's, with its position.
+        }
+
         solution.Contribute();
         solution.FirstSolve = !solution.FixedConstruction && !solution.ChildSlice.IsEmpty && solution.ChildSlice[1] < 0; // Before the rows are composed.
         this.CollectPositionPremises(ref solution);

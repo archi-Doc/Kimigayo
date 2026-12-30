@@ -7,7 +7,7 @@ A concise reference to the public Kimi APIs required by the language specificati
 - **Implementation:** [Kimi/Library/README.md](../src/Kimi/Library/README.md) describes source embedding and implementation policy.
 - **Conventions:** [STYLE.md](STYLE.md) defines coding and API conventions.
 
-Names are relative to `Kimi`. The default alias opens its root, but not nested groups such as `Text` or `Intrinsics`. Use group-qualified names for their members.
+Names are relative to `Kimi`. The default alias opens its root, but not nested groups such as `Text` or `Time`. Use group-qualified names for their members.
 
 Tables omit `public` and may omit `func`. Each signature includes its receiver and result; `Self` denotes the containing Type. Properties are read-only unless stated otherwise. An argument Type written as `A or B` abbreviates two overloads, not a union Type. Origin braces identify result dependencies; they never extend storage lifetimes.
 
@@ -459,32 +459,29 @@ Conflicting views, Windows and adapters prevent mutation, movement, growth and d
 
 ### 5.1. Whole-Value Updates
 
-[Specification: whole-value updates](spec/15-ownership-and-lifetime-analysis.md#157-whole-value-updates). Both functions belong to `Intrinsics`. An assignment `P = v` destroys the old value in its original slot, then stores the new value.
+[Specification: whole-value updates](spec/15-ownership-and-lifetime-analysis.md#157-whole-value-updates). An assignment `P = v` destroys the old value in its original slot, then stores the new value. The two operations that keep it are written on the Place and belong to no group; no function stands for them.
 
-| Function | Guarantee |
+| Operation | Guarantee |
 | --- | --- |
-| `exchange<T>(target: uniq/T ! with as value: T) -> T` | Stores the new value and returns the old value. |
-| `swap<T>(first: uniq/T, second: uniq/T) -> ()` | Exchanges two values. |
+| `P@exchange(v)` | Stores `v` and returns the old value. |
+| `P@swap(q)` | Exchanges the values of `P` and of the Place that `q: uniq/T` borrows. |
 
-Targets of the two functions must contain complete values; they do not repair uninitialized storage, as an assignment can. They impose no Copy, Owned or Sealed constraint. Conflicting targets are rejected under ordinary Loan and non-overlap rules.
+Their Places must contain complete values; they do not repair uninitialized storage, as an assignment can. They impose no Copy, Owned or Sealed constraint. Conflicting Places are rejected under ordinary Loan and non-overlap rules.
 
 ### 5.2. Object Creation and Strong Handles
 
-[Specification: object ownership](spec/13-operators-and-assignment.md#1362-object-creation-clone-and-lifecycle). All functions belong to `Intrinsics`.
+[Specification: object ownership](spec/13-operators-and-assignment.md#1362-object-creation-clone-and-lifecycle). These operations are written on the value or the handle and belong to no group.
 
-The three normal factories share the post-acquisition creation contract with `@obj` / `@rc` / `@arc` ([SPEC §13.6.2](spec/13-operators-and-assignment.md#1362-object-creation-clone-and-lifecycle)); their ordinary inference and Function Item APIs remain unchanged.
-
-| Function | Constraint | Guarantee |
+| Operation | Constraint | Guarantee |
 | --- | --- | --- |
-| `makeObj<T>(value: T) -> obj/T` | `T is ObjectPayload` | Creates a uniquely owned object. |
-| `makeRc<T>(value: T) -> rc/T` | `T is ObjectPayload` | Creates an object with strong count one and non-atomic reference counting. |
-| `makeArc<T>(value: T) -> arc/T` | `T is ObjectPayload` | Creates an object with strong count one and atomic reference counting. |
-| `clone<s/T>(value: ref/(s/T)) -> s/T` | `s is rc or arc` | Duplicates the strong handle without allocation, retaining the same object and view. |
+| `v@obj` | `T is ObjectPayload` | Creates a uniquely owned object, `obj/T`. |
+| `v@rc` | `T is ObjectPayload` | Creates an object with strong count one and non-atomic reference counting, `rc/T`. |
+| `v@arc` | `T is ObjectPayload` | Creates an object with strong count one and atomic reference counting, `arc/T`. |
+| `h@clone` | `h` is `s/T`, `s is rc or arc` | Duplicates the strong handle without allocation, retaining the same object and view. |
 
-Ordinary creation does not require Owned; payload dependencies survive in the object handle. Strong clone is not a deep copy or an obj duplicator. The argument borrows the handle slot, as in `Intrinsics.clone(handle@ref)`. Atomic counting alone grants no payload thread-safety guarantee.
+Ordinary creation does not require Owned; payload dependencies survive in the object handle. Strong clone is not a deep copy or an obj duplicator. It borrows the handle for the operation alone. Atomic counting alone grants no payload thread-safety guarantee.
 
-These four signatures are declared together in `src/Kimi/Library/Intrinsics.kimi`'s `Intrinsics` group; their signatures, including
-the strong clone's single complete-Type pair, are fixed by the library shape tests, separately from runtime support.
+The functions that these operations and those of §5.1 and §5.3 call are declared in `src/Kimi/Library/Operations.kimi`'s internal group `Operations`; no Name reaches them.
 
 ### 5.3. Weak Handles and Cyclic Construction
 
@@ -492,21 +489,19 @@ the strong clone's single complete-Type pair, are fixed by the library shape tes
 
 `struct Weak<s/T>` is a Non-Copy root Type requiring `s is rc or arc`. It always refers to a target table, has no empty initializer and does not expose the payload directly. Use `Option<Weak<s/T>>` for absence. Expiration does not erase its Type's dependencies.
 
-The following functions belong to `Intrinsics`:
+| Operation | Result | Guarantee |
+| --- | --- | --- |
+| `h@downgrade` | `s/T → Weak<s/T>` | Creates a weak handle without retaining the payload strongly; creating the weak table may allocate. |
+| `w@upgrade` | `Weak<s/T> → Option<s/T>` | Retains and returns the strong handle if the target is alive; otherwise None. |
+| `w@clone` | `Weak<s/T> → Weak<s/T>` | Duplicates the weak handle. |
 
-| Function | Guarantee |
-| --- | --- |
-| `downgrade<s/T>(value: ref/(s/T)) -> Weak<s/T>` | Creates a weak handle without retaining the payload strongly; creating the weak table may allocate. |
-| `upgrade<s/T>(value: ref/Weak<s/T>) -> Option<s/T>` | Retains and returns the strong handle if the target is alive; otherwise None. |
-| `clone<s/T>(value: ref/Weak<s/T>) -> Weak<s/T>` | Duplicates the weak handle. |
-| `makeRcCyclic<T, F>(build: F) -> rc/T` | Requires `T is ObjectPayload`, `T is Owned` and `F is Callable<owner, (Weak<rc/T>) -> T>`. |
-| `makeArcCyclic<T, F>(build: F) -> arc/T` | Requires `T is ObjectPayload`, `T is Owned` and `F is Callable<owner, (Weak<arc/T>) -> T>`. |
+`Weak<s/T>.cyclic<F>(build: F) -> s/T` creates an object whose payload may hold a Weak to it. It requires `T is ObjectPayload`, `T is Owned` and `F is Callable<owner, (Weak<s/T>) -> T>`.
 
 Cyclic construction calls build once. Upgrading its Weak returns None while construction is in progress; the object becomes alive only after the payload and required cleanup are complete. F itself need not be Copy or Owned. Required allocation failure Aborts, and a count increment at its maximum Aborts with `KIMI_E_REF_COUNT`.
 
 ### 5.4. Raw Storage
 
-[Specification: raw storage operations](spec/05-raw-pointers-and-unsafe-memory.md#56-raw-storage-operations). All functions belong to `Raw`.
+[Specification: raw storage operations](spec/05-raw-pointers-and-unsafe-memory.md#56-raw-storage-operations). All functions and `Raw.Ref` belong to `Raw`.
 
 | Function | Guarantee |
 | --- | --- |
@@ -514,8 +509,11 @@ Cyclic construction calls build once. Upgrading its Weak returns None while cons
 | `unsafe release<T>(storage: raw/T) -> ()` | Releases an `allocate` result at its start address without destroying any value. Null is ignored, and nothing is freed for a zero-byte result, which may be released again. Every Non-Copy value placed in the storage must already be destroyed, taken or relocated, whole or, if destroying it whole would only destroy its components, by its remaining Non-Copy components under the same rule (SPEC §5.6). |
 | `unsafe initialize<T>(storage: raw/T, value: T) -> ()` | Moves `value` into a Place of `T` at `storage`, an existing one or, in raw storage, a new one, destroying nothing. The write meets the raw access conditions: `storage` is live, aligned and writable, the Place lies within its provenance, and no live Loan conflicts. The Place holds no value, and no Initialized Place other than its ancestors holds any of its bytes (SPEC §5.2, §5.2.1). |
 | `unsafe slice<T>(storage: raw/T, length: isize) -> Slice<T>{origin s}` | Forms a shared Slice of `length` elements at `storage` without reading them; `s` is fixed by the caller's expected Type and has a fresh anchor (SPEC §5.2.2). A positive length requires a nonnull, aligned `storage` with `length * stride(T)` fitting in `isize`, such that each `storage[i]` below `length` designates a distinct Place that holds a complete, valid value or belongs to a `noinit` array, and no element is written for `s`; a zero length accepts any storage. |
+| `unsafe lend<T>(storage: raw/T) -> Raw.Ref<T>{origin s}` | Keeps `storage` as a pointer into storage that is borrowed for `s` and only read; `s` is fixed by the caller's expected Type and has a fresh anchor (SPEC §5.2.2). It reads nothing and accepts any pointer, null included. Nothing writes, for `s`, a Place that is read through the result, and each such Place holds a complete value when it is read (SPEC §5.6). |
 | `unsafe readVolatile<T>(storage: raw/T) -> T`, where `T is PrimitiveInteger` | Reads the `T` at `storage` with one volatile access (two 8-byte accesses in an unspecified order for `i128` and `u128`), which the compiler never merges, removes, duplicates, splits further or reorders with another volatile access. The read meets the raw access conditions: `storage` is live, aligned for `T` and readable, it holds a valid, initialized value of `T` within its provenance, and no live Loan conflicts (SPEC §5.2.1, §5.6). |
 | `unsafe writeVolatile<T>(storage: raw/T, value: T) -> ()`, where `T is PrimitiveInteger` | Writes `value` to the Place of `T` at `storage` with a volatile access, ordered as `readVolatile`'s; the Place may hold a value or none. The write meets the raw access conditions: `storage` is live, aligned for `T` and writable, the Place lies within its provenance, and no live Loan conflicts (SPEC §5.2.1, §5.6). A volatile access is not atomic. |
+
+`Raw.Ref<T> {origin source}` is a Copy struct that counts as a `ref{source}/T` in every check; its property `pointer: raw/T` gives the pointer, with read authority only. A view over borrowed storage keeps one in place of a `raw/T` and a `Loan`.
 
 Elements are taken and destroyed with `@move` on raw Places (`_ = storage[i]@move`). None of these operations is an environment effect: `allocate` is an allocation and the others are raw accesses.
 

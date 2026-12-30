@@ -274,7 +274,7 @@ public class PatternBindingTest
         var c = Parse($"func f(x: {type}) => match x@move\n    {first} => ()\n    {second} => ()\n    _ => ()");
         Assert.True(c.Bind().IsComplete, Describe(c));
         Assert.Equal(0, Assert.Single(c.Binding.PatternWarnings).CoveringArm);
-        Assert.All(KotoTree.Walk(Plan(c).Syntax.Arms[0].Pattern), p => Assert.False(c.Binding.TryGetEnumConstruction(p, out _)));
+        Assert.All(KotoTree.Walk(Assert.Single(Matches(c)).Arms[0].Pattern), p => Assert.False(c.Binding.TryGetEnumConstruction(p, out _)));
     }
 
     [Theory]
@@ -529,7 +529,7 @@ public class PatternBindingTest
         Assert.Equal(PatternAcquisition.Borrow, binding.Acquisition);
         Assert.Equal(SemanticsKind.Ref, binding.BodySymbol!.Type!.Semantics);
         Assert.Same(BoundType.I32, binding.BodySymbol.Type.Components[0]);
-        Assert.Equal(BindingState.Resolved, plan.Syntax.Arms[0].Body.StateOf());
+        Assert.Equal(BindingState.Resolved, Assert.Single(Matches(c)).Arms[0].Body.StateOf());
     }
 
     // SPEC 15.1.6 (F's C8 ruling 24): a part of a moved Subject is transferred, so the stored reference Moves (it was Copied: the same
@@ -554,7 +554,7 @@ public class PatternBindingTest
         var c = Parse("func f(x: Option<i32>) -> i32 => match x\n    .Some(let n) => n\n    .None => 0");
         Assert.True(c.Bind().IsComplete);
         var plan = Plan(c);
-        var match = plan.Syntax;
+        var match = Assert.Single(Matches(c));
         var oldPattern = match.Arms[0].Pattern;
         var replacement = Parse("func g(x: Option<i32>) => match x\n    .Some(let m) => ()");
         var newPattern = Matches(replacement)[0].Arms[0].Pattern;
