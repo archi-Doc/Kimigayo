@@ -12,7 +12,7 @@ public class GenericCaptureLifecycleTest
     [Theory]
     [InlineData("Option", "let input: Option<string> = .Some(\"owned\")\nlet result = take(input@move)\nmatch result@move\n    .Some(let text) => Console.writeLine(text)\n    .None => $abort(\"option\")", "owned\n")]
     [InlineData("Dictionary", "let input = [1: \"owned\"]\nlet result = take(input@move)\nConsole.writeLine(result[1])", "owned\n")]
-    [InlineData("Object", Item + "let result = take(Kimi.Intrinsics.makeObj(Item.init(1)))\nrequire result.id == 1 else => $abort(\"object\")", "one\n")]
+    [InlineData("Object", Item + "let result = take(Item.init(1)@obj)\nrequire result.id == 1 else => $abort(\"object\")", "one\n")]
     [InlineData("Function", "let text = \"owned\"\nlet input: () -> bool = func [text@move] () => text == \"owned\"\nlet result = take(input@move)\nrequire result() and result() else => $abort(\"function\")", "")]
     [InlineData("Zero", "struct Zero\n    drop => Console.writeLine(\"zero\")\nlet result = take(Zero.init())", "zero\n")]
     public void ConcreteCaptureSubstitutionsPreserveOwningValues(string name, string body, string output)
@@ -22,14 +22,14 @@ public class GenericCaptureLifecycleTest
     [Fact]
     public void RcCaptureTransfersTheCloneWithoutAnotherAllocation()
     {
-        const string Source = Take + Item + "let first = Kimi.Intrinsics.makeRc(Item.init(1))\nlet result = take(Kimi.Intrinsics.clone(first@ref))\nrequire result.id == 1 and first.id == 1 else => $abort(\"rc\")";
+        const string Source = Take + Item + "let first = Item.init(1)@rc\nlet result = take(first@clone)\nrequire result.id == 1 and first.id == 1 else => $abort(\"rc\")";
         NativeAllocationAudit.WriteFixture("GenericCaptureLifecycleRc", Source, 1, 1, 20, "one\n");
     }
 
     [Fact]
     public void AbandonedGenericEnvironmentsDestroyCapturesInReverseOrder()
     {
-        const string Source = Item + "func discard<T, U>(first: T, second: U)\n    let action = func [first@move, second@move] () => ()\n    action()\nlet first: Option<Item> = .Some(Item.init(1))\nlet second = [Kimi.Intrinsics.makeObj(Item.init(2))]\ndiscard(first@move, second@move)\nConsole.writeLine(\"done\")";
+        const string Source = Item + "func discard<T, U>(first: T, second: U)\n    let action = func [first@move, second@move] () => ()\n    action()\nlet first: Option<Item> = .Some(Item.init(1))\nlet second = [Item.init(2)@obj]\ndiscard(first@move, second@move)\nConsole.writeLine(\"done\")";
         ScalarEmissionTest.EmitFixture("GenericCaptureLifecycleReverse", Source, "two\none\ndone\n");
     }
 

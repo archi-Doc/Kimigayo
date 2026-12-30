@@ -38,7 +38,7 @@ public class RawStorageTest
 
     // A holder that writes its Field through an exclusive borrow of its Place (SPEC 5.7 Writing a Field), and a slot for one i32.
     private const string Holder = "struct Holder\n    internal var data: raw{own}/i32\n    public init(slot: raw/i32) => unsafe => self.data = slot\n" +
-        "    public func replace(self: uniq/Self, slot: raw/i32) -> raw/i32\n        unsafe => return Kimi.Intrinsics.exchange(self.data@uniq, with: slot)\n" +
+        "    public func replace(self: uniq/Self, slot: raw/i32) -> raw/i32\n        unsafe => return self.data@exchange(slot)\n" +
         "    drop => unsafe => Raw.release(self.data)\n" +
         "func filled(n: i32) -> raw/i32\n    unsafe\n        let p = Raw.allocate<i32>(1)\n        Raw.initialize(p, n)\n        return p\n";
 
@@ -354,10 +354,10 @@ public class RawStorageTest
     // The exclusive borrow, on the same paths.
     [InlineData("()", "let w = b.data@uniq", "UnsafeBlockRequired_Kd: b.data@uniq")]
     [InlineData("()", "let w = (b.data)@uniq", "UnsafeBlockRequired_Kd: (b.data)@uniq")]
-    [InlineData("()", "_ = Kimi.Intrinsics.exchange(b.data@(uniq/raw/u8), with: null)", "UnsafeBlockRequired_Kd: b.data@(uniq/raw/u8)")]
+    [InlineData("()", "let w = b.data@(uniq/raw/u8)", "UnsafeBlockRequired_Kd: b.data@(uniq/raw/u8)")]
     [InlineData("()", "let w: i32 = b.data@uniq", "TypeMismatch_Kd: b.data@uniq | UnsafeBlockRequired_Kd: b.data@uniq")] // Two failures of one node (SPEC 23.1.2).
-    [InlineData("()\nfunc put(h: uniq/Block, k: uniq/Block)\n    Kimi.Intrinsics.swap(h@follow.data@uniq, k@follow.data@uniq)", "()", "UnsafeBlockRequired_Kd: h@follow.data@uniq | UnsafeBlockRequired_Kd: k@follow.data@uniq")]
-    [InlineData("()\nfunc put(p: raw/Block)\n    _ = Kimi.Intrinsics.exchange((*p).data@uniq, with: null)", "()", "UnsafeBlockRequired_Kd: (*p).data@uniq | UnsafeBlockRequired_Kd: *p")]
+    [InlineData("()\nfunc put(h: uniq/Block, k: uniq/Block)\n    h@follow.data@swap(k@follow.data@uniq)", "()", "UnsafeBlockRequired_Kd: h@follow.data@swap | UnsafeBlockRequired_Kd: k@follow.data@uniq")]
+    [InlineData("()\nfunc put(p: raw/Block)\n    _ = (*p).data@exchange(null)", "()", "UnsafeBlockRequired_Kd: (*p).data@exchange | UnsafeBlockRequired_Kd: *p")]
     [InlineData("()\nstruct M\n    internal var data: raw{own}/u8\n    public init() => self.data = null\n    drop\n        let w = self.data@uniq", "()", "UnsafeBlockRequired_Kd: self.data@uniq")]
     [InlineData("()\nfunc pick<s/T>(w: s/T)\n    s is ref or uniq\n    var c = Block.init()\n    _ = c.data@s", "()", "UnsafeBlockRequired_Kd: c.data@s")]
     // A `uniq` match binding of a payload element that is a layer, of a local's `c@uniq` and a parameter's `uniq/Cell`; the other
@@ -390,9 +390,9 @@ public class RawStorageTest
     [InlineData("()", "let g = func (h: uniq/Block, r: raw/u8)\n        unsafe => h@follow.data = r")]
     [InlineData("()\nstruct N\n    internal var data: raw{own}/u8\n    public init() => self.data = null\nfunc bump()\n    var n = N.init()\n    unsafe => n.data += 1", "()")]
     [InlineData("()", "unsafe\n        let w = b.data@uniq\n        w@follow = fresh")]
-    [InlineData("()", "unsafe => _ = Kimi.Intrinsics.exchange(b.data@(uniq/raw/u8), with: fresh)")]
-    [InlineData("()\nfunc put(h: uniq/Block, k: uniq/Block)\n    unsafe => Kimi.Intrinsics.swap(h@follow.data@uniq, k@follow.data@uniq)", "()")]
-    [InlineData("()\nfunc put(p: raw/Block)\n    unsafe => _ = Kimi.Intrinsics.exchange((*p).data@uniq, with: null)", "()")]
+    [InlineData("()", "unsafe => _ = b.data@(uniq/raw/u8)")]
+    [InlineData("()\nfunc put(h: uniq/Block, k: uniq/Block)\n    unsafe => h@follow.data@swap(k@follow.data@uniq)", "()")]
+    [InlineData("()\nfunc put(p: raw/Block)\n    unsafe => _ = (*p).data@exchange(null)", "()")]
     [InlineData("()\nfunc pick<s/T>(w: s/T)\n    s is ref or uniq\n    var c = Block.init()\n    unsafe => _ = c.data@s", "()")]
     [InlineData("()\nfunc f(c: uniq/Cell, q: raw/u8)\n    unsafe\n        match c\n            Cell.Some(let p) => p@follow = q\n            Cell.Two(let p, _) => p@follow = q\n            Cell.None => ()", "()")]
     public void AnOwningLayerIsWrittenAndLentExclusivelyInAnUnsafeContext(string construction, string use)
@@ -451,8 +451,8 @@ public class RawStorageTest
     [InlineData("RawOriginLegacyCaseFollow", "enum Cell\n    Some(raw{own}/u8)\n    None\npublic func main()\n    let c = Cell.Some(null)\n    let p: raw/u8 = match c@ref\n        Cell.Some(let q) => q@follow\n        Cell.None => null\n    require p == null else => $abort(\"follow\")\n    Console.writeLine(\"CaseFollow\")", "CaseFollow\n")]
     // SPEC 5.7 Writing a Field: an exclusive borrow of an owning Field and of an owning payload element, in an unsafe context.
     [InlineData("RawOriginHolderExchange", Holder + "public func main()\n    var a = Holder.init(filled(1))\n    let old = a.replace(filled(2))\n    unsafe\n        require *old == 1 and *a.data == 2 else => $abort(\"exchange\")\n        Raw.release(old)\n    Console.writeLine(\"HolderExchange\")", "HolderExchange\n")]
-    [InlineData("RawOriginHolderSwap", Holder + "public func main()\n    var a = Holder.init(filled(1))\n    var b = Holder.init(filled(2))\n    unsafe\n        Kimi.Intrinsics.swap(a.data@uniq, b.data@uniq)\n        require *a.data == 2 and *b.data == 1 else => $abort(\"swap\")\n    Console.writeLine(\"HolderSwap\")", "HolderSwap\n")]
-    [InlineData("RawOriginHolderPayload", Holder + "enum Slot\n    Full(raw{own}/i32, i32)\n    Empty\nfunc take(s: uniq/Slot) -> raw/i32\n    unsafe\n        return match s\n            Slot.Full(let p, _) => Kimi.Intrinsics.exchange(p, with: null)\n            Slot.Empty => null\npublic func main()\n    unsafe\n        var s = Slot.Full(filled(3), 1)\n        let p = take(s@uniq)\n        require *p == 3 and take(s@uniq) == null else => $abort(\"payload\")\n        Raw.release(p)\n    Console.writeLine(\"HolderPayload\")", "HolderPayload\n")]
+    [InlineData("RawOriginHolderSwap", Holder + "public func main()\n    var a = Holder.init(filled(1))\n    var b = Holder.init(filled(2))\n    unsafe\n        a.data@swap(b.data@uniq)\n        require *a.data == 2 and *b.data == 1 else => $abort(\"swap\")\n    Console.writeLine(\"HolderSwap\")", "HolderSwap\n")]
+    [InlineData("RawOriginHolderPayload", Holder + "enum Slot\n    Full(raw{own}/i32, i32)\n    Empty\nfunc take(s: uniq/Slot) -> raw/i32\n    unsafe\n        return match s\n            Slot.Full(let p, _) => p@follow@exchange(null)\n            Slot.Empty => null\npublic func main()\n    unsafe\n        var s = Slot.Full(filled(3), 1)\n        let p = take(s@uniq)\n        require *p == 3 and take(s@uniq) == null else => $abort(\"payload\")\n        Raw.release(p)\n    Console.writeLine(\"HolderPayload\")", "HolderPayload\n")]
     public void RawOriginsGenerate(string name, string source, string stdout)
         => ScalarEmissionTest.EmitFixture(name, source.Replace("{0}", "()", StringComparison.Ordinal).Replace("{1}", "()", StringComparison.Ordinal), stdout);
 

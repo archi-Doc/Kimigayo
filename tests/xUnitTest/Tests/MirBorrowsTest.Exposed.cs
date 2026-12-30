@@ -3141,7 +3141,7 @@ public sealed partial class MirBorrowsTest
                 let s = RS.init(r: kk@ref, n: 3)
                 var b: i32 = 0
                 var res: Result<uniq/i32, u64> = .Err(s.n)
-                let old = Kimi.Intrinsics.exchange(res@uniq, with: mk(b@uniq))
+                let old = res@exchange(mk(b@uniq))
                 match old@move
                     .Ok(_) => return 0
                     .Err(let e)
@@ -3162,7 +3162,7 @@ public sealed partial class MirBorrowsTest
                 let s = RS.init(r: kk@ref, n: 3)
                 var b: i32 = 0
                 var res: Result<uniq/i32, u64> = .Err(s.n)
-                let old = Kimi.Intrinsics.exchange(res@uniq, with: mk(b@uniq))
+                let old = res@exchange(mk(b@uniq))
                 match old@move
                     .Ok(_) => return 0
                     .Err(let e)
@@ -3184,7 +3184,7 @@ public sealed partial class MirBorrowsTest
                 let s = RS.init(r: kk@ref, n: 3)
                 var b: i32 = 0
                 var res: Result<uniq/i32, u64> = .Err(s.n)
-                var old = Kimi.Intrinsics.exchange(res@uniq, with: mk(b@uniq))
+                var old = res@exchange(mk(b@uniq))
                 if c => old = .Err(5)
                 match old@move
                     .Ok(_) => return 0
@@ -3287,7 +3287,7 @@ public sealed partial class MirBorrowsTest
                 keep(w@raw@raw/(raw/u8), spare)
                 var b: i32 = 0
                 var res: Result<uniq/i32, u64> = .Err(w)
-                let old = Kimi.Intrinsics.exchange(res@uniq, with: mk(b@uniq))
+                let old = res@exchange(mk(b@uniq))
                 match old@move
                     .Ok(_) => return 0
                     .Err(let e)
@@ -3306,7 +3306,7 @@ public sealed partial class MirBorrowsTest
                 keep(w@raw@raw/(raw/u8), spare)
                 var b: i32 = 0
                 var res: Result<uniq/i32, u64> = .Err(w)
-                var old = Kimi.Intrinsics.exchange(res@uniq, with: mk(b@uniq))
+                var old = res@exchange(mk(b@uniq))
                 if c => old = .Err(5)
                 match old@move
                     .Ok(_) => return 0

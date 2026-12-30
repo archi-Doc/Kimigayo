@@ -14,10 +14,10 @@ public sealed partial class OriginRowsTest
     private const string Destructors = "struct Buffer\n    public var n: i32 = 0\n    public init() => ()\n" +
         "struct Holder {origin a}\n    public var buffer: Buffer\n    public var view: ref{a}/Buffer\n" +
         "    public init(other: ref{a}/Buffer)\n        self.buffer = Buffer.init()\n        self.view = other\n" +
-        "    drop\n        let old = Kimi.Intrinsics.exchange(self.view@uniq, with: self.buffer@ref)\n" +
+        "    drop\n        let old = self.view@exchange(self.buffer@ref)\n" +
         "struct Holder2 {origin a}\n    public var buffer: Buffer\n    public var view: ref{a}/Buffer\n" +
         "    public init(other: ref{a}/Buffer)\n        self.buffer = Buffer.init()\n        self.view = other\n" +
-        "    drop\n        let whole = self@ref\n        let k = Kimi.Intrinsics.exchange(self.view@uniq, with: whole.buffer@ref)\n";
+        "    drop\n        let whole = self@ref\n        let k = self.view@exchange(whole.buffer@ref)\n";
 
     // A guard candidate's Borrow stored into a fixed Origin (2a0-D's rv/guard-annot).
     private const string Guard = "func keep(slot: uniq/ref{origin a}/i32, value: ref{a}/i32) -> bool\n    slot@follow = value\n    return true\n" +

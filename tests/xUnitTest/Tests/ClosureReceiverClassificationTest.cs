@@ -89,9 +89,9 @@ public class ClosureReceiverClassificationTest
         "struct ObjCell\n    public var value: i32 = 1\n    public func put(self: objuniq/Self, n: i32)\n        let p = self@follow@uniq\n        p.value = n\n" +
         "    public func set(self: uniq/Self, n: i32) => self.value = n\n" +
         "open struct Base\n    public var value: i32\n    protected init(value: i32) => self.value = value\n    public func look(self: ref/Self) -> i32 => self.value\n" +
-        "struct Leaf: Base\n    public init(): base(10) => ()\nfunc make() -> obj/Leaf => Kimi.Intrinsics.makeObj(Leaf.init())\n" +
+        "struct Leaf: Base\n    public init(): base(10) => ()\nfunc make() -> obj/Leaf => Leaf.init()@obj\n" +
         "public func main() -> ()\n    let n = 7\n    let t = (1, 2)\n    let fa: [2 of i32] = [1, 2]\n    var c = Counter.init()\n    let r = c@uniq\n" +
-        "    var a: Array<Counter> = []\n    var x = 1\n    var u: Array<uniq/i32> = []\n    u.append(x@uniq)\n    var o = Kimi.Intrinsics.makeObj(ObjCell.init())\n" +
+        "    var a: Array<Counter> = []\n    var x = 1\n    var u: Array<uniq/i32> = []\n    u.append(x@uniq)\n    var o = ObjCell.init()@obj\n" +
         "    var ol = make()\n    var other = make()\n    let q = other@objuniq\n    var items: Array<i32> = [1, 2]\n    let view = items@uniq\n" +
         "    var option: Option<i32> = .Some(1)\n    let ov = option@uniq\n    let owned: Array<i32> = [1]\n    let oo: Option<i32> = .Some(2)\n    var y = 1\n" +
         "    let p = y@raw\n    var more: Array<i32> = [1, 2]\n    var span = more.indices\n    let rv = span@uniq\n    let meter = Counter.init()\n" +
@@ -353,7 +353,7 @@ public class ClosureReceiverClassificationTest
     // Reborrow is contained in the call's receiver, which `{r}` does not prove. Each row: the records.
     [Theory]
     [InlineData("    var n: i32 = 1\n    let r = n@uniq\n", "uniq{r}/i32")]
-    [InlineData("    var o = Kimi.Intrinsics.makeObj(P.init())\n    let r = o@objuniq\n", "objuniq{r}/P")]
+    [InlineData("    var o = P.init()@obj\n    let r = o@objuniq\n", "objuniq{r}/P")]
     public void AFittingFixedExpectedTypeReborrowsACapturedExclusiveReference(string head, string type)
     {
         var source = "struct P\n    public var x: i32 = 0\n    public init() => ()\npublic func main() -> ()\n" + head +
@@ -382,25 +382,25 @@ public class ClosureReceiverClassificationTest
     // analysis's located Unsupported_Kd at the call), moving the handle while the result lives is A5's ComparisonLoanConflict_Kd at
     // `h@move`'s `h` (`at` in `context`).
     [Theory]
-    [InlineData("let count = 0\nvar next = func [var count] () -> i32\n    count += 1\n    return count\nlet h = Kimi.Intrinsics.makeRc(next@move)\nlet a = h()", "SharedPathAccess_Kd", "h", "The call is Exclusive (SPEC 7.7.3)", true)]
-    [InlineData("let count = 0\nvar next = func [var count] () -> i32\n    count += 1\n    return count\nlet h = Kimi.Intrinsics.makeArc(next@move)\nlet a = h()", "SharedPathAccess_Kd", "h", "The call is Exclusive (SPEC 7.7.3)", true)]
-    [InlineData("let count = 0\nvar next = func [var count] () -> i32\n    count += 1\n    return count\nlet h = Kimi.Intrinsics.makeRc(next@move)\nlet a = h@follow()", "SharedPathAccess_Kd", "h@follow", "The call is Exclusive (SPEC 7.7.3)", true)]
-    [InlineData("let count = 0\nvar next = func [var count] () -> i32\n    count += 1\n    return count\nvar o = Kimi.Intrinsics.makeObj(next@move)\nlet v = o@objref\nlet a = v()", "SharedPathAccess_Kd", "v", "The call is Exclusive (SPEC 7.7.3)", false)]
-    [InlineData("let count = 0\nvar next = func [var count] () -> i32\n    count += 1\n    return count\nvar h = Kimi.Intrinsics.makeObj(next@move)\nlet u = h@objuniq\nlet r = u@ref\nlet a = r@follow()", "SharedPathAccess_Kd", "r@follow", "The call is Exclusive (SPEC 7.7.3)", false)]
+    [InlineData("let count = 0\nvar next = func [var count] () -> i32\n    count += 1\n    return count\nlet h = next@move@rc\nlet a = h()", "SharedPathAccess_Kd", "h", "The call is Exclusive (SPEC 7.7.3)", true)]
+    [InlineData("let count = 0\nvar next = func [var count] () -> i32\n    count += 1\n    return count\nlet h = next@move@arc\nlet a = h()", "SharedPathAccess_Kd", "h", "The call is Exclusive (SPEC 7.7.3)", true)]
+    [InlineData("let count = 0\nvar next = func [var count] () -> i32\n    count += 1\n    return count\nlet h = next@move@rc\nlet a = h@follow()", "SharedPathAccess_Kd", "h@follow", "The call is Exclusive (SPEC 7.7.3)", true)]
+    [InlineData("let count = 0\nvar next = func [var count] () -> i32\n    count += 1\n    return count\nvar o = next@move@obj\nlet v = o@objref\nlet a = v()", "SharedPathAccess_Kd", "v", "The call is Exclusive (SPEC 7.7.3)", false)]
+    [InlineData("let count = 0\nvar next = func [var count] () -> i32\n    count += 1\n    return count\nvar h = next@move@obj\nlet u = h@objuniq\nlet r = u@ref\nlet a = r@follow()", "SharedPathAccess_Kd", "r@follow", "The call is Exclusive (SPEC 7.7.3)", false)]
     [InlineData("func call<F>(v: rc/F) -> i32\n    F is Callable<uniq, () -> i32> and ObjectPayload and Sealed\n    return v()\n()", "SharedPathAccess_Kd", "v", "The call is Exclusive (SPEC 7.7.3)", true)]
-    [InlineData("let count = 0\nvar next = func [var count] () -> i32\n    count += 1\n    return count\nlet o = Kimi.Intrinsics.makeObj(next@move)\nlet a = o()", "InvalidAssignment_Kd", "o", "The call is Exclusive (SPEC 7.7.3)", false)]
-    [InlineData("let count = 0\nvar next = func [var count] () -> i32\n    count += 1\n    return count\nvar o = Kimi.Intrinsics.makeObj(next@move)\nlet outer = func [var o@move] () -> i32 => o@follow()\nlet a = outer()", "InvalidAssignment_Kd", "outer", "The call is Exclusive (SPEC 7.7.3)", false)]
-    [InlineData("let text = \"abc\"\nlet h = Kimi.Intrinsics.makeArc(func [text@move] () -> string => text@move)\nlet a = h()", "SharedPathAccess_Kd", "h", "The call is Consuming (SPEC 7.7.3)", true)]
-    [InlineData("let n: i32 = 4\nlet h = Kimi.Intrinsics.makeRc(func [n] () -> i32 => n@move)\nlet a = h()", "SharedPathAccess_Kd", "h", "The call is Consuming (SPEC 7.7.3)", true)]
-    [InlineData("let text = \"abc\"\nvar h = Kimi.Intrinsics.makeObj(func [text@move] () -> string => text@move)\nlet a = h()", "InvalidAssignment_Kd", "h", "The call is Consuming (SPEC 7.7.3)", false)]
-    [InlineData("let text = \"abc\"\nvar h = Kimi.Intrinsics.makeObj(func [text@move] () -> string => text@move)\nlet u = h@objuniq\nlet a = u()", "InvalidAssignment_Kd", "u", "The call is Consuming (SPEC 7.7.3)", false)]
+    [InlineData("let count = 0\nvar next = func [var count] () -> i32\n    count += 1\n    return count\nlet o = next@move@obj\nlet a = o()", "InvalidAssignment_Kd", "o", "The call is Exclusive (SPEC 7.7.3)", false)]
+    [InlineData("let count = 0\nvar next = func [var count] () -> i32\n    count += 1\n    return count\nvar o = next@move@obj\nlet outer = func [var o@move] () -> i32 => o@follow()\nlet a = outer()", "InvalidAssignment_Kd", "outer", "The call is Exclusive (SPEC 7.7.3)", false)]
+    [InlineData("let text = \"abc\"\nlet h = (func [text@move] () -> string => text@move)@arc\nlet a = h()", "SharedPathAccess_Kd", "h", "The call is Consuming (SPEC 7.7.3)", true)]
+    [InlineData("let n: i32 = 4\nlet h = (func [n] () -> i32 => n@move)@rc\nlet a = h()", "SharedPathAccess_Kd", "h", "The call is Consuming (SPEC 7.7.3)", true)]
+    [InlineData("let text = \"abc\"\nvar h = (func [text@move] () -> string => text@move)@obj\nlet a = h()", "InvalidAssignment_Kd", "h", "The call is Consuming (SPEC 7.7.3)", false)]
+    [InlineData("let text = \"abc\"\nvar h = (func [text@move] () -> string => text@move)@obj\nlet u = h@objuniq\nlet a = u()", "InvalidAssignment_Kd", "u", "The call is Consuming (SPEC 7.7.3)", false)]
     [InlineData("func call(r: ref/(() -> i32)) -> i32 => 1\nlet n: i32 = 4\nlet f = func [n] () -> i32 => n@move\nlet r = f@ref\nlet a = r()", "InvalidAssignment_Kd", "r", "The call is Consuming (SPEC 7.7.3)", false)]
-    [InlineData("let n: i32 = 4\nlet h = Kimi.Intrinsics.makeRc(func [n] () => n@ref)\nlet r = h()\nlet moved = h@move\nrequire r@follow == 4 else => $abort(\"result\")", "ComparisonLoanConflict_Kd", "h", null, false, "h@move")]
-    [InlineData("let n: i32 = 4\nlet h = Kimi.Intrinsics.makeRc(func [n] () => n@ref)\nlet r = h@follow()\nlet moved = h@move\nrequire r@follow == 4 else => $abort(\"result\")", "ComparisonLoanConflict_Kd", "h", null, false, "h@move")]
+    [InlineData("let n: i32 = 4\nlet h = (func [n] () => n@ref)@rc\nlet r = h()\nlet moved = h@move\nrequire r@follow == 4 else => $abort(\"result\")", "ComparisonLoanConflict_Kd", "h", null, false, "h@move")]
+    [InlineData("let n: i32 = 4\nlet h = (func [n] () => n@ref)@rc\nlet r = h@follow()\nlet moved = h@move\nrequire r@follow == 4 else => $abort(\"result\")", "ComparisonLoanConflict_Kd", "h", null, false, "h@move")]
     [InlineData("func call<F>(v: objuniq/F) -> i32\n    F is Callable<uniq, () -> i32> and ObjectPayload\n    return v()\n()", "Unsupported_Kd", "v", null, false)]
-    [InlineData("struct Holder\n    public var callback: rc/(() -> i32)\n    public init(callback: rc/(() -> i32)) => self.callback = callback@move\nfunc call(holder: ref/Holder) -> i32 => holder.callback()\nlet f: () -> i32 = func [] () -> i32 => 7\nlet holder = Holder.init(Kimi.Intrinsics.makeRc(f@move))\nrequire call(holder@ref) == 7 else => $abort(\"field\")", "Unsupported_Kd", "holder.callback", null, false)]
-    [InlineData("func call(r: ref/(rc/(() -> i32))) -> i32 => r@follow()\nlet f: () -> i32 = func [] () -> i32 => 7\nlet h = Kimi.Intrinsics.makeRc(f@move)\nrequire call(h@ref) == 7 else => $abort(\"follow\")", "Unsupported_Kd", "r@follow", null, false)]
-    [InlineData("let f: () -> i32 = func [] () -> i32 => 7\nlet hs = [Kimi.Intrinsics.makeRc(f@move)]\nrequire hs[0]() == 7 else => $abort(\"element\")", "Unsupported_Kd", "hs[0]", null, false)]
+    [InlineData("struct Holder\n    public var callback: rc/(() -> i32)\n    public init(callback: rc/(() -> i32)) => self.callback = callback@move\nfunc call(holder: ref/Holder) -> i32 => holder.callback()\nlet f: () -> i32 = func [] () -> i32 => 7\nlet holder = Holder.init(f@move@rc)\nrequire call(holder@ref) == 7 else => $abort(\"field\")", "Unsupported_Kd", "holder.callback", null, false)]
+    [InlineData("func call(r: ref/(rc/(() -> i32))) -> i32 => r@follow()\nlet f: () -> i32 = func [] () -> i32 => 7\nlet h = f@move@rc\nrequire call(h@ref) == 7 else => $abort(\"follow\")", "Unsupported_Kd", "r@follow", null, false)]
+    [InlineData("let f: () -> i32 = func [] () -> i32 => 7\nlet hs = [f@move@rc]\nrequire hs[0]() == 7 else => $abort(\"element\")", "Unsupported_Kd", "hs[0]", null, false)]
     public void ObjectCalleesSupplyOnlyTheirPayloadAuthority(string source, string code, string at, string? note, bool authority, string? context = null)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -434,7 +434,7 @@ public class ClosureReceiverClassificationTest
     // A closure that calls its captured object's payload exclusively is itself Exclusive.
     [Fact]
     public void AnExclusivePayloadCallMakesTheCaptureExclusive()
-        => ScalarEmissionTest.EmitFixture("ClosureReceiverPayloadFollow", "let count = 0\nvar next = func [var count] () -> i32\n    count += 1\n    return count\nvar o = Kimi.Intrinsics.makeObj(next@move)\nvar outer = func [var o@move] () -> i32 => o@follow()\nrequire outer() == 1 and outer() == 2 else => $abort(\"captured follow\")", string.Empty);
+        => ScalarEmissionTest.EmitFixture("ClosureReceiverPayloadFollow", "let count = 0\nvar next = func [var count] () -> i32\n    count += 1\n    return count\nvar o = next@move@obj\nvar outer = func [var o@move] () -> i32 => o@follow()\nrequire outer() == 1 and outer() == 2 else => $abort(\"captured follow\")", string.Empty);
 
     [Fact]
     public void AScalarReadThroughACapturedExclusiveReferenceIsShared()
