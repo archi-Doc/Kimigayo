@@ -60,7 +60,7 @@ public partial class CallOriginRelationTest
     }
 
     // SPEC 15.6.4 steps 1 and 3, 15.6.1, 8.2.3 (PLAN G4061): a use of a member proves the clauses of its receiver's Type again, over the regions of the local that holds the
-    // value also where the member names no slot of the Type, so nothing opens: a Callable bound, an identity or a Contract's argument leaves its relation to the body, whose
+    // value also where the member names no slot of the Type, so nothing opens: a Callable bound, an identity, a Contract's argument or a path's condition leaves its relation to the body, whose
     // judge refuses a borrow of a local that was put in (-i) and another input's (far-i).
     [Theory]
     [InlineData("let-v", "    let t = Kept.init(f@move, v)\n    return t.run()\n", "")]
@@ -73,6 +73,8 @@ public partial class CallOriginRelationTest
     [InlineData("far-i", "    var t = Kept.init(f@move, v)\n    t.v = far\n    return t.run()\n", "UnprovenOriginRelation_Kd: return t.run()")]
     [InlineData("identity-v", "    var t = Twin.init(v, w)\n    let n = t.count() + t.size\n    return v\n", "")]
     [InlineData("argument-v", "    var t = Desk.init(It.init(v), w)\n    let n = t.count() + t.size\n    return v\n", "")]
+    [InlineData("condition-v", "    var t = Shelf.init(Wrap.init(f@move, v, w))\n    let n = t.count() + t.size\n    return v\n", "")]
+    [InlineData("condition-i", "    var t = Shelf.init(Wrap.init(f@move, v, w))\n    let own = 5\n    t.kept.v = own@ref\n    let n = t.count()\n    return v\n", "UnsatisfiedOriginRelation_Kd: let n = t.count()")]
     public void AMemberOwesTheClausesOfItsReceiversType(string form, string body, string records)
         => CompilationTestHelper.AssertRecordsAtLines(
             form,
@@ -81,6 +83,8 @@ public partial class CallOriginRelationTest
             "struct Twin<A, B>\n    A is B\n" + Pair +
             "contract Reads<X>\n    func read(self: ref/Self, x: X) -> i32\nstruct It {origin a}\n    Self is Reads<ref{a}/i32>\n    public let kept: ref{a}/i32\n    public init(kept: ref{a}/i32) => self.kept = kept\n" +
             "    public func read(self: ref/Self, x: ref{a}/i32) -> i32 => x@follow\nstruct Desk<A, B>\n    A is Reads<B>\n" + Pair +
+            "contract Told\nstruct Wrap<F, X, R>\n    Self is Told when F is Callable<(X) -> R>\n    public let f: F\n    public var v: X\n    public let r: R\n    public init(f: F, v: X, r: R)\n        self.f = f@move\n        self.v = v@move\n        self.r = r@move\n" +
+            "struct Shelf<T>\n    T is Told\n    public var kept: T\n    public computed size: i32\n        get() => 1\n    public init(kept: T) => self.kept = kept@move\n    public func count(self: ref/Self) -> i32 => 2\n" +
             "func use(f: ((ref{origin e}/i32) -> ref{e}/i32), v: ref{e}/i32, w: ref{e}/i32, far: ref{origin b}/i32) -> ref{e}/i32\n" + body + Main,
             records);
 
