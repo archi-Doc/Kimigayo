@@ -361,19 +361,19 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     }
 
     // SPEC 15.6.4, 8.8.2, 8.9.2: what runs for a requirement at a known Self may call what the premises of its conformance's scope state, which the
-    // requirement does not: here to give what a Closure captured, #0, in its result, the last (each other is the same argument at a place of the Type). The premises are a condition of the path, of a base's path or of
+    // requirement does not: here to give what a Closure captured, #0, in its result, the last (each other is the same argument at a place of the Type, which `g` has behind a `ref` alone, so nothing comes there). The premises are a condition of the path, of a base's path or of
     // the evidence that a condition rests on. One member serves every path, so it calls what each of them states, also by another Contract that has the
     // requirement (Left), and nothing where one of two states no callable.
     [Theory]
-    [InlineData("struct W<F, R>\n    Self is Src<R> when F is " + Gives + Holder, "W.init(h@move, n)", "#0>#1 #0>#2 #1>#2")]
+    [InlineData("struct W<F, R>\n    Self is Src<R> when F is " + Gives + Holder, "W.init(h@move, n)", "#0>#2 #1>#2")]
     [InlineData(
         "open struct B<E, G>\n    Self is Src<E> when G is Callable<ref, () -> E>\n    public init() => ()\n    public func get(self: ref/Self) -> E\n        $abort(\"x\")\n" +
         "struct W<F, R>: B<R, F>\n    public var f: F\n    public init(f: F, n: Option<R>): base() => self.f = f@move\n",
         "W.init(h@move, n)",
-        "#0>#1 #0>#2 #1>#2")]
-    [InlineData("struct V<F, R>\n    Self is Src<R> when F is " + Gives + Holder + "struct W<F, R>\n    Self is Src<R> when F is Src<R>\n" + Holder, "W.init(V.init(h@move, n), n)", "#0>#1 #0>#2 #0>#3 #1>#2 #1>#3 #2>#1 #2>#3")]
-    [InlineData("struct W<F, R>\n    Self is Left<R> when F is " + Gives + "    Self is Right<R> when F is " + Gives + Holder, "W.init(h@move, n)", "#0>#1 #0>#2 #1>#2")]
-    [InlineData("struct V<F, R>\n    Self is Left<R> when F is " + Gives + Holder + "struct W<F, R>\n    Self is Left<R> when F is Src<R>\n    Self is Right<R> when F is Left<R>\n" + Holder, "W.init(V.init(h@move, n), n)", "#0>#1 #0>#2 #0>#3 #1>#2 #1>#3 #2>#1 #2>#3")]
+        "#0>#2 #1>#2")]
+    [InlineData("struct V<F, R>\n    Self is Src<R> when F is " + Gives + Holder + "struct W<F, R>\n    Self is Src<R> when F is Src<R>\n" + Holder, "W.init(V.init(h@move, n), n)", "#0>#3 #1>#3 #2>#3")]
+    [InlineData("struct W<F, R>\n    Self is Left<R> when F is " + Gives + "    Self is Right<R> when F is " + Gives + Holder, "W.init(h@move, n)", "#0>#2 #1>#2")]
+    [InlineData("struct V<F, R>\n    Self is Left<R> when F is " + Gives + Holder + "struct W<F, R>\n    Self is Left<R> when F is Src<R>\n    Self is Right<R> when F is Left<R>\n" + Holder, "W.init(V.init(h@move, n), n)", "#0>#3 #1>#3 #2>#3")]
     [InlineData("struct W<F, R>\n    Self is Left<R> when F is " + Gives + "    Self is Right<R>\n" + Holder, "W.init(h@move, n)", "#1>#2")]
     public void WhatRunsMayCallWhatItsConformanceStates(string declarations, string made, string edges)
     {
@@ -434,7 +434,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     {
         foreach (var n in new[] { 1, 8, 32, 40 })
         {
-            string[] requirements = [.. Enumerable.Range(0, n).Select(static i => $"    func r{i}(self: uniq/Self, {(i % 2 == 0 ? "e: E" : "h: (E) -> ref{static}/i32")}) -> ()\n")];
+            string[] requirements = [.. Enumerable.Range(0, n).Select(static i => $"    func r{i}(self: uniq/Self, {(i % 2 == 0 ? "e: E" : "h: (E) -> ref{static}/i32, o: uniq/E")}) -> ()\n")];
             var contracts = chain ? string.Concat(Enumerable.Range(0, n).Select(i => $"contract C{i}<E>{(i + 1 < n ? $": C{i + 1}<E>" : string.Empty)}\n{requirements[i]}")) : $"contract C0<E>\n{string.Concat(requirements)}";
             var members = string.Concat(requirements.Select(static x => $"    public {x[4..^1].Replace("E", "ref{c}/i32", StringComparison.Ordinal)} => ()\n"));
             var (c, body) = Built($"{contracts}struct Tab {{origin c}}\n    Self is C0<ref{{c}}/i32>\n    public var at: ref{{c}}/i32\n    public init(at: ref{{c}}/i32) => self.at = at\n{members}" +
@@ -450,7 +450,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
             }
 
             var (rows, work) = Ask(asked);
-            Assert.StartsWith(n == 1 ? "#1>Input #0>Input #0>#1" : "#1>Input #1>#0 #0>Input #0>#1", rows, StringComparison.Ordinal); // `h` is given what Self holds.
+            Assert.StartsWith(n == 1 ? "#1>Input #0>Input #0>#1" : "#1>Input #1>#0 #0>Input #0>#1", rows, StringComparison.Ordinal); // `o` is given what Self holds; `h`, a Function value, would keep nothing of it (DECISIONS Q130).
             Assert.Equal(rows, Ask(asked.Reverse()).Rows);
             var handed = asked.Sum(x => c.Types.Handed(x).Length);
             Assert.True(work <= 2 * handed, $"{n}: {work} of {handed}");
