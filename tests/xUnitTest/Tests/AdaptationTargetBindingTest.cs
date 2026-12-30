@@ -110,7 +110,7 @@ public class AdaptationTargetBindingTest
     // represents yet but for owner, where `s/U` is U (13.5.5, Q-1482: ctv, mctr and n2m are accepted, cti and n2mi are the relation's
     // record). For another one (PLAN G1696, G1008: its result `s/U` would mismatch the head at a fit) its omission is the guard's located
     // Unsupported_Kd at the target until G1696 or G1008 lands: ctra and nest (V; nest's acceptance is withdrawn by B's ruling on U8's ctv fix). A static initializer's target is
-    // an AdaptationTarget too, so s3, s4c and sb (its static stores a Borrow, 11.8) are accepted, and an object target's omission there is the row's located
+    // a Given row too, so s3, s4c and sb (its static stores a Borrow, 11.8) are accepted, and an object target's omission there is the row's located
     // Unsupported_Kd, as in every other context (sobj V; sobjw writes the Origin and is accepted; G203 (1)'s object row). Per case
     // (8.15.2), a case without an operation is the case route's TypeMismatch_Kd at the conversion, and the definition proof owes no
     // MissingOriginBinding_Kd for the target's omission, which 15.4.2 completes From the operand (n2r, n2ro, n2r2, n2mr). A target that

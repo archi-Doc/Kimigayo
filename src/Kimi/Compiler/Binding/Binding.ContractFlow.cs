@@ -146,7 +146,7 @@ public sealed partial class Binding
             return flow; // One node relates to itself alone: no premise and no callable is asked.
         }
 
-        var known = new List<HandedCallable>();
+        var known = new List<(HandedCallable Callable, CallableFlow Places)>();
         var unseen = new List<(HandedCallable Callable, CallableFlow Places)>();
         for (var i = 0; i < callables.Length; i++)
         {
@@ -158,7 +158,7 @@ public sealed partial class Binding
             }
             else if (callables[i].Nodes.Length >= 2)
             {
-                known.Add(handed[i]);
+                known.Add((handed[i], callables[i]));
             }
         }
 
@@ -1680,7 +1680,7 @@ internal sealed class ContractFlow
 
     /// <summary>Gets or sets the callables that the contract hands its body, as its Types name them, those whose own contract is known apart, with the
     /// reading they are in, until they are asked for (<see cref="TyCtxt.Handed(ContractFlow)"/>).</summary>
-    internal (Binding.HandedCallable[] Known, (Binding.HandedCallable Callable, CallableFlow Places)[] Unseen, Binding.RetentionView View)? Unread { get; set; }
+    internal ((Binding.HandedCallable Callable, CallableFlow Places)[] Known, (Binding.HandedCallable Callable, CallableFlow Places)[] Unseen, Binding.RetentionView View)? Unread { get; set; }
 
     /// <summary>Gets or sets the same, once asked for.</summary>
     internal HandedCall[] Handed { get; set; } = [];

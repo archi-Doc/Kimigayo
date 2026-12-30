@@ -213,7 +213,7 @@ public sealed partial class Binding
     }
 
     // Terminates on every table (design R4.1): from a Type of a class ClassForm descends only into its Member's components (an original
-    // `s/T` has none), each a class graph edge: from a class with a finite expansion they lead to classes that ended before it
+    // `s/T`'s is its target, as IdentityClasses.Component reads it), each a class graph edge: from a class with a finite expansion they lead to classes that ended before it
     // (EndClasses), and one without, on a cycle, has no Member here (ListedRoot); a class met again within one formation is the table's broken contract (InternalInvariant_Kd).
     private BoundType ClassForm(BoundType type, IdentityClasses classes)
     {
@@ -259,17 +259,18 @@ public sealed partial class Binding
 
     // A Type rebuilt over its parts' forms: a projection's subject by its class key (SPEC 8.3.3: the expansion never enters a
     // projection's subject), every other component and BU-60's held context by ClassForm. It prepares no storage (PLAN G4006): a storage
-    // walk normalizes a Field's Type through here, and a reader of the formed Type's storage asks for it.
+    // walk normalizes a Field's Type through here, and a reader of the formed Type's storage asks for it. An original `s/T`, interned
+    // without a component, is `s` applied to its target (8.1.2, 8.2.3): under `T is X` its form is `s{o}/X`, of its own outer Origin.
     private BoundType FormParts(BoundType type, IdentityClasses classes)
     {
-        var count = type.Components.Count;
+        var count = IdentityClasses.Arity(type);
         var components = this.RentTypes(count);
         try
         {
             var changed = false;
             for (var i = 0; i < count; i++)
             {
-                var part = type.Components[i];
+                var part = IdentityClasses.Component(type, i);
                 components[i] = i == 0 && type.Kind == BoundTypeKind.AssociatedProjection ? this.ClassKey(part, classes) : this.ClassForm(part, classes);
                 changed |= !ReferenceEquals(components[i], part);
             }
@@ -281,7 +282,9 @@ public sealed partial class Binding
                 return type;
             }
 
-            return this.WithContext(this.types.Rebuild(type, components.AsSpan(0, count), type.Origin, (BoundOrigin[])type.OriginArguments), context);
+            return type.Components.Count < count
+                ? this.PairApplication(type.Symbol!, components[0], this.OuterOrigin(type))
+                : this.WithContext(this.types.Rebuild(type, components.AsSpan(0, count), type.Origin, (BoundOrigin[])type.OriginArguments), context);
         }
         finally
         {
