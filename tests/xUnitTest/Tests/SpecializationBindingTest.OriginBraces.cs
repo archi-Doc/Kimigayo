@@ -119,6 +119,9 @@ public partial class SpecializationBindingTest
     [InlineData(Static + "func g<T>(t: T, x: V{static}) -> V{static} => x\nspecialize func g<i32>(t: i32, x: V{static}) -> Q{static}.(C).Item => x", "")]
     [InlineData(Static + "func g<T>(t: T, x: V{origin p}) -> V{p}\n    p outlives static\n    static outlives p\n    return x\nspecialize func g<i32>(t: i32, x: V) -> Q{p}.(C).Item => x", "")]
     [InlineData(Static + "func g<T>(t: T, x: V{origin p}, y: i32) -> V{p} => x\nspecialize func g<i32>(t: i32, x: V, y: i64) -> Q{p}.(C).Item => $abort(\"no\")", "SpecializationInputMismatch_Kd 13:17 g<i32>(t: i32, x: V, y: i64) -> Q{p}.(C).Item => $abort(\"no\")")]
+    // SPEC 23.1.2 (PLAN G3782): the original's input whose own Type failed gives the header nothing to restate, as its failed result does; the body keeps its errors.
+    [InlineData(View + "contract C\n    associate Item\nstruct Q\n    Self is C\n    associate Item is W\nfunc g<T>(t: T, x: Q.(C).Item, a: ref{origin p}/i32, b: ref/i32) -> ref{p}/i32 => a\nspecialize func g<i32>(t: i32, x: Q.(C).Item, a: ref/i32, b: ref/i32) -> ref/i32 => b", "UnresolvedBinding_Kd 7:23 W | UnprovenOriginRelation_Kd 9:85 b")]
+    [InlineData(View + "contract C\n    associate Item\nstruct Q\n    Self is C\nfunc g<T>(t: T, x: Q.(C).Item) -> i32 => 0\nspecialize func g<i32>(t: i32, x: Q.(C).Item) -> i32 => 1", "AssociatedTypeInferenceFailed_Kd 6:5 Self is C, C.Item")]
     public void AHeaderIsItsOriginalsContract(string program, string records) => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program + "\npublic func main() => ()\n")));
 
     // SPEC 8.13.2, 15.6.1: a header's projection adds no premise, to its own Types or to the body: what it needs follows from what the original writes, which is
