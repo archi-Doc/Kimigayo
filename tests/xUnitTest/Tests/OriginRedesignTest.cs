@@ -25,6 +25,22 @@ public partial class OriginRedesignTest
     private const string ItemWithLength = "struct G<T>\n    public var n: i32 = 0\n    public func put3<U, length N>(self: ref/Self, u: ref/U, a: ref/[N of U], gi: ref/G<i32>, gu: ref/G<U>, n: ref/i32, a2: ref/[2 of i32])\n        let g = G<U>.put3<i32, 2>\n";
     private const string ItemInNestedType = "struct O<T>\n    public struct G\n        public var n: i32 = 0\n        public func put2<U>(self: ref/Self, u: ref/U, gi: ref/O<i32>.G, gu: ref/O<U>.G, n: ref/i32)\n            let g = O<U>.G.put2<i32>\n";
     private const string ItemOfOriginType = "struct H<T> {origin a}\n    let v: ref{a}/i32\n    public func put2<U>(self: ref/Self, u: ref/U, hi: ref/H<i32>, hu: ref/H<U>, n: ref/i32)\n        let g = H<U>.put2<i32>\n";
+    private const string NestedInputs =
+        "func greet(name: Option<ref/string>)\n    match name\n        .Some(let n) => Console.writeLine(\"hello \\(n@follow)\")\n        .None => Console.writeLine(\"hello guest\")\n" +
+        "func total(prices: ref/Array<ref/i32>) -> i32\n    var sum = 0\n    for price in prices@follow => sum += price@follow@follow\n    return sum\n" +
+        "func area(size: (ref/i32, ref/i32)) -> i32 => size.0@follow * size.1@follow\n" +
+        "contract Sink\n    func take(self: uniq/Self, item: Option<ref/i32>)\n" +
+        "struct Cart\n    Self is Sink\n    public var sum: i32 = 0\n    public init() => ()\n    public func take(self: uniq/Self, item: Option<ref/i32>)\n        match item\n            .Some(let v) => self.sum += v@follow\n            .None => self.sum += 100\n" +
+        "func fill<S>(sink: uniq/S, item: Option<ref/i32>)\n    S is Sink\n    sink.take(item)\n    sink.take(.None)\n" +
+        "open struct Shape\n    public init() => ()\n    public virtual func size(self: objref/Self, at: Option<ref/i32>) -> i32 => 0\n" +
+        "struct Circle : Shape\n    public init() : base() => ()\n    override func size(self: objref/Self, at: Option<ref/i32>) -> i32\n        return match at\n            .Some(let v) => v@follow * 3\n            .None => 1\n" +
+        "func sizeOf(s: objref/Shape, at: Option<ref/i32>) -> i32 => s.size(at)\n" +
+        "func right<T>(a: T, b: T) -> T => a@move\nspecialize func right<ref/i32>(a: ref/i32, b: ref/i32) -> ref/i32 => b\n" +
+        "func count<T>(x: ref/T) -> isize => 0\nspecialize func count<Array<ref/i32>>(x: ref/Array<ref/i32>) -> isize => x.length\n" +
+        "func told<T>(x: T, f: (T) -> i32) -> i32 => f(x@move)\nspecialize func told<ref/i32>(x: ref/i32, f: (ref/i32) -> i32) -> i32 => f(x) + 1\nfunc twice(x: ref/i32) -> i32 => x@follow * 2\n" +
+        "public func main()\n    let user = \"Mia\"\n    greet(.Some(user@ref))\n    greet(.None)\n    let tea: i32 = 3\n    let list: Array<ref/i32> = [tea@ref, tea@ref]\n    do\n        let rice: i32 = 7\n" +
+        "        var cart = Cart.init()\n        fill(cart@uniq, .Some(rice@ref))\n        let circle: obj/Circle = Circle.init()@obj\n" +
+        "        Console.writeLine(\"\\(total(list@ref)) \\(area((tea@ref, rice@ref))) \\(cart.sum) \\(sizeOf(circle@objref/Shape, .Some(tea@ref))) \\(right(tea@ref, rice@ref)) \\(count(list@ref)) \\(told(rice@ref, twice))\")\n";
 
     [Theory]
     [InlineData("struct V<T> {origin source}\n    struct Inner\n        let value: ref{source}/T")]
@@ -244,6 +260,43 @@ public partial class OriginRedesignTest
     [InlineData("func f<U>(u: U, r: ref{origin b}/i32, q: ref{origin c}/i32)\n    U is ref{b}/i32\n    f<U>(u@move, q, r)", "UnprovenConstraint_Kd")]
     public void ACallProvesItsConstraintsUnderItsOriginImages(string declaration, string codes)
         => Assert.Equal(codes, string.Join(' ', ContextualCaptureTest.PublishedRecords(RegionPrelude + declaration + "\n").Select(static x => x.Code).Order(StringComparer.Ordinal)));
+
+    // SPEC 15.4.2, 8.1.2 (the owner's O-1105 (B)): each omitted Origin of an input is one of its own, a borrow layer's at any depth as an
+    // aggregate slot's: a function's, a method's, a constructor's, a setter's, a requirement's with its implementation's and an override's.
+    // The body proves of it that it outlives the layer around it alone, a caller chooses it, a generic input takes it whole, an implementation
+    // or override that admits fewer is another contract, and `{name}` names the input's outer layer, never it. A pair layer that is a borrow in
+    // no admitted case has no slot (8.1.1) and omits none: its Type stays the one that the body writes (the last two rows).
+    [Theory]
+    [InlineData("func f(x: Option<ref/i32>) -> i32\n    return match x\n        .Some(let v) => v@follow\n        .None => 0\nfunc use(p: ref/i32) -> i32\n    let n: i32 = 1\n    return f(.Some(p)) + f(.Some(n@ref))", "")]
+    [InlineData("func f(x: Array<ref/i32>) -> isize => x.length\nfunc use() -> isize\n    var a: Array<ref/i32> = []\n    do\n        let n: i32 = 1\n        a.append(n@ref)\n    return f(a@move)", "ComparisonLoanConflict_Kd")]
+    [InlineData("func f(x: (ref/i32, ref/i32)) -> i32 => x.0@follow * x.1@follow", "")]
+    [InlineData("func f(x: (ref/i32, ref/i32)) -> ref/i32 => x.0", "UnprovenOriginRelation_Kd")]
+    [InlineData("func f(x: ref/(ref/i32)) -> ref/i32 => x@follow", "")]
+    [InlineData("func f(x: ref/(ref/i32)) -> ref{static}/i32 => x@follow", "UnprovenOriginRelation_Kd")]
+    [InlineData("func f(x: Option<ref/i32>) -> Option<ref{x}/i32> => x", "InvalidOriginBinding_Kd")]
+    [InlineData("func f(target: uniq/(ref/i32), value: ref/i32) => target@follow = value", "UnprovenOriginRelation_Kd")]
+    [InlineData("func f(list: uniq/Array<ref/i32>, item: ref/i32) => list.append(item)", "UnprovenOriginRelation_Kd")]
+    [InlineData("func f(list: uniq/Array<ref/i32>)\n    let n: i32 = 1\n    list.append(n@ref)", "UnsatisfiedOriginRelation_Kd")]
+    [InlineData("func g<T>(o: ref/Option<T>) -> i32 => 0\nfunc f(o: Option<ref/i32>) -> i32 => g(o@ref)", "")]
+    [InlineData("struct K {origin k}\n    public let o: Option<ref{k}/i32>\n    public init(o: Option<ref/i32>) => self.o = o", "UnprovenOriginRelation_Kd")]
+    [InlineData("struct K {origin k}\n    var kept: Option<ref{k}/i32> = .None\n    public init() => ()\n    public computed o: Option<ref{k}/i32>\n        get() => self.kept\n        set(value: Option<ref/i32>) => self.kept = value", "UnprovenOriginRelation_Kd")]
+    [InlineData("contract Lister\n    func add(self: ref/Self, o: Option<ref/i32>) -> i32\nstruct L\n    Self is Lister\n    public func add(self: ref/Self, o: Option<ref/i32>) -> i32 => 0", "")]
+    [InlineData("contract Lister\n    func add(self: ref/Self, o: Option<ref/i32>) -> i32\nstruct L\n    Self is Lister\n    public func add(self: ref/Self, o: Option<ref{static}/i32>) -> i32 => 0", "IncompatibleContractImplementation_Kd")]
+    [InlineData("open struct A\n    public init() => ()\n    public virtual func on(self: objref/Self, x: ref{origin b}/ref{origin c}/i32, y: ref{b}/i32) -> ref{c}/i32 => x@follow\nstruct C: A\n    public init(): base() => ()\n    override func on(self: objref/Self, x: ref/ref/i32, y: ref/i32) -> ref/i32 => x@follow", "")]
+    [InlineData("open struct A\n    public init() => ()\n    public virtual func on(self: objref/Self, x: ref{origin b}/ref{origin c}/i32, y: ref{b}/i32) -> ref{c}/i32 => x@follow\nstruct C: A\n    public init(): base() => ()\n    override func on(self: objref/Self, x: ref/ref/i32, y: ref/i32) -> ref/i32 => y", "UnprovenOriginRelation_Kd")]
+    [InlineData("open struct A\n    public init() => ()\n    public virtual func on(self: objref/Self, x: Option<ref/i32>) => ()\nstruct C: A\n    public init(): base() => ()\n    override func on(self: objref/Self, x: Option<ref{static}/i32>) => ()", "UnprovenOriginContract_Kd")]
+    [InlineData("func f<s/T>(a: Option<s/T>, b: rc/View<ref/i32>, c: raw/(ref/i32)) -> i32\n    s is owner or ref\n    return 0", "")]
+    [InlineData("func f<s/T>(a: uniq/Option<s/i32>, b: Option<s/i32>)\n    s is owner or ref\n    a@follow = b@move", "UnprovenOriginRelation_Kd")]
+    [InlineData("func see<T>(x: ref/T) => ()\nfunc f<t/Y>(z: ref{origin q}/ref{origin r}/t/i32, k: t/Y)\n    t is owner\n    see<t/i32>(z@follow)", "")]
+    [InlineData("struct C<s/T>\n    s is owner\n    public init() => ()\n    public func on(self: ref/Self, z: ref/(s/i32)) -> i32 => 1\n    public func two(self: ref/Self, z: ref{origin q}/ref{origin r}/s/i32) -> i32 => self.on(z@follow)", "")]
+    public void AnInputsNestedLayerHasItsOwnOrigin(string declaration, string codes)
+        => Assert.Equal(codes, string.Join(' ', ContextualCaptureTest.PublishedRecords(RegionPrelude + declaration + "\n").Select(static x => x.Code).Order(StringComparer.Ordinal)));
+
+    // SPEC 15.4.2, 8.13.2: the same Origins where the function runs: two lenders of one call, a method, a requirement called through a
+    // Constraint, an override called through its base, and a specialization that restates a reference, a list of references and a callback.
+    [Fact]
+    public void AnInputsNestedLayerRunsInEachKindOfCall()
+        => ScalarEmissionTest.EmitFixture("OriginNestedInput", NestedInputs, "hello Mia\nhello guest\n6 21 107 9 7 2 15\n");
 
     // SPEC 15.6.4 steps 1 to 3, 10.1 step 5, 15.3.7 (PLAN G707, G700, G457 (R1)): a call's substitution is one value over both binders,
     // the Type declaring the callee and the callee, read by its signature, its Constraints, its declared Origin relations and a witness
