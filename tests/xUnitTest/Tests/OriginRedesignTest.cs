@@ -277,7 +277,7 @@ public partial class OriginRedesignTest
         => Assert.Equal(codes, string.Join(' ', ContextualCaptureTest.PublishedRecords(RegionPrelude + declaration + "\n").Select(static x => x.Code).Order(StringComparer.Ordinal)));
 
     // SPEC 15.4.2, 8.13.2: the same Origins where the function runs: two lenders of one call, a method, a requirement called through a
-    // Constraint, an override called through its base, and a specialization that restates a reference and a list of references.
+    // Constraint, an override called through its base, and a specialization that restates a reference, a list of references and a callback.
     [Fact]
     public void AnInputsNestedLayerRunsInEachKindOfCall()
         => ScalarEmissionTest.EmitFixture(
@@ -293,10 +293,11 @@ public partial class OriginRedesignTest
             "func sizeOf(s: objref/Shape, at: Option<ref/i32>) -> i32 => s.size(at)\n" +
             "func right<T>(a: T, b: T) -> T => a@move\nspecialize func right<ref/i32>(a: ref/i32, b: ref/i32) -> ref/i32 => b\n" +
             "func count<T>(x: ref/T) -> isize => 0\nspecialize func count<Array<ref/i32>>(x: ref/Array<ref/i32>) -> isize => x.length\n" +
+            "func told<T>(x: T, f: (T) -> i32) -> i32 => f(x@move)\nspecialize func told<ref/i32>(x: ref/i32, f: (ref/i32) -> i32) -> i32 => f(x) + 1\nfunc twice(x: ref/i32) -> i32 => x@follow * 2\n" +
             "public func main()\n    let user = \"Mia\"\n    greet(.Some(user@ref))\n    greet(.None)\n    let tea: i32 = 3\n    let list: Array<ref/i32> = [tea@ref, tea@ref]\n    do\n        let rice: i32 = 7\n" +
             "        var cart = Cart.init()\n        fill(cart@uniq, .Some(rice@ref))\n        let circle: obj/Circle = Circle.init()@obj\n" +
-            "        Console.writeLine(\"\\(total(list@ref)) \\(area((tea@ref, rice@ref))) \\(cart.sum) \\(sizeOf(circle@objref/Shape, .Some(tea@ref))) \\(right(tea@ref, rice@ref)) \\(count(list@ref))\")\n",
-            "hello Mia\nhello guest\n6 21 107 9 7 2\n");
+            "        Console.writeLine(\"\\(total(list@ref)) \\(area((tea@ref, rice@ref))) \\(cart.sum) \\(sizeOf(circle@objref/Shape, .Some(tea@ref))) \\(right(tea@ref, rice@ref)) \\(count(list@ref)) \\(told(rice@ref, twice))\")\n",
+            "hello Mia\nhello guest\n6 21 107 9 7 2 15\n");
 
     // SPEC 15.6.4 steps 1 to 3, 10.1 step 5, 15.3.7 (PLAN G707, G700, G457 (R1)): a call's substitution is one value over both binders,
     // the Type declaring the callee and the callee, read by its signature, its Constraints, its declared Origin relations and a witness
