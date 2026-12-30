@@ -158,7 +158,7 @@ public class DependencyConfigurationTest
     // A repeated setting is its own note at its key, and its value is read as a first occurrence's (PLAN G1643, IMPL 20.2). The rows are the R9 probes' (c, g, t), the review's (m: one per map
     // position; r: the moved record rules) and G1606's (from the first Dependencies row); a shorthand record's rules are ValidateSupply's.
     [Theory]
-    [InlineData("OutputKind={", OutputKindNote)]
+    [InlineData("OutputKind={}", OutputKindNote)]
     [InlineData("OutputKind=\"Foo\"", OutputKindNote)]
     [InlineData("OutputKind=5", OutputKindNote)]
     [InlineData("Test={DiagnosticCount=\"x\"}", "Test.DiagnosticCount has an ill-typed value.")]
@@ -257,6 +257,15 @@ public class DependencyConfigurationTest
     {
         Assert.Equal(notes, Assert.Throws<ProjectConfigurationException>(() => ProjectFile.Load(Encoding.UTF8.GetBytes(source))).Failures);
     }
+
+    // A text that does not parse has the reader's one note, with its place, also where only a brace is missing (Tinyhand 0.152; before
+    // it, an unclosed group ended at the end of the file, silently).
+    [Theory]
+    [InlineData("OutputKind={", "Line: 1, Byte Position: 12, ")]
+    [InlineData("Alias={\"a\"", "Line: 1, Byte Position: 7, ")]
+    [InlineData("Alias={\"a\"}}", "Line: 1, Byte Position: 12, ")]
+    public void AnUnmatchedBraceFailsTheLoadAtItsPlace(string source, string place)
+        => Assert.StartsWith(place, Assert.Single(Assert.Throws<ProjectConfigurationException>(() => ProjectFile.Load(Encoding.UTF8.GetBytes(source))).Failures));
 
     // IMPL 20.2 (PLAN G1644): a nil setting or record field is not written, so it takes its Default as an omitted key does, with no
     // note: the loaded file is the empty file. A nil entry, target or element is an ill-typed value instead (the theory above).
