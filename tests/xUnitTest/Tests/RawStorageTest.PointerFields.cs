@@ -262,9 +262,8 @@ public partial class RawStorageTest
         Assert.Equal(expected, DiagnosticCorpus.LocatedRecords(program.Replace("unsafe", "do") + End).Select(static x => x[..x.IndexOf(':')]).Distinct());
     }
 
-    // SPEC 5.7, 11.8: at an instance Field's declaration the write has an unsafe context where the initializer is an Unsafe Block, and uses its
-    // permission; any other initializer fills a raw layer with `null` alone. A source that failed is no evidence that the write needs none: both
-    // records stand (SPEC 23.1.2).
+    // SPEC 5.7, 11.8: an instance Field's initializer fills a raw layer with `null` or from an Unsafe Block, whose permission the write uses. A
+    // source that failed is no evidence that the write needs none: both records stand (SPEC 23.1.2).
     [Theory]
     [InlineData("data: raw/u8 = null", "")]
     [InlineData("data: raw/u8 = Raw.allocate<u8>(1)", "UnsafeBlockRequired_Kd 2")]
@@ -276,7 +275,9 @@ public partial class RawStorageTest
     [InlineData("data: raw/u8 = unsafe => Raw.allocate<u8>(1)", "")]
     [InlineData("data: raw/u8 = (unsafe => if true => Raw.allocate<u8>(1) else => null)", "")]
     [InlineData("data: Option<raw/u8> = unsafe => .Some(Raw.allocate<u8>(1))", "")]
-    [InlineData("data: raw/u8 = unsafe => null", "UnnecessaryUnsafeBlock_Kd 2")]
+    [InlineData("data: (raw/u8, Option<raw/u8>) = (unsafe => Raw.allocate<u8>(1), .Some(unsafe => Raw.allocate<u8>(1)))", "")]
+    [InlineData("data: (raw/u8, raw/u8) = (unsafe => Raw.allocate<u8>(1), Raw.allocate<u8>(1))", "UnsafeBlockRequired_Kd 2")]
+    [InlineData("data: [2 of raw/u8] = [2 of unsafe => Raw.allocate<u8>(1)]", "")]
     [InlineData("data: raw/u8 = if true => unsafe => Raw.allocate<u8>(1) else => null", "UnnecessaryUnsafeBlock_Kd 2 | UnsafeBlockRequired_Kd 2")]
     [InlineData("data: raw/u8 = do => Raw.allocate<u8>(1)", "UnsafeBlockRequired_Kd 2")]
     [InlineData("data: raw/u8 = unsafe => nope", "UnresolvedBinding_Kd 2")]
@@ -284,4 +285,25 @@ public partial class RawStorageTest
     [InlineData("data: raw/u8 = 5", "TypeMismatch_Kd 2 | UnsafeBlockRequired_Kd 2")]
     public void AFieldInitializerFillsARawLayerWithNullOrFromAnUnsafeBlock(string field, string records)
         => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords($"struct D\n    internal var {field}\n    public init() => ()\npublic func main() => ()\n").Select(static x => x[..x.IndexOf(':')]).Order()));
+
+    // SPEC 5.7: an assignment and a Case construction from an Unsafe Block use its permission as the initialization does, each layer by its own
+    // element; a write that fills no raw layer uses none, and another source, though it holds a block, gives none.
+    [Theory]
+    [InlineData("self.data = unsafe => p", "")]
+    [InlineData("self.data = (unsafe => p)", "")]
+    [InlineData("self.cell = .Some(unsafe => p)", "")]
+    [InlineData("self.cell = unsafe => .Some(p)", "")]
+    [InlineData("let c = Cell.Two(unsafe => p, 1)", "")]
+    [InlineData("self.pair = (1, unsafe => p)", "")]
+    [InlineData("self.pair.1 = unsafe => p", "")]
+    [InlineData("unsafe => self.data = unsafe => p", "UnnecessaryUnsafeBlock_Kd 9")]
+    [InlineData("self.data = if true => unsafe => p else => null", "UnnecessaryUnsafeBlock_Kd 9 | UnsafeBlockRequired_Kd 9")]
+    [InlineData("self.pair = (unsafe => 1, unsafe => p)", "UnnecessaryUnsafeBlock_Kd 9")]
+    [InlineData("self.pair = (unsafe => 1, p)", "UnnecessaryUnsafeBlock_Kd 9 | UnsafeBlockRequired_Kd 9")]
+    [InlineData("let q = unsafe => p", "UnnecessaryUnsafeBlock_Kd 9")]
+    [InlineData("let o: Option<raw/u8> = .Some(unsafe => p)", "UnnecessaryUnsafeBlock_Kd 9")]
+    public void AWriteFromAnUnsafeBlockUsesItsPermission(string write, string records)
+        => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(
+            "enum Cell\n    Some(raw/u8)\n    Two(raw/u8, i32)\nstruct D\n    var data: raw/u8 = null\n    var cell: Cell = .Some(null)\n    var pair: (i32, raw/u8) = (1, null)\n" +
+            $"    public func set(self: uniq/Self, p: raw/u8)\n        {write}\n    public init() => ()\npublic func main() => ()\n").Select(static x => x[..x.IndexOf(':')]).Order(StringComparer.Ordinal)));
 }

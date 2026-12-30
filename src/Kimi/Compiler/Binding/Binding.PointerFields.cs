@@ -7,7 +7,7 @@ namespace Kimi.Compiler;
 // Pointer Fields (SPEC 5.7 Storing a raw pointer; DECISIONS Q117): whether a node puts a raw pointer in a Field or a Case's payload, or lends such
 // a Place exclusively, by which safe code would write any pointer; either needs an unsafe context.
 // - Responsibility: the judgment at a resolved node (WritesOrLendsPointer, and LendsPointer at a call), which the unsafe-context rule asks
-//   (RequiresUnsafe).
+//   (RequiresUnsafe); and at an Unsafe Block (FillsPointer), which the lint of an unused one asks.
 // - Inputs: the declared Types of Fields and payloads (BoundType.KeepsPointer; as bound, a projection with a selected binding is that binding), never
 //   a Type at an instance: a Field of Type `T` keeps no pointer for the bodies of its declaration. Of a source its syntax alone, never what its
 //   Type came to be: a source that failed is no input, and its record stands beside this one (SPEC 23.1.2).
@@ -35,20 +35,34 @@ public sealed partial class Binding
 
     private bool WritesOrLendsPointer(Koto node) => node switch
     {
-        BinaryKoto { Akind: KotoKind.Equals } write => this.PutsPointer(this.DeclaredPlace(write.Left), write.Right),
-        // At an instance Field's declaration the write stands in the initializer where that is an Unsafe Block, whose question it then is.
-        PropertyKoto { InitializerKoto: { } initializer } => KotoHelper.UnwrapParentheses(initializer) is not UnsafeBlockKoto && this.FillsPointerField(node, initializer),
-        UnsafeBlockKoto block => Grouped(block) is { Parent: PropertyKoto { InitializerKoto: { } initializer } field } group && ReferenceEquals(initializer, group) &&
-            this.FillsPointerField(field, block.Body is { IsExpressionBody: true } body ? body.Items[0] : block),
-        InvocationKoto when this.TryGetEnumConstruction(node, out var construction) => this.PutsPointer(construction!, null),
         ConversionKoto borrow => this.DeclaredPlace(borrow.Left) is { KeepsPointer: true } && this.BorrowsExclusively(borrow),
         SyntaxFormKoto { Akind: KotoKind.BindingPattern } => HirTables.Symbol(node)?.Type is { Semantics: SemanticsKind.Uniq } && DeclaredPattern(node) is { KeepsPointer: true },
-        _ => false,
+        _ => this.WritesPointer(node, null),
     };
 
-    // Whether the initializer at a Field's declaration puts a pointer in it; a static Field's needs no unsafe context (SPEC 11.8).
-    private bool FillsPointerField(Koto declaration, Koto initializer)
-        => HirTables.Symbol(declaration) is { } field && !IsStatic(field) && this.PutsPointer(field.Type, initializer);
+    // Whether a write puts the value of `block`, an Unsafe Block, in a raw layer, and so uses the block's permission (SPEC 5.7).
+    private bool FillsPointer(UnsafeBlockKoto block)
+    {
+        for (var node = block.Parent; node is not (null or CodeBlockKoto); node = node.Parent)
+        {
+            if (this.WritesPointer(node, block))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Whether a write puts a pointer in a raw layer (PutsPointer): an assignment, an instance Field's initialization (a static's needs no unsafe
+    // context, SPEC 11.8) or the construction of a Case.
+    private bool WritesPointer(Koto node, UnsafeBlockKoto? block) => node switch
+    {
+        BinaryKoto { Akind: KotoKind.Equals } write => this.PutsPointer(this.DeclaredPlace(write.Left), write.Right, block),
+        PropertyKoto { InitializerKoto: { } initializer } => HirTables.Symbol(node) is { } field && !IsStatic(field) && this.PutsPointer(field.Type, initializer, block),
+        InvocationKoto when this.TryGetEnumConstruction(node, out var construction) => this.PutsPointer(construction!, null, block),
+        _ => false,
+    };
 
     // Whether a call borrows its receiver, a Place that keeps a pointer, exclusively: the one implicit exclusive borrow of a Place (SPEC 10.2).
     private bool LendsPointer(CallPlan call)
@@ -68,12 +82,12 @@ public sealed partial class Binding
         };
     }
 
-    private bool PutsPointer(BoundEnumConstruction construction, BoundType? declared)
+    private bool PutsPointer(BoundEnumConstruction construction, BoundType? declared, UnsafeBlockKoto? block)
     {
         var operations = construction.PayloadOperations;
         for (var i = 0; i < operations.Length; i++)
         {
-            if (this.PutsPointer(DeclaredPayload(construction.Case, i, declared), operations[i].Source!))
+            if (this.PutsPointer(DeclaredPayload(construction.Case, i, declared), operations[i].Source!, block))
             {
                 return true;
             }
@@ -82,9 +96,10 @@ public sealed partial class Binding
         return false;
     }
 
-    // SPEC 5.7: whether a write of `source` to storage of the Type `declared` puts a pointer in a raw layer: any source but a `null` literal, each
-    // layer that a Tuple, array or Case expression fills by its own element.
-    private bool PutsPointer(BoundType? declared, Koto source)
+    // SPEC 5.7: whether a write of `source` to storage of the Type `declared` puts a pointer in a raw layer, each layer that a Tuple, array or Case
+    // expression fills by its own element: from a source that is neither a `null` literal nor an Unsafe Block, whose permission the write uses, or,
+    // where `block` is one, from that block.
+    private bool PutsPointer(BoundType? declared, Koto source, UnsafeBlockKoto? block)
     {
         source = KotoHelper.UnwrapParentheses(source);
         if (declared is not { KeepsPointer: true } || source is NullLiteralKoto)
@@ -92,20 +107,25 @@ public sealed partial class Binding
             return false;
         }
 
+        if (source is UnsafeBlockKoto)
+        {
+            return ReferenceEquals(source, block);
+        }
+
         if (this.TryGetEnumConstruction(source, out var construction))
         {
-            return this.PutsPointer(construction!, declared);
+            return this.PutsPointer(construction!, declared, block);
         }
 
         var count = declared.IsPointer ? -1 : LiteralPartCount(source);
         for (var i = 0; i < count; i++)
         {
-            if (this.PutsPointer(DeclaredPart(declared, LiteralPartChild(source, i)), LiteralPart(source, i, out _)))
+            if (this.PutsPointer(DeclaredPart(declared, LiteralPartChild(source, i)), LiteralPart(source, i, out _), block))
             {
                 return true;
             }
         }
 
-        return count < 0;
+        return count < 0 && block is null;
     }
 }
