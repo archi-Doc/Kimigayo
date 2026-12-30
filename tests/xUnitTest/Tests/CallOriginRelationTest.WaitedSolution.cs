@@ -987,14 +987,17 @@ public partial class CallOriginRelationTest
         AssertEachIsNeeded(form, callee + LogReaders, call, gives, outlive);
     }
 
-    // SPEC 23.1.2: a call that fails for a reason of its own (nothing binds S) has that one record; the closure that reads the slot, which no solution of the call ever fixes, adds none.
-    [Fact]
-    public void ACallThatFailsLeavesNoRecordAtAClosureOfItsWaitingSlot()
+    // SPEC 23.1.2: a call that fails for a reason of its own (nothing binds S) has that one record; the closure that reads the slot, which no solution of the call ever fixes, adds none: neither a limit
+    // nor, where it gives its input's name at an Origin of the body, a relation, though the body states what m would owe. Fail-before (the second): UnprovenOriginRelation_Kd in the closure beside it.
+    [Theory]
+    [InlineData("func (x) => x.name@ref", "m: ref/Log, d: ref/i32) -> i32\n")]
+    [InlineData("func (x) -> ref{w}/i32 => x.name@ref", "m: ref{origin om}/Log, d: ref/i32, near: ref{origin w}/i32) -> i32\n    om outlives w\n")]
+    public void ACallThatFailsLeavesNoRecordAtAClosureOfItsWaitingSlot(string closure, string header)
     {
-        const string Call = "    let r = pick(.Some(m), func (x) => x.name@ref, nameOf, .Some(d), .None)";
-        const string Program = "func pick<S, T, R>(first: Option<T>, f: (T) -> R, g: (T) -> R, other: Option<R>, p: Option<S>) -> R => $abort(\"no\")\n" + LogReaders +
-            "func use(m: ref/Log, d: ref/i32) -> i32\n" + Call + "\n    return 0\n" + Main;
-        CompilationTestHelper.AssertRecordsAtLines("unbound", Program, "UnboundTypeArgument_Kd: " + Call.Trim());
+        var call = "    let r = pick(.Some(m), " + closure + ", nameOf, .Some(d), .None)";
+        var program = "func pick<S, T, R>(first: Option<T>, f: (T) -> R, g: (T) -> R, other: Option<R>, p: Option<S>) -> R => $abort(\"no\")\n" + LogReaders +
+            "func use(" + header + call + "\n    return 0\n" + Main;
+        CompilationTestHelper.AssertRecordsAtLines(closure, program, "UnboundTypeArgument_Kd: " + call.Trim());
     }
 
     private const string LogReaders = "struct Log\n    public let name: i32\n    public init(name: i32) => self.name = name\nfunc nameOf(log: ref/Log) -> ref/i32 => log.name@ref\nfunc near(log: ref/Log) -> ref/i32 => log.name@ref\n" +

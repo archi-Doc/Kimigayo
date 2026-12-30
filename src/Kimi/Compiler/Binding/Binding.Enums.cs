@@ -885,7 +885,7 @@ public sealed partial class Binding
 
     // SPEC 15.6.4 steps 1, 3, 15.3.6 (Rule C; J2, PLAN G2808 piece 3): the call's solve of the construction's Origins, which the enum's
     // clauses and each leaf row's premises over its payload's instantiated sub-Type bound (CollectPositionPremises; PLAN G1115), through
-    // the one step list of a call's solve, J2's opening included (SolveCallOrigins), as SolveLate's for a candidate. Evidence that
+    // the one step list of a call's solve (SolveCallOrigins), the opening of its Origin parameters included and that of its Type slots before it (OpenSlotVariables), as SolveLate's for a candidate. Evidence that
     // carries an Origin began the inference (InferAdapted); without it or a Signature row nothing bounds them. An own slot that is fixed
     // already (SlotSolution.Given) is a variable with that value, so the clauses, the evidence and the premises are judged at it.
     // A construction is a call (F1, DECISIONS R4-M164 U4): its one solve, once each slot but a waiting callable's F is bound. An expected Type gives
