@@ -1711,3 +1711,17 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G4072** (harm: safe code read freed memory) by Q-1815 (W-745, DECISIONS R7-M847, Q128; the owner's O-1378): what a Field `C.Item` keeps, and where, is judged as one Type argument more.
   - **G3731**: no harm. Every `unsafe` body of its programs is improper by SPEC 5.2.1 (condition 5) or 5.2.3 (`artifacts/units/f-repairs/g3731/harm.md`); SPEC says so since W-746 (DECISIONS Q130), and the unit Q-1819 ended without a landing.
   - **G3399**: cured before W-744; its program, written in today's notation, is accepted (`artifacts/units/next/p/none-cov-v`, run by the Coordinator on dev b018c958d, 12-30).
+  - **G4049** by Q-1806 (W-746, DECISIONS R7-M836): an accessor's call opens its receiver's Origins as a method's does; a getter's clause has the method's verdict.
+  - **G1003** by Q-1806 (W-746, DECISIONS R7-M836): a call also opens where its callee assumes a relation of its result, at either end; a method, a getter and a function by name have one verdict.
+  - **G2989** by Q-1806 (W-746, DECISIONS R7-M836): the name of a conditional Property judges nothing; its accessor's call does.
+  - **G4068** by Q-1832 (W-746): a Case Pattern's written Type argument is compared by Type identity (SPEC 6.5.2, item 3; 8.2.3): two spellings of a Function Type, two Names or two Origins that a premise makes one.
+  - **G4061** by Q-1833 (W-746, DECISIONS R7-M843): a plain member of a local whose struct holds a function over a borrow has the verdict of the function with the same clause, a getter and a changed `var` too (`artifacts/units/g4068/q*/`, `artifacts/units/g4049/lost/p/min-*`).
+  - **G4093** by Q-1831 (W-746, DECISIONS R7-M842, Q122): an ordinary valid length no longer ends in `CheckFaulted_Kd`.
+  - **G3859** by Q-1831 (W-746, DECISIONS R7-M842, Q122): a length that names a group beside an outer local is built (`artifacts/units/simplify-nested/again/p/{h09,h10,b04,b05}`).
+  - **G3687** by Q-1831 (W-746, DECISIONS R7-M842, Q122): `artifacts/units/simplify-nested/{sw/p/{B08,B13,G06},rf/p/{t18,x08}}` are accepted; H03, H06, F10 there are in an old notation.
+  - **G3875** by Q-1831 (W-746, DECISIONS R7-M842, Q122): its eleven programs and `simp/rows/rv/m1/dp-con-v` are accepted.
+  - **G2497** by Q-1831 (W-746, DECISIONS R7-M842, Q122): no program shows its limit any more; the code that served it stands in G3869.
+  - **G2051** (harm: an internal error) by Q-1824 (W-746): `LateType` judged a failed part that supplies no Type as one that does not fit; a choice, a Tuple or a list that holds a failed part rests on that part's record now (BU-79, rule W).
+  - **G2298, its `let` half** (harm: an internal error on valid programs) by Q-1823, step A (W-746, DECISIONS R7-M845): the part taken out of a `let` holder is what the premise says. Its `var` half stands in G2300, with G2299.
+  - **G3632** (harm: safe code read freed memory) by Q-1828 (W-746, DECISIONS R7-M854): a contract is read once more at each choice of its Origins at which an identity names a place of it.
+  - **G3437** (harm) by Q-1828 (W-746, DECISIONS R7-M854): a member of a Type parameter is read at the choice that the premise names (`artifacts/units/m-conv/p/repairs/gua/rd/p/{rdm,rdi}-i` refused, their twins accepted).

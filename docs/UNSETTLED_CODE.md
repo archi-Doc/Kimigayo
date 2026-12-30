@@ -1670,31 +1670,6 @@ public func main()
 - **Cause:** the check of a declared Origin's name looks at its own block (Binding, Origin declarations).
 - **Why it is not fixed:** nobody names an Origin `self`; it is a name alone and changes no value.
 
-## UC82 A Pattern's variable with the Name of a group, whose Type has the group's member
-
-- **Program:** `artifacts/units/m-conv/p/simplify-nested/rf/p/c08`:
-
-  ```kimi
-  struct Sn
-      public let n: i32
-      public init(n: i32) => self.n = n
-      public func copy(self: ref/Self) -> Self => Sn.init(self.n)
-  group Cfg
-      public let n: isize = 2
-  func o(p: ref/i32) -> i32
-      match (Sn.init(1), 2)
-          (let Cfg, let b)
-              func h(a: [Cfg.n of i32]) -> i32 => a[0]
-              return h([1, 2])
-  public func main() => ()
-  ```
-
-  Others: `c05`, `c07`, `c09`, `c10`, `z33` there.
-- **Right by SPEC:** invalid (9.6): `Cfg.n` in the length has two readings, the group's member and the variable's.
-- **Today:** accepted, read as the group's; with a `for` over a typed literal (`artifacts/units/f-repairs/faults/class1/s/g3874-a-i`) `AmbiguousBinding_Kd`, right.
-- **Cause:** a variable that waits for its Type is no candidate for a length's head (Binding).
-- **Why it is not fixed:** a variable with a group's Name, whose value has a member of the same Name, in a length: no line says why. The reading taken is the only one that could be a length. With PLAN G3869 (1) it becomes valid.
-
 ## UC83 Base clauses that name each other, or a Name that the struct's own body declares
 
 - **Program:** `artifacts/units/m-conv/p/simplify-base/attack/p/c15-proj-mutual`:
@@ -2258,3 +2233,19 @@ public func main() => ()
 - **Today:** accepted; prints 5 for 1 at O0 and O2. With the slot given as the function's result (`slot-res-i`) the write to `y` is `ComparisonLoanConflict_Kd`.
 - **Cause:** a stored signature is a place of its Type's Origin where it gives a value by its result (15.6), not where it gives one to a callable that it takes; a Function value's environment is Owned, so without `unsafe` nothing can be kept there.
 - **Why it is not fixed:** only the maker has `unsafe`, and he breaks his duty in both forms; safe code alone cannot do it, and nobody lends the slot of a stored function to a callback. To count the callback as a way out would be a new rule of 15.6.
+
+## UC111 A member that borrows its receiver for one of the receiver's own Origins
+
+- **Programs:** `artifacts/units/g4049/study/p/{own-g,own-m,own-f}`: `get(self: ref{a}/Self) => self.x` in `struct Two {origin a, origin b}`, read as `t.at` on a local `t` that `Two.init(p, q)` made; the same as a method.
+- **Right by SPEC:** valid (15.6.4, step 1; the label is the author's, not blind).
+- **Today:** `UnsatisfiedOriginRelation_Kd`; the function that writes the receiver's Type out is accepted.
+- **Cause:** the receiver's Type is not opened by a slot that the receiver's own borrow names (`Binding.NamesOccurrence`).
+- **Why it is not fixed:** nobody was found who would write it. An everyday program that needs `ref{a}/Self` on a local would make it realistic.
+
+## UC119 A Case Pattern whose written Type rests on a closure cut at its limit
+
+- **Program:** `artifacts/units/spec-1230/p/g-limit-q`: 40 layers of one struct in the Type that a Case Pattern writes.
+- **Right by SPEC:** 8.3.3 allows the limit's record alone.
+- **Today:** `InvalidPattern_Kd` stands beside `AnalysisLimit_Kd`, on dev before Q-1832 as after it; the same identity at an initializer has one record (`g-limit-let-q`).
+- **Cause:** the Pattern's comparison takes a cut closure's "not proven" for a misfit.
+- **Why it is not fixed:** nobody writes a Type of such depth. No harm.
