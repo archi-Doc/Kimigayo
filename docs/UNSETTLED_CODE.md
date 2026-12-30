@@ -1762,15 +1762,7 @@ public func main() => ()
 - **Cause:** not traced. It is not the number of times that a circle is read: that is linear since Q-1754 (16n + 1, `ACircleReadsEachConformanceAFixedNumberOfTimes`).
 - **Why it is not fixed:** what a program with eight Types does whose conformances each ask for all the others cannot be said in a line. Time alone; no wrong value and no internal error was seen.
 
-## UC85 One failure told twice at a call with an expected result
-
-- **Programs:** `artifacts/units/g3966/fam/`: `let-I-litp-p-i`, `tup-I-litp-p-i`, `if-I-plit-p-i`.
-- **Right by SPEC:** invalid; one record is enough, for the second rests on the first (23.1.2).
-- **Today:** refused with two true records, the argument's and the call's own (dev before Q-1770 too).
-- **Cause:** both rest on the same relation, and neither reads the other's failure.
-- **Why it is not fixed:** no harm, each record is true, and the programs were made to test the compiler.
-
-## UC86 A result Type that only a premise makes Unit
+## UC85 A result Type that only a premise makes Unit
 
 - **Programs:** `artifacts/units/q1790/rv/{f1-premise-unit-v,h1-premise-function-block-v}`: a Constraint states `T.(Has).Item is ()`, and the body of a getter or of a function whose result is `T.(Has).Item` discards its last value.
 - **Right by SPEC:** valid (14.2.2, 8.2.3): the result is Unit by the premise.
