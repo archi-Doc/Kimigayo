@@ -377,13 +377,13 @@ public sealed partial class Binding
     // whose scope is then Scope and numbers its Semantics cases, and whose premises are the use's too (SPEC 15.3.7); default outside one. Verified: the path
     // being verified, no evidence for itself at any Origins or Types (SPEC 8.3.3). Late: a use in a body after the publication, whose Constraint may still
     // be proven where a region of the body closes: it owes what an open path leaves (AddEvidenceRows). Stated: what it owes is a row that a Type only
-    // states (BindingObligation.Stated), also where it is held for the publication. Supplies: a body's use of what the evidence is for, not a Type's formation, so a
-    // Callable condition that it rests on leaves its rows (CallableRows), and what the evidence lets a body assume supplies there (Supply). Hands: the reading for that supply, which owes nothing; a use by a clause
+    // states (BindingObligation.Stated), also where it is held for the publication. Supplies: a body's use of what the evidence is for, or a Type that it forms (LeaveFormation), so a
+    // Callable condition that it rests on leaves its rows (CallableRows), and what the evidence lets a body assume supplies there (Supply), but for a formation. Hands: the reading for that supply, which owes nothing; a use by a clause
     // of the Containers around a callee, which the formation of its Type owes, is one alone. Available: Given, by the paths available there: in a verification (Verified) the conditions that a use would
     // owe (TakenEvidence), else what each of them gives (GivenEvidence, Assumed); without it, what each path gives that a use may take (ByEach).
     // Closed: the body of a use that the Final check judges, whose regions have closed and which is entered no more (JudgeOpenUses).
     // PassesLoans: the reader does, so what the scope of a conformance proves relates the places of the reference that the evidence was asked by too (PlacedRows).
-    // TypeStands: a use of a Type that was formed before it, where its conditions are owed, or no path publishes one, so this use owes what a Callable needs alone (OwingRows).
+    // TypeStands: the clause of a Type that is formed or used (LeaveFormation), whose conditions are owed apart (OwedEvidence), so what is owed here is what a Callable needs alone (OwingRows). It supplies nothing (SPEC 15.8.2).
     private readonly record struct EvidenceUse(
         BindingScope Scope, Koto Use, CallableInstance Comparison = default, bool Given = false, bool Every = false, EvidenceRest Verified = default, bool Late = false, bool Stated = false, bool Supplies = false, bool Hands = false, bool Available = false, ExecutableBody Closed = default, bool PassesLoans = false, bool TypeStands = false)
     {
@@ -1470,8 +1470,8 @@ public sealed partial class Binding
 
     // SPEC 15.6.4 step 3, 10.8 (the owner's O-983; DECISIONS R7-M390): the conditions of the conformances that the formation of `occurrence`, the Type whose member `call` selected, uses, where the call opened that Type
     // for its receiver (OpenOccurrence), and what a Callable condition of a path or of an `or` needs (CallableRows). They bound no Origin of a Type argument, so the call owes them against its fixed solution, as those of its
-    // own clauses. A Type that keeps the receiver's Origins owes no condition, since whoever formed it did; the rows of a Callable nobody else forms, and the call's proof reads them (BoundOccurrence).
-    private void OweOccurrence(BoundType? occurrence, BindingScope scope, Koto call)
+    // own clauses. A Type that keeps the receiver's Origins owes no condition, since whoever formed it did, but its clauses at those Origins (LeaveFormation), which the call proves again (StepFiveConjunction).
+    private void OweOccurrence(BoundType? occurrence, Koto call)
     {
         if (occurrence is null || !this.NamesRegion(occurrence))
         {
@@ -1485,25 +1485,18 @@ public sealed partial class Binding
             {
                 this.FormEvidence(this.OwedEvidence(part, at) ?? [], call, stated: false);
             }
-
-            return;
         }
-
-        foreach (var atom in this.FormationAtoms(occurrence, call))
+        else
         {
-            if (atom.Kind != ConstraintKind.Callable && (this.publishesConditions != false || this.NamesCallable(atom)))
-            {
-                this.FormEvidence(this.OwingRows(null, atom, new(scope, OutsideInputs(call), Late: this.formingBody.IsBody, Supplies: this.formingBody.IsBody, TypeStands: true)), call, stated: false);
-            }
+            this.LeaveFormations(occurrence, call);
         }
     }
 
-    // SPEC 15.6.4 step 3, 15.6.1, 15.3.6: what the clauses of `occurrence`, the Type whose member `call` selected, relate, since the call proves them again (StepFiveConjunction): between the call's regions, where it opened that Type
-    // for its receiver, and at a local's, where the Type keeps the receiver's Origins (CallableRows, OwePlaces). They bound the call's regions, so they are formed before the call fixes them. What a path's condition or one alternative of an `or`
-    // needs bounds none (OweOccurrence), and the selected member's own are owed with its other conditions (OweMemberEvidence).
+    // SPEC 15.6.4 step 3, 15.6.1, 15.3.6: what the clauses of `occurrence`, the Type that `call` opened for its receiver, relate (CallableRows, OwePlaces): relations between the call's regions, which bound
+    // them, so they are formed before the call fixes its regions. What a path's condition or one alternative of an `or` needs bounds none (OweOccurrence), and the selected member's own are owed with its other conditions (OweMemberEvidence).
     private void BoundOccurrence(BoundType? occurrence, BindingScope scope, Koto call)
     {
-        if (occurrence is null || !this.NamesRegion(occurrence))
+        if (occurrence is null || !this.HasOpenOriginOf(occurrence, call))
         {
             return;
         }
@@ -1552,7 +1545,47 @@ public sealed partial class Binding
     // left open owes where it is bound (StatesClauses), and the conditions of the conformances that its formation uses as evidence.
     private ClauseCursor GivenClauses(BoundType type, Koto use, in CallableInstance comparison) => ClausesOf(type) with { Evidence = this.GivenEvidence(type, use, comparison) };
 
-    private ClauseCursor OwedClauses(BoundType type, Koto use, bool stated) => (this.StatesClauses(type) ? ClausesOf(type) : default) with { Evidence = this.OwedEvidence(type, new(this.RelationScope(use, default)!, use, Stated: stated)) };
+    private ClauseCursor OwedClauses(BoundType type, Koto use, bool stated)
+    {
+        if (type.FormsClause && !this.NamesOpenSlot(type))
+        {
+            this.LeaveFormation(type, use); // Else the declaration does, once it has fixed the slot (BindVariable).
+        }
+
+        return (this.StatesClauses(type) ? ClausesOf(type) : default) with { Evidence = this.OwedEvidence(type, new(this.RelationScope(use, default)!, use, Stated: stated)) };
+    }
+
+    // SPEC 8.2.3, 15.3.6, 15.6.1: a body that forms `type` at `use`, or uses a member of it, owes its clauses as a call owes its own: what each needs over a region of the body is a row of that body
+    // (TakeEvidence), by which its proof holds (NotOwed, LeftToBody).
+    private void LeaveFormation(BoundType type, Koto use)
+    {
+        if (type is not { FormsClause: true, Symbol.Declaration: DeclarationContainerKoto } || !this.formingBody.IsBody || !this.SlotsBound(type) || AssumesFormation(use))
+        {
+            return;
+        }
+
+        var scope = this.RelationScope(use, default)!;
+        foreach (var clause in new FormationAtomWalk(this, type))
+        {
+            if (this.RelatesOrigins(clause) || this.MayLead(clause))
+            {
+                this.TakeEvidence(this.ContractConstraint(clause, scope, null), new(scope, use, TypeStands: true));
+            }
+        }
+    }
+
+    // LeaveFormation of each part of a Type that a call gives, a binding takes or a use finds. No walk of its relations (FormResultPremises, FormInferredType) meets each part: one leaves out what a slot of
+    // the callee's result stands for, the other a Type that relates no Origin itself.
+    private void LeaveFormations(BoundType type, Koto use)
+    {
+        if (type.FormsClause && this.formingBody.IsBody)
+        {
+            foreach (var part in new WellFormedPremises(this, type, default, type, null, WellFormedSubject.InferredType, null, use, default).Parts)
+            {
+                this.LeaveFormation(part, use);
+            }
+        }
+    }
 
     // SPEC 15.6.1, 15.3.5, 8.6.1 (DECISIONS R7-M460; PLAN G2242): those that a well-formed `type` gives at `use` once the pass publishes them, so that
     // no publication rests on another's order (15.6.1, "Conditions of a conformance path"). What it asks of a path (Unavailable) judges
@@ -1868,7 +1901,7 @@ public sealed partial class Binding
 
         if (this.publishesConditions == true || (this.publishesConditions == false && constraint.Kind != ConstraintKind.Callable && this.NamesCallable(constraint)))
         {
-            this.FormEvidence(this.OwingRows(null, constraint, at), taken.Use, stated: false);
+            this.FormEvidence(this.OwingRows(null, constraint, at), taken.Use, at.TypeStands);
             return;
         }
 
@@ -1885,13 +1918,16 @@ public sealed partial class Binding
     {
         if (at.Supplies)
         {
-            this.FormEvidence(this.CallableRows(constraint, at, this.statedCallableRows), at.Use, stated: false);
+            this.FormEvidence(this.CallableRows(constraint, at, this.statedCallableRows), at.Use, at.TypeStands);
             this.statedCallableRows.Clear();
         }
 
-        var start = this.comparisonRows.Count;
-        this.AddHandedBy(constraint, at);
-        this.RecordHanded(start);
+        if (!at.TypeStands)
+        {
+            var start = this.comparisonRows.Count;
+            this.AddHandedBy(constraint, at);
+            this.RecordHanded(start);
+        }
     }
 
     // The rows that a use owes of the formation of `formed`, or else of the evidence for `constraint`. One whose paths leave different ones by what is open, or that owes a Callable of one of several, is kept for
@@ -1964,7 +2000,7 @@ public sealed partial class Binding
                 this.JoinEvidence(rows, atoms, at);
             }
 
-            if (at.Hands || at.Supplies)
+            if (at.Hands || (at.Supplies && !at.TypeStands))
             {
                 this.Supply(atoms, at with { Supplies = false, Hands = true });
             }
@@ -2192,7 +2228,7 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.2.3, 15.3.6: what a use in a body owes by an identity or by the arguments of a Contract reference, of a conjunction each such operand: where it holds, each relation over a region of the
+    // SPEC 8.2.3, 15.3.6: what a use in a body, or a Type that it forms, owes by an identity or by the arguments of a Contract reference, of a conjunction each such operand: where it holds, each relation over a region of the
     // body that it needs is a row of the body that only checks (BindingObligation.OnlyChecks), which A5 judges, and which proves that condition in the body (owedRows). No way of an `or` or of a path owes one.
     private void OwePlaces(BoundConstraint constraint, in EvidenceUse at)
     {
@@ -2453,7 +2489,7 @@ public sealed partial class Binding
         if (at.Supplies && follows)
         {
             // SPEC 15.6.1, 15.8.2 (PLAN G3093, G3151): the bodies of the conformance assume what forming its reference and its Type proves. The rows of that evidence, and what they wait for, are
-            // the formation's and the column's, not this use's, but for a Callable's, which nobody else forms; an atom met again stays met (evidenceMet).
+            // the formation's and the column's, not this use's, but for a Callable's, since the Type that a slot of the call stands for leaves none by itself (RequireSlotSolutions); an atom met again stays met (evidenceMet).
             assumed.AddRange(this.FormationAtoms(type));
             (var waits, this.evidenceAwaits) = (this.evidenceAwaits, []);
             foreach (var atom in assumed)

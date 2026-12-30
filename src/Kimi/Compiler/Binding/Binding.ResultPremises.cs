@@ -326,6 +326,7 @@ public sealed partial class Binding
     // RequireResultPremises, and a value call whose result names its Closure's call result Origin (ValueCallResult).
     private void FormResultPremises(FunctionKoto function, BoundType pattern, BoundType result, Koto use, in CallSubstitution pairs)
     {
+        this.LeaveFormations(result, use);
         var definition = CalleeDefinition(function);
         foreach (var premise in new WellFormedPremises(this, pattern, pairs, result, null, WellFormedSubject.CallResult, AssumesResult(definition) ? definition : null, use, default))
         {
@@ -840,6 +841,7 @@ public sealed partial class Binding
             return type;
         }
 
+        this.LeaveFormations(type, value);
         if (type.FormsRelation)
         {
             var body = BodyOwner(value);

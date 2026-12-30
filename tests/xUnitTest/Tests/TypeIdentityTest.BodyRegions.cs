@@ -137,6 +137,116 @@ public partial class TypeIdentityTest
         static string Indented(string[] lines) => string.Concat(lines.Select(static x => $"    {x}\n"));
     }
 
+    // The Types of the rows below: their clause makes two Types one, and gives out the value that came in by the second.
+    private const string Formed = """
+        struct Same<T, U>
+            T is U
+            T is Copy
+            public let seed: T
+            public let item: U
+            public init(seed: T, item: U)
+                self.seed = seed
+                self.item = item
+            public func give(self: ref/Self) -> T => self.item
+            public func again(self: ref/Self) -> Same<T, U> => Same.init(self.seed, self.item)
+        func make<T, U>(seed: T, item: U) -> Same<T, U>
+            T is U
+            T is Copy
+            return Same.init(seed, item)
+        func cast<T, U>(seed: T, item: U) -> T
+            T is U
+            T is Copy
+            return item
+        func put<T, U>(slot: uniq/T, item: U)
+            T is U
+            slot@follow = item@move
+        func twin<K>(x: K, y: K) -> Same<K, K>
+            K is Copy
+            return Same.init(x, y)
+        struct Keep<S>
+            public var slot: S
+            public init(slot: S) => self.slot = slot@move
+        enum Pick<T, U>
+            T is U
+            T is Copy
+            Two(T, U)
+            public func give(self: ref/Self) -> T
+                match self
+                    .Two(_, let item) => return item@follow
+        struct Two<T, U>
+            T is U
+            T is Copy
+            U is Copy
+            let a: T
+            let b: U
+            public init(a: T, b: U)
+                self.a = a
+                self.b = b
+            public computed pair: Same<T, U>
+                get() => Same.init(self.a, self.b)
+        contract Keeps<T>
+            func keep(self: uniq/Self, item: T)
+        struct Kept {origin w}
+            Self is Keeps<ref{w}/i32>
+            public var last: Option<ref{w}/i32>
+            public init() => self.last = .None
+            public func keep(self: uniq/Self, item: ref{w}/i32) => self.last = .Some(item)
+        struct Drawer<S, E> {origin u}
+            S is Keeps<E>
+            public let inner: uniq{u}/S
+            public init(inner: uniq{u}/S, sample: E) => self.inner = inner
+            public func put(self: uniq/Self, item: E) => self.inner.keep(item@move)
+
+        """;
+
+    // SPEC 8.2.3, 15.3.6, 15.6.1 (PLAN G4012, G4014): whatever in a body forms a Type, or takes a function as a value, owes its clauses as a call owes its own, so their relations over the regions of the
+    // body are judged with all the others. Each program gives out a Borrow of `near` through the clause; it is refused where `near` ends before the Borrow is read. Fail-before: each valid one was refused
+    // for the clause, but "one var twice" and "one name for both", which guard.
+    [Theory]
+    [InlineData("a construction", "", "let s = Same.init(a, b)\nout = .Some(s.give())", "")]
+    [InlineData("a written Type", "", "let s: Same<ref/i32, ref/i32> = Same.init(a, b)\nout = .Some(s.give())", "")]
+    [InlineData("the result of a call, used at once", "", "out = .Some(make(a, b).give())", "")]
+    [InlineData("a Pattern", "", "match Option.Some(Same.init(a, b))\n    .Some(let s) => out = .Some(s.give())\n    .None => ()", "")]
+    [InlineData("a for slot", "", "for s in [Same.init(a, b)] => out = .Some(s.give())", "")]
+    [InlineData("a Case", "", "let s = Pick.Two(a, b)\nout = .Some(s.give())", "")]
+    [InlineData("a Property", "", "let s = Two.init(a, b)\nout = .Some(s.pair.give())", "")]
+    [InlineData("a Type that makes another of itself", "", "let s = Same.init(a, b)\nout = .Some(s.again().give())", "")]
+    [InlineData("a Field of an outer value", "var c = far[1]@ref\nvar keep = Keep.init(Same.init(c, c))", "keep.slot = Same.init(a, b)", "out = .Some(keep.slot.give())")]
+    [InlineData("an element of an outer list", "var c = far[1]@ref\nvar list = [Same.init(c, c)]", "list.append(Same.init(a, b))", "for s in list => out = .Some(s.give())")]
+    [InlineData("a Contract's argument, the keeper outside", "var kept = Kept.init()", "var d = Drawer.init(kept@uniq, b)\nd.put(b)", "out = kept.last")]
+    [InlineData("a function as a value", "", "let m: (ref{origin t}/i32, ref{origin u}/i32) -> ref{t}/i32 = cast\nout = .Some(m(a, b))", "")]
+    [InlineData("a function as a value, which writes", "var best = far[1]@ref", "let m: (uniq/ref{origin t}/i32, ref{origin u}/i32) -> () = put\nm(best@uniq, b)", "out = .Some(best)")]
+    [InlineData("one var twice, in a Closure", "", "let mk = func [b] ()\n    var b2 = b\n    return Same.init(b2, b2)\nout = .Some(mk().give())", "")]
+    [InlineData("one name for both", "", "out = .Some(twin(a, b).give())", "")]
+    public void ATypeThatABodyFormsIsJudgedWithTheBody(string does, string before, string body, string after)
+    {
+        const string Near = "let near: Array<i32> = [11, 12]\n";
+        foreach (var ends in new[] { false, true })
+        {
+            var program = Formed + "public func main()\n    let far: Array<i32> = [343, 7]\n" + (ends ? string.Empty : "    " + Near) + "    var out: Option<ref/i32> = .None\n" + Indented(before, 4) + "    if far.length == 2\n" + (ends ? "        " + Near : string.Empty) +
+                "        var a = far[0]@ref\n        var b = near[0]@ref\n" + Indented(body, 8) + Indented(after, 4) + "    match out\n        .Some(let x) => Console.writeLine(\"\\(x@follow)\")\n        .None => ()\n";
+            CompilationTestHelper.AssertRecordsAtLines($"{does}, {(ends ? "near ends" : "near stays")}", program, ends ? "ComparisonLoanConflict_Kd: " + Near.TrimEnd() : string.Empty);
+        }
+
+        static string Indented(string lines, int by) => lines.Length == 0 ? lines : string.Concat(lines.Split('\n').Select(x => $"{new string(' ', by)}{x}\n"));
+    }
+
+    // The everyday forms: a reader that holds a list and a page, and a fold that is given a generic step by its name.
+    [Theory]
+    [InlineData("Reader", "var reader = Reader.init(words.iterate(), Page.init())\n    reader.run()\n    for line in reader.page.lines => Console.writeLine(line@follow)")]
+    [InlineData("Fold", "var page = Page.init()\n    fold(words.iterate(), page@uniq, put)\n    for line in page.lines => Console.writeLine(line@follow)")]
+    public void TheLongWordsAreCopied(string name, string body)
+        => ScalarEmissionTest.EmitFixture(
+            "TypeIdentityFormed" + name,
+            "group Words\n    public func size(text: ref/string) -> isize => Text.utf8(text).length\ncontract Collector<T>\n    func add(self: uniq/Self, item: T)\n" +
+            "struct Page {origin p}\n    Self is Collector<ref{p}/string>\n    public var lines: Array<ref{p}/string>\n    public init() => self.lines = []\n    public func add(self: uniq/Self, item: ref{p}/string)\n        if Words.size(item) > 3 => self.lines.append(item)\n" +
+            "struct Reader<I, C>\n    I is Iterator\n    C is Collector<I.(Iterator).Item>\n    var items: I\n    public var page: C\n    public init(items: I, page: C)\n        self.items = items@move\n        self.page = page@move\n" +
+            "    public func run(self: uniq/Self)\n        loop\n            match self.items.next()\n                .Some(let item) => self.page.add(item@move)\n                .None => return\n" +
+            "func put<C, T>(page: uniq/C, item: T)\n    C is Collector<T>\n    page.add(item@move)\nfunc fold<I, S, F>(items: I, state: uniq/S, step: F)\n    I is Iterator\n    F is Callable<(uniq/S, I.(Iterator).Item) -> ()>\n" +
+            "    var rest = items@move\n    loop\n        match rest.next()\n            .Some(let item) => step(state, item@move)\n            .None => return\n" +
+            $"public func main()\n    let words: Array<string> = [\"pear\", \"strawberry\", \"fig\"]\n    {body}\n",
+            "pear\nstrawberry\n");
+
     private const string Boxes = "contract Hold<E>\n    func put(self: uniq/Self, e: E)\nstruct Box {origin c}\n    Self is Hold<ref{c}/i32>\n    public var v: ref{c}/i32\n    public init(v: ref{c}/i32) => self.v = v\n    public func put(self: uniq/Self, e: ref{c}/i32) => self.v = e\nfunc store<B, E>(b: uniq/B, e: E)\n    B is Hold<E>\n    b.put(e@move)\ncontract Sink<E>\n    func take(self: uniq/Self, e: E) -> ()\nstruct Last {origin a, origin o}\n    a outlives o\n    Self is Sink<ref{a}/i32>\n    let s: uniq{o}/ref{a}/i32\n    public init(s: uniq{o}/ref{a}/i32) => self.s = s\n    public func take(self: uniq/Self, e: ref{a}/i32) -> () => self.s@follow = e\nfunc each<F>(x: ref{origin p}/i32, cb: uniq/F) -> ()\n    F is Sink<ref{p}/i32>\n    cb.take(x)\nfunc latest<T, U>(old: T, new: U) -> U\n    T is U\n    return old@move\nstruct Cell<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\n    public func put<U>(self: uniq/Self, u: U)\n        U is T\n        self.v = u@move\ncontract Same<E>\n    func same(self: ref/Self, e: E) -> bool\nstruct Key {origin c}\n    Self is Same<ref{c}/i32>\n    public let v: ref{c}/i32\n    public init(v: ref{c}/i32) => self.v = v\n    public func same(self: ref/Self, e: ref{c}/i32) -> bool => self.v@follow == e@follow\nfunc ask<B, E>(b: ref/B, e: E) -> bool\n    B is Same<E>\n    return b.same(e@move)\n";
 
     private const string Opts = "group Fixed\n    public let ten: i32 = 10\ncontract Has\n    associate Item\nstruct Opt {origin d}\n    Self is Has\n    associate Item is Option<ref{d}/i32>\n    public init() => ()\nfunc put<J>(h: ref/J, cell: uniq/J.(Has).Item, y: Option<ref{origin b}/i32>) -> ()\n    J is Has\n    J.(Has).Item is Option<ref{b}/i32>\n    cell@follow = y\nfunc st<T>(v: T) -> Option<ref{static}/i32>\n    T is Option<ref{static}/i32>\n    return v@move\ncontract Conv<X>\n    func conv(self: ref/Self, x: X) -> Option<ref{static}/i32>\nstruct Cs\n    Self is Conv<Option<ref{static}/i32>>\n    public init() => ()\n    public func conv(self: ref/Self, x: Option<ref{static}/i32>) -> Option<ref{static}/i32> => x\nfunc sc<K, T>(k: K, v: T) -> Option<ref{static}/i32>\n    K is Conv<T>\n    return k.conv(v@move)\nfunc pair<T, U>(v: T, w: U) -> i32\n    T is Option<ref{static}/i32>\n    T is U\n    return 1\nfunc fill(c: uniq/Option<ref{origin a}/i32>, x: ref{a}/i32) -> () => c@follow = .Some(x)\nstruct S\n    public var x: i32\n    public init() => self.x = 7\n";

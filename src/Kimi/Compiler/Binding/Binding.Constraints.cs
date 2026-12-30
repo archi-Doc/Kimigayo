@@ -130,7 +130,7 @@ public sealed partial class Binding
         }
     }
 
-    private static bool IsSelfConstraint(IsKoto clause)
+    internal static bool IsSelfConstraint(IsKoto clause)
         => clause.Left is IdentifierNameKoto { IdentifierName: "Self" };
 
     // SPEC 7.5, 8.5.2: the base of a subject's projection chain (`T` of `T.(C).X.(D).Y`), below transparent wrappers; the subject itself
