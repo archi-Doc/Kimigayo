@@ -52,9 +52,7 @@ A named alias targets exactly one of:
 - **A group reference** whose enclosing Type and Origin arguments are complete.
 - **A Kotonoha reference.**
 
-A value, function, Semantics name, category, bare Contract or unapplied generic declaration is not a target. The owning
-mark is no part of a target either: `during self` belongs to a raw layer written in a struct's or enum's inline storage
-([§5.7](../../docs/spec/05-raw-pointers-and-unsafe-memory.md#57-owning-raw-layers)), and an alias is not storage.
+A value, function, Semantics name, category, bare Contract or unapplied generic declaration is not a target.
 
 ```kimi
 public alias Count = i32
@@ -68,7 +66,6 @@ alias K = Kimi                                  // A Kotonoha reference.
 alias Opt = Kimi.Option                         // Error: an unapplied generic declaration.
 alias Print = Kimi.Console.writeLine            // Error: a function.
 alias Items<T> = Kimi.Array<T>                   // Error: an alias has no own parameters.
-alias Owned = raw/u8 during self                 // Error: the owning mark belongs to a Field's layer.
 ```
 
 ### 2.2. Placement, access and identity
@@ -464,7 +461,7 @@ let x = one()
 | --- | --- | --- | ---: | --- |
 | NB0 — Design gate B | Coverage table for §§2.4–2.5 over every Type form; consumer inventory; the published form of a use whose target is no named Type. | One design review accepts. | 60 / – | Landing A |
 | NB1 — Complete Types | Primitive, struct, enum, Tuple, array, Function and Semantics targets without enclosing parameters; normalization in Signatures (`Binding.Aliases`, `Binding.Types`). | Alias and direct spelling are one Type; inference holes and unapplied generics fail at the declaration. | 40 / 60 | NB0 |
-| NB2 — Origins | Missing Origins, attached clauses, `A{v}`, rejected `A during x`, the owning mark (`Binding.OriginDeclarations`). | §2.4's examples and table rows pass; clauses give no premise. | 45 / 60 | NB1 |
+| NB2 — Origins | Missing Origins, attached clauses, `A{v}`, rejected `A during x` (`Binding.OriginDeclarations`). | §2.4's examples and table rows pass; clauses give no premise. | 45 / 60 | NB1 |
 | NB3 — Enclosing environment | Type, pair, length and Origin parameters of enclosing structs, `Self`, projections, inherited aliases (`Binding.ContainerReferences`). | `Buffer<i32>.Element`, `Buffer<string>.Count` and `Outer<i32>.H.size(1)` rows pass; nothing is completed at a use. | 45 / 60 | NB1 |
 | NB4 — Construction and Cases | `A.init`, Case construction, Case Patterns, statics (`Binding.Enums`, `Binding.TypeArities`: `CaseIn`). | §2.5's rows pass; a Semantics layer is never stripped. | 30 / 50 | NB1 |
 | NB5 — Types in clauses | Bases (`DirectBase` reads through an alias), Constraint subjects and requirements, associated-Type specifications (`Binding.BaseLayers`, `Binding.Constraints`). | Rows for each position pass, projections as bases included. | 40 / 55 | NB3 |
@@ -510,7 +507,7 @@ This revision is documentation only: diff, reference and independent review. Imp
 | Opening targets | Opening through a named alias rejected, also in a Type argument; member aliases of opened Containers and Kotonoha found at stages 5–6; an inherited member through a base clause that names an alias, valid and cyclic. | NA5b, NA6 |
 | Transparency | Alias and target Type and Signature equality; different alias candidates stay ambiguous; nested environments and unused outer parameters; shared conformance and static identities. | NB1, NB3 |
 | Complete contracts | The full target family, inherited generic and pair bindings, associated projections; a standalone missing Origin rejected; per-call Function Origins accepted; clauses add no assumptions. | NB1–NB3 |
-| Origin preservation | Nested Semantics, `owner/A`, `ref/A`, fixed sets, rejected `A during x` and owning marks; legal and conflicting nested lifetimes; constructor, Case and Pattern bindings never replaced by context. | NB2, NB4 |
+| Origin preservation | Nested Semantics, `owner/A`, `ref/A`, fixed sets, rejected `A during x`; legal and conflicting nested lifetimes; constructor, Case and Pattern bindings never replaced by context. | NB2, NB4 |
 | Access and modules | §9.4.4 at every access level, including an internal alias over a private member; a private intermediate alias accepted; a public dependency path without transitive root names. | NA7, NB7 |
 | Uses and services | Member, construction, adaptation, base, test and cast boundaries; `A.init()` through `rc/` rejected and creation by adaptation accepted; structured diagnostics, published alias and target locations, Hover, documentation and source edits on exact snapshots. | NB4–NB9 |
 | Reuse and scaling | Long chains, dependency diamonds, wide imports, cycles and repeated reloads; bounded completion work and retained memory; no stale symbols or roles after failure or regeneration. | NA12, NB10 |
@@ -577,7 +574,7 @@ alias UserId = i64              // Landing A: "unsupported" at the alias; landin
 | `=>` marked a Body and an alias target, and the planned `as` read against its use in parameters. | One Concept, One Canonical Form | `alias Name = Target` (the owner). |
 | The schedule put the work into R7, which ended without it. | Stage ledger; DECISIONS Q42 | The gate is the owner's move to `docs/implementing`, after the As Naming plan. |
 | "Opening targets never wait for a named alias's completion" is false where a base clause names an alias; §9.5.1 has since gained a rule for such dependencies. | SPEC §9.5.1; observed program | §2.7 uses that rule; Q1. |
-| SPEC §5.7's owning mark was not covered. | Explicit Semantics | §2.1 excludes it. |
+| SPEC §5.7's owning mark was not covered. | Explicit Semantics | The owning mark went from the language (Q117). |
 | §2.3 of SPEC lists the documentation targets; a public alias was in none. | Compiler Server Protocol | §2.2; Q2. |
 | Sites were out of date: targets are Type syntax already, `SelectAliasTarget`, `knownBases`, the query states and the node families are new, old Analysis and Emission are gone. | Current source | §4.1 and §4.2 restated. |
 | Units A0–A4 were stages without sizes. | Working-time limit | NA0–NA12 and NB0–NB11, each phase at most one hour, in two landings. |

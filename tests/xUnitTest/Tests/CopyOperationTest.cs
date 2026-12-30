@@ -134,15 +134,6 @@ public class CopyOperationTest
         Assert.Equal("copy", conversion.Right.ToString());
     }
 
-    // The same for an enum whose Case has the layer beside another payload element.
-    [Theory]
-    [InlineData("{own}", "UnsatisfiedConstraint_Kd: Self is Copy|NonCopyOperand_Kd: c@copy")]
-    [InlineData("", null)]
-    public void ASelfLayerAmongAPayloadsElementsMakesItsTypeNonCopy(string annotation, string? records)
-        => Assert.Equal(
-            records is null ? [] : records.Split('|'),
-            RawPointerSyntaxTest.Records("enum C\n    Self is Copy\n    Two(i32, raw" + annotation + "/i32)\n    None\nfunc f(c: C) -> C => c@copy"));
-
     [Fact]
     public void CopyIsNotASemanticsPrefix()
     {
@@ -276,15 +267,14 @@ public class CopyOperationTest
     public void ACopyPremiseOnATypeThatIsNoneFailsItsDeclaration(string type)
         => Assert.StartsWith("InvalidConstraint_Kd: f<T, U>(x: ", Assert.Single(RawPointerSyntaxTest.Records(CopyTypes + Asks + type + ")\n    U is Copy\n    U is " + type + "\n    ()")), StringComparison.Ordinal);
 
-    // SPEC 5.7: a `raw{own}` layer makes its Type non-Copy, while the pointer it holds is Copy; the same Field without `{own}`
-    // keeps the Type Copy.
+    // SPEC 3.5.2, 5.7: a raw pointer is Copy and states no ownership, so a struct or an enum that keeps one may declare Copy; an owner's `drop` keeps
+    // it from being so.
     [Theory]
-    [InlineData("{own}", "UnsatisfiedConstraint_Kd: Self is Copy|NonCopyOperand_Kd: c@copy")]
-    [InlineData("", null)]
-    public void ASelfLayerMakesItsTypeNonCopy(string annotation, string? records)
-        => Assert.Equal(
-            records is null ? [] : records.Split('|'),
-            RawPointerSyntaxTest.Records("struct C\n    Self is Copy\n    let p: raw" + annotation + "/i32\n    public init() => self.p = null\nfunc f(c: C) -> C => c@copy"));
+    [InlineData("struct C\n    Self is Copy\n    let p: raw/i32\n    public init() => self.p = null", null)]
+    [InlineData("enum C\n    Self is Copy\n    Two(i32, raw/i32)\n    None", null)]
+    [InlineData("struct C\n    Self is Copy\n    let p: raw/i32\n    public init() => self.p = null\n    drop => ()", "UnsatisfiedConstraint_Kd: Self is Copy|NonCopyOperand_Kd: c@copy")]
+    public void ATypeWithARawLayerMayBeCopy(string declaration, string? records)
+        => Assert.Equal(records is null ? [] : records.Split('|'), RawPointerSyntaxTest.Records(declaration + "\nfunc f(c: C) -> C => c@copy"));
 
     // PLAN G1141: a copy whose Copy proof rests on a failed premise derives from the premise's declaration (SPEC 13.5.3, 8.2.3, 23.1.2); a
     // copy beside a failed premise is valid where a valid premise proves it (8.3.2); a Non-Copy operand the premise does not name keeps the

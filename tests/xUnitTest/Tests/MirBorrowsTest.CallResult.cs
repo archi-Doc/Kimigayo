@@ -4,15 +4,14 @@ using Xunit;
 
 namespace XunitTest;
 
-/// <summary>A call's result at its raw layers (SPEC 15.6.4 and 5.7 Calls as S2 h3 revises them, raw C plan unit A2): a call stores
-/// nothing through a pointer of its own at a raw layer without an Origin of its result, so a result holds a value through a raw layer
-/// only at an owning raw layer's pointee, and a raw layer the result's Type expression writes or its declaration states (a Tuple or
-/// array element, an Option payload, a Type argument an instance's Field holds, a nominal Type's Field or Case payload) keeps nothing
-/// of the call's inputs in storage the body does not own, whether the result is used, discarded or passed on. A safe layer of the
-/// result (a `uniq` or `ref` layer) keeps what it carries while the result is used (kr2u). A layer behind a borrow in the result is
-/// lent, not written. A record Binding's raw retention gives stays until S2 h2 removes it (B1a: prc2Bad's `o`). The rows are the
-/// unit's coverage table, each labelled from SPEC (I invalid, V valid) before any run, with the records the head gives (SPEC
-/// 23.1.2).</summary>
+/// <summary>A call's result at its raw layers (SPEC 15.6.4 and 5.7 Calls as S2 h3 revises them, raw C plan unit A2): a call stores nothing
+/// through a pointer of its own at a raw layer of its result, so a result holds no value through a raw layer, and a raw layer the result's
+/// Type expression writes or its declaration states (a Tuple or array element, an Option payload, a Type argument an instance's Field
+/// holds, a nominal Type's Field or Case payload) keeps nothing of the call's inputs in storage the body does not own, whether the result
+/// is used, discarded or passed on. A safe layer of the result (a `uniq` or `ref` layer) keeps what it carries while the result is used
+/// (kr2u). A layer behind a borrow in the result is lent, not written. A record Binding's raw retention gives stays until S2 h2 removes it
+/// (B1a: prc2Bad's `o`). The rows are the unit's coverage table, each labelled from SPEC (I invalid, V valid) before any run, with the
+/// records the head gives (SPEC 23.1.2).</summary>
 public sealed partial class MirBorrowsTest
 {
     private const string ErasedPick = "contract K\n    func pick(self: ref/Self, e: uniq{origin b}/i32, o: ref{origin q}/i32) -> ref{q}/i32\n";
@@ -28,7 +27,7 @@ public sealed partial class MirBorrowsTest
     // SPEC 5.6's Buffer and BufferView in S1 E12's text (the raw C corpus's e12-buffer and e12-view).
     private const string E12Buffer = """
         public struct Buffer<T>
-            internal let data: raw{own}/T
+            internal let data: raw/T
             internal var length: isize
             let capacity: isize
 
@@ -65,7 +64,7 @@ public sealed partial class MirBorrowsTest
             let length: isize
 
             internal init(buffer: ref{source}/Buffer<T>)
-                self.data = buffer.data
+                unsafe => self.data = buffer.data
                 self.length = buffer.length
                 self.loan = Loan.init(buffer)
 
@@ -95,7 +94,7 @@ public sealed partial class MirBorrowsTest
             struct Box2
                 public var p: raw/(raw/u8)
                 public init(p: raw/(raw/u8))
-                    self.p = p
+                    unsafe => self.p = p
             func mkB(value: raw/u8) -> Box2 => Box2.init(p: null)
             func resultStruct(y: uniq/i32)
                 let w = y@follow@ref
@@ -106,7 +105,7 @@ public sealed partial class MirBorrowsTest
             struct Box4
                 public var p: raw/u8
                 public init(p: raw/u8)
-                    self.p = p
+                    unsafe => self.p = p
             func mkB4(value: raw/u8) -> Box4 => Box4.init(p: null)
             func resultStructU8(y: uniq/i32)
                 let w = y@follow@ref
@@ -117,7 +116,7 @@ public sealed partial class MirBorrowsTest
             struct Box4
                 public var p: raw/u8
                 public init(p: raw/u8)
-                    self.p = p
+                    unsafe => self.p = p
             func valueStructU8(y: uniq/i32, g: (raw/u8) -> Box4)
                 let w = y@follow@ref
                 let r = g(w@raw@raw/u8)
@@ -265,7 +264,7 @@ public sealed partial class MirBorrowsTest
         ["prc2Bad"] = """
             func usep(p: raw/u8) => ()
             struct Packet
-                internal var data: raw{own}/u8
+                internal var data: raw/u8
                 internal var pair: (raw/u8, i32)
                 public init()
                     self.data = null
@@ -285,7 +284,7 @@ public sealed partial class MirBorrowsTest
         ["prc2vBad"] = """
             func usep(p: raw/u8) => ()
             struct Packet
-                internal var data: raw{own}/u8
+                internal var data: raw/u8
                 internal var pair: (raw/u8, i32)
                 public init()
                     self.data = null
@@ -308,7 +307,7 @@ public sealed partial class MirBorrowsTest
                 public var q: raw/u8
                 public init(q: raw/u8)
                     self.p = null
-                    self.q = q
+                    unsafe => self.q = q
             func ctorMin(y: uniq/i32)
                 let w = y@follow@ref
                 var x = Quiet.init(q: w@raw@raw/u8)
@@ -375,7 +374,7 @@ public sealed partial class MirBorrowsTest
                 let length: isize
                 public init(values: ref{source}/[3 of T])
                     self.loan = Loan<ref{source}/T>.init(values[0]@ref)
-                    self.data = values[0]@raw@raw/()
+                    unsafe => self.data = values[0]@raw@raw/()
                     self.length = 3
                 public func get(self: ref/Self, index: isize) -> ref{source}/T
                     require 0 <= index and index < self.length else => $abort("index")
@@ -710,7 +709,7 @@ public sealed partial class MirBorrowsTest
     [Fact]
     public void AResultAndInputLayersWorkStaysLinearInCallsAndLayers()
     {
-        const string Shape = "struct BoxK\n    public var p: raw/(raw/u8)\n    public init(p: raw/(raw/u8))\n        self.p = p\n" +
+        const string Shape = "struct BoxK\n    public var p: raw/(raw/u8)\n    public init(p: raw/(raw/u8))\n        unsafe => self.p = p\n" +
             "func mkK(slot: («K:raw/(raw/u8), »i32), value: raw/u8) -> BoxK => BoxK.init(p: null)\n" +
             "func shape(v: raw/u8)\n«K:    var c{0}: raw/u8 = null\n»    let t = («K:c{0}@raw, »0)\n«N:    mkK(t, v)\n»";
         long[] inN = [.. new[] { 8, 16, 32 }.Select(n => Measured(Prelude + Expand(Shape, n, 8)).Work)];

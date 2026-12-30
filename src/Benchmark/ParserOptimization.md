@@ -3,14 +3,14 @@
 From the repository root, after building `src/Benchmark/Benchmark.csproj` in Release:
 
 ```powershell
-dotnet src/Benchmark/bin/Release/net10.0/Benchmark.dll --filter '*ParseBenchmark*' --artifacts artifacts/benchmarks/parser
+dotnet src/Benchmark/bin/Release/net11.0/Benchmark.dll --filter '*ParseBenchmark*' --artifacts artifacts/benchmarks/parser
 ```
 
 For a short execution check, append `--launchCount 1 --warmupCount 1 --iterationCount 1 --invocationCount 128 --unrollFactor 1`.
 This is a smoke check, not a timing baseline. Check the report for successful workload results: BenchmarkDotNet may return
 exit code zero after a generation or execution failure.
 
-The configured .NET 10 toolchain resolves `Benchmark.csproj` from its compiled source location, retaining the standard
+The configured toolchain (the project's own framework) resolves `Benchmark.csproj` from its compiled source location, retaining the standard
 SDK validation, builder and executor. It does not recursively search the solution, where VS Code test profiles may
 contain inaccessible directories. Rebuild after moving the checkout. Explicit alternative toolchains keep their own
 project-discovery behavior.

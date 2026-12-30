@@ -8,7 +8,7 @@ public partial class OriginRecoveryTest
 {
     [Theory]
     [InlineData("ref{}/i32", "ExpectedSyntax_Kd")]
-    [InlineData("ref{own}/i32", "ExpectedSyntax_Kd")]
+    [InlineData("ref{_}/i32", "ExpectedSyntax_Kd")]
     [InlineData("ref{static, static}/i32", "DuplicateBorrowOrigin_Kd")]
     [InlineData("ref{static}{static}/i32", "DuplicateBorrowOrigin_Kd")]
     [InlineData("ref{static}/i32 during b", "ExpectedSyntax_Kd")]
@@ -20,7 +20,7 @@ public partial class OriginRecoveryTest
         => this.MalformedAnnotationsEstablishNoTypeAndKeepIndependentErrors(type, code);
 
     // SPEC 23.1.2: a Type before a token that its place does not take, or with a list that is cut or refused, keeps the records of the names it writes.
-    // `own` and `_` name no Origin, so the syntax record alone stands at them.
+    // `_` names no Origin, so the syntax record alone stands at it; `own` is a name as any other.
     [Theory]
     [InlineData("Y 5", "UnresolvedBinding_Kd 2:11 Y | ExpectedSyntax_Kd 2:13 5")]
     [InlineData("Y{a} 5", "UnresolvedBinding_Kd 2:11 Y{a} | MissingOriginBinding_Kd 2:13 a | ExpectedSyntax_Kd 2:16 5")]
@@ -29,8 +29,9 @@ public partial class OriginRecoveryTest
     [InlineData("Option<Y{a} 5>", "UnresolvedBinding_Kd 2:18 Y{a} | MissingOriginBinding_Kd 2:20 a | ExpectedSyntax_Kd 2:23 5")]
     [InlineData("Option<Y>{a} 5", "UnresolvedBinding_Kd 2:18 Y | MissingOriginBinding_Kd 2:21 a | ExpectedSyntax_Kd 2:24 5")]
     [InlineData("Y{a b}", "UnresolvedBinding_Kd 2:11 Y{a b} | MissingOriginBinding_Kd 2:13 a | ExpectedSyntax_Kd 2:15 b")]
-    [InlineData("Y{own}", "UnresolvedBinding_Kd 2:11 Y{own} | ExpectedSyntax_Kd 2:13 own")]
-    [InlineData("V{own, a b}", "MissingOriginBinding_Kd 2:18 a | ExpectedSyntax_Kd 2:20 b")]
+    [InlineData("Y{_}", "UnresolvedBinding_Kd 2:11 Y{_} | ExpectedSyntax_Kd 2:13 _")]
+    [InlineData("Y{own}", "UnresolvedBinding_Kd 2:11 Y{own} | MissingOriginBinding_Kd 2:13 own")]
+    [InlineData("V{_, a b}", "MissingOriginBinding_Kd 2:16 a | ExpectedSyntax_Kd 2:18 b")]
     [InlineData("Y{s: a, b}", "UnresolvedBinding_Kd 2:11 Y{s: a, b} | MissingOriginBinding_Kd 2:16 a | ExpectedSyntax_Kd 2:19 b | MissingOriginBinding_Kd 2:19 b")]
     [InlineData("ref{a b}/Y", "MissingOriginBinding_Kd 2:15 a | ExpectedSyntax_Kd 2:17 b | UnresolvedBinding_Kd 2:20 Y")]
     [InlineData("ref{a, b}/i32", "MissingOriginBinding_Kd 2:15 a | DuplicateBorrowOrigin_Kd 2:18 b | MissingOriginBinding_Kd 2:18 b")]

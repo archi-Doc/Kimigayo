@@ -276,8 +276,8 @@ public sealed partial class MirBorrowsTest
     public void ADestroyingCallComposesTheDropsOfWhatItDestroys()
     {
         const string Shapes = "func eat(w: Writer) => ()\nfunc eatAll(ws: Array<Writer>) => ()\n";
-        const string Bad = "    let w = y@follow@ref\n    var slot: raw/u8 = null\n    var x = Writer.init(q: w@raw@raw/u8)\n    x.p = slot@raw\n";
-        const string Null = "    let w = y@follow@ref\n    var slot: raw/u8 = null\n    var x = Writer.init(q: null)\n    x.p = slot@raw\n";
+        const string Bad = "    let w = y@follow@ref\n    var slot: raw/u8 = null\n    var x = Writer.init(q: w@raw@raw/u8)\n    unsafe => x.p = slot@raw\n";
+        const string Null = "    let w = y@follow@ref\n    var slot: raw/u8 = null\n    var x = Writer.init(q: null)\n    unsafe => x.p = slot@raw\n";
         const string Tail = "    y@follow = 5\n    usep(slot)\n";
         (string Name, string Body)[] forms =
         [
@@ -350,7 +350,7 @@ public sealed partial class MirBorrowsTest
                     let w = y@follow@ref
                     var slot: raw/u8 = null
                     var x = Writer.init(q: w@raw@raw/u8)
-                    x.p = slot@raw
+                    unsafe => x.p = slot@raw
                     eat(x@move)
                     y@follow = 5
                     usep(slot)

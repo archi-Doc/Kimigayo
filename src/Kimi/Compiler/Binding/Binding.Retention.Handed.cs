@@ -43,14 +43,14 @@ public sealed partial class Binding
     private bool[] retentionOwnGates = []; // Alike: whether they reach the input's own layer, of which its own value is the source (Bring).
     private RetentionKind[] retentionBrought = []; // Bring's row, reused.
 
-    // A part in which no Loan of the composition stands (design-t 14.2, 15.2): SPEC 15.6.4's raw sentence, a raw layer whose step is
-    // Address (StepOf, the raw step's owner) carries an address, never a Loan; and a part with no Origin and no abstract part at or below
+    // A part in which no Loan of the composition stands (design-t 14.2, 15.2): SPEC 15.6.4's raw sentence, a raw layer
+    // carries an address, never a Loan; and a part with no Origin and no abstract part at or below
     // it (a scalar, an Origin-free aggregate), by the owner's O-867 (A) and O-944 (A): a `u64` carries no Loan, whatever it was formed from.
     // Without that arm, revision 2 refused valid programs dev accepts
     // (t-restart/out/r2-vs-r1.txt), each on its string-interpolation line (the library writer's record). A rule, no debt of the old record's:
     // the check of a specialization reads it too (SPEC 8.13.2; MirBorrows.Inputs). A composed value's part of this kind
     // holds nothing of the composition (Bring, Links); an input's own part is its own value (a raw source's address) and links as any part.
-    internal static bool HoldsNoLoan(BoundType part) => part.IsPointer ? StepOf(part) == HoldStep.Address : !part.CarriesAnyOrigin && !part.HasAbstractPart;
+    internal static bool HoldsNoLoan(BoundType part) => part.IsPointer || (!part.CarriesOrigin && !part.HasAbstractPart);
 
     // What a value keeps after `reads` reads (design-t 5.4's read): one read moves Below to In and Deep to Below and Deep. A written
     // storage keeps one level (design-t 14.3): the storages past its layers are the record's other entries, so a read through it keeps none.
@@ -462,7 +462,7 @@ public sealed partial class Binding
         for (var i = 0; mine.End - mine.Start == theirs.End - theirs.Start && i < mine.End - mine.Start; i++)
         {
             var (entry, counterpart) = (this.retentionHeld[mine.Start + i], this.retentionHeld[theirs.Start + i]);
-            var layer = entry.Step == HoldStep.Exclusive || ((entry.Flags & HoldFlags.Raw) != 0 && entry.Step != HoldStep.Address);
+            var layer = entry.Step == HoldStep.Exclusive;
             if (entry.Part is not { } part || counterpart.Part is not { } instance || !(layer || this.HeldByValue(declared, entry)))
             {
                 continue;
@@ -653,8 +653,8 @@ public sealed partial class Binding
 
     // The parts of a declared Type in the callee's kept view (design-t 5.2, 13.4), the one walker of a Type's parts by reads (Hidden's,
     // Compose's): each (part, reads) once, entered at the shallowest depth it is met at (Enters, the bounded walks' rule, PLAN G571): none at
-    // the Type itself, a part held by value at its holder's, one more past a borrow or a raw layer stating an Origin (Chain's level from the
-    // second), nothing past a raw layer stating no Origin; `Lends`: no shared layer or ReadOnly payload lies above it. `Cut`: the walk left
+    // the Type itself, a part held by value at its holder's, one more past a borrow (Chain's level from the
+    // second), nothing past a raw layer; `Lends`: no shared layer or ReadOnly payload lies above it. `Cut`: the walk left
     // a part past StorageBound; its reader names the subject.
     // Keyed by the Type and the view: Sites reads an instance's Types in the instantiated view, every other reader a declared Type in the
     // kept one, and one Type may be both (a callee's own `H<X>` at a caller that shares X), with other forms in each (FormRun).
@@ -701,7 +701,7 @@ public sealed partial class Binding
             for (var i = run.Start; i < run.End; i++)
             {
                 var entry = this.retentionHeld[i];
-                var layer = ((entry.Flags & HoldFlags.Raw) != 0 && entry.Step != HoldStep.Address) || entry.Step is HoldStep.Shared or HoldStep.Exclusive;
+                var layer = entry.Step is HoldStep.Shared or HoldStep.Exclusive;
                 if (entry.Part is { } part && (this.HeldByValue(type, entry) || layer))
                 {
                     var counterpart = open ? beside : theirs.End - theirs.Start == run.End - run.Start ? this.retentionHeld[theirs.Start + i - run.Start].Part : null;
@@ -751,7 +751,7 @@ public sealed partial class Binding
         }
 
         return place is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.ObjRef or SemanticsKind.ObjUniq } &&
-            value.CarriesAnyOrigin;
+            value.CarriesOrigin;
     }
 
     // The borrow that a place may be (Meets). A pair place is a shared borrow where any admitted case is one, else an exclusive one (SPEC
@@ -886,7 +886,7 @@ public sealed partial class Binding
         {
             var gate = this.retentionGates[(storage * inputs) + i];
             var undecided = this.retentionUndecided[i].Raw | this.retentionUndecided[i].Free;
-            gate |= !this.retentionArguments[i].CarriesAnyOrigin || this.MayRetain(kinds, storage, i) ? undecided : RetentionKind.None;
+            gate |= !this.retentionArguments[i].CarriesOrigin || this.MayRetain(kinds, storage, i) ? undecided : RetentionKind.None;
             var pointee = i == output && storage == OwnStorage && !this.retentionOwnGates[(storage * inputs) + i];
             brought[i] = i == excluded ? RetentionKind.None : brought[i] & Allowed(gate) & (pointee ? ~RetentionKind.Value : ~RetentionKind.None);
         }

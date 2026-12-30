@@ -230,7 +230,7 @@ public sealed partial class Binding
     private BoundType? BindImplicitSetterInput(BoundProperty property, BoundAccessor setter, BindingScope scope)
     {
         var syntax = property.Declaration.TypeKoto!;
-        if (property.Type is { } completed && !completed.CarriesAnyOrigin)
+        if (property.Type is { } completed && !completed.CarriesOrigin)
         {
             return completed;
         }
@@ -262,8 +262,8 @@ public sealed partial class Binding
 
     private void ValidateProperties(BindingMode mode)
     {
-        // Projection normalization must not erase signature access or input constraints.
-        // Check before publishing Property verification or building conformance witnesses.
+        // Projection normalization must not erase signature access: checked before publishing Property verification or building conformance
+        // witnesses. What a projection's subject needs is its own node's to judge.
         for (var i = 0; i < this.projectionUses.Count; i++)
         {
             var use = this.ProjectionUse(i);
@@ -279,8 +279,6 @@ public sealed partial class Binding
             {
                 this.RecordAccess(declaration!, inaccessible, use.Use);
             }
-
-            this.RequireOutcome(declaration!, this.CheckTypeConstraints(use.Type, this.ConstraintScope(use.Use), declaration!), mode, use.Use); // The projection states its subject's requirement.
         }
 
         for (var i = 0; i < this.nodes.Count; i++)

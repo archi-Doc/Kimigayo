@@ -4,7 +4,7 @@ param([int] $Milestone, [string] $Configuration, [string] $Expected, [string] $S
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'expected-output.ps1')
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../..'))
-$compiler = Join-Path $repo "src/Kimi/bin/$Configuration/net10.0/Kimi.dll"
+$compiler = Join-Path $repo "src/Kimi/bin/$Configuration/net11.0/Kimi.dll"
 $source = if ($Source) { [IO.Path]::GetFullPath($Source, (Get-Location).ProviderPath) } else { Join-Path $repo "tests/milestones/Milestone$Milestone.kimi" }
 $name = [IO.Path]::GetFileNameWithoutExtension($source)
 $sourceHash = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash

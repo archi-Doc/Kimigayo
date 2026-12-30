@@ -97,6 +97,20 @@ public class PrimitiveIntegerTest
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
             $"func keep<T>(value: {parameter})\n    T is PrimitiveInteger\n    return\nfunc both<T>(a: {parameter}, b: {parameter})\n    T is PrimitiveInteger\n    return\nfunc go(n: {argument}, m: Wrapping<u32>) => {call}"));
 
+    // SPEC 10.4 (PLAN G3952): with the hash borrowed or owned the general function reads it as the fixed one does and takes the borrowed number
+    // as it is, so it is the better one; a literal that is `i64` in one and `u32` in the other leaves neither better.
+    [Fact]
+    public void ABorrowedHashSelectsAsAnOwnedOne()
+    {
+        const string Fixed = "func mix(v: Wrapping<u32>, n: i64) -> i32 => 1\n";
+        const string Every = Fixed + "func mix<T, U>(v: Wrapping<T>, n: U) -> string\n    T is PrimitiveInteger\n    return \"every\"\n";
+        const string Same = Fixed + "func mix<T>(v: Wrapping<T>, n: T) -> i32\n    T is PrimitiveInteger\n    return 2\n";
+        Assert.Equal("clean", DiagnosticCorpus.RecordProfile(Every + "func go(h: ref/Wrapping<u32>, n: ref/i64) -> string => mix(h, n)"));
+        Assert.Equal("clean", DiagnosticCorpus.RecordProfile(Every + "func go(h: Wrapping<u32>, n: ref/i64) -> string => mix(h, n)"));
+        Assert.Equal("1*NoApplicableOverload_Kd", DiagnosticCorpus.RecordProfile(Same + "func go(h: ref/Wrapping<u32>) -> i32 => mix(h, 1)"));
+        Assert.Equal("1*NoApplicableOverload_Kd", DiagnosticCorpus.RecordProfile(Same + "func go(h: Wrapping<u32>) -> i32 => mix(h, 1)"));
+    }
+
     [Fact]
     public void WideDivisionIsDiagnosedForTheInstance()
     {
