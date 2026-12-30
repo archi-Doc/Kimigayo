@@ -237,8 +237,15 @@ public sealed partial class Binding
 
         if (target.HandleMode is not null)
         {
-            this.RecordPending(term, BindingRequirement.Unsupported, []); // An owning cast (Q-1800 U5).
-            return false;
+            // SPEC 13.6.1, 13.6.5: an owning `s` takes the handle itself, which a temporary or `P@move` gives and no reference layer does.
+            if (inPlace || reach.Access != PatternAccessMode.Owned)
+            {
+                this.FailAcquisition(term, BindingRequirement.TransferRequired, expression);
+                return false;
+            }
+
+            this.BindPattern(name, this.types.Reference(target.Semantics, view), scope, plan, cast, 0, reach);
+            return true;
         }
 
         var exclusive = given.Semantics == SemanticsKind.ObjUniq;

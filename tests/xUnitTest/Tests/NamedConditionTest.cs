@@ -27,6 +27,12 @@ public sealed class NamedConditionTest
         "if make(3) as dog: objuniq/Dog and dog.age > 2 => Console.writeLine(\"old\")\nif make(0) as dog: objref/Dog => () else => Console.writeLine(\"none\")\n" +
         "while slot as dog: objuniq/Dog and dog.age < 9 => dog.age += 1\nlet shared = Dog.init(6)@rc@rc/Animal\nif shared as dog: objref/Dog\n    let other = shared@clone\n    Console.writeLine(\"\\(dog.age)\")";
 
+    private const string Owns = "open struct Animal\n    public var legs: i32\n    public init(legs: i32) => self.legs = legs\nstruct Dog : Animal\n    public var age: i32\n    public init(age: i32) : base(4) => self.age = age\n    drop => Console.writeLine(\"dog \\(self.age)\")\nstruct Cat : Animal\n    public init() : base(3) => ()\n    drop => Console.writeLine(\"cat\")\n" +
+        "func make(n: i32) -> Option<obj/Animal> => if n < 0 => .None else if n == 0 => .Some(Cat.init()@obj@obj/Animal) else => .Some(Dog.init(n)@obj@obj/Animal)\n" +
+        "func keep(slot: Option<obj/Animal>, kennel: uniq/Array<obj/Dog>)\n    if slot@move as dog: obj/Dog and dog.age < 9 => kennel.append(dog@move)\n    else => Console.writeLine(\"no\")\n" +
+        "var kennel: Array<obj/Dog> = []\nkeep(make(-1), kennel@uniq)\nkeep(make(0), kennel@uniq)\nkeep(make(1), kennel@uniq)\nkeep(make(9), kennel@uniq)\n" +
+        "let shared: rc/Animal = Dog.init(5)@rc@rc/Animal\nlet other = shared@clone\nif shared@move as dog: rc/Dog => Console.writeLine(\"\\(dog.age)\")\nvar slot = make(2)\nwhile slot@move as dog: obj/Dog => slot = make(dog.age - 1)";
+
     // SPEC 14.10.1, 14.11, 9.3: a name is visible in the later terms of its condition and in the Body of an `if`'s clause or a `while`, or
     // behind its `require`; not in its own operand, an `else`, a later clause or a failure body, where an outer name is seen. Each invalid
     // row has its valid counterpart above it.
@@ -154,7 +160,8 @@ public sealed class NamedConditionTest
         => Assert.Equal(records, Records(Find + Jobs + declarations));
 
     // SPEC 13.6.5, 13.6.1: a checked cast names the object of the handle that its operand selects, through safe references and at most one Option,
-    // at the Semantics that is asked, with the Origins of what it borrows: a stored `objref` is Copied, any other handle lends its object.
+    // at the Semantics that is asked, with the Origins of what it borrows: a stored `objref` is Copied, any other handle lends its object. An
+    // owning Semantics takes the handle itself.
     [Theory]
     [InlineData("p: obj/Animal", "p", "objref/Dog", PatternAcquisition.Borrow)]
     [InlineData("p: rc/Animal", "p", "objref/Dog", PatternAcquisition.Borrow)]
@@ -172,6 +179,13 @@ public sealed class NamedConditionTest
     [InlineData("p: objref/Animal", "p", "objref/Animal", PatternAcquisition.Copy)]
     [InlineData("p: obj/Dog", "p", "objref/Animal", PatternAcquisition.Borrow)]
     [InlineData("p: obj/Dog", "p", "objref/Cat", PatternAcquisition.Borrow)]
+    [InlineData("p: obj/Animal", "p@move", "obj/Dog", PatternAcquisition.Move)]
+    [InlineData("p: rc/Animal", "(p@move)", "rc/Dog", PatternAcquisition.Move)]
+    [InlineData("p: arc/Animal", "p@clone", "arc/Dog", PatternAcquisition.Move)]
+    [InlineData("p: Option<obj/Animal>", "p@move", "obj/Dog", PatternAcquisition.Move)]
+    [InlineData("p: uniq/Array<obj/Animal>", "p.pop()", "obj/Dog", PatternAcquisition.Move)]
+    [InlineData("p: obj/Dog", "p@move", "obj/Animal", PatternAcquisition.Move)]
+    [InlineData("p: obj/Dog", "p@move", "obj/Dog", PatternAcquisition.Move)]
     public void ACastNamesTheObject(string parameter, string operand, string target, PatternAcquisition acquisition)
     {
         var c = MinimalEmissionTest.Analyze($"{Pets}struct Cat : Animal\nfunc f({parameter})\n    if {operand} as x: {target} => ()\npublic func main() => ()\n");
@@ -200,6 +214,13 @@ public sealed class NamedConditionTest
     [InlineData("func f(p: ref/(obj/Animal))\n    if p as x: objuniq/Dog => ()", "SharedPathAccess_Kd: p")]
     [InlineData("func f(p: ref/Array<obj/Animal>)\n    if p.tryGet(0) as x: objuniq/Dog => ()", "SharedPathAccess_Kd: p.tryGet(0)")]
     [InlineData("func f(p: ref/Option<uniq{origin a}/(obj/Animal)>)\n    if p as x: objuniq/Dog => ()", "SharedPathAccess_Kd: p")]
+    [InlineData("func f(p: obj/Animal)\n    if p as x: obj/Dog => ()", "TransferRequired_Kd: p")]
+    [InlineData("func f(p: ref/(rc/Animal))\n    if p as x: rc/Dog => ()", "TransferRequired_Kd: p")]
+    [InlineData("func f(p: uniq/(obj/Animal))\n    if p@move as x: obj/Dog => ()", "TransferRequired_Kd: p@move")]
+    [InlineData("func f(p: ref/Array<obj/Animal>)\n    if p.tryGet(0) as x: obj/Dog => ()", "TransferRequired_Kd: p.tryGet(0)")]
+    [InlineData("func f(p: rc/Animal)\n    if p@move as x: obj/Dog => ()", "TypeMismatch_Kd: p@move")]
+    [InlineData("func f(p: objuniq/Animal)\n    if p@move as x: obj/Dog => ()", "TypeMismatch_Kd: p@move")]
+    [InlineData("func f(p: uniq/Array<obj/Animal>)\n    if p[0]@move as x: obj/Dog => ()", "ExclusivePathTake_Kd: p[0]@move")]
     public void ACastRefusesWhatItCannotTake(string declarations, params string[] records)
         => Assert.Equal(records, Records(Pets + declarations));
 
@@ -246,8 +267,13 @@ public sealed class NamedConditionTest
     [InlineData("struct Desk\n    public var last: Option<Job> = .None\nfunc f(desk: uniq/Desk)\n    if desk.last@move as job => look(job)", "ExclusivePathTake_Kd: desk.last@move")]
     [InlineData("struct Desk\n    public var last: Option<Job>\n    public init(last: Option<Job>) => self.last = last@move\n    drop => ()\nfunc f(o: Option<Job>)\n    var desk = Desk.init(o@move)\n    if desk.last@move as job\n        look(job)\n        desk.last = .None")]
     [InlineData("struct Desk\n    public var last: Option<Job>\n    public init(last: Option<Job>) => self.last = last@move\n    drop => ()\nfunc f(o: Option<Job>)\n    var desk = Desk.init(o@move)\n    if desk.last@move as job => look(job)", "MovedPlace_Kd: var desk = Desk.init(o@move)")]
+    [InlineData("func f(p: obj/Animal) -> i32\n    if p@move as dog: obj/Dog => return dog.age\n    else => return p.legs")]
+    [InlineData("func f(p: obj/Animal) -> i32\n    if p@move as dog: obj/Dog => return dog.age\n    return p.legs")]
+    [InlineData("func f(p: obj/Animal) -> i32\n    if p@move as dog: obj/Dog and dog.age > 5 => return dog.age\n    return p.legs", "MovedPlace_Kd: p.legs")]
+    [InlineData("func f(p: Option<rc/Animal>) -> i32\n    if p@move as dog: rc/Dog => return dog.age\n    else if p as pet: objref/Animal => return pet.legs\n    return 0")]
+    [InlineData("func f(p: obj/Animal)\n    while p@move as dog: obj/Dog => dog.age", "MovedPlace_Kd: p")]
     public void AMovedOperandIsWholeWhereItsTermFails(string declarations, params string[] records)
-        => Assert.Equal(records, Records(Jobs + declarations));
+        => Assert.Equal(records, Records(Jobs + Pets + declarations));
 
     // SPEC 15.6.2, 14.10.2: the Loan of a term's Subject ends where the term fails and with the last use of its name; a temporary ends with the
     // condition, so no name keeps a borrow of one past it. P of `P@move`, whole where the term fails, keeps there the Loans that its Type holds.
@@ -332,6 +358,7 @@ public sealed class NamedConditionTest
         "Casts",
         Casts,
         "3\ndog 9\ndog 3\nold\ncat\nnone\n6\ndog 6\ndog 9\ndog 5\ndog 2\ncat\ndog 5\n")]
+    [InlineData("Owns", Owns, "no\nno\ncat\ndog 9\nno\n5\ndog 2\ndog 1\ncat\ndog 5\ndog 1\n")]
     public void ConditionsCleanUpInOrder(string name, string source, string expected)
         => ScalarEmissionTest.EmitFixture("NamedCondition" + name, Jobs + source, expected);
 

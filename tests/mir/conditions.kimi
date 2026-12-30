@@ -39,6 +39,10 @@ func casts(pet: obj/Animal, view: objref/Animal, slot: uniq/Option<obj/Animal>) 
     require adopt(3) as animal: objref/Animal and animal.legs > 3 else => return 0
     return 1
 
+func owns(pet: obj/Animal, slot: Option<obj/Animal>) -> i32
+    if pet@move as dog: obj/Dog and slot@move as other: obj/Dog => return dog.age + other.age
+    return 0
+
 func widens(dog: obj/Dog) -> i32 => if dog as animal: objref/Animal => animal.legs else => 0
 
 public func main() => ()
