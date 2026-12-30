@@ -177,6 +177,30 @@ public sealed class MirPublicationTest
             """,
             "TypeMismatch_Kd: if stopped => exit 1"
         },
+        {
+            "a match's last arm is written else (14.8, F.10.2)",
+            """
+            func small(size: i32) -> bool => size < 10
+            func any(size: i32) -> bool => true
+            func rule(level: i32) -> (i32) -> bool
+                return match level
+                    0 => small
+                    else => any
+            public func main() => ()
+            """,
+            "ExpectedSyntax_Kd: else => any"
+        },
+        {
+            "an else has no arrow (14.7, F.10.2)",
+            """
+            func small(size: i32) -> bool => size < 10
+            func any(size: i32) -> bool => true
+            func rule(strict: bool) -> (i32) -> bool
+                return if strict => small else any
+            public func main() => ()
+            """,
+            "ExpectedSyntax_Kd: return if strict => small else any"
+        },
     };
 
     // Design 3.2: a located problem (a record class, or a code of category Unsupported, Resource or Internal without Arguments) is keyed by

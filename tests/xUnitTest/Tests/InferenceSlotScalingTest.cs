@@ -72,129 +72,38 @@ public class InferenceSlotScalingTest
         }
     }
 
-    // DECISIONS BU-240 (C-359 C1, E2, E3; G812 rulings 97, 99, 104; SPEC 8.15.2): a check over n bindings that form no Type, its misfit (a
-    // Tag at the last `s/Box`) failing in every combination of their cases, is judged in the 9 cases of the one binding its failing
-    // part reads, at every n: a failing run blames only that part's bindings, and the bindings earlier, passing parts read keep
-    // their case. So for a reference `put<U0, ...>` at S and for the value call of the same Item (32f0cde25: 8n + 1 and
-    // 8(2^n - 1) + 1 combinations, resting on the split at the bound from 8 and 4 bindings).
+    // SPEC 8.1.2, 10.4, 10.5.1 (DECISIONS R7-M841): a layer over a caller's pair target is judged once, as formed, whatever the number of binders
+    // beside it. The inference's mappings and comparisons grow linearly in n (8, 16, 32) for the value call of an Item with n binders, past the
+    // definitions' own case limit, and a Tag at the last `s/Box` (call), two candidates with n layers of one binder (named) and a
+    // chain of n calls that select `h<X>` beside a pair candidate (chain).
     [Theory]
-    [InlineData(false, 1)]
-    [InlineData(false, 2)]
-    [InlineData(false, 4)]
-    [InlineData(false, 8)]
-    [InlineData(false, 16)]
-    [InlineData(true, 1)]
-    [InlineData(true, 2)]
-    [InlineData(true, 4)]
-    [InlineData(true, 8)]
-    public void ASplitCaseSearchJudgesOnlyTheCasesOfItsFailingPart(bool call, int bindings)
+    [InlineData("call", "1*NoApplicableOverload_Kd 2*OwnershipCaseLimit_Kd")]
+    [InlineData("named", "1*TypeMismatch_Kd")]
+    [InlineData("chain", "clean")]
+    public void ALayerOverAPairTargetIsJudgedInWorkLinearInItsProgram(string form, string records)
     {
-        var all = Enumerable.Range(0, bindings).ToArray();
-        var reference = $"    let f: ({List(i => $"U{i}")}, {string.Join(", ", Enumerable.Repeat("Box", bindings - 1).Append("Tag"))}) -> i32 = put<{List(i => $"U{i}")}>\n    return 0\n";
-        var valueCall = $"    let f = put<{List(i => $"U{i}")}>\n    let g = Tag.init(1)\n" + string.Concat(all.Skip(1).Select(i => $"    let b{i} = Box.init({i})\n")) +
-            $"    return f({List(i => $"u{i}@move")}, {string.Join(", ", all.Skip(1).Select(i => $"b{i}@move").Append("g@move"))})\n";
-        var source = "struct Box\n    public let v: i32\n    public init(v: i32)\n        self.v = v@move\n" +
-            "struct Tag\n    public let v: i32\n    public init(v: i32)\n        self.v = v@move\n" +
-            $"func put<{List(i => $"s{i}/W{i}")}>({List(i => $"m{i}: s{i}/W{i}")}, {List(i => $"b{i}: s{i}/Box")}) -> i32\n    return 0\n" +
-            $"func call<{List(i => $"t{i}/U{i}")}>({List(i => $"k{i}: t{i}/U{i}, u{i}: U{i}")}) -> i32\n" +
-            string.Concat(all.Select(i => $"    t{i} is owner or ref\n    U{i} is Owned\n")) + (call ? valueCall : reference);
-        var c = MinimalEmissionTest.Analyze(source);
-        Assert.False(c.Binding.Result.IsComplete);
-        Assert.Equal(9, c.Binding.SplitCaseRuns);
-        Assert.Contains(c.Binding.Issues, x => x.Failure == (call ? BindingRequirement.NoApplicableCandidate : BindingRequirement.TypeMismatch));
+        var work = new[] { 8, 16, 32 }.Select(Work).ToArray();
+        Assert.True(work[0] < work[1] && MirBorrowsTest.Grows(work, 2), $"{form}: work {string.Join(", ", work)}");
 
-        string List(Func<int, string> item) => string.Join(", ", all.Select(item));
-    }
-
-    // DECISIONS BU-240 (G812 rulings 136, 143, 156): a resting part is completed at its open formed parameter (OpenForm, one one-run search
-    // per part), so a tree chain of n Tuple elements each holding a contextual Case whose payload is an anonymous function
-    // (`(.Some(func (x) => true), (...))` at `(Option<(s0/Box) -> i32>, (...))`) takes split runs and formations of the open formed Type
-    // (OpenMarkedWork: each declared component formed again below its mark; SN2) at most linear in n, and each body keeps its record
-    // (7c04029eb completed none: one run and Unsupported_Kd alone at every n). The call itself rests on the unformed split: its one located
-    // Unsupported_Kd (FailUnformedCall, PLAN G886), which each Closure's false Owned record hid before (SPEC 7.7.4; DECISIONS R7-M595).
-    [Fact]
-    public void ASplitPartsTreeCompletesItsAnonymousFunctionsInRunsLinearInItsDepth()
-    {
-        var work = new[] { 10, 20, 40 }.Select(Work).ToArray();
-        var (runs, formations) = (work.Select(static x => x.Runs).ToArray(), work.Select(static x => x.Formations).ToArray());
-        Assert.True(
-            MirBorrowsTest.Grows(runs, 2) && formations[0] < formations[1] && MirBorrowsTest.Grows(formations, 2),
-            $"runs {string.Join(", ", runs)}; formations {string.Join(", ", formations)}");
-
-        static (long Runs, long Formations) Work(int depth)
+        long Work(int n)
         {
-            var (type, argument) = ("i32", "1");
-            for (var i = 0; i < depth; i++)
+            var source = "struct Box\n    public let v: i32\n    public init(v: i32) => self.v = v\nstruct Tag\n    public init() => ()\nfunc stop() -> Never => $abort(\"stop\")\n" + form switch
             {
-                (type, argument) = ($"(Option<(s0/Box) -> i32>, {type})", $"(.Some(func (x) => true), {argument})");
-            }
-
-            var source =
-                "struct Box\n    public let v: i32\n    public init(v: i32)\n        self.v = v@move\nfunc stop() -> Never => $abort(\"stop\")\n" +
-                $"func putN<s0/W0>(m0: s0/W0, n: {type}, k: s0{{origin c}}/Box) -> i32\n    return 0\n" +
-                "func call<t0/U0>(k0: t0/U0, u0: U0) -> i32\n    t0 is owner or ref\n    U0 is Owned\n" +
-                $"    let f = putN<U0>\n    return f(u0@move, {argument}, stop())\n";
-            Assert.Equal($"{depth}*TypeMismatch_Kd 1*Unsupported_Kd", DiagnosticCorpus.RecordProfile(source));
-            var binding = MinimalEmissionTest.Analyze(source).Binding;
-            return (binding.SplitCaseRuns, binding.OpenMarkedWork);
-        }
-    }
-
-    // DECISIONS BU-240 (G812 ruling 139): a named call's selection on the split is judged in each combination of split cases, each run one
-    // query over the group (SelectionOnSplit): with n split parameters (`b: s0{c}/Box`) and a candidate `k: Tag` beside one at
-    // `k: s0{c}/Box`, the canonical run selects and the search ends there, so the split runs grow linearly in n (n = 10, 20, 40),
-    // and the Closure is completed at the selected candidate's `(s0/Box) -> i32` with its body's record; with the second candidate at
-    // `n: (s0/Box) -> i64` the call is ambiguous wherever a candidate applies and keeps its AmbiguousBinding_Kd (e5ed671be:
-    // Unsupported_Kd alone in both). The selected call rests on the unformed split, its Unsupported_Kd (as above).
-    [Theory]
-    [InlineData(false, "1*TypeMismatch_Kd 1*Unsupported_Kd")]
-    [InlineData(true, "1*AmbiguousBinding_Kd")]
-    public void ANamedCallsSelectionOnTheSplitTakesRunsLinearInItsSplitParameters(bool ambiguous, string records)
-    {
-        var runs = new[] { 10, 20, 40 }.Select(Runs).ToArray();
-        Assert.True(MirBorrowsTest.Grows(runs, 2), $"runs {string.Join(", ", runs)}");
-
-        long Runs(int count)
-        {
-            var all = Enumerable.Range(0, count).ToArray();
-            var parameters = string.Join(", ", all.Select(i => $"b{i}: s0{{{(i == 0 ? "origin " : string.Empty)}c}}/Box"));
-            var second = ambiguous ? "n: (s0/Box) -> i64, k: s0{c}/Box" : "n: (s0/Box) -> i32, k: Tag";
-            var source = "struct Box\n    public let v: i32\n    public init(v: i32)\n        self.v = v@move\n" +
-                "struct Tag\n    public let v: i32\n    public init(v: i32)\n        self.v = v@move\nfunc stop() -> Never => $abort(\"stop\")\n" +
-                $"func put<s0/W0>(m0: s0/W0, {parameters}, n: (s0/Box) -> i32, k: s0{{c}}/Box) -> i32\n    return 0\n" +
-                $"func put<s0/W0>(m0: s0/W0, {parameters}, {second}) -> i32\n    return 0\n" +
-                "func call<t0/U0>(k0: t0/U0, u0: U0) -> i32\n    t0 is owner or ref\n    U0 is Owned\n    let g = Tag.init(2)\n" +
-                string.Concat(all.Select(i => $"    let b{i} = Box.init({i})\n")) +
-                $"    return put<U0>(u0@move, {string.Join(", ", all.Select(i => $"b{i}@move"))}, func (x) => true, {(ambiguous ? "stop()" : "g@move")})\n";
+                "call" => $"func put<{List("s{0}/W{0}")}>({List("m{0}: s{0}/W{0}")}, {List("b{0}: s{0}/Box")}) -> i32 => 0\n" +
+                    $"func call<{List("t{0}/U{0}")}>({List("k{0}: t{0}/U{0}, v{0}: U{0}")}) -> i32\n{List("    t{0} is owner or ref\n", string.Empty)}" +
+                    $"    let f = put<{List("U{0}")}>\n    return f({List("v{0}@move")}, {string.Concat(Enumerable.Repeat("stop(), ", n - 1))}Tag.init())\n",
+                "named" => string.Concat(new[] { "s{c}/Box", "Tag" }.Select(k => $"func put<s/W>(m: s/W, a: s{{origin c}}/Box, {List("b{0}: s{{c}}/Box")}, n: (s/Box) -> i32, k: {k}) -> i32 => 0\n")) +
+                    $"func call<t/U>(k: t/U, u: U) -> i32\n    t is owner or ref\n    return put<U>(u@move, stop(), {List("stop()")}, func (x) => true, Tag.init())\n",
+                _ => "func h<s/W>(m: s/W, n: s/ref{origin b}/i64, j: i32) -> i32\n    s is owner or ref\n    return 0\nfunc h<X>(m: X, n: i32, j: i32) -> i32 => 1\n" +
+                    $"func call<t/U>(m: t/U, {List("w{0}: U")}) -> i32\n    t is owner or ref\n    return {List("h(w{0}@move, 6, ", string.Empty)}0{new string(')', n)}\n",
+            };
             Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
-            return MinimalEmissionTest.Analyze(source).Binding.SplitCaseRuns;
-        }
-    }
+            var c = CompilationTestHelper.ParseSuccess(source, "layers.kimi");
+            c.Binding.MeasureCallInference = true;
+            Assert.Equal(records == "clean", c.Bind().IsComplete);
+            return c.Binding.InferenceMetrics.Mappings + c.Binding.InferenceMetrics.Comparisons;
 
-    // DECISIONS BU-240 (G812 rulings 141, 142; the Middle's C-359 re-check of 8b5807535): SelectionOnSplit's second search (every combination
-    // asked whether it selects the canonical run's candidate, which reads no split) over a tree chain of n rL4-shaped named calls
-    // (`h(w_i@move, 6, <level i + 1>)`: `h<s/W>`, refused only through the split, beside the applicable `h<X>`): every level accepted, as
-    // h<X> is selected in every case, in split runs linear in n (n = 30, 60, 120; the Middle's rq30 and rq60).
-    // Under `s is owner` alone nothing is split: `n` is a `ref/i64` there (SPEC 10.8, 13.5.5), which 6 does not reach.
-    [Fact]
-    public void ANamedCallsSecondSelectionSearchTakesRunsLinearInItsChain()
-    {
-        var runs = new[] { 30, 60, 120 }.Select(Runs).ToArray();
-        Assert.True(runs[0] < runs[1] && MirBorrowsTest.Grows(runs, 2), $"runs {string.Join(", ", runs)}");
-
-        static long Runs(int count)
-        {
-            var call = "0";
-            for (var i = count - 1; i >= 0; i--)
-            {
-                call = $"h(w{i}@move, 6, {call})";
-            }
-
-            var source = "func h<s/W>(m: s/W, n: s/ref{origin b}/i64, j: i32) -> i32\n    s is owner or ref\n    return 0\n" +
-                "func h<X>(m: X, n: i32, j: i32) -> i32\n    return 1\n" +
-                $"func call<t/U>(m: t/U, {string.Join(", ", Enumerable.Range(0, count).Select(i => $"w{i}: U"))}) -> i32\n    t is owner or ref\n    return {call}\n";
-            Assert.Equal("clean", DiagnosticCorpus.RecordProfile(source));
-            return MinimalEmissionTest.Analyze(source).Binding.SplitCaseRuns;
+            string List(string item, string separator = ", ") => string.Join(separator, Enumerable.Range(0, n).Select(i => string.Format(System.Globalization.CultureInfo.InvariantCulture, item, i)));
         }
     }
 
@@ -209,7 +118,7 @@ public class InferenceSlotScalingTest
         Assert.True(work[0] < work[1] && MirBorrowsTest.Grows(work, 2), $"work {string.Join(", ", work)}");
     }
 
-    // SPEC 10.8 (PLAN G886): a chain of n binders, each fixed by the argument whose layer the next binder forms (SettleSources), n = 8, 16, 32.
+    // SPEC 10.8 (DECISIONS R7-M667): a chain of n binders, each fixed by the argument whose layer the next binder forms (SettleSources), n = 8, 16, 32.
     // Written after its binder's source, every argument is read once (forward); before it, or where each link needs the expected result
     // read again, n rounds read the sources still open, so the walks (TermWalkWork) grow quadratically (backward, result). n arguments
     // whose layer inside a Tuple one binder forms are read twice, however many they are (inner).

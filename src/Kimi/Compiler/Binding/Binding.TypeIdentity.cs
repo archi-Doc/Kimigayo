@@ -1095,7 +1095,7 @@ public sealed partial class Binding
 
     // SPEC 8.2.3 ("an abstract Type ... takes the form its binding, a completed projection or its admitted set fixes"): the members of a
     // Type's identity class in the view, appended to `into`; none without a premise or where the class is erroneous or provisional. The
-    // key walk's reader (Binding.Retention.PlaceKeys' View, PLAN G823), which chooses no premise: a class's constructed members are one.
+    // declared counterpart's reader (Binding.Retention.Declared's View, PLAN G823), which chooses no premise: a class's constructed members are one.
     private void IdentityMembers(BoundType type, BindingScope scope, List<BoundType> into)
     {
         if (HasTypeIdentity(scope) && this.ClassesOf(scope, [type], out _) is { } classes)
@@ -1550,7 +1550,7 @@ public sealed partial class Binding
         return read;
     }
 
-    // The path head's Origin clause (AssociatedTypes.Specification's HeadConditions; O-639 (e) A2): one way of the judgment in a
+    // What a declaration's own scope proves of its Origins (SummaryCapability; O-639 (e) A2): one way of the judgment in a
     // declaration's frame, its ends read through the declarations at `owner` (DeclaredAtUse: chains, meets and projections resolved).
     private bool OriginOutlivesAt(BoundOrigin? longer, BoundOrigin? shorter, Koto owner, ref bool provisional)
         => longer is null || shorter is null || ReferenceEquals(longer, shorter) ? ReferenceEquals(longer, shorter)

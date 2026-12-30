@@ -33,7 +33,8 @@ internal sealed partial class TyCtxt
     private readonly Dictionary<BoundType, List<(int[] At, BoundType Part)>> numberedParts = new(ReferenceEqualityComparer.Instance); // One Numbered's, by the numbers there.
     private readonly List<FlowPair> contractPairs = new(); // Meet's scratch.
 
-    // Stage 1's graphs (Premises), with the lifetime of the retentions beside it (ResetRetentions), and each Subst's numbered one (null: past
+    // Stage 1's graphs (Premises), with the lifetime of the retentions beside it (ResetRetentions) and their key, so one that a read forms
+    // while a body binds (Binding.ReceiverIndependence) is kept apart from the whole-body one that A5 reads; and each Subst's numbered one (null: past
     // FlowBound) with the Origin that the Subst has behind each number.
     private readonly Dictionary<RetentionKey, ContractFlow> contracts = new();
     private readonly Dictionary<Subst, (Subst? Numbered, List<BoundOrigin?>? Behind)> numberedInstances = new(ReferenceEqualityComparer.Instance);
@@ -62,6 +63,10 @@ internal sealed partial class TyCtxt
 
         return result;
     }
+
+    // The atom of a position by its number, `atStatic` or not, and of a place of a Type's general form (Binding.GeneralForm). The slot of one at `static` is the complement of its number: a positive one is a choice's (BoundOrigin.IsChoice).
+    internal BoundOrigin Placeholder(int number, bool atStatic)
+        => atStatic ? Atom(this.staticPlaceholders, static n => new(OriginKind.Static, slot: ~n, name: $"#{n}"), number) : Atom(this.placeholders, static n => new(OriginKind.Input, slot: n, name: $"#{n}"), number);
 
     /// <summary>Gets whether a Loan that ends can stand at a hidden position (SPEC 15.2.3, 15.3.4): not where the abstract part is proven Owned
     /// under the premises of the definition that asks, which a block of it may state and the declared Type does not.</summary>
@@ -266,6 +271,10 @@ internal sealed partial class TyCtxt
         return member is { Types.IsEmpty: true, Target.Schema.GenericSlots.Count: > 0 } && (Binding.StatesClauses(member) || this.HandsFunctions(member))
             ? this.AsDeclared(member.Target, member.Self, member.Declaring) : member;
     }
+
+    // A member at a choice of the Origins that each call of it chooses, its declared ones and its inputs'.
+    internal Subst At(Subst member, BoundOrigin[] origins, BoundOrigin[] inputs)
+        => this.Intern(member.Target, member.Self, member.Declaring, member.Types, member.Lengths, origins, inputs);
 
     // A requirement that its own contract hands its body as its Contract states it, for no call of it: its declared signature, each Type parameter of its own for itself.
     internal Binding.HandedCallable AsDeclared(in Binding.HandedCallable itself)
@@ -575,12 +584,14 @@ internal sealed partial class TyCtxt
             this.AddStated(part, binding.ConstraintScope(part.Symbol!.Declaration), view);
         }
 
+        List<Binding.HandedCallable> read = [.. handed.Select((x, i) => (i < unseen ? x : x with { Row = this.RowOf(x) }) with { Member = this.Open(x.Member) })];
+        read.AddRange(binding.AtChoices(read, view));
         if (callee is { } itself)
         {
-            handed.Add(itself);
+            read.Add(itself with { Row = this.RowOf(itself), Member = this.Open(itself.Member) });
         }
 
-        return [.. handed.Select((x, i) => (i < unseen ? x : x with { Row = this.RowOf(x) }) with { Member = this.Open(x.Member) })];
+        return [.. read];
     }
 
     // The callee of a contract as one that it hands its body: its whole signature, whose per-call Origins `binder` binds; `value`: the Function Type that the
@@ -858,8 +869,4 @@ internal sealed partial class TyCtxt
     }
 
     private BoundOrigin Place(BoundOrigin? origin, int number) => origin is { Kind: OriginKind.Static } ? origin : this.Placeholder(number, origin is not null && binding.ReadsStatic(origin));
-
-    // The atom of a position by its number, `atStatic` or not. The slot of one at `static` is the complement of its number: a positive one is a choice's (BoundOrigin.IsChoice).
-    private BoundOrigin Placeholder(int number, bool atStatic)
-        => atStatic ? Atom(this.staticPlaceholders, static n => new(OriginKind.Static, slot: ~n, name: $"#{n}"), number) : Atom(this.placeholders, static n => new(OriginKind.Input, slot: n, name: $"#{n}"), number);
 }

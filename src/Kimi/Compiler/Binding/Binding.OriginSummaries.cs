@@ -3,7 +3,7 @@
 namespace Kimi.Compiler;
 
 // Owns the Origin summary of an interned Type (DECISIONS BU-63): the Origin expression nodes its parts' Origins and Origin arguments
-// state (Nodes) and those its raw layers state (RawNodes), each distinct, a meet node and its operands included, in the order a walk of
+// state (Nodes), each distinct, a meet node and its operands included, in the order a walk of
 // the parts meets them first (its own Origin, its Origin arguments, then each component's). Binding's walks that fold a test over the
 // Origins a Type names read the summary instead of walking the parts, which an interned DAG reaches along many paths.
 // Input: an interned Type. Output: its summary, formed on its first read from its components' summaries, which are read first.
@@ -17,7 +17,6 @@ public sealed partial class Binding
 {
     private readonly Dictionary<BoundType, OriginSummary> originSummaries = new(ReferenceEqualityComparer.Instance);
     private readonly List<BoundOrigin> summaryNodes = new(); // A summary's Nodes while it is formed.
-    private readonly List<BoundOrigin> summaryRawNodes = new(); // A summary's RawNodes while it is formed.
 
     // What a Type names: its summary's Nodes (TyCtxt.NamedOrigins).
     internal ReadOnlySpan<BoundOrigin> NamedOrigins(BoundType? type) => type is null ? [] : this.SummaryOf(type).Nodes;
@@ -25,7 +24,7 @@ public sealed partial class Binding
     // A Type's Origin summary: the table's entry, formed on the first read.
     private OriginSummary SummaryOf(BoundType type)
     {
-        if (!type.CarriesAnyOrigin)
+        if (!type.CarriesOrigin)
         {
             return OriginSummary.Empty;
         }
@@ -42,11 +41,8 @@ public sealed partial class Binding
         }
 
         var nodes = this.summaryNodes;
-        var raw = this.summaryRawNodes;
         nodes.Clear();
-        raw.Clear();
         AddNodes(type.Origin, nodes);
-        AddNodes(type.RawOrigin, raw);
         var typeParts = this.PartsOf(type);
         for (var i = 0; i < typeParts.Origins.Count; i++)
         {
@@ -55,23 +51,18 @@ public sealed partial class Binding
 
         for (var i = 0; i < typeParts.Types.Count; i++)
         {
-            var part = this.SummaryOf(typeParts.Types[i]);
-            AddAll(part.Nodes, nodes);
-            AddAll(part.RawNodes, raw);
+            AddAll(this.SummaryOf(typeParts.Types[i]).Nodes, nodes);
         }
 
         BoundOrigin[]? nodeArray = nodes.Count == 0 ? [] : null;
-        BoundOrigin[]? rawArray = raw.Count == 0 ? [] : null;
-        for (var i = 0; i < type.Components.Count && (nodeArray is null || rawArray is null); i++)
+        for (var i = 0; i < type.Components.Count && nodeArray is null; i++)
         {
             var part = this.SummaryOf(type.Components[i]);
-            nodeArray ??= part.Nodes.AsSpan().SequenceEqual(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(nodes)) ? part.Nodes : null;
-            rawArray ??= part.RawNodes.AsSpan().SequenceEqual(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(raw)) ? part.RawNodes : null;
+            nodeArray = part.Nodes.AsSpan().SequenceEqual(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(nodes)) ? part.Nodes : null;
         }
 
-        var summary = new OriginSummary(nodeArray ?? nodes.ToArray(), rawArray ?? raw.ToArray());
+        var summary = new OriginSummary(nodeArray ?? nodes.ToArray());
         nodes.Clear(); // The forming's scratch is empty at its end (PLAN G949 S1-e's rule): the last summary's nodes are no fact.
-        raw.Clear();
         this.originSummaries.Add(type, summary);
         return summary;
 
@@ -106,8 +97,8 @@ public sealed partial class Binding
     }
 
     // A Type's Origin summary (Binding.OriginSummaries).
-    private readonly record struct OriginSummary(BoundOrigin[] Nodes, BoundOrigin[] RawNodes)
+    private readonly record struct OriginSummary(BoundOrigin[] Nodes)
     {
-        internal static readonly OriginSummary Empty = new([], []);
+        internal static readonly OriginSummary Empty = new([]);
     }
 }

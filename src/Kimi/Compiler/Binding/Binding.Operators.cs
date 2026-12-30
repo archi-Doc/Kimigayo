@@ -158,11 +158,6 @@ public sealed partial class Binding
 
         var assignment = kind is >= KotoKind.Equals and <= KotoKind.GreaterThanGreaterThanEquals;
         SetUndecidedPlacement(binary, undecided: false);
-        if (kind == KotoKind.Equals)
-        {
-            HirTables.WriteHolderWrite(binary, false); // SPEC 5.7: each binding writes the fact, false until its judgment (JudgeHolderWrite).
-        }
-
         if (this.TryArithmetic(binary, scope, out var arithmeticResult, out var independent))
         {
             return assignment ? this.CompleteRoutedUpdate(binary, arithmeticResult, scope) : arithmeticResult;
@@ -190,9 +185,6 @@ public sealed partial class Binding
         }
 
         var bound = this.BindNode(binary.Left, scope, context);
-        // SPEC 5.7 Writing a Field (h31; DECISIONS R7-M195): the source of a write to an owning raw layer's Place is a `raw/T`, no fit
-        // by Origins applying: its destination Type is the Left's read Type, no Origin at the layer (ReadHolder).
-        var holder = kind == KotoKind.Equals && bound is not null ? HolderPlace(binary.Left) : null;
         var left = !assignment ? this.ReadReferent(binary.Left, bound) : kind != KotoKind.Equals ? this.UpdateOperand(binary, bound)
             : bound;
         // SPEC 15.1.6 (R7-E4 rulings 8, 9, 15): an `=` that names a reference binding's mode (ReferenceBindingAssignment's one decision: an
@@ -221,18 +213,12 @@ public sealed partial class Binding
         right = !assignment || shift ? this.ReadReferent(binary.Right, right) : right;
         // SPEC 13.7.1, 13.7.2, 23.1.2: whether the destination admits the write reads the target only, never the value, and the route and
         // the value's fit read no verdict of it, so each is judged whatever the other gave, its records beside the other's, in the Types a
-        // located target has (DesignatesDestination); a refused node keeps no Type. SPEC 5.7: a write that puts a pointer in an owning raw
-        // layer needs an unsafe context, which the value decides (JudgeHolderWrite).
+        // located target has (DesignatesDestination); a refused node keeps no Type.
         var refused = assignment && bound is not null &&
             (!this.CheckDestination(binary, bound, scope) || (kind != KotoKind.Equals && !this.FitsUpdateResult(binary, bound)));
         if (refused && !located)
         {
             return this.CompleteUntyped(binary);
-        }
-
-        if (!refused && holder is not null)
-        {
-            this.JudgeHolderWrite(holder, binary.Right, binary);
         }
 
         // SPEC 13.3.4: a decision made without the right's Type, over a left that is Never (it fits the right) or missing (the right's own

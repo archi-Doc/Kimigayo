@@ -178,17 +178,21 @@ public sealed partial class Binding
 
     private bool ValidateInheritedNames(StructKoto structure, BoundType baseType, BindingScope scope)
     {
-        for (var i = 0; i < structure.NestedContainers.Count; i++)
+        foreach (var entry in scope.Types)
         {
-            var nested = structure.NestedContainers[i];
-
-            // Any inherited Type member reserves the name (Qualifier: every Type member but a pair binder, which no struct declares).
-            // SPEC 6.1, 9.6: the later is the nested Container, related to the inherited declaration; the struct fails with it, and its
-            // record rests on the member's (Cause; SPEC 23.1.2).
-            if (this.LookupMember(baseType, nested.Name, scope, LookupRole.Qualifier).Member is { } inherited)
+            var nested = entry.Value;
+            while (nested.Next is { } earlier)
             {
-                this.RecordNumbered(nested, BindingRequirement.Duplicate, [new(ProblemFactKind.Related, this.FactSite(inherited.Declaration), 0)]);
-                this.RecordNumbered(structure, BindingRequirement.Duplicate, this.FailedInput(nested) is { } input ? [input] : []);
+                nested = earlier;
+            }
+
+            // Any inherited Type member reserves the name (Qualifier: every Type member but a pair binder, which no struct declares) against a
+            // nested Container and an alias, whatever its arity. SPEC 9.7.1: the later is the nested one, related to the inherited declaration;
+            // the struct fails with it, and its record rests on the member's (Cause; SPEC 23.1.2).
+            if (this.LookupMember(baseType, entry.Key, scope, LookupRole.Qualifier).Member is { } inherited)
+            {
+                this.RecordNumbered(nested.Declaration, BindingRequirement.Duplicate, [new(ProblemFactKind.Related, this.FactSite(inherited.Declaration), 0)]);
+                this.RecordNumbered(structure, BindingRequirement.Duplicate, this.FailedInput(nested.Declaration) is { } input ? [input] : []);
                 return false;
             }
         }
@@ -270,6 +274,33 @@ public sealed partial class Binding
                 return null;
         }
 
+        // SPEC 9.7.2: an expression's group forms its Type, whose containers' clauses the member assumes; a slot that the path leaves unwritten is completed
+        // first: valid, not read yet (temporary: PLAN G2771). The constant of a length needs no Origin, so its path asks none of it (BindLengthName).
+        if (qualifierPath.Symbol is { Declaration: GroupKoto container } group && (!container.IsRoot || BracedName(member.Left) is not null))
+        {
+            recorded = member.Left;
+            if (this.BindContainerQualifier(member.Left, group, scope, this.TypeContext(member.Left, scope)) is not { } formed)
+            {
+                return null;
+            }
+
+            if (formed.OriginArguments.Count != (group.Schema?.Origins.Count ?? 0) || formed.OriginArguments.Contains(null!))
+            {
+                this.Record(member.Left, BindingRequirement.Unsupported, []);
+                return null;
+            }
+
+            this.FormWrittenClauses(formed, member.Left);
+        }
+
+        return this.TypePath(member, name, qualifierPath, scope, expected, out recorded);
+    }
+
+    // SPEC 9.6: the member of `member` by its Type path, selected and published: an expression's whose left has that reading (Member), and the one path
+    // of a length's constant (SPEC 4.2, BindLengthName). `recorded` is Member's.
+    private BindingSymbol? TypePath(MemberAccessKoto member, string name, in ResolvedPath qualifierPath, BindingScope scope, BoundType? expected, out Koto? recorded)
+    {
+        recorded = null;
         var qualifier = qualifierPath.Symbol;
         Koto? projectionRecorded = null;
         if (qualifierPath.End == PathEnd.Projection && UseNode(member.Left) is MemberAccessKoto projection && this.BindAssociatedProjection(projection, scope, this.TypeContext(projection, scope), out projectionRecorded) is { } projected)
@@ -335,20 +366,7 @@ public sealed partial class Binding
 
         if (qualifier.Declaration is GroupKoto group && (!group.IsRoot || BracedName(member.Left) is not null))
         {
-            if (this.BindContainerQualifier(member.Left, qualifier, scope, this.TypeContext(member.Left, scope)) is not { } groupType)
-            {
-                return null;
-            }
-
-            if (groupType.OriginArguments.Count != (qualifier.Schema?.Origins.Count ?? 0) || groupType.OriginArguments.Contains(null!))
-            {
-                // SPEC 9.7.2: a slot that the path leaves unwritten is completed first, or a group's constant asks none: valid, not read yet (temporary: PLAN G2771).
-                this.Record(member.Left, BindingRequirement.Unsupported, []);
-                return null;
-            }
-
-            this.FormWrittenClauses(groupType, member.Left); // A group's member assumes its containers' clauses.
-            return this.QualifierSelection(member, qualifier, name, scope, groupType);
+            return this.BindContainerQualifier(member.Left, qualifier, scope, this.TypeContext(member.Left, scope)) is { } groupType ? this.QualifierSelection(member, qualifier, name, scope, groupType) : null;
         }
 
         return this.QualifierSelection(member, qualifier, name, scope, null);
@@ -682,7 +700,7 @@ public sealed partial class Binding
             var scope = this.scopes[symbol.Declaration];
             for (var candidate = (values ? scope.Values : scope.Types).GetValueOrDefault(name); candidate is not null; candidate = candidate.Next)
             {
-                if (!HasLookupRole(candidate, role))
+                if (!this.HasLookupRole(candidate, role))
                 {
                     continue;
                 }
@@ -752,7 +770,7 @@ public sealed partial class Binding
 
     /// <summary>The `memberSelections` family's one accessor (DECISIONS BU-220): a working-state family, each member access whose member
     /// was selected, published by PublishPath's MemberAccess step of the former that selected it (SelectMember, BaseMember,
-    /// ConstructorMember, a length argument's group member) and read by the pass's later steps; a row in the access's module's
+    /// ConstructorMember) and read by the pass's later steps; a row in the access's module's
     /// NodeColumns at its SyntaxId with two slots (PLAN G724, B4): its side, and its lookup's selection, absent for a constructor access,
     /// which has a side and no selection. A row of an earlier pass reads none, and the library's rows are released at its freeze
     /// (NodeColumns.Freeze). Its selection members keep the names its readers use. The column's slot is the row's index in the pass's

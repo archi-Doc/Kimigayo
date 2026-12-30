@@ -15,7 +15,7 @@ public sealed class MirFlowsTest
     private const string Main = "public func main() => ()\n";
 
     private const string Declarations =
-        "struct Own<T>\n    public var p: raw/T\n    public init(p: raw/T) => self.p = p\n" +
+        "struct Own<T>\n    public var p: raw/T\n    public init(p: raw/T) => unsafe => self.p = p\n" +
         "struct Cell<T>\n    public var item: T\n    public init(item: T) => self.item = item@move\n" +
         "struct Pair<T, U>\n    public let first: T\n    public let second: U\n    public init(first: T, second: U)\n" +
         "        self.first = first@move\n        self.second = second@move\n" +
@@ -154,7 +154,7 @@ public sealed class MirFlowsTest
     }
 
     // What each position of a part stands for in the whole: an argument's own position, the one of two arguments that name one Origin, every operand of
-    // a meet, `static`, nothing behind a raw layer, and every position of an argument that a projection is normalized over.
+    // a meet, `static`, nothing behind a raw layer, and for a stored projection its own, after those of the arguments.
     [Theory]
     [InlineData("v: Pair<ref{origin a}/i32, ref{origin b}/i32>", nameof(MirProjectionKind.Field), 1, "1")]
     [InlineData("v: Pair<ref{origin a}/i32, ref{a}/i32>", nameof(MirProjectionKind.Field), 1, "0")]
@@ -169,7 +169,7 @@ public sealed class MirFlowsTest
     [InlineData("v: Two<ref{origin a}/i32, ref{origin b}/i32>", nameof(MirProjectionKind.Downcast), 1, "1|0")]
     [InlineData("v: Two<ref{origin a}/i32, ref{a}/i32>", nameof(MirProjectionKind.Downcast), 1, "0")]
     [InlineData("v: Leaf<ref{origin a}/i32, ref{origin b}/i32>", nameof(MirProjectionKind.Base), 1, "1")]
-    [InlineData("v: Kept<View>", nameof(MirProjectionKind.Field), 0, "0")]
+    [InlineData("v: Kept<View>", nameof(MirProjectionKind.Field), 0, "1")]
     [InlineData("v: Pair<View, Meet>", nameof(MirProjectionKind.Field), 1, "1|2")]
     public void APartsPositionsStandForTheWholes(string parameter, string kind, int arg, string expected)
     {

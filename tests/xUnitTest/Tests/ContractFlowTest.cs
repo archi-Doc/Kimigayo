@@ -15,7 +15,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     private const string Main = "public func main() => ()\n";
 
     private const string Declarations =
-        "struct Own<T>\n    public var p: raw/T\n    public init(p: raw/T) => self.p = p\n" +
+        "struct Own<T>\n    public var p: raw/T\n    public init(p: raw/T) => unsafe => self.p = p\n" +
         "struct Cell<T>\n    public var item: T\n    public init(item: T) => self.item = item@move\n" +
         "struct Pair<T, U>\n    public let first: T\n    public let second: U\n    public init(first: T, second: U)\n" +
         "        self.first = first@move\n        self.second = second@move\n" +
@@ -56,14 +56,16 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         "contract Cells\n    associate Head\ncontract Lay\n    associate Row is Cells\n    associate Pl{origin a}\n" +
         "struct Heads<V> {origin d}\n    V is Cells\n    public let at: ref{d}/V.Head\n    public init(at: ref{d}/V.Head) => self.at = at\n" +
         "struct Deep<V> {origin d}\n    V is Cells\n    public let at: Heads<V>{d}\n    public init(at: Heads<V>{d}) => self.at = at@move\n" +
-        "struct One<V> {origin d}\n    V is Lay\n    public let at: V.Pl{d}\n    public init(at: V.Pl{d}) => self.at = at@move\n";
+        "struct One<V> {origin d}\n    V is Lay\n    public let at: V.Pl{d}\n    public init(at: V.Pl{d}) => self.at = at@move\n" +
+        "struct Lent<V, P> {origin d}\n    public let at: ref{d}/P\n    public init(at: ref{d}/P) => self.at = at\n";
 
     private const string Stores =
         "struct Nest {origin x, origin y}\n    public let at: Meet{m: x, n: y}\n    public init(at: Meet{m: x, n: y})\n        self.at = at@move\n" +
         "struct Deep {origin x, origin y, origin o}\n    public let at: Meet{m: x and y, n: o}\n    public init(at: Meet{m: x and y, n: o})\n        self.at = at@move\n" +
         "contract Src\n    associate Item\nstruct Zp {origin a, origin b}\n    Self is Src\n    associate Src.Item is ref{a and b}/i32\n    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n" +
         "    public init(x: ref{a}/i32, y: ref{b}/i32)\n        self.x = x\n        self.y = y\n" +
-        "struct Box<I>\n    I is Src\n    public let item: I.Item\n    public init(item: I.Item) => self.item = item@move\n";
+        "struct Box<I>\n    I is Src\n    public let item: I.Item\n    public init(item: I.Item) => self.item = item@move\n" +
+        "struct Two<I, V>\n    public let item: V\n    public init(item: V) => self.item = item@move\n";
 
     // SPEC 15.6.4: each position has the placeholder of its place, though two places have one Origin; `static` and a hidden part stay, and an
     // Origin that is no position's (behind a raw layer, in a callable's signature) is kept.
@@ -409,7 +411,8 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData("func g<I>(it: ref{origin s}/I, v: I.Item) -> Box<I>\n    I is Src\n    return Box<I>.init(v@move)\n", "(z: ref{origin a}/Zp{a: origin qA, b: origin qB}, v: ref{qA and qB}/i32)", "_ = g(z, v)", "s #0 #1; #0 and #1; #0 #1 | #0>s #0>#0 and #1 #1>s #1>#0 and #1 #0 and #1>s #0 and #1>#0 #0 and #1>#1")]
+    [InlineData("func g<I>(it: ref{origin s}/I, v: I.Item) -> Box<I>\n    I is Src\n    return Box<I>.init(v@move)\n", "(z: ref{origin a}/Zp{a: origin qA, b: origin qB}, v: ref{qA and qB}/i32)", "_ = g(z, v)", "s #0 #1; #0 and #1; #0 #1 #0 and #1 | #0>s #0>#0 and #1 #1>s #1>#0 and #1 #0 and #1>s")]
+    [InlineData("func g<I>(it: ref{origin s}/I, v: I.Item) -> Two<I, I.Item>\n    I is Src\n    return Two<I, I.Item>.init(v@move)\n", "(z: ref{origin a}/Zp{a: origin qA, b: origin qB}, v: ref{qA and qB}/i32)", "_ = g(z, v)", "s #0 #1; #0 and #1; #0 #1 #0 and #1 | #0>s #0>#0 and #1 #1>s #1>#0 and #1 #0 and #1>s")] // The twin of the row above: the item as a Type argument.
     [InlineData("func put(t: uniq/Meet{m: origin qM, n: origin qN}, v: ref{qM and qN}/i32) => ()\nfunc g<F, T, U>(f: F, t: uniq/T, v: U)\n    F is Callable<(uniq/T, U) -> ()>\n    f(t, v@move)\n", "(t: uniq/Meet{m: origin qM2, n: origin qN2}, v: ref{qM2 and qN2}/i32)", "g(put, t, v)", "; Input #0 #1; #2;  | #0>Input #0>#0 and #1 #1>Input #1>#0 and #1 #0 and #1>Input #0 and #1>#0 #0 and #1>#1 #2>Input #2>#0 #2>#1 #2>#0 and #1")]
     [InlineData("func g<F, A>(h: uniq/F, a: A) -> Option<A>\n    F is Callable<uniq, (A) -> Option<A>>\n    return h(a@move)\n", "(v: ref{origin a}/i32, w: ref{origin b}/i32)\n    var last: Option<ref{a and b}/i32> = .None\n    var h = func [var last] (z: ref{a and b}/i32) -> Option<ref{a and b}/i32>\n        let old = last\n        last = .Some(z)\n        return old", "_ = g(h@uniq, v)", "Input #0; #1; #1 | #0>Input #0>#1 #1>Input #1>#0")]
     [InlineData("func take(t: Meet, o: uniq/ref{origin k}/i32)\n    t.m outlives k\n    t.n outlives k\n    o@follow = t.r\nfunc g<F, K>(h: F, t: Meet, v: ref{t.m and t.n}/i32, o: uniq/K)\n    F is Callable<(Meet{m: t.m, n: t.n}, uniq/K) -> ()>\n    $abort(\"x\")\n", "(t: Meet, v: ref{t.m and t.n}/i32, o: uniq/ref{origin k}/i32)\n    t.m outlives k\n    t.n outlives k", "g(take, t@move, v, o)", "; Input Input; Input and Input; Input #0;  | Input>Input and Input Input>Input Input>#0 Input>Input and Input Input>Input Input>#0 Input and Input>Input Input and Input>Input Input and Input>Input Input and Input>#0 #0>Input")]
@@ -726,11 +729,13 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     [InlineData("ref{origin d}/K.Pl{e}, more: ref{d}/K.Ql{e}", "ref{origin q}/K.Pl{e}", "K.Pl{some1}>Input K.Pl{some1}>K K.Pl{some1}>q K.Pl{some1}>K.Pl{e} K.Ql{some1}>Input K.Ql{some1}>K | ")]
     [InlineData("ref{origin d}/K.Pr{e, e}", "(ref{origin q}/K.Pr{e, q}, ref{origin w}/K.Pr{e, e})", "K.Pr{some1, some1}>Input K.Pr{some1, some1}>K K.Pr{some1, some1}>w K.Pr{some1, some1}>K.Pr{e, e} | w")]
     [InlineData("ref{origin d}/K.Pr{e, d}", "(ref{origin q}/K.Pr{e, q}, ref{origin w}/K.Pr{e, e})", "K.Pr{some1, some2}>Input K.Pr{some1, some2}>K K.Pr{some1, some2}>q K.Pr{some1, some2}>K.Pr{e, q} K.Pr{some1, some2}>w K.Pr{some1, some2}>K.Pr{e, e} | q w")]
-    [InlineData("Box<K.Pl{e}>{origin d}", "Box<K.Pl{e}>{origin q}", "K.Pl{some1}>Input K.Pl{some1}>K K.Pl{some1}>q K.Pl{some1}>K.Pl{e} K.Pl{some1}>K.Pl{e}.It K.Pl{some1}>K.Pl{some1}.It K.Pl{some1}.It>Input K.Pl{some1}.It>K K.Pl{some1}.It>q K.Pl{some1}.It>K.Pl{e} K.Pl{some1}.It>K.Pl{e}.It K.Pl{some1}.It>K.Pl{some1} | q")]
+    [InlineData("Box<K.Pl{e}>{origin d}", "Box<K.Pl{e}>{origin q}", "K.Pl{some1}>Input K.Pl{some1}>K K.Pl{some1}>K.Pl{e} K.Pl{some1}.It>Input K.Pl{some1}.It>K K.Pl{some1}.It>q K.Pl{some1}.It>K.Pl{e} K.Pl{some1}.It>K.Pl{e}.It K.Pl{some1}.It>K.Pl{some1} | q")]
+    [InlineData("Two<K.Pl{e}, K.Pl{e}.It>{origin d}", "Two<K.Pl{e}, K.Pl{e}.It>{origin q}", "K.Pl{some1}>Input K.Pl{some1}>K K.Pl{some1}>K.Pl{e} K.Pl{some1}.It>Input K.Pl{some1}.It>K K.Pl{some1}.It>q K.Pl{some1}.It>K.Pl{e} K.Pl{some1}.It>K.Pl{e}.It K.Pl{some1}.It>K.Pl{some1} | q")]
     public void AHiddenPartOfAHandedSignatureStandsAtSomeChoice(string asked, string given, string row)
     {
         var (c, body) = Built(
             "contract Hd\n    associate It\n    func hd(self: ref/Self) -> Self.It\nstruct Box<V> {origin d}\n    V is Hd\n    public let at: ref{d}/V.It\n    public init(at: ref{d}/V.It) => self.at = at\n" +
+            "struct Two<V, I> {origin d}\n    public let at: ref{d}/I\n    public init(at: ref{d}/I) => self.at = at\n" +
             $"contract Lay\n    associate Pl{{origin a}} is Hd\n    associate Ql{{origin a}}\n    associate Pr{{origin a, origin c}}\ncontract Vw<K, S>\n    K is Lay\n    func vw(self: ref/Self, i: ref{{origin e}}/i32, p: {asked}, s: S) -> ref{{d}}/i32\n" +
             $"func g<C, K, S>(c: ref/C, k: ref/K, i: ref{{origin e}}/i32, p: {given}, h: ref{{q}}/i32, s: S) -> ref{{q}}/i32\n    K is Lay\n    C is Vw<K, S>\n    return h\n" +
             $"func f<C, K, S>(c: ref/C, k: ref/K, i: ref{{origin e}}/i32, p: {given}, h: ref{{q}}/i32, s: S)\n    K is Lay\n    C is Vw<K, S>\n    _ = g(c, k, i, p@move, h, s@move)\n");
@@ -742,40 +747,43 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         Assert.Equal(row, $"{edges} | {string.Join(" ", leaves)}");
     }
 
-    // SPEC 15.2.3, 15.6, 15.6.4 (PLAN G3403): a Loan at a slot of a Type goes to the part that the Type stores there, and nothing outlives anything by that. `s`
-    // says that the heads of a row outlive `q`, and nothing of the row, whether one struct holds them or two do; `w` says it. Nor are two parts one Type by it:
-    // in the last row `a` and `b` lead to each other, but `K.Pl{a}` is no `K.Pl{b}`.
+    // SPEC 15.3.5, 15.6, 15.6.4 (PLAN G4072): a projection that a Type stores is related as the same part given as a Type argument is, at any depth and whatever Origins it
+    // names: what the Type says of the part, and no more. `s` says that the heads of a row outlive `q`, and nothing of the row; a Loan in the row goes to no head by it.
     [Theory]
-    [InlineData("s: Heads<K.Row>{origin q}", "K.Row.Head>q K.Row.Head>K.Row", "K.Row>q K.Row>K.Row.Head")]
-    [InlineData("s: Deep<K.Row>{origin q}", "K.Row.Head>q K.Row.Head>K.Row", "K.Row>q K.Row>K.Row.Head")]
-    [InlineData("s: Heads<K.Row>{origin q}, w: ref{q}/K.Row", "K.Row>q K.Row.Head>q K.Row.Head>K.Row", "K.Row>K.Row.Head")]
+    [InlineData("s: Heads<K.Row>{origin q}", "s: Lent<K.Row, K.Row.Head>{origin q}", "K.Row.Head>q K.Row.Head>K.Row")]
+    [InlineData("s: Deep<K.Row>{origin q}", "s: Lent<K.Row, K.Row.Head>{origin q}", "K.Row.Head>q K.Row.Head>K.Row")]
+    [InlineData("s: Heads<K.Row>{origin q}, w: ref{q}/K.Row", "s: Lent<K.Row, K.Row.Head>{origin q}, w: ref{q}/K.Row", "K.Row>q K.Row.Head>q K.Row.Head>K.Row")]
     [InlineData(
         "s: One<K>{origin a}, t: One<K>{origin b}, v: ref{b}/K.Pl{a}, w: ref{a}/K.Pl{b}",
-        "a>b K.Pl{a}>a K.Pl{a}>b b>a K.Pl{b}>a K.Pl{b}>b",
-        "a>K.Pl{a} a>K.Pl{b} K.Pl{a}>K.Pl{b} b>K.Pl{a} b>K.Pl{b} K.Pl{b}>K.Pl{a}")]
-    public void AWayOfALoanProvesNothing(string inputs, string proven, string ways)
+        "s: Lent<K, K.Pl{a}>{origin a}, t: Lent<K, K.Pl{b}>{origin b}, v: ref{b}/K.Pl{a}, w: ref{a}/K.Pl{b}",
+        "a>b K.Pl{a}>a K.Pl{a}>b b>a K.Pl{b}>a K.Pl{b}>b")]
+    public void AStoredProjectionIsRelatedAsATypeArgument(string stored, string argument, string edges)
     {
-        var (c, body) = Built($"{StoredRows}func f<K>({inputs})\n    K is Lay\n    ()\n");
-        var flow = c.Types.Premises(body.Key.Decl!, null, body.Key.Decl, []);
-        Assert.Equal((proven, ways), (Between(flow.Proven), Between((from, to) => Way(flow, from, to) && !flow.Proven(from, to))));
+        Assert.Equal((edges, edges), (Between(stored), Between(argument)));
 
-        string Between(Func<int, int, bool> leads) => Edges(flow, (from, to) => leads(from, to) && Name(flow, from) is not ("K" or "Input") && Name(flow, to) is not ("K" or "Input"));
+        static string Between(string inputs)
+        {
+            var (c, body) = Built($"{StoredRows}func f<K>({inputs})\n    K is Lay\n    ()\n");
+            var flow = c.Types.Premises(body.Key.Decl!, null, body.Key.Decl, []);
+            var shown = Edges(flow, (from, to) => Way(flow, from, to) && Name(flow, from) is not ("K" or "Input") && Name(flow, to) is not ("K" or "Input"));
+            Assert.Equal(Edges(flow, flow.Proven), Edges(flow, (from, to) => Way(flow, from, to)));
+            return shown;
+        }
     }
 
-    // What is proven apart costs one more closure for each node, and a contract without such a way none.
+    // SPEC 15.6: a contract with a Type whose storage leads to ever new projections, in its inputs or its result, is no whole one, for no position shows them all.
     [Theory]
-    [InlineData("Heads<K.Row>{origin q%}", 2)]
-    [InlineData("ref{origin q%}/K.Row", 1)]
-    public void AContractIsClosedOnceMorePerNodeWhereAWayIsNoPremise(string type, int closures)
+    [InlineData("(g: ref/Level<Two<i32>>, n: ref/i32)", "Limited")]
+    [InlineData("(m: ref/i32, n: ref/i32) -> Option<Level<Two<i32>>>", "Limited")]
+    [InlineData("(g: ref/(One, Array<Level<Two<i32>>>), n: ref/i32)", "Limited")]
+    [InlineData("(g: ref/Level<One>, n: ref/i32)", "Whole")]
+    public void AContractWithATypeThatGrowsIsLimited(string signature, string state)
     {
-        foreach (var count in new[] { 16, 32 })
-        {
-            var (c, body) = Built($"{StoredRows}func f<K>({string.Join(", ", Enumerable.Range(0, count).Select(i => $"s{i}: " + type.Replace("%", $"{i}", StringComparison.Ordinal)))})\n    K is Lay\n    ()\n");
-            c.Binding.OriginProofMetrics = new();
-            var flow = c.Types.Premises(body.Key.Decl!, null, body.Key.Decl, []);
-            Assert.InRange(flow.Origins.Length, count, count + 4);
-            Assert.Equal(closures * flow.Origins.Length, c.Binding.OriginProofMetrics.ContractClosures);
-        }
+        var c = MirBuildTest.Compile("contract Work\n    associate Item\nstruct Two<X>\n    Self is Work\n    associate Work.Item is Option<rc/Level<Two<Two<X>>>>\nstruct One\n    Self is Work\n    associate Work.Item is i32\n" +
+            $"struct Level<C>\n    C is Work\n    let item: C.Item\nfunc f{signature} => $abort(\"x\")\n{Main}");
+        Assert.Empty(c.Binding.Issues);
+        var f = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f").SymbolOf()!;
+        Assert.Equal(state, c.Types.Premises(f, null, f, []).State.ToString());
     }
 
     // The stage-1 row of the one call of `g`.
