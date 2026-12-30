@@ -943,7 +943,7 @@ public sealed partial class InstanceCollectorTest
 
     // R7-T1 (R1.2), DECISIONS R5-M151, BU-38: the collector's one reading of a substitution's cause at a site (Formed) makes the instance
     // for Formed and refuses the request otherwise. Incomplete, a substitution that does not complete, is a broken contract, which the
-    // collector's one record path keeps only where TyCtxt.BindingComplete holds: in an incomplete compilation it may rest on a part Binding
+    // report keeps only in a complete compilation (MirReport.BindingIncomplete): in an incomplete one it may rest on a part Binding
     // rejected, a dependent without a record; no source reaches it in a complete one, so it is read directly here. HeightLimit is a use in
     // MirReport's limit table, made in the collector's run alone, its TypeHeightLimit_Kd at the run's end
     // (AHeightPastTheLimitIsAResourceRecordAtItsFormingSite): read here, outside a run, it is a broken contract that throws (PLAN G651 U2b,
