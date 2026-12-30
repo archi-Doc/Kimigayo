@@ -161,7 +161,7 @@ public sealed partial class Binding
     internal int OwnPosition(BoundType type, int place)
     {
         var position = 0;
-        for (var wanted = this.OwnPlace(type, place); place > 0 && this.Listed(type).Positions[position] with { Repeated = false } != wanted;)
+        for (var wanted = AbovePart.Whole.Lift(this.OwnPlace(type, place)); place > 0 && this.Listed(type).Positions[position] with { Repeated = false } != wanted;)
         {
             position++; // One of the first: an own place before it, or it, has the entry.
         }
