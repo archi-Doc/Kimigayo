@@ -323,7 +323,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
 
         var callable = call.Callee.Kind == MirCalleeKind.Value ? cases.TypeOf(call.Operand) : null;
         var behind = types.BehindContract(call.Callee.Symbol, call.Callee.Subst, callable, cases.View);
-        graph.Add(contract, behind, places, graph.Refuses ? graph.Leave(contract, behind, places) : []);
+        graph.Add(contract, behind, places, graph.Refuses ? graph.Leave(contract, behind, places) : [], callable);
 
         // An operand that an intrinsic retains beside its declaration stands in its result (MirContracts.Retained).
         if (call.Callee is { Kind: MirCalleeKind.Intrinsic, Arg: var id } && MirDescriptors.Of((IntrinsicId)id).Retained is >= 0 and var retained &&
@@ -454,7 +454,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
 
         // A call: the places where its contract meets the Types of this body, and each Origin of this body or of one around it that one of the contract is or
         // stands for (TyCtxt.OriginBehind), which no operand and no result has to name (a callable's signature, a nested function's, a Type argument).
-        internal void Add(ContractFlow contract, in (BoundType? Closure, Subst? Subst) behind, List<HandedPlace> places, (short From, short To)[] failed)
+        internal void Add(ContractFlow contract, in (BoundType? Closure, Subst? Subst) behind, List<HandedPlace> places, (short From, short To)[] failed, BoundType? callable = null)
         {
             for (var i = 0; i < contract.Origins.Length; i++)
             {
@@ -466,7 +466,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
                 }
             }
 
-            this.Calls.Add(new(contract, [.. places], failed));
+            this.Calls.Add(new(contract, [.. places], failed, ContractFlow.ParameterOf(callable)));
         }
 
         // An Origin of another definition's body, where it stands around this one.
@@ -561,7 +561,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
             MirContracts.Close(rows, count);
             var flow = new ContractFlow([], [.. this.Origins], this.index, [], [], [0, 0], [])
             {
-                Meets = [.. this.Meets], Named = [.. this.Named], Handed = [.. this.Calls], State = this.State,
+                Former = key.Decl, Meets = [.. this.Meets], Named = [.. this.Named], Handed = [.. this.Calls], State = this.State,
             };
             for (var from = 0; from < count; from++)
             {

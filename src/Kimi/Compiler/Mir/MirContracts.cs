@@ -469,7 +469,7 @@ internal sealed class MirContracts(TyCtxt types)
             this.AddNested(row);
         }
 
-        foreach (var (contract, places, failed) in row.Calls)
+        foreach (var (contract, places, failed, by) in row.Calls)
         {
             this.Work++;
             var own = this.Row(contract);
@@ -482,7 +482,7 @@ internal sealed class MirContracts(TyCtxt types)
                 }
             }
 
-            changed |= row.AddUnseen(own, places, failed);
+            changed |= row.AddUnseen(own, places, failed, by);
         }
 
         changed |= row.AddClauses();
@@ -581,11 +581,11 @@ internal sealed class ContractRow
     internal bool Asks(int member, int to)
     {
         var (asks, premises) = (false, this.Premises);
-        for (var group = 0; group * premises.Words < this.unseen.Count; group += 3)
+        for (var start = 0; start < this.unseen.Count; start += premises.GroupWords)
         {
-            for (var into = 0; premises.Has(this.Unseen, group, member) && into < premises.Origins.Length; into++)
+            for (var into = 0; premises.Tells(this.unseen[start + premises.GroupWords - 1]) && premises.Has(this.Unseen[start..], 0, member) && into < premises.Origins.Length; into++)
             {
-                asks |= premises.Has(this.Unseen, group + 2, into) && this.Edge(into, to);
+                asks |= premises.Has(this.Unseen[start..], 2, into) && this.Edge(into, to);
             }
         }
 
@@ -659,8 +659,9 @@ internal sealed class ContractRow
     /// <param name="own">The callable's row.</param>
     /// <param name="places">Where the two meet.</param>
     /// <param name="failed">The callable's relations that fail there (<see cref="HandedCall.Failed"/>).</param>
+    /// <param name="by">Whose value the callable is (<see cref="HandedCall.By"/>).</param>
     /// <returns>Whether the row changed.</returns>
-    internal bool AddUnseen(ContractRow own, HandedPlace[] places, (short From, short To)[] failed)
+    internal bool AddUnseen(ContractRow own, HandedPlace[] places, (short From, short To)[] failed, ulong by)
     {
         var (changed, words, its) = (false, this.Premises.Words, own.Premises.Words);
         for (var start = 0; start < own.unseen.Count; start += own.Premises.GroupWords)
@@ -668,6 +669,12 @@ internal sealed class ContractRow
             MirDataflow.Grow(ref this.group, this.Premises.GroupWords);
             var group = this.group.AsSpan(0, this.Premises.GroupWords);
             group.Clear();
+            group[^1] = own.unseen[start + own.Premises.GroupWords - 1] is > 0 and var whose ? whose : by;
+            if (!own.Premises.Tells(group[^1]))
+            {
+                continue;
+            }
+
             var (shown, chooses, stands) = (true, false, false);
             for (var node = 0; node < own.Premises.Origins.Length; node++)
             {
@@ -737,7 +744,7 @@ internal sealed class ContractRow
         {
             var rows = (this.links ?? this.edges).AsSpan().ToArray();
             var words = this.Premises.Words;
-            for (var start = 0; start < this.handed.Count; start += 3 * words)
+            for (var start = 0; start < this.handed.Count; start += this.Premises.GroupWords)
             {
                 for (var node = 0; node < this.Premises.Origins.Length; node++)
                 {

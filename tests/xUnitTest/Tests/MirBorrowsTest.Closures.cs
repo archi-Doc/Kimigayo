@@ -1314,7 +1314,8 @@ public sealed partial class MirBorrowsTest
     }
 
     // SPEC 15.6.5 (DECISIONS R7-M815): a callable of a nested body that names an Origin around, here `a`, keeps that name where it is handed on: what a helper gives it there comes to `a`, as at a call of the callable itself,
-    // so the body that owns `a` decides whether it stays in the label; also where `a` stands in a clause of a nested function's own alone. `@B` puts the title there or prints it. The title is taken by a `let` and by a `var`, whose own region tells nothing of `a`.
+    // so the body that owns `a` decides whether it stays in the label; also where `a` stands in a clause of a nested function's own alone. A nested
+    // function that is given a callable of its own Type parameter does with it what that callable does, not what any other could. `@B` puts the title there or prints it. The title is taken by a `let` and by a `var`, whose own region tells nothing of `a`.
     [Theory]
     [InlineData("var fill = func [text] (slot: uniq/X) => apply(slot, text, func [] (@S) => @B)|    each(slots, fill@uniq)")]
     [InlineData("var fill = func [text] (slot: uniq/X) => apply(slot, text, func [] (@S) => @B)|    for slot in slots@follow@uniq => fill(slot)")]
@@ -1329,6 +1330,9 @@ public sealed partial class MirBorrowsTest
     [InlineData("func note(s: uniq/X, t: ref{origin v}/string)|        v outlives a|        @B|    var fill = func [text] (slot: uniq/X) => note(slot, text)|    each(slots, fill@uniq)")]
     [InlineData("func walk(slot: uniq/X, title: ref{origin v}/string, n: i32)|        v outlives a|        if n > 0|            walk(slot, title, n - 1)|            return|        apply(slot, title, func [] (s: uniq/X, t: ref{v}/string) => @B)|    let fill = func [text] (slot: uniq/X) => walk(slot, text, 2)|    for slot in slots@follow@uniq => fill(slot)")]
     [InlineData("func note<T>(s: uniq/X, t: T)|        T is ref{a}/string|        @B|    let fill = func [text] (slot: uniq/X) => note<ref{a}/string>(slot, text)|    for slot in slots@follow@uniq => fill(slot)")]
+    [InlineData("func note<F>(slot: uniq/X, title: ref{origin v}/string, f: ref/F)|        F is Callable<(uniq/X, ref{a}/string) -> ()>|        v outlives a|        f(slot, title)|    let g = func [] (@S) => @B|    var fill = func [text, g] (slot: uniq/X) => note(slot, text, g@ref)|    each(slots, fill@uniq)")]
+    [InlineData("func note<F>(slot: uniq/X, title: ref{origin v}/string, f: ref/F, n: i32)|        F is Callable<(uniq/X, ref{a}/string) -> ()>|        v outlives a|        if n > 0|            note(slot, title, f, n - 1)|            return|        f(slot, title)|    let g = func [] (@S) => @B|    for slot in slots@follow@uniq => note(slot, text, g@ref, 2)")]
+    [InlineData("func note<Y, F>(slot: uniq/Y, title: ref{origin o}/string, f: ref/F)|        F is Callable<(uniq/Y, ref{o}/string) -> ()>|        let low = func [title, f] (own: uniq/Y) => f(own, title)|        low(slot)|    let g = func [] (@S) => @B|    var fill = func [text, g] (slot: uniq/X) => note(slot, text, g@ref)|    each(slots, fill@uniq)")]
     public void ANameOfTheBodiesAroundStaysWithACallableThatIsHandedOn(string use)
     {
         const string Helpers = "func apply<S, T, G>(s: S, t: T, g: G)|    G is Callable<(S, T) -> ()>|    g(s@move, t@move)|func again<S, T, G>(s: S, t: T, g: G)|    G is Callable<(S, T) -> ()>|    apply(s@move, t@move, g@move)|" +

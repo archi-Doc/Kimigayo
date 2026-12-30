@@ -48,7 +48,8 @@ internal readonly record struct HandedPlace(short Node, short Own, bool Given, b
 /// <param name="Places">Where the two meet.</param>
 /// <param name="Failed">The pairs of the callable's nodes whose relation fails at the call and passes no Loan there (SPEC 15.6.5); a relation that
 /// the callable's contract has through a third node is not among them.</param>
-internal readonly record struct HandedCall(ContractFlow Contract, HandedPlace[] Places, (short From, short To)[] Failed);
+/// <param name="By">The Type parameter whose value is called (<see cref="ContractFlow.ParameterOf"/>); 0 for any other callable.</param>
+internal readonly record struct HandedCall(ContractFlow Contract, HandedPlace[] Places, (short From, short To)[] Failed, ulong By = 0);
 
 /// <summary>A meet at which a declared Type of a contract stores a part (SPEC 15.6): no position of the whole shows it, so a Loan that enters there enters
 /// each slot of the Type that the part stands at.</summary>
@@ -66,7 +67,8 @@ internal readonly record struct NestedCallable(BindingSymbol Definition, BoundTy
 /// <param name="Nodes">The contract's nodes that its signature names.</param>
 /// <param name="Takers">Where it may leave a Loan: what comes to the meet of the first nodes comes to the others; with none of the first, all of it does.</param>
 /// <param name="Chosen">The Origins that its signature chooses per call and at which it may leave one.</param>
-internal readonly record struct CallableFlow(short[] Nodes, List<(short[] Above, short[] Into)> Takers, List<BoundOrigin> Chosen);
+/// <param name="By">The Type parameter that it is a value of (<see cref="ContractFlow.ParameterOf"/>); 0 for any other.</param>
+internal readonly record struct CallableFlow(short[] Nodes, List<(short[] Above, short[] Into)> Takers, List<BoundOrigin> Chosen, ulong By = 0);
 
 // Owns stage 1 of a call's graph (ContractFlow; SPEC 15.6.4; PLAN G3008): which Origins of a contract outlive which by its declarations alone.
 // Input: a contract instantiated by a numbered Subst (TyCtxt.Premises): its inputs and its result in one view, with the callee whose
@@ -76,7 +78,7 @@ internal readonly record struct CallableFlow(short[] Nodes, List<(short[] Above,
 // group; the meets at which its Types store a part, whose edges back are stage 2's (MirContracts.Enter). It asks no body and no MIR, so Binding
 // may read it before one is built.
 // Invariants: a node is an Origin at a position; the premises are the ones the callee's body may assume (of a nested body, those of its own
-// signature and environment alone, SPEC 15.6.4), formed by the members that call retention forms them by, in their order (Binding.Retains);
+// signature and environment alone, SPEC 15.6.4, and so of a value whose body no one sees), formed by the members that call retention forms them by, in their order (Binding.Retains);
 // each region that numbering leaves among the nodes is read at its value or its sources (AddRegionMeet). An Origin that only a handed callable
 // names has a node besides: two of them may relate the contract's through it. So has each name that one whose contract is known has of the
 // bodies around it, a node of that callable alone (NamesAround): the body that owns the names decides by it what the callable relates there. So has a
@@ -192,7 +194,7 @@ public sealed partial class Binding
                 at[i] = this.PremiseNode(environment, origins[i]);
             }
 
-            environment.Nested = symbol is not null && this.types.IsNested(symbol);
+            environment.Nested = symbol is null ? types is null : this.types.IsNested(symbol);
             this.AddStoredForms(environment, inputs, result);
 
             // SPEC 15.3.4, 15.6.1: a nested signature's result is judged where it occurs and is no premise: it holds by the inputs', or passes nothing.
@@ -1110,7 +1112,7 @@ public sealed partial class Binding
         }
 
         takers.AddRange(past ? [([], [.. nodes])] : []);
-        return new([.. nodes], takers, chosen);
+        return new([.. nodes], takers, chosen, ContractFlow.ParameterOf(callable.Instance));
 
         short Shown(BoundOrigin origin, Koto? inner)
             => node(origin, false) is >= 0 and var own && own < shown ? own : node(this.ChoiceOf(origin, callable.Binder, inner), true);
@@ -1548,8 +1550,8 @@ internal sealed class ContractFlow
     /// <summary>Gets, for each node, those at which a Loan at it may stand by the declarations alone.</summary>
     internal ReadOnlySpan<ulong> Rows => this.ways;
 
-    /// <summary>Gets the number of words that an entry of <see cref="StatedUnseen"/> has, three times a bit for each node.</summary>
-    internal int GroupWords => 3 * this.words;
+    /// <summary>Gets the number of words that an entry of <see cref="StatedUnseen"/> has, three times a bit for each node, and whose it is (<see cref="ParameterOf"/>).</summary>
+    internal int GroupWords => (3 * this.words) + 1;
 
     /// <summary>Gets the number of words that a row of <see cref="Rows"/> has, a bit for each node.</summary>
     internal int Words => this.words;
@@ -1572,6 +1574,9 @@ internal sealed class ContractFlow
     /// <summary>Gets the Subst the contract is read under, whose arguments stand for the abstract parts that its body names; null for none.</summary>
     internal Subst? Instance { get; init; }
 
+    /// <summary>Gets the nested definition whose body forms the graph (<see cref="Mir.MirFormed"/>); null for a contract.</summary>
+    internal BindingSymbol? Former { get; init; }
+
     /// <summary>Gets the nested callables that a body has, of the graph of what that body forms (<see cref="Mir.MirFormed"/>); none of a contract.</summary>
     internal NestedCallable[] Named { get; init; } = [];
 
@@ -1593,6 +1598,11 @@ internal sealed class ContractFlow
 
     /// <summary>Gets or sets what the graph is worth.</summary>
     internal FlowState State { get; set; }
+
+    /// <summary>Gets the number by which an entry of <see cref="StatedUnseen"/> says that a value of a Type parameter does it (<see cref="Tells"/>).</summary>
+    /// <param name="callable">The Type of the callable, with the layers that it is called through.</param>
+    /// <returns>The number; 0 for any other Type.</returns>
+    internal static ulong ParameterOf(BoundType? callable) => Binding.CallableCore(callable) is { Kind: BoundTypeKind.Parameter } parameter ? (ulong)parameter.Id + 1 : 0;
 
     /// <summary>Adds an entry to a list of them (<see cref="StatedUnseen"/>), unless it brings no node to another, or one of the list says as much.</summary>
     /// <param name="groups">The entries, one after another.</param>
@@ -1618,7 +1628,7 @@ internal sealed class ContractFlow
         {
             var has = CollectionsMarshal.AsSpan(groups).Slice(start, group.Length);
             var word = 0;
-            while (word < group.Length && (word / words == 1 ? group[word] == has[word] : (group[word] & ~has[word]) == 0))
+            while (word < group.Length && (word / words is 1 or 3 ? group[word] == has[word] : (group[word] & ~has[word]) == 0))
             {
                 word++;
             }
@@ -1632,6 +1642,12 @@ internal sealed class ContractFlow
         groups.AddRange(group);
         return true;
     }
+
+    /// <summary>Gets whether an entry of what a nested body forms counts for its readers: not where a value of the definition's own Type parameter does it, for the definition's contract hands its body
+    /// that callable, and says what it does with the one that each use gives (SPEC 15.6.4).</summary>
+    /// <param name="by">Whose the entry is (<see cref="ParameterOf"/>).</param>
+    /// <returns>Whether it does.</returns>
+    internal bool Tells(ulong by) => by == 0 || this.Former?.Schema?.GenericSlots.Any(x => ParameterOf(x.Symbol.Type) == by) != true;
 
     /// <summary>Gets the Type of an input, or the result's; none for a graph without nodes that is past a limit.</summary>
     /// <param name="input">The input, or <see cref="Result"/>.</param>
@@ -1757,7 +1773,7 @@ internal sealed class ContractFlow
     {
         if (!ReferenceEquals(callable.Takers, this.Itself?.Takers))
         {
-            this.AddUnseen(callable.Nodes, above, into);
+            AddGroup(this.unseen, this.GroupOf(callable.Nodes, above, into, callable.By));
         }
     }
 
@@ -1765,10 +1781,12 @@ internal sealed class ContractFlow
     /// <param name="nodes">Its group.</param>
     /// <param name="above">The nodes to whose meet a Loan must come.</param>
     /// <param name="into">The nodes that it comes to then.</param>
+    /// <param name="by">Whose it is (<see cref="ParameterOf"/>).</param>
     /// <returns>The entry.</returns>
-    internal ulong[] GroupOf(ReadOnlySpan<short> nodes, ReadOnlySpan<short> above, ReadOnlySpan<short> into)
+    internal ulong[] GroupOf(ReadOnlySpan<short> nodes, ReadOnlySpan<short> above, ReadOnlySpan<short> into, ulong by = 0)
     {
         var group = new ulong[this.GroupWords];
+        group[^1] = by;
         Fill(nodes, group);
         Fill(above, group.AsSpan(this.words));
         Fill(into, group.AsSpan(2 * this.words));

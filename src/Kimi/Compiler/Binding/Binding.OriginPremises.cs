@@ -1762,8 +1762,8 @@ public sealed partial class Binding
         // Origin slots stand for its Origin arguments at every premise endpoint (PremiseNode); null outside such a walk.
         internal BoundType? Instance { get; set; }
 
-        // Whether the graph is of a nested body's contract, to which the declarations around it state nothing (SPEC 15.6.4): what its body forms of them completes it
-        // (Mir.MirContracts). Written by FormContract alone.
+        // Whether the graph is of a nested body's contract, or of a value's whose body no one sees, to which the declarations around state nothing (SPEC 15.6.4): what the body forms of them
+        // (Mir.MirContracts), or what the group of the value may do, completes it. Written by FormContract alone.
         internal bool Nested { get; set; }
 
         internal List<OriginDeclaration> Resolvers { get; } = new();
