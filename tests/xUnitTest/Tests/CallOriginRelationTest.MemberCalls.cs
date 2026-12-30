@@ -68,12 +68,14 @@ public partial class CallOriginRelationTest
         }
     }
 
-    // SPEC 11.4, 15.6.1, 15.3.6, 15.3.7: a relation that a result's Type needs and its definition does not prove, by either end. shorter: the clause of the Type of the result. argument: a borrow layer over
+    // SPEC 11.4, 15.6.1, 15.3.6, 15.3.7: a relation that a result's Type needs and its definition does not prove, by either end. shorter: the clause of the Type of the result. kept: the same from a borrowed parameter, both ends read; its twin asks the shorter end for the longer lifetime. argument: a borrow layer over
     // a Type argument's Origin. condition: one that a conformance publishes, which a projection of the result uses.
     // A definition that proves the relation itself (own, a guard: over the receiver's borrow) opens nothing.
     [Theory]
     [InlineData("shorter-v", "    public MEMBER It{a: a, b: b} => It.init(self.x, self.y)\n", Local + "return t.first.y@follow\n", "")]
     [InlineData("shorter-i", "    public MEMBER It{a: a, b: b} => It.init(self.x, self.y)\n", Kept + "return t.first.y\n", "UnprovenOriginRelation_Kd: return t.first.y")]
+    [InlineData("kept-v", "    public MEMBER It{a: a, b: b} => It.init(self.x, self.y)\n", "(t: ref/Two) -> i32\n    let c = t.first\n    return c.x@follow + c.y@follow\n", "")]
+    [InlineData("kept-i", "    public MEMBER It{a: a, b: b} => It.init(self.x, self.y)\n", "(t: ref/Two{a: origin s, b: origin u}) -> ref{s}/i32\n    let c = t.first\n    return c.y\n", "UnprovenOriginRelation_Kd: return c.y")]
     [InlineData("argument-v", "    public MEMBER Option<ref{b}/ref{a}/i32> => .None\n", Local + "let r = t.first\n    return 1\n", "")]
     [InlineData("argument-i", "    public MEMBER Option<ref{b}/ref{a}/i32> => .None\n", "(p: ref/i32, q: ref/i32) -> i32\n    var n = 3\n    let t = Two.init(n@ref, q)\n    let r = t.first\n    n = 4\n    let z = r\n    return 1\n", "ComparisonLoanConflict_Kd: n = 4")]
     [InlineData("condition-v", "    public MEMBER Zip{p: a, q: b}.(Pairing).Joined => .None\n", Local + "let r = t.first\n    return 1\n", "")]
