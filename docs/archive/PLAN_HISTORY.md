@@ -1636,3 +1636,13 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G4056** (Back; class 3) by Q-1799 (W-738, DECISIONS R7-M73 as amended): a slot variable without a value was read by a later solve of its call as another place's, because the variables were numbered as they were made. A place of a slot has one variable in every solve of its call now, so `let r: ref/i32 = pick(a, .Some(b), .Some(m), nameOf, nameOf, .Some(d))`, then `return r`, is accepted, and an INVALID twin has its one record (192 of the 1,080 VALID programs of `artifacts/units/g3966/os.py` were refused by dev, none now).
   - **G4067** (an internal error beside the right record, `else => k` in a `match`) by Q-1795 (W-737): run on dev f51722958, 0 internal errors in 558 programs of the form, 51 on the dev before it (Q-1813, Front).
   - **G4062** (harm, an internal error on ordinary code) by Q-1809 (W-738, DECISIONS R4-M175 as amended): an `if` without `else` whose condition never completes (`if fail() => return`) is built as its written twin with `else => ()`.
+  - **G3967** (Front): to UNSETTLED_CODE UC96 (12-30, `artifacts/units/f-repairs/rows/study.md`): nobody writes it, no harm.
+  - **G3019** (Front): to UNSETTLED_CODE UC97 with G3055 (12-30): locals that are all `.None`, no harm; `Binding.StandsUnread` stays with it.
+  - **G3055** (Front): to UNSETTLED_CODE UC97 with G3019 (12-30).
+  - **G3248** (Front): to UNSETTLED_CODE UC98 (12-30): generated programs whose called function aborts, no harm.
+  - **G2308** (Front): landed before; `artifacts/units/g2301/attack/p/retfn-v` is accepted, run by the Coordinator on dev 28b0d3469.
+  - **G2724** (Front): landed before; `artifacts/units/m-conv/p/own-contract/c3/review/r5/{ft-slf,ae-slfE,ae-slfI}-v` are accepted, run by the Coordinator on dev 28b0d3469. DECISIONS R7-M468's second half waited for it and is free.
+  - **G1383** (Front): no program is known that reaches it, by its own words; not to be mended (Agent Rule, step 1; `artifacts/units/f-repairs/rows/study.md`).
+  - **G1762** (Front): no program is known that reaches it, by its own words; not to be mended (Agent Rule, step 1; `artifacts/units/f-repairs/rows/study.md`).
+  - **G1849** (Front): no program is known that reaches it, by its own words; not to be mended (Agent Rule, step 1; `artifacts/units/f-repairs/rows/study.md`).
+  - **G2394** (Front): no program is known that reaches it, by its own words; not to be mended (Agent Rule, step 1; `artifacts/units/f-repairs/rows/study.md`).
