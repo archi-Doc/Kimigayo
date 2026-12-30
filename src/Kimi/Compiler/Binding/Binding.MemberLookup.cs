@@ -686,7 +686,7 @@ public sealed partial class Binding
             var scope = this.scopes[symbol.Declaration];
             for (var candidate = (values ? scope.Values : scope.Types).GetValueOrDefault(name); candidate is not null; candidate = candidate.Next)
             {
-                if (!HasLookupRole(candidate, role))
+                if (!this.HasLookupRole(candidate, role))
                 {
                     continue;
                 }

@@ -123,5 +123,5 @@ public sealed partial class Binding
     // admits it).
     private bool CaseIn(BindingSymbol candidate, string name)
         => candidate.Declaration is EnumKoto && this.scopes.TryGetValue(candidate.Declaration, out var members) &&
-            members.Values.TryGetValue(name, out var value) && HasLookupRole(value, LookupRole.EnumCase);
+            members.Values.TryGetValue(name, out var value) && this.HasLookupRole(value, LookupRole.EnumCase);
 }

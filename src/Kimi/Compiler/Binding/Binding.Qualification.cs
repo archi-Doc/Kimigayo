@@ -146,7 +146,7 @@ public sealed partial class Binding
     {
         for (var candidate = head; candidate is not null; candidate = candidate.Next)
         {
-            if (!IsInstanceMember(candidate) && HasLookupRole(candidate, role) && this.Accessible(candidate, scope))
+            if (!IsInstanceMember(candidate) && this.HasLookupRole(candidate, role) && this.Accessible(candidate, scope))
             {
                 return true;
             }
@@ -356,7 +356,7 @@ public sealed partial class Binding
             ? this.FindMember(this.SelfType(owner), fact.Name, fact.Scope, fact.Role).Member : scope.Values.GetValueOrDefault(fact.Name);
         for (var candidate = head; candidate is not null; candidate = candidate.Next)
         {
-            if (!IsInstanceMember(candidate) && HasLookupRole(candidate, fact.Role) && this.Accessible(candidate, fact.Scope))
+            if (!IsInstanceMember(candidate) && this.HasLookupRole(candidate, fact.Role) && this.Accessible(candidate, fact.Scope))
             {
                 this.AddQualificationParty(fact, 7, declaration, candidate, module, reference);
                 return;
@@ -434,7 +434,7 @@ public sealed partial class Binding
             var names = InValueNamespace(role) ? members.Values : members.Types;
             for (var candidate = names.GetValueOrDefault(name); candidate is not null; candidate = candidate.Next)
             {
-                if (HasLookupRole(candidate, role) && this.Accessible(candidate, scope, declarationOnly: true))
+                if (this.HasLookupRole(candidate, role) && this.Accessible(candidate, scope, declarationOnly: true))
                 {
                     return candidate;
                 }

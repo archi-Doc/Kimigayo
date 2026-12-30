@@ -134,24 +134,6 @@ public sealed partial class Binding
         public Koto? Recorded => this.End is PathEnd.Ambiguous or PathEnd.Refused ? this.Use : null;
     }
 
-    // SPEC 9.2's eligible declarations of each row. Qualifier: groups, Kotonoha references and the Types that qualify members (no pair
-    // binder); Requirement: what requirement syntax admits (SPEC 8.2.1: subjects, Contracts and complete Types); Contract Reference: Contracts.
-    // An alias has its target's roles, but it names no Contract and no Semantics; one without a target is never passed over (SPEC 9.5).
-    private bool HasLookupRole(BindingSymbol candidate, LookupRole role) => role switch
-    {
-        _ when candidate.Declaration is AliasKoto alias => role is not (LookupRole.TypeSemantics or LookupRole.ContractReference) &&
-            (this.AliasTarget(alias) is not { } target || this.HasLookupRole(target, role)),
-        LookupRole.Qualifier => candidate.Kind != BindingSymbolKind.SemanticsParameter,
-        LookupRole.Core => IsCore(candidate),
-        LookupRole.ObjectViewTarget => IsCore(candidate) || candidate.IsContract,
-        LookupRole.TypeSemantics => candidate.Kind == BindingSymbolKind.SemanticsParameter,
-        LookupRole.Requirement => candidate.Kind != BindingSymbolKind.Container,
-        LookupRole.ContractReference => candidate.IsContract,
-        LookupRole.Value => true,
-        LookupRole.EnumCase => candidate.EnumCase is not null,
-        _ => throw new UnreachableException(),
-    };
-
     // SPEC 9.2: a role's namespace: Value and Enum Case are the Value namespace's rows, every other row the Type namespace's.
     private static bool InValueNamespace(LookupRole role) => role is LookupRole.Value or LookupRole.EnumCase;
 
@@ -229,15 +211,6 @@ public sealed partial class Binding
     // so for an alias (a Container there: PLAN G605).
     private static BindingScope AccessScope(BindingSymbol candidate, Koto use, BindingScope scope)
         => candidate.Declaration is AliasKoto && InBaseClause(use) ? scope.Parent! : scope;
-
-    // Whether the path that `path` names (NamedBy) is being found by its names alone (DirectBase, AliasTarget): without any base layer and
-    // whatever the access of its later names, which forming it judges. An opening alias stands at a root, where no layer is.
-    private bool FoundByNames(Koto? path) => path switch
-    {
-        StructKoto structure => HirTables.Symbol(structure)! is var symbol && this.QueryOpen(symbol, DeclQueryKind.DirectBase) && !this.QueryNotStarted(symbol, DeclQueryKind.DirectBase),
-        AliasKoto { Name: not null } alias => this.aliasTargets[alias].Finding == DeclState.Running,
-        _ => false,
-    };
 
     // SPEC 9.2: the one table of a Type-name use's row, by its syntactic position (the position seen through parentheses and transparent
     // wrappers). A new form adds a row here; NamePath asks no caller.
@@ -317,6 +290,33 @@ public sealed partial class Binding
             }
         }
     }
+
+    // SPEC 9.2's eligible declarations of each row. Qualifier: groups, Kotonoha references and the Types that qualify members (no pair
+    // binder); Requirement: what requirement syntax admits (SPEC 8.2.1: subjects, Contracts and complete Types); Contract Reference: Contracts.
+    // An alias has its target's roles, but it names no Contract and no Semantics; one without a target is never passed over (SPEC 9.5).
+    private bool HasLookupRole(BindingSymbol candidate, LookupRole role) => role switch
+    {
+        _ when candidate.Declaration is AliasKoto alias => role is not (LookupRole.TypeSemantics or LookupRole.ContractReference) &&
+            (this.AliasTarget(alias) is not { } target || this.HasLookupRole(target, role)),
+        LookupRole.Qualifier => candidate.Kind != BindingSymbolKind.SemanticsParameter,
+        LookupRole.Core => IsCore(candidate),
+        LookupRole.ObjectViewTarget => IsCore(candidate) || candidate.IsContract,
+        LookupRole.TypeSemantics => candidate.Kind == BindingSymbolKind.SemanticsParameter,
+        LookupRole.Requirement => candidate.Kind != BindingSymbolKind.Container,
+        LookupRole.ContractReference => candidate.IsContract,
+        LookupRole.Value => true,
+        LookupRole.EnumCase => candidate.EnumCase is not null,
+        _ => throw new UnreachableException(),
+    };
+
+    // Whether the path that `path` names (NamedBy) is being found by its names alone (DirectBase, AliasTarget): without any base layer and
+    // whatever the access of its later names, which forming it judges. An opening alias stands at a root, where no layer is.
+    private bool FoundByNames(Koto? path) => path switch
+    {
+        StructKoto structure => HirTables.Symbol(structure)! is var symbol && this.QueryOpen(symbol, DeclQueryKind.DirectBase) && !this.QueryNotStarted(symbol, DeclQueryKind.DirectBase),
+        AliasKoto { Name: not null } alias => this.aliasTargets[alias].Finding == DeclState.Running,
+        _ => false,
+    };
 
     // Publishes a use's lookup once: a later publication (a path's walk evaluating a published qualifier again) must be equal, and a
     // different end is a broken contract, as a different selection is (the Symbols entry's write, HirTables.WriteSymbol). Every
@@ -1282,7 +1282,7 @@ public sealed partial class Binding
             }
 
             var reference = this.ModuleReference(syntax, name);
-            var eligible = reference is not null && HasLookupRole(reference, role) && this.Accessible(reference, scope);
+            var eligible = reference is not null && this.HasLookupRole(reference, role) && this.Accessible(reference, scope);
             return new(eligible ? PathEnd.Selected : PathEnd.Unresolved, eligible ? reference : null, syntax, null);
         }
 

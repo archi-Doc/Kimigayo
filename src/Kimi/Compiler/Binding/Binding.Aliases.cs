@@ -111,8 +111,9 @@ public sealed partial class Binding
         {
             this.Record(alias, BindingRequirement.Cycle, []);
         }
-        else if (this.RecordedFailure(alias) == BindingRequirement.None && !(alias.Name is not null && alias.TargetSyntax is ParenthesizedTypeKoto)) // `(G)` is no path (F.6.1).
+        else if (this.RecordedFailure(alias) == BindingRequirement.None && !(alias.Name is not null && alias.TargetSyntax is ParenthesizedTypeKoto))
         {
+            // `(G)` is a Type, no path (F.6.1).
             this.aliasTargets[alias] = row with { Finding = DeclState.Running };
             target = this.ProbePath(alias.TargetSyntax, this.TargetScope(alias), UseRow(alias.TargetSyntax), 0).Symbol;
             target = target?.Declaration is DeclarationContainerKoto && (alias.Name is null || target.Declaration is GroupKoto) ? target : null;
