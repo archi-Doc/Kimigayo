@@ -10,8 +10,8 @@ A **Declaration Container** is a named scope whose kind decides its permitted me
 
 | Kind | Instances | Contents |
 | --- | --- | --- |
-| `group` | No | Fields, computed members, functions, nested Containers; all members static; no own parameters |
-| `struct` | Yes | Nested groups, structs, enums and Contracts, Fields, computed members, functions, conformances, associated-Type specifications, constructors, at most one selected `drop`; generic parameters, Origins, Constraints |
+| `group` | No | Fields, computed members, functions, nested Containers, named aliases; all members static; no own parameters |
+| `struct` | Yes | Nested groups, structs, enums and Contracts, named aliases, Fields, computed members, functions, conformances, associated-Type specifications, constructors, at most one selected `drop`; generic parameters, Origins, Constraints |
 | `enum` | Yes | A closed sum Type ([§6.5](#65-enums)) |
 | `contract` | No | Requirements, associated Types, Constraints, parents; own Type parameters but no Origin or length parameters, implementations or storage ([§8.4](08-generics-constraints-and-contracts.md#84-contracts)) |
 
@@ -27,7 +27,7 @@ group Limits
 
 ### 6.1.1. Source root and nested containers
 
-Each SourceDocument contributes its Container declarations (including rootgroup paths) to the project root. A SourceDocument's **execution scope** holds its top-level `let`/`var` bindings, its root function declarations and its executable items; other documents never see it. Root function declarations, including `public main`, lie inside it and find each other by unqualified lookup ([§9.5](09-names-signatures-and-access.md#95-unqualified-lookup)); as named functions they cannot capture top-level bindings ([§9.3](09-names-signatures-and-access.md#93-local-scopes-and-contextual-names)). Container bodies lie outside it: lookup from a Container never finds document-local bindings or functions. A root function declaration other than `public main` is document-local and takes no access modifier; writing one is an error. Startup is defined in [§22.4](22-core-execution-and-foreign-functions.md#224-program-startup-and-static-storage).
+Each SourceDocument contributes its Container declarations (including rootgroup paths) and its named aliases ([§18.2.1](18-modules-and-dependencies.md#1821-forms-and-targets)) to the project root. A SourceDocument's **execution scope** holds its top-level `let`/`var` bindings, its root function declarations and its executable items; other documents never see it. Root function declarations, including `public main`, lie inside it and find each other by unqualified lookup ([§9.5](09-names-signatures-and-access.md#95-unqualified-lookup)); as named functions they cannot capture top-level bindings ([§9.3](09-names-signatures-and-access.md#93-local-scopes-and-contextual-names)). Container bodies lie outside it: lookup from a Container never finds document-local bindings or functions. A root function declaration other than `public main` is document-local and takes no access modifier; writing one is an error. Startup is defined in [§22.4](22-core-execution-and-foreign-functions.md#224-program-startup-and-static-storage).
 
 ```kimi
 func twice(x: i32) -> i32 => x * 2
@@ -43,9 +43,9 @@ group G
 
 Root functions admit explicit full specialization in the same SourceDocument execution scope ([§8.13](08-generics-constraints-and-contracts.md#813-explicit-full-function-specialization)); another document cannot specialize them.
 
-**rootgroup.** `rootgroup A.B` declares the nested group path `A.B` and is allowed only directly at the source root (including selected root directive items). Its path creates groups only; a segment naming an existing non-group Type is a kind conflict ([§9.1](09-names-signatures-and-access.md#91-signatures)). A group the path creates has the access of an explicit group declaration with that path if one exists, and `private` otherwise.
+**rootgroup.** `rootgroup A.B` declares the nested group path `A.B` and is allowed only directly at the source root (including selected root directive items). Its path creates groups only; a segment naming an existing non-group Type or a named alias is a kind conflict ([§9.1](09-names-signatures-and-access.md#91-signatures)). A group the path creates has the access of an explicit group declaration with that path if one exists, and `private` otherwise.
 
-**Nesting.** The root, groups and structs may contain groups, structs, enums and Contracts; enums, Contracts, executable Blocks and conditional-conformance Blocks contain none. Depth has no language limit; an implementation limit is a Resource diagnostic. Membership adds no storage, outer instance, receiver, inheritance or conformance.
+**Nesting.** The root, groups and structs may contain groups, structs, enums, Contracts and named aliases; enums, Contracts, executable Blocks and conditional-conformance Blocks contain none. Depth has no language limit; an implementation limit is a Resource diagnostic. Membership adds no storage, outer instance, receiver, inheritance or conformance.
 
 **Empty bodies.** A group, rootgroup, struct or contract may omit its body; blank and comment-only lines do not form one, and a body may become empty after directive selection. A bodyless contract is a marker Contract. An enum body is never empty, also after selection; an executable Block needs a source item before selection ([§14.2.1](14-control-flow.md#1421-body-forms)).
 

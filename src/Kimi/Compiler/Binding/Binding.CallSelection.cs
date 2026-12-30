@@ -27,7 +27,6 @@ public sealed partial class Binding
         InvalidDeclaration,
         FailedSignature,
         Unproven,
-        UnformedSplit,
         IncompleteSignature,
         NoneApplicable,
         Ambiguous,
@@ -42,23 +41,6 @@ public sealed partial class Binding
         {
             throw new InvalidOperationException($"`{HirTables.Symbol(function)?.Name}` has more Origin slots than its call measured (InternalInvariant; R7-P2 A9).");
         }
-    }
-
-    // SPEC 10.1, 10.4, 8.3: whether a selection's classification is the call's own failure, as BindCall records it: no candidate, an
-    // ambiguity, or a premise of the candidates not proven (Unproven: Constraints take part in applicability); not UnformedSplit, where
-    // BindCall rests (SelectionOnSplit).
-    private static bool SelectionFails(CallSelection kind) => kind is CallSelection.NoneApplicable or CallSelection.Ambiguous or CallSelection.Unproven;
-
-    // SPEC 10.4: the candidates of an evaluation that applied (Applicable or Waiting), as bits of their indices (the first 64).
-    private static ulong AppliedCandidates(in CallEvaluation evaluation)
-    {
-        var applied = 0UL;
-        for (var i = 0; i < Math.Min(evaluation.Count, 64); i++)
-        {
-            applied |= evaluation.Evaluated[i].State is CandidateApplicability.Applicable or CandidateApplicability.Waiting ? 1UL << i : 0;
-        }
-
-        return applied;
     }
 
     // SPEC 10.5.1 bullet 1 (ArgFlow rulings 160 C3, 171 C2): the first applicable candidate whose trial left a checked part unqueried
@@ -95,24 +77,9 @@ public sealed partial class Binding
     // identifier, with that generic.
     private static Koto CheckedCallee(InvocationKoto call, out GenericsKoto? generic)
     {
-        var inner = KotoHelper.UnwrapParentheses(call.Method!); // A written call's: ProbeSelection takes a pin first, and an argument part is written.
+        var inner = KotoHelper.UnwrapParentheses(call.Method!); // A written call's: SelectCallAt takes a pin first, and an argument part is written.
         generic = inner as GenericsKoto;
         return generic?.Identifier ?? inner;
-    }
-
-    // SPEC 7.4, 23.1.2 (rule W; G812 ruling 141): a candidate whose group failed its shape (KeepsSignature's ParameterShapeMismatch or
-    // ReceiverShapeMismatch), on which a selection the split leaves open rests: that rest reads the failed group, so it is dependent.
-    private Koto? FailedShapeMember(in CallEvaluation evaluation)
-    {
-        for (var i = 0; i < evaluation.Count; i++)
-        {
-            if (evaluation.Evaluated[i].Symbol?.Declaration is FunctionKoto failed && this.RecordedFailure(failed) is BindingRequirement.ParameterShapeMismatch or BindingRequirement.ReceiverShapeMismatch)
-            {
-                return failed;
-            }
-        }
-
-        return null;
     }
 
     // The scratch sizes a candidate set needs, read from its rows (RentCandidates, which binds the accessible candidates' headers first),
@@ -140,7 +107,7 @@ public sealed partial class Binding
     }
 
     // A named call's candidate rows (RentCandidates, rented before the set is measured), its Self (its group's, a pinned requirement
-    // callee's) and the measured shape: what RentEvaluation leaves to its caller, shared by BindCall and ProbeSelection. The rows go
+    // callee's) and the measured shape: what RentEvaluation leaves to its caller, shared by BindCall and SelectCallAt. The rows go
     // into the evaluation RentEvaluation rents (returned with it by ReturnEvaluation), or are returned alone before it is rented.
     private (EvaluatedCandidate[] Evaluated, BoundType? Self, CandidateShape Shape) NamedCandidates(in CallTarget target, BindingSymbol group, in FunctionGroup candidates, BindingScope scope)
     {
@@ -149,71 +116,10 @@ public sealed partial class Binding
         return (rows, self, this.MeasureCandidates(candidates, rows.AsSpan(0, count), self is not null || group.Scope.Owner is StructKoto or EnumKoto));
     }
 
-    // SPEC 10.1, 10.4, 10.5.1, 8.3 (G812 rulings 122, 123, 126, 139): a named call's own selection at `expected`, judged in full as
-    // BindCall judges it, as a query that does not publish (BeginSelectionQuery): the evaluation BindCall makes (NamedCandidates,
-    // RentEvaluation, BindExplicitArguments, SelectAt), its classification (ClassifySelection's outcome, which BindCall
-    // dispatches on) and winner, the candidates that applied (bits of their indices: an ambiguity's, CompleteAmbiguous) and whether a
-    // pending candidate's Unknown premise reads the split (PremiseReadsSplit). Where every Pending candidate of an Unproven selection is
-    // unproven only by an Unknown premise, the candidates compared as though applicable (SPEC 10.1, PremisedBest: Premised); whether
-    // the final winner (Winner, else Premised) returns an owner value (OwnerResultAt). A callee that names no function group, or
-    // explicit arguments it does not choose, select nothing to judge (Selected, -1).
-    private ProbedSelection ProbeSelection(InvocationKoto call, BindingScope scope, BoundType? expected)
-    {
-        Koto? callee = null;
-        GenericsKoto? generic = null;
-        CallTarget target;
-        FunctionGroup candidates;
-        if (HirTables.CallStorage(call)?.Pin is { } pin)
-        {
-            if (pin.Symbol is null)
-            {
-                return new(CallSelection.Selected, -1, 0, false); // A pin names a function (b4): BindCallCore's pinned entry records it.
-            }
-
-            (target, candidates) = (pin, GroupOf(pin)); // DECISIONS R7-M210: a pinned call's input is its pin (BindCallCore).
-        }
-        else
-        {
-            callee = CheckedCallee(call, out generic);
-            if (HirTables.Symbol(callee) is not { Kind: BindingSymbolKind.Function } group)
-            {
-                return new(CallSelection.Selected, -1, 0, false);
-            }
-
-            (target, candidates) = (this.CallTargetOf(callee, group), this.GroupOf(callee, group));
-        }
-
-        var (evaluated, self, shape) = this.NamedCandidates(target, target.Symbol!, candidates, scope);
-        var query = this.BeginSelectionQuery();
-        var evaluation = this.RentEvaluation(call, callee, target, generic, scope, expected, shape);
-        evaluation.Evaluated = evaluated;
-        evaluation.Self = self;
-        evaluation.Requirements = candidates.Requirements;
-        try
-        {
-            if (!this.BindExplicitArguments(ref evaluation, shape.Count))
-            {
-                return new(CallSelection.Selected, -1, 0, false);
-            }
-
-            var (kind, winner) = this.SelectAt(ref evaluation, candidates);
-            int? premised = kind == CallSelection.Unproven && evaluation.FailedPendingSignature is null && evaluation.PremisesOnly
-                ? this.PremisedBest(call, evaluation.Evaluated.AsSpan(0, evaluation.Count), evaluation.Operations, evaluation.OperationStride) : null;
-            var final = kind == CallSelection.Selected ? winner : premised ?? -1;
-            return new(kind, winner, AppliedCandidates(in evaluation), evaluation.PremiseReadsSplit, premised, final >= 0 && this.OwnerResultAt(evaluation, final), final >= 0 && evaluation.Evaluated[final].PremiseUnknown);
-        }
-        finally
-        {
-            this.EndSelectionQuery(query);
-            this.ReturnEvaluation(evaluation);
-        }
-    }
-
     // The judge's state (SPEC 10.1): what a selection holds between its steps, set aside while a query evaluates (BeginSelectionQuery) or a
     // header that a judgment demands binds (BindHeader), and restored by ResumeJudge whatever the outcome: whether a query is open, the
     // deferred acquisition and failed cause EvaluateCallCandidates clears, an enclosing trial's facts and the proofs' single-slot facts,
-    // which a trial replaces (OpenTrial), the walk's open positions, and the waiting parts the enclosing fit met (a fit inside starts its own
-    // above them: waitingBase).
+    // which a trial replaces (OpenTrial), and the walk's open positions.
     private JudgeState SuspendJudge()
     {
         var state = new JudgeState(this.querying, this.acquisitionFailure, this.failedCause)
@@ -226,10 +132,8 @@ public sealed partial class Binding
             FailedUnknown = this.failedUnknown,
             FailedClause = this.failedClause,
             PositionParts = this.positionParts.Count,
-            Waiting = (this.waitingBase, this.waitingParts.Count),
         };
         this.querying = false;
-        this.waitingBase = this.waitingParts.Count;
         return state;
     }
 
@@ -239,14 +143,11 @@ public sealed partial class Binding
         (this.trialUnknown, this.trialClause, this.trialPending, this.trialRefusal, this.trialChecked) = (state.TrialUnknown, state.TrialClause, state.TrialPending, state.TrialRefusal, state.TrialChecked);
         (this.failedUnknown, this.failedClause) = (state.FailedUnknown, state.FailedClause);
         this.ClosePosition(state.PositionParts);
-        this.waitingParts.RemoveRange(state.Waiting.Count, this.waitingParts.Count - state.Waiting.Count);
-        this.waitingBase = state.Waiting.Base;
     }
 
     // A query's entry (a selection that must not publish, SPEC 10.1: nothing of a candidate that is not selected is reported): the enclosing
-    // judge's state and the inference counters, restored by EndSelectionQuery at its exit. The one entry of every query (ProbeSelection,
-    // OpenForm, SelectOmittedBaseConstructor, the fixed-binding check (ValidateFixedConstruction, R7-M181); a part checked against its
-    // expected Type, SelectCallAt and FitConstructionAt). It forms no row (querying), so its exit removes none.
+    // judge's state and the inference counters, restored by EndSelectionQuery at its exit. The one entry of every query (SelectOmittedBaseConstructor,
+    // the fixed-binding check (ValidateFixedConstruction, R7-M181), a part checked against its expected Type (SelectCallAt, FitConstructionAt)). It forms no row (querying), so its exit removes none.
     private SelectionQuery BeginSelectionQuery()
     {
         var query = new SelectionQuery(this.SuspendJudge(), (this.inferenceMappings, this.inferenceComparisons, this.inferenceCandidateChecks));
@@ -384,26 +285,69 @@ public sealed partial class Binding
         return this.ClassifySelection(ref evaluation);
     }
 
-    // SPEC 10.5.1, 10.1-10.4 (PLAN G924 AF-3b; design-af3 R1.3, R2.6): a nested call's selection at an expected Type, as a query that
-    // publishes nothing (Binding.ArgumentKinds.Checked): the verdict of its probed selection there (ProbeSelection, which reads what the
-    // argument probe published: the callee's group, a member's selection, the prepared arguments, the explicit arguments' bound Types).
-    // The shape contracts are the publishing call's (BindCallCore): a correlation failure is the nested call's own error. Selected:
-    // kept, with whether its winner returns an owner value. NoneApplicable or Ambiguous: the check fails. Unproven (Rd6'): where every Pending candidate is
-    // unproven only by an Unknown premise, the candidates compared as though applicable (Premised): kept with the strictly best one's
-    // result, or Ambiguous with none; any other Pending candidate (BU-86's environment result, an open signature) keeps it unranked
-    // (O-335 (a): never Pending). A failed declaration or signature is the nested call's own error, and explicit arguments the probe
-    // failed (Unsupported, Selected with no winner) a failed part, never queried: kept. The raw classification is the verdict's too, Unproven
-    // where the selected candidate owes a clause, waiting or not (Owes): a split call's run reads it (UnprovenWaiting).
+    // SPEC 10.5.1, 10.1-10.4 (PLAN G924 AF-3b; design-af3 R1.3, R2.6): a nested call's selection at an expected Type, judged in full as BindCall
+    // judges it (NamedCandidates, RentEvaluation, BindExplicitArguments, SelectAt), as a query that publishes nothing (BeginSelectionQuery;
+    // Binding.ArgumentKinds.Checked). It reads what the argument probe published: the callee's group, a member's selection, the prepared
+    // arguments, the explicit arguments' bound Types. The shape contracts are the publishing call's (BindCallCore): a correlation failure is
+    // the nested call's own error. Selected: kept, with whether its winner returns an owner value. NoneApplicable or Ambiguous: the check
+    // fails. Unproven (Rd6'): where every Pending candidate is unproven only by an Unknown premise, the candidates compared as though
+    // applicable (PremisedBest): kept with the strictly best one's result, or Ambiguous with none; any other Pending candidate (BU-86's
+    // environment result, an open signature) keeps it unranked (O-335 (a): never Pending). A failed declaration or signature is the nested
+    // call's own error, and a callee that names no function group or explicit arguments the probe failed are a failed part, never queried: kept.
     private CheckedVerdict SelectCallAt(InvocationKoto call, BoundType expected, BindingScope scope)
     {
-        var probed = this.ProbeSelection(call, scope, expected);
-        var selection = probed is { Kind: CallSelection.Unproven, Premised: { } premised } ? (premised < 0 ? CallSelection.Ambiguous : CallSelection.Selected) : probed.Kind;
-        return selection switch
+        Koto? callee = null;
+        GenericsKoto? generic = null;
+        CallTarget target;
+        FunctionGroup candidates;
+        if (HirTables.CallStorage(call)?.Pin is { } pin)
         {
-            CallSelection.Selected when probed.Winner >= 0 || probed.Premised >= 0 => new(null, probed.OwnsResult, Selection: probed.Owes ? CallSelection.Unproven : probed.Kind),
-            CallSelection.NoneApplicable or CallSelection.Ambiguous => new(selection, default, Selection: probed.Kind),
-            _ => new(null, null, Selection: probed.Kind),
-        };
+            if (pin.Symbol is null)
+            {
+                return new(null, null); // A pin names a function (b4): BindCallCore's pinned entry records it.
+            }
+
+            (target, candidates) = (pin, GroupOf(pin)); // DECISIONS R7-M210: a pinned call's input is its pin (BindCallCore).
+        }
+        else
+        {
+            callee = CheckedCallee(call, out generic);
+            if (HirTables.Symbol(callee) is not { Kind: BindingSymbolKind.Function } group)
+            {
+                return new(null, null);
+            }
+
+            (target, candidates) = (this.CallTargetOf(callee, group), this.GroupOf(callee, group));
+        }
+
+        var (evaluated, self, shape) = this.NamedCandidates(target, target.Symbol!, candidates, scope);
+        var query = this.BeginSelectionQuery();
+        var evaluation = this.RentEvaluation(call, callee, target, generic, scope, expected, shape);
+        evaluation.Evaluated = evaluated;
+        evaluation.Self = self;
+        evaluation.Requirements = candidates.Requirements;
+        try
+        {
+            if (!this.BindExplicitArguments(ref evaluation, shape.Count))
+            {
+                return new(null, null);
+            }
+
+            var (kind, winner) = this.SelectAt(ref evaluation, candidates);
+            if (kind == CallSelection.Unproven && evaluation.FailedPendingSignature is null && evaluation.PremisesOnly)
+            {
+                winner = this.PremisedBest(call, evaluation.Evaluated.AsSpan(0, evaluation.Count), evaluation.Operations, evaluation.OperationStride);
+                kind = winner < 0 ? CallSelection.Ambiguous : CallSelection.Selected;
+            }
+
+            return kind is CallSelection.NoneApplicable or CallSelection.Ambiguous ? new(kind, default)
+                : new(null, kind == CallSelection.Selected && winner >= 0 ? this.OwnerResultAt(evaluation, winner) : null);
+        }
+        finally
+        {
+            this.EndSelectionQuery(query);
+            this.ReturnEvaluation(evaluation);
+        }
     }
 
     // SPEC 3.4.1, 10.2.2 item 2: whether a candidate's result, substituted by its solution, is an owner value (OwnerResult); a bare slot
@@ -502,7 +446,6 @@ public sealed partial class Binding
         operations.Clear();
         evaluation.RowsOf(index).Clear(); // F1: each candidate writes its own root rows.
         evaluation.ChildSliceOf(index)[1] = -1; // R3: composed at the candidate's first solve.
-        (this.premiseReadsSplit, this.refusedOnSplit) = (false, false);
         if (row.Accessible)
         {
             var solution = this.TrialSolution(evaluation, index);
@@ -515,7 +458,6 @@ public sealed partial class Binding
         var checkedPart = this.TakeTrialChecked(call); // SPEC 10.5.1: the reason of an inapplicable candidate only.
         declaringType = this.WriteDeclaringType(ref row, function, declaringType, evaluation.Frames[index], operations);
         row.HeldRefusal = this.TakeTrialRefusal(call);
-        row.PremiseReadsMark = this.premiseReadsSplit && HoldsMark(evaluation.Frames[index].Types); // DECISIONS BU-240 (G812 ruling 159)
         row.CheckedFailure = state == CandidateApplicability.Inapplicable ? checkedPart : null;
         if (state == CandidateApplicability.Inapplicable && GuessedArgument(in evaluation, index) is not null)
         {
@@ -530,12 +472,8 @@ public sealed partial class Binding
         ref readonly var row = ref evaluation.Evaluated[index];
         var (function, state) = ((FunctionKoto)row.Symbol!.Declaration, row.State);
 
-        // The trial's judgment is taken once, in the selection's frame (DECISIONS BU-86); an unformed split (BU-240) only of a candidate that
-        // rests on it (Pending; TryCandidate's verdict), as an environment result.
+        // The trial's judgment is taken once, in the selection's frame (DECISIONS BU-86).
         var judgment = this.TakeTrialPending(call);
-        evaluation.Unformed |= state == CandidateApplicability.Pending && judgment is { Kind: PendingJudgmentKind.UnformedSplit };
-        evaluation.PremiseReadsSplit |= state == CandidateApplicability.Pending && this.premiseReadsSplit;
-        evaluation.RefusedOnSplit |= state == CandidateApplicability.Inapplicable && this.refusedOnSplit;
         evaluation.Pending |= state == CandidateApplicability.Pending;
         if (state == CandidateApplicability.Pending)
         {
@@ -602,10 +540,9 @@ public sealed partial class Binding
     }
 
     // The selection the evaluated candidates determine. A failed candidate declaration or signature leaves the selection resting on
-    // that failure (SPEC 23.1.2); an Unknown premise defers it only when it can affect it (SPEC 8.3.3). A candidate unproven through an
-    // unformed split (DECISIONS BU-240, temporary, PLAN G886: never premise-only, unrankable) makes the selection UnformedSplit: the call is
-    // one located Unsupported_Kd, however many are pending (FailUnformedCall). An applicable candidate that leaves the call not independently typable under the argument probe (DeferredCandidate) is never
-    // ranked, nor premised: SolveSelected defers the call.
+    // that failure (SPEC 23.1.2); an Unknown premise defers it only when it can affect it (SPEC 8.3.3). An applicable
+    // candidate that leaves the call not independently typable under the argument probe (DeferredCandidate) is never ranked, nor premised:
+    // SolveSelected defers the call.
     private (CallSelection Kind, int Winner) ClassifySelection(ref CallEvaluation evaluation)
     {
         var candidates = evaluation.Evaluated.AsSpan(0, evaluation.Count);
@@ -617,13 +554,7 @@ public sealed partial class Binding
         if (evaluation.Pending && (evaluation.FailedPendingSignature is not null || !evaluation.PremisesOnly || evaluation.Applicable == 0 ||
             (DeferredCandidate(candidates) < 0 && !this.PremisesCannotAffect(evaluation.Call, candidates, evaluation.Operations, evaluation.OperationStride))))
         {
-            return (evaluation.FailedPendingSignature is not null ? CallSelection.FailedSignature
-                : evaluation.Unformed ? CallSelection.UnformedSplit : CallSelection.Unproven, -1);
-        }
-
-        if (evaluation.RefusedOnSplit && evaluation.Applicable != 0)
-        {
-            return (CallSelection.UnformedSplit, -1); // SPEC 10.1 (G812 ruling 141, L1): never dropped so that another wins; judged case by case.
+            return (evaluation.FailedPendingSignature is not null ? CallSelection.FailedSignature : CallSelection.Unproven, -1);
         }
 
         if (evaluation.Applicable == 0)
@@ -666,101 +597,6 @@ public sealed partial class Binding
         return (winner < 0 ? CallSelection.Ambiguous : CallSelection.Selected, winner);
     }
 
-    // DECISIONS BU-240 (temporary, PLAN G886), SPEC 23.1.2 (C-359 C2): a call whose selection rests on an unformed split is one located
-    // Unsupported_Kd. The selection is first judged in each combination of split cases (SelectionOnSplit, G812 ruling 139): where it
-    // fails in every one the call keeps its own record, the canonical run's classification, as BindCall records it with no evaluation to explain it (FailWaitingSelection). Each part awaiting the call is
-    // judged and completed as a value call's part on the split is (CompleteNamedPartOnSplit; G812 rulings 134, 136, 143, 156), at the
-    // parameter the first evaluation of the candidate the canonical run selects forms from its own columns, as SlotSolution.Type forms
-    // a parameter: in each case of the bindings it reads, then in the canonical case, marked open where a split binding decides it
-    // (OpenForm); the call rests on the first that fails.
-    private BoundType? FailUnformedCall(ref CallEvaluation evaluation, bool fails, ProbedSelection canonical)
-    {
-        var call = evaluation.Call;
-        if (fails)
-        {
-            return canonical.Kind == CallSelection.Ambiguous ? this.FailAmbiguous(in evaluation, canonical.Applied)
-                : this.FailWaitingSelection(call, canonical.Kind == CallSelection.Unproven ? BindingRequirement.UnprovenConstraint : BindingRequirement.NoApplicableCandidate);
-        }
-
-        // The canonical run's winner indexes this evaluation's candidates: both evaluate the call's one group (GroupOf) in RentCandidates'
-        // order, so it is below Count and names the same candidate, whose columns are its first evaluation's.
-        var shaped = canonical.Kind == CallSelection.Selected ? canonical.Winner : -1;
-        Koto? completion = null;
-        for (var a = 0; a < PartCount(call); a++)
-        {
-            var part = PartAt(call, a);
-            if (shaped >= 0 && evaluation.Evaluated[shaped] is { Symbol.Declaration: FunctionKoto } && BoundTypeOf(part) is null &&
-                this.KindOf(part) != PartKind.Typed && this.ParameterOf(evaluation.Evaluated[shaped].Signature, evaluation.MappingOf(shaped)[a]) is { } declared)
-            {
-                var failed = this.CompleteNamedPartOnSplit(
-                    (call, a, declared, evaluation.Scope),
-                    (Evaluation: evaluation, Candidate: shaped),
-                    static (binding, s, type) => binding.Solution(s.Evaluation, s.Candidate, (FunctionKoto)s.Evaluation.Evaluated[s.Candidate].Symbol!.Declaration, s.Evaluation.Evaluated[s.Candidate].DeclaringType).Type(type));
-                completion ??= failed;
-            }
-        }
-
-        return this.EndOnSplit(call, this.FailedShapeMember(in evaluation) ?? completion);
-    }
-
-    // DECISIONS BU-240 with rule W (G812 rulings 143, 156; SPEC 23.1.2): argument `a` of a named call on the split, awaiting the call, at the
-    // parameter `form` gives its declared Type in the canonical run's candidate. It is judged in each case of the bindings it reads as
-    // a value call's part is (JudgeSplitPart, ArgumentPartFails), so one failing in every case at a waiting part is completed whole at
-    // the canonical case's parameter, where each part failing there is its own record (CompleteFailedPart); any other is completed at
-    // the open formed parameter (OpenForm, CompleteOnSplit). The part that failed so, else null: the call rests on it.
-    private Koto? CompleteNamedPartOnSplit<TState>(
-        (InvocationKoto Call, int A, BoundType Declared, BindingScope Scope) part, TState state, Func<Binding, TState, BoundType, BoundType?> form)
-    {
-        var argument = PartAt(part.Call, part.A).Node!; // A part that awaits its call (FailUnformedCall: KindOf is not Typed).
-        this.PrepareWaitingCases(argument, part.Scope); // A run binds nothing (G812 ruling 123).
-        var (fails, waiting, canonical) = this.JudgeSplitPart(
-            (part, argument, state, form),
-            static (binding, c) =>
-            {
-                binding.EnterRunPart();
-                return binding.EndRunPart(c.part.A, binding.ArgumentPartFails(c.argument, c.part.Declared, c.state, c.form, c.part.Scope, c.part.Call, out _, out _));
-            });
-        if (fails && waiting is not null)
-        {
-            this.CompleteFailedPart(argument, canonical!, part.Scope);
-            return waiting;
-        }
-
-        return this.OpenForm(part.Declared, state, form) is { } parameter && this.CompleteOnSplit(argument, parameter, part.Scope, part.Call) ? argument : null;
-    }
-
-    // DECISIONS BU-240 with rule W (G812 ruling 139; temporary with it): a named call's selection judged in each combination of split
-    // cases (RestsOnSplitCases), each run a query (ProbeSelection), the whole selection one part: whether it fails in every combination
-    // (no candidate, an ambiguity or an unproven premise: where BindCall records the call's own failure; an unproven premise that reads
-    // the split rests on it, O-332 (a), G812 ruling 141), and the canonical run's selection (the first run's, each binding at its first
-    // admitted Semantics; ruling 130). Where the canonical run selects a candidate whose own trial reads no split (Applicable or Waiting
-    // outside the runs), a second search asks whether every combination selects it (Selected): the split then decides nothing of the
-    // selection, and an unproven candidate kept in it (SPEC 10.1) is inapplicable in every case (G812 ruling 141, L1).
-    private (bool Fails, ProbedSelection Canonical, int Selected) SelectionOnSplit(in CallEvaluation evaluation)
-    {
-        var enclosing = this.canonicalSelection;
-        this.canonicalSelection = null;
-        var rests = this.RestsOnSplitCases(this.unformedWrites, (evaluation.Call, evaluation.Scope, evaluation.Expected), static (binding, check) =>
-        {
-            var selection = binding.ProbeSelection(check.Call, check.Scope, check.Expected);
-            binding.canonicalSelection ??= selection;
-            return SelectionFails(selection.Kind) && !(selection.Kind == CallSelection.Unproven && selection.PremiseReadsSplit);
-        });
-        var canonical = this.canonicalSelection ?? new(CallSelection.UnformedSplit, -1, 0, false);
-        this.canonicalSelection = enclosing;
-        var only = !rests || canonical is not { Kind: CallSelection.Selected, Winner: >= 0 and var winner } ||
-            evaluation.Evaluated[winner].State is not (CandidateApplicability.Applicable or CandidateApplicability.Waiting) ||
-            this.RestsOnSplitCases(this.unformedWrites, (evaluation.Call, evaluation.Scope, evaluation.Expected, winner), static (binding, check) =>
-                binding.ProbeSelection(check.Call, check.Scope, check.Expected) is { Kind: CallSelection.Selected } selection && selection.Winner == check.winner)
-            ? -1 : canonical.Winner;
-        return (!rests, canonical, only);
-    }
-
-    // A named call's selection probed as a query (ProbeSelection): its classification and winner, the candidates that applied,
-    // whether a pending candidate's Unknown premise reads the split, the premise-only comparison's winner (-1 none; null where the
-    // selection is not Unproven by Unknown premises only) and whether the final winner returns an owner value.
-    private readonly record struct ProbedSelection(CallSelection Kind, int Winner, ulong Applied, bool PremiseReadsSplit, int? Premised = null, bool OwnsResult = false, bool Owes = false);
-
     private struct CandidateShape
     {
         internal int Count;
@@ -793,9 +629,6 @@ public sealed partial class Binding
         internal ClauseFact? FailedClause { get; init; }
 
         internal int PositionParts { get; init; }
-
-        // The enclosing fit's waiting parts: their base and count (waitingBase, waitingParts).
-        internal (int Base, int Count) Waiting { get; init; }
     }
 
     // The inputs and rented scratch of one call's candidate evaluation, and the facts it accumulates for the selection. Each candidate's
@@ -849,9 +682,6 @@ public sealed partial class Binding
         internal bool Pending;
         internal bool PremisesOnly;
         internal bool Error;
-        internal bool Unformed; // DECISIONS BU-240: a candidate rests on a Type formed under an unrepresented split (PendingJudgmentKind.UnformedSplit).
-        internal bool PremiseReadsSplit; // DECISIONS BU-240 (G812 ruling 141, L2): a Pending candidate's Unknown premise reads the split.
-        internal bool RefusedOnSplit; // DECISIONS BU-240 (G812 ruling 141, L1): a candidate refused only through the split (IsSource).
         internal CallableConstraintFact? CallableFailure;
         internal int CallableLimits; // The Pending candidates whose one Unknown clause is a Callable comparison's located limit (ComparedRegionLimit).
         internal ReferenceConstraintFailure? ConstraintFailure;

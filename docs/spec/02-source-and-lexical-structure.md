@@ -71,6 +71,7 @@ These declarations can carry documentation:
 | Properties and bindings | let, var and computed Properties, Property requirements, local `let` and `var` |
 | Cases | each enum Case |
 | Associated Types | associate declarations and specifications |
+| Aliases | named aliases |
 
 Parameters, generic and Origin parameters, payloads and accessors are described in the documentation of their declaration. Documentation on `rootgroup A.B` belongs to that fragment of `B`. Each fragment and each overload has its own documentation; documentation is never inherited or copied from an overridden member, an implemented requirement or a specialized function. Syntax excluded by a compile-time directive ([§19.4](19-compile-time-directives.md#194-excluded-syntax)) attaches no documentation, so documentation of a conditional declaration is written inside the region the directive controls.
 

@@ -19,7 +19,7 @@ jobs:
     - uses: actions/checkout@v6
     - uses: actions/setup-dotnet@v5
       with:
-        dotnet-version: 10.0.x
+        dotnet-version: 11.0.x
     - run: dotnet restore
     - run: dotnet build --configuration Release --no-restore --no-incremental -warnaserror
     - run: dotnet test --project tests/xUnitTest/xUnitTest.csproj --configuration Release --no-build --no-restore --minimum-expected-tests 1 --parallel none
@@ -34,7 +34,7 @@ jobs:
     - uses: actions/checkout@v6
     - uses: actions/setup-dotnet@v5
       with:
-        dotnet-version: 10.0.x
+        dotnet-version: 11.0.x
     - uses: actions/setup-node@v4
       with:
         node-version: 24
@@ -65,7 +65,7 @@ jobs:
         npm --prefix src/kimi-ext test
     - name: Extension integration with managed compiler
       run: |
-        $env:KIMI_TEST_SERVER_PATH = (Resolve-Path src/Kimi/bin/Release/net10.0/Kimi.exe).Path
+        $env:KIMI_TEST_SERVER_PATH = (Resolve-Path src/Kimi/bin/Release/net11.0/Kimi.exe).Path
         npm --prefix src/kimi-ext run test:integration
     - uses: actions/upload-artifact@v4
       if: always()
@@ -93,7 +93,7 @@ jobs:
     - uses: actions/checkout@v6
     - uses: actions/setup-dotnet@v5
       with:
-        dotnet-version: 10.0.x
+        dotnet-version: 11.0.x
     - uses: ./.github/actions/llvm-archive
       id: archive
     - name: Publish and check kimi.exe
@@ -113,7 +113,7 @@ jobs:
     - uses: actions/checkout@v6
     - uses: actions/setup-dotnet@v5
       with:
-        dotnet-version: 10.0.x
+        dotnet-version: 11.0.x
     - uses: actions/cache@v4
       id: llvm
       with:

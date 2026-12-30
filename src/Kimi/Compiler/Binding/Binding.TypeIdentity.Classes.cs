@@ -142,7 +142,7 @@ public sealed partial class Binding
 
         // A known head (Distinct's): no abstract Type, pair layer or open position, so a check that read only the head and its arity read
         // no class (G1406-59: a written form's side, Binding.IdentityRead).
-        internal static bool Known(BoundType type) => !type.IsAbstract && !type.IsPairLayer && type.Kind is not (BoundTypeKind.Open or BoundTypeKind.OpenSlot);
+        internal static bool Known(BoundType type) => !type.IsAbstract && !type.IsPairLayer && type.Kind is not BoundTypeKind.OpenSlot;
 
         // A node's components (SPEC 8.2.3's Structure): a pair layer's one component is its target (TryPairLayer), so the original `s/T`
         // is the application of `s` to its target; any other Type's are its Components. Every component walk of a node reads these.

@@ -154,14 +154,6 @@ public sealed partial class Binding
     private bool PrepareArgument(in ArgumentPart part, BindingScope scope, FunctionGroup group, bool callableContext)
         => part.Node is not { } node || this.PrepareArgument(node, scope, group, callableContext);
 
-    private void PrepareWaitingCases(in ArgumentPart part, BindingScope scope)
-    {
-        if (part.Node is { } node)
-        {
-            this.PrepareWaitingCases(node, scope);
-        }
-    }
-
     private void CompleteUnselectedPart(in ArgumentPart part, InvocationKoto call, BindingScope scope)
     {
         if (part.Node is { } node)
