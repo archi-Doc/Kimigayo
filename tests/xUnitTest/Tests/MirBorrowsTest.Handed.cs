@@ -1734,6 +1734,42 @@ public sealed partial class MirBorrowsTest
         }
     }
 
+    // SPEC 15.6.4: at a call whose body no one sees `static` takes no Loan of what the callable is given, also where that has a fixed Origin of the caller: the value that has it lasts anyway. Beside it
+    // another Origin takes one, and an identity or a clause that makes the key itself last keeps it lent.
+    [Theory]
+    [InlineData("(ref{o}/i32) -> ref{static}/i32", "", "let r = f(h@follow[0]@ref)", "r", false)]
+    [InlineData("(ref{o}/i32) -> (ref{static}/i32, ref{u}/i32)", "", "let r = f(h@follow[0]@ref).0", "r", false)]
+    [InlineData("(ref{o}/i32) -> (ref{static}/i32, ref{u}/i32)", "", "let r = f(h@follow[0]@ref).1", "r", true)]
+    [InlineData("(ref{o}/i32) -> ref{(static and u)}/i32", "", "let r = f(h@follow[0]@ref)", "r", true)]
+    [InlineData("(ref{o}/i32, uniq/ref{static}/i32) -> ()", "", "var s: ref{static}/i32 = one|    f(h@follow[0]@ref, s@uniq)", "s", false)]
+    [InlineData("(ref{o}/i32, uniq/ref{u}/i32) -> ()", "", "var s: ref{u}/i32 = k|    f(h@follow[0]@ref, s@uniq)", "s", true)]
+    [InlineData("(ref{static}/i32) -> ref{static}/i32", "    o outlives static|", "let r = f(h@follow[0]@ref)", "r", true)]
+    public void StaticTakesNoLoanOfACallableThatNoOneSees(string callable, string clause, string call, string read, bool lends)
+        => Assert.Equal(lends ? "ComparisonLoanConflict_Kd h@follow = []" : string.Empty, Records(
+            $"func run(f: {callable}, h: uniq{{origin o}}/Array<i32>, k: ref{{origin u}}/i32, one: ref{{static}}/i32) -> i32|{clause}    {call}|    h@follow = []|    return {read}@follow|public func main() => ()|".Replace('|', '\n')));
+
+    // SPEC 15.2.3, 15.6.4: `static` in the name of a part is no place that is `static`: the family may store what it was given in it, and a tool that takes the part gives that back as the family's item.
+    [Theory]
+    [InlineData("F.Pl{@}", true)]
+    [InlineData("Option<F.Pl{@}>", true)]
+    [InlineData("(F.Pl{@}, i32)", true)]
+    [InlineData("ref{@}/i32", false)]
+    public void APartNamedWithStaticTakesALoan(string place, bool lends)
+    {
+        const string Write = "    h@follow = []|";
+        const string Read = "    let n = took(r@move)|";
+        Assert.Equal(lends ? "ComparisonLoanConflict_Kd h@follow = []" : string.Empty, Records(Source(Write + Read)));
+        Assert.Equal(string.Empty, Records(Source(Read + Write)));
+
+        string Source(string use)
+            => ($"contract Gp|    associate It|    associate Pl{{origin a}}|contract Take<F>|    F is Gp|    func take(self: ref/Self, i: ref{{origin e}}/i32, p: {At("e")}) -> Option<F.It>|func took<T>(t: T) -> i32 => 1|" +
+                $"func made<F, D, U>(f: (U) -> {At("static")}, u: U, d: ref/D, o: ref{{static}}/i32) -> Option<F.It>|    F is Gp|    D is Take<F>|    return d.take(o, f(u@move))|" +
+                $"func run<F, D>(f: (ref{{v}}/i32) -> {At("static")}, d: ref/D, o: ref{{static}}/i32, h: uniq{{origin v}}/Array<i32>) -> i32|    F is Gp|    D is Take<F>|" +
+                $"    let r = made<F, D, ref{{v}}/i32>(f@move, h@follow[0]@ref, d, o)|{use}    return n|public func main() => ()|").Replace('|', '\n');
+
+        string At(string origin) => place.Replace("@", origin, StringComparison.Ordinal);
+    }
+
     // SPEC 15.6.4: a builder puts two things in a pair and gives the part that a key names. Where it makes one of them out of the list, by a callable of its clauses, the part may lend the list;
     // where both are given to it, it lends nothing of the list, which it is only shown.
     [Theory]
