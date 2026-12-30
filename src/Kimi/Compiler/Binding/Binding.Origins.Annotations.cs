@@ -239,12 +239,13 @@ public sealed partial class Binding
     // The one decision of a Type's declaration row (SPEC 15.4.2). A Type in a Pattern, which only a Case reference writes (SPEC F.10.3), is Given
     // the matched Type (SPEC 6.5.2), wherever its match stands. A Type reached from a function's or an accessor's body, outside a local and a
     // Pattern, is in an expression of the body: Expression, owned by the expression that introduces it (PLAN G2771); every other child of a
-    // function, its clauses included (DECISIONS BU-100), is Explicit.
+    // function, its clauses included (DECISIONS BU-100), is Explicit. Beside the row it answers whether the Type stands in an expression (InExpression): a
+    // length argument is a function's (SPEC 4.4), so it always does.
     private TypeBindingContext DeclarationContext(Koto syntax, BindingScope scope)
     {
         for (var current = syntax; current.Parent is { } parent; current = parent)
         {
-            if (parent is FixedArrayTypeKoto array ? ReferenceEquals(array.Length, current) : parent is GenericsKoto && current is MemberAccessKoto && this.IsLengthArgument(current, scope))
+            if (parent is FixedArrayTypeKoto array && ReferenceEquals(array.Length, current))
             {
                 return this.DeclarationContext(parent, scope) with { InExpression = true };
             }
