@@ -2316,15 +2316,15 @@ public sealed partial class MirBorrowsTest
     [InlineData("ref{u}/Array<i32>", "S is Sr<ref{u}/Array<i32>>", "feed<X, W, S>(x@ref, m@follow@ref, q)")]
     public void AnIdentityTwoContractsAwayTiesARequirementsOwnTypeParameter(string result, string tie, string call)
     {
-        Assert.Equal("ComparisonLoanConflict_Kd m@follow = [1, 2]", Records(Lends("m@follow = [1, 2]", "let n = r@move")));
-        Assert.Equal(string.Empty, Records(Lends("let n = r@move", "m@follow = [1, 2]")));
+        Assert.Equal("ComparisonLoanConflict_Kd m@follow = [1, 2]", Records(Lends("m@follow = [1, 2]", "eat(r@move)")));
+        Assert.Equal(string.Empty, Records(Lends("eat(r@move)", "m@follow = [1, 2]")));
 
         string Lends(string first, string then)
             => "contract Src\n    associate Item\ncontract K2<V>: Src\n    Self.(Src).Item is V\ncontract Sub\n    associate Part\ncontract Kn<V>: Sub\n    Self.(Sub).Part is K2<V>\n" +
                 $"contract Sr<T>\n    func at(self: ref/Self) -> T\ncontract Give<E, W>\n    func mk<S>(self: ref/Self, e: E, q: ref{{origin u}}/Array<i32>) -> {result}\n        W is Kn<S>\n        {tie}\n" +
                 $"func feed<X, W, S>(x: ref/X, e: ref{{origin a}}/Array<i32>, q: ref{{origin u}}/Array<i32>) -> {result}\n    X is Give<ref{{a}}/Array<i32>, W>\n    W is Kn<S>\n    {tie}\n    return x.mk<S>(e, q)\n" +
                 $"func mid<X, W, S>(x: X, m: uniq{{origin a}}/Array<i32>, q: ref{{origin u}}/Array<i32>)\n    X is Give<ref{{a}}/Array<i32>, W>\n    W is Kn<S>\n    {tie}\n" +
-                $"    let r = {call}\n    {first}\n    {then}\npublic func main() => ()\n";
+                $"    let r = {call}\n    {first}\n    {then}\nfunc eat<V>(v: V) => ()\npublic func main() => ()\n";
     }
 
     // The lines of `text`, parted by `|`, `indent` deep, with a Borrow at `origin` for @R, which declares it at its first place in a function.

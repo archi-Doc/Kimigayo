@@ -340,6 +340,7 @@ public class ArchitectureRulesTest
         "Binding.ContractAgreement.cs:DisjointConformanceFacts=1 key",
         "Binding.ContractAgreement.cs:OneObject=1 sufficient",
         "Binding.ContractAgreement.cs:ReadsTypeHead=1 sufficient", // O-639 (e) A1b: one object is One without the Type head
+        "Binding.ContractAgreement.cs:ValidateAssociatedOverlapAgreement=1 key", // Q-1666: the receivers of two premises of one bucket, whose key erases their Origins: another application is another subject
         "Binding.ContractAgreement.cs:ReferencesRelate=1 sufficient", // O-639 (e) A1b: a pair that reads no Type head is One or Apart by its forms
         "Binding.ContractMatching.cs:ProveSpecification=1 declared",
         "Binding.ContractRelations.cs:OweInput=1 sufficient",
@@ -491,12 +492,12 @@ public class ArchitectureRulesTest
         "Binding.Retention.Sources.cs:CaseFits=1 key",
         "Binding.Retention.Sources.cs:Fits=1 declared",
         "Binding.Retention.Storage.cs:CalleeForm=2 unchanged",
-        "Binding.Retention.Storage.cs:CalleeFormsOf=2 sufficient", // One Type already; else each place of the two images is related.
+        "Binding.Retention.Storage.cs:CalleeFormsOf=3 sufficient", // One Type already; else each place of the two images is related. Q-1666: a Type that the contract states itself is no supplied name.
         "Binding.Retention.Storage.cs:KnownPart=1 declared", // PLAN G3394: the paths that a use leaves agree on one formed binding, as InheritedBindingSource; bindings one only in a view give none, and the contract is limited.
         "Binding.Retention.Storage.cs:StorageWalk=1 key",
         "Binding.Retention.cs:ConformanceArguments=1 sufficient", // Q-1720: an abstract part agrees as written; any other form of it is left to the judge
         "Binding.Retention.cs:DeclaredPart=1 key",
-        "Binding.Retention.cs:IsHanded=1 key", // Q-1666: both are the interned subjects of one list's rows; a like one read twice costs a step alone
+        "Binding.Retention.cs:IsHanded=2 key", // Q-1666: the interned subject and the premise of one list's rows; a like one read twice costs a step alone
         "Binding.RuntimeTypeTests.cs:BindRuntimeTypeTest=3 kind",
         "Binding.SemanticsAdaptations.cs:AdaptedType=1 kind",
         "Binding.SemanticsAdaptations.cs:FamilyApplication=1 unchanged",
