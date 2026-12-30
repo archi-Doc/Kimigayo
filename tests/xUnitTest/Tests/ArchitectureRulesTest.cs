@@ -115,7 +115,7 @@ public class ArchitectureRulesTest
     private const string UseLookupSites = "Binding.Aliases.cs=1;Binding.AssociatedInference.Discovery.cs=1;Binding.AssociatedTypes.cs=3;" +
         "Binding.Constraints.Requirements.cs=1;Binding.Constraints.cs=4;Binding.ContainerReferences.cs=1;Binding.Contracts.cs=1;" +
         "Binding.Conversions.cs=1;Binding.Diagnostics.cs=1;Binding.EffectDeclarations.cs=1;" +
-        "Binding.Lengths.cs=1;Binding.MemberLookup.cs=1;Binding.Patterns.cs=1;Binding.ResolvePath.cs=4;" +
+        "Binding.Lengths.cs=2;Binding.MemberLookup.cs=1;Binding.Patterns.cs=1;Binding.ResolvePath.cs=4;" +
         "Binding.Structs.cs=1;Binding.Types.cs=3";
 
     // Test-only semantic-slot ratchet; production member policy is reviewed against COMPILER_ARCHITECTURE. R6-check H14 (D7): the names
@@ -355,8 +355,7 @@ public class ArchitectureRulesTest
         "Binding.ContractTypes.cs:InstantiatedContract=1 unchanged",
         "Binding.ContractTypes.cs:KnownConformance=1 declared", // O-869 (A), R7-M414: the Origin-free match, 8.9.1's selection key (a conformance's reference as ContractType forms it in the key's scope); goes when a record takes its conformance from the use's SelectConformance.
         "Binding.ContractTypes.cs:KnownConformance=1 representation", // O-869 (A): C12's guard, two images of one former (ContractType) in one scope, TyCtxt's interning; goes with the declared row.
-        "Binding.ContractFlow.cs:AddStoredForm=1 unchanged", // PLAN G3008: a stored part against the form that the view gives it (InView).
-        "Binding.ContractFlow.cs:FormContract=1 unchanged", // Whether the view gives a projection a form (InView).
+        "Binding.ContractFlow.cs:FormIn=1 unchanged", // PLAN G3008: a part against the form that the view gives it (InView).
         "Binding.ControlFlow.cs:EndArrival=1 kind",
         "Binding.ControlFlow.cs:InfersUnit=1 kind",
         "Binding.ControlFlow.cs:ReadTypeUnification=1 formed",
@@ -496,7 +495,7 @@ public class ArchitectureRulesTest
         "Binding.Retention.cs:DeclaredPart=1 key",
         "Binding.Retention.cs:HandedSignatures=1 key", // Whether the walk itself went on to a projection.
         "Binding.Retention.cs:Named=1 key", // Whether something names a subject, by its form in the walk's scope.
-        "Binding.RuntimeTypeTests.cs:BindRuntimeTypeTest=3 kind",
+        "Binding.RuntimeTypeTests.cs:BindRuntimeTypeTest=1 kind",
         "Binding.SemanticsAdaptations.cs:AdaptedType=1 kind",
         "Binding.SemanticsAdaptations.cs:FamilyApplication=1 unchanged",
         "Binding.SemanticsAdaptations.cs:PairApplication=1 unchanged",

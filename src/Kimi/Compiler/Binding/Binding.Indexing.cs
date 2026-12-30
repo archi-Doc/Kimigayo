@@ -322,7 +322,8 @@ public sealed partial class Binding
             this.EnterIndexBody(node, scope, new(this.symbols[template], index));
         }
 
-        if (context == IndexEntryKind.Pattern)
+        // SPEC 4.2, 14.8.1: a length in a Type of a Pattern is an expression, as in every other Type: no part of it is Pattern syntax.
+        if (context == IndexEntryKind.Pattern && (node.Parent is not FixedArrayTypeKoto array || !ReferenceEquals(array.Length, node)))
         {
             this.indexedPatterns.AddPattern(node);
             if (node is SyntaxFormKoto { Akind: KotoKind.BindingPattern } pattern && pattern.Operands[0] is IdentifierNameKoto name)

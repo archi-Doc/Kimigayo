@@ -629,6 +629,24 @@ public sealed partial class Binding
             PublishNamed(path);
         }
 
+        // SPEC 8.6.1: what its Contract writes in a Constraint too, at the conforming Type: a projection there, which the Constraint names only resolved.
+        foreach (var projection in this.writtenProjections)
+        {
+            if (projection.Signature is not null || ProjectionDeclarationOwner(projection.Use) is not ContractKoto contract)
+            {
+                continue;
+            }
+
+            foreach (var path in this.impls.InPass.Paths)
+            {
+                if (!path.Invalid && path.InheritedFrom is null && ReferenceEquals(path.Contract.Declaration, contract))
+                {
+                    PublishWellFormed(path, this.ContractType(HirTables.TypeOf(((MemberAccessKoto)projection.Use).Right)!, path.Scope, this.ConformanceSelf(path), normalize: false));
+                    PublishNamed(path);
+                }
+            }
+        }
+
         // A formed subject has a row only where the Type as written has a premise over the projection in it, or where a binding it stands for
         // has one, which that binding's path published above, or the library's pass, for a projection of a library Contract. So a pass that
         // meets neither forms none: each asks the gate again (GateCalls), once a level of a doubling binding.
