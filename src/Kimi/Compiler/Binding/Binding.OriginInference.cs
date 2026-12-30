@@ -146,7 +146,7 @@ public sealed partial class Binding
         => longer is not null && shorter is not null && OriginOutlives(longer, shorter) && (!equality || OriginOutlives(shorter, longer));
 
     // Whether an Origin is or holds an abstract Type's owned atom (SPEC 15.2.3; OwnedOrigin), itself or a meet's operand: a fixed Origin of
-    // the use (BoundOrigins, the solves, CallBound).
+    // the use (BoundOrigins, the solves).
     private static bool HoldsOwnedAtom(BoundOrigin origin)
     {
         if (origin.IsOwned)

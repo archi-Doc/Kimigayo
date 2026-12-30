@@ -671,7 +671,7 @@ public sealed partial class Binding
     // SPEC 10.8.1, 15.6.4 step 3, 15.3.6 (PLAN G966, G2143; DECISIONS R7-M321): the upper bounds of the constructed Type `type`'s Origins
     // `origins`, as a function's and an Enum's solve take them (CollectDeclaredRelations, CollectInputPremises): its Type's clauses
     // (NextClause) and the well-formedness premises of each instantiated input of `function`, a default's too, the declared parameter Type
-    // beside its Type at the use (PartTypeIn), as a function's solve reads them: an Origin that the declared Type names is a slot, and one that a Type
+    // beside its Type at the use (PartTypeIn), as a body reads a part: an Origin that the declared Type names is a slot, and one that a Type
     // argument holds is the caller's value, in the owner's own body too, where both are one Origin (PLAN G2143). A longer end that names an
     // Origin the constructor quantifies (its own Origins, a nested Function Type's, also as an operand of a meet) is in callee terms, which
     // the trial solves, and no bound here (SPEC 10.8; QuantifiedBy, as CollectOriginInference reads it). Three readings make the one
@@ -778,10 +778,10 @@ public sealed partial class Binding
                             AddStaticClause(this.staticClauses, WrittenEnd(longer, premise.Value), WrittenEnd(premise.Outer, premise.Substituted), premise.Equality, premise.Clause);
                         }
 
+                        // An own end is the use's, as at a call (CallBound); a condition's is put through the arguments, as the owner's own above.
                         if (premise.Outer is { } outer && (longer is null || !QuantifiedBy(longer, function)) && !OwnerAtom(premise.Given.Longer ?? longer ?? premise.Value, owner.Declaration, inferred))
                         {
-                            var given = longer is null || longer.GivenByArgument; // The use's own end, as at a call (CallBound).
-                            this.ownerBounds.Add((given ? premise.Value : this.OwnedMeet(this.Substitute(longer!, arguments), occurrence, call, default), given, outer, premise.Cases));
+                            this.ownerBounds.Add((longer is null ? premise.Value : this.Substitute(longer, arguments), longer is null || longer.GivenByArgument, outer, premise.Cases));
                         }
 
                         if (premise.Equality && premise.Outer is { } equal && premise.Longer is { } slot && !QuantifiedBy(equal, function) && !OwnerAtom(equal, owner.Declaration, inferred))

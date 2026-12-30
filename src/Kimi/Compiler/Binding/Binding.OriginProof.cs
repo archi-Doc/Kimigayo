@@ -1043,7 +1043,7 @@ public sealed partial class Binding
     // states it: one declaration, one position (a formation row the use selects no case of is skipped at both, since the pattern's argument
     // for its binder is the use's own or what the call's binding replaces); none where the pattern states no clause (a slot). A pair-slot
     // clause's counterpart is the pattern's row (R7-M422 S6): its longer end holds the owned atom whose image at the use the slot is an
-    // operand of, so its consumer reads the use's end (CallBound's HoldsOwnedAtom arm).
+    // operand of. A solve's bounds read the row itself at both (NextRelation).
     private OriginRelation? StatedClause(BoundType pattern, BoundType type, in ClauseCursor cursor, Koto use, in CallableInstance comparison)
     {
         if (ClausesOf(pattern).Declaration is null)
@@ -1066,10 +1066,11 @@ public sealed partial class Binding
     // under its own binder's Bit: `slot` 0 reads the row, k > 0 its k-th slot, and `next` is the slot to read after it (0: none), as the
     // premises give it; an equality's ends and the shorter end are read in every case (OwnedMeet; SPEC 15.3.6: a meet on the right is never
     // split). SPEC 15.6.1, 15.6.4 step 3, 15.3.6 (o757 ruling 39.3): an empty owned image (OwnedOrigins of the argument is empty, as for `u8`)
-    // forms no row (false), never `static outlives o`, so no reader (a call's solve, its rows, FixCallRegions through them) takes it as a
+    // forms no row (false), never `static outlives o`, so no reader (a call's rows, FixCallRegions through them) takes it as a
     // limit or a candidate; its slots still follow. A non-empty image's row is the instantiated well-formedness of 15.6.4 step 3: an upper
     // bound of a fresh region, solved by 15.3.6, never a lower bound or a fixed value. A written `static` makes the image non-empty (as for
-    // `ref{static}/i32`): its row holds by itself, and gives the region its candidate. Its readers: NextClause and RelationImages.
+    // `ref{static}/i32`): its row holds by itself, and gives the region its candidate. Its readers: NextClause and RelationImages;
+    // the bounds of a call's solve are read from the row, as a layer's (WellFormedPremises.NextRelation).
     private bool RelationAt(in CallSubstitution occurrence, in OriginRelation relation, int slot, Koto use, in CallableInstance comparison, out OriginRelation image, out int next)
     {
         image = default;
