@@ -193,7 +193,7 @@ internal sealed class StorageRetention(RetentionKind[] kinds, (int Input, BoundO
 /// its entry, also where it retains nothing; a call has no OutputRetention for an output none of whose storages retains anything.
 /// <see cref="Kept"/>: the called function, where this output was read in its terms (SPEC 15.6.4's abstract-storage sentence; PLAN
 /// G935): a storage past a layer that lies in the binding of that function's own kept abstract Type then has its entry under that
-/// Type, a part of a mixed storage included (<c>TyCtxt.EntryType</c> names a storage's entry); null for a callee whose rows SPEC
+/// Type, a part of a mixed storage included; null for a callee whose rows SPEC
 /// states, an erased callee and a by-value input that is the kept Type itself, which are read instantiated. A kept Type's entry and
 /// an instantiated Type's are one entry only where the call's Subst names the callee's own Types (a self-recursive generic call, a
 /// Closure or a nested function inside the callee): the Types are then one and their rows are joined. <see cref="Handed"/>: where
@@ -210,13 +210,13 @@ internal sealed class OutputRetention(int output, StorageRetention own, BoundTyp
 
     internal FunctionKoto? Kept { get; } = kept;
 
-    /// <summary>Gets the kept Types this output's walk meets (Origins erased, as <c>TyCtxt.EntryType</c> names a kept storage's entry)
+    /// <summary>Gets the kept Types this output's walk meets (Origins erased, as <see cref="Reached"/> names a kept storage's entry)
     /// through whose binding a callable the called function's declaration hands its body (a Callable bound, a requirement of a Contract
     /// premise, a Self receiver's included, or a callable value an input holds; the list Binding's fills read in a kept binding) writes:
     /// one of its parameters reaches a value of that Type through no shared layer (Binding's Writes). A call through such a callable
     /// writes past that binding's references by SPEC 15.6.4's routes, so "a raw layer the binding holds adds no reach of its own" is not
     /// the whole of the call's reach in that Type's binding; it stays so in the binding of a kept Type not listed (the owner's O-398 (a):
-    /// a writer of T leaves U's hidden layers hidden). A reader asks for the kept Type at its key (<c>EntryType</c>'s). The walk meets a
+    /// a writer of T leaves U's hidden layers hidden). The walk meets a
     /// kept Type at any position it enters, also one the call does not write (a by-value input's part, as <c>Bx&lt;T&gt;</c>'s item): this
     /// is no claim that the kept Type lies in written storage. Empty where <see cref="Kept"/> is null. Input-agnostic: a writer that takes
     /// only the kept Type still writes what the value holds.</summary>

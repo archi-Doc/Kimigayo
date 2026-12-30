@@ -423,12 +423,12 @@ public sealed partial class TyCtxtTest
     [Fact]
     public void AStoredRawLayerHasItsDeclaredStep()
     {
-        var (types, p) = StoredLayers();
+        var (c, p) = StoredLayers();
         (BoundType Instance, int Part, int[] Positions)[] layers = [(p[3], 0, []), (p[4], 0, [0]), (p[5], 1, [1])];
         Assert.Equal(
             [HoldStep.Own, HoldStep.Own, HoldStep.Own],
-            layers.Select(x => HeldStep(types, x.Instance, x.Part, x.Positions)));
-        Assert.All([AdtDef.FieldType(types, p[3], 0)!, AdtDef.CaseTypes(types, p[4])![0]!.Components[0]], static x => Assert.Null(x.RawOrigin));
+            layers.Select(x => HeldStep(c, x.Instance, x.Part, x.Positions)));
+        Assert.All([AdtDef.FieldType(c.Types, p[3], 0)!, AdtDef.CaseTypes(c.Types, p[4])![0]!.Components[0]], static x => Assert.Null(x.RawOrigin));
     }
 
     // SPEC 5.7, 5.2.1 condition 3 (DECISIONS BU-24; R4's constraint 2): a raw layer a Type argument supplies, where the declaration states a
@@ -438,12 +438,12 @@ public sealed partial class TyCtxtTest
     [Fact]
     public void ARawLayerATypeArgumentSuppliesStepsByItsOwnOrigin()
     {
-        var (types, p) = StoredLayers();
+        var (c, p) = StoredLayers();
         (BoundType Instance, int Part, int[] Positions)[] layers =
             [(p[6], 0, []), (p[7], 0, []), (p[8], 0, []), (p[9], 1, []), (p[10], 0, [0]), (p[10], 1, [0]), (p[11], 0, [0]), (p[12], 0, [0])];
         Assert.Equal(
             [HoldStep.Address, HoldStep.Address, HoldStep.Address, HoldStep.Address, HoldStep.Address, HoldStep.Address, HoldStep.Address, HoldStep.Address],
-            layers.Select(x => HeldStep(types, x.Instance, x.Part, x.Positions)));
+            layers.Select(x => HeldStep(c, x.Instance, x.Part, x.Positions)));
     }
 
     // SPEC 8.6.1, 8.2.3 (DECISIONS BU-50, PLAN G271): an instance's kept part completes an associated projection of a struct or enum
@@ -582,14 +582,14 @@ public sealed partial class TyCtxtTest
     [Fact]
     public void AWarmStoredRawLayerReadAllocatesNothing()
     {
-        var (types, p) = StoredLayers();
+        var (stored, p) = StoredLayers();
         var (declared, q) = DeclaredLayers();
         var holder2 = q["holder2"];
         var wrap = declared.Types.StoredParts(holder2, out _)[0]!;
         _ = declared.Types.StoredParts(wrap, out _);
         Assert.Equal(0, AllocationMeasurement.Measure(() =>
         {
-            if (types.StoredParts(p[3], out _)[0] is null || types.StoredParts(p[5], out _)[1] is null)
+            if (stored.Types.StoredParts(p[3], out _)[0] is null || stored.Types.StoredParts(p[5], out _)[1] is null)
             {
                 throw new InvalidOperationException("A stored raw layer's reads changed.");
             }
@@ -1343,9 +1343,9 @@ public sealed partial class TyCtxtTest
     }
 
     // A struct's Fields and base, or an enum's Case payloads.
-    // The Type context and the parameter Types of `probe` in RawShapeSource with inline raw parts: x, y, z, then a Block, a Cell and the
+    // The compilation and the parameter Types of `probe` in RawShapeSource with inline raw parts: x, y, z, then a Block, a Cell and the
     // inline parts; then (6-12) raw layers Type arguments supply, and (13) a Type argument with no raw layer.
-    private static (TyCtxt Types, BoundType[] Parameters) StoredLayers()
+    private static (Compilation C, BoundType[] Parameters) StoredLayers()
     {
         var c = MinimalEmissionTest.Analyze(RawShapeSource +
             "enum Parts\n    None\n    Two(isize, raw{own}/u8)\n" +
@@ -1358,7 +1358,7 @@ public sealed partial class TyCtxtTest
             "tf: Anchored<raw/i32, i64>{x}, tg: Choice<raw/i32, i64>{x}, th: InTuple<raw/u8>, ti: InArray<raw/u8>, tn: Local<i32>) => ()\n");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var probe = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "probe");
-        return (c.Types, probe.Parameters.Select(static x => x.Type.TypeOf()!).ToArray());
+        return (c, probe.Parameters.Select(static x => x.Type.TypeOf()!).ToArray());
     }
 
     // A Type for a row: its diagnostic name, a raw layer's with its Origin's kind; "-" for none.
@@ -1383,10 +1383,10 @@ public sealed partial class TyCtxtTest
     }
 
     // The step Holdings publishes at the raw layer an instance stores at a part and inline positions, read with its declaration's key.
-    private static HoldStep HeldStep(TyCtxt types, BoundType instance, int part, int[] positions)
+    private static HoldStep HeldStep(Compilation c, BoundType instance, int part, int[] positions)
     {
         var entries = new List<Hold>();
-        types.Holdings(KeptLayer(types, instance, part, positions), HeldWritten(types, instance, part, positions), instance, [], entries);
+        _ = c.Binding.Holdings(KeptLayer(c.Types, instance, part, positions), HeldWritten(c, instance, part, positions), instance, entries);
         return entries[0].Step;
     }
 

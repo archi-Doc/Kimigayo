@@ -2812,7 +2812,7 @@ public sealed partial class RetentionTest
         => Assert.Equal(expected, Declared(Bind(function + "\n"), "f"));
 
     // PLAN's N7 (C-281, joined with C-352; SPEC 15.6.4, 15.6 Holders, 15.3.5): a storage whose Type holds no Loan, no borrow, raw layer,
-    // Slice, Function value, abstract part or Type argument that may hold one (MirTypes.HoldsLoans' fact), retains nothing, so Binding
+    // Slice, Function value, abstract part or Type argument that may hold one (CanCarryLoan's fact), retains nothing, so Binding
     // publishes no row there (Holding's Free): a Scalar, a Loan-free struct, a fixed array of Scalars, the `u8` past a raw layer and a
     // `u64` past a declaration's own layer's reach; each beside a Loan-holding twin, which keeps its rows.
     // S2-h4 (raw-c B1b): a raw layer stating no Origin or `static`, in a result or in storage a call writes, unties nothing.
@@ -3497,7 +3497,7 @@ public sealed partial class RetentionTest
     }
 
     // SPEC 15.6.4's abstract-storage sentence (PLAN G935 c3-4; the Middle's C-370): an output states whether it was read in the callee's
-    // terms (OutputRetention.Kept), the mode TyCtxt.EntryType reads: a callee whose rows its declared signature gives (`trade`, `swap`); not a
+    // terms (OutputRetention.Kept): a callee whose rows its declared signature gives (`trade`, `swap`); not a
     // published transfer operation, whose rows SPEC states, nor a by-value input that is the kept Type itself, read
     // instantiated (`takeT`'s x). Bound to a Scalar, `trade`'s T can carry no Loan or address, so its storages keep no read and its
     // outputs no entry (the owner's C-527 Q1 (a); before it, "0 kept, 1 kept" whatever the binding).
@@ -3509,56 +3509,74 @@ public sealed partial class RetentionTest
     public void AnOutputStatesWhetherItWasReadInTheCalleesTerms(string source, string callee, string expected)
         => Assert.Equal(expected, string.Join(" | ", Retentions(Bind(source), callee).Select(static x => string.Join(", ", x.Retention.Writes.ToArray().Select(static w => $"{w.Output} {(w.Kept is null ? "shown" : "kept")}")))));
 
-    // SPEC 15.6.4 (PLAN G935 c3-4; the Middle's C-370; F's ruling 25): TyCtxt.EntryType names the Reached entry of the storage at a
-    // parameter key: the callee's own kept T where the output was read in its terms (the storage past slot's two layers is storage of
-    // f's T, and its entry holds value, a T), the storage's instantiated Type for a callee that writes the Type itself.
+    // SPEC 15.6.4 "or where a callable the instantiated contract hands the callee's body ... through its result or its writes" (PLAN G935;
+    // the Middle's C-370, F's rulings 40 and 45, the owner's O-398 (a)): OutputRetention.Handed lists the kept Types the output's walk
+    // meets that a callable the callee's declaration hands its body writes, so a kept binding's "no reach of its own" is not the call's
+    // whole reach in that Type's binding, and stays so in another kept Type's. Handed: T for a Function value writing through `uniq/T`
+    // (writerFn's), a requirement with a `uniq/Self` receiver (writerReq's), a writer taking only the T. None: a requirement returning
+    // Self (mkConc's), a callable reaching T only through a shared borrow, a writer through another kept Type (output 0 beside output 1,
+    // which lists U), and a by-value input that is the kept Type itself, read instantiated (Kept null). The root rule's pair (G935's
+    // review C1, twins I and J): a by-value input holding the kept Type (`x: Bx<T>`) meets it at a position the call does not write,
+    // listed with a writer and not without one; a writer a Field of an input holds (`Hd<T, E>`, twin L) lists T. One output meeting T and
+    // U (the Middle's handedOtherOk, valid, and handedSameBad): a writer of T lists T only, a writer of U lists U only, a writer of the
+    // pair lists both. Fail-before: the per-Type rows do not compile on 52efd20ca (Handed was one bool per output). Under the callee's
+    // identity premises (SPEC 8.2.3: `T is U` makes them one Type in f, so a writer of U writes T's binding; G935's review H1, twin K9,
+    // idWriterBad's contract): T listed (fail-before on 3a8f2e251: `0 kept: -`); the same contract without the premise lists nothing.
+    // From B1a (S1-h12; S2-h2/h3: a raw layer stating no Origin retains nothing), output 0 over `raw/(raw/u8)` is gone where only that
+    // layer's retention made it: the writer taking only the T, the shared-borrow callable, the writer of another kept Type (output 1
+    // still lists U), the by-value input, both `Bx<T>` rows and the premise-free identity contract list no output 0, so the root
+    // rule's pair lists nothing either way.
+    [Theory]
+    [InlineData("func f<T, E>(slot: uniq/T, y: E, set: (uniq/T, E) -> ()) => set(slot, y@move)\n", "x: uniq/(raw/(raw/u8)), v: raw/u8, set: (uniq/(raw/(raw/u8)), raw/u8) -> ()", "x, v, set@move", "0 kept: T")]
+    [InlineData("contract Absorb<E>\n    func absorb(self: uniq/Self, r: E) -> ()\nstruct HoldR\n    Self is Absorb<raw/u8>\n    public var held: raw/(raw/u8)\n    public init() => self.held = null\n    public func absorb(self: uniq/Self, r: raw/u8) -> () => ()\nfunc f<T, E>(slot: uniq/T, y: E)\n    T is Absorb<E>\n    slot.absorb(y@move)\n", "x: uniq/HoldR, v: raw/u8", "x, v", "0 kept: T")]
+    [InlineData("func f<T, E>(slot: uniq/T, y: E, set: (uniq/T) -> ()) => set(slot)\n", "x: uniq/(raw/(raw/u8)), v: raw/u8, set: (uniq/(raw/(raw/u8))) -> ()", "x, v, set@move", "")] // From B1a (S1-h12, S2-h2/h3)
+    [InlineData("contract MakeW\n    func make(p: raw/(raw/u8), q: raw/u8) -> Self\nstruct Wk\n    Self is MakeW\n    public var k: raw/(raw/(raw/u8))\n    public init() => self.k = null\n    public func make(p: raw/(raw/u8), q: raw/u8) -> Self => Wk.init()\nfunc f<T>(dst: uniq/T, p: raw/u8)\n    T is MakeW\n    return\n", "x: uniq/Wk, v: raw/u8", "x, v", "0 kept: -")]
+    [InlineData("func f<T, E>(slot: uniq/T, y: E, get: (ref/T, E) -> ()) => ()\n", "x: uniq/(raw/(raw/u8)), v: raw/u8, get: (ref/(raw/(raw/u8)), raw/u8) -> ()", "x, v, get@move", "")] // From B1a (S1-h12, S2-h2/h3)
+    [InlineData("func f<T, U, E>(x: uniq/T, u: uniq/U, y: E, set: (uniq/U, E) -> ()) => set(u, y@move)\n", "x: uniq/(raw/(raw/u8)), u: uniq/(raw/(raw/u8)), v: raw/u8, set: (uniq/(raw/(raw/u8)), raw/u8) -> ()", "x, u, v, set@move", "1 kept: U")] // From B1a (S1-h12, S2-h2/h3)
+    [InlineData("func f<T, E>(slot: T, y: E, set: (uniq/T, E) -> ()) => ()\n", "x: raw/(raw/u8), v: raw/u8, set: (uniq/(raw/(raw/u8)), raw/u8) -> ()", "x, v, set@move", "")] // From B1a (S1-h12, S2-h2/h3)
+    [InlineData("struct Bx<T>\n    public var item: T\n    public init(item: T) => self.item = item@move\nfunc f<T, E>(x: Bx<T>, y: E, set: (uniq/T, E) -> ()) -> ()\n    var b = x@move\n    set(b.item@uniq, y@move)\n", "p: raw/(raw/u8), v: raw/u8, set: (uniq/(raw/(raw/u8)), raw/u8) -> ()", "Bx.init(item: p), v, set@move", "")] // From B1a (S1-h12, S2-h2/h3)
+    [InlineData("struct Bx<T>\n    public var item: T\n    public init(item: T) => self.item = item@move\nfunc f<T, E>(x: Bx<T>, y: E) -> ()\n    return\n", "p: raw/(raw/u8), v: raw/u8", "Bx.init(item: p), v", "")] // From B1a (S1-h12, S2-h2/h3)
+    [InlineData("struct Hd<T, E>\n    public var set: (uniq/T, E) -> ()\n    public init(set: (uniq/T, E) -> ()) => self.set = set@move\nfunc f<T, E>(slot: uniq/T, y: E, h: Hd<T, E>) => ()\n", "x: uniq/(raw/(raw/u8)), v: raw/u8, set: (uniq/(raw/(raw/u8)), raw/u8) -> ()", "x, v, Hd.init(set: set@move)", "0 kept: T")]
+    [InlineData("func f<T, U, E>(slot: uniq/(T, U), y: E, set: (uniq/T, E) -> ()) => ()\n", "x: uniq/(u64, raw/(raw/u8)), v: raw/u8, set: (uniq/u64, raw/u8) -> ()", "x, v, set@move", "0 kept: T")]
+    [InlineData("func f<T, U, E>(slot: uniq/(T, U), y: E, set: (uniq/U, E) -> ()) => ()\n", "x: uniq/(u64, raw/(raw/u8)), v: raw/u8, set: (uniq/(raw/(raw/u8)), raw/u8) -> ()", "x, v, set@move", "0 kept: U")]
+    [InlineData("func f<T, U, E>(slot: uniq/(T, U), y: E, set: (uniq/(T, U), E) -> ()) => ()\n", "x: uniq/(u64, raw/(raw/u8)), v: raw/u8, set: (uniq/(u64, raw/(raw/u8)), raw/u8) -> ()", "x, v, set@move", "0 kept: T, U")]
+    [InlineData("func f<T, U, E>(slot: uniq/T, y: E, set: (uniq/U, E) -> ())\n    T is U\n    return\n", "x: uniq/(raw/(raw/u8)), v: raw/u8, set: (uniq/(raw/(raw/u8)), raw/u8) -> ()", "x, v, set@move", "0 kept: T")]
+    [InlineData("func f<T, U, E>(slot: uniq/T, y: E, set: (uniq/U, E) -> ()) => ()\n", "x: uniq/(raw/(raw/u8)), v: raw/u8, set: (uniq/(raw/(raw/u8)), raw/u8) -> ()", "x, v, set@move", "")] // From B1a (S1-h12, S2-h2/h3)
+    public void AnOutputSaysWhetherAHandedCallableWritesItsKeptType(string callee, string parameters, string arguments, string expected)
+    {
+        var c = MinimalEmissionTest.Analyze(callee + $"func g({parameters})\n    f({arguments})\n");
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        var g = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "g");
+        var call = KotoTree.Walk(g).OfType<InvocationKoto>().Select(static x => x.CallOf()).OfType<CallPlan>().Single(static x => x.Target.Name == "f");
+        var writes = c.Types.Retains(call.Target, c.Types.SubstOf(call), g.SymbolOf(), []).Writes.ToArray();
+        var outputs = expected.Split(" | ").Max(static x => x.Length == 0 ? 0 : x[0] - '0') + 1; // The outputs up to the last one the row names (the first one if none).
+        Assert.Equal(expected, string.Join(" | ", writes.Where(x => x.Output < outputs).Select(static x => $"{x.Output} {(x.Kept is null ? "instantiated" : $"kept: {Listed(x.Handed.ToArray())}")}")));
+
+        static string Listed(BoundType[] types) => types.Length == 0 ? "-" : string.Join(", ", types.Select(static x => Binding.DiagnosticTypeName(x)).Order(StringComparer.Ordinal));
+    }
+
+    // SPEC 15.6.4 (PLAN G935 c3-4; the Middle's C-370; F's ruling 25): the Reached entry of a storage is named by the callee's own kept T
+    // where the output was read in its terms (the storage past slot's two layers is storage of f's T, and its entry holds value, a T), by
+    // the storage's instantiated Type for a callee that writes the Type itself.
     [Theory]
     [InlineData("func f<T>(slot: uniq/uniq{origin a}/T, value: T) => ()\n", "T")]
     [InlineData("func f(slot: uniq/uniq{origin a}/(raw/u8), value: raw/u8) => ()\n", "raw/u8")]
     public void AStoragesEntryIsNamedInTheCalleesTerms(string callee, string expected)
     {
         var c = Bind(callee + "func g(x: uniq/uniq{origin a}/(raw/u8), v: raw/u8)\n    f(x, v)\n");
-        var (call, retention) = Retentions(c, "f").Single();
-        var written = retention.Writes.ToArray().Single(static x => x.Output == 0);
-        var input = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "g").Parameters[0].Type.TypeOf()!;
-        var key = c.Types.ParameterKey(call.Target, 0, input);
-        var into = new List<OwnLayer>();
-        for (var i = 0; i < 2; i++)
-        {
-            into.Clear();
-            Assert.True(c.Types.OwnLayers(key, [], into));
-            key = into.Single().Past; // Past slot's two layers: the storage value may be kept in.
-        }
-
-        var entry = c.Types.EntryType(written, key).Type!;
-        Assert.Equal(expected, Binding.DiagnosticTypeName(entry));
-        Assert.Contains(written.Reached.ToArray(), x => ReferenceEquals(x.Type, entry) && (x.Retention.Kinds[1] & RetentionKind.Value) != 0);
+        var written = Retentions(c, "f").Single().Retention.Writes.ToArray().Single(static x => x.Output == 0);
+        Assert.Equal([expected], Holding(written));
     }
 
-    // SPEC 15.6.4 (PLAN G935 c3-4; the Middle's C-370): the part of a mixed storage that is the callee's kept T has its own entry,
-    // which TyCtxt.EntryType names at a key of T (value's), beside the entry of the storage holding it: `(T, u64)` past slot's
-    // layers keeps an input of T in the T entry.
+    // SPEC 15.6.4 (PLAN G935 c3-4; the Middle's C-370): the part of a mixed storage that is the callee's kept T has its own entry, named T,
+    // beside the entry of the storage holding it, named as instantiated: `(T, u64)` past slot's layers keeps an input of T in the T entry.
     [Fact]
     public void AMixedStoragesKeptPartHasItsOwnEntry()
     {
         var c = Bind("func f<T>(slot: uniq/uniq{origin a}/(T, u64), value: T) => ()\nfunc g(x: uniq/uniq{origin a}/(raw/u8, u64), v: raw/u8)\n    f(x, v)\n");
-        var (call, retention) = Retentions(c, "f").Single();
-        var written = retention.Writes.ToArray().Single(static x => x.Output == 0);
-        var inputs = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "g").Parameters;
-        var key = c.Types.ParameterKey(call.Target, 0, inputs[0].Type.TypeOf()!);
-        var into = new List<OwnLayer>();
-        for (var i = 0; i < 2; i++)
-        {
-            into.Clear();
-            Assert.True(c.Types.OwnLayers(key, [], into));
-            key = into.Single().Past; // Past slot's two layers: the Tuple.
-        }
-
-        var (whole, part) = (c.Types.EntryType(written, key).Type!, c.Types.EntryType(written, c.Types.ParameterKey(call.Target, 1, inputs[1].Type.TypeOf()!)).Type!);
-        Assert.Equal("T", Binding.DiagnosticTypeName(part));
-        Assert.NotSame(whole, part);
-        Assert.Contains(written.Reached.ToArray(), x => ReferenceEquals(x.Type, part) && (x.Retention.Kinds[1] & RetentionKind.Value) != 0);
-        Assert.Contains(written.Reached.ToArray(), x => ReferenceEquals(x.Type, whole));
+        var written = Retentions(c, "f").Single().Retention.Writes.ToArray().Single(static x => x.Output == 0);
+        Assert.Contains("T", Holding(written));
+        Assert.Contains("(raw/u8, u64)", written.Reached.ToArray().Select(static x => x.Type is null ? "-" : Binding.DiagnosticTypeName(x.Type)));
     }
 
     // OutputRetention's contract (PLAN G935 c3-4, the C-370 design's property (i)): a call has no OutputRetention for an output none
@@ -3696,27 +3714,6 @@ public sealed partial class RetentionTest
         Assert.Equal(expected, parts.Select(x => Show(c.Types.RetainsErasedDestruction(x.Part, x.Definition, []))));
         Assert.All(parts, x => Assert.True(c.Types.RetainsErasedDestruction(x.Part, x.Definition, []).Composes));
         Assert.Same(c.Types.RetainsErasedDestruction(parts[2].Part, parts[2].Definition, []), c.Types.RetainsErasedDestruction(parts[2].Part, parts[2].Definition, []));
-    }
-
-    // SPEC 16.3.3, 15.6.4 (DECISIONS R4-M52, BU-47, BU-297): an erased destruction's receiver key (TyCtxt.ErasedReceiverKey) lists, past
-    // its receiver borrow, P first as one Abstract part kept as Erase(P), then the records its unmarked twin (DestructionReceiverKey) lists
-    // there, their Past keys included; nothing on the unmarked key is Hidden. Fail-before: no ErasedReceiverKey.
-    [Theory]
-    [InlineData("callWB", "Exclusive shown | Abstract kept, Address shown, Address shown")]
-    [InlineData("callNB", "Exclusive shown | Abstract kept")]
-    [InlineData("callFn", "Exclusive shown | Abstract kept, Erased shown")]
-    [InlineData("callT", "Exclusive shown | Abstract kept, Abstract shown")]
-    public void AnErasedReceiverKeyHoldsItsPartAsOneAbstractPart(string function, string expected)
-    {
-        var c = Bind(ErasedParts);
-        var part = c.Types.Signature(Function(c, function).SymbolOf()!, null, 0, out _)!.Components[0];
-        var (marked, plain) = (c.Types.ErasedReceiverKey(part), c.Types.DestructionReceiverKey(part));
-        var (markedRoot, plainRoot) = (Layers(c, marked), Layers(c, plain));
-        var (markedPast, plainPast) = (Layers(c, markedRoot.Single().Past), Layers(c, plainRoot.Single().Past));
-        Assert.Equal(expected, $"{Steps(markedRoot)} | {Steps(markedPast)}");
-        Assert.Same(c.Types.Erase(part), markedPast[0].Kept);
-        Assert.Equal(plainPast, markedPast.Skip(1));
-        Assert.DoesNotContain(plainRoot.Concat(plainPast), static x => x.Hidden);
     }
 
     // SPEC 15.3.5, 15.6.4 (the G160-2c reviews' R1 and R4's B1): a Type whose storage grows through an indirection (a raw pointer, an
@@ -3916,8 +3913,7 @@ public sealed partial class RetentionTest
     }
 
     // A warm rebind that reads every call's retention again, C1 (also under a calling definition's premises) and C8, and a destruction's,
-    // a drop's at its instance and an erased one's in a generic body (DECISIONS BU-47) with OwnLayers at its erased receiver key and past
-    // its borrow, allocates nothing: an unchanged pass reuses the rows and interns an instance and a destruction receiver again. So does a
+    // a drop's at its instance and an erased one's in a generic body (DECISIONS BU-47), allocates nothing: an unchanged pass reuses the rows and interns an instance and a destruction receiver again. So does a
     // record its view's identity premise decides with the Origins set aside (kept; DECISIONS R7-M306), and a contract that hands a requirement
     // at a known Self, whose record (TyCtxt.Record) is memoized with it (PLAN G2301), and one whose handed callable lends a projection in a
     // Field (PLAN G2484).
@@ -3947,8 +3943,6 @@ public sealed partial class RetentionTest
         var writer = AdtDef.ReceiverType(c.Binding, destructor)!;
         var gen = Function(c, "gen").SymbolOf()!;
         var part = c.Types.Signature(gen, null, 0, out _)!.Components[0];
-        var layers = Layers(c, c.Types.ErasedReceiverKey(part));
-        layers.AddRange(Layers(c, layers[0].Past)); // Warmed to the measured reads' count.
         Assert.Equal(0, AllocationMeasurement.Measure(() =>
         {
             c.Binding.Bind(BindingMode.Final);
@@ -3962,9 +3956,6 @@ public sealed partial class RetentionTest
             _ = c.Types.Retains(drop, c.Types.Synthesized(drop, writer, [], []), null, []);
             _ = c.Types.RetainsErasedDestruction(part, gen, []);
             _ = c.Types.OwnRetains(kept);
-            layers.Clear();
-            _ = c.Types.OwnLayers(c.Types.ErasedReceiverKey(part), [], layers);
-            _ = c.Types.OwnLayers(layers[0].Past, [], layers);
         }));
     }
 
@@ -4196,16 +4187,9 @@ public sealed partial class RetentionTest
     // Each Value call over its declared Callable signature, in its definition, in source order.
     private static string[] ValueCalls(Compilation c) => [.. ValueRetentions(c).Select(Show)];
 
-    // The layers OwnLayers lists at a key.
-    private static List<OwnLayer> Layers(Compilation c, PlaceKey key)
-    {
-        var into = new List<OwnLayer>();
-        Assert.True(c.Types.OwnLayers(key, [], into));
-        return into;
-    }
-
-    // Each layer's step, and whether it is kept (OwnLayer.Kept) or shown.
-    private static string Steps(List<OwnLayer> layers) => string.Join(", ", layers.Select(static x => $"{x.Step} {(x.Kept is null ? "shown" : "kept")}"));
+    // The names of the storages past an output's layers that hold input 1 by value.
+    private static string[] Holding(OutputRetention output) => [.. output.Reached.ToArray().Where(static x => (x.Retention.Kinds[1] & RetentionKind.Value) != 0)
+        .Select(static x => x.Type is null ? "-" : Binding.DiagnosticTypeName(x.Type))];
 
     private static CallRetention[] ValueRetentions(Compilation c)
         => KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>().Select(x => (Node: x, Call: CallPlan.Of(c.Binding, x, 0))).Where(static x => x.Call is { Kind: CalleeKind.Value })

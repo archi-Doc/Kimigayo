@@ -207,35 +207,6 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
             ? this.Reference(SemanticsKind.Ref, declaring, receiver.Origin) : null;
     }
 
-    // SPEC 15.6.4, 5.2.1 Calls, 8.2.3 (PLAN G823): a called function's parameter key: the root key of `input` (the slot's instantiated Type
-    // as the caller reads it) on the path of the Type the function's declaration writes at `slot` (Signature without the substitution), so
-    // that OwnLayers there, and at every key it gives past it, marks as Hidden each part whose declared
-    // counterpart, in the function's view (its identity classes at every part, Binding.TypeIdentity), is an abstract Type of the function's
-    // own declaration (a Type parameter, or a pair target or projection rooted at one). Shown: a part an identity premise gives a form
-    // (`S.Item is raw/u8` inside `HA<S>`), an enclosing Type's parameter, which the receiver's instance completes (DECISIONS BU-50); a Type
-    // the declaration and the input write with different constructors ends the path there, shown (named limit: a pair layer's owner case,
-    // `s/U` read as U itself). Must not decide what a hidden layer reaches (A5's).
-    internal PlaceKey ParameterKey(BindingSymbol function, int slot, BoundType input)
-        => PlaceKey.Root(input) with { Signature = this.Signature(function, null, slot, out _) };
-
-    // SPEC 15.8.2, 7.7.3 (DECISIONS R4-M148; PLAN G941): a Closure call's receiver key: the root key of its contract's call receiver input
-    // (input 0, HasReceiverInput) as Retains forms it, `R{ρ}/Env` (Binding.ClosureReceiver over ClosureReceiverIn; Env by value under
-    // `owner/Self`), so that OwnLayers at the key past its borrow lists the environment bindings; a Callable-bounded value's, its own
-    // (BoundedReceiver).
-    // `callee` has that input (MirBorrows' Receiver); a callee without it is a broken contract (InternalInvariant_Kd).
-    internal PlaceKey ReceiverKey(BoundType callee)
-        => Closure(callee) is { } closure
-            ? PlaceKey.Root(binding.ClosureReceiver((FunctionKoto)closure.Symbol!.Declaration!, this.ClosureReceiverIn(closure), closure))
-            : PlaceKey.Root(this.BoundedReceiver(callee) ?? throw new InvalidOperationException($"{Binding.DiagnosticTypeName(callee)} has no call receiver input (InternalInvariant)."));
-
-    // SPEC 16.3.1, 15.6.4 (DECISIONS BU-47): a destruction's receiver key, the root key of its destruction receiver (DestructionReceiver:
-    // `uniq/P` without an Origin, its retention's input 0); nothing there is Hidden. A function of the part.
-    internal PlaceKey DestructionReceiverKey(BoundType part) => PlaceKey.Root(this.DestructionReceiver(part));
-
-    // SPEC 16.3.3 (DECISIONS R4-M52, BU-47, BU-297): an erased destruction's receiver key, DestructionReceiverKey marked with its part
-    // (PlaceKey.ErasedPart): OwnLayers past its borrow lists P first, one Abstract part, Kept Erase(P). Allocates nothing warm.
-    internal PlaceKey ErasedReceiverKey(BoundType part) => this.DestructionReceiverKey(part) with { ErasedPart = part };
-
     // SPEC 8.15: the complete Type a Type takes in one Semantics case (Binding.CaseType): each pair layer of a binder the cases name the
     // Type of its Semantics over its direct target, other Types' components mapped by the case, a Struct's or Enum's pair-slot component
     // kept as formed; the MIR's case views give every Type by it.
@@ -274,10 +245,6 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
 
         return this.InternCases(count);
     }
-
-    // The same key over a Place key (A5's key path, MirBorrows.Key): the binders its Type, Written and Holder read.
-    internal PairCase[] CasesOf(in PlaceKey key, ReadOnlySpan<PairCase> cases)
-        => cases.IsEmpty ? [] : this.InternCases(this.Restrict(key.Holder, cases, this.Restrict(key.Written, cases, this.Restrict(key.Type, cases, 0))));
 
     // A Type parameter's own Type, which no interning shares: a generic parameter's whole Type and a pair parameter's target
     // projection (Binding.Indexing), a Contract's Self (Binding.ContractSelfType), a made selector's target projection (Selector); each is

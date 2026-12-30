@@ -969,8 +969,7 @@ public sealed partial class MirBorrowsTest
     // observes a at pr's end, so x's Loan ends with pr's last use and `x = 2` is valid. A Guard's drop observes a there (one element:
     // a5obs1, atup1; a Guard Field beside the empty array: aguard), Pair's own drop observes all it reaches (apdrop), and a later use
     // keeps the Loan without any destruction (ause): each errs at `x = 2`. A non-regular Type behind an empty array (agrow, agrowq) is
-    // never destroyed: no record at `x = 2`. Their call's OwnershipDepthLimit_Kd, on dev too, rests on the holding guard's walk of the
-    // array's element Type (MirTypes.HoldsLoans, a holding fact, not destruction): a known limit on these valid programs, an open issue.
+    // never destroyed: no record at `x = 2`. Their call's OwnershipDepthLimit_Kd is a known limit on these valid programs, an open issue.
     [Theory]
     [InlineData("a5obs", "    public let gs: [0 of Guard{a}]\n", "        self.gs = []\n", "    x = 2\n", "")]
     [InlineData("atup", "    public let t: (i32, [0 of Guard{a}])\n", "        self.t = (1, [])\n", "    x = 2\n", "")]

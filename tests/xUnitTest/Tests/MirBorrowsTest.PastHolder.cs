@@ -8,7 +8,7 @@ namespace XunitTest;
 /// 15.6.4; the A5 value redesign's unit U3c, the owner's O-209 and O-230): each element is typed, punned or read nothing at each layer,
 /// and a holder it writes takes the record of that layer's storage, not the Place Type of the Loan that reaches it (R4-M154 Revision 8
 /// for an element that is no whole borrow); a call input's key is the called function's parameter key, so a layer its own Type
-/// parameters' bindings hide adds no reach (TyCtxt.ParameterKey). The rows are the unit's coverage table, each labelled from SPEC (I
+/// parameters' bindings hide adds no reach. The rows are the unit's coverage table, each labelled from SPEC (I
 /// invalid, V valid), with the records the head gives (SPEC 23.1.2).</summary>
 public sealed partial class MirBorrowsTest
 {

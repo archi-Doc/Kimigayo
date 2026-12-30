@@ -155,9 +155,9 @@ public sealed partial class Binding
         }
     }
 
-    // Whether an entry passes a holding walk on to a part holding its own Type (Hold.PassesOn, which MirTypes.HoldsLoans reads alone, with
-    // Binding's narrowing Holds Its, or Owned, whose hidden values carry no Loan): every other entry is a layer, an erased or abstract part
-    // or a part no Type states, which may carry a Loan or an address itself. The hold walk's Loans fact (Held) and CanCarryLoan read it.
+    // Whether an entry passes a holding walk on to a part holding its own Type (Hold.PassesOn, narrowed to Holds Its, or Owned, whose
+    // hidden values carry no Loan): every other entry is a layer, an erased or abstract part or a part no Type states, which may carry a
+    // Loan or an address itself. The hold walk's Loans fact (Held) and CanCarryLoan read it.
     private static bool Passes(in Hold entry) => entry.PassesOn && entry.Holds is HoldContent.Its or HoldContent.Owned;
 
     // SPEC 15.6.4 (DECISIONS R4-M154): the records of the contract being computed. The result is one storage, every position of its Type
@@ -574,12 +574,10 @@ public sealed partial class Binding
     // (Holdings' entries that pass a walk on, Passes), is a borrow, a raw pointer, a callable value other than a Function Item or a value
     // of an abstract Type: an entry that does not pass on (a borrow or raw layer, an erased environment, an abstract part) or a part
     // Binding did not bind (it may be any Type). A concrete Closure carries what its captures hold (Holdings' Closure row; SPEC 3.2.1,
-    // 15.8.2; the owner's C-527 Q2 (b)); a Function Item and a Scalar hold no entry. It folds the same SPEC 15.6 predicate as
-    // MirTypes.HoldsLoans' Loan fact, which Binding does not read (MIR); HoldsLoans keeps its own walk for its modes and its write fact.
-    // They disagree only at a part Binding did not bind (HoldsLoans: no Loan; here: carries, failing closed); PLAN's open issue: one
-    // publisher, TyCtxt, that both read. It decides no Loan, holder or write. At Binding's Limit it answers true and makes the contract
-    // the Limit (retentionLimit, as Parts). A walk over a Type's storage, it has no bound (G408B-9 R1, G408B-16): each Type is
-    // walked once per query (retentionCarried), so a recursive Type ends; its repeat adds nothing its first meeting lacks.
+    // 15.8.2; the owner's C-527 Q2 (b)); a Function Item and a Scalar hold no entry. It decides no Loan, holder or write. At Binding's
+    // Limit it answers true and makes the contract the Limit (retentionLimit, as Parts). A walk over a Type's storage, it has no bound
+    // (G408B-9 R1, G408B-16): each Type is walked once per query (retentionCarried), so a recursive Type ends; its repeat adds nothing its
+    // first meeting lacks.
     private bool CanCarryLoan(BoundType type)
     {
         this.retentionCarried.Clear();
@@ -995,7 +993,7 @@ public sealed partial class Binding
     // OutputRetention.Handed (SPEC 15.6.4 "or where a callable the instantiated contract hands the callee's body ... through its result
     // or its writes"; PLAN G935, C-370, the owner's O-398 (a)): each kept Type the output's walk met (storageKept) that a callable the
     // callee's declaration hands its body (retentionHanded's Declared) writes, by
-    // the write test (Writes), erased as TyCtxt.EntryType names it; input-agnostic. One Writes walk per (kept Type,
+    // the write test (Writes), erased as a Reached entry names it; input-agnostic. One Writes walk per (kept Type,
     // callable) until one writes it; none where the contract hands no callable; an array only where one does.
     private BoundType[] HandedTypes()
     {

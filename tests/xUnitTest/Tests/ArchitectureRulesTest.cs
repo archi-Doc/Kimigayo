@@ -488,7 +488,6 @@ public class ArchitectureRulesTest
         "Binding.ResultPropagation.cs:SourcesAwait=1 kind",
         "Binding.Retention.Atoms.cs:StoredForms=1 unchanged", // A stored part against the form that the view gives it (InView).
         "Binding.Retention.Declared.cs:Viewed=1 unchanged",
-        "Binding.Retention.PlaceKeys.cs:OwnLayers=1 key", // PLAN G1575: a key's Type against its own erased-receiver mark (PlaceKey.ErasedPart), which key it is.
         "Binding.Retention.Rows.cs:Written=1 key",
         "Binding.Retention.Sources.cs:CaseFits=1 key",
         "Binding.Retention.Sources.cs:Fits=1 declared",
@@ -669,7 +668,7 @@ public class ArchitectureRulesTest
     // G160-1 gives its raw arm (Storage, TypeRelations, OriginDeclarations, LocalRegions.Types, TypeRelations.Origins), a closure instance's
     // context change, which passes the raw role on, or an array literal's formation, never a raw layer. The raw role (BoundType.RawOrigin,
     // a Pointer that states one) is read and written only at its named sites; review checks the Intern calls whose Semantics is a variable.
-    // Mir/ has none: A5 reads a raw layer's step only through TyCtxt.Holdings and OwnLayers, never its Origin.
+    // Mir/ has none: A5 never reads a raw layer's Origin.
     [Theory]
     [InlineData("Self-rebuilds of a Type", "src/Kimi/Compiler", SelfRebuild, SelfRebuildSites)]
     [InlineData("Reads and writes of the raw Origin role", "src/Kimi/Compiler", RawOriginRole, RawOriginRoleSites)]

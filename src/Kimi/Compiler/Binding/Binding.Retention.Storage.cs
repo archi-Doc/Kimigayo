@@ -39,9 +39,8 @@ namespace Kimi.Compiler;
 // Must not: judge an Origin relation (the premise closure's), decide which source a position can hold (the fits'), or read the call's
 // arguments or solved Origins.
 // The walk's two by-value criteria: a part held by value (HeldByValue, an rc or arc payload's included) for the input fold's parts, which
-// Parts, InForm and the fits read too, and one a write of the value writes (ByValue) for the positions' leaves, which also serves the
-// key walk (OwnParts, Binding.Retention.PlaceKeys.cs); the walked signature's declared counterparts are paired by the one rule in
-// Binding.Retention.Declared.cs.
+// Parts, InForm and the fits read too, and one a write of the value writes (ByValue) for the positions' leaves; the walked signature's
+// declared counterparts are paired by the one rule in Binding.Retention.Declared.cs.
 
 public sealed partial class Binding
 {
@@ -523,7 +522,7 @@ public sealed partial class Binding
     // A raw layer, by its entry's step (`step`, VisitStep's; SPEC 5.2.1 condition 3, 5.7), which its holding instance decides wherever the
     // walk meets it (SPEC 5.7's positions: a Field, a Tuple or fixed-array element there, a Case payload; 15.6.4 "a Tuple element, an
     // Option payload, a Field or a Type argument included"; PLAN G583; the walk meets the layers a value holds at its own address by
-    // ByValue, as OwnLayers lists them). Past a `raw{own}` layer (Own) its content, stored content of the holding value (SPEC 5.7,
+    // ByValue). Past a `raw{own}` layer (Own) its content, stored content of the holding value (SPEC 5.7,
     // 15.3.5), a part the holder holds by value beside the layer, so at the layer's own depth: for the output fold what it admits
     // (Admitted); for the input fold each Type it states, in the holder's state (OwnContent). Past any other (Address, a layer stating no
     // Origin) neither fold walks anything: it is no borrow, so what lies past it, a raw argument's pointee included, is no storage of the
@@ -659,7 +658,7 @@ public sealed partial class Binding
     // content read past it (RawReach).
     private void Parts(OriginPremiseEnvironment environment, BoundType type, StorageAt at, HeldRange run)
     {
-        var declared = this.DeclaredRun(at.Signature, type, run, this.retentionViews.Kept);
+        var declared = this.DeclaredRun(at.Signature, type, run);
         for (var i = run.Start; i < run.End; i++)
         {
             var part = this.retentionHeld[i];
@@ -1298,7 +1297,7 @@ public sealed partial class Binding
     private BoundType RetentionType(BoundType component) => this.CaseType(component, this.retentionViews.Instantiated.Cases);
 
     // A part of a contract input as the contract's body sees it (DECISIONS R4-M148, one rule): a Closure's environment
-    // (TyCtxt.ClosureEnvironment), null where it does not substitute; any other Type itself. The storage walk (BodyRun) and OwnLayers read it.
+    // (TyCtxt.ClosureEnvironment), null where it does not substitute; any other Type itself. The storage walk (BodyRun) reads it.
     private BoundType? BodySees(BoundType type) => type.Kind == BoundTypeKind.Closure ? this.types.ClosureEnvironment(type) : type;
 
     // SPEC 15.6.4 "a part it holds by value", read with 15.6's Holders (a value read from a part carries every Loan its holder carries; the
@@ -1310,7 +1309,7 @@ public sealed partial class Binding
         => entry.PassesOn && (entry.Step != HoldStep.Loan || type.Symbol?.LibraryDeclaration == KimiDeclarationId.Loan);
 
     // A part held by value that a write of the value writes: no rc or arc payload (HoldFlags.ReadOnly; SPEC 15.6.2: past a shared layer only
-    // reads). The storage walk's leaves (Leaf, ResultLeaves), the key walk (OwnParts, OwnLayers), the write tests (WriteReach, FreshBelow),
+    // reads). The storage walk's leaves (Leaf, ResultLeaves), the write tests (WriteReach, FreshBelow),
     // the raw sources' "through no shared layer" (StoredLayers), an exclusive ask's fit (Holds) and the hold walk's Loan row read it.
     private bool ByValue(BoundType type, in Hold entry) => this.HeldByValue(type, entry) && (entry.Flags & HoldFlags.ReadOnly) == 0;
 

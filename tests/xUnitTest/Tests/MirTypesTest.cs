@@ -8,9 +8,9 @@ using Xunit;
 
 namespace XunitTest;
 
-/// <summary>The Type facts A5 reads (docs/dev/DECISIONS.md R4-M36, R4-M73, R4-M147): which values may hold a Loan and what a call may write past them
-/// (<see cref="MirTypes.HoldsLoans"/>), what destructions may observe of what they hold (<see cref="MirTypes.Observation"/>), and the
-/// callables a value hands a callee (TyCtxt.HandedCallables, R4-M154), over the parameter Types of one function.</summary>
+/// <summary>The Type facts A5 reads (docs/dev/DECISIONS.md R4-M36, R4-M147): what destructions may observe of what values hold
+/// (<see cref="MirTypes.Observation"/>), and the callables a value hands a callee (TyCtxt.HandedCallables, R4-M154), over the parameter
+/// Types of one function.</summary>
 public sealed partial class MirTypesTest(ITestOutputHelper output)
 {
     private const string Types = "struct Plain\n    var n: i32\nstruct Holder {origin a}\n    let r: ref{a}/i32\n" +
@@ -19,190 +19,6 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
         "struct Nest<T>\n    var value: T\n    var next: Option<rc/Nest<(T, T)>>\n" +
         "struct Forest {origin a}\n    let r: ref{a}/i32\n    var children: Array<Forest{a}>\n" +
         "struct Table\n    var rows: Dictionary<i32, Table>\nstruct Logged\n    var n: i32\n    var children: Array<Logged>\n    drop\n        _ = self.n\n";
-
-    // An address in a probe's body taken past the shared nc, whose place nw has an exclusive borrow (nu); the address states no Origin
-    // (SPEC 5.7, S1-h39), so its raw layer, which carries no Loan (S2-h13), gives the guard nothing (Z6's named limit R6.1 went).
-    private const string NamedLimit = "    var n = 1\n    var nw: ref/i32 = n@ref\n    var nu = nw@uniq\n    let nc = nu@ref\n" +
-        "    let limit = Wrap.init(nc@follow@follow@raw@raw/u8)\n";
-
-    // The same holder over another place's address taken through its exclusive borrow mu (SPEC 5.7 Fits and claims under O-498 Q1 (i)):
-    // a call may write a Loan into mw, a `ref/i32`, past it (Through).
-    private const string DecidedHolder = "    var m = 1\n    var mw: ref/i32 = m@ref\n    var mu = mw@uniq\n" +
-        "    let through = Wrap.init(mu@follow@raw@raw/u8)\n";
-
-    // SPEC 15.6, 3.2.2, 15.3.5: a value may hold a Loan where a part of its own storage is a borrow or pair layer (a raw pointer carries
-    // no Loan, SPEC 15.6, S2-h13: raw, from raw C A3b), a Slice, a Function value or an abstract Type, or a Type
-    // argument its storage may hold (a library collection behind a raw pointer, a Loan); scalars, strings and Origin-free aggregates hold
-    // none. A repeating recursive Type ends exactly, a growing one at the walk's bound: Deep, the yes A5's tracking reads (nest).
-    [Fact]
-    public void LoansAreHeldByBorrowsAndWhatMayStoreThem()
-    {
-        var (body, c) = Probe(
-            "func probe<s/T>(scalar: i32, text: string, numbers: Array<i32>, plain: Plain, raw: raw/ref{origin a}/i32, chain: Chain, " +
-            "tree: Tree, forest: Forest, rows: Table, borrow: ref/i32, borrows: Array<ref{a}/i32>, tuple: (i32, ref{a}/i32), " +
-            "fixed: [2 of ref{a}/i32], table: Dictionary<i32, ref{a}/i32>, option: Option<ref{a}/i32>, holder: Holder, " +
-            "handle: obj/Holder, slice: Slice<i32>, view: UniqSlice<i32>, loan: Loan<ref{a}/i32>, " +
-            "iterator: ArrayOwningIterator<ref{a}/i32>, action: () -> (), layer: s/T, nest: Nest<i32>)\n    s is owner or ref\n" +
-            "    return\n");
-        var seen = new Dictionary<MirHoldingKey, MirModeDepths>();
-        Assert.Equal(
-            [("scalar", "None"), ("text", "None"), ("numbers", "None"), ("plain", "None"), ("raw", "None"), ("chain", "None"),
-                ("tree", "None"), ("forest", "Decided"), ("rows", "None"),
-                ("borrow", "Decided"), ("borrows", "Decided"), ("tuple", "Decided"), ("fixed", "Decided"), ("table", "Decided"),
-                ("option", "Decided"), ("holder", "Decided"), ("handle", "Decided"), ("slice", "Decided"), ("view", "Decided"),
-                ("loan", "Decided"), ("iterator", "Decided"), ("action", "Decided"), ("layer", "Decided"), ("nest", "Deep")],
-            Parameters(body).Select(x => (x.Name, MirTypes.HoldsLoans(x.Type, [], c.Types, seen, []).Loan.ToString())).ToArray());
-    }
-
-    // A3 E16 (SPEC 15.6, 15.6.2, 15.6.4, 15.3.5; DECISIONS R4-M73, R4-M147, R4-M170): a call may write past a value that may hold, past no
-    // shared layer, an exclusive reference to storage that may hold a Loan: an exclusive reference, in an Array, a payload or a Field, a
-    // UniqSlice's elements, a Function value, a raw parameter's pointee and a pair layer's exclusive case, an abstract one included (layer)
-    // (the guard); not past a shared reference, through an exclusive reference or a raw pointer to Loan-free storage (a scalar,
-    // Utf8Writer's Loan<uniq/u8> and raw Fields), or through a struct's or enum's Type argument, which has no address (an iterator's, a
-    // Loan's). An abstract part in the value's own storage (value) writes by provenance, the named fact (SPEC 15.6.4's reach rule): an
-    // owner-decision reversal, the owner's G264 (S) instruction of 2026-11-04 (R4-M170) overriding the owner's Q1 (a) of 2026-10-25 (an
-    // abstract part may be an exclusive reference, Through). A stored raw layer is read by its step on its instance: no raw layer writes
-    // past it from raw C A3b (a raw pointer carries no Loan, SPEC 15.6, S2-h13: toRaw, raw and cursor; the library's iterators and views
-    // whose raw layer states no Origin from L1a and L1b-u: uniqIterator, fixed, window and entries), but `{own}`, which passes the
-    // holding instance's Type arguments on by their actual Types (owned, ownedUniq).
-    [Fact]
-    public void TheGuardSaysWhatACallMayWritePastAValue()
-    {
-        var (body, c) = Probe(
-            "struct Slot {origin a}\n    var r: uniq{a}/ref{a}/i32\n" +
-            "struct Owned<E>\n    let storage: raw{own}/E\n" +
-            "struct Cursor<E>\n    let p: raw/E\n" +
-            "func probe<s/T>(borrow: ref/i32, scalar: uniq/i32, writer: Utf8Writer, shared: ref/uniq{origin a}/ref{a}/i32, " +
-            "unique: uniq/ref{a}/i32, array: Array<uniq{a}/ref{a}/i32>, " +
-            "option: Option<uniq{a}/ref{a}/i32>, slot: Slot, view: UniqSlice<ref{a}/i32>, scalars: UniqSlice<i32>, " +
-            "action: () -> (), toRaw: uniq/(raw/ref{a}/i32), value: T, layer: s/T, iterator: ArrayIterator<T>, " +
-            "loan: Loan<uniq{a}/ref{a}/i32>, raw: raw/ref{a}/i32, rawScalar: raw/i32, number: i32, " +
-            "owned: Owned<ref{a}/i32>, " +
-            "ownedUniq: Owned<uniq{a}/ref{a}/i32>, cursor: Cursor<ref{a}/i32>, uniqIterator: ArrayUniqIterator<i32>, " +
-            "fixed: Text.FixedBuffer, window: WriteWindow, entries: DictionaryIterator<i32, ref{a}/i32>)\n" +
-            "    s is owner or uniq\n    return\n");
-        var seen = new Dictionary<MirHoldingKey, MirModeDepths>();
-        Assert.Equal(
-            [("borrow", MirWrites.None), ("scalar", MirWrites.None), ("writer", MirWrites.None), ("shared", MirWrites.None),
-                ("unique", MirWrites.Through), ("array", MirWrites.Through), ("option", MirWrites.Through), ("slot", MirWrites.Through),
-                ("view", MirWrites.Through), ("scalars", MirWrites.None), ("action", MirWrites.Through), ("toRaw", MirWrites.None),
-                ("value", MirWrites.Named), ("layer", MirWrites.Through), ("iterator", MirWrites.None),
-                ("loan", MirWrites.None), ("raw", MirWrites.None), ("rawScalar", MirWrites.None), ("number", MirWrites.None),
-                ("owned", MirWrites.None),
-                ("ownedUniq", MirWrites.Through), ("cursor", MirWrites.None), ("uniqIterator", MirWrites.None), ("fixed", MirWrites.None),
-                ("window", MirWrites.None), ("entries", MirWrites.None)],
-            Parameters(body).Select(x => (x.Name, Writes(x.Type))).ToArray());
-
-        MirWrites Writes(BoundType type)
-        {
-            var holding = MirTypes.HoldsLoans(type, [], c.Types, seen, []);
-            Assert.True(holding.Writes == MirWrites.None || holding.Writable, $"{type}"); // Every guard but None keeps the value writable.
-            return holding.Writes;
-        }
-    }
-
-    // SPEC 15.6.4 item 1, 5.2.1 condition 3, 15.3.5 (G415-N3 P1): whether a value reaches storage past its own writable
-    // (MirHolding.Writable, A5's mode where a parameter forms its reach). Not where every step past its own storage is a shared
-    // dereference: what a shared borrow reaches, an exclusive layer below it included, it reaches for reads only (sharedShared, sharedValue,
-    // fields, sharedUniq); nor through a Type argument alone, which has no address (loan), nor at a raw layer, which carries no Loan (rawByte,
-    // from raw C A3b: SPEC 15.6, S2-h13). Where a step is no shared dereference (uniqShared, scalar), at an abstract part (value), a
-    // Function value (action) and a part past the walk's bound (deep40).
-    [Fact]
-    public void TheHoldingWalkSaysWhetherAValueReachesPastItsOwnWritable()
-    {
-        var (body, c) = Probe(
-            "struct Fields {origin a}\n    var x: ref{a}/i32\n    var y: ref{a}/ref{a}/i32\n" +
-            "func probe<T>(sharedShared: ref/ref{origin a}/i32, sharedValue: ref/T, fields: Fields, " +
-            "sharedUniq: ref/uniq{a}/i32, loan: Loan<uniq{a}/ref{a}/i32>, uniqShared: uniq/ref{a}/i32, " +
-            $"scalar: uniq/i32, rawByte: raw/u8, value: T, action: () -> (), deep40: {Nested(40)})\n    return\n");
-        var seen = new Dictionary<MirHoldingKey, MirModeDepths>();
-        Assert.Equal(
-            [("sharedShared", false), ("sharedValue", false), ("fields", false), ("sharedUniq", false), ("loan", false),
-                ("uniqShared", true), ("scalar", true), ("rawByte", false), ("value", true), ("action", true), ("deep40", true)],
-            Parameters(body).Select(x => (x.Name, MirTypes.HoldsLoans(x.Type, [], c.Types, seen, []).Writable)).ToArray());
-
-        static string Nested(int levels) => new string('(', levels) + "i32" + string.Concat(Enumerable.Repeat(", i32)", levels));
-    }
-
-    // SPEC 15.6.4, 5.7 Calls (the owner's O-13 Q3 (a); DECISIONS BU-46, BU-225): whether a value's own storage holds storage its Type
-    // does not state (MirHolding.Unstated, A5's E past such a holder): a `{own}` layer's values of the holder's Origins (selfOrigin),
-    // also after a part that gives the write fact first (uniqFirst), and a Function value's environment (action); not a layer a
-    // declaration wrote without an Origin (declared: a raw layer carries no Loan from raw C A3b, SPEC 15.6, S2-h13; DECISIONS R4-M151's
-    // write fact goes), a `{own}` layer of a holder with no Origin argument (selfNoOrigin), a holder past a
-    // shared (sharedHolder) or an exclusive reference (uniqHolder), a raw layer the parameter's Type expression writes (rawByte) or an
-    // abstract part (value).
-    [Fact]
-    public void TheHoldingWalkSaysWhetherAValueHoldsStorageItsTypeDoesNotState()
-    {
-        var (body, c) = Probe(
-            "struct HS {origin a}\n    var data: raw{own}/i32\n    var peer: ref{a}/i32\n" +
-            "struct HN\n    var data: raw{own}/i32\n" +
-            "struct HD\n    var data: raw/i32\n" +
-            "struct HU {origin a}\n    var u: uniq{a}/uniq{a}/i32\n    var data: raw{own}/i32\n" +
-            "func probe<T>(selfOrigin: HS{origin a}, uniqFirst: HU{a}, declared: HD, action: () -> (), selfNoOrigin: HN, " +
-            "sharedHolder: ref/HS{a}, uniqHolder: uniq/HS{a}, rawByte: raw/u8, value: T)\n    return\n");
-        var seen = new Dictionary<MirHoldingKey, MirModeDepths>();
-        Assert.Equal(
-            [("selfOrigin", true), ("uniqFirst", true), ("declared", false), ("action", true), ("selfNoOrigin", false),
-                ("sharedHolder", false), ("uniqHolder", false), ("rawByte", false), ("value", false)],
-            Parameters(body).Select(x => (x.Name, MirTypes.HoldsLoans(x.Type, [], c.Types, seen, []).Unstated)).ToArray());
-    }
-
-    // SPEC 23.1.1, IMPL 21.3.2 (DECISIONS R4-M153): a part past the walk's bound where the write fact would be read is the guard's own
-    // outcome, Deep, never the write fact: past an exclusive reference (unique40) and in the value's own storage (value40), while a decided
-    // write elsewhere in the value outranks it (mixed40); past a shared reference nothing is read (shared40), and at depth 10 the walk is
-    // exact (unique10: a Tuple of integers past an exclusive reference gives nothing). From raw C A3b a raw layer carries no Loan (SPEC
-    // 15.6, S2-h13), so a stored raw layer gives nothing (w, wDeep10), nor does an address taken past the shared nc (limit,
-    // limitDeep10; Z6's R6.1's Limit goes) or over another place (through), and beside them the deep part is the guard's outcome, Deep
-    // (wDeep40, limitDeep40: the bound, not the layer).
-    [Fact]
-    public void APartPastTheBoundIsTheGuardsDeepOutcome()
-    {
-        var (body, c) = Probe(
-            $"struct Wrap<E>\n    var value: E\n    public init(value: E) => self.value = value@move\n" +
-            $"func probe(x: uniq{{origin a}}/ref{{a}}/i32, unique40: uniq/{Nested(40)}, value40: {Nested(40)}, " +
-            $"mixed40: (uniq{{a}}/ref{{a}}/i32, uniq{{a}}/{Nested(40)}), shared40: ref/{Nested(40)}, unique10: uniq/{Nested(10)}, " +
-            $"w: Wrap<raw/u8>, wDeep40: (Wrap<raw/u8>, uniq{{a}}/{Nested(40)}), " +
-            $"wDeep10: (Wrap<raw/u8>, uniq{{a}}/{Nested(10)}), deep40: uniq/{Nested(40)}, deep10: uniq/{Nested(10)})\n" +
-            NamedLimit + "    let limitDeep40 = (Wrap.init(nc@follow@follow@raw@raw/u8), deep40)\n" +
-            "    let limitDeep10 = (Wrap.init(nc@follow@follow@raw@raw/u8), deep10)\n" + DecidedHolder + "    return\n");
-        var seen = new Dictionary<MirHoldingKey, MirModeDepths>();
-        Assert.Equal(
-            [("x", MirWrites.Through), ("unique40", MirWrites.Deep), ("value40", MirWrites.Deep), ("mixed40", MirWrites.Through),
-                ("shared40", MirWrites.None), ("unique10", MirWrites.None), ("w", MirWrites.None), ("wDeep40", MirWrites.Deep),
-                ("wDeep10", MirWrites.None), ("deep40", MirWrites.Deep), ("deep10", MirWrites.None), ("limit", MirWrites.None),
-                ("limitDeep40", MirWrites.Deep), ("limitDeep10", MirWrites.None), ("through", MirWrites.None)],
-            Parameters(body).Concat(Locals(body, "limit", "limitDeep40", "limitDeep10", "through")).Select(x => (x.Name, Writes(x.Type))).ToArray());
-
-        MirWrites Writes(BoundType type)
-        {
-            var holding = MirTypes.HoldsLoans(type, [], c.Types, seen, []);
-            Assert.True(holding.Writes == MirWrites.None || holding.Writable, $"{type}"); // Every guard but None keeps the value writable.
-            return holding.Writes;
-        }
-
-        static string Nested(int levels) => new string('(', levels) + "i32" + string.Concat(Enumerable.Repeat(", i32)", levels));
-    }
-
-    // SPEC 23.1.1 (DECISIONS R4-M153's revision 3): the holding walk enters a (Type, mode) at the shallowest depth it meets it, so one
-    // Type at two depths answers alike in either order: an exclusive reference to a borrow 41 levels down a Tuple and 9 levels down beside
-    // it (the deep one's tail being the shallow one's Type) is the guard's write fact, never Deep, the deep component first or last; so
-    // is the Loan answer, decided by the shallow one (held).
-    [Fact]
-    public void AGuardsTypeMetPastAndWithinTheBoundAnswersAlikeInEitherOrder()
-    {
-        const string Unique = "uniq{a}/ref{a}/i32";
-        var deep = Nested(Unique, 40);
-        var shallow = Nested(Unique, 8);
-        var (body, c) = Probe($"func probe(x: uniq{{origin a}}/ref{{a}}/i32, deepFirst: ({deep}, {shallow}), shallowFirst: ({shallow}, {deep}))\n    return\n");
-        var walked = new Dictionary<MirHoldingKey, MirModeDepths>();
-        Assert.Equal(
-            [("x", MirWrites.Through, "Decided"), ("deepFirst", MirWrites.Through, "Decided"), ("shallowFirst", MirWrites.Through, "Decided")],
-            Parameters(body).Select(x => (x.Name, Holding: MirTypes.HoldsLoans(x.Type, [], c.Types, walked, [])))
-                .Select(static x => (x.Name, x.Holding.Writes, x.Holding.Loan.ToString())).ToArray());
-
-        static string Nested(string inner, int levels) => new string('(', levels) + inner + string.Concat(Enumerable.Repeat(", i32)", levels));
-    }
 
     // SPEC 16.3, 23.1.1 (DECISIONS R7-M149, R4-M153's revision 3): the need walk enters a Type at the shallowest depth it meets it, so a
     // Type met past the bound (40 levels down a Tuple of i32) and entered within it beside (8 levels down, the deep one's tail being the
@@ -224,11 +40,8 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
     // a Tuple's components, an Array element's components and a struct's Fields. Beside a part past the bound (deep, a Tuple of i32
     // nested 40 deep: Deep alone) a decided part is the answer before and after it (Observation: a Logger, whose drop observes;
     // MayNeedDrop, DECISIONS R7-M149: true where a part decides, a string, whose release runs, or an abstract part, whose instance
-    // decides, or where a Type stays past the bound, the deep part alone at 40; the guard: an exclusive reference to a borrow), and a
-    // Limit part outranks it (an abstract part not proven Copy). From raw C A3b a stored raw layer, and a holder of an address
-    // taken past a shared path (NamedLimit: gLimitP, gPLimit), give the guard nothing (a raw layer carries no Loan, SPEC 15.6, S2-h13), so
-    // the deep part beside them is the answer. The Loan answer (held) is decided by a borrow beside the deep part, and the deep part beside an i32 is Deep
-    // alone. At depth 10 nothing is past the bound (deep: none) and each answer is the same.
+    // decides, or where a Type stays past the bound, the deep part alone at 40), and a Limit part outranks it (an abstract part not proven
+    // Copy). At depth 10 nothing is past the bound (deep: none) and each answer is the same.
     [Theory]
     [InlineData(40)]
     [InlineData(10)]
@@ -238,37 +51,20 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
         var past = depth > 32 ? "Deep" : "None";
         var observed = Rows("o", "Logger", "T", "Decided", "Limit", past);
         var dropped = Rows("n", "string", "T", "True", "True", (depth > 32).ToString());
-        var guarded = Rows("g", "uniq{a}/ref{a}/i32", "Wrap<raw/u8>", "Through", past, past);
-        var held = Rows("h", "ref{a}/i32", "i32", "Decided", past, past);
-        var parts = observed.Concat(dropped).Concat(guarded).Concat(held);
+        var parts = observed.Concat(dropped);
         var (body, c) = Probe(
-            "struct Wrap<E>\n    var value: E\n    public init(value: E) => self.value = value@move\nstruct Two<A, B>\n    var a: A\n    var b: B\n" +
-            $"func probe<T>(x: uniq{{origin a}}/ref{{a}}/i32, {string.Join(", ", parts.Select(static x => $"{x.Name}: {x.Type}"))}, deep: {deep})\n" +
-            NamedLimit + "    let gLimitP = (Wrap.init(nc@follow@follow@raw@raw/u8), deep)\n    let gPLimit = (deep, Wrap.init(nc@follow@follow@raw@raw/u8))\n    return\n");
+            "struct Two<A, B>\n    var a: A\n    var b: B\n" +
+            $"func probe<T>({string.Join(", ", parts.Select(static x => $"{x.Name}: {x.Type}"))})\n    return\n");
         var entered = new Dictionary<BoundType, byte>(ReferenceEqualityComparer.Instance);
-        var walked = new Dictionary<MirHoldingKey, MirModeDepths>();
         Assert.Equal(
-            [.. parts.Select(static x => (x.Name, x.Answer)), ("deep", past), ("gLimitP", past), ("gPLimit", past)],
-            Parameters(body).Skip(1).Concat(Locals(body, "gLimitP", "gPLimit")).Select(x => (x.Name, Answer(x.Name[0], x.Type))).ToArray());
+            parts.Select(static x => (x.Name, x.Answer)).ToArray(),
+            Parameters(body).Select(x => (x.Name, Answer(x.Name[0], x.Type))).ToArray());
 
-        string Answer(char walk, BoundType type) => walk switch
-        {
-            'o' => MirTypes.Observation(type, [], c.Types, body.Key.Decl, entered).ToString(),
-            'n' => Drops(type),
-            'h' => MirTypes.HoldsLoans(type, [], c.Types, walked, []).Loan.ToString(),
-            _ => Guard(type),
-        };
+        string Answer(char walk, BoundType type) => walk == 'o'
+            ? MirTypes.Observation(type, [], c.Types, body.Key.Decl, entered).ToString()
+            : MirTypes.MayNeedDrop(c.Types, type, [], entered).ToString();
 
-        string Drops(BoundType type) => MirTypes.MayNeedDrop(c.Types, type, [], entered).ToString();
-
-        string Guard(BoundType type)
-        {
-            var writes = MirTypes.HoldsLoans(type, [], c.Types, walked, []).Writes;
-            return writes.ToString();
-        }
-
-        // Each container of each order of a decided part (D) or a second part (L: a Limit part, or the guard's stored layer) and the deep
-        // part (P), and the deep part alone (deepAnswer).
+        // Each container of each order of a decided part (D) or a Limit part (L) and the deep part (P), and the deep part alone (deepAnswer).
         (string Name, string Type, string Answer)[] Rows(string walk, string decided, string limit, string decidedAnswer, string limitAnswer, string deepAnswer)
         {
             (string Name, string Format)[] containers = [("Tuple", "({0}, {1})"), ("Array", "Array<({0}, {1})>"), ("Field", "Two<{0}, {1}>")];
@@ -280,110 +76,6 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
                 .. containers.SelectMany(x => orders.Select(o => ($"{walk}{x.Name}{o.Name}", string.Format(culture, x.Format, o.First, o.Second), o.Answer))),
                 ($"{walk}Deep", deep, deepAnswer),
             ];
-        }
-    }
-
-    // SPEC 15.8.2, IMPL 21.1.2 (DECISIONS R4-M148): a Closure value holds its environment's parts, a Tuple of its bindings: a captured
-    // exclusive reference to storage that may hold a Loan (exclusive) and a Function value (function) let a call write past it; an abstract
-    // binding (abstract) writes by provenance (Named, SPEC 15.6.4: an owner-decision reversal, the owner's G264 (S) instruction of
-    // 2026-11-04, R4-M170, overriding the owner's Q1 (a)); a shared reference, a `var` one included (shared), and an exclusive reference to
-    // a scalar (scalar) do not; scalars only hold no Loan (none), nor, from raw C A3b, does a stored raw layer, whatever address it holds
-    // (stored, limit: a raw pointer carries no Loan, SPEC 15.6, S2-h13).
-    [Fact]
-    public void AClosureHoldsItsEnvironmentsParts()
-    {
-        var c = MirBuildTest.Compile(
-            "struct Wrap2c3<E>\n    var value: E\n    public init(value: E) => self.value = value@move\n" +
-            "func probe<T>(x: ref/i32, w: uniq/i32, value: T, g: () -> ())\n    T is Copy\n" +
-            "    var holder: ref{x}/i32 = x\n    let exclusive = func [holder@uniq] () => ()\n" +
-            "    var state: ref{x}/i32 = x\n    let shared = func [var state] () => ()\n" +
-            "    let scalar = func [w] () => ()\n" +
-            "    let n: i32 = 1\n    let none = func [n] () -> i32 => n\n" +
-            "    let abstract = func [var value] () -> T => value\n" +
-            "    let function = func [g@move] () => g()\n" +
-            "    var y = 1\n    var r: ref/i32 = y@ref\n    var u = r@uniq\n" +
-            "    var h = Wrap2c3.init(u@follow@raw@raw/u8)\n    let stored = func [h@move] () => ()\n" +
-            "    var b = 1\n    var bw: ref/i32 = b@ref\n    var bu = bw@uniq\n    let bc = bu@ref\n" +
-            "    var hl = Wrap2c3.init(bc@follow@follow@raw@raw/u8)\n    let limit = func [hl@move] () => ()\n" +
-            "public func main() => ()\n");
-        Assert.Empty(c.Binding.Issues);
-        var seen = new Dictionary<MirHoldingKey, MirModeDepths>();
-        Assert.Equal(
-            ["Through", "None", "None", "no Loan", "Named", "Through", "no Loan", "no Loan"],
-            KotoTree.Walk(c.Kotonoha.RootKoto).OfType<Kimi.Compiler.Parsing.FunctionKoto>().Where(static x => x.IsAnonymous)
-                .Select(x => MirTypes.HoldsLoans(ClosureDef.Of(x)!.EnvironmentType, [], c.Types, seen, []) is { Loan.IsNone: false, Writes: var writes } ? $"{writes}" : "no Loan").ToArray());
-    }
-
-    // SPEC 5.7 Calls, 15.6.4 (DECISIONS R4-M147, BU-41): a raw layer a holder stores at any depth below it is read on the instance holding it,
-    // as the holder's substitution makes that instance: a nested instance's Field (plain), an Array element in a Field (plainA), a Case
-    // payload (plainE), a base (dp), beside an exclusive part (mixed), and a layer written in a Type argument of the declaration's own base
-    // clause, which its kept part states (ds; DECISIONS BU-46, R4-M151); an address taken past a shared path (NamedLimit: limit). From raw
-    // C A3b a raw layer carries no Loan (SPEC 15.6, S2-h13), so none of them writes past it: only x and mixed's exclusive part do (Through).
-    [Fact]
-    public void TheGuardReadsEachStoredLayerOnItsInstance()
-    {
-        var (body, c) = Probe(
-            "struct Wrap<E>\n    var value: E\n    public init(value: E) => self.value = value@move\nstruct Outer<P>\n    var w: Wrap<P>\n" +
-            "enum Opt2<P>\n    Has(Wrap<P>)\n    Not\nstruct Hold<P>\n    var items: Array<Wrap<P>>\n" +
-            "open struct BaseW<P>\n    var w: Wrap<P>\nstruct Der<P> : BaseW<P>\n    var n: i32\n" +
-            "struct DerS : BaseW<raw/u8>\n    var n: i32\n" +
-            "struct Mixed<E> {origin a}\n    var value: E\n    var u: uniq{a}/ref{a}/i32\n" +
-            "func probe(x: uniq{origin a}/ref{a}/i32, q: ref{a}/ref{a}/i32, mixed: Mixed<raw/u8>{a}, " +
-            "plain: Outer<raw/u8>, plainA: Hold<raw/u8>, plainE: Opt2<raw/u8>, dp: Der<raw/u8>, ds: DerS)\n" + NamedLimit +
-            "    return\n");
-        var seen = new Dictionary<MirHoldingKey, MirModeDepths>();
-        Assert.Equal(
-            [("x", MirWrites.Through), ("q", MirWrites.None), ("mixed", MirWrites.Through), ("plain", MirWrites.None), ("plainA", MirWrites.None),
-                ("plainE", MirWrites.None), ("dp", MirWrites.None), ("ds", MirWrites.None), ("limit", MirWrites.None)],
-            Parameters(body).Concat(Locals(body, "limit")).Select(x => (x.Name, Writes(x.Type))).ToArray());
-
-        MirWrites Writes(BoundType type)
-        {
-            var writes = MirTypes.HoldsLoans(type, [], c.Types, seen, []).Writes;
-            return writes;
-        }
-    }
-
-    // SPEC 5.7 Calls (DECISIONS BU-46, R4-M151): past a raw layer without an Origin that a declaration writes, at any depth below the
-    // holder, a call may write (Through), as past the holder's own (direct): in a Type argument of a Field (holder2, holdOpt, holdEnum,
-    // holdTW, hfa, how), a base clause (derS, d2, d3, b3), beside a supplied argument (m), a nested holder (h3, oh), a pair slot's argument
-    // (hpso) and its application `s/U` (hpu), a Case payload's Tuple (ep), and outside a stored part, read by the same
-    // rule: an Array element of a Field (hold2) and a `{own}` pointee's content (sb, hb2); the kept Type tells the holders apart, so
-    // the walk's per-Type memo gives one answer in either order (g, g2, top); where the parameter's Type expression writes the layer over a
-    // Loan-free pointee, nothing (the twins, box2 the `{own}` one). From raw C A3b none of them gives the write fact: a raw layer
-    // carries no Loan (SPEC 15.6, S2-h13), so R4-M151's write fact goes, and every row is None.
-    [Fact]
-    public void TheGuardWritesPastALayerADeclarationWrites()
-    {
-        var (body, c) = Probe(
-            "struct Wrap<E>\n    var value: E\nstruct Outer<P>\n    var w: Wrap<P>\nstruct RawBuf\n    var data: raw/u8\n" +
-            "struct Holder2\n    var b: Wrap<raw/u8>\nstruct HoldOpt\n    var o: Option<raw/u8>\nopen struct B1<P>\n    var v: P\n" +
-            "open struct B2<Q> : B1<Q>\n    var m: i32\nopen struct B3<Q> : B1<Wrap<raw/u8>>\n    var q: Q\nstruct DerS : B1<raw/u8>\n    var n: i32\n" +
-            "struct D2 : B2<raw/u8>\n    var n: i32\nstruct D3 : B3<i32>\n    var n: i32\nstruct Two<A, B>\n    var a: A\n    var b: B\n" +
-            "struct M<P>\n    var w: Two<raw/u8, P>\nstruct M2<P>\n    var w: Two<P, P>\nenum MyOpt<T>\n    Has(T)\n    Not\n" +
-            "struct HoldEnum\n    var e: MyOpt<raw/u8>\nstruct HoldTW\n    var t: Wrap<(raw/u8, i32)>\nstruct H3\n    var h: Holder2\n" +
-            "struct PS<s/T>\n    var t: s/T\nstruct HPSo\n    var p: PS<raw/u8>\nstruct PU<s/T>\n    s is raw or owner\n" +
-            "    var v: s/i32\nstruct HPU\n    var p: PU<raw/u8>\n" +
-            "struct HFA\n    var f: Wrap<[2 of raw/u8]>\nenum EP\n    A((Wrap<raw/u8>, i32))\n    B\nstruct HOW\n    var o: Option<Wrap<raw/u8>>\n" +
-            "struct G<P>\n    var a: Outer<P>\n    var b: Holder2\nstruct G2<P>\n    var b: Holder2\n    var a: Outer<P>\n" +
-            "struct Hold<P>\n    var items: Array<Wrap<P>>\nenum Opt2<P>\n    Has(Wrap<P>)\n    Not\nstruct DerX<P> : B1<Wrap<P>>\n    var n: i32\n" +
-            "struct Hold2\n    var items: Array<raw/u8>\nstruct SB\n    var data: raw{own}/(raw/u8)\nstruct Box2<T>\n    var p: raw{own}/T\n" +
-            "struct HB2\n    var b: Box2<raw/u8>\n" +
-            "func probe(yu: uniq/i32, direct: RawBuf, holder2: Holder2, holdOpt: HoldOpt, derS: DerS, d2: D2, d3: D3, b3: B3<i32>, m: M<raw/u8>, " +
-            "holdEnum: HoldEnum, holdTW: HoldTW, h3: H3, oh: Outer<Holder2>, hpso: HPSo, hpu: HPU, " +
-            "hfa: HFA, ep: EP, how: HOW, hold2: Hold2, sb: SB, hb2: HB2, g: G<raw/u8>, g2: G2<raw/u8>, " +
-            "top: (Outer<raw/u8>, Holder2), outer: Outer<raw/u8>, wrap: Wrap<raw/u8>, m2: M2<raw/u8>, ps: PS<raw/u8>, pu: PU<raw/u8>, " +
-            "hold: Hold<raw/u8>, opt2: Opt2<raw/u8>, derX: DerX<raw/u8>, arr: Array<raw/u8>, ow: Outer<Wrap<raw/u8>>, box2: Box2<raw/u8>)\n" +
-            "    return\n");
-        var seen = new Dictionary<MirHoldingKey, MirModeDepths>();
-        Assert.Equal(
-            Parameters(body).Skip(1).Select(static x => (x.Name, MirWrites.None)).ToArray(),
-            Parameters(body).Skip(1).Select(x => (x.Name, Writes(x.Type))).ToArray());
-
-        MirWrites Writes(BoundType type)
-        {
-            var writes = MirTypes.HoldsLoans(type, [], c.Types, seen, []).Writes;
-            return writes;
         }
     }
 
@@ -459,7 +151,6 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
         Assert.Equal((26, 51), (seen.Count, walk.Met)); // P24..P0 and i32; each struct's two Fields met once each.
         Assert.False(MirTypes.MayNeedDrop(c.Types, pairs, [], new(ReferenceEqualityComparer.Instance)));
         Assert.True(MirTypes.Observation(pairs, [], c.Types, body.Key.Decl, new(ReferenceEqualityComparer.Instance)).IsNone);
-        Assert.True(MirTypes.HoldsLoans(pairs, [], c.Types, new(), []).Loan.IsNone);
     }
 
     // V16 (DECISIONS R4-M153's revision 3): an outcome walk enters a Type again only where it meets it shallower than before (MirDepths),
@@ -508,31 +199,25 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
     }
 
     // R4-M36, R4-M116: every local Type of every library body (the library check's root range, PLAN G951 U2-T) is classified and none is
-    // deep; a borrow always holds a Loan, and a raw pointer none (SPEC 15.6, S2-h13; raw C A3b).
-    // The output gives the counts.
+    // deep. The output gives the counts.
     [Fact]
     public void LibraryTypesClassify()
     {
         var c = MirBuildTest.Compile("public func main() => ()\n");
-        var walked = new Dictionary<MirHoldingKey, MirModeDepths>();
         var entered = new Dictionary<BoundType, byte>(ReferenceEqualityComparer.Instance);
-        var (locals, holding, observing) = (0, 0, 0);
+        var (locals, observing) = (0, 0);
         foreach (var body in new MirBuilder(c).Build(SyntaxTable.LibraryModule + 1).Bodies)
         {
             foreach (var local in body.Locals.ToArray())
             {
-                var holds = !MirTypes.HoldsLoans(local.Type, [], c.Types, walked, []).Loan.IsNone;
-                var raw = local.Type!.Semantics == Kimi.Compiler.Parsing.SemanticsKind.Raw;
-                Assert.True(raw ? !holds : holds || !MirTypes.IsReference(local.Type), $"{body.Key.Decl?.Name}: {local.Name}");
                 var observation = MirTypes.Observation(local.Type, [], c.Types, body.Key.Decl, entered);
-                Assert.False(observation.IsDeep);
-                var observes = !observation.IsNone;
-                (locals, holding, observing) = (locals + 1, holding + (holds ? 1 : 0), observing + (observes ? 1 : 0));
+                Assert.False(observation.IsDeep, $"{body.Key.Decl?.Name}: {local.Name}");
+                (locals, observing) = (locals + 1, observing + (observation.IsNone ? 0 : 1));
             }
         }
 
-        output.WriteLine($"library locals {locals}: holding Loans {holding}, observing {observing}");
-        Assert.True(holding > 0 && observing > 0);
+        output.WriteLine($"library locals {locals}: observing {observing}");
+        Assert.True(observing > 0);
     }
 
     // SPEC 13.3.3 (DECISIONS R5-M126): MIR's pairing of the table (MirTypes.ArithmeticOperation) and Binding's
@@ -579,10 +264,6 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
     // The Arg locals after the return local, in parameter order.
     private static IEnumerable<(string Name, BoundType Type)> Parameters(MirBody body)
         => body.Locals.ToArray().Skip(1).TakeWhile(static x => x.Kind == MirLocalKind.Arg).Select(static x => (x.Name!, x.Type!));
-
-    // The named locals of a probe's body, in the order given (a witness its statements form).
-    private static IEnumerable<(string Name, BoundType Type)> Locals(MirBody body, params string[] names)
-        => names.Select(name => body.Locals.ToArray().First(x => x.Name == name)).Select(static x => (x.Name!, x.Type!));
 
     // A walk that reports nothing and counts the Types it meets, each a First call.
     private struct Walk(HashSet<BoundType> seen) : IMirDestruction

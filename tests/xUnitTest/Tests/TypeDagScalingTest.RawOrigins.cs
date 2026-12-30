@@ -78,6 +78,7 @@ public partial class TypeDagScalingTest
     // SubstituteStoredOrigins), each distinct part once per call too (PLAN G309).
     [Theory]
     [InlineData("i32", 40, "")]
+    [InlineData("raw/i32", 40, "Address")]
     public void AWrittenProjectionDagIsWalkedOncePerPart(string leaf, int size, string step)
     {
         var c = MirBuildTest.Compile(ProjectionChain(leaf, size));
@@ -87,7 +88,7 @@ public partial class TypeDagScalingTest
         var path = new int[size];
         for (var k = 0; k < size; k++)
         {
-            var written = TyCtxtTest.HeldWritten(c.Types, holder, 1, path.AsSpan(0, k))!;
+            var written = TyCtxtTest.HeldWritten(c, holder, 1, path.AsSpan(0, k))!;
             Assert.Equal((BoundTypeKind.Tuple, BoundTypeKind.Tuple), (written.Kind, kept.Kind));
             Assert.Same(written.Components[0], written.Components[1]);
             Assert.Same(kept.Components[0], kept.Components[1]);
@@ -95,9 +96,9 @@ public partial class TypeDagScalingTest
         }
 
         var entries = new List<Hold>();
-        if (TyCtxtTest.HeldWritten(c.Types, holder, 1, path) is { } writtenLeaf)
+        if (TyCtxtTest.HeldWritten(c, holder, 1, path) is { } writtenLeaf)
         {
-            c.Types.Holdings(kept, writtenLeaf, holder, [], entries);
+            _ = c.Binding.Holdings(kept, writtenLeaf, holder, entries);
         }
 
         Assert.Equal(step, entries.Count == 0 ? string.Empty : entries[0].Step.ToString());

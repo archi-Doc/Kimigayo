@@ -10,7 +10,7 @@ namespace XunitTest;
 /// <summary>A5's per-part guard (SPEC 15.6.4, 5.7 Calls, 15.3.5; docs/dev/DECISIONS.md R4-M147): a call writes past a holder only where a
 /// part of it may be an exclusive reference to storage that may hold a Loan, a struct's or enum's Type argument giving Loan facts only and
 /// an owning raw layer's content read on the instance holding it; from raw C A3b no other raw layer carries a Loan (SPEC 15.6, S2-h13),
-/// so no store is left undecided by a raw layer (MirWrites.Limit and its located Unsupported_Kd went).</summary>
+/// so no store is left undecided by a raw layer.</summary>
 public sealed partial class MirBorrowsTest
 {
     // A3's listed loss P13, decided per part (DECISIONS R4-M147, which removed R4-M73's body hold): a generic loop over a local Array<T>,

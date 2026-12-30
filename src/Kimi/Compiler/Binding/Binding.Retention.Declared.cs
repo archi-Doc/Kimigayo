@@ -4,9 +4,8 @@ using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
 
-// The walked signature's declared counterparts (DECISIONS BU-113; PLAN G823), one rule for its three carriers: StorageAt.Signature
-// (the storage walk, Binding.Retention.Storage.cs), RetentionAtom.Signature (the atom walk, Binding.Retention.Atoms.cs) and the key
-// walk's (OwnParts, Binding.Retention.PlaceKeys.cs).
+// The walked signature's declared counterparts (DECISIONS BU-113; PLAN G823), one rule for its two carriers: StorageAt.Signature
+// (the storage walk, Binding.Retention.Storage.cs) and RetentionAtom.Signature (the atom walk, Binding.Retention.Atoms.cs).
 // Responsibility: the declared counterpart one step below a position: a component where the constructors agree (DeclaredComponent,
 // Same), what an entry reaches (SignaturePast), the declared Type's parts in a run's order (DeclaredRun, DeclaredPart), a declared pair
 // layer read in the case its instance selects (Selected, SPEC 8.1.1; its four readers: DeclaredComponent, SignaturePast, DeclaredRun and
@@ -22,7 +21,7 @@ namespace Kimi.Compiler;
 // function's own declaration that its identity class gives a constructed form, or identifies with a Type the function does not own,
 // is that form, shown, and is no kept Type. Each carrier's Signature is formed in the view: the retention walks take the declared
 // inputs, the result and the handed signatures viewed at every depth (Viewed; DeclareSignature, DeclaredParts), so every
-// counterpart paired below them is in the view; the key walk views each step (OwnParts). Two own abstract Types an
+// counterpart paired below them is in the view. Two own abstract Types an
 // identity premise identifies (`T is V`) both stay kept: View chooses no member between them, and the fit of one to the other is
 // Identical's (Binding.Retention.Rows.cs: Binding.TypeIdentity's judge), which Parts' readers (Hidden, Meets) and the write test read.
 // Inputs: the declared and the instantiated Types, Holdings' entries, the declaring function's identity classes (Binding.TypeIdentity).
@@ -59,7 +58,7 @@ public sealed partial class Binding
     // not show (SPEC 15.6.4).
     private static bool Hides(BoundType? declared) => OwnAbstract(declared) is not null;
 
-    // The one convention of the walked signature's carriers (StorageAt.Signature, RetentionAtom.Signature, PlaceKey.Signature; DECISIONS
+    // The one convention of the walked signature's carriers (StorageAt.Signature, RetentionAtom.Signature; DECISIONS
     // BU-113): the declared counterpart one step below a position whose counterpart is `declared`; inside a hidden binding the abstract Type
     // itself, kept below (Hides), so no reader takes it for a declared Type there.
     private static BoundType? Below(BoundType? declared, BoundType? part) => Hides(declared) ? declared : part;
@@ -203,16 +202,16 @@ public sealed partial class Binding
     private bool HiddenLayer(BoundType? declared, in Hold entry)
         => (entry.Flags & HoldFlags.Raw) != 0 && OwnAbstract(declared) is { } function && !this.StatesWrites(function);
 
-    // The declared counterparts of a run's parts by value, the one pairing (Parts, OwnParts; DECISIONS BU-113): the declared Type's entries
+    // The declared counterparts of a run's parts by value, the one pairing (Parts; DECISIONS BU-113): the declared Type's entries
     // (Holdings) on retentionHeld after the run, in the run's order, where the declared Type has the instantiated one's constructor (Same)
-    // and as many entries; none for any other declared Type. It reads the producer only (HeldRun, over BodySees as the run's, in `view`:
-    // the declared reading's, Kept inside a computation, no premise and no case on A5's key path) and sets no storage-walk state (retentionLimit).
-    private HeldRange DeclaredRun(BoundType? declared, BoundType type, HeldRange run, RetentionView view)
+    // and as many entries; none for any other declared Type. It reads the producer only (HeldRun, over BodySees as the run's, in the
+    // declared reading's view, Kept) and sets no storage-walk state (retentionLimit).
+    private HeldRange DeclaredRun(BoundType? declared, BoundType type, HeldRange run)
     {
         var start = this.retentionHeld.Count;
         declared = declared is null ? null : this.Selected(declared, type);
         if (Same(declared, type) &&
-            (this.HeldRun(this.BodySees(declared!) ?? declared!, null, null, view, out var complete) is var held && (!complete || held.End - held.Start != run.End - run.Start)))
+            (this.HeldRun(this.BodySees(declared!) ?? declared!, null, null, this.retentionViews.Kept, out var complete) is var held && (!complete || held.End - held.Start != run.End - run.Start)))
         {
             this.retentionHeld.RemoveRange(start, this.retentionHeld.Count - start);
         }

@@ -10,12 +10,11 @@ namespace Kimi.Compiler;
 // Inputs: the Type and, for a stored part, the Type its declaration writes there and the holding instance (the keys a reader's memo holds).
 // Outputs: a run appended to the caller's list, in stack order; true where the run is a struct's or enum's stored parts, whose storage
 // verdict (PrepareTypeStorage, DECISIONS BU-12, BU-36) a reader that stops at Binding's Limit asks itself (Binding.Retention.Storage.cs,
-// HeldRun): Holdings computes no verdict, so a reader with a bound of its own (A5, R4-M153) reads entries past the Limit without one
-// (PLAN G1854: each verdict walk interns up to 256 Types).
+// HeldRun): Holdings computes no verdict (PLAN G1854: each verdict walk interns up to 256 Types).
 // Invariants: total over the Types Binding forms (SPEC 3, 8.1.1, 8.2.3): every form has a row, and a Type with none breaks Binding's
-// formation contract and throws (NoRow, InternalInvariant), never an entry, so Holdings never gives HoldStep.Unsupported (PLAN G147
-// D-940); a function of (type, written, holder) only, so each reader's memo stays sound (R4-M151); O(entries); allocates nothing when
-// warm. A raw layer's step is StepOf's, the one reading of its Origin.
+// formation contract and throws (NoRow, InternalInvariant), never an entry (PLAN G147 D-940); a function of (type, written, holder)
+// only, so each reader's memo stays sound (R4-M151); O(entries); allocates nothing when warm. A raw layer's step is StepOf's, the one
+// reading of its Origin.
 // Formation premise, the facts the throw rests on, each published by its owner: a `Semantics`, Slice, Array or Dictionary kind has the
 // component count its kind fixes, except a library declaration's own unapplied `symbol.Type` (Indexing), which no value has (SPEC 9.7:
 // BindContainerReference and BindConstructedType apply every written position's arity); a `Semantics` layer's Semantics is built in (a
@@ -57,10 +56,6 @@ internal enum HoldStep : byte
 
     /// <summary>What a binding hides (SPEC 8.15.1).</summary>
     Abstract,
-
-    /// <summary>OwnLayers' undecided step: a part Binding did not bind and a `raw{own}` layer read through a U2 path (PLAN D-947);
-    /// Holdings never gives it.</summary>
-    Unsupported,
 }
 
 /// <summary>What the storage past a held part can hold (SPEC 15.6.4, 5.7).</summary>
@@ -125,8 +120,7 @@ internal readonly record struct Hold(BoundType? Part, HoldStep Step, HoldContent
 {
     /// <summary>Gets a value indicating whether a reader of what the value holds reads on through <see cref="Part"/> as a part of the value (SPEC 3.3.4,
     /// 15.3.5): a part at its address, an own step through no raw layer (an owning handle's payload, a collection's elements) or a Type
-    /// argument. Every other entry is a layer or an erased or abstract part, which each reader decides; the holding walks
-    /// (MirTypes.HoldsLoans, Binding's hold walk) read this one row.</summary>
+    /// argument. Every other entry is a layer or an erased or abstract part, which each reader decides.</summary>
     internal bool PassesOn => this.Step is HoldStep.Inline or HoldStep.Loan || (this.Step == HoldStep.Own && (this.Flags & HoldFlags.Raw) == 0);
 
     /// <summary>Gets a value indicating whether the entry is a safe reference layer (SPEC 3.3.4, 13.5.6): a shared or exclusive dereference
@@ -143,7 +137,7 @@ internal readonly record struct Hold(BoundType? Part, HoldStep Step, HoldContent
 
 public sealed partial class Binding
 {
-    // SPEC 8.15.2: a run's entries read in a view, the one place an entry is (HeldRun, StoredRun, TyCtxt.Holdings): each entry of `into`
+    // SPEC 8.15.2: a run's entries read in a view, the one place an entry is (HeldRun, StoredRun): each entry of `into`
     // from `start` on has its Part, Written and Holder read by CaseType in `cases`, so a reader reads a part of a formed instance in the
     // case where it reaches it; the identity on the empty view.
     internal void CaseEntries(List<Hold> into, int start, ReadOnlySpan<PairCase> cases)

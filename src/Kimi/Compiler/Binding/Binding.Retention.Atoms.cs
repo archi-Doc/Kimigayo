@@ -39,9 +39,9 @@ public sealed partial class Binding
             (type.Kind == BoundTypeKind.Semantics && type.Semantics is SemanticsKind.Ref or SemanticsKind.ObjRef or SemanticsKind.Rc or SemanticsKind.Arc);
 
     // SPEC 15.8.2 (DECISIONS R4-M148; PLAN G941): the Closure literal whose call receiver a borrow is, given the borrow's outer Origin
-    // (BorrowReferent's) and the Type past it (its referent, or a key's Type past it): the outer Origin is the literal's receiver atom ρ
+    // (BorrowReferent's) and the Type past it (its referent): the outer Origin is the literal's receiver atom ρ
     // (ClosureReceiver's, at ClosureValueSlot) and the Type is that literal's Closure (its symbol declares the literal); null for any other.
-    // The one test of a receiver: RetentionInput, RootWalk and OwnLayers read it.
+    // The one test of a receiver: RetentionInput and RootWalk read it.
     private static FunctionKoto? ReceiverClosure(BoundOrigin? outer, BoundType? closure)
         => outer is { Kind: OriginKind.Projection, Slot: ClosureValueSlot, Binder: FunctionKoto receiver } &&
             ReferenceEquals(closure?.Symbol?.Declaration, receiver) ? receiver : null;

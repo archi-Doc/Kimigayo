@@ -1559,7 +1559,7 @@ public sealed partial class MirBorrowsTest
     // SPEC 16.3.3, 15.6 Holders, 15.6.4 route 1 (PLAN G1575): a Function value's erased destruction (and an open View Target's payload's)
     // retains as an abstract value's drop, so it writes the holders its holder's Loans and addresses name and may leave its own pointer
     // there; stash's store of spare, which carries r's Loan, through q may then lie in storage the body does not own, and kk = 2
-    // conflicts. A destruction row with no output at its receiver takes route 1 there (R4-M221's site 5 at TyCtxt's ErasedReceiverKey),
+    // conflicts. A destruction row with no output at its receiver takes route 1 there (R4-M221's site 5),
     // whatever destroys the part: a Drop of the root or of a nested part beside the address (the whole holder), a Drop past a Deref
     // (DropReceiver's Reborrow; in the *Sole rows `other = null` ends other's Loans before kk = 2, so that destruction is the only use
     // carrying q's address), or an operation's cleanup (clear, truncate; guards, since the operation's own Call puns q first).

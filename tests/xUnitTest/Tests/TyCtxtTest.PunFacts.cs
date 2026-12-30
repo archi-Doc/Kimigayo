@@ -6,8 +6,8 @@ using Xunit;
 
 namespace XunitTest;
 
-// C-189: the Binding facts the Middle's G667b gave A5 (W's keys and designation judge since A4 deleted the pun rule, DECISIONS R7-M217),
-// for the Middle's named programs and the design reviews' forms (Q1-Q7). Fail-before: PlaceKey, SameStructure and NoStore do not exist.
+// C-189: Binding facts over stated layers: normalized Type identity with Origins equal and an operation's no-store inputs, for the
+// Middle's named programs and the design reviews' forms (Q1-Q7).
 public sealed partial class TyCtxtTest
 {
     // pOver (I): the pun target's own layers with their step and pointee (a raw layer states no Origin but the owning mark, S1-h44).
@@ -47,70 +47,6 @@ public sealed partial class TyCtxtTest
         "    oA: Option<arc/OBox>, oOr: Option<objref{a}/OBox>, oOu: Option<objuniq{a}/OBox>, oRaw: Option<raw/u8>,\n" +
         "    oOpt: Option<Option<ref{a}/u8>>, oTup: Option<(ref{a}/u8, i32)>, oI: Option<i32>, oT: Option<T>, cl: CLink) -> ()\n    return ()\n" +
         "public func main() => ()\n";
-
-    // SPEC 5.7 Origins, Reading a Field, Writing a Field (C-189 B1, B2): a raw layer's step at a Place, by the Place's path from its root.
-    // Labels from SPEC before output: Address = no Origin, Own = `self` on every path (S1-h44: the owning mark belongs to the layer's
-    // position; a raw layer states no other Origin), Exclusive = a borrow's referent, Unsupported = U2. OwnLayers lists a value's inline
-    // parts by value; a path step: the part listed there, by its index, past which the key steps (OwnLayer.Past). Through a raw pointer or
-    // a uniq borrow: C189PastALayerTheKeyCarriesTheDereference.
-    [Theory]
-    [InlineData("u.p", "", "raw/raw/u8 Address raw/u8")] // pOver: p states none.
-    [InlineData("u.other", "", "raw/u8 Address u8")]
-    [InlineData("x", "", "- Exclusive u8")] // A uniq layer: its referent is Past.
-    [InlineData("b", "", "raw/u8 Own u8")] // b.data: the `self` layer through no dereference (5.7 Writing a Field).
-    [InlineData("n", "", "raw/u8 Own u8")] // n.inner.data (review K3): one instance deeper, still Own.
-    [InlineData("pl", "", "raw/u8 Address u8")] // An unstated layer.
-    [InlineData("gg", "0 0", "raw/u8 Own u8")] // (**gg).data: past two dereferenced pointers.
-    [InlineData("sb", "0", "raw/u8 Own u8")] // Through a ref borrow: as through a uniq one.
-    [InlineData("via", "0", "raw/u8 Own u8")] // (*via.p).data: past via.p's own `self` layer.
-    [InlineData("cell", "", "raw/i32 Own i32")] // A Case payload's `self` layer.
-    [InlineData("arr", "", "raw/u8 Own u8")] // An Array element: an own step keeps no dereference.
-    [InlineData("ha", "0", "raw/u8 Own u8")] // (*ha)[i].data.
-    [InlineData("pr", "0", "raw/u8 Own u8")] // Review Q1: a pair admitting ref or uniq: through its dereference.
-    [InlineData("pd", "0", "raw/u8 Own u8")] // Review Q1: a pair admitting ref: the same.
-    [InlineData("po", "1", "raw/u8 Unsupported u8")] // Review Q2: a pair admitting owner: U2 (Dereferences), no stated Origin.
-    [InlineData("rr", "0 0", "raw/u8 Own u8")] // Review Q5: the last dereferenced pointer is the unstated raw one.
-    [InlineData("hr", "0 0", "raw/u8 Own u8")] // Review Q5: the last is the ref.
-    [InlineData("he", "0", "raw/u8 Own u8")] // Review Q6: an enum payload behind an unstated raw layer.
-    [InlineData("hc", "0", "raw/i32 Own i32")]
-    [InlineData("hy", "", "raw/u8 Address u8")]
-    [InlineData("m", "", "raw/u8 Own u8")] // Review Q4: a captured Packet's `self` layer, by value.
-    public void C189TheStatedLayerFollowsThePlacesPath(string root, string path, string expected)
-    {
-        var (c, locals, p) = PunForms();
-        var key = PlaceKey.Root(root.Contains('.') ? locals[(root.Split('.')[0], root.Split('.')[1])] : p[root]);
-        var into = new List<OwnLayer>();
-        foreach (var step in path.Split(' ', StringSplitOptions.RemoveEmptyEntries))
-        {
-            into.Clear();
-            Assert.True(c.Types.OwnLayers(key, [], into));
-            key = into[int.Parse(step)].Past;
-        }
-
-        into.Clear();
-        Assert.True(c.Types.OwnLayers(key, [], into));
-        Assert.Equal(expected, Describe(into));
-    }
-
-    // A call input's Type-level walk past a layer (the Middle's first step and past it): OwnLayers' Past key carries the dereference.
-    [Fact]
-    public void C189PastALayerTheKeyCarriesTheDereference()
-    {
-        var (c, _, p) = PunForms();
-        var into = new List<OwnLayer>();
-        string Past(string root)
-        {
-            into.Clear();
-            Assert.True(c.Types.OwnLayers(PlaceKey.Root(p[root]), [], into));
-            var past = into[0].Past;
-            into.Clear();
-            Assert.True(c.Types.OwnLayers(past, [], into));
-            return Describe(into);
-        }
-
-        Assert.Equal("raw/u8 Own u8", Past("h")); // Review form 2.
-        Assert.Equal("raw/u8 Own u8", Past("rb"));
-    }
 
     [Fact]
     public void C189SameStructureTreatsOriginsAsEqual()
@@ -159,43 +95,22 @@ public sealed partial class TyCtxtTest
     public void C189AWarmPunFactsReadAllocatesNothing()
     {
         var (c, locals, p) = PunForms();
-        var (t, into) = (c.Types, new List<OwnLayer>(16));
+        var t = c.Types;
         var forms = locals.Values.Concat(p.Values).ToArray();
-        var (h, ha, via, pr) = (p["h"], p["ha"], p["via"], p["pr"]);
-        void Past(BoundType root)
-        {
-            into.Clear();
-            _ = t.OwnLayers(PlaceKey.Root(root), [], into);
-            var past = into[0].Past;
-            into.Clear();
-            _ = t.OwnLayers(past, [], into);
-        }
-
         void Read()
         {
             foreach (var a in forms)
             {
-                into.Clear();
-                _ = t.OwnLayers(PlaceKey.Root(a), [], into);
                 foreach (var b in forms)
                 {
                     _ = t.SameStructuralPart(a, b);
                 }
             }
-
-            Past(h);
-            Past(ha);
-            Past(via);
-            Past(pr);
         }
 
         Read();
         Assert.Equal(0, AllocationMeasurement.Measure(Read));
     }
-
-    private static string Describe(List<OwnLayer> into)
-        => string.Join("; ", into.Select(static x => $"{(x.Layer is null ? "-" : Binding.DiagnosticTypeName(x.Layer))} {x.Step} "
-            + $"{(x.Past.Type is null ? "-" : Binding.DiagnosticTypeName(x.Past.Type))}"));
 
     private static (Compilation C, Dictionary<(string Body, string Local), BoundType> Locals, Dictionary<string, BoundType> Parameters) PunForms()
     {
