@@ -402,6 +402,90 @@ public class DeclaredOriginSlotTest
         Assert.Equal(places, string.Join(" ", c.Types.Positions(type).ToArray().Select(static x => x.Written ? "written" : x.Takes ? "taken" : "-")));
     }
 
+    // SPEC 15.3.5, 15.6 (PLAN G4072): a projection that a declaration stores stands beside its arguments, where the declaration puts it, as the Type that it is at the
+    // value's Type, and adds nothing to what its subject names: `Fill` shows `w` behind a Slice, and `Desk` an exclusive reference to it. So it does through a nested
+    // declaration (`Hall`), a base (`Heir`), an Option, a shared layer (`Lens`) and a raw one, of the Field (`Raws`) or of the Type that it is (`Pen`), which does not
+    // count in an argument (`Twin`). Of an abstract subject it is an abstract part of its own; where it is a number it is none. `*`: written, `!`: taken, `-`: not held.
+    [Theory]
+    [InlineData("Desk<Fill{a, w}>", "a! w a w*")]
+    [InlineData("Alone<Fill{a, w}>", "a* w a w*")]
+    [InlineData("Hall<Fill{a, w}>", "a! w a w*")]
+    [InlineData("Heir<Fill{a, w}>", "a! w a w*")]
+    [InlineData("Maybe<Fill{a, w}>", "a! w a w*")]
+    [InlineData("Lens<Fill{a, w}>{b}", "b a! w a w")]
+    [InlineData("Raws<Fill{a, w}>", "a! w a* w*")]
+    [InlineData("Desk<Pen{w}>", "w! w*")]
+    [InlineData("Twin<Pen{w}, raw/ref{w}/i32>", "w")]
+    [InlineData("Desk<Count{w}>", "w-")]
+    [InlineData("Desk<K>", "K* K.Kept*")]
+    [InlineData("Desk<Tree{w}>", "w! w")]
+    [InlineData("Pair<Pen{w}, Pen{w}>", "w! w*")]
+    [InlineData("Pair<Pen{a}, Pen{w}>", "a! w! a* w*")]
+    public void AStoredProjectionStandsWhereItsDeclarationPutsIt(string type, string places)
+    {
+        const string declarations = """
+            contract Keeper
+                associate Kept
+            struct Fill {origin a, origin w}
+                Self is Keeper
+                associate Keeper.Kept is uniq{a}/ref{w}/i32
+                let r: Slice<ref{w}/i32>{a}
+            struct Pen {origin w}
+                Self is Keeper
+                associate Keeper.Kept is raw/ref{w}/i32
+                let r: ref{w}/i32
+            struct Count {origin w}
+                Self is Keeper
+                associate Keeper.Kept is i32
+                let f: (ref{w}/i32) -> bool
+            struct Tree {origin w}
+                Self is Keeper
+                associate Keeper.Kept is Option<rc/Desk<Tree{w}>>
+                let r: ref{w}/i32
+            struct Desk<C>
+                C is Keeper
+                let kind: C
+                let item: C.Kept
+            struct Alone<C>
+                C is Keeper
+                let item: C.Kept
+            struct Hall<C>
+                C is Keeper
+                let desk: Desk<C>
+            open struct Page<X>
+                let item: X
+            open struct Sheet<C> : Page<C.Kept>
+                C is Keeper
+            struct Heir<C> : Sheet<C>
+                C is Keeper
+                let kind: C
+            struct Maybe<C>
+                C is Keeper
+                let kind: C
+                let item: Option<C.Kept>
+            struct Lens<C> {origin b}
+                C is Keeper
+                let kind: C
+                let item: ref{b}/C.Kept
+            struct Raws<C>
+                C is Keeper
+                let kind: C
+                let item: raw/C.Kept
+            struct Twin<C, I>
+                let kind: C
+                let item: I
+            struct Pair<A, B>
+                A is Keeper
+                B is Keeper
+                let left: Desk<A>
+                let right: Desk<B>
+
+            """;
+        var c = CompilationTestHelper.BindSuccess($"{declarations}func f<K>(x: ref{{origin a}}/i32, y: ref{{origin w}}/i32, z: ref{{origin b}}/i32, v: {type}) -> i32\n    K is Keeper\n    return 1\n{Main}");
+        var whole = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f").Parameters[3].Type.TypeOf()!;
+        Assert.Equal(places, string.Join(" ", c.Types.Positions(whole).ToArray().Select(static x => $"{x.Origin?.Name ?? x.Hidden!.ToString()}{(!x.Held ? "-" : x.Written ? "*" : x.Takes ? "!" : string.Empty)}")));
+    }
+
     // The same of two declarations that name each other through a callable Field, in either order of them: what A's Field gives, B has by its A.
     [Theory]
     [InlineData("(ref/ref{w}/i32) -> ref/B{w}", "shared shared!")]
