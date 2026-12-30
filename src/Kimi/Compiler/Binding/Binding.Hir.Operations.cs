@@ -285,7 +285,7 @@ public sealed partial class Binding
         private bool Keeps(Koto child, Koto parent)
         {
             var op = binding.OpOf(child);
-            if (op is HirOp.Unset or HirOp.Syntax || !Unconditional(parent, child))
+            if (op is HirOp.Unset or HirOp.Syntax || !this.Unconditional(parent, child))
             {
                 return false;
             }
