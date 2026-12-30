@@ -268,11 +268,12 @@ public sealed partial class Binding
                 return (0, at);
             }
 
-            if (!kept.TryGetValue(at, out var key))
+            var key = kept.GetValueOrDefault(at);
+            if (key.Type is null)
             {
                 var on = at.Components[0];
                 var named = classes is null ? on : this.ClassKey(on, classes);
-                var (chain, first) = KeyOf(ReferenceEquals(named, on) || ProjectionDepth(named) <= ProjectionDepth(on) ? named : on);
+                var (chain, first) = KeyOf(named.ProjectionDepth <= on.ProjectionDepth ? named : on);
                 kept[at] = key = (HashCode.Combine(chain, at.Symbol), this.types.Erase(first));
             }
 
