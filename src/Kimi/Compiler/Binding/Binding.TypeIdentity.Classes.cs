@@ -801,21 +801,13 @@ public sealed partial class Binding
             return true;
         }
 
-        // The class's least non-family member by Order, else its least family member (H: a class of families bound to each other answers
-        // the family of least Order; that family's own entry is this class again, by congruence, so no second hop reads anything new).
+        // The member that answers for a class of families (LeastMember), with its parts in their forms.
         private BoundType? FamilyMember(int root)
         {
             // Inside Close's rounds the classes still join, so the answer is kept only once closed.
             if (!this.closed || !this.familyMembers.TryGetValue(root, out var answer))
             {
-                var own = this.OwnMember(root);
-                BoundType? family = null;
-                for (var m = this.head[root]; own is null && m >= 0; m = this.next[m])
-                {
-                    family = !this.selected.Contains(m) && (family is null || Order(this.types[m], family) < 0) ? this.types[m] : family; // a class of families only
-                }
-
-                answer = own ?? family;
+                answer = this.LeastMember(root, out _);
                 if (this.closed)
                 {
                     this.familyMembers[root] = answer; // what a part's form reads where it comes to this class again
@@ -917,7 +909,7 @@ public sealed partial class Binding
                     }
 
                     var at = this.Add(applied);
-                    var own = this.OwnMember(root) is null ? this.FamilyMember(root) : null;
+                    var own = this.LeastMember(root, out var families) is var least && families ? least : null;
                     for (var m = this.head[root]; m >= 0; m = this.next[m])
                     {
                         if (own is null ? !binding.IsFamilyPattern(this.types[m]) : ReferenceEquals(this.types[m], own))
@@ -1261,31 +1253,39 @@ public sealed partial class Binding
             }
         }
 
-        // A class's least non-family member by Order (FamilyGrounds; FamilyMember answers this once closed). Where that is an application of a family of this class, a law
-        // about the family's own applications, it is the one that covers most (SPEC 8.2.3, Equivalents): `X{p, o}` ranks before `X{o and p, o and p}`, which reads both
-        // orders as one, and stands in some tables of a view alone. A projection joined with its binding is that binding (Projections), which an instance of it, no
-        // node, would not have.
-        private BoundType? OwnMember(int root)
+        // A class's least member by Order that is no family, else its least family (`families`; H: a class of families bound to each other; that family's own entry is
+        // this class again, by congruence, so no second hop reads anything new), each by its subject's first name (Ranked), so that no choice turns on which of a
+        // Type's names a clause writes. Where that is an application of a family of this class, a law about the family's own applications, it is the one that covers
+        // most (SPEC 8.2.3, Equivalents): `X{p, o}` ranks before `X{o and p, o and p}`, which reads both orders as one, and stands in some tables of a view alone. A
+        // projection joined with its binding is that binding (Projections), which an instance of it, no node, would not have.
+        private BoundType? LeastMember(int root, out bool families)
         {
-            BoundType? own = null;
+            (BoundType? own, BoundType? rank, families) = (null, null, true);
             for (var m = this.head[root]; m >= 0; m = this.next[m])
             {
-                if (!this.selected.Contains(m) && !binding.IsFamilyPattern(this.types[m]) && (own is null || Order(this.types[m], own) < 0))
+                if (this.selected.Contains(m))
                 {
-                    own = this.types[m];
+                    continue;
+                }
+
+                var (type, named) = (this.types[m], this.Ranked(this.types[m]));
+                var family = binding.IsFamilyPattern(type) || binding.IsFamily(named);
+                if (own is null || (family == families ? (Order(named, rank!), Order(type, own)).CompareTo((0, 0)) < 0 : families))
+                {
+                    (own, rank, families) = (type, named, family);
                 }
             }
 
-            var family = own is { Kind: BoundTypeKind.AssociatedProjection, OriginArguments.Count: > 1 } ? this.head[root] : -1;
-            while (family >= 0 && !(binding.IsFamily(this.types[family]) && this.SameFamily(this.types[family], own!)))
+            var node = own is { Kind: BoundTypeKind.AssociatedProjection, OriginArguments.Count: > 1 } ? this.head[root] : -1;
+            while (node >= 0 && !(binding.IsFamily(this.types[node]) && this.SameFamily(this.types[node], own!)))
             {
-                family = this.next[family];
+                node = this.next[node];
             }
 
-            for (var m = family >= 0 ? this.head[root] : -1; m >= 0; m = this.next[m])
+            for (var m = node >= 0 ? this.head[root] : -1; m >= 0; m = this.next[m])
             {
                 var type = this.types[m];
-                if (this.SameFamily(type, own!) && !this.selected.Contains(m) && !binding.IsFamilyPattern(type) && Covers(type, own!) && !Covers(own!, type))
+                if (this.SameFamily(type, own!) && !this.selected.Contains(m) && binding.IsFamilyPattern(type) == binding.IsFamilyPattern(own!) && Covers(type, own!) && !Covers(own!, type))
                 {
                     own = type;
                 }
@@ -1296,6 +1296,23 @@ public sealed partial class Binding
             // Whether `x` is one Type at every two applications at which `y` is: each of its Origins is a meet of Origins of `y`.
             static bool Covers(BoundType x, BoundType y) => x.OriginArguments.All(origin => Enumerable.Range(0, OperandCount(origin)).All(i =>
                 y.OriginArguments.Any(from => HasOperand(from, Operand(origin, i)) && Enumerable.Range(0, OperandCount(from)).All(k => HasOperand(origin, Operand(from, k))))));
+        }
+
+        // A projection at the least Type by Order that its subject is one with (SPEC 8.2.3); any other Type as it is.
+        private BoundType Ranked(BoundType type)
+        {
+            if (type.Kind != BoundTypeKind.AssociatedProjection || !this.node.TryGetValue(type.Components[0], out var subject))
+            {
+                return type;
+            }
+
+            var least = type.Components[0];
+            for (var m = this.head[this.Find(subject)]; m >= 0; m = this.next[m])
+            {
+                least = Order(this.types[m], least) < 0 ? this.types[m] : least;
+            }
+
+            return ReferenceEquals(least, type.Components[0]) ? type : binding.types.Rebuild(type, [least, type.Components[1]], type.Origin, (BoundOrigin[])type.OriginArguments);
         }
 
         // O-639 (e) A1c (r8 §4.4; design §3.2): grounded per (node, instance), so a node whose second selected path passes its gate in a

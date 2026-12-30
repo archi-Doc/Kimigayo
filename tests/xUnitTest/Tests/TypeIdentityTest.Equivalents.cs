@@ -32,7 +32,7 @@ public partial class TypeIdentityTest
         "contract Straight<U>: Picker\n    U is Holder\n    associate Picker.Out{origin o, origin p} is U.(Holder).Part{o}.(Picker).Out{o, p}\n" +
         "contract Turned<U>: Picker\n    U is Holder\n    associate Picker.Out{origin o, origin p} is U.(Holder).Part{o}.(Picker).Out{p, o}\n" +
         "contract Mirrored<X>: Holder\n    X is Picker\n    associate Holder.Part{_} is Mirror<X>\n" +
-        "contract Rack\n    associate Row{origin r}\ncontract Const<L>: Picker\n    associate Picker.Out{_, _} is L\ncontract Lines<X>: Holder\n    X is Rack\n    associate Holder.Part{origin q} is Const<X.(Rack).Row{q}>\n";
+        "contract Boxed<X>: Holder\n    X is Picker\n    associate Holder.Part{_} is X\ncontract Rack\n    associate Row{origin r}\ncontract Const<L>: Picker\n    associate Picker.Out{_, _} is L\ncontract Lines<X>: Holder\n    X is Rack\n    associate Holder.Part{origin q} is Const<X.(Rack).Row{q}>\n";
 
     [Theory]
     [InlineData(
@@ -183,6 +183,8 @@ public partial class TypeIdentityTest
     [InlineData("T, U, V, W", "V is Mirror<W>;W is U;T is V;U is Either;T is Picker", "T.(Picker).Out{b, a}", "T.(Picker).Out{a, a}")] // The equivalent that covers both orders, in each table of the view.
     [InlineData("U, Z, T, Y", "Z is Mirror<Y>;Y is T;Z is U;Y is Either;T is Picker", "U.(Picker).Out{a, b}", "U.(Picker).Out{b, b}")]
     [InlineData("T, Y, Z, U", "T is Z;Y is Picker;T is Mirror<U>;U is Y;U is Mirror<Z>;Z is Either", "Y.(Picker).Out{b, a}", "Y.(Picker).Out{a, a}")]
+    [InlineData("U, V, T", "T is Either;T is U;U is Mirror<V>;V is Picker", "U.(Picker).Out{b, a}", "U.(Picker).Out{a, a}")] // The law stated of a Type by its second name chooses as by its first.
+    [InlineData("U, T, Y", "Y is U;T is Mirror<Y>;T is Either;Y is Picker", "Y.(Picker).Out{b, a}", "Y.(Picker).Out{a, a}")]
     public void LawsGiveTheirEquivalentReadToItsEnd(string parameters, string premises, string right, string wrong)
         => AssertPicked(Handed, parameters, premises, right, wrong);
 
@@ -210,8 +212,22 @@ public partial class TypeIdentityTest
     [InlineData("T, X", "X is Rack;T is Lines<X>", "X.(Rack).Row{a}", "X.(Rack).Row{b}", "t.part(x).pick(x, y)")]
     [InlineData("T, X", "T is Holder;X is Picker;T.(Holder).Part{a} is Mirror<X>", "X.(Picker).Out{b, a}", "X.(Picker).Out{a, b}", "t.part(x).pick(x, y)")]
     [InlineData("T, U, R", "T is Straight<U>;U.(Holder).Part{a} is R;U.(Holder).Part{b} is R", "R.(Picker).Out{a, b}", "R.(Picker).Out{b, a}")] // Two parts that a premise makes one Type.
+    [InlineData("T, U, X, V, W", "T is Straight<U>;U is Mirrored<W>;U is Boxed<X>;X is Mirror<V>;W is Picker;V is Picker", "V.(Picker).Out{b, a}", "V.(Picker).Out{a, b}")] // X's result under the part's name is no law of X.
     public void ALawWhoseSubjectNamesItsOriginSpeaksOfThatOne(string parameters, string premises, string right, string wrong, string call = "t.pick(x, y)")
         => AssertPicked(Parts, parameters, premises, right, wrong, call);
+
+    // SPEC 8.5.3 (PLAN G4071, point 4): what a function over a holder whose parts ask a holder's part names has one form, so no internal error comes of it. The
+    // premises of the second are invalid (UC112, stated in the function) and are accepted today: its row says no more than that.
+    [Theory]
+    [InlineData("contract Tower: Holder\n    associate Holder.Part{_} is Turned<Self>\n    associate Holder.Part{_} is Either\n", "U is Tower", true)]
+    [InlineData("contract Winds<U>: Holder\n    U is Holder\n    associate Holder.Part{_} is Turned<U>\n", "U is Winds<U>", false)]
+    public void APartThatAsksAPartHasOneForm(string holder, string premise, bool valid)
+    {
+        var records = PremiseRecords($"{Parts}{holder}func f<U>(u: ref/U, z: ref{{origin c}}/i32, x: ref{{origin a}}/i32, y: ref{{origin b}}/i32) -> U.(Holder).Part{{a}}.(Picker).Out{{b, a}}\n" +
+            $"    {premise}\n    let p = u.part(z)\n    let r = p.pick(x, y)\n    return r@move\n");
+        Assert.DoesNotContain("InternalInvariant", records, StringComparison.Ordinal);
+        Assert.True(!valid || records.Length == 0, records);
+    }
 
     // `t.pick(x, y)` is of the Type `right` for the premises, and not of the Type `wrong`.
     private static void AssertPicked(string laws, string parameters, string premises, string right, string wrong, string call = "t.pick(x, y)")
