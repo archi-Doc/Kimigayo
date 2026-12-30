@@ -119,6 +119,8 @@ public partial class ContractBindingTest
     [InlineData("(uniq{x}/Option<ref{x}/i32>) -> uniq{o}/Option<ref{o}/i32>", Lent, "E", "ref{y}/i32", "", RefusedKey)]
     [InlineData("(ref{o}/i32) -> T", Place, "T", "ref{y}/i32", "", RefusedKey)]
     [InlineData("(ref{o}/i32) -> T", Place, "T", "ref{y}/i32", "T is Owned", "")]
+    [InlineData("(ref{o}/i32) -> ref{x}/i32", Place, "FAM.(Grp).Place{u}", "ref{y}/i32", "", "")]
+    [InlineData("(ref{o}/i32) -> ref{x}/i32", Place, "(E, Option<FAM.(Grp).Place{u}>)", "ref{y}/i32", "", RefusedKey)]
     [InlineData("() -> ((ref{x}/Array<i32>) -> ref{o}/i32)", Place, "ref{u}/i32", "ref{y}/Array<i32>", "", Refused)]
     [InlineData("((ref{x}/Array<i32>) -> ref{o}/i32) -> i32", Place, "ref{u}/i32", "ref{y}/Array<i32>", "", Refused)]
     [InlineData("(ref{o}/i32) -> ref{o}/i32", Place, "ref{u}/i32", "ref{y}/Array<i32>", "", "")]
@@ -255,6 +257,6 @@ public partial class ContractBindingTest
     private static string ShownProgram(string place, string function, string requirement, string member, string result, string given, string premise)
         => Shown.Replace("$function", function, StringComparison.Ordinal).Replace("$place", place, StringComparison.Ordinal)
             .Replace("$requirement", requirement.Replace("FAM", "F", StringComparison.Ordinal), StringComparison.Ordinal).Replace("$member", member.Replace("FAM", "Fam<T>{y}", StringComparison.Ordinal), StringComparison.Ordinal)
-            .Replace("$premise", premise.Length == 0 ? string.Empty : "\n    " + premise, StringComparison.Ordinal).Replace("-> $result\n        $abort", $"-> {result.Replace("E", given, StringComparison.Ordinal)}\n        $abort", StringComparison.Ordinal)
-            .Replace("$result", result, StringComparison.Ordinal).Replace("$given", given, StringComparison.Ordinal);
+            .Replace("$premise", premise.Length == 0 ? string.Empty : "\n    " + premise, StringComparison.Ordinal).Replace("-> $result\n        $abort", $"-> {result.Replace("E", given, StringComparison.Ordinal).Replace("FAM", "Fam<T>{y}", StringComparison.Ordinal)}\n        $abort", StringComparison.Ordinal)
+            .Replace("$result", result.Replace("FAM", "F", StringComparison.Ordinal), StringComparison.Ordinal).Replace("$given", given, StringComparison.Ordinal);
 }

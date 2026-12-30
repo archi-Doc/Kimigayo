@@ -642,7 +642,7 @@ public sealed partial class Binding
 
         var copies = this.CopiesIn(new(path.Scope, []));
         var (told, passed) = (this.LoansOf(asked, x => copies.Copy(this.RequirementPart(x, path, path.Scope, self))), this.LoansOf(runs, copies.Copy));
-        var places = new List<(short Asked, short Runs, bool Given, bool Left)>();
+        var places = new List<(short Asked, short Runs, bool Given, bool Left, BoundOrigin[] Named)>();
         for (var i = 0; i <= asked.Inputs; i++)
         {
             var at = i < asked.Inputs ? i : ContractFlow.Result;
@@ -654,7 +654,8 @@ public sealed partial class Binding
                 if (this.Positions(asked.Type(at))[x].Naming is null && asked.Nodes(at)[x] is >= 0 and var node && runs.Nodes(at)[y] is >= 0 and var there &&
                     runs.Origins[there] is { Kind: not OriginKind.Static } origin && (origin.OwnedType is not { } part || this.types.Carries(part, function)))
                 {
-                    places.Add((node, there, at >= 0, runs.Exit(at, y)));
+                    // A projection in the result has what the result has at each Origin that it names; no other part of the result does.
+                    places.Add((node, there, at >= 0, runs.Exit(at, y), at >= 0 ? [] : [.. this.NamedOrigins(asked.Origins[node].OwnedType)]));
                 }
             }
         }
@@ -663,7 +664,8 @@ public sealed partial class Binding
         {
             foreach (var to in places)
             {
-                if (from.Given && to.Left && from.Runs != to.Runs && runs.Has(passed, from.Runs, to.Runs) && !asked.Has(told, from.Asked, to.Asked))
+                if (from.Given && to.Left && from.Runs != to.Runs && runs.Has(passed, from.Runs, to.Runs) && !asked.Has(told, from.Asked, to.Asked) &&
+                    !Array.Exists(to.Named, x => asked.Node(x) is >= 0 and var named && asked.Has(told, from.Asked, named)))
                 {
                     var owed = this.ContractFact(path.Use, new(ComparisonFailureKind.Loans, runs.Origins[from.Runs], runs.Origins[to.Runs], false, default), path.Use);
                     this.RecordNumbered(path.Use, BindingRequirement.IncompatibleImplementation, [new(ProblemFactKind.Related, this.FactSite(requirement), 1), this.OriginFact(path.Use, new(null, owed))]);
@@ -673,7 +675,8 @@ public sealed partial class Binding
         }
     }
 
-    // Whether a requirement may hide what passes Loans on: by a projection that stands at an Origin of its own, or by a Type parameter of its own that a clause of it makes one.
+    // Whether an input of a requirement may hide what passes Loans on: by a projection that stands at an Origin of its own, or by a Type parameter of its own that a clause of it makes one. What the Type of a result
+    // alone holds the implementation's body has made, whose own relations are proven.
     private bool HidesLoans(FunctionKoto requirement)
     {
         var hides = this.scopes.GetValueOrDefault(requirement)?.Constraints is { HasTypeIdentity: true };
