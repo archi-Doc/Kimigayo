@@ -163,16 +163,24 @@ public sealed partial class Binding
         return found;
     }
 
-    // SPEC 4.7.1 (PLAN G2646): the one conformance of `receiver` to the Contract `declaration`, with any arguments: the index's question
-    // before it has a key. `candidates` as SelectConformance's; two or more are distinct, so none is selected.
-    private BoundConformance? OnlyConformanceTo(BoundType receiver, Koto declaration, out int candidates)
+    // SPEC 4.7.1 step 1 (PLAN G2646, G3665): the one conformance of `receiver` to the Contract `declaration`, with any arguments: the index's
+    // question before it has a key. Of several, one whose condition `view` refutes is none (Unavailable); the last stands where each is refuted.
+    // One alone is not asked: the index's call rests on it and says why it does not hold. `candidates` as SelectConformance's; two or more are
+    // distinct, so none is selected.
+    private BoundConformance? OnlyConformanceTo(BoundType receiver, Koto declaration, BindingScope view, out int candidates)
     {
         candidates = 0;
         BoundConformance? found = null;
         foreach (var identity in new ConformancesTo(this, receiver, declaration))
         {
-            candidates++;
-            found = identity;
+            if (found is null || this.Unavailable(found, receiver, view))
+            {
+                (found, candidates) = (identity, 1);
+            }
+            else if (!this.Unavailable(identity, receiver, view))
+            {
+                candidates++;
+            }
         }
 
         return candidates == 1 ? found : null;
