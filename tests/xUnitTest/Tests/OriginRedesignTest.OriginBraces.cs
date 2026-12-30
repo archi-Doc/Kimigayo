@@ -497,7 +497,8 @@ public partial class OriginRedesignTest
 
     // SPEC 15.2.3, 15.3.6: a local's Origin that a condition its Type publishes puts above `static` is `static`, wherever the Name is declared.
     // A nested signature's input publishes nothing to the local (15.3.4), and an Origin omitted in a nested result is completed by its defaults
-    // (15.4.3), whatever Name stands beside it: no published condition, `outlives static` or an equality, fixes it.
+    // (15.4.3), whatever Name stands beside it: no published condition, `outlives static` or an equality, fixes it. Where that is an input's own Origin, the
+    // annotation and its initializer fail each.
     [Theory]
     [InlineData("func f(q: ref/i32) -> i32\n    let g: (Option<((R{origin k}.Item) -> i32) -> i32>, Option<Over{a: k, b: static}>) = (.None, .None)\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "")]
     [InlineData("func f(q: ref/i32) -> i32\n    let g: (Option<(S{origin k}.Item) -> ref{k}/i32>, Option<Over{a: k, b: static}>) = (.None, .None)\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "")]
@@ -513,14 +514,14 @@ public partial class OriginRedesignTest
     [InlineData("func f(q: ref/i32) -> i32\n    let g: (Option<((S{origin k}) -> i32) -> i32>, Option<Over{a: k, b: q}>) = (.None, .None)\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "UnprovenConstraint_Kd 4:13")]
     [InlineData("func f(q: ref/i32) -> i32\n    let g: Option<() -> Q{origin k}> = .None\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "")]
     [InlineData("func f(q: ref/i32) -> i32\n    let g: Option<(Q{origin k}) -> i32> = .None\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "UnprovenConstraint_Kd 4:13")]
-    [InlineData("func f(q: ref/i32) -> i32\n    let g: Option<(ref/i32, Cur{origin k}) -> Q> = .None\n    return 0", "UnprovenOriginRelation_Kd 2:47")]
+    [InlineData("func f(q: ref/i32) -> i32\n    let g: Option<(ref/i32, Cur{origin k}) -> Q> = .None\n    return 0", "UnprovenOriginRelation_Kd 2:47 | UnprovenOriginContract_Kd 2:52")]
     [InlineData("func f(q: ref/i32) -> i32\n    let g: Option<(i32, Cur{origin k}) -> Q> = .None\n    return 0", "MissingOriginBinding_Kd 2:43")]
-    [InlineData("func f() -> i32\n    let g: Option<(ref/i32, Cur{origin j}) -> E> = .None\n    return 0", "UnprovenOriginRelation_Kd 2:47")]
+    [InlineData("func f() -> i32\n    let g: Option<(ref/i32, Cur{origin j}) -> E> = .None\n    return 0", "UnprovenOriginRelation_Kd 2:47 | UnprovenOriginContract_Kd 2:52")]
     [InlineData("func f() -> i32\n    let g: Option<(ref/i32, Cur{origin j}) -> E{static}> = .None\n    return 0", "")]
     [InlineData("func f() -> i32\n    let g: Option<(Cur{origin j}, (ref/i32) -> E)> = .None\n    return 0", "UnprovenOriginRelation_Kd 2:48")]
     [InlineData("func f() -> i32\n    let g: Option<(Cur{origin j}, (ref/i32) -> E{static})> = .None\n    return 0", "")]
-    [InlineData("func f() -> i32\n    let g: Option<(ref/i32, Cur{origin j}) -> (i32, E)> = .None\n    return 0", "UnprovenOriginRelation_Kd 2:47")]
-    [InlineData("func f() -> i32\n    let g: Option<(ref/i32, Cur{origin j}) -> Pair{a: static}> = .None\n    return 0", "UnprovenOriginRelation_Kd 2:47")]
+    [InlineData("func f() -> i32\n    let g: Option<(ref/i32, Cur{origin j}) -> (i32, E)> = .None\n    return 0", "UnprovenOriginRelation_Kd 2:47 | UnprovenOriginContract_Kd 2:59")]
+    [InlineData("func f() -> i32\n    let g: Option<(ref/i32, Cur{origin j}) -> Pair{a: static}> = .None\n    return 0", "UnprovenOriginRelation_Kd 2:47 | UnprovenOriginContract_Kd 2:66")]
     [InlineData("func f() -> i32\n    let g: Option<(ref/i32, Cur{origin j}) -> Pair{a: static, b: static}> = .None\n    return 0", "")]
     [InlineData("func f() -> i32\n    let g: Option<(ref/i32, Cur{origin j}) -> Pair> = .None\n    return 0", "")]
     public void AnOriginAboveStaticIsStatic(string source, string records) => Assert.Equal(records, Placed(source, Lowered + Asked + AboveStatic));

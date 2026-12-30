@@ -385,7 +385,7 @@ public sealed partial class Binding
     internal ulong CarriedIn(BoundOrigin region, Parsing.Koto? function, out BorrowPattern varying)
     {
         (varying, var cases) = (BorrowPattern.None, 0UL);
-        if (!RegionVariable(region) || ClosurePlan(function) is not { } plan)
+        if (!SlotRegion(region) || ClosurePlan(function) is not { } plan)
         {
             return 0;
         }
@@ -652,7 +652,7 @@ public sealed partial class Binding
                     this.ReadWith(region, varying, borrows, scratch.Reads, path);
                     for (var i = start; i < path.Count; i++)
                     {
-                        if (RegionVariable(path[i]))
+                        if (SlotRegion(path[i]))
                         {
                             Carry(carried, path[i], pattern, ref at);
                         }

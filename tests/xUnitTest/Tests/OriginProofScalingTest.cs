@@ -557,6 +557,44 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(MirBorrowsTest.Grows(rows, 2.5) && ms <= 10_000, text);
     }
 
+    // SPEC 15.4.2 (row 1), 8.2.3, 15.2.2: a signature whose inputs omit n Origins, restated by a header, by a function and by a local, and one whose Type names n of
+    // them again in one meet: each is found among its signature's own, and compared by its number. The largest is timed, the less of two runs.
+    [Theory]
+    [InlineData("inputs")]
+    [InlineData("meet")]
+    public void ASignatureOfManyOmittedOriginsIsReadInTime(string form)
+    {
+        int[] sizes = [32, 64, 128];
+        var ms = sizes.Select(n => Math.Min(Time(ManyOmitted(form, n)), Time(ManyOmitted(form, n)))).ToArray();
+        var text = $"omitted Origins of one signature, {form}, n {string.Join(", ", sizes)}: {string.Join(' ', ms)} ms";
+        output.WriteLine(text);
+        Assert.True(ms[^1] <= 10_000, text);
+
+        static long Time(string source)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var c = MinimalEmissionTest.Analyze(source);
+            var ms = watch.ElapsedMilliseconds;
+            Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+            return ms;
+        }
+
+        static string ManyOmitted(string form, int n)
+        {
+            string Each(string separator, Func<int, string> text) => string.Join(separator, Enumerable.Range(0, n).Select(text));
+            if (form == "inputs")
+            {
+                var (types, header) = (Each(", ", static _ => "Option<ref/i32>"), Each(", ", static i => $"a{i}: Option<ref/i32>"));
+                return $"func use(on: ({types}) -> i32) -> i32 => on({Each(", ", static _ => ".None")})\nfunc each({header}) -> i32 => 1\n" +
+                    $"func go() -> i32\n    let f: ({types}) -> i32 = each\n    return use(f@move) + use(func [] ({header}) -> i32 => 2)\npublic func main() => ()\n";
+            }
+
+            return $"struct Many {{{Each(", ", static i => $"origin s{i}")}, origin m}}\n    public let v: (Option<ref{{m}}/i32>, {Each(", ", static i => $"Option<ref{{s{i}}}/i32>")})\ncontract K\n    associate A\n" +
+                $"struct Src {{{Each(", ", static i => $"origin o{i}")}}}\n    Self is K\n    associate K.A is Many{{{Each(", ", i => $"s{i}: o{n - 1 - i}")}, m: {Each(" and ", static i => $"o{i}")}}}\n" +
+                "func use(on: (Src.(K).A) -> i32) => ()\nfunc go(f: (Src.(K).A) -> i32)\n    let g: (Src.(K).A) -> i32 = f@move\n    use(g@move)\npublic func main() => ()\n";
+        }
+    }
+
     // PLAN G2199 (SPEC 15.3.6: "without passing that other", in each case the case variable that the bound is recorded on): n `var` regions that are one
     // variable where s is a borrow and n where it is an owner, each under a `let` region without a candidate that leads on into one chain of n
     // that reaches nothing: the chain is followed once where they are one and once for each where they are apart, as each passes another "that

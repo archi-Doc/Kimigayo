@@ -252,6 +252,17 @@ public sealed partial class Binding
 
     private static bool CountsOutside(BoundType type, byte at) => at != NestedResult && type.Kind == BoundTypeKind.AssociatedProjection;
 
+    // SPEC 15.4.4: whether `name`, declared in a local's annotation, stands in an input of the innermost Function Type around it.
+    private static bool NamedInInput(Koto name)
+    {
+        while (name.Parent is { } parent and not (FunctionTypeKoto or VariableKoto))
+        {
+            name = parent;
+        }
+
+        return name.Parent is FunctionTypeKoto signature && !ReferenceEquals(signature.ReturnType, name);
+    }
+
     // SPEC 15.3.1, 23.1.2: whether a Type whose braces declare or reference Origins failed at them, in the parser or in the pass's gate
     // (PrepareOriginDeclarations): the names that it declares, and what its Origins apply to, rest on it.
     private bool RefusedOrigins(TypeSemanticsKoto annotation) => this.RecordedFailure(annotation) != BindingRequirement.None || IsRecovery(annotation, out _);
@@ -739,7 +750,7 @@ public sealed partial class Binding
         }
 
         var context = this.DeclaredContext(name, scope);
-        var frame = this.EnterBody(context.Owner is FunctionTypeKoto ? this.FormingBodyOf(OriginOwner(name)) : default); // A local input is its body's.
+        var frame = this.EnterBody(default);
         try
         {
             var origin = this.OmittedOrigin(name, scope, context, exclusive: false, 0);
@@ -757,21 +768,16 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.4, 15.4.2, 15.4.4: the declaration row of a declared Name's place: that of the outermost Function Type around it, since the Origin is the
-    // enclosing declaration's, fixed for every call. In a local with an initializer, a name in an input is still that of the innermost one (O-1107 (A)).
+    // enclosing declaration's, fixed for every call.
     private TypeBindingContext DeclaredContext(IdentifierNameKoto name, BindingScope scope)
     {
-        var (place, innermost) = ((Koto)name, (Koto?)null);
+        Koto place = name;
         for (Koto current = name; !IsOriginOwner(current); current = current.Parent!)
         {
-            if (current.Parent is FunctionTypeKoto signature)
-            {
-                (place, innermost) = (signature, innermost ?? current);
-            }
+            place = current is FunctionTypeKoto ? current : place;
         }
 
-        var context = this.DeclarationContext(place, scope);
-        return innermost is { Parent: FunctionTypeKoto own } && !ReferenceEquals(own.ReturnType, innermost) && context is { Position: TypePosition.Local, Owner: VariableKoto { InitializerKoto: not null } }
-            ? new(TypePosition.Parameter, own) : context;
+        return this.DeclarationContext(place, scope);
     }
 
     // SPEC 15.3.4: the declaration whose conformance clause declares a name forms before the name is read, since its clauses fix the name in any order;
@@ -972,9 +978,9 @@ public sealed partial class Binding
     {
         var owner = OriginOwner(use);
         if (owner is null || !this.originDeclarations.TryGetValue(owner, out var declaration) || declaration.Forming.State != 1 ||
-            (context.Position == TypePosition.Parameter && ((slot < 0 && context.Direct) || (context.Owner is FunctionTypeKoto && owner is not VariableKoto { InitializerKoto: not null }))))
+            (context.Position == TypePosition.Parameter && ((slot < 0 && context.Direct) || context.Owner is FunctionTypeKoto)))
         {
-            return null; // An input's own Origin, or one of a Function Type's inputs, which no clause can name (SPEC 15.3.4); a local's still can (O-1107 (A)).
+            return null; // An input's own Origin, or one of a Function Type's inputs, which no clause can name (SPEC 15.3.4).
         }
 
         for (var i = 0; i < declaration.Forming.Pending.Count; i++)

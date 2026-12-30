@@ -513,19 +513,9 @@ public sealed class BoundOrigin
 
     internal int TargetSlot { get; init; }
 
-    // A nested anonymous/local Function input is fixed in its enclosing body, never a temporary signature-evidence stand-in.
-    internal bool IsLocalInput { get; init; }
-
     // SPEC 10.8, 15.3.6: an inferred region, either temporary signature evidence or a body-local omitted Origin.
     // Its binder and slot give stable identity; local constraints and value flow determine the actual Loans.
     internal bool Open { get; init; }
-
-    // An open stand-in, which the body's solve values (a call's region, a call's variable for an evidence Origin): Open and not a local
-    // input, which is fixed in its enclosing body (SPEC 15 Nested signatures). Its readers (PLAN G1127 R1): the node that shows an
-    // unnamed Origin (StandInNode), J2's opening (OpensAsSlotRegion), which keeps only a stand-in, and the each-bound reading of a call's open region
-    // (the body oracle's source arm, UniversalRelations.Outlives, and SolvedStatic; PLAN G1756), which a local input, a region
-    // variable (Binding.LocalRegions' RegionVariable), never takes.
-    internal bool IsOpenStandIn => this.Open && !this.IsLocalInput;
 
     internal BindingSymbol? BorrowCondition { get; set; }
 
@@ -541,6 +531,12 @@ public sealed class BoundOrigin
     internal static int InputSlot(int level, int input)
         => input < RigidLevel ? checked((level * RigidLevel) + input)
             : throw new InvalidOperationException($"A compared signature has {RigidLevel} inputs or more (InternalInvariant; PLAN G2248).");
+
+    // SPEC 15.4.4: whether this is a local input, the region slot of a local (Binding.DeclaredRegion) that its annotation declares in an input of the
+    // innermost Function Type around it, a `var` local's region for a `let` too: a level below the local's other slots, so none of them is its atom.
+    internal bool IsLocalInput => this is { Kind: OriginKind.Inference, Open: false } && this.Slot < -RigidLevel;
+
+    internal static int LocalInputSlot(int slot) => slot - RigidLevel;
 
     // The level of a slot that InputSlot made.
     internal static int InputLevel(int slot) => slot / RigidLevel;

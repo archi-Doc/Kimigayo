@@ -859,9 +859,7 @@ public sealed partial class Binding
 
         if (context.Position == TypePosition.Parameter)
         {
-            // Temporary (O-1107 (A)): the nested input slots of a local's written Function Type are body regions fixed once.
-            return context.Owner is FunctionTypeKoto && OriginOwner(context.Owner) is VariableKoto { InitializerKoto: not null, TypeKoto: { } annotation } && IsWithin(context.Owner, annotation)
-                ? this.OpenOrigin(use, aggregateSlot, localInput: true) : this.InnerInput(context.Owner, context.Slot, use, aggregateSlot);
+            return this.InnerInput(context.Owner, context.Slot, use, aggregateSlot);
         }
 
         if (context.Position == TypePosition.Local && context.Owner is VariableKoto { InitializerKoto: { } initializer } local)

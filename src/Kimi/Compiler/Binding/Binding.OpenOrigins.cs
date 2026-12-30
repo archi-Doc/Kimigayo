@@ -173,9 +173,8 @@ public sealed partial class Binding
         => variance == OriginVariance.Covariant ? polarity : variance == OriginVariance.Contravariant ? -polarity : 0;
 
     // Whether an Origin the evidence of `call` supplied at a position of `polarity` is opened there, by J2 (OpenSlotOrigins) or as a slot
-    // variable (BecomesSlotVariable): a fixed Origin (static, a parameter's or an input's, a local's region, a borrow's, an anonymous
-    // function's omitted nested input Origin, fixed in its enclosing body), or a meet; an open stand-in is kept (BU-223; PLAN G1127 R1:
-    // a local input is no stand-in, so `keep(.Some(a@ref), q)` with a Closure's `q: ref/(ref/i32)` opens it as rc3v's captures are).
+    // variable (BecomesSlotVariable): a fixed Origin (static, a parameter's or an input's, a local's region, a borrow's), or a meet; an open
+    // stand-in is kept (BU-223).
     // At a covariant position a meet is opened unless it holds a region of this call: its candidate is the meet of every binding's Origin
     // (SPEC 10.8, 15.3.6), so a region that another call opened and its `let` fixed is an operand like any other (PLAN G2000: kept, it
     // left a binding's Origin out). Elsewhere a meet is opened only where each operand is: the other candidates compare bounds by premises,
@@ -186,7 +185,7 @@ public sealed partial class Binding
         switch (origin.Kind)
         {
             case OriginKind.Static or OriginKind.Parameter or OriginKind.Input or OriginKind.Inference or OriginKind.Projection:
-                return !origin.IsOpenStandIn;
+                return !origin.Open;
             case OriginKind.Intersection when polarity == 1:
                 return !HoldsOpenFrom(origin, call);
             case OriginKind.Intersection:
@@ -732,11 +731,11 @@ public sealed partial class Binding
         return bounded ? this.Meet(opened.Open(region, origin), region) : region;
     }
 
-    private BoundOrigin OpenOrigin(Koto source, int key, bool localInput = false)
+    private BoundOrigin OpenOrigin(Koto source, int key)
     {
         if (!this.openOrigins.TryGetValue((source, key), out var origin))
         {
-            origin = new(OriginKind.Inference, source, key) { Open = true, InputIndex = -1, IsLocalInput = localInput, Body = this.formingBody };
+            origin = new(OriginKind.Inference, source, key) { Open = true, InputIndex = -1, Body = this.formingBody };
             this.openOrigins.Add((source, key), origin);
         }
 
@@ -941,7 +940,7 @@ public sealed partial class Binding
     // SPEC 23.1 (PLAN G239, G2342): the node an unnamed stand-in occurs at, for an Origin fact recorded where its check fails: an evidence
     // variable's occurrence (EvidenceOf), else the stand-in's Binder (a call's region at its call); null for any other Origin.
     private Koto? StandInNode(BoundOrigin origin)
-        => origin is { Kind: OriginKind.Inference, IsOpenStandIn: true, Binder: { } binder } ? this.EvidenceOf(origin)?.Occurrence ?? binder : null;
+        => origin is { Kind: OriginKind.Inference, Open: true, Binder: { } binder } ? this.EvidenceOf(origin)?.Occurrence ?? binder : null;
 
     // The count of a call's slot variables up to its last evidence variable (EvidenceVariable), which its solve counts before those of its slots.
     private int EvidenceVariableCount(Koto call) => 1 + (this.SlotVariablesOf(call)?.FindLastIndex(static x => x.Occurrence is not null) ?? -1);

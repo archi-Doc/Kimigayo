@@ -130,11 +130,6 @@ public sealed partial class Binding
             declared = (variable.TypeKoto is { } written ? this.WrittenLocalType(written, scope) : null) ?? declared; // Its regions are its completion's.
         }
 
-        if (declared is not null)
-        {
-            this.LocalInputRows(declared, variable); // Before the initializer's fit records a bound on one (SPEC 15.3.4).
-        }
-
         // A Property's initializer and its fit are its initializer's body (SPEC 11.8, 6.3.3; DECISIONS R4-M101 E1, E4); a local's are
         // its declaring body, which BindVariable entered. The local's region slots are numbered once, in binding order: the slots its
         // equalities fix first (FixedRegions, whoever completed the declaration), then the Origins its initializer infers

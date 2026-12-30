@@ -383,13 +383,13 @@ public class NormalizedConstraintProofBindingTest
             $"func f<J, K, T>(f: ref/({first})) -> i32\n    J is Q\n    J is Opt<T>\n    K is Q\n    K is Arr<T>\n    return need<{first}, {second}>(f)\n"));
 
     // SPEC 8.2.3, 15.3.4, 15.4.2: `Slot.(K).A` in a nested signature omits an Origin of that signature, so each Type is the one that the callee
-    // refuses, and the call is an error; the last, over a fixed Origin, is another Type. TEMPORARY, until the owner's O-1107 (A): that of a local is one fixed Origin.
+    // refuses, and the call is an error; the last, over a fixed Origin, is another Type.
     [Theory]
     [InlineData("func f(g: ref/((Slot.(K).A) -> i32)) => need<(Slot.(K).A) -> i32>(g)", "1*NoApplicableOverload_Kd")]
     [InlineData("func f(g: ref/((Slot.(K).A) -> i32)) => need(g)", "1*NoApplicableOverload_Kd")]
     [InlineData("func f(g: ref/((Slot.(K).A) -> i32, i32)) => need(g.0@ref)", "1*NoApplicableOverload_Kd")]
     [InlineData("func make(x: ref/i32) -> ((Slot.(K).A) -> i32) => any\nfunc f(x: ref/i32)\n    let g = make(x)\n    need(g@ref)", "1*NoApplicableOverload_Kd")]
-    [InlineData("func f()\n    let g: (Slot.(K).A) -> i32 = any\n    need(g@ref)", "clean")]
+    [InlineData("func f()\n    let g: (Slot.(K).A) -> i32 = any\n    need(g@ref)", "1*NoApplicableOverload_Kd")]
     [InlineData("func f(g: ref/((ref{static}/i32) -> i32)) => need(g)", "clean")]
     public void ADifferenceInOriginsIsThatOfWhatASignatureQuantifies(string use, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile("contract K\n    associate A\nstruct Slot {origin a}\n    Self is K\n    associate K.A is ref{a}/i32\n" +

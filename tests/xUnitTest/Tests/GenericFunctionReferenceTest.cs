@@ -681,8 +681,8 @@ public class GenericFunctionReferenceTest
 
     // SPEC 10.8, 15.3.6 (PLAN G3958): slots of a call that one evidence bound gave their Types, each opened with a region of its own, bind a reference's
     // slot once, at their meet: a part that bounds one of them further is accepted (r2o-yy-v; at the evidence's bound it would be refused) and stays in the
-    // result (rrs-y-i), and a Constraint of the reference is asked of the meet (owned-y-i: `static` alone would prove it). Bounds of two evidences (apart-v),
-    // and an omitted Origin of S beside another, which S gives for each call (p-on-let-i; PLAN G2974), stay the limit.
+    // result (rrs-y-i), and a Constraint of the reference is asked of the meet (owned-y-i: `static` alone would prove it). Bounds of two evidences (apart-v)
+    // stay the limit. An omitted Origin of S, which S gives for each call, is no binding of a slot at all (p-on-let-i; 10.8).
     [Theory]
     [InlineData("lit-v", "func lend<V>(v: V) -> ref{static}/V => $abort(\"no\")\nfunc f<W>(m: W) -> W => m@move\nfunc run<T>(p: (ref{static}/i32) -> T, x: T) -> () => ()\nfunc host() -> ()\n    run(f, lend(1))\npublic func main() => ()", "")]
     [InlineData("zip-bb-v", "struct Zip<X, Y>\n    public let f: (X, Y) -> i32\n    public init(f: (X, Y) -> i32) => self.f = f@move\nfunc same<W>(m: W, n: W) -> i32 => 0\nfunc host(y: ref{origin b}/i32) -> i32\n    let z: Zip<ref{b}/i32, ref{b}/i32> = Zip.init(same)\n    return z.f(y, y)\npublic func main() => ()", "")]
@@ -692,7 +692,7 @@ public class GenericFunctionReferenceTest
     [InlineData("owned-v", OpenedSlots + "i32\n    let r = both(owned, lend(1), lend(1), .Some(lend(2)))\n    return 0\npublic func main() => ()", "")]
     [InlineData("owned-y-i", OpenedSlots + "i32\n    let r = both(owned, lend(1), lend(1), .Some(y))\n    return 0\npublic func main() => ()", "UnprovenConstraint_Kd 8:18")]
     [InlineData("apart-v", OpenedSlots + "i32\n    let r = both(same, x, y, .None)\n    return 0\npublic func main() => ()", "Unsupported_Kd 8:18")]
-    [InlineData("p-on-let-i", "func on<W>(m: Option<W>, n: W) -> i32 => 0\nfunc host() -> i32\n    let h: (Option<ref/i32>, ref{static}/i32) -> i32 = on\n    return 0\npublic func main() => ()", "Unsupported_Kd 3:56")]
+    [InlineData("p-on-let-i", "func on<W>(m: Option<W>, n: W) -> i32 => 0\nfunc host() -> i32\n    let h: (Option<ref/i32>, ref{static}/i32) -> i32 = on\n    return 0\npublic func main() => ()", "MissingOriginBinding_Kd 3:56")]
     public void SlotsThatOneEvidenceBoundOpensBindAReferenceOnce(string id, string program, string records)
         => Assert.Equal((id, records), (id, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program).Select(static x => string.Join(' ', x.Split(' ').Take(2))))));
 
@@ -703,6 +703,8 @@ public class GenericFunctionReferenceTest
     [Theory]
     [InlineData("own-layer-v", OptionFunctions + "func use(f: (Option<ref/i32>) -> i32) -> i32 => f(.None)\nfunc go() -> i32 => use(inner)\n", "")]
     [InlineData("slot-i", OptionFunctions + "func use(f: (Option<ref/i32>) -> i32) -> i32 => f(.None)\nfunc go() -> i32 => use(one)\n", "MissingOriginBinding_Kd: func go() -> i32 => use(one)")]
+    [InlineData("local-v", OptionFunctions + "func go()\n    let h: (Option<ref/i32>) -> i32 = inner\n    let s: (Option<ref{static}/i32>) -> i32 = one\n    let n: (Option<ref{origin k}/i32>) -> i32 = one\n", "")]
+    [InlineData("local-i", OptionFunctions + "func go()\n    let h: (Option<ref/i32>) -> i32 = one\n", "MissingOriginBinding_Kd: let h: (Option<ref/i32>) -> i32 = one")]
     public void NoSlotOfAReferenceHoldsAPerCallOrigin(string name, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(name, program + "public func main() => ()\n", records);
 

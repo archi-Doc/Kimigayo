@@ -204,7 +204,7 @@ public sealed partial class Binding
     {
         foreach (var node in this.SummaryOf(projection).Nodes)
         {
-            if (SlotRegion(node) && !IsMutableDeclaration(node.Binder) && this.Region(node) is { Published.IsEmpty: true, FixedBy: not RegionFixing.Declaration })
+            if (SlotRegion(node) && !VarRegion(node) && this.Region(node) is { Published.IsEmpty: true, FixedBy: not RegionFixing.Declaration })
             {
                 return true;
             }
