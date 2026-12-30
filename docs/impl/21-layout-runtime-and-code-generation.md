@@ -72,7 +72,7 @@ windows-x64 is little endian with 64-bit pointers; the built-in Condition `point
 
   | Type | Component | Fields |
   | --- | --- | --- |
-  | `Array<T>` | `Storage.ArrayRepr<T>` | `data: raw/T`, `length: isize`, `capacity: isize` |
+  | `Array<T>` | `Storage.ArrayRepr<T>` | `data: raw{own}/T`, `length: isize`, `capacity: isize` |
   | `Slice<T>` | `Storage.SliceRepr<T>` | `data: raw/T`, `length: isize` |
   | `string` | `Storage.StringRepr` | `data: raw/u8`, `length: isize`, `releaseKind: u8` |
 
