@@ -18,7 +18,8 @@ internal sealed partial class MirBorrows
     private readonly List<MirDropStep> dropSteps = []; // MirDropTable.Destroyed's steps of the Drop being read (Droppings).
     private readonly List<BoundType> droppedTypes = []; // The Types the view's Drops destroy whole, each Drop's range once (droppings).
     private (BindingSymbol? Definition, ulong Version) destructionsOf; // The definition and program version the destructions are for.
-    private (AccessKind Kind, int Start, int Count)[] droppings = []; // By block: how its Drop destroys its Place, its droppedTypes.
+    private readonly HashSet<int> dropParts = []; // The Move Paths below a local that the view's Drops destroy whole, observing them.
+    private (AccessKind Kind, int Start, int Count, bool Parted)[] droppings = []; // By block: how its Drop destroys its Place, its droppedTypes, whether what it observes are parts of a local (dropParts).
     private Access[] accesses = [];
     private int accessCount;
 
@@ -69,6 +70,7 @@ internal sealed partial class MirBorrows
     {
         MirDataflow.Grow(ref this.droppings, this.body.Blocks.Length);
         this.droppedTypes.Clear();
+        this.dropParts.Clear();
         for (var block = 0; block < this.body.Blocks.Length; block++)
         {
             if (this.body.Blocks[block].Terminator is not { Kind: MirTerminatorKind.Drop, Place: var place })
@@ -80,10 +82,12 @@ internal sealed partial class MirBorrows
             var start = this.droppedTypes.Count;
             var type = cases.TypeOf(place);
             var kind = AccessKind.Destroy;
+            var parted = true;
             var group = this.program.Drops.Group(this.body.Ordinal, block, this.view);
             if (group < 0)
             {
                 this.droppedTypes.Add(type);
+                parted = false;
             }
             else
             {
@@ -93,6 +97,19 @@ internal sealed partial class MirBorrows
                     if (step.Kind is MirDropStepKind.Whole or MirDropStepKind.Run && !this.DropsType(start, step.Type))
                     {
                         this.droppedTypes.Add(step.Type);
+                    }
+
+                    if (step.Kind is MirDropStepKind.Whole or MirDropStepKind.Run && this.Destruction(step.Type) == AccessKind.Observe)
+                    {
+                        var path = this.program.Drops.RowsOf(this.body.Ordinal)[step.Row >= 0 ? step.Row : step.Parent].Path;
+                        if (path >= 0 && moves.Paths[path].Parent >= 0)
+                        {
+                            this.dropParts.Add(path);
+                        }
+                        else
+                        {
+                            parted = false;
+                        }
                     }
                 }
 
@@ -105,7 +122,7 @@ internal sealed partial class MirBorrows
                 kind = destruction == AccessKind.Destroy ? kind : destruction;
             }
 
-            this.droppings[block] = (kind, start, this.droppedTypes.Count - start);
+            this.droppings[block] = (kind, start, this.droppedTypes.Count - start, parted && kind == AccessKind.Observe);
             types.CloseSite(site);
         }
 

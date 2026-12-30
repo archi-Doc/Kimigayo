@@ -4482,7 +4482,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
             this.flow = new(new MirReach(), this.cases);
             this.effects = new(types, this.cases, this.flow);
             this.origins = new(types, this.cases);
-            this.Borrows = new(types, this.flow, this.moves, this.cases, this.effects);
+            this.Borrows = new(types, this.flow, this.moves, this.cases, this.effects, new(this.flow, this.moves, this.cases, new(types, this.moves, this.cases)));
         }
 
         internal MirBorrows Borrows { get; }
