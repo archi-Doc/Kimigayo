@@ -524,7 +524,10 @@ public sealed partial class Binding
         var symbol = head.Symbol;
         if (syntax is SyntaxFormKoto { Akind: KotoKind.RootName, Operands: [{ } path] } && head.End == PathEnd.Projection)
         {
-            return this.BindType(path, scope, context); // SPEC 9.6: the `::` is a fact of the path's head (IsRooted), so the path below it is the projection.
+            // SPEC 9.6: the `::` is a fact of the path's head (IsRooted), so the path below it is the projection.
+            var type = this.BindType(path, scope, context);
+            HirTables.WriteSymbol(syntax, HirTables.Symbol(UseNode(path)));
+            return type;
         }
 
         if (syntax is MemberAccessKoto projection && head.End == PathEnd.Projection)

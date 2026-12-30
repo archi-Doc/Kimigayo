@@ -845,10 +845,10 @@ public sealed partial class Binding
     // that inferred its target's arguments (its qualifier has no row: ConstructionTargetType writes one only for a target with no own
     // parameters) and an Enum acquisition that inferred an own slot or Origin judge what they formed. Every other node holding the Type
     // (a declaration, a read, a call result, a Pattern position, an acquisition) carries it from a site or a call's own proof and is
-    // neither judged nor rested.
+    // neither judged nor rested; so does a named alias's use, whose site is the alias's target (SPEC 18.2.2), proven there for every binding of its path.
     private BoundType? ConstrainedType(Koto node)
         => HirTables.TypeOf(node) is { Symbol: { Declaration: DeclarationContainerKoto { ConstraintNodes.Count: not 0 }, Schema: { } schema } } type &&
-            type.Components.Count == schema.GenericSlots.Count && FormedTypeRows.Contains(this.OccurrenceTypeNode(node)) ? type : null;
+            type.Components.Count == schema.GenericSlots.Count && this.OccurrenceTypeNode(node) is var formed && FormedTypeRows.Contains(formed) && this.NamedAliasOf(formed) is null ? type : null;
 
     // PLAN G1418-B1 (SPEC 15.3.4, 15.3.6): whether the occurrence `type` leaves to its body's inference an Origin slot of its declaration
     // `container` (an omitted Origin argument, as a construction qualifier's; or an Inference atom with no value at the use) that a
