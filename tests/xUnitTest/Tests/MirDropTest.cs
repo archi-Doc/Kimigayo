@@ -554,7 +554,7 @@ public sealed partial class MirDropTest
         {
             for (var i = 0; i < rows; i++)
             {
-                table.Rows.Add(new(body, 1, MirDropVerdict.Keep, -1, 0, default, 0));
+                table.Rows.Add(new(body, 1, MirDropVerdict.Keep, -1, 0, default, 0, 0));
             }
 
             table.Close(body, flags, 1, null);

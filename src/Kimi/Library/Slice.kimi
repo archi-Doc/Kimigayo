@@ -98,6 +98,15 @@ public struct Slice<T> {origin source}
             if self[index]@ref/T == value => return .Some(index)
         return .None
 
+    /// Returns the first index for whose element `predicate` returns true, or `None` when it returns true for none.
+    ///
+    /// `predicate` is called with a shared reference to each element in increasing index order, up to the first match.
+    public func firstIndexWhere<F>(self: Self, predicate: F) -> Option<isize>
+        F is Callable<(ref/T) -> bool>
+        for index in self.indices
+            if predicate(self[index]@ref/T) => return .Some(index)
+        return .None
+
 public struct SliceIterator<T> {origin source}
     Self is Iterator
     associate Iterator.Item is ref{source}/T
