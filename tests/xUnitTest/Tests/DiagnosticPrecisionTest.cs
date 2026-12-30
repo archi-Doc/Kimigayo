@@ -449,7 +449,7 @@ public class DiagnosticPrecisionTest
     // library writes `Weak`, its `cyclic` and the functions of `@clone`, `@downgrade` and `@upgrade` over it with `#Unsupported`, and
     // Binding's use verdict (Supported) refuses each use outside them at its Name.
     [Theory]
-    // At their SPEC label on the base: a use by a call, a Type name, a value, a generic argument, a member of an alias, a length.
+    // At their SPEC label on the base: a use by a form, a Type name, a generic argument, a call of a member.
     [InlineData("e1x", "let r = 1@rc\nlet w = r@downgrade\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 2:9")]
     [InlineData("e7x", "let w = 1@upgrade\nConsole.writeLine(\"ok\")\n", "TypeMismatch_Kd 1:9")]
     [InlineData("r08x", "func f(w: ref/Weak<rc/i32>) => ()\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:15")]
@@ -571,6 +571,7 @@ public class DiagnosticPrecisionTest
     [InlineData("u07x", "public group ZF\n    #Unsupported\n    public func zf(v: i32) -> i32 => v\n", "alias Kimi.ZF\nalias Mine\ngroup Mine\n    public func zf(v: bool) -> i32 => 1\nlet f: (i32) -> i32 = zf\n", "Unsupported_Kd 5:23")]
     [InlineData("u08v", "public group ZF\n    #Unsupported\n    public func zf(v: i32) -> i32 => v\n", "alias Kimi.ZF\nalias Mine\ngroup Mine\n    public func zf(v: bool) -> i32 => 1\nlet f: (bool) -> i32 = zf\n")]
     [InlineData("g02x", Handles, "let f = Kimi.HandleUses.downgrade\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:9")]
+    [InlineData("r14x", Handles, "alias M = Kimi.HandleUses\nlet f = M.downgrade\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 2:9")]
     [InlineData("h05x", Handles, "let f = Kimi.HandleUses.downgrade<rc/i32>\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:9")]
     [InlineData("h13x", Handles, "func make(w: i32) -> i32 => w\nlet n = Kimi.HandleUses.makeRcCyclic(make)\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 2:9")]
     [InlineData("j01x", Handles, "func apply<T>(f: T) -> i32 => 1\nlet n = apply(Kimi.HandleUses.downgrade)\n", "Unsupported_Kd 2:15")]

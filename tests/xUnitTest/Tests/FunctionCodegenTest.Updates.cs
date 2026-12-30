@@ -10,9 +10,8 @@ namespace XunitTest;
 public sealed partial class FunctionCodegenTest
 {
     // A Library updating an i32, a 32-byte struct in memory, a drop-needing struct, a zero-sized drop-needing one, a bool, a string (also
-    // from a constant) and Unit; an Item's Value calls of exchange and swap; erased update Items; fixed arrays borrowed shared, exclusively
-    // and empty. Every function is read: GenerationIsDeterministic and WarmGenerationAllocatesNothing take the whole source, so each
-    // form's body instance and adapter stays generated and allocation-checked.
+    // from a constant) and Unit; fixed arrays borrowed shared, exclusively and empty. Every function is read: GenerationIsDeterministic and
+    // WarmGenerationAllocatesNothing take the whole source, so each form's body instance stays generated and allocation-checked.
     private const string Updates =
         "struct Big\n    public var a: i64\n    public var b: i64\n    public var c: i64\n    public var d: i64\n" +
         "    public init(a: i64)\n        self.a = a\n        self.b = a\n        self.c = a\n        self.d = a\n" +
