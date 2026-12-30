@@ -25,6 +25,10 @@ public sealed class SyntaxFormKoto : ExpressionKoto, IOriginClauseOwner
         this.suffix = suffix;
         this.children = children;
         this.Adopt(children);
+        if (kind == KotoKind.NamedTerm)
+        {
+            this.Adopt(children[1], SelectionRole.Pattern, 0);
+        }
     }
 
     internal SyntaxFormKoto(FunctionKoto constructor)

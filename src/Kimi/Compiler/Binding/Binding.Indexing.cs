@@ -42,8 +42,8 @@ public sealed partial class Binding
     // by a Body step after its subtree. IndexNode records it as a local's declaring body, DeclareFunction as a named function's.
     private ExecutableBody indexBody;
 
-    // An entry of the walk: a context, in which a node's row runs (Index; Pattern, a match arm's Pattern and its subtree: pattern
-    // nodes and their locals; ExcludedTest, an excluded test's subtree; ResetOnly, rows reset and nothing indexed; Selector, an effect
+    // An entry of the walk: a context, in which a node's row runs (Index; Pattern, a match arm's or a named term's Pattern and its subtree:
+    // pattern nodes and their locals; ExcludedTest, an excluded test's subtree; ResetOnly, rows reset and nothing indexed; Selector, an effect
     // item's syntax, reset with only its written Type arguments indexed, IsSelectorArgument), or a step a row places after a subtree
     // (Declare, a loop binding's declaration; Self, a Self context's Self; Candidates, an arm's guard candidates; Arms, a match's arms).
     private enum IndexEntryKind : byte
@@ -63,6 +63,9 @@ public sealed partial class Binding
     // SPEC 9.7, 8.11.1, 15.3.1: whether a node of an effect item's syntax is a Type argument of a written argument list or an Origin that a segment
     // writes, which is indexed and judged as at any other Type (read by the indexer and EffectSyntaxCompleter).
     private static bool IsSelectorArgument(Koto node) => (node.Parent is GenericsKoto generic && !ReferenceEquals(node, generic.Identifier)) || IsSegmentOrigin(node);
+
+    // SPEC 13.6.5: whether a node of a named term's Pattern is the Type that it casts to, a Type as at any other position.
+    private static bool IsTermTarget(Koto node) => node.Parent is SyntaxFormKoto { Akind: KotoKind.BindingPattern } binding && !ReferenceEquals(node, binding.Operands[0]);
 
     private static bool IsSegmentOrigin(Koto node) => node.Parent is TypeSemanticsKoto segment && IsBracedSegment(segment) && !ReferenceEquals(node, segment.Type);
 
@@ -322,7 +325,7 @@ public sealed partial class Binding
             this.EnterIndexBody(node, scope, new(this.symbols[template], index));
         }
 
-        if (context == IndexEntryKind.Pattern)
+        if (context == IndexEntryKind.Pattern && !IsTermTarget(node))
         {
             this.indexedPatterns.AddPattern(node);
             if (node is SyntaxFormKoto { Akind: KotoKind.BindingPattern } pattern && pattern.Operands[0] is IdentifierNameKoto name)
@@ -359,6 +362,30 @@ public sealed partial class Binding
 
                 stack.Push(new(iteration.Body, body, IndexEntryKind.Index));
                 stack.Reverse(iterationStart);
+                return;
+            case IfKoto conditional:
+                var branchStart = stack.Count;
+                for (var i = 0; i < conditional.Branches.Count; i++)
+                {
+                    this.PushCondition(conditional.Branches[i].Condition, conditional.Branches[i].Body, scope);
+                }
+
+                if (conditional.ElseBody is { } elseBody)
+                {
+                    stack.Push(new(elseBody, scope, IndexEntryKind.Index));
+                }
+
+                stack.Reverse(branchStart);
+                return;
+            case WhileKoto loop:
+                var loopStart = stack.Count;
+                this.PushCondition(loop.Condition, loop.Body, scope);
+                stack.Reverse(loopStart);
+                return;
+            case SyntaxFormKoto { Akind: KotoKind.NamedTerm } term:
+                // One misplaced outside every condition, such as another language's cast `x as T`, names nothing.
+                stack.Push(new(term.Operands[1], scope, KotoHelper.ConditionOwner(term) is null ? IndexEntryKind.ResetOnly : IndexEntryKind.Pattern));
+                stack.Push(new(term.Operands[0], scope, IndexEntryKind.Index)); // Popped first.
                 return;
             case MatchKoto match:
                 this.IndexMatch(match, match.Expression);
@@ -437,7 +464,7 @@ public sealed partial class Binding
                 break;
             case CodeBlockKoto:
                 if (node.Parent is ForKoto || node.Parent is SyntaxFormKoto { Akind: KotoKind.ConditionalConformance } ||
-                    (node.Parent is MatchKoto && this.indexedPatterns[scope.Owner].Pattern))
+                    (node.Parent is MatchKoto or IfKoto or WhileKoto && ReferenceEquals(scope.Owner.Parent, node.Parent)))
                 {
                     this.scopes[node] = scope;
                 }
@@ -608,6 +635,20 @@ public sealed partial class Binding
         }
 
         this.indexStack.PushChildren(node, scope, IndexEntryKind.ExcludedTest, IndexEntryKind.ExcludedTest);
+    }
+
+    // A condition and the Body that it opens. SPEC 14.10.1: the names of a condition are visible in its later terms and in that Body alone, so
+    // a condition that names a term has a scope, which the Body shares, as a match arm's Pattern has.
+    private void PushCondition(Koto condition, CodeBlockKoto body, BindingScope scope)
+    {
+        if (KotoHelper.NamesTerm(condition))
+        {
+            scope = this.GetScope(condition, scope);
+            this.indexedPatterns.AddGuard(condition);
+        }
+
+        this.indexStack.Push(new(condition, scope, IndexEntryKind.Index));
+        this.indexStack.Push(new(body, scope, IndexEntryKind.Index));
     }
 
     // A match's arms, in order: per arm its Pattern (Pattern context, the arm's scope), its candidates step (in the guard's scope when it

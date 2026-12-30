@@ -137,6 +137,46 @@ public static partial class KotoHelper
         return node;
     }
 
+    // SPEC 14.10.1: the construct whose condition holds a named term, by itself or, misplaced, under another operator or parentheses
+    // (NamesTerm's search from the other end); null for a term misplaced anywhere else.
+    internal static Koto? ConditionOwner(Koto term)
+    {
+        while (term.Parent is BinaryKoto or UnaryKoto or ParenthesizedKoto)
+        {
+            term = term.Parent;
+        }
+
+        return term.Parent switch
+        {
+            IfKoto or WhileKoto => term.Parent, // Their Bodies are blocks, which no term is.
+            RequireKoto require when ReferenceEquals(term, require.Condition) => require,
+            _ => null,
+        };
+    }
+
+    // SPEC 14.10.1: whether a condition names a term, one that another operator, such as `or`, or parentheses misplace included.
+    internal static bool NamesTerm(Koto condition)
+    {
+        while (true)
+        {
+            switch (UnwrapParentheses(condition))
+            {
+                case SyntaxFormKoto { Akind: KotoKind.NamedTerm }:
+                    return true;
+                case UnaryKoto unary:
+                    condition = unary.Operand;
+                    break;
+                case BinaryKoto binary when !NamesTerm(binary.Right):
+                    condition = binary.Left;
+                    break;
+                case BinaryKoto:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+    }
+
     internal static bool IsBodyExpression(Koto body) => body is ExpressionKoto and not CodeBlockKoto or FunctionKoto { IsAnonymous: true };
 
     // SPEC 14.7, 14.8: whether the child is a branch's or an arm's Body of its parent, the part the selection attached it as.

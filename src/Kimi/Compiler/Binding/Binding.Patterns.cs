@@ -913,7 +913,8 @@ public sealed partial class Binding
     }
 
     /// <summary>The pattern nodes' and guard scopes' one accessor (DECISIONS BU-220): a kept family, whether the latest run of a node's pass
-    /// indexed it as a pattern node (the index walk's Pattern context) or a guard scope, a `(Pattern, Guard)` row in the node's module's
+    /// indexed it as a pattern node (the index walk's Pattern context) or a guard scope, the scope of a condition that names a term included
+    /// (PushCondition), a `(Pattern, Guard)` row in the node's module's
     /// NodeColumns at its SyntaxId (the two sets the pass's part held, one row by the key's two slots). The pass's reset copies its
     /// modules' rows into the part's previous-run lists, which its prune steps compare with the new run's, and empties them
     /// (ResetMatches); so a pass prunes against its own previous run and never removes a scope another pass indexed.</summary>

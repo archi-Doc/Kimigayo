@@ -315,6 +315,9 @@ public enum KotoKind : byte
     /// <summary>A Tuple Pattern.</summary>
     TuplePattern,
 
+    /// <summary>A named term of a condition, <c>E as x</c> or <c>E as x: T</c>: its operand and its binding Pattern.</summary>
+    NamedTerm,
+
     /// <summary>A requirement statement.</summary>
     Require,
 

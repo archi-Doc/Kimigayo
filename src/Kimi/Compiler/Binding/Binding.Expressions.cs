@@ -763,8 +763,8 @@ public sealed partial class Binding
     }
 
     // The children of a form bound without its meaning (a recovery or an unsupported form), each on its own; a name the form declares (its
-    // symbol's declaration, such as a recovered loop's binding) is no operand, so it rests on the form, whose record explains it (SPEC
-    // 23.1.2, DIAGNOSTICS 4.3).
+    // symbol's declaration, such as a recovered loop's binding, or a named term's Pattern) is no operand, so it rests on the form, whose
+    // record explains it (SPEC 23.1.2, DIAGNOSTICS 4.3).
     private sealed class ChildBinder(Binding binding) : KotoVisitor
     {
         internal BindingScope Scope { get; set; } = null!;
@@ -774,6 +774,10 @@ public sealed partial class Binding
             if (node is IdentifierNameKoto name && HirTables.Symbol(name) is { } declared && ReferenceEquals(declared.Declaration, node) && node.Parent is { } form)
             {
                 binding.CompleteDependent(node, form);
+            }
+            else if (node.SelectionRole == SelectionRole.Pattern)
+            {
+                binding.MarkPatternTree(node, node.Parent, this.Scope);
             }
             else
             {
