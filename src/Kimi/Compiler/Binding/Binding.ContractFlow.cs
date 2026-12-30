@@ -50,10 +50,10 @@ internal readonly record struct HandedPlace(short Node, short Own, bool Given, b
 /// the callable's contract has through a third node is not among them.</param>
 internal readonly record struct HandedCall(ContractFlow Contract, HandedPlace[] Places, (short From, short To)[] Failed);
 
-/// <summary>A meet, or a projection's owned atom, at which a declared Type of a contract stores a part (SPEC 15.6): no position of the whole shows it,
-/// so a Loan that enters there enters each slot of the Type that the part stands at.</summary>
-/// <param name="Node">The meet's or the atom's node.</param>
-/// <param name="Slots">The slots' nodes, two or more of a meet.</param>
+/// <summary>A meet at which a declared Type of a contract stores a part (SPEC 15.6): no position of the whole shows it, so a Loan that enters there enters
+/// each slot of the Type that the part stands at.</summary>
+/// <param name="Node">The meet's node.</param>
+/// <param name="Slots">The slots' nodes, two or more.</param>
 internal readonly record struct StoredMeet(short Node, short[] Slots);
 
 /// <summary>What a contract shows of a callable (SPEC 15.6.4).</summary>
@@ -94,11 +94,12 @@ public sealed partial class Binding
     {
         var (index, origins, nodes, starts) = (new Dictionary<BoundOrigin, short>(ReferenceEqualityComparer.Instance), new List<BoundOrigin>(), new List<short>(), new int[inputs.Length + 2]);
         var (exclusive, exits, symbol) = (new List<(short Input, short Position, bool Many)>(), new List<bool>(), callee is null ? null : HirTables.Symbol(callee));
-        var (meets, lent, unread, unstated) = (new List<StoredMeet>(), new List<StoredMeet>(), false, false);
+        var (meets, unread, unstated) = (new List<StoredMeet>(), false, false);
         var copies = this.CopiesIn(view);
         for (var i = 0; i <= inputs.Length; i++)
         {
             var type = i < inputs.Length ? inputs[i] : result;
+            unread |= this.PositionsOf(type).IsShort; // SPEC 15.6: no position shows what a declaration in it keeps.
             foreach (ref readonly var place in this.Positions(type))
             {
                 if (place.Exclusive)
@@ -107,15 +108,14 @@ public sealed partial class Binding
                 }
 
                 exits.Add(i == inputs.Length || (place.Takes && !copies.Copied(place))); // SPEC 15.6: of a value that is Copy the callee has a copy.
-                unread |= place.Hidden is { Kind: BoundTypeKind.AssociatedProjection, Components: [{ IsAbstract: false }, ..] }; // SPEC 8.2.3: a Type that its Self's conformance states, which no form gives here (KnownForm).
+                unread |= type.NamesAssociatedProjection && place.Hidden is { Kind: BoundTypeKind.AssociatedProjection, Components: [{ IsAbstract: false }, ..] }; // SPEC 8.2.3: a Type that its Self's conformance states, which no form gives here (KnownForm).
                 nodes.Add(this.PlaceOrigin(place) is { } origin ? Node(origin, adds: true) : (short)-1);
             }
 
             starts[i + 1] = nodes.Count;
-            var exit = exits.IndexOf(true, starts[i]) >= 0;
-            if (exit || type.HasAbstractPart)
+            if (exits.IndexOf(true, starts[i]) >= 0)
             {
-                this.AddStoredMeets(type, origin => Node(origin, adds: true), exit ? meets : lent);
+                this.AddStoredMeets(type, origin => Node(origin, adds: true), meets);
             }
         }
 
@@ -179,17 +179,6 @@ public sealed partial class Binding
             for (var i = 0; i < at.Length; i++)
             {
                 at[i] = this.PremiseNode(environment, origins[i]);
-            }
-
-            // SPEC 15.6: a part that a Type stores is read with the Loans of each slot that it stands at, also where a call only reads the Type (lent). A meet
-            // has them by its own relations; a projection outlives its slots, which says the reverse, so the edge back is no premise.
-            lent.AddRange(meets);
-            foreach (var (part, slots) in lent)
-            {
-                for (var i = 0; i < slots.Length && origins[part].Projection is not null; i++)
-                {
-                    AddPremiseEdge(environment.Closure, at[slots[i]], at[part], OriginPremiseRule.Way, RegionCases.Every);
-                }
             }
 
             this.AddStoredForms(environment, inputs, result);
@@ -345,9 +334,9 @@ public sealed partial class Binding
         this.PairPlaces(left, right, variance, pairs);
     }
 
-    // SPEC 15.6: the meets and projections of a Type (StoredMeet), and of what its parts and its Closures' captures store, each Type once at its shallowest
-    // depth (Enters). One without a position has none, nor has what it stores, nor has one with a single one, unless it is abstract. Past HandedBound the graph is Deep by what the same Type hands
-    // (TyCtxt.HandedSubjects).
+    // SPEC 15.6: the meets of a Type (StoredMeet), and of what its parts and its Closures' captures store, each Type once at its shallowest depth (Enters). One
+    // without two positions has none, nor has what it stores. A projection that a Type stores is no meet: the Type has positions of its own for it (DeclarationSchema.Kept). Past
+    // HandedBound the graph is Deep by what the same Type hands (TyCtxt.HandedSubjects).
     internal void AddStoredMeets(BoundType whole, Func<BoundOrigin, short> node, List<StoredMeet> meets)
     {
         if (Few(whole))
@@ -382,14 +371,15 @@ public sealed partial class Binding
 
         void Part(BoundType type, OwnPart own, int index, int depth)
         {
-            if (this.OwnPartOf(type, own, index) is not { } part)
+            if (this.OwnPartOf(type, own, index) is not { } stored)
             {
                 return;
             }
 
+            var part = this.KnownForm(stored, this.scopes[type.Symbol!.Declaration]); // The form of what the declaration keeps (KeptForm).
             for (var i = 0; i < this.Positions(part).Length; i++)
             {
-                if (this.PlaceOrigin(this.Positions(part)[i]) is not { } meet || (meet.Operands.Count < 2 && meet.Projection is null))
+                if (this.PlaceOrigin(this.Positions(part)[i]) is not { Operands.Count: > 1 } meet)
                 {
                     continue;
                 }
@@ -397,22 +387,22 @@ public sealed partial class Binding
                 var slots = new List<short>();
                 foreach (var slot in this.StoredPositions(type, own, index, part, []).Of(i))
                 {
-                    if (slot >= 0 && this.PlaceOrigin(this.Positions(type)[slot]) is { Kind: not OriginKind.Static } origin && node(origin) is >= 0 and var at && !slots.Contains(at))
+                    if (slot >= 0 && this.PlaceOrigin(this.Positions(type)[slot]) is { Kind: not OriginKind.Static } origin && node(origin) is >= 0 and var filled && !slots.Contains(filled))
                     {
-                        slots.Add(at);
+                        slots.Add(filled);
                     }
                 }
 
-                if (slots.Count > (meet.Projection is null ? 1 : 0) && node(meet) is >= 0 and var stored && !slots.Contains(stored))
+                if (slots.Count > 1 && node(meet) is >= 0 and var at && !slots.Contains(at))
                 {
-                    meets.Add(new(stored, [.. slots]));
+                    meets.Add(new(at, [.. slots]));
                 }
             }
 
             Walk(part, depth);
         }
 
-        bool Few(BoundType type) => this.Positions(type).Length < (type.HasAbstractPart ? 1 : 2);
+        bool Few(BoundType type) => this.Positions(type).Length < 2;
     }
 
     // The Origin at a position: the one that stands there, or the owned atom of the abstract part; null where the Type names none.
@@ -596,11 +586,10 @@ public sealed partial class Binding
             One(type);
             foreach (var (origin, place) in Places(type))
             {
-                var stored = !ReferenceEquals(this.PlaceOrigin(place), origin);
-                var hidden = stored ? origin.OwnedType : place.Hidden;
-                if ((!stored || Own(origin)) && Given(hidden) is var given && formed)
+                var hidden = place.Hidden;
+                if (Given(hidden) is var given && formed)
                 {
-                    var keeps = own && Keeps(place, result) && (result || !copies.Copied(place with { Hidden = Given(place.Hidden) }));
+                    var keeps = own && Keeps(place, result) && (result || !copies.Copied(place with { Hidden = given }));
                     if (Own(origin))
                     {
                         var pairs = new List<FlowPair>(); // Of a part, what stands at each same place; of a pair layer's own Origin, which has no part, what the whole Type has there.
@@ -612,14 +601,7 @@ public sealed partial class Binding
                             this.Pair(there, form, OriginVariance.Covariant, pairs);
                         }
 
-                        var inside = new List<FlowPair>(); // A stored part stands in what the call gives for the part around it, which an identity makes one with its form.
-                        if (own && stored && Given(place.Hidden) is { } whole && Given(Formed(place.Hidden!)) is { } its)
-                        {
-                            this.Pair(whole, its, OriginVariance.Invariant, inside);
-                        }
-
-                        pairs.FindAll(x => names.Contains(x.Right))
-                            .ForEach(x => ways.Bring(Key(x.Right), keeps, stored ? inside.FindAll(y => ReferenceEquals(y.Right, x.Left)).ConvertAll(static y => y.Left) : [x.Left]));
+                        pairs.FindAll(x => names.Contains(x.Right)).ForEach(x => ways.Bring(Key(x.Right), keeps, [x.Left]));
                         continue;
                     }
 
@@ -717,52 +699,20 @@ public sealed partial class Binding
             bool Chosen(BoundOrigin x) => this.OwnParameters(callable.Member, x) is not null || this.Chooses(x, callable.Binder, callable.Signature.Binder);
         }
 
-        // Each place of a Type of the declaration with the Origin there. A projection that a declared Type stores (AddStoredMeets) stands where its slots do, in one step or several, also where
-        // that Type is the form of a part of the requirement's own.
+        // Each place of a Type of the declaration with the Origin there.
         List<(BoundOrigin Origin, OriginPlace Place)> Places(BoundType type)
         {
-            var (places, origins, meets, inside) = (new List<(BoundOrigin, OriginPlace)>(), new List<BoundOrigin>(), new List<StoredMeet>(), new Dictionary<short, short[]>());
-            this.AddStoredMeets(type, Numbered, meets);
+            var places = new List<(BoundOrigin, OriginPlace)>();
             foreach (var place in this.Positions(type).ToArray())
             {
-                List<short> there = this.PlaceOrigin(place) is { } origin ? [Numbered(origin)] : [];
-                for (var i = 0; i < there.Count; i++)
+                if (this.PlaceOrigin(place) is { } origin)
                 {
-                    places.Add((origins[there[i]], place));
-                    var slots = Inside(there[i]);
-                    there.AddRange(meets.Where(x => origins[x.Node].Projection is not null && x.Slots.Intersect(slots).Any()).Select(static x => x.Node).Except(there).ToArray());
+                    places.Add((origin, place));
                 }
             }
 
             formed &= !this.PastPositionLimit(type);
             return places;
-
-            // An Origin of the Type with those of its form, whose stored parts are read once.
-            short[] Inside(short node)
-            {
-                if (inside.TryGetValue(node, out var slots))
-                {
-                    return slots;
-                }
-
-                if (Own(origins[node]) && origins[node].OwnedType is { } part && Formed(part) is { IsAbstractType: false } form)
-                {
-                    this.AddStoredMeets(form, Numbered, meets);
-                    return inside[node] = [node, .. this.PlaceOrigins(form).Select(Numbered)];
-                }
-
-                return inside[node] = [node];
-            }
-
-            short Numbered(BoundOrigin origin)
-            {
-                if (!origins.Contains(origin))
-                {
-                    origins.Add(origin);
-                }
-
-                return (short)origins.IndexOf(origin);
-            }
         }
 
         // Each name that stands in a Type of the declaration, at each place of what the call gives for it, with the place that the Type has above it.
@@ -950,22 +900,17 @@ public sealed partial class Binding
         }
     }
 
-    // The closure of the edges between the nodes `at`, into the graph's rows; and that of the premises alone, where an edge is none.
+    // The closure of the edges between the nodes `at`, into the graph's rows; and into its proofs, where an edge moves nothing.
     // SPEC 15.6.4: what an identity proves of a Type that a call gives for a parameter (`given`; null for no such parameter), or 15.2.3 of what a reference stores, moves nothing there: a value goes
     // from the one to the other as the declared signature relates the two (ClausePlaces).
     private void Relate(OriginPremiseClosure closure, int[] at, ContractFlow flow, Predicate<BoundOrigin>? given)
     {
-        var way = OriginPremiseRules.Of(OriginPremiseRule.Way);
         var called = Array.ConvertAll(flow.Origins.ToArray(), x => given?.Invoke(x) == true);
         Close(default, (from, to) => flow.Relate(from, called[from] || called[to] ? from : to));
         if (Array.IndexOf(called, true) >= 0)
         {
             Close(OriginPremiseRules.Of(OriginPremiseRule.Identity).With(OriginPremiseRule.Associated), flow.Relate);
-            Close(way, flow.Prove);
-        }
-        else if (closure.HasEdges(way))
-        {
-            Close(way, flow.Prove);
+            Close(default, flow.Prove);
         }
 
         if (flow.Links is not null)
@@ -978,7 +923,6 @@ public sealed partial class Binding
             for (var to = 0; to < at.Length; to++)
             {
                 closure.Close(at[to], -1, new(BorrowPattern.All), excluded);
-                this.OriginProofMetrics?.ContractClosure();
                 for (var from = 0; from < at.Length; from++)
                 {
                     if (closure.Reached(at[from]))
@@ -1692,7 +1636,7 @@ internal sealed class ContractFlow
     private readonly ulong[] ways; // Rows.
     private readonly (short Input, short Position, bool Many)[] exclusive;
     private readonly List<ulong> unseen = new(); // StatedUnseen.
-    private ulong[] proofs; // Proven's rows: `ways` where every edge is a premise.
+    private ulong[] proofs; // Proven's rows: `ways` where every premise moves a Loan.
 
     /// <summary>Initializes a new instance of the <see cref="ContractFlow"/> class, whose nodes relate to none but themselves.</summary>
     /// <param name="types">The Type of each input, then the result's.</param>
@@ -1720,8 +1664,7 @@ internal sealed class ContractFlow
     /// <summary>Gets the number of inputs.</summary>
     internal int Inputs => Math.Max(this.starts.Length - 2, 0);
 
-    /// <summary>Gets, for each node, those at which a Loan at it may stand by the declarations alone: what it is proven to outlive, and what a Type stores at it
-    /// (<see cref="OriginPremiseRule.Way"/>).</summary>
+    /// <summary>Gets, for each node, those at which a Loan at it may stand by the declarations alone.</summary>
     internal ReadOnlySpan<ulong> Rows => this.ways;
 
     /// <summary>Gets the number of words that an entry of <see cref="StatedUnseen"/> has, three times a bit for each node.</summary>
@@ -1897,7 +1840,7 @@ internal sealed class ContractFlow
         }
     }
 
-    /// <summary>Says that one node outlives another, of a graph with an edge that is no premise: every such pair is said so then, a node and itself too.</summary>
+    /// <summary>Says that one node outlives another, of a graph with a premise that moves nothing: every such pair is said so then, a node and itself too.</summary>
     /// <param name="from">The node that outlives.</param>
     /// <param name="to">The node outlived.</param>
     internal void Prove(int from, int to)
