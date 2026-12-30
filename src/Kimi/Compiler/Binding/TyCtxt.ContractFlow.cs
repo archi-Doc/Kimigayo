@@ -483,8 +483,8 @@ internal sealed partial class TyCtxt
                         this.AddRunning(types, view);
                     }
 
-                    var open = erased && types is not null && (!types.Types.IsEmpty || Binding.StatesClauses(types)) ? this.AsStated(this.AsDeclared(callee, types.Self, types.Declaring)) : null;
-                    var named = open is null ? default : this.InstanceView(declaration, this.Declared(callee), open, key.View);
+                    var open = erased && types is not null && (!types.Types.IsEmpty || Binding.StatesClauses(types)) ? this.AsDeclared(callee, types.Self, types.Declaring) : null;
+                    var named = open is null ? default : this.InstanceView(declaration, this.Declared(callee), this.AsStated(open), key.View);
                     var own = erased ? this.StatedIn(declaration, binding.ConstraintScope(declaration), types, view) : null; // Null: what its clauses hand is not known, so its own Type parameters, and each Origin that they name (FormContract), are of its group.
                     foreach (var clause in own ?? [])
                     {
@@ -496,7 +496,7 @@ internal sealed partial class TyCtxt
                     }
 
                     Binding.HandedCallable? itself = erased ? this.Unseen(inputs, result, Binding.OriginBinder(declaration), value: null) with { Member = own is null ? null : types } : null;
-                    itself = itself is { Member: not null } given && open is not null ? binding.WithWays(given, this.AsDeclared(given) with { Member = open }, this.StatedOf(declaration, open, named), named, view) : itself;
+                    itself = itself is { Member: not null } given && open is not null ? binding.WithWays(given, this.AsDeclared(given), this.StatedOf(declaration, open, named), named, view) : itself;
                     if (itself is { Ways: { } ways })
                     {
                         ways.Handed = this.retentionBounds.Count;
@@ -513,8 +513,8 @@ internal sealed partial class TyCtxt
         return flow;
     }
 
-    // SPEC 8.2.3, 15.6.4: the instance of a body that no one sees. It was written for the declared names, so a Type parameter, its own or its Contract's, that a clause makes one with a
-    // projection has that Type, whatever name the call has for it. One may stand in another's, so each is given as often as there are parameters.
+    // SPEC 8.2.3, 15.6.4: an instance of a body that no one sees, as its clauses state it. The body was written for the declared names, so a Type parameter that a clause makes one with a projection
+    // (Binding.StatedProjections) has that Type, whatever name the call has for it. One may stand in another's, so each is given as often as there are parameters.
     private Subst AsStated(Subst types)
     {
         var (holder, declared) = (types.Declaring, this.AsDeclared(types.Target, null, null));
