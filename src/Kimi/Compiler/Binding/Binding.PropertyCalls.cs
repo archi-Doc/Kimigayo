@@ -271,6 +271,13 @@ public sealed partial class Binding
         HirTables.WriteSymbol(call.Method!, HirTables.Symbol(function)); // The accessor call's own name (above).
         this.CompleteUntyped(call.Method!);
 
+        // SPEC 11.5, 12.7, 15.6.4 step 1: an accessor's call opens its receiver's Origins as a method's does.
+        if (requirement is null && this.SelectedOccurrence(call, declaringType, HirTables.Symbol(function)!) is var opened && !ReferenceEquals(opened, declaringType))
+        {
+            declaringType = opened;
+            result = Signature(declaredResult)!;
+        }
+
         BoundArgumentOperation receiverOperation = default;
         if (accessor.Receiver is { } declaredReceiver && Signature(declaredReceiver) is { } required)
         {
@@ -384,7 +391,9 @@ public sealed partial class Binding
             };
             this.JudgeSelectedCall(call, solution, operations.AsSpan(judged, count + 1 - judged), []);
             this.RequireResultPremises(function, result, call, SubstitutionOf(function, declaringType, default, default)); // SPEC 15.6.1, 15.6.4 step 3: the getter's result premises.
+            this.BoundOccurrence(declaringType, scope, call);
             this.FixCallRegions(call, result, declaringType, operations.AsSpan(0, count), []);
+            this.OweOccurrence(declaringType, scope, call);
             this.OweMemberEvidence(accessor.Property.Symbol, default, declaringType, scope, node); // SPEC 8.8.2: a conditional Property's read or write.
             this.AddSynthesizedCall(node, call); // SPEC 11.3, 15.6.4 step 3: its Types' formation, judged as every call's, at the use (Check).
             Complete(call, result);
