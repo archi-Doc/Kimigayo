@@ -695,6 +695,7 @@ public sealed partial class Binding
                     if (actual is not null && resultType is not null &&
                         !this.FitsValueAt(actual, resultType, jump.Expression ?? jump, out var failure))
                     {
+                        this.HandErasure((actual, this.ClassForm(resultType, scope, out _)), (actual, resultType)); // The operand was bound at the result's form (BindAndAdaptNode).
                         this.FailMismatch(jump, jump.Expression ?? jump, actual, resultType, failure); // A rested result rests the operand.
                     }
                 }

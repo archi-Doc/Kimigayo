@@ -192,12 +192,13 @@ public sealed partial class Binding
     private bool RestsOnErasure(Koto node, BoundType actual, BoundType expected)
         => this.RecordedFailure(node) == BindingRequirement.Unsupported && IsErasure(actual, expected);
 
-    // SPEC 10.7, 15.3.7: the whole-contract comparison ContractFits judges, its required signature opened (OpenedSignature), without an
+    // SPEC 10.7, 15.3.7: the whole-contract comparison ContractFits judges, its required signature read at `use` as the
+    // implementation's is (CallableContractType; SPEC 8.2.3) and opened (OpenedSignature), without an
     // implementation signature (it solves the implementation's Origins itself): every proof, its solve's too, assumes the required
     // signature's own well-formedness (the owner's (a)), and `rows` is the sink of the reader that builds it (CallableInstance.Rows; null: a
     // region conjunct is not proven).
-    private CallableInstance ContractComparison(BoundType required, List<BindingObligation>? rows, BoundType? actual = null)
-        => new(this.OpenedSignature(required, null), required.Binder, null) { Rows = rows, Supplies = this.Supplies(required, rows, actual) };
+    private CallableInstance ContractComparison(BoundType required, Koto use, List<BindingObligation>? rows, BoundType? actual = null)
+        => new(this.OpenedSignature(this.CallableContractType(required, this.ConstraintScope(use)), null), required.Binder, null) { Rows = rows, Supplies = this.Supplies(required, rows, actual) };
 
     // SPEC 7.7.4: a concrete Closure or Function Item converts to an expected common Function Type when its minimum receiver is Shared, its
     // contract fits under its conditions (DefinitionContractFits), its environment is Owned and its result contract does not
@@ -263,7 +264,7 @@ public sealed partial class Binding
         this.unformedWrites = unformedMark; // An Item that no case of its split fits fails by itself (ItemSignatureFits).
         OwnedFact owned = default;
         var independence = ConstraintProof.Proven;
-        var shape = signature is null || (!TyCtxt.StorageMatches(expected, signature) && failure.Kind != ComparisonFailureKind.Constraint); // A fit may adapt past a storage difference; a clause is owed once the members fit (Owe).
+        var shape = signature is null || (!fits && failure.Kind != ComparisonFailureKind.Constraint && !this.SameStructuralPart(expected, signature, node, this.ConstraintScope(node), out _)); // A clause is owed once the members fit (Owe).
         var proof = signature is null ? ConstraintProof.Refuted : contract.Proof;
         var held = this.readsUnboundedRegion;
         this.readsUnboundedRegion = false;

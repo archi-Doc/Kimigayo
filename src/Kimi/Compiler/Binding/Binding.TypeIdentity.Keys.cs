@@ -136,11 +136,11 @@ public sealed partial class Binding
     // - Readers (closed; ArchitectureRulesTest "Readers of a class's form"): the one intake of each judgment SPEC states over identical
     //   Types. J1, a proposition's identity (8.3.1): NormalizedForm (NormalizeProofConstraint's subject, required Type, Contract
     //   reference) and the Contract judge's entry ProveConformance (subject after MemberOf, Contract reference). J3, the Type relation at a use: the relation
-    //   walk's root with a use (RelationWalk.Fits), CallableContractType (a call's signature, an input at its adaptation, AdaptInput, and a stored part as a
+    //   walk's root with a use (RelationWalk.Fits), CallableContractType (a call's signature, a whole comparison's required one, an input at its adaptation, AdaptInput, and a stored part as a
     //   body in the use's scope reads it: PartTypeIn, a Case payload's pattern included; PLAN G2644), and a failed fit's record (RecordMismatch: its
     //   structure gate and Origin search read the pair the walk compared, F's C2 ruling 307 (2)). J4, a slot's bindings agree (10.8 Solving): Infer's
     //   bound-slot branch, in SlotFrame.View. (ii), a use's binding input: BindAndAdaptNode (the expected and the bound Type, BU-72),
-    //   BindVariableCore, a conversion's written target (BindConversionTarget: a Type target, a typed borrow's, @wrap's and @bits' U;
+    //   BindVariableCore, a transfer's failed operand (the pair its erasure was judged at, HandErasure), a conversion's written target (BindConversionTarget: a Type target, a typed borrow's, @wrap's and @bits' U;
     //   PLAN G1240), a join's common-Type sources (SelectCommonType's intake; PLAN G1226) and a captured binding
     //   (AcquiredType, through CallableContractType: SPEC 7.7.2, an entry `x` is the initializer of `let x = x`). The
     //   inline walk (VisitInlineProjection, SPEC 6.2) reads a by-value projection's form in the walking node's scope, a judgment of that
@@ -157,9 +157,9 @@ public sealed partial class Binding
     //   (CompareCallableContracts). J2, the
     //   identity proposition, reads the classes (IdentityProven, among
     //   others ResolveAssociated's candidate agreement), no form. Every comparison of identical Types whose inputs are formed is one of
-    //   J1-J4; one input is not formed: an anonymous function's written header Types, which the unifier's decomposition, Infer's
-    //   TargetProjection and array-length-hole branches and 10.7's fixed parts compare as written (open issue D-779, PLAN G999:
-    //   rv.hd-dec). Any other reader compares Types as written.
+    //   J1-J4; one input is not formed: an anonymous function's written header Types, which the unifier's decomposition and Infer's
+    //   TargetProjection and array-length-hole branches compare as written (open issue D-779, PLAN G999: rv.hd-dec). Any other reader
+    //   compares Types as written.
     // - Readings: each judgment reads its pair formed in its one view (J1's request and facts, J3's two sides, J4's binding and
     //   evidence); Enumerate's row (2) Contract references are not formed (SupplyOf reads with normalize off: the producer rule
     //   below) and meet J1's formed request through J2 (RowsRefine: IdentityClasses.Same in the request's classes, R7-C2c3 P4),
@@ -232,6 +232,13 @@ public sealed partial class Binding
             try
             {
                 formed = this.FormParts(member, classes);
+                if (classes.Worst != IdentityClasses.One && classes.Target(type) is { IsAbstractType: false } written &&
+                    this.FormParts(written, classes) is var own && !own.Components.SequenceEqual(formed.Components))
+                {
+                    // SPEC 8.2.3, Compared attributes: a part whose Origins are not proven equal to the Member's part's is of an erroneous class, which leaves
+                    // each as written. A constructed Type over such a part keeps its own, so no value is given a Type that its parts do not have.
+                    formed = own;
+                }
             }
             finally
             {
