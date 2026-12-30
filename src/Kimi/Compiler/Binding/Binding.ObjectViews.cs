@@ -222,18 +222,8 @@ public sealed partial class Binding
     private BoundType? ObjectUpcastResult(ConversionKoto conversion, BindingScope scope, BoundType actual, BoundType target)
     {
         BoundType result;
-        if (target.HandleMode is { } targetMode)
+        if (target.HandleMode is not null)
         {
-            if (actual.HandleMode is not { } actualMode || actualMode != targetMode)
-            {
-                return this.FailMismatch(conversion, conversion, actual, target, ComparisonFailure.Shape);
-            }
-
-            if (HirTables.Symbol(KotoHelper.UnwrapParentheses(conversion.Left))?.Kind == BindingSymbolKind.PatternCandidate)
-            {
-                return this.Record(conversion, BindingRequirement.InvalidAssignment, []);
-            }
-
             if (this.IsBarePlace(conversion.Left) && this.ProveCopy(actual, this.ConstraintScope(conversion), conversion) is not ConstraintProof.Proven and var copyProof)
             {
                 return this.ProofRestsOnLimit(conversion, copyProof) ? null : this.FailAcquisition(conversion, BindingRequirement.TransferRequired, conversion.Left);
