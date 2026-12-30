@@ -26,6 +26,9 @@ public class AbstractLayerTest
         "func turnE<T>(k: ref/T, x: Cell<T.Element>{origin w}) -> Desk<T.Element>{w}\n    T is Holder\n    return Desk.init(x@move)\n" +
         "func turnL<T>(k: ref{origin a}/T, x: Cell<T.Lent{a}>{origin w}) -> Desk<T.Lent{a}>{w}\n    T is Lender\n    return Desk.init(x@move)\n";
 
+    private const string Stored = "struct P<s/W> {origin q}\n    public let n: Option<s{q}/Box>\n    public init(k: ref{q}/i32) => self.n = .None\n" +
+        "struct It<s/W> {origin q}\n    Self is Holder\n    associate Element is s{q}/Box\n    public init(k: ref{q}/i32) => ()\nfunc two<s/W>(m: s/W, o: Option<s{origin w}/Box>) -> i32 => 0\n";
+
     // One body for each abstract Type T. The layers of an Entry hold q, the Loan of `c`, which `s{q}/Box` names (15.6.5): the Entry is used
     // before the write of `c` or after it, and is returned with the caller's Loan or with a local's. Its slot fits `s/Box` beside a T, not
     // beside the Entry of another Type Y, and a written `Entry<T>` takes a T and no `ref/T`.
@@ -88,8 +91,7 @@ public class AbstractLayerTest
     [InlineData("4-h8", "func res<t/U>(m: t/U, k: ref{origin j}/i32) -> Option<It<U>{j}.Element>\n    t is owner or ref\n    return .None\nfunc call(a: i32) -> i32\n    let o: Option<Box> = res(a@ref, a@ref)\n    return 0\n()", "")]
     [InlineData("4-h8-i", "func res<t/U>(m: t/U, k: ref{origin j}/i32) -> Option<It<U>{j}.Element>\n    t is owner or ref\n    return .None\nfunc call(a: i32) -> i32\n    let o: Option<bool> = res(a@ref, a@ref)\n    return 0\n()", "NoApplicableOverload_Kd: let o: Option<bool> = res(a@ref, a@ref)")]
     public void ALayerOverAnAbstractTypeIsStoredAndNamed(string form, string program, string records)
-        => CompilationTestHelper.AssertRecordsAtLines(form, Layered + Associated + "struct P<s/W> {origin q}\n    public let n: Option<s{q}/Box>\n    public init(k: ref{q}/i32) => self.n = .None\n" +
-            "struct It<s/W> {origin q}\n    Self is Holder\n    associate Element is s{q}/Box\n    public init(k: ref{q}/i32) => ()\nfunc two<s/W>(m: s/W, o: Option<s{origin w}/Box>) -> i32 => 0\n" + program, records);
+        => CompilationTestHelper.AssertRecordsAtLines(form, Layered + Associated + Stored + program, records);
 
     // A message names the layer by the Type that its caller wrote, without the Origins that no use of it can write.
     [Theory]
@@ -106,11 +108,14 @@ public class AbstractLayerTest
     // Each instance forms its layer from what the abstract Type is there: Box at i32, `ref/Box` at `ref/i32`; the writes after the last use are valid.
     [Fact]
     public void ALayerOverAnAbstractTypeExecutes()
-        => ScalarEmissionTest.EmitFixture("AbstractLayer", Layered + Associated + Turn +
+    {
+        const string Program = Layered + Associated + Turn +
             "func label<t/U>(like: t/U, x: U) -> i32\n    t is owner or ref\n    var c = 2\n    let e = Entry.init(x@move, c@ref)\n    let r = use(e@move)\n    c = 3\n    return r + c\n" +
             "func item<T>(k: ref/T, x: T.Element, c: ref/i32) -> T.Element\n    T is Holder\n    return Entry.init(x@move, c).item@move\n" +
             "public func main()\n    let i = 5\n    var b = Box.init(8)\n    let p: Option<i32> = .None\n    let q: Option<ref/(ref/i32)> = .None\n    let num = Num.init()\n    let look = Look.init(i@ref)\n    let seen = Seen.init(3)\n" +
             "    let d = turnU(p@move, Cell.init(6, Box.init(7)))\n    let e = turnU(q@move, Cell.init(i@ref, b@ref))\n    let f = turnE(num@ref, Cell.init(6, Box.init(10)))\n    let g = turnE(look@ref, Cell.init(i@ref, b@ref))\n    let h = turnL(seen@ref, Cell.init(seen@ref.lend(), b@ref))\n" +
             "    Console.writeLine(\"\\(d.cell.box.v) \\(d.cell.item) \\(e.cell.box.v) \\(e.cell.item@follow) \\(f.cell.box.v) \\(g.cell.box.v) \\(h.cell.box.v) \\(h.cell.item@follow)\")\n" +
-            "    b = Box.init(9)\n    Console.writeLine(\"\\(b.v) \\(label(5, 6)) \\(label(i@ref, 6)) \\(item(num@ref, 11, i@ref)) \\(item(look@ref, i@ref, i@ref)@follow)\")\n", "7 6 8 5 10 8 8 3\n9 4 4 11 5\n");
+            "    b = Box.init(9)\n    Console.writeLine(\"\\(b.v) \\(label(5, 6)) \\(label(i@ref, 6)) \\(item(num@ref, 11, i@ref)) \\(item(look@ref, i@ref, i@ref)@follow)\")\n";
+        ScalarEmissionTest.EmitFixture("AbstractLayer", Program, "7 6 8 5 10 8 8 3\n9 4 4 11 5\n");
+    }
 }

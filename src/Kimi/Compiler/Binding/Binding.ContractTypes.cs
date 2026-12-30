@@ -377,12 +377,13 @@ public sealed partial class Binding
                 completion = Meet(completion, read);
                 if (!ReferenceEquals(stands, selected))
                 {
-                    result = result.Kind switch
+                    var formed = result.Kind switch
                     {
                         BoundTypeKind.TargetProjection => this.DirectTarget(stands),
                         BoundTypeKind.SemanticsApplication => this.ApplySemantics(stands, result.Components[0], result.Origin),
                         _ => this.FamilyUnder(result, type.Symbol!, stands),
-                    } ?? result;
+                    };
+                    result = formed ?? result;
                 }
             }
 

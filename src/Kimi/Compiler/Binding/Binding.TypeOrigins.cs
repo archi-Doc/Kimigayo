@@ -200,6 +200,18 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 8.1.1, 8.1.2: what a part is an occurrence of: a made target (TyCtxt.TargetOf) of a projection is one of the projection, which an instance
+    // can make an owner Type, its own target; the target of a parameter names its slot already (BindingSymbol.Root).
+    private static BoundType OccurrenceOf(BoundType type)
+    {
+        while (type.Targeted is { Kind: not BoundTypeKind.Parameter } whole)
+        {
+            type = whole;
+        }
+
+        return type;
+    }
+
     private BoundType WithOrigins(BoundType type, BoundOrigin? origin, ReadOnlySpan<BoundOrigin> arguments)
         => type.Kind == BoundTypeKind.SemanticsAdaptation ? this.TransformFamily(type, FamilyTransform.Origin, origin)!
             : this.types.Rebuild(type, (BoundType[])type.Components, origin, arguments);
@@ -877,18 +889,6 @@ public sealed partial class Binding
         static PositionLayers? Nested(PositionLayers own, PositionLayers? slot)
             => slot is not { } reached ? own : (reached & ~BehindRaw) == PositionLayers.None ? null
                 : Under(own, AtSlot(reached)) is var at && OriginPlace.Holds(at) ? at : at & Signed;
-    }
-
-    // SPEC 8.1.1, 8.1.2: what a part is an occurrence of: a made target (TyCtxt.TargetOf) of a projection is one of the projection, which an instance
-    // can make an owner Type, its own target; the target of a parameter names its slot already (BindingSymbol.Root).
-    private static BoundType OccurrenceOf(BoundType type)
-    {
-        while (type.Targeted is { Kind: not BoundTypeKind.Parameter } whole)
-        {
-            type = whole;
-        }
-
-        return type;
     }
 
     // A part's own layer, reached by one edge of the walk: its occurrence of a slot and its Origin (G1466b). Each edge walks it, revisits
