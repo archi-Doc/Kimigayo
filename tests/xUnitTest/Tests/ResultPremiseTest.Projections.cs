@@ -23,6 +23,7 @@ public partial class ResultPremiseTest
     [InlineData("a result", "func h(x: ref{origin p}/i32, y: ref{origin q}/i32) -> (Option<ref{q}/i32>, Option<Win{a: p, b: q}.(Src).Item>) => (.Some(x), .None)\n", "h(x, y).0")]
     [InlineData("a method", "", "k.take(.None)", "k", "    public func take(self: uniq/Self, w: Option<Win{a: p, b: q}.(Src).Item>) -> Option<ref{q}/i32> => self.x\n")]
     [InlineData("a computed Property", "", "k.got.1", "k", "    public computed got: (Option<Win{a: p, b: q}.(Src).Item>, Option<ref{q}/i32>)\n        get() => (.None, self.x)\n")]
+    [InlineData("a layer in a computed Property", "", "k.got.1", "k", "    public computed got: (Option<Slice<ref{p}/i32>{q}.(Indexable<isize>).Element>, Option<ref{q}/i32>)\n        get() => (.None, self.x)\n")]
     [InlineData("a requirement", "contract Op\n    func h(self: ref/Self, x: ref{origin p}/i32, y: ref{origin q}/i32, w: Option<Win{a: p, b: q}.(Src).Item>) -> Option<ref{q}/i32>\nstruct Pl\n    Self is Op\n    public init() => ()\n    public func h(self: ref/Self, x: ref{origin p}/i32, y: ref{origin q}/i32, w: Option<Win{a: p, b: q}.(Src).Item>) -> Option<ref{q}/i32> => .Some(x)\n", "Pl.init().h(x, y, .None)")]
     public void AWrittenProjectionIsAPremiseOfItsSignature(string form, string declared, string use, string? at = null, string member = "")
     {
@@ -31,6 +32,21 @@ public partial class ResultPremiseTest
             var source = Projections + "struct Hold {origin p, origin q}\n    public let x: Option<ref{p}/i32>\n    public let y: Option<ref{q}/i32>\n    public init()\n        self.x = .None\n        self.y = .None\n" + member + declared +
                 $"func c(k: uniq/Hold{{p: s, q: t}}, x: ref{{origin s}}/i32, y: ref{{origin t}}/i32) -> Option<ref{{t}}/i32>\n{given}    return {use}\n";
             OriginRelationDiagnosticTest.AssertRecords($"{form} {given}", source, given.Length != 0 ? string.Empty : $"UnprovenOriginRelation_Kd {at ?? use}", null);
+        }
+    }
+
+    // SPEC 11.4, 15.3.4, 15.6.1: a computed Property's header is its getter's result, so a clause of the getter holds there too: a nested result, which is proven
+    // where it is written, rests on it. The relation the wrong way round, or stated by nobody, proves none.
+    [Theory]
+    [InlineData("            p outlives q\n", "")]
+    [InlineData("            q outlives p\n", "UnprovenOriginRelation_Kd Slice<ref{p}/i32>{q}")]
+    [InlineData("", "UnprovenOriginRelation_Kd Slice<ref{p}/i32>{q}")]
+    public void AHeaderHasTheClausesOfItsGetter(string clause, string records)
+    {
+        foreach (var written in new[] { "Slice<ref{p}/i32>{q}", "Slice<ref{p}/i32>{q}.(Indexable<isize>).Element" })
+        {
+            OriginRelationDiagnosticTest.AssertRecords(written, $"struct Hold {{origin p, origin q}}\n    public let x: Option<ref{{p}}/i32>\n    public let y: Option<ref{{q}}/i32>\n    public init()\n        self.x = .None\n        self.y = .None\n" +
+                $"    public computed got: Option<() -> {written}>\n        get()\n{clause}            return .None\n", records, null);
         }
     }
 
@@ -65,8 +81,8 @@ public partial class ResultPremiseTest
     public void AProjectionsRelationIsNoChoiceOfItsUse(string form, string declared, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, Projections + declared, records, null);
 
-    // SPEC 23.1.2: a subject's failed Constraint is its own node's one record, wherever the projection stands; a nested signature's input supplies what the
-    // projection beside it needs (15.6.1), and the struct or enum publishes it (15.3.2).
+    // SPEC 23.1.2: a subject's failed Constraint is its own node's one record, wherever the projection stands. A nested signature whose inputs write the Type
+    // that relates the Origins beside the projection is well formed as a declaration (15.6.1).
     [Theory]
     [InlineData("a Field", "struct D<T>\n    public let c: Option<Px<Need<T>>.(Src).Item>\n    public init() => self.c = .None\n", "UnprovenConstraint_Kd Need<T>")]
     [InlineData("a Case", "enum D<T>\n    One(Option<Px<Need<T>>.(Src).Item>)\n    Two\n", "UnprovenConstraint_Kd Need<T>")]

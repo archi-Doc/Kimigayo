@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using Kimi.Compiler;
 using Xunit;
 
 namespace XunitTest;
@@ -25,7 +26,19 @@ public partial class AssociatedOriginDomainTest
         {
             var source = Related + "func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> S.(C).Item{a, b}\n" + relation + "    return y\n" +
                 "func g(x: ref{origin p}/i32, y: ref{origin q}/i32) -> ref{q}/i32\n" + given + "    return f(x, y)";
-            ResultPremiseTest.AssertRecords(source + "\npublic func main() => ()\n", given.Length != 0 ? string.Empty : "UnprovenOriginRelation_Kd@f(x, y)");
+            source += "\npublic func main() => ()\n";
+            string[] records = given.Length != 0 ? [] : ["UnprovenOriginRelation_Kd f(x, y)"];
+            var c = MinimalEmissionTest.Analyze(source);
+            Assert.Equal(records, Records(c));
+            c.Bind(); // Bound again, the premises are stated again.
+            c.Analyze();
+            Assert.Equal(records, Records(c));
+        }
+
+        static string[] Records(Compilation c)
+        {
+            Assert.True(c.Binding.Result.IsComplete);
+            return [.. c.Problems.Select(x => $"{x.Code} {c.SyntaxOf(x.Subject)}")];
         }
     }
 
