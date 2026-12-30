@@ -25,6 +25,22 @@ public partial class OriginRedesignTest
     private const string ItemWithLength = "struct G<T>\n    public var n: i32 = 0\n    public func put3<U, length N>(self: ref/Self, u: ref/U, a: ref/[N of U], gi: ref/G<i32>, gu: ref/G<U>, n: ref/i32, a2: ref/[2 of i32])\n        let g = G<U>.put3<i32, 2>\n";
     private const string ItemInNestedType = "struct O<T>\n    public struct G\n        public var n: i32 = 0\n        public func put2<U>(self: ref/Self, u: ref/U, gi: ref/O<i32>.G, gu: ref/O<U>.G, n: ref/i32)\n            let g = O<U>.G.put2<i32>\n";
     private const string ItemOfOriginType = "struct H<T> {origin a}\n    let v: ref{a}/i32\n    public func put2<U>(self: ref/Self, u: ref/U, hi: ref/H<i32>, hu: ref/H<U>, n: ref/i32)\n        let g = H<U>.put2<i32>\n";
+    private const string NestedInputs =
+        "func greet(name: Option<ref/string>)\n    match name\n        .Some(let n) => Console.writeLine(\"hello \\(n@follow)\")\n        .None => Console.writeLine(\"hello guest\")\n" +
+        "func total(prices: ref/Array<ref/i32>) -> i32\n    var sum = 0\n    for price in prices@follow => sum += price@follow@follow\n    return sum\n" +
+        "func area(size: (ref/i32, ref/i32)) -> i32 => size.0@follow * size.1@follow\n" +
+        "contract Sink\n    func take(self: uniq/Self, item: Option<ref/i32>)\n" +
+        "struct Cart\n    Self is Sink\n    public var sum: i32 = 0\n    public init() => ()\n    public func take(self: uniq/Self, item: Option<ref/i32>)\n        match item\n            .Some(let v) => self.sum += v@follow\n            .None => self.sum += 100\n" +
+        "func fill<S>(sink: uniq/S, item: Option<ref/i32>)\n    S is Sink\n    sink.take(item)\n    sink.take(.None)\n" +
+        "open struct Shape\n    public init() => ()\n    public virtual func size(self: objref/Self, at: Option<ref/i32>) -> i32 => 0\n" +
+        "struct Circle : Shape\n    public init() : base() => ()\n    override func size(self: objref/Self, at: Option<ref/i32>) -> i32\n        return match at\n            .Some(let v) => v@follow * 3\n            .None => 1\n" +
+        "func sizeOf(s: objref/Shape, at: Option<ref/i32>) -> i32 => s.size(at)\n" +
+        "func right<T>(a: T, b: T) -> T => a@move\nspecialize func right<ref/i32>(a: ref/i32, b: ref/i32) -> ref/i32 => b\n" +
+        "func count<T>(x: ref/T) -> isize => 0\nspecialize func count<Array<ref/i32>>(x: ref/Array<ref/i32>) -> isize => x.length\n" +
+        "func told<T>(x: T, f: (T) -> i32) -> i32 => f(x@move)\nspecialize func told<ref/i32>(x: ref/i32, f: (ref/i32) -> i32) -> i32 => f(x) + 1\nfunc twice(x: ref/i32) -> i32 => x@follow * 2\n" +
+        "public func main()\n    let user = \"Mia\"\n    greet(.Some(user@ref))\n    greet(.None)\n    let tea: i32 = 3\n    let list: Array<ref/i32> = [tea@ref, tea@ref]\n    do\n        let rice: i32 = 7\n" +
+        "        var cart = Cart.init()\n        fill(cart@uniq, .Some(rice@ref))\n        let circle: obj/Circle = Circle.init()@obj\n" +
+        "        Console.writeLine(\"\\(total(list@ref)) \\(area((tea@ref, rice@ref))) \\(cart.sum) \\(sizeOf(circle@objref/Shape, .Some(tea@ref))) \\(right(tea@ref, rice@ref)) \\(count(list@ref)) \\(told(rice@ref, twice))\")\n";
 
     [Theory]
     [InlineData("struct V<T> {origin source}\n    struct Inner\n        let value: ref{source}/T")]
@@ -280,24 +296,7 @@ public partial class OriginRedesignTest
     // Constraint, an override called through its base, and a specialization that restates a reference, a list of references and a callback.
     [Fact]
     public void AnInputsNestedLayerRunsInEachKindOfCall()
-        => ScalarEmissionTest.EmitFixture(
-            "OriginNestedInput",
-            "func greet(name: Option<ref/string>)\n    match name\n        .Some(let n) => Console.writeLine(\"hello \\(n@follow)\")\n        .None => Console.writeLine(\"hello guest\")\n" +
-            "func total(prices: ref/Array<ref/i32>) -> i32\n    var sum = 0\n    for price in prices@follow => sum += price@follow@follow\n    return sum\n" +
-            "func area(size: (ref/i32, ref/i32)) -> i32 => size.0@follow * size.1@follow\n" +
-            "contract Sink\n    func take(self: uniq/Self, item: Option<ref/i32>)\n" +
-            "struct Cart\n    Self is Sink\n    public var sum: i32 = 0\n    public init() => ()\n    public func take(self: uniq/Self, item: Option<ref/i32>)\n        match item\n            .Some(let v) => self.sum += v@follow\n            .None => self.sum += 100\n" +
-            "func fill<S>(sink: uniq/S, item: Option<ref/i32>)\n    S is Sink\n    sink.take(item)\n    sink.take(.None)\n" +
-            "open struct Shape\n    public init() => ()\n    public virtual func size(self: objref/Self, at: Option<ref/i32>) -> i32 => 0\n" +
-            "struct Circle : Shape\n    public init() : base() => ()\n    override func size(self: objref/Self, at: Option<ref/i32>) -> i32\n        return match at\n            .Some(let v) => v@follow * 3\n            .None => 1\n" +
-            "func sizeOf(s: objref/Shape, at: Option<ref/i32>) -> i32 => s.size(at)\n" +
-            "func right<T>(a: T, b: T) -> T => a@move\nspecialize func right<ref/i32>(a: ref/i32, b: ref/i32) -> ref/i32 => b\n" +
-            "func count<T>(x: ref/T) -> isize => 0\nspecialize func count<Array<ref/i32>>(x: ref/Array<ref/i32>) -> isize => x.length\n" +
-            "func told<T>(x: T, f: (T) -> i32) -> i32 => f(x@move)\nspecialize func told<ref/i32>(x: ref/i32, f: (ref/i32) -> i32) -> i32 => f(x) + 1\nfunc twice(x: ref/i32) -> i32 => x@follow * 2\n" +
-            "public func main()\n    let user = \"Mia\"\n    greet(.Some(user@ref))\n    greet(.None)\n    let tea: i32 = 3\n    let list: Array<ref/i32> = [tea@ref, tea@ref]\n    do\n        let rice: i32 = 7\n" +
-            "        var cart = Cart.init()\n        fill(cart@uniq, .Some(rice@ref))\n        let circle: obj/Circle = Circle.init()@obj\n" +
-            "        Console.writeLine(\"\\(total(list@ref)) \\(area((tea@ref, rice@ref))) \\(cart.sum) \\(sizeOf(circle@objref/Shape, .Some(tea@ref))) \\(right(tea@ref, rice@ref)) \\(count(list@ref)) \\(told(rice@ref, twice))\")\n",
-            "hello Mia\nhello guest\n6 21 107 9 7 2 15\n");
+        => ScalarEmissionTest.EmitFixture("OriginNestedInput", NestedInputs, "hello Mia\nhello guest\n6 21 107 9 7 2 15\n");
 
     // SPEC 15.6.4 steps 1 to 3, 10.1 step 5, 15.3.7 (PLAN G707, G700, G457 (R1)): a call's substitution is one value over both binders,
     // the Type declaring the callee and the callee, read by its signature, its Constraints, its declared Origin relations and a witness
