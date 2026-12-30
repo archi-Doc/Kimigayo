@@ -141,12 +141,50 @@ public class BorrowAcquisitionTest
     [InlineData("let j = id(if c => (if b => 2.5 else => x) else => x)", "TypeMismatch_Kd: let j = id(if c => (if b => 2.5 else => x) else => x)")]
     [InlineData("let j = if c => (if b => n else => missing) else => x", "UnresolvedBinding_Kd: let j = if c => (if b => n else => missing) else => x")]
     [InlineData("let j = match d\n        0 => (if c => u else => missing)\n        1 => x\n        _ => fail()", "UnresolvedBinding_Kd: 0 => (if c => u else => missing)")]
-    // PLAN G2051: the inner join has the Type that its waiting source took and rests on the failed one all the same, so the outer join rests on it (SPEC 23.1.2). Fail-before: InternalInvariant_Kd beside the names (two rows); the third guards.
-    [InlineData("let j: (i64, i64) = if c => (if b => (x, fail()) else => missing) else => (1, x)", "UnresolvedBinding_Kd: let j: (i64, i64) = if c => (if b => (x, fail()) else => missing) else => (1, x)")]
+    // PLAN G2051 (AFailedPartIsNoMisfitOfItsWhole has its forms): an empty list where a pair is due, and two names, each its own record. Fail-before: InternalInvariant_Kd beside them. The next row guards.
+    [InlineData("let j: (i64, i64) = if c => (if b => (x, fail()) else => []) else => (1, x)", "UnresolvedBinding_Kd: let j: (i64, i64) = if c => (if b => (x, fail()) else => []) else => (1, x)")]
+    [InlineData("let j: ((i64, i64), i64) = if c => ((if b => (x, fail()) else => []), 1) else => ((1, x), 2)", "UnresolvedBinding_Kd: let j: ((i64, i64), i64) = if c => ((if b => (x, fail()) else => []), 1) else => ((1, x), 2)")]
     [InlineData("let j: (i64, i64) = match c\n        true => (if b => (x, fail()) else => missing)\n        false => (if b => lost else => (fail(), x))", "UnresolvedBinding_Kd: true => (if b => (x, fail()) else => missing) | UnresolvedBinding_Kd: false => (if b => lost else => (fail(), x))")]
     [InlineData("let j: (i64, i64) = if c => (if b => (x, fail()) else => (\"s\", x)) else => (1, x)", "TypeMismatch_Kd: let j: (i64, i64) = if c => (if b => (x, fail()) else => (\"s\", x)) else => (1, x)")]
     public void ASourcesRecordsAreItsDecidedTypes(string body, string records)
         => CompilationTestHelper.AssertRecordsAtLines(body, Sources + body + "\npublic func main() => ()", records);
+
+    // SPEC 23.1.2, 14.9.2 step 3 (rule W, DECISIONS BU-79; PLAN G2051): a join `@` with a failed source, as a source of another join, directly or as
+    // a part of a whole: the failed source is the one record, beside the misfit of an independent part (`misfit`, at the body's first line), whether
+    // the join's other source awaits its position (`fail()`) or not. With no failed source the misfit stands alone, or the program is valid.
+    // Fail-before: InternalInvariant_Kd at a join over the failed source, in every row but the one of a misfit where no Type is written, which guards.
+    [Theory]
+    [InlineData("let j: (i64, i64) = if c => @ else => (1, x)", null)]
+    [InlineData("let j = if c => @ else => (x, x)", null)]
+    [InlineData("let j: ((i64, i64), i64) = if c => (@, 1) else => ((1, x), 2)", null)]
+    [InlineData("let j: ((i64, i64), i64) = if c => (@, d) else => ((1, x), 2)", "TypeMismatch_Kd")]
+    [InlineData("let j: ((i64, i64), i64) = if c => (@, fail()) else => ((1, x), 2)", null)]
+    [InlineData("let j = if c => (@, x) else => ((1, x), x)", null)]
+    [InlineData("let j = if c => (@, d) else => ((1, x), x)", "TypeMismatch_Kd")]
+    [InlineData("let j: [2 of (i64, i64)] = if c => [@, (3, x)] else => [(1, x), (2, x)]", null)]
+    [InlineData("let j: [2 of (i64, i64)] = if c => [@, (d, x)] else => [(1, x), (2, x)]", "TypeMismatch_Kd")]
+    [InlineData("let j: [2 of (i64, i64)] = if c => [2 of @] else => [(1, x), (2, x)]", null)]
+    [InlineData("let j: Dictionary<i64, (i64, i64)> = if c => [1: @] else => [2: (1, x)]", null)]
+    [InlineData("let j: Dictionary<i64, (i64, i64)> = if c => [1: @, 2: (d, x)] else => [2: (1, x)]", "TypeMismatch_Kd")]
+    [InlineData("let j: (((i64, i64), i64), bool) = if c => ((@, 1), true) else => (((1, x), 2), b)", null)]
+    [InlineData("let j: (((i64, i64), i64), bool) = if c => ((@, d), true) else => (((1, x), 2), b)", "TypeMismatch_Kd")]
+    [InlineData("let j: Option<((i64, i64), i64)> = if c => .Some((@, 1)) else => .None", null)]
+    [InlineData("let j = Option<((i64, i64), i64)>.Some(if c => (@, 1) else => ((1, x), 2))", null)]
+    [InlineData("let j: ((i64, i64), i64) = match d\n        0 => (@, 1)\n        _ => ((1, x), 2)", null)]
+    [InlineData("let j: ((i64, i64), i64) = match d\n        0 => (@, d)\n        _ => ((1, x), 2)", "TypeMismatch_Kd")]
+    [InlineData("let j: ((i64, i64), i64) = if c => (if b => (@, 1) else => ((3, x), 4)) else => ((1, x), 2)", null)]
+    [InlineData("let j: ((i64, i64), i64) = if c => (if b => (@, d) else => ((3, x), 4)) else => ((1, x), 2)", "TypeMismatch_Kd")]
+    public void AFailedPartIsNoMisfitOfItsWhole(string body, string? misfit)
+    {
+        string[] failed = ["(if b => (x, x) else => missing)", "(if b => (x, fail()) else => missing)", "(if b => (if c => (x, fail()) else => missing) else => (x, 3))"];
+        foreach (var join in failed.Append("(if b => (x, fail()) else => (x, 3))"))
+        {
+            var lines = body.Replace("@", join, StringComparison.Ordinal).Split('\n');
+            var name = failed.Contains(join) ? $"UnresolvedBinding_Kd: {lines.Single(x => x.Contains(join, StringComparison.Ordinal)).Trim()}" : null;
+            var records = string.Join(" | ", new[] { name, misfit is null ? null : $"{misfit}: {lines[0]}" }.OfType<string>());
+            CompilationTestHelper.AssertRecordsAtLines(join, Sources + string.Join('\n', lines) + "\npublic func main() => ()", records);
+        }
+    }
 
     // SPEC 14.9.2 step 3: a body whose join decides its Type after its sources bind is the body of a Type known first.
     [Fact]

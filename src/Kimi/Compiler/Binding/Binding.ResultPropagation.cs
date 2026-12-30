@@ -810,13 +810,15 @@ public sealed partial class Binding
             }
 
             context.Sources[i] = this.SuppliedType(source);
-            if (!fits && this.PartFailed(source))
+            if (this.PartFailed(source))
             {
-                context.RestOn(this.RestInput(source)); // U1.6h site 6: a source, waited or bound, that fails when its join decides is its cause, not pending,
-                continue; // and no misfit, also where it supplies a Type: a nested join that rests on a failed source has the others' (PLAN G2051).
+                context.RestOn(this.RestInput(source)); // U1.6h site 6: a source, waited or bound, that fails when its join decides is its cause, not pending.
+            }
+            else
+            {
+                context.Pending |= context.Sources[i] is null;
             }
 
-            context.Pending |= context.Sources[i] is null;
             failed ??= fits ? null : context.Sources[i];
         }
 
@@ -981,9 +983,11 @@ public sealed partial class Binding
     // The Type at `target` and the writes that give it; a part that does not await keeps its own Type and is not written.
     private BoundType? LateType(Koto node, BoundType target)
     {
-        if (ReferenceEquals(HirTables.TypeOf(node), BoundType.Never))
+        if (ReferenceEquals(HirTables.TypeOf(node), BoundType.Never) || (this.SuppliedType(node) is null && this.PartFailed(node)))
         {
-            return target; // SPEC 3.8: a Never expression fits; the literal around it takes its position's Type.
+            // SPEC 3.8: a Never expression fits; the literal around it takes its position's Type. SPEC 23.1.2 (rule W, DECISIONS BU-79): so does a
+            // failed part that supplies no Type, which takes no part in what its whole awaits either (SourcesAwait); a misfit is another part's.
+            return target;
         }
 
         var bound = !this.AwaitsCall(node) && !this.AwaitsPosition(node) && !this.Deferred(node);
