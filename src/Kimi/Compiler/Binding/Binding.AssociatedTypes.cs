@@ -7,6 +7,9 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
+    // How far each inherited binding is judged (InheritsItself): Running while it is held, Error where it is made of itself, Done with whether the inferred bindings were ready then.
+    private readonly Dictionary<(BoundConformancePath Path, BoundRequirement Identity), (DeclState State, bool Ready)> inheritedBindings = new();
+
     private readonly HashSet<(BoundType Type, BindingScope Scope)> normalizingAssociated = new();
 
     // An associated search's candidates (SPEC 8.5.1; O-639 (e) A1b, DECISIONS R7-M271): every associated requirement whose name the search
@@ -1509,7 +1512,47 @@ public sealed partial class Binding
             }
         }
 
+        if (agreed is { } binding && this.InheritsItself(path, identity, binding.Type))
+        {
+            refusal = new(null, null, false, null, default, Completion.Provisional) { Failed = true };
+            return null;
+        }
+
         return agreed;
+    }
+
+    // SPEC 9.5, 8.6.2, 8.3.3 Recursion (PLAN G4057): whether the binding `type` that `path` inherits for `identity` is made of itself, by the projections that the
+    // base clause names or gives the base's binding. Judged as a written binding is formed (FormBinding), once per pass and once more when the inferred bindings are
+    // ready: while it is held it is completed, as every stored part that names it is (CompleteProjections), and a binding read again meanwhile names no Type. A
+    // cycle through a written binding ends at that one, whose specification has the record; one of inherited bindings alone has it at the base clause that
+    // gives the binding first read.
+    private bool InheritsItself(BoundConformancePath path, BoundRequirement identity, BoundType type)
+    {
+        if (!type.NamesAssociatedProjection)
+        {
+            return false;
+        }
+
+        var key = (path, identity);
+        var ready = this.associatedInferenceReady;
+        var judged = this.inheritedBindings.GetValueOrDefault(key);
+        if (judged.State == DeclState.Running)
+        {
+            this.inheritedBindings[key] = judged = (DeclState.Error, ready);
+            this.RecordFirst(path.Use, BindingRequirement.Cycle);
+        }
+        else if (judged.State == DeclState.NotStarted || (judged.State == DeclState.Done && judged.Ready != ready))
+        {
+            this.inheritedBindings[key] = (DeclState.Running, ready);
+            _ = this.CompleteProjections(type, path.Type.Declaration);
+            judged = this.inheritedBindings[key];
+            if (judged.State == DeclState.Running)
+            {
+                this.inheritedBindings[key] = judged = (DeclState.Done, ready);
+            }
+        }
+
+        return judged.State == DeclState.Error;
     }
 
     // The binding's formation from its candidates (ResolveAssociated): one Type, or none.

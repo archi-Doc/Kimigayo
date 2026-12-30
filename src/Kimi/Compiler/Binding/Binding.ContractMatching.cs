@@ -298,6 +298,12 @@ public sealed partial class Binding
                 proof = CombineProof(proof, ConstraintProof.Error, true);
             }
 
+            if (this.ReadsParentsOtherwise(conformance.RootPath))
+            {
+                completed = conformance.Unsupported = true;
+                return ConstraintProof.Unknown; // A limit of the clause: every later part reads the parents' bindings and requirements.
+            }
+
             if (conformance.Premises is { } premises)
             {
                 for (var p = 0; p < premises.Operands.Length; p++)

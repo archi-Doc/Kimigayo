@@ -113,10 +113,18 @@ public sealed partial class Binding
         this.inheritedSteps++;
         var open = this.resolvingTypes.Contains(syntax);
         var written = open ? null : this.BaseType(declaration, syntax);
-        if (written is null && (open || !this.clausesBindable))
+        var layered = written is not null && this.HoldsApplication(written);
+        if (!this.clausesBindable ? written is null || layered : open)
         {
             this.AbandonQuery(type, DeclQueryKind.InheritedConformances);
             return false;
+        }
+
+        if (layered)
+        {
+            // SPEC 8.2.3, 13.5.5 (PLAN G4046): a base bound before the premises that a clause supplies keeps a layer that they make its target. It is read once
+            // more, now that every premise stands, before its paths, its own base or its parts take it apart.
+            written = this.PublishType(syntax, this.ContractType(written!, this.scopes[declaration], normalize: false));
         }
 
         if (written?.Symbol?.Declaration is not StructKoto || this.StoredType(written, this.SelfType(type)) is not { Symbol: { } parent } baseType)
@@ -174,6 +182,25 @@ public sealed partial class Binding
 
         this.CompleteQuery(type, DeclQueryKind.InheritedConformances);
         return true;
+    }
+
+    // Whether an application `s/U` of a pair binder to another Type is a part of `type`.
+    private bool HoldsApplication(BoundType type)
+    {
+        if (!type.ContainsPairLayer || type.Kind == BoundTypeKind.SemanticsApplication)
+        {
+            return type.ContainsPairLayer;
+        }
+
+        for (var i = 0; i < type.Components.Count; i++)
+        {
+            if (this.HoldsApplication(type.Components[i]))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private ConstraintProof VerifyInheritedConformance(BoundConformancePath path)
