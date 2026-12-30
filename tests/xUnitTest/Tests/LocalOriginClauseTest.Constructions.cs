@@ -472,11 +472,12 @@ public partial class LocalOriginClauseTest
     [InlineData("ref{y}/T.(Viewed).View{p}", "z", "", "UnprovenOriginRelation_Kd: let look = Look<Zi{b}>.init(z, a, .None)")]
     [InlineData("Hold<T.(Viewed).View{p}>{y}", "z", "", "UnprovenOriginRelation_Kd: let look = Look<Zi{b}>.init(z, a, .None)")]
     public void AConstructorsOriginInAProjectionIsItsOwn(string held, string tag, string premise, string records)
-        => CompilationTestHelper.AssertRecordsAtLines(
-            held + " " + tag,
+    {
+        var program =
             "struct Hold<U> {origin o}\n    public let first: ref{o}/U\n    public init(first: ref{o}/U) => self.first = first\ncontract Viewed\n    associate View{origin v}\n" +
             "struct Zi {origin t}\n    Self is Viewed\n    associate Viewed.View{origin v} is (ref{v}/i32, ref{t}/i32)\n    public let x: ref{t}/i32\n" +
             "struct Look<T> {origin y}\n    T is Viewed\n    public let mark: ref{y}/i32\n    public init(tag: ref{origin p}/i32, mark: ref{y}/i32, held: Option<" + held + ">) => self.mark = mark\n" +
-            "func keep(z: ref{origin c}/i32, a: ref{origin d}/i32, k: ref{origin b}/i32) -> ref{d}/i32\n" + premise + "    b outlives d\n    let look = Look<Zi{b}>.init(" + tag + ", a, .None)\n    return look.mark\n" + Main,
-            records);
+            "func keep(z: ref{origin c}/i32, a: ref{origin d}/i32, k: ref{origin b}/i32) -> ref{d}/i32\n" + premise + "    b outlives d\n    let look = Look<Zi{b}>.init(" + tag + ", a, .None)\n    return look.mark\n" + Main;
+        CompilationTestHelper.AssertRecordsAtLines(held + " " + tag, program, records);
+    }
 }
