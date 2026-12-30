@@ -49,7 +49,7 @@
   struct Meter
       var hits: i32 = 0
       public computed reading: i32
-          get(self: uniq/Self) -> i32    // Error: a getter receiver is ref/Self (§11.2)
+          get(self: uniq/Self)           // Error: a getter receiver is ref/Self (§11.2)
               self.hits += 1
               return self.hits
       public func nextReading(self: uniq/Self) -> i32   // The call form shows the exclusive acquisition

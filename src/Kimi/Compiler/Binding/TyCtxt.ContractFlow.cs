@@ -733,7 +733,7 @@ internal sealed partial class TyCtxt
     private BoundType Number(BoundType type, ReadOnlySpan<int> at)
     {
         var hidden = type.IsAbstract && !type.IsPairLayer;
-        if (at.IsEmpty || (hidden && type.OriginArguments.Count == 0))
+        if (at.IsEmpty || (hidden && Binding.NamedArguments(type) == 0))
         {
             return type;
         }
@@ -761,8 +761,19 @@ internal sealed partial class TyCtxt
             origins[i] = this.Place(origins[i], at[this.OwnPosition(type, own++)]);
         }
 
-        // An abstract part's components are its subject and its Contract reference, no parts of its value: they hold no position.
+        // An abstract part's components are its subject and its Contract reference, no parts of its value: they hold no position, but what the subject names stands at the part's own.
         var components = (BoundType[])[.. type.Components];
+        if (hidden && Binding.NamedArguments(type) > origins.Length)
+        {
+            var numbers = new int[this.Positions(components[0]).Length];
+            for (var i = Binding.NamedArguments(components[0]); i > 0; i--)
+            {
+                numbers[this.OwnPosition(components[0], i)] = at[this.OwnPosition(type, origins.Length + i)];
+            }
+
+            components[0] = this.Number(components[0], numbers);
+        }
+
         for (var i = 0; i < components.Length && !hidden; i++)
         {
             var map = this.ComponentPositions(type, i);

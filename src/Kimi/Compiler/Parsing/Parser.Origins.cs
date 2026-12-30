@@ -42,6 +42,8 @@ public static partial class Parser
         return relation;
     }
 
+    // The clauses under an associated Type (SPEC F.6.2) or a required accessor (F.7), F.8 OriginClauses: no directive stands there (19.1), and each
+    // item that is no clause is one Error.
     internal static void ParseAttachedOriginBlock(ref TokenReader reader, Koto owner)
     {
         if (!reader.TrySkipSeparatorsTo(TokenKind.StartBlock))
@@ -69,15 +71,7 @@ public static partial class Parser
             else
             {
                 reader.AddDiagnostic(DiagnosticCode.AttachedOriginRelation_Kd);
-                if (reader.CurrentTokenKind == TokenKind.StartBlock)
-                {
-                    reader.SkipCurrentBlock();
-                }
-                else
-                {
-                    reader.Advance();
-                    reader.SkipUntil(TokenKind.Separator, TokenKind.EndBlock);
-                }
+                SkipItemForRecovery(ref reader);
             }
         }
     }

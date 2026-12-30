@@ -232,6 +232,8 @@ public class CopyOperationTest
     [InlineData("struct Derived<U> : Base<(U, i32)>\n    public init() : base() => ()\n    override func f(self: objref/Self, x: ref/(U, i32)) -> (U, i32) => x@follow", "Parts", true)] // an override under its original's premises
     [InlineData("struct Derived<U> : Base<[2 of U]>\n    public init() : base() => ()\n    override func f(self: objref/Self, x: ref/[2 of U]) -> [2 of U] => x@follow", "Parts", true)]
     [InlineData("struct Derived<U> : Base<If<U>>\n    public init() : base() => ()\n    override func f(self: objref/Self, x: ref/If<U>) -> If<U> => x@follow", "Parts", true)]
+    [InlineData("open struct Lend<T>\n    T is Box\n    public init() => ()\n    public virtual func f(self: objref/Self, x: ref/T.Item) -> T.Item\n        T.Item is Copy\n        return x@follow\nstruct K<U>\n    Self is Box\n    associate Box.Item is (U, i32)\nstruct Derived<U> : Lend<K<U>>\n    public init() : base() => ()\n    override func f(self: objref/Self, x: ref/(U, i32)) -> (U, i32) => x@follow", "Parts", true)] // a projection: d10 and e9 of Q-1748
+    [InlineData("struct K<V>\n    Self is Box\n    associate Box.Item is (V, i32)\ncontract Keep<X>\n    X is Box\n    X.Item is Copy\n" + Asks + "(T, i32))\n    U is Keep<K<T>>\n    ()", "Parts", true)]
     [InlineData(Asks + "(i32, Owns<ref{origin a}/i32>)) => ()", "Parts", false)] // closed Types: a part's condition reads an Origin or a length
     [InlineData(Asks + "(i32, Owns<ref{origin a}/i32>))\n    U is Copy\n    U is (i32, Owns<ref{a}/i32>)\n    ()", "Parts", true)]
     [InlineData(Asks + "(i32, Owns<ref{origin a}/i32>))\n    U is Keeper<(i32, Owns<ref{a}/i32>)>\n    ()", "Parts", true)]
