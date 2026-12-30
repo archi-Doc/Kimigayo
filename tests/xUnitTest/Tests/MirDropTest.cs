@@ -55,10 +55,12 @@ public sealed partial class MirDropTest
     {
         Assert.Equal(
             [
-                "flags 1", "StorageLive(_2) [clear f0]", "drop _6 -> bb21 [open ((_ as case 0) open (.0 elide), (_ as case 1) elide)]",
-                "drop _8 -> bb7 [elide]", "drop _2 -> bb12 [flag f0] [clear f0]", "StorageDead(_2) [clear f0]", "drop _4 -> bb14 [keep]",
-                "drop _3 -> bb15 [keep]", "drop _6 -> bb17 [open ((_ as case 0) elide, (_ as case 1) elide)]", "_2 = Array(move _3, move _4, move _5): Array<Resource> [set f0]",
-                "drop _5 -> bb22 [elide]", "drop _4 -> bb23 [elide]", "drop _3 -> bb24 [elide]", "drop _2 -> bb28 [keep]",
+                "flags 1", "StorageLive(_2) [clear f0]", "_2 = Array(move _3, move _4, move _5): Array<Resource> [set f0]", "drop _5 -> bb22 [elide]",
+                "drop _8 -> bb7 [elide]", "drop _6 -> bb8 [open ((_ as case 0) open (.0 elide), (_ as case 1) elide)]",
+                "drop _2 -> bb13 [flag f0] [clear f0]", "StorageDead(_2) [clear f0]", "drop _4 -> bb15 [keep]", "drop _3 -> bb16 [keep]",
+                "drop _6 -> bb18 [open ((_ as case 0) elide, (_ as case 1) elide)]",
+                "drop _6 -> bb21 [open ((_ as case 0) elide, (_ as case 1) elide)]", "drop _4 -> bb23 [elide]", "drop _3 -> bb24 [elide]",
+                "drop _2 -> bb28 [keep]",
             ],
             Lines(
                 Resource + "func third(ok: bool) -> Result<Resource, i32>\n    if ok => return .Ok(make())\n    return .Err(7)\n" +
