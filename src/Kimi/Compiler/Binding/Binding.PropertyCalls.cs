@@ -272,9 +272,9 @@ public sealed partial class Binding
         this.CompleteUntyped(call.Method!);
 
         // SPEC 11.5, 12.7, 15.6.4 step 1: an accessor's call opens its receiver's Origins as a method's does.
-        if (requirement is null && this.SelectedOccurrence(call, declaringType, HirTables.Symbol(function)!) is var opened && !ReferenceEquals(opened, declaringType))
+        if (requirement is null)
         {
-            declaringType = opened;
+            declaringType = this.SelectedOccurrence(call, declaringType, HirTables.Symbol(function)!);
             result = Signature(declaredResult)!;
         }
 
