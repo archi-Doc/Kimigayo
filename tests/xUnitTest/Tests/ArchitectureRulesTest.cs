@@ -495,7 +495,7 @@ public class ArchitectureRulesTest
         "Binding.Retention.cs:DeclaredPart=1 key",
         "Binding.Retention.cs:HandedSignatures=1 key", // Whether the walk itself went on to a projection.
         "Binding.Retention.cs:Named=1 key", // Whether something names a subject, by its form in the walk's scope.
-        "Binding.RuntimeTypeTests.cs:BindRuntimeTypeTest=3 kind",
+        "Binding.RuntimeTypeTests.cs:BindRuntimeTypeTest=1 kind",
         "Binding.SemanticsAdaptations.cs:AdaptedType=1 kind",
         "Binding.SemanticsAdaptations.cs:FamilyApplication=1 unchanged",
         "Binding.SemanticsAdaptations.cs:PairApplication=1 unchanged",
