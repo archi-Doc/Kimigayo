@@ -234,15 +234,24 @@ public sealed partial class Binding
         if (!formed)
         {
             var self = this.SelfType(type.Symbol!);
+            var written = this.OwnPartOf(self, part, index);
             this.partPairs.Clear();
             this.BeginPairs(row, this.Listed(stored));
-            if (this.OwnPartOf(self, part, index) is { } written)
+            if (written is not null)
             {
                 this.MapWritten(new(self, type, cases), written, stored, AbovePart.Whole);
             }
 
             this.EndPairs();
             map.Set(this.PositionsOf(stored).Count, this.partPairs);
+            for (var i = 0; written is not null && i < map.Count; i++)
+            {
+                // No position reads as one behind a raw layer: only a layer that states no Origin, and one that Binding left unbound, stands for none.
+                if (map.Starts[i] == map.Starts[i + 1] && this.Listed(stored).Positions[i] is { Joins: true, Origin: not { Kind: OriginKind.Unbound } } place)
+                {
+                    throw new InvalidOperationException($"`{place.Origin?.Name ?? place.Hidden!.ToString()}` of `{stored}` stands at no position of `{type}`, whose declaration stores `{written}` (InternalInvariant).");
+                }
+            }
         }
 
         return new(map.Starts, map.Items, 0, map.Count);
@@ -471,7 +480,7 @@ public sealed partial class Binding
         var unstated = at.Unstated + (HasOwnPosition(type) && this.OuterOrigin(type) is null ? 1 : 0);
         for (var i = 0; i < index; i++)
         {
-            unstated += this.PositionsOf(type.Components[i]).Unstated;
+            unstated += this.PositionsOf(Part(type, i)).Unstated;
         }
 
         return below with { Unstated = unstated };
@@ -700,9 +709,9 @@ public sealed partial class Binding
                 this.MapOrigin(whole, written.OriginArguments[i], this.Stand(this.takers, part, at, own++));
             }
 
-            for (var i = 0; i < part.Components.Count; i++)
+            for (var i = 0; i < PlacesOf(part).Parts; i++)
             {
-                this.MapWritten(whole, written.Components[i], part.Components[i], this.Below(this.takers, at, part, i));
+                this.MapWritten(whole, Part(written, i), Part(part, i), this.Below(this.takers, at, part, i));
             }
 
             return;
