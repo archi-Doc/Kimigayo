@@ -352,8 +352,9 @@ public sealed partial class Binding
     // The callables that it hands its body (Handed, StatedUnseen), which A5 adds at each call, are not asked: such a call stands in the
     // Closure's body, which is checked against the same premises, so a Loan of the receiver comes only to an Origin that the receiver's is
     // proven to outlive. Nothing proves that it outlives one of the environment's or of an input's, so that is the receiver's own or one below it,
-    // as a meet with it: a position of the result, to which Rows lead. So what a graph leaves unread (FlowState: a part past a bound, a
-    // projection without a form) hides none of them. A Function Item has no receiver input (TyCtxt.HasReceiverInput); a Closure whose receiver is
+    // as a meet with it: a position of the result, to which Rows lead. So what a graph leaves unread (FlowState) hides none of them:
+    // past a bound every written Origin is still a position, and a projection of a known Self without a form, whose Self's Origins are none, has a
+    // record of its own, or the call that gives it has. A Function Item has no receiver input (TyCtxt.HasReceiverInput); a Closure whose receiver is
     // asked for is Shared, so its input 0 has a layer. Proven when independent, Refuted when it depends; a graph without a node, past its limits
     // (PastNodes, PastStorage), decides nothing (Error): the located limit, at the erasure's value (ErasesToFunction).
     private ConstraintProof ReceiverIndependence(BoundType actual)

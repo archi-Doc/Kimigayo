@@ -12,7 +12,8 @@ internal enum FlowState : byte
     /// <summary>It has every edge.</summary>
     Whole,
 
-    /// <summary>A walk of it stopped at the depth limit: its edges are a lower bound, and its reader reports the limit.</summary>
+    /// <summary>A walk of it stopped at the depth limit: its edges are a lower bound, and its reader reports the limit; but whether a Closure's
+    /// result depends on its receiver asks for the receiver's own Origin alone and no state (Binding.ReceiverIndependence).</summary>
     Deep,
 
     /// <summary>It has no edge that a reader may rest on: its reader reports the form as unsupported.</summary>
