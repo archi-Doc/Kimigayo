@@ -185,18 +185,18 @@ public sealed partial class Binding
 
     // SPEC 13.6.2: an object upcast: its Types (ObjectUpcastFits), then the handle it moves or the object it borrows (ObjectUpcastResult).
     private BoundType? BindObjectUpcast(ConversionKoto conversion, BindingScope scope, BoundType actual, BoundType target)
-        => this.ObjectUpcastFits(conversion, actual, target) ? this.ObjectUpcastResult(conversion, scope, actual, target) : null;
+        => this.ObjectUpcastFits(conversion, conversion.Left, actual, target) ? this.ObjectUpcastResult(conversion, scope, actual, target) : null;
 
-    // Whether the target's View Target is a base of the operand's object Type that fits the target and whose erasure holds; false once
-    // a failure is recorded or depends on an invalid declaration.
-    private bool ObjectUpcastFits(ConversionKoto conversion, BoundType actual, BoundType target)
+    // Whether the target's View Target is a base of the operand's object Type that fits the target and whose erasure holds, a requirement
+    // of `use`; false once a failure is recorded or depends on an invalid declaration.
+    private bool ObjectUpcastFits(Koto use, Koto operand, BoundType actual, BoundType target)
     {
         var core = actual.Components[0];
         for (var parent = core; parent is not null; parent = AdtDef.Base(this.types, parent))
         {
             if (parent.Symbol is { } symbol && HirTables.State(symbol.Declaration) == BindingState.Invalid)
             {
-                this.CompleteUntyped(conversion, symbol.Declaration);
+                this.CompleteUntyped(use, symbol.Declaration);
                 return false;
             }
 
@@ -204,17 +204,17 @@ public sealed partial class Binding
             {
                 // SPEC 13.6.1, 15.8.1, 23.1.2: the matched base under the target's layer fits the target, and the payload's erasure
                 // holds; both are judged, their inputs independent.
-                var fits = this.FitsResult(ConversionBinding.ObjectUpcast, parent, target, conversion.Left, out var failure);
+                var fits = this.FitsResult(ConversionBinding.ObjectUpcast, parent, target, operand, out var failure);
                 if (!fits)
                 {
-                    this.FailMismatch(conversion, conversion, actual, target, failure);
+                    this.FailMismatch(use, use, actual, target, failure);
                 }
 
-                return this.RequireObjectErasure(conversion, conversion.Left, core, target.Components[0]) && fits;
+                return this.RequireObjectErasure(use, operand, core, target.Components[0]) && fits;
             }
         }
 
-        this.FailMismatch(conversion, conversion, actual, target, ComparisonFailure.Shape);
+        this.FailMismatch(use, use, actual, target, ComparisonFailure.Shape);
         return false;
     }
 
