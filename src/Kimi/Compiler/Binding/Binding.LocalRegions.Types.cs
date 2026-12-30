@@ -73,7 +73,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.4.4, 10.8 (PLAN G492-a (ii) revision 2): a Type as a selection reads it at `use`, an argument's Type its evidence,
     // with each `let` region of the use's own body read as its value (RegionValueAtUse), and a place's region left as it is, since a call that takes the
-    // place may ask one more bound of it (AsksPlace); one call is one query of rewrittenParts, each
+    // place may ask one more bound of it (AsksPlace), and so a region of a call that still forms its relations (InForming); one call is one query of rewrittenParts, each
     // distinct part rebuilt once. A Function or Function Item part is a contract and keeps its own Origins.
     internal BoundType RegionValuesAt(BoundType type, Koto use)
     {
@@ -446,10 +446,10 @@ public sealed partial class Binding
 
                 for (var i = 0; i < parts.Origins.Count; i++)
                 {
-                    arguments[i] = parts.Origins[i] is { } argument && !this.AsksPlace(argument) ? this.RegionValueAtUse(argument, use, RegionCases.Every) : parts.Origins[i];
+                    arguments[i] = parts.Origins[i] is { } argument && !this.AsksPlace(argument) && !this.InForming(argument) ? this.RegionValueAtUse(argument, use, RegionCases.Every) : parts.Origins[i];
                 }
 
-                var origin = type.Origin is { } own ? this.RegionValueAtUse(own, use, RegionCases.Every) : null;
+                var origin = type.Origin is { } own && !this.InForming(own) ? this.RegionValueAtUse(own, use, RegionCases.Every) : type.Origin;
                 read = this.RebuildParts(type, this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, arguments.AsSpan(0, type.OriginArguments.Count)), components.AsSpan(0, parts.Types.Count), arguments.AsSpan(0, parts.Origins.Count));
             }
             finally
@@ -461,6 +461,21 @@ public sealed partial class Binding
 
         this.rewrittenParts.Set(type, query, read);
         return read;
+    }
+
+    // SPEC 15.6.4 (PLAN G2298): whether `origin`, or an operand of it, is a region of a call that its evidence valued (RecordOpenings) and whose call still
+    // forms relations over it, until FixCallRegions fixes it: its fits are judged at the region, the pair that applicability compared.
+    private bool InForming(BoundOrigin origin)
+    {
+        for (var i = 0; i < AtomCount(origin); i++)
+        {
+            if (AtomAt(origin, i) is { Open: true } atom && this.Region(atom) is { FixedBy: RegionFixing.Valued })
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // SPEC 15.3.6, 15.8.2, 8.15.2 (DECISIONS: G570, R7-M249, R7-M251): a Closure's result with the regions of its own body resolved: each

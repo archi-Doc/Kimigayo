@@ -110,7 +110,7 @@ public sealed partial class Binding
         // Worst. Read by Binding.HeadClasses.
         internal bool Cut => this.unbounded.Count != 0;
 
-        // The view the table was opened for (Open): a head's conditions read their Semantics and Origin clauses in it (Binding.HeadConditions).
+        // The view the table was opened for (Open): a head's conditions read their Semantics in it (Binding.HeadConditions).
         internal BindingScope? Scope => this.scope;
 
         // SPEC 8.2.3's Refuted at known heads (G1406-26 D1): whether `a` and `b` differ at a corresponding position where both heads are

@@ -379,28 +379,15 @@ public sealed partial class Binding
                 valid &= failed is not null;
             }
 
-            var projections = originalDeclaration is null ? default : originalDeclaration.ContractProjections;
-            var subjects = this.RentTypes(projections.Length);
-            try
+            foreach (var (subject, contract) in originalDeclaration is null ? default : originalDeclaration.ContractProjections)
             {
-                var bound = 0;
-                foreach (var (subject, contract) in projections)
+                // The subject and the Contract's reference, each at the Origins that the original's lines gave it and then in this header's terms.
+                var stated = contract.Type is not { } reference ? contract :
+                    BindContractType(this.RewriteOrigins(reference, originalDeclaration!)) is { } mapped ? this.BoundContractReference(this.types.Unrested(mapped)) : null;
+                if (stated is not null && BindContractType(this.RewriteOrigins(subject, originalDeclaration!)) is { } inherited)
                 {
-                    // The subject and the Contract's reference, each at the Origins that the original's lines gave it and then in this header's terms.
-                    var stated = contract.Type is not { } reference ? contract :
-                        BindContractType(this.RewriteOrigins(reference, originalDeclaration!)) is { } mapped ? this.BoundContractReference(this.types.Unrested(mapped)) : null;
-                    if (stated is not null && BindContractType(this.RewriteOrigins(subject, originalDeclaration!)) is { } inherited)
-                    {
-                        this.writtenProjections.Add((function, inherited, stated, function)); // Stated as the header's (StatesPremise).
-                        subjects[bound++] = inherited;
-                    }
+                    this.writtenProjections.Add((function, inherited, stated, function)); // Stated as the header's (StatesPremise).
                 }
-
-                forming.Restated = bound == 0 ? null : this.SignatureType(subjects.AsSpan(0, bound), null);
-            }
-            finally
-            {
-                this.typeScratch.Return(subjects, clearArray: true);
             }
 
             forming.State = 1; // An omitted slot is pending, as in a declaration with clauses.
