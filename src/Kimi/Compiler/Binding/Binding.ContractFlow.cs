@@ -224,7 +224,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                if (seen && environment.Closure.Origin(longer)?.Projection is { } atom && !ReferenceEquals(this.InView(atom, this.retentionViews.Instantiated), atom))
+                if (seen && environment.Closure.Origin(longer)?.Projection is { } atom && this.FormIn(atom, this.retentionViews.Instantiated) is not null)
                 {
                     this.AddOwnedOrigins(environment, edge);
                 }
@@ -1341,6 +1341,9 @@ public sealed partial class Binding
         BoundOrigin? At(BoundOrigin? origin) => Chosen(origin, binder, inner) ? this.types.Choice(Array.IndexOf(named, origin) + 1) : origin;
     }
 
+    // The Type that a view gives an abstract part; null where the part stays itself.
+    private BoundType? FormIn(BoundType part, RetentionView view) => this.InView(part, view) is var form && ReferenceEquals(form, part) ? null : form;
+
     // SPEC 8.2.3, 15.2.3 (PLAN G2447): the stored parts of the contract's Types that the view gives a form, for AddFormPremises, with the node of
     // each position of the form: no position of the whole shows an Origin that only the form of a part names.
     private void AddStoredForms(OriginPremiseEnvironment environment, ReadOnlySpan<BoundType> inputs, BoundType result)
@@ -1397,8 +1400,8 @@ public sealed partial class Binding
                 continue;
             }
 
-            var form = this.InView(part, this.retentionViews.Instantiated);
-            if (!ReferenceEquals(form, part))
+            var form = this.FormIn(part, this.retentionViews.Instantiated);
+            if (form is not null)
             {
                 this.retentionStoredParts.Add(part);
                 foreach (ref readonly var place in this.Positions(form))
@@ -1410,7 +1413,7 @@ public sealed partial class Binding
                 }
             }
 
-            this.AddStoredForm(environment, form, depth + 1);
+            this.AddStoredForm(environment, form ?? part, depth + 1);
         }
 
         this.retentionHeld.RemoveRange(start, this.retentionHeld.Count - start);
