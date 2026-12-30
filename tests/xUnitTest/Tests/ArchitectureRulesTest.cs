@@ -299,6 +299,7 @@ public class ArchitectureRulesTest
         "Binding.CallSlots.cs:IsSource=1 kind",
         "Binding.CallSlots.cs:LayerTarget=1 finding", // PLAN G898 (D-next): two pairs' wholes compared as written where one single-Semantics head is one layer
         "Binding.CallSlots.cs:LayerUnder=1 unchanged", // the target itself, an owner binding's
+        "Binding.CallSubstitution.cs:LayerBinding=1 unchanged", // the selector's own Type, which no slot of the substitution reaches
         "Binding.CallableContracts.cs:CompareCallableContracts=1 declared",
         "Binding.CallableEffects.cs:CheckCallableEffectUses=2 key",
         "Binding.CallableEffects.cs:CollectCallableEffectUses=2 key",
@@ -498,8 +499,8 @@ public class ArchitectureRulesTest
         "Binding.RuntimeTypeTests.cs:BindRuntimeTypeTest=1 kind",
         "Binding.SemanticsAdaptations.cs:AdaptedType=1 kind",
         "Binding.SemanticsAdaptations.cs:FamilyApplication=1 unchanged",
-        "Binding.SemanticsAdaptations.cs:PairApplication=1 unchanged",
-        "Binding.SemanticsAdaptations.cs:SplitIndex=1 key",
+        "Binding.SemanticsAdaptations.cs:FamilyUnder=1 unchanged",
+        "Binding.SemanticsAdaptations.cs:FormedOver=1 unchanged",
         "Binding.Sequences.cs:BeginIterationStep=1 formed",
         "Binding.ShapeEvidence.cs:SameArgumentEvidence=1 kind",
         "Binding.ShapeEvidence.cs:SameArgumentEvidence=2 unchanged",
@@ -518,13 +519,12 @@ public class ArchitectureRulesTest
         "Binding.TypeRelations.Origins.cs:PlaceCommonType=1 sufficient",
         "Binding.TypeRelations.Walk.cs:Discharged=1 formed",
         "Binding.TypeRelations.Walk.cs:FunctionFits=1 formed",
-        "Binding.TypeRelations.Walk.cs:Names=1 unchanged",
         "Binding.TypeRelations.Walk.cs:Relate=1 formed",
         "Binding.TypeRelations.cs:CompatibleResult=1 kind",
         "Binding.TypeRelations.cs:CompatibleSignature=1 unchanged",
         "Binding.TypeRelations.cs:RequiredResult=1 unchanged",
         "Binding.TypeRelations.cs:SelectorBinding=1 unchanged",
-        "Binding.TypeRelations.cs:SubstituteTypeCore=2 unchanged",
+        "Binding.TypeRelations.cs:SubstituteTypeCore=1 unchanged",
         "Binding.Types.cs:BindTypeStructure=1 kind",
         "Binding.Unification.cs:ReadPartForm=1 key", // O-639 (e) A4-2 (b): a walk's read instances counted distinct (interned)
         "Binding.ValueCalls.cs:BindValueCall=1 kind",
@@ -825,9 +825,8 @@ public class ArchitectureRulesTest
     // Q-1701: a Constraint and an associated Type's right-hand side declare none (27 -> 26).
     [InlineData("Formation of an Origin declaration", "src/Kimi/Compiler", @"\bForming\b", "Binding/Binding.ConformanceConditions.cs=1;Binding/Binding.LocalOrigins.cs=9;Binding/Binding.OriginClauses.cs=2;Binding/Binding.OriginDeclarations.Failures.cs=3;Binding/Binding.OriginDeclarations.cs=26;Binding/Binding.OriginInheritance.cs=2;Binding/Binding.Origins.Model.cs=4")]
     // RR-1 c2 design 1.2: a root comparison's verdict (OwedContract) is made by ContractRelations alone: its constructor, the named values
-    // Rests, Refused and Proven, and the makers CompareContracts (the walk's refusal), Unsolved (the solve's) and RestsOnSplit (DECISIONS BU-240's
-    // split, temporary); every publisher reads its Proof and Failure. Each construction spells the type's name (no target-typed `new`).
-    [InlineData("Makers of a root comparison's verdict", "src/Kimi/Compiler", @"\bOwedContract\(", "Binding/Binding.ContractRelations.cs=7")]
+    // Rests, Refused and Proven, and the makers CompareContracts (the walk's refusal) and Unsolved (the solve's); every publisher reads its Proof and Failure. Each construction spells the type's name (no target-typed `new`).
+    [InlineData("Makers of a root comparison's verdict", "src/Kimi/Compiler", @"\bOwedContract\(", "Binding/Binding.ContractRelations.cs=6")]
     // PLAN G949 S1-0b r2 and r3 (the library-layer dump's number rule, KimiLibraryShapeTest.LibraryLayer): a number naming a walk's or
     // memo's order, or a change counter, is read only by the walk or memo that assigns it. Each row counts every name through which the
     // number is reached, its holder and a member returning it included:

@@ -447,10 +447,10 @@ public sealed partial class Binding
         if (context.Outcome == JoinOutcome.Dependent)
         {
             // SPEC 14.9.2, 23.1.2 (DECISIONS BU-79): a Dependent join keeps its Outcome and has no record; where a source supplied a
-            // candidate and none pends, it completes with its formed Type, which its consumers check, unless that Type holds an open mark
-            // (BU-240) or would make it a Never value (IsNeverValue: the Expression Type is Never only when every source is, which its
+            // candidate and none pends, it completes with its formed Type, which its consumers check, unless that Type
+            // would make it a Never value (IsNeverValue: the Expression Type is Never only when every source is, which its
             // failed part is not known to be); otherwise it rests on its cause.
-            type = suppliedValue && common is { ContainsOpen: false } && !this.IsNeverValue(node, common) && !context.Pending ? common : null;
+            type = suppliedValue && common is not null && !this.IsNeverValue(node, common) && !context.Pending ? common : null;
         }
         else if (context.Outcome != JoinOutcome.Conflict && !context.Pending)
         {
