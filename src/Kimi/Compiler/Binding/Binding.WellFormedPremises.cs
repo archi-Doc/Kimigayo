@@ -698,13 +698,15 @@ public sealed partial class Binding
         // Forms the premise that `longer`, stored in the Type of `frame`, outlives the layer's Origin (`value`, the layer's at the use),
         // unless it is held: it holds by itself; `kept`, the argument's Origin at the same position, satisfies it (SameAtUse), since the
         // argument's Type is well formed and the fit, judged on its own, makes its outer Origin outlive the substituted one (NextPart gives
-        // no `kept` where it does not); or the result's definition proves it without its result premise.
+        // no `kept` where it does not); or the result's definition proves it without its result premise. A relation that a Type states is never left out
+        // so: the call takes it whatever premise proves it, as a selected call takes its clauses (WellFormedSubject), and among the definition's
+        // premises it stands under a rule of its own too (PremiseRule; SPEC 8.5.4), so it would prove itself.
         private bool Premise(ref WellFormedFrame frame, BoundOrigin? longer, BoundOrigin value, BoundOrigin? kept, BorrowPattern condition)
         {
             condition |= this.layer.Condition;
             if ((longer is not null && this.layer.Outer is { } outer && HeldAlone(longer, outer)) || HeldAlone(value, this.layer.Substituted) ||
                 (kept is not null && this.SameAtUse(value, kept, condition)) ||
-                (longer is not null && this.layer.Outer is { } shorter && this.DefinitionProves(longer, shorter, condition)))
+                (longer is not null && this.layer is { Outer: { } shorter, Stating: null } && this.DefinitionProves(longer, shorter, condition)))
             {
                 return false;
             }
