@@ -711,20 +711,14 @@ public sealed partial class Binding
     private BoundOrigin OpenSlotOrigin(BoundOrigin origin, int polarity, Koto call, int slot, ref int ordinal, OriginInference opened)
     {
         var place = ordinal++; // Of every place of the walk, opened or not: a later solve has more bounds, so it may open a place that the first one left.
-        var (variable, bounded) = (opened.SolvesSlotVariable(origin), true);
-        if (polarity != 1 || !(variable || OpensAsSlotRegion(origin, polarity, call)))
+        if (polarity != 1 || !opened.SolvesSlotVariable(origin))
         {
             return origin;
         }
 
-        if (variable && opened.KeptInSlot(origin, out bounded) is { } kept)
+        if (opened.KeptInSlot(origin, out var bounded) is { } kept)
         {
             return kept;
-        }
-
-        if (!bounded && this.StandsFor(origin) is { Occurrence: not null })
-        {
-            return origin; // An argument's own per-call Origin (EvidenceVariable) is a region already, shown at the argument.
         }
 
         var region = this.SlotRegion(call, slot, place);

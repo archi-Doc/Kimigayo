@@ -964,7 +964,7 @@ public sealed partial class Binding
             if (!ReadsLowerBounds(position, upper is not null))
             {
                 // Whether an upper bound gives something decides the side, so where only one whose value is not known yet does, the side is not known either.
-                return upper is null ? Form() : position == OriginVariance.Covariant || LowersStated(row) || this.WaitingAtoms(upper) < AtomCount(upper) ? new(upper) : new(null) { Waits = true };
+                return upper is null ? Form() : position == OriginVariance.Covariant || LowersStated(row) || this.WaitingAtoms(upper) < AtomCount(upper) || this.HoldsOpened(upper) ? new(upper) : new(null) { Waits = true };
             }
 
             var (lower, waits) = this.CallLower(at);
@@ -1565,6 +1565,20 @@ public sealed partial class Binding
         }
 
         return waiting;
+    }
+
+    // Whether an atom of `end` is a region that this call opened for a part that waits (SlotRegion): it takes its own side after selection, so a class that it bounds from above is it.
+    private bool HoldsOpened(BoundOrigin end)
+    {
+        for (var i = 0; i < AtomCount(end); i++)
+        {
+            if (AtomAt(end, i) is var atom && ReferenceEquals(atom.Binder, this.callUse) && IsCallRegion(atom) && atom.Slot is <= SlotRegionKey and > CallResultKey)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private bool NamesCall(BoundOrigin end)

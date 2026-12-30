@@ -1356,17 +1356,18 @@ public sealed partial class Binding
         // variable of the solve fixes nothing: it takes its own value from this one.
         internal BoundOrigin? KeptInSlot(BoundOrigin variable, out bool above)
         {
-            (above, var below) = (false, (BoundOrigin?)null);
+            (above, var argued, var below) = (false, false, (BoundOrigin?)null);
             foreach (var bound in this.Bounds)
             {
                 above |= ReferenceEquals(bound.Shorter, variable);
-                if (ReferenceEquals(bound.Longer, variable) && !bound.ShorterVariable)
+                if (ReferenceEquals(bound.Longer, variable))
                 {
-                    below = below is null || ReferenceEquals(below, bound.Shorter) ? bound.Shorter : variable;
+                    argued |= !ReferenceEquals(bound.Clause, this.Use);
+                    below = bound.ShorterVariable ? below : below is null || ReferenceEquals(below, bound.Shorter) ? bound.Shorter : variable;
                 }
             }
 
-            return !above ? below : this.NextPartner(variable, 0, out _) >= 0 ? variable : null;
+            return !above ? argued ? null : below : this.NextPartner(variable, 0, out _) >= 0 ? variable : null;
         }
 
         // Whether `origin` is a variable of this solve: the binder's own (IsOwnVariable), or a call's slot variable it values

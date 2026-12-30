@@ -483,39 +483,9 @@ public sealed partial class Binding
                     continue;
                 }
 
-                var inference = this.BeginInference();
-                if (binding.SlotSkeleton(type, head, this.Frame.BindsCovariantly(g), this.Call, inference, g) is not { } skeleton)
+                if (!this.OpenSlot(g))
                 {
-                    continue;
-                }
-
-                binding.slotCollectMemo = binding.slotCollectTable;
-                try
-                {
-                    // Oldest first, in the arguments' order, so dev's record location is kept (R1.3 (i)).
-                    CollectOldestFirst(binding, head, skeleton, inference, this.Call);
-                }
-                finally
-                {
-                    binding.slotCollectMemo = null;
-                    binding.slotCollectTable.Clear();
-                }
-
-                binding.CollectInputPremises(null, skeleton, null, inference, this.Call, default, null); // SPEC 15.6.4 step 3: the solution is well formed; no condition of a conformance bounds it (10.8), as above.
-                this.Frame.SetType(g, skeleton);
-                if (inference.SlotVariableCount > MaxSlotVariables)
-                {
-                    binding.Record(this.Call, BindingRequirement.Unsupported, []);
                     return;
-                }
-            }
-
-            static void CollectOldestFirst(Binding binding, SlotBinding? node, BoundType skeleton, OriginInference inference, QuerySite site)
-            {
-                if (node is not null)
-                {
-                    CollectOldestFirst(binding, node.Next, skeleton, inference, site);
-                    binding.CollectOriginInference(skeleton, node.Type, inference, site, node.Polarity);
                 }
             }
 
@@ -531,6 +501,49 @@ public sealed partial class Binding
                 }
 
                 return false;
+            }
+        }
+
+        // The slot `slot` takes its skeleton, whose variables its bindings bound; false at the located limit.
+        private bool OpenSlot(int slot)
+        {
+            var binding = this.Binding;
+            var head = this.Frame.Bindings(slot);
+            var inference = this.BeginInference();
+            if (binding.SlotSkeleton(this.Types[slot]!, head, this.Frame.BindsCovariantly(slot), this.Call, inference, slot) is not { } skeleton)
+            {
+                return true;
+            }
+
+            binding.slotCollectMemo = binding.slotCollectTable;
+            try
+            {
+                // Oldest first, in the arguments' order, so dev's record location is kept (R1.3 (i)).
+                CollectOldestFirst(binding, head, skeleton, inference, this.Call);
+            }
+            finally
+            {
+                binding.slotCollectMemo = null;
+                binding.slotCollectTable.Clear();
+            }
+
+            binding.CollectInputPremises(null, skeleton, null, inference, this.Call, default, null); // SPEC 15.6.4 step 3: the solution is well formed; no condition of a conformance bounds it (10.8), as above.
+            this.Frame.SetType(slot, skeleton);
+            if (inference.SlotVariableCount > MaxSlotVariables)
+            {
+                binding.Record(this.Call, BindingRequirement.Unsupported, []);
+                return false;
+            }
+
+            return true;
+
+            static void CollectOldestFirst(Binding binding, SlotBinding? node, BoundType skeleton, OriginInference inference, QuerySite site)
+            {
+                if (node is not null)
+                {
+                    CollectOldestFirst(binding, node.Next, skeleton, inference, site);
+                    binding.CollectOriginInference(skeleton, node.Type, inference, site, node.Polarity);
+                }
             }
         }
 
@@ -623,7 +636,7 @@ public sealed partial class Binding
             names.Return(this.Binding);
         }
 
-        internal readonly void OpenWaitedSlots()
+        internal void OpenWaitedSlots()
         {
             if (this.Waited() is not { } waited)
             {
@@ -639,11 +652,16 @@ public sealed partial class Binding
 
             for (var g = 0; g < CallOwnSlots(this.Binder).Count; g++)
             {
-                if (waited.Opens(g) && this.Types[g] is { CarriesOrigin: true } solution && this.Frame.BindsCovariantly(g) && !this.FixedSlot(g) &&
+                if (waited.Opens(g) && this.Types[g] is { CarriesOrigin: true } solution && !this.FixedSlot(g) &&
                     (this.Frame.Bindings(g) is not null || this.Binding.NamesSlotVariable(solution, opened)))
                 {
+                    if (ReferenceEquals(this.Frame.Bindings(g)?.Type, solution) && !this.OpenSlot(g))
+                    {
+                        break;
+                    }
+
                     var ordinal = 0;
-                    this.Frame.SetType(g, this.Binding.OpenSlotOrigins(solution, this.Call, g, 1, ref ordinal, opened));
+                    this.Frame.SetType(g, this.Binding.OpenSlotOrigins(this.Types[g]!, this.Call, g, 1, ref ordinal, opened));
                 }
             }
 
