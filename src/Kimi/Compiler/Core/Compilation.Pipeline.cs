@@ -6,7 +6,7 @@
 // MIR analyzed with its checked set (BuildMir, which composes it), and diagnostics (DECISIONS R5-M156); generation has its own entry
 // (Compilation.Generation.cs, R5 C0a).
 // The MIR decides acceptance (DECISIONS R5-M185): Analysis is verified when the MIR of the version exists and its rows hold no Error, its
-// rows being every merged problem of its report (construction and collection records, the analyses' problems) and its validator findings,
+// rows being every merged problem of its report (construction and collection records, a validator finding's included, the analyses' problems),
 // which Problems gives and Core's publisher publishes (Compilation.Publication.cs; SPEC 8.15.3, 23.2.2; DECISIONS R5-M156, R5-M184).
 // Must not expose a second analysis/generation path or re-decide phase-owned facts.
 
@@ -48,9 +48,8 @@ public partial class Compilation
     internal Backend.CheckedSet? Instances => this.instances?.Set;
 
     /// <summary>Gets the rows of the latest <see cref="Analyze"/> in the publisher's order (DECISIONS R5-M185): each merged problem of its
-    /// MIR's report with its code, then each validator finding as <c>InternalInvariant_Kd</c>; none before an analysis and after
-    /// invalidation. A derived problem publishes as <c>PrerequisiteUnavailable_Kd</c> (Compilation.Publication.cs). The list is reused by
-    /// the next read.</summary>
+    /// MIR's report with its code; none before an analysis and after invalidation. A derived problem publishes as
+    /// <c>PrerequisiteUnavailable_Kd</c> (Compilation.Publication.cs). The list is reused by the next read.</summary>
     internal IReadOnlyList<Problem> Problems
     {
         get
@@ -61,11 +60,6 @@ public partial class Compilation
                 foreach (var problem in program.Problems.Merged)
                 {
                     this.problems.Add(new(problem.Code, problem.Subject));
-                }
-
-                foreach (var finding in program.Findings)
-                {
-                    this.problems.Add(new(DiagnosticCode.InternalInvariant_Kd, finding.Subject));
                 }
             }
 
