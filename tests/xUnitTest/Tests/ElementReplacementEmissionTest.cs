@@ -62,6 +62,42 @@ public class ElementReplacementEmissionTest
         StringEmissionTest.WriteAuditedFixture("ElementReplacementEvaluation", ir, Output, "rhs=1;outer=1;inner=1;old=1;new=1;ok=1", order: [0, 1, 2, 3, 5, 4]);
     }
 
+    // SPEC 13.7.1: a bare right side is read before the index and before the initialization of a static target; the statement that runs the effect first gives the other value.
+    [Fact]
+    public void ABareRightSideIsReadBeforeItsTargetIsLocated()
+    {
+        const string Source = """
+            func index(x: uniq/i32) -> isize
+                x@follow = 2
+                return 0
+            group G
+                public var n: i32 = 1
+                public var s: i32 = start()
+                func start() -> i32
+                    G.n = 7
+                    return 3
+            group H
+                public var n: i32 = 1
+                public var s: i32 = start()
+                func start() -> i32
+                    H.n = 7
+                    return 3
+            var a: [2 of i32] = [0, 0]
+            var x: i32 = 1
+            a[index(x@uniq)] = x
+            var y: i32 = 1
+            let i = index(y@uniq)
+            a[i + 1] = y
+            Console.writeLine("\(a[0]) \(x) \(a[1])")
+            G.s = G.n
+            Console.writeLine("\(G.s) \(G.n)")
+            _ = H.s@ref
+            H.s = H.n
+            Console.writeLine("\(H.s)")
+            """;
+        ScalarEmissionTest.EmitFixture("ElementReplacementBareSource", Source, "1 2 2\n1 7\n7\n");
+    }
+
     // SPEC 13.7.1 (DECISIONS R5-M159): the right side, a constant, an aggregate or a call's result, is secured at the element Type before
     // the diverging key, which leaves the old element; the transfer destroys the secured value (before R5-M159
     // MIR secured none, the target's Type being Never). The String row's right side is a call's result, as G157 (45)'s cleanup audits
