@@ -186,7 +186,9 @@ public partial class ContractBindingTest
     [InlineData("ref{d}/i32", "IncompatibleContractImplementation_Kd: Self is Reads<Table>")]
     [InlineData("i32", "")]
     public void AFormThatATypeNeedsIsNoSecretEither(string result, string records)
-        => CompilationTestHelper.AssertRecordsAtLines(result, """
+        => CompilationTestHelper.AssertRecordsAtLines(
+            result,
+            """
             contract Cells
                 associate Cell{origin a}
             struct Key {origin b}
@@ -210,7 +212,8 @@ public partial class ContractBindingTest
                 public func read(self: ref/Self, key: ref{origin e}/i32, row: Lend<Key{e}>{origin d}) -> $result => $abort("unused")
             public func main() => ()
 
-            """.Replace("$result", result, StringComparison.Ordinal), records);
+            """.Replace("$result", result, StringComparison.Ordinal),
+            records);
 
     // Each requirement of a conformance has its record, also beside one that fails otherwise.
     [Fact]
@@ -221,7 +224,7 @@ public partial class ContractBindingTest
         program = program.Replace(show, show + show.Replace("show(", "again(", StringComparison.Ordinal) + "    func size(self: ref/Self) -> i32\n", StringComparison.Ordinal)
             .Replace(member, member + member.Replace("show(", "again(", StringComparison.Ordinal) + "    public func size(self: ref/Self) -> i64 => 0\n", StringComparison.Ordinal);
         const string owed = "what a call passes on requires self.y outlives u, which ";
-        Assert.Equal(["", owed + "again does not state", owed + "show does not state"], DiagnosticCorpus.Check(program).Diagnostics.Select(x => x.Label ?? string.Empty).Order(StringComparer.Ordinal));
+        Assert.Equal([string.Empty, owed + "again does not state", owed + "show does not state"], DiagnosticCorpus.Check(program).Diagnostics.Select(x => x.Label ?? string.Empty).Order(StringComparer.Ordinal));
     }
 
     // The form that a Contract itself fixes shows its function to every caller, in a Field too; one that a refining Contract fixes is not that of the Contract which the requirement names.
