@@ -632,7 +632,7 @@ public sealed partial class Binding
             var supplied = ExpectedConstructionOrigins(evaluation.Expected, type.Symbol);
             if (!inferred.IsEmpty || !this.InfersConstruction(call))
             {
-                this.JoinOwnerBounds(call, function, type, supplied, origins.AsSpan(0, count));
+                this.JoinOwnerBounds(call, function, type, inferred, supplied, origins.AsSpan(0, count));
             }
 
             for (var i = 0; i < count; i++)
@@ -675,8 +675,8 @@ public sealed partial class Binding
     // argument holds is the caller's value, in the owner's own body too, where both are one Origin (PLAN G2143). A longer end that names an
     // Origin the constructor quantifies (its own Origins, a nested Function Type's, also as an operand of a meet) is in callee terms, which
     // the trial solves, and no bound here (SPEC 10.8; QuantifiedBy, as CollectOriginInference reads it). Three readings make the one
-    // rule (o757 ruling 7, Q1 with F): (1) an owned atom of the owner's own Type parameter, the construction's to infer, bounds no slot,
-    // read after the value rule at either end, a pattern end or a Type argument's value (OwnerAtom); (2) an input premise bounds in the
+    // rule (o757 ruling 7, Q1 with F): (1) a declared end that a Type argument gives is that argument's image, and bounds no slot while the
+    // construction leaves the argument open (OwnerAtom, by `inferred`, as ConstructorType's); (2) an input premise bounds in the
     // cases of its Condition (the per-case column below); (3) a formation row of some Semantics cases bounds no slot and fixes none (its
     // use judges it, FormOwnClauses), an every-case row's owned atom read as the argument's image, each pair slot apart in its binder's
     // borrow cases (OwnedImage). A slot
@@ -692,7 +692,7 @@ public sealed partial class Binding
     // The bounds are collected once (one walk per input) and joined in passes. Removed with the
     // match before it, once the owner's slots are variables of the constructor's own solve (PLAN G1957, C4), whose CollectInputPremises
     // then bounds them.
-    private void JoinOwnerBounds(InvocationKoto call, FunctionKoto function, BoundType type, IReadOnlyList<BoundOrigin>? supplied, Span<BoundOrigin> origins)
+    private void JoinOwnerBounds(InvocationKoto call, FunctionKoto function, BoundType type, ReadOnlySpan<BoundType?> inferred, IReadOnlyList<BoundOrigin>? supplied, Span<BoundOrigin> origins)
     {
         var owner = type.Symbol!;
         var self = this.SelfType(owner); // Its Origin arguments are the slots themselves, so a clause of it reads as it is stated.
@@ -710,7 +710,10 @@ public sealed partial class Binding
             var arguments = new CallSubstitution(owner.Declaration, (BoundType[])type.Components);
             for (var (i, rows) = (0, this.BoundingEvidence(self, owner.Declaration, occurrence, call, default)); i < rows?.Count; i++)
             {
-                this.ownerBounds.Add((rows[i].Longer, false, rows[i].Shorter, rows[i].Cases));
+                if (!OwnerAtom(rows[i].Longer, owner.Declaration, inferred))
+                {
+                    this.ownerBounds.Add((this.Substitute(rows[i].Longer, arguments), rows[i].Longer.GivenByArgument, rows[i].Shorter, rows[i].Cases));
+                }
             }
 
             var cursor = ClausesOf(self);
@@ -725,9 +728,9 @@ public sealed partial class Binding
                 var (longer, shorter) = (this.OwnedMeet(stated, occurrence, call, default), this.OwnedMeet(this.Substitute(clause.Shorter, arguments), occurrence, call, default));
                 AddStaticClause(this.staticClauses, longer, shorter, clause.Equality, clause.Syntax);
                 var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
-                if (!OwnerAtom(longer, owner.Declaration) && (clause.Equality ? longer : this.RowImage(clause, stated, occurrence, call, default, ref slots)) is { } image)
+                if (!OwnerAtom(clause.Longer, owner.Declaration, inferred) && (clause.Equality ? longer : this.RowImage(clause, stated, occurrence, call, default, ref slots)) is { } image)
                 {
-                    this.ownerBounds.Add((image, false, shorter, default));
+                    this.ownerBounds.Add((image, clause.Longer.GivenByArgument, shorter, default));
                 }
 
                 for (var i = 0; i < (slots?.Count ?? 0); i++)
@@ -735,7 +738,7 @@ public sealed partial class Binding
                     this.ownerBounds.Add((slots![i].Slot, false, shorter, new(slots[i].Case)));
                 }
 
-                if (clause.Equality && !OwnerAtom(shorter, owner.Declaration))
+                if (clause.Equality && !OwnerAtom(clause.Shorter, owner.Declaration, inferred))
                 {
                     this.ownerBounds.Add((shorter, false, longer, default));
                 }
@@ -775,12 +778,13 @@ public sealed partial class Binding
                             AddStaticClause(this.staticClauses, WrittenEnd(longer, premise.Value), WrittenEnd(premise.Outer, premise.Substituted), premise.Equality, premise.Clause);
                         }
 
-                        if (premise.Outer is { } outer && (longer is null || !QuantifiedBy(longer, function)) && !OwnerAtom(longer ?? premise.Value, owner.Declaration))
+                        if (premise.Outer is { } outer && (longer is null || !QuantifiedBy(longer, function)) && !OwnerAtom(longer ?? premise.Value, owner.Declaration, inferred))
                         {
-                            this.ownerBounds.Add((longer ?? premise.Value, longer is null, outer, premise.Cases));
+                            var given = longer is null || longer.GivenByArgument; // The use's own end, as at a call (CallBound).
+                            this.ownerBounds.Add((given ? premise.Value : this.OwnedMeet(this.Substitute(longer!, arguments), occurrence, call, default), given, outer, premise.Cases));
                         }
 
-                        if (premise.Equality && premise.Outer is { } equal && premise.Longer is { } slot && !QuantifiedBy(equal, function) && !OwnerAtom(equal, owner.Declaration))
+                        if (premise.Equality && premise.Outer is { } equal && premise.Longer is { } slot && !QuantifiedBy(equal, function) && !OwnerAtom(equal, owner.Declaration, inferred))
                         {
                             this.ownerBounds.Add((equal, false, slot, premise.Cases));
                         }
@@ -839,18 +843,18 @@ public sealed partial class Binding
             this.staticClauses.RemoveRange(clauses, this.staticClauses.Count - clauses);
         }
 
-        // What a Type argument of the constructed Type gives (GivenByArgument, its Declaration the owner), itself or a meet's operand: the
-        // construction did not give that argument, so the end is in the owner's terms, which the trial solves (as QuantifiedBy's).
-        static bool OwnerAtom(BoundOrigin origin, Koto owner)
+        // Whether an end, itself or a meet's operand, is what a Type argument that the construction left open gives: it has no image yet and is in the
+        // owner's terms, which the trial solves (as QuantifiedBy's). A clause's is asked before its image, which in the owner's own body can be the same.
+        static bool OwnerAtom(BoundOrigin origin, Koto owner, ReadOnlySpan<BoundType?> inferred)
         {
-            if (origin.GivenByArgument && ReferenceEquals(origin.Declaration, owner))
+            if (origin.Occurrence is GenericParameterKoto parameter && ContainerSlot(owner, HirTables.Symbol(parameter)!) is >= 0 and var slot && slot < inferred.Length && inferred[slot] is null)
             {
                 return true;
             }
 
             for (var i = 0; i < origin.Operands.Count; i++)
             {
-                if (OwnerAtom(origin.Operands[i], owner))
+                if (OwnerAtom(origin.Operands[i], owner, inferred))
                 {
                     return true;
                 }

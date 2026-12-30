@@ -120,11 +120,16 @@ public sealed partial class Binding
     private static bool CarriesResultPremises(FunctionKoto function) => AssumedResult(CalleeDefinition(function)) is { StoresOrigin: true };
 
     // SPEC 15.6.5, 15.6.4 step 3 (RS-6h c3): a result premise bounds the call's solve only in its cases stated in the call's terms, which
-    // the walk under the call's binding (`frame`) gives. The callee's own walk states a Condition and what a Type argument gives (GivenByArgument) in the
+    // the walk under the call's binding (`frame`) gives. The callee's own walk states a Condition and what a Type argument gives (GivenAtCall) in the
     // callee's terms, so there neither a conditional premise nor one over such an Origin bounds the solve, and the selected call's obligation
     // (FormResultPremises) keeps it.
     private static bool BoundsCallSolve(in WellFormedPremise premise, BoundType? frame)
-        => frame is not null || (premise.Cases.Fixed.IsNone && !premise.Value.GivenByArgument && !premise.Substituted.GivenByArgument);
+        => frame is not null || (premise.Cases.Fixed.IsNone && !GivenAtCall(premise.Value) && !GivenAtCall(premise.Substituted));
+
+    // SPEC 15.6.4 step 3 (PLAN G4060): whether a call reads its own end where its callee states `end`: one that its Type arguments give whole
+    // (GivenByArgument), and one that holds an owned atom. A meet of an Origin of the callee and a pair's `o` stays the callee's, which the solve does
+    // not know (KnownToInference), so it bounds nothing. The two are one question once a mixed end is mapped operand by operand (PLAN G2396).
+    private static bool GivenAtCall(BoundOrigin end) => HoldsOwnedAtom(end) || end.GivenByArgument;
 
     // R2' (SPEC 15.3.6; DECISIONS BU-99): a position that gives no evidence, a Signature leaf row or a default the call uses, makes each
     // Origin parameter of the callee that its instantiated Type `type` names a variable of the solve, which its premises then bound from above.
@@ -233,11 +238,16 @@ public sealed partial class Binding
     // terms) is the call's through `owner`, a member's declaring occurrence (AtCall); an own end, read inside a slot's solution (Value,
     // Substituted: no pattern end), is the call's own Origin, which in recursion is the same object as the callee's; inside a bound
     // projection the stored end is the callee's where the projection names it (WellFormedPremise.Stored). A pattern end that a Type argument
-    // gives (GivenByArgument: a Type parameter's owned atom, a pair's `o`) is the callee's, whose image is the use's end (OwnedMeet, PairOuterImage:
+    // gives (GivenAtCall: a Type parameter's owned atom, a pair's `o`) is the callee's, whose image is the use's end (OwnedMeet, PairOuterImage:
     // G2134's design §10, the call's fixed bound), so the call reads its own end there.
     private (BoundOrigin Longer, bool LongerOwn, BoundOrigin Shorter, bool ShorterOwn) CallBound(in WellFormedPremise premise, BoundType? owner)
-        => (premise.Stored is { } longer && !longer.GivenByArgument ? this.AtCall(longer, owner) : premise.Value, premise.Stored is null || premise.Stored.GivenByArgument,
-            premise.Outer is { } outer && !outer.GivenByArgument ? this.AtCall(outer, owner) : premise.Substituted, premise.Outer is null || premise.Outer.GivenByArgument);
+    {
+        var (longer, shorter) = (Given(premise.Stored, premise.Rule), Given(premise.Outer, premise.Rule));
+        return (longer ? premise.Value : this.AtCall(premise.Stored!, owner), longer, shorter ? premise.Substituted : this.AtCall(premise.Outer!, owner), shorter);
+
+        // A conformance's condition has no use's end (NextPart gives the callee's twice), so the receiver alone gives its ends (AtCall).
+        static bool Given(BoundOrigin? end, OriginPremiseRule? rule) => end is null || (GivenAtCall(end) && rule != OriginPremiseRule.Evidence);
+    }
 
     // An end that a member's declaration writes, of an input's or a result's premise or of a declared relation, as its use sees it (a call
     // of the member; an inherited definition's contract, BindContractOrigin): the container's stored Origins are the images that the Type

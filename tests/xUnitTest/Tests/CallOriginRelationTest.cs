@@ -988,13 +988,15 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
 
     // SPEC 15.4.3 rule 1, 23.1 (DECISIONS R7-M406): f's result omits its Origin, which is x's pair Origin `o`; SS's clause puts it above
     // `static`, so p's fit relates that clause, as the fit to a written Origin does. `o` is no variable of the solve (IsOwnVariable).
-    [Fact]
-    public void AFitToAPairsOriginRelatesTheClauseThatFixedIt()
+    [Theory]
+    [InlineData("struct SS {origin a}\n    a outlives static\n    public let d: ref{a}/i32\nstruct Inv<T>\n    public let f: (T) -> T\nfunc f<s/T>(x: s/T, y: Inv<s/T>) -> Option<SS>\n    s is ref\n    return .None\nfunc g<k/V>(p: k{origin q}/V, c: Inv<k{static}/V>) -> i32\n    k is ref\n    let r = f(p, c@move)\n    return 0\n", "a outlives static")]
+    [InlineData("struct Inv<T>\n    public let f: (T) -> T\nstruct Win<s/T> {origin o}\n    s is ref\n    public let e: Option<ref{o}/s/T>\nstruct Rack {origin k}\n    public let z: ref{k}/i32\n    public func hold<s/T>(self: uniq/Self, w: Option<Win<s/T>{k}>, x: s/T, y: Inv<s/T>) -> i32\n        s is ref\n        return 0\nfunc g<k/V>(b: uniq/Rack{static}, p: k{origin q}/V, c: Inv<k{static}/V>) -> i32\n    k is ref\n    return b.hold(.None, p, c@move)\n", "ref{o}/s/T")] // The clause's other end is the receiver's (G4060).
+    public void AFitToAPairsOriginRelatesTheClauseThatFixedIt(string program, string clause)
     {
-        const string source = "struct SS {origin a}\n    a outlives static\n    public let d: ref{a}/i32\nstruct Inv<T>\n    public let f: (T) -> T\nfunc f<s/T>(x: s/T, y: Inv<s/T>) -> Option<SS>\n    s is ref\n    return .None\nfunc g<k/V>(p: k{origin q}/V, c: Inv<k{static}/V>) -> i32\n    k is ref\n    let r = f(p, c@move)\n    return 0\n" + Main;
+        var source = program + Main;
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics, static x => x.Severity == DiagnosticSeverity.Error);
         Assert.Equal((nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "p"), (error.Code, Text(source, error.Span)));
-        Assert.Equal([("relation", "a outlives static")], (error.Related ?? []).Select(x => (x.Role, Text(source, x.Span))));
+        Assert.Equal([("relation", clause)], (error.Related ?? []).Select(x => (x.Role, Text(source, x.Span))));
     }
 
     // SPEC 23.1, 15.3.6 (the owner's O-835 (A)): a construction's fit to a slot that its Type's clause made `static` relates that clause,

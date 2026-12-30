@@ -494,14 +494,15 @@ public sealed class BoundOrigin
 
     internal bool IsOwned => this.OwnedType is not null;
 
-    // SPEC 8.1.1, 15.2.3, 15.6.4 (PLAN G4060): whether, in the terms of its declaration, a use's Type argument gives this Origin or an operand of
-    // the meet that it is: an owned atom, or a pair's outer Origin `o` (Binding.PairOuterOrigin).
+    // SPEC 8.1.1, 15.2.3, 15.6.4 (PLAN G4060): whether, in the terms of its declaration, a use's Type arguments give the whole of this Origin: an
+    // owned atom, a pair's outer Origin `o` (Binding.PairOuterOrigin), or a meet of which every operand is one. Asked of a declared end, never of
+    // its image, which in a generic caller or in the declaration's own body is such an Origin too.
     internal bool GivenByArgument
     {
         get
         {
-            var given = this.IsOwned || this is { Kind: OriginKind.Parameter, Slot: < 0 };
-            for (var i = 0; !given && i < this.Operands.Count; i++)
+            var given = this.IsOwned || this.Operands.Count != 0 || this is { Kind: OriginKind.Parameter, Slot: < 0 };
+            for (var i = 0; given && i < this.Operands.Count; i++)
             {
                 given = this.Operands[i].GivenByArgument;
             }

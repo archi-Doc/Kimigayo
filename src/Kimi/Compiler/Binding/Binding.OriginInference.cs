@@ -95,7 +95,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.6 (the owner's O-835 (A)): the clause of a premise that a declared Type publishes at a call, `bound` (CallBound), in every
     // case, for the solve's CloseStatics (OriginInference.StaticClauses); an own end is none but `static` or a slot variable.
-    // A pair's `o` stands by the callee's name of it too, by which a fit to it relates the clause (CallFitRow).
+    // A pair's `o` stands by the callee's name of it too, beside the call's other end, by which a fit to it relates the clause (CallFitRow).
     private static void AddPremiseClause(OriginInference inference, in WellFormedPremise premise, (BoundOrigin Longer, bool LongerOwn, BoundOrigin Shorter, bool ShorterOwn) bound)
     {
         if (premise.Clause is not null && premise.Cases.IsEvery && (!bound.LongerOwn || inference.NamesSlotVariable(bound.Longer)) && (!bound.ShorterOwn || bound.Shorter.Kind == OriginKind.Static || inference.NamesSlotVariable(bound.Shorter)))
@@ -105,7 +105,7 @@ public sealed partial class Binding
 
         if (premise is { Clause: not null, Cases.IsEvery: true, Stored: { } longer, Outer: { } shorter } && (bound.LongerOwn || bound.ShorterOwn) && !HoldsOwnedAtom(longer) && !HoldsOwnedAtom(shorter))
         {
-            AddStaticClause(inference.StaticClauses, longer, shorter, premise.Equality, premise.Clause);
+            AddStaticClause(inference.StaticClauses, bound.LongerOwn ? longer : bound.Longer, bound.ShorterOwn ? shorter : bound.Shorter, premise.Equality, premise.Clause);
         }
     }
 
@@ -135,7 +135,7 @@ public sealed partial class Binding
     // solve's Origins: one over a Type argument's Origins is checked against the solution that ordinary inference determines and never
     // shortens it. Its readers: the bounds of a solve (CollectDeclaredRelations, BoundingEvidence, a struct's and an enum's construction:
     // JoinOwnerBounds, Enums).
-    private static bool BoundsNone(BoundOrigin longer, BoundOrigin shorter) => longer.GivenByArgument || shorter.GivenByArgument;
+    private static bool BoundsNone(BoundOrigin longer, BoundOrigin shorter) => HoldsOwnedAtom(longer) || HoldsOwnedAtom(shorter);
 
     // SPEC 15.3.6 ("What a bound gives"; the owner's O-948 (2); PLAN G2513): whether a relation of a callee's contract, over its ends as declared (null for an
     // end that the call's own Type gives), holds for every value of its Origins, such as `static outlives a`: it gives a solve no bound. Never
@@ -146,7 +146,7 @@ public sealed partial class Binding
         => longer is not null && shorter is not null && OriginOutlives(longer, shorter) && (!equality || OriginOutlives(shorter, longer));
 
     // Whether an Origin is or holds an abstract Type's owned atom (SPEC 15.2.3; OwnedOrigin), itself or a meet's operand: a fixed Origin of
-    // the use (BoundOrigins, the solves).
+    // the use (BoundOrigins, the solves, CallBound).
     private static bool HoldsOwnedAtom(BoundOrigin origin)
     {
         if (origin.IsOwned)

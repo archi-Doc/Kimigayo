@@ -250,4 +250,12 @@ public partial class CallOriginRelationTest
 
         static string Plain(string text) => string.Join('\n', text.Split('\n').Where(static x => !x.TrimStart().StartsWith("s is ", StringComparison.Ordinal))).Replace("s/T", "T", StringComparison.Ordinal);
     }
+
+    // SPEC 15.4.3 rule 2, 8.1.1 (PLAN G4060, G2396): the omitted Origin of a result is the meet of `a`'s Origin and of the pair's `o`. A Type argument gives one
+    // operand of it alone, so the end stays the callee's and the solve takes no bound from it. Both guard what 3b585eaba answers.
+    [Theory]
+    [InlineData("mixed", "func find<s/T>(a: ref/i32, v: s/T) -> Option<ref/ref{origin x}/i32>\n    s is ref or uniq\n    return .None\nfunc keep(p: ref/i32, q: ref/i32) -> i32\n    let r = find(p, q)\n    return 0\n", "")]
+    [InlineData("mixed-i", "func find<s/T>(a: ref/i32, v: s/T) -> Option<ref/ref{origin x}/i32>\n    s is ref or uniq\n    return .None\nfunc keep(p: ref/i32) -> i32\n    var best: Option<ref/ref/i32> = .None\n    do\n        let c: i32 = 2\n        best = find(p, c@ref)\n    match best\n        .Some(let r) => return r@follow@follow\n        .None => return 0\n", "ComparisonLoanConflict_Kd: let c: i32 = 2")]
+    public void AnEndThatAPairsOriginSharesIsTheCallees(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
 }
