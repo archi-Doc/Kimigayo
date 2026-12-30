@@ -88,7 +88,7 @@ internal sealed partial class MirBuilder
                 this.While(destination, (WhileKoto)node);
                 break;
             case HirOp.Do:
-                this.Do(destination, (DoKoto)node, input);
+                this.Do(destination, (BlockExpressionKoto)node, input);
                 break;
             case HirOp.Require:
                 this.Require((RequireKoto)node);

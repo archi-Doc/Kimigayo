@@ -56,7 +56,7 @@ public sealed partial class Binding
             TupleLiteralKoto or ArrayLiteralKoto or DictionaryLiteralKoto => true,
             FunctionKoto { IsAnonymous: true } function => ReferenceEquals(function.ExpressionBody, target),
             JumpKoto jump => ReferenceEquals(jump.Expression, target),
-            _ => Discards(target) || (ResultTarget(target) is IfKoto or MatchKoto or DoKoto && IsValueContext(target)),
+            _ => Discards(target) || (ResultTarget(target) is IfKoto or MatchKoto or BlockExpressionKoto && IsValueContext(target)),
         };
     }
 

@@ -650,7 +650,7 @@ public sealed partial class Binding
                 }
 
                 return this.FinishResult(conditional, conditionalResult);
-            case DoKoto scoped:
+            case BlockExpressionKoto scoped:
                 var scopedResult = this.BeginResult(scoped, scope, expected);
                 this.BindNode(scoped.Body, scope, scopedResult.Target);
                 return this.FinishResult(scoped, scopedResult);

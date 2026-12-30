@@ -212,7 +212,7 @@ internal sealed class StructuralCompletion(Binding binding, Func<Koto, bool>? is
                 return this.Visit(label.Target);
             case CodeBlockKoto body:
                 return isGuess?.Invoke(body) == true ? new(false, 0) : this.Sequence(body.Items, 0, body.Items.Count);
-            case DoKoto scoped:
+            case BlockExpressionKoto scoped:
                 return this.Visit(scoped.Body);
             case UnsafeBlockKoto permission:
                 return this.Visit(permission.Body);

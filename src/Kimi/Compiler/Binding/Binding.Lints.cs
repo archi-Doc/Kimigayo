@@ -572,9 +572,9 @@ public sealed partial class Binding
     // Type fixing it, records a non-Unit tail it discards, with the root of the descent.
     private void LintTail(Koto node, StructuralCompletion structural)
     {
-        if (node is DoKoto or IfKoto or MatchKoto && this.InfersUnit(node))
+        if (node is BlockExpressionKoto or IfKoto or MatchKoto && this.InfersUnit(node))
         {
-            var root = node is DoKoto scoped ? scoped.Body : node;
+            var root = node is BlockExpressionKoto scoped ? scoped.Body : node;
             this.LintUnitTail(root, root, structural);
         }
     }
@@ -599,7 +599,7 @@ public sealed partial class Binding
             case LabeledKoto label:
                 this.LintUnitTail(label.Target, root, structural);
                 break;
-            case DoKoto scoped:
+            case BlockExpressionKoto scoped:
                 this.LintUnitTail(scoped.Body, root, structural);
                 break;
             case IfKoto conditional:

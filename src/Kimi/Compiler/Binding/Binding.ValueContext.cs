@@ -80,7 +80,7 @@ public sealed partial class Binding
                 return !KotoHelper.IsSelectionBody(conditional, expression) || IsValueContext(conditional);
             case MatchKoto match:
                 return !KotoHelper.IsSelectionBody(match, expression) || IsValueContext(match);
-            case DoKoto scoped:
+            case BlockExpressionKoto scoped:
                 return IsValueContext(scoped);
             case RequireKoto require:
                 return require.Condition == expression;

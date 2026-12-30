@@ -99,7 +99,7 @@ internal sealed partial class MirBuilder
 
     // SPEC 14.3: the body once into the destination, where an exit to the do places its value too; as a call's input, the body's
     // value as Result places it (input).
-    private void Do(MirPlace destination, DoKoto scoped, bool input)
+    private void Do(MirPlace destination, BlockExpressionKoto scoped, bool input)
     {
         var after = this.Open(scoped, destination);
         this.Arm(scoped.Body, input);

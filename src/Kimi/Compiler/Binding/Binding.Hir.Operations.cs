@@ -168,7 +168,7 @@ public sealed partial class Binding
         LoopKoto => HirOp.Loop,
         WhileKoto => HirOp.While,
         ForKoto => HirOp.For,
-        DoKoto => HirOp.Do,
+        BlockExpressionKoto => HirOp.Do,
         ContinueKoto => HirOp.Continue,
         JumpKoto => HirOp.Jump,
         RequireKoto => HirOp.Require,
