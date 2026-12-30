@@ -40,11 +40,6 @@
     Message="Origin braces must attach directly to a Semantics word or a named Type"
     Label="this Type form cannot carry Origin braces"
 
-  + Name="HiddenNamedAlias_Kd"
-    Severity="Warning"
-    Category="Language"
-    Message="A project-root qualifier or direct reference hides this named alias; choose another name"
-
   + Name="ConditionMustBeBool_Kd"
     Category="Language"
     Message="The condition expression must be of type Bool"

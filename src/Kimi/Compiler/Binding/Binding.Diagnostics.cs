@@ -794,9 +794,9 @@ public sealed partial class Binding
     // missing, or of a role that the position does not take.
     private Koto? ReportUnavailableQualifier(Koto syntax, BindingScope scope, BindingRequirement missing)
     {
-        if (syntax is GenericsKoto generic)
+        if (syntax is GenericsKoto or SyntaxFormKoto { Akind: KotoKind.RootName })
         {
-            return this.ReportUnavailableQualifier(generic.Identifier, scope, missing);
+            return this.ReportUnavailableQualifier(ContainerPath(syntax), scope, missing);
         }
 
         if (syntax is not MemberAccessKoto member)
@@ -817,7 +817,7 @@ public sealed partial class Binding
 
         var first = MemberTypes(members, name);
         var accessible = first;
-        while (accessible is not null && !this.Accessible(accessible, scope))
+        while (accessible is not null && !this.Accessible(accessible, AccessScope(accessible, member, scope)))
         {
             accessible = accessible.Next;
         }

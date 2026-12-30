@@ -562,7 +562,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.5: the polarity (1, -1 or 0) of part `index` of `type` (PartsOf's numbering) at `polarity`, the one composition of the
     // walks over an Origin solve's positions (CollectOriginInference, Infer, OpenSlotOrigins): 0 below a layer the comparison
-    // judges invariant (IsInvariantLayer; an Open mark's layer included, until BU-240 removes Open), else the part's PartVariance read in
+    // judges invariant (IsInvariantLayer), else the part's PartVariance read in
     // the same comparison (B's rulings (z14), (z15) 3). A formed layer's target is not a part: its caller asks IsInvariantLayer (Infer).
     private int ComponentPolarity(BoundType type, int index, int polarity, in CallableInstance comparison)
         => IsInvariantLayer(type, this, null, comparison) ? 0 : ComposePolarity(polarity, this.PartVariance(type, index, this, null, comparison));

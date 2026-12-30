@@ -29,14 +29,9 @@ namespace Kimi.Compiler;
 // (AddConformingPremises), never another conformance's; and its place, the conforming declaration's clauses and formation. A root
 // comparison (ContractFits, CompareCallableContracts) forms the implementation's signature (ComparedContract) and starts the walk at its
 // Function arm, which fits the members and owes the rows (Owe); its verdict is one OwedContract, which only this component's files make
-// (CompareContracts, Unsolved, RestsOnSplit and the named values; ArchitectureRulesTest).
+// (CompareContracts, Unsolved and the named values; ArchitectureRulesTest).
 public sealed partial class Binding
 {
-    // DECISIONS BU-240 (temporary, PLAN G886; removed with (R)): an Item whose signature formed a Type no binding represents rests on its
-    // split (RestsOnSplitCases, ItemSignatureFits): one that some combination of its cases fits fits here, its writes kept; one that none
-    // fits fails by itself, with no failure of the comparison's own.
-    private static OwedContract RestsOnSplit(bool fitsSomeCase) => fitsSomeCase ? new OwedContract(ConstraintProof.Proven, default) : OwedContract.Rests;
-
     // SPEC 8.3.3 Limits: the order of what `comparison` owes: `owed` where it ends the search, a failure, but in a Constraint's proof
     // (CallableInstance.Proof) no limit, of which `limit` keeps the first (RelationWalk.PastLimit's rule for the members); none where it holds.
     private static ComparisonFailure? Decides(in ComparisonFailure owed, in CallableInstance comparison, ref ComparisonFailure limit)
@@ -739,7 +734,7 @@ public sealed partial class Binding
     private OwedContract Unsolved(int heldMark, in ComparisonFailure failure)
         => this.heldPairs != heldMark || failure.Kind == ComparisonFailureKind.None ? OwedContract.Rests : new OwedContract(ConstraintProof.Refuted, failure);
 
-    // RR-1 c2 design 1.2: a root comparison's verdict (CompareContracts, Unsolved, RestsOnSplit), which its publisher reads in place of a
+    // RR-1 c2 design 1.2: a root comparison's verdict (CompareContracts, Unsolved), which its publisher reads in place of a
     // flag and a failure: an erasure's outcome (DecideErasure), a function reference's row, a requirement Item, a Callable proof, a
     // requirement's witness. Only this component's files name its constructor (ArchitectureRulesTest), so no reader makes or changes one.
     // `default` is no verdict: reading its Proof is an internal invariant's violation.

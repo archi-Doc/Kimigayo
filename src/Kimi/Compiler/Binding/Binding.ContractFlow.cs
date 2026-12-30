@@ -1412,9 +1412,9 @@ public sealed partial class Binding
                 named.Add(type);
             }
 
-            for (var i = 0; i < type.Components.Count; i++)
+            for (var i = 0; type.Named(i) is { } part; i++)
             {
-                Walk(type.Components[i]);
+                Walk(part);
             }
         }
     }
