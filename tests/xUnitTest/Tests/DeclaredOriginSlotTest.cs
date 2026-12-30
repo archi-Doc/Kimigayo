@@ -58,6 +58,8 @@ public class DeclaredOriginSlotTest
         "struct Cur {origin w}\n    let s: ref{w}/i32\n    let p: raw/ref{w}/i32\nstruct Tip {origin w}\n    let r: ref{w}/Cur{w}\nstruct Curs<X> {origin w}\n    let b: Bare<ref{w}/X>\n    let x: X\n" +
         "struct Tells<X> {origin w}\n    let r: ref{w}/Bare<X>\n    let f: (X) -> ()\nstruct Hull<X> {origin w}\n    let t: Tells<X>{w}\n" +
         "struct Cased<X>\n    let b: Bare<X>\nstruct Crate<X>\n    let c: Option<Cased<X>>\nstruct Heap<X> {origin w}\n    let m: Mid<X>{w}\n    let p: raw/X\n" +
+        "struct Slot {origin w, origin a}\n    let r: ref{w}/i32\n    let n: ref{a}/i32\n    let p: raw/uniq{a}/ref{w}/i32\nstruct Past<X> {origin w}\n    let r: ref{w}/X\n    let c: ref{w}/Pen<X>{w}\n" +
+        "struct Rows<C> {origin w}\n    C is Keeper\n    let r: ref{w}/C\n    let p: raw/C.Kept\nstruct Twin<s/T> {origin w}\n    s is ref or uniq\n    let r: ref{w}/s/T\n    let p: raw/s/T\n" +
         "struct Pr<s/T> {origin w}\n    s is ref or uniq\n    let p: Option<s{w}/T>\n" +
         "open struct Idle<X>\n    public init() => ()\nopen struct Heir {origin w, origin k} : Idle<ref{w}/ref{k}/i32>\n    public init() : base() => ()\n" +
         "struct Grand {origin w, origin k} : Heir{w: w, k: k}\n    public init() : base() => ()\nstruct Leaf {origin w, origin k}\n    let r: ref{w}/Bare<ref{k}/i32>\n";
@@ -237,13 +239,13 @@ public class DeclaredOriginSlotTest
     }
 
     // SPEC 15.6, 15.6.3, 15.6.4 (PLAN G3008): what stands at each position of a Type, by what its declarations put at their slots: shared layers alone,
-    // or one that is written through in some case or may be ("uniq": an abstract part, a projection's slot, one behind a raw layer that the value
-    // owns, one that nothing stored shows, and such a slot of a nested declaration); `!` where a call that is given the whole may write there: not
+    // or one that is written through in some case or may be ("uniq": an abstract part, one behind a raw layer of a Field,
+    // one that nothing stored shows, and such a slot of a nested declaration); `!` where a call that is given the whole may write there: not
     // where the outermost borrow layer above it is a shared one (`rc` and `arc` too), whatever the declaration does not show below it. What stands
     // past a shared layer below an exclusive one, the Type's own or a slot's, is replaced with that layer's whole value. At a declaration's slot
     // each way to it that the Fields show counts, a nested declaration's (Pane, Chain) and a Loan's (Reach) included: all of them past a shared
-    // layer (View, Pen), or some not (Two, Mix, Keep, and Pu, whose pair may be `uniq`). What no Field shows to be stored stands where the value
-    // stands (Bare, Marker), through a nested declaration too (Lean, Slack; Heir, Grand and Leaf by Origins). What a stored callable's signature names is written past any layer
+    // layer (View, Past), or some not (Two, Mix, Keep, Pen, whose raw layer counts as a `uniq`, and Pu, whose pair may be `uniq`). What no Field shows to be stored stands where the value
+    // stands (Marker), through a nested declaration too (Heir, Grand). What a stored callable's signature names is written past any layer
     // where the signature gives a value at an Origin of the call (Give, Lend, Stock, Pick), and is no such place else (Reads, Cb, Bag, Raws, and Told,
     // whose callable inside the signature gives to the function called). What such signatures alone name, the value does not hold ("none": Handler, Wrap, Echo, Call, Give, Cb's T).
     [Theory]
@@ -266,8 +268,10 @@ public class DeclaredOriginSlotTest
     [InlineData("v: uniq{origin c}/View<uniq{origin d}/Array<ref{origin a}/i32>>{origin b}", "uniq uniq! uniq! uniq!")]
     [InlineData("v: Pane<uniq{origin d}/Array<ref{origin a}/i32>>{origin b}", "shared uniq uniq")]
     [InlineData("v: Chain<uniq{origin d}/Array<ref{origin a}/i32>>{origin b}", "shared! uniq uniq")]
-    [InlineData("v: Reach<uniq{origin d}/Array<ref{origin a}/i32>>{origin b}", "shared uniq uniq")]
-    [InlineData("v: Pen<uniq{origin d}/Array<ref{origin a}/i32>>{origin b}", "shared uniq uniq")]
+    [InlineData("v: Reach<uniq{origin d}/Array<ref{origin a}/i32>>{origin b}", "shared uniq! uniq!")]
+    [InlineData("v: Pen<uniq{origin d}/Array<ref{origin a}/i32>>{origin b}", "shared uniq! uniq!")]
+    [InlineData("v: Past<uniq{origin d}/Array<ref{origin a}/i32>>{origin b}", "shared uniq uniq")]
+    [InlineData("v: Slot{w: origin b, a: origin a}", "uniq! uniq!")]
     [InlineData("v: Mix<ref{origin a}/i32>{origin b}", "uniq uniq!")]
     [InlineData("v: Strip<ref{origin d}/Array<ref{origin a}/i32>>{origin b}", "uniq uniq! uniq!")]
     [InlineData("v: Array<ref{origin b}/Mut<ref{origin a}/i32>{origin d}>", "shared uniq uniq")]
@@ -305,18 +309,18 @@ public class DeclaredOriginSlotTest
     [InlineData("v: Duo<ref{origin a}/i32>{origin b}", "uniq uniq!")]
     [InlineData("v: ref{origin b}/Cord<ref{origin a}/i32>{origin d}", "shared uniq uniq")]
     [InlineData("v: Cel<ref{origin a}/i32>", "uniq!")]
-    [InlineData("v: ref{origin b}/Cel<ref{origin a}/i32>", "shared uniq")]
-    [InlineData("v: ref{origin b}/Outer<ref{origin a}/i32>", "shared uniq")]
+    [InlineData("v: ref{origin b}/Cel<ref{origin a}/i32>", "shared shared")]
+    [InlineData("v: ref{origin b}/Outer<ref{origin a}/i32>", "shared shared")]
     [InlineData("v: ref{origin b}/Marker<ref{origin a}/i32>", "shared uniq")]
     [InlineData("v: ref{origin b}/Bare<ref{origin a}/i32>", "shared shared")]
     [InlineData("v: ref{origin b}/Raws<ref{origin a}/i32>", "shared shared")]
-    [InlineData("v: Lean<ref{origin a}/i32>{origin b}", "shared shared!")]
+    [InlineData("v: Lean<ref{origin a}/i32>{origin b}", "shared shared")]
     [InlineData("v: ref{origin b}/Slack<ref{origin a}/i32>{origin d}", "shared shared shared")]
     [InlineData("v: Heir", "uniq! uniq!")]
     [InlineData("v: Grand", "uniq! uniq!")]
-    [InlineData("v: Leaf", "shared shared!")]
-    [InlineData("v: ref{origin b}/Shelf<Key{origin a}>", "shared uniq")]
-    [InlineData("v: ref{origin c}/Lent<Key{origin a}>{origin b}", "shared uniq uniq")]
+    [InlineData("v: Leaf", "shared shared")]
+    [InlineData("v: ref{origin b}/Shelf<Key{origin a}>", "shared shared shared")]
+    [InlineData("v: ref{origin c}/Lent<Key{origin a}>{origin b}", "shared shared shared shared")]
     [InlineData("v: ref{origin c}/Pr<ref{origin d}/ref{origin a}/i32>{origin b}", "shared uniq shared shared")]
     [InlineData("v: s/U", "uniq uniq!")]
     [InlineData("v: ref{origin b}/r/V", "shared shared uniq")]
@@ -347,9 +351,9 @@ public class DeclaredOriginSlotTest
 
     // SPEC 15.6.4 (PLAN G3404): a callable that is given the whole may write at a place where one way to it is both written through and past no shared
     // layer. A slot joins its ways: that one of them is exclusive, a signature's or `obj/`'s variance or one past a shared layer, makes the inline one no
-    // such way (`Reads`, `Mid`), however deep the declarations nest, nor does one above the shared layer (`Far`); a signature that gives a value at an Origin
-    // of its call writes itself (`Lend`). A raw layer that owns nothing is such a way, wherever a declaration has it (`Cur`, `Tip`, `Lean`), unless each other way to
-    // the slot is past a shared layer (`Pen`): what is written behind it, its unsafe body says.
+    // such way (`Reads`, `Mid`), however deep the declarations nest; one above the shared layer is such a way for what stands past it, which is replaced with it (`Far`, `Mut`, `Bare`); a signature that gives a value at an Origin
+    // of its call writes itself (`Lend`). A raw layer of a Field is such a way as a `uniq` is, whatever stands beside it (`Cur`, `Slack`, `Pen`, `Slot`; a pair and a
+    // projection behind it: `Twin`, `Rows`), but not past a shared layer (`Tip`, `Lean`, `Past`).
     [Theory]
     [InlineData("v: Both{origin a}", "written")]
     [InlineData("v: Out{origin a}", "written")]
@@ -366,18 +370,25 @@ public class DeclaredOriginSlotTest
     [InlineData("v: Bag<ref{origin a}/i32>", "taken")]
     [InlineData("v: Lend<ref{origin a}/i32>", "written")]
     [InlineData("v: ref{origin b}/Lend<ref{origin a}/i32>", "- written")]
-    [InlineData("v: Far<ref{origin a}/i32>{origin b}", "written -")]
+    [InlineData("v: Far<ref{origin a}/i32>{origin b}", "written written")]
+    [InlineData("v: Mut<ref{origin d}/ref{origin a}/i32>{origin b}", "- written written")]
     [InlineData("v: Cel<ref{origin a}/i32>", "written")]
     [InlineData("v: Marker<ref{origin a}/i32>", "written")]
     [InlineData("v: Cur{origin a}", "written")]
     [InlineData("v: ref{origin b}/Cur{origin a}", "- -")]
-    [InlineData("v: Tip{origin a}", "written")]
+    [InlineData("v: Tip{origin a}", "taken")]
     [InlineData("v: Bare<ref{origin a}/i32>", "written")]
-    [InlineData("v: Bare<ref{origin b}/ref{origin a}/i32>", "written -")]
+    [InlineData("v: Bare<ref{origin b}/ref{origin a}/i32>", "written written")]
     [InlineData("v: Raws<ref{origin a}/i32>", "written")]
-    [InlineData("v: Pen<ref{origin a}/i32>{origin b}", "- -")]
+    [InlineData("v: Pen<ref{origin a}/i32>{origin b}", "- written")]
+    [InlineData("v: Pen<ref{origin d}/uniq{origin e}/ref{origin a}/i32>{origin b}", "- written written written")]
+    [InlineData("v: ref{origin c}/Pen<uniq{origin d}/ref{origin a}/i32>{origin b}", "- - - -")]
+    [InlineData("v: Slot{w: origin b, a: origin a}", "written written")]
+    [InlineData("v: Twin<uniq{origin d}/ref{origin a}/i32>{origin b}", "- written written")]
+    [InlineData("v: Rows<Key{origin a}>{origin b}", "- written")]
+    [InlineData("v: Past<uniq{origin d}/ref{origin a}/i32>{origin b}", "- - -")]
     [InlineData("v: Slack<ref{origin a}/i32>{origin b}", "- written")]
-    [InlineData("v: Lean<ref{origin a}/i32>{origin b}", "- written")]
+    [InlineData("v: Lean<ref{origin a}/i32>{origin b}", "- -")]
     [InlineData("v: Curs<ref{origin a}/i32>{origin b}", "written written")]
     [InlineData("v: Hull<ref{origin a}/i32>{origin b}", "- -")]
     [InlineData("v: Crate<ref{origin a}/i32>", "written")]
@@ -389,6 +400,91 @@ public class DeclaredOriginSlotTest
         var c = CompilationTestHelper.BindSuccess($"{SlotDeclarations}func f<K>({parameter}) -> i32\n    K is Keeper\n    return 1\n{Main}");
         var type = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f").Parameters[0].Type.TypeOf()!;
         Assert.Equal(places, string.Join(" ", c.Types.Positions(type).ToArray().Select(static x => x.Written ? "written" : x.Takes ? "taken" : "-")));
+    }
+
+    // SPEC 15.3.5, 15.6 (PLAN G4072): a projection that a declaration stores stands beside its arguments, where the declaration puts it, as the Type that it is at the
+    // value's Type: `Fill` shows `w` behind a Slice, and `Desk` an exclusive reference to it. So it does through a nested declaration (`Hall`), a base (`Heir`), an
+    // Option, a shared layer (`Lens`) and a raw one, of the Field (`Raws`) or of the Type that it is (`Pen`), which does not count in an argument (`Twin`). What its
+    // subject names stands there too: where no other Field names it (`Alone`), and behind the raw layer beside its own place (`Raws`). Of an abstract subject it is an
+    // abstract part of its own; where it is a number it is none. `*`: written, `!`: taken, `-`: not held.
+    [Theory]
+    [InlineData("Desk<Fill{a: a, w: w}>", "a! w a w*")]
+    [InlineData("Alone<Fill{a: a, w: w}>", "a! w a w*")]
+    [InlineData("Hall<Fill{a: a, w: w}>", "a! w a w*")]
+    [InlineData("Heir<Fill{a: a, w: w}>", "a! w a w*")]
+    [InlineData("Maybe<Fill{a: a, w: w}>", "a! w a w*")]
+    [InlineData("Lens<Fill{a: a, w: w}>{b}", "b a! w a w")]
+    [InlineData("Raws<Fill{a: a, w: w}>", "a* w* a* w*")]
+    [InlineData("Desk<Pen{w}>", "w! w*")]
+    [InlineData("Twin<Pen{w}, raw/ref{w}/i32>", "w")]
+    [InlineData("Desk<Count{w}>", "w-")]
+    [InlineData("Desk<K>", "K* K.Kept*")]
+    [InlineData("Desk<Tree{w}>", "w! w")]
+    [InlineData("Pair<Pen{w}, Pen{w}>", "w! w*")]
+    [InlineData("Pair<Pen{a}, Pen{w}>", "a! w! a* w*")]
+    public void AStoredProjectionStandsWhereItsDeclarationPutsIt(string type, string places)
+    {
+        const string declarations = """
+            contract Keeper
+                associate Kept
+            struct Fill {origin a, origin w}
+                Self is Keeper
+                associate Keeper.Kept is uniq{a}/ref{w}/i32
+                let r: Slice<ref{w}/i32>{a}
+            struct Pen {origin w}
+                Self is Keeper
+                associate Keeper.Kept is raw/ref{w}/i32
+                let r: ref{w}/i32
+            struct Count {origin w}
+                Self is Keeper
+                associate Keeper.Kept is i32
+                let f: (ref{w}/i32) -> bool
+            struct Tree {origin w}
+                Self is Keeper
+                associate Keeper.Kept is Option<rc/Desk<Tree{w}>>
+                let r: ref{w}/i32
+            struct Desk<C>
+                C is Keeper
+                let kind: C
+                let item: C.Kept
+            struct Alone<C>
+                C is Keeper
+                let item: C.Kept
+            struct Hall<C>
+                C is Keeper
+                let desk: Desk<C>
+            open struct Page<X>
+                let item: X
+            open struct Sheet<C> : Page<C.Kept>
+                C is Keeper
+            struct Heir<C> : Sheet<C>
+                C is Keeper
+                let kind: C
+            struct Maybe<C>
+                C is Keeper
+                let kind: C
+                let item: Option<C.Kept>
+            struct Lens<C> {origin b}
+                C is Keeper
+                let kind: C
+                let item: ref{b}/C.Kept
+            struct Raws<C>
+                C is Keeper
+                let kind: C
+                let item: raw/C.Kept
+            struct Twin<C, I>
+                let kind: C
+                let item: I
+            struct Pair<A, B>
+                A is Keeper
+                B is Keeper
+                let left: Desk<A>
+                let right: Desk<B>
+
+            """;
+        var c = CompilationTestHelper.BindSuccess($"{declarations}func f<K>(x: ref{{origin a}}/i32, y: ref{{origin w}}/i32, z: ref{{origin b}}/i32, v: {type}) -> i32\n    K is Keeper\n    return 1\n{Main}");
+        var whole = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f").Parameters[3].Type.TypeOf()!;
+        Assert.Equal(places, string.Join(" ", c.Types.Positions(whole).ToArray().Select(static x => $"{x.Origin?.Name ?? x.Hidden!.ToString()}{(!x.Held ? "-" : x.Written ? "*" : x.Takes ? "!" : string.Empty)}")));
     }
 
     // The same of two declarations that name each other through a callable Field, in either order of them: what A's Field gives, B has by its A.
