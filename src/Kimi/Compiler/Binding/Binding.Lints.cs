@@ -705,8 +705,8 @@ public sealed partial class Binding
             }
         }
 
-        // SPEC 14.3: a block whose permission no operation of its Body used, nor may have used, records row 8; an unknown need also
-        // counts for the enclosing block.
+        // SPEC 14.3: a block whose permission no operation of its Body used, nor may have used, nor a Field's write that stands in it (SPEC
+        // 5.7), records row 8; an unknown need also counts for the enclosing block.
         private void VisitUnsafe(UnsafeBlockKoto block)
         {
             var (used, uncertain) = (this.unsafeUsed, this.unsafeUncertain);
@@ -714,7 +714,7 @@ public sealed partial class Binding
             binding.LintNode(block);
             this.Visit(block.Body);
             binding.LintTail(block, this.completion);
-            if (!this.unsafeUsed && !this.unsafeUncertain)
+            if (!this.unsafeUsed && !this.unsafeUncertain && !binding.WritesOrLendsPointer(block))
             {
                 binding.lints.Add((block, LintRow.UnnecessaryUnsafeBlock, null));
             }

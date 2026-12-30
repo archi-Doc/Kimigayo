@@ -36,12 +36,19 @@ public sealed partial class Binding
     private bool WritesOrLendsPointer(Koto node) => node switch
     {
         BinaryKoto { Akind: KotoKind.Equals } write => this.PutsPointer(this.DeclaredPlace(write.Left), write.Right),
-        PropertyKoto { InitializerKoto: { } initializer } => HirTables.Symbol(node) is { } field && !IsStatic(field) && this.PutsPointer(field.Type, initializer), // SPEC 11.8: a static's needs none.
+        // At an instance Field's declaration the write stands in the initializer where that is an Unsafe Block, whose question it then is.
+        PropertyKoto { InitializerKoto: { } initializer } => KotoHelper.UnwrapParentheses(initializer) is not UnsafeBlockKoto && this.FillsPointerField(node, initializer),
+        UnsafeBlockKoto block => Grouped(block) is { Parent: PropertyKoto { InitializerKoto: { } initializer } field } group && ReferenceEquals(initializer, group) &&
+            this.FillsPointerField(field, block.Body is { IsExpressionBody: true } body ? body.Items[0] : block),
         InvocationKoto when this.TryGetEnumConstruction(node, out var construction) => this.PutsPointer(construction!, null),
         ConversionKoto borrow => this.DeclaredPlace(borrow.Left) is { KeepsPointer: true } && this.BorrowsExclusively(borrow),
         SyntaxFormKoto { Akind: KotoKind.BindingPattern } => HirTables.Symbol(node)?.Type is { Semantics: SemanticsKind.Uniq } && DeclaredPattern(node) is { KeepsPointer: true },
         _ => false,
     };
+
+    // Whether the initializer at a Field's declaration puts a pointer in it; a static Field's needs no unsafe context (SPEC 11.8).
+    private bool FillsPointerField(Koto declaration, Koto initializer)
+        => HirTables.Symbol(declaration) is { } field && !IsStatic(field) && this.PutsPointer(field.Type, initializer);
 
     // Whether a call borrows its receiver, a Place that keeps a pointer, exclusively: the one implicit exclusive borrow of a Place (SPEC 10.2).
     private bool LendsPointer(CallPlan call)

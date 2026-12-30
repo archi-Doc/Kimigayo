@@ -262,8 +262,9 @@ public partial class RawStorageTest
         Assert.Equal(expected, DiagnosticCorpus.LocatedRecords(program.Replace("unsafe", "do") + End).Select(static x => x[..x.IndexOf(':')]).Distinct());
     }
 
-    // SPEC 5.7, 11.8: an instance Field's initializer has no unsafe context, so it fills a raw layer with `null` alone. A source that failed is no
-    // evidence that the write needs none: both records stand (SPEC 23.1.2).
+    // SPEC 5.7, 11.8: at an instance Field's declaration the write has an unsafe context where the initializer is an Unsafe Block, and uses its
+    // permission; any other initializer fills a raw layer with `null` alone. A source that failed is no evidence that the write needs none: both
+    // records stand (SPEC 23.1.2).
     [Theory]
     [InlineData("data: raw/u8 = null", "")]
     [InlineData("data: raw/u8 = Raw.allocate<u8>(1)", "UnsafeBlockRequired_Kd 2")]
@@ -272,8 +273,15 @@ public partial class RawStorageTest
     [InlineData("data: Option<raw/u8> = .Some(Raw.allocate<u8>(1))", "UnsafeBlockRequired_Kd 2")]
     [InlineData("data: [2 of raw/u8] = [2 of null]", "")]
     [InlineData("data: Array<raw/u8> = []", "")]
+    [InlineData("data: raw/u8 = unsafe => Raw.allocate<u8>(1)", "")]
+    [InlineData("data: raw/u8 = (unsafe => if true => Raw.allocate<u8>(1) else => null)", "")]
+    [InlineData("data: Option<raw/u8> = unsafe => .Some(Raw.allocate<u8>(1))", "")]
+    [InlineData("data: raw/u8 = unsafe => null", "UnnecessaryUnsafeBlock_Kd 2")]
+    [InlineData("data: raw/u8 = if true => unsafe => Raw.allocate<u8>(1) else => null", "UnnecessaryUnsafeBlock_Kd 2 | UnsafeBlockRequired_Kd 2")]
+    [InlineData("data: raw/u8 = do => Raw.allocate<u8>(1)", "UnsafeBlockRequired_Kd 2")]
+    [InlineData("data: raw/u8 = unsafe => nope", "UnresolvedBinding_Kd 2")]
     [InlineData("data: raw/u8 = nope", "UnresolvedBinding_Kd 2 | UnsafeBlockRequired_Kd 2")]
     [InlineData("data: raw/u8 = 5", "TypeMismatch_Kd 2 | UnsafeBlockRequired_Kd 2")]
-    public void AFieldInitializerFillsARawLayerWithNullAlone(string field, string records)
+    public void AFieldInitializerFillsARawLayerWithNullOrFromAnUnsafeBlock(string field, string records)
         => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords($"struct D\n    internal var {field}\n    public init() => ()\npublic func main() => ()\n").Select(static x => x[..x.IndexOf(':')]).Order()));
 }
