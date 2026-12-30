@@ -334,7 +334,7 @@
         "2": {
           "patterns": [
             { "match": "\\bstatic\\b", "name": "keyword.other.origin.static.kimi" },
-            { "match": "\\b(?:origin|own)\\b", "name": "keyword.other.origin.kimi" },
+            { "match": "\\borigin\\b", "name": "keyword.other.origin.kimi" },
             { "include": "$self" }
           ]
         },

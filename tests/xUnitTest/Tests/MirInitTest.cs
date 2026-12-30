@@ -198,13 +198,13 @@ public sealed class MirInitTest
 
     // SPEC 13.5.3, 15.1.1-15.1.3 (PLAN G228): `@move` marks a Copy-typed part Moved like any part: a read, a second Move or a whole use
     // after it is MovedPlace until the part is written again, also across a loop, and a Type with drop needs the part restored before
-    // the drop runs, a `{own}` layer's Move restored by null included (SPEC 5.7, DECISIONS R4-M110); Copies of a part move nothing.
+    // the drop runs, a raw layer's Move restored by null included (SPEC 5.7, DECISIONS R4-M110); Copies of a part move nothing.
     // Before H5 the old analysis accepted these forms; the rows pin the MIR's verdicts.
     [Fact]
     public void AMoveOfACopyTypedPartMarksItMoved()
     {
         const string Head = "func take(x: i32) => ()\nstruct D\n    public var n: i32 = 1\n    public init() => ()\n    drop => ()\n" +
-            "struct Block\n    internal var data: raw{own}/u8\n    public init() => self.data = null\n    drop => ()\n";
+            "struct Block\n    internal var data: raw/u8\n    public init() => self.data = null\n    drop => ()\n";
         const string Tuple = "    var t: (i32, i32) = (1, 2)\n    take(t.0@move)\n";
         const string Loop = "func cycle(n: i32)\n    var t: (i32, i32) = (1, 2)\n    var i = 0\n    while i < n\n        take(t.0@move)\n";
         Assert.Equal(
@@ -317,7 +317,7 @@ public sealed class MirInitTest
     public void AMoveNeedsAMovePath()
     {
         const string Lens = "struct Lens {origin source}\n    internal let to: uniq{source}/string\n    internal let at: raw/string\n" +
-            "    internal init(to: uniq{source}/string, at: raw/string)\n        self.at = at\n        self.to = to\n";
+            "    internal init(to: uniq{source}/string, at: raw/string)\n        unsafe => self.at = at\n        self.to = to\n";
         Assert.Empty(Problems("func take(s: string) => ()\nfunc f()\n    var arr: [2 of string] = [\"a\", \"b\"]\n    take(arr[0]@move)\n" +
             "    arr[0] = \"c\"\n    let whole = arr@move\n"));
         Assert.Empty(Problems("func take(s: string) => ()\nfunc f(pointer: raw/string)\n    unsafe\n        let first = (*pointer)@move\n" +

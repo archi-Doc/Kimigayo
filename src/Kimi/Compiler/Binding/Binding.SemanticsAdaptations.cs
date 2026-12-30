@@ -330,13 +330,13 @@ public sealed partial class Binding
     }
 
     // SPEC 8.1.2: `s/U`, a pair binder's binding `whole` applied to `target`: a family case by case, an abstract binding's application, and
-    // a layer the binding's Semantics forms over the target, read through TyCtxt.PairBinding: never its Origin, but a borrow states
-    // `origin`, the annotation's, and a raw layer none; an owner binding gives the target.
+    // a layer the binding's Semantics forms over the target, never with its Origin: a borrow states `origin`, the annotation's, and any other
+    // layer none; an owner binding gives the target.
     private BoundType ApplySemantics(BoundType whole, BoundType target, BoundOrigin? origin) => whole switch
     {
         { Kind: BoundTypeKind.SemanticsAdaptation } => this.TransformFamily(whole, FamilyTransform.Apply, origin, target: target)!,
         _ when this.IsAbstractBinding(whole) => this.PairApplication(this.types.Selector(whole), target, origin),
-        { Kind: BoundTypeKind.Semantics } => this.types.Rebuild(this.types.PairBinding(whole), [target], IsBorrow(whole.Semantics) ? origin : null, []),
+        { Kind: BoundTypeKind.Semantics } => this.types.Rebuild(whole, [target], IsBorrow(whole.Semantics) ? origin : null, []),
         _ => this.Form(whole.Semantics, target, origin),
     };
 

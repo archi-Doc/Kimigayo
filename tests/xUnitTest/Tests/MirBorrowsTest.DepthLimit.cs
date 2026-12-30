@@ -22,18 +22,18 @@ public sealed partial class MirBorrowsTest
     // Nest<i32>, whose destruction passes the walk's bound, one beside an Array, and one beside an integer.
     private const string DepthStores = """
         struct DeepStore
-            internal var data: raw{own}/i32
+            internal var data: raw/i32
             internal var n: Nest<i32>
             public init()
                 unsafe => self.data = Raw.allocate<i32>(1)
                 self.n = Nest<i32>.init(value: 1)
         struct ArrStore
-            internal var data: raw{own}/i32
+            internal var data: raw/i32
             internal var n: Array<i32> = []
             public init()
                 unsafe => self.data = Raw.allocate<i32>(1)
         struct FlatStore
-            internal var data: raw{own}/i32
+            internal var data: raw/i32
             internal var n: i32
             public init()
                 unsafe => self.data = Raw.allocate<i32>(1)
@@ -76,7 +76,7 @@ public sealed partial class MirBorrowsTest
     }
 
     // SPEC 8.15.3, IMPL 21.3.2 (R8-K1a, PLAN G1466): a Dictionary nest's owning iteration is bounded by the owned remainder's storage height.
-    // The remainder holds the consumed Dictionary's storage whole, its Handle's words with `buffer: raw{own}/(K, V)`, which reaches K
+    // The remainder holds the consumed Dictionary's storage whole, its Handle's words with `buffer: raw/(K, V)`, which reaches K
     // and V one raw layer and one tuple level above the Handle: 60 levels accepted, one deeper A5's resource record alone (R7-T1: no
     // collector record). The owner's O-599 (a) moved the bound from 62 to 60: 61 and 62 levels gain OwnershipDepthLimit_Kd.
     [Fact]
@@ -107,7 +107,7 @@ public sealed partial class MirBorrowsTest
     // ownDeep, ownWriteThrough), and DeepBuf's init.
     private const string OwnStepPin = """
         struct DeepBuf
-            internal var data: raw{own}/i32
+            internal var data: raw/i32
             internal var n: Nest<i32>
             public init()
                 unsafe => self.data = Raw.allocate<i32>(1)

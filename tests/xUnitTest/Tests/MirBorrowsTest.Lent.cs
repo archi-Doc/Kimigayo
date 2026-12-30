@@ -4,7 +4,7 @@ using System.Text;
 
 namespace XunitTest;
 
-/// <summary>The shapes of `{own}` layers and the chain programs A5's work bounds read (CallableRegionScalingTest; SPEC 5.7, 15.6
+/// <summary>The shapes of raw layers and the chain programs A5's work bounds read (CallableRegionScalingTest; SPEC 5.7, 15.6
 /// Holders): a read of a layer carries its layer only, since a raw pointer's value carries no Loan (SPEC 5).</summary>
 public sealed partial class MirBorrowsTest
 {
@@ -12,7 +12,7 @@ public sealed partial class MirBorrowsTest
     private const string LentShapes = """
         func usep(p: raw/u8) => ()
         struct Packet
-            internal var data: raw{own}/u8
+            internal var data: raw/u8
             internal var pair: (raw/u8, i32)
             internal var arr: [2 of raw/u8]
             internal var nest: ((raw/u8, i32), i32)
@@ -22,8 +22,8 @@ public sealed partial class MirBorrowsTest
                 self.arr = [null, null]
                 self.nest = ((null, 1), 2)
         enum Cell
-            Some(raw{own}/u8)
-            Two(raw{own}/u8, i32)
+            Some(raw/u8)
+            Two(raw/u8, i32)
             None
         struct Mixed2
             internal var mix: (raw/u8, raw/u8)
@@ -46,9 +46,9 @@ public sealed partial class MirBorrowsTest
     // A loop condition the body cannot decide, for the store-cycle rows.
     private const string Cond = "func cond() -> bool => true\n";
 
-    // A struct holding a `{own}` layer that reaches itself through an owning handle (SPEC 6.2 permits it), for the store-cycle rows
+    // A struct holding a raw layer that reaches itself through an owning handle (SPEC 6.2 permits it), for the store-cycle rows
     // whose cycle runs through a payload (G1301 U1d: cyo, cyov, cyw, cyoqr).
-    private const string CycleNode = "struct Node\n    internal var data: raw{own}/u8\n    internal var next: obj/Node\n";
+    private const string CycleNode = "struct Node\n    internal var data: raw/u8\n    internal var next: obj/Node\n";
 
     // A program whose body Copies a borrow of b.pair n times, each Copy from the one before and read through right after it is made
     // (CallableRegionScalingTest.PlacedReadsAreLinearInACopyChain).

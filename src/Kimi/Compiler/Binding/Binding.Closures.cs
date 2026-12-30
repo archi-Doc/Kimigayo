@@ -166,7 +166,7 @@ public sealed partial class Binding
     // and results written over a fixed Origin of the enclosing body stay as written.
     private BoundType ClosureExpectation(FunctionKoto function, BoundType expected)
     {
-        if (expected.Kind != BoundTypeKind.Function || !expected.CarriesAnyOrigin || expected.Binder is null || ReferenceEquals(expected.Binder, function))
+        if (expected.Kind != BoundTypeKind.Function || !expected.CarriesOrigin || expected.Binder is null || ReferenceEquals(expected.Binder, function))
         {
             return expected;
         }

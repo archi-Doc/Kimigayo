@@ -167,6 +167,19 @@ public class AbstractLayerTest
         CompilationTestHelper.AssertRecordsAtLines(form, $"{shelved}{both}func see<X>(x: ref/X) => ()\npublic func main()\n    var n = 1\n    var b = Box.init(3)\n    let k = {made}\n    see(k@ref)\n    {body}\n", records);
     }
 
+    // SPEC 8.1.2, 15.3.5 (DECISIONS R7-M826): where the element is a raw pointer, the layer over it is a raw one, and what the target names behind it counts as behind any raw layer of a Field.
+    [Theory]
+    [InlineData("written while it is lent", "n = 2\n    see(k@ref)", "ComparisonLoanConflict_Kd: n = 2")]
+    [InlineData("written after", "see(k@ref)\n    n = 2", "")]
+    public void ARawLayerOverAnElementKeepsWhatItsTargetNames(string form, string body, string records)
+    {
+        const string Kept = "struct Eye<s/W> {origin q}\n    Self is Holder\n    associate Element is s{q}/Look{q}\nstruct Ptr\n    Self is Holder\n    associate Element is raw/i32\n" +
+            "struct Both<T> {origin j}\n    T is Holder\n    public let item: T.Element\n    public let z: Eye<T.Element>{j}.Element\n    public init(item: T.Element, z: Eye<T.Element>{j}.Element, near: ref{j}/i32)\n" +
+            "        self.item = item@move\n        self.z = z@move\n";
+        var program = $"{Layered}{Associated}{Kept}func see<X>(x: ref/X) => ()\npublic func main()\n    var n = 1\n    let v = Look.init(n@ref)\n    let k = Both<Ptr>.init(null, v@raw, n@ref)\n    see(k@ref)\n    {body}\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+    }
+
     // A message names the layer by the Type that its caller wrote, without the Origins that no use of it can write.
     [Theory]
     [InlineData("func f<T>(k: ref{origin a}/T, c: ref/i32) -> i32\n    T is Lender\n    let e = Entry.init(k.lend(), c)", "T.Lent/Box")]

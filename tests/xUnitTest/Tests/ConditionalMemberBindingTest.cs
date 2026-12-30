@@ -48,6 +48,19 @@ public class ConditionalMemberBindingTest
         }
     }
 
+    // SPEC 7.5, 15.3.1 (PLAN G3133): a constructor's clauses name a slot of its Type through `self`, as its inputs and its body do. Fail-before on b018c958d: `self.t` was InvalidOriginBinding_Kd.
+    [Theory]
+    [InlineData("t", "")]
+    [InlineData("self.t", "")]
+    [InlineData("self.u", "InvalidOriginBinding_Kd")]
+    public void AConstructorsClauseNamesASlotOfItsTypeThroughSelf(string origin, string expected)
+    {
+        var c = Parse($"struct Chosen<F> {{origin t}}\n    public let item: ref{{t}}/i32\n    let pick: F\n    public init(list: ref{{t}}/Array<i32>, pick: F)\n" +
+            $"        F is Callable<(ref{{{origin}}}/Array<i32>) -> i32>\n        _ = pick(list)\n        self.item = list[0]@ref\n        self.pick = pick@move");
+        Assert.Equal(expected.Length == 0, c.Bind().IsComplete);
+        Assert.Equal(expected, string.Join(' ', CompilationTestHelper.BindingErrors(c).Select(x => x.Code).Distinct()));
+    }
+
     // SPEC 7.5, 8.8.2: a block member's own Constraint on the declaring Type's parameter joins the block's condition; the body
     // relies on both, and a call is applicable only as both hold (PLAN G484).
     [Theory]

@@ -7,8 +7,7 @@ namespace Kimi.Compiler;
 
 // Place authority, raw concern (SPEC 5.2, 5.2.2, 5.7; design-final §4): what a raw Place is, its root (IsRawRoot) and the walks from a
 // Place to that root (IsRawPlace: a Take without state tracking; IsRawRooted: a borrow, an address and place-ness), which the Place
-// classification, the conversions, the unsafe-context rule and the HIR publisher read; and the layers a path dereferences (Dereferences),
-// which retention's Place keys read.
+// classification, the conversions, the unsafe-context rule and the HIR publisher read.
 // Each walks syntax only, every step to a strict descendant, so it has no bound of its own: a published tree's depth is at most
 // SyntaxNesting.Limit + 2 (IMPL A.4; G144-25: the generated function and its Body), and no count of steps or selections changes its
 // answer (D-932).
@@ -85,13 +84,6 @@ public sealed partial class Binding
     // its per-case reading is open (PLAN G672).
     private bool ReachesByBorrow(BoundType? owner)
         => owner is not null && (owner.Kind == BoundTypeKind.Slice || this.HasBorrowSemantics(owner) || this.ReachesByBorrow(BelowLayer(owner)));
-
-    // SPEC 5.7 Reading a Field, Typed paths (C-189): whether a step past a value of `prefix` dereferences: a raw, borrow or pair layer, a
-    // Slice or a UniqSlice; false where the path goes on past the value (an owning handle's payload, a collection's element); null for a
-    // pair layer that admits a case which is no borrow (U2).
-    private bool? Dereferences(BoundType prefix)
-        => prefix.Kind == BoundTypeKind.Slice || prefix.IsPointer || prefix.Symbol?.LibraryDeclaration == KimiDeclarationId.UniqSlice || this.HasBorrowSemantics(prefix) ? true
-            : TryPairLayer(prefix, out _, out _) ? null : false;
 
     // SPEC 5.7, 6.3.4, 16.3.1 (DECISIONS BU-23): the Origin of a constructor's or destructor's receiver `self`, its Place's atom.
     private BoundOrigin ReceiverOrigin(BindingSymbol receiver) => this.OriginAtom(receiver.Declaration, OriginKind.Projection, ReceiverSlot);
