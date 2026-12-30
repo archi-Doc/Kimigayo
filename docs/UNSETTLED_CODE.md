@@ -1876,3 +1876,17 @@ public func main() => ()
 - **Today:** accepted, as nine more generated ones were before RegionSolution's landing II (PLAN G3248); 18 others are refused since.
 - **Cause:** not looked for.
 - **Why it is not fixed:** the called function aborts and every slot holds `.None`, so no run can go wrong. Of the 28 programs none but this one is written in today's notation: an Origin can no longer be declared in an expression's Type.
+
+## UC92 An empty pair around a generic borrow, filled in a second statement
+
+- **Programs:** `artifacts/units/g3966/nine/p/{k10,k11,k20,k21}-q`: `let b: (Option<D{origin y}>, Box<Option<s{y}/ref{q}/i32>>) = (.None, Box.init(.None))` in a function whose `s` admits `ref`, then a `Box.init(.Some(w@move))` with an Origin of its own.
+- **Right by SPEC:** split (blind .65, leaning invalid): 15.3.6, "No candidate", says both "it is read as what the row forms from them as recorded" and "to another variable's candidate it still gives nothing".
+- **Today:** refused since Q-1770 (W-740), `UnprovenOriginRelation_Kd`; accepted before.
+- **Why it is not settled:** nobody can say in one line what such a program does, and there is no harm.
+
+## UC94 One failure told twice at a call with an expected result
+
+- **Programs:** `artifacts/units/g3966/fam/{let-I-litp-p-i,tup-I-litp-p-i,if-I-plit-p-i}`.
+- **Right by SPEC:** the programs are invalid, and each record is true; the argument's record and the call's own rest on the same relation (23.1.2).
+- **Today:** since Q-1770 (W-740) two `UnprovenOriginRelation_Kd` where there was one.
+- **Why it is not fixed:** no wrong verdict and no harm; to tell the two apart would need an analysis that decides dependence, which AGENTS (Diagnostics) excludes.
