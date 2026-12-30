@@ -926,6 +926,7 @@ public sealed partial class Binding
         {
             // SPEC 15.3.4: an Origin that a conformance clause declares and no relation fixes: the conformance is declared for every choice of it, and in its
             // Type or block it is one fixed Origin that no caller substitutes.
+            this.hiddenOrigins ??= new(this);
             return this.OriginAtom(use, OriginKind.ConstraintSet, aggregateSlot, ((IdentifierNameKoto)use).IdentifierName);
         }
 
