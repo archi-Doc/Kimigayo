@@ -97,7 +97,8 @@ public sealed partial class Binding
     // (E) arm meets the Completion (W4); the judges (ProveConformance, RequestCapability, JudgeConstraintAtom's other arms) read it
     // unthreaded, as PremiseRefines' (ContractSolver's header), until PLAN G3284 carries Completion through the judgments' answers.
     // `table`: the table the Member was read in (O-639 (e) A1c), so non-null wherever the Member differs from `type`: ContractTypeCore's
-    // (E) arm hands it to SelectedBindings' gate, so exclusion reads the view's identity.
+    // (E) arm hands it to SelectedBindings' gate, so exclusion reads the view's identity. The Type is asked as the view's body reads it, a
+    // `let` region as its value (RegionValuesAt; SPEC 15.3.6, 15.6.5; PLAN G2298), as IdentityProven asks it: a premise names the value's Origin.
     private BoundType MemberOf(BoundType type, BindingScope scope, out Completion completion, out IdentityClasses? table)
     {
         completion = Completion.Complete;
@@ -107,18 +108,19 @@ public sealed partial class Binding
             return type;
         }
 
-        if (this.ClassesOf(scope, [type], out completion) is not { } classes)
+        var read = this.RegionValuesAt(type, JudgedAt(scope));
+        if (this.ClassesOf(scope, [read], out completion) is not { } classes)
         {
             return type;
         }
 
-        if (classes.Member(type) is { } member && !this.OperandContexts(member).Unresolved)
+        if (classes.Member(read) is { } member && !this.OperandContexts(member).Unresolved)
         {
             table = classes;
             return member;
         }
 
-        this.ReadIdentityPremiseError(scope, type); // R7-C3 (F's C2 ruling 276 (4)): a Type of an erroneous class is a failed input
+        this.ReadIdentityPremiseError(scope, read); // R7-C3 (F's C2 ruling 276 (4)): a Type of an erroneous class is a failed input
         return type;
     }
 
@@ -197,9 +199,10 @@ public sealed partial class Binding
     }
 
     // ClassForm past its inlined domain test (F's C2 ruling 317 (3)): a Type with an abstract part in a view with an identity premise,
-    // in the view's classes.
+    // in the view's classes, asked as the view's body reads it (MemberOf).
     private BoundType AbstractClassForm(BoundType type, BindingScope scope, out Completion completion)
     {
+        type = this.RegionValuesAt(type, JudgedAt(scope));
         if (this.ClassesOf(scope, [type], out completion) is not { } classes)
         {
             return type;
