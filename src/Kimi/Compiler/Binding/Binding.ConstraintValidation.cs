@@ -492,15 +492,18 @@ public sealed partial class Binding
     }
 
     // A declaration's projection input `proof` in its frame: the declaration's requirement, what it gives the declaration's environment at
-    // Final (FailInput) and, for a conditional conformance, the block's member applicability. True when a state or a premise changed.
+    // Final (FailInput) and, for a conditional conformance, the block's member applicability. A failed premise rests on the
+    // declaration's record (FailPremise), so a part that failed its own clause (JudgeOccurrence) gives the declaration one also where the
+    // conformance itself is proven. True when a state or a premise changed.
     private bool RecordDeclarationInput((Koto Use, BoundType Type, BindingSymbol Contract) use, Koto declaration, ConstraintProof proof, BindingMode mode, QuerySite frame)
     {
         var state = HirTables.State(declaration);
         bool failed;
-        if (proof != ConstraintProof.Proven && (this.failedSignaturePartVisitor ??= new(this)).Find(use.Use, static (binding, node) => binding.FailsAsOccurrence(node) || binding.HasFailureCauses(node)) is { } part)
+        if ((proof != ConstraintProof.Proven || (this.PremiseClause(use.Use, declaration) is { } clause && HirTables.Constraint(clause) is { } premise && this.ConstraintScope(clause).Constraints?.IsFailed(premise) == true)) &&
+            (this.failedSignaturePartVisitor ??= new(this)).Find(use.Use, static (binding, node) => binding.FailsAsOccurrence(node) || binding.HasFailureCauses(node)) is { } part)
         {
             this.EndSite(frame);
-            failed = this.RequireOutcome(declaration, proof, mode, part); // The use's part, judged on its own, states the same requirement.
+            failed = this.RequireOutcome(declaration, proof == ConstraintProof.Proven ? ConstraintProof.Refuted : proof, mode, part); // The use's part, judged on its own, states the same requirement.
         }
         else
         {

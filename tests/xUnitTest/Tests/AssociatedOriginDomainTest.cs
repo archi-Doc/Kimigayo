@@ -25,9 +25,7 @@ public partial class AssociatedOriginDomainTest
         {
             var source = Related + "func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> S.(C).Item{a, b}\n" + relation + "    return y\n" +
                 "func g(x: ref{origin p}/i32, y: ref{origin q}/i32) -> ref{q}/i32\n" + given + "    return f(x, y)";
-            var c = MinimalEmissionTest.Analyze(source);
-            Assert.Equal(given.Length != 0, c.Binding.Result.IsComplete);
-            Assert.Equal(given.Length != 0, c.Bind().IsComplete);
+            ResultPremiseTest.AssertRecords(source + "\npublic func main() => ()\n", given.Length != 0 ? string.Empty : "UnprovenOriginRelation_Kd@f(x, y)");
         }
     }
 
