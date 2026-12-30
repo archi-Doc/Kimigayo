@@ -118,8 +118,7 @@ public sealed partial class Binding
     // bound to what stands there (Bind), and CalleeForm follows the bindings. Each Type is bound to its form, which is one for a class of the
     // callee's scope, never a fact's side to the other: `X.(Fam).View{z}` and `X.(Fam).View{a}` differ in an Origin alone, which no fit of an
     // abstract part tells apart, so a position that became the second would hold the first.
-    // Where no one sees the body (`unseen`), it was written for the declared names, so a Type parameter reads as the Type that it is one with, also an abstract one; elsewhere as what the call gives.
-    internal CalleeForms CalleeFormsOf(BindingScope own, ReadOnlySpan<BoundType> stated, Subst types, BindingScope premises, bool unseen)
+    internal CalleeForms CalleeFormsOf(BindingScope own, ReadOnlySpan<BoundType> stated, Subst types, BindingScope premises)
     {
         var forms = new CalleeForms(types);
         var (walk, seen) = (new List<(BoundType Type, int Depth)>(), new HashSet<BoundType>(ReferenceEqualityComparer.Instance));
@@ -169,8 +168,7 @@ public sealed partial class Binding
             if (Form(type) is var form && !ReferenceEquals(form, type))
             {
                 forms.Identities.Add((type, form));
-                var (from, to) = unseen && form.Kind == BoundTypeKind.Parameter ? (form, type) : (type, form);
-                Bind(Image(from), Image(to));
+                Bind(Image(type), Image(form));
             }
         }
 
@@ -246,6 +244,24 @@ public sealed partial class Binding
         }
 
         BoundType? Image(BoundType type) => this.Instantiated(type, types) is { } image ? this.CallableContractType(image, premises) : null;
+    }
+
+    // SPEC 8.2.3: for each Type parameter the projection that the clauses of `own` make one with it, of several one that no call chooses (OwnParameters), `declared` naming what it does; else null.
+    // Empty where no clause makes any one, and where that is undecided, which CalleeForms.Cut says.
+    internal BoundType?[] StatedProjections(BindingScope own, BoundType?[] parameters, Subst declared)
+    {
+        return HasTypeIdentity(own) && this.StatedClasses(own, [.. parameters.OfType<BoundType>()]) is { } classes ? Array.ConvertAll(parameters, Projection) : [];
+
+        BoundType? Projection(BoundType? parameter)
+        {
+            var found = new List<BoundType>();
+            if (parameter is not null)
+            {
+                classes.ProjectionMembers(parameter, found);
+            }
+
+            return found.Find(x => this.OwnParameters(declared, this.OwnedOrigin(x)!) is null) ?? found.FirstOrDefault();
+        }
     }
 
     // Whether a view can give an abstract Type a form: a premise of its scope identifies Types, or the callee's identities left one bound.

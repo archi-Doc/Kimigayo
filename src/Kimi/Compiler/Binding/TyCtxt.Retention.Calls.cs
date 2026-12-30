@@ -847,14 +847,14 @@ internal sealed partial class TyCtxt
     // The instantiated reading of a callee's contract: `view` (its premises, InstanceScope's, and the key's cases) with the callee's own
     // identities under its instance (Binding.CalleeFormsOf), over the Types that the contract states in the callee's terms: `declared` and what each
     // callable that it hands names (Binding.NamedTypes): those of retentionBounds, as HandedSignatures left them, before HandedInstances, and those that the
-    // callee's own clauses state (Stated), which are all that is read of one whose body its call does not see (`unseen`, Contract).
-    private Binding.RetentionView InstanceView(FunctionKoto callee, ReadOnlySpan<BoundType> declared, Subst? instance, Binding.RetentionView view, bool unseen = false)
+    // callee's own clauses state (Stated), which are all that is read of one whose body its call does not see (Contract).
+    private Binding.RetentionView InstanceView(FunctionKoto callee, ReadOnlySpan<BoundType> declared, Subst? instance, Binding.RetentionView view)
     {
         var (scope, forms) = (binding.ConstraintScope(callee), (Binding.CalleeForms?)null);
         if (instance is not null && Binding.HasTypeIdentity(scope))
         {
             var handed = this.retentionBounds.Union(this.Stated(callee, scope) ?? []); // Null: past a limit, which its reader meets by itself.
-            forms = binding.CalleeFormsOf(scope, [.. declared, .. handed.SelectMany(x => binding.NamedTypes(x with { Member = this.Open(x.Member) }))], instance, view.Premises!, unseen);
+            forms = binding.CalleeFormsOf(scope, [.. declared, .. handed.SelectMany(x => binding.NamedTypes(x with { Member = this.Open(x.Member) }))], instance, view.Premises!);
         }
 
         return new(view.Premises, view.Cases, view.Whose, forms, view.Solved);

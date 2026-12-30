@@ -466,14 +466,15 @@ internal sealed partial class TyCtxt
         if (!this.contracts.TryGetValue(key, out var flow))
         {
             flow = ContractFlow.PastStorage;
+            var declaration = (FunctionKoto)callee.Declaration;
+            var erased = this.ErasedCallee(callee, types) is { } unseen && (unseen.Relates || declaration.IsVirtual || declaration.IsOverride);
+            types = erased ? this.AsStated(types!) : types;
             if (this.Instances(callee, types, out var inputs) is { } result)
             {
-                var declaration = (FunctionKoto)callee.Declaration;
-                var erased = this.ErasedCallee(callee, types) is { } unseen && (unseen.Relates || declaration.IsVirtual || declaration.IsOverride);
                 this.retentionBounds.Clear();
                 this.retentionSubjects.Clear();
                 var stated = erased || binding.HandedSignatures(declaration, this.Declared(callee), this.retentionBounds, this.retentionSubjects, Binding.KeptCases(declaration, types, key.View.Cases));
-                var view = this.InstanceView(declaration, declaration.IsDestructor ? [AdtDef.ReceiverType(binding, declaration)!] : this.Declared(callee), types, key.View, erased);
+                var view = this.InstanceView(declaration, declaration.IsDestructor ? [AdtDef.ReceiverType(binding, declaration)!] : this.Declared(callee), types, key.View);
                 if (stated && this.HandedInstances(types, view))
                 {
                     (inputs, result) = (this.InputsInView(inputs, view), binding.InView(result, view));
@@ -482,8 +483,8 @@ internal sealed partial class TyCtxt
                         this.AddRunning(types, view);
                     }
 
-                    var open = erased && types is not null && (!types.Types.IsEmpty || Binding.StatesClauses(types)) ? this.AsDeclared(callee, types.Self, types.Declaring) : null;
-                    var named = open is null ? default : this.InstanceView(declaration, this.Declared(callee), open, key.View, erased);
+                    var open = erased && types is not null && (!types.Types.IsEmpty || Binding.StatesClauses(types)) ? this.AsStated(this.AsDeclared(callee, types.Self, types.Declaring)) : null;
+                    var named = open is null ? default : this.InstanceView(declaration, this.Declared(callee), open, key.View);
                     var own = erased ? this.StatedIn(declaration, binding.ConstraintScope(declaration), types, view) : null; // Null: what its clauses hand is not known, so its own Type parameters, and each Origin that they name (FormContract), are of its group.
                     foreach (var clause in own ?? [])
                     {
@@ -495,7 +496,7 @@ internal sealed partial class TyCtxt
                     }
 
                     Binding.HandedCallable? itself = erased ? this.Unseen(inputs, result, Binding.OriginBinder(declaration), value: null) with { Member = own is null ? null : types } : null;
-                    itself = itself is { Member: not null } given && open is not null ? binding.WithWays(given, this.AsDeclared(given), this.StatedOf(declaration, open, named), named, view) : itself;
+                    itself = itself is { Member: not null } given && open is not null ? binding.WithWays(given, this.AsDeclared(given) with { Member = open }, this.StatedOf(declaration, open, named), named, view) : itself;
                     if (itself is { Ways: { } ways })
                     {
                         ways.Handed = this.retentionBounds.Count;
@@ -510,6 +511,23 @@ internal sealed partial class TyCtxt
         }
 
         return flow;
+    }
+
+    // SPEC 8.2.3, 15.6.4: the instance of a body that no one sees. It was written for the declared names, so a Type parameter, its own or its Contract's, that a clause makes one with a
+    // projection has that Type, whatever name the call has for it. One may stand in another's, so each is given as often as there are parameters.
+    private Subst AsStated(Subst types)
+    {
+        var (holder, declared) = (types.Declaring, this.AsDeclared(types.Target, null, null));
+        var stated = binding.StatedProjections(binding.ConstraintScope(types.Target.Declaration), [.. declared.Types, .. holder is null ? [] : this.AsDeclared(holder.Symbol!, null, null).Types], declared);
+        foreach (var _ in stated)
+        {
+            BoundType?[] given = [.. types.Types, .. holder is null ? [] : types.Declaring!.Components];
+            given = [.. given.Select((x, k) => stated[k] is { } type ? this.Apply(type, types).Type ?? x : x)];
+            var (own, arguments) = (given[..types.Types.Length], given[types.Types.Length..]);
+            types = this.Intern(types.Target, types.Self, holder is null ? null : this.Rebuild(holder, arguments!, holder.Origin, (BoundOrigin[])holder.OriginArguments), own, types.Lengths, types.Origins, types.Inputs);
+        }
+
+        return types;
     }
 
     // A numbered Closure's graph: its definition's signature and environment under the context, its call receiver at input 0.

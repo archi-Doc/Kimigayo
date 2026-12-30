@@ -1697,6 +1697,25 @@ public sealed partial class MirBorrowsTest
         static string At(string text, string origin, string place) => text.Replace("@E", $"ref{{{origin}}}/Array<i32>", StringComparison.Ordinal).Replace("@P", place, StringComparison.Ordinal);
     }
 
+    // SPEC 8.2.3, 15.6.4: the body that no one sees was written for the declared names. That the caller has one name K for two Types joins no two of them; a second name of a place, one of the
+    // Contract's, one of two places and one inside another's each read as the clauses make them. The caller lends `m`, or a view of it as the hint, for as long as it uses the key.
+    [Theory]
+    [InlineData("", "S, T", "S is @P", "", "K, K", "s, f(m@follow@ref), k, f", false)]
+    [InlineData("", "S, T", "S is @P", "", "K, K", "m@follow@ref, f(s), k, f", true)]
+    [InlineData("", "S, V, T", "S is V|        V is @P", "", "K, K, F", "m@follow@ref, x.other(), k, f", true)]
+    [InlineData(", S", "T", "S is @P", ", K", "K", "m@follow@ref, f(s), k, f", true)]
+    [InlineData("", "S, T", "T is Grp|        S is T.(Grp).Place{u}|        S is @P", "", "K, F", "m@follow@ref, x.other(), k, f", true)]
+    [InlineData("", "S, V, T", "S is V.(Has).It|        V is @P", "", "K.(Has).It, K, F", "m@follow@ref, x.other(), k, g", true)]
+    public void ANameThatTheCallerHasForTwoTypesJoinsNone(string more, string own, string clauses, string given, string call, string handed, bool lends)
+    {
+        Assert.Equal(lends ? "ComparisonLoanConflict_Kd m@follow = 1" : string.Empty, Records((
+            "contract Has|    associate It|contract Grp|    associate Place{origin o} is Has|" +
+            $"contract Give<E, F{more}>|    F is Grp|    func other(self: ref/Self) -> F|    func pick<{own}>(self: ref/Self, e: E, hint: T, q: ref{{origin u}}/i32, f: (E) -> S) -> ref{{u}}/i32|        {clauses}|" +
+            "func mid<X, F, K>(x: X, m: uniq{origin a}/i32, s: ref{a}/i32, k: ref{origin b}/i32, f: (ref{a}/i32) -> K, g: (ref{a}/i32) -> K.(Has).It) -> i32|" +
+            $"    F is Grp|    K is F.(Grp).Place{{b}}|    X is Give<ref{{a}}/i32, F{given}>|    let r = x.pick<{call}>({handed}@move)|    m@follow = 1|    return r@follow|public func main() => ()|")
+            .Replace("@P", "F.(Grp).Place{u}", StringComparison.Ordinal).Replace('|', '\n')));
+    }
+
     // SPEC 8.2.3, 15.6.4: a projection of a Type that a requirement's own parameters alone make up is the call's choice as they are, by its own name or by that of a parameter that is one with it. One
     // part of the Contract's makes it no choice, for no clause says which part the projection is.
     [Theory]
