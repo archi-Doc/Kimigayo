@@ -139,7 +139,7 @@ public sealed partial class Binding
         var named = own ? this.ClauseOrigins(clauses) : [.. this.NamesAround(symbol)];
         named.ForEach(x => Node(x, adds: true));
         var shown = origins.Count; // A clause is a part of the contract, so what it names is one of these.
-        var callables = Array.ConvertAll(handed.ToArray(), callable => this.CallableNodes(callable, Node, shown, meets, ClausesOf(callable), copies));
+        var callables = Array.ConvertAll(handed.ToArray(), callable => this.CallableNodes(callable, Node, shown, meets, ClausesOf(callable), copies, view));
         var related = origins.Count; // By these declarations: what those around a handed callable state of its names is no part of the contract (SPEC 15.6.4), so its own alone relates them.
         var names = Array.ConvertAll(handed.ToArray(), callable => Array.ConvertAll(this.NamesAround(callable.Row == HandedRow.Visible ? CallableCore(callable.Instance)!.Symbol : null), Name));
         if (unstated || origins.Count > TyCtxt.FlowBound)
@@ -227,7 +227,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                if (seen && environment.Closure.Origin(longer)?.Projection is { } atom && !ReferenceEquals(this.InView(atom, this.retentionViews.Instantiated), atom))
+                if (seen && environment.Closure.Origin(longer)?.Projection is { } atom && this.FormIn(atom, this.retentionViews.Instantiated) is not null)
                 {
                     this.AddOwnedOrigins(environment, edge);
                 }
@@ -809,6 +809,61 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 15.6.4: the members that a contract hands its body, once more at each choice of the Origins that each call of one chooses at which an identity of the contract (`view`) proves a projection
+    // that its signature, a clause of it or a Type stored in one of its Types names another Type: with the chosen Origins everywhere in it, and no longer as quantified. One choice is read alone, so
+    // each projection is asked once, one that a choice made among them. A callable value quantifies no Origin that a projection names (SPEC 15.3.4).
+    internal List<HandedCallable> AtChoices(List<HandedCallable> handed, RetentionView view)
+    {
+        var (proven, more) = (this.ProvenProjections(view), new List<HandedCallable>());
+        foreach (var callable in proven.Count == 0 ? [] : handed)
+        {
+            var (read, asked) = (new List<HandedCallable> { callable }, new HashSet<BoundType>(ReferenceEqualityComparer.Instance));
+            for (var i = 0; callable.Member is not null && i < read.Count; i++)
+            {
+                foreach (var part in this.NamedProjections(read[i], view))
+                {
+                    foreach (var one in asked.Add(part) && proven.TryGetValue(this.types.Erase(part), out var alike) ? alike : [])
+                    {
+                        if (Choice(part, one, callable.Binder) is { Count: > 0 } chosen)
+                        {
+                            read.Add(this.AtChoice(read[i], chosen, view));
+                        }
+                    }
+                }
+            }
+
+            more.AddRange(read[1..]);
+        }
+
+        return more;
+    }
+
+    // What each call chooses for the Origins of `part` that `binder` quantifies, that it be `one`, which differs from it in Origins alone; null where another Origin is unlike too.
+    private static Dictionary<BoundOrigin, BoundOrigin>? Choice(BoundType part, BoundType one, Koto? binder)
+    {
+        var (chosen, met) = (new Dictionary<BoundOrigin, BoundOrigin>(ReferenceEqualityComparer.Instance), new HashSet<(BoundType, BoundType)>());
+        return Fits(part, one) ? chosen : null;
+
+        bool Fits(BoundType from, BoundType to)
+        {
+            var fits = from.Origin is null || Fit(from.Origin, to.Origin!);
+            for (var i = 0; fits && i < from.OriginArguments.Count; i++)
+            {
+                fits = Fit(from.OriginArguments[i], to.OriginArguments[i]);
+            }
+
+            for (var i = 0; fits && i < from.Components.Count; i++)
+            {
+                fits = !met.Add((from.Components[i], to.Components[i])) || Fits(from.Components[i], to.Components[i]);
+            }
+
+            return fits;
+        }
+
+        bool Fit(BoundOrigin from, BoundOrigin to) => ReferenceEquals(from, to) || (from.Operands.Count > 0 ? from.Operands.All(x => Fit(x, to))
+            : NamesPerCall(from, binder) && (chosen.TryAdd(from, to) || ReferenceEquals(chosen[from], to)));
+    }
+
     private static bool Chosen(BoundOrigin? origin, Koto? binder, Koto? inner) => NamesPerCall(origin, binder) || NamesPerCall(origin, inner);
 
     // Whether what a callable is given at a position of its signature may come out of a call of it there: by the result, or by what it may write in an input.
@@ -1042,7 +1097,7 @@ public sealed partial class Binding
     // around it. A signature past the position limit shows no place, so each node takes what any has.
     // `clauses`: the Origins that its own clauses name (ClauseOrigins, LinkedOrigins), at which it has nodes and takes, since a clause may make one of them the
     // Origin that a call chooses.
-    private CallableFlow CallableNodes(HandedCallable callable, Func<BoundOrigin, bool, short> node, int shown, List<StoredMeet> meets, List<BoundOrigin> clauses, TyCtxt.CopyFacts copies)
+    private CallableFlow CallableNodes(HandedCallable callable, Func<BoundOrigin, bool, short> node, int shown, List<StoredMeet> meets, List<BoundOrigin> clauses, TyCtxt.CopyFacts copies, RetentionView view)
     {
         var (nodes, takers, chosen, past) = (new List<short>(), new List<(short[] Above, short[] Into)>(), new List<BoundOrigin>(), false);
         var keeps = callable.Instance is not { Kind: BoundTypeKind.Function };
@@ -1058,12 +1113,12 @@ public sealed partial class Binding
             var inputs = TyCtxt.Inputs(function);
             for (var i = 0; i <= inputs.Length; i++)
             {
-                var type = i < inputs.Length ? inputs[i] : function.Components[1];
+                var type = this.InView(i < inputs.Length ? inputs[i] : function.Components[1], view); // A Field's callable is written as its declaration states it.
                 var (first, ends) = (meets.Count, new List<short>());
                 past |= !inner && this.PastPositionLimit(type);
-                foreach (ref readonly var place in this.Positions(type))
+                foreach (var (origin, place) in this.PlacesIn(type, view))
                 {
-                    if (this.PlaceOrigin(place) is not { } origin || this.Quantifies(callable, origin))
+                    if (this.Quantifies(callable, origin))
                     {
                         continue;
                     }
@@ -1326,6 +1381,105 @@ public sealed partial class Binding
         BoundOrigin? At(BoundOrigin? origin) => Chosen(origin, binder, inner) ? this.types.Choice(Array.IndexOf(named, origin) + 1) : origin;
     }
 
+    // A handed member with the Origins `chosen` for some that each call of it chooses, beside those that a choice before gave it.
+    private HandedCallable AtChoice(HandedCallable callable, Dictionary<BoundOrigin, BoundOrigin> chosen, RetentionView view)
+    {
+        var member = callable.Member!;
+        var (origins, inputs) = (Column(member.Origins, OriginKind.Parameter), Column(member.Inputs, OriginKind.Input));
+        return callable with { Signature = this.InView(this.SubstituteSignature(callable.Signature, callable.Binder!, inputs, origins), view), Member = this.types.At(member, origins, inputs) };
+
+        BoundOrigin[] Column(ReadOnlySpan<BoundOrigin> given, OriginKind kind)
+        {
+            var column = new BoundOrigin[Math.Max(given.Length, chosen.Keys.Where(x => x.Kind == kind).Select(static x => x.Slot + 1).Append(0).Max())];
+            for (var i = 0; i < column.Length; i++)
+            {
+                var own = this.OriginAtom(callable.Binder!, kind, i);
+                column[i] = chosen.GetValueOrDefault(own, i < given.Length ? given[i] : own);
+            }
+
+            return column;
+        }
+    }
+
+    // The associated projections that the identities of a contract name, as its view shows them, each once, by their Types without Origins (AtChoices).
+    private Dictionary<BoundType, HashSet<BoundType>> ProvenProjections(RetentionView view)
+    {
+        var proven = new Dictionary<BoundType, HashSet<BoundType>>(ReferenceEqualityComparer.Instance);
+        foreach (var (type, _) in view.Callee?.Identities ?? [])
+        {
+            if (type.Kind == BoundTypeKind.AssociatedProjection && this.Instantiated(type, view.Callee!.Types) is { Kind: BoundTypeKind.AssociatedProjection } image)
+            {
+                image = this.types.Rebuild(image, [.. image.Components.Select(x => this.InView(x, view))], image.Origin, [.. image.OriginArguments]);
+                (proven.TryGetValue(this.types.Erase(image), out var alike) ? alike : proven[this.types.Erase(image)] = new(ReferenceEqualityComparer.Instance)).Add(image);
+            }
+        }
+
+        return proven;
+    }
+
+    // The associated projections that a handed callable's signature or a clause of it names, those that its Types store and those of each callable that they hand among them, each once.
+    private List<BoundType> NamedProjections(HandedCallable callable, RetentionView view)
+    {
+        var (named, read) = (new List<BoundType>(), new HashSet<BoundType>(ReferenceEqualityComparer.Instance));
+        List<BoundType> types = [callable.Signature, .. this.ClauseTypes(callable.Member, view) ?? []];
+        foreach (var type in types.ToArray())
+        {
+            foreach (var function in this.types.HandedCallables(type, out _))
+            {
+                types.AddRange(function.Kind == BoundTypeKind.Function ? [.. TyCtxt.Inputs(function), function.Components[1]] : []);
+            }
+        }
+
+        foreach (var type in types)
+        {
+            Walk(type);
+            foreach (ref readonly var place in this.PastPositionLimit(type) ? [] : this.Positions(type))
+            {
+                Walk(place.Hidden);
+            }
+        }
+
+        return named;
+
+        void Walk(BoundType? type)
+        {
+            if (type is null || !read.Add(type))
+            {
+                return;
+            }
+
+            if (type.Kind == BoundTypeKind.AssociatedProjection)
+            {
+                named.Add(type);
+            }
+
+            for (var i = 0; i < type.Components.Count; i++)
+            {
+                Walk(type.Components[i]);
+            }
+        }
+    }
+
+    // Each place of a Type with the Origin there. SPEC 8.2.3, 15.6.4: what the Type stores at a projection is the Type that an identity of the view makes it, as a part that a signature shows is: what
+    // stands in that form stands at the place too.
+    private List<(BoundOrigin Origin, OriginPlace Place)> PlacesIn(BoundType type, RetentionView view)
+    {
+        var places = new List<(BoundOrigin, OriginPlace)>();
+        foreach (var place in this.Positions(type).ToArray())
+        {
+            if (this.PlaceOrigin(place) is { } origin)
+            {
+                places.Add((origin, place));
+                places.AddRange(this.PlaceOrigins(place.Hidden is { } part ? this.FormIn(part, view) : null).Select(x => (x, place)));
+            }
+        }
+
+        return places;
+    }
+
+    // The Type that a view gives an abstract part; null where the part stays itself.
+    private BoundType? FormIn(BoundType part, RetentionView view) => this.InView(part, view) is var form && ReferenceEquals(form, part) ? null : form;
+
     // SPEC 8.2.3, 15.2.3 (PLAN G2447): the stored parts of the contract's Types that the view gives a form, for AddFormPremises, with the node of
     // each position of the form: no position of the whole shows an Origin that only the form of a part names.
     private void AddStoredForms(OriginPremiseEnvironment environment, ReadOnlySpan<BoundType> inputs, BoundType result)
@@ -1382,8 +1536,8 @@ public sealed partial class Binding
                 continue;
             }
 
-            var form = this.InView(part, this.retentionViews.Instantiated);
-            if (!ReferenceEquals(form, part))
+            var form = this.FormIn(part, this.retentionViews.Instantiated);
+            if (form is not null)
             {
                 this.retentionStoredParts.Add(part);
                 foreach (ref readonly var place in this.Positions(form))
@@ -1395,7 +1549,7 @@ public sealed partial class Binding
                 }
             }
 
-            this.AddStoredForm(environment, form, depth + 1);
+            this.AddStoredForm(environment, form ?? part, depth + 1);
         }
 
         this.retentionHeld.RemoveRange(start, this.retentionHeld.Count - start);
