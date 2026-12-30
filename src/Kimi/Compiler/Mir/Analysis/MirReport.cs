@@ -19,8 +19,9 @@
 // facts included, and ORs the views; merged problems name one requirement, and a disagreement is a recording rule's defect, reported as
 // one InternalInvariant_Kd problem at the subject, as is a Cause fact whose Value is neither -1 nor an index in All (H3-2 N2), which no
 // producer writes (rule W's causes are indices Add returned). Every analysis InternalInvariant_Kd names Ownership.Internal (these defects
-// and A5's broken contracts). A broken contract presupposes a complete Binding (BindingIncomplete; DECISIONS R5-M151): Add, the one way
-// of every InternalInvariant_Kd from the MIR build to the collection, a validator finding's included, keeps none of an incomplete one.
+// and A5's broken contracts). A broken contract presupposes a complete Binding (BindingIncomplete; DECISIONS R5-M151): Add, the way
+// of every record from the MIR build to the collection, a validator finding's included, keeps none of an incomplete one (the disagreement
+// that Merged finds between two kept records rests on no fact of Binding and does not come here).
 // ProblemFact.MergeCauses is the one home of the derived-problem rule, for both reports, and Add calls it: a problem with Cause facts (its tail) is derived (rule
 // W, SPEC 15.6.5, R4-M132), and a merged problem is derived exactly when every report it groups is, its causes their union (a direct report drops the first's Cause tail; a derived one adds its new causes). Merged, the view
 // publication reads (MirReport.Merged.cs; R4-M11, R6-check H3-2), has one merged problem per code, subject, Reason and class, in the order
