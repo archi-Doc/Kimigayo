@@ -85,10 +85,10 @@ Examine whether the implementation or the fix is right. Whoever looks for holes 
   | Realistic code | Ask for a fix | Ask for a fix |
   | Unrealistic code | Ask for a fix | Record it in UNSETTLED_CODE and let the change land |
 
-- **A large change may land with a known harm** (DECISIONS Q125). A change is large when its whole difference from dev adds and deletes 300 or more lines in `src` together (`git diff --shortstat`). A harm first found in it from its second review on does not stop the landing where the three points below hold. Every other defect for which the table asks for a fix is mended before the landing, and so is, always, the refusal of a realistic valid program; where that cannot be fixed, the owner is asked.
+- **A large change may land with a known defect** (DECISIONS Q125). A change is large when its whole difference from dev adds and deletes 300 or more lines in `src` together (`git diff --shortstat`). A defect for which the table asks for a fix, harm included, does not stop the landing where it is first found from the change's second review on and the three points below hold. Every other such defect is mended before the landing, and so is, always, the refusal of a realistic valid program; where that cannot be fixed, the owner is asked.
   1. fewer programs show harm with the change than on dev, over all programs run for it (its own, the stored ones, the reviewer's);
   2. all tests pass;
-  3. each such harm stands in PLAN with a program that shows it, and the session that made the change repairs it as its next work, for the next window.
+  3. each such defect stands in PLAN with a program that shows it, and the session that made the change repairs it as its next work, for the next window.
 - A defect that dev had before the change does not stop the landing: it goes into PLAN as separate work or, where the code is unrealistic and there is no harm, into UNSETTLED_CODE.
 - A defect stands in PLAN or in UNSETTLED_CODE, never in both. What stands in UNSETTLED_CODE is not raised again unless harm or realistic code is newly found.
 - After the second rejection, look for the cause one level up. At the third, stop the work and ask the owner. Ask the owner too where the change refuses a realistic valid program and that cannot be fixed.

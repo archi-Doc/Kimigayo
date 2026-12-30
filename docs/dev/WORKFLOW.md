@@ -188,7 +188,7 @@ study may have a time cap; design, implementation and review have none (AGENTS, 
 - Each unit is classified anew and has one owning component and stated completion conditions. A behavior change has tests that fail before
   it and pass after it. A behavior-preserving restructuring shows unchanged results
   ([VERIFICATION](VERIFICATION.md#behavior-preserving-commits)) and comes first.
-- If a unit would make an invalid program valid until a later unit lands, the two merge into dev together, except for a harm with
+- If a unit would make an invalid program valid until a later unit lands, the two merge into dev together, except for a defect with
   which a large change may land (AGENTS, Review).
 - The plan names the earlier blocking findings and coverage rows each unit inherits; a later blocking finding that repeats an inherited
   finding's cause shares a cause with it.
@@ -199,7 +199,7 @@ The reviewer starts from the problem, names the general rule and tries a shorter
 followed and that no symptom fix (AGENTS) remains. Blocking: a defect that the change causes and for which AGENTS (Agent Rule, Review)
 asks for a fix (on realistic code a SPEC or contract violation, unsound acceptance, wrong result, internal fault or regression; on
 unrealistic code only harm, which an internal fault is), a departure from the design, a symptom fix or a wrong class. In a large change a
-harm first found from the second review on does not block where AGENTS's three conditions hold (DECISIONS Q125); an ACCEPT then names it
+defect first found from the second review on, other than a realistic valid program refused, does not block where AGENTS's three conditions hold (DECISIONS Q125); an ACCEPT then names it
 and gives the reviewer's two counts of programs with harm, on dev and with the change. Other findings block
 nothing: a defect that dev had before the change, a member of the defect's family ([Design](#design) step 1) included, becomes an open
 issue, and unrealistic code without harm an entry of [UNSETTLED_CODE](../UNSETTLED_CODE.md). The reviewer states what is wrong, which rule
@@ -269,7 +269,7 @@ On unrealistic code without harm each of the three is recorded in UNSETTLED_CODE
 - A fix starts from the reviewed design or change but never keeps a wrong structure for that reason: reuse the reproducer, valid
   tests and unaffected code, and replace the structure the finding concerns where needed.
 - The reviewer first runs the coverage table ([Design](#design) step 4). It reports each missing row with its programs and label, and the
-  implementer adds the row to the table and the tests in the same unit (for a harm that a large change lands with, in its repair); a missing row blocks only when its program is a blocking finding.
+  implementer adds the row to the table and the tests in the same unit (for a defect that a large change lands with, in its repair); a missing row blocks only when its program is a blocking finding.
   Then the reviewer probes beyond the table with its own programs.
 - The first review presents together every blocking finding it can check; a repeated one does so within its difference. On a defect fix
   the first review probes the family set ([Design](#design) step 1) on every input the decision reads; a member outside the set is
@@ -337,7 +337,7 @@ PLAN's open issues hold one row per cause (DECISIONS Q17).
 - **Intake.** A finding outside a unit's rows joins the row of its cause; only a new cause opens a row, numbered by the Coordinator at
   the document request. A row names its owning area and, where one is planned, the unit that removes it. Optional items and candidates
   are not open issues: they stay in the unit's commit or design notes.
-- **Closing.** Each area session keeps one implementer lane on its area's open issues, in this order: a harm with which its own large change landed (DECISIONS Q125), wrong code or unsound
+- **Closing.** Each area session keeps one implementer lane on its area's open issues, in this order: a defect with which its own large change landed (DECISIONS Q125), wrong code or unsound
   acceptance, `InternalInvariant_Kd`, a valid program rejected, then the rest (classes 1 to 4). Per milestone an area closes at
   least as many rows as it opens; the Coordinator reports the counts with the milestone's area sizes.
 - **Rows.** The Coordinator merges PLAN rows of one cause and removes a row when its landing closes it.
@@ -366,7 +366,7 @@ A window merges queued units onto dev, verifies them once and lands them togethe
 - **Entry.** A unit enters when its review is ACCEPT, its unit checks ([VERIFICATION](VERIFICATION.md#verification-scope), no
   Session of its own: DECISIONS Q20) passed on a base at most three windows old (DECISIONS Q26), and its queue row names its branch
   head (the Coordinator's docs commit included), its Unit check classes, its expected record and acceptance moves, and the PLAN rows of a
-  harm that it lands with (DECISIONS Q125). When the base
+  defect that it lands with (DECISIONS Q125). When the base
   is older, the Coordinator's kit merges the newest dev into the head; a clean merge whose hunks are none within 3 lines of dev's,
   built strictly and passing the unit's Unit check classes and the ratchet, enters as that merge, and a conflict, a failed check or
   a near hunk returns the unit to its session. A unit that changes runtime code or code generation also names its O2 kernel A/B, and
@@ -392,7 +392,7 @@ A window merges queued units onto dev, verifies them once and lands them togethe
   Q33) and the slow part of the old/new compile check ([VERIFICATION](VERIFICATION.md#oldnew-compile-check)). The window's opening line
   names each unit's expected moves. Another difference is attributed first: a move that a unit's design states, or that its session
   labels as right in the slow part, is added to its line; any other is a repair of that unit or takes it out (Failure), except on
-  unrealistic code without harm, where it is recorded in UNSETTLED_CODE and the unit stays, and except for a harm with
+  unrealistic code without harm, where it is recorded in UNSETTLED_CODE and the unit stays, and except for a defect with
   which a large change may land (AGENTS, Agent Rule).
 - **Failure.** The unit's session mends a failing row while the window waits, before its quiet (a row on unrealistic code without harm as
   [Design](#design) step 4 states); the window then runs on the mended merge the failed classes, those that the mend can move, both
