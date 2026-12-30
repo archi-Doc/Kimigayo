@@ -1823,3 +1823,6 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
     - **G3776**: a Constraint declares no lifetime today, so the stored text is none; own `f42-better-v` (a chooser whose result names its first view) accepted.
     - **G3812**: the stored texts as at G3776; own `f43-handon-v` (a callback handed on by a helper, then run) accepted.
   - **G3035** stands in UNSETTLED_CODE UC68 (W-749).
+  - **G2599** by Q-1773 (W-749, DECISIONS R7-M858): each instance's stored Types are kept once.
+  - **G1158** by Q-1773 (W-749, DECISIONS R7-M858): `OwnLayers`, `PlaceKeys` and `HoldStep.Unsupported` are gone.
+  - **G1366** by Q-1773 (W-749, DECISIONS R7-M858): `MirTypes.HoldsLoans` is gone, so one publisher is left, `Binding.CanCarryLoan`.

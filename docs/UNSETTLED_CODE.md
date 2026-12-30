@@ -2309,7 +2309,7 @@ A layer is a borrow or a `Slice` with a written Origin; the nested signature is 
 
 - **Program** (was PLAN G1268): own `g1268-empty-v` (below `artifacts/units/b-rows2/conv/p/`; own ones below `artifacts/units/b-rows2/p/`)
 - **Right by SPEC:** VALID (4.1): the array holds nothing.
-- **Today:** `OwnershipDepthLimit_Kd` 12:14.
+- **Today:** `OwnershipDepthLimit_Kd` 12:14 (the contract's graph past its depth, `Binding.ContractFlow`, which walks the element of an array of length 0; found by Q-1773).
 - **Why it is not fixed:** `struct G<T>` with `kids: [0 of rc/G<(T, T)>]`: no value of the larger Type can ever be made. No harm.
 
 ## UC129 A callback over a Type of 41 heirs, each 200 wrappers deep, called in a Closure
@@ -2867,3 +2867,11 @@ public func main()
 - **Right by SPEC:** VALID.
 - **Today:** USR, UOR, UC.
 - **Why it is not fixed:** the commit that adds the bound loses an everyday form (`o11-v`), says the row; "none of them everyday". No harm.
+
+## UC149 A specialization over a view of a view, written with a raw Field and a `Loan` Field apart
+
+- **Program:** `struct Wn<X> {origin a}` with `at: raw/X` and `loan: Loan<ref{a}/X>`; `func f<K>(t: ref/K, x: Wn<Wn<i32>{q}>{origin q}) -> Own<Wn<i32>{q}>` and `specialize func f<i32>(..) => Own.init(Wn.init(x.get().get()))` (`artifacts/units/k-owner/own-mark/raw-two/s2/wn-resgg-u`; the generated `C76AFA4D..`). The generated `at4-458BB324..` is another shape, with no view of a view: from an `Array` of plain views, `x[0].get()` goes into a new view, its owner and a dictionary of owners, which is written whole through `o.place()` of a `Cell`; none of the simpler forms with a list that were tried falls.
+- **Right by SPEC:** valid (8.13.2); the compiler should accept it.
+- **Today:** `Unsupported_Kd` at the specialization. Before Q-1773 it was accepted where the owner's raw Field had the mark `raw{own}`, and refused so where it had none.
+- **Cause:** what a specialization keeps is still asked of the old retention (`Binding.SpecializationBound`; PLAN G3008), which sees nothing behind a raw layer.
+- **Why it is not fixed:** nobody can say in one line what a specialization over a view of a view, or over this chain of holders, is for. No harm. With `Raw.Ref<X>{a}` in the place of the two Fields it is accepted, and so are the 18 plainer forms that were tried with the two Fields apart or none (`s.list`, `s2.list`).
