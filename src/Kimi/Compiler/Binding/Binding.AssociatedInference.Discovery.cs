@@ -77,7 +77,7 @@ public sealed partial class Binding
 
     private readonly List<BoundContract> declarationContracts = new();
 
-    private readonly HashSet<(AliasKoto Alias, bool Subject)> discoveredAliases = new(); // Of the running DiscoverAlias alone.
+    private readonly List<(AliasKoto Alias, bool Subject)> discoveredAliases = new(); // Of the running DiscoverAlias alone.
 
     // The rows of the eligibility closure (O-639 (e) A1e; design §2.5 items 1-6): per declaration of the pass the closure reached (RowOf),
     // the rows its parts' Heads name (WalkRow: an edge range of declarationRowEdges), its SCC under them (ConnectGraph, emission order) and
@@ -1261,8 +1261,8 @@ public sealed partial class Binding
                 }
 
                 // SPEC 18.2.2 (the parts table's alias row; O-639 (e) A1b): an alias fixes its target's declaration and argument bindings, so a
-                // component that an alias gives (its import, published on the component) has the target, as written and resolved in the alias's
-                // scope (TargetScope), as its qualifier. Its definitions and Type arguments are the path's, as a written qualifier's are.
+                // component that an alias gives has the target as written, in the alias's scope (TargetScope), as its qualifier: its
+                // definitions and Type arguments are the path's, as a written qualifier's are.
                 var import = this.ImportedContainer(step!);
                 this.DiscoverAlias(source, import.Declaration, subject);
                 this.DiscoverAlias(source, import.Through, subject);
@@ -1284,14 +1284,16 @@ public sealed partial class Binding
     private void DiscoverAlias(Koto source, AliasKoto? alias, bool subject)
     {
         var walked = this.discoveredAliases;
-        if (alias is not null && this.AliasType(alias) is not null && walked.Add((alias, subject)))
+        if (alias is null || this.AliasType(alias) is null || walked.Contains((alias, subject)))
         {
-            var outermost = walked.Count == 1;
-            this.DiscoverWritten(source, alias.TargetSyntax, this.TargetScope(alias), subject);
-            if (outermost)
-            {
-                walked.Clear();
-            }
+            return;
+        }
+
+        walked.Add((alias, subject));
+        this.DiscoverWritten(source, alias.TargetSyntax, this.TargetScope(alias), subject);
+        if (walked[0] == (alias, subject))
+        {
+            walked.Clear();
         }
     }
 

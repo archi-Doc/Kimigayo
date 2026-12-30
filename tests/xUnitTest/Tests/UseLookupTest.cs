@@ -650,7 +650,7 @@ public class UseLookupTest
     [InlineData("func h(a: ref/::Kimi.Never) -> i32 => a.v", "1*UnresolvedBinding_Kd")]
     [InlineData("func use() -> ()\n    let a = Never()\n    ()", "1*UnresolvedBinding_Kd")]
     [InlineData("func h(a: Never<i32>) -> () => ()", "1*InvalidTypeFormation_Kd")]
-    [InlineData("alias N = Kimi.Never\nfunc f() -> () => ()", "1*InvalidTypeFormation_Kd")]
+    [InlineData("alias N = Kimi.Never\nfunc f() -> () => ()", "1*Unsupported_Kd")]
     public void NeverIsAKimiDeclarationFoundByOrdinaryLookup(string source, string records) => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
     [Fact]

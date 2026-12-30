@@ -249,33 +249,6 @@ public sealed partial class Binding
         this.RecordNumbered(subject, BindingRequirement.Access, part is null ? facts[..1] : facts);
     }
 
-    // SPEC 6.2.2, 9.4: a base is found whatever the access of its path's later names, which is asked once the clause's parts are bound (BindType),
-    // of each written name's own selection, an alias's where one was selected: the first component that the clause may not use has the
-    // record, and every later one and the clause rest on it. Null for any other Type.
-    private Koto? BarredBase(Koto clause, BindingScope scope)
-    {
-        if (clause.Parent is not StructKoto structure || !ReferenceEquals(structure.BaseClause, clause))
-        {
-            return null;
-        }
-
-        Koto? barred = null;
-        BindingSymbol? hidden = null;
-        for (Koto? name = clause; name is not null; name = (ContainerPath(name) as MemberAccessKoto)?.Left)
-        {
-            // A named alias of the struct's own body is private to it (SPEC 9.4.1; a Container there: PLAN G605).
-            var (selected, from) = this.NamedAliasOf(name) is { } alias ? (HirTables.Symbol(alias), scope.Parent!) : (HirTables.Symbol(UseNode(name)), scope);
-            (barred, hidden) = selected is not null && !this.Accessible(selected, from) ? (ContainerPath(name), selected) : (barred, hidden);
-        }
-
-        if (barred is not null)
-        {
-            this.RecordAccess(barred, hidden!, null);
-        }
-
-        return barred;
-    }
-
     // SPEC 9.4.1-9.4.4, 23.1.2 (rule W): the owner of a clause, base clause or enum case whose access failed (`part`, its RecordAccess
     // first) fails only because of it: its own Access record names that part as its cause, so it derives, and what reads the owner finds
     // it failed. A Cause and no part of the owner (RestOnPart), which every other failure of the owner would read as its input too (a

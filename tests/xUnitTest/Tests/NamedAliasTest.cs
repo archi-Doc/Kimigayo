@@ -93,7 +93,7 @@ public class NamedAliasTest
     [Theory]
     [InlineData("alias O => Kimi.Console\nO.writeLine(\"x\")", true)]
     [InlineData("alias O=>::Kimi.Console\nO.writeLine(\"x\")", true)]
-    [InlineData("alias O => i32\nlet x = 1", true, "InvalidTypeFormation_Kd")]
+    [InlineData("alias O => Kimi.Copy\nlet x = 1", true, "InvalidTypeFormation_Kd")]
     [InlineData("alias O => Missing\nlet x = 1", true, "UnresolvedBinding_Kd")]
     [InlineData("alias O\n    => Kimi.Console\nO.writeLine(\"x\")", false)]
     [InlineData("alias O =>\n    Kimi.Console", false, "MissingSyntax_Kd")]
@@ -294,7 +294,7 @@ public class NamedAliasTest
     [InlineData("wider-i", "group App\n    group Hidden\n    public alias Shown = Hidden\n", "InaccessibleBinding_Kd: public alias Shown = Hidden")]
     [InlineData("wider-argument-i", Other + "struct Hidden\npublic alias H = Other<Hidden>.G\n", "InaccessibleBinding_Kd: public alias H = Other<Hidden>.G")]
     [InlineData("between-v", "alias Near = Kimi.Console\npublic alias Out = Near\nfunc f() -> () => Out.writeLine(\"x\")\n", "")]
-    [InlineData("type-i", "alias Id = i64\nfunc f(value: Id) -> Id => value\nlet a: [2 of Id] = [1, 2]\n", "Unsupported_Kd: alias Id = i64")]
+    [InlineData("type-i", "alias Id = i64\nfunc f(value: Id) -> Id => value\nfunc g(value: [2 of Id]) -> Array<Id> => Array<Id>.init(capacity: 1)\n", "Unsupported_Kd: alias Id = i64")]
     [InlineData("grouped-type-i", "alias H = (G)\ngroup G\n    public func one() -> i32 => 1\nfunc f() -> i32 => H.one()\n", "Unsupported_Kd: alias H = (G)")]
     public void AnAliasHasItsOwnRecord(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsInEveryOrder(form, program + "public func main() => ()\n", records);

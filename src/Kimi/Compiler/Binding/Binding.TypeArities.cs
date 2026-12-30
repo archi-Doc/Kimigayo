@@ -61,7 +61,9 @@ public sealed partial class Binding
         var omitted = arity is Omitted or OmittedBeforeMember;
         result.BeforeMember = arity == OmittedBeforeMember;
         var member = result.BeforeMember && head is not null ? MemberAfter(use) : null;
-        var based = head is not null && this.FoundByNames(use); // SPEC 6.2.2: the first name reads no derivation, a later one no access (BarredBase asks it).
+        // SPEC 6.2.2: a path that is found by its names reads no access of a later name, and a base clause's first name never reads a derivation.
+        var path = head is null ? null : NamedBy(use);
+        var finding = this.FoundByNames(path);
         for (var candidate = head; candidate is not null; candidate = candidate.Next)
         {
             var alias = candidate.Declaration as AliasKoto;
@@ -70,9 +72,9 @@ public sealed partial class Binding
                 continue; // SPEC 18.2.1: an opening target reads no alias.
             }
 
-            // SPEC 9.4.1: a base clause stands, for access, outside its struct's own body.
-            var from = alias is not null && InBaseClause(use!) ? scope.Parent! : scope;
-            if (!this.HasLookupRole(candidate, role) || !((based && use is MemberAccessKoto) || this.Accessible(candidate, from, underived: based)))
+            if (!this.HasLookupRole(candidate, role) ||
+                !(use is MemberAccessKoto ? finding || this.Accessible(candidate, AccessScope(candidate, use, scope))
+                    : this.Accessible(candidate, AccessScope(candidate, use!, scope), underived: finding || path is StructKoto)))
             {
                 continue;
             }

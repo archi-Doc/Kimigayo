@@ -807,7 +807,7 @@ public sealed partial class Binding
 
         var first = MemberTypes(members, name);
         var accessible = first;
-        while (accessible is not null && !this.Accessible(accessible, scope))
+        while (accessible is not null && !this.Accessible(accessible, AccessScope(accessible, member, scope)))
         {
             accessible = accessible.Next;
         }

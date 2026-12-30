@@ -412,7 +412,7 @@ public sealed partial class Binding
             return null;
         }
 
-        if (InBaseClause(use) || this.FoundByNames(use))
+        if (InBaseClause(use) || this.FoundByNames(NamedBy(use)))
         {
             return null; // A base clause never searches its own base layers, including its arguments; an alias's target is found without any.
         }
