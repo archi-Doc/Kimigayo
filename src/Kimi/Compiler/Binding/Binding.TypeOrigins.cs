@@ -173,14 +173,14 @@ public sealed partial class Binding
     // later is joined at that later visit (monotone).
     private static bool JoinsAt(StoragePosition position, bool phantom) => position != StoragePosition.Virtual || !phantom;
 
-    // What an occurrence below `layers` joins into the slot it names (PositionLayers): a way to it, or that a signature or a raw layer names it.
+    // What an occurrence below `layers` joins into the slot it names (PositionLayers): a way to it, or that a signature names it.
     private static PositionLayers ToSlot(PositionLayers layers)
         => (layers & ~WrittenThrough) == PositionLayers.None ? layers | PositionLayers.Inline : layers;
 
     // A slot's facts once every way to it is known (SolveSlotProperties' phase 1): where neither a way nor a signature names it, no Field shows it
-    // to be stored, and it stands where the value stands.
-    private static PositionLayers Unshown(PositionLayers slot)
-        => (slot & ~BehindRaw) == PositionLayers.None ? slot | PositionLayers.Inline : slot;
+    // to be stored, and it stands where the value stands, a Phantom one as what an unsafe body may write.
+    private static PositionLayers Unshown(PositionLayers slot, bool phantom)
+        => slot != PositionLayers.None ? slot : phantom ? WrittenThrough | PositionLayers.Inline : PositionLayers.Inline;
 
     // Joins what stands at an occurrence of an Origin into each slot it names (AccumulateLayers).
     private static void AddLayers(BoundOrigin origin, DeclarationSchema schema, PositionLayers layers, ref bool changed)
@@ -752,26 +752,19 @@ public sealed partial class Binding
     }
 
     // What a layer of its own puts at the positions of a Type's target (PositionLayers); its own have Exclusive of that, which it is, and no more, for
-    // it does not stand above them. It is WrittenThrough where the value owns what a raw layer points to (SPEC 5.7), which no safe layer shows, or
-    // where it is written through in some case, else a shared one (SPEC 15.6.2: `rc` and `arc` too). A raw layer that owns nothing puts nothing: what
-    // stands behind it is its unsafe body's, which LayersPart says of a slot (BehindRaw).
+    // it does not stand above them. It is WrittenThrough where it is written through in some case, BelowRaw for a raw layer, for code may write through the
+    // pointer that a value keeps (SPEC 15.3.5, 15.6), else a shared one (SPEC 15.6.2: `rc` and `arc` too).
     private PositionLayers LayersOf(BoundType type)
     {
         const SemanticsMask shared = SemanticsMask.Ref | SemanticsMask.ObjRef | SemanticsMask.Rc | SemanticsMask.Arc;
-        if (type.IsPointer && StepOf(type) == HoldStep.Own)
-        {
-            return WrittenThrough;
-        }
-
         var semantics = TryPairLayer(type, out _, out _) ? this.LayerAdmitted(type) : type.Semantics.ToMask() & (shared | SemanticsMask.Uniq | SemanticsMask.ObjUniq);
-        return (semantics & ~shared) != 0 || (type.IsPairLayer && semantics == SemanticsMask.None) ? WrittenThrough | PositionLayers.BelowExclusive
+        return type.IsPointer ? BelowRaw : (semantics & ~shared) != 0 || (type.IsPairLayer && semantics == SemanticsMask.None) ? WrittenThrough | PositionLayers.BelowExclusive
             : semantics != SemanticsMask.None || type.Kind == BoundTypeKind.Slice ? PositionLayers.BelowShared : PositionLayers.None;
     }
 
     // SPEC 15.6.4 (PLAN G3008): one stored Type's visit of the slot fixed point for each slot's Layers, a walk beside the variance's over stored
     // content: a virtual slot is no storage, and a callable's signature stores nothing, so what it names has Signature alone, whatever stands
-    // above the callable, with Gives once every other fact is final, and what a raw layer that owns nothing points to has BehindRaw alone, whatever stands
-    // above that layer, in a nested declaration too, beside what else its slot says. Each distinct part once per state of what stands above it.
+    // above the callable, with Gives once every other fact is final. Each distinct part once per state of what stands above it.
     // A slot of a nested declaration is read as it stands, one without a fact not at all: it only gains, and its consumers are visited again.
     private bool AccumulateLayers(BoundType type, DeclarationSchema schema)
     {
@@ -805,14 +798,14 @@ public sealed partial class Binding
 
         var state = above switch
         {
-            PositionLayers.None or PositionLayers.Written => 0, // Written alone: by the raw layer of a nested declaration, which BehindRaw has said.
+            PositionLayers.None => 0,
             WrittenThrough => 1,
             PositionLayers.BelowShared => 2,
             PositionLayers.BelowShared | PositionLayers.Exclusive => 3,
             PositionLayers.BelowExclusive | WrittenThrough => 4,
-            BehindRaw => 5,
-            PositionLayers.Signature => 6,
-            Signed => 7,
+            PositionLayers.Signature => 5,
+            Signed => 6,
+            BelowRaw => 7,
             _ => throw new UnreachableException(),
         };
         if (!type.CarriesOriginOrSlot || !this.FirstVisit(type, query, (byte)(1 << state)))
@@ -835,9 +828,8 @@ public sealed partial class Binding
         // SPEC 8.5.4: what an instance puts in a projection that the declaration leaves one (StoredForm), the declaration does not show, for its
         // subject and for its Origin arguments; nor does it show what a stored Closure holds. A Function Item's signature is read as one that gives.
         PositionLayers? alone = (above & Signed) != 0 ? above
-            : type.Kind == BoundTypeKind.FunctionItem || (type.Kind == BoundTypeKind.Function && this.slotsSolved && this.Gives(type, binder: null)) ? Signed
-            : type.Kind == BoundTypeKind.Function ? PositionLayers.Signature
-            : above == BehindRaw || (type.IsPointer && StepOf(type) != HoldStep.Own) ? BehindRaw : null;
+            : type.Kind == BoundTypeKind.FunctionItem || (type.Kind == BoundTypeKind.Function && this.slotPhase == 3 && this.Gives(type, binder: null)) ? Signed
+            : type.Kind == BoundTypeKind.Function ? PositionLayers.Signature : null;
         var layers = type.Kind is BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection or BoundTypeKind.Closure ? WrittenThrough : this.LayersOf(type);
         var own = alone ?? Under(above, layers);
         if (type.Origin is { } origin)
@@ -848,33 +840,29 @@ public sealed partial class Binding
         var (parts, declared) = (this.PartsOf(type), DeclaredSlots(type));
         for (var i = 0; i < parts.Origins.Count; i++)
         {
-            PositionLayers? slot = alone is null && i < declared?.Origins.Count ? declared.Origins[i].Layers : null;
+            PositionLayers? slot = alone is null && i < declared?.Origins.Count ? Shown(declared.Origins[i].Layers, declared.Origins[i].Phantom) : null;
             if (Nested(own, slot) is { } at)
             {
                 AddLayers(parts.Origins[i], schema, at, ref changed);
-                if ((slot & BehindRaw) == BehindRaw)
-                {
-                    AddLayers(parts.Origins[i], schema, BehindRaw, ref changed);
-                }
             }
         }
 
         for (var i = 0; i < parts.Types.Count; i++)
         {
-            PositionLayers? slot = alone is null && i < declared?.GenericSlots.Count ? declared.GenericSlots[i].Layers : null;
+            PositionLayers? slot = alone is null && i < declared?.GenericSlots.Count ? Shown(declared.GenericSlots[i].Layers, declared.GenericSlots[i].Phantom) : null;
             if (Nested(own, slot) is { } at)
             {
                 this.LayersPart(parts.Types[i], schema, at, ref changed, query);
-                if ((slot & BehindRaw) == BehindRaw)
-                {
-                    this.LayersPart(parts.Types[i], schema, BehindRaw, ref changed, query);
-                }
             }
         }
 
+        // The facts of a nested declaration's slot. While the ways to `schema`'s are looked for (phase 0), one that no Field shows (Unshown) is no way.
+        PositionLayers Shown(PositionLayers slot, bool phantom)
+            => this.slotPhase == 0 && phantom && (slot & PositionLayers.Inline) != 0 ? PositionLayers.None : slot;
+
         // What stands above an argument below `own` that fills a declaration's slot, or none (null); null where the slot has no fact yet (Unshown).
         static PositionLayers? Nested(PositionLayers own, PositionLayers? slot)
-            => slot is not { } reached ? own : (reached & ~BehindRaw) == PositionLayers.None ? null
+            => slot is not { } reached ? own : reached == PositionLayers.None ? null
                 : Under(own, AtSlot(reached)) is var at && OriginPlace.Holds(at) ? at : at & Signed;
     }
 
