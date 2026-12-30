@@ -1156,11 +1156,11 @@ public partial class PairAnnotationBindingTest
     // generic method, cmU called with X = i64), and `t is owner` makes U, `W` itself in t's owner case, owner evidence (cmTm2); the
     // same premises in the Type's or the method generic's own region stay read (cmS2, cmT2, cmG2, cx1, cp1). fce53433a read only the
     // declaring generic's scope and rejected cmM2, bm3, bm4, cmU and cmTm2 (NoApplicableOverload_Kd). A pair slot's stored binding is
-    // formed as the Type it is in every phase, MIR's signature included, so a binding only the use's premises make owner keeps dev's
-    // rejection (valid, PLAN G886's representation): bmx (W = X; dev and fce53433a alike, never InternalInvariant_Kd) and btx (W = U,
-    // fce53433a's unformed split). Without such a premise, or with one that fixes no Semantics (Owned, bm5; `t is owner or ref`), the
-    // evidence is not owner (cmN2, bmxn, cmTn2; btxn too, whose U's undetermined evidence disagrees with i32's at `y: s/V`: IsSource's
-    // Language verdict, C-359 B1 and F's O1 (a), not the unformed split).
+    // formed as the Type it is in every phase, MIR's signature included, and the use reads a layer that it formed as its target where the
+    // use's premises alone make the binding owner (SPEC 8.1.1, 8.2.3; IsItsTarget): bmx (W = X), bmr (a result's `s/Box` as `Box`); btx
+    // (W = U) keeps the unformed split's limit. Without such a premise, or with one that fixes no Semantics (Owned, bm5, bmrn; `t is owner
+    // or ref`), the evidence is not owner (cmN2, bmxn, cmTn2; btxn too, whose U's undetermined evidence disagrees with i32's at `y: s/V`:
+    // IsSource's Language verdict, C-359 B1 and F's O1 (a), not the unformed split).
     [Theory]
     [InlineData("struct G<X>\n    public init() => ()\n    public func put<s/W, V>(self: ref/Self, m: s/W, y: s/V) -> i32\n        s is owner or ref\n        return 0\n    public func f(self: ref/Self, x: X) -> i32\n        X is ObjectPayload\n        let a: i32 = 1\n        return self.put(a@move, x@move)\n", "clean")] // cmM2
     [InlineData("struct G<X>\n    public init() => ()\n    public func put<s/W, V>(self: ref/Self, m: s/W, y: s/V) -> i32\n        s is owner or ref\n        return 0\n    public func f<Y>(self: ref/Self, x: X, y: Y) -> i32\n        X is ObjectPayload\n        let a: i32 = 1\n        return self.put(a@move, x@move)\n", "clean")] // bm3
@@ -1177,7 +1177,9 @@ public partial class PairAnnotationBindingTest
     [InlineData("struct G<X>\n    public init() => ()\n    public func put<s/W, V>(self: ref/Self, m: s/W, y: s/V) -> i32\n        s is owner or ref\n        return 0\n    public func f(self: ref/Self, x: X) -> i32\n        X is Owned\n        let a: i32 = 1\n        return self.put(a@move, x@move)\n", "1*NoApplicableOverload_Kd")] // bm5
     [InlineData("struct G2<t/U>\n    t is owner or ref\n    public init(m: t/U) => ()\n    public func put<s/W, V>(self: ref/Self, m: s/W, y: s/V) -> i32\n        s is owner or ref\n        return 0\n    public func f(self: ref/Self, u: U) -> i32\n        let a: i32 = 1\n        return self.put(a@move, u@move)\n", "1*NoApplicableOverload_Kd")] // cmTn2
     [InlineData("struct G2<t/U>\n    public init(m: t/U) => ()\n    public func put<s/W, V>(self: ref/Self, m: s/W, y: s/V) -> i32\n        s is owner or ref\n        return 0\n    public func f(self: ref/Self, u: U) -> i32\n        t is owner or ref\n        let a: i32 = 1\n        return self.put(u@move, a@move)\n", "1*NoApplicableOverload_Kd")] // btxn
-    [InlineData("struct G<X>\n    public init() => ()\n    public func put<s/W, V>(self: ref/Self, m: s/W, y: s/V) -> i32\n        s is owner or ref\n        return 0\n    public func f(self: ref/Self, x: X) -> i32\n        X is ObjectPayload\n        let a: i32 = 1\n        return self.put(x@move, a@move)\n", "1*NoApplicableOverload_Kd")] // bmx
+    [InlineData("struct G<X>\n    public init() => ()\n    public func put<s/W, V>(self: ref/Self, m: s/W, y: s/V) -> i32\n        s is owner or ref\n        return 0\n    public func f(self: ref/Self, x: X) -> i32\n        X is ObjectPayload\n        let a: i32 = 1\n        return self.put(x@move, a@move)\n", "clean")] // bmx
+    [InlineData("struct Box\n    public init() => ()\nstruct G<X>\n    public init() => ()\n    public func mk<s/W>(self: ref/Self, m: ref/(s/W)) -> Option<s/Box> => .None\n    public func f(self: ref/Self, x: X) -> Option<Box>\n        X is ObjectPayload\n        return self.mk(x@ref)\n", "clean")] // bmr
+    [InlineData("struct Box\n    public init() => ()\nstruct G<X>\n    public init() => ()\n    public func mk<s/W>(self: ref/Self, m: ref/(s/W)) -> Option<s/Box> => .None\n    public func f(self: ref/Self, x: X) -> Option<Box>\n        X is Owned\n        return self.mk(x@ref)\n", "1*NoApplicableOverload_Kd")] // bmrn
     [InlineData("struct G2<t/U>\n    public init(m: t/U) => ()\n    public func put<s/W, V>(self: ref/Self, m: s/W, y: s/V) -> i32\n        s is owner or ref\n        return 0\n    public func f(self: ref/Self, u: U) -> i32\n        t is owner\n        let a: i32 = 1\n        return self.put(u@move, a@move)\n", "1*Unsupported_Kd")] // btx
     public void APremiseIsReadAtItsUse(string source, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
