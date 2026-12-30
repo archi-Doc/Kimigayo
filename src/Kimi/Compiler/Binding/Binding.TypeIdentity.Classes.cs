@@ -59,6 +59,7 @@ public sealed partial class Binding
         private readonly List<(int Pattern, BoundType Prefix, int Next)> deepLinks = new();
         private readonly Dictionary<BoundType, BoundType> applied = new(ReferenceEqualityComparer.Instance); // Applied's answers
         private readonly List<BoundType> readOn = new(); // the forms that Applied is reading on from, one range a reading, as they nest; reused
+        private readonly List<(BoundType X, BoundType Y)> onePairs = new(); // the pairs of parts that OneClass has met, one range a question, as they nest; reused
         private readonly List<int> order = new(); // the class graph's strongly connected components (MarkCycles)
         private readonly List<int> low = new();
         private readonly List<int> component = new();
@@ -452,25 +453,12 @@ public sealed partial class Binding
 
         // Whether two Types are one by the classes as they stand, whatever their states (Same asks for a proof): one class, or one head whose parts are so in turn
         // (SPEC 8.2.3), for a Type that is no node has none. An open table's too. Each pair of parts once.
-        internal bool OneClass(BoundType x, BoundType y, HashSet<(BoundType X, BoundType Y)>? met = null)
+        internal bool OneClass(BoundType x, BoundType y)
         {
-            (x, y) = (this.Target(x), this.Target(y));
-            var one = ReferenceEquals(x, y) || (this.ComponentClass(x) is >= 0 and var root && root == this.ComponentClass(y));
-            if (one || x.Components.Count == 0 || !this.SameHead(x, y) || !this.SameOrigins(x, y))
-            {
-                return one;
-            }
-
-            for (var i = 0; i < x.Components.Count; i++)
-            {
-                var part = (x.Components[i], y.Components[i]);
-                if (!ReferenceEquals(part.Item1, part.Item2) && (met ??= new()).Add(part) && !this.OneClass(part.Item1, part.Item2, met))
-                {
-                    return false;
-                }
-            }
-
-            return true;
+            var start = this.onePairs.Count;
+            var one = this.OneByParts(x, y, start);
+            this.onePairs.RemoveRange(start, this.onePairs.Count - start);
+            return one;
         }
 
         // SPEC 15.3.5, Virtual slots (PLAN G3474): whether two Types of one structure (SPEC 3.8's, which their reader compares) are one where any
@@ -1769,6 +1757,31 @@ public sealed partial class Binding
         private bool SameHead(BoundType x, BoundType y)
             => x.Kind == y.Kind && ReferenceEquals(x.Symbol, y.Symbol) && x.Components.Count == y.Components.Count && ReferenceEquals(OriginKey(x.Origin, this.scope!), OriginKey(y.Origin, this.scope!)) &&
                 LengthsAgree(x, y) == ConstraintProof.Proven && x.Semantics == y.Semantics && binding.types.SameContext(x, y) && x.OriginArguments.Count == y.OriginArguments.Count;
+
+        private bool OneByParts(BoundType x, BoundType y, int start)
+        {
+            (x, y) = (this.Target(x), this.Target(y));
+            var one = ReferenceEquals(x, y) || (this.ComponentClass(x) is >= 0 and var root && root == this.ComponentClass(y));
+            if (one || x.Components.Count == 0 || !this.SameHead(x, y) || !this.SameOrigins(x, y))
+            {
+                return one;
+            }
+
+            for (var i = 0; i < x.Components.Count; i++)
+            {
+                var part = (x.Components[i], y.Components[i]);
+                if (!ReferenceEquals(part.Item1, part.Item2) && this.onePairs.IndexOf(part, start) < 0)
+                {
+                    this.onePairs.Add(part);
+                    if (!this.OneByParts(part.Item1, part.Item2, start))
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
+        }
 
         // Congruent but for the Origin arguments' references (their number agrees): one family's applications (R7-C3 R1, FamilyKey).
         private bool SameFamily(BoundType x, BoundType y)
