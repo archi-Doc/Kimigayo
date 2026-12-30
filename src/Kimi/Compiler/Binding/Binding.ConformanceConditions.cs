@@ -383,7 +383,7 @@ public sealed partial class Binding
     // owe (TakenEvidence), else what each of them gives (GivenEvidence, Assumed); without it, what each path gives that a use may take (ByEach).
     // Closed: the body of a use that the Final check judges, whose regions have closed and which is entered no more (JudgeOpenUses).
     // PassesLoans: the reader does, so what the scope of a conformance proves relates the places of the reference that the evidence was asked by too (PlacedRows).
-    // TypeStands: a use of a Type that was formed before it, where its conditions are owed, so this use owes what a Callable needs alone (OwingRows).
+    // TypeStands: a use of a Type that was formed before it, where its conditions are owed, or no path publishes one, so this use owes what a Callable needs alone (OwingRows).
     private readonly record struct EvidenceUse(
         BindingScope Scope, Koto Use, CallableInstance Comparison = default, bool Given = false, bool Every = false, EvidenceRest Verified = default, bool Late = false, bool Stated = false, bool Supplies = false, bool Hands = false, bool Available = false, ExecutableBody Closed = default, bool PassesLoans = false, bool TypeStands = false)
     {
@@ -1470,7 +1470,7 @@ public sealed partial class Binding
     // own clauses. A Type that keeps the receiver's Origins owes no condition, since whoever formed it did; the rows of a Callable nobody else forms, and the call's proof reads them (BoundOccurrence).
     private void OweOccurrence(BoundType? occurrence, BindingScope scope, Koto call)
     {
-        if (occurrence is null || !Array.Exists(this.SummaryOf(occurrence).Nodes, FollowedKind))
+        if (occurrence is null || !this.NamesRegion(occurrence))
         {
             return;
         }
@@ -1500,7 +1500,7 @@ public sealed partial class Binding
     // needs bounds none (OweOccurrence), and the selected member's own are owed with its other conditions (OweMemberEvidence).
     private void BoundOccurrence(BoundType? occurrence, BindingScope scope, Koto call)
     {
-        if (occurrence is null || !Array.Exists(this.SummaryOf(occurrence).Nodes, FollowedKind))
+        if (occurrence is null || !this.NamesRegion(occurrence))
         {
             return;
         }
@@ -2157,7 +2157,7 @@ public sealed partial class Binding
     private bool LeavesCallable(BoundConstraint constraint, BindingScope scope, Koto use)
         => constraint is { Kind: ConstraintKind.Callable, Subject: { } held, RequiredType: { } required } && this.formingBody.IsBody &&
             this.MemberOf(held, scope, out _, out _) is { Kind: BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Closure } subject &&
-            (Array.Exists(this.SummaryOf(subject).Nodes, FollowedKind) || Array.Exists(this.SummaryOf(required).Nodes, FollowedKind) || this.Supplies(required, this.comparisonRows, subject)) &&
+            (this.NamesRegion(subject) || this.NamesRegion(required) || this.Supplies(required, this.comparisonRows, subject)) &&
             (subject.Kind == BoundTypeKind.Function ? new RelationWalk(this, this, use, OriginPart.Judged).Compare(new(subject), this.ContractComparison(required, use, this.comparisonRows))
                 : this.DefinitionContractFits(subject, required, use, this.comparisonRows).Proof == ConstraintProof.Proven);
 
