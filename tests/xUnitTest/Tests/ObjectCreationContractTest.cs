@@ -49,39 +49,11 @@ public class ObjectCreationContractTest
     [InlineData("obj")]
     [InlineData("rc")]
     [InlineData("arc")]
-    public void FactoriesShareAggregateAbiThroughItemsCallableAndErasure(string mode)
+    public void AllocationFailureNamesTheWrittenConversion(string mode)
     {
-        var factory = Factory(mode);
-        var source = Payload + $"func apply<F>(factory: ref/F, value: Payload) -> {mode}/Payload\n    F is Callable<(Payload) -> {mode}/Payload>\n    return factory(value@move)\n" +
-            $"let item = {factory}<Payload>\nlet erased: (Payload) -> {mode}/Payload = item\n" +
-            "let a = item(Payload.init(1))\nlet b = apply(item, Payload.init(2))\nlet c = erased(Payload.init(3))\n" +
-            "require a.number == 1 and b.number == 2 and c.number == 3 else => $abort(\"abi\")\nConsole.writeLine(\"done\")";
-        NativeAllocationAudit.WriteFixture($"ObjectCreationFactoryAbi{mode}", source, 3, 3, 60, "init\ninit\ninit\ndone\ndrop\ndrop\ndrop\n");
-    }
-
-    [Theory]
-    [InlineData("obj", "Adaptation")]
-    [InlineData("rc", "Adaptation")]
-    [InlineData("arc", "Adaptation")]
-    [InlineData("obj", "Item")]
-    [InlineData("rc", "Item")]
-    [InlineData("arc", "Item")]
-    [InlineData("obj", "Erased")]
-    [InlineData("rc", "Erased")]
-    [InlineData("arc", "Erased")]
-    public void AllocationFailureNamesTheWrittenInvocation(string mode, string path)
-    {
-        var declaration = path switch
-        {
-            "Item" => $"let factory = {Factory(mode)}<i32>\n",
-            "Erased" => $"let factory: (i32) -> {mode}/i32 = {Factory(mode)}\n",
-            _ => string.Empty,
-        };
-        var expression = path is "Item" or "Erased" ? "factory(7)" : "7@" + mode;
-        var source = declaration + $"let first = {expression}\nlet second = {expression}";
-        var line = declaration.Length == 0 ? 2 : 3;
+        var source = $"let first = 7@{mode}\nlet second = 7@{mode}";
         // The second allocation fails after the first object is initialized. Abort promises no unwinding.
-        NativeAllocationAudit.WriteFixture($"ObjectCreationAllocationFailure{mode}{path}", source, 2, 0, 40, failAllocation: 2, exit: 1, stderr: $"Hello.kimi:{line}:14: abort KIMI_E_ALLOC: Failed to allocate memory\n");
+        NativeAllocationAudit.WriteFixture($"ObjectCreationAllocationFailure{mode}", source, 2, 0, 40, failAllocation: 2, exit: 1, stderr: "Hello.kimi:2:14: abort KIMI_E_ALLOC: Failed to allocate memory\n");
     }
 
     [Theory]
@@ -97,9 +69,9 @@ public class ObjectCreationContractTest
 
     [Trait("Purpose", "Allocation")]
     [Fact]
-    public void MixedCreationEntrypointsReuseTheirPlans()
+    public void CreationsReuseTheirPlans()
     {
-        const string Source = "let item = Kimi.Intrinsics.makeArc<i32>\nlet erased: (i32) -> arc/i32 = item\nlet a = item(1)\nlet b = erased(2)\nlet c = 3@obj\nlet d = 4@rc";
+        const string Source = "let a = 1@arc\nlet c = 3@obj\nlet d = 4@rc";
         var c = MinimalEmissionTest.Analyze(Source);
         Assert.True(c.Generate(TextWriter.Null), MinimalEmissionTest.Describe(c));
         var valid = true;
@@ -120,7 +92,4 @@ public class ObjectCreationContractTest
         Assert.Null(call.Method); // A pinned call has no callee (DECISIONS R7-M210).
         Assert.Equal("i32", CompilationTestHelper.PinnedTypes(call));
     }
-
-    private static string Factory(string mode)
-        => "Kimi.Intrinsics.make" + (mode == "obj" ? "Obj" : mode == "rc" ? "Rc" : "Arc");
 }

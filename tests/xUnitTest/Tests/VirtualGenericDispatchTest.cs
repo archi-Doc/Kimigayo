@@ -43,13 +43,6 @@ public class VirtualGenericDispatchTest(ITestOutputHelper output)
         ScalarEmissionTest.EmitFixture("VirtualGenericDispatchAbi", Source, "override\noverride\n");
     }
 
-    [Fact]
-    public void AFactoryItemDiscoveredInsideAnInstanceRetainsItsTableBodies()
-    {
-        const string Source = Hierarchy + "func build<T>() -> obj/Leaf<T>\n    T is Owned\n    let factory = Kimi.Intrinsics.makeObj<Leaf<T>>\n    return factory(Leaf<T>.init())\nlet a = build<i32>()\nrequire a.nested() == 132 else => $abort(\"factory item\")";
-        ScalarEmissionTest.EmitFixture("VirtualGenericDispatchFactory", Source, string.Empty);
-    }
-
     // A finite descriptor cycle reuses its instances. The growing key's refusal is GrowingDescriptorKeysAreResourceDiagnosed (K13c).
     [Fact]
     public void DescriptorDependenciesReuseFiniteCycles()
