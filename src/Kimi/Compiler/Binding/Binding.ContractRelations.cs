@@ -623,7 +623,7 @@ public sealed partial class Binding
 
     // SPEC 8.6.3 (Loans that a caller is not told of): where the contract graph of an implementation (FormContract) passes Loans from one Origin to another, and that of its requirement, which is all that a caller of it
     // has, does not, the first owes to outlive the second. Where the requirement's own graph is past a limit, so is each call of it, and nothing is asked; nor is it where the
-    // implementation's is, which no caller of the requirement needs, unless a projection in an input hides from the caller what lies past the bound.
+    // implementation's is, which no caller of the requirement needs, unless a projection in an input, which has a form at the conformance, hides what lies past the bound.
     private void OweLoans(BoundConformancePath path, in BoundWitness witness)
     {
         var (requirement, function, self) = (witness.Requirement.Declaration, witness.Implementation, this.ConformanceSelf(path));
@@ -633,7 +633,7 @@ public sealed partial class Binding
         if (asked.State != FlowState.Whole || runs.State != FlowState.Whole)
         {
             var hidden = asked.State == FlowState.Whole && (runs.State == FlowState.Deep || runs.Origins.IsEmpty) && path.IsVerified &&
-                Enumerable.Range(0, asked.Inputs).Any(i => Array.Exists(this.Positions(asked.Type(i)).ToArray(), static x => x.Naming is not null));
+                Enumerable.Range(0, asked.Inputs).Any(i => Array.Exists(this.Positions(asked.Type(i)).ToArray(), x => x.Naming is { } part && !this.RequirementPart(part, path, path.Scope, self).IsAbstractType));
             _ = hidden ? this.RecordNumbered(path.Use, BindingRequirement.Unsupported, []) : null;
             return;
         }
