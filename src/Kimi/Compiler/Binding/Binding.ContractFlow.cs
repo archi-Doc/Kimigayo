@@ -75,11 +75,11 @@ internal readonly record struct CallableFlow(short[] Nodes, List<(short[] Above,
 // Output: the graph; the callables whose own contract is known, as they are (TyCtxt.Handed reads them), and the nodes of each other one, a
 // group; the meets at which its Types store a part, whose edges back are stage 2's (MirContracts.Enter). It asks no body and no MIR, so Binding
 // may read it before one is built.
-// Invariants: a node is an Origin at a position; the premises are the ones the callee's body may assume, formed by the members that call
-// retention forms them by, in their order (Binding.Retains); each region that numbering leaves among the nodes is read at its value or its
-// sources (AddRegionMeet). An Origin that only a handed callable names has a node besides: two of them may relate the contract's through it. So
-// has each name that one whose contract is known has of the bodies around it, a node of that callable alone (NamesAround): the body that owns the
-// names decides by it what the callable relates there. So has a
+// Invariants: a node is an Origin at a position; the premises are the ones the callee's body may assume (of a nested body, those of its own
+// signature and environment alone, SPEC 15.6.4), formed by the members that call retention forms them by, in their order (Binding.Retains);
+// each region that numbering leaves among the nodes is read at its value or its sources (AddRegionMeet). An Origin that only a handed callable
+// names has a node besides: two of them may relate the contract's through it. So has each name that one whose contract is known has of the
+// bodies around it, a node of that callable alone (NamesAround): the body that owns the names decides by it what the callable relates there. So has a
 // hidden part that names an Origin which the callable chooses, at some choice of it (ChoiceOf): what the part outlives there is told by its node alone.
 // A requirement's clauses are a part of its contract: the Origins that they name are nodes of it, and of one that is handed it (HandedPlace.Through). They meet
 // the body that no one sees as far as the graph itself leads (ClausePlaces): no second list says which of them count.
@@ -202,6 +202,7 @@ public sealed partial class Binding
                 }
             }
 
+            environment.Nested = symbol is not null && this.types.IsNested(symbol);
             this.AddStoredForms(environment, inputs, result);
 
             // SPEC 15.3.4, 15.6.1: a nested signature's result is judged where it occurs and is no premise: it holds by the inputs', or passes nothing.

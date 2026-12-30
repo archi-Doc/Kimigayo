@@ -478,7 +478,7 @@ internal sealed partial class TyCtxt
                 var erased = this.ErasedCallee(callee, types) is { } unseen && (unseen.Relates || declaration.IsVirtual || declaration.IsOverride);
                 this.retentionBounds.Clear();
                 this.retentionSubjects.Clear();
-                var stated = erased || binding.HandedSignatures(declaration, this.Declared(callee), this.retentionBounds, this.retentionSubjects, Binding.KeptCases(declaration, types, key.View.Cases));
+                var stated = erased || binding.HandedSignatures(declaration, this.StatedScope(callee), this.Declared(callee), [], this.retentionBounds, this.retentionSubjects, Binding.KeptCases(declaration, types, key.View.Cases));
                 var view = this.InstanceView(declaration, declaration.IsDestructor ? [AdtDef.ReceiverType(binding, declaration)!] : this.Declared(callee), types, key.View);
                 if (stated && this.HandedInstances(types, view))
                 {
@@ -507,7 +507,7 @@ internal sealed partial class TyCtxt
                         ways.Handed = this.retentionBounds.Count;
                     }
 
-                    var handed = this.HandedBy(inputs, result, types?.Declaring, itself, view);
+                    var handed = this.HandedBy(inputs, result, this.IsNested(callee) ? null : types?.Declaring, itself, view);
                     flow = binding.FormContract(declaration, inputs, result, types, held, handed, view);
                 }
             }
@@ -517,6 +517,14 @@ internal sealed partial class TyCtxt
 
         return flow;
     }
+
+    // The scope of the Constraints that a contract states: those around the callee too, but of a nested body its own alone (SPEC 15.6.4).
+    private BindingScope StatedScope(BindingSymbol callee)
+        => binding.ConstraintScope(callee.Declaration) is var scope && this.IsNested(callee) ? OwnScope(scope, callee.Declaration) : scope;
+
+    // The scope of a declaration's own Constraints without those around it: `scope` is its ConstraintScope, that of a declaration around it where it states none.
+    private static BindingScope OwnScope(BindingScope scope, Koto declaration)
+        => new(scope.Owner, scope.Declaration) { Constraints = ReferenceEquals(scope.Owner, declaration) ? scope.Constraints : null };
 
     // A numbered Closure's graph: its definition's signature and environment under the context, its call receiver at input 0.
     private ContractFlow ClosurePremises(BoundType closure, BindingScope premises, ReadOnlySpan<PairCase> cases)
@@ -528,7 +536,7 @@ internal sealed partial class TyCtxt
             flow = ContractFlow.PastStorage;
             if (this.SignatureFormed(closure.Symbol!) && binding.ClosureDefinitionSignature(closure) is { } signature &&
                 this.ClosureEnvironment(closure) is { } environment &&
-                binding.HandedSignatures(definition, this.Declared(closure.Symbol!), this.retentionBounds, this.retentionSubjects, Binding.KeptCases(definition, instance, key.View.Cases)))
+                binding.HandedSignatures(definition, this.StatedScope(closure.Symbol!), this.Declared(closure.Symbol!), [], this.retentionBounds, this.retentionSubjects, Binding.KeptCases(definition, instance, key.View.Cases)))
             {
                 var view = this.InstanceView(definition, [.. this.Declared(closure.Symbol!), .. this.DefinitionEnvironment(definition)], instance, key.View);
                 if (this.HandedInstances(instance, view))
@@ -652,7 +660,7 @@ internal sealed partial class TyCtxt
         if (!this.statedCallables.TryGetValue(scope, out var stated))
         {
             var found = new List<Binding.HandedCallable>();
-            var premises = declaration is FunctionKoto ? new(scope.Owner, scope.Declaration) { Constraints = scope.Constraints } : scope;
+            var premises = declaration is FunctionKoto ? OwnScope(scope, declaration) : scope;
             stated = binding.HandedSignatures(declaration, premises, [], binding.NamedTypes(premises), found, [], []) ? [.. found] : null;
             this.statedCallables.Add(scope, stated);
         }

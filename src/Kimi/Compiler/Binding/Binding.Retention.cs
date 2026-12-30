@@ -997,7 +997,7 @@ public sealed partial class Binding
             this.Restore(site);
         }
 
-        if (declaring is not null)
+        if (declaring is not null && !environment.Nested)
         {
             this.AddTypePremises(environment, declaring, OriginPremiseRule.Input);
         }
@@ -1099,9 +1099,14 @@ public sealed partial class Binding
     // read under `held`, the Type instance that holds it (TyCtxt.HeldType; null: as written): the frames inside that Type state their
     // premises over its Origin slots (an enclosing Type's too, SlotImage), while the contract names the instance's Origin arguments. The
     // instance itself is well formed, as an input is, which brings what no frame states: its Type arguments' clauses (`H<T>` with
-    // T := `Eq{t.a, t.b}` makes t.a and t.b one).
+    // T := `Eq{t.a, t.b}` makes t.a and t.b one). None in the graph of a nested body's contract, for its own declarations and for those of what it holds.
     private void ExtractHeldPremises(OriginPremiseEnvironment environment, Koto? from, BoundType? held)
     {
+        if (environment.Nested)
+        {
+            return;
+        }
+
         if (held is not null)
         {
             this.AddTypePremises(environment, held, OriginPremiseRule.Input);
@@ -1304,7 +1309,7 @@ public sealed partial class Binding
     private void AddInstancePremises(OriginPremiseEnvironment environment, Koto? callee, Subst? types)
     {
         this.AddConstraintPremises(environment, callee, types);
-        if (types is null || TyCtxt.HasAbstractPart(types))
+        if (!environment.Nested && (types is null || TyCtxt.HasAbstractPart(types)))
         {
             for (var scope = this.retentionWriter; scope is not null; scope = scope.Parent)
             {
