@@ -33,6 +33,8 @@ internal sealed class SemanticQuery(Compilation compilation, Binding binding, Li
 
     internal BindingSymbol? SymbolOf(Koto node) => HirTables.Symbol(node);
 
+    internal AliasKoto? AliasOf(Koto use) => binding.NamedAliasOf(use);
+
     internal CallPlan? CallOf(InvocationKoto node) => binding.CallOf(node);
 
     internal CallPlan? ValueCallOf(InvocationKoto node) => binding.ValueCallOf(node);

@@ -421,6 +421,19 @@ public static partial class Parser
         };
     }
 
+    /// <summary>Whether an alias declaration starts here (SPEC F.6.1): <c>alias</c> before a Name or <c>::</c>, which no expression
+    /// and no Case has there.</summary>
+    /// <param name="reader">The token reader.</param>
+    /// <returns><see langword="true"/> at an alias declaration.</returns>
+    internal static bool IsAliasStart(ref TokenReader reader)
+        => reader.CurrentTokenKind == TokenKind.Alias && (reader.PeekKind(1).IsIdentifierOrContextualKeyword() || reader.PeekKind(1) == TokenKind.ColonColon);
+
+    /// <summary>Whether <c>alias Name = Target</c> starts here, in its form or in the one with the former arrow.</summary>
+    /// <param name="reader">The token reader.</param>
+    /// <returns><see langword="true"/> at a named alias.</returns>
+    internal static bool IsNamedAliasStart(ref TokenReader reader)
+        => IsAliasStart(ref reader) && reader.PeekKind(2) is TokenKind.Equals or TokenKind.EqualsGreaterThan;
+
     // Whether a declaration follows an executable item's modifiers: the header table's introducers (Appendix F.6.1), a Container
     // word and `func` only where their declaration starts, and a SpecializationDeclaration's `specialize func` (F.6.3).
     // `rootgroup` is answered apart from the table, as before R9-F6-10, though SPEC F.3.2 makes it a declaration introducer: its arm
@@ -581,9 +594,9 @@ public static partial class Parser
             return true;
         }
 
-        if (IsBlockStatementStart(ref reader))
+        if (reader.CurrentTokenKind == TokenKind.Defer)
         {
-            item = ParseBlockStatement(ref reader);
+            item = ParseDefer(ref reader);
             return true;
         }
 
@@ -592,6 +605,12 @@ public static partial class Parser
         {
             // No Container nests in an executable block (SPEC 6.1.1); the declaration is skipped with its body.
             OmitDeclaration(ref reader, reader.Unexpected(token.Kind == TokenKind.Extension ? SyntaxForm.ExtensionDeclaration : SyntaxForm.ContainerDeclaration, token.Span));
+            return true;
+        }
+
+        if (IsAliasStart(ref reader))
+        {
+            OmitDeclaration(ref reader, reader.Unexpected(SyntaxForm.AliasDeclaration, token.Span)); // No executable body takes an alias (SPEC F.6.1).
             return true;
         }
 
@@ -619,27 +638,11 @@ public static partial class Parser
         }
     }
 
-    // unsafe is contextual: it introduces a statement only before a Body (or an obsolete body colon/missing body
-    // at statement start). A following operator, call, index, or member access keeps it an ordinary Name (SPEC F.3).
-    private static bool IsBlockStatementStart(ref TokenReader reader, bool expressionPosition = false)
-        => reader.CurrentTokenKind == TokenKind.Defer ||
-            (reader.IsCurrentIdentifier(Constants.UnsafeKeyword) &&
-                (reader.PeekKind(1) is TokenKind.EqualsGreaterThan or TokenKind.StartBlock ||
-                    (!expressionPosition && reader.PeekKind(1) == TokenKind.Colon) ||
-                    (reader.PeekKind(1) == TokenKind.Separator && reader.PeekKind(2) == TokenKind.StartBlock) ||
-                    (!expressionPosition && reader.PeekKind(1) is TokenKind.Separator or TokenKind.EndBlock or TokenKind.Invalid)));
-
-    private static BlockStatementKoto ParseBlockStatement(ref TokenReader reader)
+    private static DeferredBlockKoto ParseDefer(ref TokenReader reader)
     {
-        var isUnsafe = reader.IsCurrentIdentifier(Constants.UnsafeKeyword);
         var header = reader.Read();
-        var context = reader.TakeContext();
         var body = ParseRequiredBody(ref reader);
-        reader.RestoreContext(context);
-        var span = SourceSpan.FromBounds(header.Span.Start, Math.Max(header.Span.End, body.Span.End));
-        return isUnsafe
-            ? new UnsafeBlockKoto(ref reader, span, body, body.IsExpressionBody)
-            : new DeferredBlockKoto(ref reader, span, body, body.IsExpressionBody);
+        return new DeferredBlockKoto(ref reader, SourceSpan.FromBounds(header.Span.Start, Math.Max(header.Span.End, body.Span.End)), body);
     }
 
     // The required indented body after a construct's header, parsed as its owning function's block when it has one (a function expression's).
@@ -676,18 +679,18 @@ public static partial class Parser
         return supplied;
     }
 
-    internal static CodeBlockKoto ParseRequiredBody(ref TokenReader reader, bool ifBody = false)
+    internal static CodeBlockKoto ParseRequiredBody(ref TokenReader reader)
     {
         if (reader.CurrentTokenKind != TokenKind.EqualsGreaterThan)
         {
             return ParseRequiredBlock(ref reader);
         }
 
-        var expression = ParseSingleBodyItem(ref reader, ifBody);
+        var expression = ParseSingleBodyItem(ref reader);
         return new CodeBlockKoto(ref reader, expression.Span, [expression]) { IsExpressionBody = true };
     }
 
-    internal static Koto ParseSingleBodyItem(ref TokenReader reader, bool ifBody = false)
+    internal static Koto ParseSingleBodyItem(ref TokenReader reader)
     {
         var headerEnd = reader.PreviousEnd;
         var arrow = reader.Read();
@@ -701,7 +704,7 @@ public static partial class Parser
             return supplied;
         }
 
-        var region = reader.EnterSingleBody(ifBody);
+        var region = reader.EnterSingleBody();
         reader.Depth++; // The item lies one level below its body or function (DECISIONS BU-112).
         try
         {
@@ -735,7 +738,7 @@ public static partial class Parser
                 return supplied;
             }
 
-            return IsBlockStatementStart(ref reader) ? ParseBlockStatement(ref reader) : ParseRequiredExpression(ref reader);
+            return reader.CurrentTokenKind == TokenKind.Defer ? ParseDefer(ref reader) : ParseRequiredExpression(ref reader);
         }
         finally
         {

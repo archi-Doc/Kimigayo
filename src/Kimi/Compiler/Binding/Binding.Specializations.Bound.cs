@@ -69,7 +69,7 @@ public sealed partial class Binding
         bool fits;
         try
         {
-            fits = Abstract(value) || (!lent && this.HoldsFrom(place, new(value, HoldStep.Inline, HoldContent.Its, HoldFlags.None, null, null), view))
+            fits = Abstract(value) || (!lent && this.HoldsFrom(place, new(value, HoldStep.Inline, HoldContent.Its, HoldFlags.None), view))
                 || ((lent ? value : this.BorrowReferent(value, out _, out _)) is { } referent && this.BorrowsFrom(place, referent, shared: false, view));
         }
         finally
@@ -93,7 +93,7 @@ public sealed partial class Binding
             return declared;
         }
 
-        if (this.ClassesOf(scope, [declared], out _) is { Limited: true })
+        if (this.ClassesOf(scope, out _) is { Limited: true })
         {
             return null;
         }

@@ -247,7 +247,7 @@ public sealed partial class Binding
         }
 
         var requirement = selected.Contract!.MembersByName["negated"][0];
-        plan.Call = this.BindSelectedRequirement(unary, plan.Call, [unary.Operand], self, requirement.Contract, null, requirement.Symbol, null, scope);
+        plan.Call = this.BindSelectedRequirement(unary, plan.Call, [unary.Operand], self, requirement.Contract, this.WrittenConformance(self, selected), requirement.Symbol, null, scope);
         plan.Active = this.CallOf(plan.Call) is not null;
         result = plan.Active ? Complete(unary, HirTables.TypeOf(plan.Call)!) : this.CompleteUntyped(unary, plan.Call);
         return true;
@@ -314,7 +314,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            var proof = this.ProveConformance(self, candidate, scope.SelectionView, use); // SPEC 10.1 "Selection reads no Origin"; the call of the requirement leaves the view.
+            var proof = this.ProveConstraint(self, candidate, scope.SelectionView, use); // SPEC 10.1 "Selection reads no Origin"; the call of the requirement leaves the view.
             if (proof == ConstraintProof.Error)
             {
                 this.RequireConstraint(use, proof, this.capabilityMode);

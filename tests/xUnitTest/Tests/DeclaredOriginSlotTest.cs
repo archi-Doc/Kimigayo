@@ -50,11 +50,11 @@ public class DeclaredOriginSlotTest
         "struct Give<X>\n    let f: (ref/X) -> ref/X\nstruct Lend<X>\n    let x: X\n    let f: (ref/X) -> ref/X\nstruct Stock<X>\n    let x: X\n    let g: Give<X>\n" +
         "struct Pick<s/T, X>\n    s is ref or uniq\n    let k: Option<s/T>\n    let x: X\n    let f: (ref/X) -> s/X\nstruct Told<X>\n    let x: X\n    let f: ((ref/X) -> ref/X) -> ()\n" +
         "struct Cb<S, T>\n    let f: (uniq/T, S) -> ()\n    let last: Option<S>\n" +
-        "struct Cel<T>\n    let p: raw{own}/T\nstruct Bare<T>\n    let p: raw/T\nstruct Outer<T>\n    let c: Option<Cel<T>>\n" +
+        "struct Cel<T>\n    let p: raw/T\nstruct Bare<T>\n    let p: raw/T\nstruct Outer<T>\n    let c: Option<Cel<T>>\n" +
         "contract Keeper\n    associate Kept\n    associate Cell{origin q}\nstruct Key {origin k}\n    Self is Keeper\n    associate Kept is ref{k}/i32\n    associate Cell{origin q} is ref{q}/i32\n    let r: ref{k}/i32\n" +
         "struct Shelf<T>\n    T is Keeper\n    let key: T\n    let item: T.Kept\nstruct Lent<T> {origin w}\n    T is Keeper\n    let s: ref{w}/i32\n    let item: T.Cell{w}\n" +
         "struct Out {origin w}\n    let r: ref{w}/i32\n    let b: Both{w}\nstruct Mid<X> {origin w}\n    let x: X\n    let r: ref{w}/Mut<X>{w}\nstruct Low<X> {origin w}\n    let m: Mid<X>{w}\n" +
-        "struct Far<X> {origin w}\n    let p: raw{own}/ref{w}/X\n" +
+        "struct Far<X> {origin w}\n    let p: raw/ref{w}/X\n" +
         "struct Cur {origin w}\n    let s: ref{w}/i32\n    let p: raw/ref{w}/i32\nstruct Tip {origin w}\n    let r: ref{w}/Cur{w}\nstruct Curs<X> {origin w}\n    let b: Bare<ref{w}/X>\n    let x: X\n" +
         "struct Tells<X> {origin w}\n    let r: ref{w}/Bare<X>\n    let f: (X) -> ()\nstruct Hull<X> {origin w}\n    let t: Tells<X>{w}\n" +
         "struct Cased<X>\n    let b: Bare<X>\nstruct Crate<X>\n    let c: Option<Cased<X>>\nstruct Heap<X> {origin w}\n    let m: Mid<X>{w}\n    let p: raw/X\n" +
@@ -239,8 +239,8 @@ public class DeclaredOriginSlotTest
     }
 
     // SPEC 15.6, 15.6.3, 15.6.4 (PLAN G3008): what stands at each position of a Type, by what its declarations put at their slots: shared layers alone,
-    // or one that is written through in some case or may be ("uniq": an abstract part, a projection's slot, one behind a raw layer of a
-    // Field, one that nothing stored shows, and such a slot of a nested declaration); `!` where a call that is given the whole may write there: not
+    // or one that is written through in some case or may be ("uniq": an abstract part, one behind a raw layer of a Field,
+    // one that nothing stored shows, and such a slot of a nested declaration); `!` where a call that is given the whole may write there: not
     // where the outermost borrow layer above it is a shared one (`rc` and `arc` too), whatever the declaration does not show below it. What stands
     // past a shared layer below an exclusive one, the Type's own or a slot's, is replaced with that layer's whole value. At a declaration's slot
     // each way to it that the Fields show counts, a nested declaration's (Pane, Chain) and a Loan's (Reach) included: all of them past a shared
@@ -319,8 +319,8 @@ public class DeclaredOriginSlotTest
     [InlineData("v: Heir", "uniq! uniq!")]
     [InlineData("v: Grand", "uniq! uniq!")]
     [InlineData("v: Leaf", "shared shared")]
-    [InlineData("v: ref{origin b}/Shelf<Key{origin a}>", "shared uniq")]
-    [InlineData("v: ref{origin c}/Lent<Key{origin a}>{origin b}", "shared uniq uniq")]
+    [InlineData("v: ref{origin b}/Shelf<Key{origin a}>", "shared shared shared")]
+    [InlineData("v: ref{origin c}/Lent<Key{origin a}>{origin b}", "shared shared shared shared")]
     [InlineData("v: ref{origin c}/Pr<ref{origin d}/ref{origin a}/i32>{origin b}", "shared uniq shared shared")]
     [InlineData("v: s/U", "uniq uniq!")]
     [InlineData("v: ref{origin b}/r/V", "shared shared uniq")]
@@ -400,6 +400,91 @@ public class DeclaredOriginSlotTest
         var c = CompilationTestHelper.BindSuccess($"{SlotDeclarations}func f<K>({parameter}) -> i32\n    K is Keeper\n    return 1\n{Main}");
         var type = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f").Parameters[0].Type.TypeOf()!;
         Assert.Equal(places, string.Join(" ", c.Types.Positions(type).ToArray().Select(static x => x.Written ? "written" : x.Takes ? "taken" : "-")));
+    }
+
+    // SPEC 15.3.5, 15.6 (PLAN G4072): a projection that a declaration stores stands beside its arguments, where the declaration puts it, as the Type that it is at the
+    // value's Type: `Fill` shows `w` behind a Slice, and `Desk` an exclusive reference to it. So it does through a nested declaration (`Hall`), a base (`Heir`), an
+    // Option, a shared layer (`Lens`) and a raw one, of the Field (`Raws`) or of the Type that it is (`Pen`), which does not count in an argument (`Twin`). What its
+    // subject names stands there too: where no other Field names it (`Alone`), and behind the raw layer beside its own place (`Raws`). Of an abstract subject it is an
+    // abstract part of its own; where it is a number it is none. `*`: written, `!`: taken, `-`: not held.
+    [Theory]
+    [InlineData("Desk<Fill{a: a, w: w}>", "a! w a w*")]
+    [InlineData("Alone<Fill{a: a, w: w}>", "a! w a w*")]
+    [InlineData("Hall<Fill{a: a, w: w}>", "a! w a w*")]
+    [InlineData("Heir<Fill{a: a, w: w}>", "a! w a w*")]
+    [InlineData("Maybe<Fill{a: a, w: w}>", "a! w a w*")]
+    [InlineData("Lens<Fill{a: a, w: w}>{b}", "b a! w a w")]
+    [InlineData("Raws<Fill{a: a, w: w}>", "a* w* a* w*")]
+    [InlineData("Desk<Pen{w}>", "w! w*")]
+    [InlineData("Twin<Pen{w}, raw/ref{w}/i32>", "w")]
+    [InlineData("Desk<Count{w}>", "w-")]
+    [InlineData("Desk<K>", "K* K.Kept*")]
+    [InlineData("Desk<Tree{w}>", "w! w")]
+    [InlineData("Pair<Pen{w}, Pen{w}>", "w! w*")]
+    [InlineData("Pair<Pen{a}, Pen{w}>", "a! w! a* w*")]
+    public void AStoredProjectionStandsWhereItsDeclarationPutsIt(string type, string places)
+    {
+        const string declarations = """
+            contract Keeper
+                associate Kept
+            struct Fill {origin a, origin w}
+                Self is Keeper
+                associate Keeper.Kept is uniq{a}/ref{w}/i32
+                let r: Slice<ref{w}/i32>{a}
+            struct Pen {origin w}
+                Self is Keeper
+                associate Keeper.Kept is raw/ref{w}/i32
+                let r: ref{w}/i32
+            struct Count {origin w}
+                Self is Keeper
+                associate Keeper.Kept is i32
+                let f: (ref{w}/i32) -> bool
+            struct Tree {origin w}
+                Self is Keeper
+                associate Keeper.Kept is Option<rc/Desk<Tree{w}>>
+                let r: ref{w}/i32
+            struct Desk<C>
+                C is Keeper
+                let kind: C
+                let item: C.Kept
+            struct Alone<C>
+                C is Keeper
+                let item: C.Kept
+            struct Hall<C>
+                C is Keeper
+                let desk: Desk<C>
+            open struct Page<X>
+                let item: X
+            open struct Sheet<C> : Page<C.Kept>
+                C is Keeper
+            struct Heir<C> : Sheet<C>
+                C is Keeper
+                let kind: C
+            struct Maybe<C>
+                C is Keeper
+                let kind: C
+                let item: Option<C.Kept>
+            struct Lens<C> {origin b}
+                C is Keeper
+                let kind: C
+                let item: ref{b}/C.Kept
+            struct Raws<C>
+                C is Keeper
+                let kind: C
+                let item: raw/C.Kept
+            struct Twin<C, I>
+                let kind: C
+                let item: I
+            struct Pair<A, B>
+                A is Keeper
+                B is Keeper
+                let left: Desk<A>
+                let right: Desk<B>
+
+            """;
+        var c = CompilationTestHelper.BindSuccess($"{declarations}func f<K>(x: ref{{origin a}}/i32, y: ref{{origin w}}/i32, z: ref{{origin b}}/i32, v: {type}) -> i32\n    K is Keeper\n    return 1\n{Main}");
+        var whole = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f").Parameters[3].Type.TypeOf()!;
+        Assert.Equal(places, string.Join(" ", c.Types.Positions(whole).ToArray().Select(static x => $"{x.Origin?.Name ?? x.Hidden!.ToString()}{(!x.Held ? "-" : x.Written ? "*" : x.Takes ? "!" : string.Empty)}")));
     }
 
     // The same of two declarations that name each other through a callable Field, in either order of them: what A's Field gives, B has by its A.

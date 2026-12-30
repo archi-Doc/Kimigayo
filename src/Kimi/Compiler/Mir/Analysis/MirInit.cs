@@ -8,11 +8,12 @@
 // MirReport (a copy's is its template's check, SPEC 7.2.3, R4-M69); a broken contract, InternalInvariant_Kd, to MirReport wherever it
 // lies; OwnershipStorageLimit_Kd, the arena limit, through MirDataflow.StorageLimit; to A2, with each problem, its subject in the
 // location's scope (R4-M102, R4-M132), the paths its entry initializes (the arguments'; a constructing _0's own bit has no subtree event) and, in its checks replay, the state
-// before each Drop, with whether the runtime edges reach it, and each state event the runtime edges reach.
+// before each Drop, with whether the runtime edges reach it, and each state event the runtime edges reach; to A5, which runs after A4's
+// rounds, from a second solve of a view that has a Drop of parts alone, where such a part may be (Ask, Holds; PLAN G4138).
 // Six lanes per path, joined by union: MaybeUninit, MaybeMoved, EverInit, for A2 MaybeInit and MaybePartial (a non-root path a Move, a
-// Drop or a case test's edge excluding its Case took out of its parent, cleared with the subtree by any event of an ancestor-or-self),
-// and Unplaced, A1's alone: the value the path holds lacks a part no Place names (a construction left it unplaced on the path; a Places
-// Call's construction its entry).
+// Drop or a case test's edge excluding its Case took out of its parent, cleared with the subtree by any event of an ancestor-or-self and
+// by an exclusive borrow of one, Lend), and Unplaced, A1's alone: the value the path holds lacks a part no Place names (a construction
+// left it unplaced on the path; a Places Call's construction its entry).
 // A definition initializes a path's subtree but its Never parts and what a temp it takes left unplaced on the path (MirMoveData's
 // NeverParts and Carries, SPEC 14.10.3; a fact on a Move Path is MaybeUninit, its complement Unplaced), clearing Unplaced first: a
 // carry gives its destination its fact where its source's own bit is set, and one onto the defined path itself (a Use of a whole temp
@@ -43,13 +44,15 @@
 // where nothing was placed): a construction leaves a part unplaced, and a temp holds nothing, only after a Never form, which ends the
 // runtime paths (SPEC 14.9.3, 14.10.3); a broken one is InternalInvariant_Kd at the location. An edge of a case test
 // makes each Case path it excludes vacuous (Edge; PLAN G220), and a tested Place's Case changes only by a definition or a storage event
-// of an ancestor-or-self, which clears or sets that vacuity with its subtree: the tested Places are builder temps (match Subjects,
-// MirBuilder.HoldSubject; try and for Subjects; Formatting's Results), which no exclusive borrow, Reborrow or write through a reference reaches
-// after their test (a guard candidate is a shared Ref); only the pass edge's Pattern and Bind, and a try's payload moves on its two edges
+// of an ancestor-or-self, which clears or sets that vacuity with its subtree, or through an exclusive borrow of one, which ends it (Lend;
+// PLAN G4133): the tested Places are builder temps (match Subjects, MirBuilder.HoldSubject; try and for Subjects; Formatting's Results),
+// which the program reaches through the names its Patterns bind alone, an exclusive one where a pair layer admits owner and uniq (a guard
+// candidate is a shared Ref); only the pass edge's Pattern and Bind, and a try's payload moves on its two edges
 // (MirBuilder.Try), read a Downcast Place; and a narrowed path lies only under Case payloads and Tuple elements (SPEC 14.8.1), never under
 // a struct with a drop. A producer breaking this would let A2 Elide a live payload, so it is a contract.
 // Must not judge Take eligibility (Binding's), decide a Drop (A2's), apply a derived-problem rule (MirReport's) or copy the body per view.
 
+using System.Runtime.InteropServices;
 using Kimi.Diagnostics;
 
 namespace Kimi.Compiler.Mir;
@@ -79,6 +82,9 @@ internal sealed class MirInit(MirDataflow flow, MirMoveData moves, MirCases case
     private const int Unplaced = 5; // The value lacks a part no Place names; A1's alone.
     private const int Fresh = (1 << Moved) | (1 << Ever) | (1 << Init) | (1 << Partial) | (1 << Unplaced); // Cleared where a binding lifetime starts.
 
+    private readonly List<int> holding = []; // Each location's run: the locals of which a part asked for may be there after it (Answer).
+    private (int Start, int Count)[] holdingAt = []; // By location: its run.
+    private HashSet<int> asked = []; // The parts asked for (Ask).
     private bool[] held = [];
 
     /// <summary>Analyzes a body under the selected view; view 0 of a body no view decides analyzes it for every view.</summary>
@@ -102,16 +108,40 @@ internal sealed class MirInit(MirDataflow flow, MirMoveData moves, MirCases case
             return false;
         }
 
-        MirDataflow.Grow(ref this.held, moves.MaxCarried);
-        var transfer = new Transfer(body, moves, cases, flow, state, drops)
+        var transfer = this.Solve(body, view, report, state);
+        for (var local = 1; local < body.Locals.Length && body.Locals[local].Kind == MirLocalKind.Arg; local++)
         {
-            Report = report, Views = moves.ViewDependent ? 1UL << (int)view : all, Held = this.held,
-        };
-        flow.Forward(ref transfer);
+            drops.Event(new(0, -1), moves.Find(new(local), out _), set: true, transfer.Views); // A2 sets the arguments' flags at the entry.
+        }
+
         transfer.Checks = true;
         flow.Replay(ref transfer);
         return true;
     }
+
+    /// <summary>Solves the selected view again, recording nothing, for <see cref="Holds"/>. Run cannot publish that: which parts are asked for
+    /// is known only when A5 runs, so it would keep every part's state at every location of every body until then.</summary>
+    /// <param name="body">A body whose view <see cref="Run"/> completed, its move paths built.</param>
+    /// <param name="view">The view.</param>
+    /// <param name="report">The problems of the program version.</param>
+    /// <param name="parts">The Move Paths asked for.</param>
+    internal void Ask(MirBody body, long view, MirReport report, HashSet<int> parts)
+    {
+        this.asked = parts;
+        this.holding.Clear();
+        MirDataflow.Grow(ref this.holdingAt, body.Statements.Length + body.Blocks.Length);
+        var state = flow.Prepare(0, Lanes * ((moves.FlowCount + 63) >> 6), Lanes * ((moves.Paths.Length + 63) >> 6), out _);
+        var transfer = this.Solve(body, view, report, state!); // Within the limit, as Run was.
+        transfer.Answers = this;
+        flow.Replay(ref transfer);
+    }
+
+    /// <summary>Gets whether a part of a local that the last <see cref="Ask"/> asked for may be initialized after a location.</summary>
+    /// <param name="location">The location: a statement's index, or a block's <see cref="MirMoveData.Insertion"/>.</param>
+    /// <param name="local">The local.</param>
+    /// <returns>Whether it may (MaybeInit).</returns>
+    internal bool Holds(int location, int local)
+        => CollectionsMarshal.AsSpan(this.holding).Slice(this.holdingAt[location].Start, this.holdingAt[location].Count).Contains(local);
 
     // Whether a SwitchInt's values list a Case ordinal.
     private static bool Lists(ReadOnlySpan<MirSwitchCase> values, int ordinal)
@@ -125,6 +155,34 @@ internal sealed class MirInit(MirDataflow flow, MirMoveData moves, MirCases case
         }
 
         return false;
+    }
+
+    // The converged states of the selected view.
+    private Transfer Solve(MirBody body, long view, MirReport report, ulong[] state)
+    {
+        MirDataflow.Grow(ref this.held, moves.MaxCarried);
+        var transfer = new Transfer(body, moves, cases, flow, state, drops)
+        {
+            Report = report, Views = moves.ViewDependent ? 1UL << (int)view : MirCases.Every(body), Held = this.held,
+        };
+        flow.Forward(ref transfer);
+        return transfer;
+    }
+
+    // Records, from the state after a location, the locals of which a part asked for may be there.
+    private void Answer(int location, ulong[] state)
+    {
+        var start = this.holding.Count;
+        foreach (var part in this.asked)
+        {
+            var path = moves.Paths[part];
+            if (MirDataflow.Any(state, Lanes, Init, part, path.End) && !CollectionsMarshal.AsSpan(this.holding)[start..].Contains(path.Local))
+            {
+                this.holding.Add(path.Local);
+            }
+        }
+
+        this.holdingAt[location] = (start, this.holding.Count - start);
     }
 
     // The lanes of A1 over the move paths: the entry, each block's statements and terminator, and in Replay the checks and A2's input.
@@ -147,8 +205,9 @@ internal sealed class MirInit(MirDataflow flow, MirMoveData moves, MirCases case
 
         internal bool Checks { get; set; }
 
-        // Every path uninitialized; the arguments initialized, which A2 sets the flags of at the entry, and a constructor's object storage,
-        // whose Fields are not (SPEC 6.3).
+        internal MirInit? Answers { get; set; } // In Ask's replay, what records each location's answer; else null.
+
+        // Every path uninitialized; the arguments initialized, and a constructor's object storage, whose Fields are not (SPEC 6.3).
         public readonly void Entry()
         {
             var paths = moves.Paths;
@@ -157,7 +216,6 @@ internal sealed class MirInit(MirDataflow flow, MirMoveData moves, MirCases case
             {
                 var path = moves.Find(new(local), out _);
                 MirDataflow.Apply(state, Lanes, path, paths[path].End, set: (1 << Ever) | (1 << Init), clear: 1 << Uninit);
-                drops.Event(new(0, -1), path, set: true, this.Views);
             }
 
             if (moves.Constructing)
@@ -191,6 +249,8 @@ internal sealed class MirInit(MirDataflow flow, MirMoveData moves, MirCases case
                     var carries = this.placing ? moves.Carries(data.Start + i) : default;
                     this.Uses(carries, this.placing ? moves.NeverParts(data.Start + i) : default, carries.IsEmpty ? -1 : moves.Find(statement.Place, out _));
                 }
+
+                this.Answers?.Answer(data.Start + i, state);
             }
 
             this.site = default;
@@ -201,6 +261,8 @@ internal sealed class MirInit(MirDataflow flow, MirMoveData moves, MirCases case
                 var key = moves.Insertion(block);
                 this.Uses(this.placing ? moves.Carries(key) : default, this.placing ? moves.NeverParts(key) : default, int.MinValue);
             }
+
+            this.Answers?.Answer(moves.Insertion(block), state);
         }
 
         // SPEC 15.1.6, 16.3.2 (PLAN G220): an edge of a case test (MirMoveData.CaseTest) makes each listed Case path it excludes vacuous, its
@@ -315,6 +377,10 @@ internal sealed class MirInit(MirDataflow flow, MirMoveData moves, MirCases case
             else
             {
                 this.Check(path, this.subject);
+                if ((access & MirAccess.Borrows) != 0 && kind != MirRefKind.Shared)
+                {
+                    this.Lend(path);
+                }
             }
         }
 
@@ -491,6 +557,19 @@ internal sealed class MirInit(MirDataflow flow, MirMoveData moves, MirCases case
             }
 
             this.Event(path, set: false);
+        }
+
+        // SPEC 15.1.6, 16.3.2 (PLAN G4133): an exclusive borrow lets its holder put any value into the Place, another Case too, so what a case
+        // test before it found absent (Edge) may be there from here on: the subtree holds what its definition may have put there. Its drop
+        // flags say so already: no edge moves one, and a test reads a whole Place, of which no part was moved. A Place that lacks a part keeps
+        // its state, as its borrow is a problem (Check).
+        private readonly void Lend(int path)
+        {
+            var end = moves.Paths[path].End;
+            if (!MirDataflow.Any(state, Lanes, Uninit, path, end))
+            {
+                MirDataflow.Apply(state, Lanes, path, end, set: 1 << Init, clear: 1 << Partial);
+            }
         }
 
         // A state event the runtime edges reach, which sets or clears the drop flags of the path's subtree (A2).

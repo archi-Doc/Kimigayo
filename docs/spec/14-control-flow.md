@@ -2,7 +2,7 @@
 
 [Specification index](../SPEC.md)
 
-The control-flow expressions are `if`, `match`, `for`, `while`, `loop`, `do` and the transfers `return`, `exit`, `continue` and `yield`. `unsafe`, `defer`, `require` and explicit discard are statements: they cannot be initializers, arguments or operands. Test bodies also admit `$expect` and `$require` ([§17.6](17-failure-handling.md#176-test-verification-operations)).
+The control-flow expressions are `if`, `match`, `for`, `while`, `loop`, `do`, `unsafe` and the transfers `return`, `exit`, `continue` and `yield`. `defer`, `require` and explicit discard are statements: they cannot be initializers, arguments or operands. Test bodies also admit `$expect` and `$require` ([§17.6](17-failure-handling.md#176-test-verification-operations)).
 
 An **Iteration Construct** is a `for`, `while` or `loop`; an **iteration** is one execution of its body. A **selection** is one `if` chain or one `match`. Parentheses only group: they create no scope, transfer target or lookup barrier.
 
@@ -69,9 +69,9 @@ The direct expressions of an indented body, including the last, are discarded; *
 | Owner | Single-item expression | Result transfer |
 | --- | --- | --- |
 | Function, `get` | Return Type fixed as Unit: discard and complete with Unit; otherwise return the value | `return` |
-| `if`, `match`, `do` | Use the value in Value Context; discard it and complete with Unit in Discard Context | `yield`; `exit` for `do` |
+| `if`, `match`, `do`, `unsafe` | Use the value in Value Context; discard it and complete with Unit in Discard Context | `yield`; `exit` for `do`; none for `unsafe` |
 | `for`, `while`, `loop` | Discard; continue the iteration | `exit` |
-| `unsafe`, `defer`, `set`, `init`, `drop` | Discard; complete with Unit | `exit` (`defer`), `return` (`set`, `init`, `drop`) |
+| `defer`, `set`, `init`, `drop` | Discard; complete with Unit | `exit` (`defer`), `return` (`set`, `init`, `drop`) |
 | `require` failure | Discard; must not continue ([§14.11](#1411-require)) | none |
 
 A statement in a single-item body supplies Unit only if it can complete normally. Discarded values need no common Type, but every value supplied to a target must fit its **Target Result Type** ([§14.9.2](#1492-target-result-type-and-expression-type)), even when the target's result is discarded. It is Unit for `for`, `while`, `defer`, `set`, `init`, `drop`, and for `if`, `match`, `do` and `loop` in Discard Context. Receiving a transfer supplies no implicit body result.
@@ -123,7 +123,9 @@ _ = r                  // r: uniq/Node; r stays usable.
 
 `do Body` is an expression that runs once, under [§14.2.2](#1422-evaluation-contexts-and-body-results). An `exit` that targets it completes it with the operand ([§14.5.2](#1452-targets-and-barriers)). In Discard Context only a named `exit` may target it.
 
-`unsafe` and `defer` are statements of executable scopes. `defer` registers its Body for Scope Exit ([§16.1](16-scope-exit-and-destruction.md#161-deferred-blocks)). An **Unsafe Block** (`unsafe` with a Body; `unsafe func` is a modifier) runs at once with lexical permission for the unsafe operations of [§5](05-raw-pointers-and-unsafe-memory.md#5-raw-pointers-and-unsafe-memory) and for `noinit` ([§4.3.4](04-arrays-indexing-and-slices.md#434-noinit)), which uses the permission even when nothing is read. The permission reaches nested deferred bodies but not across Function Boundaries; an operation uses the innermost Unsafe Block. An `unsafe func` grants none inside itself ([§7.6](07-functions-and-callable-values.md#76-unsafe-functions)). An Unsafe Block is no transfer target or barrier and relaxes no Type, ownership or Loan check. One whose permission no operation uses is the warning `UnnecessaryUnsafeBlock_Kd`.
+An **Unsafe Block**, `unsafe Body` (`unsafe func` is a modifier), is a `do` whose Body has lexical permission for the unsafe operations of [§5](05-raw-pointers-and-unsafe-memory.md#5-raw-pointers-and-unsafe-memory) and for `noinit` ([§4.3.4](04-arrays-indexing-and-slices.md#434-noinit)), which uses the permission even when nothing is read. It takes no label and is no transfer target or barrier: a transfer in it goes to a construct around it, so an indented Body supplies only the Unit of its end. Whatever else this specification says of a `do` holds for it. The permission ends with the Body; it reaches nested deferred bodies but not across Function Boundaries, and it relaxes no Type, ownership or Loan check. An operation uses the innermost Unsafe Block. An `unsafe func` grants none inside itself ([§7.6](07-functions-and-callable-values.md#76-unsafe-functions)). An Unsafe Block whose permission no operation uses is the warning `UnnecessaryUnsafeBlock_Kd`.
+
+`defer` is a statement of executable scopes: it registers its Body for Scope Exit ([§16.1](16-scope-exit-and-destruction.md#161-deferred-blocks)).
 
 ```kimi
 let result = do
@@ -139,7 +141,14 @@ label scope: do
 defer => unsafe => releaseRaw(pointer)
 unsafe
     let address = pointer@usize        // Warning: nothing needs unsafe permission.
-// let x = unsafe => readRaw(pointer)  // Error: unsafe is a statement.
+let sum = 1 + unsafe => p[0] + p[1]    // The Body reaches as far as an expression can: 1 + (p[0] + p[1]).
+if (unsafe => *p) > 0 => work()        // In a header it is grouped (§F.4.4).
+let last = do
+    unsafe
+        let end = p + (count - 1)
+        exit *end                      // Completes the do: an Unsafe Block is no target.
+// let bad: i32 = unsafe
+//     *p                              // Error: the indented Body discards *p, and its Unit does not fit i32.
 ```
 
 ## 14.4. Labels
@@ -229,7 +238,7 @@ while ready => process()
 
 ### 14.6.2. Iteration protocol
 
-`for` uses only `LendingIterator` ([§22.2.1](22-core-execution-and-foreign-functions.md#2221-iterator-contracts)) and the three iteration entries ([§22.2.1](22-core-execution-and-foreign-functions.md#2221-iterator-contracts)). The Subject is acquired under [§15.1.6](15-ownership-and-lifetime-analysis.md#1516-match-and-for-subjects); its mode selects the entry, called once on a receiver acquired by reference-path selection ([§3.4.3](03-types-and-values.md#343-reference-path-selection)). Each step calls `LendingIterator.next` on a short exclusive reborrow of the iterator, finishes on `None` and binds the `Some` payload.
+`for` uses only `LendingIterator` ([§22.2.1](22-core-execution-and-foreign-functions.md#2221-iterator-contracts)) and the three iteration entries ([§22.2.1](22-core-execution-and-foreign-functions.md#2221-iterator-contracts)). The Subject is acquired under [§15.1.6](15-ownership-and-lifetime-analysis.md#1516-match-and-for-subjects); its mode selects the entry, called once on a receiver acquired by reference-path selection ([§3.4.3](03-types-and-values.md#343-reference-path-selection)), which bounds the Origins of the conforming Type by its fit, as any receiver does ([§15.6.4](15-ownership-and-lifetime-analysis.md#1564-calls)). Each step calls `LendingIterator.next` on a short exclusive reborrow of the iterator, finishes on `None` and binds the `Some` payload.
 
 | Subject mode | Typical Subjects | Entry |
 | --- | --- | --- |

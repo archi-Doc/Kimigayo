@@ -131,12 +131,12 @@ public sealed partial class Binding
                 {
                     // A failure fact without its causes is a broken HIR contract, such as an Error Binding resolved without rejecting it, which
                     // lacks the facts its Op guarantees (HasFacts); so is an Error with a slot neither typed nor failed, whatever its state
-                    // (SlotsStated, PLAN G1073), and a Type holding a split's mark, which is never a node's (BoundTypeKind.Open; G812 ruling 156),
+                    // (SlotsStated, PLAN G1073), and a Type holding
                     // an open atom, which ends at selection (Binding.OpenSlots), or a rested projection, which never outlives its query's
                     // consumers: the one validator of "no published Type holds one" (BoundTypeKind.RestedProjection; TyCtxt.Unrested's four
                     // publishers; the owner's O-690 (a)).
                     var broken = (binding.FailureFact(node, op) && !binding.HasRestingCauses(node)) || (op == HirOp.Error && !binding.SlotsStated(node)) ||
-                        HirTables.TypeOf(node) is { ContainsOpen: true } or { ContainsOpenSlot: true } or { ContainsRested: true };
+                        HirTables.TypeOf(node) is { ContainsOpenSlot: true } or { ContainsRested: true };
 
                     ops[node.SyntaxId] = op;
                     completions[node.SyntaxId] = op is HirOp.Unset or HirOp.Syntax or HirOp.Body ? HirCompletion.Unset
@@ -338,13 +338,16 @@ public sealed partial class Binding
         };
 
         // The layers a node's consumer follows before it projects or borrows the node (SPEC 3.4.3, 13.5.5): every reference, object
-        // handle and pair layer of the receiver of a stored Field, a Tuple element, a sequence's metadata or a built-in element, and the pair
-        // layers Binding follows at a receiver or Subject down to their terminal target.
+        // handle and pair layer of the receiver of a stored Field, a Tuple element, a sequence's metadata or a built-in element, the pair
+        // layers Binding follows at a receiver or Subject down to their terminal target, and the safe value-reference layers of a runtime
+        // Type test's operand down to its object handle (SPEC 13.6.4).
         private ushort Layers(Koto node, Koto? parent, HirOp parentOp)
         {
             var projected = (parentOp is HirOp.Field or HirOp.Index || (parentOp == HirOp.PrimitiveOp && parent is MemberAccessKoto)) && ReferenceEquals(Operand(parent), node);
-            var terminal = projected || !TryPairLayer(HirTables.TypeOf(node), out _, out _) || binding.ImplicitPairAdmitted(node) == SemanticsMask.None ? null : binding.PairTerminalOf(node);
             var type = HirTables.TypeOf(node);
+            var terminal = projected ? null
+                : parentOp == HirOp.RuntimeTypeTest ? binding.OperandTerminal(node, type!)
+                : !TryPairLayer(type, out _, out _) || binding.ImplicitPairAdmitted(node) == SemanticsMask.None ? null : binding.PairTerminalOf(node);
             ushort layers = 0;
             while ((projected || terminal is not null) && !ReferenceEquals(type, terminal) && TyCtxt.Layer(type, out type, out _) != HirPlaceKind.Value)
             {

@@ -11,9 +11,10 @@ public sealed partial class MirBuildTest
 {
     // SPEC 17.3 (M's A5 consent plan 3, C1-C3): one test of the Subject's success Case; the success payload moved into `$try.value` and
     // used; the failure value an Aggregate of the plan's failure Type, `.Err` holding `$try.error` as its ErrorFit converts it (an erased
-    // error's Erasure), delivered to the target, past which only the checks go on to the join; a Never payload or error read so
-    // (NeverRead), its path ending there, an `unreachable check`. Rows: Option; Result with droppable T and E; T Never; E Never; an
-    // erased error (errerase-v); one erased where the value and the error are one Type and its Owned part is deferred (same-def-v).
+    // error's Erasure; a read one's Copy below its layers), delivered to the target, past which only the checks go on to the join; a Never
+    // payload or error read so (NeverRead), its path ending there, an `unreachable check`. Rows: Option; Result with droppable T and E; T
+    // Never; E Never; a read error; an erased one (errerase-v); one erased where the value and the error are one Type and its Owned part is
+    // deferred (same-def-v).
     [Theory]
     [InlineData(
         "func source() -> i32? => .Some(7)\nfunc run() -> i32?\n    let n = try source()\n    return .Some(n + 1)\n",
@@ -27,6 +28,9 @@ public sealed partial class MirBuildTest
     [InlineData(
         "func source() -> Result<i32, Never> => .Ok(1)\nfunc run() -> Result<bool, i32> => .Ok((try source()) == 1)\n",
         "S = source() ->|_ = discriminant(S)|e = move (S as case 1).0|_ = move e|unreachable check|v = move (S as case 0).0|_ = move v|_ = Adt case 1(move _): Result<bool, i32>")]
+    [InlineData(
+        "func source(n: ref/i32) -> Result<(), ref{n}/i32> => .Err(n)\nfunc run(n: ref/i32) -> Result<(), i32>\n    try source(n)\n    return .Ok(())\n",
+        "S = source(copy _) ->|_ = discriminant(S)|e = move (S as case 1).0|_ = Adt case 1(copy (*e)): Result<(), i32>|v = move (S as case 0).0|_ = move v")]
     [InlineData(
         "func fail<E>(error: E) -> Result<i32, E> => .Err(error@move)\nfunc run() -> Result<i32, () -> ()>\n    let c = func () => ()\n    return .Ok(try fail(c@move))\n",
         "S = fail<closure () -> ()>(move _) ->|_ = discriminant(S)|e = move (S as case 1).0|_ = move e as () -> () (Erasure) proven|_ = Adt case 1(move _): Result<i32, () -> ()>|v = move (S as case 0).0|_ = move v")]

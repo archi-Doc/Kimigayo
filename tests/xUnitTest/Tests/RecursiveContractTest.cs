@@ -304,6 +304,18 @@ public sealed partial class RecursiveContractTest
     public void ARecursiveContractKeepsItsOtherErrors(string form, string clauses, string use, string more)
         => CompilationTestHelper.AssertRecordsAtLines(form, "contract Rc\n    associate Next is Rc\n" + clauses + use + "public func main() => ()\n", "CyclicBinding_Kd: contract Rc" + more);
 
+    // SPEC 23.1.2 (Q-1666): beside a refused Contract an error of its own stands, also in a declaration that has another failure: what misses a conformance that the
+    // refused Constraint would supply rests on its record (refused: `W.Next is Rc`), and what misses another one does not (another: `W.Next is C`; own: `Self is C` in K, where
+    // `Self is K` holds whatever failed of K; parent; use: what the identity in M misses fails no premise of it, so f reads no failed one).
+    [Theory]
+    [InlineData("refused", "contract Rc\n    associate Item\n    associate Next is Rc\ncontract C\n    associate Up\nfunc f<W, V>(x: W.(Rc).Item, y: V.(C).Up)\n    W is Rc\n    i32 is C\n    W.(Rc).Item is Option<W.(Rc).Next.(Rc).Item>\n    ()\npublic func main() => ()\n", "CyclicBinding_Kd: contract Rc | UnprovenConstraint_Kd: func f<W, V>(x: W.(Rc).Item, y: V.(C).Up) | InvalidConstraint_Kd: i32 is C")]
+    [InlineData("another", "contract Rc\n    associate Item\n    associate Next is Rc\ncontract C\n    associate Up\nfunc f<W>(x: W.(Rc).Next.(C).Up)\n    W is Rc\n    i32 is C\n    W.(Rc).Item is Option<W.(Rc).Next.(C).Up>\n    ()\npublic func main() => ()\n", "CyclicBinding_Kd: contract Rc | UnprovenConstraint_Kd: func f<W>(x: W.(Rc).Next.(C).Up) | InvalidConstraint_Kd: i32 is C | UnprovenConstraint_Kd: W.(Rc).Item is Option<W.(Rc).Next.(C).Up>")]
+    [InlineData("own", "contract Origin\ncontract C\n    associate Up\nstruct Source\n    public init() => ()\ncontract K\n    associate X\n    Source is Origin\n    Self.(K).X is Self.(C).Up\npublic func main() => ()\n", "UnsatisfiedConstraint_Kd: Source is Origin | UnprovenConstraint_Kd: Self.(K).X is Self.(C).Up")]
+    [InlineData("parent", "contract A: B\ncontract B: A\n    associate Low\ncontract C\n    associate Up\nfunc f<W>(x: W.(B).Low, y: W.(C).Up)\n    W is B\n    ()\npublic func main() => ()\n", "CyclicBinding_Kd: contract A: B | UnprovenConstraint_Kd: func f<W>(x: W.(B).Low, y: W.(C).Up)")]
+    [InlineData("use", "contract Hold<V>\ncontract M<W>\n    associate X\n    associate Y is M<W>\n    associate Z\n    Self.(M<W>).Y.(M<W>).Y.(M<W>).X is Self.(M<W>).Z\nfunc need<K, V>() -> i32\n    K is Hold<V>\n    return 0\nfunc f<U, W>() -> i32\n    U is M<W>\n    return need<W, U>()\npublic func main() => ()\n", "CyclicBinding_Kd: contract M<W> | UnprovenConstraint_Kd: return need<W, U>()")]
+    public void AnErrorOfItsOwnStandsBesideARefusedContract(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+
     // The check's tables are pooled: a warm rebind that walks a chain, two Contracts that supply each other and a set of three allocates nothing.
     [Trait("Purpose", "Allocation")]
     [Fact]
@@ -342,56 +354,19 @@ public sealed partial class RecursiveContractTest
     public void CopyReachesAProjectionWhateverItsSpelling(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", ContractChain.Expand(program + "()"), records);
 
-    // DECISIONS R7-C2e2-1 at c2-2's merge (N3 of its merge review): o1's view has no identity premise, so its Tree request keeps the
-    // view's entry; the Copy request extends, filing the facts again under its extended keys, so it reopens the entry as its own and
-    // writes nothing into the Kept entry; `T.(Tree).Other`, asked last, forms the entry again. The pairs indexed over Orders' after each
-    // request, exact: the Tree request forms the entry (24); the Copy request extends as its class's closure (R7-C2c2 c2-4b, DECISIONS
-    // R4.13), from its root and again from its re-rooted root under the declaration's table, each walking round reopening the entry
-    // before it files (74); the last request forms the entry again (84). Each publication's start forgets the Kept entries (R7-C2e2
-    // e2-3a, ForgetKeptTables), so a Kept entry of the view is formed again at its next read, 10 pairs each: the capability phase's
-    // first publication adds 10 to each program, the after-bodies one 10 where the last request left the entry Kept (the Tree requests;
-    // the Copy request's own entry went when it returned, and Supply's rows reader forms it once more for a later `V is Copy`
-    // proposition, R7-C2c2 c2-5b2, F's CC-25): 44, 94 and 104 (24, 74 and 84 without the forget). N3's observable: an
-    // extension writing into the Kept entry leaves it Kept for the last request, which then indexes nothing (104 -> 84; reopening by the
-    // table's finality did: a round with no rows builds a Final table).
-    // R7-C2c2 c2-5c (F's CC-35): IndexNormalized files the reading of a Contract fact over a projection in a view with no identity
-    // premise too (the per-fact domain; plan section 2's cost), so the view's entries index those readings beside AT2's facts: 24 more
-    // pairs in each program, (44, 94, 104) -> (68, 118, 128).
-    // R7-C2e2 e2-7 (G1406-49 (4), G1406-50; SPEC 8.2.3): the view's identity closure closes the probe's parts at its declaration, so
-    // the three programs index alike, each term over Orders' own: the requests' pairs are the Tree request's, dev's 68, and the Copy
-    // and the last request index nothing (dev's 50 and 10); one T(G) entry per view per serial (GroundsEntry), 8 more formations, 68
-    // pairs and no reading; and each later round's re-filing of `own` under its table's keys alone (ExtendRound's FileByTable), 4 more
-    // rounds filing 0, 1, 1 and 1 class-key pairs, 3: (68, 118, 128) -> (139, 139, 139). N3's observable becomes: no request extends
-    // into the view's Kept entry (each extension is the closure's, in its own entry), so the Copy and the last request add nothing to
-    // the Tree request's count. While FileByTable filed the view's facts again under their subjects (a second filing under one key),
-    // those rounds filed 40, and the programs 176. G1406-55 S3 (G1406-49 (4)): a key's closure files each abstract member of its rows
-    // under the key, so at serial 3 the request for T.(Tree).Child.(Tree).Alias, a member of T.Child.Child's rows (AT3's identity at
-    // T.Child), reads that closure: it forms no T(G) entry of its own (10 pairs) and re-roots no more (IdentityRestarts 1 -> 0). The
-    // T(G) entries are 7 formations, 58 pairs (serial 1: T, T.Child, T.Alias, T.Other, 7 each; serial 3: T.Child.Child, T.Child.Other
-    // and T, 10 each), the requests' 68 and the class-key 3 unchanged: (139, 139, 139) -> (129, 129, 129).
-    // PLAN G2588 (R7-M525): the probe, a root function, binds its header and Constraints after every step of the Container declarations,
-    // after the capability phase's publication (PublishSourceStates' ForgetKeptTables), so nothing it forms is forgotten there and formed
-    // again: dev's 98 pairs before that publication (its serial-1 T(G) entry formed once per root, four times, as nothing is Kept before
-    // the proof gate, and its requests' entries) go; after it the probe's readings form once, Kept for its roots' closures (51 pairs in
-    // its ranks' steps: 48 before the document-local cut and 3 between it and ValidateConformances' publication; 10 after that
-    // publication, dev's 31). The cut (E27-BOUND (P)) forgets the header's filings before SettlePremiseFailures, so no reading keyed by
-    // a closure the final publication forgets is formed again after it (without the cut 48 + 2 + 21). Traced by marker (ForgetKeptTables
-    // and the cut; artifacts/units/g2588/land/phases-*.txt). The decisions are the same, and N3's observable holds:
-    // (129, 129, 129) -> (61, 61, 61).
-    // PLAN G2978 (SPEC 8.3.3): Orders' Contracts are finite chains, so the numbers above are history: (24, 24, 24), measured alike with this
-    // text on the compiler before G2978 and after it. The observable is the same: the Copy and the last request add nothing.
+    // DECISIONS R7-C2e2-1, Q-1666: a request in a view reads the view's one index, which holds what the declaration's premises supply at every depth: Orders'
+    // `T is AT2` fills it at the first request, and neither the Copy request nor the last one, each of another projection, indexes a pair more.
     [Fact]
-    public void AnExtensionReopensTheViewsKeptEntryAsItsOwn()
+    public void AViewsRequestsReadItsOneIndex()
     {
         var probe = "func probe<T>(r: ref/T.(Tree).Child.(Tree).Alias, o: ref/T.(Tree).Other)\n    T is AT2\n    needsTree<T.(Tree).Child.(Tree).Alias>(r)\n";
-        var orders = Work(Orders);
-        var tree = Work(Orders + probe) - orders;
+        var tree = Work(probe);
         probe += "    needsCopy<T.(Tree).Child.(Tree).Alias>(r)\n";
-        var copy = Work(Orders + probe) - orders;
+        Assert.Equal(tree, Work(probe));
         probe += "    needsTree<T.(Tree).Other>(o)\n";
-        Assert.Equal((24, 24, 24), (tree, copy, Work(Orders + probe) - orders));
+        Assert.Equal(tree, Work(probe));
 
-        static int Work(string source) => Bind(source).Binding.ClosureIndexWork;
+        static int Work(string probe) => Bind(Orders + probe).Binding.ClosureIndexWork;
     }
 
     // G1406-17 (e2-7 R3.5 form (ii); SPEC 8.2.3's grounds include the identities `T is AT2` supplies at every depth): AT2's associate
@@ -696,18 +671,16 @@ public sealed partial class RecursiveContractTest
     [InlineData("g1406", "ti32-2", PositiveTexts + NeedI32 + "func probe<T>(t: ref/T) -> i32\n    T is KP\n    let v = t.deep()\n    return needI32(v)\n", "NoApplicableOverload_Kd: return needI32(v)")]
     [InlineData("guard", "tw2", OtherAssociates + TextOnly + "func probe<T>(t: ref/T) -> i32\n    T is KP2\n    let w = t.deepw()\n    return textOnly(w)\n", "UnprovenConstraint_Kd: return textOnly(w)")]
 
-    // e2-7 (R7-C2e2, the view's identity closure; design-p0.md R1.5, labelled from SPEC first). An identity the grounds supply at depth
+    // e2-7 (R7-C2e2; design-p0.md R1.5, labelled from SPEC first). An identity the grounds supply at depth
     // conflicts with a written or a Contract's own clause (tconf2, tdec through decomposition, hc-use at HC's clause: SPEC 8.2.3,
     // 23.1.2); a let reads it (u2-let); the meaning does not depend on the order of checks (8.2.3), so each pair (ord, ordr through a
     // request, arg through a sibling link's Contract arguments, mk through a cycle's mate) is valid in either order; a premise's grounds
-    // do not depend on the check asking (c4a, c4b); a refuted identity under a path equation rests on the limited closure, and the
-    // mismatch resting on it is dependent (pqlet-i32, 8.3.3, 23.1.2). ordr-a, ordr-b, arg-a, mk-a, mk-b, c4a and c4b already hold on
+    // do not depend on the check asking (c4a, c4b); no premise gives a path equation's Type `i32` (pqlet-i32). ordr-a, ordr-b, arg-a, mk-a, mk-b, c4a and c4b already hold on
     // the head (guards). hc-use's use keeps a counted independent NoApplicableOverload_Kd (Q13 class 4, G1406-50; 8.2.3 says "never
     // again at uses"): the candidate's result fit reads the premise error as its limit (IdentityPremiseErrorRead), but the selection
     // rejects on the fit's answer and its NoneApplicable record reads no limit (the PLAN open issue). ord-a, ord-b and arg-b are valid
-    // and rejected before e2-7 and after it (Q13 class 3, G1406-8 Stop 4; G1406-60); R7-C2c3 accepts them (Q13 class 3, counted: arg-b
-    // by K2's refinement row meeting J1's formed request, ord-a and ord-b by K4's walk of Dec(root) at a closure's root), so they are
-    // guards. tdec is rejected at `func probe`, not at its
+    // and rejected before e2-7 and after it (Q13 class 3, G1406-8 Stop 4; G1406-60); R7-C2c3 accepts them (Q13 class 3, counted: arg-b,
+    // ord-a and ord-b), so they are guards. tdec is rejected at `func probe`, not at its
     // clause (Q13 class 4 against its label; G1406-60, G1406-61): its error group is formed by decomposing A's class, and the clause's
     // sides have no part in the group (PremiseErrorClause), so the record is the owner's; it stays Explicit until the unit of its PLAN
     // open issue (E27's row beside the class 3 row).
@@ -722,13 +695,11 @@ public sealed partial class RecursiveContractTest
     [InlineData("guard", "arg-a", SiblingArguments + "func probe<T>(t: ref/T, a: ref/T.(K).A) -> i32\n    T is K\n    let p: ref/T.(K).D.(Two<T.(K).A, T.(K).B>).P = a\n    let b: ref/T.(K).B = a\n    return 0\n", "")]
     [InlineData("guard", "arg-b", SiblingArguments + "func probe<T>(t: ref/T, a: ref/T.(K).A) -> i32\n    T is K\n    let b: ref/T.(K).B = a\n    let p: ref/T.(K).D.(Two<T.(K).A, T.(K).B>).P = a\n    return 0\n", "")]
     [InlineData("guard", "mk-a", CycleMates + "func probe<T>(a: ref/T.(Mk).Next.(Mk).Next.(Mk).Up, b: ref/T.(Mk).Next.(Mk).Up) -> i32\n    T is Mk\n    let x: ref/T.(Mk).Next = a\n    let y: ref/T = b\n    return 0\n", "")]
-    // mk-b's bound (G1406-19; predicted on 5e before any run): each root closes once per publication within one budget,
-    // PremiseClosureLimit rounds and re-rootings together that a re-rooting never resets, so the row stays accepted in about commit
-    // 4's time (0.003 s); 5c restarted the rounds at each re-rooting (33 x 33 rounds) and did not finish in 10 minutes.
+    // mk-b (G1406-19): a mate of the cycle that is asked first names the same class.
     [InlineData("guard", "mk-b", CycleMates + "func probe<T>(a: ref/T.(Mk).Next.(Mk).Next.(Mk).Up, b: ref/T.(Mk).Next.(Mk).Up) -> i32\n    T is Mk\n    let y: ref/T = b\n    let x: ref/T.(Mk).Next = a\n    return 0\n", "")]
     [InlineData("guard", "c4a", ChainedTakes + "func c4a<T>(n: ref/T.(KR).Next, x: ref/T.(KR).Next.(KR).A) -> i32\n    T is KR\n    return n.take(x)\n", "")]
     [InlineData("guard", "c4b", ChainedTakes + "func c4b<T>(n: ref/T.(KR).Next, x: ref/T.(KR).Next.(KR).A) -> i32\n    T is KR\n    let s: ref/string = x\n    return n.take(x)\n", "")]
-    [InlineData("e2-7", "pqlet-i32", PathEquation + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    let y: ref/i32 = x\n    return 0\n", "AnalysisLimit_Kd: let y: ref/i32 = x")]
+    [InlineData("e2-7", "pqlet-i32", PathEquation + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    let y: ref/i32 = x\n    return 0\n", "TypeMismatch_Kd: let y: ref/i32 = x")]
     // G1406-60 N2 (G1406-55 S3's filing; SPEC 8.2.3, 8.3.3 Finality): a member of its key's closure rows (`T.Next^4.Up`, filed under
     // the key's closure where the key is asked first) asked before its key (s3-mk) or after it (s3-km) reads one identity: both accepted.
     [InlineData("guard", "s3-mk", PathEquation + "func f<T>(y: ref/T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up) -> i32\n    T is Pq\n    let k: ref/T.(Pq).Up = y\n    return 0\n", "")]
@@ -970,16 +941,15 @@ public sealed partial class RecursiveContractTest
     [InlineData("G1418", "loc2-v", SelStatic + "struct User {origin a}\n    D is Sel<ref{a}/i32>\n    public let p: i32\nfunc keep(x: User{static}) -> i32\n    let y: User = x@move\n    return y.p\n", "")]
     [InlineData("G1418", "loc2-i", SelStatic + "struct User {origin a}\n    D is Sel<ref{a}/i32>\n    public let p: i32\nfunc keep(x: User{origin q}) -> i32\n    let y: User = x@move\n    return y.p\n", "UnprovenConstraint_Kd: func keep(x: User{origin q}) -> i32 | UnprovenConstraint_Kd: let y: User = x@move")]
 
-    // PLAN G1418-B1 (SPEC 6.1.4, 15.3.4, 15.3.6): an occurrence that leaves to its body's inference an Origin slot its declaration's
-    // input condition names (a construction qualifier's omitted slot) is judged before that Origin's solve, so its Unknown is the
-    // located limit, Unsupported_Kd, not a Proof record. Each program is valid: the result or the fit makes `a` static, and the
-    // condition is D's declared conformance (8.2.3). An expected result gives the slot (10.8.1: ctor2-v, ctort2-v); the Explicit rows wait for PLAN G1418-B1.
-    [InlineData("G1418", "ctortr-v", SelStatic + "struct UserT<T> {origin a}\n    D is Sel<ref{a}/i32>\n    public let p: T\n    public init(p: T)\n        self.p = p@move\nfunc keep(x: UserT<i32>{static}) -> i32\n    return x.p\nfunc run() -> i32\n    let u = UserT<i32>.init(1)\n    return keep(u@move)\n", "Unsupported_Kd: let u = UserT<i32>.init(1)")]
-    [InlineData("G1418", "ctorr-v", SelStatic + "struct User {origin a}\n    D is Sel<ref{a}/i32>\n    public let p: i32\n    public init(p: i32) => self.p = p\nfunc keep(x: User{static}) -> i32\n    return x.p\nfunc run() -> i32\n    let u = User.init(1)\n    return keep(u@move)\n", "Unsupported_Kd: let u = User.init(1)")]
-    [InlineData("G1418-B1", "ctor2-v", SelStatic + "struct User {origin a}\n    D is Sel<ref{a}/i32>\n    public let p: i32\n    public init(p: i32) => self.p = p\nfunc make() -> User{static}\n    return User.init(1)\n", "")]
-    [InlineData("G1418-B1", "ctort2-v", SelStatic + "struct UserT<T> {origin a}\n    D is Sel<ref{a}/i32>\n    public let p: T\n    public init(p: T)\n        self.p = p@move\nfunc make() -> UserT<i32>{static}\n    return UserT<i32>.init(1)\n", "")]
-    [InlineData("G1418-B1", "ctorr-v", SelStatic + "struct User {origin a}\n    D is Sel<ref{a}/i32>\n    public let p: i32\n    public init(p: i32) => self.p = p\nfunc keep(x: User{static}) -> i32\n    return x.p\nfunc run() -> i32\n    let u = User.init(1)\n    return keep(u@move)\n", "", Explicit = true)]
-    [InlineData("G1418-B1", "ctortr-v", SelStatic + "struct UserT<T> {origin a}\n    D is Sel<ref{a}/i32>\n    public let p: T\n    public init(p: T)\n        self.p = p@move\nfunc keep(x: UserT<i32>{static}) -> i32\n    return x.p\nfunc run() -> i32\n    let u = UserT<i32>.init(1)\n    return keep(u@move)\n", "", Explicit = true)]
+    // SPEC 6.1.4, 15.3.4, 15.3.6 (PLAN G1418-B1, G4012): an occurrence that leaves to its body's inference an Origin slot its declaration's
+    // input condition names (a construction qualifier's omitted slot) needs a relation of the body, judged with that Origin's solve: the result or the fit makes `a` static, and the
+    // condition is D's declared conformance (8.2.3). An expected result gives the slot (10.8.1: ctor2-v, ctort2-v). ctorr-i, ctorown-i: `a` is r, or a borrow of n.
+    [InlineData("G1418", "ctor2-v", SelStatic + "struct User {origin a}\n    D is Sel<ref{a}/i32>\n    public let p: i32\n    public init(p: i32) => self.p = p\nfunc make() -> User{static}\n    return User.init(1)\n", "")]
+    [InlineData("G1418", "ctort2-v", SelStatic + "struct UserT<T> {origin a}\n    D is Sel<ref{a}/i32>\n    public let p: T\n    public init(p: T)\n        self.p = p@move\nfunc make() -> UserT<i32>{static}\n    return UserT<i32>.init(1)\n", "")]
+    [InlineData("G1418", "ctorr-v", SelStatic + "struct User {origin a}\n    D is Sel<ref{a}/i32>\n    public let p: i32\n    public init(p: i32) => self.p = p\nfunc keep(x: User{static}) -> i32\n    return x.p\nfunc run() -> i32\n    let u = User.init(1)\n    return keep(u@move)\n", "")]
+    [InlineData("G1418", "ctortr-v", SelStatic + "struct UserT<T> {origin a}\n    D is Sel<ref{a}/i32>\n    public let p: T\n    public init(p: T)\n        self.p = p@move\nfunc keep(x: UserT<i32>{static}) -> i32\n    return x.p\nfunc run() -> i32\n    let u = UserT<i32>.init(1)\n    return keep(u@move)\n", "")]
+    [InlineData("G1418", "ctorr-i", SelStatic + "struct User {origin a}\n    D is Sel<ref{a}/i32>\n    public let p: ref{a}/i32\n    public init(p: ref{a}/i32) => self.p = p\nfunc run(r: ref/i32) -> i32\n    let u = User.init(r)\n    return u.p@follow\n", "UnprovenConstraint_Kd: let u = User.init(r)")]
+    [InlineData("G1418", "ctorown-i", SelStatic + "struct User {origin a}\n    D is Sel<ref{a}/i32>\n    public let p: ref{a}/i32\n    public init(p: ref{a}/i32) => self.p = p\nfunc run() -> i32\n    let n: i32 = 1\n    let u = User.init(n@ref)\n    return u.p@follow\n", "UnprovenConstraint_Kd: let u = User.init(n@ref)")]
 
     // PLAN G1418-O1 (SPEC 15.2.2, 15.6.5): `q outlives static` proves q == static, so the condition's reference is D's declared one
     // at the use (orgout-v) and in a generic body that a caller's own Origin reaches (orggen-v); one direction alone proves nothing (orgone-i).
@@ -993,17 +963,9 @@ public sealed partial class RecursiveContractTest
     public sealed class LimitedOrderTests
     {
         [Theory]
-        // The re-review's twins (artifacts/units/r7-c2-next/review-rev1.md and rr1/, labelled from SPEC first; G1406-9). At a limited
-        // root the reading is a function of the declaration, never of the order of checks (8.2.3, 8.3.3): ordl through a proof, ordf
-        // through a form and a mismatch, each AnalysisLimit_Kd alone at its use in both orders, the mismatch resting on the limit
-        // dependent (23.1.2); ordl-a and ordl-b already hold on the head (guards). R7-C2c3 Dec (K1; Q13, counted): ordl's limit moves to
-        // `func f`, once in both orders: the declaration's own premise judgment (JudgeFacts, D's supplied `Inner` fact) reads its Limited
-        // premise closure, the declaration that reaches it (8.3.3), and need(x) rests on that record (23.1.2). Q-1753 (Q13 class 3, counted):
-        // ordl-a and ordl-b are accepted, valid as ordf-a: `Inner` stands 34 links from x's Type, and a kept reading says where it was formed. R7-C2c3 β (K4; Q13 class
-        // 3, counted): ordf-a and ordf-b are accepted (valid, labelled before the run: Pq's stride 1 makes x's Type D's `string` at 34
-        // links, 8.2.3), and ordf-i, their adversarial twin (invalid: the let wants i32), keeps its mismatch, never acceptance. An error
-        // class the limited root's own rounds form before the limit stands (8.3.3): pqerr once at its clause, and pqerr-use's reader adds nothing (8.2.3, 23.1.2). A cycle's mate
-        // and a deeper value in either order (mkv).
+        // SPEC 8.2.3, 8.3.3 (Q-1666): what a declaration's premises say never depends on the order of the checks that read it: ordl through a proof, ordf through a form and a
+        // mismatch, each VALID (Pq's stride 1 makes x's Type D's at 34 links) but ordf-i, whose let wants i32. pqerr: premises 4 links apart that name two Types, recorded once at
+        // the clause where they meet, and pqerr-use's reader adds nothing (8.2.3, 23.1.2). A cycle's mate and a deeper value in either order (mkv).
         [InlineData("guard", "ordl-a", "contract Inner\nfunc need<X>(x: ref/X)\n    X is Inner\n    return\n" + LimitedOrders + "Inner" + LimitedReaders + "func f<T>(t: ref/T, x: ref/T.(D).P.(Pq).Up)\n    T is D\n    need(x)\n    let n = g(t.p().far())\n    return\n", "")]
         [InlineData("guard", "ordl-b", "contract Inner\nfunc need<X>(x: ref/X)\n    X is Inner\n    return\n" + LimitedOrders + "Inner" + LimitedReaders + "func f<T>(t: ref/T, x: ref/T.(D).P.(Pq).Up)\n    T is D\n    let n = g(t.p().far())\n    need(x)\n    return\n", "")]
         [InlineData("e2-7", "ordf-a", LimitedOrders + "string" + LimitedReaders + "func f<T>(t: ref/T, x: ref/T.(D).P.(Pq).Up)\n    T is D\n    let s: ref/string = x\n    let n = g(t.p().far())\n    return\n", "")]

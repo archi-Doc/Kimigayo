@@ -1,12 +1,11 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-// Owns the Semantics case bound of a definition (SPEC 8.15, 23.1.1), the one place it is decided, and its having no case (8.3.4).
+// Owns the Semantics case bound of a definition (SPEC 8.15, 23.1.1), the one place it is decided.
 // Input: a function or Property definition whose signature is bound. Output: the definition's CaseLimit record beyond
-// PairBinder.CaseBound, its own problem (SPEC 23.1.2: also beside an earlier failure of the definition);
-// with no case (a binder admits none, PairBinder.CaseProduct 0), the definition rests on the environment that emptied the set, as beyond
-// the bound but without a record of its own, so every pair binder of a published part admits a case; a Semantics requirement read from
-// that set (a case adaptation's rows, a follow, a selection through the layer: FollowablePair None) rests on the environment too
-// (RestOnEmptiedSet).
+// PairBinder.CaseBound, its own problem (SPEC 23.1.2: also beside an earlier failure of the definition). A definition always has cases
+// (BodyCases). Where a set that its premises empty (8.3.4) gives the count and is their owner's Error, it rests there (EmptyingOwner), as does a
+// Semantics requirement read from that set (a case adaptation's rows, a follow, a selection through the layer: FollowablePair None), which has
+// the Error itself where no premise of the declarations asks (RestOnEmptiedSet).
 // It also owns the located limit of a binder in the definition's scope that no Condition can name (PairBinder.Bit All: the 65th or later to
 // mix in its declaring chain): Unsupported at the binder, whatever the count and however many definitions read it; in a signature without
 // parts, at the relation that such a binder's premise alone would prove (LimitRelation).
@@ -84,10 +83,9 @@ public sealed partial class Binding
     // The borrow pattern `borrows` of `varying` as a set of that pattern alone (PatternsIn's lowest bit).
     private static ulong PatternAt(BorrowPattern varying, BorrowPattern borrows) => PatternsIn(varying, new(borrows)) is var above ? above & (~above + 1) : 0;
 
-    // SPEC 8.3.4, 8.15.2: a binder that admits no case gives the definition no case; it rests on the environment whose premises
-    // emptied the set (its failure is that set's one record), so its parts are bound but none is analyzed. A definition whose own
-    // environment failed has failed itself. Beyond the bound it records CaseLimit: the count reads the binders, never the definition's
-    // earlier failure (rule W).
+    // SPEC 8.15.2, 23.1.2: beyond the bound a definition records CaseLimit: the count reads the binders, never the definition's earlier
+    // failure (rule W). Where premises that are an Error empty one of the sets (8.3.4), it rests on their owner, judged already or not; one that owns them
+    // fails itself.
     private void CheckCaseBound(Koto definition)
     {
         if (!HasParts(definition))
@@ -95,7 +93,7 @@ public sealed partial class Binding
             return;
         }
 
-        var count = this.CaseCount(definition);
+        var beyond = this.CaseCount(definition) > PairBinder.CaseBound; // It lists the definition's binders (caseBinders).
 
         // SPEC 8.15.2, 15.6.5, 23.1 (PLAN G1943): a pair binder with no number (PairBinder.Bit All: the 65th or later to mix in its declaring
         // chain), whose slot exists only in its borrow cases (PairSlotCondition). A relation required under it is judged in every case, which
@@ -113,19 +111,18 @@ public sealed partial class Binding
             }
         }
 
-        if (count == 0)
+        Koto? emptier = null;
+        for (var i = 0; beyond && emptier is null && i < this.caseBinders!.Count; i++)
         {
-            if (this.EmptyingEnvironment(this.ConstraintScope(definition)) is not { Use: var failed })
-            {
-                this.Record(definition, BindingRequirement.Internal, []);
-            }
-            else if (!ReferenceEquals(failed, definition))
-            {
-                this.AddPrerequisite(definition, failed);
-                this.Record(definition, BindingRequirement.InvalidConstraint, this.FailedInput(failed) is { } input ? [input] : []);
-            }
+            emptier = this.EmptyingOwner(this.ConstraintScope(definition), this.caseBinders[i].Target.WholeType!);
         }
-        else if (count > PairBinder.CaseBound)
+
+        if (emptier is not null && !ReferenceEquals(emptier, definition))
+        {
+            this.AddPendingPrerequisite(definition, emptier);
+            this.Record(definition, BindingRequirement.InvalidConstraint, [this.Cause(emptier)]);
+        }
+        else if (beyond && emptier is null)
         {
             this.Record(definition, BindingRequirement.CaseLimit, []);
         }
@@ -165,7 +162,7 @@ public sealed partial class Binding
 
     // Whether a definition's parts are verified, which the HIR publishes them on (PartsPublished). With no failure and not Invalid (a
     // definition resting on its premise error's records at its clauses is failed: R7-C3 C3d, F's C2/C3 ruling 331 (B)), CheckCaseBound
-    // passed them: a count outside 1..CaseBound fails the definition when it is the first failure. A failed definition keeps its first
+    // passed them: a count beyond CaseBound fails the definition when it is the first failure. A failed definition keeps its first
     // failure only, so its count is recomputed: verified with no parts or a case within the bound, never with an Unsupported or a Resource
     // failure, nor when its premise closure reached the limit behind another failure (PremiseClosureLimited; SPEC 23.1.1, 8.3.3 Limits:
     // a form the implementation does not support, or a judgment that depends on a limited analysis, is not judged). An accessor shares
@@ -185,32 +182,15 @@ public sealed partial class Binding
             return false;
         }
 
-        var count = HasParts(owner) ? this.CaseCount(owner) : 1;
-        return count > 0 && count <= PairBinder.CaseBound;
+        return !HasParts(owner) || this.CaseCount(owner) <= PairBinder.CaseBound;
     }
 
-    // SPEC 8.3.4: a Semantics requirement read from a set that admits no case (a case adaptation's rows, a pair layer's follow or
-    // selection) is the Error of the environment that emptied it, its one record: the node rests on it, never a record of its own.
-    private BoundType? RestOnEmptiedSet(Koto node, BindingScope scope)
-        => this.EmptyingEnvironment(scope) is { Use: var failed } ? this.CompleteDependent(node, failed) : this.Record(node, BindingRequirement.Internal, []);
+    // SPEC 8.3.4, 23.1.2: a Semantics requirement read from the emptied set of `whole` (a case adaptation's rows, a pair layer's follow or
+    // selection) is an Error: that of the premises which emptied it, whose record the node rests on, or its own where nothing that they state asks.
+    private BoundType? RestOnEmptiedSet(Koto node, BoundType whole, BindingScope scope)
+        => this.EmptyingOwner(scope, whole) is { } owner ? this.CompleteDependent(node, owner) : this.Record(node, BindingRequirement.InvalidConstraint, []);
 
-    // The failed environment on a scope chain, as the cause a reader rests on (its premise failure, whose Use is the node that failed it):
-    // a set its premises empty is an Error proof, which fails those premises (ValidateConstraintEnvironments, FailPremise; R7-C3 gate 2),
-    // so a chain that admits no case has one; null is a broken contract.
-    private PremiseFailure? EmptyingEnvironment(BindingScope? scope)
-    {
-        for (var current = scope; current is not null; current = current.Parent)
-        {
-            if (current.Constraints?.FailedPremise is { } failed)
-            {
-                return failed;
-            }
-        }
-
-        return null;
-    }
-
-    // The Semantics cases of a body: the product of the admitted sets of the binders in its scope, 0 when one admits none.
+    // The Semantics cases of a body: the product of the cases that the binders in its scope give (BodyCases).
     private long CaseCount(Koto body)
     {
         var binders = this.caseBinders ??= new();
@@ -224,7 +204,7 @@ public sealed partial class Binding
     // nor a borrow, by the other (PairBinder.Other), a binder without one excluded: each case within them (BorrowPattern.Next) is one pattern. A binder of one kind
     // alone (a borrow: slots of Condition None; `owner` or `raw`: no slot) adds none. None
     // for no definition: a read that is one Origin in every case has the one case-free judgment, under its slot's Condition (StaticOrigin;
-    // 8.1.2, 15.6.5). Null outside 1..CaseBound cases, where CheckCaseBound fails the definition: no case is
+    // 8.1.2, 15.6.5). Null beyond CaseBound cases, where CheckCaseBound fails the definition: no case is
     // analyzed, and the judgment rests on what it published (NoCaseCause). Within the bound there are at most 64 patterns.
     private BorrowPattern? VaryingBinders(Koto at) => this.ViewPatterns(Definition(at), [])?.Varying;
 
@@ -233,8 +213,8 @@ public sealed partial class Binding
     // the Semantics given alone (none for `owner`), and the numbers Varying, so the patterns are Cases.Fixed | f for each f within what the cases
     // may have beside it (RegionCases.Beside, BorrowPattern.Next). A number is taken only where the binder's set in the definition's scope tells it
     // apart, not by the binder's own (PairBinder.Numbers), which a member may narrow. A view's binder of no definition the region belongs to is not
-    // read (by target). A node in the definition may stand for it: its scope has the same pair binders (PairBinders). (Every, None) for no definition; null outside
-    // 1..CaseBound cases, as VaryingBinders: no case is analyzed, so no pattern. Read by Retention (AddRegionMeet).
+    // read (by target). A node in the definition may stand for it: its scope has the same pair binders (PairBinders). (Every, None) for no definition; null beyond
+    // CaseBound cases, as VaryingBinders: no case is analyzed, so no pattern. Read by Retention (AddRegionMeet).
     private (RegionCases Cases, BorrowPattern Varying)? ViewPatterns(Koto? definition, ReadOnlySpan<PairCase> view)
     {
         if (definition is null)
@@ -246,7 +226,7 @@ public sealed partial class Binding
         try
         {
             this.PairBinders(definition, binders);
-            if (PairBinder.CaseProduct(binders) is <= 0 or > PairBinder.CaseBound)
+            if (PairBinder.CaseProduct(binders) > PairBinder.CaseBound)
             {
                 return null;
             }
@@ -271,20 +251,13 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.15.2, 8.3.4, 23.1.2: what a judgment in `scope` that reads a region of `definition`, which has no analyzed case (VaryingBinders
-    // null), rests on, as published, the proof channel's cause (ReadVerdict): the environment that emptied a set on the judgment's scope
-    // chain (EmptyingEnvironment), else the definition's failure: its CaseLimit, a Resource record whose dependent the use becomes
-    // (ProofRestsOnLimit), when CheckCaseBound ran, else the earlier failure that kept it from running (a repeated Signature). A judgment
-    // that precedes the bound (a constant that a header's length names) demands it, decided once, so the definition has a failure here, never
-    // a cause-less Error. The one remaining gap: an emptied set demanded before SettlePremiseFailures fails the definition with
-    // InternalInvariant_Kd in CheckCaseBound, which such a constant in a struct whose clauses empty a pair binder's set reaches (PLAN G1740).
-    private PremiseFailure NoCaseCause(Koto definition, BindingScope scope)
+    // SPEC 8.15.2, 23.1.2: what a judgment that reads a region of `definition`, which has no analyzed case (VaryingBinders null), rests on, as
+    // published, the proof channel's cause (ReadVerdict): the definition's failure: its CaseLimit, a Resource record whose dependent the use
+    // becomes (ProofRestsOnLimit), when CheckCaseBound ran, else the earlier failure that kept it from running (a repeated Signature). A
+    // judgment that precedes the bound (a constant that a header's length names) demands it, decided once, so the definition has a failure
+    // here, never a cause-less Error.
+    private PremiseFailure NoCaseCause(Koto definition)
     {
-        if (this.EmptyingEnvironment(scope) is { } emptied)
-        {
-            return emptied;
-        }
-
         if (this.RecordedFailure(definition) == BindingRequirement.None)
         {
             this.CheckCaseBound(definition);

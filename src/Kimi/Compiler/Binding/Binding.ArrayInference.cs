@@ -144,7 +144,7 @@ public sealed partial class Binding
                 {
                     complete = false;
                 }
-                else if (!this.FitsStructuralPartAt(actual, expected.Components[0], literal.Elements[i], scope, out var misfit, out _))
+                else if (!this.FitsStructuralPartAt(actual, expected.Components[0], literal.Elements[i], scope, out var misfit))
                 {
                     this.FailMismatch(literal.Elements[i], literal.Elements[i], actual, expected.Components[0], misfit);
                     complete = false;
@@ -482,7 +482,7 @@ public sealed partial class Binding
 
         var expectation = this.ArrayAnnotationExpectation(shape, scope);
         var target = source is LabeledKoto label ? label.Target : source;
-        if (expectation is null && shape is FixedArrayTypeKoto && target is IfKoto or MatchKoto or DoKoto or LoopKoto)
+        if (expectation is null && shape is FixedArrayTypeKoto && target is IfKoto or MatchKoto or BlockExpressionKoto or LoopKoto)
         {
             // Preserve written dimensions through result-producing syntax even when its leaf Type is a hole. Result
             // inference gathers the same array evidence after Pattern bindings exist, then fits the ordinary bodies.

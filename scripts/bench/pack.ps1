@@ -5,7 +5,7 @@ param([Parameter(Mandatory)] [string] $To, [string] $Key = "$HOME/.ssh/bench.pub
 $ErrorActionPreference = 'Stop'
 if (-not (Test-Path $Key)) { throw "no public key $Key; make it with: ssh-keygen -t ed25519 -f `"$HOME\.ssh\bench`"" }
 $dotnet = Split-Path (Get-Command dotnet).Source
-$runtime = Get-ChildItem "$dotnet/shared/Microsoft.NETCore.App" -Filter '10.0.*' | Sort-Object { [version]$_.Name } | Select-Object -Last 1 # The compiler's and the harness's.
+$runtime = Get-ChildItem "$dotnet/shared/Microsoft.NETCore.App" -Filter '11.0.*' | Sort-Object { [version]$_.Name } | Select-Object -Last 1 # The compiler's and the harness's.
 $null = New-Item -ItemType Directory "$To/dotnet" -Force
 foreach ($pair in @($PSHOME, 'pwsh'), @("$dotnet/host", 'dotnet/host'), @($runtime.FullName, "dotnet/shared/Microsoft.NETCore.App/$($runtime.Name)")) {
     $null = robocopy $pair[0] "$To/$($pair[1])" /MIR

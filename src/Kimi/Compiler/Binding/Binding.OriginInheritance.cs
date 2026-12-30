@@ -49,7 +49,7 @@ public sealed partial class Binding
     // original's names, the name is a mark in the contract that its header restates (InInheritedContract): an Origin of the header that says nothing, since the
     // header is bound first for its structure, which finds the original (8.13.1, 6.4.2). Anywhere else the contract was never inherited, so the name
     // rests on the header. The mark's atom is the inherited one (InheritOrigins takes it by name): what the first binding files outside the nodes
-    // (projectionUses, writtenProjections, SupplyUse) stays and is read at the end, so a new atom there would leave a use of an Origin that nothing states.
+    // (projectionUses, writtenProjections) stays and is read at the end, so a new atom there would leave a use of an Origin that nothing states.
     private BoundOrigin? UnboundOrigin(string name, Koto use, BindingScope scope, out Koto? resting)
     {
         resting = null;
@@ -409,28 +409,15 @@ public sealed partial class Binding
                 valid &= failed is not null;
             }
 
-            var projections = originalDeclaration is null ? default : originalDeclaration.ContractProjections;
-            var subjects = this.RentTypes(projections.Length);
-            try
+            foreach (var (subject, contract) in originalDeclaration is null ? default : originalDeclaration.ContractProjections)
             {
-                var bound = 0;
-                foreach (var (subject, contract) in projections)
+                // The subject and the Contract's reference, each at the Origins that the original's lines gave it and then in this header's terms.
+                var stated = contract.Type is not { } reference ? contract :
+                    BindContractType(this.RewriteOrigins(reference, originalDeclaration!)) is { } mapped ? this.BoundContractReference(this.types.Unrested(mapped)) : null;
+                if (stated is not null && BindContractType(this.RewriteOrigins(subject, originalDeclaration!)) is { } inherited)
                 {
-                    // The subject and the Contract's reference, each at the Origins that the original's lines gave it and then in this header's terms.
-                    var stated = contract.Type is not { } reference ? contract :
-                        BindContractType(this.RewriteOrigins(reference, originalDeclaration!)) is { } mapped ? this.BoundContractReference(this.types.Unrested(mapped)) : null;
-                    if (stated is not null && BindContractType(this.RewriteOrigins(subject, originalDeclaration!)) is { } inherited)
-                    {
-                        this.writtenProjections.Add((function, inherited, stated, function)); // Stated as the header's (StatesPremise).
-                        subjects[bound++] = inherited;
-                    }
+                    this.writtenProjections.Add((function, inherited, stated, function)); // Stated as the header's (StatesPremise).
                 }
-
-                forming.Restated = bound == 0 ? null : this.SignatureType(subjects.AsSpan(0, bound), null);
-            }
-            finally
-            {
-                this.typeScratch.Return(subjects, clearArray: true);
             }
 
             forming.State = 1; // An omitted slot is pending, as in a declaration with clauses.

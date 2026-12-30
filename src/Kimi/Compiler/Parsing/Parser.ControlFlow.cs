@@ -26,7 +26,9 @@ public static partial class Parser
         while (true)
         {
             var condition = ParseHeaderExpression(ref reader);
-            var body = ParseRequiredBody(ref reader, true);
+            var region = reader.EnterIfBody();
+            var body = ParseRequiredBody(ref reader);
+            reader.RestoreRegion(region);
             branches.Add(new ConditionalBranchKoto(condition, body));
             end = body.Span.End;
 
@@ -41,7 +43,9 @@ public static partial class Parser
                 continue;
             }
 
-            elseBody = ParseRequiredBody(ref reader, true);
+            region = reader.EnterIfBody();
+            elseBody = ParseRequiredBody(ref reader);
+            reader.RestoreRegion(region);
             end = elseBody.Span.End;
             break;
         }
@@ -410,11 +414,12 @@ public static partial class Parser
         }
     }
 
-    private static DoKoto ParseDoExpression(ref TokenReader reader)
+    private static BlockExpressionKoto ParseBlockExpression(ref TokenReader reader)
     {
         var token = reader.Read();
         var body = ParseRequiredBody(ref reader);
-        return new DoKoto(ref reader, SourceSpan.FromBounds(token.Span.Start, body.Span.End), body);
+        var span = SourceSpan.FromBounds(token.Span.Start, body.Span.End);
+        return token.Kind == TokenKind.Do ? new DoKoto(ref reader, span, body) : new UnsafeBlockKoto(ref reader, span, body);
     }
 
     private static bool IsLabelPrefix(ref TokenReader reader)

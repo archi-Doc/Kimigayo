@@ -53,7 +53,7 @@ public sealed partial class Binding
         this.fittedSources.Clear();
         foreach (var source in this.resultContexts.TryGetValue(function, out var context) ? context.Sources : [])
         {
-            this.fittedSources.Add(source is { CarriesAnyOrigin: true } ? this.FittedSource(source, body, inferred) : null);
+            this.fittedSources.Add(source is { CarriesOrigin: true } ? this.FittedSource(source, body, inferred) : null);
         }
 
         var (type, query) = (resolved, this.rewrittenParts.Begin(this.storageVersion));
@@ -93,7 +93,7 @@ public sealed partial class Binding
     private RegionBounds StandingBounds(BoundType type, ExecutableBody body)
     {
         var bounds = default(RegionBounds);
-        if (!type.CarriesAnyOrigin)
+        if (!type.CarriesOrigin)
         {
             return bounds;
         }
@@ -143,7 +143,7 @@ public sealed partial class Binding
 
     private BoundType PublishedParts(FunctionKoto function, ExecutableBody body, BoundType type, uint query)
     {
-        if (!type.CarriesAnyOrigin)
+        if (!type.CarriesOrigin)
         {
             return type;
         }

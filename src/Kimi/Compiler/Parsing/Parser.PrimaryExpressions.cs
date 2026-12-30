@@ -122,7 +122,8 @@ public static partial class Parser
                 return ParseLoopExpression(ref reader);
 
             case TokenKind.Do:
-                return ParseDoExpression(ref reader);
+            case TokenKind.Unsafe:
+                return ParseBlockExpression(ref reader);
 
             case TokenKind.Return:
             case TokenKind.Exit:
@@ -173,7 +174,6 @@ public static partial class Parser
     private static Koto ParseInterpolatedString(ref TokenReader reader)
     {
         var token = reader.Read();
-        var context = reader.TakeContext();
         var text = reader.GetSpan(token);
         var segments = new List<StringLiteralKoto>();
         var expressions = new List<Koto>();
@@ -239,7 +239,6 @@ public static partial class Parser
         var trailing = new StringLiteralKoto(ref reader, new SourceSpan(token.Span.Start + segmentStart, text.Length - 1 - segmentStart));
         _ = trailing.Literal;
         segments.Add(trailing);
-        reader.RestoreContext(context);
         return new InterpolatedStringKoto(ref reader, token.Span, segments.ToArray(), expressions.ToArray());
     }
 

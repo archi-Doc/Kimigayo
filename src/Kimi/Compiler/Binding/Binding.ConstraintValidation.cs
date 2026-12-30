@@ -19,10 +19,11 @@ public sealed partial class Binding
     // being verified), read by ResolveConformance alone: inside them a conformance limited by OCC-X stays Unknown.
     private int conformanceChecks;
 
-    // SPEC 23.1.2: the declaration whose own validation step runs (ValidateConstraintEnvironments), when it entered the step without a
-    // failure. A failure the step records against it (a direction contradiction, a premise error, a proof's) is no failed context for the
-    // step's own other checks, a self-read being no failed input; the context fails for every later check (DeclarationFailed).
-    private Koto? validationStep;
+    // SPEC 23.1.2: the part of a program whose own judgment runs: the declaration whose validation step runs (ValidateConstraintEnvironment),
+    // when it entered the step without a failure, or a written projection (ProveProjection). No declaration that it is or stands in is a
+    // failed input of it: neither the declaration's failure (DeclarationFailed) nor a failed premise that does not speak to what is asked
+    // (DropOwnFailure).
+    private Koto? judgedPart;
 
     // FailedWrittenType's child walk, made once (FailedWrittenChild).
     private FailedWrittenChild? failedWrittenChild;
@@ -48,7 +49,8 @@ public sealed partial class Binding
     /// Computes the admitted set of a Semantics binding from every available premise on it (SPEC 8.3):
     /// names and categories contribute their members, and/or/not intersect, unite and complement,
     /// separate clauses intersect, and no premise admits all nine Semantics. An Invalid environment's Semantics premises stay premises
-    /// (a failed clause's fact is an Error, never a Semantics premise), so None is the 8.3.4 Error: the binder admits no case.
+    /// (a failed clause's fact is an Error, never a Semantics premise). None admits no case: no error alone (8.3.4), and the Error of each
+    /// requirement on the Semantics that is obtained directly (JudgeFacts) or asked over it.
     /// </summary>
     /// <param name="whole">The pair's whole Type.</param>
     /// <param name="scope">The scope whose premises apply.</param>
@@ -74,6 +76,17 @@ public sealed partial class Binding
 
         return admitted;
     }
+
+    /// <summary>Gets the Semantics cases that a pair binder gives a body (SPEC 8.15.2): its admitted set, or each of the nine where the premises leave the
+    /// set empty, so a body always has cases. Whoever lists cases reads it; whoever asks a requirement on the Semantics reads the set
+    /// (<see cref="AdmittedSemantics"/>), whose emptiness is the Error of what it asks (8.3.4).</summary>
+    /// <param name="whole">The pair's whole Type.</param>
+    /// <param name="scope">The scope whose premises apply.</param>
+    /// <returns>The cases, never None.</returns>
+    internal SemanticsMask BodyCases(BoundType whole, BindingScope scope)
+        => CasesOf(this.AdmittedSemantics(whole, scope));
+
+    private static SemanticsMask CasesOf(SemanticsMask admitted) => admitted == SemanticsMask.None ? SemanticsMask.All : admitted;
 
     /// <summary>Tests whether a constraint speaks only about the Semantics of <paramref name="whole"/>; other premises never restrict its admitted set (SPEC 8.3).</summary>
     private static bool SemanticsPremise(BoundConstraint constraint, BoundType whole)
@@ -120,10 +133,7 @@ public sealed partial class Binding
     {
         if ((FunctionSignatureOwner(use) ?? SpecializedBy(use) ?? PropertySignatureOwner(use)) is { } signature)
         {
-            // SPEC 8.13.2, 15.6.1: a header that restates its original's contract is judged in every scope: what it writes, a specialization's Type
-            // arguments included, is proven from the original's contract (CheckProjectionInputs). No other function of a document's scope or a body is
-            // (PLAN G3020).
-            return signature is FunctionKoto { InheritsContract: false } function && !HasApiSignature(function) ? null : signature;
+            return signature;
         }
 
         var node = use;
@@ -253,7 +263,8 @@ public sealed partial class Binding
     // used or not. Unknown (an abstract Self too) is left to the uses' proofs, and an Error rests on another record. All are asked before one is
     // recorded, so no order of the declarations decides. Once in a pass: a Contract has one rank (HeaderRank). The error is one of the scope's
     // identity premise errors (identityRecorded), recorded beside those of its classes, so the Contract keeps its context
-    // (KeepsPremiseErrorContext): its step, which comes later, judges its other premises as in a valid view.
+    // (KeepsPremiseErrorContext): its step, which comes later, judges its other premises as in a valid view. `Self is C` is its failed premise,
+    // so what asks it in the Contract rests on that record (SpokenVerdict).
     private void JudgeContractSelves(BindingMode mode)
     {
         List<BindingScope>? refuted = null;
@@ -277,6 +288,9 @@ public sealed partial class Binding
             _ = this.RecordIdentityPremiseError(refuted[i], mode);
             _ = this.identityRecorded.TryAdd(refuted[i], (this.RecordedFailure(owner) == BindingRequirement.None, false, null, (this.identityClauses.Count, 0)));
             this.RecordConstraint(owner, BindingRequirement.InvalidConstraint, [], BindingState.Invalid);
+            var self = this.Proposition(this.ContractSelfType(HirTables.Symbol(owner)!), HirTables.Symbol(owner)!);
+            _ = this.AddConstraintFact(refuted[i].Constraints!, self);
+            _ = this.FailPremise(refuted[i].Constraints!, self, owner);
             this.CloseQuerySite(site);
         }
     }
@@ -321,10 +335,10 @@ public sealed partial class Binding
         // SPEC 23.1.2 (F's C2 rulings 320, 324): the direction contradictions and the identity premise error (each recorded once per pass:
         // the direction's record, identityRecorded; SPEC 8.2.3, e2-7 R3.2: its one recorder) and the facts'
         // proofs are independent: all are judged on the premises as the step found them, none reading a failure this step records against
-        // the owner as its failed context (validationStep). The contradictions then fail their pairs' own premises alone
+        // the owner as its failed context (judgedPart). The contradictions then fail their pairs' own premises alone
         // (FailDirectionPairs); their report site keeps a member from reporting them again (MetInParent), so every check reading no premise
         // of a pair is judged.
-        this.validationStep = this.RecordedFailure(scope.Owner) == BindingRequirement.None ? scope.Owner : null;
+        this.judgedPart = this.RecordedFailure(scope.Owner) == BindingRequirement.None ? scope.Owner : null;
         var state = HirTables.State(scope.Owner);
         var contradictions = this.ValidateArithmeticDirections(scope);
         // PLAN G651 a2 (F2, BU-161; IMPL 21.3.2): the identity classes form in a site frame at the owner, the record's node, where none
@@ -350,8 +364,8 @@ public sealed partial class Binding
             changed |= this.FailDirectionPairs(contradictions, scope);
         }
 
-        changed |= state != HirTables.State(scope.Owner); // a direction's record, or the limit a judgment's walk reached (RefuseCut)
-        this.validationStep = null;
+        changed |= state != HirTables.State(scope.Owner); // a direction's record, or a limit that a judgment reached (ReadIdentityLimit)
+        this.judgedPart = null;
         return changed;
     }
 
@@ -360,6 +374,9 @@ public sealed partial class Binding
     // failed clause that an Error premise is (G1418 r7), or the failed input its proof read (the cause channel). So the premise error is
     // derived exactly when every premise in error rests on another record (BindingReport.Add). A clause is a cause and never a part: the
     // owner keeps its context (KeepsPremiseErrorContext). A premise of the scope's own environment fails with its Error (FailPremise).
+    // A premise stands to be judged where the declaration obtains it directly (SPEC 8.2.3; the owner's O-1255 (A)): it is written, or a Contract
+    // that a written one names states it (Obtains). One farther away is an Error where a judgment asks both polarities; a class of identical Types
+    // reads the positive rows alone, so such an identity used unasked is accepted (UNSETTLED_CODE: no Type meets both sides, nothing calls it).
     // Whether one failed.
     private bool JudgeFacts(BindingScope scope, ConstraintEnvironment environment, ConstraintEnvironment facts, BindingMode mode, ref bool changed)
     {
@@ -367,6 +384,11 @@ public sealed partial class Binding
         var failed = false;
         foreach (var fact in facts.Facts)
         {
+            if (!facts.Obtains(fact))
+            {
+                continue;
+            }
+
             if (facts.IsFailed(fact) || this.DerivedFailure(facts, fact) is not null)
             {
                 continue; // The premise's own judgment ran once; its state is Failed (here, or at its origin: ruling 282).
@@ -401,22 +423,34 @@ public sealed partial class Binding
         return failed;
     }
 
-    // SPEC 8.3.4 (F's C2/C3 rulings 332, 333): the owner of the environment whose premises, with its enclosing scopes', empty a pair's
-    // admitted set: the outermost such scope on the chain, whose own Semantics premise the validation step proves Error (JudgeFacts), the
-    // Error's one record; null when the chain admits a case. Read before that proof runs, where EmptyingEnvironment's FailedPremise is
-    // not yet written (RecordIdentityPremiseError's RecordErrorGroups); an error path only.
+    // SPEC 8.3.4 (F's C2/C3 rulings 332, 333): the owner of the premises that empty a pair's admitted set and are an Error there: of the declarations on the chain
+    // whose premises, with their enclosing scopes' (AdmittedSemantics only narrows inward), leave it empty, the outermost one that obtains a premise on it
+    // directly, its own or an enclosing one's, which JudgeFacts then proves Error, the set's one record; null where the chain admits a case, or where nothing
+    // that it obtains asks, so that who asks has the record. Read before that proof runs too (RecordErrorGroups, a definition's bound that a header
+    // demands), so a reader names it whatever its state is now; an error path only.
     private Koto? EmptyingOwner(BindingScope scope, BoundType whole)
     {
         Koto? owner = null;
-        for (var current = scope; current is not null; current = current.Parent)
+        for (var current = scope; current is not null && (current.Constraints is null || this.AdmittedSemantics(whole, current) == SemanticsMask.None); current = current.Parent)
         {
-            if (current.Constraints is not null && this.AdmittedSemantics(whole, current) == SemanticsMask.None)
+            if (current.Constraints is not null && ReferenceEquals(this.scopes.GetValueOrDefault(current.Owner), current) && Obtains(current))
             {
                 owner = current.Owner;
             }
         }
 
         return owner;
+
+        bool Obtains(BindingScope? at)
+        {
+            var obtained = false;
+            for (; !obtained && at is not null; at = at.Parent)
+            {
+                obtained = at.Constraints is { } environment && environment.Facts.Any(fact => SemanticsPremise(fact, whole) && environment.Obtains(fact));
+            }
+
+            return obtained;
+        }
     }
 
     private void ValidateDeclarationProjectionInputs(BindingMode mode)
@@ -482,7 +516,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (proof != ConstraintProof.Error)
+            if (proof != ConstraintProof.Error || this.RestsOnCycleOf(declaration))
             {
                 this.EndSite(frame);
                 continue;
@@ -495,22 +529,26 @@ public sealed partial class Binding
     }
 
     // A declaration's projection input `proof` in its frame: the declaration's requirement, what it gives the declaration's environment at
-    // Final (FailInput) and, for a conditional conformance, the block's member applicability. True when a state or a premise changed.
-    private bool RecordDeclarationInput((Koto Use, BoundType Type, BindingSymbol Contract) use, Koto declaration, ConstraintProof proof, BindingMode mode, QuerySite frame)
+    // Final (FailInput) and, for a conditional conformance, the block's member applicability. A failed premise rests on the
+    // declaration's record (FailPremise), so a part that failed its own clause (JudgeOccurrence) gives the declaration one also where the
+    // conformance itself is proven. True when a state or a premise changed.
+    private bool RecordDeclarationInput((Koto Use, BoundType Type, BindingSymbol Contract, bool Proven) use, Koto declaration, ConstraintProof proof, BindingMode mode, QuerySite frame)
     {
         var state = HirTables.State(declaration);
+        var given = proof == ConstraintProof.Error && this.RestsOnCycleOf(declaration) ? ConstraintProof.Unknown : proof;
         bool failed;
-        if (proof != ConstraintProof.Proven && (this.failedSignaturePartVisitor ??= new(this)).Find(use.Use, static (binding, node) => binding.HasFailureCauses(node)) is { } part)
+        if ((proof != ConstraintProof.Proven || (this.PremiseClause(use.Use, declaration) is { } clause && HirTables.Constraint(clause) is { } premise && this.ConstraintScope(clause).Constraints?.IsFailed(premise) == true)) &&
+            (this.failedSignaturePartVisitor ??= new(this)).Find(use.Use, static (binding, node) => binding.FailsAsOccurrence(node) || binding.HasFailureCauses(node)) is { } part)
         {
             this.EndSite(frame);
-            failed = this.RequireOutcome(declaration, proof, mode, part); // The use's part, judged on its own, states the same requirement.
+            failed = this.RequireOutcome(declaration, proof == ConstraintProof.Proven ? ConstraintProof.Refuted : proof, mode, part); // The use's part, judged on its own, states the same requirement.
         }
         else
         {
             failed = this.RequireConstraintInFrame(declaration, proof, mode, frame);
         }
 
-        var changed = mode == BindingMode.Final && this.FailInput(use, declaration, proof);
+        var changed = mode == BindingMode.Final && this.FailInput(use, declaration, given);
         if (declaration.Parent is SyntaxFormKoto { Akind: KotoKind.ConditionalConformance } conditional)
         {
             if (failed)
@@ -529,7 +567,7 @@ public sealed partial class Binding
     // at Final. An Error (a failed fact) fails the premise clause it lies in. An Unknown is the declaration's own requirement: it fails no
     // premise and is named (NameUnprovenInput), so a judgment whose proof reads that input rests on the declaration's record and every
     // other judgment is in the remainder. A Refuted input gives nothing beyond its record. True when a premise newly failed.
-    private bool FailInput((Koto Use, BoundType Type, BindingSymbol Contract) use, Koto declaration, ConstraintProof proof)
+    private bool FailInput((Koto Use, BoundType Type, BindingSymbol Contract, bool Proven) use, Koto declaration, ConstraintProof proof)
     {
         if (proof is ConstraintProof.Proven or ConstraintProof.Refuted || !this.scopes.TryGetValue(declaration, out var premises) ||
             premises.Constraints is not { } environment)
@@ -546,6 +584,22 @@ public sealed partial class Binding
 
         return this.PremiseClause(use.Use, declaration) is { } clause && HirTables.Constraint(clause) is { } premise && this.FailPremise(environment, premise, declaration);
     }
+
+    // Whether a node stands in a clause, below its declaration, that a cycle refused.
+    private bool StandsInCycle(Koto node)
+    {
+        var current = node.Parent;
+        while (current is not null and not DeclarationContainerKoto && this.RecordedFailure(current) != BindingRequirement.Cycle)
+        {
+            current = current.Parent;
+        }
+
+        return current is not null and not DeclarationContainerKoto;
+    }
+
+    // Whether an input's Error rests on the cycle that `declaration` itself forms, which fails no premise of it (FailRecursive): what the input
+    // misses is the declaration's requirement, as an Unknown one is, and no failed fact.
+    private bool RestsOnCycleOf(Koto declaration) => ReferenceEquals(this.failedCause?.Use, declaration) && this.RecordedFailure(declaration) == BindingRequirement.Cycle;
 
     // The premise clause of `declaration` a node lies in, if any (a projection use in a premise's side).
     private IsKoto? PremiseClause(Koto node, Koto declaration)
@@ -598,18 +652,20 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.6.1: what the subject of a projection that fixes an associated Type needs is the conformance's (PublishConformanceConditions), where the
-    // projection counts (OutsideRoot), whoever writes the clause; the subject's Constraints are judged where it is written.
-    private ConstraintProof CheckProjectionInputs((Koto Use, BoundType Type, BindingSymbol Contract) use, QuerySite site)
-    {
-        var scope = this.ConstraintScope(use.Use);
-        var published = OutsideRoot(use.Use) is { } root && FormationEnd(root).Parent is IsKoto { IsAssociatedConstraint: true } clause &&
-            HirTables.Constraint(clause)?.Kind == ConstraintKind.TypeIdentity;
+    // SPEC 8.2.3: that the subject of a projection has the Contract. What the subject itself needs, its Constraints and its Origin relations, is owed
+    // where it is written, as any written Type's (JudgeOccurrence, StateDomains, DeclarationTypeRoot, AddTypeClauseObligations).
+    private ConstraintProof CheckProjectionInputs((Koto Use, BoundType Type, BindingSymbol Contract, bool Proven) use, QuerySite site)
+        => use.Proven ? ConstraintProof.Proven : this.ProveProjection(use.Use, this.CompletedSubject(use.Use, use.Type), this.CompletedContract(use.Use, use.Contract), site);
 
-        // SPEC 8.13.2, 15.6.1: a header that restates its original's contract is proven from that contract.
-        var subject = this.CompletedSubject(use.Use, use.Type);
-        this.BeginProof(site); // One judgment: an Unknown that a failed input leaves open rests on its record (EndProof).
-        return this.EndProof(CombineProof(published ? ConstraintProof.Proven : this.CheckTypeConstraints(subject, scope, site, this.RestatedBy(ProjectionDeclarationOwner(use.Use))), this.ProveConformance(subject, this.CompletedContract(use.Use, use.Contract), scope, site), true));
+    // SPEC 8.5.1, 23.1.2: that the subject of a written projection has the Contract it names. The projection is a part of each declaration that
+    // it stands in (judgedPart), so none of their failures is an input of this proof: `U.(C).X` without `U is C` is reported beside another
+    // clause of its function that failed. A base clause that is a cycle by what it names (InheritsItself) is refused for the projection itself, which rests on it.
+    private ConstraintProof ProveProjection(Koto use, BoundType type, BindingSymbol contract, QuerySite site)
+    {
+        this.judgedPart = this.StandsInCycle(use) ? null : use;
+        var proof = this.ProveConstraint(type, contract, this.ConstraintScope(use), site);
+        this.judgedPart = null;
+        return proof;
     }
 
     private void ValidateClosedTypeConstraints(BindingMode mode)
@@ -765,6 +821,18 @@ public sealed partial class Binding
         var read = this.RegionValuesAt(type, use); // SPEC 15.3.6, 15.4.4: its Origins read at the use, a `let` region as its value.
         Span<BoundOrigin> single = [BoundOrigin.Static];
         var result = this.CheckConstraints(container.ConstraintNodes, new CallSubstitution(container, (BoundType[])type.Components, origins: OccurrenceOrigins(read, single)), scope, use);
+        if (result != ConstraintProof.Proven && ProjectionPath(written) is { Parent: MemberAccessKoto projection } path &&
+            HirTables.Symbol(projection)?.Kind == BindingSymbolKind.AssociatedType && HirTables.TypeOf(path) is { } self &&
+            this.ProveProjection(projection, self, this.BoundContractReference(type), use) == ConstraintProof.Proven)
+        {
+            result = ConstraintProof.Proven; // SPEC 8.5.2, 8.3.2: a projection's evidence proves its Contract's Constraints, which are not queried again.
+        }
+
+        if (result == ConstraintProof.Unknown && written.Parent is IsKoto stating && HirTables.Constraint(stating) is { } stated && this.FailedClauseRead(stating, stated) is { } refused)
+        {
+            result = this.JoinOrSettle(ConstraintProof.Error, refused, null); // SPEC 8.3.2: the clause itself supplies what its reference requires, but it is refused.
+        }
+
         if (this.EndAnswer(mark, result) && !this.conformancesDecided)
         {
             this.judgedOccurrences.Set(node, false);
@@ -952,8 +1020,7 @@ public sealed partial class Binding
     // reader rests on: the part it rests on itself, or the node.
     private Koto? FailedPart(Koto type)
     {
-        this.JudgeOccurrence(type, this.capabilityMode); // The occurrence's one judgment, demanded by its first reader.
-        if (this.RecordedState(type) == BindingState.Invalid)
+        if (this.FailsAsOccurrence(type))
         {
             return this.UnresolvedPart(type) ?? type;
         }
@@ -967,6 +1034,13 @@ public sealed partial class Binding
         }
 
         return null;
+    }
+
+    // Whether the written Type `node` failed, its own judgment demanded first (JudgeOccurrence).
+    private bool FailsAsOccurrence(Koto node)
+    {
+        this.JudgeOccurrence(node, this.capabilityMode);
+        return this.RecordedState(node) == BindingState.Invalid;
     }
 
     // SPEC 23.1.2: an unproven Definition obligation records its Language cause, a missing slot, with the binder's admitted set as its
@@ -1277,15 +1351,8 @@ public sealed partial class Binding
 
         // SPEC 8.1.1, 8.1.2: every admitted Semantics of `s` must form a valid Type with `U`; object-family bindings additionally need `U`
         // to be an Object Target.
-        // An empty set is the 8.3.4 Error of the environment that emptied it, its one record (ValidateConstraintEnvironments): no case
-        // forms here, so the occurrence has no cause of its own.
-        admitted = this.AdmittedSemantics(whole, scope);
+        admitted = this.BodyCases(whole, scope);
         const SemanticsMask objectFamily = SemanticsMask.Object | SemanticsMask.ObjectBorrow;
-        if (admitted == SemanticsMask.None)
-        {
-            return TypeRoleCause.None;
-        }
-
         var causes = TypeRoleCause.None;
         if (application.OriginExpression is not null || (applied.Kind == BoundTypeKind.SemanticsApplication && applied.Origin is not null))
         {
@@ -1326,7 +1393,7 @@ public sealed partial class Binding
                 return type.Symbol?.ObjectPayloadOptOut is null;
             }
 
-            if (this.RequestCapability(type, this.Library.ObjectPayload, scope, site) == ConstraintProof.Proven)
+            if (this.ProveConstraint(type, this.Library.ObjectPayload, scope, site) == ConstraintProof.Proven)
             {
                 return true;
             }
@@ -1342,7 +1409,7 @@ public sealed partial class Binding
             // SPEC 8.1.1, 8.5.1: only a pair's target needs evidence; an associated Type denotes a complete Type, as every other one does.
             return true;
         }
-        else if (this.RequestCapability(type, this.Library.ObjectPayload, scope, site) == ConstraintProof.Proven)
+        else if (this.ProveConstraint(type, this.Library.ObjectPayload, scope, site) == ConstraintProof.Proven)
         {
             // SPEC 8.7.3: ObjectPayload proves the pair's target a complete owner value Type.
             return true;
@@ -1361,7 +1428,7 @@ public sealed partial class Binding
 
             foreach (var fact in environment.Facts)
             {
-                if (fact.Kind == ConstraintKind.TypeIdentity && this.FactStates(fact, type, out var stated) && stated is { } required && required.Kind is not (BoundTypeKind.Parameter or BoundTypeKind.TargetProjection or BoundTypeKind.AssociatedProjection or BoundTypeKind.SemanticsApplication) && (!objectTarget || (required.Kind is BoundTypeKind.Nominal or BoundTypeKind.Constructed && required.Symbol?.Declaration is StructKoto or EnumKoto && required.Symbol.ObjectPayloadOptOut is null)) && this.ProveConstraint(fact, scope, site) == ConstraintProof.Proven)
+                if (fact.Kind == ConstraintKind.TypeIdentity && this.FactAt(fact, type) is { RequiredType: { } required } && required.Kind is not (BoundTypeKind.Parameter or BoundTypeKind.TargetProjection or BoundTypeKind.AssociatedProjection or BoundTypeKind.SemanticsApplication) && (!objectTarget || (required.Kind is BoundTypeKind.Nominal or BoundTypeKind.Constructed && required.Symbol?.Declaration is StructKoto or EnumKoto && required.Symbol.ObjectPayloadOptOut is null)) && this.ProveConstraint(fact, scope, site) == ConstraintProof.Proven)
                 {
                     return true;
                 }

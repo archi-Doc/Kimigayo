@@ -77,13 +77,12 @@ internal enum HirOp : byte
     Loop,
     While,
     For,
-    Do,
+    Do, // do, unsafe.
     Jump, // return, exit, yield.
     Continue,
     Try,
     Require,
     Defer,
-    Unsafe,
     Discard,
     NoInit,
     TestVerification,
@@ -212,8 +211,9 @@ internal enum HirAcquire : byte
 /// handle layer as a Deref, a pair layer as a PairLayer) that its consumer follows implicitly before it projects or borrows the node.</summary>
 /// <param name="Kind">The form of the node's Place.</param>
 /// <param name="Layers">The layers its consumer follows: of a stored Field's, a Tuple element's, a sequence metadata's or a built-in
-/// element's receiver down to the projected value, and the pair layers Binding follows at a receiver or Subject (SPEC 7.3, 15.1.6). The
-/// count is exact: a Type has at most H = 8,192 layers (IMPL A.4's Type height), so it fits.</param>
+/// element's receiver down to the projected value, the pair layers Binding follows at a receiver or Subject (SPEC 7.3, 15.1.6), and the safe
+/// value-reference layers of a runtime Type test's operand down to its handle (SPEC 13.6.4). The count is exact: a Type has at most
+/// H = 8,192 layers (IMPL A.4's Type height), so it fits.</param>
 internal readonly record struct HirPlace(HirPlaceKind Kind, ushort Layers);
 
 /// <summary>The form of a node's Place (SPEC 3.4, 3.5); the closed projection kinds the MIR builder starts from. The HIR publisher alone

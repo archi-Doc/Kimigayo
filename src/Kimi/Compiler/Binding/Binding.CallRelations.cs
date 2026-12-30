@@ -167,7 +167,8 @@ public sealed partial class Binding
     // solve, SolveCallOrigins), gives the regions of `call` (OriginInference.Opened) becomes the region graph's records, before its fits and clauses are judged: a
     // value that is known in each case is published on its region (PublishCallValue), which takes the relations that the call still forms as bounds until its last
     // (FixCallRegions); of one that waits, each entry bounds the region in its cases, the evidence candidate E of every case beside its solution
-    // (RecordOpening). So do the rows of its variables' positions (OriginInference.Positions) and the clauses that made variables `static` (Statics:
+    // (RecordOpening). So do the rows of its variables' positions (OriginInference.Positions), that of a slot's variable that waits with the covariant place of the part it waits for, which counts
+    // where that part gives its region an upper bound, as the row's other side decides without one, and the clauses that made variables `static` (Statics:
     // LocalRegion.StaticClause). A candidate that opened nothing has none (its state is rented clean).
     private void RecordOpenings(Koto call, in SlotSolution solution)
     {
@@ -207,7 +208,8 @@ public sealed partial class Binding
 
         foreach (var (variable, row) in inference.Positions)
         {
-            this.JoinRow(this.CallName(inference, variable), row);
+            var waits = IsSlotVariable(variable) && inference.OpensRegion.Contains(variable);
+            this.JoinRow(this.CallName(inference, variable), waits ? row.Join(RegionRow.Of(OriginVariance.Covariant)) : row);
         }
 
         foreach (var (variable, clause) in inference.Statics)
@@ -380,7 +382,7 @@ public sealed partial class Binding
         var (start, positionStart) = (parts.Count, positions.Count);
         var walk = new RelationWalk(this, this, at, this.comparisonFacts, parts, positions, OriginPart.Everywhere);
         var (adapted, expected) = walk.Form(written, parameter, default);
-        if ((!adapted.RelatesOrigin || !expected.RelatesOrigin) && !adapted.CarriesRawOrigin && !expected.CarriesRawOrigin)
+        if (!adapted.RelatesOrigin || !expected.RelatesOrigin)
         {
             return;
         }

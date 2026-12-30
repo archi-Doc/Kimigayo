@@ -109,9 +109,8 @@ public sealed partial class Binding
             else if (node is InvocationKoto invocation && this.SelectionOf(invocation) is { } call)
             {
                 // A call's verdict at its use (VerdictUse); a synthesized call rests on its failed consumer, failed before or by this verdict.
-                // DECISIONS BU-240 (G812 ruling 159): an obligation whose premise was Unknown at a split's mark rests (CallPlan.PremiseReadsMark).
                 var consumer = this.synthesizedCalls.GetValueOrDefault(invocation);
-                if ((consumer is null || this.RecordedFailure(consumer) == BindingRequirement.None) && !call.PremiseReadsMark)
+                if (consumer is null || this.RecordedFailure(consumer) == BindingRequirement.None)
                 {
                     this.RequireCallVerdicts(node, call, mode);
                 }
@@ -121,10 +120,9 @@ public sealed partial class Binding
                     this.CompleteDependent(node, consumer);
                 }
             }
-            else if (node is InvocationKoto value && this.ValueCallOf(value) is { } itemCall && CallableCore(itemCall.CalleeType) is { Kind: BoundTypeKind.FunctionItem, Symbol: { } item })
+            else if (node is InvocationKoto value && this.ValueCallOf(value) is { } valueCall)
             {
-                this.RequireCallOriginClauses(node, itemCall, mode, item);
-                this.RequireCallTypes(node, itemCall, mode, item); // SPEC 7.7.4, 15.6.4 step 3 (PLAN G2226): its result Type, as a named call's.
+                this.RequireValueCall(node, valueCall, mode);
             }
             else if (node is IsKoto test && HirTables.RuntimeTest(test) is { } runtimeTest)
             {
@@ -232,6 +230,24 @@ public sealed partial class Binding
         if (!call.FormsNoResult)
         {
             this.RequireCallTypes(node, call, mode, call.Target);
+        }
+    }
+
+    // A value call's own verdict: a Function Item's result Type, as a named call's (SPEC 7.7.4, 15.6.4 step 3; PLAN G2226); of a callee that a
+    // premise alone makes callable (TryCallable's rows), that premise as a proposition (SPEC 8.10, 8.3.2).
+    private void RequireValueCall(Koto node, CallPlan call, BindingMode mode)
+    {
+        var scope = this.ConstraintScope(node);
+        var callee = this.CalledThrough(call.CalleeType, scope);
+        if (callee is { Kind: BoundTypeKind.FunctionItem, Symbol: { } item })
+        {
+            this.RequireCallOriginClauses(node, call, mode, item);
+            this.RequireCallTypes(node, call, mode, item);
+        }
+        else if (callee.IsAbstractType)
+        {
+            var premise = this.InternConstraint(new(ConstraintKind.Callable, callee, call.DeclaredSignature, mask: CallableReceiverMask(call.ReceiverKind)));
+            this.RequireConstraint(node, this.ProveConstraint(premise, scope, node), mode);
         }
     }
 

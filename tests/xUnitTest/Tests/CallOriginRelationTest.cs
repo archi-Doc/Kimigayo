@@ -988,13 +988,15 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
 
     // SPEC 15.4.3 rule 1, 23.1 (DECISIONS R7-M406): f's result omits its Origin, which is x's pair Origin `o`; SS's clause puts it above
     // `static`, so p's fit relates that clause, as the fit to a written Origin does. `o` is no variable of the solve (IsOwnVariable).
-    [Fact]
-    public void AFitToAPairsOriginRelatesTheClauseThatFixedIt()
+    [Theory]
+    [InlineData("struct SS {origin a}\n    a outlives static\n    public let d: ref{a}/i32\nstruct Inv<T>\n    public let f: (T) -> T\nfunc f<s/T>(x: s/T, y: Inv<s/T>) -> Option<SS>\n    s is ref\n    return .None\nfunc g<k/V>(p: k{origin q}/V, c: Inv<k{static}/V>) -> i32\n    k is ref\n    let r = f(p, c@move)\n    return 0\n", "a outlives static")]
+    [InlineData("struct Inv<T>\n    public let f: (T) -> T\nstruct Win<s/T> {origin o}\n    s is ref\n    public let e: Option<ref{o}/s/T>\nstruct Rack {origin k}\n    public let z: ref{k}/i32\n    public func hold<s/T>(self: uniq/Self, w: Option<Win<s/T>{k}>, x: s/T, y: Inv<s/T>) -> i32\n        s is ref\n        return 0\nfunc g<k/V>(b: uniq/Rack{static}, p: k{origin q}/V, c: Inv<k{static}/V>) -> i32\n    k is ref\n    return b.hold(.None, p, c@move)\n", "ref{o}/s/T")] // The clause's other end is the receiver's (G4060).
+    public void AFitToAPairsOriginRelatesTheClauseThatFixedIt(string program, string clause)
     {
-        const string source = "struct SS {origin a}\n    a outlives static\n    public let d: ref{a}/i32\nstruct Inv<T>\n    public let f: (T) -> T\nfunc f<s/T>(x: s/T, y: Inv<s/T>) -> Option<SS>\n    s is ref\n    return .None\nfunc g<k/V>(p: k{origin q}/V, c: Inv<k{static}/V>) -> i32\n    k is ref\n    let r = f(p, c@move)\n    return 0\n" + Main;
+        var source = program + Main;
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics, static x => x.Severity == DiagnosticSeverity.Error);
         Assert.Equal((nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "p"), (error.Code, Text(source, error.Span)));
-        Assert.Equal([("relation", "a outlives static")], (error.Related ?? []).Select(x => (x.Role, Text(source, x.Span))));
+        Assert.Equal([("relation", clause)], (error.Related ?? []).Select(x => (x.Role, Text(source, x.Span))));
     }
 
     // SPEC 23.1, 15.3.6 (the owner's O-835 (A)): a construction's fit to a slot that its Type's clause made `static` relates that clause,
@@ -2167,8 +2169,8 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // its one record at the result (one UnprovenOriginContract_Kd at h@move before G942). Where the call fixes its region (PLAN G1921),
     // the waiting fit holds against its value (15.3.6: `x outlives (x and y)`), so k3i, o2i, o3i, o4i and rv09 lose the second record at
     // the waiting part that SPEC does not give (rule W (2)); af1 and af1i (invalid by 7.7.4: the Closure's environment `a` is not Owned)
-    // keep SPEC's UnprovenConstraint_Kd, and the Closure's `a`, now judged against T's opened region, is the located Unsupported_Kd
-    // where UnprovenOriginRelation_Kd stood before: a Language record replaced by the limit on an invalid program, counted (DECISIONS Q13).
+    // have SPEC's UnprovenConstraint_Kd alone: the Closure's `a` is judged against T's region, which the failed call leaves open, so it rests on that
+    // record (23.1.2; DECISIONS Q13, rule W; PLAN G4065).
     [Theory]
     // k3i
     [InlineData("func keep<T>(x: Option<ref{origin c}/T>, y: ref{c}/T) -> T => $abort(\"no\")\nfunc use(p: ref/i32) -> i32\n    var a = p\n    let f = func [a] (q: ref/(ref/i32)) -> ref{q}/i32\n        return keep(.Some(a@ref), q)\n    return 0\n", "UnprovenOriginRelation_Kd@keep(.Some(a@ref), q")]
@@ -2215,12 +2217,11 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     [InlineData("func keepO<T>(x: Option<T>, y: T) -> i32\n    T is Owned\n    return 0\nfunc one() -> ref{static}/i32 => $abort(\"no\")\nfunc use(p: ref/i32) -> i32\n    return keepO(.Some(p), one())\n", "UnprovenOriginRelation_Kd@p), one())")]
     // rv09
     [InlineData("func fwr(x: Option<() -> ref{k}/i32>, y: ref{origin k}/i32) -> ref{k}/i32 => $abort(\"no\")\nfunc use(p: ref/i32, q: ref/i32) -> ref{q}/i32\n    let h: () -> ref{p}/i32 = func () => $abort(\"no\")\n    return fwr(.Some(h@move), q)\n", "UnprovenOriginRelation_Kd@fwr(.Some(h@move), q")]
-    // af1
-    [InlineData("func app<T>(g: () -> T, y: T) => ()\nfunc use(p: ref/i32, q: ref/i32) -> i32\n    let a = p\n    app(func [a] () => a, q)\n    return 0\n", "UnprovenConstraint_Kd@func [a] () => a, q)|Unsupported_Kd@a, q)")]
-    // af1i
-    [InlineData("func appr<T>(g: () -> T, y: T) -> T => $abort(\"no\")\nfunc use(p: ref/i32, q: ref/i32) -> ref{q}/i32\n    let a = p\n    return appr(func [a] () => a, q)\n", "UnprovenConstraint_Kd@func [a] () => a, q)|Unsupported_Kd@a, q)")]
+    // af1, af1i
+    [InlineData("func app<T>(g: () -> T, y: T) => ()\nfunc use(p: ref/i32, q: ref/i32) -> i32\n    let a = p\n    app(func [a] () => a, q)\n    return 0\n", "UnprovenConstraint_Kd@func [a] () => a, q)")]
+    [InlineData("func appr<T>(g: () -> T, y: T) -> T => $abort(\"no\")\nfunc use(p: ref/i32, q: ref/i32) -> ref{q}/i32\n    let a = p\n    return appr(func [a] () => a, q)\n", "UnprovenConstraint_Kd@func [a] () => a, q)")]
     // rv-slot-fn (valid: T's Origin at its Function result, covariant, is (p and q); PLAN G942's remaining slot form, class 3): a Type
-    // slot whose solution is a Function Type keeps the evidence's binding (OpenSlotOrigins), as before G942.
+    // slot whose solution is a Function Type keeps the evidence's binding (SkeletonOrigin), as before G942.
     [InlineData("func fun<T>(x: Option<T>, y: T) => ()\nfunc use(p: ref/i32, q: ref/i32, h: () -> ref{p}/i32, g: () -> ref{q}/i32) -> i32\n    fun(.Some(h@move), g@move)\n    return 0\n", "UnprovenOriginContract_Kd@h@move), g@move)")]
     // PLAN G2352 (SPEC 15.3.4 Nested signatures, 15.6.5; DECISIONS BU-28): the waiting Closure's body is bound against the call's
     // solution `(b1 and region)`, a meet of enclosing atoms, fixed in that body, so the Closure's return relation never bounds the call's

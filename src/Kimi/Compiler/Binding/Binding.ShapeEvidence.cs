@@ -121,7 +121,7 @@ public sealed partial class Binding
             {
                 if (kind == PartKind.Function && core.Node! is FunctionKoto { IsAnonymous: true } closure)
                 {
-                    return Paths(CallableSlot(a, left), CallableSlot(b, right)) && Header(closure, a, b);
+                    return Paths(CallableSlot(a, left), CallableSlot(b, right), null) && Header(closure, a, b);
                 }
 
                 (kind, type) = BoundTypeOf(core) is not { } own || this.WasDeferred(core) ? (PartKind.Call, null) : (PartKind.Typed, own);
@@ -139,7 +139,7 @@ public sealed partial class Binding
 
                 // SPEC 7.4.4: a part checked against the expected Type never establishes a correlation; only a failed part (rule W, a
                 // wildcard; DECISIONS BU-78) or a waiting callable (BU-2; PLAN G541) stands at the callable slot it occupies.
-                return !Stands(start, end) || Paths(CallableSlot(a, left), CallableSlot(b, right));
+                return !Stands(start, end) || Paths(CallableSlot(a, left), CallableSlot(b, right), null);
             }
 
             // SPEC 10.5.1 ¶2 (InferParts): a Call position's typed parts, which have no common Type, are evidence as a Typed one's.
@@ -148,7 +148,7 @@ public sealed partial class Binding
                 return true;
             }
 
-            return Paths(a, b) && (kind == PartKind.Literal || Paths(Signature(a, left), Signature(b, right)));
+            return Paths(a, b, type) && (kind == PartKind.Literal || Paths(Signature(a, left), Signature(b, right), null));
         }
 
         // SPEC 7.4.4, 10.5.1 (the owner's O-949 (B)): a composite by its child positions; at a bare slot the literals at the position are one
@@ -161,7 +161,7 @@ public sealed partial class Binding
             {
                 if (Such(start, end))
                 {
-                    return Paths(a, b);
+                    return Paths(a, b, null);
                 }
 
                 if (Whole(a, b) is { } whole)
@@ -193,7 +193,7 @@ public sealed partial class Binding
         {
             var x = a is not null && IsSlot(a, left) && frames.Left.WholeMarks[slot];
             var y = b is not null && IsSlot(b, right) && frames.Right.WholeMarks[slot];
-            return x || y ? x && y && Paths(a, b) : null;
+            return x || y ? x && y && Paths(a, b, null) : null;
         }
 
         // SPEC 7.4.4: whether every part of [start, end) other than Never is such, recursively: a Literal (an untyped literal or a
@@ -256,13 +256,13 @@ public sealed partial class Binding
             var sb = b is null ? null : this.ExpectedCallSignature(right, b);
             for (var p = 0; p < closure.Parameters.Count; p++)
             {
-                if (HirTables.TypeOf(closure.Parameters[p].Type) is not null && !Paths(SignaturePart(sa, p), SignaturePart(sb, p)))
+                if (HirTables.TypeOf(closure.Parameters[p].Type) is not null && !Paths(SignaturePart(sa, p), SignaturePart(sb, p), null))
                 {
                     return false;
                 }
             }
 
-            return closure.ReturnType is null || HirTables.TypeOf(closure.ReturnType) is null || Paths(SignaturePart(sa, -1), SignaturePart(sb, -1));
+            return closure.ReturnType is null || HirTables.TypeOf(closure.ReturnType) is null || Paths(SignaturePart(sa, -1), SignaturePart(sb, -1), null);
         }
 
         BoundType? Signature(BoundType? pattern, FunctionKoto function)
@@ -275,7 +275,10 @@ public sealed partial class Binding
             => signature is { Kind: BoundTypeKind.Function, Components: [var parameters, var returns] }
                 ? (index < 0 ? returns : index < parameters.Components.Count ? parameters.Components[index] : null) : null;
 
-        bool Paths(BoundType? a, BoundType? b)
+        // Whether the slot stands at the same paths of both patterns and takes the same evidence there. `given` is the Type of the evidence's
+        // part at them, null where it has no reference layer to read through (a literal, a whole, a call signature's part): only below a layer
+        // do a read Type's parameter, which binds what the layers end in, and any other bind apart (SPEC 10.2.2 item 1; SlotEvidence).
+        bool Paths(BoundType? a, BoundType? b, BoundType? given)
         {
             var x = Occurs(a, left);
             var y = Occurs(b, right);
@@ -292,7 +295,7 @@ public sealed partial class Binding
             if (a.Kind == BoundTypeKind.Parameter)
             {
                 hits++;
-                return this.InfersReadReferent(a, left, call) == this.InfersReadReferent(b, right, call);
+                return given?.SafeReferent is null || this.InfersReadReferent(a, left, call) == this.InfersReadReferent(b, right, call);
             }
 
             if (a.Symbol != b.Symbol)
@@ -302,7 +305,9 @@ public sealed partial class Binding
 
             for (var p = 0; p < a.Components.Count; p++)
             {
-                if (!Paths(a.Components[p], b.Components[p]))
+                // A reference pattern takes the referent of a reference and borrows any other value (SPEC 10.2.2 item 1).
+                var part = a.SafeReferent is not null ? given?.SafeReferent ?? given : p < given?.Components.Count ? given.Components[p] : null;
+                if (!Paths(a.Components[p], b.Components[p], part))
                 {
                     return false;
                 }
@@ -398,17 +403,15 @@ public sealed partial class Binding
         }
 
         // SPEC 8.1.2, 10.8: a part of a result as the fill matches it (Infer, SourcedLayer): a pair layer as it forms under the binder the
-        // frame fixed (FormedUnder), each by itself, so that one that forms no Type hides no other part. Without an expected result a layer
-        // whose binder is open gives its target: the result that fills the target fixes the binder. It decides no Unknown, so it writes none.
+        // frame fixed (FormedUnder), each by itself. Without an expected result a layer
+        // whose binder is open gives its target: the result that fills the target fixes the binder.
         BoundType Layer(BoundType type, BoundType? expected, FunctionKoto function, SlotFrame frame)
         {
-            while (type.Kind == BoundTypeKind.SemanticsApplication && FrameSlot(CallSlotOwner(function), type.Symbol!.Root) is >= 0 and var pair)
+            while (type.Kind == BoundTypeKind.SemanticsApplication && FrameSlot(CallSlotOwner(function), type.Symbol!.Root) >= 0)
             {
                 var target = type.Components[0];
-                var mark = this.unformedWrites;
-                var bound = this.FormedUnder(frame, pair, target, type.Origin, out var formed);
-                this.unformedWrites = mark;
-                if (formed is null ? bound || expected is not null : !ReferenceEquals(formed, target))
+                var formed = this.FormedUnder(frame, CallSlotOwner(function), type.Symbol!, target, type.Origin);
+                if (formed is null ? expected is not null : !ReferenceEquals(formed, target))
                 {
                     return formed ?? type;
                 }

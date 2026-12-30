@@ -113,12 +113,22 @@ public sealed partial class Binding
         this.inheritedSteps++;
         var open = this.resolvingTypes.Contains(syntax);
         var written = open ? null : this.BaseType(declaration, syntax);
-        if (written is null && (open || !this.clausesBindable))
+
+        // SPEC 8.2.3, 13.5.5 (PLAN G4046): an argument `s/U` that was bound before the premises that a clause supplies keeps its layer where they admit owner alone. It is
+        // read too early while the clauses bind, and once more when every premise stands, before a path, the base's own base or a part takes it apart.
+        var layered = false;
+        for (var i = 0; written is { ContainsPairLayer: true } && i < written.Components.Count; i++)
+        {
+            layered |= written.Components[i].Kind == BoundTypeKind.SemanticsApplication;
+        }
+
+        if (!this.clausesBindable ? written is null || layered : open)
         {
             this.AbandonQuery(type, DeclQueryKind.InheritedConformances);
             return false;
         }
 
+        written = layered ? this.PublishType(syntax, this.ContractType(written!, this.scopes[declaration], normalize: false)) : written;
         if (written?.Symbol?.Declaration is not StructKoto || this.StoredType(written, this.SelfType(type)) is not { Symbol: { } parent } baseType)
         {
             this.CompleteQuery(type, DeclQueryKind.InheritedConformances);
@@ -350,7 +360,7 @@ public sealed partial class Binding
                         return matches; // Refuted: the path is decided.
                     }
 
-                    var (compatible, _) = this.CompatibleRequirement(path, requirement, implementation, self, scope, selection);
+                    var (compatible, _, _) = this.CompatibleRequirement(path, requirement, implementation, self, scope, selection);
                     // Incompatibility of the retained mapping rules out this path, not the derived declaration.
                     proof = CombineProof(proof, compatible == ConstraintProof.Error ? ConstraintProof.Refuted : compatible, true);
                     var inherited = new BoundWitness(identity, witness.Implementation, this.FunctionWitness(path, identity));

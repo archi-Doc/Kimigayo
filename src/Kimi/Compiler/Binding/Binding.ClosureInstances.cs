@@ -384,7 +384,7 @@ public sealed partial class Binding
 
     // The Type with these components and this closure context, every other part kept.
     private BoundType WithContext(BoundType type, ReadOnlySpan<BoundType> components, Subst? context)
-        => this.types.Intern(type.Kind, type.Symbol, type.Semantics, components, type.Length, type.Origin ?? type.RawOrigin, (BoundOrigin[])type.OriginArguments, type.LengthExpression, context, type.LengthArguments, type.Binder);
+        => this.types.Intern(type.Kind, type.Symbol, type.Semantics, components, type.Length, type.Origin, (BoundOrigin[])type.OriginArguments, type.LengthExpression, context, type.LengthArguments, type.Binder);
 
     // What an Origin of a Closure's definition is in the environment of the Closure at `closure`, at a place of row `row` (LocalOpening.Stated):
     // an argument's atom is what the argument was opened to, where that is of the place's row or invariant; another one its signature names is itself.

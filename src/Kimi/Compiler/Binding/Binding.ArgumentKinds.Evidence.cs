@@ -84,7 +84,6 @@ public sealed partial class Binding
 
         public bool Read(Binding binding, int source, int began, ref SlotSet open)
         {
-            this.Start = binding.EvidenceMark;
             if (source < this.First(3))
             {
                 var (kind, i) = Math.DivRem(source, this.Mapping.Length);
@@ -113,7 +112,7 @@ public sealed partial class Binding
 
         // Opens the sources of `kind` (First), but for the arguments that `closed` names and for one that has no parameter, or whose parameter
         // Type failed to bind (a wildcard, rule W; TryCandidate reads it at the verdict).
-        internal readonly void OpenArguments(ref SlotSet open, int kind, in SlotSet closed)
+        internal readonly void OpenArguments(ref SlotSet open, int kind, in SlotSet closed = default)
         {
             for (var i = 0; i < this.Mapping.Length; i++)
             {
@@ -125,7 +124,7 @@ public sealed partial class Binding
         }
 
         // F1 (R4-M164): each argument's root row after the late evidence pass (SolveLate): its parameter's Type as the
-        // callee writes it, that Type's instantiation by the slots solved so far and its part's own contribution (OwnContribution), a
+        // callee writes it (its instance at the solution is formed where the row is read: CollectPositionPremises) and its part's own contribution (OwnContribution), a
         // function of the part, so every run of the candidate writes the same contribution (DECISIONS BU-99). A literal's temporary is a
         // checked argument's fit, as a waiting part's (SPEC 10.8 Solving; PLAN G2789, the owner's O-1038 (B)). A Case construction's row
         // is the same rule (FnSig(BoundEnumCase)).
@@ -134,9 +133,7 @@ public sealed partial class Binding
             for (var i = 0; i < this.Mapping.Length; i++)
             {
                 var part = PartAt(this.Call, i);
-                var pattern = this.Binding.ParameterOf(this.Signature, this.Mapping[i]);
-                var type = pattern is null ? null : this.FrameType(pattern);
-                this.Rows[i] = new(i, -1, 0, part, pattern, type, this.Binding.OwnContribution(part));
+                this.Rows[i] = new(i, -1, 0, part, this.Binding.ParameterOf(this.Signature, this.Mapping[i]), null, this.Binding.OwnContribution(part));
             }
         }
 
@@ -192,7 +189,7 @@ public sealed partial class Binding
         // of its position's pattern, where it has one. SPEC 10.8, 15.3.5 (G147 ruling 52): each is a binding at its position's polarity in
         // the signature, as matching the signature whole composes it (ComponentPolarity): a written parameter Type at the parameters' (-1, a
         // lower bound), the result at 1. The parts of S the solve closes are judged after the last source (WrittenHeaders), those of a
-        // common Function Type by the erasure's own fit (ClosureSignatureFits, FitArgumentPart).
+        // common Function Type by the erasure's own fit (ClosureSignatureFits, FitArgument).
         internal readonly bool InferClosureHeader(BoundType pattern, FunctionKoto literal)
         {
             var binding = this.Binding;
@@ -210,12 +207,11 @@ public sealed partial class Binding
             var count = ReferenceEquals(parameterTypes, BoundType.Unit) ? 0 : parameterTypes.Components.Count;
             var headerScope = binding.ClosureHeaderScope(literal);
             var header = new SignatureEvidence(literal, literal);
-            var fits = binding.AtPlace(binding.EvidenceMark, literal.Parameters.Count == count);
+            var fits = literal.Parameters.Count == count;
             for (var i = 0; i < Math.Min(count, literal.Parameters.Count); i++)
             {
                 var written = literal.Parameters[i].Type;
-                var mark = binding.EvidenceMark;
-                var part = written is SyntaxFormKoto { Akind: KotoKind.InferredType } ||
+                fits &= written is SyntaxFormKoto { Akind: KotoKind.InferredType } ||
                     (binding.BindType(written, headerScope) is { } actual &&
                     binding.Infer(
                         parameterTypes.Components[i],
@@ -226,13 +222,11 @@ public sealed partial class Binding
                         structural: true,
                         evidence: header,
                         polarity: binding.ComponentPolarity(memberSignature, 0, 1, default)));
-                fits &= binding.AtPlace(mark, part);
             }
 
-            var last = binding.EvidenceMark;
             var returns = literal.ReturnType is null || (binding.BindType(literal.ReturnType, headerScope) is { } result &&
                 binding.Infer(RequiredResult(result, memberSignature.Components[1]), result, this.Solve, this.Frame, lengths: true, structural: true, evidence: header));
-            return binding.AtPlace(last, returns) && fits;
+            return returns && fits;
         }
 
         // SPEC 10.8: the Type bound to F also supplies its independently known call signature. This is evidence alongside ordinary
@@ -265,12 +259,9 @@ public sealed partial class Binding
             }
 
             // The fact of a misfit: what the candidate requires of this argument. Read before the match, since the argument's own
-            // signature must not shape the requirement it is measured against. The reading judges nothing, so a part it forms no
-            // Type for is no write of this trial (unformedWrites is put back).
+            // signature must not shape the requirement it is measured against.
             var memberSignature = this.Pattern(requiredSignature);
-            var mark = binding.unformedWrites;
             var required = this.Type(memberSignature) ?? FixedPattern.Of(binding, memberSignature, this.Fixed, default).Type;
-            binding.unformedWrites = mark;
             var evidence = new SignatureEvidence(CalleeBinder(actual, actualSignature), source.Node!);
             var met = this.Frame.OpenLayers;
             if (!binding.Infer(binding.CompatibleSignature(actualSignature, memberSignature), actualSignature, this.Solve, this.Frame, lengths: true, structural: true, evidence: evidence))
@@ -290,8 +281,8 @@ public sealed partial class Binding
         // SPEC 10.1 step 4, 10.8 ("only when no evidence binds it"), 10.2.2 item 2 ("never changes an established Type"), 15.6.1, R7-M442: one
         // reading of the expected result: its structure fills the slots still unbound, and a misfit is kept (ResultMisfits). A binder that
         // another source fixed is no source of the expected result: its layers are formed before the walk (FormedApplication), so the walk
-        // compares (IsSource) only the binders the result itself fills. A layer that forms no Type (BU-240) misfits. The slots it fills are
-        // published in Filled and in the frame (SetExpectedType; SPEC 10.5.1, 7.4.4). After a misfit it reads no more.
+        // compares (IsSource) only the binders the result itself fills. The slots it fills are published in Filled and in the frame
+        // (SetExpectedType; SPEC 10.5.1, 7.4.4). After a misfit it reads no more.
         internal void InferExpectedResult()
         {
             if (this.ResultMisfits)
@@ -308,8 +299,7 @@ public sealed partial class Binding
                 }
             }
 
-            this.ResultMisfits = binding.FormedApplication(this.ResultPattern!, this.SlotOwner, this.Frame) is not { } read ||
-                !binding.Infer(read, this.Expected!, this.Solve, this.Frame, inferOrigins: true, lengths: true);
+            this.ResultMisfits = !binding.Infer(binding.FormedApplication(this.ResultPattern!, this.SlotOwner, this.Frame), this.Expected!, this.Solve, this.Frame, inferOrigins: true, lengths: true);
             for (var g = 0; g < count; g++)
             {
                 if (this.Types[g] is not { } given)
@@ -348,8 +338,7 @@ public sealed partial class Binding
         // The refutation of a known call signature at S (SPEC 10.8, 10.7, 8.2.3), an argument's own or the parts `literal`'s header writes,
         // read after the last source, so that no argument's place decides it: whether its arity, or its parts, each beside the part of S the
         // solve has closed there, form a signature Refuted against those parts (CallableSignatureRefuted; a part omitted or open is not
-        // compared, such a result Unit on both sides). The reading writes nothing of the trial (unformedWrites is put back), and an Unknown
-        // records no limit: the Callable judge reads its own on the bound Closure.
+        // compared, such a result Unit on both sides). An Unknown records no limit: the Callable judge reads its own on the bound Closure.
         internal readonly bool ClosedPartsRefuted(BoundType required, FunctionKoto? literal, BoundType? signature)
         {
             var binding = this.Binding;
@@ -361,7 +350,6 @@ public sealed partial class Binding
             }
 
             var scope = literal is null ? this.Scope : binding.ClosureHeaderScope(literal);
-            var writes = binding.unformedWrites;
             var parts = binding.RentTypes(2 * count);
             try
             {
@@ -389,7 +377,6 @@ public sealed partial class Binding
             }
             finally
             {
-                binding.unformedWrites = writes;
                 binding.typeScratch.Return(parts, clearArray: true);
             }
         }
@@ -442,9 +429,7 @@ public sealed partial class Binding
         // (FittedPattern of the Literal part: every pair layer whose binder evidence fixed formed; the owner's O-294 (b)). `met` is
         // that pattern, whose outer layer decides the operation the position is ranked by (SPEC 10.2.2's Literal row; PLAN G915).
         // Where the default has nothing to bind (DefaultBindsAt) its shape is not checked: the Literal fits the layer's target once
-        // the binder is fixed. Where the pattern forms no Type (Unformed, BU-240), `met` is null and the Literal meets what the one Literal
-        // layer rule gives (LiteralInputType: a pair layer that formed nothing passes to its target, a ref layer to its referent, any
-        // other layer as it is), a fit every case needs: a misfit fails the part, a fit leaves it unknown (PLAN G886).
+        // the binder is fixed.
         internal readonly bool FitsLiteralShape(BoundType pattern, BoundType shape, Koto literal, out BoundType? met)
         {
             var binding = this.Binding;
@@ -459,15 +444,8 @@ public sealed partial class Binding
             try
             {
                 met = binding.FittedPattern(memberPattern, this.SlotOwner, this.Frame, literal, ref formedSlots);
-                if (met is not { } formed)
-                {
-                    var target = binding.LiteralInputType(memberPattern);
-                    return this.FrameType(target) is { } complete
-                        ? binding.FitsLiteralPart(literal, complete, this.Scope) : binding.Infer(ShapeTarget(target, shape), shape, this.Solve, this.Frame);
-                }
-
                 return this.DefaultBindsAt(memberPattern, out var layer, out var fixedTarget)
-                    ? binding.Infer(ShapeTarget(binding.LiteralInputType(formed), shape), shape, this.Solve, this.Frame)
+                    ? binding.Infer(ShapeTarget(binding.LiteralInputType(met), shape), shape, this.Solve, this.Frame)
                     : layer!.Kind == BoundTypeKind.SemanticsApplication || binding.FitsLiteralPart(literal, binding.LiteralInputType(fixedTarget!), this.Scope);
             }
             finally
@@ -649,8 +627,8 @@ public sealed partial class Binding
                 return actual;
             }
 
-            return this.AdaptationPattern(pattern, source) is { } fit && this.Binding.AdaptInput(
-                source, fit, actual, this.View, path, this.DeclaringType, out var adapted, out _, out _, receiver: receiver, deferAcquisition: true)
+            return this.Binding.AdaptInput(
+                source, this.AdaptationPattern(pattern, source), actual, this.View, path, this.DeclaringType, out var adapted, out _, out _, receiver: receiver, deferAcquisition: true)
                 ? adapted : null;
         }
 
@@ -658,20 +636,18 @@ public sealed partial class Binding
         // binder (no exact source, IsExactSource, which fixes it itself). A part adapts at the formed layer alone, which may lend what no
         // layer would acquire, so until then it keeps its own Type and gives no evidence (Infer), and its source is read again.
         private readonly bool AwaitsLayer(BoundType pattern)
-            => pattern is { Kind: BoundTypeKind.SemanticsApplication, Symbol: { } pair } && FrameSlot(this.SlotOwner, pair.Root) is >= 0 and var slot &&
-                Selector(this.Frame, slot) is null && !IsExactSource(pattern, this.SlotOwner, this.Frame);
+            => pattern is { Kind: BoundTypeKind.SemanticsApplication, Symbol: { } pair } && FrameSlot(this.SlotOwner, pair.Root) >= 0 &&
+                this.Binding.LayerBinding(pair, this.SlotOwner, this.Frame) is null && !IsExactSource(pattern, this.SlotOwner, this.Frame);
 
         // SPEC 10.2, 10.8, 6.5.2 step 2: the pattern a part adapts at: under the bindings fixed before any evidence (FixedPattern), with each
         // structured application of its outer layers formed under the binder its sources fixed (FittedPattern; the owner's O-283 (a)), and
         // every pair layer so for a Literal, which is no evidence (SPEC 10.5.1; the owner's O-294 (b)).
-        // Null where a binding forms no Type (Binding.Unformed, BU-240).
-        private readonly FixedPattern? AdaptationPattern(BoundType pattern, ArgumentPart? source)
+        private readonly FixedPattern AdaptationPattern(BoundType pattern, ArgumentPart? source)
         {
             var formed = this.Binding.RentSlotSet(CallSlotCount(this.SlotOwner));
             try
             {
-                return this.Binding.FittedPattern(pattern, this.SlotOwner, this.Frame, source, ref formed) is { } fitted
-                    ? FixedPattern.Of(this.Binding, fitted, this.Fixed, formed) : null;
+                return FixedPattern.Of(this.Binding, this.Binding.FittedPattern(pattern, this.SlotOwner, this.Frame, source, ref formed), this.Fixed, formed);
             }
             finally
             {
@@ -746,21 +722,11 @@ public sealed partial class Binding
             var binding = this.Binding;
             var binder = this.Binder;
             var callee = actual;
-            var place = binding.EvidenceMark; // Before either side is formed: a signature that rests on the split misfits in no case yet.
-            if (this.AdaptationPattern(pattern, part.Part) is not { } adaptation)
-            {
-                return false; // Unformed (BU-240): the call is Unsupported.
-            }
-
-            actual = binding.SignatureAtFunction(adaptation.Type, actual);
+            actual = binding.SignatureAtFunction(this.AdaptationPattern(pattern, part.Part).Type, actual);
 
             // SPEC 8.1.2, 10.8: Origins are matched at the formed pattern only (OriginPattern); Infer forms the pattern itself.
             var matched = this.OriginPattern(pattern);
-            if ((matched ?? binding.FormedApplication(pattern, this.SlotOwner, this.Frame)) is not { } formed)
-            {
-                return false; // Unformed (BU-240): the call is Unsupported.
-            }
-
+            var formed = matched ?? binding.FormedApplication(pattern, this.SlotOwner, this.Frame);
             var known = part.Part is { } source && formed.Kind == BoundTypeKind.Function && actual.Kind == BoundTypeKind.Function
                 ? new SignatureEvidence(CalleeBinder(callee, actual), source.Node!) : (SignatureEvidence?)null;
             var quantifier = known is { } evidence ? evidence.Binder ?? evidence.Source : null; // The argument itself binds nothing.
@@ -789,7 +755,7 @@ public sealed partial class Binding
             }
 
             var structural = formed.Kind == BoundTypeKind.Function;
-            return binding.AtPlace(place, binding.Infer(
+            return binding.Infer(
                 pattern,
                 actual,
                 this.Solve,
@@ -798,7 +764,7 @@ public sealed partial class Binding
                 lengths: true,
                 structural: structural,
                 evidence: known,
-                relateLater: true));
+                relateLater: true);
         }
 
         // SPEC 10.5.1 (the owner, 2026-10-26; O-408 (a)), 14.9.2: a join's position of several parts is evidence once, by its kind: a
@@ -957,12 +923,7 @@ public sealed partial class Binding
 
             // Nothing for the default to bind: a temporary borrowed under a binder already fixed `ref` (by evidence or the expected result;
             // a literal's own Type fixes owner) supplies its Origin, at the complete Type or at the formed layer.
-            if ((fixedType ?? this.AdaptationPattern(pattern, literal)?.Type) is not { } at)
-            {
-                return false; // Unformed (BU-240): the layer forms no Type, and the call is Unsupported.
-            }
-
-            _ = this.MaterializeAt(pattern, at, literal);
+            _ = this.MaterializeAt(pattern, fixedType ?? this.AdaptationPattern(pattern, literal).Type, literal);
             return true;
         }
 
@@ -1056,14 +1017,14 @@ public sealed partial class Binding
             {
                 // Each array literal or fill at the position, whatever its order, as each part of an element place is (SPEC 10.5.1).
                 fits &= KotoHelper.UnwrapParentheses(binding.positionParts[i].Node!) is not ArrayLiteralKoto array ||
-                    binding.AtPlace(binding.EvidenceMark, this.InferArrayLength(pattern, array));
+                    this.InferArrayLength(pattern, array);
             }
 
             for (var i = 0; i < binding.EvidencePlaces(start, end); i++)
             {
-                var (child, mark) = (binding.positionParts.Count, binding.EvidenceMark);
+                var child = binding.positionParts.Count;
                 var element = binding.AddEvidencePlace(start, end, i, pattern);
-                fits &= element is null || binding.AtPlace(mark, this.InferPosition(element, child, late));
+                fits &= element is null || this.InferPosition(element, child, late);
                 binding.ClosePosition(child);
                 if (element is null)
                 {

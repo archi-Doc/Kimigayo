@@ -492,14 +492,14 @@ public partial class ClosureResultOriginTest
     public void APremiseBesideABoundOfAnOpenInitializerIsAskedOfThePremisesAsTheyStand(string form, string after, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, InitializerBoundProgram(after), records);
 
-    // SPEC 15.6.1: what a Callable condition relates over a region of the body is a relation of that body, whoever left it: the formation of a Type whose own clause rests on it, which leaves none,
-    // and each part of a use hold by the rows of a use of the same condition (LeftToBody). The use reports it where it fails. Fail-before: a trial that
+    // SPEC 15.6.1, 23.1.2: what a Callable condition relates over a region of the body is a relation of that body, whoever left it: the formation of a Type whose own clause rests on it
+    // and each part of a use hold by the rows of the same condition (LeftToBody). Each formation and each use reports it where it fails. Fail-before: a trial that
     // knew the rows by their use refused each valid one.
     [Theory]
-    [InlineData("var", "let w = Vk.init(W.init(s@move, c))\n    let n = use(w@ref)", "UnsatisfiedOriginRelation_Kd: let n = use(w@ref)")]
-    [InlineData("copied", "let w = Vk.init(W.init(s@move, c))\n    let q = w@ref\n    let r = q\n    let n = use(r)", "UnsatisfiedOriginRelation_Kd: let n = use(r)")]
-    [InlineData("closure", "let g = func [s@move, c] () -> i32\n        let w = Vk.init(W.init(s@move, c))\n        return use(w@ref)\n    let n = g@move()", "UnprovenOriginRelation_Kd: return use(w@ref)")]
-    [InlineData("operator", "let w = Vk.init(W.init(s@move, c))\n    let m = use(w@ref)\n    let n = w + 1", "UnsatisfiedOriginRelation_Kd: let m = use(w@ref) | UnprovenConstraint_Kd: let n = w + 1")]
+    [InlineData("var", "let w = Vk.init(W.init(s@move, c))\n    let n = use(w@ref)", "UnsatisfiedOriginRelation_Kd: let w = Vk.init(W.init(s@move, c)) | UnsatisfiedOriginRelation_Kd: let n = use(w@ref)")]
+    [InlineData("copied", "let w = Vk.init(W.init(s@move, c))\n    let q = w@ref\n    let r = q\n    let n = use(r)", "UnsatisfiedOriginRelation_Kd: let w = Vk.init(W.init(s@move, c)) | UnsatisfiedOriginRelation_Kd: let n = use(r)")]
+    [InlineData("closure", "let g = func [s@move, c] () -> i32\n        let w = Vk.init(W.init(s@move, c))\n        return use(w@ref)\n    let n = g@move()", "UnprovenOriginRelation_Kd: let w = Vk.init(W.init(s@move, c)) | UnprovenOriginRelation_Kd: return use(w@ref)")]
+    [InlineData("operator", "let w = Vk.init(W.init(s@move, c))\n    let m = use(w@ref)\n    let n = w + 1", "UnsatisfiedOriginRelation_Kd: let w = Vk.init(W.init(s@move, c)) | UnsatisfiedOriginRelation_Kd: let m = use(w@ref) | UnprovenConstraint_Kd: let n = w + 1")]
     [InlineData("annotated", "var w: Option<Vk<W<((ref{origin x}/i32) -> i32), ref{origin y}/i32>>> = .None\n    w = .Some(Vk.init(W.init(s@move, GIVEN)))\n    let n = match w@ref\n        .Some(let v) => use(v)\n        .None => 0", "UnsatisfiedOriginRelation_Kd: w = .Some(Vk.init(W.init(s@move, own[0]@ref))) | UnprovenConstraint_Kd: w = .Some(Vk.init(W.init(s@move, own[0]@ref)))")]
     public void AFormationHoldsByWhatAUseLeavesInItsBody(string form, string body, string records)
     {
@@ -562,7 +562,7 @@ public partial class ClosureResultOriginTest
             "func giving(a: ref{origin p}/i32, c: ref{origin q}/i32) -> Option<(ref{p}/i32, uniq/ref{q}/i32, Option<ref{q}/ref{p}/i32>) -> ()> => .Some(take)\n" +
             "func counts(a: ref{origin p}/i32, c: ref{origin q}/i32) -> ((ref{p}/i32, ref/Option<ref{q}/ref{p}/i32>, uniq/i32) -> bool) => count\n" +
             "struct Bx<A, Q, W>\n    public var f: Option<(A, uniq/Q, W) -> ()>\n    public init(w: ref/W) => self.f = .None\n    public func one(self: ref/Self, x: A) => ()\n    public func call(self: ref/Self, x: A, s: uniq/Q, w: W)\n        match self.f@ref\n            .Some(let f) => f(x@move, s, w@move)\n            .None => ()\n" +
-            "struct Bp<A, Q, W>\n    var p: raw/u8\n    public init(w: ref/W)\n        let p = Kimi.Raw.allocate<Option<(A, uniq/Q, W) -> ()>>(1)\n        unsafe => Kimi.Raw.initialize(p, .None)\n        self.p = p@raw/u8\n    public func at(self: uniq/Self) -> uniq{self}/Option<(A, uniq/Q, W) -> ()>\n        unsafe => return (*(self.p@raw/Option<(A, uniq/Q, W) -> ()>))@uniq\n    public func call(self: ref/Self, x: A, s: uniq/Q, w: W)\n        unsafe\n            match (*(self.p@raw/Option<(A, uniq/Q, W) -> ()>))@ref\n                .Some(let f) => f(x@move, s, w@move)\n                .None => ()\n" +
+            "struct Bp<A, Q, W>\n    var p: raw/u8\n    public init(w: ref/W)\n        let p = Kimi.Raw.allocate<Option<(A, uniq/Q, W) -> ()>>(1)\n        unsafe => Kimi.Raw.initialize(p, .None)\n        unsafe => self.p = p@raw/u8\n    public func at(self: uniq/Self) -> uniq{self}/Option<(A, uniq/Q, W) -> ()>\n        unsafe => return (*(self.p@raw/Option<(A, uniq/Q, W) -> ()>))@uniq\n    public func call(self: ref/Self, x: A, s: uniq/Q, w: W)\n        unsafe\n            match (*(self.p@raw/Option<(A, uniq/Q, W) -> ()>))@ref\n                .Some(let f) => f(x@move, s, w@move)\n                .None => ()\n" +
             "struct Bd<A, Q, W> {origin e}\n    public var f: Option<(A, uniq/Q, W) -> ()>\n    var x: Option<(A, W)>\n    var s: uniq{e}/Q\n    public init(x: A, s: uniq{e}/Q, w: W)\n        self.f = .None\n        self.x = .Some((x@move, w@move))\n        self.s = s\n    drop\n        let n: Option<(A, W)> = .None\n        let t = self.x@exchange(n@move)\n        match t@move\n            .Some((let x, let w))\n                match self.f@ref\n                    .Some(let f) => f(x@move, self.s, w@move)\n                    .None => ()\n            .None => ()\n" +
             "struct Kc<T>\n    public let c: Ce<T>\n    public init(c: Ce<T>) => self.c = c@move\n" +
             "struct Kn<T>\n    public let id: usize\n    public init(v: T) => self.id = 0\nstruct Kf {origin q}\n    public let id: usize\n    public init(v: ref{q}/i32) => self.id = 0\n" +
@@ -588,7 +588,7 @@ public partial class ClosureResultOriginTest
             "func run<T, A, Q, W>(t: ref/T, x: A, s: uniq/Q, w: W)\n    T is Go<A, Q, W>\n    t.go(x@move, s, w@move)\n" +
             "struct Ho {origin r, origin q}\n    public let h: uniq{r}/ref{q}/i32\n    public init(h: uniq{r}/ref{q}/i32) => self.h = h\n" +
             "func keep(x: ref{origin p}/i32, w: ref/Option<ref{l}/ref{p}/i32>, s: Ho{q: origin l}) -> bool\n    s.h@follow = x\n    return true\n" +
-            "struct Ce<T>\n    public let p: raw/T\n    public init(p: raw/T) => self.p = p\n    public func set(self: ref/Self, x: T)\n        unsafe => *self.p = x@move\n" +
+            "struct Ce<T>\n    public let p: raw/T\n    public init(p: raw/T) => unsafe => self.p = p\n    public func set(self: ref/Self, x: T)\n        unsafe => *self.p = x@move\n" +
             "func kept(x: ref{origin p}/i32, w: ref/Option<ref{origin q}/ref{p}/i32>, s: ref/Ce<ref{q}/i32>) -> bool\n    s.set(x)\n    return true\n" +
             "func has<F, A, W, S>(f: ref/F, x: A, w: ref/W, s: S) -> bool\n    F is Callable<(A, ref/W, S) -> bool>\n    return f(x@move, w, s@move)\n" +
             "func stow(x: ref{origin p}/i32, w: ref/Option<ref{origin q}/ref{p}/i32>, s: uniq/Option<ref{q}/i32>) -> bool\n    s@follow = .Some(x)\n    return true\n" +

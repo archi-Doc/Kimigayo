@@ -58,7 +58,7 @@ internal enum OriginPremiseRule : byte
     OwnerCase,
 
     /// <summary>R6: a Type identity's Origin image (SPEC 8.2.3, 15.2.3; Binding.IdentityPremises): every judgment follows it but identity's
-    /// own Origin judgment (Binding.OriginOutlivesAt), which excludes it.</summary>
+    /// own Origin judgment (Binding.OriginOutlivesRead), which excludes it.</summary>
     Identity,
 
     /// <summary>SPEC 15.3.6, 15.6.5: a local region equals its value in a body's oracle that reads it so, its own or one carrying it
@@ -75,11 +75,6 @@ internal enum OriginPremiseRule : byte
     /// nothing, as Domain, and it discharges no remaining condition of a conformance path, since the declaration that assumes it
     /// publishes it for conformance evidence (15.6.1, "Conditions of a conformance path"; Binding.Remains).</summary>
     Evidence,
-
-    /// <summary>SPEC 15.6, 15.2.3 (PLAN G3403): no premise, but a way of Loans alone: one at a slot of a Type goes to the part that the Type stores
-    /// there, which says nothing of who outlives whom. A contract's graph alone has such edges (Binding.FormContract), among its rows
-    /// (<see cref="ContractFlow.Rows"/>) and in no proof of it (<see cref="ContractFlow.Proven"/>, Binding.NotOfTypes).</summary>
-    Way,
 }
 
 /// <summary>A set of premise rules: those a request may not rest on, as an edge or as a top seed (OriginPremiseClosure.Close's `excluded`;
@@ -87,7 +82,7 @@ internal enum OriginPremiseRule : byte
 /// set-aside Result (WellFormedPremises.DefinitionProves), retention's untie test Associated, under which a reading of a contract also
 /// enters the Types its where clause names, the Origins that a Type identity makes equal and what the scope that wrote an instance's abstract
 /// parts states of them (Binding.TieLeavesOut, AddWherePremises, AddFormPremises, AddInstancePremises), Domain and Evidence;
-/// Binding.Remains Evidence; what a contract's declarations prove Way.</summary>
+/// Binding.Remains Evidence.</summary>
 /// <param name="Bits">One bit for each rule, at the rule's value.</param>
 internal readonly record struct OriginPremiseRules(uint Bits)
 {

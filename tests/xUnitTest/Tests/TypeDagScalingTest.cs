@@ -69,6 +69,22 @@ public partial class TypeDagScalingTest
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
 
+    // SPEC 8.2.3, 15.6.1: a projection's subject that holds one part on 2^40 paths is formed once for its distinct parts, as a premise of a signature, at its use
+    // and in a body; as a tree the walk meets 2^40 parts, so the check has a deadline and fails, never hangs.
+    [Fact]
+    public async Task AProjectionsSubjectIsFormedOnceForItsDistinctParts()
+    {
+        const string Written = "Px<L40<ref{q}/i32>.(D).Y>.(D).Y";
+        var source = "contract D\n    associate Y\nstruct L0<X>\n    Self is D\n    associate D.Y is X\nstruct Px<X>\n    Self is D\n    associate D.Y is i32\n" +
+            string.Concat(Enumerable.Range(1, 40).Select(static k => $"struct L{k}<X>\n    Self is D\n    associate D.Y is (L{k - 1}<X>.(D).Y, L{k - 1}<X>.(D).Y)\n")) +
+            $"func f(x: ref{{origin q}}/i32, w: Option<{Written}>) -> i32 => 1\nfunc g(x: ref{{origin q}}/i32) -> i32\n    let z: Option<{Written}> = .None\n    return f(x, z)\nlet present = 1";
+        var cancel = TestContext.Current.CancellationToken;
+        var run = Task.Run(() => MinimalEmissionTest.Analyze(source), cancel);
+        Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(60), cancel)));
+        var c = await run;
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+    }
+
     // SPEC 9.1, 8.6.3 (PLAN G4001): two Types that hold one part on 2^40 paths, `T` or `U` at their ends, stand in two functions of one hash, whose
     // other inputs differ, or in a requirement and its implementation, where nothing decides the requirement's end. A comparison decides each pair of
     // parts once (SignatureEquals, FormedRelation); as a tree it meets 2^40 pairs, so the check has a deadline and fails, never hangs.
@@ -467,18 +483,19 @@ public partial class TypeDagScalingTest
 
     // SPEC 8.3.2, 8.5.2 (R7-N1 c-b, F's N1c ruling 28: K3; Q20 B1): a member access's left through a projection chain
     // `T.(C1).X.(C2).X...(CN).X`, each level's Contract supplying the next level's requirement and the last one's clause the normal form M,
-    // is evaluated under its use scope's one kept layer (BindingScope.EvaluatedPremises), so the identity classes binding 10 uses of M's
-    // Case builds are linear in N (a layer per evaluation level was quadratic: 4,260/16,100/35,540 at N = 10/20/30 for 20 uses).
+    // is evaluated under its use scope's own premises, so the identity classes that 10 uses of M's Case add are linear in N, 62 and 122 at 30 and 60 (a layer
+    // per evaluation level was quadratic: 4,260/16,100/35,540 at N = 10/20/30 for 20 uses). Without a use each `Ci` lists what it supplies, N - i premises, once
+    // at its declaration (SPEC 8.3.2), so that part is left out.
     [Fact]
-    public void AProjectionChainInALeftIsEvaluatedUnderOneLayer()
+    public void AProjectionChainInALeftIsEvaluatedInItsScope()
     {
         // Fails fast (ruling 29, C1): the 30 -> 60 step is checked before N = 120 is built.
-        var (w30, w60) = (Work(30), Work(60));
-        Assert.True(w60 <= (2 * w30) + 400, $"{w30} {w60}");
-        var w120 = Work(120);
-        Assert.True(w120 - w60 <= (2 * (w60 - w30)) + 400, $"{w30} {w60} {w120}");
+        var (w30, w60) = (Work(30, 10) - Work(30, 0), Work(60, 10) - Work(60, 0));
+        Assert.True(w60 <= 2 * w30, $"{w30} {w60}");
+        var w120 = Work(120, 10) - Work(120, 0);
+        Assert.True(w120 - w60 <= 2 * (w60 - w30), $"{w30} {w60} {w120}");
 
-        static int Work(int n)
+        static int Work(int n, int uses)
         {
             var source = new System.Text.StringBuilder("enum M\n    A\n    public func f(self) -> i32 => 1\n");
             for (var i = 1; i <= n; i++)
@@ -488,7 +505,7 @@ public partial class TypeDagScalingTest
 
             var path = "T" + string.Concat(Enumerable.Range(1, n).Select(static i => $".(C{i}).X"));
             source.Append("func g<T>() -> i32\n    T is C1\n");
-            for (var k = 0; k < 10; k++)
+            for (var k = 0; k < uses; k++)
             {
                 source.Append($"    let x{k} = {path}.A.f()\n");
             }
@@ -521,7 +538,7 @@ public partial class TypeDagScalingTest
     }
 
     // SPEC 8.3.2, 13.3.4 (R7-C2 c3 site 12): an operator's selection reads its provider's rows (PremiseRows) in the view its premise
-    // test (PremiseRefines) read. The row guards the identity work of the whole operator path, selection and premise test together: the
+    // test (PremiseRefinesDeclaration) read. The row guards the identity work of the whole operator path, selection and premise test together: the
     // class keys the route and selection read for the provider (IdentityKeyWork) and the closure index work (ClosureIndexWork: indexed
     // entries, not link-walk steps, which no counter sees). What a function's uses of `a + b` add to the same function without them is
     // linear in the uses and in the depth of the provider's projection (measured: 4 and 4 at 16 and 64 uses, depth 1, and 4 and 4 for 4
@@ -592,6 +609,25 @@ public partial class TypeDagScalingTest
         }
     }
 
+    // SPEC 8.6.2, 9.5 (PLAN G4057): on a chain of heirs whose every base clause names the associated Type that the next one inherits, each inherited binding is judged once
+    // (Binding.InheritsItself) by completing it, as each reader does: the gate calls grow with the square of the chain at most, also where a clause names the next binding twice.
+    [Theory]
+    [InlineData("A@.(HasItem).Item")]
+    [InlineData("(A@.(HasItem).Item, Option<A@.(HasItem).Item>)")]
+    public void AChainOfInheritedBindingsIsJudgedInQuadraticWork(string argument)
+    {
+        var work = new[] { 8, 16, 32 }.Select(n => Work(argument, n)).ToArray();
+        Assert.True(work[0] > 0 && work[2] - work[1] <= (4 * (work[1] - work[0])) + 64, string.Join(' ', work));
+
+        static int Work(string argument, int n)
+        {
+            var chain = string.Concat(Enumerable.Range(0, n).Select(i => $"struct A{i}: Shell<{argument.Replace("@", $"{i + 1}", StringComparison.Ordinal)}>\n    public init(): base() => ()\n"));
+            var c = CompilationTestHelper.ParseSuccess($"contract HasItem\n    associate Item\nopen struct Shell<T>\n    Self is HasItem\n    associate Item is T\n    public init() => ()\n{chain}struct A{n}: Shell<i32>\n    public init(): base() => ()\n");
+            Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
+            return c.Binding.GateCalls;
+        }
+    }
+
     // SPEC 9.5.1, 18.2.1: a chain of opening aliases, each length read through a base that the next alias opens, forms each target once,
     // nested to the chain's length with no stack failure: the member walks, the walks over the base layers and the Type walks' member steps are
     // linear in it.
@@ -616,6 +652,43 @@ public partial class TypeDagScalingTest
             Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
             return (c.Binding.MemberWalkWork, c.Binding.BaseLayerWork, c.Binding.NameWalkWork);
         }
+    }
+
+    // SPEC 9.5, 18.2.1: a chain of named aliases, each found while the one before it is searched, searches each target once, nested to the
+    // chain's length with no stack failure: the Type walks' member steps are linear in it.
+    [Fact]
+    public void ANamedAliasChainIsSearchedOnce()
+    {
+        var work = new[] { 32, 64, 128 }.Select(static length => Work(length)).ToArray();
+        Assert.True(work[0] > 0 && work[2] - work[1] <= (2 * (work[1] - work[0])) + 64, string.Join(' ', work));
+
+        static int Work(int length)
+        {
+            var aliases = string.Concat(Enumerable.Range(0, length).Select(static i => $"    public alias A{i} = G.A{i + 1}\n"));
+            var c = CompilationTestHelper.ParseSuccess($"group G\n{aliases}    public alias A{length} = Kimi.Console\nfunc f() -> () => G.A0.writeLine(\"x\")\n");
+            Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
+            return c.Binding.NameWalkWork;
+        }
+    }
+
+    // SPEC 8.5.5, 13.6.4, 18.2.2: a ladder of named aliases, each naming the one below twice in its arguments, is a DAG: discovery (DiscoverAlias) and
+    // the search for a written Origin (ImportedOrigin) walk each alias once. As a tree either meets 2^40 aliases, so the check has a deadline
+    // and fails, never hangs. The Origin that the lowest one writes is found (`static`).
+    [Theory]
+    [InlineData("i32", null)]
+    [InlineData("ref{static}/i32", "InvalidTypeFormation_Kd")]
+    public async Task ALadderOfNamedAliasesIsWalkedOnce(string lowest, string? record)
+    {
+        var ladder = string.Concat(Enumerable.Range(1, 40).Select(static i => $"alias A{i} = Box<A{i - 1}.N, A{i - 1}.N>.G\n"));
+        var source = $"struct Box<T, U>\n    public group G\n        public struct N\nalias A0 = Box<{lowest}, i32>.G\n{ladder}" +
+            "contract C\n    associate Item\n    func get(self: ref/Self) -> Self.Item\nstruct S\n    Self is C\n    public func get(self: ref/Self) -> i32 => 1\n    func names(value: ref/A40.N) -> i32 => 1\n" +
+            "open struct Animal\nfunc f(x: objref/Animal) -> bool => x is A40.N\n";
+        var cancel = TestContext.Current.CancellationToken;
+        var c = CompilationTestHelper.ParseSuccess(source);
+        var run = Task.Run(() => c.Bind(), cancel);
+        Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(60), cancel)));
+        Assert.Equal(record is null, (await run).IsComplete);
+        Assert.Equal(record is null ? [] : [record], c.Binding.Issues.Select(static x => x.Code.ToString()));
     }
 
     // SPEC 8.8.2 (PLAN G665): an inherited path's scope and conditions read its declared path's premises at the declared Self composed at

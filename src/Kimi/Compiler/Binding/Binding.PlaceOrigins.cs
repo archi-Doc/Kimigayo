@@ -24,7 +24,7 @@ namespace Kimi.Compiler;
 //   meet is the candidate that every fixed reading of the Borrow's own region reads (15.6.4 step 3, 15.6.5); a reference read in
 //   place is its referent; a binding's own Place is the atom of its binder and slot, one atom per Borrow of a local, parameter,
 //   capture or static var's `storage` root (SPEC 15.6.5; PlaceAtom), and `static` where an immutable static anchors it (SPEC 11.8); a
-//   raw dereference ends the walk (raw Origins are Binding.RawOrigins').
+//   raw dereference ends the walk.
 // - Prohibitions: nothing here judges an Origin relation, selects an adaptation or reports a diagnostic; no other component meets the
 //   layers of a Borrow's path or a root's containment (a nested bare entry's Type reads EnvironmentContainment, Binding.Captures), and
 //   a Pattern position's layers (Binding.Patterns.Layers) meet through MeetLayer, this walk's step.

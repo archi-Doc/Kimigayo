@@ -172,13 +172,6 @@ public sealed partial class Binding
     // failed in its own binding stays invalid, so its failure stands (G1406-54: a refusal its lookup settles is never overwritten).
     private static BindingState ResolvedState(BindingState state) => state == BindingState.Invalid ? state : BindingState.Resolved;
 
-    // DECISIONS BU-240 (temporary with BoundTypeKind.Open; rule W): an unbound part other than an anonymous function at a position a split
-    // binding decides as a whole: every check of it reads the position, so it rests, unbound, as a part awaiting its position does,
-    // and is bound on its own once its call ends (CompleteUnselected). A typed part there holds (the relation holds at a mark); an
-    // anonymous function reads the mark (BindClosure: every part open).
-    private static bool RestsAtOpenPosition(Koto node, BoundType? expected)
-        => expected is { Kind: BoundTypeKind.Open } && HirTables.TypeOf(node) is null && KotoHelper.UnwrapParentheses(node) is not FunctionKoto { IsAnonymous: true };
-
     // A symbolic Type whose literals are the generic 0 through 127 (SPEC 8.7.4).
     private bool TakesGenericLiterals(BoundType? type, BindingScope scope, QuerySite site) => this.IsGenericInteger(type, scope, site) || this.IsGenericWrapping(type, scope, site);
 
@@ -259,7 +252,7 @@ public sealed partial class Binding
     // (SPEC 10.3; OwnType): a source of one value at `objref/U`.
     private BoundType? BindNode(Koto node, BindingScope scope, BoundType? expected = null, BoundType? result = null)
     {
-        if (this.WaitsForPosition(node, expected) || this.AwaitsCallAtResult(node, scope, expected) || RestsAtOpenPosition(node, expected))
+        if (this.WaitsForPosition(node, expected) || this.AwaitsCallAtResult(node, scope, expected))
         {
             return null; // SPEC 10.5.1, 14.9.2, 4.3: a literal waits for the Type its position decides later, a result for its call.
         }
@@ -289,8 +282,6 @@ public sealed partial class Binding
 
     private BoundType? BindAndAdaptNode(Koto node, BindingScope scope, BoundType? expected, BoundType? result)
     {
-        // DECISIONS BU-240 (temporary with BoundTypeKind.Open): an anonymous function reads the marks of its expected signature (BindClosure)
-        // and is then adapted at the unmarked one, the erasure's signature having been judged case by case.
         var closure = KotoHelper.UnwrapParentheses(node) is FunctionKoto { IsAnonymous: true };
         var formed = expected;
         if (expected is not null)
@@ -339,11 +330,6 @@ public sealed partial class Binding
         if (this.formingBody.IsBody && actual is { ContainsRested: true } && this.RecordedFailure(node) == BindingRequirement.None && RestOf(actual) is { } rest)
         {
             return this.CompleteDependent(node, rest);
-        }
-
-        if (closure && expected is { ContainsOpen: true })
-        {
-            expected = this.Unmarked(expected);
         }
 
         if (expected is not null && actual is not null && HasArrayLengthHole(expected))
@@ -664,7 +650,7 @@ public sealed partial class Binding
                 }
 
                 return this.FinishResult(conditional, conditionalResult);
-            case DoKoto scoped:
+            case BlockExpressionKoto scoped:
                 var scopedResult = this.BeginResult(scoped, scope, expected);
                 this.BindNode(scoped.Body, scope, scopedResult.Target);
                 return this.FinishResult(scoped, scopedResult);
@@ -701,8 +687,8 @@ public sealed partial class Binding
                 }
 
                 return Complete(jump, BoundType.Never);
-            case BlockStatementKoto statement:
-                this.BindNode(statement.Body, scope);
+            case DeferredBlockKoto deferred:
+                this.BindNode(deferred.Body, scope);
                 return Complete(node, BoundType.Unit);
             case RequireKoto require:
                 this.RequireType(require.Condition, scope, BoundType.Boolean);
