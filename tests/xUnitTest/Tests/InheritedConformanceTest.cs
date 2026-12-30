@@ -582,7 +582,7 @@ public class InheritedConformanceTest
     }
 
     // SPEC 8.6.1, 8.6.2 "The inherited conformance publishes the base's conditions" (PLAN G4079): an heir's path over a library Contract is judged with what the signatures state, of which the library's requirement
-    // has none to add, and each use of it owes `a outlives b`. An internal error before, by the declarations alone.
+    // has none to add, and each use of it owes `a outlives b`: the negation at an Origin of its own, as a method's call (15.6.4 step 1), so what fails is the return at `k`. An internal error before, by the declarations alone.
     [Theory]
     [InlineData("one step", "", "Negatable", "struct Sub {origin a, origin b}: Tab{a: a, b: b}\n")]
     [InlineData("two steps", "", "Negatable", "open struct Mid {origin a, origin b}: Tab{a: a, b: b}\n    public init(x: ref{a}/i32, y: ref{b}/i32): base(x, y) => ()\nstruct Sub {origin a, origin b}: Mid{a: a, b: b}\n")]
@@ -593,7 +593,7 @@ public class InheritedConformanceTest
         foreach (var given in new[] { "    p outlives q\n", string.Empty })
         {
             var source = $"{contracts}{Tabled(contract)}{heir}    public init(x: ref{{a}}/i32, y: ref{{b}}/i32): base(x, y) => ()\nfunc use(p: ref/i32, q: ref{{origin k}}/i32) -> ref{{k}}/i32\n{given}    let t = Sub.init(p, q)\n    let i = -t\n    return i.y\n";
-            OriginRelationDiagnosticTest.AssertRecords(form + given, source, given.Length != 0 ? string.Empty : "UnprovenOriginRelation_Kd -t", null);
+            OriginRelationDiagnosticTest.AssertRecords(form + given, source, given.Length != 0 ? string.Empty : "UnprovenOriginRelation_Kd i.y", null);
         }
     }
 
