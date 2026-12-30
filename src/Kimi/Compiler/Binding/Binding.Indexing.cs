@@ -361,7 +361,7 @@ public sealed partial class Binding
                 stack.Reverse(iterationStart);
                 return;
             case MatchKoto match:
-                this.IndexMatch(match);
+                this.IndexMatch(match, match.Expression);
                 var matchStart = stack.Count;
                 stack.Push(new(match.Expression, scope, IndexEntryKind.Index));
                 stack.Push(new(match, scope, IndexEntryKind.Arms));

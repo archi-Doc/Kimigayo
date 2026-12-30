@@ -23,10 +23,10 @@ public sealed partial class Binding
     public IReadOnlyList<PatternWarning> PatternWarnings => this.patternWarnings;
 
     /// <summary>Gets the current positional Pattern and coverage plan, including Invalid/Pending results.</summary>
-    /// <param name="match">The selected match syntax.</param>
+    /// <param name="construct">The selected syntax of the construct that owns the plan, such as a match.</param>
     /// <param name="plan">The current plan, or null if the syntax was replaced.</param>
-    /// <returns>Whether the current Binding pass indexed this match.</returns>
-    public bool TryGetMatch(MatchKoto match, out PatternPlan? plan) => this.matches.TryGetValue(match, out plan);
+    /// <returns>Whether the current Binding pass indexed this construct.</returns>
+    public bool TryGetMatch(Koto construct, out PatternPlan? plan) => this.matches.TryGetValue(construct, out plan);
 
     // A pattern's syntax node no check typed has the Unit Type (PatternMarker's rule; also the Case Name a member step settles).
     private static void CompletePatternSyntax(Koto node) => Complete(node, BoundType.Unit);
@@ -85,16 +85,17 @@ public sealed partial class Binding
         this.pass.Part.PreviousPatternNodes.Clear();
     }
 
-    private void IndexMatch(MatchKoto match)
+    // `construct` owns the plan (PatternPlan.Owner) and `subject` is its Subject's expression.
+    private void IndexMatch(Koto construct, Koto subject)
     {
-        if (!this.matchPlans.TryGetValue(match, out var plan))
+        if (!this.matchPlans.TryGetValue(construct, out var plan))
         {
             plan = new();
-            this.matchPlans.Add(match, plan);
+            this.matchPlans.Add(construct, plan);
         }
 
-        plan.Reset(match.Expression);
-        this.matches.Add(match, plan);
+        plan.Reset(subject);
+        this.matches.Add(construct, plan);
     }
 
     // A live match of the pass's modules that the pass did not index drops its plan (no corpus program or Binding test has one: PLAN
@@ -103,10 +104,9 @@ public sealed partial class Binding
     {
         for (var plans = this.matchPlans.Values.In(this.pass); plans.MoveNext();)
         {
-            var match = (MatchKoto)plans.Node;
-            if (!this.matches.ContainsKey(match))
+            if (!this.matches.ContainsKey(plans.Node))
             {
-                this.matchPlans.Remove(match);
+                this.matchPlans.Remove(plans.Node);
             }
         }
     }
@@ -707,7 +707,8 @@ public sealed partial class Binding
 
                 var selected = opening.Part(position.SelectedType!, OriginVariance.Covariant);
                 var dependency = position.Dependency is { } reached ? opening.Origin(reached, OriginVariance.Covariant) : null;
-                symbol.Type = this.BindingTypeOf(selected, new(position.AccessMode, dependency, position.OwnedPart), position.Source);
+                var borrow = position.AccessMode == PatternAccessMode.Shared ? SemanticsKind.Ref : SemanticsKind.Uniq;
+                symbol.Type = this.BindingTypeOf(selected, new(position.AccessMode, dependency, position.OwnedPart), borrow, position.Source);
                 if (position.CandidateSymbol is { } candidate)
                 {
                     var candidateOrigin = this.OriginAtom(CandidateOriginBinder(candidate), OriginKind.Projection, candidate.Slot);
@@ -878,18 +879,18 @@ public sealed partial class Binding
     {
         internal FamilyRows<PatternPlan?> Values => new(binding, static (table, b) => HirTables.In(table).Families.Matches.Enumerate(b));
 
-        internal PatternPlan this[MatchKoto match] => this.TryGetValue(match, out var plan) ? plan : throw new KeyNotFoundException($"`{match}` was not indexed in this pass.");
+        internal PatternPlan this[Koto construct] => this.TryGetValue(construct, out var plan) ? plan : throw new KeyNotFoundException($"`{construct}` was not indexed in this pass.");
 
-        internal void Add(MatchKoto match, PatternPlan plan)
+        internal void Add(Koto construct, PatternPlan plan)
         {
-            ref var row = ref HirTables.Of(match).Families.Matches.Ref(match.SyntaxId, binding);
-            row = row is null ? plan : throw new ArgumentException($"`{match}` was already indexed in this pass.", nameof(match));
+            ref var row = ref HirTables.Of(construct).Families.Matches.Ref(construct.SyntaxId, binding);
+            row = row is null ? plan : throw new ArgumentException($"`{construct}` was already indexed in this pass.", nameof(construct));
         }
 
-        internal bool ContainsKey(MatchKoto match) => this.TryGetValue(match, out _);
+        internal bool ContainsKey(Koto construct) => this.TryGetValue(construct, out _);
 
-        internal bool TryGetValue(MatchKoto match, [NotNullWhen(true)] out PatternPlan? plan)
-            => (plan = match.SyntaxOwner is { } table ? HirTables.In(table).Families.Matches.Get(match.SyntaxId, binding) : null) is not null;
+        internal bool TryGetValue(Koto construct, [NotNullWhen(true)] out PatternPlan? plan)
+            => (plan = construct.SyntaxOwner is { } table ? HirTables.In(table).Families.Matches.Get(construct.SyntaxId, binding) : null) is not null;
     }
 
     /// <summary>The `matchPlans` family's one accessor (DECISIONS BU-220): a kept family, the plan object a match keeps across rebinds (each
@@ -899,16 +900,16 @@ public sealed partial class Binding
     {
         internal FamilyRows<PatternPlan?> Values => new(binding, static (table, _) => HirTables.In(table).Families.MatchPlans.Enumerate());
 
-        internal void Add(MatchKoto match, PatternPlan plan)
+        internal void Add(Koto construct, PatternPlan plan)
         {
-            ref var row = ref HirTables.Of(match).Families.MatchPlans.Ref(match.SyntaxId);
-            row = row is null ? plan : throw new ArgumentException($"`{match}` already keeps a plan.", nameof(match));
+            ref var row = ref HirTables.Of(construct).Families.MatchPlans.Ref(construct.SyntaxId);
+            row = row is null ? plan : throw new ArgumentException($"`{construct}` already keeps a plan.", nameof(construct));
         }
 
-        internal void Remove(MatchKoto match) => HirTables.Of(match).Families.MatchPlans.Ref(match.SyntaxId) = null;
+        internal void Remove(Koto construct) => HirTables.Of(construct).Families.MatchPlans.Ref(construct.SyntaxId) = null;
 
-        internal bool TryGetValue(MatchKoto match, [NotNullWhen(true)] out PatternPlan? plan)
-            => (plan = match.SyntaxOwner is { } table ? HirTables.In(table).Families.MatchPlans.Get(match.SyntaxId) : null) is not null;
+        internal bool TryGetValue(Koto construct, [NotNullWhen(true)] out PatternPlan? plan)
+            => (plan = construct.SyntaxOwner is { } table ? HirTables.In(table).Families.MatchPlans.Get(construct.SyntaxId) : null) is not null;
     }
 
     /// <summary>The pattern nodes' and guard scopes' one accessor (DECISIONS BU-220): a kept family, whether the latest run of a node's pass

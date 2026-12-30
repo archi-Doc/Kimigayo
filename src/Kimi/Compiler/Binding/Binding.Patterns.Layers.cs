@@ -74,7 +74,8 @@ public sealed partial class Binding
     // The binding is a body local initialized by that value (SPEC 14.8.2, 15.4.4): a reassignable one has its own region slots, as a var
     // local does (LocalBorrowType, PLAN G817); a `let` one stores T unchanged (14.8.3), and the layer its reach adds is its own region
     // whose value is the reach's dependency (ValuedRegion; SPEC 15.6.5, PLAN G922). Its Type is stated well formed (FormInferredType).
-    private BoundType BindingTypeOf(BoundType selected, in PatternReach reach, Koto declaration)
+    // `borrow` is the Semantics of the reference that a shared or exclusive access binds.
+    private BoundType BindingTypeOf(BoundType selected, in PatternReach reach, SemanticsKind borrow, Koto declaration)
     {
         if (reach.Access == PatternAccessMode.Owned)
         {
@@ -83,8 +84,7 @@ public sealed partial class Binding
 
         var origin = reach.Origin is { } reached && !IsMutableDeclaration(declaration)
             ? this.ValuedRegion(declaration, -1, RegionRow.Of(OriginVariance.Covariant), reached, declaration) : reach.Origin;
-        var bound = this.types.Intern(
-            BoundTypeKind.Semantics, null, reach.Access == PatternAccessMode.Shared ? SemanticsKind.Ref : SemanticsKind.Uniq, [selected], origin: origin);
+        var bound = this.types.Intern(BoundTypeKind.Semantics, null, borrow, [selected], origin: origin);
         return this.FormInferredType(this.LocalBorrowType(bound, declaration, declaration, -1), declaration, declaration);
     }
 
