@@ -139,7 +139,7 @@ public sealed partial class Binding
     // atom being walked has none yet, and rests on itself. Met: the atoms being walked that this one's walk met again (evidenceMet). Givers: evidenceGivers.
     private Dictionary<(BoundType Type, BindingSymbol Contract), (List<OriginRelation>? Rows, HashSet<EvidenceRest> Awaits, HashSet<int> Met, HashSet<Giver> Givers)> evidenceRows = new();
 
-    // The walks in progress (EvidenceOf). Each asks at every conformance that it meets whether its paths hold, which rests on all below, so the proofs of the outermost are kept until it ends (ProofInRequest).
+    // The walks in progress (EvidenceOf). Each asks at every conformance that it meets whether its paths hold, which rests on all below, so its proofs are kept (KeepsProofs).
     private int evidenceWalks;
 
     // SPEC 8.3.3: the declared conformances whose clauses a use follows, each with the depth of its atom and its Type's height. One that is met again there at a taller Type is read
@@ -1965,11 +1965,8 @@ public sealed partial class Binding
         }
         finally
         {
-            if (--this.evidenceWalks == 0 && !this.InferenceRequestOpen)
-            {
-                this.requestProofs.Clear();
-            }
-
+            this.evidenceWalks--;
+            this.EndProofs();
             enclosing.evidenceAwaits.UnionWith(this.evidenceAwaits.Where(x => x.Undecided || this.evidenceForming.Contains(x)));
             (this.evidenceRows, this.evidenceSupplies, this.evidenceGivers, this.evidenceAwaits) = enclosing;
         }

@@ -1928,6 +1928,20 @@ public class ConditionalConformanceBindingTest
         }
     }
 
+    // SPEC 8.7.1, 8.8.1, 8.3.3 Finality (PLAN G3460): Note's Copy asks `Tagged<Leaf> is Marker`, which asks `Leaf is Copy`, a judgment not made yet: that answer is
+    // of one evaluation of Note's Copy, and the next one, made once Leaf's stands, asks again. So too where two judgments ask it (`two`).
+    [Theory]
+    [InlineData("one", "Log<Note<Tagged<Leaf>>>")]
+    [InlineData("two", "Log<(Note<Tagged<Leaf>>, Twin<Tagged<Leaf>>)>")]
+    public void AnAnswerOverAJudgmentNotMadeYetIsAskedAgain(string form, string type)
+    {
+        var program = "contract Marker\ncontract K\nstruct Leaf\n    Self is Copy\n    public let n: i32\nstruct Tagged<V>\n    Self is Marker when V is Copy\n" +
+            "struct Note<U>\n    Self is Copy when U is Marker\nstruct Twin<U>\n    Self is Copy when U is Marker\nstruct Log<X>\n    Self is K when X is Copy\n" +
+            $"func need<T>(t: ref/T)\n    T is K\n    ()\nfunc use(t: ref/{type}) => need(t)\npublic func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, program, string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines(form, program.Replace("struct Leaf\n    Self is Copy\n", "struct Leaf\n", StringComparison.Ordinal), $"NoApplicableOverload_Kd: func use(t: ref/{type}) => need(t)");
+    }
+
     // SPEC 8.8.2, 15.3.4: the condition of a conformance that declares an Origin is asked at that Origin: the conformance's own Block proves it from the same premise,
     // at no other Origin, and each call of its members asks the premise again.
     [Theory]

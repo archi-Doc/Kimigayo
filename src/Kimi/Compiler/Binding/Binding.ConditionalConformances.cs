@@ -17,13 +17,15 @@ public sealed partial class Binding
     // (ValidateConformances' start), so a written occurrence's judgment that read it gives no verdict yet (JudgeOccurrence).
     private bool readsBodyBinding;
 
-    // One proof of `T is C` kept for the open request or walk (ProofInRequest): its evidence, the facts it left in its proof scope and what it
+    // One proof of `T is C` kept while others are open (KeepsProofs, ProofInRequest): its evidence, the facts it left in its proof scope and what it
     // rests on.
     private readonly record struct RequestProof(ConstraintProof Proof, BoundConformancePath? Evidence, ProofReads Reads, bool Body, bool Unbounded, bool Unready, bool Unkeyed, bool Given);
 
     // What such a proof may rest on beside its proposition and its scope: the scope's premises (Serial), the hold of the open request (-1 outside one), the states of the Origins and of the region graph, by which
     // a premise environment is versioned too (BeginRequest), the kind of read (FormationRead), and the question that it is a part of: whether a Type's given conditions are read, a conformance checked (PathsProof), a closure's receiver permitted, an opened receiver asked for, the use whose rows may prove a part of it (LeftAtUse), and in which body.
-    private readonly record struct ProofState(int Serial, int Hold, int Origins, int Regions, bool Formation, bool Given, bool Checked, bool Permitted, SourceRef Opening, SourceRef Owing, ExecutableBody Body);
+    // Evaluation: that of the capability work which asks it (CapabilityEvaluationWork; 0 outside every work), since the works it reads begin Unknown, rise between
+    // two evaluations and requeue only the work that read them (RequestCapability).
+    private readonly record struct ProofState(int Serial, int Hold, int Origins, int Regions, bool Formation, bool Given, bool Checked, bool Permitted, SourceRef Opening, SourceRef Owing, ExecutableBody Body, int Evaluation);
 
     // SPEC 8.3.3 Recursion (R7-C2e2 e2-3b): the obligations being proven, each open at its depth (the number open when it opened; they
     // nest, every open and close a try/finally pair): a nominal `T is C` while ResolveConformance proves it, keyed by the obligation,
@@ -31,7 +33,7 @@ public sealed partial class Binding
     // reaching an open one reads no evidence (Unknown).
     private readonly Dictionary<Obligation, int> openObligations = new();
 
-    /// <summary>Gets the proofs of <c>T is C</c> that inference requests evaluated in this compilation (ProofInRequest), which the scaling checks read.</summary>
+    /// <summary>Gets the proofs of <c>T is C</c> evaluated in this compilation where proofs are kept (KeepsProofs, ProofInRequest), which the scaling checks read.</summary>
     internal int RequestProofWork { get; private set; }
 
     // SPEC 8.3.3 Finality: the least depth of an open obligation the answers in progress read (int.MaxValue: none), which an answer's
@@ -212,23 +214,28 @@ public sealed partial class Binding
             return candidates == 0 && this.capabilityMode == BindingMode.Final ? this.NoWay(type, contract, null, scope) : ConstraintProof.Unknown;
         }
 
-        return this.InferenceRequestOpen || this.evidenceWalks != 0 ? this.ProofInRequest(type, contract, selected, candidates, scope, site, out evidence) : this.ProveWays(type, contract, selected, candidates, scope, site, out evidence);
+        return this.KeepsProofs ? this.ProofInRequest(type, contract, selected, candidates, scope, site, out evidence) : this.ProveWays(type, contract, selected, candidates, scope, site, out evidence);
     }
 
-    // SPEC 8.3.3 Finality, 8.5.5 Completion (PLAN G3554, G3923): ProveWays inside an inference request or a walk of evidence (EvidenceOf), which
-    // evaluates each `T is C` once for a state of what it may rest on (ProofState): a Type whose parts recur, or Contracts that meet again, ask it
-    // at every occurrence, and a walk at each conformance that rests on it. An answer that rests on an obligation open around it is not kept, nor
-    // one of an evaluation given up (GivenUp; only a request's is), nor one whose cause is in the channel alone (failedCause); one that rests on
-    // the body's binding is, in the state of its Origins. The key leaves out the running site where no use owes a row (Owing): a reader asks it
-    // only where a premise or a source has failed, so it moves a cause, no answer. A kept answer and a computed one leave the same facts: what
-    // the proof read (ProofReads) and what it rests on. While the evaluation waits (inferenceWaits) nothing is proven: no answer would be kept,
-    // so each occurrence would prove its conformance again, 2^n times for n Contracts that each ask the next one twice.
+    // Whether each proof of `T is C` is kept for those that ask it again (ProofInRequest): in an inference request, a walk of evidence (EvidenceOf)
+    // or an open obligation.
+    private bool KeepsProofs => this.InferenceRequestOpen || this.evidenceWalks != 0 || this.openObligations.Count != 0;
+
+    // SPEC 8.3.3 Finality, 8.5.5 Completion (PLAN G3554, G3923, G3460): ProveWays where proofs are kept (KeepsProofs), each `T is C` evaluated once for
+    // a state of what it may rest on (ProofState): a Type whose parts recur, or Contracts that meet again, ask it at every occurrence, a walk at each
+    // conformance that rests on it, and a Type that states a clause and conditions its conformance on it for both. An answer that rests on an
+    // obligation open around it is not kept, nor one of an evaluation given up (GivenUp; only a request's is), nor one whose cause is in the channel
+    // alone (failedCause); one that rests on the body's binding is, in the state of its Origins. The key leaves out the running site where no use
+    // owes a row (Owing): a reader asks it only where a premise or a source has failed, so it moves a cause, no answer. A kept answer and a computed
+    // one leave the same facts: what the proof read (ProofReads) and what it rests on; its `evidence` may be another path of the disjunction, which
+    // none of its askers reads (ConformanceEvidence). While the evaluation waits (inferenceWaits) nothing is proven: no answer would be kept, so
+    // each occurrence would prove its conformance again, 2^n times for n Contracts that each ask the next one twice.
     private ConstraintProof ProofInRequest(BoundType type, BindingSymbol contract, BoundConformance? selected, int candidates, BindingScope scope, QuerySite site, out BoundConformancePath? evidence)
     {
         this.BeginProof(site); // First, as it may open the site that the key names.
         var (hold, asking) = (this.InferenceRequestOpen ? this.inferenceOpen.Hold : -1, this.openingCall is { } call ? SourceRef.Of(call) : default);
         var owing = this.owedRows.Count != 0 && this.runningSite.Node is { } use ? SourceRef.Written(this.VerdictUse(use)) : default;
-        var state = new ProofState(SerialOf(scope), hold, this.originStateVersion, this.regionVersion, this.FormationRead, this.readsGiven, this.conformanceChecks != 0, this.permitClosureReceivers, asking, owing, this.formingBody);
+        var state = new ProofState(SerialOf(scope), hold, this.originStateVersion, this.regionVersion, this.FormationRead, this.readsGiven, this.conformanceChecks != 0, this.permitClosureReceivers, asking, owing, this.formingBody, this.capabilityConsumer is null ? 0 : this.CapabilityEvaluationWork);
         var key = (type, contract, scope, state);
         if (!this.requestProofs.TryGetValue(key, out var known))
         {
@@ -264,6 +271,15 @@ public sealed partial class Binding
         this.evidenceReads++; // The obligation that the computation opened (OpenObligation).
         this.ScopeReads = known.Reads;
         return this.EndProof(known.Proof);
+    }
+
+    // The end of what keeps the proofs, which go with the outermost (KeepsProofs).
+    private void EndProofs()
+    {
+        if (!this.KeepsProofs)
+        {
+            this.requestProofs.Clear();
+        }
     }
 
     // The ways of ResolveConformance, in its obligation: `selected` stands for the `candidates` conformances that name the reference (SelectConformance).
@@ -309,6 +325,7 @@ public sealed partial class Binding
         finally
         {
             this.openObligations.Remove(key);
+            this.EndProofs();
         }
     }
 
@@ -471,6 +488,7 @@ public sealed partial class Binding
     private void EndVerification(BoundConformancePath path, (int Held, uint Evidence) held)
     {
         this.openObligations.Remove(new(null, null, path));
+        this.EndProofs();
         this.EndFormation(held);
     }
 

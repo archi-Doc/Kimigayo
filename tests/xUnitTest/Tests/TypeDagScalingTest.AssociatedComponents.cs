@@ -105,15 +105,23 @@ public partial class TypeDagScalingTest
 
     // PLAN G3554 (review 2, point 3): a request proves each `T is C` once for a hold and a state of the premises, so a condition that asks one
     // conformance at 2^n occurrences takes 3n + 3 proofs over Terms and n + 3 over Contracts (42,987 at 10 each without the store, and no end at 20).
-    // Terms stops at 14: the checks outside a request ask the condition at every occurrence, as they did before. In a cycle (PLAN Q-1724) the
-    // condition meets a value with no answer yet, and what it asks from there on is not proven: 8n + 18 proofs (a multiple of 2^n when it was).
+    // In a cycle (PLAN Q-1724) the condition meets a value with no answer yet, and what it asks from there on is not proven: 8n + 18 proofs (a multiple of
+    // 2^n when it was). PLAN G3663, G3460, G1023, G2313: the proofs below an open obligation are kept too, so the checks outside a request ask each
+    // conformance once and count here: 10n + 4, 2n + 4 and 2n + 10 more. What a Type asks twice at each of its n layers takes 4n proofs (`pair`) and 2n (`argument`), and
+    // n(3n + 1) / 2 where each of the n Types written is judged by itself (`clause`).
     [Theory]
-    [InlineData("shared condition, Terms", 10, 33)]
-    [InlineData("shared condition, Terms", 14, 45)]
-    [InlineData("shared condition, Contracts", 10, 13)]
-    [InlineData("shared condition, Contracts", 20, 23)]
-    [InlineData("shared condition in a cycle", 10, 98)]
-    [InlineData("shared condition in a cycle", 20, 178)]
+    [InlineData("shared condition, Terms", 10, 137)]
+    [InlineData("shared condition, Terms", 20, 267)]
+    [InlineData("shared condition, Contracts", 10, 37)]
+    [InlineData("shared condition, Contracts", 20, 67)]
+    [InlineData("shared condition in a cycle", 10, 128)]
+    [InlineData("shared condition in a cycle", 20, 228)]
+    [InlineData("asked twice, clause", 10, 155)]
+    [InlineData("asked twice, clause", 24, 876)]
+    [InlineData("asked twice, pair", 10, 40)]
+    [InlineData("asked twice, pair", 24, 96)]
+    [InlineData("asked twice, argument", 10, 20)]
+    [InlineData("asked twice, argument", 24, 48)]
     public async Task ARequestProvesEachConformanceOnce(string shape, int size, int proofs)
     {
         var cancel = TestContext.Current.CancellationToken;
@@ -322,6 +330,7 @@ public partial class TypeDagScalingTest
         "shared condition, Terms" => Verification.AssociatedInferenceWorkloads.SharedConditionTerms(size),
         "shared condition, Contracts" => Verification.AssociatedInferenceWorkloads.SharedConditionContracts(size),
         "shared condition in a cycle" => Verification.AssociatedInferenceWorkloads.SharedConditionInCycle(size),
+        "asked twice, clause" or "asked twice, pair" or "asked twice, argument" => Verification.AssociatedInferenceWorkloads.TwiceAsked(shape["asked twice, ".Length..], size),
         "identity-premise chain" => Verification.AssociatedInferenceWorkloads.IdentityPremiseChain(size),
         _ => Verification.AssociatedInferenceWorkloads.TwoValueChainBackEdge(size),
     };
