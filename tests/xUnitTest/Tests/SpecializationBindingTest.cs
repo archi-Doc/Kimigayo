@@ -193,17 +193,20 @@ public partial class SpecializationBindingTest
 
     // SPEC 8.13.2, 15.4.2 (PLAN G863): a Type argument's omitted Origin slots are the original's, each call's, and the restated
     // inputs and result inherit them: a ref, Slice and uniq slot, one nested in a Type argument, Tuple, array or Slice element, a
+    // borrow layer's (outer, uniq, a pair's outer one, nested in a Type argument, Tuple, borrow target or restated input), a
     // related pair, one argument in several inputs or only in the result, a method original, a restated binder; Origins bound
     // inside a Function Type argument (and their meet) restrict nothing; an Origin-free argument meets `T is Owned`; outside a
-    // header's Type arguments the limits below do not apply. Rows are named by G863's coverage table (row and program). The body
+    // header's Type arguments the limits below do not apply. In a restated callback (the callback rows) an omission where the original has
+    // the Type parameter is the Type argument's, at any depth of its signatures, and any other one is the signature's own. Rows are named by G863's coverage table (row and program). The body
     // serves the call's slot (the Middle's C-331 rows, named by its labels): a result over the input (directly, through a call or a
-    // generic call, in a method), a write through a uniq slot, one T's two inputs, a static value or a subslice in the result,
-    // a Move; a raw layer states no Origin (PLAN G888: outer, in an enum or struct instance, a Tuple, an array, a raw layer or a
-    // Function Type, over an aggregate whose slot is the call's, in a method original, in a Slice, through a projection, as a pair's
-    // argument, under `T is Owned` (Z7: an Origin-free raw layer is Owned); a call writes any Origin). The Middle's rows (G888 Tn,
-    // C-340): the valid twins of the rejected forms (a parameter beside it, nested, a Function Type input, the original's binder, the
-    // `?` spelling, `T is Owned`, a raw layer's Type argument); a written Origin argument the bound Type does not use (T52). From raw C
-    // C1b-2b a raw layer states no Origin but the owning mark (SPEC 5.7, S1-h44): R27 and T56, which stated one, went with that rule.
+    // generic call, in a method), a write through a uniq slot, one T's two inputs, a static value or a subslice in the result, a
+    // Move; a raw layer states no Origin (PLAN G888: outer, in an enum or struct instance, a Tuple, an array, a raw layer or a
+    // Function Type, over an aggregate whose slot is the call's, in a method original, in a Slice, through a projection, as a
+    // pair's argument, under `T is Owned` (Z7: an Origin-free raw layer is Owned); a call writes any Origin). The Middle's rows
+    // (G888 Tn, C-340): the valid twins of the rejected forms (a parameter beside it, nested, a Function Type input, the original's
+    // binder, the `?` spelling, `T is Owned`, a raw layer's Type argument); a written Origin argument the bound Type does not use
+    // (T52). From raw C C1b-2b a raw layer states no Origin but the owning mark (SPEC 5.7, S1-h44): R27 and T56, which stated one,
+    // went with that rule.
     private const string Box = "struct Box {origin source}\n    public let value: ref{source}/i32\n    public init(value: ref{source}/i32) => self.value = value\nstruct W {origin source}\n    public let data: uniq{source}/i32\n    public init(data: uniq{source}/i32) => self.data = data\nstruct Wrap<T>\n    public let inner: T\n    public init(inner: T) => self.inner = inner@move\nfunc f<T>(x: ref/T) -> i32 => 0\n";
 
     [Theory]
@@ -224,6 +227,23 @@ public partial class SpecializationBindingTest
     [InlineData("C11 r10", "func mk<T>(n: i32) -> Option<T> => .None\nspecialize func mk<Option<W>>(n: i32) -> Option<Option<W>> => .None")]
     [InlineData("C12 v7", "struct Holder\n    public let n: i32\n    public init(n: i32) => self.n = n\n    public func m<T>(self: ref/Self, x: ref/T) -> i32 => 0\n    specialize func m<Box>(self: ref/Self, x: ref/Box) -> i32 => 1")]
     [InlineData("C14 n10", "func first<T>(values: ref{origin source}/[3 of T]) -> i32 => 0\nspecialize func first<Box>(values: ref{source}/[3 of Box]) -> i32 => 1")]
+    [InlineData("C19 v10", "func h<T>(x: T) -> i32 => 0\nspecialize func h<ref/i32>(x: ref/i32) -> i32 => 1")]
+    [InlineData("C19 v13", "func h<T>(x: T) -> i32 => 0\nspecialize func h<uniq/i32>(x: uniq/i32) -> i32 => 1")]
+    [InlineData("C19 v12", "func h<T>(x: T) -> i32 => 0\nspecialize func h<Wrap<ref/i32>>(x: Wrap<ref/i32>) -> i32 => 1")]
+    [InlineData("C19 v14", "func h<T>(x: T) -> i32 => 0\nspecialize func h<(ref/i32, i32)>(x: (ref/i32, i32)) -> i32 => 1")]
+    [InlineData("C19 v15", "func h<T>(x: T) -> i32 => 0\nspecialize func h<ref/(ref/i32)>(x: ref/(ref/i32)) -> i32 => 1")]
+    [InlineData("C19 v16", "specialize func f<ref/i32>(x: ref/(ref/i32)) -> i32 => 1")]
+    [InlineData("C19 v17", "func g<T>(x: Option<ref{origin a}/T>) -> i32 => 0\nspecialize func g<i32>(x: Option<ref/i32>) -> i32 => 1")]
+    [InlineData("C19 r14", "func h<T>(x: T) -> i32 => 0\nspecialize func h<Option<ref/i32>>(x: Option<ref/i32>) -> i32 => 1")]
+    [InlineData("C19 r15", "func p<s/T>(x: s/T) -> i32 => 0\nspecialize func p<ref/Box>(x: ref/Box) -> i32 => 1")]
+    [InlineData("callback result", "func first<B>(f: (ref/i32) -> B, x: ref/i32) -> B => f(x)\nspecialize func first<ref/i32>(f: (ref/i32) -> ref/i32, x: ref/i32) -> ref/i32 => f(x)")]
+    [InlineData("callback result Box", "func first<B>(f: (ref/i32) -> B, x: ref/i32) -> B => f(x)\nspecialize func first<Box>(f: (ref/i32) -> Box, x: ref/i32) -> Box => f(x)")]
+    [InlineData("callback input", "func each<T>(a: T, y: ref/i32, f: (T) -> i32) -> i32 => f(a@move)\nspecialize func each<ref/i32>(a: ref/i32, y: ref/i32, f: (ref/i32) -> i32) -> i32 => f(a)")]
+    [InlineData("callback no input", "func made<B>(f: () -> B) -> B => f()\nspecialize func made<ref/i32>(f: () -> ref/i32) -> ref/i32 => f()")]
+    [InlineData("callback list", "func first<B>(fs: Array<(ref/i32) -> B>, x: ref/i32) -> B => fs[0](x)\nspecialize func first<ref/i32>(fs: Array<(ref/i32) -> ref/i32>, x: ref/i32) -> ref/i32 => fs[0](x)")]
+    [InlineData("callback nested", "func deep<B>(f: (() -> B) -> B, g: () -> B) -> B => f(g@move)\nspecialize func deep<ref/i32>(f: (() -> ref/i32) -> ref/i32, g: () -> ref/i32) -> ref/i32 => f(g@move)")]
+    [InlineData("callback own", "func apply<T>(x: T, f: (ref/i32) -> ref/i32, y: ref/i32) -> i32 => f(y)@follow\nspecialize func apply<ref/i32>(x: ref/i32, f: (ref/i32) -> ref/i32, y: ref/i32) -> i32 => f(x)@follow + f(y)@follow")]
+    [InlineData("callback name", "func apply<T>(x: T, y: ref{origin a}/i32, f: () -> ref{a}/i32) -> T => x@move\nspecialize func apply<ref/i32>(x: ref/i32, y: ref/i32, f: () -> ref{a}/i32) -> ref/i32 => x")]
     [InlineData("C16 n04", "func size<T>() -> i32 => 0\nspecialize func size<(ref/i32) -> i32>() -> i32 => 1")]
     [InlineData("C16 n05", "func size<T>() -> i32 => 0\nspecialize func size<(ref/i32, ref/i32) -> ref/i32>() -> i32 => 1")]
     [InlineData("C16 r18", "func apply<T>(f: T) -> i32 => 0\nspecialize func apply<(i32) -> i32>(f: (i32) -> i32) -> i32 => 1")]
@@ -297,7 +317,8 @@ public partial class SpecializationBindingTest
     // refuted inherited Constraint, and at a fixed array, undecided until PLAN G715 (b) (the Constraint's record). Each row lists its
     // records' nodes in source order. From raw C C1b-2b a raw layer states no Origin but the owning mark (SPEC 5.7, S1-h44): PLAN G888's
     // rows stating a raw layer's Origin went with that rule (each such layer is one InvalidOriginBinding_Kd,
-    // ARawLayerStatesOnlyTheOwningMark); R16 states a pointee's slot.
+    // ARawLayerStatesOnlyTheOwningMark); R16 states a pointee's slot. A restated callback (the callback rows): another Origin written where
+    // the Type argument's stands, and the signature's own omission where the original writes `static` or a name.
     [Theory]
     [InlineData("C1 i2", "specialize func f<Box{static}>(x: ref/Box) -> i32 => 1", "specialize func f<Box{static}>(x: ref/Box) -> i32 => 1", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
     [InlineData("C4 r13", "specialize func f<Option<Box{static}>>(x: ref/Option<Box>) -> i32 => 1", "specialize func f<Option<Box{static}>>(x: ref/Option<Box>) -> i32 => 1", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
@@ -325,26 +346,19 @@ public partial class SpecializationBindingTest
     [InlineData("G888 X19", "func apply<T>(f: T) -> i32 => 0\nspecialize func apply<(ref{static}/i32) -> i32>(f: (ref{static}/i32) -> i32) -> i32 => 1", "specialize func apply<(ref{static}/i32) -> i32>(f: (ref{static}/i32) -> i32) -> i32 => 1", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
     [InlineData("G3420 input", "func with<T>(t: T, g: (ref/i32) -> i32) -> i32 => 0\nspecialize func with<i32>(t: i32, g: (ref{static}/i32) -> i32) -> i32 => 1", "specialize func with<i32>(t: i32, g: (ref{static}/i32) -> i32) -> i32 => 1", Kimi.DiagnosticCode.UnprovenOriginContract_Kd)]
     [InlineData("G3420 T", "func mk<T>(x: T) -> T => x@move\nspecialize func mk<(ref/i32) -> ref/i32>(x: (ref/i32) -> ref/i32) -> (ref/i32) -> ref/i32 => x@move", "specialize func mk<(ref/i32) -> ref/i32>(x: (ref/i32) -> ref/i32) -> (ref/i32) -> ref/i32 => x@move", Kimi.DiagnosticCode.UnprovenOriginContract_Kd)]
+    [InlineData("callback written", "func first<B>(f: (ref/i32) -> B, x: ref/i32) -> B => f(x)\nspecialize func first<ref/i32>(f: (ref/i32) -> ref{static}/i32, x: ref/i32) -> ref/i32 => f(x)", "specialize func first<ref/i32>(f: (ref/i32) -> ref{static}/i32, x: ref/i32) -> ref/i32 => f(x)", Kimi.DiagnosticCode.UnprovenOriginContract_Kd)]
+    [InlineData("callback own static", "func apply<T>(x: T, y: ref{origin a}/i32, f: (ref/i32) -> ref{static}/i32) -> T => x@move\nspecialize func apply<ref/i32>(x: ref/i32, y: ref/i32, f: (ref/i32) -> ref/i32) -> ref/i32 => x", "specialize func apply<ref/i32>(x: ref/i32, y: ref/i32, f: (ref/i32) -> ref/i32) -> ref/i32 => x", Kimi.DiagnosticCode.UnprovenOriginContract_Kd)]
+    [InlineData("callback own name", "func apply<T>(x: T, y: ref{origin a}/i32, f: () -> ref{a}/i32) -> T => x@move\nspecialize func apply<ref/i32>(x: ref/i32, y: ref/i32, f: () -> ref/i32) -> ref/i32 => x", "specialize func apply<ref/i32>(x: ref/i32, y: ref/i32, f: () -> ref/i32) -> ref/i32 => x", Kimi.DiagnosticCode.UnprovenOriginContract_Kd)]
     public void RejectsWrittenArgumentOrigins(string row, string specialization, string located, Kimi.DiagnosticCode code)
         => AssertRecords(row, specialization, located.Split('|').Select(x => (x, code)));
 
     // SPEC 8.13.2, 15.4.2 (PLAN G863): an omitted Origin of T's binding that no row completes yet is one located Unsupported_Kd per
-    // occurrence, and the header rests on it: a borrow layer in a Type argument (outer, uniq, nested in a Type argument, Tuple,
-    // borrow target or Option, a pair's outer layer) or nested in a restated input, a Function Type result that no input of its own
-    // gives (a borrow, an aggregate, nested in an Option or a Function Type's input; C-331's h1, whose body would read it as
-    // `static`), and an undecided inherited Constraint over the header's universal Origins (`T is Owned`; `T is Marker` that Box does
-    // not meet, C-331's q1n, G863's remainder (b)). PLAN G888: an undecided Constraint over a header's written parameter Origins, a
-    // meet (X8) as its atom (X27), is the limit too (G863's remainder (b): the header's own restriction is not reported beside it).
+    // occurrence, and the header rests on it: a Function Type result that no input of its own gives (a borrow, an aggregate, nested
+    // in an Option or a Function Type's input; C-331's h1, whose body would read it as `static`), and an undecided inherited
+    // Constraint over the header's universal Origins (`T is Owned`; `T is Marker` that Box does not meet, C-331's q1n, G863's
+    // remainder (b)). PLAN G888: an undecided Constraint over a header's written parameter Origins, a meet (X8) as its atom (X27),
+    // is the limit too (G863's remainder (b): the header's own restriction is not reported beside it).
     [Theory]
-    [InlineData("C19 v10", "func h<T>(x: T) -> i32 => 0\nspecialize func h<ref/i32>(x: ref/i32) -> i32 => 1", "ref/i32")]
-    [InlineData("C19 v13", "func h<T>(x: T) -> i32 => 0\nspecialize func h<uniq/i32>(x: uniq/i32) -> i32 => 1", "uniq/i32")]
-    [InlineData("C19 v12", "func h<T>(x: T) -> i32 => 0\nspecialize func h<Wrap<ref/i32>>(x: Wrap<ref/i32>) -> i32 => 1", "ref/i32|ref/i32")]
-    [InlineData("C19 v14", "func h<T>(x: T) -> i32 => 0\nspecialize func h<(ref/i32, i32)>(x: (ref/i32, i32)) -> i32 => 1", "ref/i32|ref/i32")]
-    [InlineData("C19 v15", "func h<T>(x: T) -> i32 => 0\nspecialize func h<ref/(ref/i32)>(x: ref/(ref/i32)) -> i32 => 1", "ref/i32|ref/i32")]
-    [InlineData("C19 v16", "specialize func f<ref/i32>(x: ref/(ref/i32)) -> i32 => 1", "ref/i32|ref/i32")]
-    [InlineData("C19 v17", "func g<T>(x: Option<ref{origin a}/T>) -> i32 => 0\nspecialize func g<i32>(x: Option<ref/i32>) -> i32 => 1", "ref/i32")]
-    [InlineData("C19 r14", "func h<T>(x: T) -> i32 => 0\nspecialize func h<Option<ref/i32>>(x: Option<ref/i32>) -> i32 => 1", "ref/i32|ref/i32")]
-    [InlineData("C19 r15", "func p<s/T>(x: s/T) -> i32 => 0\nspecialize func p<ref/Box>(x: ref/Box) -> i32 => 1", "ref/Box")]
     [InlineData("C20 r08", "func apply<T>(f: ref/T) -> i32 => 0\nspecialize func apply<() -> ref/i32>(f: ref/(() -> ref/i32)) -> i32 => 1", "ref/i32")]
     [InlineData("C20 r20", "func apply<T>(f: T) -> i32 => 0\nspecialize func apply<() -> ref/i32>(f: () -> ref/i32) -> i32 => 1", "ref/i32")]
     [InlineData("C20 s23", "func apply<T>(f: T) -> i32 => 0\nspecialize func apply<() -> Box>(f: () -> Box) -> i32 => 1", "Box")]
@@ -358,7 +372,8 @@ public partial class SpecializationBindingTest
         => AssertRecords(row, specialization, located.Split('|').Select(x => (x, Kimi.DiagnosticCode.Unsupported_Kd)));
 
     // SPEC 23.1.2 (PLAN G863): independent records of one header, each at its node, in source order: the header's restriction alone, a
-    // slot written `{static}` being valid (C3 i5); no target beside the limit of the restated nested layer (C19 i8); the Function Type
+    // slot written `{static}` being valid (C3 i5); no target (C19 i8); a callback's omission that is the Type argument's,
+    // in the body (the callback rows); the Function Type
     // result's limit beside the restated result's pre-existing missing Origin (C20 v18, G863's remainder (c)); a local borrow as the
     // call's Origin in the body (C10 r05; Binding records it once, the CLI's report shows it twice as for its ordinary twin: G56's row).
     // SPEC 8.13.2, 15.6 (C-331): a body that reads the call's slot as `static` (directly, through a generic call, nested, a Slice's
@@ -372,9 +387,11 @@ public partial class SpecializationBindingTest
     [Theory]
     [InlineData("q1n C-331", "contract Marker\nfunc tr<T>(x: ref/T) -> i32\n    T is Marker\n    return 0\nspecialize func tr<Box>(x: ref/Box) -> i32 => 1", "UnsatisfiedConstraint_Kd: specialize func tr<Box>(x: ref/Box) -> i32 => 1")] // O-344 (a): Box declares no Marker, Refuted whatever its uncompleted Origins
     [InlineData("C3 i5", "func w<T>(d: uniq/T) -> i32 => 0\nspecialize func w<W{static}>(d: uniq/W) -> i32 => 1", "IncompatibleContractImplementation_Kd: specialize func w<W{static}>(d: uniq/W) -> i32 => 1")]
-    [InlineData("C19 i8", "specialize func missing<i32>(x: Option<ref/i32>) -> i32 => 1", "MissingSpecializationTarget_Kd: specialize func missing<i32>(x: Option<ref/i32>) -> i32 => 1|Unsupported_Kd: ref/i32")]
+    [InlineData("C19 i8", "specialize func missing<i32>(x: Option<ref/i32>) -> i32 => 1", "MissingSpecializationTarget_Kd: specialize func missing<i32>(x: Option<ref/i32>) -> i32 => 1")]
     [InlineData("C20 v18", "func apply<T>(f: T) -> i32 => 0\nspecialize func apply<() -> uniq/i32>(f: () -> uniq/i32) -> i32 => 1", "Unsupported_Kd: uniq/i32|MissingOriginBinding_Kd: uniq/i32")]
     [InlineData("C10 r05", "func make<T>(x: i32) -> Option<T> => .None\nspecialize func make<Box>(x: i32) -> Option<Box>\n    let n: i32 = 1\n    return .Some(Box.init(n@ref))", "ComparisonLoanConflict_Kd: let n: i32 = 1|UnsatisfiedOriginRelation_Kd: Box.init(n@ref)")]
+    [InlineData("callback input y", "func each<T>(a: T, y: ref/i32, f: (T) -> i32) -> i32 => f(a@move)\nspecialize func each<ref/i32>(a: ref/i32, y: ref/i32, f: (ref/i32) -> i32) -> i32 => f(y)", "UnprovenOriginRelation_Kd: y")]
+    [InlineData("callback no input static", "func made<B>(f: () -> B, x: B) -> ref{static}/i32 => made(f@move, x@move)\nspecialize func made<ref/i32>(f: () -> ref/i32, x: ref/i32) -> ref{static}/i32 => f()", "UnprovenOriginRelation_Kd: f()")]
     [InlineData("a2 C-331", "func g<T>(x: T) -> ref/i32 => g(x@move)\nspecialize func g<Box>(x: Box) -> ref/i32 => x.value", "UnprovenOriginRelation_Kd: x.value")]
     [InlineData("a5 C-331", "func g<T>(x: T) -> ref/i32 => g(x@move)\nfunc idg<U>(y: U) -> U => y@move\nspecialize func g<Box>(x: Box) -> ref/i32 => idg(x.value)", "UnprovenOriginRelation_Kd: idg(x.value)")]
     [InlineData("e1 C-331", "func r<T>(x: ref/T) -> ref/i32 => r<T>(x)\nspecialize func r<Wrap<Box>>(x: ref/Wrap<Box>) -> ref/i32 => x.inner.value", "Unsupported_Kd: x.inner.value")]
@@ -390,11 +407,11 @@ public partial class SpecializationBindingTest
 
     // SPEC 23.1.2 (rule W, DECISIONS R7-M61; R7-E5 c2-con-3b): a header verdict over a failed part (a failed Type argument or restated
     // input, its placement Error) rests on that part with no failure of its own: the specialization is Invalid with no failure and has
-    // no record, derived or published; the part's record is the one, and the body's own record stays (v10-body).
+    // no record, derived or published; the part's record is the one, and the body's own record stays (r20-body).
     [Theory]
-    [InlineData("C19 v10", Box + "func h<T>(x: T) -> i32 => 0\nspecialize func h<ref/i32>(x: ref/i32) -> i32 => 1\n()", "Unsupported_Kd: ref/i32")]
-    [InlineData("C19 v17", Box + "func g<T>(x: Option<ref{origin a}/T>) -> i32 => 0\nspecialize func g<i32>(x: Option<ref/i32>) -> i32 => 1\n()", "Unsupported_Kd: ref/i32")]
-    [InlineData("v10-body", Box + "func h<T>(x: T) -> i32 => 0\nspecialize func h<ref/i32>(x: ref/i32) -> i32 => missing\n()", "Unsupported_Kd: ref/i32|UnresolvedBinding_Kd: missing")]
+    [InlineData("C20 r20", Box + "func apply<T>(f: T) -> i32 => 0\nspecialize func apply<() -> ref/i32>(f: () -> ref/i32) -> i32 => 1\n()", "Unsupported_Kd: ref/i32")]
+    [InlineData("C20 r08", Box + "func apply<T>(f: ref/T) -> i32 => 0\nspecialize func apply<() -> ref/i32>(f: ref/(() -> ref/i32)) -> i32 => 1\n()", "Unsupported_Kd: ref/i32")]
+    [InlineData("r20-body", Box + "func apply<T>(f: T) -> i32 => 0\nspecialize func apply<() -> ref/i32>(f: () -> ref/i32) -> i32 => missing\n()", "Unsupported_Kd: ref/i32|UnresolvedBinding_Kd: missing")]
     [InlineData("W3 input", FailedPath + "specialize func g<i32>(x: S.(Outer<Missing>.C).X) -> i32 => 2\n()", "UnresolvedBinding_Kd: Missing")]
     [InlineData("W3 argument", FailedPath + "specialize func g<S.(Outer<Missing>.C).X>(x: ref/i32) -> i32 => 2\n()", "UnresolvedBinding_Kd: Missing")]
     [InlineData("W3 name", FailedPath + "specialize func g<i32>(x: Missing) -> i32 => 2\n()", "UnresolvedBinding_Kd: Missing")]
