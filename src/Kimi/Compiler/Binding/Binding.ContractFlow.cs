@@ -305,7 +305,7 @@ public sealed partial class Binding
         var clauses = this.StatedClauses(callable.Member).ConvertAll(x => (x.Kind, Types: (BoundType?[])[this.types.Apply(x.Subject, callable.Member!).Type, this.types.Apply(x.Required, callable.Member!).Type]));
         return clauses.Where(x => x.Kind != ConstraintKind.TypeIdentity || Array.Exists(x.Types, Own)).SelectMany(static x => x.Types).OfType<BoundType>().Prepend(callable.Signature);
 
-        bool Own(BoundType? type) => type is not null && this.IdentityOrigins(type).Exists(x => this.OwnParameter(callable.Member, x) is not null);
+        bool Own(BoundType? type) => type is not null && this.IdentityOrigins(type).Exists(x => this.OwnParameters(callable.Member, x) is not null);
     }
 
     // SPEC 8.2.3, 8.3.2: the Types that the clauses of `scope` and of the scopes around it name, as each contract states them: every subject, each Type that a
@@ -504,7 +504,7 @@ public sealed partial class Binding
 
         return formed ? itself : itself with { Member = null, Ways = null };
 
-        bool Own(BoundOrigin origin) => this.OwnParameter(parameters, origin) is not null;
+        bool Own(BoundOrigin origin) => this.OwnParameters(parameters, origin) is not null;
 
         // The name of an Origin: a projection of a parameter has one whatever Origins it names, for a call may choose them.
         BoundOrigin Key(BoundOrigin origin) => origin.Projection is { } projection && Own(origin) ? this.OwnedOrigin(this.types.Erase(projection)) ?? origin : origin;
@@ -692,11 +692,11 @@ public sealed partial class Binding
             }
 
             names.RemoveWhere(x => Chosen(x) && x.OwnedType is null);
-            names.RemoveWhere(x => this.OwnParameter(callable.Member, x) is not null);
+            names.RemoveWhere(x => this.OwnParameters(callable.Member, x) is not null);
             names.UnionWith(names.Where(Chosen).Select(x => this.ChoiceOf(x, callable.Binder, callable.Signature.Binder)).ToArray()); // Such a part at some choice, as the contract shows it.
             return names;
 
-            bool Chosen(BoundOrigin x) => this.OwnParameter(callable.Member, x) is not null || this.Chooses(x, callable.Binder, callable.Signature.Binder);
+            bool Chosen(BoundOrigin x) => this.OwnParameters(callable.Member, x) is not null || this.Chooses(x, callable.Binder, callable.Signature.Binder);
         }
 
         // Each place of a Type of the declaration with the Origin there.
@@ -799,16 +799,16 @@ public sealed partial class Binding
     // The Type that a clause requires: a Contract reference (WhereType), the other side of an identity, or a Callable bound's signature.
     private static BoundType? RequiredBy(BoundConstraint fact) => fact.Kind == ConstraintKind.Callable ? fact.RequiredType : WhereType(fact);
 
-    // Whether a call of a handed callable gives an Origin for a Type parameter of its member: OwnParameter has one for it, or an identity of the caller gives the Type a form with it.
-    private bool GivesFor(in HandedCallable callable, BoundOrigin origin) => callable.Ways?.Given.Contains(origin) == true || this.OwnParameter(callable.Member, origin) is not null;
+    // Whether a call of a handed callable gives an Origin for a Type parameter of its member: OwnParameters has one for it, or an identity of the caller gives the Type a form with it.
+    private bool GivesFor(in HandedCallable callable, BoundOrigin origin) => callable.Ways?.Given.Contains(origin) == true || this.OwnParameters(callable.Member, origin) is not null;
 
     // What the premises of a contract's view prove Copy, without Origins (TyCtxt.Copies): this file's one question at that door.
     private TyCtxt.CopyFacts CopiesIn(RetentionView view) => this.types.Copies(view.Premises!.SelectionView);
 
-    // The Origin of a member's own Type parameter that an Origin stands for: one in a Type that a call gives for a parameter; or that of a projection's subject, for
-    // what a call gives for a parameter decides each projection of it too (`I.(Gen).Item`). Null for any other, and for one in the member's Self or its Contract's
-    // arguments, where it is fixed. The signature may name `static` itself.
-    private BoundOrigin? OwnParameter(Subst? member, BoundOrigin origin)
+    // The Origins of a member's own Type parameters that an Origin stands for: itself, in a Type that a call gives for a parameter; or those of a projection's subject, for
+    // what a call gives for a parameter decides each projection of it too (`I.(Gen).Item`), and each of a Type that such parameters alone make up (`Pair<A, B>.(Gen).Item`). Null for any
+    // other, and for one in the member's Self or its Contract's arguments, where it is fixed. The signature may name `static` itself.
+    private List<BoundOrigin>? OwnParameters(Subst? member, BoundOrigin origin)
     {
         if (member is not { Types.IsEmpty: false } || origin.Kind == OriginKind.Static || StandsIn(member.Self) || StandsIn(member.Declaring))
         {
@@ -819,11 +819,17 @@ public sealed partial class Binding
         {
             if (StandsIn(given))
             {
-                return origin;
+                return [origin];
             }
         }
 
-        return origin.Projection is { Components: [var subject, ..] } && this.OwnedOrigin(subject) is { } root ? this.OwnParameter(member, root) : null;
+        if (origin.Projection is not { Components: [var subject, ..] })
+        {
+            return null;
+        }
+
+        var parts = (this.OwnedOrigin(subject) is { } root ? [root] : this.IdentityOrigins(subject)).ConvertAll(x => this.OwnParameters(member, x));
+        return parts.Count == 0 || parts.Contains(null) ? null : [.. parts.SelectMany(static x => x!)];
 
         bool StandsIn(BoundType? type)
         {
@@ -1223,9 +1229,9 @@ public sealed partial class Binding
     private List<List<BoundOrigin>>? ClauseSteps(HandedCallable callable, RetentionView view)
         => this.ClauseTypes(callable.Member, view)?.Chunk(2).Select(x => this.WithOwn(callable, this.ClauseOrigins([.. x]))).ToList();
 
-    // Origins of a callable that a requirement hands, with each Type parameter of its own that one of them stands for.
+    // Origins of a callable that a requirement hands, with the Type parameters of its own that each of them stands for.
     private List<BoundOrigin> WithOwn(HandedCallable callable, List<BoundOrigin> origins)
-        => [.. origins, .. origins.Select(x => this.OwnParameter(callable.Member, x)).OfType<BoundOrigin>().Except(origins)];
+        => [.. origins, .. origins.SelectMany(x => this.OwnParameters(callable.Member, x) ?? []).Except(origins)];
 
     // SPEC 15.6: whether a callable gives a value at an Origin that each call of it chooses. What a callable inside its signature gives goes to the function
     // called and is none. A signature past the position limit is read as one that does.

@@ -11,7 +11,7 @@ namespace Kimi.Compiler;
 //   solve, a skeleton with its variables' values (SubstituteSlotVariables, SlotValuesOf, SlotValue) and the inference with the values
 //   in place of its variables (SettleSlotVariables); the per-query tables of the skeleton walk, of the substitution and of the
 //   bindings' collection (slotCollectMemo, which CollectOriginInference reads), and the work counters the scaling tests read.
-// - Inputs: a slot's bindings (SlotBinding, newest first, each at its composed polarity), the call and its OriginInference; after the
+// - Inputs: a slot's bindings or its Type without one (SlotBinding, newest first, each at its composed polarity), the call and its OriginInference; after the
 //   solve, its slot values, one per variable index.
 // - Outputs: the skeleton the slot's frame keeps during the solve; the skeleton substituted with the values; the settled inference.
 // - Invariants: a variable's bounds are a function of its key (design R1.3 (b)'s theorem), so positions with one key share one
@@ -23,8 +23,8 @@ namespace Kimi.Compiler;
 public sealed partial class Binding
 {
     // G1128 (B2; BU-55): the per-query tables of a slot's skeleton walk (SkeletonOf: the bindings' sub-Type tuples and the skeleton per
-    // tuple and polarity), of a skeleton's substitution (SlotValuesOf) and of its bindings' collection (slotCollectMemo while
-    // OpenSlotVariables collects), pooled and cleared per walk.
+    // tuple and polarity), of a skeleton's substitution (SlotValuesOf) and of its bindings' and the expected result's collection (slotCollectMemo while
+    // OpenSlotVariables or CollectExpectedResult collects), pooled and cleared per walk.
     private readonly Dictionary<(int Prefix, BoundType Part), int> slotTupleIds = new();
     private readonly Dictionary<(int Tuple, int Polarity), (BoundType Skeleton, int Places)> slotSkeletons = new();
     private readonly HashSet<(BoundType, BoundType, int)> slotCollectTable = new();
@@ -62,13 +62,13 @@ public sealed partial class Binding
         return false;
     }
 
-    // G1128 (SPEC 10.8 as revised, 15.3.6): the skeleton of a slot's bindings: the structure they agree in, with each Origin
-    // position a slot variable of the call, one per distinct (bindings' sub-Types, polarity) query (B2), so a DAG-shaped binding gives
+    // G1128 (SPEC 10.8 as revised, 15.3.6): the skeleton of a slot's bindings, or of `held`, the Type that the expected result alone gave it: the structure
+    // they agree in, with each Origin position a slot variable of the call, one per distinct (bindings' sub-Types, polarity) query (B2), so a DAG-shaped binding gives
     // one variable per distinct part. `covariant`: every binding of the slot is (SlotFrame.BindsCovariantly), so a position's polarity in the
     // Type is the polarity of each bound there.
-    private BoundType? SlotSkeleton(SlotBinding head, bool covariant, Koto call, OriginInference inference, int slot)
+    private BoundType? SlotSkeleton(BoundType held, SlotBinding? head, bool covariant, Koto call, OriginInference inference, int slot)
     {
-        var count = 0;
+        var count = head is null ? 1 : 0;
         for (var node = head; node is not null; node = node.Next)
         {
             count++;
@@ -78,6 +78,7 @@ public sealed partial class Binding
         try
         {
             var k = 0;
+            parts[0] = held; // Until a binding takes its place.
             for (var node = head; node is not null; node = node.Next)
             {
                 parts[k++] = node.Type;
@@ -242,7 +243,8 @@ public sealed partial class Binding
     }
 
     // An Origin with each of the solve's slot variables in it replaced by its value, itself or an operand of a meet; one without a value
-    // stays the call's region (15.3.6).
+    // stays the call's region (15.3.6). A region that opened beside a variable (OpenSlotOrigin) whose value is such a one is that one, which takes the
+    // bounds of the part that waits too; its opening stays, within that one, for a value of the callee's own Origins that names it.
     private BoundOrigin SlotValue(BoundOrigin origin, OriginInference inference, ReadOnlySpan<BoundOrigin> slotValues)
     {
         if (inference.SolvesSlotVariable(origin))
@@ -252,7 +254,8 @@ public sealed partial class Binding
 
         if (origin.Kind != OriginKind.Intersection)
         {
-            return origin;
+            return inference.Kept(origin) is >= 0 and var kept && inference.Opened[kept].Entry.Origin is var bound && inference.SolvesSlotVariable(bound) &&
+                this.SlotValue(bound, inference, slotValues) is var value && inference.SolvesSlotVariable(value) ? value : origin;
         }
 
         var image = new SlotValueImage(this, inference, slotValues);
@@ -267,7 +270,7 @@ public sealed partial class Binding
     }
 
     // G1128 R1.3 (e) 3: after the call's solve its slot variables leave the inference with their values: each end of a bound or a
-    // premise and each partner that names one names its value (SlotValue), and they leave the solve's variables, so what reads the inference after the
+    // premise, each partner and each E of an opened slot that names one names its value (SlotValue), and they leave the solve's variables, so what reads the inference after the
     // solve (the selected call's checks) sees none. A bound's flags stay: a value resolves to itself.
     private void SettleSlotVariables(OriginInference inference, ReadOnlySpan<BoundOrigin> slotValues)
     {
@@ -287,6 +290,12 @@ public sealed partial class Binding
         for (var i = 0; i < inference.Partners.Count; i++)
         {
             inference.Partners[i] = inference.Partners[i] with { Partner = this.SlotValue(inference.Partners[i].Partner, inference, slotValues) };
+        }
+
+        for (var i = 0; i < inference.Opened.Count; i++)
+        {
+            var opened = inference.Opened[i];
+            inference.Opened[i] = opened with { Entry = opened.Entry with { Origin = this.SlotValue(opened.Entry.Origin, inference, slotValues) } };
         }
 
         var kept = 0;

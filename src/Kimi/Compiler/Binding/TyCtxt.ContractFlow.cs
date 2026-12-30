@@ -470,10 +470,11 @@ internal sealed partial class TyCtxt
         if (!this.contracts.TryGetValue(key, out var flow))
         {
             flow = ContractFlow.PastStorage;
+            var declaration = (FunctionKoto)callee.Declaration;
+            var erased = this.ErasedCallee(callee, types) is { } unseen && (unseen.Relates || declaration.IsVirtual || declaration.IsOverride);
+            types = erased ? this.AsStated(types!) : types;
             if (this.Instances(callee, types, out var inputs) is { } result)
             {
-                var declaration = (FunctionKoto)callee.Declaration;
-                var erased = this.ErasedCallee(callee, types) is { } unseen && (unseen.Relates || declaration.IsVirtual || declaration.IsOverride);
                 this.retentionBounds.Clear();
                 this.retentionSubjects.Clear();
                 var stated = erased || binding.HandedSignatures(declaration, this.Declared(callee), this.retentionBounds, this.retentionSubjects, Binding.KeptCases(declaration, types, key.View.Cases));
@@ -487,7 +488,7 @@ internal sealed partial class TyCtxt
                     }
 
                     var open = erased && types is not null && (!types.Types.IsEmpty || Binding.StatesClauses(types)) ? this.AsDeclared(callee, types.Self, types.Declaring) : null;
-                    var named = open is null ? default : this.InstanceView(declaration, this.Declared(callee), open, key.View);
+                    var named = open is null ? default : this.InstanceView(declaration, this.Declared(callee), this.AsStated(open), key.View);
                     var own = erased ? this.StatedIn(declaration, binding.ConstraintScope(declaration), types, view) : null; // Null: what its clauses hand is not known, so its own Type parameters, and each Origin that they name (FormContract), are of its group.
                     foreach (var clause in own ?? [])
                     {
@@ -514,6 +515,24 @@ internal sealed partial class TyCtxt
         }
 
         return flow;
+    }
+
+    // SPEC 8.2.3, 15.6.4: an instance of a body that no one sees, as its clauses state it. The body was written for the declared names, so a Type parameter that a clause makes one with a projection
+    // (Binding.StatedProjections) has that Type, whatever name the call has for it. One may stand in another's, so each is given as often as there are parameters.
+    private Subst AsStated(Subst types)
+    {
+        var (holder, declared) = (types.Declaring, this.AsDeclared(types.Target, null, null));
+        var stated = binding.StatedProjections(binding.ConstraintScope(types.Target.Declaration), [.. declared.Types, .. holder is null ? [] : this.AsDeclared(holder.Symbol!, null, null).Types], declared);
+        for (var i = 0; i < stated.Length; i++)
+        {
+            var own = types.Types.ToArray().Select((x, k) => Given(x, k)).ToArray();
+            var declaring = holder is null ? null : this.Rebuild(holder, types.Declaring!.Components.Select((x, k) => Given(x, k + own.Length)!).ToArray(), holder.Origin, (BoundOrigin[])holder.OriginArguments);
+            types = this.Intern(types.Target, types.Self, declaring, own, types.Lengths, types.Origins, types.Inputs);
+        }
+
+        return types;
+
+        BoundType? Given(BoundType? type, int parameter) => stated[parameter] is { } projection ? this.Apply(projection, types).Type ?? type : type;
     }
 
     // A numbered Closure's graph: its definition's signature and environment under the context, its call receiver at input 0.

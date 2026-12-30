@@ -171,6 +171,8 @@ public sealed partial class RecursiveContractTest
 
     private const string TextOnly = "func textOnly<V>(v: ref/V) -> i32\n    V is string\n    return 0\n";
 
+    private const string Next = "    associate Next is Rc\n";
+
     private const string NeedI32 = "func needI32<V>(v: ref/V) -> i32\n    V is i32\n    return 0\n";
 
     // e2-7's programs (artifacts/units/r7-c2-next/design-p0.md R1.5 and review-p0.md's twins): a constructed member whose component is
@@ -247,15 +249,60 @@ public sealed partial class RecursiveContractTest
     [InlineData("rfs-generic", "contract K<B>\n    associate Y\ncontract E<B>\n    associate W\n    associate N\n    Self.(E<B>).W is B\n    Self.(E<B>).N is E<(B, i32)>\nfunc f<X, T, U>(slot: uniq/X.(K<T>).Y, w: ref/X, t: T, u: U, y: X.(K<U>).Y)\n    X is K<T>\n    X is K<U>\n    X is E<T>\n    ()\nfunc g<X, T, U>(slot: uniq/X.(K<T>).Y, w: ref/X, t: T, u: U, y: X.(K<U>).Y)\n    X is K<T>\n    X is K<U>\n    X is E<T>\n    f(slot@follow@uniq, w, t@move, u@move, y@move)\npublic func main() => ()\n", "CyclicBinding_Kd: contract E<B>")]
     [InlineData("rfs-tree", "contract Tree\n    associate Child is Tree\n    associate Up\n    Self.(Tree).Up is i32\nfunc f<T>(x: ref/T.(Tree).Up) -> ref/i32\n    T is Tree\n    return x\npublic func main() => ()\n", "CyclicBinding_Kd: contract Tree")]
     [InlineData("rfs-full", "contract K<B>\n    associate Y\ncontract E<B>\n    associate W\n    associate N\n    Self.(E<B>).W is B\n    Self.(E<B>).N is E<(B, i32)>\nfunc f<X, T, U>(slot: uniq/X.(K<T>).Y, w: ref/X, t: T, u: U, y: X.(K<U>).Y)\n    X is K<T>\n    X is K<U>\n    X is E<T>\n    ()\nstruct SK {origin a}\n    Self is K<ref{static}/i32>\n    associate K<ref{static}/i32>.Y is ref{a}/i32\n    let q: ref{a}/i32\n    public init(q: ref{a}/i32) => self.q = q\nfunc st() -> ref{static}/i32 => $abort(\"x\")\nfunc inspect<E>(v: ref/E) => ()\nfunc g()\n    var x = 1\n    var y = 2\n    let z = 4\n    let w = SK.init(z@ref)\n    var h = x@ref\n    f(h@uniq, w@ref, st(), st(), y@ref)\n    y = 3\n    inspect(h@ref)\npublic func main() => ()\n", "CyclicBinding_Kd: contract E<B>")]
-    [InlineData("rk-rec-i", "contract Marker\ncontract It\n    associate Next is Mid\ncontract Mid\n    associate Next is It\n    associate N\n    Self.(Mid).N is i32\nfunc f<T>() -> ()\n    T is It\n    T.(It).Next.(Mid).Next.(It).Next.(Mid).N is Marker\n    ()\npublic func main() => ()\n", "CyclicBinding_Kd: contract It | CyclicBinding_Kd: contract Mid | InvalidConstraint_Kd: func f<T>() -> ()")] // Q-1753 (Q13, an added record): `i32 is Marker` is refuted, whatever the cycle
+    [InlineData("rk-rec-i", "contract Marker\ncontract It\n    associate Next is Mid\ncontract Mid\n    associate Next is It\n    associate N\n    Self.(Mid).N is i32\nfunc f<T>() -> ()\n    T is It\n    T.(It).Next.(Mid).Next.(It).Next.(Mid).N is Marker\n    ()\npublic func main() => ()\n", "CyclicBinding_Kd: contract It | CyclicBinding_Kd: contract Mid")] // Q13, rule W (PLAN G3606): the subject is i32 only through the refused Constraint
     [InlineData("get-1", "contract Hold<H>\n    func get(self: ref/Self) -> i32\ncontract Node<A>\n    associate Next is Node<A>\n    associate Item\n    A is Hold<Self.(Node<A>).Item>\nfunc f<T, W>(w: ref/W) -> i32\n    T is Node<W>\n    return w.get()\npublic func main() => ()\n", "CyclicBinding_Kd: contract Node<A>")]
     [InlineData("period-23-1", "contract B0\n    associate X is B0\n    associate N\ncontract P2_0: B0\n    Self.(B0).X is P2_1\ncontract P2_1: B0\n    Self.(B0).X is P2_0\n    Self.(B0).N is i32\ncontract P3_0: B0\n    Self.(B0).X is P3_1\ncontract P3_1: B0\n    Self.(B0).X is P3_2\ncontract P3_2: B0\n    Self.(B0).X is P3_0\n    Self.(B0).N is string\nfunc f<T>() -> ()\n    T is P2_0\n    T is P3_0\n    ()\npublic func main() => ()\n", "CyclicBinding_Kd: contract B0 | CyclicBinding_Kd: contract P2_0: B0 | CyclicBinding_Kd: contract P2_1: B0 | CyclicBinding_Kd: contract P3_0: B0 | CyclicBinding_Kd: contract P3_1: B0 | CyclicBinding_Kd: contract P3_2: B0")]
     [InlineData("period-56-1", "contract B0\n    associate X is B0\n    associate N\ncontract P5_0: B0\n    Self.(B0).X is P5_1\ncontract P5_1: B0\n    Self.(B0).X is P5_2\ncontract P5_2: B0\n    Self.(B0).X is P5_3\ncontract P5_3: B0\n    Self.(B0).X is P5_4\ncontract P5_4: B0\n    Self.(B0).X is P5_0\n    Self.(B0).N is i32\ncontract P6_0: B0\n    Self.(B0).X is P6_1\ncontract P6_1: B0\n    Self.(B0).X is P6_2\ncontract P6_2: B0\n    Self.(B0).X is P6_3\ncontract P6_3: B0\n    Self.(B0).X is P6_4\ncontract P6_4: B0\n    Self.(B0).X is P6_5\ncontract P6_5: B0\n    Self.(B0).X is P6_0\n    Self.(B0).N is string\nfunc f<T>() -> ()\n    T is P5_0\n    T is P6_0\n    ()\npublic func main() => ()\n", "CyclicBinding_Kd: contract B0 | CyclicBinding_Kd: contract P5_0: B0 | CyclicBinding_Kd: contract P5_1: B0 | CyclicBinding_Kd: contract P5_2: B0 | CyclicBinding_Kd: contract P5_3: B0 | CyclicBinding_Kd: contract P5_4: B0 | CyclicBinding_Kd: contract P6_0: B0 | CyclicBinding_Kd: contract P6_1: B0 | CyclicBinding_Kd: contract P6_2: B0 | CyclicBinding_Kd: contract P6_3: B0 | CyclicBinding_Kd: contract P6_4: B0 | CyclicBinding_Kd: contract P6_5: B0")]
-    [InlineData("b1-pq", "contract D<U>\n    U is C\ncontract C\n    associate Y\n    associate P is D<Self>\n    associate Q is D<Self.Y>\ncontract CC: C\n    Self.(C).Y is Copy\ngroup H\n    public func h<T>(t: T.(C).Y)\n        T is C\n        ()\ncontract Visit\n    func visit(self: ref/Self)\n        effect confined\nstruct W<U>\n    U is CC\n    Self is Visit\n    let node: U.(C).Y\n    public func visit(self: ref/Self)\n        H.h<U>(self.node)\n()\n", "CyclicBinding_Kd: contract D<U> | CyclicBinding_Kd: contract C | UnprovenConstraint_Kd: Self.(C).Y is Copy")]
+    [InlineData("b1-pq", "contract D<U>\n    U is C\ncontract C\n    associate Y\n    associate P is D<Self>\n    associate Q is D<Self.Y>\ncontract CC: C\n    Self.(C).Y is Copy\ngroup H\n    public func h<T>(t: T.(C).Y)\n        T is C\n        ()\ncontract Visit\n    func visit(self: ref/Self)\n        effect confined\nstruct W<U>\n    U is CC\n    Self is Visit\n    let node: U.(C).Y\n    public func visit(self: ref/Self)\n        H.h<U>(self.node)\n()\n", "CyclicBinding_Kd: contract D<U> | CyclicBinding_Kd: contract C")] // Q13, rule W (PLAN G3606): C keeps its context, so CC conforms to it
     [InlineData("grow-self-1", "contract G\ncontract D<E, B>\n    associate Q is R<Self, B>\n    Self.(D<E, B>).Q is Self\ncontract R<A, B>\n    A is D<Self, Option<B>>\nfunc needG<X>() -> i32\n    X is G\n    return 0\nfunc needR<X, A>() -> i32\n    X is R<A, i32>\n    return 0\nfunc f<T, W>() -> i32\n    T is D<W, i32>\n    return needG<T>()\npublic func main() => ()\n", "CyclicBinding_Kd: contract D<E, B> | CyclicBinding_Kd: contract R<A, B>")]
     [InlineData("grow-self-2", "contract G\ncontract D<E, B>\n    associate Q is R<Self, B>\n    Self.(D<E, B>).Q is Self\ncontract R<A, B>\n    A is D<Self, Option<B>>\nfunc needG<X>() -> i32\n    X is G\n    return 0\nfunc needR<X, A>() -> i32\n    X is R<A, i32>\n    return 0\nfunc f<T, W>() -> i32\n    T is D<W, i32>\n    return needR<T.(D<W, i32>).Q, T>()\npublic func main() => ()\n", "CyclicBinding_Kd: contract D<E, B> | CyclicBinding_Kd: contract R<A, B>")]
     public void ARecursiveContractIsItsDeclarationsError(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+
+    // SPEC 8.3.3, 8.2.3, 23.1.2 (PLAN G3606): a recursive Contract that also makes a projection a Type over the next conformance's: each step of the
+    // projection would be one Type larger, without end, for a reader that took what the refused Constraint says. It supplies nothing at any depth,
+    // and the Contract keeps its context from its record on, so every question about the projection ends within the deadline, a Type has one form
+    // in the whole pass (no InternalInvariant_Kd), and each use rests on the one record of each Contract on the cycle.
+    [Theory]
+    [InlineData("option", Next, "Option<Self.(Rc).Next.(Rc).Item>")]
+    [InlineData("tuple", Next, "(Self.(Rc).Next.(Rc).Item, i32)")]
+    [InlineData("array", Next, "[2 of Self.(Rc).Next.(Rc).Item]")]
+    [InlineData("result", Next, "Result<Self.(Rc).Next.(Rc).Item, i32>")]
+    [InlineData("struct", Next, "Cell<Self.(Rc).Next.(Rc).Item>")]
+    [InlineData("itself", Next, "Self.(Rc).Next.(Rc).Item")]
+    [InlineData("ring", "    associate Next is Sc\n", "Option<Self.(Rc).Next.(Sc).Item>", " | CyclicBinding_Kd: contract Sc")]
+    public async Task AUseOfARecursiveContractEndsAndRestsOnItsRecord(string form, string next, string item, string more = "")
+    {
+        string[] uses =
+        [
+            "func f<W>(x: W.(Rc).Item) -> W.(Rc).Item\n    W is Rc\n    return x@move\n",
+            "func f<W>(x: ref/W.(Rc).Next.(Peer).Item, y: ref/W.(Rc).Next)\n    W is Rc\n    ()\n",
+            "func f<W>(x: W.(Rc).Item) -> (W.(Rc).Item, W.(Rc).Item)\n    W is Rc\n    W.(Rc).Item is Copy\n    return (x, x)\n",
+            "struct Hold<W>\n    W is Rc\n    public let x: W.(Rc).Item\n    public init(x: W.(Rc).Item) => self.x = x@move\n",
+            "struct Hold<W>\n    W is Rc\n    Self is Copy when W.(Rc).Item is Copy\n    public let x: W.(Rc).Item\n    public init(x: W.(Rc).Item) => self.x = x@move\n",
+            "contract Use\n    func take<W>(self: ref/Self, x: W.(Rc).Item) -> i32\n        W is Rc\nstruct S\n    Self is Use\n    public init() => ()\n    public func take<W>(self: ref/Self, x: W.(Rc).Item) -> i32\n        W is Rc\n        return 1\n",
+            "func f<W>(x: W.(Rc).Item)\n    W is Rc\n    ()\nfunc g<W>(x: W.(Rc).Item)\n    W is Rc\n    f<W>(x@move)\n",
+        ];
+
+        var contracts = "struct Cell<T>\n    Self is Copy when T is Copy\n    public let v: T\n    public init(v: T) => self.v = v@move\n" +
+            $"contract Rc\n    associate Item\n{next}    Self.(Rc).Item is {item}\n" +
+            (more.Length == 0 ? string.Empty : "contract Sc\n    associate Item\n    associate Next is Rc\n    Self.(Sc).Item is Option<Self.(Sc).Next.(Rc).Item>\n");
+        var cancel = TestContext.Current.CancellationToken;
+        var programs = uses.Select(x => contracts + x.Replace("(Peer)", more.Length == 0 ? "(Rc)" : "(Sc)", StringComparison.Ordinal) + "public func main() => ()\n").ToArray();
+        var run = Task.Run(() => Assert.All(programs, x => CompilationTestHelper.AssertRecordsAtLines(form, x, "CyclicBinding_Kd: contract Rc" + more)), cancel);
+        Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(60), cancel)));
+        await run;
+    }
+
+    // SPEC 8.2.3, 23.1.2 (PLAN G3606, G3515): a recursive Contract with a second error of its own reports both, each once and at the Contract, and a use
+    // reports what is its own: a type specified against an identity that the Contract states.
+    [Theory]
+    [InlineData("contradiction", "    associate Up\n    Self.(Rc).Up is i32\n    Self.(Rc).Up is bool\n", "struct Na<T>\n    T is Rc\n    public let a: T\n", " | InvalidConstraint_Kd: Self.(Rc).Up is bool")]
+    [InlineData("capability", "    associate Up\n    Self.(Rc).Up is string\n    Self.(Rc).Up is Copy\n", "struct Na<T>\n    T is Rc\n    public let a: T\n", " | InvalidConstraint_Kd: contract Rc")]
+    [InlineData("conformer", "    associate Up\n    Self.(Rc).Up is Option<Self.(Rc).Next>\n", "struct S\n    Self is Rc\n    associate Rc.Next is S\n    associate Rc.Up is Option<S>\n    public init() => ()\n", "")]
+    [InlineData("other", "    associate Up\n    Self.(Rc).Up is Option<Self.(Rc).Next>\n", "struct S\n    Self is Rc\n    associate Rc.Next is S\n    associate Rc.Up is i32\n    public init() => ()\n", " | InvalidAssociatedType_Kd: Self is Rc")]
+    public void ARecursiveContractKeepsItsOtherErrors(string form, string clauses, string use, string more)
+        => CompilationTestHelper.AssertRecordsAtLines(form, "contract Rc\n    associate Next is Rc\n" + clauses + use + "public func main() => ()\n", "CyclicBinding_Kd: contract Rc" + more);
 
     // The check's tables are pooled: a warm rebind that walks a chain, two Contracts that supply each other and a set of three allocates nothing.
     [Trait("Purpose", "Allocation")]
@@ -585,8 +632,8 @@ public sealed partial class RecursiveContractTest
     [InlineData("guard", "ns0", "func probe<s/T>(value: s/T) -> i32\n    s is not object\n    return 0\n", "")]
     [InlineData("guard", "nsem-c", "contract NS[9]\n    associate Next is NS\n    associate V\n    Self.(NS).V is not object\n    func near(self: ref/Self) -> ref/Self.(NS).V\n    func deep(self: ref/Self) -> ref/Self.(NS).Next.(NS).V\n    func deep3(self: ref/Self) -> ref/Self.(NS).Next.(NS).Next.(NS).V\n", "UnresolvedBinding_Kd: Self.(NS).V is not object | ...")]
     [InlineData("guard", "b1n4-noparent", "contract Tree[9]\n    associate Child is Tree\ncontract PTree[9]: Tree\n    Self.(Tree).Child is PTree\ngroup H\n    public func twice<T>(value: T.(Tree).Child.(Tree).Child) -> (T.(Tree).Child.(Tree).Child, T.(Tree).Child.(Tree).Child)\n        T is PTree\n        return (value, value)\n", "TransferRequired_Kd: return (value, value)")]
-    [InlineData("guard", "b1-r2-failed", "contract Tree[1]\n    associate Child is Tree\n    associate Value\ncontract IntTree[1]: Tree\n    Self.(Tree).Child is IntTree\n    Self.(Tree).Value is PrimitiveInteger\n    bool is PrimitiveInteger\n" + IntTwice, "UnprovenConstraint_Kd: Self.(Tree).Value is PrimitiveInteger | UnsatisfiedConstraint_Kd: bool is PrimitiveInteger")] // R7-C3 C3-1b (F's C2 rulings 288 (2), 290; DECISIONS Q13, code): `twice`'s premise `T is IntTree` names an invalid declaration (IntTree's closed `bool is PrimitiveInteger` is Refuted; SPEC 8.3.1, 8.2.3), as `caller`'s `T is Marker` does: one record, same site
-    [InlineData("c2-5b2", "twcall", "contract Tree[1]\n    associate Child is Tree\n    associate Value\ncontract Num\n    func n(self: ref/Self) -> i32\ncontract IntTree[1]: Tree\n    Self.(Tree).Child is IntTree\n    Self.(Tree).Value is PrimitiveInteger\n    Self.(Tree).Value is Num\n    bool is PrimitiveInteger\ngroup H\n    public func twice<T>(value: T.(Tree).Child.(Tree).Value) -> (T.(Tree).Child.(Tree).Value, T.(Tree).Child.(Tree).Value)\n        T is IntTree\n        let k = value.n()\n        return (value, value)\n", "UnprovenConstraint_Kd: Self.(Tree).Value is PrimitiveInteger | UnprovenConstraint_Kd: Self.(Tree).Value is Num | UnsatisfiedConstraint_Kd: bool is PrimitiveInteger")]
+    [InlineData("guard", "b1-r2-failed", "contract Tree[1]\n    associate Child is Tree\n    associate Value\ncontract IntTree[1]: Tree\n    Self.(Tree).Child is IntTree\n    Self.(Tree).Value is PrimitiveInteger\n    bool is PrimitiveInteger\n" + IntTwice, "UnsatisfiedConstraint_Kd: bool is PrimitiveInteger")] // R7-C3 C3-1b (F's C2 rulings 288 (2), 290; DECISIONS Q13, code): `twice`'s premise `T is IntTree` names an invalid declaration (IntTree's closed `bool is PrimitiveInteger` is Refuted; SPEC 8.3.1, 8.2.3), as IntTree's own projections do (Q13, rule W; PLAN G3606): one record
+    [InlineData("c2-5b2", "twcall", "contract Tree[1]\n    associate Child is Tree\n    associate Value\ncontract Num\n    func n(self: ref/Self) -> i32\ncontract IntTree[1]: Tree\n    Self.(Tree).Child is IntTree\n    Self.(Tree).Value is PrimitiveInteger\n    Self.(Tree).Value is Num\n    bool is PrimitiveInteger\ngroup H\n    public func twice<T>(value: T.(Tree).Child.(Tree).Value) -> (T.(Tree).Child.(Tree).Value, T.(Tree).Child.(Tree).Value)\n        T is IntTree\n        let k = value.n()\n        return (value, value)\n", "UnsatisfiedConstraint_Kd: bool is PrimitiveInteger")] // Q13, rule W (PLAN G3606), 2 records: IntTree's projections read its own refuted declaration
     [InlineData("c2-5b2", "p-res1", BadChild + "    let a = needNum(c)\n    return needShow(t)\n", "UnsatisfiedConstraint_Kd: bool is PrimitiveInteger | UnprovenConstraint_Kd: return needShow(t)")]
     [InlineData("c2-5b2", "p-res1r", BadChild + "    let b = needShow(t)\n    return needNum(c)\n", "UnsatisfiedConstraint_Kd: bool is PrimitiveInteger | UnprovenConstraint_Kd: let b = needShow(t)")]
     // Guard rows (F's CC-29 (4), the Middle's C-570; CC-30 N7, N8, the review's Phase B): rd-other and rd-neg, a failed premise the
