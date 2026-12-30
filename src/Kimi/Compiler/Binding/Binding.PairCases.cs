@@ -1135,9 +1135,9 @@ public sealed partial class Binding
 
     private SemanticsMask SelectorCases(BindingSymbol selector, BindingScope scope) => (selector.WholeType ?? selector.Type) is { } whole ? this.BodyCases(whole, scope) : SemanticsMask.None;
 
-    // Whether a pair argument's split differs by Semantics case: an application `s/V` with a case for owner beside another, whose V in the
-    // owner case is not proven an owner Type; V itself where s is owner alone; a family where a case's Type does. A selector of another
-    // declaration (no binder of the scope's chain) was judged there.
+    // Whether a pair argument's split differs by Semantics case: an application `s/V` to a target not s's own (AppliesToOther) with a case for
+    // owner beside another, whose V in the owner case is not proven an owner Type; V itself where s is owner alone; a family where a case's Type
+    // does. A selector of another declaration (no binder of the scope's chain) was judged there.
     private bool SplitVaries(BoundType argument, in SplitUse use)
     {
         if (argument.Kind == BoundTypeKind.SemanticsAdaptation)
@@ -1164,7 +1164,7 @@ public sealed partial class Binding
             return this.SplitVaries(target, use);
         }
 
-        if (!MixesOwner(admitted))
+        if (!MixesOwner(admitted) || !this.AppliesToOther(argument, use.Scope))
         {
             return false;
         }

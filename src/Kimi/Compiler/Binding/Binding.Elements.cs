@@ -76,7 +76,7 @@ public sealed partial class Binding
             }
 
             // SPEC 3.4.3, 4.7.1: a concrete sequence, through every layer, is indexed by position and never through an Indexable
-            // conformance (Array states one for generic use); one these arms do not reach yet is the limit below.
+            // conformance (Array states one for generic use); one that comes here is an owned fixed array, below.
             if (!IsSequence(terminal) && this.TryBindIndexer((IndexKoto)source, scope, terminal, out var indexed))
             {
                 return indexed; // SPEC 4.7.1: a user Indexable conformance.
@@ -90,11 +90,9 @@ public sealed partial class Binding
                     return this.CompleteDependent(source, source.Left); // The receiver's own failure explains the access.
                 }
 
-                // SPEC 3.4.3, 4.7.1: a sequence reached here is one an identity premise alone gives (OperandTerminal; the receiver's own
-                // Type reaches none: CollectionBelowLayers), an implementation limit, as MIR's Place keeps the receiver's own Type; any
-                // other receiver, including a range key on an Indexable Type, cannot be indexed by the key. A Dictionary terminal never
-                // reaches here (its arm above).
-                return this.Record(source, IsSequence(terminal) ? BindingRequirement.Unsupported : BindingRequirement.NotIndexable, []);
+                // SPEC 3.4.3, 4.7.1: a receiver that is no sequence, below its layers too, including a range key on an Indexable Type, cannot
+                // be indexed by the key. A sequence or a Dictionary terminal never reaches here (their arms above).
+                return this.Record(source, BindingRequirement.NotIndexable, []);
             }
 
             if (ReferenceEquals(receiver, BoundType.Never))
