@@ -177,9 +177,9 @@ public class RuntimeTypeTest
     public void AReferencedOperandKeepsTheTestsLimits(string function, string record)
         => Assert.Equal([record], RawPointerSyntaxTest.Records("open struct Animal\nstruct Dog: Animal\n    public var age: i32 = 3\n" + function));
 
-    // SPEC 13.6.4 at each position and operand form: a value of a call, a Field, an element, a capture, a loop's, match's and guard's name,
-    // under `not`, `and`, `while` and `require`. A test through layers is the test of the handle they lead to, so its IR is that of the same
-    // program with `@follow` written.
+    // SPEC 13.6.4 at each position and operand form: a value of a call or `try`, a Field, an element, a written borrow, a capture, a loop's,
+    // match's and guard's name, under `not`, `and`, `while` and `require`. A test through layers is the test of the handle they lead to, so its
+    // IR is that of the same program with `@follow` written.
     [Fact]
     public void ATestThroughReferencesIsTheTestOfTheFollowedHandle()
     {
@@ -195,6 +195,7 @@ public class RuntimeTypeTest
             struct Visit {origin a}
                 public let pet: ref{a}/(obj/Animal)
                 public init(pet: ref{a}/(obj/Animal)) => self.pet = pet
+                public func isDog(self: ref/Self) -> bool => self.pet$ is Dog
             contract House
                 associate Pet
                 func first(self: ref/Self) -> ref{self}/Self.Pet
@@ -270,6 +271,25 @@ public class RuntimeTypeTest
                 H is House
                 H.Pet is obj/Animal
                 return house.first()$ is Dog
+            func registered(book: ref/Dictionary<string, obj/Animal>) -> i32
+                var n = 0
+                for (name, pet) in book
+                    if pet$ is Dog
+                        n += 1
+                return n
+            func entered(book: ref/Dictionary<string, obj/Animal>, name: ref/string) -> bool => match book.tryGet(name)
+                .Some(let pet) => pet$ is Dog
+                .None => false
+            func firstIsDog(pets: ref/Array<obj/Animal>) -> Option<bool>
+                let dog = (try pets.tryGet(0))$ is Dog
+                return .Some(dog)
+            func led(pets: ref/Array<obj/Animal>) -> bool => match firstIsDog(pets)
+                .Some(let dog) => dog
+                .None => true
+            func asked<s/T>(pet: s/(obj/Animal), price: s/T) -> bool
+                s is ref or uniq
+                let question = func [pet] () => pet$ is Dog
+                return question()
             public func main()
                 var pets = home()
                 treat(pets@uniq)
@@ -300,8 +320,11 @@ public class RuntimeTypeTest
                 let kennel = Kennel.init(Dog.init(2)@obj@obj/Animal)
                 pets.removeAll(matching: func (pet) => pet$ is Dog)
                 Console.writeLine("\(housed(kennel@ref)) \(pets.length)")
+                Console.writeLine("\(Visit.init(card).isDog()) \(asked(card, price@ref)) \(led(pets@ref)) \((pets[0]@ref)$ is Dog)")
+                let book: Dictionary<string, obj/Animal> = ["ann": Dog.init(5)@obj@obj/Animal, "bob": Cat.init()@obj@obj/Animal]
+                Console.writeLine("\(registered(book)) \(entered(book, "ann")) \(entered(book, "bob")) \(entered(book, "eve"))")
             """;
-        var ir = ScalarEmissionTest.EmitFixture("RuntimeTestThroughReferences", Source.Replace("$", string.Empty, StringComparison.Ordinal), "2 5 4\ntrue 11\ntrue 5\n1 true false\ntrue true true false\nfalse dog cat none\n1 5 0 true\ntrue 1\n");
+        var ir = ScalarEmissionTest.EmitFixture("RuntimeTestThroughReferences", Source.Replace("$", string.Empty, StringComparison.Ordinal), "2 5 4\ntrue 11\ntrue 5\n1 true false\ntrue true true false\nfalse dog cat none\n1 5 0 true\ntrue 1\ntrue true false false\n1 true false false\n");
         Assert.Equal(CompilationTestHelper.WriteIr(MinimalEmissionTest.Analyze(Source.Replace("$", "@follow", StringComparison.Ordinal))), ir);
     }
 
