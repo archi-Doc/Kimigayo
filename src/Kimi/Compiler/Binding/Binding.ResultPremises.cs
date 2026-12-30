@@ -997,7 +997,9 @@ public sealed partial class Binding
         if (expected is not null)
         {
             // SPEC 10.8, 15.3.6: the expected result is evidence as at a named call (ExpectedResultRead, CollectExpectedResult).
-            this.CollectExpectedResult(ref waited, result, this.ExpectedResultRead(waited, result, expected), origins, inputs, use);
+            var read = this.ExpectedResultRead(waited, result, expected);
+            this.MatchResultOrigins(result, read, binder, origins, inputs);
+            this.CollectExpectedResult(inference, result, read);
         }
 
         this.CollectDeclaredRelations(inference, null, pairs);

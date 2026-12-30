@@ -3,6 +3,7 @@
   "abiVersion": 3,
   "profile": "windows-x64-v1",
   "llvmVersion": "22.1.8",
+  "llvmArchiveSha256": "d96c2cc1736f4eb7fa43cb9bbdf56d93551a9ae0a9aadb9c99c3c3b2b712a234",
   "library": "kimi_backend",
   "artifactSha256": "626a858a08d70544c0a37b4e0cc6a2df39134d3eddade59e3ff92506f17f125f",
   "providedSymbols": [

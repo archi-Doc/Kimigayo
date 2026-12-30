@@ -494,7 +494,7 @@ public sealed partial class Binding
         this.ValidateOriginRelations();
         this.ValidateAssociatedApplications();
         this.ValidateCopyDeclarations(mode);
-        this.ValidateStorageOrigins();
+        this.ValidateStaticStorage();
         this.ValidateApiAccess(mode);
         // Base constraints need capability evidence; propagate failures before certificates.
         this.ValidateBaseDeclarations(mode);
