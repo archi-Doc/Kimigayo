@@ -5096,6 +5096,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
   - Rejected: folding every final-pass dependent node as Error (it loses independent A1/A5 records, against R4-M88, R5-M63 and G121);
     UnprovenConstraint (an IsDerived case for one site); widening IsDerived and the context walk to Unresolved parts (prototype C moved
     nothing).
+  - **Amended by Q-1793 (W-744, PLAN G3831):** a part that is not Invalid but rests on a reported failure (`FailureReported`: a Name that nothing declares stays Unresolved beside its record) is settled too.
 
 - **BU-76 A held cause names a node its owner fails by the end of Binding.Check's Final prologue** (2026-11-01; PLAN G216 (a) U2.1,
   r2-1b B1, bu97 U1; the owner's option (1), 「推奨どおり (1)」, 「(1) で進める」; bu97 U2: option 2, the owner's 「2. 段の一覧を公開し、prologue で確定する」,
@@ -37767,6 +37768,7 @@ edges; the call-region reading (FixedAtCall) stays.
         each end that every operand outlives. A second round runs only where a meet is an end.
       - It has two outputs. A set with an Origin that is no open slot fixes its open slots (Substitute, FixedRegion). A set of open slots alone
         gives `declaration.Equal` pairs, as before.
+      - **Amended by Q-1793 (W-744, PLAN G3836):** a meet over an open slot, at any depth, is an open slot in this sense: it is no value of its set (`Dependent`).
       - It runs twice over one numbering: first over the local's own relations alone (`equalityOwn`), then with the published conditions.
       - A slot keeps its own relations' value. Two exceptions: the own relations fix none, or the whole set's value is another declaration's
         inferred region (15.6.5, O-1042 (A): "remains that region"). Otherwise the slot takes the set's value by kind: an inferred region
@@ -43181,6 +43183,7 @@ current plan's prefix (R7-M* during R7).
     the cause, and it leaves the Never element (G3384) open.
   - **A position's length** is read from every array literal and fill there (`InferComposite`), not from its first part: a fill that
     waits is no typed evidence of its length any more, and the list twin was order-dependent before.
+  - **Amended by Q-1793 (W-744, PLAN G2091; the owner's O-1273 (A), SPEC 4.6.1):** a written boundary or operand of `^` of Type Never supplies no Type, so the operation waits for its position beside one as beside a part that waits; at an expected S, E or T it fits, and with none it is a mismatch: `^x`'s at the operation, a boundary's at itself. No range and no `^x` is of Type Never: its call is always formed, so MIR has a value to build.
 - **R7-M720 The operand of `^` takes its Type from the position** (O-1254 (A); Q-1604, W-687; Front, 2026-12-26; an acceptance mover) SPEC 4.6.1, 12.3.1, 12.3.3, 10.2, 10.5.1.
   - `^x` is an operation whose operand may wait (`IsOperation`, Binding.OperandTypes). `OperandTypesAt`, the one reader of the Types that a position gives the operands, has its row: the T of an expected `FromEnd<T>` whose T is an integer, else nothing. `WaitsAtPosition`, `AlonePositionType` and `BindPositionOperand` are the range's own members, now of both.
   - An index and a slice written with `^x` are no position of a `FromEnd<T>`: the operand takes its own Type there, as before.
