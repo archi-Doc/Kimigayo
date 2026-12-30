@@ -244,7 +244,7 @@ fn abandonInterleaved @172
       _10 = const () @190 s2
       goto bb11 @190 s2
   bb14:
-      unreachable check bb3 @189 s1
+      goto bb3 @189 s1
   bb15:
       StorageDead(_8) @187 s1
       StorageDead(_7) @185 s1
@@ -306,7 +306,7 @@ fn abandonNested @193
       _6 = const () @209 s2
       goto bb7 @209 s2
   bb9:
-      unreachable check bb1 @208 s1
+      goto bb1 @208 s1
   bb10:
       drop _3 -> bb11 [elide] @201 s1
   bb11:
@@ -433,7 +433,7 @@ fn returnEnum @229
       drop _5 -> bb12 [elide] @245 s2
   bb12:
       StorageDead(_5) @245 s2
-      unreachable check bb1 @243 s1
+      goto bb1 @243 s1
   bb13:
       StorageDead(_3) @241 s1
       StorageDead(_2) @236 s1
@@ -519,7 +519,7 @@ fn loopAbandon @260
       StorageDead(_5) @266 s2
       goto bb8 @260
   bb10:
-      unreachable check bb5 @273 s2
+      goto bb5 @273 s2
   bb11:
       StorageDead(_6) @271 s2
       StorageDead(_5) @266 s2
@@ -570,7 +570,7 @@ fn loopAbandon @260
       _14 = const () @288 s6
       goto bb21 @288 s6
   bb23:
-      unreachable check bb16 @287 s5
+      goto bb16 @287 s5
   bb24:
       StorageDead(_12) @285 s5
       StorageDead(_11) @280 s5
@@ -841,7 +841,7 @@ fn completedTemporary @368
       _14 = const () @393 s4
       goto bb16 @393 s4
   bb19:
-      unreachable check bb8 @392 s1
+      goto bb8 @392 s1
   bb20:
       StorageDead(_5) @379 s1
       StorageDead(_4) @378 s1

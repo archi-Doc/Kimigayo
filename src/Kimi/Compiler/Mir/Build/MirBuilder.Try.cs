@@ -45,7 +45,7 @@ internal sealed partial class MirBuilder
         var valued = !ReferenceEquals(plan.Value, BoundType.Never);
         this.scope = outer;
         this.CloseScope(bindings);
-        this.body.Terminate(this.current, MirTerminator.Goto(join, this.Info(attempt)));
+        this.Join(join, attempt);
 
         this.current = fail;
         this.scope = this.body.AddScope(outer, MirScopeKind.Lexical, SourceRef.Of(attempt));
@@ -59,7 +59,7 @@ internal sealed partial class MirBuilder
             this.CloseScope(failing);
             this.scope = outer;
             aside = this.Wanted(destination) ? this.body.AddBlock() : -1;
-            this.body.Terminate(this.current, MirTerminator.Unreachable(this.Info(attempt), aside >= 0 ? aside : join));
+            this.Join(aside >= 0 ? aside : join, attempt);
         }
         else
         {
@@ -69,7 +69,7 @@ internal sealed partial class MirBuilder
             this.Derived(attempt, destination, Completes(attempt));
             this.CloseScope(failing);
             this.scope = outer;
-            this.body.Terminate(this.current, MirTerminator.Goto(join, this.Info(attempt)));
+            this.Join(join, attempt);
         }
 
         this.Hand(join, aside, valued, this.Info(attempt));

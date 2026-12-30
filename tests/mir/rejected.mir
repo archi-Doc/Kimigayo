@@ -135,10 +135,10 @@ fn discarded @42
       unreachable check bb5 @53 s3
   bb4:
       StorageDead(_4) @50 s2
-      unreachable check bb1 @49 s1
+      goto bb1 @49 s1
   bb5:
       StorageDead(_5) @53 s3
-      unreachable check bb1 @52 s1
+      goto bb1 @52 s1
 fn targetless @55
   _0: () return @55
   _1: i32 arg a @56
@@ -170,7 +170,7 @@ fn targetless @55
       StorageDead(_5) @60 s2
       StorageDead(_4) @61 s2
       StorageDead(_3) @59 s1
-      unreachable check bb1 @59 s1
+      goto bb1 @59 s1
 fn helper @64
   _0: i32 return @66
   _1: i32 arg a @65

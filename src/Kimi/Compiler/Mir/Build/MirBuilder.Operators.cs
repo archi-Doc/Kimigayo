@@ -223,7 +223,7 @@ internal sealed partial class MirBuilder
         if (valueless)
         {
             rest.Block = this.body.AddBlock();
-            this.body.Terminate(this.current, MirTerminator.Unreachable(this.Info(logical.Right), rest.Block));
+            this.Join(rest.Block, logical.Right);
         }
         else
         {

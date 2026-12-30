@@ -147,14 +147,12 @@ internal sealed partial class MirBuilder
         return test;
     }
 
-    // The branch on a tested bool; a condition that does not complete has no value, and the checks continue into both successors.
+    // The branch on a tested bool; one that does not complete has no value, and the checks go on into both successors as a run would.
     private void Branch(MirPlace test, Koto condition, int whenFalse, int whenTrue)
     {
-        var info = this.Info(condition);
-        var terminator = Completes(condition)
-            ? MirTerminator.SwitchInt(MirOperand.Copy(test), this.body.AddCase(0, whenFalse), 1, whenTrue, info)
-            : MirTerminator.Goto(whenTrue, info, whenFalse);
-        this.body.Terminate(this.current, terminator);
+        this.body.Terminate(
+            this.current,
+            MirTerminator.SwitchInt(MirOperand.Copy(test), this.body.AddCase(0, whenFalse), 1, whenTrue, this.Info(condition)));
     }
 
     // An if clause's or a do's body whose value its construct takes, as a call's input as Result places it (input), in a scope of its
@@ -200,7 +198,7 @@ internal sealed partial class MirBuilder
         var rest = this.TakeLeft(body);
         if (rest.Block >= 0)
         {
-            this.body.Terminate(rest.Block, MirTerminator.Unreachable(this.Info(body), this.Exit(target.At.Depth, this.Aside(this.targets.Count - 1))));
+            this.body.Terminate(rest.Block, MirTerminator.Goto(this.Exit(target.At.Depth, this.Aside(this.targets.Count - 1)), this.Info(body)));
         }
 
         var joins = target.Continue < 0 && (Completes(body) || value);
@@ -227,7 +225,7 @@ internal sealed partial class MirBuilder
         }
         else if (joins && !valueless)
         {
-            this.Joins(this.Edge(entry, body));
+            this.Joins(entry, body);
         }
         else
         {
@@ -240,7 +238,7 @@ internal sealed partial class MirBuilder
     private void Implicit(MirPlace destination, int after, Koto construct)
     {
         this.Unit(destination, construct);
-        this.Joins(MirTerminator.Goto(after, this.Info(construct)));
+        this.Joins(after, construct);
     }
 
     // An iteration: the body for its effect, a statement's value (Evaluated) set as its target's Body, then its end to the next iteration
@@ -257,14 +255,7 @@ internal sealed partial class MirBuilder
         this.Pop(temporaries);
     }
 
-    // The end of a body: a runtime edge to the block where the body completes, else only its check-only continuation ends there (plan
-    // 5.6.3: the body's Completion decides).
-    private void Join(int block, Koto body) => this.body.Terminate(this.current, this.Edge(block, body));
-
-    // That edge (Join).
-    private MirTerminator Edge(int block, Koto body)
-    {
-        var info = this.Info(body);
-        return Completes(body) ? MirTerminator.Goto(block, info) : MirTerminator.Unreachable(info, block);
-    }
+    // The end of a node, which goes on at a block. Where the node does not complete, only the checks reach this end, past the Never form's
+    // CheckTarget, and they go on as a run would.
+    private void Join(int block, Koto node) => this.body.Terminate(this.current, MirTerminator.Goto(block, this.Info(node)));
 }

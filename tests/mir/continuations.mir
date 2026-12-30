@@ -141,7 +141,7 @@ fn consumedThenReturned @42
       _8 = const 2_i32 @59 s2
       goto bb11 @59 s2
   bb16:
-      unreachable check bb1 @48 s1
+      goto bb1 @48 s1
   bb17:
       drop _10 -> bb18 [elide] @63 s1
   bb18:
@@ -250,14 +250,14 @@ fn divergingCondition @89
     * goto bb11 check bb12 @97 s2
   bb3:
       StorageDead(_3) @94 s1
-      unreachable check bb4 @93 s1
+      goto bb4 @93 s1
   bb4:
       StorageDead(_2) @93 s1
       StorageLive(_6) @100 s1
     * _6 = copy _1 @100 s1
       goto bb14 check bb15 @99 s1
   bb5:
-      goto bb2 check bb3 @94 s1
+      switch copy _3 [0: bb3, otherwise: bb2] @94 s1
   bb6:
       return @89
   bb7:
@@ -277,7 +277,7 @@ fn divergingCondition @89
       goto bb10 @97 s2
   bb12:
       StorageDead(_4) @96 s1
-      unreachable check bb1 @96 s1
+      goto bb1 @96 s1
   bb13:
       StorageDead(_6) @100 s1
       goto bb8 @89
@@ -336,7 +336,7 @@ fn abandoned @101
       _7 = const 1_i32 @116 s2
       goto bb7 @116 s2
   bb9:
-      unreachable check bb1 @115 s1
+      goto bb1 @115 s1
   bb10:
       StorageDead(_5) @111 s1
       StorageDead(_4) @109 s1

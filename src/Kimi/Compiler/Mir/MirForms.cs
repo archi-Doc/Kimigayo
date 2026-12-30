@@ -164,8 +164,8 @@ internal readonly record struct MirCallee(MirCalleeKind Kind, BindingSymbol? Sym
 /// otherwise, whose value-target pairs are <see cref="Count"/> entries of <see cref="MirBody.Cases"/> from <see cref="Start"/>, as a
 /// Call's arguments are of <see cref="MirBody.Operands"/>, or a CaseSwitch's shared side, whose one entry is its exclusive side.
 /// <see cref="Operand"/> is a SwitchInt's operand, a CaseSwitch's decider (a TypeToken constant) or a Value callee,
-/// <see cref="Place"/> a Call's destination or the dropped Place, <see cref="CheckTarget"/> the block only the checks reach
-/// (-1: none), and <see cref="Places"/> whether a Call is a construction's insertion, not a call of the program: each operand a Move of
+/// <see cref="Place"/> a Call's destination or the dropped Place, <see cref="CheckTarget"/> the block the checks alone go on to after a
+/// Never form of SPEC 14.10.3, a stop, which nothing else has (-1: none), and <see cref="Places"/> whether a Call is a construction's insertion, not a call of the program: each operand a Move of
 /// a whole temp it transfers into the construction, the first the construction's exclusive borrow, formed in the Call's block
 /// (<see cref="MirBody.Construction"/>; a Dictionary literal entry's placeEntry; PLAN G442), and its one input
 /// (<see cref="MirUses.Inputs"/>). <see cref="Offset"/> is a Drop's location in its source's document where that is a written

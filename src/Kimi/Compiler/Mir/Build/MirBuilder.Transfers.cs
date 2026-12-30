@@ -279,9 +279,9 @@ internal sealed partial class MirBuilder
 
     // The current block's edge into the innermost construct's join, which it marks Joined: a completing or value end, an implicit
     // completion or a for's exhaustion, as a delivery is (Transfer).
-    private void Joins(in MirTerminator edge)
+    private void Joins(int block, Koto node)
     {
-        this.body.Terminate(this.current, edge);
+        this.Join(block, node);
         CollectionsMarshal.AsSpan(this.targets)[^1].Joined = true;
     }
 
@@ -304,7 +304,8 @@ internal sealed partial class MirBuilder
 
         for (var i = target.At.Ends; i < this.ends.Count; i++)
         {
-            this.body.Terminate(this.ends[i].Block, MirTerminator.Unreachable(this.ends[i].Info, check));
+            var (block, info) = this.ends[i];
+            this.body.Terminate(block, check >= 0 ? MirTerminator.Goto(check, info) : MirTerminator.Unreachable(info));
         }
 
         this.ends.RemoveRange(target.At.Ends, this.ends.Count - target.At.Ends);

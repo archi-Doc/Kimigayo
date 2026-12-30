@@ -365,7 +365,7 @@ internal sealed partial class MirBuilder
             this.body.Terminate(this.current, MirTerminator.Goto(next, info));
             this.current = rest.Block;
             this.Place(assignment.Left);
-            this.body.Terminate(this.current, MirTerminator.Unreachable(info, next));
+            this.body.Terminate(this.current, MirTerminator.Goto(next, info));
             this.current = next;
         }
 
