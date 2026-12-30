@@ -237,11 +237,11 @@ public partial class TypeIdentityTest
     [InlineData("Console.writeLine(\"\\(x@follow)\")\n        list.append(9)", "")]
     [InlineData("list.append(9)\n        Console.writeLine(\"\\(x@follow)\")", "CallActivationConflict_Kd: list.append(9)")]
     public void ALenderIsWrittenBesideABranchThatFormsTheType(string last, string record)
-        => CompilationTestHelper.AssertRecordsAtLines(
-            last,
-            Formed + "public func main()\n    var list: Array<i32> = [343, 7]\n    let far: Array<i32> = [5, 6]\n    var a = far[0]@ref\n    var b = list[1]@ref\n    if far.length == 1\n" +
-            $"        let s = Same.init(a, b)\n        Console.writeLine(\"\\(s.give()@follow)\")\n    else\n        let x = cast(a, b)\n        {last}\n    Console.writeLine(\"\\(list.length)\")\n",
-            record);
+    {
+        var program = Formed + "public func main()\n    var list: Array<i32> = [343, 7]\n    let far: Array<i32> = [5, 6]\n    var a = far[0]@ref\n    var b = list[1]@ref\n    if far.length == 1\n" +
+            $"        let s = Same.init(a, b)\n        Console.writeLine(\"\\(s.give()@follow)\")\n    else\n        let x = cast(a, b)\n        {last}\n    Console.writeLine(\"\\(list.length)\")\n";
+        CompilationTestHelper.AssertRecordsAtLines(last, program, record);
+    }
 
     // The everyday forms: a reader that holds a list and a page, and a fold that is given a generic step by its name.
     [Theory]
