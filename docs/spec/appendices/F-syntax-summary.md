@@ -344,7 +344,8 @@ let byte: [4 of u8].(Indexable<isize>).Element = 7   // u8: a fixed array is a p
 
 ```ebnf
 SourceUnit           := ItemList<SourceItem>?
-SourceItem           := AliasDeclaration | Declaration | ExecutableItem | Directive<SourceItem>
+SourceItem           := OpeningAlias | NamedAliasDeclaration | Declaration | ExecutableItem
+                      | Directive<SourceItem>
 Declaration          := AttributePrefix? UnattributedDeclaration | OverrideDeclaration
 UnattributedDeclaration := GroupDeclaration | RootGroupDeclaration | StructureDeclaration
                       | EnumDeclaration | ContractDeclaration | FunctionDefinition
@@ -357,7 +358,8 @@ AttributePrefix      := Attribute (Attribute | NEWLINE)* ("#" "if" CompileCondit
 Access               := "public" | "internal" | "private" | "protected"
                       | "protected" "internal" | "private" "protected"
 QualifiedName        := Name ("." Name)*
-AliasDeclaration     := "alias" (Name "=")? ContainerReference
+OpeningAlias         := "alias" ContainerReference
+NamedAliasDeclaration := Access? "alias" Name "=" (Type | ContainerReference)
 GroupDeclaration     := Access? "group" Name ContainerBody
 RootGroupDeclaration := Access? "rootgroup" QualifiedName ContainerBody
 StructureDeclaration := Access? "open"? "struct" Name GenericParameters? OriginHeader?
@@ -365,7 +367,7 @@ StructureDeclaration := Access? "open"? "struct" Name GenericParameters? OriginH
 BaseClause           := ":" InheritanceReference
 InheritanceReference := ContainerPath
 ContainerBody        := IndentedList<ContainerItem>?
-ContainerItem        := Declaration | ConstraintClause | OriginRelation
+ContainerItem        := Declaration | NamedAliasDeclaration | ConstraintClause | OriginRelation
                       | AssociatedTypeSpecification | ConditionalConformance
                       | Directive<ContainerItem>
 EnumDeclaration      := Access? "enum" Name GenericParameters? OriginHeader?
@@ -379,7 +381,7 @@ EnumCase             := Name ("(" TrailingList<Type> ")")?
 
 - At the source root, `let` and `var` items are LocalBindings; which items each Container admits, nesting, and omitted or empty Container bodies are defined in [§6.1.1](../06-declarations-and-containers.md#611-source-root-and-nested-containers). An enum body remains nonempty after selection.
 - A root `SpecializationDeclaration` targets a function in the same SourceDocument execution scope ([§8.13.1](../08-generics-constraints-and-contracts.md#8131-declaration-and-target)).
-- Aliases appear only at the source root, before other items ([§18.2](../18-modules-and-dependencies.md#182-aliases)). After `alias`, a Name followed by `=` makes a named alias, and anything else is an opening target.
+- An opening alias appears only at the source root, before every item but a named alias ([§18.2.1](../18-modules-and-dependencies.md#1821-forms-and-targets)). After `alias`, a Name followed by `=` makes a named alias, and anything else is an opening target.
 - Modifier order and recognition: [§F.3.3](#f33-declaration-modifiers).
 - The `#` forms are: `#` followed by `if`, `switch` or `case` is a directive ([§F.11](#f11-compile-time-directives)); `#` followed by a Name starting with a Lu character is an Attribute; any other `#Name` is an error. Attribute placement and targets are defined in [§6.7](../06-declarations-and-containers.md#67-attributes).
 

@@ -11,13 +11,13 @@ A module groups source declarations and controls which names other modules can r
 | Kotonoha | One named module. |
 | Project root | The top of a Kotonoha's declaration hierarchy; its declarations are the **root declarations**. |
 | Compilation root | Per Kotonoha: its root declarations, the reference names of its own direct dependencies, and the reserved `Kimi`. |
-| Source environment | A SourceDocument's aliases and lookup context. |
+| Source environment | A SourceDocument's opening aliases and lookup context. |
 
-Lookup stage 4 ([§9.5](09-names-signatures-and-access.md#95-unqualified-lookup)), `::` paths ([§9.6](09-names-signatures-and-access.md#96-qualified-and-inherited-lookup)) and alias targets use the Compilation root of the Kotonoha that contains the SourceDocument, never the consumer's.
+Lookup stage 4 ([§9.5](09-names-signatures-and-access.md#95-unqualified-lookup)), `::` paths ([§9.6](09-names-signatures-and-access.md#96-qualified-and-inherited-lookup)) and the targets of opening aliases use the Compilation root of the Kotonoha that contains the SourceDocument, never the consumer's.
 
 A resolved Symbol identifies its declaration, including its originating Kotonoha and version, independently of spelling or alias path. Bodies, Types and Constraints of a declaration are always checked in its definition environment; a consumer can neither add declarations to another module nor rebind its environment.
 
-Each fragment of a merged declaration keeps the source environment of its own SourceDocument; merging never applies one fragment's aliases to another. A generated document has its own source environment.
+Each fragment of a merged declaration keeps the source environment of its own SourceDocument; merging never applies one fragment's opening aliases to another. A generated document has its own source environment.
 
 ```kimi
 // A.kimi
@@ -32,21 +32,21 @@ struct Config
 
 ## 18.2. Aliases
 
-Source names only directly referenced Kotonoha, by their reference names. External members are reached by qualification, such as `Geometry.Shapes.Circle`, or through an alias; they are never found unqualified. A Kotonoha that is only a transitive dependency is not nameable.
+Source names only directly referenced Kotonoha, by their reference names. External members are reached by qualification, such as `Geometry.Shapes.Circle`, or through an alias; they are never found unqualified. A Kotonoha that is only a transitive dependency has no name of its own in source ([§18.3](#183-name-reachability-across-kotonoha)).
 
 ### 18.2.1. Forms and targets
 
 | Form | Meaning |
 | --- | --- |
 | `alias Path` | Opens the direct members of the target. |
-| `alias Name = Path` | Introduces the target itself as a Type-namespace Qualifier `Name`. |
+| `alias Name = Target` | Declares `Name` in its scope; it stands for the target. |
 
-- **Placement.** Aliases appear at the top level of a SourceDocument, before any ordinary declaration or executable item. The order is judged in source order over selected and excluded items alike ([§19.4](19-compile-time-directives.md#194-excluded-syntax)); an alias in a root directive target or arm is a top-level item. Nested aliases and access modifiers on aliases are errors.
+- **Placement.** An opening alias appears at the top level of a SourceDocument, before every item but a named alias, and takes no access modifier. The order is judged in source order over selected and excluded items alike ([§19.4](19-compile-time-directives.md#194-excluded-syntax)); an alias in a root directive target or arm is a top-level item. A named alias is an ordinary declaration: it stands at the source root, in a group or in a struct ([§6.1.1](06-declarations-and-containers.md#611-source-root-and-nested-containers)), is visible before its declaration, and takes an access level ([§9.4.1](09-names-signatures-and-access.md#941-access-levels-and-domains)) but no other modifier and no Attribute.
 - **Opening target.** `alias Path` opens a Kotonoha reference or any fully bound Declaration Container (group, struct, enum or contract). Its direct members join lookup stage 5 ([§9.5](09-names-signatures-and-access.md#95-unqualified-lookup)) in their own namespaces. Formal parameters, Origins and `Self` are not opened. Lookup of opened members, including the qualification they need for Cases and receiver members, follows [§9.5](09-names-signatures-and-access.md#95-unqualified-lookup).
-- **Named target.** `alias Name = Path` targets only a Kotonoha or a group, including a group under an instantiated parent with all Type and Origin arguments bound. It does not open the target's members, has no generic parameters, and creates no Core, value, storage or declaration identity. Its `=` is part of the declaration, never an assignment or an initialization. A qualified left side, as in `alias A.B = Kimi.Console`, is an error; the Name may repeat the target's, as in `alias G = G`.
-- **Resolution.** The whole target, including Type arguments and Origin specifications, resolves from the Compilation root of the alias's Kotonoha ([§18.1](#181-modules-and-source-environments)), without source or default aliases. A leading `::` is optional. Built-in syntax such as `i32` and `{static}` stays valid. Each component of a path after the first, also of a path in a Type argument, is a direct member of the one before it: an inherited member and an associated-Type projection are errors. These names, with each segment's arity ([§9.7.1](09-names-signatures-and-access.md#971-bound-container-paths)), alone find the declarations of the target; everything else about it, such as a length, a Constraint or an Origin condition, is checked afterwards and never changes which declarations they are. A constant that a length of the target names ([§4.2](04-arrays-indexing-and-slices.md#42-length-expressions)) is read where it is declared, by the rules of that place, aliases included; no declaration reference ([§6.1.3](06-declarations-and-containers.md#613-inherited-environments-and-declaration-references)) formed for this may take an argument from the same alias, directly or through other declarations. A name that several aliases give is from each of them, and finding a base ([§6.2.2](06-declarations-and-containers.md#622-inheritance-and-open-structures)) forms no reference. Alias order does not affect resolution.
+- **Named target.** `alias Name = Target` stands for a Kotonoha, for a group with all Type and Origin arguments of its path bound, or for a complete Type; an enclosing Type parameter, a Function Type and an associated Type are such Types. A value, a Contract, a function, a Semantics word, a generic declaration without its arguments and an inferred length are errors, and so is a Kotonoha or a group in parentheses. The alias has no generic parameters and declares no Origin: its target names visible ones, as `ArrayIterator<T>{data}` does, and is complete where it stands ([§15.4.2](15-ownership-and-lifetime-analysis.md#1542-position-rules)). It does not open the target's members, and creates no Type, value or storage. Its `=` is part of the declaration, never an assignment or an initialization. A qualified left side, as in `alias A.B = Kimi.Console`, is an error.
+- **Resolution.** The whole target of an opening alias, including Type arguments and Origin specifications, resolves from the Compilation root of the alias's Kotonoha ([§18.1](#181-modules-and-source-environments)), without opening or default aliases; there a leading `::` is optional, and a component that names a named alias, also in a Type argument, is an error. The target of a named alias resolves once, at its declaration: in the scope that the alias stands in, with the opening and default aliases of its SourceDocument; a path is looked up once, for a Type, a group and a Kotonoha together. There `::` starts at the Compilation root as in every path ([§9.6](09-names-signatures-and-access.md#96-qualified-and-inherited-lookup)), so in a group `alias Shapes = ::Shapes.Flat` names the root's `Shapes`, and `alias Shapes = Shapes.Flat` names itself. Built-in syntax such as `i32` and `{static}` stays valid. Each component of a path after the first, also of a path in a Type argument, is a direct member of the one before it: an inherited member is an error, and in an opening alias an associated-Type projection is one too. These names, with each segment's arity ([§9.7.1](09-names-signatures-and-access.md#971-bound-container-paths)), alone find the declarations of the target; everything else about it, such as a length, a Constraint or an Origin condition, is checked afterwards and never changes which declarations they are. A constant that a length of the target names ([§4.2](04-arrays-indexing-and-slices.md#42-length-expressions)) is read where it is declared, by the rules of that place, aliases included; no declaration reference ([§6.1.3](06-declarations-and-containers.md#613-inherited-environments-and-declaration-references)) formed for this may take an argument from the same alias, directly or through other declarations. A name that several aliases give is from each of them, and finding a base ([§6.2.2](06-declarations-and-containers.md#622-inheritance-and-open-structures)) forms no reference. Alias order does not affect resolution. A named alias that needs itself, as `alias A = B` beside `alias B = A` or as `alias List = Array<List>`, is an unresolvable dependency cycle; naming a struct or a group examines none of its members.
 
-Neither form adds Container placements or ways to instantiate Containers ([§6.1](06-declarations-and-containers.md#61-declaration-containers)). The right side is a Container reference, not an expression.
+Neither form adds Container placements or ways to instantiate Containers ([§6.1](06-declarations-and-containers.md#61-declaration-containers)). The right side is a Type or a Container reference, not an expression.
 
 ```kimi
 // Counter.kimi declares struct Counter with `var count: i32` and `func zero() -> Counter`.
@@ -64,11 +64,25 @@ func pick() -> Option<i32>
 
 ```kimi
 alias K = Kimi
-alias Output = K.Console          // Error: K exists only as an alias.
-alias Number = i32                // Error: a Core is not a named-alias target.
-alias O = Kimi.Option<i32>        // Error: an enum is not a named-alias target.
-alias f = Kimi.Console.writeLine  // Error: a function is not a Container.
+alias Output = K.Console          // Valid: K is a declaration of the source root.
+alias K.Time                      // Error: an opening target names no named alias.
+alias Number = i32                // Valid: Number is i32.
+alias O = Kimi.Option<i32>        // Valid: O.Some(1) constructs an Option<i32>.
+alias Opt = Kimi.Option           // Error: a generic declaration without its arguments.
+alias f = Kimi.Console.writeLine  // Error: a function is no Type.
 alias Kimi as K                   // Error: an alias takes no `as`; write alias K = Kimi.
+```
+
+```kimi
+group Shapes
+    public group Flat
+        public func corners() -> i32 => 4
+
+group App
+    public alias Shapes = ::Shapes.Flat    // Valid: without `::` it would name itself.
+    func one() -> i32 => Shapes.corners()
+
+func two() -> i32 => App.Shapes.corners()
 ```
 
 ```kimi
@@ -96,7 +110,9 @@ struct Grid<T>
 
 An alias fixes its reference at the declaration: the original declaration identity and its argument bindings. It is neither path substitution nor reinference at the use. The alias declaration checks access, Type formation, input conditions and Origin obligations of the target and its intermediate qualifiers, and proofs follow Finality ([§8.3](08-generics-constraints-and-contracts.md#83-constraint-proof)). Member access and use conditions are checked again at each use; an alias supplies neither access rights nor conformance evidence.
 
-An alias applies only to its own SourceDocument. It does not reach other documents, merged fragments, generated documents or callers, is not re-exported, and creates no root member addressable as `Project.A` or `::A`. A real root declaration or direct reference with the same spelling stays usable. Collisions follow [§9.5.1](09-names-signatures-and-access.md#951-aliases).
+An alias of a Type is that Type at each use, with the bindings of the declaration around it as the use's path gives them, normalized there ([§9.1](09-names-signatures-and-access.md#91-signatures)). Its Name gives every binding of its target, as `Self` does: it takes no Type arguments and no braces, and no expected Type supplies one. In every position, such as a base, the qualifier of a constructor or a Case, a Constraint's subject or a conversion target, it is judged as the Type that it stands for would be, written out there with the bindings of the use; no layer of the target is taken away or completed: with `alias Shared = rc/Node`, `Shared.init()` is an error.
+
+An opening alias applies only to its own SourceDocument. It does not reach other documents, merged fragments, generated documents or callers, is not re-exported, and creates no root member addressable as `Project.A` or `::A`. A real root declaration or direct reference with the same spelling stays usable. A named alias is found as every declaration of its scope: one of the source root in every document of its Kotonoha and as `::A`, a public one also as `Dependency.A`. Collisions follow [§9.5.1](09-names-signatures-and-access.md#951-aliases).
 
 Opened members are deduplicated only when they are the same declaration with equal full bindings. Opening both `Family<i32>.Helpers` and `Family<string>.Helpers` leaves two candidates for an inner `Token`, and the ordinary same-name ambiguity applies.
 
@@ -116,7 +132,7 @@ group Use
 
 Every SourceDocument, including dependency and generated sources, has a mandatory default alias that opens the reserved Kimi Kotonoha selected for the graph. Configuration cannot remove it or change its target. A module may configure additional default aliases ([§20.2](../impl/20-compilation-configuration.md#202-settings)); their targets follow [§18.2.1](#1821-forms-and-targets), and they apply to that module's documents only.
 
-Mandatory and additional default aliases form lookup stage 6 together, and identical resolved references are deduplicated within that stage. Explicit source aliases form the earlier stage 5, so a source `alias Kimi` can change precedence. Adding a default alias that is already mandatory changes nothing.
+Mandatory and additional default aliases form lookup stage 6 together, and identical resolved references are deduplicated within that stage. Opening aliases of the source form the earlier stage 5, so a source `alias Kimi` can change precedence. Adding a default alias that is already mandatory changes nothing.
 
 ```kimi
 // The module configures no additional default aliases.
@@ -126,13 +142,16 @@ writeLine("Hello")           // Error: opening Kimi exposes Console, not its mem
 
 ## 18.3. Name reachability across Kotonoha
 
-Re-exports are not part of this revision; aliases are not re-exports. A consumer that names an external Type or requirement must directly reference its originating Kotonoha and have an accessible Symbol path to it (Name Reachability, [§9.4](09-names-signatures-and-access.md#94-access)). Neither a public Signature that contains the Type nor loading a transitive dependency supplies reachability.
+Re-exports are not part of this revision; aliases are not re-exports: a public alias of a direct dependency gives its target, and what is reached through it, by its own path, and never a reference name for the target's Kotonoha. A consumer that names an external Type or requirement other than through such an alias must directly reference its originating Kotonoha and have an accessible Symbol path to it (Name Reachability, [§9.4](09-names-signatures-and-access.md#94-access)). Neither a public Signature that contains the Type nor loading a transitive dependency supplies reachability.
 
 ```kimi
 // Geometry depends on Math; Math depends on Units. Math.Arithmetic.scale returns Units.Meter.
 alias Math.Arithmetic
 alias Units.Meter         // Error: Units is not a direct dependency of Geometry.
 let size = scale(2)       // Valid: no Units name is written.
+
+// With `public alias Length = Units.Meter` in Math:
+func keep(value: Math.Length) -> () => ()   // Valid: the parameter's Type is Units.Meter.
 ```
 
 ## 18.4. Dependencies

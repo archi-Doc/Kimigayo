@@ -51,6 +51,7 @@ public enum BindingSymbolKind : byte
     EnumCase,
     PatternCandidate,
     Capture,
+    Alias,
 }
 
 /// <summary>Classifies normalized semantic types.</summary>
@@ -721,6 +722,7 @@ public sealed class BoundType : IEquatable<BoundType?>
     private readonly bool storesOrigin;
     private readonly bool storesWritten; // StoresOrigin without abstract Types' owned atoms: what RelatesOrigin reads.
     private readonly bool formsRelation;
+    private readonly bool formsClause;
     private readonly bool carriesOriginOrSlot;
     private readonly bool containsParameter;
     private readonly BindingSymbol[] pairLayerBinders = [];
@@ -769,6 +771,7 @@ public sealed class BoundType : IEquatable<BoundType?>
         var stores = written || kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection or BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection;
         var layer = origin is not null || original || kind is BoundTypeKind.SemanticsApplication or BoundTypeKind.SemanticsAdaptation;
         var relation = originArguments is { Length: > 0 } || (original && origin is not null); // `s{b}/T`: T is its symbol, no component.
+        var clause = false;
         var abstractPart = this.IsAbstract;
         var subjectOnly = kind is BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection;
         var root = kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection ? this : null;
@@ -794,6 +797,7 @@ public sealed class BoundType : IEquatable<BoundType?>
             stores |= components[i].storesOrigin;
             written |= components[i].storesWritten;
             relation |= components[i].formsRelation || (layer && components[i].storesOrigin);
+            clause |= components[i].formsClause;
             slot |= components[i].carriesOriginOrSlot;
             parameter |= components[i].containsParameter;
             pair = MergeBinders(pair, components[i].pairLayerBinders);
@@ -849,6 +853,7 @@ public sealed class BoundType : IEquatable<BoundType?>
         this.storesOrigin = stores;
         this.storesWritten = written;
         this.formsRelation = relation;
+        this.formsClause = clause || (stores && StatesClause(symbol?.Declaration as DeclarationContainerKoto));
         this.carriesOriginOrSlot = slot;
         foreach (var argument in this.LengthArguments)
         {
@@ -1014,6 +1019,13 @@ public sealed class BoundType : IEquatable<BoundType?>
     /// (Binding.RequireSlotSolutions), and of the inputs whose premises a callable that the body hands on may store by (Binding.SupplyHanded, Owe).
     /// <c>ref/i32</c> and an <c>Option</c> or a Tuple of it relate nothing.</remarks>
     internal bool FormsRelation => this.formsRelation;
+
+    /// <summary>Gets a value indicating whether the formation of this Type or a nested component proves a Constraint over an Origin that it stores (SPEC 8.2.3, 15.3.6).</summary>
+    internal bool FormsClause => this.formsClause;
+
+    // A clause of the declaration or of a Container around it, but one of Self, which the declaration gives and no formation proves.
+    private static bool StatesClause(DeclarationContainerKoto? container)
+        => container is { IsRoot: false } && (container.ConstraintNodes.Any(static x => !Binding.IsSelfConstraint(x)) || StatesClause(container.Parent as DeclarationContainerKoto));
 
     /// <summary>Gets a value indicating whether an Origin of this Type takes part in a relation: it stores a written one or a pair's
     /// <c>o</c> (SPEC 8.1.1; <see cref="StoresOrigin"/> without owned atoms) or carries a written one (<see cref="CarriesOrigin"/>). The

@@ -603,13 +603,14 @@ public sealed partial class Binding
         var awaiting = false;
         for (var i = 0; i < context.Sources.Count; i++)
         {
+            var node = context.SourceNodes[i];
             if (context.Sources[i] is not { } source)
             {
-                var deferred = context.SourceNodes[i] is { } node && this.Deferred(node);
+                var deferred = this.Deferred(node!);
                 awaiting |= deferred;
-                if (!deferred && context.SourceNodes[i] is { } failed && this.PartFailed(failed))
+                if (!deferred && this.PartFailed(node!))
                 {
-                    context.RestOn(this.RestInput(failed));
+                    context.RestOn(this.RestInput(node!));
                 }
                 else
                 {
@@ -618,17 +619,17 @@ public sealed partial class Binding
             }
             else if (!ReferenceEquals(source, BoundType.Never))
             {
-                var awaits = context.SourceNodes[i] is { } node && this.AwaitsPosition(node);
+                var awaits = node is not null && this.AwaitsPosition(node);
                 awaiting |= awaits;
                 if (!awaits)
                 {
-                    if (context.SourceNodes[i] is { } typed && this.PartFailed(typed))
+                    if (node is not null && this.PartFailed(node))
                     {
-                        context.RestOn(this.RestInput(typed));
+                        context.RestOn(this.RestInput(node));
                     }
 
                     types.Add(source);
-                    values.Add(context.SourceNodes[i]);
+                    values.Add(node);
                     context.HasTyped = true;
                 }
             }

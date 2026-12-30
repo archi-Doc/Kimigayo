@@ -65,16 +65,16 @@ public partial class CallOriginRelationTest
     [Theory]
     [InlineData("let-v", "    let t = Kept.init(f@move, v)\n    return t.run()\n", "")]
     [InlineData("var-v", "    var t = Kept.init(f@move, v)\n    t.v = w\n    return t.run()\n", "")]
-    [InlineData("var-i", "    var t = Kept.init(f@move, v)\n    let own = 5\n    t.v = own@ref\n    return t.run()\n", "UnsatisfiedOriginRelation_Kd: return t.run()")]
+    [InlineData("var-i", "    var t = Kept.init(f@move, v)\n    let own = 5\n    t.v = own@ref\n    return t.run()\n", "UnsatisfiedOriginRelation_Kd: var t = Kept.init(f@move, v) | UnsatisfiedOriginRelation_Kd: return t.run()")]
     [InlineData("getter-v", "    var t = Kept.init(f@move, v)\n    t.v = w\n    return t.out\n", "")]
-    [InlineData("getter-i", "    var t = Kept.init(f@move, v)\n    let own = 5\n    t.v = own@ref\n    return t.out\n", "UnsatisfiedOriginRelation_Kd: return t.out")]
+    [InlineData("getter-i", "    var t = Kept.init(f@move, v)\n    let own = 5\n    t.v = own@ref\n    return t.out\n", "UnsatisfiedOriginRelation_Kd: var t = Kept.init(f@move, v) | UnsatisfiedOriginRelation_Kd: return t.out")]
     [InlineData("exclusive-v", "    var t = Kept.init(f@move, v)\n    t.put(w)\n    return t.run()\n", "")]
-    [InlineData("exclusive-i", "    var t = Kept.init(f@move, v)\n    let own = 5\n    t.put(own@ref)\n    return v\n", "UnsatisfiedOriginRelation_Kd: t.put(own@ref)")]
-    [InlineData("far-i", "    var t = Kept.init(f@move, v)\n    t.v = far\n    return t.run()\n", "UnprovenOriginRelation_Kd: return t.run()")]
+    [InlineData("exclusive-i", "    var t = Kept.init(f@move, v)\n    let own = 5\n    t.put(own@ref)\n    return v\n", "UnsatisfiedOriginRelation_Kd: var t = Kept.init(f@move, v) | UnsatisfiedOriginRelation_Kd: t.put(own@ref)")]
+    [InlineData("far-i", "    var t = Kept.init(f@move, v)\n    t.v = far\n    return t.run()\n", "UnprovenOriginRelation_Kd: var t = Kept.init(f@move, v) | UnprovenOriginRelation_Kd: return t.run()")]
     [InlineData("identity-v", "    var t = Twin.init(v, w)\n    let n = t.count() + t.size\n    return v\n", "")]
     [InlineData("argument-v", "    var t = Desk.init(It.init(v), w)\n    let n = t.count() + t.size\n    return v\n", "")]
     [InlineData("condition-v", "    var t = Shelf.init(Wrap.init(f@move, v, w))\n    let n = t.count() + t.size\n    return v\n", "")]
-    [InlineData("condition-i", "    var t = Shelf.init(Wrap.init(f@move, v, w))\n    let own = 5\n    t.kept.v = own@ref\n    let n = t.count()\n    return v\n", "UnsatisfiedOriginRelation_Kd: let n = t.count()")]
+    [InlineData("condition-i", "    var t = Shelf.init(Wrap.init(f@move, v, w))\n    let own = 5\n    t.kept.v = own@ref\n    let n = t.count()\n    return v\n", "UnsatisfiedOriginRelation_Kd: var t = Shelf.init(Wrap.init(f@move, v, w)) | UnsatisfiedOriginRelation_Kd: let n = t.count()")]
     public void AMemberOwesTheClausesOfItsReceiversType(string form, string body, string records)
     {
         const string declarations =
@@ -377,7 +377,9 @@ public partial class CallOriginRelationTest
                 string.Concat(Enumerable.Range(0, n).Select(i => $"    let r{i} = {call}\n")) + Main);
             Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
             var valid = true;
-            var allocated = AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete);
+
+            // Under load one allocation of up to 6.8 KB may stand in a window beside the calls' (PLAN G4017): a count that is compared is the least of three windows.
+            var allocated = Enumerable.Range(0, conditions ? 3 : 1).Min(_ => AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete));
             Assert.True(valid);
             return allocated;
         }
@@ -493,8 +495,8 @@ public partial class CallOriginRelationTest
     [Theory]
     [InlineData("the use asks for uniq-v", "Gives", "Gives2", "G.ten@ref", "")]
     [InlineData("the formation asks for uniq-v", "Gives2", "Gives", "G.ten@ref", "")]
-    [InlineData("the use asks for uniq-i", "Gives", "Gives2", "own[0]@ref", "UnsatisfiedOriginRelation_Kd: let n = use(w.k@ref)")]
-    [InlineData("the formation asks for uniq-i", "Gives2", "Gives", "own[0]@ref", "UnsatisfiedOriginRelation_Kd: let n = use(w.k@ref)")]
+    [InlineData("the use asks for uniq-i", "Gives", "Gives2", "own[0]@ref", "UnsatisfiedOriginRelation_Kd: let w = Held.init(W.init(s@move, c)) | UnsatisfiedOriginRelation_Kd: let n = use(w.k@ref)")]
+    [InlineData("the formation asks for uniq-i", "Gives2", "Gives", "own[0]@ref", "UnsatisfiedOriginRelation_Kd: let w = Held.init(W.init(s@move, c)) | UnsatisfiedOriginRelation_Kd: let n = use(w.k@ref)")]
     public void ARelationLeftToTheBodyProvesEveryConditionThatNeedsIt(string form, string held, string used, string given, string records)
     {
         var program = "func sink(x: ref{static}/i32) -> i32 => 1\ngroup G\n    public let ten: i32 = 10\ncontract Gives\n    func go(self: ref/Self) -> i32\ncontract Gives2\n    func go2(self: ref/Self) -> i32\n" +
@@ -503,6 +505,47 @@ public partial class CallOriginRelationTest
             $"struct Held<K>\n    K is {held}\n    public let k: K\n    public init(k: K) => self.k = k@move\nfunc use<K>(k: ref/K) -> i32\n    K is {used}\n    return k.{(used == "Gives" ? "go" : "go2")}()\n" +
             $"public func main()\n    let own: Array<i32> = [343, 7]\n    let s: (ref{{static}}/i32) -> i32 = sink\n    var c = {given}\n    let w = Held.init(W.init(s@move, c))\n    let n = use(w.k@ref)\n";
         CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+    }
+
+    // SPEC 15.6.1, 15.8.2 (PLAN G4012): a body that forms a Type whose clause is a Callable owes what it needs over the regions of the body, by a path too, as a call does, and a written Type of a `let` once
+    // the declaration has fixed its Origins. The formation supplies nothing: who runs the callback does, which stores the Borrow of `near`, refused where `near` ends before `keep` is read.
+    [Theory]
+    [InlineData("a construction", "var o = Once.init(put@move, n)\no.run()")]
+    [InlineData("the result of a call", "var o = wrap(put@move, n)\no.run()")]
+    [InlineData("a Type that makes another of itself", "var o = Once.init(put@move, n).again()\no.run()")]
+    [InlineData("a Field of another Type", "var r = Room.init(Once.init(put@move, n))\nr.held.run()")]
+    [InlineData("a Pattern", "match Option.Some(Once.init(put@move, n))\n    .Some(var o) => o.run()\n    .None => ()")]
+    [InlineData("a path of another Type", "var g = Gun.init(Shot.init(put@move, n))\ng.shoot()")]
+    [InlineData("a written Type of a let", "let give: (ref{origin t}/i32) -> ref{t}/i32 = same\nlet m: Map<((ref{origin x}/i32) -> ref{x}/i32), ref{origin y}/i32, ref{origin z}/i32> = Map.init(give@move, n)\nkeep = m.run()")]
+    [InlineData("a written Type of a let, from a call", "let give: (ref{origin t}/i32) -> ref{t}/i32 = same\nlet m: Map<((ref{origin x}/i32) -> ref{x}/i32), ref{origin y}/i32, ref{origin z}/i32> = made(give@move, n)\nkeep = m.run()")]
+    public void ACallbackThatABodyKeepsIsJudgedWithTheBody(string form, string body)
+    {
+        const string Init = "    public init(f: F, x: X)\n        self.x = x@move\n        self.f = f@move\n";
+        const string Clauses = "    F is Callable<uniq, (X) -> ()>\n    X is Copy\n";
+        const string Run = "(self: uniq/Self) -> ()\n        let x = self.x\n        self.f(x)\n";
+        const string Types = $"struct Once<F, X>\n{Clauses}    public var f: F\n    public let x: X\n{Init}    public func run{Run}    public func again(self: owner/Self) -> Once<F, X> => Once.init(self.f@move, self.x)\n" +
+            "struct Room<T>\n    public var held: T\n    public init(held: T) => self.held = held@move\n" + $"func wrap<F, X>(f: F, x: X) -> Once<F, X>\n{Clauses}    return Once.init(f@move, x)\n" +
+            "contract Fires\n    func fire(self: uniq/Self) -> ()\nstruct Shot<F, X>\n    Self is Fires when F is Callable<uniq, (X) -> ()>, X is Copy\n        public func fire(self: uniq/Self) -> ()\n            let x = self.x\n            self.f(x)\n" +
+            $"    public var f: F\n    public let x: X\n{Init}struct Gun<S>\n    S is Fires\n    public var s: S\n    public init(s: S) => self.s = s@move\n    public func shoot(self: uniq/Self) -> () => self.s.fire()\n" +
+            $"struct Map<F, X, R>\n    F is Callable<(X) -> R>\n    X is Copy\n    public let f: F\n    public let x: X\n{Init}    public func run(self: ref/Self) -> R => self.f(self.x)\n" +
+            "func made<F, X, R>(f: F, x: X) -> Map<F, X, R>\n    F is Callable<(X) -> R>\n    X is Copy\n    return Map.init(f@move, x)\nfunc same(x: ref/i32) -> ref/i32 => x\n";
+        const string Near = "let near: Array<i32> = [11, 12]\n";
+        foreach (var ends in new[] { false, true })
+        {
+            var program = Types + "public func main()\n    let far: Array<i32> = [343, 7]\n" + (ends ? string.Empty : "    " + Near) + "    var keep: ref{origin k}/i32 = far[1]@ref\n    if far.length == 2\n" + (ends ? "        " + Near : string.Empty) +
+                "        var n = near[0]@ref\n        let put = func [keep@uniq] (x: ref{k}/i32) -> () => keep@follow = x\n" + $"        {body.Replace("\n", "\n        ", StringComparison.Ordinal)}\n    Console.writeLine(\"\\(keep@follow)\")\n";
+            CompilationTestHelper.AssertRecordsAtLines($"{form}, {(ends ? "near ends" : "near stays")}", program, ends ? "ComparisonLoanConflict_Kd: " + Near.TrimEnd() : string.Empty);
+        }
+    }
+
+    // SPEC 15.6.1, 23.1.2 (PLAN G4012): each Type that the body forms and each use has its own record of a clause that fails, and a written one no second record beside it.
+    [Fact]
+    public void AWrittenTypeTellsItsClauseOnce()
+    {
+        const string Program = "func sink(x: ref{static}/i32) -> i32 => 1\ncontract Gives\n    func go(self: ref/Self) -> i32\nstruct W<F, X>\n    Self is Gives when F is Callable<(X) -> i32>, X is Copy\n        public func go(self: ref/Self) -> i32 => self.f(self.x)\n" +
+            "    public let f: F\n    public let x: X\n    public init(f: F, x: X)\n        self.x = x@move\n        self.f = f@move\nstruct Vk<K>\n    K is Gives\n    public let k: K\n    public init(k: K) => self.k = k@move\nfunc use<K>(v: ref/Vk<K>) -> i32\n    K is Gives\n    return v.k.go()\n" +
+            "func f(own: ref/i32) -> i32\n    let s: (ref{static}/i32) -> i32 = sink\n    var c = own\n    let w: Vk<W<((ref{static}/i32) -> i32), ref{origin x}/i32>> = Vk.init(W.init(s@move, c))\n    return use(w@ref)\n";
+        OriginRelationDiagnosticTest.AssertRecords("own", Program, "UnprovenConstraint_Kd Vk<W<((ref{static}/i32) -> i32), ref{origin x}/i32>>; UnprovenOriginRelation_Kd Vk.init(W.init(s@move, c)); UnprovenOriginRelation_Kd use(w@ref)", null);
     }
 
     // SPEC 8.8.2, 8.9.2, 10.8, 15.6.1 (DECISIONS R7-M390): the relations that proving a path's `when` condition or an alternative of an `or` needs bound no region of the call; it owes them against the solution, each way's, unless a

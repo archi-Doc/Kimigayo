@@ -17,9 +17,6 @@ internal enum OmittedBaseOutcome : byte
     /// <summary>No base constructor applies with no arguments.</summary>
     NoneApplicable,
 
-    /// <summary>More than one base constructor remains best.</summary>
-    Ambiguous,
-
     /// <summary>An Unknown premise of a candidate can affect the selection (SPEC 8.3.3).</summary>
     Unproven,
 
@@ -91,7 +88,6 @@ public sealed partial class Binding
                     new(OmittedBaseOutcome.Unproven, Cause: evaluated[winner].ConstraintFailure?.Clause),
                 CallSelection.Selected => new(OmittedBaseOutcome.Selected, (FunctionKoto)evaluated[winner].Symbol!.Declaration),
                 CallSelection.NoneApplicable => new(OmittedBaseOutcome.NoneApplicable),
-                CallSelection.Ambiguous => new(OmittedBaseOutcome.Ambiguous),
                 CallSelection.Unproven => new(OmittedBaseOutcome.Unproven, Cause: evaluation.PendingCount != 1 ? null : evaluation.CallableFailure?.Clause ?? evaluation.ConstraintFailure?.Clause),
                 CallSelection.InvalidDeclaration => new(OmittedBaseOutcome.Dependent, Cause: this.SelectionCause(evaluation)),
                 CallSelection.FailedSignature => new(OmittedBaseOutcome.Dependent, Cause: evaluation.FailedPendingSignature),

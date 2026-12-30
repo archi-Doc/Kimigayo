@@ -658,7 +658,7 @@ public class RuntimeTypeTest
     [InlineData("alias H = Box<raw{static}/i32>.Helpers", "H.Inner", "InvalidOriginBinding_Kd: raw{static}/i32")]
     [InlineData("alias Box<raw{static}/i32>.Helpers", "Slot<Inner>", "InvalidOriginBinding_Kd: raw{static}/i32")]
     [InlineData("alias Box<raw{static}/i32>.Helpers\nalias Box<raw{static}/i32>.Helpers", "Inner", "InvalidOriginBinding_Kd: raw{static}/i32 | InvalidOriginBinding_Kd: raw{static}/i32")]
-    [InlineData("alias H = Box<raw{static}/i32>.Helpers\nalias H = Box<raw{static}/i32>.Helpers", "H.Inner", "InvalidOriginBinding_Kd: raw{static}/i32 | InvalidOriginBinding_Kd: raw{static}/i32")]
+    [InlineData("alias H = Box<raw{static}/i32>.Helpers\nalias H = Box<raw{static}/i32>.Helpers", "H.Inner", "InvalidOriginBinding_Kd: raw{static}/i32 | DuplicateBinding_Kd: alias H = Box<raw{static}/i32>.Helpers | InvalidOriginBinding_Kd: raw{static}/i32")]
     public void NamedNestedAndMergedAliasTargetsKeepTheSelectedWitness(string aliases, string target, string records)
     {
         var c = CompilationTestHelper.ParseSuccess($"{aliases}\nstruct Box<T>\n    public group Helpers\n        public struct Inner\nstruct Slot<T>\nstruct Animal\nfunc f(x: objref/Animal) -> bool => x is not {target}");

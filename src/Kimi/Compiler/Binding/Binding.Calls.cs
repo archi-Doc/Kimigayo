@@ -628,7 +628,7 @@ public sealed partial class Binding
         this.BoundOccurrence(occurrence, evaluation.Scope, call);
         this.FixCallRegions(call, result, selectedType, selectedOperations, defaults.AsSpan(0, evaluation.Evaluated[winner].DefaultsUsed));
         this.RequireSlotSolutions(solution, call); // SPEC 15.3.6, 15.6.4 step 3 (PLAN G2225): owed, checked against the fixed solution.
-        this.OweOccurrence(occurrence, evaluation.Scope, call);
+        this.OweOccurrence(occurrence, call);
         this.OweMemberEvidence(symbol, solution.Pairs, selectedType, evaluation.Scope, call); // SPEC 8.6.1, 10.8: the conditions of the conformances that the call uses, against its fixed solution.
         if (rests is (var self, var contract))
         {

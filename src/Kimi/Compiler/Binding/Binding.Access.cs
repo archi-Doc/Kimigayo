@@ -33,6 +33,7 @@ public sealed partial class Binding
             FunctionKoto function => function.Modifier,
             PropertyAccessorKoto accessor => accessor.Modifier.ExtractAccessibilityModifiers() != ModifierKind.NoModifier ? accessor.Modifier : ((PropertyKoto)accessor.Parent!).Modifier,
             VariableKoto variable => variable.Modifier,
+            AliasKoto alias => alias.Modifier,
             _ => ModifierKind.Public,
         }).ExtractAccessibilityModifiers();
 
@@ -246,26 +247,6 @@ public sealed partial class Binding
         }
 
         this.RecordNumbered(subject, BindingRequirement.Access, part is null ? facts[..1] : facts);
-    }
-
-    // SPEC 6.2.2, 9.4: a base is found whatever the access of its path's later names, which is asked once the clause's parts are bound (BindType):
-    // the first component that the clause may not use has the record, and every later one and the clause rest on it. Null for any other Type.
-    private Koto? BarredBase(Koto clause, BindingScope scope)
-    {
-        if (clause.Parent is not StructKoto structure || !ReferenceEquals(structure.BaseClause, clause) || UseNode(clause) is not { } site ||
-            this.PublishedPath(site, HirTables.LookupOf(site)).Symbol is not { } found || this.Accessible(found, scope))
-        {
-            return null;
-        }
-
-        while (ContainerPath(site) is MemberAccessKoto { Left: { } left } && EnclosingAccessDeclaration(found) is { } outer && !this.Accessible(outer, scope))
-        {
-            (site, found) = (left, outer);
-        }
-
-        site = ContainerPath(site);
-        this.RecordAccess(site, found, null);
-        return site;
     }
 
     // SPEC 9.4.1-9.4.4, 23.1.2 (rule W): the owner of a clause, base clause or enum case whose access failed (`part`, its RecordAccess
@@ -494,6 +475,13 @@ public sealed partial class Binding
                         this.RecordAccess(this.nodes[i], inaccessible, null); // The premise is the block's, outside the member's syntax.
                     }
                 }
+            }
+
+            // SPEC 9.4.4: a named alias's API signature is its target with the arguments that it binds.
+            if (this.nodes[i] is AliasKoto { Name: not null } alias && this.AliasTarget(alias) is { } target && HirTables.TypeOf(alias) is { } aliased &&
+                HirTables.Symbol(alias) is { } name && (this.AccessCovers(target, name, name) ? this.InaccessibleType(aliased, name, name) : target) is { } exposed)
+            {
+                this.RecordAccess(alias, exposed, alias.TargetSyntax);
             }
 
             if (this.nodes[i] is DeclarationContainerKoto container && HirTables.Symbol(container) is { } domain && container is StructKoto or EnumKoto)
