@@ -2374,36 +2374,33 @@ public class ConformanceConditionTest
     [InlineData("ref/i32, S", "t: ref/i32, d: uniq/S", "X is K", "UnprovenOriginRelation_Kd S", "requires S.a outlives S.b, which is not proven")]
     [InlineData("i32, uniq/S", "t: i32, d: uniq/uniq/S", "X is Owned", "UnprovenConstraint_Kd f<i32, uniq/S>(t: i32, d: uniq/uniq/S) -> () => ()", null)]
     public void AHeaderNamesWhatItsTypeDoesNotState(string argument, string input, string clause, string records, string? label)
-        => OriginRelationDiagnosticTest.AssertRecords(
-            argument,
-            "contract K\n    associate Item\nstruct S {origin a, origin b}\n    Self is K\n    associate K.Item is Option<ref{b}/ref{a}/i32>\n" +
-            $"func f<T, X>(t: T, d: uniq/X) -> ()\n    {clause}\n    ()\nspecialize func f<{argument}>({input}) -> () => ()\n",
-            records,
-            label);
+    {
+        var source = "contract K\n    associate Item\nstruct S {origin a, origin b}\n    Self is K\n    associate K.Item is Option<ref{b}/ref{a}/i32>\n" +
+            $"func f<T, X>(t: T, d: uniq/X) -> ()\n    {clause}\n    ()\nspecialize func f<{argument}>({input}) -> () => ()\n";
+        OriginRelationDiagnosticTest.AssertRecords(argument, source, records, label);
+    }
 
     // What proves it there: a layer of the original's signature, and what S publishes of itself, here by a Field that keeps an item (`q1617/b/p/lend-*`, `q1617/dr/p/pub-v`).
     [Theory]
     [InlineData("a: b, b: step", "")]
     [InlineData("a: step, b: b", "UnprovenOriginRelation_Kd Cell")]
     public void ALayerOfTheOriginalsSignatureProvesIt(string item, string records)
-        => OriginRelationDiagnosticTest.AssertRecords(
-            item,
-            "contract K\n    associate Item\nstruct S {origin a, origin b}\n    Self is K\n    associate K.Item is Option<ref{b}/ref{a}/i32>\ncontract Lender\n    associate E{origin step}\nstruct Cell {origin b}\n    Self is Lender\n" +
-            $"    associate Lender.E{{origin step}} is S{{{item}}}\n    public let y: ref{{b}}/i32\nfunc peek<D>(d: ref{{origin p}}/D) -> i32\n    D is Lender\n    D.(Lender).E{{p}} is K\n    return 0\nspecialize func peek<Cell>(d: ref{{p}}/Cell) -> i32 => d.y@follow\n",
-            records,
-            null);
+    {
+        var source = "contract K\n    associate Item\nstruct S {origin a, origin b}\n    Self is K\n    associate K.Item is Option<ref{b}/ref{a}/i32>\ncontract Lender\n    associate E{origin step}\nstruct Cell {origin b}\n    Self is Lender\n" +
+            $"    associate Lender.E{{origin step}} is S{{{item}}}\n    public let y: ref{{b}}/i32\nfunc peek<D>(d: ref{{origin p}}/D) -> i32\n    D is Lender\n    D.(Lender).E{{p}} is K\n    return 0\nspecialize func peek<Cell>(d: ref{{p}}/Cell) -> i32 => d.y@follow\n";
+        OriginRelationDiagnosticTest.AssertRecords(item, source, records, null);
+    }
 
     [Theory]
     [InlineData("    public let kept: Option<Rd<S2{a: a, b: b}>>\n", "")]
     [InlineData("", "UnprovenOriginRelation_Kd S")]
     public void WhatAKeyPublishesOfItselfProvesIt(string field, string records)
-        => OriginRelationDiagnosticTest.AssertRecords(
-            field,
-            "contract K2\n    associate Item\nstruct S2 {origin a, origin b}\n    Self is K2\n    associate K2.Item is Option<ref{b}/ref{a}/i32>\nstruct Rd<W>\n    W is K2\n    public let w: Option<W>\ncontract K\n    associate Item\n" +
+    {
+        var source = "contract K2\n    associate Item\nstruct S2 {origin a, origin b}\n    Self is K2\n    associate K2.Item is Option<ref{b}/ref{a}/i32>\nstruct Rd<W>\n    W is K2\n    public let w: Option<W>\ncontract K\n    associate Item\n" +
             "struct S {origin a, origin b}\n    Self is K\n    associate K.Item is Rd<S2{a: a, b: b}>\n    public var x: ref{a}/i32\n    public var y: ref{b}/i32\n" + field +
-            "func f<X>(d: uniq/X) -> Option<X.(K).Item>\n    X is K\n    return .None\nspecialize func f<S>(d: uniq/S) -> Option<S.(K).Item>\n    d.y = d.x\n    return .None\n",
-            records,
-            null);
+            "func f<X>(d: uniq/X) -> Option<X.(K).Item>\n    X is K\n    return .None\nspecialize func f<S>(d: uniq/S) -> Option<S.(K).Item>\n    d.y = d.x\n    return .None\n";
+        OriginRelationDiagnosticTest.AssertRecords(field, source, records, null);
+    }
 
     // SPEC 8.4.3, 8.9.2, 15.6.1 (PLAN G3186; `rp-g3186/p/dy-*`): Table<I, K> is Lister<i32> by its rank's clause, which owes `a outlives static` for a Name, and at `I = i32` by its
     // rows' too, which owes nothing and which a call may take, whichever clause stands first. So a definition over I has the relation only where it states it, or where that other
