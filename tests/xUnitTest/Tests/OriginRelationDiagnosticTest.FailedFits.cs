@@ -380,6 +380,16 @@ public partial class OriginRelationDiagnosticTest
     public void ADependentJoinWithACandidateIsTypedByTheTypeItFormed(string form, string body, string records)
         => AssertRecords($"{form} [G103 C]", body, records, null);
 
+    // SPEC 14.9.1, 14.9.2, 23.1.2 (DECISIONS BU-78): a body that the parser refused is no source of its join, which rests on it: the join has
+    // the Type that its other sources formed, so the check of a later line that reads it reports its own record, as beside an unknown name (P10).
+    // Where the other arm leaves, no source supplies a candidate, and the independent failure of a later line stands as before.
+    [Theory]
+    [InlineData("a match's arm", "func rule(level: i32) -> i32\n    let strict = match level\n        0 => true\n        else => false\n    return strict\n", "ExpectedSyntax_Kd: else => false | TypeMismatch_Kd: return strict")]
+    [InlineData("an if's else", "func limit(size: i32) => ()\nfunc rule(level: i32)\n    let strict = if level == 0 => true else false\n    limit(strict)\n", "ExpectedSyntax_Kd: let strict = if level == 0 => true else false | NoApplicableOverload_Kd: limit(strict)")]
+    [InlineData("the other arm leaves", "func rule(level: i32) -> i32\n    match level\n        0 => return 1\n        else => 5\n    let text = \"a\"\n    let other: i32 = text\n    return other\n", "ExpectedSyntax_Kd: else => 5 | TypeMismatch_Kd: let other: i32 = text")]
+    public void ABodyThatTheParserRefusedIsNoSourceOfItsJoin(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + "()", records);
+
     // SPEC 14.9.1, 14.9.2 step 2 (R7-I2 g-3): a source no join collects is its join's source all the same, by its form. A recovery is
     // bound without its meaning (DIAGNOSTICS §4.3): a misplaced nested `if` (MisplacedSyntax_Kd) as a body value (ra1-ra3) or a `return`
     // operand (ra6), and a transfer the parser kept with its operand (TransferOperandExpected_Kd), `return : 1` (ra4) and `exit : 1` (ra5).
