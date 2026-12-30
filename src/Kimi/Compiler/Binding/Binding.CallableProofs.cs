@@ -74,14 +74,6 @@ public sealed partial class Binding
             related: [.. related],
             at: contract.At,
             condition: problem.Condition);
-
-        static string Phrase(DiagnosticOrigin origin) => origin.Kind switch
-        {
-            "borrow" => "the borrow " + origin.Text,
-            "omitted" => "the omitted Origin of " + origin.Text,
-            "closure" => "the closure's " + origin.Text,
-            _ => origin.Text,
-        };
     }
 
     // SPEC 8.3, 15.6.1: the Callable Constraint of a Pending candidate whose proof is Unknown because only the Origin part of its

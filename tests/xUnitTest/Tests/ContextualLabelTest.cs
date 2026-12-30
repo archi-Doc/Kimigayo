@@ -35,7 +35,7 @@ public class ContextualLabelTest
     [InlineData("label a: while ready => exit to a")]
     [InlineData("label a: match value\n    _ => yield to a 1")]
     [InlineData("label/* name */ a /* colon */:/* target */do => ()")]
-    [InlineData("let unsafe = 1\nlet label = 2\nlet values = [unsafe: label]")]
+    [InlineData("let open = 1\nlet label = 2\nlet values = [open: label]")]
     [InlineData("func f(value: () = return ! named: i32) => ()")]
     public void PrimaryPositionsAndOrdinaryNamesRoundTrip(string source)
     {

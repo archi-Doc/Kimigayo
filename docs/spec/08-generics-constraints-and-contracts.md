@@ -755,6 +755,25 @@ One implementation may satisfy several requirements, including requirements of d
 
 Bounds are checked against each implementation's effect summary ([§15.6.4](15-ownership-and-lifetime-analysis.md#1564-calls)), with destruction as in [§16.3.3](16-scope-exit-and-destruction.md#1633-handles-and-object-release); an effect the summary cannot classify is a conflict, never an empty effect. Bounds are checked when [§8.11.3](#8113-checking-and-use) states. Origin contracts use [§15.3.7](15-ownership-and-lifetime-analysis.md#1537-contract-comparison). Compatibility inserts no conversion, Copy, Borrow or erasure, and a failure is a conformance error, never a reason to try another implementation. Properties and accessor witnesses follow [§11.9](11-properties.md#119-contract-property-requirements) and [§12.7](12-expressions.md#127-object-receiver-compatibility).
 
+**Loans that a caller is not told of.** An implementation passes on no Loan that a call of its requirement need not: it is an error where [§15.6.4](15-ownership-and-lifetime-analysis.md#1564-calls), read with the implementation's input Types, passes Loans from an Origin `a` to an Origin `c`, and read with the requirement's as written, for some caller, does not. So where the Type at a projection has a function `(ref{x}/Array<i32>) -> ref{u}/i32`, the requirement states that `x` outlives `u`. The signatures alone are asked.
+
+```kimi
+contract Desk
+    associate Finder{origin o}
+    func show(self: ref/Self, find: ref/Self.Finder{origin u}) -> ref{u}/string
+    // With `associate Finder{origin o} for ref{o}/Self` and `func show(self: ref{origin u}/Self, find: ref/Self.Finder{u}) -> ref{u}/string` Names is valid:
+    // then the requirement states that the Origins of Self outlive u, and each caller counts it.
+
+struct Find {origin x, origin o}
+    public let first: (ref{x}/Array<string>) -> ref{o}/string
+
+struct Names {origin x}
+    Self is Desk                                       // Error: `first` passes Loans from x to u, and a caller of show is told of none: show does not state that x outlives u.
+    associate Finder{origin o} is Find{x: x, o: o}     // Valid: the specification owes nothing for the function.
+    let all: ref{x}/Array<string>
+    public func show(self: ref/Self, find: ref/Find{x: x, o: origin u}) -> ref{u}/string => find.first(self.all)
+```
+
 ```kimi
 contract Maker<T>
     func make() -> T

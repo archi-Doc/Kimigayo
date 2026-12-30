@@ -2551,7 +2551,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         var parent = MirModelTest.Local(c.Types, body, types.Base);
 
         PairBinder.Collect(c.Binding, types.Generic, body.Binders);
-        var scope = body.AddScope(0, MirScopeKind.Unsafe, default);
+        var scope = body.AddScope(0, MirScopeKind.Lexical, default);
         var shared = body.Static(c.Types, new(c.Types.StaticSlot(types.Function, null), BoundType.I32, false));
         if (broken == MirViolation.NoBlocks)
         {

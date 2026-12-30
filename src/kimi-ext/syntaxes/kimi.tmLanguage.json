@@ -208,14 +208,6 @@
           "name": "storage.modifier.static.kimi"
         },
         {
-          "match": "(?<![\\w.])(unsafe)(?=\\s+func\\b)",
-          "name": "storage.modifier.unsafe.kimi"
-        },
-        {
-          "match": "(?:^|(?<==>))\\s*(unsafe)(?=\\s*(?:=>|//|/\\*|$))",
-          "captures": { "1": { "name": "storage.modifier.unsafe.kimi" } }
-        },
-        {
           "match": "^(\\s*)((?:(?:public|internal|private|protected|open)\\s+)*)(get|set|has)\\b(?=\\s*(?:=>|//|$|\\((?:\\s*\\)|\\s*[\\p{L}\\p{Nl}_]\\w*\\s*:)))",
           "captures": {
             "2": { "patterns": [{ "include": "#keywords" }] },
@@ -273,6 +265,7 @@
         { "match": "\\bfunc\\b", "name": "storage.type.function.kimi" },
         { "match": "\\b(?:let|var)\\b", "name": "storage.type.binding.kimi" },
         { "match": "\\b(?:if|else|case|for|while|loop|do|match|return|exit|continue|yield|try|require|defer|switch)\\b", "name": "keyword.control.kimi" },
+        { "match": "\\bunsafe\\b", "name": "storage.modifier.unsafe.kimi" },
         { "match": "\\b(?:and|or|not)\\b", "name": "keyword.operator.expression.logical.kimi" },
         { "match": "\\bis\\b", "name": "keyword.operator.expression.kimi" },
         { "match": "\\bas\\b", "name": "keyword.other.naming.kimi" },
