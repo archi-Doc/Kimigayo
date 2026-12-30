@@ -64,8 +64,14 @@ public sealed partial class Binding
     // writes, which is indexed and judged as at any other Type (read by the indexer and EffectSyntaxCompleter).
     private static bool IsSelectorArgument(Koto node) => (node.Parent is GenericsKoto generic && !ReferenceEquals(node, generic.Identifier)) || IsSegmentOrigin(node);
 
-    // SPEC 13.6.5: whether a node of a named term's Pattern is the Type that it casts to, a Type as at any other position.
-    private static bool IsTermTarget(Koto node) => node.Parent is SyntaxFormKoto { Akind: KotoKind.BindingPattern } binding && !ReferenceEquals(node, binding.Operands[0]);
+    // SPEC 14.8.1: whether a node inside a Pattern is no Pattern syntax but a Type or an expression as at any other position: the Type
+    // that a named term casts to (13.6.5), or a length in a Type (4.2).
+    private static bool LeavesPattern(Koto node) => node.Parent switch
+    {
+        SyntaxFormKoto { Akind: KotoKind.BindingPattern } binding => !ReferenceEquals(node, binding.Operands[0]),
+        FixedArrayTypeKoto array => ReferenceEquals(node, array.Length),
+        _ => false,
+    };
 
     private static bool IsSegmentOrigin(Koto node) => node.Parent is TypeSemanticsKoto segment && IsBracedSegment(segment) && !ReferenceEquals(node, segment.Type);
 
@@ -325,7 +331,7 @@ public sealed partial class Binding
             this.EnterIndexBody(node, scope, new(this.symbols[template], index));
         }
 
-        if (context == IndexEntryKind.Pattern && !IsTermTarget(node))
+        if (context == IndexEntryKind.Pattern && !LeavesPattern(node))
         {
             this.indexedPatterns.AddPattern(node);
             if (node is SyntaxFormKoto { Akind: KotoKind.BindingPattern } pattern && pattern.Operands[0] is IdentifierNameKoto name)

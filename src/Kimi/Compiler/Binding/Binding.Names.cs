@@ -109,17 +109,6 @@ public sealed partial class Binding
             return this.Record(node, BindingRequirement.InvalidAssignment, []);
         }
 
-        if (symbol.ConditionalDeclaration is not null && symbol.Kind != BindingSymbolKind.Function)
-        {
-            var conditionalType = node is MemberAccessKoto conditionalMember && this.memberSelections.TryGetValue(conditionalMember, out var memberSelection) ? memberSelection.DeclaringType : null;
-            var proof = this.ProveMemberConditions(symbol, conditionalType, scope, QuerySite.Owing(node, node)); // The access's call asks it again (ConditionalDeclaration of its accessor's Symbol).
-            if (proof != ConstraintProof.Proven)
-            {
-                this.RequireConstraint(node, proof, this.capabilityMode);
-                return null;
-            }
-        }
-
         // SPEC 7.7.2: a static Property's storage there is a static access, never a capture (StaticStorageAccess).
         if (IsRuntimeBinding(symbol) && scope.Function != symbol.Scope.Function &&
             !StaticStorageAccess(symbol, scope))

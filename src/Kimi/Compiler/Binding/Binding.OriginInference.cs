@@ -95,11 +95,17 @@ public sealed partial class Binding
 
     // SPEC 15.3.6 (the owner's O-835 (A)): the clause of a premise that a declared Type publishes at a call, `bound` (CallBound), in every
     // case, for the solve's CloseStatics (OriginInference.StaticClauses); an own end is none but `static` or a slot variable.
+    // A pair's `o` stands by the callee's name of it too, beside the call's other end, by which a fit to it relates the clause (CallFitRow).
     private static void AddPremiseClause(OriginInference inference, in WellFormedPremise premise, (BoundOrigin Longer, bool LongerOwn, BoundOrigin Shorter, bool ShorterOwn) bound)
     {
         if (premise.Clause is not null && premise.Cases.IsEvery && (!bound.LongerOwn || inference.NamesSlotVariable(bound.Longer)) && (!bound.ShorterOwn || bound.Shorter.Kind == OriginKind.Static || inference.NamesSlotVariable(bound.Shorter)))
         {
             AddStaticClause(inference.StaticClauses, bound.Longer, bound.Shorter, premise.Equality, premise.Clause);
+        }
+
+        if (premise is { Clause: not null, Cases.IsEvery: true, Given: ({ IsOwned: false }, null or { IsOwned: false }) or (null, { IsOwned: false }) })
+        {
+            AddStaticClause(inference.StaticClauses, premise.Given.Longer ?? bound.Longer, premise.Given.Outer ?? bound.Shorter, premise.Equality, premise.Clause);
         }
     }
 
@@ -140,7 +146,7 @@ public sealed partial class Binding
         => longer is not null && shorter is not null && OriginOutlives(longer, shorter) && (!equality || OriginOutlives(shorter, longer));
 
     // Whether an Origin is or holds an abstract Type's owned atom (SPEC 15.2.3; OwnedOrigin), itself or a meet's operand: a fixed Origin of
-    // the use (BoundOrigins, the solves, CallBound).
+    // the use (BoundOrigins, the solves).
     private static bool HoldsOwnedAtom(BoundOrigin origin)
     {
         if (origin.IsOwned)
@@ -779,6 +785,22 @@ public sealed partial class Binding
             }
 
             inference.Source = (0, relation.Syntax, relation.Equality);
+            if (relation.Rule == OriginPremiseRule.Domain && (!relation.Cases.IsEvery || NamesArgument(relation.Longer) || NamesArgument(relation.Shorter)))
+            {
+                // One over a Type parameter or a pair bounds as an input's premise does (NextOperand, CallBound; DECISIONS R7-M839): in the cases
+                // that the call's binding `pairs` selects, each operand of the longer end by itself, one that a Type argument gives by its image.
+                for (var i = 0; pairs.Binder is not null && i < (relation.Equality ? 1 : AtomCount(relation.Longer)); i++)
+                {
+                    var stated = relation.Equality ? relation : relation with { Longer = AtomAt(relation.Longer, i) };
+                    foreach (var row in new RelationImages(this, pairs, new(in stated), inference.Use, inference.Comparison))
+                    {
+                        this.BoundOrigins(inference, this.CallBound((Callee(stated.Longer), Callee(stated.Shorter)), (row.Longer, row.Shorter), declaringType), relation.Equality, result: false, row.Cases);
+                    }
+                }
+
+                continue;
+            }
+
             var longer = this.AtCall(relation.Longer, declaringType);
             var shorter = this.AtCall(relation.Shorter, declaringType);
             inference.Discover(longer, 0);
@@ -812,6 +834,19 @@ public sealed partial class Binding
         }
 
         inference.Source = default;
+
+        static BoundOrigin? Callee(BoundOrigin end) => end.GivenByArgument ? null : end;
+
+        static bool NamesArgument(BoundOrigin end)
+        {
+            var names = false;
+            for (var i = 0; i < AtomCount(end) && !names; i++)
+            {
+                names = AtomAt(end, i).GivenByArgument;
+            }
+
+            return names;
+        }
     }
 
     // SPEC 15.3.6 (DECISIONS BU-221): of `lowers` in their order, the lower bound proven to outlive every other: each one proven to outlive

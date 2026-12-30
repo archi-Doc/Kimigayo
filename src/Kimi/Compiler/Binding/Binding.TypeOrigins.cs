@@ -182,6 +182,27 @@ public sealed partial class Binding
     private static PositionLayers Unshown(PositionLayers slot, bool phantom)
         => slot != PositionLayers.None ? slot : phantom ? WrittenThrough | PositionLayers.Inline : PositionLayers.Inline;
 
+    // A declaration whose storage leads to projections without end keeps none (DeclarationSchema.IsKeptPast).
+    private static void KeepNone(DeclarationSchema schema, ref bool changed)
+    {
+        changed |= !schema.IsKeptPast;
+        schema.IsKeptPast = true;
+        schema.Kept.Clear();
+    }
+
+    // Joins what stands at an occurrence of a Type parameter into its slot (AccumulateLayers).
+    private static void AddLayers(BoundType type, DeclarationSchema schema, PositionLayers layers, ref bool changed)
+    {
+        for (var i = 0; type.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection && i < schema.GenericSlots.Count; i++)
+        {
+            if (schema.GenericSlots[i] is var slot && ReferenceEquals(slot.Symbol, type.Symbol!.Root) && (ToSlot(layers) & ~slot.Layers) != 0)
+            {
+                slot.Layers |= ToSlot(layers);
+                changed = true;
+            }
+        }
+    }
+
     // Joins what stands at an occurrence of an Origin into each slot it names (AccumulateLayers).
     private static void AddLayers(BoundOrigin origin, DeclarationSchema schema, PositionLayers layers, ref bool changed)
     {
@@ -418,21 +439,15 @@ public sealed partial class Binding
             // SPEC 6.1.3, 15.3.3, 15.6.1: a written Type in a body's expression (a Type argument, a conversion's or a test's target) is
             // formed here, once: by the node that binds its Origins, else, where a qualifier gave them, by the path's node, not by its
             // transparent wrapper or object layer. A path's qualifier is a part of what the path forms, which its use states (a path's
-            // Type, above; a construction, FormCallClauses; a member's, TypeSideMember; a projection's subject). A projection or a family's
+            // Type, above; a construction, FormCallClauses; a member's, TypeSideMember). A part of a projection's subject or Contract reference
+            // (Projected) is formed with them (FormAssociatedProjection). A projection or a family's
             // application owes at its own node, wherever it stands, what it resolves to (BindAssociatedProjection). A local's annotation and
             // a nested signature's result are formed whole by their own entries (AddTypeClauseObligations), over the resolved Type, which
             // holds no argument of a subject that a projection drops, and a signature's input is its premise.
             if ((completes || (!objectLayer && TypeKoto.TransparentInner(use) is null)) && !QualifiesPath(use) &&
-                StandsInExpression(use, context))
+                !context.Projected && StandsInExpression(use, context))
             {
-                if (context.Projected)
-                {
-                    this.FormProjectedClauses(target, use);
-                }
-                else
-                {
-                    this.FormWrittenClauses(target, use);
-                }
+                this.FormWrittenClauses(target, use);
             }
         }
 
@@ -758,7 +773,7 @@ public sealed partial class Binding
     {
         const SemanticsMask shared = SemanticsMask.Ref | SemanticsMask.ObjRef | SemanticsMask.Rc | SemanticsMask.Arc;
         var semantics = TryPairLayer(type, out _, out _) ? this.LayerAdmitted(type) : type.Semantics.ToMask() & (shared | SemanticsMask.Uniq | SemanticsMask.ObjUniq);
-        return type.IsPointer ? BelowRaw : (semantics & ~shared) != 0 || (type.IsPairLayer && semantics == SemanticsMask.None) ? WrittenThrough | PositionLayers.BelowExclusive
+        return type.IsPointer || type.Kind == BoundTypeKind.KeptPointer ? BelowRaw : (semantics & ~shared) != 0 || (type.IsPairLayer && semantics == SemanticsMask.None) ? WrittenThrough | PositionLayers.BelowExclusive
             : semantics != SemanticsMask.None || type.Kind == BoundTypeKind.Slice ? PositionLayers.BelowShared : PositionLayers.None;
     }
 
@@ -766,13 +781,16 @@ public sealed partial class Binding
     // content: a virtual slot is no storage, and a callable's signature stores nothing, so what it names has Signature alone, whatever stands
     // above the callable, with Gives once every other fact is final. Each distinct part once per state of what stands above it.
     // A slot of a nested declaration is read as it stands, one without a fact not at all: it only gains, and its consumers are visited again.
-    private bool AccumulateLayers(BoundType type, DeclarationSchema schema)
+    // SPEC 8.5.4 (PLAN G4072): a projection that the declaration leaves one (StoredForm) is one part more of it (DeclarationSchema.Kept), with its variance, and
+    // what its subject and its arguments name stands there too (AddProjected). The walk goes on into what each one that a nested declaration keeps is there. visitedParts has a bit
+    // for each of the eight states with each polarity, and one more for each state in which AddProjected met the part.
+    private bool AccumulateLayers(BoundType type, SlotPropertyWork work)
     {
         var changed = false;
         var query = this.visitedParts.Begin(this.storageVersion);
         try
         {
-            this.LayersPart(type, schema, PositionLayers.None, ref changed, query);
+            this.LayersPart(type, work, PositionLayers.None, 1, 0, ref changed, query);
         }
         finally
         {
@@ -782,17 +800,18 @@ public sealed partial class Binding
         return changed;
     }
 
-    private void LayersPart(BoundType type, DeclarationSchema schema, PositionLayers above, ref bool changed, uint query)
+    private void LayersPart(BoundType type, SlotPropertyWork work, PositionLayers above, int polarity, int kept, ref bool changed, uint query)
     {
+        var schema = work.Schema;
         if ((above & Signed) != 0 && (above & ~Signed) != 0)
         {
-            this.LayersPart(type, schema, above & Signed, ref changed, query); // A nested declaration both stores the slot and names it so.
+            this.LayersPart(type, work, above & Signed, polarity, kept, ref changed, query); // A nested declaration both stores the slot and names it so.
             above &= ~(Signed | PositionLayers.Named);
         }
 
         if (above == PositionLayers.Exclusive)
         {
-            this.LayersPart(type, schema, PositionLayers.BelowShared | PositionLayers.Exclusive, ref changed, query); // Two ways: one past a shared layer, one past none.
+            this.LayersPart(type, work, PositionLayers.BelowShared | PositionLayers.Exclusive, polarity, kept, ref changed, query); // Two ways: one past a shared layer, one past none.
             above = PositionLayers.None;
         }
 
@@ -808,30 +827,35 @@ public sealed partial class Binding
             BelowRaw => 7,
             _ => throw new UnreachableException(),
         };
-        if (!type.CarriesOriginOrSlot || !this.FirstVisit(type, query, (byte)(1 << state)))
+        if (!type.CarriesOriginOrSlot || !this.FirstVisit(type, query, 1u << ((3 * state) + polarity + 1)))
         {
             return;
         }
 
-        if (type.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection)
+        AddLayers(type, schema, above, ref changed);
+        if (type.Kind == BoundTypeKind.AssociatedProjection)
         {
-            for (var i = 0; i < schema.GenericSlots.Count; i++)
+            var stored = (above & Signed) == 0;
+            if (this.KeptSlot(schema, type, stored, ref changed) is >= 0 and var own)
             {
-                if (schema.GenericSlots[i] is var slot && ReferenceEquals(slot.Symbol, type.Symbol!.Root) && (ToSlot(above) & ~slot.Layers) != 0)
-                {
-                    slot.Layers |= ToSlot(above);
-                    changed = true;
-                }
+                var entry = schema.Kept[own];
+                schema.Kept[own] = entry with { Variance = JoinVariance(entry.Variance, PolarityVariance(polarity)), Layers = entry.Layers | ToSlot(above) };
+                changed |= schema.Kept[own] != entry;
+            }
+
+            if (stored)
+            {
+                AddProjected(type, 1u << (24 + state), ref changed);
+                return;
             }
         }
 
-        // SPEC 8.5.4: what an instance puts in a projection that the declaration leaves one (StoredForm), the declaration does not show, for its
-        // subject and for its Origin arguments; nor does it show what a stored Closure holds. A Function Item's signature is read as one that gives.
+        // The declaration does not show what a stored Closure holds. A Function Item's signature is read as one that gives.
         PositionLayers? alone = (above & Signed) != 0 ? above
             : type.Kind == BoundTypeKind.FunctionItem || (type.Kind == BoundTypeKind.Function && this.slotPhase == 3 && this.Gives(type, binder: null)) ? Signed
             : type.Kind == BoundTypeKind.Function ? PositionLayers.Signature : null;
-        var layers = type.Kind is BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection or BoundTypeKind.Closure ? WrittenThrough : this.LayersOf(type);
-        var own = alone ?? Under(above, layers);
+        var layers = type.Kind == BoundTypeKind.Closure ? WrittenThrough : this.LayersOf(type);
+        var below = alone ?? Under(above, layers);
         if (type.Origin is { } origin)
         {
             AddLayers(origin, schema, alone ?? Under(above, layers & PositionLayers.Exclusive), ref changed);
@@ -841,7 +865,7 @@ public sealed partial class Binding
         for (var i = 0; i < parts.Origins.Count; i++)
         {
             PositionLayers? slot = alone is null && i < declared?.Origins.Count ? Shown(declared.Origins[i].Layers, declared.Origins[i].Phantom) : null;
-            if (Nested(own, slot) is { } at)
+            if (Nested(below, slot) is { } at)
             {
                 AddLayers(parts.Origins[i], schema, at, ref changed);
             }
@@ -850,9 +874,51 @@ public sealed partial class Binding
         for (var i = 0; i < parts.Types.Count; i++)
         {
             PositionLayers? slot = alone is null && i < declared?.GenericSlots.Count ? Shown(declared.GenericSlots[i].Layers, declared.GenericSlots[i].Phantom) : null;
-            if (Nested(own, slot) is { } at)
+            if (Nested(below, slot) is { } at)
             {
-                this.LayersPart(parts.Types[i], schema, at, ref changed, query);
+                this.LayersPart(parts.Types[i], work, at, ComposePolarity(polarity, this.PartVariance(type, i, this, null, default)), kept, ref changed, query);
+            }
+        }
+
+        if (alone is null && declared is { Keeps: true })
+        {
+            this.keptAsked = true;
+            if (kept == KeptLimit || declared.IsKeptPast)
+            {
+                KeepNone(schema, ref changed);
+            }
+
+            for (var i = 0; !schema.IsKeptPast && i < declared.Kept.Count; i++)
+            {
+                if (Nested(below, declared.Kept[i].Layers) is { } at && this.KeptForm(declared.Kept[i].Projection, type, work) is { } form)
+                {
+                    this.LayersPart(form, work, at, ComposePolarity(polarity, declared.Kept[i].Variance), kept + 1, ref changed, query);
+                }
+            }
+        }
+
+        // Joins what stands above a stored projection into each slot that it names, at any depth.
+        void AddProjected(BoundType part, uint visit, ref bool changed)
+        {
+            if (!part.CarriesOriginOrSlot || !this.FirstVisit(part, query, visit))
+            {
+                return;
+            }
+
+            AddLayers(part, schema, above, ref changed);
+            if (part.Origin is { } origin)
+            {
+                AddLayers(origin, schema, above, ref changed);
+            }
+
+            for (var i = 0; i < part.OriginArguments.Count; i++)
+            {
+                AddLayers(part.OriginArguments[i], schema, above, ref changed);
+            }
+
+            for (var i = 0; i < part.Components.Count; i++)
+            {
+                AddProjected(part.Components[i], visit, ref changed);
             }
         }
 
@@ -864,6 +930,48 @@ public sealed partial class Binding
         static PositionLayers? Nested(PositionLayers own, PositionLayers? slot)
             => slot is not { } reached ? own : reached == PositionLayers.None ? null
                 : Under(own, AtSlot(reached)) is var at && OriginPlace.Holds(at) ? at : at & Signed;
+    }
+
+    // What a projection that a nested declaration keeps is at `type`, a Type of it, for the declaration of `work`, which is visited again as the declarations that it names gain facts.
+    private BoundType? KeptForm(BoundType projection, BoundType type, SlotPropertyWork work)
+    {
+        var form = this.KeptForm(projection, type, work.Owner);
+        if (form is not null && this.keptEdges.Add((work, form)))
+        {
+            this.slotWorkConsumer++;
+            this.CollectSlotEdges(form, work);
+        }
+
+        return form;
+    }
+
+    // The entry of a projection that the declaration of `schema` keeps, which its storage enters; -1 for one that a signature names alone, and before the conformances stand,
+    // when it is asked for only.
+    private int KeptSlot(DeclarationSchema schema, BoundType projection, bool stored, ref bool changed)
+    {
+        for (var i = 0; i < schema.Kept.Count; i++)
+        {
+            if (ReferenceEquals(schema.Kept[i].Projection, projection))
+            {
+                return i;
+            }
+        }
+
+        this.keptAsked |= stored;
+        if (!stored || !this.keptReady || schema.IsKeptPast)
+        {
+            return -1;
+        }
+
+        if (schema.Kept.Count == TyCtxt.FlowBound)
+        {
+            KeepNone(schema, ref changed);
+            return -1;
+        }
+
+        changed = true;
+        schema.Kept.Add(new(projection, OriginVariance.Unused, this.slotPhase == 0 ? PositionLayers.None : Unshown(PositionLayers.None, phantom: true))); // Met only now, it is one that no Field shows.
+        return schema.Kept.Count - 1;
     }
 
     // A part's own layer, reached by one edge of the walk: its occurrence of a slot and its Origin (G1466b). Each edge walks it, revisits
