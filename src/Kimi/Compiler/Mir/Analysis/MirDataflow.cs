@@ -495,7 +495,8 @@ internal sealed class MirDataflow(MirReach reach, MirCases? cases)
     private int Flows(int h, in MirTerminator terminator, int i)
     {
         var s = MirUses.Successor(this.body, terminator, i, cases) is >= 0 and var successor ? this.head[successor] : -1;
-        return s >= 0 && this.phases[s] == this.phases[h] + (i < 0 ? 1 : 0) ? s : -1;
+        var phase = i < 0 ? this.phases[h] + 1 : this.phases[h];
+        return s >= 0 && this.phases[s] == phase ? s : -1;
     }
 
     // Makes every head pending.

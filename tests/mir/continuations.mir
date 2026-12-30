@@ -336,7 +336,7 @@ fn abandoned @101
       _7 = const 1_i32 @116 s2
       goto bb7 @116 s2
   bb9:
-      goto bb1 @115 s1
+      unreachable @115 s1
   bb10:
       StorageDead(_5) @111 s1
       StorageDead(_4) @109 s1

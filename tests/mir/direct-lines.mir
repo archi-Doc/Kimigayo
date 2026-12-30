@@ -669,7 +669,7 @@ fn attempt @62
       goto bb35 @93 s4
   bb37:
       StorageDead(_41) @94 s4
-      goto bb31 @92 s1
+      unreachable @92 s1
   bb38:
       StorageLive(_43) @81 s1
       _43 = discriminant(_37) @81 s1

@@ -184,8 +184,9 @@ internal sealed partial class MirBuilder
 
     // SPEC 16.2, 14.9.1, 14.10.3 (DECISIONS R4-M176): a target body's end, after its value (a value end) or its end arrival, leaves the
     // scopes the target opened around it through the drop tree of where it goes on, as a transfer of the same kind does (Inline): an
-    // iteration's to its next iteration (Continue); one that completes, or a value end, to its delivery (Target.Ending; the edge Joins),
-    // a Never value's reached by the checks only (R4-M62); an end arrival that does not complete to the target's Check. Where it goes on
+    // iteration's to its next iteration (Continue); one that completes, or that ends in a value, to its delivery (Target.Ending; the edge
+    // Joins); any other to the target's Check. A value of Type Never is none, whether the body is written as one or ends behind a
+    // transfer on a line of its own: such a body completes only a construct that is a Never form itself (DECISIONS Q123). Where it goes on
     // to no block, it is cleaned up inline: a function's end that completes before a return built its return block (Reach) returns
     // there, and any other is a non-value end its owner ends (Close; a function's, Body). The scopes stay open for the body's owner to
     // remove (Pop).

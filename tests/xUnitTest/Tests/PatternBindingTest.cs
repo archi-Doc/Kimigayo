@@ -470,8 +470,8 @@ public class PatternBindingTest
     // SPEC 14.8.1, 15.1.6, 14.10.3 (DECISIONS R4-M175): a Pattern binding of a Never payload is no Never form, so it initializes its
     // local from the selected Place, and each read of the local is the Never form (fail-before: UninitializedPlace_Kd at each read); the
     // twin Moves it twice, one MovedPlace_Kd (fail-before: also UninitializedPlace_Kd at the first). A labeled do whose exits both deliver
-    // gets no completion from its body's end arrival, as it is no Never form (fail-before: UninitializedPlace_Kd at `result`); the twin's
-    // exit of a Never value is assumed delivered and places nothing.
+    // gets no completion from its body's end arrival, as it is no Never form (fail-before: UninitializedPlace_Kd at `result`). An exit of a
+    // Never value places nothing; it lies behind a stop of its own, so `result` lacks a value only where every exit does (DECISIONS Q123).
     [Theory]
     [InlineData("func run() -> Result<(), i32>\n    match source()\n        .Ok(let v) => v@move\n        .Err(let e) => return .Err(e)\n", "")]
     [InlineData(
@@ -488,6 +488,10 @@ public class PatternBindingTest
         "")]
     [InlineData(
         "func f() -> i32\n    let result = label work: do\n        match (return 1)\n            _ if (exit to work 2) => ()\n            _ => ()\n" +
+        "        exit to work (return 3)\n    return result\n",
+        "")]
+    [InlineData(
+        "func f() -> i32\n    let result = label work: do\n        match (return 1)\n            _ if (exit to work (return 2)) => ()\n            _ => ()\n" +
         "        exit to work (return 3)\n    return result\n",
         "UninitializedPlace_Kd result")]
     public void ANeverPayloadBindingInitializesItsLocal(string source, string records)
