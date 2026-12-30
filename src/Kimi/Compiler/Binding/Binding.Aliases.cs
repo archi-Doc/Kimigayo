@@ -271,11 +271,47 @@ public sealed partial class Binding
     private Koto? ImportedOrigin(Koto syntax)
         => this.FirstWritten(syntax, default, static (binding, _, node) => binding.importedContainers.TryGetValue(node, out var import) ? import.WrittenOrigin : null);
 
-    // SPEC 9.5, 18.2.2: whether an alias that a base clause names at `use` (InBaseClause) writes a projection that would be a cycle there (ProjectsThroughItsOwnClause):
-    // its target was formed outside the clause.
-    private bool ProjectsThroughClause(AliasKoto alias, Koto use, BindingScope scope)
-        => this.FirstWritten(alias.TargetSyntax, (use, scope), static (binding, at, node) => node is MemberAccessKoto { Left: var receiver } && HirTables.LookupOf(node) == PathEnd.Projection &&
-            HirTables.TypeOf(receiver) is { } subject && binding.ProjectsThroughItsOwnClause(at.Use, subject, at.Scope) ? node : null) is not null;
+    // SPEC 9.5, 18.2.2: whether an alias that a base clause names at `use` (InBaseClause) stands for a projection that would be a cycle there (ProjectsThroughItsOwnClause):
+    // one that a target writes, formed outside the clause, or one that a path to an alias makes of a projection on a parameter (AliasImage).
+    private bool ProjectsThroughClause(Koto use, BindingScope scope)
+        => this.FirstWritten(use, (use, scope), static (binding, at, node) =>
+            (node is MemberAccessKoto { Left: var receiver } && HirTables.LookupOf(node) == PathEnd.Projection && HirTables.TypeOf(receiver) is { } subject && binding.ProjectsThroughItsOwnClause(at.Use, subject, at.Scope)) ||
+            (binding.importedContainers.TryGetValue(node, out var import) && binding.AliasImage(node, import, at.Scope) is { } image && binding.HoldsClauseCycle(image, at.Use, at.Scope)) ? node : null) is not null;
+
+    // A named alias's Type with the bindings of the path at `use`, as substituted: normal form drops a projection that it makes (BindContainerReference).
+    private BoundType? AliasImage(Koto use, in AliasImport import, BindingScope scope)
+        => use is not MemberAccessKoto member ? this.CommonEnvironment(import, out _)
+            : HirTables.TypeOf(UseNode(member.Left)) is { Symbol: { } formed } qualifier ? this.QualifierEnvironment(qualifier, HirTables.Symbol(use)!, formed.Declaration, scope, use, UseRow(use), out _) : null;
+
+    // Whether a part of `type`, as substituted, is such a projection, each distinct part asked once.
+    private bool HoldsClauseCycle(BoundType type, Koto use, BindingScope scope)
+    {
+        var query = this.visitedParts.Begin(this.storageVersion);
+        try
+        {
+            return Holds(type);
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+        }
+
+        bool Holds(BoundType part)
+        {
+            if (!part.NamesAssociatedProjection || !this.FirstVisit(part, query))
+            {
+                return false;
+            }
+
+            var held = part.Kind == BoundTypeKind.AssociatedProjection && this.ProjectsThroughItsOwnClause(use, part.Components[0], scope);
+            for (var i = 0; !held && i < part.Components.Count; i++)
+            {
+                held = Holds(part.Components[i]);
+            }
+
+            return held;
+        }
+    }
 
     // The first answer of `ask`, put at the use `at`, over what a written Type writes, itself or in the targets of the named aliases it goes through, each once.
     private Koto? FirstWritten(Koto syntax, (Koto Use, BindingScope Scope) at, Func<Binding, (Koto Use, BindingScope Scope), Koto, Koto?> ask)
