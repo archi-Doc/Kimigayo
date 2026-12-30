@@ -374,13 +374,15 @@ public sealed partial class Binding
         {
             var start = this.premiseRows.Count;
             var classes = this.FirstRows(subject, scope);
-            var (stated, refused) = (false, false);
+            var (stated, refused, missed) = (false, false, default(PremiseRow?));
             for (var i = start; !(stated && refused) && i < this.premiseRows.Count; i++)
             {
-                if (this.premiseRows[i] is { Available: true } row && this.RowStates(row, atom, scope, classes))
+                var row = this.premiseRows[i];
+                if ((row.Available || this.judgedPart is not null) && this.RowStates(row, atom, scope, classes))
                 {
                     var refutes = row.Clause?.Kind == ConstraintKind.Not;
-                    (stated, refused) = (stated || !refutes, refused || refutes);
+                    (stated, refused) = (stated || (row.Available && !refutes), refused || (row.Available && refutes));
+                    missed ??= row.Available || refutes ? null : row;
                 }
             }
 
@@ -388,6 +390,7 @@ public sealed partial class Binding
             if (!stated && atom.Kind == ConstraintKind.Contract && !this.readingForms)
             {
                 this.ReadIdentityLimit(null, scope, classes);
+                this.DropOwnFailure(missed);
             }
 
             (positive, negative) = (positive || (denied ? refused : stated), negative || (denied ? stated : refused));
@@ -397,6 +400,23 @@ public sealed partial class Binding
 
         // SPEC 8.2.3: an identity that the view's classes state, in whose form its sides are written (no identity is an unfiled fact).
         static bool OneType(BoundConstraint fact) => fact is { Kind: ConstraintKind.TypeIdentity, Subject: { } type } && ReferenceEquals(type, fact.RequiredType);
+    }
+
+    // SPEC 23.1.2: what an unproven proposition has read so far of a failed premise of a declaration that the judged part stands in is no input of
+    // it: a premise that speaks to it is read at the judge's exit (SpokenVerdict); what the evidence asks keeps its own. `missed`, a premise that states
+    // it and does not stand, is one: it rests on what refused that premise.
+    private void DropOwnFailure(PremiseRow? missed)
+    {
+        if (this.proofNesting != 1 || this.ScopeReads.Limit is not PremiseFailure { Use: { } failing } || this.judgedPart is not { } part || !IsWithin(part, failing))
+        {
+            return;
+        }
+
+        this.ScopeReads.Limit = null;
+        if (missed is { Raw: { } raw, Stated.Constraints: { } environment, Symbol: var contract })
+        {
+            _ = this.AvailableConstraintFact(environment, raw, out _) && contract is not null && this.AvailableContractPremise(contract, environment.Own, out _);
+        }
     }
 
     // Whether a scope of the view's chain holds `fact`, available, as it is written.
@@ -523,7 +543,7 @@ public sealed partial class Binding
     {
         if (IsContractSelf(subject) && subject.Symbol!.SelfOf is { } self)
         {
-            this.AddPremiseRow(new(self, this.WalkAvailable(this.AvailableContractPremise(self, out var selfRead), selfRead)));
+            this.AddPremiseRow(new(self, this.WalkAvailable(this.AvailableContractPremise(self, self, out var selfRead), selfRead)));
         }
 
         var key = SubjectKey(subject, this.types);
@@ -544,7 +564,7 @@ public sealed partial class Binding
                     {
                         var contract = kind == ConstraintKind.Contract ? stated.Contract : null;
                         var available = this.WalkAvailable(this.AvailableConstraintFact(environment, raw, out var factRead), factRead) &&
-                            (contract is null || this.WalkAvailable(this.AvailableContractPremise(contract, out var contractRead), contractRead));
+                            (contract is null || this.WalkAvailable(this.AvailableContractPremise(contract, environment.Own, out var contractRead), contractRead));
                         this.AddPremiseRow(new(contract, available) { Clause = contract is null ? stated : null, Raw = raw, Stated = current });
                     }
                 }
@@ -606,8 +626,9 @@ public sealed partial class Binding
     // declaration context and its published source state (Binding.SourceStates). W6: the meet of the states it read (W8); a failed or
     // unresolved context is Provisional. A failed source supplies no evidence, so neither read of it is the cause of an Error that the valid
     // facts give (SPEC 23.1.2). A Refuted source read as the proof's limit is a published, final fact, so the read is Complete
-    // and a table that keeps its answer keeps the limit too (the class header's Not replayed; R7-C2c2 c2-5b2).
-    private bool AvailableContractPremise(BindingSymbol contract, out Completion completion)
+    // and a table that keeps its answer keeps the limit too (the class header's Not replayed; R7-C2c2 c2-5b2). `own`: the Contract whose own premises
+    // are asked, `Self is C` and what it states, which rest on no proof of it: a failure of it is recorded at it and takes none away (SPEC 8.2.3, 23.1.2).
+    private bool AvailableContractPremise(BindingSymbol contract, BindingSymbol? own, out Completion completion)
     {
         completion = Completion.Complete;
         var ancestors = contract.Contract?.Ancestors;
@@ -623,7 +644,7 @@ public sealed partial class Binding
 
             this.ScopeReads.Error = error;
             completion = Meet(completion, read);
-            if (state != ConstraintProof.Proven)
+            if (state != ConstraintProof.Proven && !ReferenceEquals(source.Declaration, own?.Declaration))
             {
                 // R7-C3 C3-1b (F's C2 rulings 289-290; SPEC 8.3.1, 23.1.2): a Refuted source is an invalid declaration, read outside its
                 // own check as a failed input: the proof's limit, on the cause SourceStates published (ReadVerdict joins none for
@@ -716,7 +737,7 @@ public sealed partial class Binding
             }
 
             open = true;
-            var available = this.AvailableContractPremise(supply.From.Contract!, out var source);
+            var available = this.AvailableContractPremise(supply.From.Contract!, environment.Own, out var source);
             read = Meet(read, source);
             if (available && !environment.Holds(supply.From))
             {
@@ -797,7 +818,7 @@ public sealed partial class Binding
         var (environment, held, counted) = (scope.Constraints ??= new(), 0, 0);
         environment.ClearSupply();
         environment.SuppliedAt = (this.contractClauses, environment.DirectFacts.Count);
-        environment.Premises = own is null ? 0 : 1; // `Self is C`
+        (environment.Premises, environment.Own) = (own is null ? 0 : 1, own); // `Self is C`
         var cut = default(BindingScope);
         for (var outer = scope.Parent; outer is not null; outer = outer.Parent)
         {

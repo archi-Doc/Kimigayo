@@ -22,7 +22,7 @@ public sealed partial class Binding
     // SPEC 23.1.2: the part of a program whose own judgment runs: the declaration whose validation step runs (ValidateConstraintEnvironment),
     // when it entered the step without a failure, or a written projection (ProveProjection). No declaration that it is or stands in is a
     // failed input of it: neither the declaration's failure (DeclarationFailed) nor a failed premise that does not speak to what is asked
-    // (ProveConformance).
+    // (DropOwnFailure).
     private Koto? judgedPart;
 
     // FailedWrittenType's child walk, made once (FailedWrittenChild).
@@ -817,6 +817,11 @@ public sealed partial class Binding
             this.ProveProjection(projection, self, this.BoundContractReference(type), use) == ConstraintProof.Proven)
         {
             result = ConstraintProof.Proven; // SPEC 8.5.2, 8.3.2: a projection's evidence proves its Contract's Constraints, which are not queried again.
+        }
+
+        if (result == ConstraintProof.Unknown && written.Parent is IsKoto stating && HirTables.Constraint(stating) is { } stated && this.FailedClauseRead(stating, stated) is { } refused)
+        {
+            result = this.JoinOrSettle(ConstraintProof.Error, refused, null); // SPEC 8.3.2: the clause itself supplies what its reference requires, but it is refused.
         }
 
         if (this.EndAnswer(mark, result) && !this.conformancesDecided)

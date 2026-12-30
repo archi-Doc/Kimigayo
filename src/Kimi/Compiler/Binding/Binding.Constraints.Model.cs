@@ -228,6 +228,9 @@ internal sealed class ConstraintEnvironment
     // What the supply was last formed from (Binding.SupplyOpenScopes): the clauses of Contracts bound then, and this scope's written facts.
     internal (int ContractClauses, int Facts) SuppliedAt { get; set; } = (-1, 0);
 
+    // The Contract whose own scope this is, null for another's (Binding.ExpandScopeContractPremises, its writer; AvailableContractPremise reads it).
+    internal BindingSymbol? Own { get; set; }
+
     // e2-7 (G1406-11 C-e): the environment's Type-identity facts with both sides, in Facts' order: the identity tables' one walk of
     // an environment's facts (Binding.AddViewRows, PremiseErrorSupplier), which reads no other fact, and the Origin premises' identity
     // walk (Binding.AddConstraintPremises). Written only by Add, Supply, Rewrite and Reset, as Facts is, so it holds exactly Facts' identity facts.
@@ -559,7 +562,7 @@ internal sealed class ConstraintEnvironment
         this.Facts.Clear();
         this.DirectFacts.Clear();
         this.ClearRows();
-        (this.SuppliedAt, this.Premises) = ((-1, 0), 0);
+        (this.SuppliedAt, this.Premises, this.Own) = ((-1, 0), 0, null);
         this.FileFacts();
         this.HeadTypes?.Clear();
         this.HeadError = null;
