@@ -592,6 +592,25 @@ public partial class TypeDagScalingTest
         }
     }
 
+    // SPEC 8.6.2, 9.5 (PLAN G4057): on a chain of heirs whose every base clause names the associated Type that the next one inherits, each inherited binding is judged once
+    // (Binding.InheritsItself) by completing it, as each reader does: the gate calls grow with the square of the chain at most, also where a clause names the next binding twice.
+    [Theory]
+    [InlineData("A@.(HasItem).Item")]
+    [InlineData("(A@.(HasItem).Item, Option<A@.(HasItem).Item>)")]
+    public void AChainOfInheritedBindingsIsJudgedInQuadraticWork(string argument)
+    {
+        var work = new[] { 8, 16, 32 }.Select(n => Work(argument, n)).ToArray();
+        Assert.True(work[0] > 0 && work[2] - work[1] <= (4 * (work[1] - work[0])) + 64, string.Join(' ', work));
+
+        static int Work(string argument, int n)
+        {
+            var chain = string.Concat(Enumerable.Range(0, n).Select(i => $"struct A{i}: Shell<{argument.Replace("@", $"{i + 1}", StringComparison.Ordinal)}>\n    public init(): base() => ()\n"));
+            var c = CompilationTestHelper.ParseSuccess($"contract HasItem\n    associate Item\nopen struct Shell<T>\n    Self is HasItem\n    associate Item is T\n    public init() => ()\n{chain}struct A{n}: Shell<i32>\n    public init(): base() => ()\n");
+            Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
+            return c.Binding.GateCalls;
+        }
+    }
+
     // SPEC 9.5.1, 18.2.1: a chain of opening aliases, each length read through a base that the next alias opens, forms each target once,
     // nested to the chain's length with no stack failure: the member walks, the walks over the base layers and the Type walks' member steps are
     // linear in it.

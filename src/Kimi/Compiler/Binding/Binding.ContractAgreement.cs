@@ -133,33 +133,20 @@ public sealed partial class Binding
 
     private BoundType ReferenceOf(BoundConformancePath path) => this.ReferenceOf(path.Contract, path.Type, path.Scope);
 
-    // SPEC 8.4.3, 8.6.1, 13.5.5 (PLAN G4046): whether a layer in the reference that a clause writes is its target in the path's scope alone, where a parent takes the
-    // reference apart (`contract Sub<w/Z>: Part<Z>`): the parents registered with the identity, which the Type's head reads, are then others than the reference has there. No
-    // one identity states both, so such a clause is a limit (UnsupportedProof).
+    // SPEC 8.4.3, 8.6.1, 13.5.5 (PLAN G4046): whether the reference that a clause writes has other parents in the path's scope than the registered ones, which the
+    // Type's head reads: a layer in it is its target there alone, and a parent takes it apart (`contract Sub<w/Z>: Part<Z>`). No one identity states both, so the
+    // clause is a limit (CheckDeclaredConformance).
     private bool ReadsParentsOtherwise(BoundConformancePath path)
     {
         var parents = path.Contract.Contract!.Ancestors;
-        if (parents.Count == 0 || path.Contract.Type is not { ContainsPairLayer: true })
+        var read = parents.Count != 0 && path.Contract.Type is { ContainsPairLayer: true } ? this.BoundContractReference(this.ReferenceOf(path)) : path.Contract;
+        var same = read.Contract!.Ancestors.Count == parents.Count;
+        for (var i = 0; same && !ReferenceEquals(read, path.Contract) && i < parents.Count; i++)
         {
-            return false;
+            same = this.IdentityProven(this.ReferenceOf(parents[i], path.Type, path.Scope), this.ReferenceOf(read.Contract.Ancestors[i], path.Type, path.Scope), path.Scope, out _);
         }
 
-        var read = this.ReferenceOf(path);
-        if (ReferenceEquals(read, this.ReferenceOf(path.Contract, path.Type)))
-        {
-            return false;
-        }
-
-        var there = this.BoundContractReference(read).Contract!.Ancestors;
-        for (var i = 0; i < parents.Count; i++)
-        {
-            if (i >= there.Count || !ReferenceEquals(this.ReferenceOf(parents[i], path.Type, path.Scope), this.ReferenceOf(there[i], path.Type, path.Scope)))
-            {
-                return true;
-            }
-        }
-
-        return false;
+        return !same;
     }
 
     // ContractAgreement's entry: every identity's agreement within its reference, then each Type's pairs across references (the contract's order).

@@ -1483,7 +1483,7 @@ public sealed partial class Binding
     // SPEC 8.6.2, 8.9.2 (DECISIONS R7-M232): the source path and original identity an inherited path's binding of `identity` comes from,
     // with that binding on the base clause's instance. Each source's identity the base clause substitutes to `identity` is read
     // (ResolveAssociated): agreeing sources give the first source (the Type as last read), no such identity gives none, and a source with
-    // no Type, one the base clause substitutes none for, or one that disagrees gives none, its outcome with no Type in `refusal`. The one
+    // no Type, one the base clause substitutes none for, one that disagrees, or a binding made of itself (InheritsItself) gives none, its outcome with no Type in `refusal`. The one
     // owner of which source and which original identity: the path-level ResolveAssociated reads it, and so do WrittenBinding (the first
     // source's binding as stored, O-639 (e) A2) and the inline walk's heir node.
     private (BoundConformancePath Source, BoundRequirement Original, BoundType Type)? InheritedBindingSource(BoundConformancePath path, BoundRequirement identity, out ProjectionOutcome? refusal)

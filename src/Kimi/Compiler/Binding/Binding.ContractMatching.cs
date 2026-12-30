@@ -271,9 +271,11 @@ public sealed partial class Binding
         }
 
         // SPEC 8.3.3 Recursion at the declaration's own obligation (any instance of the path), keyed by the path in the one table.
-        if (!this.BeginVerification(conformance, out var held))
+        var otherwise = this.ReadsParentsOtherwise(conformance.RootPath);
+        conformance.Unsupported |= otherwise;
+        if (otherwise || !this.BeginVerification(conformance, out var held))
         {
-            return ConstraintProof.Unknown; // An early Unknown: every later part is the open verification's, which this re-entry reads none of.
+            return ConstraintProof.Unknown; // An early Unknown: every later part reads the limited clause's parents, or is the open verification's, which this re-entry reads none of.
         }
 
         this.conformanceChecks++;
@@ -296,12 +298,6 @@ public sealed partial class Binding
             {
                 conformance.Invalid = true;
                 proof = CombineProof(proof, ConstraintProof.Error, true);
-            }
-
-            if (this.ReadsParentsOtherwise(conformance.RootPath))
-            {
-                completed = conformance.Unsupported = true;
-                return ConstraintProof.Unknown; // A limit of the clause: every later part reads the parents' bindings and requirements.
             }
 
             if (conformance.Premises is { } premises)

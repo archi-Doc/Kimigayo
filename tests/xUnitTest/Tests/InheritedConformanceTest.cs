@@ -256,6 +256,7 @@ public class InheritedConformanceTest
 
         """;
 
+    private const string ItemHead = "contract Shape\n    associate Item\nopen struct Shell<T>\n    Self is Shape\n    associate Item is T\n    public init() => ()\n";
     private const string CycleHead = "contract HasBase\n    associate Parent\nopen struct Root\n    public func r(self) -> i32 => 1\n    public init() => ()\nopen struct Shell<X>\n    public func r(self) -> i32 => 1\n    public init() => ()\n";
     private const string CycleA = "open struct A: Shell<B.(HasBase).Parent>\n    Self is HasBase\n    associate HasBase.Parent is Root\n    public init(): base() => ()\n";
     private const string CycleB = "open struct B: A\n    public init(): base() => ()\n";
@@ -522,6 +523,40 @@ public class InheritedConformanceTest
         Assert.Contains($"CyclicBinding_Kd {projection}", Records(CycleHead + first + second).Split('|'));
         Assert.Contains($"CyclicBinding_Kd {projection}", Records(CycleHead + second + first).Split('|'));
     }
+
+    // SPEC 9.5, 8.6.2, 8.3.3 Recursion (PLAN G4057): an associated Type that a struct inherits is its base's binding under the base clause, so clauses may make it of
+    // itself. It names no Type then: one CyclicBinding_Kd for each ring, at the base clause that gives the binding first read.
+    [Theory]
+    [InlineData(ItemHead + "struct A : Shell<B.(Shape).Item>\n    public init(): base() => ()\nstruct B : Shell<A.(Shape).Item>\n    public init(): base() => ()\n", "CyclicBinding_Kd Shell<B.(Shape).Item>")] // two
+    [InlineData(ItemHead + "struct A : Shell<B.(Shape).Item>\n    public init(): base() => ()\nstruct B : Shell<C.(Shape).Item>\n    public init(): base() => ()\nstruct C : Shell<A.(Shape).Item>\n    public init(): base() => ()\n", "CyclicBinding_Kd Shell<B.(Shape).Item>")] // three
+    [InlineData(ItemHead + "struct A : Shell<ref{static}/B.(Shape).Item>\n    public init(): base() => ()\nstruct B : Shell<ref{static}/A.(Shape).Item>\n    public init(): base() => ()\n", "CyclicBinding_Kd Shell<ref{static}/B.(Shape).Item>")] // through a borrow, which stores nothing inline
+    [InlineData(ItemHead + "struct A<T> : Shell<B<Option<T>>.(Shape).Item>\n    public init(): base() => ()\nstruct B<T> : Shell<A<Option<T>>.(Shape).Item>\n    public init(): base() => ()\n", "CyclicBinding_Kd Shell<B<Option<T>>.(Shape).Item>")] // of generic heirs, whose Types grow
+    [InlineData(ItemHead + "open struct W<T>: Shell<T>\n    public init(): base() => ()\nstruct A : W<B.(Shape).Item>\n    public init(): base() => ()\nstruct B : W<A.(Shape).Item>\n    public init(): base() => ()\n", "CyclicBinding_Kd W<B.(Shape).Item>")] // two layers of bases down
+    [InlineData("contract Shape\n    associate Item\nopen struct Shell<T, U>\n    Self is Shape\n    associate Item is T\n    public init() => ()\nstruct A : Shell<B.(Shape).Item, B.(Shape).Item>\n    public init(): base() => ()\nstruct B : Shell<A.(Shape).Item, A.(Shape).Item>\n    public init(): base() => ()\n", "CyclicBinding_Kd Shell<B.(Shape).Item, B.(Shape).Item>")] // one binding for two arguments
+    [InlineData(ItemHead + "struct A : Shell<B.(Shape).Item>\n    public init(): base() => ()\nstruct B : Shell<A.(Shape).Item>\n    public init(): base() => ()\nstruct C : Shell<D.(Shape).Item>\n    public init(): base() => ()\nstruct D : Shell<C.(Shape).Item>\n    public init(): base() => ()\n", "CyclicBinding_Kd Shell<B.(Shape).Item>|CyclicBinding_Kd Shell<D.(Shape).Item>")] // one record for each
+    [InlineData("contract Shape\n    associate Item\n    func make(self: ref/Self) -> Self.Item\nopen struct Shell<T>\n    Self is Shape\n    public init() => ()\n    public func make(self: ref/Self) -> T => $abort(\"no\")\nstruct A : Shell<B.(Shape).Item>\n    public init(): base() => ()\nstruct B : Shell<A.(Shape).Item>\n    public init(): base() => ()\n", "CyclicBinding_Kd Shell<A.(Shape).Item>")] // the base infers its binding
+    [InlineData(ItemHead + "struct A<T> : Shell<T.(Shape).Item>\n    T is Shape\n    public init(): base() => ()\nstruct B : Shell<A<B>.(Shape).Item>\n    public init(): base() => ()\n", "CyclicBinding_Kd Shell<A<B>.(Shape).Item>")] // closed by a Type argument
+    [InlineData("contract Shape\n    associate Item\nopen struct Shell<T>\n    T is Shape\n    Self is Shape\n    associate Item is T.(Shape).Item\n    public init() => ()\nstruct A : Shell<A>\n    public init(): base() => ()\n", "CyclicBinding_Kd Shell<A>")] // no clause names a projection
+    [InlineData(ItemHead + "func f(x: B.(Shape).Item) => ()\nstruct A : Shell<B.(Shape).Item>\n    public init(): base() => ()\nstruct B : Shell<A.(Shape).Item>\n    public init(): base() => ()\n", "CyclicBinding_Kd Shell<B.(Shape).Item>")] // a use before it moves no record
+    [InlineData(ItemHead + "struct A : Shell<B.(Shape).Item>\n    public init(): base() => ()\nstruct B\n    Self is Shape\n    associate Item is A.(Shape).Item\n", "InvalidAssociatedType_Kd Self is Shape")] // a specification ends its own ring
+    public void AnInheritedAssociatedTypeMadeOfItselfIsACycle(string source, string records) => Assert.Equal(records, Records(source));
+
+    // The same clauses where the bindings do not lead back: valid.
+    [Theory]
+    [InlineData("contract Shape\n    associate Item\nopen struct Shell<T>\n    Self is Shape\n    associate Item is i32\n    public init() => ()\nstruct A : Shell<B.(Shape).Item>\n    public init(): base() => ()\nstruct B : Shell<A.(Shape).Item>\n    public init(): base() => ()\nfunc f(x: A.(Shape).Item) -> i32 => x\n")] // the binding does not name the argument
+    [InlineData("contract Shape\n    associate Item\nopen struct Shell<T, U>\n    Self is Shape\n    associate Item is T\n    public init() => ()\nstruct A : Shell<B.(Shape).Item, i32>\n    public init(): base() => ()\nstruct B : Shell<i32, A.(Shape).Item>\n    public init(): base() => ()\nfunc f(x: A.(Shape).Item) -> i32 => x\n")] // another argument
+    [InlineData("contract Shape\n    associate Item\nopen struct Shell<T, U>\n    Self is Shape\n    associate Item is T\n    public init() => ()\nstruct A : Shell<B.(Shape).Item, B.(Shape).Item>\n    public init(): base() => ()\nstruct B : Shell<i32, i32>\n    public init(): base() => ()\nfunc f(x: A.(Shape).Item) -> i32 => x\n")] // one binding for two arguments
+    [InlineData(ItemHead + "contract Kind\n    associate Sort\nstruct A : Shell<B.(Shape).Item>\n    public init(): base() => ()\n    Self is Kind\n    associate Sort is i32\nstruct B : Shell<A.(Kind).Sort>\n    public init(): base() => ()\nfunc f(x: A.(Shape).Item) -> i32 => x\n")] // another Contract
+    [InlineData("contract Shape\n    associate One\n    associate Two\nopen struct Shell<T, U>\n    Self is Shape\n    associate One is T\n    associate Two is U\n    public init() => ()\nstruct A : Shell<B.(Shape).Two, i32>\n    public init(): base() => ()\nstruct B : Shell<A.(Shape).One, i32>\n    public init(): base() => ()\nfunc f(x: B.(Shape).One) -> i32 => x\n")] // another associated Type
+    [InlineData(ItemHead + "struct A : Shell<B>\n    public init(): base() => ()\nstruct B : Shell<A>\n    public init(): base() => ()\nfunc f(x: A.(Shape).Item) -> B => x@move\n")] // each other as a Type
+    [InlineData(ItemHead + "struct A : Shell<A>\n    public init(): base() => ()\nfunc f(x: A.(Shape).Item) -> A => x@move\n")] // itself as a Type
+    [InlineData(ItemHead + "struct A<T> : Shell<T.(Shape).Item>\n    T is Shape\n    public init(): base() => ()\nstruct B : Shell<i32>\n    public init(): base() => ()\nfunc f(x: A<A<B>>.(Shape).Item) -> i32 => x\n")] // the heir in its own argument
+    [InlineData(ItemHead + "struct A<T> : Shell<B<T>.(Shape).Item>\n    public init(): base() => ()\nstruct B<T> : Shell<T>\n    public init(): base() => ()\nfunc f(x: A<i32>.(Shape).Item) -> i32 => x\n")] // a generic heir
+    [InlineData("contract Shape\n    associate Item\n    func make(self: ref/Self) -> Self.Item\nopen struct Shell<T>\n    Self is Shape\n    public init() => ()\n    public func make(self: ref/Self) -> T => $abort(\"no\")\nstruct A : Shell<B.(Shape).Item>\n    public init(): base() => ()\nstruct B : Shell<i32>\n    public init(): base() => ()\nfunc f(x: A.(Shape).Item) -> i32 => x\n")] // the base infers its binding
+    [InlineData(ItemHead + "struct A : Shell<B.(Shape).Item>\n    public init(): base() => ()\nstruct B\n    Self is Shape\n    associate Item is i32\n    public let a: A.(Shape).Item\n    public init() => self.a = 1\nfunc f(x: A.(Shape).Item) -> i32 => x\n")] // a Field
+    [InlineData(ItemHead + "struct A : Shell<B<i32>.(Shape).Item>\n    public init(): base() => ()\nstruct B<T>\n    Self is Shape when T is Copy\n        associate Item is i32\nfunc f(x: A.(Shape).Item) -> i32 => x\n")] // a when block
+    [InlineData(ItemHead + "struct A : Shell<B.(Shape).Item>\n    public init(): base() => ()\n    public func again(self: ref/Self) -> A => A.init()\n    public func it(self: ref/Self, x: A.(Shape).Item) -> B.(Shape).Item => x\nstruct B : Shell<i32>\n    public init(): base() => ()\n")] // its own body
+    public void AnInheritedAssociatedTypeThatOnlyLooksCyclicIsFormed(string source) => Assert.Equal(string.Empty, Records(source));
 
     // SPEC 8.6.2, 8.9.2: a derived Type inherits every path of its base, also a refinement path the base declares after the refined
     // Contract's own conformance (registration read its root path before registering it); it gives the base's verdict.
