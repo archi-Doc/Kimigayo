@@ -964,6 +964,22 @@ public sealed partial class MirBorrowsTest
         Assert.Equal($"{form}: [{expected}]", $"{form}: [{string.Join("; ", Problems(c, Analyze(c), LoanCodes))}]");
     }
 
+    // SPEC 15.1.6, 16.3.2 (PLAN G4133): what an earlier arm's test found absent stays absent for an arm that names no part of the Subject
+    // exclusively (`.None`, `_`), whose exit destroys no S; one that lends such a name may leave an S there, whose drop observes y's Loan.
+    [Theory]
+    [InlineData("a5Unnamed", "        .Some(_) => y = 2\n        .None => ()\n", "")]
+    [InlineData("a5Beside", "        .Some(let n)\n            lend(n)\n            return\n        .None => y = 2\n", "")]
+    [InlineData("iA5Lent", "        .Some(let n)\n            lend(n)\n            y = 2\n        .None => ()\n", "iA5Lent: y = 2")]
+    public void AnExclusiveNameMayRefillWhatATestExcluded(string form, string arms, string expected)
+    {
+        var c = MirBuildTest.Compile(
+            "struct S {origin a}\n    let r: uniq{a}/i32\n    public init(r: uniq{a}/i32) => self.r = r@move\n    drop\n        self.r@follow = 0\n" +
+            "func lend(o: uniq/Option<S>) => ()\nfunc made<s/T>(like: s/T, r: uniq{origin a}/i32) -> s{a}/Option<Option<S{a}>>\n    s is owner or uniq\n" +
+            $"    loop\n        ()\nfunc {form}<s/T>(like: s/T)\n    s is owner or uniq\n    var y = 1\n    match made(like@move, y@uniq)\n" +
+            $"        .Some(.Some(let s)) => return\n{arms}");
+        Assert.Equal($"{form}: [{expected}]", $"{form}: [{string.Join("; ", Problems(c, Analyze(c), LoanCodes))}]");
+    }
+
     // SPEC 4.1, 15.6.6 (R8-X1 U3): a destruction that observes no Origin adds no requirement. Pair has no drop, and a `[0 of Guard]` it
     // holds destroys nothing, as its own Field (a5obs), in a Tuple (atup), an Option (aopt) or a Field's struct (awrap): no Guard's drop
     // observes a at pr's end, so x's Loan ends with pr's last use and `x = 2` is valid. A Guard's drop observes a there (one element:

@@ -44,9 +44,10 @@
 // MirBuilder.Replace published as MirLocalRole.Assigned), as a path without it goes around the overwrite (SPEC 13.7.1; DECISIONS
 // R4-M62), so a kept definition is a first placement; a broken one is InternalInvariant_Kd at the location. An edge of a case test
 // makes each Case path it excludes vacuous (Edge; PLAN G220), and a tested Place's Case changes only by a definition or a storage event
-// of an ancestor-or-self, which clears or sets that vacuity with its subtree: the tested Places are builder temps (match Subjects,
-// MirBuilder.HoldSubject; try and for Subjects; Formatting's Results), which no exclusive borrow, Reborrow or write through a reference reaches
-// after their test (a guard candidate is a shared Ref); only the pass edge's Pattern and Bind, and a try's payload moves on its two edges
+// of an ancestor-or-self, which clears or sets that vacuity with its subtree, or through an exclusive borrow of one, which ends it (Lend;
+// PLAN G4133): the tested Places are builder temps (match Subjects, MirBuilder.HoldSubject; try and for Subjects; Formatting's Results),
+// which the program reaches through the names its Patterns bind alone, an exclusive one where a pair layer admits owner and uniq (a guard
+// candidate is a shared Ref); only the pass edge's Pattern and Bind, and a try's payload moves on its two edges
 // (MirBuilder.Try), read a Downcast Place; and a narrowed path lies only under Case payloads and Tuple elements (SPEC 14.8.1), never under
 // a struct with a drop. A producer breaking this would let A2 Elide a live payload, so it is a contract.
 // Must not judge Take eligibility (Binding's), decide a Drop (A2's), apply a derived-problem rule (MirReport's) or copy the body per view.
@@ -316,6 +317,10 @@ internal sealed class MirInit(MirDataflow flow, MirMoveData moves, MirCases case
             else
             {
                 this.Check(path, this.subject);
+                if ((access & MirAccess.Borrows) != 0 && kind != MirRefKind.Shared)
+                {
+                    this.Lend(path);
+                }
             }
         }
 
@@ -492,6 +497,19 @@ internal sealed class MirInit(MirDataflow flow, MirMoveData moves, MirCases case
             }
 
             this.Event(path, set: false);
+        }
+
+        // SPEC 15.1.6, 16.3.2 (PLAN G4133): an exclusive borrow lets its holder put any value into the Place, another Case too, so what a case
+        // test before it found absent (Edge) may be there from here on: the subtree holds what its definition may have put there. Its drop
+        // flags say so already: no edge moves one, and a test reads a whole Place, of which no part was moved. A Place that lacks a part keeps
+        // its state, as its borrow is a problem (Check).
+        private readonly void Lend(int path)
+        {
+            var end = moves.Paths[path].End;
+            if (!MirDataflow.Any(state, Lanes, Uninit, path, end))
+            {
+                MirDataflow.Apply(state, Lanes, path, end, set: 1 << Init, clear: 1 << Partial);
+            }
         }
 
         // A state event the runtime edges reach, which sets or clears the drop flags of the path's subtree (A2).

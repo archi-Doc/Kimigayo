@@ -134,6 +134,34 @@ public sealed partial class MirDropTest
             "a\nb\nother\ng\nitem\nitem\nok\nnone\nother\nitem\nitem\nerr\n", 9
         },
 
+        // SPEC 15.1.6, 16.3.2 (PLAN G4133): an arm whose name is exclusive (a pair layer that admits owner and uniq) may put a value into the
+        // Case that an earlier arm's test found absent: by an assignment, a call, an exchange or another value's destruction, at any depth. The
+        // Subject destroys it, also where the arm that found the Case left before the join (f) or the loop (leave); a lent Option keeps it.
+        {
+            "OpenRefilledSubject", "f", @"\[open \(\(_ as case 0\) open \(\.0 open \(\(_ as case 0\) keep\)\)\) in v0; elide in v1\]", 1,
+            "struct Last {origin q}\n    let slot: uniq{q}/Option<Counted>\n" +
+            "    public init(slot: uniq{q}/Option<Counted>) => self.slot = slot\n" +
+            "    drop => self.slot@follow = .Some(Counted.init(\"dropped\"))\n" +
+            "func fill(slot: uniq/Option<Counted>) => slot@follow = .Some(Counted.init(\"called\"))\n" +
+            "func f<s/T>(o: s/Option<Option<Counted>>, way: i32, like: s/T)\n    s is owner or uniq\n    match o@move\n" +
+            "        .Some(.Some(let a)) => return\n        .Some(let n)\n            if way == 0\n" +
+            "                n@follow = .Some(Counted.init(\"assigned\"))\n            else if way == 1\n                fill(n)\n" +
+            "            else if way == 2\n                _ = n@follow@exchange(.Some(Counted.init(\"exchanged\")))\n" +
+            "            else if way == 3\n                let last = Last.init(n)\n        .None => Console.writeLine(\"none\")\n" +
+            "    Console.writeLine(\"after\")\nfunc leave<s/T>(o: s/Option<Option<Counted>>, like: s/T)\n    s is owner or uniq\n" +
+            "    loop\n        match o@move\n            .Some(.Some(let a)) => ()\n" +
+            "            .Some(let n) => n@follow = .Some(Counted.init(\"left\"))\n            .None => ()\n        exit\n" +
+            "func deep<s/T>(o: s/Option<Option<Option<Counted>>>, like: s/T)\n    s is owner or uniq\n    match o@move\n" +
+            "        .Some(.Some(.Some(let a))) => return\n" +
+            "        .Some(let m) => m@follow = .Some(.Some(Counted.init(\"deep\")))\n        .None => ()\nfunc run()\n" +
+            "    var n = 0\n    f(.Some(.Some(Counted.init(\"held\"))), 0, 0)\n    f(.Some(.None), 0, 0)\n" +
+            "    f(.Some(.None), 1, 0)\n    f(.Some(.None), 2, 0)\n    f(.Some(.None), 3, 0)\n    f(.Some(.None), 4, 0)\n" +
+            "    f(.None, 0, 0)\n    leave(.Some(.None), 0)\n    deep(.Some(.Some(.None)), 0)\n" +
+            "    var lent: Option<Option<Counted>> = .Some(.None)\n    f(lent@uniq, 0, n@uniq)\n    Console.writeLine(\"end\")\n" +
+            "run()\n",
+            "held\nassigned\nafter\ncalled\nafter\nexchanged\nafter\ndropped\nafter\nafter\nnone\nafter\nleft\ndeep\nafter\nend\nassigned\n", 9
+        },
+
         // SPEC 16.3.2 (DECISIONS R5-M100): each layer's remaining parts by its own state: a derived struct whose nested Field's Field and
         // base's Field are moved on one path and the whole on the other, so the own bits of the value, its Field and its base are flags;
         // its own Fields last to first (z, then inner's remaining second), then its base's remaining d.
