@@ -275,7 +275,7 @@ public sealed class MirModelTest
 
             body.AddOpaque(default, uses, 0, 0);
             body.Static(c.Types, new(c.Types.StaticSlot(types.Function, null), BoundType.I32, false));
-            body.AddScope(0, MirScopeKind.Unsafe, default);
+            body.AddScope(0, MirScopeKind.Guard, default);
             program.End();
         }));
     }

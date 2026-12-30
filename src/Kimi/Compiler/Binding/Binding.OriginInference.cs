@@ -510,6 +510,7 @@ public sealed partial class Binding
     {
         this.BeginOriginInference(inference);
         inference.Opened.Clear();
+        inference.OpensRegion.Clear();
         inference.Reopens = false;
         inference.Failure = default;
         inference.Use = null!;
@@ -539,7 +540,6 @@ public sealed partial class Binding
         inference.Bounds.Clear();
         inference.Variables.Clear();
         inference.WellFormed.Clear();
-        inference.OpensRegion.Clear();
         inference.Opened.RemoveAll(static opened => !opened.Waits || !opened.Entry.Cases.IsEvery);
         inference.Quantifiers.Leave(0);
         inference.Comparison = default;
@@ -561,7 +561,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.5: the polarity (1, -1 or 0) of part `index` of `type` (PartsOf's numbering) at `polarity`, the one composition of the
-    // walks over an Origin solve's positions (CollectOriginInference, Infer, OpenSlotOrigins): 0 below a layer the comparison
+    // walks over an Origin solve's positions (CollectOriginInference, Infer, SkeletonOf): 0 below a layer the comparison
     // judges invariant (IsInvariantLayer), else the part's PartVariance read in
     // the same comparison (B's rulings (z14), (z15) 3). A formed layer's target is not a part: its caller asks IsInvariantLayer (Infer).
     private int ComponentPolarity(BoundType type, int index, int polarity, in CallableInstance comparison)
@@ -720,7 +720,9 @@ public sealed partial class Binding
     // SPEC 10.8 ("each binding places it at the polarity of its position"; "That the slot also appears in the result Type gives these Origins no
     // further position or polarity"), 15.3.6 ("a position's polarity is the direction of the bound it gives"): the positions of the Origins inside
     // the slots, each read from the bound that a binding gave it there (OriginInference.Bounds, no clause's), in the bound's cases: an upper bound is
-    // covariant, a lower one contravariant. A place that only names the slot (the result, a parameter given `.None`) gives no bound and is none.
+    // covariant, a lower one contravariant. The result, which only names the slot, places none. Nor does a part that waits (OriginInference.OpensRegion): only
+    // its fit, which is still to come, shows whether it gives a bound, so its covariant place is the region's (RecordOpenings), and the variable has here what the call without that part gives it, for a part that
+    // gives nothing leaves the call so. Two wait no more: one that is tied to an Origin (OriginInference.Tied), and one that the expected result alone bounds, which is what that asks of it.
     private void PlaceSlotVariables(OriginInference inference)
     {
         for (var i = 0; inference.SlotVariableCount != 0 && i < inference.Positions.Count; i++)
@@ -735,6 +737,19 @@ public sealed partial class Binding
             {
                 var cases = default(PositionCases).With(bound.Clause is null ? bound.Cases.Fixed : null);
                 row = row.Join(new(ReferenceEquals(bound.Shorter, variable) ? cases : default, ReferenceEquals(bound.Longer, variable) ? cases : default));
+            }
+
+            if (inference.OpensRegion.Contains(variable))
+            {
+                if (row == default && inference.Asked(variable) is { } asked)
+                {
+                    inference.Add(asked, variable, false, true);
+                    inference.OpensRegion.Remove(variable);
+                }
+                else if (inference.Tied(variable))
+                {
+                    inference.OpensRegion.Remove(variable);
+                }
             }
 
             inference.Positions[i] = (variable, row);
@@ -1030,16 +1045,17 @@ public sealed partial class Binding
         // value instead (PLAN: a dependent record of a failed equality outside the solve's readers).
         internal List<BoundOrigin> Marked { get; } = new();
 
-        // J2 (SPEC 15.3.6, 15.3.4; the owner's O-362 (a); PLAN G936): the variables (Openable) that wait: a part of the call that is judged after
-        // selection bounds them too, so what the solve gives them is only the evidence so far (WaitedNames.Opens, written by
-        // SlotSolution.OpenWaited, the one writer, before the solve of a run). Empty for any other solve.
+        // J2 (SPEC 15.3.6, 15.3.4; the owner's O-362 (a); PLAN G936, G4065): the variables that wait: a part of the call that is judged after
+        // selection bounds them too, so what the solve gives them is only the evidence so far (WaitedNames.Opens): the binder's own (Openable; SlotSolution.OpenWaited)
+        // and each covariant place of a Type slot (SkeletonOrigin) but one that stays (PlaceSlotVariables). They stand from the candidate's first solve on, for a
+        // later one opens the same slots (KeepsSlot). Empty for any other solve.
         internal HashSet<BoundOrigin> OpensRegion { get; } = new();
 
         // SPEC 15.3.6, 8.15.2: the regions of the call that its solution names, each with what it is in the cases of an entry (RegionEntry; a case without one has
         // no candidate), a region's entries together. Waits: its value is known only after the call's last relation, so an entry is what bounds it so far: a
         // variable's whose part waits, or that a `var`'s region decides, and one that names such a region (WriteCallValues); one of every case is J2's evidence
-        // candidate E, which the solution spells beside the region, `(E and region)` (Open; a Type slot's too, OpenSlotOrigins). Written by the solve and the opening of
-        // the slots, each region's anew by each solve that values it, but E, which stays as the candidate's first solve gave it (Reopens). Owed: several Origins fix the
+        // candidate E, which the solution spells beside the region, `(E and region)` (Open; a Type slot's too). Written by the solve,
+        // each region's anew by each solve that values it, but E, which stays as the candidate's first solve gave it (Reopens). Owed: several Origins fix the
         // variable, whose equality the call's fits still owe (FixedBySeveral; SPEC 10.8, the owner's O-1183 (B)). The selected candidate's are the region graph's records
         // (RecordOpenings); a trial's are read by EntryIn alone.
         internal List<(BoundOrigin Region, RegionEntry Entry, bool Waits, bool Owed)> Opened { get; } = new();
@@ -1048,7 +1064,7 @@ public sealed partial class Binding
         internal bool AsksPlace { get; set; }
 
         // Whether this run follows the candidate's first solve in its evaluation, so Opened holds each region's E (Open); written with
-        // the openings' reset (OpenWaitedSlots, the one writer; false in a state just rented).
+        // the openings' reset (SlotSolution.OpenSlotVariables, the one writer; false in a state just rented).
         internal bool Reopens { get; set; }
 
         // The Function Type pairs the collection is inside (CollectOriginInference, the one writer); empty between collections.
@@ -1152,20 +1168,6 @@ public sealed partial class Binding
             return null;
         }
 
-        // Whether an E is kept (Kept) at some position of the call's Type slot `slot`.
-        internal bool KeepsSlot(int slot)
-        {
-            foreach (var (region, entry, waits, _) in this.Opened)
-            {
-                if (waits && entry.Cases.IsEvery && IsSlotRegion(region, slot))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
         // The index of `region`'s E (Opened), or -1.
         internal int Kept(BoundOrigin region)
         {
@@ -1233,6 +1235,21 @@ public sealed partial class Binding
 
             partner = null!;
             return -1;
+        }
+
+        // SPEC 15.3.6: whether the evidence, or the expected result, gives `variable` a bound each way with one Origin (NextPartner), which is an equality. An argument above it and the
+        // expected result below it are two relations, of which the one that fails is recorded where it is asked (DECISIONS R7-M635).
+        internal bool Tied(BoundOrigin variable)
+        {
+            for (var i = this.NextPartner(variable, 0, out _); i >= 0; i = this.NextPartner(variable, i + 1, out _))
+            {
+                if ((this.Bounds[i].Clause is null) == (this.Bounds[this.Reverse(i, variable)].Clause is null))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         // BU-241 as R7-M617 amends it: what a check over `end`, the callee's (`image` at the call), reads in `ends`, so that none reads a
@@ -1385,23 +1402,23 @@ public sealed partial class Binding
         // the expected result alone, or 1; SlotSolution.OpenWaited): the one shape test of an opening.
         internal bool Openable((BoundOrigin Origin, int Polarity) variable) => variable.Polarity is 0 or 1 && IsOwnVariable(variable.Origin, this.Binder);
 
-        // J2 inside a slot whose bindings are covariant (SPEC 15.3.6): what the slot variable `variable` keeps; null where it takes the bound of the part that waits as
-        // well, `above` where it has another upper one. A partner fixes it ("a cycle of `outlives` relations" is an equality), and under lower bounds alone it is the
-        // one that they are or the solve's value of several ("No candidate": "read as what the row forms from them as recorded"). A lower bound that is another
-        // variable of the solve fixes nothing: it takes its own value from this one.
-        internal BoundOrigin? KeptInSlot(BoundOrigin variable, out bool above)
+        // SPEC 15.3.6 ("No candidate": "read as what the row forms from them as recorded"): the one fixed Origin that `variable` has to outlive, where nothing bounds it from above;
+        // null for none or several. A variable below it takes its own value from this one.
+        internal BoundOrigin? Asked(BoundOrigin variable)
         {
-            (above, var below) = (false, (BoundOrigin?)null);
+            BoundOrigin? asked = null;
             foreach (var bound in this.Bounds)
             {
-                above |= ReferenceEquals(bound.Shorter, variable);
-                if (ReferenceEquals(bound.Longer, variable) && !bound.ShorterVariable)
+                var below = ReferenceEquals(bound.Longer, variable) && !bound.ShorterVariable;
+                if (ReferenceEquals(bound.Shorter, variable) || (below && !ReferenceEquals(asked ?? bound.Shorter, bound.Shorter)))
                 {
-                    below = below is null || ReferenceEquals(below, bound.Shorter) ? bound.Shorter : variable;
+                    return null;
                 }
+
+                asked = below ? bound.Shorter : asked;
             }
 
-            return !above ? below : this.NextPartner(variable, 0, out _) >= 0 ? variable : null;
+            return asked;
         }
 
         // Whether `origin` is a variable of this solve: the binder's own (IsOwnVariable), or a call's slot variable it values

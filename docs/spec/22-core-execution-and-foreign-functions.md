@@ -327,7 +327,7 @@ The `arc` count protocol ([§13.6.2](13-operators-and-assignment.md#1362-object-
 
 ### 22.4.1. Startup selection
 
-An Application has exactly one startup form, judged on the current project's root items after Condition selection and source generation: one SourceDocument with top-level runtime body items, or one root-level `public func main() -> ()`. Mixed forms, several candidates and no candidate are errors. Runtime body items are expressions, control expressions, `unsafe`, `defer`, `require` and discard statements, and local `let`/`var`, even without an initializer; declarations, aliases and excluded syntax are not, and a generated item counts as the item it produces. A minimal empty Application is the Unit expression `()`.
+An Application has exactly one startup form, judged on the current project's root items after Condition selection and source generation: one SourceDocument with top-level runtime body items, or one root-level `public func main() -> ()`. Mixed forms, several candidates and no candidate are errors. Runtime body items are expressions, control expressions, `defer`, `require` and discard statements, and local `let`/`var`, even without an initializer; declarations, aliases and excluded syntax are not, and a generated item counts as the item it produces. A minimal empty Application is the Unit expression `()`.
 
 The chosen document's body items run once, in source order, in the document's execution scope ([§6.1.1](06-declarations-and-containers.md#611-source-root-and-nested-containers)); its top-level bindings are document-local, not static Properties, and the body has no return target ([§14.5.2](14-control-flow.md#1452-targets-and-barriers)).
 

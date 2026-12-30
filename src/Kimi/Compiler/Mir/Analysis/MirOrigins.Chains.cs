@@ -425,9 +425,15 @@ internal sealed partial class MirOrigins
     // value only that body decides (EnclosingUnread), is the located limit at the chain's site, never a Language record. So is one with an end
     // that is, or has in the class the value, a `let` region standing there without its reading (Binding.StandsUnread; SPEC 15.3.6), and one from a
     // place's region, which that relation asks one more bound (Binding.AsksPlace), or from a quantified Origin that a call took as a bound (Binding.BoundByQuantified).
+    // One with an end that is a failed call's region has the call's record alone (Binding.RestsOnCall; SPEC 23.1.2).
     private bool NestedLimit(int source, int target, SourceRef site)
     {
         var from = this.slice.Atoms[source].Atom;
+        if (types.RestsOnCall(from) || types.RestsOnCall(this.slice.Atoms[target].Atom))
+        {
+            return true;
+        }
+
         if (!types.AsksPlace(from) && !types.BoundByQuantified(from, this.slice.Body) && !this.Unread(source) && !this.Unread(target))
         {
             return false;
