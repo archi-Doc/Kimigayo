@@ -2224,3 +2224,10 @@ public func main() => ()
 - **Today:** `TypeMismatch_Kd` at the Never; before Q-1793 `UnboundTypeArgument_Kd` at the call, as its waiting sibling `span(n..mk())` has on both.
 - **Cause:** the parameter takes no evidence from the boundary that has a Type while the other has none.
 - **Why it is not fixed:** no harm; no line says what the program does.
+
+## UC114 A statement with one item as the argument of an Attribute that follows another Attribute or an access word
+- **Program:** `#Test`, on the next line `#Layout(unsafe => _ = 1)`, then `func check() => ()`; or `public #Layout(unsafe => _ = 1) struct Box`; the same with `defer =>` and with `if true => _ = 1 else => ()`.
+- **Right by SPEC:** invalid (6.7: no Attribute takes such an argument); only the records of the argument and, in the second program, the one of the misplaced Attribute.
+- **Today:** a false `MisplacedSyntax_Kd` at the Attribute before it; behind an access word a false `ExpectedSyntax_Kd` at the item, and the declaration is skipped, so its uses are unresolved. With `if` on dev d57c7d3c4 already, with `unsafe` (and, by reading, `defer`) since Q-1826.
+- **Cause:** the parser reads an Attribute's argument (`ParseAttributeKoto`) while the Attributes and words before it still wait in the reader, and `TryParseStatementItem` takes them for the item's own.
+- **Why it is not fixed:** nobody writes a statement as an Attribute's argument; the program is refused in every case, nothing runs. 4 programs (`f-repairs/three/rv-prefix/p/attr-*-u`), no harm found.
