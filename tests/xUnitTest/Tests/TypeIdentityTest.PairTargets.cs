@@ -92,10 +92,10 @@ public partial class TypeIdentityTest
             "func legs<s/T>(pet: s/T) -> i32\n    s is ref or uniq\n    T is obj/Animal\n    return if pet is Dog => pet.legs else => 0\n" +
             "func change<s/T, t/U>(items: s/T, point: t/U)\n    s is uniq\n    T is Array<i32>\n    t is uniq\n    U is Point\n    items.append(9)\n    items[0] = 5\n    point.x = 5\n    point.grow()\n" +
             "func pick<s/T>(items: s/T, same: s/Array<i32>) -> i32\n    s is ref\n    T is Array<i32>\n    return look(items) * 10 + look(same)\n" +
-            "var v: Array<i32> = [1, 2, 3]\nvar p = Point.init(1)\nvar n = 5\nvar pet: obj/Animal = Dog.init()@obj@obj/Animal\nlet two = (3, 4)\nlet light = Light.On(7)\n" +
+            "var v: Array<i32> = [1, 2, 3]\nvar p = Point.init(1)\nvar n = 5\nvar pet: obj/Animal = Dog.init()@obj@obj/Animal\nlet two = (3, 4)\nlet rest: Array<i32> = [8]\nlet light = Light.On(7)\n" +
             "change(v@uniq, p@uniq)\n" +
             "Console.writeLine(\"\\(total(v@ref)) \\(total(v@uniq)) \\(total(v@move)) \\(p.twice())\")\n" +
-            "Console.writeLine(\"\\(sum(two@ref)) \\(next(n@uniq)) \\(next(n)) \\(level(light@ref)) \\(legs(pet@ref)) \\(legs(pet@uniq)) \\(pick(v@ref, v@ref))\")";
+            "Console.writeLine(\"\\(sum(two@ref)) \\(next(n@uniq)) \\(next(n)) \\(level(light@ref)) \\(legs(pet@ref)) \\(legs(pet@uniq)) \\(pick(rest@ref, rest@ref))\")";
         ScalarEmissionTest.EmitFixture("TypeIdentityPairTargets", Source, "519 519 519 30\n7 -4 -4 7 4 4 11\n");
     }
 
