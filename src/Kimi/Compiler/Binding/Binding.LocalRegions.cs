@@ -1095,6 +1095,9 @@ public sealed partial class Binding
     // RowBinders; M's rs-6b ruling 7): a region (Inference) or a raw anchor. A meet is read as its operands, any other Origin as itself.
     private static bool FollowedKind(BoundOrigin origin) => origin.Kind is OriginKind.Inference or OriginKind.Anchor;
 
+    // A Type that names such an Origin at any depth.
+    private bool NamesRegion(BoundType type) => Array.Exists(this.SummaryOf(type).Nodes, FollowedKind);
+
     // Whether `origin` is of a followed kind, or a meet that holds one.
     private static bool NamesFollowed(BoundOrigin origin)
     {
