@@ -35,6 +35,10 @@ public partial class AssociatedOriginDomainTest
     private const string Implemented = $"contract Pq<X>\n    X is KV\n    func pt(self: ref/Self, {Inputs}, m: Option<{Family}>) -> ref{{w}}/i32\n" +
         $"struct Zq<X>\n    X is KV\n    Self is Pq<X>\n    public init() => ()\n    {Member} => x\n";
 
+    private const string Handler = $"struct Handler<X> {{origin q, origin w}}\n    X is KV\n    public let run: (Option<{Family}>) -> i32\n    public let near: ref{{w}}/bool\n" +
+        $"    public init(run: (Option<{Family}>) -> i32, near: ref{{w}}/bool)\n        self.run = run@move\n        self.near = near\n" +
+        $"func make<X>(o: X, {Inputs}) -> Handler<X>{{q: q, w: w}}\n    X is KV\n    return $abort(\"none\")\n";
+
     // A callee that stores `x` where `s` is: by itself, or through a function that asks one Type of both.
     private const string Place = "s: uniq/ref{w}/i32";
     private const string Storing = $"{Place}, f: (uniq/ref{{w}}/i32, ref{{w}}/i32) -> ()";
@@ -187,6 +191,8 @@ public partial class AssociatedOriginDomainTest
         "struct S2\n    Self is Copy\n    Self is KV\n    associate View{origin a, origin b} is ref{b}/ref{a}/bool\n    public init() => ()\n" +
         $"func g<X, T>({Inputs}, o: X, m: T) -> ref{{w}}/i32\n    X is KV\n    T is Mark<{Family}>\n    return x\n" +
         $"func u({Inputs}) -> ref{{w}}/i32\n    q outlives w\n    return g(x, dw, S2.init(), Mk<ref{{w}}/ref{{q}}/bool>.init())\n")]
+    [InlineData($"{Handler}func u(x: ref/i32, dw: ref/bool) -> i32\n    let h = make(S0.init(), x, dw)\n    return 0\n")] // The domain of a result's declared Type: a row that the Type states (PLAN G2396).
+    [InlineData($"{Handler}func u({Inputs}) -> ref{{q and w}}/bool\n    let h = make(S0.init(), x, dw)\n    return h.near\n")]
     [InlineData(
         "contract Src\n    associate Item\n    func get(self: ref/Self) -> Self.Item\nstruct R {origin a, origin b}\n    a outlives b\n    Self is Src\n    associate Src.Item is ref{b}/i32\n    public let x: ref{a}/i32\n" +
         "    public let y: ref{b}/i32\n    public init(x: ref{a}/i32, y: ref{b}/i32)\n        self.x = x\n        self.y = y\n    public func get(self: ref/Self) -> ref{a}/i32 => self.x\n" +

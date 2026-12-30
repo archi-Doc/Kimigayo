@@ -460,7 +460,9 @@ public class ArchitectureRulesTest
         "Binding.Patterns.cs:TryPatternLiteral=3 kind",
         "Binding.PlaceAuthority.cs:BorrowableTemporary=1 kind",
         "Binding.Places.cs:SameBinding=1 sufficient",
-        "Binding.Positions.cs:ArgumentOf=2 declared", // PLAN G3008: a Type a declaration writes against its own parameters (SelfType).
+        "Binding.Positions.cs:ArgumentOf=3 declared", // PLAN G3008, G4072: a Type a declaration writes against its own parameters (SelfType) and the projections that it keeps.
+        "Binding.Positions.cs:Grows=1 unchanged", // PLAN G4072: a Type against its general form (GeneralForm).
+        "Binding.Positions.cs:LeadsOn=1 unchanged", // PLAN G4072: the same.
         "Binding.Properties.cs:AccessorTypeMismatch=1 declared",
         "Binding.Properties.cs:BindAccessorBody=1 kind",
         "Binding.PropertyMatching.cs:MatchPropertyOperation=2 declared",
@@ -512,6 +514,7 @@ public class ArchitectureRulesTest
         "Binding.Structs.cs:PrepareTypeStorage=1 key",
         "Binding.Try.cs:ReportTry=1 record",
         "Binding.TypeHeight.cs:Mark=1 key",
+        "Binding.TypeOrigins.cs:KeptSlot=1 key", // PLAN G4072: a declaration's entry found by its projection.
         "Binding.TypeRelations.Origins.cs:OwnPlaceType=1 sufficient",
         "Binding.TypeRelations.Origins.cs:PlaceCommonType=1 sufficient",
         "Binding.TypeRelations.Walk.cs:Discharged=1 formed",
