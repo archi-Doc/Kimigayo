@@ -1917,13 +1917,26 @@ public class ConformanceConditionTest
         OriginRelationDiagnosticTest.AssertRecords(form, source, records, null);
     }
 
-    // SPEC 8.6.1, 8.5.4: a Contract's clause that no binding holds keeps its condition where it is written: a Constraint's argument, a clause of its own.
+    // SPEC 8.6.1: what a Contract writes at an associated Type or in a clause of its own, a projection's subject and the arguments of its Contract reference
+    // included, is a condition of each conformance to it: the Contract assumes it, and each use of the conformance proves it, also through a child Contract.
     [Theory]
-    [InlineData("a binding", "    associate L is Zn<Self.In>{static}.(Kk).X\n", "")]
-    [InlineData("a Constraint", "    associate L is Mk<Zn<Self.In>{static}.(Kk).X>\n", "UnprovenConstraint_Kd contract")]
-    [InlineData("a clause", "    associate L\n    Self.L is Zn<Self.In>{static}.(Kk).X\n", "UnprovenConstraint_Kd contract")]
-    public void AContractsClauseOwesWhatNoBindingHolds(string form, string clause, string records)
-        => OriginRelationDiagnosticTest.AssertRecords(form, $"{Zn}contract Mk<E>\ncontract Pa\n    associate In\n{clause}", records, null);
+    [InlineData("a binding", "    associate L is Zn<Self.In>{static}.(Kk).X\n", "i32", "Pa")]
+    [InlineData("a clause", "    associate L\n    Self.L is Zn<Self.In>{static}.(Kk).X\n", "i32", "Pa")]
+    [InlineData("a Constraint", "    associate L is Mk<Zn<Self.In>{static}.(Kk).X>\n", "Mx", "Pa")]
+    [InlineData("a subject's argument", "    associate L is Mk<Zh<Zn<Self.In>{static}>.(Kk).X>\n", "Mx", "Pa")]
+    [InlineData("a Contract reference", "    associate L is Mk<Zr<Zn<Self.In>{static}>.(Kr<Zn<Self.In>{static}>).X>\n", "Mx", "Pa")]
+    [InlineData("a child Contract", "    associate L is Mk<Zn<Self.In>{static}.(Kk).X>\n", "Mx", "Ch")]
+    public void WhatAContractWritesIsOwedByEachUse(string form, string clause, string binding, string contract)
+    {
+        foreach (var given in new[] { "    s outlives static\n", string.Empty })
+        {
+            var source = $"{Zn}contract Kr<A>\n    associate X\nstruct Zr<T>\n    Self is Kr<T>\n    associate Kr<T>.X is i32\n" +
+                $"contract Mk<E>\nstruct Mx\n    Self is Mk<i32>\ncontract Pa\n    associate In\n{clause}contract Ch: Pa\n" +
+                $"struct H {{origin a}}\n    Self is {contract}\n    associate Pa.In is ref{{a}}/i32\n    associate Pa.L is {binding}\n    public let x: Option<ref{{a}}/i32>\n" +
+                $"func keep<T>(t: ref/T) -> i32\n    T is Pa\n    return 0\nfunc c(h: ref/H{{origin s}}) -> i32\n{given}    return keep(h)\n";
+            OriginRelationDiagnosticTest.AssertRecords($"{form} {given}", source, given.Length != 0 ? string.Empty : "UnprovenOriginRelation_Kd keep(h)", null);
+        }
+    }
 
     // SPEC 3.5, 13.4, 7.3, 15.1.6 (the owner's O-828: "an operation that needs no proof of the conditional Copy"): a Move, a borrow, an inspection and
     // a Copy of another part owe nothing, nor does the declaration of a holder.

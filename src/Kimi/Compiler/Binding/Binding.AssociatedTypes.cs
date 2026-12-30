@@ -47,6 +47,9 @@ public sealed partial class Binding
     // (AddContractPremises). The former adds them to the use's scope; the evaluation (ResolvePath's EvaluateProjection) to its own layer.
     private static BindingSymbol ProjectionEvidence(in AssociatedSearch search, BindingSymbol? qualifier) => qualifier ?? search.Reference!;
 
+    // The node of a body's expression that owes what the projection `path` needs: the path, or for a family the node that writes its list.
+    private static Koto OwingNode(MemberAccessKoto path) => ListOf(path, out var writer) is null ? path : writer;
+
     // SPEC 8.5.1 Qualification, 8.4.3, 8.11.1: the proper ancestor of the Contract `shape` that a selector's `reference` names in `scope` (its
     // associate clause's or its effect item's; a Contract is not its own ancestor), compared as two references are (SameConformanceType);
     // `matches` counts them, none selected where several do. A struct's or an enum's selector names the conformances it declares and
@@ -374,9 +377,6 @@ public sealed partial class Binding
 
         return resolved;
     }
-
-    // The node of a body's expression that owes what the projection `path` needs: the path, or for a family the node that writes its list.
-    private static Koto OwingNode(MemberAccessKoto path) => ListOf(path, out var writer) is null ? path : writer;
 
     // The projection's former. Where it forms nothing, `recorded` says where its failure is recorded, which a miss through it reads
     // (FailUnselected): the projection itself (a cycle, a family without Origins that fit it, a hidden member, an ambiguity, the limit's

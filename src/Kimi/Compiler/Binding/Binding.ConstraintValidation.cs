@@ -497,7 +497,7 @@ public sealed partial class Binding
     {
         var state = HirTables.State(declaration);
         bool failed;
-        if (proof != ConstraintProof.Proven && (this.failedSignaturePartVisitor ??= new(this)).Find(use.Use, static (binding, node) => binding.HasFailureCauses(node)) is { } part)
+        if (proof != ConstraintProof.Proven && (this.failedSignaturePartVisitor ??= new(this)).Find(use.Use, static (binding, node) => binding.FailsAsOccurrence(node) || binding.HasFailureCauses(node)) is { } part)
         {
             this.EndSite(frame);
             failed = this.RequireOutcome(declaration, proof, mode, part); // The use's part, judged on its own, states the same requirement.
