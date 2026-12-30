@@ -691,7 +691,7 @@ public partial class OriginRedesignTest
     public void AConformancesOriginIsHiddenElsewhere(string source, string records) => Assert.Equal(records, Placed(source));
 
     // SPEC 15.3.2, 15.3.4: so is one that no name writes there, where the completed Type of a stored part or of a Constraint brings it. The record stands at
-    // the innermost Type that names it, and no body reads the part.
+    // the innermost Type that names it, and no body reads the part. A projection whose binding drops the Origin brings none.
     [Theory]
     [InlineData("contract M<X>\n    associate Out\nstruct Q\n    Self is M<Cur{origin p}>\n    associate Out is Cur{p}\n    public let x: Self.Out", "InvalidOriginBinding_Kd 6:19")]
     [InlineData("contract M<X>\n    associate Out\nstruct Q\n    Self is M<Cur{origin p}>\n    associate Out is Cur{p}\n    public let x: Option<(Self.Out, i32)>", "InvalidOriginBinding_Kd 6:27")]
@@ -702,8 +702,11 @@ public partial class OriginRedesignTest
     [InlineData("contract M<X>\n    associate Out\nstruct Q\n    Self is M<Cur{origin p}>\n    associate Out is Cur{p}\nopen struct Keep<T>\n    public let n: i32\n    public init() => self.n = 0\nstruct P : Keep<Q.Out>\n    public init() : base() => ()", "InvalidOriginBinding_Kd 9:17")]
     [InlineData("contract M<X>\n    associate Out\nenum Q\n    Self is M<Cur{origin p}>\n    associate Out is Cur{p}\n    One\n    Two(Self.Out)\nfunc f(q: ref/Q) -> i32\n    return match q\n        .Two(let c) => c.item@follow\n        .One => 0", "InvalidOriginBinding_Kd 7:9")]
     [InlineData("contract M<X>\n    associate Out\nstruct Q<T>\n    Self is M<Cur{origin p}>\n    associate Out is Cur{p}\n    T is K<Self.Out>", "InvalidOriginBinding_Kd 6:12")]
+    [InlineData("contract M<X>\n    associate Out\nstruct Q<T>\n    Self is M<Cur{origin p}>\n    associate Out is Cur{p}\n    T is (Copy and not K<Option<Self.Out>>)", "InvalidOriginBinding_Kd 6:33")]
     [InlineData("contract M<X>\n    associate Out\nstruct Q {origin h}\n    Self is M<Cur{origin p}>\n    associate Out is Cur{p}\n    p outlives h\n    h outlives p\n    public let x: Option<Self.Out>", "")]
     [InlineData("contract M<X>\n    associate Out\nstruct Q {origin h}\n    Self is M<Cur{h}>\n    associate Out is Cur{h}\n    public let x: Option<Self.Out>\nstruct P {origin h}\n    public let x: Q{h}.Out", "")]
+    [InlineData("contract M<X>\n    associate Out\ncontract N\n    associate Of\nstruct H<T>\n    Self is N\n    associate Of is bool\nstruct Q\n    Self is M<Cur{origin p}>\n    associate Out is Cur{p}\n    public let x: Option<H<Self.Out>.Of>\nstruct P<T, U>\n    T is K<H<Q.Out>.Of>\n    U is H<Q.Out>.Of\n    public let x: H<Q.Out>.Of", "")]
+    [InlineData("contract M<X>\n    associate Out\ncontract N\n    associate Of\nstruct H<T>\n    Self is N\n    associate Of is bool\nstruct Q\n    Self is M<Cur{origin p}>\n    associate Out is Cur{p}\n    public let x: (H<Self.Out>.Of, H<Cur{p}>.Of)", "InvalidOriginBinding_Kd 11:42")]
     [InlineData("contract M<X>\n    associate Out\nstruct Q\n    Self is M<Cur{origin p}>\n    associate Out is Cur{p}\n    public init() => ()\n    public func same(x: Self.Out) -> Self.Out => x@move", "")]
     public void ACompletedStoredTypeNamesNoHiddenOrigin(string source, string records) => Assert.Equal(records, Placed(source));
 

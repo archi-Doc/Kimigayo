@@ -1159,16 +1159,31 @@ public sealed partial class Binding
     // SPEC 15.3.2, 15.3.4: the storage of a struct or an enum, its base Type included, and each of its other Constraints name public Origins alone: an
     // Origin that a conformance clause declares and no relation fixed is hidden there, whether it is written or a completed Type brings it. The record
     // stands at the Origin written, else at the innermost written Type whose completed Type names it, on which the stored part rests.
-    // An associated Type's specification is none of these: it names what is visible.
+    // An associated Type's specification is none of these: it names what is visible. Made with the first such Origin (OmittedOrigin): without one,
+    // no Type is asked.
     private sealed class HiddenOrigins(Binding binding) : KotoVisitor
     {
         private DeclarationContainerKoto container = null!;
+        private bool brings; // Whether the completed Type around the visited node names one, or none is around it.
         private Koto? named; // The part refused last among the visited ones of a node.
 
         public override void Visit(Koto node)
         {
-            var beside = this.named;
+            var (beside, around) = (this.named, this.brings);
             this.named = null;
+
+            // A path's last name and a name that takes Origins have the Type of the node around them, which is judged. A clause, its operators, a Contract
+            // and a path's selector, `T.(C)`, say nothing of the Types below them.
+            var within = node.Parent is MemberAccessKoto path ? ReferenceEquals(path.Right, node) : node.Parent is TypeSemanticsKoto layer && ReferenceEquals(TypeKoto.TransparentInner(layer), node);
+            var use = UseNode(node);
+            var silent = node is IsKoto or ParenthesizedKoto or MemberAccessKoto { Right: ParenthesizedTypeKoto } or { Akind: KotoKind.Not or KotoKind.And or KotoKind.Or } ||
+                binding.PublishedPath(use, HirTables.LookupOf(use)).Symbol is { IsContract: true };
+            var judged = around && !within && !silent ? HirTables.TypeOf(node) : null;
+            if (judged is not null)
+            {
+                this.brings = Array.Exists(binding.SummaryOf(binding.CompleteProjections(judged, this.container) ?? judged).Nodes, Hides);
+            }
+
             node.VisitChildren(this);
             if (node is TypeSemanticsKoto { OriginEntries.Items: var entries })
             {
@@ -1181,19 +1196,18 @@ public sealed partial class Binding
                 }
             }
 
-            // A path's last name and a name that takes Origins have the Type of the node around them, which is judged.
-            var within = node.Parent is MemberAccessKoto path ? ReferenceEquals(path.Right, node) : node.Parent is TypeSemanticsKoto layer && ReferenceEquals(TypeKoto.TransparentInner(layer), node);
-            if (this.named is null && !within && HirTables.TypeOf(node) is { } type && Array.Exists(binding.SummaryOf(binding.CompleteProjections(type, this.container) ?? type).Nodes, Hides))
+            if (judged is not null && this.brings && this.named is null)
             {
                 this.Refuse(node);
             }
 
             this.named ??= beside;
+            this.brings = around;
         }
 
         internal void Judge(DeclarationContainerKoto declaration)
         {
-            this.container = declaration;
+            (this.container, this.brings) = (declaration, true);
             for (var i = 0; i < declaration.ConstraintNodes.Count; i++)
             {
                 if (!IsSelfConstraint(declaration.ConstraintNodes[i]))
