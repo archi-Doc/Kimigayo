@@ -64,11 +64,11 @@ function Get-Folder([string] $a, [string] $b) {
         & (Join-Path (git --exec-path) '../../../bin/bash.exe') "$tools/rp8_window.sh" prepare "bench-$env:RP8W_PREFIX" $a $b | ForEach-Object { [Console]::Error.WriteLine($_) }
         if ($LASTEXITCODE) { throw "rp8_window.sh prepare ended with $LASTEXITCODE" }
         $built = foreach ($i in 0, 1) {
-            $commit, $dll = ($a, $b)[$i], "$($trees[$i])/src/Kimi/bin/Release/net10.0/Kimi.dll"
+            $commit, $dll = ($a, $b)[$i], "$($trees[$i])/src/Kimi/bin/Release/net*/Kimi.dll" # Its own framework: the two commits may differ in it.
             if ((Get-Item $dll).VersionInfo.ProductVersion -notlike "*+$commit") { throw "$dll is not of $commit" }
             [ordered]@{ commit = $commit; kimi = (Get-FileHash $dll).Hash }
         }
-        $bin, $usual = 'src/Benchmark/bin/Release/net10.0', @("$texts/Hello.kimi", "$texts/Milestone26.kimi", "$($trees[1])/src/Benchmark/Kimi/Corpus/Interpolation.kimi")
+        $bin, $usual = 'src/Benchmark/bin/Release/net*', @("$texts/Hello.kimi", "$texts/Milestone26.kimi", "$($trees[1])/src/Benchmark/Kimi/Corpus/Interpolation.kimi")
         $forA, $forB = ($ownA ? "$ownA/*.kimi" : $usual), ($ownB ? "$ownB/*.kimi" : $ownA ? "$ownA/*.kimi" : $usual)
         Save-Folder $folder $built[0] "$($trees[0])/$bin" $forA $built[1] "$($trees[1])/$bin" $forB
     }
