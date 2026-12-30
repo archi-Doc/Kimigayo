@@ -202,6 +202,12 @@ public sealed partial class Binding
         return false;
     }
 
+    // SPEC 14.10.1, 14.11: whether `use` lies in the failure body of the `require` whose condition's term `declaration` names: the names join
+    // the block behind the `require`, and its failure body runs where the condition is false.
+    private static bool InFailureBody(Koto declaration, Koto use)
+        => declaration is SyntaxFormKoto { Akind: KotoKind.BindingPattern, Parent: SyntaxFormKoto { Akind: KotoKind.NamedTerm } term } &&
+            KotoHelper.ConditionOwner(term) is RequireKoto { ElseBody.Span: var body } && body.Start <= use.Span.Start && use.Span.Start < body.End;
+
     // SPEC 9.5: whether `use` stands in a base clause, whose names resolve without any base layer.
     private static bool InBaseClause(Koto use)
     {
@@ -1084,12 +1090,6 @@ public sealed partial class Binding
         { Kind: BindingSymbolKind.Capture, Declaration: FunctionKoto literal } => ((Koto?)literal.Body ?? literal.ExpressionBody)!.Span.Start <= use.Span.Start,
         _ => ParameterVisible(candidate, use),
     };
-
-    // SPEC 14.10.1, 14.11: whether `use` lies in the failure body of the `require` whose condition's term `declaration` names: the names join
-    // the block behind the `require`, and its failure body runs where the condition is false.
-    private static bool InFailureBody(Koto declaration, Koto use)
-        => declaration is SyntaxFormKoto { Akind: KotoKind.BindingPattern, Parent: SyntaxFormKoto { Akind: KotoKind.NamedTerm } term } &&
-            KotoHelper.ConditionOwner(term) is RequireKoto { ElseBody.Span: var body } && body.Start <= use.Span.Start && use.Span.Start < body.End;
 
     private ResolvedPath SelectedPath(in TypeCandidates candidates, Koto use, int step)
     {
