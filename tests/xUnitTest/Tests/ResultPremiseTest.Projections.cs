@@ -51,6 +51,32 @@ public partial class ResultPremiseTest
         }
     }
 
+    // SPEC 15.3.4, 15.6.1: a nested result is proven where it is written, so what a projection in it needs is no premise of the signature around it: the
+    // subject has the one record that the same Type written alone has there.
+    [Theory]
+    [InlineData("Win{a: p, b: q}", "Win{a: p, b: q}")]
+    [InlineData("Win{a: p, b: q}.(Src).Item", "Win{a: p, b: q}")]
+    [InlineData("Px<Option<Win{a: p, b: q}>>.(Src).Item", "Px<Option<Win{a: p, b: q}>>")]
+    [InlineData("Px<Option<Win{a: p, b: q}>>.(Kx<Option<Win{a: p, b: q}>>).Item", "Px<Option<Win{a: p, b: q}>>")]
+    [InlineData("Slice<ref{p}/i32>{q}.(Indexable<isize>).Element", "Slice<ref{p}/i32>{q}")]
+    public void ANestedResultProvesItsProjection(string written, string at)
+    {
+        foreach (var given in new[] { "    p outlives q\n", string.Empty })
+        {
+            var records = given.Length != 0 ? string.Empty : "UnprovenOriginRelation_Kd " + at;
+            foreach (var (form, inputs, result, body) in new[] { ("an input", $", f: () -> {written}", "i32", "0"), ("a result", string.Empty, $"Option<() -> {written}>", ".None"), ("an input's input", $", f: (() -> {written}) -> i32", "i32", "0") })
+            {
+                OriginRelationDiagnosticTest.AssertRecords($"{form} {given}", $"{Projections}func h(x: ref{{origin p}}/i32, y: ref{{origin q}}/i32{inputs}) -> {result}\n{given}    return {body}\n", records, null);
+            }
+
+            foreach (var member in new[] { $"func h(self: ref/Self, f: () -> {written}) -> i32 => 0\n", $"computed h: Option<() -> {written}>\n        get() => .None\n", $"computed h: i32\n        get() => 0\n        set(value: () -> {written})\n            ()\n" })
+            {
+                var source = $"{Projections}struct Hold {{origin p, origin q}}\n{given}    public let x: Option<ref{{p}}/i32>\n    public let y: Option<ref{{q}}/i32>\n    public init()\n        self.x = .None\n        self.y = .None\n    public {member}";
+                OriginRelationDiagnosticTest.AssertRecords($"{member} {given}", source, records, null);
+            }
+        }
+    }
+
     // SPEC 8.13.2, 9.3: a specialization's or an override's header has the original's contract and no premise of its own, so what it writes is proven there.
     [Theory]
     [InlineData("a subject", "Win{a: p, b: q}.(Src).Item", "Win{a: p, b: q}")]
