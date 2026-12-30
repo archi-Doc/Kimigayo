@@ -517,14 +517,18 @@ let after = node.selfWeak@upgrade // Some after publication.
 
 In an ordinary expression, `value is T` and `value is not T` test the runtime object. The context decides the meaning of `is` before lookup: Constraint Clauses, including the leading region of a body ([§7.5](07-functions-and-callable-values.md#75-function-constraints)), and associated-Type conditions use the requirement test ([§8.2](08-generics-constraints-and-contracts.md#82-constraints-and-requirement-expressions)); compile-time directives reject every `is` test. An `is` test ends after its one target, so `value is Dog or Cat` is `(value is Dog) or Cat`.
 
-The target is one named struct Core, optionally qualified, without Semantics, binding name or composition. Its Type arguments are complete Types; no Origin braces are written anywhere in it, also after alias expansion, and target completion ([§13.6.5](#1365-checked-casts-and-target-completion)) supplies its bindings. The target itself must not be a Type parameter, an associated Type or a non-struct Core; its Type arguments may contain enclosing Type parameters and associated Types (`value is Slot<T>`). The target's object form under the left side's Semantics must be formable ([§8.7.3](08-generics-constraints-and-contracts.md#873-objectpayload)).
+The target is one named struct Core, optionally qualified, without Semantics, binding name or composition. Its Type arguments are complete Types; no Origin braces are written anywhere in it, also after alias expansion, and target completion ([§13.6.5](#1365-checked-casts-and-target-completion)) supplies its bindings. The target itself must not be a Type parameter, an associated Type or a non-struct Core; its Type arguments may contain enclosing Type parameters and associated Types (`value is Slot<T>`). The target's object form under the Semantics of the handle that the left side selects must be formable ([§8.7.3](08-generics-constraints-and-contracts.md#873-objectpayload)).
 
-The left side has Type `obj/S`, `rc/S`, `arc/S`, `objref/S` or `objuniq/S` with a struct Core `S`. It is evaluated once, and the result is `Supports(D, T)` over runtime identity ([§3.3.1](03-types-and-values.md#331-object-views-and-identity)) for the Dynamic Type `D` of `value`, or its negation, generic arguments included. The test Copies, Moves and acquires nothing and changes no count. A test with a statically known result is still valid and evaluates its operand. Refinement follows [§14.10](14-control-flow.md#1410-type-refinement).
+The left side selects an object handle through safe value-reference layers ([§3.4.3](03-types-and-values.md#343-reference-path-selection)): there its Type is `obj/S`, `rc/S`, `arc/S`, `objref/S` or `objuniq/S` with a struct Core `S`. It is evaluated once, and the result is `Supports(D, T)` over runtime identity ([§3.3.1](03-types-and-values.md#331-object-views-and-identity)) for the Dynamic Type `D` of `value`, or its negation, generic arguments included. The test Copies, Moves and acquires nothing and changes no count. A test with a statically known result is still valid and evaluates its operand. Refinement follows [§14.10](14-control-flow.md#1410-type-refinement).
 
 ```kimi
 require value is Dog and value.isHealthy() else => return
 value.bark()
 // if value is T => () // Error: a Type parameter is not a struct Core.
+
+var dogs = 0
+for pet in pets // pet: ref/(obj/Animal)
+    if pet is Dog => dogs += 1
 ```
 
 ### 13.6.5. Checked casts and target completion
@@ -533,7 +537,7 @@ A checked cast to `V` succeeds exactly when the test of [§13.6.4](#1364-runtime
 
 An `objref/A` source gives `Option<objref/B>` and stays usable; an `objuniq/A` source gives `Option<objuniq/B>` by a child Reborrow, and a failure keeps no child Loan; an `obj`, `rc` or `arc` source `s/A` is Moved once into `Result<s/B, s/A>`, a failure holding the original View.
 
-**Target completion.** Runtime `is` tests, refinement and checked casts complete the bindings of a target that writes no Origin. Let `S` be the operand's View Target (for a refined name, that of its Effective Type, [§14.10.1](14-control-flow.md#14101-refinable-bindings-and-effective-types)) and `D` the target. The relation is judged by `Supports` ([§3.3.1](03-types-and-values.md#331-object-views-and-identity)) with every Origin erased, per-call ones too, because a shared view may show a per-call Origin as a fixed one ([§3.8](03-types-and-values.md#38-type-relations-and-operations)); a generic body judges it for every admitted binding.
+**Target completion.** Runtime `is` tests, refinement and checked casts complete the bindings of a target that writes no Origin. Let `S` be the View Target of the handle the operand selects (for a refined name, that of its Effective Type, [§14.10.1](14-control-flow.md#14101-refinable-bindings-and-effective-types)) and `D` the target. The relation is judged by `Supports` ([§3.3.1](03-types-and-values.md#331-object-views-and-identity)) with every Origin erased, per-call ones too, because a shared view may show a per-call Origin as a fixed one ([§3.8](03-types-and-values.md#38-type-relations-and-operations)); a generic body judges it for every admitted binding.
 
 | Relation of `S` and `D` | Bindings of `D` | `is` test | Checked cast |
 | --- | --- | --- | --- |

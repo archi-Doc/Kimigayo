@@ -49,8 +49,17 @@ public class RangeValueTest
         "var total = 0\nfor number in Kimi.Iteration.owning(makeNumbers())\n    total += number\n" +
         "var count = 0\nfor b in Kimi.Iteration.owning(makeClosed())\n    count += 1\nrequire total == 3 and count == 6 else => $abort(\"entries\")\nConsole.writeLine(\"ok\")";
 
+    // SPEC 4.6.1: an operand or a boundary of Type Never fits the expected T, S or E. What stands before it is evaluated and what stands after it is not.
+    private const string NeverBoundary =
+        "func say(n: i32) -> i32\n    Console.writeLine(\"say \\(n)\")\n    return n\nfunc size(r: Range<i64, i64>) -> i32 => 0\nfunc skip(from: FromEnd<i64>) -> i32 => 0\n" +
+        "func end(n: i32) -> i32\n    let r: Range<i32, i32> = say(1)..(return say(n))\n    return 0\nfunc start(n: i32) -> i32\n    let r: ClosedRange<i32, FromEnd<i32>> = (return say(n))..=^say(1)\n    return 0\n" +
+        "func offset(n: i32) -> i32\n    let r: FromEnd<i64> = ^(return n)\n    return 0\nfunc wide(n: i64) -> i32 => size(n..(return 9))\nfunc literal(n: i64) -> i32 => size((return 10)..3)\nfunc from(n: i64) -> i32 => skip(^(return 11))\n" +
+        "func upTo(b: bool, n: i32) -> i32\n    let r = if b => 0..n else => 0..(return 12)\n    return r.end\n" +
+        "Console.writeLine(\"\\(end(2)) \\(start(3)) \\(offset(4)) \\(wide(5)) \\(literal(6)) \\(from(7)) \\(upTo(true, 8)) \\(upTo(false, 8))\")";
+
     public static TheoryData<string, string, string> Fixtures => new()
     {
+        { "NeverBoundary", NeverBoundary, "say 1\nsay 2\nsay 3\n2 3 4 9 10 11 8 12\n" },
         { "Formats", Formats, "^2 [] [] 0..=3 ..^1 ^7.. ..=^0 1..4\n" },
         { "Entries", Entries, "ok\n" },
         { "Resolve", Resolve, "Reversed refused.\nClosed end refused.\nLong from-end refused.\nEnd element refused.\nPosition refused.\nNegative length refused.\nok\n" },
@@ -78,6 +87,23 @@ public class RangeValueTest
         Assert.Equal(DiagnosticCode.UnsatisfiedConstraint_Kd, issue.Code);
         Assert.Same(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<ForKoto>().Single().Iterable, issue.Node);
     }
+
+    // SPEC 4.6.1, 4.6.2: a Never supplies no Type of its own, so without an expected Type it is an error, as the key of an index is too: `^x` at the
+    // operation, a boundary at itself. What the program holds beside it is judged.
+    [Theory]
+    [InlineData("    let r = 0..fail()\n", "TypeMismatch_Kd: let r = 0..fail()")]
+    [InlineData("    let r = ^fail()\n", "TypeMismatch_Kd: let r = ^fail()")]
+    [InlineData("    _ = fail()..^1\n", "TypeMismatch_Kd: _ = fail()..^1")]
+    [InlineData("    for i in 0..fail() => ()\n", "TypeMismatch_Kd: for i in 0..fail() => ()")]
+    [InlineData("    let x = v[^fail()]\n", "TypeMismatch_Kd: let x = v[^fail()]")]
+    [InlineData("    let s = v[1..fail()]\n", "TypeMismatch_Kd: let s = v[1..fail()]")]
+    [InlineData("    let r: Range<i32, i32> = 0..=fail()\n", "TypeMismatch_Kd: let r: Range<i32, i32> = 0..=fail()")]
+    [InlineData("    let r: Range<i32, i32> = \"a\"..fail()\n", "TypeMismatch_Kd: let r: Range<i32, i32> = \"a\"..fail()")]
+    [InlineData("    var n = 1\n    let k = n@ref\n    let r: Range<i32, i32> = set(n@uniq)..(return k@follow)\n", "CallActivationConflict_Kd: let r: Range<i32, i32> = set(n@uniq)..(return k@follow)")]
+    [InlineData("    let r: Range<i32, i32> = 0..fail()\n", "")]
+    public void ANeverBoundaryNeedsAnExpectedType(string statement, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(
+            statement, "func fail() -> Never => $abort(\"none\")\nfunc set(n: uniq/i32) -> i32 => 1\nfunc f(v: ref/Array<i32>) -> i32\n" + statement + "    return 0\npublic func main() => ()\n", records);
 
     [Fact]
     public void InclusiveEndCannotBeOmitted()

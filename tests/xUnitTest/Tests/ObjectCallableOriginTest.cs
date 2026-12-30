@@ -58,11 +58,25 @@ public class ObjectCallableOriginTest
     [InlineData("GenericUniqObjuniq", "func call<F>(v: objuniq/F) -> i32\n    F is Callable<uniq, () -> i32> and ObjectPayload and Sealed\n    return v()\nlet count = 0\nvar next = func [var count] () -> i32\n    count += 1\n    return count\nvar h = next@move@obj\nrequire call(h@objuniq) == 1 and call(h@objuniq) == 2 else => $abort(\"generic uniq\")")]
     [InlineData("CapturedHandle", "let n: i32 = 4\nlet h = (func [n] () -> i32 => n + 3)@rc\nlet outer = func [h@move] () -> i32 => h() + 1\nrequire outer() == 8 and outer() == 8 else => $abort(\"captured\")")]
     [InlineData("TemporaryCallees", "let n: i32 = 4\nfunc seven() -> i32 => 7\nlet count = 0\nvar next = func [var count] () -> i32\n    count += 1\n    return count\nrequire (func [n] () -> i32 => n + 3)@rc() == 7 and seven@rc() == 7 and ((func [n] () -> i32 => n + 1)@rc@follow@ref)() == 5 and next@move@obj@follow() == 1 else => $abort(\"callee\")")]
+    [InlineData("GroupedFollow", "let n: i32 = 4\nlet f: () -> i32 = func [n] () -> i32 => n + 5\nlet g = f@move@arc\nlet h = (func [n] () -> i32 => n + 1)@rc\nlet count = 0\nvar next = func [var count] () -> i32\n    count += 1\n    return count\nvar o = next@move@obj\nlet first = (o@follow)()\nrequire (g@follow)() == 9 and ((g@follow))() == 9 and (h@follow)() == 5 and first == 1 and ((o@follow))() == 2 else => $abort(\"group\")")]
     public void CallablePayloadsCallThroughObjectCallees(string name, string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete && c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
         ScalarEmissionTest.EmitFixture("ObjectCallablePayload" + name, source, string.Empty);
+    }
+
+    // SPEC 13.5.3, 15.6.2: a written `@follow` in a group is the callee that it is without the group: the call reads the handle after its arguments.
+    [Theory]
+    [InlineData("func f(g: obj/((i32) -> i32)) -> i32\n    return {0}(eat(g@move))\n", "ComparisonLoanConflict_Kd: return {0}(eat(g@move))")]
+    [InlineData("func f(g: obj/((i32) -> i32)) -> i32\n    let h = g@move\n    return {0}(1)\n", "MovedPlace_Kd: return {0}(1)")]
+    public void AGroupedPayloadCalleeIsJudgedAsItIsWithoutTheGroup(string body, string record)
+    {
+        foreach (var callee in new[] { "g@follow", "(g@follow)", "((g@follow))" })
+        {
+            var source = "func eat(g: obj/((i32) -> i32)) -> i32 => 1\n" + body.Replace("{0}", callee, StringComparison.Ordinal) + "public func main() => ()\n";
+            CompilationTestHelper.AssertRecordsAtLines(callee, source, record.Replace("{0}", callee, StringComparison.Ordinal));
+        }
     }
 
     [Trait("Purpose", "Allocation")]

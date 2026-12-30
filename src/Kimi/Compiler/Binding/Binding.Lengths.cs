@@ -363,7 +363,9 @@ public sealed partial class Binding
         var name = TypeSpelling(syntax);
         if (syntax is MemberAccessKoto member)
         {
-            return this.LengthArgumentSymbol(member, scope) is { } length && (length.Member ?? length.Hidden)?.Kind == BindingSymbolKind.Property;
+            // A path that names a group's Property, accessible or not (SPEC 9.6, 9.4): a question, whose record is the length's.
+            return TypeSpelling(member.Right) is { } right && this.TypeName(member.Left, scope) is { Declaration: GroupKoto } group && this.scopes.ContainsKey(group.Declaration) &&
+                this.LookupMember(this.OwnType(group)!, right, scope, LookupRole.Value) is var found && (found.Member ?? found.Hidden)?.Kind == BindingSymbolKind.Property;
         }
 
         return name is not null && this.Lookup(name, scope, syntax).Symbol is { Kind: BindingSymbolKind.LengthParameter or BindingSymbolKind.Local or BindingSymbolKind.Property or BindingSymbolKind.Parameter };
@@ -724,7 +726,8 @@ public sealed partial class Binding
                         this.BindNode(variable, symbol.Scope);
                     }
 
-                    if (this.RecordedFailure(variable) != BindingRequirement.None ||
+                    // An initializer without a Type failed as the expression it is (SPEC 4.2), whose names are not read again as a length's.
+                    if (this.RecordedFailure(variable) != BindingRequirement.None || HirTables.TypeOf(initializer) is null ||
                         !this.EvaluateLength(initializer, symbol.Scope, type, out value, out symbolic))
                     {
                         return false;
@@ -830,52 +833,27 @@ public sealed partial class Binding
     private bool NamesInteger(BindingSymbol? symbol)
         => symbol is not null && this.DeclaredValueType(symbol) is { IsInteger: true, Semantics: SemanticsKind.Owner };
 
+    // SPEC 4.2: the one binder of a Name in a length, wherever the length stands: an annotation, a fill, a length argument or a Case Pattern's Type argument. A
+    // path is a Type path alone (SPEC 9.6), an expression's rule with no value reading, so no variable is asked for its Type ahead of its statement. What is
+    // no path is an expression, bound for its own failures; a path bound already, as a constant's initializer is, keeps its reading.
     private BoundType? BindLengthName(Koto syntax, BindingScope scope)
     {
         if (syntax is TypeSemanticsKoto { Type: null } name)
         {
-            return this.Lookup(name.Identifier, scope, syntax).Symbol is { } symbol ? this.BindReference(syntax, symbol, scope) : null;
+            return this.Lookup(name.Identifier, scope, syntax).Symbol is { } value ? this.BindReference(syntax, value, scope) : null;
         }
 
-        if (syntax is MemberAccessKoto member && member.Right is not IdentifierNameKoto)
+        if (syntax is not MemberAccessKoto member || !IsPath(member) || TypeSpelling(member.Right) is not { } right)
         {
-            if (this.LengthArgumentSymbol(member, scope) is not { } length)
-            {
-                return null;
-            }
-
-            if (length is { Member: null, Hidden: { } hidden })
-            {
-                this.PublishHiddenMember(member, hidden); // SPEC 9.4: the group's member is inaccessible from the use.
-                return null;
-            }
-
-            var symbol = this.Supported(member, length.Member);
-            if (symbol is null || !IsConstantName(member))
-            {
-                return null; // No constant's name: published, it would count as a use of the static without its container's occurrence. Goes with PLAN G36xx (SyntaxUses.Named).
-            }
-
-            var result = this.BindReference(member, symbol, scope);
-            this.PublishMemberAccess(member, symbol, null, LookupRole.Qualifier, null); // The group's member; its qualifier published at its read.
-            _ = result is { } selected ? Complete(member.Right, selected) : this.CompleteUntyped(member.Right, member);
-            return result;
+            return this.BindNode(syntax, scope);
         }
 
-        return this.BindNode(syntax, scope);
-    }
-
-    private MemberSelection? LengthArgumentSymbol(MemberAccessKoto member, BindingScope scope)
-    {
-        if (this.TypeName(member.Left, scope) is not { Declaration: GroupKoto } qualifier ||
-            !this.scopes.ContainsKey(qualifier.Declaration) || TypeSpelling(member.Right) is not { } name)
+        if (HirTables.State(member) is BindingState.Resolved or BindingState.Invalid)
         {
-            return null;
+            return HirTables.TypeOf(member);
         }
 
-        // SPEC 9.6, 9.4: the group's member in the Value role (LookupMember): accessible from the use, or the inaccessible one it met (its
-        // former's record; this question records nothing).
-        PublishQualifier(member.Left, qualifier);
-        return this.LookupMember(this.OwnType(qualifier)!, name, scope, LookupRole.Value);
+        return this.TypePath(member, right, this.NamePath(member.Left, scope, OmittedBeforeMember), scope, null, out var recorded) is { } constant
+            ? this.BindReference(member, constant, scope) : this.FailMissing(member, scope, BindingRequirement.MissingName, this.RequirementRead(member), recorded);
     }
 }
