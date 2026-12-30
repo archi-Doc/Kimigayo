@@ -801,6 +801,11 @@ public sealed partial class Binding
         return cases is SlotPresence.Every or SlotPresence.Some ? this.OuterOrigin(type) : null;
     }
 
+    // SPEC 15.4.2, row 1: whether an Origin omitted at `context` is one that a named callable's signature has for itself below the outer layer of an
+    // input: a nested borrow layer's or an aggregate slot's, in a specialization's Type argument too.
+    private static bool WithinNamedInput(in TypeBindingContext context)
+        => context is { Position: TypePosition.Parameter, Direct: false, Owner: FunctionKoto { IsAnonymous: false } or PropertyAccessorKoto };
+
     private BoundOrigin? OmittedOrigin(Koto use, BindingScope scope, TypeBindingContext context, bool exclusive, int aggregateSlot, BindingSymbol? borrowCondition = null)
     {
         var loan = context.Position == TypePosition.Result ? this.InputLoan(context, use, aggregateSlot >= 0, borrowCondition) : default;
@@ -822,8 +827,7 @@ public sealed partial class Binding
             return BoundOrigin.Static;
         }
 
-        if (aggregateSlot >= 0 && context.Position == TypePosition.Parameter &&
-            context.Owner is FunctionKoto { IsAnonymous: false } or PropertyAccessorKoto)
+        if (WithinNamedInput(context))
         {
             var slots = HirTables.Symbol(context.Owner)!.AggregateInputOrigins ??= new();
             foreach (var slot in slots)
@@ -842,17 +846,6 @@ public sealed partial class Binding
             };
             slots.Add(origin);
             return origin;
-        }
-
-        if (context is { Position: TypePosition.Parameter, Direct: false, Owner: FunctionKoto { IsSpecialization: true } })
-        {
-            // SPEC 8.13.2, 15.4.2 (PLAN G863): an omitted borrow layer in a specialization's Type argument, or nested in a restated
-            // input (where T's binding or the original's written layer puts one, which this probe cannot read before the target), is
-            // the inherited contract's, which the input row above cannot give (an input's nested layer is an error): a located limit
-            // until a Type argument position of its own completes it. A restated input whose target is found inherits the layer
-            // instead (CompleteImplementationOrigins rebinds it).
-            this.Record(use, BindingRequirement.Unsupported, []);
-            return null;
         }
 
         if (context.Position == TypePosition.Parameter && context.Direct)
