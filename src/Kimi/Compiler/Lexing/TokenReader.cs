@@ -943,15 +943,6 @@ public ref partial struct TokenReader
         }
     }
 
-    // Whether a token of skipped syntax is an else that ends it in an if's body region: that if's, taken by none of the `open` ifs and
-    // requires of the skipped syntax that may still take one (SPEC F.4.4; SkipListItem).
-    private readonly bool EndsBranch(TokenKind kind, ref int open)
-    {
-        var own = kind == TokenKind.Else && open > 0;
-        open += kind is TokenKind.If or TokenKind.Require ? 1 : own ? -1 : 0;
-        return kind == TokenKind.Else && !own && this.region.IfBody;
-    }
-
     /// <summary>
     /// Reads past <see cref="SyntaxNesting.Limit"/> without nodes (DECISIONS BU-112): the rest of the list, line or grouping content
     /// the reader is in, through its commas and a parameter list's '!', to the end of its grouping content (<see cref="ExpectCloser"/>)
@@ -1028,6 +1019,15 @@ public ref partial struct TokenReader
             TokenKind.Separator => this.PeekKind(1) != TokenKind.StartBlock,
             _ => false,
         };
+
+    // Whether a token of skipped syntax is an else that ends it in an if's body region: that if's, taken by none of the `open` ifs and
+    // requires of the skipped syntax that may still take one (SPEC F.4.4; SkipListItem).
+    private readonly bool EndsBranch(TokenKind kind, ref int open)
+    {
+        var own = kind == TokenKind.Else && open > 0;
+        open += kind is TokenKind.If or TokenKind.Require ? 1 : own ? -1 : 0;
+        return kind == TokenKind.Else && !own && this.region.IfBody;
+    }
 
     // The one mark a read past L leaves, over the tokens it read from `start`.
     private ErrorKoto SkipMark(int start)
