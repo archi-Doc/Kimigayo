@@ -383,8 +383,9 @@ public sealed partial class Binding
     // owe (TakenEvidence), else what each of them gives (GivenEvidence, Assumed); without it, what each path gives that a use may take (ByEach).
     // Closed: the body of a use that the Final check judges, whose regions have closed and which is entered no more (JudgeOpenUses).
     // PassesLoans: the reader does, so what the scope of a conformance proves relates the places of the reference that the evidence was asked by too (PlacedRows).
+    // TypeStands: a use of a Type that was formed before it, where its conditions are owed, or no path publishes one, so this use owes what a Callable needs alone (OwingRows).
     private readonly record struct EvidenceUse(
-        BindingScope Scope, Koto Use, CallableInstance Comparison = default, bool Given = false, bool Every = false, EvidenceRest Verified = default, bool Late = false, bool Stated = false, bool Supplies = false, bool Hands = false, bool Available = false, ExecutableBody Closed = default, bool PassesLoans = false)
+        BindingScope Scope, Koto Use, CallableInstance Comparison = default, bool Given = false, bool Every = false, EvidenceRest Verified = default, bool Late = false, bool Stated = false, bool Supplies = false, bool Hands = false, bool Available = false, ExecutableBody Closed = default, bool PassesLoans = false, bool TypeStands = false)
     {
         internal bool ByEach => this.Given && !this.Available;
 
@@ -1482,49 +1483,55 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.6.4 step 3, 10.8 (the owner's O-983; DECISIONS R7-M390): the conditions of the conformances that the formation of `occurrence`, the Type that `call` opened for its
-    // receiver (OpenOccurrence), uses, and what a Callable condition of a path or of an `or` needs (CallableRows). They bound no Origin of a Type argument, so the call owes them against its fixed solution,
-    // as those of its own clauses. A Type that keeps the receiver's Origins owes nothing: the receiver has it.
+    // Whether `type` names, at any depth, an Origin whose recorded relations are followed (FollowedKind).
+    private bool NamesRegion(BoundType type) => Array.Exists(this.SummaryOf(type).Nodes, FollowedKind);
+
+    // SPEC 15.6.4 step 3, 10.8 (the owner's O-983; DECISIONS R7-M390): the conditions of the conformances that the formation of `occurrence`, the Type whose member `call` selected, uses, where the call opened that Type
+    // for its receiver (OpenOccurrence), and what a Callable condition of a path or of an `or` needs (CallableRows). They bound no Origin of a Type argument, so the call owes them against its fixed solution, as those of its
+    // own clauses. A Type that keeps the receiver's Origins owes no condition, since whoever formed it did; the rows of a Callable nobody else forms, and the call's proof reads them (BoundOccurrence).
     private void OweOccurrence(BoundType? occurrence, BindingScope scope, Koto call)
     {
-        if (occurrence is null || !this.HasOpenOriginOf(occurrence, call))
+        if (occurrence is null || !this.NamesRegion(occurrence))
         {
             return;
         }
 
-        if (this.publishesConditions == false)
+        if (this.publishesConditions != false && this.HasOpenOriginOf(occurrence, call))
         {
-            // No path has such a condition: an `or` of its own clauses alone may.
-            foreach (var atom in this.FormationAtoms(occurrence, call))
+            var at = new EvidenceUse(this.RelationScope(call, default)!, call, Supplies: this.formingBody.IsBody);
+            foreach (var part in (BoundType[])[.. this.EvidencedParts(occurrence, call)])
             {
-                if (atom.Kind != ConstraintKind.Callable && this.NamesCallable(atom))
-                {
-                    this.FormEvidence(this.OwingRows(null, atom, new(scope, OutsideInputs(call), Late: this.formingBody.IsBody, Supplies: this.formingBody.IsBody)), call, stated: false);
-                }
+                this.FormEvidence(this.OwedEvidence(part, at) ?? [], call, stated: false);
             }
 
             return;
         }
 
-        var at = new EvidenceUse(this.RelationScope(call, default)!, call, Supplies: this.formingBody.IsBody);
-        foreach (var part in (BoundType[])[.. this.EvidencedParts(occurrence, call)])
+        foreach (var atom in this.FormationAtoms(occurrence, call))
         {
-            this.FormEvidence(this.OwedEvidence(part, at) ?? [], call, stated: false);
+            if (atom.Kind != ConstraintKind.Callable && (this.publishesConditions != false || this.NamesCallable(atom)))
+            {
+                this.FormEvidence(this.OwingRows(null, atom, new(scope, OutsideInputs(call), Late: this.formingBody.IsBody, Supplies: this.formingBody.IsBody, TypeStands: true)), call, stated: false);
+            }
         }
     }
 
-    // SPEC 15.6.4 step 3, 15.3.6: what the Callable clauses of `occurrence`, the Type that `call` opened for its receiver, relate (CallableRows): relations between the call's regions, which bound
-    // them, so they are formed before the call fixes its regions. What a path's condition or one alternative of an `or` needs bounds none (OweOccurrence), and the selected member's own are owed with its other conditions (OweMemberEvidence).
+    // SPEC 15.6.4 step 3, 15.6.1, 15.3.6: what the clauses of `occurrence`, the Type whose member `call` selected, relate, since the call proves them again (StepFiveConjunction): between the call's regions, where it opened that Type
+    // for its receiver, and at a local's, where the Type keeps the receiver's Origins (CallableRows, OwePlaces). They bound the call's regions, so they are formed before the call fixes them. What a path's condition or one alternative of an `or`
+    // needs bounds none (OweOccurrence), and the selected member's own are owed with its other conditions (OweMemberEvidence).
     private void BoundOccurrence(BoundType? occurrence, BindingScope scope, Koto call)
     {
-        if (occurrence is null || !this.HasOpenOriginOf(occurrence, call))
+        if (occurrence is null || !this.NamesRegion(occurrence))
         {
             return;
         }
 
+        var at = new EvidenceUse(scope, OutsideInputs(call), Supplies: this.formingBody.IsBody);
         foreach (var atom in this.FormationAtoms(occurrence, call))
         {
-            this.FormCallable(this.ContractConstraint(atom, scope, self: null), new(scope, OutsideInputs(call), Supplies: this.formingBody.IsBody));
+            var clause = this.ContractConstraint(atom, scope, self: null);
+            this.OwePlaces(clause, at);
+            this.FormCallable(clause, at);
         }
     }
 
@@ -1913,7 +1920,8 @@ public sealed partial class Binding
         var (enclosing, open) = (this.evidenceAwaits, this.openRows);
         (this.evidenceAwaits, this.openRows) = ([], []);
         var rows = formed is null ? this.EvidenceOf([constraint!], at) : this.FormationEvidence(formed, at);
-        var undecided = this.evidenceAwaits.Remove(new(Undecided: true));
+        var undecided = this.evidenceAwaits.Remove(new(Undecided: true)) && !at.TypeStands;
+        rows = at.TypeStands ? rows.FindAll(static x => x.Compared) : rows;
         if (this.RecordsFacts && (undecided || rows.Exists(static x => x is { Compared: true, OnOpenPath: true })))
         {
             this.undecidedUses.Add((formed, constraint, at with { Late = false, Supplies = false, Closed = this.formingBody }, rows));
@@ -2170,7 +2178,7 @@ public sealed partial class Binding
     private bool LeavesCallable(BoundConstraint constraint, BindingScope scope, Koto use)
         => constraint is { Kind: ConstraintKind.Callable, Subject: { } held, RequiredType: { } required } && this.formingBody.IsBody &&
             this.MemberOf(held, scope, out _, out _) is { Kind: BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Closure } subject &&
-            (Array.Exists(this.SummaryOf(subject).Nodes, FollowedKind) || Array.Exists(this.SummaryOf(required).Nodes, FollowedKind) || this.Supplies(required, this.comparisonRows, subject)) &&
+            (this.NamesRegion(subject) || this.NamesRegion(required) || this.Supplies(required, this.comparisonRows, subject)) &&
             (subject.Kind == BoundTypeKind.Function ? new RelationWalk(this, this, use, OriginPart.Judged).Compare(new(subject), this.ContractComparison(required, use, this.comparisonRows))
                 : this.DefinitionContractFits(subject, required, use, this.comparisonRows).Proof == ConstraintProof.Proven);
 
